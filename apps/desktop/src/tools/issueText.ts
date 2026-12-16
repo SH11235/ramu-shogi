@@ -64,8 +64,34 @@ function builtText(issue: ValidationIssue, targets: readonly ArgSpec[], toolName
     }
 }
 
-const WARNING_TEXTS: Record<string, SimpleMessageId> = {
-    memory: "desktop.toolsIssue.memoryWarning",
+type WarningText = (names: string) => string;
+
+/** 引数の名前を文に入れない注意。 */
+const plain =
+    (id: SimpleMessageId): WarningText =>
+    () =>
+        t(id);
+
+/**
+ * ツールが検証で出す注意の `code` ごとの、画面の文。ツールの文は 1 つの言語でしか出ないので、
+ * 知っている `code` は画面の文だけを出す (量は実行前の確認の見積もりの行に出る)。
+ * 同じ `code` を別の意味で使うツールがあるものは、関係する引数で見分ける。
+ */
+const WARNING_TEXTS: Record<string, (warning: ValidationIssue) => WarningText> = {
+    memory: () => plain("desktop.toolsIssue.memoryWarning"),
+    trailing_bytes: () => plain("desktop.toolsIssue.trailingBytesWarning"),
+    empty_input: () => plain("desktop.toolsIssue.emptyInputWarning"),
+    ignored_arg: () => (names) => t("desktop.toolsIssue.ignoredArgWarning", { names }),
+    ignored_option: (warning) =>
+        warning.args.includes("random_startpos")
+            ? (names) => t("desktop.toolsIssue.ignoredArgWarning", { names })
+            : plain("desktop.toolsIssue.enteringKingIgnoredWarning"),
+    score_range: () => plain("desktop.toolsIssue.scoreRangeWarning"),
+    default_time_control: () => plain("desktop.toolsIssue.defaultTimeControlWarning"),
+    usi_model_not_explicit: () => plain("desktop.toolsIssue.usiModelNotExplicitWarning"),
+    default_out_dir: () => plain("desktop.toolsIssue.defaultOutDirWarning"),
+    outputs_truncated: () => plain("desktop.toolsIssue.outputsTruncatedWarning"),
+    deletes_input: () => plain("desktop.toolsIssue.deletesInputWarning"),
 };
 
 export interface IssuesByArg {
@@ -102,15 +128,28 @@ export function groupIssues(
     return { byArg, all };
 }
 
-/** 注意は種類が決まっていないので、知っている `code` だけ画面の文にし、ほかはツールの文をそのまま出す。 */
-export function warningViews(warnings: readonly ValidationIssue[]): IssueView[] {
+/**
+ * 検証の注意を画面の文にする。知らない `code` は、ツールの文を「ツールからの知らせ」として補足に出す。
+ */
+export function warningViews(
+    warnings: readonly ValidationIssue[],
+    args: readonly ArgSpec[] = [],
+    toolName = "",
+): IssueView[] {
+    const byId = new Map(args.map((arg) => [arg.id, arg]));
     return warnings.map((warning, index) => {
-        const id = WARNING_TEXTS[warning.code];
+        const targets = warning.args.flatMap((id) => byId.get(id) ?? []);
+        const known = WARNING_TEXTS[warning.code];
+        const text = known ? known(warning) : null;
+        const names =
+            targets.length > 0
+                ? quoted(targets.map((arg) => argLabel(toolName, arg)))
+                : t("desktop.toolsIssue.someSettingsWord");
         return {
             key: `${index}:${warning.code}`,
-            text: id ? t(id) : warning.message,
-            detail: id ? warning.message : null,
-            argIds: warning.args,
+            text: text ? text(names) : t("desktop.toolsIssue.toolNoticeLabel"),
+            detail: text ? null : warning.message,
+            argIds: targets.map((arg) => arg.id),
         };
     });
 }
@@ -120,6 +159,14 @@ const DEFERRED_TEXTS: Record<string, SimpleMessageId> = {
     nnue_format: "desktop.toolsIssue.nnueFormatDeferred",
     output_lock: "desktop.toolsIssue.outputLockDeferred",
     chunk_memory: "desktop.toolsIssue.chunkMemoryDeferred",
+    nps_floor: "desktop.toolsIssue.npsFloorDeferred",
+    log_content: "desktop.toolsIssue.logContentDeferred",
+    psv_content: "desktop.toolsIssue.psvContentDeferred",
+    progress_coeff: "desktop.toolsIssue.progressCoeffDeferred",
+    pending_finalization: "desktop.toolsIssue.pendingFinalizationDeferred",
+    resume_fingerprint: "desktop.toolsIssue.resumeFingerprintDeferred",
+    onnx_runtime: "desktop.toolsIssue.onnxRuntimeDeferred",
+    resume_marker: "desktop.toolsIssue.resumeMarkerDeferred",
 };
 
 export function deferredText(check: { code: string; message: string }): string {
@@ -128,8 +175,25 @@ export function deferredText(check: { code: string; message: string }): string {
 }
 
 const PHASE_LABELS: Record<string, SimpleMessageId> = {
+    nps_bench: "desktop.toolsPhase.npsBenchLabel",
+    preflight: "desktop.toolsPhase.enginePreflightLabel",
     play: "desktop.toolsJob.playPhaseLabel",
+    parse: "desktop.toolsPhase.parseLabel",
+    sprt: "desktop.toolsPhase.sprtLabel",
+    generate: "desktop.toolsPhase.generateLabel",
+    rescore: "desktop.toolsPhase.rescoreLabel",
+    read: "desktop.toolsPhase.readLabel",
+    shuffle: "desktop.toolsPhase.shuffleLabel",
     write: "desktop.toolsJob.writePhaseLabel",
+    distribute: "desktop.toolsPhase.distributeLabel",
+    split: "desktop.toolsPhase.splitLabel",
+    merge: "desktop.toolsPhase.mergeLabel",
+    validate: "desktop.toolsPhase.validateLabel",
+    profile: "desktop.toolsPhase.profileLabel",
+    filter: "desktop.toolsPhase.filterLabel",
+    dedup: "desktop.toolsPhase.dedupLabel",
+    load_nnue: "desktop.toolsPhase.loadNnueLabel",
+    process: "desktop.toolsPhase.processLabel",
 };
 
 /** 段の名前。`id` を知っていれば画面の文言、知らなければツールの `label` をそのまま出す。 */

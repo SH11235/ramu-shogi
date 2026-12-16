@@ -5,14 +5,17 @@ export function formatCount(value: number): string {
     return formatNumber(value);
 }
 
-const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"] as const;
+const BYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB"] as const;
 
-/** 10 進の単位で 3 桁ほどに丸める (48.2 GB)。 */
+/**
+ * 2 進の単位で 3 桁ほどに丸める (44.9 GiB)。ツールの引数 (MiB) と OS のメモリの表示が 2 進なので、
+ * 画面の量は全部これにそろえる。
+ */
 export function formatBytes(bytes: number): string {
     let value = bytes;
     let unit = 0;
-    while (value >= 1000 && unit < BYTE_UNITS.length - 1) {
-        value /= 1000;
+    while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
+        value /= 1024;
         unit += 1;
     }
     const digits = unit === 0 || value >= 100 ? 0 : 1;

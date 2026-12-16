@@ -4,7 +4,7 @@ import { type ReactElement, useState } from "react";
 import { useToolsRuntime } from "./client";
 import { errorText } from "./errorText";
 
-/** 出力先の lock が残っていて始められなかったときに、ツールが標準エラーに出す文。 */
+/** 出力先に前の実行の印が残っていて始められなかったときに、ツールが出す文 (標準エラーと検証のエラー)。 */
 const LOCKED_LOG_TEXT = "is locked by another gensfen process";
 
 export function hasLockedLog(stderrTail: string): boolean {
@@ -12,16 +12,14 @@ export function hasLockedLog(stderrTail: string): boolean {
 }
 
 /**
- * 教師の生成の出力先に lock が残ったときの案内。lock を外す操作は置かず、何が起きていて、
- * 利用者が何を確かめて何を消せばよいかを文で言う。
+ * 教師の生成の出力先に、前の実行の印が残っていて始められなかったときの案内。続きからの実行では
+ * ふつう自動で外れるので、外れなかったときにだけ出す。手で消すのは、ほかに同じ出力先で動いている
+ * 生成が無いと確かめた後の、最後の手段として伝える。
  */
 export function GensfenLockNote({
-    certain,
     jobId,
     outDir,
 }: {
-    /** 残っていると分かっている (lock で始められなかった記録がある) か、かもしれないか。 */
-    certain: boolean;
     /** 出力先を開くのに使う、そのフォルダを出力に持つジョブ。 */
     jobId: string | null;
     outDir: string | null;
@@ -34,11 +32,7 @@ export function GensfenLockNote({
             className="flex flex-col items-start gap-2 border-l-2 border-l-status-warning pl-3"
         >
             <p className="text-sm font-semibold text-status-warning">
-                {t(
-                    certain
-                        ? "desktop.toolsGensfen.lockLeftTitle"
-                        : "desktop.toolsGensfen.lockMaybeTitle",
-                )}
+                {t("desktop.toolsGensfen.lockLeftTitle")}
             </p>
             <p className="text-sm text-wafuu-sumi">{t("desktop.toolsGensfen.lockMessage")}</p>
             {jobId !== null && outDir !== null && (

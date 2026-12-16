@@ -35,6 +35,11 @@ export interface FakeJob {
     speed: number;
     /** ログの古い分が回されて読めない、という応答を返す。 */
     logRotated?: boolean;
+    /**
+     * 回された前の世代の標準出力。入っていると、世代 0 を読んでいた位置にはその残りだけを返し、
+     * 続き (今の世代の `stdout`) は次の読みで返す (Rust 側と同じ分け方)。
+     */
+    rotatedStdout?: string;
     /** 対局評価の集計として返す値 (実物の analyze_selfplay の出力の代わり)。 */
     matchSummary?: MatchSummary;
 }
@@ -59,6 +64,8 @@ export interface FakeToolsOptions {
     nnueWithoutCoeff?: string[];
     /** 指定した command を失敗させる (試験で失敗の経路を作るため)。 */
     failures?: Partial<Record<string, unknown>>;
+    /** 指定した command の応答を、返した Promise が解けるまで遅らせる (応答の順が入れ替わる場面を作る)。 */
+    delays?: Partial<Record<string, () => Promise<void>>>;
 }
 
 export interface FakeTools {
@@ -553,6 +560,18 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
             maxBytes: number;
         }) {
             const job = requireJob(args.jobId);
+            const rotated = args.stream === "stdout" ? job.rotatedStdout : undefined;
+            if (rotated !== undefined && args.cursor?.generation === 0) {
+                const rest = rotated.slice(args.cursor.offset, args.cursor.offset + args.maxBytes);
+                return {
+                    text: rest,
+                    next_cursor:
+                        rest === ""
+                            ? { generation: 1, offset: 0 }
+                            : { generation: 0, offset: args.cursor.offset + rest.length },
+                    truncated: false,
+                };
+            }
             const text = job[args.stream];
             const from = args.cursor
                 ? Math.min(args.cursor.offset, text.length)
@@ -561,7 +580,7 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
             return {
                 text: chunk,
                 next_cursor: {
-                    generation: args.cursor?.generation ?? 0,
+                    generation: args.cursor?.generation ?? (rotated === undefined ? 0 : 1),
                     offset: from + chunk.length,
                 },
                 truncated: Boolean(job.logRotated) && args.cursor === null,

@@ -16,6 +16,11 @@ import type { JobAction, JobActionSet } from "./jobState";
 export type JobActionHandler = (action: JobAction) => void;
 
 const destructiveOutline = "text-destructive hover:text-destructive";
+/**
+ * 右の列では縦に積み、1 列になる幅では横に並べる (縦に積むと、進みのすぐ下の結果を画面の外へ押し出す)。
+ */
+const GROUP = "flex flex-col gap-2 max-lg:max-w-64";
+const BUTTON = "w-full max-lg:w-auto";
 
 interface JobActionsProps {
     actions: JobActionSet;
@@ -52,10 +57,10 @@ export function JobActions({
         switch (action) {
             case "stop":
                 return (
-                    <div key={action} className="flex flex-col gap-2">
+                    <div key={action} className={GROUP}>
                         <Button
                             variant="outline"
-                            className="w-full"
+                            className={BUTTON}
                             disabled={busy}
                             onClick={() => onAction("stop")}
                         >
@@ -66,10 +71,10 @@ export function JobActions({
                 );
             case "force_stop":
                 return (
-                    <div key={action} className="flex flex-col gap-2">
+                    <div key={action} className={GROUP}>
                         <Button
                             variant="outline"
-                            className={`w-full ${destructiveOutline}`}
+                            className={`${BUTTON} ${destructiveOutline}`}
                             disabled={busy}
                             onClick={() => setConfirmForce(true)}
                         >
@@ -83,10 +88,10 @@ export function JobActions({
             case "rerun":
             case "restart":
                 return (
-                    <div key={action} className="flex flex-col gap-2">
+                    <div key={action} className={GROUP}>
                         <Button
                             variant="outline"
-                            className="w-full"
+                            className={BUTTON}
                             disabled={busy || rerunBlockedReason !== null}
                             onClick={() => onAction(action)}
                         >
@@ -106,7 +111,7 @@ export function JobActions({
                     <Button
                         key={action}
                         variant="outline"
-                        className="w-full"
+                        className={BUTTON}
                         disabled={busy}
                         onClick={() => onAction(action)}
                     >
@@ -119,26 +124,26 @@ export function JobActions({
     };
 
     return (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2 max-lg:flex-row max-lg:flex-wrap max-lg:items-start max-lg:gap-x-3">
             {primary === "resume" && (
-                <>
-                    <Button className="w-full" disabled={busy} onClick={() => onAction("resume")}>
+                <div className={GROUP}>
+                    <Button className={BUTTON} disabled={busy} onClick={() => onAction("resume")}>
                         {t("desktop.toolsJob.resumeButton")}
                     </Button>
                     <p className="text-xs text-wafuu-sumi-light">
                         {t("desktop.toolsJob.resumeHint")}
                     </p>
-                </>
+                </div>
             )}
             {primary === "open_output" && (
-                <Button className="w-full" disabled={busy} onClick={() => onAction("open_output")}>
+                <Button className={BUTTON} disabled={busy} onClick={() => onAction("open_output")}>
                     {t("desktop.toolsJob.openOutputButton", { name: outputName })}
                 </Button>
             )}
             {primary === "restart" && (
-                <>
+                <div className={GROUP}>
                     <Button
-                        className="w-full"
+                        className={BUTTON}
                         disabled={busy || rerunBlockedReason !== null}
                         onClick={() => onAction("restart")}
                     >
@@ -149,11 +154,11 @@ export function JobActions({
                             {rerunBlockedReason ?? resumeBlockedReason}
                         </p>
                     )}
-                </>
+                </div>
             )}
             {secondary.map(secondaryButton)}
             {error && (
-                <p role="alert" className="text-xs text-destructive">
+                <p role="alert" className="text-xs text-destructive max-lg:basis-full">
                     {t("desktop.toolsJob.actionError", { detail: error })}
                 </p>
             )}

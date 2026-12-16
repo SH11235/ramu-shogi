@@ -37,7 +37,8 @@ export function ToolsSettingsDialog({
     toolList: ToolList;
 }): ReactElement {
     const { client, host } = useToolsRuntime();
-    const [canKeepRunning, setCanKeepRunning] = useState(true);
+    // 閉じた後も続けられると分かるまでは、その閉じ方を選ばせない (応答の前と、取れなかったときも)。
+    const [canKeepRunning, setCanKeepRunning] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const { settings, all, reload } = toolList;
@@ -47,9 +48,11 @@ export function ToolsSettingsDialog({
         let current = true;
         client.platform().then(
             (platform) => {
-                if (current) setCanKeepRunning(platform.keeps_running_after_exit);
+                if (current) setCanKeepRunning(platform.keeps_running_after_exit === true);
             },
-            () => {},
+            () => {
+                if (current) setCanKeepRunning(false);
+            },
         );
         return () => {
             current = false;

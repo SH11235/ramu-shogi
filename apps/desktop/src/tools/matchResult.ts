@@ -193,3 +193,84 @@ export function sprtVerdict(analysis: SelfplayAnalysis, partial: boolean): SprtV
     if (partial || analysis.extra.invalid || decision !== "running") return "invalid";
     return "running";
 }
+
+export interface LiveMatchResults {
+    players: PlayerResult[];
+    pairs: PairResult[];
+}
+
+const LIVE_PAIR_KEY = /^pair\.(\d+)-(\d+)\.(wins|losses|draws|games)$/;
+
+/**
+ * 対局中の勝敗。tournament が状態ファイルの `metrics` に載せる、組ごとの数
+ * (`pair.<i>-<j>.wins` など。i・j は対局者の指定順の番号で、勝ち負けは i の側から見た数) を読む。
+ * 鍵が 1 つも無い実行 (1 局だけ・組が多すぎる・古いツール) では null。
+ */
+export function liveMatchResults(
+    metrics: Readonly<Record<string, number>>,
+    labels: readonly string[],
+): LiveMatchResults | null {
+    const byPair = new Map<
+        string,
+        { first: number; second: number; counts: Record<string, number> }
+    >();
+    for (const [key, value] of Object.entries(metrics)) {
+        const match = LIVE_PAIR_KEY.exec(key);
+        if (!match) continue;
+        const [first, second] = [Number(match[1]), Number(match[2])];
+        const id = `${first}-${second}`;
+        const pair = byPair.get(id) ?? { first, second, counts: {} };
+        pair.counts[match[3]] = value;
+        byPair.set(id, pair);
+    }
+    if (byPair.size === 0) return null;
+    const label = (index: number) => labels[index] ?? String(index + 1);
+    const totals = new Map<number, { wins: number; losses: number; draws: number }>();
+    const add = (index: number, wins: number, losses: number, draws: number) => {
+        const total = totals.get(index) ?? { wins: 0, losses: 0, draws: 0 };
+        totals.set(index, {
+            wins: total.wins + wins,
+            losses: total.losses + losses,
+            draws: total.draws + draws,
+        });
+    };
+    const pairs: PairResult[] = [];
+    for (const pair of [...byPair.values()].sort(
+        (a, b) => a.first - b.first || a.second - b.second,
+    )) {
+        const { wins = 0, losses = 0, draws = 0 } = pair.counts;
+        add(pair.first, wins, losses, draws);
+        add(pair.second, losses, wins, draws);
+        pairs.push({
+            subject: label(pair.first),
+            opponent: label(pair.second),
+            games: wins + losses + draws,
+            wins,
+            losses,
+            draws,
+            eloDiff: null,
+            eloCi95: null,
+        });
+    }
+    const players = [...totals.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([index, total]) => {
+            const games = total.wins + total.losses + total.draws;
+            return {
+                label: label(index),
+                games,
+                ...total,
+                scorePercent: games > 0 ? ((total.wins + total.draws / 2) / games) * 100 : null,
+            };
+        });
+    return { players, pairs };
+}
+
+/** Elo の差が、95% の誤差の範囲の外にあるか。主語の側が強ければ `ahead`、弱ければ `behind`。 */
+export type PairStanding = "ahead" | "behind" | "within_error";
+
+export function pairStanding(pair: PairResult): PairStanding | null {
+    if (pair.eloDiff === null || pair.eloCi95 === null) return null;
+    if (Math.abs(pair.eloDiff) <= pair.eloCi95) return "within_error";
+    return pair.eloDiff > 0 ? "ahead" : "behind";
+}

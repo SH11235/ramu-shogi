@@ -1,26 +1,27 @@
 import { formatDateTime, t } from "@shogi/i18n";
-import { Button, Input, PAGE_TITLE_CLASS } from "@shogi/ui";
-import { type ReactElement, useEffect, useId, useRef, useState } from "react";
-import { argFieldId } from "./ArgField";
+import { Button, PAGE_TITLE_CLASS } from "@shogi/ui";
+import { type ReactElement, useEffect, useState } from "react";
 import type { ToolDescribe, ToolValues } from "./api";
 import { useToolsRuntime } from "./client";
 import { errorText } from "./errorText";
+import { FormLayout } from "./FormLayout";
 import {
     activeArgs,
     draftToValues,
     type FormDraft,
     type RestoreIssue,
     restoreDraft,
-    resumeArgValues,
 } from "./formModel";
-import { groupIssues, warningViews } from "./issueText";
+import { groupIssues, type IssueView, warningViews } from "./issueText";
 import type { ToolFormRequest } from "./JobDetailView";
-import { PreflightPanel } from "./PreflightPanel";
-import { NarrowRunBar, RunConfirmDialog } from "./RunControl";
+import { nnueNamesOf } from "./nnueNames";
+import { registeredEngineIds, withSavedEngineOptions } from "./savedEngineArgs";
 import { ToolForm } from "./ToolForm";
 import { toolDisplayName } from "./toolCatalog";
 import { useEngineChoices } from "./useEngineChoices";
+import { useEvaluatorResources } from "./useEvaluatorResources";
 import { useJobLauncher } from "./useJobLauncher";
+import { useNnues } from "./useNnues";
 
 interface ToolFormViewProps {
     request: ToolFormRequest;
@@ -36,23 +37,14 @@ interface Loaded {
     restoreIssues: RestoreIssue[];
 }
 
-/** 引数の欄へ移る。畳んである節は、エラーがあれば開いている。 */
-export function jumpToArg(argId: string): void {
-    const row = document.getElementById(argFieldId(argId));
-    if (!row) return;
-    row.scrollIntoView({ block: "center" });
-    row.querySelector<HTMLElement>("input, select, button")?.focus({ preventScroll: true });
-}
-
 /** 設定の画面。左が引数定義から作るフォーム、右が実行前の確認。 */
 export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps): ReactElement {
     const { client, now } = useToolsRuntime();
     const engines = useEngineChoices();
-    const titleId = useId();
+    const nnues = useNnues();
     const [loaded, setLoaded] = useState<Loaded | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [title, setTitle] = useState<string | null>(request.title);
-    const panel = useRef<HTMLElement>(null);
 
     const { toolId, values: initialValues } = request;
     useEffect(() => {
@@ -77,11 +69,11 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
     }, [client, toolId, initialValues]);
 
     const args = loaded ? activeArgs(loaded.description) : [];
-    const resume =
-        loaded && request.resume ? resumeArgValues(request.values, loaded.description) : null;
-    const values: ToolValues = loaded
-        ? { ...draftToValues(loaded.draft, args), ...(resume?.values ?? {}) }
-        : {};
+    const typed: ToolValues = loaded ? draftToValues(loaded.draft, args) : {};
+    const engineIds = registeredEngineIds(typed, args);
+    const resources = useEvaluatorResources([], engineIds);
+    const expanded = withSavedEngineOptions(typed, args, resources.engineOptions);
+    const values = expanded.values;
 
     const toolName = loaded?.description.tool ?? toolId.replace(/^[a-z]+:/, "");
     const displayName = toolDisplayName(toolName);
@@ -96,17 +88,22 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
         }),
     });
 
-    const pristine = Object.keys(values).length === 0;
+    const pristine = Object.keys(typed).length === 0;
     const mismatches = (loaded?.restoreIssues ?? []).filter((issue) => issue.kind === "mismatch");
     const dropped = (loaded?.restoreIssues ?? []).filter((issue) => issue.kind === "dropped");
-    const resumeInvalid = resume !== null && !resume.valid;
+    const engineFailure = engineIds.find((id) => resources.engineErrors.has(id));
     const launcher = useJobLauncher({
         toolId,
         values,
-        enabled: loaded !== null,
+        enabled: loaded !== null && !expanded.loading,
         args,
         pristine,
-        blocked: mismatches.length > 0 || resumeInvalid ? "restore" : null,
+        blocked:
+            mismatches.length > 0 || expanded.invalid || engineFailure !== undefined
+                ? "restore"
+                : expanded.loading
+                  ? "required"
+                  : null,
         title: title?.trim() || defaultTitle,
         nnueIds: [],
         parentJobId: request.parentJobId,
@@ -116,7 +113,14 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
     const result = validation.response?.validation ?? null;
     const issues = groupIssues(result?.errors ?? [], args, toolName);
     const notices = [
-        ...(resumeInvalid ? [t("desktop.toolsForm.resumeInvalidMessage")] : []),
+        ...(expanded.invalid ? [t("desktop.toolsMatch.optionInvalidProblem")] : []),
+        ...(engineFailure !== undefined
+            ? [
+                  t("desktop.toolsEvaluator.engineOptionsError", {
+                      detail: resources.engineErrors.get(engineFailure) ?? "",
+                  }),
+              ]
+            : []),
         ...(dropped.length > 0
             ? [
                   t("desktop.toolsForm.restoreDroppedMessage", {
@@ -127,11 +131,14 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
               ]
             : []),
     ];
-    const runLabel = t(
-        request.resume
-            ? "desktop.toolsPreflight.resumeRunButton"
-            : "desktop.toolsPreflight.runButton",
+    // 登録済みのエンジンを選んだ欄の下に、保存済みのオプションも渡すことを言う。
+    const engineNotes: Record<string, string | undefined> = Object.fromEntries(
+        args
+            .filter((arg) => arg.ui.role === "engine_executable")
+            .filter((arg) => registeredEngineIds({ [arg.id]: typed[arg.id] }, [arg]).length > 0)
+            .map((arg) => [arg.id, t("desktop.toolsEvaluator.savedOptionsAddedNote")]),
     );
+    const errorsByArg: Map<string, IssueView[]> = pristine ? new Map() : issues.byArg;
 
     return (
         <div className="flex flex-col gap-3">
@@ -142,10 +149,7 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
             </div>
             <header className="flex flex-col gap-1">
                 <h1 className={PAGE_TITLE_CLASS}>{displayName}</h1>
-                <p className="flex flex-wrap items-center gap-x-3 text-xs text-wafuu-sumi-light">
-                    <span className="font-mono">{toolName}</span>
-                    {request.resume && <span>{t("desktop.toolsForm.resumeMessage")}</span>}
-                </p>
+                <p className="font-mono text-xs text-wafuu-sumi-light">{toolName}</p>
             </header>
             {loadError && (
                 <p role="alert" className="text-sm text-destructive">
@@ -153,67 +157,40 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
                 </p>
             )}
             {loaded && (
-                <>
-                    <div className="mt-2 grid items-start gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-                        <ToolForm
-                            toolName={toolName}
-                            args={args}
-                            draft={loaded.draft}
-                            values={values}
-                            errors={pristine ? new Map() : issues.byArg}
-                            restoreIssues={mismatches}
-                            engines={engines}
-                            onDraftChange={(draft, changedId) =>
-                                setLoaded({
-                                    ...loaded,
-                                    draft,
-                                    restoreIssues: loaded.restoreIssues.filter(
-                                        (issue) => issue.argId !== changedId,
-                                    ),
-                                })
-                            }
-                        />
-                        <PreflightPanel
-                            panelRef={panel}
-                            validation={validation}
-                            errors={issues.all}
-                            notices={notices}
-                            pristine={pristine}
-                            block={launcher.block}
-                            runLabel={runLabel}
-                            startError={launcher.startError}
-                            unreadableJobId={launcher.unreadableJobId}
-                            onRun={launcher.requestRun}
-                            onJump={jumpToArg}
-                            titleField={
-                                <div className="flex flex-col gap-1 pb-1">
-                                    <label
-                                        htmlFor={titleId}
-                                        className="text-xs text-wafuu-sumi-light"
-                                    >
-                                        {t("desktop.toolsForm.titleLabel")}
-                                    </label>
-                                    <Input
-                                        id={titleId}
-                                        value={title ?? ""}
-                                        placeholder={defaultTitle}
-                                        onChange={(event) => setTitle(event.target.value)}
-                                        className="h-9 bg-background text-sm placeholder:text-wafuu-sumi-light/70"
-                                    />
-                                </div>
-                            }
-                        />
-                    </div>
-                    <NarrowRunBar
-                        launcher={launcher}
-                        runLabel={runLabel}
-                        errorCount={pristine ? 0 : issues.all.length}
-                        warningCount={warningViews(result?.warnings ?? []).length}
-                        onShowPanel={() => panel.current?.scrollIntoView({ block: "start" })}
+                <FormLayout
+                    toolName={toolName}
+                    launcher={launcher}
+                    runLabel={t("desktop.toolsPreflight.runButton")}
+                    errors={issues.all}
+                    warnings={warningViews(result?.warnings ?? [], args, toolName)}
+                    notices={notices}
+                    pristine={pristine}
+                    title={title}
+                    defaultTitle={defaultTitle}
+                    nnueNames={nnueNamesOf(nnues.nnues)}
+                    onTitleChange={setTitle}
+                >
+                    <ToolForm
+                        toolName={toolName}
+                        args={args}
+                        draft={loaded.draft}
+                        values={typed}
+                        errors={errorsByArg}
+                        restoreIssues={mismatches}
+                        engines={engines}
+                        caveats={engineNotes}
+                        onDraftChange={(draft, changedId) =>
+                            setLoaded({
+                                ...loaded,
+                                draft,
+                                restoreIssues: loaded.restoreIssues.filter(
+                                    (issue) => issue.argId !== changedId,
+                                ),
+                            })
+                        }
                     />
-                </>
+                </FormLayout>
             )}
-            <RunConfirmDialog launcher={launcher} toolName={toolName} />
         </div>
     );
 }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+    liveMatchResults,
     pairResults,
+    pairStanding,
     parseSelfplayAnalysis,
     playerResults,
     type SelfplayAnalysis,
@@ -198,5 +200,87 @@ describe("parseSelfplayAnalysis", () => {
         const { stopped_at: _stopped, ...sprtWithoutStop } = output.sprt;
         const parsed = parseSelfplayAnalysis({ ...output, sprt: sprtWithoutStop });
         expect(parsed && sprtVerdict(parsed, false)).toBe("invalid");
+    });
+});
+
+describe("liveMatchResults", () => {
+    // tournament が 3 エンジンの総当たりの途中で実際に書いた状態ファイルの metrics。
+    const metrics = {
+        "pair.0-1.draws": 0.0,
+        "pair.0-1.games": 12.0,
+        "pair.0-1.losses": 12.0,
+        "pair.0-1.wins": 0.0,
+        "pair.0-2.draws": 0.0,
+        "pair.0-2.games": 12.0,
+        "pair.0-2.losses": 6.0,
+        "pair.0-2.wins": 6.0,
+        "pair.1-2.draws": 0.0,
+        "pair.1-2.games": 4.0,
+        "pair.1-2.losses": 0.0,
+        "pair.1-2.wins": 4.0,
+    };
+
+    it("組ごとの数を、対局者ごとの勝敗と組ごとの勝敗にする (勝ち負けは番号の小さい側から)", () => {
+        const live = liveMatchResults({ ...metrics, sprt_llr: 1.2 }, ["a", "b", "c"]);
+        expect(live?.players).toEqual([
+            { label: "a", games: 24, wins: 6, losses: 18, draws: 0, scorePercent: 25 },
+            { label: "b", games: 16, wins: 16, losses: 0, draws: 0, scorePercent: 100 },
+            { label: "c", games: 16, wins: 6, losses: 10, draws: 0, scorePercent: 37.5 },
+        ]);
+        expect(
+            live?.pairs.map((pair) => [pair.subject, pair.opponent, pair.wins, pair.losses]),
+        ).toEqual([
+            ["a", "b", 0, 12],
+            ["a", "c", 6, 6],
+            ["b", "c", 4, 0],
+        ]);
+        expect(live?.pairs.every((pair) => pair.eloDiff === null)).toBe(true);
+    });
+
+    it("まだ 1 組もそろっていなくても 0 で出し、得点率は出さない", () => {
+        const live = liveMatchResults(
+            { "pair.0-1.wins": 0, "pair.0-1.losses": 0, "pair.0-1.draws": 0, "pair.0-1.games": 0 },
+            ["new", "base"],
+        );
+        expect(live?.players).toEqual([
+            { label: "new", games: 0, wins: 0, losses: 0, draws: 0, scorePercent: null },
+            { label: "base", games: 0, wins: 0, losses: 0, draws: 0, scorePercent: null },
+        ]);
+    });
+
+    it("組の鍵が 1 つも無い実行では null (1 局だけ・古いツール)", () => {
+        expect(liveMatchResults({ sprt_llr: 1.2, sprt_llr_lower: -2.94 }, ["a", "b"])).toBeNull();
+        expect(liveMatchResults({}, [])).toBeNull();
+    });
+
+    it("呼び名の分からない番号は、番号で出す", () => {
+        const live = liveMatchResults({ "pair.0-1.wins": 1 }, ["only"]);
+        expect(live?.players.map((player) => player.label)).toEqual(["only", "2"]);
+    });
+});
+
+describe("pairStanding", () => {
+    const pair = (eloDiff: number | null, eloCi95: number | null) => ({
+        subject: "new",
+        opponent: "base",
+        games: 10,
+        wins: 5,
+        losses: 3,
+        draws: 2,
+        eloDiff,
+        eloCi95,
+    });
+
+    it("Elo の差が 95% の誤差を超えたときだけ、強い・弱いと言う", () => {
+        expect(pairStanding(pair(27.9, 31.2))).toBe("within_error");
+        expect(pairStanding(pair(-27.9, 31.2))).toBe("within_error");
+        expect(pairStanding(pair(31.2, 31.2))).toBe("within_error");
+        expect(pairStanding(pair(40, 31.2))).toBe("ahead");
+        expect(pairStanding(pair(-40, 31.2))).toBe("behind");
+    });
+
+    it("差か誤差が無ければ判定しない", () => {
+        expect(pairStanding(pair(null, 31.2))).toBeNull();
+        expect(pairStanding(pair(40, null))).toBeNull();
     });
 });

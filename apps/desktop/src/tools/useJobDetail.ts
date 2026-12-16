@@ -31,11 +31,14 @@ export function useJobDetail(jobId: string): JobDetailState {
             );
         };
         load();
-        const unsubscribe = subscribe(client, () =>
-            client.onJobUpdated((updated) => {
+        const unsubscribe = subscribe(client, async () => {
+            const unlisten = await client.onJobUpdated((updated) => {
                 if (updated.job_id === jobId) load();
-            }),
-        );
+            });
+            // 購読が成り立つ前に終わったジョブは、終わりの知らせをもう送らないので、ここで読み直す。
+            if (active) load();
+            return unlisten;
+        });
         return () => {
             active = false;
             unsubscribe();

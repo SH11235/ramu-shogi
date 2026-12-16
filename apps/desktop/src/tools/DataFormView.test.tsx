@@ -17,6 +17,7 @@ function setup(
     values: ToolValues = {},
     options: Partial<FakeToolsOptions> = {},
     pickedPath: string | null = null,
+    parentJobId: string | null = null,
 ) {
     const test = createTestRuntime(
         {
@@ -36,7 +37,7 @@ function setup(
                         toolId: `bundled:${tool}`,
                         values,
                         title: null,
-                        parentJobId: null,
+                        parentJobId,
                         resume: false,
                     }}
                     spec={DATA_TOOLS[tool]}
@@ -87,7 +88,7 @@ describe("DataFormView", () => {
             toolId: "bundled:shuffle_psv",
             values: { input: INPUT, output: "/data/teachers/gated-shuffled.psv" },
         });
-        expect(screen.getAllByText("4.0 MB、100,000 局面").length).toBeGreaterThan(0);
+        expect(screen.getAllByText("3.8 MiB、100,000 局面").length).toBeGreaterThan(0);
         expect(screen.getByText(/全部をメモリに載せて混ぜます/)).toBeTruthy();
         expect(runButton().disabled).toBe(false);
     });
@@ -166,7 +167,7 @@ describe("DataFormView", () => {
             toolId: "bundled:rescore_psv",
             values: {
                 input: ["/data/teachers/shards/*.bin", "/data/teachers/picked.bin"],
-                output_dir: "/data/teachers/shards-rescored",
+                output_dir: "/data/teachers/shards-rescored-static-plain",
                 nnue: "/app-data/nnue/plain.nnue",
             },
         });
@@ -180,14 +181,14 @@ describe("DataFormView", () => {
         });
         await settle();
         expect(screen.queryByLabelText("探索の深さ")).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "探索の深さ" }));
+        fireEvent.click(screen.getByRole("button", { name: "深さを決めて探索" }));
         fireEvent.change(screen.getByLabelText("探索の深さ"), { target: { value: "3" } });
         await settle();
         expect(lastCall(fake.calls, "validate")).toMatchObject({
             values: { search_depth: "3", nnue: "/app-data/nnue/plain.nnue" },
         });
 
-        fireEvent.click(screen.getByRole("button", { name: "USI エンジン" }));
+        fireEvent.click(screen.getByRole("button", { name: "USI エンジンで探索" }));
         await settle();
         const values = (lastCall(fake.calls, "validate") as { values: ToolValues }).values;
         expect(values).toMatchObject({
@@ -196,7 +197,7 @@ describe("DataFormView", () => {
         });
         expect(values).not.toHaveProperty("search_depth");
         expect(values).not.toHaveProperty("nnue");
-        expect(screen.getByText(/同名の出力が既にあれば飛ばします/)).toBeTruthy();
+        expect(screen.getByText(/出力先の名前には、評価の方法と評価関数が入ります/)).toBeTruthy();
     });
 
     it("使う評価関数の id を、ジョブの開始に添える", async () => {
@@ -245,8 +246,85 @@ describe("DataFormView", () => {
             },
         );
         await settle();
-        expect(screen.getByText(/空きが足りません/)).toBeTruthy();
+        expect(screen.getAllByText(/空きが足りません/).length).toBeGreaterThan(0);
         expect(runButton().disabled).toBe(true);
+    });
+
+    it("評価の方法を変えると出力先の提案の名前も変わり、自分で入れた後は追従しない", async () => {
+        setup("rescore_psv", { input: [INPUT], nnue: "/app-data/nnue/plain.nnue" });
+        await settle();
+        const output = () => screen.getByLabelText<HTMLInputElement>("出力先のフォルダ").value;
+        expect(output()).toBe("/data/teachers-rescored-static-plain");
+        fireEvent.click(screen.getByRole("button", { name: "静止探索" }));
+        await settle();
+        expect(output()).toBe("/data/teachers-rescored-qsearch-plain");
+        fireEvent.click(screen.getByRole("button", { name: "深さを決めて探索" }));
+        fireEvent.change(screen.getByLabelText("探索の深さ"), { target: { value: "9" } });
+        await settle();
+        expect(output()).toBe("/data/teachers-rescored-d9-plain");
+
+        fireEvent.change(screen.getByLabelText("出力先のフォルダ"), {
+            target: { value: "/out/mine" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "静止探索" }));
+        await settle();
+        expect(output()).toBe("/out/mine");
+    });
+
+    it("もう一度実行では前の出力先を避け、同じ出力先に戻すと実行させない", async () => {
+        const previous = "/data/teachers-rescored-static-plain";
+        const { fake } = setup(
+            "rescore_psv",
+            { input: [INPUT], output_dir: previous, nnue: "/app-data/nnue/plain.nnue" },
+            {},
+            null,
+            "old-job",
+        );
+        await settle();
+        const output = screen.getByLabelText<HTMLInputElement>("出力先のフォルダ");
+        expect(output.value).toBe("/data/teachers-rescored-static-plain-2");
+        expect(screen.getByText(/前の実行とは別の出力先を入れてあります/)).toBeTruthy();
+        expect(runButton().disabled).toBe(false);
+
+        fake.calls.length = 0;
+        fireEvent.change(output, { target: { value: previous } });
+        await settle();
+        expect(screen.getByText(/前の実行と同じ出力先には実行できません/)).toBeTruthy();
+        expect(runButton().disabled).toBe(true);
+        expect(fake.calls.filter((call) => call.name === "validate")).toEqual([]);
+    });
+
+    it("前の設定の評価関数が一覧に無ければ、選び直すまで実行させない", async () => {
+        setup("preprocess_psv", {
+            input: INPUT,
+            output: "/data/out.psv",
+            nnue: "/app-data/nnue/deleted.nnue",
+        });
+        await settle();
+        expect(
+            screen.getByText("選んだ評価関数が見つかりません。選び直してください。"),
+        ).toBeTruthy();
+        expect(runButton().disabled).toBe(true);
+    });
+
+    it("評価関数の場所を読めなかったら、理由を出して確かめ直せる", async () => {
+        const { fake } = setup(
+            "rescore_psv",
+            { input: [INPUT], output_dir: "/data/out", nnue: "/app-data/nnue/plain.nnue" },
+            { failures: { nnuePaths: { code: "nnueNotFound", message: "gone", detail: null } } },
+        );
+        await settle();
+        expect(screen.queryByText("確かめています")).toBeNull();
+        expect(
+            screen.getAllByText(/選んだ評価関数・エンジンの設定を読めませんでした/).length,
+        ).toBeGreaterThan(0);
+        expect(runButton().disabled).toBe(true);
+        const before = fake.calls.filter((call) => call.name === "nnuePaths").length;
+        fireEvent.click(screen.getByRole("button", { name: "もう一度確かめる" }));
+        await settle();
+        expect(fake.calls.filter((call) => call.name === "nnuePaths").length).toBeGreaterThan(
+            before,
+        );
     });
 
     it("この画面で表せない設定は、汎用のフォームで開く", async () => {

@@ -1,3 +1,4 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import {
     AlertDialog,
@@ -11,8 +12,15 @@ import {
     Button,
 } from "@shogi/ui";
 import type { ReactElement } from "react";
+import { formatBytes } from "./format";
 import { PathText } from "./PathText";
-import type { RunBlock } from "./preflight";
+import {
+    leadSection,
+    type PreflightLead,
+    preflightLead,
+    preflightSectionId,
+    type RunBlock,
+} from "./preflight";
 import { argLabel, dangerText } from "./toolCatalog";
 import type { JobLauncher } from "./useJobLauncher";
 
@@ -65,7 +73,7 @@ export function RunConfirmDialog({
                 if (!open) launcher.cancelConfirm();
             }}
         >
-            <AlertDialogContent className="w-[min(520px,calc(100%-32px))]">
+            <AlertDialogContent className="flex max-h-[calc(100dvh-32px)] w-[min(520px,calc(100%-32px))] flex-col">
                 <AlertDialogHeader>
                     <AlertDialogTitle>
                         {t("desktop.toolsPreflight.overwriteTitle")}
@@ -74,7 +82,8 @@ export function RunConfirmDialog({
                         {t("desktop.toolsPreflight.overwriteDescription")}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
-                <ul className="flex flex-col gap-1 border-y border-border py-2 text-sm text-destructive">
+                {/* 対象が多くても、確かめるボタンが窓の外へ出ないように、一覧だけを送って見せる。 */}
+                <ul className="flex min-h-12 flex-col gap-1 overflow-y-auto border-y border-border py-2 text-sm text-destructive">
                     {targets?.paths.map((path) => (
                         <li key={path} className="min-w-0">
                             <PathText path={path} />
@@ -105,53 +114,89 @@ export function RunConfirmDialog({
     );
 }
 
+function leadText(lead: PreflightLead, startError: string | null): string {
+    switch (lead.kind) {
+        case "start_error":
+            return startError ?? "";
+        case "errors":
+            return t("desktop.toolsPreflight.errorsMessage", { count: lead.count });
+        case "refused":
+            return t("desktop.toolsPreflight.refuseOutputMessage");
+        case "conflict":
+            return t("desktop.toolsPreflight.conflictLeadMessage");
+        case "space":
+            return t("desktop.toolsPreflight.spaceShortMessage", {
+                needed: formatBytes(lead.shortage.neededBytes),
+                available: formatBytes(lead.shortage.availableBytes),
+            });
+        case "block":
+            return runBlockHint(lead.block) ?? "";
+        case "overwrite":
+            return t("desktop.toolsPreflight.overwriteLeadMessage", { count: lead.count });
+        case "warnings":
+            return t("desktop.toolsPreflight.warningsMessage", { count: lead.count });
+        case "ready":
+            return t("desktop.toolsPreflight.readyMessage");
+    }
+}
+
+const LEAD_TONES: Record<PreflightLead["kind"], string | undefined> = {
+    start_error: "text-destructive",
+    errors: "text-destructive",
+    refused: "text-destructive",
+    conflict: "text-destructive",
+    space: "text-destructive",
+    overwrite: "text-destructive",
+    warnings: "text-status-warning",
+    block: undefined,
+    ready: undefined,
+};
+
 /**
- * 1 列になる幅では確認の欄がフォームの下へ回るので、要約と主ボタンを下端に残す帯。
- * 要約を押すと確認の欄へ移る。
+ * 1 列になる幅では確認の欄がフォームの下へ回るので、今いちばん大事な 1 つと主ボタンを下端に残す帯。
+ * 文を押すと、確認の欄の該当の所へ移る。この幅の主ボタンはここの 1 つだけ。
  */
 export function NarrowRunBar({
     launcher,
     runLabel,
     errorCount,
     warningCount,
-    onShowPanel,
 }: {
     launcher: JobLauncher;
     runLabel: string;
+    /** 確認の欄に出しているエラーの件数。 */
     errorCount: number;
     warningCount: number;
-    onShowPanel: () => void;
 }): ReactElement {
-    const summary = [
-        errorCount > 0 ? t("desktop.toolsPreflight.errorsMessage", { count: errorCount }) : null,
-        warningCount > 0
-            ? t("desktop.toolsPreflight.warningsMessage", { count: warningCount })
-            : null,
-    ].filter((part) => part !== null);
+    const lead = preflightLead({
+        validation: launcher.validation,
+        errorCount,
+        warningCount,
+        block: launcher.block,
+        startError: launcher.startError,
+    });
     return (
         <div className="sticky bottom-0 -mx-4 flex items-center gap-3 border-t border-border bg-background px-4 py-2.5 lg:hidden">
             <button
                 type="button"
                 className="flex min-w-0 flex-1 flex-col items-start rounded-md text-left text-xs text-wafuu-sumi-light focus-visible:focus-ring"
-                onClick={onShowPanel}
+                onClick={() =>
+                    document
+                        .getElementById(preflightSectionId(leadSection(lead)))
+                        ?.scrollIntoView({ block: "center" })
+                }
             >
                 <span className="text-sm text-wafuu-sumi">{t("desktop.toolsPreflight.title")}</span>
-                <span
-                    className={
-                        errorCount > 0
-                            ? "text-destructive"
-                            : warningCount > 0
-                              ? "text-status-warning"
-                              : undefined
-                    }
-                >
-                    {summary.length > 0
-                        ? summary.join(t("desktop.toolsFormat.listSeparator"))
-                        : (runBlockHint(launcher.block) ??
-                          t("desktop.toolsPreflight.readyMessage"))}
+                <span className={cn("line-clamp-2", LEAD_TONES[lead.kind])}>
+                    {leadText(lead, launcher.startError)}
                 </span>
             </button>
-            <RunButton label={runLabel} block={launcher.block} onRun={launcher.requestRun} />
+            <RunButton
+                label={runLabel}
+                block={launcher.block}
+                className="shrink-0"
+                onRun={launcher.requestRun}
+            />
         </div>
     );
 }

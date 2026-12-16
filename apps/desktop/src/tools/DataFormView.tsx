@@ -1,16 +1,8 @@
-import type { NnueMeta } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { formatDateTime, type SimpleMessageId, t } from "@shogi/i18n";
-import {
-    Button,
-    ChoiceGroup,
-    Input,
-    NativeSelect,
-    PAGE_TITLE_CLASS,
-    SECTION_TITLE_CLASS,
-} from "@shogi/ui";
-import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { CONTROL_CLASS, PathInput, SET_CLASS, UNSET_CLASS } from "./ArgField";
+import { Button, ChoiceGroup, PAGE_TITLE_CLASS, SECTION_TITLE_CLASS } from "@shogi/ui";
+import { type ReactElement, type ReactNode, useEffect, useState } from "react";
+import { PathInput } from "./ArgField";
 import type { ToolDescribe, ToolValues, ValidationPlan } from "./api";
 import { useToolsRuntime } from "./client";
 import {
@@ -22,24 +14,27 @@ import {
     dataArgGroups,
     dataDraftFromValues,
     type RescoreMethod,
+    rescoreOutputTag,
     suggestOutput,
 } from "./dataModel";
-import { EvaluatorSelect } from "./EvaluatorSelect";
+import { EngineEvaluatorRow } from "./EngineEvaluatorFields";
 import { errorText } from "./errorText";
 import { FieldRow } from "./FieldRow";
+import { FormLayout } from "./FormLayout";
 import { formatBytes, formatCount } from "./format";
 import { activeArgs } from "./formModel";
 import { groupIssues, warningViews } from "./issueText";
 import type { ToolFormRequest } from "./JobDetailView";
 import { isBundledEngine } from "./matchModel";
-import { PreflightPanel } from "./PreflightPanel";
-import { NarrowRunBar, RunConfirmDialog } from "./RunControl";
+import { NumberField } from "./NumberField";
+import { nnueNamesOf } from "./nnueNames";
 import { ArgRows, ToolForm } from "./ToolForm";
-import { jumpToArg, ToolFormView } from "./ToolFormView";
+import { ToolFormView } from "./ToolFormView";
 import { argLabel, toolDisplayName } from "./toolCatalog";
-import { engineChoiceLabel, useEngineChoices } from "./useEngineChoices";
+import { useEngineChoices } from "./useEngineChoices";
 import { useEvaluatorResources } from "./useEvaluatorResources";
 import { useJobLauncher } from "./useJobLauncher";
+import { useNnues } from "./useNnues";
 
 const PSV_RECORD_BYTES = 40;
 
@@ -49,6 +44,7 @@ const INPUT_PROBLEMS: Partial<Record<DataProblemCode, SimpleMessageId>> = {
 };
 const OUTPUT_PROBLEMS: Partial<Record<DataProblemCode, SimpleMessageId>> = {
     output_relative: "desktop.toolsData.outputRelativeProblem",
+    output_same_as_previous: "desktop.toolsData.outputSameAsPreviousProblem",
 };
 const EVALUATOR_PROBLEMS: Partial<Record<DataProblemCode, SimpleMessageId>> = {
     nnue_missing: "desktop.toolsMatch.nnueMissingProblem",
@@ -144,7 +140,6 @@ function Section({ title, children }: { title: string; children: ReactNode }): R
 
 interface Loaded {
     description: ToolDescribe;
-    nnues: NnueMeta[];
     groups: DataArgGroups;
     /** この画面で表せない設定だったときは null (汎用のフォームで開く)。 */
     draft: DataDraft | null;
@@ -169,33 +164,29 @@ export function DataFormView({
 }: DataFormViewProps): ReactElement {
     const { client, host, now } = useToolsRuntime();
     const engines = useEngineChoices();
-    const titleId = useId();
+    const nnueList = useNnues(spec.evaluator !== "none");
     const [loaded, setLoaded] = useState<Loaded | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [title, setTitle] = useState<string | null>(request.title);
-    const panel = useRef<HTMLElement>(null);
 
     const { toolId, values: initialValues } = request;
+    // 前のジョブの設定でもう一度実行するときは、済んだ分が飛ばされないように出力先を変えさせる。
+    const rerun = request.parentJobId !== null;
     useEffect(() => {
         let current = true;
-        Promise.all([
-            client.describeTool(toolId),
-            spec.evaluator === "none" ? Promise.resolve([]) : host.listNnues(),
-        ]).then(
-            ([description, listed]) => {
+        client.describeTool(toolId).then(
+            (description) => {
                 if (!current) return;
-                const nnues = [...listed].sort(
-                    (a, b) => (b.lastUsedAt ?? b.createdAt) - (a.lastUsedAt ?? a.createdAt),
-                );
                 const groups = dataArgGroups(description, spec);
                 setLoaded({
                     description,
-                    nnues,
                     groups,
-                    draft: dataDraftFromValues(spec, initialValues, {
-                        nnues: new Map(nnues.map((meta) => [meta.id, meta])),
-                        extraArgs: groups.extra,
-                    }),
+                    draft: dataDraftFromValues(
+                        spec,
+                        initialValues,
+                        { extraArgs: groups.extra },
+                        { rerun },
+                    ),
                 });
             },
             (error: unknown) => {
@@ -205,12 +196,21 @@ export function DataFormView({
         return () => {
             current = false;
         };
-    }, [client, host, toolId, initialValues, spec]);
+    }, [client, toolId, initialValues, spec, rerun]);
 
     const toolName = loaded?.description.tool ?? toolId.replace(/^[a-z]+:/, "");
     const displayName = toolDisplayName(toolName);
     const stored = loaded?.draft ?? null;
-    const suggestion = stored ? suggestOutput(spec, stored) : null;
+    const nnues = nnueList.nnues;
+    const outputTag =
+        stored && spec.evaluator === "rescore"
+            ? rescoreOutputTag(stored, {
+                  nnue: nnues.find((meta) => meta.id === stored.nnueId)?.displayName ?? null,
+                  engine:
+                      engines.find((choice) => choice.id === stored.engineId)?.display_name ?? null,
+              })
+            : spec.output.tag;
+    const suggestion = stored ? suggestOutput(spec, stored, outputTag) : null;
     const draft: DataDraft | null =
         stored?.outputAuto && spec.output.suggest
             ? { ...stored, output: suggestion ?? "" }
@@ -221,7 +221,7 @@ export function DataFormView({
         spec.evaluator !== "none" &&
         (draft.method !== "engine" || isBundledEngine(draft.engineId));
     const resources = useEvaluatorResources(
-        usesNnue && draft.nnueId !== null && loaded?.nnues.some((meta) => meta.id === draft.nnueId)
+        usesNnue && draft.nnueId !== null && nnues.some((meta) => meta.id === draft.nnueId)
             ? [draft.nnueId]
             : [],
         draft !== null && draft.method === "engine" && !isBundledEngine(draft.engineId)
@@ -233,12 +233,17 @@ export function DataFormView({
     const built =
         loaded && draft
             ? buildDataValues(spec, draft, {
-                  nnues: new Map(loaded.nnues.map((meta) => [meta.id, meta])),
+                  nnues: new Map(nnues.map((meta) => [meta.id, meta])),
                   ...resources,
                   extraArgs: loaded.groups.extra,
               })
             : { values: {}, problems: [], nnueIds: [] };
-    const waiting = built.problems.includes("loading");
+    const resourceError =
+        (draft?.nnueId ? resources.nnueErrors.get(draft.nnueId) : undefined) ??
+        (draft ? resources.engineErrors.get(draft.engineId) : undefined);
+    const waiting =
+        (built.problems.includes("loading") && resourceError === undefined) ||
+        (usesNnue && !nnueList.ready);
     const blocking = built.problems.filter((code) => code !== "loading");
     // まだ入れていないだけの項目は、赤い字にせず「必須」の欄と主ボタンの隣の 1 行で促す。
     const mistakes = blocking.filter((code) => !UNFILLED.has(code));
@@ -260,7 +265,12 @@ export function DataFormView({
         enabled: loaded !== null && draft !== null && built.problems.length === 0,
         args: allArgs,
         pristine: blocking.length > 0,
-        blocked: blocking.length > 0 || waiting ? "required" : null,
+        blocked:
+            blocking.length > 0 || waiting
+                ? "required"
+                : resourceError !== undefined
+                  ? "restore"
+                  : null,
         title: title?.trim() || defaultTitle,
         nnueIds: built.nnueIds,
         parentJobId: request.parentJobId,
@@ -500,35 +510,26 @@ export function DataFormView({
         { value: "depth", label: t("desktop.toolsData.depthMethodButton") },
         { value: "engine", label: t("desktop.toolsData.engineMethodButton") },
     ];
-    const nnueLabel = t("desktop.toolArgs.nnueLabel");
     const engineArg = allArgs.find((arg) => arg.id === "engine_nodes");
-    const nnueRow = usesNnue && (
-        <FieldRow
-            argId="nnue"
-            label={nnueLabel}
-            explicit={draft.nnueId !== null}
-            errors={evaluatorErrors}
-            note={
-                loaded.nnues.length === 0
-                    ? t("desktop.toolsMatch.noNnueMessage")
-                    : waiting
-                      ? t("desktop.toolsMatch.loadingMessage")
-                      : undefined
-            }
-        >
-            <EvaluatorSelect
-                label={nnueLabel}
-                value={draft.nnueId}
-                nnues={loaded.nnues}
-                invalid={evaluatorErrors.length > 0}
-                emptyLabel={t(
-                    spec.evaluator === "optional"
-                        ? "desktop.toolsData.nnueNoneOption"
-                        : "desktop.toolsMatch.nnueUnselectedOption",
-                )}
-                onChange={(nnueId) => change({ nnueId })}
-            />
-        </FieldRow>
+    const usesEngine = spec.evaluator === "rescore" && draft.method === "engine";
+    const evaluatorRow = spec.evaluator !== "none" && (
+        <EngineEvaluatorRow
+            argId={usesEngine ? "engine" : "nnue"}
+            engineId={usesEngine ? draft.engineId : null}
+            nnueId={draft.nnueId}
+            engines={engines}
+            nnues={nnues}
+            nnuesReady={nnueList.ready}
+            optional={spec.evaluator === "optional"}
+            waiting={waiting}
+            errors={[
+                ...evaluatorErrors,
+                ...(usesEngine ? argErrors(["engine", "usi_options"]) : []),
+            ]}
+            onEngineChange={(engineId) => change({ engineId })}
+            onNnueChange={(nnueId) => change({ nnueId })}
+            onNnuesReload={nnueList.reload}
+        />
     );
 
     const settingNotes = SETTING_NOTES[toolName] ?? {};
@@ -557,6 +558,11 @@ export function DataFormView({
                 <FieldRow
                     label={t("desktop.toolsData.methodLabel")}
                     explicit={draft.method !== "static"}
+                    note={t(
+                        draft.method === "engine"
+                            ? "desktop.toolsData.engineMethodNote"
+                            : "desktop.toolsData.directMethodNote",
+                    )}
                 >
                     <ChoiceGroup
                         size="sm"
@@ -566,37 +572,7 @@ export function DataFormView({
                     />
                 </FieldRow>
             )}
-            {spec.evaluator === "rescore" && draft.method === "engine" && (
-                <FieldRow
-                    argId="engine"
-                    label={t("desktop.toolsData.engineLabel")}
-                    explicit
-                    errors={argErrors(["engine", "usi_options"])}
-                    note={
-                        isBundledEngine(draft.engineId)
-                            ? undefined
-                            : t("desktop.toolsMatch.savedOptionsMessage")
-                    }
-                >
-                    <NativeSelect
-                        value={draft.engineId}
-                        aria-label={t("desktop.toolsData.engineLabel")}
-                        onChange={(event) => change({ engineId: event.target.value })}
-                        className={cn(CONTROL_CLASS, SET_CLASS, "py-0")}
-                        wrapperClassName="w-60"
-                    >
-                        {!engines.some((choice) => choice.id === draft.engineId) && (
-                            <option value={draft.engineId}>{draft.engineId}</option>
-                        )}
-                        {engines.map((choice) => (
-                            <option key={choice.id} value={choice.id} disabled={!choice.available}>
-                                {engineChoiceLabel(choice)}
-                            </option>
-                        ))}
-                    </NativeSelect>
-                </FieldRow>
-            )}
-            {nnueRow}
+            {evaluatorRow}
             {spec.evaluator === "rescore" && draft.method === "depth" && (
                 <FieldRow
                     argId="search_depth"
@@ -604,7 +580,7 @@ export function DataFormView({
                     explicit={draft.depth !== ""}
                     errors={argErrors(["search_depth"])}
                 >
-                    <NumberInput
+                    <NumberField
                         label={t("desktop.toolArgs.searchDepthLabel")}
                         value={draft.depth}
                         placeholder={t("desktop.toolsForm.requiredPlaceholder")}
@@ -622,7 +598,7 @@ export function DataFormView({
                     explicit={draft.engineNodes !== ""}
                     errors={argErrors(["engine_nodes"])}
                 >
-                    <NumberInput
+                    <NumberField
                         label={t("desktop.toolArgs.engineNodesEachLabel")}
                         value={draft.engineNodes}
                         placeholder={t("desktop.toolsForm.defaultPlaceholder", {
@@ -652,11 +628,13 @@ export function DataFormView({
                 explicit={draft.output !== "" && !outputSkipped}
                 errors={[...problemTexts(mistakes, OUTPUT_PROBLEMS), ...argErrors([output.arg])]}
                 note={
-                    outputNote
-                        ? t(outputNote)
-                        : stored.outputAuto && output.suggest && suggestion !== null
-                          ? t("desktop.toolsData.outputSuggestedNote")
-                          : undefined
+                    stored.avoidOutput !== null
+                        ? t("desktop.toolsData.rerunOutputNote")
+                        : outputNote
+                          ? t(outputNote)
+                          : stored.outputAuto && output.suggest && suggestion !== null
+                            ? t("desktop.toolsData.outputSuggestedNote")
+                            : undefined
                 }
             >
                 <PathInput
@@ -683,7 +661,9 @@ export function DataFormView({
                                 extensions:
                                     output.kind === "file" ? (outputArg?.ui.file_kinds ?? []) : [],
                                 currentPath:
-                                    draft.output !== "" ? draft.output : suggestOutput(spec, draft),
+                                    draft.output !== ""
+                                        ? draft.output
+                                        : suggestOutput(spec, draft, outputTag),
                             })
                             .then((picked) => {
                                 if (picked !== null) change({ output: picked, outputAuto: false });
@@ -697,12 +677,12 @@ export function DataFormView({
         </Section>
     );
 
-    const runLabel = t(
-        request.resume
-            ? "desktop.toolsPreflight.resumeRunButton"
-            : "desktop.toolsPreflight.runButton",
-    );
-    const notices = mistakes.length > 0 ? [t("desktop.toolsData.problemsMessage")] : [];
+    const notices = [
+        ...(mistakes.length > 0 ? [t("desktop.toolsData.problemsMessage")] : []),
+        ...(resourceError !== undefined
+            ? [t("desktop.toolsEvaluator.resourceError", { detail: resourceError })]
+            : []),
+    ];
 
     return (
         <div className="flex flex-col gap-3">
@@ -713,12 +693,22 @@ export function DataFormView({
             </div>
             <header className="flex flex-col gap-1">
                 <h1 className={PAGE_TITLE_CLASS}>{displayName}</h1>
-                <p className="flex flex-wrap items-center gap-x-3 text-xs text-wafuu-sumi-light">
-                    <span className="font-mono">{toolName}</span>
-                    {request.resume && <span>{t("desktop.toolsForm.resumeMessage")}</span>}
-                </p>
+                <p className="font-mono text-xs text-wafuu-sumi-light">{toolName}</p>
             </header>
-            <div className="mt-2 grid items-start gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+            <FormLayout
+                toolName={toolName}
+                launcher={launcher}
+                runLabel={t("desktop.toolsPreflight.runButton")}
+                errors={issues.all}
+                warnings={warningViews(result?.warnings ?? [], allArgs, toolName)}
+                notices={notices}
+                pristine={blocking.length > 0}
+                title={title}
+                defaultTitle={defaultTitle}
+                nnueNames={nnueNamesOf(nnues)}
+                onRetry={resourceError !== undefined ? resources.retry : undefined}
+                onTitleChange={setTitle}
+            >
                 <ToolForm
                     toolName={toolName}
                     args={loaded.groups.advanced}
@@ -736,70 +726,7 @@ export function DataFormView({
                     }
                     onDraftChange={changeExtra}
                 />
-                <PreflightPanel
-                    panelRef={panel}
-                    validation={launcher.validation}
-                    errors={issues.all}
-                    notices={notices}
-                    pristine={blocking.length > 0}
-                    block={launcher.block}
-                    runLabel={runLabel}
-                    startError={launcher.startError}
-                    unreadableJobId={launcher.unreadableJobId}
-                    onRun={launcher.requestRun}
-                    onJump={jumpToArg}
-                    titleField={
-                        <div className="flex flex-col gap-1 pb-1">
-                            <label htmlFor={titleId} className="text-xs text-wafuu-sumi-light">
-                                {t("desktop.toolsForm.titleLabel")}
-                            </label>
-                            <Input
-                                id={titleId}
-                                value={title ?? ""}
-                                placeholder={defaultTitle}
-                                onChange={(event) => setTitle(event.target.value)}
-                                className="h-9 bg-background text-sm placeholder:text-wafuu-sumi-light/70"
-                            />
-                        </div>
-                    }
-                />
-            </div>
-            <NarrowRunBar
-                launcher={launcher}
-                runLabel={runLabel}
-                errorCount={blocking.length > 0 ? notices.length : issues.all.length}
-                warningCount={warningViews(result?.warnings ?? []).length}
-                onShowPanel={() => panel.current?.scrollIntoView({ block: "start" })}
-            />
-            <RunConfirmDialog launcher={launcher} toolName={toolName} />
+            </FormLayout>
         </div>
-    );
-}
-
-function NumberInput({
-    label,
-    value,
-    placeholder,
-    onChange,
-}: {
-    label: string;
-    value: string;
-    placeholder: string;
-    onChange: (value: string) => void;
-}): ReactElement {
-    return (
-        <Input
-            value={value}
-            aria-label={label}
-            placeholder={placeholder}
-            inputMode="numeric"
-            spellCheck={false}
-            onChange={(event) => onChange(event.target.value)}
-            className={cn(
-                CONTROL_CLASS,
-                "w-32 font-mono tabular-nums placeholder:font-sans",
-                value === "" ? UNSET_CLASS : SET_CLASS,
-            )}
-        />
     );
 }

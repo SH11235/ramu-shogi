@@ -5,11 +5,13 @@ import {
     buildGensfenValues,
     emptyGensfenDraft,
     GENSFEN_OWNED_ARGS,
+    GENSFEN_UNSUPPORTED_ARGS,
     type GensfenContext,
     type GensfenDraft,
     gensfenDraftFromValues,
     gensfenExtraArgs,
     gensfenFolderName,
+    gensfenRestorableArgs,
 } from "./gensfenModel";
 import fixtures from "./preview/describeFixtures.json";
 import { testNnue } from "./testSupport";
@@ -47,7 +49,7 @@ function context(overrides: Partial<GensfenContext> = {}): GensfenContext {
                 },
             ],
         ]),
-        extraArgs: gensfenExtraArgs(description),
+        extraArgs: gensfenRestorableArgs(description),
         ...overrides,
     };
 }
@@ -71,11 +73,54 @@ describe("教師の生成の専用の欄と実物の引数定義", () => {
     });
 
     it("専用の欄と「詳細」を合わせると、指定できる引数を全部扱う", () => {
-        const extra = new Set(gensfenExtraArgs(description).map((arg) => arg.id));
+        const extra = new Set(gensfenRestorableArgs(description).map((arg) => arg.id));
         const missing = [...usable].filter((id) => !GENSFEN_OWNED_ARGS.has(id) && !extra.has(id));
-        expect(missing).toEqual([]);
+        // 片側ごとのエンジン・USI オプションだけは、この画面で扱わず汎用のフォームに任せる。
+        expect(missing.sort()).toEqual([...GENSFEN_UNSUPPORTED_ARGS].sort());
         expect(extra.has("resume")).toBe(false);
         expect(extra.has("force_unlock")).toBe(false);
+    });
+
+    it("「詳細」には、選んだ生成の方法で使える引数だけを並べる", () => {
+        const native = new Set(gensfenExtraArgs(description, "native").map((arg) => arg.id));
+        const usi = new Set(gensfenExtraArgs(description, "usi").map((arg) => arg.id));
+        for (const id of ["threads", "network_delay", "minimum_thinking_time", "ponder"]) {
+            expect([id, native.has(id), usi.has(id)]).toEqual([id, false, true]);
+        }
+        expect([native.has("search_params_file"), usi.has("search_params_file")]).toEqual([
+            true,
+            false,
+        ]);
+        for (const id of GENSFEN_UNSUPPORTED_ARGS) {
+            expect([id, native.has(id), usi.has(id)]).toEqual([id, false, false]);
+        }
+        expect(native.has("max_moves") && usi.has("max_moves")).toBe(true);
+    });
+
+    it("並べていない引数の値は送らない (USI エンジンに、起動しない生成だけの引数を渡さない)", () => {
+        const extra = { search_params_file: "/d/params.txt", threads: "4" };
+        const asUsi = build(
+            { backend: "usi", extra },
+            context({ extraArgs: gensfenExtraArgs(description, "usi") }),
+        );
+        expect(asUsi.values).not.toHaveProperty("search_params_file");
+        expect(asUsi.values).toMatchObject({ threads: "4" });
+        const asNative = build(
+            { extra },
+            context({ extraArgs: gensfenExtraArgs(description, "native") }),
+        );
+        expect(asNative.values).toMatchObject({ search_params_file: "/d/params.txt" });
+        expect(asNative.values).not.toHaveProperty("threads");
+    });
+
+    it("片側ごとのエンジン・USI オプションを持つ設定は、この画面で開かない", () => {
+        const base = { eval_file: "/app/nnue/plain.nnue", nodes: "5000", out_dir: "/d/gen" };
+        const ctx = { extraArgs: gensfenRestorableArgs(description) };
+        expect(gensfenDraftFromValues(base, ctx)).not.toBeNull();
+        for (const id of GENSFEN_UNSUPPORTED_ARGS) {
+            const value = id.startsWith("usi_options") ? ["Threads=2"] : "engine:bundled";
+            expect([id, gensfenDraftFromValues({ ...base, [id]: value }, ctx)]).toEqual([id, null]);
+        }
     });
 
     it.each([

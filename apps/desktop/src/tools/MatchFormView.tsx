@@ -1,21 +1,22 @@
-import type { NnueMeta } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { formatDateTime, formatNumber, type SimpleMessageId, t } from "@shogi/i18n";
 import {
     Button,
     ChoiceGroup,
-    Input,
     NativeSelect,
     PAGE_TITLE_CLASS,
     SECTION_TITLE_CLASS,
 } from "@shogi/ui";
-import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { argFieldId, CONTROL_CLASS, PathInput, SET_CLASS, UNSET_CLASS } from "./ArgField";
-import type { ArgSpec, EngineChoice, NnuePaths, ToolDescribe, ToolValues } from "./api";
+import { type ReactElement, useEffect, useRef, useState } from "react";
+import { PathInput } from "./ArgField";
+import type { ArgSpec, EngineChoice, ToolDescribe, ToolValues } from "./api";
 import { useToolsRuntime } from "./client";
+import { CONTROL_CLASS, SET_CLASS, UNSET_CLASS } from "./controlStyles";
 import { errorText } from "./errorText";
+import { FieldRow } from "./FieldRow";
+import { FormLayout } from "./FormLayout";
 import { activeArgs } from "./formModel";
-import { groupIssues, warningViews } from "./issueText";
+import { groupIssues, type IssueView, warningViews } from "./issueText";
 import type { ToolFormRequest } from "./JobDetailView";
 import { MatchPlayers } from "./MatchPlayers";
 import {
@@ -31,22 +32,23 @@ import {
     type MatchDraft,
     type MatchPlayer,
     type MatchProblemCode,
+    managedUsiOptionNames,
     matchDraftFromValues,
     pairCount,
     parentPath,
     runFolderName,
-    type SavedEngineOptions,
     type TimeKind,
     totalGames,
     withAutoLabels,
 } from "./matchModel";
-import { PreflightPanel } from "./PreflightPanel";
-import { NarrowRunBar, RunConfirmDialog } from "./RunControl";
+import { NumberField } from "./NumberField";
+import { nnueNamesOf } from "./nnueNames";
 import { ToolForm } from "./ToolForm";
-import { jumpToArg } from "./ToolFormView";
 import { toolDisplayName } from "./toolCatalog";
 import { engineChoiceLabel, useEngineChoices } from "./useEngineChoices";
+import { useEvaluatorResources } from "./useEvaluatorResources";
 import { useJobLauncher } from "./useJobLauncher";
+import { useNnues } from "./useNnues";
 
 const TOOL_NAME = "tournament";
 const DEFAULT_NODES = "1000000";
@@ -70,7 +72,6 @@ interface MatchFormViewProps {
 
 interface Loaded {
     description: ToolDescribe;
-    nnues: NnueMeta[];
     draft: MatchDraft;
     /** 出力先を、対局者の呼び名から自動で付け直してよいか (利用者が自分で入れたら false)。 */
     outDirAuto: boolean;
@@ -79,57 +80,29 @@ interface Loaded {
     unsupported: boolean;
 }
 
-function Row({
-    argId,
-    label,
-    note,
-    children,
-}: {
-    /** 検証のエラーからこの行へ移るための、代表の引数の id。 */
-    argId?: string;
-    label: string;
-    note?: ReactNode;
-    children: ReactNode;
-}): ReactElement {
-    return (
-        <div
-            id={argId ? argFieldId(argId) : undefined}
-            className="grid scroll-mt-4 gap-x-3 gap-y-1 py-1.5 sm:grid-cols-[11rem_minmax(0,1fr)]"
-        >
-            <span className="flex min-h-9 items-center text-sm text-wafuu-sumi">{label}</span>
-            <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-2">{children}</div>
-            {note && <p className="text-xs text-wafuu-sumi-light sm:col-start-2">{note}</p>}
-        </div>
-    );
-}
-
 function Figure({
     value,
     label,
     placeholder,
     unit,
+    decimal = false,
     onChange,
 }: {
     value: string;
     label: string;
     placeholder?: string;
     unit?: string;
+    decimal?: boolean;
     onChange: (value: string) => void;
 }): ReactElement {
     return (
         <>
-            <Input
+            <NumberField
                 value={value}
-                aria-label={label}
+                label={label}
                 placeholder={placeholder}
-                inputMode="decimal"
-                spellCheck={false}
-                onChange={(event) => onChange(event.target.value)}
-                className={cn(
-                    CONTROL_CLASS,
-                    "w-32 font-mono tabular-nums placeholder:font-sans",
-                    value === "" ? UNSET_CLASS : SET_CLASS,
-                )}
+                decimal={decimal}
+                onChange={onChange}
             />
             {unit && <span className="shrink-0 text-xs text-wafuu-sumi-light">{unit}</span>}
         </>
@@ -185,15 +158,10 @@ export function MatchFormView({
 }: MatchFormViewProps): ReactElement {
     const { client, host, now } = useToolsRuntime();
     const engines = useEngineChoices();
-    const titleId = useId();
+    const nnueList = useNnues();
     const [loaded, setLoaded] = useState<Loaded | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [title, setTitle] = useState<string | null>(request.title);
-    const [nnuePaths, setNnuePaths] = useState<ReadonlyMap<string, NnuePaths>>(new Map());
-    const [engineOptions, setEngineOptions] = useState<ReadonlyMap<string, SavedEngineOptions>>(
-        new Map(),
-    );
-    const panel = useRef<HTMLElement>(null);
     const nextKey = useRef(0);
     const newKey = () => `player-${nextKey.current++}`;
 
@@ -231,7 +199,6 @@ export function MatchFormView({
                     // 同じ出力先には実行できないので、設定を引き継いでも出力先は新しく提案する。
                     setLoaded({
                         description,
-                        nnues,
                         draft: { ...restored, outDir: "" },
                         outDirAuto: true,
                         outBase: parentPath(restored.outDir) ?? outBase,
@@ -250,7 +217,6 @@ export function MatchFormView({
                 }));
                 setLoaded({
                     description,
-                    nnues,
                     draft,
                     outDirAuto: true,
                     outBase,
@@ -266,7 +232,8 @@ export function MatchFormView({
         };
     }, [client, host, toolId, initialValues]);
 
-    const nnueById = new Map((loaded?.nnues ?? []).map((meta) => [meta.id, meta]));
+    const nnues = nnueList.nnues;
+    const nnueById = new Map(nnues.map((meta) => [meta.id, meta]));
     const players = withAutoLabels(loaded?.draft.players ?? [], {
         nnue: (id) => nnueById.get(id)?.displayName ?? null,
         engine: (id) => engineName(engines, id),
@@ -280,58 +247,31 @@ export function MatchFormView({
         ? { ...loaded.draft, players, outDir: suggestedOut ?? loaded.draft.outDir }
         : null;
 
-    // 選んだ評価関数のパスと、外部のエンジンの保存済みオプションは、選ばれたときに 1 回ずつ読む。
-    const wantedNnues = players
-        .flatMap((player) =>
+    const { nnuePaths, engineOptions, nnueErrors, engineErrors, retry } = useEvaluatorResources(
+        players.flatMap((player) =>
             isBundledEngine(player.engineId) && player.nnueId && nnueById.has(player.nnueId)
                 ? [player.nnueId]
                 : [],
+        ),
+        players.flatMap((player) => (isBundledEngine(player.engineId) ? [] : [player.engineId])),
+    );
+    const resourceError = players
+        .map((player) =>
+            isBundledEngine(player.engineId)
+                ? nnueErrors.get(player.nnueId ?? "")
+                : engineErrors.get(player.engineId),
         )
-        .filter((id) => !nnuePaths.has(id))
-        .join("\n");
-    useEffect(() => {
-        if (wantedNnues === "") return;
-        let current = true;
-        for (const nnueId of wantedNnues.split("\n")) {
-            client.nnuePaths(nnueId).then(
-                (paths) => {
-                    if (current) setNnuePaths((previous) => new Map(previous).set(nnueId, paths));
-                },
-                () => {},
-            );
-        }
-        return () => {
-            current = false;
-        };
-    }, [client, wantedNnues]);
-    const wantedEngines = players
-        .flatMap((player) => (isBundledEngine(player.engineId) ? [] : [player.engineId]))
-        .filter((id) => !engineOptions.has(id))
-        .join("\n");
-    useEffect(() => {
-        if (wantedEngines === "") return;
-        let current = true;
-        for (const engineId of wantedEngines.split("\n")) {
-            host.engineOptions(engineId).then(
-                (saved) => {
-                    if (current) {
-                        setEngineOptions((previous) => new Map(previous).set(engineId, saved));
-                    }
-                },
-                () => {},
-            );
-        }
-        return () => {
-            current = false;
-        };
-    }, [host, wantedEngines]);
+        .find((error) => error !== undefined);
 
     const allArgs = loaded ? activeArgs(loaded.description) : [];
     const extraArgs = loaded ? matchExtraArgs(loaded.description) : [];
     const built = draft
         ? buildMatchValues(draft, { nnues: nnueById, nnuePaths, engineOptions, extraArgs })
         : { values: {}, problems: [], nnueIds: [] };
-    const waiting = built.problems.some((problem) => problem.code === "loading");
+    const waiting =
+        built.problems.some((problem) => problem.code === "loading") && resourceError === undefined;
+    // この画面の欄が値を決める USI オプションを「詳細」にも書くと、どちらが効くか分からなくなる。
+    const managedNames = managedUsiOptionNames(built.values.usi_options);
     const blockingProblems = built.problems.filter((problem) => problem.code !== "loading");
 
     const displayName = toolDisplayName(TOOL_NAME);
@@ -353,7 +293,12 @@ export function MatchFormView({
         enabled: loaded !== null && !loaded.unsupported && !waiting,
         args: allArgs,
         pristine: blockingProblems.length > 0,
-        blocked: blockingProblems.length > 0 || waiting ? "required" : null,
+        blocked:
+            blockingProblems.length > 0 || waiting
+                ? "required"
+                : resourceError !== undefined || managedNames.length > 0
+                  ? "restore"
+                  : null,
         title: title?.trim() || defaultTitle,
         nnueIds: built.nnueIds,
         parentJobId: request.parentJobId,
@@ -370,7 +315,23 @@ export function MatchFormView({
             }),
         ),
         ...(hasPlayerProblem ? [t("desktop.toolsMatch.playerProblemMessage")] : []),
+        ...(resourceError !== undefined
+            ? [t("desktop.toolsEvaluator.resourceError", { detail: resourceError })]
+            : []),
     ];
+    const managedIssue: IssueView[] =
+        managedNames.length > 0
+            ? [
+                  {
+                      key: "managed-usi-options",
+                      text: t("desktop.toolsMatch.managedOptionProblem", {
+                          names: managedNames.join(t("desktop.toolsFormat.listSeparator")),
+                      }),
+                      detail: null,
+                      argIds: ["usi_options"],
+                  },
+              ]
+            : [];
     const runLabel = t("desktop.toolsMatch.runButton");
 
     if (!loaded || !draft) {
@@ -479,7 +440,9 @@ export function MatchFormView({
             <MatchPlayers
                 players={players}
                 engines={engines}
-                nnues={loaded.nnues}
+                nnues={nnues}
+                nnuesReady={nnueList.ready}
+                onNnuesReload={nnueList.reload}
                 problems={built.problems}
                 onChange={setPlayers}
                 onAdd={() =>
@@ -488,7 +451,7 @@ export function MatchFormView({
                         {
                             key: newKey(),
                             engineId: BUNDLED_ENGINE,
-                            nnueId: loaded.nnues[0]?.id ?? null,
+                            nnueId: nnues[0]?.id ?? null,
                             label: "",
                             labelEdited: false,
                         },
@@ -502,7 +465,10 @@ export function MatchFormView({
                     </h2>
                 </div>
                 <div className="flex flex-col pt-1.5">
-                    <Row label={t("desktop.toolsMatch.endModeLabel")}>
+                    <FieldRow
+                        label={t("desktop.toolsMatch.endModeLabel")}
+                        explicit={draft.endMode !== "games"}
+                    >
                         <ChoiceGroup
                             size="sm"
                             options={[
@@ -513,9 +479,10 @@ export function MatchFormView({
                             value={draft.endMode}
                             onChange={setEndMode}
                         />
-                    </Row>
+                    </FieldRow>
                     {draft.endMode !== "single" && (
-                        <Row
+                        <FieldRow
+                            explicit={draft.games !== ""}
                             argId="games"
                             label={t(
                                 draft.endMode === "sprt"
@@ -530,20 +497,24 @@ export function MatchFormView({
                                 unit={t("desktop.toolsMatch.gamesPerSideUnit")}
                                 onChange={(value) => change({ games: value })}
                             />
-                        </Row>
+                        </FieldRow>
                     )}
                     {draft.endMode === "single" && (
-                        <Row label={t("desktop.toolsMatch.singleOrderLabel")}>
+                        <FieldRow label={t("desktop.toolsMatch.singleOrderLabel")} explicit={false}>
                             <span className="text-sm text-wafuu-sumi">
                                 {t("desktop.toolsMatch.singleOrderValue", {
                                     first: labels[0] ?? "",
                                     second: labels[1] ?? "",
                                 })}
                             </span>
-                        </Row>
+                        </FieldRow>
                     )}
                     {draft.endMode === "games" && players.length > 2 && (
-                        <Row argId="base_label" label={t("desktop.toolsMatch.pairingLabel")}>
+                        <FieldRow
+                            argId="base_label"
+                            label={t("desktop.toolsMatch.pairingLabel")}
+                            explicit={draft.pairing !== "all"}
+                        >
                             <ChoiceGroup
                                 size="sm"
                                 options={[
@@ -567,11 +538,12 @@ export function MatchFormView({
                                     onChange={(baseKey) => change({ baseKey })}
                                 />
                             )}
-                        </Row>
+                        </FieldRow>
                     )}
                     {draft.endMode === "sprt" && (
                         <>
-                            <Row
+                            <FieldRow
+                                explicit
                                 argId="sprt_test_label"
                                 label={t("desktop.toolsMatch.sprtTestLabel")}
                             >
@@ -581,8 +553,9 @@ export function MatchFormView({
                                     players={players}
                                     onChange={(sprtTestKey) => change({ sprtTestKey })}
                                 />
-                            </Row>
-                            <Row
+                            </FieldRow>
+                            <FieldRow
+                                explicit
                                 argId="sprt_base_label"
                                 label={t("desktop.toolsMatch.sprtBaseLabel")}
                             >
@@ -592,8 +565,9 @@ export function MatchFormView({
                                     players={players}
                                     onChange={(sprtBaseKey) => change({ sprtBaseKey })}
                                 />
-                            </Row>
-                            <Row
+                            </FieldRow>
+                            <FieldRow
+                                explicit={draft.nelo0 !== "" || draft.nelo1 !== ""}
                                 argId="sprt_nelo0"
                                 label={t("desktop.toolsMatch.sprtHypothesesLabel")}
                                 note={t("desktop.toolsMatch.sprtHypothesesHint")}
@@ -601,6 +575,7 @@ export function MatchFormView({
                                 <span className="text-xs text-wafuu-sumi-light">H0</span>
                                 <Figure
                                     value={draft.nelo0}
+                                    decimal
                                     label={t("desktop.toolArgs.sprtNelo0Label")}
                                     placeholder={defaultPlaceholder(allArgs, "sprt_nelo0")}
                                     onChange={(nelo0) => change({ nelo0 })}
@@ -608,15 +583,21 @@ export function MatchFormView({
                                 <span className="text-xs text-wafuu-sumi-light">H1</span>
                                 <Figure
                                     value={draft.nelo1}
+                                    decimal
                                     label={t("desktop.toolArgs.sprtNelo1Label")}
                                     placeholder={defaultPlaceholder(allArgs, "sprt_nelo1")}
                                     onChange={(nelo1) => change({ nelo1 })}
                                 />
-                            </Row>
-                            <Row argId="sprt_alpha" label={t("desktop.toolsMatch.sprtErrorsLabel")}>
+                            </FieldRow>
+                            <FieldRow
+                                argId="sprt_alpha"
+                                label={t("desktop.toolsMatch.sprtErrorsLabel")}
+                                explicit={draft.alpha !== "" || draft.beta !== ""}
+                            >
                                 <span className="text-xs text-wafuu-sumi-light">α</span>
                                 <Figure
                                     value={draft.alpha}
+                                    decimal
                                     label={t("desktop.toolArgs.sprtAlphaLabel")}
                                     placeholder={defaultPlaceholder(allArgs, "sprt_alpha")}
                                     onChange={(alpha) => change({ alpha })}
@@ -624,14 +605,16 @@ export function MatchFormView({
                                 <span className="text-xs text-wafuu-sumi-light">β</span>
                                 <Figure
                                     value={draft.beta}
+                                    decimal
                                     label={t("desktop.toolArgs.sprtBetaLabel")}
                                     placeholder={defaultPlaceholder(allArgs, "sprt_beta")}
                                     onChange={(beta) => change({ beta })}
                                 />
-                            </Row>
+                            </FieldRow>
                         </>
                     )}
-                    <Row
+                    <FieldRow
+                        explicit
                         argId={draft.timeKind === "fischer" ? "btime" : draft.timeKind}
                         label={t("desktop.toolsMatch.timeLabel")}
                     >
@@ -652,6 +635,7 @@ export function MatchFormView({
                         {draft.timeKind === "byoyomi" && (
                             <Figure
                                 value={draft.byoyomiSeconds}
+                                decimal
                                 label={t("desktop.toolArgs.byoyomiLabel")}
                                 unit={t("desktop.toolsMatch.secondsUnit")}
                                 onChange={(byoyomiSeconds) => change({ byoyomiSeconds })}
@@ -661,12 +645,14 @@ export function MatchFormView({
                             <>
                                 <Figure
                                     value={draft.mainMinutes}
+                                    decimal
                                     label={t("desktop.toolsMatch.mainTimeLabel")}
                                     unit={t("desktop.toolsMatch.minutesPlusUnit")}
                                     onChange={(mainMinutes) => change({ mainMinutes })}
                                 />
                                 <Figure
                                     value={draft.incrementSeconds}
+                                    decimal
                                     label={t("desktop.toolsMatch.incrementLabel")}
                                     unit={t("desktop.toolsMatch.secondsPerMoveUnit")}
                                     onChange={(incrementSeconds) => change({ incrementSeconds })}
@@ -681,17 +667,27 @@ export function MatchFormView({
                                 onChange={(depth) => change({ depth })}
                             />
                         )}
-                    </Row>
-                    <Row argId="concurrency" label={t("desktop.toolArgs.concurrencyLabel")}>
-                        <Figure
-                            value={draft.concurrency}
+                    </FieldRow>
+                    {draft.endMode !== "single" && (
+                        <FieldRow
+                            argId="concurrency"
                             label={t("desktop.toolArgs.concurrencyLabel")}
-                            placeholder={defaultPlaceholder(allArgs, "concurrency")}
-                            unit={t("desktop.toolsForm.gamesUnit")}
-                            onChange={(value) => change({ concurrency: value })}
-                        />
-                    </Row>
-                    <Row argId="threads" label={t("desktop.toolsMatch.engineResourcesLabel")}>
+                            explicit={draft.concurrency !== ""}
+                        >
+                            <Figure
+                                value={draft.concurrency}
+                                label={t("desktop.toolArgs.concurrencyLabel")}
+                                placeholder={defaultPlaceholder(allArgs, "concurrency")}
+                                unit={t("desktop.toolsForm.gamesUnit")}
+                                onChange={(value) => change({ concurrency: value })}
+                            />
+                        </FieldRow>
+                    )}
+                    <FieldRow
+                        argId="threads"
+                        label={t("desktop.toolsMatch.engineResourcesLabel")}
+                        explicit={draft.threads !== "" || draft.hashMb !== ""}
+                    >
                         <Figure
                             value={draft.threads}
                             label={t("desktop.toolArgs.threadsLabel")}
@@ -706,8 +702,9 @@ export function MatchFormView({
                             unit={t("desktop.toolsMatch.hashUnit")}
                             onChange={(value) => change({ hashMb: value })}
                         />
-                    </Row>
-                    <Row
+                    </FieldRow>
+                    <FieldRow
+                        explicit={draft.startposFile !== ""}
                         argId="startpos_file"
                         label={t("desktop.toolArgs.startposFileLabel")}
                         note={
@@ -745,7 +742,7 @@ export function MatchFormView({
                                     "py-0",
                                     draft.startposOrder === "" ? UNSET_CLASS : SET_CLASS,
                                 )}
-                                wrapperClassName="w-44 shrink-0"
+                                wrapperClassName="w-56 shrink-0"
                             >
                                 <option value="">
                                     {t("desktop.toolsMatch.orderDefaultOption")}
@@ -757,8 +754,9 @@ export function MatchFormView({
                                 ))}
                             </NativeSelect>
                         )}
-                    </Row>
-                    <Row
+                    </FieldRow>
+                    <FieldRow
+                        explicit={draft.outDir !== ""}
                         argId="out_dir"
                         label={t("desktop.toolArgs.outputDirLabel")}
                         note={t("desktop.toolsMatch.outDirHint")}
@@ -796,7 +794,7 @@ export function MatchFormView({
                         >
                             {t("desktop.toolsForm.chooseButton")}
                         </Button>
-                    </Row>
+                    </FieldRow>
                 </div>
             </section>
         </>
@@ -823,74 +821,60 @@ export function MatchFormView({
                     </Button>
                 </div>
             ) : (
-                <>
-                    <div className="mt-2 grid items-start gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-                        <div className="flex min-w-0 flex-col gap-4">
-                            <ToolForm
-                                toolName={TOOL_NAME}
-                                args={extraArgs}
-                                draft={draft.extra}
-                                values={built.values}
-                                errors={blockingProblems.length > 0 ? new Map() : issues.byArg}
-                                restoreIssues={[]}
-                                engines={engines}
-                                leading={dedicated}
-                                onDraftChange={(extra) => change({ extra })}
-                            />
-                            <div>
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => onOpenGeneric(built.values)}
-                                >
-                                    {t("desktop.toolsMatch.openGenericButton")}
-                                </Button>
-                            </div>
-                        </div>
-                        <PreflightPanel
-                            panelRef={panel}
-                            validation={launcher.validation}
-                            errors={issues.all}
-                            notices={notices}
-                            pristine={blockingProblems.length > 0}
-                            block={launcher.block}
-                            runLabel={runLabel}
-                            startError={launcher.startError}
-                            unreadableJobId={launcher.unreadableJobId}
-                            summary={summary}
-                            onRun={launcher.requestRun}
-                            onJump={jumpToArg}
-                            titleField={
-                                <div className="flex flex-col gap-1 pb-1">
-                                    <label
-                                        htmlFor={titleId}
-                                        className="text-xs text-wafuu-sumi-light"
-                                    >
-                                        {t("desktop.toolsForm.titleLabel")}
-                                    </label>
-                                    <Input
-                                        id={titleId}
-                                        value={title ?? ""}
-                                        placeholder={defaultTitle}
-                                        onChange={(event) => setTitle(event.target.value)}
-                                        className="h-9 bg-background text-sm placeholder:text-wafuu-sumi-light/70"
-                                    />
-                                </div>
+                <FormLayout
+                    toolName={TOOL_NAME}
+                    launcher={launcher}
+                    runLabel={runLabel}
+                    errors={[...managedIssue, ...issues.all]}
+                    warnings={warningViews(result?.warnings ?? [], allArgs, TOOL_NAME)}
+                    notices={notices}
+                    pristine={blockingProblems.length > 0}
+                    title={title}
+                    defaultTitle={defaultTitle}
+                    nnueNames={nnueNamesOf(nnues)}
+                    summary={summary}
+                    onRetry={resourceError !== undefined ? retry : undefined}
+                    onTitleChange={setTitle}
+                >
+                    <div className="flex min-w-0 flex-col gap-4">
+                        <ToolForm
+                            toolName={TOOL_NAME}
+                            args={extraArgs}
+                            draft={draft.extra}
+                            values={built.values}
+                            errors={
+                                blockingProblems.length > 0
+                                    ? new Map()
+                                    : managedIssue.length > 0
+                                      ? new Map([
+                                            ...issues.byArg,
+                                            [
+                                                "usi_options",
+                                                [
+                                                    ...managedIssue,
+                                                    ...(issues.byArg.get("usi_options") ?? []),
+                                                ],
+                                            ],
+                                        ])
+                                      : issues.byArg
                             }
+                            restoreIssues={[]}
+                            engines={engines}
+                            leading={dedicated}
+                            onDraftChange={(extra) => change({ extra })}
                         />
+                        <div>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => onOpenGeneric(built.values)}
+                            >
+                                {t("desktop.toolsMatch.openGenericButton")}
+                            </Button>
+                        </div>
                     </div>
-                    <NarrowRunBar
-                        launcher={launcher}
-                        runLabel={runLabel}
-                        errorCount={
-                            blockingProblems.length > 0 ? notices.length : issues.all.length
-                        }
-                        warningCount={warningViews(result?.warnings ?? []).length}
-                        onShowPanel={() => panel.current?.scrollIntoView({ block: "start" })}
-                    />
-                </>
+                </FormLayout>
             )}
-            <RunConfirmDialog launcher={launcher} toolName={TOOL_NAME} />
         </div>
     );
 }

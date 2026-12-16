@@ -3,9 +3,11 @@ import {
     buildMatchValues,
     ENGINE_DEFAULT_NNUE,
     emptyMatchDraft,
+    isPathOption,
     type MatchContext,
     type MatchDraft,
     type MatchPlayer,
+    managedUsiOptionNames,
     matchDraftFromValues,
     nnueUsiOptions,
     pairCount,
@@ -323,6 +325,21 @@ describe("buildMatchValues", () => {
     });
 });
 
+describe("共通の USI オプション", () => {
+    it("画面の欄が値を決める名前を書いたら、その名前を拾う", () => {
+        expect(
+            managedUsiOptionNames([
+                "Threads=4",
+                "BookFile=no_book",
+                "EvalFile=/x.nnue",
+                " USI_Hash =256",
+            ]),
+        ).toEqual(["Threads", "EvalFile", "USI_Hash"]);
+        expect(managedUsiOptionNames(["BookFile=no_book"])).toEqual([]);
+        expect(managedUsiOptionNames(undefined)).toEqual([]);
+    });
+});
+
 describe("保存済みのオプション", () => {
     it("絶対パスはそのまま、Windows の相対パスは逆スラッシュでつなぐ", () => {
         expect(
@@ -334,6 +351,32 @@ describe("保存済みのオプション", () => {
                 ],
             }),
         ).toEqual(["EvalDir=C:\\engines\\yo\\eval", "BookDir=D:\\book"]);
+    });
+
+    it("type string で公開されるパスのオプションも、相対パスを直す対象にする", () => {
+        expect(isPathOption("EvalFile", "string")).toBe(true);
+        expect(isPathOption("EvalDir", "string")).toBe(true);
+        expect(isPathOption("LS_PROGRESS_COEFF", "string")).toBe(true);
+        expect(isPathOption("BookFile", "string")).toBe(false);
+        expect(isPathOption("LogFile", "filename")).toBe(true);
+        expect(
+            savedUsiOptions({
+                engineDir: "/engines/yo",
+                options: [
+                    { name: "EvalDir", value: "eval", isPath: isPathOption("EvalDir", "string") },
+                    {
+                        name: "EvalFile",
+                        value: "nn.bin",
+                        isPath: isPathOption("EvalFile", "string"),
+                    },
+                    { name: "LS_PROGRESS_COEFF", value: "<empty>", isPath: true },
+                ],
+            }),
+        ).toEqual([
+            "EvalDir=/engines/yo/eval",
+            "EvalFile=/engines/yo/nn.bin",
+            "LS_PROGRESS_COEFF=<empty>",
+        ]);
     });
 
     it("改行を含む値は渡さない", () => {

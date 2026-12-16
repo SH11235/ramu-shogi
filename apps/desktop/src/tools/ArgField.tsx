@@ -5,8 +5,10 @@ import { type ReactElement, useId } from "react";
 import type { ArgSpec, EngineChoice } from "./api";
 import type { ToolValue } from "./client";
 import { type PathPickRequest, useToolsRuntime } from "./client";
+import { CONTROL_CLASS, SET_CLASS, UNSET_CLASS } from "./controlStyles";
 import { type ArgBlock, defaultText, isMultiValueArg } from "./formModel";
 import type { IssueView } from "./issueText";
+import { NumberField } from "./NumberField";
 import { PathText } from "./PathText";
 import { argDefaultWord, argHint, argText, argUnitLabel, dangerText } from "./toolCatalog";
 import { engineChoiceLabel, engineReference } from "./useEngineChoices";
@@ -31,11 +33,6 @@ const PICK_KINDS: Record<string, PathPickRequest["kind"]> = {
     params_file: "open_file",
     onnx_model: "open_file",
 };
-
-/** 未指定の欄の言葉 (既定・必須) は、入れた値と見分けが付くように薄くする。 */
-export const CONTROL_CLASS = "h-9 text-sm placeholder:text-wafuu-sumi-light/70";
-export const UNSET_CLASS = "bg-background";
-export const SET_CLASS = "bg-wafuu-washi";
 
 function placeholderText(toolName: string, arg: ArgSpec, required: boolean): string {
     const fallback = argDefaultWord(toolName, arg) ?? defaultText(arg);
@@ -219,6 +216,21 @@ function SingleControl({
     }
 
     const numeric = arg.value.kind === "int" || arg.value.kind === "float";
+    if (numeric) {
+        return (
+            <NumberField
+                id={id}
+                label={ariaLabel}
+                value={value}
+                placeholder={placeholder}
+                disabled={disabled}
+                invalid={invalid}
+                decimal={arg.value.kind === "float"}
+                className="min-w-0 max-w-60 flex-1"
+                onChange={onChange}
+            />
+        );
+    }
     return (
         <Input
             id={id}
@@ -227,13 +239,11 @@ function SingleControl({
             placeholder={placeholder}
             disabled={disabled}
             aria-invalid={invalid}
-            inputMode={arg.value.kind === "int" ? "numeric" : numeric ? "decimal" : undefined}
             spellCheck={false}
             onChange={(event) => onChange(event.target.value)}
             className={cn(
                 CONTROL_CLASS,
-                "min-w-0 flex-1",
-                numeric ? "max-w-60 font-mono tabular-nums placeholder:font-sans" : "max-w-md",
+                "min-w-0 max-w-md flex-1",
                 value === "" ? UNSET_CLASS : SET_CLASS,
             )}
         />
@@ -320,7 +330,10 @@ export function ArgField({
         ? blockText(block, blockOtherLabel)
         : danger
           ? dangerText(danger)
-          : (caveat ?? text.help ?? argHint(toolName, arg));
+          : (caveat ??
+            // 文言の表に無い引数は、ツールの説明 (1 つの言語でしか出ない) をそう断って出す。
+            (text.help ? t("desktop.toolsForm.toolHelpNote", { help: text.help }) : null) ??
+            argHint(toolName, arg));
 
     let control: ReactElement;
     if (arg.value.kind === "flag") {
@@ -465,7 +478,8 @@ export function ArgField({
                 {control}
             </div>
             <div className="flex min-h-9 items-center self-start sm:justify-end">
-                {touched && !disabled && arg.value.kind !== "bool" && (
+                {/* スイッチは切れば未指定に戻るので、戻す操作を別に出さない。 */}
+                {touched && !disabled && arg.value.kind !== "bool" && arg.value.kind !== "flag" && (
                     <button
                         type="button"
                         className="whitespace-nowrap rounded-md text-xs text-wafuu-sumi-light underline-offset-2 hover:text-wafuu-sumi hover:underline"

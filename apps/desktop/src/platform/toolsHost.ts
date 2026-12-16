@@ -1,7 +1,7 @@
 import { createEngineRegistryService } from "@shogi/engine-tauri";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { PathPickRequest, ToolsHost } from "../tools/client";
-import { parentPath, type SavedEngineOptions } from "../tools/matchModel";
+import { isPathOption, parentPath, type SavedEngineOptions } from "../tools/matchModel";
 import { nnueStorage } from "./engineClient";
 
 async function pickPath(request: PathPickRequest): Promise<string | null> {
@@ -46,7 +46,7 @@ async function engineOptions(engineId: string): Promise<SavedEngineOptions> {
     if (!registration) throw new Error(`engine is not registered: ${engineId}`);
     const pathOptions = new Set(
         registration.options
-            .filter((option) => option.type === "filename")
+            .filter((option) => isPathOption(option.name, option.type))
             .map((option) => option.name),
     );
     const saved = await registry.loadOptions(engineId);

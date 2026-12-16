@@ -167,4 +167,49 @@ describe("MatchFormView", () => {
         fireEvent.click(screen.getByRole("button", { name: "全部の設定で開く" }));
         expect(onOpenGeneric).toHaveBeenCalledWith(values);
     });
+
+    it("この画面の欄が決める USI オプションを詳細に書くと、欄で知らせて始めさせない", async () => {
+        const base = {
+            engines: ["engine:bundled", "engine:bundled"],
+            engine_labels: ["a", "b"],
+            nodes: "1000",
+            out_dir: "/runs/x",
+        };
+        const { fake } = setup({
+            values: { ...base, usi_options: ["Threads=4", "BookFile=no_book", "EvalFile=/x.nnue"] },
+        });
+        await settle();
+        const alerts = screen.getAllByRole("alert").map((alert) => alert.textContent ?? "");
+        expect(alerts.some((text) => /Threads、EvalFile は、この画面の欄/.test(text))).toBe(true);
+        expect(alerts.join("")).not.toContain("BookFile");
+        expect(runButton().disabled).toBe(true);
+        fireEvent.click(runButton());
+        await settle(0);
+        expect(fake.calls.some((call) => call.name === "startJob")).toBe(false);
+    });
+
+    it("画面の欄と重ならない USI オプションは、そのまま送って始められる", async () => {
+        const { fake } = setup({
+            values: {
+                engines: ["engine:bundled", "engine:bundled"],
+                engine_labels: ["a", "b"],
+                nodes: "1000",
+                out_dir: "/runs/x",
+                usi_options: ["BookFile=no_book"],
+            },
+        });
+        await settle();
+        expect(runButton().disabled).toBe(false);
+        const last = fake.calls.filter((call) => call.name === "validate").at(-1);
+        expect(valuesOf(last).usi_options).toEqual(["BookFile=no_book"]);
+    });
+
+    it("1 局だけのときは「同時に進める対局」を出さない", async () => {
+        setup();
+        await settle();
+        expect(screen.getByLabelText("同時に進める対局")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "1 局だけ" }));
+        await settle();
+        expect(screen.queryByLabelText("同時に進める対局")).toBeNull();
+    });
 });

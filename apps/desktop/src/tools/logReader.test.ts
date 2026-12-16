@@ -50,6 +50,20 @@ describe("createLogReader", () => {
         expect(views.at(-1)?.text).toBe("line 1\nline 2\n");
     });
 
+    it("ログが回された後も、前の世代の残りと今の世代の続きを 1 回の読みで拾う", async () => {
+        const { fake, reader, views } = setup("line 1\n");
+        reader.read();
+        await flush();
+        const job = fake.job("job");
+        if (!job) throw new Error("job is missing");
+        job.rotatedStdout = "line 1\nline 2\n";
+        job.stdout = "line 3\n";
+        reader.read();
+        await flush();
+        await flush();
+        expect(views.at(-1)?.text).toBe("line 1\nline 2\nline 3\n");
+    });
+
     it("捨てた後の応答は渡さない", async () => {
         const { reader, views } = setup("line 1\n");
         reader.read();

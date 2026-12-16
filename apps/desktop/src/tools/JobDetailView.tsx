@@ -22,9 +22,13 @@ import { JobProgressPanel } from "./JobProgressPanel";
 import { JobSettings } from "./JobSettings";
 import { JobStateLabel } from "./JobStateLabel";
 import { isActiveKind, type JobAction, jobActions, jobKind } from "./jobState";
+import { liveMatchResults } from "./matchResult";
+import { nnueNamesOf } from "./nnueNames";
 import { toolDisplayName, toolStopHint } from "./toolCatalog";
+import { useToolList } from "./toolList";
 import { useJobDetail, useNow } from "./useJobDetail";
 import { useMatchSummary } from "./useMatchSummary";
+import { useNnues } from "./useNnues";
 
 /** 設定の画面を値入りで開く依頼。その場では始めず、実行前の確認をもう一度通す。 */
 export interface ToolFormRequest {
@@ -104,6 +108,8 @@ export function JobDetailView({
 }: JobDetailViewProps): ReactElement {
     const { client } = useToolsRuntime();
     const { job, error: loadError } = useJobDetail(jobId);
+    const nnues = useNnues();
+    const toolList = useToolList();
     const now = useNow();
     const [description, setDescription] = useState<ToolDescribe | null>(null);
     const [planState, setPlanState] = useState<PlanState>({ status: "loading" });
@@ -130,7 +136,7 @@ export function JobDetailView({
         };
     }, [client, toolId]);
 
-    // 教師の生成が出力先の lock で始められなかったときは、失敗の理由の近くで、どうすればよいかを言う。
+    // 教師の生成が、出力先に残った前の実行の印で始められなかったときは、失敗の理由の近くで案内する。
     const watchesLock = kind === "failed" && job?.tool_name === "gensfen";
     const [lockLeft, setLockLeft] = useState(false);
     useEffect(() => {
@@ -280,11 +286,24 @@ export function JobDetailView({
 
     // 次の加工への引き継ぎは、出力が 1 つのジョブにだけ出す (ファイルごとの出力が並ぶジョブで、
     // 行ごとに同じ操作を繰り返さない)。
-    const usable =
-        kind === "completed"
-            ? job.artifacts.filter((artifact) => nextUses(artifact, job.request.plan).length > 0)
+    const usesOf = (artifact: JobArtifact) => nextUses(artifact, job.request.plan, job.tool_name);
+    const usable = kind === "completed" ? job.artifacts.filter((a) => usesOf(a).length > 0) : [];
+    // 次の加工は、設定で選んだ置き場 (同梱か外部か) の、今使えるツールで開く。
+    const toolIdOf = (toolName: string) =>
+        toolList.tools.find((tool) => tool.name === toolName && tool.available)?.id ?? null;
+    const nextSteps =
+        usable.length === 1
+            ? usesOf(usable[0]).filter((use) => toolIdOf(use.toolName) !== null)
             : [];
-    const nextSource = usable.length === 1 ? usable[0] : null;
+    const outDir =
+        typeof job.request.values.out_dir === "string" ? job.request.values.out_dir : null;
+    // 始められなかった生成は成果物を知らせないが、出力先には前の実行で書けた分が残っている。
+    const artifacts: JobArtifact[] =
+        lockLeft && job.artifacts.length === 0 && outDir !== null
+            ? [{ role: "output", path: outDir, complete: false }]
+            : job.artifacts;
+    const names = nnueNamesOf(nnues.nnues);
+    const labels = Array.isArray(values.engine_labels) ? values.engine_labels : [];
 
     return (
         <div className="flex flex-col gap-3">
@@ -309,21 +328,11 @@ export function JobDetailView({
             <div className="mt-2 flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-x-8">
                 <div className="order-1 flex flex-col gap-4 lg:col-start-1">
                     <JobProgressPanel job={job} kind={kind} />
-                    {lockLeft && (
-                        <GensfenLockNote
-                            certain
-                            jobId={jobId}
-                            outDir={
-                                typeof job.request.values.out_dir === "string"
-                                    ? job.request.values.out_dir
-                                    : null
-                            }
-                        />
-                    )}
+                    {lockLeft && <GensfenLockNote jobId={jobId} outDir={outDir} />}
                 </div>
 
                 <aside className="max-lg:contents lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col lg:gap-6">
-                    <div className="order-2 max-lg:max-w-sm">
+                    <div className="order-2">
                         <JobActions
                             actions={actions}
                             stopHint={
@@ -344,6 +353,7 @@ export function JobDetailView({
                             toolName={job.tool_name}
                             values={values}
                             description={description}
+                            nnueNames={names}
                             actions={
                                 <>
                                     {active && (
@@ -377,27 +387,32 @@ export function JobDetailView({
                     {isMatch && (
                         <JobMatchResult
                             state={matchSummary}
-                            order={Array.isArray(values.engine_labels) ? values.engine_labels : []}
+                            order={labels}
                             active={active}
+                            live={liveMatchResults(job.status?.metrics ?? {}, labels)}
                         />
                     )}
                     <JobArtifacts
-                        artifacts={job.artifacts}
+                        artifacts={artifacts}
                         kind={kind}
+                        emptyMessage={t(
+                            active
+                                ? "desktop.toolsJob.artifactsEmptyMessage"
+                                : "desktop.toolsJob.artifactsNoneMessage",
+                        )}
+                        nextUses={nextSteps}
                         onReveal={reveal}
-                        nextUsesOf={(artifact) =>
-                            nextSource === artifact ? nextUses(artifact, job.request.plan) : []
-                        }
-                        onUseNext={(use) =>
+                        onUseNext={(use) => {
+                            const nextToolId = toolIdOf(use.toolName);
+                            if (nextToolId === null) return;
                             onOpenForm({
-                                // 元のジョブと同じ置き場 (同梱か外部か) のツールで開く。
-                                toolId: job.tool_id.replace(/:.*$/, `:${use.toolName}`),
+                                toolId: nextToolId,
                                 values: use.values,
                                 title: null,
                                 parentJobId: null,
                                 resume: false,
-                            })
-                        }
+                            });
+                        }}
                     />
                     <JobLog
                         key={jobId}

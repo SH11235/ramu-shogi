@@ -3,7 +3,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JobDetail, ToolDescribe, ToolValues } from "./api";
 import { ToolsRuntimeProvider } from "./client";
-import { type FakeJob, fakeRequest } from "./fakeClient";
+import { type FakeJob, type FakeToolsOptions, fakeRequest } from "./fakeClient";
 import { GensfenFormView } from "./GensfenFormView";
 import fixtures from "./preview/describeFixtures.json";
 import { createTestRuntime, testJob, testNnue } from "./testSupport";
@@ -36,9 +36,16 @@ const previousJob = (overrides: Partial<JobDetail>, stderr = ""): FakeJob => ({
     speed: 0,
 });
 
-function setup(options: { values?: ToolValues; resume?: boolean; jobs?: FakeJob[] } = {}) {
+function setup(
+    options: {
+        values?: ToolValues;
+        jobs?: FakeJob[];
+        failures?: FakeToolsOptions["failures"];
+    } = {},
+) {
     const test = createTestRuntime({
         descriptions,
+        failures: options.failures,
         jobs: options.jobs ?? [],
         nnues: [testNnue("plain", { displayName: "plain.nnue" })],
         files: { [OUT]: { bytes: 0, records: null } },
@@ -53,8 +60,8 @@ function setup(options: { values?: ToolValues; resume?: boolean; jobs?: FakeJob[
                         toolId: "bundled:gensfen",
                         values: options.values ?? {},
                         title: null,
-                        parentJobId: options.resume ? "previous" : null,
-                        resume: options.resume ?? false,
+                        parentJobId: null,
+                        resume: false,
                     }}
                     onBack={() => {}}
                     onStarted={onStarted}
@@ -73,10 +80,12 @@ const settle = async (ms = 500) => {
         await vi.advanceTimersByTimeAsync(ms);
     });
 };
-const lastCall = (calls: { name: string; args: unknown }[], name: string) =>
-    calls.filter((call) => call.name === name).at(-1)?.args;
 const valuesOf = (calls: { name: string; args: unknown }[]) =>
-    (lastCall(calls, "validate") as { values: ToolValues } | undefined)?.values;
+    (
+        calls.filter((call) => call.name === "validate").at(-1)?.args as
+            | { values: ToolValues }
+            | undefined
+    )?.values;
 
 describe("GensfenFormView", () => {
     beforeEach(() => vi.useFakeTimers());
@@ -115,7 +124,7 @@ describe("GensfenFormView", () => {
     it("外部の USI エンジンに切り替えると、native=false と登録済みのエンジンを送る", async () => {
         const { fake } = setup({ values: { ...previousValues, out_dir: "/data/gen/b" } });
         await settle();
-        fireEvent.click(screen.getByRole("button", { name: "外部の USI エンジン" }));
+        fireEvent.click(screen.getByRole("button", { name: "USI エンジンを起動する" }));
         fireEvent.change(screen.getByLabelText("エンジン"), { target: { value: "reg-suisho" } });
         await settle();
         const values = valuesOf(fake.calls);
@@ -133,61 +142,23 @@ describe("GensfenFormView", () => {
         expect(valuesOf(fake.calls)?.out_dir).toBe("/data/gen/20261216-1343-gensfen-plain");
     });
 
-    describe("止めたジョブの続きから", () => {
-        const resumeValues = { ...previousValues, resume: true };
+    it("生成の方法で使えない引数は「詳細」に並べず、片側ごとの指定は汎用のフォームに任せる", async () => {
+        setup({ values: { ...previousValues, usi_options_black: ["Threads=2"] } });
+        await settle();
+        // 専用の画面の欄 (生成の方法) が無く、汎用のフォームで開いている。
+        expect(screen.queryByRole("button", { name: "USI エンジンを起動する" })).toBeNull();
+    });
 
-        it("前回の引数に続きからの引数を足したものを、変えずに送る", async () => {
-            const { fake, onStarted } = setup({
-                values: resumeValues,
-                resume: true,
-                jobs: [previousJob({})],
-            });
-            await settle();
-            expect(valuesOf(fake.calls)).toEqual(resumeValues);
-            expect(screen.queryByLabelText("対局数")).toBeNull();
-            expect(screen.queryByText(/lock/)).toBeNull();
-            fireEvent.click(screen.getAllByRole("button", { name: "続きから実行する" })[0]);
-            await settle();
-            expect(lastCall(fake.calls, "startJob")).toMatchObject({
-                values: resumeValues,
-                parentJobId: "previous",
-                uses: { nnueIds: ["plain"] },
-            });
-            expect(onStarted).toHaveBeenCalledOnce();
+    it("評価関数の場所を読めなかったら、理由を出して実行させない", async () => {
+        setup({
+            values: { ...previousValues, out_dir: "/data/gen/c" },
+            failures: { nnuePaths: { code: "nnueNotFound", message: "gone", detail: null } },
         });
-
-        it("強制停止で終わったジョブは、lock が残っているかもしれないと案内する", async () => {
-            setup({
-                values: resumeValues,
-                resume: true,
-                jobs: [previousJob({ outcome: "killed" })],
-            });
-            await settle();
-            expect(screen.getByText("出力先に lock が残っているかもしれません")).toBeTruthy();
-            expect(screen.getByText(/「.gensfen.lock」を削除して/)).toBeTruthy();
-            expect(screen.queryByRole("button", { name: /lock を外す/ })).toBeNull();
-        });
-
-        it("lock が残っていて始められなかったジョブは、残っていると案内し、出力先を開ける", async () => {
-            const { fake } = setup({
-                values: resumeValues,
-                resume: true,
-                jobs: [
-                    previousJob(
-                        { outcome: "failed" },
-                        "Error: out-dir is locked by another gensfen process: /data/gen\n",
-                    ),
-                ],
-            });
-            await settle();
-            expect(screen.getByText("出力先に lock が残っています")).toBeTruthy();
-            fireEvent.click(screen.getByRole("button", { name: "出力先を開く" }));
-            await settle();
-            expect(lastCall(fake.calls, "revealPath")).toEqual({
-                jobId: "previous",
-                target: "artifact",
-                path: OUT,
-            });
-        });
+        await settle();
+        expect(screen.queryByText("確かめています")).toBeNull();
+        expect(
+            screen.getAllByText(/選んだ評価関数・エンジンの設定を読めませんでした/).length,
+        ).toBeGreaterThan(0);
+        expect(screen.getByRole("button", { name: "もう一度確かめる" })).toBeTruthy();
     });
 });

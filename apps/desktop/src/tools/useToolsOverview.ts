@@ -65,10 +65,25 @@ export function useToolsOverview(): ToolsOverview {
 
     useEffect(() => {
         let current = true;
-        const load = () =>
-            client.listJobs(PAGE_SIZE, null).then(
-                (page) => {
-                    if (!current) return;
+        // 応答の順が入れ替わっても、古い応答で新しい状態を戻さないための通し番号。
+        let clock = 0;
+        let latestList = 0;
+        const fresh = new Map<string, { at: number; job: JobSummary }>();
+        const latestGet = new Map<string, number>();
+        const load = () => {
+            const startedAt = ++clock;
+            latestList = startedAt;
+            return client.listJobs(PAGE_SIZE, null).then(
+                (listed) => {
+                    if (!current || startedAt !== latestList) return;
+                    // 一覧を頼んだ後に 1 件ずつ読み直したジョブは、そちらが新しい。
+                    const page = {
+                        ...listed,
+                        jobs: listed.jobs.map((job) => {
+                            const known = fresh.get(job.job_id);
+                            return known && known.at > startedAt ? known.job : job;
+                        }),
+                    };
                     for (const job of page.jobs) {
                         if (isActiveKind(jobKind(job))) running.current.add(job.job_id);
                     }
@@ -93,12 +108,16 @@ export function useToolsOverview(): ToolsOverview {
                     }
                 },
             );
+        };
         reload.current = load;
         load();
         const onUpdated = ({ job_id: jobId }: JobUpdated) => {
+            const requestedAt = ++clock;
+            latestGet.set(jobId, requestedAt);
             client.getJob(jobId).then(
                 (job) => {
-                    if (!current) return;
+                    if (!current || latestGet.get(jobId) !== requestedAt) return;
+                    fresh.set(jobId, { at: ++clock, job });
                     const kind = jobKind(job);
                     let ended = false;
                     if (isActiveKind(kind)) running.current.add(jobId);
@@ -120,7 +139,12 @@ export function useToolsOverview(): ToolsOverview {
                 },
             );
         };
-        const unsubscribe = subscribe(client, () => client.onJobUpdated(onUpdated));
+        const unsubscribe = subscribe(client, async () => {
+            const unlisten = await client.onJobUpdated(onUpdated);
+            // 購読が成り立つ前に終わったジョブは、終わりの知らせをもう送らないので、ここで読み直す。
+            if (current) void load();
+            return unlisten;
+        });
         return () => {
             current = false;
             unsubscribe();

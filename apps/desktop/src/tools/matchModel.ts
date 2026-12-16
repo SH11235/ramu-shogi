@@ -103,11 +103,33 @@ const NNUE_OPTION_NAMES = new Set([
 /** スレッド数と Hash をツールの引数で渡すツール (tournament・gensfen) で、USI オプションから外す名前。 */
 export const TOURNAMENT_MANAGED_OPTIONS = new Set(["Threads", "USI_Hash", "Hash"]);
 
+/**
+ * 共通の USI オプション (`Name=Value` の並び) のうち、対局評価の画面の欄が値を決める名前。
+ * スレッド数・置換表は引数で渡し、評価関数は対局者ごとに組むので、ここに書かれると二重の指定になる。
+ */
+export function managedUsiOptionNames(options: ToolValues[string] | undefined): string[] {
+    const items = typeof options === "string" ? [options] : Array.isArray(options) ? options : [];
+    const names = items
+        .map((item) => item.split("=")[0].trim())
+        .filter((name) => TOURNAMENT_MANAGED_OPTIONS.has(name) || NNUE_OPTION_NAMES.has(name));
+    return [...new Set(names)];
+}
+
 export interface SavedEngineOption {
     name: string;
     value: string | number | boolean;
     /** ファイルやフォルダのパスを値に持つオプションか。 */
     isPath: boolean;
+}
+
+/** `type string` で公開されるが、値がファイルやフォルダのパスである USI オプションの名前。 */
+const PATH_OPTION_NAMES = new Set(["EvalFile", "EvalDir", "BookDir", "LS_PROGRESS_COEFF"]);
+/** パスの代わりに入る、パスとして解かない値 (「空」を表す USI の書き方)。 */
+const NON_PATH_VALUES = new Set(["", "<empty>"]);
+
+/** エンジンが公開する USI オプションが、パスを値に持つか。 */
+export function isPathOption(name: string, type: string): boolean {
+    return type === "filename" || PATH_OPTION_NAMES.has(name);
 }
 
 /** 登録済みの外部エンジンの、保存済みのオプション。 */
@@ -217,7 +239,7 @@ export function savedUsiOptions(
         if (managed.has(option.name)) continue;
         let value = String(option.value);
         if (/[\n\r\0]/.test(value) || /[\n\r\0=]/.test(option.name)) return null;
-        if (option.isPath && value !== "" && !isAbsolutePath(value)) {
+        if (option.isPath && !NON_PATH_VALUES.has(value) && !isAbsolutePath(value)) {
             value = joinPath(saved.engineDir, value);
         }
         options.push(`${option.name}=${value}`);

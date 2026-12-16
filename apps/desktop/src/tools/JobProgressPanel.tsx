@@ -1,5 +1,5 @@
 import { cn } from "@shogi/design-system";
-import { formatNumber, t } from "@shogi/i18n";
+import { formatNumber, type SimpleMessageId, t } from "@shogi/i18n";
 import { Progress } from "@shogi/ui";
 import type { ReactElement, ReactNode } from "react";
 import type { JobDetail } from "./api";
@@ -19,14 +19,33 @@ const figure = (value: number): string =>
         maximumFractionDigits: 2,
     });
 
+/** ツールが進みと一緒に知らせる数の、画面の名前。 */
+const METRIC_LABELS: Record<string, SimpleMessageId> = {
+    positions_written: "desktop.toolsMetric.positionsWrittenLabel",
+    written_records: "desktop.toolsMetric.positionsWrittenLabel",
+    output_records: "desktop.toolsMetric.outputRecordsLabel",
+    invalid_records: "desktop.toolsMetric.invalidRecordsLabel",
+};
+
 /**
- * ツール固有の数を、名前と値の組にする。SPRT の LLR は下限・上限と 1 つにまとめ、
- * 表に無い数は受け取った名前のまま出す。
+ * ツール固有の数を、名前と値の組にする。SPRT の LLR は下限・上限と 1 つにまとめ、済んだファイルの数は
+ * 全体の数と 1 つにまとめる。表に無い数は受け取った名前のまま出す。対局者の組ごとの勝敗は
+ * 「結果」の表が出すので、ここには出さない。終わった対局評価の LLR も「結果」の 1 か所だけに出す。
  */
-function metricFacts(metrics: Record<string, number>): { label: string; value: string }[] {
-    const { sprt_llr: llr, sprt_llr_lower: lower, sprt_llr_upper: upper, ...rest } = metrics;
-    const facts: { label: string; value: string }[] = [];
-    if (llr !== undefined) {
+function metricFacts(
+    metrics: Record<string, number>,
+    showSprt: boolean,
+): { label: string; value: string; mono: boolean }[] {
+    const {
+        sprt_llr: llr,
+        sprt_llr_lower: lower,
+        sprt_llr_upper: upper,
+        files_total: filesTotal,
+        files_finished: filesFinished,
+        ...rest
+    } = metrics;
+    const facts: { label: string; value: string; mono: boolean }[] = [];
+    if (llr !== undefined && showSprt) {
         facts.push({
             label: t("desktop.toolsJob.sprtLlrMetricLabel"),
             value:
@@ -37,18 +56,43 @@ function metricFacts(metrics: Record<string, number>): { label: string; value: s
                           upper: figure(upper),
                       })
                     : figure(llr),
+            mono: false,
+        });
+    }
+    if (filesFinished !== undefined) {
+        facts.push({
+            label: t("desktop.toolsMetric.filesFinishedLabel"),
+            value:
+                filesTotal === undefined
+                    ? figure(filesFinished)
+                    : t("desktop.toolsFormat.progressOfTotalValue", {
+                          completed: figure(filesFinished),
+                          total: figure(filesTotal),
+                      }),
+            mono: false,
         });
     }
     for (const [name, value] of Object.entries(rest)) {
-        facts.push({ label: name, value: figure(value) });
+        if (name.startsWith("pair.")) continue;
+        const id = METRIC_LABELS[name];
+        facts.push({ label: id ? t(id) : name, value: figure(value), mono: !id });
     }
     return facts;
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }): ReactElement {
+function Fact({
+    label,
+    mono = false,
+    children,
+}: {
+    label: string;
+    /** ツールが付けた名前のまま出すときは、等幅にして画面の言葉と見分ける。 */
+    mono?: boolean;
+    children: ReactNode;
+}): ReactElement {
     return (
         <div className="flex flex-col">
-            <dt className="text-xs text-wafuu-sumi-light">{label}</dt>
+            <dt className={cn("text-xs text-wafuu-sumi-light", mono && "font-mono")}>{label}</dt>
             <dd className="font-mono text-sm font-semibold tabular-nums text-wafuu-sumi">
                 {children}
             </dd>
@@ -56,15 +100,19 @@ function Fact({ label, children }: { label: string; children: ReactNode }): Reac
     );
 }
 
-function resultSentence(job: JobDetail, kind: JobKind): string | null {
+function resultSentence(job: JobDetail, kind: JobKind, sprtDecided: boolean): string | null {
     switch (kind) {
         case "launching":
         case "running":
             return job.progress ? null : t("desktop.toolsJob.preparingResultMessage");
         case "completed":
-            return t("desktop.toolsJob.completedResultMessage");
+            return t(
+                sprtDecided
+                    ? "desktop.toolsJob.sprtDecidedResultMessage"
+                    : "desktop.toolsJob.completedResultMessage",
+            );
         case "failed":
-            return job.error ?? t("desktop.toolsJob.failedResultMessage");
+            return t("desktop.toolsJob.failedResultMessage");
         case "stopped":
             return t("desktop.toolsJob.stoppedResultMessage");
         case "killed":
@@ -80,20 +128,28 @@ function resultSentence(job: JobDetail, kind: JobKind): string | null {
     }
 }
 
-function phaseText(job: JobDetail): string | null {
+function phaseName(job: JobDetail): string | null {
     const phase = job.phase;
-    const message = job.status?.message ?? job.current;
-    if (!phase) return message;
+    if (!phase) return null;
+    // 対局の段に入っても、最初の 1 局が終わるまでは進みが 0 のまま動かない。
+    if (phase.id === "play" && job.progress?.completed === 0) {
+        return t("desktop.toolsJob.firstGameWaitingMessage");
+    }
     const name = phaseLabel(phase);
-    const label =
-        phase.count !== null && phase.count > 1
-            ? t("desktop.toolsJob.phaseOfCountMessage", {
-                  label: name,
-                  index: phase.index,
-                  count: phase.count,
-              })
-            : name;
-    return message ? `${label}  ${message}` : label;
+    return phase.count !== null && phase.count > 1
+        ? t("desktop.toolsJob.phaseOfCountMessage", {
+              label: name,
+              index: phase.index,
+              count: phase.count,
+          })
+        : name;
+}
+
+/** SPRT の LLR が境界に届いて終わった対局評価か (上限の対局数まで指さずに終わる)。 */
+function isSprtDecided(metrics: Record<string, number>): boolean {
+    const { sprt_llr: llr, sprt_llr_lower: lower, sprt_llr_upper: upper } = metrics;
+    if (llr === undefined || lower === undefined || upper === undefined) return false;
+    return llr >= upper || llr <= lower;
 }
 
 /** 進みの面。済んだ量を大きい等幅で出し、残り・速さ・ツール固有の数を右に並べる。 */
@@ -101,10 +157,18 @@ export function JobProgressPanel({ job, kind }: { job: JobDetail; kind: JobKind 
     const progress = job.progress;
     const active = isActiveKind(kind);
     const percent = progressPercent(progress);
-    const sentence = resultSentence(job, kind);
+    const rawMetrics = job.status?.metrics ?? {};
+    const sentence = resultSentence(job, kind, isSprtDecided(rawMetrics));
     const leftover = job.result?.leftover_processes ?? [];
-    const metrics = metricFacts(job.status?.metrics ?? {});
-    const phase = active ? phaseText(job) : null;
+    const metrics = metricFacts(rawMetrics, active);
+    const phase = active ? phaseName(job) : null;
+    // ツールが書く文 (今の対象・知らせ・失敗の理由) は 1 つの言語でしか出ないので、画面の言葉の下に
+    // 等幅の補足として出す。
+    const toolText = active
+        ? (job.status?.message ?? job.current)
+        : kind === "failed"
+          ? job.error
+          : null;
 
     return (
         <section className="flex flex-col gap-3 rounded-md bg-wafuu-washi-warm px-6 py-5">
@@ -134,7 +198,7 @@ export function JobProgressPanel({ job, kind }: { job: JobDetail; kind: JobKind 
                             </Fact>
                         )}
                         {metrics.map((metric) => (
-                            <Fact key={metric.label} label={metric.label}>
+                            <Fact key={metric.label} label={metric.label} mono={metric.mono}>
                                 {metric.value}
                             </Fact>
                         ))}
@@ -165,6 +229,9 @@ export function JobProgressPanel({ job, kind }: { job: JobDetail; kind: JobKind 
                 >
                     {sentence}
                 </p>
+            )}
+            {toolText && (
+                <p className="break-words font-mono text-xs text-wafuu-sumi-light">{toolText}</p>
             )}
             {leftover.length > 0 && (
                 <p className="text-sm text-destructive">

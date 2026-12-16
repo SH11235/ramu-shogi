@@ -3,9 +3,16 @@ import type { PlanOutput } from "./client";
 import type { ValidationState } from "./useValidation";
 
 /** 実行すると元の中身が残らない出力。 */
-function overwrittenOutputs(plan: ValidationPlan | null): PlanOutput[] {
+export function overwrittenOutputs(plan: ValidationPlan | null): PlanOutput[] {
     return (plan?.outputs ?? []).filter(
         (output) => output.exists && output.on_existing === "overwrite",
+    );
+}
+
+/** 既にある出力のうち、済んだものとして書かずに飛ばす分。 */
+export function skippedOutputs(plan: ValidationPlan | null): PlanOutput[] {
+    return (plan?.outputs ?? []).filter(
+        (output) => output.exists && output.on_existing === "skip" && output.kind === "file",
     );
 }
 
@@ -134,4 +141,69 @@ export function runBlock(input: {
             : null;
     }
     return input.pristine ? "required" : "errors";
+}
+
+/** 確認の欄の中の、帯から移る先。 */
+export type PreflightSection = "writes" | "issues" | "run";
+
+/**
+ * 実行前の確認の「今いちばん大事な 1 つ」。狭い幅では下端の帯の 1 行がこれだけを伝えるので、
+ * どの設定の画面でも同じ優先順で決める: 始められなかった理由 → エラー → 断られる出力・競合 →
+ * 空き不足 → 押せない理由 → 上書き → 注意 → 実行できる。
+ */
+export type PreflightLead =
+    | { kind: "start_error" }
+    | { kind: "errors"; count: number }
+    | { kind: "refused"; count: number }
+    | { kind: "conflict"; count: number }
+    | { kind: "space"; shortage: SpaceShortage }
+    | { kind: "block"; block: RunBlock }
+    | { kind: "overwrite"; count: number }
+    | { kind: "warnings"; count: number }
+    | { kind: "ready" };
+
+export function preflightLead(input: {
+    validation: Pick<ValidationState, "current" | "response">;
+    /** 画面に出しているエラーの件数 (検証のエラーと、検証の外で見つけた問題)。 */
+    errorCount: number;
+    warningCount: number;
+    block: RunBlock | null;
+    startError: string | null;
+}): PreflightLead {
+    if (input.startError !== null) return { kind: "start_error" };
+    if (input.errorCount > 0) return { kind: "errors", count: input.errorCount };
+    const response = input.validation.current ? input.validation.response : null;
+    const plan = response?.validation.plan ?? null;
+    const refused = refusedOutputs(plan).length;
+    if (refused > 0) return { kind: "refused", count: refused };
+    if (response && response.conflicts.length > 0) {
+        return { kind: "conflict", count: response.conflicts.length };
+    }
+    const shortage = response?.validation.ok
+        ? spaceShortages(plan, response.free_space)[0]
+        : undefined;
+    if (shortage) return { kind: "space", shortage };
+    if (input.block !== null) return { kind: "block", block: input.block };
+    const overwrites = overwrittenOutputs(plan).length;
+    if (overwrites > 0) return { kind: "overwrite", count: overwrites };
+    if (input.warningCount > 0) return { kind: "warnings", count: input.warningCount };
+    return { kind: "ready" };
+}
+
+export function leadSection(lead: PreflightLead): PreflightSection {
+    switch (lead.kind) {
+        case "refused":
+        case "overwrite":
+            return "writes";
+        case "start_error":
+        case "block":
+        case "ready":
+            return "run";
+        default:
+            return "issues";
+    }
+}
+
+export function preflightSectionId(section: PreflightSection): string {
+    return `tools-preflight-${section}`;
 }

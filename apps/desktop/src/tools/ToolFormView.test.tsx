@@ -232,7 +232,9 @@ describe("ToolFormView", () => {
         fireEvent.click(runButton());
         await settle();
         expect(onStarted).not.toHaveBeenCalled();
-        expect(screen.getByText(/出力先に、確かめた後でファイルができました/)).toBeTruthy();
+        expect(
+            screen.getAllByText(/出力先に、確かめた後でファイルができました/).length,
+        ).toBeGreaterThan(0);
         expect(screen.getByText("上書きします")).toBeTruthy();
 
         fireEvent.click(runButton());
@@ -280,7 +282,7 @@ describe("ToolFormView", () => {
         await settle();
         fireEvent.click(runButton());
         expect(startCalls).toHaveBeenCalledTimes(1);
-        expect(screen.getByText(/前の実行の開始を待っています/)).toBeTruthy();
+        expect(screen.getAllByText(/前の実行の開始を待っています/).length).toBeGreaterThan(0);
 
         // 前の応答が届いても、開き直した画面を勝手にジョブの詳細へ移さない。
         await act(async () => resolveStart({ job_id: "late" }));
@@ -289,32 +291,74 @@ describe("ToolFormView", () => {
         first.runtime.client.startJob = original;
     });
 
-    it("続きからの引数が今の定義と合わなければ、送らずに実行を止める", async () => {
-        const test = createTestRuntime({
-            descriptions: { shuffle_psv: testDescription("shuffle_psv", [], ["resume"]) },
-        });
-        render(
-            <StrictMode>
+    it("登録済みのエンジンを選ぶと、保存済みのオプションも送り、読めなければ実行させない", async () => {
+        const tournament = testDescription("tournament", [
+            testArg("engines", {
+                value: { repeatable: true },
+                ui: { role: "engine_executable", section: "basic" },
+            }),
+            testArg("engine_usi_options", {
+                value: { repeatable: true },
+                ui: { role: "indexed_usi_option", section: "basic" },
+            }),
+        ]);
+        const open = (engineOptions: Parameters<typeof createTestRuntime>[0]["engineOptions"]) => {
+            const test = createTestRuntime({
+                descriptions: { tournament },
+                engineOptions,
+            });
+            render(
                 <ToolsRuntimeProvider value={test.runtime}>
                     <ToolFormView
                         request={{
-                            toolId: "bundled:shuffle_psv",
-                            values: { resume: true },
+                            toolId: "bundled:tournament",
+                            values: {
+                                engines: ["engine:bundled", "engine:reg-suisho"],
+                                engine_usi_options: ["1:BookFile=mine.db"],
+                            },
                             title: null,
-                            parentJobId: "old",
-                            resume: true,
+                            parentJobId: null,
+                            resume: false,
                         }}
                         onBack={() => {}}
                         onStarted={() => {}}
                     />
-                </ToolsRuntimeProvider>
-            </StrictMode>,
-        );
+                </ToolsRuntimeProvider>,
+            );
+            return test;
+        };
+        const { fake } = open({
+            "reg-suisho": {
+                engineDir: "/engines/suisho",
+                options: [
+                    { name: "EvalDir", value: "eval", isPath: true },
+                    { name: "BookFile", value: "no_book", isPath: false },
+                ],
+            },
+        });
         await settle();
-        expect(screen.getByText(/続きからの設定が、今のツールと合いません/)).toBeTruthy();
-        const run = screen.getAllByRole<HTMLButtonElement>("button", {
-            name: "続きから実行する",
-        })[0];
-        expect(run.disabled).toBe(true);
+        expect(validateCalls(fake.calls).at(-1)).toEqual({
+            toolId: "bundled:tournament",
+            values: {
+                engines: ["engine:bundled", "engine:reg-suisho"],
+                // 保存済みの分が先、利用者が書いた分が後 (ツールは後の同じ名前を優先する)。
+                engine_usi_options: [
+                    "1:EvalDir=/engines/suisho/eval",
+                    "1:BookFile=no_book",
+                    "1:BookFile=mine.db",
+                ],
+            },
+        });
+        expect(screen.getByText(/登録したエンジンの保存済みのオプションも渡します/)).toBeTruthy();
+        cleanup();
+
+        // 登録が消えていて読めないときは、検証も実行もしない。
+        const missing = open({});
+        await settle();
+        expect(validateCalls(missing.fake.calls)).toEqual([]);
+        expect(
+            screen.getAllByText(/登録したエンジンの設定を読めませんでした/).length,
+        ).toBeGreaterThan(0);
+        expect(runButton().disabled).toBe(true);
     });
 });

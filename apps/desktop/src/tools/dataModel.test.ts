@@ -9,7 +9,10 @@ import {
     dataDraftFromValues,
     dataOwnedArgs,
     emptyDataDraft,
+    MISSING_NNUE,
     nextInputValues,
+    nextUses,
+    rescoreOutputTag,
     suggestOutput,
 } from "./dataModel";
 import { activeArgs } from "./formModel";
@@ -404,13 +407,115 @@ describe("dataDraftFromValues", () => {
         expect(restored).toMatchObject({ files: ["/d/a.psv"], output: "", outputAuto: true });
     });
 
-    it("一覧に無い評価関数は、選び直してもらう", () => {
+    it("一覧に無い評価関数は id を保ち、選び直すまで実行させない", () => {
+        const ctx = context("rescore_psv");
         const restored = dataDraftFromValues(
             DATA_TOOLS.rescore_psv,
             { input: ["/d/a.psv"], output_dir: "/d/o", nnue: "/elsewhere/other.nnue" },
+            ctx,
+        );
+        expect(restored?.nnueId).toBe("other");
+        expect(restored && buildDataValues(DATA_TOOLS.rescore_psv, restored, ctx).problems).toEqual(
+            ["nnue_missing"],
+        );
+        // .nnue でないパスの評価関数も、未選択に戻さない。
+        expect(
+            dataDraftFromValues(
+                DATA_TOOLS.rescore_psv,
+                { input: ["/d/a.psv"], output_dir: "/d/o", nnue: "/elsewhere/nn.bin" },
+                ctx,
+            )?.nnueId,
+        ).toBe(MISSING_NNUE);
+    });
+
+    it("評価関数が任意のツールでも、消えた評価関数を「使わない」に化けさせない", () => {
+        const ctx = context("preprocess_psv");
+        const restored = dataDraftFromValues(
+            DATA_TOOLS.preprocess_psv,
+            { input: "/d/a.psv", output: "/d/o.psv", nnue: "/app/nnue/deleted.nnue" },
+            ctx,
+        );
+        expect(restored?.nnueId).toBe("deleted");
+        const built = restored && buildDataValues(DATA_TOOLS.preprocess_psv, restored, ctx);
+        expect(built?.problems).toEqual(["nnue_missing"]);
+        // 元から評価関数なしの設定は、そのまま評価関数なしで通る。
+        const none = dataDraftFromValues(
+            DATA_TOOLS.preprocess_psv,
+            { input: "/d/a.psv", output: "/d/o.psv" },
+            ctx,
+        );
+        expect(none?.nnueId).toBeNull();
+        expect(none && buildDataValues(DATA_TOOLS.preprocess_psv, none, ctx).problems).toEqual([]);
+    });
+
+    it("外部でない USI エンジンの設定で消えた評価関数も、id を保つ", () => {
+        const restored = dataDraftFromValues(
+            DATA_TOOLS.rescore_psv,
+            {
+                input: ["/d/a.psv"],
+                output_dir: "/d/o",
+                engine: "engine:bundled",
+                usi_options: ["EvalFile=/app/nnue/deleted.nnue"],
+            },
             context("rescore_psv"),
         );
-        expect(restored?.nnueId).toBeNull();
+        expect(restored).toMatchObject({ method: "engine", nnueId: "deleted" });
+    });
+
+    it("もう一度実行では、済んだ分を飛ばすツールの前の出力先を避ける", () => {
+        const ctx = context("rescore_psv");
+        const values = {
+            input: ["/d/shards/a.psv", "/d/shards/b.psv"],
+            output_dir: "/d/shards-rescored-static-plain",
+            nnue: "/app/nnue/plain.nnue",
+        };
+        const restored = dataDraftFromValues(DATA_TOOLS.rescore_psv, values, ctx, { rerun: true });
+        expect(restored).toMatchObject({
+            output: "",
+            outputAuto: true,
+            avoidOutput: "/d/shards-rescored-static-plain",
+        });
+        if (!restored) throw new Error("draft is missing");
+        const tag = rescoreOutputTag(restored, { nnue: "plain.nnue", engine: null });
+        // 提案が前の出力先と重なるので、番号を足す。
+        expect(suggestOutput(DATA_TOOLS.rescore_psv, restored, tag)).toBe(
+            "/d/shards-rescored-static-plain-2",
+        );
+        // 条件を変えれば、番号なしで別の名前になる。
+        expect(
+            suggestOutput(
+                DATA_TOOLS.rescore_psv,
+                restored,
+                rescoreOutputTag(
+                    { ...restored, method: "qsearch" },
+                    { nnue: "plain.nnue", engine: null },
+                ),
+            ),
+        ).toBe("/d/shards-rescored-qsearch-plain");
+        // 同じ出力先を入れ直したら、実行させない (末尾の区切りの有無は同じ場所)。
+        for (const output of [values.output_dir, `${values.output_dir}/`]) {
+            expect(
+                buildDataValues(DATA_TOOLS.rescore_psv, { ...restored, output }, ctx).problems,
+            ).toEqual(["output_same_as_previous"]);
+        }
+        expect(
+            buildDataValues(DATA_TOOLS.rescore_psv, { ...restored, output: "/d/other" }, ctx)
+                .problems,
+        ).toEqual([]);
+    });
+
+    it("済んだ分を飛ばさないツールのもう一度実行は、前の出力先を保つ", () => {
+        const restored = dataDraftFromValues(
+            DATA_TOOLS.shuffle_psv,
+            { input: "/d/a.psv", output: "/d/o.psv" },
+            context("shuffle_psv"),
+            { rerun: true },
+        );
+        expect(restored).toMatchObject({
+            output: "/d/o.psv",
+            outputAuto: false,
+            avoidOutput: null,
+        });
     });
 
     it("この画面で表せない指定は null にする", () => {
@@ -435,6 +540,79 @@ describe("dataDraftFromValues", () => {
                 context("rescore_psv"),
             ),
         ).toBeNull();
+    });
+});
+
+describe("rescoreOutputTag", () => {
+    const base = draft({ nnueId: "plain" });
+    const names = { nnue: "base 1536.nnue", engine: "Suisho5 (登録)" };
+
+    it("評価の方法・深さ・評価関数の呼び名で変わる", () => {
+        expect(rescoreOutputTag(base, names)).toBe("rescored-static-base-1536");
+        expect(rescoreOutputTag({ ...base, method: "qsearch" }, names)).toBe(
+            "rescored-qsearch-base-1536",
+        );
+        expect(rescoreOutputTag({ ...base, method: "depth", depth: "9" }, names)).toBe(
+            "rescored-d9-base-1536",
+        );
+        expect(rescoreOutputTag({ ...base, method: "depth", depth: "" }, names)).toBe(
+            "rescored-depth-base-1536",
+        );
+        expect(rescoreOutputTag(base, { nnue: "other.nnue", engine: null })).toBe(
+            "rescored-static-other",
+        );
+        expect(rescoreOutputTag({ ...base, nnueId: null }, { nnue: null, engine: null })).toBe(
+            "rescored-static",
+        );
+    });
+
+    it("USI エンジンでは、同梱なら評価関数、登録したエンジンならその呼び名とノード数を入れる", () => {
+        expect(rescoreOutputTag({ ...base, method: "engine", engineNodes: "100000" }, names)).toBe(
+            "rescored-engine-n100000-base-1536",
+        );
+        expect(
+            rescoreOutputTag(
+                { ...base, method: "engine", engineId: "reg", engineNodes: "" },
+                names,
+            ),
+        ).toBe("rescored-Suisho5");
+    });
+});
+
+describe("nextUses", () => {
+    const plan = (kind: "file" | "dir" | "prefix", path: string) => ({
+        inputs: [],
+        inputs_truncated: false,
+        outputs: [{ path, kind, exists: false, on_existing: "overwrite" }],
+        temp_dirs: [],
+        estimated_memory_bytes: null,
+        estimated_output_bytes: null,
+        estimated_temp_bytes: null,
+    });
+    const artifact = (path: string, complete = true) => ({ role: "output", path, complete });
+
+    it("シャッフルの出力は、検査・分割の順に勧める", () => {
+        const uses = nextUses(artifact("/d/o.psv"), plan("file", "/d/o.psv"), "shuffle_psv");
+        expect(uses.slice(0, 2).map((use) => use.toolName)).toEqual(["validate_psv", "split_psv"]);
+        expect(uses.map((use) => use.toolName)).toContain("rescore_psv");
+        expect(uses[0].values).toEqual({ data: "/d/o.psv" });
+    });
+
+    it("元のツールが表に無ければ、検査・シャッフルの順に勧める", () => {
+        const uses = nextUses(artifact("/d/o.psv"), null, "gensfen");
+        expect(uses.slice(0, 2).map((use) => use.toolName)).toEqual([
+            "validate_psv",
+            "shuffle_psv",
+        ]);
+    });
+
+    it("書きかけの出力・集計・分割の名前の先頭は、次の加工に渡さない", () => {
+        expect(nextUses(artifact("/d/o.psv", false), null)).toEqual([]);
+        expect(nextUses({ role: "report", path: "/d/o.json", complete: true }, null)).toEqual([]);
+        expect(nextUses(artifact("/d/part"), plan("prefix", "/d/part"))).toEqual([]);
+        expect(
+            nextUses(artifact("/d/out"), plan("dir", "/d/out")).map((use) => use.toolName),
+        ).toEqual(["validate_psv", "merge_psv", "psv_dedup"]);
     });
 });
 

@@ -75,12 +75,21 @@ describe("文言の表と実物の引数定義", () => {
 
 describe("引数のラベル", () => {
     it("表に無い引数は CLI の名前と help をそのまま出す", () => {
-        const arg = argOf("gensfen", "network_delay");
+        const arg = { ...argOf("gensfen", "network_delay"), id: "brand_new", long: "brand-new" };
         expect(argText("gensfen", arg)).toEqual({
-            label: "--network-delay",
+            label: "--brand-new",
             help: arg.help,
             cli: true,
         });
+    });
+
+    it("12 ツールの、画面に並ぶ引数の全部にラベルがある (CLI の名前と help を出さない)", () => {
+        const missing = TOOLS.flatMap((tool) =>
+            activeArgs(descriptions[tool])
+                .filter((arg) => argText(tool, arg).cli)
+                .map((arg) => `${tool}.${arg.id}`),
+        );
+        expect(missing).toEqual([]);
     });
 
     it("対局評価と対局結果の集計は、全部の引数にラベルがある (CLI の名前と交互に並べない)", () => {

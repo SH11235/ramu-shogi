@@ -1,5 +1,6 @@
 import type { NnueMeta } from "@shogi/app-core";
 import type { ArgSpec, NnuePaths, ToolDescribe, ToolValues } from "./api";
+import { MISSING_NNUE } from "./dataModel";
 import { activeArgs, draftToValues, type FormDraft, restoreDraft } from "./formModel";
 import {
     BUNDLED_ENGINE,
@@ -71,11 +72,50 @@ export const GENSFEN_OWNED_ARGS: ReadonlySet<string> = new Set([
     ...nativeNnueArgIds(GENSFEN_NNUE_ARGS),
 ]);
 
-/** 「詳細」に並べる引数。全部を畳んだ 1 つの節にする。 */
-export function gensfenExtraArgs(description: ToolDescribe): ArgSpec[] {
+/**
+ * 先手・後手で別のエンジン・USI オプションを指定する引数。片側だけ指定すると、その側では共通の
+ * USI オプション (この画面が組む評価関数の指定) が丸ごと置き換わるので、この画面では扱わない。
+ */
+export const GENSFEN_UNSUPPORTED_ARGS: ReadonlySet<string> = new Set([
+    "engine_path_black",
+    "engine_path_white",
+    "usi_options_black",
+    "usi_options_white",
+]);
+
+/** エンジンを起動しない生成でだけ使える引数 (USI エンジンでは、ツールが断る)。 */
+const NATIVE_ONLY_ARGS: ReadonlySet<string> = new Set([
+    "search_params_file",
+    "tree_sample_p",
+    "tree_sample_out",
+]);
+
+/** USI エンジンを起動する生成でだけ効く引数 (起動しない生成では、渡しても使われない)。 */
+const USI_ONLY_ARGS: ReadonlySet<string> = new Set([
+    "threads",
+    "threads_black",
+    "threads_white",
+    "network_delay",
+    "network_delay2",
+    "minimum_thinking_time",
+    "slowmover",
+    "ponder",
+]);
+
+/** 前の設定から戻せる、専用の欄を持たない引数 (生成の方法によらず全部)。 */
+export function gensfenRestorableArgs(description: ToolDescribe): ArgSpec[] {
     return activeArgs(description)
-        .filter((arg) => !GENSFEN_OWNED_ARGS.has(arg.id))
+        .filter((arg) => !GENSFEN_OWNED_ARGS.has(arg.id) && !GENSFEN_UNSUPPORTED_ARGS.has(arg.id))
         .map((arg) => ({ ...arg, ui: { ...arg.ui, section: "advanced" } }));
+}
+
+/**
+ * 「詳細」に並べる引数。全部を畳んだ 1 つの節にし、選んだ生成の方法で使える引数だけを並べる
+ * (並べない引数の値は送らない)。
+ */
+export function gensfenExtraArgs(description: ToolDescribe, backend: GensfenBackend): ArgSpec[] {
+    const hidden = backend === "native" ? USI_ONLY_ARGS : NATIVE_ONLY_ARGS;
+    return gensfenRestorableArgs(description).filter((arg) => !hidden.has(arg.id));
 }
 
 export type GensfenProblemCode =
@@ -194,8 +234,9 @@ function textOf(value: ToolValues[string] | undefined): string | null {
  */
 export function gensfenDraftFromValues(
     values: ToolValues,
-    context: Pick<GensfenContext, "nnues" | "extraArgs">,
+    context: Pick<GensfenContext, "extraArgs">,
 ): GensfenDraft | null {
+    for (const id of GENSFEN_UNSUPPORTED_ARGS) if (values[id] !== undefined) return null;
     const draft = emptyGensfenDraft();
     const rest: ToolValues = { ...values };
     const take = (id: string) => {
@@ -204,7 +245,6 @@ export function gensfenDraftFromValues(
         return value;
     };
     const text = (id: string) => textOf(take(id));
-    const knownNnue = (id: string | null) => (id !== null && context.nnues.has(id) ? id : null);
 
     const native = take("native");
     const enginePath = text("engine_path");
@@ -219,11 +259,12 @@ export function gensfenDraftFromValues(
         draft.engineId = enginePath.slice("engine:".length);
         if (isBundledEngine(draft.engineId)) {
             const option = (usiOptions ?? []).find((item) => item.startsWith("EvalFile="));
-            draft.nnueId = knownNnue(option ? nnueIdOfPath(option.slice(9)) : null);
+            // 一覧に無い評価関数も id を保ち、選び直すまで実行させない。
+            draft.nnueId = option ? (nnueIdOfPath(option.slice(9)) ?? MISSING_NNUE) : null;
         }
     } else {
         if (native !== undefined || enginePath !== "" || usiOptions !== undefined) return null;
-        draft.nnueId = evalFile === "" ? null : knownNnue(nnueIdOfPath(evalFile));
+        draft.nnueId = evalFile === "" ? null : (nnueIdOfPath(evalFile) ?? MISSING_NNUE);
     }
 
     const games = text("games");

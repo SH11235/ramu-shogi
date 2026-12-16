@@ -15,6 +15,9 @@ import {
 import { nativeNnueArgIds, nativeNnueValues, RESCORE_NNUE_ARGS } from "./nnueArgs";
 import { engineReference } from "./useEngineChoices";
 
+/** 前の設定が指していたが、id を読み取れなかった評価関数。一覧に無いものとして選び直させる。 */
+export const MISSING_NNUE = "missing";
+
 export type DataInputSpec =
     /** ファイル 1 つ。 */
     | { kind: "single"; arg: string }
@@ -41,6 +44,11 @@ export interface DataOutputSpec {
     extension?: string;
     /** この引数が真のときは、出力を書かない。 */
     skippedBy?: string;
+    /**
+     * 既にある出力を、中身を確かめずに「済み」として飛ばすツールか。設定を変えて同じ出力先へ
+     * もう一度実行しても、前の結果が残る。
+     */
+    skipsExisting?: boolean;
 }
 
 export type DataEvaluator = "none" | "optional" | "rescore";
@@ -160,6 +168,7 @@ export const DATA_TOOLS: Record<string, DataToolSpec> = {
             required: true,
             suggest: true,
             tag: "rescored",
+            skipsExisting: true,
         },
         settings: ["threads"],
         outputExtras: [],
@@ -182,6 +191,8 @@ export interface DataDraft {
     output: string;
     /** 出力先を、入力から提案し直してよいか (利用者が自分で入れたら false)。 */
     outputAuto: boolean;
+    /** もう一度実行するときの、前の実行の出力先。済んだ分が飛ばされるので、同じ場所へは書かせない。 */
+    avoidOutput: string | null;
     nnueId: string | null;
     method: RescoreMethod;
     depth: string;
@@ -198,6 +209,7 @@ export function emptyDataDraft(): DataDraft {
         dir: "",
         output: "",
         outputAuto: true,
+        avoidOutput: null,
         nnueId: null,
         method: "static",
         depth: "",
@@ -292,9 +304,27 @@ function globFolder(path: string): string | null {
  */
 export function suggestOutput(
     spec: DataToolSpec,
-    draft: Pick<DataDraft, "inputMode" | "files" | "dir">,
+    draft: Pick<DataDraft, "inputMode" | "files" | "dir"> & { avoidOutput?: string | null },
+    /** 中身を表す言葉。省くとツールごとの決まった言葉。 */
+    tag: string = spec.output.tag,
 ): string | null {
-    const { output } = spec;
+    const base = suggestOutputOnce(spec, draft, tag);
+    if (base === null || !draft.avoidOutput) return base;
+    // 前の実行の出力先と重なる名前は、番号を足して避ける。
+    let candidate = base;
+    for (let suffix = 2; candidate === draft.avoidOutput; suffix++) {
+        candidate = suggestOutputOnce(spec, draft, `${tag}-${suffix}`) ?? base;
+        if (candidate === base) break;
+    }
+    return candidate;
+}
+
+function suggestOutputOnce(
+    spec: DataToolSpec,
+    draft: Pick<DataDraft, "inputMode" | "files" | "dir">,
+    tag: string,
+): string | null {
+    const output = { ...spec.output, tag };
     const files = draft.files.filter((file) => file !== "");
     const usesDir = spec.input.kind === "list_or_dir" && draft.inputMode === "dir";
     const first = usesDir ? draft.dir : files[0];
@@ -326,12 +356,45 @@ export function suggestOutput(
     );
 }
 
+/** ファイル名に使える文字だけを残す。 */
+function nameWord(name: string): string {
+    return name
+        .replace(/\.(nnue|bin)$/i, "")
+        .replace(/[^A-Za-z0-9._-]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+}
+
+/**
+ * 評価値の付け直しの出力先に付ける言葉。評価の方法と評価関数 (か外部のエンジン) の呼び名を入れて、
+ * 条件を変えたら別の出力先になるようにする (同じ出力先だと、済んだファイルが飛ばされる)。
+ */
+export function rescoreOutputTag(
+    draft: Pick<DataDraft, "method" | "depth" | "engineId" | "engineNodes" | "nnueId">,
+    names: { nnue: string | null; engine: string | null },
+): string {
+    const parts = ["rescored"];
+    const depth = draft.depth.trim();
+    const nodes = draft.engineNodes.trim();
+    if (draft.method === "qsearch") parts.push("qsearch");
+    else if (draft.method === "depth") parts.push(/^\d+$/.test(depth) ? `d${depth}` : "depth");
+    else if (draft.method === "engine") {
+        if (!isBundledEngine(draft.engineId)) parts.push(nameWord(names.engine ?? "") || "engine");
+        else parts.push("engine");
+        if (/^\d+$/.test(nodes)) parts.push(`n${nodes}`);
+    } else parts.push("static");
+    const usesNnue = draft.method !== "engine" || isBundledEngine(draft.engineId);
+    const nnue = usesNnue ? nameWord(names.nnue ?? "") : "";
+    if (nnue !== "") parts.push(nnue);
+    return parts.join("-");
+}
+
 export type DataProblemCode =
     | "input_empty"
     | "input_relative"
     | "input_comma"
     | "output_empty"
     | "output_relative"
+    | "output_same_as_previous"
     | "nnue_unselected"
     | "nnue_missing"
     | "nnue_settings"
@@ -466,6 +529,9 @@ export function buildDataValues(
         if (outputPath !== "") {
             values[output.arg] = outputPath;
             if (!isAbsolutePath(outputPath)) problems.push("output_relative");
+            else if (draft.avoidOutput !== null && samePath(outputPath, draft.avoidOutput)) {
+                problems.push("output_same_as_previous");
+            }
         } else if (output.required) {
             problems.push("output_empty");
         }
@@ -477,6 +543,11 @@ export function buildDataValues(
     return { values, problems: [...new Set(problems)], nnueIds: evaluator.nnueIds };
 }
 
+function samePath(a: string, b: string): boolean {
+    const trim = (path: string) => path.replace(/[\\/]+$/, "");
+    return trim(a) === trim(b);
+}
+
 function textOf(value: ToolValues[string] | undefined): string | null {
     if (value === undefined) return "";
     return typeof value === "string" ? value : null;
@@ -485,7 +556,8 @@ function textOf(value: ToolValues[string] | undefined): string | null {
 /** `EvalFile=<path>` の USI オプションから、Desktop が管理する評価関数の id を拾う。 */
 function nnueIdOfUsiOptions(options: readonly string[]): string | null {
     const evalFile = options.find((option) => option.startsWith("EvalFile="));
-    return evalFile ? nnueIdOfPath(evalFile.slice("EvalFile=".length)) : null;
+    if (!evalFile) return null;
+    return nnueIdOfPath(evalFile.slice("EvalFile=".length)) ?? MISSING_NNUE;
 }
 
 /**
@@ -495,7 +567,8 @@ function nnueIdOfUsiOptions(options: readonly string[]): string | null {
 export function dataDraftFromValues(
     spec: DataToolSpec,
     values: ToolValues,
-    context: Pick<DataContext, "nnues" | "extraArgs">,
+    context: Pick<DataContext, "extraArgs">,
+    options: { rerun?: boolean } = {},
 ): DataDraft | null {
     const draft = emptyDataDraft();
     const { input, output } = spec;
@@ -525,19 +598,22 @@ export function dataDraftFromValues(
 
     const outputPath = textOf(take(output.arg));
     if (outputPath === null) return null;
-    draft.output = outputPath;
-    // 値が入っていれば、それは前の実行の出力先。入力を変えるまでは保ち、空なら提案に任せる。
-    draft.outputAuto = outputPath === "" && output.suggest;
+    if (options.rerun && output.skipsExisting && outputPath !== "") {
+        // 同じ出力先へもう一度実行すると、済んだファイルが飛ばされる。前の出力先は避けて提案し直す。
+        draft.avoidOutput = outputPath;
+        draft.outputAuto = output.suggest;
+    } else {
+        draft.output = outputPath;
+        // 値が入っていれば、それは前の実行の出力先。入力を変えるまでは保ち、空なら提案に任せる。
+        draft.outputAuto = outputPath === "" && output.suggest;
+    }
 
     if (spec.evaluator !== "none") {
         const nnue = textOf(take(RESCORE_NNUE_ARGS.nnue));
         if (nnue === null) return null;
         for (const id of nativeNnueArgIds(RESCORE_NNUE_ARGS)) delete rest[id];
-        if (nnue !== "") {
-            const id = nnueIdOfPath(nnue);
-            // 一覧に無い評価関数のパスは、欄で選び直してもらう。
-            draft.nnueId = id !== null && context.nnues.has(id) ? id : null;
-        }
+        // 一覧に無い評価関数も id を保つ (未選択に戻すと、評価関数なしの実行に変わってしまうツールがある)。
+        if (nnue !== "") draft.nnueId = nnueIdOfPath(nnue) ?? MISSING_NNUE;
     }
     if (spec.evaluator === "rescore") {
         const qsearch = take("use_qsearch");
@@ -556,10 +632,7 @@ export function dataDraftFromValues(
             draft.method = "engine";
             draft.engineId = engine.slice("engine:".length);
             draft.engineNodes = nodes;
-            if (isBundledEngine(draft.engineId)) {
-                const id = nnueIdOfUsiOptions(options ?? []);
-                draft.nnueId = id !== null && context.nnues.has(id) ? id : null;
-            }
+            if (isBundledEngine(draft.engineId)) draft.nnueId = nnueIdOfUsiOptions(options ?? []);
         } else if (depth !== "") {
             draft.method = "depth";
             draft.depth = depth;
@@ -581,23 +654,40 @@ export interface NextUse {
     values: ToolValues;
 }
 
+/** 加工の後に勧める、次の加工の順。作った教師は、まず検査してから混ぜる・分ける。 */
+const NEXT_ORDER: Record<string, readonly string[]> = {
+    shuffle_psv: ["validate_psv", "split_psv"],
+    merge_psv: ["validate_psv", "shuffle_psv"],
+    split_psv: ["validate_psv"],
+    validate_psv: ["shuffle_psv", "psv_profile"],
+};
+const DEFAULT_NEXT_ORDER: readonly string[] = ["validate_psv", "shuffle_psv"];
+
 /**
- * 成果物を入力にできる加工の一覧。教師データのファイルと、それを収めたフォルダだけを対象にする
- * (集計の JSON や、分割の出力の名前の先頭は、次の加工の入力にならない)。
+ * 成果物を入力にできる加工の一覧 (勧める順)。教師データのファイルと、それを収めたフォルダだけを
+ * 対象にする (集計の JSON や、分割の出力の名前の先頭は、次の加工の入力にならない)。
  */
 export function nextUses(
     artifact: { role: string; path: string; complete: boolean },
     plan: ValidationPlan | null,
+    sourceTool = "",
 ): NextUse[] {
     if (artifact.role !== "output" || !artifact.complete) return [];
     const kind = plan?.outputs.find((output) => output.path === artifact.path)?.kind;
     const isFile = TEACHER_FILE.test(artifact.path);
     if (kind === "prefix" || (kind !== "dir" && !isFile)) return [];
     const target = { path: artifact.path, isDir: kind === "dir" && !isFile };
-    return Object.entries(DATA_TOOLS).flatMap(([toolName, spec]) => {
-        const values = nextInputValues(spec, target);
-        return values ? [{ toolName, values }] : [];
-    });
+    const order = NEXT_ORDER[sourceTool] ?? DEFAULT_NEXT_ORDER;
+    const rank = (toolName: string) => {
+        const index = order.indexOf(toolName);
+        return index < 0 ? order.length : index;
+    };
+    return Object.entries(DATA_TOOLS)
+        .flatMap(([toolName, spec]) => {
+            const values = nextInputValues(spec, target);
+            return values ? [{ toolName, values }] : [];
+        })
+        .sort((a, b) => rank(a.toolName) - rank(b.toolName));
 }
 
 /** 完了した加工の出力を、次の加工の入力として渡す `values`。受けられない組み合わせは null。 */

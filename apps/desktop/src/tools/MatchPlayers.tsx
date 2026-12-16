@@ -3,8 +3,9 @@ import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import { Button, Input, NativeSelect, SECTION_TITLE_CLASS } from "@shogi/ui";
 import type { ReactElement } from "react";
-import { CONTROL_CLASS, SET_CLASS } from "./ArgField";
 import type { EngineChoice } from "./api";
+import { CONTROL_CLASS, SET_CLASS } from "./controlStyles";
+import { EngineSelect } from "./EngineEvaluatorFields";
 import {
     ENGINE_DEFAULT_NNUE,
     isBundledEngine,
@@ -12,7 +13,7 @@ import {
     type MatchProblem,
     type MatchProblemCode,
 } from "./matchModel";
-import { engineChoiceLabel } from "./useEngineChoices";
+import { NnueImportButton } from "./useNnues";
 
 const PLAYER_PROBLEM_TEXTS: Partial<Record<MatchProblemCode, SimpleMessageId>> = {
     label_empty: "desktop.toolsMatch.labelEmptyProblem",
@@ -45,6 +46,8 @@ interface MatchPlayersProps {
     players: readonly MatchPlayer[];
     engines: readonly EngineChoice[];
     nnues: readonly NnueMeta[];
+    nnuesReady: boolean;
+    onNnuesReload: () => void;
     problems: readonly MatchProblem[];
     onChange: (players: MatchPlayer[]) => void;
     onAdd: () => void;
@@ -58,6 +61,8 @@ export function MatchPlayers({
     players,
     engines,
     nnues,
+    nnuesReady,
+    onNnuesReload,
     problems,
     onChange,
     onAdd,
@@ -75,13 +80,16 @@ export function MatchPlayers({
         <section className="flex flex-col">
             <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 border-b border-border pb-1.5">
                 <h2 className={SECTION_TITLE_CLASS}>{t("desktop.toolsMatch.playersTitle")}</h2>
-                <Button variant="outline" size="sm" onClick={onAdd}>
-                    {t("desktop.toolsMatch.addPlayerButton")}
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                    <NnueImportButton onClosed={onNnuesReload} />
+                    <Button variant="outline" size="sm" onClick={onAdd}>
+                        {t("desktop.toolsMatch.addPlayerButton")}
+                    </Button>
+                </div>
             </div>
-            {nnues.length === 0 && (
+            {nnuesReady && nnues.length === 0 && (
                 <p className="pt-2 text-xs text-wafuu-sumi-light">
-                    {t("desktop.toolsMatch.noNnueMessage")}
+                    {t("desktop.toolsEvaluator.noNnueMessage")}
                 </p>
             )}
             <ol className="flex flex-col">
@@ -94,7 +102,6 @@ export function MatchPlayers({
                         const id = PLAYER_PROBLEM_TEXTS[problem.code];
                         return id ? [t(id)] : [];
                     });
-                    const knownEngine = engines.some((choice) => choice.id === player.engineId);
                     const knownNnue =
                         player.nnueId === null ||
                         player.nnueId === ENGINE_DEFAULT_NNUE ||
@@ -167,35 +174,19 @@ export function MatchPlayers({
                                 </span>
                             </div>
                             <div className="flex flex-wrap items-center gap-2 pl-7">
-                                <NativeSelect
+                                <EngineSelect
+                                    label={t("desktop.toolsMatch.playerEngineLabel", { number })}
                                     value={player.engineId}
-                                    aria-label={t("desktop.toolsMatch.playerEngineLabel", {
-                                        number,
-                                    })}
-                                    onChange={(event) =>
+                                    engines={engines}
+                                    onChange={(engineId) =>
                                         update(player.key, {
-                                            engineId: event.target.value,
-                                            nnueId: isBundledEngine(event.target.value)
+                                            engineId,
+                                            nnueId: isBundledEngine(engineId)
                                                 ? player.nnueId
                                                 : null,
                                         })
                                     }
-                                    className={cn(CONTROL_CLASS, SET_CLASS, "py-0")}
-                                    wrapperClassName="w-48 shrink-0"
-                                >
-                                    {!knownEngine && (
-                                        <option value={player.engineId}>{player.engineId}</option>
-                                    )}
-                                    {engines.map((choice) => (
-                                        <option
-                                            key={choice.id}
-                                            value={choice.id}
-                                            disabled={!choice.available}
-                                        >
-                                            {engineChoiceLabel(choice)}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
+                                />
                                 {bundled ? (
                                     <NativeSelect
                                         value={player.nnueId ?? ""}
@@ -214,7 +205,7 @@ export function MatchPlayers({
                                             })
                                         }
                                         className={cn(CONTROL_CLASS, "py-0", SET_CLASS)}
-                                        wrapperClassName="min-w-0 flex-1"
+                                        wrapperClassName="min-w-48 max-w-md flex-1"
                                     >
                                         <option value="">
                                             {t("desktop.toolsMatch.nnueUnselectedOption")}

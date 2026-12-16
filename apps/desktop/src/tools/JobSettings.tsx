@@ -5,6 +5,7 @@ import { type ReactElement, type ReactNode, useState } from "react";
 import type { ArgSpec, EngineChoice, ToolDescribe, ToolValues } from "./api";
 import type { ToolValue } from "./client";
 import { activeArgs, defaultText } from "./formModel";
+import { type NnueNames, nnueDisplayText } from "./nnueNames";
 import { PathText } from "./PathText";
 import { PlainDialog } from "./PlainDialog";
 import { argDefaultWord, argText } from "./toolCatalog";
@@ -17,7 +18,10 @@ function itemText(
     item: string,
     engines: readonly EngineChoice[],
     label: string | undefined,
+    nnueNames: NnueNames,
 ): string {
+    const nnue = nnueDisplayText(item, nnueNames);
+    if (nnue !== null) return nnue;
     if (arg?.ui.role === "engine_executable") {
         const engine = engineReferenceLabel(item, engines);
         return label ? t("desktop.toolsJob.labeledEngineValue", { label, engine }) : engine;
@@ -31,11 +35,13 @@ function ValueView({
     value,
     engines,
     labels,
+    nnueNames,
 }: {
     arg: ArgSpec | null;
     value: ToolValue;
     engines: readonly EngineChoice[];
     labels: string[] | null;
+    nnueNames: NnueNames;
 }): ReactElement {
     if (typeof value === "boolean") {
         return (
@@ -45,10 +51,13 @@ function ValueView({
         );
     }
     const items = (Array.isArray(value) ? value : [value]).map((item, index) =>
-        itemText(arg, item, engines, labels?.[index]),
+        itemText(arg, item, engines, labels?.[index], nnueNames),
     );
+    const raw = Array.isArray(value) ? value : [value];
     const isPath =
         arg !== null &&
+        // 評価関数の呼び名に置き換えた値は、パスとして省かずに読ませる。
+        raw.every((item) => nnueDisplayText(item, nnueNames) === null) &&
         arg.ui.role !== "engine_executable" &&
         (arg.value.kind === "path" || /^(input|output)_/.test(arg.ui.role));
     if (isPath) {
@@ -106,7 +115,10 @@ export function JobSettings({
     description,
     actions,
     title,
+    nnueNames,
 }: {
+    /** 評価関数の id → 呼び名。値の中の評価関数のファイルを、呼び名で出す。 */
+    nnueNames: NnueNames;
     /** 見出し。省くと「設定」。 */
     title?: string;
     toolName: string;
@@ -123,7 +135,9 @@ export function JobSettings({
     // 番号つきの USI オプション (評価関数のパスなど) は長いので、要約には出さず「全部の設定」で見せる。
     const entries = Object.entries(values).filter(
         ([id]) =>
-            !(labels && id === "engine_labels") && byId.get(id)?.ui.role !== "indexed_usi_option",
+            !(labels && id === "engine_labels") &&
+            byId.get(id)?.ui.role !== "indexed_usi_option" &&
+            byId.get(id)?.ui.role !== "progress_coeff_file",
     );
     const shown = entries.slice(0, SUMMARY_LIMIT);
 
@@ -148,6 +162,7 @@ export function JobSettings({
                                         value={value}
                                         engines={engines}
                                         labels={labels}
+                                        nnueNames={nnueNames}
                                     />
                                 </dd>
                             </div>
@@ -227,6 +242,7 @@ export function JobSettings({
                                             value={value}
                                             engines={engines}
                                             labels={labels}
+                                            nnueNames={nnueNames}
                                         />
                                     )}
                                 </dd>

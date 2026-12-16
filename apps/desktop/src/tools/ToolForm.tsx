@@ -33,6 +33,8 @@ interface ToolFormProps {
     engines: readonly EngineChoice[];
     /** 節の並びの先頭に置く、そのツールに固有の節。 */
     leading?: ReactNode;
+    /** 引数の id → その設定で何が起きるかの 1 行。 */
+    caveats?: Readonly<Record<string, string | undefined>>;
     /** `changedId` は、利用者が今さわった引数。 */
     onDraftChange: (draft: FormDraft, changedId: string) => void;
 }
@@ -137,6 +139,7 @@ export function ToolForm({
     restoreIssues,
     engines,
     leading,
+    caveats,
     onDraftChange,
 }: ToolFormProps): ReactElement {
     const [modifiedOnly, setModifiedOnly] = useState(false);
@@ -176,6 +179,7 @@ export function ToolForm({
             engines,
             restoreIssue: restoreById.get(arg.id)?.text ?? null,
             irreversible: dangerIds.has(arg.id),
+            caveat: caveats?.[arg.id],
             onDraftChange,
         });
 

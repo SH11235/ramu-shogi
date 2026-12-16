@@ -45,6 +45,7 @@ export function createLogReader(options: {
             const chunk = await client.readLog(jobId, stream, cursor, CHUNK_BYTES);
             if (disposed) return;
             const first = cursor === null;
+            const previous = cursor;
             cursor = chunk.next_cursor;
             view = {
                 text: ((first ? "" : view.text) + chunk.text).slice(-MAX_BUFFER_CHARS),
@@ -53,8 +54,14 @@ export function createLogReader(options: {
                 loaded: true,
             };
             onChange(view);
-            // 1 回で読み切れなかった分は、次の知らせを待たずに続けて読む。
-            if (new TextEncoder().encode(chunk.text).length >= CHUNK_BYTES) again = true;
+            // 読んだ位置が進んだ間は、次の知らせを待たずに続けて読む。1 回の応答は、上限より短くても
+            // 続きがあることがある (回された前の世代の残りだけを返したとき、文字の途中で切らないとき)。
+            if (
+                previous !== null &&
+                (previous.generation !== cursor.generation || previous.offset !== cursor.offset)
+            ) {
+                again = true;
+            }
         } catch (error) {
             if (disposed) return;
             view = { ...view, error: errorText(error), loaded: true };

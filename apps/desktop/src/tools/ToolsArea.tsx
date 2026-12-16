@@ -4,6 +4,7 @@ import { dataToolSpec } from "./dataModel";
 import { GensfenFormView } from "./GensfenFormView";
 import { JobDetailView, type ToolFormRequest } from "./JobDetailView";
 import { MatchFormView } from "./MatchFormView";
+import { ResumeFormView } from "./ResumeFormView";
 import { ToolFormView } from "./ToolFormView";
 import { ToolsHomeView } from "./ToolsHomeView";
 import { ToolsSettingsDialog } from "./ToolsSettingsDialog";
@@ -25,14 +26,10 @@ interface ToolsAreaProps {
     initialSettingsOpen?: boolean;
 }
 
-/**
- * 設定を開く画面。汎用のフォームの指定があればそれに従い、無ければツールごとの専用の画面を使う。
- * 対局評価は「続きから」を持たないので、続きからの指定が来たら汎用のフォームに任せる。
- */
+/** 設定を開く画面。汎用のフォームの指定があればそれに従い、無ければツールごとの専用の画面を使う。 */
 function formScreen(request: ToolFormRequest): ToolScreen | null {
     if (request.screen === "generic") return null;
-    const screen = toolScreen(request.toolId.replace(/^[a-z]+:/, ""));
-    return screen === "match" && request.resume ? null : screen;
+    return toolScreen(request.toolId.replace(/^[a-z]+:/, ""));
 }
 
 /** ツールの 3 つの画面 (入口と一覧・設定・ジョブの詳細) の切り替え。 */
@@ -62,11 +59,21 @@ export function ToolsArea({
                 />
             );
         case "tool-form": {
-            const screen = formScreen(view.request);
             const started = (jobId: string) => {
                 overview.refresh();
                 onNavigate({ mode: "tool-job", jobId });
             };
+            // 続きからは、どのツールでも前回の設定を変えられない確認の画面にする。
+            if (view.request.resume) {
+                return (
+                    <ResumeFormView
+                        request={view.request}
+                        onBack={backToTools}
+                        onStarted={started}
+                    />
+                );
+            }
+            const screen = formScreen(view.request);
             const dataSpec =
                 screen === "data"
                     ? dataToolSpec(view.request.toolId.replace(/^[a-z]+:/, ""))

@@ -1,15 +1,23 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Button, SECTION_TITLE_CLASS } from "@shogi/ui";
-import { type ReactElement, type ReactNode, type Ref, useState } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
 import type { ValidateReport, ValidationPlan } from "./api";
 import { type PlanInput, type PlanOutput, useToolsRuntime } from "./client";
 import { errorText } from "./errorText";
 import { formatBytes, formatCount } from "./format";
-import { deferredText, type IssueView, warningViews } from "./issueText";
+import { deferredText, type IssueView } from "./issueText";
+import { type NnueNames, nnueDisplayText } from "./nnueNames";
 import { PathText } from "./PathText";
 import { PlainDialog } from "./PlainDialog";
-import { freeSpaceEntry, type RunBlock, spaceShortages } from "./preflight";
+import {
+    freeSpaceEntry,
+    overwrittenOutputs,
+    preflightSectionId,
+    type RunBlock,
+    skippedOutputs,
+    spaceShortages,
+} from "./preflight";
 import { RunButton, runBlockHint } from "./RunControl";
 import type { ValidationState } from "./useValidation";
 
@@ -41,7 +49,14 @@ function outputNote(output: PlanOutput): { text: string; destructive: boolean } 
         case "resume":
             return { text: t("desktop.toolsPreflight.resumeOutputMessage"), destructive: false };
         case "skip":
-            return { text: t("desktop.toolsPreflight.skipOutputMessage"), destructive: false };
+            return {
+                text: t(
+                    output.kind === "file"
+                        ? "desktop.toolsPreflight.skipOutputMessage"
+                        : "desktop.toolsPreflight.existingDirMessage",
+                ),
+                destructive: false,
+            };
         case "refuse":
             return { text: t("desktop.toolsPreflight.refuseOutputMessage"), destructive: true };
         default:
@@ -58,17 +73,35 @@ function Row({ label, children }: { label: string; children: ReactNode }): React
     );
 }
 
-function Estimate({ bytes, free }: { bytes: number; free: number | null }): ReactElement {
+/** 見積もりの 1 行。量が分からないときも行を出して、そう言う (行の並びをどのツールでも同じにする)。 */
+function Estimate({
+    bytes,
+    unknownText,
+    free,
+}: {
+    bytes: number | null;
+    /** 量が無いときの言葉。省くと「分かりません」。 */
+    unknownText?: string;
+    free?: number | null;
+}): ReactElement {
     return (
         <p>
-            <span className="font-mono tabular-nums">
-                {t("desktop.toolsFormat.approxValue", { value: formatBytes(bytes) })}
-            </span>
-            {free !== null && (
+            {bytes === null ? (
+                <span className="text-wafuu-sumi-light">
+                    {unknownText ?? t("desktop.toolsPreflight.unknownValue")}
+                </span>
+            ) : (
+                <span className="font-mono tabular-nums">
+                    {t("desktop.toolsFormat.approxValue", { value: formatBytes(bytes) })}
+                </span>
+            )}
+            {free != null && (
                 <span
                     className={cn(
                         "ml-1.5 text-xs",
-                        free < bytes ? "text-destructive" : "text-wafuu-sumi-light",
+                        bytes !== null && free < bytes
+                            ? "text-destructive"
+                            : "text-wafuu-sumi-light",
                     )}
                 >
                     {t("desktop.toolsPreflight.freeSpaceMessage", { value: formatBytes(free) })}
@@ -92,61 +125,85 @@ function hasPlanContent(plan: ValidationPlan | null): plan is ValidationPlan {
 function PlanView({
     plan,
     freeSpace,
+    nnueNames,
 }: {
     plan: ValidationPlan;
     freeSpace: ValidateReport["free_space"];
+    nnueNames: NnueNames;
 }): ReactElement {
-    const shownInputs = plan.inputs.slice(0, INPUTS_SHOWN);
+    // 評価関数のファイルは呼び名で出す。進みの係数のファイルは、評価関数に付くものなので行にしない。
+    const inputs: { input: PlanInput; name: string | null }[] = [];
+    for (const input of plan.inputs) {
+        const name = nnueDisplayText(input.path, nnueNames);
+        if (name === null || /\.nnue$/.test(input.path)) inputs.push({ input, name });
+    }
+    const files = inputs.filter((entry) => entry.name === null);
+    const shownInputs = inputs.slice(0, INPUTS_SHOWN);
     // ファイルごとの出力が並ぶツールでは、消える・断られる出力とフォルダを先に見せて、残りは件数にする。
     const rank = (output: PlanOutput) =>
         outputNote(output).destructive ? 0 : output.kind === "file" ? 2 : 1;
     const shownOutputs = [...plan.outputs]
         .sort((a, b) => rank(a) - rank(b))
         .slice(0, OUTPUTS_SHOWN);
-    const outputFree =
-        plan.outputs.length > 0 ? freeSpaceFor(plan.outputs[0].path, freeSpace) : null;
-    const hiddenInputs = plan.inputs.length - shownInputs.length;
+    const hiddenInputs = inputs.length - shownInputs.length;
+    const overwritten = overwrittenOutputs(plan).length;
+    const skipped = skippedOutputs(plan).length;
+    const usesTemp = plan.temp_dirs.length > 0 || plan.estimated_temp_bytes !== null;
     return (
         <dl className="grid grid-cols-[4.75rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-sm text-wafuu-sumi">
-            {plan.inputs.length > 0 && (
-                <Row label={t("desktop.toolsPreflight.readsLabel")}>
-                    {shownInputs.map((input) => {
-                        const summary = inputSummary(input);
-                        return (
-                            <div key={input.path} className="min-w-0">
+            <Row label={t("desktop.toolsPreflight.readsLabel")}>
+                {inputs.length === 0 && (
+                    <p className="text-wafuu-sumi-light">
+                        {t("desktop.toolsPreflight.nothingValue")}
+                    </p>
+                )}
+                {shownInputs.map(({ input, name }) => {
+                    const summary = inputSummary(input);
+                    return (
+                        <div key={input.path} className="min-w-0">
+                            {name === null ? (
                                 <PathText path={input.path} />
-                                {summary && (
-                                    <p className="font-mono text-xs tabular-nums text-wafuu-sumi-light">
-                                        {summary}
-                                    </p>
-                                )}
-                            </div>
-                        );
-                    })}
-                    {hiddenInputs > 0 && (
-                        <p className="text-xs text-wafuu-sumi-light">
-                            {t("desktop.toolsPreflight.moreItemsMessage", { count: hiddenInputs })}
-                        </p>
-                    )}
-                    {plan.inputs.length > 1 && (
-                        <p className="font-mono text-xs tabular-nums text-wafuu-sumi-light">
-                            {t("desktop.toolsPreflight.inputsTotalMessage", {
-                                count: formatCount(plan.inputs.length),
-                                bytes: formatBytes(
-                                    plan.inputs.reduce((sum, input) => sum + (input.bytes ?? 0), 0),
-                                ),
-                            })}
-                        </p>
-                    )}
-                    {plan.inputs_truncated && (
-                        <p className="text-xs text-wafuu-sumi-light">
-                            {t("desktop.toolsPreflight.inputsTruncatedMessage")}
-                        </p>
-                    )}
-                </Row>
-            )}
-            {plan.outputs.length > 0 && (
+                            ) : (
+                                <p className="break-words text-xs">
+                                    {t("desktop.toolsPreflight.nnueInputValue", { name })}
+                                </p>
+                            )}
+                            {summary && name === null && (
+                                <p className="font-mono text-xs tabular-nums text-wafuu-sumi-light">
+                                    {summary}
+                                </p>
+                            )}
+                        </div>
+                    );
+                })}
+                {hiddenInputs > 0 && (
+                    <p className="text-xs text-wafuu-sumi-light">
+                        {t("desktop.toolsPreflight.moreItemsMessage", { count: hiddenInputs })}
+                    </p>
+                )}
+                {files.length > 1 && (
+                    <p className="font-mono text-xs tabular-nums text-wafuu-sumi-light">
+                        {t("desktop.toolsPreflight.inputsTotalMessage", {
+                            count: formatCount(files.length),
+                            bytes: formatBytes(
+                                files.reduce((sum, entry) => sum + (entry.input.bytes ?? 0), 0),
+                            ),
+                        })}
+                    </p>
+                )}
+                {plan.inputs_truncated && (
+                    <p className="text-xs text-wafuu-sumi-light">
+                        {t("desktop.toolsPreflight.inputsTruncatedMessage")}
+                    </p>
+                )}
+            </Row>
+            <div id={preflightSectionId("writes")} className="contents">
                 <Row label={t("desktop.toolsPreflight.writesLabel")}>
+                    {plan.outputs.length === 0 && (
+                        <p className="text-wafuu-sumi-light">
+                            {t("desktop.toolsPreflight.nothingValue")}
+                        </p>
+                    )}
                     {shownOutputs.map((output) => {
                         const note = outputNote(output);
                         return (
@@ -173,36 +230,38 @@ function PlanView({
                             })}
                         </p>
                     )}
+                    {overwritten > 1 && (
+                        <p className="text-xs text-destructive">
+                            {t("desktop.toolsPreflight.overwriteCountMessage", {
+                                count: formatCount(overwritten),
+                            })}
+                        </p>
+                    )}
+                    {skipped > 0 && (
+                        <p className="text-xs text-wafuu-sumi">
+                            {t("desktop.toolsPreflight.skipCountMessage", {
+                                count: formatCount(skipped),
+                            })}
+                        </p>
+                    )}
                 </Row>
-            )}
-            {plan.estimated_memory_bytes !== null && (
-                <Row label={t("desktop.toolsPreflight.memoryLabel")}>
-                    <Estimate bytes={plan.estimated_memory_bytes} free={null} />
-                </Row>
-            )}
-            {plan.estimated_temp_bytes !== null && (
-                <Row label={t("desktop.toolsPreflight.tempLabel")}>
-                    <Estimate
-                        bytes={plan.estimated_temp_bytes}
-                        free={freeSpaceFor(plan.temp_dirs[0], freeSpace)}
-                    />
-                </Row>
-            )}
-            {plan.estimated_output_bytes !== null && (
-                <Row label={t("desktop.toolsPreflight.outputSizeLabel")}>
-                    <Estimate
-                        bytes={plan.estimated_output_bytes}
-                        free={freeSpaceFor(plan.outputs[0]?.path, freeSpace)}
-                    />
-                </Row>
-            )}
-            {plan.estimated_output_bytes === null &&
-                plan.estimated_temp_bytes === null &&
-                outputFree !== null && (
-                    <Row label={t("desktop.toolsPreflight.freeLabel")}>
-                        <p className="font-mono tabular-nums">{formatBytes(outputFree)}</p>
-                    </Row>
-                )}
+            </div>
+            <Row label={t("desktop.toolsPreflight.outputSizeLabel")}>
+                <Estimate
+                    bytes={plan.estimated_output_bytes}
+                    free={freeSpaceFor(plan.outputs[0]?.path, freeSpace)}
+                />
+            </Row>
+            <Row label={t("desktop.toolsPreflight.tempLabel")}>
+                <Estimate
+                    bytes={plan.estimated_temp_bytes}
+                    unknownText={usesTemp ? undefined : t("desktop.toolsPreflight.notUsedValue")}
+                    free={usesTemp ? freeSpaceFor(plan.temp_dirs[0], freeSpace) : null}
+                />
+            </Row>
+            <Row label={t("desktop.toolsPreflight.memoryLabel")}>
+                <Estimate bytes={plan.estimated_memory_bytes} />
+            </Row>
         </dl>
     );
 }
@@ -239,6 +298,10 @@ interface PreflightPanelProps {
     validation: ValidationState;
     /** 検証のエラー (画面の文にしたもの)。押すと該当の欄へ移る。 */
     errors: readonly IssueView[];
+    /** 検証の注意 (画面の文にしたもの)。 */
+    warnings: readonly IssueView[];
+    /** 評価関数の id → 呼び名。読むもの・書くものの中の評価関数のファイルを、呼び名で出す。 */
+    nnueNames: NnueNames;
     /** 検証の外で見つけた、実行を止める問題の文 (前の設定から戻せなかった値など)。 */
     notices: readonly string[];
     /** 必須の項目がまだ空の、開いたばかりのフォームか。エラーとして数えずに、入力を促す。 */
@@ -252,7 +315,8 @@ interface PreflightPanelProps {
     titleField: ReactNode;
     /** 読む・書くの前に置く、その画面に固有の要約 (対局の組み合わせなど)。 */
     summary?: ReactNode;
-    panelRef?: Ref<HTMLElement>;
+    /** `notices` の問題を、設定を変えずに確かめ直す操作 (評価関数・エンジンの設定を読めなかったとき)。 */
+    onRetry?: () => void;
     onRun: () => void;
     onJump: (argId: string) => void;
 }
@@ -264,6 +328,8 @@ interface PreflightPanelProps {
 export function PreflightPanel({
     validation,
     errors,
+    warnings,
+    nnueNames,
     notices,
     pristine,
     block,
@@ -272,32 +338,34 @@ export function PreflightPanel({
     unreadableJobId,
     titleField,
     summary,
-    panelRef,
+    onRetry,
     onRun,
     onJump,
 }: PreflightPanelProps): ReactElement {
     const { client } = useToolsRuntime();
     const [showCommand, setShowCommand] = useState(false);
     const [revealError, setRevealError] = useState<string | null>(null);
+    const [copied, setCopied] = useState(false);
     const response = validation.response;
     const result = response?.validation ?? null;
     const conflicts = response?.conflicts ?? [];
     const showErrors = !pristine && errors.length > 0;
-    const warnings = warningViews(result?.warnings ?? []);
     const deferred = result?.deferred_checks ?? [];
     const plan = result?.plan ?? null;
     const hint = runBlockHint(block);
+    const command = (response?.argv ?? []).join(" ");
     const shortages = result?.ok ? spaceShortages(plan, response?.free_space ?? []) : [];
 
     return (
-        <aside
-            ref={panelRef}
-            className="flex flex-col gap-3.5 rounded-md bg-wafuu-washi-warm p-5 lg:sticky lg:top-4"
-        >
+        <aside className="flex flex-col gap-3.5 rounded-md bg-wafuu-washi-warm p-5 lg:sticky lg:top-4">
             <h2 className={SECTION_TITLE_CLASS}>{t("desktop.toolsPreflight.title")}</h2>
             {summary}
             {hasPlanContent(plan) ? (
-                <PlanView plan={plan} freeSpace={response?.free_space ?? []} />
+                <PlanView
+                    plan={plan}
+                    freeSpace={response?.free_space ?? []}
+                    nnueNames={nnueNames}
+                />
             ) : (
                 !summary && (
                     <p className="text-sm text-wafuu-sumi-light">
@@ -312,7 +380,10 @@ export function PreflightPanel({
                 validation.error ||
                 warnings.length > 0 ||
                 deferred.length > 0) && (
-                <div className="flex flex-col gap-2.5 border-t border-border pt-3 text-sm text-wafuu-sumi">
+                <div
+                    id={preflightSectionId("issues")}
+                    className="flex scroll-mt-4 flex-col gap-2.5 border-t border-border pt-3 text-sm text-wafuu-sumi"
+                >
                     {validation.error && (
                         <div className="flex flex-col items-start gap-1.5">
                             <p role="alert" className="text-destructive">
@@ -330,6 +401,16 @@ export function PreflightPanel({
                             {notice}
                         </p>
                     ))}
+                    {onRetry && (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="self-start"
+                            onClick={onRetry}
+                        >
+                            {t("desktop.toolsPreflight.revalidateButton")}
+                        </Button>
+                    )}
                     {shortages.map((shortage) => (
                         <div key={shortage.path} role="alert" className="text-destructive">
                             <p>
@@ -393,10 +474,19 @@ export function PreflightPanel({
                     )}
                 </div>
             )}
-            <div className="flex flex-col gap-2 border-t border-border pt-3.5">
+            <div
+                id={preflightSectionId("run")}
+                className="flex scroll-mt-4 flex-col gap-2 border-t border-border pt-3.5"
+            >
                 {titleField}
-                <RunButton label={runLabel} block={block} className="w-full" onRun={onRun} />
-                {hint && <p className="text-xs text-wafuu-sumi-light">{hint}</p>}
+                {/* 1 列になる幅では、主ボタンは下端の帯の 1 つだけにする (朱を 2 つ並べない)。 */}
+                <RunButton
+                    label={runLabel}
+                    block={block}
+                    className="w-full max-lg:hidden"
+                    onRun={onRun}
+                />
+                {hint && <p className="text-xs text-wafuu-sumi-light max-lg:hidden">{hint}</p>}
                 {startError && (
                     <p role="alert" className="text-xs text-destructive">
                         {startError}
@@ -425,7 +515,10 @@ export function PreflightPanel({
                     variant="outline"
                     className="w-full"
                     disabled={!validation.current}
-                    onClick={() => setShowCommand(true)}
+                    onClick={() => {
+                        setCopied(false);
+                        setShowCommand(true);
+                    }}
                 >
                     {t("desktop.toolsPreflight.showCommandButton")}
                 </Button>
@@ -437,9 +530,28 @@ export function PreflightPanel({
                 title={t("desktop.toolsPreflight.commandTitle")}
                 className="flex w-[min(720px,calc(100%-24px))] flex-col gap-4"
             >
-                <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all border-t border-border pt-3 font-mono text-xs leading-normal text-wafuu-sumi">
-                    {(response?.argv ?? []).join(" ")}
+                <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words border-t border-border pt-3 font-mono text-xs leading-normal text-wafuu-sumi">
+                    {command}
                 </pre>
+                <div className="flex items-center gap-3">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                            void navigator.clipboard.writeText(command).then(
+                                () => setCopied(true),
+                                () => setCopied(false),
+                            );
+                        }}
+                    >
+                        {t("desktop.toolsPreflight.copyCommandButton")}
+                    </Button>
+                    {copied && (
+                        <span role="status" className="text-xs text-wafuu-sumi-light">
+                            {t("desktop.toolsPreflight.copiedMessage")}
+                        </span>
+                    )}
+                </div>
             </PlainDialog>
         </aside>
     );
