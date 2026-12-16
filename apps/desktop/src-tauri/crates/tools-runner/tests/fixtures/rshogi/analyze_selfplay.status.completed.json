@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "seq": 3,
+  "tool": "analyze_selfplay",
+  "pid": 2458514,
+  "state": "finished",
+  "outcome": "completed",
+  "error": null,
+  "phase": {
+    "id": "parse",
+    "label": "ログの読み込み",
+    "index": 1,
+    "count": 1
+  },
+  "progress": {
+    "completed": 2,
+    "total": 2,
+    "skipped": 0,
+    "unit": "files",
+    "rate": 957.2025182083848,
+    "eta_secs": 0
+  },
+  "current": "/work/job/run/pair-0-1__fa-vs-fb.jsonl",
+  "message": null,
+  "metrics": {},
+  "artifacts": [],
+  "resumable": false,
+  "updated_at": "2026-12-16T10:31:39Z"
+}

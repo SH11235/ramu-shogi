@@ -232,6 +232,29 @@ const INTERNAL_LONG_NAMES: [&str; 4] = [
     "job-stop-file",
 ];
 
+impl Describe {
+    /// 残った lock を外す引数の `long`。`removes_lock` を持つ引数が定義全体でちょうど 1 つで、それが
+    /// 最上位のコマンドの `flag` のときだけ返す。
+    pub fn unlock_flag(&self) -> Option<&str> {
+        fn removes_lock(arg: &ArgSpec) -> bool {
+            arg.ui.dangers.contains(&Danger::RemovesLock)
+        }
+        fn count(command: &CommandSpec) -> usize {
+            command.args.iter().filter(|arg| removes_lock(arg)).count()
+                + command.subcommands.iter().map(count).sum::<usize>()
+        }
+        if count(&self.command) != 1 {
+            return None;
+        }
+        self.command
+            .args
+            .iter()
+            .find(|arg| removes_lock(arg))
+            .filter(|arg| arg.value.kind == ValueKind::Flag && !arg.positional && arg.available)
+            .and_then(|arg| arg.long.as_deref())
+    }
+}
+
 impl ArgSpec {
     /// 知らない種類・役割・危険・扱いを持つ引数は、意味を取り違えないよう画面から使わせない。
     pub fn understood(&self) -> bool {
@@ -301,5 +324,45 @@ mod tests {
         );
         assert_eq!(describe.capabilities.resume.mode, ResumeMode::Unknown);
         assert!(describe.capabilities.runnable());
+    }
+
+    fn with_args(args: serde_json::Value, subcommands: serde_json::Value) -> Describe {
+        serde_json::from_value(json!({
+            "schema": 1, "tool": "t",
+            "command": { "name": "t", "args": args, "subcommands": subcommands },
+        }))
+        .unwrap()
+    }
+
+    fn unlock(long: &str, kind: &str) -> serde_json::Value {
+        json!({ "id": long, "long": long, "available": true, "value": { "kind": kind },
+            "ui": { "role": "plain", "dangers": ["removes_lock"], "gui": "blocked" } })
+    }
+
+    #[test]
+    fn unlock_flag_is_the_only_lock_removing_flag_of_the_top_command() {
+        let resume = json!({ "id": "resume", "long": "resume", "available": true,
+            "value": { "kind": "flag" }, "ui": { "role": "plain", "dangers": [], "gui": "allowed" } });
+        let one = with_args(json!([resume, unlock("force-unlock", "flag")]), json!([]));
+        assert_eq!(one.unlock_flag(), Some("force-unlock"));
+        let none = with_args(json!([resume]), json!([]));
+        assert_eq!(none.unlock_flag(), None);
+        let two = with_args(
+            json!([unlock("force-unlock", "flag"), unlock("steal-lock", "flag")]),
+            json!([]),
+        );
+        assert_eq!(two.unlock_flag(), None);
+        let valued = with_args(json!([unlock("force-unlock", "string")]), json!([]));
+        assert_eq!(valued.unlock_flag(), None);
+        let nested = with_args(
+            json!([unlock("force-unlock", "flag")]),
+            json!([{ "name": "s", "args": [unlock("other", "flag")], "subcommands": [] }]),
+        );
+        assert_eq!(nested.unlock_flag(), None);
+        let only_nested = with_args(
+            json!([]),
+            json!([{ "name": "s", "args": [unlock("other", "flag")], "subcommands": [] }]),
+        );
+        assert_eq!(only_nested.unlock_flag(), None);
     }
 }

@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "seq": 4,
+  "tool": "preprocess_psv",
+  "pid": 1676821,
+  "state": "finished",
+  "outcome": "stopped",
+  "error": null,
+  "phase": {
+    "id": "process",
+    "label": "qsearch leaf 置換",
+    "index": 1,
+    "count": 1
+  },
+  "progress": {
+    "completed": 96000,
+    "total": 96000,
+    "skipped": 0,
+    "unit": "records",
+    "rate": 94487.61563371024,
+    "eta_secs": 0
+  },
+  "current": null,
+  "message": null,
+  "metrics": {},
+  "artifacts": [],
+  "resumable": false,
+  "updated_at": "2026-12-16T09:41:33Z"
+}

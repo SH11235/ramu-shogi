@@ -1,0 +1,639 @@
+{
+  "schema": 1,
+  "tool": "filter_teacher_data",
+  "package_version": "0.1.0",
+  "build": {
+    "commit": null,
+    "features": [
+      "nnue-arch",
+      "dlshogi-onnx"
+    ]
+  },
+  "capabilities": {
+    "validate_only": true,
+    "job_status_file": true,
+    "job_stop_file": true,
+    "resume": {
+      "mode": "none",
+      "args": []
+    }
+  },
+  "command": {
+    "name": "filter_teacher_data",
+    "about": "教師データのフィルタリングと前処理\n\n王手除外、スコアフィルタ、クリップなどを適用",
+    "long_about": null,
+    "args": [
+      {
+        "id": "input",
+        "long": "input",
+        "short": "i",
+        "positional": false,
+        "index": null,
+        "help": "入力packファイル",
+        "long_help": null,
+        "value": {
+          "kind": "path",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": true,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "input_file",
+          "file_kinds": [
+            "psv",
+            "bin"
+          ],
+          "format_hint": null,
+          "unit": null,
+          "section": "io",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "output",
+        "long": "output",
+        "short": "o",
+        "positional": false,
+        "index": null,
+        "help": "出力packファイル（--stats-only時は省略可）",
+        "long_help": null,
+        "value": {
+          "kind": "path",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [
+          "stats_only"
+        ],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "output_file",
+          "file_kinds": [
+            "psv",
+            "bin"
+          ],
+          "format_hint": null,
+          "unit": null,
+          "section": "io",
+          "dangers": [
+            "overwrites_output"
+          ],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "filter_in_check",
+        "long": "filter-in-check",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "王手局面を除外",
+        "long_help": null,
+        "value": {
+          "kind": "flag",
+          "min_values": 0,
+          "max_values": 0,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "basic",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "score_abs_max",
+        "long": "score-abs-max",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "絶対値がこの値を超えるスコアの局面を除外（正の値のみ）",
+        "long_help": null,
+        "value": {
+          "kind": "int",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": {
+            "min": 1.0,
+            "max": 32767.0
+          }
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": "cp",
+          "section": "basic",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "score_clip",
+        "long": "score-clip",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "スコアをこの範囲にクリップ（±この値、正の値のみ）",
+        "long_help": null,
+        "value": {
+          "kind": "int",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": {
+            "min": 1.0,
+            "max": 32767.0
+          }
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": "cp",
+          "section": "basic",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "ply_min",
+        "long": "ply-min",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "手数がこの値未満の局面を除外",
+        "long_help": null,
+        "value": {
+          "kind": "int",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": {
+            "min": 0.0,
+            "max": null
+          }
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": "plies",
+          "section": "basic",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "stats",
+        "long": "stats",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "統計情報をJSON形式で出力",
+        "long_help": null,
+        "value": {
+          "kind": "path",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "output_file",
+          "file_kinds": [
+            "json"
+          ],
+          "format_hint": null,
+          "unit": null,
+          "section": "io",
+          "dangers": [
+            "overwrites_output"
+          ],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "stats_only",
+        "long": "stats-only",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "統計のみ出力（出力ファイル書き込みをスキップ）",
+        "long_help": null,
+        "value": {
+          "kind": "flag",
+          "min_values": 0,
+          "max_values": 0,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "basic",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "histogram",
+        "long": "histogram",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "ヒストグラムを作成（P50/P90/P99計算用、メモリ使用量増加）",
+        "long_help": null,
+        "value": {
+          "kind": "flag",
+          "min_values": 0,
+          "max_values": 0,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "advanced",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "threads",
+        "long": "threads",
+        "short": "t",
+        "positional": false,
+        "index": null,
+        "help": "並列処理スレッド数（0=自動、王手フィルタ時のみ有効）",
+        "long_help": null,
+        "value": {
+          "kind": "int",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": {
+            "min": 0.0,
+            "max": null
+          }
+        },
+        "required": false,
+        "default": [
+          "0"
+        ],
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": "threads",
+          "section": "advanced",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "limit",
+        "long": "limit",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "処理するレコード数の上限（0=無制限）",
+        "long_help": null,
+        "value": {
+          "kind": "int",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": {
+            "min": 0.0,
+            "max": null
+          }
+        },
+        "required": false,
+        "default": [
+          "0"
+        ],
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": "records",
+          "section": "advanced",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "target_scale",
+        "long": "target-scale",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "飽和率計算用のスケール値（sigmoid(score/scale)で計算、正の値のみ）",
+        "long_help": null,
+        "value": {
+          "kind": "float",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": false,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "advanced",
+          "dangers": [],
+          "gui": "allowed"
+        }
+      },
+      {
+        "id": "describe_json",
+        "long": "describe-json",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "引数定義を JSON で標準出力に出して終わる。この引数 1 つだけで呼ぶ。",
+        "long_help": null,
+        "value": {
+          "kind": "flag",
+          "min_values": 0,
+          "max_values": 0,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": true,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "job",
+          "dangers": [],
+          "gui": "internal"
+        }
+      },
+      {
+        "id": "validate_only",
+        "long": "validate-only",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "引数だけを検証し、結果を JSON で標準出力に出して終わる。",
+        "long_help": null,
+        "value": {
+          "kind": "flag",
+          "min_values": 0,
+          "max_values": 0,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": true,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "job",
+          "dangers": [],
+          "gui": "internal"
+        }
+      },
+      {
+        "id": "job_status_file",
+        "long": "job-status-file",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "実行中の状態を JSON で書き続けるファイル。",
+        "long_help": null,
+        "value": {
+          "kind": "path",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": true,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "job",
+          "dangers": [],
+          "gui": "internal"
+        }
+      },
+      {
+        "id": "job_stop_file",
+        "long": "job-stop-file",
+        "short": null,
+        "positional": false,
+        "index": null,
+        "help": "このファイルが現れたら、Ctrl-C の 1 回目と同じ穏やかな停止を始める。",
+        "long_help": null,
+        "value": {
+          "kind": "path",
+          "min_values": 1,
+          "max_values": 1,
+          "repeatable": false,
+          "default_missing": null,
+          "delimiter": null,
+          "possible_values": [],
+          "range": null
+        },
+        "required": false,
+        "default": null,
+        "conflicts_with": [],
+        "requires": [],
+        "required_unless": [],
+        "hidden": true,
+        "available": true,
+        "unavailable_reason": null,
+        "ui": {
+          "role": "plain",
+          "file_kinds": [],
+          "format_hint": null,
+          "unit": null,
+          "section": "job",
+          "dangers": [],
+          "gui": "internal"
+        }
+      }
+    ],
+    "subcommands": [],
+    "subcommand_required": false
+  }
+}

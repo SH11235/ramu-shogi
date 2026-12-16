@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "ok": true,
+  "errors": [],
+  "warnings": [
+    {
+      "code": "memory",
+      "args": [
+        "input",
+        "input_dir"
+      ],
+      "message": "重複判定の表は入力の局面数に比例して大きくなります (最大で約 5 MiB)"
+    }
+  ],
+  "deferred_checks": [],
+  "plan": {
+    "inputs": [
+      {
+        "path": "/work/job/big.psv",
+        "bytes": 12000000,
+        "records": 300000
+      }
+    ],
+    "inputs_truncated": false,
+    "outputs": [
+      {
+        "path": "/work/job/o.psv",
+        "kind": "file",
+        "exists": false,
+        "on_existing": "overwrite"
+      }
+    ],
+    "temp_dirs": [],
+    "estimated_memory_bytes": 4718592,
+    "estimated_output_bytes": 12000000,
+    "estimated_temp_bytes": null
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "ok": true,
+  "errors": [],
+  "warnings": [],
+  "deferred_checks": [
+    {
+      "code": "log_content",
+      "message": "ログの中身 (壊れた行・未完了のペア・SPRT のラベルとパラメータ) は、読みながら確かめます"
+    }
+  ],
+  "plan": {
+    "inputs": [
+      {
+        "path": "/work/job/games/pair-0-1__fa-vs-fb.jsonl",
+        "bytes": 12794,
+        "records": null
+      },
+      {
+        "path": "/work/job/run/pair-0-1__fa-vs-fb.jsonl",
+        "bytes": 4196,
+        "records": null
+      },
+      {
+        "path": "/work/job/run/meta.json",
+        "bytes": 1229,
+        "records": null
+      },
+      {
+        "path": "/work/job/run/engine_init.jsonl",
+        "bytes": 418,
+        "records": null
+      }
+    ],
+    "inputs_truncated": false,
+    "outputs": [],
+    "temp_dirs": [],
+    "estimated_memory_bytes": null,
+    "estimated_output_bytes": null,
+    "estimated_temp_bytes": null
+  }
+}
