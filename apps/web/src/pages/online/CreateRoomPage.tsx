@@ -1,7 +1,8 @@
 import type { CreateRoomRequest, CreateRoomResponse } from "@shogi/api-contract";
+import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import { onlineStartSfenProblem, PositionPresetSelector } from "@shogi/ui";
-import { ChoiceInput } from "@shogi/ui/components/choice-group";
+import { ChoiceInput, choiceButtonVariants } from "@shogi/ui/components/choice-group";
 import { useNavigate } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -15,6 +16,7 @@ import { rateLimitedMessage } from "../../lib/rateLimitMessage";
 import { isUnauthorizedError } from "../../lib/sessionExpiredMessage";
 import { loadTurnstile, requestTurnstileToken, turnstileSiteKey } from "../../lib/turnstile";
 import { usageClient } from "../../platform/usage";
+import { formatRoomTimeControl } from "./roomTimeControl";
 
 type TimeType = "byoyomi" | "fischer" | "unlimited";
 
@@ -71,27 +73,51 @@ const DEFAULT_SETTINGS: RoomFormState = {
     aiSearchSeconds: 5,
 };
 
-function buildCreateRoomRequest(settings: RoomFormState): CreateRoomRequest {
-    // サーバーは持ち時間・秒読みとも 0 の時計を、時間切れの無い対局として扱う
-    const timeControl =
-        settings.timeType === "unlimited"
-            ? { type: "byoyomi" as const, initialMs: 0, byoyomiMs: 0 }
-            : settings.timeType === "byoyomi"
-              ? {
-                    type: "byoyomi" as const,
-                    initialMs: sendMs(settings.initialMinutes, 60_000),
-                    byoyomiMs: sendMs(settings.byoyomiSeconds, 1000),
-                }
-              : {
-                    type: "fischer" as const,
-                    initialMs: sendMs(settings.initialMinutes, 60_000),
-                    fischerIncrementMs: sendMs(settings.fischerIncrementSeconds, 1000),
-                };
+type RoomClockFields = Pick<
+    RoomFormState,
+    "timeType" | "initialMinutes" | "byoyomiSeconds" | "fischerIncrementSeconds"
+>;
 
+const TIME_PRESETS = [
+    { key: "standard", timeType: "byoyomi", initialMinutes: 10, byoyomiSeconds: 30 },
+    { key: "short", timeType: "byoyomi", initialMinutes: 5, byoyomiSeconds: 30 },
+    { key: "increment", timeType: "fischer", initialMinutes: 3, fischerIncrementSeconds: 2 },
+    { key: "unlimited", timeType: "unlimited" },
+] as const satisfies ReadonlyArray<{ key: string } & Partial<RoomClockFields>>;
+
+type TimePreset = (typeof TIME_PRESETS)[number];
+
+function roomTimeControl(settings: RoomClockFields): CreateRoomRequest["settings"]["timeControl"] {
+    // サーバーは持ち時間・秒読みとも 0 の時計を、時間切れの無い対局として扱う
+    return settings.timeType === "unlimited"
+        ? { type: "byoyomi" as const, initialMs: 0, byoyomiMs: 0 }
+        : settings.timeType === "byoyomi"
+          ? {
+                type: "byoyomi" as const,
+                initialMs: sendMs(settings.initialMinutes, 60_000),
+                byoyomiMs: sendMs(settings.byoyomiSeconds, 1000),
+            }
+          : {
+                type: "fischer" as const,
+                initialMs: sendMs(settings.initialMinutes, 60_000),
+                fischerIncrementMs: sendMs(settings.fischerIncrementSeconds, 1000),
+            };
+}
+
+function matchesTimePreset(settings: RoomClockFields, preset: TimePreset): boolean {
+    if (settings.timeType !== preset.timeType) return false;
+    if (preset.timeType === "unlimited") return true;
+    if (settings.initialMinutes !== preset.initialMinutes) return false;
+    return preset.timeType === "byoyomi"
+        ? settings.byoyomiSeconds === preset.byoyomiSeconds
+        : settings.fischerIncrementSeconds === preset.fischerIncrementSeconds;
+}
+
+function buildCreateRoomRequest(settings: RoomFormState): CreateRoomRequest {
     return {
         settings: {
             startSfen: settings.startSfen,
-            timeControl,
+            timeControl: roomTimeControl(settings),
             passRights:
                 settings.passRightsCount !== null
                     ? { initialCount: settings.passRightsCount }
@@ -329,6 +355,8 @@ export default function CreateRoomPage(): ReactElement {
     const blockingReasonId = useId();
     const { session } = useAuthSession();
     const [settings, setSettings] = useState<RoomFormState>(DEFAULT_SETTINGS);
+    const [timeDetailsOpen, setTimeDetailsOpen] = useState(false);
+    const timeDetailsId = useId();
     const [sfenInputError, setSfenInputError] = useState<string | null>(null);
     const [isCreating, setIsCreating] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -396,6 +424,12 @@ export default function CreateRoomPage(): ReactElement {
         .map((key) => [TIME_ERROR_IDS[key], timeFieldProblems[key]] as const)
         .filter((entry): entry is readonly [string, string] => entry[1] !== null);
     const currentTimeProblem = timeProblemList.length > 0;
+    const selectedPreset = TIME_PRESETS.find((preset) => matchesTimePreset(settings, preset));
+    const customTimeLabel =
+        !currentTimeProblem && !selectedPreset
+            ? formatRoomTimeControl(roomTimeControl(settings), settings.timeType === "unlimited")
+            : null;
+
     // 欄の誤りを先に、組み合わせの誤りを次に結び、どちらも無ければ方式の説明に結ぶ
     const timeFieldDescription = (field: "initialMinutes" | "perMove") =>
         timeFieldProblems[field]
@@ -569,137 +603,216 @@ export default function CreateRoomPage(): ReactElement {
                         />
                     </div>
 
-                    <div className="flex flex-col gap-2">
-                        <span className={labelClass}>{t("online.create.clockLabel")}</span>
-                        <div className="flex flex-wrap gap-1.5">
-                            {TIME_TYPE_OPTIONS.map((option) => (
-                                <ChoiceInput
-                                    key={option.value}
-                                    type="radio"
-                                    name="time-type"
-                                    value={option.value}
-                                    checked={settings.timeType === option.value}
-                                    onChange={() => set("timeType", option.value)}
-                                >
-                                    {t(option.label)}
-                                </ChoiceInput>
-                            ))}
+                    <fieldset className="min-w-0 space-y-2">
+                        <legend className={`${labelClass} mb-2`}>
+                            {t("online.create.clockLabel")}
+                        </legend>
+                        <div className="grid grid-cols-2 gap-2">
+                            {TIME_PRESETS.map((preset) => {
+                                const { key, ...clock } = preset;
+                                const checked = selectedPreset?.key === key;
+                                return (
+                                    <label key={key} className="relative flex min-w-0">
+                                        <input
+                                            type="radio"
+                                            name="clock-preset"
+                                            checked={checked}
+                                            className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
+                                            onChange={() => {
+                                                setError(null);
+                                                setSettings((previous) => ({
+                                                    ...previous,
+                                                    ...clock,
+                                                }));
+                                            }}
+                                        />
+                                        <span
+                                            className={cn(
+                                                choiceButtonVariants({
+                                                    size: "card",
+                                                    selected: checked,
+                                                }),
+                                                "min-h-11 w-full justify-center text-sm leading-snug wrap-break-word peer-focus-visible:focus-ring peer-disabled:opacity-50",
+                                            )}
+                                        >
+                                            {formatRoomTimeControl(
+                                                roomTimeControl({ ...DEFAULT_SETTINGS, ...clock }),
+                                                clock.timeType === "unlimited",
+                                            )}
+                                        </span>
+                                    </label>
+                                );
+                            })}
                         </div>
-                        {settings.timeType !== "unlimited" && (
-                            // ラベル列をいちばん長いラベルの幅にして入力欄の左端をそろえる。幅が足りなければ
-                            // ラベル列だけが縮んで折り返し、入力欄と単位は同じ行に残る
-                            <div className="grid w-fit max-w-full grid-cols-[minmax(0,max-content)_auto_auto] items-center gap-x-2 gap-y-2">
-                                <label htmlFor="initial-minutes" className={fieldLabelClass}>
-                                    {t("online.create.mainTimeLabel")}
-                                </label>
-                                <input
-                                    id="initial-minutes"
-                                    type="number"
-                                    inputMode="decimal"
-                                    min={0}
-                                    max={SPINNER_MAX_INITIAL_MINUTES}
-                                    step="any"
-                                    value={numberValue(settings.initialMinutes)}
-                                    onChange={(e) =>
-                                        set("initialMinutes", parseNumberField(e.target.value))
-                                    }
-                                    aria-invalid={timeFieldInvalid("initialMinutes")}
-                                    aria-describedby={`${timeFieldDescription("initialMinutes")} time-initial-unit`}
-                                    className={`w-20 ${numberInputClass}`}
-                                />
+                        <button
+                            type="button"
+                            aria-expanded={timeDetailsOpen}
+                            aria-controls={timeDetailsId}
+                            onClick={() => setTimeDetailsOpen((open) => !open)}
+                            className="grid min-h-10 w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 rounded text-left text-sm text-wafuu-sumi-light focus-visible:focus-ring disabled:opacity-50"
+                        >
+                            <span className="inline-flex items-center gap-1">
                                 <span
-                                    id="time-initial-unit"
-                                    className="text-sm text-wafuu-sumi-light"
-                                >
-                                    {t("online.create.minuteUnit")}
+                                    aria-hidden
+                                    className={cn(
+                                        "mx-1 h-2 w-2 shrink-0 border-r border-b border-current",
+                                        timeDetailsOpen ? "-rotate-135" : "rotate-45",
+                                    )}
+                                />
+                                {t("match.playLayout.advancedSettingsButton")}
+                            </span>
+                            {customTimeLabel && (
+                                <span className="min-w-0 wrap-break-word text-right text-xs leading-snug tabular-nums text-wafuu-sumi">
+                                    {customTimeLabel}
                                 </span>
-                                {settings.timeType === "byoyomi" ? (
-                                    <>
+                            )}
+                        </button>
+                        <div id={timeDetailsId} hidden={!timeDetailsOpen}>
+                            <div className="flex flex-col gap-2">
+                                <div className="flex flex-wrap gap-1.5">
+                                    {TIME_TYPE_OPTIONS.map((option) => (
+                                        <ChoiceInput
+                                            key={option.value}
+                                            type="radio"
+                                            name="time-type"
+                                            value={option.value}
+                                            checked={settings.timeType === option.value}
+                                            onChange={() => set("timeType", option.value)}
+                                        >
+                                            {t(option.label)}
+                                        </ChoiceInput>
+                                    ))}
+                                </div>
+                                {settings.timeType !== "unlimited" && (
+                                    // ラベル列をいちばん長いラベルの幅にして入力欄の左端をそろえる。幅が足りなければ
+                                    // ラベル列だけが縮んで折り返し、入力欄と単位は同じ行に残る
+                                    <div className="grid w-fit max-w-full grid-cols-[minmax(0,max-content)_auto_auto] items-center gap-x-2 gap-y-2">
                                         <label
-                                            htmlFor="byoyomi-seconds"
+                                            htmlFor="initial-minutes"
                                             className={fieldLabelClass}
                                         >
-                                            {t("online.create.byoyomiInputLabel")}
+                                            {t("online.create.mainTimeLabel")}
                                         </label>
                                         <input
-                                            id="byoyomi-seconds"
-                                            // 方式のラジオ「秒読み」と名前が重ならないよう、欄の名前だけ「秒読みの秒数」にする
-                                            aria-label={t("online.create.byoyomiSecondsLabel")}
+                                            id="initial-minutes"
                                             type="number"
                                             inputMode="decimal"
                                             min={0}
-                                            max={SPINNER_MAX_PER_MOVE_SECONDS}
+                                            max={SPINNER_MAX_INITIAL_MINUTES}
                                             step="any"
-                                            value={numberValue(settings.byoyomiSeconds)}
+                                            value={numberValue(settings.initialMinutes)}
                                             onChange={(e) =>
                                                 set(
-                                                    "byoyomiSeconds",
+                                                    "initialMinutes",
                                                     parseNumberField(e.target.value),
                                                 )
                                             }
-                                            aria-invalid={timeFieldInvalid("perMove")}
-                                            aria-describedby={`${timeFieldDescription("perMove")} time-per-move-unit`}
+                                            aria-invalid={timeFieldInvalid("initialMinutes")}
+                                            aria-describedby={`${timeFieldDescription("initialMinutes")} time-initial-unit`}
                                             className={`w-20 ${numberInputClass}`}
                                         />
                                         <span
-                                            id="time-per-move-unit"
+                                            id="time-initial-unit"
                                             className="text-sm text-wafuu-sumi-light"
                                         >
-                                            {t("online.create.secondUnit")}
+                                            {t("online.create.minuteUnit")}
                                         </span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <label
-                                            htmlFor="fischer-increment"
-                                            className={fieldLabelClass}
-                                        >
-                                            {t("online.create.incrementLabel")}
-                                        </label>
-                                        <input
-                                            id="fischer-increment"
-                                            type="number"
-                                            inputMode="decimal"
-                                            min={0}
-                                            max={SPINNER_MAX_PER_MOVE_SECONDS}
-                                            step="any"
-                                            value={numberValue(settings.fischerIncrementSeconds)}
-                                            onChange={(e) =>
-                                                set(
-                                                    "fischerIncrementSeconds",
-                                                    parseNumberField(e.target.value),
-                                                )
-                                            }
-                                            aria-invalid={timeFieldInvalid("perMove")}
-                                            aria-describedby={`${timeFieldDescription("perMove")} time-per-move-unit`}
-                                            className={`w-20 ${numberInputClass}`}
-                                        />
-                                        <span
-                                            id="time-per-move-unit"
-                                            className="text-sm text-wafuu-sumi-light"
-                                        >
-                                            {t("online.create.secondUnit")}
-                                        </span>
-                                    </>
+                                        {settings.timeType === "byoyomi" ? (
+                                            <>
+                                                <label
+                                                    htmlFor="byoyomi-seconds"
+                                                    className={fieldLabelClass}
+                                                >
+                                                    {t("online.create.byoyomiInputLabel")}
+                                                </label>
+                                                <input
+                                                    id="byoyomi-seconds"
+                                                    // 方式のラジオ「秒読み」と名前が重ならないよう、欄の名前だけ「秒読みの秒数」にする
+                                                    aria-label={t(
+                                                        "online.create.byoyomiSecondsLabel",
+                                                    )}
+                                                    type="number"
+                                                    inputMode="decimal"
+                                                    min={0}
+                                                    max={SPINNER_MAX_PER_MOVE_SECONDS}
+                                                    step="any"
+                                                    value={numberValue(settings.byoyomiSeconds)}
+                                                    onChange={(e) =>
+                                                        set(
+                                                            "byoyomiSeconds",
+                                                            parseNumberField(e.target.value),
+                                                        )
+                                                    }
+                                                    aria-invalid={timeFieldInvalid("perMove")}
+                                                    aria-describedby={`${timeFieldDescription("perMove")} time-per-move-unit`}
+                                                    className={`w-20 ${numberInputClass}`}
+                                                />
+                                                <span
+                                                    id="time-per-move-unit"
+                                                    className="text-sm text-wafuu-sumi-light"
+                                                >
+                                                    {t("online.create.secondUnit")}
+                                                </span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <label
+                                                    htmlFor="fischer-increment"
+                                                    className={fieldLabelClass}
+                                                >
+                                                    {t("online.create.incrementLabel")}
+                                                </label>
+                                                <input
+                                                    id="fischer-increment"
+                                                    type="number"
+                                                    inputMode="decimal"
+                                                    min={0}
+                                                    max={SPINNER_MAX_PER_MOVE_SECONDS}
+                                                    step="any"
+                                                    value={numberValue(
+                                                        settings.fischerIncrementSeconds,
+                                                    )}
+                                                    onChange={(e) =>
+                                                        set(
+                                                            "fischerIncrementSeconds",
+                                                            parseNumberField(e.target.value),
+                                                        )
+                                                    }
+                                                    aria-invalid={timeFieldInvalid("perMove")}
+                                                    aria-describedby={`${timeFieldDescription("perMove")} time-per-move-unit`}
+                                                    className={`w-20 ${numberInputClass}`}
+                                                />
+                                                <span
+                                                    id="time-per-move-unit"
+                                                    className="text-sm text-wafuu-sumi-light"
+                                                >
+                                                    {t("online.create.secondUnit")}
+                                                </span>
+                                            </>
+                                        )}
+                                    </div>
                                 )}
+
+                                <p
+                                    id="time-hint"
+                                    className={
+                                        currentTimeProblem
+                                            ? "sr-only"
+                                            : "min-h-8 text-xs text-wafuu-sumi-light"
+                                    }
+                                >
+                                    {t(TIME_TYPE_HINTS[settings.timeType])}
+                                </p>
                             </div>
-                        )}
-                        {/* 方式の説明と欄ごとの理由を同じ枠で入れ替え、長い理由の 2 行分を先に取っておく。
-                        正しい欄が結ぶ説明は、理由が出ているあいだも読み上げ用に残す */}
-                        <div aria-live="polite" className="min-h-8 text-xs">
-                            <p
-                                id="time-hint"
-                                className={currentTimeProblem ? "sr-only" : "text-wafuu-sumi-light"}
-                            >
-                                {t(TIME_TYPE_HINTS[settings.timeType])}
-                            </p>
+                        </div>
+                        <div aria-live="polite" className="text-xs empty:absolute">
                             {timeProblemList.map(([id, message]) => (
                                 <p key={id} id={id} className="text-destructive">
                                     {message}
                                 </p>
                             ))}
                         </div>
-                    </div>
+                    </fieldset>
 
                     <div className="flex flex-col gap-2">
                         <span className={labelClass}>{t("online.create.passRightsLabel")}</span>

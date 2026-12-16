@@ -248,6 +248,9 @@ describe("RoomPage", () => {
 
     it.each([
         [{ type: "byoyomi", initialMs: 0, byoyomiMs: 0 }, "無制限"],
+        [{ type: "byoyomi", initialMs: 600_000, byoyomiMs: 30_000 }, "10分 + 秒読み30秒"],
+        [{ type: "byoyomi", initialMs: 300_000, byoyomiMs: 30_000 }, "5分 + 秒読み30秒"],
+        [{ type: "fischer", initialMs: 180_000, fischerIncrementMs: 2000 }, "3分 + 1手2秒加算"],
         [{ type: "fischer", initialMs: 0, fischerIncrementMs: 10_000 }, "無制限"],
         [{ type: "byoyomi", initialMs: 0, byoyomiMs: 30_000 }, "1手30秒"],
         [{ type: "byoyomi", initialMs: 90_000, byoyomiMs: 30_000 }, "1分30秒 + 秒読み30秒"],
