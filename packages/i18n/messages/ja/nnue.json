@@ -68,6 +68,7 @@
     "library.browserLabel": "このブラウザ",
     "library.busyMessage": "ほかの処理の途中です",
     "library.addedMessage": "「{name}」を追加しました。",
+    "library.filePickerError": "ファイルの選択画面を開けませんでした。もう一度お試しください。",
     "library.readError": "「{name}」を読み出せませんでした。",
     "library.savedToAccountMessage": "「{name}」をアカウントに保存しました。",
     "library.sectionLabel": "AI の一覧",

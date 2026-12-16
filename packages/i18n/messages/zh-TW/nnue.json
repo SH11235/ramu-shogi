@@ -68,6 +68,7 @@
     "library.browserLabel": "此瀏覽器",
     "library.busyMessage": "其他處理正在進行中",
     "library.addedMessage": "已新增「{name}」。",
+    "library.filePickerError": "無法開啟檔案選擇視窗。請再試一次。",
     "library.readError": "無法讀取「{name}」。",
     "library.savedToAccountMessage": "已將「{name}」儲存至帳號。",
     "library.sectionLabel": "AI 清單",

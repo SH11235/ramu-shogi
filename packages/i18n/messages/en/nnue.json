@@ -68,6 +68,7 @@
     "library.browserLabel": "this browser",
     "library.busyMessage": "Another task running",
     "library.addedMessage": "Added \"{name}\".",
+    "library.filePickerError": "Could not open the file picker. Please try again.",
     "library.readError": "Could not read \"{name}\".",
     "library.savedToAccountMessage": "Saved \"{name}\" to your account.",
     "library.sectionLabel": "AI list",

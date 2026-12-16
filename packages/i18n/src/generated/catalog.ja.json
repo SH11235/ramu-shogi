@@ -1461,6 +1461,7 @@
     "nnue.library.dropHint": "評価関数のファイル（.nnue / .bin）は、この画面にドロップしても追加できます",
     "nnue.library.dropMessage": "ここにドロップして追加",
     "nnue.library.duplicatePresetMessage": "配布 AI「{name}」と同じファイルです",
+    "nnue.library.filePickerError": "ファイルの選択画面を開けませんでした。もう一度お試しください。",
     "nnue.library.fileTypesHint": "評価関数のファイル（.nnue / .bin）",
     "nnue.library.freeResourceLink": "<link>{name}</link>（FV_SCALE {fvScale, number}）",
     "nnue.library.freeResourcesLabel": "公開されている評価関数の例: <resources></resources>",

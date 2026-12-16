@@ -1,10 +1,12 @@
 import type { NnueMeta, PresetWithStatus } from "@shogi/app-core";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NnueLibrary } from "./NnueLibrary";
 import type { NnueAccountFile, NnueAccountStore } from "./types";
 
 const storage = {
+    nativePicker: false,
+    importFromPath: vi.fn(async () => meta({ displayName: "net" })),
     nnueList: [] as NnueMeta[],
     deleteNnue: vi.fn(async () => {}),
     loadBlob: vi.fn(async () => new Blob([new Uint8Array([1, 2, 3])])) as
@@ -29,7 +31,7 @@ vi.mock("../../hooks/useNnueStorage", () => ({
         error: null,
         importFromFile: vi.fn(),
         importFromBlob: vi.fn(),
-        importFromPath: vi.fn(),
+        importFromPath: storage.importFromPath,
         deleteNnue: storage.deleteNnue,
         updateDisplayName: vi.fn(),
         updateFvScale: vi.fn(),
@@ -37,7 +39,11 @@ vi.mock("../../hooks/useNnueStorage", () => ({
         clearError: vi.fn(),
         refreshList: vi.fn(async () => {}),
         storageUsage: null,
-        capabilities: { supportsFileImport: true, supportsPathImport: false, supportsLoad: true },
+        capabilities: {
+            supportsFileImport: !storage.nativePicker,
+            supportsPathImport: storage.nativePicker,
+            supportsLoad: true,
+        },
         loadBlob: storage.loadBlob,
     }),
 }));
@@ -113,6 +119,7 @@ const preset = (overrides: Partial<PresetWithStatus>): PresetWithStatus => ({
 });
 
 beforeEach(() => {
+    storage.nativePicker = false;
     storage.nnueList = [];
     storage.loadBlob = vi.fn(async () => new Blob([new Uint8Array([1, 2, 3])]));
     presetState.presets = [];
@@ -124,6 +131,65 @@ beforeEach(() => {
     vi.clearAllMocks();
 });
 afterEach(cleanup);
+
+describe("NnueLibrary: ファイルから追加", () => {
+    beforeEach(() => {
+        storage.nnueList = [meta({})];
+    });
+
+    it("選択画面を開けない場合だけ理由を表示し、再試行で追加できる", async () => {
+        storage.nativePicker = true;
+        const pick = vi
+            .fn<() => Promise<string | null>>()
+            .mockRejectedValueOnce(new Error("denied: private/model.bin"))
+            .mockResolvedValueOnce("net.bin")
+            .mockRejectedValueOnce(new Error("denied"));
+        render(<NnueLibrary onRequestFilePath={pick} />);
+        const add = () => fireEvent.click(screen.getByRole("button", { name: "ファイルから追加" }));
+        const error = "ファイルの選択画面を開けませんでした。もう一度お試しください。";
+        add();
+        expect((await screen.findByRole("alert")).textContent).toBe(error);
+        expect(document.body.textContent).not.toContain("private/model.bin");
+        expect(storage.importFromPath).not.toHaveBeenCalled();
+        add();
+        await screen.findByText("AI を追加");
+        expect(screen.queryByText(error)).toBeNull();
+        fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "16" } });
+        fireEvent.click(screen.getByRole("button", { name: "追加" }));
+        await screen.findByText("「net」を追加しました。");
+        expect(storage.importFromPath).toHaveBeenCalledOnce();
+        expect(storage.importFromPath).toHaveBeenCalledWith("net.bin", 16, "net", undefined);
+        add();
+        await screen.findByText(error);
+        expect(screen.queryByText("「net」を追加しました。")).toBeNull();
+    });
+
+    it("ファイル選択を取り消してもエラーや確認画面を出さない", async () => {
+        storage.nativePicker = true;
+        const pick = vi.fn(async () => null);
+        render(<NnueLibrary onRequestFilePath={pick} />);
+        await act(async () => {
+            fireEvent.click(screen.getByRole("button", { name: "ファイルから追加" }));
+        });
+        expect(pick).toHaveBeenCalledOnce();
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.queryByText("AI を追加")).toBeNull();
+        expect(storage.importFromPath).not.toHaveBeenCalled();
+    });
+
+    it("ブラウザではネイティブの選択画面を使わない", () => {
+        const pick = vi.fn(async () => null);
+        const { container } = render(<NnueLibrary onRequestFilePath={pick} />);
+        const input = container.querySelector<HTMLInputElement>('input[type="file"]');
+        if (!input) throw new Error("file input missing");
+        const click = vi.spyOn(input, "click").mockImplementation(() => {});
+        fireEvent.click(screen.getByRole("button", { name: "ファイルから追加" }));
+        expect(click).toHaveBeenCalledOnce();
+        expect(pick).not.toHaveBeenCalled();
+        fireEvent.change(input, { target: { files: [new File(["data"], "web.bin")] } });
+        expect(screen.getByText("AI を追加")).toBeDefined();
+    });
+});
 
 describe("NnueLibrary: 配布 AI のダウンロードの取り消しと通信の停止", () => {
     it("ダウンロード中の行に「やめる」を出し、押すと取り消す", () => {
