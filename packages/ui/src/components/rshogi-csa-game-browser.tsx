@@ -663,6 +663,10 @@ export function RshogiCsaGameBrowser({
 
     const runSearchFromUrl = useEffectEvent(runSearch);
     useEffect(() => {
+        const cancelSearch = () => {
+            searchControllerRef.current?.abort();
+            searchControllerRef.current = null;
+        };
         const conditions = normalizeRshogiGameBrowserSearch(
             JSON.parse(searchKey) as Record<string, unknown>,
         );
@@ -675,7 +679,7 @@ export function RshogiCsaGameBrowser({
         if (skipSearchKeyRef.current === searchKey) {
             skipSearchKeyRef.current = null;
             setIsSearchLoading(false);
-            return;
+            return cancelSearch;
         }
         skipSearchKeyRef.current = null;
         if (hasSearchCondition(conditions)) {
@@ -685,10 +689,7 @@ export function RshogiCsaGameBrowser({
             // 検索をやめたら、検索のエラーを新着順の一覧に持ち越さない。
             setErrorMessage(null);
         }
-        return () => {
-            searchControllerRef.current?.abort();
-            searchControllerRef.current = null;
-        };
+        return cancelSearch;
     }, [searchKey, apiBaseUrl]);
 
     const handleLoadMore = async (): Promise<void> => {
