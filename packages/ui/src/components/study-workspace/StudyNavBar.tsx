@@ -1,7 +1,14 @@
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
+import {
+    BackTenIcon,
+    FirstIcon,
+    ForwardTenIcon,
+    LastIcon,
+    NextIcon,
+    PrevIcon,
+} from "../kifu-navigation-icons";
 import { StudyIconButton } from "./StudyIconButton";
-import { BackTenIcon, FirstIcon, ForwardTenIcon, LastIcon, NextIcon, PrevIcon } from "./StudyIcons";
 
 /** 局面の移動（最初・10 手戻る・1 手戻る・1 手進む・10 手進む・最後）と、いまの手数。 */
 export function StudyNavBar({
