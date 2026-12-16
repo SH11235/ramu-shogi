@@ -1,7 +1,7 @@
 import { createInitialPositionState } from "@shogi/app-core";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { convertPvToDisplay } from "../utils/kifFormat";
 import { PvPreviewDialog } from "./PvPreviewDialog";
 
@@ -104,6 +104,47 @@ describe("PvPreviewDialog の盤の向き", () => {
 });
 
 describe("読み筋の送り", () => {
+    it("手を送ったときだけ選んだ手を見える位置に送り、開始局面で先頭に戻す", () => {
+        const startPosition = createInitialPositionState();
+        const pv = ["7g7f", "3c3d"];
+        const [firstMove, secondMove] = convertPvToDisplay(pv, startPosition);
+        const props = { onClose: () => {}, startPosition, ply: 0, pv };
+        const scroll = vi
+            .spyOn(HTMLElement.prototype, "scrollIntoView")
+            .mockImplementation(() => {});
+        try {
+            const { rerender } = render(<PvPreviewDialog {...props} />);
+            const dialog = within(screen.getByRole("dialog"));
+            const first = dialog.getByRole("button", { name: firstMove.displayText });
+            const second = dialog.getByRole("button", { name: secondMove.displayText });
+            const list = first.parentElement;
+            if (!list) throw new Error("読み筋のリストがありません");
+            expect(scroll).not.toHaveBeenCalled();
+
+            fireEvent.click(first);
+            expect(scroll.mock.contexts).toEqual([first]);
+            expect(scroll).toHaveBeenLastCalledWith({ block: "nearest", inline: "nearest" });
+
+            rerender(<PvPreviewDialog {...props} evalCp={80} />);
+            expect(scroll.mock.contexts).toEqual([first]);
+
+            fireEvent.keyDown(window, { key: "ArrowRight" });
+            expect(scroll.mock.contexts).toEqual([first, second]);
+            expect(second.getAttribute("aria-current")).toBe("true");
+
+            fireEvent.keyDown(window, { key: "ArrowLeft" });
+            expect(scroll.mock.contexts).toEqual([first, second, first]);
+            expect(first.getAttribute("aria-current")).toBe("true");
+
+            list.scrollLeft = 180;
+            fireEvent.keyDown(window, { key: "Home" });
+            expect(list.scrollLeft).toBe(0);
+            expect(scroll.mock.contexts).toEqual([first, second, first]);
+        } finally {
+            scroll.mockRestore();
+        }
+    });
+
     it("同じ指し手を含む読み筋を差し替えても、古い手のボタンを残さない", () => {
         const startPosition = createInitialPositionState();
         const pv = ["5i5h", "5a5b", "5h5i", "5b5a", "5i5h"];
