@@ -90,9 +90,18 @@ vi.mock("@shogi/study-client", async (importOriginal) => ({
 // 画面そのものは `@shogi/ui` 側でテストしている。ここではページが渡すものを確かめる。
 vi.mock("@shogi/ui", async (importOriginal) => ({
     ...(await (async () => {
-        const { applyOptimisticStudyOps, normalizeStoredStudyOpenView, resolveStudyOpenView } =
-            await importOriginal<typeof import("@shogi/ui")>();
-        return { applyOptimisticStudyOps, normalizeStoredStudyOpenView, resolveStudyOpenView };
+        const {
+            applyOptimisticStudyOps,
+            createStudyWriteProgress,
+            normalizeStoredStudyOpenView,
+            resolveStudyOpenView,
+        } = await importOriginal<typeof import("@shogi/ui")>();
+        return {
+            applyOptimisticStudyOps,
+            createStudyWriteProgress,
+            normalizeStoredStudyOpenView,
+            resolveStudyOpenView,
+        };
     })()),
     StudyWorkspace: (props: StudyWorkspaceProps) => {
         workspaceProps = props;

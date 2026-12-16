@@ -11,3 +11,27 @@ export function applyOptimisticStudyOps<State extends { doc: StudyDocument }>(
         return state;
     }
 }
+
+/** ノート1件分の、ローカル書き込みを待つ数と読み出しをやり直す目印。 */
+export function createStudyWriteProgress() {
+    let revision = 0;
+    let pending = 0;
+    return {
+        get revision() {
+            return revision;
+        },
+        start(): void {
+            revision += 1;
+            pending += 1;
+        },
+        /** 成否に関わらず1件を終え、待っている書き込みが無いか返す。 */
+        settle(): boolean {
+            pending -= 1;
+            return pending === 0;
+        },
+        /** 拒否された編集を取り消す前に、先に始まっていた読み出しを無効にする。 */
+        invalidateReads(): void {
+            revision += 1;
+        },
+    };
+}

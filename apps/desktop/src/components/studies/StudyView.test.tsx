@@ -26,9 +26,18 @@ const workspace = vi.hoisted(() => ({
 }));
 vi.mock("@shogi/ui", async (importOriginal) => ({
     ...(await (async () => {
-        const { applyOptimisticStudyOps, normalizeStoredStudyOpenView, resolveStudyOpenView } =
-            await importOriginal<typeof import("@shogi/ui")>();
-        return { applyOptimisticStudyOps, normalizeStoredStudyOpenView, resolveStudyOpenView };
+        const {
+            applyOptimisticStudyOps,
+            createStudyWriteProgress,
+            normalizeStoredStudyOpenView,
+            resolveStudyOpenView,
+        } = await importOriginal<typeof import("@shogi/ui")>();
+        return {
+            applyOptimisticStudyOps,
+            createStudyWriteProgress,
+            normalizeStoredStudyOpenView,
+            resolveStudyOpenView,
+        };
     })()),
     StudyWorkspace: (props: {
         navigation?: ReactNode;
@@ -224,6 +233,42 @@ describe("StudyView（Desktop の研究ノートの画面）", () => {
         expect(screen.getByTestId("nodes").textContent).toBe("4");
         const stored = await sync.load(STUDY_ID);
         expect(Object.keys(stored?.doc.tree.nodes ?? {})).toHaveLength(4);
+    });
+
+    it("同じ表題の後の編集を、先に保存が終わった操作で上書きしない", async () => {
+        const sync = createSync();
+        const doc = createDoc();
+        await sync.createStudy(doc);
+        renderView(sync);
+        await screen.findByTestId("title");
+
+        let finishFirst!: (doc: StudyDocument) => void;
+        let finishSecond!: (doc: StudyDocument) => void;
+        const first = new Promise<StudyDocument>((resolve) => {
+            finishFirst = resolve;
+        });
+        const second = new Promise<StudyDocument>((resolve) => {
+            finishSecond = resolve;
+        });
+        vi.spyOn(sync, "applyOps").mockReturnValueOnce(first).mockReturnValueOnce(second);
+        let firstSave: unknown;
+        let secondSave: unknown;
+        act(() => {
+            firstSave = workspace.onApplyOps?.([{ type: "setTitle", value: "先の入力" }]);
+            secondSave = workspace.onApplyOps?.([{ type: "setTitle", value: "後の入力" }]);
+        });
+
+        await act(async () => {
+            finishFirst({ ...doc, title: "先の保存結果" });
+            expect(await firstSave).toBe(true);
+        });
+        expect(screen.getByTestId("title").textContent).toBe("後の入力");
+
+        await act(async () => {
+            finishSecond({ ...doc, title: "後の保存結果" });
+            expect(await secondSave).toBe(true);
+        });
+        expect(screen.getByTestId("title").textContent).toBe("後の保存結果");
     });
 
     it("保存層が受け付けなかった操作は、理由を出して、画面を保存済みの内容に戻す", async () => {
