@@ -106,6 +106,18 @@ export function JobActions({
                         )}
                     </div>
                 );
+            case "resume":
+                return (
+                    <Button
+                        key={action}
+                        variant="outline"
+                        className={BUTTON}
+                        disabled={busy}
+                        onClick={() => onAction(action)}
+                    >
+                        {t("desktop.toolsJob.resumeButton")}
+                    </Button>
+                );
             case "open_job_dir":
                 return (
                     <Button

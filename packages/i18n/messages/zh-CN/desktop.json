@@ -790,7 +790,7 @@
     "toolsGensfen.lockMessage": "请确认没有其他生成任务在使用同一输出位置，删除输出文件夹中的“.gensfen.lock”(隐藏文件)，然后按“再次确认”。",
     "toolsGensfen.openOutDirButton": "打开输出位置",
     "toolsError.outputNotSpecifiedMessage": "请指定输出位置。",
-    "toolsJob.leftoverMessage": "有未能停止而残留的进程（PID：{pids}）。请在操作系统的任务管理器中确认。",
+    "toolsJob.leftoverMessage": "已强制停止，但仍有 {count} 个进程未结束。请先在操作系统的任务管理中结束它们，再重新执行。",
     "toolsJob.revealError": "无法打开位置：{detail}",
     "toolsEvaluator.importButton": "导入评估函数",
     "toolsEvaluator.progressCoeffValue": "{name} 的进度系数",
@@ -984,5 +984,6 @@
     "toolsPhase.finalizeLabel": "正在确定输出",
     "toolsJob.logNoneMessage": "没有输出。",
     "toolsPreflight.emptyErrorsMessage": "修正错误后，这里会显示将读取和写入的内容。",
-    "toolsGensfen.lockJobMessage": "请确认没有其他生成任务在使用同一输出位置，删除输出文件夹中的“.gensfen.lock”(隐藏文件) 后重新执行。"
+    "toolsGensfen.lockJobMessage": "请确认没有其他生成任务在使用同一输出位置，删除输出文件夹中的“.gensfen.lock”(隐藏文件) 后重新执行。",
+    "toolsJob.leftoverPidsValue": "PID {pids}"
 }

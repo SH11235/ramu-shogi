@@ -16,6 +16,16 @@ import { toolDisplayName } from "./toolCatalog";
 import { useJobLauncher } from "./useJobLauncher";
 import { useNnues } from "./useNnues";
 
+/**
+ * 開始が、出力先に残った印・同じ出力先を使うほかの実行のせいで断られたときの失敗の code。
+ * 二重押しや閉じる途中の断りでは、印を手で消す案内を出さない。
+ */
+const LOCK_START_CODES: ReadonlySet<string> = new Set([
+    "validationFailed",
+    "outputConflict",
+    "jobActive",
+]);
+
 /** 続きからで何が起きるかの 1 文。ツールごとに、続きの決まり方が違う。 */
 const RESUME_MESSAGES: Record<string, SimpleMessageId> = {
     gensfen: "desktop.toolsGensfen.resumeMessage",
@@ -139,7 +149,9 @@ export function ResumeFormView({
     // 通らなかったときにだけ出す。
     const lockRefused =
         (result?.errors ?? []).some((issue) => hasLockedLog(issue.message)) ||
-        (toolName === "gensfen" && launcher.startError !== null);
+        (toolName === "gensfen" &&
+            launcher.startErrorCode !== null &&
+            LOCK_START_CODES.has(launcher.startErrorCode));
     const outDir = typeof request.values.out_dir === "string" ? request.values.out_dir : null;
     const notices =
         resume !== null && !resume.valid ? [t("desktop.toolsForm.resumeInvalidMessage")] : [];

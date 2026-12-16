@@ -943,7 +943,8 @@ export interface MessageArgs {
     "desktop.toolsJob.keepButton": undefined;
     "desktop.toolsJob.killedResultMessage": undefined;
     "desktop.toolsJob.labeledEngineValue": { "engine": string | number; "label": string | number };
-    "desktop.toolsJob.leftoverMessage": { "pids": string | number };
+    "desktop.toolsJob.leftoverMessage": { "count": string | number };
+    "desktop.toolsJob.leftoverPidsValue": { "pids": string | number };
     "desktop.toolsJob.loadError": { "detail": string | number };
     "desktop.toolsJob.logEmptyMessage": undefined;
     "desktop.toolsJob.logError": { "detail": string | number };

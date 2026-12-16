@@ -790,7 +790,7 @@
     "toolsGensfen.lockMessage": "同じ出力先で動いている生成がほかに無いことを確かめてから、出力先のフォルダの「.gensfen.lock」(隠しファイル) を削除し、「もう一度確かめる」を押してください。",
     "toolsGensfen.openOutDirButton": "出力先を開く",
     "toolsError.outputNotSpecifiedMessage": "出力先を指定してください。",
-    "toolsJob.leftoverMessage": "止められずに残ったプロセスがあります (PID: {pids})。OS のタスクの管理で確かめてください。",
+    "toolsJob.leftoverMessage": "強制停止しましたが、止まらないプロセスが {count} 個残っています。OS のタスクの管理で止めてから、やり直してください。",
     "toolsJob.revealError": "場所を開けませんでした: {detail}",
     "toolsEvaluator.importButton": "評価関数を取り込む",
     "toolsEvaluator.progressCoeffValue": "{name} の進みの係数",
@@ -984,5 +984,6 @@
     "toolsPhase.finalizeLabel": "出力を確定中",
     "toolsJob.logNoneMessage": "出力はありませんでした。",
     "toolsPreflight.emptyErrorsMessage": "エラーを直すと、読むもの・書くものがここに出ます。",
-    "toolsGensfen.lockJobMessage": "同じ出力先で動いている生成がほかに無いことを確かめてから、出力先のフォルダの「.gensfen.lock」(隠しファイル) を削除し、もう一度実行してください。"
+    "toolsGensfen.lockJobMessage": "同じ出力先で動いている生成がほかに無いことを確かめてから、出力先のフォルダの「.gensfen.lock」(隠しファイル) を削除し、もう一度実行してください。",
+    "toolsJob.leftoverPidsValue": "PID {pids}"
 }

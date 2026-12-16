@@ -61,7 +61,7 @@
         /* 見出し・和の顔。明朝系。bundle 追加時は先頭 "Shippori Mincho" が効く */
         --font-display:
             "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP",
-            "Noto Serif CJK JP", serif;
+            serif;
         /* 評価値・秒読み・手数・ハッシュ等「桁を揃える数値」専用 */
         --font-mono:
             ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", "Menlo", "Consolas",

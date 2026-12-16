@@ -3,5 +3,17 @@
 /* theme.css は @layer base を使用するため tailwindcss の後に読み込む */
 @import "@shogi/design-system/theme.css";
 
+/*
+ * 見出しの明朝の並びにある書体が 1 つも入っていない Linux では、漢字がゴシックで描かれる。
+ * 配布物に書体を同梱していない Desktop だけ、Linux に広く入っている明朝を並びの後ろに足す。
+ */
+@layer base {
+    :root {
+        --font-display:
+            "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP",
+            "Noto Serif CJK JP", serif;
+    }
+}
+
 /* Tailwind v4: preset と content 設定を読み込む */
 @config "../tailwind.config.ts";

@@ -232,7 +232,7 @@ export function JobProgressPanel({ job, kind }: { job: JobDetail; kind: JobKind 
                     )}
                 </div>
             )}
-            {sentence && (
+            {sentence && leftover.length === 0 && (
                 <p
                     className={cn(
                         "text-sm",
@@ -242,13 +242,18 @@ export function JobProgressPanel({ job, kind }: { job: JobDetail; kind: JobKind 
                     {sentence}
                 </p>
             )}
-            {toolText && (
+            {toolText && leftover.length === 0 && (
                 <p className="break-words font-mono text-xs text-wafuu-sumi-light">{toolText}</p>
             )}
             {leftover.length > 0 && (
-                <p className="text-sm text-destructive">
-                    {t("desktop.toolsJob.leftoverMessage", { pids: leftover.join(", ") })}
-                </p>
+                <>
+                    <p className="text-sm text-destructive">
+                        {t("desktop.toolsJob.leftoverMessage", { count: leftover.length })}
+                    </p>
+                    <p className="font-mono text-xs text-wafuu-sumi-light">
+                        {t("desktop.toolsJob.leftoverPidsValue", { pids: leftover.join(", ") })}
+                    </p>
+                </>
             )}
         </section>
     );

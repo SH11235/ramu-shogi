@@ -233,7 +233,7 @@ describe("JobDetailView の対局評価の結果", () => {
         expect(summaryCalls(fake)).toBe(0);
     });
 
-    it("止められずに残ったプロセスがあれば、失敗の理由の近くに PID を出す", async () => {
+    it("止められずに残ったプロセスがあれば、数と PID を 1 つの案内で出し、やり直しを主ボタンにしない", async () => {
         setup({
             state: "finished",
             outcome: "failed",
@@ -253,7 +253,12 @@ describe("JobDetailView の対局評価の結果", () => {
             },
         });
         await flush();
-        expect(screen.getByText(/PID: 4101, 4102/)).toBeTruthy();
+        expect(screen.getByText(/止まらないプロセスが 2 個残っています/)).toBeTruthy();
+        expect(screen.getByText("PID 4101, 4102")).toBeTruthy();
+        expect(screen.queryByText("失敗しました。")).toBeNull();
+        expect(screen.queryByText("the runner exited before the tool")).toBeNull();
+        const restart = screen.getByRole("button", { name: "最初からもう一度" });
+        expect(restart.className).toContain("border");
     });
 
     it("結果があっても、ツールだけ残っている間は強制停止をやり直せる", async () => {

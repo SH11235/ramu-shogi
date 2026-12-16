@@ -215,10 +215,16 @@ export function JobDetailView({
             ? plan.resume.values
             : null;
     const rerunValues = plan?.rerun.available === true ? plan.rerun.values : null;
-    const actions = jobActions(kind, {
+    const planned = jobActions(kind, {
         resumable: resumeValues !== null,
         hasOutput: output !== null,
     });
+    // 止められなかったプロセスが残っている間は、やり直しを主ボタンにしない (同じ出力先を使っているかもしれない)。
+    const leftoverCount = active ? 0 : (job.result?.leftover_processes.length ?? 0);
+    const actions =
+        leftoverCount > 0 && (planned.primary === "restart" || planned.primary === "resume")
+            ? { primary: null, secondary: [planned.primary, ...planned.secondary] }
+            : planned;
     const removable = actions.secondary.includes("remove");
     const values = job.request?.values ?? {};
     const rerunBlockedReason =

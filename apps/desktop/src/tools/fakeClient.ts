@@ -718,7 +718,10 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
                 record(method, args ?? null);
                 failIfAsked(method);
                 const handler = commands[method] as (args: unknown) => unknown;
-                return clone(handler(args)) as T;
+                // 応答の中身は呼ばれた時点のもの (遅れて届く古い応答のまね)。
+                const result = clone(handler(args)) as T;
+                await options.delays?.[method]?.();
+                return result;
             },
             listen: async <T>(event: string, handler: (event: { payload: T }) => void) => {
                 const deliver = (payload: unknown) => handler({ payload: clone(payload) as T });

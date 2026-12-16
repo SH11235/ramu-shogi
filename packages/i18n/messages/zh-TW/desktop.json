@@ -790,7 +790,7 @@
     "toolsGensfen.lockMessage": "請確認沒有其他生成工作在使用同一輸出位置，刪除輸出資料夾中的「.gensfen.lock」(隱藏檔)，然後按「再次確認」。",
     "toolsGensfen.openOutDirButton": "開啟輸出位置",
     "toolsError.outputNotSpecifiedMessage": "請指定輸出位置。",
-    "toolsJob.leftoverMessage": "有未能停止而殘留的處理程序（PID：{pids}）。請在作業系統的工作管理員中確認。",
+    "toolsJob.leftoverMessage": "已強制停止，但仍有 {count} 個處理程序未結束。請先在作業系統的工作管理中結束它們，再重新執行。",
     "toolsJob.revealError": "無法開啟位置：{detail}",
     "toolsEvaluator.importButton": "匯入評估函數",
     "toolsEvaluator.progressCoeffValue": "{name} 的進度係數",
@@ -984,5 +984,6 @@
     "toolsPhase.finalizeLabel": "正在確定輸出",
     "toolsJob.logNoneMessage": "沒有輸出。",
     "toolsPreflight.emptyErrorsMessage": "修正錯誤後，這裡會顯示將讀取和寫入的內容。",
-    "toolsGensfen.lockJobMessage": "請確認沒有其他生成工作在使用同一輸出位置，刪除輸出資料夾中的「.gensfen.lock」(隱藏檔) 後重新執行。"
+    "toolsGensfen.lockJobMessage": "請確認沒有其他生成工作在使用同一輸出位置，刪除輸出資料夾中的「.gensfen.lock」(隱藏檔) 後重新執行。",
+    "toolsJob.leftoverPidsValue": "PID {pids}"
 }

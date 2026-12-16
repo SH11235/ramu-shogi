@@ -1,6 +1,6 @@
 import { t } from "@shogi/i18n";
 import { useEffect, useRef, useState } from "react";
-import type { ArgSpec, ToolValues } from "./api";
+import type { ArgSpec, ToolsErrorCode, ToolValues } from "./api";
 import { isToolsCommandError } from "./api";
 import { useToolsRuntime } from "./client";
 import { errorText } from "./errorText";
@@ -19,6 +19,8 @@ export interface JobLauncher {
     /** 「実行する」を押せない理由。押せるなら null。 */
     block: RunBlock | null;
     startError: string | null;
+    /** 開始を断った command の失敗の code。command 以外の失敗と、断られていない間は null。 */
+    startErrorCode: ToolsErrorCode | null;
     /** 開始を断った理由が、記録を読めないジョブにあるときの、そのジョブの id。 */
     unreadableJobId: string | null;
     /** 「実行する」の後にもう 1 回確かめている対象。確かめていなければ null。 */
@@ -51,6 +53,7 @@ export function useJobLauncher(options: {
     const validation = useValidation(toolId, values, options.enabled, options.parentJobId);
     const [starting, setStarting] = useState(false);
     const [startError, setStartError] = useState<string | null>(null);
+    const [startErrorCode, setStartErrorCode] = useState<ToolsErrorCode | null>(null);
     const [unreadableJobId, setUnreadableJobId] = useState<string | null>(null);
     const [confirm, setConfirm] = useState<{ key: string; targets: ConfirmTargets } | null>(null);
     const mounted = useRef(false);
@@ -77,6 +80,7 @@ export function useJobLauncher(options: {
         }
         setStarting(true);
         setStartError(null);
+        setStartErrorCode(null);
         setUnreadableJobId(null);
         client
             .startJob({
@@ -96,6 +100,7 @@ export function useJobLauncher(options: {
                 (error: unknown) => {
                     release();
                     if (!mounted.current) return;
+                    setStartErrorCode(isToolsCommandError(error) ? error.code : null);
                     setUnreadableJobId(
                         isToolsCommandError(error) && error.code === "jobRecordUnreadable"
                             ? error.detail
@@ -121,6 +126,7 @@ export function useJobLauncher(options: {
         validation,
         block,
         startError,
+        startErrorCode,
         unreadableJobId,
         confirming: confirming?.targets ?? null,
         requestRun: () => {

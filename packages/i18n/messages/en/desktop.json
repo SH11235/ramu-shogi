@@ -790,7 +790,7 @@
     "toolsGensfen.lockMessage": "Make sure no other generation is using this output folder, delete “.gensfen.lock” (a hidden file) in it, then press “Check again”.",
     "toolsGensfen.openOutDirButton": "Open the output folder",
     "toolsError.outputNotSpecifiedMessage": "Specify the output location.",
-    "toolsJob.leftoverMessage": "Some processes could not be stopped and are still running (PID: {pids}). Check them in your OS task manager.",
+    "toolsJob.leftoverMessage": "The job was force-stopped, but {count} processes are still running. End them in your OS task manager before running again.",
     "toolsJob.revealError": "The location could not be opened: {detail}",
     "toolsEvaluator.importButton": "Import evaluator",
     "toolsEvaluator.progressCoeffValue": "progress coefficients of {name}",
@@ -984,5 +984,6 @@
     "toolsPhase.finalizeLabel": "Finalizing output",
     "toolsJob.logNoneMessage": "There was no output.",
     "toolsPreflight.emptyErrorsMessage": "Fix the errors to see what will be read and written.",
-    "toolsGensfen.lockJobMessage": "Make sure no other generation is using this output folder, delete “.gensfen.lock” (a hidden file) in it, then run again."
+    "toolsGensfen.lockJobMessage": "Make sure no other generation is using this output folder, delete “.gensfen.lock” (a hidden file) in it, then run again.",
+    "toolsJob.leftoverPidsValue": "PID {pids}"
 }

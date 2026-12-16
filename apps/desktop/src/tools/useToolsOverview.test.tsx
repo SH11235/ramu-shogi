@@ -106,7 +106,9 @@ describe("開いている間に終わったジョブの知らせ", () => {
         expect(state()).toBe("running");
 
         hold = true;
-        await act(async () => (overview as ToolsOverview | null)?.refresh());
+        await act(async () => {
+            (overview as ToolsOverview | null)?.refresh();
+        });
         await act(async () => {
             await test.runtime.client.stopJob("a", "force");
             test.fake.notifyUpdated("a");
