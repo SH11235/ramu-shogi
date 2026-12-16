@@ -13,6 +13,7 @@ function setup() {
     const freeNnueBuffer = vi.fn();
     const loadModel = vi.fn();
     const setEventHandler = vi.fn();
+    const runSearch = vi.fn();
 
     const initWasm = vi.fn(async () => ({ memory }));
     createEngineWorker({
@@ -27,7 +28,7 @@ function setup() {
         loadModelFromPtr,
         freeNnueBuffer,
         loadPosition: vi.fn(),
-        runSearch: vi.fn(),
+        runSearch,
         setEventHandler,
         setOption: vi.fn(),
         stopEngine: vi.fn(),
@@ -48,6 +49,7 @@ function setup() {
 
     return {
         scope,
+        runSearch,
         initWasm,
         allocNnueBuffer,
         freeNnueBuffer,
@@ -165,6 +167,151 @@ describe("worker NNUE direct write", () => {
 });
 
 describe("worker info throttling", () => {
+    async function synchronousSearch(width: number) {
+        const { scope, load, runSearch, postMessage, setEventHandler } = setup();
+        await load({ type: "bytes", bytes });
+        const emit = setEventHandler.mock.calls[0]?.[0];
+        let now = 0;
+        vi.stubGlobal("performance", { now: () => now });
+        const packets = () =>
+            postMessage.mock.calls.filter(([m]) => m.type === "events").map(([m]) => m.payload);
+        const line = (depth: number, multipv: number) =>
+            emit({ type: "info", depth, multipv, scoreCp: 10, pv: ["7g7f"] });
+        scope.onmessage?.({ data: { type: "init", opts: { multiPv: width } } });
+        const search = async (body: () => void) => {
+            runSearch.mockImplementationOnce(body);
+            scope.onmessage?.({ data: { type: "search" } });
+            await vi.waitFor(() => expect(runSearch).toHaveBeenCalled());
+            runSearch.mockClear();
+        };
+        return {
+            search,
+            packets,
+            emit,
+            line,
+            tick: () => {
+                now += 50;
+            },
+        };
+    }
+
+    it.each([1, 5, 20])(
+        "publishes the whole synchronous depth before another callback (MultiPV %i)",
+        async (width) => {
+            const { search, packets, line, tick } = await synchronousSearch(width);
+            let inside: number[][] = [];
+            await search(() => {
+                for (let depth = 12; depth <= 13; depth++) {
+                    line(depth, 1);
+                    for (let i = 2; i <= width; i++) line(depth, i);
+                    tick();
+                }
+                inside = packets().map((batch) =>
+                    batch.map((info: { multipv: number }) => info.multipv),
+                );
+            });
+            const expected = Array.from({ length: width }, (_, i) => i + 1);
+            expect(inside[0]).toEqual([1]);
+            expect(inside.flat()).toEqual([...expected, ...expected]);
+            expect(inside.length).toBeLessThanOrEqual(width === 1 ? 2 : 3);
+        },
+    );
+
+    it("learns a shorter legal list, accepts growth and forgets it on restart", async () => {
+        const { search, packets, line, tick, emit } = await synchronousSearch(5);
+        const counts: number[] = [];
+        await search(() => {
+            for (const depth of [10, 11, 12, 13]) {
+                tick();
+                line(depth, 1);
+                line(depth, 2);
+                counts.push(packets().length);
+                if (depth >= 12) for (let i = 3; i <= 5; i++) line(depth, i);
+                counts.push(packets().length);
+            }
+            emit({ type: "bestmove", move: "7g7f" });
+        });
+        expect(counts).toEqual([1, 1, 2, 2, 3, 4, 4, 5]);
+        const before = packets().length;
+        await search(() => {
+            line(13, 1);
+            for (let i = 2; i <= 4; i++) line(13, i);
+            emit({ type: "info", depth: 13, multipv: 5, currMove: "5g5f" });
+            emit({ type: "info", depth: 13, multipv: 5, nodes: 123 });
+            counts.push(packets().length - before);
+            tick();
+            emit({ type: "info", depth: 13, nodes: 456 });
+            counts.push(packets().length - before);
+            line(13, 5);
+            emit({ type: "bestmove", move: "7g7f" });
+        });
+        expect(counts.slice(-2)).toEqual([1, 2]);
+        expect(packets().at(-1)).toMatchObject([{ type: "bestmove" }]);
+        expect(packets().at(-2)).toMatchObject([{ multipv: 5 }]);
+    });
+
+    it("falls back on elapsed time and flushes partial results before bestmove", async () => {
+        const { search, packets, line, tick, emit } = await synchronousSearch(5);
+        const snapshots: number[] = [];
+        await search(() => {
+            for (let i = 1; i <= 5; i++) line(12, i);
+            tick();
+            line(13, 1);
+            snapshots.push(packets().length);
+            tick();
+            line(13, 2);
+            snapshots.push(packets().length);
+            line(13, 4);
+            line(13, 5);
+            snapshots.push(packets().length);
+            emit({ type: "bestmove", move: "7g7f" });
+        });
+        expect(snapshots).toEqual([2, 3, 3]);
+        expect(packets().slice(-3)).toMatchObject([
+            [{ multipv: 1 }, { multipv: 2 }],
+            [{ multipv: 4 }, { multipv: 5 }],
+            [{ type: "bestmove" }],
+        ]);
+    });
+
+    it("does not send a previous search's pending rows after restart", async () => {
+        const { search, packets, line, emit } = await synchronousSearch(5);
+        await search(() => {
+            line(12, 1);
+            line(12, 2);
+        });
+        await search(() => {
+            line(13, 1);
+            emit({ type: "bestmove", move: "7g7f" });
+        });
+        expect(packets()).toMatchObject([
+            [{ depth: 12, multipv: 1 }],
+            [{ depth: 13, multipv: 1 }],
+            [{ type: "bestmove" }],
+        ]);
+    });
+
+    it("publishes complete depths even within 50ms and holds interleaved progress", async () => {
+        const { search, packets, line, tick, emit } = await synchronousSearch(5);
+        const snapshots: number[] = [];
+        await search(() => {
+            for (let i = 1; i <= 5; i++) line(11, i);
+            tick();
+            line(12, 1);
+            emit({ type: "info", depth: 12, nodes: 111 });
+            emit({ type: "info", depth: 12, multipv: 5, currMove: "5g5f" });
+            snapshots.push(packets().length);
+            for (let i = 2; i <= 5; i++) line(12, i);
+            snapshots.push(packets().length);
+            for (let i = 1; i <= 5; i++) line(13, i);
+            snapshots.push(packets().length);
+        });
+        expect(snapshots).toEqual([2, 3, 4]);
+        expect(packets().at(-1)).toMatchObject(
+            [1, 2, 3, 4, 5].map((multipv) => ({ depth: 13, multipv })),
+        );
+    });
+
     it("keeps candidate lines when progress and current-move infos arrive in the same interval", async () => {
         const { load, postMessage, setEventHandler } = setup();
         await load({ type: "bytes", bytes });
