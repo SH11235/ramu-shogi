@@ -8,7 +8,7 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-} from "@shogi/ui/components/alert-dialog";
+} from "@shogi/ui/primitives/alert-dialog";
 import { type ReactElement, useEffect, useRef, useSyncExternalStore } from "react";
 
 interface DialogOptions {

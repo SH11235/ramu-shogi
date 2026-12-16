@@ -13,6 +13,72 @@
             "import": "./dist/index.js",
             "require": "./dist/index.js",
             "default": "./dist/index.js"
+        },
+        "./primitives/alert-dialog": {
+            "types": "./dist/components/alert-dialog.d.ts",
+            "import": "./dist/components/alert-dialog.js",
+            "require": "./dist/components/alert-dialog.js",
+            "default": "./dist/components/alert-dialog.js"
+        },
+        "./primitives/button": {
+            "types": "./dist/components/button.d.ts",
+            "import": "./dist/components/button.js",
+            "require": "./dist/components/button.js",
+            "default": "./dist/components/button.js"
+        },
+        "./primitives/card": {
+            "types": "./dist/components/card.d.ts",
+            "import": "./dist/components/card.js",
+            "require": "./dist/components/card.js",
+            "default": "./dist/components/card.js"
+        },
+        "./primitives/dialog": {
+            "types": "./dist/components/dialog.d.ts",
+            "import": "./dist/components/dialog.js",
+            "require": "./dist/components/dialog.js",
+            "default": "./dist/components/dialog.js"
+        },
+        "./primitives/input": {
+            "types": "./dist/components/input.d.ts",
+            "import": "./dist/components/input.js",
+            "require": "./dist/components/input.js",
+            "default": "./dist/components/input.js"
+        },
+        "./primitives/list-row": {
+            "types": "./dist/components/list-row.d.ts",
+            "import": "./dist/components/list-row.js",
+            "require": "./dist/components/list-row.js",
+            "default": "./dist/components/list-row.js"
+        },
+        "./primitives/popover": {
+            "types": "./dist/components/popover.d.ts",
+            "import": "./dist/components/popover.js",
+            "require": "./dist/components/popover.js",
+            "default": "./dist/components/popover.js"
+        },
+        "./primitives/select": {
+            "types": "./dist/components/select.d.ts",
+            "import": "./dist/components/select.js",
+            "require": "./dist/components/select.js",
+            "default": "./dist/components/select.js"
+        },
+        "./primitives/sheet": {
+            "types": "./dist/components/sheet.d.ts",
+            "import": "./dist/components/sheet.js",
+            "require": "./dist/components/sheet.js",
+            "default": "./dist/components/sheet.js"
+        },
+        "./primitives/spinner": {
+            "types": "./dist/components/spinner.d.ts",
+            "import": "./dist/components/spinner.js",
+            "require": "./dist/components/spinner.js",
+            "default": "./dist/components/spinner.js"
+        },
+        "./primitives/switch": {
+            "types": "./dist/components/switch.d.ts",
+            "import": "./dist/components/switch.js",
+            "require": "./dist/components/switch.js",
+            "default": "./dist/components/switch.js"
         }
     },
     "scripts": {

@@ -1,13 +1,13 @@
 import { cn } from "@shogi/design-system";
 import { getLocale, LOCALE_NAMES, LOCALES, t } from "@shogi/i18n";
-import { Button } from "@shogi/ui/components/button";
+import { Button } from "@shogi/ui/primitives/button";
 import {
     Dialog,
     DialogContent,
     DialogHeader,
     DialogTitle,
     DialogTrigger,
-} from "@shogi/ui/components/dialog";
+} from "@shogi/ui/primitives/dialog";
 import type { ReactElement } from "react";
 import { switchLocale } from "../platform/locale";
 

@@ -1,7 +1,7 @@
 import { t } from "@shogi/i18n";
 import type { RshogiGameBrowserSearch } from "@shogi/ui";
 import { RshogiCsaGameBrowser } from "@shogi/ui";
-import { Button } from "@shogi/ui/components/button";
+import { Button } from "@shogi/ui/primitives/button";
 import { type ReactElement, useRef } from "react";
 
 // import.meta.env はビルド時定数なのでコンポーネント外で確定できる。

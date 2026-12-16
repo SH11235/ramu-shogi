@@ -2,9 +2,9 @@ import { getLegalMoves } from "@shogi/engine-tauri";
 import { t } from "@shogi/i18n";
 import type { EngineOption, PlayFromPosition } from "@shogi/ui";
 import { RshogiCsaViewer } from "@shogi/ui";
-import { Button } from "@shogi/ui/components/button";
 import { StudyNoteIcon } from "@shogi/ui/components/line-icons";
 import { MobileReviewActionButton } from "@shogi/ui/components/mobile-review-action";
+import { Button } from "@shogi/ui/primitives/button";
 import type { ComponentProps, ReactElement } from "react";
 
 /** 棋譜ビューアが渡す棋譜（「研究ノートで開く」の材料）。 */

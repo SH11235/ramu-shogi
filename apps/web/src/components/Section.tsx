@@ -1,5 +1,5 @@
 import { cn } from "@shogi/design-system";
-import { cardVariants } from "@shogi/ui/components/card";
+import { cardVariants } from "@shogi/ui/primitives/card";
 import type { ReactElement, ReactNode } from "react";
 import { SECTION_TITLE_CLASS } from "./PageHeading";
 

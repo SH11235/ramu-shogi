@@ -1,6 +1,6 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import { cardVariants } from "@shogi/ui/components/card";
+import { cardVariants } from "@shogi/ui/primitives/card";
 import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { buildLoginHref } from "../lib/loginReturn";

@@ -2,7 +2,7 @@ import { getLegalMoves } from "@shogi/engine-tauri";
 import { t } from "@shogi/i18n";
 import type { EngineOption, PlayFromPosition } from "@shogi/ui";
 import { RshogiCsaLiveViewer } from "@shogi/ui";
-import { Button } from "@shogi/ui/components/button";
+import { Button } from "@shogi/ui/primitives/button";
 import type { ReactElement } from "react";
 
 const nnueManifestUrl = import.meta.env.VITE_NNUE_MANIFEST_URL as string;

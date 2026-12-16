@@ -1,6 +1,6 @@
 import type { GameRecordSummary } from "@shogi/api-contract";
 import { t } from "@shogi/i18n";
-import { ListRow, ListRows, listRowTargetClassName } from "@shogi/ui/components/list-row";
+import { ListRow, ListRows, listRowTargetClassName } from "@shogi/ui/primitives/list-row";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { AuthRequiredCard } from "../../components/AuthRequiredCard";
