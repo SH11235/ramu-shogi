@@ -1,6 +1,6 @@
 import { createTauriToolsHost } from "../platform/toolsHost";
 import { createToolsApi } from "./api";
-import type { ToolsRuntime } from "./client";
+import { createToolsClient, type ToolsRuntime } from "./client";
 
 /**
  * ツールの画面が使う Rust 側との窓口。開発中は `VITE_TOOLS_FAKE=1` で、メモリの中で進む偽物に
@@ -12,5 +12,5 @@ export async function loadToolsRuntime(): Promise<ToolsRuntime> {
         const { createPreviewRuntime } = await import("./preview/previewRuntime");
         return createPreviewRuntime(host);
     }
-    return { client: createToolsApi(), host, now: () => new Date() };
+    return { client: createToolsClient(createToolsApi()), host, now: () => new Date() };
 }

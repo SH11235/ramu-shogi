@@ -24,7 +24,7 @@ import {
     type ValidateReport,
     type ValidationIssue,
 } from "./api";
-import type { PlanOutput, ToolsClient } from "./client";
+import { createToolsClient, type PlanOutput, type ToolsClient } from "./client";
 import { activeArgs } from "./formModel";
 
 export interface FakeJob {
@@ -662,30 +662,32 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
         tools_close_proceed: "proceedClose",
     };
 
-    const client: ToolsClient = createToolsApi({
-        invoke: async <T>(command: string, args?: unknown): Promise<T> => {
-            const method = COMMAND_METHODS[command];
-            if (!method) throw new Error(`unknown command: ${command}`);
-            record(method, args ?? null);
-            failIfAsked(method);
-            const handler = commands[method] as (args: unknown) => unknown;
-            return clone(handler(args)) as T;
-        },
-        listen: async <T>(event: string, handler: (event: { payload: T }) => void) => {
-            const deliver = (payload: unknown) => handler({ payload: clone(payload) as T });
-            const target: Set<(payload: never) => void> | null =
-                event === JOB_UPDATED_EVENT
-                    ? listeners
-                    : event === CLOSE_REQUESTED_EVENT
-                      ? closeListeners
-                      : null;
-            if (!target) throw new Error(`unknown event: ${event}`);
-            target.add(deliver);
-            return () => {
-                target.delete(deliver);
-            };
-        },
-    });
+    const client: ToolsClient = createToolsClient(
+        createToolsApi({
+            invoke: async <T>(command: string, args?: unknown): Promise<T> => {
+                const method = COMMAND_METHODS[command];
+                if (!method) throw new Error(`unknown command: ${command}`);
+                record(method, args ?? null);
+                failIfAsked(method);
+                const handler = commands[method] as (args: unknown) => unknown;
+                return clone(handler(args)) as T;
+            },
+            listen: async <T>(event: string, handler: (event: { payload: T }) => void) => {
+                const deliver = (payload: unknown) => handler({ payload: clone(payload) as T });
+                const target: Set<(payload: never) => void> | null =
+                    event === JOB_UPDATED_EVENT
+                        ? listeners
+                        : event === CLOSE_REQUESTED_EVENT
+                          ? closeListeners
+                          : null;
+                if (!target) throw new Error(`unknown event: ${event}`);
+                target.add(deliver);
+                return () => {
+                    target.delete(deliver);
+                };
+            },
+        }),
+    );
 
     const requestClose = () => {
         const blockers = closeBlockers();

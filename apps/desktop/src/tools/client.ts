@@ -1,10 +1,19 @@
 import type { NnueMeta } from "@shogi/app-core";
 import { createContext, useContext } from "react";
 import type { ArgSpec, ToolsApi, ToolValues, ValidationPlan } from "./api";
+import { normalizeDescribe } from "./describeShape";
 import type { SavedEngineOptions } from "./matchModel";
 
 /** 画面が Rust 側に頼むこと。偽物も同じ形を実装する。 */
 export type ToolsClient = ToolsApi;
+
+/** Rust 側の command の窓口に、受け取った引数定義の形をそろえる処理をかぶせる。 */
+export function createToolsClient(api: ToolsApi): ToolsClient {
+    return {
+        ...api,
+        describeTool: async (toolId) => normalizeDescribe(await api.describeTool(toolId)),
+    };
+}
 
 export type ToolValue = ToolValues[string];
 export type PlanInput = ValidationPlan["inputs"][number];
