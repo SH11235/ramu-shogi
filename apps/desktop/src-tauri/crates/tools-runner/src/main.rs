@@ -23,11 +23,24 @@ fn exit_code(exit: RunExit) -> ExitCode {
 /// Linux では、lock を握った親の下で本体を動かす。本体が落ちても、親が子孫を終わらせるまで lock が残る。
 #[cfg(target_os = "linux")]
 fn run(job_dir: &std::path::Path, options: &RunnerOptions, held_lock: Option<i32>) -> ExitCode {
+    use ramu_tools_runner::files::LOCK_FILE;
     use ramu_tools_runner::process::{inherited_lock, run_under_keeper};
-    use ramu_tools_runner::runner::{acquire_lock, run_job_locked};
+    use ramu_tools_runner::runner::{acquire_lock, record_leftover, run_job_locked};
+    use std::os::unix::fs::MetadataExt;
 
     if let Some(fd) = held_lock {
-        return match inherited_lock(fd) {
+        // 渡された fd が、このジョブの lock のファイルそのものかを確かめてから使う。
+        let lock = inherited_lock(fd).and_then(|lock| {
+            let (held, expected) = (lock.metadata()?, job_dir.join(LOCK_FILE).metadata()?);
+            if (held.dev(), held.ino()) == (expected.dev(), expected.ino()) {
+                Ok(lock)
+            } else {
+                Err(std::io::Error::other(
+                    "the inherited lock is not this job's",
+                ))
+            }
+        });
+        return match lock {
             Ok(lock) => exit_code(run_job_locked(job_dir, options, lock)),
             Err(error) => exit_code(RunExit::Failed(error.to_string())),
         };
@@ -42,7 +55,9 @@ fn run(job_dir: &std::path::Path, options: &RunnerOptions, held_lock: Option<i32
         inner.args(std::env::args_os().skip(1));
         inner
     });
-    match inner.and_then(|mut inner| run_under_keeper(&mut inner, lock)) {
+    match inner.and_then(|mut inner| {
+        run_under_keeper(&mut inner, lock, |pids| record_leftover(job_dir, pids))
+    }) {
         Ok(Some(code)) => ExitCode::from(u8::try_from(code).unwrap_or(EXIT_FAILED)),
         Ok(None) => ExitCode::from(EXIT_FAILED),
         Err(error) => exit_code(RunExit::Failed(error.to_string())),

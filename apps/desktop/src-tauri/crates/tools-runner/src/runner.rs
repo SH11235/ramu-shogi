@@ -350,6 +350,35 @@ fn open_log(
     )
 }
 
+/// runner が落ちた後、終わらせられなかった子孫を記録に残す。結果がまだ無ければ、失敗として書く。
+pub fn record_leftover(job_dir: &Path, pids: &[u32]) {
+    let path = job_dir.join(RESULT_FILE);
+    let pids = pids.iter().copied().filter(|&pid| pid != 0);
+    let result = match read_json::<JobResult>(&path) {
+        Some(mut result) => {
+            result.leftover_processes.extend(pids);
+            result
+        }
+        None => JobResult {
+            schema: SCHEMA,
+            outcome: "failed".to_owned(),
+            exit_code: None,
+            signal: None,
+            tool_outcome: None,
+            error: Some(
+                "The runner stopped unexpectedly and some of its processes could not be ended"
+                    .to_owned(),
+            ),
+            leftover_processes: pids.collect(),
+            artifacts: Vec::new(),
+            resumable: false,
+            started_at: None,
+            finished_at: now_rfc3339(),
+        },
+    };
+    let _ = write_json_replace(&path, &result, true);
+}
+
 /// 呼んだスレッドが runner の寿命になる (Linux ではこのスレッドが終わるとツールも終わる)。
 pub fn run_job(job_dir: &Path, options: &RunnerOptions) -> RunExit {
     match acquire_lock(job_dir) {

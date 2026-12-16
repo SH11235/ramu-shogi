@@ -139,10 +139,15 @@ impl ProcessGroup {
 
 /// runner を自分の子として起動し、それが終わった後 (落ちたときも) に残った子孫を終わらせてから戻る。
 /// `lock` は runner に引き継ぎ、戻るまで握り続ける (子孫が残っている間、ジョブを「動いている」に保つ)。
+/// 上限まで待っても終わらせられなかった子孫があれば、lock を放す前に `on_leftover` をその PID で呼ぶ。
 /// runner の終了コードを返す (合図で終わったら `None`)。
 #[cfg(target_os = "linux")]
-pub fn run_under_keeper(runner: &mut Command, lock: std::fs::File) -> io::Result<Option<i32>> {
-    imp::run_under_keeper(runner, lock)
+pub fn run_under_keeper(
+    runner: &mut Command,
+    lock: std::fs::File,
+    on_leftover: impl FnOnce(&[u32]),
+) -> io::Result<Option<i32>> {
+    imp::run_under_keeper(runner, lock, on_leftover)
 }
 
 /// `run_under_keeper` から引き継いだ lock を受け取る。
@@ -377,7 +382,11 @@ mod imp {
     /// runner が落ちると、その子孫は一番近い上位の subreaper (ここ) の子になる。自分の子は終了を
     /// 受け取るまで PID が使い回されないので、「子を全部終わらせて受け取る」を子がいなくなるまで
     /// 繰り返せば、無関係なプロセスに触れずに子孫を残さず終わらせられる。
-    pub fn run_under_keeper(runner: &mut Command, lock: File) -> io::Result<Option<i32>> {
+    pub fn run_under_keeper(
+        runner: &mut Command,
+        lock: File,
+        on_leftover: impl FnOnce(&[u32]),
+    ) -> io::Result<Option<i32>> {
         set_subreaper()?;
         let fd = lock.as_raw_fd();
         runner.arg("--held-lock").arg(fd.to_string());
@@ -392,7 +401,10 @@ mod imp {
             });
         }
         let status = runner.spawn()?.wait()?;
-        reap_children(Instant::now() + KEEPER_REAP_LIMIT);
+        let leftover = reap_children(Instant::now() + KEEPER_REAP_LIMIT);
+        if !leftover.is_empty() {
+            on_leftover(&leftover);
+        }
         drop(lock);
         Ok(status.code())
     }
@@ -407,14 +419,18 @@ mod imp {
         Ok(unsafe { File::from_raw_fd(fd) })
     }
 
-    fn reap_children(deadline: Instant) {
+    /// 上限まで繰り返しても残った子の PID を返す (全部終わらせられたら空)。
+    fn reap_children(deadline: Instant) -> Vec<u32> {
         let me = std::process::id();
         loop {
-            for pid in pids().unwrap_or_default() {
-                if read_stat(pid).is_some_and(|stat| stat.ppid == me && !stat.zombie) {
-                    // SAFETY: 引数は整数だけ。相手は終了をまだ受け取っていない自分の子。
-                    unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
-                }
+            let children: Vec<u32> = pids()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|&pid| read_stat(pid).is_some_and(|stat| stat.ppid == me && !stat.zombie))
+                .collect();
+            for &pid in &children {
+                // SAFETY: 引数は整数だけ。相手は終了をまだ受け取っていない自分の子。
+                unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
             }
             loop {
                 // SAFETY: 終了済みの自分の子を回収するだけで、状態の受け取り先は null。
@@ -424,12 +440,17 @@ mod imp {
                 }
                 // 子が 1 つも無いときだけ、子孫が残っていないと言える。
                 if reaped == -1 && io::Error::last_os_error().raw_os_error() == Some(libc::ECHILD) {
-                    return;
+                    return Vec::new();
                 }
                 break;
             }
             if Instant::now() >= deadline {
-                return;
+                // 子がいるのに一覧を読めなかったときも、残ったことだけは伝える (PID は 0)。
+                return if children.is_empty() {
+                    vec![0]
+                } else {
+                    children
+                };
             }
             std::thread::sleep(super::SETTLE_POLL);
         }
@@ -542,8 +563,8 @@ mod imp {
     pub use super::unix_group::Group;
 
     pub fn kill_verified(pid: u32, expected_start_id: &str) -> io::Result<bool> {
-        // プロセスを指し続けるハンドルがこの OS には無いので、確かめた直後に PID で終わらせる。PID は
-        // 上限まで順に割り当てられ、一巡するまで使い回されないので、この間に別のプロセスへ移ることは無い。
+        // プロセスを指し続けるハンドルがこの OS には無いので、確かめた直後に PID で終わらせる。確認と
+        // 終了の間に相手が終わり、その PID が別のプロセスに使い回される隙は残る。
         if start_id(pid).as_deref() != Some(expected_start_id) {
             return Ok(false);
         }

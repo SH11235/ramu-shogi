@@ -424,7 +424,11 @@ fn killed_runner_leaves_neither_the_tool_nor_its_detached_child() {
     job.children[runner].wait().unwrap();
 
     // ツールと子孫を道連れにできる OS では中断、できない OS ではツールだけが残る。
-    if cfg!(any(target_os = "linux", windows)) {
+    if cfg!(target_os = "linux") {
+        // 見張りの親は、子孫を全部終わらせてから lock を放して終わる。待たずに確かめる。
+        assert!(!process::is_alive_with(tool.0, &tool.1));
+        assert!(!process::is_alive_with(child.0, &child.1));
+    } else if cfg!(windows) {
         wait_gone(&tool);
         wait_gone(&child);
     } else {
@@ -509,6 +513,19 @@ fn tool_is_not_started_when_the_runner_state_cannot_be_recorded() {
             .starts_with("Failed to record the runner state")
     );
     assert!(!job.path(STATUS_FILE).exists() && !job.path("stdout.log").exists());
+}
+
+#[test]
+fn processes_left_after_the_runner_died_are_recorded() {
+    let job = Job::new("left-behind", &[]);
+    ramu_tools_runner::runner::record_leftover(&job.dir, &[41, 0, 42]);
+    let result = job.wait_result();
+    assert_eq!(result.outcome, "failed");
+    assert_eq!(result.leftover_processes, [41, 42]);
+    assert!(result.error.is_some());
+
+    ramu_tools_runner::runner::record_leftover(&job.dir, &[43]);
+    assert_eq!(job.wait_result().leftover_processes, [41, 42, 43]);
 }
 
 struct CannotKill;
