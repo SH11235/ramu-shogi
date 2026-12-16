@@ -171,7 +171,6 @@ export function ResumeFormView({
                 title={title}
                 defaultTitle={defaultTitle}
                 nnueNames={names}
-                onRetry={lockRefused ? launcher.validation.revalidate : undefined}
                 onTitleChange={setTitle}
             >
                 <div className="flex min-w-0 flex-col gap-5">
@@ -214,7 +213,13 @@ export function ResumeFormView({
                             {t("desktop.toolsForm.resumeUnlocksMessage")}
                         </p>
                     )}
-                    {lockRefused && <GensfenLockNote jobId={parentJobId} outDir={outDir} />}
+                    {lockRefused && (
+                        <GensfenLockNote
+                            jobId={parentJobId}
+                            outDir={outDir}
+                            onRecheck={launcher.validation.revalidate}
+                        />
+                    )}
                     <JobSettings
                         title={t("desktop.toolsGensfen.resumeSettingsTitle")}
                         toolName={toolName}

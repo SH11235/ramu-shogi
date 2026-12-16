@@ -395,7 +395,7 @@
     "toolNames.gensfenStopHint": "寫出進行中的對局後停止。可以繼續執行。",
     "toolNames.rescorePsvName": "重新評估",
     "toolNames.rescorePsvDescription": "用其他評估函數重新評估已有的訓練資料",
-    "toolNames.rescorePsvStopHint": "在正在寫入的檔案處理完後停止。下次會跳過已完成的檔案。",
+    "toolNames.rescorePsvStopHint": "立即停止。正在寫入的檔案在續跑時會從頭重做。",
     "toolNames.shufflePsvName": "打亂",
     "toolNames.shufflePsvDescription": "打亂局面的順序",
     "toolNames.shufflePsvStopHint": "在寫出的停止點停止。輸出只有一部分。",
@@ -816,7 +816,7 @@
     "toolsIssue.enteringKingIgnoredWarning": "不啟動引擎生成時，不使用 USI 選項中的入玉規則，而按 27 點法判定。",
     "toolsIssue.scoreRangeWarning": "「剔除的評估值絕對值」小於「評估值截斷值」，這些局面會在截斷前被剔除。",
     "toolsIssue.defaultTimeControlWarning": "未設定每步思考條件，將以讀秒 1 秒執行。",
-    "toolsIssue.usiModelNotExplicitWarning": "引擎儲存的選項中未指定評估函數，因此續跑時無法確認評估函數是否與上次相同。",
+    "toolsIssue.usiModelNotExplicitWarning": "引擎儲存的選項中未指定評估函數，因此續跑時無法確認評估函數是否與上次相同 (如需指定，請在引擎管理中設定該引擎的選項)。",
     "toolsIssue.defaultOutDirWarning": "未指定輸出位置，將寫入以執行時刻命名的資料夾，與此處確認的位置不同。",
     "toolsIssue.outputsTruncatedWarning": "輸入較多，僅檢查了前 1000 個按檔案輸出的項目，其餘也寫入同一資料夾。",
     "toolsIssue.deletesInputWarning": "目前設定會在每個檔案處理完後刪除輸入。",
@@ -982,5 +982,7 @@
     "toolsPreflight.outputsTotalMessage": "共 {count} 項",
     "toolsGensfen.lockRefusedMessage": "輸出位置殘留著上次執行的標記，無法繼續。",
     "toolsPhase.finalizeLabel": "正在確定輸出",
-    "toolsJob.logNoneMessage": "沒有輸出。"
+    "toolsJob.logNoneMessage": "沒有輸出。",
+    "toolsPreflight.emptyErrorsMessage": "修正錯誤後，這裡會顯示將讀取和寫入的內容。",
+    "toolsGensfen.lockJobMessage": "請確認沒有其他生成工作在使用同一輸出位置，刪除輸出資料夾中的「.gensfen.lock」(隱藏檔) 後重新執行。"
 }

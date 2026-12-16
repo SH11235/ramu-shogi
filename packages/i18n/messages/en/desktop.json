@@ -395,7 +395,7 @@
     "toolNames.gensfenStopHint": "Stops after writing the games in progress. It can be resumed.",
     "toolNames.rescorePsvName": "Rescore",
     "toolNames.rescorePsvDescription": "Re-score training data with another net",
-    "toolNames.rescorePsvStopHint": "Stops at the end of the file being written. Finished files are skipped next time.",
+    "toolNames.rescorePsvStopHint": "Stops right away. The file being written is redone from the start when you continue.",
     "toolNames.shufflePsvName": "Shuffle",
     "toolNames.shufflePsvDescription": "Shuffle the order of positions",
     "toolNames.shufflePsvStopHint": "Stops at the next break in writing. The output is left partial.",
@@ -816,7 +816,7 @@
     "toolsIssue.enteringKingIgnoredWarning": "When generating without launching an engine, the entering-king USI option is ignored and the 27-point rule is used.",
     "toolsIssue.scoreRangeWarning": "The removal limit is below the clip value, so those positions are removed before clipping.",
     "toolsIssue.defaultTimeControlWarning": "No thinking limit is set, so 1 second byoyomi is used.",
-    "toolsIssue.usiModelNotExplicitWarning": "The engine's saved options do not name an evaluator, so a resumed run cannot check that it is unchanged.",
+    "toolsIssue.usiModelNotExplicitWarning": "The engine's saved options do not name an evaluator, so a resumed run cannot check that it is unchanged (to name one, set it in that engine's options under Engines).",
     "toolsIssue.defaultOutDirWarning": "No output folder is set, so a folder named after the start time is used. It differs from the one checked here.",
     "toolsIssue.outputsTruncatedWarning": "With this many inputs, only the first 1000 per-file outputs were checked. The rest go to the same folder.",
     "toolsIssue.deletesInputWarning": "This setting deletes each input file after it is processed.",
@@ -982,5 +982,7 @@
     "toolsPreflight.outputsTotalMessage": "{count} in total",
     "toolsGensfen.lockRefusedMessage": "A marker from the previous run remains in the output folder, so the run cannot continue.",
     "toolsPhase.finalizeLabel": "Finalizing output",
-    "toolsJob.logNoneMessage": "There was no output."
+    "toolsJob.logNoneMessage": "There was no output.",
+    "toolsPreflight.emptyErrorsMessage": "Fix the errors to see what will be read and written.",
+    "toolsGensfen.lockJobMessage": "Make sure no other generation is using this output folder, delete “.gensfen.lock” (a hidden file) in it, then run again."
 }

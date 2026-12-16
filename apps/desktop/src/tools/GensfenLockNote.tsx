@@ -19,7 +19,10 @@ export function hasLockedLog(stderrTail: string): boolean {
 export function GensfenLockNote({
     jobId,
     outDir,
+    onRecheck,
 }: {
+    /** 印を消した後に、確かめ直す操作 (続きからの確認の画面)。無い画面では、やり直し方だけを言う。 */
+    onRecheck?: () => void;
     /** 出力先を開くのに使う、そのフォルダを出力に持つジョブ。 */
     jobId: string | null;
     outDir: string | null;
@@ -34,21 +37,34 @@ export function GensfenLockNote({
             <p className="text-sm font-semibold text-destructive">
                 {t("desktop.toolsGensfen.lockLeftTitle")}
             </p>
-            <p className="text-sm text-wafuu-sumi">{t("desktop.toolsGensfen.lockMessage")}</p>
-            {jobId !== null && outDir !== null && (
-                <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                        setRevealError(null);
-                        client
-                            .revealPath(jobId, "artifact", outDir)
-                            .catch((error: unknown) => setRevealError(errorText(error)));
-                    }}
-                >
-                    {t("desktop.toolsGensfen.openOutDirButton")}
-                </Button>
-            )}
+            <p className="text-sm text-wafuu-sumi">
+                {t(
+                    onRecheck
+                        ? "desktop.toolsGensfen.lockMessage"
+                        : "desktop.toolsGensfen.lockJobMessage",
+                )}
+            </p>
+            <div className="flex flex-wrap gap-2">
+                {jobId !== null && outDir !== null && (
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                            setRevealError(null);
+                            client
+                                .revealPath(jobId, "artifact", outDir)
+                                .catch((error: unknown) => setRevealError(errorText(error)));
+                        }}
+                    >
+                        {t("desktop.toolsGensfen.openOutDirButton")}
+                    </Button>
+                )}
+                {onRecheck && (
+                    <Button variant="outline" size="sm" onClick={onRecheck}>
+                        {t("desktop.toolsPreflight.revalidateButton")}
+                    </Button>
+                )}
+            </div>
             {revealError && (
                 <p role="alert" className="text-xs text-destructive">
                     {t("desktop.toolsJob.revealError", { detail: revealError })}

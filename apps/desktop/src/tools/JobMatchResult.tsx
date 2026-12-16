@@ -297,7 +297,7 @@ export function JobMatchResult({
                     </Button>
                 )}
             </div>
-            {active && live && live.players.every((player) => player.games === 0) ? (
+            {active && live?.players.every((player) => player.games === 0) ? (
                 <p className="border-t border-border pt-3 text-sm text-wafuu-sumi-light">
                     {t("desktop.toolsMatchResult.waitingMessage")}
                 </p>

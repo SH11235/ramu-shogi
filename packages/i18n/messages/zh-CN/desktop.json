@@ -395,7 +395,7 @@
     "toolNames.gensfenStopHint": "写出进行中的对局后停止。可以继续执行。",
     "toolNames.rescorePsvName": "重新评估",
     "toolNames.rescorePsvDescription": "用其他评估函数重新评估已有的训练数据",
-    "toolNames.rescorePsvStopHint": "在正在写入的文件处理完后停止。下次会跳过已完成的文件。",
+    "toolNames.rescorePsvStopHint": "立即停止。正在写入的文件在续跑时会从头重做。",
     "toolNames.shufflePsvName": "打乱",
     "toolNames.shufflePsvDescription": "打乱局面的顺序",
     "toolNames.shufflePsvStopHint": "在写出的停止点停止。输出只有一部分。",
@@ -816,7 +816,7 @@
     "toolsIssue.enteringKingIgnoredWarning": "不启动引擎生成时，不使用 USI 选项中的入玉规则，而按 27 点法判定。",
     "toolsIssue.scoreRangeWarning": "“剔除的评估值绝对值”小于“评估值截断值”，这些局面会在截断前被剔除。",
     "toolsIssue.defaultTimeControlWarning": "未设置每步思考条件，将以读秒 1 秒执行。",
-    "toolsIssue.usiModelNotExplicitWarning": "引擎保存的选项中未指定评估函数，因此续跑时无法确认评估函数是否与上次相同。",
+    "toolsIssue.usiModelNotExplicitWarning": "引擎保存的选项中未指定评估函数，因此续跑时无法确认评估函数是否与上次相同 (如需指定，请在引擎管理中设置该引擎的选项)。",
     "toolsIssue.defaultOutDirWarning": "未指定输出位置，将写入以执行时刻命名的文件夹，与此处确认的位置不同。",
     "toolsIssue.outputsTruncatedWarning": "输入较多，仅检查了前 1000 个按文件输出的项，其余也写入同一文件夹。",
     "toolsIssue.deletesInputWarning": "当前设置会在每个文件处理完后删除输入。",
@@ -982,5 +982,7 @@
     "toolsPreflight.outputsTotalMessage": "共 {count} 项",
     "toolsGensfen.lockRefusedMessage": "输出位置残留着上次执行的标记，无法继续。",
     "toolsPhase.finalizeLabel": "正在确定输出",
-    "toolsJob.logNoneMessage": "没有输出。"
+    "toolsJob.logNoneMessage": "没有输出。",
+    "toolsPreflight.emptyErrorsMessage": "修正错误后，这里会显示将读取和写入的内容。",
+    "toolsGensfen.lockJobMessage": "请确认没有其他生成任务在使用同一输出位置，删除输出文件夹中的“.gensfen.lock”(隐藏文件) 后重新执行。"
 }

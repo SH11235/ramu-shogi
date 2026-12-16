@@ -148,21 +148,20 @@ describe("注意・後で確かめること・段の名前", () => {
         expect(codes.size).toBe(11);
         for (const [code, argIds, message, expected] of toolWarnings) {
             const [view] = warningViews([{ code, args: argIds, message }], args);
-            // どの項目がなぜ使われないかはツールの文にしか無いので、その注意だけは補足にツールの文を残す。
             const detailed = code === "ignored_arg" || code === "ignored_option";
-            expect([code, view.detail]).toEqual([code, detailed ? message : null]);
+            expect([code, view.detail]).toEqual([code, null]);
             if (!detailed) expect(view.text).toContain(expected);
             expect(view.text).not.toContain(message);
         }
     });
 
-    it("使われない項目の注意は、画面の文にツールの文を補足で添える", () => {
+    it("使われない項目の注意は、画面の文だけで言う (ツールの文の CLI の名前を出さない)", () => {
         const [view] = warningViews(
             [{ code: "ignored_arg", args: ["output", "stats_only"], message: "tool text" }],
             args,
         );
         expect(view.text).toBe("今の設定では使われない項目があります。");
-        expect(view.detail).toBe("tool text");
+        expect(view.detail).toBeNull();
     });
 
     it("同じ code の 2 つの注意 (生成の ignored_option) を、関係する引数で見分ける", () => {

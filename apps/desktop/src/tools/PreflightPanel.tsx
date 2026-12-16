@@ -361,7 +361,8 @@ export function PreflightPanel({
     const showErrors = !pristine && errors.length > 0;
     const deferred = result?.deferred_checks ?? [];
     const plan = result?.plan ?? null;
-    const hint = runBlockHint(block);
+    // 直す所を上の赤い文が言っているときは、ボタンの下に同じ理由を重ねない。
+    const hint = block === "errors" && notices.length > 0 ? null : runBlockHint(block);
     const command = (response?.argv ?? []).join(" ");
     const shortages = result?.ok ? spaceShortages(plan, response?.free_space ?? []) : [];
 
@@ -378,7 +379,11 @@ export function PreflightPanel({
             ) : (
                 !summary && (
                     <p className="text-sm text-wafuu-sumi-light">
-                        {t("desktop.toolsPreflight.emptyMessage")}
+                        {t(
+                            block === "errors"
+                                ? "desktop.toolsPreflight.emptyErrorsMessage"
+                                : "desktop.toolsPreflight.emptyMessage",
+                        )}
                     </p>
                 )
             )}

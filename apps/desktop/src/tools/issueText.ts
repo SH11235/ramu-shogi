@@ -71,9 +71,6 @@ const plain =
     () =>
         t(id);
 
-/** どの項目がなぜ使われないかはツールの文にしか無いので、画面の文の下にツールの文も補足で出す code。 */
-const DETAILED_WARNINGS = new Set(["ignored_arg", "ignored_option"]);
-
 /**
  * ツールが検証で出す注意の `code` ごとの、画面の文。ツールの文は 1 つの言語でしか出ないので、
  * 知っている `code` は画面の文だけを出す (量は実行前の確認の見積もりの行に出る)。
@@ -145,7 +142,7 @@ export function warningViews(
         return {
             key: `${index}:${warning.code}`,
             text: text ? text() : t("desktop.toolsIssue.toolNoticeLabel"),
-            detail: text && !DETAILED_WARNINGS.has(warning.code) ? null : warning.message,
+            detail: text ? null : warning.message,
             argIds: targets.map((arg) => arg.id),
         };
     });

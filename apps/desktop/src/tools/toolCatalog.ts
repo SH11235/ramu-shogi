@@ -102,6 +102,7 @@ const TOOLS: Record<string, ToolEntry> = {
             binc: "desktop.toolsForm.notUsedWord",
             wtime: "desktop.toolsForm.sameAsSenteWord",
             winc: "desktop.toolsForm.sameAsSenteWord",
+            cpu_affinity: "desktop.toolsForm.notUsedWord",
             seed: "desktop.toolsForm.randomEachTimeWord",
             adjudicate_resign: "desktop.toolsForm.notUsedWord",
             adjudicate_win: "desktop.toolsForm.notUsedWord",

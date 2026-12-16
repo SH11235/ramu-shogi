@@ -8,7 +8,7 @@ import { NarrowRunBar, RunConfirmDialog } from "./RunControl";
 import type { JobLauncher } from "./useJobLauncher";
 
 /** 引数の欄へ移る。畳んである節は、エラーがあれば開いている。 */
-export function jumpToArg(argId: string): void {
+function jumpToArg(argId: string): void {
     const row = document.getElementById(`tool-arg-${argId}`);
     if (!row) return;
     row.scrollIntoView({ block: "center" });

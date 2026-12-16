@@ -395,7 +395,7 @@
     "toolNames.gensfenStopHint": "進行中の対局を書き出してから止まります。続きから実行できます。",
     "toolNames.rescorePsvName": "評価値の付け直し",
     "toolNames.rescorePsvDescription": "既存の教師を別の評価関数で評価し直す",
-    "toolNames.rescorePsvStopHint": "書いているファイルの区切りで止まります。済んだファイルは次に飛ばします。",
+    "toolNames.rescorePsvStopHint": "すぐ止まります。書きかけのファイルは、続きからで最初からやり直します。",
     "toolNames.shufflePsvName": "シャッフル",
     "toolNames.shufflePsvDescription": "局面の並びを混ぜる",
     "toolNames.shufflePsvStopHint": "書き出しの区切りで止まります。出力は途中までになります。",
@@ -816,7 +816,7 @@
     "toolsIssue.enteringKingIgnoredWarning": "エンジンを起動しない生成では、USI オプションの入玉の規則は使われず、27 点法で判定します。",
     "toolsIssue.scoreRangeWarning": "「除く評価値の絶対値」が「評価値を切り詰める値」より小さいので、切り詰める前にその局面が除かれます。",
     "toolsIssue.defaultTimeControlWarning": "1 手の思考の条件が無いので、秒読み 1 秒で実行します。",
-    "toolsIssue.usiModelNotExplicitWarning": "エンジンの保存済みのオプションに評価関数の指定が無いので、続きからの実行で、評価関数が前回と同じかを確かめられません。",
+    "toolsIssue.usiModelNotExplicitWarning": "エンジンの保存済みのオプションに評価関数の指定が無いので、続きからの実行で、評価関数が前回と同じかを確かめられません (指定するときは、エンジンの管理でそのエンジンのオプションに入れます)。",
     "toolsIssue.defaultOutDirWarning": "出力先が無いので、実行した時刻の名前のフォルダに書きます。確かめた場所と実行の場所が変わります。",
     "toolsIssue.outputsTruncatedWarning": "入力が多いので、ファイルごとの出力は先頭の 1000 件だけ調べました。残りも同じフォルダに書きます。",
     "toolsIssue.deletesInputWarning": "ファイルの処理が終わるたびに、入力を消す設定です。",
@@ -982,5 +982,7 @@
     "toolsPreflight.outputsTotalMessage": "全部で {count} 件",
     "toolsGensfen.lockRefusedMessage": "出力先に前の実行の印が残っていて、続けられません。",
     "toolsPhase.finalizeLabel": "出力を確定中",
-    "toolsJob.logNoneMessage": "出力はありませんでした。"
+    "toolsJob.logNoneMessage": "出力はありませんでした。",
+    "toolsPreflight.emptyErrorsMessage": "エラーを直すと、読むもの・書くものがここに出ます。",
+    "toolsGensfen.lockJobMessage": "同じ出力先で動いている生成がほかに無いことを確かめてから、出力先のフォルダの「.gensfen.lock」(隠しファイル) を削除し、もう一度実行してください。"
 }

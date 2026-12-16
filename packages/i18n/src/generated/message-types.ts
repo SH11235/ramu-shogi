@@ -834,6 +834,7 @@ export interface MessageArgs {
     "desktop.toolsGensfen.backendLabel": undefined;
     "desktop.toolsGensfen.engineSectionTitle": undefined;
     "desktop.toolsGensfen.formatDefaultOption": undefined;
+    "desktop.toolsGensfen.lockJobMessage": undefined;
     "desktop.toolsGensfen.lockLeftTitle": undefined;
     "desktop.toolsGensfen.lockMessage": undefined;
     "desktop.toolsGensfen.lockRefusedMessage": undefined;
@@ -1145,6 +1146,7 @@ export interface MessageArgs {
     "desktop.toolsPreflight.copyCommandButton": undefined;
     "desktop.toolsPreflight.dangerArgMessage": { "danger": string | number; "name": string | number };
     "desktop.toolsPreflight.deferredMessage": { "items": string | number };
+    "desktop.toolsPreflight.emptyErrorsMessage": undefined;
     "desktop.toolsPreflight.emptyMessage": undefined;
     "desktop.toolsPreflight.errorsMessage": { "count": string | number };
     "desktop.toolsPreflight.existingDirMessage": undefined;
