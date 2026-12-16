@@ -124,6 +124,13 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
         null;
     let fvScale = 0;
     let activeBatchSearch: string | null = null;
+    let issuedBatchSearch = 0;
+    let batchSearchWatermark = 0;
+
+    const retireBatchSearches = () => {
+        batchSearchWatermark = issuedBatchSearch;
+        activeBatchSearch = null;
+    };
 
     let usingMock = false;
     let eventSubscription: NativeEventSubscription | null = null;
@@ -319,7 +326,16 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
             try {
                 if (workerId !== undefined) {
                     const searchId = crypto.randomUUID();
-                    activeBatchSearch = searchId;
+                    const request = ++issuedBatchSearch;
+                    let rejected = false;
+                    const admit = () => {
+                        if (rejected) return false;
+                        if (request > batchSearchWatermark) {
+                            batchSearchWatermark = request;
+                            activeBatchSearch = searchId;
+                        }
+                        return activeBatchSearch === searchId;
+                    };
                     let finishSearch!: () => void;
                     const finished = new Promise<void>((resolve) => {
                         finishSearch = resolve;
@@ -327,13 +343,17 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
                     const events = new Channel<EngineEvent>((event) => {
                         const terminal = event.type === "bestmove" || event.type === "error";
                         if (terminal) finishSearch();
-                        if (activeBatchSearch !== searchId) return;
+                        // A batch channel only emits after the native worker admits the search,
+                        // but its first event may arrive before the IPC response.
+                        if (!admit()) return;
                         if (terminal) activeBatchSearch = null;
                         emit(normalizeEngineEvent(event));
                     });
                     try {
                         await invoke("search", { params, searchId, events });
+                        admit();
                     } catch (error) {
+                        rejected = true;
                         if (activeBatchSearch === searchId) activeBatchSearch = null;
                         throw error;
                     }
@@ -371,7 +391,7 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
             }
         },
         async stop() {
-            activeBatchSearch = null;
+            retireBatchSearches();
             return runOrMock(
                 () => invoke("stop"),
                 () => mock.stop(),
@@ -417,7 +437,7 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
         },
         async dispose() {
             invalidateNativeLifecycle();
-            activeBatchSearch = null;
+            retireBatchSearches();
             await runOrMock(
                 async () => {
                     if (workerId !== undefined) await invoke("dispose");
@@ -438,6 +458,7 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
         },
         async reset(): Promise<void> {
             invalidateNativeLifecycle();
+            retireBatchSearches();
             // モック使用中の場合はモックをリセット
             if (usingMock) {
                 await mock.dispose();
@@ -447,7 +468,6 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
 
             // 進行中の検索を停止
             try {
-                activeBatchSearch = null;
                 await invoke(workerId === undefined ? "stop" : "dispose");
             } catch {
                 // ignore stop errors during reset
