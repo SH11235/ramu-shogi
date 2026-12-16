@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { type ReactElement, StrictMode } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ToolsSettings } from "./api";
 import { ToolsRuntimeProvider } from "./client";
 import type { FakeJob, FakeToolsOptions } from "./fakeClient";
@@ -243,6 +243,49 @@ describe("ToolsCloseGuard", () => {
         expect(screen.getByRole("alert").textContent).toContain("まだ動いているジョブがある");
         expect(test.fake.closed()).toBe(false);
         expect(screen.getByRole("button", { name: "止めてから閉じる" })).toBeTruthy();
+    });
+
+    it("開始の途中のジョブしか無いときも、その開始が片付いたら閉じる", async () => {
+        vi.useFakeTimers();
+        try {
+            const test = setup({ jobs: [], keepsRunningAfterExit: false });
+            test.fake.setStarting(1);
+            await requestClose(test);
+            await click("止めてから閉じる");
+            expect(test.fake.closed()).toBe(false);
+            expect(screen.getByRole("alert").textContent).toContain("まだ動いているジョブがある");
+
+            test.fake.setStarting(0);
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(1000);
+            });
+            await flush();
+            expect(test.fake.closed()).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("開始の途中だったジョブが始まったら、それも止めてから閉じる", async () => {
+        vi.useFakeTimers();
+        try {
+            const test = setup({ jobs: [fakeJob("a", "running")], keepsRunningAfterExit: false });
+            test.fake.setStarting(1);
+            await requestClose(test);
+            await click("止めてから閉じる");
+            await act(async () => test.fake.advance(1));
+            await flush();
+            expect(test.fake.closed()).toBe(false);
+
+            test.fake.setStarting(0);
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(1000);
+            });
+            await flush();
+            expect(test.fake.closed()).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("画面を付け直しても、閉じる確認の用意は有効なままになる", async () => {

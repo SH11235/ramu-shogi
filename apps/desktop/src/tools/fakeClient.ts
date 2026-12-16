@@ -75,6 +75,8 @@ export interface FakeTools {
     closed(): boolean;
     /** 既にあるファイルを足す (検証の後に出力ができた、という場面を作る)。 */
     addFile(path: string, file: FakeFile): void;
+    /** 開始の途中 (まだ一覧に載らない) のジョブの数を変える。 */
+    setStarting(count: number): void;
 }
 
 const summaryKeys = [
@@ -325,6 +327,7 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
     let nextId = 1;
     let closed = false;
     let closeHandlerReady = false;
+    let starting = 0;
     const closeListeners = new Set<(request: CloseRequested) => void>();
     const failures = options.failures ?? {};
     const failIfAsked = (name: string) => {
@@ -627,7 +630,7 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
             return ids;
         },
         proceedClose() {
-            if (!keepsRunning && closeBlockers().length > 0) {
+            if (starting > 0 || (!keepsRunning && closeBlockers().length > 0)) {
                 throw commandError("jobsStillRunning", "jobs are still running");
             }
             closed = true;
@@ -686,7 +689,7 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
 
     const requestClose = () => {
         const blockers = closeBlockers();
-        if (blockers.length === 0) {
+        if (blockers.length + starting === 0) {
             closed = true;
             return;
         }
@@ -721,6 +724,9 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
         closed: () => closed,
         addFile: (path, file) => {
             files[path] = file;
+        },
+        setStarting: (count) => {
+            starting = count;
         },
     };
 }

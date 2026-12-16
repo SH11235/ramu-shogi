@@ -19,6 +19,8 @@ import { subscribe } from "./subscription";
 import { useNow } from "./useJobDetail";
 import type { ToolsOverview } from "./useToolsOverview";
 
+const RECHECK_DELAY_MS = 1000;
+
 type Phase =
     | { step: "idle" }
     | { step: "asking"; jobIds: string[]; canKeepRunning: boolean }
@@ -41,7 +43,28 @@ export function ToolsCloseGuard({ overview }: { overview: ToolsOverview }): Reac
     // 穏やかな停止をもう一度頼めば進む見込みがあるか (runner のいないジョブは強制停止でしか止まらない)。
     const [canRetryStop, setCanRetryStop] = useState(false);
     const [busy, setBusy] = useState(false);
+    // 止める依頼が済むたびに進める。対象が 0 件のままでも、閉じられるかをもう一度確かめるため。
+    const [settledStops, setSettledStops] = useState(0);
     const proceeding = useRef(false);
+    const stopMode = useRef<StopMode>("graceful");
+    const recheckTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const cancelRecheck = () => {
+        if (recheckTimer.current !== null) clearTimeout(recheckTimer.current);
+        recheckTimer.current = null;
+    };
+    useEffect(() => cancelRecheck, []);
+
+    /**
+     * 止めている途中で「まだ動いている」と断られたのは、確認を出した後に始まったジョブか、開始の途中の
+     * ジョブがあるとき。少し待ってから止める依頼を出し直し、対象が増えていなくても閉じ直しを試す。
+     */
+    const recheckAfterDelay = () => {
+        cancelRecheck();
+        recheckTimer.current = setTimeout(() => {
+            recheckTimer.current = null;
+            retryStop();
+        }, RECHECK_DELAY_MS);
+    };
 
     const proceed = () => {
         if (proceeding.current) return;
@@ -57,6 +80,7 @@ export function ToolsCloseGuard({ overview }: { overview: ToolsOverview }): Reac
                         setError(t("desktop.toolsClose.stillRunningMessage"));
                         setCanRetryStop(true);
                         overview.refresh();
+                        recheckAfterDelay();
                         return;
                     }
                     setError(t("desktop.toolsClose.proceedError", { detail: errorText(failure) }));
@@ -75,15 +99,19 @@ export function ToolsCloseGuard({ overview }: { overview: ToolsOverview }): Reac
         )?.state;
 
     const stopAll = (mode: StopMode, known: readonly string[]) => {
+        cancelRecheck();
+        stopMode.current = mode;
         setError(null);
         setCanRetryStop(false);
         client.stopAllForClose(mode).then(
-            (asked) =>
+            (asked) => {
                 setPhase((current) =>
                     current.step === "stopping"
                         ? { step: "stopping", jobIds: [...new Set([...known, ...asked])] }
                         : current,
-                ),
+                );
+                setSettledStops((count) => count + 1);
+            },
             (failure: unknown) => {
                 const failedIds = stopFailedJobIds(failure);
                 if (failedIds === null) {
@@ -107,6 +135,10 @@ export function ToolsCloseGuard({ overview }: { overview: ToolsOverview }): Reac
             },
         );
     };
+
+    const retryStop = useEffectEvent(() => {
+        if (phase.step === "stopping") stopAll(stopMode.current, phase.jobIds);
+    });
 
     const handleRequest = useEffectEvent((request: CloseRequested) => {
         if (phase.step !== "idle") return;
@@ -151,8 +183,10 @@ export function ToolsCloseGuard({ overview }: { overview: ToolsOverview }): Reac
         phase.step === "stopping" && jobs.length === jobIds.length && remaining.length === 0;
     const proceedWhenStopped = useEffectEvent(proceed);
     useEffect(() => {
+        // settledStops は、止める依頼が済むたびに確かめ直すために依存に入れる。
+        void settledStops;
         if (allStopped) proceedWhenStopped();
-    }, [allStopped]);
+    }, [allStopped, settledStops]);
 
     if (phase.step === "idle") return null;
 
@@ -176,7 +210,10 @@ export function ToolsCloseGuard({ overview }: { overview: ToolsOverview }): Reac
         stopAll("graceful", phase.jobIds);
     };
 
-    const cancel = () => setPhase({ step: "idle" });
+    const cancel = () => {
+        cancelRecheck();
+        setPhase({ step: "idle" });
+    };
 
     return (
         <AlertDialog
