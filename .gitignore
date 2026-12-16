@@ -64,5 +64,6 @@ apps/web/.wrangler/state/
 apps/web/.wrangler/tmp/
 apps/web/.wrangler/room-dev/
 
-# Desktop の同梱物を作るときの rshogi の取得と build の cache (CI で使う)
-.tools-bundle-cache/
+# scripts/build-tools-bundle.mjs が作る Desktop の同梱物の置き場と、その作りかけ
+apps/desktop/src-tauri/tools-bundle/
+apps/desktop/src-tauri/tools-bundle.staging-*/

@@ -1,3 +1,0 @@
-# scripts/build-tools-bundle.mjs が作る同梱物の置き場。中身は git に入れない。
-*
-!.gitignore

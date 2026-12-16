@@ -43,7 +43,33 @@ fn check_rshogi_rev() {
     }
 }
 
+const TOOLS_BUNDLE_DIR: &str = "tools-bundle";
+
+// tauri.conf.json の resources が指す同梱物の置き場は git に入れないので、無ければ空で作る
+// (指す先が無いと tauri-build が失敗する)。tauri-build は resources を target の下へ写すが、
+// 元から消えたファイルを写しから消さない。開発の build が前の同梱物を拾わないよう、写しを先に消す。
+fn prepare_tools_bundle() {
+    let manifest_dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
+    let source = manifest_dir.join(TOOLS_BUNDLE_DIR);
+    std::fs::create_dir_all(&source)
+        .unwrap_or_else(|error| panic!("{} を作れません: {error}", source.display()));
+    let out_dir = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    // tauri-build と同じく、OUT_DIR の上の build ディレクトリの親を target の置き場とする。
+    let copied = out_dir
+        .ancestors()
+        .find(|path| path.file_name() == Some(std::ffi::OsStr::new("build")))
+        .and_then(Path::parent)
+        .map(|target_dir| target_dir.join(TOOLS_BUNDLE_DIR));
+    if let Some(copied) = copied
+        && copied.exists()
+    {
+        std::fs::remove_dir_all(&copied)
+            .unwrap_or_else(|error| panic!("{} を消せません: {error}", copied.display()));
+    }
+}
+
 fn main() {
     check_rshogi_rev();
+    prepare_tools_bundle();
     tauri_build::build()
 }

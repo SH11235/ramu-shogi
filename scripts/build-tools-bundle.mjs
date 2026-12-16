@@ -23,8 +23,8 @@ const tauriDir = path.join(desktopDir, "src-tauri");
 export const MANIFEST_SCHEMA = 1;
 export const BUNDLE_DIR_NAME = "tools-bundle";
 export const RUNNER = { package: "ramu-tools-runner", bin: "ramu-tools-runner", kind: "runner" };
-// 同梱のエンジンが起動時に自動で読み、渡したオプションを上書きしてしまうファイル。
-export const FORBIDDEN_FILES = ["engine_options.txt", "spsa.params"];
+export const DOC_FILES = ["SOURCE.txt", "LICENSE.txt"];
+const DESKTOP_REPOSITORY = "https://github.com/SH11235/ramu-shogi";
 const KINDS = new Set(["tool", "engine", "runner"]);
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
@@ -36,8 +36,8 @@ const DEFAULT_CPU = {
 const USAGE = `Usage:
   node scripts/build-tools-bundle.mjs [--target <triple>] [--cpu <target-cpu>] [--jobs <n>]
                                       [--cache-dir <dir>] [--out <dir>] [--config <toml>]
-  node scripts/build-tools-bundle.mjs --fetch-only [--cache-dir <dir>] [--config <toml>]
-  node scripts/build-tools-bundle.mjs --verify <dir>    (installer contents extracted under <dir>)
+  node scripts/build-tools-bundle.mjs --verify <dir> --expect <manifest.json>
+                                      (one installer's contents extracted under <dir>)
   node scripts/build-tools-bundle.mjs --smoke <dir>     (run the bundled programs in <dir>)`;
 
 export function parseArgs(args) {
@@ -50,6 +50,7 @@ export function parseArgs(args) {
         out: undefined,
         config: undefined,
         dir: undefined,
+        expect: undefined,
     };
     const valueFlags = {
         "--target": "target",
@@ -58,6 +59,7 @@ export function parseArgs(args) {
         "--cache-dir": "cacheDir",
         "--out": "out",
         "--config": "config",
+        "--expect": "expect",
     };
     const modeFlags = { "--verify": "verify", "--smoke": "smoke" };
     for (let index = 0; index < args.length; index += 1) {
@@ -70,10 +72,11 @@ export function parseArgs(args) {
             index += 1;
             return value;
         };
-        if (arg === "--fetch-only") {
-            options.mode = setMode(options.mode, "fetch");
-        } else if (arg in modeFlags) {
-            options.mode = setMode(options.mode, modeFlags[arg]);
+        if (arg in modeFlags) {
+            if (options.mode !== "build") {
+                throw new Error(`Only one of --verify and --smoke can be given\n${USAGE}`);
+            }
+            options.mode = modeFlags[arg];
             options.dir = next();
         } else if (arg in valueFlags) {
             options[valueFlags[arg]] = next();
@@ -90,14 +93,10 @@ export function parseArgs(args) {
         }
         options.jobs = jobs;
     }
-    return options;
-}
-
-function setMode(current, mode) {
-    if (current !== "build") {
-        throw new Error(`Only one of --fetch-only, --verify and --smoke can be given\n${USAGE}`);
+    if (options.mode === "verify" && options.expect === undefined) {
+        throw new Error(`--verify needs --expect <manifest.json>\n${USAGE}`);
     }
-    return mode;
+    return options;
 }
 
 function requireStringList(value, label) {
@@ -217,10 +216,28 @@ export function createManifest({ target, cpu, commit, desktopVersion, files }) {
     };
 }
 
-export function sourceText({ config, target, cpu }) {
+/** 置き場に置く名前。実行ファイルは OS の拡張子を足し、付属の文書は名前のまま置く。 */
+export function bundleFileName(file, target) {
+    return file.kind === "doc" ? file.name : `${file.name}${exeSuffix(target)}`;
+}
+
+/** 置き場にあるべきファイルの名前と種類 (manifest.json 自身を除く)。 */
+export function expectedKinds(config) {
+    const kinds = new Map();
+    for (const entry of config.packages) {
+        for (const bin of entry.bins) kinds.set(bin, entry.kind);
+    }
+    kinds.set(RUNNER.bin, RUNNER.kind);
+    for (const doc of DOC_FILES) kinds.set(doc, "doc");
+    return kinds;
+}
+
+export function sourceText({ config, target, cpu, desktop }) {
+    const programs = config.packages.flatMap((entry) => entry.bins);
     const lines = [
-        "The programs in this directory are built from rshogi, licensed under the",
-        "GNU General Public License, version 3 or later (see LICENSE.txt).",
+        "The tools and the USI engine in this directory are built from rshogi, licensed",
+        "under the GNU General Public License, version 3 or later (see LICENSE.txt):",
+        `  ${programs.join(", ")}`,
         "",
         `Source:  ${config.repository}`,
         `Commit:  ${config.commit}`,
@@ -238,7 +255,11 @@ export function sourceText({ config, target, cpu }) {
     }
     lines.push(
         "",
-        `${RUNNER.bin} is part of Ramu Shogi (apps/desktop/src-tauri/crates/tools-runner).`,
+        `${RUNNER.bin} is part of Ramu Shogi, also licensed under the GNU General Public License,`,
+        "version 3 or later, and is built from apps/desktop/src-tauri/crates/tools-runner of:",
+        "",
+        `Source:  ${DESKTOP_REPOSITORY}`,
+        `Commit:  ${desktop.commit}${desktop.modified ? " (with local changes)" : ""}`,
         "",
     );
     return lines.join("\n");
@@ -250,14 +271,13 @@ export function sha256File(file) {
     return hash.digest("hex");
 }
 
-function run(command, args, { cwd, env, allowFailure = false } = {}) {
+function run(command, args, { cwd, env } = {}) {
     console.log(`$ ${command} ${args.join(" ")}${cwd ? `   (in ${cwd})` : ""}`);
     const result = spawnSync(command, args, { cwd, env, stdio: "inherit" });
     if (result.error) throw result.error;
-    if (result.status !== 0 && !allowFailure) {
+    if (result.status !== 0) {
         throw new Error(`${command} ${args[0]} failed with exit code ${result.status}`);
     }
-    return result.status;
 }
 
 function capture(command, args, { cwd } = {}) {
@@ -278,44 +298,109 @@ export function defaultCacheDir(env = process.env) {
     return path.join(base, "ramu-shogi", BUNDLE_DIR_NAME);
 }
 
-/** 固定の commit だけを浅く取得する。既にその commit が checkout されていれば何もしない。 */
-function ensureSource(sourceDir, config) {
-    mkdirSync(sourceDir, { recursive: true });
-    if (!existsSync(path.join(sourceDir, ".git"))) {
-        run("git", ["init", "--quiet", sourceDir]);
+/** build の置き場は commit・target・CPU ごとに分ける (別の条件の build が作業木と成果物を共有しない)。 */
+export function buildDirName({ commit, target, cpu }) {
+    return `${commit}-${target}-${cpu}`.replace(/[^A-Za-z0-9._-]/g, "_");
+}
+
+/** ディレクトリから上にある Cargo の設定ファイル。build の入力が固定の commit の外から変わらないようにする。 */
+export function ancestorCargoConfigs(dir, cargoHome) {
+    const found = [];
+    const home = cargoHome ? path.resolve(cargoHome) : undefined;
+    let current = path.resolve(dir);
+    for (;;) {
+        const cargoDir = path.join(current, ".cargo");
+        if (cargoDir !== home) {
+            for (const name of ["config.toml", "config"]) {
+                if (existsSync(path.join(cargoDir, name))) found.push(path.join(cargoDir, name));
+            }
+        }
+        const parent = path.dirname(current);
+        if (parent === current) return found;
+        current = parent;
     }
-    const head = spawnSync("git", ["rev-parse", "--verify", "--quiet", "HEAD"], {
-        cwd: sourceDir,
+}
+
+/**
+ * 取得用の bare リポジトリに固定の commit を取り込み、build ごとに新しい作業木を作る。
+ * 作業木は毎回作り直すので、前の build の未追跡のファイルが入力に混ざらない。
+ */
+function prepareSource(cacheDir, buildDir, config) {
+    const store = path.join(cacheDir, "rshogi.git");
+    if (!existsSync(path.join(store, "HEAD"))) {
+        mkdirSync(store, { recursive: true });
+        run("git", ["init", "--quiet", "--bare", store]);
+    }
+    const pin = `refs/pinned/${config.commit}`;
+    const known = spawnSync("git", ["--git-dir", store, "rev-parse", "--verify", "--quiet", pin], {
         encoding: "utf8",
     }).stdout?.trim();
-    if (head !== config.commit) {
-        run("git", ["fetch", "--quiet", "--depth", "1", config.repository, config.commit], {
-            cwd: sourceDir,
+    if (known !== config.commit) {
+        run("git", [
+            "--git-dir",
+            store,
+            "fetch",
+            "--quiet",
+            "--depth",
+            "1",
+            config.repository,
+            `+${config.commit}:${pin}`,
+        ]);
+    }
+    const sourceDir = path.join(buildDir, "src");
+    if (existsSync(sourceDir)) {
+        spawnSync("git", ["--git-dir", store, "worktree", "remove", "--force", sourceDir], {
+            stdio: "inherit",
         });
-        run(
-            "git",
-            [
-                "-c",
-                "advice.detachedHead=false",
-                "checkout",
-                "--quiet",
-                "--force",
-                "--detach",
-                config.commit,
-            ],
-            {
-                cwd: sourceDir,
-            },
-        );
+        rmSync(sourceDir, { recursive: true, force: true });
     }
-    const checkedOut = capture("git", ["rev-parse", "HEAD"], { cwd: sourceDir });
-    if (checkedOut !== config.commit) {
-        throw new Error(`Checked out ${checkedOut}, expected ${config.commit}`);
-    }
-    const dirty = capture("git", ["status", "--porcelain", "--untracked-files=no"], {
+    run("git", ["--git-dir", store, "worktree", "prune"]);
+    run("git", ["--git-dir", store, "worktree", "add", "--quiet", "--detach", sourceDir, pin]);
+    const head = capture("git", ["rev-parse", "HEAD"], { cwd: sourceDir });
+    if (head !== config.commit) throw new Error(`Checked out ${head}, expected ${config.commit}`);
+    const status = capture("git", ["status", "--porcelain", "--untracked-files=all", "--ignored"], {
         cwd: sourceDir,
     });
-    if (dirty) throw new Error(`${sourceDir} has local changes:\n${dirty}`);
+    if (status) throw new Error(`${sourceDir} is not a clean checkout:\n${status}`);
+    const configs = ancestorCargoConfigs(
+        buildDir,
+        process.env.CARGO_HOME ?? path.join(homedir(), ".cargo"),
+    );
+    if (configs.length > 0) {
+        throw new Error(
+            `Cargo config files above the build directory would change the build:\n${configs.join("\n")}`,
+        );
+    }
+    return { sourceDir, commit: head };
+}
+
+/** 同じ置き場を使う build が重ならないようにする。止まった build の印は手で消す。 */
+function lockBuildDir(buildDir) {
+    mkdirSync(buildDir, { recursive: true });
+    const lock = path.join(buildDir, ".lock");
+    try {
+        mkdirSync(lock);
+    } catch (error) {
+        if (error.code === "EEXIST") {
+            throw new Error(
+                `Another build is using ${buildDir}; remove ${lock} if it is left over`,
+            );
+        }
+        throw error;
+    }
+    return () => rmSync(lock, { recursive: true, force: true });
+}
+
+function desktopSource() {
+    try {
+        const commit = capture("git", ["rev-parse", "HEAD"], { cwd: repositoryRoot });
+        const modified = capture("git", ["status", "--porcelain", "--untracked-files=no"], {
+            cwd: repositoryRoot,
+        });
+        return { commit, modified: modified.length > 0 };
+    } catch {
+        return { commit: "unknown", modified: false };
+    }
 }
 
 function hostTarget() {
@@ -331,164 +416,209 @@ function rustupAvailable() {
     return !result.error && result.status === 0;
 }
 
-/** 置き場の中身を入れ替える。リポジトリに入れている .gitignore だけは残す。 */
-function clearOutput(outDir) {
-    mkdirSync(outDir, { recursive: true });
-    for (const name of readdirSync(outDir)) {
-        if (name === ".gitignore") continue;
-        rmSync(path.join(outDir, name), { recursive: true, force: true });
-    }
-}
-
 function build(options) {
     const config = readBundleConfig(readFileSync(options.config, "utf8"));
-    const sourceDir = path.join(options.cacheDir, "rshogi");
-    ensureSource(sourceDir, config);
     const target = options.target ?? hostTarget();
-    // rust-toolchain.toml の版を、対象の target 込みで入れておく (rustup が自動で入れない版がある)。
-    // CI では取得の段で入れ、cache の段が checkout の中で cargo を呼べるようにする。
-    if (rustupAvailable()) {
-        run(
-            "rustup",
-            [
-                "toolchain",
-                "install",
-                "--profile",
-                "minimal",
-                "--no-self-update",
-                "--target",
-                target,
-            ],
-            { cwd: sourceDir },
-        );
-    }
-    if (options.mode === "fetch") {
-        console.log(`rshogi ${config.commit} is at ${sourceDir}`);
-        return;
-    }
-
     const cpu = options.cpu ?? defaultCpu(target);
-    const suffix = exeSuffix(target);
-    const rshogiTargetDir = path.join(sourceDir, "target");
+    const outDir = options.out;
+    // 失敗したときに前の同梱物や途中の出力が残らないよう、置き場は最初に空にし、
+    // 一時ディレクトリで完成させて確かめたものだけを置く。
+    rmSync(outDir, { recursive: true, force: true });
+    mkdirSync(outDir, { recursive: true });
 
-    const built = [];
-    for (const entry of config.packages) {
+    const buildDir = path.join(
+        options.cacheDir,
+        "builds",
+        buildDirName({ commit: config.commit, target, cpu }),
+    );
+    const unlock = lockBuildDir(buildDir);
+    try {
+        const { sourceDir, commit } = prepareSource(options.cacheDir, buildDir, config);
+        // rust-toolchain.toml の版を、対象の target 込みで入れておく (rustup が自動で入れない版がある)。
+        if (rustupAvailable()) {
+            run(
+                "rustup",
+                [
+                    "toolchain",
+                    "install",
+                    "--profile",
+                    "minimal",
+                    "--no-self-update",
+                    "--target",
+                    target,
+                ],
+                { cwd: sourceDir },
+            );
+        }
+        const rshogiTargetDir = path.join(buildDir, "target");
+        const suffix = exeSuffix(target);
+        const built = [];
+        for (const entry of config.packages) {
+            run(
+                "cargo",
+                cargoBuildArgs({ entry, target, targetDir: rshogiTargetDir, jobs: options.jobs }),
+                { cwd: sourceDir, env: cargoEnv(process.env, { target, cpu, commit }) },
+            );
+            for (const bin of entry.bins) {
+                built.push({
+                    name: bin,
+                    kind: entry.kind,
+                    package: entry.package,
+                    features: manifestFeatures(entry),
+                    path: path.join(
+                        rshogiTargetDir,
+                        target,
+                        profileDir(entry.profile),
+                        `${bin}${suffix}`,
+                    ),
+                });
+            }
+        }
+
+        const runnerEntry = {
+            package: RUNNER.package,
+            profile: "release",
+            defaultFeatures: true,
+            features: [],
+            bins: [RUNNER.bin],
+        };
+        const tauriTargetDir = path.join(tauriDir, "target");
         run(
             "cargo",
-            cargoBuildArgs({ entry, target, targetDir: rshogiTargetDir, jobs: options.jobs }),
-            {
-                cwd: sourceDir,
-                env: cargoEnv(process.env, { target, cpu, commit: config.commit }),
-            },
+            cargoBuildArgs({
+                entry: runnerEntry,
+                target,
+                targetDir: tauriTargetDir,
+                jobs: options.jobs,
+            }),
+            { cwd: tauriDir, env: cargoEnv(process.env, { target, cpu }) },
         );
-        for (const bin of entry.bins) {
-            built.push({
-                name: bin,
-                kind: entry.kind,
-                package: entry.package,
-                features: manifestFeatures(entry),
-                path: path.join(
-                    rshogiTargetDir,
-                    target,
-                    profileDir(entry.profile),
-                    `${bin}${suffix}`,
-                ),
+        built.push({
+            name: RUNNER.bin,
+            kind: RUNNER.kind,
+            package: RUNNER.package,
+            features: [],
+            path: path.join(tauriTargetDir, target, "release", `${RUNNER.bin}${suffix}`),
+        });
+
+        const staging = `${outDir}.staging-${process.pid}`;
+        rmSync(staging, { recursive: true, force: true });
+        mkdirSync(staging, { recursive: true });
+        try {
+            copyFileSync(path.join(sourceDir, "LICENSE"), path.join(staging, "LICENSE.txt"));
+            writeFileSync(
+                path.join(staging, "SOURCE.txt"),
+                sourceText({ config, target, cpu, desktop: desktopSource() }),
+            );
+            const docs = DOC_FILES.map((name) => ({
+                name,
+                kind: "doc",
+                package: null,
+                features: [],
+            }));
+            const files = [...built, ...docs].map((file) => {
+                const destination = path.join(staging, bundleFileName(file, target));
+                if (file.path) copyFileSync(file.path, destination);
+                return {
+                    ...file,
+                    sha256: sha256File(destination),
+                    bytes: statSync(destination).size,
+                };
             });
+            const tauriConfig = JSON.parse(
+                readFileSync(path.join(tauriDir, "tauri.conf.json"), "utf8"),
+            );
+            const expected = {
+                kinds: expectedKinds(config),
+                target,
+                cpu,
+                commit,
+                desktopVersion: tauriConfig.version,
+            };
+            const manifest = createManifest({
+                target,
+                cpu,
+                commit,
+                desktopVersion: expected.desktopVersion,
+                files,
+            });
+            writeFileSync(
+                path.join(staging, "manifest.json"),
+                `${JSON.stringify(manifest, null, 2)}\n`,
+            );
+            const problems = checkBundleDir(staging, expected);
+            if (problems.length > 0) throw new Error(problems.join("\n"));
+            rmSync(outDir, { recursive: true, force: true });
+            renameSync(staging, outDir);
+            const total = files.reduce((sum, file) => sum + file.bytes, 0);
+            console.log(
+                `Wrote ${files.length} files (${(total / 1024 / 1024).toFixed(1)} MiB) to ${outDir}`,
+            );
+        } finally {
+            rmSync(staging, { recursive: true, force: true });
         }
+    } finally {
+        unlock();
     }
-
-    const runnerEntry = {
-        package: RUNNER.package,
-        profile: "release",
-        defaultFeatures: true,
-        features: [],
-        bins: [RUNNER.bin],
-    };
-    const tauriTargetDir = path.join(tauriDir, "target");
-    run(
-        "cargo",
-        cargoBuildArgs({
-            entry: runnerEntry,
-            target,
-            targetDir: tauriTargetDir,
-            jobs: options.jobs,
-        }),
-        {
-            cwd: tauriDir,
-            env: cargoEnv(process.env, { target, cpu }),
-        },
-    );
-    built.push({
-        name: RUNNER.bin,
-        kind: RUNNER.kind,
-        package: RUNNER.package,
-        features: [],
-        path: path.join(tauriTargetDir, target, "release", `${RUNNER.bin}${suffix}`),
-    });
-
-    const outDir = options.out;
-    clearOutput(outDir);
-    const files = built.map((file) => {
-        const destination = path.join(outDir, `${file.name}${suffix}`);
-        copyFileSync(file.path, destination);
-        return { ...file, sha256: sha256File(destination), bytes: statSync(destination).size };
-    });
-    copyFileSync(path.join(sourceDir, "LICENSE"), path.join(outDir, "LICENSE.txt"));
-    writeFileSync(path.join(outDir, "SOURCE.txt"), sourceText({ config, target, cpu }));
-    const tauriConfig = JSON.parse(readFileSync(path.join(tauriDir, "tauri.conf.json"), "utf8"));
-    const manifest = createManifest({
-        target,
-        cpu,
-        commit: config.commit,
-        desktopVersion: tauriConfig.version,
-        files,
-    });
-    // manifest は最後に置く。途中で止まった置き場を、受け側が同梱物として読まないようにする。
-    const manifestPath = path.join(outDir, "manifest.json");
-    writeFileSync(`${manifestPath}.tmp`, `${JSON.stringify(manifest, null, 2)}\n`);
-    renameSync(`${manifestPath}.tmp`, manifestPath);
-    const total = files.reduce((sum, file) => sum + file.bytes, 0);
-    console.log(
-        `Wrote ${files.length} programs (${(total / 1024 / 1024).toFixed(1)} MiB) to ${outDir}`,
-    );
 }
 
-/** 置き場 1 つの中身を manifest と突き合わせる。問題の一覧を返す。 */
-export function checkBundleDir(dir, expectedNames) {
-    const problems = [];
+function listFiles(dir, prefix = "") {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+        return entry.isDirectory() ? listFiles(path.join(dir, entry.name), relative) : [relative];
+    });
+}
+
+/**
+ * 置き場 1 つを、manifest と期待 (名前ごとの種類・target・CPU・commit・Desktop の版) に突き合わせる。
+ * 置き場には manifest.json と、manifest の files に載ったファイルだけがあること。問題の一覧を返す。
+ */
+export function checkBundleDir(dir, expected) {
     let manifest;
     try {
         manifest = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8"));
     } catch (error) {
         return [`${dir}: manifest.json is unreadable: ${error.message}`];
     }
-    if (manifest.schema !== MANIFEST_SCHEMA) problems.push(`${dir}: schema ${manifest.schema}`);
-    if (!COMMIT_PATTERN.test(manifest.rshogi_commit ?? "")) {
-        problems.push(`${dir}: rshogi_commit is missing`);
+    const problems = [];
+    const problem = (message) => problems.push(`${dir}: ${message}`);
+    if (manifest.schema !== MANIFEST_SCHEMA) problem(`schema ${manifest.schema}`);
+    for (const [key, field] of [
+        ["target", "target"],
+        ["cpu", "cpu"],
+        ["commit", "rshogi_commit"],
+        ["desktopVersion", "desktop_version"],
+    ]) {
+        if (manifest[field] !== expected[key]) {
+            problem(`${field} is ${manifest[field]}, expected ${expected[key]}`);
+        }
     }
-    const suffix = exeSuffix(manifest.target ?? "");
-    const names = (manifest.files ?? []).map((file) => file.name);
-    if (expectedNames) {
-        const missing = expectedNames.filter((name) => !names.includes(name));
-        const extra = names.filter((name) => !expectedNames.includes(name));
-        if (missing.length > 0) problems.push(`${dir}: missing ${missing.join(", ")}`);
-        if (extra.length > 0) problems.push(`${dir}: unexpected ${extra.join(", ")}`);
-    }
-    for (const file of manifest.files ?? []) {
-        const filePath = path.join(dir, `${file.name}${suffix}`);
-        if (!existsSync(filePath)) {
-            problems.push(`${dir}: ${file.name}${suffix} is missing`);
+    const files = Array.isArray(manifest.files) ? manifest.files : [];
+    const seen = new Set();
+    const allowed = new Set(["manifest.json"]);
+    for (const file of files) {
+        if (seen.has(file.name)) problem(`${file.name} is listed twice`);
+        seen.add(file.name);
+        const kind = expected.kinds.get(file.name);
+        if (kind === undefined) {
+            problem(`unexpected ${file.name}`);
             continue;
         }
-        if (statSync(filePath).size !== file.bytes || sha256File(filePath) !== file.sha256) {
-            problems.push(`${dir}: ${file.name}${suffix} does not match the manifest`);
+        if (file.kind !== kind) problem(`${file.name} is a ${file.kind}, expected a ${kind}`);
+        const fileName = bundleFileName({ name: file.name, kind }, expected.target);
+        allowed.add(fileName);
+        const filePath = path.join(dir, fileName);
+        if (!existsSync(filePath)) {
+            problem(`${fileName} is missing`);
+        } else if (statSync(filePath).size !== file.bytes || sha256File(filePath) !== file.sha256) {
+            problem(`${fileName} does not match the manifest`);
         }
     }
-    for (const name of ["SOURCE.txt", "LICENSE.txt"]) {
-        if (!existsSync(path.join(dir, name))) problems.push(`${dir}: ${name} is missing`);
+    for (const name of expected.kinds.keys()) {
+        if (!seen.has(name)) problem(`missing ${name}`);
     }
-    for (const name of FORBIDDEN_FILES) {
-        if (existsSync(path.join(dir, name))) problems.push(`${dir}: ${name} must not be bundled`);
+    for (const name of listFiles(dir)) {
+        if (!allowed.has(name)) problem(`${name} is not in the manifest`);
     }
     return problems;
 }
@@ -510,39 +640,52 @@ export function findBundleDirs(root) {
     return found;
 }
 
-export function expectedNames(config) {
-    return [...config.packages.flatMap((entry) => entry.bins), RUNNER.bin];
+function expectationFromManifest(config, manifest) {
+    return {
+        kinds: expectedKinds(config),
+        target: manifest.target,
+        cpu: manifest.cpu,
+        commit: config.commit,
+        desktopVersion: JSON.parse(readFileSync(path.join(tauriDir, "tauri.conf.json"), "utf8"))
+            .version,
+    };
 }
 
+/** 展開したインストーラ 1 つの中の同梱物を、build の直後に作った manifest と突き合わせる。 */
 function verify(options) {
     const config = readBundleConfig(readFileSync(options.config, "utf8"));
+    const expectedBytes = readFileSync(path.resolve(options.expect));
+    const expected = expectationFromManifest(config, JSON.parse(expectedBytes.toString("utf8")));
     const dirs = findBundleDirs(options.dir);
-    if (dirs.length === 0)
-        throw new Error(`No ${BUNDLE_DIR_NAME}/manifest.json under ${options.dir}`);
-    const problems = dirs.flatMap((dir) => checkBundleDir(dir, expectedNames(config)));
-    for (const dir of dirs) {
-        const manifest = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8"));
-        if (manifest.rshogi_commit !== config.commit) {
-            problems.push(
-                `${dir}: built from ${manifest.rshogi_commit}, expected ${config.commit}`,
-            );
-        }
-        console.log(`${dir}: ${manifest.files.length} programs`);
+    if (dirs.length !== 1) {
+        throw new Error(
+            `Expected one ${BUNDLE_DIR_NAME}/manifest.json under ${options.dir}, found ${dirs.length}`,
+        );
+    }
+    const [dir] = dirs;
+    const problems = checkBundleDir(dir, expected);
+    if (!readFileSync(path.join(dir, "manifest.json")).equals(expectedBytes)) {
+        problems.push(`${dir}: manifest.json differs from ${options.expect}`);
     }
     if (problems.length > 0) throw new Error(problems.join("\n"));
+    console.log(`${dir}: ${expected.kinds.size} files match ${options.expect}`);
 }
 
 /**
- * 同梱物を実際に起動して確かめる。答えた commit が固定の commit と違うとき
- * (RSHOGI_BUILD_COMMIT の付け忘れ・古い cache) も失敗にする。
+ * 同梱物を実際に起動して確かめる。中身が manifest と合わなければ何も起動しない。
+ * ツールは固定の commit で --describe-json に答え、エンジンは usiok を返して正常に終わること。
+ * runner は引数なしで使い方を出して終わること (ジョブを始めずに起動を確かめる)。
  */
 function smoke(options) {
+    const config = readBundleConfig(readFileSync(options.config, "utf8"));
     const dir = options.dir;
     const manifest = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8"));
-    const suffix = exeSuffix(manifest.target);
-    const problems = checkBundleDir(dir);
+    const checked = checkBundleDir(dir, expectationFromManifest(config, manifest));
+    if (checked.length > 0) throw new Error(checked.join("\n"));
+    const problems = [];
+    const exit = (result) => result.error?.code ?? result.status ?? result.signal;
     for (const file of manifest.files) {
-        const program = path.join(dir, `${file.name}${suffix}`);
+        const program = path.join(dir, bundleFileName(file, manifest.target));
         if (file.kind === "tool") {
             const result = spawnSync(program, ["--describe-json"], {
                 encoding: "utf8",
@@ -556,9 +699,7 @@ function smoke(options) {
                 description = undefined;
             }
             if (!description) {
-                problems.push(
-                    `${file.name}: no --describe-json (exit ${result.status ?? result.signal})`,
-                );
+                problems.push(`${file.name}: no --describe-json (exit ${exit(result)})`);
             } else if (description.tool !== file.name) {
                 problems.push(`${file.name}: describes itself as ${description.tool}`);
             } else if (description.build?.commit !== manifest.rshogi_commit) {
@@ -576,11 +717,21 @@ function smoke(options) {
                 encoding: "utf8",
                 timeout: 10_000,
             });
-            if (/^usiok\s*$/m.test(result.stdout ?? "")) {
-                const name = result.stdout.match(/^id name (.*)$/m)?.[1] ?? "?";
-                console.log(`${file.name}: usiok (${name})`);
+            if (/^usiok\s*$/m.test(result.stdout ?? "") && result.status === 0) {
+                console.log(
+                    `${file.name}: usiok (${result.stdout.match(/^id name (.*)$/m)?.[1] ?? "?"})`,
+                );
             } else {
-                problems.push(`${file.name}: no usiok (exit ${result.status ?? result.signal})`);
+                problems.push(
+                    `${file.name}: no usiok or did not exit cleanly (exit ${exit(result)})`,
+                );
+            }
+        } else if (file.kind === "runner") {
+            const result = spawnSync(program, [], { encoding: "utf8", timeout: 10_000 });
+            if (result.status === 2 && /^usage: ramu-tools-runner /m.test(result.stderr ?? "")) {
+                console.log(`${file.name}: starts and prints its usage`);
+            } else {
+                problems.push(`${file.name}: did not start as expected (exit ${exit(result)})`);
             }
         }
     }
