@@ -674,7 +674,7 @@
     "toolsError.resumeUnavailableMessage": "The job cannot be resumed because the original executable is no longer available.",
     "toolsError.pathNotInJobMessage": "A location that does not belong to this job cannot be opened.",
     "toolsError.jobsStillRunningMessage": "Jobs are still running, so the app cannot close yet.",
-    "toolsError.jobRecordUnreadableMessage": "The record of a running job could not be read, so the files it uses cannot be checked. Try again after that job ends.",
+    "toolsError.jobRecordUnreadableMessage": "The record of a running job ({detail}) could not be read, so the files it uses cannot be checked. Try again after that job ends, or check the record’s location.",
     "toolsError.notAMatchJobMessage": "Match results are available only for match-test jobs.",
     "toolsError.stopFailedMessage": "The stop request could not be sent.",
     "toolsError.appClosingMessage": "The app is closing, so a new job cannot be started.",
@@ -800,5 +800,7 @@
     "toolsGensfen.lockMaybeTitle": "A lock may remain in the output folder",
     "toolsGensfen.lockLeftTitle": "A lock remains in the output folder",
     "toolsGensfen.lockMessage": "If the previous run was force stopped or interrupted, “.gensfen.lock” stays in the output folder and the run cannot be resumed. Make sure the previous run is no longer running, delete “.gensfen.lock” from the output folder, then run.",
-    "toolsGensfen.openOutDirButton": "Open the output folder"
+    "toolsGensfen.openOutDirButton": "Open the output folder",
+    "toolsError.outputNotSpecifiedMessage": "Specify the output location.",
+    "toolsJob.leftoverMessage": "Some processes could not be stopped and are still running (PID: {pids}). Check them in your OS task manager."
 }

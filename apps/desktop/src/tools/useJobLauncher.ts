@@ -19,6 +19,8 @@ export interface JobLauncher {
     /** 「実行する」を押せない理由。押せるなら null。 */
     block: RunBlock | null;
     startError: string | null;
+    /** 開始を断った理由が、記録を読めないジョブにあるときの、そのジョブの id。 */
+    unreadableJobId: string | null;
     /** 「実行する」の後にもう 1 回確かめている対象。確かめていなければ null。 */
     confirming: ConfirmTargets | null;
     requestRun(): void;
@@ -49,6 +51,7 @@ export function useJobLauncher(options: {
     const validation = useValidation(toolId, values, options.enabled);
     const [starting, setStarting] = useState(false);
     const [startError, setStartError] = useState<string | null>(null);
+    const [unreadableJobId, setUnreadableJobId] = useState<string | null>(null);
     const [confirm, setConfirm] = useState<{ key: string; targets: ConfirmTargets } | null>(null);
     const mounted = useRef(false);
     useEffect(() => {
@@ -74,6 +77,7 @@ export function useJobLauncher(options: {
         }
         setStarting(true);
         setStartError(null);
+        setUnreadableJobId(null);
         client
             .startJob({
                 toolId,
@@ -92,6 +96,11 @@ export function useJobLauncher(options: {
                 (error: unknown) => {
                     release();
                     if (!mounted.current) return;
+                    setUnreadableJobId(
+                        isToolsCommandError(error) && error.code === "jobRecordUnreadable"
+                            ? error.detail
+                            : null,
+                    );
                     setStartError(
                         isToolsCommandError(error) && error.code === "overwriteNotConfirmed"
                             ? t("desktop.toolsPreflight.overwriteChangedMessage")
@@ -112,6 +121,7 @@ export function useJobLauncher(options: {
         validation,
         block,
         startError,
+        unreadableJobId,
         confirming: confirming?.targets ?? null,
         requestRun: () => {
             if (block !== null) return;

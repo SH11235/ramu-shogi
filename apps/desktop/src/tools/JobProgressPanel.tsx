@@ -102,6 +102,7 @@ export function JobProgressPanel({ job, kind }: { job: JobDetail; kind: JobKind 
     const active = isActiveKind(kind);
     const percent = progressPercent(progress);
     const sentence = resultSentence(job, kind);
+    const leftover = job.result?.leftover_processes ?? [];
     const metrics = metricFacts(job.status?.metrics ?? {});
     const phase = active ? phaseText(job) : null;
 
@@ -163,6 +164,11 @@ export function JobProgressPanel({ job, kind }: { job: JobDetail; kind: JobKind 
                     )}
                 >
                     {sentence}
+                </p>
+            )}
+            {leftover.length > 0 && (
+                <p className="text-sm text-destructive">
+                    {t("desktop.toolsJob.leftoverMessage", { pids: leftover.join(", ") })}
                 </p>
             )}
         </section>

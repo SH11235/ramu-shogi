@@ -674,7 +674,7 @@
     "toolsError.resumeUnavailableMessage": "原来的可执行文件已不存在，无法继续运行。",
     "toolsError.pathNotInJobMessage": "无法打开不属于该任务的位置。",
     "toolsError.jobsStillRunningMessage": "仍有运行中的任务，暂时无法关闭。",
-    "toolsError.jobRecordUnreadableMessage": "无法读取运行中任务的记录，无法确认其使用的文件。请在该任务结束后重试。",
+    "toolsError.jobRecordUnreadableMessage": "无法读取运行中任务的记录（{detail}），无法确认其使用的文件。请在该任务结束后重试，或确认记录的位置。",
     "toolsError.notAMatchJobMessage": "只有对局评估任务才能显示对局统计。",
     "toolsError.stopFailedMessage": "无法发出停止请求。",
     "toolsError.appClosingMessage": "应用正在关闭，无法开始新任务。",
@@ -800,5 +800,7 @@
     "toolsGensfen.lockMaybeTitle": "输出位置可能残留 lock",
     "toolsGensfen.lockLeftTitle": "输出位置残留 lock",
     "toolsGensfen.lockMessage": "如果上次生成被强制停止或中断，输出文件夹中会残留“.gensfen.lock”，无法继续运行。请确认上次生成已不再运行，删除输出文件夹中的“.gensfen.lock”后再运行。",
-    "toolsGensfen.openOutDirButton": "打开输出位置"
+    "toolsGensfen.openOutDirButton": "打开输出位置",
+    "toolsError.outputNotSpecifiedMessage": "请指定输出位置。",
+    "toolsJob.leftoverMessage": "有未能停止而残留的进程（PID：{pids}）。请在操作系统的任务管理器中确认。"
 }

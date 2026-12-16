@@ -674,7 +674,7 @@
     "toolsError.resumeUnavailableMessage": "原本的執行檔已不存在，無法繼續執行。",
     "toolsError.pathNotInJobMessage": "無法開啟不屬於這個工作的位置。",
     "toolsError.jobsStillRunningMessage": "仍有執行中的工作，暫時無法關閉。",
-    "toolsError.jobRecordUnreadableMessage": "無法讀取執行中工作的記錄，無法確認其使用的檔案。請在該工作結束後重試。",
+    "toolsError.jobRecordUnreadableMessage": "無法讀取執行中工作的記錄（{detail}），無法確認其使用的檔案。請在該工作結束後重試，或確認記錄的位置。",
     "toolsError.notAMatchJobMessage": "只有對局評估工作才能顯示對局統計。",
     "toolsError.stopFailedMessage": "無法送出停止要求。",
     "toolsError.appClosingMessage": "應用程式正在關閉，無法開始新工作。",
@@ -800,5 +800,7 @@
     "toolsGensfen.lockMaybeTitle": "輸出位置可能殘留 lock",
     "toolsGensfen.lockLeftTitle": "輸出位置殘留 lock",
     "toolsGensfen.lockMessage": "如果上次產生被強制停止或中斷，輸出資料夾中會殘留「.gensfen.lock」，無法繼續執行。請確認上次產生已不再執行，刪除輸出資料夾中的「.gensfen.lock」後再執行。",
-    "toolsGensfen.openOutDirButton": "開啟輸出位置"
+    "toolsGensfen.openOutDirButton": "開啟輸出位置",
+    "toolsError.outputNotSpecifiedMessage": "請指定輸出位置。",
+    "toolsJob.leftoverMessage": "有未能停止而殘留的處理程序（PID：{pids}）。請在作業系統的工作管理員中確認。"
 }

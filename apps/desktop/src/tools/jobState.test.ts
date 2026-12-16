@@ -25,6 +25,17 @@ describe("jobKind", () => {
         expect(jobKind({ state, outcome })).toBe(expected);
     });
 
+    it("強制停止で消えなかったツールが残っている間は、結果があっても「ツールだけ残っている」", () => {
+        expect(jobKind({ state: "orphaned", outcome: "killed" })).toBe("orphaned");
+        expect(jobKind({ state: "orphaned", outcome: "failed" })).toBe("orphaned");
+        expect(
+            jobActions(jobKind({ state: "orphaned", outcome: "killed" }), {
+                resumable: true,
+                hasOutput: true,
+            }),
+        ).toEqual({ primary: null, secondary: ["force_stop"] });
+    });
+
     it("知らない state と outcome は「分からない」に倒す", () => {
         expect(jobKind({ state: "paused", outcome: null })).toBe("unknown");
         expect(jobKind({ state: "finished", outcome: "exploded" })).toBe("unknown");

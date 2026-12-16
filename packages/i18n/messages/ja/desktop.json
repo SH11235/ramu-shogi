@@ -674,7 +674,7 @@
     "toolsError.resumeUnavailableMessage": "元と同じ実行ファイルが無いので、続きから実行できません。",
     "toolsError.pathNotInJobMessage": "このジョブのものではない場所は開けません。",
     "toolsError.jobsStillRunningMessage": "実行中のジョブが残っているので、まだ閉じられません。",
-    "toolsError.jobRecordUnreadableMessage": "実行中のジョブの記録を読めず、使っているファイルを確かめられません。そのジョブが終わってからやり直してください。",
+    "toolsError.jobRecordUnreadableMessage": "実行中のジョブの記録 ({detail}) を読めず、使っているファイルを確かめられません。そのジョブが終わってからやり直すか、記録の場所を確かめてください。",
     "toolsError.notAMatchJobMessage": "対局の集計は、対局評価のジョブにだけ出せます。",
     "toolsError.stopFailedMessage": "停止を頼めませんでした。",
     "toolsError.appClosingMessage": "アプリを閉じている途中なので、新しいジョブを始められません。",
@@ -800,5 +800,7 @@
     "toolsGensfen.lockMaybeTitle": "出力先に lock が残っているかもしれません",
     "toolsGensfen.lockLeftTitle": "出力先に lock が残っています",
     "toolsGensfen.lockMessage": "前回の生成が強制停止か中断で終わると、出力先のフォルダに「.gensfen.lock」が残り、続きから実行できません。前回の生成がもう動いていないことを確かめてから、出力先のフォルダの「.gensfen.lock」を削除して、実行してください。",
-    "toolsGensfen.openOutDirButton": "出力先を開く"
+    "toolsGensfen.openOutDirButton": "出力先を開く",
+    "toolsError.outputNotSpecifiedMessage": "出力先を指定してください。",
+    "toolsJob.leftoverMessage": "止められずに残ったプロセスがあります (PID: {pids})。OS のタスクの管理で確かめてください。"
 }

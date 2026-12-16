@@ -856,6 +856,7 @@ export function MatchFormView({
                             block={launcher.block}
                             runLabel={runLabel}
                             startError={launcher.startError}
+                            unreadableJobId={launcher.unreadableJobId}
                             summary={summary}
                             onRun={launcher.requestRun}
                             onJump={jumpToArg}

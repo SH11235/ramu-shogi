@@ -32,7 +32,10 @@ const CODE_MESSAGES: Record<
     resumeUnavailable: { plain: "desktop.toolsError.resumeUnavailableMessage" },
     pathNotInJob: { plain: "desktop.toolsError.pathNotInJobMessage" },
     jobsStillRunning: { plain: "desktop.toolsError.jobsStillRunningMessage" },
-    jobRecordUnreadable: { plain: "desktop.toolsError.jobRecordUnreadableMessage" },
+    jobRecordUnreadable: {
+        withDetail: (detail) => t("desktop.toolsError.jobRecordUnreadableMessage", { detail }),
+    },
+    outputNotSpecified: { plain: "desktop.toolsError.outputNotSpecifiedMessage" },
     notAMatchJob: { plain: "desktop.toolsError.notAMatchJobMessage" },
     stopFailed: { plain: "desktop.toolsError.stopFailedMessage" },
     appClosing: { plain: "desktop.toolsError.appClosingMessage" },

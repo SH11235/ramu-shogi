@@ -182,6 +182,7 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
                             block={launcher.block}
                             runLabel={runLabel}
                             startError={launcher.startError}
+                            unreadableJobId={launcher.unreadableJobId}
                             onRun={launcher.requestRun}
                             onJump={jumpToArg}
                             titleField={

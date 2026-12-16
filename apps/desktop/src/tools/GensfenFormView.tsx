@@ -293,7 +293,8 @@ function GensfenNewView({ request, onBack, onStarted }: GensfenFormViewProps): R
     const launcher = useJobLauncher({
         toolId,
         values: built.values,
-        enabled: loaded !== null && draft !== null && !waiting,
+        // 画面の側で分かっている問題が残っている間は、検証を呼ばない (相対パスは command が断る)。
+        enabled: loaded !== null && draft !== null && built.problems.length === 0,
         args: allArgs,
         pristine: blocking.length > 0,
         blocked: blocking.length > 0 || waiting ? "required" : null,
@@ -640,6 +641,7 @@ function GensfenNewView({ request, onBack, onStarted }: GensfenFormViewProps): R
                     block={launcher.block}
                     runLabel={runLabel}
                     startError={launcher.startError}
+                    unreadableJobId={launcher.unreadableJobId}
                     onRun={launcher.requestRun}
                     onJump={jumpToArg}
                     titleField={
@@ -821,6 +823,7 @@ function GensfenResumeView({ request, onBack, onStarted }: GensfenFormViewProps)
                     block={launcher.block}
                     runLabel={runLabel}
                     startError={launcher.startError}
+                    unreadableJobId={launcher.unreadableJobId}
                     onRun={launcher.requestRun}
                     onJump={jumpToArg}
                     titleField={

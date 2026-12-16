@@ -3,7 +3,7 @@ import { t } from "@shogi/i18n";
 import { Button, SECTION_TITLE_CLASS } from "@shogi/ui";
 import { type ReactElement, type ReactNode, type Ref, useState } from "react";
 import type { ValidateReport, ValidationPlan } from "./api";
-import type { PlanInput, PlanOutput } from "./client";
+import { type PlanInput, type PlanOutput, useToolsRuntime } from "./client";
 import { formatBytes, formatCount } from "./format";
 import { deferredText, type IssueView, warningViews } from "./issueText";
 import { PathText } from "./PathText";
@@ -231,6 +231,8 @@ interface PreflightPanelProps {
     block: RunBlock | null;
     runLabel: string;
     startError: string | null;
+    /** 開始を断った理由が、記録を読めないジョブにあるときの、そのジョブの id。 */
+    unreadableJobId: string | null;
     /** 主ボタンの直前に置く行 (ジョブの名前)。 */
     titleField: ReactNode;
     /** 読む・書くの前に置く、その画面に固有の要約 (対局の組み合わせなど)。 */
@@ -252,12 +254,14 @@ export function PreflightPanel({
     block,
     runLabel,
     startError,
+    unreadableJobId,
     titleField,
     summary,
     panelRef,
     onRun,
     onJump,
 }: PreflightPanelProps): ReactElement {
+    const { client } = useToolsRuntime();
     const [showCommand, setShowCommand] = useState(false);
     const response = validation.response;
     const result = response?.validation ?? null;
@@ -381,6 +385,18 @@ export function PreflightPanel({
                     <p role="alert" className="text-xs text-destructive">
                         {startError}
                     </p>
+                )}
+                {startError && unreadableJobId !== null && (
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="self-start"
+                        onClick={() => {
+                            client.revealPath(unreadableJobId, "job_dir", null).catch(() => {});
+                        }}
+                    >
+                        {t("desktop.toolsJob.openJobDirButton")}
+                    </Button>
                 )}
                 <Button
                     variant="outline"

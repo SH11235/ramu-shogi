@@ -619,12 +619,13 @@ export interface MessageArgs {
     "desktop.toolsError.ioMessage": { "detail": string | number };
     "desktop.toolsError.jobActiveMessage": undefined;
     "desktop.toolsError.jobNotFoundMessage": undefined;
-    "desktop.toolsError.jobRecordUnreadableMessage": undefined;
+    "desktop.toolsError.jobRecordUnreadableMessage": { "detail": string | number };
     "desktop.toolsError.jobsStillRunningMessage": undefined;
     "desktop.toolsError.nnueNotFoundMessage": undefined;
     "desktop.toolsError.notAMatchJobMessage": undefined;
     "desktop.toolsError.outputConflictMessage": { "detail": string | number };
     "desktop.toolsError.outputInAppDataMessage": { "detail": string | number };
+    "desktop.toolsError.outputNotSpecifiedMessage": undefined;
     "desktop.toolsError.overwriteNotConfirmedMessage": { "detail": string | number };
     "desktop.toolsError.pathNotInJobMessage": undefined;
     "desktop.toolsError.resumeUnavailableMessage": undefined;
@@ -803,6 +804,7 @@ export interface MessageArgs {
     "desktop.toolsJob.keepButton": undefined;
     "desktop.toolsJob.killedResultMessage": undefined;
     "desktop.toolsJob.labeledEngineValue": { "engine": string | number; "label": string | number };
+    "desktop.toolsJob.leftoverMessage": { "pids": string | number };
     "desktop.toolsJob.loadError": { "detail": string | number };
     "desktop.toolsJob.logEmptyMessage": undefined;
     "desktop.toolsJob.logError": { "detail": string | number };

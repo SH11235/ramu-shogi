@@ -38,6 +38,7 @@ const CODES: ToolsErrorCode[] = [
     "notAMatchJob",
     "stopFailed",
     "appClosing",
+    "outputNotSpecified",
     "io",
 ];
 
@@ -46,6 +47,10 @@ describe("errorText", () => {
         const text = errorText(await coded(code, "/data/out.psv"));
         expect(text).not.toContain("diagnostic of");
         expect(text).toMatch(/[ぁ-ん]/);
+    });
+
+    it("記録を読めないジョブは、どの記録かを添える", async () => {
+        expect(errorText(await coded("jobRecordUnreadable", "job-123"))).toContain("(job-123)");
     });
 
     it("パスを添える失敗は、そのパスを出す", async () => {
