@@ -16,7 +16,13 @@ import type {
     StudyApplyOpsOptions,
     StudyWorkspaceViewState,
 } from "@shogi/ui";
-import { applyOptimisticStudyOps, NnueLibraryDialog, StudyWorkspace } from "@shogi/ui";
+import {
+    applyOptimisticStudyOps,
+    NnueLibraryDialog,
+    normalizeStoredStudyOpenView,
+    resolveStudyOpenView,
+    StudyWorkspace,
+} from "@shogi/ui";
 import { Button } from "@shogi/ui/components/button";
 import {
     createStudyFromDocument,
@@ -123,10 +129,7 @@ function OpenStudyView({
         if (mode === "open") {
             try {
                 const stored = await sync.getViewState(studyId);
-                view = {
-                    currentNodeId:
-                        typeof stored.currentNodeId === "string" ? stored.currentNodeId : null,
-                };
+                view = normalizeStoredStudyOpenView(stored.currentNodeId);
             } catch {
                 view = null;
             }
@@ -158,7 +161,7 @@ function OpenStudyView({
                 return {
                     status: "ready",
                     doc,
-                    view: shown ? { currentNodeId: viewerNodeId, rememberOnOpen: true } : view,
+                    view: resolveStudyOpenView(view, shown ? viewerNodeId : undefined),
                 };
             });
             return true;

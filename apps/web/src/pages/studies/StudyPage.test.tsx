@@ -89,8 +89,11 @@ vi.mock("@shogi/study-client", async (importOriginal) => ({
 }));
 // 画面そのものは `@shogi/ui` 側でテストしている。ここではページが渡すものを確かめる。
 vi.mock("@shogi/ui", async (importOriginal) => ({
-    applyOptimisticStudyOps: (await importOriginal<typeof import("@shogi/ui")>())
-        .applyOptimisticStudyOps,
+    ...(await (async () => {
+        const { applyOptimisticStudyOps, normalizeStoredStudyOpenView, resolveStudyOpenView } =
+            await importOriginal<typeof import("@shogi/ui")>();
+        return { applyOptimisticStudyOps, normalizeStoredStudyOpenView, resolveStudyOpenView };
+    })()),
     StudyWorkspace: (props: StudyWorkspaceProps) => {
         workspaceProps = props;
         return (
@@ -822,13 +825,16 @@ describe("StudyPage", () => {
             );
             const viewer = render(<StudyPage />);
             await screen.findByTestId("workspace");
-            expect(workspaceProps?.initialView?.currentNodeId).toBe(root);
+            expect(workspaceProps?.initialView).toEqual({
+                currentNodeId: root,
+                rememberOnOpen: true,
+            });
             expect(workspaceProps?.initialCommentDrafts?.[0]?.nodeId).toBe(child);
             expect(window.history.state.studyViewerEntry).toBeUndefined();
             viewer.unmount();
             render(<StudyPage />);
             await screen.findByTestId("workspace");
-            expect(workspaceProps?.initialView?.currentNodeId).toBe(child);
+            expect(workspaceProps?.initialView).toEqual({ currentNodeId: child });
         });
 
         it("別のアカウントでログインした場合は、ノートも下書きも出さない", async () => {
