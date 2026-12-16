@@ -41,9 +41,10 @@ const CLOSING_HOLD: Duration = Duration::from_secs(10);
 /// 閉じる要求の処理の中で、停止の指示の順番を待つ上限 (窓の操作を止めないよう短くする)。
 const CLOSE_STOP_LOCK_WAIT: Duration = Duration::from_millis(250);
 
-/// アプリのプロセスが終わった後も runner とツールが続くことを、自動試験で確かめた OS だけ true にする。
+/// アプリのプロセスが終わった後も runner とツールが続くことを、実際のアプリの終了 (通常の終了と
+/// 強制終了) で確かめた OS だけ true にする。
 #[cfg(target_os = "linux")]
-const KEEPS_RUNNING_AFTER_EXIT: bool = false;
+const KEEPS_RUNNING_AFTER_EXIT: bool = true;
 #[cfg(target_os = "windows")]
 const KEEPS_RUNNING_AFTER_EXIT: bool = false;
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
