@@ -183,8 +183,12 @@ export function cargoBuildArgs({ entry, target, targetDir, jobs }) {
  * rshogi の .cargo/config.toml は x86_64 で target-cpu=native を指定している。RUSTFLAGS は
  * config の rustflags より優先されるので、明示の値で必ず上書きする。
  */
-export function cargoEnv(baseEnv, { cpu, commit }) {
-    const env = { ...baseEnv, RUSTFLAGS: `-C target-cpu=${cpu}` };
+export function cargoEnv(baseEnv, { target, cpu, commit }) {
+    const flags = [`-C target-cpu=${cpu}`];
+    // AppImage を作る linuxdeploy は usr/lib の下の ELF の rpath を $ORIGIN に書き換え、manifest の
+    // sha256 と合わなくなる。先に同じ値の RUNPATH を持たせておくと patchelf は書き換えない。
+    if (target.includes("-linux-")) flags.push("-C link-arg=-Wl,--enable-new-dtags,-rpath,$ORIGIN");
+    const env = { ...baseEnv, RUSTFLAGS: flags.join(" ") };
     delete env.CARGO_ENCODED_RUSTFLAGS;
     delete env.CARGO_BUILD_RUSTFLAGS;
     if (commit) env.RSHOGI_BUILD_COMMIT = commit;
@@ -374,7 +378,7 @@ function build(options) {
             cargoBuildArgs({ entry, target, targetDir: rshogiTargetDir, jobs: options.jobs }),
             {
                 cwd: sourceDir,
-                env: cargoEnv(process.env, { cpu, commit: config.commit }),
+                env: cargoEnv(process.env, { target, cpu, commit: config.commit }),
             },
         );
         for (const bin of entry.bins) {
@@ -411,7 +415,7 @@ function build(options) {
         }),
         {
             cwd: tauriDir,
-            env: cargoEnv(process.env, { cpu }),
+            env: cargoEnv(process.env, { target, cpu }),
         },
     );
     built.push({

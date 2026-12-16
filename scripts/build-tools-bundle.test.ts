@@ -144,13 +144,19 @@ test("cargo builds the listed bins for the target with an explicit target-cpu", 
 
     const env = cargoEnv(
         { RUSTFLAGS: "-C target-cpu=native", CARGO_ENCODED_RUSTFLAGS: "x", PATH: "p" },
-        { cpu: "x86-64-v3", commit },
+        { target: "x86_64-pc-windows-msvc", cpu: "x86-64-v3", commit },
     );
     assert.equal(env.RUSTFLAGS, "-C target-cpu=x86-64-v3");
     assert.equal(env.CARGO_ENCODED_RUSTFLAGS, undefined);
     assert.equal(env.RSHOGI_BUILD_COMMIT, commit);
     assert.equal(env.PATH, "p");
-    assert.equal(cargoEnv({}, { cpu: "apple-m1" }).RSHOGI_BUILD_COMMIT, undefined);
+    const mac = cargoEnv({}, { target: "aarch64-apple-darwin", cpu: "apple-m1" });
+    assert.equal(mac.RSHOGI_BUILD_COMMIT, undefined);
+    assert.equal(mac.RUSTFLAGS, "-C target-cpu=apple-m1");
+    assert.equal(
+        cargoEnv({}, { target: "x86_64-unknown-linux-gnu", cpu: "x86-64-v3" }).RUSTFLAGS,
+        "-C target-cpu=x86-64-v3 -C link-arg=-Wl,--enable-new-dtags,-rpath,$ORIGIN",
+    );
 });
 
 test("targets map to executable suffixes, CPUs and output directories", () => {
