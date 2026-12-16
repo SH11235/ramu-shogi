@@ -8,7 +8,6 @@ commit = "ab20d795ff6076da0c81fe0da316c2fe4246189c"
 [[packages]]
 package = "tools"
 kind = "tool"
-# production (fat LTO・codegen-units=1) は 13 個のリンクが CI の時間に収まらないため release にする。
 profile = "release"
 default-features = false
 features = ["nnue-arch"]
