@@ -15,14 +15,11 @@
 import {
     applyStudyOpsStrict,
     isStudyUuid,
-    legacyStudyMode,
     STUDY_LIMITS,
     type StudyDocument,
     type StudyErrorIssue,
     type StudyLimitName,
     type StudyOp,
-    studyAiKey,
-    studyConversionDisplay,
     studyDocumentToOps,
     studyLayerId,
     studyOriginKey,
@@ -56,6 +53,7 @@ import {
     preserveAiOrder,
     toCreateRequest,
 } from "./sync-create";
+import { selectLegacyLayerConversion, studyLayerConversionReply } from "./sync-layer-conversion";
 import { applyEffectiveOps, attachCommentLocals } from "./sync-rebase";
 
 /** 送信役を 1 つにするためのロック。同じ名前の `request` は同時に 1 つしか実行されない。 */
@@ -858,18 +856,8 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                         !isVisible(study)
                     )
                         return;
-                    const sources = study.doc.layers.filter(
-                        (layer) => layer.spec.version === 1 && !skipped.has(layer.id),
-                    );
-                    const source =
-                        sources.find((layer) => studyAiKey(layer) === selectedAi) ?? sources[0];
-                    if (!source) return;
-                    const op: StudyOp = {
-                        type: "convertLayer",
-                        from: source.id,
-                        mode: legacyStudyMode(source),
-                        display: studyConversionDisplay(source),
-                    };
+                    const op = selectLegacyLayerConversion(study.doc.layers, selectedAi, skipped);
+                    if (!op) return;
                     if (study.owner === null && study.serverRevision === null) {
                         const changed = await mutate(studyId, (snapshot) => {
                             const local = snapshot.study;
@@ -912,17 +900,12 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                         expectedRevision: study.serverRevision,
                         ops: [op],
                     });
-                    if (!response.ok && response.status === 409 && !conflicts.has(source.id)) {
-                        conflicts.add(source.id);
-                    } else if (!response.ok) {
-                        if (
-                            response.status >= 400 &&
-                            response.status < 500 &&
-                            response.status !== 409
-                        ) {
-                            skipped.add(source.id);
-                            continue;
-                        }
+                    const reply = studyLayerConversionReply(response, conflicts.has(op.from));
+                    if (reply === "refresh-conflict") conflicts.add(op.from);
+                    else if (reply === "skip") {
+                        skipped.add(op.from);
+                        continue;
+                    } else if (reply === "retry") {
                         retry = true;
                         return;
                     }
@@ -934,7 +917,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                     if (!canSend(study)) return;
                     if (
                         (response.ok &&
-                            fetched.data.study.layers.some((layer) => layer.id === source.id)) ||
+                            fetched.data.study.layers.some((layer) => layer.id === op.from)) ||
                         (await rebaseOnto(studyId, fetched.data.study)) !== true
                     ) {
                         retry = true;
