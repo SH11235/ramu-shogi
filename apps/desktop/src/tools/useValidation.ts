@@ -26,7 +26,7 @@ const UNSETTLED: Settled = { key: null, response: null, responseKey: null, error
 export interface ValidationState {
     /** 今の入力 (ツールと値) を表す鍵。確認を出した時点の入力と、送る直前の入力が同じかを比べるのに使う。 */
     key: string;
-    /** 今の入力に対する結果を待っている間 true。その間の `response` は前の入力のもの。 */
+    /** 今の入力に対する結果を待っている間 true。その間は前の結果を表示しない。 */
     checking: boolean;
     /** `response` が今の入力に対するもので、検証の呼び出しも失敗していない。実行してよいのはこのときだけ。 */
     current: boolean;
@@ -88,9 +88,10 @@ export function useValidation(
     return {
         key,
         checking,
-        current: !checking && settled.error === null && settled.responseKey === key,
-        response: settled.response,
-        error: checking ? null : settled.error,
+        current: enabled && !checking && settled.error === null && settled.responseKey === key,
+        response:
+            enabled && settled.responseKey === key && !settled.error ? settled.response : null,
+        error: !enabled || checking ? null : settled.error,
         revalidate: () => setRound((value) => value + 1),
     };
 }

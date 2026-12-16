@@ -1,4 +1,4 @@
-import { LayerStacksError, type NnueError, PROGRESS_COEFFICIENTS_SIZE } from "@shogi/app-core";
+import { LayerStacksError, NnueError, PROGRESS_COEFFICIENTS_SIZE } from "@shogi/app-core";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import { engineErrorText } from "../engineOperationMessage";
 
@@ -43,6 +43,7 @@ const LAYER_STACKS_ERRORS = {
 } satisfies Record<Exclude<LayerStacksError["code"], "coefficientSize">, SimpleMessageId>;
 
 export function getLayerStacksErrorMessage(error: unknown): string {
+    if (error instanceof NnueError) return getNnueErrorMessage(error);
     if (!(error instanceof LayerStacksError)) {
         return error instanceof Error ? error.message : String(error);
     }

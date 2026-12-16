@@ -18,10 +18,20 @@ const nnues = [
     }),
 ];
 
-function setup(options: { values?: ToolValues; nnues?: typeof nnues } = {}) {
+function setup(options: { values?: ToolValues; nnues?: typeof nnues; inputs?: string[] } = {}) {
     const test = createTestRuntime({
         descriptions: { tournament: descriptions.tournament },
         nnues: options.nnues ?? nnues,
+        adjustValidation: (report) => {
+            const plan = report.validation.plan;
+            if (plan && options.inputs)
+                plan.inputs = options.inputs.map((path) => ({
+                    path,
+                    bytes: 1024,
+                    records: null,
+                }));
+            return report;
+        },
         jobs: [
             {
                 detail: testJob({
@@ -83,6 +93,14 @@ const runButton = () =>
 describe("MatchFormView", () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());
+
+    it("同じエンジンをまとめて開始局面集と評価関数を見せる", async () => {
+        setup({ inputs: ["/engine", "/engine", "/engine", "/openings"] });
+        await settle();
+        expect(screen.getAllByText("/engine")).toHaveLength(1);
+        expect(screen.getByText("/openings")).toBeTruthy();
+        expect(screen.getByText(/new-net\.nnue.*base-net\.nnue/)).toBeTruthy();
+    });
 
     it("開いたままの設定が検証を通り、使う評価関数の id を付けて始める", async () => {
         const { fake, onStarted } = setup();

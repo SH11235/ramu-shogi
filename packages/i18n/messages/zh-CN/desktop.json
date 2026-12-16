@@ -627,7 +627,7 @@
     "toolsMatch.gamesSummary": "共 {games} 局 (交换先后手)",
     "toolsMatch.sprtGamesSummary": "最多 {games} 局 (SPRT 得出结论即结束)",
     "toolsMatch.summaryCpuLabel": "占用 CPU",
-    "toolsMatch.cpuSummary": "{total} 线程 ({concurrency} 局 × {threads} 线程)",
+    "toolsMatch.cpuSummary": "{total, number} 线程 ({concurrency, number} 局 × {threads, number} 线程)",
     "toolsMatchResult.title": "结果",
     "toolsMatchResult.refreshButton": "重新统计",
     "toolsMatchResult.playerColumn": "对局者",
@@ -847,7 +847,7 @@
     "toolsPhase.loadNnueLabel": "正在加载评估函数",
     "toolsPhase.processLabel": "正在替换",
     "toolsData.outputSameAsPreviousProblem": "不能输出到与上次相同的位置：已完成的文件会被跳过而不会重新评估。请改用其他输出位置。",
-    "toolsData.rescoreResumeMessage": "以与上次相同的评估条件，从尚未完成的文件继续。条件不可更改。",
+    "toolsData.rescoreResumeMessage": "以与上次相同的评估条件，从尚未完成的文件继续。条件不可更改。未写完的文件将从头开始处理。",
     "toolsData.rerunOutputNote": "已填入与上次不同的输出位置 (相同位置会跳过已完成的文件)。",
     "toolsData.engineMethodNote": "启动 USI 引擎,逐个局面进行搜索。",
     "toolsData.directMethodNote": "不启动引擎,由工具用所选评估函数直接评估。",
@@ -866,7 +866,7 @@
     "toolsMatchResult.withinErrorSentence": "{first} 与 {second} 的差距在误差范围内。",
     "toolsMatchResult.strongerSentence": "{stronger} 强于 {weaker} (差距超出误差范围)。",
     "toolsMatchResult.liveNote": "仅统计交换先后手的两局都已完成的部分。Elo 差在结束后统计。",
-    "toolsMetric.positionsWrittenLabel": "已写出局面",
+    "toolsMetric.positionsWrittenLabel": "本次写出的局面",
     "toolsMetric.outputRecordsLabel": "保留的局面",
     "toolsMetric.invalidRecordsLabel": "不正确的局面",
     "toolsMetric.filesFinishedLabel": "已完成文件",
@@ -985,5 +985,9 @@
     "toolsJob.logNoneMessage": "没有输出。",
     "toolsPreflight.emptyErrorsMessage": "修正错误后，这里会显示将读取和写入的内容。",
     "toolsGensfen.lockJobMessage": "请确认没有其他生成任务在使用同一输出位置，删除输出文件夹中的“.gensfen.lock”(隐藏文件) 后重新执行。",
-    "toolsJob.leftoverPidsValue": "PID {pids}"
+    "toolsJob.leftoverPidsValue": "PID {pids}",
+    "toolsHome.preparingMessage": "正在准备工具。",
+    "toolsData.scaleUnsupportedProblem": "此工具无法指定已注册的 FV_SCALE。请使用支持此选项的版本。",
+    "toolsForm.gameUnit": "局",
+    "toolsForm.threadUnit": "线程"
 }

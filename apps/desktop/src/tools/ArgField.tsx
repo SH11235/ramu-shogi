@@ -322,7 +322,7 @@ export function ArgField({
     const invalid = errors.length > 0 || restoreIssue !== null;
     const placeholder = placeholderText(toolName, arg, required);
     const hasDefault = (argDefaultWord(toolName, arg) ?? defaultText(arg)) !== null;
-    const unit = argUnitLabel(arg.ui.unit);
+    const unit = argUnitLabel(arg.ui.unit, Number(value ?? defaultText(arg)));
     const touched = value !== undefined || restoreIssue !== null;
     // 注記に出すのは、元に戻せない操作そのものの引数だけ。出力先の上書きは実際に上書きになるときに
     // 「実行前の確認」が、メモリの見積もりは値によって変わるので検証の注意が知らせる。

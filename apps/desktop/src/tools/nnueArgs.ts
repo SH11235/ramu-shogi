@@ -7,12 +7,12 @@ export interface NativeNnueArgIds {
     bucketMode: string;
     progressBuckets: string;
     progressCoeff: string;
-    /** FV_SCALE を引数で受けるツールだけ。 */
-    fvScale?: string;
+    fvScale: string;
 }
 
 export const RESCORE_NNUE_ARGS: NativeNnueArgIds = {
     nnue: "nnue",
+    fvScale: "fv_scale",
     bucketMode: "ls_bucket_mode",
     progressBuckets: "ls_progress_buckets",
     progressCoeff: "ls_progress_coeff",
@@ -39,7 +39,8 @@ export function nativeNnueValues(
     meta: NnueMeta,
     paths: NnuePaths,
     ids: NativeNnueArgIds,
-): { values: ToolValues; problem: "nnue_settings" | "coeff_missing" | null } {
+    supportsFvScale: boolean,
+): { values: ToolValues; problem: "nnue_settings" | "coeff_missing" | "scale_unsupported" | null } {
     const values: ToolValues = { [ids.nnue]: paths.nnue_path };
     const layerStacks = meta.layerStacks;
     if (layerStacks?.bucketMode === "kingrank9") {
@@ -56,6 +57,7 @@ export function nativeNnueValues(
             values[ids.progressCoeff] = paths.progress_coeff_path;
         }
     }
-    if (ids.fvScale && meta.fvScale !== undefined) values[ids.fvScale] = String(meta.fvScale);
+    if (!supportsFvScale && meta.fvScale) return { values, problem: "scale_unsupported" };
+    if (supportsFvScale && meta.fvScale !== undefined) values[ids.fvScale] = String(meta.fvScale);
     return { values, problem: null };
 }

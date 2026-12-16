@@ -191,7 +191,7 @@ export interface DataDraft {
     output: string;
     /** 出力先を、入力から提案し直してよいか (利用者が自分で入れたら false)。 */
     outputAuto: boolean;
-    /** もう一度実行するときの、前の実行の出力先。済んだ分が飛ばされるので、同じ場所へは書かせない。 */
+    /** 再実行の出力先を提案するときに避けるパス。 */
     avoidOutput: string | null;
     nnueId: string | null;
     method: RescoreMethod;
@@ -228,7 +228,7 @@ const RESCORE_METHOD_ARGS = [
 ];
 
 /** 専用の欄が値を決める引数。「詳細」のフォームには並べない。 */
-export function dataOwnedArgs(spec: DataToolSpec): Set<string> {
+export function dataOwnedArgs(spec: DataToolSpec, description: ToolDescribe): Set<string> {
     const owned = new Set<string>([spec.output.arg]);
     if (spec.input.kind === "list_or_dir") {
         owned.add(spec.input.listArg);
@@ -239,6 +239,7 @@ export function dataOwnedArgs(spec: DataToolSpec): Set<string> {
     if (spec.evaluator !== "none") {
         for (const id of nativeNnueArgIds(RESCORE_NNUE_ARGS)) owned.add(id);
     }
+    if (!activeArgs(description).some((arg) => arg.id === "fv_scale")) owned.delete("fv_scale");
     if (spec.evaluator === "rescore") for (const id of RESCORE_METHOD_ARGS) owned.add(id);
     return owned;
 }
@@ -260,7 +261,7 @@ export interface DataArgGroups {
 }
 
 export function dataArgGroups(description: ToolDescribe, spec: DataToolSpec): DataArgGroups {
-    const owned = dataOwnedArgs(spec);
+    const owned = dataOwnedArgs(spec, description);
     const extra = activeArgs(description).filter((arg) => !owned.has(arg.id));
     const pick = (ids: readonly string[]) =>
         ids.flatMap((id) => extra.find((arg) => arg.id === id) ?? []);
@@ -399,11 +400,13 @@ export type DataProblemCode =
     | "nnue_missing"
     | "nnue_settings"
     | "coeff_missing"
+    | "scale_unsupported"
     | "depth_invalid"
     | "engine_options_invalid"
     | "loading";
 
 export interface DataContext {
+    supportsFvScale: boolean;
     nnues: ReadonlyMap<string, NnueMeta>;
     nnuePaths: ReadonlyMap<string, NnuePaths>;
     engineOptions: ReadonlyMap<string, SavedEngineOptions>;
@@ -438,7 +441,12 @@ function resolveNnue(
 function nativeEvaluator(draft: DataDraft, context: DataContext): Evaluator {
     const resolved = resolveNnue(draft, context);
     if (typeof resolved === "string") return { values: {}, problems: [resolved], nnueIds: [] };
-    const built = nativeNnueValues(resolved.meta, resolved.paths, RESCORE_NNUE_ARGS);
+    const built = nativeNnueValues(
+        resolved.meta,
+        resolved.paths,
+        RESCORE_NNUE_ARGS,
+        context.supportsFvScale,
+    );
     return {
         values: built.values,
         problems: built.problem ? [built.problem] : [],
@@ -529,7 +537,11 @@ export function buildDataValues(
         if (outputPath !== "") {
             values[output.arg] = outputPath;
             if (!isAbsolutePath(outputPath)) problems.push("output_relative");
-            else if (draft.avoidOutput !== null && samePath(outputPath, draft.avoidOutput)) {
+            else if (
+                output.skipsExisting &&
+                draft.avoidOutput !== null &&
+                samePath(outputPath, draft.avoidOutput)
+            ) {
                 problems.push("output_same_as_previous");
             }
         } else if (output.required) {
@@ -598,10 +610,9 @@ export function dataDraftFromValues(
 
     const outputPath = textOf(take(output.arg));
     if (outputPath === null) return null;
-    if (options.rerun && output.skipsExisting && outputPath !== "") {
-        // 同じ出力先へもう一度実行すると、済んだファイルが飛ばされる。前の出力先は避けて提案し直す。
+    if (options.rerun && output.suggest && outputPath !== "") {
         draft.avoidOutput = outputPath;
-        draft.outputAuto = output.suggest;
+        draft.outputAuto = true;
     } else {
         draft.output = outputPath;
         // 値が入っていれば、それは前の実行の出力先。入力を変えるまでは保ち、空なら提案に任せる。

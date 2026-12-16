@@ -5,7 +5,6 @@ import type { ToolDescribe, ToolValues } from "./api";
 import { ToolsRuntimeProvider } from "./client";
 import { DataFormView, inputTotals } from "./DataFormView";
 import { DATA_TOOLS } from "./dataModel";
-import type { FakeToolsOptions } from "./fakeClient";
 import fixtures from "./preview/describeFixtures.json";
 import { createTestRuntime, testNnue } from "./testSupport";
 
@@ -15,7 +14,7 @@ const INPUT = "/data/teachers/gated.psv";
 function setup(
     tool: string,
     values: ToolValues = {},
-    options: Partial<FakeToolsOptions> = {},
+    options: Partial<Parameters<typeof createTestRuntime>[0]> = {},
     pickedPath: string | null = null,
     parentJobId: string | null = null,
 ) {
@@ -66,6 +65,64 @@ const lastCall = (calls: { name: string; args: unknown }[], name: string) =>
 describe("DataFormView", () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());
+
+    it.each([true, false])("内部評価の倍率は引数定義に従う (対応 %s)", async (supported) => {
+        const tool = descriptions.rescore_psv;
+        const scale = descriptions.gensfen.command.args.find((arg) => arg.id === "fv_scale");
+        if (!scale) throw new Error("missing scale");
+        const args = tool.command.args.filter((arg) => arg.id !== "fv_scale");
+        if (supported) args.push(scale);
+        const { fake } = setup(
+            "rescore_psv",
+            { input: [INPUT], output_dir: "/out", nnue: "/app-data/nnue/plain.nnue" },
+            {
+                nnues: [testNnue("plain", { fvScale: 32 })],
+                descriptions: { rescore_psv: { ...tool, command: { ...tool.command, args } } },
+            },
+        );
+        await settle();
+        expect(runButton().disabled).toBe(!supported);
+        if (supported) {
+            expect(lastCall(fake.calls, "validate")).toMatchObject({ values: { fv_scale: "32" } });
+        } else {
+            expect(lastCall(fake.calls, "validate")).toBeUndefined();
+            expect(document.querySelector("aside")?.textContent).toContain("FV_SCALE");
+        }
+    });
+
+    it("保存した振り分けを送り、ツールが返した不一致を表示する", async () => {
+        const { fake } = setup(
+            "rescore_psv",
+            { input: [INPUT], output_dir: "/out", nnue: "/app-data/nnue/plain.nnue" },
+            {
+                nnues: [
+                    testNnue("plain", {
+                        layerStacks: { bucketMode: "progresskpabs", progressBuckets: 8 },
+                    }),
+                ],
+                adjustValidation: (report) => ({
+                    ...report,
+                    validation: {
+                        ...report.validation,
+                        ok: false,
+                        errors: [
+                            {
+                                code: "invalid_value",
+                                args: ["ls_progress_buckets"],
+                                message: "stored buckets: 9",
+                            },
+                        ],
+                    },
+                }),
+            },
+        );
+        await settle();
+        expect(lastCall(fake.calls, "validate")).toMatchObject({
+            values: { ls_progress_buckets: "8" },
+        });
+        expect(screen.getAllByText(/stored buckets: 9/).length).toBeGreaterThan(0);
+        expect(runButton().disabled).toBe(true);
+    });
 
     it("入力が無い間は検証を呼ばず、入力を促す", async () => {
         const { fake } = setup("shuffle_psv");
@@ -182,6 +239,10 @@ describe("DataFormView", () => {
         await settle();
         expect(screen.queryByLabelText("探索の深さ")).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "深さを決めて探索" }));
+        expect(screen.queryByText(/探索の深さは/)).toBeNull();
+        expect(runButton().disabled).toBe(true);
+        fireEvent.change(screen.getByLabelText("探索の深さ"), { target: { value: "0" } });
+        expect(screen.getByText(/探索の深さは/)).toBeTruthy();
         fireEvent.change(screen.getByLabelText("探索の深さ"), { target: { value: "3" } });
         await settle();
         expect(lastCall(fake.calls, "validate")).toMatchObject({
@@ -289,6 +350,8 @@ describe("DataFormView", () => {
         fake.calls.length = 0;
         fireEvent.change(output, { target: { value: previous } });
         await settle();
+        expect(screen.queryByText(/前の実行とは別の出力先/)).toBeNull();
+        expect(screen.queryByText(/新しく作ります/)).toBeNull();
         expect(screen.getByText(/前の実行と同じ出力先には実行できません/)).toBeTruthy();
         expect(runButton().disabled).toBe(true);
         expect(fake.calls.filter((call) => call.name === "validate")).toEqual([]);

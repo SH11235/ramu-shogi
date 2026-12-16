@@ -174,7 +174,10 @@ export function JobActions({
                     {t("desktop.toolsJob.actionError", { detail: error })}
                 </p>
             )}
-            <AlertDialog open={confirmForce} onOpenChange={setConfirmForce}>
+            <AlertDialog
+                open={confirmForce && secondary.includes("force_stop")}
+                onOpenChange={setConfirmForce}
+            >
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>

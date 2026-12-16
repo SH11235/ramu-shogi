@@ -35,7 +35,7 @@ import { NumberField } from "./NumberField";
 import { nnueNamesOf } from "./nnueNames";
 import { ToolForm } from "./ToolForm";
 import { ToolFormView } from "./ToolFormView";
-import { toolDisplayName } from "./toolCatalog";
+import { argUnitLabel, toolDisplayName } from "./toolCatalog";
 import { useEngineChoices } from "./useEngineChoices";
 import { useEvaluatorResources } from "./useEvaluatorResources";
 import { useJobLauncher } from "./useJobLauncher";
@@ -45,6 +45,7 @@ const TOOL_NAME = "gensfen";
 
 const EVALUATOR_PROBLEMS: Partial<Record<GensfenProblemCode, SimpleMessageId>> = {
     nnue_missing: "desktop.toolsMatch.nnueMissingProblem",
+    scale_unsupported: "desktop.toolsData.scaleUnsupportedProblem",
     nnue_settings: "desktop.toolsMatch.nnueSettingsProblem",
     coeff_missing: "desktop.toolsMatch.coeffMissingProblem",
     engine_options_invalid: "desktop.toolsMatch.optionInvalidProblem",
@@ -173,8 +174,14 @@ export function GensfenFormView({
                 setLoaded({
                     description,
                     draft,
-                    outDirAuto: draft !== null && draft.outDir === "",
-                    outBase: typeof previousOut === "string" ? parentPath(previousOut) : null,
+                    outDirAuto:
+                        draft !== null && (draft.outDir === "" || request.parentJobId !== null),
+                    outBase:
+                        draft?.outDir && request.parentJobId !== null
+                            ? parentPath(draft.outDir)
+                            : typeof previousOut === "string"
+                              ? parentPath(previousOut)
+                              : null,
                 });
             },
             (error: unknown) => {
@@ -184,7 +191,7 @@ export function GensfenFormView({
         return () => {
             current = false;
         };
-    }, [client, toolId, initialValues]);
+    }, [client, toolId, initialValues, request.parentJobId]);
 
     const stored = loaded?.draft ?? null;
     const nnues = nnueList.nnues;
@@ -201,7 +208,13 @@ export function GensfenFormView({
             ? childPath(loaded.outBase, gensfenFolderName(now(), sourceName))
             : null;
     const draft: GensfenDraft | null = stored
-        ? { ...stored, outDir: suggestedOut ?? stored.outDir }
+        ? {
+              ...stored,
+              outDir:
+                  suggestedOut && suggestedOut === stored.outDir
+                      ? `${suggestedOut}-2`
+                      : (suggestedOut ?? stored.outDir),
+          }
         : null;
 
     const resources = useEvaluatorResources(
@@ -215,7 +228,12 @@ export function GensfenFormView({
     const extraArgs = loaded && stored ? gensfenExtraArgs(loaded.description, stored.backend) : [];
     const built =
         loaded && draft
-            ? buildGensfenValues(draft, { nnues: nnueById, ...resources, extraArgs })
+            ? buildGensfenValues(draft, {
+                  nnues: nnueById,
+                  ...resources,
+                  extraArgs,
+                  supportsFvScale: allArgs.some((arg) => arg.id === "fv_scale"),
+              })
             : { values: {}, problems: [], nnueIds: [] };
     const resourceError =
         (stored?.nnueId ? resources.nnueErrors.get(stored.nnueId) : undefined) ??
@@ -370,7 +388,10 @@ export function GensfenFormView({
                         label={t("desktop.toolArgs.gamesLabel")}
                         value={draft.games}
                         placeholder={defaultPlaceholder("games")}
-                        unit={t("desktop.toolsForm.gamesUnit")}
+                        unit={
+                            argUnitLabel("games", Number(draft.games || defaultOf("games"))) ??
+                            undefined
+                        }
                         onChange={(games) => change({ games })}
                     />
                 </FieldRow>
@@ -384,7 +405,12 @@ export function GensfenFormView({
                         label={t("desktop.toolArgs.concurrencyLabel")}
                         value={draft.concurrency}
                         placeholder={defaultPlaceholder("concurrency")}
-                        unit={t("desktop.toolsForm.gamesUnit")}
+                        unit={
+                            argUnitLabel(
+                                "games",
+                                Number(draft.concurrency || defaultOf("concurrency")),
+                            ) ?? undefined
+                        }
                         onChange={(concurrency) => change({ concurrency })}
                     />
                 </FieldRow>
@@ -536,7 +562,11 @@ export function GensfenFormView({
     );
 
     const notices = [
-        ...(mistakes.length > 0 ? [t("desktop.toolsData.problemsMessage")] : []),
+        ...(mistakes.includes("scale_unsupported")
+            ? [t("desktop.toolsData.scaleUnsupportedProblem")]
+            : mistakes.length > 0
+              ? [t("desktop.toolsData.problemsMessage")]
+              : []),
         ...(resourceError !== undefined
             ? [t("desktop.toolsEvaluator.resourceError", { detail: resourceError })]
             : []),

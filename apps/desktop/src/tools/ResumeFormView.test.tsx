@@ -224,6 +224,7 @@ describe("ResumeFormView", () => {
             files: { "/data/teachers/gated.psv": { bytes: 4000, records: 100 } },
         });
         await settle();
+        expect(screen.getByText(/書きかけのファイルは最初からやり直します/)).toBeTruthy();
         expect(
             screen.getByText(/前回と同じ評価の条件で、まだ済んでいないファイルから続けます/),
         ).toBeTruthy();

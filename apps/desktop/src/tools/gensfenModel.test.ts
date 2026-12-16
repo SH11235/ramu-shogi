@@ -27,6 +27,7 @@ const nnues = [plain, progress];
 
 function context(overrides: Partial<GensfenContext> = {}): GensfenContext {
     return {
+        supportsFvScale: true,
         nnues: new Map(nnues.map((meta) => [meta.id, meta])),
         nnuePaths: new Map(
             nnues.map((meta) => [
@@ -68,6 +69,11 @@ const build = (overrides: Partial<GensfenDraft> = {}, ctx = context()) =>
     buildGensfenValues(draft(overrides), ctx);
 
 describe("教師の生成の専用の欄と実物の引数定義", () => {
+    it("古い版の内部評価では登録した倍率を黙って落とさない", () => {
+        const old = build({}, context({ supportsFvScale: false }));
+        expect(old.problems).toContain("scale_unsupported");
+        expect(old.values.fv_scale).toBeUndefined();
+    });
     it("専用の欄が使う引数は、実物の定義にあり、画面から指定できる", () => {
         expect([...GENSFEN_OWNED_ARGS].filter((id) => !usable.has(id))).toEqual([]);
     });

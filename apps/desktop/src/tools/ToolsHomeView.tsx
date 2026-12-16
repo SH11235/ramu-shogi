@@ -44,10 +44,12 @@ interface ToolsHomeViewProps {
 function StartList({
     tools,
     onOpenTool,
+    loading,
     heading = true,
 }: {
     tools: ToolSummary[];
     onOpenTool: (tool: ToolSummary, screen?: "generic") => void;
+    loading: boolean;
     /** 見出しを出すか (ダイアログでは題が同じ言葉を言うので出さない)。 */
     heading?: boolean;
 }): ReactElement {
@@ -65,6 +67,11 @@ function StartList({
         <section className="flex flex-col">
             {heading && (
                 <h2 className={SECTION_TITLE_CLASS}>{t("desktop.toolsHome.startTitle")}</h2>
+            )}
+            {loading && (
+                <p role="status" className="pt-3 text-sm text-wafuu-sumi-light">
+                    {t("desktop.toolsHome.preparingMessage")}
+                </p>
             )}
             {groups.map((entry) => (
                 <div key={entry.group} className="flex flex-col">
@@ -186,7 +193,11 @@ export function ToolsHomeView({
 
             <div className="mt-1 grid items-start gap-x-10 gap-y-8 lg:grid-cols-[300px_minmax(0,1fr)]">
                 <div className="flex flex-col gap-2 max-lg:hidden">
-                    <StartList tools={toolList.tools} onOpenTool={onOpenTool} />
+                    <StartList
+                        loading={!toolList.settings && !toolList.error}
+                        tools={toolList.tools}
+                        onOpenTool={onOpenTool}
+                    />
                     {toolList.error && (
                         <p role="alert" className="text-xs text-destructive">
                             {t("desktop.toolsHome.loadError", { detail: toolList.error })}
@@ -270,7 +281,12 @@ export function ToolsHomeView({
                 title={t("desktop.toolsHome.startTitle")}
                 className="flex max-h-[calc(100%-32px)] w-[min(480px,calc(100%-24px))] flex-col gap-2 overflow-y-auto"
             >
-                <StartList tools={toolList.tools} onOpenTool={onOpenTool} heading={false} />
+                <StartList
+                    loading={!toolList.settings && !toolList.error}
+                    tools={toolList.tools}
+                    onOpenTool={onOpenTool}
+                    heading={false}
+                />
             </PlainDialog>
         </div>
     );

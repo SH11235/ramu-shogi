@@ -112,7 +112,6 @@ export function JobDetailView({
     const { job, error: loadError } = useJobDetail(jobId);
     const nnues = useNnues();
     const toolList = useToolList();
-    const now = useNow();
     const [description, setDescription] = useState<ToolDescribe | null>(null);
     const [planState, setPlanState] = useState<PlanState>({ status: "loading" });
     const [busy, setBusy] = useState(false);
@@ -120,6 +119,7 @@ export function JobDetailView({
 
     const toolId = job?.tool_id ?? null;
     const kind = job ? jobKind(job) : null;
+    const now = useNow(kind && isActiveKind(kind) ? 1_000 : undefined);
     const settled = kind !== null && !isActiveKind(kind) && kind !== "unknown";
 
     useEffect(() => {
@@ -214,7 +214,7 @@ export function JobDetailView({
         (resumeMode === "flag" || resumeMode === "rerun")
             ? plan.resume.values
             : null;
-    const rerunValues = plan?.rerun.available === true ? plan.rerun.values : null;
+    const rerunValues = description && plan?.rerun.available === true ? plan.rerun.values : null;
     const planned = jobActions(kind, {
         resumable: resumeValues !== null,
         hasOutput: output !== null,
@@ -252,8 +252,17 @@ export function JobDetailView({
         if (planned === null) return;
         onOpenForm({
             toolId: job.tool_id,
-            values: planned,
-            title: job.title,
+            values: resume
+                ? planned
+                : Object.fromEntries(
+                      Object.entries(planned).filter(
+                          ([id]) => !description?.capabilities.resume.args.includes(id),
+                      ),
+                  ),
+            title:
+                !resume && / \(\d{1,2}[/月]\d{1,2}日?,?\s+\d{1,2}:\d{2}\)$/.test(job.title)
+                    ? null
+                    : job.title,
             parentJobId: job.job_id,
             resume,
             unlocks: resume && plan?.resume.unlocks === true,
@@ -334,7 +343,7 @@ export function JobDetailView({
             </header>
 
             {/* 狭い幅では 進み → 操作 → 成果物とログ → 設定 の順に縦へ並べる。 */}
-            <div className="mt-2 flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-x-8">
+            <div className="mt-2 flex flex-col gap-6 lg:grid lg:job-detail-grid lg:items-start lg:gap-x-8">
                 <div className="order-1 flex flex-col gap-4 lg:col-start-1">
                     <JobProgressPanel job={job} kind={kind} />
                     {lockLeft && <GensfenLockNote jobId={jobId} outDir={outDir} />}

@@ -271,7 +271,7 @@ const TOOLS: Record<string, ToolEntry> = {
             ls_bucket_mode: "desktop.toolArgs.bucketModeLabel",
             ls_progress_buckets: "desktop.toolArgs.progressBucketsLabel",
             ls_progress_coeff: "desktop.toolArgs.progressCoeffLabel",
-            engine: "desktop.toolArgs.externalEngineLabel",
+            engine: "desktop.toolsData.engineLabel",
             engine_nodes: "desktop.toolArgs.engineNodesEachLabel",
             usi_options: "desktop.toolArgs.engineUsiOptionsAllLabel",
             engine_timeout: "desktop.toolArgs.engineTimeoutLabel",
@@ -597,7 +597,8 @@ export interface ArgText {
 }
 
 export function argText(toolName: string, arg: ArgSpec): ArgText {
-    const id = TOOLS[toolName]?.args[arg.id];
+    const id =
+        arg.id === "fv_scale" ? "desktop.toolArgs.fvScaleLabel" : TOOLS[toolName]?.args[arg.id];
     if (id) return { label: t(id), help: null, cli: false };
     const cliName = arg.long ? `--${arg.long}` : arg.id;
     return { label: cliName, help: arg.help, cli: true };
@@ -651,7 +652,9 @@ const ARG_UNITS: Record<string, SimpleMessageId> = {
     plies: "desktop.toolsForm.pliesUnit",
 };
 
-export function argUnitLabel(unit: string | null): string | null {
+export function argUnitLabel(unit: string | null, count?: number): string | null {
+    if (count === 1 && unit === "threads") return t("desktop.toolsForm.threadUnit");
+    if (count === 1 && unit === "games") return t("desktop.toolsForm.gameUnit");
     // 評価値は単位を添えずに数だけで読ませる。
     if (!unit || unit === "cp") return null;
     const id = ARG_UNITS[unit];

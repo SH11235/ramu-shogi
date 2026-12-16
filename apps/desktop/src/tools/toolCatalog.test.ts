@@ -1,3 +1,10 @@
+import {
+    activeTranslator,
+    createTranslator,
+    loadCatalog,
+    setActiveTranslator,
+    t,
+} from "@shogi/i18n";
 import { describe, expect, it } from "vitest";
 import type { ToolDescribe } from "./api";
 import { activeArgs, isSupportedArg } from "./formModel";
@@ -74,6 +81,22 @@ describe("文言の表と実物の引数定義", () => {
 });
 
 describe("引数のラベル", () => {
+    it("英語では同時対局数とスレッド数を別々に単複に分ける", async () => {
+        const source = activeTranslator();
+        try {
+            setActiveTranslator(createTranslator("en", await loadCatalog("en")));
+            expect(argUnitLabel("games", 1)).toBe("game");
+            expect(argUnitLabel("threads", 1)).toBe("thread");
+            expect(
+                t("desktop.toolsMatch.cpuSummary", { total: 1, concurrency: 1, threads: 1 }),
+            ).toBe("1 thread (1 game × 1 thread)");
+            expect(
+                t("desktop.toolsMatch.cpuSummary", { total: 2, concurrency: 1, threads: 2 }),
+            ).toBe("2 threads (1 game × 2 threads)");
+        } finally {
+            setActiveTranslator(source);
+        }
+    });
     it("表に無い引数は CLI の名前と help をそのまま出す", () => {
         const arg = { ...argOf("gensfen", "network_delay"), id: "brand_new", long: "brand-new" };
         expect(argText("gensfen", arg)).toEqual({

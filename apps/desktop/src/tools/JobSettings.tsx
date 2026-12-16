@@ -30,7 +30,7 @@ function itemText(
     }
     if (arg?.value.kind === "int" && /^-?\d+$/.test(item)) {
         // 単位を持つ数 (ミリ秒など) は、単位を添えないと別の量に読める。
-        const unit = argUnitLabel(arg.ui.unit);
+        const unit = argUnitLabel(arg.ui.unit, Number(item));
         const figure = formatNumber(Number(item));
         return unit ? `${figure} ${unit}` : figure;
     }
@@ -76,6 +76,14 @@ function ValueView({
             </span>
         );
     }
+    if (arg?.id === "usi_options")
+        return (
+            <span className="flex flex-col wrap-anywhere">
+                {[...items.entries()].map(([index, item]) => (
+                    <span key={index}>{item}</span>
+                ))}
+            </span>
+        );
     const numeric = arg?.value.kind === "int" || arg?.value.kind === "float";
     return (
         <span className={cn("break-words", numeric && "font-mono tabular-nums")}>
@@ -142,6 +150,7 @@ export function JobSettings({
     // 番号つきの USI オプション (評価関数のパスなど) は長いので、要約には出さず「全部の設定」で見せる。
     const entries = Object.entries(values).filter(
         ([id]) =>
+            !description?.capabilities.resume.args.includes(id) &&
             !(labels && id === "engine_labels") &&
             byId.get(id)?.ui.role !== "indexed_usi_option" &&
             byId.get(id)?.ui.role !== "progress_coeff_file",
@@ -156,12 +165,15 @@ export function JobSettings({
                     {shown.map(([id, value]) => {
                         const arg = byId.get(id) ?? null;
                         return (
-                            <div key={id} className="contents">
+                            <div
+                                key={id}
+                                className={id === "usi_options" ? "col-span-2" : "contents"}
+                            >
                                 <ArgName
                                     toolName={toolName}
                                     arg={arg}
                                     fallback={id}
-                                    className="max-w-36 truncate text-xs leading-5 text-wafuu-sumi-light"
+                                    className="max-w-36 wrap-anywhere text-xs leading-5 text-wafuu-sumi-light"
                                 />
                                 <dd className="min-w-0">
                                     <ValueView

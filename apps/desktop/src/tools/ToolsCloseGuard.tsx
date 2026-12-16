@@ -66,10 +66,14 @@ export function ToolsCloseGuard({ overview }: { overview: ToolsOverview }): Reac
         }, RECHECK_DELAY_MS);
     };
 
-    const proceed = () => {
+    const proceed = async (seen: string[] = []) => {
         if (proceeding.current) return;
         proceeding.current = true;
         setBusy(true);
+        if (seen.length)
+            await client.markSeen(seen).catch((failure: unknown) => {
+                console.warn("[tools] failed to mark stopped jobs as seen", failure);
+            });
         client
             .proceedClose()
             .then(
@@ -181,7 +185,9 @@ export function ToolsCloseGuard({ overview }: { overview: ToolsOverview }): Reac
     // 行をまだ読めていないジョブは、止まったと確かめられていないものとして待つ。
     const allStopped =
         phase.step === "stopping" && jobs.length === jobIds.length && remaining.length === 0;
-    const proceedWhenStopped = useEffectEvent(proceed);
+    const proceedWhenStopped = useEffectEvent(() => {
+        void proceed(jobIds);
+    });
     useEffect(() => {
         // settledStops は、止める依頼が済むたびに確かめ直すために依存に入れる。
         void settledStops;
@@ -190,10 +196,11 @@ export function ToolsCloseGuard({ overview }: { overview: ToolsOverview }): Reac
 
     if (phase.step === "idle") return null;
 
-    const choose = (choice: CloseChoice) => {
+    const choose = async (choice: CloseChoice) => {
         if (phase.step !== "asking") return;
         if (remember) {
-            client
+            setBusy(true);
+            await client
                 .getSettings()
                 .then((settings) =>
                     client.setSettings({ ...settings, on_close: rememberedSetting(choice) }),
@@ -203,14 +210,16 @@ export function ToolsCloseGuard({ overview }: { overview: ToolsOverview }): Reac
                 });
         }
         if (choice === "keep_running") {
-            proceed();
+            void proceed();
             return;
         }
+        setBusy(false);
         setPhase({ step: "stopping", jobIds: phase.jobIds });
         stopAll("graceful", phase.jobIds);
     };
 
     const cancel = () => {
+        if (busy) return;
         cancelRecheck();
         setPhase({ step: "idle" });
     };
@@ -268,7 +277,7 @@ export function ToolsCloseGuard({ overview }: { overview: ToolsOverview }): Reac
                     </p>
                 )}
                 <AlertDialogFooter>
-                    <Button variant="outline" onClick={cancel}>
+                    <Button variant="outline" disabled={busy} onClick={cancel}>
                         {t("desktop.toolsClose.cancelButton")}
                     </Button>
                     {phase.step === "stopping" && canRetryStop && (

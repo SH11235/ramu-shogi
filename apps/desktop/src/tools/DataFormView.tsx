@@ -51,7 +51,7 @@ const EVALUATOR_PROBLEMS: Partial<Record<DataProblemCode, SimpleMessageId>> = {
     nnue_settings: "desktop.toolsMatch.nnueSettingsProblem",
     coeff_missing: "desktop.toolsMatch.coeffMissingProblem",
     engine_options_invalid: "desktop.toolsMatch.optionInvalidProblem",
-    depth_invalid: "desktop.toolsData.depthInvalidProblem",
+    scale_unsupported: "desktop.toolsData.scaleUnsupportedProblem",
 };
 
 const UNFILLED: ReadonlySet<DataProblemCode> = new Set([
@@ -236,6 +236,7 @@ export function DataFormView({
                   nnues: new Map(nnues.map((meta) => [meta.id, meta])),
                   ...resources,
                   extraArgs: loaded.groups.extra,
+                  supportsFvScale: allArgs.some((arg) => arg.id === "fv_scale"),
               })
             : { values: {}, problems: [], nnueIds: [] };
     const resourceError =
@@ -246,7 +247,9 @@ export function DataFormView({
         (usesNnue && !nnueList.ready);
     const blocking = built.problems.filter((code) => code !== "loading");
     // まだ入れていないだけの項目は、赤い字にせず「必須」の欄と主ボタンの隣の 1 行で促す。
-    const mistakes = blocking.filter((code) => !UNFILLED.has(code));
+    const mistakes = blocking.filter(
+        (code) => !UNFILLED.has(code) && (code !== "depth_invalid" || draft?.depth.trim() !== ""),
+    );
 
     const defaultTitle = t("desktop.toolsForm.defaultTitleValue", {
         tool: displayName,
@@ -502,7 +505,13 @@ export function DataFormView({
 
     const evaluatorErrors = [
         ...problemTexts(mistakes, EVALUATOR_PROBLEMS),
-        ...argErrors(["nnue", "ls_bucket_mode", "ls_progress_buckets", "ls_progress_coeff"]),
+        ...argErrors([
+            "nnue",
+            "fv_scale",
+            "ls_bucket_mode",
+            "ls_progress_buckets",
+            "ls_progress_coeff",
+        ]),
     ];
     const methodOptions: { value: RescoreMethod; label: string }[] = [
         { value: "static", label: t("desktop.toolsData.staticMethodButton") },
@@ -578,7 +587,11 @@ export function DataFormView({
                     argId="search_depth"
                     label={t("desktop.toolArgs.searchDepthLabel")}
                     explicit={draft.depth !== ""}
-                    errors={argErrors(["search_depth"])}
+                    errors={
+                        mistakes.includes("depth_invalid")
+                            ? [t("desktop.toolsData.depthInvalidProblem")]
+                            : argErrors(["search_depth"])
+                    }
                 >
                     <NumberField
                         label={t("desktop.toolArgs.searchDepthLabel")}
@@ -619,6 +632,7 @@ export function DataFormView({
     const outputLabel = outputArg ? argLabel(toolName, outputArg) : "";
     const outputSkipped = output.skippedBy !== undefined && built.values[output.skippedBy] === true;
     const skippedByArg = allArgs.find((arg) => arg.id === output.skippedBy);
+    const outputErrors = [...problemTexts(mistakes, OUTPUT_PROBLEMS), ...argErrors([output.arg])];
     const outputNote = OUTPUT_NOTES[toolName];
     const outputPlaceholder = OUTPUT_PLACEHOLDERS[toolName];
     const outputSection = (
@@ -627,19 +641,21 @@ export function DataFormView({
                 argId={output.arg}
                 label={outputLabel}
                 explicit={draft.output !== "" && !outputSkipped}
-                errors={[...problemTexts(mistakes, OUTPUT_PROBLEMS), ...argErrors([output.arg])]}
+                errors={outputErrors}
                 note={
-                    outputSkipped && skippedByArg
-                        ? t("desktop.toolsForm.conflictReason", {
-                              other: argLabel(toolName, skippedByArg),
-                          })
-                        : stored.avoidOutput !== null
-                          ? t("desktop.toolsData.rerunOutputNote")
-                          : outputNote
-                            ? t(outputNote)
-                            : stored.outputAuto && output.suggest && suggestion !== null
-                              ? t("desktop.toolsData.outputSuggestedNote")
-                              : undefined
+                    outputErrors.length
+                        ? undefined
+                        : outputSkipped && skippedByArg
+                          ? t("desktop.toolsForm.conflictReason", {
+                                other: argLabel(toolName, skippedByArg),
+                            })
+                          : output.skipsExisting && stored.outputAuto && stored.avoidOutput !== null
+                            ? t("desktop.toolsData.rerunOutputNote")
+                            : outputNote
+                              ? t(outputNote)
+                              : stored.outputAuto && output.suggest && suggestion !== null
+                                ? t("desktop.toolsData.outputSuggestedNote")
+                                : undefined
                 }
             >
                 <PathInput
@@ -683,7 +699,11 @@ export function DataFormView({
     );
 
     const notices = [
-        ...(mistakes.length > 0 ? [t("desktop.toolsData.problemsMessage")] : []),
+        ...(mistakes.includes("scale_unsupported")
+            ? [t("desktop.toolsData.scaleUnsupportedProblem")]
+            : mistakes.length > 0
+              ? [t("desktop.toolsData.problemsMessage")]
+              : []),
         ...(resourceError !== undefined
             ? [t("desktop.toolsEvaluator.resourceError", { detail: resourceError })]
             : []),

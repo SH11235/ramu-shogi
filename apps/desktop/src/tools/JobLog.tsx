@@ -128,7 +128,7 @@ export function JobLog({
                                 BOTTOM_SLACK_PX;
                             if (atBottom !== following) setFollowing(atBottom);
                         }}
-                        className="max-h-96 overflow-auto whitespace-pre font-mono text-xs leading-normal text-wafuu-sumi"
+                        className="max-h-96 overflow-auto whitespace-pre-wrap wrap-anywhere font-mono text-xs leading-normal text-wafuu-sumi"
                     >
                         {state.text}
                     </pre>

@@ -31,6 +31,7 @@ const nnues = [plain, kingrank, progress];
 
 function context(tool: string, overrides: Partial<DataContext> = {}): DataContext {
     return {
+        supportsFvScale: false,
         nnues: new Map(nnues.map((meta) => [meta.id, meta])),
         nnuePaths: new Map(
             nnues.map((meta) => [
@@ -63,6 +64,29 @@ const build = (tool: string, overrides: Partial<DataDraft>, ctx = context(tool))
     buildDataValues(DATA_TOOLS[tool], draft(overrides), ctx);
 
 describe("教師データの加工の表と実物の引数定義", () => {
+    it.each(["rescore_psv", "preprocess_psv"])(
+        "%s の内部評価は対応版だけに登録した FV_SCALE を渡す",
+        (tool) => {
+            const input = { files: ["/in.psv"], output: "/out", nnueId: "plain" };
+            for (const fvScale of [0, 14, 32]) {
+                const models = new Map([["plain", { ...plain, fvScale }]]);
+                const current = build(
+                    tool,
+                    input,
+                    context(tool, { nnues: models, supportsFvScale: true }),
+                );
+                expect(current.values.fv_scale).toBe(String(fvScale));
+                const old = build(
+                    tool,
+                    input,
+                    context(tool, { nnues: models, supportsFvScale: false }),
+                );
+                expect(old.values.fv_scale).toBeUndefined();
+                expect(old.problems.includes("scale_unsupported")).toBe(fvScale !== 0);
+            }
+        },
+    );
+
     it("教師データの加工の 9 ツールを持つ", () => {
         expect(TOOLS.sort()).toEqual(
             [
@@ -82,7 +106,11 @@ describe("教師データの加工の表と実物の引数定義", () => {
     it.each(TOOLS)("%s: 専用の欄が使う引数は、実物の定義にあり、画面から指定できる", (tool) => {
         const spec = DATA_TOOLS[tool];
         const usable = new Set(activeArgs(descriptions[tool]).map((arg) => arg.id));
-        const ids = [...dataOwnedArgs(spec), ...spec.settings, ...spec.outputExtras];
+        const ids = [
+            ...dataOwnedArgs(spec, descriptions[tool]),
+            ...spec.settings,
+            ...spec.outputExtras,
+        ];
         if (spec.input.kind === "list_or_dir") {
             ids.push(spec.input.patternArg);
             if (spec.input.recursiveArg) ids.push(spec.input.recursiveArg);
@@ -95,7 +123,7 @@ describe("教師データの加工の表と実物の引数定義", () => {
         const spec = DATA_TOOLS[tool];
         const groups = dataArgGroups(descriptions[tool], spec);
         const covered = new Set([
-            ...dataOwnedArgs(spec),
+            ...dataOwnedArgs(spec, descriptions[tool]),
             ...[groups.settings, groups.outputExtras, groups.dirOnly, groups.advanced].flatMap(
                 (args) => args.map((arg) => arg.id),
             ),
@@ -504,7 +532,7 @@ describe("dataDraftFromValues", () => {
         ).toEqual([]);
     });
 
-    it("済んだ分を飛ばさないツールのもう一度実行は、前の出力先を保つ", () => {
+    it("上書きできるツールも別の名前を提案し、元の名前は手入力できる", () => {
         const restored = dataDraftFromValues(
             DATA_TOOLS.shuffle_psv,
             { input: "/d/a.psv", output: "/d/o.psv" },
@@ -512,10 +540,13 @@ describe("dataDraftFromValues", () => {
             { rerun: true },
         );
         expect(restored).toMatchObject({
-            output: "/d/o.psv",
-            outputAuto: false,
-            avoidOutput: null,
+            output: "",
+            outputAuto: true,
+            avoidOutput: "/d/o.psv",
         });
+        if (!restored) throw new Error("draft is missing");
+        expect(suggestOutput(DATA_TOOLS.shuffle_psv, restored)).toBe("/d/a-shuffled.psv");
+        expect(build("shuffle_psv", { ...restored, output: "/d/o.psv" }).problems).toEqual([]);
     });
 
     it("この画面で表せない指定は null にする", () => {

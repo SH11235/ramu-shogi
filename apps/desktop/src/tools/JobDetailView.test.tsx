@@ -17,7 +17,7 @@ import { createTestRuntime, testArg, testDescription, testJob } from "./testSupp
 const resumeFlag = testArg("resume", { value: { kind: "flag", min_values: 0, max_values: 0 } });
 const description = testDescription("gensfen", [resumeFlag, testArg("games")], ["resume"]);
 
-function setup(job: Partial<JobDetail>, plan?: () => Promise<RestartPlan>) {
+function setup(job: Partial<JobDetail>, plan?: () => Promise<RestartPlan>, now?: () => Date) {
     const test = createTestRuntime({
         descriptions: { gensfen: description, tournament: testDescription("tournament", []) },
         jobs: [
@@ -36,6 +36,7 @@ function setup(job: Partial<JobDetail>, plan?: () => Promise<RestartPlan>) {
         ],
     });
     if (plan) test.runtime.client.restartPlan = plan;
+    if (now) test.runtime.now = now;
     const onOpenForm = vi.fn<(request: ToolFormRequest) => void>();
     render(
         <StrictMode>
@@ -110,6 +111,92 @@ const flush = () => act(async () => {});
 const interrupted = { state: "interrupted", resumable: true } as const;
 
 describe("JobDetailView の続きから・もう一度", () => {
+    it("実行中は毎秒経過を更新し、右列が長くても進みの行は内容の高さにする", async () => {
+        vi.useFakeTimers();
+        try {
+            const start = Date.now();
+            setup(
+                { state: "running", started_at: new Date(start).toISOString() },
+                undefined,
+                () => new Date(),
+            );
+            await flush();
+            await act(async () => vi.advanceTimersByTimeAsync(1000));
+            expect(screen.getByText("経過 1 秒")).toBeTruthy();
+            expect(
+                document
+                    .querySelector("aside")
+                    ?.parentElement?.classList.contains("lg:job-detail-grid"),
+            ).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it.each([
+        ["教師局面の生成 (12/16 23:40)", null],
+        ["生成 (12/16\u200923:40)", null],
+        ["手入力", "手入力"],
+    ])("再実行で続きの引数を外し、自動の題だけ作り直す %s", async (title, expected) => {
+        const { onOpenForm } = setup({
+            ...interrupted,
+            title,
+            progress: {
+                completed: 100,
+                total: 200,
+                skipped: 0,
+                unit: "games",
+                rate: 1,
+                eta_secs: null,
+            },
+            request: fakeRequest({ values: { games: "5", resume: true } }),
+            status: toolStatus({ positions_written: 160 }),
+        });
+        await flush();
+        expect(screen.queryByText("resume")).toBeNull();
+        expect(screen.getByText("この回で書いた局面")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "最初からもう一度" }));
+        expect(onOpenForm).toHaveBeenCalledWith(
+            expect.objectContaining({ title: expected, values: { games: "5" }, resume: false }),
+        );
+    });
+
+    it("同梱エンジンの設定名を省略せず、USI オプションを一つずつ全幅に並べる", async () => {
+        renderJob({
+            descriptions: {
+                rescore_psv: testDescription("rescore_psv", [
+                    testArg("engine", { ui: { role: "engine_executable" } }),
+                    testArg("usi_options"),
+                ]),
+            },
+            job: {
+                tool_name: "rescore_psv",
+                tool_id: "bundled:rescore_psv",
+                request: fakeRequest({
+                    values: {
+                        engine: "engine:bundled",
+                        usi_options: ["LS_PROGRESS_BUCKETS=8", "FV_SCALE=14"],
+                    },
+                }),
+            },
+        });
+        await flush();
+        expect(screen.getByText("エンジン").classList.contains("truncate")).toBe(false);
+        expect(screen.getByText("同梱のエンジン")).toBeTruthy();
+        expect(screen.getByText("LS_PROGRESS_BUCKETS=8").closest(".col-span-2")).toBeTruthy();
+        expect(screen.getByText("FV_SCALE=14")).toBeTruthy();
+    });
+
+    it("停止が済んだら強制停止の確認を閉じる", async () => {
+        const { fake } = setup({ state: "stopping" });
+        await flush();
+        fireEvent.click(screen.getByRole("button", { name: "強制停止" }));
+        expect(screen.getByRole("alertdialog")).toBeTruthy();
+        await act(async () => fake.advance(1));
+        await flush();
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
     it("再開の計画が届くまでは「続きから実行」を出さず、「もう一度」も押せない", async () => {
         const { onOpenForm } = setup(interrupted, () => new Promise(() => {}));
         await flush();
@@ -189,7 +276,7 @@ describe("JobDetailView の場所を開く", () => {
             fake.notifyUpdated("job");
         });
         await flush();
-        expect(screen.getByText("boom")).toBeTruthy();
+        expect(screen.getByText("boom").classList.contains("whitespace-pre-wrap")).toBe(true);
     });
 });
 

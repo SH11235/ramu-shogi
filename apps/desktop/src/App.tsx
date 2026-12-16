@@ -469,41 +469,43 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
                     )}
                     <LanguageSwitcher confirmLeave={hasLocalRecord} />
                 </div>
-                {awayJobs.count > 0 && (
-                    <ToolsNotice
-                        text={t("desktop.toolsHome.unseenMessage", {
-                            count: awayJobs.count,
-                            breakdown: settledBreakdown(awayJobs),
-                        })}
-                        confirmLeave={isInLocalMatch}
-                        onView={() => handleOpenTools({ mode: "tools" })}
-                        onDismiss={() => tools?.acknowledgeAway()}
-                    />
-                )}
-                {endedJobs.length > 0 && (
-                    <ToolsNotice
-                        text={
-                            endedOne
-                                ? t("desktop.toolsHome.endedOneMessage", {
-                                      title: endedOne.title,
-                                      state: t(jobKindView(jobKind(endedOne)).label),
-                                  })
-                                : t("desktop.toolsHome.endedManyMessage", {
-                                      count: endedSummary.count,
-                                      breakdown: settledBreakdown(endedSummary),
-                                  })
-                        }
-                        confirmLeave={isInLocalMatch}
-                        onView={() =>
-                            handleOpenTools(
+                <div className="pointer-events-none fixed inset-x-0 top-4 z-notice mx-auto flex max-w-2xl flex-col gap-2">
+                    {awayJobs.count > 0 && (
+                        <ToolsNotice
+                            text={t("desktop.toolsHome.unseenMessage", {
+                                count: awayJobs.count,
+                                breakdown: settledBreakdown(awayJobs),
+                            })}
+                            confirmLeave={isInLocalMatch}
+                            onView={() => handleOpenTools({ mode: "tools" })}
+                            onDismiss={() => tools?.acknowledgeAway()}
+                        />
+                    )}
+                    {endedJobs.length > 0 && (
+                        <ToolsNotice
+                            text={
                                 endedOne
-                                    ? { mode: "tool-job", jobId: endedOne.job_id }
-                                    : { mode: "tools" },
-                            )
-                        }
-                        onDismiss={() => tools?.markSeen(endedJobs.map((job) => job.job_id))}
-                    />
-                )}
+                                    ? t("desktop.toolsHome.endedOneMessage", {
+                                          title: endedOne.title,
+                                          state: t(jobKindView(jobKind(endedOne)).label),
+                                      })
+                                    : t("desktop.toolsHome.endedManyMessage", {
+                                          count: endedSummary.count,
+                                          breakdown: settledBreakdown(endedSummary),
+                                      })
+                            }
+                            confirmLeave={isInLocalMatch}
+                            onView={() =>
+                                handleOpenTools(
+                                    endedOne
+                                        ? { mode: "tool-job", jobId: endedOne.job_id }
+                                        : { mode: "tools" },
+                                )
+                            }
+                            onDismiss={() => tools?.markSeen(endedJobs.map((job) => job.job_id))}
+                        />
+                    )}
+                </div>
                 <ShogiMatch
                     onPlayPhaseChange={(phase) => {
                         setIsInLocalMatch(phase === "playing" || phase === "paused");
@@ -626,7 +628,7 @@ function ToolsNotice({
     return (
         <div
             role="status"
-            className="mx-1 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-wafuu-washi-warm px-3.5 py-1.5 text-sm text-wafuu-sumi"
+            className="pointer-events-auto mx-1 flex shadow-panel flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-wafuu-washi-warm px-3.5 py-1.5 text-sm text-wafuu-sumi"
         >
             <span
                 aria-hidden="true"

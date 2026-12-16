@@ -36,6 +36,44 @@ function Probe({ onOverview }: { onOverview?: (overview: ToolsOverview) => void 
 }
 
 describe("開いている間に終わったジョブの知らせ", () => {
+    it("詳細で見た後に古い未読の情報が届いても印を戻さない", async () => {
+        const test = createTestRuntime({
+            descriptions: {},
+            jobs: [
+                {
+                    detail: testJob({
+                        job_id: "a",
+                        state: "finished",
+                        outcome: "completed",
+                        seen: false,
+                    }),
+                    stdout: "",
+                    stderr: "",
+                    speed: 0,
+                },
+            ],
+        });
+        let overview: ToolsOverview | undefined;
+        render(
+            <ToolsRuntimeProvider value={test.runtime}>
+                <Probe
+                    onOverview={(value) => {
+                        overview = value;
+                    }}
+                />
+            </ToolsRuntimeProvider>,
+        );
+        await act(async () => {});
+        await act(async () => overview?.markSeen(["a"]));
+        await act(async () => {
+            const job = test.fake.job("a");
+            if (job) job.detail.seen = false;
+            overview?.refresh();
+            test.fake.notifyUpdated("a");
+        });
+        expect(overview?.jobs[0].seen).toBe(true);
+    });
+
     it("動いていたジョブが終わったときに、1 回だけ知らせる", async () => {
         const test = createTestRuntime({
             descriptions: { shuffle_psv: testDescription("shuffle_psv", []) },

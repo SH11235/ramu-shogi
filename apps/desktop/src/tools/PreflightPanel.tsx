@@ -133,7 +133,7 @@ function PlanView({
 }): ReactElement {
     // 評価関数のファイルは呼び名で出す。進みの係数のファイルは、評価関数に付くものなので行にしない。
     const inputs: { input: PlanInput; name: string | null }[] = [];
-    for (const input of plan.inputs) {
+    for (const input of new Map(plan.inputs.map((input) => [input.path, input])).values()) {
         const name = nnueDisplayText(input.path, nnueNames);
         if (name === null || /\.nnue$/.test(input.path)) inputs.push({ input, name });
     }
@@ -360,7 +360,7 @@ export function PreflightPanel({
     const conflicts = response?.conflicts ?? [];
     const showErrors = !pristine && errors.length > 0;
     const deferred = result?.deferred_checks ?? [];
-    const plan = result?.plan ?? null;
+    const plan = result?.ok ? result.plan : null;
     // 直す所を上の赤い文が言っているときは、ボタンの下に同じ理由を重ねない。
     const hint = block === "errors" && notices.length > 0 ? null : runBlockHint(block);
     const command = (response?.argv ?? []).join(" ");

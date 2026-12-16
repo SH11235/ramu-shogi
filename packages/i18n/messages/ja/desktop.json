@@ -627,7 +627,7 @@
     "toolsMatch.gamesSummary": "合計 {games} 局 (先後を入れ替えて対局)",
     "toolsMatch.sprtGamesSummary": "最大 {games} 局 (SPRT が決着したら終了)",
     "toolsMatch.summaryCpuLabel": "使う CPU",
-    "toolsMatch.cpuSummary": "{total} スレッド ({concurrency} 局 × {threads} スレッド)",
+    "toolsMatch.cpuSummary": "{total, number} スレッド ({concurrency, number} 局 × {threads, number} スレッド)",
     "toolsMatchResult.title": "結果",
     "toolsMatchResult.refreshButton": "集計し直す",
     "toolsMatchResult.playerColumn": "対局者",
@@ -847,7 +847,7 @@
     "toolsPhase.loadNnueLabel": "評価関数の読み込み中",
     "toolsPhase.processLabel": "置き換え中",
     "toolsData.outputSameAsPreviousProblem": "前の実行と同じ出力先には実行できません。済んだファイルが飛ばされ、付け直されないためです。別の出力先にしてください。",
-    "toolsData.rescoreResumeMessage": "前回と同じ評価の条件で、まだ済んでいないファイルから続けます。条件は変えられません。",
+    "toolsData.rescoreResumeMessage": "前回と同じ評価の条件で、まだ済んでいないファイルから続けます。条件は変えられません。書きかけのファイルは最初からやり直します。",
     "toolsData.rerunOutputNote": "前の実行とは別の出力先を入れてあります (同じ出力先だと、済んだファイルが飛ばされます)。",
     "toolsData.engineMethodNote": "USI エンジンを起動して、1 局面ずつ探索させます。",
     "toolsData.directMethodNote": "エンジンを起動せず、選んだ評価関数でツールが直接評価します。",
@@ -866,7 +866,7 @@
     "toolsMatchResult.withinErrorSentence": "{first} と {second} の差は、誤差の範囲です。",
     "toolsMatchResult.strongerSentence": "{stronger} は {weaker} より強い (差は誤差の範囲の外)。",
     "toolsMatchResult.liveNote": "先後を入れ替えた 2 局がそろった分の数です。Elo の差は、終わってから集計します。",
-    "toolsMetric.positionsWrittenLabel": "書いた局面",
+    "toolsMetric.positionsWrittenLabel": "この回で書いた局面",
     "toolsMetric.outputRecordsLabel": "残した局面",
     "toolsMetric.invalidRecordsLabel": "正しくない局面",
     "toolsMetric.filesFinishedLabel": "済んだファイル",
@@ -985,5 +985,9 @@
     "toolsJob.logNoneMessage": "出力はありませんでした。",
     "toolsPreflight.emptyErrorsMessage": "エラーを直すと、読むもの・書くものがここに出ます。",
     "toolsGensfen.lockJobMessage": "同じ出力先で動いている生成がほかに無いことを確かめてから、出力先のフォルダの「.gensfen.lock」(隠しファイル) を削除し、もう一度実行してください。",
-    "toolsJob.leftoverPidsValue": "PID {pids}"
+    "toolsJob.leftoverPidsValue": "PID {pids}",
+    "toolsHome.preparingMessage": "ツールを準備しています。",
+    "toolsData.scaleUnsupportedProblem": "このツールでは登録した FV_SCALE を指定できません。対応する版を使ってください。",
+    "toolsForm.gameUnit": "局",
+    "toolsForm.threadUnit": "スレッド"
 }

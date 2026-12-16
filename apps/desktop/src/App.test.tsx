@@ -2,6 +2,34 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import type { ReactNode } from "react";
 import { expect, it, vi } from "vitest";
 import App from "./App";
+import { createTestRuntime, testJob } from "./tools/testSupport";
+
+it("終了の知らせを盤の配置から外し、一覧を読む間は準備中と示す", async () => {
+    const { runtime } = createTestRuntime({
+        descriptions: {},
+        jobs: [
+            {
+                detail: testJob({
+                    job_id: "done",
+                    state: "finished",
+                    outcome: "completed",
+                    seen: false,
+                }),
+                stdout: "",
+                stderr: "",
+                speed: 0,
+            },
+        ],
+    });
+    runtime.client.listTools = () => new Promise(() => {});
+    render(<App toolsRuntime={runtime} />);
+    expect(
+        (await screen.findByText(/アプリを閉じている間/)).closest(".fixed.z-notice"),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "ツール" }));
+    expect(await screen.findByText("ツールを準備しています。")).toBeTruthy();
+});
+
 import { RshogiViewerListView } from "./components/rshogi-viewer/RshogiViewerListView";
 
 vi.hoisted(() => vi.stubEnv("VITE_RSHOGI_API_BASE", ""));

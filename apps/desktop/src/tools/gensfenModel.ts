@@ -121,6 +121,7 @@ export function gensfenExtraArgs(description: ToolDescribe, backend: GensfenBack
 export type GensfenProblemCode =
     | "nnue_unselected"
     | "nnue_missing"
+    | "scale_unsupported"
     | "nnue_settings"
     | "coeff_missing"
     | "engine_options_invalid"
@@ -131,6 +132,7 @@ export type GensfenProblemCode =
     | "loading";
 
 export interface GensfenContext {
+    supportsFvScale: boolean;
     nnues: ReadonlyMap<string, NnueMeta>;
     nnuePaths: ReadonlyMap<string, NnuePaths>;
     engineOptions: ReadonlyMap<string, SavedEngineOptions>;
@@ -167,7 +169,12 @@ export function buildGensfenValues(draft: GensfenDraft, context: GensfenContext)
         const resolved = resolveNnue(draft, context);
         if (typeof resolved === "string") problems.push(resolved);
         else {
-            const built = nativeNnueValues(resolved.meta, resolved.paths, GENSFEN_NNUE_ARGS);
+            const built = nativeNnueValues(
+                resolved.meta,
+                resolved.paths,
+                GENSFEN_NNUE_ARGS,
+                context.supportsFvScale,
+            );
             Object.assign(values, built.values);
             if (built.problem) problems.push(built.problem);
             nnueIds.push(resolved.meta.id);

@@ -44,7 +44,7 @@ import {
 import { NumberField } from "./NumberField";
 import { nnueNamesOf } from "./nnueNames";
 import { ToolForm } from "./ToolForm";
-import { toolDisplayName } from "./toolCatalog";
+import { argUnitLabel, toolDisplayName } from "./toolCatalog";
 import { engineChoiceLabel, useEngineChoices } from "./useEngineChoices";
 import { useEvaluatorResources } from "./useEvaluatorResources";
 import { useJobLauncher } from "./useJobLauncher";
@@ -244,7 +244,14 @@ export function MatchFormView({
             ? childPath(loaded.outBase, runFolderName(now(), labels))
             : null;
     const draft: MatchDraft | null = loaded
-        ? { ...loaded.draft, players, outDir: suggestedOut ?? loaded.draft.outDir }
+        ? {
+              ...loaded.draft,
+              players,
+              outDir:
+                  suggestedOut && suggestedOut === initialValues.out_dir
+                      ? `${suggestedOut}-2`
+                      : (suggestedOut ?? loaded.draft.outDir),
+          }
         : null;
 
     const { nnuePaths, engineOptions, nnueErrors, engineErrors, retry } = useEvaluatorResources(
@@ -418,6 +425,22 @@ export function MatchFormView({
                               })}
                 </span>
             </dd>
+            {built.nnueIds.length > 0 && (
+                <>
+                    <dt className="text-xs leading-5 text-wafuu-sumi-light">
+                        {t("desktop.toolArgs.nnueLabel")}
+                    </dt>
+                    <dd className="wrap-anywhere">
+                        {built.nnueIds
+                            .map(
+                                (id) =>
+                                    nnueById.get(id)?.displayName ??
+                                    t("desktop.toolsMatch.nnueMissingOption"),
+                            )
+                            .join(t("desktop.toolsFormat.listSeparator"))}
+                    </dd>
+                </>
+            )}
             {Number.isInteger(concurrency) && Number.isInteger(threads) && (
                 <>
                     <dt className="text-xs leading-5 text-wafuu-sumi-light">
@@ -425,7 +448,7 @@ export function MatchFormView({
                     </dt>
                     <dd>
                         {t("desktop.toolsMatch.cpuSummary", {
-                            total: formatNumber(concurrency * threads),
+                            total: concurrency * threads,
                             concurrency,
                             threads,
                         })}
@@ -687,7 +710,7 @@ export function MatchFormView({
                                 value={draft.concurrency}
                                 label={t("desktop.toolArgs.concurrencyLabel")}
                                 placeholder={defaultPlaceholder(allArgs, "concurrency")}
-                                unit={t("desktop.toolsForm.gamesUnit")}
+                                unit={argUnitLabel("games", concurrency) ?? undefined}
                                 onChange={(value) => change({ concurrency: value })}
                             />
                         </FieldRow>
@@ -701,7 +724,7 @@ export function MatchFormView({
                             value={draft.threads}
                             label={t("desktop.toolArgs.threadsLabel")}
                             placeholder={defaultPlaceholder(allArgs, "threads")}
-                            unit={t("desktop.toolsForm.threadsUnit")}
+                            unit={argUnitLabel("threads", threads) ?? undefined}
                             onChange={(value) => change({ threads: value })}
                         />
                         <Figure

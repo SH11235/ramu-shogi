@@ -48,6 +48,10 @@ function upsert(jobs: JobSummary[], job: JobSummary): JobSummary[] {
     return jobs.map((current, i) => (i === index ? job : current));
 }
 
+function withSeen(job: JobSummary, seen: ReadonlySet<string>): JobSummary {
+    return seen.has(job.job_id) ? { ...job, seen: true } : job;
+}
+
 function isUnseenSettled(job: JobSummary): boolean {
     return !job.seen && isSettledKind(jobKind(job));
 }
@@ -60,6 +64,7 @@ export function useToolsOverview(): ToolsOverview {
     const { client, host } = useToolsRuntime();
     const [state, setState] = useState<OverviewState>(INITIAL);
     const reload = useRef<() => void>(() => {});
+    const seen = useRef(new Set<string>());
     // 動いていると知っているジョブ。ここから終わった状態へ変わったときに、1 回だけ知らせる。
     const running = useRef(new Set<string>());
 
@@ -81,7 +86,10 @@ export function useToolsOverview(): ToolsOverview {
                         ...listed,
                         jobs: listed.jobs.map((job) => {
                             const known = fresh.get(job.job_id);
-                            return known && known.at > startedAt ? known.job : job;
+                            return withSeen(
+                                known && known.at > startedAt ? known.job : job,
+                                seen.current,
+                            );
                         }),
                     };
                     for (const job of page.jobs) {
@@ -115,18 +123,20 @@ export function useToolsOverview(): ToolsOverview {
             const requestedAt = ++clock;
             latestGet.set(jobId, requestedAt);
             client.getJob(jobId).then(
-                (job) => {
+                (detail) => {
+                    const job = withSeen(detail, seen.current);
                     if (!current || latestGet.get(jobId) !== requestedAt) return;
                     fresh.set(jobId, { at: ++clock, job });
                     const kind = jobKind(job);
                     let ended = false;
                     if (isActiveKind(kind)) running.current.add(jobId);
                     else if (running.current.delete(jobId) && isSettledKind(kind)) {
-                        ended = true;
-                        host.notify({
-                            title: job.title,
-                            body: t(jobKindView(kind).label),
-                        });
+                        ended = !job.seen;
+                        if (ended)
+                            host.notify({
+                                title: job.title,
+                                body: t(jobKindView(kind).label),
+                            });
                     }
                     setState((previous) => ({
                         ...previous,
@@ -162,18 +172,20 @@ export function useToolsOverview(): ToolsOverview {
             const last = state.jobs.at(-1);
             if (!last || !state.hasMore) return;
             client.listJobs(PAGE_SIZE, last.job_id).then(
-                (page) =>
+                (page) => {
+                    const jobs = page.jobs.map((job) => withSeen(job, seen.current));
                     setState((previous) => ({
                         ...previous,
                         jobs: [
                             ...previous.jobs,
-                            ...page.jobs.filter(
+                            ...jobs.filter(
                                 (job) =>
                                     !previous.jobs.some((known) => known.job_id === job.job_id),
                             ),
                         ],
                         hasMore: page.has_more,
-                    })),
+                    }));
+                },
                 (error: unknown) =>
                     setState((previous) => ({ ...previous, error: errorText(error) })),
             );
@@ -181,11 +193,13 @@ export function useToolsOverview(): ToolsOverview {
         markSeen: (jobIds) => {
             if (jobIds.length === 0) return;
             const ids = new Set(jobIds);
+            for (const id of ids) seen.current.add(id);
             setState((previous) => ({
                 ...previous,
                 jobs: previous.jobs.map((job) =>
                     ids.has(job.job_id) ? { ...job, seen: true } : job,
                 ),
+                awayJobs: previous.awayJobs.filter((job) => !ids.has(job.job_id)),
                 endedJobs: previous.endedJobs.filter((job) => !ids.has(job.job_id)),
             }));
             client.markSeen(jobIds).catch((error: unknown) => {

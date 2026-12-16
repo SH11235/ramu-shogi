@@ -627,7 +627,7 @@
     "toolsMatch.gamesSummary": "共 {games} 局 (交換先後手)",
     "toolsMatch.sprtGamesSummary": "最多 {games} 局 (SPRT 得出結論即結束)",
     "toolsMatch.summaryCpuLabel": "占用 CPU",
-    "toolsMatch.cpuSummary": "{total} 執行緒 ({concurrency} 局 × {threads} 執行緒)",
+    "toolsMatch.cpuSummary": "{total, number} 執行緒 ({concurrency, number} 局 × {threads, number} 執行緒)",
     "toolsMatchResult.title": "結果",
     "toolsMatchResult.refreshButton": "重新統計",
     "toolsMatchResult.playerColumn": "對局者",
@@ -847,7 +847,7 @@
     "toolsPhase.loadNnueLabel": "正在載入評估函數",
     "toolsPhase.processLabel": "正在替換",
     "toolsData.outputSameAsPreviousProblem": "不能輸出到與上次相同的位置：已完成的檔案會被略過而不會重新評估。請改用其他輸出位置。",
-    "toolsData.rescoreResumeMessage": "以與上次相同的評估條件，從尚未完成的檔案繼續。條件不可更改。",
+    "toolsData.rescoreResumeMessage": "以與上次相同的評估條件，從尚未完成的檔案繼續。條件不可更改。未寫完的檔案將從頭開始處理。",
     "toolsData.rerunOutputNote": "已填入與上次不同的輸出位置 (相同位置會略過已完成的檔案)。",
     "toolsData.engineMethodNote": "啟動 USI 引擎,逐個局面進行搜尋。",
     "toolsData.directMethodNote": "不啟動引擎,由工具以所選評估函數直接評估。",
@@ -866,7 +866,7 @@
     "toolsMatchResult.withinErrorSentence": "{first} 與 {second} 的差距在誤差範圍內。",
     "toolsMatchResult.strongerSentence": "{stronger} 強於 {weaker} (差距超出誤差範圍)。",
     "toolsMatchResult.liveNote": "僅統計交換先後手的兩局都已完成的部分。Elo 差在結束後統計。",
-    "toolsMetric.positionsWrittenLabel": "已寫出局面",
+    "toolsMetric.positionsWrittenLabel": "本次寫出的局面",
     "toolsMetric.outputRecordsLabel": "保留的局面",
     "toolsMetric.invalidRecordsLabel": "不正確的局面",
     "toolsMetric.filesFinishedLabel": "已完成檔案",
@@ -985,5 +985,9 @@
     "toolsJob.logNoneMessage": "沒有輸出。",
     "toolsPreflight.emptyErrorsMessage": "修正錯誤後，這裡會顯示將讀取和寫入的內容。",
     "toolsGensfen.lockJobMessage": "請確認沒有其他生成工作在使用同一輸出位置，刪除輸出資料夾中的「.gensfen.lock」(隱藏檔) 後重新執行。",
-    "toolsJob.leftoverPidsValue": "PID {pids}"
+    "toolsJob.leftoverPidsValue": "PID {pids}",
+    "toolsHome.preparingMessage": "正在準備工具。",
+    "toolsData.scaleUnsupportedProblem": "此工具無法指定已登錄的 FV_SCALE。請使用支援此選項的版本。",
+    "toolsForm.gameUnit": "局",
+    "toolsForm.threadUnit": "執行緒"
 }

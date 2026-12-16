@@ -8,7 +8,7 @@ import { formatDateTime, t } from "@shogi/i18n";
 
 import { cn } from "@shogi/design-system";
 import type { StudyLocalSummary, StudySync } from "@shogi/study-client";
-import type { StudyKifuSource } from "@shogi/ui";
+import { PAGE_TITLE_CLASS, SECTION_TITLE_CLASS, type StudyKifuSource } from "@shogi/ui";
 import { BoardThumbnail } from "@shogi/ui/components/board-thumbnail";
 import {
     StudyImportForm,
@@ -140,9 +140,7 @@ export function StudiesView({
                     {t("desktop.studies.backToLocalButton")}
                 </Button>
                 {/* 「（整備中）」は、研究ノートの本格実装が済んだら外す。 */}
-                <h1 className="text-sm font-semibold text-wafuu-sumi">
-                    {t("desktop.studies.heading")}
-                </h1>
+                <h1 className={PAGE_TITLE_CLASS}>{t("desktop.studies.heading")}</h1>
                 <span className="text-xs text-wafuu-sumi-light">
                     {t("desktop.studies.localStorageDescription")}
                 </span>
@@ -190,9 +188,7 @@ export function StudiesView({
             )}
             {(items !== null || loadError !== null) && importOpen && (
                 <section className={cn(cardVariants(), "flex flex-col gap-3 p-4")}>
-                    <h2 className="text-base font-semibold text-wafuu-sumi">
-                        {t("desktop.studies.importHeading")}
-                    </h2>
+                    <h2 className={SECTION_TITLE_CLASS}>{t("desktop.studies.importHeading")}</h2>
                     <StudyImportForm
                         onImport={handleImport}
                         busy={isCreating}

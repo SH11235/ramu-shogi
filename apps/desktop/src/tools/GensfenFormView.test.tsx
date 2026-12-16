@@ -60,7 +60,7 @@ function setup(
                         toolId: "bundled:gensfen",
                         values: options.values ?? {},
                         title: null,
-                        parentJobId: null,
+                        parentJobId: options.values ? "previous" : null,
                         resume: false,
                     }}
                     onBack={() => {}}
@@ -90,6 +90,14 @@ const valuesOf = (calls: { name: string; args: unknown }[]) =>
 describe("GensfenFormView", () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());
+
+    it("もう一度では元の生成と同じ親の別フォルダを提案する", async () => {
+        const { fake } = setup({ values: previousValues });
+        await settle();
+        const values = valuesOf(fake.calls);
+        expect(values?.out_dir).toMatch(/^\/data\/gen\/\d{8}-\d{4}-gensfen-plain$/);
+        expect(values?.nodes).toBe("5000");
+    });
 
     it("評価関数・1 手の思考・出力先が決まるまで、検証を呼ばずに入力を促す", async () => {
         const { fake } = setup();

@@ -118,6 +118,8 @@ describe("ToolsCloseGuard", () => {
 
         await act(async () => test.fake.advance(1));
         await flush();
+        expect(callsOf(test, "markSeen")).toEqual([{ jobIds: ["a"] }]);
+        expect(test.fake.calls.at(-1)?.name).toBe("proceedClose");
         expect(test.fake.closed()).toBe(true);
     });
 
@@ -182,6 +184,10 @@ describe("ToolsCloseGuard", () => {
         await requestClose(test);
         fireEvent.click(screen.getByRole("checkbox"));
         await click("動かしたまま閉じる");
+        expect(test.fake.calls.map((call) => call.name).slice(-2)).toEqual([
+            "setSettings",
+            "proceedClose",
+        ]);
         expect(callsOf(test, "setSettings")).toEqual([
             {
                 settings: {

@@ -710,6 +710,7 @@ export interface MessageArgs {
     "desktop.toolsData.rerunOutputNote": undefined;
     "desktop.toolsData.rescoreResumeMessage": undefined;
     "desktop.toolsData.rescoreSkipNote": undefined;
+    "desktop.toolsData.scaleUnsupportedProblem": undefined;
     "desktop.toolsData.settingsSectionTitle": undefined;
     "desktop.toolsData.shuffleChunkedNote": undefined;
     "desktop.toolsData.shuffleInMemoryNote": undefined;
@@ -769,6 +770,7 @@ export interface MessageArgs {
     "desktop.toolsForm.defaultTitleValue": { "date": string | number; "tool": string | number };
     "desktop.toolsForm.engineSectionTitle": undefined;
     "desktop.toolsForm.formatHintMessage": { "example": string | number };
+    "desktop.toolsForm.gameUnit": undefined;
     "desktop.toolsForm.gamesUnit": undefined;
     "desktop.toolsForm.ioSectionTitle": undefined;
     "desktop.toolsForm.loadError": { "detail": string | number };
@@ -803,6 +805,7 @@ export interface MessageArgs {
     "desktop.toolsForm.sameAsSenteWord": undefined;
     "desktop.toolsForm.sameAsThreadsWord": undefined;
     "desktop.toolsForm.searchSectionTitle": undefined;
+    "desktop.toolsForm.threadUnit": undefined;
     "desktop.toolsForm.threadsUnit": undefined;
     "desktop.toolsForm.timeSectionTitle": undefined;
     "desktop.toolsForm.titleLabel": undefined;
@@ -869,6 +872,7 @@ export interface MessageArgs {
     "desktop.toolsHome.navActiveButton": { "count": string | number };
     "desktop.toolsHome.navButton": undefined;
     "desktop.toolsHome.otherGroupLabel": undefined;
+    "desktop.toolsHome.preparingMessage": undefined;
     "desktop.toolsHome.refineGroupLabel": undefined;
     "desktop.toolsHome.settingsButton": undefined;
     "desktop.toolsHome.startNewButton": undefined;
@@ -1011,7 +1015,7 @@ export interface MessageArgs {
     "desktop.toolsMatch.choosePlayerOption": undefined;
     "desktop.toolsMatch.coeffMissingProblem": undefined;
     "desktop.toolsMatch.conditionsTitle": undefined;
-    "desktop.toolsMatch.cpuSummary": { "concurrency": string | number; "threads": string | number; "total": string | number };
+    "desktop.toolsMatch.cpuSummary": { "concurrency": number; "threads": number; "total": number };
     "desktop.toolsMatch.cycleOrderOption": undefined;
     "desktop.toolsMatch.defaultTitleValue": { "date": string | number; "first": string | number; "second": string | number };
     "desktop.toolsMatch.depthTimeButton": undefined;
