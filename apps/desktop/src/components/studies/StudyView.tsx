@@ -25,7 +25,7 @@ import {
     resolveStudyOpenView,
     StudyWorkspace,
 } from "@shogi/ui";
-import { Button } from "@shogi/ui/components/button";
+import { Button } from "@shogi/ui/primitives/button";
 import { createStudyFromDocument, createStudyFromKifuSource } from "@shogi/ui/study/entry";
 import { describeStudyOpError, studyApiErrorText, studyErrorText } from "@shogi/ui/study/errors";
 import { invoke } from "@tauri-apps/api/core";

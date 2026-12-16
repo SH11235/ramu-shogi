@@ -1,7 +1,7 @@
 import type { StudyVisibility } from "@shogi/api-contract";
 import { t } from "@shogi/i18n";
 import type { StudyApiClient } from "@shogi/study-client";
-import { Button } from "@shogi/ui/components/button";
+import { Button } from "@shogi/ui/primitives/button";
 import {
     Dialog,
     DialogClose,
@@ -10,7 +10,7 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
-} from "@shogi/ui/components/dialog";
+} from "@shogi/ui/primitives/dialog";
 import { studyApiErrorText } from "@shogi/ui/study/errors";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
