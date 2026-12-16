@@ -72,7 +72,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: ubuntu-latest
+          - platform: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             artifact_suffix: linux-x86_64
             cpu_target: x86-64-v3
@@ -104,7 +104,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install system dependencies (Linux)
-        if: matrix.platform == 'ubuntu-latest'
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -190,7 +190,7 @@ jobs:
 
       # インストーラ 1 つずつ別の場所に展開し、build の直後に控えた manifest と突き合わせる。
       - name: Check tools bundle in installers (Linux)
-        if: matrix.platform == 'ubuntu-latest'
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
@@ -200,7 +200,8 @@ jobs:
           contents="$RUNNER_TEMP/installer-contents"
           debs=("$bundle"/deb/*.deb)
           images=("$bundle"/appimage/*.AppImage)
-          test "${#debs[@]}" -ge 1 && test "${#images[@]}" -ge 1
+          test "${#debs[@]}" -ge 1
+          test "${#images[@]}" -ge 1
           for index in "${!debs[@]}"; do
             mkdir -p "$contents/deb-$index"
             dpkg-deb -x "${debs[$index]}" "$contents/deb-$index"
@@ -213,6 +214,13 @@ jobs:
             node scripts/build-tools-bundle.mjs --verify "$contents/appimage-$index" --expect "$expected"
           done
           ls -l "${debs[@]}" "${images[@]}"
+
+      - name: Check glibc requirements in installers (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          contents="$RUNNER_TEMP/installer-contents"
+          node scripts/check-linux-glibc.mjs "$contents"/appimage-*/squashfs-root "$contents"/deb-*
 
       - name: Check tools bundle in installers (Windows)
         if: matrix.platform == 'windows-latest'
@@ -268,7 +276,7 @@ jobs:
 
       # Upload artifacts
       - name: Upload artifacts (Linux)
-        if: matrix.platform == 'ubuntu-latest'
+        if: runner.os == 'Linux'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: desktop-${{ matrix.artifact_suffix }}

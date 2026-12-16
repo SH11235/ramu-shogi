@@ -2,6 +2,8 @@
 
 Desktop 版は Tauri のプロセス内で rshogi-core を呼び出して対局・解析を行います。「AI（評価関数）」で追加した NNUE ファイルと進行度係数は端末に保存し、選んだ評価関数で探索を始める際に読み込みます。外部 USI エンジンの登録・実行は独立しています。
 
+Linux 配布版（AppImage・deb）には glibc 2.35 以上（Ubuntu 22.04 相当）が必要です。
+
 ## 開発とビルド
 
 リポジトリのルートで `pnpm install` を実行します。`apps/desktop/.env.local` に `VITE_NNUE_MANIFEST_URL=https://ramu-shogi.sh11235.com/nnue/manifest.json` を設定してから、次のコマンドを使います。
