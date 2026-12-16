@@ -8,22 +8,17 @@ import { formatBytes, formatCount } from "./format";
 import { deferredText, type IssueView, warningViews } from "./issueText";
 import { PathText } from "./PathText";
 import { PlainDialog } from "./PlainDialog";
-import type { RunBlock } from "./preflight";
+import { freeSpaceEntry, type RunBlock, spaceShortages } from "./preflight";
 import { RunButton, runBlockHint } from "./RunControl";
 import type { ValidationState } from "./useValidation";
 
 const INPUTS_SHOWN = 3;
 
-/** パスが載っている場所の空き。いちばん深く一致する置き場のものを使う。 */
 function freeSpaceFor(
     path: string | undefined,
     freeSpace: ValidateReport["free_space"],
 ): number | null {
-    if (!path) return freeSpace.length === 1 ? freeSpace[0].available_bytes : null;
-    const match = freeSpace
-        .filter((entry) => path === entry.path || path.startsWith(entry.path.replace(/\/?$/, "/")))
-        .sort((a, b) => b.path.length - a.path.length)[0];
-    return match?.available_bytes ?? null;
+    return freeSpaceEntry(path, freeSpace)?.available_bytes ?? null;
 }
 
 function inputSummary(input: PlanInput): string | null {
@@ -100,6 +95,8 @@ function PlanView({
     freeSpace: ValidateReport["free_space"];
 }): ReactElement {
     const shownInputs = plan.inputs.slice(0, INPUTS_SHOWN);
+    const outputFree =
+        plan.outputs.length > 0 ? freeSpaceFor(plan.outputs[0].path, freeSpace) : null;
     const hiddenInputs = plan.inputs.length - shownInputs.length;
     return (
         <dl className="grid grid-cols-[4.75rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-sm text-wafuu-sumi">
@@ -121,6 +118,16 @@ function PlanView({
                     {hiddenInputs > 0 && (
                         <p className="text-xs text-wafuu-sumi-light">
                             {t("desktop.toolsPreflight.moreItemsMessage", { count: hiddenInputs })}
+                        </p>
+                    )}
+                    {plan.inputs.length > 1 && (
+                        <p className="font-mono text-xs tabular-nums text-wafuu-sumi-light">
+                            {t("desktop.toolsPreflight.inputsTotalMessage", {
+                                count: formatCount(plan.inputs.length),
+                                bytes: formatBytes(
+                                    plan.inputs.reduce((sum, input) => sum + (input.bytes ?? 0), 0),
+                                ),
+                            })}
                         </p>
                     )}
                     {plan.inputs_truncated && (
@@ -174,6 +181,13 @@ function PlanView({
                     />
                 </Row>
             )}
+            {plan.estimated_output_bytes === null &&
+                plan.estimated_temp_bytes === null &&
+                outputFree !== null && (
+                    <Row label={t("desktop.toolsPreflight.freeLabel")}>
+                        <p className="font-mono tabular-nums">{formatBytes(outputFree)}</p>
+                    </Row>
+                )}
         </dl>
     );
 }
@@ -253,6 +267,7 @@ export function PreflightPanel({
     const deferred = result?.deferred_checks ?? [];
     const plan = result?.plan ?? null;
     const hint = runBlockHint(block);
+    const shortages = result?.ok ? spaceShortages(plan, response?.free_space ?? []) : [];
 
     return (
         <aside
@@ -272,6 +287,7 @@ export function PreflightPanel({
             )}
             {(showErrors ||
                 notices.length > 0 ||
+                shortages.length > 0 ||
                 conflicts.length > 0 ||
                 validation.error ||
                 warnings.length > 0 ||
@@ -293,6 +309,17 @@ export function PreflightPanel({
                         <p key={notice} role="alert" className="text-destructive">
                             {notice}
                         </p>
+                    ))}
+                    {shortages.map((shortage) => (
+                        <div key={shortage.path} role="alert" className="text-destructive">
+                            <p>
+                                {t("desktop.toolsPreflight.spaceShortMessage", {
+                                    needed: formatBytes(shortage.neededBytes),
+                                    available: formatBytes(shortage.availableBytes),
+                                })}
+                            </p>
+                            <PathText path={shortage.path} />
+                        </div>
                     ))}
                     {showErrors && (
                         <div>

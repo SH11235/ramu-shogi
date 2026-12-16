@@ -10,6 +10,7 @@ import type {
     ToolValues,
 } from "./api";
 import { useToolsRuntime } from "./client";
+import { nextUses } from "./dataModel";
 import { errorText } from "./errorText";
 import { formatDateAndTime, formatDuration, secondsBetween } from "./format";
 import { JobActions, JobRemoveButton } from "./JobActions";
@@ -340,7 +341,24 @@ export function JobDetailView({
                             active={active}
                         />
                     )}
-                    <JobArtifacts artifacts={job.artifacts} kind={kind} onReveal={reveal} />
+                    <JobArtifacts
+                        artifacts={job.artifacts}
+                        kind={kind}
+                        onReveal={reveal}
+                        nextUsesOf={(artifact) =>
+                            kind === "completed" ? nextUses(artifact, job.request.plan) : []
+                        }
+                        onUseNext={(use) =>
+                            onOpenForm({
+                                // 元のジョブと同じ置き場 (同梱か外部か) のツールで開く。
+                                toolId: job.tool_id.replace(/:.*$/, `:${use.toolName}`),
+                                values: use.values,
+                                title: null,
+                                parentJobId: null,
+                                resume: false,
+                            })
+                        }
+                    />
                     <JobLog
                         key={jobId}
                         jobId={jobId}

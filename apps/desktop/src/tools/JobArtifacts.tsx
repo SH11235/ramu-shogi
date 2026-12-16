@@ -1,9 +1,11 @@
 import { type SimpleMessageId, t } from "@shogi/i18n";
-import { Button, ListRow, ListRows, SECTION_TITLE_CLASS } from "@shogi/ui";
+import { Button, ListRow, ListRows, NativeSelect, SECTION_TITLE_CLASS } from "@shogi/ui";
 import type { ReactElement } from "react";
 import type { JobArtifact } from "./api";
+import type { NextUse } from "./dataModel";
 import { isActiveKind, type JobKind } from "./jobState";
 import { PathText } from "./PathText";
+import { toolDisplayName } from "./toolCatalog";
 
 const ROLE_LABELS: Record<string, SimpleMessageId> = {
     output: "desktop.toolsJob.outputRoleLabel",
@@ -31,10 +33,15 @@ export function JobArtifacts({
     artifacts,
     kind,
     onReveal,
+    nextUsesOf,
+    onUseNext,
 }: {
     artifacts: JobArtifact[];
     kind: JobKind;
     onReveal: (artifact: JobArtifact) => void;
+    /** その成果物を入力にできる加工。無ければ空。 */
+    nextUsesOf: (artifact: JobArtifact) => NextUse[];
+    onUseNext: (use: NextUse) => void;
 }): ReactElement {
     return (
         <section className="flex flex-col gap-2">
@@ -48,20 +55,47 @@ export function JobArtifacts({
                     {artifacts.map((artifact) => {
                         const role = artifactRoleLabel(artifact.role);
                         const status = artifactStatus(artifact, kind);
+                        const uses = nextUsesOf(artifact);
                         return (
                             <ListRow
                                 key={`${artifact.role}:${artifact.path}`}
                                 trailing={
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        aria-label={t("desktop.toolsJob.revealLabel", {
-                                            name: role,
-                                        })}
-                                        onClick={() => onReveal(artifact)}
-                                    >
-                                        {t("desktop.toolsJob.revealButton")}
-                                    </Button>
+                                    <>
+                                        {uses.length > 0 && (
+                                            <NativeSelect
+                                                value=""
+                                                aria-label={t("desktop.toolsData.nextUseLabel")}
+                                                onChange={(event) => {
+                                                    const use = uses.find(
+                                                        (item) =>
+                                                            item.toolName === event.target.value,
+                                                    );
+                                                    if (use) onUseNext(use);
+                                                }}
+                                                className="h-9 py-0 text-sm"
+                                                wrapperClassName="w-32 shrink-0"
+                                            >
+                                                <option value="">
+                                                    {t("desktop.toolsData.nextUseOption")}
+                                                </option>
+                                                {uses.map((use) => (
+                                                    <option key={use.toolName} value={use.toolName}>
+                                                        {toolDisplayName(use.toolName)}
+                                                    </option>
+                                                ))}
+                                            </NativeSelect>
+                                        )}
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            aria-label={t("desktop.toolsJob.revealLabel", {
+                                                name: role,
+                                            })}
+                                            onClick={() => onReveal(artifact)}
+                                        >
+                                            {t("desktop.toolsJob.revealButton")}
+                                        </Button>
+                                    </>
                                 }
                             >
                                 <div className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2">

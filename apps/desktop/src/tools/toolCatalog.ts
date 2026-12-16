@@ -3,7 +3,7 @@ import type { ArgSpec } from "./api";
 
 export type ToolGroup = "compare" | "make" | "refine" | "other";
 
-type ToolScreen = "match" | "data" | "gensfen";
+export type ToolScreen = "match" | "data" | "gensfen";
 
 interface ToolEntry {
     group: ToolGroup;
@@ -386,6 +386,10 @@ export const TOOL_GROUPS: readonly { group: ToolGroup; label: SimpleMessageId }[
 
 export function toolGroup(toolName: string): ToolGroup {
     return TOOLS[toolName]?.group ?? "other";
+}
+
+export function toolScreen(toolName: string): ToolScreen | null {
+    return TOOLS[toolName]?.screen ?? null;
 }
 
 /** 専用の画面とは別に、汎用のフォームの入口も出すツールか。 */

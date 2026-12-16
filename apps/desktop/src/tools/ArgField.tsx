@@ -256,6 +256,8 @@ export interface ArgFieldProps {
     restoreIssue: string | null;
     /** 「元に戻せない操作」の節の引数か。 */
     irreversible: boolean;
+    /** その設定で何が起きるかの 1 行。引数定義の help や書式の例の代わりに出す。 */
+    caveat?: string | null;
     engines: readonly EngineChoice[];
     onChange: (value: ToolValue) => void;
     onReset: () => void;
@@ -290,6 +292,7 @@ export function ArgField({
     errors,
     restoreIssue,
     irreversible,
+    caveat,
     engines,
     onChange,
     onReset,
@@ -317,7 +320,7 @@ export function ArgField({
         ? blockText(block, blockOtherLabel)
         : danger
           ? dangerText(danger)
-          : (text.help ?? argHint(toolName, arg));
+          : (caveat ?? text.help ?? argHint(toolName, arg));
 
     let control: ReactElement;
     if (arg.value.kind === "flag") {

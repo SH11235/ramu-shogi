@@ -1,5 +1,5 @@
 import type { NnueMeta } from "@shogi/app-core";
-import type { ArgSpec, NnuePaths, ToolDescribe, ToolValues } from "./api";
+import type { ArgSpec, NnuePaths, ToolDescribe, ToolValues, ValidationPlan } from "./api";
 import { activeArgs, draftToValues, type FormDraft, restoreDraft } from "./formModel";
 import {
     BUNDLED_ENGINE,
@@ -572,6 +572,32 @@ export function dataDraftFromValues(
     if (restored.issues.length > 0) return null;
     draft.extra = restored.draft;
     return draft;
+}
+
+const TEACHER_FILE = /\.(psv|bin)$/i;
+
+export interface NextUse {
+    toolName: string;
+    values: ToolValues;
+}
+
+/**
+ * 成果物を入力にできる加工の一覧。教師データのファイルと、それを収めたフォルダだけを対象にする
+ * (集計の JSON や、分割の出力の名前の先頭は、次の加工の入力にならない)。
+ */
+export function nextUses(
+    artifact: { role: string; path: string; complete: boolean },
+    plan: ValidationPlan | null,
+): NextUse[] {
+    if (artifact.role !== "output" || !artifact.complete) return [];
+    const kind = plan?.outputs.find((output) => output.path === artifact.path)?.kind;
+    const isFile = TEACHER_FILE.test(artifact.path);
+    if (kind === "prefix" || (kind !== "dir" && !isFile)) return [];
+    const target = { path: artifact.path, isDir: kind === "dir" && !isFile };
+    return Object.entries(DATA_TOOLS).flatMap(([toolName, spec]) => {
+        const values = nextInputValues(spec, target);
+        return values ? [{ toolName, values }] : [];
+    });
 }
 
 /** 完了した加工の出力を、次の加工の入力として渡す `values`。受けられない組み合わせは null。 */

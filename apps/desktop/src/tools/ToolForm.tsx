@@ -57,6 +57,73 @@ function Section({
     );
 }
 
+interface ArgFieldContext {
+    toolName: string;
+    /** 排他・前提の相手を探す、そのツールの引数の全部。 */
+    allArgs: readonly ArgSpec[];
+    draft: FormDraft;
+    values: ToolValues;
+    errors: IssuesByArg["byArg"];
+    engines: readonly EngineChoice[];
+    restoreIssue?: string | null;
+    irreversible?: boolean;
+    caveat?: string | null;
+    onDraftChange: (draft: FormDraft, changedId: string) => void;
+}
+
+function argField(arg: ArgSpec, context: ArgFieldContext): ReactElement {
+    const { toolName, allArgs, draft, values, onDraftChange } = context;
+    const block = argBlock(arg, values, allArgs);
+    const other =
+        block && block.kind !== "unsupported"
+            ? allArgs.find((candidate) => candidate.id === block.otherId)
+            : undefined;
+    return (
+        <ArgField
+            key={arg.id}
+            toolName={toolName}
+            arg={arg}
+            value={draft[arg.id]}
+            explicit={values[arg.id] !== undefined}
+            required={isRequiredNow(arg, values)}
+            block={block}
+            blockOtherLabel={other ? argLabel(toolName, other) : null}
+            errors={context.errors.get(arg.id) ?? []}
+            restoreIssue={context.restoreIssue ?? null}
+            irreversible={context.irreversible ?? false}
+            caveat={context.caveat}
+            engines={context.engines}
+            onChange={(value) =>
+                onDraftChange(
+                    arg.value.kind === "flag" && typeof value === "boolean"
+                        ? setDraftFlag(draft, arg.id, value)
+                        : setDraftValue(draft, arg.id, value),
+                    arg.id,
+                )
+            }
+            onReset={() => onDraftChange(resetDraftValue(draft, arg.id), arg.id)}
+            onAddItem={() => onDraftChange(addDraftItem(draft, arg.id), arg.id)}
+            onSetItem={(index, item) =>
+                onDraftChange(setDraftItem(draft, arg.id, index, item), arg.id)
+            }
+            onRemoveItem={(index) => onDraftChange(removeDraftItem(draft, arg.id, index), arg.id)}
+        />
+    );
+}
+
+/** 専用の画面の節に、引数定義から作る行を並べる。 */
+export function ArgRows({
+    args,
+    caveats,
+    ...context
+}: Omit<ArgFieldContext, "caveat" | "restoreIssue" | "irreversible"> & {
+    args: readonly ArgSpec[];
+    /** 引数の id → その設定で何が起きるかの 1 行。 */
+    caveats?: Readonly<Record<string, string | undefined>>;
+}): ReactElement {
+    return <>{args.map((arg) => argField(arg, { ...context, caveat: caveats?.[arg.id] }))}</>;
+}
+
 /**
  * 引数定義から作るフォーム。節ごとに並べ、`advanced` は畳み、元に戻せない操作は末尾に集める。
  * 値は呼ぶ側が持つ (ジョブの記録から値を引き継いで開けるようにするため)。
@@ -78,7 +145,6 @@ export function ToolForm({
     const advancedId = useId();
     const listed = args;
     const sections = formSections(listed);
-    const byId = new Map(args.map((arg) => [arg.id, arg]));
     const modified = modifiedCount(values, listed);
     const restoreById = new Map(restoreIssues.map((issue) => [issue.argId, issue]));
     const needsAttention = (arg: ArgSpec) => errors.has(arg.id) || restoreById.has(arg.id);
@@ -100,42 +166,18 @@ export function ToolForm({
         );
 
     const dangerIds = new Set(sections.danger.map((arg) => arg.id));
-    const field = (arg: ArgSpec): ReactElement => {
-        const block = argBlock(arg, values, args);
-        const other = block && block.kind !== "unsupported" ? byId.get(block.otherId) : undefined;
-        return (
-            <ArgField
-                key={arg.id}
-                toolName={toolName}
-                arg={arg}
-                value={draft[arg.id]}
-                explicit={values[arg.id] !== undefined}
-                required={isRequiredNow(arg, values)}
-                block={block}
-                blockOtherLabel={other ? argLabel(toolName, other) : null}
-                errors={errors.get(arg.id) ?? []}
-                restoreIssue={restoreById.get(arg.id)?.text ?? null}
-                irreversible={dangerIds.has(arg.id)}
-                engines={engines}
-                onChange={(value) =>
-                    onDraftChange(
-                        arg.value.kind === "flag" && typeof value === "boolean"
-                            ? setDraftFlag(draft, arg.id, value)
-                            : setDraftValue(draft, arg.id, value),
-                        arg.id,
-                    )
-                }
-                onReset={() => onDraftChange(resetDraftValue(draft, arg.id), arg.id)}
-                onAddItem={() => onDraftChange(addDraftItem(draft, arg.id), arg.id)}
-                onSetItem={(index, item) =>
-                    onDraftChange(setDraftItem(draft, arg.id, index, item), arg.id)
-                }
-                onRemoveItem={(index) =>
-                    onDraftChange(removeDraftItem(draft, arg.id, index), arg.id)
-                }
-            />
-        );
-    };
+    const field = (arg: ArgSpec): ReactElement =>
+        argField(arg, {
+            toolName,
+            allArgs: args,
+            draft,
+            values,
+            errors,
+            engines,
+            restoreIssue: restoreById.get(arg.id)?.text ?? null,
+            irreversible: dangerIds.has(arg.id),
+            onDraftChange,
+        });
 
     const modifiedSwitch = (
         <div className="flex items-center gap-2 pb-0.5">

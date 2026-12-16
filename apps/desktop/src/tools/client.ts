@@ -21,6 +21,8 @@ export interface PathPickRequest {
 /** ファイル選択と OS の通知。Tauri の API を部品から直接呼ばず、ここを通す。 */
 export interface ToolsHost {
     pickPath(request: PathPickRequest): Promise<string | null>;
+    /** 入力のファイルをまとめて選ぶ。選ばなければ空。 */
+    pickFiles(request: { extensions: string[]; currentPath: string | null }): Promise<string[]>;
     /** Desktop が管理する評価関数の一覧。 */
     listNnues(): Promise<NnueMeta[]>;
     /** 登録済みの外部エンジンの保存済みオプション。登録が無ければ失敗する。 */

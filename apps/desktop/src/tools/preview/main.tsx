@@ -35,6 +35,10 @@ const runtime: ToolsRuntime = {
             request.kind === "open_dir"
                 ? "/data/shogi/teachers/picked"
                 : "/data/shogi/teachers/picked/picked.psv",
+        pickFiles: async () => [
+            "/data/shogi/teachers/picked/picked_000.bin",
+            "/data/shogi/teachers/picked/picked_001.bin",
+        ],
         listNnues: async () => scene.nnues ?? PREVIEW_NNUES,
         engineOptions: async (engineId) => {
             const saved = PREVIEW_ENGINE_OPTIONS[engineId];

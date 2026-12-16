@@ -144,6 +144,7 @@ export function createTestRuntime(
     const notices: TestRuntime["notices"] = [];
     const host: ToolsHost = {
         pickPath: async () => pickedPath,
+        pickFiles: async () => (pickedPath === null ? [] : [pickedPath]),
         listNnues: async () => options.nnues ?? [],
         engineOptions: async (engineId) => {
             const saved = options.engineOptions?.[engineId];

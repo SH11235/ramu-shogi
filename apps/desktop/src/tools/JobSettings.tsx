@@ -105,7 +105,10 @@ export function JobSettings({
     values,
     description,
     actions,
+    title,
 }: {
+    /** 見出し。省くと「設定」。 */
+    title?: string;
     toolName: string;
     values: ToolValues;
     description: ToolDescribe | null;
@@ -126,7 +129,7 @@ export function JobSettings({
 
     return (
         <section className="flex flex-col gap-2.5">
-            <h2 className={SECTION_TITLE_CLASS}>{t("desktop.toolsJob.settingsTitle")}</h2>
+            <h2 className={SECTION_TITLE_CLASS}>{title ?? t("desktop.toolsJob.settingsTitle")}</h2>
             {shown.length > 0 && (
                 <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm text-wafuu-sumi">
                     {shown.map(([id, value]) => {

@@ -1,9 +1,13 @@
 import { type ReactElement, useState } from "react";
+import { DataFormView } from "./DataFormView";
+import { dataToolSpec } from "./dataModel";
+import { GensfenFormView } from "./GensfenFormView";
 import { JobDetailView, type ToolFormRequest } from "./JobDetailView";
 import { MatchFormView } from "./MatchFormView";
 import { ToolFormView } from "./ToolFormView";
 import { ToolsHomeView } from "./ToolsHomeView";
 import { ToolsSettingsDialog } from "./ToolsSettingsDialog";
+import { type ToolScreen, toolScreen } from "./toolCatalog";
 import { useToolList } from "./toolList";
 import type { ToolsOverview } from "./useToolsOverview";
 
@@ -21,13 +25,14 @@ interface ToolsAreaProps {
     initialSettingsOpen?: boolean;
 }
 
-/** 対局評価は、続きからでも汎用のフォームの指定でもなければ、専用の画面で開く。 */
-function usesMatchScreen(request: ToolFormRequest): boolean {
-    return (
-        request.toolId.replace(/^[a-z]+:/, "") === "tournament" &&
-        request.screen !== "generic" &&
-        !request.resume
-    );
+/**
+ * 設定を開く画面。汎用のフォームの指定があればそれに従い、無ければツールごとの専用の画面を使う。
+ * 対局評価は「続きから」を持たないので、続きからの指定が来たら汎用のフォームに任せる。
+ */
+function formScreen(request: ToolFormRequest): ToolScreen | null {
+    if (request.screen === "generic") return null;
+    const screen = toolScreen(request.toolId.replace(/^[a-z]+:/, ""));
+    return screen === "match" && request.resume ? null : screen;
 }
 
 /** ツールの 3 つの画面 (入口と一覧・設定・ジョブの詳細) の切り替え。 */
@@ -56,16 +61,42 @@ export function ToolsArea({
                     onSeen={(jobId) => overview.markSeen([jobId])}
                 />
             );
-        case "tool-form":
-            if (usesMatchScreen(view.request)) {
+        case "tool-form": {
+            const screen = formScreen(view.request);
+            const started = (jobId: string) => {
+                overview.refresh();
+                onNavigate({ mode: "tool-job", jobId });
+            };
+            const dataSpec =
+                screen === "data"
+                    ? dataToolSpec(view.request.toolId.replace(/^[a-z]+:/, ""))
+                    : null;
+            if (dataSpec) {
+                return (
+                    <DataFormView
+                        key={view.request.toolId}
+                        request={view.request}
+                        spec={dataSpec}
+                        onBack={backToTools}
+                        onStarted={started}
+                    />
+                );
+            }
+            if (screen === "gensfen") {
+                return (
+                    <GensfenFormView
+                        request={view.request}
+                        onBack={backToTools}
+                        onStarted={started}
+                    />
+                );
+            }
+            if (screen === "match") {
                 return (
                     <MatchFormView
                         request={view.request}
                         onBack={backToTools}
-                        onStarted={(jobId) => {
-                            overview.refresh();
-                            onNavigate({ mode: "tool-job", jobId });
-                        }}
+                        onStarted={started}
                         onOpenGeneric={(values) =>
                             onNavigate({
                                 mode: "tool-form",
@@ -75,16 +106,8 @@ export function ToolsArea({
                     />
                 );
             }
-            return (
-                <ToolFormView
-                    request={view.request}
-                    onBack={backToTools}
-                    onStarted={(jobId) => {
-                        overview.refresh();
-                        onNavigate({ mode: "tool-job", jobId });
-                    }}
-                />
-            );
+            return <ToolFormView request={view.request} onBack={backToTools} onStarted={started} />;
+        }
         case "tools":
             return (
                 <>

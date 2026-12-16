@@ -48,7 +48,64 @@ export function needsConfirm(targets: ConfirmTargets): boolean {
     return targets.paths.length > 0 || targets.dangerArgs.length > 0;
 }
 
-export type RunBlock = "starting" | "checking" | "required" | "restore" | "errors" | "failed";
+export interface SpaceShortage {
+    /** 空きが足りない置き場 (検証が返した `free_space` のパス)。 */
+    path: string;
+    neededBytes: number;
+    availableBytes: number;
+}
+
+type FreeSpace = readonly { path: string; available_bytes: number | null }[];
+
+/** パスが載っている置き場。いちばん深く一致するものを使う。 */
+export function freeSpaceEntry(
+    path: string | undefined,
+    freeSpace: FreeSpace,
+): FreeSpace[number] | null {
+    if (!path) return freeSpace.length === 1 ? freeSpace[0] : null;
+    const contains = (root: string) => {
+        if (path === root) return true;
+        const base = root.replace(/[\\/]+$/, "");
+        return path.startsWith(base) && /^[\\/]/.test(path.slice(base.length));
+    };
+    return (
+        freeSpace
+            .filter((entry) => contains(entry.path))
+            .sort((a, b) => b.path.length - a.path.length)[0] ?? null
+    );
+}
+
+/**
+ * 出力と一時領域の見積もりが、置き場の空きを超える所。同じ置き場に載る分は足して比べる。
+ * 既にある出力を上書きするときは、消える分の空きが戻るので足りないとは言い切れず、数えない。
+ */
+export function spaceShortages(plan: ValidationPlan | null, freeSpace: FreeSpace): SpaceShortage[] {
+    if (!plan || overwrittenOutputs(plan).length > 0) return [];
+    const needs = new Map<string, number>();
+    const add = (path: string | undefined, bytes: number | null) => {
+        const entry = bytes === null ? null : freeSpaceEntry(path, freeSpace);
+        if (entry && bytes !== null) needs.set(entry.path, (needs.get(entry.path) ?? 0) + bytes);
+    };
+    add(plan.outputs[0]?.path, plan.estimated_output_bytes);
+    add(plan.temp_dirs[0], plan.estimated_temp_bytes);
+    return freeSpace.flatMap((entry) => {
+        const needed = needs.get(entry.path);
+        return needed !== undefined &&
+            entry.available_bytes !== null &&
+            needed > entry.available_bytes
+            ? [{ path: entry.path, neededBytes: needed, availableBytes: entry.available_bytes }]
+            : [];
+    });
+}
+
+export type RunBlock =
+    | "starting"
+    | "checking"
+    | "required"
+    | "restore"
+    | "errors"
+    | "failed"
+    | "space";
 
 /**
  * 「実行する」を押せない理由。押せるなら null。
@@ -72,7 +129,9 @@ export function runBlock(input: {
     if (validation.checking || !validation.current || !validation.response) return "checking";
     const { validation: result, conflicts } = validation.response;
     if (result.ok && conflicts.length === 0 && refusedOutputs(result.plan).length === 0) {
-        return null;
+        return spaceShortages(result.plan, validation.response.free_space).length > 0
+            ? "space"
+            : null;
     }
     return input.pristine ? "required" : "errors";
 }

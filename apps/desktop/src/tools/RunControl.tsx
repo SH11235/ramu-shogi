@@ -23,6 +23,7 @@ const BLOCK_HINTS = {
     restore: "desktop.toolsPreflight.runRestoreHint",
     errors: "desktop.toolsPreflight.runDisabledHint",
     failed: "desktop.toolsPreflight.runFailedHint",
+    space: "desktop.toolsPreflight.runSpaceHint",
 } as const satisfies Record<RunBlock, string>;
 
 export function runBlockHint(block: RunBlock | null): string | null {

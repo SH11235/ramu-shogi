@@ -22,6 +22,23 @@ async function pickPath(request: PathPickRequest): Promise<string | null> {
     return typeof result === "string" ? result : null;
 }
 
+async function pickFiles(request: {
+    extensions: string[];
+    currentPath: string | null;
+}): Promise<string[]> {
+    const result = await open({
+        filters:
+            request.extensions.length > 0
+                ? [{ name: request.extensions.join(", "), extensions: request.extensions }]
+                : undefined,
+        defaultPath: request.currentPath ?? undefined,
+        multiple: true,
+        directory: false,
+    });
+    if (result === null) return [];
+    return Array.isArray(result) ? result : [result];
+}
+
 const registry = createEngineRegistryService();
 
 async function engineOptions(engineId: string): Promise<SavedEngineOptions> {
@@ -43,6 +60,7 @@ async function engineOptions(engineId: string): Promise<SavedEngineOptions> {
 export function createTauriToolsHost(): ToolsHost {
     return {
         pickPath,
+        pickFiles,
         listNnues: () => nnueStorage.listMeta(),
         engineOptions,
         // OS の通知を出す plugin を入れていないので、終わったジョブは画面の中の知らせだけで伝える。
