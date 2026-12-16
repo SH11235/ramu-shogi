@@ -385,6 +385,13 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
     let wasmExports: WasmExports | null = null;
 
     let lastInfoPostedAt = Number.NEGATIVE_INFINITY;
+    // 通常探索は同期実行で、次の段を読む間はタイマーも動かない。最初の本は待たずに送り、
+    // 以降は同じ探索で実際に届いた最大の連番を目安に、同じ深さの本をまとめて送る。
+    // 合法手が少ないと設定本数には届かない。逆に後の段で本数が増えても打ち切らない。
+    let pvStartedAt = 0;
+    let pvDepth: number | undefined;
+    let pvCount = 0;
+    let previousWidth = 0;
     /**
      * 間引きの間に届いた info を、深さと本ごと（`pv:<depth>:<multipv>`）と、候補（評価値・読み筋）の無い途中経過の
      * 種類ごと（`progress` / `currMove`）に最後の 1 件だけ持つ。本を深さで分けないと、読み終えた段の本が次の段の
@@ -428,6 +435,7 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
 
     const postEvent = (event: EngineEvent) => {
         if (event.type === "info") {
+            const rank = typeof event.multipv === "number" && event.multipv > 0 ? event.multipv : 1;
             const key =
                 event.currMove !== undefined
                     ? "currMove"
@@ -435,12 +443,32 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
                         event.scoreMate === undefined &&
                         (event.pv === undefined || event.pv.length === 0)
                       ? "progress"
-                      : `pv:${event.depth ?? "-"}:${typeof event.multipv === "number" && event.multipv > 0 ? event.multipv : 1}`;
+                      : `pv:${event.depth ?? "-"}:${rank}`;
             // 同じ枠の古い値を消してから入れ直し、届いた順の最後に並べる。
             pendingInfo.delete(key);
             pendingInfo.set(key, { seq: ++infoSeq, event });
             const now = getNowMs();
-            if (now - lastInfoPostedAt >= INFO_THROTTLE_MS) {
+            let sendPv = false;
+            if (key.startsWith("pv:") && event.depth !== undefined) {
+                if (event.depth !== pvDepth) {
+                    previousWidth = Math.max(previousWidth, pvCount);
+                    pvDepth = event.depth;
+                    pvStartedAt = now;
+                    pvCount = 0;
+                }
+                if (rank === pvCount + 1) {
+                    pvCount = rank;
+                    // 次のコールバックが数秒後になる場合もあるため、本が揃った段は
+                    // 直前の送信から 50ms 未満でも送る。1 本読みの間引きは変えない。
+                    sendPv =
+                        rank === 1
+                            ? previousWidth === 0
+                            : rank === previousWidth || rank === Number(appliedOptions.MultiPV);
+                }
+            }
+            const collecting =
+                pvCount > 0 && pvCount < previousWidth && now - pvStartedAt < INFO_THROTTLE_MS;
+            if (sendPv || (!collecting && now - lastInfoPostedAt >= INFO_THROTTLE_MS)) {
                 lastInfoPostedAt = now;
                 flushEvents();
             }
@@ -743,6 +771,10 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
                 case "search":
                     await ensureEngineReady();
                     lastInfoPostedAt = Number.NEGATIVE_INFINITY;
+                    pvDepth = undefined;
+                    pvCount = 0;
+                    previousWidth = 0;
+                    pendingInfo.clear();
                     postAck(requestId);
                     await bindings.runSearch(command.params ?? undefined);
                     break;
