@@ -134,24 +134,22 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # 同梱する rshogi の checkout を cache の段より前に置き、その Cargo.lock を cache の鍵に含める。
-      - name: Fetch rshogi for the tools bundle
-        shell: bash
-        run: node scripts/build-tools-bundle.mjs --fetch-only --target ${{ matrix.target }} --cache-dir .tools-bundle-cache
-
       - name: Cache Rust
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
         with:
           workspaces: |
             packages/rust-core -> target
             apps/desktop/src-tauri -> target
-            .tools-bundle-cache/rshogi -> target
           cache-on-failure: true
           shared-key: "rust-desktop-${{ matrix.platform }}"
 
+      # 同梱物の rshogi は commit・target・CPU ごとの新しい作業木で build する。成果物の cache は
+      # sccache (入力の hash が鍵) だけにし、別の commit の target を戻さない。
       - name: Build tools bundle
         shell: bash
-        run: node scripts/build-tools-bundle.mjs --target ${{ matrix.target }} --cpu ${{ matrix.cpu_target }} --cache-dir .tools-bundle-cache
+        run: |
+          node scripts/build-tools-bundle.mjs --target ${{ matrix.target }} --cpu ${{ matrix.cpu_target }} --cache-dir "$RUNNER_TEMP/tools-bundle-cache"
+          node -e 'require("node:fs").copyFileSync(process.argv[1], process.argv[2])' apps/desktop/src-tauri/tools-bundle/manifest.json "$RUNNER_TEMP/tools-bundle-manifest.json"
 
       - name: Check tools bundle programs
         shell: bash
@@ -190,22 +188,31 @@ jobs:
           export RUSTFLAGS="-C target-cpu=${{ matrix.cpu_target }}"
           pnpm tauri build --target ${{ matrix.target }}
 
+      # インストーラ 1 つずつ別の場所に展開し、build の直後に控えた manifest と突き合わせる。
       - name: Check tools bundle in installers (Linux)
         if: matrix.platform == 'ubuntu-latest'
         shell: bash
         run: |
           set -euo pipefail
+          shopt -s nullglob
           bundle="$PWD/apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          expected="$RUNNER_TEMP/tools-bundle-manifest.json"
           contents="$RUNNER_TEMP/installer-contents"
-          mkdir -p "$contents/appimage"
-          for deb in "$bundle"/deb/*.deb; do dpkg-deb -x "$deb" "$contents/deb"; done
-          for image in "$bundle"/appimage/*.AppImage; do
-            chmod +x "$image"
-            (cd "$contents/appimage" && "$image" --appimage-extract > /dev/null)
+          debs=("$bundle"/deb/*.deb)
+          images=("$bundle"/appimage/*.AppImage)
+          test "${#debs[@]}" -ge 1 && test "${#images[@]}" -ge 1
+          for index in "${!debs[@]}"; do
+            mkdir -p "$contents/deb-$index"
+            dpkg-deb -x "${debs[$index]}" "$contents/deb-$index"
+            node scripts/build-tools-bundle.mjs --verify "$contents/deb-$index" --expect "$expected"
           done
-          node scripts/build-tools-bundle.mjs --verify "$contents/deb"
-          node scripts/build-tools-bundle.mjs --verify "$contents/appimage"
-          ls -l "$bundle"/deb/*.deb "$bundle"/appimage/*.AppImage
+          for index in "${!images[@]}"; do
+            mkdir -p "$contents/appimage-$index"
+            chmod +x "${images[$index]}"
+            (cd "$contents/appimage-$index" && "${images[$index]}" --appimage-extract > /dev/null)
+            node scripts/build-tools-bundle.mjs --verify "$contents/appimage-$index" --expect "$expected"
+          done
+          ls -l "${debs[@]}" "${images[@]}"
 
       - name: Check tools bundle in installers (Windows)
         if: matrix.platform == 'windows-latest'
@@ -213,37 +220,46 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $bundle = "apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          $expected = Join-Path $env:RUNNER_TEMP 'tools-bundle-manifest.json'
           $contents = Join-Path $env:RUNNER_TEMP 'installer-contents'
-          foreach ($msi in Get-ChildItem "$bundle/msi/*.msi") {
-            $target = Join-Path $contents 'msi'
-            $process = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @('/a', "`"$($msi.FullName)`"", '/qn', "TARGETDIR=`"$target`"")
+          $msis = @(Get-ChildItem "$bundle/msi/*.msi")
+          $setups = @(Get-ChildItem "$bundle/nsis/*.exe")
+          if ($msis.Count -lt 1 -or $setups.Count -lt 1) { throw "an installer is missing" }
+          for ($index = 0; $index -lt $msis.Count; $index++) {
+            $target = Join-Path $contents "msi-$index"
+            $process = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @('/a', "`"$($msis[$index].FullName)`"", '/qn', "TARGETDIR=`"$target`"")
             if ($process.ExitCode -ne 0) { throw "msiexec /a failed with $($process.ExitCode)" }
+            node scripts/build-tools-bundle.mjs --verify $target --expect $expected
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          foreach ($installer in Get-ChildItem "$bundle/nsis/*.exe") {
-            7z x $installer.FullName "-o$(Join-Path $contents 'nsis')" -y | Out-Null
+          for ($index = 0; $index -lt $setups.Count; $index++) {
+            $target = Join-Path $contents "nsis-$index"
+            7z x $setups[$index].FullName "-o$target" -y | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "7z failed with $LASTEXITCODE" }
+            node scripts/build-tools-bundle.mjs --verify $target --expect $expected
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          node scripts/build-tools-bundle.mjs --verify (Join-Path $contents 'msi')
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node scripts/build-tools-bundle.mjs --verify (Join-Path $contents 'nsis')
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-ChildItem "$bundle/msi/*.msi", "$bundle/nsis/*.exe" | Format-Table Name, Length
+          ($msis + $setups) | Format-Table Name, Length
 
       - name: Check tools bundle in installers (macOS)
         if: matrix.platform == 'macos-latest'
         shell: bash
         run: |
           set -euo pipefail
+          shopt -s nullglob
           bundle="apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
-          for dmg in "$bundle"/dmg/*.dmg; do
+          expected="$RUNNER_TEMP/tools-bundle-manifest.json"
+          dmgs=("$bundle"/dmg/*.dmg)
+          test "${#dmgs[@]}" -ge 1
+          for dmg in "${dmgs[@]}"; do
             mountpoint="$(mktemp -d)"
             hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" "$dmg"
             status=0
-            node scripts/build-tools-bundle.mjs --verify "$mountpoint" || status=$?
+            node scripts/build-tools-bundle.mjs --verify "$mountpoint" --expect "$expected" || status=$?
             hdiutil detach "$mountpoint"
             test "$status" -eq 0
           done
-          ls -l "$bundle"/dmg/*.dmg
+          ls -l "${dmgs[@]}"
 
       - name: sccache stats
         if: always()

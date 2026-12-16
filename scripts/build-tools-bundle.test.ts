@@ -4,13 +4,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import {
+    ancestorCargoConfigs,
+    buildDirName,
+    bundleFileName,
     cargoBuildArgs,
     cargoEnv,
     checkBundleDir,
     createManifest,
     defaultCpu,
     exeSuffix,
-    expectedNames,
+    expectedKinds,
     findBundleDirs,
     parseArgs,
     profileDir,
@@ -64,8 +67,12 @@ test("the committed bundle config lists the 12 tools and the engine", () => {
         config.packages.filter((entry) => entry.kind === "engine").map((entry) => entry.bins),
         [["rshogi-usi"]],
     );
-    assert.ok(expectedNames(config).includes("ramu-tools-runner"));
-    assert.ok(!expectedNames(config).includes("fake_tool"));
+    const kinds = expectedKinds(config);
+    assert.equal(kinds.get("ramu-tools-runner"), "runner");
+    assert.equal(kinds.get("rshogi-usi"), "engine");
+    assert.equal(kinds.has("SOURCE.txt"), false);
+    assert.equal(kinds.has("fake_tool"), false);
+    assert.equal(kinds.size, 14);
 });
 
 test("the bundle config rejects a short commit, a duplicate bin and a runner package", () => {
@@ -101,13 +108,18 @@ test("arguments select one mode and need their values", () => {
         out: undefined,
         config: undefined,
         dir: undefined,
+        expect: undefined,
     });
-    assert.equal(parseArgs(["--fetch-only", "--cache-dir", "c"]).mode, "fetch");
-    assert.equal(parseArgs(["--verify", "extracted"]).dir, "extracted");
+    const verify = parseArgs(["--verify", "extracted", "--expect", "manifest.json"]);
+    assert.equal(verify.mode, "verify");
+    assert.equal(verify.dir, "extracted");
+    assert.equal(verify.expect, "manifest.json");
+    assert.throws(() => parseArgs(["--verify", "extracted"]), /needs --expect/);
     assert.throws(() => parseArgs(["--jobs", "0"]), /positive integer/);
     assert.throws(() => parseArgs(["--cpu"]), /needs a value/);
     assert.throws(() => parseArgs(["--verify", "--smoke", "x"]), /needs a value/);
-    assert.throws(() => parseArgs(["--fetch-only", "--smoke", "x"]), /Only one/);
+    assert.throws(() => parseArgs(["--smoke", "a", "--verify", "b"]), /Only one/);
+    assert.throws(() => parseArgs(["--fetch-only"]), /Unknown argument/);
     assert.throws(() => parseArgs(["--feature", "x"]), /Unknown argument/);
 });
 
@@ -168,29 +180,83 @@ test("targets map to executable suffixes, CPUs and output directories", () => {
     assert.throws(() => defaultCpu("riscv64gc-unknown-linux-gnu"), /pass --cpu/);
     assert.equal(profileDir("release"), "release");
     assert.equal(profileDir("dev"), "debug");
+    assert.equal(bundleFileName("tournament", "x86_64-pc-windows-msvc"), "tournament.exe");
+    assert.equal(bundleFileName("tournament", "aarch64-apple-darwin"), "tournament");
+});
+
+test("each commit, target and CPU builds in its own directory", () => {
+    const base = { commit, target: "x86_64-unknown-linux-gnu", cpu: "x86-64-v3" };
+    assert.equal(buildDirName(base), `${commit}-x86_64-unknown-linux-gnu-x86-64-v3`);
+    assert.notEqual(buildDirName(base), buildDirName({ ...base, cpu: "native" }));
+    assert.notEqual(buildDirName(base), buildDirName({ ...base, commit: "f".repeat(40) }));
+    assert.equal(buildDirName({ ...base, cpu: "../x" }).includes("/"), false);
+});
+
+test("cargo config files above the build directory are found, except the cargo home", (t) => {
+    const root = tempDir(t);
+    const buildDir = path.join(root, "cache/builds/x");
+    mkdirSync(path.join(root, ".cargo"), { recursive: true });
+    mkdirSync(path.join(root, "cache/.cargo"), { recursive: true });
+    mkdirSync(buildDir, { recursive: true });
+    writeFileSync(path.join(root, ".cargo/config.toml"), "");
+    writeFileSync(path.join(root, "cache/.cargo/config"), "");
+    assert.deepEqual(ancestorCargoConfigs(buildDir, path.join(root, ".cargo")), [
+        path.join(root, "cache/.cargo/config"),
+    ]);
 });
 
 test("the source notice names the repository, the commit and the build options", () => {
     const config = readBundleConfig(configText(toolsPackage + enginePackage));
-    const text = sourceText({ config, target: "x86_64-unknown-linux-gnu", cpu: "x86-64-v3" });
-    assert.match(text, new RegExp(`Commit: +${commit}`));
-    assert.match(text, /https:\/\/github.com\/SH11235\/rshogi/);
-    assert.match(text, /GNU General Public License, version 3 or later/);
-    assert.match(text, /--no-default-features \+nnue-arch\): tournament, gensfen/);
+    const desktop = { commit: "a".repeat(40), modified: false };
+    const text = sourceText({
+        config,
+        target: "x86_64-unknown-linux-gnu",
+        cpu: "x86-64-v3",
+        desktop,
+    });
+    const [rshogiPart, runnerPart] = text.split("ramu-tools-runner is part of Ramu Shogi");
+    assert.match(
+        rshogiPart,
+        /^The tools and the USI engine in this directory are built from rshogi/,
+    );
+    assert.match(rshogiPart, /tournament, gensfen, rshogi-usi/);
+    assert.match(rshogiPart, new RegExp(`Commit: +${commit}`));
+    assert.match(rshogiPart, /https:\/\/github.com\/SH11235\/rshogi\n/);
+    assert.match(rshogiPart, /--no-default-features \+nnue-arch\): tournament, gensfen/);
+    assert.match(runnerPart, /https:\/\/github.com\/SH11235\/ramu-shogi/);
+    assert.match(runnerPart, new RegExp(`Commit: +${"a".repeat(40)}\n`));
+    assert.match(
+        sourceText({ config, target: "t", cpu: "c", desktop: { ...desktop, modified: true } }),
+        /\(with local changes\)/,
+    );
 });
 
-function writeBundle(dir: string, target: string, names: string[]) {
+const linux = "x86_64-unknown-linux-gnu";
+const windows = "x86_64-pc-windows-msvc";
+const kinds = new Map([
+    ["tournament", "tool"],
+    ["ramu-tools-runner", "runner"],
+]);
+const expectation = (target: string) => ({
+    kinds,
+    target,
+    cpu: "x86-64-v3",
+    commit,
+    desktopVersion: "0.1.0",
+});
+
+function writeBundle(dir: string, target: string) {
     mkdirSync(dir, { recursive: true });
-    const files = names.map((name, index) => {
-        const file = path.join(dir, `${name}${exeSuffix(target)}`);
-        writeFileSync(file, `program ${index}`);
+    const files = [...kinds].map(([name, kind], index) => {
+        const file = path.join(dir, bundleFileName(name, target));
+        writeFileSync(file, `file ${index}`);
         return {
             name,
-            kind: name === "ramu-tools-runner" ? "runner" : "tool",
+            kind,
             package: "tools",
-            features: ["nnue-arch"],
+            features: [],
             sha256: sha256File(file),
-            bytes: `program ${index}`.length,
+            bytes: `file ${index}`.length,
         };
     });
     const manifest = createManifest({
@@ -206,12 +272,9 @@ function writeBundle(dir: string, target: string, names: string[]) {
     return manifest;
 }
 
-test("the manifest has the fields the desktop catalog reads", (t) => {
+test("the manifest has the fields the desktop catalog reads and lists only programs", (t) => {
     const dir = path.join(tempDir(t), "tools-bundle");
-    const manifest = writeBundle(dir, "x86_64-pc-windows-msvc", [
-        "tournament",
-        "ramu-tools-runner",
-    ]);
+    const manifest = writeBundle(dir, windows);
     assert.deepEqual(Object.keys(manifest), [
         "schema",
         "target",
@@ -229,22 +292,62 @@ test("the manifest has the fields the desktop catalog reads", (t) => {
         "sha256",
         "bytes",
     ]);
-    assert.equal(manifest.files[0].name, "tournament");
-    assert.deepEqual(checkBundleDir(dir, ["tournament", "ramu-tools-runner"]), []);
+    assert.deepEqual(
+        manifest.files.map((file) => [file.name, file.kind]),
+        [
+            ["tournament", "tool"],
+            ["ramu-tools-runner", "runner"],
+        ],
+    );
+    assert.deepEqual(checkBundleDir(dir, expectation(windows)), []);
 });
 
-test("checking an extracted installer finds missing, changed and forbidden files", (t) => {
+test("checking a bundle rejects extra, missing, changed and misdescribed files", (t) => {
     const root = tempDir(t);
     const dir = path.join(root, "usr/lib/Ramu Shogi/tools-bundle");
-    writeBundle(dir, "x86_64-unknown-linux-gnu", ["tournament", "ramu-tools-runner"]);
+    writeBundle(dir, linux);
     assert.deepEqual(findBundleDirs(root), [dir]);
 
     writeFileSync(path.join(dir, "tournament"), "changed");
+    writeFileSync(path.join(dir, "fake_tool"), "");
     writeFileSync(path.join(dir, "engine_options.txt"), "");
+    mkdirSync(path.join(dir, "nested"));
+    writeFileSync(path.join(dir, "nested/x"), "");
     rmSync(path.join(dir, "SOURCE.txt"));
-    const problems = checkBundleDir(dir, ["tournament", "gensfen", "ramu-tools-runner"]);
-    assert.ok(problems.some((problem) => problem.includes("missing gensfen")));
-    assert.ok(problems.some((problem) => problem.includes("tournament does not match")));
-    assert.ok(problems.some((problem) => problem.includes("SOURCE.txt is missing")));
-    assert.ok(problems.some((problem) => problem.includes("engine_options.txt must not")));
+    const problems = checkBundleDir(dir, expectation(linux));
+    const has = (text: string) =>
+        assert.ok(
+            problems.some((problem) => problem.includes(text)),
+            text,
+        );
+    has("tournament does not match");
+    has("SOURCE.txt is missing");
+    has("fake_tool is not in the manifest");
+    has("engine_options.txt is not in the manifest");
+    has("nested/x is not in the manifest");
+});
+
+test("checking a bundle rejects a manifest that disagrees with the expectation", (t) => {
+    const dir = path.join(tempDir(t), "tools-bundle");
+    const manifest = writeBundle(dir, linux);
+    const write = (changed: object) =>
+        writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ ...manifest, ...changed }));
+    const problemsFor = (changed: object) => {
+        write(changed);
+        return checkBundleDir(dir, expectation(linux)).join("\n");
+    };
+    assert.match(problemsFor({ cpu: "native" }), /cpu is native, expected x86-64-v3/);
+    assert.match(problemsFor({ desktop_version: "9.9.9" }), /desktop_version is 9.9.9/);
+    assert.match(problemsFor({ rshogi_commit: "f".repeat(40) }), /rshogi_commit is f+/);
+    const [tool, ...rest] = manifest.files;
+    assert.match(
+        problemsFor({ files: [{ ...tool, kind: "engine" }, ...rest] }),
+        /tournament is a engine, expected a tool/,
+    );
+    assert.match(problemsFor({ files: [tool, tool, ...rest] }), /tournament is listed twice/);
+    assert.match(problemsFor({ files: rest }), /missing tournament/);
+    assert.match(
+        problemsFor({ files: [...manifest.files, { ...tool, name: "fake_tool" }] }),
+        /unexpected fake_tool/,
+    );
 });
