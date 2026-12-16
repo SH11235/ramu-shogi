@@ -56,7 +56,7 @@ node scripts/build-tools-bundle.mjs --jobs 6
 - 固定の commit を `~/.cache/ramu-shogi/tools-bundle/rshogi.git` に浅く取得し、commit・target・CPU ごとの置き場 (`builds/` の下) に毎回新しい作業木を作って、rshogi 自身の `Cargo.lock` と `rust-toolchain.toml` で build します。置き場は `--cache-dir` か環境変数 `RAMU_TOOLS_BUNDLE_CACHE` で変えられます。
 - `--target` を省くと手元の target で、`target-cpu` は x86_64 が `x86-64-v3`、Apple Silicon が `apple-m1` です (`--cpu` で変えられます)。rshogi の `.cargo/config.toml` の `target-cpu=native` は使いません。
 - 出来上がったものは `src-tauri/tools-bundle/` に置かれます (git には入れません)。置き場は build の最初に空にし、全部そろって manifest と合ったときだけ中身を置くので、失敗したときは同梱のツールが 0 件になります。空のままでも `tauri dev`・`tauri build` は通ります。
-- 置き場には `manifest.json` と、その `files` に載ったファイル (実行ファイルと、`kind` が `doc` の `SOURCE.txt`・`LICENSE.txt`) だけを置きます。
+- 置き場には `manifest.json`、その `files` に載った実行ファイル、付属の `SOURCE.txt`・`LICENSE.txt` (manifest には載せない) だけを置きます。
 - `node scripts/build-tools-bundle.mjs --smoke apps/desktop/src-tauri/tools-bundle` で、各ツールの `--describe-json`、エンジンの `usi` への応答と正常な終了、runner の起動を確かめます。
 
 同梱する commit を替えるときは、`tools-bundle.toml` の `commit` の 1 行を書き換えます。

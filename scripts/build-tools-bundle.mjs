@@ -23,7 +23,8 @@ const tauriDir = path.join(desktopDir, "src-tauri");
 export const MANIFEST_SCHEMA = 1;
 export const BUNDLE_DIR_NAME = "tools-bundle";
 export const RUNNER = { package: "ramu-tools-runner", bin: "ramu-tools-runner", kind: "runner" };
-export const DOC_FILES = ["SOURCE.txt", "LICENSE.txt"];
+// manifest の files に載らず、実行ファイルと並べて置く付属のファイル。受け側はこの 2 つの名前だけを許す。
+export const ATTACHED_FILES = ["SOURCE.txt", "LICENSE.txt"];
 const DESKTOP_REPOSITORY = "https://github.com/SH11235/ramu-shogi";
 const KINDS = new Set(["tool", "engine", "runner"]);
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
@@ -216,19 +217,17 @@ export function createManifest({ target, cpu, commit, desktopVersion, files }) {
     };
 }
 
-/** 置き場に置く名前。実行ファイルは OS の拡張子を足し、付属の文書は名前のまま置く。 */
-export function bundleFileName(file, target) {
-    return file.kind === "doc" ? file.name : `${file.name}${exeSuffix(target)}`;
+export function bundleFileName(name, target) {
+    return `${name}${exeSuffix(target)}`;
 }
 
-/** 置き場にあるべきファイルの名前と種類 (manifest.json 自身を除く)。 */
+/** manifest の files に載る実行ファイルの名前と種類。 */
 export function expectedKinds(config) {
     const kinds = new Map();
     for (const entry of config.packages) {
         for (const bin of entry.bins) kinds.set(bin, entry.kind);
     }
     kinds.set(RUNNER.bin, RUNNER.kind);
-    for (const doc of DOC_FILES) kinds.set(doc, "doc");
     return kinds;
 }
 
@@ -510,15 +509,9 @@ function build(options) {
                 path.join(staging, "SOURCE.txt"),
                 sourceText({ config, target, cpu, desktop: desktopSource() }),
             );
-            const docs = DOC_FILES.map((name) => ({
-                name,
-                kind: "doc",
-                package: null,
-                features: [],
-            }));
-            const files = [...built, ...docs].map((file) => {
-                const destination = path.join(staging, bundleFileName(file, target));
-                if (file.path) copyFileSync(file.path, destination);
+            const files = built.map((file) => {
+                const destination = path.join(staging, bundleFileName(file.name, target));
+                copyFileSync(file.path, destination);
                 return {
                     ...file,
                     sha256: sha256File(destination),
@@ -571,7 +564,7 @@ function listFiles(dir, prefix = "") {
 
 /**
  * 置き場 1 つを、manifest と期待 (名前ごとの種類・target・CPU・commit・Desktop の版) に突き合わせる。
- * 置き場には manifest.json と、manifest の files に載ったファイルだけがあること。問題の一覧を返す。
+ * 置き場には manifest.json・files に載った実行ファイル・付属のファイルだけがあること。問題の一覧を返す。
  */
 export function checkBundleDir(dir, expected) {
     let manifest;
@@ -595,7 +588,7 @@ export function checkBundleDir(dir, expected) {
     }
     const files = Array.isArray(manifest.files) ? manifest.files : [];
     const seen = new Set();
-    const allowed = new Set(["manifest.json"]);
+    const allowed = new Set(["manifest.json", ...ATTACHED_FILES]);
     for (const file of files) {
         if (seen.has(file.name)) problem(`${file.name} is listed twice`);
         seen.add(file.name);
@@ -605,7 +598,7 @@ export function checkBundleDir(dir, expected) {
             continue;
         }
         if (file.kind !== kind) problem(`${file.name} is a ${file.kind}, expected a ${kind}`);
-        const fileName = bundleFileName({ name: file.name, kind }, expected.target);
+        const fileName = bundleFileName(file.name, expected.target);
         allowed.add(fileName);
         const filePath = path.join(dir, fileName);
         if (!existsSync(filePath)) {
@@ -616,6 +609,9 @@ export function checkBundleDir(dir, expected) {
     }
     for (const name of expected.kinds.keys()) {
         if (!seen.has(name)) problem(`missing ${name}`);
+    }
+    for (const name of ATTACHED_FILES) {
+        if (!existsSync(path.join(dir, name))) problem(`${name} is missing`);
     }
     for (const name of listFiles(dir)) {
         if (!allowed.has(name)) problem(`${name} is not in the manifest`);
@@ -685,7 +681,7 @@ function smoke(options) {
     const problems = [];
     const exit = (result) => result.error?.code ?? result.status ?? result.signal;
     for (const file of manifest.files) {
-        const program = path.join(dir, bundleFileName(file, manifest.target));
+        const program = path.join(dir, bundleFileName(file.name, manifest.target));
         if (file.kind === "tool") {
             const result = spawnSync(program, ["--describe-json"], {
                 encoding: "utf8",

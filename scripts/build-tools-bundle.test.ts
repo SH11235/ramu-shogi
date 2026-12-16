@@ -70,10 +70,9 @@ test("the committed bundle config lists the 12 tools and the engine", () => {
     const kinds = expectedKinds(config);
     assert.equal(kinds.get("ramu-tools-runner"), "runner");
     assert.equal(kinds.get("rshogi-usi"), "engine");
-    assert.equal(kinds.get("SOURCE.txt"), "doc");
-    assert.equal(kinds.get("LICENSE.txt"), "doc");
+    assert.equal(kinds.has("SOURCE.txt"), false);
     assert.equal(kinds.has("fake_tool"), false);
-    assert.equal(kinds.size, 16);
+    assert.equal(kinds.size, 14);
 });
 
 test("the bundle config rejects a short commit, a duplicate bin and a runner package", () => {
@@ -181,14 +180,8 @@ test("targets map to executable suffixes, CPUs and output directories", () => {
     assert.throws(() => defaultCpu("riscv64gc-unknown-linux-gnu"), /pass --cpu/);
     assert.equal(profileDir("release"), "release");
     assert.equal(profileDir("dev"), "debug");
-    assert.equal(
-        bundleFileName({ name: "tournament", kind: "tool" }, "x86_64-pc-windows-msvc"),
-        "tournament.exe",
-    );
-    assert.equal(
-        bundleFileName({ name: "SOURCE.txt", kind: "doc" }, "x86_64-pc-windows-msvc"),
-        "SOURCE.txt",
-    );
+    assert.equal(bundleFileName("tournament", "x86_64-pc-windows-msvc"), "tournament.exe");
+    assert.equal(bundleFileName("tournament", "aarch64-apple-darwin"), "tournament");
 });
 
 test("each commit, target and CPU builds in its own directory", () => {
@@ -243,7 +236,6 @@ const windows = "x86_64-pc-windows-msvc";
 const kinds = new Map([
     ["tournament", "tool"],
     ["ramu-tools-runner", "runner"],
-    ["SOURCE.txt", "doc"],
 ]);
 const expectation = (target: string) => ({
     kinds,
@@ -256,12 +248,12 @@ const expectation = (target: string) => ({
 function writeBundle(dir: string, target: string) {
     mkdirSync(dir, { recursive: true });
     const files = [...kinds].map(([name, kind], index) => {
-        const file = path.join(dir, bundleFileName({ name, kind }, target));
+        const file = path.join(dir, bundleFileName(name, target));
         writeFileSync(file, `file ${index}`);
         return {
             name,
             kind,
-            package: kind === "doc" ? null : "tools",
+            package: "tools",
             features: [],
             sha256: sha256File(file),
             bytes: `file ${index}`.length,
@@ -275,10 +267,12 @@ function writeBundle(dir: string, target: string) {
         files,
     });
     writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(manifest));
+    writeFileSync(path.join(dir, "SOURCE.txt"), "source");
+    writeFileSync(path.join(dir, "LICENSE.txt"), "license");
     return manifest;
 }
 
-test("the manifest has the fields the desktop catalog reads and lists every file", (t) => {
+test("the manifest has the fields the desktop catalog reads and lists only programs", (t) => {
     const dir = path.join(tempDir(t), "tools-bundle");
     const manifest = writeBundle(dir, windows);
     assert.deepEqual(Object.keys(manifest), [
@@ -303,7 +297,6 @@ test("the manifest has the fields the desktop catalog reads and lists every file
         [
             ["tournament", "tool"],
             ["ramu-tools-runner", "runner"],
-            ["SOURCE.txt", "doc"],
         ],
     );
     assert.deepEqual(checkBundleDir(dir, expectation(windows)), []);
