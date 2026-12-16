@@ -7,7 +7,7 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useNavigation } from "../contexts/NavigationContext";
 import { formatEval } from "../utils/kifFormat";
 import { formatNodeCount } from "../utils/searchLimits";
@@ -49,21 +49,17 @@ export function PlayMoveList({
 
     const visibleMoveCount = kifMoves.length;
 
-    // 見ている手（対局中は最新の手）が見える位置へ送る。
-    const revealCurrentMove = useEffectEvent((ply: number, moveCount: number) => {
+    // 見ている手が見える位置へ送る。開始局面には指し手の行がないので、先頭に戻す。
+    useEffect(() => {
         const list = listRef.current;
-        if (!list || moveCount === 0) return;
-        const current = kifMoves.some((move) => move.ply === ply)
-            ? list.querySelector<HTMLElement>('[aria-current="true"]')
-            : null;
+        if (!list || visibleMoveCount === 0) return;
+        const current =
+            currentPly === 0 ? null : list.querySelector<HTMLElement>('[aria-current="true"]');
         if (current) {
             current.scrollIntoView({ block: "nearest" });
         } else {
             list.scrollTop = 0;
         }
-    });
-    useEffect(() => {
-        revealCurrentMove(currentPly, visibleMoveCount);
     }, [currentPly, visibleMoveCount]);
 
     if (visibleMoveCount === 0) {
