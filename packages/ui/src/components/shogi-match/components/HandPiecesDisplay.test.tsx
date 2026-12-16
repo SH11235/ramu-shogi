@@ -269,6 +269,47 @@ describe("HandPiecesDisplay: 選択の枠", () => {
         expect(pieceButton("後手の歩").className).toContain("border-transparent");
     });
 
+    it("選べる持ち駒は選択と解除を押下状態として伝える", () => {
+        const props = {
+            owner: "sente",
+            hand,
+            isActive: true,
+            onHandSelect: vi.fn(),
+            size: "medium",
+            isMatchRunning: true,
+        } as const;
+        const name = /^先手の歩 /;
+        const { rerender } = render(<HandPiecesDisplay {...props} />);
+        const button = screen.getByRole("button", { name, pressed: false });
+
+        rerender(<HandPiecesDisplay {...props} selectedPiece="P" />);
+        expect(screen.getByRole("button", { name, pressed: true })).toBe(button);
+
+        rerender(<HandPiecesDisplay {...props} selectedPiece={null} />);
+        expect(screen.getByRole("button", { name, pressed: false })).toBe(button);
+    });
+
+    it.each([
+        { isActive: false, onHandSelect: vi.fn() },
+        { isActive: true, onHandSelect: undefined },
+        { isActive: true, onHandSelect: vi.fn(), isEditMode: true },
+    ])("選択操作ではない持ち駒に押下状態を付けない (%j)", (controlProps) => {
+        render(
+            <HandPiecesDisplay
+                owner="sente"
+                hand={hand}
+                size="medium"
+                isMatchRunning
+                selectedPiece="P"
+                {...controlProps}
+            />,
+        );
+
+        expect(
+            screen.getByRole("button", { name: /^先手の歩 / }).hasAttribute("aria-pressed"),
+        ).toBe(false);
+    });
+
     describe("個数の札", () => {
         const defaultHand = { R: 0, B: 0, G: 0, S: 0, N: 0, L: 0, P: 0 };
         const hand = { ...defaultHand, P: 3, G: 1 };
