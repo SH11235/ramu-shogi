@@ -1,5 +1,6 @@
 import { applyStudyOps, studyChildNodeId } from "@shogi/app-core";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ShogiBoard } from "../shogi-board";
 import { StudyTreeDialog } from "./StudyTreeDialog";
@@ -12,6 +13,7 @@ beforeEach(() => {
     localStorage.removeItem("shogi:studyTreeList");
 });
 afterEach(() => {
+    vi.unstubAllGlobals();
     vi.useRealTimers();
     vi.restoreAllMocks();
 });
@@ -48,6 +50,69 @@ function openExits() {
 const candidates = () => screen.getByRole("switch", { name: "伸ばしていない候補を除く" });
 const table = () => within(screen.getByRole("table"));
 const graph = () => within(screen.getByRole("region", { name: "変化の木" }));
+
+const POSITION_KEY = "shogi:studyTreePosition";
+const positionToggle = () => screen.getByRole("button", { name: /^局面$/ });
+
+it("木を開いても局面の既定値は保存せず、手動の切り替えだけを保存する", () => {
+    const { props } = fixture();
+    const view = render(<StudyTreeDialog {...props} />);
+    expect(positionToggle().getAttribute("aria-pressed")).toBe("true");
+    expect(localStorage.getItem(POSITION_KEY)).toBeNull();
+    fireEvent.click(positionToggle());
+    expect(positionToggle().getAttribute("aria-pressed")).toBe("false");
+    expect(localStorage.getItem(POSITION_KEY)).toBe("false");
+
+    view.unmount();
+    render(<StudyTreeDialog {...props} />);
+    expect(positionToggle().getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(positionToggle());
+    expect(localStorage.getItem(POSITION_KEY)).toBe("true");
+});
+
+it.each(["null", "0", '""', "{", "{}"])(
+    "壊れた保存値 %s なら局面を表示し、値を勝手に直さない",
+    (stored) => {
+        const { props } = fixture();
+        localStorage.setItem(POSITION_KEY, stored);
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        render(<StudyTreeDialog {...props} />);
+        expect(positionToggle().getAttribute("aria-pressed")).toBe("true");
+        expect(localStorage.getItem(POSITION_KEY)).toBe(stored);
+        warn.mockRestore();
+    },
+);
+
+it("別タブの更新や削除では最新の保存値を読み、既定値を書き戻さない", () => {
+    const { props } = fixture();
+    render(<StudyTreeDialog {...props} />);
+    act(() => {
+        localStorage.setItem(POSITION_KEY, "false");
+        window.dispatchEvent(new StorageEvent("storage", { key: POSITION_KEY, newValue: "true" }));
+    });
+    expect(positionToggle().getAttribute("aria-pressed")).toBe("false");
+    expect(localStorage.getItem(POSITION_KEY)).toBe("false");
+
+    act(() => {
+        localStorage.removeItem(POSITION_KEY);
+        window.dispatchEvent(new StorageEvent("storage", { key: POSITION_KEY, newValue: null }));
+    });
+    expect(positionToggle().getAttribute("aria-pressed")).toBe("true");
+    expect(localStorage.getItem(POSITION_KEY)).toBeNull();
+});
+
+it("SSRではブラウザーに触れず、局面の設定を書かない", () => {
+    const { props } = fixture();
+    const storage = localStorage;
+    vi.stubGlobal("window", undefined);
+    vi.stubGlobal("localStorage", undefined);
+    try {
+        expect(() => renderToString(<StudyTreeDialog {...props} />)).not.toThrow();
+        expect(storage.getItem(POSITION_KEY)).toBeNull();
+    } finally {
+        vi.unstubAllGlobals();
+    }
+});
 
 it("手がない編集可能なノートの一覧にだけ、手の足し方を出す", () => {
     const { props, branched } = fixture();
