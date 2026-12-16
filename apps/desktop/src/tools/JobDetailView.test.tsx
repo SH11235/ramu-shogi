@@ -132,7 +132,12 @@ describe("JobDetailView の続きから・もう一度", () => {
     });
 
     it("計画が断った操作は、元の値で開かずに理由を出す", async () => {
-        const refused = { available: false, reason: "tool_changed", values: null } as const;
+        const refused = {
+            available: false,
+            reason: "tool_changed",
+            values: null,
+            unlocks: false,
+        } as const;
         const { onOpenForm } = setup(interrupted, async () => ({
             resume: refused,
             rerun: refused,

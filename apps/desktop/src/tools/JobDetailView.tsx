@@ -37,6 +37,8 @@ export interface ToolFormRequest {
     title: string | null;
     parentJobId: string | null;
     resume: boolean;
+    /** 続きからの開始で、元のジョブが出力先に残した印を外す見込みか。 */
+    unlocks?: boolean;
     /** `generic` は、専用の画面を持つツールでも汎用のフォーム (全部の設定) で開く。 */
     screen?: "generic";
 }
@@ -248,6 +250,7 @@ export function JobDetailView({
             title: job.title,
             parentJobId: job.job_id,
             resume,
+            unlocks: resume && plan?.resume.unlocks === true,
         });
     };
 

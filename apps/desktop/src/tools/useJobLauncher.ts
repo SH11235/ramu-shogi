@@ -48,7 +48,7 @@ export function useJobLauncher(options: {
 }): JobLauncher {
     const { client } = useToolsRuntime();
     const { toolId, values } = options;
-    const validation = useValidation(toolId, values, options.enabled);
+    const validation = useValidation(toolId, values, options.enabled, options.parentJobId);
     const [starting, setStarting] = useState(false);
     const [startError, setStartError] = useState<string | null>(null);
     const [unreadableJobId, setUnreadableJobId] = useState<string | null>(null);

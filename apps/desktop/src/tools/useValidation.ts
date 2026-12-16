@@ -44,6 +44,8 @@ export function useValidation(
     toolId: string,
     values: ToolValues,
     enabled: boolean,
+    /** 続きから・もう一度実行の、元のジョブ。続きからの検証は、元のジョブが残した印を外す前提で行われる。 */
+    parentJobId: string | null = null,
 ): ValidationState {
     const { client } = useToolsRuntime();
     const [settled, setSettled] = useState<Settled>(UNSETTLED);
@@ -55,7 +57,7 @@ export function useValidation(
     useEffect(() => {
         const created = createValidationScheduler<Request, ValidateReport>({
             delayMs: VALIDATE_DELAY_MS,
-            run: (request) => client.validate(toolId, request.values),
+            run: (request) => client.validate(toolId, request.values, parentJobId),
             onResult: (response, request) =>
                 setSettled({ key: request.key, response, responseKey: request.key, error: null }),
             onError: (error, request) =>
@@ -72,7 +74,7 @@ export function useValidation(
             created.dispose();
             scheduler.current = null;
         };
-    }, [client, toolId]);
+    }, [client, toolId, parentJobId]);
 
     useEffect(() => {
         if (!enabled) return;

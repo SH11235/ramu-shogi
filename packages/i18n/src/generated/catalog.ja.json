@@ -796,6 +796,7 @@
     "desktop.toolsForm.resumeInvalidMessage": "続きからの設定が、今のツールと合いません。ジョブの詳細から「最初からもう一度」を使ってください。",
     "desktop.toolsForm.resumeLockedMessage": "前回と同じ設定で、続きから実行します。設定は変えられません。",
     "desktop.toolsForm.resumeMessage": "前回の続きから実行します。",
+    "desktop.toolsForm.resumeUnlocksMessage": "前の実行が出力先に残した印を外して続けます。",
     "desktop.toolsForm.sameAsExternalEngineWord": "「外部の USI エンジン」と同じ",
     "desktop.toolsForm.sameAsSenteWord": "先手と同じ",
     "desktop.toolsForm.sameAsThreadsWord": "「スレッド数」と同じ",

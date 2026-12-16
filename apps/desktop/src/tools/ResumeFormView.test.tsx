@@ -50,6 +50,8 @@ function setup(options: {
     descriptions?: Record<string, ToolDescribe>;
     files?: FakeToolsOptions["files"];
     adjustValidation?: FakeToolsOptions["adjustValidation"];
+    failures?: FakeToolsOptions["failures"];
+    unlocks?: boolean;
 }) {
     const tool = options.tool ?? "gensfen";
     const test = createTestRuntime({
@@ -58,6 +60,7 @@ function setup(options: {
         nnues: [testNnue("plain", { displayName: "plain.nnue" })],
         files: options.files ?? { [OUT]: { bytes: 0, records: null } },
         adjustValidation: options.adjustValidation,
+        failures: options.failures,
     });
     const onStarted = vi.fn();
     render(
@@ -70,6 +73,7 @@ function setup(options: {
                         title: null,
                         parentJobId: "previous",
                         resume: true,
+                        unlocks: options.unlocks,
                     }}
                     onBack={() => {}}
                     onStarted={onStarted}
@@ -152,17 +156,33 @@ describe("ResumeFormView", () => {
         expect(resumeButton().disabled).toBe(false);
     });
 
-    it("前の実行の印で始められなかったジョブは、手で消す案内を出し、出力先を開ける", async () => {
+    it("印を外して続ける見込みなら、そう伝え、検証と開始に元のジョブの id を渡す", async () => {
         const { fake } = setup({
             values: resumeValues,
-            jobs: [
-                previousJob("gensfen", gensfenValues, { outcome: "failed" }, `Error: ${LOCKED}\n`),
-            ],
+            unlocks: true,
+            jobs: [previousJob("gensfen", gensfenValues, { outcome: "killed" })],
         });
+        await settle();
+        expect(screen.getByText("前の実行が出力先に残した印を外して続けます。")).toBeTruthy();
+        expect(lastCall(fake.calls, "validate")).toMatchObject({ parentJobId: "previous" });
+        fireEvent.click(resumeButton());
+        await settle();
+        expect(lastCall(fake.calls, "startJob")).toMatchObject({ parentJobId: "previous" });
+    });
+
+    it("開始が失敗したときは、手で消す案内を出し、出力先を開ける", async () => {
+        const { fake } = setup({
+            values: resumeValues,
+            unlocks: true,
+            jobs: [previousJob("gensfen", gensfenValues, { outcome: "killed" })],
+            failures: { startJob: { code: "outputConflict", message: "locked", detail: OUT } },
+        });
+        await settle();
+        fireEvent.click(resumeButton());
         await settle();
         expect(screen.getByText("出力先に、前の実行の印が残っています")).toBeTruthy();
         expect(screen.getByText(/最後の手段として/)).toBeTruthy();
-        expect(screen.queryByRole("button", { name: /外す/ })).toBeNull();
+        expect(screen.queryByText("前の実行が出力先に残した印を外して続けます。")).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "出力先を開く" }));
         await settle();
         expect(lastCall(fake.calls, "revealPath")).toEqual({

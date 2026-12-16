@@ -796,6 +796,7 @@
     "desktop.toolsForm.resumeInvalidMessage": "續跑的設定與目前的工具不相符。請在工作詳情中使用「從頭再來」。",
     "desktop.toolsForm.resumeLockedMessage": "以與上次相同的設定繼續執行。設定不可更改。",
     "desktop.toolsForm.resumeMessage": "從上次停止的地方繼續執行。",
+    "desktop.toolsForm.resumeUnlocksMessage": "將清除上次執行留在輸出位置的標記後繼續。",
     "desktop.toolsForm.sameAsExternalEngineWord": "與「外部 USI 引擎」相同",
     "desktop.toolsForm.sameAsSenteWord": "與先手相同",
     "desktop.toolsForm.sameAsThreadsWord": "與「執行緒數」相同",

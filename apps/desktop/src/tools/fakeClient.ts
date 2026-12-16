@@ -535,9 +535,19 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
             for (const id of resume.args) resumeValues[id] = true;
             return {
                 resume: detail.resumable
-                    ? { available: true, reason: null, values: resumeValues }
-                    : { available: false, reason: "not_resumable", values: null },
-                rerun: { available: true, reason: null, values },
+                    ? {
+                          available: true,
+                          reason: null,
+                          values: resumeValues,
+                          // 強制停止・失敗・中断で終わった生成は、出力先に印を残している。
+                          unlocks:
+                              detail.tool_name === "gensfen" &&
+                              (detail.state === "interrupted" ||
+                                  detail.outcome === "killed" ||
+                                  detail.outcome === "failed"),
+                      }
+                    : { available: false, reason: "not_resumable", values: null, unlocks: false },
+                rerun: { available: true, reason: null, values, unlocks: false },
             };
         },
         listJobs({ limit, before }: { limit: number; before: string | null }) {

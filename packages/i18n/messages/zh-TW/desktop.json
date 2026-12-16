@@ -978,5 +978,6 @@
     "toolArgs.enteringKingRuleLabel": "判定宣言勝所用的規則",
     "toolArgs.enteringKingRuleHint": "填寫與 EnteringKingRule 相同的值（例如 CSARule27）。",
     "toolArgs.plyBinLabel": "手數的分段寬度",
-    "toolsForm.toolHelpNote": "(工具內建的說明) {help}"
+    "toolsForm.toolHelpNote": "(工具內建的說明) {help}",
+    "toolsForm.resumeUnlocksMessage": "將清除上次執行留在輸出位置的標記後繼續。"
 }

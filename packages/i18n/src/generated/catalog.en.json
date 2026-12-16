@@ -796,6 +796,7 @@
     "desktop.toolsForm.resumeInvalidMessage": "The resume settings do not match the current tool. Use “Start over” from the job page.",
     "desktop.toolsForm.resumeLockedMessage": "Continues with the same settings as before. Settings cannot be changed.",
     "desktop.toolsForm.resumeMessage": "Resumes from where the last run stopped.",
+    "desktop.toolsForm.resumeUnlocksMessage": "The marker left in the output folder by the previous run will be cleared before continuing.",
     "desktop.toolsForm.sameAsExternalEngineWord": "same as External USI engine",
     "desktop.toolsForm.sameAsSenteWord": "same as Sente",
     "desktop.toolsForm.sameAsThreadsWord": "same as Threads",

@@ -16,8 +16,6 @@ import { toolDisplayName } from "./toolCatalog";
 import { useJobLauncher } from "./useJobLauncher";
 import { useNnues } from "./useNnues";
 
-const LOG_TAIL_BYTES = 16_384;
-
 /** 続きからで何が起きるかの 1 文。ツールごとに、続きの決まり方が違う。 */
 const RESUME_MESSAGES: Record<string, SimpleMessageId> = {
     gensfen: "desktop.toolsGensfen.resumeMessage",
@@ -27,8 +25,6 @@ const RESUME_MESSAGES: Record<string, SimpleMessageId> = {
 interface Loaded {
     description: ToolDescribe;
     parent: JobDetail | null;
-    /** 元のジョブが、出力先に残った前の実行の印のせいで始められなかったか。 */
-    lockLeft: boolean;
 }
 
 /**
@@ -57,18 +53,10 @@ export function ResumeFormView({
         const parent =
             parentJobId === null
                 ? Promise.resolve(null)
-                : Promise.all([
-                      client.getJob(parentJobId),
-                      client.readLog(parentJobId, "stderr", null, LOG_TAIL_BYTES),
-                  ]).catch(() => null);
+                : client.getJob(parentJobId).catch(() => null);
         Promise.all([client.describeTool(toolId), parent]).then(
             ([description, found]) => {
-                if (!current) return;
-                setLoaded({
-                    description,
-                    parent: found?.[0] ?? null,
-                    lockLeft: found !== null && hasLockedLog(found[1].text),
-                });
+                if (current) setLoaded({ description, parent: found });
             },
             (error: unknown) => {
                 if (current) setLoadError(errorText(error));
@@ -138,7 +126,11 @@ export function ResumeFormView({
 
     const result = launcher.validation.response?.validation ?? null;
     const issues = groupIssues(result?.errors ?? [], args, toolName);
-    const lockRefused = (result?.errors ?? []).some((issue) => hasLockedLog(issue.message));
+    // 前の実行の印は、ふつう開始のときに自動で外れる。手で消す案内は、検証か開始が印のせいで
+    // 通らなかったときにだけ出す。
+    const lockRefused =
+        (result?.errors ?? []).some((issue) => hasLockedLog(issue.message)) ||
+        (toolName === "gensfen" && launcher.startError !== null);
     const outDir = typeof request.values.out_dir === "string" ? request.values.out_dir : null;
     const notices =
         resume !== null && !resume.valid ? [t("desktop.toolsForm.resumeInvalidMessage")] : [];
@@ -186,9 +178,12 @@ export function ResumeFormView({
                             </p>
                         )}
                     </div>
-                    {(loaded.lockLeft || lockRefused) && (
-                        <GensfenLockNote jobId={parentJobId} outDir={outDir} />
+                    {request.unlocks && !lockRefused && (
+                        <p className="text-sm text-wafuu-sumi">
+                            {t("desktop.toolsForm.resumeUnlocksMessage")}
+                        </p>
                     )}
+                    {lockRefused && <GensfenLockNote jobId={parentJobId} outDir={outDir} />}
                     <JobSettings
                         title={t("desktop.toolsGensfen.resumeSettingsTitle")}
                         toolName={toolName}

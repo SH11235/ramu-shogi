@@ -798,6 +798,7 @@ export interface MessageArgs {
     "desktop.toolsForm.resumeInvalidMessage": undefined;
     "desktop.toolsForm.resumeLockedMessage": undefined;
     "desktop.toolsForm.resumeMessage": undefined;
+    "desktop.toolsForm.resumeUnlocksMessage": undefined;
     "desktop.toolsForm.sameAsExternalEngineWord": undefined;
     "desktop.toolsForm.sameAsSenteWord": undefined;
     "desktop.toolsForm.sameAsThreadsWord": undefined;

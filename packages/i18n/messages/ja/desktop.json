@@ -978,5 +978,6 @@
     "toolArgs.enteringKingRuleLabel": "宣言の判定に使うルール",
     "toolArgs.enteringKingRuleHint": "EnteringKingRule と同じ値を書きます (例: CSARule27)。",
     "toolArgs.plyBinLabel": "手数を区切る幅",
-    "toolsForm.toolHelpNote": "(ツールの説明) {help}"
+    "toolsForm.toolHelpNote": "(ツールの説明) {help}",
+    "toolsForm.resumeUnlocksMessage": "前の実行が出力先に残した印を外して続けます。"
 }

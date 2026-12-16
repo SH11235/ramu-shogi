@@ -978,5 +978,6 @@
     "toolArgs.enteringKingRuleLabel": "Rule for declaration wins",
     "toolArgs.enteringKingRuleHint": "Use an EnteringKingRule value (for example CSARule27).",
     "toolArgs.plyBinLabel": "Move number bin width",
-    "toolsForm.toolHelpNote": "(Tool's own description) {help}"
+    "toolsForm.toolHelpNote": "(Tool's own description) {help}",
+    "toolsForm.resumeUnlocksMessage": "The marker left in the output folder by the previous run will be cleared before continuing."
 }

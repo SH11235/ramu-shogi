@@ -796,6 +796,7 @@
     "desktop.toolsForm.resumeInvalidMessage": "续跑的设置与当前工具不匹配。请在任务详情中使用“从头再来”。",
     "desktop.toolsForm.resumeLockedMessage": "以与上次相同的设置继续执行。设置不可更改。",
     "desktop.toolsForm.resumeMessage": "从上次停止的地方继续执行。",
+    "desktop.toolsForm.resumeUnlocksMessage": "将清除上次执行留在输出位置的标记后继续。",
     "desktop.toolsForm.sameAsExternalEngineWord": "与“外部 USI 引擎”相同",
     "desktop.toolsForm.sameAsSenteWord": "与先手相同",
     "desktop.toolsForm.sameAsThreadsWord": "与“线程数”相同",
