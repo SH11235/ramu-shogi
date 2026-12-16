@@ -533,8 +533,8 @@ function verify(options) {
 }
 
 /**
- * 同梱物を実際に起動して確かめる。引数定義の入口が未実装のツールは報告だけにし、答えたツールの
- * commit が固定の commit と違うとき (RSHOGI_BUILD_COMMIT の付け忘れ・古い cache) は失敗にする。
+ * 同梱物を実際に起動して確かめる。答えた commit が固定の commit と違うとき
+ * (RSHOGI_BUILD_COMMIT の付け忘れ・古い cache) も失敗にする。
  */
 function smoke(options) {
     const dir = options.dir;
@@ -556,7 +556,7 @@ function smoke(options) {
                 description = undefined;
             }
             if (!description) {
-                console.log(
+                problems.push(
                     `${file.name}: no --describe-json (exit ${result.status ?? result.signal})`,
                 );
             } else if (description.tool !== file.name) {

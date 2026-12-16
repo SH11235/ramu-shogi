@@ -3,7 +3,7 @@
 
 [rshogi]
 repository = "https://github.com/SH11235/rshogi"
-commit = "ab20d795ff6076da0c81fe0da316c2fe4246189c"
+commit = "cfae22c3ce479e31acdb98efa7bab3e5943a8ef7"
 
 [[packages]]
 package = "tools"
