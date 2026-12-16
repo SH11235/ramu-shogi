@@ -32,7 +32,7 @@ export {
     parseToSquare,
     squareToKanji,
 } from "../../../notation/moveDisplay";
-export { csaDateHeader, parseGameRecordDate } from "../../../record/kifDates";
+export { csaDateHeader } from "../../../record/kifDates";
 export type { KifEnding } from "../../../record/kifEnding";
 
 /** 手数不明の詰みを表す evalMate センチネル。符号は勝つ側を先手視点で表す。 */
