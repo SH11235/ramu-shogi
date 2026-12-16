@@ -4926,13 +4926,19 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         const withDeep = applyStudyOps(doc, [
             { type: "ensureLayer", spec: deepSpec, display: { label: "RAMU・30 秒" } },
             putScoreOp(ids[0], cp(61), { depth: 22, layerId: studyLayerId(deepSpec) }),
+            {
+                type: "setSource",
+                nodeId: ids[0],
+                value: { kind: "kif", score: cp(-48), pv: null, elapsedMs: null },
+            },
         ]);
         render(<Harness initialDoc={withDeep} />);
         fireEvent.click(screen.getByRole("tab", { name: "グラフ" }));
 
         // 線の値と帯の値を別々に並べず、帯と同じ値を 1 つだけ、どの読みか・深さを添えて出す。
         const header = graphRegion().firstElementChild?.textContent ?? "";
-        expect(header).toContain("+61深さ22");
+        expect(header).toContain("RAMU深さ22+61取込値-48");
+        expect(header.match(/\+61/g)).toHaveLength(1);
         expect(header).not.toContain("自動読み");
         expect(header).not.toContain("1秒");
         expect(header).not.toContain("30秒");

@@ -1,4 +1,4 @@
-import { t } from "@shogi/i18n";
+import { formatNumber, t } from "@shogi/i18n";
 import { type ReactElement, useLayoutEffect, useRef } from "react";
 import { Button } from "../button";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
@@ -30,14 +30,30 @@ export function StudyCompactAnalysisAction({
     run: StudyAnalysisRunState;
 }): ReactElement | null {
     if (run.mode === "full") {
+        const completed = run.progress?.completed ?? 0;
+        const total = run.progress?.total ?? 0;
+        const progressLabel = t("study.analysisRun.compactProgressLabel", { completed, total });
+        const done = formatNumber(completed);
+        const count = formatNumber(total);
+        // 読み上げの文はそのまま使い、表示は既存の文の見出しと数に分ける。
+        const spokenCount = `${done} / ${count}`;
+        const status = progressLabel.endsWith(spokenCount)
+            ? progressLabel.slice(0, -spokenCount.length).trim()
+            : t("study.candidates.fullRunActiveLabel");
         return (
-            <div className="flex shrink-0 items-center gap-2">
-                <RamRunningIcon />
-                <output aria-live="polite" className="font-mono tabular-nums">
-                    {t("study.analysisRun.compactProgressLabel", {
-                        completed: run.progress?.completed ?? 0,
-                        total: run.progress?.total ?? 0,
-                    })}
+            <div className="flex shrink-0 items-center gap-1">
+                <output
+                    aria-live="polite"
+                    className="grid min-w-[9ch] justify-items-center whitespace-nowrap leading-[14px]"
+                >
+                    <span className="sr-only">{progressLabel}</span>
+                    <span aria-hidden="true" className="flex items-center gap-1">
+                        <RamRunningIcon dotSize={1} />
+                        {status}
+                    </span>
+                    <span aria-hidden="true" className="font-mono tabular-nums">
+                        {done}/{count}
+                    </span>
                 </output>
                 <Button
                     type="button"

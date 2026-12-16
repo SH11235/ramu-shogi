@@ -89,6 +89,7 @@ export function StudyMobileLayout({
     menu,
     leading,
     isReading,
+    hasFullAnalysisProgress,
     saveStrip,
     renderBoard,
     boardSectionRef,
@@ -112,9 +113,11 @@ export function StudyMobileLayout({
     leading?: ReactNode;
     /**
      * 読んでいる（CPU を使っている）か。読んでいる様子と止める操作は候補手の欄にあるので、ほかの表示を
-     * 開いている間は「候補手」のタブに走るラムを出して知らせる。
+     * 開いている間は「候補手」のタブで知らせる。
      */
     isReading: boolean;
+    /** グラフの進捗欄に走るラムが出るときは、タブに同じ絵を重ねない。 */
+    hasFullAnalysisProgress: boolean;
     /** 表示の切り替えの下に出す、保存の状態の帯（出さないときは null）。 */
     saveStrip: ReactNode;
     /** 持ち駒を `handPlacement` の置き方で添えた盤。置き方は表示の場所の大きさで決まる。 */
@@ -206,7 +209,7 @@ export function StudyMobileLayout({
                                     : "text-wafuu-sumi-light hover:text-wafuu-sumi",
                             )}
                         >
-                            {/* 右上の印をはみ出させて置くので、省略はボタンではなく名前だけで行う。 */}
+                            {/* 文字だけを省略し、タブの通知は文字とは別の位置に出す。 */}
                             {item.id === "candidates" && hasShortCandidateLabel ? (
                                 <>
                                     <span className="block truncate @max-[12rem]/study-tabs:hidden">
@@ -220,10 +223,16 @@ export function StudyMobileLayout({
                             ) : (
                                 <span className="block truncate">{t(item.label)}</span>
                             )}
-                            {/* 文字を動かさず、被らないよう、通知の印と同じく右上の角に置く。 */}
                             {item.id === "candidates" && isReading && tab !== "candidates" && (
                                 <>
-                                    <RamRunningIcon className="absolute -top-3 -right-1" />
+                                    {tab === "graph" && hasFullAnalysisProgress ? (
+                                        <span
+                                            aria-hidden="true"
+                                            className="absolute bottom-px left-1/2 size-1 -translate-x-1/2 rounded-full bg-current"
+                                        />
+                                    ) : (
+                                        <RamRunningIcon className="absolute -top-3 -right-1" />
+                                    )}
                                     <span className="sr-only">
                                         {t("study.mobileLayout.readingTabStatus")}
                                     </span>

@@ -195,37 +195,42 @@ function MobileGraphHeader({
     // 対局時の評価値がある棋譜では、どの手でもその欄を出す（値の無い手で欄が消えると、左の表示が動く）。
     const noteHasSource = Object.values(doc.tree.nodes).some((node) => node.source?.score != null);
     return (
-        <div className="flex h-7 items-center justify-between gap-2 text-xs text-wafuu-sumi-light">
+        <div className="flex h-7 min-w-0 items-center gap-1.5 text-xs text-wafuu-sumi-light">
             <h2 className="sr-only">{t("study.evalGraph.heading")}</h2>
-            <div className="flex min-w-0 items-baseline gap-3">
-                <span className="flex min-w-0 items-baseline gap-1">
-                    <span className="min-w-0 truncate">{analysisLabel}</span>
+            <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_max-content] items-center gap-x-1 whitespace-nowrap leading-[14px] tabular-nums">
+                <span className="@container/mobile-graph-read flex min-w-0 items-baseline gap-1 overflow-hidden">
                     <span
                         className={cn(
-                            "inline-block min-w-[6ch] whitespace-nowrap text-right font-mono text-sm tabular-nums",
-                            sideTextClass(studyScoreSide(current?.score ?? null)),
+                            "min-w-0 truncate",
+                            current && "@max-[4.75rem]/mobile-graph-read:sr-only",
                         )}
+                        title={analysisLabel}
                     >
-                        {formatStudyScore(current?.score ?? null) || "—"}
+                        {analysisLabel}
                     </span>
                     {current && (
-                        <span className="whitespace-nowrap tabular-nums">
+                        <span className="max-w-full shrink-0 truncate">
                             {t("study.evalGraph.depthLabel", { depth: current.depth })}
                         </span>
                     )}
                 </span>
+                <span
+                    className={cn(
+                        "text-right font-mono",
+                        sideTextClass(studyScoreSide(current?.score ?? null)),
+                    )}
+                >
+                    {formatStudyScore(current?.score ?? null) || "—"}
+                </span>
                 {noteHasSource && (
-                    <span className="flex items-baseline gap-1">
-                        {t("study.evalGraph.importedLabel")}
+                    <>
+                        <span className="truncate">{t("study.evalGraph.importedLabel")}</span>
                         <span
-                            className={cn(
-                                "inline-block min-w-[6ch] whitespace-nowrap text-right font-mono text-sm tabular-nums opacity-80",
-                                sideTextClass(mover),
-                            )}
+                            className={cn("text-right font-mono opacity-80", sideTextClass(mover))}
                         >
                             {sourceText || "—"}
                         </span>
-                    </span>
+                    </>
                 )}
             </div>
             <StudyCompactAnalysisAction run={run} />
