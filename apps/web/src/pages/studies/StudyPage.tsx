@@ -3,6 +3,7 @@ import { STUDY_LIMITS, type StudyDocument, type StudyMeta, type StudyOp } from "
 import { t, tRich } from "@shogi/i18n";
 import {
     createStudyApiClient,
+    decideStudyLocalRead,
     isStudyAnalysisOp,
     type StoredStudy,
     StudySyncError,
@@ -277,16 +278,22 @@ export default function StudyPage(): ReactElement {
             // 読む内容はその結果を含む。読んだあとに確かめると、古い内容を最新と取り違えうる）。
             const fresh = sync.getPullState(targetId) !== "pending";
             await sync.whenLocalWritesSettled();
-            let stored: StoredStudy | null;
+            let loaded: StoredStudy | null;
             try {
-                stored = await sync.load(targetId);
+                loaded = await sync.load(targetId);
             } catch {
                 return false;
             }
-            if (isCancelled()) return true;
-            // 読んでいる間に編集があった。いま読んだ内容は古いので、読み直す。
-            if (writes.revision !== revision) continue;
-            if (!stored || stored.deleting) return false;
+            const read = decideStudyLocalRead({
+                stored: loaded,
+                cancelled: isCancelled(),
+                revisions: writes,
+                readRevision: revision,
+            });
+            if (read.kind === "cancelled") return true;
+            if (read.kind === "retry") continue;
+            if (read.kind === "missing") return false;
+            const { stored } = read;
             if (stored.mergedInto !== null) {
                 void navigate({
                     to: "/studies/$studyId",

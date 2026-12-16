@@ -11,6 +11,7 @@ export { toStudyDocument } from "./api-types";
 export type { BrowserStudySync } from "./browser";
 export { createBrowserStudySync, createSessionVerifier } from "./browser";
 export { createIndexedDbStudyStore } from "./indexeddb-store";
+export { decideStudyLocalRead } from "./local-read";
 export type { StudySaveStatus } from "./status";
 export type { StoredStudy, StudyStore } from "./store";
 export { createMemoryStudyStore } from "./store";
