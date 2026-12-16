@@ -47,20 +47,22 @@ export function PlayMoveList({
     const kifMoves = upToCurrent ? allMoves.filter((move) => move.ply <= currentPly) : allMoves;
     const listRef = useRef<HTMLDivElement>(null);
 
-    // 見ている手（対局中は最新の手）が見える位置へ送る。
-    // biome-ignore lint/correctness/useExhaustiveDependencies: 手数が変わるたびに送り直す
+    const visibleMoveCount = kifMoves.length;
+
+    // 見ている手が見える位置へ送る。開始局面には指し手の行がないので、先頭に戻す。
     useEffect(() => {
         const list = listRef.current;
-        if (!list) return;
-        const current = list.querySelector<HTMLElement>('[aria-current="true"]');
+        if (!list || visibleMoveCount === 0) return;
+        const current =
+            currentPly === 0 ? null : list.querySelector<HTMLElement>('[aria-current="true"]');
         if (current) {
             current.scrollIntoView({ block: "nearest" });
         } else {
             list.scrollTop = 0;
         }
-    }, [currentPly, kifMoves.length]);
+    }, [currentPly, visibleMoveCount]);
 
-    if (kifMoves.length === 0) {
+    if (visibleMoveCount === 0) {
         return (
             <p className={cn("px-1 py-2 text-sm text-wafuu-sumi-light", className)}>
                 {t("match.playMoveList.emptyMessage")}
