@@ -19,6 +19,7 @@ import type {
 import {
     applyOptimisticStudyOps,
     createStudyWriteProgress,
+    findStudyEntryNodeId,
     NnueLibraryDialog,
     normalizeStoredStudyOpenView,
     resolveStudyOpenView,
@@ -157,11 +158,11 @@ function OpenStudyView({
                 // 開いている画面の更新では、表示の状態は画面が持っているものを使う。
                 if (previous.status === "ready") return { ...previous, doc };
                 if (mode === "refresh") return previous;
-                const shown = viewerNodeId && doc.tree.nodes[viewerNodeId];
+                const shown = findStudyEntryNodeId(doc.tree.nodes, viewerNodeId);
                 return {
                     status: "ready",
                     doc,
-                    view: resolveStudyOpenView(view, shown ? viewerNodeId : undefined),
+                    view: resolveStudyOpenView(view, shown),
                 };
             });
             return true;

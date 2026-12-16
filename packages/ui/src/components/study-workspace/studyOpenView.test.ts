@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { normalizeStoredStudyOpenView, resolveStudyOpenView } from "./studyOpenView";
+import { createTestStudy } from "./study-test-support";
+import {
+    findStudyEntryNodeId,
+    normalizeStoredStudyOpenView,
+    resolveStudyOpenView,
+} from "./studyOpenView";
 
 describe("normalizeStoredStudyOpenView", () => {
     it("保存済みの局面を、通常の復帰先として引き継ぐ", () => {
@@ -29,4 +34,19 @@ describe("resolveStudyOpenView", () => {
         expect(resolveStudyOpenView(saved, undefined)).toBe(saved);
         expect(resolveStudyOpenView(null, undefined)).toBeNull();
     });
+});
+
+describe("findStudyEntryNodeId", () => {
+    it("ノートに登録された局面は、指定したものを返す", () => {
+        const { doc } = createTestStudy();
+        expect(findStudyEntryNodeId(doc.tree.nodes, doc.tree.rootId)).toBe(doc.tree.rootId);
+    });
+
+    it.each([undefined, null, 5, "missing", "toString"])(
+        "登録されていない指定は使わない: %s",
+        (requested) => {
+            const { doc } = createTestStudy();
+            expect(findStudyEntryNodeId(doc.tree.nodes, requested)).toBeNull();
+        },
+    );
 });

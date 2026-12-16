@@ -322,7 +322,7 @@ export function PvPreviewDialog({
                             const moveNumber = index + 1;
                             return (
                                 <button
-                                    key={move.usiMove}
+                                    key={`${moveNumber}:${move.usiMove}`}
                                     type="button"
                                     aria-current={moveNumber === previewIndex ? "true" : undefined}
                                     onClick={() => setPreviewIndex(moveNumber)}

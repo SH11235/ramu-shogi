@@ -93,12 +93,14 @@ vi.mock("@shogi/ui", async (importOriginal) => ({
         const {
             applyOptimisticStudyOps,
             createStudyWriteProgress,
+            findStudyEntryNodeId,
             normalizeStoredStudyOpenView,
             resolveStudyOpenView,
         } = await importOriginal<typeof import("@shogi/ui")>();
         return {
             applyOptimisticStudyOps,
             createStudyWriteProgress,
+            findStudyEntryNodeId,
             normalizeStoredStudyOpenView,
             resolveStudyOpenView,
         };
@@ -276,6 +278,22 @@ describe("StudyPage", () => {
             expect(flush).not.toHaveBeenCalled();
         },
     );
+
+    it("履歴に局面でない値が残っても、その印だけを取り除き前に見ていた局面へ戻る", async () => {
+        const doc = createTestDoc(STUDY_ID, "保存したノート");
+        const saved = doc.tree.nodes[doc.tree.rootId].children[0];
+        await currentSync.createStudy(doc);
+        await currentSync.setViewState(STUDY_ID, { currentNodeId: saved });
+        window.history.replaceState(
+            { studyViewerEntry: { studyId: STUDY_ID, nodeId: "toString" } },
+            "",
+        );
+
+        render(<StudyPage />);
+        await screen.findByTestId("workspace");
+        expect(workspaceProps?.initialView).toEqual({ currentNodeId: saved });
+        expect(window.history.state.studyViewerEntry).toBeUndefined();
+    });
 
     it("共有リンクの局面を開き、ノートに無い局面なら開始局面に戻る", async () => {
         const doc = createTestDoc(STUDY_ID, "公開したノート");
