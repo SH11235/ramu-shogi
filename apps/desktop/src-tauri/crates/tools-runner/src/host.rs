@@ -103,6 +103,8 @@ pub struct RestartOption {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RestartPlan {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub continuation_job_id: Option<String>,
     pub resume: RestartOption,
     pub rerun: RestartOption,
 }
@@ -1392,7 +1394,40 @@ impl ToolsHost {
                 }
             }
         };
-        Ok(RestartPlan { resume, rerun })
+        let continuation_job_id = resume.values.as_ref().and_then(|values| {
+            let tool = same_executable.as_ref().or(current.as_ref())?;
+            self.snapshots()
+                .into_iter()
+                .filter(|child| {
+                    child.state.is_active()
+                        || child
+                            .result
+                            .as_ref()
+                            .is_some_and(|result| result.outcome == "completed")
+                })
+                .filter_map(|child| child.request)
+                .filter(|child| {
+                    child.parent_job_id.as_deref() == Some(job_id)
+                        && child.tool.id == request.tool.id
+                        && match tool.describe.parsed.capabilities.resume.mode {
+                            ResumeMode::Flag => is_resume(tool, &child.values),
+                            ResumeMode::Rerun => &child.values == values,
+                            _ => false,
+                        }
+                })
+                .max_by_key(|child| child.created_at.clone())
+                .map(|child| child.job_id)
+        });
+        let resume = if continuation_job_id.is_some() {
+            refuse("continued")
+        } else {
+            resume
+        };
+        Ok(RestartPlan {
+            resume,
+            rerun,
+            continuation_job_id,
+        })
     }
 
     /// OS のファイル管理で開いてよいパスを返す。そのジョブの記録に現れるパスだけを通す。

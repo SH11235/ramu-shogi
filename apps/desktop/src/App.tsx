@@ -469,7 +469,7 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
                     )}
                     <LanguageSwitcher confirmLeave={hasLocalRecord} />
                 </div>
-                <div className="pointer-events-none fixed inset-x-0 top-4 z-notice mx-auto flex max-w-2xl flex-col gap-2">
+                <div className="pointer-events-none fixed inset-x-4 bottom-12 z-notice ml-auto flex max-w-sm flex-col gap-2">
                     {awayJobs.count > 0 && (
                         <ToolsNotice
                             text={t("desktop.toolsHome.unseenMessage", {

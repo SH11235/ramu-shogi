@@ -395,7 +395,7 @@ export function MatchFormView({
     const concurrency = Number(draft.concurrency || defaultOf(allArgs, "concurrency") || "1");
     const threads = Number(draft.threads || defaultOf(allArgs, "threads") || "1");
     const summary = (
-        <dl className="grid grid-cols-[4.75rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-sm text-wafuu-sumi">
+        <dl className="grid tools-summary-columns gap-x-3 gap-y-2.5 text-sm text-wafuu-sumi">
             <dt className="text-xs leading-5 text-wafuu-sumi-light">
                 {t("desktop.toolsMatch.summaryMatchLabel")}
             </dt>
@@ -427,7 +427,7 @@ export function MatchFormView({
             </dd>
             {built.nnueIds.length > 0 && (
                 <>
-                    <dt className="text-xs leading-5 text-wafuu-sumi-light">
+                    <dt className="whitespace-nowrap text-xs leading-5 text-wafuu-sumi-light">
                         {t("desktop.toolArgs.nnueLabel")}
                     </dt>
                     <dd className="wrap-anywhere">

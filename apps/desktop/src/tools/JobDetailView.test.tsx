@@ -37,12 +37,14 @@ function setup(job: Partial<JobDetail>, plan?: () => Promise<RestartPlan>, now?:
     });
     if (plan) test.runtime.client.restartPlan = plan;
     if (now) test.runtime.now = now;
+    const onOpenJob = vi.fn();
     const onOpenForm = vi.fn<(request: ToolFormRequest) => void>();
     render(
         <StrictMode>
             <ToolsRuntimeProvider value={test.runtime}>
                 <JobDetailView
                     jobId="job"
+                    onOpenJob={onOpenJob}
                     onBack={() => {}}
                     onOpenForm={onOpenForm}
                     onSeen={() => {}}
@@ -50,7 +52,7 @@ function setup(job: Partial<JobDetail>, plan?: () => Promise<RestartPlan>, now?:
             </ToolsRuntimeProvider>
         </StrictMode>,
     );
-    return { ...test, onOpenForm };
+    return { ...test, onOpenForm, onOpenJob };
 }
 
 function renderJob(options: {
@@ -80,6 +82,7 @@ function renderJob(options: {
                 jobId="job"
                 onBack={() => {}}
                 onOpenForm={onOpenForm}
+                onOpenJob={() => {}}
                 onSeen={() => {}}
             />
         </ToolsRuntimeProvider>,
@@ -195,6 +198,43 @@ describe("JobDetailView の続きから・もう一度", () => {
         await act(async () => fake.advance(1));
         await flush();
         expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
+    it("続きがある場合はそのジョブを開き、再開を重ねない", async () => {
+        const { onOpenJob } = setup(interrupted, async () => ({
+            continuation_job_id: "child",
+            resume: { available: false, reason: "continued", values: null, unlocks: false },
+            rerun: { available: true, reason: null, values: {}, unlocks: false },
+        }));
+        await flush();
+        expect(screen.queryByText("続きから実行")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "続きのジョブを見る" }));
+        expect(onOpenJob).toHaveBeenCalledWith("child");
+    });
+
+    it("付け直しは書きかけのファイルをやり直すと知らせる", async () => {
+        const tool = testDescription("rescore_psv", []);
+        tool.capabilities.resume.mode = "rerun";
+        renderJob({
+            descriptions: { rescore_psv: tool },
+            job: { ...interrupted, tool_name: "rescore_psv", tool_id: "bundled:rescore_psv" },
+        });
+        await flush();
+        expect(screen.getByText(/書きかけのファイルは最初からやり直します/)).toBeTruthy();
+    });
+
+    it("生成の長いログは縦に送り、末尾を表示する", async () => {
+        const { fake } = setup({ state: "running" });
+        await flush();
+        await act(async () => {
+            const job = fake.job("job");
+            if (!job) throw new Error("job is missing");
+            job.stdout = `${"line\n".repeat(100)}end`;
+            fake.notifyUpdated("job");
+        });
+        await flush();
+        const log = screen.getByText(/line.*end/).closest("pre");
+        expect(log?.matches(".tool-log.max-h-60.overflow-y-auto.overflow-x-hidden")).toBe(true);
     });
 
     it("再開の計画が届くまでは「続きから実行」を出さず、「もう一度」も押せない", async () => {

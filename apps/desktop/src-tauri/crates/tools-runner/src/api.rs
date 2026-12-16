@@ -448,6 +448,7 @@ mod tests {
             "RestartPlan",
             values(&[
                 RestartPlan {
+                    continuation_job_id: None,
                     resume: RestartOption {
                         available: true,
                         reason: None,
@@ -457,6 +458,7 @@ mod tests {
                     rerun: refuse("tool_missing"),
                 },
                 RestartPlan {
+                    continuation_job_id: None,
                     resume: RestartOption {
                         available: true,
                         reason: None,
@@ -471,18 +473,22 @@ mod tests {
                     },
                 },
                 RestartPlan {
+                    continuation_job_id: None,
                     resume: refuse("not_supported"),
                     rerun: refuse("tool_missing"),
                 },
                 RestartPlan {
+                    continuation_job_id: None,
                     resume: refuse("not_resumable"),
                     rerun: refuse("tool_missing"),
                 },
                 RestartPlan {
+                    continuation_job_id: None,
                     resume: refuse("job_active"),
                     rerun: refuse("tool_missing"),
                 },
                 RestartPlan {
+                    continuation_job_id: None,
                     resume: refuse("tool_changed"),
                     rerun: refuse("tool_missing"),
                 },

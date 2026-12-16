@@ -24,6 +24,8 @@ const BUTTON = "w-full max-lg:w-auto";
 
 interface JobActionsProps {
     actions: JobActionSet;
+    continuation: boolean;
+    resumeHint: string;
     /** 「止める」の直下に出す、どこで止まるかの 1 行。 */
     stopHint: string;
     /** 続きから実行できない理由 (元の実行ファイルが無いなど)。 */
@@ -40,6 +42,8 @@ interface JobActionsProps {
 /** ジョブの詳細の右の列の先頭に置く操作。朱は、終わったジョブの次の一手にだけ使う。 */
 export function JobActions({
     actions,
+    continuation,
+    resumeHint,
     stopHint,
     resumeBlockedReason,
     rerunBlockedReason,
@@ -50,6 +54,9 @@ export function JobActions({
 }: JobActionsProps): ReactElement | null {
     const [confirmForce, setConfirmForce] = useState(false);
     const { primary } = actions;
+    const resumeLabel = t(
+        continuation ? "desktop.toolsJob.openContinuationButton" : "desktop.toolsJob.resumeButton",
+    );
     const secondary = actions.secondary.filter((action) => action !== "remove");
     if (primary === null && secondary.length === 0 && !error) return null;
 
@@ -115,7 +122,7 @@ export function JobActions({
                         disabled={busy}
                         onClick={() => onAction(action)}
                     >
-                        {t("desktop.toolsJob.resumeButton")}
+                        {resumeLabel}
                     </Button>
                 );
             case "open_job_dir":
@@ -140,11 +147,9 @@ export function JobActions({
             {primary === "resume" && (
                 <div className={GROUP}>
                     <Button className={BUTTON} disabled={busy} onClick={() => onAction("resume")}>
-                        {t("desktop.toolsJob.resumeButton")}
+                        {resumeLabel}
                     </Button>
-                    <p className="text-xs text-wafuu-sumi-light">
-                        {t("desktop.toolsJob.resumeHint")}
-                    </p>
+                    {!continuation && <p className="text-xs text-wafuu-sumi-light">{resumeHint}</p>}
                 </div>
             )}
             {primary === "open_output" && (

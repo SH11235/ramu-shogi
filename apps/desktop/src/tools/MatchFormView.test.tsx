@@ -18,11 +18,28 @@ const nnues = [
     }),
 ];
 
-function setup(options: { values?: ToolValues; nnues?: typeof nnues; inputs?: string[] } = {}) {
+function setup(
+    options: {
+        values?: ToolValues;
+        nnues?: typeof nnues;
+        inputs?: string[];
+        conflict?: boolean;
+    } = {},
+) {
     const test = createTestRuntime({
         descriptions: { tournament: descriptions.tournament },
         nnues: options.nnues ?? nnues,
         adjustValidation: (report) => {
+            if (options.conflict) {
+                report.validation.ok = false;
+                report.validation.errors = [
+                    {
+                        code: "output_conflict",
+                        args: ["out_dir"],
+                        message: "Use another --out-dir",
+                    },
+                ];
+            }
             const plan = report.validation.plan;
             if (plan && options.inputs)
                 plan.inputs = options.inputs.map((path) => ({
@@ -94,11 +111,29 @@ describe("MatchFormView", () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());
 
+    it("出力先が重なると画面の項目名を示し、ツールの原文は閉じておく", async () => {
+        setup({ conflict: true });
+        await settle();
+        expect(
+            screen.getAllByText("「出力先のフォルダ」は使えません。別の場所を指定してください。")
+                .length,
+        ).toBeGreaterThan(0);
+        for (const text of screen.getAllByText(/--out-dir/)) {
+            expect(text.closest("details")?.open).toBe(false);
+        }
+    });
+
     it("同じエンジンをまとめて開始局面集と評価関数を見せる", async () => {
         setup({ inputs: ["/engine", "/engine", "/engine", "/openings"] });
         await settle();
         expect(screen.getAllByText("/engine")).toHaveLength(1);
         expect(screen.getByText("/openings")).toBeTruthy();
+        expect(document.querySelectorAll("dl.tools-summary-columns")).toHaveLength(2);
+        expect(
+            screen
+                .getByText(/new-net\.nnue.*base-net\.nnue/)
+                .previousElementSibling?.classList.contains("whitespace-nowrap"),
+        ).toBe(true);
         expect(screen.getByText(/new-net\.nnue.*base-net\.nnue/)).toBeTruthy();
     });
 

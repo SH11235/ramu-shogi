@@ -150,7 +150,7 @@ function PlanView({
     const skipped = skippedOutputs(plan).length;
     const usesTemp = plan.temp_dirs.length > 0 || plan.estimated_temp_bytes !== null;
     return (
-        <dl className="grid grid-cols-[4.75rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-sm text-wafuu-sumi">
+        <dl className="grid tools-summary-columns gap-x-3 gap-y-2.5 text-sm text-wafuu-sumi">
             <Row label={t("desktop.toolsPreflight.readsLabel")}>
                 {inputs.length === 0 && (
                     <p className="text-wafuu-sumi-light">
@@ -297,7 +297,12 @@ function IssueLine({
                 <span>{issue.text}</span>
             )}
             {issue.detail && (
-                <span className="break-words text-xs text-wafuu-sumi-light">{issue.detail}</span>
+                <details className="wrap-anywhere text-xs text-wafuu-sumi-light">
+                    <summary className="cursor-pointer">
+                        {t("desktop.toolsIssue.toolNoticeLabel")}
+                    </summary>
+                    {issue.detail}
+                </details>
             )}
         </li>
     );

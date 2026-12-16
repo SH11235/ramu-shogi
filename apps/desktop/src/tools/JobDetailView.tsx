@@ -45,6 +45,7 @@ export interface ToolFormRequest {
 
 interface JobDetailViewProps {
     jobId: string;
+    onOpenJob: (id: string) => void;
     onBack: () => void;
     onOpenForm: (request: ToolFormRequest) => void;
     /** 終わったジョブをこの画面で見た。見た印を付ける。 */
@@ -64,7 +65,12 @@ const REFUSAL_TEXTS: Record<string, SimpleMessageId> = {
 
 /** 断られた理由の文。このツールに続きからの仕組みが無い、は理由として出さない (操作ごと出さない)。 */
 function refusalText(option: RestartOption): string | null {
-    if (option.available || option.reason === null || option.reason === "not_supported")
+    if (
+        option.available ||
+        option.reason === null ||
+        option.reason === "not_supported" ||
+        option.reason === "continued"
+    )
         return null;
     const id = REFUSAL_TEXTS[option.reason];
     return id ? t(id) : option.reason;
@@ -104,6 +110,7 @@ function timeline(job: JobDetail, active: boolean, now: Date): string[] {
 
 export function JobDetailView({
     jobId,
+    onOpenJob,
     onBack,
     onOpenForm,
     onSeen,
@@ -205,6 +212,7 @@ export function JobDetailView({
     const active = isActiveKind(kind);
     const output = mainOutput(job.artifacts);
     const plan = planState.status === "ready" ? planState.plan : null;
+    const continuation = plan?.continuation_job_id;
     const resumeMode = description?.capabilities.resume.mode;
     // 続きから・もう一度は、今の状態に対する計画が届き、その計画が値つきで認めたときだけ出す。
     const resumeValues =
@@ -216,7 +224,7 @@ export function JobDetailView({
             : null;
     const rerunValues = description && plan?.rerun.available === true ? plan.rerun.values : null;
     const planned = jobActions(kind, {
-        resumable: resumeValues !== null,
+        resumable: continuation !== undefined || resumeValues !== null,
         hasOutput: output !== null,
     });
     // 止められなかったプロセスが残っている間は、やり直しを主ボタンにしない (同じ出力先を使っているかもしれない)。
@@ -284,7 +292,8 @@ export function JobDetailView({
                 if (output) reveal(output);
                 break;
             case "resume":
-                openForm(true);
+                if (continuation) onOpenJob(continuation);
+                else openForm(true);
                 break;
             case "rerun":
             case "restart":
@@ -353,6 +362,12 @@ export function JobDetailView({
                     <div className="order-2">
                         <JobActions
                             actions={actions}
+                            continuation={continuation !== undefined}
+                            resumeHint={t(
+                                job.tool_name === "rescore_psv"
+                                    ? "desktop.toolsJob.rescoreResumeHint"
+                                    : "desktop.toolsJob.resumeHint",
+                            )}
                             stopHint={
                                 kind === "stopping"
                                     ? t("desktop.toolsState.stoppingMessage")

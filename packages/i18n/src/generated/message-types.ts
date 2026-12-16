@@ -960,6 +960,7 @@ export interface MessageArgs {
     "desktop.toolsJob.notResumableReason": undefined;
     "desktop.toolsJob.offValueLabel": undefined;
     "desktop.toolsJob.onValueLabel": undefined;
+    "desktop.toolsJob.openContinuationButton": undefined;
     "desktop.toolsJob.openJobDirButton": undefined;
     "desktop.toolsJob.openOutputButton": { "name": string | number };
     "desktop.toolsJob.orphanedResultMessage": undefined;
@@ -979,6 +980,7 @@ export interface MessageArgs {
     "desktop.toolsJob.reportRoleLabel": undefined;
     "desktop.toolsJob.rerunButton": undefined;
     "desktop.toolsJob.rerunUnavailableMessage": undefined;
+    "desktop.toolsJob.rescoreResumeHint": undefined;
     "desktop.toolsJob.restartButton": undefined;
     "desktop.toolsJob.resumeButton": undefined;
     "desktop.toolsJob.resumeHint": undefined;

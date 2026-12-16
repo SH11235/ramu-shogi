@@ -24,7 +24,9 @@ it("終了の知らせを盤の配置から外し、一覧を読む間は準備�
     runtime.client.listTools = () => new Promise(() => {});
     render(<App toolsRuntime={runtime} />);
     expect(
-        (await screen.findByText(/アプリを閉じている間/)).closest(".fixed.z-notice"),
+        (await screen.findByText(/アプリを閉じている間/)).closest(
+            ".fixed.bottom-12.ml-auto.max-w-sm.z-notice",
+        ),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "ツール" }));
     expect(await screen.findByText("ツールを準備しています。")).toBeTruthy();

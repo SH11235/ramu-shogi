@@ -815,7 +815,14 @@ fn stopped_job_can_be_resumed_and_evaluation_files_stay_reserved_while_it_runs()
         .start_job(args, None, &no_registered_engine)
         .unwrap()
         .job_id;
+    let continued = sandbox.host.restart_plan(&second, None).unwrap();
+    assert_eq!(continued.continuation_job_id.as_ref(), Some(&third));
+    assert!(!continued.resume.available);
     sandbox.wait_state(&third, JobState::Finished);
+    let continued = sandbox.host.restart_plan(&second, None).unwrap();
+    assert_eq!(continued.continuation_job_id.as_ref(), Some(&third));
+    assert!(continued.rerun.available);
+    assert!(!continued.resume.available);
     let detail = sandbox.host.get_job(&third).unwrap();
     assert_eq!(detail.request["parent_job_id"], second);
     assert!(
@@ -1352,6 +1359,13 @@ fn resuming_after_a_forced_stop_removes_the_lock_the_tool_left() {
     sandbox.release();
     sandbox.wait_state(&busy, JobState::Finished);
 
+    let original_values = sandbox
+        .host
+        .restart_plan(&killed, None)
+        .unwrap()
+        .resume
+        .values
+        .unwrap();
     let resumed = resume(&mut sandbox, &killed).unwrap();
     sandbox.wait_state(&resumed, JobState::Finished);
     let detail = sandbox.host.get_job(&resumed).unwrap();
@@ -1368,13 +1382,7 @@ fn resuming_after_a_forced_stop_removes_the_lock_the_tool_left() {
     // 元のジョブと違う出力先に書く続きからでは外さない。
     let elsewhere = sandbox.work("gen-elsewhere");
     let mut args = sandbox.args(json!({}));
-    args.values = sandbox
-        .host
-        .restart_plan(&killed, None)
-        .unwrap()
-        .resume
-        .values
-        .unwrap();
+    args.values = original_values;
     args.values.insert("out_dir".to_owned(), json!(elsewhere));
     args.values.insert("seconds".to_owned(), json!("0.1"));
     args.parent_job_id = Some(killed.clone());

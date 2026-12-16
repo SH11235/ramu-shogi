@@ -508,14 +508,21 @@ export function ArgField({
                         </p>
                     )}
                     {errors.map((issue) => (
-                        <p key={issue.key} role="alert" className="flex flex-col text-destructive">
+                        <div
+                            key={issue.key}
+                            role="alert"
+                            className="flex flex-col text-destructive"
+                        >
                             {issue.text}
                             {issue.detail && (
-                                <span className="break-words text-wafuu-sumi-light">
+                                <details className="wrap-anywhere text-wafuu-sumi-light">
+                                    <summary className="cursor-pointer">
+                                        {t("desktop.toolsIssue.toolNoticeLabel")}
+                                    </summary>
                                     {issue.detail}
-                                </span>
+                                </details>
                             )}
-                        </p>
+                        </div>
                     ))}
                     {!invalid && note && (
                         <p

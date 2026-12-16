@@ -17,7 +17,11 @@ import {
 import type { MatchSummaryState } from "./useMatchSummary";
 
 const signed = (value: number, digits = 1): string =>
-    `${value > 0 ? "+" : ""}${formatNumber(value, { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+    formatNumber(value, {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+        signDisplay: "exceptZero",
+    });
 
 const fixed = (value: number, digits: number): string =>
     formatNumber(value, { minimumFractionDigits: digits, maximumFractionDigits: digits });
