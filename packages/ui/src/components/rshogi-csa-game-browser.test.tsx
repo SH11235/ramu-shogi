@@ -893,6 +893,35 @@ describe("RshogiCsaGameBrowser", () => {
             expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
         });
 
+        it("URL補正後に同じ条件で再検索し、画面を離れると通信を中止する", async () => {
+            fetchRshogiGameSearch
+                .mockResolvedValueOnce({
+                    games: [game("last")],
+                    page: 1,
+                    pageSize: 20,
+                    totalCount: 1,
+                })
+                .mockImplementationOnce(() => new Promise(() => {}));
+            const view = render(<Harness initial={{ name: "RAMU", page: 999 }} />);
+            await screen.findByText("1件中 1-1件");
+            await waitFor(() =>
+                expect(onSearchChange).toHaveBeenLastCalledWith(
+                    { name: "RAMU" },
+                    { replace: true },
+                ),
+            );
+            expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(1);
+
+            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            await waitFor(() => expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(2));
+            expect(onSearchChange).toHaveBeenCalledTimes(1);
+            const retry = fetchRshogiGameSearch.mock.calls[1][0];
+            expect(retry.signal.aborted).toBe(false);
+
+            view.unmount();
+            expect(retry.signal.aborted).toBe(true);
+        });
+
         it("範囲外のページから再取得した結果が届くまでフォーカスしない", async () => {
             let resolveLast: (value: unknown) => void = () => {};
             fetchRshogiGameSearch
