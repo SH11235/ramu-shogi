@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 
 use crate::capture::run_captured;
 use crate::describe::{DESCRIBE_SCHEMA, Describe};
-use crate::files::{SCHEMA, write_json_replace};
+use crate::files::{SCHEMA, rename_with_retry, write_json_replace};
 
 /// 外部のツール置き場で調べる実行ファイルの名前。
 pub const TOOL_NAMES: [&str; 12] = [
@@ -128,33 +128,9 @@ impl InstalledBundle {
             .find(|file| file.kind == kind && name.is_none_or(|name| file.name == name))
     }
 
-    /// 置き場にある、manifest に載っていないファイル。Linux の実行ファイルは自分のディレクトリから
-    /// 共有ライブラリを探す (RUNPATH `$ORIGIN`) ので、置かれたものが先に読まれる。
+    /// 置き場の中身のうち manifest の一覧と合わないもの (余分なファイルと、無いファイル)。
     pub fn stray_files(&self) -> Result<Vec<String>, String> {
-        let entries =
-            fs::read_dir(&self.dir).map_err(|error| format!("{}: {error}", self.dir.display()))?;
-        let expected: Vec<String> = self
-            .manifest
-            .files
-            .iter()
-            .map(|file| executable_file_name(&file.name))
-            .collect();
-        let record_temp = format!("{INSTALL_RECORD_FILE}.tmp.");
-        let mut strays = Vec::new();
-        for entry in entries {
-            let entry = entry.map_err(|error| format!("{}: {error}", self.dir.display()))?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let is_file = entry.file_type().is_ok_and(|kind| kind.is_file());
-            let known = expected.contains(&name)
-                || [MANIFEST_FILE, INSTALL_RECORD_FILE].contains(&name.as_str())
-                || ATTACHED_FILES.contains(&name.as_str())
-                || name.starts_with(&record_temp);
-            if !(known && is_file) {
-                strays.push(name);
-            }
-        }
-        strays.sort();
-        Ok(strays)
+        mismatched_files(&self.dir, &self.manifest)
     }
 
     /// 置き場を同梱物 (`source`) から写し直す。今の置き場は別名に退避し、`discard_old` なら消す
@@ -183,16 +159,16 @@ impl InstalledBundle {
             self.bundle_id,
             std::process::id()
         ));
-        if let Err(error) = fs::rename(&self.dir, &aside) {
+        if let Err(error) = rename_with_retry(&self.dir, &aside) {
             let _ = fs::remove_dir_all(&staged);
             return Err(format!(
                 "{} has files not in the bundle and cannot be replaced: {error}",
                 self.dir.display()
             ));
         }
-        if let Err(error) = fs::rename(&staged, &self.dir) {
+        if let Err(error) = rename_with_retry(&staged, &self.dir) {
             let _ = fs::remove_dir_all(&staged);
-            let _ = fs::rename(&aside, &self.dir);
+            let _ = rename_with_retry(&aside, &self.dir);
             return Err(format!("failed to move the bundle into place: {error}"));
         }
         if discard_old {
@@ -224,7 +200,7 @@ impl InstalledBundle {
         let strays = self.stray_files()?;
         if !strays.is_empty() {
             return Err(format!(
-                "{} has files not in the bundle: {}",
+                "{} does not match the bundle: {}",
                 self.dir.display(),
                 strays.join(", ")
             ));
@@ -248,6 +224,59 @@ impl InstalledBundle {
         verified.insert(file.name.clone(), current);
         let _ = write_json_replace(&self.dir.join(INSTALL_RECORD_FILE), &*verified, false);
         Ok(path)
+    }
+}
+
+/// 置き場の中身のうち manifest の一覧と合わないもの。Linux の実行ファイルは自分のディレクトリから
+/// 共有ライブラリを探す (RUNPATH `$ORIGIN`) ので、余分に置かれたファイルが先に読まれる。
+fn mismatched_files(dir: &Path, manifest: &Manifest) -> Result<Vec<String>, String> {
+    let entries = fs::read_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+    let expected: Vec<String> = manifest
+        .files
+        .iter()
+        .map(|file| executable_file_name(&file.name))
+        .collect();
+    let record_temp = format!("{INSTALL_RECORD_FILE}.tmp.");
+    let mut seen = Vec::new();
+    let mut mismatched = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|error| format!("{}: {error}", dir.display()))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let is_file = entry.file_type().is_ok_and(|kind| kind.is_file());
+        let known = expected.contains(&name)
+            || [MANIFEST_FILE, INSTALL_RECORD_FILE].contains(&name.as_str())
+            || ATTACHED_FILES.contains(&name.as_str())
+            || name.starts_with(&record_temp);
+        if known && is_file {
+            seen.push(name);
+        } else {
+            mismatched.push(name);
+        }
+    }
+    mismatched.extend(expected.into_iter().filter(|name| !seen.contains(name)));
+    mismatched.sort();
+    Ok(mismatched)
+}
+
+/// 前に写した置き場 (`dist/<bundle_id>/`) が、その `bundle_id` の manifest どおりの中身か。同梱元が
+/// もう無い古い置き場の実行ファイルを使う前に確かめる。
+pub fn check_copied_dir(dir: &Path, bundle_id: &str) -> Result<(), String> {
+    let manifest_bytes =
+        fs::read(dir.join(MANIFEST_FILE)).map_err(|error| format!("{}: {error}", dir.display()))?;
+    if hex(&Sha256::digest(&manifest_bytes)).get(..16) != Some(bundle_id) {
+        return Err(format!("{} is not the bundle {bundle_id}", dir.display()));
+    }
+    let manifest: Manifest = serde_json::from_slice(&manifest_bytes)
+        .map_err(|error| format!("the bundle manifest is unreadable: {error}"))?;
+    let mismatched = mismatched_files(dir, &manifest)?;
+    if mismatched.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} does not match its manifest: {}",
+            dir.display(),
+            mismatched.join(", ")
+        ))
     }
 }
 

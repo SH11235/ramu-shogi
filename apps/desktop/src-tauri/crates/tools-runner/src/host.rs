@@ -13,7 +13,8 @@ use crate::api::MatchSummary;
 use crate::argv::{BuiltArgv, EngineResolver, build_argv};
 use crate::capture::run_captured;
 use crate::catalog::{
-    DescribeCache, InstalledBundle, LoadedDescribe, ManifestFile, install_bundle, scan_external,
+    DescribeCache, InstalledBundle, LoadedDescribe, ManifestFile, check_copied_dir, install_bundle,
+    scan_external,
 };
 use crate::describe::ResumeMode;
 use crate::error::{ToolsError, ToolsErrorCode as Code};
@@ -786,6 +787,9 @@ impl ToolsHost {
 
     fn original_tool(&self, parent: &Request, fresh: bool) -> Option<ResolvedTool> {
         let program = PathBuf::from(&parent.tool.program);
+        if let Some(bundle_id) = &parent.tool.bundle_id {
+            check_copied_dir(program.parent()?, bundle_id).ok()?;
+        }
         let sha256 = self.describes.sha256(&program, fresh).ok()?;
         if sha256 != parent.tool.sha256 {
             return None;

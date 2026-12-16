@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use ramu_tools_runner::capture::run_captured;
 use ramu_tools_runner::catalog::{
-    MANIFEST_FILE, Manifest, ManifestFile, executable_file_name, sha256_file,
+    MANIFEST_FILE, Manifest, ManifestFile, check_copied_dir, executable_file_name, sha256_file,
 };
 use ramu_tools_runner::error::ToolsErrorCode as Code;
 use ramu_tools_runner::files::{
@@ -306,6 +306,17 @@ fn bundle_directory_with_a_file_not_in_the_manifest_is_copied_again() {
     assert_eq!(bundle.stray_files().unwrap(), ["sub"]);
     host.resolve_tool(TOOL, None).unwrap();
     assert!(bundle.stray_files().unwrap().is_empty());
+
+    let engine = executable_file_name("rshogi-usi");
+    fs::remove_file(bundle.dir.join(&engine)).unwrap();
+    assert_eq!(bundle.stray_files().unwrap(), [engine.clone()]);
+    host.resolve_tool(TOOL, None).unwrap();
+    assert!(bundle.dir.join(&engine).is_file());
+
+    check_copied_dir(&bundle.dir, &bundle.bundle_id).unwrap();
+    assert!(check_copied_dir(&bundle.dir, "0000000000000000").is_err());
+    fs::write(bundle.dir.join("libc.so.6"), "x").unwrap();
+    assert!(check_copied_dir(&bundle.dir, &bundle.bundle_id).is_err());
 }
 
 #[test]
@@ -1291,6 +1302,43 @@ fn resuming_after_a_forced_stop_removes_the_lock_the_tool_left() {
         Code::InvalidValues
     );
 
+    // 続きからでない実行では外さないので、残った lock で検証が断る。
+    let mut rerun = sandbox.args(tool_values.clone());
+    rerun.parent_job_id = Some(killed.clone());
+    let rerun_values = rerun.values.clone();
+    assert_eq!(
+        sandbox
+            .host
+            .start_job(rerun, None, &no_registered_engine)
+            .unwrap_err()
+            .code,
+        Code::ValidationFailed
+    );
+    let checked = sandbox
+        .host
+        .validate_restart(TOOL, &rerun_values, &killed, None, &no_registered_engine)
+        .unwrap();
+    assert!(!checked.argv.contains(&"--force-unlock".to_owned()));
+
+    // 元のジョブのツールが (PID と開始時刻の組で) まだ生きていれば外さない。
+    let state_path = sandbox.host.jobs_dir().join(&killed).join(STATE_FILE);
+    let original: RunnerState = read_json(&state_path).unwrap();
+    let mut alive = original.clone();
+    alive.tool_pid = Some(std::process::id());
+    alive.tool_start_id = process::start_id(std::process::id());
+    write_json_replace(&state_path, &alive, false).unwrap();
+    assert_eq!(sandbox.state(&killed), JobState::Finished);
+    assert!(
+        !sandbox
+            .host
+            .restart_plan(&killed, None)
+            .unwrap()
+            .resume
+            .unlocks
+    );
+    assert_eq!(resume(&mut sandbox, &killed), Err(Code::ValidationFailed));
+    write_json_replace(&state_path, &original, false).unwrap();
+
     // 同じ出力先に書くジョブが動いている間は、lock を外して始めない。
     let busy = sandbox.start(json!({
         "out": Path::new(&out_dir).join("other.psv").display().to_string(),
@@ -1343,6 +1391,35 @@ fn resuming_after_a_forced_stop_removes_the_lock_the_tool_left() {
         .job_id;
     sandbox.wait_state(&moved, JobState::Finished);
     assert!(!argv_of(&sandbox, &moved).contains(&"--force-unlock".to_owned()));
+}
+
+#[test]
+fn resuming_after_a_failure_removes_the_lock() {
+    let mut sandbox = Sandbox::new("unlock-failed");
+    let out_dir = sandbox.work("gen");
+    let failed = sandbox.start(json!({ "out_dir": out_dir, "resumable": true, "fail": true }));
+    sandbox.wait_state(&failed, JobState::Finished);
+    assert_eq!(
+        sandbox
+            .host
+            .get_job(&failed)
+            .unwrap()
+            .summary
+            .outcome
+            .as_deref(),
+        Some("failed")
+    );
+    assert!(
+        sandbox
+            .host
+            .restart_plan(&failed, None)
+            .unwrap()
+            .resume
+            .unlocks
+    );
+    let resumed = resume(&mut sandbox, &failed).unwrap();
+    sandbox.wait_state(&resumed, JobState::Finished);
+    assert!(argv_of(&sandbox, &resumed).contains(&"--force-unlock".to_owned()));
 }
 
 #[test]

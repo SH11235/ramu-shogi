@@ -67,7 +67,9 @@ import splitPsvValidateMissing from "../../src-tauri/crates/tools-runner/tests/f
 import splitPsvValidateOk from "../../src-tauri/crates/tools-runner/tests/fixtures/rshogi/split_psv.validate.ok.json";
 import tournamentDescribe from "../../src-tauri/crates/tools-runner/tests/fixtures/rshogi/tournament.describe.json";
 import tournamentStatusCompleted from "../../src-tauri/crates/tools-runner/tests/fixtures/rshogi/tournament.status.completed.json";
+import tournamentStatusCompletedWithResults from "../../src-tauri/crates/tools-runner/tests/fixtures/rshogi/tournament.status.completed_with_results.json";
 import tournamentRunning from "../../src-tauri/crates/tools-runner/tests/fixtures/rshogi/tournament.status.running.json";
+import tournamentStatusRunningWithResults from "../../src-tauri/crates/tools-runner/tests/fixtures/rshogi/tournament.status.running_with_results.json";
 import tournamentStatusStopped from "../../src-tauri/crates/tools-runner/tests/fixtures/rshogi/tournament.status.stopped.json";
 import tournamentStatusStoppedInPreflight from "../../src-tauri/crates/tools-runner/tests/fixtures/rshogi/tournament.status.stopped_in_preflight.json";
 import tournamentStopping from "../../src-tauri/crates/tools-runner/tests/fixtures/rshogi/tournament.status.stopping.json";
@@ -239,7 +241,9 @@ describe("tools api", () => {
             splitPsvStatusStopped,
             splitPsvStatusStoppedMidway,
             tournamentStatusCompleted,
+            tournamentStatusCompletedWithResults,
             tournamentRunning,
+            tournamentStatusRunningWithResults,
             tournamentStatusStopped,
             tournamentStatusStoppedInPreflight,
             tournamentStopping,
