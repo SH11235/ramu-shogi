@@ -1,3 +1,4 @@
+import type { StudyDocument } from "@shogi/app-core";
 import type { StudyWorkspaceViewState } from "../study-workspace";
 
 /** 保存済みの表示状態から、局面だけを引き継ぐ。 */
@@ -14,4 +15,12 @@ export function resolveStudyOpenView(
     if (explicitNodeId) return { currentNodeId: explicitNodeId, rememberOnOpen: true };
     if (draftNodeId !== undefined) return { currentNodeId: draftNodeId };
     return storedView;
+}
+
+/** 指定された局面が、このノートの局面として実際に登録されているときだけ使う。 */
+export function findStudyEntryNodeId(
+    nodes: StudyDocument["tree"]["nodes"],
+    requested: unknown,
+): string | null {
+    return typeof requested === "string" && Object.hasOwn(nodes, requested) ? requested : null;
 }

@@ -18,6 +18,7 @@ import {
     applyOptimisticStudyOps,
     createStudyWriteProgress,
     downloadTextFile,
+    findStudyEntryNodeId,
     NnueLibraryDialog,
     normalizeStoredStudyOpenView,
     resolveStudyOpenView,
@@ -349,14 +350,11 @@ export default function StudyPage(): ReactElement {
             const locked =
                 owner !== null &&
                 (sync.isUnauthorized() || (sync.getSession()?.userId ?? null) !== owner);
-            const linkedNode =
-                linkedNodeId !== null && Object.hasOwn(doc.tree.nodes, linkedNodeId)
-                    ? linkedNodeId
-                    : null;
+            const linkedNode = findStudyEntryNodeId(doc.tree.nodes, linkedNodeId);
             let viewerNodeId: string | null = null;
             const entry = window.history?.state?.studyViewerEntry;
             if (mode === "open" && entry?.studyId === targetId) {
-                if (Object.hasOwn(doc.tree.nodes, entry.nodeId)) viewerNodeId = entry.nodeId;
+                viewerNodeId = findStudyEntryNodeId(doc.tree.nodes, entry.nodeId);
                 const nextState = { ...window.history.state };
                 delete nextState.studyViewerEntry;
                 window.history.replaceState(nextState, "");
@@ -740,6 +738,10 @@ export default function StudyPage(): ReactElement {
     // 見出しを省くスマートフォンでも、ログインは見出しの「ログイン」と同じく、書き込みを済ませてから
     // このノートへ戻る形で進む。
     const studyMenu = <NavDrawer login={{ href: loginHref(studyId), onNavigate: goToLogin }} />;
+    const publicLinkedNodeId =
+        state.status === "public" && state.studyId === studyId
+            ? findStudyEntryNodeId(state.doc.tree.nodes, linkedNodeId)
+            : null;
 
     return (
         <div className="flex flex-col min-[1024px]:h-dvh [@media(min-width:768px)_and_(max-width:1023px)_and_(max-height:640px)]:h-dvh">
@@ -820,9 +822,8 @@ export default function StudyPage(): ReactElement {
                         key={JSON.stringify([studyId, linkedNodeId])}
                         doc={state.doc}
                         initialView={
-                            linkedNodeId !== null &&
-                            Object.hasOwn(state.doc.tree.nodes, linkedNodeId)
-                                ? { currentNodeId: linkedNodeId }
+                            publicLinkedNodeId !== null
+                                ? { currentNodeId: publicLinkedNodeId }
                                 : null
                         }
                         readOnly
