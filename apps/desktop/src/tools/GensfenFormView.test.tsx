@@ -95,6 +95,7 @@ describe("GensfenFormView", () => {
         const { fake } = setup();
         await settle();
         expect(screen.queryByRole("alert")).toBeNull();
+        expect((screen.getByLabelText("出力先のフォルダ") as HTMLInputElement).value).toBe("");
         expect(screen.getAllByText("必須の項目を入れると実行できます。").length).toBeGreaterThan(0);
         expect(valuesOf(fake.calls)).toBeUndefined();
     });

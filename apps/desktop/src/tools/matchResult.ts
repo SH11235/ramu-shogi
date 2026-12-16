@@ -118,6 +118,12 @@ export interface PlayerResult {
     scorePercent: number | null;
 }
 
+// 集計の id には A(呼び名) のように記号が付くが、設定と SPRT は呼び名だけを持つ。
+function engineLabel(id: string, order: readonly string[]): string {
+    const name = /^[A-Z]\((.*)\)$/.exec(id)?.[1];
+    return name && order.includes(name) ? name : id;
+}
+
 /** 対局者ごとの勝敗。設定の並び順に並べ、設定に無い呼び名は後ろに足す。 */
 export function playerResults(
     analysis: SelfplayAnalysis,
@@ -127,7 +133,8 @@ export function playerResults(
         const index = order.indexOf(label);
         return index < 0 ? order.length : index;
     };
-    return [...analysis.engines]
+    return analysis.engines
+        .map((engine) => ({ ...engine, id: engineLabel(engine.id, order) }))
         .sort((a, b) => rank(a.id) - rank(b.id))
         .map((engine) => ({
             label: engine.id,
@@ -164,10 +171,12 @@ export function pairResults(analysis: SelfplayAnalysis, order: readonly string[]
         return index < 0 ? order.length : index;
     };
     return analysis.head_to_head.map((pair) => {
-        const keep = rank(pair.engine_a) <= rank(pair.engine_b);
+        const a = engineLabel(pair.engine_a, order);
+        const b = engineLabel(pair.engine_b, order);
+        const keep = rank(a) <= rank(b);
         return {
-            subject: keep ? pair.engine_a : pair.engine_b,
-            opponent: keep ? pair.engine_b : pair.engine_a,
+            subject: keep ? a : b,
+            opponent: keep ? b : a,
             games: pair.done,
             wins: keep ? pair.a_wins : pair.b_wins,
             losses: keep ? pair.b_wins : pair.a_wins,
