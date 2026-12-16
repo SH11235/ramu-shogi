@@ -187,6 +187,26 @@ impl EngineState {
         }
     }
 
+    fn reclaim_mate_when_idle(slot: &RefCell<Option<Self>>) -> bool {
+        let Ok(mut slot) = slot.try_borrow_mut() else {
+            return false;
+        };
+        slot.as_mut()
+            .is_some_and(|engine| engine.analysis_run.is_none() && engine.mate.take().is_some())
+    }
+
+    fn take_or_create_mate(&mut self, hash_mb: usize, mode: MateMode) -> MateSolverState {
+        // 使い回せない置換表は、新しい表を確保する前に解放する。線形メモリは縮まない。
+        self.mate
+            .take()
+            .filter(|state| state.hash_mb == hash_mb && state.mode == mode)
+            .unwrap_or_else(|| MateSolverState {
+                hash_mb,
+                mode,
+                solver: DfpnSolver::with_mode(hash_mb, mode),
+            })
+    }
+
     fn search_mut(&mut self) -> Result<&mut Search, String> {
         Ok(self.search.as_mut().ok_or(NO_SEARCH)?)
     }
@@ -776,7 +796,12 @@ pub fn load_model(bytes: &[u8]) -> Result<(), JsValue> {
 /// JS が Wasm メモリへ直接書き込めるように確保する。確保できない場合は null を返す。
 #[wasm_bindgen]
 pub fn alloc_nnue_buffer(len: usize) -> *mut u8 {
-    NNUE_BUFFERS.with(|buffers| buffers.borrow_mut().alloc(len))
+    NNUE_BUFFERS.with(|buffers| {
+        // 読み込み本体より先にバッファを確保するので、失敗した場合は再生成できる詰み探索の表を空ける。
+        buffers
+            .borrow_mut()
+            .alloc(len, || ENGINE.with(EngineState::reclaim_mate_when_idle))
+    })
 }
 
 /// 台帳のポインタと長さが一致したバッファを消費し、モデルのロード結果に関わらず解放する。
@@ -1201,17 +1226,7 @@ pub fn solve_mate(
 
     let outcome = with_engine_mut(|engine| {
         let hash_mb = mate_hash_mb_within_budget(hash_mb, engine.tt_size_mb);
-        // 使い回せない古い置換表は、新しい表を確保する前に解放する (線形メモリは縮まないので、
-        // 両方を同時に持つとその分だけ上限に近づく)
-        let reusable = engine
-            .mate
-            .take()
-            .filter(|state| state.hash_mb == hash_mb && state.mode == mode);
-        let mut state = reusable.unwrap_or_else(|| MateSolverState {
-            hash_mb,
-            mode,
-            solver: DfpnSolver::with_mode(hash_mb, mode),
-        });
+        let mut state = engine.take_or_create_mate(hash_mb, mode);
         state
             .solver
             .set_threads(params.threads.unwrap_or(1).min(MAX_MATE_THREADS));
@@ -1378,6 +1393,48 @@ mod tests {
     use rshogi_core::eval::{MaterialLevel, get_material_level, is_material_enabled};
     use rshogi_core::nnue::get_fv_scale_override;
     use rshogi_core::position::SFEN_HIRATE;
+
+    #[test]
+    fn nnue_buffer_reclaim_only_releases_idle_mate_and_next_request_rebuilds_it() {
+        on_large_stack(|| {
+            let _evaluator = RestoreEvaluator::capture();
+            ENGINE.with(|slot| {
+                let initial = slot.replace(Some(EngineState::new(1, 1)));
+                assert!(!EngineState::reclaim_mate_when_idle(slot));
+                let mode = MateMode::default();
+                let options = {
+                    let mut guard = slot.borrow_mut();
+                    let engine = guard.as_mut().unwrap();
+                    engine.default_multi_pv = 3;
+                    engine.mate = Some(engine.take_or_create_mate(1, mode));
+                    let options = settings(engine);
+                    assert!(!EngineState::reclaim_mate_when_idle(slot));
+                    assert!(engine.mate.is_some());
+                    options
+                };
+
+                assert!(alloc_nnue_buffer(0).is_null());
+                let ptr = alloc_nnue_buffer(8);
+                assert!(!ptr.is_null());
+                free_nnue_buffer(ptr, 8);
+                assert!(slot.borrow().as_ref().unwrap().mate.is_some());
+
+                assert!(EngineState::reclaim_mate_when_idle(slot));
+                assert!(!EngineState::reclaim_mate_when_idle(slot));
+                {
+                    let mut guard = slot.borrow_mut();
+                    let engine = guard.as_mut().unwrap();
+                    assert!(engine.mate.is_none());
+                    assert_eq!(settings(engine), options);
+                    let rebuilt = engine.take_or_create_mate(1, mode);
+                    assert_eq!(rebuilt.hash_mb, 1);
+                    assert!(rebuilt.mode == mode);
+                    assert_eq!(settings(engine), options);
+                }
+                slot.replace(initial);
+            });
+        });
+    }
 
     /// 設定の書き込み先をまとめて読む。読めた値は `EngineOption` と同じ形で比べる。
     fn settings(engine: &EngineState) -> String {
