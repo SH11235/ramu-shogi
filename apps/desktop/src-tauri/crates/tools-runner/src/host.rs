@@ -13,7 +13,7 @@ use crate::api::MatchSummary;
 use crate::argv::{BuiltArgv, EngineResolver, build_argv};
 use crate::capture::run_captured;
 use crate::catalog::{
-    DescribeCache, InstalledBundle, LoadedDescribe, install_bundle, scan_external,
+    DescribeCache, InstalledBundle, LoadedDescribe, ManifestFile, install_bundle, scan_external,
 };
 use crate::describe::ResumeMode;
 use crate::error::{ToolsError, ToolsErrorCode as Code};
@@ -382,9 +382,23 @@ impl ToolsHost {
             return Ok(None);
         };
         match bundle.file(kind, name) {
-            Some(file) => bundle.verified_path(file).map(Some),
+            Some(file) => self.verified(&bundle, file).map(Some),
             None => Ok(None),
         }
+    }
+
+    /// 置き場に manifest に無いファイルがあれば同梱物から写し直してから、実行ファイルを確かめる。
+    fn verified(&self, bundle: &InstalledBundle, file: &ManifestFile) -> Result<PathBuf, String> {
+        if !bundle.stray_files()?.is_empty() {
+            let source = self
+                .bundle_source
+                .as_deref()
+                .ok_or_else(|| "the bundle to copy from is gone".to_owned())?;
+            // runner も置き場から起動するので、動いているジョブが 1 つでもあれば古い置き場は退避だけにする。
+            let idle = self.active_jobs().is_ok_and(|jobs| jobs.is_empty());
+            bundle.reinstall(source, idle)?;
+        }
+        bundle.verified_path(file)
     }
 
     pub fn bundled_engine(&self) -> Option<PathBuf> {
@@ -481,7 +495,7 @@ impl ToolsHost {
             ToolSource::Bundled => {
                 let bundle = self.bundle().map_err(unavailable)?.ok_or_else(not_found)?;
                 let file = bundle.file("tool", Some(name)).ok_or_else(not_found)?;
-                let program = bundle.verified_path(file).map_err(unavailable)?;
+                let program = self.verified(&bundle, file).map_err(unavailable)?;
                 let commit = bundle.manifest.rshogi_commit.clone();
                 (
                     program,

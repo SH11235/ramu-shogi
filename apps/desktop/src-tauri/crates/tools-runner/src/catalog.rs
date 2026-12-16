@@ -33,6 +33,11 @@ pub const TOOL_NAMES: [&str; 12] = [
 
 pub const MANIFEST_FILE: &str = "manifest.json";
 const INSTALL_RECORD_FILE: &str = "installed.json";
+/// 同梱物に実行ファイルと並んで入る、manifest に載らない説明のテキスト。あれば一緒に写す。
+pub const ATTACHED_FILES: [&str; 2] = ["SOURCE.txt", "LICENSE.txt"];
+const REPAIR_LOCK_FILE: &str = ".repair.lock";
+const BROKEN_PREFIX: &str = ".broken-";
+const REPAIR_LOCK_WAIT: Duration = Duration::from_secs(30);
 /// 同梱のエンジンが自動で読み、渡したオプションを上書きするファイル。
 const FORBIDDEN_BUNDLE_FILES: [&str; 2] = ["engine_options.txt", "spsa.params"];
 const DESCRIBE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -123,8 +128,107 @@ impl InstalledBundle {
             .find(|file| file.kind == kind && name.is_none_or(|name| file.name == name))
     }
 
-    /// 使う前の確認。大きさか更新時刻が記録と違えば、sha256 を取り直す。
+    /// 置き場にある、manifest に載っていないファイル。Linux の実行ファイルは自分のディレクトリから
+    /// 共有ライブラリを探す (RUNPATH `$ORIGIN`) ので、置かれたものが先に読まれる。
+    pub fn stray_files(&self) -> Result<Vec<String>, String> {
+        let entries =
+            fs::read_dir(&self.dir).map_err(|error| format!("{}: {error}", self.dir.display()))?;
+        let expected: Vec<String> = self
+            .manifest
+            .files
+            .iter()
+            .map(|file| executable_file_name(&file.name))
+            .collect();
+        let record_temp = format!("{INSTALL_RECORD_FILE}.tmp.");
+        let mut strays = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(|error| format!("{}: {error}", self.dir.display()))?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let is_file = entry.file_type().is_ok_and(|kind| kind.is_file());
+            let known = expected.contains(&name)
+                || [MANIFEST_FILE, INSTALL_RECORD_FILE].contains(&name.as_str())
+                || ATTACHED_FILES.contains(&name.as_str())
+                || name.starts_with(&record_temp);
+            if !(known && is_file) {
+                strays.push(name);
+            }
+        }
+        strays.sort();
+        Ok(strays)
+    }
+
+    /// 置き場を同梱物 (`source`) から写し直す。今の置き場は別名に退避し、`discard_old` なら消す
+    /// (そこから起動したプロセスがいないと呼ぶ側が確かめたとき)。退避した古い置き場も一緒に消す。
+    pub fn reinstall(&self, source: &Path, discard_old: bool) -> Result<(), String> {
+        let dist_root = self
+            .dir
+            .parent()
+            .ok_or_else(|| "the bundle directory has no parent".to_owned())?;
+        let _lock =
+            crate::lock::acquire_within(&dist_root.join(REPAIR_LOCK_FILE), REPAIR_LOCK_WAIT)
+                .map_err(|error| format!("failed to lock the tools directory: {error}"))?;
+        if self.stray_files()?.is_empty() {
+            self.reload_record();
+            return Ok(());
+        }
+        let manifest_bytes = fs::read(source.join(MANIFEST_FILE))
+            .map_err(|error| format!("failed to read the bundle manifest: {error}"))?;
+        if hex(&Sha256::digest(&manifest_bytes))[..16] != self.bundle_id {
+            return Err("the bundle changed while the app was running".to_owned());
+        }
+        let staged = stage_bundle(source, dist_root, &self.manifest, &manifest_bytes)?;
+        let unique = UNIX_EPOCH.elapsed().unwrap_or_default().as_nanos();
+        let aside = dist_root.join(format!(
+            "{BROKEN_PREFIX}{}-{}-{unique}",
+            self.bundle_id,
+            std::process::id()
+        ));
+        if let Err(error) = fs::rename(&self.dir, &aside) {
+            let _ = fs::remove_dir_all(&staged);
+            return Err(format!(
+                "{} has files not in the bundle and cannot be replaced: {error}",
+                self.dir.display()
+            ));
+        }
+        if let Err(error) = fs::rename(&staged, &self.dir) {
+            let _ = fs::remove_dir_all(&staged);
+            let _ = fs::rename(&aside, &self.dir);
+            return Err(format!("failed to move the bundle into place: {error}"));
+        }
+        if discard_old {
+            let old = fs::read_dir(dist_root).into_iter().flatten().flatten();
+            for entry in old.filter(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(BROKEN_PREFIX)
+            }) {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+        }
+        self.reload_record();
+        Ok(())
+    }
+
+    fn reload_record(&self) {
+        let record = read_record(&self.dir);
+        *self
+            .verified
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = record;
+    }
+
+    /// 使う前の確認。置き場に manifest に無いファイルがあれば使わない。大きさか更新時刻が記録と
+    /// 違えば、sha256 を取り直す。
     pub fn verified_path(&self, file: &ManifestFile) -> Result<PathBuf, String> {
+        let strays = self.stray_files()?;
+        if !strays.is_empty() {
+            return Err(format!(
+                "{} has files not in the bundle: {}",
+                self.dir.display(),
+                strays.join(", ")
+            ));
+        }
         let path = self.dir.join(executable_file_name(&file.name));
         let current = stamp(&path).map_err(|error| format!("{}: {error}", path.display()))?;
         let mut verified = self
@@ -182,16 +286,20 @@ pub fn install_bundle(source: &Path, dist_root: &Path) -> Result<Option<Installe
     if !dir.join(MANIFEST_FILE).is_file() {
         copy_bundle(source, dist_root, &dir, &manifest, &manifest_bytes)?;
     }
-    let verified = fs::read(dir.join(INSTALL_RECORD_FILE))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
+    let verified = read_record(&dir);
     Ok(Some(InstalledBundle {
         bundle_id,
         dir,
         manifest,
         verified: Mutex::new(verified),
     }))
+}
+
+fn read_record(dir: &Path) -> HashMap<String, Stamp> {
+    fs::read(dir.join(INSTALL_RECORD_FILE))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
 }
 
 fn copy_bundle(
@@ -201,6 +309,24 @@ fn copy_bundle(
     manifest: &Manifest,
     manifest_bytes: &[u8],
 ) -> Result<(), String> {
+    let temp = stage_bundle(source, dist_root, manifest, manifest_bytes)?;
+    let installed = match fs::rename(&temp, dir) {
+        Ok(()) => Ok(()),
+        // 別のアプリが同時に写し終えていれば、そちらを使う。
+        Err(_) if dir.join(MANIFEST_FILE).is_file() => Ok(()),
+        Err(error) => Err(format!("failed to move the bundle into place: {error}")),
+    };
+    let _ = fs::remove_dir_all(&temp);
+    installed
+}
+
+/// `dist_root` の下の一時ディレクトリに全部写して確かめ、そのディレクトリを返す。
+fn stage_bundle(
+    source: &Path,
+    dist_root: &Path,
+    manifest: &Manifest,
+    manifest_bytes: &[u8],
+) -> Result<PathBuf, String> {
     let io_error = |what: &str, error: io::Error| format!("failed to {what}: {error}");
     fs::create_dir_all(dist_root).map_err(|error| io_error("create the tools directory", error))?;
     let unique = UNIX_EPOCH.elapsed().unwrap_or_default().as_nanos();
@@ -228,20 +354,26 @@ fn copy_bundle(
                 stamp(&copied).map_err(|error| io_error(&format!("inspect {file_name}"), error))?;
             record.insert(file.name.clone(), stamp);
         }
+        for name in ATTACHED_FILES {
+            let from = source.join(name);
+            if from.is_file() {
+                fs::copy(&from, temp.join(name))
+                    .map_err(|error| io_error(&format!("copy {name}"), error))?;
+            }
+        }
         write_json_replace(&temp.join(INSTALL_RECORD_FILE), &record, true)
             .map_err(|error| io_error("record the installed files", error))?;
         // manifest は最後に置く。これがあることを「写し終えた」印にする。
         crate::files::write_replace(&temp.join(MANIFEST_FILE), manifest_bytes, true)
             .map_err(|error| io_error("write the bundle manifest", error))
     })();
-    let installed = staged.and_then(|()| match fs::rename(&temp, dir) {
-        Ok(()) => Ok(()),
-        // 別のアプリが同時に写し終えていれば、そちらを使う。
-        Err(_) if dir.join(MANIFEST_FILE).is_file() => Ok(()),
-        Err(error) => Err(io_error("move the bundle into place", error)),
-    });
-    let _ = fs::remove_dir_all(&temp);
-    installed
+    match staged {
+        Ok(()) => Ok(temp),
+        Err(error) => {
+            let _ = fs::remove_dir_all(&temp);
+            Err(error)
+        }
+    }
 }
 
 #[derive(Debug)]

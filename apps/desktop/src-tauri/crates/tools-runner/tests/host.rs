@@ -263,6 +263,77 @@ fn bundle_with_a_wrong_hash_or_a_reserved_name_is_refused() {
     assert!(host.bundle().unwrap_err().contains("unusable file name"));
 }
 
+fn dist_entries(dist: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dist)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn bundle_directory_with_a_file_not_in_the_manifest_is_copied_again() {
+    let sandbox = Sandbox::new("stray");
+    let resources = sandbox.root.join("resources");
+    fs::write(resources.join("SOURCE.txt"), "source").unwrap();
+    fs::write(resources.join("LICENSE.txt"), "license").unwrap();
+    let host = sandbox.second_app();
+    let bundle = host.bundle().unwrap().unwrap();
+    assert!(bundle.dir.join("SOURCE.txt").is_file());
+    assert!(bundle.stray_files().unwrap().is_empty());
+    host.resolve_tool(TOOL, None).unwrap();
+
+    let stray = bundle.dir.join("libc.so.6");
+    fs::write(&stray, "not the system library").unwrap();
+    assert!(bundle.verified_path(&bundle.manifest.files[0]).is_err());
+    let tool = host.resolve_tool(TOOL, None).unwrap();
+    assert!(!stray.exists());
+    assert_eq!(
+        tool.program,
+        bundle.dir.join(executable_file_name("fake_tool"))
+    );
+    let dist = bundle.dir.parent().unwrap();
+    assert!(
+        !dist_entries(dist)
+            .iter()
+            .any(|name| name.starts_with(".broken-")),
+        "with no job running, the old directory is removed: {:?}",
+        dist_entries(dist)
+    );
+
+    fs::create_dir(bundle.dir.join("sub")).unwrap();
+    assert_eq!(bundle.stray_files().unwrap(), ["sub"]);
+    host.resolve_tool(TOOL, None).unwrap();
+    assert!(bundle.stray_files().unwrap().is_empty());
+}
+
+#[test]
+fn bundle_directory_in_use_is_set_aside_instead_of_removed() {
+    let mut sandbox = Sandbox::new("stray-busy");
+    let job_id = sandbox.start(json!({ "seconds": "0.1", "hold_file": sandbox.hold() }));
+    sandbox.wait_progress(&job_id);
+    let bundle = sandbox.host.bundle().unwrap().unwrap();
+    let dist = bundle.dir.parent().unwrap().to_path_buf();
+    fs::write(bundle.dir.join("libc.so.6"), "x").unwrap();
+    let resolved = sandbox.host.resolve_tool(TOOL, None);
+    if cfg!(windows) {
+        // 動いている実行ファイルを含むディレクトリは、Windows では別名にできない。
+        assert_eq!(resolved.unwrap_err().code, Code::ToolUnavailable);
+    } else {
+        resolved.unwrap();
+        assert!(bundle.stray_files().unwrap().is_empty());
+        let aside: Vec<String> = dist_entries(&dist)
+            .into_iter()
+            .filter(|name| name.starts_with(".broken-"))
+            .collect();
+        assert_eq!(aside.len(), 1, "{:?}", dist_entries(&dist));
+        assert!(dist.join(&aside[0]).join("libc.so.6").is_file());
+    }
+    sandbox.release();
+    sandbox.wait_state(&job_id, JobState::Finished);
+}
+
 #[test]
 fn external_directory_offers_only_known_names_that_describe_themselves() {
     let sandbox = Sandbox::new("external");
