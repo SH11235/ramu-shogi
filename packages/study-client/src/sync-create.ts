@@ -1,5 +1,6 @@
 import {
     applyStudyOpsStrict,
+    diffStudyDocuments,
     legacyStudyMode,
     STUDY_LIMITS,
     type StudyDocument,
@@ -9,6 +10,8 @@ import {
     studyConversionDisplay,
 } from "@shogi/app-core";
 import type { CreateStudyRequest } from "./api-types";
+import type { PendingStudyOp } from "./store";
+import { diffWithAnalysisHistory } from "./sync-analysis-ops";
 
 const toCreateLayer = ({ spec, display, aliases, results }: StudyLayer) => ({
     spec,
@@ -31,7 +34,7 @@ export const toCreateRequest = (doc: StudyDocument, owner: string | null): Creat
 
 // 変換できない旧層と、操作履歴で完了範囲を再現できない結果を作成本文に含める。
 // 本文に収まらず作成後に putAnalysis で送る結果は、合成された完了範囲を失う。
-export function createSeedDocument(
+function createSeedDocument(
     doc: StudyDocument,
     inlineResults: ReadonlySet<string>,
     owner: string | null,
@@ -98,4 +101,42 @@ export function convertCreateDocument(doc: StudyDocument, keepLegacy: readonly S
         }
     }
     return preserveAiOrder(converted, doc);
+}
+
+/** 作成の境界までの履歴で再現できない結果を、作成本文に残す。 */
+export function prepareCreateSeed(
+    boundary: { doc: StudyDocument; lastSeq: number },
+    pending: readonly PendingStudyOp[],
+    owner: string | null,
+): StudyDocument | null {
+    const initial = convertCreateDocument(boundary.doc);
+    const empty = { ...initial, layers: [] };
+    const unreproduced = new Set<string>();
+    const initialHistory = pending
+        .filter((item) => item.seq <= boundary.lastSeq)
+        .map((item) => item.op);
+    // 統合する旧層は作成中に個別に削除できるよう、作成後に残った層から結果を送る。
+    const nativeLayers = boundary.doc.layers.filter((layer) => layer.spec.version === 2);
+    const native = { ...initial, layers: nativeLayers };
+    diffWithAnalysisHistory(
+        empty,
+        native,
+        initialHistory,
+        diffStudyDocuments(empty, native),
+        unreproduced,
+    );
+    return createSeedDocument(
+        {
+            ...initial,
+            layers: initial.layers.map((layer) => ({
+                ...layer,
+                results:
+                    layer.spec.version === 1
+                        ? layer.results
+                        : (nativeLayers.find((item) => item.id === layer.id)?.results ?? {}),
+            })),
+        },
+        unreproduced,
+        owner,
+    );
 }
