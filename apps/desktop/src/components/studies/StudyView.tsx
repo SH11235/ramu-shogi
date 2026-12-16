@@ -9,7 +9,7 @@ import { t } from "@shogi/i18n";
 
 import type { StudyDocument, StudyOp } from "@shogi/app-core";
 import { getLegalMoves } from "@shogi/engine-tauri";
-import type { StoredStudy, StudySync } from "@shogi/study-client";
+import { decideStudyLocalRead, type StoredStudy, type StudySync } from "@shogi/study-client";
 import type {
     EngineOption,
     PlayFromPosition,
@@ -131,9 +131,9 @@ function OpenStudyView({
         for (;;) {
             const revision = writes.revision;
             await sync.whenLocalWritesSettled();
-            let stored: StoredStudy | null;
+            let loaded: StoredStudy | null;
             try {
-                stored = await sync.load(studyId);
+                loaded = await sync.load(studyId);
             } catch (error) {
                 // 読めなかっただけで、ノートが無いとは限らない。開くときは「読めない」と出す。
                 if (mode !== "open") return false;
@@ -142,11 +142,16 @@ function OpenStudyView({
                 }
                 return true;
             }
-            if (isCancelled()) return true;
-            // 読んでいる間に編集があった。いま読んだ内容は古いので、読み直す。
-            if (writes.revision !== revision) continue;
-            if (!stored || stored.deleting) return false;
-            const { doc } = stored;
+            const read = decideStudyLocalRead({
+                stored: loaded,
+                cancelled: isCancelled(),
+                revisions: writes,
+                readRevision: revision,
+            });
+            if (read.kind === "cancelled") return true;
+            if (read.kind === "retry") continue;
+            if (read.kind === "missing") return false;
+            const { doc } = read.stored;
             setState((previous) => {
                 // 開いている画面の更新では、表示の状態は画面が持っているものを使う。
                 if (previous.status === "ready") return { ...previous, doc };
