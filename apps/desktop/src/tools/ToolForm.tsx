@@ -8,16 +8,17 @@ import {
     argBlock,
     type FormDraft,
     formSections,
-    type IssuesByArg,
     isRequiredNow,
     modifiedCount,
+    type RestoreIssue,
     removeDraftItem,
     resetDraftValue,
     setDraftFlag,
     setDraftItem,
     setDraftValue,
 } from "./formModel";
-import { argLabel, sectionTitle } from "./toolCatalog";
+import type { IssuesByArg } from "./issueText";
+import { argLabel, argShownWith, sectionTitle } from "./toolCatalog";
 import type { EngineChoice, ToolArg, ToolValues } from "./types";
 
 interface ToolFormProps {
@@ -27,10 +28,15 @@ interface ToolFormProps {
     /** `draft` から作った、送る値。変えた項目の印と排他の判定に使う。 */
     values: ToolValues;
     errors: IssuesByArg["byArg"];
+    /** 前の設定から戻せなかった値 (欄ごと)。 */
+    restoreIssues: readonly RestoreIssue[];
     engines: readonly EngineChoice[];
-    /** 節の並びの先頭に置く行 (ジョブの名前など、引数でないもの)。 */
+    /** 節の並びの先頭に置く、そのツールに固有の節。 */
     leading?: ReactNode;
-    onDraftChange: (draft: FormDraft) => void;
+    /** 「詳細」のほかに出さない引数 (専用の画面が自分の部品で扱うもの)。 */
+    omit?: ReadonlySet<string>;
+    /** `changedId` は、利用者が今さわった引数。 */
+    onDraftChange: (draft: FormDraft, changedId: string) => void;
 }
 
 function Section({
@@ -63,19 +69,38 @@ export function ToolForm({
     draft,
     values,
     errors,
+    restoreIssues,
     engines,
     leading,
+    omit,
     onDraftChange,
 }: ToolFormProps): ReactElement {
     const [modifiedOnly, setModifiedOnly] = useState(false);
     const [advancedOpen, setAdvancedOpen] = useState(false);
     const switchId = useId();
     const advancedId = useId();
-    const sections = formSections(args);
+    const listed = omit ? args.filter((arg) => !omit.has(arg.id)) : args;
+    const sections = formSections(listed);
     const byId = new Map(args.map((arg) => [arg.id, arg]));
-    const modified = modifiedCount(values, args);
+    const modified = modifiedCount(values, listed);
+    const restoreById = new Map(restoreIssues.map((issue) => [issue.argId, issue]));
+    const needsAttention = (arg: ToolArg) => errors.has(arg.id) || restoreById.has(arg.id);
+    // 親のスイッチを入れたときだけ意味を持つ項目 (SPRT の仮説など) は、親を入れるまで並べない。
+    const dependencyHidden = (arg: ToolArg) => {
+        const parent = argShownWith(toolName, arg.id);
+        return (
+            parent !== null &&
+            values[parent] === undefined &&
+            values[arg.id] === undefined &&
+            !needsAttention(arg)
+        );
+    };
     const shown = (list: readonly ToolArg[]) =>
-        modifiedOnly ? list.filter((arg) => values[arg.id] !== undefined) : list;
+        list.filter(
+            (arg) =>
+                !dependencyHidden(arg) &&
+                (!modifiedOnly || values[arg.id] !== undefined || needsAttention(arg)),
+        );
 
     const dangerIds = new Set(sections.danger.map((arg) => arg.id));
     const field = (arg: ToolArg): ReactElement => {
@@ -92,6 +117,7 @@ export function ToolForm({
                 block={block}
                 blockOtherLabel={other ? argLabel(toolName, other) : null}
                 errors={errors.get(arg.id) ?? []}
+                restoreIssue={restoreById.get(arg.id)?.text ?? null}
                 irreversible={dangerIds.has(arg.id)}
                 engines={engines}
                 onChange={(value) =>
@@ -99,12 +125,17 @@ export function ToolForm({
                         arg.value.kind === "flag" && typeof value === "boolean"
                             ? setDraftFlag(draft, arg.id, value)
                             : setDraftValue(draft, arg.id, value),
+                        arg.id,
                     )
                 }
-                onReset={() => onDraftChange(resetDraftValue(draft, arg.id))}
-                onAddItem={() => onDraftChange(addDraftItem(draft, arg.id))}
-                onSetItem={(index, item) => onDraftChange(setDraftItem(draft, arg.id, index, item))}
-                onRemoveItem={(index) => onDraftChange(removeDraftItem(draft, arg.id, index))}
+                onReset={() => onDraftChange(resetDraftValue(draft, arg.id), arg.id)}
+                onAddItem={() => onDraftChange(addDraftItem(draft, arg.id), arg.id)}
+                onSetItem={(index, item) =>
+                    onDraftChange(setDraftItem(draft, arg.id, index, item), arg.id)
+                }
+                onRemoveItem={(index) =>
+                    onDraftChange(removeDraftItem(draft, arg.id, index), arg.id)
+                }
             />
         );
     };
@@ -125,7 +156,8 @@ export function ToolForm({
 
     const advanced = shown(sections.advanced);
     const advancedModified = modifiedCount(values, sections.advanced);
-    const advancedHasError = sections.advanced.some((arg) => errors.has(arg.id));
+    const advancedHasError = sections.advanced.some(needsAttention);
+    const advancedListed = sections.advanced.filter((arg) => !dependencyHidden(arg));
     const advancedExpanded = advancedOpen || modifiedOnly || advancedHasError;
     const mainSections = sections.main
         .map((section) => ({ ...section, args: shown(section.args) }))
@@ -146,7 +178,7 @@ export function ToolForm({
                     {section.args.map(field)}
                 </Section>
             ))}
-            {mainSections.length === 0 && (
+            {mainSections.length === 0 && !leading && (
                 <div className="flex justify-end border-b border-border pb-1.5">
                     {modifiedSwitch}
                 </div>
@@ -182,7 +214,7 @@ export function ToolForm({
                             <path d="m6 3.5 4.5 4.5L6 12.5" />
                         </svg>
                         {t("desktop.toolsForm.advancedToggleButton", {
-                            count: sections.advanced.length,
+                            count: advancedListed.length,
                             modified: advancedModified,
                         })}
                     </button>

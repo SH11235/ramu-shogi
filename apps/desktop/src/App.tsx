@@ -49,7 +49,12 @@ import { type ToolsRuntime, ToolsRuntimeProvider } from "./tools/client";
 import { isActiveKind, jobKind } from "./tools/jobState";
 import { ToolsArea, type ToolsView } from "./tools/ToolsArea";
 import { ToolsCloseGuard } from "./tools/ToolsCloseGuard";
-import { summarizeSettled, type ToolsOverview, useToolsOverview } from "./tools/useToolsOverview";
+import {
+    settledBreakdown,
+    summarizeSettled,
+    type ToolsOverview,
+    useToolsOverview,
+} from "./tools/useToolsOverview";
 
 const panelEngine = createEngineClient();
 
@@ -449,7 +454,10 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
                             className="h-2 w-2 shrink-0 rounded-full bg-wafuu-kin shadow-indicator"
                         />
                         <span className="min-w-0 flex-1">
-                            {t("desktop.toolsHome.unseenMessage", awayJobs)}
+                            {t("desktop.toolsHome.unseenMessage", {
+                                count: awayJobs.count,
+                                breakdown: settledBreakdown(awayJobs),
+                            })}
                         </span>
                         <LocalNavigationButton
                             label={t("desktop.toolsHome.viewJobsButton")}

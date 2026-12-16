@@ -2,30 +2,11 @@ import { t } from "@shogi/i18n";
 import { Button, ChoiceGroup, SECTION_TITLE_CLASS } from "@shogi/ui";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { useToolsRuntime } from "./client";
-import { errorDetail } from "./format";
-import type { LogCursor, LogStream } from "./types";
+import { createLogReader, EMPTY_LOG, type LogReader, type LogView } from "./logReader";
+import type { LogStream } from "./types";
 
-const CHUNK_BYTES = 64 * 1024;
-/** 画面に持つ文字数の上限。超えた分は先頭から捨てる (全文はログの場所で読める)。 */
-const MAX_BUFFER_CHARS = 256 * 1024;
 const POLL_MS = 2000;
 const BOTTOM_SLACK_PX = 24;
-
-interface LogState {
-    stream: LogStream;
-    text: string;
-    truncated: boolean;
-    error: string | null;
-    loaded: boolean;
-}
-
-const emptyLog = (stream: LogStream): LogState => ({
-    stream,
-    text: "",
-    truncated: false,
-    error: null,
-    loaded: false,
-});
 
 /**
  * ログの末尾を出す。動いている間は続きを読み足し、末尾を見ているときだけ追従する
@@ -41,63 +22,49 @@ export function JobLog({
     /** ジョブが動いていて、出力が増える間 true。 */
     live: boolean;
     initialStream: LogStream;
-    onRevealLog: () => void;
+    onRevealLog: (stream: LogStream) => void;
 }): ReactElement {
     const { client } = useToolsRuntime();
-    const [stream, setStream] = useState<LogStream>(initialStream);
-    const [stored, setStored] = useState<LogState>(() => emptyLog(initialStream));
+    const [picked, setPicked] = useState<LogStream | null>(null);
+    // 利用者が選ぶまでは、状態に合うほうを出す (失敗したらエラー出力に替わる)。
+    const stream = picked ?? initialStream;
+    const [stored, setStored] = useState<{ stream: LogStream; view: LogView }>({
+        stream,
+        view: EMPTY_LOG,
+    });
     const [following, setFollowing] = useState(true);
     const box = useRef<HTMLPreElement>(null);
-    const state = stored.stream === stream ? stored : emptyLog(stream);
+    const reader = useRef<LogReader | null>(null);
+    const state = stored.stream === stream ? stored.view : EMPTY_LOG;
 
     useEffect(() => {
-        let current = true;
-        let busy = false;
-        let cursor: LogCursor | null = null;
-        const tick = async () => {
-            if (busy) return;
-            busy = true;
-            try {
-                const chunk = await client.tools_job_log({
-                    jobId,
-                    stream,
-                    cursor,
-                    maxBytes: CHUNK_BYTES,
-                });
-                if (!current) return;
-                cursor = chunk.next_cursor;
-                setStored((previous) => {
-                    const base = previous.stream === stream ? previous : emptyLog(stream);
-                    return {
-                        stream,
-                        text: (base.text + chunk.text).slice(-MAX_BUFFER_CHARS),
-                        truncated: base.truncated || chunk.truncated,
-                        error: null,
-                        loaded: true,
-                    };
-                });
-            } catch (error) {
-                if (!current) return;
-                setStored((previous) => ({
-                    ...(previous.stream === stream ? previous : emptyLog(stream)),
-                    error: errorDetail(error),
-                    loaded: true,
-                }));
-            } finally {
-                busy = false;
-            }
-        };
-        void tick();
-        const timer = live ? setInterval(tick, POLL_MS) : null;
+        const created = createLogReader({
+            client,
+            jobId,
+            stream,
+            onChange: (view) => setStored({ stream, view }),
+        });
+        reader.current = created;
+        created.read();
         const unsubscribe = client.onJobUpdated((updated) => {
-            if (updated === jobId) void tick();
+            if (updated === jobId) created.read();
         });
         return () => {
-            current = false;
-            if (timer !== null) clearInterval(timer);
             unsubscribe();
+            created.dispose();
+            reader.current = null;
         };
-    }, [client, jobId, stream, live]);
+    }, [client, jobId, stream]);
+
+    useEffect(() => {
+        if (!live) {
+            // 終わった直後に、最後に書かれた分を読み足す。
+            reader.current?.read();
+            return;
+        }
+        const timer = setInterval(() => reader.current?.read(), POLL_MS);
+        return () => clearInterval(timer);
+    }, [live]);
 
     useEffect(() => {
         const element = box.current;
@@ -115,7 +82,7 @@ export function JobLog({
                     ]}
                     value={stream}
                     onChange={(next) => {
-                        setStream(next);
+                        setPicked(next);
                         setFollowing(true);
                     }}
                 />
@@ -125,7 +92,7 @@ export function JobLog({
                         {t("desktop.toolsJob.logFollowButton")}
                     </Button>
                 )}
-                <Button variant="ghost" size="sm" onClick={onRevealLog}>
+                <Button variant="ghost" size="sm" onClick={() => onRevealLog(stream)}>
                     {t("desktop.toolsJob.revealLogButton")}
                 </Button>
             </div>

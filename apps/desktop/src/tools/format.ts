@@ -120,6 +120,12 @@ export function secondsBetween(fromIso: string, to: Date | string): number {
     return Math.max(0, (end.getTime() - new Date(fromIso).getTime()) / 1000);
 }
 
+/** command の失敗 (`{ code, message, detail }`) の種類。種類の無い失敗は null。 */
+export function errorCode(error: unknown): string | null {
+    if (typeof error !== "object" || error === null || !("code" in error)) return null;
+    return typeof error.code === "string" ? error.code : null;
+}
+
 export function errorDetail(error: unknown): string {
     if (error instanceof Error) return error.message;
     return typeof error === "string" ? error : String(error);

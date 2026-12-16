@@ -23,6 +23,10 @@ interface JobActionsProps {
     stopHint: string;
     /** 続きから実行できない理由 (元の実行ファイルが無いなど)。 */
     resumeBlockedReason: string | null;
+    /** 「もう一度」を今は押せない理由 (計画を確かめている途中・断られた)。押せるなら null。 */
+    rerunBlockedReason: string | null;
+    /** 朱の「場所を開く」が開くものの名前 (棋譜・出力など)。 */
+    outputName: string;
     busy: boolean;
     error: string | null;
     onAction: JobActionHandler;
@@ -33,6 +37,8 @@ export function JobActions({
     actions,
     stopHint,
     resumeBlockedReason,
+    rerunBlockedReason,
+    outputName,
     busy,
     error,
     onAction,
@@ -77,6 +83,26 @@ export function JobActions({
             case "rerun":
             case "restart":
                 return (
+                    <div key={action} className="flex flex-col gap-2">
+                        <Button
+                            variant="outline"
+                            className="w-full"
+                            disabled={busy || rerunBlockedReason !== null}
+                            onClick={() => onAction(action)}
+                        >
+                            {t(
+                                action === "rerun"
+                                    ? "desktop.toolsJob.rerunButton"
+                                    : "desktop.toolsJob.restartButton",
+                            )}
+                        </Button>
+                        {rerunBlockedReason && (
+                            <p className="text-xs text-wafuu-sumi-light">{rerunBlockedReason}</p>
+                        )}
+                    </div>
+                );
+            case "open_job_dir":
+                return (
                     <Button
                         key={action}
                         variant="outline"
@@ -84,11 +110,7 @@ export function JobActions({
                         disabled={busy}
                         onClick={() => onAction(action)}
                     >
-                        {t(
-                            action === "rerun"
-                                ? "desktop.toolsJob.rerunButton"
-                                : "desktop.toolsJob.restartButton",
-                        )}
+                        {t("desktop.toolsJob.openJobDirButton")}
                     </Button>
                 );
             default:
@@ -110,16 +132,22 @@ export function JobActions({
             )}
             {primary === "open_output" && (
                 <Button className="w-full" disabled={busy} onClick={() => onAction("open_output")}>
-                    {t("desktop.toolsJob.openOutputButton")}
+                    {t("desktop.toolsJob.openOutputButton", { name: outputName })}
                 </Button>
             )}
             {primary === "restart" && (
                 <>
-                    <Button className="w-full" disabled={busy} onClick={() => onAction("restart")}>
+                    <Button
+                        className="w-full"
+                        disabled={busy || rerunBlockedReason !== null}
+                        onClick={() => onAction("restart")}
+                    >
                         {t("desktop.toolsJob.restartButton")}
                     </Button>
-                    {resumeBlockedReason && (
-                        <p className="text-xs text-wafuu-sumi-light">{resumeBlockedReason}</p>
+                    {(rerunBlockedReason ?? resumeBlockedReason) && (
+                        <p className="text-xs text-wafuu-sumi-light">
+                            {rerunBlockedReason ?? resumeBlockedReason}
+                        </p>
                     )}
                 </>
             )}
@@ -165,7 +193,7 @@ export function JobRemoveButton({
     const [open, setOpen] = useState(false);
     return (
         <>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setOpen(true)}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setOpen(true)}>
                 {t("desktop.toolsJob.removeButton")}
             </Button>
             <AlertDialog open={open} onOpenChange={setOpen}>

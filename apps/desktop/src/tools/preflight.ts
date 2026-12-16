@@ -1,0 +1,74 @@
+import type { PlanOutput, ToolArg, ToolValues, ValidationPlan } from "./types";
+import type { ValidationState } from "./useValidation";
+
+/** 実行すると元の中身が残らない出力。 */
+function overwrittenOutputs(plan: ValidationPlan | null): PlanOutput[] {
+    return (plan?.outputs ?? []).filter(
+        (output) => output.exists && output.on_existing === "overwrite",
+    );
+}
+
+function refusedOutputs(plan: ValidationPlan | null): PlanOutput[] {
+    return (plan?.outputs ?? []).filter(
+        (output) => output.exists && output.on_existing === "refuse",
+    );
+}
+
+const IRREVERSIBLE_FLAG_DANGERS = new Set(["overwrites_output", "truncates_output"]);
+
+export interface ConfirmTargets {
+    /** 上書きされる出力のパス (`confirmedOverwrites` として送る)。 */
+    paths: string[];
+    /** 有効にしてある、元に戻せない操作の引数。 */
+    dangerArgs: ToolArg[];
+}
+
+/**
+ * 「実行する」の後にもう 1 回確かめる対象。上書きされる出力と、利用者が有効にした元に戻せない操作
+ * (既にある出力を空にする、など) の両方を、実行の計画と値から拾う。
+ */
+export function confirmTargets(
+    plan: ValidationPlan | null,
+    values: ToolValues,
+    args: readonly ToolArg[],
+): ConfirmTargets {
+    return {
+        paths: overwrittenOutputs(plan).map((output) => output.path),
+        dangerArgs: args.filter(
+            (arg) =>
+                (arg.value.kind === "flag" || arg.value.kind === "bool") &&
+                values[arg.id] === true &&
+                arg.ui.dangers.some((danger) => IRREVERSIBLE_FLAG_DANGERS.has(danger)),
+        ),
+    };
+}
+
+export function needsConfirm(targets: ConfirmTargets): boolean {
+    return targets.paths.length > 0 || targets.dangerArgs.length > 0;
+}
+
+export type RunBlock = "starting" | "checking" | "required" | "restore" | "errors" | "failed";
+
+/**
+ * 「実行する」を押せない理由。押せるなら null。
+ * 今の入力に対する検証の結果が届いていて、エラーも競合も無いときだけ押せる。
+ */
+export function runBlock(input: {
+    validation: Pick<ValidationState, "checking" | "current" | "response" | "error">;
+    /** 必須の項目がまだ空の、開いたばかりのフォームか。 */
+    pristine: boolean;
+    /** 前の設定から戻せなかった値や、合わない続きからの設定が残っている。 */
+    restoreBlocked: boolean;
+    starting: boolean;
+}): RunBlock | null {
+    const { validation } = input;
+    if (input.starting) return "starting";
+    if (input.restoreBlocked) return "restore";
+    if (validation.error !== null) return "failed";
+    if (validation.checking || !validation.current || !validation.response) return "checking";
+    const { validation: result, conflicts } = validation.response;
+    if (result.ok && conflicts.length === 0 && refusedOutputs(result.plan).length === 0) {
+        return null;
+    }
+    return input.pristine ? "required" : "errors";
+}

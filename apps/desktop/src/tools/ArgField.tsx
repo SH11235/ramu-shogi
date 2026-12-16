@@ -1,12 +1,19 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Button, ChoiceGroup, Input, NativeSelect, Switch } from "@shogi/ui";
-import { type ReactElement, useEffect, useId, useRef } from "react";
+import { type ReactElement, useId } from "react";
 import { type PathPickRequest, useToolsRuntime } from "./client";
 import { type ArgBlock, defaultText, isMultiValueArg } from "./formModel";
-import { argText, argUnitLabel, dangerText } from "./toolCatalog";
+import type { IssueView } from "./issueText";
+import { PathText } from "./PathText";
+import { argDefaultWord, argText, argUnitLabel, dangerText } from "./toolCatalog";
 import type { EngineChoice, ToolArg, ToolValue } from "./types";
 import { engineChoiceLabel, engineReference } from "./useEngineChoices";
+
+/** 欄の行の id。確認の欄のエラーから、該当の欄へ移るのに使う。 */
+export function argFieldId(argId: string): string {
+    return `tool-arg-${argId}`;
+}
 
 const PICK_KINDS: Record<string, PathPickRequest["kind"]> = {
     input_file: "open_file",
@@ -24,12 +31,13 @@ const PICK_KINDS: Record<string, PathPickRequest["kind"]> = {
     onnx_model: "open_file",
 };
 
-const CONTROL_CLASS = "h-9 text-sm";
+/** 未指定の欄の言葉 (既定・必須) は、入れた値と見分けが付くように薄くする。 */
+const CONTROL_CLASS = "h-9 text-sm placeholder:text-wafuu-sumi-light/70";
 const UNSET_CLASS = "bg-background";
 const SET_CLASS = "bg-wafuu-washi";
 
-function placeholderText(arg: ToolArg, required: boolean): string {
-    const fallback = defaultText(arg);
+function placeholderText(toolName: string, arg: ToolArg, required: boolean): string {
+    const fallback = argDefaultWord(toolName, arg) ?? defaultText(arg);
     if (fallback !== null) return t("desktop.toolsForm.defaultPlaceholder", { value: fallback });
     return t(
         required ? "desktop.toolsForm.requiredPlaceholder" : "desktop.toolsForm.unsetPlaceholder",
@@ -53,34 +61,35 @@ function PathInput({
     ariaLabel?: string;
     onChange: (value: string) => void;
 }): ReactElement {
-    const input = useRef<HTMLInputElement>(null);
-    // 長いパスは末尾 (ファイル名) が読めるように、入力していない間は右端へ送って見せる。
-    useEffect(() => {
-        const element = input.current;
-        if (element && document.activeElement !== element && value !== "") {
-            element.scrollLeft = element.scrollWidth;
-        }
-    }, [value]);
+    // 入力していない間は、長いパスの先頭を「…」で省いて末尾 (ファイル名) を見せる。
+    // input は途中で切れても印を出せないので、字を透かして同じ位置に省略つきの表示を重ねる。
     return (
-        <Input
-            ref={input}
-            id={id}
-            value={value}
-            placeholder={placeholder}
-            disabled={disabled}
-            aria-invalid={invalid}
-            aria-label={ariaLabel}
-            spellCheck={false}
-            onChange={(event) => onChange(event.target.value)}
-            onBlur={(event) => {
-                event.currentTarget.scrollLeft = event.currentTarget.scrollWidth;
-            }}
-            className={cn(
-                CONTROL_CLASS,
-                "min-w-0 flex-1 font-mono text-xs placeholder:font-sans placeholder:text-sm",
-                value === "" ? UNSET_CLASS : SET_CLASS,
+        <div className="relative min-w-0 flex-1">
+            <Input
+                id={id}
+                value={value}
+                placeholder={placeholder}
+                disabled={disabled}
+                aria-invalid={invalid}
+                aria-label={ariaLabel}
+                spellCheck={false}
+                onChange={(event) => onChange(event.target.value)}
+                className={cn(
+                    CONTROL_CLASS,
+                    "peer w-full font-mono text-xs text-transparent placeholder:font-sans placeholder:text-sm focus:text-wafuu-sumi",
+                    value === "" ? UNSET_CLASS : SET_CLASS,
+                )}
+            />
+            {value !== "" && (
+                <PathText
+                    path={value}
+                    className={cn(
+                        "pointer-events-none absolute inset-x-3 top-1/2 -translate-y-1/2 text-wafuu-sumi peer-focus:hidden",
+                        disabled && "opacity-50",
+                    )}
+                />
             )}
-        />
+        </div>
     );
 }
 
@@ -157,6 +166,10 @@ function SingleControl({
                         {option.name}
                     </option>
                 ))}
+                {value !== "" &&
+                    !arg.value.possible_values.some((option) => option.name === value) && (
+                        <option value={value}>{value}</option>
+                    )}
             </NativeSelect>
         );
     }
@@ -184,10 +197,17 @@ function SingleControl({
                             .pickPath({
                                 kind: pickKind,
                                 extensions: arg.ui.file_kinds,
-                                currentPath: value === "" ? null : value,
+                                currentPath:
+                                    value === "" || arg.ui.role === "input_list" ? null : value,
                             })
                             .then((picked) => {
-                                if (picked !== null) onChange(picked);
+                                if (picked === null) return;
+                                // 複数を 1 つの文字列で受ける欄は、選ぶたびにカンマで足していく。
+                                onChange(
+                                    arg.ui.role === "input_list" && value !== ""
+                                        ? `${value},${picked}`
+                                        : picked,
+                                );
                             });
                     }}
                 >
@@ -212,7 +232,7 @@ function SingleControl({
             className={cn(
                 CONTROL_CLASS,
                 "min-w-0 flex-1",
-                numeric ? "max-w-60 font-mono tabular-nums" : "max-w-md",
+                numeric ? "max-w-60 font-mono tabular-nums placeholder:font-sans" : "max-w-md",
                 value === "" ? UNSET_CLASS : SET_CLASS,
             )}
         />
@@ -230,7 +250,9 @@ export interface ArgFieldProps {
     block: ArgBlock | null;
     /** 無効の理由に出す、相手の引数のラベル。 */
     blockOtherLabel: string | null;
-    errors: readonly string[];
+    errors: readonly IssueView[];
+    /** 前の設定から戻せなかった値。入れ直すか空にするまで出す。 */
+    restoreIssue: string | null;
     /** 「元に戻せない操作」の節の引数か。 */
     irreversible: boolean;
     engines: readonly EngineChoice[];
@@ -265,6 +287,7 @@ export function ArgField({
     block,
     blockOtherLabel,
     errors,
+    restoreIssue,
     irreversible,
     engines,
     onChange,
@@ -280,10 +303,11 @@ export function ArgField({
     const LabelTag = isBool ? "span" : "label";
     const text = argText(toolName, arg);
     const disabled = block !== null;
-    const invalid = errors.length > 0;
-    const placeholder = placeholderText(arg, required);
+    const invalid = errors.length > 0 || restoreIssue !== null;
+    const placeholder = placeholderText(toolName, arg, required);
+    const hasDefault = (argDefaultWord(toolName, arg) ?? defaultText(arg)) !== null;
     const unit = argUnitLabel(arg.ui.unit);
-    const touched = value !== undefined;
+    const touched = value !== undefined || restoreIssue !== null;
     // 注記に出すのは、元に戻せない操作そのものの引数だけ。出力先の上書きは実際に上書きになるときに
     // 「実行前の確認」が、メモリの見積もりは値によって変わるので検証の注意が知らせる。
     const danger = irreversible ? arg.ui.dangers[0] : undefined;
@@ -310,7 +334,7 @@ export function ArgField({
             />
         );
     } else if (arg.value.kind === "bool") {
-        const fallback = defaultText(arg);
+        const fallback = argDefaultWord(toolName, arg) ?? defaultText(arg);
         control = (
             <fieldset aria-labelledby={labelId} className="min-w-0">
                 <ChoiceGroup
@@ -414,8 +438,9 @@ export function ArgField({
 
     return (
         <div
+            id={argFieldId(arg.id)}
             className={cn(
-                "grid gap-x-3 gap-y-1 border-l-2 py-1 pl-2.5 sm:grid-cols-[13.75rem_minmax(0,1fr)_4.75rem]",
+                "grid scroll-mt-4 gap-x-3 gap-y-1 border-l-2 py-1 pl-2.5 sm:grid-cols-[13.75rem_minmax(0,1fr)_4.75rem]",
                 explicit ? "border-l-wafuu-sumi" : "border-l-transparent",
             )}
         >
@@ -443,18 +468,36 @@ export function ArgField({
                     <button
                         type="button"
                         className="whitespace-nowrap rounded-md text-xs text-wafuu-sumi-light underline-offset-2 hover:text-wafuu-sumi hover:underline"
-                        aria-label={t("desktop.toolsForm.resetLabel", { name: text.label })}
+                        aria-label={
+                            hasDefault
+                                ? t("desktop.toolsForm.resetLabel", { name: text.label })
+                                : t("desktop.toolsForm.clearLabel", { name: text.label })
+                        }
                         onClick={onReset}
                     >
-                        {t("desktop.toolsForm.resetButton")}
+                        {t(
+                            hasDefault
+                                ? "desktop.toolsForm.resetButton"
+                                : "desktop.toolsForm.clearButton",
+                        )}
                     </button>
                 )}
             </div>
             {(invalid || note) && (
                 <div className="flex flex-col gap-0.5 pb-1 text-xs sm:col-span-2 sm:col-start-2">
-                    {errors.map((message) => (
-                        <p key={message} role="alert" className="text-destructive">
-                            {message}
+                    {restoreIssue !== null && (
+                        <p role="alert" className="text-destructive">
+                            {t("desktop.toolsForm.restoreMismatchMessage", { value: restoreIssue })}
+                        </p>
+                    )}
+                    {errors.map((issue) => (
+                        <p key={issue.key} role="alert" className="flex flex-col text-destructive">
+                            {issue.text}
+                            {issue.detail && (
+                                <span className="break-words text-wafuu-sumi-light">
+                                    {issue.detail}
+                                </span>
+                            )}
                         </p>
                     ))}
                     {!invalid && note && (

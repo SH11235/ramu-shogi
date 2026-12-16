@@ -9,6 +9,7 @@ import {
     progressPercent,
     progressUnitLabel,
 } from "./format";
+import { phaseLabel } from "./issueText";
 import { isActiveKind, type JobKind } from "./jobState";
 import type { JobDetail } from "./types";
 
@@ -83,14 +84,15 @@ function phaseText(job: JobDetail): string | null {
     const phase = job.phase;
     const message = job.status?.message ?? job.current;
     if (!phase) return message;
+    const name = phaseLabel(phase);
     const label =
         phase.count !== null && phase.count > 1
             ? t("desktop.toolsJob.phaseOfCountMessage", {
-                  label: phase.label,
+                  label: name,
                   index: phase.index,
                   count: phase.count,
               })
-            : phase.label;
+            : name;
     return message ? `${label}  ${message}` : label;
 }
 
@@ -124,7 +126,7 @@ export function JobProgressPanel({ job, kind }: { job: JobDetail; kind: JobKind 
                                 label={t(
                                     active
                                         ? "desktop.toolsJob.rateLabel"
-                                        : "desktop.toolsJob.rateUntilStopLabel",
+                                        : "desktop.toolsJob.averageRateLabel",
                                 )}
                             >
                                 {formatRate(progress.rate, progress.unit)}

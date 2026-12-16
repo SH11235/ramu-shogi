@@ -2,17 +2,25 @@ import { cn } from "@shogi/design-system";
 import { formatNumber, t } from "@shogi/i18n";
 import { Button, SECTION_TITLE_CLASS } from "@shogi/ui";
 import { type ReactElement, type ReactNode, useState } from "react";
-import { activeArgs, defaultText, valueText } from "./formModel";
+import { activeArgs, defaultText } from "./formModel";
 import { PathText } from "./PathText";
 import { PlainDialog } from "./PlainDialog";
-import { argText } from "./toolCatalog";
+import { argDefaultWord, argText } from "./toolCatalog";
 import type { EngineChoice, ToolArg, ToolDescription, ToolValue, ToolValues } from "./types";
 import { engineReferenceLabel, useEngineChoices } from "./useEngineChoices";
 
 const SUMMARY_LIMIT = 6;
 
-function itemText(arg: ToolArg | null, item: string, engines: readonly EngineChoice[]): string {
-    if (arg?.ui.role === "engine_executable") return engineReferenceLabel(item, engines);
+function itemText(
+    arg: ToolArg | null,
+    item: string,
+    engines: readonly EngineChoice[],
+    label: string | undefined,
+): string {
+    if (arg?.ui.role === "engine_executable") {
+        const engine = engineReferenceLabel(item, engines);
+        return label ? t("desktop.toolsJob.labeledEngineValue", { label, engine }) : engine;
+    }
     if (arg?.value.kind === "int" && /^-?\d+$/.test(item)) return formatNumber(Number(item));
     return item;
 }
@@ -21,10 +29,12 @@ function ValueView({
     arg,
     value,
     engines,
+    labels,
 }: {
     arg: ToolArg | null;
     value: ToolValue;
     engines: readonly EngineChoice[];
+    labels: string[] | null;
 }): ReactElement {
     if (typeof value === "boolean") {
         return (
@@ -33,8 +43,8 @@ function ValueView({
             </span>
         );
     }
-    const items = (Array.isArray(value) ? value : [value]).map((item) =>
-        itemText(arg, item, engines),
+    const items = (Array.isArray(value) ? value : [value]).map((item, index) =>
+        itemText(arg, item, engines, labels?.[index]),
     );
     const isPath =
         arg !== null &&
@@ -52,9 +62,20 @@ function ValueView({
     const numeric = arg?.value.kind === "int" || arg?.value.kind === "float";
     return (
         <span className={cn("break-words", numeric && "font-mono tabular-nums")}>
-            {valueText(items)}
+            {items.join(t("desktop.toolsFormat.listSeparator"))}
         </span>
     );
+}
+
+/** エンジンと同じ数の呼び名があるとき、その呼び名。 */
+function pairedLabels(values: ToolValues, byId: Map<string, ToolArg>): string[] | null {
+    const labels = values.engine_labels;
+    const engineId = [...byId.values()].find((arg) => arg.ui.role === "engine_executable")?.id;
+    const engines = engineId ? values[engineId] : undefined;
+    if (!Array.isArray(labels) || !Array.isArray(engines) || labels.length !== engines.length) {
+        return null;
+    }
+    return labels;
 }
 
 /** 項目の名前。文言の表に無い引数は CLI の名前なので等幅で出す。 */
@@ -93,7 +114,9 @@ export function JobSettings({
     const engines = useEngineChoices();
     const args = description ? activeArgs(description) : [];
     const byId = new Map(args.map((arg) => [arg.id, arg]));
-    const entries = Object.entries(values);
+    // 呼び名はエンジンの行に添えて出すので、別の行にしない (同じエンジンを 2 回使う対局を見分けるため)。
+    const labels = pairedLabels(values, byId);
+    const entries = Object.entries(values).filter(([id]) => !(labels && id === "engine_labels"));
     const shown = entries.slice(0, SUMMARY_LIMIT);
 
     return (
@@ -112,7 +135,12 @@ export function JobSettings({
                                     className="max-w-36 truncate text-xs leading-5 text-wafuu-sumi-light"
                                 />
                                 <dd className="min-w-0">
-                                    <ValueView arg={arg} value={value} engines={engines} />
+                                    <ValueView
+                                        arg={arg}
+                                        value={value}
+                                        engines={engines}
+                                        labels={labels}
+                                    />
                                 </dd>
                             </div>
                         );
@@ -143,10 +171,12 @@ export function JobSettings({
             >
                 {description && (
                     <p className="font-mono text-xs text-wafuu-sumi-light">
-                        {t("desktop.toolsJob.toolVersionMessage", {
-                            name: description.tool,
-                            commit: description.build.commit?.slice(0, 8) ?? "-",
-                        })}
+                        {description.build.commit
+                            ? t("desktop.toolsJob.toolVersionMessage", {
+                                  name: description.tool,
+                                  commit: description.build.commit.slice(0, 8),
+                              })
+                            : description.tool}
                     </p>
                 )}
                 <dl className="flex flex-col border-t border-border text-sm">
@@ -180,11 +210,17 @@ export function JobSettings({
                                             {fallback === null
                                                 ? t("desktop.toolsJob.unsetValueLabel")
                                                 : t("desktop.toolsJob.defaultValueLabel", {
-                                                      value: fallback,
+                                                      value:
+                                                          argDefaultWord(toolName, arg) ?? fallback,
                                                   })}
                                         </span>
                                     ) : (
-                                        <ValueView arg={arg} value={value} engines={engines} />
+                                        <ValueView
+                                            arg={arg}
+                                            value={value}
+                                            engines={engines}
+                                            labels={labels}
+                                        />
                                     )}
                                 </dd>
                             </div>

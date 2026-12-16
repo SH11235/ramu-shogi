@@ -120,7 +120,7 @@ const running = job({
     tool: "tournament",
     state: "running",
     progress: { completed: 120, total: 400, skipped: 0, unit: "games", rate: 0.05, eta_secs: 5580 },
-    phase: { id: "play", label: "対局中", index: 1, count: 1 },
+    phase: { id: "play", label: "対局", index: 1, count: 1 },
     message: "組 3 / 6",
     metrics: { sprt_llr: 1.2, sprt_llr_lower: -2.94, sprt_llr_upper: 2.94 },
     created: at(16, 13, 2),
@@ -150,7 +150,7 @@ const shuffling = job({
         rate: 1_030_000,
         eta_secs: 725,
     },
-    phase: { id: "write", label: "書き出し中", index: 2, count: 2 },
+    phase: { id: "write", label: "シャッフルと書き出し", index: 2, count: 2 },
     created: at(16, 13, 31),
     values: {
         input: `${TEACHER_DIR}/gated-2026-12.psv`,
@@ -328,7 +328,7 @@ const stopping = job({
             rate: 0.05,
             eta_secs: null,
         },
-        phase: { id: "play", label: "対局中", index: 1, count: 1 },
+        phase: { id: "play", label: "対局", index: 1, count: 1 },
         message: "進行中の 8 局が終わるのを待っています (残り 3 局)",
         created: at(16, 13, 2),
         values: tournamentValues,
@@ -421,7 +421,7 @@ function withEstimates(response: ValidateResponse): ValidateResponse {
                 estimated_temp_bytes: 48_160_000_000,
             },
         },
-        free_space: [{ path: "/mnt/data", available_bytes: 310_000_000_000 }],
+        free_space: [{ path: "/data", available_bytes: 310_000_000_000 }],
     };
 }
 
@@ -440,7 +440,11 @@ function withWarning(response: ValidateResponse): ValidateResponse {
                 },
             ],
             deferred_checks: [
-                { code: "psv_content", message: "局面の中身の正しさは実行時に確かめます" },
+                {
+                    code: "chunk_memory",
+                    message:
+                        "Pass 1 の後に、最大のチャンクの実際の大きさでメモリをもう一度検査します",
+                },
             ],
         },
     };
@@ -520,6 +524,68 @@ export const PREVIEW_SCENES: Record<string, PreviewScene> = {
     },
     "form-gensfen": {
         view: { mode: "tool-form", toolId: "bundled:gensfen", values: {} },
+        fake: { jobs: homeJobs, files },
+    },
+    "home-many": {
+        view: { mode: "tools" },
+        fake: {
+            jobs: [
+                ...homeJobs,
+                ...Array.from({ length: 58 }, (_, index) =>
+                    job({
+                        id: `job-old-${index}`,
+                        title: `gated-2026-${String(11 - (index % 9)).padStart(2, "0")} の検査 (${index + 1} 回目)`,
+                        tool: "validate_psv",
+                        state: "finished",
+                        outcome: "completed",
+                        created: at(10 - Math.floor(index / 8), 9 + (index % 8), 10),
+                        finished: at(10 - Math.floor(index / 8), 9 + (index % 8), 40),
+                    }),
+                ),
+            ],
+        },
+    },
+    "home-completed-only": { view: { mode: "tools" }, fake: { jobs: [completed] } },
+    "job-long": {
+        view: { mode: "tool-job", jobId: "job-long" },
+        fake: {
+            jobs: [
+                job({
+                    id: "job-long",
+                    title: "新しい評価関数 (1536 Threat・200 スーパーバッチ・入玉の行 0.5%) と今のベストの比較、1 手 100 万ノード・互角局面集 24 手・SPRT [0, 5]",
+                    tool: "rescore_psv",
+                    state: "finished",
+                    outcome: "completed",
+                    progress: {
+                        completed: 12,
+                        total: 12,
+                        skipped: 0,
+                        unit: "files",
+                        rate: null,
+                        eta_secs: null,
+                    },
+                    created: at(15, 10, 5),
+                    finished: at(15, 13, 17),
+                    values: failed.detail.request?.values,
+                    artifacts: Array.from({ length: 12 }, (_, index) => ({
+                        role: "output",
+                        path: `/data/shogi/teachers/gated-2026-12-d9/part-${String(index).padStart(3, "0")}.psv`,
+                        complete: true,
+                    })),
+                    stdout: "done: 12 files\n",
+                }),
+            ],
+        },
+    },
+    "form-merge": {
+        view: {
+            mode: "tool-form",
+            toolId: "bundled:merge_psv",
+            values: {
+                input: `${TEACHER_DIR}/gated-2026-12.psv,${TEACHER_DIR}/gated-2026-12-shuffled.psv`,
+                output: `${TEACHER_DIR}/gated-2026-12-merged.psv`,
+            },
+        },
         fake: { jobs: homeJobs, files },
     },
     "close-keep": { view: { mode: "tools" }, fake: { jobs: homeJobs } },

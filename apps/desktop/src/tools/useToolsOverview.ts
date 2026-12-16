@@ -1,7 +1,8 @@
+import { t } from "@shogi/i18n";
 import { useEffect, useRef, useState } from "react";
 import { useToolsRuntime } from "./client";
 import { errorDetail } from "./format";
-import { isSettledKind, jobKind } from "./jobState";
+import { isActiveKind, isSettledKind, jobKind, jobKindView } from "./jobState";
 import type { JobSummary } from "./types";
 
 const PAGE_SIZE = 50;
@@ -51,9 +52,11 @@ function isUnseenSettled(job: JobSummary): boolean {
  * 入口の件数・閉じるときの確認・終わったジョブの知らせが同じ一覧を見るので、画面の切り替えより上で 1 つだけ使う。
  */
 export function useToolsOverview(): ToolsOverview {
-    const { client } = useToolsRuntime();
+    const { client, host } = useToolsRuntime();
     const [state, setState] = useState<OverviewState>(INITIAL);
     const reload = useRef<() => void>(() => {});
+    // 動いていると知っているジョブ。ここから終わった状態へ変わったときに、1 回だけ知らせる。
+    const running = useRef(new Set<string>());
 
     useEffect(() => {
         let current = true;
@@ -61,6 +64,9 @@ export function useToolsOverview(): ToolsOverview {
             client.tools_job_list({ limit: PAGE_SIZE, before: null }).then(
                 (page) => {
                     if (!current) return;
+                    for (const job of page.jobs) {
+                        if (isActiveKind(jobKind(job))) running.current.add(job.job_id);
+                    }
                     setState((previous) => ({
                         jobs: page.jobs,
                         loaded: true,
@@ -86,9 +92,16 @@ export function useToolsOverview(): ToolsOverview {
         const unsubscribe = client.onJobUpdated((jobId) => {
             client.tools_job_get({ jobId }).then(
                 (job) => {
-                    if (current) {
-                        setState((previous) => ({ ...previous, jobs: upsert(previous.jobs, job) }));
+                    if (!current) return;
+                    const kind = jobKind(job);
+                    if (isActiveKind(kind)) running.current.add(jobId);
+                    else if (running.current.delete(jobId) && isSettledKind(kind)) {
+                        host.notify({
+                            title: job.title,
+                            body: t(jobKindView(kind).label),
+                        });
                     }
+                    setState((previous) => ({ ...previous, jobs: upsert(previous.jobs, job) }));
                 },
                 () => {
                     if (current) load();
@@ -99,7 +112,7 @@ export function useToolsOverview(): ToolsOverview {
             current = false;
             unsubscribe();
         };
-    }, [client]);
+    }, [client, host]);
 
     return {
         ...state,
@@ -144,14 +157,51 @@ export function useToolsOverview(): ToolsOverview {
     };
 }
 
-/** まだ見ていない終了の内訳 (知らせの文に使う)。 */
-export function summarizeSettled(jobs: readonly JobSummary[]): {
+export interface SettledSummary {
     count: number;
     completed: number;
-    troubled: number;
-} {
-    const completed = jobs.filter((job) => jobKind(job) === "completed").length;
-    return { count: jobs.length, completed, troubled: jobs.length - completed };
+    failed: number;
+    /** 止めた (強制停止を含む)。 */
+    stopped: number;
+    interrupted: number;
+}
+
+/** 終わったジョブの内訳 (知らせの文に使う)。止めたジョブを失敗に数えない。 */
+export function summarizeSettled(jobs: readonly JobSummary[]): SettledSummary {
+    const summary: SettledSummary = {
+        count: jobs.length,
+        completed: 0,
+        failed: 0,
+        stopped: 0,
+        interrupted: 0,
+    };
+    for (const job of jobs) {
+        const kind = jobKind(job);
+        if (kind === "completed") summary.completed += 1;
+        else if (kind === "failed") summary.failed += 1;
+        else if (kind === "stopped" || kind === "killed") summary.stopped += 1;
+        else if (kind === "interrupted") summary.interrupted += 1;
+    }
+    return summary;
+}
+
+/** 内訳の文 (「完了 1、失敗 1」)。0 件の種類は並べない。 */
+export function settledBreakdown(summary: SettledSummary): string {
+    const parts = [
+        summary.completed > 0
+            ? t("desktop.toolsHome.completedCountValue", { count: summary.completed })
+            : null,
+        summary.failed > 0
+            ? t("desktop.toolsHome.failedCountValue", { count: summary.failed })
+            : null,
+        summary.stopped > 0
+            ? t("desktop.toolsHome.stoppedCountValue", { count: summary.stopped })
+            : null,
+        summary.interrupted > 0
+            ? t("desktop.toolsHome.interruptedCountValue", { count: summary.interrupted })
+            : null,
+    ].filter((part) => part !== null);
+    return parts.join(t("desktop.toolsFormat.listSeparator"));
 }
 
 export { isUnseenSettled };

@@ -106,7 +106,8 @@ export type JobAction =
     | "resume"
     | "rerun"
     | "restart"
-    | "remove";
+    | "remove"
+    | "open_job_dir";
 
 export interface JobActionSet {
     /** 朱の主ボタン。実行中のジョブには置かない。 */
@@ -115,7 +116,8 @@ export interface JobActionSet {
 }
 
 /**
- * 状態ごとに出す操作。「分からない」は、続きから・削除・同じ出力先への起動をさせない。
+ * 状態ごとに出す操作。「分からない」は、続きから・削除・同じ出力先への起動をさせず、
+ * 権限を確かめられるように記録の場所を開く操作だけを出す。
  * runner のいない「ツールだけ残っている」は区切りで止める経路が無いので、強制停止だけを出す。
  */
 export function jobActions(
@@ -141,6 +143,6 @@ export function jobActions(
                 ? { primary: "resume", secondary: ["restart", "remove"] }
                 : { primary: "restart", secondary: ["remove"] };
         case "unknown":
-            return { primary: null, secondary: [] };
+            return { primary: null, secondary: ["open_job_dir"] };
     }
 }

@@ -1,0 +1,69 @@
+import { act, render } from "@testing-library/react";
+import { type ReactElement, StrictMode } from "react";
+import { describe, expect, it } from "vitest";
+import { ToolsRuntimeProvider } from "./client";
+import { createTestRuntime, testDescription, testJob } from "./testSupport";
+import { settledBreakdown, summarizeSettled, useToolsOverview } from "./useToolsOverview";
+
+describe("summarizeSettled", () => {
+    it("止めたジョブと強制停止を、失敗・中断に数えない", () => {
+        const summary = summarizeSettled([
+            testJob({ job_id: "a", state: "finished", outcome: "completed" }),
+            testJob({ job_id: "b", state: "finished", outcome: "stopped" }),
+            testJob({ job_id: "c", state: "finished", outcome: "killed" }),
+            testJob({ job_id: "d", state: "finished", outcome: "failed" }),
+            testJob({ job_id: "e", state: "interrupted" }),
+        ]);
+        expect(summary).toEqual({ count: 5, completed: 1, failed: 1, stopped: 2, interrupted: 1 });
+        expect(settledBreakdown(summary)).toBe("完了 1、失敗 1、止めた 2、中断 1");
+        expect(
+            settledBreakdown(
+                summarizeSettled([testJob({ job_id: "b", state: "finished", outcome: "stopped" })]),
+            ),
+        ).toBe("止めた 1");
+    });
+});
+
+function Probe(): ReactElement {
+    useToolsOverview();
+    return <span />;
+}
+
+describe("開いている間に終わったジョブの知らせ", () => {
+    it("動いていたジョブが終わったときに、1 回だけ知らせる", async () => {
+        const test = createTestRuntime({
+            descriptions: { shuffle_psv: testDescription("shuffle_psv", []) },
+            jobs: [
+                {
+                    detail: testJob({ job_id: "a", title: "シャッフル", state: "running" }),
+                    stdout: "",
+                    stderr: "",
+                    speed: 0,
+                },
+                {
+                    detail: testJob({ job_id: "old", state: "finished", outcome: "completed" }),
+                    stdout: "",
+                    stderr: "",
+                    speed: 0,
+                },
+            ],
+        });
+        render(
+            <StrictMode>
+                <ToolsRuntimeProvider value={test.runtime}>
+                    <Probe />
+                </ToolsRuntimeProvider>
+            </StrictMode>,
+        );
+        await act(async () => {});
+        await act(async () => {
+            await test.runtime.client.tools_job_stop({ jobId: "a", mode: "force" });
+        });
+        await act(async () => {
+            test.fake.notifyUpdated("a");
+            test.fake.notifyUpdated("old");
+        });
+        await act(async () => {});
+        expect(test.notices).toEqual([{ title: "シャッフル", body: "止めた" }]);
+    });
+});

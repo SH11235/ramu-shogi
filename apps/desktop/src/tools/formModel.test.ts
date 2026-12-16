@@ -6,16 +6,17 @@ import {
     draftToValues,
     type FormDraft,
     formSections,
-    groupIssues,
+    isMultiValueArg,
     isRequiredNow,
     isSupportedArg,
     modifiedCount,
     removeDraftItem,
     resetDraftValue,
+    restoreDraft,
+    resumeArgValues,
     setDraftFlag,
     setDraftItem,
     setDraftValue,
-    valuesToDraft,
 } from "./formModel";
 import type { ArgUi, ArgValueSpec, ToolArg, ToolDescription } from "./types";
 
@@ -179,10 +180,9 @@ describe("未指定と明示", () => {
         expect(draftToValues(draft, all)).toEqual({});
     });
 
-    it("空の文字列と空白だけの値は未指定にする", () => {
+    it("空の文字列は未指定にし、空白は削らずに渡す", () => {
         expect(draftToValues({ games: "" }, all)).toEqual({});
-        expect(draftToValues({ games: "   " }, all)).toEqual({});
-        expect(draftToValues({ games: " 400 " }, all)).toEqual({ games: "400" });
+        expect(draftToValues({ games: " 400 " }, all)).toEqual({ games: " 400 " });
     });
 
     it("フラグはオフにすると false を持たずに未指定へ戻る", () => {
@@ -224,7 +224,7 @@ describe("複数の値", () => {
     });
 
     it("空の行だけの配列は鍵ごと落とす", () => {
-        expect(draftToValues({ engine: ["", " "] }, all)).toEqual({});
+        expect(draftToValues({ engine: ["", ""] }, all)).toEqual({});
     });
 
     it("1 つだけ入れた値も配列で渡す", () => {
@@ -233,11 +233,10 @@ describe("複数の値", () => {
         });
     });
 
-    it("カンマ区切りの入力 (input_list) は行で持つ", () => {
+    it("カンマ区切りの入力 (input_list) は行に分けず、1 つの文字列で持つ", () => {
         const list = arg("data", { ui: { role: "input_list" } });
-        expect(draftToValues({ data: ["a.psv", "b.psv"] }, [list])).toEqual({
-            data: ["a.psv", "b.psv"],
-        });
+        expect(isMultiValueArg(list)).toBe(false);
+        expect(draftToValues({ data: "a.psv,b.psv" }, [list])).toEqual({ data: "a.psv,b.psv" });
     });
 });
 
@@ -283,8 +282,11 @@ describe("排他と前提", () => {
 });
 
 describe("保存した値を戻す", () => {
-    it("今の定義に無い引数と、型の合わない値を捨てる", () => {
-        const draft = valuesToDraft(
+    const list = arg("input", { ui: { role: "input_list", section: "io" } });
+    const withList = [...all, list];
+
+    it("今の定義に無い引数と、型の合わない値は捨てずに知らせる", () => {
+        const restored = restoreDraft(
             {
                 games: "400",
                 removed_option: "x",
@@ -294,28 +296,119 @@ describe("保存した値を戻す", () => {
             },
             all,
         );
-        expect(draft).toEqual({ games: "400", single_game: true, engine: ["engine:bundled"] });
+        expect(restored.draft).toEqual({
+            games: "400",
+            single_game: true,
+            engine: ["engine:bundled"],
+        });
+        expect(restored.issues).toEqual([
+            { argId: "removed_option", kind: "dropped", text: "x" },
+            { argId: "native", kind: "mismatch", text: "yes" },
+        ]);
     });
 
     it("戻した値は、そのまま同じ values になる", () => {
         const values = { games: "400", engine: ["a", "b"], native: false };
-        expect(draftToValues(valuesToDraft(values, all), all)).toEqual(values);
+        expect(draftToValues(restoreDraft(values, all).draft, all)).toEqual(values);
+    });
+
+    it("カンマ区切りの入力の文字列を、分けずに 1 つの文字列のまま送る", () => {
+        const values = { input: "/data/a.psv,/data/b.psv" };
+        const restored = restoreDraft(values, withList);
+        expect(restored.draft).toEqual(values);
+        expect(draftToValues(restored.draft, withList)).toEqual(values);
+    });
+
+    it("値の前後の空白を削らない", () => {
+        const values = { games: " 400", input: "/data/with space .psv " };
+        expect(draftToValues(restoreDraft(values, withList).draft, withList)).toEqual(values);
+    });
+
+    it("1 つの値の欄に複数の値があれば、先頭に縮めずに知らせる", () => {
+        const restored = restoreDraft({ games: ["100", "200"] }, all);
+        expect(restored.draft).toEqual({});
+        expect(restored.issues).toEqual([{ argId: "games", kind: "mismatch", text: "100、200" }]);
+        expect(restoreDraft({ games: ["100"] }, all).draft).toEqual({ games: "100" });
+    });
+
+    it("排他の両方が明示されていれば、両方を残して検証に任せる", () => {
+        const restored = restoreDraft({ games: "100", single_game: true }, all);
+        expect(restored.draft).toEqual({ games: "100", single_game: true });
+        expect(restored.issues).toEqual([]);
+    });
+
+    it("続きから実行の引数は、画面が付けるので知らせに入れない", () => {
+        expect(restoreDraft({ resume: true }, all, ["resume"]).issues).toEqual([]);
     });
 });
 
-describe("検証の結果の割り当て", () => {
-    it("引数に結び付くものは欄へ、結び付かないものは確認の欄へ", () => {
-        const grouped = groupIssues(
-            [
-                { code: "conflict", args: ["games", "single_game"], message: "排他" },
-                { code: "other", args: [], message: "全体の問題" },
-                { code: "missing", args: ["job_status_file"], message: "画面に無い引数" },
-                { code: "invalid_value", args: ["games"], message: "数ではない" },
-            ],
-            all,
+describe("続きから実行の引数", () => {
+    const resume = arg("resume", { value: { kind: "flag", min_values: 0, max_values: 0 } });
+    const describeWith = (args: ToolArg[], mode: string, ids: string[]): ToolDescription => ({
+        schema: 1,
+        tool: "gensfen",
+        package_version: "0.1.0",
+        build: { commit: null, features: [] },
+        capabilities: {
+            validate_only: true,
+            job_status_file: true,
+            job_stop_file: true,
+            resume: { mode, args: ids },
+        },
+        command: {
+            name: "gensfen",
+            about: null,
+            long_about: null,
+            args,
+            subcommands: [],
+            subcommand_required: false,
+        },
+    });
+
+    it("計画の値を、定義に照らして通す", () => {
+        expect(
+            resumeArgValues(
+                { resume: true, games: "5" },
+                describeWith([resume], "flag", ["resume"]),
+            ),
+        ).toEqual({ values: { resume: true }, valid: true });
+    });
+
+    it("計画に値が無い・定義に無い・使えない・型が違う引数は送らずに断る", () => {
+        const invalid = { values: {}, valid: false };
+        expect(resumeArgValues({}, describeWith([resume], "flag", ["resume"]))).toEqual(invalid);
+        expect(resumeArgValues({ resume: true }, describeWith([], "flag", ["resume"]))).toEqual(
+            invalid,
         );
-        expect(grouped.byArg.get("games")).toEqual(["排他", "数ではない"]);
-        expect(grouped.byArg.get("single_game")).toEqual(["排他"]);
-        expect(grouped.general).toEqual(["全体の問題", "画面に無い引数"]);
+        expect(
+            resumeArgValues(
+                { resume: true },
+                describeWith([{ ...resume, available: false }], "flag", ["resume"]),
+            ),
+        ).toEqual(invalid);
+        expect(
+            resumeArgValues({ resume: "yes" }, describeWith([resume], "flag", ["resume"])),
+        ).toEqual(invalid);
+        expect(resumeArgValues({ resume: true }, describeWith([resume], "none", []))).toEqual(
+            invalid,
+        );
+    });
+
+    it("同じ引数でもう一度実行する方式では、足す引数が無くても通す", () => {
+        expect(resumeArgValues({ games: "5" }, describeWith([], "rerun", []))).toEqual({
+            values: {},
+            valid: true,
+        });
+    });
+});
+
+describe("節の並び", () => {
+    it("入れないと実行できない項目のある節を先頭に置く", () => {
+        const seed = arg("seed", { ui: { section: "basic" } });
+        const input = arg("input", { required: true, ui: { section: "io" } });
+        expect(formSections([seed, input]).main.map((section) => section.id)).toEqual([
+            "io",
+            "basic",
+        ]);
     });
 });

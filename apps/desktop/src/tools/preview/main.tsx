@@ -21,8 +21,6 @@ const fake = createFakeToolsClient({
     ...scene.fake,
 });
 
-let requestClose: () => void = () => {};
-
 const runtime: ToolsRuntime = {
     client: fake.client,
     host: {
@@ -30,15 +28,7 @@ const runtime: ToolsRuntime = {
             request.kind === "open_dir"
                 ? "/data/shogi/teachers/picked"
                 : "/data/shogi/teachers/picked/picked.psv",
-        onCloseRequested: (listener) => {
-            requestClose = listener;
-            return () => {
-                requestClose = () => {};
-            };
-        },
-        closeWindow: async () => {
-            document.title = "closed";
-        },
+        notify: () => {},
     },
     now: () => PREVIEW_NOW,
 };
@@ -47,7 +37,7 @@ const runtime: ToolsRuntime = {
 Object.assign(window, {
     toolsPreview: {
         advance: (seconds: number) => fake.advance(seconds),
-        requestClose: () => requestClose(),
+        requestClose: () => fake.requestClose(),
     },
 });
 

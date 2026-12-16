@@ -1,13 +1,14 @@
 import { createContext, useContext } from "react";
 import type {
+    CloseRequest,
     EngineChoice,
     JobDetail,
     JobSummary,
     LogChunk,
     LogCursor,
     LogStream,
+    NnuePaths,
     RestartPlan,
-    RevealTarget,
     ToolDescription,
     ToolSummary,
     ToolsPlatform,
@@ -24,6 +25,11 @@ export interface JobStartRequest {
     uses: { nnueIds: string[] };
     parentJobId: string | null;
 }
+
+/** 成果物はパス、ログはログのファイル名 (`stdout.log` など) で指す。ジョブのディレクトリはジョブだけで決まる。 */
+export type RevealPathRequest =
+    | { jobId: string; target: "artifact" | "log"; path: string }
+    | { jobId: string; target: "job_dir"; path: null };
 
 /** 画面が Rust 側に頼むこと。関数の名前は Tauri の command と 1 対 1 に対応させる。 */
 export interface ToolsClient {
@@ -46,13 +52,23 @@ export interface ToolsClient {
     tools_job_stop(args: { jobId: string; mode: "graceful" | "force" }): Promise<void>;
     tools_job_mark_seen(args: { jobIds: string[] }): Promise<void>;
     tools_job_remove(args: { jobId: string }): Promise<void>;
-    tools_reveal_path(args: { jobId: string; target: RevealTarget; path: string }): Promise<void>;
+    tools_reveal_path(args: RevealPathRequest): Promise<void>;
     tools_engine_choices(): Promise<EngineChoice[]>;
+    tools_nnue_paths(args: { nnueId: string }): Promise<NnuePaths>;
     tools_settings_get(): Promise<ToolsSettings>;
-    tools_settings_set(settings: ToolsSettings): Promise<ToolsSettings>;
+    tools_settings_set(args: { settings: ToolsSettings }): Promise<ToolsSettings>;
     tools_platform(): Promise<ToolsPlatform>;
     /** `tools://job-updated` の購読。返り値を呼ぶと解除する。 */
     onJobUpdated(listener: (jobId: string) => void): () => void;
+    /**
+     * 実行中のジョブがあるまま閉じようとしたときの知らせ (`tools://close-requested`)。
+     * 購読している間だけ、アプリは閉じる要求を止めて確認を待つ。ウィンドウを閉じる要求そのものは Rust 側が受ける。
+     */
+    onCloseRequested(listener: (request: CloseRequest) => void): () => void;
+    /** 実行中の全部のジョブに停止を頼み、頼んだジョブの id を返す。 */
+    tools_close_stop_all(args: { mode: "graceful" | "force" }): Promise<string[]>;
+    /** 確認の後でウィンドウを閉じる。動かしたまま閉じられない OS では、実行中のジョブが残っていると失敗する。 */
+    tools_close_proceed(): Promise<void>;
 }
 
 export interface PathPickRequest {
@@ -61,12 +77,11 @@ export interface PathPickRequest {
     currentPath: string | null;
 }
 
-/** ウィンドウとファイル選択。Tauri の API を部品から直接呼ばず、ここを通す。 */
+/** ファイル選択と OS の通知。Tauri の API を部品から直接呼ばず、ここを通す。 */
 export interface ToolsHost {
     pickPath(request: PathPickRequest): Promise<string | null>;
-    /** ウィンドウを閉じる要求を受け取る。受け取っている間、ウィンドウは勝手には閉じない。 */
-    onCloseRequested(listener: () => void): () => void;
-    closeWindow(): Promise<void>;
+    /** アプリを開いている間に終わったジョブを OS の通知で知らせる。出せない環境では何もしない。 */
+    notify(notice: { title: string; body: string }): void;
 }
 
 export interface ToolsRuntime {

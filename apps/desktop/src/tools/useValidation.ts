@@ -7,11 +7,33 @@ import { createValidationScheduler, type ValidationScheduler } from "./validatio
 /** 入力が止まってから検証を呼ぶまでの間。 */
 const VALIDATE_DELAY_MS = 400;
 
+interface Request {
+    key: string;
+    values: ToolValues;
+}
+
+interface Settled {
+    /** 最後に応答 (成功・失敗) が届いた要求の鍵。 */
+    key: string | null;
+    response: ValidateResponse | null;
+    /** `response` を得た要求の鍵。 */
+    responseKey: string | null;
+    error: string | null;
+}
+
+const UNSETTLED: Settled = { key: null, response: null, responseKey: null, error: null };
+
 export interface ValidationState {
+    /** 今の入力 (ツールと値) を表す鍵。確認を出した時点の入力と、送る直前の入力が同じかを比べるのに使う。 */
+    key: string;
     /** 今の入力に対する結果を待っている間 true。その間の `response` は前の入力のもの。 */
     checking: boolean;
+    /** `response` が今の入力に対するもので、検証の呼び出しも失敗していない。実行してよいのはこのときだけ。 */
+    current: boolean;
     response: ValidateResponse | null;
     error: string | null;
+    /** 入力を変えずに、もう一度確かめる (ファイルの有無など、外の状態が変わったとき)。 */
+    revalidate(): void;
 }
 
 /**
@@ -24,27 +46,28 @@ export function useValidation(
     enabled: boolean,
 ): ValidationState {
     const { client } = useToolsRuntime();
-    const [state, setState] = useState<ValidationState>({
-        checking: false,
-        response: null,
-        error: null,
-    });
-    const scheduler = useRef<ValidationScheduler<ToolValues> | null>(null);
-    const key = JSON.stringify(values);
+    const [settled, setSettled] = useState<Settled>(UNSETTLED);
+    const [round, setRound] = useState(0);
+    const scheduler = useRef<ValidationScheduler<Request> | null>(null);
+    const valuesKey = JSON.stringify(values);
+    const key = JSON.stringify([toolId, round, valuesKey]);
 
     useEffect(() => {
-        const created = createValidationScheduler<ToolValues, ValidateResponse>({
+        const created = createValidationScheduler<Request, ValidateResponse>({
             delayMs: VALIDATE_DELAY_MS,
-            run: (input) => client.tools_validate({ toolId, values: input }),
-            onResult: (response) => setState({ checking: false, response, error: null }),
-            onError: (error) =>
-                setState((previous) => ({
-                    checking: false,
-                    response: previous.response,
+            run: (request) => client.tools_validate({ toolId, values: request.values }),
+            onResult: (response, request) =>
+                setSettled({ key: request.key, response, responseKey: request.key, error: null }),
+            onError: (error, request) =>
+                setSettled((previous) => ({
+                    ...previous,
+                    key: request.key,
                     error: errorDetail(error),
                 })),
         });
         scheduler.current = created;
+        // 窓口やツールが替わったら、前の相手から得た結果を今の入力の結果として扱わない。
+        setSettled(UNSETTLED);
         return () => {
             created.dispose();
             scheduler.current = null;
@@ -53,9 +76,19 @@ export function useValidation(
 
     useEffect(() => {
         if (!enabled) return;
-        setState((previous) => ({ ...previous, checking: true }));
-        scheduler.current?.request(JSON.parse(key) as ToolValues);
-    }, [key, enabled]);
+        // client と toolId は、検証の相手が替わったときに同じ値でも確かめ直すために依存に入れる。
+        void client;
+        void toolId;
+        scheduler.current?.request({ key, values: JSON.parse(valuesKey) as ToolValues });
+    }, [key, valuesKey, enabled, client, toolId]);
 
-    return state;
+    const checking = enabled && settled.key !== key;
+    return {
+        key,
+        checking,
+        current: !checking && settled.error === null && settled.responseKey === key,
+        response: settled.response,
+        error: checking ? null : settled.error,
+        revalidate: () => setRound((value) => value + 1),
+    };
 }

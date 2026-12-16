@@ -1,4 +1,4 @@
-import type { ToolArg, ToolDescription, ToolValue, ToolValues, ValidationIssue } from "./types";
+import type { ToolArg, ToolDescription, ToolValue, ToolValues } from "./types";
 
 const KNOWN_KINDS = new Set(["flag", "bool", "int", "float", "string", "path", "enum"]);
 const KNOWN_ROLES = new Set([
@@ -75,9 +75,13 @@ export function isMultiValueArg(arg: ToolArg): boolean {
         arg.value.repeatable ||
         arg.value.max_values === null ||
         arg.value.max_values > 1 ||
-        arg.value.delimiter !== null ||
-        arg.ui.role === "input_list"
+        arg.value.delimiter !== null
     );
+}
+
+/** ツールが自前でカンマ区切り・glob を解く引数。1 つの文字列のまま受け渡す。 */
+function isInputListArg(arg: ToolArg): boolean {
+    return arg.ui.role === "input_list";
 }
 
 function isIrreversibleArg(arg: ToolArg): boolean {
@@ -85,6 +89,10 @@ function isIrreversibleArg(arg: ToolArg): boolean {
         !PATH_ROLES.has(arg.ui.role) &&
         arg.ui.dangers.some((danger) => IRREVERSIBLE_DANGERS.has(danger))
     );
+}
+
+function isRequiredByDefinition(arg: ToolArg): boolean {
+    return arg.required || arg.required_unless.length > 0;
 }
 
 export interface FormSections {
@@ -98,10 +106,15 @@ export interface FormSections {
 export function formSections(args: readonly ToolArg[]): FormSections {
     const danger = args.filter(isIrreversibleArg);
     const rest = args.filter((arg) => !isIrreversibleArg(arg));
-    const main = MAIN_SECTIONS.map((id) => ({
+    const sections = MAIN_SECTIONS.map((id) => ({
         id,
         args: rest.filter((arg) => arg.ui.section === id),
     })).filter((section) => section.args.length > 0);
+    // 入れないと実行できない項目のある節を先頭へ送る (最初にやることを最初に見せる)。
+    const main = [
+        ...sections.filter((section) => section.args.some(isRequiredByDefinition)),
+        ...sections.filter((section) => !section.args.some(isRequiredByDefinition)),
+    ];
     const mainIds = new Set<string>(MAIN_SECTIONS);
     return { main, advanced: rest.filter((arg) => !mainIds.has(arg.ui.section)), danger };
 }
@@ -112,7 +125,10 @@ export function formSections(args: readonly ToolArg[]): FormSections {
  */
 export type FormDraft = Record<string, ToolValue>;
 
-/** 入力中の値から、送る `values` を作る。空の文字列と空の配列は鍵ごと落とす。 */
+/**
+ * 入力中の値から、送る `values` を作る。空の文字列と空の配列は鍵ごと落とす。
+ * 値の前後の空白は意味を持つことがある (パス、USI オプション) ので削らない。
+ */
 export function draftToValues(draft: FormDraft, args: readonly ToolArg[]): ToolValues {
     const values: ToolValues = {};
     for (const arg of args) {
@@ -128,33 +144,110 @@ export function draftToValues(draft: FormDraft, args: readonly ToolArg[]): ToolV
             continue;
         }
         if (Array.isArray(raw)) {
-            const items = raw.map((item) => item.trim()).filter((item) => item !== "");
+            const items = raw.filter((item) => item !== "");
             if (items.length > 0) values[arg.id] = items;
             continue;
         }
-        const text = raw.trim();
-        if (text !== "") values[arg.id] = isMultiValueArg(arg) ? [text] : text;
+        if (raw !== "") values[arg.id] = isMultiValueArg(arg) ? [raw] : raw;
     }
     return values;
 }
 
-/** 保存してあった `values` をフォームに戻す。今の定義に無い・指定できない引数の値は捨てる。 */
-export function valuesToDraft(values: ToolValues, args: readonly ToolArg[]): FormDraft {
-    const draft: FormDraft = {};
-    for (const arg of args) {
-        if (!isSupportedArg(arg)) continue;
-        const value = values[arg.id];
-        if (value === undefined) continue;
-        const takesBoolean = arg.value.kind === "flag" || arg.value.kind === "bool";
-        if (typeof value === "boolean" || takesBoolean) {
-            if (typeof value === "boolean" && takesBoolean) draft[arg.id] = value;
-        } else if (isMultiValueArg(arg)) {
-            draft[arg.id] = Array.isArray(value) ? [...value] : [value];
-        } else {
-            draft[arg.id] = Array.isArray(value) ? (value[0] ?? "") : value;
+export interface RestoreIssue {
+    argId: string;
+    /**
+     * `mismatch`: 今の定義の欄に入れられない形の値。欄は空のままにし、入れ直すまで実行させない。
+     * `dropped`: 今の定義に無い・画面から指定できない引数の値。外したことを知らせる。
+     */
+    kind: "mismatch" | "dropped";
+    /** 元の値 (知らせの文に出す)。 */
+    text: string;
+}
+
+export interface RestoredDraft {
+    draft: FormDraft;
+    issues: RestoreIssue[];
+}
+
+function restoreValue(arg: ToolArg, value: ToolValue): ToolValue | null {
+    const takesBoolean = arg.value.kind === "flag" || arg.value.kind === "bool";
+    if (typeof value === "boolean") return takesBoolean ? value : null;
+    if (takesBoolean) return null;
+    if (Array.isArray(value)) {
+        if (value.length === 0 || value.includes("")) return null;
+        if (isMultiValueArg(arg)) return [...value];
+        if (isInputListArg(arg)) {
+            return value.some((item) => item.includes(",")) ? null : value.join(",");
         }
+        return value.length === 1 ? value[0] : null;
     }
-    return draft;
+    if (value === "") return null;
+    return isMultiValueArg(arg) ? [value] : value;
+}
+
+/**
+ * 保存してあった `values` をフォームに戻す。文字列はそのままの表現で戻し、
+ * 戻せなかった値は黙って変えずに `issues` で返す。`ignore` は画面が自分で付ける引数 (続きから実行のもの)。
+ */
+export function restoreDraft(
+    values: ToolValues,
+    args: readonly ToolArg[],
+    ignore: readonly string[] = [],
+): RestoredDraft {
+    const draft: FormDraft = {};
+    const issues: RestoreIssue[] = [];
+    const byId = new Map(args.map((arg) => [arg.id, arg]));
+    for (const [id, value] of Object.entries(values)) {
+        if (ignore.includes(id)) continue;
+        const arg = byId.get(id);
+        if (!arg || !isSupportedArg(arg)) {
+            issues.push({ argId: id, kind: "dropped", text: valueText(value) });
+            continue;
+        }
+        const restored = restoreValue(arg, value);
+        if (restored === null) issues.push({ argId: id, kind: "mismatch", text: valueText(value) });
+        else draft[id] = restored;
+    }
+    return { draft, issues };
+}
+
+export interface ResumeValues {
+    values: ToolValues;
+    /** 続きからの引数が今の定義と合わない。合わないまま送らず、実行させない。 */
+    valid: boolean;
+}
+
+/**
+ * 続きから実行のときに画面が自分で付ける引数。再開の計画の値を、今の引数定義に照らしてから使う
+ * (定義に無い id・使えない引数・型の合わない値を、そのまま送らない)。
+ */
+export function resumeArgValues(
+    planValues: ToolValues,
+    description: ToolDescription,
+): ResumeValues {
+    const resume = description.capabilities.resume;
+    if (resume.mode !== "flag" && resume.mode !== "rerun") return { values: {}, valid: false };
+    const values: ToolValues = {};
+    for (const id of resume.args) {
+        const arg = description.command.args.find((candidate) => candidate.id === id);
+        const value = planValues[id];
+        if (
+            !arg ||
+            value === undefined ||
+            !arg.available ||
+            arg.ui.gui === "blocked" ||
+            !KNOWN_KINDS.has(arg.value.kind) ||
+            !KNOWN_ROLES.has(arg.ui.role)
+        ) {
+            return { values: {}, valid: false };
+        }
+        const restored = restoreValue(arg, value);
+        if (restored === null || (arg.value.kind === "flag" && restored !== true)) {
+            return { values: {}, valid: false };
+        }
+        values[id] = restored;
+    }
+    return { values, valid: true };
 }
 
 export function setDraftValue(draft: FormDraft, argId: string, value: ToolValue): FormDraft {
@@ -246,32 +339,8 @@ export function defaultText(arg: ToolArg): string | null {
     return arg.default.join(", ");
 }
 
-export interface IssuesByArg {
-    byArg: Map<string, string[]>;
-    /** どの欄にも結び付かないもの (引数が特定できない・画面に無い引数のもの)。 */
-    general: string[];
-}
-
-export function groupIssues(
-    issues: readonly ValidationIssue[],
-    args: readonly ToolArg[],
-): IssuesByArg {
-    const visible = new Set(args.map((arg) => arg.id));
-    const byArg = new Map<string, string[]>();
-    const general: string[] = [];
-    for (const issue of issues) {
-        const targets = issue.args.filter((id) => visible.has(id));
-        if (targets.length === 0) {
-            general.push(issue.message);
-            continue;
-        }
-        for (const id of targets) byArg.set(id, [...(byArg.get(id) ?? []), issue.message]);
-    }
-    return { byArg, general };
-}
-
 /** 値を画面に出す文字にする (設定の要約、全部の設定)。真偽値は呼ぶ側が言葉にする。 */
-export function valueText(value: ToolValue): string {
+function valueText(value: ToolValue): string {
     if (typeof value === "boolean") return String(value);
     return Array.isArray(value) ? value.join("、") : value;
 }

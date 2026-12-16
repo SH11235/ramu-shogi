@@ -35,7 +35,7 @@ describe("createValidationScheduler", () => {
         await vi.advanceTimersByTimeAsync(300);
         expect(run).toHaveBeenCalledTimes(1);
         expect(run).toHaveBeenCalledWith("abc");
-        expect(onResult).toHaveBeenCalledWith("ABC");
+        expect(onResult).toHaveBeenCalledWith("ABC", "abc");
     });
 
     it("先に出した要求の応答が後から届いても捨てる", async () => {
@@ -62,7 +62,7 @@ describe("createValidationScheduler", () => {
         await vi.advanceTimersByTimeAsync(0);
 
         expect(onResult).toHaveBeenCalledTimes(1);
-        expect(onResult).toHaveBeenCalledWith("new result");
+        expect(onResult.mock.calls[0][0]).toBe("new result");
     });
 
     it("古い要求の失敗も捨てる", async () => {
@@ -80,7 +80,7 @@ describe("createValidationScheduler", () => {
         await vi.advanceTimersByTimeAsync(0);
 
         expect(onError).not.toHaveBeenCalled();
-        expect(onResult).toHaveBeenCalledWith("ok");
+        expect(onResult).toHaveBeenCalledWith("ok", "new");
     });
 
     it("破棄した後は呼ばず、届いた応答も渡さない", async () => {

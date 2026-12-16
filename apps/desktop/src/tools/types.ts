@@ -110,7 +110,8 @@ export interface ToolSummary {
     available: boolean;
     unavailable_reason: string | null;
     about: string | null;
-    capabilities: ToolCapabilities;
+    /** 定義を取れなかったツール (使えない版) では null。 */
+    capabilities: ToolCapabilities | null;
     rshogi_commit: string | null;
     features: string[];
 }
@@ -167,7 +168,7 @@ export interface ValidateResponse {
     validation: ValidationResult;
     argv: string[];
     conflicts: JobConflict[];
-    free_space: { path: string; available_bytes: number }[];
+    free_space: { path: string; available_bytes: number | null }[];
 }
 
 export type JobState =
@@ -246,6 +247,8 @@ export interface JobRunnerState {
     phase: string;
     stop: "graceful" | "force" | null;
     updated_at: string;
+    /** ログを回した回数。`tools_job_log` の `cursor.generation` と同じ数え方。 */
+    log_generations?: { stdout: number; stderr: number };
 }
 
 export interface JobResultFile {
@@ -281,9 +284,16 @@ export interface LogChunk {
     truncated: boolean;
 }
 
+export type RestartRefusal =
+    | "not_supported"
+    | "not_resumable"
+    | "job_active"
+    | "tool_missing"
+    | "tool_changed";
+
 export interface RestartOption {
     available: boolean;
-    reason: string | null;
+    reason: RestartRefusal | (string & {}) | null;
     values: ToolValues | null;
 }
 
@@ -300,6 +310,13 @@ export interface ToolsSettings {
     on_close: OnCloseSetting;
 }
 
+/** 閉じる要求を Rust 側が止めたときに届く値。 */
+export interface CloseRequest {
+    job_ids: string[];
+    on_close: OnCloseSetting;
+    keeps_running_after_exit: boolean;
+}
+
 export interface ToolsPlatform {
     keeps_running_after_exit: boolean;
 }
@@ -310,4 +327,7 @@ export interface EngineChoice {
     available: boolean;
 }
 
-export type RevealTarget = "artifact" | "log" | "job_dir";
+export interface NnuePaths {
+    nnue_path: string;
+    progress_coeff_path: string | null;
+}

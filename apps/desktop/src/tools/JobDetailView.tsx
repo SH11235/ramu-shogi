@@ -1,17 +1,24 @@
-import { t } from "@shogi/i18n";
+import { type SimpleMessageId, t } from "@shogi/i18n";
 import { Button, PAGE_TITLE_CLASS } from "@shogi/ui";
 import { type ReactElement, useEffect, useEffectEvent, useState } from "react";
 import { useToolsRuntime } from "./client";
 import { errorDetail, formatDateAndTime, formatDuration, secondsBetween } from "./format";
 import { JobActions, JobRemoveButton } from "./JobActions";
-import { JobArtifacts } from "./JobArtifacts";
+import { artifactRoleLabel, JobArtifacts } from "./JobArtifacts";
 import { JobLog } from "./JobLog";
 import { JobProgressPanel } from "./JobProgressPanel";
 import { JobSettings } from "./JobSettings";
 import { JobStateLabel } from "./JobStateLabel";
 import { isActiveKind, type JobAction, jobActions, jobKind } from "./jobState";
 import { toolDisplayName, toolStopHint } from "./toolCatalog";
-import type { JobArtifact, JobDetail, RestartPlan, ToolDescription, ToolValues } from "./types";
+import type {
+    JobArtifact,
+    JobDetail,
+    RestartOption,
+    RestartPlan,
+    ToolDescription,
+    ToolValues,
+} from "./types";
 import { useJobDetail, useNow } from "./useJobDetail";
 
 /** 設定の画面を値入りで開く依頼。その場では始めず、実行前の確認をもう一度通す。 */
@@ -34,6 +41,26 @@ interface JobDetailViewProps {
 function mainOutput(artifacts: JobArtifact[]): JobArtifact | null {
     return artifacts.find((artifact) => artifact.role === "output") ?? artifacts[0] ?? null;
 }
+
+const REFUSAL_TEXTS: Record<string, SimpleMessageId> = {
+    not_resumable: "desktop.toolsJob.notResumableReason",
+    job_active: "desktop.toolsJob.jobActiveReason",
+    tool_missing: "desktop.toolsJob.toolMissingReason",
+    tool_changed: "desktop.toolsJob.toolChangedReason",
+};
+
+/** 断られた理由の文。このツールに続きからの仕組みが無い、は理由として出さない (操作ごと出さない)。 */
+function refusalText(option: RestartOption): string | null {
+    if (option.available || option.reason === null || option.reason === "not_supported")
+        return null;
+    const id = REFUSAL_TEXTS[option.reason];
+    return id ? t(id) : option.reason;
+}
+
+type PlanState =
+    | { status: "loading" }
+    | { status: "failed"; detail: string }
+    | { status: "ready"; plan: RestartPlan };
 
 function timeline(job: JobDetail, active: boolean, now: Date): string[] {
     const parts: string[] = [];
@@ -72,7 +99,7 @@ export function JobDetailView({
     const { job, error: loadError } = useJobDetail(jobId);
     const now = useNow();
     const [description, setDescription] = useState<ToolDescription | null>(null);
-    const [restartPlan, setRestartPlan] = useState<RestartPlan | null>(null);
+    const [planState, setPlanState] = useState<PlanState>({ status: "loading" });
     const [busy, setBusy] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
 
@@ -96,21 +123,23 @@ export function JobDetailView({
         };
     }, [client, toolId]);
 
+    // 状態が変わると、続きから・もう一度の可否も変わるので取り直す。
     useEffect(() => {
-        if (!settled) return;
+        if (kind === null) return;
         let current = true;
+        setPlanState({ status: "loading" });
         client.tools_job_restart_plan({ jobId }).then(
             (plan) => {
-                if (current) setRestartPlan(plan);
+                if (current) setPlanState({ status: "ready", plan });
             },
-            () => {
-                if (current) setRestartPlan(null);
+            (error: unknown) => {
+                if (current) setPlanState({ status: "failed", detail: errorDetail(error) });
             },
         );
         return () => {
             current = false;
         };
-    }, [client, jobId, settled]);
+    }, [client, jobId, kind]);
 
     const unseenSettled = settled && job?.seen === false;
     const reportSeen = useEffectEvent(() => onSeen(jobId));
@@ -137,10 +166,34 @@ export function JobDetailView({
 
     const active = isActiveKind(kind);
     const output = mainOutput(job.artifacts);
-    const canResume = job.resumable && settled && restartPlan?.resume.available !== false;
-    const actions = jobActions(kind, { resumable: canResume, hasOutput: output !== null });
+    const plan = planState.status === "ready" ? planState.plan : null;
+    const resumeMode = description?.capabilities.resume.mode;
+    // 続きから・もう一度は、今の状態に対する計画が届き、その計画が値つきで認めたときだけ出す。
+    const resumeValues =
+        settled &&
+        job.resumable &&
+        plan?.resume.available === true &&
+        (resumeMode === "flag" || resumeMode === "rerun")
+            ? plan.resume.values
+            : null;
+    const rerunValues = plan?.rerun.available === true ? plan.rerun.values : null;
+    const actions = jobActions(kind, {
+        resumable: resumeValues !== null,
+        hasOutput: output !== null,
+    });
     const removable = actions.secondary.includes("remove");
     const values = job.request?.values ?? {};
+    const rerunBlockedReason =
+        rerunValues !== null
+            ? null
+            : planState.status === "loading"
+              ? t("desktop.toolsJob.planLoadingMessage")
+              : planState.status === "failed"
+                ? t("desktop.toolsJob.planError", { detail: planState.detail })
+                : (refusalText(planState.plan.rerun) ??
+                  t("desktop.toolsJob.rerunUnavailableMessage"));
+    const resumeBlockedReason =
+        job.resumable && settled && resumeValues === null && plan ? refusalText(plan.resume) : null;
 
     const run = (work: () => Promise<void>) => {
         setBusy(true);
@@ -151,10 +204,11 @@ export function JobDetailView({
     };
 
     const openForm = (resume: boolean) => {
-        const planned = resume ? restartPlan?.resume.values : restartPlan?.rerun.values;
+        const planned = resume ? resumeValues : rerunValues;
+        if (planned === null) return;
         onOpenForm({
             toolId: job.tool_id,
-            values: planned ?? values,
+            values: planned,
             title: job.title,
             parentJobId: job.job_id,
             resume,
@@ -182,6 +236,9 @@ export function JobDetailView({
             case "restart":
                 openForm(false);
                 break;
+            case "open_job_dir":
+                run(() => client.tools_reveal_path({ jobId, target: "job_dir", path: null }));
+                break;
             case "remove":
                 run(async () => {
                     await client.tools_job_remove({ jobId });
@@ -202,6 +259,7 @@ export function JobDetailView({
                 <h1 className={PAGE_TITLE_CLASS}>{job.title}</h1>
                 <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-wafuu-sumi-light">
                     <JobStateLabel kind={kind} />
+                    {kind === "orphaned" && <span>{t("desktop.toolsState.orphanedMessage")}</span>}
                     <span>{toolDisplayName(job.tool_name)}</span>
                     {timeline(job, active, now).map((part) => (
                         <span key={part}>{part}</span>
@@ -210,69 +268,77 @@ export function JobDetailView({
             </header>
 
             {/* 狭い幅では 進み → 操作 → 成果物とログ → 設定 の順に縦へ並べる。 */}
-            <div className="mt-2 grid items-start gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[auto_1fr]">
-                <div className="lg:col-start-1 lg:row-start-1">
+            <div className="mt-2 flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-x-8">
+                <div className="order-1 lg:col-start-1">
                     <JobProgressPanel job={job} kind={kind} />
                 </div>
 
-                <div className="max-lg:max-w-sm lg:col-start-2 lg:row-start-1">
-                    <JobActions
-                        actions={actions}
-                        stopHint={
-                            kind === "stopping"
-                                ? t("desktop.toolsState.stoppingMessage")
-                                : toolStopHint(job.tool_name)
-                        }
-                        resumeBlockedReason={
-                            job.resumable ? (restartPlan?.resume.reason ?? null) : null
-                        }
-                        busy={busy}
-                        error={actionError}
-                        onAction={handleAction}
-                    />
-                </div>
-
-                <aside className="flex flex-col gap-2 max-lg:order-last lg:col-start-2 lg:row-start-2">
-                    <JobSettings
-                        toolName={job.tool_name}
-                        values={values}
-                        description={description}
-                        actions={
-                            <>
-                                {active && (
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => handleAction("rerun")}
-                                    >
-                                        {t("desktop.toolsJob.rerunButton")}
-                                    </Button>
-                                )}
-                                {removable && (
-                                    <JobRemoveButton
-                                        busy={busy}
-                                        onRemove={() => handleAction("remove")}
-                                    />
-                                )}
-                            </>
-                        }
-                    />
-                    {removable && (
-                        <p className="text-xs text-wafuu-sumi-light">
-                            {t("desktop.toolsJob.removeHint")}
-                        </p>
-                    )}
+                <aside className="max-lg:contents lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col lg:gap-6">
+                    <div className="order-2 max-lg:max-w-sm">
+                        <JobActions
+                            actions={actions}
+                            stopHint={
+                                kind === "stopping"
+                                    ? t("desktop.toolsState.stoppingMessage")
+                                    : toolStopHint(job.tool_name)
+                            }
+                            resumeBlockedReason={resumeBlockedReason}
+                            rerunBlockedReason={rerunBlockedReason}
+                            outputName={output ? artifactRoleLabel(output.role) : ""}
+                            busy={busy}
+                            error={actionError}
+                            onAction={handleAction}
+                        />
+                    </div>
+                    <div className="order-4 flex flex-col gap-2">
+                        <JobSettings
+                            toolName={job.tool_name}
+                            values={values}
+                            description={description}
+                            actions={
+                                <>
+                                    {active && (
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={rerunBlockedReason !== null}
+                                            onClick={() => handleAction("rerun")}
+                                        >
+                                            {t("desktop.toolsJob.rerunButton")}
+                                        </Button>
+                                    )}
+                                    {removable && (
+                                        <JobRemoveButton
+                                            busy={busy}
+                                            onRemove={() => handleAction("remove")}
+                                        />
+                                    )}
+                                </>
+                            }
+                        />
+                        {removable && (
+                            <p className="text-xs text-wafuu-sumi-light">
+                                {t("desktop.toolsJob.removeHint")}
+                            </p>
+                        )}
+                    </div>
                 </aside>
 
-                <div className="flex min-w-0 flex-col gap-6 lg:col-start-1 lg:row-start-2">
+                <div className="order-3 flex min-w-0 flex-col gap-6 lg:col-start-1">
                     <JobArtifacts artifacts={job.artifacts} kind={kind} onReveal={reveal} />
                     <JobLog
                         key={jobId}
                         jobId={jobId}
                         live={active}
                         initialStream={kind === "failed" ? "stderr" : "stdout"}
-                        onRevealLog={() =>
-                            run(() => client.tools_reveal_path({ jobId, target: "log", path: "" }))
+                        onRevealLog={(stream) =>
+                            run(() =>
+                                client.tools_reveal_path({
+                                    jobId,
+                                    target: "log",
+                                    path: `${stream}.log`,
+                                }),
+                            )
                         }
                     />
                 </div>

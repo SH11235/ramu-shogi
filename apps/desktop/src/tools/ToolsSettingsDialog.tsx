@@ -60,7 +60,7 @@ export function ToolsSettingsDialog({
         setSaving(true);
         setError(null);
         client
-            .tools_settings_set(next)
+            .tools_settings_set({ settings: next })
             .then(reload, (failure: unknown) => setError(errorDetail(failure)))
             .finally(() => setSaving(false));
     };
@@ -138,7 +138,7 @@ export function ToolsSettingsDialog({
                             </Button>
                             {settings.external_tools_dir && (
                                 <Button
-                                    variant="ghost"
+                                    variant="outline"
                                     size="sm"
                                     disabled={saving}
                                     onClick={() =>
@@ -214,14 +214,14 @@ export function ToolsSettingsDialog({
                                                         {toolDisplayName(tool.name)}
                                                     </span>
                                                     {!tool.available && (
-                                                        <span className="truncate text-xs text-wafuu-sumi-light">
+                                                        <span
+                                                            title={
+                                                                tool.unavailable_reason ?? undefined
+                                                            }
+                                                            className="truncate text-xs text-wafuu-sumi-light"
+                                                        >
                                                             {t(
                                                                 "desktop.toolsSettings.externalUnavailableMessage",
-                                                                {
-                                                                    reason:
-                                                                        tool.unavailable_reason ??
-                                                                        "",
-                                                                },
                                                             )}
                                                         </span>
                                                     )}

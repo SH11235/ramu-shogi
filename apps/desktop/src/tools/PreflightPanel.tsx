@@ -1,38 +1,17 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-    Button,
-    SECTION_TITLE_CLASS,
-} from "@shogi/ui";
-import { type ReactElement, type ReactNode, useState } from "react";
+import { Button, SECTION_TITLE_CLASS } from "@shogi/ui";
+import { type ReactElement, type ReactNode, type Ref, useState } from "react";
 import { formatBytes, formatCount } from "./format";
+import { deferredText, type IssueView, warningViews } from "./issueText";
 import { PathText } from "./PathText";
 import { PlainDialog } from "./PlainDialog";
+import type { RunBlock } from "./preflight";
+import { RunButton, runBlockHint } from "./RunControl";
 import type { PlanInput, PlanOutput, ValidateResponse, ValidationPlan } from "./types";
 import type { ValidationState } from "./useValidation";
 
 const INPUTS_SHOWN = 3;
-
-/** 実行すると元の中身が残らない出力 (実行の前に 1 回確かめる対象)。 */
-function overwrittenOutputs(plan: ValidationPlan | null): PlanOutput[] {
-    return (plan?.outputs ?? []).filter(
-        (output) => output.exists && output.on_existing === "overwrite",
-    );
-}
-
-function refusedOutputs(plan: ValidationPlan | null): PlanOutput[] {
-    return (plan?.outputs ?? []).filter(
-        (output) => output.exists && output.on_existing === "refuse",
-    );
-}
 
 /** パスが載っている場所の空き。いちばん深く一致する置き場のものを使う。 */
 function freeSpaceFor(
@@ -198,85 +177,134 @@ function PlanView({
     );
 }
 
+function IssueLine({
+    issue,
+    onJump,
+}: {
+    issue: IssueView;
+    onJump?: (argId: string) => void;
+}): ReactElement {
+    const target = issue.argIds[0];
+    return (
+        <li className="flex flex-col">
+            {onJump && target ? (
+                <button
+                    type="button"
+                    className="rounded-md text-left underline-offset-2 hover:underline focus-visible:focus-ring"
+                    onClick={() => onJump(target)}
+                >
+                    {issue.text}
+                </button>
+            ) : (
+                <span>{issue.text}</span>
+            )}
+            {issue.detail && (
+                <span className="break-words text-xs text-wafuu-sumi-light">{issue.detail}</span>
+            )}
+        </li>
+    );
+}
+
 interface PreflightPanelProps {
     validation: ValidationState;
-    /** 欄に結び付かないエラーの文 (欄に結び付くものは、その欄の直下に出す)。 */
-    generalErrors: readonly string[];
+    /** 検証のエラー (画面の文にしたもの)。押すと該当の欄へ移る。 */
+    errors: readonly IssueView[];
+    /** 検証の外で見つけた、実行を止める問題の文 (前の設定から戻せなかった値など)。 */
+    notices: readonly string[];
     /** 必須の項目がまだ空の、開いたばかりのフォームか。エラーとして数えずに、入力を促す。 */
     pristine: boolean;
-    resume: boolean;
-    starting: boolean;
+    block: RunBlock | null;
+    runLabel: string;
     startError: string | null;
-    onRun: (confirmedOverwrites: string[]) => void;
+    /** 主ボタンの直前に置く行 (ジョブの名前)。 */
+    titleField: ReactNode;
+    /** 読む・書くの前に置く、その画面に固有の要約 (対局の組み合わせなど)。 */
+    summary?: ReactNode;
+    panelRef?: Ref<HTMLElement>;
+    onRun: () => void;
+    onJump: (argId: string) => void;
 }
 
 /**
  * 実行前の確認。読むもの・書くもの・見積もりと、検証の結果を並べ、朱の主ボタンをここに 1 つ置く。
- * 上書きがあるときだけ、押した後にもう 1 回確かめる。
+ * 上書きなどの最後の確かめは、呼ぶ側が「実行する」の後に出す。
  */
 export function PreflightPanel({
     validation,
-    generalErrors,
+    errors,
+    notices,
     pristine,
-    resume,
-    starting,
+    block,
+    runLabel,
     startError,
+    titleField,
+    summary,
+    panelRef,
     onRun,
+    onJump,
 }: PreflightPanelProps): ReactElement {
-    const [confirming, setConfirming] = useState(false);
     const [showCommand, setShowCommand] = useState(false);
     const response = validation.response;
     const result = response?.validation ?? null;
-    const errorCount = result?.errors.length ?? 0;
     const conflicts = response?.conflicts ?? [];
-    const refused = refusedOutputs(result?.plan ?? null);
-    const overwrites = overwrittenOutputs(result?.plan ?? null);
-    const blocked = !result?.ok || conflicts.length > 0 || refused.length > 0;
-    const canRun = !validation.checking && !validation.error && !blocked && !starting;
-    const showErrors = !pristine && errorCount > 0;
-
-    const hint = canRun
-        ? null
-        : validation.checking || !response
-          ? t("desktop.toolsPreflight.runCheckingHint")
-          : pristine
-            ? t("desktop.toolsPreflight.runRequiredHint")
-            : blocked
-              ? t("desktop.toolsPreflight.runDisabledHint")
-              : null;
-
+    const showErrors = !pristine && errors.length > 0;
+    const warnings = warningViews(result?.warnings ?? []);
+    const deferred = result?.deferred_checks ?? [];
     const plan = result?.plan ?? null;
+    const hint = runBlockHint(block);
 
     return (
-        <aside className="flex flex-col gap-3.5 rounded-md bg-wafuu-washi-warm p-5 lg:sticky lg:top-4">
+        <aside
+            ref={panelRef}
+            className="flex flex-col gap-3.5 rounded-md bg-wafuu-washi-warm p-5 lg:sticky lg:top-4"
+        >
             <h2 className={SECTION_TITLE_CLASS}>{t("desktop.toolsPreflight.title")}</h2>
+            {summary}
             {hasPlanContent(plan) ? (
                 <PlanView plan={plan} freeSpace={response?.free_space ?? []} />
             ) : (
-                <p className="text-sm text-wafuu-sumi-light">
-                    {t("desktop.toolsPreflight.emptyMessage")}
-                </p>
+                !summary && (
+                    <p className="text-sm text-wafuu-sumi-light">
+                        {t("desktop.toolsPreflight.emptyMessage")}
+                    </p>
+                )
             )}
             {(showErrors ||
+                notices.length > 0 ||
                 conflicts.length > 0 ||
                 validation.error ||
-                (result && (result.warnings.length > 0 || result.deferred_checks.length > 0))) && (
-                <div className="flex flex-col gap-2 border-t border-border pt-3 text-sm">
+                warnings.length > 0 ||
+                deferred.length > 0) && (
+                <div className="flex flex-col gap-2.5 border-t border-border pt-3 text-sm text-wafuu-sumi">
                     {validation.error && (
-                        <p role="alert" className="text-destructive">
-                            {t("desktop.toolsPreflight.validateError", {
-                                detail: validation.error,
-                            })}
-                        </p>
-                    )}
-                    {showErrors && (
-                        <div className="text-destructive">
-                            <p className="font-semibold">
-                                {t("desktop.toolsPreflight.errorsMessage", { count: errorCount })}
+                        <div className="flex flex-col items-start gap-1.5">
+                            <p role="alert" className="text-destructive">
+                                {t("desktop.toolsPreflight.validateError", {
+                                    detail: validation.error,
+                                })}
                             </p>
-                            {generalErrors.map((message) => (
-                                <p key={message}>{message}</p>
-                            ))}
+                            <Button variant="outline" size="sm" onClick={validation.revalidate}>
+                                {t("desktop.toolsPreflight.revalidateButton")}
+                            </Button>
+                        </div>
+                    )}
+                    {notices.map((notice) => (
+                        <p key={notice} role="alert" className="text-destructive">
+                            {notice}
+                        </p>
+                    ))}
+                    {showErrors && (
+                        <div>
+                            <p className="font-semibold text-destructive">
+                                {t("desktop.toolsPreflight.errorsMessage", {
+                                    count: errors.length,
+                                })}
+                            </p>
+                            <ul className="flex flex-col gap-1">
+                                {errors.map((issue) => (
+                                    <IssueLine key={issue.key} issue={issue} onJump={onJump} />
+                                ))}
+                            </ul>
                         </div>
                     )}
                     {conflicts.map((conflict) => (
@@ -292,90 +320,49 @@ export function PreflightPanel({
                             <PathText path={conflict.path} />
                         </div>
                     ))}
-                    {result && result.warnings.length > 0 && (
-                        <div className="text-status-warning">
-                            <p className="font-semibold">
+                    {warnings.length > 0 && (
+                        <div>
+                            <p className="font-semibold text-status-warning">
                                 {t("desktop.toolsPreflight.warningsMessage", {
-                                    count: result.warnings.length,
+                                    count: warnings.length,
                                 })}
                             </p>
-                            {result.warnings.map((warning) => (
-                                <p key={warning.message}>{warning.message}</p>
-                            ))}
-                        </div>
-                    )}
-                    {result && result.deferred_checks.length > 0 && (
-                        <div className="text-xs text-wafuu-sumi-light">
-                            <p>{t("desktop.toolsPreflight.deferredTitle")}</p>
-                            <ul className="list-disc pl-4">
-                                {result.deferred_checks.map((check) => (
-                                    <li key={check.code}>{check.message}</li>
+                            <ul className="flex flex-col gap-1">
+                                {warnings.map((warning) => (
+                                    <IssueLine key={warning.key} issue={warning} />
                                 ))}
                             </ul>
                         </div>
                     )}
+                    {deferred.length > 0 && (
+                        <p className="text-xs text-wafuu-sumi-light">
+                            {t("desktop.toolsPreflight.deferredMessage", {
+                                items: deferred
+                                    .map(deferredText)
+                                    .join(t("desktop.toolsFormat.listSeparator")),
+                            })}
+                        </p>
+                    )}
                 </div>
             )}
-            <div className="flex flex-col gap-2">
-                <Button
-                    className="w-full"
-                    disabled={!canRun}
-                    onClick={() => {
-                        if (overwrites.length > 0) setConfirming(true);
-                        else onRun([]);
-                    }}
-                >
-                    {t(
-                        resume
-                            ? "desktop.toolsPreflight.resumeRunButton"
-                            : "desktop.toolsPreflight.runButton",
-                    )}
-                </Button>
+            <div className="flex flex-col gap-2 border-t border-border pt-3.5">
+                {titleField}
+                <RunButton label={runLabel} block={block} className="w-full" onRun={onRun} />
                 {hint && <p className="text-xs text-wafuu-sumi-light">{hint}</p>}
                 {startError && (
                     <p role="alert" className="text-xs text-destructive">
-                        {t("desktop.toolsPreflight.startError", { detail: startError })}
+                        {startError}
                     </p>
                 )}
                 <Button
                     variant="outline"
                     className="w-full"
-                    disabled={!response}
+                    disabled={!validation.current}
                     onClick={() => setShowCommand(true)}
                 >
                     {t("desktop.toolsPreflight.showCommandButton")}
                 </Button>
             </div>
-
-            <AlertDialog open={confirming} onOpenChange={setConfirming}>
-                <AlertDialogContent className="w-[min(520px,calc(100%-32px))]">
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>
-                            {t("desktop.toolsPreflight.overwriteTitle")}
-                        </AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {t("desktop.toolsPreflight.overwriteDescription")}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <ul className="flex flex-col gap-1 border-y border-border py-2 text-destructive">
-                        {overwrites.map((output) => (
-                            <li key={output.path} className="min-w-0">
-                                <PathText path={output.path} />
-                            </li>
-                        ))}
-                    </ul>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>
-                            {t("desktop.toolsPreflight.backToFormButton")}
-                        </AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={() => onRun(overwrites.map((output) => output.path))}
-                        >
-                            {t("desktop.toolsPreflight.overwriteButton")}
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
 
             <PlainDialog
                 open={showCommand}

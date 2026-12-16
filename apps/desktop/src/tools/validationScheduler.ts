@@ -7,8 +7,9 @@ export interface ValidationScheduler<Input> {
 interface SchedulerOptions<Input, Output> {
     delayMs: number;
     run: (input: Input) => Promise<Output>;
-    onResult: (output: Output) => void;
-    onError: (error: unknown) => void;
+    /** どの要求への応答かを取り違えないように、要求した入力も渡す。 */
+    onResult: (output: Output, input: Input) => void;
+    onError: (error: unknown, input: Input) => void;
 }
 
 /**
@@ -36,10 +37,10 @@ export function createValidationScheduler<Input, Output>(
                 timer = null;
                 options.run(input).then(
                     (output) => {
-                        if (!disposed && ticket === latest) options.onResult(output);
+                        if (!disposed && ticket === latest) options.onResult(output, input);
                     },
                     (error: unknown) => {
-                        if (!disposed && ticket === latest) options.onError(error);
+                        if (!disposed && ticket === latest) options.onError(error, input);
                     },
                 );
             }, options.delayMs);

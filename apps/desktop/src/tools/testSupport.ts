@@ -108,32 +108,19 @@ export function testJob(overrides: Partial<JobDetail> & { job_id: string }): Job
 export interface TestRuntime {
     runtime: ToolsRuntime;
     fake: FakeTools;
-    /** ウィンドウを閉じる要求を起こす。 */
-    requestClose(): void;
-    closeWindow: ReturnType<typeof import("vitest").vi.fn<() => Promise<void>>>;
+    /** OS の通知として出した知らせ。 */
+    notices: { title: string; body: string }[];
 }
 
 export function createTestRuntime(
     options: Omit<FakeToolsOptions, "now">,
-    closeWindow: TestRuntime["closeWindow"],
     pickedPath: string | null = null,
 ): TestRuntime {
     const fake = createFakeToolsClient({ now: TEST_NOW, ...options });
-    const listeners = new Set<() => void>();
+    const notices: TestRuntime["notices"] = [];
     const host: ToolsHost = {
         pickPath: async () => pickedPath,
-        onCloseRequested: (listener) => {
-            listeners.add(listener);
-            return () => listeners.delete(listener);
-        },
-        closeWindow,
+        notify: (notice) => notices.push(notice),
     };
-    return {
-        runtime: { client: fake.client, host, now: () => TEST_NOW },
-        fake,
-        requestClose: () => {
-            for (const listener of listeners) listener();
-        },
-        closeWindow,
-    };
+    return { runtime: { client: fake.client, host, now: () => TEST_NOW }, fake, notices };
 }

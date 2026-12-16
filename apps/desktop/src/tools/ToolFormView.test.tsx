@@ -1,7 +1,8 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToolsRuntimeProvider } from "./client";
+import type { FakeToolsOptions } from "./fakeClient";
 import type { ToolFormRequest } from "./JobDetailView";
 import { ToolFormView } from "./ToolFormView";
 import { createTestRuntime, testArg, testDescription } from "./testSupport";
@@ -36,14 +37,13 @@ const description = testDescription("shuffle_psv", [
 function setup(
     values: ToolValues = {},
     files: Record<string, { bytes: number; records: number }> = {},
+    failures: FakeToolsOptions["failures"] = {},
 ) {
-    const test = createTestRuntime(
-        {
-            descriptions: { shuffle_psv: description },
-            files: { [INPUT]: { bytes: 4000, records: 100 }, ...files },
-        },
-        vi.fn(async () => {}),
-    );
+    const test = createTestRuntime({
+        descriptions: { shuffle_psv: description },
+        files: { [INPUT]: { bytes: 4000, records: 100 }, ...files },
+        failures,
+    });
     const request: ToolFormRequest = {
         toolId: "bundled:shuffle_psv",
         values,
@@ -72,6 +72,9 @@ const settle = async (ms = 500) => {
     });
 };
 
+/** 確認の欄の主ボタン (狭い幅の帯にも同じ名前のボタンがある)。 */
+const runButton = () => screen.getAllByRole<HTMLButtonElement>("button", { name: "実行する" })[0];
+
 const validateCalls = (calls: { name: string; args: unknown }[]) =>
     calls.filter((call) => call.name === "tools_validate").map((call) => call.args);
 
@@ -92,7 +95,7 @@ describe("ToolFormView", () => {
         await settle();
         const chunk = screen.getByLabelText<HTMLInputElement>("一度にメモリに載せる量");
         expect(chunk.value).toBe("");
-        expect(chunk.placeholder).toBe("既定 (0)");
+        expect(chunk.placeholder).toBe("既定 (全部を一度に載せる)");
         expect(validateCalls(fake.calls)).toEqual([{ toolId: "bundled:shuffle_psv", values: {} }]);
     });
 
@@ -133,16 +136,46 @@ describe("ToolFormView", () => {
     it("エラーがある間は実行できず、該当の欄の下にエラーを出す", async () => {
         setup({ input: "/data/missing.psv", output: OUTPUT });
         await settle();
-        const run = screen.getByRole<HTMLButtonElement>("button", { name: "実行する" });
+        const run = runButton();
         expect(run.disabled).toBe(true);
         expect(screen.getByText("エラーを直すと実行できます。")).toBeTruthy();
-        expect(screen.getByRole("alert").textContent).toContain("/data/missing.psv");
+        const alert = screen.getByRole("alert");
+        expect(alert.textContent).toContain("「入力ファイル」に指定した入力が見つかりません。");
+        expect(alert.textContent).toContain("/data/missing.psv");
+    });
+
+    it("確認の欄のエラーを押すと、該当の欄へ移る", async () => {
+        setup({ input: "/data/missing.psv", output: OUTPUT });
+        await settle();
+        const scrolled = vi.fn();
+        Element.prototype.scrollIntoView = scrolled;
+        fireEvent.click(
+            screen.getByRole("button", {
+                name: "「入力ファイル」に指定した入力が見つかりません。",
+            }),
+        );
+        expect(scrolled).toHaveBeenCalled();
+        expect(document.activeElement).toBe(screen.getByLabelText("入力ファイル"));
+    });
+
+    it("前の設定から戻せなかった値は欄で知らせ、直すまで実行させない", async () => {
+        setup({ input: INPUT, output: OUTPUT, chunk_size: ["1", "2"] });
+        await settle();
+        expect(screen.getByText(/前の設定の値「1、2」はこの欄に入れられません/)).toBeTruthy();
+        const run = screen.getAllByRole<HTMLButtonElement>("button", { name: "実行する" })[0];
+        expect(run.disabled).toBe(true);
+        fireEvent.change(screen.getByLabelText("一度にメモリに載せる量"), {
+            target: { value: "5" },
+        });
+        await settle();
+        expect(screen.queryByText(/前の設定の値/)).toBeNull();
+        expect(run.disabled).toBe(false);
     });
 
     it("上書きが無ければ、そのまま始めてジョブの詳細へ移る", async () => {
         const { fake, onStarted } = setup({ input: INPUT, output: OUTPUT });
         await settle();
-        fireEvent.click(screen.getByRole("button", { name: "実行する" }));
+        fireEvent.click(runButton());
         await settle(0);
         const start = fake.calls.find((call) => call.name === "tools_job_start");
         expect(start?.args).toMatchObject({
@@ -161,7 +194,7 @@ describe("ToolFormView", () => {
         );
         await settle();
         expect(screen.getByText("上書きします")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: "実行する" }));
+        fireEvent.click(runButton());
         expect(fake.calls.some((call) => call.name === "tools_job_start")).toBe(false);
 
         const dialog = screen.getByRole("alertdialog");
@@ -171,5 +204,117 @@ describe("ToolFormView", () => {
         const start = fake.calls.find((call) => call.name === "tools_job_start");
         expect(start?.args).toMatchObject({ confirmedOverwrites: [OUTPUT] });
         expect(onStarted).toHaveBeenCalledTimes(1);
+    });
+
+    it("確認を出した後に入力が変わったら、前の確認では始めない", async () => {
+        const { fake } = setup(
+            { input: INPUT, output: OUTPUT },
+            { [OUTPUT]: { bytes: 4000, records: 100 } },
+        );
+        await settle();
+        fireEvent.click(runButton());
+        expect(screen.getByRole("alertdialog")).toBeTruthy();
+        fireEvent.change(screen.getByLabelText("一度にメモリに載せる量"), {
+            target: { value: "7" },
+        });
+        // 入力が変わった時点で、前の入力に対する確認は閉じる (検証の応答を待たない)。
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+        expect(runButton().disabled).toBe(true);
+        await settle();
+        expect(fake.calls.some((call) => call.name === "tools_job_start")).toBe(false);
+    });
+
+    it("起動を上書きの未確認で断られたら、確かめ直して対象のパスをもう一度出す", async () => {
+        const { fake, onStarted } = setup({ input: INPUT, output: OUTPUT });
+        await settle();
+        // 検証の後に、出力先にファイルができた。
+        fake.addFile(OUTPUT, { bytes: 10, records: 1 });
+        fireEvent.click(runButton());
+        await settle();
+        expect(onStarted).not.toHaveBeenCalled();
+        expect(screen.getByText(/出力先に、確かめた後でファイルができました/)).toBeTruthy();
+        expect(screen.getByText("上書きします")).toBeTruthy();
+
+        fireEvent.click(runButton());
+        const dialog = screen.getByRole("alertdialog");
+        fireEvent.click(within(dialog).getByRole("button", { name: "上書きして実行する" }));
+        await settle(0);
+        expect(onStarted).toHaveBeenCalledTimes(1);
+    });
+
+    it("起動の応答を待つ間は、開き直したフォームからも 2 つ目を始めない", async () => {
+        let resolveStart: (value: { job_id: string }) => void = () => {};
+        const first = setup({ input: INPUT, output: OUTPUT });
+        const original = first.runtime.client.tools_job_start;
+        const startCalls = vi.fn();
+        first.runtime.client.tools_job_start = (request) => {
+            startCalls(request);
+            return new Promise((resolve) => {
+                resolveStart = resolve;
+            });
+        };
+        await settle();
+        fireEvent.click(runButton());
+        expect(startCalls).toHaveBeenCalledTimes(1);
+
+        // 同じ窓口でフォームを開き直す。
+        cleanup();
+        const onStarted = vi.fn();
+        render(
+            <StrictMode>
+                <ToolsRuntimeProvider value={first.runtime}>
+                    <ToolFormView
+                        request={{
+                            toolId: "bundled:shuffle_psv",
+                            values: { input: INPUT, output: OUTPUT },
+                            title: null,
+                            parentJobId: null,
+                            resume: false,
+                        }}
+                        onBack={() => {}}
+                        onStarted={onStarted}
+                    />
+                </ToolsRuntimeProvider>
+            </StrictMode>,
+        );
+        await settle();
+        fireEvent.click(runButton());
+        expect(startCalls).toHaveBeenCalledTimes(1);
+        expect(screen.getByText(/前の実行の開始を待っています/)).toBeTruthy();
+
+        // 前の応答が届いても、開き直した画面を勝手にジョブの詳細へ移さない。
+        await act(async () => resolveStart({ job_id: "late" }));
+        expect(first.onStarted).not.toHaveBeenCalled();
+        expect(onStarted).not.toHaveBeenCalled();
+        first.runtime.client.tools_job_start = original;
+    });
+
+    it("続きからの引数が今の定義と合わなければ、送らずに実行を止める", async () => {
+        const test = createTestRuntime({
+            descriptions: { shuffle_psv: testDescription("shuffle_psv", [], ["resume"]) },
+        });
+        render(
+            <StrictMode>
+                <ToolsRuntimeProvider value={test.runtime}>
+                    <ToolFormView
+                        request={{
+                            toolId: "bundled:shuffle_psv",
+                            values: { resume: true },
+                            title: null,
+                            parentJobId: "old",
+                            resume: true,
+                        }}
+                        onBack={() => {}}
+                        onStarted={() => {}}
+                    />
+                </ToolsRuntimeProvider>
+            </StrictMode>,
+        );
+        await settle();
+        expect(screen.getByText(/続きからの設定が、今のツールと合いません/)).toBeTruthy();
+        const run = screen.getAllByRole<HTMLButtonElement>("button", {
+            name: "続きから実行する",
+        })[0];
+        expect(run.disabled).toBe(true);
     });
 });

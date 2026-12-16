@@ -10,12 +10,19 @@ interface ToolEntry {
     stopHint: SimpleMessageId;
     /** 引数の id → ラベルの文言。載っていない引数は CLI の help をそのまま出す。 */
     args: Record<string, SimpleMessageId>;
+    /**
+     * 引数の id → その引数に意味を持たせる親の引数の id。親を指定するまで、フォームに並べない。
+     * 引数定義の `requires` に載らない関係 (SPRT の仮説と SPRT のスイッチ) を画面側で補う。
+     */
+    shownWith?: Record<string, string>;
+    /** 既定値が番兵 (0・無し) の引数の、既定の意味の言葉。 */
+    defaultWords?: Record<string, SimpleMessageId>;
 }
 
 /** 目的の言葉で並べる順。CLI の名前は入口に出さない。 */
 const TOOLS: Record<string, ToolEntry> = {
     tournament: {
-        group: "compare",
+        group: "other",
         name: "desktop.toolNames.tournamentName",
         description: "desktop.toolNames.tournamentDescription",
         stopHint: "desktop.toolNames.tournamentStopHint",
@@ -39,6 +46,54 @@ const TOOLS: Record<string, ToolEntry> = {
             sprt_nelo1: "desktop.toolArgs.sprtNelo1Label",
             sprt_alpha: "desktop.toolArgs.sprtAlphaLabel",
             sprt_beta: "desktop.toolArgs.sprtBetaLabel",
+            preserve_start_history: "desktop.toolArgs.preserveStartHistoryLabel",
+            max_live_engines_per_worker: "desktop.toolArgs.maxLiveEnginesLabel",
+            btime: "desktop.toolArgs.btimeLabel",
+            binc: "desktop.toolArgs.bincLabel",
+            wtime: "desktop.toolArgs.wtimeLabel",
+            winc: "desktop.toolArgs.wincLabel",
+            nps_scaling: "desktop.toolArgs.npsScalingLabel",
+            reference_nps: "desktop.toolArgs.referenceNpsLabel",
+            min_nps_ratio: "desktop.toolArgs.minNpsRatioLabel",
+            cpu_affinity: "desktop.toolArgs.cpuAffinityLabel",
+            hash_mb: "desktop.toolArgs.hashLabel",
+            usi_options: "desktop.toolArgs.usiOptionsLabel",
+            engine_usi_options: "desktop.toolArgs.engineUsiOptionsLabel",
+            ponder: "desktop.toolArgs.ponderLabel",
+            strict_engine_usi_option: "desktop.toolArgs.strictEngineUsiOptionLabel",
+            engine_params_files: "desktop.toolArgs.engineParamsFilesLabel",
+            max_moves: "desktop.toolArgs.maxMovesLabel",
+            adjudicate_resign: "desktop.toolArgs.adjudicateResignLabel",
+            adjudicate_win: "desktop.toolArgs.adjudicateWinLabel",
+            adjudicate_draw: "desktop.toolArgs.adjudicateDrawLabel",
+            adjudicate_agreement: "desktop.toolArgs.adjudicateAgreementLabel",
+            startpos_order: "desktop.toolArgs.startposOrderLabel",
+            seed: "desktop.toolArgs.seedLabel",
+            report_interval: "desktop.toolArgs.reportIntervalLabel",
+            timeout_margin_ms: "desktop.toolArgs.timeoutMarginLabel",
+            engine_nodes: "desktop.toolArgs.engineNodesLabel",
+            sprt_report_interval: "desktop.toolArgs.sprtReportIntervalLabel",
+        },
+        shownWith: {
+            sprt_test_label: "sprt",
+            sprt_base_label: "sprt",
+            sprt_nelo0: "sprt",
+            sprt_nelo1: "sprt",
+            sprt_alpha: "sprt",
+            sprt_beta: "sprt",
+            sprt_report_interval: "sprt",
+        },
+        defaultWords: {
+            byoyomi: "desktop.toolsForm.notUsedWord",
+            btime: "desktop.toolsForm.notUsedWord",
+            binc: "desktop.toolsForm.notUsedWord",
+            wtime: "desktop.toolsForm.sameAsSenteWord",
+            winc: "desktop.toolsForm.sameAsSenteWord",
+            seed: "desktop.toolsForm.randomEachTimeWord",
+            adjudicate_resign: "desktop.toolsForm.notUsedWord",
+            adjudicate_win: "desktop.toolsForm.notUsedWord",
+            adjudicate_draw: "desktop.toolsForm.notUsedWord",
+            adjudicate_agreement: "desktop.toolsForm.notUsedWord",
         },
     },
     analyze_selfplay: {
@@ -50,6 +105,27 @@ const TOOLS: Record<string, ToolEntry> = {
             files: "desktop.toolArgs.gameLogsLabel",
             sprt: "desktop.toolArgs.sprtLabel",
             by_startpos: "desktop.toolArgs.byStartposLabel",
+            json: "desktop.toolArgs.jsonOutputLabel",
+            allow_partial: "desktop.toolArgs.allowPartialLabel",
+            sprt_test_label: "desktop.toolArgs.sprtTestLabelLabel",
+            sprt_base_label: "desktop.toolArgs.sprtBaseLabelLabel",
+            sprt_nelo0: "desktop.toolArgs.sprtNelo0Label",
+            sprt_nelo1: "desktop.toolArgs.sprtNelo1Label",
+            sprt_alpha: "desktop.toolArgs.sprtAlphaLabel",
+            sprt_beta: "desktop.toolArgs.sprtBetaLabel",
+            adjudication_sweep: "desktop.toolArgs.adjudicationSweepLabel",
+            sweep_scores: "desktop.toolArgs.sweepScoresLabel",
+            sweep_movecounts: "desktop.toolArgs.sweepMovecountsLabel",
+        },
+        shownWith: {
+            sprt_test_label: "sprt",
+            sprt_base_label: "sprt",
+            sprt_nelo0: "sprt",
+            sprt_nelo1: "sprt",
+            sprt_alpha: "sprt",
+            sprt_beta: "sprt",
+            sweep_scores: "adjudication_sweep",
+            sweep_movecounts: "adjudication_sweep",
         },
     },
     gensfen: {
@@ -115,6 +191,10 @@ const TOOLS: Record<string, ToolEntry> = {
             output: "desktop.toolArgs.outputFileLabel",
             seed: "desktop.toolArgs.seedLabel",
             chunk_size: "desktop.toolArgs.chunkSizeLabel",
+        },
+        defaultWords: {
+            seed: "desktop.toolsForm.randomEachTimeWord",
+            chunk_size: "desktop.toolsForm.allAtOnceWord",
         },
     },
     split_psv: {
@@ -223,6 +303,24 @@ export function argText(toolName: string, arg: ToolArg): ArgText {
     if (id) return { label: t(id), help: null, cli: false };
     const cliName = arg.long ? `--${arg.long}` : arg.id;
     return { label: cliName, help: arg.help, cli: true };
+}
+
+export function argShownWith(toolName: string, argId: string): string | null {
+    return TOOLS[toolName]?.shownWith?.[argId] ?? null;
+}
+
+const BOOL_WORDS: Record<string, SimpleMessageId> = {
+    true: "desktop.toolsForm.onChoiceLabel",
+    false: "desktop.toolsForm.offChoiceLabel",
+};
+
+/** 既定値を数や `false` のまま見せても意味が読めない引数の、既定の意味の言葉。無ければ null。 */
+export function argDefaultWord(toolName: string, arg: ToolArg): string | null {
+    const id = TOOLS[toolName]?.defaultWords?.[arg.id];
+    if (id) return t(id);
+    const only = arg.default?.length === 1 ? arg.default[0] : null;
+    if (arg.value.kind === "bool" && only !== null && BOOL_WORDS[only]) return t(BOOL_WORDS[only]);
+    return null;
 }
 
 export function argLabel(toolName: string, arg: ToolArg): string {

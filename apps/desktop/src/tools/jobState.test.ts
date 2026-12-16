@@ -109,10 +109,10 @@ describe("jobActions", () => {
         });
     });
 
-    it("「分からない」は、続きから・削除・もう一度を出さない", () => {
+    it("「分からない」は、続きから・削除・もう一度を出さず、記録の場所を開く操作だけを出す", () => {
         expect(jobActions("unknown", { resumable: true, hasOutput: true })).toEqual({
             primary: null,
-            secondary: [],
+            secondary: ["open_job_dir"],
         });
     });
 

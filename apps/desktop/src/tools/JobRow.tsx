@@ -26,13 +26,22 @@ export function JobRow({ job, now, unseen = false, onOpen }: JobRowProps): React
         <>
             <JobStateLabel kind={kind} className={cn("shrink-0", compact ? "w-24" : "w-28")} />
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span
-                    className={cn(
-                        "truncate font-medium text-wafuu-sumi",
-                        compact ? "text-sm" : "text-base",
+                <span className="flex min-w-0 items-center gap-2">
+                    {unseen && (
+                        <span
+                            role="img"
+                            aria-label={t("desktop.toolsHome.unseenLabel")}
+                            className="h-2 w-2 shrink-0 rounded-full bg-wafuu-kin shadow-indicator"
+                        />
                     )}
-                >
-                    {job.title}
+                    <span
+                        className={cn(
+                            "truncate font-medium text-wafuu-sumi",
+                            compact ? "text-sm" : "text-base",
+                        )}
+                    >
+                        {job.title}
+                    </span>
                 </span>
                 <span className="truncate text-xs text-wafuu-sumi-light *:mr-3 *:last:mr-0">
                     {jobMetaParts(job, kind).map((part) => (
@@ -45,13 +54,6 @@ export function JobRow({ job, now, unseen = false, onOpen }: JobRowProps): React
                     value={percent}
                     className="hidden w-24 shrink-0 bg-wafuu-washi-warm sm:block"
                     indicatorClassName="bg-wafuu-sumi"
-                />
-            )}
-            {unseen && (
-                <span
-                    role="img"
-                    aria-label={t("desktop.toolsHome.unseenLabel")}
-                    className="h-2 w-2 shrink-0 rounded-full bg-wafuu-kin shadow-indicator"
                 />
             )}
             {!compact && (

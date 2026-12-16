@@ -1,4 +1,3 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { PathPickRequest, ToolsHost } from "../tools/client";
 
@@ -20,28 +19,11 @@ async function pickPath(request: PathPickRequest): Promise<string | null> {
     return typeof result === "string" ? result : null;
 }
 
-/** Tauri のウィンドウとファイル選択を、ツールの画面が使う形にする。 */
+/** Tauri のファイル選択を、ツールの画面が使う形にする。 */
 export function createTauriToolsHost(): ToolsHost {
     return {
         pickPath,
-        onCloseRequested(listener) {
-            let disposed = false;
-            let unlisten: (() => void) | null = null;
-            void getCurrentWindow()
-                .onCloseRequested((event) => {
-                    event.preventDefault();
-                    listener();
-                })
-                .then((stop) => {
-                    if (disposed) stop();
-                    else unlisten = stop;
-                });
-            return () => {
-                disposed = true;
-                unlisten?.();
-            };
-        },
-        // close() は閉じる要求をもう一度起こして確認に戻ってしまうので、確認を済ませた後は destroy() で閉じる。
-        closeWindow: () => getCurrentWindow().destroy(),
+        // OS の通知を出す plugin を入れていないので、入口の件数の変化だけで知らせる。
+        notify: () => {},
     };
 }
