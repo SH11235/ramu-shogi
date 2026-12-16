@@ -1,4 +1,4 @@
-import type { UsageEvents, UsageTracker } from "@shogi/ui/providers/UsageContext";
+import type { UsageEvents, UsageTracker } from "@shogi/ui";
 import type { UsageClient } from "./usage";
 
 const MAX_DURATION_SEC = 864_000;
