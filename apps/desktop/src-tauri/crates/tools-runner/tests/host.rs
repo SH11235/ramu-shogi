@@ -327,20 +327,14 @@ fn bundle_directory_in_use_is_set_aside_instead_of_removed() {
     let bundle = sandbox.host.bundle().unwrap().unwrap();
     let dist = bundle.dir.parent().unwrap().to_path_buf();
     fs::write(bundle.dir.join("libc.so.6"), "x").unwrap();
-    let resolved = sandbox.host.resolve_tool(TOOL, None);
-    if cfg!(windows) {
-        // 動いている実行ファイルを含むディレクトリは、Windows では別名にできない。
-        assert_eq!(resolved.unwrap_err().code, Code::ToolUnavailable);
-    } else {
-        resolved.unwrap();
-        assert!(bundle.stray_files().unwrap().is_empty());
-        let aside: Vec<String> = dist_entries(&dist)
-            .into_iter()
-            .filter(|name| name.starts_with(".broken-"))
-            .collect();
-        assert_eq!(aside.len(), 1, "{:?}", dist_entries(&dist));
-        assert!(dist.join(&aside[0]).join("libc.so.6").is_file());
-    }
+    sandbox.host.resolve_tool(TOOL, None).unwrap();
+    assert!(bundle.stray_files().unwrap().is_empty());
+    let aside: Vec<String> = dist_entries(&dist)
+        .into_iter()
+        .filter(|name| name.starts_with(".broken-"))
+        .collect();
+    assert_eq!(aside.len(), 1, "{:?}", dist_entries(&dist));
+    assert!(dist.join(&aside[0]).join("libc.so.6").is_file());
     sandbox.release();
     sandbox.wait_state(&job_id, JobState::Finished);
 }
