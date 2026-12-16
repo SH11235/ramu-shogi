@@ -1,5 +1,5 @@
 import { t } from "@shogi/i18n";
-import { Spinner } from "@shogi/ui/components/spinner";
+import { Spinner } from "@shogi/ui/primitives/spinner";
 import type { ReactElement } from "react";
 import { HeaderNav } from "./HeaderNav";
 import { PageContainer, type PageContainerWidth } from "./PageContainer";

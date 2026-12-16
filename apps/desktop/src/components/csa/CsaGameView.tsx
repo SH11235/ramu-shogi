@@ -10,8 +10,8 @@ import { formatNumber, t, tRich } from "@shogi/i18n";
  */
 
 import { formatEval, formatUsiMateScore } from "@shogi/ui";
-import { Button } from "@shogi/ui/components/button";
-import { Spinner } from "@shogi/ui/components/spinner";
+import { Button } from "@shogi/ui/primitives/button";
+import { Spinner } from "@shogi/ui/primitives/spinner";
 import { type ReactElement, useState } from "react";
 
 import { CsaBoardDisplay } from "./CsaBoardDisplay";

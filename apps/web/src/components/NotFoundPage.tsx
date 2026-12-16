@@ -1,5 +1,5 @@
 import { t } from "@shogi/i18n";
-import { Button } from "@shogi/ui/components/button";
+import { Button } from "@shogi/ui/primitives/button";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useEffect } from "react";

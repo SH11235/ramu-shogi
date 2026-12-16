@@ -1,15 +1,15 @@
 import type { OptionValue, UsiOptionDef } from "@shogi/engine-tauri";
 import { t } from "@shogi/i18n";
-import { Button } from "@shogi/ui/components/button";
-import { Input } from "@shogi/ui/components/input";
+import { Button } from "@shogi/ui/primitives/button";
+import { Input } from "@shogi/ui/primitives/input";
 import {
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
     SelectValue,
-} from "@shogi/ui/components/select";
-import { Switch } from "@shogi/ui/components/switch";
+} from "@shogi/ui/primitives/select";
+import { Switch } from "@shogi/ui/primitives/switch";
 import { open } from "@tauri-apps/plugin-dialog";
 import { type ReactElement, useId } from "react";
 

@@ -1,22 +1,25 @@
 import assert from "node:assert/strict";
+import { readFileSync, realpathSync } from "node:fs";
 import { test } from "node:test";
+import { workspaceAliases } from "../tooling/workspace-aliases.ts";
 import { compare, scan } from "./check-ui-imports.mjs";
 
 const file = "apps/web/src/example.tsx";
 const deep = "@shogi/ui/components/button";
 
-test("only the package root is public; internal UI dependencies do not consume exceptions", () => {
+test("explicit UI entrypoints are public; internal UI dependencies do not consume exceptions", () => {
     const result = scan(
         file,
         `
-        import { Button } from "@shogi/ui";
+        import type { EngineOption } from "@shogi/ui";
+        import { Button } from "@shogi/ui/primitives/button";
         import "@shogi/ui-lookalike/test";
         // import "@shogi/ui/hidden";
         const text = "@shogi/ui/hidden";
         const view = <div>{text}</div>;
     `,
     );
-    assert.equal(result.public, 1);
+    assert.equal(result.public, 2);
     assert.deepEqual(result.external, []);
     const local = scan(
         "packages/ui/src/example.ts",
@@ -61,6 +64,7 @@ test("one prior import cannot cover duplicates, other paths, syntax or files", (
     assert.equal(withExtra[1].location, `${file}:2`);
     for (const changed of [
         scan(file, 'import "@shogi/ui/other"'),
+        scan(file, 'import "@shogi/ui/primitives/heading-styles"'),
         scan(file, `export * from "${deep}"`),
         scan("apps/desktop/src/example.ts", line),
     ]) {
@@ -73,4 +77,43 @@ test("one prior import cannot cover duplicates, other paths, syntax or files", (
 
 test("syntax errors cannot silently skip checks", () => {
     assert.throws(() => scan(file, "import {"), /example.tsx/);
+});
+
+test("public primitive paths resolve to the original leaf modules in both app bundlers", () => {
+    const pkg = JSON.parse(
+        readFileSync(new URL("../packages/ui/package.json", import.meta.url), "utf8"),
+    );
+    const prefix = "./primitives/";
+    const published = Object.entries<{
+        types: string;
+        import: string;
+        require: string;
+        default: string;
+    }>(pkg.exports).filter(([path]) => path.startsWith(prefix));
+    assert.ok(published.length > 0);
+    const resolveAlias = (specifier: string) => {
+        const alias = workspaceAliases.find(({ find }) => find.test(specifier));
+        assert.ok(alias, specifier);
+        return specifier.replace(alias.find, alias.replacement);
+    };
+    for (const [path, entry] of published) {
+        const name = path.slice(prefix.length);
+        assert.match(name, /^[a-z-]+$/);
+        const js = `./dist/components/${name}.js`;
+        assert.deepEqual(entry, {
+            types: `./dist/components/${name}.d.ts`,
+            import: js,
+            require: js,
+            default: js,
+        });
+        const publicId = `@shogi/ui/${path.slice(2)}`;
+        const formerId = `@shogi/ui/components/${name}`;
+        assert.equal(
+            realpathSync(resolveAlias(publicId)),
+            realpathSync(`${resolveAlias(formerId)}.tsx`),
+            publicId,
+        );
+        assert.equal(scan(file, `import "${publicId}";`).public, 1);
+        assert.equal(scan(file, `import "${formerId}";`).external.length, 1);
+    }
 });

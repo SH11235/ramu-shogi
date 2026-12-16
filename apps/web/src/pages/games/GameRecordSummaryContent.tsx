@@ -1,6 +1,6 @@
 import type { GameRecordSummary } from "@shogi/api-contract";
 import { t } from "@shogi/i18n";
-import { ListRowText } from "@shogi/ui/components/list-row";
+import { ListRowText } from "@shogi/ui/primitives/list-row";
 import type { ReactElement } from "react";
 import {
     formatGameDateShort,

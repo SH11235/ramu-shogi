@@ -1,4 +1,5 @@
 import { t } from "@shogi/i18n";
+
 /**
  * CSA接続設定パネル
  *
@@ -6,17 +7,17 @@ import { t } from "@shogi/i18n";
  * 設定の保存/読み込みは Tauri コマンド経由で行う。
  */
 
-import { Button } from "@shogi/ui/components/button";
 import { engineErrorText } from "@shogi/ui/components/engineOperationMessage";
-import { Input } from "@shogi/ui/components/input";
+import { Button } from "@shogi/ui/primitives/button";
+import { Input } from "@shogi/ui/primitives/input";
 import {
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
     SelectValue,
-} from "@shogi/ui/components/select";
-import { Switch } from "@shogi/ui/components/switch";
+} from "@shogi/ui/primitives/select";
+import { Switch } from "@shogi/ui/primitives/switch";
 import { invoke } from "@tauri-apps/api/core";
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";

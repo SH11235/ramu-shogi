@@ -9,8 +9,8 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
     AlertDialogTrigger,
-} from "@shogi/ui/components/alert-dialog";
-import { Button } from "@shogi/ui/components/button";
+} from "@shogi/ui/primitives/alert-dialog";
+import { Button } from "@shogi/ui/primitives/button";
 
 export function LocalNavigationButton({
     label,

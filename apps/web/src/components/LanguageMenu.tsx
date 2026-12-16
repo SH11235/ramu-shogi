@@ -1,7 +1,7 @@
 import { cn } from "@shogi/design-system";
 import { getLocale, LOCALE_NAMES, LOCALES, t } from "@shogi/i18n";
 import { GlobeIcon } from "@shogi/ui/components/line-icons";
-import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/components/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/primitives/popover";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { chooseLocale } from "../platform/locale";

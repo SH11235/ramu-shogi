@@ -1,7 +1,7 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-// メニューはどの画面でも最初に読む。`@shogi/ui` の入口から読むと対局画面の部品一式まで載るので、直接指す。
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@shogi/ui/components/sheet";
+// メニューはどの画面でも最初に読む。公開入口を小さなシート部品に限定し、対局画面の部品は先読みしない。
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@shogi/ui/primitives/sheet";
 import { Link, useLocation } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useState } from "react";
