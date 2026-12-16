@@ -21,7 +21,15 @@ import {
     fetchRshogiGameList,
     fetchRshogiGameSearch,
 } from "@shogi/match-client";
-import { type FormEvent, type ReactElement, useEffect, useId, useRef, useState } from "react";
+import {
+    type FormEvent,
+    type ReactElement,
+    useEffect,
+    useEffectEvent,
+    useId,
+    useRef,
+    useState,
+} from "react";
 import { SECTION_TITLE_CLASS } from "./heading-styles";
 import { Input } from "./input";
 import { NativeSelect } from "./native-select";
@@ -653,7 +661,7 @@ export function RshogiCsaGameBrowser({
         if (countDetailConditions(conditions) > 0) setIsDetailOpen(true);
     }, [conditionsKey]);
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: 条件は中身 (searchKey) で比較する。runSearch は毎レンダー作り直されるので依存に入れない。
+    const runSearchFromUrl = useEffectEvent(runSearch);
     useEffect(() => {
         const conditions = normalizeRshogiGameBrowserSearch(
             JSON.parse(searchKey) as Record<string, unknown>,
@@ -671,7 +679,7 @@ export function RshogiCsaGameBrowser({
         }
         skipSearchKeyRef.current = null;
         if (hasSearchCondition(conditions)) {
-            void runSearch(conditions, conditions.page ?? 1);
+            void runSearchFromUrl(conditions, conditions.page ?? 1);
         } else {
             setIsSearchLoading(false);
             // 検索をやめたら、検索のエラーを新着順の一覧に持ち越さない。
