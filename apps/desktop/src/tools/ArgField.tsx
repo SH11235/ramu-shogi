@@ -8,7 +8,7 @@ import { type PathPickRequest, useToolsRuntime } from "./client";
 import { type ArgBlock, defaultText, isMultiValueArg } from "./formModel";
 import type { IssueView } from "./issueText";
 import { PathText } from "./PathText";
-import { argDefaultWord, argText, argUnitLabel, dangerText } from "./toolCatalog";
+import { argDefaultWord, argHint, argText, argUnitLabel, dangerText } from "./toolCatalog";
 import { engineChoiceLabel, engineReference } from "./useEngineChoices";
 
 /** 欄の行の id。確認の欄のエラーから、該当の欄へ移るのに使う。 */
@@ -317,10 +317,7 @@ export function ArgField({
         ? blockText(block, blockOtherLabel)
         : danger
           ? dangerText(danger)
-          : (text.help ??
-            (arg.ui.format_hint
-                ? t("desktop.toolsForm.formatHintMessage", { example: arg.ui.format_hint })
-                : null));
+          : (text.help ?? argHint(toolName, arg));
 
     let control: ReactElement;
     if (arg.value.kind === "flag") {

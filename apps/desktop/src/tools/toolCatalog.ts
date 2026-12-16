@@ -3,10 +3,15 @@ import type { ArgSpec } from "./api";
 
 export type ToolGroup = "compare" | "make" | "refine" | "other";
 
+type ToolScreen = "match" | "data" | "gensfen";
+
 interface ToolEntry {
     group: ToolGroup;
-    /** 専用の設定の画面を持つか。持つツールは、汎用のフォームを「そのほかのツール」からも開ける。 */
-    dedicated?: boolean;
+    /**
+     * 専用の設定の画面。`match` は一部の引数を専用の画面で扱えないので、汎用のフォームを
+     * 「そのほかのツール」からも開ける。`data`・`gensfen` は専用の画面の「詳細」に残りの引数を全部並べる。
+     */
+    screen?: ToolScreen;
     name: SimpleMessageId;
     description: SimpleMessageId;
     stopHint: SimpleMessageId;
@@ -17,15 +22,20 @@ interface ToolEntry {
      * 引数定義の `requires` に載らない関係 (SPRT の仮説と SPRT のスイッチ) を画面側で補う。
      */
     shownWith?: Record<string, string>;
-    /** 既定値が番兵 (0・無し) の引数の、既定の意味の言葉。 */
+    /**
+     * 既定の意味の言葉。既定値が番兵 (0・無し) の引数と、引数定義には既定値が載らないが
+     * ツールの中に既定を持つ引数に付ける。
+     */
     defaultWords?: Record<string, SimpleMessageId>;
+    /** 引数の id → 欄の下の 1 行。引数定義の書式の例 (`format_hint`) より優先する。 */
+    hints?: Record<string, SimpleMessageId>;
 }
 
 /** 目的の言葉で並べる順。CLI の名前は入口に出さない。 */
 const TOOLS: Record<string, ToolEntry> = {
     tournament: {
         group: "compare",
-        dedicated: true,
+        screen: "match",
         name: "desktop.toolNames.tournamentName",
         description: "desktop.toolNames.tournamentDescription",
         stopHint: "desktop.toolNames.tournamentStopHint",
@@ -133,34 +143,102 @@ const TOOLS: Record<string, ToolEntry> = {
     },
     gensfen: {
         group: "make",
+        screen: "gensfen",
         name: "desktop.toolNames.gensfenName",
         description: "desktop.toolNames.gensfenDescription",
         stopHint: "desktop.toolNames.gensfenStopHint",
         args: {
-            eval_file: "desktop.toolArgs.nnueLabel",
             games: "desktop.toolArgs.gamesLabel",
-            out_dir: "desktop.toolArgs.outputDirLabel",
             concurrency: "desktop.toolArgs.concurrencyLabel",
             nodes: "desktop.toolArgs.nodesLabel",
             depth: "desktop.toolArgs.searchDepthLabel",
+            byoyomi: "desktop.toolArgs.byoyomiLabel",
+            out_dir: "desktop.toolArgs.outputDirLabel",
             startpos_file: "desktop.toolArgs.startposFileLabel",
+            native: "desktop.toolArgs.nativeEngineLabel",
+            eval_file: "desktop.toolArgs.nnueLabel",
+            bucket_mode: "desktop.toolArgs.bucketModeLabel",
+            progress_buckets: "desktop.toolArgs.progressBucketsLabel",
+            progress_file: "desktop.toolArgs.progressCoeffLabel",
+            fv_scale: "desktop.toolArgs.fvScaleLabel",
+            engine_path: "desktop.toolArgs.externalEngineLabel",
+            usi_options: "desktop.toolArgs.engineUsiOptionsAllLabel",
+            threads: "desktop.toolArgs.threadsLabel",
+            hash_mb: "desktop.toolArgs.hashLabel",
+            max_moves: "desktop.toolArgs.maxMovesLabel",
+            nodes_max: "desktop.toolArgs.nodesMaxLabel",
+            eval_limit: "desktop.toolArgs.evalLimitLabel",
+            eval_limit_plies: "desktop.toolArgs.evalLimitPliesLabel",
+            search_params_file: "desktop.toolArgs.searchParamsFileLabel",
+            random_multi_pv: "desktop.toolArgs.randomMultiPvLabel",
+            random_multi_pv_diff: "desktop.toolArgs.randomMultiPvDiffLabel",
+            random_move_count: "desktop.toolArgs.randomMoveCountLabel",
+            random_move_min_ply: "desktop.toolArgs.randomMoveMinPlyLabel",
+            random_move_max_ply: "desktop.toolArgs.randomMoveMaxPlyLabel",
+            random_move_see_min: "desktop.toolArgs.randomMoveSeeMinLabel",
+            random_move_eval_limit: "desktop.toolArgs.randomMoveEvalLimitLabel",
+            log_info: "desktop.toolArgs.logInfoLabel",
+            omit_diversions: "desktop.toolArgs.omitDiversionsLabel",
+            emit_eval_file: "desktop.toolArgs.emitEvalFileLabel",
+            emit_metrics: "desktop.toolArgs.emitMetricsLabel",
+            output_training_data: "desktop.toolArgs.trainingDataPathLabel",
+            emit_game_id_sidecar: "desktop.toolArgs.gameIdSidecarLabel",
+            skip_initial_ply: "desktop.toolArgs.skipInitialPlyLabel",
+            skip_in_check: "desktop.toolArgs.skipInCheckLabel",
+            training_data_format: "desktop.toolArgs.trainingDataFormatLabel",
+            hcpe3_policy_total: "desktop.toolArgs.hcpe3PolicyTotalLabel",
+            hcpe3_policy_temp: "desktop.toolArgs.hcpe3PolicyTempLabel",
+            hcpe3_eval_drop_threshold: "desktop.toolArgs.hcpe3EvalDropLabel",
+        },
+        defaultWords: {
+            byoyomi: "desktop.toolsForm.notUsedWord",
+            fv_scale: "desktop.toolsForm.autoWord",
+            native: "desktop.toolsForm.onChoiceLabel",
+            keep_tt: "desktop.toolsForm.offChoiceLabel",
+            startpos_no_repeat: "desktop.toolsForm.onChoiceLabel",
+            dedup_hash_size: "desktop.toolsForm.dedupTableDefaultWord",
         },
     },
     rescore_psv: {
         group: "make",
+        screen: "data",
         name: "desktop.toolNames.rescorePsvName",
         description: "desktop.toolNames.rescorePsvDescription",
         stopHint: "desktop.toolNames.rescorePsvStopHint",
         args: {
             input: "desktop.toolArgs.inputFilesLabel",
             output_dir: "desktop.toolArgs.outputDirLabel",
-            nnue: "desktop.toolArgs.nnueLabel",
+            use_qsearch: "desktop.toolArgs.useQsearchLabel",
             search_depth: "desktop.toolArgs.searchDepthLabel",
             threads: "desktop.toolArgs.threadsLabel",
+            nnue: "desktop.toolArgs.nnueLabel",
+            ls_bucket_mode: "desktop.toolArgs.bucketModeLabel",
+            ls_progress_buckets: "desktop.toolArgs.progressBucketsLabel",
+            ls_progress_coeff: "desktop.toolArgs.progressCoeffLabel",
+            engine: "desktop.toolArgs.externalEngineLabel",
+            engine_nodes: "desktop.toolArgs.engineNodesEachLabel",
+            usi_options: "desktop.toolArgs.engineUsiOptionsAllLabel",
+            engine_timeout: "desktop.toolArgs.engineTimeoutLabel",
+            engine_threads: "desktop.toolArgs.engineThreadsLabel",
+            emit_bestmove: "desktop.toolArgs.emitBestmoveLabel",
+            hash_mb: "desktop.toolArgs.hashLabel",
+            max_nodes: "desktop.toolArgs.maxNodesLabel",
+            max_time: "desktop.toolArgs.maxTimeLabel",
+            apply_qsearch_leaf: "desktop.toolArgs.applyQsearchLeafLabel",
+            max_ply: "desktop.toolArgs.qsearchMaxPlyLabel",
+            out_scores: "desktop.toolArgs.outScoresLabel",
+            skip_in_check: "desktop.toolArgs.skipInCheckLabel",
+        },
+        hints: { input: "desktop.toolArgs.inputGlobHint" },
+        defaultWords: {
+            threads: "desktop.toolsForm.autoWord",
+            max_nodes: "desktop.toolsForm.unlimitedWord",
+            max_time: "desktop.toolsForm.unlimitedWord",
         },
     },
     validate_psv: {
         group: "refine",
+        screen: "data",
         name: "desktop.toolNames.validatePsvName",
         description: "desktop.toolNames.validatePsvDescription",
         stopHint: "desktop.toolNames.validatePsvStopHint",
@@ -171,9 +249,11 @@ const TOOLS: Record<string, ToolEntry> = {
             output: "desktop.toolArgs.cleanOutputLabel",
             threads: "desktop.toolArgs.threadsLabel",
         },
+        defaultWords: { threads: "desktop.toolsForm.autoWord" },
     },
     psv_profile: {
         group: "refine",
+        screen: "data",
         name: "desktop.toolNames.psvProfileName",
         description: "desktop.toolNames.psvProfileDescription",
         stopHint: "desktop.toolNames.psvProfileStopHint",
@@ -183,9 +263,11 @@ const TOOLS: Record<string, ToolEntry> = {
             games: "desktop.toolArgs.profileGamesLabel",
             threads: "desktop.toolArgs.threadsLabel",
         },
+        defaultWords: { threads: "desktop.toolsForm.autoWord" },
     },
     shuffle_psv: {
         group: "refine",
+        screen: "data",
         name: "desktop.toolNames.shufflePsvName",
         description: "desktop.toolNames.shufflePsvDescription",
         stopHint: "desktop.toolNames.shufflePsvStopHint",
@@ -202,6 +284,7 @@ const TOOLS: Record<string, ToolEntry> = {
     },
     split_psv: {
         group: "refine",
+        screen: "data",
         name: "desktop.toolNames.splitPsvName",
         description: "desktop.toolNames.splitPsvDescription",
         stopHint: "desktop.toolNames.splitPsvStopHint",
@@ -214,6 +297,7 @@ const TOOLS: Record<string, ToolEntry> = {
     },
     merge_psv: {
         group: "refine",
+        screen: "data",
         name: "desktop.toolNames.mergePsvName",
         description: "desktop.toolNames.mergePsvDescription",
         stopHint: "desktop.toolNames.mergePsvStopHint",
@@ -221,11 +305,13 @@ const TOOLS: Record<string, ToolEntry> = {
             input: "desktop.toolArgs.inputFilesLabel",
             input_dir: "desktop.toolArgs.inputDirLabel",
             pattern: "desktop.toolArgs.inputPatternLabel",
+            recursive: "desktop.toolArgs.recursiveLabel",
             output: "desktop.toolArgs.outputFileLabel",
         },
     },
     filter_teacher_data: {
         group: "refine",
+        screen: "data",
         name: "desktop.toolNames.filterTeacherDataName",
         description: "desktop.toolNames.filterTeacherDataDescription",
         stopHint: "desktop.toolNames.filterTeacherDataStopHint",
@@ -234,11 +320,15 @@ const TOOLS: Record<string, ToolEntry> = {
             output: "desktop.toolArgs.outputFileLabel",
             filter_in_check: "desktop.toolArgs.filterInCheckLabel",
             score_abs_max: "desktop.toolArgs.scoreAbsMaxLabel",
+            score_clip: "desktop.toolArgs.scoreClipLabel",
             ply_min: "desktop.toolArgs.plyMinLabel",
+            stats: "desktop.toolArgs.statsLabel",
+            stats_only: "desktop.toolArgs.statsOnlyLabel",
         },
     },
     psv_dedup: {
         group: "refine",
+        screen: "data",
         name: "desktop.toolNames.psvDedupName",
         description: "desktop.toolNames.psvDedupDescription",
         stopHint: "desktop.toolNames.psvDedupStopHint",
@@ -249,9 +339,11 @@ const TOOLS: Record<string, ToolEntry> = {
             output: "desktop.toolArgs.outputFileLabel",
             max_positions: "desktop.toolArgs.maxPositionsLabel",
         },
+        defaultWords: { max_positions: "desktop.toolsForm.allRecordsWord" },
     },
     preprocess_psv: {
         group: "refine",
+        screen: "data",
         name: "desktop.toolNames.preprocessPsvName",
         description: "desktop.toolNames.preprocessPsvDescription",
         stopHint: "desktop.toolNames.preprocessPsvStopHint",
@@ -259,12 +351,31 @@ const TOOLS: Record<string, ToolEntry> = {
             input: "desktop.toolArgs.inputFileLabel",
             output: "desktop.toolArgs.outputFileLabel",
             nnue: "desktop.toolArgs.nnueLabel",
+            rescore: "desktop.toolArgs.rescoreAfterLabel",
+            skip_in_check: "desktop.toolArgs.skipInCheckLabel",
             threads: "desktop.toolArgs.threadsLabel",
+            ls_bucket_mode: "desktop.toolArgs.bucketModeLabel",
+            ls_progress_buckets: "desktop.toolArgs.progressBucketsLabel",
+            ls_progress_coeff: "desktop.toolArgs.progressCoeffLabel",
         },
     },
 };
 
 export const TOOL_ORDER: readonly string[] = Object.keys(TOOLS);
+
+/** 文言の表が鍵に使っている引数の id (ラベル・親の引数・既定の言葉・書式の説明)。 */
+export function catalogArgIds(toolName: string): string[] {
+    const entry = TOOLS[toolName];
+    if (!entry) return [];
+    return [
+        ...new Set([
+            ...Object.keys(entry.args),
+            ...Object.entries(entry.shownWith ?? {}).flat(),
+            ...Object.keys(entry.defaultWords ?? {}),
+            ...Object.keys(entry.hints ?? {}),
+        ]),
+    ];
+}
 
 export const TOOL_GROUPS: readonly { group: ToolGroup; label: SimpleMessageId }[] = [
     { group: "compare", label: "desktop.toolsHome.compareGroupLabel" },
@@ -277,8 +388,18 @@ export function toolGroup(toolName: string): ToolGroup {
     return TOOLS[toolName]?.group ?? "other";
 }
 
-export function hasDedicatedScreen(toolName: string): boolean {
-    return TOOLS[toolName]?.dedicated === true;
+/** 専用の画面とは別に、汎用のフォームの入口も出すツールか。 */
+export function hasGenericEntry(toolName: string): boolean {
+    return TOOLS[toolName]?.screen === "match";
+}
+
+/** 欄の下に出す書式の説明。表に無ければ、引数定義の例をそのまま使う。 */
+export function argHint(toolName: string, arg: ArgSpec): string | null {
+    const id = TOOLS[toolName]?.hints?.[arg.id];
+    if (id) return t(id);
+    return arg.ui.format_hint
+        ? t("desktop.toolsForm.formatHintMessage", { example: arg.ui.format_hint })
+        : null;
 }
 
 /** 目的の言葉。表に無いツール (外部の置き場のもの) は CLI の名前で出す。 */
@@ -361,7 +482,8 @@ const ARG_UNITS: Record<string, SimpleMessageId> = {
 };
 
 export function argUnitLabel(unit: string | null): string | null {
-    if (!unit) return null;
+    // 評価値は単位を添えずに数だけで読ませる。
+    if (!unit || unit === "cp") return null;
     const id = ARG_UNITS[unit];
     return id ? t(id) : unit;
 }

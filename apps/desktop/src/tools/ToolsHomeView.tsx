@@ -15,7 +15,7 @@ import { JobRow } from "./JobRow";
 import { isActiveKind, type JobFilter, jobKind, matchesFilter, sortJobs } from "./jobState";
 import { PlainDialog } from "./PlainDialog";
 import {
-    hasDedicatedScreen,
+    hasGenericEntry,
     TOOL_GROUPS,
     type ToolGroup,
     toolDisplayName,
@@ -58,7 +58,7 @@ function StartList({
         // 専用の画面を持つツールは、引数を全部並べたフォームもここから開ける。
         generic:
             group === "other"
-                ? tools.filter((tool) => tool.available && hasDedicatedScreen(tool.name))
+                ? tools.filter((tool) => tool.available && hasGenericEntry(tool.name))
                 : [],
     })).filter((entry) => entry.tools.length + entry.generic.length > 0);
     return (
