@@ -493,6 +493,11 @@ export function HandPiecesDisplay({
                                         piece: PIECE_LABELS[piece],
                                         count,
                                     })}
+                                    aria-pressed={
+                                        canSelect && !isEditMode && onHandSelect
+                                            ? selected
+                                            : undefined
+                                    }
                                     onPointerDown={(e) => {
                                         if (canDrag && onPiecePointerDown) {
                                             // タッチ時のテキスト選択・長押しメニューを防止
