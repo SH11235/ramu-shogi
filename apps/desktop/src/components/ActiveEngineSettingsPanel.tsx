@@ -5,10 +5,10 @@ import type {
     OptionValue,
 } from "@shogi/engine-tauri";
 import { t } from "@shogi/i18n";
-import { Button } from "@shogi/ui/components/button";
-import { DialogClose } from "@shogi/ui/components/dialog";
 import { engineErrorText } from "@shogi/ui/components/engineOperationMessage";
-import { Sheet, SheetContent, SheetTitle } from "@shogi/ui/components/sheet";
+import { Button } from "@shogi/ui/primitives/button";
+import { DialogClose } from "@shogi/ui/primitives/dialog";
+import { Sheet, SheetContent, SheetTitle } from "@shogi/ui/primitives/sheet";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 import { UsiOptionForm } from "./UsiOptionForm";

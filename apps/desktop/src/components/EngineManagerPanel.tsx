@@ -6,6 +6,7 @@ import type {
     PreviewSessionStatus,
 } from "@shogi/engine-tauri";
 import { t } from "@shogi/i18n";
+import { engineErrorText } from "@shogi/ui/components/engineOperationMessage";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -15,10 +16,9 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-} from "@shogi/ui/components/alert-dialog";
-import { Button } from "@shogi/ui/components/button";
-import { engineErrorText } from "@shogi/ui/components/engineOperationMessage";
-import { Input } from "@shogi/ui/components/input";
+} from "@shogi/ui/primitives/alert-dialog";
+import { Button } from "@shogi/ui/primitives/button";
+import { Input } from "@shogi/ui/primitives/input";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
