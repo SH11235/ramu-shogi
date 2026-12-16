@@ -1,4 +1,10 @@
-import type { KifuTree, StudyDocument, StudyHighlight, StudyHighlightKind } from "@shogi/app-core";
+import type {
+    KifuTree,
+    Player,
+    StudyDocument,
+    StudyHighlight,
+    StudyHighlightKind,
+} from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
@@ -23,6 +29,7 @@ export interface StudyReviewItem {
     /** 表示中の手順での位置（グラフの横軸と同じ）。 */
     ply: number;
     moveLabel: string;
+    mover: Player | null;
     kind: StudyHighlightKind | null;
     /** 1 手前の局面の最善手。指した手と同じとき・未解析のときは null。 */
     bestLabel: string | null;
@@ -63,16 +70,31 @@ export function buildStudyReviewItems({
         const stored = Object.hasOwn(doc.tree.nodes, highlight.nodeId)
             ? doc.tree.nodes[highlight.nodeId]
             : undefined;
+        const node = tree.nodes.get(highlight.nodeId);
+        const mover =
+            node && node.usiMove !== null && node.parentId !== null
+                ? tree.nodes.get(node.parentId)?.positionAfter?.turn
+                : null;
         items.push({
             nodeId: highlight.nodeId,
             ply,
             moveLabel: studyMoveLabel(tree, highlight.nodeId),
+            mover: mover === "sente" || mover === "gote" ? mover : null,
             kind: highlight.kind,
             bestLabel,
             comment: stored?.comment ?? "",
         });
     }
     return items.sort((a, b) => a.ply - b.ply);
+}
+
+function spokenReviewMove({ mover, moveLabel }: StudyReviewItem): string | null {
+    // 手番と記号が一致する表記だけを読み替え、それ以外はそのまま読む。
+    const prefix = mover === "sente" ? /^[☗▲]/u : mover === "gote" ? /^[☖△]/u : null;
+    const move = prefix?.test(moveLabel) ? moveLabel.slice(1).trimStart() : "";
+    if (!move) return null;
+    const side = t(mover === "sente" ? "common.senteLabel" : "common.goteLabel");
+    return `${side} ${move}`;
 }
 
 /** グラフの下に出す、見直す手の一覧。押すとその局面へ移る。 */
@@ -110,6 +132,7 @@ export function StudyReviewList({
                 <ol className="flex flex-col">
                     {items.map((item) => {
                         const isCurrent = item.nodeId === currentNodeId;
+                        const spokenMove = spokenReviewMove(item);
                         return (
                             <li key={item.nodeId}>
                                 <button
@@ -138,9 +161,15 @@ export function StudyReviewList({
                                     <span className="shrink-0 tabular-nums text-wafuu-sumi-light">
                                         {item.ply}
                                     </span>
-                                    <span className="shrink-0 text-wafuu-sumi">
+                                    <span
+                                        className="shrink-0 text-wafuu-sumi"
+                                        aria-hidden={spokenMove !== null ? true : undefined}
+                                    >
                                         {item.moveLabel}
                                     </span>
+                                    {spokenMove !== null && (
+                                        <span className="sr-only">{spokenMove}</span>
+                                    )}
                                     <span className="ml-auto min-w-0 truncate text-xs text-wafuu-sumi-light">
                                         {item.bestLabel !== null
                                             ? t("study.reviewList.bestMoveLabel", {
