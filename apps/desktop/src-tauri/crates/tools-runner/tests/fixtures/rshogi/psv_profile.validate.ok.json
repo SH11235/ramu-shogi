@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "ok": true,
+  "errors": [],
+  "warnings": [],
+  "deferred_checks": [
+    {
+      "code": "psv_content",
+      "message": "局面と game_result の正しさは、読みながら確かめます (不正な record があれば失敗します)"
+    }
+  ],
+  "plan": {
+    "inputs": [
+      {
+        "path": "/work/job/bigvalid.psv",
+        "bytes": 3840000,
+        "records": 96000
+      }
+    ],
+    "inputs_truncated": false,
+    "outputs": [
+      {
+        "path": "/work/job/p.json",
+        "kind": "file",
+        "exists": false,
+        "on_existing": "overwrite"
+      }
+    ],
+    "temp_dirs": [],
+    "estimated_memory_bytes": 48234552,
+    "estimated_output_bytes": null,
+    "estimated_temp_bytes": null
+  }
+}

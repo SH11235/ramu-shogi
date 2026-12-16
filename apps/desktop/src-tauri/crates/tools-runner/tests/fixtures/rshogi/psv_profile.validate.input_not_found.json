@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "ok": false,
+  "errors": [
+    {
+      "code": "input_not_found",
+      "args": [
+        "inputs"
+      ],
+      "message": "Failed to profile /work/job/none.psv: Failed to stat /work/job/none.psv: No such file or directory (os error 2)"
+    }
+  ],
+  "warnings": [],
+  "deferred_checks": [
+    {
+      "code": "psv_content",
+      "message": "局面と game_result の正しさは、読みながら確かめます (不正な record があれば失敗します)"
+    }
+  ],
+  "plan": {
+    "inputs": [
+      {
+        "path": "/work/job/bigvalid.psv",
+        "bytes": 3840000,
+        "records": 96000
+      },
+      {
+        "path": "/work/job/none.psv",
+        "bytes": null,
+        "records": null
+      }
+    ],
+    "inputs_truncated": false,
+    "outputs": [],
+    "temp_dirs": [],
+    "estimated_memory_bytes": 48234552,
+    "estimated_output_bytes": null,
+    "estimated_temp_bytes": null
+  }
+}

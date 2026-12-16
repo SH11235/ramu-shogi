@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "seq": 3,
+  "tool": "split_psv",
+  "pid": 2452926,
+  "state": "finished",
+  "outcome": "completed",
+  "error": null,
+  "phase": {
+    "id": "split",
+    "label": "分割",
+    "index": 1,
+    "count": 1
+  },
+  "progress": {
+    "completed": 300000,
+    "total": 300000,
+    "skipped": 0,
+    "unit": "records",
+    "rate": 8712364.256282674,
+    "eta_secs": 0
+  },
+  "current": "/work/job/parts/t_002.bin",
+  "message": null,
+  "metrics": {},
+  "artifacts": [
+    {
+      "role": "output",
+      "path": "/work/job/parts/t",
+      "complete": true
+    }
+  ],
+  "resumable": false,
+  "updated_at": "2026-12-16T10:31:34Z"
+}

@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "ok": true,
+  "errors": [],
+  "warnings": [],
+  "deferred_checks": [],
+  "plan": {
+    "inputs": [
+      {
+        "path": "/work/job/big.psv",
+        "bytes": 12000000,
+        "records": 300000
+      }
+    ],
+    "inputs_truncated": false,
+    "outputs": [
+      {
+        "path": "/work/job/parts/t",
+        "kind": "prefix",
+        "exists": false,
+        "on_existing": "overwrite"
+      }
+    ],
+    "temp_dirs": [],
+    "estimated_memory_bytes": 20777216,
+    "estimated_output_bytes": 12000000,
+    "estimated_temp_bytes": null
+  }
+}

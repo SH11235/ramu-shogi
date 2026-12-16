@@ -254,7 +254,10 @@ mod tests {
 
     fn plan() -> Value {
         json!({
-            "inputs": [{ "path": "/i", "bytes": 1, "records": null }],
+            "inputs": [
+                { "path": "/i", "bytes": 1, "records": null },
+                { "path": "/j", "bytes": null, "records": null },
+            ],
             "inputs_truncated": false,
             "outputs": [{ "path": "/o", "kind": "file", "exists": true, "on_existing": "overwrite" }],
             "temp_dirs": ["/t"],
@@ -437,6 +440,7 @@ mod tests {
             available: false,
             reason: Some(reason.to_owned()),
             values: None,
+            unlocks: false,
         };
         export(
             &mut out,
@@ -448,8 +452,23 @@ mod tests {
                         available: true,
                         reason: None,
                         values: Some(request().values),
+                        unlocks: false,
                     },
                     rerun: refuse("tool_missing"),
+                },
+                RestartPlan {
+                    resume: RestartOption {
+                        available: true,
+                        reason: None,
+                        values: Some(request().values),
+                        unlocks: true,
+                    },
+                    rerun: RestartOption {
+                        available: true,
+                        reason: None,
+                        values: Some(request().values),
+                        unlocks: false,
+                    },
                 },
                 RestartPlan {
                     resume: refuse("not_supported"),

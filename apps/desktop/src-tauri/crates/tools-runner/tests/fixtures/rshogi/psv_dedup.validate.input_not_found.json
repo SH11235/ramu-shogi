@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "ok": false,
+  "errors": [
+    {
+      "code": "input_not_found",
+      "args": [
+        "input_dir",
+        "pattern"
+      ],
+      "message": "入力ファイルが見つかりません"
+    }
+  ],
+  "warnings": [],
+  "deferred_checks": [],
+  "plan": {
+    "inputs": [],
+    "inputs_truncated": false,
+    "outputs": [
+      {
+        "path": "/work/job/o.psv",
+        "kind": "file",
+        "exists": false,
+        "on_existing": "overwrite"
+      }
+    ],
+    "temp_dirs": [],
+    "estimated_memory_bytes": null,
+    "estimated_output_bytes": null,
+    "estimated_temp_bytes": null
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "ok": false,
+  "errors": [
+    {
+      "code": "input_not_found",
+      "args": [
+        "files"
+      ],
+      "message": "集計する JSONL ファイルが 0 件です"
+    }
+  ],
+  "warnings": [],
+  "deferred_checks": [
+    {
+      "code": "log_content",
+      "message": "ログの中身 (壊れた行・未完了のペア・SPRT のラベルとパラメータ) は、読みながら確かめます"
+    }
+  ],
+  "plan": {
+    "inputs": [],
+    "inputs_truncated": false,
+    "outputs": [],
+    "temp_dirs": [],
+    "estimated_memory_bytes": null,
+    "estimated_output_bytes": null,
+    "estimated_temp_bytes": null
+  }
+}

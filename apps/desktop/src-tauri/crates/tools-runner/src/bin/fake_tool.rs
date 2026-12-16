@@ -38,6 +38,18 @@ struct Args {
     validate_hang: bool,
     /// 標準出力と標準エラーを握ったままの子を残す。
     hold_pipes_child: bool,
+    /// 動いている間も、状態ファイルで続きから再開できると知らせる。
+    resumable: bool,
+    force_unlock: bool,
+}
+
+/// `out_dir` の中に置く、gensfen の出力先の lock の代役。強制停止で残る。
+const LOCK_NAME: &str = ".fake.lock";
+
+fn lock_path(args: &Args) -> Option<PathBuf> {
+    args.out_dir
+        .as_ref()
+        .map(|dir| Path::new(dir).join(LOCK_NAME))
 }
 
 fn tool_name() -> String {
@@ -97,6 +109,8 @@ fn parse(raw: &[String]) -> Result<Args, String> {
             "--validate-plan" => args.validate_plan = Some(value()?),
             "--validate-hang" => args.validate_hang = true,
             "--hold-pipes-child" => args.hold_pipes_child = true,
+            "--resumable" => args.resumable = true,
+            "--force-unlock" => args.force_unlock = true,
             _ => return Err(format!("unexpected argument {token}")),
         }
     }
@@ -120,6 +134,11 @@ fn arg(id: &str, kind: &str, role: &str, gui: &str) -> Value {
             "section": if gui == "internal" { "job" } else { "basic" }, "dangers": [], "gui": gui,
         },
     })
+}
+
+fn removes_lock(mut arg: Value) -> Value {
+    arg["ui"]["dangers"] = json!(["removes_lock"]);
+    arg
 }
 
 fn describe() -> Value {
@@ -146,6 +165,8 @@ fn describe() -> Value {
                 arg("hold_file", "string", "plain", "allowed"),
                 arg("validate_plan", "string", "plain", "allowed"),
                 arg("resume", "flag", "plain", "allowed"),
+                arg("resumable", "flag", "plain", "allowed"),
+                removes_lock(arg("force_unlock", "flag", "plain", "blocked")),
                 arg("input", "path", "input_file", "allowed"),
                 arg("out", "path", "output_file", "allowed"),
                 arg("out_dir", "path", "output_dir", "allowed"),
@@ -180,6 +201,12 @@ fn validate(parsed: Result<Args, String>) -> ExitCode {
                         "message": format!("{input} does not exist"),
                     })),
                 }
+            }
+            if !args.force_unlock && lock_path(args).is_some_and(|lock| lock.exists()) {
+                errors.push(json!({
+                    "code": "output_conflict", "args": ["out_dir"],
+                    "message": "out-dir is locked by another process",
+                }));
             }
             let shape = args.validate_plan.as_deref();
             let outputs: Vec<Value> = args
@@ -258,6 +285,7 @@ struct Status {
     path: Option<PathBuf>,
     seq: u64,
     out: Option<String>,
+    resumable: bool,
 }
 
 impl Status {
@@ -279,7 +307,7 @@ impl Status {
                 "eta_secs": null,
             },
             "current": null, "message": null, "metrics": {}, "artifacts": artifacts,
-            "resumable": outcome == Some("stopped"), "updated_at": now_rfc3339(),
+            "resumable": self.resumable || outcome == Some("stopped"), "updated_at": now_rfc3339(),
         });
         let _ = write_replace(path, status.to_string().as_bytes(), false);
     }
@@ -325,8 +353,30 @@ fn run(args: Args) -> ExitCode {
         path: args.status_file.clone().filter(|_| !args.no_status),
         seq: 0,
         out: args.out.clone(),
+        resumable: args.resumable,
     };
     status.write("starting", None, None, 0);
+    let lock = lock_path(&args);
+    if let Some(lock) = &lock {
+        let _ = std::fs::create_dir_all(lock.parent().unwrap());
+        if args.force_unlock {
+            let _ = std::fs::remove_file(lock);
+        }
+        let created = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(lock);
+        if created.is_err() {
+            status.write("finished", Some("failed"), Some("out-dir is locked"), 0);
+            eprintln!("error: out-dir is locked");
+            return ExitCode::from(1);
+        }
+    }
+    let unlock = || {
+        if let Some(lock) = &lock {
+            let _ = std::fs::remove_file(lock);
+        }
+    };
     println!("fake tool started");
     eprintln!("fake tool stderr");
     let mut child = if args.spawn_child {
@@ -366,6 +416,7 @@ fn run(args: Args) -> ExitCode {
         let _ = child.kill();
         let _ = child.wait();
     }
+    unlock();
     if args.fail && !stopped {
         status.write("finished", Some("failed"), Some("failed on purpose"), 50);
         eprintln!("error: failed on purpose");
