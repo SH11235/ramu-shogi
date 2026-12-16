@@ -5,9 +5,7 @@ import type {
     GameRecordVisibility,
 } from "@shogi/api-contract";
 import { formatDateTime, type SimpleMessageId, t } from "@shogi/i18n";
-import type { KifEnding } from "@shogi/ui";
-import { formatKifEnding } from "@shogi/ui/components/shogi-match/utils/kifEnding";
-import { parseGameRecordDate } from "@shogi/ui/components/shogi-match/utils/kifFormat";
+import { formatKifEnding, type KifEnding, parseGameRecordDate } from "@shogi/ui/record/metadata";
 
 /** 公開設定の表示名（API の値をそのまま見せない）。 */
 export const VISIBILITY_LABELS: Record<GameRecordVisibility, SimpleMessageId> = {
