@@ -1,6 +1,6 @@
 import type { GetGameResponse } from "@shogi/api-contract";
 import { STUDY_LIMITS, type StudyDocument, type StudyMeta, type StudyOp } from "@shogi/app-core";
-import { type SimpleMessageId, t, tRich } from "@shogi/i18n";
+import { t, tRich } from "@shogi/i18n";
 import {
     createStudyApiClient,
     isStudyAnalysisOp,
@@ -23,6 +23,7 @@ import {
 } from "@shogi/ui";
 import { gameRecordStudyEndingMeta } from "@shogi/ui/components/study-workspace/studyEntry";
 import {
+    describeStudyOpError,
     studyApiErrorText,
     studyErrorText,
 } from "@shogi/ui/components/study-workspace/studyErrorText";
@@ -88,31 +89,6 @@ type LoadState =
 
 /** ログイン状態。`error` は、確認そのものができなかった（backend に届かない、など）。 */
 type SessionState = "loading" | "error" | "known";
-
-/** 上限の名前（保存層・サーバーが返す `limit`）ごとの、その場で分かる文言。 */
-const LIMIT_MESSAGE: Record<string, SimpleMessageId> = {
-    commentBytes: "studiesPage.detail.commentTooLongError",
-    nodesPerStudy: "studiesPage.detail.nodeLimitError",
-    lineLength: "studiesPage.detail.moveLimitError",
-    layersPerStudy: "studiesPage.detail.analysisSettingsLimitError",
-    titleLength: "studiesPage.detail.titleLimitError",
-    treeBytes: "studiesPage.detail.recordTooLargeError",
-    aliasesPerLayer: "studiesPage.detail.modelSettingsLimitError",
-    layerResultsBytes: "studiesPage.detail.analysisResultsLimitError",
-};
-
-/** 変更を保存できなかった理由を、利用者向けの文言にする。 */
-function describeOpError(error: unknown): string {
-    const fields = error !== null && typeof error === "object" ? error : {};
-    const limit = "limit" in fields ? fields.limit : undefined;
-    if (typeof limit === "string" && Object.hasOwn(LIMIT_MESSAGE, limit)) {
-        return t(LIMIT_MESSAGE[limit]);
-    }
-    if ("code" in fields && fields.code === "not_found") {
-        return t("studiesPage.detail.savePermissionError");
-    }
-    return t("studiesPage.detail.saveError", { detail: studyErrorText(error) });
-}
 
 /** コメントとして保存できる長さか（長すぎる下書きは、短くするまで保存されない）。 */
 const fitsCommentLimit = (text: string): boolean =>
@@ -670,7 +646,7 @@ export default function StudyPage(): ReactElement {
                 console.error("[study] 変更を保存できませんでした", error);
                 setNotice((previous) => ({
                     id: (previous?.id ?? 0) + 1,
-                    text: describeOpError(error),
+                    text: describeStudyOpError(error, "web"),
                     type: "error",
                 }));
                 // 画面に先に反映していた分を取り消す（保存されている内容に戻す）。

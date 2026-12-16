@@ -1,5 +1,6 @@
 import {
     STUDY_API_RATE_LIMITED,
+    STUDY_LIMITS,
     type StudyErrorIssue,
     type StudyStorageOperation,
     studyErrorIssue,
@@ -52,6 +53,47 @@ export function studyErrorText(error: unknown, fallback?: string): string {
     if (described !== undefined) return described;
     if (error instanceof Error) return error.message;
     return fallback ?? String(error);
+}
+
+/** 保存先によって異なる、上限の案内。 */
+const WEB_LIMIT_MESSAGE: Record<string, SimpleMessageId> = {
+    commentBytes: "studiesPage.detail.commentTooLongError",
+    nodesPerStudy: "studiesPage.detail.nodeLimitError",
+    lineLength: "studiesPage.detail.moveLimitError",
+    layersPerStudy: "studiesPage.detail.analysisSettingsLimitError",
+    titleLength: "studiesPage.detail.titleLimitError",
+    treeBytes: "studiesPage.detail.recordTooLargeError",
+    aliasesPerLayer: "studiesPage.detail.modelSettingsLimitError",
+    layerResultsBytes: "studiesPage.detail.analysisResultsLimitError",
+};
+
+const DESKTOP_LIMIT_MESSAGE: Record<string, SimpleMessageId> = {
+    commentBytes: "desktop.study.limit.commentBytes",
+    nodesPerStudy: "desktop.study.limit.nodesPerStudy",
+    lineLength: "desktop.study.limit.lineLength",
+    titleLength: "desktop.study.limit.titleLength",
+    treeBytes: "desktop.study.limit.treeBytes",
+    layerResultsBytes: "desktop.study.limit.layerResultsBytes",
+};
+
+/** 変更を保存できなかった理由を、画面ごとの既存の案内で伝える。 */
+export function describeStudyOpError(error: unknown, surface: "web" | "desktop"): string {
+    const fields = error !== null && typeof error === "object" ? error : {};
+    const limit = "limit" in fields ? fields.limit : undefined;
+    if (surface === "desktop" && limit === "layersPerStudy") {
+        return t("desktop.study.limit.layersPerStudy", { count: STUDY_LIMITS.layersPerStudy });
+    }
+    const limitMessage = surface === "web" ? WEB_LIMIT_MESSAGE : DESKTOP_LIMIT_MESSAGE;
+    if (typeof limit === "string" && Object.hasOwn(limitMessage, limit)) {
+        return t(limitMessage[limit]);
+    }
+    if (surface === "web" && "code" in fields && fields.code === "not_found") {
+        return t("studiesPage.detail.savePermissionError");
+    }
+    const detail = studyErrorText(error);
+    return surface === "web"
+        ? t("studiesPage.detail.saveError", { detail })
+        : t("desktop.study.saveError", { detail });
 }
 
 /**

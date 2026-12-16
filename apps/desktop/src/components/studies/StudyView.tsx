@@ -1,4 +1,4 @@
-import { type SimpleMessageId, t } from "@shogi/i18n";
+import { t } from "@shogi/i18n";
 /**
  * 研究ノートの画面（Desktop）。
  *
@@ -7,7 +7,7 @@ import { type SimpleMessageId, t } from "@shogi/i18n";
  * （持ち主の確認、編集の停止、書きかけのコメントの退避）を除いたもの。
  */
 
-import { STUDY_LIMITS, type StudyDocument, type StudyOp } from "@shogi/app-core";
+import type { StudyDocument, StudyOp } from "@shogi/app-core";
 import { getLegalMoves } from "@shogi/engine-tauri";
 import type { StoredStudy, StudySync } from "@shogi/study-client";
 import type {
@@ -23,6 +23,7 @@ import {
     createStudyFromKifuSource,
 } from "@shogi/ui/components/study-workspace/studyEntry";
 import {
+    describeStudyOpError,
     studyApiErrorText,
     studyErrorText,
 } from "@shogi/ui/components/study-workspace/studyErrorText";
@@ -68,28 +69,6 @@ const builtinEngine = {
     version: import.meta.env.VITE_RSHOGI_CORE_VERSION?.trim() || null,
     appVersion: import.meta.env.VITE_APP_VERSION?.trim() || "0.0.0",
 };
-
-/** 上限の名前（保存層が返す `limit`）ごとの、その場で分かる文言。 */
-const LIMIT_MESSAGE: Record<string, SimpleMessageId> = {
-    commentBytes: "desktop.study.limit.commentBytes",
-    nodesPerStudy: "desktop.study.limit.nodesPerStudy",
-    lineLength: "desktop.study.limit.lineLength",
-    titleLength: "desktop.study.limit.titleLength",
-    treeBytes: "desktop.study.limit.treeBytes",
-    layerResultsBytes: "desktop.study.limit.layerResultsBytes",
-};
-
-function describeOpError(error: unknown): string {
-    const fields = error !== null && typeof error === "object" ? error : {};
-    const limit = "limit" in fields ? fields.limit : undefined;
-    if (limit === "layersPerStudy") {
-        return t("desktop.study.limit.layersPerStudy", { count: STUDY_LIMITS.layersPerStudy });
-    }
-    if (typeof limit === "string" && Object.hasOwn(LIMIT_MESSAGE, limit)) {
-        return t(LIMIT_MESSAGE[limit]);
-    }
-    return t("desktop.study.saveError", { detail: studyErrorText(error) });
-}
 
 export function StudyView(props: Props): ReactElement {
     return <OpenStudyView key={props.studyId} {...props} />;
@@ -258,7 +237,7 @@ function OpenStudyView({
                 console.error("[study] 変更を保存できませんでした", error);
                 setNotice((previous) => ({
                     id: (previous?.id ?? 0) + 1,
-                    text: describeOpError(error),
+                    text: describeStudyOpError(error, "desktop"),
                     type: "error",
                 }));
                 // 画面に先に反映していた分を取り消す（保存されている内容に戻す）。
