@@ -25,7 +25,7 @@ use crate::files::{
 use crate::joblog::{LogChunk, LogCursor, LogStream, log_size, read_log, rotated_path};
 use crate::judge::{JobSnapshot, JobState, snapshot};
 use crate::launch::spawn_detached;
-use crate::lock::{self, LockProbe};
+use crate::lock;
 use crate::paths::{Target, available_bytes, is_within, normalize};
 use crate::process;
 use crate::time::{monotonic_ms, now_rfc3339};
@@ -634,6 +634,26 @@ impl ToolsHost {
         Ok(conflicts)
     }
 
+    /// 書く先のうち、画面が渡したパスのどれにも由来せず、検証のときの作業ディレクトリの下にあるもの。
+    /// ツールが出力先の既定値を作業ディレクトリから決めたときに現れる。実行のときは作業ディレクトリが
+    /// 違うので、検証した場所とは別の場所に書くことになる。
+    fn write_from_working_directory(&self, plan: &Plan, given: &[String]) -> Option<String> {
+        let cwd = normalize(&self.tools_dir());
+        let given: Vec<PathBuf> = given
+            .iter()
+            .map(Path::new)
+            .filter(|path| path.is_absolute())
+            .map(normalize)
+            .collect();
+        plan.writes()
+            .into_iter()
+            .find(|(_, target)| {
+                is_within(&target.path, &cwd)
+                    && !given.iter().any(|path| is_within(&target.path, path))
+            })
+            .map(|(path, _)| path)
+    }
+
     /// 書く先のうち、アプリのデータ置き場の中に入るもの。
     fn write_inside_app_data(&self, plan: &Plan) -> Option<String> {
         let data = Target {
@@ -782,6 +802,13 @@ impl ToolsHost {
         {
             return Err(not_confirmed(output));
         }
+        if let Some(path) = self.write_from_working_directory(&plan, &built.paths) {
+            return Err(ToolsError::with_detail(
+                Code::OutputNotSpecified,
+                "An output location must be given explicitly",
+                path,
+            ));
+        }
         if let Some(path) = self.write_inside_app_data(&plan) {
             return Err(ToolsError::with_detail(
                 Code::OutputInAppData,
@@ -924,23 +951,23 @@ impl ToolsHost {
 
     /// 評価関数や出力先を使っているかもしれないジョブ。安全の判断に使うので、一覧を読めないときと、
     /// 記録を読めないジョブに動いている runner がいるとき (何を使っているか分からない) は失敗を返す。
-    /// 記録を読めず runner もいないジョブは、何も使っていないので数えない。
+    /// 記録を読めず、動いているものも無いと確かめられたジョブは、何も使っていないので数えない。
     pub fn active_jobs(&self) -> Result<Vec<(JobSnapshot, Request)>, ToolsError> {
         let mut active = Vec::new();
         for (name, mut job) in self.scan()? {
             match job.request.take() {
                 Some(request) if job.state.is_active() => active.push((job, request)),
                 Some(_) => {}
-                None => {
-                    let dir = self.jobs_dir().join(&name);
-                    if matches!(lock::probe(&dir), LockProbe::Held) {
-                        return Err(ToolsError::with_detail(
-                            Code::JobRecordUnreadable,
-                            "A running job's record is unreadable",
-                            name,
-                        ));
-                    }
+                // runner がいる・ツールだけ残っている・lock を確かめられない、のどれかなら、何を使って
+                // いるか分からないジョブが動いているかもしれない。
+                None if job.state.is_active() => {
+                    return Err(ToolsError::with_detail(
+                        Code::JobRecordUnreadable,
+                        "A running job's record is unreadable",
+                        name,
+                    ));
                 }
+                None => {}
             }
         }
         Ok(active)
@@ -1096,6 +1123,16 @@ impl ToolsHost {
     }
 
     pub fn stop_job(&self, job_id: &str, mode: StopMode) -> Result<(), ToolsError> {
+        self.stop_job_within(job_id, mode, CONTROL_LOCK_WAIT)
+    }
+
+    /// `lock_wait` は、ほかの窓が同じジョブの停止の指示を書いている間、順番を待つ上限。
+    pub fn stop_job_within(
+        &self,
+        job_id: &str,
+        mode: StopMode,
+        lock_wait: Duration,
+    ) -> Result<(), ToolsError> {
         let (dir, job, _) = self.job_snapshot(job_id)?;
         let failed =
             |reason: String| ToolsError::with_detail(Code::StopFailed, "Failed to stop", reason);
@@ -1122,7 +1159,7 @@ impl ToolsHost {
             JobState::Launching | JobState::Running | JobState::Stopping | JobState::Unknown => {
                 // 読んでから書くまでを 1 つずつにする。入れ違いに書くと、強制停止の後から届いた
                 // 穏やかな停止が上書きして、強制停止が消える。
-                let _lock = lock::acquire_within(&dir.join(CONTROL_LOCK_FILE), CONTROL_LOCK_WAIT)
+                let _lock = lock::acquire_within(&dir.join(CONTROL_LOCK_FILE), lock_wait)
                     .map_err(|error| failed(error.to_string()))?;
                 let current: Option<Control> = read_json(&dir.join(CONTROL_FILE));
                 if current.is_some_and(|control| control.stop >= mode) {
@@ -1293,12 +1330,22 @@ impl ToolsHost {
         if request.values.get("sprt") == Some(&Value::Bool(true)) {
             argv.push("--sprt".to_owned());
         }
-        argv.extend(["--".to_owned(), run_dir.path]);
         let failed = |error: String| MatchSummary {
             analysis: Value::Null,
             partial: false,
             error: Some(error),
         };
+        // 記録した出力先が、後から別の場所への symlink やファイルに置き換わっていたら、別の対局の
+        // 結果をこのジョブのものとして読むことになる。
+        let still_the_directory = Path::new(&run_dir.path)
+            .symlink_metadata()
+            .is_ok_and(|meta| meta.is_dir());
+        if !still_the_directory {
+            return Ok(failed(
+                "the output directory is missing or was replaced".to_owned(),
+            ));
+        }
+        argv.extend(["--".to_owned(), run_dir.path]);
         let captured = match run_captured(
             &tool.program,
             &argv,

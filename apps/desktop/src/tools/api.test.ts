@@ -77,6 +77,7 @@ describe("tools api", () => {
             overwriteNotConfirmed: true,
             outputConflict: true,
             outputInAppData: true,
+            outputNotSpecified: true,
             nnueNotFound: true,
             runnerUnavailable: true,
             jobNotFound: true,

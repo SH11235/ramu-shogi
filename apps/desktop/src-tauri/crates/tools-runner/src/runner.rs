@@ -82,7 +82,7 @@ fn update_state(
         .update(change)
 }
 
-fn acquire_lock(job_dir: &Path) -> Result<Option<File>, String> {
+pub fn acquire_lock(job_dir: &Path) -> Result<Option<File>, String> {
     // 状態を確かめる側が一瞬だけ lock を握るので、その間に当たっても起動をあきらめない。
     for attempt in 0..LOCK_ATTEMPTS {
         match lock::acquire(job_dir) {
@@ -103,8 +103,11 @@ fn pump(mut pipe: impl Read + Send + 'static, mut log: RotatingLog) -> Receiver<
         let mut buffer = vec![0u8; 64 * 1024];
         loop {
             match pipe.read(&mut buffer) {
-                Ok(0) | Err(_) => break,
+                Ok(0) => break,
                 Ok(read) => log.write(&buffer[..read]),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                // 終わりまで読めなかったときは完了を知らせず、待つ側に欠けを気付かせる。
+                Err(_) => return,
             }
         }
         let _ = done.send(());
@@ -347,13 +350,46 @@ fn open_log(
     )
 }
 
+/// runner が落ちた後、終わらせられなかった子孫を記録に残す。結果がまだ無ければ、失敗として書く。
+pub fn record_leftover(job_dir: &Path, pids: &[u32]) {
+    let path = job_dir.join(RESULT_FILE);
+    let pids = pids.iter().copied().filter(|&pid| pid != 0);
+    let result = match read_json::<JobResult>(&path) {
+        Some(mut result) => {
+            result.leftover_processes.extend(pids);
+            result
+        }
+        None => JobResult {
+            schema: SCHEMA,
+            outcome: "failed".to_owned(),
+            exit_code: None,
+            signal: None,
+            tool_outcome: None,
+            error: Some(
+                "The runner stopped unexpectedly and some of its processes could not be ended"
+                    .to_owned(),
+            ),
+            leftover_processes: pids.collect(),
+            artifacts: Vec::new(),
+            resumable: false,
+            started_at: None,
+            finished_at: now_rfc3339(),
+        },
+    };
+    let _ = write_json_replace(&path, &result, true);
+}
+
 /// 呼んだスレッドが runner の寿命になる (Linux ではこのスレッドが終わるとツールも終わる)。
 pub fn run_job(job_dir: &Path, options: &RunnerOptions) -> RunExit {
-    let lock = match acquire_lock(job_dir) {
-        Ok(Some(lock)) => lock,
-        Ok(None) => return RunExit::LockUnavailable,
-        Err(error) => return RunExit::Failed(error),
-    };
+    match acquire_lock(job_dir) {
+        Ok(Some(lock)) => run_job_locked(job_dir, options, lock),
+        Ok(None) => RunExit::LockUnavailable,
+        Err(error) => RunExit::Failed(error),
+    }
+}
+
+/// `lock` は、このジョブの `runner.lock` を握ったファイル。
+pub fn run_job_locked(job_dir: &Path, options: &RunnerOptions, lock: File) -> RunExit {
     if job_dir.join(RESULT_FILE).exists() {
         return RunExit::Failed("the job already has a result".to_owned());
     }

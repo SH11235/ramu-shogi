@@ -8,8 +8,23 @@ use std::time::{Duration, Instant};
 const SETTLE: Duration = Duration::from_secs(2);
 const SETTLE_POLL: Duration = Duration::from_millis(50);
 
-/// ツールとその子孫が引き継ぐ環境変数。親をたどれなくなった子孫を、この値で見分ける。
-pub const MARKER_ENV: &str = "RAMU_TOOLS_JOB_MARKER";
+#[cfg(all(unix, not(target_os = "linux")))]
+const MARKER_ENV: &str = "RAMU_TOOLS_JOB_MARKER";
+
+/// 子孫として見つけたプロセス。終わらせる直前に、開始時刻で同じものかを確かめ直す。
+#[cfg(unix)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Proc {
+    pid: u32,
+    start_id: String,
+}
+
+#[cfg(unix)]
+fn kill_procs(procs: &[Proc]) {
+    for process in procs {
+        let _ = kill_verified(process.pid, &process.start_id);
+    }
+}
 
 /// プロセスの開始時刻を OS の単位のまま文字列にしたもの。生きていなければ `None`。
 pub fn start_id(pid: u32) -> Option<String> {
@@ -29,19 +44,6 @@ pub fn kill_verified(pid: u32, expected_start_id: &str) -> io::Result<bool> {
         return Ok(false);
     }
     imp::kill_verified(pid, expected_start_id)
-}
-
-/// 子孫として見つけたプロセス。終わらせる直前に、開始時刻で同じものかを確かめ直す。
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Proc {
-    pid: u32,
-    start_id: String,
-}
-
-fn kill_procs(procs: &[Proc]) {
-    for process in procs {
-        let _ = kill_verified(process.pid, &process.start_id);
-    }
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -88,7 +90,8 @@ impl Supervisor {
         killed
     }
 
-    /// ツールが終わった後に残った子孫を、`grace` なら少し待ってから終わらせる。
+    /// ツールが終わった後に残った子孫を、`grace` なら少し待ってから終わらせる。終わらせる相手は、
+    /// OS ごとの手段で自分の子孫と確かめられたものだけ。確かめられないものは残して `pids` に書く。
     pub fn reap_leftovers(&mut self, grace: bool) -> Leftovers {
         let mut scan_error = None;
         let mut remaining = |inner: &mut imp::Supervisor| match inner.descendants() {
@@ -103,16 +106,11 @@ impl Supervisor {
         }
         if !remaining(&mut self.inner).is_empty() {
             wait_until(SETTLE, || {
-                let found = remaining(&mut self.inner);
-                kill_procs(&found);
                 self.inner.kill_descendants();
-                found.is_empty()
+                remaining(&mut self.inner).is_empty()
             });
         }
-        let pids = remaining(&mut self.inner)
-            .into_iter()
-            .map(|process| process.pid)
-            .collect();
+        let pids = remaining(&mut self.inner);
         Leftovers { pids, scan_error }
     }
 }
@@ -139,10 +137,23 @@ impl ProcessGroup {
     }
 }
 
-/// runner が落ちた後の後始末役。標準入力 (runner だけが書き口を持つパイプ) が閉じるまで待ち、
-/// `marker` を環境変数に持つプロセスを終わらせる。対応しない OS では何もしない。
-pub fn run_watchdog(marker: &str) {
-    imp::run_watchdog(marker);
+/// runner を自分の子として起動し、それが終わった後 (落ちたときも) に残った子孫を終わらせてから戻る。
+/// `lock` は runner に引き継ぎ、戻るまで握り続ける (子孫が残っている間、ジョブを「動いている」に保つ)。
+/// 上限まで待っても終わらせられなかった子孫があれば、lock を放す前に `on_leftover` をその PID で呼ぶ。
+/// runner の終了コードを返す (合図で終わったら `None`)。
+#[cfg(target_os = "linux")]
+pub fn run_under_keeper(
+    runner: &mut Command,
+    lock: std::fs::File,
+    on_leftover: impl FnOnce(&[u32]),
+) -> io::Result<Option<i32>> {
+    imp::run_under_keeper(runner, lock, on_leftover)
+}
+
+/// `run_under_keeper` から引き継いだ lock を受け取る。
+#[cfg(target_os = "linux")]
+pub fn inherited_lock(fd: i32) -> io::Result<std::fs::File> {
+    imp::inherited_lock(fd)
 }
 
 fn wait_until(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
@@ -158,7 +169,7 @@ fn wait_until(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
     }
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "linux")))]
 fn new_marker() -> String {
     let nanos = std::time::UNIX_EPOCH
         .elapsed()
@@ -215,16 +226,16 @@ mod unix_group {
 mod imp {
     use std::collections::HashMap;
     use std::fs;
-    use std::io::{self, Read};
+    use std::fs::File;
+    use std::io;
+    use std::os::fd::{AsRawFd, FromRawFd};
     use std::os::unix::process::CommandExt;
-    use std::process::{Child, ChildStdin, Command, Stdio};
+    use std::process::{Child, Command};
     use std::time::{Duration, Instant};
 
-    use super::{MARKER_ENV, Proc};
+    use super::Proc;
 
     pub use super::unix_group::Group;
-
-    const WATCHDOG_SWEEP: Duration = Duration::from_secs(5);
 
     struct Stat {
         ppid: u32,
@@ -358,30 +369,88 @@ mod imp {
         kill_if(pid, || start_id(pid).as_deref() == Some(expected_start_id))
     }
 
-    fn has_marker(pid: u32, needle: &[u8]) -> bool {
-        fs::read(format!("/proc/{pid}/environ")).is_ok_and(|environ| {
-            environ
-                .split(|&byte| byte == 0)
-                .any(|variable| variable == needle)
-        })
+    const KEEPER_REAP_LIMIT: Duration = Duration::from_secs(10);
+
+    fn set_subreaper() -> io::Result<()> {
+        // SAFETY: 引数は整数だけで、メモリには触れない。
+        if unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
     }
 
-    pub fn run_watchdog(marker: &str) {
-        let mut sink = Vec::new();
-        let _ = io::stdin().lock().read_to_end(&mut sink);
-        let needle = format!("{MARKER_ENV}={marker}").into_bytes();
-        let me = std::process::id();
-        let deadline = Instant::now() + WATCHDOG_SWEEP;
-        loop {
-            let mut found = false;
-            for pid in pids().unwrap_or_default() {
-                if pid != me && has_marker(pid, &needle) {
-                    found = true;
-                    let _ = kill_if(pid, || has_marker(pid, &needle));
+    /// runner が落ちると、その子孫は一番近い上位の subreaper (ここ) の子になる。自分の子は終了を
+    /// 受け取るまで PID が使い回されないので、「子を全部終わらせて受け取る」を子がいなくなるまで
+    /// 繰り返せば、無関係なプロセスに触れずに子孫を残さず終わらせられる。
+    pub fn run_under_keeper(
+        runner: &mut Command,
+        lock: File,
+        on_leftover: impl FnOnce(&[u32]),
+    ) -> io::Result<Option<i32>> {
+        set_subreaper()?;
+        let fd = lock.as_raw_fd();
+        runner.arg("--held-lock").arg(fd.to_string());
+        // SAFETY: fork の後に呼ぶのは async-signal-safe な fcntl だけ。
+        unsafe {
+            runner.pre_exec(move || {
+                // 握った lock を runner にだけ引き継ぐ (close-on-exec を外す)。
+                if libc::fcntl(fd, libc::F_SETFD, 0) == -1 {
+                    return Err(io::Error::last_os_error());
                 }
+                Ok(())
+            });
+        }
+        let status = runner.spawn()?.wait()?;
+        let leftover = reap_children(Instant::now() + KEEPER_REAP_LIMIT);
+        if !leftover.is_empty() {
+            on_leftover(&leftover);
+        }
+        drop(lock);
+        Ok(status.code())
+    }
+
+    pub fn inherited_lock(fd: i32) -> io::Result<File> {
+        // ツールやその子に lock を引き継がせない。
+        // SAFETY: 引数は整数だけで、メモリには触れない。
+        if unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) } == -1 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: 起動した側が渡した、開いたままの fd。ほかに持ち主はいない。
+        Ok(unsafe { File::from_raw_fd(fd) })
+    }
+
+    /// 上限まで繰り返しても残った子の PID を返す (全部終わらせられたら空)。
+    fn reap_children(deadline: Instant) -> Vec<u32> {
+        let me = std::process::id();
+        loop {
+            let children: Vec<u32> = pids()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|&pid| read_stat(pid).is_some_and(|stat| stat.ppid == me && !stat.zombie))
+                .collect();
+            for &pid in &children {
+                // SAFETY: 引数は整数だけ。相手は終了をまだ受け取っていない自分の子。
+                unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
             }
-            if !found || Instant::now() >= deadline {
+            loop {
+                // SAFETY: 終了済みの自分の子を回収するだけで、状態の受け取り先は null。
+                let reaped = unsafe { libc::waitpid(-1, std::ptr::null_mut(), libc::WNOHANG) };
+                if reaped > 0 {
+                    continue;
+                }
+                // 子が 1 つも無いときだけ、子孫が残っていないと言える。
+                if reaped == -1 && io::Error::last_os_error().raw_os_error() == Some(libc::ECHILD) {
+                    return Vec::new();
+                }
                 break;
+            }
+            if Instant::now() >= deadline {
+                // 子がいるのに一覧を読めなかったときも、残ったことだけは伝える (PID は 0)。
+                return if children.is_empty() {
+                    vec![0]
+                } else {
+                    children
+                };
             }
             std::thread::sleep(super::SETTLE_POLL);
         }
@@ -389,50 +458,16 @@ mod imp {
 
     pub struct Supervisor {
         tool_pid: Option<u32>,
-        marker: String,
-        watchdog: Child,
-        /// 閉じると (runner が落ちたときも) 後始末役が動き出す。
-        _watchdog_trigger: Option<ChildStdin>,
     }
 
     impl Supervisor {
         pub fn new() -> io::Result<Self> {
-            // SAFETY: 引数は整数だけで、メモリには触れない。
-            if unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } != 0 {
-                return Err(io::Error::last_os_error());
-            }
-            let marker = super::new_marker();
-            // 「親が死んだら終わる」はツール本体にしか効かず、ツールが起動した子 (USI エンジン) は
-            // runner が落ちると init に引き取られて残る。それを終わらせる役を、runner の外に置く。
-            let mut command = Command::new(std::env::current_exe()?);
-            command
-                .args(["--watchdog", &marker])
-                .stdin(Stdio::piped())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null());
-            // SAFETY: fork の後に呼ぶのは async-signal-safe な setsid だけ。
-            unsafe {
-                command.pre_exec(|| {
-                    // runner のまとまりに送られた合図で、一緒に終わらないようにする。
-                    if libc::setsid() == -1 {
-                        return Err(io::Error::last_os_error());
-                    }
-                    Ok(())
-                });
-            }
-            let mut watchdog = command.spawn()?;
-            let trigger = watchdog.stdin.take();
-            Ok(Self {
-                tool_pid: None,
-                marker,
-                watchdog,
-                _watchdog_trigger: trigger,
-            })
+            set_subreaper()?;
+            Ok(Self { tool_pid: None })
         }
 
         pub fn spawn(&mut self, command: &mut Command) -> io::Result<Child> {
             let runner = std::process::id();
-            command.env(MARKER_ENV, &self.marker);
             // SAFETY: fork の後に呼ぶのは async-signal-safe な prctl・getppid・_exit だけ。
             unsafe {
                 command.pre_exec(move || {
@@ -455,17 +490,17 @@ mod imp {
 
         pub fn tool_exited(&mut self) {}
 
-        /// 自分にぶら下がったプロセスのうち、ツール本体・後始末役・終了済みのものを除いたもの。
-        pub fn descendants(&mut self) -> io::Result<Vec<Proc>> {
+        /// 自分にぶら下がったプロセスのうち、ツール本体と終了済みのものを除いたもの。親と開始時刻は
+        /// `stat` の同じ 1 回の読みから取る。
+        fn found(&mut self) -> io::Result<Vec<Proc>> {
             let mut children: HashMap<u32, Vec<(u32, String)>> = HashMap::new();
             let mut zombies = Vec::new();
             let me = std::process::id();
-            let own = [self.tool_pid, Some(self.watchdog.id())];
             for pid in pids()? {
                 let Some(stat) = read_stat(pid) else { continue };
                 match id_of(&stat) {
                     Some(id) => children.entry(stat.ppid).or_default().push((pid, id)),
-                    None if stat.ppid == me && !own.contains(&Some(pid)) => zombies.push(pid),
+                    None if stat.ppid == me && Some(pid) != self.tool_pid => zombies.push(pid),
                     None => {}
                 }
             }
@@ -477,9 +512,6 @@ mod imp {
             let mut queue = vec![me];
             while let Some(parent) = queue.pop() {
                 for (pid, id) in children.get(&parent).map(Vec::as_slice).unwrap_or_default() {
-                    if parent == me && *pid == self.watchdog.id() {
-                        continue;
-                    }
                     if parent != me || Some(*pid) != self.tool_pid {
                         found.push(Proc {
                             pid: *pid,
@@ -493,17 +525,14 @@ mod imp {
             Ok(found)
         }
 
+        pub fn descendants(&mut self) -> io::Result<Vec<u32>> {
+            Ok(self.found()?.iter().map(|process| process.pid).collect())
+        }
+
         pub fn kill_descendants(&mut self) {
-            if let Ok(found) = self.descendants() {
+            if let Ok(found) = self.found() {
                 super::kill_procs(&found);
             }
-        }
-    }
-
-    impl Drop for Supervisor {
-        fn drop(&mut self) {
-            self._watchdog_trigger = None;
-            let _ = self.watchdog.wait();
         }
     }
 
@@ -534,7 +563,8 @@ mod imp {
     pub use super::unix_group::Group;
 
     pub fn kill_verified(pid: u32, expected_start_id: &str) -> io::Result<bool> {
-        // プロセスを指し続けるハンドルがこの OS には無いので、確かめた直後に PID で終わらせる。
+        // プロセスを指し続けるハンドルがこの OS には無いので、確かめた直後に PID で終わらせる。確認と
+        // 終了の間に相手が終わり、その PID が別のプロセスに使い回される隙は残る。
         if start_id(pid).as_deref() != Some(expected_start_id) {
             return Ok(false);
         }
@@ -547,8 +577,6 @@ mod imp {
             error => Err(error),
         }
     }
-
-    pub fn run_watchdog(_marker: &str) {}
 
     #[cfg(target_os = "macos")]
     fn bsd_info(pid: u32) -> Option<libc::proc_bsdinfo> {
@@ -568,12 +596,17 @@ mod imp {
         (written == size).then_some(info)
     }
 
+    /// 終了済みなら `None`。
     #[cfg(target_os = "macos")]
-    pub fn start_id(pid: u32) -> Option<String> {
+    fn id_of(info: &libc::proc_bsdinfo) -> Option<String> {
         const ZOMBIE: u32 = 5;
-        let info = bsd_info(pid)?;
         (info.pbi_status != ZOMBIE)
             .then(|| format!("{}.{:06}", info.pbi_start_tvsec, info.pbi_start_tvusec))
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn start_id(pid: u32) -> Option<String> {
+        id_of(&bsd_info(pid)?)
     }
 
     #[cfg(target_os = "macos")]
@@ -607,70 +640,57 @@ mod imp {
 
     const MARKER_SCAN_INTERVAL: std::time::Duration = std::time::Duration::from_millis(500);
 
-    /// 環境変数に目印を持つ、自分以外のプロセス。親が先に終わって木からたどれなくなった子孫も、
-    /// 引き継いだ環境変数で見つけられる。
+    /// `pid` の環境変数に目印があれば、その開始時刻を返す。環境変数を読む前と後で開始時刻が同じ
+    /// ときだけ認めるので、読んでいる間に PID が別のプロセスへ使い回されても取り違えない。
     #[cfg(target_os = "macos")]
-    fn marked(marker: &str) -> Vec<u32> {
-        let needle = format!("\0{MARKER_ENV}={marker}\0").into_bytes();
-        let me = std::process::id();
-        let mut buffer = vec![0u8; 1024 * 1024];
-        parents()
-            .into_keys()
-            .filter(|&pid| pid != me)
-            .filter(|&pid| {
-                let mut name = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid as libc::c_int];
-                let mut size = buffer.len();
-                // SAFETY: 書き込み先は `buffer` で、`size` はその大きさ。書かれた大きさが `size` に返る。
-                let ok = unsafe {
-                    libc::sysctl(
-                        name.as_mut_ptr(),
-                        name.len() as libc::c_uint,
-                        buffer.as_mut_ptr().cast(),
-                        &mut size,
-                        std::ptr::null_mut(),
-                        0,
-                    )
-                } == 0;
-                ok && buffer[..size.min(buffer.len())]
-                    .windows(needle.len())
-                    .any(|window| window == needle.as_slice())
-            })
-            .collect()
+    fn marked_start_id(pid: u32, needle: &[u8], buffer: &mut [u8]) -> Option<String> {
+        let before = start_id(pid)?;
+        let mut name = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid as libc::c_int];
+        let mut size = buffer.len();
+        // SAFETY: 書き込み先は `buffer` で、`size` はその大きさ。書かれた大きさが `size` に返る。
+        let ok = unsafe {
+            libc::sysctl(
+                name.as_mut_ptr(),
+                name.len() as libc::c_uint,
+                buffer.as_mut_ptr().cast(),
+                &mut size,
+                std::ptr::null_mut(),
+                0,
+            )
+        } == 0;
+        let marked = ok
+            && buffer[..size.min(buffer.len())]
+                .windows(needle.len())
+                .any(|window| window == needle);
+        (marked && start_id(pid).as_deref() == Some(before.as_str())).then_some(before)
     }
 
     #[cfg(not(target_os = "macos"))]
-    fn marked(_marker: &str) -> Vec<u32> {
-        Vec::new()
-    }
-
-    /// 子の親と開始時刻。親が `parent` でない・終了済みなら `None`。
-    #[cfg(target_os = "macos")]
-    fn child_of(pid: u32, parent: u32) -> Option<String> {
-        let info = bsd_info(pid)?;
-        (info.pbi_ppid == parent).then(|| start_id(pid)).flatten()
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    fn child_of(_pid: u32, _parent: u32) -> Option<String> {
+    fn marked_start_id(_pid: u32, _needle: &[u8], _buffer: &mut [u8]) -> Option<String> {
         None
     }
 
-    /// 親が終わった子孫は後から探せないので、見つけた子孫を開始時刻と一緒に覚えておく。
+    /// ツールが起動した子孫を、開始時刻と一緒に覚える。子孫と認めるのは、ツールから引き継いだ目印の
+    /// 環境変数を持つプロセスだけ。親子の関係だけでは認めない (PID が使い回されると、無関係な
+    /// プロセスの子をたどってしまう)。目印を消して起動された子孫は見つけられず、残る。
     pub struct Supervisor {
         /// 終了を受け取るまでは、この PID が他のプロセスに使い回されることは無い。
         tool_pid: Option<u32>,
         known: HashMap<u32, String>,
+        needle: Vec<u8>,
         marker: String,
-        marker_scanned: Option<std::time::Instant>,
+        scanned: Option<std::time::Instant>,
     }
 
     impl Supervisor {
         pub fn new() -> io::Result<Self> {
+            let marker = super::new_marker();
             Ok(Self {
                 tool_pid: None,
                 known: HashMap::new(),
-                marker: super::new_marker(),
-                marker_scanned: None,
+                needle: format!("\0{MARKER_ENV}={marker}\0").into_bytes(),
+                marker,
+                scanned: None,
             })
         }
 
@@ -684,63 +704,34 @@ mod imp {
             self.tool_pid = None;
         }
 
-        fn scan_marked(&mut self) {
+        /// 全部のプロセスの環境変数を読むのは重いので、間を空ける。
+        pub fn observe(&mut self) {
             if self
-                .marker_scanned
+                .scanned
                 .is_some_and(|at| at.elapsed() < MARKER_SCAN_INTERVAL)
             {
                 return;
             }
-            self.marker_scanned = Some(std::time::Instant::now());
-            for pid in marked(&self.marker) {
-                if Some(pid) != self.tool_pid
+            self.scan();
+        }
+
+        fn scan(&mut self) {
+            self.scanned = Some(std::time::Instant::now());
+            let me = std::process::id();
+            let mut buffer = vec![0u8; 1024 * 1024];
+            for pid in parents().into_keys() {
+                if pid != me
+                    && Some(pid) != self.tool_pid
                     && !self.known.contains_key(&pid)
-                    && let Some(id) = start_id(pid)
+                    && let Some(id) = marked_start_id(pid, &self.needle, &mut buffer)
                 {
                     self.known.insert(pid, id);
                 }
             }
         }
 
-        fn still_known(&self, pid: u32) -> bool {
-            Some(pid) == self.tool_pid
-                || self
-                    .known
-                    .get(&pid)
-                    .is_some_and(|id| start_id(pid).as_deref() == Some(id.as_str()))
-        }
-
-        pub fn observe(&mut self) {
-            let parents = parents();
-            let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
-            for (&pid, &parent) in &parents {
-                children.entry(parent).or_default().push(pid);
-            }
-            // 覚えた PID が別のプロセスに使い回されていたら、その子を子孫に数えない。一覧を取った後に
-            // 確かめるので、ここで残ったものは一覧の時点でも同じプロセスだった。
-            self.known
-                .retain(|&pid, id| start_id(pid).as_deref() == Some(id.as_str()));
-            let mut queue: Vec<u32> = self.tool_pid.into_iter().collect();
-            queue.extend(self.known.keys().copied());
-            while let Some(parent) = queue.pop() {
-                for &pid in children.get(&parent).map(Vec::as_slice).unwrap_or_default() {
-                    if Some(pid) == self.tool_pid || self.known.contains_key(&pid) {
-                        continue;
-                    }
-                    // 子を読んだ後にも親が同じプロセスなら、読んだ子は確かにその親の子。
-                    if let Some(id) = child_of(pid, parent)
-                        && self.still_known(parent)
-                    {
-                        self.known.insert(pid, id);
-                        queue.push(pid);
-                    }
-                }
-            }
-        }
-
-        pub fn descendants(&mut self) -> io::Result<Vec<Proc>> {
-            self.observe();
-            self.scan_marked();
+        fn found(&mut self) -> Vec<Proc> {
+            self.scan();
             self.known
                 .retain(|&pid, id| start_id(pid).as_deref() == Some(id.as_str()));
             let mut found: Vec<Proc> = self
@@ -752,13 +743,15 @@ mod imp {
                 })
                 .collect();
             found.sort_unstable_by_key(|process| process.pid);
-            Ok(found)
+            found
+        }
+
+        pub fn descendants(&mut self) -> io::Result<Vec<u32>> {
+            Ok(self.found().iter().map(|process| process.pid).collect())
         }
 
         pub fn kill_descendants(&mut self) {
-            if let Ok(found) = self.descendants() {
-                super::kill_procs(&found);
-            }
+            super::kill_procs(&self.found());
         }
     }
 }
@@ -785,8 +778,6 @@ mod imp {
         OpenThread, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, ResumeThread,
         THREAD_SUSPEND_RESUME, TerminateProcess,
     };
-
-    use super::Proc;
 
     const STILL_ACTIVE: u32 = 259;
 
@@ -855,8 +846,6 @@ mod imp {
             Err(io::Error::last_os_error())
         }
     }
-
-    pub fn run_watchdog(_marker: &str) {}
 
     fn resume_threads(pid: u32) -> io::Result<()> {
         // SAFETY: 引数は整数だけ。失敗は INVALID_HANDLE_VALUE で返る。
@@ -967,7 +956,9 @@ mod imp {
             unsafe { TerminateJobObject(self.job.0, 1) };
         }
 
-        fn members(&self) -> io::Result<Vec<Proc>> {
+        /// 今 Job にいるプロセス。報告のためだけに使い、終わらせる操作は Job のハンドルに対してだけ行う
+        /// (一覧の PID は、読んだ後に別のプロセスへ使い回され得る)。
+        fn members(&self) -> io::Result<Vec<u32>> {
             const CAPACITY: usize = 4096;
             let header = std::mem::offset_of!(JOBOBJECT_BASIC_PROCESS_ID_LIST, ProcessIdList);
             let words = header.div_ceil(std::mem::size_of::<usize>()) + CAPACITY;
@@ -994,17 +985,12 @@ mod imp {
                     count,
                 )
             };
-            let mut found: Vec<Proc> = pids
+            let mut found: Vec<u32> = pids
                 .iter()
-                .filter_map(|&pid| {
-                    let pid = pid as u32;
-                    Some(Proc {
-                        pid,
-                        start_id: start_id(pid)?,
-                    })
-                })
+                .map(|&pid| pid as u32)
+                .filter(|&pid| start_id(pid).is_some())
                 .collect();
-            found.sort_unstable_by_key(|process| process.pid);
+            found.sort_unstable();
             Ok(found)
         }
     }
@@ -1038,7 +1024,7 @@ mod imp {
 
         pub fn tool_exited(&mut self) {}
 
-        pub fn descendants(&mut self) -> io::Result<Vec<Proc>> {
+        pub fn descendants(&mut self) -> io::Result<Vec<u32>> {
             self.group.members()
         }
 

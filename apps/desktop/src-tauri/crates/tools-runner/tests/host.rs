@@ -554,6 +554,11 @@ fn start_is_refused_until_every_check_passes() {
             "{relative}"
         );
     }
+    assert_eq!(
+        sandbox.start_error(json!({ "default_out": true })),
+        Code::OutputNotSpecified,
+        "an output the tool derived from the working directory"
+    );
     for shape in ["null", "broken"] {
         assert_eq!(
             sandbox.start_error(json!({ "out": sandbox.work("new.psv"), "validate_plan": shape })),
@@ -967,6 +972,19 @@ fn match_summary_reads_a_match_jobs_output_with_the_summary_tool() {
     assert_eq!(failed.error.as_deref(), Some("no games to summarize"));
 
     assert_eq!(sandbox.host.list_jobs(10, None).jobs.len(), 1);
+    fs::remove_dir_all(&run_dir).unwrap();
+    fs::write(&run_dir, "not a directory").unwrap();
+    let replaced = summary(&job_id).unwrap();
+    assert_eq!(replaced.analysis, Value::Null);
+    assert!(replaced.error.unwrap().contains("was replaced"));
+    #[cfg(unix)]
+    {
+        fs::remove_file(&run_dir).unwrap();
+        let elsewhere = sandbox.root.join("work").join("another-match");
+        fs::create_dir_all(&elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &run_dir).unwrap();
+        assert!(summary(&job_id).unwrap().error.is_some());
+    }
     let other = start(&mut sandbox, TOOL, json!({ "seconds": "0.1" }));
     assert_eq!(
         sandbox
@@ -1020,6 +1038,67 @@ fn job_left_without_a_runner_takes_only_a_forced_stop_of_the_same_process() {
     forced.unwrap();
     assert!(!exit.success());
     assert_eq!(sandbox.state(&job_id), JobState::Interrupted);
+}
+
+#[test]
+fn tool_that_outlived_a_forced_stop_keeps_the_job_active_and_can_be_stopped_again() {
+    let mut sandbox = Sandbox::new("stuck");
+    sandbox.host = ToolsHost::new(
+        sandbox.root.join("data"),
+        Some(sandbox.root.join("resources")),
+    )
+    .with_runner_override(Some(PathBuf::from(FAKE_TOOL)));
+    let out = sandbox.work("stuck.psv");
+    let job_id = sandbox.start(json!({ "out": out, "seconds": "0.1" }));
+    let mut tool = std::process::Command::new(FAKE_TOOL)
+        .arg("--child-sleep=600")
+        .spawn()
+        .unwrap();
+    let start_id = wait_for("the start time", || process::start_id(tool.id()));
+    let now = ramu_tools_runner::time::now_rfc3339();
+    let job_dir = sandbox.host.job_dir(&job_id).unwrap();
+    let state = RunnerState {
+        schema: 1,
+        phase: RunnerPhase::Stopping,
+        runner_pid: 1,
+        tool_pid: Some(tool.id()),
+        tool_started_at: Some(now.clone()),
+        tool_start_id: Some(start_id),
+        started_at: now.clone(),
+        updated_at: now.clone(),
+        stop: Some(StopMode::Force),
+        log_generations: Default::default(),
+    };
+    write_json_replace(&job_dir.join(STATE_FILE), &state, false).unwrap();
+    let result = json!({
+        "schema": 1, "outcome": "killed", "exit_code": null, "signal": null,
+        "tool_outcome": null, "error": "The tool did not exit after the forced stop",
+        "leftover_processes": [tool.id()], "artifacts": [], "resumable": false,
+        "started_at": now, "finished_at": now,
+    });
+    fs::write(job_dir.join("result.json"), result.to_string()).unwrap();
+
+    let state_while_alive = sandbox.state(&job_id);
+    let conflict = sandbox.start_error(json!({ "out": out, "seconds": "0.1" }));
+    let unreadable = {
+        let request = fs::read(job_dir.join("request.json")).unwrap();
+        fs::write(job_dir.join("request.json"), "{ not json").unwrap();
+        let refused = sandbox.start_error(json!({ "seconds": "0.1" }));
+        fs::write(job_dir.join("request.json"), request).unwrap();
+        refused
+    };
+    let forced = sandbox.host.stop_job(&job_id, StopMode::Force);
+    wait_for("the tool to exit", || tool.try_wait().unwrap());
+
+    assert_eq!(state_while_alive, JobState::Orphaned);
+    assert_eq!(conflict, Code::OutputConflict);
+    assert_eq!(
+        unreadable,
+        Code::JobRecordUnreadable,
+        "a tool is alive but what it uses cannot be read"
+    );
+    forced.unwrap();
+    assert_eq!(sandbox.state(&job_id), JobState::Finished);
 }
 
 fn wait_gone(recorded: &Path) {

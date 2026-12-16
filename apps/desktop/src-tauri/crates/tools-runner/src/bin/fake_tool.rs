@@ -26,6 +26,8 @@ struct Args {
     input: Option<String>,
     out: Option<String>,
     out_dir: Option<String>,
+    /// 出力先を作業ディレクトリから決める (出力先を省くと既定の場所に書くツールの代役)。
+    default_out: bool,
     engines: Vec<String>,
     echo: Vec<String>,
     child_sleep: Option<f64>,
@@ -88,6 +90,7 @@ fn parse(raw: &[String]) -> Result<Args, String> {
             "--out" => args.out = Some(value()?),
             "--out-dir" => args.out_dir = Some(value()?),
             "--sprt" => {}
+            "--default-out" => args.default_out = true,
             "--engine" => args.engines.push(value()?),
             "--child-sleep" => args.child_sleep = Some(number(value()?)?),
             "--hold-file" => args.hold_file = Some(value()?.into()),
@@ -147,6 +150,7 @@ fn describe() -> Value {
                 arg("out", "path", "output_file", "allowed"),
                 arg("out_dir", "path", "output_dir", "allowed"),
                 arg("sprt", "flag", "plain", "allowed"),
+                arg("default_out", "flag", "plain", "allowed"),
                 arg("engine", "path", "engine_executable", "allowed"),
                 arg("validate_only", "flag", "plain", "internal"),
                 arg("job_status_file", "path", "plain", "internal"),
@@ -199,6 +203,14 @@ fn validate(parsed: Result<Args, String>) -> ExitCode {
                     "on_existing": "refuse",
                 })
             }));
+            if args.default_out
+                && let Ok(cwd) = std::env::current_dir()
+            {
+                outputs.push(json!({
+                    "path": cwd.join("runs").join("default"), "kind": "dir", "exists": false,
+                    "on_existing": "refuse",
+                }));
+            }
             let truncated = shape == Some("truncated");
             if truncated {
                 inputs.clear();

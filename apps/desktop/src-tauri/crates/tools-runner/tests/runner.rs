@@ -415,13 +415,20 @@ fn killed_runner_leaves_neither_the_tool_nor_its_detached_child() {
         ],
     );
     let runner = job.start_runner(&[]);
-    let tool = tool_of(&job.wait_running());
+    let state = job.wait_running();
+    let tool = tool_of(&state);
     let child = job.child();
-    job.children[runner].kill().unwrap();
+    // Linux では、起動したプロセスは見張りの親で、ジョブを動かす本体はその子。本体を落とす。
+    let runner_start_id = process::start_id(state.runner_pid).unwrap();
+    assert!(process::kill_verified(state.runner_pid, &runner_start_id).unwrap());
     job.children[runner].wait().unwrap();
 
     // ツールと子孫を道連れにできる OS では中断、できない OS ではツールだけが残る。
-    if cfg!(any(target_os = "linux", windows)) {
+    if cfg!(target_os = "linux") {
+        // 見張りの親は、子孫を全部終わらせてから lock を放して終わる。待たずに確かめる。
+        assert!(!process::is_alive_with(tool.0, &tool.1));
+        assert!(!process::is_alive_with(child.0, &child.1));
+    } else if cfg!(windows) {
         wait_gone(&tool);
         wait_gone(&child);
     } else {
@@ -432,6 +439,30 @@ fn killed_runner_leaves_neither_the_tool_nor_its_detached_child() {
     }
     assert_eq!(job.judged(), JobState::Interrupted);
     assert!(!job.path(RESULT_FILE).exists());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn job_goes_on_when_only_the_keeper_above_the_runner_is_killed() {
+    let mut job = Job::new("keeper-killed", &["--seconds=0.1", "--hold-file={hold}"]);
+    let runner = job.start_runner(&[]);
+    let state = job.wait_running();
+    assert_ne!(state.runner_pid, job.children[runner].id());
+    job.tracked.push((
+        state.runner_pid,
+        process::start_id(state.runner_pid).unwrap(),
+    ));
+    job.children[runner].kill().unwrap();
+    job.children[runner].wait().unwrap();
+    assert_eq!(
+        job.judged(),
+        JobState::Running,
+        "the runner still holds the lock"
+    );
+
+    job.release();
+    assert_eq!(job.wait_result().outcome, "completed");
+    job.final_state();
 }
 
 #[test]
@@ -482,6 +513,19 @@ fn tool_is_not_started_when_the_runner_state_cannot_be_recorded() {
             .starts_with("Failed to record the runner state")
     );
     assert!(!job.path(STATUS_FILE).exists() && !job.path("stdout.log").exists());
+}
+
+#[test]
+fn processes_left_after_the_runner_died_are_recorded() {
+    let job = Job::new("left-behind", &[]);
+    ramu_tools_runner::runner::record_leftover(&job.dir, &[41, 0, 42]);
+    let result = job.wait_result();
+    assert_eq!(result.outcome, "failed");
+    assert_eq!(result.leftover_processes, [41, 42]);
+    assert!(result.error.is_some());
+
+    ramu_tools_runner::runner::record_leftover(&job.dir, &[43]);
+    assert_eq!(job.wait_result().leftover_processes, [41, 42, 43]);
 }
 
 struct CannotKill;
