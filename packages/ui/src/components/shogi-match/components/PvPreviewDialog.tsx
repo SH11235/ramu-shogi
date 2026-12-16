@@ -100,10 +100,11 @@ export function PvPreviewDialog({
     const [previewIndex, setPreviewIndex] = useState(0);
     const opener = useRef<HTMLElement | null>(null);
     const [pvList, setPvList] = useState<HTMLDivElement | null>(null);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: 見ている手が変わるたびに送り直す
     useEffect(() => {
         if (!pvList) return;
-        const current = pvList.querySelector<HTMLElement>('[aria-current="true"]');
+        // 開始局面には読み筋の手がないので、選択を探さず先頭に戻す。
+        const current =
+            previewIndex === 0 ? null : pvList.querySelector<HTMLElement>('[aria-current="true"]');
         if (current) current.scrollIntoView({ block: "nearest", inline: "nearest" });
         else pvList.scrollLeft = 0;
     }, [pvList, previewIndex]);
