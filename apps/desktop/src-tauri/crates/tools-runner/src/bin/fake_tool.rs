@@ -383,7 +383,7 @@ fn summarize(raw: &[String]) -> ExitCode {
     let invalid = run_dir.join("partial").exists();
     println!(
         "{}",
-        json!([{ "args": raw, "extra": { "invalid": invalid } }])
+        json!({ "args": raw, "extra": { "invalid": invalid } })
     );
     ExitCode::SUCCESS
 }

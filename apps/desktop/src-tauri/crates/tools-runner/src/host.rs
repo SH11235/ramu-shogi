@@ -1321,12 +1321,7 @@ impl ToolsHost {
             Ok(analysis) if captured.status.is_some() && !analysis.is_null() => analysis,
             _ => return Ok(failed(reason())),
         };
-        let invalid =
-            |entry: &Value| entry.pointer("/extra/invalid").and_then(Value::as_bool) == Some(true);
-        let partial = match &analysis {
-            Value::Array(entries) => entries.iter().any(invalid),
-            entry => invalid(entry),
-        };
+        let partial = analysis.pointer("/extra/invalid").and_then(Value::as_bool) == Some(true);
         Ok(MatchSummary {
             analysis,
             partial,

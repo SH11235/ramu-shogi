@@ -9,7 +9,10 @@ use ramu_tools_runner::catalog::{
     MANIFEST_FILE, Manifest, ManifestFile, executable_file_name, sha256_file,
 };
 use ramu_tools_runner::error::ToolsErrorCode as Code;
-use ramu_tools_runner::files::{CONTROL_FILE, Control, Request, StopMode, read_json};
+use ramu_tools_runner::files::{
+    CONTROL_FILE, Control, Request, RunnerPhase, RunnerState, STATE_FILE, StopMode, read_json,
+    write_json_replace,
+};
 use ramu_tools_runner::host::{RevealTarget, StartArgs, ToolSource, ToolsHost};
 use ramu_tools_runner::joblog::LogStream;
 use ramu_tools_runner::judge::JobState;
@@ -950,7 +953,7 @@ fn match_summary_reads_a_match_jobs_output_with_the_summary_tool() {
     let summary = |job_id: &str| sandbox.host.match_summary(job_id, Some(&external));
     let complete = summary(&job_id).unwrap();
     assert_eq!(
-        complete.analysis[0]["args"],
+        complete.analysis["args"],
         json!(["--json", "--allow-partial", "--sprt", "--", out_dir])
     );
     assert_eq!((complete.partial, complete.error), (false, None));
@@ -973,6 +976,50 @@ fn match_summary_reads_a_match_jobs_output_with_the_summary_tool() {
             .code,
         Code::NotAMatchJob
     );
+}
+
+#[test]
+fn job_left_without_a_runner_takes_only_a_forced_stop_of_the_same_process() {
+    let mut sandbox = Sandbox::new("orphan");
+    sandbox.host = ToolsHost::new(
+        sandbox.root.join("data"),
+        Some(sandbox.root.join("resources")),
+    )
+    .with_runner_override(Some(PathBuf::from(FAKE_TOOL)));
+    let job_id = sandbox.start(json!({ "seconds": "0.1" }));
+    let mut tool = std::process::Command::new(FAKE_TOOL)
+        .arg("--child-sleep=600")
+        .spawn()
+        .unwrap();
+    let start_id = wait_for("the start time", || process::start_id(tool.id()));
+    let now = ramu_tools_runner::time::now_rfc3339();
+    let state = RunnerState {
+        schema: 1,
+        phase: RunnerPhase::Running,
+        runner_pid: 1,
+        tool_pid: Some(tool.id()),
+        tool_started_at: Some(now.clone()),
+        tool_start_id: Some(start_id.clone()),
+        started_at: now.clone(),
+        updated_at: now,
+        stop: None,
+        log_generations: Default::default(),
+    };
+    let state_file = sandbox.host.job_dir(&job_id).unwrap().join(STATE_FILE);
+    write_json_replace(&state_file, &state, false).unwrap();
+    assert_eq!(sandbox.state(&job_id), JobState::Orphaned);
+
+    let graceful = sandbox.host.stop_job(&job_id, StopMode::Graceful);
+    let wrong_process = process::kill_verified(tool.id(), "another process");
+    let still_alive = process::is_alive_with(tool.id(), &start_id);
+    let forced = sandbox.host.stop_job(&job_id, StopMode::Force);
+    let exit = wait_for("the tool to exit", || tool.try_wait().unwrap());
+
+    assert_eq!(graceful.unwrap_err().code, Code::StopFailed);
+    assert!(!wrong_process.unwrap() && still_alive);
+    forced.unwrap();
+    assert!(!exit.success());
+    assert_eq!(sandbox.state(&job_id), JobState::Interrupted);
 }
 
 fn wait_gone(recorded: &Path) {
