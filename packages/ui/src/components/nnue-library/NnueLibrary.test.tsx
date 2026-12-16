@@ -1,5 +1,5 @@
-import type { NnueMeta, PresetWithStatus } from "@shogi/app-core";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NnueError, type NnueMeta, type PresetWithStatus } from "@shogi/app-core";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NnueLibrary } from "./NnueLibrary";
 import type { NnueAccountFile, NnueAccountStore } from "./types";
@@ -7,6 +7,8 @@ import type { NnueAccountFile, NnueAccountStore } from "./types";
 const storage = {
     nativePicker: false,
     importFromPath: vi.fn(async () => meta({ displayName: "net" })),
+    importFromFile: vi.fn(),
+    error: null as NnueError | null,
     nnueList: [] as NnueMeta[],
     deleteNnue: vi.fn(async () => {}),
     loadBlob: vi.fn(async () => new Blob([new Uint8Array([1, 2, 3])])) as
@@ -28,8 +30,8 @@ const presetState = {
 vi.mock("../../hooks/useNnueStorage", () => ({
     useNnueStorage: () => ({
         nnueList: storage.nnueList,
-        error: null,
-        importFromFile: vi.fn(),
+        error: storage.error,
+        importFromFile: storage.importFromFile,
         importFromBlob: vi.fn(),
         importFromPath: storage.importFromPath,
         deleteNnue: storage.deleteNnue,
@@ -121,6 +123,8 @@ const preset = (overrides: Partial<PresetWithStatus>): PresetWithStatus => ({
 beforeEach(() => {
     storage.nativePicker = false;
     storage.nnueList = [];
+    storage.error = null;
+    storage.importFromFile.mockReset();
     storage.loadBlob = vi.fn(async () => new Blob([new Uint8Array([1, 2, 3])]));
     presetState.presets = [];
     presetState.isLoading = false;
@@ -135,6 +139,102 @@ afterEach(cleanup);
 describe("NnueLibrary: ファイルから追加", () => {
     beforeEach(() => {
         storage.nnueList = [meta({})];
+    });
+
+    it("RS495 ブラウザのファイル保存に失敗しても、入力とファイルを保って再試行できる", async () => {
+        const failure = new NnueError("NNUE_STORAGE_FAILED", "synthetic low-level detail");
+        let rejectSave: (error: NnueError) => void = () => {};
+        storage.importFromFile
+            .mockImplementationOnce(
+                () =>
+                    new Promise<NnueMeta>((_resolve, reject) => {
+                        rejectSave = (error) => {
+                            storage.error = error;
+                            reject(error);
+                        };
+                    }),
+            )
+            .mockImplementationOnce(async () => {
+                storage.error = null;
+                return meta({ displayName: "名前を変更" });
+            });
+        const { container } = render(<NnueLibrary />);
+        const file = new File([], "rs495-synthetic.bin");
+        fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, {
+            target: { files: [file] },
+        });
+        const dialog = screen.getByRole("alertdialog");
+        fireEvent.change(within(dialog).getByRole("spinbutton"), { target: { value: "24" } });
+        fireEvent.change(within(dialog).getByRole("textbox", { name: "表示名" }), {
+            target: { value: "名前を変更" },
+        });
+        fireEvent.click(within(dialog).getByRole("button", { name: "追加" }));
+
+        expect(within(dialog).getByRole("button", { name: "追加" })).toHaveProperty(
+            "disabled",
+            true,
+        );
+        expect(within(dialog).getByRole("button", { name: "キャンセル" })).toHaveProperty(
+            "disabled",
+            true,
+        );
+        expect(dialog.querySelector("fieldset")).toHaveProperty("disabled", true);
+        fireEvent.keyDown(within(dialog).getByRole("spinbutton"), { key: "Enter" });
+        fireEvent.keyDown(dialog, { key: "Escape" });
+        expect(storage.importFromFile).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole("alertdialog")).toBe(dialog);
+        await act(async () => rejectSave(failure));
+        const retained = screen.getByRole("alertdialog");
+        expect(retained.querySelector("fieldset")).toHaveProperty("disabled", false);
+        expect(within(retained).getByRole("alert").textContent).toBe(
+            "保存に失敗しました（容量不足の可能性）",
+        );
+        expect(within(retained).getByText(/rs495-synthetic.bin/)).toBeTruthy();
+        expect((within(retained).getByRole("spinbutton") as HTMLInputElement).value).toBe("24");
+        expect(
+            (within(retained).getByRole("textbox", { name: "表示名" }) as HTMLInputElement).value,
+        ).toBe("名前を変更");
+        expect(screen.queryByText("「名前を変更」を追加しました。")).toBeNull();
+        fireEvent.click(within(retained).getByRole("button", { name: "追加" }));
+
+        await screen.findByText("「名前を変更」を追加しました。");
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+        expect(storage.importFromFile.mock.calls).toEqual([
+            [file, 24, "名前を変更", undefined],
+            [file, 24, "名前を変更", undefined],
+        ]);
+    });
+
+    it("保存エラーを表示した後にキャンセルすると再試行しない", async () => {
+        storage.importFromFile.mockRejectedValueOnce(new Error("synthetic save failure"));
+        const { container } = render(<NnueLibrary />);
+        fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, {
+            target: { files: [new File([], "rs495-cancel.bin")] },
+        });
+        const dialog = screen.getByRole("alertdialog");
+        fireEvent.change(within(dialog).getByRole("spinbutton"), { target: { value: "24" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "追加" }));
+        await within(dialog).findByRole("alert");
+        fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+        expect(storage.importFromFile).toHaveBeenCalledOnce();
+    });
+
+    it("Desktop の保存に失敗したときは、従来通り一覧でエラーを表示する", async () => {
+        storage.nativePicker = true;
+        storage.importFromPath.mockImplementationOnce(async () => {
+            storage.error = new NnueError("NNUE_STORAGE_FAILED", "synthetic path failure");
+            throw storage.error;
+        });
+        render(<NnueLibrary onRequestFilePath={async () => "rs495-desktop.bin"} />);
+        fireEvent.click(screen.getByRole("button", { name: "ファイルから追加" }));
+        const dialog = await screen.findByRole("alertdialog");
+        fireEvent.change(within(dialog).getByRole("spinbutton"), { target: { value: "24" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "追加" }));
+        const error = await screen.findByRole("alert");
+        expect(error.textContent).toBe("保存に失敗しました（容量不足の可能性）");
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+        expect(storage.importFromPath).toHaveBeenCalledOnce();
     });
 
     it("選択画面を開けない場合だけ理由を表示し、再試行で追加できる", async () => {

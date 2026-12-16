@@ -1,5 +1,5 @@
 import type { LayerStacksConfig, NnueMeta, NnueStorage } from "@shogi/app-core";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { NnueProvider } from "../providers/NnueContext";
@@ -72,6 +72,44 @@ describe("useNnueStorage", () => {
                 supportsLoad: true,
             });
             expect(typeof result.current.importFromBlob).toBe("function");
+        });
+        it("保存確定後の一覧失敗で再追加せず、同じデータは既存の ID を使う", async () => {
+            const storage = createWebMockStorage();
+            let stored: NnueMeta | undefined;
+            const save = vi
+                .fn(async (_id: string, _bytes: Blob | Uint8Array, meta: NnueMeta) => {
+                    stored = meta;
+                })
+                .mockRejectedValueOnce(new Error("before commit"));
+            storage.save = save;
+            storage.listByContentHash = vi.fn(async (hash) =>
+                stored?.contentHashSha256 === hash ? [stored] : [],
+            );
+            const { result } = renderHook(() => useNnueStorage(), {
+                wrapper: createWrapper(storage),
+            });
+            await waitFor(() => expect(result.current.isLoading).toBe(false));
+            const file = new File([new Uint8Array([1])], "retry-placeholder.bin");
+            await act(async () => {
+                await expect(result.current.importFromFile(file, 24, "retry")).rejects.toThrow();
+            });
+            expect(stored).toBeUndefined();
+
+            vi.mocked(storage.listMeta).mockRejectedValueOnce(new Error("list after commit"));
+            await act(async () => {
+                const meta = await result.current.importFromFile(file, 24, "retry");
+                expect(meta).toBe(stored);
+            });
+            expect(result.current.error?.code).toBe("NNUE_STORAGE_FAILED");
+
+            await act(async () => {
+                const reused = await result.current.importFromFile(file, 24, "retry");
+                expect(reused.id).toBe(stored?.id);
+            });
+            expect(save).toHaveBeenCalledTimes(2);
+            const hashes = vi.mocked(storage.listByContentHash).mock.calls.map(([hash]) => hash);
+            expect(hashes).toHaveLength(3);
+            expect(new Set(hashes).size).toBe(1);
         });
     });
 
