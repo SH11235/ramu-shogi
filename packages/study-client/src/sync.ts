@@ -14,7 +14,6 @@
 
 import {
     applyStudyOpsStrict,
-    diffStudyDocuments,
     isStudyUuid,
     legacyStudyMode,
     STUDY_LIMITS,
@@ -53,7 +52,7 @@ import { diffWithAnalysisHistory, documentMergeOps, newAnalysisOps } from "./syn
 import { pickBatchLastSeq } from "./sync-batch";
 import {
     convertCreateDocument,
-    createSeedDocument,
+    prepareCreateSeed,
     preserveAiOrder,
     toCreateRequest,
 } from "./sync-create";
@@ -1142,36 +1141,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
             if (!isVerifiedOwner(verified, study.owner)) return "done";
         }
         const boundary = study.createBoundary ?? { doc: study.doc, lastSeq: lastSeqOf(pending) };
-        const initial = convertCreateDocument(boundary.doc);
-        const empty = { ...initial, layers: [] };
-        const unreproduced = new Set<string>();
-        const initialHistory = pending
-            .filter((item) => item.seq <= boundary.lastSeq)
-            .map((item) => item.op);
-        // 統合する旧層は作成中に個別に削除できるよう、作成後に残った層から結果を送る。
-        const nativeLayers = boundary.doc.layers.filter((layer) => layer.spec.version === 2);
-        const native = { ...initial, layers: nativeLayers };
-        diffWithAnalysisHistory(
-            empty,
-            native,
-            initialHistory,
-            diffStudyDocuments(empty, native),
-            unreproduced,
-        );
-        const sentDoc = createSeedDocument(
-            {
-                ...initial,
-                layers: initial.layers.map((layer) => ({
-                    ...layer,
-                    results:
-                        layer.spec.version === 1
-                            ? layer.results
-                            : (nativeLayers.find((item) => item.id === layer.id)?.results ?? {}),
-                })),
-            },
-            unreproduced,
-            study.owner,
-        );
+        const sentDoc = prepareCreateSeed(boundary, pending, study.owner);
         if (!sentDoc)
             return handleFailure(
                 study.id,

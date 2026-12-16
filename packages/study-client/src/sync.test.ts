@@ -24,6 +24,7 @@ import {
     StudySyncError,
     type StudySyncEvent,
 } from "./sync";
+import { prepareCreateSeed } from "./sync-create";
 import {
     createChannelHub,
     createFakeStudyServer,
@@ -536,6 +537,10 @@ describe("同期エンジン", () => {
                 await harness.advance(5000);
                 const creates = harness.server.calls.filter((call) => call.method === "create");
                 expect(creates.map((call) => call.status)).toEqual([0, 200]);
+                expect(JSON.stringify(creates[1].body)).toBe(JSON.stringify(creates[0].body));
+                expect(harness.postOpsCalls().map((call) => call.body.ops)).toEqual([
+                    [comment("作成後の編集")],
+                ]);
                 expect(serverDoc(harness).tree.nodes[firstId].comment).toBe("作成後の編集");
                 expect(harness.sync.getStatus(TEST_STUDY_ID).state).toBe("synced");
             },
@@ -2254,6 +2259,25 @@ describe("同期エンジン", () => {
     });
 
     describe("解析レイヤーの送信", () => {
+        it("作成境界より後の操作を、本文に残す結果の判定に使わない", () => {
+            const ops = fullAndReadOps(rootId);
+            const source = applyStudyOps(doc, ops);
+            const snapshot = structuredClone(source);
+            const pending = ops.map((op, index) => ({ seq: index + 1, op }));
+
+            const beforeAnalysis = prepareCreateSeed({ doc: source, lastSeq: 1 }, pending, USER_A);
+            expect(beforeAnalysis?.layers[0]?.results[rootId]).toBe(
+                source.layers[0].results[rootId],
+            );
+            expect(beforeAnalysis?.tree).toBe(source.tree);
+
+            // 境界の操作まであれば完了範囲を再現でき、本文に含める必要はない。
+            const atBoundary = prepareCreateSeed({ doc: source, lastSeq: 2 }, pending, USER_A);
+            expect(atBoundary?.layers).toEqual([]);
+            expect(atBoundary?.tree).toBe(source.tree);
+            expect(source).toEqual(snapshot);
+        });
+
         it("作成応答を待つ間に深い読みが届いても複製元の完了範囲を保つ", async () => {
             const server = createFakeStudyServer();
             let proceed = () => {};
