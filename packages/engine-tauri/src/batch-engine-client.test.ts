@@ -1,6 +1,10 @@
 import type { EngineEvent } from "@shogi/engine-client";
 import { expect, it, vi } from "vitest";
-import { createTauriBatchEngineClient, getNativeBatchParallelism } from "./index";
+import {
+    createTauriBatchEngineClient,
+    createTauriEngineClient,
+    getNativeBatchParallelism,
+} from "./index";
 
 const { invoke, listen } = vi.hoisted(() => ({
     invoke: vi.fn(),
@@ -98,6 +102,208 @@ it("routes each worker and search separately, including a stale cancel", async (
     expect(invoke.mock.lastCall).toEqual(["engine_batch_dispose", { workerId: firstId }]);
     expect(await getNativeBatchParallelism()).toBe(96);
 });
+
+it("preserves the admitted study search when another search fails admission", async () => {
+    let rejectBusy!: (reason: Error) => void;
+    const blocked = new Promise<never>((_, reject) => {
+        rejectBusy = reject;
+    });
+    const searches: Array<{ onmessage: (event: EngineEvent) => void }> = [];
+    let gameEvents!: (event: { payload: EngineEvent }) => void;
+    invoke.mockImplementation(async (command, args) => {
+        if (command === "engine_thread_info") {
+            return {
+                activeThreads: 1,
+                maxThreads: 8,
+                hardwareConcurrency: 8,
+                threadedAvailable: true,
+            };
+        }
+        if (command === "engine_batch_search") {
+            searches.push(args.events);
+            if (searches.length === 2) return blocked;
+        }
+    });
+    listen.mockImplementation(async (_eventName, callback) => {
+        gameEvents = callback;
+        return () => {};
+    });
+
+    const game = createTauriEngineClient({ useMockOnError: false });
+    const study = createTauriBatchEngineClient();
+    const gameListener = vi.fn();
+    const studyListener = vi.fn();
+    game.subscribe(gameListener);
+    study.subscribe(studyListener);
+    await game.init();
+    await game.search({ limits: { maxDepth: 1 } });
+    const gameBestmove = { type: "bestmove", move: "7g7f" } as const;
+    gameEvents({ payload: gameBestmove });
+    await game.stop();
+    await study.init();
+
+    const admitted = await study.search({ limits: { maxDepth: 2 } });
+    const busy = study.search({ limits: { maxDepth: 3 } }).catch((reason: unknown) => reason);
+    await vi.waitFor(() => expect(searches).toHaveLength(2));
+
+    const studyInfo = { type: "info", nodes: 6000 } as const;
+    const studyBestmove = { type: "bestmove", move: "3c3d" } as const;
+    searches[0].onmessage(studyInfo);
+    rejectBusy(new Error("Batch worker is already searching"));
+    expect(await busy).toMatchObject({ message: "Batch worker is already searching" });
+    searches[1].onmessage({ type: "info", nodes: 9000 });
+
+    const complete = vi.fn();
+    const cancellation = admitted.cancel().then(complete);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    const waitedForTerminal = complete.mock.calls.length === 0;
+    searches[0].onmessage(studyBestmove);
+    await cancellation;
+
+    expect(studyListener.mock.calls).toEqual([[studyInfo], [studyBestmove]]);
+    expect(waitedForTerminal).toBe(true);
+    expect(gameListener.mock.calls).toEqual([[gameBestmove]]);
+    await study.dispose();
+    await game.dispose();
+});
+it("delivers a terminal event before acknowledgment without restoring the finished search", async () => {
+    let acknowledge!: () => void;
+    const pending = new Promise<void>((resolve) => {
+        acknowledge = resolve;
+    });
+    const searches: Array<{ onmessage: (event: EngineEvent) => void }> = [];
+    invoke.mockImplementation(async (command, args) => {
+        if (command === "engine_batch_search") {
+            searches.push(args.events);
+            if (searches.length === 1) return pending;
+        }
+    });
+    const study = createTauriBatchEngineClient();
+    const listener = vi.fn();
+    study.subscribe(listener);
+    const previous = study.search({ limits: { maxDepth: 2 } });
+    await vi.waitFor(() => expect(searches).toHaveLength(1));
+    const first = { type: "bestmove", move: "7g7f" } as const;
+    searches[0].onmessage(first);
+
+    await study.search({ limits: { maxDepth: 3 } });
+    acknowledge();
+    await previous;
+    searches[0].onmessage({ type: "info", nodes: 4000 });
+    const next = { type: "bestmove", move: "3c3d" } as const;
+    searches[1].onmessage(next);
+    expect(listener.mock.calls).toEqual([[first], [next]]);
+    await study.dispose();
+});
+
+it.each(["stop", "reset", "dispose"] as const)(
+    "does not re-admit an older batch search when its pending IPC finishes after %s",
+    async (method) => {
+        let acknowledge!: () => void;
+        const pending = new Promise<void>((resolve) => {
+            acknowledge = resolve;
+        });
+        const searches: Array<{ onmessage: (event: EngineEvent) => void }> = [];
+        invoke.mockImplementation(async (command, args) => {
+            if (command === "engine_batch_search") {
+                searches.push(args.events);
+                if (searches.length === 1) return pending;
+            }
+        });
+        const study = createTauriBatchEngineClient();
+        const oldListener = vi.fn();
+        study.subscribe(oldListener);
+        const previous = study.search({ limits: { maxDepth: 2 } });
+        await vi.waitFor(() => expect(searches).toHaveLength(1));
+        await study[method]?.();
+        const currentListener = vi.fn();
+        const unsubscribe = study.subscribe(currentListener);
+
+        acknowledge();
+        await previous;
+        const stale = { type: "bestmove", move: "7g7f" } as const;
+        searches[0].onmessage(stale);
+        expect(oldListener).not.toHaveBeenCalled();
+        expect(currentListener).not.toHaveBeenCalled();
+
+        await study.search({ limits: { maxDepth: 3 } });
+        searches[0].onmessage(stale);
+        const current = { type: "bestmove", move: "3c3d" } as const;
+        searches[1].onmessage(current);
+        expect(currentListener).toHaveBeenCalledExactlyOnceWith(current);
+        unsubscribe();
+        await study.dispose();
+    },
+);
+
+it.each(["acknowledged", "rejected"] as const)(
+    "a newer batch search still delivers events while a stop and an old %s request resolve",
+    async (result) => {
+        let acknowledgeOld!: () => void;
+        let rejectOld!: (reason: Error) => void;
+        let acknowledgeStop!: () => void;
+        const oldResponse = new Promise<void>((resolve, reject) => {
+            acknowledgeOld = resolve;
+            rejectOld = reject;
+        });
+        const stopResponse = new Promise<void>((resolve) => {
+            acknowledgeStop = resolve;
+        });
+        const searches: Array<{
+            workerId: string;
+            searchId: string;
+            events: { onmessage: (event: EngineEvent) => void };
+        }> = [];
+        invoke.mockImplementation(async (command, args) => {
+            if (command === "engine_batch_search") {
+                searches.push(args);
+                if (searches.length === 1) return oldResponse;
+            }
+            if (command === "engine_batch_stop" && !args.searchId) return stopResponse;
+        });
+
+        const study = createTauriBatchEngineClient();
+        const listener = vi.fn();
+        study.subscribe(listener);
+        const old = study.search({ limits: { maxDepth: 2 } }).then(
+            (handle) => ({ ok: true, handle }) as const,
+            (reason: unknown) => ({ ok: false, reason }) as const,
+        );
+        await vi.waitFor(() => expect(searches).toHaveLength(1));
+
+        const { workerId, searchId: oldId } = searches[0];
+        const stopping = study.stop();
+        await vi.waitFor(() =>
+            expect(invoke).toHaveBeenCalledWith("engine_batch_stop", { workerId }),
+        );
+
+        // Native has handled the stop; only its acknowledgment is still in flight.
+        await study.search({ limits: { maxDepth: 3 } });
+        const current = searches[1];
+        const beforeStopAck = { type: "info", nodes: 9000 } as const;
+        current.events.onmessage(beforeStopAck);
+        if (result === "acknowledged") acknowledgeOld();
+        else rejectOld(new Error("late failure"));
+        const outcome = await old;
+        expect(outcome.ok).toBe(result === "acknowledged");
+
+        if (outcome.ok) {
+            await outcome.handle.cancel();
+            expect(invoke).toHaveBeenLastCalledWith("engine_batch_stop", {
+                workerId,
+                searchId: oldId,
+            });
+        }
+        searches[0].events.onmessage({ type: "bestmove", move: "7g7f" });
+        acknowledgeStop();
+        await stopping;
+
+        const bestmove = { type: "bestmove", move: "3c3d" } as const;
+        current.events.onmessage(bestmove);
+        expect(listener.mock.calls).toEqual([[beforeStopAck], [bestmove]]);
+        await study.dispose();
+    },
+);
 
 it("keeps native analysis events and pause handles scoped to each run", async () => {
     let nextId = 0;
