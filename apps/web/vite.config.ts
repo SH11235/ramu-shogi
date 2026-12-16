@@ -134,7 +134,9 @@ function chunkName(id: string): string | undefined {
     // 落ちるため、ファイル本体も同 chunk に含める。
     if (
         normalizedId.includes("/packages/ui/src/components/shogi-match/") ||
-        normalizedId.endsWith("/packages/ui/src/components/shogi-match.tsx")
+        normalizedId.endsWith("/packages/ui/src/components/shogi-match.tsx") ||
+        // 棋譜の表示用表記は app-shell に先読みさせず、対局の chunk に含める。
+        normalizedId.endsWith("/packages/ui/src/notation/moveDisplay.ts")
     ) {
         return "shogi-match";
     }

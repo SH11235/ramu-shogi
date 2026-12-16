@@ -1,6 +1,8 @@
 import type { Locale } from "@shogi/i18n";
 
-export type MoveDisplayNotation = "japanese" | "western";
+import type { MoveDisplayNotation } from "../../notation/moveDisplay";
+
+export type { MoveDisplayNotation } from "../../notation/moveDisplay";
 export type MoveNotationPreference = "auto" | MoveDisplayNotation;
 
 export function normalizeMoveNotation(value: unknown): MoveNotationPreference {

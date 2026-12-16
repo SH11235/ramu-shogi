@@ -40,17 +40,16 @@ import {
     studyScoreToKifuEval,
 } from "@shogi/app-core";
 import { type SimpleMessageId, t } from "@shogi/i18n";
+import {
+    formatMoveSimple,
+    formatRecordMove,
+    type MoveDisplayNotation,
+    parseToSquare,
+} from "../../notation/moveDisplay";
 import { translateSavedGameEndReason } from "../online-game-view/gameResultText";
 import { resolveRshogiVenue } from "../rshogi-csa-venue";
 import type { ShogiBoardArrow } from "../shogi-board-arrows";
-import type { MoveDisplayNotation } from "../shogi-match/moveDisplayNotation";
-import {
-    type EvalHistory,
-    formatEval,
-    formatMoveSimple,
-    formatRecordMove,
-    parseToSquare,
-} from "../shogi-match/utils/kifFormat";
+import { type EvalHistory, formatEval } from "../shogi-match/utils/kifFormat";
 
 /** どのレイヤーにも無い ID。「レイヤーの結果だけを評価値にする（対局時の評価値は載せない）」指定に使う。 */
 const STUDY_NO_LAYER_ID = "none";
