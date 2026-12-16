@@ -1,11 +1,45 @@
 import {
+    compareStudyAnalysisPriority,
     computeStudyHighlights,
     type KifuTree,
     type StudyAnalysisResult,
     type StudyDocument,
     type StudyHighlightKind,
+    type StudyLayer,
 } from "@shogi/app-core";
-import type { StudyPositionResult } from "./studyView";
+import { isSameStudyAi, type StudyPositionResult } from "./studyView";
+import type { StudyLiveSearch } from "./useStudyAnalysis";
+
+export function deriveStudyVisibleReading({
+    displayLayer,
+    results,
+    live,
+    isSelectedAi,
+}: {
+    displayLayer?: StudyLayer;
+    results: ReadonlyMap<string, StudyPositionResult>;
+    live?: StudyLiveSearch;
+    isSelectedAi: (layer: Pick<StudyLayer, "spec" | "display">) => boolean;
+}) {
+    const belongsToDisplay = (search: StudyLiveSearch) =>
+        displayLayer
+            ? search.layer
+                ? isSameStudyAi(search.layer, displayLayer)
+                : isSelectedAi(displayLayer)
+            : !search.layer || isSelectedAi(search.layer);
+    const displayLive = live && belongsToDisplay(live) ? live : undefined;
+    const storedLiveResult = displayLive && results.get(displayLive.nodeId)?.result;
+    const livePreview =
+        displayLive?.preview &&
+        (!storedLiveResult ||
+            compareStudyAnalysisPriority(displayLive.preview, storedLiveResult) >= 0)
+            ? displayLive.preview
+            : null;
+    const displayedAi = displayLayer ?? displayLive?.layer;
+    const liveRead =
+        displayLive && livePreview ? { nodeId: displayLive.nodeId, result: livePreview } : null;
+    return { belongsToDisplay, displayLive, displayedAi, livePreview, liveRead };
+}
 
 export function deriveStudyPositionInsights({
     doc,
