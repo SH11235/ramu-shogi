@@ -26,7 +26,7 @@ const locale = isLocale(lang) ? lang : "ja";
 
 const fake = createFakeToolsClient({
     now: PREVIEW_NOW,
-    descriptions: PREVIEW_DESCRIPTIONS,
+    descriptions: { ...PREVIEW_DESCRIPTIONS, ...scene.descriptions },
     ...scene.fake,
 });
 
@@ -68,8 +68,9 @@ function initialView(view: PreviewScene["view"]): ToolsView {
             toolId: view.toolId,
             values: view.values,
             title: null,
-            parentJobId: view.resume ?? null,
+            parentJobId: view.resume ?? view.parent ?? null,
             resume: view.resume !== undefined,
+            unlocks: view.unlocks,
             screen: view.screen,
         },
     };

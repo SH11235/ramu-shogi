@@ -36,6 +36,7 @@ interface JobSeed {
     progress?: JobProgress;
     phase?: JobDetail["phase"];
     message?: string;
+    current?: string;
     metrics?: Record<string, number>;
     created: string;
     finished?: string;
@@ -68,7 +69,7 @@ function job(seed: JobSeed): FakeJob {
             error: seed.error ?? null,
             progress: seed.progress ?? null,
             phase: seed.phase ?? null,
-            current: null,
+            current: seed.current ?? null,
             created_at: seed.created,
             started_at: seed.state === "launching" ? null : seed.created,
             finished_at: seed.finished ?? null,
@@ -93,7 +94,7 @@ function job(seed: JobSeed): FakeJob {
                 error: seed.error ?? null,
                 phase: seed.phase ?? null,
                 progress: seed.progress ?? null,
-                current: null,
+                current: seed.current ?? null,
                 message: seed.message ?? null,
                 metrics: seed.metrics ?? {},
                 artifacts,
@@ -126,10 +127,24 @@ const tournamentLog = `[13:38:44] game 115 new-1536 (先手) vs base-1536: 後�
 [13:41:07] game 118 new-1536 (先手) vs base-1536: 先手勝ち 131 手
 [13:41:52] game 119 base-1536 (先手) vs new-1536: 後手勝ち 148 手
 [13:42:30] game 120 new-1536 (先手) vs base-1536: 千日手 96 手
-[13:42:30] pair 3/6  W 52  L 41  D 27  LLR 1.20 (-2.94, 2.94)
+[13:42:30] 120 games  new-1536 vs base-1536: W 52  L 41  D 27
 [13:42:31] game 121 started (base-1536 先手)
 [13:42:31] game 122 started (new-1536 先手)
 `;
+
+/** 実行中の対局評価が状態ファイルに載せる、組ごとの勝敗 (実物と同じ鍵)。 */
+const pairMetrics = (
+    pairs: Record<string, [wins: number, losses: number, draws: number]>,
+): Record<string, number> =>
+    Object.fromEntries(
+        Object.entries(pairs).flatMap(([pair, [wins, losses, draws]]) => [
+            [`pair.${pair}.wins`, wins],
+            [`pair.${pair}.losses`, losses],
+            [`pair.${pair}.draws`, draws],
+            [`pair.${pair}.games`, wins + losses + draws],
+        ]),
+    );
+const PAIR_52_41_27 = pairMetrics({ "0-1": [52, 41, 27] });
 
 const running = job({
     id: "job-running",
@@ -138,18 +153,10 @@ const running = job({
     state: "running",
     progress: { completed: 120, total: 400, skipped: 0, unit: "games", rate: 0.05, eta_secs: 5580 },
     phase: { id: "play", label: "対局", index: 1, count: 1 },
-    message: "組 3 / 6",
-    metrics: { sprt_llr: 1.2, sprt_llr_lower: -2.94, sprt_llr_upper: 2.94 },
+    metrics: PAIR_52_41_27,
     created: at(16, 13, 2),
     values: tournamentValues,
-    artifacts: [
-        {
-            role: "game_records",
-            path: `${TOURNAMENT_DIR}/pair-0-1__new-1536-vs-base-1536.jsonl`,
-            complete: false,
-        },
-        { role: "report", path: `${TOURNAMENT_DIR}/summary.json`, complete: false },
-    ],
+    artifacts: [{ role: "game_records", path: TOURNAMENT_DIR, complete: false }],
     stdout: tournamentLog,
     stderr: "",
 });
@@ -159,15 +166,8 @@ const shuffling = job({
     title: "gated-2026-12 のシャッフル",
     tool: "shuffle_psv",
     state: "running",
-    progress: {
-        completed: 457_520_000,
-        total: 1_204_000_000,
-        skipped: 0,
-        unit: "records",
-        rate: 1_030_000,
-        eta_secs: 725,
-    },
-    phase: { id: "write", label: "シャッフルと書き出し", index: 2, count: 2 },
+    progress: { completed: 9, total: 25, skipped: 0, unit: "chunks", rate: 0.022, eta_secs: 725 },
+    phase: { id: "write", label: "Pass 2: シャッフルと書き出し", index: 2, count: 2 },
     created: at(16, 13, 31),
     values: {
         input: `${TEACHER_DIR}/gated-2026-12.psv`,
@@ -177,7 +177,7 @@ const shuffling = job({
     artifacts: [
         { role: "output", path: `${TEACHER_DIR}/gated-2026-12-shuffled.psv`, complete: false },
     ],
-    stdout: "Pass 1/2 done: 25 chunks\nPass 2/2: writing 1,204,000,000 records\n",
+    stdout: "Pass 1/2 done: 25 chunks\nPass 2/2: chunk 9/25\n",
 });
 
 const validated = job({
@@ -197,8 +197,8 @@ const validated = job({
     created: at(16, 9, 15),
     finished: at(16, 10, 3),
     seen: false,
-    values: { data: [`${TEACHER_DIR}/gated-2026-12.psv`], threads: "28" },
-    artifacts: [{ role: "report", path: `${TEACHER_DIR}/validate-report.json`, complete: true }],
+    metrics: { invalid_records: 0 },
+    values: { data: `${TEACHER_DIR}/gated-2026-12.psv`, threads: "28" },
     stdout: "checked 1,204,000,000 records\ninvalid: 0\n",
 });
 
@@ -208,7 +208,7 @@ const failed = job({
     tool: "rescore_psv",
     state: "finished",
     outcome: "failed",
-    error: "出力先の空きが足りません (あと 38 GB 必要)",
+    error: "Failed to write output: No space left on device (os error 28)",
     progress: {
         completed: 212_000_000,
         total: 1_204_000_000,
@@ -220,15 +220,21 @@ const failed = job({
     created: at(16, 3, 48),
     finished: at(16, 5, 14),
     seen: false,
+    phase: { id: "rescore", label: "再評価", index: 1, count: 1 },
+    metrics: { files_total: 12, files_finished: 2 },
     values: {
         input: [`${TEACHER_DIR}/gated-2026-12-shuffled.psv`],
-        output_dir: "/data/shogi/teachers/gated-2026-12-d9",
-        nnue: "/data/shogi/nnue/suisho5.nnue",
+        output_dir: "/data/shogi/teachers/gated-2026-12-rescored-d9-suisho5",
+        nnue: "/app-data/nnue/c3a4e210-halfkp.nnue",
         search_depth: "9",
         threads: "28",
     },
     artifacts: [
-        { role: "partial", path: "/data/shogi/teachers/gated-2026-12-d9/", complete: false },
+        {
+            role: "output",
+            path: "/data/shogi/teachers/gated-2026-12-rescored-d9-suisho5",
+            complete: false,
+        },
     ],
     stdout: "[05:13:58] 211,900,000 records  41,022 rec/s\n",
     stderr: "[05:14:02] Error: No space left on device (os error 28)\n[05:14:02] failed to write gated-2026-12-shuffled.psv.part\n",
@@ -236,22 +242,22 @@ const failed = job({
 
 const interrupted = job({
     id: "job-interrupted",
-    title: "教師局面の生成 (深さ 9・2 億局面)",
+    title: "教師局面の生成 (深さ 9・200 万局)",
     tool: "gensfen",
     state: "interrupted",
     progress: {
-        completed: 61_240_000,
-        total: 200_000_000,
+        completed: 612_400,
+        total: 2_000_000,
         skipped: 0,
-        unit: "positions",
-        rate: 3720,
+        unit: "games",
+        rate: 37.2,
         eta_secs: null,
     },
     created: at(15, 21, 40),
     lastSeen: at(16, 2, 14),
     resumable: true,
     values: {
-        eval_file: "/data/shogi/nnue/base-1536.nnue",
+        eval_file: "/app-data/nnue/8b1d77c4-base.nnue",
         games: "2000000",
         depth: "9",
         concurrency: "28",
@@ -262,8 +268,8 @@ const interrupted = job({
     ],
     stdout: `[02:13:11] file 060 closed: 1,000,000 positions
 [02:13:12] file 061 opened
-[02:13:58] 61,180,000 positions  3,718 pos/s
-[02:14:14] 61,240,000 positions  3,722 pos/s
+[02:13:58] 611,800 games  37.2 games/s
+[02:14:14] 612,400 games  37.2 games/s
 `,
 });
 
@@ -284,7 +290,7 @@ const stopped = job({
             complete: false,
         },
     ],
-    stdout: "[20:46:02] stop requested; waiting for 8 games\n[20:46:40] stopped at 86 games\n",
+    stdout: "[20:46:02] stop requested\n[20:46:40] stopped at 86 games\n",
 });
 
 const completed = job({
@@ -310,13 +316,8 @@ const completed = job({
             path: "/data/shogi/runs/tournament/20261213-base-vs-base/",
             complete: true,
         },
-        {
-            role: "report",
-            path: "/data/shogi/runs/tournament/20261213-base-vs-base/summary.json",
-            complete: true,
-        },
     ],
-    stdout: "[13:17:20] pair 1/1  W 331  L 327  D 342\n[13:17:20] done: 1000 games\n",
+    stdout: "[13:17:20] 1000 games  new-1536 vs base-1536: W 331  L 327  D 342\n",
 });
 
 const launching = job({
@@ -346,11 +347,11 @@ const stopping = job({
             eta_secs: null,
         },
         phase: { id: "play", label: "対局", index: 1, count: 1 },
-        message: "進行中の 8 局が終わるのを待っています (残り 3 局)",
+        metrics: PAIR_52_41_27,
         created: at(16, 13, 2),
         values: tournamentValues,
         artifacts: running.detail.artifacts,
-        stdout: `${tournamentLog}[13:42:50] stop requested; waiting for 8 games\n`,
+        stdout: `${tournamentLog}[13:42:50] stop requested\n`,
     },
 });
 
@@ -360,7 +361,15 @@ const killed = job({
     tool: "split_psv",
     state: "finished",
     outcome: "killed",
-    progress: { completed: 7, total: 13, skipped: 0, unit: "files", rate: 0.02, eta_secs: null },
+    progress: {
+        completed: 648_000_000,
+        total: 1_204_000_000,
+        skipped: 0,
+        unit: "records",
+        rate: 1_800_000,
+        eta_secs: null,
+    },
+    phase: { id: "split", label: "分割", index: 1, count: 1 },
     created: at(12, 18, 30),
     finished: at(12, 18, 36),
     values: {
@@ -378,24 +387,25 @@ const orphaned = job({
     tool: "gensfen",
     state: "orphaned",
     progress: {
-        completed: 1_240_000,
-        total: 5_000_000,
+        completed: 12_400,
+        total: 50_000,
         skipped: 0,
-        unit: "positions",
+        unit: "games",
         rate: null,
         eta_secs: null,
     },
+    phase: { id: "generate", label: "対局", index: 1, count: 1 },
     created: at(16, 11, 20),
     lastSeen: at(16, 12, 51),
     values: {
-        eval_file: "/data/shogi/nnue/base-1536.nnue",
+        eval_file: "/app-data/nnue/8b1d77c4-base.nnue",
         nodes: "5000",
         out_dir: "/data/shogi/teachers/gensfen-n5000-trial/",
     },
     artifacts: [
         { role: "output", path: "/data/shogi/teachers/gensfen-n5000-trial/", complete: false },
     ],
-    stdout: "[12:51:02] 1,240,000 positions  3,410 pos/s\n",
+    stdout: "[12:51:02] 12,400 games  34.1 games/s\n",
 });
 
 const unknown = job({
@@ -463,11 +473,6 @@ const files: FakeToolsOptions["files"] = {
     },
 };
 
-const shuffleBase: ToolValues = {
-    input: `${TEACHER_DIR}/gated-2026-12.psv`,
-    chunk_size: "50000000",
-};
-
 function withEstimates(response: ValidateReport): ValidateReport {
     const plan = response.validation.plan;
     if (!plan || plan.inputs.length === 0) return response;
@@ -486,7 +491,33 @@ function withEstimates(response: ValidateReport): ValidateReport {
     };
 }
 
+/** 実物のシャッフルが、全部をメモリに載せるときに出す注意。 */
 function withWarning(response: ValidateReport): ValidateReport {
+    const base = withInMemory(response);
+    return {
+        ...base,
+        validation: {
+            ...base.validation,
+            warnings: [
+                {
+                    code: "memory",
+                    args: ["chunk_size"],
+                    message:
+                        "入力 48.2 GB を全部メモリに載せます。--chunk-size でチャンク方式にできます",
+                },
+                {
+                    code: "trailing_bytes",
+                    args: ["input"],
+                    message:
+                        "入力の大きさ (48160000013 バイト) がレコード長 40 の倍数ではありません。末尾の端数は捨てます",
+                },
+            ],
+        },
+    };
+}
+
+/** 画面が知らない種類の注意 (ツールの新しい版が足したもの)。 */
+function withUnknownWarning(response: ValidateReport): ValidateReport {
     const base = withEstimates(response);
     return {
         ...base,
@@ -494,7 +525,7 @@ function withWarning(response: ValidateReport): ValidateReport {
             ...base.validation,
             warnings: [
                 {
-                    code: "disk",
+                    code: "same_disk",
                     args: ["output"],
                     message:
                         "出力先と入力が同じディスクにあります。途中で空きが足りなくなると出力は残りません。",
@@ -511,6 +542,21 @@ function withWarning(response: ValidateReport): ValidateReport {
     };
 }
 
+/** ツールが「実行してから確かめる」と知らせる項目を足す。 */
+const withDeferred =
+    (...codes: string[]) =>
+    (response: ValidateReport): ValidateReport => ({
+        ...response,
+        validation: {
+            ...response.validation,
+            deferred_checks: codes.map((code) => ({ code, message: code })),
+        },
+        free_space:
+            response.free_space.length > 0
+                ? response.free_space
+                : [{ path: "/data", available_bytes: 310_000_000_000 }],
+    });
+
 export interface PreviewScene {
     /** 最初に開く画面。 */
     view:
@@ -523,8 +569,14 @@ export interface PreviewScene {
               screen?: "generic";
               /** 続きからの元のジョブ。指定すると「続きから」の画面で開く。 */
               resume?: string;
+              /** 続きからで、元のジョブが残した印を外す見込みか。 */
+              unlocks?: boolean;
+              /** 「もう一度実行」の元のジョブ。 */
+              parent?: string;
           };
     fake: Omit<FakeToolsOptions, "now" | "descriptions">;
+    /** 同梱の 12 ツールに足す引数定義 (外部の置き場のツール)。 */
+    descriptions?: Record<string, ToolDescribe>;
     /** Desktop が管理する評価関数。省くと `PREVIEW_NNUES`。 */
     nnues?: NnueMeta[];
     openSettings?: boolean;
@@ -583,27 +635,31 @@ const matchValues: ToolValues = {
     out_dir: TOURNAMENT_DIR,
 };
 
+type Wld = [wins: number, losses: number, draws: number];
+
 /**
- * 対局評価の集計の見本。形は analyze_selfplay の `--json` の型定義から写したが、
- * 数値は実物の出力ではない (実物で確かめる)。
+ * 2 者の対局評価の集計の見本。形は analyze_selfplay の `--json` の型定義から写したが、
+ * 数値は実物の出力ではない (実物で確かめる)。`done` は試す側 (`test`) から見た勝ち・負け・引き分け。
  */
 const analysis = (
-    done: [number, number, number],
+    done: Wld,
     elo: [number, number] | null,
     sprt?: SelfplayAnalysis["sprt"],
     invalid = false,
+    labels: [base: string, test: string] = ["base-1536", "new-1536-sb600"],
 ): SelfplayAnalysis => {
     const [wins, losses, draws] = done;
     const games = wins + losses + draws;
+    const [base, test] = labels;
     return {
         engines: [
-            { id: "base-1536", games, wins: losses, losses: wins, draws },
-            { id: "new-1536-sb600", games, wins, losses, draws },
+            { id: base, games, wins: losses, losses: wins, draws },
+            { id: test, games, wins, losses, draws },
         ],
         head_to_head: [
             {
-                engine_a: "base-1536",
-                engine_b: "new-1536-sb600",
+                engine_a: base,
+                engine_b: test,
                 done: games,
                 a_wins: losses,
                 b_wins: wins,
@@ -615,6 +671,48 @@ const analysis = (
         extra: { invalid, input_issues: [], completed_games: games },
         sprt,
     };
+};
+
+/** 3 者の総当たりの集計。組は呼び名の辞書順で、数は左の側から見たもの。 */
+const threeWayAnalysis: SelfplayAnalysis = {
+    engines: [
+        { id: "Suisho5", games: 400, wins: 121, losses: 187, draws: 92 },
+        { id: "base-1536", games: 400, wins: 148, losses: 158, draws: 94 },
+        { id: "new-1536-sb600", games: 400, wins: 185, losses: 109, draws: 106 },
+    ],
+    head_to_head: [
+        {
+            engine_a: "Suisho5",
+            engine_b: "base-1536",
+            done: 200,
+            a_wins: 68,
+            b_wins: 87,
+            draws: 45,
+            elo_diff: -33.1,
+            elo_ci95: 42.8,
+        },
+        {
+            engine_a: "Suisho5",
+            engine_b: "new-1536-sb600",
+            done: 200,
+            a_wins: 53,
+            b_wins: 100,
+            draws: 47,
+            elo_diff: -83.2,
+            elo_ci95: 43.9,
+        },
+        {
+            engine_a: "base-1536",
+            engine_b: "new-1536-sb600",
+            done: 200,
+            a_wins: 61,
+            b_wins: 85,
+            draws: 54,
+            elo_diff: -41.9,
+            elo_ci95: 41.6,
+        },
+    ],
+    extra: { invalid: false, input_issues: [], completed_games: 600 },
 };
 
 const sprtOf = (
@@ -632,7 +730,20 @@ const sprtOf = (
     upper: 2.94,
     decision,
     nelo: { value: nelo[0], ci95: nelo[1] },
-    penta: { ll: 12, dl: 41, dd: 120, wl: 58, wd: 22, ww: 0 },
+    // 5 通りの組の結果の数。合計は組の数。
+    penta: {
+        ll: Math.round(pairs * 0.06),
+        dl: Math.round(pairs * 0.16),
+        dd:
+            pairs -
+            Math.round(pairs * 0.06) -
+            Math.round(pairs * 0.16) * 2 -
+            Math.round(pairs * 0.25) -
+            Math.round(pairs * 0.1),
+        wl: Math.round(pairs * 0.16),
+        wd: Math.round(pairs * 0.25),
+        ww: Math.round(pairs * 0.1),
+    },
     stopped_at: stopped,
 });
 
@@ -663,87 +774,180 @@ const sprtValues: ToolValues = {
     games: "2000",
 };
 
+const threeWayValues: ToolValues = {
+    engines: ["engine:bundled", "engine:bundled", "engine:reg-suisho"],
+    engine_labels: ["new-1536-sb600", "base-1536", "Suisho5"],
+    engine_usi_options: [
+        `0:EvalFile=${nnuePath("5f0c2a9e-new")}`,
+        `1:EvalFile=${nnuePath("8b1d77c4-base")}`,
+    ],
+    byoyomi: "1000",
+    games: "100",
+    concurrency: "8",
+    startpos_file: "/data/shogi/startpos/balanced-24ply.sfen",
+    out_dir: TOURNAMENT_DIR,
+};
+
+const LONG_LABELS: [string, string] = [
+    "best-1536-ranger-onecycle-600sb-2026-12-12",
+    "new-1536-threat-i8-skip-in-check-entering-king-0.5pct-sb200",
+];
+const LONG_TITLE =
+    "新しい評価関数 (1536 Threat・200 スーパーバッチ・入玉の行 0.5%) と今のベストの比較、1 手 100 万ノード・互角局面集 24 手";
+
+const games = (completed: number, total: number, rate: number | null = null): JobProgress => ({
+    completed,
+    total,
+    skipped: 0,
+    unit: "games",
+    rate,
+    eta_secs: null,
+});
+const PLAY = { id: "play", label: "対局", index: 1, count: 1 };
+const done = (seed: Partial<JobSeed>): Partial<JobSeed> => ({
+    state: "finished",
+    outcome: "completed",
+    artifacts: [{ role: "game_records", path: TOURNAMENT_DIR, complete: true }],
+    ...seed,
+});
+const SPRT_BOUNDS = { sprt_llr_lower: -2.94, sprt_llr_upper: 2.94 };
+
 const matchJobs: FakeJob[] = [
     matchJob(
         "match-running",
         {
-            progress: {
-                completed: 120,
-                total: 400,
-                skipped: 0,
-                unit: "games",
-                rate: 0.05,
-                eta_secs: 5580,
-            },
-            phase: { id: "play", label: "対局", index: 1, count: 1 },
-        },
-        {
-            analysis: analysis([52, 41, 27], [32.1, 58.4], undefined, true),
-            partial: true,
-            error: null,
-        },
-    ),
-    matchJob(
-        "match-waiting",
-        {
-            progress: {
-                completed: 0,
-                total: 400,
-                skipped: 0,
-                unit: "games",
-                rate: null,
-                eta_secs: null,
-            },
-            phase: { id: "play", label: "対局", index: 1, count: 1 },
-            stdout: "",
+            progress: { ...games(120, 400, 0.05), eta_secs: 5580 },
+            phase: PLAY,
+            metrics: PAIR_52_41_27,
         },
         { analysis: null, partial: true, error: null },
     ),
     matchJob(
-        "match-completed",
+        "match-running-three",
         {
-            state: "finished",
-            outcome: "completed",
-            progress: {
-                completed: 400,
-                total: 400,
-                skipped: 0,
-                unit: "games",
-                rate: null,
-                eta_secs: null,
-            },
-            finished: at(16, 15, 20),
-            artifacts: [{ role: "game_records", path: TOURNAMENT_DIR, complete: true }],
+            title: "3 者の総当たり (秒読み 1 秒)",
+            values: threeWayValues,
+            progress: { ...games(276, 600, 0.11), eta_secs: 2940 },
+            phase: PLAY,
+            metrics: pairMetrics({ "0-1": [44, 31, 21], "0-2": [41, 30, 21], "1-2": [43, 25, 20] }),
         },
-        { analysis: analysis([171, 139, 90], [27.9, 31.2]), partial: false, error: null },
+        { analysis: null, partial: true, error: null },
+    ),
+    matchJob(
+        "match-running-sprt",
+        {
+            values: sprtValues,
+            progress: { ...games(640, 4000, 0.09), eta_secs: 37_300 },
+            phase: PLAY,
+            metrics: {
+                ...pairMetrics({ "0-1": [248, 214, 178] }),
+                sprt_llr: 1.12,
+                ...SPRT_BOUNDS,
+            },
+        },
+        { analysis: null, partial: true, error: null },
+    ),
+    matchJob(
+        "match-waiting",
+        {
+            progress: games(0, 400),
+            phase: PLAY,
+            metrics: pairMetrics({ "0-1": [0, 0, 0] }),
+            stdout: "",
+        },
+        { analysis: null, partial: true, error: null },
+    ),
+    matchJob("match-completed", done({ progress: games(400, 400), finished: at(16, 15, 20) }), {
+        analysis: analysis([171, 139, 90], [27.9, 31.2]),
+        partial: false,
+        error: null,
+    }),
+    matchJob(
+        "match-completed-clear",
+        done({
+            title: "new-1536-sb600 対 base-1536 (12/15 09:10)",
+            progress: games(2000, 2000),
+            created: at(15, 9, 10),
+            finished: at(15, 15, 2),
+            values: { ...matchValues, games: "1000" },
+        }),
+        { analysis: analysis([812, 655, 533], [27.3, 13.1]), partial: false, error: null },
+    ),
+    matchJob(
+        "match-three",
+        done({
+            title: "3 者の総当たり (秒読み 1 秒)",
+            values: threeWayValues,
+            progress: games(600, 600),
+            finished: at(16, 14, 31),
+        }),
+        { analysis: threeWayAnalysis, partial: false, error: null },
     ),
     matchJob(
         "match-sprt",
-        {
-            state: "finished",
-            outcome: "completed",
+        done({
             values: sprtValues,
-            progress: {
-                completed: 2044,
-                total: 4000,
-                skipped: 0,
-                unit: "games",
-                rate: null,
-                eta_secs: null,
-            },
-            metrics: { sprt_llr: 2.89, sprt_llr_lower: -2.94, sprt_llr_upper: 2.94 },
+            progress: games(2044, 4000),
+            metrics: { ...pairMetrics({ "0-1": [803, 668, 573] }), sprt_llr: 2.95, ...SPRT_BOUNDS },
             finished: at(16, 19, 41),
-            artifacts: [{ role: "game_records", path: TOURNAMENT_DIR, complete: true }],
-        },
+        }),
         {
             analysis: analysis(
                 [803, 668, 573],
                 [23.0, 13.6],
-                sprtOf(2.889, 1022, "running", [37.02, 15.06], {
+                sprtOf(2.95, 1022, "accept_h1", [37.02, 15.06], {
                     decision: "accept_h1",
-                    pairs: 1014,
+                    pairs: 1022,
                     llr: 2.95,
                 }),
+            ),
+            partial: false,
+            error: null,
+        },
+    ),
+    matchJob(
+        "match-sprt-h0",
+        done({
+            values: sprtValues,
+            progress: games(1512, 4000),
+            metrics: {
+                ...pairMetrics({ "0-1": [498, 520, 494] }),
+                sprt_llr: -2.97,
+                ...SPRT_BOUNDS,
+            },
+            finished: at(16, 17, 52),
+        }),
+        {
+            analysis: analysis(
+                [498, 520, 494],
+                [-5.1, 14.9],
+                sprtOf(-2.97, 756, "accept_h0", [-7.2, 16.3], {
+                    decision: "accept_h0",
+                    pairs: 756,
+                    llr: -2.97,
+                }),
+            ),
+            partial: false,
+            error: null,
+        },
+    ),
+    matchJob(
+        "match-sprt-undecided",
+        done({
+            values: sprtValues,
+            progress: games(4000, 4000),
+            metrics: {
+                ...pairMetrics({ "0-1": [1402, 1361, 1237] }),
+                sprt_llr: 1.31,
+                ...SPRT_BOUNDS,
+            },
+            finished: at(17, 1, 9),
+        }),
+        {
+            analysis: analysis(
+                [1402, 1361, 1237],
+                [3.6, 9.1],
+                sprtOf(1.31, 2000, "running", [5.4, 10.2]),
             ),
             partial: false,
             error: null,
@@ -755,14 +959,8 @@ const matchJobs: FakeJob[] = [
             state: "finished",
             outcome: "stopped",
             values: sprtValues,
-            progress: {
-                completed: 86,
-                total: 4000,
-                skipped: 0,
-                unit: "games",
-                rate: 0.4,
-                eta_secs: null,
-            },
+            progress: games(86, 4000, 0.4),
+            metrics: { ...pairMetrics({ "0-1": [36, 31, 19] }), sprt_llr: 0.21, ...SPRT_BOUNDS },
             finished: at(16, 13, 46),
         },
         {
@@ -773,6 +971,20 @@ const matchJobs: FakeJob[] = [
                 true,
             ),
             partial: true,
+            error: null,
+        },
+    ),
+    matchJob(
+        "match-long",
+        done({
+            title: LONG_TITLE,
+            values: { ...matchValues, engine_labels: [LONG_LABELS[1], LONG_LABELS[0]] },
+            progress: games(400, 400),
+            finished: at(16, 15, 20),
+        }),
+        {
+            analysis: analysis([171, 139, 90], [27.9, 31.2], undefined, false, LONG_LABELS),
+            partial: false,
             error: null,
         },
     ),
@@ -840,12 +1052,12 @@ function withDedupWarning(response: ValidateReport): ValidateReport {
                     code: "memory",
                     args: ["input", "input_dir"],
                     message:
-                        "重複判定の表は入力の局面数に比例して大きくなります (最大で約 19.3 GiB)",
+                        "重複判定の表は入力の局面数に比例して大きくなります (最大で約 18311 MiB)",
                 },
             ],
             plan: response.validation.plan && {
                 ...response.validation.plan,
-                estimated_memory_bytes: 20_700_000_000,
+                estimated_memory_bytes: 19_200_000_000,
             },
         },
     };
@@ -872,8 +1084,13 @@ const dataScene = (
 
 const rescoreValues: ToolValues = {
     input: [`${SHARD_DIR}/*.bin`],
-    output_dir: `${SHARD_DIR}-rescored`,
     nnue: nnuePath("5f0c2a9e-new"),
+};
+const RESCORED_D9 = `${SHARD_DIR}-rescored-d9-new-1536-sb600`;
+const rescoreD9Values: ToolValues = {
+    ...rescoreValues,
+    search_depth: "9",
+    output_dir: RESCORED_D9,
 };
 
 const GENSFEN_OUT = "/data/shogi/teachers/gensfen/20261215-2140-gensfen-base-1536";
@@ -892,44 +1109,63 @@ const gensfenScene = (values: ToolValues): PreviewScene => ({
     fake: { jobs: homeJobs, files },
 });
 
+const LOCKED_TEXT = `out-dir is locked by another gensfen process: ${GENSFEN_OUT}/.gensfen.lock`;
+
+const gensfenPrevious = (
+    state: JobDetail["state"],
+    outcome: JobDetail["outcome"],
+    extra: Partial<JobSeed> = {},
+): FakeJob =>
+    job({
+        id: "job-gensfen-previous",
+        title: "教師局面の生成 (深さ 9・200 万局)",
+        tool: "gensfen",
+        state,
+        outcome,
+        resumable: true,
+        progress: games(612_400, 2_000_000),
+        created: at(15, 21, 40),
+        finished: state === "finished" ? at(16, 2, 14) : undefined,
+        lastSeen: at(16, 2, 14),
+        values: gensfenValues,
+        artifacts: [
+            { role: "output", path: `${GENSFEN_OUT}/training.psv`, complete: false },
+            { role: "game_records", path: `${GENSFEN_OUT}/games.jsonl`, complete: false },
+        ],
+        ...extra,
+    });
+
 const gensfenResumeScene = (
     state: JobDetail["state"],
     outcome: JobDetail["outcome"],
-    stderr: string,
+    unlocks: boolean,
+    adjustValidation?: FakeToolsOptions["adjustValidation"],
 ): PreviewScene => ({
     view: {
         mode: "tool-form",
         toolId: "bundled:gensfen",
         values: { ...gensfenValues, resume: true },
         resume: "job-gensfen-previous",
+        unlocks,
     },
     fake: {
         files: { ...files, [GENSFEN_OUT]: { bytes: 0, records: null } },
-        jobs: [
-            job({
-                id: "job-gensfen-previous",
-                title: "教師局面の生成 (深さ 9・200 万局)",
-                tool: "gensfen",
-                state,
-                outcome,
-                resumable: true,
-                progress: {
-                    completed: 612_400,
-                    total: 2_000_000,
-                    skipped: 0,
-                    unit: "games",
-                    rate: null,
-                    eta_secs: null,
-                },
-                created: at(15, 21, 40),
-                finished: state === "finished" ? at(16, 2, 14) : undefined,
-                lastSeen: at(16, 2, 14),
-                values: gensfenValues,
-                stderr,
-            }),
-        ],
+        jobs: [gensfenPrevious(state, outcome)],
+        adjustValidation: adjustValidation ?? withDeferred("resume_fingerprint", "output_lock"),
     },
 });
+
+/** 検証が、出力先に残った前の実行の印で断った場面。 */
+function withLockRefusal(response: ValidateReport): ValidateReport {
+    return {
+        ...response,
+        validation: {
+            ...response.validation,
+            ok: false,
+            errors: [{ code: "output_conflict", args: ["out_dir"], message: LOCKED_TEXT }],
+        },
+    };
+}
 
 /** 強制停止で消えなかったプロセスが残ったジョブ。 */
 function leftoverJob(id: string, state: JobDetail["state"]): FakeJob {
@@ -939,15 +1175,8 @@ function leftoverJob(id: string, state: JobDetail["state"]): FakeJob {
         tool: "tournament",
         state,
         outcome: state === "orphaned" ? "killed" : "failed",
-        error: state === "orphaned" ? undefined : "ジョブの見張りが先に終わりました",
-        progress: {
-            completed: 86,
-            total: 200,
-            skipped: 0,
-            unit: "games",
-            rate: null,
-            eta_secs: null,
-        },
+        error: state === "orphaned" ? undefined : "The job runner exited before the tool finished",
+        progress: games(86, 200),
         created: at(16, 12, 10),
         finished: at(16, 12, 58),
         values: tournamentValues,
@@ -968,17 +1197,339 @@ function leftoverJob(id: string, state: JobDetail["state"]): FakeJob {
     return seeded;
 }
 
+const records = (
+    completed: number,
+    total: number,
+    rate: number | null = null,
+    etaSecs: number | null = null,
+): JobProgress => ({ completed, total, skipped: 0, unit: "records", rate, eta_secs: etaSecs });
+
+const RESCORE_PHASE = { id: "rescore", label: "再評価", index: 1, count: 1 };
+
+/** 教師データの加工と生成の、実行中と完了のジョブ (段・数・成果物は実物のツールが出す形)。 */
+const dataJobs: FakeJob[] = [
+    job({
+        id: "job-rescore-running",
+        title: "gated-2026-12-shards の付け直し (深さ 9)",
+        tool: "rescore_psv",
+        state: "running",
+        progress: records(452_000_000, 1_200_000_000, 41_000, 18_240),
+        phase: RESCORE_PHASE,
+        current: "train_001.bin",
+        metrics: { files_total: 3, files_finished: 1 },
+        resumable: true,
+        created: at(16, 10, 39),
+        values: rescoreD9Values,
+        artifacts: [{ role: "output", path: RESCORED_D9, complete: false }],
+        stdout: "[13:42:58] train_001.bin  52,000,000 / 400,000,000  41,022 rec/s\n",
+    }),
+    job({
+        id: "job-rescore-stopped",
+        title: "gated-2026-12-shards の付け直し (深さ 9)",
+        tool: "rescore_psv",
+        state: "finished",
+        outcome: "stopped",
+        progress: records(452_000_000, 1_200_000_000, 41_000),
+        metrics: { files_total: 3, files_finished: 1 },
+        resumable: true,
+        created: at(16, 7, 39),
+        finished: at(16, 10, 43),
+        values: rescoreD9Values,
+        artifacts: [{ role: "output", path: RESCORED_D9, complete: false }],
+        stdout: "[10:43:02] Interrupted\n",
+    }),
+    job({
+        id: "job-rescore-completed",
+        title: "gated-2026-12-shards の付け直し (深さ 9)",
+        tool: "rescore_psv",
+        state: "finished",
+        outcome: "completed",
+        progress: records(1_200_000_000, 1_200_000_000, 41_300),
+        metrics: { files_total: 3, files_finished: 3 },
+        created: at(15, 22, 4),
+        finished: at(16, 6, 8),
+        values: rescoreD9Values,
+        artifacts: [{ role: "output", path: RESCORED_D9, complete: true }],
+        stdout: "[06:08:11] done: 3 files, 1,200,000,000 records\n",
+    }),
+    job({
+        id: "job-gensfen-running",
+        title: "教師局面の生成 (深さ 9・200 万局)",
+        tool: "gensfen",
+        state: "running",
+        progress: { ...games(612_400, 2_000_000, 37.2), eta_secs: 37_300 },
+        phase: { id: "generate", label: "対局", index: 1, count: 1 },
+        resumable: true,
+        created: at(15, 21, 40),
+        values: gensfenValues,
+        artifacts: [
+            { role: "output", path: `${GENSFEN_OUT}/training.psv`, complete: false },
+            { role: "game_records", path: `${GENSFEN_OUT}/games.jsonl`, complete: false },
+        ],
+        stdout: "[13:42:58] 612,400 games  37.2 games/s\n",
+    }),
+    job({
+        id: "job-gensfen-finalizing",
+        title: "教師局面の生成 (深さ 9・200 万局)",
+        tool: "gensfen",
+        state: "running",
+        progress: games(2_000_000, 2_000_000, 37.4),
+        phase: { id: "generate", label: "対局", index: 1, count: 1 },
+        message: "成果物を連結して確定しています",
+        metrics: { positions_written: 198_412_600 },
+        created: at(15, 21, 40),
+        values: gensfenValues,
+        artifacts: [
+            { role: "output", path: `${GENSFEN_OUT}/training.psv`, complete: false },
+            { role: "game_records", path: `${GENSFEN_OUT}/games.jsonl`, complete: false },
+        ],
+        stdout: "[13:42:58] 2,000,000 games done; finalizing\n",
+    }),
+    job({
+        id: "job-gensfen-completed",
+        title: "教師局面の生成 (深さ 9・200 万局)",
+        tool: "gensfen",
+        state: "finished",
+        outcome: "completed",
+        progress: games(2_000_000, 2_000_000, 37.4),
+        metrics: { positions_written: 198_412_600 },
+        created: at(15, 21, 40),
+        finished: at(16, 12, 31),
+        values: gensfenValues,
+        artifacts: [
+            { role: "output", path: `${GENSFEN_OUT}/training.psv`, complete: true },
+            { role: "game_records", path: `${GENSFEN_OUT}/games.jsonl`, complete: true },
+            { role: "log", path: `${GENSFEN_OUT}/metrics.jsonl`, complete: true },
+        ],
+        stdout: "[12:31:40] done: 2,000,000 games, 198,412,600 positions\n",
+    }),
+    job({
+        id: "job-validate-running",
+        title: "gated-2026-12-d9 の検査",
+        tool: "validate_psv",
+        state: "running",
+        progress: records(733_000_000, 1_204_000_000, 2_480_000, 190),
+        phase: { id: "validate", label: "局面の検証", index: 1, count: 1 },
+        metrics: { invalid_records: 12 },
+        created: at(16, 13, 38),
+        values: { data: TEACHER_FILE },
+        stdout: "",
+        stderr: "record 48211094: invalid piece count\n",
+    }),
+    job({
+        id: "job-validate-completed",
+        title: "gated-2026-12-d9 の検査",
+        tool: "validate_psv",
+        state: "finished",
+        outcome: "completed",
+        progress: records(1_204_000_000, 1_204_000_000, 2_470_000),
+        metrics: { invalid_records: 0 },
+        created: at(16, 13, 30),
+        finished: at(16, 13, 38),
+        values: { data: TEACHER_FILE },
+        stdout: "checked 1,204,000,000 records\ninvalid: 0\n",
+    }),
+    job({
+        id: "job-profile-running",
+        title: "gated-2026-12-d9 の中身の集計",
+        tool: "psv_profile",
+        state: "running",
+        progress: records(301_000_000, 1_204_000_000, 3_900_000, 232),
+        phase: { id: "profile", label: "集計", index: 1, count: 1 },
+        current: TEACHER_FILE,
+        created: at(16, 13, 41),
+        values: { inputs: [TEACHER_FILE], json: `${TEACHER_DIR}/gated-2026-12-d9-profile.json` },
+        artifacts: [
+            {
+                role: "report",
+                path: `${TEACHER_DIR}/gated-2026-12-d9-profile.json`,
+                complete: false,
+            },
+        ],
+        stdout: "",
+    }),
+    job({
+        id: "job-profile-completed",
+        title: "gated-2026-12-d9 の中身の集計",
+        tool: "psv_profile",
+        state: "finished",
+        outcome: "completed",
+        progress: records(1_204_000_000, 1_204_000_000, 3_870_000),
+        created: at(16, 13, 30),
+        finished: at(16, 13, 35),
+        values: { inputs: [TEACHER_FILE], json: `${TEACHER_DIR}/gated-2026-12-d9-profile.json` },
+        artifacts: [
+            {
+                role: "report",
+                path: `${TEACHER_DIR}/gated-2026-12-d9-profile.json`,
+                complete: true,
+            },
+        ],
+        stdout: `records: 1,204,000,000
+game result:  win 43.1%  loss 41.8%  draw 15.1%
+|score| <= 300: 38.2%   <= 1000: 71.6%   <= 3000: 93.4%
+ply  1-40: 22.9%  41-80: 37.5%  81-120: 26.0%  121-: 13.6%
+in check: 6.8%
+`,
+    }),
+    job({
+        id: "job-data-completed",
+        title: "gated-2026-12 のシャッフル",
+        tool: "shuffle_psv",
+        state: "finished",
+        outcome: "completed",
+        progress: records(1_204_000_000, 1_204_000_000),
+        created: at(16, 11, 2),
+        finished: at(16, 11, 49),
+        values: { input: TEACHER_FILE, output: `${TEACHER_DIR}/gated-2026-12-shuffled.psv` },
+        artifacts: [
+            { role: "output", path: `${TEACHER_DIR}/gated-2026-12-shuffled.psv`, complete: true },
+        ],
+        stdout: "shuffled 1,204,000,000 records\n",
+    }),
+    job({
+        id: "job-analyze-completed",
+        title: "new-1536-sb600 対 base-1536 の集計",
+        tool: "analyze_selfplay",
+        state: "finished",
+        outcome: "completed",
+        progress: { completed: 1, total: 1, skipped: 0, unit: "files", rate: null, eta_secs: null },
+        created: at(16, 13, 40),
+        finished: at(16, 13, 40),
+        values: { files: [`${TOURNAMENT_DIR}/pair-0-1.jsonl`], sprt: true },
+        stdout: `games: 2,044 (valid 2,044)
+new-1536-sb600 vs base-1536:  W 803  L 668  D 573   Elo +23.0 +- 13.6
+SPRT: LLR 2.95 (-2.94, 2.94)  accept H1  pairs 1,022  nElo +37.0 +- 15.1
+`,
+    }),
+    job({
+        id: "job-long",
+        title: LONG_TITLE,
+        tool: "rescore_psv",
+        state: "finished",
+        outcome: "completed",
+        progress: records(1_204_000_000, 1_204_000_000),
+        metrics: { files_total: 12, files_finished: 12 },
+        created: at(15, 10, 5),
+        finished: at(15, 13, 17),
+        values: rescoreD9Values,
+        artifacts: Array.from({ length: 12 }, (_, index) => ({
+            role: "output",
+            path: `/data/shogi/teachers/gated-2026-12-d9/part-${String(index).padStart(3, "0")}.psv`,
+            complete: true,
+        })),
+        stdout: "done: 12 files\n",
+    }),
+];
+
+const dataJobScene = (jobId: string): PreviewScene => ({
+    view: { mode: "tool-job", jobId },
+    fake: { jobs: dataJobs, files: dataFiles },
+});
+
+/** 付け直しの出力先に、ファイルごとの既存の出力がある場面 (`onExisting` はツールの判定)。 */
+const withExistingOutputs =
+    (count: number, onExisting: "overwrite" | "skip") =>
+    (response: ValidateReport): ValidateReport => {
+        const plan = response.validation.plan;
+        if (!plan) return response;
+        const dir = plan.outputs[0]?.path ?? RESCORED_D9;
+        return withDeferred(
+            "nnue_format",
+            "psv_content",
+        )({
+            ...response,
+            validation: {
+                ...response.validation,
+                plan: {
+                    ...plan,
+                    outputs: [
+                        { path: dir, kind: "dir", exists: true, on_existing: "skip" },
+                        ...Array.from({ length: count }, (_, index) => ({
+                            path: `${dir}/train_${String(index).padStart(3, "0")}.bin`,
+                            kind: "file" as const,
+                            exists: true,
+                            on_existing: onExisting,
+                        })),
+                    ],
+                },
+            },
+        });
+    };
+
+/** 引数定義の一部が欠けた、外部の置き場のツール (欠けた引数は、並ぶが指定できない)。 */
+const partialDescription = {
+    schema: 1,
+    tool: "my_filter",
+    package_version: "0.3.0",
+    build: { commit: "9d3bb9f2a1c4", features: [] },
+    capabilities: { validate_only: true, job_status_file: true, job_stop_file: true },
+    command: {
+        name: "my_filter",
+        about: "Filter teacher data with a custom rule",
+        args: [
+            {
+                id: "input",
+                long: "input",
+                help: "Input PSV file",
+                required: true,
+                available: true,
+                value: { kind: "path", max_values: 1 },
+                ui: { role: "input_file", section: "io", dangers: [], gui: "allowed" },
+            },
+            {
+                id: "output",
+                long: "output",
+                help: "Output PSV file",
+                required: true,
+                available: true,
+                value: { kind: "path", max_values: 1 },
+                ui: {
+                    role: "output_file",
+                    section: "io",
+                    dangers: ["overwrites_output"],
+                    gui: "allowed",
+                },
+            },
+            {
+                id: "rule",
+                long: "rule",
+                help: "Rule file (no ui block in the definition)",
+                available: true,
+                value: { kind: "path", max_values: 1 },
+            },
+            {
+                id: "purge",
+                long: "purge",
+                help: "Purge intermediate files (dangers are not declared)",
+                available: true,
+                value: { kind: "flag" },
+                ui: { role: "plain", section: "basic", gui: "allowed" },
+            },
+            {
+                id: "level",
+                long: "level",
+                help: "Strictness level (availability is not declared)",
+                value: { kind: "int", max_values: 1 },
+                ui: { role: "plain", section: "basic", dangers: [], gui: "allowed" },
+            },
+        ],
+    },
+} as unknown as ToolDescribe;
+
+const analyzeScene = (values: ToolValues): PreviewScene => ({
+    view: { mode: "tool-form", toolId: "bundled:analyze_selfplay", values },
+    fake: {
+        jobs: homeJobs,
+        files: {
+            ...files,
+            [`${TOURNAMENT_DIR}/pair-0-1.jsonl`]: { bytes: 96_400_000, records: null },
+        },
+    },
+});
+
 export const PREVIEW_SCENES: Record<string, PreviewScene> = {
-    "job-running": jobScene("job-running"),
-    "job-launching": jobScene("job-launching"),
-    "job-stopping": jobScene("job-stopping"),
-    "job-completed": jobScene("job-completed"),
-    "job-failed": jobScene("job-failed"),
-    "job-stopped": jobScene("job-stopped"),
-    "job-killed": jobScene("job-killed"),
-    "job-interrupted": jobScene("job-interrupted"),
-    "job-orphaned": jobScene("job-orphaned"),
-    "job-unknown": jobScene("job-unknown"),
+    // ---- 入口と一覧 ----
     "home-empty": { view: { mode: "tools" }, fake: { jobs: [] } },
     "home-running": {
         view: { mode: "tools" },
@@ -987,89 +1538,6 @@ export const PREVIEW_SCENES: Record<string, PreviewScene> = {
         },
     },
     "home-unseen": { view: { mode: "tools" }, fake: { jobs: homeJobs } },
-    "form-empty": {
-        view: { mode: "tool-form", toolId: "bundled:shuffle_psv", values: {}, screen: "generic" },
-        fake: { jobs: homeJobs, files },
-    },
-    "form-error": {
-        view: {
-            mode: "tool-form",
-            toolId: "bundled:split_psv",
-            values: {
-                input: `${TEACHER_DIR}/missing.psv`,
-                output_prefix: `${TEACHER_DIR}/split/train`,
-                records_per_file: "abc",
-            },
-            screen: "generic",
-        },
-        fake: { jobs: homeJobs, files },
-    },
-    "form-warning": {
-        view: {
-            mode: "tool-form",
-            toolId: "bundled:shuffle_psv",
-            values: { ...shuffleBase, output: `${TEACHER_DIR}/gated-2026-12-mixed.psv` },
-            screen: "generic",
-        },
-        fake: { jobs: homeJobs, files, adjustValidation: withWarning },
-    },
-    "form-overwrite": {
-        view: {
-            mode: "tool-form",
-            toolId: "bundled:shuffle_psv",
-            values: { ...shuffleBase, output: `${TEACHER_DIR}/gated-2026-12-shuffled.psv` },
-            screen: "generic",
-        },
-        fake: { jobs: [completed], files, adjustValidation: withEstimates },
-    },
-    "match-default": matchScene({}),
-    "match-no-nnue": matchScene({}, { nnues: [] }),
-    "match-three": matchScene({
-        engines: ["engine:bundled", "engine:bundled", "engine:reg-suisho"],
-        engine_labels: ["new-1536-sb600", "base-1536", "Suisho5"],
-        engine_usi_options: [
-            `0:EvalFile=${nnuePath("5f0c2a9e-new")}`,
-            `1:EvalFile=${nnuePath("8b1d77c4-base")}`,
-        ],
-        base_label: "base-1536",
-        byoyomi: "1000",
-        games: "100",
-        concurrency: "8",
-        startpos_file: "/data/shogi/startpos/balanced-24ply.sfen",
-        out_dir: TOURNAMENT_DIR,
-    }),
-    "match-external": matchScene({
-        engines: ["engine:bundled", "engine:reg-suisho"],
-        engine_labels: ["new-1536-sb600", "Suisho5"],
-        engine_usi_options: [`0:EvalFile=${nnuePath("5f0c2a9e-new")}`],
-        btime: "60000",
-        binc: "1000",
-        out_dir: TOURNAMENT_DIR,
-    }),
-    "match-sprt": matchScene(sprtValues),
-    "match-error": matchScene({
-        ...matchValues,
-        startpos_file: "/data/shogi/startpos/missing.sfen",
-    }),
-    "match-unsupported": matchScene({ ...matchValues, engine_nodes: ["0:500000"] }),
-    "job-match-running": matchResultScene("match-running"),
-    "job-match-waiting": matchResultScene("match-waiting"),
-    "job-match-completed": matchResultScene("match-completed"),
-    "job-match-sprt": matchResultScene("match-sprt"),
-    "job-match-stopped": matchResultScene("match-stopped"),
-    "form-tournament": {
-        view: {
-            mode: "tool-form",
-            toolId: "bundled:tournament",
-            values: tournamentValues,
-            screen: "generic",
-        },
-        fake: { jobs: homeJobs, files },
-    },
-    "form-gensfen": {
-        view: { mode: "tool-form", toolId: "bundled:gensfen", values: {}, screen: "generic" },
-        fake: { jobs: homeJobs, files },
-    },
     "home-many": {
         view: { mode: "tools" },
         fake: {
@@ -1090,55 +1558,143 @@ export const PREVIEW_SCENES: Record<string, PreviewScene> = {
         },
     },
     "home-completed-only": { view: { mode: "tools" }, fake: { jobs: [completed] } },
-    "job-long": {
-        view: { mode: "tool-job", jobId: "job-long" },
+    "home-long": { view: { mode: "tools" }, fake: { jobs: [...matchJobs.slice(-1), ...homeJobs] } },
+    "home-external": {
+        view: { mode: "tools" },
         fake: {
-            jobs: [
-                job({
-                    id: "job-long",
-                    title: "新しい評価関数 (1536 Threat・200 スーパーバッチ・入玉の行 0.5%) と今のベストの比較、1 手 100 万ノード・互角局面集 24 手・SPRT [0, 5]",
-                    tool: "rescore_psv",
-                    state: "finished",
-                    outcome: "completed",
-                    progress: {
-                        completed: 12,
-                        total: 12,
-                        skipped: 0,
-                        unit: "files",
-                        rate: null,
-                        eta_secs: null,
-                    },
-                    created: at(15, 10, 5),
-                    finished: at(15, 13, 17),
-                    values: failed.detail.request?.values,
-                    artifacts: Array.from({ length: 12 }, (_, index) => ({
-                        role: "output",
-                        path: `/data/shogi/teachers/gated-2026-12-d9/part-${String(index).padStart(3, "0")}.psv`,
-                        complete: true,
-                    })),
-                    stdout: "done: 12 files\n",
-                }),
+            jobs: homeJobs,
+            externalOnly: ["my_filter"],
+            externalTools: [
+                {
+                    id: "external:my_filter",
+                    name: "my_filter",
+                    source: "external",
+                    available: true,
+                    unavailable_reason: null,
+                    about: "Filter teacher data with a custom rule",
+                    capabilities: null,
+                    rshogi_commit: "9d3bb9f2",
+                    features: [],
+                },
             ],
         },
+        descriptions: { my_filter: partialDescription },
     },
-    "form-merge": {
+
+    // ---- ジョブの詳細 (状態ごと) ----
+    "job-running": jobScene("job-running"),
+    "job-launching": jobScene("job-launching"),
+    "job-stopping": jobScene("job-stopping"),
+    "job-completed": jobScene("job-completed"),
+    "job-failed": jobScene("job-failed"),
+    "job-stopped": jobScene("job-stopped"),
+    "job-killed": jobScene("job-killed"),
+    "job-interrupted": jobScene("job-interrupted"),
+    "job-orphaned": jobScene("job-orphaned"),
+    "job-unknown": jobScene("job-unknown"),
+    "job-leftover": {
+        view: { mode: "tool-job", jobId: "job-leftover" },
+        fake: { jobs: [leftoverJob("job-leftover", "finished")] },
+    },
+    "job-orphaned-result": {
+        view: { mode: "tool-job", jobId: "job-orphaned-result" },
+        fake: { jobs: [leftoverJob("job-orphaned-result", "orphaned")] },
+    },
+    "job-long": dataJobScene("job-long"),
+    "job-analyze-completed": dataJobScene("job-analyze-completed"),
+
+    // ---- 引数定義から作るフォーム (専用の画面を持たないツール、全部の設定で開いた対局評価) ----
+    "form-analyze-empty": analyzeScene({}),
+    "form-analyze": analyzeScene({ files: [`${TOURNAMENT_DIR}/pair-0-1.jsonl`], sprt: true }),
+    "form-analyze-error": analyzeScene({
+        files: [`${TOURNAMENT_DIR}/missing.jsonl`],
+        sprt: true,
+        sprt_nelo1: "abc",
+    }),
+    "form-tournament": {
         view: {
             mode: "tool-form",
-            toolId: "bundled:merge_psv",
+            toolId: "bundled:tournament",
             values: {
-                input: `${TEACHER_DIR}/gated-2026-12.psv,${TEACHER_DIR}/gated-2026-12-shuffled.psv`,
-                output: `${TEACHER_DIR}/gated-2026-12-merged.psv`,
+                ...tournamentValues,
+                engines: ["engine:bundled", "engine:reg-suisho"],
+                engine_labels: ["new-1536", "Suisho5"],
+                engine_usi_options: [`0:EvalFile=${nnuePath("5f0c2a9e-new")}`],
             },
             screen: "generic",
         },
-        fake: { jobs: homeJobs, files },
+        fake: {
+            jobs: homeJobs,
+            files,
+            adjustValidation: withDeferred("engine_startup", "nnue_format", "output_lock"),
+        },
     },
+    "form-external-partial": {
+        view: {
+            mode: "tool-form",
+            toolId: "external:my_filter",
+            values: { input: TEACHER_FILE },
+        },
+        fake: { jobs: homeJobs, files: dataFiles, externalOnly: ["my_filter"] },
+        descriptions: { my_filter: partialDescription },
+    },
+
+    // ---- 対局評価 ----
+    "match-default": matchScene(
+        {},
+        {},
+        { adjustValidation: withDeferred("engine_startup", "nnue_format", "output_lock") },
+    ),
+    "match-no-nnue": matchScene({}, { nnues: [] }),
+    "match-no-engines": matchScene(
+        {},
+        {},
+        { engines: [{ id: "bundled", display_name: "rshogi", available: true }] },
+    ),
+    "match-three": matchScene({ ...threeWayValues, base_label: "base-1536" }),
+    "match-external": matchScene({
+        engines: ["engine:bundled", "engine:reg-suisho"],
+        engine_labels: ["new-1536-sb600", "Suisho5"],
+        engine_usi_options: [`0:EvalFile=${nnuePath("5f0c2a9e-new")}`],
+        btime: "60000",
+        binc: "1000",
+        out_dir: TOURNAMENT_DIR,
+    }),
+    "match-sprt": matchScene(sprtValues),
+    "match-error": matchScene({
+        ...matchValues,
+        startpos_file: "/data/shogi/startpos/missing.sfen",
+    }),
+    "match-managed-option": matchScene({
+        ...matchValues,
+        usi_options: ["Threads=4", "BookFile=no_book"],
+    }),
+    "match-long": matchScene({
+        ...matchValues,
+        engine_labels: [LONG_LABELS[1], LONG_LABELS[0]],
+    }),
+    "match-unsupported": matchScene({ ...matchValues, engine_nodes: ["0:500000"] }),
+    "job-match-running": matchResultScene("match-running"),
+    "job-match-running-three": matchResultScene("match-running-three"),
+    "job-match-running-sprt": matchResultScene("match-running-sprt"),
+    "job-match-waiting": matchResultScene("match-waiting"),
+    "job-match-completed": matchResultScene("match-completed"),
+    "job-match-completed-clear": matchResultScene("match-completed-clear"),
+    "job-match-three": matchResultScene("match-three"),
+    "job-match-sprt": matchResultScene("match-sprt"),
+    "job-match-sprt-h0": matchResultScene("match-sprt-h0"),
+    "job-match-sprt-undecided": matchResultScene("match-sprt-undecided"),
+    "job-match-stopped": matchResultScene("match-stopped"),
+    "job-match-long": matchResultScene("match-long"),
+
+    // ---- 教師データの加工 ----
     "data-empty": dataScene("shuffle_psv", {}),
     "data-input": dataScene("shuffle_psv", { input: TEACHER_FILE }, withInMemory),
-    "data-warning": dataScene(
+    "data-warning": dataScene("shuffle_psv", { input: TEACHER_FILE }, withWarning),
+    "data-warning-unknown": dataScene(
         "shuffle_psv",
         { input: TEACHER_FILE, chunk_size: "50000000" },
-        withWarning,
+        withUnknownWarning,
     ),
     "data-overwrite": dataScene(
         "shuffle_psv",
@@ -1150,6 +1706,20 @@ export const PREVIEW_SCENES: Record<string, PreviewScene> = {
         { input: TEACHER_FILE, chunk_size: "50000000" },
         (response) => withFreeSpace(withEstimates(response), 61_000_000_000),
     ),
+    "data-conflict": dataScene(
+        "shuffle_psv",
+        { input: TEACHER_FILE, chunk_size: "50000000" },
+        (response) => ({
+            ...withEstimates(response),
+            conflicts: [
+                {
+                    job_id: "job-shuffle",
+                    title: "gated-2026-12 のシャッフル",
+                    path: `${TEACHER_DIR}/gated-2026-12-d9-shuffled.psv`,
+                },
+            ],
+        }),
+    ),
     "data-multi": dataScene("merge_psv", { input: SHARDS.join(",") }, (response) =>
         withFreeSpace(response, 310_000_000_000),
     ),
@@ -1158,102 +1728,215 @@ export const PREVIEW_SCENES: Record<string, PreviewScene> = {
         { input_dir: SHARD_DIR, pattern: "train_*.bin" },
         withDedupWarning,
     ),
-    "data-split": dataScene("split_psv", { input: TEACHER_FILE, records_per_file: "100000000" }),
+    "data-split": dataScene(
+        "split_psv",
+        { input: TEACHER_FILE, records_per_file: "100000000" },
+        (response) => withFreeSpace(response, 310_000_000_000),
+    ),
     "data-validate": dataScene("validate_psv", { data: TEACHER_FILE }),
-    "data-filter": dataScene("filter_teacher_data", {
-        input: TEACHER_FILE,
-        score_abs_max: "30000",
-        ply_min: "9",
-    }),
+    "data-filter": dataScene(
+        "filter_teacher_data",
+        { input: TEACHER_FILE, score_abs_max: "30000", ply_min: "9" },
+        (response) => withFreeSpace(response, 310_000_000_000),
+    ),
+    "data-filter-warning": dataScene(
+        "filter_teacher_data",
+        {
+            input: TEACHER_FILE,
+            output: `${TEACHER_DIR}/gated-2026-12-d9-filtered.psv`,
+            score_abs_max: "3000",
+            score_clip: "5000",
+            stats: `${TEACHER_DIR}/gated-2026-12-d9-stats.json`,
+            stats_only: true,
+        },
+        (response) => ({
+            ...response,
+            validation: {
+                ...response.validation,
+                warnings: [
+                    {
+                        code: "ignored_arg",
+                        args: ["output", "stats_only"],
+                        message: "--stats-only では --output に書きません",
+                    },
+                    {
+                        code: "score_range",
+                        args: ["score_abs_max", "score_clip"],
+                        message:
+                            "--score-abs-max (3000) が --score-clip (5000) より小さいので、クリップの前に |score| > 3000 の局面を除外します",
+                    },
+                ],
+            },
+        }),
+    ),
     "data-profile": dataScene("psv_profile", { inputs: [TEACHER_FILE], games: true }),
-    "data-preprocess": dataScene("preprocess_psv", {
+    "data-preprocess": dataScene(
+        "preprocess_psv",
+        { input: TEACHER_FILE, nnue: nnuePath("5f0c2a9e-new"), rescore: true },
+        withDeferred("nnue_format", "progress_coeff"),
+    ),
+    "data-preprocess-missing-nnue": dataScene("preprocess_psv", {
         input: TEACHER_FILE,
-        nnue: nnuePath("5f0c2a9e-new"),
-        rescore: true,
-    }),
-    "data-rescore-static": dataScene("rescore_psv", rescoreValues),
-    "data-rescore-qsearch": dataScene("rescore_psv", { ...rescoreValues, use_qsearch: true }),
-    "data-rescore-depth": dataScene("rescore_psv", { ...rescoreValues, search_depth: "9" }),
-    "data-rescore-engine": dataScene("rescore_psv", {
-        input: [`${SHARD_DIR}/*.bin`],
-        output_dir: `${SHARD_DIR}-rescored`,
-        engine: "engine:reg-suisho",
-        engine_nodes: "100000",
+        nnue: nnuePath("00000000-deleted"),
     }),
     "data-rescore-empty": dataScene("rescore_psv", {}),
-    "job-data-completed": {
-        view: { mode: "tool-job", jobId: "job-data-completed" },
+    "data-rescore-static": dataScene(
+        "rescore_psv",
+        rescoreValues,
+        withDeferred("nnue_format", "psv_content"),
+    ),
+    "data-rescore-qsearch": dataScene("rescore_psv", { ...rescoreValues, use_qsearch: true }),
+    "data-rescore-depth": dataScene(
+        "rescore_psv",
+        { ...rescoreValues, search_depth: "9" },
+        withDeferred("nnue_format", "psv_content"),
+    ),
+    "data-rescore-engine": dataScene(
+        "rescore_psv",
+        { input: [`${SHARD_DIR}/*.bin`], engine: "engine:reg-suisho", engine_nodes: "100000" },
+        withDeferred("engine_startup", "psv_content"),
+    ),
+    "data-rescore-no-nnue": {
+        ...dataScene("rescore_psv", { input: [`${SHARD_DIR}/*.bin`] }),
+        nnues: [],
+    },
+    "data-rescore-skip": {
+        view: {
+            mode: "tool-form",
+            toolId: "bundled:rescore_psv",
+            values: { ...rescoreValues, search_depth: "9", output_dir: RESCORED_D9 },
+        },
         fake: {
-            jobs: [
-                job({
-                    id: "job-data-completed",
-                    title: "gated-2026-12 のシャッフル",
-                    tool: "shuffle_psv",
-                    state: "finished",
-                    outcome: "completed",
-                    progress: {
-                        completed: 1_204_000_000,
-                        total: 1_204_000_000,
-                        skipped: 0,
-                        unit: "records",
-                        rate: null,
-                        eta_secs: null,
-                    },
-                    created: at(16, 11, 2),
-                    finished: at(16, 11, 49),
-                    values: {
-                        input: TEACHER_FILE,
-                        output: `${TEACHER_DIR}/gated-2026-12-shuffled.psv`,
-                    },
-                    artifacts: [
-                        {
-                            role: "output",
-                            path: `${TEACHER_DIR}/gated-2026-12-shuffled.psv`,
-                            complete: true,
-                        },
-                    ],
-                    stdout: "shuffled 1,204,000,000 records\n",
-                }),
-            ],
+            jobs: homeJobs,
+            files: { ...dataFiles, [RESCORED_D9]: { bytes: 0, records: null } },
+            adjustValidation: withExistingOutputs(2, "skip"),
         },
     },
+    "data-rescore-overwrite-many": {
+        view: {
+            mode: "tool-form",
+            toolId: "bundled:rescore_psv",
+            values: {
+                ...rescoreValues,
+                search_depth: "9",
+                skip_in_check: true,
+                output_dir: RESCORED_D9,
+            },
+        },
+        fake: {
+            jobs: homeJobs,
+            files: { ...dataFiles, [RESCORED_D9]: { bytes: 0, records: null } },
+            adjustValidation: withExistingOutputs(30, "overwrite"),
+        },
+    },
+    "data-rescore-rerun": {
+        view: {
+            mode: "tool-form",
+            toolId: "bundled:rescore_psv",
+            values: rescoreD9Values,
+            parent: "job-rescore-completed",
+        },
+        fake: {
+            jobs: dataJobs,
+            files: { ...dataFiles, [RESCORED_D9]: { bytes: 0, records: null } },
+            adjustValidation: withDeferred("nnue_format", "psv_content"),
+        },
+    },
+    "data-rescore-resume": {
+        view: {
+            mode: "tool-form",
+            toolId: "bundled:rescore_psv",
+            values: rescoreD9Values,
+            resume: "job-rescore-stopped",
+        },
+        fake: {
+            jobs: dataJobs,
+            files: { ...dataFiles, [RESCORED_D9]: { bytes: 0, records: null } },
+            adjustValidation: withExistingOutputs(1, "skip"),
+        },
+    },
+    "job-data-completed": dataJobScene("job-data-completed"),
+    "job-rescore-running": dataJobScene("job-rescore-running"),
+    "job-rescore-stopped": dataJobScene("job-rescore-stopped"),
+    "job-rescore-completed": dataJobScene("job-rescore-completed"),
+    "job-validate-running": dataJobScene("job-validate-running"),
+    "job-validate-completed": dataJobScene("job-validate-completed"),
+    "job-profile-running": dataJobScene("job-profile-running"),
+    "job-profile-completed": dataJobScene("job-profile-completed"),
+
+    // ---- 教師の生成 ----
     "gensfen-empty": gensfenScene({}),
-    "gensfen-default": gensfenScene(gensfenValues),
-    "gensfen-external": gensfenScene({
-        native: false,
-        engine_path: "engine:reg-suisho",
-        games: "2000000",
-        concurrency: "28",
-        depth: "9",
-        out_dir: "/data/shogi/teachers/gensfen/20261216-1343-gensfen-Suisho5",
-    }),
+    "gensfen-default": {
+        ...gensfenScene(gensfenValues),
+        fake: {
+            jobs: homeJobs,
+            files,
+            adjustValidation: withDeferred("nnue_format", "output_lock"),
+        },
+    },
+    "gensfen-no-nnue": { ...gensfenScene({}), nnues: [] },
+    "gensfen-external": {
+        ...gensfenScene({
+            native: false,
+            engine_path: "engine:reg-suisho",
+            games: "2000000",
+            concurrency: "28",
+            depth: "9",
+            out_dir: "/data/shogi/teachers/gensfen/20261216-1343-gensfen-Suisho5",
+        }),
+        fake: {
+            jobs: homeJobs,
+            files,
+            adjustValidation: (response) => ({
+                ...withDeferred("engine_startup", "output_lock")(response),
+                validation: {
+                    ...withDeferred("engine_startup", "output_lock")(response).validation,
+                    warnings: [
+                        {
+                            code: "usi_model_not_explicit",
+                            args: ["usi_options"],
+                            message:
+                                "USI オプションに評価関数の指定 (EvalFile・EvalDir など) が無いので、続きからの実行で評価関数の中身を照らせません",
+                        },
+                    ],
+                },
+            }),
+        },
+    },
     "gensfen-error": gensfenScene({
         ...gensfenValues,
         startpos_file: "/data/shogi/startpos/missing.sfen",
     }),
-    "gensfen-resume": gensfenResumeScene(interrupted.detail.state, null, ""),
-    "gensfen-resume-stopped": gensfenResumeScene("finished", "stopped", ""),
-    "gensfen-resume-lock": gensfenResumeScene(
-        "finished",
-        "failed",
-        'Error: out-dir is locked by another gensfen process: /data/shogi/teachers/gensfen/20261215-2140-gensfen-base-1536\n  lock: {"pid":48211}\n',
-    ),
-    "job-leftover": {
-        view: { mode: "tool-job", jobId: "job-leftover" },
-        fake: { jobs: [leftoverJob("job-leftover", "finished")] },
-    },
-    "job-orphaned-result": {
-        view: { mode: "tool-job", jobId: "job-orphaned-result" },
-        fake: { jobs: [leftoverJob("job-orphaned-result", "orphaned")] },
+    "gensfen-resume-stopped": gensfenResumeScene("finished", "stopped", false),
+    "gensfen-resume-killed": gensfenResumeScene("finished", "killed", true),
+    "gensfen-resume-interrupted": gensfenResumeScene("interrupted", null, true),
+    "gensfen-resume-lock": gensfenResumeScene("finished", "killed", false, withLockRefusal),
+    "job-gensfen-running": dataJobScene("job-gensfen-running"),
+    "job-gensfen-finalizing": dataJobScene("job-gensfen-finalizing"),
+    "job-gensfen-completed": dataJobScene("job-gensfen-completed"),
+    "job-gensfen-killed": {
+        view: { mode: "tool-job", jobId: "job-gensfen-previous" },
+        fake: { jobs: [gensfenPrevious("finished", "killed")], files },
     },
     "job-gensfen-locked": {
         view: { mode: "tool-job", jobId: "job-gensfen-previous" },
-        fake: gensfenResumeScene(
-            "finished",
-            "failed",
-            "Error: out-dir is locked by another gensfen process: /data/shogi/teachers/gensfen\n",
-        ).fake,
+        fake: {
+            jobs: [
+                gensfenPrevious("finished", "failed", {
+                    resumable: false,
+                    error: LOCKED_TEXT,
+                    progress: undefined,
+                    artifacts: [],
+                    created: at(16, 13, 20),
+                    finished: at(16, 13, 20),
+                    stderr: `Error: ${LOCKED_TEXT}\n  lock: {"pid":48211}\n  process が終了済みなら --force-unlock を指定してください\n`,
+                }),
+            ],
+            files,
+        },
     },
+
+    // ---- 閉じるときの確認・ツールの設定 ----
     "close-keep": { view: { mode: "tools" }, fake: { jobs: homeJobs } },
     "close-stops": {
         view: { mode: "tools" },

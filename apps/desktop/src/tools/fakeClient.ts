@@ -25,6 +25,7 @@ import {
     type ValidationIssue,
 } from "./api";
 import { createToolsClient, type PlanOutput, type ToolsClient } from "./client";
+import { normalizeDescribe } from "./describeShape";
 import { activeArgs } from "./formModel";
 
 export interface FakeJob {
@@ -60,6 +61,10 @@ export interface FakeToolsOptions {
     /** 検証の結果に足す注意と見積もり (見本と試験で場面を作るため)。 */
     adjustValidation?: (response: ValidateReport, values: ToolValues) => ValidateReport;
     externalTools?: ToolSummary[];
+    /** `descriptions` のうち、外部の置き場にしか無いツールの名前 (同梱の一覧に入れない)。 */
+    externalOnly?: string[];
+    /** 対局に使えるエンジン。省くと、同梱と登録済みの 1 つ。 */
+    engines?: EngineChoice[];
     /** 進みの係数のファイルを持たない評価関数の id。 */
     nnueWithoutCoeff?: string[];
     /** 指定した command を失敗させる (試験で失敗の経路を作るため)。 */
@@ -279,7 +284,9 @@ function fakeValidate(
                             ? "overwrite"
                             : description.capabilities.resume.mode === "none"
                               ? "refuse"
-                              : "resume",
+                              : description.capabilities.resume.mode === "rerun"
+                                ? "skip"
+                                : "resume",
                     });
                     break;
                 case "temp_dir":
@@ -363,11 +370,13 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
         if (!job) throw new Error(`job not found: ${jobId}`);
         return job;
     };
-    const describe = (toolId: string): ToolDescribe => {
+    const rawDescribe = (toolId: string): ToolDescribe => {
         const description = options.descriptions[toolId.replace(/^[a-z]+:/, "")];
         if (!description) throw new Error(`tool not found: ${toolId}`);
         return description;
     };
+    // 偽物の中の検証・再開の計画は、Rust 側と同じく欠けを埋めた形で引数定義を読む。
+    const describe = (toolId: string): ToolDescribe => normalizeDescribe(rawDescribe(toolId));
 
     const finish = (job: FakeJob, outcome: "completed" | "stopped" | "killed") => {
         const detail = job.detail;
@@ -432,23 +441,27 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
 
     const commands = {
         listTools(): ToolSummary[] {
-            const bundled = Object.values(options.descriptions).map(
-                (description): ToolSummary => ({
-                    id: `bundled:${description.tool}`,
-                    name: description.tool,
-                    source: "bundled",
-                    available: true,
-                    unavailable_reason: null,
-                    about: description.command.about,
-                    capabilities: description.capabilities,
-                    rshogi_commit: description.build.commit,
-                    features: description.build.features,
-                }),
-            );
+            const externalOnly = new Set(options.externalOnly ?? []);
+            const bundled = Object.values(options.descriptions)
+                .map(normalizeDescribe)
+                .filter((description) => !externalOnly.has(description.tool))
+                .map(
+                    (description): ToolSummary => ({
+                        id: `bundled:${description.tool}`,
+                        name: description.tool,
+                        source: "bundled",
+                        available: true,
+                        unavailable_reason: null,
+                        about: description.command.about,
+                        capabilities: description.capabilities,
+                        rshogi_commit: description.build.commit,
+                        features: description.build.features,
+                    }),
+                );
             return [...bundled, ...(options.externalTools ?? [])];
         },
         describeTool({ toolId }: { toolId: string }) {
-            return describe(toolId);
+            return rawDescribe(toolId);
         },
         validate(args: { toolId: string; values: ToolValues }) {
             const response = fakeValidate(describe(args.toolId), args.values, files);
@@ -610,10 +623,12 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
         },
         revealPath() {},
         engineChoices(): EngineChoice[] {
-            return [
-                { id: "bundled", display_name: "rshogi", available: true },
-                { id: "reg-suisho", display_name: "Suisho5", available: true },
-            ];
+            return (
+                options.engines ?? [
+                    { id: "bundled", display_name: "rshogi", available: true },
+                    { id: "reg-suisho", display_name: "Suisho5", available: true },
+                ]
+            );
         },
         matchSummary({ jobId }: { jobId: string }): MatchSummary {
             return requireJob(jobId).matchSummary ?? { analysis: null, partial: true, error: null };
