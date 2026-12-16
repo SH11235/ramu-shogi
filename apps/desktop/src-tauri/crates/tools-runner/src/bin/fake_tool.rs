@@ -25,6 +25,7 @@ struct Args {
     validate_crash: bool,
     input: Option<String>,
     out: Option<String>,
+    out_dir: Option<String>,
     engines: Vec<String>,
     echo: Vec<String>,
     child_sleep: Option<f64>,
@@ -85,6 +86,8 @@ fn parse(raw: &[String]) -> Result<Args, String> {
             "--resume" => {}
             "--input" => args.input = Some(value()?),
             "--out" => args.out = Some(value()?),
+            "--out-dir" => args.out_dir = Some(value()?),
+            "--sprt" => {}
             "--engine" => args.engines.push(value()?),
             "--child-sleep" => args.child_sleep = Some(number(value()?)?),
             "--hold-file" => args.hold_file = Some(value()?.into()),
@@ -142,6 +145,8 @@ fn describe() -> Value {
                 arg("resume", "flag", "plain", "allowed"),
                 arg("input", "path", "input_file", "allowed"),
                 arg("out", "path", "output_file", "allowed"),
+                arg("out_dir", "path", "output_dir", "allowed"),
+                arg("sprt", "flag", "plain", "allowed"),
                 arg("engine", "path", "engine_executable", "allowed"),
                 arg("validate_only", "flag", "plain", "internal"),
                 arg("job_status_file", "path", "plain", "internal"),
@@ -187,6 +192,13 @@ fn validate(parsed: Result<Args, String>) -> ExitCode {
                     })
                 })
                 .collect();
+            let mut outputs = outputs;
+            outputs.extend(args.out_dir.iter().map(|dir| {
+                json!({
+                    "path": dir, "kind": "dir", "exists": Path::new(dir).exists(),
+                    "on_existing": "refuse",
+                })
+            }));
             let truncated = shape == Some("truncated");
             if truncated {
                 inputs.clear();
@@ -360,6 +372,22 @@ fn run(args: Args) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// 集計のツールの代役。受け取った引数と、出力先に置かれた印に応じた結果を出す。
+fn summarize(raw: &[String]) -> ExitCode {
+    let run_dir = Path::new(raw.last().map(String::as_str).unwrap_or_default());
+    if run_dir.join("unreadable").exists() {
+        println!("null");
+        eprintln!("no games to summarize");
+        return ExitCode::from(1);
+    }
+    let invalid = run_dir.join("partial").exists();
+    println!(
+        "{}",
+        json!([{ "args": raw, "extra": { "invalid": invalid } }])
+    );
+    ExitCode::SUCCESS
+}
+
 /// runner を独立に起動して終わる (`hang` なら外から落とされるまで居座る) 起動役。
 fn launch_runner(runner: &str, job_dir: &str, hang: bool) -> ExitCode {
     if ramu_tools_runner::launch::spawn_detached(Path::new(runner), Path::new(job_dir)).is_err() {
@@ -377,6 +405,9 @@ fn main() -> ExitCode {
         && (mode == "--launch-runner" || mode == "--launch-runner-and-hang")
     {
         return launch_runner(runner, job_dir, mode == "--launch-runner-and-hang");
+    }
+    if raw.first().is_some_and(|first| first == "--json") {
+        return summarize(&raw);
     }
     if raw == ["--describe-json"] {
         println!("{}", describe());

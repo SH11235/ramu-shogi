@@ -9,6 +9,7 @@ use std::time::{Duration, SystemTime};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::api::MatchSummary;
 use crate::argv::{BuiltArgv, EngineResolver, build_argv};
 use crate::capture::run_captured;
 use crate::catalog::{
@@ -34,6 +35,10 @@ const VALIDATE_MAX_BYTES: usize = 16 * 1024 * 1024;
 const VALIDATION_SCHEMA: u64 = 1;
 const BUNDLED_ENGINE: &str = "bundled";
 const MAX_PAGE: usize = 200;
+const MATCH_TOOL: &str = "tournament";
+const SUMMARY_TOOL: &str = "analyze_selfplay";
+const SUMMARY_TIMEOUT: Duration = Duration::from_secs(30);
+const SUMMARY_MAX_BYTES: usize = 8 * 1024 * 1024;
 /// 別のアプリの窓が開始や評価関数の変更をしている間、順番を待つ上限。
 const START_LOCK_WAIT: Duration = Duration::from_secs(30);
 const CONTROL_LOCK_WAIT: Duration = Duration::from_secs(5);
@@ -1255,6 +1260,78 @@ impl ToolsHost {
                 }
             }
         }
+    }
+
+    /// 対局評価のジョブの出力先を、集計のツールで読む。ジョブは作らず、記録も残さない。
+    pub fn match_summary(
+        &self,
+        job_id: &str,
+        external_dir: Option<&Path>,
+    ) -> Result<MatchSummary, ToolsError> {
+        let (_, _, request) = self.job_snapshot(job_id)?;
+        let run_dir = Plan::parse(&request.plan).and_then(|plan| {
+            plan.outputs
+                .into_iter()
+                .find(|output| output.kind == OutputKind::Dir)
+        });
+        let Some(run_dir) = run_dir.filter(|_| request.tool.name == MATCH_TOOL) else {
+            return Err(ToolsError::new(
+                Code::NotAMatchJob,
+                "Only match jobs have a summary",
+            ));
+        };
+        // ジョブを動かしたツールと同じ置き場の集計のツールを先に探す。
+        let (own, other) = if request.tool.bundle_id.is_some() {
+            ("bundled", "external")
+        } else {
+            ("external", "bundled")
+        };
+        let tool = self
+            .resolve_tool(&format!("{own}:{SUMMARY_TOOL}"), external_dir)
+            .or_else(|_| self.resolve_tool(&format!("{other}:{SUMMARY_TOOL}"), external_dir))?;
+        let mut argv = vec!["--json".to_owned(), "--allow-partial".to_owned()];
+        if request.values.get("sprt") == Some(&Value::Bool(true)) {
+            argv.push("--sprt".to_owned());
+        }
+        argv.extend(["--".to_owned(), run_dir.path]);
+        let failed = |error: String| MatchSummary {
+            analysis: Value::Null,
+            partial: false,
+            error: Some(error),
+        };
+        let captured = match run_captured(
+            &tool.program,
+            &argv,
+            Some(&self.tools_dir()),
+            SUMMARY_TIMEOUT,
+            SUMMARY_MAX_BYTES,
+        ) {
+            Ok(captured) => captured,
+            Err(error) => return Ok(failed(error.to_string())),
+        };
+        let reason = || {
+            let line = captured.stderr_tail.lines().last().unwrap_or_default();
+            if line.is_empty() {
+                "the summary tool printed no result".to_owned()
+            } else {
+                line.to_owned()
+            }
+        };
+        let analysis = match serde_json::from_slice::<Value>(&captured.stdout) {
+            Ok(analysis) if captured.status.is_some() && !analysis.is_null() => analysis,
+            _ => return Ok(failed(reason())),
+        };
+        let invalid =
+            |entry: &Value| entry.pointer("/extra/invalid").and_then(Value::as_bool) == Some(true);
+        let partial = match &analysis {
+            Value::Array(entries) => entries.iter().any(invalid),
+            entry => invalid(entry),
+        };
+        Ok(MatchSummary {
+            analysis,
+            partial,
+            error: (!captured.status.is_some_and(|status| status.success())).then(reason),
+        })
     }
 
     pub fn nnue_paths(&self, nnue_id: &str) -> Result<(PathBuf, Option<PathBuf>), ToolsError> {

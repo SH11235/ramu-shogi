@@ -36,6 +36,8 @@ pub enum ToolsErrorCode {
     JobRecordUnreadable,
     /// 停止を頼めなかった。`detail` は理由か、頼めなかったジョブの id の JSON の配列。
     StopFailed,
+    /// 対局の集計は、対局評価 (tournament) のジョブにしか出せない。
+    NotAMatchJob,
     /// アプリを閉じている途中なので、新しいジョブを始められない。
     AppClosing,
     Io,

@@ -367,6 +367,16 @@ export interface EngineChoice {
     available: boolean;
 }
 
+/** 対局評価のジョブの出力先を、集計のツール (`analyze_selfplay --json`) で読んだ結果。 */
+export interface MatchSummary {
+    /** 集計のツールが出した JSON そのまま。出せなかったときは `null`。 */
+    analysis: unknown;
+    /** 途中までの対局だけの集計 (正式な採否には使えない)。 */
+    partial: boolean;
+    /** 集計を出せなかった理由。 */
+    error: string | null;
+}
+
 export interface NnuePaths {
     nnue_path: string;
     progress_coeff_path: string | null;
@@ -414,6 +424,7 @@ export type ToolsErrorCode =
     | "pathNotInJob"
     | "jobsStillRunning"
     | "jobRecordUnreadable"
+    | "notAMatchJob"
     | "stopFailed"
     | "appClosing"
     | "io";
@@ -559,6 +570,11 @@ export interface ToolsApi {
     revealPath(jobId: string, target: RevealTarget, path: string | null): Promise<void>;
     engineChoices(): Promise<EngineChoice[]>;
     nnuePaths(nnueId: string): Promise<NnuePaths>;
+    /**
+     * 対局評価 (tournament) のジョブの、今までの対局の集計。ジョブは作らない。ほかのツールのジョブには
+     * `notAMatchJob` で失敗する。
+     */
+    matchSummary(jobId: string): Promise<MatchSummary>;
     getSettings(): Promise<ToolsSettings>;
     setSettings(settings: ToolsSettings): Promise<ToolsSettings>;
     platform(): Promise<ToolsPlatform>;
@@ -606,6 +622,7 @@ export function createToolsApi(options: ToolsApiOptions = {}): ToolsApi {
         revealPath: (jobId, target, path) => call("tools_reveal_path", { jobId, target, path }),
         engineChoices: () => call("tools_engine_choices"),
         nnuePaths: (nnueId) => call("tools_nnue_paths", { nnueId }),
+        matchSummary: (jobId) => call("tools_match_summary", { jobId }),
         getSettings: () => call("tools_settings_get"),
         setSettings: (settings) => call("tools_settings_set", { settings }),
         platform: () => call("tools_platform"),

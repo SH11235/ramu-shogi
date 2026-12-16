@@ -8,6 +8,7 @@ import type {
     JobState,
     JobUpdated,
     LogChunk,
+    MatchSummary,
     NnuePaths,
     RestartPlan,
     ToolSummary,
@@ -69,6 +70,11 @@ export const engineChoices = [
     {"available":true,"display_name":"rshogi","id":"bundled"},
 ] satisfies EngineChoice[];
 
+export const matchSummaries = [
+    {"analysis":[{"extra":{"invalid":true}}],"error":null,"partial":true},
+    {"analysis":null,"error":"e","partial":false},
+] satisfies MatchSummary[];
+
 export const nnuePaths = [
     {"nnue_path":"/n","progress_coeff_path":"/p"},
     {"nnue_path":"/n","progress_coeff_path":null},
@@ -109,6 +115,7 @@ export const errorCodes = [
     "pathNotInJob",
     "jobsStillRunning",
     "jobRecordUnreadable",
+    "notAMatchJob",
     "stopFailed",
     "appClosing",
     "io",

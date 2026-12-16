@@ -2577,6 +2577,7 @@ pub fn run() {
             tools::tools_reveal_path,
             tools::tools_engine_choices,
             tools::tools_nnue_paths,
+            tools::tools_match_summary,
             tools::tools_settings_get,
             tools::tools_settings_set,
             tools::tools_platform,

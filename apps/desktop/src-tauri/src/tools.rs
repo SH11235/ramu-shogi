@@ -8,7 +8,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ramu_tools_runner::api::{
-    CloseRequested, EngineChoice, JobUpdated, NnuePaths, OnClose, Platform, ToolsSettings,
+    CloseRequested, EngineChoice, JobUpdated, MatchSummary, NnuePaths, OnClose, Platform,
+    ToolsSettings,
 };
 use ramu_tools_runner::error::{ToolsError, ToolsErrorCode};
 use ramu_tools_runner::files::StopMode;
@@ -657,6 +658,17 @@ pub(crate) async fn tools_nnue_paths(
         nnue_path: nnue.display().to_string(),
         progress_coeff_path: progress.map(|path| path.display().to_string()),
     })
+}
+
+/// 対局評価のジョブの、今までの対局の集計。
+#[tauri::command]
+pub(crate) async fn tools_match_summary(
+    app: AppHandle,
+    state: State<'_, ToolsState>,
+    job_id: String,
+) -> ToolsResult<MatchSummary> {
+    let (host, settings) = (Arc::clone(&state.host), load_settings(&app)?);
+    blocking(move || host.match_summary(&job_id, external_dir(&settings).as_deref())).await
 }
 
 #[tauri::command]

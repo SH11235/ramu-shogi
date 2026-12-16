@@ -919,6 +919,62 @@ fn concurrent_stop_requests_never_replace_force_with_graceful() {
     assert!(stray.is_empty(), "{stray:?}");
 }
 
+#[test]
+fn match_summary_reads_a_match_jobs_output_with_the_summary_tool() {
+    let mut sandbox = Sandbox::new("summary");
+    let external = sandbox.root.join("external");
+    fs::create_dir_all(&external).unwrap();
+    for name in ["tournament", "analyze_selfplay"] {
+        fs::copy(FAKE_TOOL, external.join(executable_file_name(name))).unwrap();
+    }
+    let run_dir = sandbox.root.join("work").join("match");
+    let start = |sandbox: &mut Sandbox, tool_id: &str, tool_values: Value| {
+        let mut args = sandbox.args(tool_values);
+        args.tool_id = tool_id.to_owned();
+        let job_id = sandbox
+            .host
+            .start_job(args, Some(&external), &no_registered_engine)
+            .unwrap()
+            .job_id;
+        sandbox.wait_state(&job_id, JobState::Finished);
+        job_id
+    };
+    let out_dir = run_dir.display().to_string();
+    let job_id = start(
+        &mut sandbox,
+        "external:tournament",
+        json!({ "out_dir": out_dir, "sprt": true, "seconds": "0.1" }),
+    );
+    fs::create_dir_all(&run_dir).unwrap();
+
+    let summary = |job_id: &str| sandbox.host.match_summary(job_id, Some(&external));
+    let complete = summary(&job_id).unwrap();
+    assert_eq!(
+        complete.analysis[0]["args"],
+        json!(["--json", "--allow-partial", "--sprt", "--", out_dir])
+    );
+    assert_eq!((complete.partial, complete.error), (false, None));
+
+    fs::write(run_dir.join("partial"), "").unwrap();
+    assert!(summary(&job_id).unwrap().partial);
+
+    fs::write(run_dir.join("unreadable"), "").unwrap();
+    let failed = summary(&job_id).unwrap();
+    assert_eq!(failed.analysis, Value::Null);
+    assert_eq!(failed.error.as_deref(), Some("no games to summarize"));
+
+    assert_eq!(sandbox.host.list_jobs(10, None).jobs.len(), 1);
+    let other = start(&mut sandbox, TOOL, json!({ "seconds": "0.1" }));
+    assert_eq!(
+        sandbox
+            .host
+            .match_summary(&other, Some(&external))
+            .unwrap_err()
+            .code,
+        Code::NotAMatchJob
+    );
+}
+
 fn wait_gone(recorded: &Path) {
     let text = wait_for("the child's pid", || fs::read_to_string(recorded).ok());
     let (pid, start_id) = text.trim().split_once(' ').unwrap();

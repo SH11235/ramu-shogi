@@ -9,7 +9,7 @@ const SETTLE: Duration = Duration::from_secs(2);
 const SETTLE_POLL: Duration = Duration::from_millis(50);
 
 /// ツールとその子孫が引き継ぐ環境変数。親をたどれなくなった子孫を、この値で見分ける。
-pub const MARKER_ENV: &str = "RAMU_TOOLS_RUNNER";
+pub const MARKER_ENV: &str = "RAMU_TOOLS_JOB_MARKER";
 
 /// プロセスの開始時刻を OS の単位のまま文字列にしたもの。生きていなければ `None`。
 pub fn start_id(pid: u32) -> Option<String> {
@@ -1011,21 +1011,22 @@ mod imp {
 
     pub struct Supervisor {
         group: Group,
-        /// runner 自身を入れた Job。runner が落ちると閉じ、Job に入れる前のツールも含めて全部終わる。
-        _own: Option<Handle>,
     }
 
     impl Supervisor {
         pub fn new() -> io::Result<Self> {
-            // 子は作られた時から親の Job に入る。ツールを自分の Job に入れる前に runner が落ちても、
-            // 止まったままのツールが残らない。入れ子の Job を作れない環境では、この備えだけを省く。
-            let own = kill_on_close_job().ok().filter(|job| {
+            // runner 自身を「閉じたら全部終わる」Job に入れる。子は作られた時から親の Job に入るので、
+            // ツールを自分の Job に入れる前に runner が落ちても、止まったままのツールが残らない。
+            // ハンドルは runner が終わるまで閉じない (閉じると runner 自身が終わる)。入れ子の Job を
+            // 作れない環境では、この備えだけを省く。
+            if let Ok(own) = kill_on_close_job() {
                 // SAFETY: 有効な Job と、自分自身を指す擬似ハンドルを渡す。
-                unsafe { AssignProcessToJobObject(job.0, GetCurrentProcess()) != 0 }
-            });
+                if unsafe { AssignProcessToJobObject(own.0, GetCurrentProcess()) } != 0 {
+                    std::mem::forget(own);
+                }
+            }
             Ok(Self {
                 group: Group::new()?,
-                _own: own,
             })
         }
 
