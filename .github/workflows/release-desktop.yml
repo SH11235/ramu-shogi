@@ -46,7 +46,7 @@ jobs:
         run: node scripts/validate-desktop-release.mjs --node-version
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@91ab88e2619ed1f46221f0ba42d1492c02baf788 # v6.0.6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Set up Node
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
@@ -86,7 +86,7 @@ jobs:
             cpu_target: apple-m1
 
     runs-on: ${{ matrix.platform }}
-    timeout-minutes: 45
+    timeout-minutes: 90
 
     steps:
       - name: Checkout
@@ -95,7 +95,7 @@ jobs:
           ref: ${{ needs.validate.outputs.commit }}
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@91ab88e2619ed1f46221f0ba42d1492c02baf788 # v6.0.6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Set up Node
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
@@ -131,17 +131,31 @@ jobs:
         shell: bash
         run: echo "RUSTC_WRAPPER=sccache" >> $GITHUB_ENV
 
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # 同梱する rshogi の checkout を cache の段より前に置き、その Cargo.lock を cache の鍵に含める。
+      - name: Fetch rshogi for the tools bundle
+        shell: bash
+        run: node scripts/build-tools-bundle.mjs --fetch-only --target ${{ matrix.target }} --cache-dir .tools-bundle-cache
+
       - name: Cache Rust
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
         with:
           workspaces: |
             packages/rust-core -> target
             apps/desktop/src-tauri -> target
+            .tools-bundle-cache/rshogi -> target
           cache-on-failure: true
           shared-key: "rust-desktop-${{ matrix.platform }}"
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Build tools bundle
+        shell: bash
+        run: node scripts/build-tools-bundle.mjs --target ${{ matrix.target }} --cpu ${{ matrix.cpu_target }} --cache-dir .tools-bundle-cache
+
+      - name: Check tools bundle programs
+        shell: bash
+        run: node scripts/build-tools-bundle.mjs --smoke apps/desktop/src-tauri/tools-bundle
 
       # =======================================================================
       # TODO: PGO (Profile-Guided Optimization) ビルドの再有効化
@@ -175,6 +189,61 @@ jobs:
           echo "CPU target: ${{ matrix.cpu_target }}"
           export RUSTFLAGS="-C target-cpu=${{ matrix.cpu_target }}"
           pnpm tauri build --target ${{ matrix.target }}
+
+      - name: Check tools bundle in installers (Linux)
+        if: matrix.platform == 'ubuntu-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$PWD/apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          contents="$RUNNER_TEMP/installer-contents"
+          mkdir -p "$contents/appimage"
+          for deb in "$bundle"/deb/*.deb; do dpkg-deb -x "$deb" "$contents/deb"; done
+          for image in "$bundle"/appimage/*.AppImage; do
+            chmod +x "$image"
+            (cd "$contents/appimage" && "$image" --appimage-extract > /dev/null)
+          done
+          node scripts/build-tools-bundle.mjs --verify "$contents/deb"
+          node scripts/build-tools-bundle.mjs --verify "$contents/appimage"
+          ls -l "$bundle"/deb/*.deb "$bundle"/appimage/*.AppImage
+
+      - name: Check tools bundle in installers (Windows)
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bundle = "apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          $contents = Join-Path $env:RUNNER_TEMP 'installer-contents'
+          foreach ($msi in Get-ChildItem "$bundle/msi/*.msi") {
+            $target = Join-Path $contents 'msi'
+            $process = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @('/a', "`"$($msi.FullName)`"", '/qn', "TARGETDIR=`"$target`"")
+            if ($process.ExitCode -ne 0) { throw "msiexec /a failed with $($process.ExitCode)" }
+          }
+          foreach ($installer in Get-ChildItem "$bundle/nsis/*.exe") {
+            7z x $installer.FullName "-o$(Join-Path $contents 'nsis')" -y | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "7z failed with $LASTEXITCODE" }
+          }
+          node scripts/build-tools-bundle.mjs --verify (Join-Path $contents 'msi')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/build-tools-bundle.mjs --verify (Join-Path $contents 'nsis')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem "$bundle/msi/*.msi", "$bundle/nsis/*.exe" | Format-Table Name, Length
+
+      - name: Check tools bundle in installers (macOS)
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          for dmg in "$bundle"/dmg/*.dmg; do
+            mountpoint="$(mktemp -d)"
+            hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" "$dmg"
+            status=0
+            node scripts/build-tools-bundle.mjs --verify "$mountpoint" || status=$?
+            hdiutil detach "$mountpoint"
+            test "$status" -eq 0
+          done
+          ls -l "$bundle"/dmg/*.dmg
 
       - name: sccache stats
         if: always()
