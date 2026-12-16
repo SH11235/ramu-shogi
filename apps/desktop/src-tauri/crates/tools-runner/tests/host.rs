@@ -309,7 +309,7 @@ fn bundle_directory_with_a_file_not_in_the_manifest_is_copied_again() {
 
     let engine = executable_file_name("rshogi-usi");
     fs::remove_file(bundle.dir.join(&engine)).unwrap();
-    assert_eq!(bundle.stray_files().unwrap(), [engine.clone()]);
+    assert_eq!(bundle.stray_files().unwrap(), [engine.as_str()]);
     host.resolve_tool(TOOL, None).unwrap();
     assert!(bundle.dir.join(&engine).is_file());
 
