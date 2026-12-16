@@ -82,8 +82,8 @@ describe("useNnueStorage", () => {
                 })
                 .mockRejectedValueOnce(new Error("before commit"));
             storage.save = save;
-            storage.listByContentHash = vi.fn(async (hash) =>
-                stored?.contentHashSha256 === hash ? [stored] : [],
+            storage.listByContentHash = vi.fn(async (hash: string) =>
+                stored && stored.contentHashSha256 === hash ? [stored] : [],
             );
             const { result } = renderHook(() => useNnueStorage(), {
                 wrapper: createWrapper(storage),
