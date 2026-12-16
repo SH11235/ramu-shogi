@@ -1,12 +1,11 @@
 import {
     createStudyAnalysisCollector,
     type StudyBookReading,
-    type StudyLayerRef,
-    type StudyPlayer,
     studyBookScore,
 } from "@shogi/app-core";
-import type { EngineClient, EngineInfoEvent } from "@shogi/engine-client";
+import type { EngineClient } from "@shogi/engine-client";
 import { t } from "@shogi/i18n";
+import type { StartBookRun } from "../bookRun";
 import { formatEngineOperationError } from "../engineOperationMessage";
 import { readStoredValue } from "../shogi-match/hooks/useLocalStorage";
 import { studyErrorText } from "./studyErrorText";
@@ -30,23 +29,6 @@ export function trackStudyEngine(client: EngineClient): EngineClient {
     applied.set(wrapped, options);
     return wrapped;
 }
-
-export interface BookRun {
-    push(info: EngineInfoEvent): void;
-    finish(
-        completion: "completed" | "aborted",
-        bestmove?: string,
-        totals?: { nodes: number; timeMs: number },
-    ): void;
-}
-
-export type StartBookRun = (
-    client: EngineClient,
-    layer: StudyLayerRef,
-    node: string,
-    side: StudyPlayer,
-    time: number | null,
-) => BookRun | undefined;
 
 export function studyBookRecorder(
     save: ((reading: StudyBookReading, runId: string) => Promise<void>) | undefined,

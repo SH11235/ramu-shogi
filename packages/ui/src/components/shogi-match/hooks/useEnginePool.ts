@@ -17,7 +17,7 @@ import type {
 } from "@shogi/engine-client";
 import { t } from "@shogi/i18n";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { BookRun, StartBookRun } from "../../study-workspace/studyBookRecording";
+import type { BookRun, StartBookRun } from "../../bookRun";
 
 /**
  * 解析ジョブ
