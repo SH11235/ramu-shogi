@@ -1,0 +1,36 @@
+# Desktop に同梱する rshogi のツールと USI エンジン。scripts/build-tools-bundle.mjs が読む。
+# Desktop のエンジンが依存に固定している rshogi の rev とは別に持つ (ツールは別プロセスで、リンクしない)。
+
+[rshogi]
+repository = "https://github.com/SH11235/rshogi"
+commit = "ab20d795ff6076da0c81fe0da316c2fe4246189c"
+
+[[packages]]
+package = "tools"
+kind = "tool"
+# production (fat LTO・codegen-units=1) は 13 個のリンクが CI の時間に収まらないため release にする。
+profile = "release"
+default-features = false
+features = ["nnue-arch"]
+bins = [
+    "tournament",
+    "analyze_selfplay",
+    "gensfen",
+    "rescore_psv",
+    "shuffle_psv",
+    "split_psv",
+    "merge_psv",
+    "validate_psv",
+    "psv_profile",
+    "filter_teacher_data",
+    "psv_dedup",
+    "preprocess_psv",
+]
+
+[[packages]]
+package = "rshogi-usi"
+kind = "engine"
+profile = "release"
+default-features = true
+features = []
+bins = ["rshogi-usi"]

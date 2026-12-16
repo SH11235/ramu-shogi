@@ -15,6 +15,7 @@
         }
     },
     "ignoreDependencies": ["wrangler", "@tauri-apps/plugin-store"],
+    "ignoreBinaries": ["rustup"],
     "ignoreIssues": {
         "packages/api-contract/src/generated/**": ["types"],
         "packages/api-contract/src/index.ts": ["types"]
