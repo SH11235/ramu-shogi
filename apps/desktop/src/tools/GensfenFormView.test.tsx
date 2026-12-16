@@ -85,8 +85,8 @@ describe("GensfenFormView", () => {
     it("評価関数・1 手の思考・出力先が決まるまで、検証を呼ばずに入力を促す", async () => {
         const { fake } = setup();
         await settle();
-        expect(screen.getByText("評価関数を選んでください。")).toBeTruthy();
-        expect(screen.getByText("出力先のフォルダを選んでください。")).toBeTruthy();
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.getAllByText("必須の項目を入れると実行できます。").length).toBeGreaterThan(0);
         expect(valuesOf(fake.calls)).toBeUndefined();
     });
 

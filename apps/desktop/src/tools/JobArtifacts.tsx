@@ -72,7 +72,7 @@ export function JobArtifacts({
                                                     );
                                                     if (use) onUseNext(use);
                                                 }}
-                                                className="h-9 py-0 text-sm"
+                                                className="h-9 bg-background py-0 text-sm"
                                                 wrapperClassName="w-32 shrink-0"
                                             >
                                                 <option value="">

@@ -66,8 +66,8 @@ function initialView(view: PreviewScene["view"]): ToolsView {
             toolId: view.toolId,
             values: view.values,
             title: null,
-            parentJobId: null,
-            resume: false,
+            parentJobId: view.resume ?? null,
+            resume: view.resume !== undefined,
             screen: view.screen,
         },
     };

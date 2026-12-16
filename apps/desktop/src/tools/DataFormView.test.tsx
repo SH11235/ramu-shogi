@@ -69,7 +69,8 @@ describe("DataFormView", () => {
     it("入力が無い間は検証を呼ばず、入力を促す", async () => {
         const { fake } = setup("shuffle_psv");
         await settle();
-        expect(screen.getByText("入力を選んでください。")).toBeTruthy();
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.getAllByText("必須の項目を入れると実行できます。").length).toBeGreaterThan(0);
         expect(runButton().disabled).toBe(true);
         expect(fake.calls.filter((call) => call.name === "validate")).toEqual([]);
     });
@@ -186,7 +187,7 @@ describe("DataFormView", () => {
             values: { search_depth: "3", nnue: "/app-data/nnue/plain.nnue" },
         });
 
-        fireEvent.click(screen.getByRole("button", { name: "外部の USI エンジン" }));
+        fireEvent.click(screen.getByRole("button", { name: "USI エンジン" }));
         await settle();
         const values = (lastCall(fake.calls, "validate") as { values: ToolValues }).values;
         expect(values).toMatchObject({

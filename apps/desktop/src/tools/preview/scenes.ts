@@ -516,7 +516,14 @@ export interface PreviewScene {
     view:
         | { mode: "tools" }
         | { mode: "tool-job"; jobId: string }
-        | { mode: "tool-form"; toolId: string; values: ToolValues; screen?: "generic" };
+        | {
+              mode: "tool-form";
+              toolId: string;
+              values: ToolValues;
+              screen?: "generic";
+              /** 続きからの元のジョブ。指定すると「続きから」の画面で開く。 */
+              resume?: string;
+          };
     fake: Omit<FakeToolsOptions, "now" | "descriptions">;
     /** Desktop が管理する評価関数。省くと `PREVIEW_NNUES`。 */
     nnues?: NnueMeta[];
@@ -800,6 +807,130 @@ const jobScene = (jobId: string): PreviewScene => ({
 
 export const PREVIEW_DESCRIPTIONS = descriptions;
 
+const TEACHER_FILE = `${TEACHER_DIR}/gated-2026-12-d9.psv`;
+const SHARD_DIR = "/data/shogi/teachers/gated-2026-12-shards";
+const SHARDS = [0, 1, 2].map((index) => `${SHARD_DIR}/train_00${index}.bin`);
+
+function withFreeSpace(response: ValidateReport, availableBytes: number): ValidateReport {
+    return { ...response, free_space: [{ path: "/data", available_bytes: availableBytes }] };
+}
+
+function withInMemory(response: ValidateReport): ValidateReport {
+    const plan = response.validation.plan;
+    if (!plan || plan.inputs.length === 0) return response;
+    return withFreeSpace(
+        {
+            ...response,
+            validation: {
+                ...response.validation,
+                plan: { ...plan, estimated_memory_bytes: 48_160_000_000 },
+            },
+        },
+        310_000_000_000,
+    );
+}
+
+function withDedupWarning(response: ValidateReport): ValidateReport {
+    return {
+        ...withFreeSpace(response, 310_000_000_000),
+        validation: {
+            ...response.validation,
+            warnings: [
+                {
+                    code: "memory",
+                    args: ["input", "input_dir"],
+                    message:
+                        "重複判定の表は入力の局面数に比例して大きくなります (最大で約 19.3 GiB)",
+                },
+            ],
+            plan: response.validation.plan && {
+                ...response.validation.plan,
+                estimated_memory_bytes: 20_700_000_000,
+            },
+        },
+    };
+}
+
+const dataFiles: FakeToolsOptions["files"] = {
+    ...files,
+    [TEACHER_FILE]: { bytes: 48_160_000_000, records: 1_204_000_000 },
+    ...Object.fromEntries(
+        SHARDS.map((path) => [path, { bytes: 16_000_000_000, records: 400_000_000 }]),
+    ),
+    [SHARD_DIR]: { bytes: 48_000_000_000, records: 1_200_000_000 },
+    [`${SHARD_DIR}/*.bin`]: { bytes: 48_000_000_000, records: 1_200_000_000 },
+};
+
+const dataScene = (
+    tool: string,
+    values: ToolValues,
+    adjustValidation?: FakeToolsOptions["adjustValidation"],
+): PreviewScene => ({
+    view: { mode: "tool-form", toolId: `bundled:${tool}`, values },
+    fake: { jobs: homeJobs, files: dataFiles, adjustValidation },
+});
+
+const rescoreValues: ToolValues = {
+    input: [`${SHARD_DIR}/*.bin`],
+    output_dir: `${SHARD_DIR}-rescored`,
+    nnue: nnuePath("5f0c2a9e-new"),
+};
+
+const GENSFEN_OUT = "/data/shogi/teachers/gensfen/20261215-2140-gensfen-base-1536";
+
+const gensfenValues: ToolValues = {
+    eval_file: nnuePath("8b1d77c4-base"),
+    games: "2000000",
+    concurrency: "28",
+    depth: "9",
+    startpos_file: "/data/shogi/startpos/balanced-24ply.sfen",
+    out_dir: GENSFEN_OUT,
+};
+
+const gensfenScene = (values: ToolValues): PreviewScene => ({
+    view: { mode: "tool-form", toolId: "bundled:gensfen", values },
+    fake: { jobs: homeJobs, files },
+});
+
+const gensfenResumeScene = (
+    state: JobDetail["state"],
+    outcome: JobDetail["outcome"],
+    stderr: string,
+): PreviewScene => ({
+    view: {
+        mode: "tool-form",
+        toolId: "bundled:gensfen",
+        values: { ...gensfenValues, resume: true },
+        resume: "job-gensfen-previous",
+    },
+    fake: {
+        files: { ...files, [GENSFEN_OUT]: { bytes: 0, records: null } },
+        jobs: [
+            job({
+                id: "job-gensfen-previous",
+                title: "教師局面の生成 (深さ 9・200 万局)",
+                tool: "gensfen",
+                state,
+                outcome,
+                resumable: true,
+                progress: {
+                    completed: 612_400,
+                    total: 2_000_000,
+                    skipped: 0,
+                    unit: "games",
+                    rate: null,
+                    eta_secs: null,
+                },
+                created: at(15, 21, 40),
+                finished: state === "finished" ? at(16, 2, 14) : undefined,
+                lastSeen: at(16, 2, 14),
+                values: gensfenValues,
+                stderr,
+            }),
+        ],
+    },
+});
+
 export const PREVIEW_SCENES: Record<string, PreviewScene> = {
     "job-running": jobScene("job-running"),
     "job-launching": jobScene("job-launching"),
@@ -820,7 +951,7 @@ export const PREVIEW_SCENES: Record<string, PreviewScene> = {
     },
     "home-unseen": { view: { mode: "tools" }, fake: { jobs: homeJobs } },
     "form-empty": {
-        view: { mode: "tool-form", toolId: "bundled:shuffle_psv", values: {} },
+        view: { mode: "tool-form", toolId: "bundled:shuffle_psv", values: {}, screen: "generic" },
         fake: { jobs: homeJobs, files },
     },
     "form-error": {
@@ -832,6 +963,7 @@ export const PREVIEW_SCENES: Record<string, PreviewScene> = {
                 output_prefix: `${TEACHER_DIR}/split/train`,
                 records_per_file: "abc",
             },
+            screen: "generic",
         },
         fake: { jobs: homeJobs, files },
     },
@@ -840,6 +972,7 @@ export const PREVIEW_SCENES: Record<string, PreviewScene> = {
             mode: "tool-form",
             toolId: "bundled:shuffle_psv",
             values: { ...shuffleBase, output: `${TEACHER_DIR}/gated-2026-12-mixed.psv` },
+            screen: "generic",
         },
         fake: { jobs: homeJobs, files, adjustValidation: withWarning },
     },
@@ -848,6 +981,7 @@ export const PREVIEW_SCENES: Record<string, PreviewScene> = {
             mode: "tool-form",
             toolId: "bundled:shuffle_psv",
             values: { ...shuffleBase, output: `${TEACHER_DIR}/gated-2026-12-shuffled.psv` },
+            screen: "generic",
         },
         fake: { jobs: [completed], files, adjustValidation: withEstimates },
     },
@@ -896,7 +1030,7 @@ export const PREVIEW_SCENES: Record<string, PreviewScene> = {
         fake: { jobs: homeJobs, files },
     },
     "form-gensfen": {
-        view: { mode: "tool-form", toolId: "bundled:gensfen", values: {} },
+        view: { mode: "tool-form", toolId: "bundled:gensfen", values: {}, screen: "generic" },
         fake: { jobs: homeJobs, files },
     },
     "home-many": {
@@ -958,9 +1092,115 @@ export const PREVIEW_SCENES: Record<string, PreviewScene> = {
                 input: `${TEACHER_DIR}/gated-2026-12.psv,${TEACHER_DIR}/gated-2026-12-shuffled.psv`,
                 output: `${TEACHER_DIR}/gated-2026-12-merged.psv`,
             },
+            screen: "generic",
         },
         fake: { jobs: homeJobs, files },
     },
+    "data-empty": dataScene("shuffle_psv", {}),
+    "data-input": dataScene("shuffle_psv", { input: TEACHER_FILE }, withInMemory),
+    "data-warning": dataScene(
+        "shuffle_psv",
+        { input: TEACHER_FILE, chunk_size: "50000000" },
+        withWarning,
+    ),
+    "data-overwrite": dataScene(
+        "shuffle_psv",
+        { input: TEACHER_FILE, output: `${TEACHER_DIR}/gated-2026-12-shuffled.psv` },
+        withEstimates,
+    ),
+    "data-space": dataScene(
+        "shuffle_psv",
+        { input: TEACHER_FILE, chunk_size: "50000000" },
+        (response) => withFreeSpace(withEstimates(response), 61_000_000_000),
+    ),
+    "data-multi": dataScene("merge_psv", { input: SHARDS.join(",") }, (response) =>
+        withFreeSpace(response, 310_000_000_000),
+    ),
+    "data-dir": dataScene(
+        "psv_dedup",
+        { input_dir: SHARD_DIR, pattern: "train_*.bin" },
+        withDedupWarning,
+    ),
+    "data-split": dataScene("split_psv", { input: TEACHER_FILE, records_per_file: "100000000" }),
+    "data-validate": dataScene("validate_psv", { data: TEACHER_FILE }),
+    "data-filter": dataScene("filter_teacher_data", {
+        input: TEACHER_FILE,
+        score_abs_max: "30000",
+        ply_min: "9",
+    }),
+    "data-profile": dataScene("psv_profile", { inputs: [TEACHER_FILE], games: true }),
+    "data-preprocess": dataScene("preprocess_psv", {
+        input: TEACHER_FILE,
+        nnue: nnuePath("5f0c2a9e-new"),
+        rescore: true,
+    }),
+    "data-rescore-static": dataScene("rescore_psv", rescoreValues),
+    "data-rescore-qsearch": dataScene("rescore_psv", { ...rescoreValues, use_qsearch: true }),
+    "data-rescore-depth": dataScene("rescore_psv", { ...rescoreValues, search_depth: "9" }),
+    "data-rescore-engine": dataScene("rescore_psv", {
+        input: [`${SHARD_DIR}/*.bin`],
+        output_dir: `${SHARD_DIR}-rescored`,
+        engine: "engine:reg-suisho",
+        engine_nodes: "100000",
+    }),
+    "data-rescore-empty": dataScene("rescore_psv", {}),
+    "job-data-completed": {
+        view: { mode: "tool-job", jobId: "job-data-completed" },
+        fake: {
+            jobs: [
+                job({
+                    id: "job-data-completed",
+                    title: "gated-2026-12 のシャッフル",
+                    tool: "shuffle_psv",
+                    state: "finished",
+                    outcome: "completed",
+                    progress: {
+                        completed: 1_204_000_000,
+                        total: 1_204_000_000,
+                        skipped: 0,
+                        unit: "records",
+                        rate: null,
+                        eta_secs: null,
+                    },
+                    created: at(16, 11, 2),
+                    finished: at(16, 11, 49),
+                    values: {
+                        input: TEACHER_FILE,
+                        output: `${TEACHER_DIR}/gated-2026-12-shuffled.psv`,
+                    },
+                    artifacts: [
+                        {
+                            role: "output",
+                            path: `${TEACHER_DIR}/gated-2026-12-shuffled.psv`,
+                            complete: true,
+                        },
+                    ],
+                    stdout: "shuffled 1,204,000,000 records\n",
+                }),
+            ],
+        },
+    },
+    "gensfen-empty": gensfenScene({}),
+    "gensfen-default": gensfenScene(gensfenValues),
+    "gensfen-external": gensfenScene({
+        native: false,
+        engine_path: "engine:reg-suisho",
+        games: "2000000",
+        concurrency: "28",
+        depth: "9",
+        out_dir: "/data/shogi/teachers/gensfen/20261216-1343-gensfen-Suisho5",
+    }),
+    "gensfen-error": gensfenScene({
+        ...gensfenValues,
+        startpos_file: "/data/shogi/startpos/missing.sfen",
+    }),
+    "gensfen-resume": gensfenResumeScene(interrupted.detail.state, null, ""),
+    "gensfen-resume-stopped": gensfenResumeScene("finished", "stopped", ""),
+    "gensfen-resume-lock": gensfenResumeScene(
+        "finished",
+        "failed",
+        'Error: out-dir is locked by another gensfen process: /data/shogi/teachers/gensfen/20261215-2140-gensfen-base-1536\n  lock: {"pid":48211}\n',
+    ),
     "close-keep": { view: { mode: "tools" }, fake: { jobs: homeJobs } },
     "close-stops": {
         view: { mode: "tools" },

@@ -47,14 +47,12 @@ const LOCKED_LOG_TEXT = "is locked by another gensfen process";
 const LOG_TAIL_BYTES = 16_384;
 
 const EVALUATOR_PROBLEMS: Partial<Record<GensfenProblemCode, SimpleMessageId>> = {
-    nnue_unselected: "desktop.toolsMatch.nnueUnselectedProblem",
     nnue_missing: "desktop.toolsMatch.nnueMissingProblem",
     nnue_settings: "desktop.toolsMatch.nnueSettingsProblem",
     coeff_missing: "desktop.toolsMatch.coeffMissingProblem",
     engine_options_invalid: "desktop.toolsMatch.optionInvalidProblem",
 };
 const OUT_DIR_PROBLEMS: Partial<Record<GensfenProblemCode, SimpleMessageId>> = {
-    out_dir_empty: "desktop.toolsMatch.outDirEmptyProblem",
     out_dir_relative: "desktop.toolsData.outputRelativeProblem",
 };
 
@@ -284,6 +282,13 @@ function GensfenNewView({ request, onBack, onStarted }: GensfenFormViewProps): R
             : { values: {}, problems: [], nnueIds: [] };
     const waiting = built.problems.includes("loading");
     const blocking = built.problems.filter((code) => code !== "loading");
+    // まだ入れていないだけの項目は、赤い字にせず「必須」の欄と主ボタンの隣の 1 行で促す。
+    const mistakes = blocking.filter(
+        (code) =>
+            code !== "nnue_unselected" &&
+            code !== "out_dir_empty" &&
+            !(code === "think_invalid" && draft?.thinkValue.trim() === ""),
+    );
     const displayName = toolDisplayName(TOOL_NAME);
     const defaultTitle = t("desktop.toolsForm.defaultTitleValue", {
         tool: displayName,
@@ -352,7 +357,7 @@ function GensfenNewView({ request, onBack, onStarted }: GensfenFormViewProps): R
     };
     const nnueLabel = t("desktop.toolArgs.nnueLabel");
     const evaluatorErrors = [
-        ...problemTexts(blocking, EVALUATOR_PROBLEMS),
+        ...problemTexts(mistakes, EVALUATOR_PROBLEMS),
         ...argErrors([
             "eval_file",
             "bucket_mode",
@@ -373,7 +378,10 @@ function GensfenNewView({ request, onBack, onStarted }: GensfenFormViewProps): R
     const dedicated = (
         <>
             <Section title={t("desktop.toolsGensfen.engineSectionTitle")}>
-                <FieldRow label={t("desktop.toolsGensfen.backendLabel")} explicit>
+                <FieldRow
+                    label={t("desktop.toolsGensfen.backendLabel")}
+                    explicit={draft.backend !== "native"}
+                >
                     <ChoiceGroup
                         size="sm"
                         options={backendOptions}
@@ -475,7 +483,7 @@ function GensfenNewView({ request, onBack, onStarted }: GensfenFormViewProps): R
                     explicit={draft.thinkValue !== ""}
                     alignTop
                     errors={[
-                        ...(blocking.includes("think_invalid")
+                        ...(mistakes.includes("think_invalid")
                             ? [t("desktop.toolsMatch.timeInvalidProblem")]
                             : []),
                         ...argErrors(["nodes", "depth", "byoyomi"]),
@@ -505,7 +513,7 @@ function GensfenNewView({ request, onBack, onStarted }: GensfenFormViewProps): R
                     label={t("desktop.toolArgs.startposFileLabel")}
                     explicit={draft.startposFile !== ""}
                     errors={[
-                        ...(blocking.includes("startpos_relative")
+                        ...(mistakes.includes("startpos_relative")
                             ? [t("desktop.toolsGensfen.startposRelativeProblem")]
                             : []),
                         ...argErrors(["startpos_file"]),
@@ -541,7 +549,7 @@ function GensfenNewView({ request, onBack, onStarted }: GensfenFormViewProps): R
                     label={t("desktop.toolArgs.outputDirLabel")}
                     explicit={draft.outDir !== ""}
                     errors={[
-                        ...problemTexts(blocking, OUT_DIR_PROBLEMS),
+                        ...problemTexts(mistakes, OUT_DIR_PROBLEMS),
                         ...argErrors(["out_dir"]),
                     ]}
                     note={t("desktop.toolsGensfen.outDirHint")}
@@ -617,7 +625,7 @@ function GensfenNewView({ request, onBack, onStarted }: GensfenFormViewProps): R
     );
 
     const runLabel = t("desktop.toolsPreflight.runButton");
-    const notices = blocking.length > 0 ? [t("desktop.toolsGensfen.problemsMessage")] : [];
+    const notices = mistakes.length > 0 ? [t("desktop.toolsData.problemsMessage")] : [];
     return (
         <Frame onBack={onBack} resume={false}>
             <div className="mt-2 grid items-start gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -763,7 +771,7 @@ function GensfenResumeView({ request, onBack, onStarted }: GensfenFormViewProps)
     const { resume: _resumeFlag, ...shownValues } = request.values;
 
     return (
-        <Frame onBack={onBack} resume>
+        <Frame onBack={onBack} resume={false}>
             <div className="mt-2 grid items-start gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_360px]">
                 <div className="flex min-w-0 flex-col gap-5">
                     <p className="text-sm text-wafuu-sumi">

@@ -248,7 +248,8 @@ function fakeValidate(
                     }
                     inputs.push({
                         path: item,
-                        bytes: file?.bytes ?? 0,
+                        // 実物のツールは、大きさを取れない入力 (見つからないファイル) の `bytes` を null で出す。
+                        bytes: file ? file.bytes : (null as unknown as number),
                         records: file?.records ?? null,
                     });
                     break;

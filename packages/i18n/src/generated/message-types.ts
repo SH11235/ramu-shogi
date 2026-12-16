@@ -583,7 +583,6 @@ export interface MessageArgs {
     "desktop.toolsData.engineMethodButton": undefined;
     "desktop.toolsData.filesModeButton": undefined;
     "desktop.toolsData.inputCommaProblem": undefined;
-    "desktop.toolsData.inputEmptyProblem": undefined;
     "desktop.toolsData.inputFileLabel": { "index": string | number };
     "desktop.toolsData.inputGlobPlaceholder": undefined;
     "desktop.toolsData.inputModeLabel": undefined;
@@ -597,7 +596,6 @@ export interface MessageArgs {
     "desktop.toolsData.nextUseOption": undefined;
     "desktop.toolsData.nnueNoneOption": undefined;
     "desktop.toolsData.optionalOutputPlaceholder": undefined;
-    "desktop.toolsData.outputEmptyProblem": undefined;
     "desktop.toolsData.outputRelativeProblem": undefined;
     "desktop.toolsData.outputSectionTitle": undefined;
     "desktop.toolsData.outputSuggestedNote": undefined;
@@ -726,7 +724,6 @@ export interface MessageArgs {
     "desktop.toolsGensfen.nativeBackendButton": undefined;
     "desktop.toolsGensfen.openOutDirButton": undefined;
     "desktop.toolsGensfen.outDirHint": undefined;
-    "desktop.toolsGensfen.problemsMessage": undefined;
     "desktop.toolsGensfen.resumeMessage": undefined;
     "desktop.toolsGensfen.resumeSettingsTitle": undefined;
     "desktop.toolsGensfen.startposRelativeProblem": undefined;

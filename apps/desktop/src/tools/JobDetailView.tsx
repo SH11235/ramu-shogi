@@ -257,6 +257,14 @@ export function JobDetailView({
         }
     };
 
+    // 次の加工への引き継ぎは、出力が 1 つのジョブにだけ出す (ファイルごとの出力が並ぶジョブで、
+    // 行ごとに同じ操作を繰り返さない)。
+    const usable =
+        kind === "completed"
+            ? job.artifacts.filter((artifact) => nextUses(artifact, job.request.plan).length > 0)
+            : [];
+    const nextSource = usable.length === 1 ? usable[0] : null;
+
     return (
         <div className="flex flex-col gap-3">
             <div>
@@ -346,7 +354,7 @@ export function JobDetailView({
                         kind={kind}
                         onReveal={reveal}
                         nextUsesOf={(artifact) =>
-                            kind === "completed" ? nextUses(artifact, job.request.plan) : []
+                            nextSource === artifact ? nextUses(artifact, job.request.plan) : []
                         }
                         onUseNext={(use) =>
                             onOpenForm({

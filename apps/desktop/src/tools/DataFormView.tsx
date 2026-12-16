@@ -44,22 +44,25 @@ import { useJobLauncher } from "./useJobLauncher";
 const PSV_RECORD_BYTES = 40;
 
 const INPUT_PROBLEMS: Partial<Record<DataProblemCode, SimpleMessageId>> = {
-    input_empty: "desktop.toolsData.inputEmptyProblem",
     input_relative: "desktop.toolsData.inputRelativeProblem",
     input_comma: "desktop.toolsData.inputCommaProblem",
 };
 const OUTPUT_PROBLEMS: Partial<Record<DataProblemCode, SimpleMessageId>> = {
-    output_empty: "desktop.toolsData.outputEmptyProblem",
     output_relative: "desktop.toolsData.outputRelativeProblem",
 };
 const EVALUATOR_PROBLEMS: Partial<Record<DataProblemCode, SimpleMessageId>> = {
-    nnue_unselected: "desktop.toolsMatch.nnueUnselectedProblem",
     nnue_missing: "desktop.toolsMatch.nnueMissingProblem",
     nnue_settings: "desktop.toolsMatch.nnueSettingsProblem",
     coeff_missing: "desktop.toolsMatch.coeffMissingProblem",
     engine_options_invalid: "desktop.toolsMatch.optionInvalidProblem",
     depth_invalid: "desktop.toolsData.depthInvalidProblem",
 };
+
+const UNFILLED: ReadonlySet<DataProblemCode> = new Set([
+    "input_empty",
+    "output_empty",
+    "nnue_unselected",
+]);
 
 function problemTexts(
     problems: readonly DataProblemCode[],
@@ -237,6 +240,8 @@ export function DataFormView({
             : { values: {}, problems: [], nnueIds: [] };
     const waiting = built.problems.includes("loading");
     const blocking = built.problems.filter((code) => code !== "loading");
+    // まだ入れていないだけの項目は、赤い字にせず「必須」の欄と主ボタンの隣の 1 行で促す。
+    const mistakes = blocking.filter((code) => !UNFILLED.has(code));
 
     const defaultTitle = t("desktop.toolsForm.defaultTitleValue", {
         tool: displayName,
@@ -354,7 +359,7 @@ export function DataFormView({
                 label={inputArg ? argLabel(toolName, inputArg) : ""}
                 explicit={usesDir ? draft.dir !== "" : draft.files.some((file) => file !== "")}
                 alignTop={!usesDir && input.kind !== "single"}
-                errors={[...problemTexts(blocking, INPUT_PROBLEMS), ...argErrors(inputArgIds)]}
+                errors={[...problemTexts(mistakes, INPUT_PROBLEMS), ...argErrors(inputArgIds)]}
                 note={
                     (inputSummary || inputNote) && (
                         <div className="flex flex-col gap-0.5">
@@ -494,7 +499,7 @@ export function DataFormView({
     );
 
     const evaluatorErrors = [
-        ...problemTexts(blocking, EVALUATOR_PROBLEMS),
+        ...problemTexts(mistakes, EVALUATOR_PROBLEMS),
         ...argErrors(["nnue", "ls_bucket_mode", "ls_progress_buckets", "ls_progress_coeff"]),
     ];
     const methodOptions: { value: RescoreMethod; label: string }[] = [
@@ -557,7 +562,10 @@ export function DataFormView({
     const settingsSection = hasSettings && (
         <Section title={t("desktop.toolsData.settingsSectionTitle")}>
             {spec.evaluator === "rescore" && (
-                <FieldRow label={t("desktop.toolsData.methodLabel")} explicit>
+                <FieldRow
+                    label={t("desktop.toolsData.methodLabel")}
+                    explicit={draft.method !== "static"}
+                >
                     <ChoiceGroup
                         size="sm"
                         options={methodOptions}
@@ -650,7 +658,7 @@ export function DataFormView({
                 argId={output.arg}
                 label={outputLabel}
                 explicit={draft.output !== "" && !outputSkipped}
-                errors={[...problemTexts(blocking, OUTPUT_PROBLEMS), ...argErrors([output.arg])]}
+                errors={[...problemTexts(mistakes, OUTPUT_PROBLEMS), ...argErrors([output.arg])]}
                 note={
                     outputNote
                         ? t(outputNote)
@@ -702,7 +710,7 @@ export function DataFormView({
             ? "desktop.toolsPreflight.resumeRunButton"
             : "desktop.toolsPreflight.runButton",
     );
-    const notices = blocking.length > 0 ? [t("desktop.toolsData.problemsMessage")] : [];
+    const notices = mistakes.length > 0 ? [t("desktop.toolsData.problemsMessage")] : [];
 
     return (
         <div className="flex flex-col gap-3">
