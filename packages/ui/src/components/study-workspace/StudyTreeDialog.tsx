@@ -165,7 +165,13 @@ function StudyGraph({
         options;
     const [kind, setKind] = useState<JumpKind>("forks");
     const exitState = useExitTableState();
-    const [positionVisible, setPositionVisible] = useLocalStorage("shogi:studyTreePosition", true);
+    const [storedPositionVisible, setPositionVisible] = useLocalStorage<unknown>(
+        "shogi:studyTreePosition",
+        true,
+        false,
+    );
+    // 明示的に非表示にした場合だけ隠す。既定・古い保存値は、開くだけでは書き直さない。
+    const positionVisible = storedPositionVisible !== false;
     const [listVisible, setListVisible] = useLocalStorage("shogi:studyTreeList", true);
     return (
         <BookTreeGraph
