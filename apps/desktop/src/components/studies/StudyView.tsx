@@ -26,15 +26,8 @@ import {
     StudyWorkspace,
 } from "@shogi/ui";
 import { Button } from "@shogi/ui/components/button";
-import {
-    createStudyFromDocument,
-    createStudyFromKifuSource,
-} from "@shogi/ui/components/study-workspace/studyEntry";
-import {
-    describeStudyOpError,
-    studyApiErrorText,
-    studyErrorText,
-} from "@shogi/ui/components/study-workspace/studyErrorText";
+import { createStudyFromDocument, createStudyFromKifuSource } from "@shogi/ui/study/entry";
+import { describeStudyOpError, studyApiErrorText, studyErrorText } from "@shogi/ui/study/errors";
 import { invoke } from "@tauri-apps/api/core";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";

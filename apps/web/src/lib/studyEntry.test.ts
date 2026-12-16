@@ -13,11 +13,8 @@ import {
     type StudyApi,
     type StudySync,
 } from "@shogi/study-client";
-import {
-    openStudyFromViewerPosition,
-    StudyCreationCancelledError,
-} from "@shogi/ui/components/study-workspace/studyEntry";
-import { parseKifuTextForStudy } from "@shogi/ui/components/study-workspace/studyImport";
+import { openStudyFromViewerPosition, StudyCreationCancelledError } from "@shogi/ui/study/entry";
+import { parseKifuTextForStudy } from "@shogi/ui/study/import";
 import { describe, expect, it, vi } from "vitest";
 import {
     canOpenGameRecordAsStudy,

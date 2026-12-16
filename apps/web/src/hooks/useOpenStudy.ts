@@ -1,5 +1,5 @@
 import { t } from "@shogi/i18n";
-import { studyErrorText } from "@shogi/ui/components/study-workspace/studyErrorText";
+import { studyErrorText } from "@shogi/ui/study/errors";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { ensureStudySession } from "../lib/studySync";

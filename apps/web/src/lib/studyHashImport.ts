@@ -8,14 +8,8 @@ import {
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import { formatMoveSimple, parseToSquare } from "@shogi/ui/components/shogi-match/utils/kifFormat";
-import {
-    prepareStudyFromKifuSource,
-    type StudyImportDeps,
-} from "@shogi/ui/components/study-workspace/studyEntry";
-import {
-    explainImportError,
-    parseStudyKifText,
-} from "@shogi/ui/components/study-workspace/studyImport";
+import { prepareStudyFromKifuSource, type StudyImportDeps } from "@shogi/ui/study/entry";
+import { explainImportError, parseStudyKifText } from "@shogi/ui/study/import";
 import { decodeStudyHash } from "./studyHash";
 
 export async function studyHashImportDigest(hash: string): Promise<string> {
