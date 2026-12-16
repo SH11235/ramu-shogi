@@ -7,7 +7,7 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { useNavigation } from "../contexts/NavigationContext";
 import { formatEval } from "../utils/kifFormat";
 import { formatNodeCount } from "../utils/searchLimits";
@@ -47,20 +47,26 @@ export function PlayMoveList({
     const kifMoves = upToCurrent ? allMoves.filter((move) => move.ply <= currentPly) : allMoves;
     const listRef = useRef<HTMLDivElement>(null);
 
+    const visibleMoveCount = kifMoves.length;
+
     // 見ている手（対局中は最新の手）が見える位置へ送る。
-    // biome-ignore lint/correctness/useExhaustiveDependencies: 手数が変わるたびに送り直す
-    useEffect(() => {
+    const revealCurrentMove = useEffectEvent((ply: number, moveCount: number) => {
         const list = listRef.current;
-        if (!list) return;
-        const current = list.querySelector<HTMLElement>('[aria-current="true"]');
+        if (!list || moveCount === 0) return;
+        const current = kifMoves.some((move) => move.ply === ply)
+            ? list.querySelector<HTMLElement>('[aria-current="true"]')
+            : null;
         if (current) {
             current.scrollIntoView({ block: "nearest" });
         } else {
             list.scrollTop = 0;
         }
-    }, [currentPly, kifMoves.length]);
+    });
+    useEffect(() => {
+        revealCurrentMove(currentPly, visibleMoveCount);
+    }, [currentPly, visibleMoveCount]);
 
-    if (kifMoves.length === 0) {
+    if (visibleMoveCount === 0) {
         return (
             <p className={cn("px-1 py-2 text-sm text-wafuu-sumi-light", className)}>
                 {t("match.playMoveList.emptyMessage")}
