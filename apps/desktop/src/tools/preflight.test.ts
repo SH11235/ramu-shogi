@@ -61,7 +61,7 @@ describe("confirmTargets", () => {
 
 describe("runBlock", () => {
     const ready = { checking: false, current: true, response: response(true), error: null };
-    const base = { validation: ready, pristine: false, restoreBlocked: false, starting: false };
+    const base = { validation: ready, pristine: false, blocked: null, starting: false };
 
     it("今の入力への検証が通っていれば実行できる", () => {
         expect(runBlock(base)).toBeNull();
@@ -81,7 +81,8 @@ describe("runBlock", () => {
             { path: "/out", kind: "dir", exists: true, on_existing: "refuse" },
         ]);
         expect(runBlock({ ...base, validation: { ...ready, response: refused } })).toBe("errors");
-        expect(runBlock({ ...base, restoreBlocked: true })).toBe("restore");
+        expect(runBlock({ ...base, blocked: "restore" })).toBe("restore");
+        expect(runBlock({ ...base, blocked: "required" })).toBe("required");
         expect(runBlock({ ...base, starting: true })).toBe("starting");
     });
 

@@ -185,7 +185,8 @@ function ResultTables({
 
 /**
  * 対局評価の結果。対局者ごとの勝敗、組ごとの Elo の差と誤差、SPRT の判定を表で出す。
- * 集計は開いたときと終わったときに自動で読む (結果を見るために別の操作をさせない)。
+ * 集計は、終わったジョブを開いたときに自動で 1 回読む (結果を見るために別の操作をさせない)。
+ * 動いている間は集計せず、対局数と LLR は進みの面が出す。
  */
 export function JobMatchResult({
     state,
@@ -203,19 +204,22 @@ export function JobMatchResult({
         <section className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                 <h2 className={SECTION_TITLE_CLASS}>{t("desktop.toolsMatchResult.title")}</h2>
-                <Button variant="ghost" size="sm" disabled={state.loading} onClick={state.refresh}>
-                    {t("desktop.toolsMatchResult.refreshButton")}
-                </Button>
+                {!active && (
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={state.loading}
+                        onClick={state.refresh}
+                    >
+                        {t("desktop.toolsMatchResult.refreshButton")}
+                    </Button>
+                )}
             </div>
             {analysis ? (
                 <>
                     {summary?.partial && (
                         <p className="text-xs text-wafuu-sumi-light">
-                            {t(
-                                active
-                                    ? "desktop.toolsMatchResult.liveMessage"
-                                    : "desktop.toolsMatchResult.partialMessage",
-                            )}
+                            {t("desktop.toolsMatchResult.partialMessage")}
                         </p>
                     )}
                     <ResultTables

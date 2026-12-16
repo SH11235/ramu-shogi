@@ -36,8 +36,8 @@ export function useJobLauncher(options: {
     enabled: boolean;
     args: readonly ToolArg[];
     pristine: boolean;
-    /** 検証の外で見つけた、実行を止める問題があるか。 */
-    blocked: boolean;
+    /** 検証の外で見つけた、実行を止める問題の種類。無ければ null。 */
+    blocked: "restore" | "required" | null;
     title: string;
     nnueIds: readonly string[];
     parentJobId: string | null;
@@ -60,7 +60,7 @@ export function useJobLauncher(options: {
     const block = runBlock({
         validation,
         pristine: options.pristine,
-        restoreBlocked: options.blocked,
+        blocked: options.blocked,
         starting,
     });
 

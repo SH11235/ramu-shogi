@@ -186,7 +186,7 @@ export function JobSettings({
                 <dl className="flex flex-col border-t border-border text-sm">
                     {args.map((arg) => {
                         const value = values[arg.id];
-                        const fallback = defaultText(arg);
+                        const fallback = argDefaultWord(toolName, arg) ?? defaultText(arg);
                         return (
                             <div
                                 key={arg.id}
@@ -214,8 +214,7 @@ export function JobSettings({
                                             {fallback === null
                                                 ? t("desktop.toolsJob.unsetValueLabel")
                                                 : t("desktop.toolsJob.defaultValueLabel", {
-                                                      value:
-                                                          argDefaultWord(toolName, arg) ?? fallback,
+                                                      value: fallback,
                                                   })}
                                         </span>
                                     ) : (

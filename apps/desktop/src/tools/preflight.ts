@@ -57,13 +57,16 @@ export function runBlock(input: {
     validation: Pick<ValidationState, "checking" | "current" | "response" | "error">;
     /** 必須の項目がまだ空の、開いたばかりのフォームか。 */
     pristine: boolean;
-    /** 前の設定から戻せなかった値や、合わない続きからの設定が残っている。 */
-    restoreBlocked: boolean;
+    /**
+     * 検証の外で見つけた、実行を止める問題。`restore` は前の設定から戻せなかった値や合わない続きからの設定、
+     * `required` は画面の側でまだ決まっていない項目。
+     */
+    blocked: "restore" | "required" | null;
     starting: boolean;
 }): RunBlock | null {
     const { validation } = input;
     if (input.starting) return "starting";
-    if (input.restoreBlocked) return "restore";
+    if (input.blocked) return input.blocked;
     if (validation.error !== null) return "failed";
     if (validation.checking || !validation.current || !validation.response) return "checking";
     const { validation: result, conflicts } = validation.response;

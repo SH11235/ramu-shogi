@@ -354,7 +354,7 @@ export function MatchFormView({
         enabled: loaded !== null && !loaded.unsupported && !waiting,
         args: allArgs,
         pristine: blockingProblems.length > 0,
-        blocked: blockingProblems.length > 0 || waiting,
+        blocked: blockingProblems.length > 0 || waiting ? "required" : null,
         title: title?.trim() || defaultTitle,
         nnueIds: built.nnueIds,
         parentJobId: request.parentJobId,

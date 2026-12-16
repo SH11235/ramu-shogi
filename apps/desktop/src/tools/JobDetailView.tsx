@@ -152,12 +152,7 @@ export function JobDetailView({
     }, [unseenSettled]);
 
     const isMatch = job?.tool_name === "tournament";
-    const matchSummary = useMatchSummary(
-        jobId,
-        isMatch && kind !== null && kind !== "launching",
-        kind !== null && isActiveKind(kind),
-        kind ?? "",
-    );
+    const matchSummary = useMatchSummary(jobId, isMatch && settled, kind ?? "");
 
     if (!job || !kind) {
         return (

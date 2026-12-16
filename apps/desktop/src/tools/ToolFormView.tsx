@@ -106,7 +106,7 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
         enabled: loaded !== null,
         args,
         pristine,
-        blocked: mismatches.length > 0 || resumeInvalid,
+        blocked: mismatches.length > 0 || resumeInvalid ? "restore" : null,
         title: title?.trim() || defaultTitle,
         nnueIds: [],
         parentJobId: request.parentJobId,

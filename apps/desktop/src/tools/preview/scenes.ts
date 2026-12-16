@@ -394,10 +394,54 @@ const unknown = job({
     values: { inputs: ["/data/shogi/teachers/gated-2026-11/gated-2026-11.psv"] },
 });
 
+/** 段階 1 の見本の対局評価のジョブの集計 (数値は実物の出力ではない。実物で確かめる)。 */
+const legacySummary = (
+    done: [number, number, number],
+    elo: [number, number],
+    partial: boolean,
+): FakeJob["matchSummary"] => ({
+    analysis: {
+        engines: [
+            {
+                id: "base-1536",
+                games: done[0] + done[1] + done[2],
+                wins: done[1],
+                losses: done[0],
+                draws: done[2],
+            },
+            {
+                id: "new-1536",
+                games: done[0] + done[1] + done[2],
+                wins: done[0],
+                losses: done[1],
+                draws: done[2],
+            },
+        ],
+        head_to_head: [
+            {
+                engine_a: "base-1536",
+                engine_b: "new-1536",
+                done: done[0] + done[1] + done[2],
+                a_wins: done[1],
+                b_wins: done[0],
+                draws: done[2],
+                elo_diff: -elo[0],
+                elo_ci95: elo[1],
+            },
+        ],
+        extra: { invalid: partial, input_issues: [], completed_games: done[0] + done[1] + done[2] },
+    },
+    partial,
+    error: null,
+});
+completed.matchSummary = legacySummary([331, 327, 342], [1.4, 17.5], false);
+stopped.matchSummary = legacySummary([34, 29, 23], [20.2, 66.0], true);
+
 const homeJobs = [running, shuffling, validated, failed, interrupted, stopped, completed];
 const allJobs = [...homeJobs, launching, stopping, killed, orphaned, unknown];
 
 const files: FakeToolsOptions["files"] = {
+    "/data/shogi/startpos/balanced-24ply.sfen": { bytes: 180_000, records: null },
     [`${TEACHER_DIR}/gated-2026-12.psv`]: { bytes: 48_160_000_000, records: 1_204_000_000 },
     [`${TEACHER_DIR}/gated-2026-12-shuffled.psv`]: {
         bytes: 48_160_000_000,

@@ -11,7 +11,7 @@ const description = testDescription("gensfen", [resumeFlag, testArg("games")], [
 
 function setup(job: Partial<JobDetail>, plan?: () => Promise<RestartPlan>) {
     const test = createTestRuntime({
-        descriptions: { gensfen: description },
+        descriptions: { gensfen: description, tournament: testDescription("tournament", []) },
         jobs: [
             {
                 detail: testJob({
@@ -123,5 +123,46 @@ describe("JobDetailView の場所を開く", () => {
         });
         await flush();
         expect(screen.getByText("boom")).toBeTruthy();
+    });
+});
+
+describe("JobDetailView の対局評価の結果", () => {
+    const summaryCalls = (fake: ReturnType<typeof setup>["fake"]) =>
+        fake.calls.filter((call) => call.name === "tools_match_summary").length;
+
+    it("終わったジョブを開いたときに、集計を 1 回だけ読む (StrictMode でも 2 回にしない)", async () => {
+        const { fake } = setup({
+            tool_id: "bundled:tournament",
+            tool_name: "tournament",
+            state: "finished",
+            outcome: "completed",
+        });
+        await flush();
+        expect(summaryCalls(fake)).toBe(1);
+        fireEvent.click(screen.getByRole("button", { name: "集計し直す" }));
+        await flush();
+        expect(summaryCalls(fake)).toBe(2);
+    });
+
+    it("動いている間は集計を走らせず、終わったら 1 回読む", async () => {
+        const { fake } = setup({
+            tool_id: "bundled:tournament",
+            tool_name: "tournament",
+            state: "running",
+        });
+        await flush();
+        expect(summaryCalls(fake)).toBe(0);
+        expect(screen.queryByRole("button", { name: "集計し直す" })).toBeNull();
+        await act(async () => {
+            await fake.client.tools_job_stop({ jobId: "job", mode: "force" });
+        });
+        await flush();
+        expect(summaryCalls(fake)).toBe(1);
+    });
+
+    it("対局評価でないジョブでは、集計を読まない", async () => {
+        const { fake } = setup({ state: "finished", outcome: "completed" });
+        await flush();
+        expect(summaryCalls(fake)).toBe(0);
     });
 });

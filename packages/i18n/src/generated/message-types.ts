@@ -808,7 +808,6 @@ export interface MessageArgs {
     "desktop.toolsMatchResult.emptyMessage": undefined;
     "desktop.toolsMatchResult.gamesColumn": undefined;
     "desktop.toolsMatchResult.invalidVerdict": undefined;
-    "desktop.toolsMatchResult.liveMessage": undefined;
     "desktop.toolsMatchResult.loadError": { "detail": string | number };
     "desktop.toolsMatchResult.loadingMessage": undefined;
     "desktop.toolsMatchResult.lossesColumn": undefined;
