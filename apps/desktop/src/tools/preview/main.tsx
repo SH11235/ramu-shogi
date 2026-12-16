@@ -1,11 +1,13 @@
-import { createTranslator, isLocale, loadCatalog, setActiveTranslator } from "@shogi/i18n";
+import { createTranslator, isLocale, loadCatalog, setActiveTranslator, t } from "@shogi/i18n";
 import { type ReactElement, StrictMode, useState } from "react";
 import ReactDOM from "react-dom/client";
 import "../../index.css";
 import { type ToolsRuntime, ToolsRuntimeProvider } from "../client";
 import { createFakeToolsClient } from "../fakeClient";
+import { PlainDialog } from "../PlainDialog";
 import { ToolsArea, type ToolsView } from "../ToolsArea";
 import { ToolsCloseGuard } from "../ToolsCloseGuard";
+import { NnueLibraryProvider, type NnueLibraryRenderer } from "../useNnues";
 import { useToolsOverview } from "../useToolsOverview";
 import {
     PREVIEW_DESCRIPTIONS,
@@ -73,19 +75,33 @@ function initialView(view: PreviewScene["view"]): ToolsView {
     };
 }
 
+// 評価関数の管理のダイアログの代わり (見本には評価関数の保存先が無い)。
+const renderLibrary: NnueLibraryRenderer = ({ open, onOpenChange }) => (
+    <PlainDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t("desktop.toolsEvaluator.importButton")}
+        className="w-[min(520px,calc(100%-24px))]"
+    >
+        {null}
+    </PlainDialog>
+);
+
 function PreviewApp(): ReactElement {
     const overview = useToolsOverview();
     const [view, setView] = useState<ToolsView>(() => initialView(scene.view));
     return (
         <>
             <main className="mx-auto flex max-w-[1100px] flex-col gap-3 p-4 md:px-5">
-                <ToolsArea
-                    view={view}
-                    overview={overview}
-                    onNavigate={setView}
-                    onBackToLocal={() => setView({ mode: "tools" })}
-                    initialSettingsOpen={scene.openSettings}
-                />
+                <NnueLibraryProvider value={renderLibrary}>
+                    <ToolsArea
+                        view={view}
+                        overview={overview}
+                        onNavigate={setView}
+                        onBackToLocal={() => setView({ mode: "tools" })}
+                        initialSettingsOpen={scene.openSettings}
+                    />
+                </NnueLibraryProvider>
             </main>
             <ToolsCloseGuard overview={overview} />
         </>

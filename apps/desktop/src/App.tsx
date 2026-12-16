@@ -12,7 +12,7 @@ import {
 } from "@shogi/engine-tauri";
 import { t } from "@shogi/i18n";
 import type { EngineOption, PlayFromPosition, RshogiGameBrowserSearch } from "@shogi/ui";
-import { EngineControlPanel, NnueProvider, ShogiMatch } from "@shogi/ui";
+import { EngineControlPanel, NnueLibraryDialog, NnueProvider, ShogiMatch } from "@shogi/ui";
 import { Button } from "@shogi/ui/components/button";
 import {
     Dialog,
@@ -42,13 +42,19 @@ import { RshogiViewerLiveView } from "./components/rshogi-viewer/RshogiViewerLiv
 import { RshogiViewerView } from "./components/rshogi-viewer/RshogiViewerView";
 import { StudiesView } from "./components/studies/StudiesView";
 import { StudyView } from "./components/studies/StudyView";
-import { builtinEngineOption, createEngineClient, nnueStorage } from "./platform/engineClient";
+import {
+    builtinEngineOption,
+    createEngineClient,
+    desktopSpeedSupport,
+    nnueStorage,
+} from "./platform/engineClient";
 import { requestNnueFilePath } from "./platform/nnueFilePicker";
 import { getDesktopStudySync } from "./studies/desktopStudySync";
 import { type ToolsRuntime, ToolsRuntimeProvider } from "./tools/client";
 import { isActiveKind, jobKind, jobKindView } from "./tools/jobState";
 import { ToolsArea, type ToolsView } from "./tools/ToolsArea";
 import { ToolsCloseGuard } from "./tools/ToolsCloseGuard";
+import { NnueLibraryProvider, type NnueLibraryRenderer } from "./tools/useNnues";
 import {
     settledBreakdown,
     summarizeSettled,
@@ -64,6 +70,17 @@ const engineSessionService = createEngineSessionService();
 
 // NNUE プリセット manifest.json の URL（環境変数で設定、必須）
 const nnueManifestUrl = import.meta.env.VITE_NNUE_MANIFEST_URL as string;
+
+/** ツールの設定の画面から、設定を離れずに評価関数を取り込むためのダイアログ。 */
+const renderToolsNnueLibrary: NnueLibraryRenderer = ({ open, onOpenChange }) => (
+    <NnueLibraryDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        manifestUrl={nnueManifestUrl}
+        onRequestFilePath={requestNnueFilePath}
+        speed={desktopSpeedSupport}
+    />
+);
 
 const validateNnueHeader = async (header: Uint8Array, fileSize: number) => ({
     format: (await detect_nnue_format(header, fileSize)) as NnueFormat,
@@ -295,12 +312,14 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
         return (
             <NnueProvider storage={nnueStorage} validateNnueHeader={validateNnueHeader}>
                 <main className="mx-auto flex max-w-[1100px] flex-col gap-3 p-4 md:px-5">
-                    <ToolsArea
-                        view={toolsView}
-                        overview={tools}
-                        onNavigate={handleOpenTools}
-                        onBackToLocal={() => setAppMode("local")}
-                    />
+                    <NnueLibraryProvider value={renderToolsNnueLibrary}>
+                        <ToolsArea
+                            view={toolsView}
+                            overview={tools}
+                            onNavigate={handleOpenTools}
+                            onBackToLocal={() => setAppMode("local")}
+                        />
+                    </NnueLibraryProvider>
                 </main>
             </NnueProvider>
         );
