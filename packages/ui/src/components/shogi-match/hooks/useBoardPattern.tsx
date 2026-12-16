@@ -52,6 +52,7 @@ export function useBoardPattern(): readonly [BoardPattern, (pattern: BoardPatter
     const [stored, setStored] = useLocalStorage<unknown>(
         DISPLAY_SETTINGS_STORAGE_KEY,
         NO_STORED_SETTINGS,
+        false,
     );
     const storedPattern = asRecord(stored).boardPattern;
     const pattern: BoardPattern = isBoardPattern(storedPattern)
