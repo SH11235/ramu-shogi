@@ -1,7 +1,7 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import { StudyNoteIcon } from "@shogi/ui/components/line-icons";
-import { MobileReviewActionButton } from "@shogi/ui/components/mobile-review-action";
+import { MobileReviewActionButton } from "@shogi/ui/presentation/mobile-review-action";
+import { StudyNoteIcon } from "@shogi/ui/presentation/shell-icons";
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
 import { useOpenStudy } from "../hooks/useOpenStudy";

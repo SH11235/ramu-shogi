@@ -14,6 +14,18 @@
             "require": "./dist/index.js",
             "default": "./dist/index.js"
         },
+        "./presentation/mobile-review-action": {
+            "types": "./dist/components/mobile-review-action.d.ts",
+            "import": "./dist/components/mobile-review-action.js",
+            "require": "./dist/components/mobile-review-action.js",
+            "default": "./dist/components/mobile-review-action.js"
+        },
+        "./presentation/shell-icons": {
+            "types": "./dist/presentation/shell-icons.d.ts",
+            "import": "./dist/presentation/shell-icons.js",
+            "require": "./dist/presentation/shell-icons.js",
+            "default": "./dist/presentation/shell-icons.js"
+        },
         "./primitives/alert-dialog": {
             "types": "./dist/components/alert-dialog.d.ts",
             "import": "./dist/components/alert-dialog.js",
