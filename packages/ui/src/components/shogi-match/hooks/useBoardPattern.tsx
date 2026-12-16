@@ -4,6 +4,7 @@ import {
     BoardPatternProvider,
     DEFAULT_BOARD_PATTERN,
 } from "../../board-appearance";
+import { asDisplaySettingsRecord, parseDisplaySettingsRecord } from "./displaySettingsRecord";
 import { useLocalStorage } from "./useLocalStorage";
 
 /** 対局・検討の表示設定の保存先。ログインしているとアカウントにも同期される。 */
@@ -17,11 +18,6 @@ const NO_STORED_SETTINGS: unknown = {};
 
 const isBoardPattern = (value: unknown): value is BoardPattern =>
     value === "plain" || value === "checkered";
-
-const asRecord = (value: unknown): Record<string, unknown> =>
-    typeof value === "object" && value !== null && !Array.isArray(value)
-        ? (value as Record<string, unknown>)
-        : {};
 
 const readLegacyPattern = (): BoardPattern | undefined => {
     try {
@@ -37,10 +33,12 @@ const readLegacyPattern = (): BoardPattern | undefined => {
 /** 書く直前の保存内容。同じキーを読み書きするほかの画面（対局・研究ノート）の変更を消さないよう、手元の値ではなくこれに足す。 */
 const readStoredSettings = (fallback: unknown): Record<string, unknown> => {
     try {
-        const raw = localStorage.getItem(DISPLAY_SETTINGS_STORAGE_KEY);
-        return asRecord(raw === null ? fallback : JSON.parse(raw));
+        return parseDisplaySettingsRecord(
+            localStorage.getItem(DISPLAY_SETTINGS_STORAGE_KEY),
+            fallback,
+        );
     } catch {
-        return asRecord(fallback);
+        return asDisplaySettingsRecord(fallback);
     }
 };
 
@@ -54,7 +52,7 @@ export function useBoardPattern(): readonly [BoardPattern, (pattern: BoardPatter
         NO_STORED_SETTINGS,
         false,
     );
-    const storedPattern = asRecord(stored).boardPattern;
+    const storedPattern = asDisplaySettingsRecord(stored).boardPattern;
     const pattern: BoardPattern = isBoardPattern(storedPattern)
         ? storedPattern
         : (readLegacyPattern() ?? DEFAULT_BOARD_PATTERN);
