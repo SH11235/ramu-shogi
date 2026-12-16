@@ -9,6 +9,11 @@ import { formatDateTime, t } from "@shogi/i18n";
 import { cn } from "@shogi/design-system";
 import type { StudyLocalSummary, StudySync } from "@shogi/study-client";
 import type { StudyKifuSource } from "@shogi/ui";
+import { BoardThumbnail } from "@shogi/ui/components/board-thumbnail";
+import {
+    StudyImportForm,
+    StudyStartFromHirateButton,
+} from "@shogi/ui/components/study-workspace/StudyImportForm";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -18,14 +23,9 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-} from "@shogi/ui/components/alert-dialog";
-import { BoardThumbnail } from "@shogi/ui/components/board-thumbnail";
-import { Button } from "@shogi/ui/components/button";
-import { cardVariants } from "@shogi/ui/components/card";
-import {
-    StudyImportForm,
-    StudyStartFromHirateButton,
-} from "@shogi/ui/components/study-workspace/StudyImportForm";
+} from "@shogi/ui/primitives/alert-dialog";
+import { Button } from "@shogi/ui/primitives/button";
+import { cardVariants } from "@shogi/ui/primitives/card";
 import { createStudyFromKifuSource } from "@shogi/ui/study/entry";
 import { studyErrorText } from "@shogi/ui/study/errors";
 import {

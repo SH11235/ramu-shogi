@@ -11,6 +11,11 @@ import {
 } from "@shogi/study-client";
 import type { StudyKifuSource } from "@shogi/ui";
 import {
+    StudyImportForm,
+    type StudyImportOperation,
+    StudyStartFromHirateButton,
+} from "@shogi/ui/components/study-workspace/StudyImportForm";
+import {
     AlertDialog,
     AlertDialogAction,
     AlertDialogCancel,
@@ -19,19 +24,14 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-} from "@shogi/ui/components/alert-dialog";
-import { Button } from "@shogi/ui/components/button";
+} from "@shogi/ui/primitives/alert-dialog";
+import { Button } from "@shogi/ui/primitives/button";
 import {
     ListRow,
     ListRows,
     ListRowText,
     listRowTargetClassName,
-} from "@shogi/ui/components/list-row";
-import {
-    StudyImportForm,
-    type StudyImportOperation,
-    StudyStartFromHirateButton,
-} from "@shogi/ui/components/study-workspace/StudyImportForm";
+} from "@shogi/ui/primitives/list-row";
 import { studyApiErrorText, studyErrorText } from "@shogi/ui/study/errors";
 import {
     studyListOriginLabel,
