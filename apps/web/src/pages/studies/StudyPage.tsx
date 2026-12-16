@@ -8,7 +8,12 @@ import {
     StudySyncError,
     toStudyDocument,
 } from "@shogi/study-client";
-import type { StudyApplyOpsOptions, StudyCommentDraft, StudyWorkspaceViewState } from "@shogi/ui";
+import type {
+    StudyApplyOpsOptions,
+    StudyCommentDraft,
+    StudyKifuSource,
+    StudyWorkspaceViewState,
+} from "@shogi/ui";
 import {
     applyOptimisticStudyOps,
     downloadTextFile,
@@ -21,7 +26,6 @@ import {
     studyApiErrorText,
     studyErrorText,
 } from "@shogi/ui/components/study-workspace/studyErrorText";
-import type { StudyKifuSource } from "@shogi/ui/components/study-workspace/studyImport";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import type { ReactElement, ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";

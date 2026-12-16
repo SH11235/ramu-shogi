@@ -8,6 +8,7 @@ import { formatDateTime, t } from "@shogi/i18n";
 
 import { cn } from "@shogi/design-system";
 import type { StudyLocalSummary, StudySync } from "@shogi/study-client";
+import type { StudyKifuSource } from "@shogi/ui";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -27,7 +28,6 @@ import {
 } from "@shogi/ui/components/study-workspace/StudyImportForm";
 import { createStudyFromKifuSource } from "@shogi/ui/components/study-workspace/studyEntry";
 import { studyErrorText } from "@shogi/ui/components/study-workspace/studyErrorText";
-import type { StudyKifuSource } from "@shogi/ui/components/study-workspace/studyImport";
 import {
     studyListOriginLabel,
     studyOpeningLabel,

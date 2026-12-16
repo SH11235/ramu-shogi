@@ -39,6 +39,7 @@ export type { PlayFromPosition } from "./components/rshogi-play-from-position";
 export { ShogiMatch } from "./components/shogi-match";
 export { StoredBoardPatternProvider } from "./components/shogi-match/hooks/useBoardPattern";
 export type { EngineOption } from "./components/shogi-match/types";
+export type { KifEnding } from "./components/shogi-match/utils/kifFormat";
 export { formatEval, formatUsiMateScore } from "./components/shogi-match/utils/kifFormat";
 export { StaticBoardView } from "./components/static-board-view";
 // study-workspace（研究ノートの画面）
@@ -50,6 +51,7 @@ export type {
 export { StudyWorkspace } from "./components/study-workspace";
 export { applyOptimisticStudyOps } from "./components/study-workspace/studyEditState";
 export { downloadTextFile } from "./components/study-workspace/studyFile";
+export type { StudyKifuSource } from "./components/study-workspace/studyImport";
 export type { StudyApplyOpsOptions } from "./components/study-workspace/useStudyAnalysis";
 
 // ============================================================
