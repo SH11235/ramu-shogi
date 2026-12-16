@@ -245,10 +245,10 @@ export function GensfenFormView({
         args: allArgs,
         pristine: blocking.length > 0,
         blocked:
-            blocking.length > 0 || waiting
-                ? "required"
-                : resourceError !== undefined
-                  ? "restore"
+            mistakes.length > 0 || resourceError !== undefined
+                ? "errors"
+                : blocking.length > 0 || waiting
+                  ? "required"
                   : null,
         title: title?.trim() || defaultTitle,
         nnueIds: built.nnueIds,
@@ -548,7 +548,7 @@ export function GensfenFormView({
                 launcher={launcher}
                 runLabel={t("desktop.toolsPreflight.runButton")}
                 errors={issues.all}
-                warnings={warningViews(result?.warnings ?? [], allArgs, TOOL_NAME)}
+                warnings={warningViews(result?.warnings ?? [], allArgs)}
                 notices={notices}
                 pristine={blocking.length > 0}
                 title={title}
@@ -563,6 +563,7 @@ export function GensfenFormView({
                     draft={draft.extra}
                     values={built.values}
                     errors={errorsByArg}
+                    allArgs={allArgs}
                     restoreIssues={[]}
                     engines={engines}
                     leading={dedicated}

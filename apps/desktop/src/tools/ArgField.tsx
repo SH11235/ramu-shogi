@@ -8,7 +8,7 @@ import { type PathPickRequest, useToolsRuntime } from "./client";
 import { CONTROL_CLASS, SET_CLASS, UNSET_CLASS } from "./controlStyles";
 import { type ArgBlock, defaultText, isMultiValueArg } from "./formModel";
 import type { IssueView } from "./issueText";
-import { NumberField } from "./NumberField";
+import { groupedDigits, NumberField } from "./NumberField";
 import { PathText } from "./PathText";
 import { argDefaultWord, argHint, argText, argUnitLabel, dangerText } from "./toolCatalog";
 import { engineChoiceLabel, engineReference } from "./useEngineChoices";
@@ -36,7 +36,9 @@ const PICK_KINDS: Record<string, PathPickRequest["kind"]> = {
 
 function placeholderText(toolName: string, arg: ArgSpec, required: boolean): string {
     const fallback = argDefaultWord(toolName, arg) ?? defaultText(arg);
-    if (fallback !== null) return t("desktop.toolsForm.defaultPlaceholder", { value: fallback });
+    if (fallback !== null) {
+        return t("desktop.toolsForm.defaultPlaceholder", { value: groupedDigits(fallback) });
+    }
     return t(
         required ? "desktop.toolsForm.requiredPlaceholder" : "desktop.toolsForm.unsetPlaceholder",
     );

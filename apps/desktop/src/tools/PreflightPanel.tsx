@@ -225,8 +225,8 @@ function PlanView({
                     })}
                     {plan.outputs.length > shownOutputs.length && (
                         <p className="text-xs text-wafuu-sumi-light">
-                            {t("desktop.toolsPreflight.moreItemsMessage", {
-                                count: plan.outputs.length - shownOutputs.length,
+                            {t("desktop.toolsPreflight.outputsTotalMessage", {
+                                count: formatCount(plan.outputs.length),
                             })}
                         </p>
                     )}
@@ -249,7 +249,16 @@ function PlanView({
             <Row label={t("desktop.toolsPreflight.outputSizeLabel")}>
                 <Estimate
                     bytes={plan.estimated_output_bytes}
-                    free={freeSpaceFor(plan.outputs[0]?.path, freeSpace)}
+                    unknownText={
+                        plan.outputs.length === 0
+                            ? t("desktop.toolsPreflight.nothingValue")
+                            : undefined
+                    }
+                    free={
+                        plan.outputs.length === 0
+                            ? null
+                            : freeSpaceFor(plan.outputs[0]?.path, freeSpace)
+                    }
                 />
             </Row>
             <Row label={t("desktop.toolsPreflight.tempLabel")}>

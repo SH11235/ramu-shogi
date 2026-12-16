@@ -64,13 +64,15 @@ function builtText(issue: ValidationIssue, targets: readonly ArgSpec[], toolName
     }
 }
 
-type WarningText = (names: string) => string;
+type WarningText = () => string;
 
-/** 引数の名前を文に入れない注意。 */
 const plain =
     (id: SimpleMessageId): WarningText =>
     () =>
         t(id);
+
+/** どの項目がなぜ使われないかはツールの文にしか無いので、画面の文の下にツールの文も補足で出す code。 */
+const DETAILED_WARNINGS = new Set(["ignored_arg", "ignored_option"]);
 
 /**
  * ツールが検証で出す注意の `code` ごとの、画面の文。ツールの文は 1 つの言語でしか出ないので、
@@ -81,10 +83,10 @@ const WARNING_TEXTS: Record<string, (warning: ValidationIssue) => WarningText> =
     memory: () => plain("desktop.toolsIssue.memoryWarning"),
     trailing_bytes: () => plain("desktop.toolsIssue.trailingBytesWarning"),
     empty_input: () => plain("desktop.toolsIssue.emptyInputWarning"),
-    ignored_arg: () => (names) => t("desktop.toolsIssue.ignoredArgWarning", { names }),
+    ignored_arg: () => plain("desktop.toolsIssue.ignoredArgWarning"),
     ignored_option: (warning) =>
         warning.args.includes("random_startpos")
-            ? (names) => t("desktop.toolsIssue.ignoredArgWarning", { names })
+            ? plain("desktop.toolsIssue.ignoredArgWarning")
             : plain("desktop.toolsIssue.enteringKingIgnoredWarning"),
     score_range: () => plain("desktop.toolsIssue.scoreRangeWarning"),
     default_time_control: () => plain("desktop.toolsIssue.defaultTimeControlWarning"),
@@ -134,21 +136,16 @@ export function groupIssues(
 export function warningViews(
     warnings: readonly ValidationIssue[],
     args: readonly ArgSpec[] = [],
-    toolName = "",
 ): IssueView[] {
     const byId = new Map(args.map((arg) => [arg.id, arg]));
     return warnings.map((warning, index) => {
         const targets = warning.args.flatMap((id) => byId.get(id) ?? []);
         const known = WARNING_TEXTS[warning.code];
         const text = known ? known(warning) : null;
-        const names =
-            targets.length > 0
-                ? quoted(targets.map((arg) => argLabel(toolName, arg)))
-                : t("desktop.toolsIssue.someSettingsWord");
         return {
             key: `${index}:${warning.code}`,
-            text: text ? text(names) : t("desktop.toolsIssue.toolNoticeLabel"),
-            detail: text ? null : warning.message,
+            text: text ? text() : t("desktop.toolsIssue.toolNoticeLabel"),
+            detail: text && !DETAILED_WARNINGS.has(warning.code) ? null : warning.message,
             argIds: targets.map((arg) => arg.id),
         };
     });

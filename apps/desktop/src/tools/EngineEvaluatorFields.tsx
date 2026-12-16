@@ -81,7 +81,9 @@ export function EngineEvaluatorRow({
     const label =
         engineId === null
             ? t("desktop.toolArgs.nnueLabel")
-            : t("desktop.toolsEvaluator.engineAndNnueLabel");
+            : usesNnue
+              ? t("desktop.toolsEvaluator.engineAndNnueLabel")
+              : t("desktop.toolsData.engineLabel");
     const note = !usesNnue
         ? t("desktop.toolsMatch.savedOptionsMessage")
         : nnuesReady && nnues.length === 0

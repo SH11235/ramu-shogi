@@ -8,10 +8,10 @@ import { activeArgs, defaultText } from "./formModel";
 import { type NnueNames, nnueDisplayText } from "./nnueNames";
 import { PathText } from "./PathText";
 import { PlainDialog } from "./PlainDialog";
-import { argDefaultWord, argText } from "./toolCatalog";
+import { argDefaultWord, argText, argUnitLabel } from "./toolCatalog";
 import { engineReferenceLabel, useEngineChoices } from "./useEngineChoices";
 
-const SUMMARY_LIMIT = 6;
+const SUMMARY_LIMIT = 8;
 
 function itemText(
     arg: ArgSpec | null,
@@ -24,9 +24,16 @@ function itemText(
     if (nnue !== null) return nnue;
     if (arg?.ui.role === "engine_executable") {
         const engine = engineReferenceLabel(item, engines);
-        return label ? t("desktop.toolsJob.labeledEngineValue", { label, engine }) : engine;
+        return label && label !== engine
+            ? t("desktop.toolsJob.labeledEngineValue", { label, engine })
+            : engine;
     }
-    if (arg?.value.kind === "int" && /^-?\d+$/.test(item)) return formatNumber(Number(item));
+    if (arg?.value.kind === "int" && /^-?\d+$/.test(item)) {
+        // 単位を持つ数 (ミリ秒など) は、単位を添えないと別の量に読める。
+        const unit = argUnitLabel(arg.ui.unit);
+        const figure = formatNumber(Number(item));
+        return unit ? `${figure} ${unit}` : figure;
+    }
     return item;
 }
 

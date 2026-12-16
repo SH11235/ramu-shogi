@@ -47,7 +47,7 @@ export function jobMetaParts(job: JobSummary, kind: JobKind): string[] {
             }
             break;
         case "failed":
-            if (job.error) parts.push(job.error);
+            // 失敗の理由はツールの文 (1 つの言語) なので、一覧には出さず、詳細の画面で補足として出す。
             break;
         case "stopped":
         case "killed":

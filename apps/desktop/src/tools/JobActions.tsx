@@ -19,7 +19,7 @@ const destructiveOutline = "text-destructive hover:text-destructive";
 /**
  * 右の列では縦に積み、1 列になる幅では横に並べる (縦に積むと、進みのすぐ下の結果を画面の外へ押し出す)。
  */
-const GROUP = "flex flex-col gap-2 max-lg:max-w-64";
+const GROUP = "flex flex-col gap-2 max-lg:w-64";
 const BUTTON = "w-full max-lg:w-auto";
 
 interface JobActionsProps {
@@ -174,10 +174,7 @@ export function JobActions({
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel>{t("desktop.toolsJob.keepButton")}</AlertDialogCancel>
-                        <AlertDialogAction
-                            className="bg-destructive text-destructive-foreground"
-                            onClick={() => onAction("force_stop")}
-                        >
+                        <AlertDialogAction onClick={() => onAction("force_stop")}>
                             {t("desktop.toolsJob.forceStopConfirmButton")}
                         </AlertDialogAction>
                     </AlertDialogFooter>
@@ -213,10 +210,7 @@ export function JobRemoveButton({
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel>{t("desktop.toolsJob.keepButton")}</AlertDialogCancel>
-                        <AlertDialogAction
-                            className="bg-destructive text-destructive-foreground"
-                            onClick={onRemove}
-                        >
+                        <AlertDialogAction onClick={onRemove}>
                             {t("desktop.toolsJob.removeButton")}
                         </AlertDialogAction>
                     </AlertDialogFooter>

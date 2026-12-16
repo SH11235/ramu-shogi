@@ -88,7 +88,9 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
         }),
     });
 
-    const pristine = Object.keys(typed).length === 0;
+    const [missingOnly, setMissingOnly] = useState(false);
+    // 必須の欄がまだ空なだけの間は、赤いエラーにせず主ボタンの隣の 1 行で促す。
+    const pristine = Object.keys(typed).length === 0 || missingOnly;
     const mismatches = (loaded?.restoreIssues ?? []).filter((issue) => issue.kind === "mismatch");
     const dropped = (loaded?.restoreIssues ?? []).filter((issue) => issue.kind === "dropped");
     const engineFailure = engineIds.find((id) => resources.engineErrors.has(id));
@@ -100,7 +102,7 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
         pristine,
         blocked:
             mismatches.length > 0 || expanded.invalid || engineFailure !== undefined
-                ? "restore"
+                ? "errors"
                 : expanded.loading
                   ? "required"
                   : null,
@@ -111,6 +113,12 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
     });
     const { validation } = launcher;
     const result = validation.response?.validation ?? null;
+    const onlyMissing =
+        validation.current &&
+        result !== null &&
+        result.errors.length > 0 &&
+        result.errors.every((issue) => issue.code === "missing");
+    if (onlyMissing !== missingOnly) setMissingOnly(onlyMissing);
     const issues = groupIssues(result?.errors ?? [], args, toolName);
     const notices = [
         ...(expanded.invalid ? [t("desktop.toolsMatch.optionInvalidProblem")] : []),
@@ -162,7 +170,7 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
                     launcher={launcher}
                     runLabel={t("desktop.toolsPreflight.runButton")}
                     errors={issues.all}
-                    warnings={warningViews(result?.warnings ?? [], args, toolName)}
+                    warnings={warningViews(result?.warnings ?? [], args)}
                     notices={notices}
                     pristine={pristine}
                     title={title}

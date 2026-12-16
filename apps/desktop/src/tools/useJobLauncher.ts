@@ -40,7 +40,7 @@ export function useJobLauncher(options: {
     args: readonly ArgSpec[];
     pristine: boolean;
     /** 検証の外で見つけた、実行を止める問題の種類。無ければ null。 */
-    blocked: "restore" | "required" | null;
+    blocked: "restore" | "required" | "errors" | null;
     title: string;
     nnueIds: readonly string[];
     parentJobId: string | null;

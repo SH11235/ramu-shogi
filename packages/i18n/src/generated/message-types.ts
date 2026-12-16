@@ -836,6 +836,7 @@ export interface MessageArgs {
     "desktop.toolsGensfen.formatDefaultOption": undefined;
     "desktop.toolsGensfen.lockLeftTitle": undefined;
     "desktop.toolsGensfen.lockMessage": undefined;
+    "desktop.toolsGensfen.lockRefusedMessage": undefined;
     "desktop.toolsGensfen.nativeBackendButton": undefined;
     "desktop.toolsGensfen.nativeBackendNote": undefined;
     "desktop.toolsGensfen.openOutDirButton": undefined;
@@ -887,7 +888,7 @@ export interface MessageArgs {
     "desktop.toolsIssue.emptyInputWarning": undefined;
     "desktop.toolsIssue.engineStartupDeferred": undefined;
     "desktop.toolsIssue.enteringKingIgnoredWarning": undefined;
-    "desktop.toolsIssue.ignoredArgWarning": { "names": string | number };
+    "desktop.toolsIssue.ignoredArgWarning": undefined;
     "desktop.toolsIssue.inputNotFoundMessage": { "names": string | number };
     "desktop.toolsIssue.invalidIntMessage": { "name": string | number };
     "desktop.toolsIssue.invalidNumberMessage": { "name": string | number };
@@ -910,7 +911,6 @@ export interface MessageArgs {
     "desktop.toolsIssue.resumeFingerprintDeferred": undefined;
     "desktop.toolsIssue.resumeMarkerDeferred": undefined;
     "desktop.toolsIssue.scoreRangeWarning": undefined;
-    "desktop.toolsIssue.someSettingsWord": undefined;
     "desktop.toolsIssue.toolNoticeLabel": undefined;
     "desktop.toolsIssue.trailingBytesWarning": undefined;
     "desktop.toolsIssue.unavailableMessage": { "names": string | number };
@@ -947,6 +947,7 @@ export interface MessageArgs {
     "desktop.toolsJob.logEmptyMessage": undefined;
     "desktop.toolsJob.logError": { "detail": string | number };
     "desktop.toolsJob.logFollowButton": undefined;
+    "desktop.toolsJob.logNoneMessage": undefined;
     "desktop.toolsJob.logRoleLabel": undefined;
     "desktop.toolsJob.logTitle": undefined;
     "desktop.toolsJob.logTruncatedMessage": undefined;
@@ -1122,6 +1123,7 @@ export interface MessageArgs {
     "desktop.toolsPhase.distributeLabel": undefined;
     "desktop.toolsPhase.enginePreflightLabel": undefined;
     "desktop.toolsPhase.filterLabel": undefined;
+    "desktop.toolsPhase.finalizeLabel": undefined;
     "desktop.toolsPhase.generateLabel": undefined;
     "desktop.toolsPhase.loadNnueLabel": undefined;
     "desktop.toolsPhase.mergeLabel": undefined;
@@ -1158,10 +1160,11 @@ export interface MessageArgs {
     "desktop.toolsPreflight.notUsedValue": undefined;
     "desktop.toolsPreflight.nothingValue": undefined;
     "desktop.toolsPreflight.outputSizeLabel": undefined;
+    "desktop.toolsPreflight.outputsTotalMessage": { "count": string | number };
     "desktop.toolsPreflight.overwriteButton": undefined;
     "desktop.toolsPreflight.overwriteChangedMessage": undefined;
     "desktop.toolsPreflight.overwriteCountMessage": { "count": string | number };
-    "desktop.toolsPreflight.overwriteDescription": undefined;
+    "desktop.toolsPreflight.overwriteDescription": { "count": string | number };
     "desktop.toolsPreflight.overwriteLeadMessage": { "count": string | number };
     "desktop.toolsPreflight.overwriteOutputMessage": undefined;
     "desktop.toolsPreflight.overwriteTitle": undefined;

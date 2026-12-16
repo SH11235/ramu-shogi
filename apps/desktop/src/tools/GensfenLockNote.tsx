@@ -29,9 +29,9 @@ export function GensfenLockNote({
     return (
         <div
             role="note"
-            className="flex flex-col items-start gap-2 border-l-2 border-l-status-warning pl-3"
+            className="flex flex-col items-start gap-2 border-l-2 border-l-destructive pl-3"
         >
-            <p className="text-sm font-semibold text-status-warning">
+            <p className="text-sm font-semibold text-destructive">
                 {t("desktop.toolsGensfen.lockLeftTitle")}
             </p>
             <p className="text-sm text-wafuu-sumi">{t("desktop.toolsGensfen.lockMessage")}</p>

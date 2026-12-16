@@ -136,7 +136,10 @@ describe("MatchFormView", () => {
         const { fake } = setup({ nnues: [] });
         await settle();
         expect(screen.getByText(/評価関数がまだありません/)).toBeTruthy();
-        expect(screen.getAllByText("評価関数を選んでください。").length).toBe(2);
+        // まだ選んでいないだけの欄は赤くせず、主ボタンの隣の 1 行で促す。
+        expect(screen.queryByText("評価関数を選んでください。")).toBeNull();
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.getAllByText("必須の項目を入れると実行できます。").length).toBeGreaterThan(0);
         expect(runButton().disabled).toBe(true);
         expect(fake.calls.some((call) => call.name === "startJob")).toBe(false);
     });

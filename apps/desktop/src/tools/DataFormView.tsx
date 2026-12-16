@@ -266,10 +266,10 @@ export function DataFormView({
         args: allArgs,
         pristine: blocking.length > 0,
         blocked:
-            blocking.length > 0 || waiting
-                ? "required"
-                : resourceError !== undefined
-                  ? "restore"
+            mistakes.length > 0 || resourceError !== undefined
+                ? "errors"
+                : blocking.length > 0 || waiting
+                  ? "required"
                   : null,
         title: title?.trim() || defaultTitle,
         nnueIds: built.nnueIds,
@@ -618,6 +618,7 @@ export function DataFormView({
     const outputArg = allArgs.find((arg) => arg.id === output.arg);
     const outputLabel = outputArg ? argLabel(toolName, outputArg) : "";
     const outputSkipped = output.skippedBy !== undefined && built.values[output.skippedBy] === true;
+    const skippedByArg = allArgs.find((arg) => arg.id === output.skippedBy);
     const outputNote = OUTPUT_NOTES[toolName];
     const outputPlaceholder = OUTPUT_PLACEHOLDERS[toolName];
     const outputSection = (
@@ -628,13 +629,17 @@ export function DataFormView({
                 explicit={draft.output !== "" && !outputSkipped}
                 errors={[...problemTexts(mistakes, OUTPUT_PROBLEMS), ...argErrors([output.arg])]}
                 note={
-                    stored.avoidOutput !== null
-                        ? t("desktop.toolsData.rerunOutputNote")
-                        : outputNote
-                          ? t(outputNote)
-                          : stored.outputAuto && output.suggest && suggestion !== null
-                            ? t("desktop.toolsData.outputSuggestedNote")
-                            : undefined
+                    outputSkipped && skippedByArg
+                        ? t("desktop.toolsForm.conflictReason", {
+                              other: argLabel(toolName, skippedByArg),
+                          })
+                        : stored.avoidOutput !== null
+                          ? t("desktop.toolsData.rerunOutputNote")
+                          : outputNote
+                            ? t(outputNote)
+                            : stored.outputAuto && output.suggest && suggestion !== null
+                              ? t("desktop.toolsData.outputSuggestedNote")
+                              : undefined
                 }
             >
                 <PathInput
@@ -700,7 +705,7 @@ export function DataFormView({
                 launcher={launcher}
                 runLabel={t("desktop.toolsPreflight.runButton")}
                 errors={issues.all}
-                warnings={warningViews(result?.warnings ?? [], allArgs, toolName)}
+                warnings={warningViews(result?.warnings ?? [], allArgs)}
                 notices={notices}
                 pristine={blocking.length > 0}
                 title={title}
@@ -715,6 +720,7 @@ export function DataFormView({
                     draft={draft.extra}
                     values={built.values}
                     errors={errorsByArg}
+                    allArgs={allArgs}
                     restoreIssues={[]}
                     engines={engines}
                     leading={

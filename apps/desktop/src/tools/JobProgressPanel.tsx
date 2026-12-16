@@ -9,6 +9,7 @@ import {
     formatRate,
     progressPercent,
     progressUnitLabel,
+    secondsBetween,
 } from "./format";
 import { phaseLabel } from "./issueText";
 import { isActiveKind, type JobKind } from "./jobState";
@@ -135,6 +136,10 @@ function phaseName(job: JobDetail): string | null {
     if (phase.id === "play" && job.progress?.completed === 0) {
         return t("desktop.toolsJob.firstGameWaitingMessage");
     }
+    // 生成は、対局が済んだ後の確定の間も段を替えず、知らせの文だけを出す。
+    if (phase.id === "generate" && job.status?.message) {
+        return t("desktop.toolsPhase.finalizeLabel");
+    }
     const name = phaseLabel(phase);
     return phase.count !== null && phase.count > 1
         ? t("desktop.toolsJob.phaseOfCountMessage", {
@@ -159,7 +164,14 @@ export function JobProgressPanel({ job, kind }: { job: JobDetail; kind: JobKind 
     const percent = progressPercent(progress);
     const rawMetrics = job.status?.metrics ?? {};
     const sentence = resultSentence(job, kind, isSprtDecided(rawMetrics));
-    const leftover = job.result?.leftover_processes ?? [];
+    // 止められなかったプロセスの案内は、終わったジョブにだけ出す (動いている間は「強制停止」が効く)。
+    const leftover = active ? [] : (job.result?.leftover_processes ?? []);
+    // 終わったジョブの速さは、ツールが最後に知らせた瞬間の値でなく、全体の平均で出す。
+    const averageRate =
+        !active && progress && job.started_at && job.finished_at
+            ? progress.completed / Math.max(1, secondsBetween(job.started_at, job.finished_at))
+            : null;
+    const rate = active ? (progress?.rate ?? null) : (averageRate ?? progress?.rate ?? null);
     const metrics = metricFacts(rawMetrics, active);
     const phase = active ? phaseName(job) : null;
     // ツールが書く文 (今の対象・知らせ・失敗の理由) は 1 つの言語でしか出ないので、画面の言葉の下に
@@ -186,7 +198,7 @@ export function JobProgressPanel({ job, kind }: { job: JobDetail; kind: JobKind 
                                 {formatEta(progress.eta_secs)}
                             </Fact>
                         )}
-                        {progress.rate !== null && (
+                        {rate !== null && rate > 0 && (
                             <Fact
                                 label={t(
                                     active
@@ -194,7 +206,7 @@ export function JobProgressPanel({ job, kind }: { job: JobDetail; kind: JobKind 
                                         : "desktop.toolsJob.averageRateLabel",
                                 )}
                             >
-                                {formatRate(progress.rate, progress.unit)}
+                                {formatRate(rate, progress.unit)}
                             </Fact>
                         )}
                         {metrics.map((metric) => (

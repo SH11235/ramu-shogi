@@ -5,7 +5,7 @@ import type { JobDetail, ToolDescribe, ToolValues } from "./api";
 import { useToolsRuntime } from "./client";
 import { errorText } from "./errorText";
 import { FormLayout } from "./FormLayout";
-import { formatProgressFigure, progressUnitLabel } from "./format";
+import { formatCount, formatProgressFigure, progressUnitLabel } from "./format";
 import { activeArgs, resumeArgValues } from "./formModel";
 import { GensfenLockNote, hasLockedLog } from "./GensfenLockNote";
 import { groupIssues, warningViews } from "./issueText";
@@ -125,7 +125,16 @@ export function ResumeFormView({
     }
 
     const result = launcher.validation.response?.validation ?? null;
-    const issues = groupIssues(result?.errors ?? [], args, toolName);
+    const grouped = groupIssues(result?.errors ?? [], args, toolName);
+    // 前の実行の印で断られたエラーは、案内と同じ言葉で言う (ツールの文は補足に残る)。
+    const issues = {
+        ...grouped,
+        all: grouped.all.map((issue) =>
+            hasLockedLog(issue.detail ?? issue.text)
+                ? { ...issue, text: t("desktop.toolsGensfen.lockRefusedMessage") }
+                : issue,
+        ),
+    };
     // 前の実行の印は、ふつう開始のときに自動で外れる。手で消す案内は、検証か開始が印のせいで
     // 通らなかったときにだけ出す。
     const lockRefused =
@@ -140,6 +149,12 @@ export function ResumeFormView({
         ),
     );
     const done = loaded.parent?.progress ?? null;
+    // ファイルごとに「済み」を決めるツールは、書きかけのファイルをやり直すので、済んだファイルの数で言う。
+    const parentMetrics = loaded.parent?.status?.metrics ?? {};
+    const filesDone =
+        parentMetrics.files_finished !== undefined && parentMetrics.files_total !== undefined
+            ? { finished: parentMetrics.files_finished, total: parentMetrics.files_total }
+            : null;
     const names = nnueNamesOf(nnues.nnues);
 
     return (
@@ -150,12 +165,13 @@ export function ResumeFormView({
                 launcher={launcher}
                 runLabel={t("desktop.toolsPreflight.resumeRunButton")}
                 errors={issues.all}
-                warnings={warningViews(result?.warnings ?? [], args, toolName)}
+                warnings={warningViews(result?.warnings ?? [], args)}
                 notices={notices}
                 pristine={false}
                 title={title}
                 defaultTitle={defaultTitle}
                 nnueNames={names}
+                onRetry={lockRefused ? launcher.validation.revalidate : undefined}
                 onTitleChange={setTitle}
             >
                 <div className="flex min-w-0 flex-col gap-5">
@@ -166,16 +182,31 @@ export function ResumeFormView({
                                     "desktop.toolsForm.resumeLockedMessage",
                             )}
                         </p>
-                        {done && (
+                        {filesDone ? (
                             <p className="text-sm text-wafuu-sumi">
                                 {t("desktop.toolsForm.resumeDoneLabel")}
                                 <span className="ml-2 font-mono font-semibold tabular-nums">
-                                    {formatProgressFigure(done)}
+                                    {t("desktop.toolsFormat.progressOfTotalValue", {
+                                        completed: formatCount(filesDone.finished),
+                                        total: formatCount(filesDone.total),
+                                    })}
                                 </span>
                                 <span className="ml-1 text-xs text-wafuu-sumi-light">
-                                    {progressUnitLabel(done.unit)}
+                                    {progressUnitLabel("files")}
                                 </span>
                             </p>
+                        ) : (
+                            done && (
+                                <p className="text-sm text-wafuu-sumi">
+                                    {t("desktop.toolsForm.resumeDoneLabel")}
+                                    <span className="ml-2 font-mono font-semibold tabular-nums">
+                                        {formatProgressFigure(done)}
+                                    </span>
+                                    <span className="ml-1 text-xs text-wafuu-sumi-light">
+                                        {progressUnitLabel(done.unit)}
+                                    </span>
+                                </p>
+                            )
                         )}
                     </div>
                     {request.unlocks && !lockRefused && (

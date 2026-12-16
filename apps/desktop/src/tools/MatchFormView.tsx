@@ -273,6 +273,10 @@ export function MatchFormView({
     // この画面の欄が値を決める USI オプションを「詳細」にも書くと、どちらが効くか分からなくなる。
     const managedNames = managedUsiOptionNames(built.values.usi_options);
     const blockingProblems = built.problems.filter((problem) => problem.code !== "loading");
+    // まだ選んでいないだけの項目は、赤い字にせず主ボタンの隣の 1 行で促す。
+    const mistakes = blockingProblems.filter(
+        (problem) => problem.code !== "nnue_unselected" && problem.code !== "out_dir_empty",
+    );
 
     const displayName = toolDisplayName(TOOL_NAME);
     const defaultTitle =
@@ -294,10 +298,10 @@ export function MatchFormView({
         args: allArgs,
         pristine: blockingProblems.length > 0,
         blocked:
-            blockingProblems.length > 0 || waiting
-                ? "required"
-                : resourceError !== undefined || managedNames.length > 0
-                  ? "restore"
+            mistakes.length > 0 || resourceError !== undefined || managedNames.length > 0
+                ? "errors"
+                : blockingProblems.length > 0 || waiting
+                  ? "required"
                   : null,
         title: title?.trim() || defaultTitle,
         nnueIds: built.nnueIds,
@@ -306,10 +310,10 @@ export function MatchFormView({
     });
     const result = launcher.validation.response?.validation ?? null;
     const issues = groupIssues(result?.errors ?? [], allArgs, TOOL_NAME);
-    const hasPlayerProblem = blockingProblems.some((problem) => problem.playerKey !== null);
+    const hasPlayerProblem = mistakes.some((problem) => problem.playerKey !== null);
     const notices = [
         ...new Set(
-            blockingProblems.flatMap((problem) => {
+            mistakes.flatMap((problem) => {
                 const id = GLOBAL_PROBLEM_TEXTS[problem.code];
                 return id ? [t(id)] : [];
             }),
@@ -333,6 +337,10 @@ export function MatchFormView({
               ]
             : [];
     const runLabel = t("desktop.toolsMatch.runButton");
+    const argErrors = (ids: readonly string[]) =>
+        blockingProblems.length > 0
+            ? []
+            : ids.flatMap((id) => (issues.byArg.get(id) ?? []).map((issue) => issue.text));
 
     if (!loaded || !draft) {
         return (
@@ -443,7 +451,7 @@ export function MatchFormView({
                 nnues={nnues}
                 nnuesReady={nnueList.ready}
                 onNnuesReload={nnueList.reload}
-                problems={built.problems}
+                problems={built.problems.filter((problem) => problem.code !== "nnue_unselected")}
                 onChange={setPlayers}
                 onAdd={() =>
                     setPlayers([
@@ -483,6 +491,7 @@ export function MatchFormView({
                     {draft.endMode !== "single" && (
                         <FieldRow
                             explicit={draft.games !== ""}
+                            errors={argErrors(["games"])}
                             argId="games"
                             label={t(
                                 draft.endMode === "sprt"
@@ -705,6 +714,7 @@ export function MatchFormView({
                     </FieldRow>
                     <FieldRow
                         explicit={draft.startposFile !== ""}
+                        errors={argErrors(["startpos_file", "startpos_order"])}
                         argId="startpos_file"
                         label={t("desktop.toolArgs.startposFileLabel")}
                         note={
@@ -757,6 +767,7 @@ export function MatchFormView({
                     </FieldRow>
                     <FieldRow
                         explicit={draft.outDir !== ""}
+                        errors={argErrors(["out_dir"])}
                         argId="out_dir"
                         label={t("desktop.toolArgs.outputDirLabel")}
                         note={t("desktop.toolsMatch.outDirHint")}
@@ -826,7 +837,7 @@ export function MatchFormView({
                     launcher={launcher}
                     runLabel={runLabel}
                     errors={[...managedIssue, ...issues.all]}
-                    warnings={warningViews(result?.warnings ?? [], allArgs, TOOL_NAME)}
+                    warnings={warningViews(result?.warnings ?? [], allArgs)}
                     notices={notices}
                     pristine={blockingProblems.length > 0}
                     title={title}
@@ -858,6 +869,7 @@ export function MatchFormView({
                                         ])
                                       : issues.byArg
                             }
+                            allArgs={allArgs}
                             restoreIssues={[]}
                             engines={engines}
                             leading={dedicated}

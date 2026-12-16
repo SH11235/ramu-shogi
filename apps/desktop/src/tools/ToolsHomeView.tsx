@@ -202,7 +202,8 @@ export function ToolsHomeView({
                                 options={FILTERS.map(({ value, label }) => ({
                                     value,
                                     label:
-                                        value === "all" || counts[value] === 0
+                                        // 続きを読み込む前の数は全体の数でないので、件数を付けない。
+                                        value === "all" || counts[value] === 0 || overview.hasMore
                                             ? t(label)
                                             : t("desktop.toolsHome.filterCountLabel", {
                                                   label: t(label),

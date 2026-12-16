@@ -181,7 +181,7 @@ describe("ResumeFormView", () => {
         fireEvent.click(resumeButton());
         await settle();
         expect(screen.getByText("出力先に、前の実行の印が残っています")).toBeTruthy();
-        expect(screen.getByText(/最後の手段として/)).toBeTruthy();
+        expect(screen.getByText(/\.gensfen\.lock/)).toBeTruthy();
         expect(screen.queryByText("前の実行が出力先に残した印を外して続けます。")).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "出力先を開く" }));
         await settle();

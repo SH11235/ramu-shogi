@@ -114,7 +114,7 @@ describe("注意・後で確かめること・段の名前", () => {
             "score_range",
             ["score_abs_max", "score_clip"],
             "--score-abs-max (100) が",
-            "評価値の上限",
+            "除く評価値の絶対値",
         ],
         [
             "default_time_control",
@@ -147,23 +147,22 @@ describe("注意・後で確かめること・段の名前", () => {
         const codes = new Set(toolWarnings.map(([code]) => code));
         expect(codes.size).toBe(11);
         for (const [code, argIds, message, expected] of toolWarnings) {
-            const [view] = warningViews([{ code, args: argIds, message }], args, "split_psv");
-            expect([code, view.detail]).toEqual([code, null]);
-            expect(view.text).toContain(expected);
+            const [view] = warningViews([{ code, args: argIds, message }], args);
+            // どの項目がなぜ使われないかはツールの文にしか無いので、その注意だけは補足にツールの文を残す。
+            const detailed = code === "ignored_arg" || code === "ignored_option";
+            expect([code, view.detail]).toEqual([code, detailed ? message : null]);
+            if (!detailed) expect(view.text).toContain(expected);
             expect(view.text).not.toContain(message);
         }
     });
 
-    it("使われない項目の注意は、画面にある引数のラベルで言う", () => {
-        const [known] = warningViews(
-            [{ code: "ignored_arg", args: ["records_per_file"], message: "x" }],
+    it("使われない項目の注意は、画面の文にツールの文を補足で添える", () => {
+        const [view] = warningViews(
+            [{ code: "ignored_arg", args: ["output", "stats_only"], message: "tool text" }],
             args,
-            "split_psv",
         );
-        expect(known.text).toBe("「1 ファイルの局面数」は、今の設定では使われません。");
-        expect(known.argIds).toEqual(["records_per_file"]);
-        const [unknown] = warningViews([{ code: "ignored_arg", args: ["sprt"], message: "x" }]);
-        expect(unknown.text).toBe("一部の項目は、今の設定では使われません。");
+        expect(view.text).toBe("今の設定では使われない項目があります。");
+        expect(view.detail).toBe("tool text");
     });
 
     it("同じ code の 2 つの注意 (生成の ignored_option) を、関係する引数で見分ける", () => {
@@ -181,10 +180,9 @@ describe("注意・後で確かめること・段の名前", () => {
                 },
             ],
             [testArg("random_startpos"), testArg("startpos_no_repeat")],
-            "gensfen",
         );
         expect(views[0].text).toContain("入玉の規則は使われず");
-        expect(views[1].text).toContain("今の設定では使われません");
+        expect(views[1].text).toContain("今の設定では使われない項目");
         expect(views[1].text).not.toContain("入玉");
     });
 

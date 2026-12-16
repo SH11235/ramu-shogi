@@ -23,7 +23,7 @@ const fixed = (value: number, digits: number): string =>
     formatNumber(value, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 const HEAD = "px-2 py-1.5 text-xs font-normal text-wafuu-sumi-light";
-const CELL = "px-2 py-2 text-right font-mono tabular-nums";
+const CELL = "whitespace-nowrap px-2 py-2 text-right font-mono tabular-nums";
 
 const STANDING_TEXTS: Record<PairStanding, SimpleMessageId> = {
     ahead: "desktop.toolsMatchResult.aheadStanding",
@@ -102,10 +102,13 @@ function eloText(pair: PairResult): string {
 function PairsTable({
     pairs,
     live,
+    standing: showStanding = false,
 }: {
     pairs: readonly PairResult[];
     /** 対局中の数で、Elo の差はまだ無い。 */
     live: boolean;
+    /** 差が誤差の範囲かどうかの列を出すか (途中までの集計には出さない)。 */
+    standing?: boolean;
 }): ReactElement {
     return (
         <table className="w-full border-t border-border text-sm text-wafuu-sumi">
@@ -122,9 +125,11 @@ function PairsTable({
                             <th scope="col" className={cn(HEAD, "text-right")}>
                                 {t("desktop.toolsMatchResult.eloColumn")}
                             </th>
-                            <th scope="col" className={cn(HEAD, "text-left")}>
-                                {t("desktop.toolsMatchResult.standingColumn")}
-                            </th>
+                            {showStanding && (
+                                <th scope="col" className={cn(HEAD, "text-left")}>
+                                    {t("desktop.toolsMatchResult.standingColumn")}
+                                </th>
+                            )}
                         </>
                     )}
                 </tr>
@@ -137,7 +142,7 @@ function PairsTable({
                             key={`${pair.subject}:${pair.opponent}`}
                             className="border-b border-border"
                         >
-                            <th scope="row" className="px-2 py-2 text-left font-medium">
+                            <th scope="row" className="break-words px-2 py-2 text-left font-medium">
                                 {t("desktop.toolsMatchResult.pairValue", {
                                     subject: pair.subject,
                                     opponent: pair.opponent,
@@ -153,9 +158,11 @@ function PairsTable({
                             {!live && (
                                 <>
                                     <td className={`${CELL} font-semibold`}>{eloText(pair)}</td>
-                                    <td className="px-2 py-2 text-left text-xs">
-                                        {standing ? t(STANDING_TEXTS[standing]) : ""}
-                                    </td>
+                                    {showStanding && (
+                                        <td className="whitespace-nowrap px-2 py-2 text-left text-xs">
+                                            {standing ? t(STANDING_TEXTS[standing]) : ""}
+                                        </td>
+                                    )}
                                 </>
                             )}
                         </tr>
@@ -190,7 +197,8 @@ function verdictSentence(
                 return t("desktop.toolsMatchResult.invalidVerdict");
         }
     }
-    if (pairs.length !== 1) return null;
+    // 途中で止めた対局の集計は、結論として読ませない。
+    if (partial || pairs.length !== 1) return null;
     const [pair] = pairs;
     const standing = pairStanding(pair);
     if (standing === null) return null;
@@ -249,7 +257,7 @@ function ResultTables({
                 </div>
             )}
             <PlayersTable players={players} />
-            {pairs.length > 0 && <PairsTable pairs={pairs} live={false} />}
+            {pairs.length > 0 && <PairsTable pairs={pairs} live={false} standing={!partial} />}
         </div>
     );
 }
@@ -289,7 +297,11 @@ export function JobMatchResult({
                     </Button>
                 )}
             </div>
-            {active && live ? (
+            {active && live && live.players.every((player) => player.games === 0) ? (
+                <p className="border-t border-border pt-3 text-sm text-wafuu-sumi-light">
+                    {t("desktop.toolsMatchResult.waitingMessage")}
+                </p>
+            ) : active && live ? (
                 <div className="flex flex-col gap-4">
                     <PlayersTable players={live.players} />
                     {live.pairs.length > 1 && <PairsTable pairs={live.pairs} live />}

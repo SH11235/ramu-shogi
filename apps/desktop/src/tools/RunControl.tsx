@@ -79,7 +79,9 @@ export function RunConfirmDialog({
                         {t("desktop.toolsPreflight.overwriteTitle")}
                     </AlertDialogTitle>
                     <AlertDialogDescription>
-                        {t("desktop.toolsPreflight.overwriteDescription")}
+                        {t("desktop.toolsPreflight.overwriteDescription", {
+                            count: (targets?.paths.length ?? 0) + (targets?.dangerArgs.length ?? 0),
+                        })}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 {/* 対象が多くても、確かめるボタンが窓の外へ出ないように、一覧だけを送って見せる。 */}

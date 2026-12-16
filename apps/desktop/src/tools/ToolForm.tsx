@@ -24,6 +24,8 @@ import { argLabel, argShownWith, sectionTitle } from "./toolCatalog";
 interface ToolFormProps {
     toolName: string;
     args: readonly ArgSpec[];
+    /** 排他・前提の相手を探す、そのツールの引数の全部。省くと `args`。専用の欄が持つ引数も相手になる。 */
+    allArgs?: readonly ArgSpec[];
     draft: FormDraft;
     /** `draft` から作った、送る値。変えた項目の印と排他の判定に使う。 */
     values: ToolValues;
@@ -133,6 +135,7 @@ export function ArgRows({
 export function ToolForm({
     toolName,
     args,
+    allArgs,
     draft,
     values,
     errors,
@@ -172,7 +175,7 @@ export function ToolForm({
     const field = (arg: ArgSpec): ReactElement =>
         argField(arg, {
             toolName,
-            allArgs: args,
+            allArgs: allArgs ?? args,
             draft,
             values,
             errors,

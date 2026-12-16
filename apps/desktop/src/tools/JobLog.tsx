@@ -112,7 +112,11 @@ export function JobLog({
                 )}
                 {state.loaded && state.text === "" && !state.error ? (
                     <p className="text-sm text-wafuu-sumi-light">
-                        {t("desktop.toolsJob.logEmptyMessage")}
+                        {t(
+                            live
+                                ? "desktop.toolsJob.logEmptyMessage"
+                                : "desktop.toolsJob.logNoneMessage",
+                        )}
                     </p>
                 ) : (
                     <pre

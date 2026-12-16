@@ -477,6 +477,7 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
                         })}
                         confirmLeave={isInLocalMatch}
                         onView={() => handleOpenTools({ mode: "tools" })}
+                        onDismiss={() => tools?.acknowledgeAway()}
                     />
                 )}
                 {endedJobs.length > 0 && (
@@ -500,6 +501,7 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
                                     : { mode: "tools" },
                             )
                         }
+                        onDismiss={() => tools?.markSeen(endedJobs.map((job) => job.job_id))}
                     />
                 )}
                 <ShogiMatch
@@ -613,10 +615,13 @@ function ToolsNotice({
     text,
     confirmLeave,
     onView,
+    onDismiss,
 }: {
     text: string;
     confirmLeave: boolean;
     onView: () => void;
+    /** ジョブを見に行かずに、知らせだけを消す。 */
+    onDismiss: () => void;
 }) {
     return (
         <div
@@ -633,6 +638,9 @@ function ToolsNotice({
                 confirmLeave={confirmLeave}
                 onNavigate={onView}
             />
+            <Button variant="ghost" size="sm" onClick={onDismiss}>
+                {t("common.closeButton")}
+            </Button>
         </div>
     );
 }
