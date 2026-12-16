@@ -56,6 +56,7 @@ export {
 export { downloadTextFile } from "./components/study-workspace/studyFile";
 export type { StudyKifuSource } from "./components/study-workspace/studyImport";
 export {
+    findStudyEntryNodeId,
     normalizeStoredStudyOpenView,
     resolveStudyOpenView,
 } from "./components/study-workspace/studyOpenView";

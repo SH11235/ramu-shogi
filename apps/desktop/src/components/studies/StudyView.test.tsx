@@ -29,12 +29,14 @@ vi.mock("@shogi/ui", async (importOriginal) => ({
         const {
             applyOptimisticStudyOps,
             createStudyWriteProgress,
+            findStudyEntryNodeId,
             normalizeStoredStudyOpenView,
             resolveStudyOpenView,
         } = await importOriginal<typeof import("@shogi/ui")>();
         return {
             applyOptimisticStudyOps,
             createStudyWriteProgress,
+            findStudyEntryNodeId,
             normalizeStoredStudyOpenView,
             resolveStudyOpenView,
         };
@@ -138,7 +140,7 @@ describe("StudyView（Desktop の研究ノートの画面）", () => {
         expect(screen.getByTestId("engines").textContent).toBe("native");
     });
 
-    it.each([true, false])("表示中の局面を復元する (リンク先が存在する: %s)", async (valid) => {
+    it.each(["valid", "missing", "inherited"])("表示中の局面を復元する (%s)", async (kind) => {
         const sync = createSync();
         const doc = createDoc();
         await sync.createStudy(doc);
@@ -146,11 +148,15 @@ describe("StudyView（Desktop の研究ノートの画面）", () => {
         const saved = doc.tree.nodes[root].children[0];
         await sync.setViewState(STUDY_ID, { currentNodeId: saved });
 
-        render(studyView(sync, STUDY_ID, valid ? root : "unknown-node"));
+        const requested =
+            kind === "valid" ? root : kind === "inherited" ? "toString" : "unknown-node";
+        render(studyView(sync, STUDY_ID, requested));
         await screen.findByTestId("title");
 
         expect(workspace.initialView).toEqual(
-            valid ? { currentNodeId: root, rememberOnOpen: true } : { currentNodeId: saved },
+            kind === "valid"
+                ? { currentNodeId: root, rememberOnOpen: true }
+                : { currentNodeId: saved },
         );
     });
 
