@@ -308,13 +308,9 @@ async function loadNnueFromUrl(
 
     const contentLength = res.headers.get("content-length");
     const total = contentLength ? Number.parseInt(contentLength, 10) : 0;
+    const body = res.body;
 
-    if (directWrite && res.body && fitsDirectWrite(total)) {
-        const size = await loadNnueWithDirectWrite(total, res.body, directWrite, onProgress);
-        return { kind: "direct", size };
-    }
-
-    if (!res.body) {
+    if (!body) {
         // Fallback: body が ReadableStream でない場合
         const buffer = await res.arrayBuffer();
         onProgress(buffer.byteLength, buffer.byteLength);
@@ -322,13 +318,24 @@ async function loadNnueFromUrl(
     }
 
     if (total > 0) {
-        const result = new Uint8Array(total);
-        await streamReaderToBuffer(res.body.getReader(), result, total, onProgress);
-        return { kind: "bytes", bytes: result };
+        try {
+            if (directWrite && fitsDirectWrite(total)) {
+                const size = await loadNnueWithDirectWrite(total, body, directWrite, onProgress);
+                return { kind: "direct", size };
+            }
+
+            const result = new Uint8Array(total);
+            await streamReaderToBuffer(body.getReader(), result, total, onProgress);
+            return { kind: "bytes", bytes: result };
+        } catch (error) {
+            // Stop the abandoned download without delaying or replacing the original error.
+            void body.cancel().catch(() => {});
+            throw error;
+        }
     }
 
     // Stream 読み込み（総サイズ不明）
-    const reader = res.body.getReader();
+    const reader = body.getReader();
     const chunks: Uint8Array[] = [];
     let loaded = 0;
     let lastProgressTime = 0;

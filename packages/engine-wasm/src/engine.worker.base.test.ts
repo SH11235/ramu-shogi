@@ -2,7 +2,7 @@ import { NNUE_MAX_SIZE_BYTES } from "@shogi/app-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEngineWorker } from "./engine.worker.base";
 
-function setup() {
+function setup(useDirectWrite = true) {
     const postMessage = vi.fn();
     const scope: { onmessage?: (msg: { data: unknown }) => void; postMessage: typeof postMessage } =
         { postMessage };
@@ -15,7 +15,7 @@ function setup() {
     const setEventHandler = vi.fn();
     const runSearch = vi.fn();
 
-    const initWasm = vi.fn(async () => ({ memory }));
+    const initWasm = vi.fn(async () => (useDirectWrite ? { memory } : undefined));
     createEngineWorker({
         initWasm,
         defaultWasmModule: new Uint8Array(),
@@ -34,13 +34,17 @@ function setup() {
         stopEngine: vi.fn(),
     });
 
+    let nextLoadId = 0;
     async function load(
         source: { type: "bytes"; bytes: Uint8Array } | { type: "url"; url: string },
     ) {
         if (!scope.onmessage) throw new Error("Expected worker message handler");
-        scope.onmessage({ data: { type: "loadNnue", requestId: "model", source } });
+        const requestId = `model-${++nextLoadId}`;
+        scope.onmessage({ data: { type: "loadNnue", requestId, source } });
         const ack = await vi.waitFor(() => {
-            const message = postMessage.mock.calls.find(([event]) => event.type === "ack");
+            const message = postMessage.mock.calls.find(
+                ([event]) => event.type === "ack" && event.requestId === requestId,
+            );
             if (!message) throw new Error("Expected worker acknowledgement");
             return message[0];
         });
@@ -64,8 +68,8 @@ function setup() {
 const bytes = new Uint8Array([1, 2, 3]);
 const urlSource = { type: "url", url: "https://example.test/model.nnue" } as const;
 
-function mockStream(contentLength: number) {
-    const response = new Response(bytes, { headers: { "content-length": String(contentLength) } });
+function mockStream(contentLength: number, body: BodyInit = bytes) {
+    const response = new Response(body, { headers: { "content-length": String(contentLength) } });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
     return response;
 }
@@ -105,10 +109,15 @@ it("コンパイルした応答を最初の記録要求でだけハッシュ化�
 });
 
 describe("worker NNUE direct write", () => {
-    it("reports allocation failure without loading, freeing or locking the stream", async () => {
-        const response = mockStream(bytes.length);
+    it("cancels an unread download after allocation failure without waiting for cancellation", async () => {
+        let rejectCancellation!: (error: Error) => void;
+        const pendingCancellation = new Promise<void>((_, reject) => {
+            rejectCancellation = reject;
+        });
+        const cancel = vi.fn(() => pendingCancellation);
+        const response = mockStream(bytes.length, new ReadableStream({ cancel }));
         const worker = setup();
-        worker.allocNnueBuffer.mockReturnValue(0);
+        worker.allocNnueBuffer.mockReturnValueOnce(0);
 
         await expect(worker.load(urlSource)).resolves.toMatchObject({
             error: "Error: Failed to allocate NNUE buffer",
@@ -117,6 +126,86 @@ describe("worker NNUE direct write", () => {
         expect(worker.loadModel).not.toHaveBeenCalled();
         expect(worker.freeNnueBuffer).not.toHaveBeenCalled();
         expect(response.body?.locked).toBe(false);
+        expect(cancel).toHaveBeenCalledTimes(1);
+
+        rejectCancellation(new Error("Late cancellation failure"));
+        const cancelOnRetry = vi.fn();
+        mockStream(
+            bytes.length,
+            new ReadableStream<Uint8Array>({
+                start(controller) {
+                    controller.enqueue(bytes);
+                    controller.close();
+                },
+                cancel: cancelOnRetry,
+            }),
+        );
+        await expect(worker.load(urlSource)).resolves.toEqual({
+            type: "ack",
+            requestId: "model-2",
+        });
+        expect(worker.loadModelFromPtr).toHaveBeenCalledExactlyOnceWith(8, bytes.length);
+        expect(cancelOnRetry).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])(
+        "cancels the download after a buffer overflow (direct write: %s)",
+        async (useDirectWrite) => {
+            const cancel = vi.fn();
+            const stream = new ReadableStream<Uint8Array>({
+                start: (controller) => controller.enqueue(bytes),
+                cancel,
+            });
+            const response = mockStream(2, stream);
+            const worker = setup(useDirectWrite);
+
+            await expect(worker.load(urlSource)).resolves.toMatchObject({
+                error: "Error: Stream exceeds buffer: 3/2",
+            });
+            expect(worker.loadModelFromPtr).not.toHaveBeenCalled();
+            if (useDirectWrite) {
+                expect(worker.freeNnueBuffer).toHaveBeenCalledExactlyOnceWith(8, 2);
+            } else {
+                expect(worker.freeNnueBuffer).not.toHaveBeenCalled();
+            }
+            expect(cancel).toHaveBeenCalledTimes(1);
+            expect(response.body?.locked).toBe(false);
+        },
+    );
+
+    it("preserves an already errored download's original error", async () => {
+        const upstreamError = new Error("Download failed");
+        const stream = new ReadableStream<Uint8Array>({
+            start: (controller) => controller.error(upstreamError),
+        });
+        const response = mockStream(bytes.length, stream);
+        const worker = setup();
+
+        await expect(worker.load(urlSource)).resolves.toMatchObject({
+            error: "Error: Download failed",
+        });
+        expect(worker.loadModelFromPtr).not.toHaveBeenCalled();
+        expect(worker.freeNnueBuffer).toHaveBeenCalledExactlyOnceWith(8, bytes.length);
+        expect(response.body?.locked).toBe(false);
+    });
+
+    it("does not disturb an existing reader when a download body is already locked", async () => {
+        const response = mockStream(bytes.length);
+        const reader = response.body?.getReader();
+        const worker = setup();
+        worker.allocNnueBuffer.mockReturnValueOnce(0);
+
+        try {
+            await expect(worker.load(urlSource)).resolves.toMatchObject({
+                error: "Error: Failed to allocate NNUE buffer",
+            });
+            expect(response.body?.locked).toBe(true);
+            await expect(reader?.read()).resolves.toMatchObject({ value: bytes, done: false });
+            expect(worker.loadModelFromPtr).not.toHaveBeenCalled();
+            expect(worker.freeNnueBuffer).not.toHaveBeenCalled();
+        } finally {
+            reader?.releaseLock();
+        }
     });
 
     it.each(["bytes", "url"] as const)(
