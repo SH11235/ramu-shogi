@@ -1,8 +1,4 @@
-["apps/desktop/src/App.tsx","import","@shogi/ui/components/button"]
-["apps/desktop/src/App.tsx","import","@shogi/ui/components/dialog"]
 ["apps/desktop/src/App.tsx","import","@shogi/ui/components/engineOperationMessage"]
-["apps/desktop/src/App.tsx","import","@shogi/ui/components/study-workspace/studyEntry"]
-["apps/desktop/src/App.tsx","import","@shogi/ui/components/study-workspace/studyErrorText"]
 ["apps/desktop/src/components/ActiveEngineSettingsPanel.tsx","import","@shogi/ui/components/engineOperationMessage"]
 ["apps/desktop/src/components/EngineManagerPanel.tsx","import","@shogi/ui/components/engineOperationMessage"]
 ["apps/desktop/src/components/csa/CsaSettingsPanel.tsx","import","@shogi/ui/components/engineOperationMessage"]

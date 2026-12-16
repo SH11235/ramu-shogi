@@ -13,20 +13,17 @@ import {
 import { t } from "@shogi/i18n";
 import type { EngineOption, PlayFromPosition, RshogiGameBrowserSearch } from "@shogi/ui";
 import { EngineControlPanel, NnueLibraryDialog, NnueProvider, ShogiMatch } from "@shogi/ui";
-import { Button } from "@shogi/ui/components/button";
+import { engineErrorText } from "@shogi/ui/components/engineOperationMessage";
+import { Button } from "@shogi/ui/primitives/button";
 import {
     Dialog,
     DialogClose,
     DialogContent,
     DialogHeader,
     DialogTitle,
-} from "@shogi/ui/components/dialog";
-import { engineErrorText } from "@shogi/ui/components/engineOperationMessage";
-import {
-    createStudyFromKifuTree,
-    openStudyFromViewerPosition,
-} from "@shogi/ui/components/study-workspace/studyEntry";
-import { studyErrorText } from "@shogi/ui/components/study-workspace/studyErrorText";
+} from "@shogi/ui/primitives/dialog";
+import { createStudyFromKifuTree, openStudyFromViewerPosition } from "@shogi/ui/study/entry";
+import { studyErrorText } from "@shogi/ui/study/errors";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { ActiveEngineSettingsPanel } from "./components/ActiveEngineSettingsPanel";
