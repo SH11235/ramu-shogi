@@ -9,6 +9,7 @@ import {
     type StudySession,
     type StudySummary,
 } from "@shogi/study-client";
+import type { StudyKifuSource } from "@shogi/ui";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -35,7 +36,6 @@ import {
     studyApiErrorText,
     studyErrorText,
 } from "@shogi/ui/components/study-workspace/studyErrorText";
-import type { StudyKifuSource } from "@shogi/ui/components/study-workspace/studyImport";
 import {
     studyListOriginLabel,
     studyOpeningLabel,

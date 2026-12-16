@@ -8,6 +8,7 @@
 import { generateStudyId, type KifuTree, type StudyDocument } from "@shogi/app-core";
 import type { RshogiGame } from "@shogi/match-client";
 import { createStudyApiClient, type StudySync } from "@shogi/study-client";
+import type { StudyKifuSource } from "@shogi/ui";
 import {
     canOpenGameRecordAsStudy,
     createStudyFromDocument as createFromDocument,
@@ -22,7 +23,6 @@ import {
     type StudyEntryDeps,
     type StudyImportDeps,
 } from "@shogi/ui/components/study-workspace/studyEntry";
-import type { StudyKifuSource } from "@shogi/ui/components/study-workspace/studyImport";
 import type { USAGE_STUDY_SOURCES } from "../../worker/usage-events";
 import { dispatchAuthSessionSyncEvent } from "../hooks/useAuthSession";
 import { usageClient } from "../platform/usage";
