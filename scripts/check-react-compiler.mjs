@@ -100,6 +100,19 @@ export async function inspect(file, source = readFileSync(resolve(root, file), "
     return { declarations, events };
 }
 
+function describeDiagnostic(event) {
+    const options = event.detail?.options;
+    const reason = event.detail?.reason ?? event.reason ?? event.kind;
+    const category = options?.category;
+    // Todo supplies a single loc; other compiler categories can supply multiple details.
+    const locations = options?.loc
+        ? [span(options.loc)]
+        : [...new Set((options?.details ?? []).map(({ loc }) => span(loc)).filter(Boolean))];
+    const prefix = category ? `[${category}] ` : "";
+    const suffix = locations.length ? ` at ${locations.join(", ")}` : "";
+    return `${prefix}${reason}${suffix}`;
+}
+
 export function check({ declarations, events }, name, known = []) {
     const targets = declarations.filter((node) => node.id?.name === name);
     if (targets.length !== 1)
@@ -124,19 +137,30 @@ export function check({ declarations, events }, name, known = []) {
             event.detail?.options?.category !== "Todo" ||
             allowed === 0
         ) {
-            return { status: "fail", location, reason: reason ?? event.reason ?? event.kind };
+            return {
+                status: "fail",
+                location,
+                reason: reason ?? event.reason ?? event.kind,
+                diagnostics: scoped.map(describeDiagnostic),
+            };
         }
         remaining.set(reason, allowed - 1);
     }
-    return { status: "known-miss", location, errors: scoped.length };
+    return {
+        status: "known-miss",
+        location,
+        errors: scoped.length,
+        diagnostics: scoped.map(describeDiagnostic),
+    };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
     const files = new Map();
     for (const [file, name, known] of contract) {
         if (!files.has(file)) files.set(file, await inspect(file));
-        const result = check(files.get(file), name, known);
+        const { diagnostics = [], ...result } = check(files.get(file), name, known);
         console.log(file, name, result);
+        for (const diagnostic of diagnostics) console.log(`  ${diagnostic}`);
         if (result.status === "fail") process.exitCode = 1;
     }
 }

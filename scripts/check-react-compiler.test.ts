@@ -19,7 +19,10 @@ test("a compiled sibling cannot cover a skipped or missing target", async () => 
     assert.equal(check(result, "Healthy").status, "compiled");
     assert.equal(check(result, "Broken").status, "fail");
     assert.equal(check(result, "Missing").status, "fail");
-    assert.equal(check(result, "Broken", budget).status, "known-miss");
+    const knownMiss = check(result, "Broken", budget);
+    assert.equal(knownMiss.status, "known-miss");
+    assert.equal(knownMiss.diagnostics.length, 1);
+    assert.match(knownMiss.diagnostics[0], /^\[Todo\].*AssignmentPattern at 3:/);
 });
 test("a known miss may move or recover but cannot grow or change reason", async () => {
     const probe = async (text) => check(await inspect(sample, text), "Broken", budget).status;
@@ -42,4 +45,22 @@ test("an unsupported loop in OnlineGameView fails the actual target", async () =
     const result = check(await inspect(file, changed), target);
     assert.equal(result.status, "fail");
     assert.match(result.reason, /ForStatement/);
+    const diagnostics = result.diagnostics;
+    assert.equal(diagnostics.length, 2);
+    assert.match(diagnostics[0], /^\[Todo\].*initialization in ForStatement at /);
+    assert.match(diagnostics[1], /^\[Todo\].*empty test in ForStatement at /);
+});
+
+test("ref diagnostics show the compiler's detail location when there is no top-level loc", async () => {
+    const source = [
+        'import { useRef } from "react";',
+        "function Broken() {",
+        "    const ref = useRef(0);",
+        "    ref.current++;",
+        "    return <p />;",
+        "}",
+    ].join("\n");
+    const result = check(await inspect(sample, source), "Broken");
+    assert.equal(result.status, "fail");
+    assert.match(result.diagnostics[0], /^\[Refs\].* at 4:/);
 });
