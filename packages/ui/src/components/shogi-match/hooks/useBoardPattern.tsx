@@ -4,11 +4,32 @@ import {
     BoardPatternProvider,
     DEFAULT_BOARD_PATTERN,
 } from "../../board-appearance";
-import { asDisplaySettingsRecord, parseDisplaySettingsRecord } from "./displaySettingsRecord";
 import { useLocalStorage } from "./useLocalStorage";
 
 /** 対局・検討の表示設定の保存先。ログインしているとアカウントにも同期される。 */
 export const DISPLAY_SETTINGS_STORAGE_KEY = "shogi-display-settings";
+
+function asDisplaySettingsRecord(value: unknown): Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : {};
+}
+
+/** 保存値が無いか JSON として読めないときだけ、呼び出し元が持つ値に戻す。 */
+export function parseDisplaySettingsRecord(
+    raw: string | null,
+    fallback?: unknown,
+): Record<string, unknown> {
+    if (raw === null) return asDisplaySettingsRecord(fallback);
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(raw);
+    } catch {
+        return asDisplaySettingsRecord(fallback);
+    }
+    // JSON として読めた場合、null や配列などは設定が空のものとして扱う。
+    return asDisplaySettingsRecord(parsed);
+}
 
 /** 表示設定に入れる前に、模様だけを保存していた場所。まだ表示設定に模様が無いときだけ読む。 */
 const LEGACY_BOARD_PATTERN_KEY = "shogi-board-pattern";

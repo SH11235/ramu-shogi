@@ -4,8 +4,7 @@ import {
     normalizeMoveNotation,
     resolveMoveNotation,
 } from "../moveDisplayNotation";
-import { parseDisplaySettingsRecord } from "./displaySettingsRecord";
-import { DISPLAY_SETTINGS_STORAGE_KEY } from "./useBoardPattern";
+import { DISPLAY_SETTINGS_STORAGE_KEY, parseDisplaySettingsRecord } from "./useBoardPattern";
 import { dispatchLocalStorageSyncEvent, useStoredString } from "./useLocalStorage";
 
 function saveMoveNotation(value: MoveNotationPreference): void {
