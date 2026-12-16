@@ -11,8 +11,9 @@ import {
 } from "@shogi/ui";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { argFieldId, CONTROL_CLASS, PathInput, SET_CLASS, UNSET_CLASS } from "./ArgField";
+import type { ArgSpec, EngineChoice, NnuePaths, ToolDescribe, ToolValues } from "./api";
 import { useToolsRuntime } from "./client";
-import { errorDetail } from "./format";
+import { errorText } from "./errorText";
 import { activeArgs } from "./formModel";
 import { groupIssues, warningViews } from "./issueText";
 import type { ToolFormRequest } from "./JobDetailView";
@@ -44,7 +45,6 @@ import { NarrowRunBar, RunConfirmDialog } from "./RunControl";
 import { ToolForm } from "./ToolForm";
 import { jumpToArg } from "./ToolFormView";
 import { toolDisplayName } from "./toolCatalog";
-import type { EngineChoice, NnuePaths, ToolArg, ToolDescription, ToolValues } from "./types";
 import { engineChoiceLabel, useEngineChoices } from "./useEngineChoices";
 import { useJobLauncher } from "./useJobLauncher";
 
@@ -69,7 +69,7 @@ interface MatchFormViewProps {
 }
 
 interface Loaded {
-    description: ToolDescription;
+    description: ToolDescribe;
     nnues: NnueMeta[];
     draft: MatchDraft;
     /** 出力先を、対局者の呼び名から自動で付け直してよいか (利用者が自分で入れたら false)。 */
@@ -165,10 +165,10 @@ function PlayerSelect({
     );
 }
 
-const defaultOf = (args: readonly ToolArg[], id: string): string | null =>
+const defaultOf = (args: readonly ArgSpec[], id: string): string | null =>
     args.find((arg) => arg.id === id)?.default?.[0] ?? null;
 
-const defaultPlaceholder = (args: readonly ToolArg[], id: string): string | undefined => {
+const defaultPlaceholder = (args: readonly ArgSpec[], id: string): string | undefined => {
     const value = defaultOf(args, id);
     return value === null ? undefined : t("desktop.toolsForm.defaultPlaceholder", { value });
 };
@@ -203,9 +203,9 @@ export function MatchFormView({
         const keys = { next: 0 };
         const key = () => `restored-${keys.next++}`;
         Promise.all([
-            client.tools_describe({ toolId }),
+            client.describeTool(toolId),
             host.listNnues(),
-            client.tools_job_list({ limit: 50, before: null }),
+            client.listJobs(50, null),
         ]).then(
             async ([description, listed, page]) => {
                 const nnues = [...listed].sort(
@@ -214,8 +214,7 @@ export function MatchFormView({
                 // 出力先は、前の対局評価の出力先と同じ置き場の中に、対局ごとのフォルダを作る形で提案する。
                 const previous = page.jobs.find((job) => job.tool_name === TOOL_NAME);
                 const previousOut = previous
-                    ? (await client.tools_job_get({ jobId: previous.job_id })).request?.values
-                          .out_dir
+                    ? (await client.getJob(previous.job_id)).request.values.out_dir
                     : undefined;
                 if (!current) return;
                 const outBase = typeof previousOut === "string" ? parentPath(previousOut) : null;
@@ -259,7 +258,7 @@ export function MatchFormView({
                 });
             },
             (error: unknown) => {
-                if (current) setLoadError(errorDetail(error));
+                if (current) setLoadError(errorText(error));
             },
         );
         return () => {
@@ -294,7 +293,7 @@ export function MatchFormView({
         if (wantedNnues === "") return;
         let current = true;
         for (const nnueId of wantedNnues.split("\n")) {
-            client.tools_nnue_paths({ nnueId }).then(
+            client.nnuePaths(nnueId).then(
                 (paths) => {
                     if (current) setNnuePaths((previous) => new Map(previous).set(nnueId, paths));
                 },
@@ -896,7 +895,7 @@ export function MatchFormView({
 }
 
 /** 「詳細」に並べる引数。全部を畳んだ 1 つの節にする。 */
-function matchExtraArgs(description: ToolDescription): ToolArg[] {
+function matchExtraArgs(description: ToolDescribe): ArgSpec[] {
     return activeArgs(description)
         .filter((arg) => !MATCH_OWNED_ARGS.has(arg.id) && !MATCH_UNSUPPORTED_ARGS.has(arg.id))
         .map((arg) => ({ ...arg, ui: { ...arg.ui, section: "advanced" } }));

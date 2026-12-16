@@ -2,13 +2,14 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Button, SECTION_TITLE_CLASS } from "@shogi/ui";
 import { type ReactElement, type ReactNode, type Ref, useState } from "react";
+import type { ValidateReport, ValidationPlan } from "./api";
+import type { PlanInput, PlanOutput } from "./client";
 import { formatBytes, formatCount } from "./format";
 import { deferredText, type IssueView, warningViews } from "./issueText";
 import { PathText } from "./PathText";
 import { PlainDialog } from "./PlainDialog";
 import type { RunBlock } from "./preflight";
 import { RunButton, runBlockHint } from "./RunControl";
-import type { PlanInput, PlanOutput, ValidateResponse, ValidationPlan } from "./types";
 import type { ValidationState } from "./useValidation";
 
 const INPUTS_SHOWN = 3;
@@ -16,7 +17,7 @@ const INPUTS_SHOWN = 3;
 /** パスが載っている場所の空き。いちばん深く一致する置き場のものを使う。 */
 function freeSpaceFor(
     path: string | undefined,
-    freeSpace: ValidateResponse["free_space"],
+    freeSpace: ValidateReport["free_space"],
 ): number | null {
     if (!path) return freeSpace.length === 1 ? freeSpace[0].available_bytes : null;
     const match = freeSpace
@@ -96,7 +97,7 @@ function PlanView({
     freeSpace,
 }: {
     plan: ValidationPlan;
-    freeSpace: ValidateResponse["free_space"];
+    freeSpace: ValidateReport["free_space"];
 }): ReactElement {
     const shownInputs = plan.inputs.slice(0, INPUTS_SHOWN);
     const hiddenInputs = plan.inputs.length - shownInputs.length;

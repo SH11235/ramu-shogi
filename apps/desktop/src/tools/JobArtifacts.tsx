@@ -1,9 +1,9 @@
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import { Button, ListRow, ListRows, SECTION_TITLE_CLASS } from "@shogi/ui";
 import type { ReactElement } from "react";
+import type { JobArtifact } from "./api";
 import { isActiveKind, type JobKind } from "./jobState";
 import { PathText } from "./PathText";
-import type { JobArtifact } from "./types";
 
 const ROLE_LABELS: Record<string, SimpleMessageId> = {
     output: "desktop.toolsJob.outputRoleLabel",

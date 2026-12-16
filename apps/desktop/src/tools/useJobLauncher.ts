@@ -1,7 +1,9 @@
 import { t } from "@shogi/i18n";
 import { useEffect, useRef, useState } from "react";
+import type { ArgSpec, ToolValues } from "./api";
+import { isToolsCommandError } from "./api";
 import { useToolsRuntime } from "./client";
-import { errorCode, errorDetail } from "./format";
+import { errorText } from "./errorText";
 import {
     type ConfirmTargets,
     confirmTargets,
@@ -10,7 +12,6 @@ import {
     runBlock,
 } from "./preflight";
 import { acquireStart } from "./startGate";
-import type { ToolArg, ToolValues } from "./types";
 import { useValidation, type ValidationState } from "./useValidation";
 
 export interface JobLauncher {
@@ -34,7 +35,7 @@ export function useJobLauncher(options: {
     values: ToolValues;
     /** 引数定義を読み終えて、検証を呼べるか。 */
     enabled: boolean;
-    args: readonly ToolArg[];
+    args: readonly ArgSpec[];
     pristine: boolean;
     /** 検証の外で見つけた、実行を止める問題の種類。無ければ null。 */
     blocked: "restore" | "required" | null;
@@ -74,7 +75,7 @@ export function useJobLauncher(options: {
         setStarting(true);
         setStartError(null);
         client
-            .tools_job_start({
+            .startJob({
                 toolId,
                 values,
                 title: options.title,
@@ -92,10 +93,10 @@ export function useJobLauncher(options: {
                     release();
                     if (!mounted.current) return;
                     setStartError(
-                        errorCode(error) === "overwriteNotConfirmed"
+                        isToolsCommandError(error) && error.code === "overwriteNotConfirmed"
                             ? t("desktop.toolsPreflight.overwriteChangedMessage")
                             : t("desktop.toolsPreflight.startError", {
-                                  detail: errorDetail(error),
+                                  detail: errorText(error),
                               }),
                     );
                     setStarting(false);

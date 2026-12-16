@@ -45,7 +45,7 @@ export function createTauriToolsHost(): ToolsHost {
         pickPath,
         listNnues: () => nnueStorage.listMeta(),
         engineOptions,
-        // OS の通知を出す plugin を入れていないので、入口の件数の変化だけで知らせる。
+        // OS の通知を出す plugin を入れていないので、終わったジョブは画面の中の知らせだけで伝える。
         notify: () => {},
     };
 }

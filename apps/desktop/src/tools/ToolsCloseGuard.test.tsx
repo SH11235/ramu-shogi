@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { type ReactElement, StrictMode } from "react";
 import { describe, expect, it } from "vitest";
+import type { ToolsSettings } from "./api";
 import { ToolsRuntimeProvider } from "./client";
 import type { FakeJob, FakeToolsOptions } from "./fakeClient";
 import { ToolsCloseGuard } from "./ToolsCloseGuard";
 import { createTestRuntime, testDescription, testJob } from "./testSupport";
-import type { ToolsSettings } from "./types";
 import { useToolsOverview } from "./useToolsOverview";
 
 function Guard(): ReactElement {
@@ -75,7 +75,7 @@ describe("ToolsCloseGuard", () => {
     it("確認の command が失敗する設定でも、ジョブが無ければ閉じられる", async () => {
         const test = setup({
             jobs: [],
-            failures: { tools_close_proceed: new Error("boom"), tools_close_stop_all: "x" },
+            failures: { proceedClose: new Error("boom"), stopAllForClose: "x" },
         });
         await requestClose(test);
         expect(test.fake.closed()).toBe(true);
@@ -86,7 +86,7 @@ describe("ToolsCloseGuard", () => {
         await requestClose(test);
         expect(screen.getByText("title of a")).toBeTruthy();
         await click("動かしたまま閉じる");
-        expect(callsOf(test, "tools_close_stop_all")).toEqual([]);
+        expect(callsOf(test, "stopAllForClose")).toEqual([]);
         expect(test.fake.closed()).toBe(true);
     });
 
@@ -96,8 +96,8 @@ describe("ToolsCloseGuard", () => {
         await click("閉じるのをやめる");
         expect(screen.queryByRole("alertdialog")).toBeNull();
         expect(test.fake.closed()).toBe(false);
-        expect(callsOf(test, "tools_close_proceed")).toEqual([]);
-        expect(callsOf(test, "tools_close_stop_all")).toEqual([]);
+        expect(callsOf(test, "proceedClose")).toEqual([]);
+        expect(callsOf(test, "stopAllForClose")).toEqual([]);
     });
 
     it("閉じるとジョブも止まる OS では、「動かしたまま閉じる」と次からの既定を出さない", async () => {
@@ -112,7 +112,7 @@ describe("ToolsCloseGuard", () => {
         const test = setup({ jobs: [fakeJob("a", "running")], keepsRunningAfterExit: false });
         await requestClose(test);
         await click("止めてから閉じる");
-        expect(callsOf(test, "tools_close_stop_all")).toEqual([{ mode: "graceful" }]);
+        expect(callsOf(test, "stopAllForClose")).toEqual([{ mode: "graceful" }]);
         expect(screen.getByText("ジョブを止めています")).toBeTruthy();
         expect(test.fake.closed()).toBe(false);
 
@@ -124,7 +124,7 @@ describe("ToolsCloseGuard", () => {
     it("止める依頼が失敗したら、理由を出して閉じない", async () => {
         const test = setup({
             jobs: [fakeJob("a", "running")],
-            failures: { tools_close_stop_all: new Error("no permission") },
+            failures: { stopAllForClose: new Error("no permission") },
         });
         await requestClose(test);
         await click("止めてから閉じる");
@@ -154,10 +154,7 @@ describe("ToolsCloseGuard", () => {
         await requestClose(test);
         await click("止めてから閉じる");
         await click("待たずに強制停止して閉じる");
-        expect(callsOf(test, "tools_close_stop_all")).toEqual([
-            { mode: "graceful" },
-            { mode: "force" },
-        ]);
+        expect(callsOf(test, "stopAllForClose")).toEqual([{ mode: "graceful" }, { mode: "force" }]);
         expect(test.fake.job("a")?.detail.outcome).toBe("killed");
         expect(test.fake.closed()).toBe(true);
     });
@@ -165,7 +162,7 @@ describe("ToolsCloseGuard", () => {
     it("閉じる command が失敗したら、理由を出す", async () => {
         const test = setup({
             jobs: [fakeJob("a", "running")],
-            failures: { tools_close_proceed: new Error("window is busy") },
+            failures: { proceedClose: new Error("window is busy") },
         });
         await requestClose(test);
         await click("動かしたまま閉じる");
@@ -176,7 +173,7 @@ describe("ToolsCloseGuard", () => {
     it("既定が「止めてから閉じる」なら、聞かずに止め始める", async () => {
         const test = setup({ jobs: [fakeJob("a", "running")], onClose: "stop" });
         await requestClose(test);
-        expect(callsOf(test, "tools_close_stop_all")).toEqual([{ mode: "graceful" }]);
+        expect(callsOf(test, "stopAllForClose")).toEqual([{ mode: "graceful" }]);
         expect(screen.getByText("ジョブを止めています")).toBeTruthy();
     });
 
@@ -185,7 +182,7 @@ describe("ToolsCloseGuard", () => {
         await requestClose(test);
         fireEvent.click(screen.getByRole("checkbox"));
         await click("動かしたまま閉じる");
-        expect(callsOf(test, "tools_settings_set")).toEqual([
+        expect(callsOf(test, "setSettings")).toEqual([
             {
                 settings: {
                     external_tools_dir: null,
@@ -194,5 +191,64 @@ describe("ToolsCloseGuard", () => {
                 },
             },
         ]);
+    });
+
+    it("進みを記録できなくなったジョブは穏やかに止められないと伝え、強制停止で閉じられる", async () => {
+        const test = setup({
+            jobs: [fakeJob("a", "running"), fakeJob("lost", "orphaned")],
+            keepsRunningAfterExit: false,
+        });
+        await requestClose(test);
+        await click("止めてから閉じる");
+        expect(screen.getByRole("alert").textContent).toContain("強制停止してください");
+        expect(screen.queryByRole("button", { name: "もう一度止める" })).toBeNull();
+        // ほかのジョブには頼み済みで、止まっても、残ったジョブがある間は閉じない。
+        expect(test.fake.job("a")?.detail.state).toBe("stopping");
+        await act(async () => test.fake.advance(1));
+        await flush();
+        expect(test.fake.closed()).toBe(false);
+
+        await click("待たずに強制停止して閉じる");
+        expect(test.fake.job("lost")?.detail.outcome).toBe("killed");
+        expect(test.fake.closed()).toBe(true);
+    });
+
+    it("停止を頼めなかったジョブがあれば件数を出し、もう一度頼める", async () => {
+        const test = setup({
+            jobs: [fakeJob("a", "running")],
+            failures: {
+                stopAllForClose: { code: "stopFailed", message: "failed", detail: '["a"]' },
+            },
+        });
+        await requestClose(test);
+        await click("止めてから閉じる");
+        expect(screen.getByRole("alert").textContent).toContain("1 件のジョブに停止を頼めません");
+        await click("もう一度止める");
+        expect(callsOf(test, "stopAllForClose")).toEqual([
+            { mode: "graceful" },
+            { mode: "graceful" },
+        ]);
+        expect(test.fake.closed()).toBe(false);
+    });
+
+    it("実行中のジョブが残っていて閉じるのを断られたら、止めるか待つように伝える", async () => {
+        const test = setup({
+            jobs: [fakeJob("a", "running")],
+            failures: {
+                proceedClose: { code: "jobsStillRunning", message: "still running", detail: null },
+            },
+        });
+        await requestClose(test);
+        await click("動かしたまま閉じる");
+        expect(screen.getByRole("alert").textContent).toContain("まだ動いているジョブがある");
+        expect(test.fake.closed()).toBe(false);
+        expect(screen.getByRole("button", { name: "止めてから閉じる" })).toBeTruthy();
+    });
+
+    it("画面を付け直しても、閉じる確認の用意は有効なままになる", async () => {
+        const test = setup({ jobs: [fakeJob("a", "running")] });
+        await flush();
+        const ready = callsOf(test, "closeHandlerReady");
+        expect(ready.at(-1)).toEqual({ ready: true });
     });
 });

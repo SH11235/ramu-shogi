@@ -1,9 +1,10 @@
 import { t } from "@shogi/i18n";
 import { useEffect, useRef, useState } from "react";
+import type { JobSummary, JobUpdated } from "./api";
 import { useToolsRuntime } from "./client";
-import { errorDetail } from "./format";
+import { errorText } from "./errorText";
 import { isActiveKind, isSettledKind, jobKind, jobKindView } from "./jobState";
-import type { JobSummary } from "./types";
+import { subscribe } from "./subscription";
 
 const PAGE_SIZE = 50;
 
@@ -15,6 +16,8 @@ export interface ToolsOverview {
     /** アプリを開いたときに、まだ見ていない終了があったジョブ。知らせを出したら `acknowledgeAway` で空にする。 */
     awayJobs: JobSummary[];
     acknowledgeAway(): void;
+    /** アプリを開いている間に終わり、まだ見ていないジョブ。見た印を付けると外れる。 */
+    endedJobs: JobSummary[];
     refresh(): void;
     loadMore(): void;
     /** 見た印を付ける (Rust 側にも伝える)。 */
@@ -27,6 +30,7 @@ interface OverviewState {
     error: string | null;
     hasMore: boolean;
     awayJobs: JobSummary[];
+    endedJobs: JobSummary[];
 }
 
 const INITIAL: OverviewState = {
@@ -35,6 +39,7 @@ const INITIAL: OverviewState = {
     error: null,
     hasMore: false,
     awayJobs: [],
+    endedJobs: [],
 };
 
 function upsert(jobs: JobSummary[], job: JobSummary): JobSummary[] {
@@ -61,13 +66,14 @@ export function useToolsOverview(): ToolsOverview {
     useEffect(() => {
         let current = true;
         const load = () =>
-            client.tools_job_list({ limit: PAGE_SIZE, before: null }).then(
+            client.listJobs(PAGE_SIZE, null).then(
                 (page) => {
                     if (!current) return;
                     for (const job of page.jobs) {
                         if (isActiveKind(jobKind(job))) running.current.add(job.job_id);
                     }
                     setState((previous) => ({
+                        ...previous,
                         jobs: page.jobs,
                         loaded: true,
                         error: null,
@@ -82,32 +88,39 @@ export function useToolsOverview(): ToolsOverview {
                         setState((previous) => ({
                             ...previous,
                             loaded: true,
-                            error: errorDetail(error),
+                            error: errorText(error),
                         }));
                     }
                 },
             );
         reload.current = load;
         load();
-        const unsubscribe = client.onJobUpdated((jobId) => {
-            client.tools_job_get({ jobId }).then(
+        const onUpdated = ({ job_id: jobId }: JobUpdated) => {
+            client.getJob(jobId).then(
                 (job) => {
                     if (!current) return;
                     const kind = jobKind(job);
+                    let ended = false;
                     if (isActiveKind(kind)) running.current.add(jobId);
                     else if (running.current.delete(jobId) && isSettledKind(kind)) {
+                        ended = true;
                         host.notify({
                             title: job.title,
                             body: t(jobKindView(kind).label),
                         });
                     }
-                    setState((previous) => ({ ...previous, jobs: upsert(previous.jobs, job) }));
+                    setState((previous) => ({
+                        ...previous,
+                        jobs: upsert(previous.jobs, job),
+                        endedJobs: ended ? upsert(previous.endedJobs, job) : previous.endedJobs,
+                    }));
                 },
                 () => {
                     if (current) load();
                 },
             );
-        });
+        };
+        const unsubscribe = subscribe(client, () => client.onJobUpdated(onUpdated));
         return () => {
             current = false;
             unsubscribe();
@@ -124,7 +137,7 @@ export function useToolsOverview(): ToolsOverview {
         loadMore: () => {
             const last = state.jobs.at(-1);
             if (!last || !state.hasMore) return;
-            client.tools_job_list({ limit: PAGE_SIZE, before: last.job_id }).then(
+            client.listJobs(PAGE_SIZE, last.job_id).then(
                 (page) =>
                     setState((previous) => ({
                         ...previous,
@@ -138,7 +151,7 @@ export function useToolsOverview(): ToolsOverview {
                         hasMore: page.has_more,
                     })),
                 (error: unknown) =>
-                    setState((previous) => ({ ...previous, error: errorDetail(error) })),
+                    setState((previous) => ({ ...previous, error: errorText(error) })),
             );
         },
         markSeen: (jobIds) => {
@@ -149,8 +162,9 @@ export function useToolsOverview(): ToolsOverview {
                 jobs: previous.jobs.map((job) =>
                     ids.has(job.job_id) ? { ...job, seen: true } : job,
                 ),
+                endedJobs: previous.endedJobs.filter((job) => !ids.has(job.job_id)),
             }));
-            client.tools_job_mark_seen({ jobIds }).catch((error: unknown) => {
+            client.markSeen(jobIds).catch((error: unknown) => {
                 console.warn("[tools] failed to mark jobs as seen", error);
             });
         },

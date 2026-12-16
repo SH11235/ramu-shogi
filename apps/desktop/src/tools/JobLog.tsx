@@ -1,9 +1,10 @@
 import { t } from "@shogi/i18n";
 import { Button, ChoiceGroup, SECTION_TITLE_CLASS } from "@shogi/ui";
 import { type ReactElement, useEffect, useRef, useState } from "react";
+import type { LogStream } from "./api";
 import { useToolsRuntime } from "./client";
 import { createLogReader, EMPTY_LOG, type LogReader, type LogView } from "./logReader";
-import type { LogStream } from "./types";
+import { subscribe } from "./subscription";
 
 const POLL_MS = 2000;
 const BOTTOM_SLACK_PX = 24;
@@ -46,9 +47,11 @@ export function JobLog({
         });
         reader.current = created;
         created.read();
-        const unsubscribe = client.onJobUpdated((updated) => {
-            if (updated === jobId) created.read();
-        });
+        const unsubscribe = subscribe(client, () =>
+            client.onJobUpdated((updated) => {
+                if (updated.job_id === jobId) created.read();
+            }),
+        );
         return () => {
             unsubscribe();
             created.dispose();

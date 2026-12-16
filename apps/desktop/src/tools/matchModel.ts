@@ -1,6 +1,6 @@
 import type { NnueMeta } from "@shogi/app-core";
+import type { ArgSpec, NnuePaths, ToolValues } from "./api";
 import { draftToValues, type FormDraft, restoreDraft } from "./formModel";
-import type { NnuePaths, ToolArg, ToolValues } from "./types";
 
 const ENGINE_PREFIX = "engine:";
 export const BUNDLED_ENGINE = "bundled";
@@ -144,7 +144,7 @@ export interface MatchContext {
     nnuePaths: ReadonlyMap<string, NnuePaths>;
     engineOptions: ReadonlyMap<string, SavedEngineOptions>;
     /** 「詳細」に並べている引数。 */
-    extraArgs: readonly ToolArg[];
+    extraArgs: readonly ArgSpec[];
 }
 
 export interface BuiltMatch {

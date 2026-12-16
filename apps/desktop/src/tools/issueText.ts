@@ -1,6 +1,6 @@
 import { type SimpleMessageId, t } from "@shogi/i18n";
+import type { ArgSpec, JobPhase, ValidationIssue } from "./api";
 import { argLabel } from "./toolCatalog";
-import type { JobPhase, ToolArg, ValidationIssue } from "./types";
 
 /** 文に並べる引数の名前の数。これを超える分は「ほか N 項目」にまとめる。 */
 const NAMES_SHOWN = 3;
@@ -31,7 +31,7 @@ function quoted(names: readonly string[]): string {
         : joined;
 }
 
-function builtText(issue: ValidationIssue, targets: readonly ToolArg[], toolName: string) {
+function builtText(issue: ValidationIssue, targets: readonly ArgSpec[], toolName: string) {
     if (targets.length === 0) return null;
     const names = targets.map((arg) => argLabel(toolName, arg));
     const one = targets.length === 1 ? { name: names[0] } : null;
@@ -80,7 +80,7 @@ export interface IssuesByArg {
  */
 export function groupIssues(
     issues: readonly ValidationIssue[],
-    args: readonly ToolArg[],
+    args: readonly ArgSpec[],
     toolName: string,
 ): IssuesByArg {
     const byId = new Map(args.map((arg) => [arg.id, arg]));

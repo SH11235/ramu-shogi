@@ -10,11 +10,12 @@ import {
     ListRows,
 } from "@shogi/ui";
 import { type ReactElement, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { type CloseRequested, isToolsCommandError, type JobSummary, type StopMode } from "./api";
 import { useToolsRuntime } from "./client";
 import { type CloseChoice, closeBlockingJobs, rememberedSetting } from "./closeFlow";
-import { errorDetail } from "./format";
+import { errorText, stopFailedJobIds } from "./errorText";
 import { JobRow } from "./JobRow";
-import type { CloseRequest, JobSummary } from "./types";
+import { subscribe } from "./subscription";
 import { useNow } from "./useJobDetail";
 import type { ToolsOverview } from "./useToolsOverview";
 
@@ -37,6 +38,8 @@ export function ToolsCloseGuard({ overview }: { overview: ToolsOverview }): Reac
     const [remember, setRemember] = useState(false);
     const [fetched, setFetched] = useState<JobSummary[]>([]);
     const [error, setError] = useState<string | null>(null);
+    // 穏やかな停止をもう一度頼めば進む見込みがあるか (runner のいないジョブは強制停止でしか止まらない)。
+    const [canRetryStop, setCanRetryStop] = useState(false);
     const [busy, setBusy] = useState(false);
     const proceeding = useRef(false);
 
@@ -45,13 +48,19 @@ export function ToolsCloseGuard({ overview }: { overview: ToolsOverview }): Reac
         proceeding.current = true;
         setBusy(true);
         client
-            .tools_close_proceed()
+            .proceedClose()
             .then(
                 () => setPhase({ step: "idle" }),
-                (failure: unknown) =>
-                    setError(
-                        t("desktop.toolsClose.proceedError", { detail: errorDetail(failure) }),
-                    ),
+                (failure: unknown) => {
+                    if (isToolsCommandError(failure) && failure.code === "jobsStillRunning") {
+                        // 開始の途中だったジョブなど、確認を出した後に増えた分を止める対象に入れ直せるようにする。
+                        setError(t("desktop.toolsClose.stillRunningMessage"));
+                        setCanRetryStop(true);
+                        overview.refresh();
+                        return;
+                    }
+                    setError(t("desktop.toolsClose.proceedError", { detail: errorText(failure) }));
+                },
             )
             .finally(() => {
                 proceeding.current = false;
@@ -59,21 +68,47 @@ export function ToolsCloseGuard({ overview }: { overview: ToolsOverview }): Reac
             });
     };
 
-    const stopAll = (mode: "graceful" | "force", known: readonly string[]) => {
+    const jobState = (jobId: string) =>
+        (
+            overview.jobs.find((job) => job.job_id === jobId) ??
+            fetched.find((job) => job.job_id === jobId)
+        )?.state;
+
+    const stopAll = (mode: StopMode, known: readonly string[]) => {
         setError(null);
-        client.tools_close_stop_all({ mode }).then(
+        setCanRetryStop(false);
+        client.stopAllForClose(mode).then(
             (asked) =>
                 setPhase((current) =>
                     current.step === "stopping"
                         ? { step: "stopping", jobIds: [...new Set([...known, ...asked])] }
                         : current,
                 ),
-            (failure: unknown) =>
-                setError(t("desktop.toolsClose.stopError", { detail: errorDetail(failure) })),
+            (failure: unknown) => {
+                const failedIds = stopFailedJobIds(failure);
+                if (failedIds === null) {
+                    setError(t("desktop.toolsClose.stopError", { detail: errorText(failure) }));
+                    setCanRetryStop(true);
+                    return;
+                }
+                // 頼めなかったジョブも、止まるまで待つ対象に入れる (ほかのジョブには頼み済み)。
+                setPhase((current) =>
+                    current.step === "stopping"
+                        ? { step: "stopping", jobIds: [...new Set([...known, ...failedIds])] }
+                        : current,
+                );
+                const orphaned = failedIds.some((jobId) => jobState(jobId) === "orphaned");
+                setCanRetryStop(!orphaned);
+                setError(
+                    orphaned && mode === "graceful"
+                        ? t("desktop.toolsClose.orphanedStopMessage")
+                        : t("desktop.toolsClose.stopFailedMessage", { count: failedIds.length }),
+                );
+            },
         );
     };
 
-    const handleRequest = useEffectEvent((request: CloseRequest) => {
+    const handleRequest = useEffectEvent((request: CloseRequested) => {
         if (phase.step !== "idle") return;
         setRemember(false);
         setError(null);
@@ -81,7 +116,7 @@ export function ToolsCloseGuard({ overview }: { overview: ToolsOverview }): Reac
         // 一覧にまだ読み込んでいない古いジョブは、行に出すために 1 件ずつ読む。
         for (const jobId of request.job_ids) {
             if (overview.jobs.some((job) => job.job_id === jobId)) continue;
-            client.tools_job_get({ jobId }).then(
+            client.getJob(jobId).then(
                 (job) => setFetched((previous) => [...previous, job]),
                 () => {},
             );
@@ -98,7 +133,10 @@ export function ToolsCloseGuard({ overview }: { overview: ToolsOverview }): Reac
         });
     });
 
-    useEffect(() => client.onCloseRequested((request) => handleRequest(request)), [client]);
+    useEffect(
+        () => subscribe(client, () => client.onCloseRequested((request) => handleRequest(request))),
+        [client],
+    );
 
     const jobIds = phase.step === "idle" ? [] : phase.jobIds;
     const jobs = jobIds.flatMap(
@@ -122,11 +160,9 @@ export function ToolsCloseGuard({ overview }: { overview: ToolsOverview }): Reac
         if (phase.step !== "asking") return;
         if (remember) {
             client
-                .tools_settings_get()
+                .getSettings()
                 .then((settings) =>
-                    client.tools_settings_set({
-                        settings: { ...settings, on_close: rememberedSetting(choice) },
-                    }),
+                    client.setSettings({ ...settings, on_close: rememberedSetting(choice) }),
                 )
                 .catch((failure: unknown) => {
                     console.warn("[tools] failed to save the close setting", failure);
@@ -198,6 +234,15 @@ export function ToolsCloseGuard({ overview }: { overview: ToolsOverview }): Reac
                     <Button variant="outline" onClick={cancel}>
                         {t("desktop.toolsClose.cancelButton")}
                     </Button>
+                    {phase.step === "stopping" && canRetryStop && (
+                        <Button
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => stopAll("graceful", phase.jobIds)}
+                        >
+                            {t("desktop.toolsClose.retryStopButton")}
+                        </Button>
+                    )}
                     {phase.step === "stopping" ? (
                         <Button
                             variant="outline"

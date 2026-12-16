@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
+import type { ToolDescribe } from "./api";
 import { activeArgs } from "./formModel";
 import fixtures from "./preview/describeFixtures.json";
 import { argDefaultWord, argShownWith, argText } from "./toolCatalog";
-import type { ToolDescription } from "./types";
 
-const descriptions = fixtures as unknown as Record<string, ToolDescription>;
+const descriptions = fixtures as unknown as Record<string, ToolDescribe>;
 
 describe("引数のラベル", () => {
     // ツールが実際に出した引数定義を写してある 2 本で確かめる

@@ -1,5 +1,5 @@
 import type { SimpleMessageId } from "@shogi/i18n";
-import type { JobSummary } from "./types";
+import type { JobSummary } from "./api";
 
 /** 画面が区別するジョブの状態。`state` と `outcome` の組をここで 1 つに畳む。 */
 export type JobKind =
@@ -22,7 +22,13 @@ function oneOf<T extends string>(candidates: readonly T[], value: string | null)
 }
 
 /** 知らない `state`・`outcome` は「分からない」に倒す (操作を出さない側)。 */
-export function jobKind(job: Pick<JobSummary, "state" | "outcome">): JobKind {
+/** ツールの新しい版が足した値も届き得るので、`state`・`outcome` は文字列として受ける。 */
+export interface JobStateFields {
+    state: string;
+    outcome: string | null;
+}
+
+export function jobKind(job: JobStateFields): JobKind {
     const live = oneOf(LIVE_STATES, job.state);
     if (live) return live;
     if (job.state !== "finished") return "unknown";

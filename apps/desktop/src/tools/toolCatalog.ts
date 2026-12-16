@@ -1,5 +1,5 @@
 import { type SimpleMessageId, t } from "@shogi/i18n";
-import type { ToolArg } from "./types";
+import type { ArgSpec } from "./api";
 
 export type ToolGroup = "compare" | "make" | "refine" | "other";
 
@@ -305,7 +305,7 @@ export interface ArgText {
     cli: boolean;
 }
 
-export function argText(toolName: string, arg: ToolArg): ArgText {
+export function argText(toolName: string, arg: ArgSpec): ArgText {
     const id = TOOLS[toolName]?.args[arg.id];
     if (id) return { label: t(id), help: null, cli: false };
     const cliName = arg.long ? `--${arg.long}` : arg.id;
@@ -322,7 +322,7 @@ const BOOL_WORDS: Record<string, SimpleMessageId> = {
 };
 
 /** 既定値を数や `false` のまま見せても意味が読めない引数の、既定の意味の言葉。無ければ null。 */
-export function argDefaultWord(toolName: string, arg: ToolArg): string | null {
+export function argDefaultWord(toolName: string, arg: ArgSpec): string | null {
     const id = TOOLS[toolName]?.defaultWords?.[arg.id];
     if (id) return t(id);
     const only = arg.default?.length === 1 ? arg.default[0] : null;
@@ -330,7 +330,7 @@ export function argDefaultWord(toolName: string, arg: ToolArg): string | null {
     return null;
 }
 
-export function argLabel(toolName: string, arg: ToolArg): string {
+export function argLabel(toolName: string, arg: ArgSpec): string {
     return argText(toolName, arg).label;
 }
 

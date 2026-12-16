@@ -57,7 +57,7 @@ describe("開いている間に終わったジョブの知らせ", () => {
         );
         await act(async () => {});
         await act(async () => {
-            await test.runtime.client.tools_job_stop({ jobId: "a", mode: "force" });
+            await test.runtime.client.stopJob("a", "force");
         });
         await act(async () => {
             test.fake.notifyUpdated("a");

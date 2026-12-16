@@ -1,21 +1,27 @@
 import type { NnueMeta } from "@shogi/app-core";
-import type { FakeJob, FakeToolsOptions } from "../fakeClient";
-import type { SavedEngineOptions } from "../matchModel";
 import type {
     JobArtifact,
     JobDetail,
     JobProgress,
-    SelfplayAnalysis,
-    ToolDescription,
+    ToolDescribe,
     ToolValues,
-    ValidateResponse,
-} from "../types";
+    ValidateReport,
+} from "../api";
+import {
+    type FakeJob,
+    type FakeToolsOptions,
+    fakeRequest,
+    fakeRunnerState,
+    fakeStatus,
+} from "../fakeClient";
+import type { SavedEngineOptions } from "../matchModel";
+import type { SelfplayAnalysis } from "../matchResult";
 import fixtures from "./describeFixtures.json";
 
 /** 見本の画面が「今」として扱う時刻。画像を撮り直しても同じ絵になるように固定する。 */
 export const PREVIEW_NOW = new Date(2026, 11, 16, 13, 43, 0);
 
-const descriptions = fixtures as unknown as Record<string, ToolDescription>;
+const descriptions = fixtures as unknown as Record<string, ToolDescribe>;
 
 const at = (day: number, hour: number, minute: number): string =>
     new Date(2026, 11, day, hour, minute, 0).toISOString();
@@ -68,14 +74,22 @@ function job(seed: JobSeed): FakeJob {
             finished_at: seed.finished ?? null,
             seen: seed.seen ?? true,
             resumable: seed.resumable ?? false,
-            request: { values: seed.values ?? {}, plan: null, argv: [], parent_job_id: null },
+            request: fakeRequest({ job_id: seed.id, title: seed.title, values: seed.values ?? {} }),
             runner_state:
                 seed.state === "launching"
                     ? null
-                    : { phase: seed.state, stop: null, updated_at: lastSeen },
-            status: {
-                state: seed.state,
-                outcome: seed.outcome ?? null,
+                    : fakeRunnerState(
+                          seed.state === "stopping" || seed.state === "finished"
+                              ? seed.state
+                              : "running",
+                          null,
+                          lastSeen,
+                      ),
+            status: fakeStatus({
+                tool: seed.tool,
+                state:
+                    seed.state === "stopping" || seed.state === "finished" ? seed.state : "running",
+                outcome: seed.outcome === "killed" ? null : (seed.outcome ?? null),
                 error: seed.error ?? null,
                 phase: seed.phase ?? null,
                 progress: seed.progress ?? null,
@@ -85,7 +99,7 @@ function job(seed: JobSeed): FakeJob {
                 artifacts,
                 resumable: seed.resumable ?? false,
                 updated_at: lastSeen,
-            },
+            }),
             result: null,
             artifacts,
             log_sizes: { stdout: seed.stdout?.length ?? 0, stderr: seed.stderr?.length ?? 0 },
@@ -454,7 +468,7 @@ const shuffleBase: ToolValues = {
     chunk_size: "50000000",
 };
 
-function withEstimates(response: ValidateResponse): ValidateResponse {
+function withEstimates(response: ValidateReport): ValidateReport {
     const plan = response.validation.plan;
     if (!plan || plan.inputs.length === 0) return response;
     return {
@@ -472,7 +486,7 @@ function withEstimates(response: ValidateResponse): ValidateResponse {
     };
 }
 
-function withWarning(response: ValidateResponse): ValidateResponse {
+function withWarning(response: ValidateReport): ValidateReport {
     const base = withEstimates(response);
     return {
         ...base,

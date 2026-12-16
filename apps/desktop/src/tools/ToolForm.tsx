@@ -3,6 +3,7 @@ import { t } from "@shogi/i18n";
 import { SECTION_TITLE_CLASS, Switch } from "@shogi/ui";
 import { type ReactElement, type ReactNode, useId, useState } from "react";
 import { ArgField } from "./ArgField";
+import type { ArgSpec, EngineChoice, ToolValues } from "./api";
 import {
     addDraftItem,
     argBlock,
@@ -19,11 +20,10 @@ import {
 } from "./formModel";
 import type { IssuesByArg } from "./issueText";
 import { argLabel, argShownWith, sectionTitle } from "./toolCatalog";
-import type { EngineChoice, ToolArg, ToolValues } from "./types";
 
 interface ToolFormProps {
     toolName: string;
-    args: readonly ToolArg[];
+    args: readonly ArgSpec[];
     draft: FormDraft;
     /** `draft` から作った、送る値。変えた項目の印と排他の判定に使う。 */
     values: ToolValues;
@@ -81,9 +81,9 @@ export function ToolForm({
     const byId = new Map(args.map((arg) => [arg.id, arg]));
     const modified = modifiedCount(values, listed);
     const restoreById = new Map(restoreIssues.map((issue) => [issue.argId, issue]));
-    const needsAttention = (arg: ToolArg) => errors.has(arg.id) || restoreById.has(arg.id);
+    const needsAttention = (arg: ArgSpec) => errors.has(arg.id) || restoreById.has(arg.id);
     // 親のスイッチを入れたときだけ意味を持つ項目 (SPRT の仮説など) は、親を入れるまで並べない。
-    const dependencyHidden = (arg: ToolArg) => {
+    const dependencyHidden = (arg: ArgSpec) => {
         const parent = argShownWith(toolName, arg.id);
         return (
             parent !== null &&
@@ -92,7 +92,7 @@ export function ToolForm({
             !needsAttention(arg)
         );
     };
-    const shown = (list: readonly ToolArg[]) =>
+    const shown = (list: readonly ArgSpec[]) =>
         list.filter(
             (arg) =>
                 !dependencyHidden(arg) &&
@@ -100,7 +100,7 @@ export function ToolForm({
         );
 
     const dangerIds = new Set(sections.danger.map((arg) => arg.id));
-    const field = (arg: ToolArg): ReactElement => {
+    const field = (arg: ArgSpec): ReactElement => {
         const block = argBlock(arg, values, args);
         const other = block && block.kind !== "unsupported" ? byId.get(block.otherId) : undefined;
         return (

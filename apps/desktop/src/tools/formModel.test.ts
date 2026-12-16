@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import type { ArgSpec, ToolDescribe } from "./api";
+import type { ArgUi, ArgValueSpec } from "./client";
 import {
     activeArgs,
     addDraftItem,
@@ -18,15 +20,14 @@ import {
     setDraftItem,
     setDraftValue,
 } from "./formModel";
-import type { ArgUi, ArgValueSpec, ToolArg, ToolDescription } from "./types";
 
 function arg(
     id: string,
-    overrides: Partial<Omit<ToolArg, "value" | "ui">> & {
+    overrides: Partial<Omit<ArgSpec, "value" | "ui">> & {
         value?: Partial<ArgValueSpec>;
         ui?: Partial<ArgUi>;
     } = {},
-): ToolArg {
+): ArgSpec {
     const { value, ui, ...rest } = overrides;
     return {
         id,
@@ -69,7 +70,7 @@ function arg(
     };
 }
 
-function describeTool(args: ToolArg[], resumeArgs: string[] = []): ToolDescription {
+function describeTool(args: ArgSpec[], resumeArgs: string[] = []): ToolDescribe {
     return {
         schema: 1,
         tool: "sample",
@@ -344,7 +345,7 @@ describe("保存した値を戻す", () => {
 
 describe("続きから実行の引数", () => {
     const resume = arg("resume", { value: { kind: "flag", min_values: 0, max_values: 0 } });
-    const describeWith = (args: ToolArg[], mode: string, ids: string[]): ToolDescription => ({
+    const describeWith = (args: ArgSpec[], mode: string, ids: string[]): ToolDescribe => ({
         schema: 1,
         tool: "gensfen",
         package_version: "0.1.0",

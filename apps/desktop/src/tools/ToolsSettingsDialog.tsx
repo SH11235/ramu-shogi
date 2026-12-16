@@ -1,13 +1,13 @@
 import { t } from "@shogi/i18n";
 import { Button, ChoiceGroup, ListRow, ListRows } from "@shogi/ui";
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
+import type { OnClose, ToolSummary, ToolsSettings } from "./api";
 import { useToolsRuntime } from "./client";
-import { errorDetail } from "./format";
+import { errorText } from "./errorText";
 import { PathText } from "./PathText";
 import { PlainDialog } from "./PlainDialog";
 import { toolDisplayName } from "./toolCatalog";
 import type { ToolList } from "./toolList";
-import type { OnCloseSetting, ToolSummary, ToolsSettings } from "./types";
 
 function Group({ label, children }: { label: string; children: ReactNode }): ReactElement {
     return (
@@ -45,7 +45,7 @@ export function ToolsSettingsDialog({
     useEffect(() => {
         if (!open) return;
         let current = true;
-        client.tools_platform().then(
+        client.platform().then(
             (platform) => {
                 if (current) setCanKeepRunning(platform.keeps_running_after_exit);
             },
@@ -60,13 +60,13 @@ export function ToolsSettingsDialog({
         setSaving(true);
         setError(null);
         client
-            .tools_settings_set({ settings: next })
-            .then(reload, (failure: unknown) => setError(errorDetail(failure)))
+            .setSettings(next)
+            .then(reload, (failure: unknown) => setError(errorText(failure)))
             .finally(() => setSaving(false));
     };
 
     const alternatives = externalAlternatives(all);
-    const closeOptions: { value: OnCloseSetting; label: string }[] = [
+    const closeOptions: { value: OnClose; label: string }[] = [
         { value: "ask", label: t("desktop.toolsSettings.askOnCloseButton") },
         ...(canKeepRunning
             ? [

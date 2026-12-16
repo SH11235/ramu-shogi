@@ -1,12 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ToolValues } from "./api";
 import { ToolsRuntimeProvider } from "./client";
 import type { FakeToolsOptions } from "./fakeClient";
 import type { ToolFormRequest } from "./JobDetailView";
 import { ToolFormView } from "./ToolFormView";
 import { createTestRuntime, testArg, testDescription } from "./testSupport";
-import type { ToolValues } from "./types";
 
 const INPUT = "/data/in.psv";
 const OUTPUT = "/data/out.psv";
@@ -76,7 +76,7 @@ const settle = async (ms = 500) => {
 const runButton = () => screen.getAllByRole<HTMLButtonElement>("button", { name: "実行する" })[0];
 
 const validateCalls = (calls: { name: string; args: unknown }[]) =>
-    calls.filter((call) => call.name === "tools_validate").map((call) => call.args);
+    calls.filter((call) => call.name === "validate").map((call) => call.args);
 
 describe("ToolFormView", () => {
     beforeEach(() => vi.useFakeTimers());
@@ -177,7 +177,7 @@ describe("ToolFormView", () => {
         await settle();
         fireEvent.click(runButton());
         await settle(0);
-        const start = fake.calls.find((call) => call.name === "tools_job_start");
+        const start = fake.calls.find((call) => call.name === "startJob");
         expect(start?.args).toMatchObject({
             toolId: "bundled:shuffle_psv",
             values: { input: INPUT, output: OUTPUT },
@@ -195,13 +195,13 @@ describe("ToolFormView", () => {
         await settle();
         expect(screen.getByText("上書きします")).toBeTruthy();
         fireEvent.click(runButton());
-        expect(fake.calls.some((call) => call.name === "tools_job_start")).toBe(false);
+        expect(fake.calls.some((call) => call.name === "startJob")).toBe(false);
 
         const dialog = screen.getByRole("alertdialog");
         expect(within(dialog).getByText(OUTPUT)).toBeTruthy();
         fireEvent.click(within(dialog).getByRole("button", { name: "上書きして実行する" }));
         await settle(0);
-        const start = fake.calls.find((call) => call.name === "tools_job_start");
+        const start = fake.calls.find((call) => call.name === "startJob");
         expect(start?.args).toMatchObject({ confirmedOverwrites: [OUTPUT] });
         expect(onStarted).toHaveBeenCalledTimes(1);
     });
@@ -221,7 +221,7 @@ describe("ToolFormView", () => {
         expect(screen.queryByRole("alertdialog")).toBeNull();
         expect(runButton().disabled).toBe(true);
         await settle();
-        expect(fake.calls.some((call) => call.name === "tools_job_start")).toBe(false);
+        expect(fake.calls.some((call) => call.name === "startJob")).toBe(false);
     });
 
     it("起動を上書きの未確認で断られたら、確かめ直して対象のパスをもう一度出す", async () => {
@@ -245,9 +245,9 @@ describe("ToolFormView", () => {
     it("起動の応答を待つ間は、開き直したフォームからも 2 つ目を始めない", async () => {
         let resolveStart: (value: { job_id: string }) => void = () => {};
         const first = setup({ input: INPUT, output: OUTPUT });
-        const original = first.runtime.client.tools_job_start;
+        const original = first.runtime.client.startJob;
         const startCalls = vi.fn();
-        first.runtime.client.tools_job_start = (request) => {
+        first.runtime.client.startJob = (request) => {
             startCalls(request);
             return new Promise((resolve) => {
                 resolveStart = resolve;
@@ -286,7 +286,7 @@ describe("ToolFormView", () => {
         await act(async () => resolveStart({ job_id: "late" }));
         expect(first.onStarted).not.toHaveBeenCalled();
         expect(onStarted).not.toHaveBeenCalled();
-        first.runtime.client.tools_job_start = original;
+        first.runtime.client.startJob = original;
     });
 
     it("続きからの引数が今の定義と合わなければ、送らずに実行を止める", async () => {

@@ -1,4 +1,5 @@
-import type { PlanOutput, ToolArg, ToolValues, ValidationPlan } from "./types";
+import type { ArgSpec, ToolValues, ValidationPlan } from "./api";
+import type { PlanOutput } from "./client";
 import type { ValidationState } from "./useValidation";
 
 /** 実行すると元の中身が残らない出力。 */
@@ -20,7 +21,7 @@ export interface ConfirmTargets {
     /** 上書きされる出力のパス (`confirmedOverwrites` として送る)。 */
     paths: string[];
     /** 有効にしてある、元に戻せない操作の引数。 */
-    dangerArgs: ToolArg[];
+    dangerArgs: ArgSpec[];
 }
 
 /**
@@ -30,7 +31,7 @@ export interface ConfirmTargets {
 export function confirmTargets(
     plan: ValidationPlan | null,
     values: ToolValues,
-    args: readonly ToolArg[],
+    args: readonly ArgSpec[],
 ): ConfirmTargets {
     return {
         paths: overwrittenOutputs(plan).map((output) => output.path),

@@ -2,6 +2,7 @@ import { cn } from "@shogi/design-system";
 import { formatNumber, t } from "@shogi/i18n";
 import { Progress } from "@shogi/ui";
 import type { ReactElement, ReactNode } from "react";
+import type { JobDetail } from "./api";
 import {
     formatEta,
     formatProgressFigure,
@@ -11,7 +12,6 @@ import {
 } from "./format";
 import { phaseLabel } from "./issueText";
 import { isActiveKind, type JobKind } from "./jobState";
-import type { JobDetail } from "./types";
 
 const figure = (value: number): string =>
     formatNumber(value, {

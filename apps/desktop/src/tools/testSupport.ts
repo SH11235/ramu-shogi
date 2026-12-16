@@ -1,17 +1,22 @@
 import type { NnueMeta } from "@shogi/app-core";
-import type { ToolsHost, ToolsRuntime } from "./client";
-import { createFakeToolsClient, type FakeTools, type FakeToolsOptions } from "./fakeClient";
+import type { ArgSpec, JobDetail, ToolDescribe } from "./api";
+import type { ArgUi, ArgValueSpec, ToolsHost, ToolsRuntime } from "./client";
+import {
+    createFakeToolsClient,
+    type FakeTools,
+    type FakeToolsOptions,
+    fakeRequest,
+} from "./fakeClient";
 import type { SavedEngineOptions } from "./matchModel";
-import type { ArgUi, ArgValueSpec, JobDetail, ToolArg, ToolDescription } from "./types";
 
 const TEST_NOW = new Date(2026, 11, 16, 13, 43, 0);
 
-type ArgOverrides = Partial<Omit<ToolArg, "value" | "ui">> & {
+type ArgOverrides = Partial<Omit<ArgSpec, "value" | "ui">> & {
     value?: Partial<ArgValueSpec>;
     ui?: Partial<ArgUi>;
 };
 
-export function testArg(id: string, overrides: ArgOverrides = {}): ToolArg {
+export function testArg(id: string, overrides: ArgOverrides = {}): ArgSpec {
     const { value, ui, ...rest } = overrides;
     return {
         id,
@@ -56,9 +61,9 @@ export function testArg(id: string, overrides: ArgOverrides = {}): ToolArg {
 
 export function testDescription(
     tool: string,
-    args: ToolArg[],
+    args: ArgSpec[],
     resumeArgs: string[] = [],
-): ToolDescription {
+): ToolDescribe {
     return {
         schema: 1,
         tool,
@@ -97,12 +102,12 @@ export function testJob(overrides: Partial<JobDetail> & { job_id: string }): Job
         finished_at: null,
         seen: true,
         resumable: false,
-        request: { values: {}, plan: null, argv: [], parent_job_id: null },
+        request: fakeRequest({ job_id: overrides.job_id }),
         runner_state: null,
         status: null,
         result: null,
         artifacts: [],
-        log_sizes: null,
+        log_sizes: { stdout: 0, stderr: 0 },
         ...overrides,
     };
 }

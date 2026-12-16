@@ -3,8 +3,13 @@ import { formatNumber, type SimpleMessageId, t } from "@shogi/i18n";
 import { Button, SECTION_TITLE_CLASS } from "@shogi/ui";
 import type { ReactElement, ReactNode } from "react";
 import { formatCount } from "./format";
-import { pairResults, playerResults, type SprtVerdict, sprtVerdict } from "./matchResult";
-import type { SelfplayAnalysis } from "./types";
+import {
+    pairResults,
+    playerResults,
+    type SelfplayAnalysis,
+    type SprtVerdict,
+    sprtVerdict,
+} from "./matchResult";
 import type { MatchSummaryState } from "./useMatchSummary";
 
 const signed = (value: number, digits = 1): string =>
@@ -198,8 +203,8 @@ export function JobMatchResult({
     order: readonly string[];
     active: boolean;
 }): ReactElement {
-    const { summary } = state;
-    const analysis = summary?.analysis ?? null;
+    const { summary, analysis } = state;
+    const failure = state.error ?? (state.noGames ? null : (summary?.error ?? null));
     return (
         <section className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
@@ -239,11 +244,14 @@ export function JobMatchResult({
                           )}
                 </p>
             )}
-            {(state.error ?? summary?.error) && (
+            {state.shapeMismatch && (
                 <p role="alert" className="text-xs text-destructive">
-                    {t("desktop.toolsMatchResult.loadError", {
-                        detail: state.error ?? summary?.error ?? "",
-                    })}
+                    {t("desktop.toolsMatchResult.shapeError")}
+                </p>
+            )}
+            {failure && (
+                <p role="alert" className="text-xs text-destructive">
+                    {t("desktop.toolsMatchResult.loadError", { detail: failure })}
                 </p>
             )}
         </section>

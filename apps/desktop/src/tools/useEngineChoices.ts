@@ -1,7 +1,7 @@
 import { t } from "@shogi/i18n";
 import { useEffect, useState } from "react";
+import type { EngineChoice } from "./api";
 import { type ToolsClient, useToolsRuntime } from "./client";
-import type { EngineChoice } from "./types";
 
 const ENGINE_PREFIX = "engine:";
 const cache = new WeakMap<ToolsClient, Promise<EngineChoice[]>>();
@@ -9,7 +9,7 @@ const cache = new WeakMap<ToolsClient, Promise<EngineChoice[]>>();
 function loadChoices(client: ToolsClient): Promise<EngineChoice[]> {
     let pending = cache.get(client);
     if (!pending) {
-        pending = client.tools_engine_choices().catch(() => {
+        pending = client.engineChoices().catch(() => {
             cache.delete(client);
             return [];
         });

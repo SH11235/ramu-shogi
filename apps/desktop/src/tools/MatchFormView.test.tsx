@@ -1,13 +1,14 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ToolDescribe, ToolValues } from "./api";
 import { ToolsRuntimeProvider } from "./client";
+import { fakeRequest } from "./fakeClient";
 import { MatchFormView } from "./MatchFormView";
 import fixtures from "./preview/describeFixtures.json";
 import { createTestRuntime, testJob, testNnue } from "./testSupport";
-import type { ToolDescription, ToolValues } from "./types";
 
-const descriptions = fixtures as unknown as Record<string, ToolDescription>;
+const descriptions = fixtures as unknown as Record<string, ToolDescribe>;
 const nnues = [
     testNnue("new", { displayName: "new-net.nnue", lastUsedAt: 2, fvScale: 16 }),
     testNnue("base", {
@@ -29,12 +30,7 @@ function setup(options: { values?: ToolValues; nnues?: typeof nnues } = {}) {
                     tool_name: "tournament",
                     state: "finished",
                     outcome: "completed",
-                    request: {
-                        values: { out_dir: "/runs/old-run" },
-                        plan: null,
-                        argv: [],
-                        parent_job_id: null,
-                    },
+                    request: fakeRequest({ values: { out_dir: "/runs/old-run" } }),
                 }),
                 stdout: "",
                 stderr: "",
@@ -97,7 +93,7 @@ describe("MatchFormView", () => {
 
         fireEvent.click(runButton());
         await settle(0);
-        const start = fake.calls.find((call) => call.name === "tools_job_start");
+        const start = fake.calls.find((call) => call.name === "startJob");
         expect(start?.args).toMatchObject({
             toolId: "bundled:tournament",
             uses: { nnueIds: ["new", "base"] },
@@ -129,7 +125,7 @@ describe("MatchFormView", () => {
         fireEvent.click(screen.getByRole("button", { name: "1 局だけ" }));
         await settle();
         expect(screen.queryByLabelText("対局数")).toBeNull();
-        const last = fake.calls.filter((call) => call.name === "tools_validate").at(-1);
+        const last = fake.calls.filter((call) => call.name === "validate").at(-1);
         const values = valuesOf(last);
         expect(values.single_game).toBe(true);
         expect(values.games).toBeUndefined();
@@ -142,7 +138,7 @@ describe("MatchFormView", () => {
         expect(screen.getByText(/評価関数がまだありません/)).toBeTruthy();
         expect(screen.getAllByText("評価関数を選んでください。").length).toBe(2);
         expect(runButton().disabled).toBe(true);
-        expect(fake.calls.some((call) => call.name === "tools_job_start")).toBe(false);
+        expect(fake.calls.some((call) => call.name === "startJob")).toBe(false);
     });
 
     it("呼び名が重なる間は始められず、対局者の行で知らせる", async () => {

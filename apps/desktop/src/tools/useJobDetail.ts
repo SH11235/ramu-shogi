@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import type { JobDetail } from "./api";
 import { useToolsRuntime } from "./client";
-import { errorDetail } from "./format";
-import type { JobDetail } from "./types";
+import { errorText } from "./errorText";
+import { subscribe } from "./subscription";
 
 interface JobDetailState {
     job: JobDetail | null;
@@ -18,21 +19,23 @@ export function useJobDetail(jobId: string): JobDetailState {
         let active = true;
         const load = () => {
             const ticket = ++latest;
-            client.tools_job_get({ jobId }).then(
+            client.getJob(jobId).then(
                 (job) => {
                     if (active && ticket === latest) setState({ job, error: null });
                 },
                 (error: unknown) => {
                     if (active && ticket === latest) {
-                        setState((current) => ({ job: current.job, error: errorDetail(error) }));
+                        setState((current) => ({ job: current.job, error: errorText(error) }));
                     }
                 },
             );
         };
         load();
-        const unsubscribe = client.onJobUpdated((updated) => {
-            if (updated === jobId) load();
-        });
+        const unsubscribe = subscribe(client, () =>
+            client.onJobUpdated((updated) => {
+                if (updated.job_id === jobId) load();
+            }),
+        );
         return () => {
             active = false;
             unsubscribe();

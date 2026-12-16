@@ -1,5 +1,6 @@
 import { LayerStacksError, type NnueError, PROGRESS_COEFFICIENTS_SIZE } from "@shogi/app-core";
 import { type SimpleMessageId, t } from "@shogi/i18n";
+import { engineErrorText } from "../engineOperationMessage";
 
 const NNUE_ERROR_MESSAGES = {
     NNUE_NOT_FOUND: "core.nnue.notFoundError",
@@ -20,7 +21,14 @@ const NNUE_ERROR_MESSAGES = {
     NNUE_VALIDATOR_UNAVAILABLE: "core.nnue.validatorUnavailableError",
 } satisfies Record<NnueError["code"], SimpleMessageId>;
 
+/**
+ * 原因がネイティブのコマンドの失敗で、理由の文を持つコード (使用中で変えられない、など) なら、
+ * 「保存に失敗」「削除に失敗」の一般の文より、その理由を出す。
+ */
 export function getNnueErrorMessage(error: NnueError): string {
+    const reason =
+        error.cause === undefined || error.cause === null ? "" : engineErrorText(error.cause, "");
+    if (reason !== "") return reason;
     return Object.hasOwn(NNUE_ERROR_MESSAGES, error.code)
         ? t(NNUE_ERROR_MESSAGES[error.code])
         : error.message;

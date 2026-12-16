@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
+import type { JobDetail, RestartPlan } from "./api";
 import { ToolsRuntimeProvider } from "./client";
+import { fakeRequest } from "./fakeClient";
 import { JobDetailView, type ToolFormRequest } from "./JobDetailView";
 import { createTestRuntime, testArg, testDescription, testJob } from "./testSupport";
-import type { JobDetail, RestartPlan } from "./types";
 
 const resumeFlag = testArg("resume", { value: { kind: "flag", min_values: 0, max_values: 0 } });
 const description = testDescription("gensfen", [resumeFlag, testArg("games")], ["resume"]);
@@ -18,7 +19,7 @@ function setup(job: Partial<JobDetail>, plan?: () => Promise<RestartPlan>) {
                     job_id: "job",
                     tool_id: "bundled:gensfen",
                     tool_name: "gensfen",
-                    request: { values: { games: "5" }, plan: null, argv: [], parent_job_id: null },
+                    request: fakeRequest({ values: { games: "5" } }),
                     ...job,
                 }),
                 stdout: "",
@@ -27,7 +28,7 @@ function setup(job: Partial<JobDetail>, plan?: () => Promise<RestartPlan>) {
             },
         ],
     });
-    if (plan) test.runtime.client.tools_job_restart_plan = plan;
+    if (plan) test.runtime.client.restartPlan = plan;
     const onOpenForm = vi.fn<(request: ToolFormRequest) => void>();
     render(
         <StrictMode>
@@ -70,7 +71,7 @@ describe("JobDetailView の続きから・もう一度", () => {
     });
 
     it("計画が断った操作は、元の値で開かずに理由を出す", async () => {
-        const refused = { available: false, reason: "tool_changed", values: null };
+        const refused = { available: false, reason: "tool_changed", values: null } as const;
         const { onOpenForm } = setup(interrupted, async () => ({
             resume: refused,
             rerun: refused,
@@ -103,7 +104,7 @@ describe("JobDetailView の場所を開く", () => {
         fireEvent.click(screen.getByRole("button", { name: "記録の場所を開く" }));
         await flush();
         expect(
-            fake.calls.filter((call) => call.name === "tools_reveal_path").map((call) => call.args),
+            fake.calls.filter((call) => call.name === "revealPath").map((call) => call.args),
         ).toEqual([
             { jobId: "job", target: "log", path: "stdout.log" },
             { jobId: "job", target: "job_dir", path: null },
@@ -128,7 +129,7 @@ describe("JobDetailView の場所を開く", () => {
 
 describe("JobDetailView の対局評価の結果", () => {
     const summaryCalls = (fake: ReturnType<typeof setup>["fake"]) =>
-        fake.calls.filter((call) => call.name === "tools_match_summary").length;
+        fake.calls.filter((call) => call.name === "matchSummary").length;
 
     it("終わったジョブを開いたときに、集計を 1 回だけ読む (StrictMode でも 2 回にしない)", async () => {
         const { fake } = setup({
@@ -154,7 +155,7 @@ describe("JobDetailView の対局評価の結果", () => {
         expect(summaryCalls(fake)).toBe(0);
         expect(screen.queryByRole("button", { name: "集計し直す" })).toBeNull();
         await act(async () => {
-            await fake.client.tools_job_stop({ jobId: "job", mode: "force" });
+            await fake.client.stopJob("job", "force");
         });
         await flush();
         expect(summaryCalls(fake)).toBe(1);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import type { ToolValues, ValidateReport } from "./api";
 import { useToolsRuntime } from "./client";
-import { errorDetail } from "./format";
-import type { ToolValues, ValidateResponse } from "./types";
+import { errorText } from "./errorText";
 import { createValidationScheduler, type ValidationScheduler } from "./validationScheduler";
 
 /** 入力が止まってから検証を呼ぶまでの間。 */
@@ -15,7 +15,7 @@ interface Request {
 interface Settled {
     /** 最後に応答 (成功・失敗) が届いた要求の鍵。 */
     key: string | null;
-    response: ValidateResponse | null;
+    response: ValidateReport | null;
     /** `response` を得た要求の鍵。 */
     responseKey: string | null;
     error: string | null;
@@ -30,14 +30,14 @@ export interface ValidationState {
     checking: boolean;
     /** `response` が今の入力に対するもので、検証の呼び出しも失敗していない。実行してよいのはこのときだけ。 */
     current: boolean;
-    response: ValidateResponse | null;
+    response: ValidateReport | null;
     error: string | null;
     /** 入力を変えずに、もう一度確かめる (ファイルの有無など、外の状態が変わったとき)。 */
     revalidate(): void;
 }
 
 /**
- * 入力が落ち着いてから `tools_validate` を呼び、最後の入力に対する結果だけを持つ。
+ * 入力が落ち着いてから `validate` を呼び、最後の入力に対する結果だけを持つ。
  * `enabled` が false の間 (引数定義を読む前など) は呼ばない。
  */
 export function useValidation(
@@ -53,16 +53,16 @@ export function useValidation(
     const key = JSON.stringify([toolId, round, valuesKey]);
 
     useEffect(() => {
-        const created = createValidationScheduler<Request, ValidateResponse>({
+        const created = createValidationScheduler<Request, ValidateReport>({
             delayMs: VALIDATE_DELAY_MS,
-            run: (request) => client.tools_validate({ toolId, values: request.values }),
+            run: (request) => client.validate(toolId, request.values),
             onResult: (response, request) =>
                 setSettled({ key: request.key, response, responseKey: request.key, error: null }),
             onError: (error, request) =>
                 setSettled((previous) => ({
                     ...previous,
                     key: request.key,
-                    error: errorDetail(error),
+                    error: errorText(error),
                 })),
         });
         scheduler.current = created;

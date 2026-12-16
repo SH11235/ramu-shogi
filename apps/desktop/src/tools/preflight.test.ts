@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { ValidateReport, ValidationPlan } from "./api";
 import { confirmTargets, needsConfirm, runBlock } from "./preflight";
 import { testArg } from "./testSupport";
-import type { ValidateResponse, ValidationPlan } from "./types";
 
 const plan = (outputs: ValidationPlan["outputs"]): ValidationPlan => ({
     inputs: [],
@@ -13,7 +13,7 @@ const plan = (outputs: ValidationPlan["outputs"]): ValidationPlan => ({
     estimated_temp_bytes: null,
 });
 
-const response = (ok: boolean, outputs: ValidationPlan["outputs"] = []): ValidateResponse => ({
+const response = (ok: boolean, outputs: ValidationPlan["outputs"] = []): ValidateReport => ({
     validation: {
         schema: 1,
         ok,

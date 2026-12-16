@@ -2,8 +2,9 @@ import { formatDateTime, t } from "@shogi/i18n";
 import { Button, Input, PAGE_TITLE_CLASS } from "@shogi/ui";
 import { type ReactElement, useEffect, useId, useRef, useState } from "react";
 import { argFieldId } from "./ArgField";
+import type { ToolDescribe, ToolValues } from "./api";
 import { useToolsRuntime } from "./client";
-import { errorDetail } from "./format";
+import { errorText } from "./errorText";
 import {
     activeArgs,
     draftToValues,
@@ -18,7 +19,6 @@ import { PreflightPanel } from "./PreflightPanel";
 import { NarrowRunBar, RunConfirmDialog } from "./RunControl";
 import { ToolForm } from "./ToolForm";
 import { toolDisplayName } from "./toolCatalog";
-import type { ToolDescription, ToolValues } from "./types";
 import { useEngineChoices } from "./useEngineChoices";
 import { useJobLauncher } from "./useJobLauncher";
 
@@ -30,7 +30,7 @@ interface ToolFormViewProps {
 }
 
 interface Loaded {
-    description: ToolDescription;
+    description: ToolDescribe;
     draft: FormDraft;
     /** 前の設定から戻せなかった値。欄を直すか空にすると、その欄の分が消える。 */
     restoreIssues: RestoreIssue[];
@@ -57,7 +57,7 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
     const { toolId, values: initialValues } = request;
     useEffect(() => {
         let current = true;
-        client.tools_describe({ toolId }).then(
+        client.describeTool(toolId).then(
             (description) => {
                 if (!current) return;
                 const restored = restoreDraft(
@@ -68,7 +68,7 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
                 setLoaded({ description, draft: restored.draft, restoreIssues: restored.issues });
             },
             (error: unknown) => {
-                if (current) setLoadError(errorDetail(error));
+                if (current) setLoadError(errorText(error));
             },
         );
         return () => {

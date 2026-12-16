@@ -46,7 +46,7 @@ import { builtinEngineOption, createEngineClient, nnueStorage } from "./platform
 import { requestNnueFilePath } from "./platform/nnueFilePicker";
 import { getDesktopStudySync } from "./studies/desktopStudySync";
 import { type ToolsRuntime, ToolsRuntimeProvider } from "./tools/client";
-import { isActiveKind, jobKind } from "./tools/jobState";
+import { isActiveKind, jobKind, jobKindView } from "./tools/jobState";
 import { ToolsArea, type ToolsView } from "./tools/ToolsArea";
 import { ToolsCloseGuard } from "./tools/ToolsCloseGuard";
 import {
@@ -308,6 +308,9 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
 
     const activeJobs = tools?.jobs.filter((job) => isActiveKind(jobKind(job))).length ?? 0;
     const awayJobs = summarizeSettled(tools?.awayJobs ?? []);
+    const endedJobs = tools?.endedJobs ?? [];
+    const endedSummary = summarizeSettled(endedJobs);
+    const endedOne = endedJobs.length === 1 ? endedJobs[0] : null;
 
     if (appMode === "csa") {
         return (
@@ -448,23 +451,37 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
                     <LanguageSwitcher confirmLeave={hasLocalRecord} />
                 </div>
                 {awayJobs.count > 0 && (
-                    <div className="mx-1 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-wafuu-washi-warm px-3.5 py-1.5 text-sm text-wafuu-sumi">
-                        <span
-                            aria-hidden="true"
-                            className="h-2 w-2 shrink-0 rounded-full bg-wafuu-kin shadow-indicator"
-                        />
-                        <span className="min-w-0 flex-1">
-                            {t("desktop.toolsHome.unseenMessage", {
-                                count: awayJobs.count,
-                                breakdown: settledBreakdown(awayJobs),
-                            })}
-                        </span>
-                        <LocalNavigationButton
-                            label={t("desktop.toolsHome.viewJobsButton")}
-                            confirmLeave={isInLocalMatch}
-                            onNavigate={() => handleOpenTools({ mode: "tools" })}
-                        />
-                    </div>
+                    <ToolsNotice
+                        text={t("desktop.toolsHome.unseenMessage", {
+                            count: awayJobs.count,
+                            breakdown: settledBreakdown(awayJobs),
+                        })}
+                        confirmLeave={isInLocalMatch}
+                        onView={() => handleOpenTools({ mode: "tools" })}
+                    />
+                )}
+                {endedJobs.length > 0 && (
+                    <ToolsNotice
+                        text={
+                            endedOne
+                                ? t("desktop.toolsHome.endedOneMessage", {
+                                      title: endedOne.title,
+                                      state: t(jobKindView(jobKind(endedOne)).label),
+                                  })
+                                : t("desktop.toolsHome.endedManyMessage", {
+                                      count: endedSummary.count,
+                                      breakdown: settledBreakdown(endedSummary),
+                                  })
+                        }
+                        confirmLeave={isInLocalMatch}
+                        onView={() =>
+                            handleOpenTools(
+                                endedOne
+                                    ? { mode: "tool-job", jobId: endedOne.job_id }
+                                    : { mode: "tools" },
+                            )
+                        }
+                    />
                 )}
                 <ShogiMatch
                     onPlayPhaseChange={(phase) => {
@@ -569,6 +586,35 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
                 sessionService={engineSessionService}
             />
         </NnueProvider>
+    );
+}
+
+/** 対局の画面の上に出す、ジョブの終了の知らせ。 */
+function ToolsNotice({
+    text,
+    confirmLeave,
+    onView,
+}: {
+    text: string;
+    confirmLeave: boolean;
+    onView: () => void;
+}) {
+    return (
+        <div
+            role="status"
+            className="mx-1 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-wafuu-washi-warm px-3.5 py-1.5 text-sm text-wafuu-sumi"
+        >
+            <span
+                aria-hidden="true"
+                className="h-2 w-2 shrink-0 rounded-full bg-wafuu-kin shadow-indicator"
+            />
+            <span className="min-w-0 flex-1">{text}</span>
+            <LocalNavigationButton
+                label={t("desktop.toolsHome.viewJobsButton")}
+                confirmLeave={confirmLeave}
+                onNavigate={onView}
+            />
+        </div>
     );
 }
 

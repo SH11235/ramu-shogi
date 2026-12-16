@@ -1,4 +1,5 @@
 import { t } from "@shogi/i18n";
+import type { JobProgress, JobSummary } from "./api";
 import {
     formatCount,
     formatDuration,
@@ -9,7 +10,6 @@ import {
 } from "./format";
 import type { JobKind } from "./jobState";
 import { toolDisplayName } from "./toolCatalog";
-import type { JobProgress, JobSummary } from "./types";
 
 function progressText(progress: JobProgress): string {
     return `${formatProgressFigure(progress)} ${progressUnitLabel(progress.unit)}`;

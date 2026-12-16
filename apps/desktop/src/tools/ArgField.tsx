@@ -2,12 +2,13 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Button, ChoiceGroup, Input, NativeSelect, Switch } from "@shogi/ui";
 import { type ReactElement, useId } from "react";
+import type { ArgSpec, EngineChoice } from "./api";
+import type { ToolValue } from "./client";
 import { type PathPickRequest, useToolsRuntime } from "./client";
 import { type ArgBlock, defaultText, isMultiValueArg } from "./formModel";
 import type { IssueView } from "./issueText";
 import { PathText } from "./PathText";
 import { argDefaultWord, argText, argUnitLabel, dangerText } from "./toolCatalog";
-import type { EngineChoice, ToolArg, ToolValue } from "./types";
 import { engineChoiceLabel, engineReference } from "./useEngineChoices";
 
 /** 欄の行の id。確認の欄のエラーから、該当の欄へ移るのに使う。 */
@@ -36,7 +37,7 @@ export const CONTROL_CLASS = "h-9 text-sm placeholder:text-wafuu-sumi-light/70";
 export const UNSET_CLASS = "bg-background";
 export const SET_CLASS = "bg-wafuu-washi";
 
-function placeholderText(toolName: string, arg: ToolArg, required: boolean): string {
+function placeholderText(toolName: string, arg: ArgSpec, required: boolean): string {
     const fallback = argDefaultWord(toolName, arg) ?? defaultText(arg);
     if (fallback !== null) return t("desktop.toolsForm.defaultPlaceholder", { value: fallback });
     return t(
@@ -94,7 +95,7 @@ export function PathInput({
 }
 
 interface SingleControlProps {
-    arg: ToolArg;
+    arg: ArgSpec;
     id?: string;
     ariaLabel?: string;
     value: string;
@@ -241,7 +242,7 @@ function SingleControl({
 
 export interface ArgFieldProps {
     toolName: string;
-    arg: ToolArg;
+    arg: ArgSpec;
     /** 入力中の値。未指定なら undefined。 */
     value: ToolValue | undefined;
     /** 送る `values` に鍵がある (= 自分で変えた) か。 */

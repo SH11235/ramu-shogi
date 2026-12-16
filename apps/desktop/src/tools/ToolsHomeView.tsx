@@ -10,6 +10,7 @@ import {
     SECTION_TITLE_CLASS,
 } from "@shogi/ui";
 import { type ReactElement, useEffect, useRef, useState } from "react";
+import type { JobSummary, ToolSummary } from "./api";
 import { JobRow } from "./JobRow";
 import { isActiveKind, type JobFilter, jobKind, matchesFilter, sortJobs } from "./jobState";
 import { PlainDialog } from "./PlainDialog";
@@ -22,7 +23,6 @@ import {
     toolPurpose,
 } from "./toolCatalog";
 import type { ToolList } from "./toolList";
-import type { JobSummary, ToolSummary } from "./types";
 import { useNow } from "./useJobDetail";
 import {
     isUnseenSettled,

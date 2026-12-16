@@ -1,4 +1,5 @@
-import type { ToolArg, ToolDescription, ToolValue, ToolValues } from "./types";
+import type { ArgSpec, ToolDescribe, ToolValues } from "./api";
+import type { ToolValue } from "./client";
 
 const KNOWN_KINDS = new Set(["flag", "bool", "int", "float", "string", "path", "enum"]);
 const KNOWN_ROLES = new Set([
@@ -47,7 +48,7 @@ const MAIN_SECTIONS = ["basic", "io", "engine", "time", "search", "output"] as c
  * 画面に並べる引数。`blocked`・`internal`・この build で使えないもの・隠しの引数は出さない。
  * 続きから実行のための引数は、画面が自分で付けるので並べない。
  */
-export function activeArgs(description: ToolDescription): ToolArg[] {
+export function activeArgs(description: ToolDescribe): ArgSpec[] {
     const resumeArgs = new Set(description.capabilities.resume.args);
     return description.command.args.filter(
         (arg) =>
@@ -60,7 +61,7 @@ export function activeArgs(description: ToolDescription): ToolArg[] {
 }
 
 /** 知らない `kind`・`role`・`dangers`・`gui` を持つ引数は、並べるが指定はさせない。 */
-export function isSupportedArg(arg: ToolArg): boolean {
+export function isSupportedArg(arg: ArgSpec): boolean {
     return (
         arg.ui.gui === "allowed" &&
         KNOWN_KINDS.has(arg.value.kind) &&
@@ -69,7 +70,7 @@ export function isSupportedArg(arg: ToolArg): boolean {
     );
 }
 
-export function isMultiValueArg(arg: ToolArg): boolean {
+export function isMultiValueArg(arg: ArgSpec): boolean {
     if (arg.value.kind === "flag" || arg.value.kind === "bool") return false;
     return (
         arg.value.repeatable ||
@@ -80,30 +81,30 @@ export function isMultiValueArg(arg: ToolArg): boolean {
 }
 
 /** ツールが自前でカンマ区切り・glob を解く引数。1 つの文字列のまま受け渡す。 */
-function isInputListArg(arg: ToolArg): boolean {
+function isInputListArg(arg: ArgSpec): boolean {
     return arg.ui.role === "input_list";
 }
 
-function isIrreversibleArg(arg: ToolArg): boolean {
+function isIrreversibleArg(arg: ArgSpec): boolean {
     return (
         !PATH_ROLES.has(arg.ui.role) &&
         arg.ui.dangers.some((danger) => IRREVERSIBLE_DANGERS.has(danger))
     );
 }
 
-function isRequiredByDefinition(arg: ToolArg): boolean {
+function isRequiredByDefinition(arg: ArgSpec): boolean {
     return arg.required || arg.required_unless.length > 0;
 }
 
 export interface FormSections {
     /** 常に開いている節 (補足定義の `section` の順)。 */
-    main: { id: string; args: ToolArg[] }[];
+    main: { id: string; args: ArgSpec[] }[];
     /** 「詳細」に畳む引数。知らない `section` もここに入れる。 */
-    advanced: ToolArg[];
-    danger: ToolArg[];
+    advanced: ArgSpec[];
+    danger: ArgSpec[];
 }
 
-export function formSections(args: readonly ToolArg[]): FormSections {
+export function formSections(args: readonly ArgSpec[]): FormSections {
     const danger = args.filter(isIrreversibleArg);
     const rest = args.filter((arg) => !isIrreversibleArg(arg));
     const sections = MAIN_SECTIONS.map((id) => ({
@@ -129,7 +130,7 @@ export type FormDraft = Record<string, ToolValue>;
  * 入力中の値から、送る `values` を作る。空の文字列と空の配列は鍵ごと落とす。
  * 値の前後の空白は意味を持つことがある (パス、USI オプション) ので削らない。
  */
-export function draftToValues(draft: FormDraft, args: readonly ToolArg[]): ToolValues {
+export function draftToValues(draft: FormDraft, args: readonly ArgSpec[]): ToolValues {
     const values: ToolValues = {};
     for (const arg of args) {
         if (!isSupportedArg(arg)) continue;
@@ -169,7 +170,7 @@ export interface RestoredDraft {
     issues: RestoreIssue[];
 }
 
-function restoreValue(arg: ToolArg, value: ToolValue): ToolValue | null {
+function restoreValue(arg: ArgSpec, value: ToolValue): ToolValue | null {
     const takesBoolean = arg.value.kind === "flag" || arg.value.kind === "bool";
     if (typeof value === "boolean") return takesBoolean ? value : null;
     if (takesBoolean) return null;
@@ -191,7 +192,7 @@ function restoreValue(arg: ToolArg, value: ToolValue): ToolValue | null {
  */
 export function restoreDraft(
     values: ToolValues,
-    args: readonly ToolArg[],
+    args: readonly ArgSpec[],
     ignore: readonly string[] = [],
 ): RestoredDraft {
     const draft: FormDraft = {};
@@ -221,10 +222,7 @@ export interface ResumeValues {
  * 続きから実行のときに画面が自分で付ける引数。再開の計画の値を、今の引数定義に照らしてから使う
  * (定義に無い id・使えない引数・型の合わない値を、そのまま送らない)。
  */
-export function resumeArgValues(
-    planValues: ToolValues,
-    description: ToolDescription,
-): ResumeValues {
+export function resumeArgValues(planValues: ToolValues, description: ToolDescribe): ResumeValues {
     const resume = description.capabilities.resume;
     if (resume.mode !== "flag" && resume.mode !== "rerun") return { values: {}, valid: false };
     const values: ToolValues = {};
@@ -307,9 +305,9 @@ export type ArgBlock =
  * (食い違いは検証のエラーとして出る)。
  */
 export function argBlock(
-    arg: ToolArg,
+    arg: ArgSpec,
     values: ToolValues,
-    args: readonly ToolArg[],
+    args: readonly ArgSpec[],
 ): ArgBlock | null {
     if (!isSupportedArg(arg)) return { kind: "unsupported" };
     if (values[arg.id] !== undefined) return null;
@@ -325,16 +323,16 @@ export function argBlock(
 }
 
 /** 指定しないと実行できない引数か。`required_unless` の相手が明示されていれば、無くてよい。 */
-export function isRequiredNow(arg: ToolArg, values: ToolValues): boolean {
+export function isRequiredNow(arg: ArgSpec, values: ToolValues): boolean {
     if (!arg.required && arg.required_unless.length === 0) return false;
     return !arg.required_unless.some((id) => values[id] !== undefined);
 }
 
-export function modifiedCount(values: ToolValues, args: readonly ToolArg[]): number {
+export function modifiedCount(values: ToolValues, args: readonly ArgSpec[]): number {
     return args.filter((arg) => values[arg.id] !== undefined).length;
 }
 
-export function defaultText(arg: ToolArg): string | null {
+export function defaultText(arg: ArgSpec): string | null {
     if (!arg.default || arg.default.length === 0) return null;
     return arg.default.join(", ");
 }

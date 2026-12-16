@@ -2,17 +2,18 @@ import { cn } from "@shogi/design-system";
 import { formatNumber, t } from "@shogi/i18n";
 import { Button, SECTION_TITLE_CLASS } from "@shogi/ui";
 import { type ReactElement, type ReactNode, useState } from "react";
+import type { ArgSpec, EngineChoice, ToolDescribe, ToolValues } from "./api";
+import type { ToolValue } from "./client";
 import { activeArgs, defaultText } from "./formModel";
 import { PathText } from "./PathText";
 import { PlainDialog } from "./PlainDialog";
 import { argDefaultWord, argText } from "./toolCatalog";
-import type { EngineChoice, ToolArg, ToolDescription, ToolValue, ToolValues } from "./types";
 import { engineReferenceLabel, useEngineChoices } from "./useEngineChoices";
 
 const SUMMARY_LIMIT = 6;
 
 function itemText(
-    arg: ToolArg | null,
+    arg: ArgSpec | null,
     item: string,
     engines: readonly EngineChoice[],
     label: string | undefined,
@@ -31,7 +32,7 @@ function ValueView({
     engines,
     labels,
 }: {
-    arg: ToolArg | null;
+    arg: ArgSpec | null;
     value: ToolValue;
     engines: readonly EngineChoice[];
     labels: string[] | null;
@@ -68,7 +69,7 @@ function ValueView({
 }
 
 /** エンジンと同じ数の呼び名があるとき、その呼び名。 */
-function pairedLabels(values: ToolValues, byId: Map<string, ToolArg>): string[] | null {
+function pairedLabels(values: ToolValues, byId: Map<string, ArgSpec>): string[] | null {
     const labels = values.engine_labels;
     const engineId = [...byId.values()].find((arg) => arg.ui.role === "engine_executable")?.id;
     const engines = engineId ? values[engineId] : undefined;
@@ -86,7 +87,7 @@ function ArgName({
     className,
 }: {
     toolName: string;
-    arg: ToolArg | null;
+    arg: ArgSpec | null;
     fallback: string;
     className: string;
 }): ReactElement {
@@ -107,7 +108,7 @@ export function JobSettings({
 }: {
     toolName: string;
     values: ToolValues;
-    description: ToolDescription | null;
+    description: ToolDescribe | null;
     actions?: ReactNode;
 }): ReactElement {
     const [showAll, setShowAll] = useState(false);

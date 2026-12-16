@@ -2,11 +2,11 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { ListRow, listRowTargetClassName, Progress } from "@shogi/ui";
 import type { ReactElement } from "react";
+import type { JobSummary } from "./api";
 import { formatListTime, progressPercent } from "./format";
 import { JobStateLabel } from "./JobStateLabel";
 import { isActiveKind, jobKind } from "./jobState";
 import { jobMetaParts } from "./jobText";
-import type { JobSummary } from "./types";
 
 interface JobRowProps {
     job: JobSummary;

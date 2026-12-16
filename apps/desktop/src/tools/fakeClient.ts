@@ -1,20 +1,31 @@
-import type { JobStartRequest, ToolsClient } from "./client";
+import {
+    CLOSE_REQUESTED_EVENT,
+    type CloseRequested,
+    createToolsApi,
+    type EngineChoice,
+    JOB_UPDATED_EVENT,
+    type JobDetail,
+    type JobRequest,
+    type JobSummary,
+    type JobUpdated,
+    type LogCursor,
+    type LogStream,
+    type MatchSummary,
+    type RunnerState,
+    type StartJobArgs,
+    type StopMode,
+    type ToolDescribe,
+    type ToolStatus,
+    type ToolSummary,
+    type ToolsErrorCode,
+    type ToolsErrorPayload,
+    type ToolsSettings,
+    type ToolValues,
+    type ValidateReport,
+    type ValidationIssue,
+} from "./api";
+import type { PlanOutput, ToolsClient } from "./client";
 import { activeArgs } from "./formModel";
-import type {
-    CloseRequest,
-    EngineChoice,
-    JobDetail,
-    JobSummary,
-    LogStream,
-    MatchSummary,
-    PlanOutput,
-    ToolDescription,
-    ToolSummary,
-    ToolsSettings,
-    ToolValues,
-    ValidateResponse,
-    ValidationIssue,
-} from "./types";
 
 export interface FakeJob {
     detail: JobDetail;
@@ -35,14 +46,14 @@ export interface FakeFile {
 
 export interface FakeToolsOptions {
     now: Date;
-    descriptions: Record<string, ToolDescription>;
+    descriptions: Record<string, ToolDescribe>;
     jobs?: FakeJob[];
     /** 既にあるファイル。入力の大きさと、出力の上書きの判定に使う。 */
     files?: Record<string, FakeFile>;
     settings?: ToolsSettings;
     keepsRunningAfterExit?: boolean;
     /** 検証の結果に足す注意と見積もり (見本と試験で場面を作るため)。 */
-    adjustValidation?: (response: ValidateResponse, values: ToolValues) => ValidateResponse;
+    adjustValidation?: (response: ValidateReport, values: ToolValues) => ValidateReport;
     externalTools?: ToolSummary[];
     /** 進みの係数のファイルを持たない評価関数の id。 */
     nnueWithoutCoeff?: string[];
@@ -92,19 +103,87 @@ function toSummary(detail: JobDetail): JobSummary {
 
 const clone = <T>(value: T): T => structuredClone(value);
 
+/** 偽物のジョブの `request.json`。試験と見本は、使う所だけを指定する。 */
+export function fakeRequest(overrides: Partial<JobRequest> = {}): JobRequest {
+    return {
+        schema: 1,
+        job_id: "fake",
+        created_at: "2026-12-16T04:43:00Z",
+        created_mono_ms: null,
+        title: "",
+        tool: {
+            id: "bundled:shuffle_psv",
+            name: "shuffle_psv",
+            program: "/app-data/tools/dist/0123456789abcdef/shuffle_psv",
+            sha256: "0".repeat(64),
+            bundle_id: "0123456789abcdef",
+            rshogi_commit: null,
+        },
+        argv: [],
+        cwd: "/app-data/tools/jobs/fake",
+        env: {},
+        values: {},
+        plan: null,
+        resources: { writes: [], read_roots: [], nnue_ids: [], engine_ids: [] },
+        parent_job_id: null,
+        ...overrides,
+    };
+}
+
+export function fakeRunnerState(
+    phase: RunnerState["phase"],
+    stop: StopMode | null,
+    updatedAt: string,
+): RunnerState {
+    return {
+        schema: 1,
+        phase,
+        runner_pid: 4100,
+        tool_pid: 4101,
+        tool_started_at: updatedAt,
+        tool_start_id: null,
+        started_at: updatedAt,
+        updated_at: updatedAt,
+        stop,
+        log_generations: { stdout: 0, stderr: 0 },
+    };
+}
+
+export function fakeStatus(
+    overrides: Partial<ToolStatus> & Pick<ToolStatus, "updated_at">,
+): ToolStatus {
+    return {
+        schema: 1,
+        seq: 1,
+        tool: "shuffle_psv",
+        pid: 4101,
+        state: "running",
+        outcome: null,
+        error: null,
+        phase: null,
+        progress: null,
+        current: null,
+        message: null,
+        metrics: {},
+        artifacts: [],
+        resumable: false,
+        ...overrides,
+    };
+}
+
 function asList(value: ToolValues[string] | undefined): string[] {
     if (value === undefined || typeof value === "boolean") return [];
     return Array.isArray(value) ? value : [value];
 }
 
 function fakeValidate(
-    description: ToolDescription,
+    description: ToolDescribe,
     values: ToolValues,
     files: Record<string, FakeFile>,
-): ValidateResponse {
+): ValidateReport {
     const args = activeArgs(description);
     const errors: ValidationIssue[] = [];
-    const inputs: { path: string; bytes: number | null; records: number | null }[] = [];
+    const inputs: { path: string; bytes: number; records: number | null }[] = [];
     const outputs: PlanOutput[] = [];
     const tempDirs: string[] = [];
     const argv: string[] = [];
@@ -169,7 +248,7 @@ function fakeValidate(
                     }
                     inputs.push({
                         path: item,
-                        bytes: file?.bytes ?? null,
+                        bytes: file?.bytes ?? 0,
                         records: file?.records ?? null,
                     });
                     break;
@@ -201,7 +280,7 @@ function fakeValidate(
             }
         }
     }
-    const inputBytes = inputs.reduce((sum, input) => sum + (input.bytes ?? 0), 0);
+    const inputBytes = inputs.reduce((sum, input) => sum + input.bytes, 0);
     return {
         validation: {
             schema: 1,
@@ -240,17 +319,21 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
         prefer_external: [],
         on_close: "ask",
     };
-    const listeners = new Set<(jobId: string) => void>();
+    const listeners = new Set<(update: JobUpdated) => void>();
     const calls: FakeTools["calls"] = [];
     let nextId = 1;
     let closed = false;
-    const closeListeners = new Set<(request: CloseRequest) => void>();
+    let closeHandlerReady = false;
+    const closeListeners = new Set<(request: CloseRequested) => void>();
     const failures = options.failures ?? {};
     const failIfAsked = (name: string) => {
         if (name in failures) throw failures[name];
     };
-    const commandError = (code: string, message: string) =>
-        Object.assign(new Error(message), { code, detail: null });
+    const commandError = (
+        code: ToolsErrorCode,
+        message: string,
+        detail: string | null = null,
+    ): ToolsErrorPayload => ({ code, message, detail });
     const keepsRunning = options.keepsRunningAfterExit ?? true;
     const closeBlockers = () =>
         [...jobs.values()]
@@ -261,7 +344,7 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
 
     const iso = () => new Date(now).toISOString();
     const emit = (jobId: string) => {
-        for (const listener of listeners) listener(jobId);
+        for (const listener of listeners) listener({ job_id: jobId });
     };
     const record = (name: string, args: unknown) => calls.push({ name, args: clone(args) });
     const requireJob = (jobId: string): FakeJob => {
@@ -269,7 +352,7 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
         if (!job) throw new Error(`job not found: ${jobId}`);
         return job;
     };
-    const describe = (toolId: string): ToolDescription => {
+    const describe = (toolId: string): ToolDescribe => {
         const description = options.descriptions[toolId.replace(/^[a-z]+:/, "")];
         if (!description) throw new Error(`tool not found: ${toolId}`);
         return description;
@@ -286,11 +369,7 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
             complete: outcome === "completed",
         }));
         if (detail.progress) detail.progress = { ...detail.progress, rate: null, eta_secs: null };
-        detail.runner_state = {
-            phase: "finished",
-            stop: detail.runner_state?.stop ?? null,
-            updated_at: iso(),
-        };
+        detail.runner_state = fakeRunnerState("finished", detail.runner_state?.stop ?? null, iso());
         job.speed = 0;
     };
 
@@ -327,18 +406,21 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
         }
     };
 
-    const stop = (jobId: string, mode: "graceful" | "force") => {
+    const stop = (jobId: string, mode: StopMode) => {
         const job = requireJob(jobId);
+        if (job.detail.state === "orphaned" && mode !== "force") {
+            throw commandError("stopFailed", "Failed to stop", "the runner is gone");
+        }
         if (mode === "force") finish(job, "killed");
         else if (job.detail.state === "running" || job.detail.state === "launching") {
             job.detail.state = "stopping";
-            job.detail.runner_state = { phase: "stopping", stop: "graceful", updated_at: iso() };
+            job.detail.runner_state = fakeRunnerState("stopping", "graceful", iso());
         }
         emit(jobId);
     };
 
-    const client: ToolsClient = {
-        async tools_list() {
+    const commands = {
+        listTools(): ToolSummary[] {
             const bundled = Object.values(options.descriptions).map(
                 (description): ToolSummary => ({
                     id: `bundled:${description.tool}`,
@@ -352,30 +434,34 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
                     features: description.build.features,
                 }),
             );
-            return clone([...bundled, ...(options.externalTools ?? [])]);
+            return [...bundled, ...(options.externalTools ?? [])];
         },
-        async tools_describe({ toolId }) {
-            return clone(describe(toolId));
+        describeTool({ toolId }: { toolId: string }) {
+            return describe(toolId);
         },
-        async tools_validate(args) {
-            record("tools_validate", args);
+        validate(args: { toolId: string; values: ToolValues }) {
             const response = fakeValidate(describe(args.toolId), args.values, files);
-            return clone(options.adjustValidation?.(response, args.values) ?? response);
+            return options.adjustValidation?.(response, args.values) ?? response;
         },
-        async tools_job_start(request: JobStartRequest) {
-            record("tools_job_start", request);
+        startJob(request: StartJobArgs) {
             const description = describe(request.toolId);
             const response = fakeValidate(description, request.values, files);
             const adjusted = options.adjustValidation?.(response, request.values) ?? response;
-            failIfAsked("tools_job_start");
             if (!adjusted.validation.ok) {
                 throw commandError("validationFailed", "validation failed");
             }
             const overwrites = (adjusted.validation.plan?.outputs ?? []).filter(
                 (output) => output.exists && output.on_existing === "overwrite",
             );
-            if (overwrites.some((output) => !request.confirmedOverwrites.includes(output.path))) {
-                throw commandError("overwriteNotConfirmed", "overwrite is not confirmed");
+            const unconfirmed = overwrites.find(
+                (output) => !request.confirmedOverwrites.includes(output.path),
+            );
+            if (unconfirmed) {
+                throw commandError(
+                    "overwriteNotConfirmed",
+                    "overwrite is not confirmed",
+                    unconfirmed.path,
+                );
             }
             const jobId = `fake-${nextId++}`;
             const artifacts = (adjusted.validation.plan?.outputs ?? []).map((output) => ({
@@ -403,12 +489,23 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
                     finished_at: null,
                     seen: false,
                     resumable: false,
-                    request: {
+                    request: fakeRequest({
+                        job_id: jobId,
+                        created_at: iso(),
+                        title: request.title,
                         values: clone(request.values),
                         plan: adjusted.validation.plan,
                         argv: adjusted.argv,
+                        resources: {
+                            writes: (adjusted.validation.plan?.outputs ?? []).map(
+                                (output) => output.path,
+                            ),
+                            read_roots: [],
+                            nnue_ids: [...request.uses.nnueIds],
+                            engine_ids: [],
+                        },
                         parent_job_id: request.parentJobId,
-                    },
+                    }),
                     runner_state: null,
                     status: null,
                     result: null,
@@ -419,81 +516,79 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
             emit(jobId);
             return { job_id: jobId };
         },
-        async tools_job_restart_plan({ jobId }) {
+        restartPlan({ jobId }: { jobId: string }) {
             const { detail } = requireJob(jobId);
-            const values = clone(detail.request?.values ?? {});
+            const values = clone(detail.request.values);
             const resume = describe(detail.tool_id).capabilities.resume;
             const resumeValues = { ...values };
             for (const id of resume.args) resumeValues[id] = true;
             return {
                 resume: detail.resumable
                     ? { available: true, reason: null, values: resumeValues }
-                    : { available: false, reason: null, values: null },
+                    : { available: false, reason: "not_resumable", values: null },
                 rerun: { available: true, reason: null, values },
             };
         },
-        async tools_job_list({ limit, before }) {
+        listJobs({ limit, before }: { limit: number; before: string | null }) {
             const sorted = [...jobs.values()]
                 .map((job) => toSummary(job.detail))
                 .sort((a, b) => b.created_at.localeCompare(a.created_at));
             const start = before ? sorted.findIndex((job) => job.job_id === before) + 1 : 0;
-            return clone({
+            return {
                 jobs: sorted.slice(start, start + limit),
                 has_more: sorted.length > start + limit,
-            });
-        },
-        async tools_job_get({ jobId }) {
-            return clone(requireJob(jobId).detail);
-        },
-        async tools_job_log({ jobId, stream, cursor, maxBytes }) {
-            const job = requireJob(jobId);
-            const text = job[stream satisfies LogStream];
-            const from = cursor
-                ? Math.min(cursor.offset, text.length)
-                : Math.max(0, text.length - maxBytes);
-            const chunk = text.slice(from, from + maxBytes);
-            return {
-                text: chunk,
-                next_cursor: { generation: cursor?.generation ?? 0, offset: from + chunk.length },
-                truncated: Boolean(job.logRotated) && cursor === null,
             };
         },
-        async tools_job_stop(args) {
-            record("tools_job_stop", args);
-            failIfAsked("tools_job_stop");
+        getJob({ jobId }: { jobId: string }) {
+            return requireJob(jobId).detail;
+        },
+        readLog(args: {
+            jobId: string;
+            stream: LogStream;
+            cursor: LogCursor | null;
+            maxBytes: number;
+        }) {
+            const job = requireJob(args.jobId);
+            const text = job[args.stream];
+            const from = args.cursor
+                ? Math.min(args.cursor.offset, text.length)
+                : Math.max(0, text.length - args.maxBytes);
+            const chunk = text.slice(from, from + args.maxBytes);
+            return {
+                text: chunk,
+                next_cursor: {
+                    generation: args.cursor?.generation ?? 0,
+                    offset: from + chunk.length,
+                },
+                truncated: Boolean(job.logRotated) && args.cursor === null,
+            };
+        },
+        stopJob(args: { jobId: string; mode: StopMode }) {
             stop(args.jobId, args.mode);
         },
-        async tools_job_mark_seen(args) {
-            record("tools_job_mark_seen", args);
+        markSeen(args: { jobIds: string[] }) {
             for (const jobId of args.jobIds) {
                 const job = jobs.get(jobId);
                 if (job) job.detail.seen = true;
             }
         },
-        async tools_job_remove(args) {
-            record("tools_job_remove", args);
+        removeJob(args: { jobId: string }) {
             jobs.delete(args.jobId);
         },
-        async tools_reveal_path(args) {
-            record("tools_reveal_path", args);
-        },
-        async tools_engine_choices(): Promise<EngineChoice[]> {
+        revealPath() {},
+        engineChoices(): EngineChoice[] {
             return [
                 { id: "bundled", display_name: "rshogi", available: true },
                 { id: "reg-suisho", display_name: "Suisho5", available: true },
             ];
         },
-        async tools_match_summary({ jobId }) {
-            record("tools_match_summary", { jobId });
-            failIfAsked("tools_match_summary");
-            return clone(
-                requireJob(jobId).matchSummary ?? { analysis: null, partial: true, error: null },
-            );
+        matchSummary({ jobId }: { jobId: string }): MatchSummary {
+            return requireJob(jobId).matchSummary ?? { analysis: null, partial: true, error: null };
         },
-        async tools_settings_get() {
-            return clone(settings);
+        getSettings() {
+            return settings;
         },
-        async tools_nnue_paths({ nnueId }) {
+        nnuePaths({ nnueId }: { nnueId: string }) {
             return {
                 nnue_path: `/app-data/nnue/${nnueId}.nnue`,
                 progress_coeff_path: options.nnueWithoutCoeff?.includes(nnueId)
@@ -501,32 +596,36 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
                     : `/app-data/nnue/${nnueId}.progress`,
             };
         },
-        async tools_settings_set(args) {
-            record("tools_settings_set", args);
+        setSettings(args: { settings: ToolsSettings }) {
             settings = clone(args.settings);
-            return clone(settings);
+            return settings;
         },
-        async tools_platform() {
+        platform() {
             return { keeps_running_after_exit: keepsRunning };
         },
-        onJobUpdated(listener) {
-            listeners.add(listener);
-            return () => listeners.delete(listener);
+        closeHandlerReady({ ready }: { ready: boolean }) {
+            closeHandlerReady = ready;
         },
-        onCloseRequested(listener) {
-            closeListeners.add(listener);
-            return () => closeListeners.delete(listener);
-        },
-        async tools_close_stop_all(args) {
-            record("tools_close_stop_all", args);
-            failIfAsked("tools_close_stop_all");
+        stopAllForClose(args: { mode: StopMode }) {
             const ids = closeBlockers().map((detail) => detail.job_id);
-            for (const id of ids) stop(id, args.mode);
+            const failed: string[] = [];
+            for (const id of ids) {
+                try {
+                    stop(id, args.mode);
+                } catch {
+                    failed.push(id);
+                }
+            }
+            if (failed.length > 0) {
+                throw commandError(
+                    "stopFailed",
+                    "Some jobs could not be asked to stop",
+                    JSON.stringify(failed),
+                );
+            }
             return ids;
         },
-        async tools_close_proceed() {
-            record("tools_close_proceed", null);
-            failIfAsked("tools_close_proceed");
+        proceedClose() {
             if (!keepsRunning && closeBlockers().length > 0) {
                 throw commandError("jobsStillRunning", "jobs are still running");
             }
@@ -534,19 +633,81 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
         },
     };
 
+    // 呼び出しの記録と失敗の指定は、`ToolsApi` の関数の名前で持つ。
+    const COMMAND_METHODS: Record<string, keyof typeof commands> = {
+        tools_list: "listTools",
+        tools_describe: "describeTool",
+        tools_validate: "validate",
+        tools_job_start: "startJob",
+        tools_job_restart_plan: "restartPlan",
+        tools_job_list: "listJobs",
+        tools_job_get: "getJob",
+        tools_job_log: "readLog",
+        tools_job_stop: "stopJob",
+        tools_job_mark_seen: "markSeen",
+        tools_job_remove: "removeJob",
+        tools_reveal_path: "revealPath",
+        tools_engine_choices: "engineChoices",
+        tools_nnue_paths: "nnuePaths",
+        tools_match_summary: "matchSummary",
+        tools_settings_get: "getSettings",
+        tools_settings_set: "setSettings",
+        tools_platform: "platform",
+        tools_close_handler_ready: "closeHandlerReady",
+        tools_close_stop_all: "stopAllForClose",
+        tools_close_proceed: "proceedClose",
+    };
+
+    const client: ToolsClient = createToolsApi({
+        invoke: async <T>(command: string, args?: unknown): Promise<T> => {
+            const method = COMMAND_METHODS[command];
+            if (!method) throw new Error(`unknown command: ${command}`);
+            record(method, args ?? null);
+            failIfAsked(method);
+            const handler = commands[method] as (args: unknown) => unknown;
+            return clone(handler(args)) as T;
+        },
+        listen: async <T>(event: string, handler: (event: { payload: T }) => void) => {
+            const deliver = (payload: unknown) => handler({ payload: clone(payload) as T });
+            const target: Set<(payload: never) => void> | null =
+                event === JOB_UPDATED_EVENT
+                    ? listeners
+                    : event === CLOSE_REQUESTED_EVENT
+                      ? closeListeners
+                      : null;
+            if (!target) throw new Error(`unknown event: ${event}`);
+            target.add(deliver);
+            return () => {
+                target.delete(deliver);
+            };
+        },
+    });
+
     const requestClose = () => {
         const blockers = closeBlockers();
-        const silent = settings.on_close === "keep_running" && keepsRunning;
-        if (closeListeners.size === 0 || blockers.length === 0 || silent) {
+        if (blockers.length === 0) {
             closed = true;
             return;
         }
-        const request: CloseRequest = {
+        if (!closeHandlerReady) {
+            if (!keepsRunning) {
+                for (const detail of blockers) {
+                    if (detail.state !== "orphaned") stop(detail.job_id, "graceful");
+                }
+            }
+            closed = true;
+            return;
+        }
+        if (settings.on_close === "keep_running" && keepsRunning) {
+            closed = true;
+            return;
+        }
+        const request: CloseRequested = {
             job_ids: blockers.map((detail) => detail.job_id),
             on_close: settings.on_close,
             keeps_running_after_exit: keepsRunning,
         };
-        for (const listener of closeListeners) listener(clone(request));
+        for (const listener of closeListeners) listener(request);
     };
 
     return {

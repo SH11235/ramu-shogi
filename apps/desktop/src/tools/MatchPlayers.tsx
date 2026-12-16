@@ -4,6 +4,7 @@ import { type SimpleMessageId, t } from "@shogi/i18n";
 import { Button, Input, NativeSelect, SECTION_TITLE_CLASS } from "@shogi/ui";
 import type { ReactElement } from "react";
 import { CONTROL_CLASS, SET_CLASS } from "./ArgField";
+import type { EngineChoice } from "./api";
 import {
     ENGINE_DEFAULT_NNUE,
     isBundledEngine,
@@ -11,7 +12,6 @@ import {
     type MatchProblem,
     type MatchProblemCode,
 } from "./matchModel";
-import type { EngineChoice } from "./types";
 import { engineChoiceLabel } from "./useEngineChoices";
 
 const PLAYER_PROBLEM_TEXTS: Partial<Record<MatchProblemCode, SimpleMessageId>> = {

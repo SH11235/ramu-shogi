@@ -1,6 +1,6 @@
+import type { LogCursor, LogStream } from "./api";
 import type { ToolsClient } from "./client";
-import { errorDetail } from "./format";
-import type { LogCursor, LogStream } from "./types";
+import { errorText } from "./errorText";
 
 const CHUNK_BYTES = 64 * 1024;
 /** 画面に持つ文字数の上限。超えた分は先頭から捨てる (全文はログの場所で読める)。 */
@@ -42,12 +42,7 @@ export function createLogReader(options: {
     const run = async () => {
         busy = true;
         try {
-            const chunk = await client.tools_job_log({
-                jobId,
-                stream,
-                cursor,
-                maxBytes: CHUNK_BYTES,
-            });
+            const chunk = await client.readLog(jobId, stream, cursor, CHUNK_BYTES);
             if (disposed) return;
             const first = cursor === null;
             cursor = chunk.next_cursor;
@@ -62,7 +57,7 @@ export function createLogReader(options: {
             if (new TextEncoder().encode(chunk.text).length >= CHUNK_BYTES) again = true;
         } catch (error) {
             if (disposed) return;
-            view = { ...view, error: errorDetail(error), loaded: true };
+            view = { ...view, error: errorText(error), loaded: true };
             onChange(view);
         } finally {
             busy = false;

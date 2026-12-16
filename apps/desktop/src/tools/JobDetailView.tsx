@@ -1,8 +1,17 @@
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import { Button, PAGE_TITLE_CLASS } from "@shogi/ui";
 import { type ReactElement, useEffect, useEffectEvent, useState } from "react";
+import type {
+    JobArtifact,
+    JobDetail,
+    RestartOption,
+    RestartPlan,
+    ToolDescribe,
+    ToolValues,
+} from "./api";
 import { useToolsRuntime } from "./client";
-import { errorDetail, formatDateAndTime, formatDuration, secondsBetween } from "./format";
+import { errorText } from "./errorText";
+import { formatDateAndTime, formatDuration, secondsBetween } from "./format";
 import { JobActions, JobRemoveButton } from "./JobActions";
 import { artifactRoleLabel, JobArtifacts } from "./JobArtifacts";
 import { JobLog } from "./JobLog";
@@ -12,14 +21,6 @@ import { JobSettings } from "./JobSettings";
 import { JobStateLabel } from "./JobStateLabel";
 import { isActiveKind, type JobAction, jobActions, jobKind } from "./jobState";
 import { toolDisplayName, toolStopHint } from "./toolCatalog";
-import type {
-    JobArtifact,
-    JobDetail,
-    RestartOption,
-    RestartPlan,
-    ToolDescription,
-    ToolValues,
-} from "./types";
 import { useJobDetail, useNow } from "./useJobDetail";
 import { useMatchSummary } from "./useMatchSummary";
 
@@ -102,7 +103,7 @@ export function JobDetailView({
     const { client } = useToolsRuntime();
     const { job, error: loadError } = useJobDetail(jobId);
     const now = useNow();
-    const [description, setDescription] = useState<ToolDescription | null>(null);
+    const [description, setDescription] = useState<ToolDescribe | null>(null);
     const [planState, setPlanState] = useState<PlanState>({ status: "loading" });
     const [busy, setBusy] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
@@ -114,7 +115,7 @@ export function JobDetailView({
     useEffect(() => {
         if (toolId === null) return;
         let current = true;
-        client.tools_describe({ toolId }).then(
+        client.describeTool(toolId).then(
             (value) => {
                 if (current) setDescription(value);
             },
@@ -132,12 +133,12 @@ export function JobDetailView({
         if (kind === null) return;
         let current = true;
         setPlanState({ status: "loading" });
-        client.tools_job_restart_plan({ jobId }).then(
+        client.restartPlan(jobId).then(
             (plan) => {
                 if (current) setPlanState({ status: "ready", plan });
             },
             (error: unknown) => {
-                if (current) setPlanState({ status: "failed", detail: errorDetail(error) });
+                if (current) setPlanState({ status: "failed", detail: errorText(error) });
             },
         );
         return () => {
@@ -206,7 +207,7 @@ export function JobDetailView({
         setBusy(true);
         setActionError(null);
         work()
-            .catch((error: unknown) => setActionError(errorDetail(error)))
+            .catch((error: unknown) => setActionError(errorText(error)))
             .finally(() => setBusy(false));
     };
 
@@ -223,15 +224,15 @@ export function JobDetailView({
     };
 
     const reveal = (artifact: JobArtifact) =>
-        run(() => client.tools_reveal_path({ jobId, target: "artifact", path: artifact.path }));
+        run(() => client.revealPath(jobId, "artifact", artifact.path));
 
     const handleAction = (action: JobAction) => {
         switch (action) {
             case "stop":
-                run(() => client.tools_job_stop({ jobId, mode: "graceful" }));
+                run(() => client.stopJob(jobId, "graceful"));
                 break;
             case "force_stop":
-                run(() => client.tools_job_stop({ jobId, mode: "force" }));
+                run(() => client.stopJob(jobId, "force"));
                 break;
             case "open_output":
                 if (output) reveal(output);
@@ -244,11 +245,11 @@ export function JobDetailView({
                 openForm(false);
                 break;
             case "open_job_dir":
-                run(() => client.tools_reveal_path({ jobId, target: "job_dir", path: null }));
+                run(() => client.revealPath(jobId, "job_dir", null));
                 break;
             case "remove":
                 run(async () => {
-                    await client.tools_job_remove({ jobId });
+                    await client.removeJob(jobId);
                     onBack();
                 });
                 break;
@@ -346,13 +347,7 @@ export function JobDetailView({
                         live={active}
                         initialStream={kind === "failed" ? "stderr" : "stdout"}
                         onRevealLog={(stream) =>
-                            run(() =>
-                                client.tools_reveal_path({
-                                    jobId,
-                                    target: "log",
-                                    path: `${stream}.log`,
-                                }),
-                            )
+                            run(() => client.revealPath(jobId, "log", `${stream}.log`))
                         }
                     />
                 </div>

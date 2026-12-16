@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import type { ToolSummary } from "./api";
 import { resolveTools } from "./toolList";
-import type { ToolSummary } from "./types";
 
 function tool(name: string, source: "bundled" | "external", available = true): ToolSummary {
     return {

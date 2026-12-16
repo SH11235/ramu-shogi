@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import type { ToolSummary, ToolsSettings } from "./api";
 import { useToolsRuntime } from "./client";
-import { errorDetail } from "./format";
+import { errorText } from "./errorText";
 import { TOOL_ORDER } from "./toolCatalog";
-import type { ToolSummary, ToolsSettings } from "./types";
 
 /**
  * 同じ名前のツールが同梱と外部の両方にあるとき、設定で選んだ側を 1 つだけ並べる (既定は同梱)。
@@ -57,14 +57,13 @@ export function useToolList(): ToolList {
     useEffect(() => {
         let current = true;
         const load = () => {
-            Promise.all([client.tools_list(), client.tools_settings_get()]).then(
+            Promise.all([client.listTools(), client.getSettings()]).then(
                 ([all, settings]) => {
                     if (!current) return;
                     setState({ tools: resolveTools(all, settings), all, settings, error: null });
                 },
                 (error: unknown) => {
-                    if (current)
-                        setState((previous) => ({ ...previous, error: errorDetail(error) }));
+                    if (current) setState((previous) => ({ ...previous, error: errorText(error) }));
                 },
             );
         };
