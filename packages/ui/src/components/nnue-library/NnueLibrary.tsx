@@ -260,8 +260,17 @@ export function NnueLibrary({
 
     const startAdd = async () => {
         if (canPickPath && onRequestFilePath) {
-            const path = await onRequestFilePath().catch(() => null);
-            if (path) setPendingAdd({ kind: "path", path });
+            try {
+                const path = await onRequestFilePath();
+                if (path) {
+                    setNotice(null);
+                    setLocalError(null);
+                    setPendingAdd({ kind: "path", path });
+                }
+            } catch {
+                setNotice(null);
+                setLocalError(t("nnue.library.filePickerError"));
+            }
             return;
         }
         inputRef.current?.click();

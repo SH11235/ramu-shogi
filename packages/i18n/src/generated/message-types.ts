@@ -1463,6 +1463,7 @@ export interface MessageArgs {
     "nnue.library.dropHint": undefined;
     "nnue.library.dropMessage": undefined;
     "nnue.library.duplicatePresetMessage": { "name": string | number };
+    "nnue.library.filePickerError": undefined;
     "nnue.library.fileTypesHint": undefined;
     "nnue.library.freeResourceLink": { "fvScale": number; "name": string | number };
     "nnue.library.freeResourcesLabel": undefined;

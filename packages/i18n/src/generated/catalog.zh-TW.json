@@ -1461,6 +1461,7 @@
     "nnue.library.dropHint": "也可以將評估函數檔案（.nnue / .bin）拖曳至此畫面來新增",
     "nnue.library.dropMessage": "拖曳至此處新增",
     "nnue.library.duplicatePresetMessage": "與預設 AI「{name}」為相同檔案",
+    "nnue.library.filePickerError": "無法開啟檔案選擇視窗。請再試一次。",
     "nnue.library.fileTypesHint": "評估函數檔案（.nnue / .bin）",
     "nnue.library.freeResourceLink": "<link>{name}</link>（FV_SCALE {fvScale, number}）",
     "nnue.library.freeResourcesLabel": "公開評估函數範例：<resources></resources>",

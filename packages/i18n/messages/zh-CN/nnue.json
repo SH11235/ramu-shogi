@@ -68,6 +68,7 @@
     "library.browserLabel": "此浏览器",
     "library.busyMessage": "正在执行其他处理",
     "library.addedMessage": "已添加“{name}”。",
+    "library.filePickerError": "无法打开文件选择窗口。请重试。",
     "library.readError": "无法读取“{name}”。",
     "library.savedToAccountMessage": "已将“{name}”保存到账号。",
     "library.sectionLabel": "AI 列表",

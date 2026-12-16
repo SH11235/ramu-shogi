@@ -1461,6 +1461,7 @@
     "nnue.library.dropHint": "You can also add evaluation function files (.nnue / .bin) by dropping them here.",
     "nnue.library.dropMessage": "Drop here to add",
     "nnue.library.duplicatePresetMessage": "Same file as preset AI \"{name}\"",
+    "nnue.library.filePickerError": "Could not open the file picker. Please try again.",
     "nnue.library.fileTypesHint": "Evaluation function files (.nnue / .bin)",
     "nnue.library.freeResourceLink": "<link>{name}</link> (FV_SCALE {fvScale, number})",
     "nnue.library.freeResourcesLabel": "Examples of public evaluation functions: <resources></resources>",
