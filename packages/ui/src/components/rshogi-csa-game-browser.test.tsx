@@ -458,6 +458,44 @@ describe("RshogiCsaGameBrowser", () => {
     });
 
     describe("外から渡された条件 (URL のクエリなど)", () => {
+        it("同じ検索条件の再描画では検索し直さず、条件変更で前の検索を中止する", async () => {
+            const browser = (name: string) => (
+                <RshogiCsaGameBrowser
+                    apiBaseUrl="https://example.test/rshogi"
+                    search={{ name }}
+                    onSearchChange={onSearchChange}
+                    onSelectGame={onSelectGame}
+                    onSelectLiveGame={onSelectLiveGame}
+                />
+            );
+            let finishOldSearch!: (value: unknown) => void;
+            fetchRshogiGameSearch.mockReturnValueOnce(
+                new Promise((resolve) => {
+                    finishOldSearch = resolve;
+                }),
+            );
+            const view = render(browser("RAMU"));
+            const first = fetchRshogiGameSearch.mock.calls[0][0].signal;
+            view.rerender(browser("RAMU"));
+            expect(first.aborted).toBe(false);
+            expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(1);
+
+            view.rerender(browser("COCO"));
+            expect(first.aborted).toBe(true);
+            await screen.findByText("23件中 1-20件");
+            expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(2);
+            expect(fetchRshogiGameSearch).toHaveBeenLastCalledWith(
+                expect.objectContaining({ name: "COCO" }),
+            );
+            await act(async () => {
+                finishOldSearch({ games: [game("stale")], page: 1, pageSize: 20, totalCount: 1 });
+            });
+            expect(gameIds()).toEqual(["search-1"]);
+            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            await screen.findByText("23件中 1-20件");
+            expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(3);
+        });
+
         it("最初から条件があれば検索結果を出し、フォームにも反映する", async () => {
             render(<Harness initial={{ venue: "floodgate", event: "floodgate-300-10F" }} />);
 
