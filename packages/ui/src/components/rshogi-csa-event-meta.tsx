@@ -32,7 +32,9 @@ export function findRshogiEventMeta(
     return fallback;
 }
 
-const LINK_CLASS = "text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light";
+// 温かい和紙の情報欄でも読めるよう、藍に墨を混ぜる。ホバーでは色を薄くせず下線を強める。
+const LINK_CLASS =
+    "text-wafuu-sumi underline underline-offset-2 hover:decoration-2 supports-[color:color-mix(in_srgb,black,white)]:text-[color:color-mix(in_srgb,hsl(var(--wafuu-ai))_80%,hsl(var(--wafuu-sumi)))]";
 
 interface RshogiEventLinkItem {
     key: string;
