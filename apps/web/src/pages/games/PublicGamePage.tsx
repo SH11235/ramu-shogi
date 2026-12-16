@@ -14,8 +14,8 @@ import {
     type PlayFromPosition,
     useShownPosition,
 } from "@shogi/ui/components/rshogi-play-from-position";
-import { parseGameRecordDate } from "@shogi/ui/components/shogi-match/utils/kifFormat";
 import { csaAnnotationsToMoveData } from "@shogi/ui/components/shogi-match/utils/kifuImport";
+import { parseGameRecordDate } from "@shogi/ui/record/metadata";
 import {
     canOpenGameRecordAsStudy,
     gameRecordStudyAnnotations,
