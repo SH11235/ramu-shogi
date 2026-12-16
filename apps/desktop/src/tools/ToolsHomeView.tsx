@@ -14,6 +14,7 @@ import { JobRow } from "./JobRow";
 import { isActiveKind, type JobFilter, jobKind, matchesFilter, sortJobs } from "./jobState";
 import { PlainDialog } from "./PlainDialog";
 import {
+    hasDedicatedScreen,
     TOOL_GROUPS,
     type ToolGroup,
     toolDisplayName,
@@ -35,7 +36,8 @@ interface ToolsHomeViewProps {
     toolList: ToolList;
     onBackToLocal: () => void;
     onOpenSettings: () => void;
-    onOpenTool: (tool: ToolSummary) => void;
+    /** `generic` は、専用の画面を持つツールを汎用のフォームで開く。 */
+    onOpenTool: (tool: ToolSummary, screen?: "generic") => void;
     onOpenJob: (jobId: string) => void;
 }
 
@@ -45,7 +47,7 @@ function StartList({
     heading = true,
 }: {
     tools: ToolSummary[];
-    onOpenTool: (tool: ToolSummary) => void;
+    onOpenTool: (tool: ToolSummary, screen?: "generic") => void;
     /** 見出しを出すか (ダイアログでは題が同じ言葉を言うので出さない)。 */
     heading?: boolean;
 }): ReactElement {
@@ -53,7 +55,12 @@ function StartList({
         group,
         label,
         tools: tools.filter((tool) => toolGroup(tool.name) === (group satisfies ToolGroup)),
-    })).filter((entry) => entry.tools.length > 0);
+        // 専用の画面を持つツールは、引数を全部並べたフォームもここから開ける。
+        generic:
+            group === "other"
+                ? tools.filter((tool) => tool.available && hasDedicatedScreen(tool.name))
+                : [],
+    })).filter((entry) => entry.tools.length + entry.generic.length > 0);
     return (
         <section className="flex flex-col">
             {heading && (
@@ -82,6 +89,22 @@ function StartList({
                                                   t("desktop.toolsHome.toolUnavailableMessage"))
                                         }
                                         className={tool.available ? undefined : "opacity-50"}
+                                    />
+                                </button>
+                            </ListRow>
+                        ))}
+                        {entry.generic.map((tool) => (
+                            <ListRow key={`generic:${tool.id}`}>
+                                <button
+                                    type="button"
+                                    className={listRowTargetClassName}
+                                    onClick={() => onOpenTool(tool, "generic")}
+                                >
+                                    <ListRowText
+                                        title={t("desktop.toolsHome.genericEntryName", {
+                                            name: toolDisplayName(tool.name),
+                                        })}
+                                        meta={t("desktop.toolsHome.genericEntryDescription")}
                                     />
                                 </button>
                             </ListRow>

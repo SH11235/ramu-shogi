@@ -331,3 +331,44 @@ export interface NnuePaths {
     nnue_path: string;
     progress_coeff_path: string | null;
 }
+
+/** `analyze_selfplay --json` の出力のうち、結果の表に使う部分。 */
+export interface SelfplayAnalysis {
+    engines: { id: string; games: number; wins: number; losses: number; draws: number }[];
+    /** 対局者の呼び名の辞書順の組。Elo の差は `engine_a` から見た値。 */
+    head_to_head: {
+        engine_a: string;
+        engine_b: string;
+        done: number;
+        a_wins: number;
+        b_wins: number;
+        draws: number;
+        elo_diff: number | null;
+        elo_ci95: number | null;
+    }[];
+    extra: { invalid: boolean; input_issues: string[]; completed_games: number };
+    /** SPRT の集計。値は試す側 (`test`) から見たもの。SPRT を使わない対局には無い。 */
+    sprt?: {
+        base: string;
+        test: string;
+        pairs: number;
+        llr: number;
+        lower: number;
+        upper: number;
+        /** 最後まで回収した後の判定。決着して打ち切った対局でも `running` になることがある。 */
+        decision: string;
+        nelo: { value: number; ci95: number } | null;
+        penta: { ll: number; dl: number; dd: number; wl: number; wd: number; ww: number };
+        /** 最初に境界へ達した時点の集計。採否はこちらで決まる。 */
+        stopped_at?: { decision: string; pairs: number; llr: number };
+    };
+}
+
+/** 対局評価のジョブの出力先を集計した結果。 */
+export interface MatchSummary {
+    /** 集計できる対局がまだ無ければ null。 */
+    analysis: SelfplayAnalysis | null;
+    /** 対局が終わり切っていない記録からの集計か (実行中・止めた・失敗した)。 */
+    partial: boolean;
+    error: string | null;
+}

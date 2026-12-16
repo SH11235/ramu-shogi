@@ -6,6 +6,7 @@ import { errorDetail, formatDateAndTime, formatDuration, secondsBetween } from "
 import { JobActions, JobRemoveButton } from "./JobActions";
 import { artifactRoleLabel, JobArtifacts } from "./JobArtifacts";
 import { JobLog } from "./JobLog";
+import { JobMatchResult } from "./JobMatchResult";
 import { JobProgressPanel } from "./JobProgressPanel";
 import { JobSettings } from "./JobSettings";
 import { JobStateLabel } from "./JobStateLabel";
@@ -20,6 +21,7 @@ import type {
     ToolValues,
 } from "./types";
 import { useJobDetail, useNow } from "./useJobDetail";
+import { useMatchSummary } from "./useMatchSummary";
 
 /** 設定の画面を値入りで開く依頼。その場では始めず、実行前の確認をもう一度通す。 */
 export interface ToolFormRequest {
@@ -28,6 +30,8 @@ export interface ToolFormRequest {
     title: string | null;
     parentJobId: string | null;
     resume: boolean;
+    /** `generic` は、専用の画面を持つツールでも汎用のフォーム (全部の設定) で開く。 */
+    screen?: "generic";
 }
 
 interface JobDetailViewProps {
@@ -146,6 +150,14 @@ export function JobDetailView({
     useEffect(() => {
         if (unseenSettled) reportSeen();
     }, [unseenSettled]);
+
+    const isMatch = job?.tool_name === "tournament";
+    const matchSummary = useMatchSummary(
+        jobId,
+        isMatch && kind !== null && kind !== "launching",
+        kind !== null && isActiveKind(kind),
+        kind ?? "",
+    );
 
     if (!job || !kind) {
         return (
@@ -325,6 +337,13 @@ export function JobDetailView({
                 </aside>
 
                 <div className="order-3 flex min-w-0 flex-col gap-6 lg:col-start-1">
+                    {isMatch && (
+                        <JobMatchResult
+                            state={matchSummary}
+                            order={Array.isArray(values.engine_labels) ? values.engine_labels : []}
+                            active={active}
+                        />
+                    )}
                     <JobArtifacts artifacts={job.artifacts} kind={kind} onReveal={reveal} />
                     <JobLog
                         key={jobId}

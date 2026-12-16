@@ -1,4 +1,6 @@
+import type { NnueMeta } from "@shogi/app-core";
 import { createContext, useContext } from "react";
+import type { SavedEngineOptions } from "./matchModel";
 import type {
     CloseRequest,
     EngineChoice,
@@ -7,6 +9,7 @@ import type {
     LogChunk,
     LogCursor,
     LogStream,
+    MatchSummary,
     NnuePaths,
     RestartPlan,
     ToolDescription,
@@ -55,6 +58,11 @@ export interface ToolsClient {
     tools_reveal_path(args: RevealPathRequest): Promise<void>;
     tools_engine_choices(): Promise<EngineChoice[]>;
     tools_nnue_paths(args: { nnueId: string }): Promise<NnuePaths>;
+    /**
+     * 対局評価のジョブの出力先を `analyze_selfplay` で集計した結果。
+     * 利用者に別のジョブを意識させないように、Rust 側がその場で集計して返す。
+     */
+    tools_match_summary(args: { jobId: string }): Promise<MatchSummary>;
     tools_settings_get(): Promise<ToolsSettings>;
     tools_settings_set(args: { settings: ToolsSettings }): Promise<ToolsSettings>;
     tools_platform(): Promise<ToolsPlatform>;
@@ -80,6 +88,10 @@ export interface PathPickRequest {
 /** ファイル選択と OS の通知。Tauri の API を部品から直接呼ばず、ここを通す。 */
 export interface ToolsHost {
     pickPath(request: PathPickRequest): Promise<string | null>;
+    /** Desktop が管理する評価関数の一覧。 */
+    listNnues(): Promise<NnueMeta[]>;
+    /** 登録済みの外部エンジンの保存済みオプション。登録が無ければ失敗する。 */
+    engineOptions(engineId: string): Promise<SavedEngineOptions>;
     /** アプリを開いている間に終わったジョブを OS の通知で知らせる。出せない環境では何もしない。 */
     notify(notice: { title: string; body: string }): void;
 }

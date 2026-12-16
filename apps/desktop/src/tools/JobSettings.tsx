@@ -116,7 +116,11 @@ export function JobSettings({
     const byId = new Map(args.map((arg) => [arg.id, arg]));
     // 呼び名はエンジンの行に添えて出すので、別の行にしない (同じエンジンを 2 回使う対局を見分けるため)。
     const labels = pairedLabels(values, byId);
-    const entries = Object.entries(values).filter(([id]) => !(labels && id === "engine_labels"));
+    // 番号つきの USI オプション (評価関数のパスなど) は長いので、要約には出さず「全部の設定」で見せる。
+    const entries = Object.entries(values).filter(
+        ([id]) =>
+            !(labels && id === "engine_labels") && byId.get(id)?.ui.role !== "indexed_usi_option",
+    );
     const shown = entries.slice(0, SUMMARY_LIMIT);
 
     return (

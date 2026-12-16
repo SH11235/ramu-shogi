@@ -5,6 +5,8 @@ export type ToolGroup = "compare" | "make" | "refine" | "other";
 
 interface ToolEntry {
     group: ToolGroup;
+    /** 専用の設定の画面を持つか。持つツールは、汎用のフォームを「そのほかのツール」からも開ける。 */
+    dedicated?: boolean;
     name: SimpleMessageId;
     description: SimpleMessageId;
     stopHint: SimpleMessageId;
@@ -22,7 +24,8 @@ interface ToolEntry {
 /** 目的の言葉で並べる順。CLI の名前は入口に出さない。 */
 const TOOLS: Record<string, ToolEntry> = {
     tournament: {
-        group: "other",
+        group: "compare",
+        dedicated: true,
         name: "desktop.toolNames.tournamentName",
         description: "desktop.toolNames.tournamentDescription",
         stopHint: "desktop.toolNames.tournamentStopHint",
@@ -272,6 +275,10 @@ export const TOOL_GROUPS: readonly { group: ToolGroup; label: SimpleMessageId }[
 
 export function toolGroup(toolName: string): ToolGroup {
     return TOOLS[toolName]?.group ?? "other";
+}
+
+export function hasDedicatedScreen(toolName: string): boolean {
+    return TOOLS[toolName]?.dedicated === true;
 }
 
 /** 目的の言葉。表に無いツール (外部の置き場のもの) は CLI の名前で出す。 */

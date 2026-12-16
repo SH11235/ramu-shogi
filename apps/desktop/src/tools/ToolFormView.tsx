@@ -1,21 +1,9 @@
 import { formatDateTime, t } from "@shogi/i18n";
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-    Button,
-    Input,
-    PAGE_TITLE_CLASS,
-} from "@shogi/ui";
+import { Button, Input, PAGE_TITLE_CLASS } from "@shogi/ui";
 import { type ReactElement, useEffect, useId, useRef, useState } from "react";
 import { argFieldId } from "./ArgField";
 import { useToolsRuntime } from "./client";
-import { errorCode, errorDetail } from "./format";
+import { errorDetail } from "./format";
 import {
     activeArgs,
     draftToValues,
@@ -26,16 +14,13 @@ import {
 } from "./formModel";
 import { groupIssues, warningViews } from "./issueText";
 import type { ToolFormRequest } from "./JobDetailView";
-import { PathText } from "./PathText";
 import { PreflightPanel } from "./PreflightPanel";
-import { type ConfirmTargets, confirmTargets, needsConfirm, runBlock } from "./preflight";
-import { RunButton, runBlockHint } from "./RunControl";
-import { acquireStart } from "./startGate";
+import { NarrowRunBar, RunConfirmDialog } from "./RunControl";
 import { ToolForm } from "./ToolForm";
-import { argLabel, dangerText, toolDisplayName } from "./toolCatalog";
+import { toolDisplayName } from "./toolCatalog";
 import type { ToolDescription, ToolValues } from "./types";
 import { useEngineChoices } from "./useEngineChoices";
-import { useValidation } from "./useValidation";
+import { useJobLauncher } from "./useJobLauncher";
 
 interface ToolFormViewProps {
     request: ToolFormRequest;
@@ -52,7 +37,7 @@ interface Loaded {
 }
 
 /** 引数の欄へ移る。畳んである節は、エラーがあれば開いている。 */
-function jumpToArg(argId: string): void {
+export function jumpToArg(argId: string): void {
     const row = document.getElementById(argFieldId(argId));
     if (!row) return;
     row.scrollIntoView({ block: "center" });
@@ -67,17 +52,7 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
     const [loaded, setLoaded] = useState<Loaded | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [title, setTitle] = useState<string | null>(request.title);
-    const [starting, setStarting] = useState(false);
-    const [startError, setStartError] = useState<string | null>(null);
-    const [confirm, setConfirm] = useState<{ key: string; targets: ConfirmTargets } | null>(null);
     const panel = useRef<HTMLElement>(null);
-    const mounted = useRef(false);
-    useEffect(() => {
-        mounted.current = true;
-        return () => {
-            mounted.current = false;
-        };
-    }, []);
 
     const { toolId, values: initialValues } = request;
     useEffect(() => {
@@ -107,7 +82,6 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
     const values: ToolValues = loaded
         ? { ...draftToValues(loaded.draft, args), ...(resume?.values ?? {}) }
         : {};
-    const validation = useValidation(toolId, values, loaded !== null);
 
     const toolName = loaded?.description.tool ?? toolId.replace(/^[a-z]+:/, "");
     const displayName = toolDisplayName(toolName);
@@ -122,18 +96,25 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
         }),
     });
 
-    const result = validation.response?.validation ?? null;
-    const issues = groupIssues(result?.errors ?? [], args, toolName);
     const pristine = Object.keys(values).length === 0;
     const mismatches = (loaded?.restoreIssues ?? []).filter((issue) => issue.kind === "mismatch");
     const dropped = (loaded?.restoreIssues ?? []).filter((issue) => issue.kind === "dropped");
     const resumeInvalid = resume !== null && !resume.valid;
-    const block = runBlock({
-        validation,
+    const launcher = useJobLauncher({
+        toolId,
+        values,
+        enabled: loaded !== null,
+        args,
         pristine,
-        restoreBlocked: mismatches.length > 0 || resumeInvalid,
-        starting,
+        blocked: mismatches.length > 0 || resumeInvalid,
+        title: title?.trim() || defaultTitle,
+        nnueIds: [],
+        parentJobId: request.parentJobId,
+        onStarted,
     });
+    const { validation } = launcher;
+    const result = validation.response?.validation ?? null;
+    const issues = groupIssues(result?.errors ?? [], args, toolName);
     const notices = [
         ...(resumeInvalid ? [t("desktop.toolsForm.resumeInvalidMessage")] : []),
         ...(dropped.length > 0
@@ -151,65 +132,6 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
             ? "desktop.toolsPreflight.resumeRunButton"
             : "desktop.toolsPreflight.runButton",
     );
-
-    const start = (confirmedOverwrites: string[], key: string) => {
-        // 確かめた入力と、今から送る入力が同じで、その入力への検証が通っているときだけ送る。
-        if (block !== null || key !== validation.key) return;
-        const release = acquireStart(client);
-        if (!release) {
-            setStartError(t("desktop.toolsPreflight.startPendingMessage"));
-            return;
-        }
-        setStarting(true);
-        setStartError(null);
-        client
-            .tools_job_start({
-                toolId,
-                values,
-                title: title?.trim() || defaultTitle,
-                confirmedOverwrites,
-                uses: { nnueIds: [] },
-                parentJobId: request.parentJobId,
-            })
-            .then(
-                (started) => {
-                    release();
-                    if (mounted.current) onStarted(started.job_id);
-                },
-                (error: unknown) => {
-                    release();
-                    if (!mounted.current) return;
-                    setStartError(
-                        errorCode(error) === "overwriteNotConfirmed"
-                            ? t("desktop.toolsPreflight.overwriteChangedMessage")
-                            : t("desktop.toolsPreflight.startError", {
-                                  detail: errorDetail(error),
-                              }),
-                    );
-                    setStarting(false);
-                    setConfirm(null);
-                    // 検証の後に出力ができた、などで断られたときに、今の状態で確認を作り直す。
-                    validation.revalidate();
-                },
-            );
-    };
-
-    const requestRun = () => {
-        if (block !== null) return;
-        const targets = confirmTargets(result?.plan ?? null, values, args);
-        if (needsConfirm(targets)) setConfirm({ key: validation.key, targets });
-        else start([], validation.key);
-    };
-
-    const confirming = confirm !== null && confirm.key === validation.key ? confirm : null;
-    const errorCount = pristine ? 0 : issues.all.length;
-    const warningCount = warningViews(result?.warnings ?? []).length;
-    const barSummary = [
-        errorCount > 0 ? t("desktop.toolsPreflight.errorsMessage", { count: errorCount }) : null,
-        warningCount > 0
-            ? t("desktop.toolsPreflight.warningsMessage", { count: warningCount })
-            : null,
-    ].filter((part) => part !== null);
 
     return (
         <div className="flex flex-col gap-3">
@@ -257,10 +179,10 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
                             errors={issues.all}
                             notices={notices}
                             pristine={pristine}
-                            block={block}
+                            block={launcher.block}
                             runLabel={runLabel}
-                            startError={startError}
-                            onRun={requestRun}
+                            startError={launcher.startError}
+                            onRun={launcher.requestRun}
                             onJump={jumpToArg}
                             titleField={
                                 <div className="flex flex-col gap-1 pb-1">
@@ -281,81 +203,16 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
                             }
                         />
                     </div>
-                    {/* 1 列になる幅では確認の欄がフォームの下へ回るので、要約と主ボタンを下端に残す。 */}
-                    <div className="sticky bottom-0 -mx-4 flex items-center gap-3 border-t border-border bg-background px-4 py-2.5 lg:hidden">
-                        <button
-                            type="button"
-                            className="flex min-w-0 flex-1 flex-col items-start rounded-md text-left text-xs text-wafuu-sumi-light focus-visible:focus-ring"
-                            onClick={() => panel.current?.scrollIntoView({ block: "start" })}
-                        >
-                            <span className="text-sm text-wafuu-sumi">
-                                {t("desktop.toolsPreflight.title")}
-                            </span>
-                            <span
-                                className={
-                                    errorCount > 0
-                                        ? "text-destructive"
-                                        : warningCount > 0
-                                          ? "text-status-warning"
-                                          : undefined
-                                }
-                            >
-                                {barSummary.length > 0
-                                    ? barSummary.join(t("desktop.toolsFormat.listSeparator"))
-                                    : (runBlockHint(block) ??
-                                      t("desktop.toolsPreflight.readyMessage"))}
-                            </span>
-                        </button>
-                        <RunButton label={runLabel} block={block} onRun={requestRun} />
-                    </div>
+                    <NarrowRunBar
+                        launcher={launcher}
+                        runLabel={runLabel}
+                        errorCount={pristine ? 0 : issues.all.length}
+                        warningCount={warningViews(result?.warnings ?? []).length}
+                        onShowPanel={() => panel.current?.scrollIntoView({ block: "start" })}
+                    />
                 </>
             )}
-
-            <AlertDialog
-                open={confirming !== null}
-                onOpenChange={(open) => {
-                    if (!open) setConfirm(null);
-                }}
-            >
-                <AlertDialogContent className="w-[min(520px,calc(100%-32px))]">
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>
-                            {t("desktop.toolsPreflight.overwriteTitle")}
-                        </AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {t("desktop.toolsPreflight.overwriteDescription")}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <ul className="flex flex-col gap-1 border-y border-border py-2 text-sm text-destructive">
-                        {confirming?.targets.paths.map((path) => (
-                            <li key={path} className="min-w-0">
-                                <PathText path={path} />
-                            </li>
-                        ))}
-                        {confirming?.targets.dangerArgs.map((arg) => (
-                            <li key={arg.id}>
-                                {t("desktop.toolsPreflight.dangerArgMessage", {
-                                    name: argLabel(toolName, arg),
-                                    danger: dangerText(arg.ui.dangers[0] ?? ""),
-                                })}
-                            </li>
-                        ))}
-                    </ul>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>
-                            {t("desktop.toolsPreflight.backToFormButton")}
-                        </AlertDialogCancel>
-                        <AlertDialogAction
-                            disabled={block !== null}
-                            onClick={() => {
-                                if (confirming) start(confirming.targets.paths, confirming.key);
-                            }}
-                        >
-                            {t("desktop.toolsPreflight.overwriteButton")}
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <RunConfirmDialog launcher={launcher} toolName={toolName} />
         </div>
     );
 }

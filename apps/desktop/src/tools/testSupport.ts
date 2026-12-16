@@ -1,5 +1,7 @@
+import type { NnueMeta } from "@shogi/app-core";
 import type { ToolsHost, ToolsRuntime } from "./client";
 import { createFakeToolsClient, type FakeTools, type FakeToolsOptions } from "./fakeClient";
+import type { SavedEngineOptions } from "./matchModel";
 import type { ArgUi, ArgValueSpec, JobDetail, ToolArg, ToolDescription } from "./types";
 
 const TEST_NOW = new Date(2026, 11, 16, 13, 43, 0);
@@ -112,14 +114,37 @@ export interface TestRuntime {
     notices: { title: string; body: string }[];
 }
 
+export function testNnue(id: string, overrides: Partial<NnueMeta> = {}): NnueMeta {
+    return {
+        id,
+        displayName: `${id}.nnue`,
+        originalFileName: `${id}.nnue`,
+        size: 1000,
+        contentHashSha256: id,
+        source: "user-uploaded",
+        createdAt: 0,
+        verified: true,
+        ...overrides,
+    };
+}
+
 export function createTestRuntime(
-    options: Omit<FakeToolsOptions, "now">,
+    options: Omit<FakeToolsOptions, "now"> & {
+        nnues?: NnueMeta[];
+        engineOptions?: Record<string, SavedEngineOptions>;
+    },
     pickedPath: string | null = null,
 ): TestRuntime {
     const fake = createFakeToolsClient({ now: TEST_NOW, ...options });
     const notices: TestRuntime["notices"] = [];
     const host: ToolsHost = {
         pickPath: async () => pickedPath,
+        listNnues: async () => options.nnues ?? [],
+        engineOptions: async (engineId) => {
+            const saved = options.engineOptions?.[engineId];
+            if (!saved) throw new Error(`engine is not registered: ${engineId}`);
+            return saved;
+        },
         notify: (notice) => notices.push(notice),
     };
     return { runtime: { client: fake.client, host, now: () => TEST_NOW }, fake, notices };

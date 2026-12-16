@@ -1,5 +1,8 @@
+import { createEngineRegistryService } from "@shogi/engine-tauri";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { PathPickRequest, ToolsHost } from "../tools/client";
+import { parentPath, type SavedEngineOptions } from "../tools/matchModel";
+import { nnueStorage } from "./engineClient";
 
 async function pickPath(request: PathPickRequest): Promise<string | null> {
     const filters =
@@ -19,10 +22,29 @@ async function pickPath(request: PathPickRequest): Promise<string | null> {
     return typeof result === "string" ? result : null;
 }
 
-/** Tauri のファイル選択を、ツールの画面が使う形にする。 */
+const registry = createEngineRegistryService();
+
+async function engineOptions(engineId: string): Promise<SavedEngineOptions> {
+    const registration = (await registry.list()).find((entry) => entry.id === engineId);
+    if (!registration) throw new Error(`engine is not registered: ${engineId}`);
+    const pathOptions = new Set(
+        registration.options
+            .filter((option) => option.type === "filename")
+            .map((option) => option.name),
+    );
+    const saved = await registry.loadOptions(engineId);
+    return {
+        engineDir: parentPath(registration.path) ?? "",
+        options: saved.map((option) => ({ ...option, isPath: pathOptions.has(option.name) })),
+    };
+}
+
+/** Tauri のファイル選択と、Desktop の保存 (評価関数・登録済みのエンジン) を、ツールの画面が使う形にする。 */
 export function createTauriToolsHost(): ToolsHost {
     return {
         pickPath,
+        listNnues: () => nnueStorage.listMeta(),
+        engineOptions,
         // OS の通知を出す plugin を入れていないので、入口の件数の変化だけで知らせる。
         notify: () => {},
     };

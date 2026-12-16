@@ -32,9 +32,9 @@ const PICK_KINDS: Record<string, PathPickRequest["kind"]> = {
 };
 
 /** 未指定の欄の言葉 (既定・必須) は、入れた値と見分けが付くように薄くする。 */
-const CONTROL_CLASS = "h-9 text-sm placeholder:text-wafuu-sumi-light/70";
-const UNSET_CLASS = "bg-background";
-const SET_CLASS = "bg-wafuu-washi";
+export const CONTROL_CLASS = "h-9 text-sm placeholder:text-wafuu-sumi-light/70";
+export const UNSET_CLASS = "bg-background";
+export const SET_CLASS = "bg-wafuu-washi";
 
 function placeholderText(toolName: string, arg: ToolArg, required: boolean): string {
     const fallback = argDefaultWord(toolName, arg) ?? defaultText(arg);
@@ -44,7 +44,7 @@ function placeholderText(toolName: string, arg: ToolArg, required: boolean): str
     );
 }
 
-function PathInput({
+export function PathInput({
     id,
     value,
     placeholder,

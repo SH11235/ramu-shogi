@@ -1,8 +1,11 @@
+import type { NnueMeta } from "@shogi/app-core";
 import type { FakeJob, FakeToolsOptions } from "../fakeClient";
+import type { SavedEngineOptions } from "../matchModel";
 import type {
     JobArtifact,
     JobDetail,
     JobProgress,
+    SelfplayAnalysis,
     ToolDescription,
     ToolValues,
     ValidateResponse,
@@ -455,10 +458,282 @@ export interface PreviewScene {
     view:
         | { mode: "tools" }
         | { mode: "tool-job"; jobId: string }
-        | { mode: "tool-form"; toolId: string; values: ToolValues };
+        | { mode: "tool-form"; toolId: string; values: ToolValues; screen?: "generic" };
     fake: Omit<FakeToolsOptions, "now" | "descriptions">;
+    /** Desktop が管理する評価関数。省くと `PREVIEW_NNUES`。 */
+    nnues?: NnueMeta[];
     openSettings?: boolean;
 }
+
+const nnue = (id: string, displayName: string, extra: Partial<NnueMeta> = {}): NnueMeta => ({
+    id,
+    displayName,
+    originalFileName: displayName,
+    size: 120_000_000,
+    contentHashSha256: id,
+    source: "user-uploaded",
+    createdAt: 0,
+    verified: true,
+    ...extra,
+});
+
+export const PREVIEW_NNUES: NnueMeta[] = [
+    nnue("5f0c2a9e-new", "new-1536-sb600.nnue", {
+        lastUsedAt: 3,
+        fvScale: 16,
+        layerStacks: { bucketMode: "progresskpabsq16", progressBuckets: 8 },
+    }),
+    nnue("8b1d77c4-base", "base-1536.nnue", {
+        lastUsedAt: 2,
+        fvScale: 16,
+        layerStacks: { bucketMode: "progresskpabsq16", progressBuckets: 8 },
+    }),
+    nnue("c3a4e210-halfkp", "suisho5.nnue", { lastUsedAt: 1, fvScale: 24 }),
+];
+
+export const PREVIEW_ENGINE_OPTIONS: Record<string, SavedEngineOptions> = {
+    "reg-suisho": {
+        engineDir: "/opt/engines/suisho5",
+        options: [
+            { name: "EvalDir", value: "eval", isPath: true },
+            { name: "BookFile", value: "no_book", isPath: false },
+            { name: "Threads", value: 4, isPath: false },
+        ],
+    },
+};
+
+const nnuePath = (id: string) => `/app-data/nnue/${id}.nnue`;
+
+const matchValues: ToolValues = {
+    engines: ["engine:bundled", "engine:bundled"],
+    engine_labels: ["new-1536-sb600", "base-1536"],
+    engine_usi_options: [
+        `0:EvalFile=${nnuePath("5f0c2a9e-new")}`,
+        `1:EvalFile=${nnuePath("8b1d77c4-base")}`,
+    ],
+    games: "200",
+    nodes: "1000000",
+    concurrency: "8",
+    startpos_file: "/data/shogi/startpos/balanced-24ply.sfen",
+    out_dir: TOURNAMENT_DIR,
+};
+
+/**
+ * 対局評価の集計の見本。形は analyze_selfplay の `--json` の型定義から写したが、
+ * 数値は実物の出力ではない (実物で確かめる)。
+ */
+const analysis = (
+    done: [number, number, number],
+    elo: [number, number] | null,
+    sprt?: SelfplayAnalysis["sprt"],
+    invalid = false,
+): SelfplayAnalysis => {
+    const [wins, losses, draws] = done;
+    const games = wins + losses + draws;
+    return {
+        engines: [
+            { id: "base-1536", games, wins: losses, losses: wins, draws },
+            { id: "new-1536-sb600", games, wins, losses, draws },
+        ],
+        head_to_head: [
+            {
+                engine_a: "base-1536",
+                engine_b: "new-1536-sb600",
+                done: games,
+                a_wins: losses,
+                b_wins: wins,
+                draws,
+                elo_diff: elo ? -elo[0] : null,
+                elo_ci95: elo ? elo[1] : null,
+            },
+        ],
+        extra: { invalid, input_issues: [], completed_games: games },
+        sprt,
+    };
+};
+
+const sprtOf = (
+    llr: number,
+    pairs: number,
+    decision: string,
+    nelo: [number, number],
+    stopped?: { decision: string; pairs: number; llr: number },
+): NonNullable<SelfplayAnalysis["sprt"]> => ({
+    base: "base-1536",
+    test: "new-1536-sb600",
+    pairs,
+    llr,
+    lower: -2.94,
+    upper: 2.94,
+    decision,
+    nelo: { value: nelo[0], ci95: nelo[1] },
+    penta: { ll: 12, dl: 41, dd: 120, wl: 58, wd: 22, ww: 0 },
+    stopped_at: stopped,
+});
+
+const matchJob = (
+    id: string,
+    seed: Partial<JobSeed>,
+    summary: FakeJob["matchSummary"],
+): FakeJob => ({
+    ...job({
+        id,
+        title: "new-1536-sb600 対 base-1536 (12/16 13:02)",
+        tool: "tournament",
+        state: "running",
+        created: at(16, 13, 2),
+        values: matchValues,
+        artifacts: [{ role: "game_records", path: TOURNAMENT_DIR, complete: false }],
+        stdout: tournamentLog,
+        ...seed,
+    }),
+    matchSummary: summary,
+});
+
+const sprtValues: ToolValues = {
+    ...matchValues,
+    sprt: true,
+    sprt_test_label: "new-1536-sb600",
+    sprt_base_label: "base-1536",
+    games: "2000",
+};
+
+const matchJobs: FakeJob[] = [
+    matchJob(
+        "match-running",
+        {
+            progress: {
+                completed: 120,
+                total: 400,
+                skipped: 0,
+                unit: "games",
+                rate: 0.05,
+                eta_secs: 5580,
+            },
+            phase: { id: "play", label: "対局", index: 1, count: 1 },
+        },
+        {
+            analysis: analysis([52, 41, 27], [32.1, 58.4], undefined, true),
+            partial: true,
+            error: null,
+        },
+    ),
+    matchJob(
+        "match-waiting",
+        {
+            progress: {
+                completed: 0,
+                total: 400,
+                skipped: 0,
+                unit: "games",
+                rate: null,
+                eta_secs: null,
+            },
+            phase: { id: "play", label: "対局", index: 1, count: 1 },
+            stdout: "",
+        },
+        { analysis: null, partial: true, error: null },
+    ),
+    matchJob(
+        "match-completed",
+        {
+            state: "finished",
+            outcome: "completed",
+            progress: {
+                completed: 400,
+                total: 400,
+                skipped: 0,
+                unit: "games",
+                rate: null,
+                eta_secs: null,
+            },
+            finished: at(16, 15, 20),
+            artifacts: [{ role: "game_records", path: TOURNAMENT_DIR, complete: true }],
+        },
+        { analysis: analysis([171, 139, 90], [27.9, 31.2]), partial: false, error: null },
+    ),
+    matchJob(
+        "match-sprt",
+        {
+            state: "finished",
+            outcome: "completed",
+            values: sprtValues,
+            progress: {
+                completed: 2044,
+                total: 4000,
+                skipped: 0,
+                unit: "games",
+                rate: null,
+                eta_secs: null,
+            },
+            metrics: { sprt_llr: 2.89, sprt_llr_lower: -2.94, sprt_llr_upper: 2.94 },
+            finished: at(16, 19, 41),
+            artifacts: [{ role: "game_records", path: TOURNAMENT_DIR, complete: true }],
+        },
+        {
+            analysis: analysis(
+                [803, 668, 573],
+                [23.0, 13.6],
+                sprtOf(2.889, 1022, "running", [37.02, 15.06], {
+                    decision: "accept_h1",
+                    pairs: 1014,
+                    llr: 2.95,
+                }),
+            ),
+            partial: false,
+            error: null,
+        },
+    ),
+    matchJob(
+        "match-stopped",
+        {
+            state: "finished",
+            outcome: "stopped",
+            values: sprtValues,
+            progress: {
+                completed: 86,
+                total: 4000,
+                skipped: 0,
+                unit: "games",
+                rate: 0.4,
+                eta_secs: null,
+            },
+            finished: at(16, 13, 46),
+        },
+        {
+            analysis: analysis(
+                [36, 31, 19],
+                [20.2, 66.0],
+                sprtOf(0.21, 43, "invalid", [18.4, 61.0]),
+                true,
+            ),
+            partial: true,
+            error: null,
+        },
+    ),
+];
+
+const matchScene = (
+    values: ToolValues,
+    extra: Partial<PreviewScene> = {},
+    fake: PreviewScene["fake"] = {},
+): PreviewScene => ({
+    view: { mode: "tool-form", toolId: "bundled:tournament", values },
+    fake: {
+        jobs: [completed],
+        files: {
+            "/data/shogi/startpos/balanced-24ply.sfen": { bytes: 180_000, records: null },
+            "/data/shogi/runs/tournament/20261213-base-vs-base": { bytes: 0, records: null },
+        },
+        ...fake,
+    },
+    ...extra,
+});
+
+const matchResultScene = (jobId: string): PreviewScene => ({
+    view: { mode: "tool-job", jobId },
+    fake: { jobs: matchJobs },
+});
 
 const jobScene = (jobId: string): PreviewScene => ({
     view: { mode: "tool-job", jobId },
@@ -518,8 +793,48 @@ export const PREVIEW_SCENES: Record<string, PreviewScene> = {
         },
         fake: { jobs: [completed], files, adjustValidation: withEstimates },
     },
+    "match-default": matchScene({}),
+    "match-no-nnue": matchScene({}, { nnues: [] }),
+    "match-three": matchScene({
+        engines: ["engine:bundled", "engine:bundled", "engine:reg-suisho"],
+        engine_labels: ["new-1536-sb600", "base-1536", "Suisho5"],
+        engine_usi_options: [
+            `0:EvalFile=${nnuePath("5f0c2a9e-new")}`,
+            `1:EvalFile=${nnuePath("8b1d77c4-base")}`,
+        ],
+        base_label: "base-1536",
+        byoyomi: "1000",
+        games: "100",
+        concurrency: "8",
+        startpos_file: "/data/shogi/startpos/balanced-24ply.sfen",
+        out_dir: TOURNAMENT_DIR,
+    }),
+    "match-external": matchScene({
+        engines: ["engine:bundled", "engine:reg-suisho"],
+        engine_labels: ["new-1536-sb600", "Suisho5"],
+        engine_usi_options: [`0:EvalFile=${nnuePath("5f0c2a9e-new")}`],
+        btime: "60000",
+        binc: "1000",
+        out_dir: TOURNAMENT_DIR,
+    }),
+    "match-sprt": matchScene(sprtValues),
+    "match-error": matchScene({
+        ...matchValues,
+        startpos_file: "/data/shogi/startpos/missing.sfen",
+    }),
+    "match-unsupported": matchScene({ ...matchValues, engine_nodes: ["0:500000"] }),
+    "job-match-running": matchResultScene("match-running"),
+    "job-match-waiting": matchResultScene("match-waiting"),
+    "job-match-completed": matchResultScene("match-completed"),
+    "job-match-sprt": matchResultScene("match-sprt"),
+    "job-match-stopped": matchResultScene("match-stopped"),
     "form-tournament": {
-        view: { mode: "tool-form", toolId: "bundled:tournament", values: tournamentValues },
+        view: {
+            mode: "tool-form",
+            toolId: "bundled:tournament",
+            values: tournamentValues,
+            screen: "generic",
+        },
         fake: { jobs: homeJobs, files },
     },
     "form-gensfen": {

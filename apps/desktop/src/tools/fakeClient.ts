@@ -6,6 +6,7 @@ import type {
     JobDetail,
     JobSummary,
     LogStream,
+    MatchSummary,
     PlanOutput,
     ToolDescription,
     ToolSummary,
@@ -23,6 +24,8 @@ export interface FakeJob {
     speed: number;
     /** ログの古い分が回されて読めない、という応答を返す。 */
     logRotated?: boolean;
+    /** 対局評価の集計として返す値 (実物の analyze_selfplay の出力の代わり)。 */
+    matchSummary?: MatchSummary;
 }
 
 export interface FakeFile {
@@ -152,6 +155,7 @@ function fakeValidate(
             }
             switch (arg.ui.role) {
                 case "input_file":
+                case "startpos_file":
                 case "input_path":
                 case "input_list":
                 case "input_dir": {
@@ -182,10 +186,11 @@ function fakeValidate(
                                   ? "dir"
                                   : "prefix",
                         exists: item in files,
-                        on_existing:
-                            description.capabilities.resume.mode === "none"
-                                ? "overwrite"
-                                : "resume",
+                        on_existing: arg.ui.dangers.includes("overwrites_output")
+                            ? "overwrite"
+                            : description.capabilities.resume.mode === "none"
+                              ? "refuse"
+                              : "resume",
                     });
                     break;
                 case "temp_dir":
@@ -210,7 +215,10 @@ function fakeValidate(
                 outputs,
                 temp_dirs: tempDirs,
                 estimated_memory_bytes: null,
-                estimated_output_bytes: inputBytes > 0 ? inputBytes : null,
+                estimated_output_bytes:
+                    inputBytes > 0 && outputs.some((output) => output.kind === "file")
+                        ? inputBytes
+                        : null,
                 estimated_temp_bytes: null,
             },
         },
@@ -474,6 +482,13 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
                 { id: "bundled", display_name: "rshogi", available: true },
                 { id: "reg-suisho", display_name: "Suisho5", available: true },
             ];
+        },
+        async tools_match_summary({ jobId }) {
+            record("tools_match_summary", { jobId });
+            failIfAsked("tools_match_summary");
+            return clone(
+                requireJob(jobId).matchSummary ?? { analysis: null, partial: true, error: null },
+            );
         },
         async tools_settings_get() {
             return clone(settings);

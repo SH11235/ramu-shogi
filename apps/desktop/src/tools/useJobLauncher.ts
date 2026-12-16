@@ -1,0 +1,130 @@
+import { t } from "@shogi/i18n";
+import { useEffect, useRef, useState } from "react";
+import { useToolsRuntime } from "./client";
+import { errorCode, errorDetail } from "./format";
+import {
+    type ConfirmTargets,
+    confirmTargets,
+    needsConfirm,
+    type RunBlock,
+    runBlock,
+} from "./preflight";
+import { acquireStart } from "./startGate";
+import type { ToolArg, ToolValues } from "./types";
+import { useValidation, type ValidationState } from "./useValidation";
+
+export interface JobLauncher {
+    validation: ValidationState;
+    /** 「実行する」を押せない理由。押せるなら null。 */
+    block: RunBlock | null;
+    startError: string | null;
+    /** 「実行する」の後にもう 1 回確かめている対象。確かめていなければ null。 */
+    confirming: ConfirmTargets | null;
+    requestRun(): void;
+    confirmRun(): void;
+    cancelConfirm(): void;
+}
+
+/**
+ * 設定の画面の「実行する」。今の入力に対する検証が通っているときだけ起動し、
+ * 確かめた入力と送る入力が同じであることを、確認を出すときと送る直前の両方で見る。
+ */
+export function useJobLauncher(options: {
+    toolId: string;
+    values: ToolValues;
+    /** 引数定義を読み終えて、検証を呼べるか。 */
+    enabled: boolean;
+    args: readonly ToolArg[];
+    pristine: boolean;
+    /** 検証の外で見つけた、実行を止める問題があるか。 */
+    blocked: boolean;
+    title: string;
+    nnueIds: readonly string[];
+    parentJobId: string | null;
+    onStarted: (jobId: string) => void;
+}): JobLauncher {
+    const { client } = useToolsRuntime();
+    const { toolId, values } = options;
+    const validation = useValidation(toolId, values, options.enabled);
+    const [starting, setStarting] = useState(false);
+    const [startError, setStartError] = useState<string | null>(null);
+    const [confirm, setConfirm] = useState<{ key: string; targets: ConfirmTargets } | null>(null);
+    const mounted = useRef(false);
+    useEffect(() => {
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+        };
+    }, []);
+
+    const block = runBlock({
+        validation,
+        pristine: options.pristine,
+        restoreBlocked: options.blocked,
+        starting,
+    });
+
+    const start = (confirmedOverwrites: string[], key: string) => {
+        if (block !== null || key !== validation.key) return;
+        const release = acquireStart(client);
+        if (!release) {
+            setStartError(t("desktop.toolsPreflight.startPendingMessage"));
+            return;
+        }
+        setStarting(true);
+        setStartError(null);
+        client
+            .tools_job_start({
+                toolId,
+                values,
+                title: options.title,
+                confirmedOverwrites,
+                uses: { nnueIds: [...options.nnueIds] },
+                parentJobId: options.parentJobId,
+            })
+            .then(
+                (started) => {
+                    release();
+                    // 開き直した画面を、前の画面が出した要求の応答で勝手に移さない。
+                    if (mounted.current) options.onStarted(started.job_id);
+                },
+                (error: unknown) => {
+                    release();
+                    if (!mounted.current) return;
+                    setStartError(
+                        errorCode(error) === "overwriteNotConfirmed"
+                            ? t("desktop.toolsPreflight.overwriteChangedMessage")
+                            : t("desktop.toolsPreflight.startError", {
+                                  detail: errorDetail(error),
+                              }),
+                    );
+                    setStarting(false);
+                    setConfirm(null);
+                    // 検証の後に出力ができた、などで断られたときに、今の状態で確認を作り直す。
+                    validation.revalidate();
+                },
+            );
+    };
+
+    const confirming = confirm !== null && confirm.key === validation.key ? confirm : null;
+    return {
+        validation,
+        block,
+        startError,
+        confirming: confirming?.targets ?? null,
+        requestRun: () => {
+            if (block !== null) return;
+            const targets = confirmTargets(
+                validation.response?.validation.plan ?? null,
+                values,
+                options.args,
+            );
+            if (needsConfirm(targets)) setConfirm({ key: validation.key, targets });
+            else start([], validation.key);
+        },
+        confirmRun: () => {
+            if (confirming) start(confirming.targets.paths, confirming.key);
+        },
+        cancelConfirm: () => setConfirm(null),
+    };
+}

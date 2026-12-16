@@ -33,8 +33,6 @@ interface ToolFormProps {
     engines: readonly EngineChoice[];
     /** 節の並びの先頭に置く、そのツールに固有の節。 */
     leading?: ReactNode;
-    /** 「詳細」のほかに出さない引数 (専用の画面が自分の部品で扱うもの)。 */
-    omit?: ReadonlySet<string>;
     /** `changedId` は、利用者が今さわった引数。 */
     onDraftChange: (draft: FormDraft, changedId: string) => void;
 }
@@ -72,14 +70,13 @@ export function ToolForm({
     restoreIssues,
     engines,
     leading,
-    omit,
     onDraftChange,
 }: ToolFormProps): ReactElement {
     const [modifiedOnly, setModifiedOnly] = useState(false);
     const [advancedOpen, setAdvancedOpen] = useState(false);
     const switchId = useId();
     const advancedId = useId();
-    const listed = omit ? args.filter((arg) => !omit.has(arg.id)) : args;
+    const listed = args;
     const sections = formSections(listed);
     const byId = new Map(args.map((arg) => [arg.id, arg]));
     const modified = modifiedCount(values, listed);

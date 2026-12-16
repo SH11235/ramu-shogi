@@ -1,5 +1,6 @@
 import { type ReactElement, useState } from "react";
 import { JobDetailView, type ToolFormRequest } from "./JobDetailView";
+import { MatchFormView } from "./MatchFormView";
 import { ToolFormView } from "./ToolFormView";
 import { ToolsHomeView } from "./ToolsHomeView";
 import { ToolsSettingsDialog } from "./ToolsSettingsDialog";
@@ -18,6 +19,15 @@ interface ToolsAreaProps {
     onBackToLocal: () => void;
     /** 最初からツールの設定を開いておく (見本の描画用)。 */
     initialSettingsOpen?: boolean;
+}
+
+/** 対局評価は、続きからでも汎用のフォームの指定でもなければ、専用の画面で開く。 */
+function usesMatchScreen(request: ToolFormRequest): boolean {
+    return (
+        request.toolId.replace(/^[a-z]+:/, "") === "tournament" &&
+        request.screen !== "generic" &&
+        !request.resume
+    );
 }
 
 /** ツールの 3 つの画面 (入口と一覧・設定・ジョブの詳細) の切り替え。 */
@@ -47,6 +57,24 @@ export function ToolsArea({
                 />
             );
         case "tool-form":
+            if (usesMatchScreen(view.request)) {
+                return (
+                    <MatchFormView
+                        request={view.request}
+                        onBack={backToTools}
+                        onStarted={(jobId) => {
+                            overview.refresh();
+                            onNavigate({ mode: "tool-job", jobId });
+                        }}
+                        onOpenGeneric={(values) =>
+                            onNavigate({
+                                mode: "tool-form",
+                                request: { ...view.request, values, screen: "generic" },
+                            })
+                        }
+                    />
+                );
+            }
             return (
                 <ToolFormView
                     request={view.request}
@@ -65,7 +93,7 @@ export function ToolsArea({
                         toolList={toolList}
                         onBackToLocal={onBackToLocal}
                         onOpenSettings={() => setSettingsOpen(true)}
-                        onOpenTool={(tool) =>
+                        onOpenTool={(tool, screen) =>
                             onNavigate({
                                 mode: "tool-form",
                                 request: {
@@ -74,6 +102,7 @@ export function ToolsArea({
                                     title: null,
                                     parentJobId: null,
                                     resume: false,
+                                    screen,
                                 },
                             })
                         }

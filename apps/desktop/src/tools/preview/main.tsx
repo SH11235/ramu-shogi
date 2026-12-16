@@ -7,7 +7,14 @@ import { createFakeToolsClient } from "../fakeClient";
 import { ToolsArea, type ToolsView } from "../ToolsArea";
 import { ToolsCloseGuard } from "../ToolsCloseGuard";
 import { useToolsOverview } from "../useToolsOverview";
-import { PREVIEW_DESCRIPTIONS, PREVIEW_NOW, PREVIEW_SCENES, type PreviewScene } from "./scenes";
+import {
+    PREVIEW_DESCRIPTIONS,
+    PREVIEW_ENGINE_OPTIONS,
+    PREVIEW_NNUES,
+    PREVIEW_NOW,
+    PREVIEW_SCENES,
+    type PreviewScene,
+} from "./scenes";
 
 // 開発用の入口。偽物の ToolsClient で画面を描く (`?scene=job-running&lang=en`)。製品の入口からは読まない。
 const params = new URLSearchParams(window.location.search);
@@ -28,6 +35,12 @@ const runtime: ToolsRuntime = {
             request.kind === "open_dir"
                 ? "/data/shogi/teachers/picked"
                 : "/data/shogi/teachers/picked/picked.psv",
+        listNnues: async () => scene.nnues ?? PREVIEW_NNUES,
+        engineOptions: async (engineId) => {
+            const saved = PREVIEW_ENGINE_OPTIONS[engineId];
+            if (!saved) throw new Error(`engine is not registered: ${engineId}`);
+            return saved;
+        },
         notify: () => {},
     },
     now: () => PREVIEW_NOW,
@@ -51,6 +64,7 @@ function initialView(view: PreviewScene["view"]): ToolsView {
             title: null,
             parentJobId: null,
             resume: false,
+            screen: view.screen,
         },
     };
 }
