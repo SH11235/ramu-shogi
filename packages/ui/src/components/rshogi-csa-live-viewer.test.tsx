@@ -6,7 +6,7 @@ import type {
     RshogiTimeControl,
 } from "@shogi/match-client";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { Profiler, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     appendMoveEval,
@@ -343,6 +343,58 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
         });
         expect(savedRecordShown()).toBe(false);
         expect(screen.queryByText("開始待ち")).toBeNull();
+    });
+
+    it("開始待ちは時計で再描画せず、対局が始まれば更新し、終局で止める", async () => {
+        vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+        const onRender = vi.fn();
+        const fetchOverride = createStaticGameNotFoundFetch();
+        const { unmount } = render(
+            <Profiler id="live-viewer" onRender={onRender}>
+                <RshogiCsaLiveViewer
+                    gameId="game-1"
+                    engineOptions={[]}
+                    manifestUrl="/nnue/manifest.json"
+                    apiBaseUrl="https://example.com/api/v1"
+                    fetchOverride={fetchOverride}
+                />
+            </Profiler>,
+        );
+        try {
+            const ws = MockWebSocket.instances[0];
+            await act(async () => {
+                ws.fireOpen();
+                ws.fireLines(["##[MONITOR2] BEGIN game-1", "##[MONITOR2] END"]);
+            });
+            expect(screen.getByText("開始待ち")).toBeTruthy();
+            onRender.mockClear();
+
+            act(() => vi.advanceTimersByTime(500));
+            act(() => vi.advanceTimersByTime(500));
+            expect(onRender).not.toHaveBeenCalled();
+
+            act(() => ws.fireLines(buildTimedLiveSnapshot()));
+            const scoreboard = within(screen.getByRole("region", { name: "対局スコアボード" }));
+            expect(scoreboard.getAllByText("10:00")).toHaveLength(2);
+            act(() => vi.advanceTimersByTime(1000));
+            expect(scoreboard.getByText("09:59")).toBeTruthy();
+            expect(scoreboard.getByText("10:00")).toBeTruthy();
+
+            act(() => ws.fireLines(["+7776FU,T2"]));
+            expect(scoreboard.getByText("09:58")).toBeTruthy();
+            expect(scoreboard.getByText("10:00")).toBeTruthy();
+            act(() => vi.advanceTimersByTime(1000));
+            expect(scoreboard.getByText("09:58")).toBeTruthy();
+            expect(scoreboard.getByText("09:59")).toBeTruthy();
+
+            act(() => ws.fireLines(["#RESIGN"]));
+            onRender.mockClear();
+            act(() => vi.advanceTimersByTime(1000));
+            expect(onRender).not.toHaveBeenCalled();
+        } finally {
+            unmount();
+            vi.useRealTimers();
+        }
     });
 
     it("対局が始まっていない部屋で、保存済み棋譜も無ければ、LIVE ではなく開始待ちと出す", async () => {

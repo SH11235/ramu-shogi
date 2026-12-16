@@ -1313,16 +1313,16 @@ function LiveViewerSession({
             state.connectionState !== "closed",
     );
 
-    // clock countdown 用の 1Hz tick。終局後・clock 未取得時は止めて無駄な再描画を抑える。
+    // 時計を表示しない開始待ちと、終局後・時計の未取得時は補間の再描画を止める。
     useEffect(() => {
-        if (state.result || !state.clocks) return;
+        if (waitingForStart || state.result || !state.clocks) return;
         const id = setInterval(() => {
             setTickMs(Date.now());
         }, 500);
         return () => {
             clearInterval(id);
         };
-    }, [state.result, state.clocks]);
+    }, [waitingForStart, state.result, state.clocks]);
 
     const elapsedSinceAnchor =
         state.clockAnchorAtMs !== null ? Math.max(0, tickMs - state.clockAnchorAtMs) : 0;
