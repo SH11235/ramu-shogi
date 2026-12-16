@@ -23,7 +23,7 @@ interface NnueFvScaleInputDialogProps {
     initialLayerStacks?: LayerStacksConfig;
     editing?: boolean;
     requireLayerStacks?: boolean;
-    lockDismissWhileSaving?: boolean;
+    retainDraftWhileSaving?: boolean;
     /** 確定時のコールバック */
     onConfirm: (
         fvScale: number,
@@ -46,7 +46,7 @@ export function NnueFvScaleInputDialog({
     initialLayerStacks,
     editing = false,
     requireLayerStacks = false,
-    lockDismissWhileSaving = false,
+    retainDraftWhileSaving = false,
     onConfirm,
     onCancel,
 }: NnueFvScaleInputDialogProps): ReactElement {
@@ -56,8 +56,8 @@ export function NnueFvScaleInputDialog({
     const [uploading, setUploading] = useState(false);
     const confirmPending = useRef(false);
     const [saving, setSaving] = useState(false);
-    const dismissLocked = lockDismissWhileSaving && saving;
-    const DraftFields = lockDismissWhileSaving ? "fieldset" : "div";
+    const draftBusy = retainDraftWhileSaving && saving;
+    const DraftFields = retainDraftWhileSaving ? "fieldset" : "div";
     const [error, setError] = useState<string | null>(null);
 
     // 表示名入力（マウント時にファイル名から自動生成）
@@ -138,10 +138,8 @@ export function NnueFvScaleInputDialog({
         <AlertDialog defaultOpen>
             <AlertDialogContent
                 className="max-h-[calc(100dvh-32px)] overflow-y-auto"
-                onEscapeKeyDown={(event) => {
-                    if (lockDismissWhileSaving && confirmPending.current) event.preventDefault();
-                    else onCancel();
-                }}
+                aria-busy={draftBusy || undefined}
+                onEscapeKeyDown={onCancel}
             >
                 <AlertDialogHeader>
                     <AlertDialogTitle>
@@ -154,9 +152,9 @@ export function NnueFvScaleInputDialog({
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <DraftFields
-                    disabled={lockDismissWhileSaving ? dismissLocked : undefined}
+                    disabled={retainDraftWhileSaving ? draftBusy : undefined}
                     className={
-                        lockDismissWhileSaving
+                        retainDraftWhileSaving
                             ? "flex min-w-0 flex-col gap-4 py-2"
                             : "flex flex-col gap-4 py-2"
                     }
@@ -209,7 +207,7 @@ export function NnueFvScaleInputDialog({
                     />
                     {error && (
                         <p
-                            role={lockDismissWhileSaving ? "alert" : undefined}
+                            role={retainDraftWhileSaving ? "alert" : undefined}
                             className="text-xs text-destructive"
                         >
                             {error}
@@ -217,15 +215,8 @@ export function NnueFvScaleInputDialog({
                     )}
                 </DraftFields>
                 <AlertDialogFooter>
-                    <AlertDialogCancel
-                        disabled={dismissLocked}
-                        onClick={(event) => {
-                            if (lockDismissWhileSaving && confirmPending.current)
-                                event.preventDefault();
-                            else onCancel();
-                        }}
-                    >
-                        {t("common.dismissButton")}
+                    <AlertDialogCancel onClick={onCancel}>
+                        {t(draftBusy ? "common.closeButton" : "common.dismissButton")}
                     </AlertDialogCancel>
                     <AlertDialogAction
                         onClick={(event) => {

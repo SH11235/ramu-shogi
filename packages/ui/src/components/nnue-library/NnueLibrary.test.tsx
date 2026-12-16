@@ -174,13 +174,13 @@ describe("NnueLibrary: ファイルから追加", () => {
             "disabled",
             true,
         );
-        expect(within(dialog).getByRole("button", { name: "キャンセル" })).toHaveProperty(
+        expect(within(dialog).getByRole("button", { name: "閉じる" })).toHaveProperty(
             "disabled",
-            true,
+            false,
         );
+        expect(dialog.getAttribute("aria-busy")).toBe("true");
         expect(dialog.querySelector("fieldset")).toHaveProperty("disabled", true);
         fireEvent.keyDown(within(dialog).getByRole("spinbutton"), { key: "Enter" });
-        fireEvent.keyDown(dialog, { key: "Escape" });
         expect(storage.importFromFile).toHaveBeenCalledTimes(1);
         expect(screen.getByRole("alertdialog")).toBe(dialog);
         await act(async () => rejectSave(failure));

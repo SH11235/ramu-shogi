@@ -299,7 +299,7 @@ export function NnueLibrary({
         layerStacks?: LayerStacksConfig,
     ) => {
         const target = pendingAdd;
-        if (!target) return;
+        if (!target || (target.kind === "file" && isBusy)) return;
         if (target.kind !== "file") setPendingAdd(null);
         setBusyId("adding");
         try {
@@ -739,7 +739,7 @@ export function NnueLibrary({
                 accept=".nnue,.bin"
                 onChange={(event) => {
                     const file = event.target.files?.[0];
-                    if (file) acceptFile(file);
+                    if (file && !isBusy) acceptFile(file);
                     event.target.value = "";
                 }}
             />
@@ -747,9 +747,11 @@ export function NnueLibrary({
             {pendingAdd && (
                 <NnueFvScaleInputDialog
                     fileName={fileNameOf(pendingAdd)}
-                    lockDismissWhileSaving={pendingAdd.kind === "file"}
+                    retainDraftWhileSaving={pendingAdd.kind === "file"}
                     onConfirm={confirmAdd}
-                    onCancel={() => setPendingAdd(null)}
+                    onCancel={() =>
+                        setPendingAdd((current) => (current === pendingAdd ? null : current))
+                    }
                 />
             )}
             {editingMeta && (
