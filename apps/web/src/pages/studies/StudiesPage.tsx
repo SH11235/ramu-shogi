@@ -32,16 +32,13 @@ import {
     type StudyImportOperation,
     StudyStartFromHirateButton,
 } from "@shogi/ui/components/study-workspace/StudyImportForm";
-import {
-    studyApiErrorText,
-    studyErrorText,
-} from "@shogi/ui/components/study-workspace/studyErrorText";
+import { studyApiErrorText, studyErrorText } from "@shogi/ui/study/errors";
 import {
     studyListOriginLabel,
     studyOpeningLabel,
     studyPlayersLabel,
     studyTitleRepeatsPlayers,
-} from "@shogi/ui/components/study-workspace/studyView";
+} from "@shogi/ui/study/view";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";

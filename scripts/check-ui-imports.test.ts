@@ -117,3 +117,46 @@ test("public primitive paths resolve to the original leaf modules in both app bu
         assert.equal(scan(file, `import "${formerId}";`).external.length, 1);
     }
 });
+
+test("published study paths preserve the existing leaf module and reject private siblings", () => {
+    const { exports } = JSON.parse(
+        readFileSync(new URL("../packages/ui/package.json", import.meta.url), "utf8"),
+    );
+    const leaves = {
+        entry: "studyEntry",
+        errors: "studyErrorText",
+        import: "studyImport",
+        view: "studyView",
+    };
+    assert.deepEqual(
+        Object.keys(exports)
+            .filter((key) => key.startsWith("./study/"))
+            .sort(),
+        Object.keys(leaves)
+            .map((key) => `./study/${key}`)
+            .sort(),
+    );
+    const resolveAlias = (specifier: string) => {
+        const alias = workspaceAliases.find(({ find }) => find.test(specifier));
+        assert.ok(alias, specifier);
+        return specifier.replace(alias.find, alias.replacement);
+    };
+    for (const [key, name] of Object.entries(leaves)) {
+        const published = `@shogi/ui/study/${key}`;
+        const original = `@shogi/ui/components/study-workspace/${name}`;
+        const built = `./dist/components/study-workspace/${name}`;
+        assert.deepEqual(exports[`./study/${key}`], {
+            types: `${built}.d.ts`,
+            import: `${built}.js`,
+            require: `${built}.js`,
+            default: `${built}.js`,
+        });
+        assert.equal(
+            realpathSync(resolveAlias(published)),
+            realpathSync(`${resolveAlias(original)}.ts`),
+        );
+        assert.equal(scan(file, `import "${published}";`).public, 1);
+        assert.equal(scan(file, `import "${original}";`).external.length, 1);
+    }
+    assert.equal(scan(file, 'import "@shogi/ui/study/studyPersistence";').external.length, 1);
+});

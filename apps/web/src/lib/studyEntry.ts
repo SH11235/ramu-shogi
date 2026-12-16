@@ -22,7 +22,7 @@ import {
     openOrCreateStudy as openOrCreate,
     type StudyEntryDeps,
     type StudyImportDeps,
-} from "@shogi/ui/components/study-workspace/studyEntry";
+} from "@shogi/ui/study/entry";
 import type { USAGE_STUDY_SOURCES } from "../../worker/usage-events";
 import { dispatchAuthSessionSyncEvent } from "../hooks/useAuthSession";
 import { usageClient } from "../platform/usage";

@@ -20,8 +20,8 @@ import {
     canOpenGameRecordAsStudy,
     gameRecordStudyAnnotations,
     gameRecordStudyDetails,
-} from "@shogi/ui/components/study-workspace/studyEntry";
-import { isCsaPositionOnly } from "@shogi/ui/components/study-workspace/studyImport";
+} from "@shogi/ui/study/entry";
+import { isCsaPositionOnly } from "@shogi/ui/study/import";
 import { getRouteApi, useLocation } from "@tanstack/react-router";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";

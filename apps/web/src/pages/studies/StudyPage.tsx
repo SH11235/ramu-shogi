@@ -25,12 +25,8 @@ import {
     StudyWorkspace,
     useIsMobile,
 } from "@shogi/ui";
-import { gameRecordStudyEndingMeta } from "@shogi/ui/components/study-workspace/studyEntry";
-import {
-    describeStudyOpError,
-    studyApiErrorText,
-    studyErrorText,
-} from "@shogi/ui/components/study-workspace/studyErrorText";
+import { gameRecordStudyEndingMeta } from "@shogi/ui/study/entry";
+import { describeStudyOpError, studyApiErrorText, studyErrorText } from "@shogi/ui/study/errors";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import type { ReactElement, ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";

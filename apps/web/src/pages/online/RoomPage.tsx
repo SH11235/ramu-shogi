@@ -15,8 +15,8 @@ import {
     useRoomConnection,
 } from "@shogi/ui";
 import { isUnlimitedTimeControl } from "@shogi/ui/components/online-game-state";
-import { studyErrorText } from "@shogi/ui/components/study-workspace/studyErrorText";
 import { useClipboardCopy } from "@shogi/ui/hooks/useClipboardCopy";
+import { studyErrorText } from "@shogi/ui/study/errors";
 import { getRouteApi, Link, useNavigate, useParams } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";

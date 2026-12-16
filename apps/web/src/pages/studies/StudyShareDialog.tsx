@@ -11,7 +11,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@shogi/ui/components/dialog";
-import { studyApiErrorText } from "@shogi/ui/components/study-workspace/studyErrorText";
+import { studyApiErrorText } from "@shogi/ui/study/errors";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 

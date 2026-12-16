@@ -17,6 +17,14 @@
             "@shogi/ui/primitives/sheet": ["./packages/ui/src/components/sheet.tsx"],
             "@shogi/ui/primitives/spinner": ["./packages/ui/src/components/spinner.tsx"],
             "@shogi/ui/primitives/switch": ["./packages/ui/src/components/switch.tsx"],
+            "@shogi/ui/study/entry": ["./packages/ui/src/components/study-workspace/studyEntry.ts"],
+            "@shogi/ui/study/errors": [
+                "./packages/ui/src/components/study-workspace/studyErrorText.ts"
+            ],
+            "@shogi/ui/study/import": [
+                "./packages/ui/src/components/study-workspace/studyImport.ts"
+            ],
+            "@shogi/ui/study/view": ["./packages/ui/src/components/study-workspace/studyView.ts"],
             "@shogi/ui/*": ["./packages/ui/src/*"],
             "@shogi/engine-client": ["./packages/engine-client/src"],
             "@shogi/engine-wasm": ["./packages/engine-wasm/src"],
