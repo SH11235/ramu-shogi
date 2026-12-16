@@ -16,6 +16,7 @@ import type {
 } from "@shogi/ui";
 import {
     applyOptimisticStudyOps,
+    createStudyWriteProgress,
     downloadTextFile,
     NnueLibraryDialog,
     normalizeStoredStudyOpenView,
@@ -238,13 +239,11 @@ export default function StudyPage(): ReactElement {
     stateRef.current = state;
 
     // ノートごとの、こちらの編集の進み具合。
-    // - `seq`: 編集のたびに増える。保存層から読み直している間に編集があったかを見分ける。
-    // - `pending`: 保存層への書き込みを待っている数。
-    const writesRef = useRef(new Map<string, { seq: number; pending: number }>());
-    const writesOf = (id: string): { seq: number; pending: number } => {
+    const writesRef = useRef(new Map<string, ReturnType<typeof createStudyWriteProgress>>());
+    const writesOf = (id: string): ReturnType<typeof createStudyWriteProgress> => {
         let entry = writesRef.current.get(id);
         if (!entry) {
-            entry = { seq: 0, pending: 0 };
+            entry = createStudyWriteProgress();
             writesRef.current.set(id, entry);
         }
         return entry;
@@ -276,7 +275,7 @@ export default function StudyPage(): ReactElement {
             }
         }
         for (;;) {
-            const seq = writes.seq;
+            const revision = writes.revision;
             // 最新の内容を取り込めているかは、読む前に確かめる（取り込みが済んでいれば、これから
             // 読む内容はその結果を含む。読んだあとに確かめると、古い内容を最新と取り違えうる）。
             const fresh = sync.getPullState(targetId) !== "pending";
@@ -289,7 +288,7 @@ export default function StudyPage(): ReactElement {
             }
             if (isCancelled()) return true;
             // 読んでいる間に編集があった。いま読んだ内容は古いので、読み直す。
-            if (writes.seq !== seq) continue;
+            if (writes.revision !== revision) continue;
             if (!stored || stored.deleting) return false;
             if (stored.mergedInto !== null) {
                 void navigate({
@@ -337,7 +336,7 @@ export default function StudyPage(): ReactElement {
                 }
                 const metadata = await cached.meta;
                 if (isCancelled()) return true;
-                if (writes.seq !== seq) continue;
+                if (writes.revision !== revision) continue;
                 if (sync.getSession()?.userId === owner && !sync.isUnauthorized()) {
                     doc = { ...doc, meta: { ...doc.meta, ...metadata } };
                 }
@@ -613,8 +612,7 @@ export default function StudyPage(): ReactElement {
             return Promise.resolve(false);
         }
         const writes = writesOf(targetId);
-        writes.seq += 1;
-        writes.pending += 1;
+        writes.start();
         setState((previous) => {
             if (previous.status !== "ready" || previous.studyId !== targetId) return previous;
             return applyOptimisticStudyOps(previous, ops);
@@ -623,9 +621,8 @@ export default function StudyPage(): ReactElement {
         const flushDelayMs = leftStudyIdsRef.current.has(targetId) ? 0 : options?.syncDelayMs;
         return sync.applyOps(targetId, ops, { flushDelayMs }).then(
             (doc) => {
-                writes.pending -= 1;
                 // 待っている書き込みが無くなったら、保存層の内容に揃える。
-                if (writes.pending === 0) {
+                if (writes.settle()) {
                     setState((previous) =>
                         previous.status === "ready" && previous.studyId === targetId
                             ? { ...previous, doc }
@@ -635,7 +632,7 @@ export default function StudyPage(): ReactElement {
                 return true;
             },
             (error: unknown) => {
-                writes.pending -= 1;
+                writes.settle();
                 console.error("[study] 変更を保存できませんでした", error);
                 setNotice((previous) => ({
                     id: (previous?.id ?? 0) + 1,
@@ -643,7 +640,7 @@ export default function StudyPage(): ReactElement {
                     type: "error",
                 }));
                 // 画面に先に反映していた分を取り消す（保存されている内容に戻す）。
-                writes.seq += 1;
+                writes.invalidateReads();
                 void presentFromStore(targetId, "refresh", () => false);
                 return false;
             },

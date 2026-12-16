@@ -18,6 +18,7 @@ import type {
 } from "@shogi/ui";
 import {
     applyOptimisticStudyOps,
+    createStudyWriteProgress,
     NnueLibraryDialog,
     normalizeStoredStudyOpenView,
     resolveStudyOpenView,
@@ -109,9 +110,8 @@ function OpenStudyView({
         () => sync.getStatus(studyId),
     );
 
-    // こちらの編集の進み具合。`seq` は編集のたびに増え、保存層から読み直している間に編集が
-    // あったかを見分ける。`pending` は、保存層への書き込みを待っている数。
-    const writesRef = useRef({ seq: 0, pending: 0 });
+    // この画面で開いているノートの編集の進み具合。
+    const writesRef = useRef(createStudyWriteProgress());
 
     /**
      * 保存層の内容を画面に出す。読んでいる間にこちらで編集があったら、古い内容で上書きしない
@@ -135,7 +135,7 @@ function OpenStudyView({
             }
         }
         for (;;) {
-            const seq = writes.seq;
+            const revision = writes.revision;
             await sync.whenLocalWritesSettled();
             let stored: StoredStudy | null;
             try {
@@ -150,7 +150,7 @@ function OpenStudyView({
             }
             if (isCancelled()) return true;
             // 読んでいる間に編集があった。いま読んだ内容は古いので、読み直す。
-            if (writes.seq !== seq) continue;
+            if (writes.revision !== revision) continue;
             if (!stored || stored.deleting) return false;
             const { doc } = stored;
             setState((previous) => {
@@ -172,7 +172,7 @@ function OpenStudyView({
         let cancelled = false;
         const isCancelled = (): boolean => cancelled;
         setState({ status: "loading" });
-        writesRef.current = { seq: 0, pending: 0 };
+        writesRef.current = createStudyWriteProgress();
 
         const unsubscribe = sync.subscribeEvents((event) => {
             if (cancelled || !("studyId" in event) || event.studyId !== studyId) return;
@@ -218,17 +218,15 @@ function OpenStudyView({
      */
     const applyOps = (ops: StudyOp[], options?: StudyApplyOpsOptions): Promise<boolean> => {
         const writes = writesRef.current;
-        writes.seq += 1;
-        writes.pending += 1;
+        writes.start();
         setState((previous) => {
             if (previous.status !== "ready") return previous;
             return applyOptimisticStudyOps(previous, ops);
         });
         return sync.applyOps(studyId, ops, { flushDelayMs: options?.syncDelayMs }).then(
             (doc) => {
-                writes.pending -= 1;
                 // 待っている書き込みが無くなったら、保存層の内容に揃える。
-                if (writes.pending === 0) {
+                if (writes.settle()) {
                     setState((previous) =>
                         previous.status === "ready" ? { ...previous, doc } : previous,
                     );
@@ -236,7 +234,7 @@ function OpenStudyView({
                 return true;
             },
             (error: unknown) => {
-                writes.pending -= 1;
+                writes.settle();
                 console.error("[study] 変更を保存できませんでした", error);
                 setNotice((previous) => ({
                     id: (previous?.id ?? 0) + 1,
@@ -244,7 +242,7 @@ function OpenStudyView({
                     type: "error",
                 }));
                 // 画面に先に反映していた分を取り消す（保存されている内容に戻す）。
-                writes.seq += 1;
+                writes.invalidateReads();
                 void presentFromStore("refresh", () => false);
                 return false;
             },

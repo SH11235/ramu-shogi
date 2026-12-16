@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createTestStudy } from "./study-test-support";
-import { applyOptimisticStudyOps } from "./studyEditState";
+import { applyOptimisticStudyOps, createStudyWriteProgress } from "./studyEditState";
 
 describe("applyOptimisticStudyOps", () => {
     it("編集後の文書だけを差し替え、画面の状態を保つ", () => {
@@ -26,5 +26,50 @@ describe("applyOptimisticStudyOps", () => {
 
         expect(next).toBe(current);
         expect(current.doc.title).not.toBe("保存されない名前");
+    });
+});
+
+describe("createStudyWriteProgress", () => {
+    it("同じノートに2件を書き込むと、先に終わった1件だけでは保存済みの表示に戻さない", () => {
+        const writes = createStudyWriteProgress();
+        const before = writes.revision;
+        writes.start();
+        const duringFirst = writes.revision;
+        writes.start();
+
+        expect(duringFirst).not.toBe(before);
+        expect(writes.revision).not.toBe(duringFirst);
+        const afterBothStarted = writes.revision;
+        expect(writes.settle()).toBe(false);
+        expect(writes.revision).toBe(afterBothStarted);
+        expect(writes.settle()).toBe(true);
+        expect(writes.revision).toBe(afterBothStarted);
+    });
+
+    it("拒否は読み出しだけを無効にし、続く書き込みの完了を待つ", () => {
+        const writes = createStudyWriteProgress();
+        writes.start();
+        writes.start();
+        const oldRead = writes.revision;
+
+        expect(writes.settle()).toBe(false);
+        expect(writes.revision).toBe(oldRead);
+        writes.invalidateReads();
+        expect(writes.revision).not.toBe(oldRead);
+        expect(writes.settle()).toBe(true);
+    });
+
+    it("別ノートの世代と書き込み件数は影響を受けない", () => {
+        const a = createStudyWriteProgress();
+        const b = createStudyWriteProgress();
+        const bBefore = b.revision;
+        a.start();
+        a.start();
+        a.invalidateReads();
+        expect(a.settle()).toBe(false);
+        expect(b.revision).toBe(bBefore);
+        b.start();
+        expect(b.settle()).toBe(true);
+        expect(a.settle()).toBe(true);
     });
 });
