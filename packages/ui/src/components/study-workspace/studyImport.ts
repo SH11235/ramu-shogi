@@ -30,9 +30,9 @@ import {
     studyRootNodeId,
 } from "@shogi/app-core";
 import { type SimpleMessageId, t } from "@shogi/i18n";
+import { formatRejectedMove, parseToSquare } from "../../notation/moveDisplay";
 import { sidesWithoutKing, validateEditedPosition } from "../shogi-match/utils/boardUtils";
 import { csaParseErrorText } from "../shogi-match/utils/csaParseErrorText";
-import { formatRejectedMove, parseToSquare } from "../shogi-match/utils/kifFormat";
 import {
     KIF_SUMMARY,
     type KifMoveData,
