@@ -2,7 +2,7 @@ import {
     formatFileSize,
     type LayerStacksConfig,
     type NnueDownloadProgress,
-    type NnueError,
+    NnueError,
     type NnueMeta,
     type PresetConfig,
     type PresetWithStatus,
@@ -299,13 +299,14 @@ export function NnueLibrary({
         layerStacks?: LayerStacksConfig,
     ) => {
         const target = pendingAdd;
-        setPendingAdd(null);
-        if (!target) return;
+        if (!target || (target.kind === "file" && isBusy)) return;
+        if (target.kind !== "file") setPendingAdd(null);
         setBusyId("adding");
         try {
             let meta: NnueMeta | undefined;
             if (target.kind === "file") {
                 meta = await importFromFile(target.file, fvScale, displayName, layerStacks);
+                setPendingAdd((current) => (current === target ? null : current));
             } else if (target.kind === "path") {
                 meta = await importFromPath(target.path, fvScale, displayName, layerStacks);
             } else if (account) {
@@ -321,7 +322,15 @@ export function NnueLibrary({
             if (meta) {
                 setNotice(t("nnue.library.addedMessage", { name: meta.displayName }));
             }
-        } catch {
+        } catch (error) {
+            // ブラウザではファイルとメタデータを一緒に保存するため、失敗後も同じ入力で再試行できる。
+            if (target.kind === "file") {
+                throw new Error(
+                    error instanceof NnueError
+                        ? getNnueErrorMessage(error)
+                        : t("core.nnue.storageFailedError"),
+                );
+            }
             // 失敗の内容は useNnueStorage / account の error に出る
         } finally {
             setBusyId(null);
@@ -730,7 +739,7 @@ export function NnueLibrary({
                 accept=".nnue,.bin"
                 onChange={(event) => {
                     const file = event.target.files?.[0];
-                    if (file) acceptFile(file);
+                    if (file && !isBusy) acceptFile(file);
                     event.target.value = "";
                 }}
             />
@@ -738,8 +747,11 @@ export function NnueLibrary({
             {pendingAdd && (
                 <NnueFvScaleInputDialog
                     fileName={fileNameOf(pendingAdd)}
+                    retainDraftWhileSaving={pendingAdd.kind === "file"}
                     onConfirm={confirmAdd}
-                    onCancel={() => setPendingAdd(null)}
+                    onCancel={() =>
+                        setPendingAdd((current) => (current === pendingAdd ? null : current))
+                    }
                 />
             )}
             {editingMeta && (

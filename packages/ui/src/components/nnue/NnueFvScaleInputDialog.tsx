@@ -1,7 +1,7 @@
 import { type LayerStacksConfig, validateLayerStacks } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -23,6 +23,7 @@ interface NnueFvScaleInputDialogProps {
     initialLayerStacks?: LayerStacksConfig;
     editing?: boolean;
     requireLayerStacks?: boolean;
+    retainDraftWhileSaving?: boolean;
     /** 確定時のコールバック */
     onConfirm: (
         fvScale: number,
@@ -45,6 +46,7 @@ export function NnueFvScaleInputDialog({
     initialLayerStacks,
     editing = false,
     requireLayerStacks = false,
+    retainDraftWhileSaving = false,
     onConfirm,
     onCancel,
 }: NnueFvScaleInputDialogProps): ReactElement {
@@ -52,7 +54,10 @@ export function NnueFvScaleInputDialog({
     const [value, setValue] = useState(initialFvScale?.toString() ?? "");
     const [layerStacks, setLayerStacks] = useState(initialLayerStacks);
     const [uploading, setUploading] = useState(false);
+    const confirmPending = useRef(false);
     const [saving, setSaving] = useState(false);
+    const draftBusy = retainDraftWhileSaving && saving;
+    const DraftFields = retainDraftWhileSaving ? "fieldset" : "div";
     const [error, setError] = useState<string | null>(null);
 
     // 表示名入力（マウント時にファイル名から自動生成）
@@ -68,7 +73,7 @@ export function NnueFvScaleInputDialog({
     };
 
     const handleConfirm = async () => {
-        if (saving || uploading) return;
+        if (confirmPending.current || uploading) return;
         if (requireLayerStacks && !layerStacks) return;
         // 表示名のバリデーション
         const trimmedName = displayName.trim();
@@ -94,12 +99,14 @@ export function NnueFvScaleInputDialog({
             setError(getLayerStacksErrorMessage(error));
             return;
         }
+        confirmPending.current = true;
         setSaving(true);
         try {
             await onConfirm(num, trimmedName, layerStacks);
         } catch (error) {
             setError(getLayerStacksErrorMessage(error));
         } finally {
+            confirmPending.current = false;
             setSaving(false);
         }
     };
@@ -131,6 +138,7 @@ export function NnueFvScaleInputDialog({
         <AlertDialog defaultOpen>
             <AlertDialogContent
                 className="max-h-[calc(100dvh-32px)] overflow-y-auto"
+                aria-busy={draftBusy || undefined}
                 onEscapeKeyDown={onCancel}
             >
                 <AlertDialogHeader>
@@ -143,7 +151,14 @@ export function NnueFvScaleInputDialog({
                         {t("nnue.modelSettings.description", { fileName })}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
-                <div className="flex flex-col gap-4 py-2">
+                <DraftFields
+                    disabled={retainDraftWhileSaving ? draftBusy : undefined}
+                    className={
+                        retainDraftWhileSaving
+                            ? "flex min-w-0 flex-col gap-4 py-2"
+                            : "flex flex-col gap-4 py-2"
+                    }
+                >
                     {/* 表示名入力 */}
                     <div>
                         <label
@@ -190,11 +205,18 @@ export function NnueFvScaleInputDialog({
                         onChange={setLayerStacks}
                         onLoadingChange={setUploading}
                     />
-                    {error && <p className="text-xs text-destructive">{error}</p>}
-                </div>
+                    {error && (
+                        <p
+                            role={retainDraftWhileSaving ? "alert" : undefined}
+                            className="text-xs text-destructive"
+                        >
+                            {error}
+                        </p>
+                    )}
+                </DraftFields>
                 <AlertDialogFooter>
                     <AlertDialogCancel onClick={onCancel}>
-                        {t("common.dismissButton")}
+                        {t(draftBusy ? "common.closeButton" : "common.dismissButton")}
                     </AlertDialogCancel>
                     <AlertDialogAction
                         onClick={(event) => {
