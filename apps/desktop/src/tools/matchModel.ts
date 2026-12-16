@@ -100,8 +100,8 @@ const NNUE_OPTION_NAMES = new Set([
     "FV_SCALE",
 ]);
 
-/** tournament の引数で渡すので、USI オプションとして重ねて渡さない名前。 */
-const TOURNAMENT_MANAGED_OPTIONS = new Set(["Threads", "USI_Hash", "Hash"]);
+/** スレッド数と Hash をツールの引数で渡すツール (tournament・gensfen) で、USI オプションから外す名前。 */
+export const TOURNAMENT_MANAGED_OPTIONS = new Set(["Threads", "USI_Hash", "Hash"]);
 
 export interface SavedEngineOption {
     name: string;
@@ -159,7 +159,7 @@ export function isBundledEngine(engineId: string): boolean {
     return engineId === BUNDLED_ENGINE;
 }
 
-function isAbsolutePath(path: string): boolean {
+export function isAbsolutePath(path: string): boolean {
     return path.startsWith("/") || path.startsWith("\\\\") || /^[A-Za-z]:[\\/]/.test(path);
 }
 
@@ -207,10 +207,14 @@ export function nnueUsiOptions(
 }
 
 /** 登録済みの外部エンジンの保存済みオプションを `Name=Value` にする。相対パスはエンジンの場所を基準に直す。 */
-export function savedUsiOptions(saved: SavedEngineOptions): string[] | null {
+export function savedUsiOptions(
+    saved: SavedEngineOptions,
+    /** ツールの引数で渡すので、USI オプションとして重ねて渡さない名前。 */
+    managed: ReadonlySet<string> = TOURNAMENT_MANAGED_OPTIONS,
+): string[] | null {
     const options: string[] = [];
     for (const option of saved.options) {
-        if (TOURNAMENT_MANAGED_OPTIONS.has(option.name)) continue;
+        if (managed.has(option.name)) continue;
         let value = String(option.value);
         if (/[\n\r\0]/.test(value) || /[\n\r\0=]/.test(option.name)) return null;
         if (option.isPath && value !== "" && !isAbsolutePath(value)) {
@@ -447,7 +451,7 @@ function fromMilliseconds(text: string, unitMs: number): string | null {
 }
 
 /** `<dir>/<id>.nnue` の id。Desktop が管理する評価関数のパスは、この形で id を持つ。 */
-function nnueIdOfPath(path: string): string | null {
+export function nnueIdOfPath(path: string): string | null {
     return /([^\\/]+)\.nnue$/.exec(path)?.[1] ?? null;
 }
 
