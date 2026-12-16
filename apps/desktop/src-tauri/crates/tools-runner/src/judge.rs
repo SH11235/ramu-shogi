@@ -57,8 +57,8 @@ pub fn snapshot(job_dir: &Path, now: SystemTime) -> JobSnapshot {
     let status = read_json_value(&job_dir.join(STATUS_FILE));
     let read_result = || read_json::<JobResult>(&job_dir.join(RESULT_FILE));
     let mut result = read_result();
-    let state = if result.is_some() {
-        JobState::Finished
+    let state = if let Some(result) = &result {
+        finished_or_stuck(result, runner_state.as_ref())
     } else if runner_state.is_none()
         && request
             .as_ref()
@@ -77,8 +77,8 @@ pub fn snapshot(job_dir: &Path, now: SystemTime) -> JobSnapshot {
             LockProbe::Free => {
                 // runner は結果を書いてから lock を放すので、放された後に無ければ結果は書かれていない。
                 result = read_result();
-                if result.is_some() {
-                    JobState::Finished
+                if let Some(result) = &result {
+                    finished_or_stuck(result, runner_state.as_ref())
                 } else if tool_survives(runner_state.as_ref()) {
                     JobState::Orphaned
                 } else {
@@ -116,6 +116,19 @@ pub fn within_launch_grace(request: &Request, now: SystemTime, now_mono_ms: Opti
         .duration_since(created)
         .or_else(|_| created.duration_since(now));
     apart.is_ok_and(|apart| apart <= LAUNCH_GRACE)
+}
+
+/// 結果は書かれたが、強制停止でも消えなかったツールがまだ生きているなら「ツールだけ残っている」。
+/// 終わった扱いにすると、出力先と評価関数の保護が外れ、強制停止もやり直せない。
+fn finished_or_stuck(result: &JobResult, runner_state: Option<&RunnerState>) -> JobState {
+    let left_behind = runner_state
+        .and_then(|state| state.tool_pid)
+        .is_some_and(|pid| result.leftover_processes.contains(&pid));
+    if left_behind && tool_survives(runner_state) {
+        JobState::Orphaned
+    } else {
+        JobState::Finished
+    }
 }
 
 fn is_stopping(runner_state: Option<&RunnerState>, status: Option<&Value>) -> bool {

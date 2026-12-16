@@ -416,6 +416,7 @@ export type ToolsErrorCode =
     | "overwriteNotConfirmed"
     | "outputConflict"
     | "outputInAppData"
+    | "outputNotSpecified"
     | "nnueNotFound"
     | "runnerUnavailable"
     | "jobNotFound"

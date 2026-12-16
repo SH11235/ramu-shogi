@@ -415,9 +415,12 @@ fn killed_runner_leaves_neither_the_tool_nor_its_detached_child() {
         ],
     );
     let runner = job.start_runner(&[]);
-    let tool = tool_of(&job.wait_running());
+    let state = job.wait_running();
+    let tool = tool_of(&state);
     let child = job.child();
-    job.children[runner].kill().unwrap();
+    // Linux では、起動したプロセスは見張りの親で、ジョブを動かす本体はその子。本体を落とす。
+    let runner_start_id = process::start_id(state.runner_pid).unwrap();
+    assert!(process::kill_verified(state.runner_pid, &runner_start_id).unwrap());
     job.children[runner].wait().unwrap();
 
     // ツールと子孫を道連れにできる OS では中断、できない OS ではツールだけが残る。
@@ -432,6 +435,30 @@ fn killed_runner_leaves_neither_the_tool_nor_its_detached_child() {
     }
     assert_eq!(job.judged(), JobState::Interrupted);
     assert!(!job.path(RESULT_FILE).exists());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn job_goes_on_when_only_the_keeper_above_the_runner_is_killed() {
+    let mut job = Job::new("keeper-killed", &["--seconds=0.1", "--hold-file={hold}"]);
+    let runner = job.start_runner(&[]);
+    let state = job.wait_running();
+    assert_ne!(state.runner_pid, job.children[runner].id());
+    job.tracked.push((
+        state.runner_pid,
+        process::start_id(state.runner_pid).unwrap(),
+    ));
+    job.children[runner].kill().unwrap();
+    job.children[runner].wait().unwrap();
+    assert_eq!(
+        job.judged(),
+        JobState::Running,
+        "the runner still holds the lock"
+    );
+
+    job.release();
+    assert_eq!(job.wait_result().outcome, "completed");
+    job.final_state();
 }
 
 #[test]

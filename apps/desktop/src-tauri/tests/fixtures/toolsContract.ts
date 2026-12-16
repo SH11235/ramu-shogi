@@ -107,6 +107,7 @@ export const errorCodes = [
     "overwriteNotConfirmed",
     "outputConflict",
     "outputInAppData",
+    "outputNotSpecified",
     "nnueNotFound",
     "runnerUnavailable",
     "jobNotFound",

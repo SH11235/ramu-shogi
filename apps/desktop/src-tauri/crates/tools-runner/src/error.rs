@@ -18,6 +18,9 @@ pub enum ToolsErrorCode {
     OverwriteNotConfirmed,
     /// 動いているジョブと読み書きの先が重なる。`detail` はそのパス。
     OutputConflict,
+    /// 出力先が指定されておらず、ツールが作業ディレクトリから決めた場所に書こうとしている (検証のときと
+    /// 実行のときで別の場所になる)。`detail` はそのパス。
+    OutputNotSpecified,
     /// 出力先がアプリのデータ置き場の中にある。`detail` はそのパス。
     OutputInAppData,
     NnueNotFound,

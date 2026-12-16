@@ -132,6 +132,7 @@ mod tests {
             OverwriteNotConfirmed,
             OutputConflict,
             OutputInAppData,
+            OutputNotSpecified,
             NnueNotFound,
             RunnerUnavailable,
             JobNotFound,
@@ -155,6 +156,7 @@ mod tests {
                 | OverwriteNotConfirmed
                 | OutputConflict
                 | OutputInAppData
+                | OutputNotSpecified
                 | NnueNotFound
                 | RunnerUnavailable
                 | JobNotFound

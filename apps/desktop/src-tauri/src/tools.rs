@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ramu_tools_runner::api::{
     CloseRequested, EngineChoice, JobUpdated, MatchSummary, NnuePaths, OnClose, Platform,
@@ -37,6 +37,9 @@ const WATCH_INTERVAL: Duration = Duration::from_secs(1);
 /// 別のアプリの窓が起動したジョブを拾うために、全部のジョブを調べ直す間隔 (見張りの回数)。
 const RESCAN_EVERY: u32 = 30;
 const DEFAULT_LOG_BYTES: u64 = 64 * 1024;
+const CLOSING_HOLD: Duration = Duration::from_secs(10);
+/// 閉じる要求の処理の中で、停止の指示の順番を待つ上限 (窓の操作を止めないよう短くする)。
+const CLOSE_STOP_LOCK_WAIT: Duration = Duration::from_millis(250);
 
 /// アプリのプロセスが終わった後も runner とツールが続くことを、自動試験で確かめた OS だけ true にする。
 #[cfg(target_os = "linux")]
@@ -88,6 +91,8 @@ pub(crate) struct ToolsState {
     close_allowed: AtomicBool,
     /// 開始の途中 (検証中で、まだ記録が無い) のジョブの数。閉じる判断で、実行中と同じに数える。
     starting: AtomicUsize,
+    /// 閉じると決めた時刻。しばらくの間、新しいジョブの開始を断る。
+    closing_since: Mutex<Option<Instant>>,
 }
 
 /// 持っている間、開始の途中のジョブとして数えられる。
@@ -123,7 +128,14 @@ impl ToolsState {
             close_handler_ready: AtomicBool::new(false),
             close_allowed: AtomicBool::new(false),
             starting: AtomicUsize::new(0),
+            closing_since: Mutex::default(),
         }
+    }
+
+    /// 閉じると決めた直後か。閉じる操作がほかの理由で取りやめになっても、少し経てば開始できる。
+    fn is_closing(&self) -> bool {
+        self.close_allowed.load(Ordering::SeqCst)
+            || lock(&self.closing_since).is_some_and(|since| since.elapsed() < CLOSING_HOLD)
     }
 
     fn active_ids(&self) -> Vec<String> {
@@ -365,10 +377,15 @@ fn decide_close(
 }
 
 /// 全部に停止を頼み、頼めなかったジョブの id を返す。
-fn stop_all(host: &ToolsHost, job_ids: &[String], mode: StopMode) -> Vec<String> {
+fn stop_all(
+    host: &ToolsHost,
+    job_ids: &[String],
+    mode: StopMode,
+    lock_wait: Duration,
+) -> Vec<String> {
     job_ids
         .iter()
-        .filter(|job_id| host.stop_job(job_id, mode).is_err())
+        .filter(|job_id| host.stop_job_within(job_id, mode, lock_wait).is_err())
         .cloned()
         .collect()
 }
@@ -377,12 +394,17 @@ fn stop_all(host: &ToolsHost, job_ids: &[String], mode: StopMode) -> Vec<String>
 /// (呼んだ側は要求を止める)。
 fn intercept_close<R: Runtime>(app: &AppHandle<R>) -> bool {
     let state = app.state::<ToolsState>();
+    // 先に開始を止めてから数える (開始の側は、数えられてから閉じる途中かを見る)。逆の順だと、数え
+    // 終えた直後に始まったジョブを見落とす。開始の途中の数は、ジョブの一覧より先に読む: 一覧を読む
+    // 間に開始が終われば一覧に載り、終わらなければ数に残っている。
+    *lock(&state.closing_since) = Some(Instant::now());
+    let starting = state.starting.load(Ordering::SeqCst);
     let job_ids = state.stoppable_ids();
     let on_close = load_settings(app)
         .map(|settings| settings.on_close)
         .unwrap_or_default();
     let decision = decide_close(
-        job_ids.len() + state.starting.load(Ordering::SeqCst),
+        job_ids.len() + starting,
         state.close_allowed.load(Ordering::SeqCst),
         state.close_handler_ready.load(Ordering::SeqCst),
         on_close,
@@ -391,7 +413,12 @@ fn intercept_close<R: Runtime>(app: &AppHandle<R>) -> bool {
     match decision {
         CloseDecision::Close => false,
         CloseDecision::StopThenClose => {
-            stop_all(&state.host, &job_ids, StopMode::Graceful);
+            stop_all(
+                &state.host,
+                &job_ids,
+                StopMode::Graceful,
+                CLOSE_STOP_LOCK_WAIT,
+            );
             false
         }
         CloseDecision::Ask => {
@@ -402,11 +429,18 @@ fn intercept_close<R: Runtime>(app: &AppHandle<R>) -> bool {
             };
             // 画面に知らせられなければ確認を出す相手がいないので、画面が無いときと同じに扱う。
             if app.emit(CLOSE_REQUESTED_EVENT, payload).is_ok() {
+                // 閉じるのは利用者の答えを待ってからなので、その間の開始は止めない。
+                *lock(&state.closing_since) = None;
                 return true;
             }
             state.close_handler_ready.store(false, Ordering::SeqCst);
             if !KEEPS_RUNNING_AFTER_EXIT {
-                stop_all(&state.host, &job_ids, StopMode::Graceful);
+                stop_all(
+                    &state.host,
+                    &job_ids,
+                    StopMode::Graceful,
+                    CLOSE_STOP_LOCK_WAIT,
+                );
             }
             false
         }
@@ -494,7 +528,7 @@ pub(crate) async fn tools_job_start(
     // 先に数えてから閉じる途中かを見る。閉じる側は逆の順 (閉じると決めてから数を見る) なので、
     // どちらかが必ず相手に気付く。
     let _starting = Starting::begin(&state.starting);
-    if state.close_allowed.load(Ordering::SeqCst) {
+    if state.is_closing() {
         return Err(ToolsError::new(
             ToolsErrorCode::AppClosing,
             "The app is closing",
@@ -717,7 +751,7 @@ pub(crate) async fn tools_close_stop_all(
     let host = Arc::clone(&state.host);
     let job_ids = state.stoppable_ids();
     blocking(move || {
-        let failed = stop_all(&host, &job_ids, mode);
+        let failed = stop_all(&host, &job_ids, mode, CLOSE_STOP_LOCK_WAIT * 20);
         if failed.is_empty() {
             Ok(job_ids)
         } else {
