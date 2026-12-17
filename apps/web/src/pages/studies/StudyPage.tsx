@@ -22,6 +22,7 @@ import {
     findStudyEntryNodeId,
     NnueLibraryDialog,
     normalizeStoredStudyOpenView,
+    reconcileSavedStudyDocument,
     resolveStudyOpenView,
     StudyWorkspace,
     useIsMobile,
@@ -624,11 +625,7 @@ export default function StudyPage(): ReactElement {
             (doc) => {
                 // 待っている書き込みが無くなったら、保存層の内容に揃える。
                 if (writes.settle()) {
-                    setState((previous) =>
-                        previous.status === "ready" && previous.studyId === targetId
-                            ? { ...previous, doc }
-                            : previous,
-                    );
+                    setState((previous) => reconcileSavedStudyDocument(previous, doc, targetId));
                 }
                 return true;
             },
