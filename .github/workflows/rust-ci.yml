@@ -31,6 +31,7 @@ jobs:
     outputs:
       rust_code: ${{ steps.filter.outputs.rust_code }}
       tauri_code: ${{ steps.filter.outputs.tauri_code }}
+      fixed_nnue_code: ${{ steps.filter.outputs.fixed_nnue_code }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - uses: dorny/paths-filter@fbd0ab8f3e69293af611ebaee6363fc25e6d187d # v4.0.1
@@ -47,6 +48,8 @@ jobs:
             tauri_code:
               - '{rustfmt.toml,.github/workflows/rust-ci.yml,packages/rust-core/shared/**,apps/desktop/src-tauri/**,packages/engine-tauri/fixtures/ipc-events.json}'
               - '!**/*.{md,mdx}'
+            fixed_nnue_code:
+              - '{.github/workflows/rust-ci.yml,packages/rust-core/shared/yo_sfnn.rs,apps/desktop/src-tauri/{Cargo.toml,Cargo.lock,build.rs,src/{lib,tests}.rs}}'
 
   format:
     name: Format Check
@@ -155,7 +158,7 @@ jobs:
     name: Test (tauri)
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.tauri_code == 'true'
+    if: needs.changes.outputs.tauri_code == 'true' || github.event_name == 'workflow_dispatch'
     defaults:
       run:
         working-directory: apps/desktop/src-tauri
@@ -185,6 +188,18 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Run tests
         run: cargo test --release --workspace -- --test-threads=2
+      - name: Test fixed-edition NNUE preflight
+        if: needs.changes.outputs.fixed_nnue_code == 'true' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_name=tests::nnue_preflight_rejects_classic_halfkp_only_in_the_fixed_edition
+          edition=edition-layerstacks-halfka_hm_merged-1536x15x64-none
+          log=$(mktemp)
+          trap 'rm -f "$log"' EXIT
+          cargo test --release --locked -p desktop --lib --no-default-features --features "$edition" "$test_name" -- --exact --test-threads=1 | tee "$log"
+          grep -Fx "test $test_name ... ok" "$log"
+          grep -E '^test result: ok\. 1 passed; 0 failed;' "$log"
 
   security:
     name: Security Audit

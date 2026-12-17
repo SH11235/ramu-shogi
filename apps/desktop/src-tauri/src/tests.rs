@@ -293,7 +293,9 @@ fn ensure_path_within_dir_rejects_outside_path() {
 fn nnue_preflight_rejects_classic_halfkp_only_in_the_fixed_edition() {
     use super::{DetectNnueFormatArgs, is_nnue_compatible_cmd};
     use base64::{Engine, engine::general_purpose::STANDARD};
-    use rshogi_core::nnue::{NNUE_VERSION, NNUE_VERSION_LAYERSTACK_NUM_BUCKETS};
+    use rshogi_core::nnue::{
+        NNUE_VERSION, NNUE_VERSION_HALFKA, NNUE_VERSION_LAYERSTACK_NUM_BUCKETS,
+    };
 
     let compatible = |version: u32, architecture: &str, buckets: Option<u32>| {
         let mut header = Vec::new();
@@ -311,17 +313,20 @@ fn nnue_preflight_rejects_classic_halfkp_only_in_the_fixed_edition() {
         .unwrap()
     };
 
-    assert_eq!(
-        compatible(
-            NNUE_VERSION,
-            "Features=HalfKP(Friend)[125388->256x2],Network=AffineTransform[1<-32](AffineTransform[32<-32](AffineTransform[32<-512]))",
-            None,
-        ),
-        !cfg!(all(
-            feature = "edition-layerstacks-halfka_hm_merged-1536x15x64-none",
-            not(feature = "edition-universal")
-        ))
-    );
+    for version in [NNUE_VERSION, NNUE_VERSION_HALFKA] {
+        assert_eq!(
+            compatible(
+                version,
+                "Features=HalfKP(Friend)[125388->256x2],Network=AffineTransform[1<-32](AffineTransform[32<-32](AffineTransform[32<-512]))",
+                None,
+            ),
+            !cfg!(all(
+                feature = "edition-layerstacks-halfka_hm_merged-1536x15x64-none",
+                not(feature = "edition-universal")
+            )),
+            "NNUE version {version:#x}"
+        );
+    }
     assert!(compatible(
         NNUE_VERSION_LAYERSTACK_NUM_BUCKETS,
         "Features=HalfKaHmMerged(Friend)[73305->1536x2],LayerStacks,l2=16,l3=64,FV_SCALE=28",
