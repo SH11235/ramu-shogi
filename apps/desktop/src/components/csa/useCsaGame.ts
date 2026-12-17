@@ -5,7 +5,7 @@
  * start/stop/reset の操作関数を提供する。
  */
 
-import { engineErrorText } from "@shogi/ui/components/engineOperationMessage";
+import { engineErrorText } from "@shogi/ui/engine/errors";
 import { invoke } from "@tauri-apps/api/core";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { listen } from "@tauri-apps/api/event";

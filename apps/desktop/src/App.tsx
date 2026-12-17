@@ -13,7 +13,7 @@ import {
 import { t } from "@shogi/i18n";
 import type { EngineOption, PlayFromPosition, RshogiGameBrowserSearch } from "@shogi/ui";
 import { EngineControlPanel, NnueLibraryDialog, NnueProvider, ShogiMatch } from "@shogi/ui";
-import { engineErrorText } from "@shogi/ui/components/engineOperationMessage";
+import { engineErrorText } from "@shogi/ui/engine/errors";
 import { Button } from "@shogi/ui/primitives/button";
 import {
     Dialog,

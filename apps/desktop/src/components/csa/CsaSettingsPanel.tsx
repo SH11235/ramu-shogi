@@ -7,7 +7,7 @@ import { t } from "@shogi/i18n";
  * 設定の保存/読み込みは Tauri コマンド経由で行う。
  */
 
-import { engineErrorText } from "@shogi/ui/components/engineOperationMessage";
+import { engineErrorText } from "@shogi/ui/engine/errors";
 import { Button } from "@shogi/ui/primitives/button";
 import { Input } from "@shogi/ui/primitives/input";
 import {

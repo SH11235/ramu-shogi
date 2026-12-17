@@ -14,6 +14,12 @@
             "require": "./dist/index.js",
             "default": "./dist/index.js"
         },
+        "./engine/errors": {
+            "types": "./dist/components/engineOperationMessage.d.ts",
+            "import": "./dist/components/engineOperationMessage.js",
+            "require": "./dist/components/engineOperationMessage.js",
+            "default": "./dist/components/engineOperationMessage.js"
+        },
         "./record/metadata": {
             "types": "./dist/record/metadata.d.ts",
             "import": "./dist/record/metadata.js",
