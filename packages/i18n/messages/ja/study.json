@@ -462,7 +462,7 @@
     "readMode.followOn": "入",
     "readMode.legend": "読み方",
     "readMode.modeLockedReasonLabel": "モードを切り替えられない理由",
-    "readMode.modeLockedFull": "全体解析中は「読む」と「詰み」を切り替えられません。",
+    "readMode.modeLockedFull": "全体解析後に操作できます",
     "readMode.mateUnavailableReasonLabel": "詰み解析を使えない理由",
     "readMode.mateUnavailablePreparing": "解析の準備が終わると、詰み解析を選べます。",
     "readMode.mateUnavailableUnsupported": "この環境では詰み解析を利用できません。",
