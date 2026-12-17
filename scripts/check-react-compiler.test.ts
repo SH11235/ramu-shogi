@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import test from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { check, inspect } from "./check-react-compiler.mjs";
 
 const sample = "sample.tsx";
@@ -14,6 +16,64 @@ const budget = [
         1,
     ],
 ];
+
+for (const app of ["web", "desktop"]) {
+    test(`${app} production Vite config compiles a shared TSX component`, async (t) => {
+        // The Web analyzer can write a report and launch a browser even with write:false.
+        const analyze = process.env.ANALYZE;
+        process.env.ANALYZE = "false";
+        t.after(() => {
+            if (analyze === undefined) delete process.env.ANALYZE;
+            else process.env.ANALYZE = analyze;
+        });
+        const appDir = new URL(`../apps/${app}/`, import.meta.url);
+        const appRequire = createRequire(new URL("package.json", appDir));
+        const { build } = await import(pathToFileURL(appRequire.resolve("vite")).href);
+        const entry = fileURLToPath(
+            new URL("../packages/ui/src/compiler-ci-smoke.tsx", import.meta.url),
+        ).replaceAll("\\", "/");
+        const result = await build({
+            root: fileURLToPath(appDir),
+            configFile: fileURLToPath(new URL("vite.config.ts", appDir)),
+            configLoader: "runner",
+            logLevel: "warn",
+            plugins: [
+                {
+                    name: "compiler-smoke-fixture",
+                    resolveId(id: string) {
+                        return id === entry ? entry : null;
+                    },
+                    load(id: string) {
+                        if (id !== entry) return null;
+                        // Keep the only component in the bundle without importing other app code.
+                        // The bundle is never executed.
+                        return `
+                            function CompilerProbe({value}: {value: number}) {
+                                return <p>{value}</p>;
+                            }
+                            console.log(CompilerProbe);
+                        `;
+                    },
+                },
+            ],
+            build: {
+                write: false,
+                rolldownOptions: {
+                    input: entry,
+                    external: (id: string) => id === "react" || id.startsWith("react/"),
+                },
+            },
+        });
+        assert(
+            result.output.some(
+                (chunk) =>
+                    chunk.type === "chunk" && chunk.imports.includes("react/compiler-runtime"),
+            ),
+            `${app} production config did not compile the fixture`,
+        );
+    });
+}
+
 test("a compiled sibling cannot cover a skipped or missing target", async () => {
     const result = await inspect(sample, source);
     assert.equal(check(result, "Healthy").status, "compiled");
