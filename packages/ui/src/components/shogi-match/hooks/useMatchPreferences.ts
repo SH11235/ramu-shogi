@@ -277,6 +277,7 @@ export function useMatchPreferences({
     const [storedHintMultiPv, setHintMultiPv] = useLocalStorage<number>(
         "shogi-play-hint-multipv",
         DEFAULT_HINT_MULTI_PV,
+        false,
     );
 
     // ライブ観戦は表示設定を別名前空間で扱い、棋譜評価値カラムを既定 ON にする。

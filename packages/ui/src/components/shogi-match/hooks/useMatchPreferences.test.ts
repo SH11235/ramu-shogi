@@ -16,6 +16,54 @@ const options = (spectateMode: boolean) => ({
     engineOptions: [],
 });
 
+describe("hint candidate count storage", () => {
+    const key = "shogi-play-hint-multipv";
+    const play = { ...options(false), screen: "play" as const };
+
+    beforeEach(() => localStorage.clear());
+
+    it("keeps the default in memory until an explicit choice, including StrictMode", () => {
+        const { result, unmount } = renderHook(() => useMatchPreferences(play), {
+            reactStrictMode: true,
+        });
+        expect(result.current.hintMultiPv).toBe(3);
+        expect(localStorage.getItem(key)).toBeNull();
+
+        act(() => result.current.setHintMultiPv(5));
+        expect(result.current.hintMultiPv).toBe(5);
+        expect(localStorage.getItem(key)).toBe("5");
+        unmount();
+        const reopened = renderHook(() => useMatchPreferences(play));
+        expect(reopened.result.current.hintMultiPv).toBe(5);
+    });
+
+    it.each([
+        ["  1  ", 1],
+        ['  {"bad":true}  ', 3],
+    ] as const)("shows stored %s as %s without rewriting the record", (raw, expected) => {
+        localStorage.setItem(key, raw);
+        const { result } = renderHook(() => useMatchPreferences(play));
+        expect(result.current.hintMultiPv).toBe(expected);
+        expect(localStorage.getItem(key)).toBe(raw);
+    });
+
+    it("reads a newer choice and a cleared key from another tab without writing either back", () => {
+        const { result } = renderHook(() => useMatchPreferences(play));
+        act(() => {
+            localStorage.setItem(key, "  1  ");
+            window.dispatchEvent(new StorageEvent("storage", { key }));
+        });
+        expect(result.current.hintMultiPv).toBe(1);
+        expect(localStorage.getItem(key)).toBe("  1  ");
+        act(() => {
+            localStorage.removeItem(key);
+            window.dispatchEvent(new StorageEvent("storage", { key }));
+        });
+        expect(result.current.hintMultiPv).toBe(3);
+        expect(localStorage.getItem(key)).toBeNull();
+    });
+});
+
 describe("useMatchPreferences の候補手の矢印", () => {
     beforeEach(() => localStorage.clear());
 
