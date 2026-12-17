@@ -93,7 +93,11 @@ export function StudyReadModeGroup({
                 <fieldset
                     data-study-read-mode=""
                     aria-describedby={
-                        reason ? [describedBy, reasonId].filter(Boolean).join(" ") : describedBy
+                        modeLocked
+                            ? reasonId
+                            : reason
+                              ? [describedBy, reasonId].filter(Boolean).join(" ")
+                              : describedBy
                     }
                     className="relative m-0 flex h-11 min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-wafuu-washi p-0"
                 >
