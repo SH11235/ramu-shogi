@@ -81,6 +81,7 @@ export { StudyWorkspace } from "./components/study-workspace";
 export {
     applyOptimisticStudyOps,
     createStudyWriteProgress,
+    reconcileSavedStudyDocument,
 } from "./components/study-workspace/studyEditState";
 export { downloadTextFile } from "./components/study-workspace/studyFile";
 export type { StudyKifuSource } from "./components/study-workspace/studyImport";

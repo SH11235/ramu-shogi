@@ -31,6 +31,7 @@ vi.mock("@shogi/ui", async (importOriginal) => ({
             createStudyWriteProgress,
             findStudyEntryNodeId,
             normalizeStoredStudyOpenView,
+            reconcileSavedStudyDocument,
             resolveStudyOpenView,
         } = await importOriginal<typeof import("@shogi/ui")>();
         return {
@@ -38,6 +39,7 @@ vi.mock("@shogi/ui", async (importOriginal) => ({
             createStudyWriteProgress,
             findStudyEntryNodeId,
             normalizeStoredStudyOpenView,
+            reconcileSavedStudyDocument,
             resolveStudyOpenView,
         };
     })()),

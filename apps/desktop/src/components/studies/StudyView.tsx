@@ -22,6 +22,7 @@ import {
     findStudyEntryNodeId,
     NnueLibraryDialog,
     normalizeStoredStudyOpenView,
+    reconcileSavedStudyDocument,
     resolveStudyOpenView,
     StudyWorkspace,
 } from "@shogi/ui";
@@ -226,9 +227,7 @@ function OpenStudyView({
             (doc) => {
                 // 待っている書き込みが無くなったら、保存層の内容に揃える。
                 if (writes.settle()) {
-                    setState((previous) =>
-                        previous.status === "ready" ? { ...previous, doc } : previous,
-                    );
+                    setState((previous) => reconcileSavedStudyDocument(previous, doc, null));
                 }
                 return true;
             },

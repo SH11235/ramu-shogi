@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createTestStudy } from "./study-test-support";
-import { applyOptimisticStudyOps, createStudyWriteProgress } from "./studyEditState";
+import {
+    applyOptimisticStudyOps,
+    createStudyWriteProgress,
+    reconcileSavedStudyDocument,
+} from "./studyEditState";
 
 describe("applyOptimisticStudyOps", () => {
     it("編集後の文書だけを差し替え、画面の状態を保つ", () => {
@@ -26,6 +30,46 @@ describe("applyOptimisticStudyOps", () => {
 
         expect(next).toBe(current);
         expect(current.doc.title).not.toBe("保存されない名前");
+    });
+});
+
+describe("reconcileSavedStudyDocument", () => {
+    it.each([null, "shown-study"])("表示中のノートの文書だけを置き換える (%s)", (targetId) => {
+        const { doc } = createTestStudy();
+        const saved = { ...doc, title: "保存結果" };
+        const view = { currentNodeId: doc.tree.rootId };
+        const drafts = [{ text: "書きかけ" }];
+        const state = {
+            status: "ready",
+            ...(targetId === null ? {} : { studyId: targetId }),
+            doc,
+            view,
+            drafts,
+            ownerId: "owner",
+            locked: true,
+            fresh: false,
+        };
+
+        const next = reconcileSavedStudyDocument(state, saved, targetId);
+
+        expect(next).toEqual({ ...state, doc: saved });
+        expect(next.doc).toBe(saved);
+        expect(next.view).toBe(view);
+        expect(next.drafts).toBe(drafts);
+        expect(state.doc).toBe(doc);
+        expect(reconcileSavedStudyDocument(next, saved, targetId)).not.toBe(next);
+    });
+
+    it("別のノート・公開表示・まだ開いていない画面を上書きしない", () => {
+        const { doc } = createTestStudy();
+        const wrongNote = { status: "ready", studyId: "another", doc };
+        expect(reconcileSavedStudyDocument(wrongNote, doc, "target")).toBe(wrongNote);
+
+        for (const status of ["public", "loading", "not_found", "removed", "unavailable"]) {
+            const state = { status, studyId: "target", doc };
+            expect(reconcileSavedStudyDocument(state, doc, "target")).toBe(state);
+            expect(reconcileSavedStudyDocument(state, doc, null)).toBe(state);
+        }
     });
 });
 

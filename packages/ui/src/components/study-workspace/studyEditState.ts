@@ -12,6 +12,17 @@ export function applyOptimisticStudyOps<State extends { doc: StudyDocument }>(
     }
 }
 
+/**
+ * 保存済みの文書だけを、いま表示しているノートに反映する。
+ * Web は別のノートの保存結果を除く。画面がノートごとに分かれる Desktop は null を渡す。
+ */
+export function reconcileSavedStudyDocument<
+    State extends { status: string; studyId?: string; doc?: StudyDocument },
+>(state: State, doc: StudyDocument, targetId: string | null): State {
+    if (state.status !== "ready" || (targetId !== null && state.studyId !== targetId)) return state;
+    return { ...state, doc };
+}
+
 /** ノート1件分の、ローカル書き込みを待つ数と読み出しをやり直す目印。 */
 export function createStudyWriteProgress() {
     let revision = 0;
