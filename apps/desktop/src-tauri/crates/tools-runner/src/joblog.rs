@@ -48,6 +48,8 @@ pub struct RotatingLog {
     on_rotate: OnRotate,
     /// 古いファイルを移し終えて、新しい世代の番号をまだ残せていない。
     moved: bool,
+    /// 書けずに捨てた量 (書き込みの失敗・ファイルを開けない・回せずに上限を超えた分)。
+    lost: u64,
 }
 
 impl RotatingLog {
@@ -61,7 +63,13 @@ impl RotatingLog {
             generation: 0,
             on_rotate,
             moved: false,
+            lost: 0,
         }
+    }
+
+    /// 書けずに捨てた量。0 でなければ、ログに欠けがある。
+    pub fn lost_bytes(&self) -> u64 {
+        self.lost
     }
 
     /// 書けなくなっても呼び出し側を止めない (パイプを読み捨て続けられるようにする)。
@@ -71,14 +79,28 @@ impl RotatingLog {
         }
         // 回せないままでも、上限の 2 倍より先へは伸ばさない。
         if self.written >= self.max_bytes.saturating_mul(2) {
+            self.lost += bytes.len() as u64;
             return;
         }
+        // 前に書けなかった (容量不足・ほかのプログラムが開いていた等) なら、一時的なものかもしれないので
+        // 続きに足す形で開き直す。開き直せない間の分は捨てて数える。
+        if self.file.is_none() && !self.moved {
+            self.file = fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&self.path)
+                .ok();
+        }
         let Some(file) = self.file.as_mut() else {
+            self.lost += bytes.len() as u64;
             return;
         };
         match file.write_all(bytes) {
             Ok(()) => self.written += bytes.len() as u64,
-            Err(_) => self.file = None,
+            Err(_) => {
+                self.file = None;
+                self.lost += bytes.len() as u64;
+            }
         }
     }
 
@@ -340,6 +362,23 @@ mod tests {
             RotatingLog::create(dir.join("missing").join(STDOUT_LOG), 10, Box::new(|_| true));
         log.write(b"dropped");
         log.write(b"dropped");
+        assert_eq!(log.lost_bytes(), 14);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn write_reopens_the_file_after_a_temporary_failure_and_counts_the_gap() {
+        let dir = temp_dir("reopen");
+        let folder = dir.join("later");
+        let path = folder.join(STDOUT_LOG);
+        let mut log = RotatingLog::create(path.clone(), 100, Box::new(|_| true));
+        log.write(b"lost ");
+        // 書けなかった原因が解消したら、続きから書き直す。
+        fs::create_dir_all(&folder).unwrap();
+        log.write(b"kept");
+        log.write(b" too");
+        assert_eq!(fs::read(&path).unwrap(), b"kept too");
+        assert_eq!(log.lost_bytes(), 5);
         fs::remove_dir_all(dir).unwrap();
     }
 
