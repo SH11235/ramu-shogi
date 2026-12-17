@@ -1,8 +1,3 @@
-["apps/desktop/src/App.tsx","import","@shogi/ui/components/engineOperationMessage"]
-["apps/desktop/src/components/ActiveEngineSettingsPanel.tsx","import","@shogi/ui/components/engineOperationMessage"]
-["apps/desktop/src/components/EngineManagerPanel.tsx","import","@shogi/ui/components/engineOperationMessage"]
-["apps/desktop/src/components/csa/CsaSettingsPanel.tsx","import","@shogi/ui/components/engineOperationMessage"]
-["apps/desktop/src/components/csa/useCsaGame.ts","import","@shogi/ui/components/engineOperationMessage"]
 ["apps/desktop/src/components/studies/StudiesView.tsx","import","@shogi/ui/components/board-thumbnail"]
 ["apps/desktop/src/components/studies/StudiesView.tsx","import","@shogi/ui/components/study-workspace/StudyImportForm"]
 ["apps/web/src/AppProviders.tsx","import","@shogi/ui/components/shogi-match/hooks/useBoardPattern"]

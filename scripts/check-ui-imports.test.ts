@@ -208,3 +208,25 @@ test("published presentation leaves expose the shared controls without exposing 
         assert.equal(scan(file, `import "${id}";`).external.length, 1);
     }
 });
+
+test("engine errors resolve to the same leaf without publishing the private path", () => {
+    const pkg = JSON.parse(
+        readFileSync(new URL("../packages/ui/package.json", import.meta.url), "utf8"),
+    );
+    const id = "@shogi/ui/engine/errors";
+    const stem = "components/engineOperationMessage";
+    assert.deepEqual(pkg.exports["./engine/errors"], {
+        types: `./dist/${stem}.d.ts`,
+        import: `./dist/${stem}.js`,
+        require: `./dist/${stem}.js`,
+        default: `./dist/${stem}.js`,
+    });
+    const alias = workspaceAliases.find(({ find }) => find.test(id));
+    assert.ok(alias, id);
+    assert.equal(
+        realpathSync(id.replace(alias.find, alias.replacement)),
+        realpathSync(new URL(`../packages/ui/src/${stem}.ts`, import.meta.url)),
+    );
+    assert.equal(scan(file, `import "${id}";`).public, 1);
+    assert.equal(scan(file, `import "@shogi/ui/${stem}";`).external.length, 1);
+});

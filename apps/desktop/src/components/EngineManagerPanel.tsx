@@ -6,7 +6,7 @@ import type {
     PreviewSessionStatus,
 } from "@shogi/engine-tauri";
 import { t } from "@shogi/i18n";
-import { engineErrorText } from "@shogi/ui/components/engineOperationMessage";
+import { engineErrorText } from "@shogi/ui/engine/errors";
 import {
     AlertDialog,
     AlertDialogAction,

@@ -5,7 +5,7 @@ import type {
     OptionValue,
 } from "@shogi/engine-tauri";
 import { t } from "@shogi/i18n";
-import { engineErrorText } from "@shogi/ui/components/engineOperationMessage";
+import { engineErrorText } from "@shogi/ui/engine/errors";
 import { Button } from "@shogi/ui/primitives/button";
 import { DialogClose } from "@shogi/ui/primitives/dialog";
 import { Sheet, SheetContent, SheetTitle } from "@shogi/ui/primitives/sheet";
