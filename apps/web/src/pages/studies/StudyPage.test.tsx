@@ -97,6 +97,7 @@ vi.mock("@shogi/ui", async (importOriginal) => ({
             normalizeStoredStudyOpenView,
             reconcileSavedStudyDocument,
             resolveStudyOpenView,
+            submitStudyWrite,
         } = await importOriginal<typeof import("@shogi/ui")>();
         return {
             applyOptimisticStudyOps,
@@ -105,6 +106,7 @@ vi.mock("@shogi/ui", async (importOriginal) => ({
             normalizeStoredStudyOpenView,
             reconcileSavedStudyDocument,
             resolveStudyOpenView,
+            submitStudyWrite,
         };
     })()),
     StudyWorkspace: (props: StudyWorkspaceProps) => {

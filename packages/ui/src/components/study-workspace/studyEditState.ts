@@ -46,3 +46,37 @@ export function createStudyWriteProgress() {
         },
     };
 }
+
+/** 画面への先行反映から、保存の確定または失敗後の読み直しまでの順序を揃える。 */
+export function submitStudyWrite(
+    writes: ReturnType<typeof createStudyWriteProgress>,
+    {
+        showOptimistic,
+        persist,
+        showSaved,
+        showError,
+        refresh,
+    }: {
+        showOptimistic: () => void;
+        persist: () => Promise<StudyDocument>;
+        showSaved: (doc: StudyDocument) => void;
+        showError: (error: unknown) => void;
+        refresh: () => void;
+    },
+): Promise<boolean> {
+    writes.start();
+    showOptimistic();
+    return persist().then(
+        (doc) => {
+            if (writes.settle()) showSaved(doc);
+            return true;
+        },
+        (error: unknown) => {
+            writes.settle();
+            showError(error);
+            writes.invalidateReads();
+            refresh();
+            return false;
+        },
+    );
+}

@@ -25,6 +25,7 @@ import {
     reconcileSavedStudyDocument,
     resolveStudyOpenView,
     StudyWorkspace,
+    submitStudyWrite,
 } from "@shogi/ui";
 import { Button } from "@shogi/ui/primitives/button";
 import { createStudyFromDocument, createStudyFromKifuSource } from "@shogi/ui/study/entry";
@@ -217,34 +218,29 @@ function OpenStudyView({
      * 画面を保存済みの内容に戻し、`false` を返す。
      */
     const applyOps = (ops: StudyOp[], options?: StudyApplyOpsOptions): Promise<boolean> => {
-        const writes = writesRef.current;
-        writes.start();
-        setState((previous) => {
-            if (previous.status !== "ready") return previous;
-            return applyOptimisticStudyOps(previous, ops);
-        });
-        return sync.applyOps(studyId, ops, { flushDelayMs: options?.syncDelayMs }).then(
-            (doc) => {
-                // 待っている書き込みが無くなったら、保存層の内容に揃える。
-                if (writes.settle()) {
-                    setState((previous) => reconcileSavedStudyDocument(previous, doc, null));
-                }
-                return true;
+        return submitStudyWrite(writesRef.current, {
+            showOptimistic: () => {
+                setState((previous) => {
+                    if (previous.status !== "ready") return previous;
+                    return applyOptimisticStudyOps(previous, ops);
+                });
             },
-            (error: unknown) => {
-                writes.settle();
+            persist: () => sync.applyOps(studyId, ops, { flushDelayMs: options?.syncDelayMs }),
+            showSaved: (doc) => {
+                setState((previous) => reconcileSavedStudyDocument(previous, doc, null));
+            },
+            showError: (error) => {
                 console.error("[study] 変更を保存できませんでした", error);
                 setNotice((previous) => ({
                     id: (previous?.id ?? 0) + 1,
                     text: describeStudyOpError(error, "desktop"),
                     type: "error",
                 }));
-                // 画面に先に反映していた分を取り消す（保存されている内容に戻す）。
-                writes.invalidateReads();
-                void presentFromStore("refresh", () => false);
-                return false;
             },
-        );
+            refresh: () => {
+                void presentFromStore("refresh", () => false);
+            },
+        });
     };
 
     const navigation = (
