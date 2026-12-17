@@ -1780,7 +1780,29 @@ fn is_nnue_compatible_cmd(args: DetectNnueFormatArgs) -> Result<bool, String> {
         .decode(&args.header)
         .map_err(|e| format!("Invalid base64: {e}"))?;
 
-    Ok(detect_format(&header, args.file_size).is_ok())
+    let Ok(_format) = detect_format(&header, args.file_size) else {
+        return Ok(false);
+    };
+
+    #[cfg(all(
+        feature = "edition-layerstacks-halfka_hm_merged-1536x15x64-none",
+        not(feature = "edition-universal")
+    ))]
+    {
+        use rshogi_core::nnue::{NNUE_VERSION, NNUE_VERSION_HALFKA, SpecFeatureSet, spec};
+
+        // The fixed build has no HalfKX evaluator. For classic NNUE headers the
+        // loader selects the feature family from the architecture string, not the file size.
+        if !yo_sfnn::is_yo_sfnn(&header)
+            && matches!(_format.version, NNUE_VERSION | NNUE_VERSION_HALFKA)
+            && spec::parse_architecture(&_format.arch_string)
+                .is_ok_and(|arch| arch.feature_set == SpecFeatureSet::HalfKP)
+        {
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
 }
 
 /// NNUE ロードコマンドの引数
