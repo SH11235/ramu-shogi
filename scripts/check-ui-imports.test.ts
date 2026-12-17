@@ -230,3 +230,25 @@ test("engine errors resolve to the same leaf without publishing the private path
     assert.equal(scan(file, `import "${id}";`).public, 1);
     assert.equal(scan(file, `import "@shogi/ui/${stem}";`).external.length, 1);
 });
+
+test("the game-browser entry resolves to the viewer leaf without publishing the private path", () => {
+    const pkg = JSON.parse(
+        readFileSync(new URL("../packages/ui/package.json", import.meta.url), "utf8"),
+    );
+    const id = "@shogi/ui/game-viewer/browser";
+    const stem = "components/rshogi-csa-game-browser";
+    assert.deepEqual(pkg.exports["./game-viewer/browser"], {
+        types: `./dist/${stem}.d.ts`,
+        import: `./dist/${stem}.js`,
+        require: `./dist/${stem}.js`,
+        default: `./dist/${stem}.js`,
+    });
+    const alias = workspaceAliases.find(({ find }) => find.test(id));
+    assert.ok(alias, id);
+    assert.equal(
+        realpathSync(id.replace(alias.find, alias.replacement)),
+        realpathSync(new URL(`../packages/ui/src/${stem}.tsx`, import.meta.url)),
+    );
+    assert.equal(scan(file, `import "${id}";`).public, 1);
+    assert.equal(scan(file, `import "@shogi/ui/${stem}";`).external.length, 1);
+});

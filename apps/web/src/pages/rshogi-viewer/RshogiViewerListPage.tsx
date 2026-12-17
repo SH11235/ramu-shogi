@@ -5,7 +5,7 @@ import {
     RshogiCsaGameBrowser,
     type RshogiGameBrowserChangeOptions,
     type RshogiGameBrowserSearch,
-} from "@shogi/ui/components/rshogi-csa-game-browser";
+} from "@shogi/ui/game-viewer/browser";
 import { getRouteApi, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";

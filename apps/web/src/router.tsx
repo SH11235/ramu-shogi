@@ -8,7 +8,7 @@ import type {
     RoomInfo,
 } from "@shogi/api-contract";
 import { t, tRich } from "@shogi/i18n";
-import { normalizeRshogiGameBrowserSearch } from "@shogi/ui/components/rshogi-csa-game-browser";
+import { normalizeRshogiGameBrowserSearch } from "@shogi/ui/game-viewer/browser";
 import {
     createRootRoute,
     createRoute,

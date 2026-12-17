@@ -14,6 +14,12 @@
             "require": "./dist/index.js",
             "default": "./dist/index.js"
         },
+        "./game-viewer/browser": {
+            "types": "./dist/components/rshogi-csa-game-browser.d.ts",
+            "import": "./dist/components/rshogi-csa-game-browser.js",
+            "require": "./dist/components/rshogi-csa-game-browser.js",
+            "default": "./dist/components/rshogi-csa-game-browser.js"
+        },
         "./engine/errors": {
             "types": "./dist/components/engineOperationMessage.d.ts",
             "import": "./dist/components/engineOperationMessage.js",
