@@ -24,7 +24,7 @@ vi.mock("../../lib/studySync", () => ({
     ensureStudySession: vi.fn(async () => {}),
     getStudySync: () => ({ subscribeEvents, subscribeStatus: () => () => {} }),
 }));
-vi.mock("@shogi/ui/components/static-board-view", () => ({ StaticBoardView: () => null }));
+vi.mock("@shogi/ui/presentation/static-board-view", () => ({ StaticBoardView: () => null }));
 vi.mock("../../lib/studyEntry", () => ({ findSavedHashImport: vi.fn(), saveHashImport: vi.fn() }));
 vi.mock("../../lib/studyHashImport", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../lib/studyHashImport")>()),

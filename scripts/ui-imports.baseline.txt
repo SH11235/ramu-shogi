@@ -28,4 +28,3 @@
 ["apps/web/src/pages/online/online-game-state.wasm.test.ts","import","@shogi/ui/components/shogi-match/utils/kifParser"]
 ["apps/web/src/pages/rshogi-viewer/RshogiPlayerDetailPage.tsx","import","@shogi/ui/components/rshogi-csa-game-list"]
 ["apps/web/src/pages/studies/StudiesPage.tsx","import","@shogi/ui/components/study-workspace/StudyImportForm"]
-["apps/web/src/pages/studies/StudyHashImportPage.tsx","import","@shogi/ui/components/static-board-view"]

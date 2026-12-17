@@ -1,6 +1,6 @@
 import { STUDY_HIRATE_SFEN, STUDY_LIMITS, type StudyDocument } from "@shogi/app-core";
 import { t, tRich } from "@shogi/i18n";
-import { StaticBoardView } from "@shogi/ui/components/static-board-view";
+import { StaticBoardView } from "@shogi/ui/presentation/static-board-view";
 import { Button } from "@shogi/ui/primitives/button";
 import { formatStudyScore } from "@shogi/ui/study/view";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";

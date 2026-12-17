@@ -44,6 +44,12 @@
             "require": "./dist/presentation/shell-icons.js",
             "default": "./dist/presentation/shell-icons.js"
         },
+        "./presentation/static-board-view": {
+            "types": "./dist/components/static-board-view.d.ts",
+            "import": "./dist/components/static-board-view.js",
+            "require": "./dist/components/static-board-view.js",
+            "default": "./dist/components/static-board-view.js"
+        },
         "./primitives/alert-dialog": {
             "types": "./dist/components/alert-dialog.d.ts",
             "import": "./dist/components/alert-dialog.js",
