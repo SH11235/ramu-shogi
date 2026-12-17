@@ -54,6 +54,7 @@ import {
     toCreateRequest,
 } from "./sync-create";
 import { selectLegacyLayerConversion, studyLayerConversionReply } from "./sync-layer-conversion";
+import { projectLocalStudyList } from "./sync-local-list";
 import { applyEffectiveOps, attachCommentLocals } from "./sync-rebase";
 
 /** 送信役を 1 つにするためのロック。同じ名前の `request` は同時に 1 つしか実行されない。 */
@@ -2193,25 +2194,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
 
         async listLocal() {
             const summaries = await store.list();
-            return summaries
-                .filter(
-                    (summary) =>
-                        summary.mergedInto === null && !summary.deleting && isVisible(summary),
-                )
-                .map((summary) => {
-                    const entry = entries.get(summary.id);
-                    return {
-                        ...summary,
-                        status: statusOf({
-                            study: summary,
-                            pendingCount: summary.pendingCount,
-                            storageError: entry?.storageError ?? null,
-                            retrying: entry?.retrying ?? false,
-                            serverFailures: entry?.serverFailures ?? 0,
-                            message: entry?.message ?? null,
-                        }),
-                    };
-                });
+            return projectLocalStudyList(summaries, isVisible, entries, statusOf);
         },
 
         async findLocalByOrigin(origin) {
