@@ -1,4 +1,4 @@
-// Local-only RS-458 probe. Uses the client preset, not a Vite build or performance test.
+// Function-level diagnostics use the client preset directly, not a Vite build or benchmark.
 // Maxima allow incremental fixes. Tighten each budget (to [] on success) in the fixing PR.
 // Replacing one error by another with the same reason in a skipped function is invisible.
 import assert from "node:assert/strict";
