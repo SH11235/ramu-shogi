@@ -69,17 +69,25 @@ it("前の取り込みが失敗していても、コピー中に開き直すと�
     fireEvent.change(screen.getByRole("textbox", { name: "棋譜のテキスト" }), {
         target: { value: "V2.2\nPI\n+\n+7776FU\n" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "ノートを作る" }));
-    await screen.findByText("取り込みに失敗しました");
-    fireEvent.click(screen.getByRole("tab", { name: "いまのノートから" }));
-    fireEvent.click(screen.getByRole("button", { name: "ノートを作る" }));
+    await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "ノートを作る" }));
+    });
+    expect(screen.getByText("取り込みに失敗しました")).toBeTruthy();
+    const copyTab = screen.getByRole<HTMLButtonElement>("tab", { name: "いまのノートから" });
+    expect(copyTab.disabled).toBe(false);
+    fireEvent.click(copyTab);
+    const createButton = within(
+        screen.getByRole("tabpanel", { name: "いまのノートから" }),
+    ).getByRole<HTMLButtonElement>("button", { name: "ノートを作る" });
+    expect(createButton.disabled).toBe(false);
+    fireEvent.click(createButton);
     expect(props.onCreateFromNote).toHaveBeenCalledTimes(1);
 
     view.rerender(<StudyNewNoteDialog open={false} {...props} />);
     view.rerender(<StudyNewNoteDialog open {...props} />);
     const panel = within(screen.getByRole("tabpanel", { name: "いまのノートから" }));
     expect(panel.getByRole<HTMLButtonElement>("button", { name: "作成中…" }).disabled).toBe(true);
-    finish();
+    await act(async () => finish());
     await panel.findByRole("button", { name: "ノートを作る" });
 });
 type DialogProps = ComponentProps<typeof StudyNewNoteDialog>;
