@@ -2057,6 +2057,13 @@ function StudyWorkspaceContent({
     const bandReading = bandShowsReading || liveHere !== undefined;
     // 最初の読み（途中の値か、深さ）がまだ届いていない。AI の読み込み・エンジンの起動を待っている。
     const awaitingFirstReading = liveHere === undefined || !hasStudyLiveStarted(liveHere);
+    const modeLocked = analysis.mode === "full";
+    const mateUnavailableReason =
+        mate?.supported !== true
+            ? "unsupported"
+            : readMode !== "mate" && analysis.isPreparing
+              ? "preparing"
+              : null;
     /** 読み方のグループに渡す内容。 */
     const readModeProps = {
         onPass: () => void startDeepAfterPass(),
@@ -2075,7 +2082,7 @@ function StudyWorkspaceContent({
             : "read";
     const followEnabled = autoAnalyze || mateMode || passPendingNodeId === currentNodeId;
     const chooseReadKind = (kind: StudyReadKind): void => {
-        if (kind === selectedReadKind) return;
+        if (modeLocked || kind === selectedReadKind) return;
         if (followEnabled) selectReadMode(kind);
         else {
             cancelPendingPass();
@@ -2123,6 +2130,8 @@ function StudyWorkspaceContent({
                           onPass: passEnabled && !isMobile ? readModeProps.onPass : undefined,
                           passActive: readMode === "pass",
                           disabled: readModeProps.disabled,
+                          modeLocked,
+                          mateUnavailableReason,
                           // 選んでいる読み方の説明に、読んでいる局面を添える（読み終えた知らせは帯の
                           // 読み上げの領域で伝えるので重ねない）。
                           status:
