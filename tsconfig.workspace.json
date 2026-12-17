@@ -15,6 +15,9 @@
                 "./packages/ui/src/components/mobile-review-action.tsx"
             ],
             "@shogi/ui/presentation/shell-icons": ["./packages/ui/src/presentation/shell-icons.ts"],
+            "@shogi/ui/presentation/static-board-view": [
+                "./packages/ui/src/components/static-board-view.tsx"
+            ],
             "@shogi/ui/primitives/alert-dialog": ["./packages/ui/src/components/alert-dialog.tsx"],
             "@shogi/ui/primitives/button": ["./packages/ui/src/components/button.tsx"],
             "@shogi/ui/primitives/card": ["./packages/ui/src/components/card.tsx"],
