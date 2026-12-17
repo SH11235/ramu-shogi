@@ -19,7 +19,7 @@ function deferred() {
 
 type PlayScreenOptions = Parameters<typeof usePlayScreen>[0];
 
-function renderPlayScreen(overrides: Partial<PlayScreenOptions> = {}) {
+function renderPlayScreen(overrides: Partial<PlayScreenOptions> = {}, reactStrictMode = false) {
     const position: PositionState = {
         board: createInitialBoard(),
         hands: createEmptyHands(),
@@ -75,7 +75,7 @@ function renderPlayScreen(overrides: Partial<PlayScreenOptions> = {}) {
         importSfen: vi.fn(() => imported.promise),
         ...overrides,
     } as unknown as PlayScreenOptions;
-    const hook = renderHook(usePlayScreen, { initialProps: options });
+    const hook = renderHook(usePlayScreen, { initialProps: options, reactStrictMode });
     return { hook, imported, reset, options };
 }
 
@@ -88,6 +88,46 @@ it("対局設定で一覧を待つ間と取得に失敗したとき、盤に簡�
     expect(hook.result.current?.recordPlayerNames?.gote).not.toBe("読み込み中…");
     hook.rerender({ ...options, isPresetsLoading: false });
     expect(hook.result.current?.playerNames.gote).toBe("配布一覧を取得できませんでした");
+});
+
+describe("usePlayScreen phase transitions", () => {
+    it.each([false, true])(
+        "keeps phase effect ordering and visibility in StrictMode=%s",
+        (strict) => {
+            const calls: string[] = [];
+            const onPlayPhaseChange = vi.fn((phase: string) => calls.push(`phase:${phase}`));
+            const setSelection = vi.fn(() => calls.push("selection"));
+            const setPromotionSelection = vi.fn(() => calls.push("promotion"));
+            const setMessage = vi.fn(() => calls.push("message"));
+            const { hook, options } = renderPlayScreen(
+                {
+                    onPlayPhaseChange,
+                    setSelection,
+                    setPromotionSelection,
+                    setMessage,
+                    message: { type: "error", code: "illegalMove", text: "illegal move" },
+                },
+                strict,
+            );
+            const mount = ["phase:setup", "selection", "promotion", "message", "selection"];
+            expect(calls).toEqual(strict ? [...mount, ...mount] : mount);
+            calls.length = 0;
+            hook.rerender({ ...options, message: { type: "error", text: "other error" } });
+            expect(calls).toEqual([]);
+            hook.rerender({
+                ...options,
+                message: { type: "error", text: "other error" },
+                playPhase: "paused",
+            });
+            expect(calls).toEqual(["phase:paused", "selection", "promotion"]);
+            calls.length = 0;
+            hook.rerender({ ...options, isPlayScreen: false, playPhase: "paused" });
+            expect(calls).toEqual(["phase:paused"]);
+            expect(options.stopAllEngines).not.toHaveBeenCalled();
+            expect(options.resumeAutoPlay).not.toHaveBeenCalled();
+            expect(options.cancelPendingStart).not.toHaveBeenCalled();
+        },
+    );
 });
 
 describe("usePlayScreen の研究ノートで開く", () => {

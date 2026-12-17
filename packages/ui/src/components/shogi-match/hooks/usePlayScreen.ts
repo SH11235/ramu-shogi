@@ -173,19 +173,18 @@ export function usePlayScreen({
     // AI の考慮中や持ち時間の間に画面が消えないようにする（一時停止中は止めない）。
     useScreenWakeLock(isPlayScreen && playPhase === "playing");
     const notifyPlayPhase = useEffectEvent((phase: PlayPhase) => onPlayPhaseChange?.(phase));
-    // 消すのは「指せない手」の知らせだけ（進み具合の変化と同じ更新で出たエラーは残す）。
-    const clearIllegalMoveMessage = useEffectEvent(() => {
+    const clearPreviousPlaySelection = useEffectEvent(() => {
+        setSelection(null);
+        setPromotionSelection(null);
+        // 消すのは「指せない手」の知らせだけ（進み具合の変化と同じ更新で出たエラーは残す）。
         if (message?.code === "illegalMove") setMessage(null);
     });
     // 進み具合が変わったら、前の段階の選択とメッセージを持ち越さない
     // （「合法手ではありません」や駒の選択の枠が、一時停止中・終局後まで残らないようにする）。
-    // biome-ignore lint/correctness/useExhaustiveDependencies: 進み具合が変わったときだけ
     useEffect(() => {
         notifyPlayPhase(playPhase);
         if (!isPlayScreen) return;
-        setSelection(null);
-        setPromotionSelection(null);
-        clearIllegalMoveMessage();
+        clearPreviousPlaySelection();
     }, [isPlayScreen, playPhase]);
     // 指せない手を選んだ知らせは、しばらくしたら消す（次の手を考える邪魔にしない）。
     // 選んでいた駒の枠は、すぐ外す（知らせだけが先に消えて、枠が残るのを避ける）。
