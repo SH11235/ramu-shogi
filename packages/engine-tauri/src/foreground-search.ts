@@ -3,7 +3,7 @@ import { toEngineCommandError } from "@shogi/engine-client";
 import type { listen as tauriListen, UnlistenFn } from "@tauri-apps/api/event";
 import { normalizeEngineEvent } from "./engine-event";
 
-export const FOREGROUND_EVENT = "engine://foreground-search";
+const FOREGROUND_EVENT = "engine://foreground-search";
 
 type Frame = {
     requestId: string;

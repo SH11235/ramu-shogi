@@ -397,6 +397,17 @@ struct ForegroundReceipt {
     epoch: String,
 }
 
+fn next_foreground_epoch(epoch: &std::sync::atomic::AtomicU64) -> Option<u64> {
+    let mut prior = epoch.load(Ordering::Relaxed);
+    loop {
+        let next = prior.checked_add(1)?;
+        match epoch.compare_exchange_weak(prior, next, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => return Some(next),
+            Err(current) => prior = current,
+        }
+    }
+}
+
 fn emit_foreground(
     webview: &Webview,
     request_id: &str,
@@ -1031,13 +1042,8 @@ fn engine_search(
     let mut batch = lock_engine(&state.batch).map_err(|error| denied(error.into()))?;
     let mut inner = lock_engine(&state.inner).map_err(|error| denied(error.into()))?;
     batch.require_idle().map_err(denied)?;
-    let epoch = FOREGROUND_EPOCH
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |prior| {
-            prior.checked_add(1)
-        })
-        .map_err(|_| denied("Foreground search epoch exhausted".into()))?
-        .checked_add(1)
-        .expect("fetch_update checked for overflow")
+    let epoch = next_foreground_epoch(&FOREGROUND_EPOCH)
+        .ok_or_else(|| denied("Foreground search epoch exhausted".into()))?
         .to_string();
     let failed = |error| ForegroundRejection::AfterReplacement {
         epoch: epoch.clone(),
