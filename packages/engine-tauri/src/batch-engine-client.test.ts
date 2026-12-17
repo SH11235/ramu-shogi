@@ -19,6 +19,7 @@ vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
     },
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen }));
+vi.mock("@tauri-apps/api/webview", () => ({ getCurrentWebview: () => ({ label: "main" }) }));
 
 it("delivers the stopped search's final channel events before cancel resolves", async () => {
     invoke.mockResolvedValue(undefined);
@@ -109,7 +110,8 @@ it("preserves the admitted study search when another search fails admission", as
         rejectBusy = reject;
     });
     const searches: Array<{ onmessage: (event: EngineEvent) => void }> = [];
-    let gameEvents!: (event: { payload: EngineEvent }) => void;
+    let gameEvents!: (event: { payload: unknown }) => void;
+    let gameRequest: string | undefined;
     invoke.mockImplementation(async (command, args) => {
         if (command === "engine_thread_info") {
             return {
@@ -118,6 +120,10 @@ it("preserves the admitted study search when another search fails admission", as
                 hardwareConcurrency: 8,
                 threadedAvailable: true,
             };
+        }
+        if (command === "engine_search") {
+            gameRequest = args.requestId;
+            return { epoch: "1" };
         }
         if (command === "engine_batch_search") {
             searches.push(args.events);
@@ -138,7 +144,15 @@ it("preserves the admitted study search when another search fails admission", as
     await game.init();
     await game.search({ limits: { maxDepth: 1 } });
     const gameBestmove = { type: "bestmove", move: "7g7f" } as const;
-    gameEvents({ payload: gameBestmove });
+    gameEvents({
+        payload: {
+            requestId: gameRequest,
+            type: "event",
+            epoch: "1",
+            sequence: 1,
+            event: gameBestmove,
+        },
+    });
     await game.stop();
     await study.init();
 

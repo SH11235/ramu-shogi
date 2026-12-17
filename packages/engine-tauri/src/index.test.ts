@@ -1,6 +1,4 @@
-import type { EngineEvent } from "@shogi/engine-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import ipcEvents from "../fixtures/ipc-events.json";
 import type { TauriIpc } from "./index";
 import { createTauriEngineClient, getLegalMoves } from "./index";
 
@@ -10,23 +8,18 @@ describe("createTauriEngineClient", () => {
     let mockUnlisten: ReturnType<typeof vi.fn<() => void>>;
     let mockIpc: TauriIpc;
 
-    const deferredListen = () => {
-        let resolve!: (off: () => void) => void;
-        let reject!: (reason: Error) => void;
-        const promise = new Promise<() => void>((done, fail) => {
-            resolve = done;
-            reject = fail;
-        });
-        return { promise, resolve, reject };
-    };
-
     beforeEach(() => {
-        mockInvoke = vi.fn();
+        let epoch = 0;
+        mockInvoke = vi.fn(async (command) =>
+            command === "engine_search" ? { epoch: String(++epoch) } : undefined,
+        );
         mockListen = vi.fn();
         mockUnlisten = vi.fn<() => void>();
+        mockListen.mockResolvedValue(mockUnlisten);
         mockIpc = {
             invoke: mockInvoke as TauriIpc["invoke"],
             listen: mockListen as TauriIpc["listen"],
+            webviewLabel: () => "test-webview",
         };
     });
 
@@ -34,114 +27,7 @@ describe("createTauriEngineClient", () => {
         vi.clearAllMocks();
     });
 
-    describe("native event subscription ownership", () => {
-        it("shares one pending registration across concurrent init and search", async () => {
-            const pending = deferredListen();
-            mockInvoke.mockResolvedValue(undefined);
-            mockListen.mockImplementation(() => pending.promise);
-            const client = createTauriEngineClient({ ipc: mockIpc, useMockOnError: false });
-            const callback = vi.fn();
-            client.subscribe(callback);
-
-            const operations = [
-                client.init(),
-                client.init(),
-                client.search({ limits: { maxDepth: 1 } }),
-            ];
-            await vi.waitFor(() => expect(mockListen).toHaveBeenCalled());
-            pending.resolve(mockUnlisten);
-            await Promise.all(operations);
-            expect(mockListen).toHaveBeenCalledTimes(1);
-            mockListen.mock.calls[0][1]({ payload: { type: "bestmove", move: "7g7f" } });
-            expect(callback).toHaveBeenCalledTimes(1);
-            await client.dispose();
-            expect(mockUnlisten).toHaveBeenCalledTimes(1);
-        });
-
-        it("shares a failed registration and lets the next init retry", async () => {
-            const pending = deferredListen();
-            const failed = new Error("IPC listen failed");
-            const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-            mockInvoke.mockResolvedValue(undefined);
-            mockListen
-                .mockImplementationOnce(() => pending.promise)
-                .mockResolvedValue(mockUnlisten);
-            const client = createTauriEngineClient({ ipc: mockIpc, useMockOnError: false });
-
-            try {
-                const operations = Promise.allSettled([client.init(), client.init()]);
-                await vi.waitFor(() => expect(mockListen).toHaveBeenCalled());
-                pending.reject(failed);
-                expect(await operations).toEqual([
-                    { status: "rejected", reason: failed },
-                    { status: "rejected", reason: failed },
-                ]);
-                expect(mockListen).toHaveBeenCalledTimes(1);
-                await client.init();
-                expect(mockListen).toHaveBeenCalledTimes(2);
-                await client.dispose();
-                expect(mockUnlisten).toHaveBeenCalledTimes(1);
-            } finally {
-                consoleError.mockRestore();
-            }
-        });
-
-        it("does not switch a new subscription to mock after a stale registration fails", async () => {
-            const stale = deferredListen();
-            mockInvoke.mockResolvedValue(undefined);
-            mockListen.mockImplementationOnce(() => stale.promise).mockResolvedValue(mockUnlisten);
-            const client = createTauriEngineClient({ ipc: mockIpc });
-            const callback = vi.fn();
-            client.subscribe(callback);
-
-            const prior = client.init();
-            await vi.waitFor(() => expect(mockListen).toHaveBeenCalledTimes(1));
-            await client.reset?.();
-            await client.init();
-            stale.reject(new Error("superseded"));
-            await prior;
-            expect(mockUnlisten).not.toHaveBeenCalled();
-
-            mockListen.mock.calls[1][1]({ payload: { type: "bestmove", move: "7g7f" } });
-            expect(callback).toHaveBeenCalledTimes(1);
-            await client.dispose();
-            expect(mockUnlisten).toHaveBeenCalledTimes(1);
-        });
-
-        it.each(["dispose", "reset"] as const)(
-            "does not start an old search after %s releases its pending registration",
-            async (method) => {
-                const stale = deferredListen();
-                const staleOff = vi.fn(async () => {
-                    throw new Error("native unsubscribe failed");
-                });
-                mockInvoke.mockResolvedValue(undefined);
-                mockListen
-                    .mockImplementationOnce(() => stale.promise)
-                    .mockResolvedValue(mockUnlisten);
-                const client = createTauriEngineClient({ ipc: mockIpc });
-                const callback = vi.fn();
-                client.subscribe(callback);
-
-                const old = client.search({ limits: { maxDepth: 1 } });
-                const outcome = old.catch((reason: unknown) => reason);
-                await vi.waitFor(() => expect(mockListen).toHaveBeenCalledTimes(1));
-                await client[method]?.();
-                await client.search({ limits: { maxDepth: 2 } });
-
-                stale.resolve(staleOff);
-                expect(await outcome).toMatchObject({ name: "AbortError" });
-                expect(
-                    mockInvoke.mock.calls.filter(([command]) => command === "engine_search"),
-                ).toEqual([
-                    ["engine_search", { params: { limits: { maxDepth: 2 } }, evaluator: null }],
-                ]);
-                expect(callback).not.toHaveBeenCalled();
-                expect(staleOff).toHaveBeenCalledTimes(1);
-                await client.dispose();
-            },
-        );
-
+    describe("native init lifecycle", () => {
         it("does not restore old thread information after a newer native init", async () => {
             const oldInfo = {
                 activeThreads: 8,
@@ -176,79 +62,6 @@ describe("createTauriEngineClient", () => {
             await prior;
             expect(client.getThreadInfo?.()).toEqual(newInfo);
         });
-
-        it("does not enter mock fallback when a sent native search rejects after reset", async () => {
-            let rejectOld!: (reason: Error) => void;
-            const oldResult = new Promise<never>((_, reject) => {
-                rejectOld = reject;
-            });
-            mockInvoke.mockReturnValueOnce(oldResult).mockResolvedValue(undefined);
-            mockListen.mockResolvedValue(mockUnlisten);
-            const client = createTauriEngineClient({ ipc: mockIpc });
-            const stale = client.search({ limits: { maxDepth: 1 } }).catch((e: unknown) => e);
-            await vi.waitFor(() =>
-                expect(mockInvoke).toHaveBeenCalledWith("engine_search", {
-                    params: { limits: { maxDepth: 1 } },
-                    evaluator: null,
-                }),
-            );
-            await client.reset?.();
-            await client.search({ limits: { maxDepth: 2 } });
-            rejectOld(new Error("old response"));
-            expect(await stale).toMatchObject({ name: "AbortError" });
-
-            // If the failure entered mock mode, this new request would not reach IPC.
-            await client.search({ limits: { maxDepth: 3 } });
-            expect(mockInvoke).toHaveBeenLastCalledWith("engine_search", {
-                params: { limits: { maxDepth: 3 } },
-                evaluator: null,
-            });
-            await client.dispose();
-        });
-
-        it("does not stop a fresh native search when an old handle is cancelled after reset", async () => {
-            mockInvoke.mockResolvedValue(undefined);
-            mockListen.mockResolvedValue(mockUnlisten);
-            const client = createTauriEngineClient({ ipc: mockIpc, useMockOnError: false });
-            const prior = await client.search({ limits: { maxDepth: 1 } });
-            await client.reset?.();
-            await client.search({ limits: { maxDepth: 2 } });
-            await prior.cancel();
-            expect(mockInvoke.mock.calls.filter(([command]) => command === "engine_stop")).toEqual([
-                ["engine_stop"],
-            ]);
-        });
-
-        it.each(["dispose", "reset"] as const)(
-            "releases registration resolved after %s without replacing the new one",
-            async (method) => {
-                const stale = deferredListen();
-                const staleOff = vi.fn();
-                const activeOff = vi.fn();
-                mockInvoke.mockResolvedValue(undefined);
-                mockListen.mockImplementationOnce(() => stale.promise).mockResolvedValue(activeOff);
-                const client = createTauriEngineClient({ ipc: mockIpc, useMockOnError: false });
-
-                const prior = client.init();
-                await vi.waitFor(() => expect(mockListen).toHaveBeenCalledTimes(1));
-                await client[method]?.();
-                const listener = vi.fn();
-                client.subscribe(listener);
-                await client.init();
-                stale.resolve(staleOff);
-                await prior;
-
-                const evt = { payload: { type: "bestmove", move: "7g7f" } };
-                mockListen.mock.calls[0][1](evt);
-                expect(listener).not.toHaveBeenCalled();
-                mockListen.mock.calls[1][1](evt);
-                expect(listener).toHaveBeenCalledTimes(1);
-                expect(staleOff).toHaveBeenCalledTimes(1);
-                expect(activeOff).not.toHaveBeenCalled();
-                await client.dispose();
-                expect(activeOff).toHaveBeenCalledTimes(1);
-            },
-        );
     });
 
     describe("基本操作", () => {
@@ -277,27 +90,39 @@ describe("createTauriEngineClient", () => {
             mockInvoke.mockRejectedValueOnce(new Error("invalid model"));
             await expect(a.loadNnue?.("broken")).rejects.toThrow("invalid model");
             await a.search(params);
-            expect(mockInvoke).toHaveBeenLastCalledWith("engine_search", {
-                params,
-                evaluator: { kind: "nnue", key: "key-a", fvScale: 16 },
-            });
+            expect(mockInvoke).toHaveBeenLastCalledWith(
+                "engine_search",
+                expect.objectContaining({
+                    params,
+                    evaluator: { kind: "nnue", key: "key-a", fvScale: 16 },
+                }),
+            );
             await a.setOption("MaterialLevel", 1);
             await a.search(params);
-            expect(mockInvoke).toHaveBeenLastCalledWith("engine_search", {
-                params,
-                evaluator: { kind: "material", level: 1 },
-            });
+            expect(mockInvoke).toHaveBeenLastCalledWith(
+                "engine_search",
+                expect.objectContaining({
+                    params,
+                    evaluator: { kind: "material", level: 1 },
+                }),
+            );
             await b.search(params);
-            expect(mockInvoke).toHaveBeenLastCalledWith("engine_search", {
-                params,
-                evaluator: { kind: "nnue", key: "key-b", fvScale: 24 },
-            });
+            expect(mockInvoke).toHaveBeenLastCalledWith(
+                "engine_search",
+                expect.objectContaining({
+                    params,
+                    evaluator: { kind: "nnue", key: "key-b", fvScale: 24 },
+                }),
+            );
             await b.reset?.();
             await b.search(params);
-            expect(mockInvoke).toHaveBeenLastCalledWith("engine_search", {
-                params,
-                evaluator: null,
-            });
+            expect(mockInvoke).toHaveBeenLastCalledWith(
+                "engine_search",
+                expect.objectContaining({
+                    params,
+                    evaluator: null,
+                }),
+            );
         });
         it("評価関数を指定しない対局とリセット後の対局は駒得で読む", async () => {
             const client = createTauriEngineClient({
@@ -308,20 +133,28 @@ describe("createTauriEngineClient", () => {
             const params = { limits: { maxDepth: 1 } };
             const materialRequest = { params, evaluator: { kind: "material", level: 9 } };
             await client.search(params);
-            expect(mockInvoke).toHaveBeenLastCalledWith("engine_search", materialRequest);
+            expect(mockInvoke).toHaveBeenLastCalledWith(
+                "engine_search",
+                expect.objectContaining(materialRequest),
+            );
             mockInvoke.mockResolvedValueOnce("model-key");
             await client.loadNnue?.("model-id");
             await client.search(params);
-            expect(mockInvoke).toHaveBeenLastCalledWith("engine_search", {
-                params,
-                evaluator: { kind: "nnue", key: "model-key", fvScale: 0 },
-            });
+            expect(mockInvoke).toHaveBeenLastCalledWith(
+                "engine_search",
+                expect.objectContaining({
+                    params,
+                    evaluator: { kind: "nnue", key: "model-key", fvScale: 0 },
+                }),
+            );
             await client.reset?.();
             await client.search(params);
-            expect(mockInvoke).toHaveBeenLastCalledWith("engine_search", materialRequest);
+            expect(mockInvoke).toHaveBeenLastCalledWith(
+                "engine_search",
+                expect.objectContaining(materialRequest),
+            );
         });
         it("init で IPC を呼び出す", async () => {
-            mockInvoke.mockResolvedValue(undefined);
             mockListen.mockResolvedValue(mockUnlisten);
 
             const client = createTauriEngineClient({
@@ -331,11 +164,10 @@ describe("createTauriEngineClient", () => {
             await client.init();
 
             expect(mockInvoke).toHaveBeenCalledWith("engine_init", { opts: undefined });
-            expect(mockListen).toHaveBeenCalledWith(ipcEvents.engine, expect.any(Function));
+            expect(mockListen).not.toHaveBeenCalled();
         });
 
         it("init オプションを正しく渡す", async () => {
-            mockInvoke.mockResolvedValue(undefined);
             mockListen.mockResolvedValue(mockUnlisten);
 
             const client = createTauriEngineClient({
@@ -352,7 +184,6 @@ describe("createTauriEngineClient", () => {
         });
 
         it("loadPosition で IPC を呼び出す", async () => {
-            mockInvoke.mockResolvedValue(undefined);
             mockListen.mockResolvedValue(mockUnlisten);
 
             const client = createTauriEngineClient({
@@ -368,7 +199,6 @@ describe("createTauriEngineClient", () => {
         });
 
         it("search で IPC を呼び出す", async () => {
-            mockInvoke.mockResolvedValue(undefined);
             mockListen.mockResolvedValue(mockUnlisten);
 
             const client = createTauriEngineClient({
@@ -378,15 +208,17 @@ describe("createTauriEngineClient", () => {
             await client.init();
             const handle = await client.search({ limits: { maxDepth: 10 } });
 
-            expect(mockInvoke).toHaveBeenCalledWith("engine_search", {
-                params: { limits: { maxDepth: 10 } },
-                evaluator: null,
-            });
+            expect(mockInvoke).toHaveBeenCalledWith(
+                "engine_search",
+                expect.objectContaining({
+                    params: { limits: { maxDepth: 10 } },
+                    evaluator: null,
+                }),
+            );
             expect(handle.cancel).toBeInstanceOf(Function);
         });
 
         it("stop で IPC を呼び出す", async () => {
-            mockInvoke.mockResolvedValue(undefined);
             mockListen.mockResolvedValue(mockUnlisten);
 
             const client = createTauriEngineClient({
@@ -399,7 +231,6 @@ describe("createTauriEngineClient", () => {
         });
 
         it("setOption で IPC を呼び出す", async () => {
-            mockInvoke.mockResolvedValue(undefined);
             mockListen.mockResolvedValue(mockUnlisten);
 
             const client = createTauriEngineClient({
@@ -412,108 +243,6 @@ describe("createTauriEngineClient", () => {
                 name: "threads",
                 value: 4,
             });
-        });
-    });
-
-    describe("イベント購読", () => {
-        it("subscribe でイベントリスナーを登録する", () => {
-            const client = createTauriEngineClient({
-                ipc: mockIpc,
-            });
-
-            const handler = vi.fn();
-            const unsubscribe = client.subscribe(handler);
-
-            expect(unsubscribe).toBeInstanceOf(Function);
-        });
-
-        it("イベントが発行されたらハンドラを呼び出す", async () => {
-            let eventCallback: ((evt: { payload: EngineEvent }) => void) | null = null;
-
-            mockInvoke.mockResolvedValue(undefined);
-            mockListen.mockImplementation(
-                (_eventName: string, callback: (evt: { payload: EngineEvent }) => void) => {
-                    eventCallback = callback;
-                    return Promise.resolve(mockUnlisten);
-                },
-            );
-
-            const client = createTauriEngineClient({
-                ipc: mockIpc,
-            });
-
-            const handler = vi.fn();
-            client.subscribe(handler);
-
-            await client.init();
-
-            // イベントを発行
-            const event: EngineEvent = {
-                type: "bestmove",
-                move: "7g7f",
-            };
-            if (eventCallback) {
-                (eventCallback as (evt: { payload: EngineEvent }) => void)({ payload: event });
-            }
-
-            expect(handler).toHaveBeenCalledWith(event);
-        });
-
-        it("届いたイベントの null の項目を落としてからハンドラに渡す", async () => {
-            let eventCallback: ((evt: { payload: unknown }) => void) | null = null;
-            mockInvoke.mockResolvedValue(undefined);
-            mockListen.mockImplementation(
-                (_eventName: string, callback: (evt: { payload: unknown }) => void) => {
-                    eventCallback = callback;
-                    return Promise.resolve(mockUnlisten);
-                },
-            );
-            const client = createTauriEngineClient({ ipc: mockIpc });
-            const handler = vi.fn();
-            client.subscribe(handler);
-            await client.init();
-
-            (eventCallback as unknown as (evt: { payload: unknown }) => void)({
-                payload: { type: "info", depth: 0, nodes: 0, scoreCp: null, scoreMate: null },
-            });
-
-            expect(handler).toHaveBeenCalledWith({ type: "info", depth: 0, nodes: 0 });
-        });
-
-        it("unsubscribe でハンドラを削除する", async () => {
-            let eventCallback: ((evt: { payload: EngineEvent }) => void) | null = null;
-
-            mockInvoke.mockResolvedValue(undefined);
-            mockListen.mockImplementation(
-                (_eventName: string, callback: (evt: { payload: EngineEvent }) => void) => {
-                    eventCallback = callback;
-                    return Promise.resolve(mockUnlisten);
-                },
-            );
-
-            const client = createTauriEngineClient({
-                ipc: mockIpc,
-            });
-
-            const handler = vi.fn();
-            const unsubscribe = client.subscribe(handler);
-
-            await client.init();
-
-            // unsubscribe を呼び出す
-            unsubscribe();
-
-            // イベントを発行
-            const event: EngineEvent = {
-                type: "bestmove",
-                move: "7g7f",
-            };
-            if (eventCallback) {
-                (eventCallback as (evt: { payload: EngineEvent }) => void)({ payload: event });
-            }
-
-            // ハンドラは呼ばれない
-            expect(handler).not.toHaveBeenCalled();
         });
     });
 
@@ -541,22 +270,6 @@ describe("createTauriEngineClient", () => {
 
             // エラーが投げられる
             await expect(client.init()).rejects.toThrow("IPC failed");
-        });
-
-        it("listen エラー時にモックにフォールバックする (useMockOnError: true)", async () => {
-            mockInvoke.mockResolvedValue(undefined);
-            mockListen.mockRejectedValue(new Error("Listen failed"));
-
-            const client = createTauriEngineClient({
-                ipc: mockIpc,
-                useMockOnError: true,
-            });
-
-            const handler = vi.fn();
-            client.subscribe(handler);
-
-            // init で listen が失敗するが、モックにフォールバック
-            await expect(client.init()).resolves.toBeUndefined();
         });
     });
 
@@ -612,7 +325,6 @@ describe("createTauriEngineClient", () => {
 
     describe("dispose", () => {
         it("dispose でリソースをクリーンアップする", async () => {
-            mockInvoke.mockResolvedValue(undefined);
             mockListen.mockResolvedValue(mockUnlisten);
 
             const client = createTauriEngineClient({
@@ -623,23 +335,7 @@ describe("createTauriEngineClient", () => {
             await client.dispose();
 
             expect(mockInvoke).toHaveBeenCalledWith("engine_stop");
-            expect(mockUnlisten).toHaveBeenCalled();
-        });
-    });
-
-    describe("カスタムイベント名", () => {
-        it("eventName オプションで独自のイベント名を使用できる", async () => {
-            mockInvoke.mockResolvedValue(undefined);
-            mockListen.mockResolvedValue(mockUnlisten);
-
-            const client = createTauriEngineClient({
-                ipc: mockIpc,
-                eventName: "custom://event",
-            });
-
-            await client.init();
-
-            expect(mockListen).toHaveBeenCalledWith("custom://event", expect.any(Function));
+            expect(mockUnlisten).not.toHaveBeenCalled();
         });
     });
 });

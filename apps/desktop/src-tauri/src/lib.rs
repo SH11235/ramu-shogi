@@ -52,7 +52,7 @@ use rshogi_core::types::json::{BoardStateJson, ReplayResultJson, ReplayValidatio
 use rshogi_core::types::{Color, Move, PieceType, Value};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, Emitter, Manager, State, Window};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, State, Webview};
 use tauri_plugin_store::StoreExt;
 use tokio::io::AsyncReadExt;
 use uuid::Uuid;
@@ -60,7 +60,8 @@ use yo_sfnn::detect_format;
 
 use command_error::{CommandError, ErrorCode};
 
-const ENGINE_EVENT: &str = "engine://event";
+const FOREGROUND_EVENT: &str = "engine://foreground-search";
+static FOREGROUND_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 const SEARCH_STACK_SIZE: usize = 64 * 1024 * 1024;
 
 #[derive(Serialize, Clone)]
@@ -366,9 +367,59 @@ impl Default for EngineState {
     }
 }
 
-fn emit_event(window: &Window, event: EngineEvent) {
-    if let Err(err) = window.emit(ENGINE_EVENT, event) {
-        eprintln!("Failed to emit engine event: {err:?}");
+#[derive(Clone, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum ForegroundFrame {
+    Replaced,
+    Started { event: EngineEvent },
+    Event { event: EngineEvent },
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ForegroundPacket<'a> {
+    request_id: &'a str,
+    epoch: &'a str,
+    sequence: u64,
+    #[serde(flatten)]
+    frame: ForegroundFrame,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "phase", rename_all = "camelCase")]
+enum ForegroundRejection {
+    PreAdmission { error: CommandError },
+    AfterReplacement { epoch: String, error: CommandError },
+}
+
+#[derive(Serialize)]
+struct ForegroundReceipt {
+    epoch: String,
+}
+
+fn emit_foreground(
+    webview: &Webview,
+    request_id: &str,
+    epoch: &str,
+    sequence: u64,
+    frame: ForegroundFrame,
+) -> bool {
+    let packet = ForegroundPacket {
+        request_id,
+        epoch,
+        sequence,
+        frame,
+    };
+    match webview.emit_to(
+        EventTarget::webview(webview.label()),
+        FOREGROUND_EVENT,
+        packet,
+    ) {
+        Ok(()) => true,
+        Err(error) => {
+            eprintln!("Failed to emit foreground search event: {error}");
+            false
+        }
     }
 }
 
@@ -956,99 +1007,116 @@ fn engine_option(
 fn engine_search(
     evaluator: Option<SearchEvaluator>,
     lock: State<'_, Arc<engine_lock::EngineLock>>,
-    window: Window,
+    webview: Webview,
     state: State<'_, Arc<EngineState>>,
     params: serde_json::Value,
-) -> Result<(), CommandError> {
-    let _admission = lock.available()?;
+    request_id: String,
+) -> Result<ForegroundReceipt, ForegroundRejection> {
+    let denied = |error| ForegroundRejection::PreAdmission { error };
+    let _admission = lock.available().map_err(denied)?;
+    if request_id.len() != 36
+        || !request_id.bytes().enumerate().all(|(index, byte)| {
+            if matches!(index, 8 | 13 | 18 | 23) {
+                byte == b'-'
+            } else {
+                byte.is_ascii_hexdigit()
+            }
+        })
+    {
+        return Err(denied("Invalid foreground search request ID".into()));
+    }
+    let search_params: SearchParamsInput = serde_json::from_value(params)
+        .map_err(|error| denied(format!("Invalid search params: {error}").into()))?;
 
-    eprintln!("engine_search: received params = {}", params);
-
-    let search_params: SearchParamsInput = match serde_json::from_value(params.clone()) {
-        Ok(value) => value,
-        Err(err) => {
-            eprintln!("engine_search: deserialization error: {}", err);
-            let message = format!("Invalid search params: {err}");
-            emit_event(
-                &window,
-                EngineEvent::Error {
-                    message: message.clone(),
-                },
-            );
-            return Err(message.into());
-        }
+    let mut batch = lock_engine(&state.batch).map_err(|error| denied(error.into()))?;
+    let mut inner = lock_engine(&state.inner).map_err(|error| denied(error.into()))?;
+    batch.require_idle().map_err(denied)?;
+    let epoch = FOREGROUND_EPOCH
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |prior| {
+            prior.checked_add(1)
+        })
+        .map_err(|_| denied("Foreground search epoch exhausted".into()))?
+        .checked_add(1)
+        .expect("fetch_update checked for overflow")
+        .to_string();
+    let failed = |error| ForegroundRejection::AfterReplacement {
+        epoch: epoch.clone(),
+        error,
     };
 
-    eprintln!("engine_search: parsed params = {:?}", search_params);
-
-    let (position, options, search) = {
-        let mut batch = lock_engine(&state.batch)?;
-        let mut inner = lock_engine(&state.inner)?;
-        prepare_main_search(
-            &mut inner,
-            &mut batch,
-            &state.models,
-            evaluator,
-            NnueModel::load,
-        )?;
-        if let Err(message) = validate_search_position(&inner.position) {
-            emit_event(
-                &window,
-                EngineEvent::Error {
-                    message: message.clone(),
-                },
-            );
-            return Err(message.into());
-        }
-        let position = inner.position.clone();
-        let options = inner.options.clone();
-        let search = inner.search.take().unwrap_or_else(|| inner.create_search());
-        (position, options, search)
-    };
-
-    eprintln!("engine_search: position SFEN = {}", position.to_sfen());
+    // This is the first action after admission which can retire the prior search.
+    emit_foreground(&webview, &request_id, &epoch, 0, ForegroundFrame::Replaced);
+    inner.stop_and_reclaim();
+    finish_prepare_main_search(
+        &mut inner,
+        &mut batch,
+        &state.models,
+        evaluator,
+        NnueModel::load,
+    )
+    .map_err(failed)?;
+    validate_search_position(&inner.position).map_err(|error| failed(error.into()))?;
+    let position = inner.position.clone();
+    let options = inner.options.clone();
+    let search = inner.search.take().unwrap_or_else(|| inner.create_search());
+    drop(batch);
 
     let limits = build_limits(&search_params, &options);
-    // Emit a starter info so the UI can confirm subscription before search results arrive.
-    emit_event(
-        &window,
-        EngineEvent::Info {
-            depth: Some(0),
-            seldepth: None,
-            nodes: Some(0),
-            nps: None,
-            time_ms: None,
-            multipv: Some(options.multi_pv),
-            pv: None,
-            hashfull: None,
-            score_cp: None,
-            score_mate: None,
-            curr_move: None,
-            curr_move_number: None,
-        },
-    );
-    let event_window = window.clone();
+    // Hold the startup frame ahead of any worker event, even for an instant bestmove.
+    let sequence = Arc::new(Mutex::new(1_u64));
+    let mut startup = lock_engine(&sequence).map_err(|error| failed(error.into()))?;
+    let worker_sequence = Arc::clone(&sequence);
+    let event_webview = webview.clone();
+    let event_request_id = request_id.clone();
+    let event_epoch = epoch.clone();
     let active_search = match spawn_search(search, position, limits, move |event| {
-        emit_event(&event_window, event);
+        let mut sequence = worker_sequence
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if emit_foreground(
+            &event_webview,
+            &event_request_id,
+            &event_epoch,
+            *sequence,
+            ForegroundFrame::Event { event },
+        ) {
+            *sequence += 1;
+        }
     }) {
         Ok(active) => active,
-        Err(err) => {
-            emit_event(
-                &window,
-                EngineEvent::Error {
-                    message: err.clone(),
-                },
-            );
-            let mut inner = lock_engine(&state.inner)?;
+        Err(error) => {
             inner.search = Some(inner.create_search());
-            return Err(err.into());
+            return Err(failed(error.into()));
         }
     };
-
-    let mut inner = lock_engine(&state.inner)?;
     inner.active_search = Some(active_search);
+    if emit_foreground(
+        &webview,
+        &request_id,
+        &epoch,
+        *startup,
+        ForegroundFrame::Started {
+            event: EngineEvent::Info {
+                depth: Some(0),
+                seldepth: None,
+                nodes: Some(0),
+                nps: None,
+                time_ms: None,
+                multipv: Some(options.multi_pv),
+                pv: None,
+                hashfull: None,
+                score_cp: None,
+                score_mate: None,
+                curr_move: None,
+                curr_move_number: None,
+            },
+        },
+    ) {
+        *startup += 1;
+    }
+    drop(startup);
 
-    Ok(())
+    Ok(ForegroundReceipt { epoch })
 }
 
 #[tauri::command]
@@ -1958,6 +2026,7 @@ enum SearchEvaluator {
     Nnue { key: String, fv_scale: u8 },
 }
 
+#[cfg(test)]
 fn prepare_main_search(
     main: &mut EngineStateInner,
     batch: &mut batch_engine::BatchEngines,
@@ -1967,6 +2036,16 @@ fn prepare_main_search(
 ) -> Result<(), CommandError> {
     batch.require_idle()?;
     main.stop_and_reclaim();
+    finish_prepare_main_search(main, batch, models, request, load)
+}
+
+fn finish_prepare_main_search(
+    main: &mut EngineStateInner,
+    batch: &mut batch_engine::BatchEngines,
+    models: &NnueRegistry,
+    request: Option<SearchEvaluator>,
+    load: LoadNetwork,
+) -> Result<(), CommandError> {
     let evaluator = match request {
         Some(SearchEvaluator::Material { level }) => Evaluator {
             material: Some(
