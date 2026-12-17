@@ -17,6 +17,7 @@ on:
       - "scripts/validate-desktop-release.*"
       - "scripts/check-unused-design-tokens.*"
       - "scripts/check-web-bundle-count.*"
+      - "scripts/check-react-compiler.*"
       - "scripts/check-ja-literals.*"
       - "scripts/ja-literals.*"
       - ".github/workflows/release-desktop.yml"
@@ -36,6 +37,7 @@ on:
       - "scripts/validate-desktop-release.*"
       - "scripts/check-unused-design-tokens.*"
       - "scripts/check-web-bundle-count.*"
+      - "scripts/check-react-compiler.*"
       - "scripts/check-ja-literals.*"
       - "scripts/ja-literals.*"
       - ".github/workflows/release-desktop.yml"
@@ -80,6 +82,8 @@ jobs:
       - run: pnpm test:release
       - run: pnpm test:design-tokens
       - run: pnpm test:bundle-count
+      - run: pnpm test:react-compiler
+      - run: pnpm check:react-compiler
       - run: pnpm check:design-tokens
       - run: pnpm check:i18n
 
