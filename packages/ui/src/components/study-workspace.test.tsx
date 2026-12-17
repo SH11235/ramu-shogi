@@ -22,6 +22,7 @@ import { DEFAULT_ANALYSIS_SETTINGS, type Message } from "./shogi-match/types";
 import { StudyWorkspace, type StudyWorkspaceProps, StudyWorkspaceView } from "./study-workspace";
 import type { StudyCommentDraftChange } from "./study-workspace/StudyCommentBox";
 import * as studyEval from "./study-workspace/StudyEvalGraphPanel";
+import * as studyPosition from "./study-workspace/StudyPositionBand";
 import type { StudyWorkspaceSaveStatus } from "./study-workspace/StudySaveStatus";
 import {
     cp,
@@ -1453,19 +1454,124 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         expect(candidates.textContent).toContain("3手目：最短手順を求め中（4 / 120 秒）");
     });
 
-    it("全体の解析の間は、読み方の「詰み」を選べない", () => {
-        render(
-            <Harness
-                initialDoc={createTestStudy().doc}
-                analysis={createAnalysis({ mode: "full", progress: { completed: 1, total: 5 } })}
-                mate={createMate()}
-            />,
-        );
+    it("全体解析中はモードを切り替えず、理由を開いても解析を止めない", () => {
+        localStorage.setItem("shogi:studyReadMode", JSON.stringify("stop-mate"));
+        const analysis = createAnalysis({ mode: "full", progress: { completed: 1, total: 5 } });
+        const mate = createMate();
+        const band = vi.spyOn(studyPosition, "StudyPositionBand");
+        const select = (() => {
+            try {
+                render(
+                    <Harness initialDoc={createTestStudy().doc} analysis={analysis} mate={mate} />,
+                );
+                return band.mock.calls.at(-1)?.[0].readMode?.onChange;
+            } finally {
+                band.mockRestore();
+            }
+        })();
+
         const candidates = screen.getByRole("region", { name: "候補手" });
-        expect(readModeButton("詰み", candidates).disabled).toBe(true);
+        const read = readModeButton("読む", candidates);
+        const mateMode = readModeButton("詰み", candidates);
+        expect(read.disabled).toBe(true);
+        expect(mateMode.disabled).toBe(true);
+        expect(isSelected(mateMode)).toBe(true);
+        fireEvent.click(read);
+        fireEvent.click(mateMode);
+
+        // 画面のボタンとは別に、渡された切り替え操作も全体解析を中断しない。
+        if (!select) throw new Error("解析のモード操作がありません");
+        act(() => select("read"));
+        expect(localStorage.getItem("shogi:studyReadMode")).toBe('"stop-mate"');
+        expect(isSelected(mateMode)).toBe(true);
+
+        const group = within(candidates).getByRole("group", { name: "読み方" });
+        const reason = document.getElementById(group.getAttribute("aria-describedby") ?? "");
+        expect(reason?.textContent).toBe("全体解析後に操作できます");
+        const trigger = within(group).getByRole("button", { name: "モードを切り替えられない理由" });
+        fireEvent.click(trigger);
+        expect(
+            screen.getByRole("dialog", { name: "モードを切り替えられない理由" }).textContent,
+        ).toBe("全体解析後に操作できます");
+        expect(analysis.cancel).not.toHaveBeenCalled();
+        expect(analysis.startDeep).not.toHaveBeenCalled();
+        expect(analysis.startFull).not.toHaveBeenCalled();
+        expect(mate.start).not.toHaveBeenCalled();
+        expect(mate.stop).not.toHaveBeenCalled();
+
         expect(candidates.textContent).not.toContain("全体を解析中");
         expect(graphRegion().textContent).toContain("全体を解析中（1 / 5 局面）");
+        fireEvent.click(within(graphRegion()).getByRole("button", { name: "止める" }));
+        expect(analysis.cancel).toHaveBeenCalledTimes(1);
     });
+
+    it("全体解析中も解析スイッチは独立して使える", () => {
+        const analysis = createAnalysis({ mode: "full", progress: { completed: 1, total: 5 } });
+        render(
+            <Harness initialDoc={createTestStudy().doc} analysis={analysis} mate={createMate()} />,
+        );
+        const follow = readModeButton("停止");
+        expect(follow.disabled).toBe(false);
+        expect(follow.getAttribute("aria-checked")).toBe("false");
+        fireEvent.click(follow);
+        expect(follow.getAttribute("aria-checked")).toBe("true");
+        expect(analysis.cancel).toHaveBeenCalledTimes(1);
+    });
+
+    it("全体解析が終わると選んでいたモードにフォーカスを戻して、切り替えられる", async () => {
+        localStorage.setItem("shogi:studyReadMode", JSON.stringify("stop-mate"));
+        const { doc } = createTestStudy();
+        const mate = createMate();
+        const running = createAnalysis({ mode: "full", progress: { completed: 1, total: 5 } });
+        const view = render(<Harness initialDoc={doc} analysis={running} mate={mate} />);
+        const reason = screen.getByRole("button", { name: "モードを切り替えられない理由" });
+        act(() => reason.focus());
+        expect(document.activeElement).toBe(reason);
+        view.rerender(<Harness initialDoc={doc} analysis={createAnalysis()} mate={mate} />);
+        expect(screen.queryByRole("button", { name: "モードを切り替えられない理由" })).toBeNull();
+        await waitFor(() => expect(document.activeElement).toBe(readModeButton("詰み")));
+        expect(readModeButton("詰み").disabled).toBe(false);
+        expect(readModeButton("読む").disabled).toBe(false);
+        fireEvent.click(readModeButton("読む"));
+        expect(isSelected(readModeButton("読む"))).toBe(true);
+        expect(localStorage.getItem("shogi:studyReadMode")).toBe('"stop"');
+        expect(running.cancel).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        {
+            supported: true,
+            isPreparing: true,
+            explanation: "解析の準備が終わると、詰み解析を選べます。",
+        },
+        {
+            supported: false,
+            isPreparing: false,
+            explanation: "この環境では詰み解析を利用できません。",
+        },
+    ])(
+        "全体解析以外では詰みだけを無効にし、理由を案内する: $explanation",
+        ({ supported, isPreparing, explanation }) => {
+            render(
+                <Harness
+                    initialDoc={createTestStudy().doc}
+                    analysis={createAnalysis({ isPreparing })}
+                    mate={createMate({ supported })}
+                />,
+            );
+            const group = screen.getByRole("group", { name: "読み方" });
+            expect(readModeButton("読む").disabled).toBe(false);
+            const button = readModeButton("詰み");
+            expect(button.disabled).toBe(true);
+            expect(
+                document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent,
+            ).toBe(explanation);
+            fireEvent.click(within(group).getByRole("button", { name: "詰み解析を使えない理由" }));
+            expect(screen.getByRole("dialog", { name: "詰み解析を使えない理由" }).textContent).toBe(
+                explanation,
+            );
+        },
+    );
 
     it("候補手に採用した読みの種類と AI の表示名を出す", () => {
         const { doc } = createTestStudy([cp(30)]);
@@ -3234,7 +3340,9 @@ describe("StudyWorkspaceView の読み方と局面の移動", () => {
             <Harness initialDoc={doc} analysis={analysis} fetchLegalMoves={async () => ["pass"]} />,
         );
         const buttons = () =>
-            within(screen.getByRole("group", { name: "読み方" })).getAllByRole("button");
+            within(screen.getByRole("group", { name: "読み方" }))
+                .getAllByRole("button")
+                .filter((button) => button.hasAttribute("aria-pressed"));
         const toggle = () => {
             fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
             const dialog = screen.getByRole("dialog", { name: "解析の設定" });

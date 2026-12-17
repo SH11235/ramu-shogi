@@ -1,6 +1,7 @@
 import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, t } from "@shogi/i18n";
-import type { ReactElement } from "react";
+import { type ReactElement, useId, useRef } from "react";
+import { StudyModeReason } from "./StudyModeReason";
 
 /**
  * 研究ノートの読み方。エンジンは一度に 1 つしか読めないので、どれか 1 つを選ぶ。
@@ -51,6 +52,8 @@ export function StudyReadModeGroup({
     onPass,
     passActive,
     disabled = {},
+    modeLocked = false,
+    mateUnavailableReason,
     describedBy,
     compact = false,
 }: {
@@ -61,12 +64,24 @@ export function StudyReadModeGroup({
     onPass?: () => void;
     passActive?: boolean;
     disabled?: Partial<Record<StudyReadMode, boolean>>;
+    modeLocked?: boolean;
+    mateUnavailableReason?: "unsupported" | "preparing" | null;
     describedBy?: string;
     compact?: boolean;
 }): ReactElement {
     const buttonClass =
         "min-h-11 whitespace-nowrap px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50";
     const switchLabel = t("study.readMode.followLabel");
+    const reasonId = useId();
+    const readButton = useRef<HTMLButtonElement>(null);
+    const mateButton = useRef<HTMLButtonElement>(null);
+    const reason = modeLocked
+        ? t("study.readMode.modeLockedFull")
+        : disabled.mate && mateUnavailableReason === "preparing"
+          ? t("study.readMode.mateUnavailablePreparing")
+          : disabled.mate && mateUnavailableReason === "unsupported"
+            ? t("study.readMode.mateUnavailableUnsupported")
+            : null;
     return (
         <div
             className={cn(
@@ -77,20 +92,39 @@ export function StudyReadModeGroup({
             <div className="flex min-w-0 items-center gap-1">
                 <fieldset
                     data-study-read-mode=""
-                    aria-describedby={describedBy}
-                    className="m-0 flex h-11 min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-wafuu-washi p-0"
+                    aria-describedby={
+                        modeLocked
+                            ? reasonId
+                            : reason
+                              ? [describedBy, reasonId].filter(Boolean).join(" ")
+                              : describedBy
+                    }
+                    className="relative m-0 flex h-11 min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-wafuu-washi p-0"
                 >
                     <legend className="sr-only">{t("study.readMode.legend")}</legend>
                     {OPTIONS.map((option) => (
                         <button
                             type="button"
                             key={option.mode}
+                            ref={option.mode === "read" ? readButton : mateButton}
+                            data-study-read-option={option.mode}
                             data-usage-action={
-                                enabled && mode !== option.mode ? option.usageAction : undefined
+                                enabled && !modeLocked && mode !== option.mode
+                                    ? option.usageAction
+                                    : undefined
                             }
-                            title={t(option.title)}
+                            title={
+                                modeLocked || (option.mode === "mate" && reason)
+                                    ? undefined
+                                    : t(option.title)
+                            }
                             aria-pressed={mode === option.mode}
-                            disabled={disabled[option.mode]}
+                            aria-describedby={
+                                reason && (modeLocked || option.mode === "mate")
+                                    ? reasonId
+                                    : undefined
+                            }
+                            disabled={modeLocked || disabled[option.mode]}
                             onClick={() => onChange(option.mode)}
                             className={cn(
                                 buttonClass,
@@ -107,6 +141,32 @@ export function StudyReadModeGroup({
                             {t(option.label)}
                         </button>
                     ))}
+                    {reason && (
+                        <>
+                            <span className="sr-only" id={reasonId}>
+                                {reason}
+                            </span>
+                            <StudyModeReason
+                                key={modeLocked ? "full" : mateUnavailableReason}
+                                label={t(
+                                    modeLocked
+                                        ? "study.readMode.modeLockedReasonLabel"
+                                        : "study.readMode.mateUnavailableReasonLabel",
+                                )}
+                                reason={reason}
+                                groupLock={modeLocked}
+                                compact={compact}
+                                restoreTo={modeLocked && mode === "read" ? readButton : mateButton}
+                                className={
+                                    modeLocked
+                                        ? "inset-x-0"
+                                        : compact
+                                          ? "end-0 w-11"
+                                          : "end-0 w-1/2"
+                                }
+                            />
+                        </>
+                    )}
                 </fieldset>
                 {onPass && (
                     <button

@@ -3312,6 +3312,11 @@ export interface MessageArgs {
     "study.readMode.mateButton": undefined;
     "study.readMode.mateDescription": undefined;
     "study.readMode.mateStatus": undefined;
+    "study.readMode.mateUnavailablePreparing": undefined;
+    "study.readMode.mateUnavailableReasonLabel": undefined;
+    "study.readMode.mateUnavailableUnsupported": undefined;
+    "study.readMode.modeLockedFull": undefined;
+    "study.readMode.modeLockedReasonLabel": undefined;
     "study.readMode.passButton": undefined;
     "study.readMode.passDescription": undefined;
     "study.readMode.passStatus": undefined;
