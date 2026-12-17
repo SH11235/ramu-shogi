@@ -4,6 +4,7 @@ import {
     applyOptimisticStudyOps,
     createStudyWriteProgress,
     reconcileSavedStudyDocument,
+    submitStudyWrite,
 } from "./studyEditState";
 
 describe("applyOptimisticStudyOps", () => {
@@ -115,5 +116,83 @@ describe("createStudyWriteProgress", () => {
         b.start();
         expect(b.settle()).toBe(true);
         expect(a.settle()).toBe(true);
+    });
+});
+
+describe("submitStudyWrite", () => {
+    it("同じ呼び出し内で先行表示と保存を始め、保存の応答に続けて確定する", async () => {
+        const { doc } = createTestStudy();
+        const writes = createStudyWriteProgress();
+        const phases: string[] = [];
+        const result = submitStudyWrite(writes, {
+            showOptimistic: () => phases.push(`表示:${writes.revision}`),
+            persist: () => {
+                phases.push("保存");
+                return Promise.resolve(doc);
+            },
+            showSaved: (saved) => {
+                expect(saved).toBe(doc);
+                phases.push("確定");
+            },
+            showError: () => phases.push("通知"),
+            refresh: () => phases.push("再読込"),
+        });
+        expect(phases).toEqual(["表示:1", "保存"]);
+        queueMicrotask(() => phases.push("別の処理"));
+        expect(await result).toBe(true);
+        expect(phases).toEqual(["表示:1", "保存", "確定", "別の処理"]);
+    });
+
+    it("保存失敗は理由を先に渡し、古い読み出しを無効にしてから対象ノートを読み直す", async () => {
+        const { doc } = createTestStudy();
+        const writes = createStudyWriteProgress();
+        const err = new Error("保存の失敗");
+        const phases: string[] = [];
+        let finish!: (value: typeof doc) => void;
+        const newer = new Promise<typeof doc>((resolve) => {
+            finish = resolve;
+        });
+        const rejected = submitStudyWrite(writes, {
+            showOptimistic: () => phases.push("先の入力"),
+            persist: () => Promise.reject(err),
+            showSaved: () => phases.push("先の確定"),
+            showError: (error) => {
+                expect(error).toBe(err);
+                phases.push(`通知:${writes.revision}`);
+            },
+            refresh: () => phases.push(`再読込:${writes.revision}`),
+        });
+        const accepted = submitStudyWrite(writes, {
+            showOptimistic: () => phases.push("後の入力"),
+            persist: () => newer,
+            showSaved: () => phases.push("後の確定"),
+            showError: () => phases.push("後の通知"),
+            refresh: () => phases.push("後の再読込"),
+        });
+
+        expect(await rejected).toBe(false);
+        expect(phases).toEqual(["先の入力", "後の入力", "通知:2", "再読込:3"]);
+        finish(doc);
+        expect(await accepted).toBe(true);
+        expect(phases).toEqual(["先の入力", "後の入力", "通知:2", "再読込:3", "後の確定"]);
+    });
+
+    it("先行表示のあと保存の呼び出しが同期で投げた例外を成功や再試行に変えない", () => {
+        const writes = createStudyWriteProgress();
+        const err = new Error("保存の呼び出しに失敗");
+        const phases: string[] = [];
+        expect(() =>
+            submitStudyWrite(writes, {
+                showOptimistic: () => phases.push("表示"),
+                persist: () => {
+                    phases.push("保存");
+                    throw err;
+                },
+                showSaved: () => phases.push("確定"),
+                showError: () => phases.push("通知"),
+                refresh: () => phases.push("再読込"),
+            }),
+        ).toThrow(err);
+        expect(phases).toEqual(["表示", "保存"]);
     });
 });

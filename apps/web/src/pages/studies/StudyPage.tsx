@@ -25,6 +25,7 @@ import {
     reconcileSavedStudyDocument,
     resolveStudyOpenView,
     StudyWorkspace,
+    submitStudyWrite,
     useIsMobile,
 } from "@shogi/ui";
 import { gameRecordStudyEndingMeta } from "@shogi/ui/study/entry";
@@ -613,36 +614,36 @@ export default function StudyPage(): ReactElement {
         ) {
             return Promise.resolve(false);
         }
-        const writes = writesOf(targetId);
-        writes.start();
-        setState((previous) => {
-            if (previous.status !== "ready" || previous.studyId !== targetId) return previous;
-            return applyOptimisticStudyOps(previous, ops);
-        });
-        // 画面を離れたあとに届いた書き込みは、離れるときの送信に間に合わないので間引かずに送る。
-        const flushDelayMs = leftStudyIdsRef.current.has(targetId) ? 0 : options?.syncDelayMs;
-        return sync.applyOps(targetId, ops, { flushDelayMs }).then(
-            (doc) => {
-                // 待っている書き込みが無くなったら、保存層の内容に揃える。
-                if (writes.settle()) {
-                    setState((previous) => reconcileSavedStudyDocument(previous, doc, targetId));
-                }
-                return true;
+        return submitStudyWrite(writesOf(targetId), {
+            showOptimistic: () => {
+                setState((previous) => {
+                    if (previous.status !== "ready" || previous.studyId !== targetId)
+                        return previous;
+                    return applyOptimisticStudyOps(previous, ops);
+                });
             },
-            (error: unknown) => {
-                writes.settle();
+            persist: () => {
+                // 画面を離れたあとに届いた書き込みは、離れるときの送信に間に合わないので間引かずに送る。
+                const flushDelayMs = leftStudyIdsRef.current.has(targetId)
+                    ? 0
+                    : options?.syncDelayMs;
+                return sync.applyOps(targetId, ops, { flushDelayMs });
+            },
+            showSaved: (doc) => {
+                setState((previous) => reconcileSavedStudyDocument(previous, doc, targetId));
+            },
+            showError: (error) => {
                 console.error("[study] 変更を保存できませんでした", error);
                 setNotice((previous) => ({
                     id: (previous?.id ?? 0) + 1,
                     text: describeStudyOpError(error, "web"),
                     type: "error",
                 }));
-                // 画面に先に反映していた分を取り消す（保存されている内容に戻す）。
-                writes.invalidateReads();
-                void presentFromStore(targetId, "refresh", () => false);
-                return false;
             },
-        );
+            refresh: () => {
+                void presentFromStore(targetId, "refresh", () => false);
+            },
+        });
     };
 
     const goToLogin = (): void => {
