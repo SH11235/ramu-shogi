@@ -14,8 +14,13 @@ import {
 } from "./formModel";
 import { groupIssues, type IssueView, warningViews } from "./issueText";
 import type { ToolFormRequest } from "./JobDetailView";
+import type { SavedEngineOptions } from "./matchModel";
 import { nnueNamesOf } from "./nnueNames";
-import { registeredEngineIds, withSavedEngineOptions } from "./savedEngineArgs";
+import {
+    registeredEngineIds,
+    withoutSavedEngineOptions,
+    withSavedEngineOptions,
+} from "./savedEngineArgs";
 import { ToolForm } from "./ToolForm";
 import { toolDisplayName } from "./toolCatalog";
 import { useEngineChoices } from "./useEngineChoices";
@@ -39,7 +44,7 @@ interface Loaded {
 
 /** 設定の画面。左が引数定義から作るフォーム、右が実行前の確認。 */
 export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps): ReactElement {
-    const { client, now } = useToolsRuntime();
+    const { client, host, now } = useToolsRuntime();
     const engines = useEngineChoices();
     const nnues = useNnues();
     const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -49,24 +54,48 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
     const { toolId, values: initialValues } = request;
     useEffect(() => {
         let current = true;
-        client.describeTool(toolId).then(
-            (description) => {
-                if (!current) return;
-                const restored = restoreDraft(
-                    initialValues,
-                    activeArgs(description),
-                    description.capabilities.resume.args,
+        client
+            .describeTool(toolId)
+            .then(async (description) => {
+                const describedArgs = activeArgs(description);
+                // 実行したジョブの値には、登録済みのエンジンの保存済みのオプションが足されている。
+                // そのまま欄に入れると、送るときにもう一度足されて重なり、後から変えた保存済みの値より
+                // 古い値が優先されてしまう。読めたエンジンの分は欄に入れる前に外す。
+                const saved = new Map<string, SavedEngineOptions>();
+                await Promise.all(
+                    registeredEngineIds(initialValues, describedArgs).map((engineId) =>
+                        host.engineOptions(engineId).then(
+                            (options) => {
+                                saved.set(engineId, options);
+                            },
+                            () => {},
+                        ),
+                    ),
                 );
-                setLoaded({ description, draft: restored.draft, restoreIssues: restored.issues });
-            },
-            (error: unknown) => {
-                if (current) setLoadError(errorText(error));
-            },
-        );
+                return { description, describedArgs, saved };
+            })
+            .then(
+                ({ description, describedArgs, saved }) => {
+                    if (!current) return;
+                    const restored = restoreDraft(
+                        withoutSavedEngineOptions(initialValues, describedArgs, saved),
+                        describedArgs,
+                        description.capabilities.resume.args,
+                    );
+                    setLoaded({
+                        description,
+                        draft: restored.draft,
+                        restoreIssues: restored.issues,
+                    });
+                },
+                (error: unknown) => {
+                    if (current) setLoadError(errorText(error));
+                },
+            );
         return () => {
             current = false;
         };
-    }, [client, toolId, initialValues]);
+    }, [client, host, toolId, initialValues]);
 
     const args = loaded ? activeArgs(loaded.description) : [];
     const typed: ToolValues = loaded ? draftToValues(loaded.draft, args) : {};

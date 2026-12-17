@@ -361,4 +361,61 @@ describe("ToolFormView", () => {
         ).toBeGreaterThan(0);
         expect(runButton().disabled).toBe(true);
     });
+
+    it("もう一度実行では、前に足した保存済みのオプションを欄に入れず、今の保存値で 1 回だけ送る", async () => {
+        const tournament = testDescription("tournament", [
+            testArg("engines", {
+                value: { repeatable: true },
+                ui: { role: "engine_executable", section: "basic" },
+            }),
+            testArg("engine_usi_options", {
+                value: { repeatable: true },
+                ui: { role: "indexed_usi_option", section: "basic" },
+            }),
+        ]);
+        const test = createTestRuntime({
+            descriptions: { tournament },
+            engineOptions: {
+                "reg-suisho": {
+                    engineDir: "/engines/suisho",
+                    options: [
+                        { name: "EvalDir", value: "eval2", isPath: true },
+                        { name: "BookFile", value: "no_book", isPath: false },
+                    ],
+                },
+            },
+        });
+        render(
+            <ToolsRuntimeProvider value={test.runtime}>
+                <ToolFormView
+                    request={{
+                        toolId: "bundled:tournament",
+                        // 前の実行で送った値 (保存済みの分が先頭に足されている)。
+                        values: {
+                            engines: ["engine:bundled", "engine:reg-suisho"],
+                            engine_usi_options: [
+                                "1:EvalDir=/engines/suisho/eval",
+                                "1:BookFile=no_book",
+                                "1:BookFile=mine.db",
+                            ],
+                        },
+                        title: null,
+                        parentJobId: "previous",
+                        resume: false,
+                    }}
+                    onBack={() => {}}
+                    onStarted={() => {}}
+                />
+            </ToolsRuntimeProvider>,
+        );
+        await settle();
+        const last = validateCalls(test.fake.calls).at(-1) as
+            | { values: Record<string, unknown> }
+            | undefined;
+        expect(last?.values.engine_usi_options).toEqual([
+            "1:EvalDir=/engines/suisho/eval2",
+            "1:BookFile=no_book",
+            "1:BookFile=mine.db",
+        ]);
+    });
 });
