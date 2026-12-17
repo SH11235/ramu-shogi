@@ -15,7 +15,7 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@shogi/match-client", () => ({
     fetchRshogiGame: (...args: unknown[]) => fetchRshogiGame(...args),
 }));
-vi.mock("@shogi/ui/components/rshogi-csa-game-browser", () => ({
+vi.mock("@shogi/ui/game-viewer/browser", () => ({
     RshogiCsaGameBrowser: ({
         onSelectGame,
         onSelectLiveGame,

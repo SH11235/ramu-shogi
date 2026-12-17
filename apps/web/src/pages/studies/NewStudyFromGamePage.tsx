@@ -2,10 +2,7 @@ import type { GameRecordSummary, GetGameResponse, ListGamesResponse } from "@sho
 import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import { fetchRshogiGame } from "@shogi/match-client";
-import {
-    RshogiCsaGameBrowser,
-    type RshogiGameBrowserSearch,
-} from "@shogi/ui/components/rshogi-csa-game-browser";
+import { RshogiCsaGameBrowser, type RshogiGameBrowserSearch } from "@shogi/ui/game-viewer/browser";
 import { ListRow, ListRows, listRowTargetClassName } from "@shogi/ui/primitives/list-row";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import type { KeyboardEvent, ReactElement } from "react";
