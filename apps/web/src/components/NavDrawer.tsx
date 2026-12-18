@@ -2,14 +2,16 @@ import { cn } from "@shogi/design-system";
 import { getLocale, LOCALE_NAMES, LOCALES, t } from "@shogi/i18n";
 // メニューはどの画面でも最初に読む。公開入口を小さなシート部品に限定し、対局画面の部品は先読みしない。
 import {
+    ChevronDownIcon,
     CloseIcon,
     GlobeIcon,
     ModelFolderIcon,
+    NavAccountIcon,
     NavOnlineIcon,
     NavPlayIcon,
     NavRecordsIcon,
+    NavStudyIcon,
     NavViewerIcon,
-    StudyNoteIcon,
 } from "@shogi/ui/presentation/shell-icons";
 import {
     Sheet,
@@ -20,7 +22,7 @@ import {
 } from "@shogi/ui/primitives/sheet";
 import { Link, useLocation } from "@tanstack/react-router";
 import type { ComponentType, ReactElement } from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuthSession } from "../hooks/useAuthSession";
 import { loginSearch } from "../lib/loginReturn";
 import { chooseLocale } from "../platform/locale";
@@ -72,7 +74,7 @@ function buildNavSections(pathname: string): NavSection[] {
                 // 棋譜を AI で解析して残す。未ログインでも使える（ブラウザ内に保存）。
                 {
                     to: "/studies",
-                    icon: StudyNoteIcon,
+                    icon: NavStudyIcon,
                     label: t("seo.feature.studies.label"),
                     active: pathname.startsWith("/studies"),
                 },
@@ -118,7 +120,15 @@ const drawerLinkClass = (active: boolean): string =>
         active ? activeClass : inactiveClass,
     );
 
-function DrawerLink({ item, onNavigate }: { item: NavItem; onNavigate: () => void }): ReactElement {
+function DrawerLink({
+    item,
+    onNavigate,
+    signedIn,
+}: {
+    item: NavItem;
+    onNavigate: () => void;
+    signedIn: boolean;
+}): ReactElement {
     return (
         <Link
             to={item.to}
@@ -128,14 +138,30 @@ function DrawerLink({ item, onNavigate }: { item: NavItem; onNavigate: () => voi
         >
             {item.icon && <item.icon className="h-[18px] w-[18px]" />}
             {item.label}
-            {item.requiresAuth && <AuthBadge />}
+            {item.requiresAuth && !signedIn && <AuthBadge />}
         </Link>
     );
 }
 
-// 項目と見分けがつくよう、枠付きのボタンにする (下端の利用者の欄に置く)。
-const loginButtonClass =
-    "flex min-h-10 items-center justify-center rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50";
+// ログイン中の欄 (頭文字の丸・名前) と同じ形にし、ログインの前後で下端の形を変えない。
+const loginButtonClass = cn(
+    "flex min-h-12 items-center gap-3 rounded-md border px-3 py-2 text-sm font-medium",
+    inactiveClass,
+);
+
+function DrawerLoginLabel(): ReactElement {
+    return (
+        <>
+            <span
+                aria-hidden
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border text-wafuu-sumi-light"
+            >
+                <NavAccountIcon className="h-[18px] w-[18px]" />
+            </span>
+            {t("nav.login")}
+        </>
+    );
+}
 
 /** 未ログインのときの「ログイン」。いま開いている画面を、ログイン後の戻り先にする。 */
 function DrawerLoginLink({
@@ -160,7 +186,7 @@ function DrawerLoginLink({
                 }}
                 className={loginButtonClass}
             >
-                {t("nav.login")}
+                <DrawerLoginLabel />
             </a>
         );
     }
@@ -172,7 +198,7 @@ function DrawerLoginLink({
             onClick={onNavigate}
             className={loginButtonClass}
         >
-            {t("nav.login")}
+            <DrawerLoginLabel />
         </Link>
     );
 }
@@ -220,14 +246,14 @@ export function NavDrawer({ login }: { login?: NavDrawerLogin } = {}): ReactElem
                         aria-label={t("seo.homeLink")}
                         aria-current={pathname === "/" ? "page" : undefined}
                         onClick={() => setOpen(false)}
-                        className="flex min-h-10 items-center gap-2 rounded-md px-1 text-base font-semibold text-wafuu-sumi"
+                        className="flex min-h-10 items-center gap-2 rounded-md border border-transparent px-3 text-base font-semibold text-wafuu-sumi"
                     >
                         <img
                             src={`${import.meta.env.BASE_URL}ramu.jpeg`}
                             alt=""
-                            width={28}
-                            height={28}
-                            className="h-7 w-7 rounded-md object-cover"
+                            width={24}
+                            height={24}
+                            className="h-6 w-6 rounded-md object-cover"
                         />
                         {t("seo.siteName")}
                     </Link>
@@ -250,6 +276,7 @@ export function NavDrawer({ login }: { login?: NavDrawerLogin } = {}): ReactElem
                                         <DrawerLink
                                             key={item.to}
                                             item={item}
+                                            signedIn={session?.authenticated === true}
                                             onNavigate={() => setOpen(false)}
                                         />
                                     ))}
@@ -294,7 +321,7 @@ export function NavDrawer({ login }: { login?: NavDrawerLogin } = {}): ReactElem
                         <Link
                             to="/privacy"
                             onClick={() => setOpen(false)}
-                            className="mt-1 block px-3 text-xs text-wafuu-sumi-light underline-offset-2 hover:text-wafuu-sumi hover:underline"
+                            className="mt-2 block px-3 py-1 text-xs text-wafuu-sumi-light underline-offset-2 hover:text-wafuu-sumi hover:underline"
                         >
                             {t("nav.privacy")}
                         </Link>
@@ -312,6 +339,11 @@ export function NavDrawer({ login }: { login?: NavDrawerLogin } = {}): ReactElem
 function DrawerLanguage(): ReactElement {
     const current = getLocale();
     const [expanded, setExpanded] = useState(false);
+    const listRef = useRef<HTMLUListElement>(null);
+    // 低い画面では開いた一覧がシートの下に隠れるので、開いたら見える所まで送る。
+    useEffect(() => {
+        if (expanded) listRef.current?.scrollIntoView({ block: "nearest" });
+    }, [expanded]);
     const label = current === "en" ? t("nav.language") : t("nav.languageWithEnglish");
     return (
         <div className="flex flex-col gap-0.5">
@@ -326,9 +358,15 @@ function DrawerLanguage(): ReactElement {
                 <span lang={current} className="font-medium">
                     {LOCALE_NAMES[current]}
                 </span>
+                <ChevronDownIcon
+                    className={cn(
+                        "h-4 w-4 text-wafuu-sumi-light transition-transform motion-reduce:transition-none",
+                        expanded && "rotate-180",
+                    )}
+                />
             </button>
             {expanded && (
-                <ul className="flex flex-col gap-0.5 pl-9">
+                <ul ref={listRef} className="flex flex-col gap-0.5 pl-[30px]">
                     {LOCALES.map((locale) => (
                         <li key={locale}>
                             <button

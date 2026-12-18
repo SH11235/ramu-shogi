@@ -125,8 +125,8 @@ export function GlobeIcon({ className }: { className?: string }): ReactElement {
 export function NavPlayIcon({ className }: { className?: string }): ReactElement {
     return (
         <LineIcon className={className}>
-            <rect x="4" y="4" width="16" height="16" rx="1.5" />
-            <path d="M9.33 4v16M14.67 4v16M4 9.33h16M4 14.67h16" />
+            <rect x="3.5" y="3.5" width="17" height="17" rx="1.5" />
+            <path d="M12 7 9 8.6 8.5 16.5h7L15 8.6z" />
         </LineIcon>
     );
 }
@@ -164,6 +164,33 @@ export function CloseIcon({ className }: { className?: string }): ReactElement {
     return (
         <LineIcon className={className}>
             <path d="M6 6l12 12M18 6 6 18" />
+        </LineIcon>
+    );
+}
+
+/** 研究ノート。18px でも縦長のノートと読めるよう、背の線と罫線を入れる (16px の StudyNoteIcon とは別)。 */
+export function NavStudyIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <rect x="5" y="3" width="14" height="18" rx="1.5" />
+            <path d="M9 3v18M12 8h4M12 12h4" />
+        </LineIcon>
+    );
+}
+
+export function NavAccountIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <circle cx="12" cy="9" r="3.5" />
+            <path d="M5.5 19.5a6.5 6.5 0 0 1 13 0" />
+        </LineIcon>
+    );
+}
+
+export function ChevronDownIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <path d="m6 9 6 6 6-6" />
         </LineIcon>
     );
 }
