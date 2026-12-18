@@ -25,8 +25,6 @@ const threadedCargoTargetDir = process.env.ENGINE_WASM_THREADED_TARGET_DIR
     ? path.resolve(rustRoot, process.env.ENGINE_WASM_THREADED_TARGET_DIR)
     : defaultCargoTargetDir;
 
-const outDir = path.resolve(__dirname, "../pkg");
-const threadedOutDir = path.resolve(__dirname, "../pkg-threaded");
 const threadedTarget = path.resolve(rustRoot, "targets", "wasm32-unknown-unknown.json");
 
 // 探索スレッドのスタック（バイト）。wasm の既定（本体 1 MiB・補助スレッド 2 MiB）では深く読み続けると
@@ -416,27 +414,33 @@ try {
     ensureRshogiRevMatchesDesktop();
     ensureWasmBindgen();
 
-    buildWasm({
-        label: "single",
-        cargoArgs: [],
-        outDir,
-        rustflags: `-C target-feature=+simd128 -C link-arg=-zstack-size=${SEARCH_STACK_BYTES} ${STACK_BOUND_EXPORTS}`,
-    });
-
     verifyTargetStackSize(threadedTarget);
-    buildWasm({
-        label: "threaded",
-        cargoArgs: ["--features", "wasm-threads"],
-        outDir: threadedOutDir,
-        rustflags: `-C target-feature=+simd128 -Z unstable-options -C panic=immediate-abort -C link-arg=--shared-memory -C link-arg=--import-memory -C link-arg=--max-memory=2147483648 -C link-arg=--export=__wasm_init_tls -C link-arg=--export=__tls_base -C link-arg=--export=__tls_size -C link-arg=--export=__tls_align ${STACK_BOUND_EXPORTS}`,
-        toolchain: nightlyToolchain,
-        cargoZArgs: ["-Z", "build-std=core,alloc,std", "-Z", "json-target-spec"],
-        emitThreadWorker: true,
-        target: threadedTarget,
-        cargoTargetDir: threadedCargoTargetDir,
-    });
+    for (const dense of [false, true]) {
+        const dir = dense ? "pkg-dense" : "pkg";
+        const outDir = path.resolve(__dirname, "..", dir);
+        const threadedOutDir = `${outDir}-threaded`;
+        const edition = dense ? ["--no-default-features", "--features", "dense-concat"] : [];
+        buildWasm({
+            label: dir,
+            cargoArgs: edition,
+            outDir,
+            rustflags: `-C target-feature=+simd128 -C link-arg=-zstack-size=${SEARCH_STACK_BYTES} ${STACK_BOUND_EXPORTS}`,
+        });
 
-    verifyThreadedOutput(threadedOutDir);
+        buildWasm({
+            label: `${dir}-threaded`,
+            cargoArgs: [...edition, "--features", "wasm-threads"],
+            outDir: threadedOutDir,
+            rustflags: `-C target-feature=+simd128 -Z unstable-options -C panic=immediate-abort -C link-arg=--shared-memory -C link-arg=--import-memory -C link-arg=--max-memory=2147483648 -C link-arg=--export=__wasm_init_tls -C link-arg=--export=__tls_base -C link-arg=--export=__tls_size -C link-arg=--export=__tls_align ${STACK_BOUND_EXPORTS}`,
+            toolchain: nightlyToolchain,
+            cargoZArgs: ["-Z", "build-std=core,alloc,std", "-Z", "json-target-spec"],
+            emitThreadWorker: true,
+            target: threadedTarget,
+            cargoTargetDir: threadedCargoTargetDir,
+        });
+
+        verifyThreadedOutput(threadedOutDir);
+    }
 } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

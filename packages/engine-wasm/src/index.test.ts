@@ -7,6 +7,13 @@ import {
     studyReadingHashMb,
 } from "./index";
 
+import { loadNnueHeader } from "./nnue/indexed-db";
+
+vi.mock("./nnue/indexed-db", () => ({
+    loadNnueHeader: vi.fn(async () => new Uint8Array()),
+}));
+vi.mock("./denseWorker", () => ({ createDenseWorker: vi.fn() }));
+
 type WorkerKind = "single" | "threaded";
 type MockWorker = {
     postMessage: ReturnType<typeof vi.fn>;
@@ -413,6 +420,34 @@ describe("createWasmEngineClient", () => {
                 );
             },
         );
+
+        it("形式の切り替え時だけ Worker を替えて、設定と局面を戻す", async () => {
+            answerLikeTheEngine();
+            const client = createWasmEngineClient({ workerFactory: mockWorkerFactory });
+            await client.init();
+            await client.loadNnue?.("normal");
+            await client.setOption("FV_SCALE", 14);
+            await client.loadPosition("startpos", ["7g7f"]);
+            const header = new Uint8Array(28);
+            header.set([0x21, 0x2f, 0xf3, 0x7a]);
+            header[8] = 16;
+            header.set(new TextEncoder().encode("Head=DenseConcat"), 12);
+            vi.mocked(loadNnueHeader).mockResolvedValueOnce(header).mockResolvedValueOnce(header);
+            sent = [];
+            await client.loadNnue?.("dense");
+            expect(sent.map((c) => c.type)).toEqual([
+                "init",
+                "setOption",
+                "loadPosition",
+                "loadNnue",
+            ]);
+            expect(sent.at(-1)).toMatchObject({ source: { id: "dense" } });
+            await client.loadNnue?.("dense");
+            expect(mockWorkerFactory).toHaveBeenCalledTimes(2);
+            await client.loadNnue?.("normal");
+            expect(mockWorkerFactory).toHaveBeenCalledTimes(3);
+            expect(sent.at(-1)).toMatchObject({ source: { id: "normal" } });
+        });
 
         it("NNUE の読み込みに失敗しても、前の NNUE と駒得評価の選択を復元する", async () => {
             answerLikeTheEngine();

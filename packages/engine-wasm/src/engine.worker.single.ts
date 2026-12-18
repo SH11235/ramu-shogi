@@ -1,36 +1,4 @@
-import initWasm, {
-    alloc_nnue_buffer as allocNnueBuffer,
-    apply_moves as applyMoves,
-    configure_layer_stacks as configureLayerStacks,
-    dispose as disposeEngine,
-    free_nnue_buffer as freeNnueBuffer,
-    init as initEngine,
-    load_model as loadModel,
-    load_model_from_ptr as loadModelFromPtr,
-    load_position as loadPosition,
-    search as runSearch,
-    set_event_handler as setEventHandler,
-    set_option as setOption,
-    solve_mate as solveMate,
-    stop as stopEngine,
-} from "../pkg/engine_wasm.js";
-import { createEngineWorker } from "./engine.worker.base";
+import * as wasm from "../pkg/engine_wasm.js";
+import { startWorker } from "./workerBindings";
 
-createEngineWorker({
-    initWasm,
-    applyMoves,
-    disposeEngine,
-    solveMate,
-    initEngine,
-    loadModel,
-    allocNnueBuffer,
-    loadModelFromPtr,
-    freeNnueBuffer,
-    configureLayerStacks,
-    loadPosition,
-    runSearch,
-    setEventHandler,
-    setOption,
-    stopEngine,
-    defaultWasmModule: new URL("../pkg/engine_wasm_bg.wasm", import.meta.url),
-});
+startWorker(wasm, new URL("../pkg/engine_wasm_bg.wasm", import.meta.url));

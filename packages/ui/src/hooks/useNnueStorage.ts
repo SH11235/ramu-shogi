@@ -149,8 +149,9 @@ export function useNnueStorage(): UseNnueStorageReturn {
             const existingMeta = existing[0];
             // format や fvScale が更新される場合は更新
             const updates: Partial<NnueMeta> = layerStacks ? { layerStacks } : {};
-            if (format && !existingMeta.format) {
+            if (format && (!existingMeta.format || format.embeddedRouting)) {
                 updates.format = format;
+                if (format.embeddedRouting) updates.layerStacks = undefined;
             }
             if (existingMeta.fvScale !== fvScale) {
                 updates.fvScale = fvScale;
@@ -184,7 +185,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
             verified: false,
             format,
             fvScale,
-            layerStacks,
+            layerStacks: format?.embeddedRouting ? undefined : layerStacks,
         };
 
         // 保存

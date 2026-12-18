@@ -13,6 +13,7 @@ export interface LayerStacksConfig {
  * NNUE フォーマット情報
  */
 export interface NnueFormat {
+    embeddedRouting?: boolean;
     /** アーキテクチャ文字列（例: "HalfKA1024", "LayerStacks"） */
     architecture: string;
 

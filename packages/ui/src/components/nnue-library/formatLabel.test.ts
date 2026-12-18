@@ -28,6 +28,17 @@ describe("formatLabel", () => {
         }
     });
 
+    it("DenseConcat は第2層の幅をそのまま表示する", () => {
+        expect(
+            formatLabel({
+                architecture: "LayerStacks-DenseConcat",
+                l1Dimension: 1536,
+                l2Dimension: 16,
+                l3Dimension: 64,
+            }),
+        ).toBe("LayerStacks-DenseConcat 1536-16-64");
+    });
+
     it("LayerStacks は近道込みの fc_0 出力から 1 を引いて書く", () => {
         expect(
             formatLabel({

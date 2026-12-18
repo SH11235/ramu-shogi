@@ -823,6 +823,7 @@ pub fn free_nnue_buffer(ptr: *mut u8, len: usize) {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct NnueFormatInfoJs {
+    embedded_routing: bool,
     /// アーキテクチャ名（例: "HalfKA1024", "HalfKA_hm1024", "LayerStacks"）
     architecture: String,
 
@@ -858,6 +859,7 @@ pub fn detect_nnue_format(header: &[u8], file_size: u64) -> Result<JsValue, JsVa
     let info = detect_format(header, file_size).map_err(|e| JsValue::from_str(&e.to_string()))?;
 
     let result = NnueFormatInfoJs {
+        embedded_routing: nnue_settings::has_embedded_routing(&info.arch_string),
         architecture: info.architecture,
         l1_dimension: info.l1_dimension,
         l2_dimension: info.l2_dimension,
@@ -1789,6 +1791,41 @@ mod tests {
         })
         .unwrap();
         assert!(is_material_enabled());
+    }
+
+    #[test]
+    #[cfg(feature = "dense-concat")]
+    #[ignore = "NNUE_TEST_FILE に Threat 512 の配布モデルを指定する"]
+    fn dense_concat_static_eval() {
+        use rshogi_core::nnue::{AccumulatorStackVariant, evaluate_dispatch, get_network};
+        let bytes = std::fs::read(std::env::var("NNUE_TEST_FILE").unwrap()).unwrap();
+        let _restore = RestoreEvaluator::capture();
+        let manual = nnue_settings::LayerStacksOptions {
+            bucket_mode: "kingrank9".into(),
+            progress_buckets: None,
+            progress_coeff_base64: None,
+        };
+        assert!(nnue_settings::prepare_routing(&mut Cursor::new(&bytes), Some(&manual)).is_err());
+        load_model_bytes(&bytes).unwrap();
+        set_fv_scale_override(14);
+        let network = get_network().unwrap();
+        assert_eq!(network.layer_stack_bucket_spec().unwrap().num_buckets(), 16);
+        for (moves, expected) in [
+            ("", 42),
+            ("7g7f 3c3d 2g2f", -58),
+            ("2g2f 8c8d 2f2e 8d8e 6i7h 4a3b 2e2d 2c2d 2h2d", -78),
+        ] {
+            let moves = moves
+                .split_whitespace()
+                .map(String::from)
+                .collect::<Vec<_>>();
+            let pos = build_position("startpos", &moves, None).unwrap();
+            let mut stack = AccumulatorStackVariant::from_network(&network);
+            assert_eq!(
+                evaluate_dispatch(&pos, &mut stack, &mut None).raw(),
+                expected
+            );
+        }
     }
 
     #[test]

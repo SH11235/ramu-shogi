@@ -3,7 +3,13 @@
  */
 
 import type { NnueMeta, NnueStorage } from "@shogi/app-core";
-import { NNUE_DB_NAME, NNUE_DB_VERSION, NNUE_MAX_SIZE_BYTES, NnueError } from "@shogi/app-core";
+import {
+    NNUE_DB_NAME,
+    NNUE_DB_VERSION,
+    NNUE_HEADER_SIZE,
+    NNUE_MAX_SIZE_BYTES,
+    NnueError,
+} from "@shogi/app-core";
 import type { DBSchema, IDBPDatabase } from "idb";
 import { openDB } from "idb";
 
@@ -53,6 +59,13 @@ function getNnueDB(): Promise<IDBPDatabase<NnueDBSchema>> {
         });
     }
     return dbPromise;
+}
+
+export async function loadNnueHeader(id: string): Promise<Uint8Array> {
+    const db = await getNnueDB();
+    const blob = await db.get("nnue-blobs", id);
+    if (!blob) throw new NnueError("NNUE_NOT_FOUND", `NNUE not found: ${id}`);
+    return new Uint8Array(await blob.slice(0, NNUE_HEADER_SIZE).arrayBuffer());
 }
 
 /**

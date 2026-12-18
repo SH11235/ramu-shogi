@@ -1,4 +1,8 @@
-import { EngineOperationError, type EngineOperationNotice } from "@shogi/app-core";
+import {
+    EngineOperationError,
+    type EngineOperationNotice,
+    inspectNnueHeader,
+} from "@shogi/app-core";
 import type {
     EngineBackendStatus,
     EngineClient,
@@ -24,6 +28,8 @@ import initWasmModule from "../pkg/engine_wasm.js";
 import { createAnalysisBridge } from "./analysisBridge";
 import type { AnalysisCommand, AnalysisMessage } from "./analysisProtocol";
 import type { MateCommand, MateMessage } from "./mateProtocol";
+
+import { loadNnueHeader } from "./nnue/indexed-db";
 
 type WasmModuleSource = WebAssembly.Module | ArrayBuffer | Uint8Array | string | URL;
 
@@ -438,6 +444,8 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
     let backend: BackendKind = options.useMock ? "mock" : "single";
     let worker: Worker | null = null;
     let workerGen = 0;
+    let denseFactory: typeof defaultWorkerFactory | undefined;
+    let acceptedFactory: typeof defaultWorkerFactory | undefined;
     /** 送った通常探索のうち終わっていない数 (探索は 1 回ごとに bestmove か searchFailed を 1 回返す) */
     let normalSearches = 0;
     let initialized = false;
@@ -775,7 +783,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         const gen = workerGen;
         // 生成失敗も初期化側で扱い、threaded から single への復旧を先に試す。
         bookInfo = undefined;
-        worker = options.workerFactory ? options.workerFactory(kind) : defaultWorkerFactory(kind);
+        worker = (options.workerFactory ?? denseFactory ?? defaultWorkerFactory)(kind);
 
         worker.onmessage = (msg: MessageEvent) => {
             if (gen !== workerGen) return;
@@ -893,9 +901,15 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         if (!worker || backend === "mock") {
             throw new Error("engine worker is unavailable");
         }
-        await postToWorkerAwait({ type: "init", opts, wasmModule });
+        await postToWorkerAwait({
+            type: "init",
+            opts,
+            wasmModule: denseFactory ? undefined : wasmModule,
+        });
         initialized = true;
         for (const command of acceptedSettings.values()) {
+            // 切り替え先の Worker では直前のモデルを読めない。
+            if (command.type === "loadNnue" && denseFactory !== acceptedFactory) continue;
             await postToWorkerAwait(command);
         }
         await restoreLastPosition();
@@ -1329,6 +1343,8 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
             lastPosition = null;
             lastInitOpts = undefined;
             acceptedSettings.clear();
+            denseFactory = undefined;
+            acceptedFactory = undefined;
             warnedReasons.clear();
             threadedDisabled = false;
             initInFlight = null;
@@ -1403,15 +1419,44 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                     "エンジンはエラー状態です。init()を呼び出してリトライしてください。",
                 );
             }
-            await ensureReady();
-            if (!worker) {
-                // モックフォールバック時は no-op
-                return;
+            const epoch = cancelEpoch;
+            const ready = ensureReady();
+            const load = async () => {
+                await ready;
+                if (!worker || epoch !== cancelEpoch)
+                    throw new Error("評価関数の読み込みが中断されました");
+                const header = inspectNnueHeader(await loadNnueHeader(nnueId));
+                const nextFactory = header.denseConcat
+                    ? (await import("./denseWorker")).createDenseWorker
+                    : undefined;
+                if (epoch !== cancelEpoch) throw new Error("評価関数の読み込みが中断されました");
+                const source: NnueLoadSource = { type: "idb", id: nnueId };
+                const command: Setting = { type: "loadNnue", source, layerStacks };
+                const switching = nextFactory !== denseFactory;
+                try {
+                    if (switching) {
+                        replaceWorker("評価関数の形式が変わりました");
+                        denseFactory = nextFactory;
+                        await startInit();
+                    }
+                    await postToWorkerAwait(command);
+                    acceptedFactory = nextFactory;
+                    rememberSetting(command);
+                } catch (error) {
+                    if (switching && denseFactory !== acceptedFactory) {
+                        replaceWorker("評価関数を読み込めませんでした");
+                        denseFactory = acceptedFactory;
+                    }
+                    throw error;
+                }
+            };
+            const attempt = load();
+            initInFlight = attempt;
+            try {
+                await attempt;
+            } finally {
+                if (initInFlight === attempt) initInFlight = null;
             }
-            const source: NnueLoadSource = { type: "idb", id: nnueId };
-            const command: Setting = { type: "loadNnue", source, layerStacks };
-            await postToWorkerAwait(command);
-            rememberSetting(command);
         },
     };
 }

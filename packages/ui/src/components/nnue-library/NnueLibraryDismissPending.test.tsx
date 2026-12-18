@@ -46,8 +46,8 @@ function renderLibrary(validateNnueHeader?: () => Promise<{ isCompatible: boolea
 
 const fixtureFile = (name: string, byte = 1) => new File([new Uint8Array([byte])], name);
 
-function submitDraft(fvScale = "24") {
-    const dialog = screen.getByRole("alertdialog");
+async function submitDraft(fvScale = "24") {
+    const dialog = await screen.findByRole("alertdialog");
     fireEvent.change(within(dialog).getByRole("spinbutton"), { target: { value: fvScale } });
     fireEvent.click(within(dialog).getByRole("button", { name: "追加" }));
     return dialog;
@@ -60,7 +60,7 @@ describe("ブラウザの AI 追加中の画面を閉じる", () => {
         const { listMeta, pick, save } = renderLibrary(validate);
         await waitFor(() => expect(listMeta).toHaveBeenCalledOnce());
         pick(fixtureFile("first-preflight.bin"));
-        const dialog = submitDraft();
+        const dialog = await submitDraft();
 
         await waitFor(() => expect(validate).toHaveBeenCalledOnce());
         expect(dialog.getAttribute("aria-busy")).toBe("true");
@@ -80,7 +80,7 @@ describe("ブラウザの AI 追加中の画面を閉じる", () => {
         expect((await screen.findByRole("alert")).textContent).toMatch(/形式/);
         expect(screen.queryByRole("alertdialog")).toBeNull();
         pick(fixtureFile("later-draft.bin", 3));
-        const later = screen.getByRole("alertdialog");
+        const later = await screen.findByRole("alertdialog");
         expect(within(later).getByText(/later-draft\.bin/)).toBeTruthy();
         expect(
             (within(later).getByRole("textbox", { name: "表示名" }) as HTMLInputElement).value,
@@ -95,14 +95,14 @@ describe("ブラウザの AI 追加中の画面を閉じる", () => {
         const { listMeta, pick, remountLibrary, save } = renderLibrary(validate);
         await waitFor(() => expect(listMeta).toHaveBeenCalledOnce());
         pick(fixtureFile("abandoned-preflight.bin"));
-        const oldDialog = submitDraft();
+        const oldDialog = await submitDraft();
         await waitFor(() => expect(validate).toHaveBeenCalledOnce());
         fireEvent.click(within(oldDialog).getByRole("button", { name: "閉じる" }));
         expect(screen.queryByRole("alertdialog")).toBeNull();
 
         remountLibrary();
         pick(fixtureFile("new-file.bin", 9));
-        const next = screen.getByRole("alertdialog");
+        const next = await screen.findByRole("alertdialog");
         fireEvent.change(within(next).getByRole("spinbutton"), { target: { value: "29" } });
         fireEvent.change(within(next).getByRole("textbox", { name: "表示名" }), {
             target: { value: "別の AI" },
@@ -130,7 +130,7 @@ describe("ブラウザの AI 追加中の画面を閉じる", () => {
         await waitFor(() => expect(listMeta).toHaveBeenCalledOnce());
         listMeta.mockImplementationOnce(() => refresh.promise);
         pick(fixtureFile("first-save.bin"));
-        const dialog = submitDraft();
+        const dialog = await submitDraft();
 
         await waitFor(() => expect(listMeta).toHaveBeenCalledTimes(2));
         expect(save).toHaveBeenCalledOnce();
@@ -144,9 +144,9 @@ describe("ブラウザの AI 追加中の画面を閉じる", () => {
         expect(screen.queryByRole("alertdialog")).toBeNull();
         pick(fixtureFile("same-bytes-new-name.bin"));
         expect(
-            within(screen.getByRole("alertdialog")).getByText(/same-bytes-new-name\.bin/),
+            within(await screen.findByRole("alertdialog")).getByText(/same-bytes-new-name\.bin/),
         ).toBeTruthy();
-        submitDraft();
+        await submitDraft();
         await screen.findByText("「first-save」を追加しました。");
         expect(screen.queryByRole("alertdialog")).toBeNull();
         expect(save).toHaveBeenCalledOnce();
