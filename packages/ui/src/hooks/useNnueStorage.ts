@@ -310,7 +310,9 @@ export function useNnueStorage(): UseNnueStorageReturn {
             const err =
                 e instanceof NnueError
                     ? e
-                    : new NnueError("NNUE_STORAGE_FAILED", t("nnue.storage.importError"), e);
+                    : e === "NNUE_INCOMPATIBLE"
+                      ? new NnueError(e, t("nnue.storage.unsupportedFormatError"))
+                      : new NnueError("NNUE_STORAGE_FAILED", t("nnue.storage.importError"), e);
             setLocalError(err);
             throw err;
         } finally {

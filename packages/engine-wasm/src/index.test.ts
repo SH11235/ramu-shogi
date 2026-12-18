@@ -1167,6 +1167,8 @@ describe("createWasmEngineClient", () => {
                     workers[1].onerror?.({} as ErrorEvent);
                 else reply(workers[1], cause === "panic" ? "RuntimeError: unreachable" : "failed");
                 await failed;
+                const events: EngineEvent[] = [];
+                client.subscribe((event) => events.push(event));
                 await client.search({});
                 expect(workers).toHaveLength(3);
                 expect(urls[2]).toContain("engine.worker.single");
@@ -1186,6 +1188,9 @@ describe("createWasmEngineClient", () => {
                         expect.objectContaining({ type: "loadPosition", moves: ["7g7f"] }),
                     );
                 expect(sent.at(-1).type).toBe("search");
+                const payload = { type: "bestmove", move: cause === "panic" ? "7g7f" : "3c3d" };
+                workers[2].onmessage?.({ data: { type: "event", payload } } as MessageEvent);
+                expect(events).toContainEqual(payload);
                 expect(client.getBackendStatus?.()).toBe("ready");
             },
         );
@@ -1471,42 +1476,70 @@ describe("createWasmEngineClient", () => {
             await nextLoadPromise;
         });
 
-        it("panic 復旧の完了時に警告イベントで局面リセットを通知する", async () => {
-            const { workers, workerFactory } = setupWorkers();
-            const client = createWasmEngineClient({ workerFactory });
+        it.each([false, true])(
+            "panic 復旧後に局面リセットを通知する (fallback=%s)",
+            async (fallback) => {
+                vi.stubGlobal("crossOriginIsolated", true);
+                vi.stubGlobal("navigator", { hardwareConcurrency: 8 });
+                const { workers, workerFactory } = setupWorkers();
+                const client = createWasmEngineClient({ workerFactory });
 
-            const initPromise = client.init();
-            ack(workers[0], workers[0].postMessage.mock.calls[0][0]);
-            await initPromise;
+                const initPromise = client.init({ threads: fallback ? 4 : 1 });
+                ack(workers[0], workers[0].postMessage.mock.calls[0][0]);
+                await initPromise;
+                const position = client.loadPosition("startpos", ["7g7f"]);
+                await vi.waitFor(() =>
+                    expect(lastCallOfType(workers[0], "loadPosition")).toBeDefined(),
+                );
+                ack(workers[0], lastCallOfType(workers[0], "loadPosition"));
+                await position;
 
-            const events: unknown[] = [];
-            client.subscribe((event) => events.push(event));
+                const events: unknown[] = [];
+                client.subscribe((event) => events.push(event));
 
-            workers[0].onmessage?.({
-                data: {
-                    type: "event",
-                    payload: { type: "error", message: "RuntimeError: unreachable" },
-                },
-            } as MessageEvent);
-            await vi.waitFor(() =>
-                expect(workers[1]?.postMessage).toHaveBeenCalledWith(
-                    expect.objectContaining({ type: "init" }),
-                ),
-            );
+                workers[0].onmessage?.({
+                    data: {
+                        type: "event",
+                        payload: { type: "error", message: "RuntimeError: unreachable" },
+                    },
+                } as MessageEvent);
+                await vi.waitFor(() =>
+                    expect(workers[1]?.postMessage).toHaveBeenCalledWith(
+                        expect.objectContaining({ type: "init" }),
+                    ),
+                );
 
-            const reinitCall = lastCallOfType(workers[1], "init");
-            ack(workers[1], reinitCall);
+                const reinitCall = lastCallOfType(workers[1], "init");
+                if (fallback) {
+                    expect(workerFactory.mock.calls).toEqual([["threaded"], ["threaded"]]);
+                    workers[1].onmessage?.({
+                        data: {
+                            type: "ack",
+                            requestId: reinitCall.requestId,
+                            error: "init failed",
+                        },
+                    } as MessageEvent);
+                    await vi.waitFor(() =>
+                        expect(workerFactory).toHaveBeenLastCalledWith("single"),
+                    );
+                    ack(workers[2], lastCallOfType(workers[2], "init"));
+                } else {
+                    ack(workers[1], reinitCall);
+                }
 
-            await vi.waitFor(() =>
-                expect(events).toContainEqual(
-                    expect.objectContaining({
-                        type: "error",
-                        severity: "warning",
-                        code: "WASM_WORKER_FAILED",
-                    }),
-                ),
-            );
-        });
+                await vi.waitFor(() =>
+                    expect(events).toContainEqual(
+                        expect.objectContaining({
+                            type: "error",
+                            severity: "warning",
+                            code: "WASM_WORKER_FAILED",
+                            operationNotice: "positionResetAfterRecovery",
+                        }),
+                    ),
+                );
+                expect(lastCallOfType(workers[fallback ? 2 : 1], "loadPosition")).toBeUndefined();
+            },
+        );
 
         it("通常のエラー (panic でない) では worker を作り直さない", async () => {
             const { workers, workerFactory } = setupWorkers();

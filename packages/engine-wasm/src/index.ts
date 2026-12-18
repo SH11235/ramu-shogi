@@ -1088,11 +1088,13 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         // ensureReady に await され得る。
         initInFlight = null;
         replaceWorker("engine worker recovered after panic");
+        // 復旧中の single への切り替えでも workerGen は変わる。
+        const epoch = cancelEpoch;
         const recovery = ensureReady();
         const generation = workerGen;
         void recovery
             .then(() => {
-                if (generation !== workerGen) return;
+                if (epoch !== cancelEpoch) return;
                 const event = {
                     type: "error",
                     severity: "warning",

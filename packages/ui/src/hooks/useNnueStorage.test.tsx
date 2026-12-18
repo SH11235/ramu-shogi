@@ -4,9 +4,11 @@ import {
     type NnueMeta,
     type NnueStorage,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { getNnueErrorMessage } from "../components/nnue/nnueErrorMessage";
 import { NnueProvider } from "../providers/NnueContext";
 import { useNnueStorage } from "./useNnueStorage";
 
@@ -119,6 +121,24 @@ describe("useNnueStorage", () => {
     });
 
     describe("Desktop storage (supportsPathImport=true, supportsLoad=false)", () => {
+        it("非対応の DenseConcat をパスから追加すると互換性エラーを表示する", async () => {
+            const storage = createDesktopMockStorage();
+            storage.importFromPath = vi.fn().mockRejectedValue("NNUE_INCOMPATIBLE");
+            const { result } = renderHook(() => useNnueStorage(), {
+                wrapper: createWrapper(storage),
+            });
+            await waitFor(() => expect(result.current.isLoading).toBe(false));
+            await act(async () => {
+                await expect(
+                    result.current.importFromPath("/models/dense.bin", 14),
+                ).rejects.toMatchObject({
+                    code: "NNUE_INCOMPATIBLE",
+                });
+            });
+            const { error } = result.current;
+            expect(error && getNnueErrorMessage(error)).toBe(t("core.nnue.incompatibleError"));
+        });
+
         it("内蔵方式の評価関数はパスから追加するときに古い手動設定も外す", async () => {
             const storage = createDesktopMockStorage();
             const layerStacks = { bucketMode: "kingrank9" } as const;

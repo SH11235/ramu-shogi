@@ -322,7 +322,7 @@ async fn layer_stacks_with_embedded_routing_needs_no_manual_settings() {
         let result = read_nnue_format(&path).await;
         std::fs::remove_file(&path).unwrap();
         if dense {
-            assert!(result.is_err());
+            assert_eq!(result.err().as_deref(), Some("NNUE_INCOMPATIBLE"));
             continue;
         }
         assert!(result.unwrap().embedded_routing);

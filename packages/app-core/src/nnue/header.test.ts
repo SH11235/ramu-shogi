@@ -22,7 +22,10 @@ describe("NNUE の見出し", () => {
         ["1e1", undefined],
         ["+14", 14],
         ["14.0", undefined],
-        ["invalid,fv_scale=16", 16],
+        ["invalid,fv_scale=16", undefined],
+        ["129,fv_scale=14", undefined],
+        ["0,fv_scale=28", undefined],
+        ["28,fv_scale=14", 28],
     ])("fv_scale=%s を解析する", (value, expected) => {
         expect(inspectNnueHeader(header(`fv_scale=${value}`)).fvScale).toBe(expected);
     });
