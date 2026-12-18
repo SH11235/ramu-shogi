@@ -65,7 +65,7 @@ try {
             await page.evaluate(
                 async (threads) => {
                     const { createWasmEngineClient, createIndexedDBNnueStorage } = await import(
-                        "/client.js"
+                        new URL("/client.js", location.href).href
                     );
                     const client = createWasmEngineClient();
                     await client.init({ threads, ttSizeMb: 16 });
