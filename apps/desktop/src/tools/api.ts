@@ -551,11 +551,10 @@ export interface StartJobArgs {
     title: string;
     /** 上書きしてよいと利用者が確かめた、既存の出力のパス (`plan.outputs[].path` のまま)。 */
     confirmedOverwrites: string[];
-    uses: { nnueIds: string[] };
+    /** `savedEngineOptions` は `values` に足した保存済みのオプション。ジョブの記録に残し、もう一度実行でこの分だけを外す。 */
+    uses: { nnueIds: string[]; savedEngineOptions?: Record<string, string[]> };
     /** 続きから・もう一度実行の、元のジョブ。 */
     parentJobId: string | null;
-    /** `values` に足した保存済みのオプション。ジョブの記録に残し、もう一度実行でこの分だけを外す。 */
-    savedEngineOptions?: Record<string, string[]>;
 }
 
 export interface ToolsApi {

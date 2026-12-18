@@ -67,6 +67,9 @@ type ToolsResult<T> = Result<T, ToolsError>;
 pub(crate) struct Uses {
     #[serde(default)]
     nnue_ids: Vec<String>,
+    /// 画面が `values` に足した保存済みのオプション。ジョブの記録に残す。
+    #[serde(default)]
+    saved_engine_options: Option<SavedEngineOptions>,
 }
 
 /// 見張りが前回見たときの様子。変わったジョブだけを画面に知らせる。
@@ -543,7 +546,6 @@ pub(crate) async fn tools_job_start(
     confirmed_overwrites: Vec<String>,
     uses: Option<Uses>,
     parent_job_id: Option<String>,
-    saved_engine_options: Option<SavedEngineOptions>,
 ) -> ToolsResult<JobStarted> {
     let state = app.state::<ToolsState>();
     let host = Arc::clone(&state.host);
@@ -557,15 +559,16 @@ pub(crate) async fn tools_job_start(
         ));
     }
     let settings = load_settings(&app)?;
+    let uses = uses.unwrap_or_default();
     let args = StartArgs {
         job_id: Uuid::new_v4().to_string(),
         tool_id,
         values,
         title,
         confirmed_overwrites,
-        nnue_ids: uses.unwrap_or_default().nnue_ids,
+        nnue_ids: uses.nnue_ids,
         parent_job_id,
-        saved_engine_options,
+        saved_engine_options: uses.saved_engine_options,
     };
     let (starter, resolver_app) = (Arc::clone(&host), app.clone());
     let started = blocking(move || {

@@ -90,11 +90,13 @@ export function useJobLauncher(options: {
                 values,
                 title: options.title,
                 confirmedOverwrites,
-                uses: { nnueIds: [...options.nnueIds] },
+                uses: {
+                    nnueIds: [...options.nnueIds],
+                    ...(options.savedEngineOptions && {
+                        savedEngineOptions: options.savedEngineOptions,
+                    }),
+                },
                 parentJobId: options.parentJobId,
-                ...(options.savedEngineOptions && {
-                    savedEngineOptions: options.savedEngineOptions,
-                }),
             })
             .then(
                 (started) => {

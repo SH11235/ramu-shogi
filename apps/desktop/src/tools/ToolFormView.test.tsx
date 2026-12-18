@@ -481,8 +481,10 @@ describe("ToolFormView", () => {
         await settle(0);
         const start = test.fake.calls.find((call) => call.name === "startJob");
         expect(start?.args).toMatchObject({
-            savedEngineOptions: {
-                engine_usi_options: ["1:EvalDir=/engines/suisho/eval2", "1:BookFile=no_book"],
+            uses: {
+                savedEngineOptions: {
+                    engine_usi_options: ["1:EvalDir=/engines/suisho/eval2", "1:BookFile=no_book"],
+                },
             },
         });
     });
