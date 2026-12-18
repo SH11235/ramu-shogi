@@ -81,6 +81,7 @@ impl Sandbox {
             confirmed_overwrites: Vec::new(),
             nnue_ids: Vec::new(),
             parent_job_id: None,
+            saved_engine_options: None,
         }
     }
 
@@ -1538,4 +1539,44 @@ fn reveal_output_prefix_returns_the_containing_directory() {
         Path::new(&prefix).parent().unwrap()
     );
     assert!(reveal(&sandbox.work("part_000.bin")).is_err());
+}
+
+#[test]
+fn saved_engine_options_from_the_screen_are_kept_in_the_job_record() {
+    let mut sandbox = Sandbox::new("saved-engine-options");
+    let mut args = sandbox.args(json!({ "seconds": "0.1" }));
+    args.saved_engine_options = Some(
+        [("usi_option".to_owned(), vec!["EvalDir=eval".to_owned()])]
+            .into_iter()
+            .collect(),
+    );
+    let recorded = sandbox
+        .host
+        .start_job(args, None, &no_registered_engine)
+        .unwrap()
+        .job_id;
+    let plain = sandbox.start(json!({ "seconds": "0.1" }));
+    sandbox.wait_state(&recorded, JobState::Finished);
+    sandbox.wait_state(&plain, JobState::Finished);
+
+    let request: Request = read_json(
+        &sandbox
+            .host
+            .job_dir(&recorded)
+            .unwrap()
+            .join("request.json"),
+    )
+    .unwrap();
+    assert_eq!(
+        request.saved_engine_options.unwrap()["usi_option"],
+        ["EvalDir=eval"]
+    );
+    let detail = sandbox.host.get_job(&recorded).unwrap();
+    assert_eq!(
+        detail.request["saved_engine_options"],
+        json!({ "usi_option": ["EvalDir=eval"] })
+    );
+    // 記録していないジョブは欄ごと書かない (画面はこれで、前の判定のしかたに戻る)。
+    let detail = sandbox.host.get_job(&plain).unwrap();
+    assert!(detail.request.get("saved_engine_options").is_none());
 }

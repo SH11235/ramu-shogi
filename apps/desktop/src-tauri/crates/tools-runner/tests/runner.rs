@@ -96,6 +96,7 @@ impl Job {
             plan: serde_json::Value::Null,
             resources: Resources::default(),
             parent_job_id: None,
+            saved_engine_options: None,
         };
         write_json_replace(&dir.join(REQUEST_FILE), &request, true).unwrap();
         Self {

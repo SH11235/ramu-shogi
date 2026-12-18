@@ -43,6 +43,7 @@ import {
 } from "./matchModel";
 import { NumberField } from "./NumberField";
 import { nnueNamesOf } from "./nnueNames";
+import { previousOutDir } from "./previousOutDir";
 import { ToolForm } from "./ToolForm";
 import { argUnitLabel, toolDisplayName } from "./toolCatalog";
 import { engineChoiceLabel, useEngineChoices } from "./useEngineChoices";
@@ -173,19 +174,15 @@ export function MatchFormView({
         Promise.all([
             client.describeTool(toolId),
             host.listNnues(),
-            client.listJobs(50, null),
+            // 出力先は、前の対局評価の出力先と同じ置き場の中に、対局ごとのフォルダを作る形で提案する。
+            previousOutDir(client, TOOL_NAME),
         ]).then(
-            async ([description, listed, page]) => {
+            ([description, listed, previousOut]) => {
                 const nnues = [...listed].sort(
                     (a, b) => (b.lastUsedAt ?? b.createdAt) - (a.lastUsedAt ?? a.createdAt),
                 );
-                // 出力先は、前の対局評価の出力先と同じ置き場の中に、対局ごとのフォルダを作る形で提案する。
-                const previous = page.jobs.find((job) => job.tool_name === TOOL_NAME);
-                const previousOut = previous
-                    ? (await client.getJob(previous.job_id)).request.values.out_dir
-                    : undefined;
                 if (!current) return;
-                const outBase = typeof previousOut === "string" ? parentPath(previousOut) : null;
+                const outBase = previousOut === undefined ? null : parentPath(previousOut);
                 const extraArgs = matchExtraArgs(description);
                 const hasInitial = Object.keys(initialValues).length > 0;
                 const restored = hasInitial
