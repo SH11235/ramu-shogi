@@ -1,3 +1,35 @@
 {
-    "engine": "engine://event"
+    "foreground": {
+        "name": "engine://foreground-search",
+        "control": {
+            "type": "replaced",
+            "requestId": "00000000-0000-4000-8000-000000000001",
+            "epoch": "7",
+            "sequence": 0
+        },
+        "rejection": {
+            "phase": "afterReplacement",
+            "epoch": "7",
+            "error": "could not start"
+        },
+        "event": {
+            "type": "event",
+            "requestId": "00000000-0000-4000-8000-000000000001",
+            "epoch": "7",
+            "sequence": 2,
+            "event": {
+                "type": "bestmove",
+                "move": "7g7f",
+                "ponder": null
+            }
+        },
+        "denied": {
+            "phase": "preAdmission",
+            "error": {
+                "code": "csaGameRunning",
+                "message": "CSA owns engine"
+            }
+        },
+        "startupTag": "started"
+    }
 }
