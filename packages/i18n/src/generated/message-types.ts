@@ -2246,6 +2246,7 @@ export interface MessageArgs {
     "nav.section.ai": undefined;
     "nav.section.play": undefined;
     "nav.section.records": undefined;
+    "nav.signedIn": undefined;
     "nav.siteNavigation": undefined;
     "nnue.dialog.busyCloseHint": undefined;
     "nnue.dialog.dismissMessageButton": undefined;

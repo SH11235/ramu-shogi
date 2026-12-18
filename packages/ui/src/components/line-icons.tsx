@@ -120,3 +120,50 @@ export function GlobeIcon({ className }: { className?: string }): ReactElement {
         </LineIcon>
     );
 }
+
+/** サイトのメニューの項目に添える線の図。名前の左に置き、文字だけの行より項目を見つけやすくする。 */
+export function NavPlayIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <rect x="4" y="4" width="16" height="16" rx="1.5" />
+            <path d="M9.33 4v16M14.67 4v16M4 9.33h16M4 14.67h16" />
+        </LineIcon>
+    );
+}
+
+export function NavOnlineIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <circle cx="8" cy="8" r="3" />
+            <circle cx="16" cy="8" r="3" />
+            <path d="M3 20a5 5 0 0 1 10 0" />
+            <path d="M11 20a5 5 0 0 1 10 0" />
+        </LineIcon>
+    );
+}
+
+export function NavRecordsIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <path d="M6 3h9l3 3v15H6z" />
+            <path d="M9 10h6M9 14h6M9 18h4" />
+        </LineIcon>
+    );
+}
+
+export function NavViewerIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+            <circle cx="12" cy="12" r="3" />
+        </LineIcon>
+    );
+}
+
+export function CloseIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <path d="M6 6l12 12M18 6 6 18" />
+        </LineIcon>
+    );
+}

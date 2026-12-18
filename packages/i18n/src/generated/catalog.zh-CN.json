@@ -2244,6 +2244,7 @@
     "nav.section.ai": "AI",
     "nav.section.play": "对局",
     "nav.section.records": "棋谱",
+    "nav.signedIn": "已登录",
     "nav.siteNavigation": "站内导航",
     "nnue.dialog.busyCloseHint": "处理完成后可关闭",
     "nnue.dialog.dismissMessageButton": "关闭消息",
