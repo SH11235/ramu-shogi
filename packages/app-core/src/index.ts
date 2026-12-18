@@ -160,6 +160,8 @@ export {
 // nnue/errors
 export { NnueError } from "./nnue/errors";
 
+export { inspectNnueHeader } from "./nnue/header";
+
 // nnue/speed
 export type {
     NnueSpeedData,
@@ -201,7 +203,12 @@ export {
     NONE_NNUE_SELECTION,
 } from "./nnue/types";
 // nnue/usability
-export { findNnueMetaProblem, latestPresetMeta, NnueMetaProblem } from "./nnue/usability";
+export {
+    findNnueMetaProblem,
+    latestPresetMeta,
+    NnueMetaProblem,
+    requiresLayerStacks,
+} from "./nnue/usability";
 // nnue/utils
 export { formatFileSize, generateNnueId } from "./nnue/utils";
 

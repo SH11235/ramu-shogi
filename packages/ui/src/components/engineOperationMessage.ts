@@ -11,6 +11,9 @@ import { type SimpleMessageId, t } from "@shogi/i18n";
 
 const OPERATION_ERRORS = {
     analysisBusy: "core.wasm.analysisBusy",
+    searchBeforeNnue: "core.wasm.searchBeforeNnue",
+    nnueLoadCancelled: "core.wasm.nnueLoadCancelled",
+    embeddedRoutingConflict: "core.nnue.embeddedRoutingConflict",
     mateBusy: "core.wasm.mateBusy",
     searchBeforeAnalysis: "core.wasm.searchBeforeAnalysis",
     mateBeforeAnalysis: "core.wasm.mateBeforeAnalysis",
@@ -44,6 +47,7 @@ type DetailCode =
     | "csaIoError";
 
 const COMMAND_ERRORS = {
+    embeddedRoutingConflict: "core.nnue.embeddedRoutingConflict",
     evaluatorInUse: "engine.commandError.evaluatorInUse",
     evaluatorInUseByToolsJob: "engine.commandError.evaluatorInUseByToolsJob",
     analysisSessionUnavailable: "engine.commandError.analysisSessionUnavailable",
@@ -143,6 +147,7 @@ function describeEngineCommandError({ code, detail }: EngineCommandErrorInfo): s
  * 文字列にした値)。
  */
 export function engineErrorText(error: unknown, fallback?: string): string {
+    if (error instanceof EngineOperationError) return t(OPERATION_ERRORS[error.code]);
     // `invoke` を直に呼んだ箇所の失敗は、コード付きのオブジェクトのまま届く。
     const coded = toEngineCommandError(error);
     const info = engineCommandErrorInfo(coded);
@@ -160,6 +165,7 @@ export function formatEngineOperationError(error: unknown): string {
 }
 
 export function formatEngineErrorMessage(message: string, code?: EngineErrorCode): string {
+    if (message === "NNUE_EMBEDDED_ROUTING_CONFLICT") return t("core.nnue.embeddedRoutingConflict");
     if (code === "ENGINE_ERROR_STATE") return t("core.wasm.engineErrorState");
     if (code === "ENGINE_PROCESS_EXITED") return t("engine.commandError.processExitedEvent");
     return message;

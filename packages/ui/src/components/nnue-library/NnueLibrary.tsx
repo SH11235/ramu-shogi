@@ -1,11 +1,14 @@
 import {
     formatFileSize,
+    inspectNnueHeader,
     type LayerStacksConfig,
+    NNUE_HEADER_SIZE,
     type NnueDownloadProgress,
     NnueError,
     type NnueMeta,
     type PresetConfig,
     type PresetWithStatus,
+    requiresLayerStacks,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, sentenceSeparator, t, tRich } from "@shogi/i18n";
@@ -53,7 +56,7 @@ interface NnueLibraryProps {
 }
 
 type PendingAdd =
-    | { kind: "file"; file: File }
+    | { kind: "file"; file: File; header?: ReturnType<typeof inspectNnueHeader> }
     | { kind: "path"; path: string }
     | { kind: "account"; file: NnueAccountFile };
 
@@ -81,7 +84,7 @@ const FREE_NNUE_RESOURCES = [
 ];
 
 function needsModelSettings(meta: NnueMeta): boolean {
-    return Boolean(meta.format?.architecture.includes("LayerStacks") && !meta.layerStacks);
+    return Boolean(requiresLayerStacks(meta.format) && !meta.layerStacks);
 }
 
 function fileNameOf(pending: PendingAdd): string {
@@ -248,11 +251,20 @@ export function NnueLibrary({
         ) ?? null;
     const totalSize = nnueList.reduce((sum, meta) => sum + meta.size, 0);
 
+    const openFile = async (file: File) => {
+        try {
+            const bytes = await file.slice(0, NNUE_HEADER_SIZE).arrayBuffer();
+            setPendingAdd({ kind: "file", file, header: inspectNnueHeader(new Uint8Array(bytes)) });
+        } catch {
+            setPendingAdd({ kind: "file", file });
+        }
+    };
+
     const acceptFile = (file: File) => {
         setNotice(null);
         const lowerName = file.name.toLowerCase();
         if (ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext))) {
-            setPendingAdd({ kind: "file", file });
+            void openFile(file);
         } else {
             setPendingUnknownFile(file);
         }
@@ -317,7 +329,8 @@ export function NnueLibrary({
                     fvScale,
                     displayName,
                 );
-                if (meta && layerStacks) await updateLayerStacks(meta.id, layerStacks);
+                if (meta && layerStacks && !meta.format?.embeddedRouting)
+                    await updateLayerStacks(meta.id, layerStacks);
             }
             if (meta) {
                 setNotice(t("nnue.library.addedMessage", { name: meta.displayName }));
@@ -747,6 +760,12 @@ export function NnueLibrary({
             {pendingAdd && (
                 <NnueFvScaleInputDialog
                     fileName={fileNameOf(pendingAdd)}
+                    embeddedRouting={
+                        pendingAdd.kind === "file" && pendingAdd.header?.embeddedRouting
+                    }
+                    initialFvScale={
+                        pendingAdd.kind === "file" ? pendingAdd.header?.fvScale : undefined
+                    }
                     retainDraftWhileSaving={pendingAdd.kind === "file"}
                     onConfirm={confirmAdd}
                     onCancel={() =>
@@ -757,7 +776,8 @@ export function NnueLibrary({
             {editingMeta && (
                 <NnueFvScaleInputDialog
                     editing
-                    requireLayerStacks={editingMeta.format?.architecture.includes("LayerStacks")}
+                    requireLayerStacks={requiresLayerStacks(editingMeta.format)}
+                    embeddedRouting={editingMeta.format?.embeddedRouting}
                     fileName={editingMeta.displayName}
                     initialFvScale={editingMeta.fvScale}
                     initialLayerStacks={editingMeta.layerStacks}
@@ -792,7 +812,7 @@ export function NnueLibrary({
                             <AlertDialogCancel>{t("common.cancelButton")}</AlertDialogCancel>
                             <AlertDialogAction
                                 onClick={() => {
-                                    setPendingAdd({ kind: "file", file: pendingUnknownFile });
+                                    void openFile(pendingUnknownFile);
                                     setPendingUnknownFile(null);
                                 }}
                             >

@@ -31,6 +31,7 @@ pub enum ErrorCode {
     BatchConcurrencyLimit,
     BatchEvaluatorMismatch,
     SearchInProgress,
+    EmbeddedRoutingConflict,
     CsaGameRunning,
     EngineNotFound,
     EngineListUnreadable,
@@ -111,6 +112,9 @@ impl std::fmt::Display for CommandError {
 
 impl From<String> for CommandError {
     fn from(message: String) -> Self {
+        if message == crate::nnue_settings::EMBEDDED_ROUTING_CONFLICT {
+            return Self::coded(ErrorCode::EmbeddedRoutingConflict, message);
+        }
         Self::Message(message)
     }
 }

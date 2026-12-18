@@ -289,6 +289,64 @@ fn ensure_path_within_dir_rejects_outside_path() {
     let _ = fs::remove_dir_all(&base);
 }
 
+#[tokio::test]
+async fn layer_stacks_with_embedded_routing_needs_no_manual_settings() {
+    use super::{
+        DetectNnueFormatArgs, detect_nnue_format_cmd, is_nnue_compatible_cmd, nnue_settings,
+        read_nnue_format,
+    };
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use rshogi_core::nnue::NNUE_VERSION_LAYERSTACK_NUM_BUCKETS;
+
+    let path = unique_temp_dir("embedded-routing");
+    for dense in [false, true] {
+        let head = if dense { ",Head=DenseConcat" } else { "" };
+        let arch = format!(
+            "Features=HalfKaHmMerged(Friend)[73305->1536x2],LayerStacks,l2=16,l3=64,padding={},ls_bucket=ownking:2{head}",
+            "x".repeat(1200)
+        );
+        let mut bytes = Vec::new();
+        for word in [NNUE_VERSION_LAYERSTACK_NUM_BUCKETS, 0, arch.len() as u32] {
+            bytes.extend(word.to_le_bytes());
+        }
+        bytes.extend(arch.as_bytes());
+        bytes.extend(2u32.to_le_bytes());
+        let args = || DetectNnueFormatArgs {
+            header: STANDARD.encode(&bytes),
+            file_size: bytes.len() as u64,
+        };
+        let info = detect_nnue_format_cmd(args()).unwrap();
+        assert_eq!(serde_json::to_value(info).unwrap()["embeddedRouting"], true);
+        assert_eq!(is_nnue_compatible_cmd(args()).unwrap(), !dense);
+        std::fs::write(&path, &bytes).unwrap();
+        let result = read_nnue_format(&path).await;
+        std::fs::remove_file(&path).unwrap();
+        if dense {
+            assert_eq!(result.err().as_deref(), Some("NNUE_INCOMPATIBLE"));
+            continue;
+        }
+        assert!(result.unwrap().embedded_routing);
+        let mut reader = std::io::Cursor::new(bytes);
+        assert!(
+            nnue_settings::prepare_routing(&mut reader, None)
+                .unwrap()
+                .is_none()
+        );
+        let manual = nnue_settings::LayerStacksOptions {
+            bucket_mode: "kingrank9".into(),
+            progress_buckets: None,
+            progress_coeff_base64: None,
+        };
+        let err = nnue_settings::prepare_routing(&mut reader, Some(&manual))
+            .err()
+            .unwrap();
+        assert_eq!(
+            super::CommandError::from(err).code(),
+            Some(super::ErrorCode::EmbeddedRoutingConflict)
+        );
+    }
+}
+
 #[test]
 fn nnue_preflight_rejects_classic_halfkp_only_in_the_fixed_edition() {
     use super::{DetectNnueFormatArgs, is_nnue_compatible_cmd};

@@ -10,7 +10,7 @@ description = "Wasm bindings for the shogi engine core"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-rshogi-core = { workspace = true, features = ["edition-universal", "layerstack-arch", "layerstacks-1536x15x64", "ft-halfka_hm_merged", "search-pass-rules", "search-updates", "use-lazy-evaluate"] }
+rshogi-core.workspace = true
 wasm-bindgen = { version = "0.2.106", features = ["serde-serialize"] }
 wasm-bindgen-rayon = { version = "1.2", optional = true }
 js-sys = "0.3.83"
@@ -20,7 +20,19 @@ serde_json.workspace = true
 base64 = "0.23"
 
 [features]
-default = []
+default = ["universal"]
+universal = [
+    "engine",
+    "rshogi-core/edition-universal",
+    "rshogi-core/layerstack-arch",
+    "rshogi-core/layerstacks-1536x15x64",
+    "rshogi-core/ft-halfka_hm_merged",
+]
+dense-concat = [
+    "engine",
+    "rshogi-core/edition-layerstacks-dense-concat-halfka_hm_merged-1536x16x64-threat512",
+]
+engine = ["rshogi-core/search-pass-rules", "rshogi-core/search-updates", "rshogi-core/use-lazy-evaluate"]
 wasm-threads = ["rshogi-core/wasm-threads", "wasm-bindgen-rayon"]
 
 [target.wasm32-unknown-unknown.dependencies]

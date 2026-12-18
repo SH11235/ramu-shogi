@@ -29,13 +29,18 @@ pnpm --filter @shogi/engine-wasm build
 
 内部的には以下のステップが実行されます：
 
-1. `build:wasm`: RustコードをWASMにコンパイル（single + threaded の2系統）
+1. `build:wasm`: RustコードをWASMにコンパイル（既定版と DenseConcat 版にそれぞれ single と threaded）
 2. `tsc`: TypeScriptのビルド
 
 生成物：
 
 - `packages/engine-wasm/pkg`: single-threaded 用 wasm
 - `packages/engine-wasm/pkg-threaded`: threaded 用 wasm（`engine_wasm_worker.js` を含む）
+- `packages/engine-wasm/pkg-dense` と `pkg-dense-threaded` は DenseConcat + Threat 512 専用。
+
+Web ではモデルを使うときに IndexedDB の先頭 1 KiB を読み、見出しに `Head=DenseConcat` があれば専用 Worker を動的に読み込みます。
+`ls_bucket=` を含むモデルは見出しの振り分けを使います。別の方式や進行度係数は指定できません。
+ファイルから追加するときは `fv_scale=` の値を初期値にします。
 
 WASM だけ再生成したい場合は次を実行します：
 
@@ -56,9 +61,7 @@ threaded ビルドは制約が多く、以下の前提で構成しています�
 - **shared memory/TLS export**: threaded ビルドは `--shared-memory` などの link-arg を追加（`build-wasm.mjs` 内）。
 - **worker スクリプトの自前生成**: `wasm-bindgen --target web` は worker を出力しないため、
   `build-wasm.mjs` が `engine_wasm_worker.js` を生成します。
-- **ThreadPool 初期化は JS 側**: `engine.worker.threaded.ts` で Wasm module/memory を保持し、
-  `engine_wasm_worker.js` を複数起動して `{ module, memory, thread_stack_size }` を配布します
-  （`DEFAULT_THREAD_STACK_SIZE=2MB`）。
+- **スレッドの初期化**: `workerBindings.ts` を通して wasm-bindgen-rayon の `initThreadPool` を呼びます。補助スレッドのスタックも 8 MiB です。
 - **出力検証**: `pkg-threaded/engine_wasm_worker.js` と `initThreadPool` export の存在をビルド時に検証しています。
 
 ## ベンチマーク
@@ -119,14 +122,27 @@ WASM をビルドした後、単一スレッド WASM でフォーマット検出
 node scripts/smoke-nnue.mjs /path/to/kingrank9.bin kingrank9
 node scripts/smoke-nnue.mjs /path/to/progress.bin progresskpabs 8 /path/to/coeff.bin
 node scripts/smoke-nnue.mjs /path/to/halfkp.bin
+node scripts/smoke-nnue.mjs --dense-concat /path/to/nn.bin
 node scripts/smoke-nnue.mjs /path/to/yo-progress-nn.bin progresskpabsq16 8 /path/to/progress.bin
 ```
+
+通常モデルで専用 Worker と Wasm を取得しないことを確認するには、パッケージをビルドした後、
+振り分け方式の手動設定が不要な通常モデルのパスを `NNUE_NORMAL_FILE` に指定し、
+リポジトリのルートで `node apps/web/test-nnue-network.mjs` を実行します。
+Playwright の Chromium で single と threaded の両方を起動し、モデルの読み込みから探索結果が届くまでの通信を検査します。
+インストール済みの Edge を使う場合は `PLAYWRIGHT_CHANNEL=msedge` を指定します。
 
 Rust 側にも外部モデルを使う ignored test があります。`NNUE_TEST_FILE`、必要なら
 `NNUE_TEST_ROUTING`（例: `{"bucketMode":"progresskpabs","progressBuckets":8}`）と
 `NNUE_TEST_PROGRESS_FILE` を設定し、`cargo test real_model_load_and_search -- --ignored --nocapture` で実行します。
 `NNUE_TEST_LAYER_STACK_IMPLEMENTATION` に `static` か `dynamic` を設定すると、LayerStacks のモデルが
 静的な実装と汎用の実装のどちらで読まれたかも検証します。
+
+DenseConcat + Threat 512 の配布モデルで静的評価と探索を確かめるには、`NNUE_TEST_FILE` にモデルのパスだけを設定し、`packages/rust-core` で次を実行します。
+
+```bash
+cargo test -p engine-wasm --no-default-features --features dense-concat -- --ignored --test-threads=1
+```
 
 ## 局面解析の協調停止・再開
 

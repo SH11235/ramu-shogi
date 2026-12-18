@@ -14,7 +14,13 @@
                 "$TURBO_ROOT$/packages/rust-core/shared/**",
                 "$TURBO_ROOT$/packages/rust-core/targets/**"
             ],
-            "outputs": ["dist/**", "pkg/**", "pkg-threaded/**"],
+            "outputs": [
+                "dist/**",
+                "pkg/**",
+                "pkg-threaded/**",
+                "pkg-dense/**",
+                "pkg-dense-threaded/**"
+            ],
             "env": [
                 "RUST_NIGHTLY_TOOLCHAIN",
                 "RUST_STABLE_CACHEKEY",
