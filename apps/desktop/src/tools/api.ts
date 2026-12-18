@@ -307,6 +307,11 @@ export interface JobRequest {
         engine_ids: string[];
     };
     parent_job_id: string | null;
+    /**
+     * 画面が USI オプションの引数の先頭に足した、登録済みのエンジンの保存済みのオプション (引数の id ごと)。
+     * 記録していないジョブ (この欄ができる前のもの・専用の画面から始めたもの) にはない。
+     */
+    saved_engine_options?: Record<string, string[]>;
 }
 
 export type StopMode = "graceful" | "force";
@@ -549,6 +554,8 @@ export interface StartJobArgs {
     uses: { nnueIds: string[] };
     /** 続きから・もう一度実行の、元のジョブ。 */
     parentJobId: string | null;
+    /** `values` に足した保存済みのオプション。ジョブの記録に残し、もう一度実行でこの分だけを外す。 */
+    savedEngineOptions?: Record<string, string[]>;
 }
 
 export interface ToolsApi {

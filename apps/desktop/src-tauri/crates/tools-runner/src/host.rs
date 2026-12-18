@@ -20,8 +20,8 @@ use crate::describe::ResumeMode;
 use crate::error::{ToolsError, ToolsErrorCode as Code};
 use crate::files::{
     CONTROL_FILE, CONTROL_LOCK_FILE, Control, REQUEST_FILE, Request, RequestTool, Resources,
-    SCHEMA, SEEN_FILE, START_LOCK_FILE, STATUS_FILE, STOP_FILE, StopMode, read_json,
-    write_json_replace,
+    SCHEMA, SEEN_FILE, START_LOCK_FILE, STATUS_FILE, STOP_FILE, SavedEngineOptions, StopMode,
+    read_json, write_json_replace,
 };
 use crate::joblog::{LogChunk, LogCursor, LogStream, log_size, read_log, rotated_path};
 use crate::judge::{JobSnapshot, JobState, snapshot};
@@ -170,6 +170,8 @@ pub struct StartArgs {
     pub confirmed_overwrites: Vec<String>,
     pub nnue_ids: Vec<String>,
     pub parent_job_id: Option<String>,
+    /// 画面が `values` に足した保存済みのオプション。そのままジョブの記録に残す。
+    pub saved_engine_options: Option<SavedEngineOptions>,
 }
 
 #[derive(Debug, Clone)]
@@ -1008,6 +1010,7 @@ impl ToolsHost {
             },
             plan: plan_value,
             parent_job_id: args.parent_job_id,
+            saved_engine_options: args.saved_engine_options,
         };
         fs::create_dir_all(&job_dir).map_err(|error| ToolsError::io("job directory", error))?;
         let launched = write_json_replace(&job_dir.join(REQUEST_FILE), &request, true)

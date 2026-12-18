@@ -18,6 +18,7 @@ import type { SavedEngineOptions } from "./matchModel";
 import { nnueNamesOf } from "./nnueNames";
 import {
     registeredEngineIds,
+    withoutAddedEngineOptions,
     withoutSavedEngineOptions,
     withSavedEngineOptions,
 } from "./savedEngineArgs";
@@ -51,7 +52,7 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
     const [loadError, setLoadError] = useState<string | null>(null);
     const [title, setTitle] = useState<string | null>(request.title);
 
-    const { toolId, values: initialValues } = request;
+    const { toolId, values: initialValues, savedEngineOptions: recorded } = request;
     useEffect(() => {
         let current = true;
         client
@@ -60,7 +61,10 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
                 const describedArgs = activeArgs(description);
                 // 実行したジョブの値には、登録済みのエンジンの保存済みのオプションが足されている。
                 // そのまま欄に入れると、送るときにもう一度足されて重なり、後から変えた保存済みの値より
-                // 古い値が優先されてしまう。読めたエンジンの分は欄に入れる前に外す。
+                // 古い値が優先されてしまう。ジョブの記録に足した分があればそれだけを外す。
+                const exact = recorded && withoutAddedEngineOptions(initialValues, recorded);
+                if (exact) return { description, describedArgs, stripped: exact };
+                // 記録のない前のジョブは、読めたエンジンの今の保存済みのオプションの名前から推定して外す。
                 const saved = new Map<string, SavedEngineOptions>();
                 await Promise.all(
                     registeredEngineIds(initialValues, describedArgs).map((engineId) =>
@@ -72,13 +76,17 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
                         ),
                     ),
                 );
-                return { description, describedArgs, saved };
+                return {
+                    description,
+                    describedArgs,
+                    stripped: withoutSavedEngineOptions(initialValues, describedArgs, saved),
+                };
             })
             .then(
-                ({ description, describedArgs, saved }) => {
+                ({ description, describedArgs, stripped }) => {
                     if (!current) return;
                     const restored = restoreDraft(
-                        withoutSavedEngineOptions(initialValues, describedArgs, saved),
+                        stripped,
                         describedArgs,
                         description.capabilities.resume.args,
                     );
@@ -95,7 +103,7 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
         return () => {
             current = false;
         };
-    }, [client, host, toolId, initialValues]);
+    }, [client, host, toolId, initialValues, recorded]);
 
     const args = loaded ? activeArgs(loaded.description) : [];
     const typed: ToolValues = loaded ? draftToValues(loaded.draft, args) : {};
@@ -138,6 +146,7 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
         title: title?.trim() || defaultTitle,
         nnueIds: [],
         parentJobId: request.parentJobId,
+        savedEngineOptions: expanded.added,
         onStarted,
     });
     const { validation } = launcher;

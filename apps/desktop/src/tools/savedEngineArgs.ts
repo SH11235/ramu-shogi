@@ -30,6 +30,8 @@ export interface SavedEngineArgs {
     loading: boolean;
     /** 保存済みのオプションに、渡せない値を持つエンジンがある。 */
     invalid: boolean;
+    /** 引数の id ごとの、先頭に足した保存済みのオプション (`values` の先頭と同じ並び)。 */
+    added: Record<string, string[]>;
 }
 
 /** スレッド数と Hash を引数で渡すツールでは、USI オプションとして重ねて渡さない。 */
@@ -48,7 +50,7 @@ export function withSavedEngineOptions(
     args: readonly ArgSpec[],
     saved: ReadonlyMap<string, SavedEngineOptions>,
 ): SavedEngineArgs {
-    const result: SavedEngineArgs = { values, loading: false, invalid: false };
+    const result: SavedEngineArgs = { values, loading: false, invalid: false, added: {} };
     const managed = managedOptions(args);
     const optionsOf = (engineId: string): string[] => {
         const options = saved.get(engineId);
@@ -65,22 +67,47 @@ export function withSavedEngineOptions(
     const indexed = args.find((arg) => arg.ui.role === "indexed_usi_option");
     const common = args.find((arg) => arg.ui.role === "usi_option");
     const next: ToolValues = { ...values };
+    const prepend = (argId: string, added: string[]) => {
+        if (added.length === 0) return;
+        next[argId] = [...added, ...references(next[argId])];
+        result.added[argId] = [...added, ...(result.added[argId] ?? [])];
+    };
     for (const arg of engineArgs) {
         const value = values[arg.id];
         if (Array.isArray(value) && indexed) {
-            const added = value.flatMap((reference, index) => {
-                const id = registeredId(reference);
-                return id === null ? [] : optionsOf(id).map((option) => `${index}:${option}`);
-            });
-            if (added.length > 0) next[indexed.id] = [...added, ...references(next[indexed.id])];
+            prepend(
+                indexed.id,
+                value.flatMap((reference, index) => {
+                    const id = registeredId(reference);
+                    return id === null ? [] : optionsOf(id).map((option) => `${index}:${option}`);
+                }),
+            );
         } else if (typeof value === "string" && common) {
             const id = registeredId(value);
-            const added = id === null ? [] : optionsOf(id);
-            if (added.length > 0) next[common.id] = [...added, ...references(next[common.id])];
+            prepend(common.id, id === null ? [] : optionsOf(id));
         }
     }
     result.values = next;
     return result;
+}
+
+/**
+ * ジョブの記録に残した、足した保存済みのオプション (`SavedEngineArgs.added`) を値の先頭から外す。
+ * 記録と値の先頭が食い違う引数があれば、どれが足した分か分からないので `null` を返す。
+ */
+export function withoutAddedEngineOptions(
+    values: ToolValues,
+    added: Readonly<Record<string, readonly string[]>>,
+): ToolValues | null {
+    const next: ToolValues = { ...values };
+    for (const [argId, entries] of Object.entries(added)) {
+        const current = references(values[argId]);
+        if (!entries.every((entry, position) => current[position] === entry)) return null;
+        const rest = current.slice(entries.length);
+        if (rest.length > 0) next[argId] = rest;
+        else delete next[argId];
+    }
+    return next;
 }
 
 /** `Name=Value` (番号つきなら `0:Name=Value`) を、番号と名前に分ける。 */
@@ -98,7 +125,9 @@ function parseOption(entry: string, indexed: boolean): { index: string; name: st
 }
 
 /**
- * 実行したジョブの値から、`withSavedEngineOptions` が足した保存済みのオプションを取り除く
+ * 実行したジョブの値から、`withSavedEngineOptions` が足した保存済みのオプションを取り除く。足した分を
+ * 記録していない (前の版で始めた・専用の画面から始めた) ジョブのための推定で、記録があれば
+ * `withoutAddedEngineOptions` を使う
  * (もう一度実行・汎用のフォームで開くときに、利用者が書いた分として取り込まないため)。
  * 足した分はエンジンごとに先頭に並ぶので、エンジン (番号) ごとに、保存済みのオプションの名前が
  * 重ならずに続く先頭の並びが保存済みの名前を全部含むときだけ、その並びを外す。同じ名前が 2 回目に

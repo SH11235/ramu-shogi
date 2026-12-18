@@ -50,7 +50,15 @@ pub struct Request {
     pub resources: Resources,
     #[serde(default)]
     pub parent_job_id: Option<String>,
+    /// 画面が `values` の USI オプションの引数の先頭に足した、登録済みのエンジンの保存済みのオプション
+    /// (引数の id ごと、足した順)。もう一度実行で、利用者が書いた分と分けてこの分だけを外すのに使う。
+    /// 記録していない (この欄ができる前の、または専用の画面から始めた) ジョブは `None`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_engine_options: Option<SavedEngineOptions>,
 }
+
+/// USI オプションの引数の id ごとの、先頭に足した `Name=Value` (番号つきなら `0:Name=Value`) の並び。
+pub type SavedEngineOptions = BTreeMap<String, Vec<String>>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RequestTool {

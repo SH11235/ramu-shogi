@@ -533,6 +533,9 @@ export function createFakeToolsClient(options: FakeToolsOptions): FakeTools {
                             engine_ids: [],
                         },
                         parent_job_id: request.parentJobId,
+                        ...(request.savedEngineOptions && {
+                            saved_engine_options: clone(request.savedEngineOptions),
+                        }),
                     }),
                     runner_state: null,
                     status: null,
