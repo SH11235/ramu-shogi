@@ -12,7 +12,13 @@ import { loadNnueHeader } from "./nnue/indexed-db";
 vi.mock("./nnue/indexed-db", () => ({
     loadNnueHeader: vi.fn(async () => new Uint8Array()),
 }));
-vi.mock("./denseWorker", () => ({ createDenseWorker: vi.fn() }));
+function denseHeader() {
+    const header = new Uint8Array(28);
+    header.set([0x21, 0x2f, 0xf3, 0x7a]);
+    header[8] = 16;
+    header.set(new TextEncoder().encode("Head=DenseConcat"), 12);
+    return header;
+}
 
 type WorkerKind = "single" | "threaded";
 type MockWorker = {
@@ -428,10 +434,7 @@ describe("createWasmEngineClient", () => {
             await client.loadNnue?.("normal");
             await client.setOption("FV_SCALE", 14);
             await client.loadPosition("startpos", ["7g7f"]);
-            const header = new Uint8Array(28);
-            header.set([0x21, 0x2f, 0xf3, 0x7a]);
-            header[8] = 16;
-            header.set(new TextEncoder().encode("Head=DenseConcat"), 12);
+            const header = denseHeader();
             vi.mocked(loadNnueHeader).mockResolvedValueOnce(header).mockResolvedValueOnce(header);
             sent = [];
             await client.loadNnue?.("dense");
@@ -1099,6 +1102,155 @@ describe("createWasmEngineClient", () => {
             // Worker should not be terminated or recreated
             expect(workers[0].terminate).not.toHaveBeenCalled();
             expect(workerFactory).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe("評価関数の形式変更", () => {
+        const setup = async (threads = 1) => {
+            vi.stubGlobal("crossOriginIsolated", threads > 1);
+            vi.stubGlobal("navigator", { hardwareConcurrency: 8 });
+            const workers: MockWorker[] = [];
+            const urls: string[] = [];
+            let paused = "";
+            function TestWorker(url: URL) {
+                urls.push(url.pathname);
+                const worker = createMockWorker();
+                workers.push(worker);
+                worker.postMessage.mockImplementation(({ type, requestId }) => {
+                    if (!requestId || paused === type) return;
+                    queueMicrotask(() =>
+                        worker.onmessage?.({ data: { type: "ack", requestId } } as MessageEvent),
+                    );
+                });
+                return worker;
+            }
+            vi.stubGlobal("Worker", TestWorker);
+            const client = createWasmEngineClient();
+            await client.init({ threads });
+            await client.loadNnue?.("normal");
+            await client.setOption("FV_SCALE", 14);
+            await client.loadPosition("startpos", ["7g7f"]);
+            vi.mocked(loadNnueHeader).mockResolvedValueOnce(denseHeader());
+            const pause = (type: string) => {
+                paused = type;
+            };
+            const reply = (worker: MockWorker, error?: string) => {
+                const requestId = worker.postMessage.mock.calls.at(-1)?.[0].requestId;
+                worker.onmessage?.({ data: { type: "ack", requestId, error } } as MessageEvent);
+            };
+            return { client, workers, urls, pause, reply };
+        };
+
+        it.each(["stop", "panic", "threaded", "single", "load", "init"])(
+            "切り替え失敗後に確定済みの形式と設定で探索する (%s)",
+            async (cause) => {
+                const { client, workers, urls, pause, reply } = await setup(
+                    cause === "threaded" ? 4 : 1,
+                );
+                const phase = cause === "init" || cause === "stop" ? "init" : "loadNnue";
+                pause(phase);
+                const rejection = expect(client.loadNnue?.("dense")).rejects;
+                const failed =
+                    cause === "stop"
+                        ? rejection.toMatchObject({ code: "nnueLoadCancelled" })
+                        : rejection.toThrow();
+                await vi.waitFor(() =>
+                    expect(workers[1]?.postMessage).toHaveBeenCalledWith(
+                        expect.objectContaining({ type: phase }),
+                    ),
+                );
+                expect(urls[1]).toContain("engine.worker.dense.");
+                if (cause === "threaded") expect(urls[1]).toContain("threaded");
+                pause("");
+                if (cause === "stop") await client.stop();
+                else if (cause === "threaded" || cause === "single")
+                    workers[1].onerror?.({} as ErrorEvent);
+                else reply(workers[1], cause === "panic" ? "RuntimeError: unreachable" : "failed");
+                await failed;
+                await client.search({});
+                expect(workers).toHaveLength(3);
+                expect(urls[2]).toContain("engine.worker.single");
+                expect(workers[2].terminate).not.toHaveBeenCalled();
+                const sent = workers[2].postMessage.mock.calls.map(([command]) => command);
+                expect(sent).toContainEqual(
+                    expect.objectContaining({
+                        type: "loadNnue",
+                        source: { type: "idb", id: "normal" },
+                    }),
+                );
+                expect(sent).toContainEqual(
+                    expect.objectContaining({ name: "FV_SCALE", value: 14 }),
+                );
+                if (cause !== "panic")
+                    expect(sent).toContainEqual(
+                        expect.objectContaining({ type: "loadPosition", moves: ["7g7f"] }),
+                    );
+                expect(sent.at(-1).type).toBe("search");
+                expect(client.getBackendStatus?.()).toBe("ready");
+            },
+        );
+
+        it.each([true, false])(
+            "通常探索の結果を失わず形式変更を拒否する (開始待ち=%s)",
+            async (starting) => {
+                const { client, workers } = await setup();
+                const events: EngineEvent[] = [];
+                client.subscribe((event) => events.push(event));
+                const search = client.search({});
+                if (!starting) await search;
+                await expect(client.loadNnue?.("dense")).rejects.toMatchObject({
+                    code: "searchBeforeNnue",
+                });
+                await search;
+                expect(workers[0].terminate).not.toHaveBeenCalled();
+                const payload = { type: "bestmove", move: "3c3d" };
+                workers[0].onmessage?.({ data: { type: "event", payload } } as MessageEvent);
+                expect(events).toContainEqual(payload);
+            },
+        );
+
+        it("切り替え開始後に依頼された探索は新しい Worker に送る", async () => {
+            const { client, workers } = await setup();
+            await Promise.all([client.loadNnue?.("dense"), client.search({})]);
+            expect(workers[1].postMessage.mock.calls.at(-1)?.[0].type).toBe("search");
+        });
+
+        it("内蔵方式の競合を操作エラーとして返す", async () => {
+            const { client, workers, pause, reply } = await setup();
+            pause("loadNnue");
+            const failed = expect(client.loadNnue?.("dense")).rejects.toMatchObject({
+                code: "embeddedRoutingConflict",
+            });
+            await vi.waitFor(() =>
+                expect(workers[1]?.postMessage).toHaveBeenCalledWith(
+                    expect.objectContaining({ type: "loadNnue" }),
+                ),
+            );
+            reply(workers[1], "NNUE_EMBEDDED_ROUTING_CONFLICT");
+            await failed;
+        });
+
+        it("切り替え後に待機中の初期化を一つずつ行う", async () => {
+            const { client, workers, pause, reply } = await setup(2);
+            pause("loadNnue");
+            const loading = client.loadNnue?.("dense");
+            await vi.waitFor(() =>
+                expect(workers[1]?.postMessage).toHaveBeenCalledWith(
+                    expect.objectContaining({ type: "loadNnue" }),
+                ),
+            );
+            const first = client.init({ threads: 3 });
+            const second = client.init({ threads: 4 });
+            pause("init");
+            reply(workers[1]);
+            await loading;
+            await vi.waitFor(() => expect(workers).toHaveLength(3));
+            expect(workers[2].postMessage).toHaveBeenCalledTimes(1);
+            pause("");
+            reply(workers[2]);
+            await Promise.all([first, second]);
+            expect(workers).toHaveLength(4);
+            expect(workers[3].postMessage.mock.calls[0][0].opts.threads).toBe(4);
         });
     });
 

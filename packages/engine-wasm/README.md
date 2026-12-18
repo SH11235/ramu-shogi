@@ -126,6 +126,12 @@ node scripts/smoke-nnue.mjs --dense-concat /path/to/nn.bin
 node scripts/smoke-nnue.mjs /path/to/yo-progress-nn.bin progresskpabsq16 8 /path/to/progress.bin
 ```
 
+通常モデルで専用 Worker と Wasm を取得しないことを確認するには、パッケージをビルドした後、
+振り分け方式の手動設定が不要な通常モデルのパスを `NNUE_NORMAL_FILE` に指定し、
+リポジトリのルートで `node apps/web/test-nnue-network.mjs` を実行します。
+Playwright の Chromium で single と threaded の両方を起動し、モデルの読み込みから探索結果が届くまでの通信を検査します。
+インストール済みの Edge を使う場合は `PLAYWRIGHT_CHANNEL=msedge` を指定します。
+
 Rust 側にも外部モデルを使う ignored test があります。`NNUE_TEST_FILE`、必要なら
 `NNUE_TEST_ROUTING`（例: `{"bucketMode":"progresskpabs","progressBuckets":8}`）と
 `NNUE_TEST_PROGRESS_FILE` を設定し、`cargo test real_model_load_and_search -- --ignored --nocapture` で実行します。

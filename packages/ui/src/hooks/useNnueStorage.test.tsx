@@ -1,4 +1,9 @@
-import type { LayerStacksConfig, NnueMeta, NnueStorage } from "@shogi/app-core";
+import {
+    findNnueMetaProblem,
+    type LayerStacksConfig,
+    type NnueMeta,
+    type NnueStorage,
+} from "@shogi/app-core";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -114,6 +119,33 @@ describe("useNnueStorage", () => {
     });
 
     describe("Desktop storage (supportsPathImport=true, supportsLoad=false)", () => {
+        it("内蔵方式の評価関数はパスから追加するときに古い手動設定も外す", async () => {
+            const storage = createDesktopMockStorage();
+            const layerStacks = { bucketMode: "kingrank9" } as const;
+            storage.importFromPath = vi.fn().mockResolvedValue({
+                id: "embedded",
+                format: { architecture: "LayerStacks", embeddedRouting: true },
+                layerStacks,
+            });
+            const { result } = renderHook(() => useNnueStorage(), {
+                wrapper: createWrapper(storage),
+            });
+            await act(async () => {
+                const meta = await result.current.importFromPath(
+                    "/models/nn.bin",
+                    28,
+                    undefined,
+                    layerStacks,
+                );
+                expect(meta.layerStacks).toBeUndefined();
+                expect(findNnueMetaProblem(meta)).toBeNull();
+            });
+            expect(storage.updateMeta).toHaveBeenCalledWith("embedded", {
+                fvScale: 28,
+                layerStacks: undefined,
+            });
+        });
+
         it("再インポートで省略された routing と係数を保持する", async () => {
             const storage = createDesktopMockStorage();
             const layerStacks: LayerStacksConfig = {

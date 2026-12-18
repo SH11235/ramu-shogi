@@ -1,3 +1,4 @@
+import { EngineOperationError } from "@shogi/app-core";
 import { toEngineCommandError } from "@shogi/engine-client";
 import { createTranslator, loadCatalog, setActiveTranslator } from "@shogi/i18n";
 import { installSourceTranslatorForTests } from "@shogi/i18n/testing";
@@ -16,6 +17,17 @@ const spawnFailed = {
 
 describe("engineErrorText", () => {
     afterEach(() => installSourceTranslatorForTests());
+
+    it("内蔵方式の競合と読み込み中断を訳す", () => {
+        const conflict = new EngineOperationError("embeddedRoutingConflict");
+        expect(engineErrorText(conflict)).toBe(
+            "振り分け方式が記録された評価関数には方式を指定できません",
+        );
+        expect(engineErrorText({ code: conflict.code })).toBe(engineErrorText(conflict));
+        expect(engineErrorText(new EngineOperationError("nnueLoadCancelled"))).toBe(
+            "評価関数の読み込みが中断されました",
+        );
+    });
 
     it("コード付きの失敗は、表示言語の文に診断を添える", async () => {
         const error = toEngineCommandError(spawnFailed);

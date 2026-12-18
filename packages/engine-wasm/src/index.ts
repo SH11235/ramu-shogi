@@ -444,8 +444,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
     let backend: BackendKind = options.useMock ? "mock" : "single";
     let worker: Worker | null = null;
     let workerGen = 0;
-    let denseFactory: typeof defaultWorkerFactory | undefined;
-    let acceptedFactory: typeof defaultWorkerFactory | undefined;
+    let acceptedFactory = defaultWorkerFactory;
     /** 送った通常探索のうち終わっていない数 (探索は 1 回ごとに bestmove か searchFailed を 1 回返す) */
     let normalSearches = 0;
     let initialized = false;
@@ -771,7 +770,11 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         // Do not attach mock - engine is in error state
     };
 
-    const spawnWorker = (kind: WorkerKind, forceReplace = false) => {
+    const spawnWorker = (
+        kind: WorkerKind,
+        forceReplace: boolean,
+        factory: typeof defaultWorkerFactory,
+    ) => {
         if (backend === "mock" || backend === "error") return;
         if (!forceReplace && worker && backend === kind) return;
 
@@ -783,7 +786,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         const gen = workerGen;
         // 生成失敗も初期化側で扱い、threaded から single への復旧を先に試す。
         bookInfo = undefined;
-        worker = (options.workerFactory ?? denseFactory ?? defaultWorkerFactory)(kind);
+        worker = (options.workerFactory ?? factory)(kind);
 
         worker.onmessage = (msg: MessageEvent) => {
             if (gen !== workerGen) return;
@@ -809,7 +812,11 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                     // より先に届く。reject を受けた呼び出し側 (batch 解析等) が次の
                     // ジョブを壊れた worker へ投げる前に再生成を始めておく。
                     if (isWasmPanic(data.error)) recoverFromPanic();
-                    pending.reject(new Error(data.error));
+                    pending.reject(
+                        data.error === "NNUE_EMBEDDED_ROUTING_CONFLICT"
+                            ? new EngineOperationError("embeddedRoutingConflict")
+                            : new Error(data.error),
+                    );
                 } else {
                     pending.resolve();
                 }
@@ -857,6 +864,10 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                 void recoverWorker("single");
                 return;
             }
+            if (factory !== acceptedFactory) {
+                void recoverWorker("single");
+                return;
+            }
             const code = classifyErrorCode(err);
             enterErrorState("Engine worker encountered an error", code);
             if (typeof console !== "undefined") console.error("engine worker error", err);
@@ -896,23 +907,31 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         opts: WasmEngineInitOptions,
         wasmModule?: WasmModuleSource,
         forceReplace = false,
+        factory = acceptedFactory,
     ) => {
-        spawnWorker(kind, forceReplace);
+        spawnWorker(kind, forceReplace, factory);
+        const generation = workerGen;
+        const assertCurrent = () => {
+            if (generation !== workerGen) throw new Error("Worker replaced during initialization");
+        };
         if (!worker || backend === "mock") {
             throw new Error("engine worker is unavailable");
         }
         await postToWorkerAwait({
             type: "init",
             opts,
-            wasmModule: denseFactory ? undefined : wasmModule,
+            wasmModule: factory === defaultWorkerFactory ? wasmModule : undefined,
         });
+        assertCurrent();
         initialized = true;
         for (const command of acceptedSettings.values()) {
             // 切り替え先の Worker では直前のモデルを読めない。
-            if (command.type === "loadNnue" && denseFactory !== acceptedFactory) continue;
+            if (command.type === "loadNnue" && factory !== acceptedFactory) continue;
             await postToWorkerAwait(command);
+            assertCurrent();
         }
         await restoreLastPosition();
+        assertCurrent();
         activeThreads = opts.threads ?? 1;
     };
 
@@ -939,7 +958,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         }
     };
 
-    const startInit = async (opts?: WasmEngineInitOptions) => {
+    const startInit = async (opts?: WasmEngineInitOptions, factory = acceptedFactory) => {
         mergeInitOptions(opts);
         const requestedThreads = lastInitOpts?.threads;
         const { effective } = computeEffectiveThreads(requestedThreads);
@@ -960,7 +979,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
 
         initialized = false;
 
-        const attempt = initWorkerWithKind(desiredKind, payload, module, forceReplace);
+        const attempt = initWorkerWithKind(desiredKind, payload, module, forceReplace, factory);
         const generation = workerGen;
         try {
             await attempt;
@@ -980,18 +999,26 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                 threadedDisabled = true;
                 const fallbackPayload = buildInitPayload(1);
                 const fallbackModule = getInitWasmModule();
-                const fallback = initWorkerWithKind("single", fallbackPayload, fallbackModule);
+                const fallback = initWorkerWithKind(
+                    "single",
+                    fallbackPayload,
+                    fallbackModule,
+                    false,
+                    factory,
+                );
                 const fallbackGeneration = workerGen;
                 try {
                     await fallback;
                 } catch (fallbackError) {
                     if (fallbackGeneration !== workerGen) throw fallbackError;
+                    if (factory !== acceptedFactory) throw fallbackError;
                     const fallbackCode = classifyErrorCode(fallbackError);
                     enterErrorState("Wasm engine initialization failed", fallbackCode);
                     throw fallbackError;
                 }
                 return;
             }
+            if (factory !== acceptedFactory) throw error;
             enterErrorState("Wasm engine initialization failed", classifyErrorCode(error));
             throw error;
         }
@@ -1001,10 +1028,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         if (backend === "mock") return;
         // init の ack の後も設定・NNUE・局面を戻している間は initialized が先に立つので、進行中の初期化を先に待つ
         // (待たずに送ると、戻す前の局面で探索・詰み探索が走る)
-        if (initInFlight) {
-            await initInFlight;
-            return;
-        }
+        while (initInFlight) await initInFlight;
         if (initialized) return;
         const attempt = startInit();
         initInFlight = attempt;
@@ -1040,7 +1064,10 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         cancelEpoch += 1;
         replaceWorker("engine worker terminated");
         initInFlight = null;
-        void ensureReady().catch((error) => {
+        const recovery = ensureReady();
+        const generation = workerGen;
+        void recovery.catch((error) => {
+            if (generation !== workerGen) return;
             const code = classifyErrorCode(error);
             enterErrorState("Wasm engine initialization failed", code);
         });
@@ -1061,8 +1088,11 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         // ensureReady に await され得る。
         initInFlight = null;
         replaceWorker("engine worker recovered after panic");
-        void ensureReady()
+        const recovery = ensureReady();
+        const generation = workerGen;
+        void recovery
             .then(() => {
+                if (generation !== workerGen) return;
                 const event = {
                     type: "error",
                     severity: "warning",
@@ -1073,6 +1103,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                 emit(event);
             })
             .catch((error) => {
+                if (generation !== workerGen) return;
                 const code = classifyErrorCode(error);
                 enterErrorState("Wasm engine recovery after panic failed", code);
             })
@@ -1162,10 +1193,8 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                 initialized = false;
                 warnedReasons.clear();
             }
+            while (initInFlight) await initInFlight;
             lastPosition = null;
-            if (initInFlight) {
-                await initInFlight;
-            }
             const attempt = startInit(opts);
             initInFlight = attempt;
             try {
@@ -1343,8 +1372,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
             lastPosition = null;
             lastInitOpts = undefined;
             acceptedSettings.clear();
-            denseFactory = undefined;
-            acceptedFactory = undefined;
+            acceptedFactory = defaultWorkerFactory;
             warnedReasons.clear();
             threadedDisabled = false;
             initInFlight = null;
@@ -1419,34 +1447,40 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                     "エンジンはエラー状態です。init()を呼び出してリトライしてください。",
                 );
             }
+            const searchPending = searchesStarting > 0;
             const epoch = cancelEpoch;
-            const ready = ensureReady();
+            while (initInFlight) await initInFlight;
             const load = async () => {
-                await ready;
-                if (!worker || epoch !== cancelEpoch)
-                    throw new Error("評価関数の読み込みが中断されました");
+                if (epoch !== cancelEpoch) throw new EngineOperationError("nnueLoadCancelled");
+                if (!initialized) await startInit();
+                const assertCurrent = () => {
+                    if (!worker || epoch !== cancelEpoch || initInFlight !== attempt)
+                        throw new EngineOperationError("nnueLoadCancelled");
+                };
                 const header = inspectNnueHeader(await loadNnueHeader(nnueId));
                 const nextFactory = header.denseConcat
                     ? (await import("./denseWorker")).createDenseWorker
-                    : undefined;
-                if (epoch !== cancelEpoch) throw new Error("評価関数の読み込みが中断されました");
+                    : defaultWorkerFactory;
+                assertCurrent();
                 const source: NnueLoadSource = { type: "idb", id: nnueId };
                 const command: Setting = { type: "loadNnue", source, layerStacks };
-                const switching = nextFactory !== denseFactory;
+                const switching = nextFactory !== acceptedFactory;
+                if (switching && (normalSearches > 0 || searchPending))
+                    throw new EngineOperationError("searchBeforeNnue");
                 try {
                     if (switching) {
-                        replaceWorker("評価関数の形式が変わりました");
-                        denseFactory = nextFactory;
-                        await startInit();
+                        replaceWorker("NNUE edition changed");
+                        await startInit(undefined, nextFactory);
+                        assertCurrent();
                     }
                     await postToWorkerAwait(command);
+                    assertCurrent();
                     acceptedFactory = nextFactory;
                     rememberSetting(command);
                 } catch (error) {
-                    if (switching && denseFactory !== acceptedFactory) {
-                        replaceWorker("評価関数を読み込めませんでした");
-                        denseFactory = acceptedFactory;
-                    }
+                    // 復旧処理が引き継いだ Worker は破棄しない。
+                    if (epoch !== cancelEpoch) throw new EngineOperationError("nnueLoadCancelled");
+                    if (switching && initInFlight === attempt) replaceWorker("NNUE load failed");
                     throw error;
                 }
             };

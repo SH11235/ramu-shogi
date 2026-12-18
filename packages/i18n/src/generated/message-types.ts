@@ -215,6 +215,7 @@ export interface MessageArgs {
     "core.nnue.downloadFailedError": undefined;
     "core.nnue.downloadInProgressError": undefined;
     "core.nnue.downloadStalledError": undefined;
+    "core.nnue.embeddedRoutingConflict": undefined;
     "core.nnue.fvScaleRequiredError": { "name": string | number };
     "core.nnue.hashMismatchError": undefined;
     "core.nnue.incompatibleError": undefined;
@@ -247,9 +248,11 @@ export interface MessageArgs {
     "core.wasm.mateBusy": undefined;
     "core.wasm.mateCancelledBeforeStart": undefined;
     "core.wasm.mateUnavailable": undefined;
+    "core.wasm.nnueLoadCancelled": undefined;
     "core.wasm.positionResetAfterRecovery": undefined;
     "core.wasm.searchBeforeAnalysis": undefined;
     "core.wasm.searchBeforeMate": undefined;
+    "core.wasm.searchBeforeNnue": undefined;
     "desktop.activeEngineSettings.applyError": { "detail": string | number };
     "desktop.activeEngineSettings.commandError": { "detail": string | number };
     "desktop.activeEngineSettings.immediateChangesDescription": undefined;

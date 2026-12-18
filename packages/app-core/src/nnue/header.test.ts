@@ -11,6 +11,31 @@ function header(arch: string) {
 }
 
 describe("NNUE の見出し", () => {
+    it.each([
+        ["1", 1],
+        ["100", 100],
+        ["101", 101],
+        ["128", 128],
+        ["129", undefined],
+        ["0", undefined],
+        [" 14", undefined],
+        ["1e1", undefined],
+        ["+14", 14],
+        ["14.0", undefined],
+        ["invalid,fv_scale=16", 16],
+    ])("fv_scale=%s を解析する", (value, expected) => {
+        expect(inspectNnueHeader(header(`fv_scale=${value}`)).fvScale).toBe(expected);
+    });
+
+    it("最大長まで末尾の形式を読み取る", () => {
+        const arch = ",Head=DenseConcat,ls_bucket=ownking:2".padStart(4096, "x");
+        expect(inspectNnueHeader(header(arch))).toMatchObject({
+            denseConcat: true,
+            embeddedRouting: true,
+        });
+        expect(inspectNnueHeader(header(`x${arch}`)).denseConcat).toBe(false);
+    });
+
     it("見出しの各項目を独立に読む", () => {
         expect(
             inspectNnueHeader(

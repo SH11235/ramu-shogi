@@ -298,7 +298,11 @@ export function useNnueStorage(): UseNnueStorageReturn {
         setLocalError(null);
         try {
             const meta = await storage.importFromPath(srcPath, displayName);
-            const updates = layerStacks ? { fvScale, layerStacks } : { fvScale };
+            const updates = meta.format?.embeddedRouting
+                ? { fvScale, layerStacks: undefined }
+                : layerStacks
+                  ? { fvScale, layerStacks }
+                  : { fvScale };
             await storage.updateMeta(meta.id, updates);
             await refreshList();
             return { ...meta, ...updates };

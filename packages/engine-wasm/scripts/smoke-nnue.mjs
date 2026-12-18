@@ -26,7 +26,7 @@ const { memory } = initSync({
 });
 init({ ttSizeMb: 16, threads: 1 });
 const bytes = readFileSync(modelPath);
-const format = detect_nnue_format(bytes.subarray(0, 1024), BigInt(bytes.length));
+const format = detect_nnue_format(bytes.subarray(0, 12 + 4096), BigInt(bytes.length));
 configure_layer_stacks(
     bucketMode
         ? {

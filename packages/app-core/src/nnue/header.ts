@@ -8,10 +8,12 @@ export function inspectNnueHeader(bytes: Uint8Array) {
     const end = 12 + view.getUint32(8, true);
     if (end > bytes.length || end > NNUE_HEADER_SIZE) return unknown;
     const fields = new TextDecoder().decode(bytes.subarray(12, end)).split(",");
-    const scale = Number(fields.find((field) => field.startsWith("fv_scale="))?.slice(9));
+    const fvScale = fields
+        .map((field) => (/^fv_scale=\+?\d+$/.test(field) ? Number(field.slice(9)) : undefined))
+        .find((scale) => scale !== undefined && scale >= 1 && scale <= 128);
     return {
         denseConcat: fields.includes("Head=DenseConcat"),
         embeddedRouting: fields.some((field) => field.startsWith("ls_bucket=")),
-        fvScale: Number.isInteger(scale) && scale >= 1 && scale <= 100 ? scale : undefined,
+        fvScale,
     };
 }
