@@ -2244,6 +2244,7 @@
     "nav.section.ai": "AI",
     "nav.section.play": "Play",
     "nav.section.records": "Records",
+    "nav.signedIn": "Signed in",
     "nav.siteNavigation": "Site navigation",
     "nnue.dialog.busyCloseHint": "Can close when finished",
     "nnue.dialog.dismissMessageButton": "Dismiss message",

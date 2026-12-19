@@ -2244,6 +2244,7 @@
     "nav.section.ai": "AI",
     "nav.section.play": "指す",
     "nav.section.records": "棋譜",
+    "nav.signedIn": "ログイン中",
     "nav.siteNavigation": "サイト内ナビゲーション",
     "nnue.dialog.busyCloseHint": "処理が終わると閉じられます",
     "nnue.dialog.dismissMessageButton": "メッセージを閉じる",

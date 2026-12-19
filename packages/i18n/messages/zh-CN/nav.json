@@ -10,5 +10,6 @@
     "privacy": "隐私政策",
     "requiresLogin": "需要登录",
     "language": "语言",
-    "languageWithEnglish": "语言 / Language"
+    "languageWithEnglish": "语言 / Language",
+    "signedIn": "已登录"
 }

@@ -10,5 +10,6 @@
     "privacy": "Privacy policy",
     "requiresLogin": "Login needed",
     "language": "Language",
-    "languageWithEnglish": "Language"
+    "languageWithEnglish": "Language",
+    "signedIn": "Signed in"
 }

@@ -1,14 +1,32 @@
 import { cn } from "@shogi/design-system";
-import { t } from "@shogi/i18n";
+import { getLocale, LOCALE_NAMES, LOCALES, t } from "@shogi/i18n";
 // メニューはどの画面でも最初に読む。公開入口を小さなシート部品に限定し、対局画面の部品は先読みしない。
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@shogi/ui/primitives/sheet";
+import {
+    ChevronDownIcon,
+    CloseIcon,
+    GlobeIcon,
+    ModelFolderIcon,
+    NavAccountIcon,
+    NavOnlineIcon,
+    NavPlayIcon,
+    NavRecordsIcon,
+    NavStudyIcon,
+    NavViewerIcon,
+} from "@shogi/ui/presentation/shell-icons";
+import {
+    Sheet,
+    SheetClose,
+    SheetContent,
+    SheetTitle,
+    SheetTrigger,
+} from "@shogi/ui/primitives/sheet";
 import { Link, useLocation } from "@tanstack/react-router";
-import type { ReactElement } from "react";
-import { useState } from "react";
+import type { ComponentType, ReactElement } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuthSession } from "../hooks/useAuthSession";
 import { loginSearch } from "../lib/loginReturn";
+import { chooseLocale } from "../platform/locale";
 import { AuthBadge } from "./AuthBadge";
-import { LanguageSwitcher } from "./LanguageSwitcher";
 
 type NavTo = "/play" | "/online" | "/studies" | "/games" | "/rshogi-viewer" | "/nnue" | "/auth";
 
@@ -17,6 +35,7 @@ interface NavItem {
     label: string;
     active: boolean;
     requiresAuth?: boolean;
+    icon?: ComponentType<{ className?: string }>;
 }
 
 interface NavSection {
@@ -37,11 +56,13 @@ function buildNavSections(pathname: string): NavSection[] {
             items: [
                 {
                     to: "/play",
+                    icon: NavPlayIcon,
                     label: t("seo.feature.play.label"),
                     active: pathname.startsWith("/play"),
                 },
                 {
                     to: "/online",
+                    icon: NavOnlineIcon,
                     label: t("seo.feature.online.label"),
                     active: pathname.startsWith("/online"),
                 },
@@ -53,11 +74,13 @@ function buildNavSections(pathname: string): NavSection[] {
                 // 棋譜を AI で解析して残す。未ログインでも使える（ブラウザ内に保存）。
                 {
                     to: "/studies",
+                    icon: NavStudyIcon,
                     label: t("seo.feature.studies.label"),
                     active: pathname.startsWith("/studies"),
                 },
                 {
                     to: "/games",
+                    icon: NavRecordsIcon,
                     label: t("seo.record.games.label"),
                     active: pathname.startsWith("/games"),
                     requiresAuth: true,
@@ -66,6 +89,7 @@ function buildNavSections(pathname: string): NavSection[] {
                 // (`/rshogi-viewer/live/$gameId`) もこの項目の配下として扱う。
                 {
                     to: "/rshogi-viewer",
+                    icon: NavViewerIcon,
                     label: t("seo.record.viewer.label"),
                     active:
                         (pathname === "/rshogi-viewer" || pathname.startsWith("/rshogi-viewer/")) &&
@@ -79,7 +103,12 @@ function buildNavSections(pathname: string): NavSection[] {
             label: t("nav.section.ai"),
             items: [
                 // 配布 AI のダウンロードと、評価関数の追加。未ログインでも使える（ブラウザ内に保存）。
-                { to: "/nnue", label: t("seo.feature.nnue.label"), active: pathname === "/nnue" },
+                {
+                    to: "/nnue",
+                    icon: ModelFolderIcon,
+                    label: t("seo.feature.nnue.label"),
+                    active: pathname === "/nnue",
+                },
             ],
         },
     ];
@@ -87,11 +116,19 @@ function buildNavSections(pathname: string): NavSection[] {
 
 const drawerLinkClass = (active: boolean): string =>
     cn(
-        "flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors",
+        "flex min-h-10 items-center gap-3 rounded-md border px-3 py-2 text-sm font-medium transition-colors",
         active ? activeClass : inactiveClass,
     );
 
-function DrawerLink({ item, onNavigate }: { item: NavItem; onNavigate: () => void }): ReactElement {
+function DrawerLink({
+    item,
+    onNavigate,
+    signedIn,
+}: {
+    item: NavItem;
+    onNavigate: () => void;
+    signedIn: boolean;
+}): ReactElement {
     return (
         <Link
             to={item.to}
@@ -99,9 +136,30 @@ function DrawerLink({ item, onNavigate }: { item: NavItem; onNavigate: () => voi
             onClick={onNavigate}
             className={drawerLinkClass(item.active)}
         >
+            {item.icon && <item.icon className="h-[18px] w-[18px]" />}
             {item.label}
-            {item.requiresAuth && <AuthBadge />}
+            {item.requiresAuth && !signedIn && <AuthBadge />}
         </Link>
+    );
+}
+
+// ログイン中の欄 (頭文字の丸・名前) と同じ形にし、ログインの前後で下端の形を変えない。
+const loginButtonClass = cn(
+    "flex min-h-12 items-center gap-3 rounded-md border px-3 py-2 text-sm font-medium",
+    inactiveClass,
+);
+
+function DrawerLoginLabel(): ReactElement {
+    return (
+        <>
+            <span
+                aria-hidden
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border text-wafuu-sumi-light"
+            >
+                <NavAccountIcon className="h-[18px] w-[18px]" />
+            </span>
+            {t("nav.login")}
+        </>
     );
 }
 
@@ -126,9 +184,9 @@ function DrawerLoginLink({
                     onNavigate();
                     login.onNavigate();
                 }}
-                className={drawerLinkClass(active)}
+                className={loginButtonClass}
             >
-                {t("nav.login")}
+                <DrawerLoginLabel />
             </a>
         );
     }
@@ -138,9 +196,9 @@ function DrawerLoginLink({
             search={loginSearch}
             aria-current={active ? "page" : undefined}
             onClick={onNavigate}
-            className={drawerLinkClass(active)}
+            className={loginButtonClass}
         >
-            {t("nav.login")}
+            <DrawerLoginLabel />
         </Link>
     );
 }
@@ -179,21 +237,46 @@ export function NavDrawer({ login }: { login?: NavDrawerLogin } = {}): ReactElem
             </SheetTrigger>
             <SheetContent
                 side="left"
-                className="flex w-72 max-w-[calc(100vw-32px)] flex-col overflow-y-auto p-4"
+                className="flex w-72 max-w-[calc(100vw-32px)] flex-col gap-0 overflow-y-auto p-4"
             >
                 <SheetTitle className="sr-only">{t("nav.menu")}</SheetTitle>
+                <div className="mb-4 flex items-center justify-between gap-2">
+                    <Link
+                        to="/"
+                        aria-label={t("seo.homeLink")}
+                        aria-current={pathname === "/" ? "page" : undefined}
+                        onClick={() => setOpen(false)}
+                        className="flex min-h-10 items-center gap-2 rounded-md border border-transparent px-3 text-base font-semibold text-wafuu-sumi"
+                    >
+                        <img
+                            src={`${import.meta.env.BASE_URL}ramu.jpeg`}
+                            alt=""
+                            width={24}
+                            height={24}
+                            className="h-6 w-6 rounded-md object-cover"
+                        />
+                        {t("seo.siteName")}
+                    </Link>
+                    <SheetClose
+                        aria-label={t("common.closeButton")}
+                        className="flex h-10 w-10 items-center justify-center rounded-md text-wafuu-sumi-light transition-colors hover:bg-muted/50 hover:text-wafuu-sumi"
+                    >
+                        <CloseIcon className="h-5 w-5" />
+                    </SheetClose>
+                </div>
                 <nav aria-label={t("nav.siteNavigation")} className="flex flex-1 flex-col gap-5">
                     <div className="flex flex-col gap-4">
                         {sections.map((section) => (
-                            <section key={section.label} className="flex flex-col gap-1.5">
+                            <section key={section.label} className="flex flex-col gap-1">
                                 <h2 className="px-3 text-xs font-medium text-wafuu-sumi-light">
                                     {section.label}
                                 </h2>
-                                <div className="flex flex-col gap-1">
+                                <div className="flex flex-col gap-0.5">
                                     {section.items.map((item) => (
                                         <DrawerLink
                                             key={item.to}
                                             item={item}
+                                            signedIn={session?.authenticated === true}
                                             onNavigate={() => setOpen(false)}
                                         />
                                     ))}
@@ -201,16 +284,32 @@ export function NavDrawer({ login }: { login?: NavDrawerLogin } = {}): ReactElem
                             </section>
                         ))}
                     </div>
-                    <div className="mt-auto border-t border-border pt-4">
+                    <div className="mt-auto flex flex-col gap-2 border-t border-border pt-4">
                         {session?.authenticated ? (
-                            <DrawerLink
-                                item={{
-                                    to: "/auth",
-                                    label: session.user.displayName,
-                                    active: isAuthActive,
-                                }}
-                                onNavigate={() => setOpen(false)}
-                            />
+                            <Link
+                                to="/auth"
+                                aria-current={isAuthActive ? "page" : undefined}
+                                onClick={() => setOpen(false)}
+                                className={cn(
+                                    "flex min-h-12 items-center gap-3 rounded-md border px-3 py-2 transition-colors",
+                                    isAuthActive ? activeClass : inactiveClass,
+                                )}
+                            >
+                                <span
+                                    aria-hidden
+                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-wafuu-washi-warm text-sm font-semibold text-wafuu-sumi"
+                                >
+                                    {Array.from(session.user.displayName)[0] ?? "?"}
+                                </span>
+                                <span className="flex min-w-0 flex-col">
+                                    <span className="truncate text-sm font-medium">
+                                        {session.user.displayName}
+                                    </span>
+                                    <span className="text-xs text-wafuu-sumi-light">
+                                        {t("nav.signedIn")}
+                                    </span>
+                                </span>
+                            </Link>
                         ) : (
                             <DrawerLoginLink
                                 active={isAuthActive}
@@ -218,11 +317,11 @@ export function NavDrawer({ login }: { login?: NavDrawerLogin } = {}): ReactElem
                                 login={login}
                             />
                         )}
-                        <LanguageSwitcher className="mt-5" />
+                        <DrawerLanguage />
                         <Link
                             to="/privacy"
                             onClick={() => setOpen(false)}
-                            className="mt-5 block px-3 text-xs text-wafuu-sumi-light underline-offset-2 hover:text-wafuu-sumi hover:underline"
+                            className="mt-2 block px-3 py-1 text-xs text-wafuu-sumi-light underline-offset-2 hover:text-wafuu-sumi hover:underline"
                         >
                             {t("nav.privacy")}
                         </Link>
@@ -230,6 +329,65 @@ export function NavDrawer({ login }: { login?: NavDrawerLogin } = {}): ReactElem
                 </nav>
             </SheetContent>
         </Sheet>
+    );
+}
+
+/**
+ * 言語の切り替え。今の言語を 1 行で出し、押したときだけ 4 言語を開く (下端を項目より重くしない)。
+ * 読めない言語で表示されていても見つけられるよう、地球の印と英語の "Language" を添える。
+ */
+function DrawerLanguage(): ReactElement {
+    const current = getLocale();
+    const [expanded, setExpanded] = useState(false);
+    const listRef = useRef<HTMLUListElement>(null);
+    // 低い画面では開いた一覧がシートの下に隠れるので、開いたら見える所まで送る。
+    useEffect(() => {
+        if (expanded) listRef.current?.scrollIntoView({ block: "nearest" });
+    }, [expanded]);
+    const label = current === "en" ? t("nav.language") : t("nav.languageWithEnglish");
+    return (
+        <div className="flex flex-col gap-0.5">
+            <button
+                type="button"
+                aria-expanded={expanded}
+                onClick={() => setExpanded((value) => !value)}
+                className="flex min-h-10 items-center gap-3 rounded-md px-3 py-2 text-left text-sm text-wafuu-sumi transition-colors hover:bg-muted/50"
+            >
+                <GlobeIcon className="h-[18px] w-[18px] text-wafuu-sumi-light" />
+                <span className="flex-1 text-wafuu-sumi-light">{label}</span>
+                <span lang={current} className="font-medium">
+                    {LOCALE_NAMES[current]}
+                </span>
+                <ChevronDownIcon
+                    className={cn(
+                        "h-4 w-4 text-wafuu-sumi-light transition-transform motion-reduce:transition-none",
+                        expanded && "rotate-180",
+                    )}
+                />
+            </button>
+            {expanded && (
+                <ul ref={listRef} className="flex flex-col gap-0.5 pl-[30px]">
+                    {LOCALES.map((locale) => (
+                        <li key={locale}>
+                            <button
+                                type="button"
+                                lang={locale}
+                                aria-pressed={locale === current}
+                                onClick={() => chooseLocale(locale)}
+                                className={cn(
+                                    "flex min-h-9 w-full items-center rounded-md px-3 py-1.5 text-left text-sm transition-colors",
+                                    locale === current
+                                        ? "bg-wafuu-washi-warm font-medium text-wafuu-sumi"
+                                        : "text-wafuu-sumi-light hover:bg-muted/50 hover:text-wafuu-sumi",
+                                )}
+                            >
+                                {LOCALE_NAMES[locale]}
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
     );
 }
 

@@ -7,6 +7,7 @@ import { SECTION_TITLE_CLASS } from "./heading-styles";
 
 export const Sheet = DialogPrimitive.Root;
 export const SheetTrigger = DialogPrimitive.Trigger;
+export const SheetClose = DialogPrimitive.Close;
 const SheetPortal = DialogPrimitive.Portal;
 
 const SheetOverlay = forwardRef<
