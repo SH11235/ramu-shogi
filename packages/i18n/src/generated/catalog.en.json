@@ -3463,7 +3463,7 @@
     "tsume.archive": "Past problems",
     "tsume.boardLabel": "Tsume shogi board",
     "tsume.dayLabel": "{date}, {count, plural, one {# problem} other {# problems}} solved",
-    "tsume.escaped": "The king escapes",
+    "tsume.escaped": "No mate",
     "tsume.heading": "Today’s tsume",
     "tsume.length": "Mate in {count}",
     "tsume.loadFailed": "Couldn't load the problem",

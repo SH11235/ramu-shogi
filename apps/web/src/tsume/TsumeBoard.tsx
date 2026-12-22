@@ -223,7 +223,7 @@ export function TsumeBoard({ problem, onSolved, onLeave, next }: TsumeBoardProps
                 })}
                 <span
                     role="status"
-                    className="ml-auto truncate pr-1 text-sm font-semibold text-wafuu-sumi"
+                    className="ml-auto min-w-0 text-balance pr-1 text-right text-sm font-semibold leading-tight text-wafuu-sumi"
                 >
                     {/* 詰みは盤の判子で見えるので、文字は読み上げだけに使う */}
                     <span className={cn(phase === "solved" && !demo && "sr-only")}>{status}</span>
@@ -232,6 +232,12 @@ export function TsumeBoard({ problem, onSolved, onLeave, next }: TsumeBoardProps
                 {phase === "solved" ? (
                     <>
                         <Button
+                            ref={(button) => {
+                                // 押していた「答え」が消えて、フォーカスの行き先が無くなったとき
+                                if (document.activeElement === document.body) {
+                                    button?.focus({ preventScroll: true });
+                                }
+                            }}
                             variant={demo ? "outline" : "ghost"}
                             size="sm"
                             onClick={() => restart(false)}
