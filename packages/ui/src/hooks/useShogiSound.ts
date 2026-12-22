@@ -177,20 +177,23 @@ export function useShogiSound({ dogSoundBaseUrl }: UseShogiSoundOptions = {}): {
         const ctx = getAudioContext();
         if (!ctx) return;
 
+        const dogMove = type !== "pass" && detail?.voice === "dog" ? detail : null;
+        // 先読みを待っている間に鳴らす手も「読み込み中」にして、駒音と混ざらないようにする。
+        // resume を待ってから読み始めると、待つ間に画面を離れても取得が始まってしまう。
+        if (dogMove && dogSoundBaseUrl) preloadDogSounds(dogSoundBaseUrl);
+
         resumeIfSuspended(ctx).then(
             () => {
                 try {
-                    if (type !== "pass" && detail?.voice === "dog" && dogSoundBaseUrl) {
-                        // 先読みを待っている間に鳴らす手も「読み込み中」にして、駒音と混ざらないようにする。
-                        preloadDogSounds(dogSoundBaseUrl);
+                    if (dogMove && dogSoundBaseUrl) {
                         const result = playDogSound(
                             ctx,
                             dogSoundBaseUrl,
-                            detail.scene,
-                            detail.cpuLosing ?? false,
+                            dogMove.scene,
+                            dogMove.cpuLosing ?? false,
                         );
                         if (result === "played") return;
-                        if (result === "loading" && !detail.fallbackWhileLoading) return;
+                        if (result === "loading" && !dogMove.fallbackWhileLoading) return;
                     }
                     switch (type) {
                         case "move_self":
