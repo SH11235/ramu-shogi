@@ -637,7 +637,15 @@ function ScoreboardSide({
                     {name || sideLabel}
                 </span>
                 {name && (
-                    <span className="flex-none text-xs text-wafuu-sumi-light">{sideLabel}</span>
+                    // 狭い幅では、勝ちの印と先後の文字を両方出すと名前が切れる。先後は駒の印でも分かる。
+                    <span
+                        className={cn(
+                            "flex-none text-xs text-wafuu-sumi-light",
+                            won && "max-lg:sr-only",
+                        )}
+                    >
+                        {sideLabel}
+                    </span>
                 )}
                 {won && <WinnerMark />}
             </div>
