@@ -19,7 +19,7 @@ import {
     studyMoveArrow,
 } from "./studyView";
 
-type ShownResults = ReadonlyMap<string, Pick<StudyPositionResult, "result">>;
+export type StudyResults = ReadonlyMap<string, Pick<StudyPositionResult, "result">>;
 
 /** 解き直す 1 問。悪手・疑問手を指す前の局面で、よりよい手を答える。 */
 export interface StudyRetryItem {
@@ -52,6 +52,8 @@ export interface StudyRetrySession {
     revealed: boolean;
     /** 答えを見ずに正解した問題のノード。 */
     solved: readonly string[];
+    /** 始めたときの保存済みの解析結果。解いている間に解析が進んでも、答えと判定を変えない。 */
+    results: StudyResults;
 }
 
 export const isStudyRetryCorrect = (attempt: StudyRetryAttempt | null): boolean =>
@@ -60,7 +62,7 @@ export const isStudyRetryCorrect = (attempt: StudyRetryAttempt | null): boolean 
 /** 問題の局面の、記録した最善手と読み筋。 */
 export function studyRetryBest(
     item: Pick<StudyRetryItem, "parentId">,
-    results: ShownResults,
+    results: StudyResults,
     visibleMainLine: ReadonlySet<string> | null,
 ): { usi: string; pv: string[]; score: StudyScore | null } | null {
     const result = results.get(item.parentId)?.result;
@@ -79,7 +81,7 @@ export function studyRetryItems({
 }: {
     items: readonly StudyReviewItem[];
     tree: KifuTree;
-    results: ShownResults;
+    results: StudyResults;
     visibleMainLine: ReadonlySet<string> | null;
 }): StudyRetryItem[] {
     return items.flatMap(({ nodeId, ply, mover, kind }) => {
@@ -104,7 +106,7 @@ export function judgeStudyRetryMove({
     item: StudyRetryItem;
     usi: string;
     tree: KifuTree;
-    results: ShownResults;
+    results: StudyResults;
     visibleMainLine: ReadonlySet<string> | null;
 }): StudyRetryAttempt {
     const best = studyRetryBest(item, results, visibleMainLine);
@@ -119,14 +121,9 @@ export function judgeStudyRetryMove({
     const candidates = results.get(item.parentId)?.result.candidates ?? [];
     // 同じ読みの中で比べた候補の値を、別に読んだ局面の値より優先する。
     const score = candidates.find(({ pv }) => pv[0] === usi)?.score ?? childScore;
-    if (score && best?.score) return { usi, outcome: kindOf(score) ?? "good", score };
-    // 候補に無い手は、記録した最後の候補よりよくはない。その候補が既に悪ければ、値が無くても悪いと言える。
-    const last = candidates.reduce<(typeof candidates)[number] | null>(
-        (worst, candidate) => (!worst || candidate.rank > worst.rank ? candidate : worst),
-        null,
-    );
-    const lastKind = last?.score && last.rank > 1 ? kindOf(last.score) : null;
-    return { usi, outcome: lastKind ?? "unknown", score: null };
+    return score && best?.score
+        ? { usi, outcome: kindOf(score) ?? "good", score }
+        : { usi, outcome: "unknown", score: null };
 }
 
 export const studyRetryLabel = (

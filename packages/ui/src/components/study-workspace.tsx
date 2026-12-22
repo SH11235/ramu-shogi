@@ -150,7 +150,7 @@ import {
     deriveStudyVisibleReading,
 } from "./study-workspace/studyPositionInsights";
 import { studyReadingDepth, useStudyLastLive } from "./study-workspace/studyReadingProgress";
-import { studyRetryMarks } from "./study-workspace/studyRetry";
+import { studyRetryItems, studyRetryMarks } from "./study-workspace/studyRetry";
 import {
     applyStudyLayerToTree,
     buildStudyStructureTree,
@@ -621,6 +621,7 @@ function StudyWorkspaceContent({
     const mobileCopyTriggerId = useId();
     const treeSettingsId = useId();
     const startButtonId = useId();
+    const retryButtonId = useId();
     // 開いたままスマートフォンの幅を離れると、メニューは閉じる知らせを出さずに外れる。
     useEffect(() => {
         if (!isMobile) setIsMobileMenuOpen(false);
@@ -731,19 +732,32 @@ function StudyWorkspaceContent({
         live: liveRead,
     });
     const { highlightKinds, positionResult: savedPicked, hasResults } = insights;
-    const reviewItems = buildStudyReviewItems({
-        doc,
-        tree,
-        line,
-        highlights: insights.highlights,
-        visibleMainLine,
-        shownResults: insights.shownResults,
-    });
+    const reviewItemsOf = ({
+        highlights,
+        shownResults,
+    }: Pick<ReturnType<typeof deriveStudyPositionInsights>, "highlights" | "shownResults">) =>
+        buildStudyReviewItems({
+            doc,
+            tree,
+            line,
+            highlights,
+            visibleMainLine,
+            shownResults,
+        });
+    const reviewItems = reviewItemsOf(insights);
 
     const retry = useStudyRetry({
         tree,
-        reviewItems,
-        results: insights.shownResults,
+        buildReviewItems: () =>
+            reviewItemsOf(
+                deriveStudyPositionInsights({
+                    doc,
+                    visibleNodes: tree.nodes,
+                    currentNodeId,
+                    results,
+                }),
+            ),
+        results,
         visibleMainLine,
         currentNodeId,
         preferredSide: flipBoard ? "gote" : "sente",
@@ -1959,7 +1973,7 @@ function StudyWorkspaceContent({
                         verdict && "@max-[26rem]:sr-only",
                     )}
                 >
-                    {position.turn === "sente"
+                    {boardPosition.turn === "sente"
                         ? t("study.workspace.senteTurnLabel")
                         : t("study.workspace.goteTurnLabel")}
                 </span>
@@ -2004,6 +2018,8 @@ function StudyWorkspaceContent({
             : []),
     ];
     const verdictCounts = countStudyVerdicts(reviewItems);
+    const canRetry =
+        studyRetryItems({ items: reviewItems, tree, results, visibleMainLine }).length > 0;
     const startRetry = (): void => {
         // 盤の下に解き直しの欄を出す表示へ移る。
         setMobileTab("candidates");
@@ -2017,7 +2033,8 @@ function StudyWorkspaceContent({
                 const item = nextStudyVerdictItem(reviewItems, side, kind, currentIndex);
                 if (item) navigateTo(item.nodeId);
             }}
-            onRetry={retry.canStart ? startRetry : undefined}
+            onRetry={canRetry ? startRetry : undefined}
+            retryButtonId={retryButtonId}
             retrying={retry.state !== null}
         />
     ) : undefined;
@@ -2246,8 +2263,8 @@ function StudyWorkspaceContent({
     );
     const retryItem = retry.state?.item ?? null;
     const retryBest = retry.state?.best ?? null;
-    const retryPlayed = retryItem && insights.shownResults.get(retryItem.nodeId);
-    const candidatesPanel = retry.state ? (
+    const retryPlayed = retryItem && results.get(retryItem.nodeId);
+    const retryPanel = retry.state && (
         <StudyRetryPanel
             state={retry.state}
             tree={tree}
@@ -2263,10 +2280,24 @@ function StudyWorkspaceContent({
                     previewPv({ ...retryBest, nodeId: retryItem.parentId });
                 }
             }}
-            onEnd={retry.end}
+            onEnd={() => {
+                retry.end();
+                // 押したボタンは欄ごと消えるので、始めたボタン（無ければ候補手のタブ）へ戻す。
+                setTimeout(() => {
+                    const target =
+                        document.getElementById(retryButtonId) ??
+                        document.getElementById("study-tab-candidates");
+                    target?.focus({ preventScroll: true });
+                });
+            }}
         />
+    );
+    // 問題の局面では候補手を伏せる。別の局面へ移っている間は、普段の欄を下に出す。
+    const candidatesPanel = retrying ? (
+        retryPanel
     ) : (
         <div className={cn("flex min-w-0 flex-col", isMobile ? "gap-2" : "gap-3")}>
+            {retryPanel}
             <StudyCandidatesPanel
                 treeRequest={
                     openBook
@@ -2688,11 +2719,19 @@ function StudyWorkspaceContent({
                             // 変化に入ったあと、どの表示からでも本譜へ戻れるようにする。
                             onBackToMainLine={nav.onMainLine ? null : nav.backToMainLine}
                             // 帯の最善手と読み方は、解き直しの答えになるので出さない。
-                            positionBand={retry.state ? null : positionBand}
+                            positionBand={retrying ? null : positionBand}
                             graphPanel={graphPanel}
                             reviewList={
                                 <StudyReviewList
-                                    items={reviewItems}
+                                    // 問題を解いている間は、一覧の最善手も伏せる。
+                                    items={
+                                        retrying
+                                            ? reviewItems.map((item) => ({
+                                                  ...item,
+                                                  bestLabel: null,
+                                              }))
+                                            : reviewItems
+                                    }
                                     currentNodeId={currentNodeId}
                                     hasResults={hasResults}
                                     unanalyzedCount={analysis.fullTargetCount}
@@ -2910,7 +2949,7 @@ function StudyWorkspaceContent({
                 live={liveScore}
                 boardFooter={
                     <div className="flex w-full min-w-0 flex-col gap-1">
-                        {positionBand}
+                        {!retrying && positionBand}
                         {!editingDisabled && (
                             <button
                                 type="button"

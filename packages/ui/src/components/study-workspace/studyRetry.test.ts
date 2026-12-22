@@ -104,11 +104,8 @@ describe("judgeStudyRetryMove", () => {
         expect(setup().judge("5c5d")).toEqual({ usi: "5c5d", outcome: "good", score: cp(60) });
     });
 
-    it("値の無い手は、最後の候補が既に悪ければ外れ、そうでなければ判定できないとする", () => {
-        expect(setup().judge("1c1d")).toEqual({ usi: "1c1d", outcome: "dubious", score: null });
-        const near = setup([candidate(1, "8c8d", cp(20)), candidate(2, "4a3b", cp(80))]);
-        expect(near.judge("1c1d").outcome).toBe("unknown");
-        expect(setup([candidate(1, "8c8d", cp(20))]).judge("1c1d").outcome).toBe("unknown");
+    it("値の無い手は、よいとも悪いとも言わない", () => {
+        expect(setup().judge("1c1d")).toEqual({ usi: "1c1d", outcome: "unknown", score: null });
     });
 });
 

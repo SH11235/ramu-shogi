@@ -19,6 +19,7 @@ export function StudyVerdictCounts({
     layout,
     onRetry,
     retrying = false,
+    retryButtonId,
 }: {
     counts: Counts;
     onSelect: (side: Player, kind: StudyHighlightKind) => void;
@@ -30,6 +31,7 @@ export function StudyVerdictCounts({
     /** 悪手・疑問手を盤で解き直す。解ける手が無ければ渡さない。 */
     onRetry?: () => void;
     retrying?: boolean;
+    retryButtonId?: string;
 }): ReactElement {
     const touch = layout === "touch";
     const counters = (
@@ -94,6 +96,7 @@ export function StudyVerdictCounts({
         <>
             {counters}
             <button
+                id={retryButtonId}
                 type="button"
                 data-usage-action="study.retry_mistakes"
                 aria-label={retryLabel}

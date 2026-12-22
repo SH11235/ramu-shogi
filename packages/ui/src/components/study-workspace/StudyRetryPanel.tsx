@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 import { useEffect, useRef } from "react";
 import { Button } from "../button";
 import { cardVariants } from "../card";
+import { SECTION_TITLE_CLASS } from "../heading-styles";
 import type { MoveDisplayNotation } from "../shogi-match/moveDisplayNotation";
 import { StudyIconButton } from "./StudyIconButton";
 import { CheckIcon, CloseIcon } from "./StudyIcons";
@@ -153,7 +154,7 @@ export function StudyRetryPanel({
                     ref={headingRef}
                     id="study-retry-heading"
                     tabIndex={-1}
-                    className="min-w-0 truncate text-sm font-medium text-wafuu-sumi focus:outline-none"
+                    className={cn(SECTION_TITLE_CLASS, "min-w-0 truncate focus:outline-none")}
                 >
                     {t("study.retry.startButton")}
                 </h2>

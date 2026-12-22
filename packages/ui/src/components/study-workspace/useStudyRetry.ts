@@ -9,6 +9,7 @@ import type { StudyReviewItem } from "./StudyReviewList";
 import {
     isStudyRetryCorrect,
     judgeStudyRetryMove,
+    type StudyResults,
     type StudyRetryAttempt,
     type StudyRetryItem,
     type StudyRetrySession,
@@ -16,7 +17,6 @@ import {
     studyRetryItems,
     studyRetrySideItems,
 } from "./studyRetry";
-import type { StudyPositionResult } from "./studyView";
 
 export interface StudyRetryState {
     side: Player;
@@ -35,13 +35,10 @@ export interface StudyRetryState {
     answeredPosition: PositionState | null;
 }
 
-/**
- * 悪手・疑問手の 1 手前から、よりよい手を盤で答え直す練習。問題は始めたときの判定で固定する（解いて
- * いる間に解析が進んでも、問題が入れ替わらないように）。
- */
+/** 悪手・疑問手の 1 手前から、よりよい手を盤で答え直す練習。問題と採点は、始めたときの記録で固定する。 */
 export function useStudyRetry({
     tree,
-    reviewItems,
+    buildReviewItems,
     results,
     visibleMainLine,
     currentNodeId,
@@ -49,8 +46,10 @@ export function useStudyRetry({
     navigateTo,
 }: {
     tree: KifuTree;
-    reviewItems: readonly StudyReviewItem[];
-    results: ReadonlyMap<string, Pick<StudyPositionResult, "result">>;
+    /** 保存済みの結果から、見直す手を並べる。 */
+    buildReviewItems: () => readonly StudyReviewItem[];
+    /** 保存済みの解析結果（読んでいる途中の値は入れない）。 */
+    results: StudyResults;
     visibleMainLine: ReadonlySet<string> | null;
     currentNodeId: string;
     /** 始めるときに選ぶ側（盤の手前の側）。その側に問題が無ければ、反対側から始める。 */
@@ -58,17 +57,18 @@ export function useStudyRetry({
     navigateTo: (nodeId: string) => void;
 }) {
     const [session, setSession] = useState<StudyRetrySession | null>(null);
-    const available = studyRetryItems({ items: reviewItems, tree, results, visibleMainLine });
 
     const open = (
-        items: readonly StudyRetryItem[],
-        side: Player,
-        index: number,
-        solved: readonly string[],
+        next: Pick<StudyRetrySession, "items" | "side" | "index" | "solved" | "results">,
     ): void => {
-        setSession({ items, side, index, attempt: null, revealed: false, solved });
-        const item = studyRetrySideItems({ items, side }, tree)[index];
+        setSession({ ...next, attempt: null, revealed: false });
+        const item = studyRetrySideItems(next, tree)[next.index];
         if (item) navigateTo(item.parentId);
+    };
+    /** その側の 1 問目から始める。前に解いた記録は数え直す。 */
+    const openSide = (from: StudyRetrySession, side: Player): void => {
+        const ids = new Set(studyRetrySideItems({ ...from, side }, tree).map((i) => i.nodeId));
+        open({ ...from, side, index: 0, solved: from.solved.filter((id) => !ids.has(id)) });
     };
 
     const sideItems = session ? studyRetrySideItems(session, tree) : [];
@@ -95,34 +95,39 @@ export function useStudyRetry({
         atQuestion,
         attempt,
         revealed: session.revealed,
-        best: item && studyRetryBest(item, results, visibleMainLine),
+        best: item && studyRetryBest(item, session.results, visibleMainLine),
         answeredPosition: applied?.ok ? applied.next : null,
     };
 
     return {
         state,
-        canStart: available.length > 0,
         start: (): void => {
-            const has = (side: Player) => available.some((entry) => entry.side === side);
+            const items = studyRetryItems({
+                items: buildReviewItems(),
+                tree,
+                results,
+                visibleMainLine,
+            });
+            if (items.length === 0) return;
+            const has = (side: Player) => items.some((entry) => entry.side === side);
             const other = preferredSide === "sente" ? "gote" : "sente";
-            open(available, has(preferredSide) ? preferredSide : other, 0, []);
+            open({
+                items,
+                side: has(preferredSide) ? preferredSide : other,
+                index: 0,
+                solved: [],
+                results,
+            });
         },
         end: (): void => setSession(null),
         selectSide: (side: Player): void => {
-            if (session && side !== session.side) open(session.items, side, 0, session.solved);
+            if (session && side !== session.side) openSide(session, side);
         },
         restart: (): void => {
-            if (!session) return;
-            const ids = new Set(sideItems.map(({ nodeId }) => nodeId));
-            open(
-                session.items,
-                session.side,
-                0,
-                session.solved.filter((id) => !ids.has(id)),
-            );
+            if (session) openSide(session, session.side);
         },
         next: (): void => {
-            if (session) open(session.items, session.side, session.index + 1, session.solved);
+            if (session) open({ ...session, index: session.index + 1 });
         },
         returnToQuestion: (): void => {
             if (item) navigateTo(item.parentId);
@@ -132,7 +137,13 @@ export function useStudyRetry({
         },
         answer: (usi: string): void => {
             if (!session || !item) return;
-            const judged = judgeStudyRetryMove({ item, usi, tree, results, visibleMainLine });
+            const judged = judgeStudyRetryMove({
+                item,
+                usi,
+                tree,
+                results: session.results,
+                visibleMainLine,
+            });
             const counts = isStudyRetryCorrect(judged) && !session.revealed;
             setSession({
                 ...session,
