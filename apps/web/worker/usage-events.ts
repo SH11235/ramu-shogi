@@ -83,6 +83,7 @@ export const USAGE_UI_ACTIONS: readonly string[] = [
     "study.delete_variation",
     "study.comment_toggle",
     "study.flip_board",
+    "study.retry_mistakes",
     "study.new_note",
     "study.share",
     "study.analysis_settings",

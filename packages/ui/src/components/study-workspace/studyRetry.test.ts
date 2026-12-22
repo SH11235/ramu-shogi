@@ -1,0 +1,135 @@
+import {
+    applyStudyOps,
+    type StudyCandidate,
+    type StudyScore,
+    studyChildNodeId,
+} from "@shogi/app-core";
+import { describe, expect, it } from "vitest";
+import { buildStudyReviewItems } from "./StudyReviewList";
+import { cp, createTestStudy, putScoreOp, TEST_LAYER_ID } from "./study-test-support";
+import { deriveStudyPositionInsights } from "./studyPositionInsights";
+import {
+    judgeStudyRetryMove,
+    type StudyRetryItem,
+    studyRetryItems,
+    studyRetryMarks,
+} from "./studyRetry";
+import { buildStudyStructureTree, studyDisplayResults } from "./studyView";
+
+const candidate = (rank: number, move: string, score: StudyScore): StudyCandidate => ({
+    rank,
+    score,
+    depth: 15,
+    seldepth: null,
+    pv: [move],
+});
+
+/** 2 手目 ☖3四歩 が悪手（+20 → +900）。1 手前の候補は `candidates`。 */
+const setup = (
+    candidates = [
+        candidate(1, "8c8d", cp(20)),
+        candidate(2, "4a3b", cp(80)),
+        candidate(3, "9c9d", cp(500)),
+    ],
+) => {
+    const { doc, ids } = createTestStudy([cp(0), cp(20), cp(900)]);
+    const base = putScoreOp(ids[1], cp(20), { depth: 20 });
+    if (base.type !== "putAnalysis") throw new Error("解析の操作ではない");
+    const branch = studyChildNodeId(ids[1], "5c5d");
+    const analyzed = applyStudyOps(doc, [
+        { ...base, result: { ...base.result, candidates } },
+        { type: "addMoves", parentId: ids[1], moves: ["5c5d"] },
+        putScoreOp(branch, cp(60)),
+    ]);
+    const { tree } = buildStudyStructureTree(analyzed);
+    const results = studyDisplayResults(analyzed, TEST_LAYER_ID);
+    const { highlights } = deriveStudyPositionInsights({
+        doc: analyzed,
+        currentNodeId: ids[1],
+        results,
+    });
+    const items = studyRetryItems({
+        items: buildStudyReviewItems({
+            doc: analyzed,
+            tree,
+            line: ids,
+            highlights,
+            visibleMainLine: null,
+            shownResults: results,
+        }),
+        tree,
+        results,
+        visibleMainLine: null,
+    });
+    const judge = (usi: string) =>
+        judgeStudyRetryMove({
+            item: items[0] as StudyRetryItem,
+            usi,
+            tree,
+            results,
+            visibleMainLine: null,
+        });
+    return { ids, tree, items, judge };
+};
+
+describe("studyRetryItems", () => {
+    it("悪手・疑問手を、1 手前の局面を問題にして並べる", () => {
+        const { ids, items } = setup();
+        expect(items).toEqual([
+            { nodeId: ids[2], parentId: ids[1], ply: 2, side: "gote", kind: "blunder" },
+        ]);
+    });
+
+    it("最善手が指した手と同じ・パス・分からないときは、答えが無いので問題にしない", () => {
+        expect(setup([candidate(1, "3c3d", cp(20))]).items).toEqual([]);
+        expect(setup([candidate(1, "pass", cp(20))]).items).toEqual([]);
+        expect(setup([{ ...candidate(1, "8c8d", cp(20)), pv: [] }]).items).toEqual([]);
+    });
+});
+
+describe("judgeStudyRetryMove", () => {
+    it("最善手と、落差が疑問手に届かない候補を正解にする", () => {
+        const { judge } = setup();
+        expect(judge("8c8d")).toEqual({ usi: "8c8d", outcome: "best", score: cp(20) });
+        expect(judge("4a3b")).toEqual({ usi: "4a3b", outcome: "good", score: cp(80) });
+    });
+
+    it("落差の大きい候補と、実際に指した手は外れにする", () => {
+        const { judge } = setup();
+        expect(judge("9c9d")).toMatchObject({ outcome: "dubious", score: cp(500) });
+        expect(judge("3c3d")).toEqual({ usi: "3c3d", outcome: "blunder", score: cp(900) });
+    });
+
+    it("候補に無くても、変化として解析してあればその値で判定する", () => {
+        expect(setup().judge("5c5d")).toEqual({ usi: "5c5d", outcome: "good", score: cp(60) });
+    });
+
+    it("値の無い手は、最後の候補が既に悪ければ外れ、そうでなければ判定できないとする", () => {
+        expect(setup().judge("1c1d")).toEqual({ usi: "1c1d", outcome: "dubious", score: null });
+        const near = setup([candidate(1, "8c8d", cp(20)), candidate(2, "4a3b", cp(80))]);
+        expect(near.judge("1c1d").outcome).toBe("unknown");
+        expect(setup([candidate(1, "8c8d", cp(20))]).judge("1c1d").outcome).toBe("unknown");
+    });
+});
+
+describe("studyRetryMarks", () => {
+    it("答える前は実際に指した手だけを薄く示し、答えを開くと最善手を足す", () => {
+        const { items, tree } = setup();
+        const base = { item: items[0], attempt: null, best: { usi: "8c8d" } };
+        const summary = (marks: ReturnType<typeof studyRetryMarks>) =>
+            marks.map((mark) => ("emphasis" in mark ? [mark.emphasis, mark.to] : mark.verdict));
+        expect(summary(studyRetryMarks({ ...base, revealed: false }, tree))).toEqual([
+            ["faint", "3d"],
+        ]);
+        expect(summary(studyRetryMarks({ ...base, revealed: true }, tree))).toEqual([
+            ["faint", "3d"],
+            ["review", "8d"],
+        ]);
+        const wrong = { usi: "9c9d", outcome: "dubious", score: cp(500) } as const;
+        expect(
+            summary(studyRetryMarks({ ...base, attempt: wrong, revealed: false }, tree)),
+        ).toEqual([["faint", "3d"], ["secondary", "9d"], "dubious"]);
+        const right = { usi: "8c8d", outcome: "best", score: cp(20) } as const;
+        expect(studyRetryMarks({ ...base, attempt: right, revealed: false }, tree)).toEqual([]);
+    });
+});

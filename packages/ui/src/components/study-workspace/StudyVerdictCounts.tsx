@@ -2,6 +2,7 @@ import type { Player, StudyHighlightKind } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
+import { RetryIcon } from "./StudyIcons";
 import { STUDY_VERDICT_LABEL, StudyVerdictSymbol } from "./StudyVerdictBadge";
 import type { StudyVerdictCounts as Counts } from "./studyMoveVerdict";
 
@@ -16,6 +17,8 @@ export function StudyVerdictCounts({
     counts,
     onSelect,
     layout,
+    onRetry,
+    retrying = false,
 }: {
     counts: Counts;
     onSelect: (side: Player, kind: StudyHighlightKind) => void;
@@ -24,14 +27,18 @@ export function StudyVerdictCounts({
      * （判定の名前の代わりに、盤と同じ印を出す）。
      */
     layout: "touch" | "names" | "symbols";
+    /** 悪手・疑問手を盤で解き直す。解ける手が無ければ渡さない。 */
+    onRetry?: () => void;
+    retrying?: boolean;
 }): ReactElement {
-    return (
+    const touch = layout === "touch";
+    const counters = (
         <fieldset
             className={cn(
                 "m-0 min-w-0 border-0 p-0 text-xs",
-                layout === "touch"
+                touch
                     ? "sticky top-0 z-10 grid grid-cols-2 bg-card ps-1"
-                    : "flex shrink-0 items-center gap-3",
+                    : cn("flex shrink-0 items-center", layout === "names" ? "gap-3" : "gap-1.5"),
             )}
         >
             <legend className="sr-only">{t("study.verdictCounts.legend")}</legend>
@@ -55,7 +62,7 @@ export function StudyVerdictCounts({
                                 onClick={() => onSelect(side, kind)}
                                 className={cn(
                                     "flex items-center gap-1 whitespace-nowrap rounded-md px-1 text-wafuu-sumi-light transition-colors enabled:hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
-                                    layout === "touch" ? "h-10" : "h-7",
+                                    touch ? "h-10" : "h-7",
                                 )}
                             >
                                 {layout === "symbols" ? (
@@ -80,5 +87,29 @@ export function StudyVerdictCounts({
                 </span>
             ))}
         </fieldset>
+    );
+    if (!onRetry) return counters;
+    const retryLabel = t("study.retry.heading");
+    return (
+        <>
+            {counters}
+            <button
+                type="button"
+                data-usage-action="study.retry_mistakes"
+                aria-label={retryLabel}
+                title={retryLabel}
+                disabled={retrying}
+                onClick={onRetry}
+                className={cn(
+                    "flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md text-xs text-wafuu-sumi transition-colors enabled:hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                    touch ? "h-10 w-full border border-border" : "h-7 border border-border px-2",
+                )}
+            >
+                <RetryIcon className="size-4 shrink-0" />
+                {touch
+                    ? retryLabel
+                    : layout === "names" && <span>{t("study.retry.startButton")}</span>}
+            </button>
+        </>
     );
 }

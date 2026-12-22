@@ -50,6 +50,7 @@ export function useStudyMoveEditing({
     fetchLegalMoves,
     onApplyOps,
     onMessageChange,
+    solving,
 }: {
     doc: StudyDocument;
     tree: KifuTree;
@@ -60,6 +61,11 @@ export function useStudyMoveEditing({
     fetchLegalMoves: StudyFetchLegalMoves | undefined;
     onApplyOps: (ops: StudyOp[]) => StudyApplyOpsResult;
     onMessageChange: (message: Message | null) => void;
+    /**
+     * 盤で答える問題を出している間の受け口。盤で指した手をノートに足さずに渡す。`accepting` が false の
+     * 間は盤の操作を受け付けない。
+     */
+    solving?: { accepting: boolean; onMove: (usiMove: string) => void };
 }) {
     const { currentNodeId, currentNode, movesToCurrent, line, navigateTo, trackAddedNodes } = nav;
     const legalCacheRef = useRef<LegalMoveCache | null>(null);
@@ -189,13 +195,13 @@ export function useStudyMoveEditing({
     const board: UseMoveExecutionReturn = useMoveExecution({
         position: currentNode.positionAfter,
         navigation: {
-            addMove: (usiMove) => addMoveFromCurrent(usiMove),
+            addMove: (usiMove) => (solving ? solving.onMove(usiMove) : addMoveFromCurrent(usiMove)),
             tree: { ...tree, currentNodeId },
         },
         isEditMode: false,
         isReviewMode: true,
         isPaused: false,
-        positionReady: !readOnly,
+        positionReady: solving ? solving.accepting : !readOnly,
         fetchLegalMoves,
         startSfen: tree.startSfen,
         moves: movesToCurrent,

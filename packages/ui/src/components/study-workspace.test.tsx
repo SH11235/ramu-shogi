@@ -572,6 +572,80 @@ describe("StudyWorkspaceView の指した手の判定", () => {
     });
 });
 
+describe("StudyWorkspaceView の悪手の解き直し", () => {
+    const squareAt = (square: string) =>
+        document.querySelector<HTMLElement>(`[data-square="${square}"]`) as HTMLElement;
+    const answer = () =>
+        document.querySelector<HTMLElement>("[data-study-retry-answer]") as HTMLElement;
+    const play = async (from: string, to: string) => {
+        fireEvent.click(squareAt(from));
+        await act(async () => {
+            fireEvent.click(squareAt(to));
+        });
+    };
+    const renderRetry = (props: { readOnly?: boolean } = {}) => {
+        const { doc, ids } = createTestStudy();
+        const onOps = vi.fn();
+        render(
+            <Harness
+                initialDoc={applyStudyOps(doc, [
+                    { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+                    putScoreOp(ids[0], cp(30), { pv: ["7g7f"] }),
+                    putScoreOp(ids[1], cp(20), { pv: ["8c8d", "2g2f"] }),
+                    putScoreOp(ids[2], cp(900), { pv: ["2g2f"] }),
+                ])}
+                onOps={onOps}
+                fetchLegalMoves={async () => ["8c8d", "3c3d", "9c9d"]}
+                {...props}
+            />,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "悪手を解き直す" }));
+        return { onOps };
+    };
+
+    it("悪手の 1 手前へ移って最善手を伏せ、盤で指した手をノートに足さずに判定する", async () => {
+        const { onOps } = renderRetry();
+        expect(answer().textContent).toContain("後手のよりよい手");
+        // 答えにつながる候補手の欄・帯・見出しの最善手は出さない。
+        expect(screen.queryByRole("region", { name: "候補手" })).toBeNull();
+        expect(document.querySelector("[data-study-verdict]")).toBeNull();
+        expect(document.querySelector('[data-arrow="primary"]')).toBeNull();
+
+        await play("3c", "3d");
+        expect(answer().dataset.studyRetryAnswer).toBe("blunder");
+        await play("9c", "9d");
+        expect(answer().dataset.studyRetryAnswer).toBe("unknown");
+        await play("8c", "8d");
+        expect(answer().dataset.studyRetryAnswer).toBe("best");
+        expect(answer().textContent).toMatch(/正解.*8四歩/);
+        expect(onOps).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+        expect(screen.getByText("1 問中 1 問正解")).toBeTruthy();
+        fireEvent.click(screen.getAllByRole("button", { name: "解き直しを終える" })[0]);
+        expect(screen.getByRole("region", { name: "候補手" })).toBeTruthy();
+    });
+
+    it("答えを見た問題は正解に数えない。閲覧だけのノートでも解ける", async () => {
+        renderRetry({ readOnly: true });
+        fireEvent.click(screen.getByRole("button", { name: "答えを見る" }));
+        expect(answer().textContent).toContain("8四歩");
+        await play("8c", "8d");
+        expect(answer().dataset.studyRetryAnswer).toBe("best");
+        fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+        expect(screen.getByText("1 問中 0 問正解")).toBeTruthy();
+    });
+
+    it("別の局面へ移ったら盤は普段どおりに戻り、問題へ戻れる", () => {
+        renderRetry();
+        fireEvent.keyDown(document, { key: "ArrowRight" });
+        expect(answer().textContent).toBe("別の局面を開いています");
+        expect(document.querySelector("[data-study-verdict]")).not.toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "問題に戻る" }));
+        expect(answer().textContent).toContain("後手のよりよい手");
+    });
+});
+
 describe("StudyWorkspaceView の盤の矢印", () => {
     it("候補手の最初の手を盤に矢印で示し、「矢印を表示」を切ると消える", () => {
         const { doc, ids } = createTestStudy();
