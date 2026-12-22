@@ -94,3 +94,36 @@ it("詰めた欄では、定跡の木への印を候補手の一覧の後ろに�
     rerender(view(true));
     expect(treeFollowsList()).toBe(true);
 });
+
+it("欄を縦に送れるときも、読み筋をたどっている間は上下のキーを読み筋の送りに譲る", () => {
+    const { doc, ids } = createTestStudy([cp(1)]);
+    const pv = ["7g7f"];
+    const note = applyStudyOps(doc, [putScoreOp(ids[0], cp(2), { pv })]);
+    const node = buildStudyViewTree(note, TEST_LAYER_ID).tree.nodes.get(ids[0]);
+    if (!node) throw Error("開始局面がありません");
+    const view = (walking: boolean) => (
+        <TooltipProvider>
+            <StudyCandidatesPanel
+                compact
+                scrollable
+                node={node}
+                source={null}
+                positionResult={studyDisplayResults(note, TEST_LAYER_ID).get(ids[0]) ?? null}
+                visibleMainLine={new Set([ids[0]])}
+                analysisMode={null}
+                isPreparing={false}
+                live={undefined}
+                showLivePreview={false}
+                walkingPv={walking ? { nodeId: ids[0], pv, index: 1 } : undefined}
+                onCancel={vi.fn()}
+                onDisabledReason={vi.fn()}
+                onPreviewPv={vi.fn()}
+                onAddPvAsVariation={vi.fn()}
+            />
+        </TooltipProvider>
+    );
+    const { container, rerender } = render(view(false));
+    expect(container.querySelector("[data-kifu-scroll]")).not.toBeNull();
+    rerender(view(true));
+    expect(container.querySelector("[data-kifu-scroll]")).toBeNull();
+});

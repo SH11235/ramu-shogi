@@ -988,6 +988,35 @@ describe("StudyWorkspaceView の読み筋", () => {
         expect(mate.startShortest).toHaveBeenCalledTimes(1);
     });
 
+    it("全体の解析が読みの止まるのを待っている間に読み筋へ入っても、その開始を取り消さない", () => {
+        const { doc, ids } = createTestStudy();
+        const cancel = vi.fn(async () => {});
+        const analysis = createAnalysis({
+            mode: "deep",
+            cancel,
+            startFull: vi.fn(() => new Promise<void>(() => {})),
+        });
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        render(
+            <Harness
+                initialDoc={applyStudyOps(doc, [
+                    { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+                    putScoreOp(ids[1], cp(30), { pv }),
+                ])}
+                initialNodeId={ids[1]}
+                analysis={analysis}
+            />,
+        );
+        fireEvent.click(
+            within(openFullAnalysisDialog()).getByRole("button", { name: /局面を解析する$/ }),
+        );
+        expect(analysis.startFull).toHaveBeenCalledTimes(1);
+        cancel.mockClear();
+        fireEvent.click(screen.getByRole("button", { name: "候補 1 の読み筋を盤で見る" }));
+        expect(walk()).toBeTruthy();
+        expect(cancel).not.toHaveBeenCalled();
+    });
+
     it("「ここから対局」は、読み筋の中の盤に出している局面から始める", () => {
         const onPlayFromPosition = vi.fn();
         renderWalk({ onPlayFromPosition });
@@ -2838,9 +2867,11 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         expect(within(tree).getByRole("status", { name: "読み筋" }).textContent).toContain(
             "(2 / 2)",
         );
-        expect(within(tree).getByText("2手目 ☖8四歩(83)")).toBeTruthy();
+        // 盤の上の見出しも、木で選んでいる手ではなく、盤に出ている読み筋の局面を指す。
+        expect(within(tree).getAllByText("2手目 ☖8四歩(83)")).toHaveLength(2);
+        expect(within(tree).queryByText("盤で指すと手を足せます")).toBeNull();
         fireEvent.keyDown(back, { key: "ArrowUp" });
-        expect(within(tree).getByText("1手目 ☗2六歩(27)")).toBeTruthy();
+        expect(within(tree).getAllByText("1手目 ☗2六歩(27)")).toHaveLength(2);
         fireEvent.keyDown(back, { key: "Escape" });
         expect(within(tree).queryByRole("status", { name: "読み筋" })).toBeNull();
         expect(screen.getByRole("dialog", { name: "変化の木" })).toBe(tree);

@@ -1358,6 +1358,8 @@ function StudyWorkspaceContent({
     }, []);
     /** 最短手順を求めるために読みを止めている途中。止め終わるまで、読み方の「読む」で読み直さない。 */
     const shortestStartingRef = useRef(false);
+    /** 全体の解析を頼んでから、それが終わるか取りやめになるまで。 */
+    const fullStartingRef = useRef(false);
     /** この局面で最短手順を求めている（求め終えるまで、読み方の「読む」は読まずに待つ）。 */
     const isShortestHere = (nodeId: string): boolean =>
         shortestStartingRef.current ||
@@ -1414,8 +1416,8 @@ function StudyWorkspaceContent({
     const onReadingPaused = useEffectEvent((): void => {
         // 読み終えている局面は、戻っても読み直さない。
         if (autoFinishedNodeId !== currentNodeId) autoStartedNodeRef.current = null;
-        // 最短手順を求めるために止めている途中なら、その開始を取り消さない。
-        if (shortestStartingRef.current) return;
+        // 最短手順や全体の解析を始めるために止めている途中なら、その開始を取り消さない。
+        if (shortestStartingRef.current || fullStartingRef.current) return;
         if (analysis.mode === "deep" || (analysis.isPreparing && !analysis.isPreparingFull)) {
             stopAutoReading();
         }
@@ -1949,7 +1951,10 @@ function StudyWorkspaceContent({
             if (!draft || startDisabled) return;
             cancelPendingPass();
             setDraft(null);
-            void analysis.startFull({ ...fullStartOptions(), draft });
+            fullStartingRef.current = true;
+            void analysis.startFull({ ...fullStartOptions(), draft }).finally(() => {
+                fullStartingRef.current = false;
+            });
         },
     };
 
@@ -2489,12 +2494,11 @@ function StudyWorkspaceContent({
         />
     );
     // 読み筋をたどる間も元の帯を残して隠し、帯の高さと、戻った後のボタンを保つ。
-    /** 隠しているパスを含む読み筋は、途中までしか残せないので、残す操作を出さない。 */
+    /** 上限や隠しているパスのために途中までしか残せない読み筋には、残す操作を出さない。 */
     const canKeepWalk =
         walk !== null &&
         !editingDisabled &&
-        visibleStudyPv(walk.request.nodeId, [...walk.moves], visibleMainLine).length ===
-            walk.moves.length;
+        editing.planPvVariation(walk.request)?.moves.length === walk.moves.length;
     const positionBand = (
         <div className="relative min-w-0">
             <div inert={isWalking} className={cn(isWalking && "invisible")}>

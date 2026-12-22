@@ -263,11 +263,10 @@ export function useStudyMoveEditing({
         moveProcessingRef,
     });
 
-    /** 読み筋を変化として足し、その `landing` 手目（0 は読み筋の始まり）の局面へ移る。 */
-    const addPvAsVariation = (request: StudyPvRequest, landing = 1): void => {
-        if (readOnly) return;
+    /** 読み筋のうち、変化として足せる手（ノートと手順の上限・パスの回数・隠しているパスの手前まで）。 */
+    const planPvVariation = (request: StudyPvRequest) => {
         const baseNode = tree.nodes.get(request.nodeId);
-        if (!baseNode) return;
+        if (!baseNode) return null;
         const moves: string[] = [];
         let cursor = baseNode.positionAfter;
         const room = STUDY_LIMITS.nodesPerStudy - Object.keys(doc.tree.nodes).length;
@@ -303,6 +302,15 @@ export function useStudyMoveEditing({
             moves.push(move);
             cursor = applied.next;
         }
+        return { moves, existing, parentId, pvLine, baseLength };
+    };
+
+    /** 読み筋を変化として足し、その `landing` 手目（0 は読み筋の始まり）の局面へ移る。 */
+    const addPvAsVariation = (request: StudyPvRequest, landing = 1): void => {
+        if (readOnly) return;
+        const plan = planPvVariation(request);
+        if (!plan) return;
+        const { moves, existing, parentId, pvLine, baseLength } = plan;
         if (moves.length === 0) {
             onMessageChange({ text: t("study.moveEditing.invalidPvError"), type: "error" });
             return;
@@ -356,6 +364,7 @@ export function useStudyMoveEditing({
         /** いまの局面から手を指す（ノートに無い手なら足してから、その手へ移る）。 */
         playMove: addMoveFromCurrent,
         addPvAsVariation,
+        planPvVariation,
         promoteLineToMain,
     };
 }

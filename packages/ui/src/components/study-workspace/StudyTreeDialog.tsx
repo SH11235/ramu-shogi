@@ -265,7 +265,9 @@ function StudyGraph({
             onSelect={select}
             flipBoard={flipBoard}
             explore
-            pinsBoard={options.walk !== undefined}
+            pinnedBoard={
+                options.walk && { hint: t("study.pvWalk.label"), title: options.walk.title }
+            }
             renderBoard={renderBoard}
             onActivate={(index) => {
                 select(index);
