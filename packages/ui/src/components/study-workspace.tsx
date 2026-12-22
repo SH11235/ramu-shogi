@@ -914,6 +914,8 @@ function StudyWorkspaceContent({
         }
         nav.setSelection(null);
         nav.setPromotionSelection(null);
+        // 確かめている途中のパスが、読み筋をたどる間に足されないようにする。
+        cancelPendingPass();
         setPvSession(session);
         // 帯や見出しから開くと、押したボタンは読み筋の欄に替わる。
         setTimeout(() => {
@@ -1412,6 +1414,8 @@ function StudyWorkspaceContent({
     const onReadingPaused = useEffectEvent((): void => {
         // 読み終えている局面は、戻っても読み直さない。
         if (autoFinishedNodeId !== currentNodeId) autoStartedNodeRef.current = null;
+        // 最短手順を求めるために止めている途中なら、その開始を取り消さない。
+        if (shortestStartingRef.current) return;
         if (analysis.mode === "deep" || (analysis.isPreparing && !analysis.isPreparingFull)) {
             stopAutoReading();
         }
@@ -2399,9 +2403,10 @@ function StudyWorkspaceContent({
         onPass: () => void startDeepAfterPass(),
         disabled: {
             // パス・詰みは、準備中・全体の解析の途中には選べない（読むを選ぶと全体の解析を止める）。
-            // 解き直しの問題では、答えた手の先を盤に出していても元の局面に足されるので、パスを選べない。
+            // 解き直しの問題と読み筋の中では、盤に出している局面と違う局面に足されるので、パスを選べない。
             pass:
                 retrying ||
+                walk !== null ||
                 (readMode !== "pass" && (analysis.isPreparing || analysis.mode === "full")),
             mate:
                 mate?.supported !== true ||
@@ -2484,6 +2489,12 @@ function StudyWorkspaceContent({
         />
     );
     // 読み筋をたどる間も元の帯を残して隠し、帯の高さと、戻った後のボタンを保つ。
+    /** 隠しているパスを含む読み筋は、途中までしか残せないので、残す操作を出さない。 */
+    const canKeepWalk =
+        walk !== null &&
+        !editingDisabled &&
+        visibleStudyPv(walk.request.nodeId, [...walk.moves], visibleMainLine).length ===
+            walk.moves.length;
     const positionBand = (
         <div className="relative min-w-0">
             <div inert={isWalking} className={cn(isWalking && "invisible")}>
@@ -2499,9 +2510,9 @@ function StudyWorkspaceContent({
                     }
                     onReturn={endWalk}
                     onKeep={
-                        editingDisabled
-                            ? undefined
-                            : () => editing.addPvAsVariation(walk.request, walk.index)
+                        canKeepWalk
+                            ? () => editing.addPvAsVariation(walk.request, walk.index)
+                            : undefined
                     }
                     stacked={!isMobile && !editingDisabled}
                 />
@@ -2518,6 +2529,7 @@ function StudyWorkspaceContent({
             onSelectSide={retry.selectSide}
             onReveal={retry.reveal}
             onNext={() => {
+                setPvSession(null);
                 retry.next();
                 if (retry.state && retry.state.index + 1 >= retry.state.total) focusRetryHeading();
             }}

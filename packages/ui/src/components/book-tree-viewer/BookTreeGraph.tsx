@@ -726,6 +726,7 @@ export function BookTreeGraph({
     preview: previewMode = "dock",
     onActivate,
     renderBoard,
+    pinsBoard = false,
     className,
 }: {
     tree: BookTree;
@@ -752,6 +753,8 @@ export function BookTreeGraph({
     onActivate?: (id: number) => void;
     /** `explore` の局面の欄で、選んでいる手の局面に置く盤。省くと見るだけの盤。 */
     renderBoard?: BookTreeBoardRenderer;
+    /** 木の手にマウスを置いても、`renderBoard` の盤を出したままにする。 */
+    pinsBoard?: boolean;
     className?: string;
 }): ReactElement {
     const frame = useRef<HTMLElement>(null);
@@ -1015,7 +1018,7 @@ export function BookTreeGraph({
         hovered.current = null;
         setDocked(null);
     }
-    const hoverable = explore && previewMode === "dock" && positionVisible;
+    const hoverable = !pinsBoard && explore && previewMode === "dock" && positionVisible;
     useEffect(() => {
         if (hoverable) return;
         clearTimeout(dockTimer.current);

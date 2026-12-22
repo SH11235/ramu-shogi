@@ -263,7 +263,7 @@ export function useStudyMoveEditing({
         moveProcessingRef,
     });
 
-    /** 読み筋を変化として足し、その `landing` 手目（1 から）の局面へ移る。 */
+    /** 読み筋を変化として足し、その `landing` 手目（0 は読み筋の始まり）の局面へ移る。 */
     const addPvAsVariation = (request: StudyPvRequest, landing = 1): void => {
         if (readOnly) return;
         const baseNode = tree.nodes.get(request.nodeId);
@@ -315,8 +315,7 @@ export function useStudyMoveEditing({
                 onApplyOps([{ type: "addMoves", parentId, moves: added }]),
             );
         }
-        const landingMove = Math.min(Math.max(landing, 1), moves.length);
-        navigateTo(pvLine[baseLength + landingMove - 1], pvLine);
+        navigateTo(pvLine[baseLength + Math.min(landing, moves.length) - 1], pvLine);
         if (added.length === 0) return;
         onMessageChange({
             text: t("study.moveEditing.addedPvNotice", { count: moves.length }),

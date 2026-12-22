@@ -46,7 +46,7 @@ type StudyTreeProps = {
     reading?: boolean;
     readingLine?: StudyBandLine | null;
     boardFooter?: ReactNode;
-    /** 盤で読み筋をたどっている間の表題と、手の送り（←→ は木でなく読み筋を送る）。 */
+    /** 盤で読み筋をたどっている間の表題と、手の送り（矢印キーは木でなく読み筋を送る）。 */
     walk?: { title: string; onBack: () => void; onForward: () => void };
 };
 
@@ -66,8 +66,8 @@ export function StudyTreeDialog(props: StudyTreeProps): ReactElement {
         if (walk) {
             if (!event.key.startsWith("Arrow")) return;
             event.preventDefault();
-            if (event.key === "ArrowLeft") walk.onBack();
-            if (event.key === "ArrowRight") walk.onForward();
+            if (event.key === "ArrowLeft" || event.key === "ArrowUp") walk.onBack();
+            else walk.onForward();
             return;
         }
         const siblings = node.parent === null ? [] : graph.tree.nodes[node.parent].children;
@@ -117,7 +117,7 @@ export function StudyTreeDialog(props: StudyTreeProps): ReactElement {
                                 })}
                     </output>
                     <p className="hidden min-w-0 flex-1 truncate text-xs text-wafuu-sumi-light lg:block">
-                        {t("study.treeDialog.keyboardInstructions")}
+                        {!walk && t("study.treeDialog.keyboardInstructions")}
                     </p>
                     <DialogClose asChild>
                         <Button autoFocus variant="outline" size="sm" className="ml-auto shrink-0">
@@ -265,6 +265,7 @@ function StudyGraph({
             onSelect={select}
             flipBoard={flipBoard}
             explore
+            pinsBoard={options.walk !== undefined}
             renderBoard={renderBoard}
             onActivate={(index) => {
                 select(index);

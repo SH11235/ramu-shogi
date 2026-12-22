@@ -670,7 +670,12 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
         expect(answer().textContent).toContain("2六歩");
         fireEvent.click(screen.getByRole("button", { name: "問題に戻る" }));
         expect(answer().textContent).toContain("最善");
-        expect(screen.getByRole("button", { name: "読み筋を見る" })).toBeTruthy();
+
+        // 最後の問題で読み筋を見たまま進んでも、結果の画面に読み筋を残さない。
+        fireEvent.click(screen.getByRole("button", { name: "読み筋を見る" }));
+        fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+        expect(screen.getByText("1 問中 0 問正解")).toBeTruthy();
+        expect(screen.queryByRole("status", { name: "読み筋" })).toBeNull();
     });
 
     it("正解した後の「ここから対局」は、盤に出している答えの局面から始める", async () => {
@@ -913,6 +918,74 @@ describe("StudyWorkspaceView の読み筋", () => {
         ]);
         expect(walk()).toBeNull();
         expect(boardStatus()).toBe("3手目 ☗2六歩(27)");
+    });
+
+    it("読み筋の始まりへ戻してから残すと、その局面に留まる", () => {
+        const { onOps } = renderWalk();
+        press("Home");
+        fireEvent.click(screen.getByRole("button", { name: "変化として残す" }));
+        expect(onOps).toHaveBeenCalledTimes(1);
+        expect(walk()).toBeNull();
+        expect(boardStatus()).toBe("1手目 ☗7六歩(77)");
+    });
+
+    it("パスを使わない設定では、パスから始まる詰めろの手順をたどれても、残す操作は出さない", () => {
+        const { doc, ids } = createTestStudy();
+        const mate = createMate({
+            results: new Map<string, StudyMateState>([
+                [
+                    ids[1],
+                    {
+                        status: "done",
+                        mate: { kind: "noMate" },
+                        mateMs: 500,
+                        threat: { kind: "mate", pv: ["2g2f"] },
+                        threatMs: 20,
+                    },
+                ],
+            ]),
+        });
+        render(<Harness initialDoc={doc} initialNodeId={ids[1]} mate={mate} />);
+        fireEvent.click(screen.getByRole("button", { name: "詰めろの手順を盤で見る" }));
+        expect(walk()?.textContent).toContain("(1 / 2)");
+        expect(screen.queryByRole("button", { name: "変化として残す" })).toBeNull();
+    });
+
+    it("最短手順を求めるために読みを止めている間に読み筋へ入っても、その開始を取り消さない", async () => {
+        let finishStop = (): void => {};
+        const stopped = new Promise<void>((resolve) => {
+            finishStop = resolve;
+        });
+        const { doc, ids } = createTestStudy();
+        const mate = createMate({
+            results: new Map<string, StudyMateState>([
+                [
+                    ids[1],
+                    {
+                        status: "done",
+                        mate: { kind: "mate", pv: ["8c8d"] },
+                        mateMs: 500,
+                        threat: null,
+                        threatMs: null,
+                    },
+                ],
+            ]),
+        });
+        render(
+            <Harness
+                initialDoc={applyStudyOps(doc, [
+                    { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+                    putScoreOp(ids[1], cp(30), { pv }),
+                ])}
+                initialNodeId={ids[1]}
+                analysis={createAnalysis({ mode: "deep", cancel: vi.fn(() => stopped) })}
+                mate={mate}
+            />,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "最短手順を求める" }));
+        fireEvent.click(screen.getByRole("button", { name: "候補 1 の読み筋を盤で見る" }));
+        await act(async () => finishStop());
+        expect(mate.startShortest).toHaveBeenCalledTimes(1);
     });
 
     it("「ここから対局」は、読み筋の中の盤に出している局面から始める", () => {
@@ -2766,6 +2839,8 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             "(2 / 2)",
         );
         expect(within(tree).getByText("2手目 ☖8四歩(83)")).toBeTruthy();
+        fireEvent.keyDown(back, { key: "ArrowUp" });
+        expect(within(tree).getByText("1手目 ☗2六歩(27)")).toBeTruthy();
         fireEvent.keyDown(back, { key: "Escape" });
         expect(within(tree).queryByRole("status", { name: "読み筋" })).toBeNull();
         expect(screen.getByRole("dialog", { name: "変化の木" })).toBe(tree);
