@@ -1,4 +1,4 @@
-import { type SimpleMessageId, t, tRich } from "@shogi/i18n";
+import { getLocale, type SimpleMessageId, t, tRich } from "@shogi/i18n";
 /**
  * rshogi 進行中対局 (live spectate) viewer。
  *
@@ -637,7 +637,15 @@ function ScoreboardSide({
                     {name || sideLabel}
                 </span>
                 {name && (
-                    <span className="flex-none text-xs text-wafuu-sumi-light">{sideLabel}</span>
+                    // 狭い幅では、勝ちの印と先後の文字を両方出すと名前が切れる。先後は駒の印でも分かる。
+                    <span
+                        className={cn(
+                            "flex-none text-xs text-wafuu-sumi-light",
+                            won && "max-lg:sr-only",
+                        )}
+                    >
+                        {sideLabel}
+                    </span>
                 )}
                 {won && <WinnerMark />}
             </div>
@@ -730,7 +738,7 @@ export function RshogiLiveScoreboard({
             aria-label={t("viewer.live.scoreboardLabel")}
             className={cn(
                 cardVariants({ variant: "washi", elevation: "raised" }),
-                "grid grid-cols-[minmax(13rem,1fr)_minmax(0,28rem)_minmax(13rem,1fr)] items-center gap-x-4 px-4 py-3",
+                "grid grid-cols-[minmax(11rem,1fr)_minmax(0,28rem)_minmax(11rem,1fr)] items-center gap-x-4 px-4 py-3",
             )}
         >
             {renderSide("sente")}
@@ -855,7 +863,10 @@ export function RshogiLiveMobileHeader({
                 )}
                 {thinking && (
                     <span className="ml-auto flex-none text-wafuu-sumi-light">
-                        {t("viewer.live.thinkingLabel")}{" "}
+                        {/* 英語の秒読みは「Byoyomi」が長く、両方出すと短い名前まで切れる。 */}
+                        <span className={cn(own.inByoyomi && getLocale() === "en" && "sr-only")}>
+                            {t("viewer.live.thinkingLabel")}{" "}
+                        </span>
                         <span className="font-mono">{formatThinkingTime(thinkingMs)}</span>
                     </span>
                 )}

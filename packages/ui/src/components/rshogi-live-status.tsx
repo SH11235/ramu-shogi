@@ -209,7 +209,7 @@ export function LiveMoveFlow({
     finished: boolean;
 }): ReactElement {
     return (
-        <div className="grid h-5 w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-baseline gap-2 text-sm leading-5">
+        <div className="grid h-5 w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-baseline gap-2 text-xs leading-5 lg:text-sm">
             <LastMove startSfen={startSfen} moves={moves} elapsedSec={lastMoveElapsedSec} />
             <span
                 aria-hidden="true"

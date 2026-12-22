@@ -1,11 +1,13 @@
 import { isCheckmate, parseCsaGameRecord, replayMoves } from "@shogi/app-core";
+import { createTranslator, loadCatalog, setActiveTranslator, t } from "@shogi/i18n";
+import { installSourceTranslatorForTests } from "@shogi/i18n/testing";
 import type {
     RshogiGameMeta,
     RshogiLiveMove,
     RshogiLiveSnapshot,
     RshogiTimeControl,
 } from "@shogi/match-client";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, Profiler, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -446,41 +448,55 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
         }
     });
 
-    it("持ち時間が秒読みだけの対局は、開始を待っていた時間を引かずに始める", async () => {
-        vi.useFakeTimers();
-        const { unmount } = render(
-            <RshogiCsaLiveViewer
-                gameId="game-1"
-                engineOptions={[]}
-                manifestUrl="/nnue/manifest.json"
-                apiBaseUrl="https://example.com/api/v1"
-                fetchOverride={createStaticGameNotFoundFetch()}
-            />,
-        );
-        try {
+    describe("持ち時間が秒読みだけの対局", () => {
+        const byoyomiOnlySnapshot = (moves: string[] = []) =>
+            buildTimedLiveSnapshot(moves).map((line) =>
+                line
+                    .replace("Total_Time:600", "Total_Time:0")
+                    .replace(/_Remaining_Ms:\d+/, "_Remaining_Ms:0"),
+            );
+        const openWaitingRoom = async () => {
+            render(
+                <RshogiCsaLiveViewer
+                    gameId="game-1"
+                    engineOptions={[]}
+                    manifestUrl="/nnue/manifest.json"
+                    apiBaseUrl="https://example.com/api/v1"
+                    fetchOverride={createStaticGameNotFoundFetch()}
+                />,
+            );
             const ws = MockWebSocket.instances[0];
             await act(async () => {
                 ws.fireOpen();
                 ws.fireLines(["##[MONITOR2] BEGIN game-1", "##[MONITOR2] END"]);
             });
-            await act(async () => {
-                vi.advanceTimersByTime(7000);
-            });
-            act(() =>
-                ws.fireLines(
-                    buildTimedLiveSnapshot().map((line) =>
-                        line
-                            .replace("Total_Time:600", "Total_Time:0")
-                            .replace(/_Remaining_Ms:\d+/, "_Remaining_Ms:0"),
-                    ),
-                ),
-            );
-            const scoreboard = within(screen.getByRole("region", { name: "対局スコアボード" }));
-            expect(scoreboard.getAllByText("0:10")).toHaveLength(2);
-        } finally {
-            unmount();
+            act(() => vi.advanceTimersByTime(7000));
+            return ws;
+        };
+        const scoreboard = () => within(screen.getByRole("region", { name: "対局スコアボード" }));
+
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+        afterEach(() => {
+            cleanup();
             vi.useRealTimers();
-        }
+        });
+
+        it("開始を待っていた時間を引かずに始める", async () => {
+            const ws = await openWaitingRoom();
+            act(() => ws.fireLines(byoyomiOnlySnapshot()));
+            expect(scoreboard().getAllByText("0:10")).toHaveLength(2);
+        });
+
+        it("初手のあとに局面を受け取り直しても、秒読みを満量に戻さない", async () => {
+            const ws = await openWaitingRoom();
+            act(() => ws.fireLines(["+7776FU,T2"]));
+            act(() => vi.advanceTimersByTime(3000));
+            act(() => ws.fireLines(byoyomiOnlySnapshot(["+7776FU,T2"])));
+            expect(scoreboard().getByText("0:07")).toBeTruthy();
+            expect(scoreboard().getByText("0:10")).toBeTruthy();
+        });
     });
 
     it("対局が始まっていない部屋で、保存済み棋譜も無ければ、LIVE ではなく開始待ちと出す", async () => {
@@ -1579,9 +1595,26 @@ describe("RshogiLiveScoreboard: 形勢・考慮時間・時計", () => {
         // 後手は本体表示のまま (秒読みラベルは 1 件のみ)
         expect(screen.getByText("00:30")).toBeDefined();
     });
+
+    it("狭い幅では、勝った側だけ先後の文字を読み上げ専用にして名前の場所を空ける", () => {
+        const { container } = renderScoreboard({
+            result: { kind: "resignation", winner: "gote" },
+        });
+        const hiddenWhenNarrow = (side: string) =>
+            [...container.querySelectorAll(`[data-side="${side}"] .max-lg\\:sr-only`)].map(
+                (label) => label.textContent,
+            );
+        expect(hiddenWhenNarrow("gote")).toEqual(["後手"]);
+        expect(hiddenWhenNarrow("sente")).toEqual([]);
+    });
 });
 
 describe("RshogiLiveMobileHeader: スマホの盤の上の対局者と残り時間", () => {
+    afterEach(() => {
+        cleanup();
+        installSourceTranslatorForTests();
+    });
+
     it("両対局者の名前と残り時間を出し、観戦中は接続の状態を出さない", () => {
         render(
             <RshogiLiveMobileHeader
@@ -1652,6 +1685,33 @@ describe("RshogiLiveMobileHeader: スマホの盤の上の対局者と残り時�
         );
         expect(screen.getByText(/秒読み 0:07/)).toBeDefined();
     });
+
+    it.each([
+        ["ja", true, false],
+        ["en", true, true],
+        ["en", false, false],
+    ] as const)(
+        "%s・秒読み %s のとき、考慮中の文字を隠すか: %s",
+        async (locale, inByoyomi, hidden) => {
+            setActiveTranslator(createTranslator(locale, await loadCatalog(locale)));
+            render(
+                <RshogiLiveMobileHeader
+                    meta={{ ...META, timeControl: COUNTDOWN }}
+                    clocks={mkClocks({
+                        sente: inByoyomi ? 0 : 60_000,
+                        sideToMove: "sente",
+                        senteInByoyomi: inByoyomi,
+                    })}
+                    elapsedSinceAnchor={3_000}
+                    connectionState="connected"
+                    thinkingMs={3_000}
+                />,
+            );
+            expect(screen.getByText("0:03")).toBeTruthy();
+            const label = screen.getByText(t("viewer.live.thinkingLabel"));
+            expect(label.className.includes("sr-only")).toBe(hidden);
+        },
+    );
 
     it("時計が無ければ（保存済み棋譜）残り時間を出さず、名前と結果だけにする", () => {
         render(
