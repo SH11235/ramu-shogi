@@ -51,7 +51,8 @@ interface MobileBoardSectionProps {
     // === イベントハンドラ（メモ化必須） ===
     onCancelSelection?: () => void;
     onSquareSelect: (square: string, shiftKey?: boolean) => void;
-    onPromotionChoice: (promote: boolean) => void;
+    /** 省くと、盤には成り選択を出さず行き先のマスだけを示す（呼び出し側が盤の外に出す） */
+    onPromotionChoice?: (promote: boolean) => void;
     onHandSelect: (piece: PieceType) => void;
 
     // === 編集モード用ハンドラ ===

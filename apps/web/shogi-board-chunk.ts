@@ -6,6 +6,7 @@
  */
 export const SHOGI_BOARD_MODULES = [
     "board-appearance.tsx",
+    "promotion-choice.tsx",
     "shogi-board.tsx",
     "shogi-board-arrows.tsx",
     "paw-stamp.tsx",

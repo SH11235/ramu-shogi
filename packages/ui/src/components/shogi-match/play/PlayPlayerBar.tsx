@@ -18,6 +18,7 @@ import { formatSearchLimit } from "../utils/searchLimits";
 import { formatTime } from "../utils/timeFormat";
 import { formatTimeRule } from "../utils/timeSettings";
 import { PlayBarReading } from "./PlayEngineReading";
+import { PlayPromotionPicker, useIsChoosingPromotion } from "./PlayPromotionPicker";
 
 const seconds = (ms: number): number => Math.max(0, Math.ceil(ms / 1000));
 
@@ -132,6 +133,7 @@ export function PlayPlayerBar({
     const phase = play?.phase ?? "setup";
     const { text: timeText, urgent } = usePlayerTime(owner);
     const passText = usePassRightsText(owner);
+    const choosingPromotion = useIsChoosingPromotion() && position === "bottom";
 
     const engine = engineOptions?.find((option) => option.id === setting.engineId);
     const levelText =
@@ -158,31 +160,38 @@ export function PlayPlayerBar({
                 className,
             )}
         >
-            <PlayerIcon side={owner} isAI={isAI} size="bar" enableZoom={enableIconZoom} />
-            <span className="min-w-0 truncate text-sm font-semibold text-wafuu-sumi">
-                {bothHumans ? sideLabel : (play?.playerNames[owner] ?? sideLabel)}
-            </span>
-            {!bothHumans && (
-                // 盤の横の操作で帯が狭くなるので、画面全体でなく帯の幅で先後と強さを省く。
-                // パス権も書く対局では、名前と時間に幅を残す。
-                <span
-                    className={cn(
-                        "hidden shrink-0 text-xs text-wafuu-sumi-light",
-                        passText
-                            ? "@[28rem]/player-bar:inline"
-                            : showReading
-                              ? "@[22rem]/player-bar:inline"
-                              : "@[17.5rem]/player-bar:inline",
+            {choosingPromotion ? (
+                // 帯の高さは変えず、上下の余白へはみ出させる。
+                <PlayPromotionPicker className="-my-2 md:-my-1" />
+            ) : (
+                <>
+                    <PlayerIcon side={owner} isAI={isAI} size="bar" enableZoom={enableIconZoom} />
+                    <span className="min-w-0 truncate text-sm font-semibold text-wafuu-sumi">
+                        {bothHumans ? sideLabel : (play?.playerNames[owner] ?? sideLabel)}
+                    </span>
+                    {!bothHumans && (
+                        // 盤の横の操作で帯が狭くなるので、画面全体でなく帯の幅で先後と強さを省く。
+                        // パス権も書く対局では、名前と時間に幅を残す。
+                        <span
+                            className={cn(
+                                "hidden shrink-0 text-xs text-wafuu-sumi-light",
+                                passText
+                                    ? "@[28rem]/player-bar:inline"
+                                    : showReading
+                                      ? "@[22rem]/player-bar:inline"
+                                      : "@[17.5rem]/player-bar:inline",
+                            )}
+                        >
+                            {sideLabel}
+                            {levelText ? ` ・ ${levelText}` : ""}
+                        </span>
                     )}
-                >
-                    {sideLabel}
-                    {levelText ? ` ・ ${levelText}` : ""}
-                </span>
-            )}
-            {showReading && (
-                <span className="ml-auto flex min-w-0 justify-end has-[button]:min-w-9">
-                    <PlayBarReading owner={owner} fitPlayerBar />
-                </span>
+                    {showReading && (
+                        <span className="ml-auto flex min-w-0 justify-end has-[button]:min-w-9">
+                            <PlayBarReading owner={owner} fitPlayerBar />
+                        </span>
+                    )}
+                </>
             )}
             <span
                 className={cn(
@@ -191,7 +200,7 @@ export function PlayPlayerBar({
                     passText
                         ? "grid min-w-min shrink-[3] grid-cols-[minmax(0,1fr)_auto]"
                         : "shrink-0",
-                    !showReading && "ml-auto",
+                    (choosingPromotion || !showReading) && "ml-auto",
                     urgent
                         ? "font-semibold text-wafuu-shu"
                         : isTurn
