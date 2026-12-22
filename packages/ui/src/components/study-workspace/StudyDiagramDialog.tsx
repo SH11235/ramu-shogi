@@ -1,0 +1,171 @@
+import { t } from "@shogi/i18n";
+import type { ReactElement } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Button } from "../button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../dialog";
+import { Switch } from "../switch";
+import { CopyIcon, DownloadIcon } from "./StudyIcons";
+import {
+    canCopyStudyDiagram,
+    drawStudyDiagram,
+    layoutStudyDiagram,
+    type StudyDiagram,
+    studyDiagramBlob,
+} from "./studyDiagram";
+
+/** 開いたときの局面の図。開いている間に解析が進んでも、絵を変えない。 */
+export interface StudyDiagramSource {
+    diagram: Omit<StudyDiagram, "caption">;
+    /** 評価値と最善手の 1 行。解析していない局面では null。 */
+    evaluation: string | null;
+    fileName: string;
+}
+
+export interface StudyImageFile {
+    fileName: string;
+    blob: Blob;
+}
+
+type Notice = "copied" | "copyFailed" | "saveFailed";
+
+export function StudyDiagramDialog({
+    source,
+    onClose,
+    onSaveImage,
+    returnFocusId,
+}: {
+    /** 図にする局面。null なら閉じている。 */
+    source: StudyDiagramSource | null;
+    onClose: () => void;
+    /** 渡さなければ「保存」を出さない（保存できない環境）。 */
+    onSaveImage?: (file: StudyImageFile) => void;
+    /** 閉じたときにフォーカスを戻す要素の id。 */
+    returnFocusId: string;
+}): ReactElement {
+    return (
+        <Dialog open={source !== null} onOpenChange={(open) => !open && onClose()}>
+            <DialogContent
+                className="w-[min(480px,calc(100%-24px))]"
+                onCloseAutoFocus={(event) => {
+                    const target = document.getElementById(returnFocusId);
+                    if (!target) return;
+                    event.preventDefault();
+                    target.focus();
+                }}
+            >
+                {source && <DiagramForm source={source} onSaveImage={onSaveImage} />}
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function DiagramForm({
+    source,
+    onSaveImage,
+}: {
+    source: StudyDiagramSource;
+    onSaveImage?: (file: StudyImageFile) => void;
+}): ReactElement {
+    const { diagram, evaluation, fileName } = source;
+    const [withEvaluation, setWithEvaluation] = useState(false);
+    const [notice, setNotice] = useState<Notice | null>(null);
+    const canvas = useRef<HTMLCanvasElement>(null);
+    const switchId = useId();
+    const canCopy = canCopyStudyDiagram();
+    // 1 行を足しても欄の高さが変わらないよう、足したときの大きさで場所を取る。
+    const frame = layoutStudyDiagram({ ...diagram, caption: evaluation });
+
+    useEffect(() => {
+        if (!canvas.current) return;
+        drawStudyDiagram(canvas.current, {
+            ...diagram,
+            caption: withEvaluation ? evaluation : null,
+        });
+    }, [diagram, evaluation, withEvaluation]);
+
+    const copy = async (): Promise<void> => {
+        if (!canvas.current) return;
+        setNotice(null);
+        try {
+            // Safari は押した直後の呼び出ししか許さないので、画像ができるのを待たずに渡す。
+            await navigator.clipboard.write([
+                new ClipboardItem({ "image/png": studyDiagramBlob(canvas.current) }),
+            ]);
+            setNotice("copied");
+        } catch {
+            setNotice("copyFailed");
+        }
+    };
+    const save = async (): Promise<void> => {
+        if (!canvas.current || !onSaveImage) return;
+        setNotice(null);
+        try {
+            onSaveImage({ fileName, blob: await studyDiagramBlob(canvas.current) });
+        } catch {
+            setNotice("saveFailed");
+        }
+    };
+    const noticeText =
+        notice === "copied"
+            ? t("study.diagram.copiedNotice")
+            : notice === "copyFailed"
+              ? t("study.diagram.copyError")
+              : notice === "saveFailed"
+                ? t("study.diagram.saveError")
+                : "";
+    return (
+        <div className="flex flex-col gap-3" data-study-diagram>
+            <DialogHeader>
+                <DialogTitle>{t("study.diagram.title")}</DialogTitle>
+            </DialogHeader>
+            <div
+                className="flex w-full items-center rounded-md bg-muted"
+                style={{ aspectRatio: `${frame.width} / ${frame.height}` }}
+            >
+                <canvas
+                    ref={canvas}
+                    role="img"
+                    aria-label={t("study.diagram.previewLabel", { heading: diagram.heading })}
+                    className="w-full rounded-md border border-border"
+                />
+            </div>
+            {evaluation !== null && (
+                <div className="flex min-h-9 items-center justify-between gap-3">
+                    <label htmlFor={switchId} className="text-sm text-wafuu-sumi">
+                        {t("study.diagram.evaluationSwitchLabel")}
+                    </label>
+                    <Switch
+                        id={switchId}
+                        checked={withEvaluation}
+                        onCheckedChange={(next) => {
+                            setNotice(null);
+                            setWithEvaluation(next);
+                        }}
+                    />
+                </div>
+            )}
+            <DialogFooter className="flex-row items-center justify-end gap-2">
+                <p role="status" className="min-w-0 flex-1 text-xs text-wafuu-sumi-light">
+                    {noticeText}
+                </p>
+                {canCopy && (
+                    <Button
+                        type="button"
+                        className="gap-1.5"
+                        variant={onSaveImage ? "outline" : "default"}
+                        onClick={() => void copy()}
+                    >
+                        <CopyIcon />
+                        {t("study.diagram.copyButton")}
+                    </Button>
+                )}
+                {onSaveImage && (
+                    <Button type="button" className="gap-1.5" onClick={() => void save()}>
+                        <DownloadIcon />
+                        {t("study.diagram.saveButton")}
+                    </Button>
+                )}
+            </DialogFooter>
+        </div>
+    );
+}

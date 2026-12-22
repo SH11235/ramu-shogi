@@ -825,6 +825,25 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
     });
 });
 
+describe("StudyWorkspaceView の局面図の画像", () => {
+    it("いまの局面の見出しで開き、閉じると開いたボタンへ戻る。保存できない環境では保存を出さない", async () => {
+        const { doc, ids } = createTestStudy();
+        const draw = vi
+            .spyOn(HTMLCanvasElement.prototype, "getContext")
+            .mockImplementation(() => null);
+        render(<Harness initialDoc={doc} initialNodeId={ids[1]} />);
+        const opener = screen.getByRole("button", { name: "局面図を画像にする" });
+        fireEvent.click(opener);
+        expect(screen.getByRole("img", { name: "局面図: 1手目 ☗7六歩まで" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "画像を保存" })).toBeNull();
+        // 解析していない局面には、載せる評価値が無い。
+        expect(screen.queryByRole("switch", { name: "評価値と最善手を載せる" })).toBeNull();
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        await waitFor(() => expect(document.activeElement).toBe(opener));
+        draw.mockRestore();
+    });
+});
+
 describe("StudyWorkspaceView の盤の矢印", () => {
     it("候補手の最初の手を盤に矢印で示し、「矢印を表示」を切ると消える", () => {
         const { doc, ids } = createTestStudy();

@@ -26,7 +26,7 @@ import {
     studyScoreToKifuEval,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
-import { t } from "@shogi/i18n";
+import { getLocale, t } from "@shogi/i18n";
 import type { CSSProperties, Dispatch, ReactElement, ReactNode, SetStateAction } from "react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useUsageTracker } from "../providers/UsageContext";
@@ -75,6 +75,11 @@ import {
 import { StudyDeleteVariationDialog } from "./study-workspace/StudyDeleteVariationDialog";
 import { StudyDesktopLayout } from "./study-workspace/StudyDesktopLayout";
 import {
+    StudyDiagramDialog,
+    type StudyDiagramSource,
+    type StudyImageFile,
+} from "./study-workspace/StudyDiagramDialog";
+import {
     buildStudyEvalGraph,
     StudyEvalGraphPanel,
     type StudyGraphSeries,
@@ -98,7 +103,11 @@ import { StudyMoveList } from "./study-workspace/StudyMoveList";
 import { StudyNavBar } from "./study-workspace/StudyNavBar";
 import { StudyNewNoteDialog, type StudyNewNoteOptions } from "./study-workspace/StudyNewNoteDialog";
 import { StudyNotice } from "./study-workspace/StudyNotice";
-import { StudyBandVerdict, StudyHeadingVerdict } from "./study-workspace/StudyPlayedVerdict";
+import {
+    compactMove,
+    StudyBandVerdict,
+    StudyHeadingVerdict,
+} from "./study-workspace/StudyPlayedVerdict";
 import { StudyPlayFromPositionDialog } from "./study-workspace/StudyPlayFromPositionDialog";
 import { type StudyBandLine, StudyPositionBand } from "./study-workspace/StudyPositionBand";
 import {
@@ -131,6 +140,7 @@ import {
 import {
     type StudyKifuFile,
     type StudyKifuFormat,
+    studyDiagramFileName,
     studyKifuFileName,
 } from "./study-workspace/studyFile";
 import type { StudyKifuSource } from "./study-workspace/studyImport";
@@ -154,6 +164,7 @@ import { studyRetryMarks } from "./study-workspace/studyRetry";
 import {
     applyStudyLayerToTree,
     buildStudyStructureTree,
+    formatStudyScore,
     resolveStudyLine,
     type StudyStructureTree,
     studyArrowsOverlap,
@@ -266,6 +277,8 @@ interface StudyWorkspaceCommonProps {
      * 棋譜をファイルに保存する（保存のしかたは呼び出し側が決める。Web はブラウザのダウンロード）。
      * 渡さなければ「ファイルに保存」を出さない。
      */
+    /** 局面図の画像を保存する。渡さなければ、コピーだけを出す（画像を保存できない環境）。 */
+    onSaveImageFile?: (file: StudyImageFile) => void;
     onSaveKifuFile?: ((file: StudyKifuFile) => void) | ((file: StudyKifuFile) => Promise<boolean>);
     /**
      * 表題を変えるダイアログの開閉を、呼び出し側で持つ（ページの見出しの表題からも開けるように）。
@@ -386,6 +399,7 @@ function StudyWorkspaceContent({
     bookStore,
     waitForBookWrites,
     onSaveKifuFile,
+    onSaveImageFile,
     titleDialog,
     mobileLeading,
     fetchLegalMoves,
@@ -598,6 +612,7 @@ function StudyWorkspaceContent({
     };
 
     const [flipBoard, setFlipBoard] = useState(false);
+    const [diagramSource, setDiagramSource] = useState<StudyDiagramSource | null>(null);
     const [mobileTab, setMobileTab] = useState<StudyMobileTab>("candidates");
     const mobileMeasure = useStudyMobileMeasure(isMobile);
     // コメント欄は普段は畳んでおき、盤の上のボタンで開く（開いたままにすれば、手を送っても出続ける）。
@@ -622,6 +637,7 @@ function StudyWorkspaceContent({
     const treeSettingsId = useId();
     const startButtonId = useId();
     const retryButtonId = useId();
+    const diagramButtonId = useId();
     // 開いたままスマートフォンの幅を離れると、メニューは閉じる知らせを出さずに外れる。
     useEffect(() => {
         if (!isMobile) setIsMobileMenuOpen(false);
@@ -819,6 +835,7 @@ function StudyWorkspaceContent({
             shareDialog?.open === true ||
             isMobileMenuOpen ||
             isNewNoteOpen ||
+            diagramSource !== null ||
             isTreeOpen,
         containerRef: boardSectionRef,
         enableWheelNavigation: displaySettings.enableWheelNavigation,
@@ -1904,6 +1921,49 @@ function StudyWorkspaceContent({
               move: studyFirstMoveLabel(currentNode, [answeredUsi], moveNotation) ?? answeredUsi,
           })
         : moveTitle;
+    const openDiagram = (): void => {
+        const { ply, usiMove } = currentNode;
+        const best = currentResult && studyBestCandidate(currentResult);
+        const bestLabel =
+            best &&
+            studyFirstMoveLabel(
+                currentNode,
+                visibleStudyPv(currentNodeId, best.pv, visibleMainLine),
+                moveNotation,
+            );
+        const english = getLocale() === "en";
+        setDiagramSource({
+            diagram: {
+                heading:
+                    ply === 0
+                        ? t("study.position.startLabel")
+                        : t("study.diagram.heading", {
+                              ply,
+                              move: compactMove(studyMoveLabel(tree, currentNodeId, moveNotation)),
+                          }),
+                turnLabel:
+                    position.turn === "sente"
+                        ? t("study.diagram.senteTurnLabel")
+                        : t("study.diagram.goteTurnLabel"),
+                position,
+                lastMoveTo: lastMoveOf(usiMove)?.to ?? null,
+                flip: flipBoard,
+                kanjiNumerals: !english,
+                // 縦に 1 字ずつ並べるので、英語では先手・後手の印だけにする。
+                handLabel: english ? null : t("study.diagram.handLabel"),
+                emptyHandLabel: english ? "" : t("study.diagram.emptyHandLabel"),
+            },
+            // 解き直しの問題の答えは、図にも出さない。
+            evaluation:
+                !retrying && best?.score && bestLabel
+                    ? t("study.diagram.evaluationCaption", {
+                          score: formatStudyScore(best.score),
+                          move: compactMove(bestLabel),
+                      })
+                    : null,
+            fileName: studyDiagramFileName(doc.title, ply),
+        });
+    };
     // 取り込んだ棋譜の表題は「先手 対 後手」になる。表題がその形のままなら、対局者の行は同じ内容の
     // 繰り返しになるので出さない（利用者が表題を書き換えたら、対局者の行を出す）。
     const playersLabel = ((): string | null => {
@@ -2634,6 +2694,7 @@ function StudyWorkspaceContent({
             onSaveKifu={saveKifu}
             csaUnavailableReason={csaUnavailableReason}
             onCopySfen={() => void copySfen(true)}
+            onOpenDiagram={openDiagram}
         />
     );
     const actionBar = (
@@ -2645,6 +2706,8 @@ function StudyWorkspaceContent({
             onSaveKifu={saveKifu}
             csaUnavailableReason={csaUnavailableReason}
             onCopySfen={() => copySfen(false)}
+            onOpenDiagram={openDiagram}
+            diagramButtonId={diagramButtonId}
             onPlayFromPosition={requestPlayFromPosition}
             playButtonRef={playButtonRef}
         />
@@ -2916,6 +2979,12 @@ function StudyWorkspaceContent({
                     }}
                 />
             )}
+            <StudyDiagramDialog
+                source={diagramSource}
+                onClose={() => setDiagramSource(null)}
+                onSaveImage={onSaveImageFile}
+                returnFocusId={isMobile ? mobileCopyTriggerId : diagramButtonId}
+            />
             <StudyNotice message={message} onDismiss={() => onMessageChange(null)} />
 
             {newNote && !locked && (

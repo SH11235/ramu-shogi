@@ -39,7 +39,7 @@ function VerdictLabel({ kind }: { kind: StudyMoveVerdict["kind"] }): ReactElemen
 }
 
 /** 動かす前のマスと全角の空きを省いた、移動先と「成」「打」までの表記。 */
-const compactMove = (move: string | null): string =>
+export const compactMove = (move: string | null): string =>
     (move ?? "").replace(/\(\d\d\)$/, "").replace("　", "");
 
 /** 盤の上の見出しで指した手に続ける、判定と 1 手前の局面の最善手。 */

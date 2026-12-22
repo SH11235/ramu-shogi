@@ -91,6 +91,7 @@ export const USAGE_UI_ACTIONS: readonly string[] = [
     "study.analysis_settings",
     "study.book_export",
     "study.play_from_position",
+    "study.diagram",
     "viewer.search",
     "viewer.search_detail",
     "viewer.load_more",

@@ -13,7 +13,14 @@ import type { ReactElement, ReactNode } from "react";
 import { useId, useRef, useState } from "react";
 import { KifuKeyboardHelpDialog, KifuKeyboardIcon, useKifuKeyboardHelp } from "../KifuKeyboardHelp";
 import { BottomSheet } from "../shogi-match/components/BottomSheet";
-import { ChevronDownIcon, CopyIcon, DownloadIcon, PlayIcon, SettingsIcon } from "./StudyIcons";
+import {
+    ChevronDownIcon,
+    CopyIcon,
+    DownloadIcon,
+    ImageIcon,
+    PlayIcon,
+    SettingsIcon,
+} from "./StudyIcons";
 import { StudySettingsSummary } from "./StudySettingsSummary";
 import type { StudyKifuFormat } from "./studyFile";
 import type { StudyAnalysisSettingsSummary } from "./useStudyAnalysis";
@@ -203,6 +210,8 @@ interface StudyMobileCopyMenuProps {
     csaUnavailableReason?: string;
     /** いま見ている局面までの手順を SFEN でコピーする。 */
     onCopySfen: () => void;
+    /** 局面図の画像を作るダイアログを開く。 */
+    onOpenDiagram: () => void;
     /** 開いているかどうかを知らせる（開いている間、画面側は矢印キーでの局面の移動を止める）。 */
     onOpenChange?: (open: boolean) => void;
 }
@@ -219,6 +228,7 @@ export function StudyMobileCopyMenu({
     onSaveKifu,
     csaUnavailableReason,
     onCopySfen,
+    onOpenDiagram,
     onOpenChange,
 }: StudyMobileCopyMenuProps): ReactElement {
     const title = onPlayFromPosition
@@ -278,6 +288,16 @@ export function StudyMobileCopyMenu({
                         {row(t("study.mobileMenu.copySfenGroupLabel"), <CopyIcon />, [
                             { name: "SFEN", run: onCopySfen },
                         ])}
+                        {renderItem(
+                            {
+                                label: t("study.diagram.openButton"),
+                                icon: <ImageIcon />,
+                                usageAction: "study.diagram",
+                                runAfterClose: true,
+                                run: onOpenDiagram,
+                            },
+                            close,
+                        )}
                         {onSaveKifu && (
                             <div className={DIVIDER_CLASS}>
                                 {row(
