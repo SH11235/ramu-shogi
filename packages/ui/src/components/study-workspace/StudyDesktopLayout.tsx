@@ -232,7 +232,12 @@ export function StudyDesktopLayout({
                         {moveList}
                     </div>
                 )}
-                <div className={cn("shrink-0", !isWide && candidatesFirst && "order-1")}>
+                <div
+                    className={cn(
+                        "shrink-0",
+                        !isWide && !fitTablet && candidatesFirst && "order-1",
+                    )}
+                >
                     {candidatesPanel}
                 </div>
                 {!isWide && fitTablet && (

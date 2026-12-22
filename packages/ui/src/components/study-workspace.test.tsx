@@ -583,7 +583,9 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
             fireEvent.click(squareAt(to));
         });
     };
-    const renderRetry = (props: { readOnly?: boolean } = {}) => {
+    const renderRetry = (
+        props: { readOnly?: boolean; onPlayFromPosition?: (position: unknown) => void } = {},
+    ) => {
         const { doc, ids } = createTestStudy();
         const onOps = vi.fn();
         render(
@@ -634,6 +636,20 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
         expect(answer().dataset.studyRetryAnswer).toBe("best");
         fireEvent.click(screen.getByRole("button", { name: "次へ" }));
         expect(screen.getByText("1 問中 0 問正解")).toBeTruthy();
+    });
+
+    it("正解した後の「ここから対局」は、盤に出している答えの局面から始める", async () => {
+        const onPlayFromPosition = vi.fn();
+        renderRetry({ onPlayFromPosition });
+        await play("8c", "8d");
+        fireEvent.click(screen.getByRole("button", { name: "ここから対局" }));
+        const dialog = screen.getByRole("alertdialog");
+        expect(dialog.textContent).toContain("2手目 ☖8四歩");
+        const buttons = within(dialog).getAllByRole("button");
+        fireEvent.click(buttons[buttons.length - 1]);
+        expect(onPlayFromPosition).toHaveBeenCalledWith(
+            expect.objectContaining({ moves: ["7g7f", "8c8d"] }),
+        );
     });
 
     it("別の局面へ移ったら盤は普段どおりに戻り、問題へ戻れる", () => {

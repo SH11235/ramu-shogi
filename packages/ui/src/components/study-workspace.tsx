@@ -966,7 +966,7 @@ function StudyWorkspaceContent({
         : undefined;
     const copySfen = (notify: boolean): Promise<boolean> =>
         copyText(
-            exportStudyPositionToSfen(tree.startSfen, movesToCurrent),
+            exportStudyPositionToSfen(tree.startSfen, boardMoves),
             t("study.workspace.sfenCopiedNotice"),
             notify,
         );
@@ -1840,6 +1840,10 @@ function StudyWorkspaceContent({
     // --- 表示 ---
     // 正解した手は、ノートに足さずに盤の上だけで進める。
     const boardPosition = retryPosition ?? position;
+    /** 解き直しで正解し、ノートに足さずに盤だけ進めている手。 */
+    const answeredUsi = (retryPosition && retry.state?.attempt?.usi) || null;
+    /** 盤に出している局面までの手順。 */
+    const boardMoves = answeredUsi ? [...movesToCurrent, answeredUsi] : movesToCurrent;
     const grid = (() => {
         const base = boardToGrid(boardPosition.board);
         return flipBoard ? [...base].reverse().map((row) => [...row].reverse()) : base;
@@ -1861,6 +1865,12 @@ function StudyWorkspaceContent({
                   ply: currentNode.ply,
                   move: studyMoveLabel(tree, currentNodeId, moveNotation),
               });
+    const boardTitle = answeredUsi
+        ? t("study.position.moveLabel", {
+              ply: currentNode.ply + 1,
+              move: studyFirstMoveLabel(currentNode, [answeredUsi], moveNotation) ?? answeredUsi,
+          })
+        : moveTitle;
     // 取り込んだ棋譜の表題は「先手 対 後手」になる。表題がその形のままなら、対局者の行は同じ内容の
     // 繰り返しになるので出さない（利用者が表題を書き換えたら、対局者の行を出す）。
     const playersLabel = ((): string | null => {
@@ -1959,7 +1969,7 @@ function StudyWorkspaceContent({
         <div className="@container flex w-full items-center gap-2">
             <output className="min-w-0 shrink-0">
                 <span className="block truncate text-sm font-semibold text-wafuu-sumi">
-                    {moveTitle}
+                    {boardTitle}
                 </span>
             </output>
             {verdict && (
@@ -2044,7 +2054,7 @@ function StudyWorkspaceContent({
         grid,
         flipBoard,
         arrows: boardMarks,
-        lastMove: lastMoveOf((retryPosition && retry.state?.attempt?.usi) || currentNode.usiMove),
+        lastMove: lastMoveOf(answeredUsi ?? currentNode.usiMove),
         selection,
         moveShadow,
         promotionSelection,
@@ -2442,10 +2452,10 @@ function StudyWorkspaceContent({
     const requestPlayFromPosition = onPlayFromPosition
         ? () => {
               setPlayConfirm({
-                  position: { sfen: tree.startSfen, moves: movesToCurrent },
-                  title: moveTitle,
+                  position: { sfen: tree.startSfen, moves: boardMoves },
+                  title: boardTitle,
                   turnLabel:
-                      position.turn === "sente"
+                      boardPosition.turn === "sente"
                           ? t("study.workspace.senteTurnLabel")
                           : t("study.workspace.goteTurnLabel"),
               });
@@ -2561,7 +2571,7 @@ function StudyWorkspaceContent({
     const actionBar = (
         <StudyActionBar
             onBookExport={openBook}
-            positionKey={currentNodeId}
+            positionKey={boardMoves.join(" ")}
             lineKey={line[line.length - 1] ?? currentNodeId}
             onCopyKifu={(format) => copyKifu(format, false)}
             onSaveKifu={saveKifu}
