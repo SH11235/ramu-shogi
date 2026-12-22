@@ -132,7 +132,7 @@ export function usePlayScreen({
     importSfen,
     recorder,
     onOpenAsStudy,
-}: UsePlayScreenOptions): PlayScreenConfig | null {
+}: UsePlayScreenOptions): Omit<PlayScreenConfig, "pieceBox"> | null {
     const [hintCount, setHintCount] = useState(0);
     // 閉じたあとに開き直した結果（判子は終局の知らせなので、開き直しでは押し直さない）。
     const [reopenedResult, setReopenedResult] = useState<GameResult | null>(null);

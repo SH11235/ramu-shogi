@@ -65,8 +65,8 @@ function MobileNavButton({
 
 /**
  * スマートフォンの手送りの行。どの画面でも同じ 7 つの操作だけを並べる（画面ごとのボタンはこの行に
- * 置かない）。375px 幅では 40px のボタンで約 324px、それより狭い画面では 36px に詰めて約 292px にし、
- * 左右の余白（12〜16px）を含めて 1 行に収める。
+ * 置かない）。375px 幅では 40px のボタンで約 324px、それより狭い画面では 36px に詰めて約 286px にし、
+ * 左右の余白（12〜16px）を含めて 1 行に収める。文字を大きくする設定で入らないときだけ折り返す。
  */
 export function MobileNavigation({
     currentPly,
@@ -89,7 +89,10 @@ export function MobileNavigation({
     return (
         <nav
             aria-label={t("match.mobileNavigation.navigationLabel")}
-            className={cn("flex items-center justify-center gap-1", className)}
+            className={cn(
+                "flex flex-wrap items-center justify-center gap-[3px] min-[375px]:gap-1",
+                className,
+            )}
         >
             <MobileNavButton
                 title={t("match.mobileNavigation.firstButton")}

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { saveLocalGame } from "../../lib/localGames";
 import NewStudyFromGamePage from "./NewStudyFromGamePage";
 
 let search: { from?: "games" } = {};
@@ -7,6 +8,7 @@ const navigate = vi.fn();
 const fetchRshogiGame = vi.fn();
 const openStudyFromRshogiGame = vi.fn();
 const openStudyFromGameRecord = vi.fn();
+const openStudyFromLocalGame = vi.fn();
 
 vi.mock("@tanstack/react-router", () => ({
     getRouteApi: () => ({ useSearch: () => search }),
@@ -34,6 +36,7 @@ vi.mock("@shogi/ui/game-viewer/browser", () => ({
 vi.mock("../../lib/studyEntry", () => ({
     canOpenGameRecordAsStudy: () => true,
     openStudyFromRshogiGame: (...args: unknown[]) => openStudyFromRshogiGame(...args),
+    openStudyFromLocalGame: (...args: unknown[]) => openStudyFromLocalGame(...args),
     openStudyFromGameRecord: (...args: unknown[]) => openStudyFromGameRecord(...args),
 }));
 vi.mock("../../hooks/useAuthSession", () => ({
@@ -55,6 +58,7 @@ const jsonResponse = (status: number, body: unknown): Response =>
 
 describe("NewStudyFromGamePage", () => {
     beforeEach(() => {
+        localStorage.clear();
         search = {};
         navigate.mockResolvedValue(undefined);
     });
@@ -124,6 +128,42 @@ describe("NewStudyFromGamePage", () => {
             }),
         );
         expect(openStudyFromGameRecord).toHaveBeenCalledWith(detail);
+    });
+
+    it("この端末の対局は、ログインしていなくても選んで研究ノートで開ける", async () => {
+        search = { from: "games" };
+        vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, {}));
+        const time = { mainMs: 0, byoyomiMs: 0, incrementMs: 0, enabled: false };
+        const nnue = { presetKey: null, nnueId: null };
+        saveLocalGame({
+            id: "local-1",
+            startedAt: 1,
+            startSfen: "startpos",
+            moves: [{ usi: "7g7f" }],
+            startPly: 0,
+            sides: { sente: { role: "human" }, gote: { role: "human" } },
+            players: { sente: "Alice", gote: "Bob" },
+            nnue: { sente: nnue, gote: nnue },
+            timeSettings: { sente: time, gote: time },
+            searchLimits: { sente: { kind: "clock" }, gote: { kind: "clock" } },
+            engineThreads: { sente: 0, gote: 0 },
+            clocks: { sente: time, gote: time },
+            hintCount: 0,
+            result: null,
+        });
+        openStudyFromLocalGame.mockResolvedValue({ studyId: "study-local" });
+        render(<NewStudyFromGamePage />);
+
+        expect(await screen.findByLabelText("ログインが必要")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: /を研究ノートで開く$/ }));
+
+        await waitFor(() =>
+            expect(navigate).toHaveBeenCalledWith({
+                to: "/studies/$studyId",
+                params: { studyId: "study-local" },
+            }),
+        );
+        expect(openStudyFromLocalGame.mock.calls[0][0].record.id).toBe("local-1");
     });
 
     it("マイ棋譜の続きを読めなかったときは、表示済みの対局を残して押し直せるようにする", async () => {

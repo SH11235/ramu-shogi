@@ -11,14 +11,19 @@ import { AuthRequiredCard } from "../../components/AuthRequiredCard";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
-import { PageHeading } from "../../components/PageHeading";
+import { PageHeading, SECTION_TITLE_CLASS } from "../../components/PageHeading";
+import { useLocalGames } from "../../hooks/useLocalGames";
 import { useOpenStudy } from "../../hooks/useOpenStudy";
+import type { LocalGame } from "../../lib/localGames";
 import {
     canOpenGameRecordAsStudy,
     openStudyFromGameRecord,
+    openStudyFromLocalGame,
     openStudyFromRshogiGame,
 } from "../../lib/studyEntry";
 import { GameRecordSummaryContent } from "../games/GameRecordSummaryContent";
+import { LocalGameRowText } from "../games/LocalGamesSection";
+import { localGameTitle } from "../games/localGameText";
 
 const routeApi = getRouteApi("/studies/new");
 
@@ -175,7 +180,12 @@ export default function NewStudyFromGamePage(): ReactElement {
                             onSelectGame={openRshogiGame}
                         />
                     ) : (
-                        <OwnGamesPicker onSelectGame={openOwnGame} />
+                        <SavedGamesPicker
+                            onSelectLocal={(game) =>
+                                void openStudy(() => openStudyFromLocalGame(game))
+                            }
+                            onSelectAccount={openOwnGame}
+                        />
                     )}
                 </div>
             </PageContainer>
@@ -197,11 +207,64 @@ const fetchOwnGames = async (cursor: string | null, signal?: AbortSignal) => {
     return (await response.json()) as ListGamesResponse;
 };
 
-/** マイ棋譜の一覧。押すと、その対局を研究ノートで開く。 */
+/** マイ棋譜の一覧。この端末の対局はログインしなくても選べる。 */
+function SavedGamesPicker({
+    onSelectLocal,
+    onSelectAccount,
+}: {
+    onSelectLocal: (game: LocalGame) => void;
+    onSelectAccount: (gameId: string) => void;
+}): ReactElement {
+    const { games, inPlay } = useLocalGames();
+    if (games.length === 0) return <OwnGamesPicker onSelectGame={onSelectAccount} />;
+    return (
+        <div className="flex flex-col gap-6">
+            <section aria-labelledby="local-picker-heading" className="flex flex-col gap-2">
+                <h2 id="local-picker-heading" className={SECTION_TITLE_CLASS}>
+                    {t("games.local.heading")}
+                </h2>
+                <ListRows>
+                    {games.map((game) => {
+                        const playing = inPlay.has(game.record.id);
+                        return (
+                            <ListRow key={game.record.id}>
+                                <button
+                                    type="button"
+                                    disabled={playing}
+                                    onClick={() => onSelectLocal(game)}
+                                    aria-label={t("studiesPage.fromGame.openRecordButton", {
+                                        players: localGameTitle(game.record),
+                                    })}
+                                    aria-describedby={`local-game-state-${game.record.id}`}
+                                    className={cn(
+                                        listRowTargetClassName,
+                                        "disabled:pointer-events-none disabled:opacity-50",
+                                    )}
+                                >
+                                    <LocalGameRowText game={game} playing={playing} />
+                                </button>
+                            </ListRow>
+                        );
+                    })}
+                </ListRows>
+            </section>
+            <section aria-labelledby="account-picker-heading" className="flex flex-col gap-2">
+                <h2 id="account-picker-heading" className={SECTION_TITLE_CLASS}>
+                    {t("games.local.accountHeading")}
+                </h2>
+                <OwnGamesPicker onSelectGame={onSelectAccount} subdued />
+            </section>
+        </div>
+    );
+}
+
+/** アカウントに保存した対局の一覧。押すと、その対局を研究ノートで開く。 */
 function OwnGamesPicker({
     onSelectGame,
+    subdued = false,
 }: {
     onSelectGame: (gameId: string) => void;
+    subdued?: boolean;
 }): ReactElement {
     const [state, setState] = useState<OwnGamesState>({ status: "loading" });
     const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -265,7 +328,7 @@ function OwnGamesPicker({
                 title={t("studiesPage.fromGame.loginHeading")}
                 detail={t("studiesPage.fromGame.loginDescription")}
                 nextPath="/studies/new?from=games"
-                loginLabel={t("studiesPage.fromGame.loginButton")}
+                subdued={subdued}
             />
         );
     }

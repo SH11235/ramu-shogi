@@ -10,7 +10,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { SECTION_TITLE_CLASS } from "../../components/PageHeading";
 import { useLocalGames } from "../../hooks/useLocalGames";
-import { MAX_LOCAL_GAMES } from "../../lib/localGames";
+import { type LocalGame, MAX_LOCAL_GAMES } from "../../lib/localGames";
 import { confirmLocalGameDeletion } from "./deleteLocalGame";
 import { localGameDate, localGameResult, localGameTitle } from "./localGameText";
 
@@ -59,31 +59,41 @@ export function LocalGamesSection(): ReactElement | null {
                                 params={{ localId: record.id }}
                                 className={listRowTargetClassName}
                             >
-                                <ListRowText
-                                    title={title}
-                                    aside={date}
-                                    meta={
-                                        <>
-                                            <span id={`local-game-state-${record.id}`}>
-                                                {playing
-                                                    ? t("games.local.inPlayLabel")
-                                                    : localGameResult(record)}
-                                            </span>
-                                            {record.result && (
-                                                <span className="font-mono">
-                                                    {t("games.local.moveCount", {
-                                                        count: record.moves.length,
-                                                    })}
-                                                </span>
-                                            )}
-                                        </>
-                                    }
-                                />
+                                <LocalGameRowText game={game} playing={playing} />
                             </Link>
                         </ListRow>
                     );
                 })}
             </ListRows>
         </section>
+    );
+}
+
+/** 端末に残した対局の、一覧の 1 行の中身。 */
+export function LocalGameRowText({
+    game,
+    playing,
+}: {
+    game: LocalGame;
+    playing: boolean;
+}): ReactElement {
+    const { record } = game;
+    return (
+        <ListRowText
+            title={localGameTitle(record)}
+            aside={localGameDate(game)}
+            meta={
+                <>
+                    <span id={`local-game-state-${record.id}`}>
+                        {playing ? t("games.local.inPlayLabel") : localGameResult(record)}
+                    </span>
+                    {record.result && (
+                        <span className="font-mono">
+                            {t("games.local.moveCount", { count: record.moves.length })}
+                        </span>
+                    )}
+                </>
+            }
+        />
     );
 }

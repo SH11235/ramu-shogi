@@ -604,6 +604,12 @@ export function OnlineGameView({
         : selectedHand
           ? ({ kind: "hand", piece: selectedHand } as const)
           : null;
+    // 成り・不成を選ぶ間も、動かす駒を選んだままに見せる（選択の札は、この駒の絵を使う）。
+    const boardSelection =
+        selection ??
+        (promotionSelection
+            ? ({ kind: "square", square: promotionSelection.from } as const)
+            : null);
     const moveShadow =
         displayPosition && !isRewound && canPlay && !isSpectator
             ? computeMoveShadow({
@@ -714,7 +720,7 @@ export function OnlineGameView({
                             position={displayPosition}
                             flipBoard={flipBoard}
                             lastMove={lastMove}
-                            selection={selection}
+                            selection={boardSelection}
                             moveShadow={moveShadow}
                             promotionSelection={promotionSelection}
                             displaySettings={boardDisplaySettings}
@@ -748,7 +754,7 @@ export function OnlineGameView({
                             grid={grid}
                             flipBoard={flipBoard}
                             lastMove={lastMove}
-                            selection={selection}
+                            selection={boardSelection}
                             moveShadow={moveShadow}
                             promotionSelection={promotionSelection}
                             displaySettings={boardDisplaySettings}

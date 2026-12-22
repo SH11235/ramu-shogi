@@ -179,7 +179,7 @@ const CONTAINER_SIZE_CONFIG = {
         marker: "text-base w-5",
         buttonPadding: "p-0.5",
         // 局面編集の横長の駒台（スマホ）で指で押す ±。1 種の列の幅いっぱいに広がる。
-        adjusterButton: "h-8 min-w-8",
+        adjusterButton: "h-8 min-w-[min(2rem,calc((100cqw-40px)/7))]",
         rowMinHeight: "min-h-[32px]",
     },
     medium: {

@@ -42,7 +42,6 @@ import {
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
-import { AuthBadge } from "../../components/AuthBadge";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
@@ -123,7 +122,6 @@ function saveLabel(status: StudySaveStatus | null): { text: string; attention: b
 
 function ImportSection({
     onImport,
-    isAuthenticated,
     busy,
     activeOperation,
     onOperationChange,
@@ -131,7 +129,6 @@ function ImportSection({
     onErrorChange,
 }: {
     onImport: (source: StudyKifuSource) => Promise<void>;
-    isAuthenticated: boolean;
     busy: boolean;
     activeOperation: StudyImportOperation | null;
     onOperationChange: (operation: StudyImportOperation | null) => void;
@@ -169,7 +166,6 @@ function ImportSection({
                         className={linkClass}
                     >
                         {t("studiesPage.list.savedGamesLink")}
-                        {!isAuthenticated && <AuthBadge />}
                     </Link>
                 </div>
             </div>
@@ -509,7 +505,6 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                     <div id="study-import-section" hidden={items.length > 0 && !isImportOpen}>
                         <ImportSection
                             onImport={handleImport}
-                            isAuthenticated={isAuthenticated}
                             busy={isImporting || isReadingFile}
                             activeOperation={importOperation}
                             onOperationChange={changeImportOperation}

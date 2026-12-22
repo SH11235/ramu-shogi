@@ -225,6 +225,7 @@ export function useStudyMoveEditing({
         setEditFromSquare: noop,
         editTool: "place",
         editPieceType: null,
+        setEditPieceType: noop,
         editOwner: "sente",
         editPromoted: false,
         placePieceAt: () => false,

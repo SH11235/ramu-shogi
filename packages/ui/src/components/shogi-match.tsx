@@ -59,6 +59,7 @@ import { useMoveExecution } from "./shogi-match/hooks/useMoveExecution";
 import { useMoveShadow } from "./shogi-match/hooks/useMoveShadow";
 import { useNnueManager } from "./shogi-match/hooks/useNnueManager";
 import { usePassRights } from "./shogi-match/hooks/usePassRights";
+import { usePieceBox } from "./shogi-match/hooks/usePieceBox";
 import { usePlayHintNnueSelection } from "./shogi-match/hooks/usePlayHintNnueSelection";
 import type { PlaySaves } from "./shogi-match/hooks/usePlayRecording";
 import { usePlayScreen } from "./shogi-match/hooks/usePlayScreen";
@@ -1031,6 +1032,20 @@ export function ShogiMatch({
         setPiecePromotion,
     });
 
+    const pieceBox = usePieceBox({
+        editAllowed,
+        position,
+        positionRef,
+        owner: editOwner,
+        setOwner: setEditOwner,
+        picked: editPieceType,
+        setPicked: setEditPieceType,
+        fromSquare: editFromSquare,
+        setFromSquare: setEditFromSquare,
+        applyEditedPosition,
+        setPiecePromotion,
+    });
+
     // 指し手実行管理フック
     const {
         handleSquareSelect,
@@ -1067,6 +1082,7 @@ export function ShogiMatch({
         setEditFromSquare,
         editTool,
         editPieceType,
+        setEditPieceType,
         editOwner,
         editPromoted,
         placePieceAt,
@@ -1486,7 +1502,10 @@ export function ShogiMatch({
         setIsPaused,
         isEditMode,
         editAllowed,
-        setPositionEditOpen,
+        setPositionEditOpen: (open) => {
+            pieceBox.release();
+            setPositionEditOpen(open);
+        },
         playStartPly,
         setPlayStartPly,
         gameResult,
@@ -1544,7 +1563,7 @@ export function ShogiMatch({
     return (
         <ShogiMatchProvider
             config={{
-                play: playConfig,
+                play: playConfig && { ...playConfig, pieceBox },
                 kifuImportExtra,
                 viewerMode,
                 spectateMode,
