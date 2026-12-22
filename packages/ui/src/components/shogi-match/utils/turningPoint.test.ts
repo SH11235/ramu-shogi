@@ -60,4 +60,31 @@ describe("findTurningPoint", () => {
         const moves = gameOf([{ scoreCp: 0 }, { scoreCp: -2000 }, { scoreCp: -2100 }]);
         expect(findTurningPoint(moves, "gote", 2)).toBeNull();
     });
+
+    describe("when both sides are AIs", () => {
+        const aiGameOf = (scores: number[], firstMover: "sente" | "gote" = "sente"): KifMove[] =>
+            scores.map((scoreCp, index) => ({
+                kifText: "",
+                displayText: "",
+                usiMove: "7g7f",
+                ply: index + 1,
+                mover:
+                    (index % 2 === 0) === (firstMover === "sente")
+                        ? ("sente" as const)
+                        : ("gote" as const),
+                engineSearch: { scoreCp },
+            }));
+
+        it("picks the move right before the other AI's reading moved", () => {
+            expect(findTurningPoint(aiGameOf([0, -1500, -1500, -1500]), "gote")?.move.ply).toBe(1);
+            expect(findTurningPoint(aiGameOf([0, 0, -1500, -1500]), "gote")?.move.ply).toBe(2);
+        });
+
+        it("works when gote moves first and in a draw", () => {
+            expect(
+                findTurningPoint(aiGameOf([0, 1500, 1500, 1500], "gote"), "sente")?.move.ply,
+            ).toBe(1);
+            expect(findTurningPoint(aiGameOf([0, 1500, 1500, 1500]), null)?.move.ply).toBe(1);
+        });
+    });
 });

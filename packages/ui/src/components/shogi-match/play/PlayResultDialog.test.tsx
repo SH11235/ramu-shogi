@@ -108,6 +108,13 @@ describe("PlayResultDialog", () => {
         expect(screen.getByRole("dialog", { name: "あなたの負け" })).toBeTruthy();
     });
 
+    it("opens at once and focuses the next action when the closed result is reopened", () => {
+        renderDialog(CHECKMATE, { resultReopened: true });
+        expect(screen.queryByText("詰み")).toBeNull();
+        expect(screen.getByRole("dialog", { name: "あなたの勝ち" })).toBeTruthy();
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "もう一局" }));
+    });
+
     it("shows the AI's evaluation trend and average reading when the AI moves were recorded", () => {
         kifMoves = [
             { ply: 1, kifText: "", displayText: "☗7六歩(77)", usiMove: "7g7f" },

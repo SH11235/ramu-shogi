@@ -31,7 +31,7 @@ const prefersReducedMotion = (): boolean =>
 
 /**
  * ダイアログを開いてよいか。終局から REVEAL_DELAY_MS 待つが、その間に画面を押したら待たせない。
- * 自分の投了（自分で終えたので知らせは要らない）と、動きを減らす設定ではすぐ開く。
+ * 自分の投了（自分で終えたので知らせは要らない）と、閉じた結果を開き直すとき、動きを減らす設定ではすぐ開く。
  */
 function useRevealed(result: GameResult | null, open: boolean, immediate: boolean): boolean {
     const [revealedFor, setRevealedFor] = useState<GameResult | null>(null);
@@ -62,7 +62,10 @@ export function PlayResultDialog({ variant }: PlayResultDialogProps): ReactEleme
     const primaryRef = useRef<HTMLButtonElement>(null);
     const result = play?.gameResult ?? null;
     const immediate =
-        result !== null && (isSelfResignation(result, sides) || prefersReducedMotion());
+        result !== null &&
+        (play?.resultReopened === true ||
+            isSelfResignation(result, sides) ||
+            prefersReducedMotion());
     const revealed = useRevealed(result, play?.resultDialogOpen ?? false, immediate);
     if (!play || !result) return null;
 

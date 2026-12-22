@@ -2,7 +2,8 @@
  * 終局のまとめに出す「分かれ目」の手。
  *
  * 使うのは対局中に AI が読んだ評価値だけで、読み直しはしない。AI の評価値は自分の手番の局面にしか
- * 無いので、同じ AI の続けて 2 回の読みを比べ、その間に相手が指した手を分かれ目とする。
+ * 無いので、同じ AI の続けて 2 回の読みを比べ、その間に相手が指した手を分かれ目とする。AI 同士では
+ * 間の相手の読みも使い、AI 自身の手と相手の手のうち、形勢が大きく動いた方にする。
  */
 
 import type { GameResult, Player, StudyScore } from "@shogi/app-core";
@@ -54,16 +55,18 @@ export function findTurningPoint(
         const before = senteWinRate(earlier.engineSearch);
         const after = senteWinRate(later.engineSearch);
         if (before === null || after === null) continue;
-        const towardSente = after - before;
-        const swing =
-            winner === null
-                ? Math.abs(towardSente)
-                : winner === "sente"
-                  ? towardSente
-                  : -towardSente;
+        const direction = winner === null ? Math.sign(after - before) : winner === "sente" ? 1 : -1;
+        const swing = (after - before) * direction;
         if (swing < largest || (found && swing === largest)) continue;
         largest = swing;
-        found = { move, before: earlier.engineSearch, after: later.engineSearch };
+        const between = move.engineSearch ? senteWinRate(move.engineSearch) : null;
+        const byEarlier =
+            between !== null && (between - before) * direction > (after - between) * direction;
+        found = {
+            move: byEarlier ? earlier : move,
+            before: earlier.engineSearch,
+            after: later.engineSearch,
+        };
     }
     return found;
 }

@@ -52,14 +52,18 @@ export function PlayTurningPoint({ className }: { className?: string }): ReactEl
             <span className="shrink-0 text-xs text-wafuu-sumi-light">
                 {t("match.result.turningPointLabel")}
             </span>
-            <span className="min-w-0 flex-1 truncate font-semibold">
-                <span className="mr-1.5 font-mono text-xs font-normal tabular-nums text-wafuu-sumi-light">
-                    {move.ply}
+            {/* 文字を大きくした狭い画面では、指し手を切らずに評価値を次の行へ送る。 */}
+            <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 py-1">
+                <span className="font-semibold">
+                    <span className="mr-1.5 font-mono text-xs font-normal tabular-nums text-wafuu-sumi-light">
+                        {move.ply}
+                    </span>
+                    {moveText}
                 </span>
-                {moveText}
-            </span>
-            <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-wafuu-sumi-light">
-                {beforeText} → <span className="font-semibold text-wafuu-sumi">{afterText}</span>
+                <span className="text-xs tabular-nums text-wafuu-sumi-light">
+                    {beforeText} →{" "}
+                    <span className="font-semibold text-wafuu-sumi">{afterText}</span>
+                </span>
             </span>
             <span aria-hidden className="shrink-0 text-wafuu-sumi-light">
                 ›
