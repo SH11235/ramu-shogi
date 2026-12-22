@@ -699,48 +699,51 @@ export function NnueLibrary({
                 </LibrarySection>
             )}
 
-            {/* 配布 AI の一覧が入ると下へ大きく動くので、一覧が決まってから出す。 */}
-            {(!isPresetConfigured || hasFetchedPresets) && (
-                <p className="text-xs text-wafuu-sumi-light">
-                    {storageUsage?.quota
-                        ? t("nnue.library.storageWithQuotaLabel", {
-                              deviceLabel,
-                              size: formatFileSize(totalSize),
-                              quota: formatFileSize(storageUsage.quota),
-                          })
-                        : t("nnue.library.storageLabel", {
-                              deviceLabel,
-                              size: formatFileSize(totalSize),
-                          })}
-                    {sentenceSeparator()}
-                    {account && t("nnue.library.browserDataWarning")}
-                    {account && sentenceSeparator()}
-                    {tRich("nnue.library.supportMessage", {
-                        issues: (chunks) => (
-                            <a
-                                key="issues"
-                                href={SUPPORT_ISSUES_URL}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="underline underline-offset-2 hover:text-wafuu-sumi"
-                            >
-                                {chunks}
-                            </a>
-                        ),
-                        social: (chunks) => (
-                            <a
-                                key="social"
-                                href={SUPPORT_X_URL}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="underline underline-offset-2 hover:text-wafuu-sumi"
-                            >
-                                {chunks}
-                            </a>
-                        ),
-                    })}
-                </p>
-            )}
+            {/* 配布 AI の一覧が入ると下へ大きく動くので、一覧が決まるまでは高さだけ取っておく。 */}
+            <p
+                className={cn(
+                    "text-xs text-wafuu-sumi-light",
+                    isPresetConfigured && !hasFetchedPresets && "invisible",
+                )}
+            >
+                {storageUsage?.quota
+                    ? t("nnue.library.storageWithQuotaLabel", {
+                          deviceLabel,
+                          size: formatFileSize(totalSize),
+                          quota: formatFileSize(storageUsage.quota),
+                      })
+                    : t("nnue.library.storageLabel", {
+                          deviceLabel,
+                          size: formatFileSize(totalSize),
+                      })}
+                {sentenceSeparator()}
+                {account && t("nnue.library.browserDataWarning")}
+                {account && sentenceSeparator()}
+                {tRich("nnue.library.supportMessage", {
+                    issues: (chunks) => (
+                        <a
+                            key="issues"
+                            href={SUPPORT_ISSUES_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline underline-offset-2 hover:text-wafuu-sumi"
+                        >
+                            {chunks}
+                        </a>
+                    ),
+                    social: (chunks) => (
+                        <a
+                            key="social"
+                            href={SUPPORT_X_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline underline-offset-2 hover:text-wafuu-sumi"
+                        >
+                            {chunks}
+                        </a>
+                    ),
+                })}
+            </p>
 
             {isDragOver && canAdd && (
                 <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-md bg-background/85 text-sm font-medium text-wafuu-sumi ring-2 ring-wafuu-kin">
