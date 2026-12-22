@@ -1,0 +1,126 @@
+import type { PlayRecord } from "@shogi/ui/record/play";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    latestUnfinishedGame,
+    listLocalGames,
+    MAX_LOCAL_GAMES,
+    readLocalGame,
+    removeLocalGame,
+    saveLocalGame,
+    setLocalGameStudy,
+    subscribeLocalGames,
+} from "./localGames";
+
+const TIME = { mainMs: 0, byoyomiMs: 0, incrementMs: 0, enabled: false };
+const NNUE = { presetKey: null, nnueId: null };
+const RESIGNED = {
+    winner: "gote",
+    reason: { kind: "resignation", loser: "sente" },
+    totalMoves: 1,
+} as const;
+
+const recordOf = (id: string, overrides: Partial<PlayRecord> = {}): PlayRecord => ({
+    id,
+    startedAt: 1,
+    startSfen: "startpos",
+    moves: [{ usi: "7g7f", elapsedMs: 1200 }],
+    startPly: 0,
+    sides: { sente: { role: "human" }, gote: { role: "engine", engineId: "wasm" } },
+    players: { sente: "あなた", gote: "簡易AI" },
+    nnue: { sente: NNUE, gote: NNUE },
+    timeSettings: { sente: TIME, gote: TIME },
+    searchLimits: { sente: { kind: "clock" }, gote: { kind: "nodes", nodes: 1000 } },
+    clocks: { sente: { mainMs: 0, byoyomiMs: 0 }, gote: { mainMs: 0, byoyomiMs: 0 } },
+    hintCount: 0,
+    result: null,
+    ...overrides,
+});
+const keyOf = (id: string) => `ramu-local-game:${id}`;
+
+describe("localGames", () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ now: 1_000 });
+        localStorage.clear();
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    });
+    const saveAt = (now: number, record: PlayRecord) => {
+        vi.setSystemTime(now);
+        return saveLocalGame(record);
+    };
+
+    it("lists the saved games newest first and keeps the study made from one across saves", () => {
+        saveAt(1_000, recordOf("a"));
+        saveAt(2_000, recordOf("b"));
+        setLocalGameStudy("a", "study-1");
+        saveAt(3_000, recordOf("a", { result: RESIGNED }));
+        expect(listLocalGames().map(({ record }) => record.id)).toEqual(["a", "b"]);
+        expect(readLocalGame("a")).toMatchObject({ studyId: "study-1", updatedAt: 3_000 });
+    });
+
+    it("drops the oldest game once the limit is reached", () => {
+        for (let i = 0; i <= MAX_LOCAL_GAMES; i++) saveAt(1_000 + i, recordOf(`g${i}`));
+        const ids = listLocalGames().map(({ record }) => record.id);
+        expect(ids).toHaveLength(MAX_LOCAL_GAMES);
+        expect(ids).not.toContain("g0");
+        expect(ids[0]).toBe(`g${MAX_LOCAL_GAMES}`);
+    });
+
+    it("skips broken values and values written by another version", () => {
+        saveAt(1_000, recordOf("ok"));
+        localStorage.setItem(keyOf("broken"), "{");
+        localStorage.setItem(
+            keyOf("future"),
+            JSON.stringify({ v: 2, record: recordOf("future"), updatedAt: 9 }),
+        );
+        localStorage.setItem(
+            keyOf("bad-move"),
+            JSON.stringify({
+                v: 1,
+                record: { ...recordOf("bad-move"), moves: [null] },
+                updatedAt: 9,
+            }),
+        );
+        expect(listLocalGames().map(({ record }) => record.id)).toEqual(["ok"]);
+    });
+
+    it("offers only the last game, and only while it is unfinished", () => {
+        saveAt(1_000, recordOf("old"));
+        expect(latestUnfinishedGame()?.record.id).toBe("old");
+        saveAt(2_000, recordOf("new", { result: RESIGNED }));
+        expect(latestUnfinishedGame()).toBeNull();
+    });
+
+    it("gives up old games when the storage is full, and reports failure when that is not enough", () => {
+        for (let i = 0; i < 8; i++) saveAt(1_000 + i, recordOf(`g${i}`));
+        const spy = vi.spyOn(window.localStorage, "setItem");
+        spy.mockImplementationOnce(() => {
+            throw new DOMException("full", "QuotaExceededError");
+        });
+        expect(saveAt(9_000, recordOf("latest"))).toBe(true);
+        expect(listLocalGames().map(({ record }) => record.id)).toEqual([
+            "latest",
+            "g7",
+            "g6",
+            "g5",
+        ]);
+
+        spy.mockImplementation(() => {
+            throw new DOMException("full", "QuotaExceededError");
+        });
+        expect(saveAt(10_000, recordOf("lost"))).toBe(false);
+    });
+
+    it("tells listeners about changes here and in other tabs", () => {
+        const listener = vi.fn();
+        const unsubscribe = subscribeLocalGames(listener);
+        saveLocalGame(recordOf("a"));
+        removeLocalGame("a");
+        window.dispatchEvent(new StorageEvent("storage", { key: keyOf("b") }));
+        window.dispatchEvent(new StorageEvent("storage", { key: "unrelated" }));
+        expect(listener).toHaveBeenCalledTimes(3);
+        unsubscribe();
+    });
+});

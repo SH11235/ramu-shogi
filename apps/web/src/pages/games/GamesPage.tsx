@@ -7,9 +7,9 @@ import { AuthRequiredCard } from "../../components/AuthRequiredCard";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
-import { PageHeading } from "../../components/PageHeading";
+import { PageHeading, SECTION_TITLE_CLASS } from "../../components/PageHeading";
 import { GameRecordSummaryContent } from "./GameRecordSummaryContent";
-
+import { LocalGamesSection } from "./LocalGamesSection";
 import { useGameListPages } from "./useGameListPages";
 
 const routeApi = getRouteApi("/games");
@@ -19,7 +19,9 @@ export default function GamesPage(): ReactElement {
         needsAuth: boolean;
         games: GameRecordSummary[];
         nextCursor: string | null;
+        accountFailed?: boolean;
     };
+    const accountFailed = loaderData.accountFailed === true;
     const { needsAuth, games, nextCursor, isLoadingMore, loadFailed, handleLoadMore } =
         useGameListPages("/api/games", loaderData);
 
@@ -33,13 +35,20 @@ export default function GamesPage(): ReactElement {
                 right={<HeaderNav />}
             />
             <PageContainer>
-                <PageHeading title={t("seo.record.games.label")}>
-                    {!needsAuth && (
-                        <p className="text-xs text-wafuu-sumi-light">
-                            {t("games.list.visibleCount", { count: games.length })}
-                        </p>
-                    )}
-                </PageHeading>
+                <PageHeading title={t("seo.record.games.label")} />
+
+                <LocalGamesSection />
+
+                {!needsAuth && (
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                        <h2 className={SECTION_TITLE_CLASS}>{t("games.local.accountHeading")}</h2>
+                        {!accountFailed && (
+                            <p className="text-xs text-wafuu-sumi-light">
+                                {t("games.list.visibleCount", { count: games.length })}
+                            </p>
+                        )}
+                    </div>
+                )}
 
                 {needsAuth && (
                     <AuthRequiredCard
@@ -50,7 +59,13 @@ export default function GamesPage(): ReactElement {
                     />
                 )}
 
-                {!needsAuth && games.length === 0 && (
+                {accountFailed && (
+                    <p role="alert" className="text-sm text-destructive">
+                        {t("app.router.loadMyGamesError")}
+                    </p>
+                )}
+
+                {!needsAuth && !accountFailed && games.length === 0 && (
                     <p className="text-sm text-wafuu-sumi-light">{t("games.list.emptyMessage")}</p>
                 )}
 

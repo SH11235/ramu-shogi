@@ -32,6 +32,12 @@
             "require": "./dist/record/metadata.js",
             "default": "./dist/record/metadata.js"
         },
+        "./record/play": {
+            "types": "./dist/record/playRecord.d.ts",
+            "import": "./dist/record/playRecord.js",
+            "require": "./dist/record/playRecord.js",
+            "default": "./dist/record/playRecord.js"
+        },
         "./presentation/mobile-review-action": {
             "types": "./dist/components/mobile-review-action.d.ts",
             "import": "./dist/components/mobile-review-action.js",

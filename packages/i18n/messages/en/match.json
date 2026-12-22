@@ -734,5 +734,9 @@
     "searchInfo.timeValue": "Time {value}",
     "hint.depthCompact": "Depth {value}",
     "result.turningPointLabel": "Turning point",
-    "result.openTurningPointButton": "Open the turning point, move {ply, plural, one {#} other {#}} {move}. Evaluation {before} to {after}"
+    "result.openTurningPointButton": "Open the turning point, move {ply, plural, one {#} other {#}} {move}. Evaluation {before} to {after}",
+    "savedMatch.resumeLabel": "Unfinished game · {count, plural, one {# move} other {# moves}}",
+    "savedMatch.resumeButton": "Resume game",
+    "savedMatch.resumeError": "Could not resume this game. Check whether it is open in another tab.",
+    "playControls.quitSavedDescription": "The game so far stays on this device, and you can resume it later. You will return to the setup screen."
 }

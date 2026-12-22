@@ -734,5 +734,9 @@
     "searchInfo.timeValue": "時間 {value}",
     "hint.depthCompact": "深さ{value}",
     "result.turningPointLabel": "分かれ目",
-    "result.openTurningPointButton": "分かれ目の {ply, plural, other {#手目}} {move} を開く。評価値 {before} から {after}"
+    "result.openTurningPointButton": "分かれ目の {ply, plural, other {#手目}} {move} を開く。評価値 {before} から {after}",
+    "savedMatch.resumeLabel": "指しかけの対局・{count, plural, other {#手}}目まで",
+    "savedMatch.resumeButton": "続きから指す",
+    "savedMatch.resumeError": "この対局の続きを始められませんでした。別のタブで開いていないか確かめてください。",
+    "playControls.quitSavedDescription": "ここまでの棋譜はこの端末に残り、あとから続きを指せます。設定画面に戻ります。"
 }
