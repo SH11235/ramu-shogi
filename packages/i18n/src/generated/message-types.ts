@@ -17,6 +17,7 @@ export interface MessageArgs {
     "app.play.currentPositionLabel": undefined;
     "app.play.leaveButton": undefined;
     "app.play.leaveDescription": undefined;
+    "app.play.leaveSavedDescription": undefined;
     "app.play.leaveTitle": undefined;
     "app.play.returnButton": undefined;
     "app.play.studySuggestion": undefined;
@@ -1477,8 +1478,20 @@ export interface MessageArgs {
     "games.list.loginDescription": undefined;
     "games.list.loginHeading": undefined;
     "games.list.visibleCount": { "count": number };
+    "games.local.accountHeading": undefined;
+    "games.local.boardLabel": undefined;
+    "games.local.deleteButtonLabel": { "date": string | number; "title": string | number };
+    "games.local.deleteDescription": { "date": string | number; "title": string | number };
+    "games.local.deleteTitle": undefined;
+    "games.local.heading": undefined;
+    "games.local.inPlayLabel": undefined;
+    "games.local.limitNote": { "count": string | number };
+    "games.local.moveCount": { "count": number };
+    "games.local.notFoundHeading": undefined;
+    "games.local.unfinishedLabel": { "count": number };
     "games.pagination.loadError": undefined;
     "games.publicList.emptyMessage": undefined;
+    "games.result.declarationLabel": undefined;
     "games.result.disconnectedLabel": undefined;
     "games.result.drawWithReason": { "reason": string | number };
     "games.result.illegalMoveLabel": undefined;
@@ -1995,6 +2008,7 @@ export interface MessageArgs {
     "match.playControls.positionEditSectionLabel": undefined;
     "match.playControls.quitButton": undefined;
     "match.playControls.quitDescription": undefined;
+    "match.playControls.quitSavedDescription": undefined;
     "match.playControls.quitTitle": undefined;
     "match.playControls.resetPositionButton": undefined;
     "match.playControls.resignButton": undefined;
@@ -2092,6 +2106,9 @@ export interface MessageArgs {
     "match.result.winLabel": undefined;
     "match.result.yourLossLabel": undefined;
     "match.result.yourWinLabel": undefined;
+    "match.savedMatch.resumeButton": undefined;
+    "match.savedMatch.resumeError": undefined;
+    "match.savedMatch.resumeLabel": { "count": number };
     "match.searchInfo.depthValue": { "value": string | number };
     "match.searchInfo.detailsButton": undefined;
     "match.searchInfo.detailsLabel": undefined;

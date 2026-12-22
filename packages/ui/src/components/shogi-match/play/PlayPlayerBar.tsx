@@ -13,11 +13,13 @@ import type { ReactElement } from "react";
 import { PlayerIcon } from "../components/PlayerIcon";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
+import { COUNTDOWN_SECONDS } from "../hooks/useCountdownSound";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { formatSearchLimit } from "../utils/searchLimits";
 import { formatTime } from "../utils/timeFormat";
 import { formatTimeRule } from "../utils/timeSettings";
 import { PlayBarReading } from "./PlayEngineReading";
+import { PlayPromotionPicker, useIsChoosingPromotion } from "./PlayPromotionPicker";
 
 const seconds = (ms: number): number => Math.max(0, Math.ceil(ms / 1000));
 
@@ -34,7 +36,7 @@ function usePlayerTime(owner: Player): { text: string; urgent: boolean } {
         sides[owner].role === "human" &&
         rule.enabled &&
         position.turn === owner &&
-        clock.mainMs + clock.byoyomiMs <= 10_000;
+        clock.mainMs + clock.byoyomiMs <= COUNTDOWN_SECONDS * 1000;
     return { text, urgent };
 }
 
@@ -91,6 +93,20 @@ export function describeTimeRule(
     return text || t("match.playerBar.perMoveTime", { seconds: 0 });
 }
 
+/** 時間の文言。残りが少なくなったら朱地に白で出す。地は文字の外へはみ出させ、右端と行の高さは変えない。 */
+function PlayTimeText({ text, urgent }: { text: string; urgent: boolean }): ReactElement {
+    return (
+        <span
+            className={cn(
+                urgent &&
+                    "relative isolate inline-block text-base font-bold leading-5 text-wafuu-shu-fg before:absolute before:-inset-x-1.5 before:-inset-y-0.5 before:-z-10 before:rounded-md before:bg-wafuu-shu before:content-['']",
+            )}
+        >
+            {text}
+        </span>
+    );
+}
+
 /** パス権（変則ルール）の残りの文言。対局が始まる前は、設定した初めの回数を出す。無効なら null。 */
 function usePassRightsText(owner: Player): string | null {
     const { passRightsSettings } = useMatchSettings();
@@ -132,6 +148,7 @@ export function PlayPlayerBar({
     const phase = play?.phase ?? "setup";
     const { text: timeText, urgent } = usePlayerTime(owner);
     const passText = usePassRightsText(owner);
+    const choosingPromotion = useIsChoosingPromotion() && position === "bottom";
 
     const engine = engineOptions?.find((option) => option.id === setting.engineId);
     const levelText =
@@ -158,31 +175,38 @@ export function PlayPlayerBar({
                 className,
             )}
         >
-            <PlayerIcon side={owner} isAI={isAI} size="bar" enableZoom={enableIconZoom} />
-            <span className="min-w-0 truncate text-sm font-semibold text-wafuu-sumi">
-                {bothHumans ? sideLabel : (play?.playerNames[owner] ?? sideLabel)}
-            </span>
-            {!bothHumans && (
-                // 盤の横の操作で帯が狭くなるので、画面全体でなく帯の幅で先後と強さを省く。
-                // パス権も書く対局では、名前と時間に幅を残す。
-                <span
-                    className={cn(
-                        "hidden shrink-0 text-xs text-wafuu-sumi-light",
-                        passText
-                            ? "@[28rem]/player-bar:inline"
-                            : showReading
-                              ? "@[22rem]/player-bar:inline"
-                              : "@[17.5rem]/player-bar:inline",
+            {choosingPromotion ? (
+                // 帯の高さは変えず、上下の余白へはみ出させる。
+                <PlayPromotionPicker className="-my-2 md:-my-1" />
+            ) : (
+                <>
+                    <PlayerIcon side={owner} isAI={isAI} size="bar" enableZoom={enableIconZoom} />
+                    <span className="min-w-0 truncate text-sm font-semibold text-wafuu-sumi">
+                        {bothHumans ? sideLabel : (play?.playerNames[owner] ?? sideLabel)}
+                    </span>
+                    {!bothHumans && (
+                        // 盤の横の操作で帯が狭くなるので、画面全体でなく帯の幅で先後と強さを省く。
+                        // パス権も書く対局では、名前と時間に幅を残す。
+                        <span
+                            className={cn(
+                                "hidden shrink-0 text-xs text-wafuu-sumi-light",
+                                passText
+                                    ? "@[28rem]/player-bar:inline"
+                                    : showReading
+                                      ? "@[22rem]/player-bar:inline"
+                                      : "@[17.5rem]/player-bar:inline",
+                            )}
+                        >
+                            {sideLabel}
+                            {levelText ? ` ・ ${levelText}` : ""}
+                        </span>
                     )}
-                >
-                    {sideLabel}
-                    {levelText ? ` ・ ${levelText}` : ""}
-                </span>
-            )}
-            {showReading && (
-                <span className="ml-auto flex min-w-0 justify-end has-[button]:min-w-9">
-                    <PlayBarReading owner={owner} fitPlayerBar />
-                </span>
+                    {showReading && (
+                        <span className="ml-auto flex min-w-0 justify-end has-[button]:min-w-9">
+                            <PlayBarReading owner={owner} fitPlayerBar />
+                        </span>
+                    )}
+                </>
             )}
             <span
                 className={cn(
@@ -191,12 +215,8 @@ export function PlayPlayerBar({
                     passText
                         ? "grid min-w-min shrink-[3] grid-cols-[minmax(0,1fr)_auto]"
                         : "shrink-0",
-                    !showReading && "ml-auto",
-                    urgent
-                        ? "font-semibold text-wafuu-shu"
-                        : isTurn
-                          ? "font-semibold text-wafuu-sumi"
-                          : "text-wafuu-sumi-light",
+                    (choosingPromotion || !showReading) && "ml-auto",
+                    isTurn ? "font-semibold text-wafuu-sumi" : "text-wafuu-sumi-light",
                 )}
             >
                 {passText && (
@@ -204,7 +224,7 @@ export function PlayPlayerBar({
                         {passText} ・{" "}
                     </span>
                 )}
-                {timeText}
+                <PlayTimeText text={timeText} urgent={urgent} />
             </span>
         </div>
     );
@@ -261,7 +281,7 @@ export function PlayMyStatus({
         <span
             className={cn(
                 "flex min-w-0 shrink-0 items-center gap-1.5 whitespace-nowrap text-sm font-semibold tabular-nums",
-                urgent ? "text-wafuu-shu" : "text-wafuu-sumi",
+                "text-wafuu-sumi",
                 className,
             )}
         >
@@ -275,7 +295,7 @@ export function PlayMyStatus({
             )}
             {passText}
             {passText && showTime ? " ・ " : ""}
-            {showTime ? timeText : ""}
+            {showTime && <PlayTimeText text={timeText} urgent={urgent} />}
             {/* 盤の下が AI（AI 同士・盤を反転したとき）なら、盤の上の帯と同じく、その AI の読みを添える。 */}
             {showReading && <PlayBarReading owner={owner} />}
         </span>

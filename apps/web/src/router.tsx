@@ -71,6 +71,19 @@ interface GamesRouteLoaderData {
     needsAuth: boolean;
     games: GameRecordSummary[];
     nextCursor: string | null;
+    /** アカウントの棋譜を取得できず、端末の対局だけを出すか */
+    accountFailed?: boolean;
+}
+
+/** アカウントの棋譜を取得できなくても、端末に対局があれば一覧を出す。 */
+async function loadGamesPage(): Promise<GamesRouteLoaderData> {
+    try {
+        return await fetchGamesLoaderData();
+    } catch (error) {
+        const { listLocalGames } = await import("./lib/localGames");
+        if (listLocalGames().length === 0) throw error;
+        return { needsAuth: false, games: [], nextCursor: null, accountFailed: true };
+    }
 }
 
 async function fetchGamesLoaderData(): Promise<GamesRouteLoaderData> {
@@ -103,13 +116,19 @@ const gamesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/games",
     component: lazyRouteComponent(() => import("./pages/games/GamesPage")),
-    loader: fetchGamesLoaderData,
+    loader: loadGamesPage,
     pendingComponent: () => (
         <PageLoading
             items={[{ label: t("seo.siteName"), to: "/" }, { label: t("seo.record.games.label") }]}
             heading={t("seo.record.games.label")}
         />
     ),
+});
+
+const localGameRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/games/local/$localId",
+    component: lazyRouteComponent(() => import("./pages/games/LocalGamePage")),
 });
 
 // UUID 形式 = auth 必須の `/api/games/<id>` (online_room / local_app / import)。
@@ -504,6 +523,7 @@ const routeTree = rootRoute.addChildren([
     privacyRoute,
     dogSoundsRoute,
     gamesRoute,
+    localGameRoute,
     gameDetailRoute,
     gameReviewRoute,
     publicGamesRoute,

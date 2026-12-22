@@ -3,6 +3,7 @@ import type { EngineInfoEvent } from "@shogi/engine-client";
 import type { ReactNode } from "react";
 import { createContext, useContext } from "react";
 import type { SoundVoice } from "../../hooks/useShogiSound";
+import type { PlayRecord } from "../../record/playRecord";
 import type { PlayHintSearchStatus } from "./hooks/usePlayHintSearch";
 
 /**
@@ -53,6 +54,12 @@ export interface PlayScreenConfig {
     /** 「対局をやめる」の確認を開いている間は、評価関数のダウンロードの確認を出さずに待たせる */
     quitConfirmOpen: boolean;
     setQuitConfirmOpen: (open: boolean) => void;
+    /** この対局が端末に残っているか（やめても・離れても、あとから続きを指せるか） */
+    saved: boolean;
+    /** 続きから指せる、指しかけの対局。無ければ null */
+    resumable: PlayRecord | null;
+    /** 指しかけの対局を読み込んで、続きから始める */
+    resumeSaved: () => void;
     /** 終局後に、同じ設定・同じ開始局面ですぐもう一局始める */
     rematch: () => void;
     /** いまの棋譜（指し手が無ければ局面）を研究ノートにする。できないときは null */

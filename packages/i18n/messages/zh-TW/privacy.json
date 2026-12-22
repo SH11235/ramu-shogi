@@ -1,5 +1,5 @@
 {
-    "policy.updatedDate": "最後更新日期：2026年12月10日",
+    "policy.updatedDate": "最後更新日期：2026年12月23日",
     "policy.introductionHeading": "1. 前言",
     "policy.introduction": "Ramu Shogi（https://ramu-shogi.sh11235.com/，以下簡稱「本服務」）是提供將棋對局與棋譜管理的網路服務。本政策說明本服務所取得的資訊及其處理方式。",
     "policy.informationHeading": "2. 取得的資訊",
@@ -42,7 +42,7 @@
     "policy.excludedData": "不會傳送棋譜與局面內容、研究筆記正文，以及電子郵件地址、顯示名稱等帳號資訊。IP 位址與瀏覽器的詳細資訊不會保留於統計紀錄中。隨機編號不會與帳號建立關聯。",
     "policy.storageHeading": "8. Cookie 與裝置內儲存",
     "policy.sessionCookie": "為維持驗證工作階段，本服務會使用 Cookie。您可透過瀏覽器設定停用 Cookie，但停用後將無法使用登入功能。",
-    "policy.localStorage": "設定與研究筆記等資料也會儲存在裝置內。登入期間，會將對應的設定與筆記同步至伺服器。登出後裝置內的資料仍會保留，若使用共用裝置，請使用瀏覽器的網站資料刪除功能。僅儲存在裝置內的未同步資料也會一併刪除。",
+    "policy.localStorage": "設定與研究筆記等資料也會儲存在裝置內。在對局頁面進行的對局（例如與 AI 的對局）僅儲存在裝置內，最多保留最近50局，不會傳送至伺服器。登入期間，會將對應的設定與筆記同步至伺服器。登出後裝置內的資料仍會保留，若使用共用裝置，請使用瀏覽器的網站資料刪除功能。僅儲存在裝置內的未同步資料也會一併刪除。",
     "policy.usageStorage": "用於統計使用狀況的編號也會儲存在裝置內（不使用 Cookie）。刪除網站資料後，系統將會重新產生新的編號。",
     "policy.contactHeading": "9. 聯絡我們",
     "policy.changesHeading": "10. 政策變更",

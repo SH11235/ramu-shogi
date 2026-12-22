@@ -7,6 +7,7 @@ import { alertDialog, confirmDialog, dismissDialog } from "./components/AppDialo
 import { HeaderNav } from "./components/HeaderNav";
 import { PageHeader } from "./components/PageHeader";
 import { useAccountNnue } from "./hooks/useAccountNnue";
+import { usePlaySaves } from "./hooks/usePlaySaves";
 import { clearPlayHandoff, readPlayHandoff } from "./lib/playHandoff";
 import { createWebEngineOptions, createWebWasmEngineClient } from "./platform/wasm-engine-client";
 
@@ -35,21 +36,24 @@ function App() {
     useEffect(() => {
         clearPlayHandoff();
     }, []);
-    // 対局中（一時停止を含む）にページを離れると、その対局は残らない。離れる前に確かめる
-    // （ヘッダーのリンクの押し間違いで一局を失わないようにする）。
+    // 対局中（一時停止を含む）にページを離れる前に確かめる（ヘッダーのリンクの押し間違いで対局を
+    // 止めないようにする）。端末に残せていれば、再読み込みでは確かめない（続きから指せる）。
     const [isInMatch, setIsInMatch] = useState(false);
+    const { saves, onLeaveMatch, onStudyCreated } = usePlaySaves();
     useBlocker({
         shouldBlockFn: async () =>
             isInMatch &&
             !(await confirmDialog({
                 title: t("app.play.leaveTitle"),
-                description: t("app.play.leaveDescription"),
+                description: t(
+                    saves.saved ? "app.play.leaveSavedDescription" : "app.play.leaveDescription",
+                ),
                 actionLabel: t("app.play.leaveButton"),
                 cancelLabel: t("app.play.returnButton"),
                 primary: "cancel",
                 key: LEAVE_MATCH_DIALOG_KEY,
             })),
-        enableBeforeUnload: () => isInMatch,
+        enableBeforeUnload: () => isInMatch && !saves.saved,
     });
     useEffect(() => {
         if (isInMatch) return () => dismissDialog(LEAVE_MATCH_DIALOG_KEY);
@@ -83,9 +87,11 @@ function App() {
                     initialReview={initialReview}
                     // 対局専用の画面。棋譜を調べる・検討するのは研究ノートで行う。
                     screen="play"
-                    onPlayPhaseChange={(phase) =>
-                        setIsInMatch(phase === "playing" || phase === "paused")
-                    }
+                    onPlayPhaseChange={(phase) => {
+                        setIsInMatch(phase === "playing" || phase === "paused");
+                        if (phase === "setup") onLeaveMatch();
+                    }}
+                    playSaves={saves}
                     // はじめての人は「自分（先手）対 AI」から始める（保存済みの設定があればそれを使う）。
                     defaultSides={{
                         sente: { role: "human" },
@@ -124,6 +130,7 @@ function App() {
                                 const created = await createStudyFromKifuTree(tree, info);
                                 // 指した対局の振り返りは、終局の局面から見始める。
                                 await openStudyAtLastMove(created.studyId);
+                                onStudyCreated(created.studyId);
                                 return created;
                             })
                             .then(({ studyId }) =>

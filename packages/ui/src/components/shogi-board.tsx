@@ -4,6 +4,7 @@ import { t } from "@shogi/i18n";
 import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
 import { type BoardPattern, useBoardPatternContext } from "./board-appearance";
+import { PromotionButtons } from "./promotion-choice";
 import { ShogiBoardArrows, type ShogiBoardMark } from "./shogi-board-arrows";
 import type { MoveDisplayNotation } from "./shogi-match/moveDisplayNotation";
 import type { SquareNotation } from "./shogi-match/types";
@@ -478,12 +479,19 @@ export function ShogiBoard({
                                             )}
                                         </span>
                                     )}
+                                    {isPromotionSquare && !onPromotionChoice && (
+                                        <span
+                                            aria-hidden
+                                            data-promotion-target
+                                            className="pointer-events-none absolute inset-0 z-10 border-[3px] border-dashed border-shogi-selected-ring"
+                                        />
+                                    )}
                                     {isPromotionSquare && onPromotionChoice && (
                                         <div
                                             // 行き先のマスの外（盤の内側へ寄せた上か下）に、マス 3 つ分の幅で左右に
                                             // 並べる。行き先の駒を隠さず、指で押し分けられる大きさにする。
                                             className={cn(
-                                                "absolute z-20 flex h-[150%] w-[300%] gap-1.5 p-1",
+                                                "@container/promotion absolute z-20 flex h-[150%] w-[300%] p-0.5",
                                                 columnIndex === 0
                                                     ? "left-0"
                                                     : columnIndex === 8
@@ -495,48 +503,20 @@ export function ShogiBoard({
                                             aria-label={t("match.board.promotionDialogLabel")}
                                             aria-live="assertive"
                                         >
-                                            <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    onPromotionChoice(true);
+                                            <PromotionButtons
+                                                piece={
+                                                    grid
+                                                        .flat()
+                                                        .find(({ id }) => id === selectedSquare)
+                                                        ?.piece ?? null
+                                                }
+                                                flipBoard={flipBoard}
+                                                onChoose={(promote, byKey) => {
+                                                    if (byKey) focusSquare(cell.id);
+                                                    onPromotionChoice(promote);
                                                 }}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === "Enter" || e.key === " ") {
-                                                        e.preventDefault();
-                                                        e.stopPropagation();
-                                                        focusSquare(cell.id);
-                                                        onPromotionChoice(true);
-                                                    } else {
-                                                        cancelOnEscape(e);
-                                                    }
-                                                }}
-                                                aria-label={t("match.board.promoteButton")}
-                                                className="flex-1 rounded-md border-2 border-wafuu-sumi bg-wafuu-kin text-[15px] font-bold text-wafuu-sumi shadow-md transition-transform hover:scale-105 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                                            >
-                                                {t("match.board.promoteShortButton")}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    onPromotionChoice(false);
-                                                }}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === "Enter" || e.key === " ") {
-                                                        e.preventDefault();
-                                                        e.stopPropagation();
-                                                        focusSquare(cell.id);
-                                                        onPromotionChoice(false);
-                                                    } else {
-                                                        cancelOnEscape(e);
-                                                    }
-                                                }}
-                                                aria-label={t("match.board.declinePromotionButton")}
-                                                className="flex-1 rounded-md border-2 border-wafuu-sumi bg-background text-[15px] font-bold text-wafuu-sumi shadow-md transition-transform hover:scale-105 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                                            >
-                                                {t("match.board.declinePromotionShortButton")}
-                                            </button>
+                                                onKeyDown={cancelOnEscape}
+                                            />
                                         </div>
                                     )}
                                 </div>

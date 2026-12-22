@@ -43,5 +43,17 @@
     "result.unknownDate": "未知",
     "detail.startedAt": "开始：{date}",
     "detail.finishedAt": "结束：{date}",
-    "list.visibleCount": "{count, plural, other {当前显示 # 局}}"
+    "list.visibleCount": "{count, plural, other {当前显示 # 局}}",
+    "local.heading": "此设备上的对局",
+    "local.limitNote": "仅保留在此设备上，最多保留最近{count}局。",
+    "local.accountHeading": "账号中的棋谱",
+    "local.unfinishedLabel": "未下完・至{count, plural, other {第#手}}",
+    "local.inPlayLabel": "正在其他标签页中对局",
+    "local.moveCount": "共{count, plural, other {#手}}",
+    "local.deleteButtonLabel": "删除{title}（{date}）",
+    "local.deleteTitle": "要删除这局对局吗？",
+    "local.deleteDescription": "将从此设备中删除{title}（{date}）。此操作无法撤销。",
+    "local.boardLabel": "最后的局面",
+    "local.notFoundHeading": "此设备上没有这局对局",
+    "result.declarationLabel": "入玉宣言"
 }

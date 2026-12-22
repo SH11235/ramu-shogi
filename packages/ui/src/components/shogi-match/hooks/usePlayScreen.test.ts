@@ -6,8 +6,14 @@ import {
 } from "@shogi/app-core";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import type { PlayRecord } from "../../../record/playRecord";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
 import { usePlayScreen } from "./usePlayScreen";
+
+vi.mock("../../../record/playRecord", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../../record/playRecord")>()),
+    playRecordTree: async () => ({}),
+}));
 
 function deferred() {
     let resolve: () => void = () => {};
@@ -213,5 +219,90 @@ describe("usePlayScreen の開始ボタンの待ちの理由", () => {
             await reset.promise;
         });
         expect(hook.result.current?.busy).toBe(false);
+    });
+});
+
+describe("usePlayScreen の対局の記録", () => {
+    const time = { mainMs: 0, byoyomiMs: 0, incrementMs: 0, enabled: false };
+    const nnue = { presetKey: null, nnueId: null };
+    const saved: PlayRecord = {
+        id: "saved-game",
+        startedAt: 1,
+        startSfen: "startpos",
+        moves: [],
+        startPly: 0,
+        sides: { sente: { role: "human" }, gote: { role: "engine", engineId: "wasm" } },
+        players: { sente: "あなた", gote: "簡易AI" },
+        nnue: { sente: nnue, gote: nnue },
+        timeSettings: { sente: time, gote: time },
+        searchLimits: { sente: { kind: "clock" }, gote: { kind: "clock" } },
+        engineThreads: { sente: 0, gote: 0 },
+        clocks: { sente: time, gote: time },
+        hintCount: 0,
+        result: null,
+    };
+    const recorderOf = (records: boolean) => {
+        const onChange = vi.fn<(record: PlayRecord) => void>();
+        const recorder = {
+            saves: {
+                saved: true,
+                resumable: saved,
+                onChange,
+                onDiscard: vi.fn(),
+                onResume: async () => saved,
+                onResumeFailed: vi.fn(),
+            },
+            records,
+            searchLimits: saved.searchLimits,
+            engineThreads: saved.engineThreads,
+            clocksRef: { current: { sente: time, gote: time } },
+            restoreClocks: vi.fn(),
+            applySettings: vi.fn(),
+            importTree: vi.fn(),
+        } as unknown as PlayScreenOptions["recorder"];
+        return { onChange, recorder };
+    };
+    const playing: Partial<PlayScreenOptions> = {
+        isMatchRunning: true,
+        playPhase: "playing",
+        moves: ["7g7f"],
+    };
+
+    it("取り消した新規対局の後に続きから指しても、元の対局として記録する", async () => {
+        const { onChange, recorder } = recorderOf(true);
+        const { hook, options } = renderPlayScreen({
+            recorder,
+            timeSettings: saved.timeSettings,
+        });
+        await act(async () => hook.result.current?.startMatch());
+
+        await act(async () => hook.result.current?.resumeSaved());
+        await act(async () => hook.rerender({ ...options, isPaused: true, playPhase: "paused" }));
+        await act(async () => hook.rerender({ ...options, ...playing }));
+        await act(async () => hook.rerender({ ...options, ...playing, moves: ["7g7f", "3c3d"] }));
+
+        expect(onChange).toHaveBeenCalled();
+        expect(new Set(onChange.mock.calls.map(([record]) => record.id))).toEqual(
+            new Set(["saved-game"]),
+        );
+    });
+
+    it("記録しない設定で始めた対局は、途中で設定が変わっても記録しない", async () => {
+        const { onChange, recorder } = recorderOf(false);
+        const { hook, options } = renderPlayScreen({
+            recorder,
+            timeSettings: saved.timeSettings,
+            resumeAutoPlay: vi.fn(() => new Promise<void>(() => {})),
+        });
+        act(() => void hook.result.current?.startMatch());
+        await act(async () => hook.rerender({ ...options, ...playing }));
+        await act(async () =>
+            hook.rerender({
+                ...options,
+                ...playing,
+                recorder: { ...recorder, records: true } as PlayScreenOptions["recorder"],
+            }),
+        );
+        expect(onChange).not.toHaveBeenCalled();
     });
 });

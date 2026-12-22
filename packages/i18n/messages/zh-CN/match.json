@@ -735,5 +735,9 @@
     "searchInfo.timeValue": "时间 {value}",
     "hint.depthCompact": "深度{value}",
     "result.turningPointLabel": "转折点",
-    "result.openTurningPointButton": "打开转折点第{ply, plural, other {#手}} {move}。评估值从 {before} 变为 {after}"
+    "result.openTurningPointButton": "打开转折点第{ply, plural, other {#手}} {move}。评估值从 {before} 变为 {after}",
+    "savedMatch.resumeLabel": "未下完的对局・至{count, plural, other {第#手}}",
+    "savedMatch.resumeButton": "继续对局",
+    "savedMatch.resumeError": "无法继续这局对局。请确认是否已在其他标签页中打开。",
+    "playControls.quitSavedDescription": "到目前为止的棋谱会保留在此设备上，之后可以继续对局。将返回设置画面。"
 }

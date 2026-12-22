@@ -80,6 +80,24 @@ function playPassSound(ctx: AudioContext): void {
     registerScheduledSound(when, ctx.currentTime, () => osc.stop());
 }
 
+// 秒読みの知らせ。着手音の予約（取り消し・間隔）には混ぜず、その場で鳴らす。
+function playCountdownTone(ctx: AudioContext, cue: "notice" | "final"): void {
+    const now = ctx.currentTime;
+    const durationSec = cue === "notice" ? 0.45 : 0.12;
+    const osc = ctx.createOscillator();
+    osc.type = "sine";
+    osc.frequency.value = cue === "notice" ? 660 : 880;
+    const gain = ctx.createGain();
+    // 立ち上がりを数 ms かけ、鳴り始めの雑音を出さない。
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.18, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + durationSec);
+}
+
 // ─── AudioContext の遅延初期化 ────────────────────────────────────────────────
 
 let sharedCtx: AudioContext | null = null;
@@ -167,6 +185,7 @@ const END_SOUND_DELAY_SEC = 0.32;
 export function useShogiSound({ dogSoundBaseUrl }: UseShogiSoundOptions = {}): {
     playSound: (type: ShogiSoundType, detail?: MoveSoundDetail) => void;
     playEndSound: (voice: SoundVoice) => void;
+    playCountdown: (cue: "notice" | "final") => void;
 } {
     useEffect(installAudioUnlock, []);
     useEffect(() => {
@@ -177,18 +196,23 @@ export function useShogiSound({ dogSoundBaseUrl }: UseShogiSoundOptions = {}): {
         const ctx = getAudioContext();
         if (!ctx) return;
 
+        const dogMove = type !== "pass" && detail?.voice === "dog" ? detail : null;
+        // 先読みを待っている間に鳴らす手も「読み込み中」にして、駒音と混ざらないようにする。
+        // resume を待ってから読み始めると、待つ間に画面を離れても取得が始まってしまう。
+        if (dogMove && dogSoundBaseUrl) preloadDogSounds(dogSoundBaseUrl);
+
         resumeIfSuspended(ctx).then(
             () => {
                 try {
-                    if (type !== "pass" && detail?.voice === "dog" && dogSoundBaseUrl) {
+                    if (dogMove && dogSoundBaseUrl) {
                         const result = playDogSound(
                             ctx,
                             dogSoundBaseUrl,
-                            detail.scene,
-                            detail.cpuLosing ?? false,
+                            dogMove.scene,
+                            dogMove.cpuLosing ?? false,
                         );
                         if (result === "played") return;
-                        if (result === "loading" && !detail.fallbackWhileLoading) return;
+                        if (result === "loading" && !dogMove.fallbackWhileLoading) return;
                     }
                     switch (type) {
                         case "move_self":
@@ -232,5 +256,16 @@ export function useShogiSound({ dogSoundBaseUrl }: UseShogiSoundOptions = {}): {
         );
     }
 
-    return { playSound, playEndSound };
+    function playCountdown(cue: "notice" | "final"): void {
+        const ctx = getAudioContext();
+        // 止まっているあいだの分を、戻ったときにまとめて鳴らさない。
+        if (ctx?.state !== "running") return;
+        try {
+            playCountdownTone(ctx, cue);
+        } catch {
+            // AudioContext が使えない環境では無視
+        }
+    }
+
+    return { playSound, playEndSound, playCountdown };
 }

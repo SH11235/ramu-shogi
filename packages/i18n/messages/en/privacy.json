@@ -1,5 +1,5 @@
 {
-    "policy.updatedDate": "Last updated: December 10, 2026",
+    "policy.updatedDate": "Last updated: December 23, 2026",
     "policy.introductionHeading": "1. Introduction",
     "policy.introduction": "Ramu Shogi (https://ramu-shogi.sh11235.com/, hereafter \"the Service\") is a web service for playing shogi and managing game records. This policy explains what information the Service collects and how it is handled.",
     "policy.informationHeading": "2. Data Collected",
@@ -42,7 +42,7 @@
     "policy.excludedData": "We do not send game records, positions, study note contents, or account details such as email addresses or display names. IP addresses and detailed browser information are not kept in aggregated logs. The device identifier is not linked to your account.",
     "policy.storageHeading": "8. Cookies and Local Storage",
     "policy.sessionCookie": "Cookies are used to maintain authentication sessions. You can disable cookies in your browser settings, but sign-in functionality will no longer be available.",
-    "policy.localStorage": "Settings, study notes, and other data are also stored locally on your device. While signed in, supported settings and notes are synced to the server. Local data remains on the device after signing out, so on shared devices, use the site data deletion feature in your browser. Unsynced data stored only on the device will also be deleted.",
+    "policy.localStorage": "Settings, study notes, and other data are also stored locally on your device. Games you play on the Play page, such as games against the AI, are stored only on your device, up to the 50 most recent, and are not sent to the server. While signed in, supported settings and notes are synced to the server. Local data remains on the device after signing out, so on shared devices, use the site data deletion feature in your browser. Unsynced data stored only on the device will also be deleted.",
     "policy.usageStorage": "The ID used for usage statistics is also stored locally on your device (cookies are not used). Clearing site data generates a new ID.",
     "policy.contactHeading": "9. Contact",
     "policy.changesHeading": "10. Policy Changes",
