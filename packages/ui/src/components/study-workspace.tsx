@@ -378,11 +378,15 @@ function lastMoveOf(usiMove: string | null): LastMove | undefined {
 const CURRENT_MOVE_BUTTON = 'button[aria-current="true"], button[aria-current="step"]';
 const ACTIVE_READ_MODE_BUTTON = '[data-study-read-mode] button[aria-pressed="true"]:not(:disabled)';
 
-/** 開いているダイアログがあればその中の、無ければ画面の、いま使える最初の要素にフォーカスを移す。 */
-function focusVisible(selector: string): boolean {
+/** フォーカスを置ける範囲。開いているダイアログがあればその中、無ければ画面全体。 */
+function focusScope(): Element | Document {
     const dialogs = document.querySelectorAll('[role="dialog"][data-state="open"]');
-    const scope = dialogs[dialogs.length - 1] ?? document;
-    for (const element of scope.querySelectorAll<HTMLElement>(selector)) {
+    return dialogs[dialogs.length - 1] ?? document;
+}
+
+/** いま使える最初の要素にフォーカスを移す。 */
+function focusVisible(selector: string): boolean {
+    for (const element of focusScope().querySelectorAll<HTMLElement>(selector)) {
         if (element.closest('[inert], [aria-hidden="true"]')) continue;
         element.focus({ preventScroll: true });
         if (document.activeElement === element) return true;
@@ -942,7 +946,7 @@ function StudyWorkspaceContent({
         setPvSession(null);
         if (!losesFocus || !opener) return;
         setTimeout(() => {
-            if (opener.button.isConnected && !opener.button.matches(":disabled")) {
+            if (focusScope().contains(opener.button) && !opener.button.matches(":disabled")) {
                 opener.button.focus({ preventScroll: true });
                 return;
             }
@@ -1500,11 +1504,12 @@ function StudyWorkspaceContent({
         startDeep(true);
     });
     useEffect(() => {
-        if (restartNodeId !== null) {
+        // 読みを休んでいる間に設定を変えたら、読みへ戻るときに読み直す。
+        if (restartNodeId !== null && !readingPaused) {
             setRestartNodeId(null);
             onRestartReading(restartNodeId);
         }
-    }, [restartNodeId]);
+    }, [restartNodeId, readingPaused]);
     const analysisEngineId = analysis.form.engineId;
     const previousEngineIdRef = useRef(analysisEngineId);
     useEffect(() => {

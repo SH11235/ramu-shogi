@@ -1848,6 +1848,53 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         );
     });
 
+    it("読み終えた局面の読み筋の間に候補手の数を変えたら、戻ったときに新しい数で読み直す", async () => {
+        useReadingTimers();
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        const { doc: base, ids } = createTestStudy([cp(30)]);
+        const doc = applyStudyOps(base, [
+            {
+                type: "setSource",
+                nodeId: ids[0],
+                value: { kind: "csa", score: null, pv: ["7g7f", "3c3d"], elapsedMs: null },
+            },
+        ]);
+        const start = vi.fn();
+        const reading = createAnalysis({
+            mode: "deep",
+            live: { nodeId: ids[0], depth: 12, startedAt: Date.now(), preview: null },
+        });
+        const { rerender } = render(
+            <ReadingSettingsHarness doc={doc} reading={reading} start={start} />,
+        );
+        await runReadingDecision();
+        rerender(
+            <ReadingSettingsHarness
+                doc={doc}
+                reading={{ ...reading, mode: null, live: null }}
+                start={start}
+            />,
+        );
+        await runReadingDecision();
+        fireEvent.click(screen.getByRole("button", { name: "取り込んだ読み筋を見る" }));
+        fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
+        const settings = screen.getByRole("dialog", { name: "解析の設定" });
+        fireEvent.click(
+            within(screen.getByRole("group", { name: "候補手の数" })).getByRole("button", {
+                name: "5",
+            }),
+        );
+        fireEvent.keyDown(settings, { key: "Escape" });
+        await runReadingDecision();
+        expect(start).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "本譜に戻る" }));
+        await runReadingDecision();
+        expect(start).toHaveBeenLastCalledWith(
+            ids[0],
+            expect.objectContaining({ settings: expect.objectContaining({ deepMultiPv: 5 }) }),
+        );
+    });
+
     it("自動で読む間に解析エンジンが変わって読みが止まったら、読み終えたことにせず読み直す", async () => {
         useReadingTimers();
         localStorage.setItem("shogi:studyReadMode", '"read"');
@@ -2944,6 +2991,29 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         expect(within(tree).queryByRole("status", { name: "読み筋" })).toBeNull();
         expect(screen.getByRole("dialog", { name: "変化の木" })).toBe(tree);
         await waitFor(() => expect(document.activeElement).toBe(button));
+    });
+
+    it("画面で開いた読み筋を木の中で終えたら、フォーカスを木の外へ移さない", async () => {
+        const { doc, ids } = createTestStudy([cp(120)]);
+        render(
+            <Harness
+                initialDoc={applyStudyOps(doc, [
+                    putScoreOp(ids[0], cp(120), { depth: 16, pv: ["2g2f", "8c8d"] }),
+                ])}
+            />,
+        );
+        const opener = screen.getByRole("button", { name: "候補 1 の読み筋を盤で見る" });
+        opener.focus();
+        fireEvent.click(opener);
+        fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
+        const tree = screen.getByRole("dialog", { name: "変化の木" });
+        const back = within(tree).getByRole("button", { name: "本譜に戻る" });
+        back.focus();
+        fireEvent.click(back);
+        await waitFor(() =>
+            expect(document.activeElement?.closest("[data-study-read-mode]")).not.toBeNull(),
+        );
+        expect(tree.contains(document.activeElement)).toBe(true);
     });
 
     it("木の「この局面を盤で開く」は読み筋を保ち、いまの手を木で選び直すと読み筋を終える", () => {
