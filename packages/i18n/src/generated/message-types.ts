@@ -2067,11 +2067,12 @@ export interface MessageArgs {
     "match.result.mateLabel": undefined;
     "match.result.mateStamp": undefined;
     "match.result.moveCount": { "count": number };
-    "match.result.nextGameButton": undefined;
     "match.result.openInStudyButton": undefined;
+    "match.result.openTurningPointButton": { "after": string | number; "before": string | number; "move": string | number; "ply": number };
     "match.result.perpetualCheckBy": { "name": string | number };
     "match.result.perpetualCheckLabel": undefined;
     "match.result.playAgainButton": undefined;
+    "match.result.reopenButton": undefined;
     "match.result.repetitionLabel": undefined;
     "match.result.repetitionStamp": undefined;
     "match.result.resignationBy": { "name": string | number };
@@ -2086,6 +2087,7 @@ export interface MessageArgs {
     "match.result.timeoutBy": { "name": string | number };
     "match.result.timeoutLabel": undefined;
     "match.result.timeoutStamp": undefined;
+    "match.result.turningPointLabel": undefined;
     "match.result.winLabel": undefined;
     "match.result.yourLossLabel": undefined;
     "match.result.yourWinLabel": undefined;

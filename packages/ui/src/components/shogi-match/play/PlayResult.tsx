@@ -12,7 +12,8 @@ import { Button } from "../../button";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { KifuCopyButtons } from "./PlayKifuCopy";
-import { PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON } from "./playStyles";
+import { PlayTurningPoint } from "./PlayTurningPoint";
+import { PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON, PLAY_TEXT_BUTTON } from "./playStyles";
 
 /**
  * 結果の見出し。人が片方だけなら「あなたの勝ち／負け」、それ以外は「先手の勝ち」など。
@@ -101,18 +102,10 @@ export function useReasonText(result: GameResult, { omitSide = false } = {}): st
     }
 }
 
-/** 見出しの色は勝敗でなく、勝った側の色（先手 = 朱、後手 = 藍）。 */
-export const winnerColorClass = (result: GameResult): string =>
-    result.winner === "sente"
-        ? "text-wafuu-shu"
-        : result.winner === "gote"
-          ? "text-wafuu-ai"
-          : "text-wafuu-sumi";
-
 interface PlayResultCardProps {
     /** スマホ向けに詰める（見出しと操作を小さくまとめる） */
     compact?: boolean;
-    /** スマホで盤と棋譜送りを一画面に収めるため、操作を二つに絞る。 */
+    /** スマホで盤と棋譜送りを一画面に収めるため、操作を 1 行に絞る（残りは結果のシートを開き直して出す）。 */
     singleRow?: boolean;
     /** 結果の見出しを出さない（`PlayResultHeadline` を別の場所に置くとき） */
     hideSummary?: boolean;
@@ -133,14 +126,29 @@ export function PlayResultCard({
     if (singleRow) {
         const rowButton = "h-10 min-w-0 whitespace-nowrap px-2 text-sm";
         return (
-            <section className={cn("grid gap-2", play.openStudy && "grid-cols-2", className)}>
+            <section
+                className={cn(
+                    "grid gap-2",
+                    play.openStudy ? "grid-cols-[auto_1fr_auto]" : "grid-cols-[auto_1fr]",
+                    className,
+                )}
+            >
                 <Button
-                    data-usage-action="play.next_game"
+                    data-usage-action="play.reopen_result"
+                    type="button"
+                    variant="outline"
+                    aria-haspopup="dialog"
+                    className={cn(PLAY_OUTLINE_BUTTON, rowButton, "px-3")}
+                    onClick={play.openResultDialog}
+                >
+                    {t("match.result.reopenButton")}
+                </Button>
+                <Button
                     type="button"
                     className={cn("font-semibold", rowButton, PLAY_PRIMARY_BUTTON)}
-                    onClick={play.newGame}
+                    onClick={play.rematch}
                 >
-                    {t("match.result.nextGameButton")}
+                    {t("match.result.playAgainButton")}
                 </Button>
                 {play.openStudy && (
                     <Button
@@ -165,6 +173,7 @@ export function PlayResultCard({
             className={cn("flex flex-col", compact ? "gap-2.5" : "gap-4", className)}
         >
             {!hideSummary && <ResultSummary result={result} compact={compact} />}
+            <PlayTurningPoint className="-my-1.5" />
             {/* 主の操作は終局のダイアログと同じ「もう一局」。並び・言葉もダイアログと揃える。 */}
             <div className={cn("flex gap-2", compact ? "flex-row" : "flex-col")}>
                 <Button
@@ -179,13 +188,18 @@ export function PlayResultCard({
                 >
                     {t("match.result.playAgainButton")}
                 </Button>
-                <div className={cn("grid gap-2", play.openStudy ? "grid-cols-2" : "grid-cols-1")}>
+                <div
+                    className={cn(
+                        "grid gap-2",
+                        play.openStudy ? "grid-cols-[3fr_2fr]" : "grid-cols-1",
+                    )}
+                >
                     {play.openStudy && (
                         <Button
                             data-usage-action="play.open_study"
                             type="button"
                             variant="outline"
-                            className={cn(PLAY_OUTLINE_BUTTON, "min-h-10 px-2")}
+                            className={cn(PLAY_OUTLINE_BUTTON, "min-h-10 px-2 font-semibold")}
                             onClick={() => play.openStudy?.()}
                         >
                             {t("match.result.openInStudyButton")}
@@ -194,8 +208,8 @@ export function PlayResultCard({
                     <Button
                         data-usage-action="play.change_settings"
                         type="button"
-                        variant="outline"
-                        className={cn(PLAY_OUTLINE_BUTTON, "min-h-10 px-2")}
+                        variant="ghost"
+                        className={cn(PLAY_TEXT_BUTTON, "min-h-10 px-2")}
                         onClick={play.newGame}
                     >
                         {t("match.result.editSettingsButton")}
@@ -241,10 +255,7 @@ function ResultHeadlineLine({
                 <h1
                     data-play-heading
                     tabIndex={-1}
-                    className={cn(
-                        "min-w-0 truncate font-display text-xl font-semibold leading-9 outline-none @max-[15rem]:text-lg",
-                        winnerColorClass(result),
-                    )}
+                    className="min-w-0 truncate font-display text-xl font-semibold leading-9 text-wafuu-sumi outline-none @max-[15rem]:text-lg"
                 >
                     <span className="sr-only">{headline.text}</span>
                     <span aria-hidden className="@max-[15rem]:hidden">
@@ -294,9 +305,8 @@ function ResultSummary({
                 data-play-heading
                 tabIndex={-1}
                 className={cn(
-                    "font-display font-semibold outline-none",
+                    "font-display font-semibold text-wafuu-sumi outline-none",
                     compact ? "text-xl" : "text-2xl",
-                    winnerColorClass(result),
                 )}
             >
                 {headline.text}

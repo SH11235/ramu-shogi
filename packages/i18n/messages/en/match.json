@@ -553,11 +553,11 @@
     "result.mateLabel": "Checkmate",
     "result.mateStamp": "Checkmate",
     "result.moveCount": "{count, plural, one {# move} other {# moves}}",
-    "result.nextGameButton": "Next game",
     "result.openInStudyButton": "Open in Study",
     "result.perpetualCheckBy": "Perpetual check by {name}",
     "result.perpetualCheckLabel": "Perpetual check",
     "result.playAgainButton": "Play again",
+    "result.reopenButton": "Result",
     "result.repetitionLabel": "Repetition",
     "result.repetitionStamp": "Repetition",
     "result.resignationBy": "{name} resigned",
@@ -732,5 +732,7 @@
     "searchInfo.evaluationValue": "Eval {value}",
     "skillLevel.levelValue": "Level {value}",
     "searchInfo.timeValue": "Time {value}",
-    "hint.depthCompact": "Depth {value}"
+    "hint.depthCompact": "Depth {value}",
+    "result.turningPointLabel": "Turning point",
+    "result.openTurningPointButton": "Open the turning point, move {ply, plural, one {#} other {#}} {move}. Evaluation {before} to {after}"
 }

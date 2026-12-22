@@ -28,8 +28,9 @@ vi.mock("../contexts/MatchSettingsContext", () => ({
     }),
 }));
 let kifMoves: KifMove[] = [];
+const handlePlySelect = vi.fn();
 vi.mock("../contexts/NavigationContext", () => ({
-    useNavigation: () => ({ handleCopyKif: () => "", kifMoves }),
+    useNavigation: () => ({ handleCopyKif: () => "", kifMoves, handlePlySelect }),
 }));
 
 const CHECKMATE: GameResult = {
@@ -105,6 +106,13 @@ describe("PlayResultDialog", () => {
         renderDialog(RESIGNED_BY_ME);
         expect(screen.queryByText("投了")).toBeNull();
         expect(screen.getByRole("dialog", { name: "あなたの負け" })).toBeTruthy();
+    });
+
+    it("opens at once and focuses the next action when the closed result is reopened", () => {
+        renderDialog(CHECKMATE, { resultReopened: true });
+        expect(screen.queryByText("詰み")).toBeNull();
+        expect(screen.getByRole("dialog", { name: "あなたの勝ち" })).toBeTruthy();
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "もう一局" }));
     });
 
     it("shows the AI's evaluation trend and average reading when the AI moves were recorded", () => {
@@ -194,6 +202,31 @@ describe("PlayResultDialog", () => {
         renderDialog(CHECKMATE, { playerNames: { sente: "簡易AI", gote: "簡易AI" } });
         act(() => vi.advanceTimersByTime(700));
         expect(screen.getByText(/後手が詰み/)).toBeTruthy();
+    });
+
+    it("names the move where the AI's evaluation turned, and opens that position", () => {
+        const engine = { depth: 12, nodes: 1_000_000, nps: 1_200_000 };
+        const move = { kifText: "", usiMove: "7g7f" };
+        kifMoves = [
+            { ...move, ply: 1, displayText: "☗7六歩(77)" },
+            { ...move, ply: 2, displayText: "☖3四歩(33)", engineSearch: { ...engine, scoreCp: 0 } },
+            { ...move, ply: 3, displayText: "☗2二角成(88)" },
+            {
+                ...move,
+                ply: 4,
+                displayText: "☖同　銀(31)",
+                engineSearch: { ...engine, scoreCp: 1500 },
+            },
+        ];
+        const play = renderDialog(CHECKMATE, { startPly: 0 });
+        act(() => vi.advanceTimersByTime(700));
+        fireEvent.click(
+            screen.getByRole("button", {
+                name: "分かれ目の 3手目 ☗2二角成 を開く。評価値 +0 から +1500",
+            }),
+        );
+        expect(play.closeResultDialog).toHaveBeenCalledTimes(1);
+        expect(handlePlySelect).toHaveBeenCalledWith(3);
     });
 
     it("closes the dialog before starting the next game", () => {

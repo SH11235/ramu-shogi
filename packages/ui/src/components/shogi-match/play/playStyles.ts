@@ -15,6 +15,10 @@ export const PLAY_PRIMARY_BUTTON =
 export const PLAY_OUTLINE_BUTTON =
     "min-h-10 border-border bg-background text-wafuu-sumi hover:bg-wafuu-washi-warm hover:text-wafuu-sumi";
 
+/** 枠の無い控えめなボタン（副ボタンと並べる、次に選ばれる操作）。 */
+export const PLAY_TEXT_BUTTON =
+    "min-h-10 bg-transparent text-wafuu-sumi-light shadow-none hover:bg-wafuu-washi-warm hover:text-wafuu-sumi";
+
 /** 画面の見出し（設定・局面編集・終局の結果）。 */
 export const PLAY_HEADING = PAGE_TITLE_CLASS;
 

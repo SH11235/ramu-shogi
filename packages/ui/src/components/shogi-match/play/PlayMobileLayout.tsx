@@ -10,6 +10,7 @@
  * Context の前提: MatchSettings / Analysis / MatchState / Navigation を親で Provider 済み。
  */
 
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
@@ -205,7 +206,13 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                     <div className="flex min-h-10 items-center gap-1">
                         {/* 終局後は、相手の帯の場所に結果を出す（最初に目が行く所）。 */}
                         {phase === "finished" ? (
-                            <PlayResultHeadline className="min-w-0 flex-1 px-1" />
+                            // シートを出している間は隠し、同じ結果を 2 か所に並べない。
+                            <PlayResultHeadline
+                                className={cn(
+                                    "min-w-0 flex-1 px-1",
+                                    play?.resultDialogOpen && "invisible",
+                                )}
+                            />
                         ) : (
                             <PlayPlayerBar position="top" className="min-w-0 flex-1" />
                         )}

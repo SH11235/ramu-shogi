@@ -18,8 +18,9 @@ import { isSelfResignation } from "./PlayEndStamp";
 import { PlayGameReadingSummary } from "./PlayEngineReading";
 import { KifuCopyButtons } from "./PlayKifuCopy";
 import { PlayMatchConditions } from "./PlayMatchConditions";
-import { useReasonText, useResultHeadline, winnerColorClass } from "./PlayResult";
-import { PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON } from "./playStyles";
+import { useReasonText, useResultHeadline } from "./PlayResult";
+import { PlayTurningPoint } from "./PlayTurningPoint";
+import { PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON, PLAY_TEXT_BUTTON } from "./playStyles";
 
 // 判子を見せてから開く。判子は終局の 150ms 後に押され、押す動きに 300ms かかる
 const REVEAL_DELAY_MS = 700;
@@ -30,7 +31,7 @@ const prefersReducedMotion = (): boolean =>
 
 /**
  * ダイアログを開いてよいか。終局から REVEAL_DELAY_MS 待つが、その間に画面を押したら待たせない。
- * 自分の投了（自分で終えたので知らせは要らない）と、動きを減らす設定ではすぐ開く。
+ * 自分の投了（自分で終えたので知らせは要らない）と、閉じた結果を開き直すとき、動きを減らす設定ではすぐ開く。
  */
 function useRevealed(result: GameResult | null, open: boolean, immediate: boolean): boolean {
     const [revealedFor, setRevealedFor] = useState<GameResult | null>(null);
@@ -61,7 +62,10 @@ export function PlayResultDialog({ variant }: PlayResultDialogProps): ReactEleme
     const primaryRef = useRef<HTMLButtonElement>(null);
     const result = play?.gameResult ?? null;
     const immediate =
-        result !== null && (isSelfResignation(result, sides) || prefersReducedMotion());
+        result !== null &&
+        (play?.resultReopened === true ||
+            isSelfResignation(result, sides) ||
+            prefersReducedMotion());
     const revealed = useRevealed(result, play?.resultDialogOpen ?? false, immediate);
     if (!play || !result) return null;
 
@@ -140,12 +144,7 @@ function ResultDialogBody({
         <div className="flex flex-col gap-3">
             <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-col gap-0.5">
-                    <DialogPrimitive.Title
-                        className={cn(
-                            "font-display text-3xl font-semibold leading-tight",
-                            winnerColorClass(result),
-                        )}
-                    >
+                    <DialogPrimitive.Title className="font-display text-3xl font-semibold leading-tight text-wafuu-sumi">
                         {headline.text}
                     </DialogPrimitive.Title>
                     <p className="text-sm font-medium text-wafuu-sumi">
@@ -173,6 +172,7 @@ function ResultDialogBody({
             </div>
             <PlayMatchConditions />
             <PlayGameReadingSummary />
+            <PlayTurningPoint />
             <div className="flex flex-col gap-1.5">
                 <Button
                     ref={primaryRef}
@@ -184,8 +184,8 @@ function ResultDialogBody({
                     {t("match.result.playAgainButton")}
                 </Button>
             </div>
-            {/* PC の右欄と操作の並び・名前を揃える。スマホの下の行は「次の対局」で設定に戻る。 */}
-            <div className={cn("grid gap-2", openStudy ? "grid-cols-2" : "grid-cols-1")}>
+            {/* PC の右欄と操作の並び・名前を揃える。 */}
+            <div className={cn("grid gap-2", openStudy ? "grid-cols-[3fr_2fr]" : "grid-cols-1")}>
                 {openStudy && (
                     <Button
                         data-usage-action="play.open_study"
@@ -193,7 +193,7 @@ function ResultDialogBody({
                         variant="outline"
                         className={cn(
                             PLAY_OUTLINE_BUTTON,
-                            "h-auto min-h-11 whitespace-normal px-2",
+                            "h-auto min-h-11 whitespace-normal px-2 font-semibold",
                         )}
                         onClick={closeThen(openStudy)}
                     >
@@ -203,8 +203,8 @@ function ResultDialogBody({
                 <Button
                     data-usage-action="play.change_settings"
                     type="button"
-                    variant="outline"
-                    className={cn(PLAY_OUTLINE_BUTTON, "h-auto min-h-11 whitespace-normal px-2")}
+                    variant="ghost"
+                    className={cn(PLAY_TEXT_BUTTON, "h-auto min-h-11 whitespace-normal px-2")}
                     onClick={closeThen(play.newGame)}
                 >
                     {t("match.result.editSettingsButton")}
