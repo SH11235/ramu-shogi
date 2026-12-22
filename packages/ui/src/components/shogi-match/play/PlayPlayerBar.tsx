@@ -14,6 +14,7 @@ import { PlayerIcon } from "../components/PlayerIcon";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
+import { COUNTDOWN_SECONDS } from "../hooks/useCountdownSound";
 import { formatSearchLimit } from "../utils/searchLimits";
 import { formatTime } from "../utils/timeFormat";
 import { formatTimeRule } from "../utils/timeSettings";
@@ -35,7 +36,7 @@ function usePlayerTime(owner: Player): { text: string; urgent: boolean } {
         sides[owner].role === "human" &&
         rule.enabled &&
         position.turn === owner &&
-        clock.mainMs + clock.byoyomiMs <= 10_000;
+        clock.mainMs + clock.byoyomiMs <= COUNTDOWN_SECONDS * 1000;
     return { text, urgent };
 }
 
@@ -90,6 +91,20 @@ export function describeTimeRule(
         options,
     );
     return text || t("match.playerBar.perMoveTime", { seconds: 0 });
+}
+
+/** 時間の文言。残りが少なくなったら朱地に白で出す（右端と行の高さは変えない）。 */
+function PlayTimeText({ text, urgent }: { text: string; urgent: boolean }): ReactElement {
+    return (
+        <span
+            className={cn(
+                urgent &&
+                    "-my-1 -mr-1.5 inline-block rounded-md bg-wafuu-shu px-1.5 py-1 text-base font-bold leading-none text-wafuu-shu-fg",
+            )}
+        >
+            {text}
+        </span>
+    );
 }
 
 /** パス権（変則ルール）の残りの文言。対局が始まる前は、設定した初めの回数を出す。無効なら null。 */
@@ -201,11 +216,7 @@ export function PlayPlayerBar({
                         ? "grid min-w-min shrink-[3] grid-cols-[minmax(0,1fr)_auto]"
                         : "shrink-0",
                     (choosingPromotion || !showReading) && "ml-auto",
-                    urgent
-                        ? "font-semibold text-wafuu-shu"
-                        : isTurn
-                          ? "font-semibold text-wafuu-sumi"
-                          : "text-wafuu-sumi-light",
+                    isTurn ? "font-semibold text-wafuu-sumi" : "text-wafuu-sumi-light",
                 )}
             >
                 {passText && (
@@ -213,7 +224,7 @@ export function PlayPlayerBar({
                         {passText} ・{" "}
                     </span>
                 )}
-                {timeText}
+                <PlayTimeText text={timeText} urgent={urgent} />
             </span>
         </div>
     );
@@ -270,7 +281,7 @@ export function PlayMyStatus({
         <span
             className={cn(
                 "flex min-w-0 shrink-0 items-center gap-1.5 whitespace-nowrap text-sm font-semibold tabular-nums",
-                urgent ? "text-wafuu-shu" : "text-wafuu-sumi",
+                "text-wafuu-sumi",
                 className,
             )}
         >
@@ -284,7 +295,7 @@ export function PlayMyStatus({
             )}
             {passText}
             {passText && showTime ? " ・ " : ""}
-            {showTime ? timeText : ""}
+            {showTime && <PlayTimeText text={timeText} urgent={urgent} />}
             {/* 盤の下が AI（AI 同士・盤を反転したとき）なら、盤の上の帯と同じく、その AI の読みを添える。 */}
             {showReading && <PlayBarReading owner={owner} />}
         </span>
