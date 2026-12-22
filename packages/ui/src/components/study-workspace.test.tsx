@@ -584,7 +584,7 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
         });
     };
     const renderRetry = (
-        props: { readOnly?: boolean; onPlayFromPosition?: (position: unknown) => void } = {},
+        props: Partial<Pick<HarnessProps, "readOnly" | "onPlayFromPosition" | "analysis">> = {},
     ) => {
         const { doc, ids } = createTestStudy();
         const onOps = vi.fn();
@@ -656,11 +656,53 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
         renderRetry();
         fireEvent.keyDown(document, { key: "ArrowRight" });
         expect(answer().textContent).toBe("別の局面を開いています");
-        expect(document.querySelector("[data-study-verdict]")).not.toBeNull();
+        // 悪手の判定は出しても、答えになる最善手は見出しと盤の矢印に出さない。
+        expect(document.querySelector("[data-study-verdict]")?.textContent).not.toContain("最善");
+        expect(document.querySelector('[data-arrow="review"]')).toBeNull();
         expect(screen.getByRole("region", { name: "候補手" })).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "問題に戻る" }));
         expect(screen.queryByRole("region", { name: "候補手" })).toBeNull();
         expect(answer().textContent).toContain("後手のよりよい手");
+    });
+
+    it("見出しへフォーカスを移すのは欄を切り替えたときだけで、局面を移っても奪わない", async () => {
+        const heading = () => screen.getByRole("heading", { name: "解き直す" });
+        renderRetry();
+        await waitFor(() => expect(document.activeElement).toBe(heading()));
+
+        const forward = screen.getAllByRole("button", { name: "1 手進む（→）" })[0];
+        forward.focus();
+        const kept = heading();
+        fireEvent.click(forward);
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(heading()).toBe(kept);
+        expect(document.activeElement).toBe(forward);
+
+        fireEvent.click(screen.getByRole("button", { name: "問題に戻る" }));
+        await waitFor(() => expect(document.activeElement).toBe(heading()));
+    });
+
+    it("問題の局面では読みを止め、別の局面へ移ると読み方のとおりに読む", async () => {
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        const cancel = vi.fn(async () => {});
+        const startDeep = vi.fn(async () => {});
+        renderRetry({ analysis: createAnalysis({ mode: null, cancel, startDeep }) });
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(startDeep).not.toHaveBeenCalled();
+        fireEvent.keyDown(document, { key: "ArrowRight" });
+        await waitFor(() => expect(startDeep).toHaveBeenCalledTimes(1));
+        expect(cancel).not.toHaveBeenCalled();
+    });
+
+    it("読んでいる途中で問題を開いたら、その読みを止める", () => {
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        const cancel = vi.fn(async () => {});
+        renderRetry({ analysis: createAnalysis({ mode: "deep", cancel }) });
+        expect(cancel).toHaveBeenCalledTimes(1);
     });
 });
 

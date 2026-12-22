@@ -104,6 +104,17 @@ describe("judgeStudyRetryMove", () => {
         expect(setup().judge("5c5d")).toEqual({ usi: "5c5d", outcome: "good", score: cp(60) });
     });
 
+    it("候補と変化の両方に値があれば、深く読んだほうで判定する", () => {
+        const branch = (depth: number) =>
+            setup([
+                candidate(1, "8c8d", cp(20)),
+                { ...candidate(2, "5c5d", cp(700)), depth },
+            ]).judge("5c5d");
+        // 変化の局面の深さ 15 は、1 手前から数えると 16。
+        expect(branch(15)).toMatchObject({ outcome: "good", score: cp(60) });
+        expect(branch(16)).toMatchObject({ outcome: "blunder", score: cp(700) });
+    });
+
     it("値の無い手は、よいとも悪いとも言わない", () => {
         expect(setup().judge("1c1d")).toEqual({ usi: "1c1d", outcome: "unknown", score: null });
     });

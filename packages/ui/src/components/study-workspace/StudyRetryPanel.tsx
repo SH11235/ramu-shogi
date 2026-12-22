@@ -2,7 +2,6 @@ import type { KifuTree, Player, StudyScore } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
-import { useEffect, useRef } from "react";
 import { Button } from "../button";
 import { cardVariants } from "../card";
 import { SECTION_TITLE_CLASS } from "../heading-styles";
@@ -13,6 +12,8 @@ import { StudyVerdictBadge } from "./StudyVerdictBadge";
 import { isStudyRetryCorrect, studyRetryLabel } from "./studyRetry";
 import { formatStudyScore, studyMoveLabel, studyScoreSide } from "./studyView";
 import type { StudyRetryState } from "./useStudyRetry";
+
+export const STUDY_RETRY_HEADING_ID = "study-retry-heading";
 
 const SIDES = [
     { side: "sente", mark: "☗", label: "common.senteLabel" },
@@ -132,14 +133,11 @@ export function StudyRetryPanel({
     onPreviewBest: () => void;
     onEnd: () => void;
 }): ReactElement {
-    const headingRef = useRef<HTMLHeadingElement>(null);
-    // 押したボタンは欄の切り替えで消えることがあるので、読み上げとキー操作の起点をこの欄に移す。
-    useEffect(() => headingRef.current?.focus({ preventScroll: true }), []);
     const { item, side, counts, index, total } = state;
     const answered = state.revealed || isStudyRetryCorrect(state.attempt);
     return (
         <section
-            aria-labelledby="study-retry-heading"
+            aria-labelledby={STUDY_RETRY_HEADING_ID}
             data-study-retry=""
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
@@ -148,8 +146,7 @@ export function StudyRetryPanel({
         >
             <div className="flex items-center gap-2">
                 <h2
-                    ref={headingRef}
-                    id="study-retry-heading"
+                    id={STUDY_RETRY_HEADING_ID}
                     tabIndex={-1}
                     className={cn(SECTION_TITLE_CLASS, "min-w-0 truncate focus:outline-none")}
                 >

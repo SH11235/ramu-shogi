@@ -112,15 +112,19 @@ export function judgeStudyRetryMove({
     const best = studyRetryBest(item, results, visibleMainLine);
     if (usi === best?.usi) return { usi, outcome: "best", score: best.score };
     const childResult = results.get(studyChildNodeId(item.parentId, usi))?.result;
-    const childScore = (childResult && studyBestCandidate(childResult)?.score) ?? null;
+    const childBest = childResult && studyBestCandidate(childResult);
+    const childScore = childBest?.score ?? null;
     if (usi === tree.nodes.get(item.nodeId)?.usiMove) {
         return { usi, outcome: item.kind, score: childScore };
     }
     const kindOf = (score: StudyScore): StudyHighlightKind | null =>
         best?.score ? judgeStudyDrop(item.side, best.score, score).kind : null;
     const candidates = results.get(item.parentId)?.result.candidates ?? [];
-    // 同じ読みの中で比べた候補の値を、別に読んだ局面の値より優先する。
-    const score = candidates.find(({ pv }) => pv[0] === usi)?.score ?? childScore;
+    const candidate = candidates.find(({ pv }) => pv[0] === usi);
+    // 指した後の局面の深さは、1 手前の局面から数えると 1 手深い。深さが同じなら、最善手と同じ読みの中で
+    // 比べた候補の値を使う。
+    const childIsDeeper = childBest && childBest.depth + 1 > (candidate?.depth ?? 0);
+    const score = (childIsDeeper ? childScore : null) ?? candidate?.score ?? childScore;
     return score && best?.score
         ? { usi, outcome: kindOf(score) ?? "good", score }
         : { usi, outcome: "unknown", score: null };
