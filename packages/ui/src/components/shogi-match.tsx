@@ -32,6 +32,7 @@ import {
     useMatchSnapshotReports,
 } from "./shogi-match/hooks/useAnalysisSnapshot";
 import { useBoardState } from "./shogi-match/hooks/useBoardState";
+import { useCountdownSound } from "./shogi-match/hooks/useCountdownSound";
 import { useDialogs } from "./shogi-match/hooks/useDialogs";
 import { useEditModeActions } from "./shogi-match/hooks/useEditModeActions";
 import { useEngineManager } from "./shogi-match/hooks/useEngineManager";
@@ -50,7 +51,6 @@ import { useMatchAnalysis } from "./shogi-match/hooks/useMatchAnalysis";
 import { useMatchClock } from "./shogi-match/hooks/useMatchClock";
 import { useMatchEnd } from "./shogi-match/hooks/useMatchEnd";
 import { useMatchMoves } from "./shogi-match/hooks/useMatchMoves";
-import { useCountdownSound } from "./shogi-match/hooks/useCountdownSound";
 import { useMatchNnueDownload } from "./shogi-match/hooks/useMatchNnueDownload";
 import { useMatchPreferences } from "./shogi-match/hooks/useMatchPreferences";
 import { useMatchSounds } from "./shogi-match/hooks/useMatchSounds";
