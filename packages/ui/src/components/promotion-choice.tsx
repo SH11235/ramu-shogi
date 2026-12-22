@@ -34,7 +34,7 @@ export function PromotionButtons({
         <div
             className={cn(
                 "flex min-w-0 flex-1 divide-x divide-border overflow-hidden rounded-md border border-wafuu-sumi/40 bg-background",
-                inline ? "h-12" : "shadow-popover",
+                inline ? "@container/choice h-12" : "shadow-popover",
             )}
         >
             {[true, false].map((promote) => (
@@ -64,7 +64,8 @@ export function PromotionButtons({
                     className={cn(
                         "flex min-w-0 flex-1 touch-manipulation items-center justify-center font-semibold text-wafuu-sumi transition-colors hover:bg-wafuu-kin/20 active:bg-wafuu-kin/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                         inline
-                            ? "gap-1 px-1 text-sm sm:gap-1.5 sm:px-2"
+                            ? // 文字が絵の横に入らない幅では、切らずに絵の下へ折り返す。
+                              "flex-wrap content-center gap-x-1 px-1 text-sm leading-none @[14.5rem]/choice:gap-x-1.5"
                             : "flex-col gap-0.5 p-1 text-xs leading-none",
                     )}
                 >
@@ -75,7 +76,9 @@ export function PromotionButtons({
                             draggable={false}
                             className={cn(
                                 "object-contain drop-shadow-piece",
-                                inline ? "h-8 w-8 shrink-0 sm:h-9 sm:w-9" : "min-h-0 w-full flex-1",
+                                inline
+                                    ? "h-7 w-7 shrink-0 @[14.5rem]/choice:h-9 @[14.5rem]/choice:w-9"
+                                    : "min-h-0 w-full flex-1",
                                 isUpsideDown(piece.owner, flipBoard) && "-rotate-180",
                             )}
                         />
@@ -83,7 +86,9 @@ export function PromotionButtons({
                     {/* マスの小さい盤では、文字を省いて絵を大きく見せる（読み上げの名前は残る）。 */}
                     <span
                         className={cn(
-                            inline || !piece ? "truncate" : "hidden @[8.5rem]/promotion:inline",
+                            inline || !piece
+                                ? "whitespace-nowrap"
+                                : "hidden @[8.5rem]/promotion:inline",
                         )}
                     >
                         {t(
