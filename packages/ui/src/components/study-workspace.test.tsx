@@ -5631,6 +5631,27 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         vi.restoreAllMocks();
     });
 
+    it("全体の解析の途中に読み筋を変化として残しても、フォーカスは開いているタブに残る", async () => {
+        const { doc, ids } = createTestStudy();
+        render(
+            <Harness
+                initialDoc={applyStudyOps(doc, [
+                    { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+                    putScoreOp(ids[1], cp(30), { pv: ["8c8d", "2g2f"] }),
+                ])}
+                initialNodeId={ids[1]}
+                analysis={createAnalysis({ mode: "full" })}
+            />,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "候補 1 の読み筋を盤で見る" }));
+        const keep = screen.getByRole("button", { name: "変化として残す" });
+        keep.focus();
+        fireEvent.click(keep);
+        await waitFor(() =>
+            expect(document.activeElement).toBe(screen.getByRole("tab", { name: "候補手" })),
+        );
+    });
+
     it("解き直しの問題を開いている間は、「メニュー」からパスを足せない", () => {
         localStorage.setItem("shogi:studyPassEnabled", "true");
         const { doc, ids } = createTestStudy();

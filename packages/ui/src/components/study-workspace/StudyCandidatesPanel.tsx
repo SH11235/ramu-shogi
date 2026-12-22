@@ -786,6 +786,8 @@ export function StudyCandidatesPanel({
                         ? t("study.candidates.markedForTreeButton")
                         : t("study.candidates.markForTreeButton")
                 }
+                // 印は見ている局面に付くので、盤に読み筋の先を出している間は付けられない。
+                disabled={walkingPv !== undefined}
                 onClick={treeRequest.toggle}
             >
                 <span className={treeRequest.enabled ? undefined : "invisible"}>✓</span>

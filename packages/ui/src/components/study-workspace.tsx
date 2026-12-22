@@ -390,6 +390,11 @@ function focusVisible(selector: string): boolean {
     return false;
 }
 
+/** 押したボタンが消えたときの移し先。全体の解析の間は読み方を選べないので、スマートフォンでは開いているタブへ移す。 */
+function focusReadModeOrTab(): void {
+    if (!focusVisible(ACTIVE_READ_MODE_BUTTON)) focusVisible('[role="tab"][aria-selected="true"]');
+}
+
 /** 研究ノートの画面の見た目と操作（解析の実行は `analysis` として受け取る）。 */
 export function StudyWorkspaceView(props: StudyWorkspaceViewProps): ReactElement {
     const visibility = useVisibleStudyTree(
@@ -944,9 +949,7 @@ function StudyWorkspaceContent({
             const recreated = opener.label
                 ? `button[aria-label="${CSS.escape(opener.label)}"]`
                 : "[data-study-verdict] button";
-            if (!focusVisible(recreated)) {
-                focusVisible(ACTIVE_READ_MODE_BUTTON);
-            }
+            if (!focusVisible(recreated)) focusReadModeOrTab();
         });
     };
     // 重なりの一番上（木を開いていれば木）で押された Esc で、木やツールチップより先に読み筋を閉じる。
@@ -2523,9 +2526,7 @@ function StudyWorkspaceContent({
                                   editing.addPvAsVariation(walk.request, walk.index);
                                   // 押したボタンは読み筋の欄ごと消えるので、移った先の手へ移す。
                                   setTimeout(() => {
-                                      if (!focusVisible(CURRENT_MOVE_BUTTON)) {
-                                          focusVisible(ACTIVE_READ_MODE_BUTTON);
-                                      }
+                                      if (!focusVisible(CURRENT_MOVE_BUTTON)) focusReadModeOrTab();
                                   });
                               }
                             : undefined

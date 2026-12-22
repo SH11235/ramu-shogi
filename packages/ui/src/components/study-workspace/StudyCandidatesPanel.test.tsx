@@ -95,7 +95,7 @@ it("詰めた欄では、定跡の木への印を候補手の一覧の後ろに�
     expect(treeFollowsList()).toBe(true);
 });
 
-it("欄を縦に送れるときも、読み筋をたどっている間は上下のキーを読み筋の送りに譲る", () => {
+it("読み筋をたどっている間は、上下のキーを読み筋の送りに譲り、元の局面に木の印を付けさせない", () => {
     const { doc, ids } = createTestStudy([cp(1)]);
     const pv = ["7g7f"];
     const note = applyStudyOps(doc, [putScoreOp(ids[0], cp(2), { pv })]);
@@ -115,6 +115,7 @@ it("欄を縦に送れるときも、読み筋をたどっている間は上下�
                 live={undefined}
                 showLivePreview={false}
                 walkingPv={walking ? { nodeId: ids[0], pv, index: 1 } : undefined}
+                treeRequest={{ enabled: false, toggle: vi.fn() }}
                 onCancel={vi.fn()}
                 onDisabledReason={vi.fn()}
                 onPreviewPv={vi.fn()}
@@ -123,7 +124,10 @@ it("欄を縦に送れるときも、読み筋をたどっている間は上下�
         </TooltipProvider>
     );
     const { container, rerender } = render(view(false));
+    const mark = () => screen.getByRole<HTMLButtonElement>("button", { name: /木で読む/ });
     expect(container.querySelector("[data-kifu-scroll]")).not.toBeNull();
+    expect(mark().disabled).toBe(false);
     rerender(view(true));
     expect(container.querySelector("[data-kifu-scroll]")).toBeNull();
+    expect(mark().disabled).toBe(true);
 });
