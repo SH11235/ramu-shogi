@@ -250,14 +250,20 @@ const COMPACT_SELECT_CLASS = "min-h-10 pl-2 pr-7 text-sm";
 const AI_TIME_SELECT_WIDTH = "w-[7.5rem] shrink-0";
 
 /** 指しかけの対局。新しく始めても一覧に残るので、消す操作は置かない。 */
-function ResumeRow({ record, rows }: { record: PlayRecord; rows: boolean }): ReactElement {
+function ResumeRow({
+    record,
+    className,
+}: {
+    record: PlayRecord;
+    className?: string;
+}): ReactElement {
     const { play } = useShogiMatchConfig();
     const names = playRecordNames(record);
     return (
         <div
             className={cn(
-                "flex min-h-12 items-center justify-between gap-3 border-y border-border",
-                rows ? "mt-2 py-1" : "py-1",
+                "flex min-h-12 items-center justify-between gap-3 border-y border-border py-1",
+                className,
             )}
         >
             <span className="flex min-w-0 flex-col">
@@ -724,7 +730,9 @@ export function PlaySetupPanel({
                     {renderAdvancedSettings(advancedButton)}
                 </span>
             </div>
-            {play?.resumable && <ResumeRow record={play.resumable} rows={rows} />}
+            {play?.resumable && (
+                <ResumeRow record={play.resumable} className={rows ? "mt-2" : undefined} />
+            )}
             {/* 棋譜を調べたくて来た人が、最初に気づける位置に置く。行の形（スマホ）では、
                 設定を 1 画面に収めるために出さない（研究ノートへはメニューから行ける）。指しかけの対局が
                 あるときも、同じ理由でその行に譲る。 */}

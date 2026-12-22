@@ -20,9 +20,16 @@ import {
 export function usePlaySaves() {
     const [requestedId] = useState(readResumeRequest);
     const [autoResume, setAutoResume] = useState(requestedId !== null);
-    const [resumable, setResumable] = useState<PlayRecord | null>(null);
+    const [resumable, setResumable] = useState<PlayRecord | null>(() => {
+        // 案内の行が後から割り込まないよう、別のタブの確認を待たずに出し、使えなければ下げる。
+        const requested = requestedId === null ? null : readLocalGame(requestedId);
+        const game = requested?.record.result === null ? requested : latestUnfinishedGame();
+        return game?.record ?? null;
+    });
     const [saved, setSaved] = useState(false);
     const claimRef = useRef<{ id: string; release: Promise<ReleaseLocalGame | null> } | null>(null);
+    // 画面を離れるときの最後の記録で、外した印を付け直さない。
+    const leftRef = useRef(false);
     const lastRecordRef = useRef<PlayRecord | null>(null);
 
     const refresh = useEffectEvent(async () => {
@@ -57,7 +64,13 @@ export function usePlaySaves() {
             notifyLocalGames();
         });
     };
-    useEffect(() => releaseClaim, []);
+    useEffect(() => {
+        leftRef.current = false;
+        return () => {
+            leftRef.current = true;
+            releaseClaim();
+        };
+    }, []);
 
     const claim = (id: string) => {
         if (claimRef.current?.id === id) return claimRef.current.release;
@@ -74,7 +87,7 @@ export function usePlaySaves() {
             autoResume: autoResume && resumable !== null && resumable.id === requestedId,
             onChange: (record: PlayRecord) => {
                 lastRecordRef.current = record;
-                if (record.result === null) void claim(record.id);
+                if (record.result === null && !leftRef.current) void claim(record.id);
                 setSaved(saveLocalGame(record));
                 if (record.result !== null) releaseClaim();
             },

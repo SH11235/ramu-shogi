@@ -141,6 +141,11 @@ export function usePlayRecording({
             document.removeEventListener("visibilitychange", save);
         };
     }, [active]);
+    // アプリの中で別のページへ移ると、上の 2 つは起きない。
+    const reportOnLeave = useEffectEvent(() => {
+        if (active) report();
+    });
+    useEffect(() => () => reportOnLeave(), []);
 
     return {
         saved: recording && saves.saved && moves.length > startPly,
