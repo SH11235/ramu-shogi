@@ -1536,7 +1536,9 @@ function StudyWorkspaceContent({
         }
     };
     // 問題の局面では、最短手順の探索を止めるボタンも出ないので、始める途中のものも含めて止める。
+    // 確かめている途中のパスも、答えている間に足されないように取りやめる。
     const onRetryQuestionOpened = useEffectEvent((): void => {
+        cancelPendingPass();
         if (shortestStartingRef.current || mate?.runningKind === "shortest") stopMateByUser();
     });
     useEffect(() => {
@@ -2232,7 +2234,10 @@ function StudyWorkspaceContent({
         onPass: () => void startDeepAfterPass(),
         disabled: {
             // パス・詰みは、準備中・全体の解析の途中には選べない（読むを選ぶと全体の解析を止める）。
-            pass: readMode !== "pass" && (analysis.isPreparing || analysis.mode === "full"),
+            // 解き直しの問題では、答えた手の先を盤に出していても元の局面に足されるので、パスを選べない。
+            pass:
+                retrying ||
+                (readMode !== "pass" && (analysis.isPreparing || analysis.mode === "full")),
             mate:
                 mate?.supported !== true ||
                 (readMode !== "mate" && (analysis.isPreparing || analysis.mode === "full")),

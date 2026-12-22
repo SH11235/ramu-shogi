@@ -587,7 +587,12 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
         props: Partial<
             Pick<
                 HarnessProps,
-                "readOnly" | "onPlayFromPosition" | "analysis" | "fetchLegalMoves" | "mate"
+                | "readOnly"
+                | "onPlayFromPosition"
+                | "analysis"
+                | "fetchLegalMoves"
+                | "mate"
+                | "onExternal"
             >
         > = {},
     ) => {
@@ -607,7 +612,7 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
             />,
         );
         fireEvent.click(screen.getByRole("button", { name: "悪手を解き直す" }));
-        return { onOps };
+        return { onOps, ids };
     };
 
     it("悪手の 1 手前へ移って最善手を伏せ、盤で指した手をノートに足さずに判定する", async () => {
@@ -759,6 +764,20 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
             expect(promotionButtons()).toHaveLength(0);
             expect(onOps).not.toHaveBeenCalled();
         });
+    });
+
+    it("成るかどうかを選ぶ間に、別の画面で問題の手が消えたら、選択を取りやめる", async () => {
+        let applyRemote = (_ops: StudyOp[]): void => {};
+        const { ids } = renderRetry({
+            fetchLegalMoves: async () => ["8c8d", "8c8d+"],
+            onExternal: (apply) => {
+                applyRemote = apply;
+            },
+        });
+        await play("8c", "8d");
+        expect(screen.getByRole("button", { name: "成る" })).toBeTruthy();
+        act(() => applyRemote([{ type: "deleteSubtree", nodeId: ids[2] }]));
+        expect(screen.queryByRole("button", { name: "成る" })).toBeNull();
     });
 
     it("最短手順を求めている間に問題を開いたら、その探索を止める", () => {
@@ -5166,6 +5185,34 @@ describe("StudyWorkspaceView: スマートフォン", () => {
     });
     afterEach(() => {
         vi.restoreAllMocks();
+    });
+
+    it("解き直しの問題を開いている間は、「メニュー」からパスを足せない", () => {
+        localStorage.setItem("shogi:studyPassEnabled", "true");
+        const { doc, ids } = createTestStudy();
+        render(
+            <Harness
+                initialDoc={applyStudyOps(doc, [
+                    { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+                    putScoreOp(ids[0], cp(30), { pv: ["7g7f"] }),
+                    putScoreOp(ids[1], cp(20), { pv: ["8c8d", "2g2f"] }),
+                    putScoreOp(ids[2], cp(900), { pv: ["2g2f"] }),
+                ])}
+            />,
+        );
+        const pass = () => {
+            fireEvent.click(screen.getByRole("button", { name: "研究ノートの操作" }));
+            const sheet = screen.getByRole("dialog", { name: "研究ノートの操作" });
+            const { disabled } = within(sheet).getByRole<HTMLButtonElement>("button", {
+                name: "パス",
+            });
+            fireEvent.click(within(sheet).getByRole("button", { name: "閉じる" }));
+            return disabled;
+        };
+        expect(pass()).toBe(false);
+        fireEvent.click(screen.getByRole("tab", { name: "グラフ" }));
+        fireEvent.click(screen.getByRole("button", { name: "悪手を解き直す" }));
+        expect(pass()).toBe(true);
     });
 
     it("読んでいる間の段と局面数は、帯ではなく候補手の欄の見出しに 1 段で出す", () => {

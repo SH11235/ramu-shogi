@@ -88,9 +88,14 @@ export function useStudyMoveEditing({
     }
     const boardTurnCount = boardTurn.count;
     const latestBoardTurnRef = useRef(boardTurnCount);
+    const { setSelection, setPromotionSelection } = nav;
     useLayoutEffect(() => {
+        if (latestBoardTurnRef.current === boardTurnCount) return;
         latestBoardTurnRef.current = boardTurnCount;
-    }, [boardTurnCount]);
+        // 別の画面の変更で問題が消えたときも、選びかけの成り・不成の確定を通常の編集にしない。
+        setSelection(null);
+        setPromotionSelection(null);
+    }, [boardTurnCount, setSelection, setPromotionSelection]);
     const isBoardUnchanged = (): boolean => latestBoardTurnRef.current === boardTurnCount;
 
     /**
