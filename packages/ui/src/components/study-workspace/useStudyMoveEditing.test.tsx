@@ -89,28 +89,29 @@ function renderEditing(doc: StudyDocument, fetchLegalMoves: () => Promise<string
     return { ...view, onApplyOps };
 }
 
-it.each([true, false])(
-    "合法手を調べ終えたときに盤が操作を受け取るか（%s）で、指した手を足すかを決める",
-    async (accepting) => {
-        const { doc } = createTestStudy();
-        let answer = (_moves: string[]): void => {};
-        const legalMoves = new Promise<string[]>((resolve) => {
-            answer = resolve;
-        });
-        const { result, rerender, onApplyOps } = renderEditing(doc, () => legalMoves);
-        await act(() => result.current.board.handleSquareSelect("5g"));
-        let played: Promise<void> = Promise.resolve();
-        act(() => {
-            played = result.current.board.handleSquareSelect("5f");
-        });
-        rerender({ accepting });
-        await act(async () => {
-            answer(["5g5f"]);
-            await played;
-        });
-        expect(onApplyOps).toHaveBeenCalledTimes(accepting ? 1 : 0);
-    },
-);
+it.each([
+    { name: "受け取り続けていれば足す", accepting: [true], added: 1 },
+    { name: "受け取らなくなっていれば足さない", accepting: [false], added: 0 },
+    { name: "一度受け取らなくなったら、戻っていても足さない", accepting: [false, true], added: 0 },
+])("合法手を調べている間に指した手は、盤が操作を$name", async ({ accepting, added }) => {
+    const { doc } = createTestStudy();
+    let answer = (_moves: string[]): void => {};
+    const legalMoves = new Promise<string[]>((resolve) => {
+        answer = resolve;
+    });
+    const { result, rerender, onApplyOps } = renderEditing(doc, () => legalMoves);
+    await act(() => result.current.board.handleSquareSelect("5g"));
+    let played: Promise<void> = Promise.resolve();
+    act(() => {
+        played = result.current.board.handleSquareSelect("5f");
+    });
+    for (const value of accepting) rerender({ accepting: value });
+    await act(async () => {
+        answer(["5g5f"]);
+        await played;
+    });
+    expect(onApplyOps).toHaveBeenCalledTimes(added);
+});
 
 it("読み筋のうち足せる手は、ノートの手数の上限で切れる", () => {
     const { doc } = createTestStudy();
