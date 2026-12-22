@@ -2412,6 +2412,12 @@ function StudyWorkspaceContent({
                     analysis.isPreparing)));
     // 帯で今の読みを出し、ラムを走らせる（パスして解析など「読む」でない読みも、この局面を読んでいれば）。
     const bandReading = bandShowsReading || liveHere !== undefined;
+    // 読み筋の間は読みを休むが、読み始めを待つ枠は残し、下の欄を動かさない。
+    const waitsForReading = bandShowsReading && liveHere === undefined;
+    const [waitedBeforeWalk, setWaitedBeforeWalk] = useState(waitsForReading);
+    if (!isWalking && waitedBeforeWalk !== waitsForReading) {
+        setWaitedBeforeWalk(waitsForReading);
+    }
     // 最初の読み（途中の値か、深さ）がまだ届いていない。AI の読み込み・エンジンの起動を待っている。
     const awaitingFirstReading = liveHere === undefined || !hasStudyLiveStarted(liveHere);
     const modeLocked = analysis.mode === "full";
@@ -2630,7 +2636,7 @@ function StudyWorkspaceContent({
                                 displaySettings.showCandidateArrows && candidateArrows.length > 0,
                             count: candidateArrowCount,
                         }}
-                        readingSoon={bandShowsReading && liveHere === undefined}
+                        readingSoon={isWalking ? waitedBeforeWalk : waitsForReading}
                         readingStopped={readMode === "stop" || readingPaused}
                         lastLive={lastLive && belongsToDisplay(lastLive.live) ? lastLive : null}
                         rootMoveCount={rootMoveCount}
@@ -2999,7 +3005,11 @@ function StudyWorkspaceContent({
                     {isMobile ? (
                         <StudyMobileLayout
                             tab={mobileTab}
-                            onTabChange={setMobileTab}
+                            onTabChange={(tab) => {
+                                // 解き直しの読み筋を戻すボタンは候補手のタブにしか無いので、離れるときに終える。
+                                if (retrying && walk) setPvSession(null);
+                                setMobileTab(tab);
+                            }}
                             leading={mobileLeading}
                             measure={mobileMeasure}
                             locked={locked}

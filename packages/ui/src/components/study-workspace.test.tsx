@@ -678,6 +678,44 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
         expect(screen.queryByRole("status", { name: "読み筋" })).toBeNull();
     });
 
+    it("スマートフォンで答えの読み筋の途中にタブを移ると、読み筋を終えて問題の局面に戻る", () => {
+        const { happyDOM } = window as unknown as import("happy-dom").Window;
+        const original = { width: window.innerWidth, height: window.innerHeight };
+        happyDOM.setViewport({ width: 375, height: 830 });
+        try {
+            const { doc, ids } = createTestStudy();
+            render(
+                <Harness
+                    initialDoc={applyStudyOps(doc, [
+                        {
+                            type: "ensureLayer",
+                            spec: TEST_LAYER_SPEC,
+                            display: { label: "テスト" },
+                        },
+                        putScoreOp(ids[0], cp(30), { pv: ["7g7f"] }),
+                        putScoreOp(ids[1], cp(20), { pv: ["8c8d", "2g2f"] }),
+                        putScoreOp(ids[2], cp(900), { pv: ["2g2f"] }),
+                    ])}
+                />,
+            );
+            fireEvent.click(screen.getByRole("tab", { name: "グラフ" }));
+            fireEvent.click(
+                document.querySelector<HTMLElement>(
+                    '[data-usage-action="study.retry_mistakes"]',
+                ) as HTMLElement,
+            );
+            fireEvent.click(screen.getByRole("button", { name: "答えを見る" }));
+            fireEvent.click(screen.getByRole("button", { name: "読み筋を見る" }));
+            expect(answer().textContent).toContain("(1 / 2)");
+            fireEvent.click(screen.getByRole("tab", { name: "棋譜" }));
+            fireEvent.click(screen.getByRole("tab", { name: "候補手" }));
+            expect(answer().textContent).toContain("最善");
+            expect(screen.getByRole("button", { name: "読み筋を見る" })).toBeTruthy();
+        } finally {
+            happyDOM.setViewport(original);
+        }
+    });
+
     it("正解した後の「ここから対局」は、盤に出している答えの局面から始める", async () => {
         const onPlayFromPosition = vi.fn();
         renderRetry({ onPlayFromPosition });
@@ -1083,6 +1121,29 @@ describe("StudyWorkspaceView の読み筋", () => {
         press("Escape");
         expect(layout()).not.toBe(before);
         vi.restoreAllMocks();
+    });
+
+    it("読み始めを待つ枠は、読み筋の間も残す", () => {
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        const { doc, ids } = createTestStudy();
+        render(
+            <Harness
+                initialDoc={applyStudyOps(doc, [
+                    {
+                        type: "setSource",
+                        nodeId: ids[1],
+                        value: { kind: "csa", score: null, pv, elapsedMs: null },
+                    },
+                ])}
+                initialNodeId={ids[1]}
+                analysis={createAnalysis({ isPreparing: true })}
+            />,
+        );
+        const candidates = () => screen.getByRole("region", { name: "候補手" }).textContent;
+        expect(candidates()).toContain("AI を準備しています…");
+        fireEvent.click(screen.getByRole("button", { name: "取り込んだ読み筋を見る" }));
+        expect(walk()).toBeTruthy();
+        expect(candidates()).toContain("AI を準備しています…");
     });
 
     it("「ここから対局」は、読み筋の中の盤に出している局面から始める", () => {
