@@ -194,6 +194,12 @@ const SCREENS: readonly Screen[] = [
         // 一覧の読み込みが終わってから撮る (読み込み中の表示を撮らない)
         ready: (page) => page.locator("main textarea").first().waitFor(),
     },
+    {
+        name: "tsume",
+        path: "/tsume",
+        public: true,
+        ready: (page) => page.locator("main [data-square] img").first().waitFor(),
+    },
     { name: "online", path: "/online", public: false, ready: mainReady },
     { name: "auth", path: "/auth", public: false, ready: mainReady },
     { name: "viewer", path: "/rshogi-viewer", public: true, ready: mainReady },

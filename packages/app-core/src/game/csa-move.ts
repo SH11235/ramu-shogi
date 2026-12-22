@@ -31,9 +31,9 @@ import {
 import { type CsaMoveIssue, CsaParseError } from "./csa-error";
 import { CSA_PIECE_CODES } from "./csa-position";
 
-const PROMOTABLE: ReadonlySet<PieceType> = new Set(["P", "L", "N", "S", "B", "R"]);
+export const PROMOTABLE: ReadonlySet<PieceType> = new Set(["P", "L", "N", "S", "B", "R"]);
 
-const fileOf = (square: Square): number => Number(square[0]);
+export const fileOf = (square: Square): number => Number(square[0]);
 const rankOf = (square: Square): number =>
     BOARD_RANKS.indexOf(square[1] as (typeof BOARD_RANKS)[number]) + 1;
 const toSquare = (file: number, rank: number): Square =>
@@ -54,7 +54,7 @@ const parseSquare = (value: string): Square | null => {
 const relativeRank = (square: Square, owner: Player): number =>
     owner === "sente" ? rankOf(square) : 10 - rankOf(square);
 
-const inPromotionZone = (square: Square, owner: Player): boolean =>
+export const inPromotionZone = (square: Square, owner: Player): boolean =>
     relativeRank(square, owner) <= 3;
 
 const isKingStep = (df: number, forward: number): boolean =>
@@ -79,7 +79,7 @@ const isPathClear = (board: BoardState, from: Square, to: Square): boolean => {
 };
 
 /** `from` にある `piece` が、駒の動きとして `to` に行けるか (移動先の駒の有無は見ない)。 */
-const canReach = (board: BoardState, from: Square, to: Square, piece: Piece): boolean => {
+export const canReach = (board: BoardState, from: Square, to: Square, piece: Piece): boolean => {
     const df = fileOf(to) - fileOf(from);
     const dr = rankOf(to) - rankOf(from);
     if (df === 0 && dr === 0) return false;
@@ -118,14 +118,18 @@ const canReach = (board: BoardState, from: Square, to: Square, piece: Piece): bo
 };
 
 /** 成らずにそのマスへ進むと二度と動けなくなる駒か。 */
-const isDeadEnd = (type: PieceType, to: Square, owner: Player): boolean => {
+export const isDeadEnd = (type: PieceType, to: Square, owner: Player): boolean => {
     const rank = relativeRank(to, owner);
     if (type === "P" || type === "L") return rank === 1;
     if (type === "N") return rank <= 2;
     return false;
 };
 
-const hasUnpromotedPawnOnFile = (board: BoardState, file: number, owner: Player): boolean => {
+export const hasUnpromotedPawnOnFile = (
+    board: BoardState,
+    file: number,
+    owner: Player,
+): boolean => {
     for (let rank = 1; rank <= 9; rank++) {
         const piece = board[toSquare(file, rank)];
         if (piece && piece.owner === owner && piece.type === "P" && !piece.promoted) return true;
@@ -140,7 +144,7 @@ const hasUnpromotedPawnOnFile = (board: BoardState, file: number, owner: Player)
  * 詰将棋の攻め方のように玉を置かない局面も CSA の開始局面として受け付けているので、
  * 玉が無いことを「王手放置」として弾かないための意図的な扱い。
  */
-const isKingAttacked = (board: BoardState, owner: Player): boolean => {
+export const isKingAttacked = (board: BoardState, owner: Player): boolean => {
     let kingSquare: Square | null = null;
     for (const rank of BOARD_RANKS) {
         for (const file of BOARD_FILES) {

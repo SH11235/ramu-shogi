@@ -1,0 +1,131 @@
+import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
+import { Button } from "@shogi/ui/components/button";
+import { ShogiBoard } from "@shogi/ui/components/shogi-board";
+import { type ReactElement, type ReactNode, useEffect, useState } from "react";
+import { loadTsumeDay } from "./dailyTsume";
+import { PawMark } from "./PawMark";
+import { TsumeBoard } from "./TsumeBoard";
+import { TSUME_LENGTHS, type TsumeLength } from "./tsumeLengths";
+import type { TsumeProblem } from "./tsumePlay";
+
+const EMPTY_GRID = Array.from({ length: 9 }, (_, row) =>
+    Array.from({ length: 9 }, (_, column) => ({ id: `${row}-${column}`, piece: null })),
+);
+
+/** 手数の読み上げ。解いた印は絵なので言葉でも伝える */
+const lengthLabel = (count: TsumeLength, solved: boolean): string =>
+    solved ? t("tsume.solvedLength", { count }) : t("tsume.length", { count });
+
+interface TsumePracticeProps {
+    day: number;
+    length: TsumeLength;
+    onLengthChange: (length: TsumeLength) => void;
+    isSolved: (length: TsumeLength) => boolean;
+    onSolved: (length: TsumeLength) => void;
+    /** その日の 3 問を解き終えたあとに出す操作 */
+    finished: (variant: "default" | "ghost") => ReactNode;
+    className?: string;
+}
+
+/** 1 日分の詰将棋。手数を選び、その場で解く */
+export function TsumePractice({
+    day,
+    length,
+    onLengthChange,
+    isSolved,
+    onSolved,
+    finished,
+    className,
+}: TsumePracticeProps): ReactElement {
+    const [loaded, setLoaded] = useState<{
+        day: number;
+        problems: Record<TsumeLength, TsumeProblem>;
+    } | null>(null);
+    const [failed, setFailed] = useState(false);
+
+    useEffect(() => {
+        if (failed) return;
+        let current = true;
+        loadTsumeDay(day).then(
+            (problems) => current && setLoaded({ day, problems }),
+            (error) => {
+                console.error("詰将棋を読み込めませんでした", error);
+                if (current) setFailed(true);
+            },
+        );
+        return () => {
+            current = false;
+        };
+    }, [day, failed]);
+
+    const problem = loaded?.day === day ? loaded.problems[length] : null;
+    const nextLength = TSUME_LENGTHS.find((n) => n !== length && !isSolved(n));
+
+    return (
+        <div className={cn("flex flex-col gap-2", className)}>
+            <div className="flex gap-1.5">
+                {TSUME_LENGTHS.map((n) => (
+                    <button
+                        key={n}
+                        type="button"
+                        aria-pressed={n === length}
+                        aria-label={lengthLabel(n, isSolved(n))}
+                        onClick={() => onLengthChange(n)}
+                        className={cn(
+                            "flex h-9 flex-1 items-center justify-center gap-1 rounded-md border text-sm text-wafuu-sumi transition-colors",
+                            n === length
+                                ? "border-wafuu-sumi bg-wafuu-washi-warm font-semibold"
+                                : "border-border hover:bg-wafuu-washi-warm",
+                        )}
+                    >
+                        {t("tsume.length", { count: n })}
+                        {isSolved(n) && <PawMark className="fill-wafuu-shu" />}
+                    </button>
+                ))}
+            </div>
+            {problem ? (
+                <TsumeBoard
+                    key={`${day}-${length}`}
+                    problem={problem}
+                    onSolved={() => onSolved(length)}
+                    next={(solvedByUser) => {
+                        const variant = solvedByUser ? "default" : "ghost";
+                        return nextLength ? (
+                            <Button
+                                size="sm"
+                                variant={variant}
+                                data-usage-action="tsume.next"
+                                onClick={() => onLengthChange(nextLength)}
+                            >
+                                {t("tsume.next")}
+                            </Button>
+                        ) : (
+                            finished(variant)
+                        );
+                    }}
+                />
+            ) : (
+                <div>
+                    <div aria-hidden inert>
+                        <ShogiBoard readOnly grid={EMPTY_GRID} reserveBoardLabelSpace={false} />
+                    </div>
+                    <div className="flex h-[calc(var(--shogi-cell-size,48px)*0.9+16px)] items-center justify-end gap-2 pt-2 text-sm">
+                        {failed && (
+                            <>
+                                <span role="alert">{t("tsume.loadFailed")}</span>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setFailed(false)}
+                                >
+                                    {t("common.retryButton")}
+                                </Button>
+                            </>
+                        )}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}

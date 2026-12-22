@@ -34,6 +34,9 @@
     "seo.record.viewer.description": "Live engine games and records",
     "seo.record.viewer.label": "Spectate",
     "seo.siteName": "Ramu Shogi",
+    "seo.tsume.description": "Solve a new 3-, 5- and 7-move tsume shogi (checkmate) puzzle every day on an interactive board. No sign-in needed.",
+    "seo.tsume.label": "Tsume shogi",
+    "seo.tsume.paragraph1": "A new mate in 3, 5 and 7 every day. Move the pieces on the board to solve them, and go back to past problems.",
     "seo.viewer.description": "Spectate live engine games on the rshogi CSA server and replay records of finished games.",
     "seo.viewer.paragraph1": "Watch ongoing engine games in real time. You can also replay records of finished games."
 }

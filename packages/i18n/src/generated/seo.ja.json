@@ -34,6 +34,9 @@
     "seo.record.viewer.description": "エンジン対局の中継と棋譜",
     "seo.record.viewer.label": "観戦",
     "seo.siteName": "ラム将棋",
+    "seo.tsume.description": "毎日 3 手詰・5 手詰・7 手詰を 1 問ずつ、ブラウザの盤の上で解ける詰将棋。ログインは不要です。",
+    "seo.tsume.label": "詰将棋",
+    "seo.tsume.paragraph1": "3 手詰・5 手詰・7 手詰を毎日 1 問ずつ出題します。盤の上で駒を動かして解き、過去の問題にも戻れます。",
     "seo.viewer.description": "rshogi の CSA サーバーで行われているエンジン対局を、リアルタイムで観戦し、終局した対局の棋譜を再生する。",
     "seo.viewer.paragraph1": "進行中のエンジン対局をリアルタイムで見られます。終局した対局の棋譜も再生できます。"
 }

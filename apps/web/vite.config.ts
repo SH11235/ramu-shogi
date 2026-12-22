@@ -116,7 +116,7 @@ function chunkName(id: string): string | undefined {
         return "ui-base";
     }
 
-    // 盤（ShogiBoard）と、盤が使う駒・座標・局面変換の小さな util。トップページの装飾の盤（HeroBoard）が
+    // 盤（ShogiBoard）と、盤が使う駒・座標・局面変換の小さな util。トップページの詰将棋が
     // 使う。shogi-match/ 配下にあるものも、下の shogi-match ルールより前に分けないと、盤を出すだけで
     // shogi-match（~530KB）を丸ごと読み込む。一覧と、そのファイルが import してよいものは shogi-board-chunk.ts。
     // shogi-match/ のほかのファイルを import すると、2 つの chunk が互いを読み込む（ビルドは通り、初期化の順に

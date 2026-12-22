@@ -27,6 +27,7 @@ import { PageLoading } from "./components/PageLoading";
 import { startupLocale } from "./platform/locale";
 import { handleLoaderResponse } from "./router-loader-utils";
 import { parseSearch, stringifySearch } from "./router-search";
+import { TSUME_LENGTHS, type TsumeLength } from "./tsume/tsumeLengths";
 
 const rootRoute = createRootRoute({
     component: AppProviders,
@@ -228,6 +229,16 @@ const nnueFilesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/nnue",
     component: lazyRouteComponent(() => import("./pages/nnue/NnueFilesPage")),
+});
+
+const tsumeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/tsume",
+    validateSearch: (search: Record<string, unknown>): { date?: string; moves?: TsumeLength } => ({
+        date: typeof search.date === "string" ? search.date : undefined,
+        moves: TSUME_LENGTHS.find((length) => length === Number(search.moves)),
+    }),
+    component: lazyRouteComponent(() => import("./pages/tsume/TsumePage")),
 });
 
 const privacyRoute = createRoute({
@@ -489,6 +500,7 @@ const routeTree = rootRoute.addChildren([
     playRoute,
     onlineRoute,
     authRoute,
+    tsumeRoute,
     privacyRoute,
     dogSoundsRoute,
     gamesRoute,

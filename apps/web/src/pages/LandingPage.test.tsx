@@ -11,8 +11,8 @@ import { expect, it, vi } from "vitest";
 import LandingPage from "./LandingPage";
 
 vi.mock("../components/HeaderNav", () => ({ HeaderNav: () => null }));
-vi.mock("../components/HeroBoard", () => ({ HeroBoard: () => null }));
 vi.mock("../components/PageHeader", () => ({ PageHeader: () => null }));
+vi.mock("../tsume/TodayTsume", () => ({ TodayTsume: () => null }));
 
 async function renderLanding() {
     const rootRoute = createRootRoute({ component: () => <Outlet /> });

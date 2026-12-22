@@ -35,5 +35,8 @@
     "nnue.paragraph1": "可在此準備作為對局對手或用於研究分析的 AI。",
     "privacy.label": "隱私權政策",
     "privacy.description": "Ramu Shogi 蒐集的資料與其使用目的。",
-    "privacy.paragraph1": "說明使用 Google 帳號登入時所蒐集的資料與其使用目的。"
+    "privacy.paragraph1": "說明使用 Google 帳號登入時所蒐集的資料與其使用目的。",
+    "tsume.label": "詰將棋",
+    "tsume.description": "每天各一題 3 手、5 手、7 手詰將棋，在瀏覽器棋盤上直接解題，無需登入。",
+    "tsume.paragraph1": "每天出 3 手詰、5 手詰、7 手詰各一題。在棋盤上走子解題，也可以回到往期題目。"
 }

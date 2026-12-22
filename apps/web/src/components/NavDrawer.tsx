@@ -11,6 +11,7 @@ import {
     NavPlayIcon,
     NavRecordsIcon,
     NavStudyIcon,
+    NavTsumeIcon,
     NavViewerIcon,
 } from "@shogi/ui/presentation/shell-icons";
 import {
@@ -28,7 +29,15 @@ import { loginSearch } from "../lib/loginReturn";
 import { chooseLocale } from "../platform/locale";
 import { AuthBadge } from "./AuthBadge";
 
-type NavTo = "/play" | "/online" | "/studies" | "/games" | "/rshogi-viewer" | "/nnue" | "/auth";
+type NavTo =
+    | "/play"
+    | "/online"
+    | "/studies"
+    | "/games"
+    | "/rshogi-viewer"
+    | "/tsume"
+    | "/nnue"
+    | "/auth";
 
 interface NavItem {
     to: NavTo;
@@ -65,6 +74,12 @@ function buildNavSections(pathname: string): NavSection[] {
                     icon: NavOnlineIcon,
                     label: t("seo.feature.online.label"),
                     active: pathname.startsWith("/online"),
+                },
+                {
+                    to: "/tsume",
+                    icon: NavTsumeIcon,
+                    label: t("seo.tsume.label"),
+                    active: pathname === "/tsume",
                 },
             ],
         },

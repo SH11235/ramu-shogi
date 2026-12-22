@@ -1,6 +1,6 @@
 /**
  * shogi-board chunk に入れるファイル（`packages/ui/src/components/` からの相対パス）。盤（ShogiBoard）と、
- * 盤が使う駒・座標・局面変換の小さな util。トップページの装飾の盤が、shogi-match chunk を読まずに使う。
+ * 盤が使う駒・座標・局面変換の小さな util。トップページの詰将棋が、shogi-match chunk を読まずに使う。
  * ここのファイルが実行時に import してよいのは、この一覧のファイルと SHOGI_BOARD_ALLOWED_SHARED_MODULES、
  * SHOGI_BOARD_ALLOWED_PACKAGES だけ（shogi-board-chunk.test.ts で確かめる）。
  */
@@ -8,6 +8,7 @@ export const SHOGI_BOARD_MODULES = [
     "board-appearance.tsx",
     "shogi-board.tsx",
     "shogi-board-arrows.tsx",
+    "paw-stamp.tsx",
     // 盤の模様の保存と Provider。アプリの root（AppProviders）が読むので、shogi-match chunk に入れない
     "shogi-match/hooks/useBoardPattern.tsx",
     "shogi-match/utils/boardUtils.ts",
