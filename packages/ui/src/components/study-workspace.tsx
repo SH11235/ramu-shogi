@@ -278,9 +278,9 @@ interface StudyWorkspaceCommonProps {
      * 棋譜をファイルに保存する（保存のしかたは呼び出し側が決める。Web はブラウザのダウンロード）。
      * 渡さなければ「ファイルに保存」を出さない。
      */
+    onSaveKifuFile?: ((file: StudyKifuFile) => void) | ((file: StudyKifuFile) => Promise<boolean>);
     /** 局面図の画像を保存する。渡さなければ、コピーだけを出す（画像を保存できない環境）。 */
     onSaveImageFile?: (file: StudyImageFile) => void;
-    onSaveKifuFile?: ((file: StudyKifuFile) => void) | ((file: StudyKifuFile) => Promise<boolean>);
     /**
      * 表題を変えるダイアログの開閉を、呼び出し側で持つ（ページの見出しの表題からも開けるように）。
      * 省略時は画面の中で持つ。
@@ -1963,7 +1963,11 @@ function StudyWorkspaceContent({
             evaluation:
                 !retrying && best?.score && bestLabel
                     ? t("study.diagram.evaluationCaption", {
-                          score: formatStudyScore(best.score),
+                          // 図は単独で読まれるので、互角の 0 に符号を付けない。
+                          score:
+                              best.score.kind === "cp" && best.score.value === 0
+                                  ? "0"
+                                  : formatStudyScore(best.score),
                           move: compactMove(bestLabel),
                       })
                     : null,

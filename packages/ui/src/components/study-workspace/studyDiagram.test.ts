@@ -65,6 +65,14 @@ describe("layoutStudyDiagram", () => {
         }
     });
 
+    it("長い見出しは、手番の文字に重ならない幅に詰める", () => {
+        const headingWidth = (turnLabel: string) =>
+            layout({ turnLabel }).texts.find(({ text }) => text === "開始局面")?.maxWidth ?? 0;
+        expect(headingWidth("先手番")).toBeLessThanOrEqual(44 * 9 - 17 * 3);
+        expect(headingWidth("Sente to move")).toBeLessThan(headingWidth("先手番"));
+        expect(headingWidth("Sente to move")).toBeGreaterThan(200);
+    });
+
     it("最後の手の行き先に色を敷き、評価値の行を足した分だけ下へ伸ばす", () => {
         const { board, highlight, height } = layout({ lastMoveTo: "7f" });
         expect(highlight).toEqual({ x: board.x + board.cell * 2, y: board.y + board.cell * 5 });

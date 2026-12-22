@@ -28,6 +28,8 @@ export interface StudyDiagramText {
     size: number;
     align: "left" | "center" | "right";
     bold?: boolean;
+    /** これより長ければ、字の幅を詰めて収める。 */
+    maxWidth?: number;
     /** 上下を逆に描く（向こう側の駒）。 */
     upsideDown?: boolean;
 }
@@ -86,6 +88,11 @@ function handCells(diagram: StudyDiagram, side: Player): string[] {
     return [...(diagram.handLabel ?? ""), ...(pieces.length > 0 ? pieces : diagram.emptyHandLabel)];
 }
 
+const TURN_SIZE = 17;
+/** 描く前に見積もる文字列の幅。欧文の字は、広い書体でも収まる幅で数える。 */
+const estimateWidth = (text: string, size: number): number =>
+    [...text].reduce((width, char) => width + (char < "\u0100" ? size * 0.6 : size), 0);
+
 /** 局面図の部品の位置を決める（長さは画像の 1 倍の画素）。 */
 export function layoutStudyDiagram(diagram: StudyDiagram): StudyDiagramLayout {
     const { flip } = diagram;
@@ -110,8 +117,9 @@ export function layoutStudyDiagram(diagram: StudyDiagram): StudyDiagramLayout {
             size: 23,
             align: "left",
             bold: true,
+            maxWidth: BOARD - estimateWidth(diagram.turnLabel, TURN_SIZE) - 12,
         },
-        { text: diagram.turnLabel, x: right, y: MARGIN + 13, size: 17, align: "right" },
+        { text: diagram.turnLabel, x: right, y: MARGIN + 13, size: TURN_SIZE, align: "right" },
     ];
     for (let index = 0; index < 9; index++) {
         const { x, y } = originOf(index, index);
@@ -173,6 +181,7 @@ export function layoutStudyDiagram(diagram: StudyDiagram): StudyDiagramLayout {
             y: board.y + BOARD + 30,
             size: 18,
             align: "center",
+            maxWidth: width - MARGIN * 2,
         });
     }
     return { width, height, board, texts, sideMarks, highlight };
@@ -266,7 +275,7 @@ export function drawStudyDiagram(canvas: HTMLCanvasElement, diagram: StudyDiagra
         context.font = fontOf(text, family);
         context.textAlign = text.align;
         // 全角の字の枠の中央を y に合わせる（書体ごとの中央の決め方の差を避ける）。
-        context.fillText(text.text, 0, text.size * 0.36);
+        context.fillText(text.text, 0, text.size * 0.36, text.maxWidth);
         context.restore();
     }
     return true;

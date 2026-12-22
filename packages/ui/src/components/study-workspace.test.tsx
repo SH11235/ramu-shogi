@@ -884,6 +884,26 @@ describe("StudyWorkspaceView の局面図の画像", () => {
         await waitFor(() => expect(document.activeElement).toBe(opener));
     });
 
+    it("互角の評価値は、符号を付けずに 0 と書く", async () => {
+        const drawn: unknown[] = [];
+        const record = (text: unknown) => drawn.push(text);
+        stubCanvas(
+            new Proxy(
+                {},
+                { get: (_, key) => (key === "fillText" ? record : () => {}), set: () => true },
+            ),
+        );
+        const { doc, ids } = createTestStudy();
+        const analyzed = applyStudyOps(doc, [
+            { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+            putScoreOp(ids[1], cp(0), { pv: ["8c8d"] }),
+        ]);
+        render(<Harness initialDoc={analyzed} initialNodeId={ids[1]} onSaveImageFile={vi.fn()} />);
+        openDiagram();
+        fireEvent.click(screen.getByRole("switch", { name: "評価値と最善手を載せる" }));
+        await waitFor(() => expect(drawn).toContain("評価値 0　最善手 ☖8四歩"));
+    });
+
     it("図を描けなかったら、空の画像を保存させない", () => {
         stubCanvas(null);
         render(<Harness initialDoc={createTestStudy().doc} onSaveImageFile={vi.fn()} />);
