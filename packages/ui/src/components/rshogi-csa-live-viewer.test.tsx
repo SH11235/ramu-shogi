@@ -24,6 +24,7 @@ import {
     RshogiLiveMetaPanel,
     RshogiLiveMobileHeader,
     RshogiLiveScoreboard,
+    resyncClockAnchor,
     setMoveEvalAtPly,
     summarizeMoveDetails,
 } from "./rshogi-csa-live-viewer";
@@ -1098,6 +1099,36 @@ describe("computeRemaining", () => {
         );
         // 後手は非手番かつ秒読み → full 10s を減算せず表示
         expect(remaining.gote).toEqual({ mainMs: 0, byoyomiMs: 10_000, inByoyomi: true });
+    });
+
+    it("考えている途中で本体を使い切ったら、超えた分だけ秒読みを減らす", () => {
+        const clocks = mkClocks({ sente: 3_000, gote: 45_000, sideToMove: "sente" });
+        expect(computeRemaining(clocks, 2_999, COUNTDOWN).sente.inByoyomi).toBe(false);
+        expect(computeRemaining(clocks, 5_000, COUNTDOWN).sente).toEqual({
+            mainMs: 0,
+            byoyomiMs: 8_000,
+            inByoyomi: true,
+        });
+        expect(computeRemaining(clocks, 60_000, COUNTDOWN).sente.byoyomiMs).toBe(0);
+    });
+});
+
+describe("resyncClockAnchor", () => {
+    const inByoyomi = mkClocks({ sente: 0, sideToMove: "sente", senteInByoyomi: true });
+
+    it("同じ手番の秒読みは、手元で数えていた開始時刻を引き継ぐ", () => {
+        expect(resyncClockAnchor(inByoyomi, 1_000, inByoyomi, 8_000)).toBe(1_000);
+        // 本体 3 秒を使い切った時点が、秒読みの開始になる。
+        const beforeByoyomi = mkClocks({ sente: 3_000, sideToMove: "sente" });
+        expect(resyncClockAnchor(beforeByoyomi, 1_000, inByoyomi, 8_000)).toBe(4_000);
+    });
+
+    it("本体が残っているとき・手番が替わったとき・初めて受け取ったときは今から数える", () => {
+        const main = mkClocks({ sente: 9_000, sideToMove: "sente" });
+        expect(resyncClockAnchor(main, 1_000, main, 8_000)).toBe(8_000);
+        const gote = mkClocks({ sideToMove: "gote" });
+        expect(resyncClockAnchor(gote, 1_000, inByoyomi, 8_000)).toBe(8_000);
+        expect(resyncClockAnchor(null, null, inByoyomi, 8_000)).toBe(8_000);
     });
 });
 

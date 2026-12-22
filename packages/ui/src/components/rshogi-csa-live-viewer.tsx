@@ -509,16 +509,37 @@ function sideRemaining(
     inByoyomi: boolean,
     isActive: boolean,
     elapsedSinceAnchor: number,
-    byoyomiFull: number,
+    timeControl: RshogiTimeControl | undefined,
 ): SideRemaining {
-    if (inByoyomi) {
-        // 秒読み: 本体は 0。手番側は full から anchor 補間で減算、相手側は full 表示。
+    const elapsed = isActive ? elapsedSinceAnchor : 0;
+    // 考えている途中で本体を使い切ったら、次の手を待たずに秒読みへ移る。
+    if (inByoyomi || (isActive && deriveInByoyomi(main - elapsed, timeControl))) {
         // 実際の time-up は server が判定し end 行で届くため、client は 0 でクランプする。
-        const byoyomiMs = isActive ? Math.max(0, byoyomiFull - elapsedSinceAnchor) : byoyomiFull;
-        return { mainMs: 0, byoyomiMs, inByoyomi: true };
+        const byoyomiElapsed = inByoyomi ? elapsed : elapsed - main;
+        return {
+            mainMs: 0,
+            byoyomiMs: Math.max(0, byoyomiFullMs(timeControl) - byoyomiElapsed),
+            inByoyomi: true,
+        };
     }
-    const mainMs = isActive ? Math.max(0, main - elapsedSinceAnchor) : main;
-    return { mainMs, inByoyomi: false };
+    return { mainMs: Math.max(0, main - elapsed), inByoyomi: false };
+}
+
+/**
+ * 同じ手番の途中で時計を受け取り直したときの anchor を求める。
+ * server は秒読みの残量を送らないので、秒読み中は手元で数えていた開始時刻を引き継ぐ。
+ */
+export function resyncClockAnchor(
+    prevClocks: LiveClocks | null,
+    prevAnchorAtMs: number | null,
+    next: LiveClocks,
+    nowMs: number,
+): number {
+    const side = next.sideToMove;
+    const nextInByoyomi = side === "sente" ? next.senteInByoyomi : next.goteInByoyomi;
+    if (!prevClocks || prevAnchorAtMs === null || !nextInByoyomi) return nowMs;
+    if (prevClocks.sideToMove !== side) return nowMs;
+    return Math.min(nowMs, prevAnchorAtMs + prevClocks[side]);
 }
 
 /**
@@ -539,21 +560,20 @@ export function computeRemaining(
             gote: { mainMs: 0, inByoyomi: false },
         };
     }
-    const byoyomiFull = byoyomiFullMs(timeControl);
     return {
         sente: sideRemaining(
             clocks.sente,
             clocks.senteInByoyomi,
             clocks.sideToMove === "sente",
             elapsedSinceAnchor,
-            byoyomiFull,
+            timeControl,
         ),
         gote: sideRemaining(
             clocks.gote,
             clocks.goteInByoyomi,
             clocks.sideToMove === "gote",
             elapsedSinceAnchor,
-            byoyomiFull,
+            timeControl,
         ),
     };
 }
@@ -810,8 +830,7 @@ export function RshogiLiveMobileHeader({
         const active = !result && clocks?.sideToMove === side;
         const ratio = clockRatio(own, meta.timeControl);
         const low = isLowTime(ratio, own.inByoyomi);
-        // 秒読みは時計そのものが考慮時間を表すので、狭い行には重ねて出さない。
-        const thinking = active && !status && !own.inByoyomi && thinkingMs !== undefined;
+        const thinking = active && !status && thinkingMs !== undefined;
         return (
             <span data-side={side} className="flex min-w-0 items-center gap-1">
                 <span
@@ -1164,6 +1183,16 @@ function LiveViewerSession({
                 else markLiveStarted();
                 const summary = summarizeMoveDetails(snapshot.moveDetails);
                 const timeControl = snapshot.meta.timeControl;
+                // 本体残 0 かつ秒読み方式なら、遅れて参加した観戦者にも
+                // 秒読み表示を即座に出せるよう inByoyomi を派生する。
+                const clocks: LiveClocks = {
+                    sente: snapshot.clocks.sente,
+                    gote: snapshot.clocks.gote,
+                    sideToMove: snapshot.clocks.sideToMove,
+                    senteInByoyomi: deriveInByoyomi(snapshot.clocks.sente, timeControl),
+                    goteInByoyomi: deriveInByoyomi(snapshot.clocks.gote, timeControl),
+                };
+                const nowMs = Date.now();
                 setState((prev) => ({
                     ...prev,
                     snapshot,
@@ -1182,16 +1211,11 @@ function LiveViewerSession({
                         prev.moves,
                         snapshot,
                     ),
-                    // 本体残 0 かつ秒読み方式なら、遅れて参加した観戦者にも
-                    // 秒読み表示を即座に出せるよう inByoyomi を派生する。
-                    clocks: {
-                        sente: snapshot.clocks.sente,
-                        gote: snapshot.clocks.gote,
-                        sideToMove: snapshot.clocks.sideToMove,
-                        senteInByoyomi: deriveInByoyomi(snapshot.clocks.sente, timeControl),
-                        goteInByoyomi: deriveInByoyomi(snapshot.clocks.gote, timeControl),
-                    },
-                    clockAnchorAtMs: Date.now(),
+                    clocks,
+                    clockAnchorAtMs:
+                        prev.moves.length === snapshot.moves.length
+                            ? resyncClockAnchor(prev.clocks, prev.clockAnchorAtMs, clocks, nowMs)
+                            : nowMs,
                     lastError: undefined,
                     // snapshot は全置換なので eval/PV/消費秒も moveDetails から再導出する。
                     latestEvalCp: summary.latestEvalCp,
@@ -1245,16 +1269,22 @@ function LiveViewerSession({
                     // 秒読み表示へ乗せる。旧サーバーでは snapshot 時だけ呼ばれ、各 move は
                     // applyMoveToClocks の暫定計算を継続するため後方互換を保つ。
                     const timeControl = prev.snapshot?.meta.timeControl;
+                    const clocks: LiveClocks = {
+                        sente: remainingMs.sente,
+                        gote: remainingMs.gote,
+                        sideToMove,
+                        senteInByoyomi: deriveInByoyomi(remainingMs.sente, timeControl),
+                        goteInByoyomi: deriveInByoyomi(remainingMs.gote, timeControl),
+                    };
                     return {
                         ...prev,
-                        clocks: {
-                            sente: remainingMs.sente,
-                            gote: remainingMs.gote,
-                            sideToMove,
-                            senteInByoyomi: deriveInByoyomi(remainingMs.sente, timeControl),
-                            goteInByoyomi: deriveInByoyomi(remainingMs.gote, timeControl),
-                        },
-                        clockAnchorAtMs: Date.now(),
+                        clocks,
+                        clockAnchorAtMs: resyncClockAnchor(
+                            prev.clocks,
+                            prev.clockAnchorAtMs,
+                            clocks,
+                            Date.now(),
+                        ),
                     };
                 });
             },

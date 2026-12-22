@@ -57,7 +57,13 @@ export function LiveEvalBar({
             </span>
         );
     return (
-        <div className={cn("flex w-full items-center gap-2", !shown && "invisible")}>
+        <div
+            className={cn(
+                "flex w-full items-center gap-2",
+                showScore && "h-5",
+                !shown && "invisible",
+            )}
+        >
             {renderScore("sente")}
             <div
                 role="img"
