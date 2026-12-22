@@ -79,9 +79,9 @@ export function useStudyMoveEditing({
         latestPassGuardRef.current = { nodeId: currentNodeId, locked };
     }, [currentNodeId, locked]);
     const moveProcessingRef = useRef(false);
-    // 合法手を調べている間に局面や手の受け口が替わったら、調べ終えた手と成りの選択は捨てる。元の局面に
-    // 戻っていても捨てられるよう、替わった回数を、指した時の描画と今とで比べる。
-    const boardTarget = JSON.stringify([currentNodeId, solving?.key, solving?.accepting]);
+    // 合法手を調べている間に局面・手の受け口・編集できるかが替わったら、調べ終えた手と成りの選択は捨てる。
+    // 元に戻っていても捨てられるよう、替わった回数を、指した時の描画と今とで比べる。
+    const boardTarget = JSON.stringify([currentNodeId, locked, solving?.key, solving?.accepting]);
     const [boardTurn, setBoardTurn] = useState({ target: boardTarget, count: 0 });
     if (boardTurn.target !== boardTarget) {
         setBoardTurn({ target: boardTarget, count: boardTurn.count + 1 });

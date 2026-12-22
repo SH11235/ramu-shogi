@@ -593,12 +593,13 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
                 | "fetchLegalMoves"
                 | "mate"
                 | "onExternal"
+                | "locked"
             >
         > = {},
     ) => {
         const { doc, ids } = createTestStudy();
         const onOps = vi.fn();
-        render(
+        const view = (extra: Pick<HarnessProps, "locked"> = {}) => (
             <Harness
                 initialDoc={applyStudyOps(doc, [
                     { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
@@ -609,10 +610,12 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
                 onOps={onOps}
                 fetchLegalMoves={async () => ["8c8d", "3c3d", "9c9d"]}
                 {...props}
-            />,
+                {...extra}
+            />
         );
+        const { rerender } = render(view());
         fireEvent.click(screen.getByRole("button", { name: "悪手を解き直す" }));
-        return { onOps, ids };
+        return { onOps, ids, setLocked: (locked: boolean) => rerender(view({ locked })) };
     };
 
     it("悪手の 1 手前へ移って最善手を伏せ、盤で指した手をノートに足さずに判定する", async () => {
@@ -735,6 +738,14 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
             const { finish } = startPending();
             await finish();
             expect(promotionButtons().length).toBeGreaterThan(0);
+        });
+
+        it("ログインが切れている間に調べ終わっても、戻ったときに選択を出さない", async () => {
+            const { finish, setLocked } = startPending();
+            setLocked(true);
+            await finish();
+            setLocked(false);
+            expect(promotionButtons()).toHaveLength(0);
         });
 
         it.each([

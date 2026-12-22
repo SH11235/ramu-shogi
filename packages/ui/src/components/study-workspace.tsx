@@ -3021,7 +3021,7 @@ function StudyWorkspaceContent({
                 onSelect={(nodeId) => navigateTo(nodeId)}
                 flipBoard={flipBoard}
                 returnFocus={treeOpener}
-                canAddMoves={!editingDisabled}
+                canAddMoves={!editingDisabled && !retrying}
                 reading={bandReading}
                 readingLine={bandReading ? bandLive : bandRecord}
                 storedTree={doc.tree}

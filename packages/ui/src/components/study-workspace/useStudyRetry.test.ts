@@ -84,3 +84,13 @@ it("合法手を調べている間に終えた・飛ばした問題の答えは�
     act(() => late("8c8d"));
     expect(result.current.state).toBeNull();
 });
+
+it("続けて指した手の合法手が同時に届いても、先の正解を後の手で上書きしない", () => {
+    const { result } = renderRetry();
+    const { answer } = result.current;
+    act(() => {
+        answer("8c8d");
+        answer("9c9d");
+    });
+    expect(result.current.state).toMatchObject({ attempt: { outcome: "best" }, solvedCount: 1 });
+});

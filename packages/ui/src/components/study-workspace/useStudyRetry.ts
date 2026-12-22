@@ -160,7 +160,9 @@ export function useStudyRetry({
                 if (
                     latest?.items !== session.items ||
                     latest.side !== session.side ||
-                    latest.index !== session.index
+                    latest.index !== session.index ||
+                    // 続けて指した手の合法手が同時に届いても、正解した後の手では採点し直さない。
+                    isStudyRetryCorrect(latest.attempt)
                 ) {
                     return latest;
                 }
