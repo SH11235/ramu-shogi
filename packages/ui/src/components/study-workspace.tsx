@@ -950,8 +950,10 @@ function StudyWorkspaceContent({
         const opener = walkOpenerRef.current;
         walkOpenerRef.current = null;
         setPvSession(null);
-        if (!losesFocus || !opener) return;
+        if (!opener) return;
         setTimeout(() => {
+            // 休んでいた読みの候補手の行は、戻ると消える。
+            if (!losesFocus && active.isConnected) return;
             if (focusScope().contains(opener.button) && !opener.button.matches(":disabled")) {
                 opener.button.focus({ preventScroll: true });
                 return;
@@ -2415,7 +2417,7 @@ function StudyWorkspaceContent({
     // 最初の読み（途中の値か、深さ）がまだ届いていない。AI の読み込み・エンジンの起動を待っている。
     const awaitingFirstReading = liveHere === undefined || !hasStudyLiveStarted(liveHere);
     // 読み筋の間は読みを休むが、読み始めを待つ枠は残し、下の欄を動かさない。
-    const waitsForReading = bandShowsReading && awaitingFirstReading;
+    const waitsForReading = bandReading && awaitingFirstReading;
     const [waitedBeforeWalk, setWaitedBeforeWalk] = useState(waitsForReading);
     if (!isWalking && waitedBeforeWalk !== waitsForReading) {
         setWaitedBeforeWalk(waitsForReading);

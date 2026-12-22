@@ -1133,10 +1133,18 @@ describe("StudyWorkspaceView の読み筋", () => {
                 live: { nodeId: "n1", startedAt: 1, depth: null, preview: null },
             },
         ],
-    ] as [string, Partial<StudyAnalysisController>][])(
+        [
+            "読み方が「停止」のまま始めた読みの途中経過を待つ間",
+            {
+                mode: "deep",
+                live: { nodeId: "n1", startedAt: 1, depth: null, preview: null },
+            },
+            "stop",
+        ],
+    ] as [string, Partial<StudyAnalysisController>, string?][])(
         "読み始めを待つ枠は、%sに読み筋へ入って読みが止まっても残す",
-        (_, waiting) => {
-            localStorage.setItem("shogi:studyReadMode", '"read"');
+        (_, waiting, readMode = "read") => {
+            localStorage.setItem("shogi:studyReadMode", JSON.stringify(readMode));
             const { doc, ids } = createTestStudy();
             const initialDoc = applyStudyOps(doc, [
                 {
@@ -1218,6 +1226,29 @@ describe("StudyWorkspaceView の局面図の画像", () => {
     afterEach(() => {
         vi.restoreAllMocks();
         vi.unstubAllGlobals();
+    });
+
+    it("コピーが終わる前に評価値を載せたら、前の図の「コピーしました」を出さない", async () => {
+        const { doc, ids } = createTestStudy();
+        const analyzed = applyStudyOps(doc, [
+            { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+            putScoreOp(ids[1], cp(30), { pv: ["8c8d"] }),
+        ]);
+        stubCanvas(drawable());
+        vi.stubGlobal("ClipboardItem", class {});
+        const finish: (() => void)[] = [];
+        const write = () => new Promise<void>((resolve) => finish.push(resolve));
+        vi.stubGlobal("navigator", { ...navigator, clipboard: { write } });
+        render(<Harness initialDoc={analyzed} initialNodeId={ids[1]} onSaveImageFile={() => {}} />);
+        openDiagram();
+        const copy = screen.getByRole("button", { name: "画像をコピー" });
+        fireEvent.click(copy);
+        fireEvent.click(screen.getByRole("switch", { name: "評価値と最善手を載せる" }));
+        await act(async () => finish[0]());
+        expect(screen.queryByText("コピーしました")).toBeNull();
+        fireEvent.click(copy);
+        await act(async () => finish[1]());
+        expect(screen.getByText("コピーしました")).toBeTruthy();
     });
 
     it("いまの局面の図を保存し、閉じると開いたボタンへ戻る。評価値は選んだときだけ載せる", async () => {
@@ -3191,6 +3222,41 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             expect(document.activeElement?.getAttribute("aria-label")).toBe(
                 "途中の候補 1 の読み筋を盤で見る",
             ),
+        );
+    });
+
+    it("休んだ読みの候補に残したフォーカスを、Esc で戻って行が消えても失わない", async () => {
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        const { doc: base, ids } = createTestStudy([cp(120)]);
+        const preview = base.layers[0].results[ids[0]];
+        const view = (analysis: Partial<StudyAnalysisController>) => (
+            <Harness initialDoc={base} analysis={createAnalysis(analysis)} />
+        );
+        const { rerender } = render(
+            view({
+                mode: "deep",
+                live: {
+                    nodeId: ids[0],
+                    startedAt: 1,
+                    depth: 17,
+                    preview: {
+                        ...preview,
+                        runId: "live",
+                        depth: 17,
+                        candidates: [{ ...preview.candidates[0], pv: ["2g2f", "8c8d"] }],
+                    },
+                },
+            }),
+        );
+        const opener = screen.getByRole("button", { name: "途中の候補 1 の読み筋を盤で見る" });
+        opener.focus();
+        fireEvent.click(opener);
+        rerender(view({}));
+        expect(document.activeElement).toBe(opener);
+        fireEvent.keyDown(opener, { key: "Escape" });
+        expect(opener.isConnected).toBe(false);
+        await waitFor(() =>
+            expect(document.activeElement?.closest("[data-study-read-mode]")).not.toBeNull(),
         );
     });
 
