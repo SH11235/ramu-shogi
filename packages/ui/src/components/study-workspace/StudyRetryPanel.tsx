@@ -113,7 +113,6 @@ export function StudyRetryPanel({
     state,
     tree,
     notation,
-    playedScore,
     onSelectSide,
     onReveal,
     onNext,
@@ -125,8 +124,6 @@ export function StudyRetryPanel({
     state: StudyRetryState;
     tree: KifuTree;
     notation: MoveDisplayNotation;
-    /** 実際に指した手の後の評価値。 */
-    playedScore: StudyScore | null;
     onSelectSide: (side: Player) => void;
     onReveal: () => void;
     onNext: () => void;
@@ -208,7 +205,7 @@ export function StudyRetryPanel({
                                 ply: item.ply,
                                 move: studyMoveLabel(tree, item.nodeId, notation),
                             })}
-                            score={playedScore}
+                            score={state.playedScore}
                         />
                     </div>
                     <output

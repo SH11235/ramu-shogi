@@ -3364,7 +3364,7 @@
     "study.retry.sideLegend": "解き直す側",
     "study.retry.skipButton": "飛ばす",
     "study.retry.startButton": "解き直す",
-    "study.retry.unknownStatus": "{move} は解析した候補に無く、判定できません",
+    "study.retry.unknownStatus": "{move} は評価値の記録が無く、判定できません",
     "study.reviewList.beforeAnalysisLabel": "全体を解析すると、悪手・疑問手がここに並びます。",
     "study.reviewList.bestMoveLabel": "最善 {move}",
     "study.reviewList.blunderBadge": "悪手",

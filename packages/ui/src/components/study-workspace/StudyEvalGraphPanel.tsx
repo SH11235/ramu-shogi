@@ -481,7 +481,10 @@ export function StudyEvalGraphPanel({
                 )}
             >
                 <Popover open={graphOpen} onOpenChange={setGraphOpen}>
-                    <PopoverTrigger className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <PopoverTrigger
+                        data-study-graph-trigger
+                        className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
                         <EvalChartIcon className="h-4 w-4 shrink-0" />
                         <span className="truncate">{heading}</span>
                         <ChevronIcon expanded={graphOpen} />

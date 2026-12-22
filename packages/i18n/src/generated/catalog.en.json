@@ -3364,7 +3364,7 @@
     "study.retry.sideLegend": "Side to retry",
     "study.retry.skipButton": "Skip",
     "study.retry.startButton": "Retry",
-    "study.retry.unknownStatus": "{move} is not among the analyzed candidates, so it cannot be judged",
+    "study.retry.unknownStatus": "{move} has no recorded evaluation, so it cannot be judged",
     "study.reviewList.beforeAnalysisLabel": "Analyze all to list blunders and mistakes here.",
     "study.reviewList.bestMoveLabel": "Best {move}",
     "study.reviewList.blunderBadge": "Blunder",

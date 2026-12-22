@@ -643,7 +643,7 @@
     "retry.sideLegend": "解き直す側",
     "retry.skipButton": "飛ばす",
     "retry.startButton": "解き直す",
-    "retry.unknownStatus": "{move} は解析した候補に無く、判定できません",
+    "retry.unknownStatus": "{move} は評価値の記録が無く、判定できません",
     "verdictCounts.jumpButton": "{side}の{kind} {count, plural, other {# 件}}、次へ移動",
     "verdictCounts.legend": "悪手・疑問手の件数"
 }

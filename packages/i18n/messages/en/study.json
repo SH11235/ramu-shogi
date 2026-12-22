@@ -643,7 +643,7 @@
     "retry.sideLegend": "Side to retry",
     "retry.skipButton": "Skip",
     "retry.startButton": "Retry",
-    "retry.unknownStatus": "{move} is not among the analyzed candidates, so it cannot be judged",
+    "retry.unknownStatus": "{move} has no recorded evaluation, so it cannot be judged",
     "verdictCounts.jumpButton": "{side} {kind}: {count, plural, other {#}}. Go to next",
     "verdictCounts.legend": "Blunder and mistake counts"
 }

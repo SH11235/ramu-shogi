@@ -3364,7 +3364,7 @@
     "study.retry.sideLegend": "選擇一方",
     "study.retry.skipButton": "跳過",
     "study.retry.startButton": "重解",
-    "study.retry.unknownStatus": "{move} 不在已分析的候選著法中，無法判定",
+    "study.retry.unknownStatus": "{move} 沒有評估值記錄，無法判定",
     "study.reviewList.beforeAnalysisLabel": "分析整盤後，惡手與疑問手會列於此處。",
     "study.reviewList.bestMoveLabel": "最佳 {move}",
     "study.reviewList.blunderBadge": "惡手",

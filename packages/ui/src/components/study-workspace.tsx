@@ -150,7 +150,7 @@ import {
     deriveStudyVisibleReading,
 } from "./study-workspace/studyPositionInsights";
 import { studyReadingDepth, useStudyLastLive } from "./study-workspace/studyReadingProgress";
-import { studyRetryItems, studyRetryMarks } from "./study-workspace/studyRetry";
+import { studyRetryMarks } from "./study-workspace/studyRetry";
 import {
     applyStudyLayerToTree,
     buildStudyStructureTree,
@@ -748,20 +748,24 @@ function StudyWorkspaceContent({
 
     const retry = useStudyRetry({
         tree,
-        buildReviewItems: () =>
-            reviewItemsOf(
-                deriveStudyPositionInsights({
-                    doc,
-                    visibleNodes: tree.nodes,
-                    currentNodeId,
-                    results,
-                }),
-            ),
+        // 読んでいる途中の値で出題や入口が変わらないよう、保存済みの結果だけから作る。
+        reviewItems: reviewItemsOf(
+            deriveStudyPositionInsights({
+                doc,
+                visibleNodes: tree.nodes,
+                currentNodeId,
+                results,
+            }),
+        ),
         results,
         visibleMainLine,
         currentNodeId,
         preferredSide: flipBoard ? "gote" : "sente",
         navigateTo: (nodeId) => navigateTo(nodeId),
+        clearSelection: () => {
+            nav.setSelection(null);
+            nav.setPromotionSelection(null);
+        },
     });
     /** 解き直しの問題の局面を開いている。答えにつながる値と矢印は隠し、盤で指した手は答えとして受け取る。 */
     const retrying = retry.state?.atQuestion === true;
@@ -2018,8 +2022,6 @@ function StudyWorkspaceContent({
             : []),
     ];
     const verdictCounts = countStudyVerdicts(reviewItems);
-    const canRetry =
-        studyRetryItems({ items: reviewItems, tree, results, visibleMainLine }).length > 0;
     const startRetry = (): void => {
         // 盤の下に解き直しの欄を出す表示へ移る。
         setMobileTab("candidates");
@@ -2033,7 +2035,7 @@ function StudyWorkspaceContent({
                 const item = nextStudyVerdictItem(reviewItems, side, kind, currentIndex);
                 if (item) navigateTo(item.nodeId);
             }}
-            onRetry={canRetry ? startRetry : undefined}
+            onRetry={retry.canStart ? startRetry : undefined}
             retryButtonId={retryButtonId}
             retrying={retry.state !== null}
         />
@@ -2263,13 +2265,11 @@ function StudyWorkspaceContent({
     );
     const retryItem = retry.state?.item ?? null;
     const retryBest = retry.state?.best ?? null;
-    const retryPlayed = retryItem && results.get(retryItem.nodeId);
     const retryPanel = retry.state && (
         <StudyRetryPanel
             state={retry.state}
             tree={tree}
             notation={moveNotation}
-            playedScore={(retryPlayed && studyBestCandidate(retryPlayed.result)?.score) ?? null}
             onSelectSide={retry.selectSide}
             onReveal={retry.reveal}
             onNext={retry.next}
@@ -2282,11 +2282,12 @@ function StudyWorkspaceContent({
             }}
             onEnd={() => {
                 retry.end();
-                // 押したボタンは欄ごと消えるので、始めたボタン（無ければ候補手のタブ）へ戻す。
+                // 押したボタンは欄ごと消えるので、始めたボタン（無ければ候補手のタブか、グラフを開くボタン）へ戻す。
                 setTimeout(() => {
                     const target =
                         document.getElementById(retryButtonId) ??
-                        document.getElementById("study-tab-candidates");
+                        document.getElementById("study-tab-candidates") ??
+                        document.querySelector<HTMLElement>("[data-study-graph-trigger]");
                     target?.focus({ preventScroll: true });
                 });
             }}

@@ -643,7 +643,7 @@
     "retry.sideLegend": "选择一方",
     "retry.skipButton": "跳过",
     "retry.startButton": "重解",
-    "retry.unknownStatus": "{move} 不在已分析的候选着法中，无法判定",
+    "retry.unknownStatus": "{move} 没有评估值记录，无法判定",
     "verdictCounts.jumpButton": "{side}{kind} {count, plural, other {# 个}}，跳到下一个",
     "verdictCounts.legend": "恶手与疑问手数量"
 }

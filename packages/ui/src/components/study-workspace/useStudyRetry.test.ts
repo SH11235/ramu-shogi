@@ -1,6 +1,6 @@
 import { applyStudyOps, type StudyDocument } from "@shogi/app-core";
 import { act, renderHook } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { buildStudyReviewItems } from "./StudyReviewList";
 import { cp, createTestStudy, putScoreOp, TEST_LAYER_ID } from "./study-test-support";
 import { deriveStudyPositionInsights } from "./studyPositionInsights";
@@ -14,6 +14,7 @@ const analyzed = applyStudyOps(doc, [
     putScoreOp(ids[2], cp(900), { depth: 20, pv: ["6g6f"] }),
 ]);
 
+const clearSelection = vi.fn();
 const useRetryOf = (current: StudyDocument) => {
     const { tree } = buildStudyStructureTree(current);
     const results = studyDisplayResults(current, TEST_LAYER_ID);
@@ -24,19 +25,19 @@ const useRetryOf = (current: StudyDocument) => {
         currentNodeId: ids[1],
         preferredSide: "gote",
         navigateTo: () => {},
-        buildReviewItems: () =>
-            buildStudyReviewItems({
+        clearSelection,
+        reviewItems: buildStudyReviewItems({
+            doc: current,
+            tree,
+            line: ids,
+            visibleMainLine: null,
+            shownResults: results,
+            highlights: deriveStudyPositionInsights({
                 doc: current,
-                tree,
-                line: ids,
-                visibleMainLine: null,
-                shownResults: results,
-                highlights: deriveStudyPositionInsights({
-                    doc: current,
-                    currentNodeId: ids[1],
-                    results,
-                }).highlights,
-            }),
+                currentNodeId: ids[1],
+                results,
+            }).highlights,
+        }),
     });
 };
 
@@ -54,7 +55,10 @@ it("解いている間に解析が進んで最善手が変わっても、始め�
         current: applyStudyOps(analyzed, [putScoreOp(ids[1], cp(20), { depth: 30, pv: ["9c9d"] })]),
     });
     act(() => result.current.answer("8c8d"));
-    expect(result.current.state?.attempt?.outcome).toBe("best");
+    expect(result.current.state).toMatchObject({
+        attempt: { outcome: "best" },
+        playedScore: cp(900),
+    });
 });
 
 it("側を替えて戻ると、その側を 1 問目から数え直し、反対側の記録は残す", () => {
@@ -66,4 +70,17 @@ it("側を替えて戻ると、その側を 1 問目から数え直し、反対�
     act(() => result.current.answer("6g6f"));
     act(() => result.current.selectSide("gote"));
     expect(result.current.state).toMatchObject({ index: 0, solvedCount: 0, attempt: null });
+});
+
+it("合法手を調べている間に終えた・飛ばした問題の答えは捨てる", () => {
+    const { result } = renderRetry();
+    const late = result.current.answer;
+    act(() => result.current.next());
+    act(() => late("8c8d"));
+    expect(result.current.state).toMatchObject({ index: 1, attempt: null, solvedCount: 0 });
+    clearSelection.mockClear();
+    act(() => result.current.end());
+    expect(clearSelection).toHaveBeenCalled();
+    act(() => late("8c8d"));
+    expect(result.current.state).toBeNull();
 });
