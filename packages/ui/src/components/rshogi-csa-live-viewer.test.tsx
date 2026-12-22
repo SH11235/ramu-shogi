@@ -6,7 +6,7 @@ import type {
     RshogiTimeControl,
 } from "@shogi/match-client";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { Profiler, type ReactNode } from "react";
+import { type ComponentProps, Profiler, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     appendMoveEval,
@@ -17,7 +17,6 @@ import {
     deriveLiveCheckmatedSide,
     formatByoyomiClock,
     formatLiveTimeControl,
-    formatOwnEval,
     getRewoundPly,
     type LiveClocks,
     moveDetailsToEvals,
@@ -25,8 +24,8 @@ import {
     RshogiLiveMetaPanel,
     RshogiLiveMobileHeader,
     RshogiLiveScoreboard,
+    resyncClockAnchor,
     setMoveEvalAtPly,
-    startTurnOfSfen,
     summarizeMoveDetails,
 } from "./rshogi-csa-live-viewer";
 import { formatEval, MATE_WITHOUT_PLY } from "./shogi-match/utils/kifFormat";
@@ -397,6 +396,93 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
         }
     });
 
+    it("考慮時間は届いた手から数え、つながり直しても手が進んでいなければ続ける", async () => {
+        vi.useFakeTimers();
+        const { unmount } = render(
+            <RshogiCsaLiveViewer
+                gameId="game-1"
+                engineOptions={[]}
+                manifestUrl="/nnue/manifest.json"
+                apiBaseUrl="https://example.com/api/v1"
+                fetchOverride={createStaticGameNotFoundFetch()}
+            />,
+        );
+        const thinkingTime = () => {
+            const board = screen.getByRole("region", { name: "対局スコアボード" });
+            return within(board).queryByText(/^\d:\d\d$/)?.textContent;
+        };
+        const reconnectWith = async (moves: string[]) => {
+            const index = MockWebSocket.instances.length;
+            act(() => MockWebSocket.instances[index - 1].fireClose(1006, "flap"));
+            await act(async () => {
+                vi.advanceTimersByTime(2000);
+            });
+            act(() => {
+                MockWebSocket.instances[index].fireOpen();
+                MockWebSocket.instances[index].fireLines(buildLiveSnapshot(moves));
+            });
+        };
+        try {
+            act(() => {
+                MockWebSocket.instances[0].fireOpen();
+                MockWebSocket.instances[0].fireLines(buildLiveSnapshot(["+7776FU,T8"]));
+            });
+            act(() => vi.advanceTimersByTime(2000));
+            expect(thinkingTime()).toBeUndefined();
+
+            act(() => MockWebSocket.instances[0].fireLines(["-3334FU,T5"]));
+            act(() => vi.advanceTimersByTime(2000));
+            expect(thinkingTime()).toBe("0:02");
+
+            await reconnectWith(["+7776FU,T8", "-3334FU,T5"]);
+            act(() => vi.advanceTimersByTime(500));
+            expect(thinkingTime()).toBe("0:04");
+
+            await reconnectWith(["+7776FU,T8", "-3334FU,T5", "+2726FU,T1"]);
+            expect(thinkingTime()).toBeUndefined();
+        } finally {
+            unmount();
+            vi.useRealTimers();
+        }
+    });
+
+    it("持ち時間が秒読みだけの対局は、開始を待っていた時間を引かずに始める", async () => {
+        vi.useFakeTimers();
+        const { unmount } = render(
+            <RshogiCsaLiveViewer
+                gameId="game-1"
+                engineOptions={[]}
+                manifestUrl="/nnue/manifest.json"
+                apiBaseUrl="https://example.com/api/v1"
+                fetchOverride={createStaticGameNotFoundFetch()}
+            />,
+        );
+        try {
+            const ws = MockWebSocket.instances[0];
+            await act(async () => {
+                ws.fireOpen();
+                ws.fireLines(["##[MONITOR2] BEGIN game-1", "##[MONITOR2] END"]);
+            });
+            await act(async () => {
+                vi.advanceTimersByTime(7000);
+            });
+            act(() =>
+                ws.fireLines(
+                    buildTimedLiveSnapshot().map((line) =>
+                        line
+                            .replace("Total_Time:600", "Total_Time:0")
+                            .replace(/_Remaining_Ms:\d+/, "_Remaining_Ms:0"),
+                    ),
+                ),
+            );
+            const scoreboard = within(screen.getByRole("region", { name: "対局スコアボード" }));
+            expect(scoreboard.getAllByText("0:10")).toHaveLength(2);
+        } finally {
+            unmount();
+            vi.useRealTimers();
+        }
+    });
+
     it("対局が始まっていない部屋で、保存済み棋譜も無ければ、LIVE ではなく開始待ちと出す", async () => {
         const fetchOverride = createStaticGameNotFoundFetch();
         render(
@@ -421,7 +507,7 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
             .getByRole("region", { name: "対局スコアボード" })
             .querySelectorAll(".text-2xl");
         expect(clocks.length).toBe(2);
-        for (const clock of clocks) expect(clock.className).toContain("invisible");
+        for (const clock of clocks) expect(clock.closest(".invisible")).toBeTruthy();
         // 見つからなくても、誤りとしては出さない（対局者が入る前の部屋を先に開いている場合がある）。
         expect(screen.queryByText(/見つかりませんでした/)).toBeNull();
     });
@@ -1051,19 +1137,38 @@ describe("computeRemaining", () => {
         // 後手は非手番かつ秒読み → full 10s を減算せず表示
         expect(remaining.gote).toEqual({ mainMs: 0, byoyomiMs: 10_000, inByoyomi: true });
     });
+
+    it("考えている途中で本体を使い切ったら、超えた分だけ秒読みを減らす", () => {
+        const clocks = mkClocks({ sente: 3_000, gote: 45_000, sideToMove: "sente" });
+        expect(computeRemaining(clocks, 2_999, COUNTDOWN).sente.inByoyomi).toBe(false);
+        expect(computeRemaining(clocks, 5_000, COUNTDOWN).sente).toEqual({
+            mainMs: 0,
+            byoyomiMs: 8_000,
+            inByoyomi: true,
+        });
+        expect(computeRemaining(clocks, 60_000, COUNTDOWN).sente.byoyomiMs).toBe(0);
+    });
 });
 
-describe("formatOwnEval", () => {
-    it("正/負/ゼロを符号付きで整形する (その手番視点)", () => {
-        expect(formatOwnEval("sente", 123)).toBe("+123");
-        expect(formatOwnEval("gote", -45)).toBe("-45");
-        expect(formatOwnEval("sente", 0)).toBe("+0");
+describe("resyncClockAnchor", () => {
+    const inByoyomi = mkClocks({ sente: 0, sideToMove: "sente", senteInByoyomi: true });
+    const main = mkClocks({ sente: 3_000, sideToMove: "sente" });
+
+    it("同じ手番で本体残が変わっていなければ、数え始めた時刻を引き継ぐ", () => {
+        expect(resyncClockAnchor(inByoyomi, 1_000, inByoyomi, 8_000)).toBe(1_000);
+        expect(resyncClockAnchor(main, 1_000, main, 8_000)).toBe(1_000);
     });
-    it("±100000 は手数の分からない詰みとして、詰ませる側の印で表示する", () => {
-        expect(formatOwnEval("sente", 100_000)).toBe("☗詰み");
-        expect(formatOwnEval("sente", -100_000)).toBe("☖詰み");
-        expect(formatOwnEval("gote", 100_000)).toBe("☖詰み");
-        expect(formatOwnEval("gote", -100_000)).toBe("☗詰み");
+
+    it("本体残が 0 に変わっていたら、使い切った時点から秒読みを数える", () => {
+        expect(resyncClockAnchor(main, 1_000, inByoyomi, 8_000)).toBe(4_000);
+    });
+
+    it("本体残が変わったとき・手番が替わったとき・初めて受け取ったときは今から数える", () => {
+        const less = mkClocks({ sente: 2_000, sideToMove: "sente" });
+        expect(resyncClockAnchor(main, 1_000, less, 8_000)).toBe(8_000);
+        const gote = mkClocks({ sideToMove: "gote" });
+        expect(resyncClockAnchor(gote, 1_000, inByoyomi, 8_000)).toBe(8_000);
+        expect(resyncClockAnchor(null, null, inByoyomi, 8_000)).toBe(8_000);
     });
 });
 
@@ -1256,50 +1361,17 @@ describe("deriveInByoyomi: snapshot / onClock resync の秒読み派生", () => 
 });
 
 describe("applyMoveComment (onMoveComment reducer)", () => {
-    it("奇数 ply は先手・偶数 ply は後手の eval として保持する (wire=先手視点のまま)", () => {
-        const afterSente = applyMoveComment({}, 1, { evalCp: 120, pv: ["+7776FU"] });
-        expect(afterSente).toEqual({ senteEvalCp: 120, latestPv: ["+7776FU"] });
-        const afterGote = applyMoveComment(afterSente, 2, { evalCp: -80, pv: ["-3334FU"] });
-        expect(afterGote).toEqual({
-            senteEvalCp: 120,
-            goteEvalCp: -80,
+    it("どちらの手でも、最後に付いた評価値と読み筋を持つ", () => {
+        const first = applyMoveComment({}, { evalCp: 120, pv: ["+7776FU"] });
+        expect(first).toEqual({ latestEvalCp: 120, latestPv: ["+7776FU"] });
+        expect(applyMoveComment(first, { evalCp: -80, pv: ["-3334FU"] })).toEqual({
+            latestEvalCp: -80,
             latestPv: ["-3334FU"],
         });
     });
     it("eval/pv の無いコメントは前の値を据え置く", () => {
-        const prev = { senteEvalCp: 50, goteEvalCp: -10, latestPv: ["+2726FU"] };
-        expect(applyMoveComment(prev, 3, {})).toEqual(prev);
-    });
-});
-
-describe("後手番開始の対局の評価値", () => {
-    it("開始局面の SFEN から、最初に指す側を求める", () => {
-        expect(startTurnOfSfen("startpos")).toBe("sente");
-        expect(
-            startTurnOfSfen("lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1"),
-        ).toBe("gote");
-        expect(
-            startTurnOfSfen("lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/7R1/LNSGKGSNL b - 1"),
-        ).toBe("sente");
-    });
-
-    it("1 手目（後手の指し手）の評価値は、後手のものとして持つ", () => {
-        const afterFirst = applyMoveComment({}, 1, { evalCp: -120 }, "gote");
-        expect(afterFirst).toMatchObject({ goteEvalCp: -120 });
-        expect(afterFirst.senteEvalCp).toBeUndefined();
-        expect(applyMoveComment(afterFirst, 2, { evalCp: 90 }, "gote")).toMatchObject({
-            senteEvalCp: 90,
-            goteEvalCp: -120,
-        });
-
-        const summary = summarizeMoveDetails(
-            [
-                { csaMove: "3c3d", elapsedSec: 7, comment: { raw: "* -120", evalCp: -120 } },
-                { csaMove: "7g7f", elapsedSec: 3, comment: { raw: "* 90", evalCp: 90 } },
-            ],
-            "gote",
-        );
-        expect(summary).toMatchObject({ senteEvalCp: 90, goteEvalCp: -120 });
+        const prev = { latestEvalCp: 50, latestPv: ["+2726FU"] };
+        expect(applyMoveComment(prev, {})).toEqual(prev);
     });
 });
 
@@ -1310,15 +1382,14 @@ describe("summarizeMoveDetails", () => {
         comment?: RshogiLiveMove["comment"],
     ): RshogiLiveMove => ({ csaMove, elapsedSec, comment });
 
-    it("各手番の最新 eval・最新 PV・直近消費秒を導出する", () => {
+    it("最新の eval・最新 PV・直近消費秒を導出する", () => {
         const details = [
             move("7g7f", 8, { raw: "* 30 -3334FU", evalCp: 30, pv: ["-3334FU"] }),
             move("3c3d", 7, { raw: "* -20 +2726FU", evalCp: -20, pv: ["+2726FU"] }),
             move("2g2f", 5, { raw: "* 45", evalCp: 45 }),
         ];
         expect(summarizeMoveDetails(details)).toEqual({
-            senteEvalCp: 45, // ply3 (先手) が最新
-            goteEvalCp: -20, // ply2 (後手)
+            latestEvalCp: 45,
             latestPv: ["+2726FU"], // 最後に PV を持つコメント
             lastMoveElapsedSec: 5,
         });
@@ -1326,16 +1397,14 @@ describe("summarizeMoveDetails", () => {
     it("コメントの無い (旧サーバ) moveDetails は eval/PV undefined・消費秒のみ", () => {
         const details = [move("7g7f", 0), move("3c3d", 0)];
         expect(summarizeMoveDetails(details)).toEqual({
-            senteEvalCp: undefined,
-            goteEvalCp: undefined,
+            latestEvalCp: undefined,
             latestPv: undefined,
             lastMoveElapsedSec: 0,
         });
     });
     it("空配列では全て undefined", () => {
         expect(summarizeMoveDetails([])).toEqual({
-            senteEvalCp: undefined,
-            goteEvalCp: undefined,
+            latestEvalCp: undefined,
             latestPv: undefined,
             lastMoveElapsedSec: undefined,
         });
@@ -1436,60 +1505,77 @@ describe("moveEvals accumulation (initialReview.moveData の材料)", () => {
     });
 });
 
-describe("RshogiLiveScoreboard: 評価値 / 消費時間の表示", () => {
-    it("各手番の評価値をその手番視点で表示する (後手は符号反転)", () => {
+describe("RshogiLiveScoreboard: 形勢・考慮時間・時計", () => {
+    const renderScoreboard = (props: Partial<ComponentProps<typeof RshogiLiveScoreboard>> = {}) =>
         render(
             <RshogiLiveScoreboard
                 meta={META}
-                moveCount={2}
+                startSfen="startpos"
+                moves={["7g7f", "3c3d"]}
                 clocks={mkClocks({ sideToMove: "sente" })}
                 elapsedSinceAnchor={0}
                 connectionState="connected"
-                senteEvalCp={120}
-                goteEvalCp={-80}
-                lastMoveElapsedSec={12}
+                {...props}
             />,
         );
-        // 先手: wire 120 (先手視点) → そのまま +120
-        expect(screen.getByText("評価値 +120")).toBeDefined();
-        // 後手: wire -80 (先手視点) → 後手視点 +80
-        expect(screen.getByText("評価値 +80")).toBeDefined();
-        // 直近手の消費秒
-        expect(screen.getByText("直前手 12秒")).toBeDefined();
+    const clockOf = (container: HTMLElement, side: "sente" | "gote") => {
+        const gauge = container.querySelector<HTMLElement>(
+            `[data-side="${side}"] [data-testid="clock-gauge"]`,
+        );
+        if (!gauge) throw new Error("clock gauge not found");
+        return gauge;
+    };
+
+    it("評価値は帯と数字 1 つだけで出し、直前の手・消費秒・考慮時間を並べる", () => {
+        renderScoreboard({ latestEvalCp: -80, lastMoveElapsedSec: 12, thinkingMs: 35_400 });
+        expect(screen.getByRole("img", { name: "評価値 -80" })).toBeDefined();
+        expect(screen.getAllByText("-80")).toHaveLength(1);
+        expect(screen.getByText("12秒")).toBeDefined();
+        expect(screen.getByText("☗ 考慮中")).toBeDefined();
+        expect(screen.getByText("0:35")).toBeDefined();
     });
 
-    it("評価値・消費秒が無いときは評価値/直前手を表示しない (graceful)", () => {
-        render(
-            <RshogiLiveScoreboard
-                meta={META}
-                moveCount={0}
-                clocks={mkClocks({ sideToMove: "sente" })}
-                elapsedSinceAnchor={0}
-                connectionState="connected"
-            />,
-        );
-        expect(screen.queryByText(/評価値/)).toBeNull();
-        expect(screen.queryByText(/直前手/)).toBeNull();
+    it("評価値・考慮時間が分からないときは数字を出さない", () => {
+        renderScoreboard({ moves: [] });
+        expect(screen.queryByText(/^[+-]\d/)).toBeNull();
+        expect(screen.getByText("☗ 考慮中")).toBeDefined();
+        expect(screen.queryByText(/^\d:\d\d$/)).toBeNull();
     });
 
-    it("秒読み中の手番側は 00:00 で固まらず「秒読み」と残秒を表示する", () => {
-        render(
-            <RshogiLiveScoreboard
-                meta={{ ...META, timeControl: COUNTDOWN }}
-                moveCount={40}
-                clocks={mkClocks({
-                    sente: 0,
-                    gote: 30_000,
-                    sideToMove: "sente",
-                    senteInByoyomi: true,
-                })}
-                elapsedSinceAnchor={3_000}
-                connectionState="connected"
-            />,
+    it("終局したら考慮中の代わりに終局と出し、勝った側に印を付ける", () => {
+        renderScoreboard({ result: { kind: "resignation", winner: "gote" }, thinkingMs: 5_000 });
+        expect(screen.getByText("終局")).toBeDefined();
+        expect(screen.queryByText(/考慮中/)).toBeNull();
+        expect(screen.getByText("Win").closest("[data-side]")?.getAttribute("data-side")).toBe(
+            "gote",
         );
-        // 秒読みラベルと残秒 (full 10s から 3s 補間 → ceil(7000/1000)=7 → "0:07")
+    });
+
+    it("残り時間の割合を帯で出し、1 割を切ったら朱にする", () => {
+        const { container } = renderScoreboard({
+            meta: { ...META, timeControl: { ...COUNTDOWN, mainSeconds: 600 } },
+            clocks: mkClocks({ sente: 300_000, gote: 59_000, sideToMove: "sente" }),
+        });
+        expect(clockOf(container, "sente").style.width).toBe("50%");
+        expect(clockOf(container, "sente").className).toContain("bg-wafuu-sumi");
+        expect(clockOf(container, "gote").className).toContain("bg-wafuu-shu");
+    });
+
+    it("秒読み中の手番側は 00:00 で固まらず「秒読み」と残秒・その割合を表示する", () => {
+        const { container } = renderScoreboard({
+            meta: { ...META, timeControl: COUNTDOWN },
+            clocks: mkClocks({
+                sente: 0,
+                gote: 30_000,
+                sideToMove: "sente",
+                senteInByoyomi: true,
+            }),
+            elapsedSinceAnchor: 3_000,
+        });
+        // full 10s から 3s 補間 → ceil(7000/1000)=7
         expect(screen.getByText("秒読み")).toBeDefined();
         expect(screen.getByText("0:07")).toBeDefined();
+        expect(clockOf(container, "sente").style.width).toBe("70%");
         // 後手は本体表示のまま (秒読みラベルは 1 件のみ)
         expect(screen.getByText("00:30")).toBeDefined();
     });
@@ -1512,6 +1598,26 @@ describe("RshogiLiveMobileHeader: スマホの盤の上の対局者と残り時�
         // 手番（後手）の時計には、読み上げ用に「手番」を添える。
         expect(screen.getByText("00:30").textContent).toContain("手番");
         expect(screen.queryByText("観戦中")).toBeNull();
+    });
+
+    it("手番側の行に考慮時間を出し、つながり直している間は状態に譲る", () => {
+        const header = (connectionState: "connected" | "reconnecting") => (
+            <RshogiLiveMobileHeader
+                meta={META}
+                clocks={mkClocks({ sideToMove: "gote" })}
+                elapsedSinceAnchor={0}
+                connectionState={connectionState}
+                latestEvalCp={150}
+                thinkingMs={61_000}
+            />
+        );
+        const { rerender } = render(header("connected"));
+        expect(screen.getByText("1:01").closest("[data-side]")?.getAttribute("data-side")).toBe(
+            "gote",
+        );
+        expect(screen.getByRole("img", { name: "評価値 +150" })).toBeDefined();
+        rerender(header("reconnecting"));
+        expect(screen.queryByText("1:01")).toBeNull();
     });
 
     it("終局したら勝った側に「Win」を付け、状態は出さない", () => {
