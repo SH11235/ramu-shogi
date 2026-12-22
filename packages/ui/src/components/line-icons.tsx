@@ -178,6 +178,15 @@ export function NavStudyIcon({ className }: { className?: string }): ReactElemen
     );
 }
 
+export function NavTsumeIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <path d="M12 3l5.5 3L20 21H4L6.5 6z" />
+            <path d="M9 13.5l2.2 2.2L15.5 11" />
+        </LineIcon>
+    );
+}
+
 export function NavAccountIcon({ className }: { className?: string }): ReactElement {
     return (
         <LineIcon className={className}>

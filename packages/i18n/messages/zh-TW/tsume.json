@@ -1,0 +1,18 @@
+{
+    "heading": "今日詰將棋",
+    "length": "{count}手詰",
+    "solvedLength": "{count}手詰（已解開）",
+    "solution": "答案",
+    "takeBack": "悔一手",
+    "retry": "再試一次",
+    "next": "下一題",
+    "archive": "往期詰將棋",
+    "notCheck": "未將軍",
+    "escaped": "將不死",
+    "boardLabel": "詰將棋棋盤",
+    "previousMonth": "上個月",
+    "nextMonth": "下個月",
+    "dayLabel": "{date}，已解開{count, plural, other {#題}}",
+    "previousDay": "前一天",
+    "loadFailed": "無法載入題目"
+}

@@ -110,6 +110,8 @@ export {
     switchBranch,
     truncateFromCurrent,
 } from "./game/kifu-tree";
+// game/legal-moves
+export { listLegalMoves } from "./game/legal-moves";
 // game/move-notation
 export { canPromoteOnMove, dropNeedsMarker, relativeMoveNotation } from "./game/move-notation";
 // game/position-service

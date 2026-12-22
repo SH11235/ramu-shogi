@@ -34,6 +34,9 @@
     "seo.record.viewer.description": "引擎對局的轉播與棋譜",
     "seo.record.viewer.label": "觀戰",
     "seo.siteName": "Ramu Shogi",
+    "seo.tsume.description": "每天各一題 3 手、5 手、7 手詰將棋，在瀏覽器棋盤上直接解題，無需登入。",
+    "seo.tsume.label": "詰將棋",
+    "seo.tsume.paragraph1": "每天出 3 手詰、5 手詰、7 手詰各一題。在棋盤上走子解題，也可以回到往期題目。",
     "seo.viewer.description": "即時觀戰在 rshogi 的 CSA 伺服器進行的引擎對局，並重播已結束對局的棋譜。",
     "seo.viewer.paragraph1": "可即時觀看進行中的引擎對局，也能重播已結束對局的棋譜。"
 }

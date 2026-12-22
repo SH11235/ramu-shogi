@@ -1,0 +1,18 @@
+{
+    "heading": "今日诘将棋",
+    "length": "{count}手诘",
+    "solvedLength": "{count}手诘（已解开）",
+    "solution": "答案",
+    "takeBack": "悔一手",
+    "retry": "再试一次",
+    "next": "下一题",
+    "archive": "往期诘将棋",
+    "notCheck": "未将军",
+    "escaped": "将不死",
+    "boardLabel": "诘将棋棋盘",
+    "previousMonth": "上个月",
+    "nextMonth": "下个月",
+    "dayLabel": "{date}，已解开{count, plural, other {#题}}",
+    "previousDay": "前一天",
+    "loadFailed": "无法加载题目"
+}

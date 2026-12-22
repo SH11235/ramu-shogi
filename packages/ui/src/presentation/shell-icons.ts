@@ -8,6 +8,7 @@ export {
     NavPlayIcon,
     NavRecordsIcon,
     NavStudyIcon,
+    NavTsumeIcon,
     NavViewerIcon,
     StudyNoteIcon,
 } from "../components/line-icons.js";

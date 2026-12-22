@@ -35,5 +35,8 @@
     "nnue.paragraph1": "Here you can set up the AI used for playing games and analyzing studies.",
     "privacy.label": "Privacy policy",
     "privacy.description": "What data Ramu Shogi collects and why.",
-    "privacy.paragraph1": "Explains what information is collected when you log in with a Google account and how it is used."
+    "privacy.paragraph1": "Explains what information is collected when you log in with a Google account and how it is used.",
+    "tsume.label": "Tsume shogi",
+    "tsume.description": "Solve a new 3-, 5- and 7-move tsume shogi (checkmate) puzzle every day on an interactive board. No sign-in needed.",
+    "tsume.paragraph1": "A new mate in 3, 5 and 7 every day. Move the pieces on the board to solve them, and go back to past problems."
 }

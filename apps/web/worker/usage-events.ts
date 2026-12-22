@@ -39,6 +39,7 @@ export const USAGE_ROUTES: readonly string[] = [
     "/studies/$studyId",
     "/studies/import",
     "/studies/new",
+    "/tsume",
 ];
 
 /**
@@ -53,6 +54,9 @@ export const USAGE_UI_ACTIONS: readonly string[] = [
     "home.nnue",
     "home.games",
     "home.viewer",
+    "home.tsume",
+    "tsume.solution",
+    "tsume.next",
     "play.undo",
     "play.pause",
     "play.resume",

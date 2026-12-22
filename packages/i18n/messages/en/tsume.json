@@ -1,0 +1,18 @@
+{
+    "heading": "Today’s tsume",
+    "length": "Mate in {count}",
+    "solvedLength": "Mate in {count} (solved)",
+    "solution": "Solution",
+    "takeBack": "Take back",
+    "retry": "Try again",
+    "next": "Next problem",
+    "archive": "Past problems",
+    "notCheck": "Not a check",
+    "escaped": "No mate",
+    "boardLabel": "Tsume shogi board",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "dayLabel": "{date}, {count, plural, one {# problem} other {# problems}} solved",
+    "previousDay": "Previous day",
+    "loadFailed": "Couldn't load the problem"
+}
