@@ -15,6 +15,11 @@ interface TsumeCalendarProps {
     onSelect: (day: number) => void;
 }
 
+const monthOf = (day: number): Date => {
+    const date = tsumeDate(day);
+    return new Date(date.getFullYear(), date.getMonth(), 1);
+};
+
 /** 日付ごとに、解いた問題へ肉球の判子が押されていく暦。日を押すとその日の問題を開く */
 export function TsumeCalendar({
     today,
@@ -22,10 +27,12 @@ export function TsumeCalendar({
     isSolved,
     onSelect,
 }: TsumeCalendarProps): ReactElement {
-    const [month, setMonth] = useState(() => {
-        const date = tsumeDate(selected);
-        return new Date(date.getFullYear(), date.getMonth(), 1);
-    });
+    const [month, setMonth] = useState(() => monthOf(selected));
+    const [shownFor, setShownFor] = useState(selected);
+    if (shownFor !== selected) {
+        setShownFor(selected);
+        setMonth(monthOf(selected));
+    }
     // 用意した日数を過ぎると同じ問題に戻るので、ひと回り分だけさかのぼれる
     const oldest = Math.max(0, today - TSUME_DAY_COUNT + 1);
     const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();

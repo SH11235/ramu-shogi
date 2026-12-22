@@ -46,8 +46,7 @@ export function TsumeBoard({ problem, onSolved, next }: TsumeBoardProps): ReactE
     useMoveSlide(boardRef, lastMove);
 
     useEffect(() => {
-        // 手番が一巡して同じ phase に戻ったときも数え直す
-        if (phase !== "defend") changedAt.current = performance.now();
+        changedAt.current = performance.now();
     }, [phase]);
 
     useEffect(() => {
@@ -104,13 +103,15 @@ export function TsumeBoard({ problem, onSolved, next }: TsumeBoardProps): ReactE
         setPlay(startTsume(problem));
     };
 
-    const selectSquare = (id: string) => {
+    const selectSquare = (id: string, shiftKey?: boolean) => {
         const square = id as Square;
         if (missed) return isDoubleTap() ? undefined : undo({ kind: "square", square });
         if (!canMove) return;
         if (promotion) return clearSelection();
         if (selection && targets.has(square)) {
             const moves = selectable.filter((move) => move.slice(2, 4) === square);
+            const promoting = moves.find((move) => move.endsWith("+"));
+            if (promoting && shiftKey) return playMove(promoting);
             if (moves.length > 1 && selection.kind === "square") {
                 return setPromotion({ from: selection.square, to: square });
             }
