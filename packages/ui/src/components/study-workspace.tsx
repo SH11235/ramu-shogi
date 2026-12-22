@@ -31,6 +31,7 @@ import type { CSSProperties, Dispatch, ReactElement, ReactNode, SetStateAction }
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useUsageTracker } from "../providers/UsageContext";
 import type { PlayFromPosition } from "./rshogi-play-from-position";
+import type { ShogiBoardMark } from "./shogi-board-arrows";
 import { KIFU_NAV_STEP_TEN } from "./shogi-match/components/KifuNavigationToolbar";
 import { MatchNnueDownloadDialog } from "./shogi-match/components/MatchNnueDownloadDialog";
 import { type HandInfo, MobileBoardSection } from "./shogi-match/components/MobileBoardSection";
@@ -97,6 +98,7 @@ import { StudyMoveList } from "./study-workspace/StudyMoveList";
 import { StudyNavBar } from "./study-workspace/StudyNavBar";
 import { StudyNewNoteDialog, type StudyNewNoteOptions } from "./study-workspace/StudyNewNoteDialog";
 import { StudyNotice } from "./study-workspace/StudyNotice";
+import { StudyBandVerdict, StudyHeadingVerdict } from "./study-workspace/StudyPlayedVerdict";
 import { StudyPlayFromPositionDialog } from "./study-workspace/StudyPlayFromPositionDialog";
 import { type StudyBandLine, StudyPositionBand } from "./study-workspace/StudyPositionBand";
 import {
@@ -114,6 +116,7 @@ import {
 import { StudySettingsSummary } from "./study-workspace/StudySettingsSummary";
 import { StudyTitleDialog } from "./study-workspace/StudyTitleDialog";
 import { StudyTreeDialog } from "./study-workspace/StudyTreeDialog";
+import { StudyVerdictCounts } from "./study-workspace/StudyVerdictCounts";
 import { StudyWorkspaceHeader } from "./study-workspace/StudyWorkspaceHeader";
 import { STUDY_BOOK_ENABLED } from "./study-workspace/studyBookRecording";
 import { takeStudyImportNotice } from "./study-workspace/studyEntry";
@@ -131,6 +134,11 @@ import {
 } from "./study-workspace/studyFile";
 import type { StudyKifuSource } from "./study-workspace/studyImport";
 import {
+    countStudyVerdicts,
+    nextStudyVerdictItem,
+    studyMoveVerdict,
+} from "./study-workspace/studyMoveVerdict";
+import {
     hiddenStudyPassBranches,
     STUDY_PASS_ENABLED_KEY,
     visibleStudyPv,
@@ -146,6 +154,7 @@ import {
     buildStudyStructureTree,
     resolveStudyLine,
     type StudyStructureTree,
+    studyArrowsOverlap,
     studyBestCandidate,
     studyCandidateArrowPlan,
     studyDisplayResults,
@@ -1878,17 +1887,54 @@ function StudyWorkspaceContent({
             )}
         </StudyIconButton>
     );
+    const verdict = studyMoveVerdict({
+        tree,
+        nodeId: currentNodeId,
+        results: insights.shownResults,
+        highlightKinds,
+        visibleMainLine,
+        notation: moveNotation,
+    });
+    const boardVerdict = displaySettings.showMoveVerdict ? highlightKinds.get(currentNodeId) : null;
+    const verdictArrow = (boardVerdict && verdict?.best?.arrow) || null;
+    // 代わりの最善手の矢印を出している間は、次の手の候補を、その矢印に重ならない第一候補だけにする。
+    const candidateArrowCount = verdictArrow ? 1 : displaySettings.candidateArrowCount;
+    const allCandidateArrows = displaySettings.showCandidateArrows
+        ? studyCandidateArrowPlan(currentNode, currentResult?.candidates ?? [], candidateArrowCount)
+        : [];
+    const candidateArrows = allCandidateArrows.filter(
+        ({ arrow }) => !verdictArrow || !studyArrowsOverlap(arrow, verdictArrow),
+    );
+    const verdictSquare = lastMoveOf(currentNode.usiMove)?.to;
+    const playVerdictBest = (): void => {
+        if (verdict?.best) previewPv(verdict.best);
+    };
     const boardStatus = (
-        <div className="flex w-full items-center justify-between gap-2">
-            <output className="flex min-w-0 items-baseline gap-2">
-                <span className="truncate text-sm font-semibold text-wafuu-sumi">{moveTitle}</span>
-                <span className="shrink-0 text-xs text-wafuu-sumi-light">
+        <div className="@container flex w-full items-center gap-2">
+            <output className="min-w-0 shrink-0">
+                <span className="block truncate text-sm font-semibold text-wafuu-sumi">
+                    {moveTitle}
+                </span>
+            </output>
+            {verdict && (
+                <StudyHeadingVerdict
+                    verdict={verdict}
+                    showsArrow={verdictArrow !== null}
+                    onPlayBest={playVerdictBest}
+                />
+            )}
+            {/* 手番は右端の決まった位置に置く（指した手の長さや判定の有無で動かないように）。 */}
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+                <span
+                    className={cn(
+                        "shrink-0 pe-1 text-xs text-wafuu-sumi-light",
+                        verdict && "@max-[26rem]:sr-only",
+                    )}
+                >
                     {position.turn === "sente"
                         ? t("study.workspace.senteTurnLabel")
                         : t("study.workspace.goteTurnLabel")}
                 </span>
-            </output>
-            <div className="flex shrink-0 items-center gap-1">
                 {commentButton}
                 <StudyIconButton
                     data-usage-action="study.flip_board"
@@ -1921,17 +1967,28 @@ function StudyWorkspaceContent({
         positionKey: `${tree.startSfen}|${movesToCurrent.join(" ")}`,
         getLegalSet,
     });
-    const candidateArrows = displaySettings.showCandidateArrows
-        ? studyCandidateArrowPlan(
-              currentNode,
-              currentResult?.candidates ?? [],
-              displaySettings.candidateArrowCount,
-          ).map(({ arrow }) => arrow)
-        : [];
+    const boardMarks: ShogiBoardMark[] = [
+        ...candidateArrows.map(({ arrow }) => arrow),
+        ...(verdictArrow ? [verdictArrow] : []),
+        ...(boardVerdict && verdictSquare
+            ? [{ square: verdictSquare, verdict: boardVerdict }]
+            : []),
+    ];
+    const verdictCounts = countStudyVerdicts(reviewItems);
+    const verdictCountsView = hasResults ? (
+        <StudyVerdictCounts
+            counts={verdictCounts}
+            layout={isMobile ? "touch" : isWide ? "names" : "symbols"}
+            onSelect={(side, kind) => {
+                const item = nextStudyVerdictItem(reviewItems, side, kind, currentIndex);
+                if (item) navigateTo(item.nodeId);
+            }}
+        />
+    ) : undefined;
     const boardProps = {
         grid,
         flipBoard,
-        arrows: candidateArrows,
+        arrows: boardMarks,
         lastMove: lastMoveOf(currentNode.usiMove),
         selection,
         moveShadow,
@@ -1983,6 +2040,7 @@ function StudyWorkspaceContent({
             isWide={isWide}
             mobileSlotHeight={mobileMeasure.graphSlotHeight}
             compactDesktop={compactDesktop}
+            counts={verdictCountsView}
             onPlySelect={nav.navigateToPly}
         />
     );
@@ -2114,6 +2172,11 @@ function StudyWorkspaceContent({
             mateNotice={mateNotice}
             record={bandRecord}
             onPlayRecord={playRecordPv}
+            played={
+                isMobile && verdict ? (
+                    <StudyBandVerdict verdict={verdict} onPlayBest={playVerdictBest} />
+                ) : undefined
+            }
             reading={bandReading}
             notice={autoReadingFinished ? t("study.workspace.autoReadingFinishedNotice") : null}
             // 帯はこの局面のことなので「この局面は」を省き、幅の狭い画面でも最後まで読めるようにする。
@@ -2171,8 +2234,8 @@ function StudyWorkspaceContent({
                 showLivePreview={currentPreview !== null}
                 autoAnalyze={editingDisabled ? undefined : { enabled: autoAnalyze }}
                 arrows={{
-                    enabled: displaySettings.showCandidateArrows,
-                    count: displaySettings.candidateArrowCount,
+                    enabled: displaySettings.showCandidateArrows && candidateArrows.length > 0,
+                    count: candidateArrowCount,
                 }}
                 readingSoon={bandShowsReading && liveHere === undefined}
                 readingStopped={readMode === "stop"}
@@ -2575,6 +2638,7 @@ function StudyWorkspaceContent({
                                     currentNodeId={currentNodeId}
                                     hasResults={hasResults}
                                     unanalyzedCount={analysis.fullTargetCount}
+                                    summary={verdictCountsView}
                                     onSelect={(nodeId) => navigateTo(nodeId)}
                                 />
                             }
@@ -2708,6 +2772,14 @@ function StudyWorkspaceContent({
                         setStoredDisplaySettings((previous) => ({
                             ...readStoredValue(DISPLAY_SETTINGS_STORAGE_KEY, previous),
                             showCandidateArrows: enabled,
+                        })),
+                }}
+                verdictSetting={{
+                    enabled: displaySettings.showMoveVerdict,
+                    onChange: (enabled) =>
+                        setStoredDisplaySettings((previous) => ({
+                            ...readStoredValue(DISPLAY_SETTINGS_STORAGE_KEY, previous),
+                            showMoveVerdict: enabled,
                         })),
                 }}
                 bookSetting={

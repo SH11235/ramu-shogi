@@ -52,6 +52,7 @@
     "analysisSettings.restartDescription": "停止此局面的搜尋，並以新設定從頭重新搜尋。",
     "analysisSettings.restartSavedNotice": "目前的數值已儲存。",
     "analysisSettings.restartTitle": "要重新搜尋嗎？",
+    "analysisSettings.showVerdictLabel": "在棋盤上標示惡手與疑問手",
     "analysisSettings.startDescription": "依此設定，依序分析需要分析的局面。",
     "analysisSettings.startTitle": "分析全部",
     "analysisSettings.threadsLabel": "執行緒數",
@@ -61,6 +62,7 @@
     "analysisSettings.usePassDescription": "在搜尋中加入「跳過一手」，並顯示相關變化。",
     "analysisSettings.usePassLabel": "使用跳過一手",
     "apiError.rateLimited": "操作過於頻繁。請稍後再試。",
+    "boardArrow.bestLabel": "最佳",
     "bookExport.approveToggleLabel": "通過",
     "bookExport.approvedToggleLabel": "✓ 通過",
     "bookExport.belowThresholdHeading": "未達下限的局面 {count, number}（通過 {approved, number}）",
@@ -619,5 +621,11 @@
     "book.notBookError": "不是 YaneuraOu 格式的開局庫檔案 (.db)",
     "book.unsortedError": "無法開啟未依局面排序的開局庫檔案",
     "book.readError": "無法讀取檔案",
-    "book.chooseFileLabel": "選擇檔案"
+    "book.chooseFileLabel": "選擇檔案",
+    "playedVerdict.bestLabel": "最佳",
+    "playedVerdict.bestMoveLabel": "最佳棋步",
+    "playedVerdict.playedLabel": "此手",
+    "playedVerdict.regionLabel": "實戰棋步與最佳棋步",
+    "verdictCounts.jumpButton": "{side}{kind} {count, plural, other {# 個}}，移至下一個",
+    "verdictCounts.legend": "惡手與疑問手數量"
 }

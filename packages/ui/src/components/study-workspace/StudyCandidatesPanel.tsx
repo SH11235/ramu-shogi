@@ -14,7 +14,9 @@ import { Button } from "../button";
 import { cardVariants } from "../card";
 import { SECTION_TITLE_CLASS } from "../heading-styles";
 import { RamRunningIcon } from "../ram-running-icon";
+import type { ShogiBoardArrowEmphasis } from "../shogi-board-arrows";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip";
+import { StudyArrowSwatch } from "./StudyArrowSwatch";
 import { StudyIconButton } from "./StudyIconButton";
 import { AddBranchIcon, PlayIcon } from "./StudyIcons";
 import {
@@ -422,37 +424,6 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
     );
 }
 
-/** 盤の矢印と同じ色・太さ・濃さの小さな矢印。どの矢印がどの候補かを示す。 */
-function ArrowSwatch({
-    emphasis,
-    side,
-}: {
-    emphasis: "primary" | "secondary";
-    side: "sente" | "gote";
-}): ReactElement {
-    const primary = emphasis === "primary";
-    return (
-        <svg
-            aria-hidden="true"
-            data-arrow-swatch={emphasis}
-            viewBox="0 0 20 10"
-            className={cn(
-                "h-2.5 w-5 shrink-0 self-center",
-                side === "sente" ? "fill-wafuu-shu" : "fill-wafuu-ai",
-            )}
-            fillOpacity={primary ? 0.8 : 0.45}
-        >
-            <path
-                d={
-                    primary
-                        ? "M0 3.4 L13 3.4 L13 0.5 L20 5 L13 9.5 L13 6.6 L0 6.6 Z"
-                        : "M0 4 L14 4 L14 1.6 L20 5 L14 8.4 L14 6 L0 6 Z"
-                }
-            />
-        </svg>
-    );
-}
-
 function StudyPvAction({
     label,
     icon,
@@ -530,7 +501,7 @@ function CandidateRow({
     /** 前の段の値のまま残っている候補（薄く出し、深さに「（前の段）」を添える）。 */
     stale?: boolean;
     /** 盤に矢印を出している候補なら、その太さ・濃さ（行に同じ見た目の小さな矢印を添える）。 */
-    arrowEmphasis?: "primary" | "secondary";
+    arrowEmphasis?: ShogiBoardArrowEmphasis;
     /** ボタンの読み上げで、どの局面の候補かを区別するための言葉。 */
     inProgress?: boolean;
     onDisabledReason: (reason: string) => void;
@@ -574,7 +545,7 @@ function CandidateRow({
                     )}
                 >
                     {arrowEmphasis && (
-                        <ArrowSwatch emphasis={arrowEmphasis} side={node.positionAfter.turn} />
+                        <StudyArrowSwatch emphasis={arrowEmphasis} side={node.positionAfter.turn} />
                     )}
                     <span
                         className="truncate text-sm font-medium text-wafuu-sumi"
@@ -722,7 +693,7 @@ export function StudyCandidatesPanel({
         arrows?.enabled === true
             ? studyCandidateArrowPlan(node, shownCandidates, arrows.count)
             : [];
-    const arrowEmphasisOf = (rank: number): "primary" | "secondary" | undefined =>
+    const arrowEmphasisOf = (rank: number): ShogiBoardArrowEmphasis | undefined =>
         arrowPlan.find((entry) => entry.rank === rank)?.arrow.emphasis;
     const resultHeader = (meta: ReactNode, action?: ReactNode) => (
         <div className="flex min-h-7 items-center gap-2 px-1">

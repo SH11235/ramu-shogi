@@ -90,7 +90,7 @@ describe("useMatchPreferences の候補手の矢印", () => {
     it("保存してある矢印の値が壊れていれば既定値で読む", () => {
         localStorage.setItem(
             DISPLAY_SETTINGS_STORAGE_KEY,
-            JSON.stringify({ showCandidateArrows: "yes", candidateArrowCount: 3 }),
+            JSON.stringify({ showCandidateArrows: "yes", candidateArrowCount: 4 }),
         );
         const { result } = renderHook(() => useMatchPreferences(options(false)));
         expect(result.current.displaySettings.showCandidateArrows).toBe(true);

@@ -60,6 +60,7 @@ type ReadingSettings = {
 
 interface StudyAnalysisSettingsProps {
     arrowSetting?: { enabled: boolean; onChange: (enabled: boolean) => void };
+    verdictSetting?: { enabled: boolean; onChange: (enabled: boolean) => void };
     bookSetting?: { enabled: boolean; count: number; onChange: (enabled: boolean) => void };
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -129,6 +130,7 @@ function matchesReading(
 function SettingsBody({
     form,
     arrowSetting,
+    verdictSetting,
     bookSetting,
     passSetting,
     reading,
@@ -370,6 +372,18 @@ function SettingsBody({
                         aria-describedby={`${passId}-arrows-help`}
                         checked={arrowSetting.enabled}
                         onCheckedChange={arrowSetting.onChange}
+                    />
+                </div>
+            )}
+            {verdictSetting && (
+                <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+                    <label className="text-sm font-medium" htmlFor={`${passId}-verdict`}>
+                        {t("study.analysisSettings.showVerdictLabel")}
+                    </label>
+                    <Switch
+                        id={`${passId}-verdict`}
+                        checked={verdictSetting.enabled}
+                        onCheckedChange={verdictSetting.onChange}
                     />
                 </div>
             )}
