@@ -109,6 +109,27 @@ describe("judgeStudyRetryMove", () => {
     });
 });
 
+describe("judgeStudyRetryMove の詰みと成り・打つ手", () => {
+    const mate = (winner: "sente" | "gote"): StudyScore => ({ kind: "mate", winner, plies: 7 });
+
+    it("自玉が詰まされる手は外れ、同じく勝ちの詰みは正解にする", () => {
+        const { judge } = setup([
+            candidate(1, "8c8d", mate("gote")),
+            candidate(2, "4a3b", mate("gote")),
+            candidate(3, "9c9d", mate("sente")),
+        ]);
+        expect(judge("4a3b").outcome).toBe("good");
+        expect(judge("9c9d").outcome).toBe("blunder");
+    });
+
+    it("成りと不成、打つ手は、別の手として見分ける", () => {
+        const { judge } = setup([candidate(1, "8c8d+", cp(20)), candidate(2, "P*5e", cp(40))]);
+        expect(judge("8c8d+").outcome).toBe("best");
+        expect(judge("8c8d").outcome).toBe("unknown");
+        expect(judge("P*5e").outcome).toBe("good");
+    });
+});
+
 describe("studyRetryMarks", () => {
     it("答える前は実際に指した手だけを薄く示し、答えを開くと最善手を足す", () => {
         const { items, tree } = setup();

@@ -1,0 +1,69 @@
+import { applyStudyOps, type StudyDocument } from "@shogi/app-core";
+import { act, renderHook } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { buildStudyReviewItems } from "./StudyReviewList";
+import { cp, createTestStudy, putScoreOp, TEST_LAYER_ID } from "./study-test-support";
+import { deriveStudyPositionInsights } from "./studyPositionInsights";
+import { buildStudyStructureTree, studyDisplayResults } from "./studyView";
+import { useStudyRetry } from "./useStudyRetry";
+
+// 2 手目 ☖3四歩（最善 ☖8四歩）と 3 手目 ☗2六歩（最善 ☗6六歩）が悪手。
+const { doc, ids } = createTestStudy([cp(0), cp(20), cp(900), cp(-900)]);
+const analyzed = applyStudyOps(doc, [
+    putScoreOp(ids[1], cp(20), { depth: 20, pv: ["8c8d"] }),
+    putScoreOp(ids[2], cp(900), { depth: 20, pv: ["6g6f"] }),
+]);
+
+const useRetryOf = (current: StudyDocument) => {
+    const { tree } = buildStudyStructureTree(current);
+    const results = studyDisplayResults(current, TEST_LAYER_ID);
+    return useStudyRetry({
+        tree,
+        results,
+        visibleMainLine: null,
+        currentNodeId: ids[1],
+        preferredSide: "gote",
+        navigateTo: () => {},
+        buildReviewItems: () =>
+            buildStudyReviewItems({
+                doc: current,
+                tree,
+                line: ids,
+                visibleMainLine: null,
+                shownResults: results,
+                highlights: deriveStudyPositionInsights({
+                    doc: current,
+                    currentNodeId: ids[1],
+                    results,
+                }).highlights,
+            }),
+    });
+};
+
+const renderRetry = () => {
+    const view = renderHook(({ current }) => useRetryOf(current), {
+        initialProps: { current: analyzed },
+    });
+    act(() => view.result.current.start());
+    return view;
+};
+
+it("解いている間に解析が進んで最善手が変わっても、始めたときの答えで採点する", () => {
+    const { result, rerender } = renderRetry();
+    rerender({
+        current: applyStudyOps(analyzed, [putScoreOp(ids[1], cp(20), { depth: 30, pv: ["9c9d"] })]),
+    });
+    act(() => result.current.answer("8c8d"));
+    expect(result.current.state?.attempt?.outcome).toBe("best");
+});
+
+it("側を替えて戻ると、その側を 1 問目から数え直し、反対側の記録は残す", () => {
+    const { result } = renderRetry();
+    act(() => result.current.answer("8c8d"));
+    expect(result.current.state).toMatchObject({ side: "gote", solvedCount: 1 });
+    act(() => result.current.selectSide("sente"));
+    expect(result.current.state).toMatchObject({ index: 0, total: 1, solvedCount: 0 });
+    act(() => result.current.answer("6g6f"));
+    act(() => result.current.selectSide("gote"));
+    expect(result.current.state).toMatchObject({ index: 0, solvedCount: 0, attempt: null });
+});

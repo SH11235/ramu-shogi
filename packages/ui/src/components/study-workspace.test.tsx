@@ -641,7 +641,9 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
         fireEvent.keyDown(document, { key: "ArrowRight" });
         expect(answer().textContent).toBe("別の局面を開いています");
         expect(document.querySelector("[data-study-verdict]")).not.toBeNull();
+        expect(screen.getByRole("region", { name: "候補手" })).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "問題に戻る" }));
+        expect(screen.queryByRole("region", { name: "候補手" })).toBeNull();
         expect(answer().textContent).toContain("後手のよりよい手");
     });
 });

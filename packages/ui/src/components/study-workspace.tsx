@@ -2723,9 +2723,9 @@ function StudyWorkspaceContent({
                             graphPanel={graphPanel}
                             reviewList={
                                 <StudyReviewList
-                                    // 問題を解いている間は、一覧の最善手も伏せる。
+                                    // 解き直しの途中は、別の局面へ移っても一覧の最善手を伏せる。
                                     items={
-                                        retrying
+                                        retry.state?.item
                                             ? reviewItems.map((item) => ({
                                                   ...item,
                                                   bestLabel: null,
