@@ -584,7 +584,12 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
         });
     };
     const renderRetry = (
-        props: Partial<Pick<HarnessProps, "readOnly" | "onPlayFromPosition" | "analysis">> = {},
+        props: Partial<
+            Pick<
+                HarnessProps,
+                "readOnly" | "onPlayFromPosition" | "analysis" | "fetchLegalMoves" | "mate"
+            >
+        > = {},
     ) => {
         const { doc, ids } = createTestStudy();
         const onOps = vi.fn();
@@ -703,6 +708,73 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
         const cancel = vi.fn(async () => {});
         renderRetry({ analysis: createAnalysis({ mode: "deep", cancel }) });
         expect(cancel).toHaveBeenCalledTimes(1);
+    });
+
+    describe("合法手を調べ終わる前に離れたら、指した手を捨てる", () => {
+        const promotionButtons = () => screen.queryAllByRole("button", { name: /^(成る|不成)/ });
+        const end = () =>
+            fireEvent.click(screen.getAllByRole("button", { name: "解き直しを終える" })[0]);
+        const startPending = () => {
+            let answerLegal = (_moves: string[]): void => {};
+            const legalMoves = new Promise<string[]>((resolve) => {
+                answerLegal = resolve;
+            });
+            const view = renderRetry({ fetchLegalMoves: () => legalMoves });
+            fireEvent.click(squareAt("8c"));
+            fireEvent.click(squareAt("8d"));
+            const finish = () => act(async () => answerLegal(["8c8d", "8c8d+"]));
+            return { ...view, finish };
+        };
+
+        it("離れなければ、成るかどうかを選ばせる", async () => {
+            const { finish } = startPending();
+            await finish();
+            expect(promotionButtons().length).toBeGreaterThan(0);
+        });
+
+        it.each([
+            { name: "解き直しを終えた", leave: end },
+            {
+                name: "終えて、すぐ始め直した",
+                leave: () => {
+                    end();
+                    fireEvent.click(screen.getByRole("button", { name: "悪手を解き直す" }));
+                },
+            },
+            {
+                name: "別の局面へ移って、問題へ戻った",
+                leave: () => {
+                    fireEvent.keyDown(document, { key: "ArrowRight" });
+                    fireEvent.click(screen.getByRole("button", { name: "問題に戻る" }));
+                },
+            },
+            {
+                name: "答えを見た",
+                leave: () => fireEvent.click(screen.getByRole("button", { name: "答えを見る" })),
+            },
+        ])("$name", async ({ leave }) => {
+            const { onOps, finish } = startPending();
+            leave();
+            await finish();
+            expect(promotionButtons()).toHaveLength(0);
+            expect(onOps).not.toHaveBeenCalled();
+        });
+    });
+
+    it("最短手順を求めている間に問題を開いたら、その探索を止める", () => {
+        const mate = createMate({ runningKind: "shortest", runningNodeId: "elsewhere" });
+        renderRetry({ mate });
+        expect(mate.stop).toHaveBeenCalled();
+    });
+
+    it("グラフにコメント欄を重ねたまま終えても、使えるボタンへフォーカスを移す", async () => {
+        renderRetry();
+        fireEvent.click(screen.getByRole("button", { name: "コメントを開く" }));
+        fireEvent.click(screen.getAllByRole("button", { name: "解き直しを終える" })[0]);
+        await waitFor(() => {
+            expect(document.activeElement?.closest("[data-study-read-mode]")).not.toBeNull();
+        });
+        expect(document.activeElement?.closest("[inert]")).toBeNull();
     });
 });
 

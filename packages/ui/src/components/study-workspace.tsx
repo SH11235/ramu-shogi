@@ -781,7 +781,14 @@ function StudyWorkspaceContent({
         fetchLegalMoves,
         onApplyOps,
         onMessageChange,
-        solving: retrying ? { accepting: retryPosition === null, onMove: retry.answer } : undefined,
+        solving:
+            retrying && retry.state?.item
+                ? {
+                      key: `${retry.state.item.nodeId}:${retry.state.revealed}`,
+                      accepting: retryPosition === null,
+                      onMove: retry.answer,
+                  }
+                : undefined,
     });
     const { handleSquareSelect, handlePromotionChoice, handleHandSelect, getLegalSet } =
         editing.board;
@@ -1528,6 +1535,13 @@ function StudyWorkspaceContent({
             setShortestStarting(false);
         }
     };
+    // 問題の局面では、最短手順の探索を止めるボタンも出ないので、始める途中のものも含めて止める。
+    const onRetryQuestionOpened = useEffectEvent((): void => {
+        if (shortestStartingRef.current || mate?.runningKind === "shortest") stopMateByUser();
+    });
+    useEffect(() => {
+        if (retrying) onRetryQuestionOpened();
+    }, [retrying]);
     // 読み方の「詰み」: 開いている局面の詰み・詰めろを調べる（局面を移れば移った先を）。調べ終えた局面は
     // 調べ直さない。解析の途中・準備中は待ち、終わってから始める。
     const mateStartedNodeRef = useRef<string | null>(null);
@@ -2329,11 +2343,18 @@ function StudyWorkspaceContent({
                 retry.end();
                 // 押したボタンは欄ごと消えるので、始めたボタン（無ければ候補手のタブか、グラフを開くボタン）へ戻す。
                 setTimeout(() => {
-                    const target =
-                        document.getElementById(retryButtonId) ??
-                        document.getElementById("study-tab-candidates") ??
-                        document.querySelector<HTMLElement>("[data-study-graph-trigger]");
-                    target?.focus({ preventScroll: true });
+                    // グラフにコメント欄を重ねている間は、始めたボタンを使えないので読み方のボタンへ移す。
+                    [
+                        document.getElementById(retryButtonId),
+                        document.getElementById("study-tab-candidates"),
+                        document.querySelector<HTMLElement>("[data-study-graph-trigger]"),
+                        document.querySelector<HTMLElement>(
+                            '[data-study-read-mode] button[aria-pressed="true"]:not(:disabled)',
+                        ),
+                        document.getElementById(commentToggleId),
+                    ]
+                        .find((target) => target && !target.closest("[inert]"))
+                        ?.focus({ preventScroll: true });
                 });
             }}
         />
