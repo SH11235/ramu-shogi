@@ -3363,7 +3363,7 @@
     "study.positionBand.recordedLabel": "Saved",
     "study.positionBand.shortMateScore": "{winner, select, sente {+} other {-}}M{plies}",
     "study.positionBand.unanalyzedLabel": "Unanalyzed",
-    "study.pvWalk.keepButton": "Keep as variation",
+    "study.pvWalk.keepButton": "Add variation",
     "study.pvWalk.label": "Line",
     "study.pvWalk.returnButton": "Back to position",
     "study.readMode.followLabel": "Analyze",

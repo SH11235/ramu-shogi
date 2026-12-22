@@ -374,6 +374,10 @@ function lastMoveOf(usiMove: string | null): LastMove | undefined {
     };
 }
 
+/** 棋譜の一覧や木で、いまの局面を指すボタン。 */
+const CURRENT_MOVE_BUTTON = 'button[aria-current="true"], button[aria-current="step"]';
+const ACTIVE_READ_MODE_BUTTON = '[data-study-read-mode] button[aria-pressed="true"]:not(:disabled)';
+
 /** 開いているダイアログがあればその中の、無ければ画面の、いま使える最初の要素にフォーカスを移す。 */
 function focusVisible(selector: string): boolean {
     const dialogs = document.querySelectorAll('[role="dialog"][data-state="open"]');
@@ -806,7 +810,7 @@ function StudyWorkspaceContent({
     const retrying = retry.state?.atQuestion === true;
     const retryPosition = (retrying && retry.state?.answeredPosition) || null;
     /** 盤に、見ている手の局面ではなく、その先の局面を出している。 */
-    const boardIsAhead = retryPosition !== null;
+    const boardIsAhead = retryPosition !== null || walk !== null;
 
     const editing = useStudyMoveEditing({
         doc,
@@ -941,7 +945,7 @@ function StudyWorkspaceContent({
                 ? `button[aria-label="${CSS.escape(opener.label)}"]`
                 : "[data-study-verdict] button";
             if (!focusVisible(recreated)) {
-                focusVisible('[data-study-read-mode] button[aria-pressed="true"]:not(:disabled)');
+                focusVisible(ACTIVE_READ_MODE_BUTTON);
             }
         });
     };
@@ -2515,7 +2519,15 @@ function StudyWorkspaceContent({
                     onReturn={endWalk}
                     onKeep={
                         canKeepWalk
-                            ? () => editing.addPvAsVariation(walk.request, walk.index)
+                            ? () => {
+                                  editing.addPvAsVariation(walk.request, walk.index);
+                                  // 押したボタンは読み筋の欄ごと消えるので、移った先の手へ移す。
+                                  setTimeout(() => {
+                                      if (!focusVisible(CURRENT_MOVE_BUTTON)) {
+                                          focusVisible(ACTIVE_READ_MODE_BUTTON);
+                                      }
+                                  });
+                              }
                             : undefined
                     }
                     stacked={!isMobile && !editingDisabled}
@@ -2562,9 +2574,7 @@ function StudyWorkspaceContent({
                         document.getElementById(retryButtonId),
                         document.getElementById("study-tab-candidates"),
                         document.querySelector<HTMLElement>("[data-study-graph-trigger]"),
-                        document.querySelector<HTMLElement>(
-                            '[data-study-read-mode] button[aria-pressed="true"]:not(:disabled)',
-                        ),
+                        document.querySelector<HTMLElement>(ACTIVE_READ_MODE_BUTTON),
                         document.getElementById(commentToggleId),
                     ]
                         .find((target) => target && !target.closest("[inert]"))
@@ -2649,6 +2659,7 @@ function StudyWorkspaceContent({
                         state={studyBook.state}
                         node={currentNode}
                         canAddMoves={!readOnly && !editingDisabled}
+                        disabled={boardIsAhead}
                         onOpenFile={studyBook.openFile}
                         onClose={studyBook.close}
                         onPlayMove={(usi) => {
@@ -2861,6 +2872,18 @@ function StudyWorkspaceContent({
     );
     const commitTitle = (value: string): void => void onApplyOps([{ type: "setTitle", value }]);
     const { rootTop } = mobileMeasure;
+    const wantsBrowseLayout =
+        !insights.positionResult &&
+        !isReading &&
+        !(lastLive && belongsToDisplay(lastLive.live)) &&
+        !openBook &&
+        comparison.ais.length <= 1;
+    // 読み筋に入ると読みが止まるので、入る前の配置を保って棋譜の欄の高さを変えない。
+    const [browseLayoutBeforeWalk, setBrowseLayoutBeforeWalk] = useState(wantsBrowseLayout);
+    if (!isWalking && browseLayoutBeforeWalk !== wantsBrowseLayout) {
+        setBrowseLayoutBeforeWalk(wantsBrowseLayout);
+    }
+    const browseLayout = isWalking ? browseLayoutBeforeWalk : wantsBrowseLayout;
 
     return (
         <TooltipProvider delayDuration={TOOLTIP_DELAY_DURATION_MS}>
@@ -3039,13 +3062,7 @@ function StudyWorkspaceContent({
                             isTablet={isTablet}
                             fitTablet={fitTablet}
                             compactDesktop={compactDesktop}
-                            browseLayout={
-                                !insights.positionResult &&
-                                !isReading &&
-                                !(lastLive && belongsToDisplay(lastLive.live)) &&
-                                !openBook &&
-                                comparison.ais.length <= 1
-                            }
+                            browseLayout={browseLayout}
                             candidatesFirst={retry.state !== null}
                             isWide={isWide}
                             boardStatus={boardStatus}
@@ -3243,8 +3260,9 @@ function StudyWorkspaceContent({
                         : undefined
                 }
                 canAddMoves={!editingDisabled && !retrying}
-                reading={bandReading}
-                readingLine={bandReading ? bandLive : bandRecord}
+                // 解き直しの問題では、帯と同じく値を伏せる。
+                reading={bandReading && !retrying}
+                readingLine={retrying ? null : bandReading ? bandLive : bandRecord}
                 storedTree={doc.tree}
                 live={liveScore}
                 boardFooter={

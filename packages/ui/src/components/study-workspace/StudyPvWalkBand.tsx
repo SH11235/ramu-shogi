@@ -101,7 +101,7 @@ export function StudyPvWalkBand({
             variant="outline"
             data-study-pv-return=""
             onClick={onReturn}
-            className={cn("h-11 shrink-0 px-3 text-sm", stacked && "min-w-0 flex-1")}
+            className={cn("h-11 shrink-0 text-sm", stacked ? "px-2" : "px-3")}
         >
             {returnLabel}
         </Button>

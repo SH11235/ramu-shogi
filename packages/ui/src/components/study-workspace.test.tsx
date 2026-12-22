@@ -1017,6 +1017,74 @@ describe("StudyWorkspaceView の読み筋", () => {
         expect(cancel).not.toHaveBeenCalled();
     });
 
+    it("変化として残すと、押したボタンが消えても、フォーカスは移った先の手に残る", async () => {
+        renderWalk();
+        const keep = screen.getByRole("button", { name: "変化として残す" });
+        keep.focus();
+        fireEvent.click(keep);
+        await waitFor(() => {
+            expect(document.activeElement?.getAttribute("aria-current")).toBe("true");
+            expect(document.activeElement?.textContent).toContain("8四歩");
+        });
+    });
+
+    it("読み筋の間はコメント欄をしまい、戻ると書きかけのまま出す", () => {
+        renderWalk();
+        press("Escape");
+        fireEvent.click(screen.getByRole("button", { name: "コメントを開く" }));
+        fireEvent.change(screen.getByRole("textbox", { name: "コメント" }), {
+            target: { value: "書きかけ" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "候補 1 の読み筋を盤で見る" }));
+        expect(screen.queryByRole("textbox", { name: "コメント" })).toBeNull();
+        expect(
+            screen.getByRole<HTMLButtonElement>("button", { name: /コメントを開く/ }).disabled,
+        ).toBe(true);
+        press("Escape");
+        expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "コメント" }).value).toBe(
+            "書きかけ",
+        );
+    });
+
+    it("読み始めの準備中に読み筋へ入って読みが止まっても、棋譜の欄の配置を変えない", () => {
+        vi.spyOn(window, "matchMedia").mockImplementation(
+            (query: string) =>
+                ({
+                    matches: query === "(min-width: 768px) and (max-width: 1023px)",
+                    media: query,
+                    addEventListener: () => {},
+                    removeEventListener: () => {},
+                }) as unknown as MediaQueryList,
+        );
+        const { doc, ids } = createTestStudy();
+        const withSource = applyStudyOps(doc, [
+            {
+                type: "setSource",
+                nodeId: ids[1],
+                value: { kind: "csa", score: null, pv, elapsedMs: null },
+            },
+        ]);
+        const view = (mode: StudyAnalysisController["mode"]) => (
+            <Harness
+                fillDesktopHeight
+                initialDoc={withSource}
+                initialNodeId={ids[1]}
+                analysis={createAnalysis({ mode })}
+            />
+        );
+        const { rerender } = render(view("deep"));
+        const layout = () => moveList().closest("div.shrink-0")?.className;
+        const before = layout();
+        expect(before).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "取り込んだ読み筋を見る" }));
+        rerender(view(null));
+        expect(walk()).toBeTruthy();
+        expect(layout()).toBe(before);
+        press("Escape");
+        expect(layout()).not.toBe(before);
+        vi.restoreAllMocks();
+    });
+
     it("「ここから対局」は、読み筋の中の盤に出している局面から始める", () => {
         const onPlayFromPosition = vi.fn();
         renderWalk({ onPlayFromPosition });
@@ -2876,6 +2944,29 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         expect(within(tree).queryByRole("status", { name: "読み筋" })).toBeNull();
         expect(screen.getByRole("dialog", { name: "変化の木" })).toBe(tree);
         await waitFor(() => expect(document.activeElement).toBe(button));
+    });
+
+    it("木の「この局面を盤で開く」は読み筋を保ち、いまの手を木で選び直すと読み筋を終える", () => {
+        const { doc, ids } = createTestStudy([cp(120)]);
+        const withPv = applyStudyOps(doc, [
+            putScoreOp(ids[0], cp(120), { depth: 16, pv: ["2g2f", "8c8d"] }),
+        ]);
+        render(<Harness initialDoc={withPv} />);
+        const openTree = () => {
+            fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
+            return screen.getByRole("dialog", { name: "変化の木" });
+        };
+        const walk = () => screen.queryByRole("status", { name: "読み筋" });
+        const tree = openTree();
+        fireEvent.click(within(tree).getByRole("button", { name: /記録.*読み筋を盤で見る/ }));
+        fireEvent.click(within(tree).getByRole("button", { name: "この局面を盤で開く" }));
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(walk()?.textContent).toContain("(1 / 2)");
+
+        const current = openTree().querySelector('button[aria-current="step"]');
+        fireEvent.click(current as HTMLElement);
+        expect(walk()).toBeNull();
+        expect(screen.getByRole("dialog", { name: "変化の木" })).toBeTruthy();
     });
 
     it("解析中の候補から読み筋に入ると読みを休み、戻ると同じ候補に戻る", async () => {

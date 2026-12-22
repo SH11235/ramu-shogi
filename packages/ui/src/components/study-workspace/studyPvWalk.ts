@@ -27,8 +27,7 @@ export interface StudyPvSession {
 export interface StudyPvWalk extends StudyPvSession {
     score: StudyScore | null;
     position: PositionState;
-    /** 始まりの局面と、いまの局面の手数。 */
-    basePly: number;
+    /** いまの局面の手数。 */
     ply: number;
     /** 最後に指した手と、その表記。読み筋の始まりにいる間は、表記は null。 */
     lastUsi: string | null;
@@ -77,7 +76,6 @@ export function resolveStudyPvWalk(
         ...session,
         score: request.score,
         position: positions[index],
-        basePly: base.ply,
         ply: base.ply + index,
         lastUsi: played ?? base.usiMove,
         lastLabel:

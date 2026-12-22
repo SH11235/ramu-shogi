@@ -640,7 +640,7 @@
     "playedVerdict.bestMoveLabel": "Best move",
     "playedVerdict.playedLabel": "Played",
     "playedVerdict.regionLabel": "Move played and best move",
-    "pvWalk.keepButton": "Keep as variation",
+    "pvWalk.keepButton": "Add variation",
     "pvWalk.label": "Line",
     "pvWalk.returnButton": "Back to position",
     "retry.awayStatus": "You are viewing another position",

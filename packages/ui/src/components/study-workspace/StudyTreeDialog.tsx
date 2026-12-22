@@ -58,7 +58,8 @@ export function StudyTreeDialog(props: StudyTreeProps): ReactElement {
     const node = graph?.tree.nodes[selected];
     const select = (index: number) => {
         const id = graph?.ids[index];
-        if (id !== undefined && id !== currentNodeId) onSelect(id);
+        // 読み筋をたどっている間は、いまの手を選び直しても読み筋を終える。
+        if (id !== undefined && (id !== currentNodeId || walk)) onSelect(id);
     };
     // ←→ で手を戻す・進める（進むのは先頭の子）、↑↓ で同じ局面からの別の手へ移る。
     function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -270,7 +271,8 @@ function StudyGraph({
             }
             renderBoard={renderBoard}
             onActivate={(index) => {
-                select(index);
+                // 読み筋をたどっている間は、盤に出しているその局面のまま閉じる。
+                if (!options.walk) select(index);
                 onOpenChange(false);
             }}
             className="flex-1 rounded-lg border border-border bg-wafuu-washi"
