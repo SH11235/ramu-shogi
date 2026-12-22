@@ -2,7 +2,7 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/components/button";
 import { ShogiBoard } from "@shogi/ui/components/shogi-board";
-import { type ReactElement, type ReactNode, useEffect, useState } from "react";
+import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { loadTsumeDay } from "./dailyTsume";
 import { PawMark } from "./PawMark";
 import { TsumeBoard } from "./TsumeBoard";
@@ -42,7 +42,9 @@ export function TsumePractice({
         day: number;
         problems: Record<TsumeLength, TsumeProblem>;
     } | null>(null);
-    const [failed, setFailed] = useState(false);
+    const [failedDay, setFailedDay] = useState<number | null>(null);
+    const failed = failedDay === day;
+    const lengths = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         if (failed) return;
@@ -51,7 +53,7 @@ export function TsumePractice({
             (problems) => current && setLoaded({ day, problems }),
             (error) => {
                 console.error("詰将棋を読み込めませんでした", error);
-                if (current) setFailed(true);
+                if (current) setFailedDay(day);
             },
         );
         return () => {
@@ -64,7 +66,7 @@ export function TsumePractice({
 
     return (
         <div className={cn("flex flex-col gap-2", className)}>
-            <div className="flex gap-1.5">
+            <div ref={lengths} className="flex gap-1.5">
                 {TSUME_LENGTHS.map((n) => (
                     <button
                         key={n}
@@ -89,6 +91,7 @@ export function TsumePractice({
                     key={`${day}-${length}`}
                     problem={problem}
                     onSolved={() => onSolved(length)}
+                    onLeave={() => lengths.current?.querySelector("button")?.focus()}
                     next={(solvedByUser) => {
                         const variant = solvedByUser ? "default" : "ghost";
                         return nextLength ? (
@@ -117,7 +120,7 @@ export function TsumePractice({
                                 <Button
                                     variant="outline"
                                     size="sm"
-                                    onClick={() => setFailed(false)}
+                                    onClick={() => setFailedDay(null)}
                                 >
                                     {t("common.retryButton")}
                                 </Button>

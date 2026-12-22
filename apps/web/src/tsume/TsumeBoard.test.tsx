@@ -21,6 +21,8 @@ const wait = () => {
 const rook = () => screen.getByRole("button", { name: /飛 1枚/ });
 const button = (name: string) => screen.getByRole("button", { name });
 
+const status = () => screen.getByRole("status").textContent;
+
 beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
@@ -36,6 +38,7 @@ function renderBoard() {
         <TsumeBoard
             problem={PROBLEM}
             onSolved={onSolved}
+            onLeave={() => {}}
             next={() => <button type="button">次</button>}
         />,
     );
@@ -51,7 +54,7 @@ it("正解を指すと受け方が応じ、詰ませると次へ進める", () =
     click(square("2b"));
     click(button("成る"));
     expect(onSolved).toHaveBeenCalledOnce();
-    expect(screen.getByRole("status").textContent).toBe("詰み");
+    expect(status()).toContain("詰み");
     expect(button("次")).toBeTruthy();
 });
 
@@ -60,7 +63,8 @@ it("詰まない王手は受け方が逃れ、盤を押すか「1手戻す」で
     click(rook());
     click(square("1b"));
     wait();
-    expect(screen.getByRole("status").textContent).toBe("詰みません");
+    expect(status()).toMatch(/後手/);
+    expect(status()).toContain("詰みません");
     click(square("5e"));
     expect(rook()).toBeTruthy();
     click(square("2c"));
@@ -76,7 +80,7 @@ it("答えを見ても、解いたことにはしない", () => {
     wait();
     click(button("答え"));
     for (let i = 0; i < 4; i++) wait();
-    expect(screen.getByRole("status").textContent).toBe("詰み");
+    expect(status()).toContain("詰み");
     expect(onSolved).not.toHaveBeenCalled();
     click(button("もう一度"));
     expect(rook().hasAttribute("disabled")).toBe(false);
@@ -86,9 +90,9 @@ it("手を戻した直後の連打で、答えを始めない", () => {
     renderBoard();
     click(rook());
     click(square("5e"));
-    expect(screen.getByRole("status").textContent).toBe("王手ではない手");
+    expect(status()).toContain("王手ではない手");
     click(square("5e"));
-    expect(screen.getByRole("status").textContent).toBe("王手ではない手");
+    expect(status()).toContain("王手ではない手");
     click(button("1手戻す"));
     click(button("答え"));
     expect(rook().hasAttribute("disabled")).toBe(false);

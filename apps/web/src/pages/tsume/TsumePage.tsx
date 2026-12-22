@@ -6,11 +6,12 @@ import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
 import { PageHeading } from "../../components/PageHeading";
-import { parseTsumeDateKey, tsumeDate, tsumeDateKey, tsumeDayOf } from "../../tsume/dailyTsume";
+import { parseTsumeDateKey, tsumeDate, tsumeDateKey } from "../../tsume/dailyTsume";
 import { TsumeCalendar } from "../../tsume/TsumeCalendar";
 import { TsumePractice } from "../../tsume/TsumePractice";
 import type { TsumeLength } from "../../tsume/tsumeLengths";
 import { useTsumeProgress } from "../../tsume/useTsumeProgress";
+import { useTsumeToday } from "../../tsume/useTsumeToday";
 
 const route = getRouteApi("/tsume");
 
@@ -20,7 +21,7 @@ const dayLabel = (day: number): string =>
 export default function TsumePage(): ReactElement {
     const search = route.useSearch();
     const navigate = route.useNavigate();
-    const [today] = useState(() => tsumeDayOf(new Date()));
+    const today = useTsumeToday();
     const { isSolved, firstUnsolved, markSolved } = useTsumeProgress();
     const day = parseTsumeDateKey(search.date, today);
     const [initialLength] = useState(() => firstUnsolved(day));
@@ -41,7 +42,7 @@ export default function TsumePage(): ReactElement {
             />
             <PageContainer width="wide" className="py-4 sm:py-10">
                 <div className="flex flex-col gap-8 lg:flex-row lg:items-baseline lg:justify-center lg:gap-14">
-                    <div className="mx-auto flex w-fit flex-col gap-3 [--shogi-cell-size:min(calc((100vw-35px)/9),calc((100dvh-240px)/10),64px)] max-sm:[--shogi-cell-size:calc((100vw-35px)/9)] lg:mx-0">
+                    <div className="mx-auto flex w-fit flex-col gap-3 [--shogi-cell-size:min(calc((100vw-35px)/9),max(calc((100dvh-240px)/10),40px),64px)] max-sm:[--shogi-cell-size:calc((100vw-35px)/9)] lg:mx-0">
                         <PageHeading title={dayLabel(day)} />
                         <TsumePractice
                             day={day}

@@ -25,6 +25,8 @@ interface TsumeBoardProps {
     problem: TsumeProblem;
     /** 自分で詰ませたとき (答えを見たときは呼ばない) */
     onSolved: () => void;
+    /** 次へ進むと押したボタンごと盤が作り直されるので、フォーカスの行き先を親に決めてもらう */
+    onLeave: () => void;
     /** 詰んだあとに出す、次へ進む操作。答えを見て終えたときは控えめに出す */
     next: (solvedByUser: boolean) => ReactNode;
 }
@@ -35,7 +37,7 @@ const matchesSelection = (move: string, selection: Selection): boolean =>
         : move.startsWith(selection.square);
 
 /** 1 問を盤の上で解く。問題を変えるときは key で作り直す */
-export function TsumeBoard({ problem, onSolved, next }: TsumeBoardProps): ReactElement {
+export function TsumeBoard({ problem, onSolved, onLeave, next }: TsumeBoardProps): ReactElement {
     const [play, setPlay] = useState(() => startTsume(problem));
     const [selection, setSelection] = useState<Selection | null>(null);
     const [promotion, setPromotion] = useState<{ from: Square; to: Square } | null>(null);
@@ -134,6 +136,19 @@ export function TsumeBoard({ problem, onSolved, next }: TsumeBoardProps): ReactE
         solved: t("match.result.mateLabel"),
     }[phase];
 
+    const movedTo = lastMove?.to;
+    const moved = movedTo && position.board[movedTo];
+    /** 盤の動きを見ない人へ、直前に動いた駒をマスの読み上げと同じ言葉で伝える */
+    const movedLabel = moved
+        ? t("match.board.occupiedCellLabel", {
+              square: movedTo,
+              side: t(moved.owner === "sente" ? "common.senteLabel" : "common.goteLabel"),
+              piece: PIECE_LABELS[moved.type],
+              state: moved.promoted ? "promoted" : "normal",
+              promotion: "unavailable",
+          })
+        : "";
+
     return (
         <div className="flex w-fit flex-col">
             <section ref={boardRef} aria-label={t("tsume.boardLabel")}>
@@ -212,6 +227,7 @@ export function TsumeBoard({ problem, onSolved, next }: TsumeBoardProps): ReactE
                 >
                     {/* 詰みは盤の判子で見えるので、文字は読み上げだけに使う */}
                     <span className={cn(phase === "solved" && !demo && "sr-only")}>{status}</span>
+                    <span className="sr-only">{movedLabel}</span>
                 </span>
                 {phase === "solved" ? (
                     <>
@@ -222,7 +238,9 @@ export function TsumeBoard({ problem, onSolved, next }: TsumeBoardProps): ReactE
                         >
                             {t("tsume.retry")}
                         </Button>
-                        {next(!demo)}
+                        <span className="contents" onClickCapture={onLeave}>
+                            {next(!demo)}
+                        </span>
                     </>
                 ) : missed ? (
                     <Button variant="outline" size="sm" onClick={() => undo()}>
@@ -232,9 +250,10 @@ export function TsumeBoard({ problem, onSolved, next }: TsumeBoardProps): ReactE
                     <Button
                         variant="outline"
                         size="sm"
-                        disabled={demo}
+                        aria-disabled={demo}
+                        className="aria-disabled:opacity-50"
                         data-usage-action="tsume.solution"
-                        onClick={() => isDoubleTap() || restart(true)}
+                        onClick={() => demo || isDoubleTap() || restart(true)}
                     >
                         {t("tsume.solution")}
                     </Button>

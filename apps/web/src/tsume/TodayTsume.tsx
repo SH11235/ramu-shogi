@@ -4,22 +4,24 @@ import { Button } from "@shogi/ui/components/button";
 import { SECTION_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
 import { Link } from "@tanstack/react-router";
 import { type ReactElement, useState } from "react";
-import { tsumeDayOf } from "./dailyTsume";
 import { TsumePractice } from "./TsumePractice";
 import type { TsumeLength } from "./tsumeLengths";
 import { useTsumeProgress } from "./useTsumeProgress";
+import { useTsumeToday } from "./useTsumeToday";
 
 /** トップに置く、今日の詰将棋 */
 export function TodayTsume({ className }: { className?: string }): ReactElement {
-    const [day] = useState(() => tsumeDayOf(new Date()));
+    const day = useTsumeToday();
     const { isSolved, firstUnsolved, markSolved } = useTsumeProgress();
-    const [length, setLength] = useState<TsumeLength>(() => firstUnsolved(day));
+    const [chosen, setChosen] = useState(() => ({ day, length: firstUnsolved(day) }));
+    if (chosen.day !== day) setChosen({ day, length: firstUnsolved(day) });
+    const setLength = (length: TsumeLength) => setChosen({ day, length });
 
     return (
         <section
             aria-labelledby="home-tsume"
             className={cn(
-                "flex w-fit flex-col gap-3 [--shogi-cell-size:min(calc((100vw-35px)/9),calc((100dvh-240px)/10),64px)] max-sm:[--shogi-cell-size:calc((100vw-35px)/9)]",
+                "flex w-fit flex-col gap-3 [--shogi-cell-size:min(calc((100vw-35px)/9),max(calc((100dvh-240px)/10),40px),64px)] max-sm:[--shogi-cell-size:calc((100vw-35px)/9)]",
                 className,
             )}
         >
@@ -37,7 +39,7 @@ export function TodayTsume({ className }: { className?: string }): ReactElement 
             </div>
             <TsumePractice
                 day={day}
-                length={length}
+                length={chosen.length}
                 onLengthChange={setLength}
                 isSolved={(n) => isSolved(day, n)}
                 onSolved={(n) => markSolved(day, n)}
