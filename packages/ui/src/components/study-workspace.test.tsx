@@ -780,6 +780,23 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
         expect(screen.queryByRole("button", { name: "成る" })).toBeNull();
     });
 
+    it("正解して盤が先へ進んでいる間はコメント欄をしまい、離れると書きかけのまま出す", async () => {
+        renderRetry();
+        fireEvent.click(screen.getByRole("button", { name: "コメントを開く" }));
+        fireEvent.change(screen.getByRole("textbox", { name: "コメント" }), {
+            target: { value: "書きかけ" },
+        });
+        await play("8c", "8d");
+        expect(screen.queryByRole("textbox", { name: "コメント" })).toBeNull();
+        expect(
+            screen.getByRole<HTMLButtonElement>("button", { name: /^コメントを開く/ }).disabled,
+        ).toBe(true);
+        fireEvent.click(screen.getAllByRole("button", { name: "解き直しを終える" })[0]);
+        expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "コメント" }).value).toBe(
+            "書きかけ",
+        );
+    });
+
     it("最短手順を求めている間に問題を開いたら、その探索を止める", () => {
         const mate = createMate({ runningKind: "shortest", runningNodeId: "elsewhere" });
         renderRetry({ mate });

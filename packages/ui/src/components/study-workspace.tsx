@@ -770,6 +770,8 @@ function StudyWorkspaceContent({
     /** 解き直しの問題の局面を開いている。答えにつながる値と矢印は隠し、盤で指した手は答えとして受け取る。 */
     const retrying = retry.state?.atQuestion === true;
     const retryPosition = (retrying && retry.state?.answeredPosition) || null;
+    /** 盤に、見ている手の局面ではなく、その先の局面を出している。 */
+    const boardIsAhead = retryPosition !== null;
 
     const editing = useStudyMoveEditing({
         doc,
@@ -1916,7 +1918,8 @@ function StudyWorkspaceContent({
     const commentNeedsAttention = comments.unsaved.has(currentNodeId);
     // 開いて見せたら、開いたままにする（対応が済んだ瞬間に、入力中の欄が閉じてしまわないように）。
     if (commentNeedsAttention && !isCommentOpen) setIsCommentOpen(true);
-    const showsComment = isCommentOpen || commentNeedsAttention;
+    // コメントは見ている手のものなので、盤にその先の局面を出している間はしまう。
+    const showsComment = !boardIsAhead && (isCommentOpen || commentNeedsAttention);
     // PC の右の列は列の中で送るので、送ったあとで開くと、列の先頭に重ねたコメント欄が見えないまま
     // になる。開いたときに、列の中だけを送って見せる（`scrollIntoView` はページ全体まで動かす）。
     useEffect(() => {
@@ -1947,7 +1950,7 @@ function StudyWorkspaceContent({
             aria-expanded={showsComment}
             aria-controls="study-comment"
             // 対応が要る書きかけがある間は、閉じられない。
-            disabled={commentNeedsAttention}
+            disabled={commentNeedsAttention || boardIsAhead}
             onClick={() => setIsCommentOpen(!showsComment)}
             id={commentToggleId}
             className="relative"
@@ -2571,7 +2574,7 @@ function StudyWorkspaceContent({
                             : undefined,
                     // 対応が要る書きかけがある間は、閉じられない。ログインが切れている間は、コメント欄の
                     // ある表示の場所ごと操作を止めているので、開いても入れない。
-                    disabled: commentNeedsAttention || locked,
+                    disabled: commentNeedsAttention || locked || boardIsAhead,
                     run: () => setIsCommentOpen(!showsComment),
                     // 開いたら、読み上げでも開いたことが分かるよう、コメント欄へ移す（一覧が閉じきる前に
                     // 「完了」で閉じていたら移さない）。
