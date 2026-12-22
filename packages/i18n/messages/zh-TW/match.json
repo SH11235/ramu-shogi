@@ -553,11 +553,11 @@
     "result.mateLabel": "將死",
     "result.mateStamp": "將死",
     "result.moveCount": "共 {count, plural, other {# 手}}",
-    "result.nextGameButton": "下一局",
     "result.openInStudyButton": "在研究筆記中開啟",
     "result.perpetualCheckBy": "{name}連續將軍造成的千日手",
     "result.perpetualCheckLabel": "連續將軍造成的千日手",
     "result.playAgainButton": "再來一局",
+    "result.reopenButton": "結果",
     "result.repetitionLabel": "千日手",
     "result.repetitionStamp": "千日手",
     "result.resignationBy": "{name}認輸",
@@ -732,5 +732,7 @@
     "searchInfo.evaluationValue": "評估 {value}",
     "skillLevel.levelValue": "等級 {value}",
     "searchInfo.timeValue": "時間 {value}",
-    "hint.depthCompact": "深度{value}"
+    "hint.depthCompact": "深度{value}",
+    "result.turningPointLabel": "轉折點",
+    "result.openTurningPointButton": "開啟轉折點第 {ply, plural, other {# 手}} {move}。評估值從 {before} 變為 {after}"
 }

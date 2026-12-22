@@ -1,6 +1,6 @@
 /**
  * 終局の判子。盤の中央に押し、終局の理由を示す。
- * 終局のダイアログを閉じるまで残す（ダイアログの後ろで、何で終わったかを見せ続ける）。
+ * 終局のダイアログを閉じるまで残す（ダイアログの後ろで、何で終わったかを見せ続ける）。開き直したダイアログでは押さない。
  */
 
 import type { GameResult, Player } from "@shogi/app-core";
@@ -31,6 +31,13 @@ export function PlayEndStamp(): ReactElement | null {
     const { play } = useShogiMatchConfig();
     const { sides } = useMatchState();
     const result = play?.gameResult;
-    if (!play || !result || !play.resultDialogOpen || isSelfResignation(result, sides)) return null;
+    if (
+        !play ||
+        !result ||
+        !play.resultDialogOpen ||
+        play.resultReopened ||
+        isSelfResignation(result, sides)
+    )
+        return null;
     return <PawStamp label={t(STAMP_LABEL[result.reason.kind])} />;
 }

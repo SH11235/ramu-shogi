@@ -46,6 +46,7 @@ function App() {
                 description: t("app.play.leaveDescription"),
                 actionLabel: t("app.play.leaveButton"),
                 cancelLabel: t("app.play.returnButton"),
+                primary: "cancel",
                 key: LEAVE_MATCH_DIALOG_KEY,
             })),
         enableBeforeUnload: () => isInMatch,
