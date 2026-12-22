@@ -1,6 +1,11 @@
 import type { Piece, PieceType, Player, PositionState, Square } from "@shogi/app-core";
 import type { MutableRefObject } from "react";
-import { arrangeFromBox, type PieceBoxArrangement, returnToBox } from "../utils/pieceBox";
+import {
+    arrangeFromBox,
+    type PieceBoxArrangement,
+    remainingInBox,
+    returnToBox,
+} from "../utils/pieceBox";
 
 export interface PieceBoxConfig {
     /** これから置く駒の持ち主 */
@@ -54,7 +59,8 @@ export function usePieceBox({
     return {
         owner,
         setOwner,
-        picked,
+        // 駒台の操作でも駒箱の駒は減るので、残りが無くなった駒は選んでいない扱いにする。
+        picked: picked && remainingInBox(position, owner, picked) > 0 ? picked : null,
         pick: (pieceType) => {
             setFromSquare(null);
             setPicked(pieceType);

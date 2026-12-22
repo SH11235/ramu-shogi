@@ -14,7 +14,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { PageHeading, SECTION_TITLE_CLASS } from "../../components/PageHeading";
 import { useLocalGames } from "../../hooks/useLocalGames";
 import { useOpenStudy } from "../../hooks/useOpenStudy";
-import type { LocalGame } from "../../lib/localGames";
+import { type LocalGame, localGamesInPlay } from "../../lib/localGames";
 import {
     canOpenGameRecordAsStudy,
     openStudyFromGameRecord,
@@ -57,6 +57,11 @@ export default function NewStudyFromGamePage(): ReactElement {
         void openStudy(async () =>
             openStudyFromRshogiGame(await fetchRshogiGame(gameId, { baseUrl: rshogiApiBaseUrl })),
         );
+    };
+    const openLocalGame = async (game: LocalGame): Promise<void> => {
+        // 別のタブで指している対局は、一覧がまだ気づいていなくても途中でノートにしない。
+        if ((await localGamesInPlay()).has(game.record.id)) return;
+        await openStudy(() => openStudyFromLocalGame(game));
     };
     const openOwnGame = (gameId: string): void => {
         void openStudy(async () => {
@@ -181,9 +186,7 @@ export default function NewStudyFromGamePage(): ReactElement {
                         />
                     ) : (
                         <SavedGamesPicker
-                            onSelectLocal={(game) =>
-                                void openStudy(() => openStudyFromLocalGame(game))
-                            }
+                            onSelectLocal={(game) => void openLocalGame(game)}
                             onSelectAccount={openOwnGame}
                         />
                     )}

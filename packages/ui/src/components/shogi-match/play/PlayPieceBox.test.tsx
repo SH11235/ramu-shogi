@@ -63,6 +63,19 @@ function Editor({ canOpenStudy }: { canOpenStudy: boolean }): ReactElement {
         setInitialBoard: noop,
         setIsMatchRunning: noop,
     });
+    const pieceBox = usePieceBox({
+        editAllowed: true,
+        position,
+        positionRef,
+        owner,
+        setOwner,
+        picked,
+        setPicked,
+        fromSquare,
+        setFromSquare,
+        applyEditedPosition: actions.applyEditedPosition,
+        setPiecePromotion: actions.setPiecePromotion,
+    });
     const execution = useMoveExecution({
         ...shared,
         isEditMode: true,
@@ -84,25 +97,12 @@ function Editor({ canOpenStudy }: { canOpenStudy: boolean }): ReactElement {
         setPromotionSelection: noop,
         editFromSquare: fromSquare,
         editTool: "place",
-        editPieceType: picked,
+        editPieceType: pieceBox.picked,
         setEditPieceType: setPicked,
         editOwner: owner,
         editPromoted: false,
         placePieceAt: actions.placePieceAt,
         moveProcessingRef: useRef(false),
-    });
-    const pieceBox = usePieceBox({
-        editAllowed: true,
-        position,
-        positionRef,
-        owner,
-        setOwner,
-        picked,
-        setPicked,
-        fromSquare,
-        setFromSquare,
-        applyEditedPosition: actions.applyEditedPosition,
-        setPiecePromotion: actions.setPiecePromotion,
     });
     const play = {
         phase: "editing",
@@ -123,6 +123,17 @@ function Editor({ canOpenStudy }: { canOpenStudy: boolean }): ReactElement {
         <ShogiMatchProvider config={{ play }}>
             <MatchStateProvider {...matchState}>
                 <PlayPositionEditorPanel />
+                <button
+                    type="button"
+                    onClick={() =>
+                        actions.applyEditedPosition({
+                            ...position,
+                            hands: { ...position.hands, gote: { R: 1 } },
+                        })
+                    }
+                >
+                    後手の駒台に飛を足す
+                </button>
                 {(["5a", "5i", "5e", "5d", "7g"] as const).map((square) => (
                     <button
                         key={square}
@@ -169,6 +180,18 @@ describe("駒箱", () => {
         expect(latest.board["5d"]).toMatchObject({ owner: "sente", type: "R" });
         expect(screen.getByRole("status").textContent).toBe("");
         expect(latest.hands).toEqual({ sente: {}, gote: {} });
+    });
+
+    it("駒台に足して残りが無くなると、選択が外れて盤にも置かない", () => {
+        render(<Editor canOpenStudy />);
+        openBox();
+        press("全部の駒を駒箱へ");
+        press("先手の飛、残り2枚");
+        press("5e");
+        press("後手の駒台に飛を足す");
+        expect(screen.getByRole("status").textContent).toBe("");
+        press("5d");
+        expect(latest.board["5d"]).toBeNull();
     });
 
     it("駒のあるマスを押すと、消さずにその駒を選び、成る・駒箱へ戻すができる", () => {

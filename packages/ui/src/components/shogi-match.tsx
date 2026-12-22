@@ -1081,7 +1081,7 @@ export function ShogiMatch({
         editFromSquare,
         setEditFromSquare,
         editTool,
-        editPieceType,
+        editPieceType: pieceBox.picked,
         setEditPieceType,
         editOwner,
         editPromoted,
