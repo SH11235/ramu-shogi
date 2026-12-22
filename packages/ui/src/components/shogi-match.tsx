@@ -1501,12 +1501,14 @@ export function ShogiMatch({
             // 変則ルールの対局は、残りのパス権を棋譜から戻せないので残さない。
             saves: passRightsSettings.enabled ? undefined : playSaves,
             searchLimits: engineSearchLimits,
+            engineThreads,
             clocksRef,
             restoreClocks,
             applySettings: (record) => {
                 handleSidesChange(record.sides);
                 setTimeSettings(record.timeSettings);
                 setEngineSearchLimits(record.searchLimits);
+                setEngineThreads(record.engineThreads);
                 if (!isSameNnueSelection(record.nnue.sente, senteNnueSelection)) {
                     handleSenteNnueSelectionChange(record.nnue.sente);
                 }

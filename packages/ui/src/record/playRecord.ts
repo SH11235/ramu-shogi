@@ -13,10 +13,16 @@ import {
     type MoveSearchStats,
     type NnueSelection,
     type Player,
+    validatePositionLine,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import type { ClockSettings } from "../components/shogi-match/hooks/useClockManager";
-import type { EngineSearchLimits, SideSetting } from "../components/shogi-match/types";
+import type {
+    EngineSearchLimits,
+    EngineThreadSettings,
+    SideSetting,
+} from "../components/shogi-match/types";
+import { buildPassRightsOptionForLegalMoves } from "../components/shogi-match/utils/passRightsSettings";
 
 export interface PlayRecordMove {
     usi: string;
@@ -39,6 +45,7 @@ export interface PlayRecord {
     nnue: Record<Player, NnueSelection>;
     timeSettings: ClockSettings;
     searchLimits: EngineSearchLimits;
+    engineThreads: EngineThreadSettings;
     /** 残り時間 */
     clocks: Record<Player, { mainMs: number; byoyomiMs: number }>;
     hintCount: number;
@@ -128,6 +135,7 @@ export function parsePlayRecord(value: unknown): PlayRecord | null {
                 typeof time.enabled === "boolean",
         ) &&
         forBoth(value.searchLimits, isSearchLimit) &&
+        forBoth(value.engineThreads, isCount) &&
         forBoth(
             value.clocks,
             (clock) => isFields(clock) && isCount(clock.mainMs) && isCount(clock.byoyomiMs),
@@ -159,7 +167,20 @@ export function playRecordNames({
 export async function playRecordTree(
     record: Pick<PlayRecord, "startSfen" | "moves">,
 ): Promise<KifuTree> {
-    let position = await getPositionService().parseSfen(record.startSfen);
+    const service = getPositionService();
+    const usiMoves = record.moves.map(({ usi }) => usi);
+    if (usiMoves.length > 0) {
+        const checked = await validatePositionLine(
+            service,
+            record.startSfen,
+            usiMoves,
+            buildPassRightsOptionForLegalMoves(undefined, usiMoves, record.startSfen),
+        );
+        if (checked.error || checked.appliedCount !== usiMoves.length) {
+            throw new Error(`Illegal move ${usiMoves[checked.appliedCount]} in a saved game`);
+        }
+    }
+    let position = await service.parseSfen(record.startSfen);
     let tree = createKifuTree(position, record.startSfen);
     for (const { usi, elapsedMs, search } of record.moves) {
         const applied = applyMoveAllowingStudyPass(position, usi, { validateTurn: false });

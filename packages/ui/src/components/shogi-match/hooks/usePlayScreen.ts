@@ -358,7 +358,7 @@ export function usePlayScreen({
         }
     };
     const continueResume = useEffectEvent((record: PlayRecord) => {
-        recording.restoreClocks(record.clocks);
+        recording.resume(record);
         startRematch();
     });
     useEffect(() => {

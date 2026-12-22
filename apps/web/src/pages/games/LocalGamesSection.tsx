@@ -43,6 +43,9 @@ export function LocalGamesSection(): ReactElement | null {
                                     variant="outline"
                                     size="sm"
                                     disabled={playing}
+                                    aria-describedby={
+                                        playing ? `local-game-state-${record.id}` : undefined
+                                    }
                                     onClick={() => void confirmLocalGameDeletion(game)}
                                     aria-label={t("games.local.deleteButtonLabel", { title, date })}
                                     className="px-3 text-wafuu-sumi hover:bg-destructive/10 hover:text-destructive"
@@ -61,13 +64,13 @@ export function LocalGamesSection(): ReactElement | null {
                                     aside={date}
                                     meta={
                                         <>
-                                            <span>
+                                            <span id={`local-game-state-${record.id}`}>
                                                 {playing
                                                     ? t("games.local.inPlayLabel")
                                                     : localGameResult(record)}
                                             </span>
                                             {record.result && (
-                                                <span>
+                                                <span className="font-mono">
                                                     {t("games.local.moveCount", {
                                                         count: record.moves.length,
                                                     })}

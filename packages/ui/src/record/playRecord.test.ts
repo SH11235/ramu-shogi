@@ -1,6 +1,8 @@
 import { getCurrentNode, getMovesToCurrent } from "@shogi/app-core";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type PlayRecord, parsePlayRecord, playRecordNames, playRecordTree } from "./playRecord";
+
+const validateMovesStrict = vi.hoisted(() => vi.fn());
 
 vi.mock("@shogi/app-core", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@shogi/app-core")>();
@@ -13,6 +15,7 @@ vi.mock("@shogi/app-core", async (importOriginal) => {
                 turn: "sente",
                 ply: 1,
             }),
+            validateMovesStrict,
         }),
     };
 });
@@ -35,6 +38,7 @@ const RECORD: PlayRecord = {
     },
     timeSettings: { sente: TIME, gote: TIME },
     searchLimits: { sente: { kind: "clock" }, gote: { kind: "depth", depth: 10 } },
+    engineThreads: { sente: 0, gote: 4 },
     clocks: {
         sente: { mainMs: 500_000, byoyomiMs: 30_000 },
         gote: { mainMs: 600_000, byoyomiMs: 30_000 },
@@ -61,6 +65,18 @@ describe("parsePlayRecord", () => {
 });
 
 describe("playRecordTree", () => {
+    beforeEach(() => {
+        validateMovesStrict.mockImplementation(async (_: string, moves: string[]) => ({
+            appliedCount: moves.length,
+        }));
+    });
+
+    it("refuses a line the rules reject, such as a move by the wrong side", async () => {
+        validateMovesStrict.mockResolvedValue({ appliedCount: 0, error: "illegal" });
+        await expect(playRecordTree({ ...RECORD, moves: [{ usi: "3c3d" }] })).rejects.toThrow();
+        expect(validateMovesStrict).toHaveBeenLastCalledWith("startpos", ["3c3d"], {});
+    });
+
     it("rebuilds the line with the time and the AI's reading of each move", async () => {
         const tree = await playRecordTree(RECORD);
         expect(getMovesToCurrent(tree)).toEqual(["7g7f", "3c3d"]);

@@ -3,7 +3,7 @@ import { getCurrentNode } from "@shogi/app-core";
 import { useEffect, useEffectEvent, useState } from "react";
 import { type PlayRecord, type PlayRecordMove, playRecordTree } from "../../../record/playRecord";
 import type { PlayPhase } from "../ShogiMatchContext";
-import type { EngineSearchLimits, SideSetting } from "../types";
+import type { EngineSearchLimits, EngineThreadSettings, SideSetting } from "../types";
 import type { ClockSettings, TickState } from "./useClockManager";
 
 /** 対局の記録を残す口（残す場所と数は、画面を置く側が決める）。 */
@@ -16,8 +16,12 @@ export interface PlaySaves {
     autoResume?: boolean;
     /** 1 手ごと・一時停止・終局・画面を離れるときに、いまの記録を渡す */
     onChange: (record: PlayRecord) => void;
+    /** 待ったで 1 手も指していない局面に戻った。残した記録があれば消す */
+    onDiscard: (id: string) => void;
     /** 続きを始める直前に呼ぶ。別のタブがその対局を開いているなどで始められなければ null を返す */
     onResume: () => Promise<PlayRecord | null>;
+    /** `onResume` で受け取った対局を読み込めず、始めなかった */
+    onResumeFailed: () => void;
 }
 
 function recordMoves(tree: KifuTree): PlayRecordMove[] {
@@ -36,6 +40,7 @@ export interface PlayRecorder {
     /** 渡されなければ記録しない */
     saves: PlaySaves | undefined;
     searchLimits: EngineSearchLimits;
+    engineThreads: EngineThreadSettings;
     clocksRef: { readonly current: TickState };
     restoreClocks: (left: PlayRecord["clocks"]) => void;
     /** 記録したときの対局者・時間・AI の設定に戻す */
@@ -60,6 +65,7 @@ export function usePlayRecording({
     nnue,
     timeSettings,
     searchLimits,
+    engineThreads,
     clocksRef,
     hintCount,
     restoreClocks,
@@ -84,7 +90,11 @@ export function usePlayRecording({
     const inProgress = phase === "playing" || phase === "paused";
 
     const report = useEffectEvent(() => {
-        if (!saves || !match || moves.length <= startPly) return;
+        if (!saves || !match) return;
+        if (moves.length <= startPly) {
+            saves.onDiscard(match.id);
+            return;
+        }
         const left = (side: Player) => {
             const { mainMs, byoyomiMs } = clocksRef.current[side];
             return { mainMs, byoyomiMs };
@@ -99,6 +109,7 @@ export function usePlayRecording({
             nnue,
             timeSettings,
             searchLimits,
+            engineThreads,
             clocks: { sente: left("sente"), gote: left("gote") },
             hintCount,
             result: gameResult && {
@@ -135,22 +146,26 @@ export function usePlayRecording({
         saved: recording && saves.saved && moves.length > startPly,
         resumable: enabled ? (saves?.resumable ?? null) : null,
         autoResume: enabled && saves?.autoResume === true && saves.resumable !== null,
-        restoreClocks,
+        /** 読み込んだ対局の残り時間を戻し、記録を続ける。戻す前に記録すると、残り時間を初期値で上書きする */
+        resume: (record: PlayRecord) => {
+            restoreClocks(record.clocks);
+            setMatch({ id: record.id, startedAt: record.startedAt });
+        },
         begin: () => setMatch({ id: crypto.randomUUID(), startedAt: Date.now() }),
         finish: () => setMatch(null),
         /** 指しかけの対局を盤に読み込む。読み込めなければ null */
         load: async (): Promise<PlayRecord | null> => {
             const record = await saves?.onResume();
-            if (!record) return null;
+            if (!saves || !record) return null;
             try {
                 const loaded = await playRecordTree(record);
                 applySettings(record);
                 importTree(loaded);
             } catch (error) {
                 console.error("指しかけの対局を読み込めませんでした", error);
+                saves.onResumeFailed();
                 return null;
             }
-            setMatch({ id: record.id, startedAt: record.startedAt });
             return record;
         },
     };

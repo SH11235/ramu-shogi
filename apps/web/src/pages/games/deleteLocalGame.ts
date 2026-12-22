@@ -1,6 +1,11 @@
 import { t } from "@shogi/i18n";
 import { confirmDialog } from "../../components/AppDialogs";
-import { type LocalGame, removeLocalGame } from "../../lib/localGames";
+import {
+    claimLocalGame,
+    type LocalGame,
+    notifyLocalGames,
+    removeLocalGame,
+} from "../../lib/localGames";
 import { localGameDate, localGameTitle } from "./localGameText";
 
 /** 確かめてから対局を消す。消したら true。 */
@@ -13,6 +18,14 @@ export async function confirmLocalGameDeletion(game: LocalGame): Promise<boolean
         }),
         actionLabel: t("common.deleteButton"),
     });
-    if (ok) removeLocalGame(game.record.id);
-    return ok;
+    if (!ok) return false;
+    // 確かめている間に、別のタブが続きを指し始めていることがある。
+    const release = await claimLocalGame(game.record.id);
+    if (!release) {
+        notifyLocalGames();
+        return false;
+    }
+    removeLocalGame(game.record.id);
+    await release();
+    return true;
 }

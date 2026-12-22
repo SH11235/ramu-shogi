@@ -132,7 +132,7 @@ function LocalGameDetail({ game, playing }: { game: LocalGame; playing: boolean 
                             <p className="flex flex-wrap gap-x-3 text-xs text-wafuu-sumi-light">
                                 <span>{localGameDate(game)}</span>
                                 {!unfinished && (
-                                    <span>
+                                    <span className="font-mono">
                                         {t("games.local.moveCount", { count: record.moves.length })}
                                     </span>
                                 )}
@@ -190,10 +190,19 @@ function LocalGameDetail({ game, playing }: { game: LocalGame; playing: boolean 
                             variant="ghost"
                             className="h-11 hover:bg-destructive/10 hover:text-destructive"
                             disabled={playing}
+                            aria-describedby={playing ? "local-game-delete-state" : undefined}
                             onClick={() => void remove()}
                         >
                             {t("common.deleteButton")}
                         </Button>
+                        {playing && (
+                            <span
+                                id="local-game-delete-state"
+                                className="text-xs text-wafuu-sumi-light"
+                            >
+                                {t("games.local.inPlayLabel")}
+                            </span>
+                        )}
                         <span
                             role={copied === "failed" ? "alert" : "status"}
                             className={cn(

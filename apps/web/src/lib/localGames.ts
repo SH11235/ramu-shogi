@@ -78,35 +78,59 @@ export function subscribeLocalGames(listener: () => void): () => void {
     };
 }
 
-/** 場所を空けるために消してよい順。読めない値を先に、続けて古い対局から。 */
+/** 場所を空けるために消してよい順。読めない値を先に、続けて終えた対局、指しかけの対局を古い順に。 */
 function evictionOrder(keepKey: string): string[] {
     return gameKeys()
         .filter((key) => key !== keepKey)
-        .map((key) => ({ key, updatedAt: readKey(key)?.updatedAt ?? 0 }))
-        .sort((a, b) => a.updatedAt - b.updatedAt)
+        .map((key) => {
+            const game = readKey(key);
+            return {
+                key,
+                updatedAt: game?.updatedAt ?? 0,
+                unfinished: game?.record.result === null,
+            };
+        })
+        .sort((a, b) => Number(a.unfinished) - Number(b.unfinished) || a.updatedAt - b.updatedAt)
         .map(({ key }) => key);
 }
 
+/** 容量が足りないときに譲る、古い対局の数。ほかの機能の保存で埋まっているなら、全部消しても入らない。 */
+const MAX_QUOTA_EVICTIONS = 5;
+
+const isQuotaError = (error: unknown): boolean =>
+    error instanceof DOMException &&
+    (error.name === "QuotaExceededError" || error.name === "NS_ERROR_DOM_QUOTA_REACHED");
+
 function write(game: LocalGame): boolean {
     const key = keyOf(game.record.id);
+    const evicted: [string, string][] = [];
     try {
+        const storage = window.localStorage;
+        const evict = (candidate: string) => {
+            evicted.push([candidate, storage.getItem(candidate) ?? ""]);
+            storage.removeItem(candidate);
+        };
         const value = JSON.stringify({ v: SCHEMA_VERSION, ...game });
-        const isNew = window.localStorage.getItem(key) === null;
-        const evictable = isNew ? evictionOrder(key) : [];
-        while (evictable.length >= MAX_LOCAL_GAMES) {
-            window.localStorage.removeItem(evictable.shift() ?? "");
+        const overLimit =
+            storage.getItem(key) === null ? gameKeys().length + 1 - MAX_LOCAL_GAMES : 0;
+        if (overLimit > 0) evictionOrder(key).slice(0, overLimit).forEach(evict);
+        for (let spared = 0; ; spared++) {
+            try {
+                storage.setItem(key, value);
+                return true;
+            } catch (error) {
+                const oldest = evictionOrder(key).at(0);
+                if (!isQuotaError(error) || !oldest || spared === MAX_QUOTA_EVICTIONS) throw error;
+                evict(oldest);
+            }
         }
-        try {
-            window.localStorage.setItem(key, value);
-        } catch {
-            // 容量が足りなければ、古い対局を数局だけ譲る。ほかの機能の保存で埋まっているときは、
-            // 残っている対局を全部消しても入らないので、あきらめる。
-            const oldest = (isNew ? evictable : evictionOrder(key)).slice(0, 5);
-            for (const candidate of oldest) window.localStorage.removeItem(candidate);
-            window.localStorage.setItem(key, value);
-        }
-        return true;
     } catch {
+        // 残せなかったのに過去の対局だけ失わないよう、譲らせた分を戻す。
+        try {
+            for (const [candidate, value] of evicted) window.localStorage.setItem(candidate, value);
+        } catch {
+            // 別のタブが空いた場所を使ったときは戻せない。
+        }
         return false;
     } finally {
         notifyLocalGames();

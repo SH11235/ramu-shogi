@@ -30,6 +30,7 @@ const recordOf = (id: string, overrides: Partial<PlayRecord> = {}): PlayRecord =
     nnue: { sente: NNUE, gote: NNUE },
     timeSettings: { sente: TIME, gote: TIME },
     searchLimits: { sente: { kind: "clock" }, gote: { kind: "nodes", nodes: 1000 } },
+    engineThreads: { sente: 0, gote: 0 },
     clocks: { sente: { mainMs: 0, byoyomiMs: 0 }, gote: { mainMs: 0, byoyomiMs: 0 } },
     hintCount: 0,
     result: null,
@@ -94,23 +95,24 @@ describe("localGames", () => {
     });
 
     it("gives up old games when the storage is full, and reports failure when that is not enough", () => {
-        for (let i = 0; i < 8; i++) saveAt(1_000 + i, recordOf(`g${i}`));
+        saveAt(1_000, recordOf("unfinished"));
+        for (let i = 0; i < 7; i++) saveAt(2_000 + i, recordOf(`g${i}`, { result: RESIGNED }));
+        const ids = () => listLocalGames().map(({ record }) => record.id);
+        const setItem = window.localStorage.setItem.bind(window.localStorage);
         const spy = vi.spyOn(window.localStorage, "setItem");
-        spy.mockImplementationOnce(() => {
+        const full = () => {
             throw new DOMException("full", "QuotaExceededError");
-        });
+        };
+        spy.mockImplementationOnce(full).mockImplementationOnce(full);
         expect(saveAt(9_000, recordOf("latest"))).toBe(true);
-        expect(listLocalGames().map(({ record }) => record.id)).toEqual([
-            "latest",
-            "g7",
-            "g6",
-            "g5",
-        ]);
+        expect(ids()).toEqual(["latest", "g6", "g5", "g4", "g3", "g2", "unfinished"]);
 
-        spy.mockImplementation(() => {
-            throw new DOMException("full", "QuotaExceededError");
-        });
+        const kept = ids();
+        spy.mockImplementation((key, value) =>
+            key === keyOf("lost") ? full() : setItem(key, value),
+        );
         expect(saveAt(10_000, recordOf("lost"))).toBe(false);
+        expect(ids()).toEqual(kept);
     });
 
     it("tells listeners about changes here and in other tabs", () => {

@@ -3,12 +3,14 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
     claimLocalGame,
     clearResumeRequest,
+    type LocalGame,
     latestUnfinishedGame,
     localGamesInPlay,
     notifyLocalGames,
     type ReleaseLocalGame,
     readLocalGame,
     readResumeRequest,
+    removeLocalGame,
     saveLocalGame,
     setLocalGameStudy,
     subscribeLocalGames,
@@ -24,12 +26,14 @@ export function usePlaySaves() {
     const lastRecordRef = useRef<PlayRecord | null>(null);
 
     const refresh = useEffectEvent(async () => {
-        const game = (autoResume && requestedId && readLocalGame(requestedId)) || null;
-        const candidate = game?.record.result === null ? game : latestUnfinishedGame();
+        const requested = autoResume && requestedId ? readLocalGame(requestedId) : null;
         const playing = await localGamesInPlay();
-        const free = candidate && !playing.has(candidate.record.id) ? candidate.record : null;
-        setResumable(free);
-        if (!free) setAutoResume(false);
+        const canResume = (game: LocalGame | null) =>
+            game?.record.result === null && !playing.has(game.record.id) ? game.record : null;
+        const chosen = canResume(requested);
+        // 選んだ対局が消えていたら、勝手にほかの対局を始めず、案内だけを出す。
+        if (!chosen) setAutoResume(false);
+        setResumable(chosen ?? canResume(latestUnfinishedGame()));
     });
     useEffect(() => {
         clearResumeRequest();
@@ -67,13 +71,19 @@ export function usePlaySaves() {
         saves: {
             saved,
             resumable,
-            autoResume: autoResume && resumable !== null,
+            autoResume: autoResume && resumable !== null && resumable.id === requestedId,
             onChange: (record: PlayRecord) => {
                 lastRecordRef.current = record;
                 if (record.result === null) void claim(record.id);
                 setSaved(saveLocalGame(record));
                 if (record.result !== null) releaseClaim();
             },
+            onDiscard: (id: string) => {
+                lastRecordRef.current = null;
+                setSaved(false);
+                if (readLocalGame(id)) removeLocalGame(id);
+            },
+            onResumeFailed: releaseClaim,
             onResume: async (): Promise<PlayRecord | null> => {
                 setAutoResume(false);
                 if (!resumable) return null;
@@ -84,7 +94,9 @@ export function usePlaySaves() {
                 }
                 // 案内を出した後に、別のタブが続きを指して閉じていることがある。
                 const latest = readLocalGame(resumable.id)?.record;
-                return latest?.result === null ? latest : null;
+                if (latest?.result === null) return latest;
+                releaseClaim();
+                return null;
             },
         },
         /** 対局をやめて設定に戻った。指しかけとして、また続きを選べるようにする。 */
