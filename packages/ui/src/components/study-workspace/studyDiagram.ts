@@ -203,10 +203,10 @@ function fontOf({ size, bold }: Pick<StudyDiagramText, "size" | "bold">, family:
     return `${bold ? 700 : 500} ${size}px ${family}`;
 }
 
-/** 局面図を canvas に描く。 */
-export function drawStudyDiagram(canvas: HTMLCanvasElement, diagram: StudyDiagram): void {
+/** 局面図を canvas に描く。描けなければ false。 */
+export function drawStudyDiagram(canvas: HTMLCanvasElement, diagram: StudyDiagram): boolean {
     const context = canvas.getContext("2d");
-    if (!context) return;
+    if (!context) return false;
     const layout = layoutStudyDiagram(diagram);
     const display = getComputedStyle(document.documentElement).getPropertyValue("--font-display");
     // Linux と Android の明朝は、画面の書体の並びに無い名前で入っている。
@@ -269,6 +269,7 @@ export function drawStudyDiagram(canvas: HTMLCanvasElement, diagram: StudyDiagra
         context.fillText(text.text, 0, text.size * 0.36);
         context.restore();
     }
+    return true;
 }
 
 export const studyDiagramBlob = (canvas: HTMLCanvasElement): Promise<Blob> =>

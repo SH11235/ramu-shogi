@@ -210,8 +210,8 @@ interface StudyMobileCopyMenuProps {
     csaUnavailableReason?: string;
     /** いま見ている局面までの手順を SFEN でコピーする。 */
     onCopySfen: () => void;
-    /** 局面図の画像を作るダイアログを開く。 */
-    onOpenDiagram: () => void;
+    /** 局面図の画像を作るダイアログを開く。渡さなければ出さない（コピーも保存もできない環境）。 */
+    onOpenDiagram?: () => void;
     /** 開いているかどうかを知らせる（開いている間、画面側は矢印キーでの局面の移動を止める）。 */
     onOpenChange?: (open: boolean) => void;
 }
@@ -288,16 +288,17 @@ export function StudyMobileCopyMenu({
                         {row(t("study.mobileMenu.copySfenGroupLabel"), <CopyIcon />, [
                             { name: "SFEN", run: onCopySfen },
                         ])}
-                        {renderItem(
-                            {
-                                label: t("study.diagram.openButton"),
-                                icon: <ImageIcon />,
-                                usageAction: "study.diagram",
-                                runAfterClose: true,
-                                run: onOpenDiagram,
-                            },
-                            close,
-                        )}
+                        {onOpenDiagram &&
+                            renderItem(
+                                {
+                                    label: t("study.diagram.openButton"),
+                                    icon: <ImageIcon />,
+                                    usageAction: "study.diagram",
+                                    runAfterClose: true,
+                                    run: onOpenDiagram,
+                                },
+                                close,
+                            )}
                         {onSaveKifu && (
                             <div className={DIVIDER_CLASS}>
                                 {row(

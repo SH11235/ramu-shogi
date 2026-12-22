@@ -135,8 +135,8 @@ export function StudyActionBar({
     /** CSA で書き出せない理由。あれば CSA を選べなくし、行の下に添える。 */
     csaUnavailableReason?: string;
     onCopySfen: () => Promise<boolean>;
-    /** 局面図の画像を作るダイアログを開く。 */
-    onOpenDiagram: () => void;
+    /** 局面図の画像を作るダイアログを開く。渡さなければ出さない（コピーも保存もできない環境）。 */
+    onOpenDiagram?: () => void;
     diagramButtonId: string;
     onPlayFromPosition?: () => void;
     playButtonRef?: Ref<HTMLButtonElement>;
@@ -199,19 +199,21 @@ export function StudyActionBar({
                     hint="SFEN"
                     onCopy={onCopySfen}
                 />
-                <Button
-                    id={diagramButtonId}
-                    data-usage-action="study.diagram"
-                    type="button"
-                    variant="outline"
-                    aria-haspopup="dialog"
-                    aria-label={t("study.diagram.openButton")}
-                    title={t("study.diagram.openButton")}
-                    className={cn(BUTTON_CLASS, "w-8 px-0")}
-                    onClick={onOpenDiagram}
-                >
-                    <ImageIcon />
-                </Button>
+                {onOpenDiagram && (
+                    <Button
+                        id={diagramButtonId}
+                        data-usage-action="study.diagram"
+                        type="button"
+                        variant="outline"
+                        aria-haspopup="dialog"
+                        aria-label={t("study.diagram.openButton")}
+                        title={t("study.diagram.openButton")}
+                        className={cn(BUTTON_CLASS, "w-8 px-0")}
+                        onClick={onOpenDiagram}
+                    >
+                        <ImageIcon />
+                    </Button>
+                )}
                 {onSaveKifu && (
                     <Button
                         type="button"

@@ -181,6 +181,7 @@ interface HarnessProps {
     /** 文書のコメントが最新だと確かめられているか（サーバーの最新の内容を取り込めたか）。 */
     onPlayFromPosition?: (position: { sfen: string; moves: string[] }) => void;
     onSaveKifuFile?: (file: { fileName: string; text: string }) => void;
+    onSaveImageFile?: (file: { fileName: string; blob: Blob }) => void;
     shareDialog?: StudyWorkspaceProps["shareDialog"];
     newNote?: ComponentProps<typeof StudyWorkspaceView>["newNote"];
     mate?: StudyMateController;
@@ -212,6 +213,7 @@ function Harness({
     onPlayFromPosition,
     bookStore,
     onSaveKifuFile,
+    onSaveImageFile,
     shareDialog,
     newNote,
     mate,
@@ -256,6 +258,7 @@ function Harness({
             onPlayFromPosition={onPlayFromPosition}
             bookStore={bookStore}
             onSaveKifuFile={onSaveKifuFile}
+            onSaveImageFile={onSaveImageFile}
             shareDialog={shareDialog}
             newNote={newNote}
             analysis={{
@@ -609,6 +612,7 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
                 ])}
                 onOps={onOps}
                 fetchLegalMoves={async () => ["8c8d", "3c3d", "9c9d"]}
+                onSaveImageFile={() => {}}
                 {...props}
                 {...extra}
             />
@@ -634,6 +638,12 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
         expect(answer().dataset.studyRetryAnswer).toBe("best");
         expect(answer().textContent).toMatch(/正解.*8四歩/);
         expect(onOps).not.toHaveBeenCalled();
+
+        // 図にするのは、盤に出ている、答えの手を指した局面。
+        fireEvent.click(screen.getByRole("button", { name: "局面図を画像にする" }));
+        expect(screen.getByRole("img", { name: "局面図: 2手目 ☖8四歩まで" })).toBeTruthy();
+        expect(screen.queryByRole("switch", { name: "評価値と最善手を載せる" })).toBeNull();
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
 
         fireEvent.click(screen.getByRole("button", { name: "次へ" }));
         expect(screen.getByText("1 問中 1 問正解")).toBeTruthy();
@@ -826,21 +836,68 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
 });
 
 describe("StudyWorkspaceView の局面図の画像", () => {
-    it("いまの局面の見出しで開き、閉じると開いたボタンへ戻る。保存できない環境では保存を出さない", async () => {
-        const { doc, ids } = createTestStudy();
-        const draw = vi
-            .spyOn(HTMLCanvasElement.prototype, "getContext")
-            .mockImplementation(() => null);
-        render(<Harness initialDoc={doc} initialNodeId={ids[1]} />);
+    const openDiagram = () => {
         const opener = screen.getByRole("button", { name: "局面図を画像にする" });
         fireEvent.click(opener);
+        return opener;
+    };
+    const stubCanvas = (context: unknown) => {
+        vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as null);
+        vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) =>
+            done(new Blob(["png"], { type: "image/png" })),
+        );
+    };
+    const drawable = () => new Proxy({}, { get: () => () => {}, set: () => true });
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    });
+
+    it("いまの局面の図を保存し、閉じると開いたボタンへ戻る。評価値は選んだときだけ載せる", async () => {
+        const { doc, ids } = createTestStudy();
+        const analyzed = applyStudyOps(doc, [
+            { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+            putScoreOp(ids[1], cp(30), { pv: ["8c8d"] }),
+        ]);
+        stubCanvas(drawable());
+        const onSaveImageFile = vi.fn();
+        render(
+            <Harness
+                initialDoc={analyzed}
+                initialNodeId={ids[1]}
+                onSaveImageFile={onSaveImageFile}
+            />,
+        );
+        const opener = openDiagram();
         expect(screen.getByRole("img", { name: "局面図: 1手目 ☗7六歩まで" })).toBeTruthy();
-        expect(screen.queryByRole("button", { name: "画像を保存" })).toBeNull();
-        // 解析していない局面には、載せる評価値が無い。
-        expect(screen.queryByRole("switch", { name: "評価値と最善手を載せる" })).toBeNull();
+        expect(
+            screen.getByRole("switch", { name: "評価値と最善手を載せる", checked: false }),
+        ).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "画像を保存" }));
+        await waitFor(() =>
+            expect(onSaveImageFile).toHaveBeenCalledWith({
+                fileName: "テストのノート_1.png",
+                blob: expect.any(Blob),
+            }),
+        );
         fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
         await waitFor(() => expect(document.activeElement).toBe(opener));
-        draw.mockRestore();
+    });
+
+    it("図を描けなかったら、空の画像を保存させない", () => {
+        stubCanvas(null);
+        render(<Harness initialDoc={createTestStudy().doc} onSaveImageFile={vi.fn()} />);
+        openDiagram();
+        expect(screen.getByText("画像を作れませんでした")).toBeTruthy();
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: "画像を保存" }).disabled).toBe(
+            true,
+        );
+    });
+
+    it("コピーも保存もできない環境では、入口を出さない", () => {
+        vi.stubGlobal("ClipboardItem", undefined);
+        render(<Harness initialDoc={createTestStudy().doc} />);
+        expect(screen.queryByRole("button", { name: "局面図を画像にする" })).toBeNull();
     });
 });
 

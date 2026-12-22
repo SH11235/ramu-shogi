@@ -129,6 +129,7 @@ import { StudyTreeDialog } from "./study-workspace/StudyTreeDialog";
 import { StudyVerdictCounts } from "./study-workspace/StudyVerdictCounts";
 import { StudyWorkspaceHeader } from "./study-workspace/StudyWorkspaceHeader";
 import { STUDY_BOOK_ENABLED } from "./study-workspace/studyBookRecording";
+import { canCopyStudyDiagram } from "./study-workspace/studyDiagram";
 import { takeStudyImportNotice } from "./study-workspace/studyEntry";
 import { studyErrorText } from "./study-workspace/studyErrorText";
 import {
@@ -1921,8 +1922,13 @@ function StudyWorkspaceContent({
               move: studyFirstMoveLabel(currentNode, [answeredUsi], moveNotation) ?? answeredUsi,
           })
         : moveTitle;
+    const canExportDiagram = onSaveImageFile !== undefined || canCopyStudyDiagram();
     const openDiagram = (): void => {
-        const { ply, usiMove } = currentNode;
+        // 解き直しで正解した後は、盤に出している、答えの手を指した局面を描く。
+        const ply = currentNode.ply + (answeredUsi ? 1 : 0);
+        const lastMoveLabel = answeredUsi
+            ? studyFirstMoveLabel(currentNode, [answeredUsi], moveNotation)
+            : studyMoveLabel(tree, currentNodeId, moveNotation);
         const best = currentResult && studyBestCandidate(currentResult);
         const bestLabel =
             best &&
@@ -1939,14 +1945,14 @@ function StudyWorkspaceContent({
                         ? t("study.position.startLabel")
                         : t("study.diagram.heading", {
                               ply,
-                              move: compactMove(studyMoveLabel(tree, currentNodeId, moveNotation)),
+                              move: compactMove(lastMoveLabel),
                           }),
                 turnLabel:
-                    position.turn === "sente"
+                    boardPosition.turn === "sente"
                         ? t("study.diagram.senteTurnLabel")
                         : t("study.diagram.goteTurnLabel"),
-                position,
-                lastMoveTo: lastMoveOf(usiMove)?.to ?? null,
+                position: boardPosition,
+                lastMoveTo: lastMoveOf(answeredUsi ?? currentNode.usiMove)?.to ?? null,
                 flip: flipBoard,
                 kanjiNumerals: !english,
                 // 縦に 1 字ずつ並べるので、英語では先手・後手の印だけにする。
@@ -2694,7 +2700,7 @@ function StudyWorkspaceContent({
             onSaveKifu={saveKifu}
             csaUnavailableReason={csaUnavailableReason}
             onCopySfen={() => void copySfen(true)}
-            onOpenDiagram={openDiagram}
+            onOpenDiagram={canExportDiagram ? openDiagram : undefined}
         />
     );
     const actionBar = (
@@ -2706,7 +2712,7 @@ function StudyWorkspaceContent({
             onSaveKifu={saveKifu}
             csaUnavailableReason={csaUnavailableReason}
             onCopySfen={() => copySfen(false)}
-            onOpenDiagram={openDiagram}
+            onOpenDiagram={canExportDiagram ? openDiagram : undefined}
             diagramButtonId={diagramButtonId}
             onPlayFromPosition={requestPlayFromPosition}
             playButtonRef={playButtonRef}

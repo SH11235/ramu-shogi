@@ -3040,6 +3040,7 @@ export interface MessageArgs {
     "study.diagram.copiedNotice": undefined;
     "study.diagram.copyButton": undefined;
     "study.diagram.copyError": undefined;
+    "study.diagram.createError": undefined;
     "study.diagram.emptyHandLabel": undefined;
     "study.diagram.evaluationCaption": { "move": string | number; "score": string | number };
     "study.diagram.evaluationSwitchLabel": undefined;
@@ -3049,7 +3050,6 @@ export interface MessageArgs {
     "study.diagram.openButton": undefined;
     "study.diagram.previewLabel": { "heading": string | number };
     "study.diagram.saveButton": undefined;
-    "study.diagram.saveError": undefined;
     "study.diagram.senteTurnLabel": undefined;
     "study.diagram.title": undefined;
     "study.entry.excludedMovesNotice": { "count": number };

@@ -26,7 +26,7 @@ export interface StudyImageFile {
     blob: Blob;
 }
 
-type Notice = "copied" | "copyFailed" | "saveFailed";
+type Notice = "copied" | "copyFailed" | "createFailed";
 
 export function StudyDiagramDialog({
     source,
@@ -68,6 +68,7 @@ function DiagramForm({
 }): ReactElement {
     const { diagram, evaluation, fileName } = source;
     const [withEvaluation, setWithEvaluation] = useState(false);
+    const [failed, setFailed] = useState(false);
     const [notice, setNotice] = useState<Notice | null>(null);
     const canvas = useRef<HTMLCanvasElement>(null);
     const switchId = useId();
@@ -77,10 +78,9 @@ function DiagramForm({
 
     useEffect(() => {
         if (!canvas.current) return;
-        drawStudyDiagram(canvas.current, {
-            ...diagram,
-            caption: withEvaluation ? evaluation : null,
-        });
+        const caption = withEvaluation ? evaluation : null;
+        const drawn = drawStudyDiagram(canvas.current, { ...diagram, caption });
+        setFailed(!drawn);
     }, [diagram, evaluation, withEvaluation]);
 
     const copy = async (): Promise<void> => {
@@ -102,16 +102,16 @@ function DiagramForm({
         try {
             onSaveImage({ fileName, blob: await studyDiagramBlob(canvas.current) });
         } catch {
-            setNotice("saveFailed");
+            setNotice("createFailed");
         }
     };
     const noticeText =
-        notice === "copied"
-            ? t("study.diagram.copiedNotice")
-            : notice === "copyFailed"
-              ? t("study.diagram.copyError")
-              : notice === "saveFailed"
-                ? t("study.diagram.saveError")
+        failed || notice === "createFailed"
+            ? t("study.diagram.createError")
+            : notice === "copied"
+              ? t("study.diagram.copiedNotice")
+              : notice === "copyFailed"
+                ? t("study.diagram.copyError")
                 : "";
     return (
         <div className="flex flex-col gap-3" data-study-diagram>
@@ -144,15 +144,16 @@ function DiagramForm({
                     />
                 </div>
             )}
-            <DialogFooter className="flex-row items-center justify-end gap-2">
-                <p role="status" className="min-w-0 flex-1 text-xs text-wafuu-sumi-light">
-                    {noticeText}
-                </p>
+            <p role="status" className="min-h-4 text-right text-xs text-wafuu-sumi-light">
+                {noticeText}
+            </p>
+            <DialogFooter className="flex-row justify-end gap-2">
                 {canCopy && (
                     <Button
                         type="button"
                         className="gap-1.5"
                         variant={onSaveImage ? "outline" : "default"}
+                        disabled={failed}
                         onClick={() => void copy()}
                     >
                         <CopyIcon />
@@ -160,7 +161,12 @@ function DiagramForm({
                     </Button>
                 )}
                 {onSaveImage && (
-                    <Button type="button" className="gap-1.5" onClick={() => void save()}>
+                    <Button
+                        type="button"
+                        className="gap-1.5"
+                        disabled={failed}
+                        onClick={() => void save()}
+                    >
                         <DownloadIcon />
                         {t("study.diagram.saveButton")}
                     </Button>
