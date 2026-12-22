@@ -1215,8 +1215,8 @@ function LiveViewerSession({
                     clocks,
                     // 開始前の空の時計からは、開始時刻を引き継がない。
                     clockAnchorAtMs:
-                        prev.snapshot?.notStarted !== true &&
-                        prev.moves.length === snapshot.moves.length
+                        prev.moves.length === snapshot.moves.length &&
+                        !(prev.snapshot?.notStarted && prev.moves.length === 0)
                             ? resyncClockAnchor(prev.clocks, prev.clockAnchorAtMs, clocks, nowMs)
                             : nowMs,
                     lastError: undefined,
