@@ -3518,12 +3518,11 @@ export interface MessageArgs {
     "viewer.live.errorLabel": { "detail": string | number };
     "viewer.live.evaluationLabel": { "score": string | number };
     "viewer.live.finishedRecordMissingMessage": undefined;
-    "viewer.live.goteTurnLabel": undefined;
     "viewer.live.goteWinnerLabel": undefined;
     "viewer.live.infoLabel": undefined;
-    "viewer.live.lastMoveTimeLabel": { "seconds": number };
     "viewer.live.loadingRecordMessage": undefined;
     "viewer.live.moveCountLabel": { "count": number };
+    "viewer.live.moveTimeLabel": { "seconds": number };
     "viewer.live.playerClocksLabel": undefined;
     "viewer.live.principalVariationLabel": undefined;
     "viewer.live.reconnectButton": undefined;
@@ -3532,9 +3531,9 @@ export interface MessageArgs {
     "viewer.live.recordParseError": { "detail": string | number };
     "viewer.live.resultLabel": { "reason": string | number; "winnerLabel": string | number };
     "viewer.live.scoreboardLabel": undefined;
-    "viewer.live.senteTurnLabel": undefined;
     "viewer.live.senteWinnerLabel": undefined;
     "viewer.live.streamError": { "detail": string | number };
+    "viewer.live.thinkingLabel": undefined;
     "viewer.live.unsavedRecordMessage": { "resultText": string | number };
     "viewer.live.waitingForPositionMessage": undefined;
     "viewer.live.waitingToStartLabel": undefined;

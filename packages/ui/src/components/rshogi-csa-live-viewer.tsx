@@ -57,6 +57,14 @@ import { resolveDisplayedResult, rshogiReviewRecord } from "./rshogi-csa-result"
 import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
 import { formatRshogiTimeControl } from "./rshogi-csa-time-control";
 import {
+    ClockGauge,
+    formatThinkingTime,
+    isLowTime,
+    LiveEvalBar,
+    LiveMoveFlow,
+    remainingRatio,
+} from "./rshogi-live-status";
+import {
     type PlayFromPosition,
     PlayFromPositionButton,
     useShownPosition,
@@ -65,7 +73,7 @@ import { ShogiMatch } from "./shogi-match";
 import type { ReviewMoveEval } from "./shogi-match/hooks/useKifuImportExport";
 import type { EngineOption } from "./shogi-match/types";
 import { csaParseErrorText } from "./shogi-match/utils/csaParseErrorText";
-import { formatEval, formatMateScore, MATE_WITHOUT_PLY } from "./shogi-match/utils/kifFormat";
+import { MATE_WITHOUT_PLY } from "./shogi-match/utils/kifFormat";
 import { csaAnnotationsToMoveData } from "./shogi-match/utils/kifuImport";
 import { WinnerMark } from "./winner-mark";
 
@@ -122,8 +130,8 @@ interface LiveState {
     /**
      * `moves` と同順・同長の各手付随情報 (先手視点 eval / 消費秒)。
      * `initialReview.moveData` としてそのまま `<ShogiMatch>` に渡し、棋譜評価値
-     * カラム・評価値グラフを点灯させる。scoreboard 用の latest-only 値 (senteEvalCp
-     * 等) とは独立に、全手分を保持する。
+     * カラム・評価値グラフを点灯させる。scoreboard 用の latest-only 値 (latestEvalCp)
+     * とは独立に、全手分を保持する。
      */
     moveEvals: (ReviewMoveEval | undefined)[];
     /** 表示中の対局結果 (終局後)。 */
@@ -144,17 +152,14 @@ interface LiveState {
     connectionState: RshogiLiveConnectionState;
     /** 直近の (致命的でない) エラー文言。 */
     lastError?: string;
-    /**
-     * 各手番エンジンが自コメントで報告した最新評価値 (wire 値 = **先手視点**、
-     * `+` が先手有利)。表示時に後手側のみ符号反転して「その手番自身の視点」に直す。
-     * コメントの無い対局 (旧サーバ) では undefined のまま。
-     */
-    senteEvalCp?: number;
-    goteEvalCp?: number;
+    /** 最後に評価値を付けた手の評価値 (wire 値)。コメントの無い対局では undefined のまま。 */
+    latestEvalCp?: number;
     /** 最新コメントの読み筋 (CSA トークン列)。無ければ undefined。 */
     latestPv?: string[];
     /** 直近手の消費秒数 (`,T` 由来)。旧サーバや未着手時は undefined。 */
     lastMoveElapsedSec?: number;
+    /** 手番側が考え始めた時刻 (ms epoch)。途中から見始めた手番では分からないので undefined。 */
+    thinkingSinceMs?: number;
     /** live 観戦から静的終局表示へ切り替える fallback の状態。 */
     staticFallback?: StaticFallbackState;
     savedRecordReady?: boolean;
@@ -219,66 +224,32 @@ export function deriveLiveCheckmatedSide(
  */
 const MATE_EVAL_SENTINEL = CSA_MATE_EVAL_THRESHOLD;
 
-/**
- * 評価値 (その手番自身の視点に直した値。`+` = その手番が有利) を表示文字列にする。
- * 詰みの表記は詰ませる側の印 (☗/☖) を付けるので、先手から見た向きに戻して渡す。
- */
-export function formatOwnEval(side: "sente" | "gote", ownCp: number): string {
-    const { evalCp, evalMate } = wireEvalToReviewEval(ownCp);
-    if (evalMate != null) return formatMateScore(side === "sente" ? evalMate : -evalMate);
-    return formatEval(evalCp);
-}
-
-/** 各手番エンジンの最新自己 eval (wire=先手視点) と最新 PV を保持する部分状態。 */
+/** 最新の評価値 (wire 値) と最新 PV を保持する部分状態。 */
 interface LiveEvalState {
-    senteEvalCp?: number;
-    goteEvalCp?: number;
+    latestEvalCp?: number;
     latestPv?: string[];
 }
 
-/** 開始局面の SFEN から、最初に指す側を求める (`"startpos"` は先手)。 */
-export function startTurnOfSfen(sfen: string): "sente" | "gote" {
-    return sfen.trim().split(/\s+/)[1] === "w" ? "gote" : "sente";
-}
-
-/**
- * 1 件の move コメント (ply + eval/pv) を eval 部分状態に畳み込む。
- * 先手番開始なら ply 奇数 = 先手の指し手・偶数 = 後手の指し手 (後手番開始なら逆)。コメントは
- * 指した側のエンジンが付けるので、その手番側の eval として保持する。eval/pv が無ければ据え置く。
- */
+/** 1 件の move コメントを部分状態に畳み込む。eval/pv が無ければ据え置く。 */
 export function applyMoveComment(
     prev: LiveEvalState,
-    ply: number,
     comment: { evalCp?: number; pv?: string[] },
-    startTurn: "sente" | "gote" = "sente",
 ): LiveEvalState {
-    const isSenteMove = (ply % 2 !== 0) === (startTurn === "sente");
     return {
-        senteEvalCp:
-            isSenteMove && comment.evalCp !== undefined ? comment.evalCp : prev.senteEvalCp,
-        goteEvalCp: !isSenteMove && comment.evalCp !== undefined ? comment.evalCp : prev.goteEvalCp,
+        latestEvalCp: comment.evalCp ?? prev.latestEvalCp,
         latestPv: comment.pv && comment.pv.length > 0 ? comment.pv : prev.latestPv,
     };
 }
 
-/**
- * snapshot の `moveDetails` を畳み込み、各手番の最新 eval・最新 PV・直近消費秒を求める。
- * eval は wire 値 (先手視点) のまま保持し、表示側で後手のみ符号反転する。
- */
-export function summarizeMoveDetails(
-    moveDetails: RshogiLiveMove[],
-    startTurn: "sente" | "gote" = "sente",
-): LiveEvalState & {
+/** snapshot の `moveDetails` を畳み込み、最新 eval・最新 PV・直近消費秒を求める。 */
+export function summarizeMoveDetails(moveDetails: RshogiLiveMove[]): LiveEvalState & {
     lastMoveElapsedSec?: number;
 } {
-    // ply = i + 1。先手番開始なら奇数 = 先手の指し手、偶数 = 後手の指し手。
     const evalState = moveDetails.reduce<LiveEvalState>(
-        (acc, detail, i) =>
-            detail.comment ? applyMoveComment(acc, i + 1, detail.comment, startTurn) : acc,
+        (acc, detail) => (detail.comment ? applyMoveComment(acc, detail.comment) : acc),
         {},
     );
-    const last = moveDetails[moveDetails.length - 1];
-    return { ...evalState, lastMoveElapsedSec: last?.elapsedSec };
+    return { ...evalState, lastMoveElapsedSec: moveDetails.at(-1)?.elapsedSec };
 }
 
 /** CSA のセンチネル ±100000 を手数不明の mate に変換する。 */
@@ -381,6 +352,11 @@ export const formatLiveTimeControl = formatRshogiTimeControl;
 function byoyomiFullMs(timeControl: RshogiTimeControl | undefined): number {
     if (!timeControl) return 0;
     return timeControl.byoyomiMilliseconds ?? (timeControl.byoyomiSeconds ?? 0) * 1000;
+}
+
+/** timeControl から本体の持ち時間 (ms) を取り出す。 */
+function mainTimeFullMs(timeControl: RshogiTimeControl | undefined): number {
+    return (timeControl?.mainSeconds ?? 0) * 1000;
 }
 
 /** 秒読みを持ちうる方式かどうか。fischer は含めない。 */
@@ -582,199 +558,209 @@ export function computeRemaining(
     };
 }
 
-/** スコアボードの片側 (対局者名 + 残時間 + 評価値)。手番側は朱で点灯する。 */
+/** 残り時間の割合。秒読み中は秒読みの、そうでなければ本体の持ち時間に対する割合。 */
+function clockRatio(
+    remaining: SideRemaining,
+    timeControl: RshogiTimeControl | undefined,
+): number | undefined {
+    return remaining.inByoyomi
+        ? remainingRatio(remaining.byoyomiMs ?? 0, byoyomiFullMs(timeControl))
+        : remainingRatio(remaining.mainMs, mainTimeFullMs(timeControl));
+}
+
+/** スコアボードの片側 (対局者名 + 残り時間)。 */
 function ScoreboardSide({
     side,
     name,
     remaining,
+    timeControl,
     active,
-    ownEvalCp,
+    won,
     clockHidden = false,
 }: {
     side: "sente" | "gote";
     name: string;
     /** 表示用残時間 (本体 or 秒読み)。 */
     remaining: SideRemaining;
+    timeControl: RshogiTimeControl | undefined;
     active: boolean;
+    won: boolean;
     /** 時計の値が無い（対局が始まる前）。場所は取ったまま見せない（始まったときに動かないように）。 */
     clockHidden?: boolean;
-    /** その手番自身の視点に直した最新評価値 (`+` = その手番が有利)。無ければ非表示。 */
-    ownEvalCp?: number;
 }): ReactElement {
     const isSente = side === "sente";
-    const showByoyomi = remaining.inByoyomi && remaining.byoyomiMs !== undefined;
+    const sideLabel = isSente ? t("common.senteLabel") : t("common.goteLabel");
+    const ratio = clockRatio(remaining, timeControl);
+    const low = isLowTime(ratio, remaining.inByoyomi);
     return (
         <div
-            className={cn(
-                "flex min-w-0 items-center gap-3 px-4 py-3",
-                isSente ? "flex-row" : "flex-row-reverse text-right",
-            )}
+            data-side={side}
+            className={cn("flex min-w-0 flex-col gap-1.5", isSente ? "items-start" : "items-end")}
         >
-            <span
-                className={cn(
-                    "flex h-9 w-9 flex-none items-center justify-center rounded-full border border-wafuu-sumi text-lg leading-none",
-                    isSente ? "bg-wafuu-sumi text-background" : "bg-wafuu-washi text-wafuu-sumi",
-                )}
-                aria-hidden="true"
-            >
-                {isSente ? "☗" : "☖"}
-            </span>
-            <div className="min-w-0">
-                <div className="text-xs uppercase tracking-widest text-wafuu-sumi-light">
-                    {isSente ? t("common.senteLabel") : t("common.goteLabel")}
-                </div>
-                <div className="truncate text-base font-bold text-wafuu-sumi">
-                    {name || (isSente ? t("common.senteLabel") : t("common.goteLabel"))}
-                </div>
-                {ownEvalCp !== undefined && (
-                    <div className="text-xs font-semibold tabular-nums text-wafuu-sumi-light">
-                        {t("viewer.live.evaluationLabel", {
-                            score: formatOwnEval(side, ownEvalCp),
-                        })}
-                    </div>
-                )}
-            </div>
-            {/* 時計スロット: 本体表示と秒読み表示で高さを変えない (PR #56 の CLS 回帰防止)。
-                秒読み中は同じ text-2xl の数字スロットに「秒読み」ラベル + 残秒を差し替える。 */}
             <div
                 className={cn(
-                    "flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-2xl font-bold leading-none tabular-nums transition-colors",
-                    isSente ? "ml-auto" : "mr-auto",
-                    clockHidden && "invisible",
-                    active ? "bg-wafuu-shu/10 text-wafuu-shu" : "text-wafuu-sumi-light",
+                    "flex max-w-full items-baseline gap-1.5",
+                    !isSente && "flex-row-reverse",
                 )}
             >
-                {active && (
-                    <span
-                        className="h-1.5 w-1.5 flex-none rounded-full bg-wafuu-shu animate-pulse motion-reduce:animate-none"
-                        aria-hidden="true"
-                    />
+                <span
+                    className={cn(
+                        "flex-none text-lg leading-6",
+                        isSente ? "text-wafuu-shu" : "text-wafuu-ai",
+                    )}
+                    aria-hidden="true"
+                >
+                    {isSente ? "☗" : "☖"}
+                </span>
+                <span className="min-w-0 truncate text-base font-medium leading-6 text-wafuu-sumi">
+                    {name || sideLabel}
+                </span>
+                {name && (
+                    <span className="flex-none text-xs text-wafuu-sumi-light">{sideLabel}</span>
                 )}
-                {showByoyomi ? (
-                    <>
-                        <span className="text-xs font-semibold">
-                            {t("viewer.live.byoyomiLabel")}
-                        </span>
-                        <span>{formatByoyomiClock(remaining.byoyomiMs ?? 0)}</span>
-                    </>
-                ) : (
-                    formatMs(remaining.mainMs)
-                )}
+                {won && <WinnerMark />}
+            </div>
+            <div className={cn("flex w-36 flex-col gap-1.5", clockHidden && "invisible")}>
+                {/* 本体の表示と秒読みの表示で、枠の高さと幅を変えない。 */}
+                <div
+                    className={cn(
+                        "flex h-8 items-center justify-between gap-1.5 whitespace-nowrap rounded-md font-mono text-2xl leading-none",
+                        !isSente && "flex-row-reverse",
+                        remaining.inByoyomi && "px-2",
+                        active ? "font-semibold" : "font-normal",
+                        remaining.inByoyomi && active
+                            ? "bg-wafuu-shu text-wafuu-shu-fg"
+                            : low
+                              ? "text-wafuu-shu"
+                              : active
+                                ? "text-wafuu-sumi"
+                                : "text-wafuu-sumi-light",
+                    )}
+                >
+                    {active && <span className="sr-only">{t("viewer.live.activeTurnLabel")}</span>}
+                    {remaining.inByoyomi ? (
+                        <>
+                            <span>{formatByoyomiClock(remaining.byoyomiMs ?? 0)}</span>
+                            <span className="font-sans text-xs font-semibold">
+                                {t("viewer.live.byoyomiLabel")}
+                            </span>
+                        </>
+                    ) : (
+                        <span>{formatMs(remaining.mainMs)}</span>
+                    )}
+                </div>
+                <ClockGauge
+                    ratio={ratio}
+                    low={low}
+                    active={active}
+                    alignEnd={!isSente}
+                    className="h-1 w-full"
+                />
             </div>
         </div>
     );
 }
 
-/** 各手番の wire 評価値 (先手視点) を「その手番自身の視点」に直す。 */
-function toOwnEval(side: "sente" | "gote", wireEvalCp?: number): number | undefined {
-    if (wireEvalCp === undefined) return undefined;
-    // wire は常に先手視点 (+ = 先手有利)。先手側はそのまま、後手側は符号反転して
-    // 「+ = その手番が有利」に揃える。
-    return side === "sente" ? wireEvalCp : -wireEvalCp;
-}
-
-/** 対局者・時計・手数・接続状態・評価値を対面表示するブロードキャスト・スコアボード。 */
+/** 対局者・時計・手数・接続状態・形勢を対面表示するブロードキャスト・スコアボード。 */
 export function RshogiLiveScoreboard({
     meta,
-    moveCount,
+    startSfen,
+    moves,
     clocks,
     elapsedSinceAnchor,
     connectionState,
     result,
-    senteEvalCp,
-    goteEvalCp,
+    latestEvalCp,
     lastMoveElapsedSec,
+    thinkingMs,
     waiting = false,
 }: {
     meta: RshogiGameMeta;
-    moveCount: number;
+    startSfen: string;
+    moves: string[];
     clocks: LiveState["clocks"];
     elapsedSinceAnchor: number;
     connectionState: RshogiLiveConnectionState;
     result?: RshogiGameResult;
-    /** wire 評価値 (先手視点)。各手番エンジンの自己申告。無ければ非表示。 */
-    senteEvalCp?: number;
-    goteEvalCp?: number;
+    /** 最後に評価値を付けた手の評価値 (wire 値)。無ければ形勢の帯を出さない。 */
+    latestEvalCp?: number;
     /** 直近手の消費秒数。無ければ非表示。 */
     lastMoveElapsedSec?: number;
+    /** 手番側が考えている時間。分からなければ非表示。 */
+    thinkingMs?: number;
     /** 対局がまだ始まっていない（LIVE ではなく「開始待ち」と出す）。 */
     waiting?: boolean;
 }): ReactElement {
     const remaining = computeRemaining(clocks, elapsedSinceAnchor, meta.timeControl);
-    const isConnected = connectionState === "connected" && !waiting;
-    const turnLabel = result
-        ? t("viewer.result.finishedLabel")
-        : clocks?.sideToMove === "sente"
-          ? t("viewer.live.senteTurnLabel")
-          : clocks?.sideToMove === "gote"
-            ? t("viewer.live.goteTurnLabel")
-            : "";
+    const isLive = connectionState === "connected" && !waiting && !result;
+    const renderSide = (side: "sente" | "gote") => (
+        <ScoreboardSide
+            side={side}
+            name={side === "sente" ? meta.senteName : meta.goteName}
+            remaining={remaining[side]}
+            timeControl={meta.timeControl}
+            active={!result && clocks?.sideToMove === side}
+            won={result?.winner === side}
+            clockHidden={clocks === null}
+        />
+    );
     return (
         <section
             aria-label={t("viewer.live.scoreboardLabel")}
             className={cn(
                 cardVariants({ variant: "washi", elevation: "raised" }),
-                "grid grid-cols-1 overflow-hidden sm:grid-cols-[1fr_auto_1fr]",
+                "grid grid-cols-[minmax(13rem,1fr)_minmax(0,28rem)_minmax(13rem,1fr)] items-center gap-x-4 px-4 py-3",
             )}
         >
-            <ScoreboardSide
-                side="sente"
-                name={meta.senteName}
-                remaining={remaining.sente}
-                active={!result && clocks?.sideToMove === "sente"}
-                ownEvalCp={toOwnEval("sente", senteEvalCp)}
-                clockHidden={clocks === null}
-            />
-            <div className="flex flex-row items-center justify-between gap-3 border-y border-border bg-wafuu-washi px-4 py-2 sm:min-w-[7.5rem] sm:flex-col sm:justify-center sm:gap-1 sm:border-x sm:border-y-0">
-                <span className="text-xl font-bold tabular-nums leading-none text-wafuu-sumi">
-                    {tRich("viewer.live.moveCountLabel", {
-                        count: moveCount,
-                        unit: (chunks) => (
+            {renderSide("sente")}
+            <div className="flex min-w-0 flex-col items-center gap-1.5">
+                <div className="flex h-6 max-w-full items-center gap-3 whitespace-nowrap">
+                    <span className="flex-none font-mono text-base font-semibold text-wafuu-sumi">
+                        {tRich("viewer.live.moveCountLabel", {
+                            count: moves.length,
+                            unit: (chunks) => (
+                                <span
+                                    key="unit"
+                                    className="ml-0.5 font-sans text-xs font-normal text-wafuu-sumi-light"
+                                >
+                                    {chunks}
+                                </span>
+                            ),
+                        })}
+                    </span>
+                    {isLive ? (
+                        <span className="inline-flex flex-none items-center gap-1.5 text-xs font-bold tracking-wider text-wafuu-shu">
                             <span
-                                key="unit"
-                                className="ml-0.5 text-xs font-semibold text-wafuu-sumi-light"
-                            >
-                                {chunks}
-                            </span>
-                        ),
-                    })}
-                </span>
-                {isConnected && !result ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-wafuu-shu/10 px-2.5 py-0.5 text-xs font-bold tracking-wider text-wafuu-shu">
-                        <span
-                            className="h-1.5 w-1.5 rounded-full bg-wafuu-shu animate-pulse motion-reduce:animate-none"
-                            aria-hidden="true"
-                        />
-                        LIVE
-                    </span>
-                ) : result ? null : (
-                    // 終わった対局は勝った側の印で分かるので、状態の札は出さない。
-                    <span className="rounded-full bg-wafuu-sumi/5 px-2.5 py-0.5 text-xs font-semibold text-wafuu-sumi-light">
-                        {waiting
-                            ? t("viewer.live.waitingToStartLabel")
-                            : t(CONNECTION_LABEL[connectionState])}
-                    </span>
-                )}
-                <span className="text-xs text-wafuu-sumi-light">{turnLabel}</span>
-                {meta.timeControl && (
-                    <span className="text-center text-xs leading-tight text-wafuu-sumi-light">
-                        {formatLiveTimeControl(meta.timeControl)}
-                    </span>
-                )}
-                {lastMoveElapsedSec !== undefined && (
-                    <span className="text-xs tabular-nums text-wafuu-sumi-light">
-                        {t("viewer.live.lastMoveTimeLabel", { seconds: lastMoveElapsedSec })}
-                    </span>
-                )}
+                                className="h-1.5 w-1.5 rounded-full bg-wafuu-shu animate-pulse motion-reduce:animate-none"
+                                aria-hidden="true"
+                            />
+                            LIVE
+                        </span>
+                    ) : result ? null : (
+                        // 終わった対局は勝った側の印で分かるので、状態は出さない。
+                        <span className="flex-none text-xs font-semibold text-wafuu-sumi">
+                            {waiting
+                                ? t("viewer.live.waitingToStartLabel")
+                                : t(CONNECTION_LABEL[connectionState])}
+                        </span>
+                    )}
+                    {meta.timeControl && (
+                        <span className="min-w-0 truncate text-xs text-wafuu-sumi-light">
+                            {formatLiveTimeControl(meta.timeControl)}
+                        </span>
+                    )}
+                </div>
+                <LiveMoveFlow
+                    startSfen={startSfen}
+                    moves={moves}
+                    lastMoveElapsedSec={lastMoveElapsedSec}
+                    thinkingSide={clocks?.sideToMove}
+                    thinkingMs={thinkingMs}
+                    finished={result !== undefined}
+                />
+                <LiveEvalBar value={wireEvalToReviewEval(latestEvalCp)} showScore />
             </div>
-            <ScoreboardSide
-                side="gote"
-                name={meta.goteName}
-                remaining={remaining.gote}
-                active={!result && clocks?.sideToMove === "gote"}
-                ownEvalCp={toOwnEval("gote", goteEvalCp)}
-                clockHidden={clocks === null}
-            />
+            {renderSide("gote")}
         </section>
     );
 }
@@ -789,6 +775,8 @@ export function RshogiLiveMobileHeader({
     elapsedSinceAnchor,
     connectionState,
     result,
+    latestEvalCp,
+    thinkingMs,
     waiting = false,
     savedRecordLink,
 }: {
@@ -798,6 +786,10 @@ export function RshogiLiveMobileHeader({
     elapsedSinceAnchor: number;
     connectionState: RshogiLiveConnectionState;
     result?: RshogiGameResult;
+    /** 最後に評価値を付けた手の評価値 (wire 値)。 */
+    latestEvalCp?: number;
+    /** 手番側が考えている時間。分からなければ非表示。 */
+    thinkingMs?: number;
     /** 対局がまだ始まっていない（「開始待ち」と出す）。 */
     waiting?: boolean;
     savedRecordLink?: ReactElement;
@@ -816,7 +808,10 @@ export function RshogiLiveMobileHeader({
         const isSente = side === "sente";
         const own = remaining[side];
         const active = !result && clocks?.sideToMove === side;
-        const showByoyomi = own.inByoyomi && own.byoyomiMs !== undefined;
+        const ratio = clockRatio(own, meta.timeControl);
+        const low = isLowTime(ratio, own.inByoyomi);
+        // 秒読みは時計そのものが考慮時間を表すので、狭い行には重ねて出さない。
+        const thinking = active && !status && !own.inByoyomi && thinkingMs !== undefined;
         return (
             <span data-side={side} className="flex min-w-0 items-center gap-1">
                 <span
@@ -838,22 +833,49 @@ export function RshogiLiveMobileHeader({
                         {status}
                     </span>
                 )}
+                {thinking && (
+                    <span className="ml-auto flex-none text-wafuu-sumi-light">
+                        {t("viewer.live.thinkingLabel")}{" "}
+                        <span className="font-mono">{formatThinkingTime(thinkingMs)}</span>
+                    </span>
+                )}
                 {clocks && (
                     <span
                         className={cn(
-                            "flex-none tabular-nums",
-                            isSente && status ? "ml-2" : "ml-auto",
-                            active ? "font-bold text-wafuu-shu" : "text-wafuu-sumi-light",
+                            "relative h-5 flex-none font-mono",
+                            thinking || (isSente && status) ? "ml-2" : "ml-auto",
+                            active ? "font-bold" : "font-normal",
+                            low
+                                ? "text-wafuu-shu"
+                                : active
+                                  ? "text-wafuu-sumi"
+                                  : "text-wafuu-sumi-light",
                         )}
                     >
                         {active && (
                             <span className="sr-only">{t("viewer.live.activeTurnLabel")}</span>
                         )}
-                        {showByoyomi
-                            ? t("viewer.live.byoyomiClockLabel", {
-                                  time: formatByoyomiClock(own.byoyomiMs ?? 0),
-                              })
-                            : formatMs(own.mainMs)}
+                        {own.inByoyomi ? (
+                            <span
+                                className={cn(
+                                    "block px-1",
+                                    active &&
+                                        "mt-px rounded-sm bg-wafuu-shu leading-4 text-wafuu-shu-fg",
+                                )}
+                            >
+                                {t("viewer.live.byoyomiClockLabel", {
+                                    time: formatByoyomiClock(own.byoyomiMs ?? 0),
+                                })}
+                            </span>
+                        ) : (
+                            formatMs(own.mainMs)
+                        )}
+                        <ClockGauge
+                            ratio={ratio}
+                            low={low}
+                            active={active}
+                            className="absolute inset-x-0 bottom-0 h-0.5"
+                        />
                     </span>
                 )}
             </span>
@@ -862,21 +884,27 @@ export function RshogiLiveMobileHeader({
     return (
         <section
             aria-label={t("viewer.live.playerClocksLabel")}
-            className="flex min-w-0 items-center gap-2 text-xs leading-5 text-wafuu-sumi"
+            className="flex min-w-0 flex-col gap-1 text-xs leading-5 text-wafuu-sumi"
         >
-            <div className="flex min-w-0 flex-1 flex-col">
-                {renderSide("sente")}
-                {renderSide("gote")}
+            <div className="flex min-w-0 items-center gap-2">
+                <div className="flex min-w-0 flex-1 flex-col">
+                    {renderSide("sente")}
+                    {renderSide("gote")}
+                </div>
+                {savedRecordLink ? (
+                    <Button asChild variant="outline" size="sm" className="shrink-0">
+                        {savedRecordLink}
+                    </Button>
+                ) : result ? (
+                    <span className="shrink-0 text-wafuu-sumi-light">
+                        {t("viewer.result.finishedLabel")}
+                    </span>
+                ) : null}
             </div>
-            {savedRecordLink ? (
-                <Button asChild variant="outline" size="sm" className="shrink-0">
-                    {savedRecordLink}
-                </Button>
-            ) : result ? (
-                <span className="shrink-0 text-wafuu-sumi-light">
-                    {t("viewer.result.finishedLabel")}
-                </span>
-            ) : null}
+            {(clocks || waiting) && (
+                // 始まる前から場所を取り、始まったときに盤を動かさない。
+                <LiveEvalBar value={wireEvalToReviewEval(latestEvalCp)} />
+            )}
         </section>
     );
 }
@@ -1134,10 +1162,7 @@ function LiveViewerSession({
                 const shown = getLastShownPosition();
                 if (snapshot.notStarted) probeArchivedGame();
                 else markLiveStarted();
-                const summary = summarizeMoveDetails(
-                    snapshot.moveDetails,
-                    startTurnOfSfen(snapshot.startSfen),
-                );
+                const summary = summarizeMoveDetails(snapshot.moveDetails);
                 const timeControl = snapshot.meta.timeControl;
                 setState((prev) => ({
                     ...prev,
@@ -1169,10 +1194,14 @@ function LiveViewerSession({
                     clockAnchorAtMs: Date.now(),
                     lastError: undefined,
                     // snapshot は全置換なので eval/PV/消費秒も moveDetails から再導出する。
-                    senteEvalCp: summary.senteEvalCp,
-                    goteEvalCp: summary.goteEvalCp,
+                    latestEvalCp: summary.latestEvalCp,
                     latestPv: summary.latestPv,
                     lastMoveElapsedSec: summary.lastMoveElapsedSec,
+                    // つながり直しても手が進んでいなければ、同じ手番を考え続けている。
+                    thinkingSinceMs:
+                        prev.moves.length === snapshot.moves.length
+                            ? prev.thinkingSinceMs
+                            : undefined,
                 }));
             },
             onMove({ csaMove, elapsedSec }) {
@@ -1197,18 +1226,14 @@ function LiveViewerSession({
                             : prev.clocks,
                         clockAnchorAtMs: Date.now(),
                         lastMoveElapsedSec: elapsedSec,
+                        thinkingSinceMs: Date.now(),
                     };
                 });
             },
             onMoveComment({ ply, comment }) {
                 setState((prev) => ({
                     ...prev,
-                    ...applyMoveComment(
-                        prev,
-                        ply,
-                        comment,
-                        startTurnOfSfen(prev.snapshot?.startSfen ?? "startpos"),
-                    ),
+                    ...applyMoveComment(prev, comment),
                     // 該当 ply の付随情報へ eval を後追いで書き込む (scoreboard とは独立)。
                     moveEvals: setMoveEvalAtPly(prev.moveEvals, ply, comment),
                 }));
@@ -1326,6 +1351,10 @@ function LiveViewerSession({
 
     const elapsedSinceAnchor =
         state.clockAnchorAtMs !== null ? Math.max(0, tickMs - state.clockAnchorAtMs) : 0;
+    const thinkingMs =
+        state.thinkingSinceMs !== undefined && state.connectionState !== "closed"
+            ? Math.max(0, tickMs - state.thinkingSinceMs)
+            : undefined;
 
     function renderGameInfo(
         meta: RshogiGameMeta,
@@ -1542,6 +1571,8 @@ function LiveViewerSession({
                         elapsedSinceAnchor={elapsedSinceAnchor}
                         connectionState={state.connectionState}
                         result={state.result}
+                        latestEvalCp={state.latestEvalCp}
+                        thinkingMs={thinkingMs}
                         waiting={waitingForStart}
                         savedRecordLink={recordLink}
                     />
@@ -1549,15 +1580,16 @@ function LiveViewerSession({
                 reviewTopContent={
                     <RshogiLiveScoreboard
                         meta={meta}
-                        moveCount={state.moves.length}
+                        startSfen={liveStartSfen}
+                        moves={state.moves}
                         // 始まる前は時計の値が無い（0 のまま）ので出さない。
                         clocks={waitingForStart ? null : state.clocks}
                         elapsedSinceAnchor={elapsedSinceAnchor}
                         connectionState={state.connectionState}
                         result={state.result}
-                        senteEvalCp={state.senteEvalCp}
-                        goteEvalCp={state.goteEvalCp}
+                        latestEvalCp={state.latestEvalCp}
                         lastMoveElapsedSec={state.lastMoveElapsedSec}
+                        thinkingMs={thinkingMs}
                         waiting={waitingForStart}
                     />
                 }
