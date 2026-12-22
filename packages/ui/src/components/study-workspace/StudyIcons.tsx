@@ -195,6 +195,15 @@ export function PlayIcon({ className }: IconProps): ReactElement {
     );
 }
 
+/** もう一度解く（戻る矢印）。 */
+export function RetryIcon({ className }: IconProps): ReactElement {
+    return (
+        <StrokeIcon className={className}>
+            <path d="M4 5v5h5M4.6 10A8 8 0 1 1 4 13.5" />
+        </StrokeIcon>
+    );
+}
+
 /** 閉じる。 */
 export function CloseIcon({ className }: IconProps): ReactElement {
     return (

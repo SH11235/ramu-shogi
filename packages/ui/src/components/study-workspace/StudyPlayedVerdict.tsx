@@ -127,7 +127,7 @@ export function StudyBandVerdict({
         <div
             data-study-band-verdict={kind ?? ""}
             className={cn(
-                "grid h-full min-w-0 grid-cols-[auto_minmax(0,1fr)_max-content] items-center gap-x-1.5 px-1 text-xs",
+                "relative grid h-full min-w-0 grid-cols-[auto_minmax(0,1fr)_max-content] items-center gap-x-1.5 px-1 text-xs",
                 best && "grid-rows-2",
             )}
         >
@@ -147,7 +147,8 @@ export function StudyBandVerdict({
                     type="button"
                     onClick={onPlayBest}
                     className={cn(
-                        "col-span-full grid h-full min-w-0 grid-cols-subgrid items-center text-left",
+                        // 段の高さは指には低いので、押せない上の段まで含めて押せるようにする。
+                        "col-span-full grid h-full min-w-0 grid-cols-subgrid items-center text-left after:absolute after:inset-0",
                         FOCUS_CLASS,
                     )}
                 >

@@ -15,7 +15,7 @@ import {
     studyPassRightsForLine,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
     type UseMoveExecutionReturn,
     useMoveExecution,
@@ -50,6 +50,7 @@ export function useStudyMoveEditing({
     fetchLegalMoves,
     onApplyOps,
     onMessageChange,
+    solving,
 }: {
     doc: StudyDocument;
     tree: KifuTree;
@@ -60,6 +61,11 @@ export function useStudyMoveEditing({
     fetchLegalMoves: StudyFetchLegalMoves | undefined;
     onApplyOps: (ops: StudyOp[]) => StudyApplyOpsResult;
     onMessageChange: (message: Message | null) => void;
+    /**
+     * 盤で答える問題を出している間の受け口。盤で指した手をノートに足さずに渡す。`accepting` が false の
+     * 間は盤の操作を受け付けない。`key` は問題ごとに変える（問題が替わったら、前の問題で指した手を捨てる）。
+     */
+    solving?: { key: string; accepting: boolean; onMove: (usiMove: string) => void };
 }) {
     const { currentNodeId, currentNode, movesToCurrent, line, navigateTo, trackAddedNodes } = nav;
     const legalCacheRef = useRef<LegalMoveCache | null>(null);
@@ -73,6 +79,24 @@ export function useStudyMoveEditing({
         latestPassGuardRef.current = { nodeId: currentNodeId, locked };
     }, [currentNodeId, locked]);
     const moveProcessingRef = useRef(false);
+    // 合法手を調べている間に局面・手の受け口・編集できるかが替わったら、調べ終えた手と成りの選択は捨てる。
+    // 元に戻っていても捨てられるよう、替わった回数を、指した時の描画と今とで比べる。
+    const boardTarget = JSON.stringify([currentNodeId, locked, solving?.key, solving?.accepting]);
+    const [boardTurn, setBoardTurn] = useState({ target: boardTarget, count: 0 });
+    if (boardTurn.target !== boardTarget) {
+        setBoardTurn({ target: boardTarget, count: boardTurn.count + 1 });
+    }
+    const boardTurnCount = boardTurn.count;
+    const latestBoardTurnRef = useRef(boardTurnCount);
+    const { setSelection, setPromotionSelection } = nav;
+    useLayoutEffect(() => {
+        if (latestBoardTurnRef.current === boardTurnCount) return;
+        latestBoardTurnRef.current = boardTurnCount;
+        // 別の画面の変更で問題が消えたときも、選びかけの成り・不成の確定を通常の編集にしない。
+        setSelection(null);
+        setPromotionSelection(null);
+    }, [boardTurnCount, setSelection, setPromotionSelection]);
+    const isBoardUnchanged = (): boolean => latestBoardTurnRef.current === boardTurnCount;
 
     /**
      * いまの局面から手を足す（既にある手なら、その手へ移るだけ）。足せなかったときは `added: false`。
@@ -189,13 +213,16 @@ export function useStudyMoveEditing({
     const board: UseMoveExecutionReturn = useMoveExecution({
         position: currentNode.positionAfter,
         navigation: {
-            addMove: (usiMove) => addMoveFromCurrent(usiMove),
+            addMove: (usiMove) => {
+                if (!isBoardUnchanged()) return false;
+                return solving ? solving.onMove(usiMove) : addMoveFromCurrent(usiMove);
+            },
             tree: { ...tree, currentNodeId },
         },
         isEditMode: false,
         isReviewMode: true,
         isPaused: false,
-        positionReady: !readOnly,
+        positionReady: solving ? solving.accepting : !readOnly,
         fetchLegalMoves,
         startSfen: tree.startSfen,
         moves: movesToCurrent,
@@ -211,14 +238,18 @@ export function useStudyMoveEditing({
         turnStartTimeRef,
         isEngineTurn: () => false,
         selection: nav.selection,
-        setSelection: nav.setSelection,
+        setSelection: (next) => {
+            if (isBoardUnchanged()) nav.setSelection(next);
+        },
         promotionSelection: nav.promotionSelection,
-        setPromotionSelection: nav.setPromotionSelection,
+        setPromotionSelection: (next) => {
+            if (isBoardUnchanged()) nav.setPromotionSelection(next);
+        },
         setLastMove: noop,
         // 既存のフックは手を指すたびにメッセージを消す。ここで出した通知（上限など）まで消さない
         // よう、消す指示は受け流し、通知は時間で消す。
         setMessage: (next) => {
-            if (next) onMessageChange(next);
+            if (next && isBoardUnchanged()) onMessageChange(next);
         },
         setLastAddedBranchInfo: noop,
         editFromSquare: null,
