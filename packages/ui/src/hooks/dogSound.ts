@@ -69,7 +69,7 @@ async function decodeClip(
     // Safari の版によっては Ogg Opus を decodeAudioData できないので、そのときは AAC を使う。
     for (const ext of ["opus", "m4a"]) {
         try {
-            const response = await fetch(`${baseUrl}${name}.${ext}`);
+            const response = await fetch(`${baseUrl}${name}.${ext}`, { priority: "low" });
             if (!response.ok) continue;
             return await ctx.decodeAudioData(await response.arrayBuffer());
         } catch {

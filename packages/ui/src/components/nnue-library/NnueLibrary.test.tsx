@@ -136,6 +136,20 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+describe("NnueLibrary: 配布 AI の一覧の読み込み", () => {
+    it("一覧が決まるまで読み込み中の欄を出し、その下で動く注記は出さない", () => {
+        presetState.hasFetched = false;
+        const { rerender } = render(<NnueLibrary />);
+        expect(screen.getByRole("heading", { name: "配布 AI" })).toBeTruthy();
+        expect(screen.queryByText(/に保存している AI/)).toBeNull();
+
+        presetState.hasFetched = true;
+        rerender(<NnueLibrary />);
+        expect(screen.queryByRole("heading", { name: "配布 AI" })).toBeNull();
+        expect(screen.getByText(/に保存している AI/)).toBeTruthy();
+    });
+});
+
 describe("NnueLibrary: ファイルから追加", () => {
     beforeEach(() => {
         storage.nnueList = [meta({})];
