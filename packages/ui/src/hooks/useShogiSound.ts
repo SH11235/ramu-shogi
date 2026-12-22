@@ -131,6 +131,29 @@ function installAudioUnlock(): void {
     }
 }
 
+// 音は利用者の操作まで鳴らせない。画面を開いた直後に読むと、盤と駒の画像の読み込みと回線を取り合うので、
+// 最初の操作まで待つ。初手に間に合わないことがないよう、操作がなくても少し待って読む。
+const DOG_SOUND_PRELOAD_EVENTS = ["pointerdown", "keydown"] as const;
+const DOG_SOUND_PRELOAD_DELAY_MS = 4_000;
+
+function scheduleDogSoundPreload(baseUrl: string): () => void {
+    const cancel = () => {
+        clearTimeout(timer);
+        for (const type of DOG_SOUND_PRELOAD_EVENTS) {
+            document.removeEventListener(type, start, { capture: true });
+        }
+    };
+    const start = () => {
+        cancel();
+        preloadDogSounds(baseUrl);
+    };
+    const timer = setTimeout(start, DOG_SOUND_PRELOAD_DELAY_MS);
+    for (const type of DOG_SOUND_PRELOAD_EVENTS) {
+        document.addEventListener(type, start, { capture: true, passive: true });
+    }
+    return cancel;
+}
+
 // ─── フック ───────────────────────────────────────────────────────────────────
 
 interface UseShogiSoundOptions {
@@ -147,7 +170,7 @@ export function useShogiSound({ dogSoundBaseUrl }: UseShogiSoundOptions = {}): {
 } {
     useEffect(installAudioUnlock, []);
     useEffect(() => {
-        if (dogSoundBaseUrl) preloadDogSounds(dogSoundBaseUrl);
+        if (dogSoundBaseUrl) return scheduleDogSoundPreload(dogSoundBaseUrl);
     }, [dogSoundBaseUrl]);
 
     function playSound(type: ShogiSoundType, detail?: MoveSoundDetail): void {

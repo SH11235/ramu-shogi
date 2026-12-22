@@ -420,7 +420,7 @@ export function NnueLibrary({
             ? failedPresetKey
             : null;
     const error = storageError ?? (failedRowKey ? null : presetError);
-    const showPresets = isPresetConfigured && (presets.length > 0 || isPresetsLoading);
+    const showPresets = isPresetConfigured && (presets.length > 0 || !presetsSettled);
 
     return (
         <section
@@ -699,7 +699,13 @@ export function NnueLibrary({
                 </LibrarySection>
             )}
 
-            <p className="text-xs text-wafuu-sumi-light">
+            {/* 配布 AI の一覧が入ると下へ大きく動くので、一覧が決まるまでは高さだけ取っておく。 */}
+            <p
+                className={cn(
+                    "text-xs text-wafuu-sumi-light",
+                    isPresetConfigured && !hasFetchedPresets && "invisible",
+                )}
+            >
                 {storageUsage?.quota
                     ? t("nnue.library.storageWithQuotaLabel", {
                           deviceLabel,

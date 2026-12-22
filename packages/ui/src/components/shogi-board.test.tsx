@@ -174,7 +174,7 @@ describe("ShogiBoard の駒の影", () => {
         expect(shadowSquares(container)).toEqual(["4e", "5e"]);
         const root = container.firstElementChild as HTMLElement;
         expect(root.style.getPropertyValue("--shogi-move-shadow-image")).toBe(
-            'url("/pieces/black_pawn.png")',
+            'url("/pieces/black_pawn.webp")',
         );
         // 影は :hover のときだけ見せる。ホバーできる端末に限る
         const cls = square(container, "5e").className;

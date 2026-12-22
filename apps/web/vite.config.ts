@@ -242,6 +242,10 @@ export default defineConfig(({ command, mode }) => {
                                 debugName: "board-and-workspaces",
                                 name: chunkName,
                                 test: (id) => BOARD_AND_WORKSPACE_CHUNKS.has(chunkName(id) ?? ""),
+                                // 棋譜の日時の表記や棋譜の読み取りだけを使う一覧の画面に、対局画面や研究ノートの
+                                // 部品一式を読み込ませない。閾値を下げるとファイル数、上げると余分な読み込みが増える。
+                                entriesAware: true,
+                                entriesAwareMergeThreshold: 20 * 1024,
                             },
                             {
                                 debugName: "startup",

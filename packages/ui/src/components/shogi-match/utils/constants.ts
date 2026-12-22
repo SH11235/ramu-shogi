@@ -49,23 +49,23 @@ const PIECE_IMAGE_NAMES: Record<PieceType, { normal: string; promoted?: string }
  * 理由: sunfish-shogiの画像セットでは white_* 画像が既に180度回転済みのため、
  *       CSS回転と組み合わせると後手の駒が正しく表示されない。
  *
- * 王将の区別: 先手は「玉」(black_king.png)、後手は「王」(black_king2.png) を使用。
+ * 王将の区別: 先手は「玉」(black_king.webp)、後手は「王」(black_king2.webp) を使用。
  *
  * @param owner 駒の所有者 ("sente" | "gote")
  * @param type 駒の種類 ("K" | "R" | "B" | ...)
  * @param promoted 成り駒かどうか
- * @returns 画像パス（例: "/pieces/black_pawn.png"）
+ * @returns 画像パス（例: "/pieces/black_pawn.webp"）
  */
 export function getPieceImagePath(owner: Player, type: PieceType, promoted?: boolean): string {
     const imageInfo = PIECE_IMAGE_NAMES[type];
     // 王将の場合: 先手は玉(king)、後手は王(king2)
     if (type === "K") {
         const kingImage = owner === "sente" ? "king" : "king2";
-        return `/pieces/black_${kingImage}.png`;
+        return `/pieces/black_${kingImage}.webp`;
     }
     // その他の駒: 先手・後手とも黒画像を使用（回転はCSSで制御）
     const pieceName = promoted && imageInfo.promoted ? imageInfo.promoted : imageInfo.normal;
-    return `/pieces/black_${pieceName}.png`;
+    return `/pieces/black_${pieceName}.webp`;
 }
 
 /**
