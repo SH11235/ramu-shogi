@@ -181,6 +181,8 @@ export function useShogiSound({ dogSoundBaseUrl }: UseShogiSoundOptions = {}): {
             () => {
                 try {
                     if (type !== "pass" && detail?.voice === "dog" && dogSoundBaseUrl) {
+                        // 先読みを待っている間に鳴らす手も「読み込み中」にして、駒音と混ざらないようにする。
+                        preloadDogSounds(dogSoundBaseUrl);
                         const result = playDogSound(
                             ctx,
                             dogSoundBaseUrl,
