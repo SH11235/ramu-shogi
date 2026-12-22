@@ -95,9 +95,9 @@ function chunkName(id: string): string | undefined {
     // useLocalStorage は cross-tab 同期 util(react のみ依存の leaf)で、物理的には
     // shogi-match/hooks 配下にあるが app-shell の useUserSettingsSync(eager)からも
     // 使われる。shogi-match chunk に含めると eager path が重い shogi-match を丸ごと
-    // 引くため、小さな専用 chunk に切り出す(shogi-match ルールより前に判定する)。
+    // 引くため、起動時に必ず読む ui-base に入れる(shogi-match ルールより前に判定する)。
     if (normalizedId.endsWith("/packages/ui/src/components/shogi-match/hooks/useLocalStorage.ts")) {
-        return "ui-storage";
+        return "ui-base";
     }
 
     // ボタン・入力欄・ダイアログなどの小さな部品。どの画面も使うが、放置すると rollup が先に参照した
@@ -163,10 +163,10 @@ function chunkName(id: string): string | undefined {
     // NnueProvider(providers/) と engine-wasm の軽量 nnue glue は、アプリ全体を
     // 包む AppProviders(eager)が使うため eager path に載る。放置すると rollup 既定が
     // これらを重い shogi-match chunk に同梱し、全ルートで shogi-match(~440KB) が
-    // modulepreload されてしまう。小さな専用 chunk に分離して eager path を軽く保つ。
+    // modulepreload されてしまう。起動時に必ず読む chunk に入れて eager path を軽く保つ。
     // (重い wasm/worker は `new Worker(new URL())` で別アセット化され static には載らない)
     if (normalizedId.includes("/packages/ui/src/providers/")) {
-        return "ui-providers";
+        return "ui-base";
     }
 
     if (normalizedId.includes("/packages/engine-wasm/src/")) {
