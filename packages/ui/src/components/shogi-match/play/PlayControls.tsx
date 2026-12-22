@@ -263,7 +263,11 @@ export function PlayMatchActions({
                 <ConfirmButton
                     label={t("match.playControls.quitButton")}
                     title={t("match.playControls.quitTitle")}
-                    description={t("match.playControls.quitDescription")}
+                    description={t(
+                        play.saved
+                            ? "match.playControls.quitSavedDescription"
+                            : "match.playControls.quitDescription",
+                    )}
                     actionLabel={t("common.cancelButton")}
                     onConfirm={play.newGame}
                     onOpenChange={play.setQuitConfirmOpen}

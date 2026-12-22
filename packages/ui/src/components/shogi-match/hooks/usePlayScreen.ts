@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useScreenWakeLock } from "../../../hooks/useScreenWakeLock";
 import { useUsageTracker } from "../../../providers/UsageContext";
+import type { PlayRecord } from "../../../record/playRecord";
 import { isHirateStart } from "../play/startPositions";
 import type { PlayPhase, PlayScreenConfig } from "../ShogiMatchContext";
 import type { EngineOption, SideSetting } from "../types";
@@ -16,6 +17,7 @@ import type { useGameControls } from "./useGameControls";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
 import type { useNnueManager } from "./useNnueManager";
 import type { usePlayHintSearch } from "./usePlayHintSearch";
+import { type PlayRecorder, usePlayRecording } from "./usePlayRecording";
 
 type NnueManager = ReturnType<typeof useNnueManager>;
 type BoardState = ReturnType<typeof useBoardState>;
@@ -71,6 +73,8 @@ interface UsePlayScreenOptions
     handleStartReview: ReturnType<typeof useGameControls>["handleStartReview"];
     applyEditedPosition: (next: PositionState) => void;
     importSfen: (sfen: string, moves: string[]) => Promise<void>;
+    /** 対局の記録を残す・続きから始めるのに使うもの */
+    recorder: PlayRecorder;
     onOpenAsStudy?: (tree: KifuTree, info: { players?: { sente?: string; gote?: string } }) => void;
 }
 
@@ -126,6 +130,7 @@ export function usePlayScreen({
     handleStartReview,
     applyEditedPosition,
     importSfen,
+    recorder,
     onOpenAsStudy,
 }: UsePlayScreenOptions): PlayScreenConfig | null {
     const [hintCount, setHintCount] = useState(0);
@@ -230,6 +235,21 @@ export function usePlayScreen({
         sente: playerNameFor("sente", true),
         gote: playerNameFor("gote", true),
     });
+    const recording = usePlayRecording({
+        ...recorder,
+        enabled: isPlayScreen,
+        phase: playPhase,
+        tree: navigation.tree,
+        moves,
+        startPly: playStartPly,
+        startSfen,
+        gameResult,
+        sides,
+        players: recordPlayerNames,
+        nnue: { sente: senteNnueSelection, gote: goteNnueSelection },
+        timeSettings,
+        hintCount,
+    });
     const openStudyNow = () => {
         // 対局者の名前を付けるのは、指した対局だけ（局面だけのノートは「取り込んだ局面」として作る）。
         onOpenAsStudy?.(
@@ -268,6 +288,7 @@ export function usePlayScreen({
         setIsPaused(false);
         setPositionEditOpen(false);
         setPlayStartNotice(null);
+        recording.finish();
         // 一時停止から再開しかけていたら、その再開に戻した盤を元の棋譜で動かされないよう、先に止め切る。
         const cancelled = cancelPendingStart();
         setQuitConfirmOpen(false);
@@ -307,8 +328,53 @@ export function usePlayScreen({
         setPendingPlayStartCapture(true);
         startRematch();
     }, [pendingRematch, isPlayResetting, playPhase, moves.length]);
+    // 指しかけの対局を読み込む。設定と棋譜が行き渡ってから、残り時間を戻して一時停止からの再開と同じ道を通す。
+    const [pendingResume, setPendingResume] = useState<PlayRecord | null>(null);
+    const resumeSaved = async () => {
+        if (!positionReady || isPlayResetting || isPlayStarting) return;
+        setIsPlayResetting(true);
+        setIsPlayLoadingStart(true);
+        try {
+            setPositionEditOpen(false);
+            const record = await recording.load();
+            if (!record) {
+                setMessage({ text: t("match.savedMatch.resumeError"), type: "error" });
+                return;
+            }
+            matchEndedRef.current = false;
+            setPlayStartNotice(null);
+            playHint.reset();
+            setHintCount(record.hintCount);
+            playStartRef.current = {
+                sfen: record.startSfen,
+                moves: record.moves.slice(0, record.startPly).map((move) => move.usi),
+            };
+            setPlayStartPly(record.startPly);
+            setIsPaused(true);
+            setPendingResume(record);
+        } finally {
+            setIsPlayResetting(false);
+            setIsPlayLoadingStart(false);
+        }
+    };
+    const continueResume = useEffectEvent((record: PlayRecord) => {
+        recording.resume(record);
+        startRematch();
+    });
+    useEffect(() => {
+        if (!pendingResume || isPlayResetting || playPhase !== "paused") return;
+        setPendingResume(null);
+        continueResume(pendingResume);
+    }, [pendingResume, isPlayResetting, playPhase]);
+    const autoResume = useEffectEvent(() => void resumeSaved());
+    const shouldAutoResume = isPlayScreen && positionReady && recording.autoResume;
+    useEffect(() => {
+        if (shouldAutoResume) autoResume();
+    }, [shouldAutoResume]);
+
     const track = useUsageTracker();
     const reportMatchStart = useEffectEvent(() => {
+        recording.begin();
         track(
             "match_start",
             matchStartEvent({
@@ -329,6 +395,13 @@ export function usePlayScreen({
         setPlayStartPly(moves.length);
         reportMatchStart();
     }, [pendingPlayStartCapture, isMatchRunning, startSfen, moves, setPlayStartPly]);
+    // 始められなかった・取り消した開始を残すと、次に動き出した対局（続きから指す対局）を
+    // 新しい対局として記録してしまう。
+    useEffect(() => {
+        if (pendingPlayStartCapture && !isPlayStarting && !isMatchRunning) {
+            setPendingPlayStartCapture(false);
+        }
+    }, [pendingPlayStartCapture, isPlayStarting, isMatchRunning]);
     return isPlayScreen
         ? {
               phase: playPhase,
@@ -409,6 +482,9 @@ export function usePlayScreen({
               },
               quitConfirmOpen: playPhase === "paused" && quitConfirmOpen,
               setQuitConfirmOpen,
+              saved: recording.saved,
+              resumable: recording.resumable,
+              resumeSaved: () => void resumeSaved(),
               rematch: () => {
                   void resetForNewGame().then(() => setPendingRematch(true));
               },

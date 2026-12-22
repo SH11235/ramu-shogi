@@ -9,6 +9,7 @@ import { generateStudyId, type KifuTree, type StudyDocument } from "@shogi/app-c
 import type { RshogiGame } from "@shogi/match-client";
 import { createStudyApiClient, type StudySync } from "@shogi/study-client";
 import type { StudyKifuSource } from "@shogi/ui";
+import { playRecordTree } from "@shogi/ui/record/play";
 import {
     canOpenGameRecordAsStudy,
     createStudyFromDocument as createFromDocument,
@@ -26,6 +27,7 @@ import {
 import type { USAGE_STUDY_SOURCES } from "../../worker/usage-events";
 import { dispatchAuthSessionSyncEvent } from "../hooks/useAuthSession";
 import { usageClient } from "../platform/usage";
+import { type LocalGame, setLocalGameStudy } from "./localGames";
 import { getStudySync } from "./studySync";
 
 export { canOpenGameRecordAsStudy };
@@ -93,6 +95,19 @@ export function createStudyFromKifuTree(
     return createFromKifuTree(tree, info, withDefaults(deps)).then((result) =>
         reportStudyCreated(result, "play"),
     );
+}
+
+/** 端末に残した対局のノートを開く。前に作ったノートが残っていればそれを、無ければ作る。 */
+export async function openStudyFromLocalGame({
+    record,
+    studyId,
+}: LocalGame): Promise<{ studyId: string }> {
+    if (studyId !== undefined && (await getStudySync().load(studyId))) return { studyId };
+    const tree = await playRecordTree(record);
+    const created = await createStudyFromKifuTree(tree, { players: record.players });
+    await openStudyAtLastMove(created.studyId);
+    setLocalGameStudy(record.id, created.studyId);
+    return created;
 }
 
 export function createStudyFromDocument(

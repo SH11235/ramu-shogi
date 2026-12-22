@@ -59,6 +59,7 @@ import { useMoveShadow } from "./shogi-match/hooks/useMoveShadow";
 import { useNnueManager } from "./shogi-match/hooks/useNnueManager";
 import { usePassRights } from "./shogi-match/hooks/usePassRights";
 import { usePlayHintNnueSelection } from "./shogi-match/hooks/usePlayHintNnueSelection";
+import type { PlaySaves } from "./shogi-match/hooks/usePlayRecording";
 import { usePlayScreen } from "./shogi-match/hooks/usePlayScreen";
 import { usePositionEditDnd } from "./shogi-match/hooks/usePositionEditDnd";
 import { useUIState } from "./shogi-match/hooks/useUIState";
@@ -89,6 +90,7 @@ import {
     resolveMoveDetail,
     shouldFlipBoardForSides,
 } from "./shogi-match/utils/matchView";
+import { isSameNnueSelection } from "./shogi-match/utils/nnueSelectionUtils";
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
 import { TooltipProvider } from "./tooltip";
 
@@ -160,6 +162,8 @@ interface ShogiMatchProps {
     screen?: "play";
     /** 対局の進み具合（設定・対局中・終局後など）が変わったときに呼ぶ。 */
     onPlayPhaseChange?: (phase: PlayPhase) => void;
+    /** 対局画面の対局を残し、続きから指せるようにする口。省略時は残さない。 */
+    playSaves?: PlaySaves;
     /** 対局画面（`screen="play"`）の設定の欄の下に出す、ほかのページへの案内（研究ノートなど）。 */
     playSetupFooter?: React.ReactNode;
     /**
@@ -237,6 +241,7 @@ export function ShogiMatch({
     screen,
     playSetupFooter,
     onPlayPhaseChange,
+    playSaves,
     boardTopContent,
     mobileHeaderContent,
     mobileReviewActions,
@@ -578,6 +583,7 @@ export function ShogiMatch({
         clocks,
         clocksRef,
         resetClocks,
+        restoreClocks,
         updateClocksForNextTurn,
         stopTicking,
         startTicking,
@@ -1064,7 +1070,7 @@ export function ShogiMatch({
     });
 
     // 棋譜インポート・エクスポート管理フック
-    const { handleCopyKif, importSfen, importKif } = useKifuImportExport({
+    const { handleCopyKif, importSfen, importKif, importTree } = useKifuImportExport({
         record: viewerMode ? (initialReview?.record ?? {}) : undefined,
         localResult: gameResult,
         navigation,
@@ -1491,6 +1497,31 @@ export function ShogiMatch({
         handleStartReview,
         applyEditedPosition,
         importSfen,
+        recorder: {
+            saves: playSaves,
+            // 残りのパス権は棋譜から戻せないので、パス権ありの対局は記録しない。
+            records: !passRightsSettings.enabled,
+            searchLimits: engineSearchLimits,
+            engineThreads,
+            clocksRef,
+            restoreClocks,
+            applySettings: (record) => {
+                if (passRightsSettings.enabled) {
+                    handlePassRightsSettingsChange({ ...passRightsSettings, enabled: false });
+                }
+                handleSidesChange(record.sides);
+                setTimeSettings(record.timeSettings);
+                setEngineSearchLimits(record.searchLimits);
+                setEngineThreads(record.engineThreads);
+                if (!isSameNnueSelection(record.nnue.sente, senteNnueSelection)) {
+                    handleSenteNnueSelectionChange(record.nnue.sente);
+                }
+                if (!isSameNnueSelection(record.nnue.gote, goteNnueSelection)) {
+                    handleGoteNnueSelectionChange(record.nnue.gote);
+                }
+            },
+            importTree,
+        },
         onOpenAsStudy,
     });
 

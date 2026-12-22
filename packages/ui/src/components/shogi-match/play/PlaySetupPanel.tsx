@@ -11,6 +11,7 @@ import { SKILL_LEVEL_MAX } from "@shogi/engine-client";
 import { getLocale, type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useEffect, useEffectEvent, useState } from "react";
+import { type PlayRecord, playRecordNames } from "../../../record/playRecord";
 import { Button } from "../../button";
 import { ChoiceGroup } from "../../choice-group";
 import { NativeSelect } from "../../native-select";
@@ -247,6 +248,45 @@ const ROW_LABEL_CLASS = "w-14 shrink-0 text-xs font-medium text-wafuu-sumi-light
 const AI_ROW_CONTROLS_CLASS = "flex min-w-0 flex-1 items-center gap-1.5 md:gap-2";
 const COMPACT_SELECT_CLASS = "min-h-10 pl-2 pr-7 text-sm";
 const AI_TIME_SELECT_WIDTH = "w-[7.5rem] shrink-0";
+
+/** 指しかけの対局。新しく始めても一覧に残るので、消す操作は置かない。 */
+function ResumeRow({
+    record,
+    className,
+}: {
+    record: PlayRecord;
+    className?: string;
+}): ReactElement {
+    const { play } = useShogiMatchConfig();
+    const names = playRecordNames(record);
+    return (
+        <div
+            className={cn(
+                "flex min-h-12 items-center justify-between gap-3 border-y border-border py-1",
+                className,
+            )}
+        >
+            <span className="flex min-w-0 flex-col">
+                <span className="text-xs text-wafuu-sumi-light">
+                    {t("match.savedMatch.resumeLabel", { count: record.moves.length })}
+                </span>
+                <span className="truncate text-sm font-medium text-wafuu-sumi">
+                    ☗{names.sente} ☖{names.gote}
+                </span>
+            </span>
+            <Button
+                data-usage-action="play.resume_saved"
+                type="button"
+                variant="outline"
+                disabled={play?.busy}
+                className={cn("h-10 shrink-0 px-3 text-sm font-semibold", PLAY_OUTLINE_BUTTON)}
+                onClick={play?.resumeSaved}
+            >
+                {t("match.savedMatch.resumeButton")}
+            </Button>
+        </div>
+    );
+}
 
 interface PlaySetupPanelProps {
     /** 詳細設定を開く */
@@ -690,9 +730,13 @@ export function PlaySetupPanel({
                     {renderAdvancedSettings(advancedButton)}
                 </span>
             </div>
+            {play?.resumable && (
+                <ResumeRow record={play.resumable} className={rows ? "mt-2" : undefined} />
+            )}
             {/* 棋譜を調べたくて来た人が、最初に気づける位置に置く。行の形（スマホ）では、
-                設定を 1 画面に収めるために出さない（研究ノートへはメニューから行ける）。 */}
-            {!rows && play?.setupFooter}
+                設定を 1 画面に収めるために出さない（研究ノートへはメニューから行ける）。指しかけの対局が
+                あるときも、同じ理由でその行に譲る。 */}
+            {!rows && !play?.resumable && play?.setupFooter}
 
             <Segmented<PlayMatchKind>
                 label={t("match.setup.matchTypeLabel")}

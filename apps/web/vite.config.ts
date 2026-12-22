@@ -138,7 +138,8 @@ function chunkName(id: string): string | undefined {
         // 棋譜の表記とメタデータは app-shell に先読みさせず、対局の chunk に含める。
         normalizedId.endsWith("/packages/ui/src/notation/moveDisplay.ts") ||
         normalizedId.endsWith("/packages/ui/src/record/kifEnding.ts") ||
-        normalizedId.endsWith("/packages/ui/src/record/kifDates.ts")
+        normalizedId.endsWith("/packages/ui/src/record/kifDates.ts") ||
+        normalizedId.endsWith("/packages/ui/src/record/playRecord.ts")
     ) {
         return "shogi-match";
     }
