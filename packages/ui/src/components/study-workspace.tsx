@@ -2412,14 +2412,14 @@ function StudyWorkspaceContent({
                     analysis.isPreparing)));
     // 帯で今の読みを出し、ラムを走らせる（パスして解析など「読む」でない読みも、この局面を読んでいれば）。
     const bandReading = bandShowsReading || liveHere !== undefined;
+    // 最初の読み（途中の値か、深さ）がまだ届いていない。AI の読み込み・エンジンの起動を待っている。
+    const awaitingFirstReading = liveHere === undefined || !hasStudyLiveStarted(liveHere);
     // 読み筋の間は読みを休むが、読み始めを待つ枠は残し、下の欄を動かさない。
-    const waitsForReading = bandShowsReading && liveHere === undefined;
+    const waitsForReading = bandShowsReading && awaitingFirstReading;
     const [waitedBeforeWalk, setWaitedBeforeWalk] = useState(waitsForReading);
     if (!isWalking && waitedBeforeWalk !== waitsForReading) {
         setWaitedBeforeWalk(waitsForReading);
     }
-    // 最初の読み（途中の値か、深さ）がまだ届いていない。AI の読み込み・エンジンの起動を待っている。
-    const awaitingFirstReading = liveHere === undefined || !hasStudyLiveStarted(liveHere);
     const modeLocked = analysis.mode === "full";
     const mateUnavailableReason =
         mate?.supported !== true
@@ -3007,7 +3007,7 @@ function StudyWorkspaceContent({
                             tab={mobileTab}
                             onTabChange={(tab) => {
                                 // 解き直しの読み筋を戻すボタンは候補手のタブにしか無いので、離れるときに終える。
-                                if (retrying && walk) setPvSession(null);
+                                if (retrying && walk && tab !== "candidates") setPvSession(null);
                                 setMobileTab(tab);
                             }}
                             leading={mobileLeading}

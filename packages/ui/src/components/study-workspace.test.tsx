@@ -706,6 +706,7 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
             );
             fireEvent.click(screen.getByRole("button", { name: "答えを見る" }));
             fireEvent.click(screen.getByRole("button", { name: "読み筋を見る" }));
+            fireEvent.click(screen.getByRole("tab", { name: "候補手" }));
             expect(answer().textContent).toContain("(1 / 2)");
             fireEvent.click(screen.getByRole("tab", { name: "棋譜" }));
             fireEvent.click(screen.getByRole("tab", { name: "候補手" }));
@@ -1123,28 +1124,49 @@ describe("StudyWorkspaceView の読み筋", () => {
         vi.restoreAllMocks();
     });
 
-    it("読み始めを待つ枠は、読み筋の間も残す", () => {
-        localStorage.setItem("shogi:studyReadMode", '"read"');
-        const { doc, ids } = createTestStudy();
-        render(
-            <Harness
-                initialDoc={applyStudyOps(doc, [
-                    {
-                        type: "setSource",
-                        nodeId: ids[1],
-                        value: { kind: "csa", score: null, pv, elapsedMs: null },
-                    },
-                ])}
-                initialNodeId={ids[1]}
-                analysis={createAnalysis({ isPreparing: true })}
-            />,
-        );
-        const candidates = () => screen.getByRole("region", { name: "候補手" }).textContent;
-        expect(candidates()).toContain("AI を準備しています…");
-        fireEvent.click(screen.getByRole("button", { name: "取り込んだ読み筋を見る" }));
-        expect(walk()).toBeTruthy();
-        expect(candidates()).toContain("AI を準備しています…");
-    });
+    it.each([
+        ["AI の準備中", { isPreparing: true }],
+        [
+            "最初の途中経過を待つ間",
+            {
+                mode: "deep",
+                live: { nodeId: "n1", startedAt: 1, depth: null, preview: null },
+            },
+        ],
+    ] as [string, Partial<StudyAnalysisController>][])(
+        "読み始めを待つ枠は、%sに読み筋へ入って読みが止まっても残す",
+        (_, waiting) => {
+            localStorage.setItem("shogi:studyReadMode", '"read"');
+            const { doc, ids } = createTestStudy();
+            const initialDoc = applyStudyOps(doc, [
+                {
+                    type: "setSource",
+                    nodeId: ids[1],
+                    value: { kind: "csa", score: null, pv, elapsedMs: null },
+                },
+            ]);
+            const view = (analysis: Partial<StudyAnalysisController>) => (
+                <Harness
+                    initialDoc={initialDoc}
+                    initialNodeId={ids[1]}
+                    analysis={createAnalysis(analysis)}
+                />
+            );
+            const { rerender } = render(
+                view(
+                    waiting.live
+                        ? { ...waiting, live: { ...waiting.live, nodeId: ids[1] } }
+                        : waiting,
+                ),
+            );
+            const candidates = () => screen.getByRole("region", { name: "候補手" }).textContent;
+            expect(candidates()).toContain("AI を準備しています…");
+            fireEvent.click(screen.getByRole("button", { name: "取り込んだ読み筋を見る" }));
+            rerender(view({}));
+            expect(walk()).toBeTruthy();
+            expect(candidates()).toContain("AI を準備しています…");
+        },
+    );
 
     it("「ここから対局」は、読み筋の中の盤に出している局面から始める", () => {
         const onPlayFromPosition = vi.fn();
