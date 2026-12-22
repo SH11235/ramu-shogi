@@ -661,6 +661,18 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
         expect(screen.getByText("1 問中 0 問正解")).toBeTruthy();
     });
 
+    it("答えの読み筋は、解き直しの欄のまま盤でたどって問題に戻れる", () => {
+        renderRetry();
+        fireEvent.click(screen.getByRole("button", { name: "答えを見る" }));
+        fireEvent.click(screen.getByRole("button", { name: "読み筋を見る" }));
+        expect(answer().textContent).toMatch(/8四歩.*\(1 \/ 2\)/);
+        fireEvent.keyDown(document.body, { key: "ArrowRight" });
+        expect(answer().textContent).toContain("2六歩");
+        fireEvent.click(screen.getByRole("button", { name: "問題に戻る" }));
+        expect(answer().textContent).toContain("最善");
+        expect(screen.getByRole("button", { name: "読み筋を見る" })).toBeTruthy();
+    });
+
     it("正解した後の「ここから対局」は、盤に出している答えの局面から始める", async () => {
         const onPlayFromPosition = vi.fn();
         renderRetry({ onPlayFromPosition });
@@ -832,6 +844,108 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
             expect(document.activeElement?.closest("[data-study-read-mode]")).not.toBeNull();
         });
         expect(document.activeElement?.closest("[inert]")).toBeNull();
+    });
+});
+
+describe("StudyWorkspaceView の読み筋", () => {
+    const walk = () => screen.queryByRole("status", { name: "読み筋" });
+    const boardStatus = () =>
+        screen
+            .getAllByRole("status")
+            .find((status) => /手目|開始局面/.test(status.textContent ?? ""))?.textContent;
+    const pv = ["8c8d", "2g2f", "8d8e"];
+    const renderWalk = (props: Partial<HarnessProps> = {}) => {
+        const { doc, ids } = createTestStudy();
+        const onOps = vi.fn();
+        render(
+            <Harness
+                initialDoc={applyStudyOps(doc, [
+                    { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+                    putScoreOp(ids[1], cp(30), { pv }),
+                ])}
+                initialNodeId={ids[1]}
+                onOps={onOps}
+                {...props}
+            />,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "候補 1 の読み筋を盤で見る" }));
+        return { onOps };
+    };
+    const press = (key: string) => fireEvent.keyDown(document.body, { key });
+
+    it("候補の行から主の盤で読み筋をたどり、Esc で元の局面に戻る。ノートは変わらない", () => {
+        const { onOps } = renderWalk();
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(walk()?.textContent).toMatch(/☖8四歩.*\(1 \/ 3\).*\+30/);
+        expect(boardStatus()).toBe("2手目 ☖8四歩(83)");
+        expect(document.querySelector("[data-arrow]")).toBeNull();
+        expect(navigation().getByText("1 / 3")).toBeTruthy();
+
+        press("ArrowRight");
+        expect(boardStatus()).toBe("3手目 ☗2六歩(27)");
+        press("End");
+        press("ArrowRight");
+        expect(walk()?.textContent).toContain("(3 / 3)");
+        press("Home");
+        expect(boardStatus()).toBe("1手目 ☗7六歩(77)");
+        press("ArrowLeft");
+        expect(walk()?.textContent).toContain("(0 / 3)");
+        expect(currentMove()).toContain("7六歩");
+
+        press("Escape");
+        expect(walk()).toBeNull();
+        expect(boardStatus()).toBe("1手目 ☗7六歩(77)");
+        expect(onOps).not.toHaveBeenCalled();
+    });
+
+    it("棋譜の手を選ぶと、いまの局面を選び直しても読み筋を終える", () => {
+        renderWalk();
+        fireEvent.click(within(moveList()).getByRole("button", { name: /7六歩/ }));
+        expect(walk()).toBeNull();
+    });
+
+    it("変化として残すと、読み筋を足して、盤に出していた局面へ移る", () => {
+        const { onOps } = renderWalk();
+        press("ArrowRight");
+        fireEvent.click(screen.getByRole("button", { name: "変化として残す" }));
+        expect(onOps).toHaveBeenCalledWith([
+            { type: "addMoves", parentId: expect.any(String), moves: pv },
+        ]);
+        expect(walk()).toBeNull();
+        expect(boardStatus()).toBe("3手目 ☗2六歩(27)");
+    });
+
+    it("「ここから対局」は、読み筋の中の盤に出している局面から始める", () => {
+        const onPlayFromPosition = vi.fn();
+        renderWalk({ onPlayFromPosition });
+        press("ArrowRight");
+        fireEvent.click(screen.getByRole("button", { name: "ここから対局" }));
+        const dialog = screen.getByRole("alertdialog");
+        expect(dialog.textContent).toContain("3手目 ☗2六歩");
+        fireEvent.click(within(dialog).getAllByRole("button").at(-1) as HTMLElement);
+        expect(onPlayFromPosition).toHaveBeenCalledWith(
+            expect.objectContaining({ moves: ["7g7f", "8c8d", "2g2f"] }),
+        );
+    });
+
+    it("閲覧だけのノートでもたどれるが、変化としては残せない", () => {
+        renderWalk({ readOnly: true });
+        expect(walk()?.textContent).toContain("(1 / 3)");
+        expect(screen.queryByRole("button", { name: "変化として残す" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "本譜に戻る" }));
+        expect(walk()).toBeNull();
+    });
+
+    it("読み筋の中では読み始めず、戻ると読み方のとおりに読む", async () => {
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        const startDeep = vi.fn(async () => {});
+        renderWalk({ analysis: createAnalysis({ startDeep }) });
+        const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 5)));
+        await settle();
+        expect(startDeep).not.toHaveBeenCalled();
+        press("Escape");
+        await settle();
+        expect(startDeep).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -2631,7 +2745,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         }
     });
 
-    it("木の帯から開く読み筋の幕と盤が木に重なり、閉じると帯に戻る", async () => {
+    it("木の帯から読み筋に入ると、木を閉じずに矢印キーでたどれ、Esc で帯に戻る", async () => {
         const { doc, ids } = createTestStudy([cp(120)]);
         const withPv = applyStudyOps(doc, [
             putScoreOp(ids[0], cp(120), { depth: 16, pv: ["2g2f", "8c8d"] }),
@@ -2642,13 +2756,23 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         const button = within(tree).getByRole("button", { name: /記録.*読み筋を盤で見る/ });
         button.focus();
         fireEvent.click(button);
-        const preview = screen.getByRole("dialog", { name: /開始局面からの読み筋/ });
-        expectModalAbove(preview, tree);
-        fireEvent.click(within(preview).getByRole("button", { name: "閉じる" }));
+        expect(within(tree).getByRole("status", { name: "読み筋" }).textContent).toContain(
+            "(1 / 2)",
+        );
+        const back = within(tree).getByRole("button", { name: "本譜に戻る" });
+        await waitFor(() => expect(document.activeElement).toBe(back));
+        fireEvent.keyDown(back, { key: "ArrowRight" });
+        expect(within(tree).getByRole("status", { name: "読み筋" }).textContent).toContain(
+            "(2 / 2)",
+        );
+        expect(within(tree).getByText("2手目 ☖8四歩(83)")).toBeTruthy();
+        fireEvent.keyDown(back, { key: "Escape" });
+        expect(within(tree).queryByRole("status", { name: "読み筋" })).toBeNull();
+        expect(screen.getByRole("dialog", { name: "変化の木" })).toBe(tree);
         await waitFor(() => expect(document.activeElement).toBe(button));
     });
 
-    it("解析中の候補から読み筋を閉じると、更新後も残る読み方のボタンに戻る", async () => {
+    it("解析中の候補から読み筋に入ると読みを休み、戻ると同じ候補に戻る", async () => {
         const { doc: base, ids } = createTestStudy([cp(120)]);
         const doc = applyStudyOps(base, [
             putScoreOp(ids[0], cp(120), { depth: 16, pv: ["2g2f", "8c8d"] }),
@@ -2666,12 +2790,13 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         const opener = screen.getByRole("button", { name: "途中の候補 1 の読み筋を盤で見る" });
         opener.focus();
         fireEvent.click(opener);
-        const dialog = screen.getByRole("dialog", { name: /開始局面からの読み筋/ });
-        fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
-        const reading = screen.getByRole("group", { name: "読み方" });
+        expect(analysis.cancel).toHaveBeenCalledTimes(1);
+        const back = screen.getByRole("button", { name: "本譜に戻る" });
+        back.focus();
+        fireEvent.click(back);
         await waitFor(() =>
-            expect(document.activeElement).toBe(
-                within(reading).getByRole("button", { pressed: true }),
+            expect(document.activeElement?.getAttribute("aria-label")).toBe(
+                "途中の候補 1 の読み筋を盤で見る",
             ),
         );
     });
@@ -3692,10 +3817,8 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         expect(add.disabled).toBe(disabled);
         if (!disabled) {
             fireEvent.click(preview);
-            const dialog = within(screen.getByRole("dialog", { name: /開始局面からの読み筋/ }));
-            fireEvent.click(dialog.getByRole("button", { name: "読み筋の最後へ" }));
-            expect(dialog.getByText("1/1手")).toBeTruthy();
-            fireEvent.click(dialog.getByRole("button", { name: "閉じる" }));
+            expect(screen.getByRole("status", { name: "読み筋" }).textContent).toContain("(1 / 1)");
+            fireEvent.click(screen.getByRole("button", { name: "本譜に戻る" }));
         }
         fireEvent.click(add);
         expect(onOps).not.toHaveBeenCalled();
@@ -5589,17 +5712,15 @@ describe("StudyWorkspaceView: スマートフォン", () => {
                 })}
             />,
         );
-        expect(screen.queryByText("読み筋を 1 手ずつ盤面で再生します。")).toBeNull();
         const recordButton = screen.getByRole("button", { name: /記録.*読み筋を盤で見る/ });
         recordButton.focus();
         fireEvent.click(recordButton);
-        const dialog = screen.getByRole("dialog");
         // 今の読みではなく、記録の最善手（☗2六歩）から再生する。
-        expect(dialog.textContent).toContain("2六歩");
-        expect(dialog.textContent).not.toContain("7六歩");
+        const walk = screen.getByRole("status", { name: "読み筋" });
+        expect(walk.textContent).toContain("2六歩");
         // 閉じたら押したボタンに戻る。
-        fireEvent.keyDown(window, { key: "Escape" });
-        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        expect(screen.queryByRole("status", { name: "読み筋" })).toBeNull();
         await waitFor(() => expect(document.activeElement).toBe(recordButton));
     });
 

@@ -46,10 +46,13 @@ type StudyTreeProps = {
     reading?: boolean;
     readingLine?: StudyBandLine | null;
     boardFooter?: ReactNode;
+    /** 盤で読み筋をたどっている間の表題と、手の送り（←→ は木でなく読み筋を送る）。 */
+    walk?: { title: string; onBack: () => void; onForward: () => void };
 };
 
 export function StudyTreeDialog(props: StudyTreeProps): ReactElement {
-    const { open, onOpenChange, tree, storedTree, currentNodeId, onSelect, returnFocus } = props;
+    const { open, onOpenChange, tree, storedTree, currentNodeId, onSelect, returnFocus, walk } =
+        props;
     const { graph, getRows } = useStudyGraph(open, tree, storedTree);
     const selected = graph?.indexOf.get(currentNodeId) ?? 0;
     const node = graph?.tree.nodes[selected];
@@ -60,6 +63,13 @@ export function StudyTreeDialog(props: StudyTreeProps): ReactElement {
     // ←→ で手を戻す・進める（進むのは先頭の子）、↑↓ で同じ局面からの別の手へ移る。
     function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
         if (!graph || !node || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (walk) {
+            if (!event.key.startsWith("Arrow")) return;
+            event.preventDefault();
+            if (event.key === "ArrowLeft") walk.onBack();
+            if (event.key === "ArrowRight") walk.onForward();
+            return;
+        }
         const siblings = node.parent === null ? [] : graph.tree.nodes[node.parent].children;
         const at = siblings.indexOf(node.id);
         const next: Record<string, number | null | undefined> = {
@@ -97,12 +107,14 @@ export function StudyTreeDialog(props: StudyTreeProps): ReactElement {
                         {t("study.treeDialog.title")}
                     </DialogTitle>
                     <output className="min-w-0 flex-1 truncate text-sm lg:flex-none">
-                        {!graph || !node || node.parent === null
-                            ? t("study.position.startLabel")
-                            : t("study.position.moveLabel", {
-                                  ply: (node.position.ply ?? 1) - 1,
-                                  move: moveLabel(graph.tree, node),
-                              })}
+                        {walk
+                            ? walk.title
+                            : !graph || !node || node.parent === null
+                              ? t("study.position.startLabel")
+                              : t("study.position.moveLabel", {
+                                    ply: (node.position.ply ?? 1) - 1,
+                                    move: moveLabel(graph.tree, node),
+                                })}
                     </output>
                     <p className="hidden min-w-0 flex-1 truncate text-xs text-wafuu-sumi-light lg:block">
                         {t("study.treeDialog.keyboardInstructions")}
