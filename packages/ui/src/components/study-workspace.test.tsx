@@ -3016,6 +3016,49 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         expect(tree.contains(document.activeElement)).toBe(true);
     });
 
+    it("閲覧だけのノートでも、木の中で読み筋を終えたらいまの手へフォーカスを移す", async () => {
+        const { doc, ids } = createTestStudy([cp(120)]);
+        render(
+            <Harness
+                readOnly
+                initialDoc={applyStudyOps(doc, [
+                    putScoreOp(ids[0], cp(120), { depth: 16, pv: ["2g2f", "8c8d"] }),
+                ])}
+            />,
+        );
+        const opener = screen.getByRole("button", { name: "候補 1 の読み筋を盤で見る" });
+        opener.focus();
+        fireEvent.click(opener);
+        fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
+        const tree = screen.getByRole("dialog", { name: "変化の木" });
+        const back = within(tree).getByRole("button", { name: "本譜に戻る" });
+        back.focus();
+        fireEvent.click(back);
+        await waitFor(() =>
+            expect(document.activeElement?.getAttribute("aria-current")).toBe("step"),
+        );
+        expect(tree.contains(document.activeElement)).toBe(true);
+    });
+
+    it("読み筋の間は、木の見出しの横に元の局面の値を出さない", () => {
+        const { doc, ids } = createTestStudy([cp(120)]);
+        render(
+            <Harness
+                initialDoc={applyStudyOps(doc, [
+                    putScoreOp(ids[0], cp(120), { depth: 16, pv: ["2g2f", "8c8d"] }),
+                ])}
+            />,
+        );
+        fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
+        const tree = screen.getByRole("dialog", { name: "変化の木" });
+        const summary = () => tree.querySelector('output[aria-live="off"].tabular-nums');
+        expect(summary()?.textContent).toContain("+120");
+        fireEvent.click(within(tree).getByRole("button", { name: /記録.*読み筋を盤で見る/ }));
+        expect(summary()).toBeNull();
+        fireEvent.click(within(tree).getByRole("button", { name: "本譜に戻る" }));
+        expect(summary()?.textContent).toContain("+120");
+    });
+
     it("木の「この局面を盤で開く」は読み筋を保ち、いまの手を木で選び直すと読み筋を終える", () => {
         const { doc, ids } = createTestStudy([cp(120)]);
         const withPv = applyStudyOps(doc, [
