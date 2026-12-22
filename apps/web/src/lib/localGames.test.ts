@@ -45,6 +45,7 @@ describe("localGames", () => {
     });
     afterEach(() => {
         vi.restoreAllMocks();
+        vi.unstubAllGlobals();
         vi.useRealTimers();
     });
     const saveAt = (now: number, record: PlayRecord) => {
@@ -61,12 +62,28 @@ describe("localGames", () => {
         expect(readLocalGame("a")).toMatchObject({ studyId: "study-1", updatedAt: 3_000 });
     });
 
-    it("drops the oldest game once the limit is reached", () => {
-        for (let i = 0; i <= MAX_LOCAL_GAMES; i++) saveAt(1_000 + i, recordOf(`g${i}`));
+    it("drops the oldest game once the limit is reached, finished or not", async () => {
+        saveAt(1_000, recordOf("g0"));
+        for (let i = 1; i <= MAX_LOCAL_GAMES; i++) {
+            saveAt(1_000 + i, recordOf(`g${i}`, { result: RESIGNED }));
+        }
+        await vi.advanceTimersByTimeAsync(0);
         const ids = listLocalGames().map(({ record }) => record.id);
         expect(ids).toHaveLength(MAX_LOCAL_GAMES);
         expect(ids).not.toContain("g0");
         expect(ids[0]).toBe(`g${MAX_LOCAL_GAMES}`);
+    });
+
+    it("keeps an old game that is being played in some tab when the limit is reached", async () => {
+        vi.stubGlobal("navigator", {
+            locks: { query: async () => ({ held: [{ name: keyOf("g0") }] }) },
+        });
+        for (let i = 0; i <= MAX_LOCAL_GAMES; i++) saveAt(1_000 + i, recordOf(`g${i}`));
+        await vi.advanceTimersByTimeAsync(0);
+        const ids = listLocalGames().map(({ record }) => record.id);
+        expect(ids).toHaveLength(MAX_LOCAL_GAMES);
+        expect(ids).toContain("g0");
+        expect(ids).not.toContain("g1");
     });
 
     it("skips broken values and values written by another version", () => {

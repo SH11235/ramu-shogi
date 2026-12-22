@@ -39,7 +39,10 @@ function recordMoves(tree: KifuTree): PlayRecordMove[] {
 export interface PlayRecorder {
     /** 渡されなければ、記録も続きからの再開もしない */
     saves: PlaySaves | undefined;
-    /** いまの設定の対局を記録するか（記録しない設定でも、残した対局の続きは始められる） */
+    /**
+     * いまの設定で始める対局を記録するか。始めたときに決め、対局中に設定が変わっても変えない
+     * （記録しない設定でも、残した対局の続きは始められる）
+     */
     records: boolean;
     searchLimits: EngineSearchLimits;
     engineThreads: EngineThreadSettings;
@@ -89,7 +92,7 @@ export function usePlayRecording({
     hintCount: number;
 }) {
     const [match, setMatch] = useState<{ id: string; startedAt: number } | null>(null);
-    const recording = enabled && records && saves !== undefined && match !== null;
+    const recording = enabled && saves !== undefined && match !== null;
     const inProgress = phase === "playing" || phase === "paused";
 
     const report = useEffectEvent(() => {
@@ -159,7 +162,7 @@ export function usePlayRecording({
             restoreClocks(record.clocks);
             setMatch({ id: record.id, startedAt: record.startedAt });
         },
-        begin: () => setMatch({ id: crypto.randomUUID(), startedAt: Date.now() }),
+        begin: () => setMatch(records ? { id: crypto.randomUUID(), startedAt: Date.now() } : null),
         finish: () => setMatch(null),
         /** 指しかけの対局を盤に読み込む。読み込めなければ null */
         load: async (): Promise<PlayRecord | null> => {

@@ -395,6 +395,13 @@ export function usePlayScreen({
         setPlayStartPly(moves.length);
         reportMatchStart();
     }, [pendingPlayStartCapture, isMatchRunning, startSfen, moves, setPlayStartPly]);
+    // 始められなかった・取り消した開始を残すと、次に動き出した対局（続きから指す対局）を
+    // 新しい対局として記録してしまう。
+    useEffect(() => {
+        if (pendingPlayStartCapture && !isPlayStarting && !isMatchRunning) {
+            setPendingPlayStartCapture(false);
+        }
+    }, [pendingPlayStartCapture, isPlayStarting, isMatchRunning]);
     return isPlayScreen
         ? {
               phase: playPhase,

@@ -78,7 +78,10 @@ export function subscribeLocalGames(listener: () => void): () => void {
     };
 }
 
-/** 場所を空けるために消してよい順。読めない値を先に、続けて終えた対局、指しかけの対局を古い順に。 */
+/**
+ * 容量が足りないときに譲る順。読めない値を先に、続けて終えた対局、指しかけの対局を古い順に。
+ * 終えた対局は結果を見終えているが、指しかけを消すと続きを指せなくなるので、指しかけを後にする。
+ */
 function evictionOrder(keepKey: string): string[] {
     return gameKeys()
         .filter((key) => key !== keepKey)
@@ -111,9 +114,6 @@ function write(game: LocalGame): boolean {
             storage.removeItem(candidate);
         };
         const value = JSON.stringify({ v: SCHEMA_VERSION, ...game });
-        const overLimit =
-            storage.getItem(key) === null ? gameKeys().length + 1 - MAX_LOCAL_GAMES : 0;
-        if (overLimit > 0) evictionOrder(key).slice(0, overLimit).forEach(evict);
         for (let spared = 0; ; spared++) {
             try {
                 storage.setItem(key, value);
@@ -140,7 +140,24 @@ function write(game: LocalGame): boolean {
 /** 対局の記録を残す。残せなかったら false。 */
 export function saveLocalGame(record: PlayRecord): boolean {
     const previous = readLocalGame(record.id);
-    return write({ ...previous, record, updatedAt: Date.now() });
+    const saved = write({ ...previous, record, updatedAt: Date.now() });
+    if (saved && gameKeys().length > MAX_LOCAL_GAMES) void trimToLimit();
+    return saved;
+}
+
+/** 数の上限を超えた分を、終えたかどうかによらず古い順に消す。どこかのタブで対局中のものは残す。 */
+async function trimToLimit(): Promise<void> {
+    const playing = await localGamesInPlay();
+    const keys = gameKeys();
+    const excess = keys.length - MAX_LOCAL_GAMES;
+    if (excess <= 0) return;
+    const oldest = keys
+        .filter((key) => !playing.has(key.slice(KEY_PREFIX.length)))
+        .map((key) => ({ key, updatedAt: readKey(key)?.updatedAt ?? 0 }))
+        .sort((a, b) => a.updatedAt - b.updatedAt)
+        .slice(0, excess);
+    for (const { key } of oldest) window.localStorage.removeItem(key);
+    notifyLocalGames();
 }
 
 export function setLocalGameStudy(id: string, studyId: string): void {
