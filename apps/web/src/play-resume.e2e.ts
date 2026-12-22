@@ -53,3 +53,30 @@ test("別のタブで指している対局は、続きから指せる対局と�
     await other.reload();
     await expect(other.getByRole("button", { name: "続きから指す" })).toBeVisible();
 });
+
+test("パス権ありの設定でも、残した対局の続きをパス権なしで指せて、その後も記録する", async ({
+    page,
+}) => {
+    await startAndPlayOneMove(page);
+    await page.evaluate(() =>
+        localStorage.setItem(
+            "shogi-pass-rights-settings",
+            JSON.stringify({
+                enabled: true,
+                senteInitialCount: 2,
+                goteInitialCount: 2,
+                confirmDialogThresholdMs: 0,
+            }),
+        ),
+    );
+    await page.reload();
+    await page.getByRole("button", { name: "続きから指す" }).click();
+    await expect(page.getByText("あなたの番です").first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("button", { name: /^パス/ })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "投了", exact: true }).first().click();
+    await page.getByRole("alertdialog").getByRole("button", { name: /投了/ }).click();
+    await page.getByRole("dialog", { name: "あなたの負け" }).waitFor();
+    await page.goto("/games");
+    await expect(page.getByText("簡易AI 勝ち (投了)")).toBeVisible();
+});

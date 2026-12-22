@@ -45,7 +45,11 @@ export function usePlaySaves() {
     useEffect(() => {
         clearResumeRequest();
         void refresh();
-        const update = () => void refresh();
+        // 自分が指している間は続きの案内を出さないので、1 手ごとに残した対局を読み直さない。
+        // 指し終えて印を外すと、改めて知らせが来る。
+        const update = () => {
+            if (!claimRef.current) void refresh();
+        };
         // 別のタブが対局をやめたことは、このタブに戻ってきたときに分かればよい。
         window.addEventListener("focus", update);
         const unsubscribe = subscribeLocalGames(update);
@@ -114,6 +118,8 @@ export function usePlaySaves() {
         },
         /** 対局をやめて設定に戻った。指しかけとして、また続きを選べるようにする。 */
         onLeaveMatch: () => {
+            // この後に作る研究ノートは、終えた対局のものではない。
+            lastRecordRef.current = null;
             setSaved(false);
             releaseClaim();
         },

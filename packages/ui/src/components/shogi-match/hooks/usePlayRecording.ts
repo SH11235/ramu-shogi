@@ -37,8 +37,10 @@ function recordMoves(tree: KifuTree): PlayRecordMove[] {
 }
 
 export interface PlayRecorder {
-    /** 渡されなければ記録しない */
+    /** 渡されなければ、記録も続きからの再開もしない */
     saves: PlaySaves | undefined;
+    /** いまの設定の対局を記録するか（記録しない設定でも、残した対局の続きは始められる） */
+    records: boolean;
     searchLimits: EngineSearchLimits;
     engineThreads: EngineThreadSettings;
     clocksRef: { readonly current: TickState };
@@ -53,6 +55,7 @@ export interface PlayRecorder {
  */
 export function usePlayRecording({
     saves,
+    records,
     enabled,
     phase,
     tree,
@@ -86,7 +89,7 @@ export function usePlayRecording({
     hintCount: number;
 }) {
     const [match, setMatch] = useState<{ id: string; startedAt: number } | null>(null);
-    const recording = enabled && saves !== undefined && match !== null;
+    const recording = enabled && records && saves !== undefined && match !== null;
     const inProgress = phase === "playing" || phase === "paused";
 
     const report = useEffectEvent(() => {
@@ -148,7 +151,7 @@ export function usePlayRecording({
     useEffect(() => () => reportOnLeave(), []);
 
     return {
-        saved: recording && saves.saved && moves.length > startPly,
+        saved: recording && saves?.saved === true && moves.length > startPly,
         resumable: enabled ? (saves?.resumable ?? null) : null,
         autoResume: enabled && saves?.autoResume === true && saves.resumable !== null,
         /** 読み込んだ対局の残り時間を戻し、記録を続ける。戻す前に記録すると、残り時間を初期値で上書きする */

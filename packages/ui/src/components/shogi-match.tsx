@@ -1498,13 +1498,17 @@ export function ShogiMatch({
         applyEditedPosition,
         importSfen,
         recorder: {
-            // 変則ルールの対局は、残りのパス権を棋譜から戻せないので残さない。
-            saves: passRightsSettings.enabled ? undefined : playSaves,
+            saves: playSaves,
+            // 残りのパス権は棋譜から戻せないので、パス権ありの対局は記録しない。
+            records: !passRightsSettings.enabled,
             searchLimits: engineSearchLimits,
             engineThreads,
             clocksRef,
             restoreClocks,
             applySettings: (record) => {
+                if (passRightsSettings.enabled) {
+                    handlePassRightsSettingsChange({ ...passRightsSettings, enabled: false });
+                }
                 handleSidesChange(record.sides);
                 setTimeSettings(record.timeSettings);
                 setEngineSearchLimits(record.searchLimits);
