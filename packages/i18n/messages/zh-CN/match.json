@@ -94,6 +94,7 @@
     "displaySettings.candidateArrowCountLabel": "箭头显示数量",
     "displaySettings.candidateArrowsOffOption": "无",
     "displaySettings.candidateArrowsOneOption": "1",
+    "displaySettings.candidateArrowsThreeOption": "3",
     "displaySettings.candidateArrowsTwoOption": "2",
     "displaySettings.heading": "显示设置",
     "displaySettings.highlightLastMoveLabel": "高亮显示上一手",

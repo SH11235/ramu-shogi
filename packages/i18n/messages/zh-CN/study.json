@@ -52,6 +52,7 @@
     "analysisSettings.restartDescription": "停止当前局面的计算，并使用新设置从头重新计算。",
     "analysisSettings.restartSavedNotice": "已保存目前为止的结果。",
     "analysisSettings.restartTitle": "要重新计算吗？",
+    "analysisSettings.showVerdictLabel": "在棋盘上标出恶手与疑问手",
     "analysisSettings.startDescription": "将按此设置依次分析需要分析的局面。",
     "analysisSettings.startTitle": "分析全部",
     "analysisSettings.threadsLabel": "线程数",
@@ -61,6 +62,7 @@
     "analysisSettings.usePassDescription": "在计算中加入“停着”，并显示停着变化。",
     "analysisSettings.usePassLabel": "使用停着",
     "apiError.rateLimited": "操作过于频繁。请稍后再试。",
+    "boardArrow.bestLabel": "最佳",
     "bookExport.approveToggleLabel": "通过",
     "bookExport.approvedToggleLabel": "✓ 通过",
     "bookExport.belowThresholdHeading": "未达下限的局面 {count, number}（通过 {approved, number}）",
@@ -619,5 +621,11 @@
     "book.notBookError": "不是 YaneuraOu 格式的开局库文件 (.db)",
     "book.unsortedError": "无法打开未按局面排序的开局库文件",
     "book.readError": "无法读取文件",
-    "book.chooseFileLabel": "选择文件"
+    "book.chooseFileLabel": "选择文件",
+    "playedVerdict.bestLabel": "最佳",
+    "playedVerdict.bestMoveLabel": "最佳着法",
+    "playedVerdict.playedLabel": "此着",
+    "playedVerdict.regionLabel": "实战着法与最佳着法",
+    "verdictCounts.jumpButton": "{side}{kind} {count, plural, other {# 个}}，跳到下一个",
+    "verdictCounts.legend": "恶手与疑问手数量"
 }

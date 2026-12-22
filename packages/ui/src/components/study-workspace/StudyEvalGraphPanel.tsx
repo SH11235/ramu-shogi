@@ -9,7 +9,7 @@ import {
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 import { cardVariants } from "../card";
 import { ChevronIcon } from "../chevron-icon";
@@ -245,6 +245,7 @@ function DesktopGraphHeader({
     analysisLabel,
     onPrimaryChange,
     run,
+    counts,
     showRun = true,
 }: {
     graph: StudyEvalGraphData;
@@ -253,11 +254,18 @@ function DesktopGraphHeader({
     analysisLabel: string;
     onPrimaryChange: (series: StudyGraphSeries) => void;
     run: StudyAnalysisRunState;
+    counts?: ReactNode;
     showRun?: boolean;
 }): ReactElement {
     return (
-        <div className="flex min-h-7 items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="@container flex min-h-7 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <div
+                className={cn(
+                    "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1",
+                    // 線を選ぶボタンは、件数と並ばない幅では行を分ける。
+                    graph.secondaryHistory ? "grow basis-40" : "flex-1",
+                )}
+            >
                 <h2 className="sr-only">{t("study.evalGraph.heading")}</h2>
                 {selected.length > 1 ? (
                     <>
@@ -326,7 +334,13 @@ function DesktopGraphHeader({
                     </fieldset>
                 ) : (
                     // 線が 1 本だけのときも、2 本のときの切り替えと同じ見本で、何の線かを示す。
-                    <span className="flex min-w-0 items-center gap-1.5 text-xs text-wafuu-sumi-light">
+                    <span
+                        className={cn(
+                            "flex min-w-0 items-center gap-1.5 text-xs text-wafuu-sumi-light",
+                            // 線の名前が読める幅を残せないときは、件数と解析のボタンを優先する。
+                            counts && "@max-[23rem]:sr-only",
+                        )}
+                    >
                         {(graph.hasSourceGraph || hasResults) && <PrimaryLineSwatch />}
                         <span className="truncate">
                             {graph.hasSourceGraph
@@ -338,7 +352,12 @@ function DesktopGraphHeader({
                     </span>
                 )}
             </div>
-            {showRun && <StudyDesktopAnalysisAction run={run} />}
+            {counts || showRun ? (
+                <div className="ml-auto flex shrink-0 items-center gap-3">
+                    {counts}
+                    {showRun && <StudyDesktopAnalysisAction run={run} />}
+                </div>
+            ) : null}
         </div>
     );
 }
@@ -358,6 +377,7 @@ export function StudyEvalGraphPanel({
     isWide,
     mobileSlotHeight,
     compactDesktop = false,
+    counts,
     onPlySelect,
 }: {
     doc: StudyDocument;
@@ -375,6 +395,8 @@ export function StudyEvalGraphPanel({
     /** スマートフォンでグラフに使える場所の高さ。 */
     mobileSlotHeight: number | null;
     compactDesktop?: boolean;
+    /** PC の見出しに出す、先手・後手ごとの悪手・疑問手の件数。 */
+    counts?: ReactNode;
     onPlySelect: (ply: number) => void;
 }): ReactElement {
     const [graphOpen, setGraphOpen] = useState(false);
@@ -398,6 +420,7 @@ export function StudyEvalGraphPanel({
             }
             onPrimaryChange={onPrimaryChange}
             run={run}
+            counts={selected.length > 1 ? undefined : counts}
             showRun={!compactDesktop}
         />
     );

@@ -1596,6 +1596,7 @@ export interface MessageArgs {
     "match.displaySettings.candidateArrowCountLabel": undefined;
     "match.displaySettings.candidateArrowsOffOption": undefined;
     "match.displaySettings.candidateArrowsOneOption": undefined;
+    "match.displaySettings.candidateArrowsThreeOption": undefined;
     "match.displaySettings.candidateArrowsTwoOption": undefined;
     "match.displaySettings.heading": undefined;
     "match.displaySettings.highlightLastMoveLabel": undefined;
@@ -2894,6 +2895,7 @@ export interface MessageArgs {
     "study.analysisSettings.restartDescription": undefined;
     "study.analysisSettings.restartSavedNotice": undefined;
     "study.analysisSettings.restartTitle": undefined;
+    "study.analysisSettings.showVerdictLabel": undefined;
     "study.analysisSettings.startDescription": undefined;
     "study.analysisSettings.startTitle": undefined;
     "study.analysisSettings.threadsLabel": undefined;
@@ -2903,6 +2905,7 @@ export interface MessageArgs {
     "study.analysisSettings.usePassDescription": undefined;
     "study.analysisSettings.usePassLabel": undefined;
     "study.apiError.rateLimited": undefined;
+    "study.boardArrow.bestLabel": undefined;
     "study.book.chooseFileLabel": undefined;
     "study.book.closeButton": undefined;
     "study.book.countColumn": undefined;
@@ -3295,6 +3298,10 @@ export interface MessageArgs {
     "study.playFromPosition.confirmButton": undefined;
     "study.playFromPosition.description": undefined;
     "study.playFromPosition.title": undefined;
+    "study.playedVerdict.bestLabel": undefined;
+    "study.playedVerdict.bestMoveLabel": undefined;
+    "study.playedVerdict.playedLabel": undefined;
+    "study.playedVerdict.regionLabel": undefined;
     "study.position.goteLabel": undefined;
     "study.position.moveLabel": { "move": string | number; "ply": string | number };
     "study.position.moveNumberLabel": { "ply": string | number };
@@ -3412,6 +3419,8 @@ export interface MessageArgs {
     "study.treeDialog.recordedLabel": undefined;
     "study.treeDialog.startMovesHint": undefined;
     "study.treeDialog.title": undefined;
+    "study.verdictCounts.jumpButton": { "count": number; "kind": string | number; "side": string | number };
+    "study.verdictCounts.legend": undefined;
     "study.workspace.analysisSettingsLabel": undefined;
     "study.workspace.analysisStoppedNotice": undefined;
     "study.workspace.autoAnalyzeOffNotice": undefined;

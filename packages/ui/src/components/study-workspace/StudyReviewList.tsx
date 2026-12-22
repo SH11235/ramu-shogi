@@ -6,23 +6,12 @@ import type {
     StudyHighlightKind,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
-import { type SimpleMessageId, t } from "@shogi/i18n";
-import type { ReactElement } from "react";
+import { t } from "@shogi/i18n";
+import type { ReactElement, ReactNode } from "react";
 import { cardVariants } from "../card";
+import { StudyVerdictBadge } from "./StudyVerdictBadge";
 import { visibleStudyPv } from "./studyPassVisibility";
 import { type StudyPositionResult, studyFirstMoveLabel, studyMoveLabel } from "./studyView";
-
-const STUDY_KIND_BADGE: Record<StudyHighlightKind, { label: SimpleMessageId; className: string }> =
-    {
-        blunder: {
-            label: "study.reviewList.blunderBadge",
-            className: "border-study-blunder-border bg-study-blunder-bg text-study-blunder",
-        },
-        dubious: {
-            label: "study.reviewList.mistakeBadge",
-            className: "border-study-dubious-border bg-study-dubious-bg text-study-dubious",
-        },
-    };
 
 export interface StudyReviewItem {
     nodeId: string;
@@ -103,6 +92,7 @@ export function StudyReviewList({
     currentNodeId,
     hasResults,
     unanalyzedCount,
+    summary,
     onSelect,
 }: {
     items: readonly StudyReviewItem[];
@@ -110,6 +100,8 @@ export function StudyReviewList({
     hasResults: boolean;
     /** 表示中の解析で、まだ読み終えていない局面の数。 */
     unanalyzedCount: number | null;
+    /** 一覧の上に留める、先手・後手ごとの件数。 */
+    summary?: ReactNode;
     onSelect: (nodeId: string) => void;
 }): ReactElement {
     return (
@@ -118,6 +110,7 @@ export function StudyReviewList({
             className={cn(cardVariants({ variant: "wafuu", elevation: "raised" }), "px-2 py-1")}
         >
             <h2 className="sr-only">{t("study.reviewList.heading")}</h2>
+            {summary}
             {items.length === 0 ? (
                 <p className="px-1 py-2 text-xs text-wafuu-sumi-light">
                     {!hasResults
@@ -145,14 +138,7 @@ export function StudyReviewList({
                                     )}
                                 >
                                     {item.kind !== null ? (
-                                        <span
-                                            className={cn(
-                                                "shrink-0 rounded border px-1 text-xs font-medium",
-                                                STUDY_KIND_BADGE[item.kind].className,
-                                            )}
-                                        >
-                                            {t(STUDY_KIND_BADGE[item.kind].label)}
-                                        </span>
+                                        <StudyVerdictBadge kind={item.kind} />
                                     ) : (
                                         <span className="shrink-0 rounded border border-border px-1 text-xs text-wafuu-sumi-light">
                                             {t("study.reviewList.commentBadge")}

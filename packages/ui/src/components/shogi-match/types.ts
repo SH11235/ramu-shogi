@@ -63,7 +63,9 @@ export interface DisplaySettings {
     /** 研究ノートの盤に候補手の矢印を出すか */
     showCandidateArrows: boolean;
     /** 矢印を出す候補手の数（上から） */
-    candidateArrowCount: 1 | 2;
+    candidateArrowCount: 1 | 2 | 3;
+    /** 研究ノートの盤で、悪手・疑問手に印を付け、代わりの最善手を矢印で示すか */
+    showMoveVerdict: boolean;
     /** サウンドフィードバック */
     enableSound: boolean;
     /** CPU 戦の着手音（人どうしの対局では常に通常の駒音） */
@@ -83,6 +85,7 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
     enableWheelNavigation: true,
     showCandidateArrows: true,
     candidateArrowCount: 2,
+    showMoveVerdict: true,
     enableSound: true,
     cpuSoundVoice: "dog",
 };

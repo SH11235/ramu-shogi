@@ -41,14 +41,13 @@ import {
 } from "@shogi/app-core";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import {
-    formatMoveSimple,
     formatRecordMove,
     type MoveDisplayNotation,
     parseToSquare,
 } from "../../notation/moveDisplay";
 import { translateSavedGameEndReason } from "../online-game-view/gameResultText";
 import { resolveRshogiVenue } from "../rshogi-csa-venue";
-import type { ShogiBoardArrow } from "../shogi-board-arrows";
+import type { ShogiBoardArrow, ShogiBoardArrowEmphasis } from "../shogi-board-arrows";
 import { type EvalHistory, formatEval } from "../shogi-match/utils/kifFormat";
 
 /** どのレイヤーにも無い ID。「レイヤーの結果だけを評価値にする（対局時の評価値は載せない）」指定に使う。 */
@@ -296,16 +295,78 @@ export function studySubtreeSize(tree: KifuTree, nodeId: string): number {
 }
 
 /** 読み筋の最初の手の表記（その局面から指す手。例: `☗7六歩(77)`）。読み筋が無ければ null。 */
-export function studyFirstMoveLabel(node: KifuNode, pv: readonly string[]): string | null {
+export function studyFirstMoveLabel(
+    node: KifuNode,
+    pv: readonly string[],
+    notation: MoveDisplayNotation = "japanese",
+): string | null {
     const move = pv[0];
     if (move === undefined) return null;
     const prevTo: Square | undefined = node.usiMove ? parseToSquare(node.usiMove) : undefined;
-    return formatMoveSimple(move, node.positionAfter.turn, node.positionAfter.board, prevTo);
+    return formatRecordMove(
+        notation,
+        move,
+        node.positionAfter.turn,
+        node.positionAfter.board,
+        prevTo,
+    );
+}
+
+/** 1 手を盤の矢印にする。パス・読めない手・移動元と移動先が同じ手は描けないので null。 */
+export function studyMoveArrow(
+    usi: string,
+    side: Player,
+    emphasis: ShogiBoardArrowEmphasis,
+): ShogiBoardArrow | null {
+    const drop = /^([PLNSGBR])\*([1-9][a-i])$/.exec(usi);
+    if (drop) return { from: null, to: drop[2], side, emphasis, dropPiece: drop[1] as PieceType };
+    const board = /^([1-9][a-i])([1-9][a-i])\+?$/.exec(usi);
+    return board && board[1] !== board[2] ? { from: board[1], to: board[2], side, emphasis } : null;
+}
+
+/** 2 つの手の矢印（駒打ちは行き先の輪）が、同じ線の上で重なるか。交わるだけなら重ならない。 */
+export function studyArrowsOverlap(a: ShogiBoardArrow, b: ShogiBoardArrow): boolean {
+    if (a.from === null || b.from === null) return a.to === b.to;
+    const at = (square: string) => [Number(square[0]), square.charCodeAt(1)] as const;
+    const [ax, ay] = at(a.from);
+    const [bx, by] = at(a.to);
+    const [dx, dy] = [bx - ax, by - ay];
+    const lengthSquared = dx * dx + dy * dy;
+    // b の両端を a の向きに射影し、どちらも a と同じ直線の上にあるときだけ区間の重なりを見る。
+    const spans = [b.from, b.to].map((square) => {
+        const [x, y] = at(square);
+        return { off: dx * (y - ay) - dy * (x - ax), along: dx * (x - ax) + dy * (y - ay) };
+    });
+    if (spans.some(({ off }) => off !== 0)) return false;
+    const [low, high] = spans.map(({ along }) => along).sort((x, y) => x - y);
+    return low < lengthSquared && high > 0;
+}
+
+/** 第一候補との差がこれ以上の候補は、矢印をさらに細く薄くする。 */
+const FAR_CANDIDATE_GAP_CP = 300;
+
+/** 第一候補と比べた評価値の差（先手が良い向きがプラス）。詰みが絡むと差を数で言えないので null。 */
+function candidateGap(best: StudyScore | null, score: StudyScore | null): number | null {
+    return best?.kind === "cp" && score?.kind === "cp" ? score.value - best.value : null;
+}
+
+function candidateEmphasis(
+    best: StudyScore | null,
+    score: StudyScore | null,
+): "secondary" | "faint" {
+    const gap = candidateGap(best, score);
+    if (gap !== null) return Math.abs(gap) >= FAR_CANDIDATE_GAP_CP ? "faint" : "secondary";
+    // 詰みと評価値、勝つ側の違う詰みは、大きく離れた候補とみなす。
+    const sameMate =
+        best?.kind === "mate" && score?.kind === "mate" && best.winner === score.winner;
+    return best && score && !sameMate ? "faint" : "secondary";
 }
 
 /**
  * 候補手の欄に並べている順の上から `count` 個の候補について、最初の手を盤の矢印にする。
- * 盤の矢印と候補の行の見本は、どちらもこの結果から作る（ずれないように）。パス・読めない手・移動元と移動先が同じ手は描かない。
+ * 盤の矢印と候補の行の見本は、どちらもこの結果から作る（ずれないように）。描けない手は飛ばす。
+ * 2 本以上並ぶときだけ、第一候補（順位が 1）に「最善」、ほかに第一候補との評価値の差の札を付ける。
+ * 前の深さのまま残っている候補は、値を比べられないので札を付けない。
  */
 export function studyCandidateArrowPlan(
     node: KifuNode,
@@ -313,25 +374,31 @@ export function studyCandidateArrowPlan(
     count: number,
 ): Array<{ rank: number; arrow: ShogiBoardArrow }> {
     const side = node.positionAfter.turn;
-    const plan: Array<{ rank: number; arrow: ShogiBoardArrow }> = [];
-    for (const [index, candidate] of candidates.slice(0, count).entries()) {
-        const move = candidate.pv[0];
-        const emphasis = index === 0 ? "primary" : "secondary";
-        const drop = move ? /^([PLNSGBR])\*([1-9][a-i])$/.exec(move) : null;
-        const board = move ? /^([1-9][a-i])([1-9][a-i])\+?$/.exec(move) : null;
-        if (drop) {
-            plan.push({
-                rank: candidate.rank,
-                arrow: { from: null, to: drop[2], side, emphasis, dropPiece: drop[1] as PieceType },
-            });
-        } else if (board && board[1] !== board[2]) {
-            plan.push({
-                rank: candidate.rank,
-                arrow: { from: board[1], to: board[2], side, emphasis },
-            });
+    const top = candidates.find((candidate) => candidate.rank === 1) ?? candidates[0];
+    const best = top?.score ?? null;
+    const drawable = candidates.slice(0, count).flatMap((candidate, index) => {
+        const emphasis = index === 0 ? "primary" : candidateEmphasis(best, candidate.score);
+        const arrow = candidate.pv[0] ? studyMoveArrow(candidate.pv[0], side, emphasis) : null;
+        return arrow ? [{ candidate, arrow }] : [];
+    });
+    // 成と不成、同じマスへの別の駒打ちは絵が重なって読めないので、上の候補だけを描く。
+    const plan = drawable.filter(
+        ({ arrow }, index) =>
+            !drawable
+                .slice(0, index)
+                .some((above) => above.arrow.from === arrow.from && above.arrow.to === arrow.to),
+    );
+    return plan.map(({ candidate, arrow }) => {
+        const { rank } = candidate;
+        if (plan.length < 2 || candidate.depth < top.depth) return { rank, arrow };
+        if (candidate === top) {
+            return { rank, arrow: { ...arrow, label: t("study.boardArrow.bestLabel") } };
         }
-    }
-    return plan;
+        const gap = candidateGap(best, candidate.score);
+        if (gap === null) return { rank, arrow };
+        const label = gap === 0 ? "±0" : formatEval(gap);
+        return { rank, arrow: { ...arrow, label } };
+    });
 }
 
 /** 手順の評価値の列（評価値グラフ用）。添字 0 が開始局面。 */
