@@ -32,6 +32,7 @@ import {
     useMatchSnapshotReports,
 } from "./shogi-match/hooks/useAnalysisSnapshot";
 import { useBoardState } from "./shogi-match/hooks/useBoardState";
+import { useCountdownSound } from "./shogi-match/hooks/useCountdownSound";
 import { useDialogs } from "./shogi-match/hooks/useDialogs";
 import { useEditModeActions } from "./shogi-match/hooks/useEditModeActions";
 import { useEngineManager } from "./shogi-match/hooks/useEngineManager";
@@ -364,7 +365,7 @@ export function ShogiMatch({
     // 自由に棋譜を閲覧し、分岐を作成できる
     const isReviewMode = !isEditMode && !isMatchRunning && !isPaused;
     const isCpuGame = sides.sente.role === "engine" || sides.gote.role === "engine";
-    const { playSound, playMoveSound, playMatchEndSound } = useMatchSounds({
+    const { playSound, playMoveSound, playMatchEndSound, playCountdownSound } = useMatchSounds({
         displaySettings,
         isCpuGame,
         dogSoundBaseUrl,
@@ -600,6 +601,21 @@ export function ShogiMatch({
         matchEndedRef,
         endMatchRef,
         setMessage,
+    });
+    const countdownSide =
+        isPlayScreen &&
+        isMatchRunning &&
+        clocks.ticking !== null &&
+        sides[clocks.ticking].role === "human" &&
+        timeSettings[clocks.ticking].enabled
+            ? clocks.ticking
+            : null;
+    useCountdownSound({
+        side: countdownSide,
+        remainingMs: countdownSide
+            ? clocks[countdownSide].mainMs + clocks[countdownSide].byoyomiMs
+            : 0,
+        onCue: playCountdownSound,
     });
 
     // パス権管理フック
