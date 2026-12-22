@@ -509,6 +509,69 @@ describe("StudyWorkspaceView のAI 比較", () => {
     });
 });
 
+describe("StudyWorkspaceView の指した手の判定", () => {
+    /** 2 手目 ☖3四歩 が悪手（最善は ☖8四歩）、3 手目 ☗2六歩 は最善手。 */
+    const reviewedStudy = () => {
+        const { doc, ids } = createTestStudy();
+        return {
+            ids,
+            doc: applyStudyOps(doc, [
+                { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+                putScoreOp(ids[0], cp(30), { pv: ["7g7f"] }),
+                putScoreOp(ids[1], cp(20), { pv: ["8c8d", "2g2f"] }),
+                putScoreOp(ids[2], cp(900), { pv: ["2g2f"] }),
+                putScoreOp(ids[3], cp(910), { pv: ["4a3b"] }),
+            ]),
+        };
+    };
+    const verdict = () => document.querySelector<HTMLElement>("[data-study-verdict]");
+
+    it("盤の上の見出しに判定と 1 手前の最善手を出し、盤にも印と最善手の矢印を出す", () => {
+        const { doc } = reviewedStudy();
+        render(<Harness initialDoc={doc} />);
+        expect(verdict()).toBeNull();
+
+        fireEvent.keyDown(document, { key: "ArrowRight" });
+        expect(verdict()?.textContent).toBe("最善手");
+        expect(document.querySelector("[data-verdict]")).toBeNull();
+
+        fireEvent.keyDown(document, { key: "ArrowRight" });
+        expect(verdict()?.textContent).toContain("悪手");
+        expect(within(verdict() as HTMLElement).getByRole("button").textContent).toMatch(
+            /最善.*8四歩.*\+20/,
+        );
+        expect(document.querySelector('[data-verdict="blunder"]')).not.toBeNull();
+        expect(document.querySelectorAll('[data-arrow="review"]')).toHaveLength(1);
+
+        fireEvent.keyDown(document, { key: "ArrowRight" });
+        expect(document.querySelector('[data-arrow="review"]')).toBeNull();
+    });
+
+    it("設定で盤の印と矢印を消しても、見出しの判定は残る", () => {
+        const { doc } = reviewedStudy();
+        render(<Harness initialDoc={doc} />);
+        fireEvent.keyDown(document, { key: "ArrowRight" });
+        fireEvent.keyDown(document, { key: "ArrowRight" });
+        fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
+        fireEvent.click(
+            screen.getByRole("switch", { name: "盤に悪手・疑問手の印を表示", checked: true }),
+        );
+        expect(document.querySelector('[data-verdict], [data-arrow="review"]')).toBeNull();
+        expect(verdict()?.textContent).toContain("悪手");
+    });
+
+    it("グラフの見出しの件数を押すと、その側のその判定の手へ移る", () => {
+        const { doc } = reviewedStudy();
+        render(<Harness initialDoc={doc} />);
+        expect(screen.getByRole("button", { name: "先手の悪手 0 件、次へ移動" })).toHaveProperty(
+            "disabled",
+            true,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "後手の悪手 1 件、次へ移動" }));
+        expect(verdict()?.dataset.studyVerdict).toBe("blunder");
+    });
+});
+
 describe("StudyWorkspaceView の盤の矢印", () => {
     it("候補手の最初の手を盤に矢印で示し、「矢印を表示」を切ると消える", () => {
         const { doc, ids } = createTestStudy();
@@ -4987,12 +5050,13 @@ describe("StudyWorkspaceView: スマートフォン", () => {
                 initialDoc={createTestStudy([cp(0), cp(50), cp(1500), cp(1500), cp(1500)]).doc}
             />,
         );
-        const band = () => screen.getByRole("status", { name: "この局面の最善手" });
+        const band = () =>
+            screen.getByRole("status", { name: /^(この局面の最善手|指した手と最善手)$/ });
         expect(band().textContent).toContain("+0");
 
         fireEvent.click(screen.getByRole("tab", { name: "グラフ" }));
         const review = screen.getByRole("region", { name: "見直す手" });
-        fireEvent.click(within(review).getByRole("button", { name: /悪手/ }));
+        fireEvent.click(within(review).getByRole("button", { name: /悪手.*3四歩/ }));
         expect(band().textContent).toContain("+1500");
 
         fireEvent.click(screen.getByRole("tab", { name: "棋譜" }));

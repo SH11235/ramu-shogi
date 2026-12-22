@@ -94,6 +94,7 @@
     "displaySettings.candidateArrowCountLabel": "Arrow count",
     "displaySettings.candidateArrowsOffOption": "Off",
     "displaySettings.candidateArrowsOneOption": "1",
+    "displaySettings.candidateArrowsThreeOption": "3",
     "displaySettings.candidateArrowsTwoOption": "2",
     "displaySettings.heading": "Display",
     "displaySettings.highlightLastMoveLabel": "Mark last move",

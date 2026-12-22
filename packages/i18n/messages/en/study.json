@@ -52,6 +52,7 @@
     "analysisSettings.restartDescription": "Stops searching this position and restarts from the beginning with the new settings.",
     "analysisSettings.restartSavedNotice": "Results so far are saved.",
     "analysisSettings.restartTitle": "Restart search?",
+    "analysisSettings.showVerdictLabel": "Mark blunders and mistakes on board",
     "analysisSettings.startDescription": "Analyzes unanalyzed positions in order.",
     "analysisSettings.startTitle": "Analyze all",
     "analysisSettings.threadsLabel": "Threads",
@@ -61,6 +62,7 @@
     "analysisSettings.usePassDescription": "Adds pass moves to search and shows pass lines.",
     "analysisSettings.usePassLabel": "Allow pass",
     "apiError.rateLimited": "Too many requests. Wait a moment and try again.",
+    "boardArrow.bestLabel": "Best",
     "bookExport.approveToggleLabel": "Approve",
     "bookExport.approvedToggleLabel": "✓ Approved",
     "bookExport.belowThresholdHeading": "Positions below threshold: {count, number} ({approved, number} approved)",
@@ -619,5 +621,11 @@
     "book.notBookError": "Not a YaneuraOu book file (.db)",
     "book.unsortedError": "Book files not sorted by position can't be opened",
     "book.readError": "Couldn't read the file",
-    "book.chooseFileLabel": "Choose file"
+    "book.chooseFileLabel": "Choose file",
+    "playedVerdict.bestLabel": "Best",
+    "playedVerdict.bestMoveLabel": "Best move",
+    "playedVerdict.playedLabel": "Played",
+    "playedVerdict.regionLabel": "Move played and best move",
+    "verdictCounts.jumpButton": "{side} {kind}: {count, plural, other {#}}. Go to next",
+    "verdictCounts.legend": "Blunder and mistake counts"
 }

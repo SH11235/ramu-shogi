@@ -1,7 +1,7 @@
 import type { StudyScore } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import type { ComponentProps, ReactElement } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useId } from "react";
 import { RamRunningIcon } from "../ram-running-icon";
 import { PlayIcon } from "./StudyIcons";
@@ -40,6 +40,7 @@ export function StudyPositionBand({
     mateNotice = null,
     readMode,
     onPlayRecord,
+    played,
     compact = false,
 }: {
     live: StudyBandLine | null;
@@ -55,6 +56,8 @@ export function StudyPositionBand({
         status: string | null;
     };
     onPlayRecord?: () => void;
+    /** 読んでいない間、この局面の記録の代わりに出す内容（指した手と最善手の比較）。 */
+    played?: ReactNode;
     compact?: boolean;
 }): ReactElement {
     const statusId = useId();
@@ -72,6 +75,7 @@ export function StudyPositionBand({
               : t("study.positionBand.readingLabel")
           : (mateNotice ?? (notice !== null ? (noticeShort ?? notice) : null));
     const running = reading || mateReading;
+    const showsPlayed = played !== undefined && !running && mateNotice === null;
     const controls = readMode && (
         <div className="shrink-0" data-study-analysis-controls="">
             <StudyReadModeGroup
@@ -109,40 +113,51 @@ export function StudyPositionBand({
                     compact ? "h-full flex-1 px-0.5" : "h-[52px] px-1.5 py-0.5",
                 )}
             >
-                <output
-                    aria-label={t("study.positionBand.bestMoveLabel")}
-                    aria-live="off"
-                    data-study-band-results=""
-                    className={cn(
-                        "grid h-full min-w-0 gap-x-1",
-                        split ? "grid-rows-2" : "grid-rows-1",
-                        compact
-                            ? "grid-cols-[1.375rem_minmax(0,1fr)_max-content] gap-x-0.5 @[10rem]:gap-x-1 @[10rem]:pe-0.5"
-                            : "grid-cols-[1.375rem_minmax(0,1fr)_minmax(5ch,max-content)_minmax(3.7rem,max-content)_0.875rem]",
-                    )}
-                >
-                    <BandRow
-                        label={firstLabel}
-                        line={primary}
-                        compact={compact}
-                        single={!split}
-                        status={
-                            status ?? (primary ? null : t("study.positionBand.unanalyzedLabel"))
-                        }
-                        running={!split && running}
-                        settled={!split && !running && !!status}
-                        onPlay={recordSelected ? onPlayRecord : undefined}
-                    />
-                    {split && (
+                {showsPlayed ? (
+                    <output
+                        aria-label={t("study.playedVerdict.regionLabel")}
+                        aria-live="off"
+                        data-study-band-results=""
+                        className="block h-full"
+                    >
+                        {played}
+                    </output>
+                ) : (
+                    <output
+                        aria-label={t("study.positionBand.bestMoveLabel")}
+                        aria-live="off"
+                        data-study-band-results=""
+                        className={cn(
+                            "grid h-full min-w-0 gap-x-1",
+                            split ? "grid-rows-2" : "grid-rows-1",
+                            compact
+                                ? "grid-cols-[1.375rem_minmax(0,1fr)_max-content] gap-x-0.5 @[10rem]:gap-x-1 @[10rem]:pe-0.5"
+                                : "grid-cols-[1.375rem_minmax(0,1fr)_minmax(5ch,max-content)_minmax(3.7rem,max-content)_0.875rem]",
+                        )}
+                    >
                         <BandRow
-                            label={t("study.positionBand.liveLabel")}
-                            line={secondary}
-                            status={null}
+                            label={firstLabel}
+                            line={primary}
                             compact={compact}
-                            running={running}
+                            single={!split}
+                            status={
+                                status ?? (primary ? null : t("study.positionBand.unanalyzedLabel"))
+                            }
+                            running={!split && running}
+                            settled={!split && !running && !!status}
+                            onPlay={recordSelected ? onPlayRecord : undefined}
                         />
-                    )}
-                </output>
+                        {split && (
+                            <BandRow
+                                label={t("study.positionBand.liveLabel")}
+                                line={secondary}
+                                status={null}
+                                compact={compact}
+                                running={running}
+                            />
+                        )}
+                    </output>
+                )}
                 <span className="sr-only" role="status">
                     {running ? "" : (mateNotice ?? notice ?? "")}
                 </span>

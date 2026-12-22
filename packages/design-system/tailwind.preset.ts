@@ -92,6 +92,7 @@ const preset = {
                     "ai-1": "hsl(var(--study-ai-1))",
                     "ai-2": "hsl(var(--study-ai-2))",
                     "ai-3": "hsl(var(--study-ai-3))",
+                    best: "hsl(var(--study-best))",
                     blunder: "hsl(var(--study-blunder))",
                     "blunder-bg": "hsl(var(--study-blunder-bg))",
                     "blunder-border": "hsl(var(--study-blunder-border))",

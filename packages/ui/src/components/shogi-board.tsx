@@ -4,7 +4,7 @@ import { t } from "@shogi/i18n";
 import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
 import { type BoardPattern, useBoardPatternContext } from "./board-appearance";
-import { type ShogiBoardArrow, ShogiBoardArrows } from "./shogi-board-arrows";
+import { ShogiBoardArrows, type ShogiBoardMark } from "./shogi-board-arrows";
 import type { MoveDisplayNotation } from "./shogi-match/moveDisplayNotation";
 import type { SquareNotation } from "./shogi-match/types";
 import { getPieceImagePath, isPromotable, PIECE_LABELS } from "./shogi-match/utils/constants";
@@ -112,8 +112,8 @@ interface ShogiBoardProps {
     showMoveTargets?: boolean;
     /** ヒントとして示す手（動かす駒のマスと行き先。打つ手は行き先だけ）。枠で示す。 */
     hintMove?: { from?: string | null; to: string; side?: ShogiBoardOwner } | null;
-    /** マス目の上に重ねる矢印（候補手など）。 */
-    arrows?: readonly ShogiBoardArrow[];
+    /** マス目の上に重ねる矢印と印（候補手・指した手の判定など）。 */
+    arrows?: readonly ShogiBoardMark[];
     /** 盤の上に重ねて出すもの（終局の判子など）。盤の枠いっぱいの位置の基準で置く */
     overlay?: ReactNode;
     /** マス目の模様。省略時は BoardPatternProvider の値（アプリの設定） */
