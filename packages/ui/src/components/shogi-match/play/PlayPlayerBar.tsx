@@ -93,13 +93,13 @@ export function describeTimeRule(
     return text || t("match.playerBar.perMoveTime", { seconds: 0 });
 }
 
-/** 時間の文言。残りが少なくなったら朱地に白で出す（右端と行の高さは変えない）。 */
+/** 時間の文言。残りが少なくなったら朱地に白で出す。地は文字の外へはみ出させ、右端と行の高さは変えない。 */
 function PlayTimeText({ text, urgent }: { text: string; urgent: boolean }): ReactElement {
     return (
         <span
             className={cn(
                 urgent &&
-                    "-my-1 -mr-1.5 inline-block rounded-md bg-wafuu-shu px-1.5 py-1 text-base font-bold leading-none text-wafuu-shu-fg",
+                    "relative isolate inline-block text-base font-bold leading-5 text-wafuu-shu-fg before:absolute before:-inset-x-1.5 before:-inset-y-0.5 before:-z-10 before:rounded-md before:bg-wafuu-shu before:content-['']",
             )}
         >
             {text}
