@@ -58,10 +58,14 @@ export default function NewStudyFromGamePage(): ReactElement {
             openStudyFromRshogiGame(await fetchRshogiGame(gameId, { baseUrl: rshogiApiBaseUrl })),
         );
     };
-    const openLocalGame = async (game: LocalGame): Promise<void> => {
-        // 別のタブで指している対局は、一覧がまだ気づいていなくても途中でノートにしない。
-        if ((await localGamesInPlay()).has(game.record.id)) return;
-        await openStudy(() => openStudyFromLocalGame(game));
+    const openLocalGame = (game: LocalGame): void => {
+        void openStudy(async () => {
+            // 別のタブで指している対局は、一覧がまだ気づいていなくても途中でノートにしない。
+            if ((await localGamesInPlay()).has(game.record.id)) {
+                throw new Error(t("games.local.inPlayLabel"));
+            }
+            return openStudyFromLocalGame(game);
+        });
     };
     const openOwnGame = (gameId: string): void => {
         void openStudy(async () => {
@@ -186,7 +190,7 @@ export default function NewStudyFromGamePage(): ReactElement {
                         />
                     ) : (
                         <SavedGamesPicker
-                            onSelectLocal={(game) => void openLocalGame(game)}
+                            onSelectLocal={openLocalGame}
                             onSelectAccount={openOwnGame}
                         />
                     )}

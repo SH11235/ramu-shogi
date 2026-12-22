@@ -51,6 +51,8 @@ export function usePieceBox({
 }): PieceBoxConfig {
     const movingPiece = fromSquare ? position.board[fromSquare] : null;
     const moving = fromSquare && movingPiece ? { square: fromSquare, piece: movingPiece } : null;
+    // 盤に置いても駒台に足しても駒箱の駒は減るので、残りが無くなったらその場で選択を外す。
+    if (picked && remainingInBox(position, owner, picked) === 0) setPicked(null);
     const release = () => {
         setPicked(null);
         setFromSquare(null);
@@ -59,8 +61,7 @@ export function usePieceBox({
     return {
         owner,
         setOwner,
-        // 駒台の操作でも駒箱の駒は減るので、残りが無くなった駒は選んでいない扱いにする。
-        picked: picked && remainingInBox(position, owner, picked) > 0 ? picked : null,
+        picked,
         pick: (pieceType) => {
             setFromSquare(null);
             setPicked(pieceType);
@@ -68,6 +69,8 @@ export function usePieceBox({
         moving,
         toggleMovingPromotion: () => {
             if (!editAllowed || !moving) return;
+            // 選んだまま残すと、次に別のマスを押したときにこの駒が動いてしまう。
+            release();
             setPiecePromotion(moving.square, !moving.piece.promoted);
         },
         returnMoving: () => {

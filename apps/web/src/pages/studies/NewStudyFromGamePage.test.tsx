@@ -187,6 +187,7 @@ describe("NewStudyFromGamePage", () => {
 
         expect(row.disabled).toBe(true);
         expect(openStudyFromLocalGame).not.toHaveBeenCalled();
+        expect((await screen.findByRole("alert")).textContent).toContain("別のタブで対局中");
         vi.unstubAllGlobals();
     });
 

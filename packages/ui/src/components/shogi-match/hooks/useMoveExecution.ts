@@ -11,7 +11,6 @@ import { t } from "@shogi/i18n";
 import type { MutableRefObject } from "react";
 import type { Message, PromotionSelection } from "../types";
 import { buildLegalCacheKey, type LegalMoveCache } from "../utils/legalMoveCache";
-import { remainingInBox } from "../utils/pieceBox";
 import { determinePromotion } from "../utils/promotionLogic";
 import type { ClockTurnOptions } from "./useClockManager";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
@@ -271,10 +270,7 @@ export function useMoveExecution({
                 type: editPieceType,
                 promoted: editPromoted || undefined,
             };
-            const placed = placePieceAt(sq, pieceToPlace, { fromBox: true });
-            if (placed && remainingInBox(position, editOwner, editPieceType) <= 1) {
-                setEditPieceType(null);
-            }
+            placePieceAt(sq, pieceToPlace, { fromBox: true });
             return true;
         }
 

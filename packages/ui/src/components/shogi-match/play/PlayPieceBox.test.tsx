@@ -123,17 +123,20 @@ function Editor({ canOpenStudy }: { canOpenStudy: boolean }): ReactElement {
         <ShogiMatchProvider config={{ play }}>
             <MatchStateProvider {...matchState}>
                 <PlayPositionEditorPanel />
-                <button
-                    type="button"
-                    onClick={() =>
-                        actions.applyEditedPosition({
-                            ...position,
-                            hands: { ...position.hands, gote: { R: 1 } },
-                        })
-                    }
-                >
-                    後手の駒台に飛を足す
-                </button>
+                {(["後手の駒台に飛を足す", "後手の駒台を空にする"] as const).map((label, index) => (
+                    <button
+                        key={label}
+                        type="button"
+                        onClick={() =>
+                            actions.applyEditedPosition({
+                                ...position,
+                                hands: { ...position.hands, gote: index === 0 ? { R: 1 } : {} },
+                            })
+                        }
+                    >
+                        {label}
+                    </button>
+                ))}
                 {(["5a", "5i", "5e", "5d", "7g"] as const).map((square) => (
                     <button
                         key={square}
@@ -190,6 +193,7 @@ describe("駒箱", () => {
         press("5e");
         press("後手の駒台に飛を足す");
         expect(screen.getByRole("status").textContent).toBe("");
+        press("後手の駒台を空にする");
         press("5d");
         expect(latest.board["5d"]).toBeNull();
     });
@@ -205,6 +209,8 @@ describe("駒箱", () => {
 
         press("成る");
         expect(latest.board["5e"]?.promoted).toBe(true);
+        expect(screen.getByRole("status").textContent).toBe("");
+        press("5e");
         press("駒箱へ");
         expect(latest.board["5e"]).toBeNull();
         expect(latest.hands).toEqual({ sente: {}, gote: {} });
