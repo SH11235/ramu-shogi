@@ -446,6 +446,43 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
         }
     });
 
+    it("持ち時間が秒読みだけの対局は、開始を待っていた時間を引かずに始める", async () => {
+        vi.useFakeTimers();
+        const { unmount } = render(
+            <RshogiCsaLiveViewer
+                gameId="game-1"
+                engineOptions={[]}
+                manifestUrl="/nnue/manifest.json"
+                apiBaseUrl="https://example.com/api/v1"
+                fetchOverride={createStaticGameNotFoundFetch()}
+            />,
+        );
+        try {
+            const ws = MockWebSocket.instances[0];
+            await act(async () => {
+                ws.fireOpen();
+                ws.fireLines(["##[MONITOR2] BEGIN game-1", "##[MONITOR2] END"]);
+            });
+            await act(async () => {
+                vi.advanceTimersByTime(7000);
+            });
+            act(() =>
+                ws.fireLines(
+                    buildTimedLiveSnapshot().map((line) =>
+                        line
+                            .replace("Total_Time:600", "Total_Time:0")
+                            .replace(/_Remaining_Ms:\d+/, "_Remaining_Ms:0"),
+                    ),
+                ),
+            );
+            const scoreboard = within(screen.getByRole("region", { name: "対局スコアボード" }));
+            expect(scoreboard.getAllByText("0:10")).toHaveLength(2);
+        } finally {
+            unmount();
+            vi.useRealTimers();
+        }
+    });
+
     it("対局が始まっていない部屋で、保存済み棋譜も無ければ、LIVE ではなく開始待ちと出す", async () => {
         const fetchOverride = createStaticGameNotFoundFetch();
         render(
@@ -1115,17 +1152,20 @@ describe("computeRemaining", () => {
 
 describe("resyncClockAnchor", () => {
     const inByoyomi = mkClocks({ sente: 0, sideToMove: "sente", senteInByoyomi: true });
+    const main = mkClocks({ sente: 3_000, sideToMove: "sente" });
 
-    it("同じ手番の秒読みは、手元で数えていた開始時刻を引き継ぐ", () => {
+    it("同じ手番で本体残が変わっていなければ、数え始めた時刻を引き継ぐ", () => {
         expect(resyncClockAnchor(inByoyomi, 1_000, inByoyomi, 8_000)).toBe(1_000);
-        // 本体 3 秒を使い切った時点が、秒読みの開始になる。
-        const beforeByoyomi = mkClocks({ sente: 3_000, sideToMove: "sente" });
-        expect(resyncClockAnchor(beforeByoyomi, 1_000, inByoyomi, 8_000)).toBe(4_000);
+        expect(resyncClockAnchor(main, 1_000, main, 8_000)).toBe(1_000);
     });
 
-    it("本体が残っているとき・手番が替わったとき・初めて受け取ったときは今から数える", () => {
-        const main = mkClocks({ sente: 9_000, sideToMove: "sente" });
-        expect(resyncClockAnchor(main, 1_000, main, 8_000)).toBe(8_000);
+    it("本体残が 0 に変わっていたら、使い切った時点から秒読みを数える", () => {
+        expect(resyncClockAnchor(main, 1_000, inByoyomi, 8_000)).toBe(4_000);
+    });
+
+    it("本体残が変わったとき・手番が替わったとき・初めて受け取ったときは今から数える", () => {
+        const less = mkClocks({ sente: 2_000, sideToMove: "sente" });
+        expect(resyncClockAnchor(main, 1_000, less, 8_000)).toBe(8_000);
         const gote = mkClocks({ sideToMove: "gote" });
         expect(resyncClockAnchor(gote, 1_000, inByoyomi, 8_000)).toBe(8_000);
         expect(resyncClockAnchor(null, null, inByoyomi, 8_000)).toBe(8_000);

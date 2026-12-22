@@ -527,7 +527,8 @@ function sideRemaining(
 
 /**
  * 同じ手番の途中で時計を受け取り直したときの anchor を求める。
- * server は秒読みの残量を送らないので、秒読み中は手元で数えていた開始時刻を引き継ぐ。
+ * server が送る本体残は着手時に確定した値で、考慮中の経過も秒読みの残量も含まない。
+ * 値が変わっていなければ、手元で数えていた開始時刻を引き継ぐ。
  */
 export function resyncClockAnchor(
     prevClocks: LiveClocks | null,
@@ -536,10 +537,10 @@ export function resyncClockAnchor(
     nowMs: number,
 ): number {
     const side = next.sideToMove;
-    const nextInByoyomi = side === "sente" ? next.senteInByoyomi : next.goteInByoyomi;
-    if (!prevClocks || prevAnchorAtMs === null || !nextInByoyomi) return nowMs;
-    if (prevClocks.sideToMove !== side) return nowMs;
-    return Math.min(nowMs, prevAnchorAtMs + prevClocks[side]);
+    if (!prevClocks || prevAnchorAtMs === null || prevClocks.sideToMove !== side) return nowMs;
+    if (next[side] === prevClocks[side]) return prevAnchorAtMs;
+    const inByoyomi = side === "sente" ? next.senteInByoyomi : next.goteInByoyomi;
+    return inByoyomi ? Math.min(nowMs, prevAnchorAtMs + prevClocks[side]) : nowMs;
 }
 
 /**
@@ -1212,7 +1213,9 @@ function LiveViewerSession({
                         snapshot,
                     ),
                     clocks,
+                    // 開始前の空の時計からは、開始時刻を引き継がない。
                     clockAnchorAtMs:
+                        prev.snapshot?.notStarted !== true &&
                         prev.moves.length === snapshot.moves.length
                             ? resyncClockAnchor(prev.clocks, prev.clockAnchorAtMs, clocks, nowMs)
                             : nowMs,
