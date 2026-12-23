@@ -39,7 +39,7 @@ export function StudyVerdictCounts({
             className={cn(
                 "m-0 min-w-0 border-0 p-0 text-xs",
                 touch
-                    ? "sticky top-0 z-10 grid grid-cols-2 bg-card ps-1"
+                    ? "grid grid-cols-2 ps-1"
                     : cn("flex shrink-0 items-center", layout === "names" ? "gap-3" : "gap-1.5"),
             )}
         >
@@ -91,28 +91,45 @@ export function StudyVerdictCounts({
         </fieldset>
     );
     if (!onRetry) return counters;
-    const retryLabel = t("study.retry.heading");
     return (
         <>
             {counters}
-            <button
+            <StudyRetryButton
                 id={retryButtonId}
-                type="button"
-                data-usage-action="study.retry_mistakes"
-                aria-label={retryLabel}
-                title={retryLabel}
-                disabled={retrying}
-                onClick={onRetry}
-                className={cn(
-                    "flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md text-xs text-wafuu-sumi transition-colors enabled:hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
-                    touch ? "h-10 w-full border border-border" : "h-7 border border-border px-2",
-                )}
-            >
-                <RetryIcon className="size-4 shrink-0" />
-                {touch
-                    ? retryLabel
-                    : layout === "names" && <span>{t("study.retry.startButton")}</span>}
-            </button>
+                onRetry={onRetry}
+                retrying={retrying}
+                iconOnly={layout === "symbols"}
+            />
         </>
+    );
+}
+
+/** 悪手・疑問手の解き直しを始めるボタン。グラフの見出しの行に、全体の解析と並べて置く。 */
+export function StudyRetryButton({
+    id,
+    onRetry,
+    retrying,
+    iconOnly = false,
+}: {
+    id?: string;
+    onRetry: () => void;
+    retrying: boolean;
+    iconOnly?: boolean;
+}): ReactElement {
+    const label = t("study.retry.heading");
+    return (
+        <button
+            id={id}
+            type="button"
+            data-usage-action="study.retry_mistakes"
+            aria-label={label}
+            title={label}
+            disabled={retrying}
+            onClick={onRetry}
+            className="flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border px-2 text-xs text-wafuu-sumi transition-colors enabled:hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+        >
+            <RetryIcon className="size-4 shrink-0" />
+            {!iconOnly && <span>{t("study.retry.startButton")}</span>}
+        </button>
     );
 }

@@ -83,7 +83,7 @@ const MARKER_SIZE_CLASS: Record<EvalGraphMarker["tone"], string> = {
 export const EVAL_GRAPH_AXIS_MAX = 3000;
 
 /** 縦軸の端の候補。描いている評価値の最大が収まる最小のものを使う（値の幅に合わせて伸び縮みさせる）。 */
-const EVAL_GRAPH_SCALES = [300, 500, 1000, 2000, EVAL_GRAPH_AXIS_MAX] as const;
+const EVAL_GRAPH_SCALES = [300, 500, 800, 1000, 1500, 2000, EVAL_GRAPH_AXIS_MAX] as const;
 
 /**
  * 端の半分にも数字を書くのに要る、目盛りの間隔（px）。text-xs は 14px あれば重ならないが、
@@ -777,7 +777,7 @@ export function EvalGraph({
                 {yAxisLabels.map((label) => (
                     <span
                         key={label.value}
-                        className="absolute left-0 font-mono text-xs text-wafuu-sumi-light tabular-nums -translate-y-1/2 w-7 text-right pr-1"
+                        className="absolute left-0 font-mono text-xs text-wafuu-sumi-light tabular-nums -translate-y-1/2 w-10 text-right pr-1.5"
                         style={{ top: label.position }}
                     >
                         {label.value}
@@ -795,7 +795,7 @@ export function EvalGraph({
                             ).current = el;
                         }}
                         type="button"
-                        className="ml-8 bg-transparent border-0 p-0 block text-left w-[calc(100%-32px)] cursor-pointer"
+                        className="ml-10 bg-transparent border-0 p-0 block text-left w-[calc(100%-40px)] cursor-pointer"
                         style={{ height }}
                         onClick={onClick}
                         aria-label={t("match.evalGraph.expandButton")}
@@ -812,7 +812,7 @@ export function EvalGraph({
                         }}
                         type="button"
                         className={cn(
-                            "ml-8 bg-transparent border-0 p-0 block text-left w-[calc(100%-32px)] cursor-crosshair",
+                            "ml-10 bg-transparent border-0 p-0 block text-left w-[calc(100%-40px)] cursor-crosshair",
                             scrubbable && "touch-none",
                         )}
                         style={{ height }}
@@ -833,7 +833,7 @@ export function EvalGraph({
                                 graphContainerRef as React.MutableRefObject<HTMLElement | null>
                             ).current = el;
                         }}
-                        className="ml-8"
+                        className="ml-10"
                         style={{ height }}
                     >
                         {compactSvg}
@@ -841,7 +841,7 @@ export function EvalGraph({
                 )}
 
                 {/* X軸ラベル（手数）と凡例 */}
-                <PlyLegendRow ticks={plyTicks} items={legendItems} indent={32} />
+                <PlyLegendRow ticks={plyTicks} items={legendItems} indent={40} />
             </>
         );
 
@@ -850,7 +850,7 @@ export function EvalGraph({
         const markerOverlay =
             markers && markers.length > 0 ? (
                 <div
-                    className="pointer-events-none absolute left-8 right-0 top-0"
+                    className="pointer-events-none absolute left-10 right-0 top-0"
                     style={{ height }}
                 >
                     {markers

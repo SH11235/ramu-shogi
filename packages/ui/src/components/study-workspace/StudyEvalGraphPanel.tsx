@@ -178,12 +178,14 @@ function MobileGraphHeader({
     graph,
     analysisLabel,
     run,
+    retryButton,
 }: {
     doc: StudyDocument;
     currentNode: KifuNode;
     graph: StudyEvalGraphData;
     analysisLabel: string;
     run: StudyAnalysisRunState;
+    retryButton?: ReactNode;
 }): ReactElement {
     const mover: "sente" | "gote" | null =
         currentNode.ply === 0
@@ -237,6 +239,7 @@ function MobileGraphHeader({
                     </>
                 )}
             </div>
+            {retryButton}
             <StudyCompactAnalysisAction run={run} />
         </div>
     );
@@ -250,6 +253,7 @@ function DesktopGraphHeader({
     onPrimaryChange,
     run,
     counts,
+    isWide,
     showRun = true,
 }: {
     graph: StudyEvalGraphData;
@@ -259,11 +263,13 @@ function DesktopGraphHeader({
     onPrimaryChange: (series: StudyGraphSeries) => void;
     run: StudyAnalysisRunState;
     counts?: ReactNode;
+    isWide: boolean;
     showRun?: boolean;
 }): ReactElement {
     const comparing = selected.length > 1;
     // 件数・解析の操作・比べる AI の数で段数が変わらないよう、2 段にする条件を先に決め、載せるものが無い段も場所を取る。
-    const twoRows = graph.hasSourceGraph;
+    // 3 列にならない幅では、比べる AI が増えると欄の幅も変わるので、いつも 2 段にする。
+    const twoRows = graph.hasSourceGraph || !isWide;
     return (
         <div className="@container">
             <div
@@ -405,6 +411,7 @@ export function StudyEvalGraphPanel({
     mobileSlotHeight,
     compactDesktop = false,
     counts,
+    mobileRetryButton,
     onPlySelect,
 }: {
     doc: StudyDocument;
@@ -424,6 +431,8 @@ export function StudyEvalGraphPanel({
     compactDesktop?: boolean;
     /** PC の見出しに出す、先手・後手ごとの悪手・疑問手の件数。 */
     counts?: ReactNode;
+    /** スマートフォンの見出しに出す「解き直す」。PC では件数の欄に含める。 */
+    mobileRetryButton?: ReactNode;
     onPlySelect: (ply: number) => void;
 }): ReactElement {
     const [graphOpen, setGraphOpen] = useState(false);
@@ -448,6 +457,7 @@ export function StudyEvalGraphPanel({
             onPrimaryChange={onPrimaryChange}
             run={run}
             counts={selected.length > 1 ? undefined : counts}
+            isWide={isWide}
             showRun={!compactDesktop}
         />
     );
@@ -482,14 +492,7 @@ export function StudyEvalGraphPanel({
                           : (displayLayerLabel ?? t("study.evalGraph.analysisLabel"))
                 }
                 currentPly={currentPly}
-                // PC の広い画面では右の 2 列にまたがって横長に置くので、低くして列の高さを空ける。
-                height={
-                    isMobile
-                        ? Math.max(40, Math.floor((mobileSlotHeight ?? 102) - 62))
-                        : isWide
-                          ? 56
-                          : 72
-                }
+                height={isMobile ? Math.max(40, Math.floor((mobileSlotHeight ?? 102) - 62)) : 96}
                 onPlySelect={selectPly}
                 markers={graph.markers}
                 onMarkerSelect={(marker) => selectPly(marker.ply)}
@@ -545,6 +548,7 @@ export function StudyEvalGraphPanel({
                     graph={graph}
                     analysisLabel={displayLayerLabel ?? t("study.evalGraph.analysisLabel")}
                     run={run}
+                    retryButton={mobileRetryButton}
                 />
             ) : (
                 desktopHeader
