@@ -72,6 +72,7 @@
     "auth.page.saveDisplayNameButton": "儲存使用者名稱",
     "auth.page.settingsDescription": "可設定線上對局使用的使用者名稱。",
     "auth.page.setupDescription": "請設定線上對局使用的使用者名稱。",
+    "book.graph.boardMoveLabel": "棋盤上顯示的著法",
     "book.graph.branchMoveCountLabel": "{count, plural, other {#手}}",
     "book.graph.collapseBoardButton": "收合棋盤",
     "book.graph.collapseBranchButton": "收合 {move} 的後續",

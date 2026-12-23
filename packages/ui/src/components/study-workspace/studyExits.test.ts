@@ -19,21 +19,29 @@ it("パスの変化を含めて末端だけを列挙する", () => {
         { type: "addMoves", parentId: ids[0], moves: ["pass", "3c3d", "2g2f"] },
     ]);
     const graph = studyGraphFromKifuTree(buildStudyViewTree(branched, null).tree);
-    const exits = studyExits(graph.tree, (index) => ({
-        id: graph.ids[index],
-        source: null,
-        analysis: null,
-    }));
+    const exits = studyExits(
+        graph.tree,
+        (index) => ({
+            id: graph.ids[index],
+            source: null,
+            analysis: null,
+        }),
+        "japanese",
+    );
     expect(exits.map(({ ply, mover }) => [ply, mover])).toEqual([
         [4, "gote"],
         [3, "sente"],
     ]);
     expect(
-        studyExits({ ...graph.tree, nodes: [{ ...graph.tree.nodes[0], children: [] }] }, () => ({
-            source: null,
-            analysis: null,
-            id: "root",
-        })),
+        studyExits(
+            { ...graph.tree, nodes: [{ ...graph.tree.nodes[0], children: [] }] },
+            () => ({
+                source: null,
+                analysis: null,
+                id: "root",
+            }),
+            "japanese",
+        ),
     ).toEqual([]);
 });
 it("末端の親ごとに本譜側と兄弟の続きを調べる", () => {
@@ -48,11 +56,15 @@ it("末端の親ごとに本譜側と兄弟の続きを調べる", () => {
         { type: "addMoves", parentId: ids[2], moves: ["6g6f", "6c6d"] },
     ]);
     const graph = studyGraphFromKifuTree(buildStudyViewTree(branched, null).tree);
-    const exits = studyExits(graph.tree, (index) => ({
-        id: graph.ids[index],
-        source: null,
-        analysis: null,
-    }));
+    const exits = studyExits(
+        graph.tree,
+        (index) => ({
+            id: graph.ids[index],
+            source: null,
+            analysis: null,
+        }),
+        "japanese",
+    );
     expect(
         exits.map(({ id, unextended }) => [branched.tree.nodes[id].usiMove, unextended]),
     ).toEqual([
@@ -144,4 +156,14 @@ it("手番で絞った後に除いた候補数を数える", () => {
     expect(view.excludedCandidates).toBe(2);
     const candidateOnly = exitView(mixed.slice(2, 3), sort, "both", true);
     expect(candidateOnly.empty).toBe("伸ばしていない候補を除いたので、手順の末尾はありません");
+});
+it("末端の手を、選ばれている表記で書く", () => {
+    const { doc } = createTestStudy();
+    const { tree } = studyGraphFromKifuTree(buildStudyViewTree(doc, null).tree);
+    const labels = (notation: "japanese" | "western") =>
+        studyExits(tree, () => ({ id: "", source: null, analysis: null }), notation).map(
+            ({ label }) => label,
+        );
+    expect(labels("japanese")).toEqual(["☖8四歩(83)"]);
+    expect(labels("western")).toEqual(["☖ P-84"]);
 });

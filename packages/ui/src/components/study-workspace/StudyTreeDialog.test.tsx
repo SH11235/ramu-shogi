@@ -617,6 +617,7 @@ it("盤が選んだ手の先の局面を出している間は見出しだけを�
     );
     const dialog = screen.getByRole("dialog", { name: "変化の木" });
     expect(within(dialog).getAllByText("2手目 ☖8四歩(83)")).toHaveLength(2);
+    expect(within(dialog).getByText("盤に出している手")).toBeTruthy();
     fireEvent.keyDown(dialog, { key: "ArrowLeft" });
     expect(onSelect).toHaveBeenCalledOnce();
     expect(onSelect).not.toHaveBeenCalledWith(a);

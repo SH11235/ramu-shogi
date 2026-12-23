@@ -24,6 +24,7 @@
     "graph.hoveredMoveLabel": "Hovered move",
     "graph.editableMoveLabel": "Selected move (play on board to add)",
     "graph.selectedMoveHint": "Selected move",
+    "graph.boardMoveLabel": "Move shown on board",
     "graph.expandBoardButton": "Show board",
     "graph.collapseBoardButton": "Hide board",
     "graph.openPositionButton": "Open on board",

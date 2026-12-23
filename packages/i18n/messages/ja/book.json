@@ -24,6 +24,7 @@
     "graph.hoveredMoveLabel": "マウスを置いた手",
     "graph.editableMoveLabel": "選んでいる手（盤で指すと手を足せます）",
     "graph.selectedMoveHint": "選んでいる手",
+    "graph.boardMoveLabel": "盤に出している手",
     "graph.expandBoardButton": "盤を出す",
     "graph.collapseBoardButton": "盤をたたむ",
     "graph.openPositionButton": "この局面を盤で開く",

@@ -72,6 +72,7 @@
     "auth.page.saveDisplayNameButton": "保存用户名",
     "auth.page.settingsDescription": "可设置在线对局中使用的用户名。",
     "auth.page.setupDescription": "请设置在线对局中使用的用户名。",
+    "book.graph.boardMoveLabel": "棋盘上显示的着法",
     "book.graph.branchMoveCountLabel": "{count, plural, other {#手}}",
     "book.graph.collapseBoardButton": "收起棋盘",
     "book.graph.collapseBranchButton": "收起 {move} 后续",

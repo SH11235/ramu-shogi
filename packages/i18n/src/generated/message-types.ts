@@ -74,6 +74,7 @@ export interface MessageArgs {
     "auth.page.saveDisplayNameButton": undefined;
     "auth.page.settingsDescription": undefined;
     "auth.page.setupDescription": undefined;
+    "book.graph.boardMoveLabel": undefined;
     "book.graph.branchMoveCountLabel": { "count": number };
     "book.graph.collapseBoardButton": undefined;
     "book.graph.collapseBranchButton": { "move": string | number };

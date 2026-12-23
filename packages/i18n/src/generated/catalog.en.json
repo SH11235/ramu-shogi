@@ -72,6 +72,7 @@
     "auth.page.saveDisplayNameButton": "Save username",
     "auth.page.settingsDescription": "Set the username used for online games.",
     "auth.page.setupDescription": "Please set a username to use for online games.",
+    "book.graph.boardMoveLabel": "Move shown on board",
     "book.graph.branchMoveCountLabel": "{count, plural, one {# move} other {# moves}}",
     "book.graph.collapseBoardButton": "Hide board",
     "book.graph.collapseBranchButton": "Collapse after {move}",

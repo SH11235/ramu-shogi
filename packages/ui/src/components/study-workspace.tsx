@@ -3291,7 +3291,7 @@ function StudyWorkspaceContent({
                         ? { title: boardTitle, onBack: steps.onBack, onForward: steps.onForward }
                         : undefined
                 }
-                boardTitle={answeredUsi ? boardTitle : undefined}
+                boardTitle={answeredUsi && !locked ? boardTitle : undefined}
                 canAddMoves={!editingDisabled && !retrying}
                 // 解き直しの問題では、帯と同じく値を伏せる。読み筋の間は、盤の局面の値ではないので出さない。
                 reading={bandReading && !boardIsAhead && !retrying}

@@ -7,6 +7,7 @@ import {
 import { t } from "@shogi/i18n";
 import type { KeyboardEvent, ReactElement, ReactNode, RefObject } from "react";
 import { useState } from "react";
+import type { MoveDisplayNotation } from "../../notation/moveDisplay";
 import { type BookTreeBoardRenderer, BookTreeGraph } from "../book-tree-viewer/BookTreeGraph";
 import type { JumpKind } from "../book-tree-viewer/BookTreeJump";
 import { moveLabel } from "../book-tree-viewer/bookLabels";
@@ -14,6 +15,7 @@ import { Button } from "../button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "../dialog";
 import { RamRunningIcon } from "../ram-running-icon";
 import { useLocalStorage } from "../shogi-match/hooks/useLocalStorage";
+import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { StudyExitTable, useExitTableState } from "./StudyExitTable";
 import { type StudyBandLine, studyBandScoreColor } from "./StudyPositionBand";
 import { studyExits } from "./studyExits";
@@ -56,7 +58,8 @@ export function StudyTreeDialog(props: StudyTreeProps): ReactElement {
     const { open, onOpenChange, tree, storedTree, currentNodeId, onSelect, returnFocus, walk } =
         props;
     const boardTitle = walk?.title ?? props.boardTitle;
-    const { graph, getRows } = useStudyGraph(open, tree, storedTree);
+    const notation = useMoveDisplayNotation();
+    const { graph, getRows } = useStudyGraph(open, tree, storedTree, notation);
     const selected = graph?.indexOf.get(currentNodeId) ?? 0;
     const node = graph?.tree.nodes[selected];
     const select = (index: number) => {
@@ -117,7 +120,7 @@ export function StudyTreeDialog(props: StudyTreeProps): ReactElement {
                               ? t("study.position.startLabel")
                               : t("study.position.moveLabel", {
                                     ply: (node.position.ply ?? 1) - 1,
-                                    move: moveLabel(graph.tree, node),
+                                    move: moveLabel(graph.tree, node, notation),
                                 })}
                     </output>
                     <p className="hidden min-w-0 flex-1 truncate text-xs text-wafuu-sumi-light lg:block">
@@ -143,23 +146,32 @@ export function StudyTreeDialog(props: StudyTreeProps): ReactElement {
     );
 }
 
-function useStudyGraph(open: boolean, tree: KifuTree, storedTree: StudyTree) {
+function useStudyGraph(
+    open: boolean,
+    tree: KifuTree,
+    storedTree: StudyTree,
+    notation: MoveDisplayNotation,
+) {
     "use memo";
     // 閉じている間は木を写さない（研究ノートを編集するたびに写し直さないように）。
     const graph = open ? studyGraphFromKifuTree(tree) : null;
     const getRows = () =>
         graph
-            ? studyExits(graph.tree, (index) => {
-                  const id = graph.ids[index];
-                  const node = tree.nodes.get(id);
-                  return {
-                      id,
-                      source: storedTree.nodes[id]?.source?.score ?? null,
-                      analysis: node
-                          ? kifuEvalToStudyScore(node.eval, node.positionAfter.turn)
-                          : null,
-                  };
-              })
+            ? studyExits(
+                  graph.tree,
+                  (index) => {
+                      const id = graph.ids[index];
+                      const node = tree.nodes.get(id);
+                      return {
+                          id,
+                          source: storedTree.nodes[id]?.source?.score ?? null,
+                          analysis: node
+                              ? kifuEvalToStudyScore(node.eval, node.positionAfter.turn)
+                              : null,
+                      };
+                  },
+                  notation,
+              )
             : [];
     return { graph, getRows };
 }
