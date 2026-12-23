@@ -34,32 +34,35 @@ export function usePositionEditHistory({
     position: PositionState;
     applyEditedPosition: (next: PositionState) => unknown;
 }): (() => void) | null {
+    // 戻した先の編集も残しておく。変換に失敗して局面が戻されたとき、控えのその場所へ戻れるようにする。
     const [history, setHistory] = useState<{
-        current: PositionState;
-        past: readonly PositionState[];
+        states: readonly PositionState[];
+        index: number;
     } | null>(null);
     if (!editing) {
         if (history) setHistory(null);
     } else if (!history) {
-        setHistory({ current: position, past: [] });
-    } else if (history.current !== position) {
-        // 局面を変換できなかった編集は、控えにある局面そのものへ戻される。その編集は数えない。
-        const rolledBackTo = history.past.lastIndexOf(position);
-        setHistory({
-            current: position,
-            past:
-                rolledBackTo >= 0
-                    ? history.past.slice(0, rolledBackTo)
-                    : isSameSetup(history.current, position)
-                      ? history.past
-                      : [...history.past, history.current].slice(-HISTORY_LIMIT),
-        });
+        setHistory({ states: [position], index: 0 });
+    } else if (history.states[history.index] !== position) {
+        const { states, index } = history;
+        const known = states.lastIndexOf(position);
+        if (known >= 0) {
+            setHistory({ states, index: known });
+        } else if (isSameSetup(states[index], position)) {
+            setHistory({
+                states: states.map((state, i) => (i === index ? position : state)),
+                index,
+            });
+        } else {
+            const next = [...states.slice(0, index + 1), position].slice(-HISTORY_LIMIT);
+            setHistory({ states: next, index: next.length - 1 });
+        }
     }
 
-    const previous = editing ? history?.past.at(-1) : undefined;
-    if (!history || !previous) return null;
+    if (!editing || !history || history.index === 0) return null;
     return () => {
-        setHistory({ current: previous, past: history.past.slice(0, -1) });
-        applyEditedPosition(previous);
+        const index = history.index - 1;
+        setHistory({ states: history.states, index });
+        applyEditedPosition(history.states[index]);
     };
 }

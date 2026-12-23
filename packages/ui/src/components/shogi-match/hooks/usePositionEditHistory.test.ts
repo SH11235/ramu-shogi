@@ -33,15 +33,19 @@ it("取り下げられた編集は、戻す対象に残さない", () => {
     expect(hook.result.current).toBeNull();
 });
 
-it("元に戻すこと自体が取り下げられたら、もう一度戻せる", () => {
+it("続けて戻したあとで取り下げられても、1 つずつ戻せる", () => {
     const { hook, show, applyEditedPosition } = render(start);
     const first = withHand(1);
+    const second = withHand(2);
+    show(first);
+    show(second);
+    act(() => hook.result.current?.());
     show(first);
     act(() => hook.result.current?.());
     show(start);
-    show(first);
+    show(second);
     act(() => hook.result.current?.());
-    expect(applyEditedPosition).toHaveBeenNthCalledWith(2, start);
+    expect(applyEditedPosition).toHaveBeenLastCalledWith(first);
 });
 
 it("同じ中身の作り直しは数えず、編集を閉じると控えを捨てる", () => {

@@ -1050,8 +1050,8 @@ export function ShogiMatch({
         editing: playPhase === "editing",
         position,
         applyEditedPosition: (next) => {
-            // ドラッグ中の駒は戻した局面には無いことがあり、落とすと駒が増える。
-            dndController.cancelDrag("undo");
+            // ドラッグ中 (動かし始める前も含む) の駒は戻した局面には無いことがあり、落とすと駒が増える。
+            dndController.cleanup();
             return applyEditedPosition(next);
         },
     });
