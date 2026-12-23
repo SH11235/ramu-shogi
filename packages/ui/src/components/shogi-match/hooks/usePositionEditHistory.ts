@@ -43,11 +43,16 @@ export function usePositionEditHistory({
     } else if (!history) {
         setHistory({ current: position, past: [] });
     } else if (history.current !== position) {
+        // 局面を変換できなかった編集は、控えにある局面そのものへ戻される。その編集は数えない。
+        const rolledBackTo = history.past.lastIndexOf(position);
         setHistory({
             current: position,
-            past: isSameSetup(history.current, position)
-                ? history.past
-                : [...history.past, history.current].slice(-HISTORY_LIMIT),
+            past:
+                rolledBackTo >= 0
+                    ? history.past.slice(0, rolledBackTo)
+                    : isSameSetup(history.current, position)
+                      ? history.past
+                      : [...history.past, history.current].slice(-HISTORY_LIMIT),
         });
     }
 

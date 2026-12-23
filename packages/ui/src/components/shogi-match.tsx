@@ -1049,7 +1049,11 @@ export function ShogiMatch({
     const undoEdit = usePositionEditHistory({
         editing: playPhase === "editing",
         position,
-        applyEditedPosition,
+        applyEditedPosition: (next) => {
+            // ドラッグ中の駒は戻した局面には無いことがあり、落とすと駒が増える。
+            dndController.cancelDrag("undo");
+            return applyEditedPosition(next);
+        },
     });
 
     // 指し手実行管理フック

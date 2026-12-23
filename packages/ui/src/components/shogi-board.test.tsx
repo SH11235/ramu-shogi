@@ -144,7 +144,19 @@ it("成り選択を開くと「成る」にフォーカスし、押しっぱな�
     expect(document.activeElement).toBe(promote);
     fireEvent.keyDown(promote, { key: "Enter", repeat: true });
     expect(choose).not.toHaveBeenCalled();
-    fireEvent.click(view.getByRole("button", { name: "成らない" }));
+
+    const outer = vi.fn();
+    document.addEventListener("keydown", outer);
+    fireEvent.keyDown(promote, { key: "ArrowRight" });
+    const decline = view.getByRole("button", { name: "成らない" });
+    expect(document.activeElement).toBe(decline);
+    fireEvent.keyDown(decline, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(promote);
+    fireEvent.keyDown(promote, { key: "End" });
+    document.removeEventListener("keydown", outer);
+    expect(outer).not.toHaveBeenCalled();
+
+    fireEvent.click(decline);
     expect(choose).toHaveBeenCalledExactlyOnceWith(false);
     expect(document.activeElement).toBe(square(view.container, "5d"));
 });

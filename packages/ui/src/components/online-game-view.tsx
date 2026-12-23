@@ -562,14 +562,8 @@ export function OnlineGameView({
     // 成り選択状態（MobileBoardSection へ渡す用）
     const promotionSelection: PromotionSelection | null = (() => {
         if (!promoteDialog || !displayPosition || !canSend) return null;
-        const piece =
-            displayPosition.board[promoteDialog.from as keyof typeof displayPosition.board];
-        if (!piece) return null;
-        return {
-            from: promoteDialog.from as Square,
-            to: promoteDialog.to as Square,
-            piece,
-        };
+        if (!displayPosition.board[promoteDialog.from as Square]) return null;
+        return { from: promoteDialog.from as Square, to: promoteDialog.to as Square };
     })();
 
     // 上下の持ち駒情報（MobileBoardSection へ渡す用）

@@ -39,6 +39,20 @@ export function PromotionButtons({
                         onChoose(promote);
                     }}
                     onKeyDown={(event) => {
+                        if (/^(Arrow|Home$|End$)/.test(event.key)) {
+                            // 盤の外へ伝わると、研究ノートでは棋譜送りになって選択が消える。
+                            event.preventDefault();
+                            event.stopPropagation();
+                            const { currentTarget: button } = event;
+                            const next =
+                                event.key === "ArrowLeft"
+                                    ? button.previousElementSibling
+                                    : event.key === "ArrowRight"
+                                      ? button.nextElementSibling
+                                      : null;
+                            if (next instanceof HTMLElement) next.focus();
+                            return;
+                        }
                         if (event.key !== "Enter" && event.key !== " ") {
                             onKeyDown(event);
                             return;

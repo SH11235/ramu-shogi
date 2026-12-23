@@ -424,7 +424,7 @@ export function useMoveExecution({
                 setMessage({ text: t("match.playControls.pieceMissingError"), type: "error" });
                 return true;
             }
-            setPromotionSelection({ from: from as Square, to: to as Square, piece });
+            setPromotionSelection({ from: from as Square, to: to as Square });
             return true;
         }
         return true;
@@ -542,7 +542,7 @@ export function useMoveExecution({
                 setMessage({ text: t("match.playControls.pieceMissingError"), type: "error" });
                 return true;
             }
-            setPromotionSelection({ from: from as Square, to: to as Square, piece });
+            setPromotionSelection({ from: from as Square, to: to as Square });
             return true;
         }
 
