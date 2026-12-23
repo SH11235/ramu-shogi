@@ -36,7 +36,6 @@ import { PlayKifuSheetButton, PlayKifuStrip } from "./PlayEngineReading";
 import { PlayHintButton, PlayHintLine, usePlayHintMove } from "./PlayHintCard";
 import { PlayLastMoveButton } from "./PlayLastMove";
 import { PlayMyStatus, PlayPlayerBar, useHasMyStatus } from "./PlayPlayerBar";
-import { PlayPromotionPicker, useIsChoosingPromotion } from "./PlayPromotionPicker";
 import { PlayResultCard, PlayResultHeadline } from "./PlayResult";
 import { PlayResultDialog } from "./PlayResultDialog";
 import { PlaySetupPanel } from "./PlaySetupPanel";
@@ -66,6 +65,7 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
         isDraggingPiece,
         message,
         handleSquareSelect,
+        handlePromotionChoice,
         handleHandSelect,
         handlePiecePointerDown,
         handlePieceTogglePromote,
@@ -88,7 +88,6 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
     const isVsAi = (sides.sente.role === "human") !== (sides.gote.role === "human");
     const hasEngine = sides.sente.role === "engine" || sides.gote.role === "engine";
     const showReading = hasEngine && displaySettings.showEngineReading;
-    const choosingPromotion = useIsChoosingPromotion();
 
     const { maxWidth: boardMaxWidth, spareHeight } = useStableBoardMaxWidth();
     // 自分の帯は、盤を縮めずに盤の下へ入る背の高い画面だけ出す。入らない画面では、時間を操作の帯の右に出す。
@@ -127,6 +126,7 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                 editFromSquare={editFromSquare}
                 candidateNote={candidateNote}
                 onSquareSelect={handleSquareSelect}
+                onPromotionChoice={handlePromotionChoice}
                 onHandSelect={handleHandSelect}
                 onPiecePointerDown={isEditing ? handlePiecePointerDown : undefined}
                 onPieceTogglePromote={isEditing ? handlePieceTogglePromote : undefined}
@@ -263,10 +263,7 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                 <div className="sticky bottom-0 z-10 mt-auto flex flex-col gap-1 bg-background pb-1">
                     <div className="flex min-h-8 items-center gap-2 px-1">
                         <div className="flex min-w-0 flex-1 items-center">
-                            {choosingPromotion && !showMyBar ? (
-                                // 行の高さは変えず、上の空きへはみ出させる。
-                                <PlayPromotionPicker className="-mt-4" />
-                            ) : message ? (
+                            {message ? (
                                 <PlayMessage className="text-left" />
                             ) : (
                                 // 直前の手は左端の決まった幅の枠に置き、時計の有無・手の長さで札と手番の文の

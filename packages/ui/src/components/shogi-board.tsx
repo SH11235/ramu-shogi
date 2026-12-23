@@ -479,24 +479,23 @@ export function ShogiBoard({
                                             )}
                                         </span>
                                     )}
-                                    {isPromotionSquare && !onPromotionChoice && (
+                                    {isPromotionSquare && (
                                         <span
                                             aria-hidden
-                                            data-promotion-target
                                             className="pointer-events-none absolute inset-0 z-10 border-[3px] border-dashed border-shogi-selected-ring"
                                         />
                                     )}
                                     {isPromotionSquare && onPromotionChoice && (
                                         <div
                                             // 行き先のマスの外（盤の内側へ寄せた上か下）に、マス 3 つ分の幅で左右に
-                                            // 並べる。行き先の駒を隠さず、指で押し分けられる大きさにする。
+                                            // 並べる。行き先の駒は隠さない。マスの小さい盤でも指で押し分けられる大きさを保つ。
                                             className={cn(
-                                                "@container/promotion absolute z-20 flex h-[150%] w-[300%] p-0.5",
+                                                "@container/promotion absolute z-20 flex h-[150%] min-h-12 w-[300%] min-w-24 p-0.5",
                                                 columnIndex === 0
                                                     ? "left-0"
                                                     : columnIndex === 8
                                                       ? "right-0"
-                                                      : "-left-full",
+                                                      : "left-1/2 -translate-x-1/2",
                                                 rowIndex <= 4 ? "top-full" : "bottom-full",
                                             )}
                                             role="dialog"
@@ -511,8 +510,8 @@ export function ShogiBoard({
                                                         ?.piece ?? null
                                                 }
                                                 flipBoard={flipBoard}
-                                                onChoose={(promote, byKey) => {
-                                                    if (byKey) focusSquare(cell.id);
+                                                onChoose={(promote) => {
+                                                    focusSquare(cell.id);
                                                     onPromotionChoice(promote);
                                                 }}
                                                 onKeyDown={cancelOnEscape}

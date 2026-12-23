@@ -137,6 +137,18 @@ it.each([
     expect(document.activeElement).toBe(square(view.container, "5d"));
 });
 
+it("成り選択を開くと「成る」にフォーカスし、押しっぱなしの Enter では決めない", () => {
+    const choose = vi.fn();
+    const view = render(<ShogiBoard grid={grid} promotionSquare="5d" onPromotionChoice={choose} />);
+    const promote = view.getByRole("button", { name: "成る" });
+    expect(document.activeElement).toBe(promote);
+    fireEvent.keyDown(promote, { key: "Enter", repeat: true });
+    expect(choose).not.toHaveBeenCalled();
+    fireEvent.click(view.getByRole("button", { name: "成らない" }));
+    expect(choose).toHaveBeenCalledExactlyOnceWith(false);
+    expect(document.activeElement).toBe(square(view.container, "5d"));
+});
+
 it("対局盤の移動先で Escape を押すと成り選択中だけ元のマスで取り消す", () => {
     const select = vi.fn();
     const board = (promotionSquare: string | null) => (
