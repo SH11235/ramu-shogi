@@ -211,7 +211,7 @@ export function StudyDesktopLayout({
                 ref={sideColumnRef}
                 inert={locked}
                 className={cn(
-                    "-m-1 flex min-w-0 flex-col gap-3 overflow-y-auto p-1",
+                    "relative -m-1 flex min-w-0 flex-col gap-3 overflow-y-auto p-1",
                     isWide
                         ? "min-h-0 self-stretch"
                         : "max-h-[var(--study-grid-height,calc(100dvh-9.5rem))]",
