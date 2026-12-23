@@ -31,7 +31,7 @@ const DOUBLE_TAP_MS = 500;
 interface Review {
     ply: number;
     playing: boolean;
-    /** 前の表示から手を進めたか (戻したときは駒を滑らせない) */
+    /** 1 手だけ進めたか (戻したときと飛ばしたときは駒を滑らせない) */
     forward: boolean;
 }
 
@@ -66,13 +66,14 @@ export function TsumeBoard({ problem, onSolved, onLeave, next }: TsumeBoardProps
     const { position, lastMove } = review ? solution[review.ply] : play;
     const lastPly = problem.line.length;
     const solvedByUser = phase === "solved";
+    const reviewing = review !== null;
     const playing = review?.playing ?? false;
     const mated = review?.ply === lastPly;
     useMoveSlide(boardRef, lastMove, review?.forward ?? true);
 
     useEffect(() => {
         changedAt.current = performance.now();
-    }, [phase]);
+    }, [phase, reviewing]);
 
     useEffect(() => {
         if (phase === "defend" || phase === "wrong") {
@@ -309,7 +310,7 @@ export function TsumeBoard({ problem, onSolved, onLeave, next }: TsumeBoardProps
                         ply={review.ply}
                         revealed={playing ? review.ply : lastPly}
                         onSelect={(ply) =>
-                            setReview({ ply, playing: false, forward: ply > review.ply })
+                            setReview({ ply, playing: false, forward: ply === review.ply + 1 })
                         }
                     />
                 )}

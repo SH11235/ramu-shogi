@@ -2,7 +2,7 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { formatRecordMove, parseToSquare, pvMoveText } from "@shogi/ui/notation/moveDisplay";
-import { type ReactElement, useEffect, useEffectEvent } from "react";
+import { type ReactElement, useEffect, useEffectEvent, useRef } from "react";
 import type { TsumePlayState, TsumeProblem } from "./tsumePlay";
 
 interface TsumeStepsProps {
@@ -26,6 +26,7 @@ export function TsumeSteps({
 }: TsumeStepsProps): ReactElement {
     const notation = useMoveDisplayNotation();
     const { line } = problem;
+    const list = useRef<HTMLOListElement>(null);
     const steps = line.map((move, index) => {
         const { board, turn } = states[index].position;
         const previousTo = index > 0 ? parseToSquare(line[index - 1]) : undefined;
@@ -46,7 +47,12 @@ export function TsumeSteps({
         // 詰ませた直後は盤のマスにフォーカスがあり、そのままではマスの間の移動に使われる
         event.stopPropagation();
         const next = Math.min(line.length, Math.max(0, ply + step));
-        if (next !== ply) onSelect(next);
+        if (next === ply) return;
+        onSelect(next);
+        // 手順を押したあとは、フォーカスも盤に出ている手へ移す
+        if (list.current?.contains(document.activeElement)) {
+            list.current.children[next - 1]?.querySelector("button")?.focus();
+        }
     });
     useEffect(() => {
         window.addEventListener("keydown", onKeyDown, { capture: true });
@@ -54,7 +60,7 @@ export function TsumeSteps({
     }, []);
 
     return (
-        <ol aria-label={t("tsume.steps")} className="flex h-full gap-0.5">
+        <ol ref={list} aria-label={t("tsume.steps")} className="flex h-full gap-0.5">
             {steps.map((step) => (
                 <li
                     key={step.ply}

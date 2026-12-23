@@ -166,3 +166,24 @@ it("自分で詰ませたあとも、盤にフォーカスを残したまま手�
     expect(status()).toContain("詰み");
     expect(onSolved).toHaveBeenCalledOnce();
 });
+
+it("「もう一度」の連打で、答えを始めない", () => {
+    renderBoard();
+    wait();
+    click(button("答え"));
+    for (let i = 0; i < 4; i++) wait();
+    click(button("もう一度"));
+    click(button("答え"));
+    expect(rook().hasAttribute("disabled")).toBe(false);
+});
+
+it("手順にフォーカスがあるときは、左右キーで盤に出ている手へフォーカスも移す", () => {
+    renderBoard();
+    wait();
+    click(button("答え"));
+    for (let i = 0; i < 4; i++) wait();
+    step(/2二飛成/).focus();
+    pressKey("ArrowLeft");
+    expect(document.activeElement).toBe(step(/1二玉/));
+    expect(currentStep()).toBe("☖1二玉");
+});
