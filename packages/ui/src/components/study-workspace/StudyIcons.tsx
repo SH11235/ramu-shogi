@@ -212,3 +212,14 @@ export function CloseIcon({ className }: IconProps): ReactElement {
         </StrokeIcon>
     );
 }
+
+/** 局面図の画像（枠に入った絵）。 */
+export function ImageIcon({ className }: IconProps): ReactElement {
+    return (
+        <StrokeIcon className={className}>
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <circle cx="8.5" cy="9.5" r="1.5" />
+            <path d="m4 18 5.5-5 3.5 3 3-2.5 4.5 4" />
+        </StrokeIcon>
+    );
+}

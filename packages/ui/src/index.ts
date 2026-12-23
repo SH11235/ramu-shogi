@@ -84,7 +84,7 @@ export {
     reconcileSavedStudyDocument,
     submitStudyWrite,
 } from "./components/study-workspace/studyEditState";
-export { downloadTextFile } from "./components/study-workspace/studyFile";
+export { downloadBlobFile, downloadTextFile } from "./components/study-workspace/studyFile";
 export type { StudyKifuSource } from "./components/study-workspace/studyImport";
 export {
     findStudyEntryNodeId,
