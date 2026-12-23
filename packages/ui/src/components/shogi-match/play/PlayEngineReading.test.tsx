@@ -1,7 +1,8 @@
 import { render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { pvMoveText } from "../../../notation/moveDisplay";
 import type { PlayPhase } from "../ShogiMatchContext";
-import { PlayBarReading, PlayKifuReading, pvMoveText, StatsText } from "./PlayEngineReading";
+import { PlayBarReading, PlayKifuReading, StatsText } from "./PlayEngineReading";
 
 let phase: PlayPhase = "finished";
 let currentPly = 0;

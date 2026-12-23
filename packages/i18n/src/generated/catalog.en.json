@@ -3554,6 +3554,7 @@
     "tsume.retry": "Try again",
     "tsume.solution": "Solution",
     "tsume.solvedLength": "Mate in {count} (solved)",
+    "tsume.steps": "Moves",
     "tsume.takeBack": "Take back",
     "uiMisc.about.dialogTitle": "About this app",
     "uiMisc.about.fullLicenseLink": "Full license (GPL-3.0)",

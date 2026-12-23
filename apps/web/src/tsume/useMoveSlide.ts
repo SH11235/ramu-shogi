@@ -7,9 +7,12 @@ const SLIDE_MS = 150;
 export function useMoveSlide(
     board: RefObject<HTMLElement | null>,
     lastMove: LastMove | undefined,
+    /** 手を戻したときは、戻った先の直前の手をもう一度動かさない */
+    forward: boolean,
 ): void {
     useLayoutEffect(() => {
-        if (!lastMove?.to || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        if (!forward || !lastMove?.to || matchMedia("(prefers-reduced-motion: reduce)").matches)
+            return;
         const cell = (square: string) =>
             board.current?.querySelector<HTMLElement>(`[data-square="${square}"]`);
         const target = cell(lastMove.to);
@@ -46,5 +49,5 @@ export function useMoveSlide(
             slide.cancel();
             settle();
         };
-    }, [board, lastMove]);
+    }, [board, lastMove, forward]);
 }

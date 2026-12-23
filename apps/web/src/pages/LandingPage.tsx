@@ -10,9 +10,9 @@ export default function LandingPage(): ReactElement {
     return (
         <>
             <PageHeader items={[{ label: t("seo.siteName") }]} right={<HeaderNav />} />
-            <main className="mx-auto grid w-full max-w-[1100px] items-start gap-5 px-4 py-4 sm:gap-8 sm:px-8 sm:py-10 lg:grid-cols-[auto_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-14">
+            <main className="mx-auto grid w-full max-w-[1100px] items-start gap-5 px-4 py-4 sm:gap-8 sm:px-8 sm:pt-10 lg:grid-cols-[auto_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-14">
                 <h1 className="sr-only">{t("seo.siteName")}</h1>
-                <TodayTsume className="mx-auto lg:row-span-2" />
+                <TodayTsume className="mx-auto max-sm:-mb-3 lg:row-span-2" />
 
                 <nav
                     aria-label={t("home.mainFeatures")}

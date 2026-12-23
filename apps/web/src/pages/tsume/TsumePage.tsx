@@ -40,8 +40,8 @@ export default function TsumePage(): ReactElement {
                 items={[{ label: t("seo.siteName"), to: "/" }, { label: t("seo.tsume.label") }]}
                 right={<HeaderNav />}
             />
-            <PageContainer width="wide" className="py-4 sm:py-10">
-                <div className="flex flex-col gap-8 lg:flex-row lg:items-baseline lg:justify-center lg:gap-14">
+            <PageContainer width="wide" className="py-4 sm:pt-10">
+                <div className="flex flex-col gap-5 sm:gap-8 lg:flex-row lg:items-baseline lg:justify-center lg:gap-14">
                     <div className="mx-auto flex w-fit flex-col gap-3 [--shogi-cell-size:min(calc((100vw-35px)/9),max(calc((100dvh-240px)/10),40px),64px)] max-sm:[--shogi-cell-size:calc((100vw-35px)/9)] lg:mx-0">
                         <PageHeading title={dayLabel(day)} />
                         <TsumePractice

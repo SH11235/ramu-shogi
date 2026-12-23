@@ -3556,6 +3556,7 @@ export interface MessageArgs {
     "tsume.retry": undefined;
     "tsume.solution": undefined;
     "tsume.solvedLength": { "count": string | number };
+    "tsume.steps": undefined;
     "tsume.takeBack": undefined;
     "uiMisc.about.dialogTitle": undefined;
     "uiMisc.about.fullLicenseLink": undefined;

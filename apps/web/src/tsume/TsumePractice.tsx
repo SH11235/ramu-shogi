@@ -127,6 +127,7 @@ export function TsumePractice({
                             </>
                         )}
                     </div>
+                    <div className="h-9" />
                 </div>
             )}
         </div>

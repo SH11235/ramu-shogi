@@ -3,6 +3,7 @@
     "length": "Mate in {count}",
     "solvedLength": "Mate in {count} (solved)",
     "solution": "Solution",
+    "steps": "Moves",
     "takeBack": "Take back",
     "retry": "Try again",
     "next": "Next problem",

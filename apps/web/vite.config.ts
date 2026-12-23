@@ -7,7 +7,7 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { visualizer } from "rollup-plugin-visualizer";
 import { defineConfig, loadEnv } from "vite";
 import { workspaceAliases } from "../../tooling/workspace-aliases.ts";
-import { SHOGI_BOARD_MODULES } from "./shogi-board-chunk.ts";
+import { MATCH_SHARED_MODULES, SHOGI_BOARD_MODULES } from "./shogi-board-chunk.ts";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -70,7 +70,7 @@ const UI_PRIMITIVES = [
     "tooltip",
 ];
 
-const BOARD_AND_MATCH_CHUNKS = new Set(["shogi-board", "shogi-match"]);
+const BOARD_AND_MATCH_CHUNKS = new Set(["shogi-board", "match-shared", "shogi-match"]);
 
 function chunkName(id: string): string | undefined {
     const normalizedId = id.split(path.sep).join("/");
@@ -123,10 +123,18 @@ function chunkName(id: string): string | undefined {
     // よっては本番だけ落ちうる）ので、shogi-board-chunk.test.ts で確かめる。
     if (
         SHOGI_BOARD_MODULES.some((file) =>
-            normalizedId.endsWith(`/packages/ui/src/components/${file}`),
+            normalizedId.endsWith(path.posix.join("/packages/ui/src/components", file)),
         )
     ) {
         return "shogi-board";
+    }
+
+    if (
+        MATCH_SHARED_MODULES.some((file) =>
+            normalizedId.endsWith(`/packages/ui/src/components/${file}`),
+        )
+    ) {
+        return "match-shared";
     }
 
     // ShogiMatch は本体ファイル `shogi-match.tsx` と `shogi-match/` 配下(hooks/utils
@@ -135,8 +143,7 @@ function chunkName(id: string): string | undefined {
     if (
         normalizedId.includes("/packages/ui/src/components/shogi-match/") ||
         normalizedId.endsWith("/packages/ui/src/components/shogi-match.tsx") ||
-        // 棋譜の表記とメタデータは app-shell に先読みさせず、対局の chunk に含める。
-        normalizedId.endsWith("/packages/ui/src/notation/moveDisplay.ts") ||
+        // 棋譜のメタデータは app-shell に先読みさせず、対局の chunk に含める。
         normalizedId.endsWith("/packages/ui/src/record/kifEnding.ts") ||
         normalizedId.endsWith("/packages/ui/src/record/kifDates.ts") ||
         normalizedId.endsWith("/packages/ui/src/record/playRecord.ts")

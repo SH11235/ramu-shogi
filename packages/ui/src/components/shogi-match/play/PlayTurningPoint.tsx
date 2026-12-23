@@ -5,13 +5,13 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
+import { pvMoveText } from "../../../notation/moveDisplay";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useNavigation } from "../contexts/NavigationContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { formatEval } from "../utils/kifFormat";
 import { evalTextColor } from "../utils/kifuEvalClassName";
 import { findTurningPoint, type TurningPoint } from "../utils/turningPoint";
-import { pvMoveText } from "./PlayEngineReading";
 
 /** 分かれ目の手。AI の読みを出さない設定の対局と、評価値の記録が足りない対局では null。 */
 export function useTurningPoint(): TurningPoint | null {

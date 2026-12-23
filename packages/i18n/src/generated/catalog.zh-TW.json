@@ -3554,6 +3554,7 @@
     "tsume.retry": "再試一次",
     "tsume.solution": "答案",
     "tsume.solvedLength": "{count}手詰（已解開）",
+    "tsume.steps": "解答步驟",
     "tsume.takeBack": "悔一手",
     "uiMisc.about.dialogTitle": "關於此應用程式",
     "uiMisc.about.fullLicenseLink": "授權條款全文 (GPL-3.0)",

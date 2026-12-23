@@ -7,10 +7,10 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useState } from "react";
+import { pvMoveText } from "../../../notation/moveDisplay";
 import { BottomSheet } from "../components/BottomSheet";
 import { useNavigation } from "../contexts/NavigationContext";
 import type { KifMove } from "../utils/kifFormat";
-import { pvMoveText } from "./PlayEngineReading";
 import { PlayMoveList } from "./PlayMoveList";
 
 /** 盤に出している局面までで最後の手。 */

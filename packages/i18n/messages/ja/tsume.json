@@ -3,6 +3,7 @@
     "length": "{count}手詰",
     "solvedLength": "{count}手詰（解いた）",
     "solution": "答え",
+    "steps": "手順",
     "takeBack": "1手戻す",
     "retry": "もう一度",
     "next": "次の問題",
