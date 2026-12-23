@@ -32,6 +32,12 @@
             "require": "./dist/record/metadata.js",
             "default": "./dist/record/metadata.js"
         },
+        "./record/review": {
+            "types": "./dist/components/shogi-match/play/PlayRecordReview.d.ts",
+            "import": "./dist/components/shogi-match/play/PlayRecordReview.js",
+            "require": "./dist/components/shogi-match/play/PlayRecordReview.js",
+            "default": "./dist/components/shogi-match/play/PlayRecordReview.js"
+        },
         "./record/play": {
             "types": "./dist/record/playRecord.d.ts",
             "import": "./dist/record/playRecord.js",

@@ -70,7 +70,7 @@ const UI_PRIMITIVES = [
     "tooltip",
 ];
 
-const BOARD_AND_WORKSPACE_CHUNKS = new Set(["shogi-board", "shogi-match", "study-workspace"]);
+const BOARD_AND_MATCH_CHUNKS = new Set(["shogi-board", "shogi-match"]);
 
 function chunkName(id: string): string | undefined {
     const normalizedId = id.split(path.sep).join("/");
@@ -239,13 +239,21 @@ export default defineConfig(({ command, mode }) => {
                         // 合計 24 KiB 未満の自動生成の共有 chunk は利用先に含め、ルート遷移時のリクエスト数を抑える。
                         experimentalInlineCommonChunks: { maxSize: 24 * 1024 },
                         groups: [
+                            // 棋譜の日時の表記や棋譜の読み取りだけを使う一覧の画面に、対局画面や研究ノートの
+                            // 部品一式を読み込ませない。閾値を下げるとファイル数、上げると余分な読み込みが増える。
                             {
-                                debugName: "board-and-workspaces",
+                                debugName: "board-and-match",
                                 name: chunkName,
-                                test: (id) => BOARD_AND_WORKSPACE_CHUNKS.has(chunkName(id) ?? ""),
-                                // 棋譜の日時の表記や棋譜の読み取りだけを使う一覧の画面に、対局画面や研究ノートの
-                                // 部品一式を読み込ませない。閾値を下げるとファイル数、上げると余分な読み込みが増える。
+                                test: (id) => BOARD_AND_MATCH_CHUNKS.has(chunkName(id) ?? ""),
                                 entriesAware: true,
+                                entriesAwareMergeThreshold: 48 * 1024,
+                            },
+                            {
+                                debugName: "study-workspace",
+                                name: chunkName,
+                                test: (id) => chunkName(id) === "study-workspace",
+                                entriesAware: true,
+                                // 大きくすると、一覧の画面まで研究ノートの画面一式（~350KB）を読み込む。
                                 entriesAwareMergeThreshold: 20 * 1024,
                             },
                             {

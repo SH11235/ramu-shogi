@@ -1478,7 +1478,6 @@ export interface MessageArgs {
     "games.list.loginHeading": undefined;
     "games.list.visibleCount": { "count": number };
     "games.local.accountHeading": undefined;
-    "games.local.boardLabel": undefined;
     "games.local.deleteButtonLabel": { "date": string | number; "title": string | number };
     "games.local.deleteDescription": { "date": string | number; "title": string | number };
     "games.local.deleteTitle": undefined;
@@ -1649,8 +1648,8 @@ export interface MessageArgs {
     "match.engineReading.heading": undefined;
     "match.engineReading.lastEvaluation": { "evaluation": string | number; "ply": number };
     "match.engineReading.matchSummaryLabel": undefined;
+    "match.engineReading.moveLabel": { "move": string | number; "ply": number };
     "match.engineReading.moveReadingLabel": { "move": string | number; "ply": number };
-    "match.engineReading.noContinuationMessage": undefined;
     "match.engineReading.nodesSuffix": { "nodes": string | number };
     "match.engineReading.openReadingLabel": { "depth": number; "hasNodes": string; "nodes": string | number };
     "match.engineReading.principalVariationLabel": undefined;
@@ -1658,6 +1657,7 @@ export interface MessageArgs {
     "match.engineReading.recordButton": undefined;
     "match.engineReading.revealAfterGameMessage": undefined;
     "match.engineReading.showRecordButton": { "count": string | number };
+    "match.engineReading.startPositionLabel": undefined;
     "match.evalGraph.expandButton": undefined;
     "match.evalGraph.expandHint": undefined;
     "match.evalGraph.expandShortButton": undefined;
@@ -2084,6 +2084,7 @@ export interface MessageArgs {
     "match.pvPreview.nextButton": undefined;
     "match.pvPreview.previewProgress": { "count": number; "current": number };
     "match.pvPreview.previousButton": undefined;
+    "match.recordReview.loadError": undefined;
     "match.result.declarationBy": { "name": string | number };
     "match.result.declarationLabel": undefined;
     "match.result.declarationStamp": undefined;

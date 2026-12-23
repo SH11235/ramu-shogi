@@ -20,6 +20,7 @@ import {
 } from "../../alert-dialog";
 import { Button } from "../../button";
 import { ChoiceGroup } from "../../choice-group";
+import { FlipBoardButton } from "../components/FlipBoardButton";
 import { PassButton } from "../components/PassButton";
 import { PlayerIcon } from "../components/PlayerIcon";
 import { SoundToggle } from "../components/SoundToggle";
@@ -349,11 +350,6 @@ export function PlayMatchActions({
     );
 }
 
-const FLIP_SIZE_CLASS = {
-    md: { button: "h-8 w-8", icon: "h-[18px] w-[18px]" },
-    lg: { button: "h-9 w-9", icon: "h-[22px] w-[22px]" },
-} as const;
-
 /**
  * 盤の横の操作（盤の向きと着手音）。どの対局の組み合わせでも同じ 2 つを同じ大きさで置く
  * （組み合わせや段階でボタンが出たり消えたりすると、どこへ行ったか分からなくなる）。
@@ -366,39 +362,14 @@ export function PlayBoardTools({
     size?: "md" | "lg";
 }): ReactElement {
     const { flipBoard, onFlipBoardChange } = useMatchState();
-    const flipSize = FLIP_SIZE_CLASS[size];
     return (
         <div className={cn("flex shrink-0 items-center gap-1", className)}>
-            <button
+            <FlipBoardButton
+                flipped={flipBoard}
+                onFlippedChange={onFlipBoardChange}
+                size={size}
                 data-usage-action="play.flip_board"
-                type="button"
-                onClick={() => onFlipBoardChange(!flipBoard)}
-                aria-pressed={flipBoard}
-                aria-label={t("match.playControls.flipBoardButton")}
-                title={t("match.playControls.flipBoardButton")}
-                className={cn(
-                    "flex shrink-0 items-center justify-center rounded-md border border-border text-wafuu-sumi transition-colors hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    flipSize.button,
-                    flipBoard ? "bg-wafuu-kin/20" : "bg-card",
-                )}
-            >
-                <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    className={flipSize.icon}
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                >
-                    <path d="M7 4v16" />
-                    <path d="m3 8 4-4 4 4" />
-                    <path d="M17 20V4" />
-                    <path d="m21 16-4 4-4-4" />
-                </svg>
-            </button>
+            />
             <SoundToggle size={size} />
         </div>
     );

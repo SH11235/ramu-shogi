@@ -133,8 +133,8 @@
     "engineReading.heading": "AI の読み",
     "engineReading.lastEvaluation": "{ply, plural, other {#手目}} <score>{evaluation}</score>",
     "engineReading.matchSummaryLabel": "この対局の AI の読み",
+    "engineReading.moveLabel": "{ply, plural, other {#手目}} {move}",
     "engineReading.moveReadingLabel": "{ply, plural, other {#手目}} {move} の読み",
-    "engineReading.noContinuationMessage": "この手は、続きの読み筋が届いていません。",
     "engineReading.nodesSuffix": "・{nodes}局面",
     "engineReading.openReadingLabel": "AI の読み 深さ {depth, number}{hasNodes, select, yes {・{nodes}局面} other {}}",
     "engineReading.principalVariationLabel": "読み筋",
@@ -142,6 +142,7 @@
     "engineReading.recordButton": "棋譜",
     "engineReading.revealAfterGameMessage": "評価値と読み筋は、終局後に棋譜の上に出します。",
     "engineReading.showRecordButton": "棋譜を表示（{count}）",
+    "engineReading.startPositionLabel": "開始局面",
     "evalGraph.expandButton": "評価値グラフを拡大表示",
     "evalGraph.expandHint": "クリックで拡大",
     "evalGraph.expandShortButton": "拡大表示",
@@ -756,5 +757,6 @@
     "pieceBox.moveStatus": "動かす先を押す",
     "pieceBox.promoteButton": "成る",
     "pieceBox.unpromoteButton": "成りを戻す",
-    "pieceBox.returnButton": "駒箱へ"
+    "pieceBox.returnButton": "駒箱へ",
+    "recordReview.loadError": "この対局の棋譜を読み込めませんでした。"
 }
