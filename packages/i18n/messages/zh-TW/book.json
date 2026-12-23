@@ -24,7 +24,7 @@
     "graph.hoveredMoveLabel": "滑鼠指向的棋步",
     "graph.editableMoveLabel": "已選棋步（在棋盤下棋即可新增棋步）",
     "graph.selectedMoveHint": "已選棋步",
-    "graph.boardMoveLabel": "棋盤上顯示的著法",
+    "graph.boardMoveLabel": "棋盤上顯示的棋步",
     "graph.expandBoardButton": "展開棋盤",
     "graph.collapseBoardButton": "收合棋盤",
     "graph.openPositionButton": "在棋盤開啟此局面",

@@ -62,7 +62,7 @@ describe("prepareStudyHashImport", () => {
             [doc.startSfen, ["3c3d", "7g7f", "5a5b", "5i5h"], undefined],
             [doc.startSfen, ["5a4b"], undefined],
         ]);
-        expect(summarizeStudyHashImport(doc)).toMatchObject({
+        expect(summarizeStudyHashImport(doc, "japanese")).toMatchObject({
             position: { turn: "gote", ply: 42, hands: { sente: { G: 1 }, gote: { S: 1 } } },
             // 最初の手で変化が分かれるので、盤には開始局面を出す
             shown: { moveCount: 0, move: null, lastMove: undefined, score: null },
@@ -78,7 +78,10 @@ describe("prepareStudyHashImport", () => {
         const deps = { replayMovesStrict: replay() };
         const line =
             "1 ７六歩(77)\n2 ３四歩(33)\n**評価値=+31\n3 ２二角成(88)\n4 同　銀(31)\n5 ４五角打";
-        const single = summarizeStudyHashImport(await prepareStudyHashImport(hashFor(line), deps));
+        const single = summarizeStudyHashImport(
+            await prepareStudyHashImport(hashFor(line), deps),
+            "japanese",
+        );
         expect(single).toMatchObject({
             shown: {
                 position: { turn: "gote", hands: { sente: {}, gote: { B: 1 } } },
@@ -92,6 +95,7 @@ describe("prepareStudyHashImport", () => {
         });
         const branched = summarizeStudyHashImport(
             await prepareStudyHashImport(hashFor(`${line}\n\n変化：3手\n3 ２六歩(27)`), deps),
+            "japanese",
         );
         expect(branched).toMatchObject({
             shown: {
@@ -107,6 +111,23 @@ describe("prepareStudyHashImport", () => {
         });
     });
 
+    it("手を、選ばれている表記で書く", async () => {
+        const doc = await prepareStudyHashImport(
+            hashFor(
+                "1 ７六歩(77)\n2 ３四歩(33)\n3 ２二角成(88)\n4 同　銀(31)\n\n変化：4手\n4 ４二玉(51)",
+            ),
+            { replayMovesStrict: replay() },
+        );
+        expect(summarizeStudyHashImport(doc, "japanese")).toMatchObject({
+            shown: { move: "☗2二角成" },
+            branchMoves: ["☖同　銀", "☖4二玉"],
+        });
+        expect(summarizeStudyHashImport(doc, "western")).toMatchObject({
+            shown: { move: "☗ Bx22+" },
+            branchMoves: ["☖ Sx22", "☖ K-42"],
+        });
+    });
+
     it("本譜にパスがあっても、その先まで盤を進める", async () => {
         const doc = await prepareStudyHashImport(hashFor("1 ７六歩(77)\n2 パス\n3 ２六歩(27)"), {
             replayMovesStrict: replay(),
@@ -114,7 +135,7 @@ describe("prepareStudyHashImport", () => {
         expect(doc.tree.nodes[doc.tree.nodes[doc.tree.rootId].children[0]].children).toHaveLength(
             1,
         );
-        expect(summarizeStudyHashImport(doc)).toMatchObject({
+        expect(summarizeStudyHashImport(doc, "japanese")).toMatchObject({
             shown: { moveCount: 3, move: "☗2六歩", lastMove: { from: "2g", to: "2f" } },
             moveCount: 3,
         });

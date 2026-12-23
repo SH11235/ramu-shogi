@@ -167,3 +167,20 @@ it("末端の手を、選ばれている表記で書く", () => {
     expect(labels("japanese")).toEqual(["☖8四歩(83)"]);
     expect(labels("western")).toEqual(["☖ P-84"]);
 });
+
+it("直前の手と同じマスへの手だけを「同」と書き、合流する手順でも書き分ける", () => {
+    const { doc } = createTestStudy();
+    const parentId = doc.tree.rootId;
+    const branched = applyStudyOps(doc, [
+        { type: "addMoves", parentId, moves: ["7g7f", "3c3d", "2g2f", "8c8d", "8h2b+", "3a2b"] },
+        { type: "addMoves", parentId, moves: ["7g7f", "3c3d", "8h2b+", "8c8d", "2g2f", "3a2b"] },
+    ]);
+    const { tree } = studyGraphFromKifuTree(buildStudyViewTree(branched, null).tree);
+    const ends = studyExits(
+        tree,
+        (index) => ({ id: tree.nodes[index].key, source: null, analysis: null }),
+        "japanese",
+    ).filter(({ ply }) => ply === 6);
+    expect(ends[0].id).toBe(ends[1].id);
+    expect(ends.map(({ label }) => label).sort()).toEqual(["☖2二銀(31)", "☖同　銀(31)"]);
+});
