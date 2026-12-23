@@ -30,7 +30,15 @@
     <title>ラム将棋 - ブラウザで AI と指せる無料の将棋アプリ</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- 画面の JS が届くまでの間に出す。createRoot の初回描画で置き換わる -->
+      <div class="min-h-dvh bg-background" aria-busy="true">
+        <div class="h-[41px] border-b border-border bg-wafuu-washi-warm"></div>
+        <div class="mx-auto max-w-3xl px-4 py-8">
+          <div class="h-6 w-6 animate-spin rounded-full border-2 border-solid border-wafuu-sumi-light border-r-transparent border-t-transparent motion-reduce:animate-pulse"></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -7,6 +7,7 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { visualizer } from "rollup-plugin-visualizer";
 import { defineConfig, loadEnv } from "vite";
 import { workspaceAliases } from "../../tooling/workspace-aliases.ts";
+import { routePreloadPlugin } from "./route-preload.ts";
 import { MATCH_SHARED_MODULES, SHOGI_BOARD_MODULES } from "./shogi-board-chunk.ts";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
@@ -281,6 +282,7 @@ export default defineConfig(({ command, mode }) => {
             tailwindcss(),
             react(),
             babel({ presets: [reactCompilerPreset()] }),
+            routePreloadPlugin(),
             ...(isAnalyze
                 ? [
                       visualizer({

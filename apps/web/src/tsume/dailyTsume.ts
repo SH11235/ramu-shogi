@@ -1,5 +1,6 @@
+import { reloadForStaleDeploy } from "../platform/stale-deploy-reload";
 import type { TsumeLength } from "./tsumeLengths";
-import { parseTsumeProblem, type TsumeProblem } from "./tsumePlay";
+import { mirrorTsumeProblem, parseTsumeProblem, type TsumeProblem } from "./tsumePlay";
 
 /** 最初の問題の日 (この日の番号が 0) */
 const FIRST_DAY = Date.UTC(2026, 11, 1);
@@ -9,9 +10,15 @@ const DAYS_PER_FILE = 30;
 
 type ProblemFile = readonly (readonly string[])[];
 
-const files = import.meta.glob<ProblemFile>("./problems/*.json", { import: "default" });
-const fileCount = Object.keys(files).length;
-export const TSUME_DAY_COUNT = fileCount * DAYS_PER_FILE;
+const files = import.meta.glob<string>("./problems/*.json", {
+    query: "?url",
+    import: "default",
+    eager: true,
+});
+/** 用意した問題の日数。使い切ったら左右を入れ替えて、もうひと回り出す */
+const PROBLEM_DAYS = Object.keys(files).length * DAYS_PER_FILE;
+/** 同じ問題に戻るまでの日数 */
+export const TSUME_DAY_COUNT = PROBLEM_DAYS * 2;
 
 /** 端末の暦の日付を、問題の番号 (FIRST_DAY からの日数) にする */
 export function tsumeDayOf(date: Date): number {
@@ -25,16 +32,25 @@ export function tsumeDate(day: number): Date {
     return new Date(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate());
 }
 
-/** `day` の問題を手数ごとに読む。用意した日数を過ぎたら最初の日の問題に戻る */
+async function loadProblemFile(index: number): Promise<ProblemFile> {
+    const response = await fetch(files[`./problems/${index}.json`]);
+    if (!response.ok) {
+        // デプロイで差し替わったファイルは、新しい版を読み直すと取れる
+        if (response.status === 404) reloadForStaleDeploy();
+        throw new Error(`HTTP ${response.status}`);
+    }
+    return response.json();
+}
+
+/** `day` の問題を手数ごとに読む */
 export async function loadTsumeDay(day: number): Promise<Record<TsumeLength, TsumeProblem>> {
-    const index = day % TSUME_DAY_COUNT;
-    const load = files[`./problems/${Math.floor(index / DAYS_PER_FILE)}.json`];
-    const set = (await load())[index % DAYS_PER_FILE];
-    return {
-        3: parseTsumeProblem(set[0]),
-        5: parseTsumeProblem(set[1]),
-        7: parseTsumeProblem(set[2]),
-    };
+    const index = day % PROBLEM_DAYS;
+    const mirrored = day % TSUME_DAY_COUNT >= PROBLEM_DAYS;
+    const file = await loadProblemFile(Math.floor(index / DAYS_PER_FILE));
+    const [three, five, seven] = file[index % DAYS_PER_FILE].map((text) =>
+        parseTsumeProblem(mirrored ? mirrorTsumeProblem(text) : text),
+    );
+    return { 3: three, 5: five, 7: seven };
 }
 
 /** URL に載せる日付 (`2026-12-23`) */

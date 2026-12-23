@@ -42,6 +42,7 @@ describe("renderPublicPageHtml", () => {
             `<h1 class="font-display text-3xl leading-tight text-wafuu-sumi">${meta.heading}</h1>`,
         );
         expect(html).toContain('<script type="module" src="/src/main.tsx"></script>');
+        expect(html).not.toContain("animate-spin");
     });
 
     it("ページの title・説明・正規 URL を入れる", () => {
@@ -88,7 +89,7 @@ describe("renderPublicPageHtml", () => {
 
     it("目印が欠けていれば null を返す", () => {
         expect(
-            renderPublicPageHtml(SHELL.replace('<div id="root"></div>', ""), metaFor("/"), ja),
+            renderPublicPageHtml(SHELL.replace('<div id="root">', "<div>"), metaFor("/"), ja),
         ).toBeNull();
         expect(
             renderPublicPageHtml(SHELL.replace(/<title>.*<\/title>/, ""), metaFor("/"), ja),

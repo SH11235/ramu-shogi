@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { isKingInCheck } from "@shogi/app-core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     loadTsumeDay,
     parseTsumeDateKey,
@@ -7,6 +10,7 @@ import {
     tsumeDateKey,
     tsumeDayOf,
 } from "./dailyTsume";
+import { solutionStates, startTsume } from "./tsumePlay";
 
 describe("日付と問題の番号", () => {
     it("端末の暦で日が変わると次の問題になる", () => {
@@ -29,8 +33,47 @@ describe("日付と問題の番号", () => {
             expect(parseTsumeDateKey(key, 5)).toBe(5);
         },
     );
+});
 
-    it("用意した日数を過ぎると最初の問題に戻る", async () => {
+describe("日ごとの問題", () => {
+    beforeEach(() => {
+        vi.stubGlobal("fetch", async (url: string) => {
+            const name = url.match(/problems\/\d+\.json/)?.[0];
+            return new Response(await readFile(path.join(import.meta.dirname, name ?? "")));
+        });
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    const boardOf = async (day: number) => startTsume((await loadTsumeDay(day))[3]).position.board;
+
+    it("用意した問題を出し切ると左右を入れ替えて出し、そのあと最初の問題に戻る", async () => {
+        const first = await boardOf(0);
+        const mirrored = await boardOf(TSUME_DAY_COUNT / 2);
+        const flip = (square: string) => `${10 - Number(square[0])}${square[1]}`;
+        expect(mirrored).toEqual(
+            Object.fromEntries(
+                Object.entries(first).map(([square, piece]) => [flip(square), piece]),
+            ),
+        );
+        expect(mirrored).not.toEqual(first);
         expect(await loadTsumeDay(TSUME_DAY_COUNT)).toEqual(await loadTsumeDay(0));
+    });
+
+    it("どのファイルの正解手順も、左右を入れ替えても、王手の連続で最後まで指せる", async () => {
+        for (let day = 0; day < TSUME_DAY_COUNT; day += 29) {
+            for (const problem of Object.values(await loadTsumeDay(day))) {
+                const states = solutionStates(problem);
+                states.forEach(({ position }, ply) => {
+                    if (ply % 2 === 1 && !isKingInCheck(position)) {
+                        throw new Error(`${tsumeDateKey(day)} ${problem.sfen} ${ply} 手目`);
+                    }
+                });
+            }
+        }
+    });
+
+    it("問題のファイルを取れなければ失敗にする", async () => {
+        vi.stubGlobal("fetch", async () => new Response(null, { status: 503 }));
+        await expect(loadTsumeDay(0)).rejects.toThrow("503");
     });
 });

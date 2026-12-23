@@ -68,7 +68,8 @@ const OG_LOCALES: Readonly<Record<Translator["locale"], string>> = {
 
 const HTML_LANG_RE = /<html lang="[^"]*">/;
 const TITLE_RE = /<title>[^<]*<\/title>/;
-const ROOT_RE = /<div id="root"><\/div>/;
+/** #root は body の最後の要素。中の読み込み中の表示ごと置き換える */
+const ROOT_RE = /<div id="root">[\s\S]*<\/div>(?=\s*(?:<script[^>]*><\/script>\s*)?<\/body>)/;
 const JSON_LD_RE = /\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/;
 
 function metaTagRe(attribute: "name" | "property", key: string): RegExp {
