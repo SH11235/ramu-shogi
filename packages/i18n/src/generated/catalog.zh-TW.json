@@ -2689,7 +2689,7 @@
     "privacy.policy.emailVerifiedItem": "電子郵件地址驗證狀態",
     "privacy.policy.excludedData": "不會傳送棋譜與局面內容、研究筆記正文，以及電子郵件地址、顯示名稱等帳號資訊。IP 位址與瀏覽器的詳細資訊不會保留於統計紀錄中。隨機編號不會與帳號建立關聯。",
     "privacy.policy.failureItem": "功能無法使用時的失敗類型（引擎準備、評估函數下載、棋譜讀取、研究筆記儲存、線上對局連線；不包含錯誤訊息或您輸入的內容）",
-    "privacy.policy.featureUsageItem": "所使用的功能類型（對局開始、終局、提示、分析、建立研究筆記等），以及對局對手、強度、結果、結束方式、手數與時間，還有研究筆記的建立方式（匯入棋譜、從平手開始、從對局建立等），以及詰將棋的手數、是否解開、走錯的次數與是否看過答案",
+    "privacy.policy.featureUsageItem": "所使用的功能類型（對局開始、終局、提示、分析、建立研究筆記等），以及對局對手、強度、結果、結束方式、手數與時間，還有研究筆記的建立方式（匯入棋譜、從平手開始、從對局建立等），以及詰將棋的手數、是今日題目還是往期題目、是否從走子開始、是否解開、走錯的次數與是否看過答案",
     "privacy.policy.google": "本服務使用 Google OAuth 進行驗證。關於 Google 的隱私權政策，請參閱 <googleLink>Google 隱私權政策</googleLink>。",
     "privacy.policy.googleHeading": "6. 使用 Google 服務",
     "privacy.policy.googleIdItem": "Google 使用者 ID（內部識別用）",

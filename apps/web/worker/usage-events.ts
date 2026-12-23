@@ -252,12 +252,12 @@ const EVENT_SPECS = {
         text: [{ key: "ai", valid: isAi, required: true, fallback: "other" }],
         numbers: [],
     },
-    /** 問題に初めて手を付けた。答えを先に見たときは `by` が answer */
+    /** その端末で問題に初めて手を付けた。答えを先に見たときは `by` が answer */
     tsume_start: {
         text: [...TSUME_FIELDS, { key: "by", valid: oneOf("move", "answer"), required: true }],
         numbers: [],
     },
-    /** 自分で詰ませた。`misses` はそれまでに詰まない手を指した回数 */
+    /** その端末で問題を初めて自分で詰ませた。`misses` と `answer` はページを開き直すと数え直す */
     tsume_solved: {
         text: [...TSUME_FIELDS, { key: "answer", valid: oneOf("seen", "unseen"), required: true }],
         numbers: [{ key: "misses", max: 10_000 }],

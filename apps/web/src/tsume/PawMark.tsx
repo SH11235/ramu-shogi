@@ -17,7 +17,7 @@ export function PawMark({
             viewBox="2 3 20 16"
             className={cn(
                 "h-3.5 w-4",
-                mark === "solved" ? "fill-wafuu-shu" : "fill-wafuu-sumi/45",
+                mark === "solved" ? "fill-wafuu-shu" : "fill-wafuu-sumi/60",
                 className,
             )}
         >

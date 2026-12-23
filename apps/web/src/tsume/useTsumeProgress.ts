@@ -31,10 +31,12 @@ export function useTsumeProgress() {
         return lengthsOn(tried, day).includes(length) ? "tried" : null;
     };
     const count = (saved: LengthsByDay | null, mark: TsumeMark) =>
-        Object.keys(saved ?? {}).reduce(
-            (sum, day) => sum + TSUME_LENGTHS.filter((n) => markOf(day, n) === mark).length,
-            0,
-        );
+        Object.keys(saved ?? {})
+            .filter((day) => /^(0|[1-9]\d*)$/.test(day))
+            .reduce(
+                (sum, day) => sum + TSUME_LENGTHS.filter((n) => markOf(day, n) === mark).length,
+                0,
+            );
     return {
         markOf,
         totals: { solved: count(solved, "solved"), tried: count(tried, "tried") },

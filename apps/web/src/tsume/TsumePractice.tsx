@@ -6,7 +6,7 @@ import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "
 import { usageClient } from "../platform/usage";
 import { loadTsumeDay } from "./dailyTsume";
 import { PawMark } from "./PawMark";
-import { TsumeBoard } from "./TsumeBoard";
+import { type TsumeAttempt, TsumeBoard } from "./TsumeBoard";
 import { TSUME_LENGTHS, type TsumeLength } from "./tsumeLengths";
 import type { TsumeProblem } from "./tsumePlay";
 import type { TsumeMark } from "./useTsumeProgress";
@@ -20,6 +20,15 @@ const lengthLabel = (count: TsumeLength, mark: TsumeMark | null): string => {
     if (mark === "solved") return t("tsume.solvedLength", { count });
     if (mark === "tried") return t("tsume.triedLength", { count });
     return t("tsume.length", { count });
+};
+
+/** ページを開いている間の、問題ごとの挑戦。トップと詰将棋の画面を行き来しても引き継ぐ */
+const attempts = new Map<string, TsumeAttempt>();
+const attemptOf = (day: number, length: TsumeLength): TsumeAttempt => {
+    const key = `${day}-${length}`;
+    const attempt = attempts.get(key) ?? { misses: 0, answerSeen: false };
+    attempts.set(key, attempt);
+    return attempt;
 };
 
 interface TsumePracticeProps {
@@ -97,12 +106,16 @@ export function TsumePractice({
                 <TsumeBoard
                     key={`${day}-${length}`}
                     problem={problem}
-                    onStart={(by) => {
+                    attempt={attemptOf(day, length)}
+                    onTry={(by) => {
+                        if (markOf(length)) return;
                         onMark(length, "tried");
                         usageClient.track("tsume_start", { ...usage, length: String(length), by });
                     }}
-                    onSolved={({ misses, answerSeen }) => {
+                    onSolved={() => {
+                        if (markOf(length) === "solved") return;
                         onMark(length, "solved");
+                        const { answerSeen, misses } = attemptOf(day, length);
                         usageClient.track("tsume_solved", {
                             ...usage,
                             length: String(length),

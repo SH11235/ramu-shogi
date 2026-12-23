@@ -38,7 +38,7 @@ interface Review {
 
 type Selection = { kind: "square"; square: Square } | { kind: "hand"; piece: PieceType };
 
-export interface TsumeResult {
+export interface TsumeAttempt {
     /** 詰まない手を指した回数 */
     misses: number;
     answerSeen: boolean;
@@ -46,10 +46,12 @@ export interface TsumeResult {
 
 interface TsumeBoardProps {
     problem: TsumeProblem;
-    /** 初めて駒を動かしたか、答えを見たとき。1 問につき 1 回だけ呼ぶ */
-    onStart: (by: "move" | "answer") => void;
-    /** 自分で詰ませたとき。解き直しでは呼ばない */
-    onSolved: (result: TsumeResult) => void;
+    /** 別の問題へ移って戻っても続きを数えられるよう、盤の外で持つ */
+    attempt: TsumeAttempt;
+    /** 駒を動かしたか、答えを見たとき */
+    onTry: (by: "move" | "answer") => void;
+    /** 自分で詰ませたとき (答えを見たときは呼ばない) */
+    onSolved: () => void;
     /** 次へ進むと押したボタンごと盤が作り直されるので、フォーカスの行き先を親に決めてもらう */
     onLeave: () => void;
     /** 詰んだあとに出す、次へ進む操作。答えを見て終えたときは控えめに出す */
@@ -64,7 +66,8 @@ const matchesSelection = (move: string, selection: Selection): boolean =>
 /** 1 問を盤の上で解く。問題を変えるときは key で作り直す */
 export function TsumeBoard({
     problem,
-    onStart,
+    attempt,
+    onTry,
     onSolved,
     onLeave,
     next,
@@ -76,7 +79,6 @@ export function TsumeBoard({
     /** 解き終えるか答えを見るまでは null */
     const [review, setReview] = useState<Review | null>(null);
     const changedAt = useRef(0);
-    const attempt = useRef({ started: false, solved: false, misses: 0, answerSeen: false });
     const boardRef = useRef<HTMLDivElement>(null);
     const solutionRef = useRef<HTMLButtonElement>(null);
     const { phase } = play;
@@ -126,26 +128,17 @@ export function TsumeBoard({
         setSelection(null);
         setPromotion(null);
     };
-    const start = (by: "move" | "answer") => {
-        if (attempt.current.started) return;
-        attempt.current.started = true;
-        onStart(by);
-    };
     const playMove = (move: string) => {
         const after = attack(problem, play, move);
-        start("move");
+        onTry("move");
         if (after.phase === "wrong" || after.phase === "escaped" || after.phase === "noCheck") {
-            attempt.current.misses++;
+            attempt.misses++;
         }
         clearSelection();
         setPlay(after);
         if (after.phase === "solved") {
             setReview({ ply: lastPly, playing: false, forward: true });
-            if (!attempt.current.solved) {
-                attempt.current.solved = true;
-                const { misses, answerSeen } = attempt.current;
-                onSolved({ misses, answerSeen });
-            }
+            onSolved();
         }
     };
     const isDoubleTap = () => performance.now() - changedAt.current < DOUBLE_TAP_MS;
@@ -162,8 +155,8 @@ export function TsumeBoard({
     const restart = (showAnswer: boolean) => {
         clearSelection();
         if (showAnswer) {
-            start("answer");
-            attempt.current.answerSeen = true;
+            onTry("answer");
+            attempt.answerSeen = true;
         }
         setReview(showAnswer ? { ply: 0, playing: true, forward: true } : null);
         setPlay(startTsume(problem));
@@ -294,7 +287,9 @@ export function TsumeBoard({
                     className="ml-auto min-w-0 text-balance pr-1 text-right text-sm font-semibold leading-tight text-wafuu-sumi"
                 >
                     {/* 詰みは盤の判子で見えるので、文字は読み上げだけに使う */}
-                    <span className={cn(solvedByUser && "sr-only")}>
+                    <span
+                        className={cn(solvedByUser ? "sr-only" : review && "max-[359px]:sr-only")}
+                    >
                         {review ? mated && t("match.result.mateLabel") : status}
                     </span>
                     <span className="sr-only">

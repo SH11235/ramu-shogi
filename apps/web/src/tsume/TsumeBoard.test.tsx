@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { TsumeBoard } from "./TsumeBoard";
+import { type TsumeAttempt, TsumeBoard } from "./TsumeBoard";
 import { parseTsumeProblem } from "./tsumePlay";
 
 const PROBLEM = parseTsumeProblem(
@@ -32,14 +32,17 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-const onStart = vi.fn();
+const onTry = vi.fn();
+let attempt: TsumeAttempt;
 function renderBoard() {
-    onStart.mockClear();
+    onTry.mockClear();
+    attempt = { misses: 0, answerSeen: false };
     const onSolved = vi.fn();
     render(
         <TsumeBoard
             problem={PROBLEM}
-            onStart={onStart}
+            attempt={attempt}
+            onTry={onTry}
             onSolved={onSolved}
             onLeave={() => {}}
             next={() => <button type="button">次</button>}
@@ -57,7 +60,7 @@ it("正解を指すと受け方が応じ、詰ませると次へ進める", () =
     click(square("2b"));
     click(button("成る"));
     expect(onSolved).toHaveBeenCalledOnce();
-    expect(onSolved).toHaveBeenCalledWith({ misses: 0, answerSeen: false });
+    expect(attempt).toEqual({ misses: 0, answerSeen: false });
     expect(status()).toContain("詰み");
     expect(button("次")).toBeTruthy();
 });
@@ -227,35 +230,17 @@ it("左キーで問題図まで戻ったことを読み上げる", () => {
     expect(status()).toBe("開始局面");
 });
 
-it("手を付けたことと、解くまでの間違いと答えを見たことを 1 回だけ伝える", () => {
-    const onSolved = renderBoard();
+it("手を付けたことと、間違えた回数と、答えを見たことを伝える", () => {
+    renderBoard();
     expect(screen.getByText("駒を動かして、玉を詰ませてください")).toBeTruthy();
     click(rook());
     click(square("1b"));
     expect(screen.queryByText("駒を動かして、玉を詰ませてください")).toBeNull();
+    expect(onTry).toHaveBeenCalledExactlyOnceWith("move");
     wait();
     click(button("1手戻す"));
     wait();
     click(button("答え"));
-    for (let i = 0; i < 4; i++) wait();
-    for (let i = 0; i < 2; i++) {
-        click(button("もう一度"));
-        wait();
-        click(rook());
-        click(square("2a"));
-        wait();
-        click(square("2a"));
-        click(square("2b"));
-        click(button("成る"));
-        wait();
-    }
-    expect(onStart).toHaveBeenCalledExactlyOnceWith("move");
-    expect(onSolved).toHaveBeenCalledExactlyOnceWith({ misses: 1, answerSeen: true });
-});
-
-it("手を付ける前に答えを見たら、そのことを伝える", () => {
-    renderBoard();
-    wait();
-    click(button("答え"));
-    expect(onStart).toHaveBeenCalledExactlyOnceWith("answer");
+    expect(onTry).toHaveBeenLastCalledWith("answer");
+    expect(attempt).toEqual({ misses: 1, answerSeen: true });
 });

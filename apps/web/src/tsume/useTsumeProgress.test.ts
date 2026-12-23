@@ -28,3 +28,9 @@ it("挑戦中の問題は、解くと解いた問題に変わり、解いた後�
     expect(result.current.markOf(4, 5)).toBe("solved");
     expect(result.current.totals).toEqual({ solved: 1, tried: 1 });
 });
+
+it("日の番号でないキーは合計に入れない", () => {
+    localStorage.setItem("shogi-tsume-solved", '{"22":[3],"022":[3],"-1":[7],"x":[5]}');
+    const { result } = renderHook(() => useTsumeProgress());
+    expect(result.current.totals).toEqual({ solved: 1, tried: 0 });
+});
