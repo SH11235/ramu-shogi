@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { type TsumeAttempt, TsumeBoard } from "./TsumeBoard";
+import { TsumeBoard } from "./TsumeBoard";
 import { parseTsumeProblem } from "./tsumePlay";
 
 const PROBLEM = parseTsumeProblem(
@@ -33,15 +33,15 @@ afterEach(() => {
 });
 
 const onTry = vi.fn();
-let attempt: TsumeAttempt;
+const onMiss = vi.fn();
 function renderBoard() {
     onTry.mockClear();
-    attempt = { misses: 0, answerSeen: false };
+    onMiss.mockClear();
     const onSolved = vi.fn();
     render(
         <TsumeBoard
             problem={PROBLEM}
-            attempt={attempt}
+            onMiss={onMiss}
             onTry={onTry}
             onSolved={onSolved}
             onLeave={() => {}}
@@ -60,7 +60,7 @@ it("正解を指すと受け方が応じ、詰ませると次へ進める", () =
     click(square("2b"));
     click(button("成る"));
     expect(onSolved).toHaveBeenCalledOnce();
-    expect(attempt).toEqual({ misses: 0, answerSeen: false });
+    expect(onMiss).not.toHaveBeenCalled();
     expect(status()).toContain("詰み");
     expect(button("次")).toBeTruthy();
 });
@@ -242,5 +242,5 @@ it("手を付けたことと、間違えた回数と、答えを見たことを�
     wait();
     click(button("答え"));
     expect(onTry).toHaveBeenLastCalledWith("answer");
-    expect(attempt).toEqual({ misses: 1, answerSeen: true });
+    expect(onMiss).toHaveBeenCalledOnce();
 });

@@ -6,7 +6,7 @@ import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "
 import { usageClient } from "../platform/usage";
 import { loadTsumeDay } from "./dailyTsume";
 import { PawMark } from "./PawMark";
-import { type TsumeAttempt, TsumeBoard } from "./TsumeBoard";
+import { TsumeBoard } from "./TsumeBoard";
 import { TSUME_LENGTHS, type TsumeLength } from "./tsumeLengths";
 import type { TsumeProblem } from "./tsumePlay";
 import type { TsumeMark } from "./useTsumeProgress";
@@ -21,6 +21,12 @@ const lengthLabel = (count: TsumeLength, mark: TsumeMark | null): string => {
     if (mark === "tried") return t("tsume.triedLength", { count });
     return t("tsume.length", { count });
 };
+
+interface TsumeAttempt {
+    /** 詰まない手を指した回数 */
+    misses: number;
+    answerSeen: boolean;
+}
 
 /** ページを開いている間の、問題ごとの挑戦。トップと詰将棋の画面を行き来しても引き継ぐ */
 const attempts = new Map<string, TsumeAttempt>();
@@ -106,8 +112,11 @@ export function TsumePractice({
                 <TsumeBoard
                     key={`${day}-${length}`}
                     problem={problem}
-                    attempt={attemptOf(day, length)}
+                    onMiss={() => {
+                        attemptOf(day, length).misses++;
+                    }}
                     onTry={(by) => {
+                        if (by === "answer") attemptOf(day, length).answerSeen = true;
                         if (markOf(length)) return;
                         onMark(length, "tried");
                         usageClient.track("tsume_start", { ...usage, length: String(length), by });

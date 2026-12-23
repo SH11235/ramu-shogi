@@ -38,18 +38,12 @@ interface Review {
 
 type Selection = { kind: "square"; square: Square } | { kind: "hand"; piece: PieceType };
 
-export interface TsumeAttempt {
-    /** 詰まない手を指した回数 */
-    misses: number;
-    answerSeen: boolean;
-}
-
 interface TsumeBoardProps {
     problem: TsumeProblem;
-    /** 別の問題へ移って戻っても続きを数えられるよう、盤の外で持つ */
-    attempt: TsumeAttempt;
     /** 駒を動かしたか、答えを見たとき */
     onTry: (by: "move" | "answer") => void;
+    /** 詰まない手を指したとき */
+    onMiss: () => void;
     /** 自分で詰ませたとき (答えを見たときは呼ばない) */
     onSolved: () => void;
     /** 次へ進むと押したボタンごと盤が作り直されるので、フォーカスの行き先を親に決めてもらう */
@@ -66,8 +60,8 @@ const matchesSelection = (move: string, selection: Selection): boolean =>
 /** 1 問を盤の上で解く。問題を変えるときは key で作り直す */
 export function TsumeBoard({
     problem,
-    attempt,
     onTry,
+    onMiss,
     onSolved,
     onLeave,
     next,
@@ -132,7 +126,7 @@ export function TsumeBoard({
         const after = attack(problem, play, move);
         onTry("move");
         if (after.phase === "wrong" || after.phase === "escaped" || after.phase === "noCheck") {
-            attempt.misses++;
+            onMiss();
         }
         clearSelection();
         setPlay(after);
@@ -154,10 +148,7 @@ export function TsumeBoard({
     };
     const restart = (showAnswer: boolean) => {
         clearSelection();
-        if (showAnswer) {
-            onTry("answer");
-            attempt.answerSeen = true;
-        }
+        if (showAnswer) onTry("answer");
         setReview(showAnswer ? { ply: 0, playing: true, forward: true } : null);
         setPlay(startTsume(problem));
     };
