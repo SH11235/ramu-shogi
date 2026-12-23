@@ -887,7 +887,7 @@ function StudyWorkspaceContent({
         shareDialog?.open === true ||
         isMobileMenuOpen ||
         isNewNoteOpen ||
-        bookOpen ||
+        (bookEnabled && bookOpen) ||
         diagramSource !== null;
     const advancesWalk = walk?.playing === true && !isBoardCovered;
     useEffect(() => {

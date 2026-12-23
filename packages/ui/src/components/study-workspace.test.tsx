@@ -1073,6 +1073,43 @@ describe("StudyWorkspaceView の読み筋", () => {
         }
     });
 
+    it("定跡の書き出しを読み込む間に別のタブで記録を切ると、止めていた再生を続ける", () => {
+        localStorage.setItem("shogi:studyBookRecording", "true");
+        vi.useFakeTimers();
+        try {
+            const { doc, ids } = createTestStudy();
+            const analyzed = applyStudyOps(doc, [
+                { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+                putScoreOp(ids[1], cp(30), { pv }),
+            ]);
+            render(
+                <Harness
+                    initialDoc={analyzed}
+                    initialNodeId={ids[1]}
+                    bookStore={{ readBookRecords: () => new Promise(() => {}) }}
+                />,
+            );
+            const next = () => act(() => vi.advanceTimersByTime(1000));
+            fireEvent.click(screen.getByRole("button", { name: "候補 1 の読み筋を盤で見る" }));
+            fireEvent.click(screen.getByRole("button", { name: "定跡用に書き出す" }));
+            next();
+            expect(walk()?.textContent).toContain("(1 / 3)");
+            act(() => {
+                localStorage.setItem("shogi:studyBookRecording", "false");
+                window.dispatchEvent(
+                    new StorageEvent("storage", {
+                        key: "shogi:studyBookRecording",
+                        newValue: "false",
+                    }),
+                );
+            });
+            next();
+            expect(walk()?.textContent).toContain("(2 / 3)");
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("棋譜の手を選ぶと、いまの局面を選び直しても読み筋を終える", () => {
         renderWalk();
         fireEvent.click(within(moveList()).getByRole("button", { name: /7六歩/ }));

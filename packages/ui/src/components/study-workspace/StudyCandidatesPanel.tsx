@@ -442,6 +442,8 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
     );
 }
 
+const PV_WALK_ACTION = { usageAction: "study.pv_walk" };
+
 function StudyPvAction({
     label,
     icon,
@@ -627,7 +629,7 @@ function CandidateRow({
             {(hasPv || hiddenPass) && (
                 <div className="flex shrink-0 items-center self-start">
                     <StudyPvAction
-                        data-usage-action={walking ? undefined : "study.pv_walk"}
+                        data-usage-action={walking ? undefined : PV_WALK_ACTION.usageAction}
                         label={
                             walking
                                 ? t(
@@ -1007,7 +1009,7 @@ export function StudyCandidatesPanel({
                                 walkingPv &&
                                 isSameStudyPv(walkingPv, { nodeId: node.id, pv: sourcePv })
                                     ? undefined
-                                    : "study.pv_walk"
+                                    : PV_WALK_ACTION.usageAction
                             }
                             label={t("study.candidates.viewImportedPvButton")}
                             onDisabledReason={onDisabledReason}
