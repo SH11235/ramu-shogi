@@ -212,7 +212,11 @@ export function StudyActionBar({
                         onClick={onOpenDiagram}
                     >
                         <ImageIcon />
-                        <span className="@max-[37.5rem]:hidden">
+                        <span
+                            className={
+                                onBookExport ? "@max-[48rem]:hidden" : "@max-[37.5rem]:hidden"
+                            }
+                        >
                             {t("study.diagram.openShortButton")}
                         </span>
                     </Button>

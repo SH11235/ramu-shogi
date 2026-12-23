@@ -1003,7 +1003,12 @@ export function StudyCandidatesPanel({
                     )}
                     {source.pv && source.pv.length > 0 && (
                         <StudyPvAction
-                            data-usage-action="study.pv_walk"
+                            data-usage-action={
+                                walkingPv &&
+                                isSameStudyPv(walkingPv, { nodeId: node.id, pv: sourcePv })
+                                    ? undefined
+                                    : "study.pv_walk"
+                            }
                             label={t("study.candidates.viewImportedPvButton")}
                             onDisabledReason={onDisabledReason}
                             hiddenPass={sourcePv.length === 0}

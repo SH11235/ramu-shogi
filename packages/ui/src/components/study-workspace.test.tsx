@@ -689,6 +689,24 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
         expect(screen.queryByRole("status", { name: "読み筋" })).toBeNull();
     });
 
+    it("答えの読み筋の再生ボタンから Esc で戻ると、読み筋を開いたボタンへフォーカスを戻す", async () => {
+        renderRetry();
+        fireEvent.click(screen.getByRole("button", { name: "答えを見る" }));
+        const opener = screen.getByRole("button", { name: "読み筋を見る" });
+        opener.focus();
+        fireEvent.click(opener);
+        // 開いたときのフォーカスの移動が済んでから、再生ボタンへ移る。
+        await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+        const play = document.querySelector<HTMLElement>("[data-study-pv-play]") as HTMLElement;
+        play.focus();
+        fireEvent.keyDown(play, { key: "Escape" });
+        await waitFor(() =>
+            expect(document.activeElement).toBe(
+                screen.getByRole("button", { name: "読み筋を見る" }),
+            ),
+        );
+    });
+
     it("スマートフォンで答えの読み筋の途中にタブを移ると、読み筋を終えて問題の局面に戻る", () => {
         const { happyDOM } = window as unknown as import("happy-dom").Window;
         const original = { width: window.innerWidth, height: window.innerHeight };
@@ -1006,6 +1024,50 @@ describe("StudyWorkspaceView の読み筋", () => {
             press("ArrowRight");
             next();
             expect(walk()?.textContent).toContain("(2 / 3)");
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("再生中に別の候補へ移ると、その 1 手目を最初から待つ。図を開いている間は進めない", () => {
+        vi.useFakeTimers();
+        try {
+            const { doc, ids } = createTestStudy();
+            const first = putScoreOp(ids[1], cp(30), { pv });
+            const analyzed = applyStudyOps(doc, [
+                { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+                {
+                    ...first,
+                    result: {
+                        ...first.result,
+                        candidates: [
+                            ...first.result.candidates,
+                            {
+                                ...first.result.candidates[0],
+                                rank: 2,
+                                pv: ["3c3d", "2g2f", "4c4d"],
+                            },
+                        ],
+                    },
+                },
+            ]);
+            render(
+                <Harness initialDoc={analyzed} initialNodeId={ids[1]} onSaveImageFile={vi.fn()} />,
+            );
+            const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+            fireEvent.click(screen.getByRole("button", { name: "候補 1 の読み筋を盤で見る" }));
+            wait(800);
+            fireEvent.click(screen.getByRole("button", { name: "候補 2 の読み筋を盤で見る" }));
+            wait(800);
+            expect(walk()?.textContent).toMatch(/\(1 \/ 3\).*3四歩/);
+            wait(200);
+            expect(walk()?.textContent).toContain("(2 / 3)");
+
+            fireEvent.click(screen.getByRole("button", { name: "局面図を画像にする" }));
+            wait(3000);
+            expect(document.querySelector("[data-study-pv-walk]")?.textContent).toContain(
+                "(2 / 3)",
+            );
         } finally {
             vi.useRealTimers();
         }

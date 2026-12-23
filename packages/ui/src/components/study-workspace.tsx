@@ -887,22 +887,20 @@ function StudyWorkspaceContent({
         shareDialog?.open === true ||
         isMobileMenuOpen ||
         isNewNoteOpen ||
+        bookOpen ||
         diagramSource !== null;
-    const walkIndex = walk?.index;
     const advancesWalk = walk?.playing === true && !isBoardCovered;
     useEffect(() => {
         if (!advancesWalk) return;
         const timer = setTimeout(
             () =>
                 setPvSession((session) =>
-                    session && session.index === walkIndex
-                        ? advanceStudyPvSession(session)
-                        : session,
+                    session && session === pvSession ? advanceStudyPvSession(session) : session,
                 ),
             PV_PLAY_INTERVAL_MS,
         );
         return () => clearTimeout(timer);
-    }, [advancesWalk, walkIndex]);
+    }, [advancesWalk, pvSession]);
     useKifuKeyboardNavigation({
         ...steps,
         // 確認ダイアログが開いている間は、そちらのキー操作を優先する。
@@ -972,7 +970,9 @@ function StudyWorkspaceContent({
     const endWalk = (): void => {
         const active = document.activeElement;
         const losesFocus =
-            !active || active === document.body || active.closest("[data-study-pv-walk]") !== null;
+            !active ||
+            active === document.body ||
+            active.closest("[data-study-pv-walk], [data-study-pv-play]") !== null;
         const opener = walkOpenerRef.current;
         walkOpenerRef.current = null;
         setPvSession(null);
@@ -2087,7 +2087,7 @@ function StudyWorkspaceContent({
                         ? t("study.diagram.senteTurnLabel")
                         : t("study.diagram.goteTurnLabel"),
                 position: shown.position,
-                lastMove: lastMoveOf(shown.lastUsi) ?? null,
+                lastMove: (displaySettings.highlightLastMove && lastMoveOf(shown.lastUsi)) || null,
                 flip: flipBoard,
                 labels: getBoardLabels(flipBoard, moveNotation),
                 pattern: boardPattern,
