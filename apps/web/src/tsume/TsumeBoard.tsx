@@ -40,6 +40,10 @@ type Selection = { kind: "square"; square: Square } | { kind: "hand"; piece: Pie
 
 interface TsumeBoardProps {
     problem: TsumeProblem;
+    /** 駒を動かしたか、答えを見たとき */
+    onTry: (by: "move" | "answer") => void;
+    /** 詰まない手を指したとき */
+    onMiss: () => void;
     /** 自分で詰ませたとき (答えを見たときは呼ばない) */
     onSolved: () => void;
     /** 次へ進むと押したボタンごと盤が作り直されるので、フォーカスの行き先を親に決めてもらう */
@@ -54,7 +58,14 @@ const matchesSelection = (move: string, selection: Selection): boolean =>
         : move.startsWith(selection.square);
 
 /** 1 問を盤の上で解く。問題を変えるときは key で作り直す */
-export function TsumeBoard({ problem, onSolved, onLeave, next }: TsumeBoardProps): ReactElement {
+export function TsumeBoard({
+    problem,
+    onTry,
+    onMiss,
+    onSolved,
+    onLeave,
+    next,
+}: TsumeBoardProps): ReactElement {
     const [play, setPlay] = useState(() => startTsume(problem));
     const [selection, setSelection] = useState<Selection | null>(null);
     const [promotion, setPromotion] = useState<{ from: Square; to: Square } | null>(null);
@@ -113,6 +124,10 @@ export function TsumeBoard({ problem, onSolved, onLeave, next }: TsumeBoardProps
     };
     const playMove = (move: string) => {
         const after = attack(problem, play, move);
+        onTry("move");
+        if (after.phase === "wrong" || after.phase === "escaped" || after.phase === "noCheck") {
+            onMiss();
+        }
         clearSelection();
         setPlay(after);
         if (after.phase === "solved") {
@@ -133,6 +148,7 @@ export function TsumeBoard({ problem, onSolved, onLeave, next }: TsumeBoardProps
     };
     const restart = (showAnswer: boolean) => {
         clearSelection();
+        if (showAnswer) onTry("answer");
         setReview(showAnswer ? { ply: 0, playing: true, forward: true } : null);
         setPlay(startTsume(problem));
     };
@@ -262,7 +278,9 @@ export function TsumeBoard({ problem, onSolved, onLeave, next }: TsumeBoardProps
                     className="ml-auto min-w-0 text-balance pr-1 text-right text-sm font-semibold leading-tight text-wafuu-sumi"
                 >
                     {/* 詰みは盤の判子で見えるので、文字は読み上げだけに使う */}
-                    <span className={cn(solvedByUser && "sr-only")}>
+                    <span
+                        className={cn(solvedByUser ? "sr-only" : review && "max-[359px]:sr-only")}
+                    >
                         {review ? mated && t("match.result.mateLabel") : status}
                     </span>
                     <span className="sr-only">
@@ -314,6 +332,11 @@ export function TsumeBoard({ problem, onSolved, onLeave, next }: TsumeBoardProps
             </div>
             {/* 手順を出す前から場所を取り、解く前後で下の並びを動かさない */}
             <div className="@container h-9">
+                {!review && phase === "attack" && play.ply === 0 && (
+                    <p className="flex h-full items-center text-sm text-wafuu-sumi-light">
+                        {t("tsume.hint")}
+                    </p>
+                )}
                 {review && (
                     <TsumeSteps
                         problem={problem}

@@ -138,6 +138,7 @@ export function PlayResultCard({
                     {t("match.result.reopenButton")}
                 </Button>
                 <Button
+                    data-usage-action="play.rematch"
                     type="button"
                     className={cn("flex-1 font-semibold", rowButton, PLAY_PRIMARY_BUTTON)}
                     onClick={play.rematch}
@@ -171,6 +172,7 @@ export function PlayResultCard({
             {/* 主の操作は終局のダイアログと同じ「もう一局」。並び・言葉もダイアログと揃える。 */}
             <div className={cn("flex gap-2", compact ? "flex-row" : "flex-col")}>
                 <Button
+                    data-usage-action="play.rematch"
                     type="button"
                     size={compact ? "default" : "lg"}
                     className={cn(

@@ -13,7 +13,11 @@
     "boardLabel": "詰将棋の盤",
     "previousMonth": "前の月",
     "nextMonth": "次の月",
-    "dayLabel": "{date}、{count, plural, other {#問}}解いた",
+    "dayLabel": "{date}、{count, plural, other {#問}}解いた{tried, plural, =0 {} other {、#問挑戦中}}",
     "previousDay": "前の日の問題",
-    "loadFailed": "問題を読み込めませんでした"
+    "loadFailed": "問題を読み込めませんでした",
+    "hint": "駒を動かして、玉を詰ませてください",
+    "triedLength": "{count}手詰（挑戦中）",
+    "solvedTotal": "解いた {count, plural, other {#問}}",
+    "triedTotal": "挑戦中 {count, plural, other {#問}}"
 }

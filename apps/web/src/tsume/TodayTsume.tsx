@@ -12,7 +12,7 @@ import { useTsumeToday } from "./useTsumeToday";
 /** トップに置く、今日の詰将棋 */
 export function TodayTsume({ className }: { className?: string }): ReactElement {
     const day = useTsumeToday();
-    const { isSolved, firstUnsolved, markSolved } = useTsumeProgress();
+    const { markOf, firstUnsolved, mark } = useTsumeProgress();
     const [chosen, setChosen] = useState(() => ({ day, length: firstUnsolved(day) }));
     if (chosen.day !== day) setChosen({ day, length: firstUnsolved(day) });
     const setLength = (length: TsumeLength) => setChosen({ day, length });
@@ -41,8 +41,9 @@ export function TodayTsume({ className }: { className?: string }): ReactElement 
                 day={day}
                 length={chosen.length}
                 onLengthChange={setLength}
-                isSolved={(n) => isSolved(day, n)}
-                onSolved={(n) => markSolved(day, n)}
+                usage={{ place: "home", day: "today" }}
+                markOf={(n) => markOf(day, n)}
+                onMark={(n, reached) => mark(day, n, reached)}
                 finished={(variant) => (
                     <Button asChild size="sm" variant={variant}>
                         <Link to="/tsume">{t("tsume.archive")}</Link>

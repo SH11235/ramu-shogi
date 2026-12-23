@@ -32,11 +32,17 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
+const onTry = vi.fn();
+const onMiss = vi.fn();
 function renderBoard() {
+    onTry.mockClear();
+    onMiss.mockClear();
     const onSolved = vi.fn();
     render(
         <TsumeBoard
             problem={PROBLEM}
+            onMiss={onMiss}
+            onTry={onTry}
             onSolved={onSolved}
             onLeave={() => {}}
             next={() => <button type="button">次</button>}
@@ -54,6 +60,7 @@ it("正解を指すと受け方が応じ、詰ませると次へ進める", () =
     click(square("2b"));
     click(button("成る"));
     expect(onSolved).toHaveBeenCalledOnce();
+    expect(onMiss).not.toHaveBeenCalled();
     expect(status()).toContain("詰み");
     expect(button("次")).toBeTruthy();
 });
@@ -221,4 +228,19 @@ it("左キーで問題図まで戻ったことを読み上げる", () => {
     expect(status()).not.toContain("開始局面");
     for (let i = 0; i < 3; i++) pressKey("ArrowLeft");
     expect(status()).toBe("開始局面");
+});
+
+it("手を付けたことと、間違えた回数と、答えを見たことを伝える", () => {
+    renderBoard();
+    expect(screen.getByText("駒を動かして、玉を詰ませてください")).toBeTruthy();
+    click(rook());
+    click(square("1b"));
+    expect(screen.queryByText("駒を動かして、玉を詰ませてください")).toBeNull();
+    expect(onTry).toHaveBeenCalledExactlyOnceWith("move");
+    wait();
+    click(button("1手戻す"));
+    wait();
+    click(button("答え"));
+    expect(onTry).toHaveBeenLastCalledWith("answer");
+    expect(onMiss).toHaveBeenCalledOnce();
 });

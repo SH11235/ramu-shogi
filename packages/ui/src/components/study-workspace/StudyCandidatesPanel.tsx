@@ -443,6 +443,7 @@ function StudyPvAction({
     onDisabledReason,
     onClick,
     coversRow = false,
+    "data-usage-action": usageAction,
 }: {
     label: string;
     icon?: ReactElement;
@@ -451,11 +452,13 @@ function StudyPvAction({
     onClick: () => void;
     /** 押せる範囲を、`relative` を付けた行の全体に広げる。 */
     coversRow?: boolean;
+    "data-usage-action": string;
 }): ReactElement {
     const reasonId = useId();
     const description = hiddenPass ? reasonId : undefined;
     const button = icon ? (
         <StudyIconButton
+            data-usage-action={usageAction}
             label={label}
             disabled={hiddenPass}
             aria-describedby={description}
@@ -467,6 +470,7 @@ function StudyPvAction({
         </StudyIconButton>
     ) : (
         <button
+            data-usage-action={usageAction}
             type="button"
             disabled={hiddenPass}
             aria-describedby={description}
@@ -619,6 +623,7 @@ function CandidateRow({
             {(hasPv || hiddenPass) && (
                 <div className="flex shrink-0 items-center self-start">
                     <StudyPvAction
+                        data-usage-action="study.pv_walk"
                         label={t("study.candidates.previewCandidateButton", {
                             stage: inProgress ? "live" : "recorded",
                             rank: candidate.rank,
@@ -631,6 +636,7 @@ function CandidateRow({
                     />
                     {onAddPvAsVariation && (
                         <StudyPvAction
+                            data-usage-action="study.pv_add_variation"
                             label={t("study.candidates.addCandidateButton", {
                                 stage: inProgress ? "live" : "recorded",
                                 rank: candidate.rank,
@@ -985,6 +991,7 @@ export function StudyCandidatesPanel({
                     )}
                     {source.pv && source.pv.length > 0 && (
                         <StudyPvAction
+                            data-usage-action="study.pv_walk"
                             label={t("study.candidates.viewImportedPvButton")}
                             onDisabledReason={onDisabledReason}
                             hiddenPass={sourcePv.length === 0}
