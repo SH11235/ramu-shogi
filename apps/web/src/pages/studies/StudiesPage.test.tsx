@@ -100,6 +100,27 @@ describe("StudiesPage", () => {
         });
     });
 
+    it.each([
+        ["未ログイン", AUTH_SIGNED_OUT],
+        ["ログイン中", authSignedIn("user-1")],
+    ])("ログイン状態の確認中に貼り付けた棋譜を、%sと分かっても消さない", async (_label, known) => {
+        auth = { ...AUTH_SIGNED_OUT, session: null, isLoadingSession: true };
+        const api = createOfflineApi();
+        const listLocal = vi.spyOn(currentSync, "listLocal");
+        const view = render(<StudiesPage api={api} />);
+        const input = await screen.findByRole("textbox", { name: "棋譜のテキスト" });
+        fireEvent.change(input, { target: { value: CSA } });
+
+        auth = known;
+        view.rerender(<StudiesPage api={api} />);
+
+        await waitFor(() => expect(listLocal).toHaveBeenCalledTimes(2));
+        await waitFor(() =>
+            expect(screen.getByRole("textbox", { name: "棋譜のテキスト" })).toBe(input),
+        );
+        expect((input as HTMLTextAreaElement).value).toBe(CSA);
+    });
+
     it("取り込み欄を開き直しても、選んだファイルの取り込み中はそのボタンに進捗を出す", async () => {
         await currentSync.createStudy(createTestDoc(LOCAL_ID, "ブラウザのノート"));
         render(<StudiesPage api={createOfflineApi()} />);

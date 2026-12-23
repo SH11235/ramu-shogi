@@ -223,9 +223,12 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
 
     useEffect(() => {
         let cancelled = false;
-        if (ownerKeyRef.current !== ownerKey) {
+        const previousOwnerKey = ownerKeyRef.current;
+        if (previousOwnerKey !== ownerKey) {
             ownerKeyRef.current = ownerKey;
-            setLocal(null);
+            // 確認中に出しているのはこのブラウザの匿名のノートだけなので、確認が済んでも読み直すまで残す。
+            // 読み込み中に戻すと取り込み欄が作り直され、貼り付けた棋譜が消える。
+            if (previousOwnerKey !== "unknown") setLocal(null);
             remoteOwnerIdRef.current = null;
             setRemote([]);
             setNextCursor(null);
