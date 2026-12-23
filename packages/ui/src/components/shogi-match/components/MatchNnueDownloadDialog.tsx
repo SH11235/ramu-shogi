@@ -107,14 +107,6 @@ export function MatchNnueDownloadDialog({
     const [lastShown, setLastShown] = useState(view);
     if (open && (Object.keys(view) as (keyof typeof view)[]).some((k) => view[k] !== lastShown[k]))
         setLastShown(view);
-    // 確認の間は中身の高さに詰め、一度ダウンロードを始めたら閉じるまで高さを決めておく。
-    const [started, setStarted] = useState(false);
-    const [wasOpen, setWasOpen] = useState(open);
-    const active = open && (state.busy || Boolean(state.error));
-    if (wasOpen !== open) {
-        setWasOpen(open);
-        if (open) setStarted(active);
-    } else if (active && !started) setStarted(true);
     const { presets, requested, ready, busy, progress, completedBytes, error } = open
         ? view
         : lastShown;
@@ -144,12 +136,18 @@ export function MatchNnueDownloadDialog({
     const primaryRef = useRef<HTMLButtonElement>(null);
     const stopRef = useRef<HTMLButtonElement>(null);
     const bodyRef = useRef<HTMLDivElement>(null);
-    // 本文がスクロールする大きさ（文字を大きくした端末）でも、進み具合と失敗の知らせは末尾を、確認は
-    // 見出しを見える位置に出す。
+    const statusRef = useRef<HTMLDivElement>(null);
+    // 本文がスクロールする大きさ（文字を大きくした端末）でも、進み具合と失敗の知らせが見える位置に出す。
     useEffect(() => {
         const body = bodyRef.current;
-        if (!open || !body) return;
-        body.scrollTop = busy || error ? body.scrollHeight : 0;
+        const status = statusRef.current;
+        if (!open || !body || !status) return;
+        body.scrollTop = 0;
+        if (busy || error)
+            body.scrollTop = Math.max(
+                0,
+                status.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom,
+            );
     }, [open, busy, error]);
     const wasBusy = useRef(busy);
     useEffect(() => {
@@ -176,15 +174,10 @@ export function MatchNnueDownloadDialog({
                 }}
             >
                 <div className="flex min-h-0 flex-1 flex-col gap-5">
-                    {/* 始めたあとの本文は高さを決めたスクロール領域に入れ、状態で中身の高さが変わっても（文字を大きくして
-                        失敗の文が折り返しても）ダイアログの高さとボタンの位置が変わらないようにする。 */}
                     <div
                         ref={bodyRef}
                         data-testid="nnue-download-body"
-                        className={cn(
-                            "flex min-h-0 shrink flex-col gap-5 overflow-y-auto px-1",
-                            started && "h-72 sm:h-60",
-                        )}
+                        className="flex min-h-0 shrink flex-col gap-5 overflow-y-auto px-1"
                     >
                         <DialogHeader>
                             {/* 見出しと説明は、求めた AI すべての名前・大きさの文言の高さも確保する
@@ -202,16 +195,54 @@ export function MatchNnueDownloadDialog({
                                     }}
                                 />
                             </DialogTitle>
-                            <DialogDescription className="pt-2">
-                                <StableText
-                                    shown={stage === "ready" ? "ready" : "confirm"}
-                                    options={{
-                                        confirm: description(total),
-                                        requested: description(requestedTotal),
-                                        ready: t(text.ready),
-                                    }}
-                                />
-                            </DialogDescription>
+                            {/* 進み具合と失敗の知らせは説明と同じ場所に重ねる。説明は見えない間も高さを残すので、
+                                始めてもダイアログの高さとボタンの位置が変わらない。 */}
+                            <div className="grid min-h-12 pt-2">
+                                <DialogDescription
+                                    className={cn(
+                                        "col-start-1 row-start-1",
+                                        (busy || error) && "invisible",
+                                    )}
+                                >
+                                    <StableText
+                                        shown={stage === "ready" ? "ready" : "confirm"}
+                                        options={{
+                                            confirm: description(total),
+                                            requested: description(requestedTotal),
+                                            ready: t(text.ready),
+                                        }}
+                                    />
+                                </DialogDescription>
+                                <div
+                                    ref={statusRef}
+                                    className="col-start-1 row-start-1 text-sm"
+                                    aria-live="polite"
+                                >
+                                    {busy ? (
+                                        <div className="flex flex-col gap-2 pt-1 text-left text-wafuu-sumi-light">
+                                            <progress
+                                                aria-label={t("match.nnueDownload.progressLabel")}
+                                                value={loaded}
+                                                max={total || 1}
+                                                className="h-2 w-full accent-wafuu-shu"
+                                            />
+                                            <p className="tabular-nums">
+                                                {progress?.phase === "validating"
+                                                    ? t("match.nnueDownload.checkingMessage")
+                                                    : saving
+                                                      ? t("match.nnueDownload.savingMessage")
+                                                      : `${percent}% · ${formatFileSize(loaded)} / ${formatFileSize(total)}`}
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        error && (
+                                            <p role="alert" className="text-destructive">
+                                                {error}
+                                            </p>
+                                        )
+                                    )}
+                                </div>
+                            </div>
                         </DialogHeader>
                         {/* 明細は求めた AI の並びのまま出し、保存した AI は「保存済み」にする（行が消えない）。 */}
                         {requested.length > 1 && (
@@ -232,39 +263,6 @@ export function MatchNnueDownloadDialog({
                                 ))}
                             </ul>
                         )}
-                        {/* 進み具合と失敗の知らせは同じ枠で入れ替える。確認の間は空なので、上の隙間も詰める。 */}
-                        <div className="flex flex-col gap-2 empty:-mt-5" aria-live="polite">
-                            {busy ? (
-                                <>
-                                    <progress
-                                        aria-label={t("match.nnueDownload.progressLabel")}
-                                        value={loaded}
-                                        max={total || 1}
-                                        className="h-2 w-full accent-wafuu-shu"
-                                    />
-                                    <p className="text-sm text-wafuu-sumi-light">
-                                        {percent}% · {formatFileSize(loaded)} /{" "}
-                                        {formatFileSize(total)}
-                                    </p>
-                                    {progress?.phase === "validating" && (
-                                        <p className="text-sm text-wafuu-sumi-light">
-                                            {t("match.nnueDownload.checkingMessage")}
-                                        </p>
-                                    )}
-                                    {saving && (
-                                        <p className="text-sm text-wafuu-sumi-light">
-                                            {t("match.nnueDownload.savingMessage")}
-                                        </p>
-                                    )}
-                                </>
-                            ) : (
-                                error && (
-                                    <p role="alert" className="text-sm text-destructive">
-                                        {error}
-                                    </p>
-                                )
-                            )}
-                        </div>
                     </div>
                     {/* ボタンはどの状態でも同じ 2 つの枠に置き、どの文言でも同じ幅にする
                         （狭い幅で段の数が、横並びで位置が変わらないように）。 */}
