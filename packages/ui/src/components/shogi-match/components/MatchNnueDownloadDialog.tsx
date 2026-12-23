@@ -215,7 +215,7 @@ export function MatchNnueDownloadDialog({
                                 </DialogDescription>
                                 <div
                                     ref={statusRef}
-                                    className="col-start-1 row-start-1 text-sm"
+                                    className="col-start-1 row-start-1 self-start text-sm"
                                     aria-live="polite"
                                 >
                                     {busy ? (
