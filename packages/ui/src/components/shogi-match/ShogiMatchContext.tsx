@@ -19,6 +19,11 @@ export type PlayPhase = "setup" | "editing" | "playing" | "paused" | "finished";
 /** 対局画面（`screen="play"`）のレイアウトが使う状態と操作。 */
 export interface PlayScreenConfig {
     phase: PlayPhase;
+    /**
+     * 「もう一局」を押してから、次の対局が動き出すまでの間か。この間の `phase` は "playing" で、盤を
+     * 残したまま初形に戻す（設定の画面を挟まない）。
+     */
+    preparingRematch: boolean;
     /** 対局の AI がいま考えている探索の途中経過（考えていなければ null） */
     liveSearch: { side: Player; event: EngineInfoEvent } | null;
     /** 平手の開始局面以外（編集した局面・引き継いだ局面）から始めるか */

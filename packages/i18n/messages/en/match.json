@@ -514,6 +514,7 @@
     "playerBar.lightweightAiLabel": "Simple AI",
     "playerBar.passRightsLabel": "{remaining, plural, one {# pass left} other {# passes left}}",
     "playerBar.perMoveTime": "{seconds, plural, one {#s/move} other {#s/move}}",
+    "playerBar.preparingStatus": "Preparing…",
     "playerBar.remainingSeconds": "{seconds, plural, one {#s left} other {#s left}}",
     "playerBar.remainingTime": "{time} left",
     "playerBar.skillLevelLabel": "Level {level, number}",

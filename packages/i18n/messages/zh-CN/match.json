@@ -514,6 +514,7 @@
     "playerBar.lightweightAiLabel": "简易AI",
     "playerBar.passRightsLabel": "剩余跳过{remaining, plural, other {#}}",
     "playerBar.perMoveTime": "每手{seconds, plural, other {#秒}}",
+    "playerBar.preparingStatus": "准备中…",
     "playerBar.remainingSeconds": "剩余 {seconds, plural, other {#秒}}",
     "playerBar.remainingTime": "剩余 {time}",
     "playerBar.skillLevelLabel": "等级 {level, number}",

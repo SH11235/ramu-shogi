@@ -19,7 +19,9 @@ import { BottomSheet } from "../components/BottomSheet";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useNavigation } from "../contexts/NavigationContext";
 import { useCurrentPositionAiHints } from "../hooks/useCurrentPositionAiHints";
+import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import { hintPositionKey } from "../hooks/usePlayHintSearch";
+import type { MoveDisplayNotation } from "../moveDisplayNotation";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import {
     convertPvToDisplay,
@@ -142,10 +144,14 @@ function HintSearchStatus({ moves, className }: { moves: AiHintMove[]; className
 }
 
 /** 読み筋のうち、候補の手のあとを「△3四歩 ▲2六歩 …」と書く。 */
-function describePv(move: AiHintMove, position: PositionState): string {
+function describePv(
+    move: AiHintMove,
+    position: PositionState,
+    notation: MoveDisplayNotation,
+): string {
     const pv = move.pv ?? [];
     if (pv.length < 2) return "";
-    const rest = convertPvToDisplay(pv, position).slice(1, 1 + PV_SHOWN_MOVES);
+    const rest = convertPvToDisplay(pv, position, notation).slice(1, 1 + PV_SHOWN_MOVES);
     const more = pv.length > 1 + PV_SHOWN_MOVES ? " …" : "";
     return rest.map((item) => item.displayText).join(" ") + more;
 }
@@ -190,10 +196,11 @@ export function HintCandidateItems({
     position: PositionState;
     onPreview?: (move: AiHintMove) => void;
 }): ReactElement {
+    const notation = useMoveDisplayNotation();
     return (
         <ol className="flex flex-col gap-1" aria-live="polite">
             {moves.map((move, index) => {
-                const pvText = describePv(move, position);
+                const pvText = describePv(move, position, notation);
                 return (
                     <li key={move.usi}>
                         <button
@@ -206,10 +213,21 @@ export function HintCandidateItems({
                             )}
                         >
                             <span className="flex w-full items-baseline gap-2">
-                                <span className="w-14 shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light">
-                                    {index === 0
-                                        ? t("match.hint.recommendedLabel")
-                                        : t("match.hint.candidateRankLabel", { rank: index + 1 })}
+                                <span className="grid shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light *:col-start-1 *:row-start-1">
+                                    {/* 訳した長さによらず、どの行も指し手の頭をそろえる。 */}
+                                    <span aria-hidden className="invisible">
+                                        {t("match.hint.recommendedLabel")}
+                                    </span>
+                                    <span aria-hidden className="invisible">
+                                        {t("match.hint.candidateRankLabel", { rank: 2 })}
+                                    </span>
+                                    <span>
+                                        {index === 0
+                                            ? t("match.hint.recommendedLabel")
+                                            : t("match.hint.candidateRankLabel", {
+                                                  rank: index + 1,
+                                              })}
+                                    </span>
                                 </span>
                                 <span
                                     className={cn(
@@ -222,7 +240,7 @@ export function HintCandidateItems({
                                 <HintEvaluation move={move} viewer={position.turn} />
                             </span>
                             {pvText && (
-                                <span className="truncate pl-16 text-xs text-wafuu-sumi-light">
+                                <span className="w-full truncate text-xs text-wafuu-sumi-light">
                                     {pvText}
                                 </span>
                             )}
@@ -337,7 +355,7 @@ export function PlayHintCard({ compact = false, className }: PlayHintCardProps):
     const idleText =
         gameMode === "paused"
             ? t("match.hint.unavailableWhilePausedMessage")
-            : isMyTurn
+            : isMyTurn || play?.preparingRematch
               ? ""
               : t("match.hint.availableOnYourTurnMessage");
 

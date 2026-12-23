@@ -2054,6 +2054,7 @@ export interface MessageArgs {
     "match.playerBar.lightweightAiLabel": undefined;
     "match.playerBar.passRightsLabel": { "remaining": number };
     "match.playerBar.perMoveTime": { "seconds": number };
+    "match.playerBar.preparingStatus": undefined;
     "match.playerBar.remainingSeconds": { "seconds": number };
     "match.playerBar.remainingTime": { "time": string | number };
     "match.playerBar.skillLevelLabel": { "level": number };

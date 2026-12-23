@@ -1,6 +1,82 @@
 import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import { pvMoveText, StatsText } from "./PlayEngineReading";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PlayPhase } from "../ShogiMatchContext";
+import { PlayBarReading, PlayKifuReading, pvMoveText, StatsText } from "./PlayEngineReading";
+
+let phase: PlayPhase = "finished";
+let currentPly = 0;
+
+vi.mock("../ShogiMatchContext", () => ({ useShogiMatchConfig: () => ({ play: { phase } }) }));
+vi.mock("../contexts/MatchStateContext", () => ({
+    useMatchState: () => ({
+        sides: { sente: { role: "human" }, gote: { role: "engine" } },
+        displaySettings: { showKifuEval: true },
+    }),
+}));
+vi.mock("../contexts/NavigationContext", () => ({
+    useNavigation: () => ({
+        kifMoves: [
+            { ply: 1, displayText: "☗7六歩(77)", usiMove: "7g7f" },
+            {
+                ply: 2,
+                displayText: "☖3四歩(33)",
+                usiMove: "3c3d",
+                engineSearch: { depth: 12, scoreCp: 45 },
+            },
+            { ply: 3, displayText: "☗2六歩(27)", usiMove: "2g2f" },
+        ],
+        navigationState: { currentPly },
+        positionHistory: [],
+    }),
+}));
+
+describe("PlayKifuReading", () => {
+    beforeEach(() => {
+        phase = "finished";
+    });
+    const textAt = (ply: number) => {
+        currentPly = ply;
+        const { container, unmount } = render(<PlayKifuReading />);
+        const text = container.textContent ?? "";
+        unmount();
+        return text;
+    };
+
+    it("終局後は、人が指した手に前の AI の手の値を出さない", () => {
+        expect(textAt(2)).toContain("+45");
+        expect(textAt(3)).toContain("3手目 ☗2六歩");
+        expect(textAt(3)).toContain("—");
+        expect(textAt(3)).not.toContain("45");
+        expect(textAt(0)).toContain("開始局面");
+        expect(textAt(0)).not.toContain("45");
+    });
+
+    it("対局中は、AI が指した直前の手の値を残す", () => {
+        phase = "playing";
+        expect(textAt(3)).toContain("+45");
+    });
+});
+
+describe("PlayBarReading", () => {
+    const shownAt = (ply: number) => {
+        currentPly = ply;
+        const { container, unmount } = render(<PlayBarReading owner="gote" />);
+        const shown = container.textContent?.includes("12") ?? false;
+        unmount();
+        return shown;
+    };
+
+    it("終局後は、AI が指した手の局面でだけ読みを開ける", () => {
+        phase = "finished";
+        expect(shownAt(2)).toBe(true);
+        expect(shownAt(3)).toBe(false);
+    });
+
+    it("対局中は、AI の直前の手の読みを開ける", () => {
+        phase = "playing";
+        expect(shownAt(3)).toBe(true);
+    });
+});
 
 describe("pvMoveText", () => {
     it("drops the origin square", () => {

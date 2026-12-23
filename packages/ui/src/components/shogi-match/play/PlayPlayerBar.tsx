@@ -52,7 +52,7 @@ function usePlayerTimeTextOnly(owner: Player): string {
     const fixedSearch = isAI ? formatSearchLimit(engineSearchLimits[owner]) : null;
     if (fixedSearch) return fixedSearch;
     if (!rule.enabled) return t("match.matchConditions.unlimitedTimeLabel");
-    if (phase !== "playing" && phase !== "paused") {
+    if ((phase !== "playing" && phase !== "paused") || play?.preparingRematch) {
         // 対局の前後は、残り時間でなく決まり（持ち時間・秒読み）を出す。
         return describeTimeRule(rule, { perMove: isAI });
     }
@@ -120,6 +120,26 @@ function usePassRightsText(owner: Player): string | null {
     return t("match.playerBar.passRightsLabel", { remaining });
 }
 
+/** 「もう一局」の準備中と知らせる側。相手（人と AI の対局なら、盤の向きによらず AI）。準備中でなければ null。 */
+function usePreparingOwner(): Player | null {
+    const { play } = useShogiMatchConfig();
+    const { getHandInfo, sides } = useMatchState();
+    if (!play?.preparingRematch) return null;
+    const engines = (["sente", "gote"] as const).filter((side) => sides[side].role === "engine");
+    return engines.length === 1 ? engines[0] : getHandInfo("top").owner;
+}
+
+function PreparingStatus(): ReactElement {
+    return (
+        <span
+            role="status"
+            className="shrink-0 whitespace-nowrap text-xs font-normal text-wafuu-sumi-light"
+        >
+            {t("match.playerBar.preparingStatus")}
+        </span>
+    );
+}
+
 interface PlayPlayerBarProps {
     /** 盤の上か下か（盤の向きに合わせて、どちらの対局者かが決まる） */
     position: "top" | "bottom";
@@ -162,8 +182,10 @@ export function PlayPlayerBar({
     const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
     const isTurn = phase === "playing" && isMatchRunning && board.turn === owner;
     const sideLabel = owner === "sente" ? t("common.senteLabel") : t("common.goteLabel");
+    const preparing = usePreparingOwner() === owner;
     const showReading =
         isAI &&
+        !play?.preparingRematch &&
         displaySettings.showEngineReading &&
         (phase === "playing" || phase === "paused" || phase === "finished");
 
@@ -184,22 +206,26 @@ export function PlayPlayerBar({
                     <span className="min-w-0 truncate text-sm font-semibold text-wafuu-sumi">
                         {bothHumans ? sideLabel : (play?.playerNames[owner] ?? sideLabel)}
                     </span>
-                    {!bothHumans && (
-                        // 盤の横の操作で帯が狭くなるので、画面全体でなく帯の幅で先後と強さを省く。
-                        // パス権も書く対局では、名前と時間に幅を残す。
-                        <span
-                            className={cn(
-                                "hidden shrink-0 text-xs text-wafuu-sumi-light",
-                                passText
-                                    ? "@[28rem]/player-bar:inline"
-                                    : showReading
-                                      ? "@[22rem]/player-bar:inline"
-                                      : "@[17.5rem]/player-bar:inline",
-                            )}
-                        >
-                            {sideLabel}
-                            {levelText ? ` ・ ${levelText}` : ""}
-                        </span>
+                    {preparing ? (
+                        <PreparingStatus />
+                    ) : (
+                        !bothHumans && (
+                            // 盤の横の操作で帯が狭くなるので、画面全体でなく帯の幅で先後と強さを省く。
+                            // パス権も書く対局では、名前と時間に幅を残す。
+                            <span
+                                className={cn(
+                                    "hidden shrink-0 text-xs text-wafuu-sumi-light",
+                                    passText
+                                        ? "@[28rem]/player-bar:inline"
+                                        : showReading
+                                          ? "@[22rem]/player-bar:inline"
+                                          : "@[17.5rem]/player-bar:inline",
+                                )}
+                            >
+                                {sideLabel}
+                                {levelText ? ` ・ ${levelText}` : ""}
+                            </span>
+                        )
                     )}
                     {showReading && (
                         <span className="ml-auto flex min-w-0 justify-end has-[button]:min-w-9">
@@ -239,7 +265,8 @@ function useMyStatusParts() {
     const showTime = timeSettings[owner].enabled;
     // 盤を反転して AI が盤の下に来たときも、その AI の読みは出す。
     const showReading = sides[owner].role === "engine" && displaySettings.showEngineReading;
-    return { owner, passText, showTime, showReading };
+    const preparing = usePreparingOwner() === owner;
+    return { owner, passText, showTime, showReading, preparing };
 }
 
 /**
@@ -250,10 +277,10 @@ export function useHasMyStatus(withPlayer: boolean): boolean {
 }
 
 function hasMyStatus(
-    { passText, showTime, showReading }: ReturnType<typeof useMyStatusParts>,
+    { passText, showTime, showReading, preparing }: ReturnType<typeof useMyStatusParts>,
     withPlayer: boolean,
 ): boolean {
-    return withPlayer || showTime || Boolean(passText) || showReading;
+    return withPlayer || showTime || Boolean(passText) || showReading || preparing;
 }
 
 /**
@@ -271,7 +298,7 @@ export function PlayMyStatus({
     const { play } = useShogiMatchConfig();
     const { sides } = useMatchState();
     const parts = useMyStatusParts();
-    const { owner, passText, showTime, showReading } = parts;
+    const { owner, passText, showTime, showReading, preparing } = parts;
     const { text: timeText, urgent } = usePlayerTime(owner);
     if (!hasMyStatus(parts, withPlayer)) return null;
     const sideLabel = owner === "sente" ? t("common.senteLabel") : t("common.goteLabel");
@@ -293,6 +320,7 @@ export function PlayMyStatus({
                     {(passText || showTime) && <span aria-hidden>・</span>}
                 </>
             )}
+            {preparing && <PreparingStatus />}
             {passText}
             {passText && showTime ? " ・ " : ""}
             {showTime && <PlayTimeText text={timeText} urgent={urgent} />}

@@ -162,7 +162,9 @@ export function usePlayScreen({
         });
     };
     const [pendingOpenStudy, setPendingOpenStudy] = useState(false);
-    const [pendingRematch, setPendingRematch] = useState(false);
+    // 「もう一局」の進み具合: 盤を戻している → 戻し終えた → 対局を始めている。
+    const [rematch, setRematch] = useState<"resetting" | "ready" | "starting" | null>(null);
+    const pendingRematch = rematch === "resetting" || rematch === "ready";
     // 終局後・一時停止から設定の画面へ戻している最中か（戻し終えるまで、対局を始めさせない）。
     const [isPlayResetting, setIsPlayResetting] = useState(false);
     // 戻している最中のうち、利用者が開始局面を選び直したもの（開始ボタンに「読み込んでいます」と出す）。
@@ -322,16 +324,21 @@ export function usePlayScreen({
         void startPlayMatch();
     });
     useEffect(() => {
-        if (!pendingRematch || isPlayResetting) return;
-        setPendingRematch(false);
+        if (rematch !== "ready" || isPlayResetting) return;
         // 設定の画面へ戻せなかった（開始局面の取得に失敗した）ときは、始めない。
         if (playPhase !== "setup" || moves.length !== (playStartRef.current?.moves.length ?? 0)) {
+            setRematch(null);
             return;
         }
+        setRematch("starting");
         // 「もう一局」も新しい対局の始まりとして控える（startMatch を通らないため）
         setPendingPlayStartCapture(true);
         startRematch();
-    }, [pendingRematch, isPlayResetting, playPhase, moves.length]);
+    }, [rematch, isPlayResetting, playPhase, moves.length]);
+    // 始まったら対局の画面を続け、始められなかった・取り消したら設定の画面へ戻す。
+    useEffect(() => {
+        if (rematch === "starting" && (isMatchRunning || !isPlayStarting)) setRematch(null);
+    }, [rematch, isMatchRunning, isPlayStarting]);
     // 指しかけの対局を読み込む。設定と棋譜が行き渡ってから、残り時間を戻して一時停止からの再開と同じ道を通す。
     const [pendingResume, setPendingResume] = useState<PlayRecord | null>(null);
     const resumeSaved = async () => {
@@ -408,7 +415,8 @@ export function usePlayScreen({
     }, [pendingPlayStartCapture, isPlayStarting, isMatchRunning]);
     return isPlayScreen
         ? {
-              phase: playPhase,
+              phase: rematch ? "playing" : playPhase,
+              preparingRematch: rematch !== null && !isMatchRunning,
               liveSearch,
               isCustomStart: !isHirateStartPosition || (playPhase === "setup" && moves.length > 0),
               busy: !positionReady || isPlayResetting || pendingRematch || isPlayStarting,
@@ -490,7 +498,15 @@ export function usePlayScreen({
               resumable: recording.resumable,
               resumeSaved: () => void resumeSaved(),
               rematch: () => {
-                  void resetForNewGame().then(() => setPendingRematch(true));
+                  if (isPlayResetting) return;
+                  setRematch("resetting");
+                  void resetForNewGame().then(
+                      () => setRematch("ready"),
+                      (error: unknown) => {
+                          setRematch(null);
+                          throw error;
+                      },
+                  );
               },
               openStudy:
                   onOpenAsStudy === undefined || isMatchRunning || !treeFitsStudy
