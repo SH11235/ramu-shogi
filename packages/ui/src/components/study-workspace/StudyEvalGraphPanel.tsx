@@ -258,56 +258,43 @@ function DesktopGraphHeader({
     showRun?: boolean;
 }): ReactElement {
     const comparing = selected.length > 1;
-    // 件数や解析の操作の幅で段数が変わらないよう、2 段にする条件を先に決め、件数が無いときも場所を取る。
-    const twoRows = !comparing && graph.hasSourceGraph;
+    // 件数・解析の操作・比べる AI の数で段数が変わらないよう、2 段にする条件を先に決め、載せるものが無い段も場所を取る。
+    const twoRows = graph.hasSourceGraph;
     return (
         <div className="@container">
             <div
                 className={cn(
                     "grid items-center gap-x-2 gap-y-1 @min-[26rem]:gap-x-3",
                     "@max-[26rem]:grid-rows-[1.75rem_1.75rem]",
-                    comparing
-                        ? "grid-cols-[minmax(0,1fr)_auto] @max-[26rem]:grid-cols-1 @max-[26rem]:justify-items-end"
-                        : twoRows
-                          ? "grid-cols-[minmax(0,1fr)_auto] grid-rows-[1.75rem_1.75rem]"
-                          : "min-h-7 grid-cols-[minmax(0,1fr)_auto_auto] @max-[26rem]:grid-cols-[minmax(0,1fr)_auto]",
+                    twoRows ? "grid-rows-[1.75rem_1.75rem]" : "min-h-7",
+                    twoRows || comparing
+                        ? "grid-cols-[minmax(0,1fr)_auto]"
+                        : "grid-cols-[minmax(0,1fr)_auto_auto] @max-[26rem]:grid-cols-[minmax(0,1fr)_auto]",
                 )}
             >
                 <div
                     className={cn(
                         "flex min-w-0 items-center gap-x-3",
-                        comparing && "@max-[26rem]:justify-self-stretch",
-                        !comparing && !showRun && "@max-[26rem]:col-span-2",
+                        (comparing || !showRun) && "@max-[26rem]:col-span-2",
                     )}
                 >
                     <h2 className="sr-only">{t("study.evalGraph.heading")}</h2>
                     {selected.length > 1 ? (
-                        <>
-                            {selected.map((ai) => (
+                        selected.map((ai) => (
+                            <span key={ai.key} className="flex min-w-0 items-center gap-1 text-xs">
                                 <span
-                                    key={ai.key}
-                                    className="flex min-w-0 items-center gap-1 text-xs"
-                                >
-                                    <span
-                                        aria-hidden="true"
-                                        className={cn(
-                                            "w-4 shrink-0 border-t-2 border-current",
-                                            ai.badgeClass,
-                                        )}
-                                    />
-                                    <StudyAiBadge ai={ai} />
-                                    <span title={ai.name} className="max-w-28 truncate">
-                                        {ai.name}
-                                    </span>
+                                    aria-hidden="true"
+                                    className={cn(
+                                        "w-4 shrink-0 border-t-2 border-current",
+                                        ai.badgeClass,
+                                    )}
+                                />
+                                <StudyAiBadge ai={ai} />
+                                <span title={ai.name} className="max-w-28 truncate">
+                                    {ai.name}
                                 </span>
-                            ))}
-                            {graph.secondaryHistory && (
-                                <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-xs">
-                                    <span className="w-4 border-t border-dashed border-wafuu-sumi-light" />
-                                    {t("study.evalGraph.importedLabel")}
-                                </span>
-                            )}
-                        </>
+                            </span>
+                        ))
                     ) : graph.secondaryHistory ? (
                         // 押した側を主の線（手番で色分けした実線）にし、もう一方は破線で重ねる。
                         // ボタンの線の見本が、そのまま凡例になる。
@@ -361,6 +348,26 @@ function DesktopGraphHeader({
                         </span>
                     )}
                 </div>
+                {comparing && (
+                    <div
+                        className={cn(
+                            "flex min-w-0 items-center gap-1 whitespace-nowrap text-xs",
+                            twoRows
+                                ? "@min-[26rem]:order-last @min-[26rem]:col-span-2"
+                                : "@min-[26rem]:hidden",
+                        )}
+                    >
+                        {graph.secondaryHistory && (
+                            <>
+                                <span
+                                    aria-hidden="true"
+                                    className="w-4 border-t border-dashed border-wafuu-sumi-light"
+                                />
+                                {t("study.evalGraph.importedLabel")}
+                            </>
+                        )}
+                    </div>
+                )}
                 {counts && (
                     <div
                         className={cn(

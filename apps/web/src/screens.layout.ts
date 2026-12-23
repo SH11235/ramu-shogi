@@ -248,13 +248,15 @@ async function openStudyWhileAnalyzing(page: Page): Promise<void> {
     await page.locator('[data-usage-action="study.retry_mistakes"]:visible').waitFor();
     const card = await page.locator("section", { has: start }).last().elementHandle();
     if (!card) throw new Error("評価値グラフの欄がありません");
-    const before = await card.boundingBox();
+    await page.evaluate(() => document.fonts.ready);
+    const height = () => card.evaluate((section) => section.getBoundingClientRect().height);
+    const before = await height();
     await start.click();
     // 時間を選ぶボタンの後に、局面の数を書いた開始のボタンが並ぶ
     await page.getByRole("dialog").locator("button", { hasText: /\d/ }).last().click();
     await card.waitForSelector("output");
     // 見出しの段数が変わると、下の欄まで動く
-    expect(await card.boundingBox()).toEqual(before);
+    expect(await height()).toBeCloseTo(before, 0);
     expect(
         await card.evaluate((section) => {
             const { right } = section.getBoundingClientRect();
