@@ -1,5 +1,5 @@
 import type { EngineSearchLimit } from "@shogi/app-controller";
-import type { Piece, PieceType, Player, Square } from "@shogi/app-core";
+import type { PieceType, Player, Square } from "@shogi/app-core";
 import type { SoundVoice } from "../../hooks/useShogiSound";
 
 // Re-export types from app-controller for convenience
@@ -25,7 +25,6 @@ export type PromotionDecision = "none" | "optional" | "forced";
 export type PromotionSelection = {
     from: Square;
     to: Square;
-    piece: Piece; // 駒情報を追加（UI表示・検証用）
 };
 
 /**

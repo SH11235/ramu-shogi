@@ -1988,6 +1988,7 @@
     "match.pieceBox.title": "Piece box",
     "match.pieceBox.tsumeOption": "Tsume",
     "match.pieceBox.twoKingsOption": "Two kings",
+    "match.pieceBox.undoButton": "Undo",
     "match.pieceBox.unpromoteButton": "Unpromote",
     "match.pieceDrop.captureKingError": "No king capture",
     "match.pieceDrop.handToHandError": "Cannot move from hand to hand",

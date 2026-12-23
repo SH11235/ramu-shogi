@@ -137,6 +137,30 @@ it.each([
     expect(document.activeElement).toBe(square(view.container, "5d"));
 });
 
+it("成り選択を開くと「成る」にフォーカスし、押しっぱなしの Enter では決めない", () => {
+    const choose = vi.fn();
+    const view = render(<ShogiBoard grid={grid} promotionSquare="5d" onPromotionChoice={choose} />);
+    const promote = view.getByRole("button", { name: "成る" });
+    expect(document.activeElement).toBe(promote);
+    fireEvent.keyDown(promote, { key: "Enter", repeat: true });
+    expect(choose).not.toHaveBeenCalled();
+
+    const outer = vi.fn();
+    document.addEventListener("keydown", outer);
+    fireEvent.keyDown(promote, { key: "ArrowRight" });
+    const decline = view.getByRole("button", { name: "成らない" });
+    expect(document.activeElement).toBe(decline);
+    fireEvent.keyDown(decline, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(promote);
+    fireEvent.keyDown(promote, { key: "End" });
+    document.removeEventListener("keydown", outer);
+    expect(outer).not.toHaveBeenCalled();
+
+    fireEvent.click(decline);
+    expect(choose).toHaveBeenCalledExactlyOnceWith(false);
+    expect(document.activeElement).toBe(square(view.container, "5d"));
+});
+
 it("対局盤の移動先で Escape を押すと成り選択中だけ元のマスで取り消す", () => {
     const select = vi.fn();
     const board = (promotionSquare: string | null) => (

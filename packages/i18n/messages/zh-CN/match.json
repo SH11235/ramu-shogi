@@ -749,6 +749,7 @@
     "pieceBox.tsumeOption": "诘将棋",
     "pieceBox.twoKingsOption": "双玉",
     "pieceBox.title": "棋盒",
+    "pieceBox.undoButton": "撤销",
     "pieceBox.arrangementLabel": "起始摆法",
     "pieceBox.ownerLabel": "要放置的棋子一方",
     "pieceBox.pieceLabel": "{side}{piece}，剩余{count, plural, other {#枚}}",

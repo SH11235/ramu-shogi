@@ -132,7 +132,7 @@ export function usePlayScreen({
     importSfen,
     recorder,
     onOpenAsStudy,
-}: UsePlayScreenOptions): Omit<PlayScreenConfig, "pieceBox"> | null {
+}: UsePlayScreenOptions): Omit<PlayScreenConfig, "pieceBox" | "undoEdit"> | null {
     const [hintCount, setHintCount] = useState(0);
     // 閉じたあとに開き直した結果（判子は終局の知らせなので、開き直しでは押し直さない）。
     const [reopenedResult, setReopenedResult] = useState<GameResult | null>(null);
@@ -501,12 +501,17 @@ export function usePlayScreen({
                   if (isPlayResetting) return;
                   setRematch("resetting");
                   void resetForNewGame().then(
-                      () => setRematch("ready"),
+                      () => setRematch((stage) => (stage === "resetting" ? "ready" : stage)),
                       (error: unknown) => {
                           setRematch(null);
                           throw error;
                       },
                   );
+              },
+              cancelRematch: () => {
+                  setRematch(null);
+                  // 始める準備をしていれば打ち切って盤を戻す。盤を戻している最中なら、そのまま設定で終わる。
+                  void resetForNewGame();
               },
               openStudy:
                   onOpenAsStudy === undefined || isMatchRunning || !treeFitsStudy

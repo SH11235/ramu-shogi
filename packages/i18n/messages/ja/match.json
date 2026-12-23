@@ -749,6 +749,7 @@
     "pieceBox.tsumeOption": "詰将棋",
     "pieceBox.twoKingsOption": "双玉",
     "pieceBox.title": "駒箱",
+    "pieceBox.undoButton": "元に戻す",
     "pieceBox.arrangementLabel": "並べ始めの形",
     "pieceBox.ownerLabel": "置く駒の側",
     "pieceBox.pieceLabel": "{side}の{piece}、残り{count, plural, other {#枚}}",

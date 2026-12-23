@@ -36,10 +36,6 @@ vi.mock("../contexts/MatchStateContext", () => {
         }),
     };
 });
-vi.mock("./PlayPromotionPicker", () => ({
-    PlayPromotionPicker: () => null,
-    useIsChoosingPromotion: () => false,
-}));
 
 vi.mock("../components/PlayerIcon", () => ({ PlayerIcon: () => null }));
 

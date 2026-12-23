@@ -31,6 +31,15 @@ export function FlipBoardIcon({ className }: { className?: string }): ReactEleme
     );
 }
 
+export function UndoIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <path d="M9 14 4 9l5-5" />
+            <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+        </LineIcon>
+    );
+}
+
 export function CopyIcon({ className }: { className?: string }): ReactElement {
     return (
         <LineIcon className={className}>

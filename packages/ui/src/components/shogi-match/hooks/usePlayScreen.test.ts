@@ -268,6 +268,36 @@ describe("usePlayScreen の「もう一局」", () => {
         expect(phaseOf(hook)).toEqual(["setup", false]);
     });
 
+    it("盤を戻している間にやめたら、始めずに設定の画面で止まる", async () => {
+        const { hook, reset, options } = renderPlayScreen(finished);
+        act(() => hook.result.current?.rematch());
+        await act(async () => hook.rerender({ ...options, playPhase: "setup" }));
+        act(() => hook.result.current?.cancelRematch());
+        expect(phaseOf(hook)).toEqual(["setup", false]);
+        await act(async () => reset.resolve());
+        expect(options.resumeAutoPlay).not.toHaveBeenCalled();
+        expect(hook.result.current?.busy).toBe(false);
+    });
+
+    it("AI の準備中にやめたら、始める試みを打ち切って設定の画面へ戻す", async () => {
+        const start = deferred();
+        const { hook, reset, options } = renderPlayScreen({
+            ...finished,
+            resumeAutoPlay: vi.fn(() => start.promise),
+            cancelPendingStart: vi
+                .fn(async () => start.resolve())
+                .mockImplementationOnce(async () => {}),
+        });
+        act(() => hook.result.current?.rematch());
+        await act(async () => hook.rerender({ ...options, playPhase: "setup" }));
+        await act(async () => reset.resolve());
+        expect(phaseOf(hook)).toEqual(["playing", true]);
+        await act(async () => hook.result.current?.cancelRematch());
+        expect(options.cancelPendingStart).toHaveBeenCalledTimes(2);
+        expect(phaseOf(hook)).toEqual(["setup", false]);
+        expect(hook.result.current?.busy).toBe(false);
+    });
+
     it("開始局面へ戻せなかったら、始めずに設定の画面へ戻す", async () => {
         const { hook, reset, options } = renderPlayScreen(finished);
         act(() => hook.result.current?.rematch());

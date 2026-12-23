@@ -30,7 +30,7 @@ import { useShogiMatchConfig } from "../ShogiMatchContext";
 import type { Message } from "../types";
 import { matchStartProblem } from "../utils/boardUtils";
 import { PlayLastMoveText, useShownLastMove } from "./PlayLastMove";
-import { PieceBoxButton, PieceBoxStatus } from "./PlayPieceBox";
+import { PieceBoxButton, PieceBoxStatus, UndoEditButton } from "./PlayPieceBox";
 import { PLAY_HEADING, PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON } from "./playStyles";
 
 const MESSAGE_STYLES: Record<Message["type"], string> = {
@@ -340,21 +340,31 @@ export function PlayMatchActions({
                     {t("match.playControls.pauseButton")}
                 </Button>
             )}
-            {!bothEngines && (
-                <ConfirmButton
-                    label={t("match.playControls.resignButton")}
-                    title={t("match.playControls.resignTitle")}
-                    description={t("match.playControls.resignDescription")}
-                    actionLabel={t("match.playControls.resignConfirmButton")}
-                    onConfirm={handleResign}
-                    disabled={play.preparingRematch}
-                    className={cn(
-                        itemClass,
-                        compact
-                            ? "ml-2 border-destructive/40 text-destructive hover:text-destructive"
-                            : "ml-auto",
-                    )}
-                />
+            {play.preparingRematch ? (
+                <Button
+                    type="button"
+                    variant="outline"
+                    className={cn(PLAY_OUTLINE_BUTTON, itemClass, compact ? "ml-2" : "ml-auto")}
+                    onClick={play.cancelRematch}
+                >
+                    {t("common.cancelButton")}
+                </Button>
+            ) : (
+                !bothEngines && (
+                    <ConfirmButton
+                        label={t("match.playControls.resignButton")}
+                        title={t("match.playControls.resignTitle")}
+                        description={t("match.playControls.resignDescription")}
+                        actionLabel={t("match.playControls.resignConfirmButton")}
+                        onConfirm={handleResign}
+                        className={cn(
+                            itemClass,
+                            compact
+                                ? "ml-2 border-destructive/40 text-destructive hover:text-destructive"
+                                : "ml-auto",
+                        )}
+                    />
+                )
             )}
         </div>
     );
@@ -411,8 +421,8 @@ export function PlayPositionEditorPanel({
     const openStudy = play?.openStudy ?? null;
     const studyIsPrimary = problem?.studyable === true && openStudy !== null;
     const primaryClass = cn(
-        "h-auto min-h-12 flex-1 py-1 text-base font-semibold",
-        !playable && "flex-col gap-0.5 whitespace-normal px-3 leading-tight",
+        "h-auto min-h-12 flex-1 px-2 py-1 text-base font-semibold",
+        !playable && "flex-col gap-0.5 whitespace-normal leading-tight",
         PLAY_PRIMARY_BUTTON,
     );
     const primaryButton = (
@@ -519,8 +529,9 @@ export function PlayPositionEditorPanel({
                     {/* 知らせ（置けない駒の警告など）を欄の外に置くと、留めた欄の下に隠れる。 */}
                     <PlayMessage />
                     <PieceBoxStatus>{firstMover}</PieceBoxStatus>
-                    <div className="flex flex-wrap gap-2">
-                        <PieceBoxButton side="top" className="h-12 px-3 text-base" />
+                    <div className="flex flex-wrap gap-1.5">
+                        <PieceBoxButton side="top" className="h-12 px-2 text-base" />
+                        <UndoEditButton className="h-12 w-12" />
                         {primaryButton}
                     </div>
                 </section>
@@ -545,7 +556,10 @@ export function PlayPositionEditorPanel({
                         {t("match.playControls.editPositionButton")}
                     </h1>
                 )}
-                <PieceBoxButton className="ml-auto" />
+                <div className="ml-auto flex gap-2">
+                    <UndoEditButton />
+                    <PieceBoxButton />
+                </div>
             </div>
             <PieceBoxStatus>
                 <p className="text-sm leading-relaxed text-wafuu-sumi-light">

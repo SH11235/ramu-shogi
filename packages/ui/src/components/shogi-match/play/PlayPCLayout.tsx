@@ -77,6 +77,7 @@ export function PlayPCLayout({
         hideEmptyHandPieces,
         getHandInfo,
         handleSquareSelect,
+        handlePromotionChoice,
         handleHandSelect,
         handleHandPiecePointerDown,
         handlePiecePointerDown,
@@ -124,6 +125,7 @@ export function PlayPCLayout({
                             onSquareSelect={(sq, shiftKey) => {
                                 void handleSquareSelect(sq, shiftKey);
                             }}
+                            onPromotionChoice={handlePromotionChoice}
                             onHandSelect={handleHandSelect}
                             onPiecePointerDown={handlePiecePointerDown}
                             onPieceTogglePromote={handlePieceTogglePromote}
