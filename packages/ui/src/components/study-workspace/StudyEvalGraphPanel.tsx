@@ -11,6 +11,7 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
+import type { MoveDisplayNotation } from "../../notation/moveDisplay";
 import { cardVariants } from "../card";
 import { ChevronIcon } from "../chevron-icon";
 import { EvalChartIcon } from "../line-icons";
@@ -68,6 +69,7 @@ export function buildStudyEvalGraph({
     primaryChoice,
     liveRead,
     currentResult,
+    notation,
 }: {
     doc: StudyDocument;
     tree: KifuTree;
@@ -78,6 +80,8 @@ export function buildStudyEvalGraph({
     primaryChoice: StudyGraphSeries | null;
     liveRead: { nodeId: string; result: StudyAnalysisResult } | null;
     currentResult: StudyAnalysisResult | null;
+    /** 印の説明に使う、手の表記。 */
+    notation?: MoveDisplayNotation;
 }): StudyEvalGraphData {
     const sourceHistory = studyLineSourceEvalHistory(doc, tree, line);
     const hasSourceGraph = sourceHistory.some(
@@ -121,7 +125,7 @@ export function buildStudyEvalGraph({
     for (const highlight of highlights) {
         const index = line.indexOf(highlight.nodeId);
         if (index < 0 || highlight.kind === null) continue;
-        const position = studyHighlightTitle(tree, highlight);
+        const position = studyHighlightTitle(tree, highlight, notation);
         markers.push({
             ply: index,
             tone: highlight.kind,

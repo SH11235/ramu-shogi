@@ -1,10 +1,14 @@
 import { applyStudyOps } from "@shogi/app-core";
+import { createTranslator, loadCatalog, setActiveTranslator } from "@shogi/i18n";
+import { installSourceTranslatorForTests } from "@shogi/i18n/testing";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "../tooltip";
 import { StudyCandidatesPanel } from "./StudyCandidatesPanel";
 import { cp, createTestStudy, putScoreOp, TEST_LAYER_ID } from "./study-test-support";
 import { buildStudyViewTree, studyDisplayResults } from "./studyView";
+
+afterEach(() => installSourceTranslatorForTests());
 
 it("パスを隠した読み筋の各操作はフォーカスとクリックで理由を伝える", async () => {
     const { doc, ids } = createTestStudy([cp(1)]);
@@ -130,4 +134,32 @@ it("読み筋をたどっている間は、上下のキーを読み筋の送り�
     rerender(view(true));
     expect(container.querySelector("[data-kifu-scroll]")).toBeNull();
     expect(mark().disabled).toBe(true);
+});
+
+it("英語では、候補手と読み筋を棋譜の一覧と同じ表記にする", async () => {
+    setActiveTranslator(createTranslator("en", await loadCatalog("en")));
+    const { doc, ids } = createTestStudy([cp(1)]);
+    const note = applyStudyOps(doc, [putScoreOp(ids[0], cp(2), { pv: ["7g7f", "3c3d", "8h2b+"] })]);
+    const node = buildStudyViewTree(note, TEST_LAYER_ID).tree.nodes.get(ids[0]);
+    if (!node) throw Error("開始局面がありません");
+    render(
+        <TooltipProvider>
+            <StudyCandidatesPanel
+                node={node}
+                source={null}
+                positionResult={studyDisplayResults(note, TEST_LAYER_ID).get(ids[0]) ?? null}
+                visibleMainLine={null}
+                analysisMode={null}
+                isPreparing={false}
+                live={undefined}
+                showLivePreview={false}
+                onCancel={vi.fn()}
+                onDisabledReason={vi.fn()}
+                onPreviewPv={vi.fn()}
+                onAddPvAsVariation={vi.fn()}
+            />
+        </TooltipProvider>,
+    );
+    expect(screen.getByText("☗ P-76")).toBeTruthy();
+    expect(screen.getByText("☖ P-34 ☗ Bx22+")).toBeTruthy();
 });

@@ -12,6 +12,7 @@ import type { ReactElement } from "react";
 import { useRef } from "react";
 import { Button } from "../button";
 import { cardVariants } from "../card";
+import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { StudyIconButton } from "./StudyIconButton";
 import { CloseIcon } from "./StudyIcons";
 import { formatStudyScore, studyFirstMoveLabel, studyScoreSide } from "./studyView";
@@ -61,6 +62,7 @@ export function StudyBookPanel({
     className?: string;
 }): ReactElement {
     const inputRef = useRef<HTMLInputElement | null>(null);
+    const notation = useMoveDisplayNotation();
     const fileInput = (
         <input
             ref={inputRef}
@@ -166,7 +168,7 @@ export function StudyBookPanel({
                                 ? null
                                 : ({ kind: "cp", value: move.value } as const);
                         const playable = !disabled && (move.inNote || canAddMoves);
-                        const label = studyFirstMoveLabel(node, [move.usi]) ?? move.usi;
+                        const label = studyFirstMoveLabel(node, [move.usi], notation) ?? move.usi;
                         return (
                             <li key={move.usi}>
                                 <button

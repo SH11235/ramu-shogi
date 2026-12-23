@@ -8,6 +8,7 @@ import type {
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
+import type { MoveDisplayNotation } from "../../notation/moveDisplay";
 import { cardVariants } from "../card";
 import { StudyVerdictBadge } from "./StudyVerdictBadge";
 import { visibleStudyPv } from "./studyPassVisibility";
@@ -36,6 +37,7 @@ export function buildStudyReviewItems({
     highlights,
     visibleMainLine,
     shownResults,
+    notation,
 }: {
     doc: StudyDocument;
     tree: KifuTree;
@@ -43,6 +45,7 @@ export function buildStudyReviewItems({
     visibleMainLine: ReadonlySet<string> | null;
     highlights: readonly StudyHighlight[];
     shownResults: ReadonlyMap<string, Pick<StudyPositionResult, "result">>;
+    notation?: MoveDisplayNotation;
 }): StudyReviewItem[] {
     const items: StudyReviewItem[] = [];
     for (const highlight of highlights) {
@@ -54,7 +57,7 @@ export function buildStudyReviewItems({
         const pv = parent && best ? visibleStudyPv(parent.id, best.pv, visibleMainLine) : [];
         const bestLabel =
             parent && pv.length > 0 && pv[0] !== highlight.usiMove
-                ? studyFirstMoveLabel(parent, pv)
+                ? studyFirstMoveLabel(parent, pv, notation)
                 : null;
         const stored = Object.hasOwn(doc.tree.nodes, highlight.nodeId)
             ? doc.tree.nodes[highlight.nodeId]
@@ -67,7 +70,7 @@ export function buildStudyReviewItems({
         items.push({
             nodeId: highlight.nodeId,
             ply,
-            moveLabel: studyMoveLabel(tree, highlight.nodeId),
+            moveLabel: studyMoveLabel(tree, highlight.nodeId, notation),
             mover: mover === "sente" || mover === "gote" ? mover : null,
             kind: highlight.kind,
             bestLabel,

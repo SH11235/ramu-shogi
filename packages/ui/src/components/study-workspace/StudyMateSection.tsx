@@ -9,14 +9,15 @@ import { cn } from "@shogi/design-system";
 import type { MateResult } from "@shogi/engine-client";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
-import { convertPvToDisplay } from "../../notation/moveDisplay";
+import { convertPvToDisplay, type MoveDisplayNotation } from "../../notation/moveDisplay";
 import { Button } from "../button";
 import { RamRunningIcon } from "../ram-running-icon";
+import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { sidesWithoutKing } from "../shogi-match/utils/boardUtils";
 import type { StudyPvRequest } from "./StudyCandidatesPanel";
 import { StudyIconButton } from "./StudyIconButton";
 import { AddBranchIcon, PlayIcon } from "./StudyIcons";
-import { studyFirstMoveLabel } from "./studyView";
+import { studyFirstMoveLabel, unbrokenMoveText } from "./studyView";
 import {
     betterShortestLine,
     STUDY_MATE_TIME_MS,
@@ -312,12 +313,15 @@ function MateResults({
 }): ReactElement {
     const turn = node.positionAfter.turn;
     const { mate, mateMs, threat, threatMs } = state;
-    const mateMoves = mate.kind === "mate" ? mateMovesText(node, mate.pv) : [];
+    const notation = useMoveDisplayNotation();
+    const mateMoves = mate.kind === "mate" ? mateMovesText(node, mate.pv, notation) : [];
     const threatMoves =
         threat?.kind === "mate"
-            ? convertPvToDisplay(threat.pv, { ...node.positionAfter, turn: opponent(turn) }).map(
-                  (move) => move.displayText,
-              )
+            ? convertPvToDisplay(
+                  threat.pv,
+                  { ...node.positionAfter, turn: opponent(turn) },
+                  notation,
+              ).map(unbrokenMoveText)
             : [];
     const request: StudyPvRequest | null =
         mate.kind === "mate" ? { nodeId: node.id, pv: mate.pv, score: null } : null;
@@ -391,12 +395,10 @@ function MateResults({
 }
 
 /** 手番側の詰み手順の表記（1 手目は局面に至った手との同・不同を見て書く）。 */
-function mateMovesText(node: KifuNode, pv: string[]): string[] {
+function mateMovesText(node: KifuNode, pv: string[], notation: MoveDisplayNotation): string[] {
     return [
-        studyFirstMoveLabel(node, pv) ?? "",
-        ...convertPvToDisplay(pv, node.positionAfter)
-            .slice(1)
-            .map((move) => move.displayText),
+        studyFirstMoveLabel(node, pv, notation) ?? "",
+        ...convertPvToDisplay(pv, node.positionAfter, notation).slice(1).map(unbrokenMoveText),
     ];
 }
 
@@ -583,6 +585,7 @@ function ShortestLineBlock({
     onPreviewPv: (request: StudyPvRequest) => void;
     onAddPvAsVariation: (request: StudyPvRequest) => void;
 }): ReactElement {
+    const notation = useMoveDisplayNotation();
     return (
         <div className={RESULT_ROW_CLASS}>
             <p className={cn(RESULT_UNLABELED_HEADLINE_CLASS, "text-xs text-wafuu-sumi")}>
@@ -590,7 +593,7 @@ function ShortestLineBlock({
             </p>
             <div className={RESULT_DETAIL_CLASS}>
                 <p className="line-clamp-2 min-h-8 text-xs text-wafuu-sumi-light">
-                    {line.pv.length > 0 ? mateMovesText(node, line.pv).join(" ") : null}
+                    {line.pv.length > 0 ? mateMovesText(node, line.pv, notation).join(" ") : null}
                 </p>
                 <p className="text-xs text-wafuu-sumi-light">{t("study.mate.ruleNote")}</p>
             </div>

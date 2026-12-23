@@ -312,6 +312,10 @@ export function studyFirstMoveLabel(
     );
 }
 
+/** 続けて並べる手の表記。先後の印と手の間の空白で行を折り返さない。 */
+export const unbrokenMoveText = (move: { displayText: string }): string =>
+    move.displayText.replace(" ", "\u00a0");
+
 /** 1 手を盤の矢印にする。パス・読めない手・移動元と移動先が同じ手は描けないので null。 */
 export function studyMoveArrow(
     usi: string,
@@ -553,11 +557,15 @@ export function studyBestCandidate(result: StudyAnalysisResult): StudyCandidate 
 }
 
 /** 注目局面の見出し（例: `42手目 ☖8六歩(87)`）。グラフの印の説明に使う。 */
-export function studyHighlightTitle(tree: KifuTree, highlight: StudyHighlight): string {
+export function studyHighlightTitle(
+    tree: KifuTree,
+    highlight: StudyHighlight,
+    notation?: MoveDisplayNotation,
+): string {
     if (highlight.ply === 0) return t("study.position.startLabel");
     return t("study.position.moveLabel", {
         ply: highlight.ply,
-        move: studyMoveLabel(tree, highlight.nodeId),
+        move: studyMoveLabel(tree, highlight.nodeId, notation),
     });
 }
 

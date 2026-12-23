@@ -16,6 +16,7 @@ import {
 import { Button } from "../button";
 import { choiceButtonVariants } from "../choice-group";
 import { useMediaQuery } from "../shogi-match/hooks/useMediaQuery";
+import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { StaticBoardView } from "../static-board-view";
 import { BookTreeJump, type StudyJumpContent } from "./BookTreeJump";
 import { moveLabel, valueClass } from "./bookLabels";
@@ -270,6 +271,7 @@ function GraphNodes({
     /** 範囲の外でも描く手（フォーカスを持ち続けられるように、選んでいる手）。 */
     keep: number;
 }) {
+    const notation = useMoveDisplayNotation();
     const near = (x1: number, y1: number, x2: number, y2: number) =>
         x2 >= area.left &&
         x1 <= area.left + area.width &&
@@ -327,7 +329,7 @@ function GraphNodes({
             </AreaSvg>
             {shown.map(({ id, col, row }) => {
                 const node = tree.nodes[id];
-                const label = moveLabel(tree, node);
+                const label = moveLabel(tree, node, notation);
                 const value = valueFor(node);
                 const mark = node.parent === null ? "" : label.slice(0, 1);
                 const branch =
@@ -471,6 +473,7 @@ function SummaryLine({
     id: number;
     title?: string;
 }) {
+    const notation = useMoveDisplayNotation();
     const node = tree.nodes[id];
     const value = valueFor(node);
     return (
@@ -481,7 +484,7 @@ function SummaryLine({
                         ? t("book.position.startLabel")
                         : t("book.graph.selectedMoveLabel", {
                               ply: (node.position.ply ?? 1) - 1,
-                              move: moveLabel(tree, node),
+                              move: moveLabel(tree, node, notation),
                           }))}
             </span>
             {title === undefined && value !== undefined && (
@@ -562,6 +565,7 @@ function DockedPosition({
     renderBoard,
     canAddMoves,
     pinnedBoard,
+    boardTitle,
 }: {
     tree: BookTree;
     valueFor: BookTreeValueOf;
@@ -571,6 +575,7 @@ function DockedPosition({
     renderBoard?: BookTreeBoardRenderer;
     canAddMoves?: boolean;
     pinnedBoard?: PinnedBoard;
+    boardTitle?: string;
     /** 盤をたたんで見出しだけにしている（狭い画面で木を広く見るとき）。 */
     collapsed?: boolean;
     boardFooter?: ReactNode;
@@ -585,6 +590,7 @@ function DockedPosition({
     onPointerEnter?: () => void;
     onPointerLeave?: () => void;
 }) {
+    const title = pinnedBoard?.title ?? (hovering ? undefined : boardTitle);
     return (
         <aside
             ref={ref}
@@ -617,9 +623,11 @@ function DockedPosition({
                         ? pinnedBoard.hint
                         : hovering
                           ? t("book.graph.hoveredMoveLabel")
-                          : canAddMoves
-                            ? t("book.graph.editableMoveLabel")
-                            : t("book.graph.selectedMoveHint")}
+                          : boardTitle !== undefined
+                            ? t("book.graph.boardMoveLabel")
+                            : canAddMoves
+                              ? t("book.graph.editableMoveLabel")
+                              : t("book.graph.selectedMoveHint")}
                 </p>
                 {onCollapse && (
                     <Button
@@ -637,7 +645,7 @@ function DockedPosition({
                 )}
             </div>
             {collapsed ? (
-                <SummaryLine tree={tree} valueFor={valueFor} id={id} title={pinnedBoard?.title} />
+                <SummaryLine tree={tree} valueFor={valueFor} id={id} title={title} />
             ) : (
                 <PositionSummary
                     tree={tree}
@@ -647,7 +655,7 @@ function DockedPosition({
                     cellSize={cellSize}
                     handPlacement={overlay ? "rows" : "sides"}
                     renderBoard={hovering ? undefined : renderBoard}
-                    title={pinnedBoard?.title}
+                    title={title}
                 />
             )}
             {boardFooter}
@@ -742,6 +750,7 @@ export function BookTreeGraph({
     onActivate,
     renderBoard,
     pinnedBoard,
+    boardTitle,
     className,
 }: {
     tree: BookTree;
@@ -770,8 +779,11 @@ export function BookTreeGraph({
     renderBoard?: BookTreeBoardRenderer;
     /** `renderBoard` の盤が木の手と違う局面を出している間の見出し。木の手にマウスを置いても盤を替えない。 */
     pinnedBoard?: PinnedBoard;
+    /** `renderBoard` の盤が選んでいる手の先の局面を出しているときの見出し。木の手にマウスを置いた間は替える。 */
+    boardTitle?: string;
     className?: string;
 }): ReactElement {
+    const notation = useMoveDisplayNotation();
     const frame = useRef<HTMLElement>(null);
     const [root, setRoot] = useState<HTMLDivElement | null>(null);
     const [rootHeight, setRootHeight] = useState(0);
@@ -1282,6 +1294,7 @@ export function BookTreeGraph({
             renderBoard={renderBoard}
             canAddMoves={studyJump.canAddMoves}
             pinnedBoard={pinnedBoard}
+            boardTitle={boardTitle}
         />
     );
     return (
@@ -1342,7 +1355,7 @@ export function BookTreeGraph({
                             >
                                 {node.parent === null
                                     ? t("book.graph.startMarkerLabel")
-                                    : `${(node.position.ply ?? 1) - 1} ${moveLabel(tree, node)}`}
+                                    : `${(node.position.ply ?? 1) - 1} ${moveLabel(tree, node, notation)}`}
                             </button>
                         </span>
                     ))}

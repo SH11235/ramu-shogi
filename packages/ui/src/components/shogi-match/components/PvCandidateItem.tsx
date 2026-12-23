@@ -1,6 +1,7 @@
 import type { KifuTree, PositionState } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
+import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import type { PvMainLineComparison } from "../utils/branchTreeUtils";
 import { comparePvWithMainLine, findExistingBranchForPv } from "../utils/branchTreeUtils";
 import type { PvDisplayMove, PvEvalInfo } from "../utils/kifFormat";
@@ -12,6 +13,7 @@ import { convertPvToDisplay, formatEval, getEvalTooltipInfo } from "../utils/kif
 export function PvCandidateItem({
     pv,
     position,
+    previousMove,
     ply,
     onAddBranch,
     onPreview,
@@ -20,18 +22,21 @@ export function PvCandidateItem({
 }: {
     pv: PvEvalInfo;
     position: PositionState;
+    /** `position` の直前の手（USI）。最初の手を「同」と書くのに使う */
+    previousMove: string;
     ply: number;
     onAddBranch?: (ply: number, pvMoves: string[]) => void;
     onPreview?: (ply: number, pvMoves: string[], evalCp?: number, evalMate?: number) => void;
     isOnMainLine: boolean;
     kifuTree?: KifuTree;
 }): ReactElement {
+    const notation = useMoveDisplayNotation();
     // PVをKIF形式に変換
     const pvDisplay: PvDisplayMove[] | null = (() => {
         if (!pv.pv || pv.pv.length === 0) {
             return null;
         }
-        return convertPvToDisplay(pv.pv, position);
+        return convertPvToDisplay(pv.pv, position, notation, previousMove);
     })();
 
     // 評価値の詳細情報

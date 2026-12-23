@@ -182,6 +182,7 @@ export function ExpandedMoveDetails({
                             key={pv.multipv}
                             pv={pv}
                             position={position}
+                            previousMove={move.usiMove}
                             ply={move.ply}
                             onAddBranch={onAddBranch}
                             onPreview={onPreview}

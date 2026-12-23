@@ -7,7 +7,7 @@
 
 import type { StudyAnalysisResult, StudyCandidate } from "@shogi/app-core";
 import type { EngineInfoEvent } from "@shogi/engine-client";
-import { t } from "@shogi/i18n";
+import { formatNumber, getLocale, t } from "@shogi/i18n";
 import { useEffect, useState } from "react";
 
 /** エンジンが送ってきた読みの時間と、それを受け取った時刻（`Date.now()`）。 */
@@ -138,8 +138,12 @@ export function formatStudyElapsed(ms: number): string {
     });
 }
 
-/** 読んだ局面の数（1 万以上は「万」「億」で丸める）。 */
+/** 読んだ局面の数（1 万以上は「万」「億」、英語は「K」「M」で丸める）。 */
 export function formatStudyNodes(nodes: number): string {
+    if (nodes >= 10_000 && getLocale() === "en")
+        return t("study.readingProgress.compactPositionsLabel", {
+            count: formatNumber(nodes, { notation: "compact", maximumFractionDigits: 1 }),
+        });
     if (nodes >= 100_000_000)
         return t("study.readingProgress.hundredMillionPositionsLabel", {
             count: (nodes / 100_000_000).toFixed(1),
