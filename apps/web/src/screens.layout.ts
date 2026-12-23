@@ -149,6 +149,125 @@ async function openStudyWithVariations(page: Page): Promise<void> {
     await variationRow.scrollIntoViewIfNeeded();
 }
 
+// 飛車の往復を 100 手続けた棋譜。解析の結果を書き足すと、両者の疑問手と悪手が 2 桁になる。
+const LONG_KIFU = Array.from(
+    { length: 100 },
+    (_, index) =>
+        `${index + 1} ${["３八飛(28)", "７二飛(82)", "２八飛(38)", "８二飛(72)"][index % 4]}`,
+).join("\n");
+
+/** 開いている研究ノートに、簡易AI の結果（疑問手と悪手を多く含む）を 60 手目まで書き足す */
+async function addStudyResults(page: Page): Promise<void> {
+    const id = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+    await page.evaluate(async (studyId) => {
+        const request = <T>(target: IDBRequest<T>) =>
+            new Promise<T>((resolve, reject) => {
+                target.onsuccess = () => resolve(target.result);
+                target.onerror = () => reject(target.error);
+            });
+        const db = await request(indexedDB.open("ramu-studies"));
+        const store = db.transaction("docs", "readwrite").objectStore("docs");
+        const record = await request(store.get(studyId));
+        const { nodes, rootId } = record.doc.tree;
+        const results: Record<string, unknown> = {};
+        let ply = 0;
+        for (let nodeId = rootId; ply <= 60; nodeId = nodes[nodeId].children[0]) {
+            const drop = ply % 6 < 2 ? 450 : 150;
+            results[nodeId] = {
+                runId: `layout-${ply}`,
+                completion: "completed",
+                depth: 12,
+                nodes: 150_000,
+                timeMs: 1000,
+                execution: { threads: 1, hashMb: null, parallelWorkers: null },
+                candidates: [
+                    {
+                        rank: 1,
+                        score: { kind: "cp", value: ply % 2 === 0 ? drop : -drop },
+                        depth: 12,
+                        seldepth: 14,
+                        pv: [ply % 2 === 0 ? "7g7f" : "3c3d"],
+                    },
+                ],
+            };
+            ply += 1;
+        }
+        record.doc.layers = [
+            {
+                id: "a29db2fc02fc8b6ab4b527105f5b5df9",
+                spec: {
+                    version: 2,
+                    engine: { kind: "builtin" },
+                    rules: { variant: "standard" },
+                    evaluation: {
+                        nnueSha256: null,
+                        fvScale: null,
+                        progressSha256: null,
+                        layerStacks: null,
+                    },
+                },
+                display: { label: "簡易AI（駒得）", nnueName: "簡易AI（駒得）" },
+                results,
+            },
+        ];
+        await request(store.put(record));
+        db.close();
+    }, id);
+}
+
+/** 疑問手と悪手のあるノートで全体の解析を始め、進み具合と「止める」が出ている状態にする */
+async function openStudyWhileAnalyzing(page: Page): Promise<void> {
+    await page.evaluate(() => localStorage.setItem("shogi:studyReadMode", '"stop"'));
+    await page.locator("main form textarea").first().fill(LONG_KIFU);
+    await page.locator("main form button[type=submit]").first().click();
+    await page.waitForURL(/\/studies\/[^/]+$/);
+    await page.locator("#study-tab-moves, [data-move-list-header]").first().waitFor();
+    // 保存が済んでから書き足す
+    await page.waitForFunction(
+        (id) =>
+            new Promise<boolean>((resolve) => {
+                const opening = indexedDB.open("ramu-studies");
+                opening.onsuccess = () => {
+                    const db = opening.result;
+                    const reading = db.transaction("docs").objectStore("docs").get(id);
+                    reading.onsuccess = () => {
+                        db.close();
+                        resolve(reading.result !== undefined);
+                    };
+                };
+            }),
+        new URL(page.url()).pathname.split("/").at(-1) ?? "",
+    );
+    await addStudyResults(page);
+    await page.reload();
+    const graphTab = page.locator("#study-tab-graph");
+    await page.locator("#study-tab-graph, [data-move-list-header]").first().waitFor();
+    if (await graphTab.isVisible()) await graphTab.click();
+    const start = page.locator('[data-usage-action="study.full_analysis_open"]:visible');
+    await start.waitFor();
+    await page.locator('[data-usage-action="study.retry_mistakes"]:visible').waitFor();
+    const card = await page.locator("section", { has: start }).last().elementHandle();
+    if (!card) throw new Error("評価値グラフの欄がありません");
+    const before = await card.boundingBox();
+    await start.click();
+    // 時間を選ぶボタンの後に、局面の数を書いた開始のボタンが並ぶ
+    await page.getByRole("dialog").locator("button", { hasText: /\d/ }).last().click();
+    await card.waitForSelector("output");
+    // 見出しの段数が変わると、下の欄まで動く
+    expect(await card.boundingBox()).toEqual(before);
+    expect(
+        await card.evaluate((section) => {
+            const { right } = section.getBoundingClientRect();
+            return Array.from(section.querySelectorAll("button"))
+                .filter((button) => button.getBoundingClientRect().right > right)
+                .map((button) => button.textContent);
+        }),
+    ).toEqual([]);
+    // 読み方のボタンには理由を出す透明なボタンを重ねているので、この欄の中だけを比べる
+    await card.evaluate((section) => section.setAttribute("data-layout-check", ""));
+    expect(await findTextOverlaps(page, "[data-layout-check]")).toEqual([]);
+}
+
 const SCREENS: readonly Screen[] = [
     {
         name: "home",
@@ -230,6 +349,18 @@ const SCREENS: readonly Screen[] = [
         extraWidths: [
             { name: "768", width: 768, height: 1024 },
             { name: "375", width: 375, height: 812 },
+            { name: "360", width: 360, height: 780 },
+        ],
+    },
+    {
+        name: "studyAnalyzing",
+        path: "/studies",
+        public: false,
+        ready: (page) => page.locator("main textarea").first().waitFor(),
+        act: openStudyWhileAnalyzing,
+        extraWidths: [
+            { name: "1024", width: 1024, height: 1000 },
+            { name: "1440", width: 1440, height: 900 },
             { name: "360", width: 360, height: 780 },
         ],
     },

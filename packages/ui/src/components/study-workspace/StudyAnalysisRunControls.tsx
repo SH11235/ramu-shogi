@@ -129,20 +129,24 @@ export function StudyDesktopAnalysisAction({
         <div className="flex h-7 shrink-0 items-center gap-1 whitespace-nowrap text-xs">
             {active && (
                 <>
-                    {!short && <RamRunningIcon />}
+                    {!short && (
+                        <span className="@max-[26rem]:hidden">
+                            <RamRunningIcon />
+                        </span>
+                    )}
                     <output aria-live="polite" className="tabular-nums" title={progress}>
-                        {short ? (
-                            <>
-                                <span className="sr-only">{progress}</span>
-                                <span aria-hidden="true">
-                                    {completed}/{total}
-                                </span>
-                            </>
-                        ) : compact ? (
-                            t("study.analysisRun.compactProgressLabel", { completed, total })
-                        ) : (
-                            progress
+                        <span className="sr-only">{progress}</span>
+                        {!short && (
+                            <span aria-hidden="true" className="@max-[26rem]:hidden">
+                                {t("study.analysisRun.compactProgressLabel", { completed, total })}
+                            </span>
                         )}
+                        <span
+                            aria-hidden="true"
+                            className={short ? undefined : "hidden @max-[26rem]:inline"}
+                        >
+                            {completed}/{total}
+                        </span>
                     </output>
                 </>
             )}
@@ -162,7 +166,7 @@ export function StudyDesktopAnalysisAction({
                                       : "text-status-warning"
                             }
                         >
-                            <span className={compact ? "sr-only" : undefined}>
+                            <span className="sr-only">
                                 {t("study.candidates.fullRunSourceLabel")}{" "}
                             </span>
                             {result}

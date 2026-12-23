@@ -3109,6 +3109,24 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         await waitFor(() => expect(document.activeElement).toBe(button));
     });
 
+    it("押してもフォーカスが移らないブラウザで開いた読み筋も、キーボードで戻ればフォーカスを失わない", async () => {
+        const { doc, ids } = createTestStudy([cp(120)]);
+        render(
+            <Harness
+                initialDoc={applyStudyOps(doc, [
+                    putScoreOp(ids[0], cp(120), { depth: 16, pv: ["2g2f", "8c8d"] }),
+                ])}
+            />,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "候補 1 の読み筋を盤で見る" }));
+        const back = screen.getByRole("button", { name: "本譜に戻る" });
+        back.focus();
+        fireEvent.click(back);
+        await waitFor(() =>
+            expect(document.activeElement?.closest("[data-study-read-mode]")).not.toBeNull(),
+        );
+    });
+
     it("画面で開いた読み筋を木の中で終えたら、フォーカスを木の外へ移さない", async () => {
         const { doc, ids } = createTestStudy([cp(120)]);
         render(

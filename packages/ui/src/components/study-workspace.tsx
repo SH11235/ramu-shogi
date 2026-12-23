@@ -950,8 +950,12 @@ function StudyWorkspaceContent({
         const opener = walkOpenerRef.current;
         walkOpenerRef.current = null;
         setPvSession(null);
-        if (!losesFocus || !opener) return;
+        if (!losesFocus) return;
         setTimeout(() => {
+            if (!opener) {
+                focusFallback();
+                return;
+            }
             if (focusScope().contains(opener.button) && !opener.button.matches(":disabled")) {
                 opener.button.focus({ preventScroll: true });
                 return;
@@ -2278,7 +2282,10 @@ function StudyWorkspaceContent({
                 const item = nextStudyVerdictItem(reviewItems, side, kind, currentIndex);
                 if (item) navigateTo(item.nodeId);
             }}
-            onRetry={retry.canStart ? startRetry : undefined}
+            // PC の見出しでは、全体の解析の進み具合と「止める」に場所を譲る。
+            onRetry={
+                retry.canStart && (isMobile || analysis.mode !== "full") ? startRetry : undefined
+            }
             retryButtonId={retryButtonId}
             retrying={retry.state !== null}
         />

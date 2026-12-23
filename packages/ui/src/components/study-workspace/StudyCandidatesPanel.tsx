@@ -662,8 +662,8 @@ function useCandidateFocus(nodeId: string, onLost: (() => void) | undefined) {
         const next = panelRef.current?.querySelectorAll<HTMLElement>(
             `[data-candidate-rank="${lost.rank}"] button`,
         )[lost.index];
-        if (next) next.focus({ preventScroll: true });
-        else onLost?.();
+        next?.focus({ preventScroll: true });
+        if (!next || document.activeElement !== next) onLost?.();
     });
     const onFocus = ({ target: button }: FocusEvent<HTMLElement>): void => {
         const row = button.closest<HTMLElement>("[data-candidate-rank]");
