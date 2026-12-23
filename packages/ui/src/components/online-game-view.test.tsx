@@ -1580,7 +1580,9 @@ describe("OnlineGameView", () => {
                 clickSquare("7g");
                 clickSquare("7f");
                 const cancel = screen.getByRole("button", { name: "成り選択を取り消す" });
+                expect(screen.getByTestId("shogi-board").dataset.selected).toBe("7g");
                 fireEvent.click(cancel);
+                expect(screen.getByTestId("shogi-board").dataset.selected).toBe("");
                 expect(cancel.isConnected).toBe(false);
                 expect(client.move).not.toHaveBeenCalled();
             },

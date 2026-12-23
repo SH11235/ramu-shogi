@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { createContext, useContext } from "react";
 import type { SoundVoice } from "../../hooks/useShogiSound";
 import type { PlayRecord } from "../../record/playRecord";
+import type { PieceBoxConfig } from "./hooks/usePieceBox";
 import type { PlayHintSearchStatus } from "./hooks/usePlayHintSearch";
 
 /**
@@ -37,6 +38,8 @@ export interface PlayScreenConfig {
     closePositionEditor: () => void;
     /** 平手の開始局面に戻す */
     resetToStartpos: () => void;
+    /** 開始局面の編集で使う駒箱 */
+    pieceBox: PieceBoxConfig;
     /** いまの開始局面（SFEN。平手は "startpos" のこともある） */
     startSfen: string;
     /** 開始局面を、指定の局面（駒落ちなど）に替える */

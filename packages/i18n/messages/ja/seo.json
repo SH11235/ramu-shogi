@@ -15,7 +15,7 @@
     "feature.nnue.label": "AI（評価関数）",
     "feature.nnue.description": "NNUEファイルを追加して、対局・解析に使う",
     "record.games.label": "マイ棋譜",
-    "record.games.description": "アカウントに保存した棋譜",
+    "record.games.description": "この端末での対局と、アカウントに保存した棋譜",
     "record.viewer.label": "観戦",
     "record.viewer.description": "エンジン対局の中継と棋譜",
     "home.description": "ブラウザでAIや人と将棋を指し、研究ノートに読み筋や変化を残せます。NNUEファイルを追加して、対局や解析に使うAIを選べます。",

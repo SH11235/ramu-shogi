@@ -48,10 +48,6 @@ export function validateDrop(
 ): ValidateDropResult {
     // 削除
     if (target.type === "delete") {
-        // 玉は削除できない
-        if (payload.pieceType === "K") {
-            return { ok: false, error: t("match.pieceDrop.deleteKingError") };
-        }
         return { ok: true };
     }
 

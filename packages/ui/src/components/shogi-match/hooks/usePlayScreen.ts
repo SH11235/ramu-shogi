@@ -132,7 +132,7 @@ export function usePlayScreen({
     importSfen,
     recorder,
     onOpenAsStudy,
-}: UsePlayScreenOptions): PlayScreenConfig | null {
+}: UsePlayScreenOptions): Omit<PlayScreenConfig, "pieceBox"> | null {
     const [hintCount, setHintCount] = useState(0);
     // 閉じたあとに開き直した結果（判子は終局の知らせなので、開き直しでは押し直さない）。
     const [reopenedResult, setReopenedResult] = useState<GameResult | null>(null);
@@ -257,7 +257,11 @@ export function usePlayScreen({
             navigation.tree.nodes.size > 1 ? { players: recordPlayerNames() } : {},
         );
     };
-    const openStudyAfterEdit = useEffectEvent(openStudyNow);
+    const openStudyAfterEdit = useEffectEvent(() => {
+        openStudyNow();
+        // ノートを作れなかったとき、開いたままの編集の欄で続きを直せるようにする。
+        void handleEnterEditMode();
+    });
     // 局面の編集中は、棋譜のツリーが編集前の局面のまま。確定（編集モードを抜ける）を待ってから開く。
     useEffect(() => {
         if (!pendingOpenStudy || isEditMode) return;

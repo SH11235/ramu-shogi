@@ -57,7 +57,7 @@ export function PageHeader({ items, right, hidden = false }: PageHeaderProps): R
                 hidden && "hidden",
             )}
         >
-            <div className="flex h-10 items-center justify-between gap-2 text-sm">
+            <div className="@container/header flex h-10 items-center justify-between gap-2 text-sm">
                 <div className="flex min-w-0 items-center gap-2">
                     <NavDrawer />
                     <nav
@@ -76,12 +76,14 @@ export function PageHeader({ items, right, hidden = false }: PageHeaderProps): R
                                     className={cn(
                                         "items-center gap-1",
                                         hiddenOnMobile ? "hidden sm:flex" : "flex",
+                                        // 文字を大きくしたスマホの幅では、上の階層が 1 文字も読めなくなる。
+                                        i !== mobileIndices.at(-1) && "@max-[17rem]/header:hidden",
                                         // 幅が足りないときは現在地から切り詰め、上の階層は、現在地が区切りを含めて
                                         // 4 文字分まで縮んでから縮める（名前の長い利用者がログインしているときなど）。
                                         // 縮み方は flex-shrink の比で決まるので、現在地の比をずっと大きくしておく
                                         // （上の階層を 0 にすると、現在地が縮みきったあと誰も縮まず、右の欄に重なる）。
                                         i === items.length - 1
-                                            ? "min-w-[4em] shrink-[10000]"
+                                            ? "min-w-[4em] shrink-[10000] @max-[17rem]/header:min-w-0"
                                             : "min-w-0",
                                     )}
                                 >
@@ -90,6 +92,7 @@ export function PageHeader({ items, right, hidden = false }: PageHeaderProps): R
                                             className={cn(
                                                 "mx-0.5 shrink-0 select-none text-border",
                                                 firstOnMobile && "hidden sm:inline",
+                                                "@max-[17rem]/header:hidden",
                                             )}
                                         >
                                             ›

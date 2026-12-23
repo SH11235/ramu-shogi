@@ -8,6 +8,7 @@ import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
 import { PageHeading, SECTION_TITLE_CLASS } from "../../components/PageHeading";
+import { useLocalGames } from "../../hooks/useLocalGames";
 import { GameRecordSummaryContent } from "./GameRecordSummaryContent";
 import { LocalGamesSection } from "./LocalGamesSection";
 import { useGameListPages } from "./useGameListPages";
@@ -24,6 +25,7 @@ export default function GamesPage(): ReactElement {
     const accountFailed = loaderData.accountFailed === true;
     const { needsAuth, games, nextCursor, isLoadingMore, loadFailed, handleLoadMore } =
         useGameListPages("/api/games", loaderData);
+    const hasLocalGames = useLocalGames().games.length > 0;
 
     return (
         <>
@@ -50,14 +52,7 @@ export default function GamesPage(): ReactElement {
                     </div>
                 )}
 
-                {needsAuth && (
-                    <AuthRequiredCard
-                        title={t("games.list.loginHeading")}
-                        detail={t("games.list.loginDescription")}
-                        nextPath="/games"
-                        loginLabel={t("games.list.loginButton")}
-                    />
-                )}
+                {needsAuth && <AuthRequiredCard nextPath="/games" subdued={hasLocalGames} />}
 
                 {accountFailed && (
                     <p role="alert" className="text-sm text-destructive">

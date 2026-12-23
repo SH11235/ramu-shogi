@@ -27,7 +27,7 @@ import {
 import type { USAGE_STUDY_SOURCES } from "../../worker/usage-events";
 import { dispatchAuthSessionSyncEvent } from "../hooks/useAuthSession";
 import { usageClient } from "../platform/usage";
-import { type LocalGame, setLocalGameStudy } from "./localGames";
+import { type LocalGame, localGameStudyId, setLocalGameStudy } from "./localGames";
 import { getStudySync } from "./studySync";
 
 export { canOpenGameRecordAsStudy };
@@ -97,16 +97,18 @@ export function createStudyFromKifuTree(
     );
 }
 
-/** 端末に残した対局のノートを開く。前に作ったノートが残っていればそれを、無ければ作る。 */
-export async function openStudyFromLocalGame({
-    record,
-    studyId,
-}: LocalGame): Promise<{ studyId: string }> {
+/**
+ * 端末に残した対局のノートを開く。同じ指し手から作ったノートが残っていればそれを、無ければ作る。
+ * 指しかけで作った後に指し進めた対局は、前のノートを残したまま新しく作る。
+ */
+export async function openStudyFromLocalGame(game: LocalGame): Promise<{ studyId: string }> {
+    const { record } = game;
+    const studyId = localGameStudyId(game);
     if (studyId !== undefined && (await getStudySync().load(studyId))) return { studyId };
     const tree = await playRecordTree(record);
     const created = await createStudyFromKifuTree(tree, { players: record.players });
     await openStudyAtLastMove(created.studyId);
-    setLocalGameStudy(record.id, created.studyId);
+    setLocalGameStudy(record, created.studyId);
     return created;
 }
 

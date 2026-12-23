@@ -124,15 +124,9 @@ export function PlayResultCard({
     if (!play || !result) return null;
 
     if (singleRow) {
-        const rowButton = "h-10 min-w-0 whitespace-nowrap px-2 text-sm";
+        const rowButton = "h-10 whitespace-nowrap px-2 text-sm";
         return (
-            <section
-                className={cn(
-                    "grid gap-2",
-                    play.openStudy ? "grid-cols-[auto_1fr_auto]" : "grid-cols-[auto_1fr]",
-                    className,
-                )}
-            >
+            <section className={cn("flex flex-wrap gap-2", className)}>
                 <Button
                     data-usage-action="play.reopen_result"
                     type="button"
@@ -145,7 +139,7 @@ export function PlayResultCard({
                 </Button>
                 <Button
                     type="button"
-                    className={cn("font-semibold", rowButton, PLAY_PRIMARY_BUTTON)}
+                    className={cn("flex-1 font-semibold", rowButton, PLAY_PRIMARY_BUTTON)}
                     onClick={play.rematch}
                 >
                     {t("match.result.playAgainButton")}

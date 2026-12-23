@@ -29,7 +29,7 @@
     "seo.publicGames.description": "ラム将棋のユーザーが公開設定にした棋譜の一覧。",
     "seo.publicGames.label": "公開棋譜",
     "seo.publicGames.paragraph1": "ユーザーが公開設定にした棋譜の一覧です。",
-    "seo.record.games.description": "アカウントに保存した棋譜",
+    "seo.record.games.description": "この端末での対局と、アカウントに保存した棋譜",
     "seo.record.games.label": "マイ棋譜",
     "seo.record.viewer.description": "エンジン対局の中継と棋譜",
     "seo.record.viewer.label": "観戦",
