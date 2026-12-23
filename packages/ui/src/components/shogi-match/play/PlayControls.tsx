@@ -342,6 +342,7 @@ export function PlayMatchActions({
             )}
             {play.preparingRematch ? (
                 <Button
+                    data-usage-action="play.rematch_cancel"
                     type="button"
                     variant="outline"
                     className={cn(PLAY_OUTLINE_BUTTON, itemClass, compact ? "ml-2" : "ml-auto")}

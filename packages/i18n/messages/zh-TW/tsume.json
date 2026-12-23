@@ -13,7 +13,11 @@
     "boardLabel": "詰將棋棋盤",
     "previousMonth": "上個月",
     "nextMonth": "下個月",
-    "dayLabel": "{date}，已解開{count, plural, other {#題}}",
+    "dayLabel": "{date}，已解開{count, plural, other {#題}}{tried, plural, =0 {} other {，#題挑戰中}}",
     "previousDay": "前一天",
-    "loadFailed": "無法載入題目"
+    "loadFailed": "無法載入題目",
+    "hint": "請移動棋子，將死玉將",
+    "triedLength": "{count}手詰（挑戰中）",
+    "solvedTotal": "已解開 {count, plural, other {#題}}",
+    "triedTotal": "挑戰中 {count, plural, other {#題}}"
 }

@@ -32,11 +32,14 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
+const onStart = vi.fn();
 function renderBoard() {
+    onStart.mockClear();
     const onSolved = vi.fn();
     render(
         <TsumeBoard
             problem={PROBLEM}
+            onStart={onStart}
             onSolved={onSolved}
             onLeave={() => {}}
             next={() => <button type="button">次</button>}
@@ -54,6 +57,7 @@ it("正解を指すと受け方が応じ、詰ませると次へ進める", () =
     click(square("2b"));
     click(button("成る"));
     expect(onSolved).toHaveBeenCalledOnce();
+    expect(onSolved).toHaveBeenCalledWith({ misses: 0, answerSeen: false });
     expect(status()).toContain("詰み");
     expect(button("次")).toBeTruthy();
 });
@@ -221,4 +225,37 @@ it("左キーで問題図まで戻ったことを読み上げる", () => {
     expect(status()).not.toContain("開始局面");
     for (let i = 0; i < 3; i++) pressKey("ArrowLeft");
     expect(status()).toBe("開始局面");
+});
+
+it("手を付けたことと、解くまでの間違いと答えを見たことを 1 回だけ伝える", () => {
+    const onSolved = renderBoard();
+    expect(screen.getByText("駒を動かして、玉を詰ませてください")).toBeTruthy();
+    click(rook());
+    click(square("1b"));
+    expect(screen.queryByText("駒を動かして、玉を詰ませてください")).toBeNull();
+    wait();
+    click(button("1手戻す"));
+    wait();
+    click(button("答え"));
+    for (let i = 0; i < 4; i++) wait();
+    for (let i = 0; i < 2; i++) {
+        click(button("もう一度"));
+        wait();
+        click(rook());
+        click(square("2a"));
+        wait();
+        click(square("2a"));
+        click(square("2b"));
+        click(button("成る"));
+        wait();
+    }
+    expect(onStart).toHaveBeenCalledExactlyOnceWith("move");
+    expect(onSolved).toHaveBeenCalledExactlyOnceWith({ misses: 1, answerSeen: true });
+});
+
+it("手を付ける前に答えを見たら、そのことを伝える", () => {
+    renderBoard();
+    wait();
+    click(button("答え"));
+    expect(onStart).toHaveBeenCalledExactlyOnceWith("answer");
 });

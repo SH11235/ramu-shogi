@@ -13,7 +13,11 @@
     "boardLabel": "Tsume shogi board",
     "previousMonth": "Previous month",
     "nextMonth": "Next month",
-    "dayLabel": "{date}, {count, plural, one {# problem} other {# problems}} solved",
+    "dayLabel": "{date}, {count, plural, one {# problem} other {# problems}} solved{tried, plural, =0 {} other {, # in progress}}",
     "previousDay": "Previous day",
-    "loadFailed": "Couldn't load the problem"
+    "loadFailed": "Couldn't load the problem",
+    "hint": "Move the pieces to give checkmate",
+    "triedLength": "Mate in {count} (in progress)",
+    "solvedTotal": "{count, plural, one {# problem} other {# problems}} solved",
+    "triedTotal": "{count, plural, one {# problem} other {# problems}} in progress"
 }

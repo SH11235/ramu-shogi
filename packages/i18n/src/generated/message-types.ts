@@ -3544,9 +3544,10 @@ export interface MessageArgs {
     "study.workspaceHeader.titleInputLabel": undefined;
     "tsume.archive": undefined;
     "tsume.boardLabel": undefined;
-    "tsume.dayLabel": { "count": number; "date": string | number };
+    "tsume.dayLabel": { "count": number; "date": string | number; "tried": number };
     "tsume.escaped": undefined;
     "tsume.heading": undefined;
+    "tsume.hint": undefined;
     "tsume.length": { "count": string | number };
     "tsume.loadFailed": undefined;
     "tsume.next": undefined;
@@ -3557,8 +3558,11 @@ export interface MessageArgs {
     "tsume.retry": undefined;
     "tsume.solution": undefined;
     "tsume.solvedLength": { "count": string | number };
+    "tsume.solvedTotal": { "count": number };
     "tsume.steps": undefined;
     "tsume.takeBack": undefined;
+    "tsume.triedLength": { "count": string | number };
+    "tsume.triedTotal": { "count": number };
     "uiMisc.about.dialogTitle": undefined;
     "uiMisc.about.fullLicenseLink": undefined;
     "uiMisc.about.licenseDescription": undefined;

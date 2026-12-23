@@ -7,11 +7,14 @@ import { type ReactElement, useState } from "react";
 import { TSUME_DAY_COUNT, tsumeDate, tsumeDayOf } from "./dailyTsume";
 import { PawMark } from "./PawMark";
 import { TSUME_LENGTHS, type TsumeLength } from "./tsumeLengths";
+import type { TsumeMark } from "./useTsumeProgress";
 
 interface TsumeCalendarProps {
     today: number;
     selected: number;
-    isSolved: (day: number, length: TsumeLength) => boolean;
+    markOf: (day: number, length: TsumeLength) => TsumeMark | null;
+    /** これまでに解いた問題と、手を付けてまだ解いていない問題の数 */
+    totals: Readonly<Record<TsumeMark, number>>;
     onSelect: (day: number) => void;
 }
 
@@ -20,11 +23,12 @@ const monthOf = (day: number): Date => {
     return new Date(date.getFullYear(), date.getMonth(), 1);
 };
 
-/** 日付ごとに、解いた問題へ肉球の判子が押されていく暦。日を押すとその日の問題を開く */
+/** 日付ごとに、解いた問題と挑戦中の問題へ肉球の判子が押されていく暦。日を押すとその日の問題を開く */
 export function TsumeCalendar({
     today,
     selected,
-    isSolved,
+    markOf,
+    totals,
     onSelect,
 }: TsumeCalendarProps): ReactElement {
     const [month, setMonth] = useState(() => monthOf(selected));
@@ -82,7 +86,7 @@ export function TsumeCalendar({
                 ))}
                 {Array.from({ length: daysInMonth }, (_, i) => {
                     const day = firstDay + i;
-                    const solved = TSUME_LENGTHS.filter((length) => isSolved(day, length));
+                    const marks = TSUME_LENGTHS.map((length) => markOf(day, length));
                     return (
                         <button
                             key={day}
@@ -94,7 +98,8 @@ export function TsumeCalendar({
                                     month: "long",
                                     day: "numeric",
                                 }),
-                                count: solved.length,
+                                count: marks.filter((mark) => mark === "solved").length,
+                                tried: marks.filter((mark) => mark === "tried").length,
                             })}
                             onClick={() => onSelect(day)}
                             style={i === 0 ? { gridColumnStart: month.getDay() + 1 } : undefined}
@@ -105,15 +110,29 @@ export function TsumeCalendar({
                             )}
                         >
                             {i + 1}
-                            <span className="flex h-2.5 gap-0.5">
-                                {solved.map((length) => (
-                                    <PawMark key={length} className="h-2.5 w-3 fill-wafuu-shu" />
+                            <span className="flex h-2.5 gap-px sm:gap-0.5">
+                                {TSUME_LENGTHS.map((length, index) => (
+                                    <PawMark
+                                        key={length}
+                                        mark={marks[index]}
+                                        className="h-2.5 w-2.5 sm:w-3"
+                                    />
                                 ))}
                             </span>
                         </button>
                     );
                 })}
             </div>
+            <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm tabular-nums text-wafuu-sumi">
+                <span className="flex items-center gap-1.5">
+                    <PawMark mark="solved" />
+                    {t("tsume.solvedTotal", { count: totals.solved })}
+                </span>
+                <span className="flex items-center gap-1.5">
+                    <PawMark mark="tried" />
+                    {t("tsume.triedTotal", { count: totals.tried })}
+                </span>
+            </p>
         </section>
     );
 }

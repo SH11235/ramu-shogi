@@ -157,6 +157,7 @@ function DiagramForm({
             <DialogFooter className="flex-row justify-end gap-2">
                 {canCopy && (
                     <Button
+                        data-usage-action="study.diagram_copy"
                         type="button"
                         className="gap-1.5"
                         variant={onSaveImage ? "outline" : "default"}
@@ -169,6 +170,7 @@ function DiagramForm({
                 )}
                 {onSaveImage && (
                     <Button
+                        data-usage-action="study.diagram_save"
                         type="button"
                         className="gap-1.5"
                         disabled={failed}

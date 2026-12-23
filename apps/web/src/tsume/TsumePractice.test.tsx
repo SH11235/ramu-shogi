@@ -26,8 +26,9 @@ const practice = (
         day={0}
         length={3}
         onLengthChange={() => {}}
-        isSolved={() => false}
-        onSolved={() => {}}
+        usage={{ place: "home", day: "today" }}
+        markOf={() => null}
+        onMark={() => {}}
         finished={() => null}
     />
 );

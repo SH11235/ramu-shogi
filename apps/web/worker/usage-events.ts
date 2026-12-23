@@ -67,6 +67,10 @@ export const USAGE_UI_ACTIONS: readonly string[] = [
     "play.change_settings",
     "play.reopen_result",
     "play.turning_point",
+    "play.rematch",
+    "play.rematch_cancel",
+    "play.piece_box",
+    "play.edit_undo",
     "play.pass_rights",
     "play.nnue_manager",
     "play.engine_manager",
@@ -92,6 +96,10 @@ export const USAGE_UI_ACTIONS: readonly string[] = [
     "study.book_export",
     "study.play_from_position",
     "study.diagram",
+    "study.diagram_copy",
+    "study.diagram_save",
+    "study.pv_walk",
+    "study.pv_add_variation",
     "viewer.search",
     "viewer.search_detail",
     "viewer.load_more",
@@ -165,6 +173,13 @@ type TextField = {
 type NumberField = { key: string; max: number };
 type EventSpec = { text: readonly TextField[]; numbers: readonly NumberField[] };
 
+/** 詰将棋のどの問題か。`place` は解いた画面、`day` は今日の問題か過去の問題か */
+const TSUME_FIELDS = [
+    { key: "length", valid: oneOf("3", "5", "7"), required: true },
+    { key: "place", valid: oneOf("home", "tsume"), required: true },
+    { key: "day", valid: oneOf("today", "past"), required: true },
+] as const satisfies readonly TextField[];
+
 const KIFU_FORMATS = oneOf("kif", "ki2", "csa", "sfen", "usi", "url", "other");
 
 const EVENT_SPECS = {
@@ -236,6 +251,16 @@ const EVENT_SPECS = {
     nnue_download: {
         text: [{ key: "ai", valid: isAi, required: true, fallback: "other" }],
         numbers: [],
+    },
+    /** 問題に初めて手を付けた。答えを先に見たときは `by` が answer */
+    tsume_start: {
+        text: [...TSUME_FIELDS, { key: "by", valid: oneOf("move", "answer"), required: true }],
+        numbers: [],
+    },
+    /** 自分で詰ませた。`misses` はそれまでに詰まない手を指した回数 */
+    tsume_solved: {
+        text: [...TSUME_FIELDS, { key: "answer", valid: oneOf("seen", "unseen"), required: true }],
+        numbers: [{ key: "misses", max: 10_000 }],
     },
     ui_action: {
         text: [

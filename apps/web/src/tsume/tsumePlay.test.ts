@@ -101,13 +101,20 @@ describe("出題データ", () => {
         expect(new Set(days.flat()).size).toBe(days.length * 3);
     });
 
-    it("すべての問題が画面の前提を満たす", () => {
-        const broken = days
-            .flat()
-            .map((text) => ({ text, faults: faults(parseTsumeProblem(text)) }))
-            .filter((result) => result.faults.length > 0);
-        expect(broken).toEqual([]);
-    }, 60_000);
+    // 1 つにまとめると、混んだ機械で時間切れになる
+    const starts = Array.from({ length: Math.ceil(days.length / 30) }, (_, i) => i * 30);
+    it.each(starts)(
+        "%i 日目からの 30 日分が画面の前提を満たす",
+        (start) => {
+            const broken = days
+                .slice(start, start + 30)
+                .flat()
+                .map((text) => ({ text, faults: faults(parseTsumeProblem(text)) }))
+                .filter((result) => result.faults.length > 0);
+            expect(broken).toEqual([]);
+        },
+        60_000,
+    );
 
     it("左右を入れ替えた問題も、間違えた王手への応手まで揃う", () => {
         const broken = days

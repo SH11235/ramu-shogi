@@ -74,6 +74,7 @@ export function PieceBoxButton({
         <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
                 <Button
+                    data-usage-action="play.piece_box"
                     type="button"
                     variant="outline"
                     className={cn("shrink-0 gap-1.5", PLAY_OUTLINE_BUTTON, className)}
@@ -208,6 +209,7 @@ export function UndoEditButton({ className }: { className?: string }): ReactElem
     const label = t("match.pieceBox.undoButton");
     return (
         <Button
+            data-usage-action="play.edit_undo"
             type="button"
             variant="outline"
             size="icon"

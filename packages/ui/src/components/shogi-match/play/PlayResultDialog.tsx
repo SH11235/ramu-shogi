@@ -176,6 +176,7 @@ function ResultDialogBody({
             <div className="flex flex-col gap-1.5">
                 <Button
                     ref={primaryRef}
+                    data-usage-action="play.rematch"
                     type="button"
                     size="lg"
                     className={cn("h-12 w-full text-base font-semibold", PLAY_PRIMARY_BUTTON)}

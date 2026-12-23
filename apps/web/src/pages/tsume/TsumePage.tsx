@@ -22,7 +22,7 @@ export default function TsumePage(): ReactElement {
     const search = route.useSearch();
     const navigate = route.useNavigate();
     const today = useTsumeToday();
-    const { isSolved, firstUnsolved, markSolved } = useTsumeProgress();
+    const { markOf, firstUnsolved, mark, totals } = useTsumeProgress();
     const day = parseTsumeDateKey(search.date, today);
     const [initialLength] = useState(() => firstUnsolved(day));
     const length = search.moves ?? initialLength;
@@ -48,8 +48,9 @@ export default function TsumePage(): ReactElement {
                             day={day}
                             length={length}
                             onLengthChange={(moves) => open(day, moves)}
-                            isSolved={(n) => isSolved(day, n)}
-                            onSolved={(n) => markSolved(day, n)}
+                            usage={{ place: "tsume", day: day === today ? "today" : "past" }}
+                            markOf={(n) => markOf(day, n)}
+                            onMark={(n, reached) => mark(day, n, reached)}
                             finished={(variant) =>
                                 day > 0 && (
                                     <Button
@@ -67,7 +68,8 @@ export default function TsumePage(): ReactElement {
                         <TsumeCalendar
                             today={today}
                             selected={day}
-                            isSolved={isSolved}
+                            markOf={markOf}
+                            totals={totals}
                             onSelect={(d) => open(d, firstUnsolved(d))}
                         />
                     </div>

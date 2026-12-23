@@ -3,26 +3,33 @@ import { t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/components/button";
 import { ShogiBoard } from "@shogi/ui/components/shogi-board";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
+import { usageClient } from "../platform/usage";
 import { loadTsumeDay } from "./dailyTsume";
 import { PawMark } from "./PawMark";
 import { TsumeBoard } from "./TsumeBoard";
 import { TSUME_LENGTHS, type TsumeLength } from "./tsumeLengths";
 import type { TsumeProblem } from "./tsumePlay";
+import type { TsumeMark } from "./useTsumeProgress";
 
 const EMPTY_GRID = Array.from({ length: 9 }, (_, row) =>
     Array.from({ length: 9 }, (_, column) => ({ id: `${row}-${column}`, piece: null })),
 );
 
-/** 手数の読み上げ。解いた印は絵なので言葉でも伝える */
-const lengthLabel = (count: TsumeLength, solved: boolean): string =>
-    solved ? t("tsume.solvedLength", { count }) : t("tsume.length", { count });
+/** 手数の読み上げ。解いた印と挑戦中の印は絵なので言葉でも伝える */
+const lengthLabel = (count: TsumeLength, mark: TsumeMark | null): string => {
+    if (mark === "solved") return t("tsume.solvedLength", { count });
+    if (mark === "tried") return t("tsume.triedLength", { count });
+    return t("tsume.length", { count });
+};
 
 interface TsumePracticeProps {
     day: number;
     length: TsumeLength;
     onLengthChange: (length: TsumeLength) => void;
-    isSolved: (length: TsumeLength) => boolean;
-    onSolved: (length: TsumeLength) => void;
+    /** 出題した画面と、今日の問題か。利用状況の集計で分ける */
+    usage: { place: "home" | "tsume"; day: "today" | "past" };
+    markOf: (length: TsumeLength) => TsumeMark | null;
+    onMark: (length: TsumeLength, mark: TsumeMark) => void;
     /** その日の 3 問を解き終えたあとに出す操作 */
     finished: (variant: "default" | "ghost") => ReactNode;
     className?: string;
@@ -33,8 +40,9 @@ export function TsumePractice({
     day,
     length,
     onLengthChange,
-    isSolved,
-    onSolved,
+    usage,
+    markOf,
+    onMark,
     finished,
     className,
 }: TsumePracticeProps): ReactElement {
@@ -61,7 +69,7 @@ export function TsumePractice({
     }, [day, failed]);
 
     const problem = loaded?.day === day ? loaded.problems[length] : null;
-    const nextLength = TSUME_LENGTHS.find((n) => n !== length && !isSolved(n));
+    const nextLength = TSUME_LENGTHS.find((n) => n !== length && markOf(n) !== "solved");
 
     return (
         <div className={cn("flex flex-col gap-2", className)}>
@@ -71,17 +79,17 @@ export function TsumePractice({
                         key={n}
                         type="button"
                         aria-pressed={n === length}
-                        aria-label={lengthLabel(n, isSolved(n))}
+                        aria-label={lengthLabel(n, markOf(n))}
                         onClick={() => onLengthChange(n)}
                         className={cn(
-                            "flex h-9 flex-1 items-center justify-center gap-1 rounded-md border text-sm text-wafuu-sumi transition-colors",
+                            "flex h-9 flex-1 items-center justify-center gap-1 rounded-md border text-sm max-[359px]:text-xs text-wafuu-sumi transition-colors",
                             n === length
                                 ? "border-wafuu-sumi bg-wafuu-washi-warm font-semibold"
                                 : "border-border hover:bg-wafuu-washi-warm",
                         )}
                     >
                         {t("tsume.length", { count: n })}
-                        {isSolved(n) && <PawMark className="fill-wafuu-shu" />}
+                        <PawMark mark={markOf(n)} />
                     </button>
                 ))}
             </div>
@@ -89,7 +97,19 @@ export function TsumePractice({
                 <TsumeBoard
                     key={`${day}-${length}`}
                     problem={problem}
-                    onSolved={() => onSolved(length)}
+                    onStart={(by) => {
+                        onMark(length, "tried");
+                        usageClient.track("tsume_start", { ...usage, length: String(length), by });
+                    }}
+                    onSolved={({ misses, answerSeen }) => {
+                        onMark(length, "solved");
+                        usageClient.track("tsume_solved", {
+                            ...usage,
+                            length: String(length),
+                            answer: answerSeen ? "seen" : "unseen",
+                            misses,
+                        });
+                    }}
                     onLeave={() => lengths.current?.querySelector("button")?.focus()}
                     next={(solvedByUser) => {
                         const variant = solvedByUser ? "default" : "ghost";
