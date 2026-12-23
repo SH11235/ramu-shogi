@@ -188,7 +188,9 @@ describe("starting a match", () => {
         ["a paused match", true],
     ])("refuses %s from a position with doubled pawns", async (_, isPaused) => {
         const c = renderControls({ isPaused });
-        c.props.position.board["5e"] = { owner: "sente", type: "P" };
+        const { board } = c.props.position;
+        board["5e"] = board["1g"];
+        board["1g"] = null;
         const started = await c.start();
         await started();
         expect(c.props.setMessage).toHaveBeenCalledWith(

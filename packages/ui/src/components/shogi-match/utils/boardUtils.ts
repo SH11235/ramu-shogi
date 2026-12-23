@@ -227,6 +227,8 @@ export function matchStartProblem(position: PositionState): MatchStartProblem | 
     if (isKingInCheck({ ...position, turn: opponent })) {
         return { text: t("match.positionEditor.inactiveKingInCheckError"), studyable: false };
     }
+    const invalid = validateEditedPosition(position);
+    if (invalid) return { text: invalid, studyable: false };
     const studyable = (text: string): MatchStartProblem => ({ text, studyable: true });
     if (missing.length === 1) {
         const side = t(OWNER_LABELS[missing[0]]);

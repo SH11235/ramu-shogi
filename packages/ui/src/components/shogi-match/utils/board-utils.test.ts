@@ -248,24 +248,33 @@ describe("validateEditedPosition", () => {
     });
 
     it.each([
-        ["sente", "5e", "P", "先手が二歩なので対局はできません", true],
-        ["gote", "5e", "P", "後手が二歩なので対局はできません", true],
-        ["sente", "5b", "N", "先手に動けない駒があるので対局はできません", true],
-        ["gote", "5h", "N", "後手に動けない駒があるので対局はできません", true],
-        ["sente", "9a", "L", "先手に動けない駒があるので対局はできません", true],
-        ["sente", "5b", "G", "手番でない側の玉に王手がかかっています", false],
-    ] as const)(
-        "%s の %s %s がある局面では対局できない",
-        (owner, square, type, text, studyable) => {
-            const position = createInitialPositionState();
-            position.board[square] = { owner, type };
-            expect(matchStartProblem(position)).toEqual({ text, studyable });
-        },
-    );
+        ["1g", "5e", "先手が二歩なので対局はできません", true],
+        ["1c", "5e", "後手が二歩なので対局はできません", true],
+        ["8i", "5b", "先手に動けない駒があるので対局はできません", true],
+        ["8a", "5h", "後手に動けない駒があるので対局はできません", true],
+        ["1i", "9a", "先手に動けない駒があるので対局はできません", true],
+        ["4i", "5b", "手番でない側の玉に王手がかかっています", false],
+    ] as const)("平手の %s の駒を %s に置いた局面では対局できない", (from, to, text, studyable) => {
+        const position = createInitialPositionState();
+        position.board[to] = position.board[from];
+        position.board[from] = null;
+        expect(matchStartProblem(position)).toEqual({ text, studyable });
+    });
+
+    it("駒が一組より多い局面では、対局も研究もできない", () => {
+        const position = createInitialPositionState();
+        position.board["5e"] = { owner: "sente", type: "P" };
+        expect(matchStartProblem(position)).toEqual({
+            text: "歩は先手・後手あわせて最大18枚までです。",
+            studyable: false,
+        });
+    });
 
     it("と金・成桂は、二歩にも動けない駒にも数えない", () => {
         const position = createInitialPositionState();
+        position.board["1g"] = null;
         position.board["5e"] = { owner: "sente", type: "P", promoted: true };
+        position.board["8i"] = null;
         position.board["9a"] = { owner: "sente", type: "N", promoted: true };
         expect(matchStartProblem(position)).toBeNull();
     });
