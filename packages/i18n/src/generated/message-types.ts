@@ -3366,6 +3366,9 @@ export interface MessageArgs {
     "study.positionBand.recordedLabel": undefined;
     "study.positionBand.shortMateScore": { "plies": string | number; "winner": string };
     "study.positionBand.unanalyzedLabel": undefined;
+    "study.pvWalk.keepButton": undefined;
+    "study.pvWalk.label": undefined;
+    "study.pvWalk.returnButton": undefined;
     "study.readMode.followLabel": undefined;
     "study.readMode.followOff": undefined;
     "study.readMode.followOn": undefined;
@@ -3513,7 +3516,6 @@ export interface MessageArgs {
     "study.workspace.openCommentWithTextButton": undefined;
     "study.workspace.oversizedMoveCommentNotice": { "ply": string | number };
     "study.workspace.oversizedRootCommentNotice": undefined;
-    "study.workspace.pvPlaybackDescription": undefined;
     "study.workspace.readModeProgressStatus": { "mode": string | number; "progress": string | number };
     "study.workspace.readOnlyLabel": undefined;
     "study.workspace.readingPositionDepthStatus": { "depth": string | number; "position": string | number };

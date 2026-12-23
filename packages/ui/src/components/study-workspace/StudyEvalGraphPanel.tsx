@@ -257,23 +257,31 @@ function DesktopGraphHeader({
     counts?: ReactNode;
     showRun?: boolean;
 }): ReactElement {
+    const comparing = selected.length > 1;
+    // 件数・解析の操作・比べる AI の数で段数が変わらないよう、2 段にする条件を先に決め、載せるものが無い段も場所を取る。
+    const twoRows = graph.hasSourceGraph;
     return (
-        <div className="@container flex min-h-7 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <div className="@container">
             <div
                 className={cn(
-                    "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1",
-                    // 線を選ぶボタンは、件数と並ばない幅では行を分ける。
-                    graph.secondaryHistory ? "grow basis-40" : "flex-1",
+                    "grid items-center gap-x-2 gap-y-1 @min-[26rem]:gap-x-3",
+                    "@max-[26rem]:grid-rows-[1.75rem_1.75rem]",
+                    twoRows ? "grid-rows-[1.75rem_1.75rem]" : "min-h-7",
+                    twoRows || comparing
+                        ? "grid-cols-[minmax(0,1fr)_auto]"
+                        : "grid-cols-[minmax(0,1fr)_auto_auto] @max-[26rem]:grid-cols-[minmax(0,1fr)_auto]",
                 )}
             >
-                <h2 className="sr-only">{t("study.evalGraph.heading")}</h2>
-                {selected.length > 1 ? (
-                    <>
-                        {selected.map((ai) => (
-                            <span
-                                key={ai.key}
-                                className="flex min-w-0 max-w-full items-center gap-1 text-xs"
-                            >
+                <div
+                    className={cn(
+                        "flex min-w-0 items-center gap-x-3",
+                        (comparing || !showRun) && "@max-[26rem]:col-span-2",
+                    )}
+                >
+                    <h2 className="sr-only">{t("study.evalGraph.heading")}</h2>
+                    {selected.length > 1 ? (
+                        selected.map((ai) => (
+                            <span key={ai.key} className="flex min-w-0 items-center gap-1 text-xs">
                                 <span
                                     aria-hidden="true"
                                     className={cn(
@@ -286,78 +294,93 @@ function DesktopGraphHeader({
                                     {ai.name}
                                 </span>
                             </span>
-                        ))}
-                        {graph.secondaryHistory && (
-                            <span className="flex items-center gap-1 text-xs">
-                                <span className="w-4 border-t border-dashed border-wafuu-sumi-light" />
-                                {t("study.evalGraph.importedLabel")}
+                        ))
+                    ) : graph.secondaryHistory ? (
+                        // 押した側を主の線（手番で色分けした実線）にし、もう一方は破線で重ねる。
+                        // ボタンの線の見本が、そのまま凡例になる。
+                        <fieldset className="m-0 flex min-w-0 items-center gap-1 border-0 p-0">
+                            <legend className="sr-only">{t("study.evalGraph.seriesLegend")}</legend>
+                            {(
+                                [
+                                    { series: "analysis", label: analysisLabel },
+                                    { series: "source", label: t("study.evalGraph.importedLabel") },
+                                ] as const
+                            ).map(({ series, label }) => {
+                                const isPrimary = graph.primary === series;
+                                return (
+                                    <button
+                                        key={series}
+                                        type="button"
+                                        aria-pressed={isPrimary}
+                                        title={label}
+                                        onClick={() => onPrimaryChange(series)}
+                                        className={cn(
+                                            "flex min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                            isPrimary
+                                                ? "bg-muted font-medium text-wafuu-sumi"
+                                                : "text-wafuu-sumi-light hover:bg-muted/60",
+                                        )}
+                                    >
+                                        {isPrimary ? (
+                                            <PrimaryLineSwatch />
+                                        ) : (
+                                            <span
+                                                aria-hidden="true"
+                                                className="w-4 shrink-0 border-t-[1.5px] border-dashed border-wafuu-sumi-light"
+                                            />
+                                        )}
+                                        <span className="truncate">{label}</span>
+                                    </button>
+                                );
+                            })}
+                        </fieldset>
+                    ) : (
+                        // 線が 1 本だけのときも、2 本のときの切り替えと同じ見本で、何の線かを示す。
+                        <span className="flex min-w-0 items-center gap-1.5 text-xs text-wafuu-sumi-light">
+                            {(graph.hasSourceGraph || hasResults) && <PrimaryLineSwatch />}
+                            <span className="truncate">
+                                {graph.hasSourceGraph
+                                    ? t("study.evalGraph.importedLabel")
+                                    : hasResults
+                                      ? analysisLabel
+                                      : t("study.evalGraph.emptyLabel")}
                             </span>
-                        )}
-                    </>
-                ) : graph.secondaryHistory ? (
-                    // 押した側を主の線（手番で色分けした実線）にし、もう一方は破線で重ねる。
-                    // ボタンの線の見本が、そのまま凡例になる。
-                    <fieldset className="m-0 flex min-w-0 items-center gap-1 border-0 p-0">
-                        <legend className="sr-only">{t("study.evalGraph.seriesLegend")}</legend>
-                        {(
-                            [
-                                { series: "analysis", label: analysisLabel },
-                                { series: "source", label: t("study.evalGraph.importedLabel") },
-                            ] as const
-                        ).map(({ series, label }) => {
-                            const isPrimary = graph.primary === series;
-                            return (
-                                <button
-                                    key={series}
-                                    type="button"
-                                    aria-pressed={isPrimary}
-                                    onClick={() => onPrimaryChange(series)}
-                                    className={cn(
-                                        "flex min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                        isPrimary
-                                            ? "bg-muted font-medium text-wafuu-sumi"
-                                            : "text-wafuu-sumi-light hover:bg-muted/60",
-                                    )}
-                                >
-                                    {isPrimary ? (
-                                        <PrimaryLineSwatch />
-                                    ) : (
-                                        <span
-                                            aria-hidden="true"
-                                            className="w-4 shrink-0 border-t-[1.5px] border-dashed border-wafuu-sumi-light"
-                                        />
-                                    )}
-                                    <span className="truncate">{label}</span>
-                                </button>
-                            );
-                        })}
-                    </fieldset>
-                ) : (
-                    // 線が 1 本だけのときも、2 本のときの切り替えと同じ見本で、何の線かを示す。
-                    <span
+                        </span>
+                    )}
+                </div>
+                {comparing && (
+                    <div
                         className={cn(
-                            "flex min-w-0 items-center gap-1.5 text-xs text-wafuu-sumi-light",
-                            // 線の名前が読める幅を残せないときは、件数と解析のボタンを優先する。
-                            counts && "@max-[26rem]:sr-only",
+                            "flex min-w-0 items-center gap-1 whitespace-nowrap text-xs",
+                            twoRows
+                                ? "@min-[26rem]:order-last @min-[26rem]:col-span-2"
+                                : "@min-[26rem]:hidden",
                         )}
                     >
-                        {(graph.hasSourceGraph || hasResults) && <PrimaryLineSwatch />}
-                        <span className="truncate">
-                            {graph.hasSourceGraph
-                                ? t("study.evalGraph.importedLabel")
-                                : hasResults
-                                  ? analysisLabel
-                                  : t("study.evalGraph.emptyLabel")}
-                        </span>
-                    </span>
+                        {graph.secondaryHistory && (
+                            <>
+                                <span
+                                    aria-hidden="true"
+                                    className="w-4 border-t border-dashed border-wafuu-sumi-light"
+                                />
+                                {t("study.evalGraph.importedLabel")}
+                            </>
+                        )}
+                    </div>
                 )}
+                {counts && (
+                    <div
+                        className={cn(
+                            "flex items-center justify-between gap-1.5 @min-[26rem]:gap-3",
+                            "@max-[26rem]:order-last @max-[26rem]:col-span-2",
+                            twoRows && "order-last col-span-2 justify-start",
+                        )}
+                    >
+                        {counts}
+                    </div>
+                )}
+                {showRun && <StudyDesktopAnalysisAction run={run} />}
             </div>
-            {counts || showRun ? (
-                <div className="ml-auto flex shrink-0 items-center gap-1.5 @min-[26rem]:gap-3">
-                    {counts}
-                    {showRun && <StudyDesktopAnalysisAction run={run} />}
-                </div>
-            ) : null}
         </div>
     );
 }

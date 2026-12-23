@@ -7,8 +7,8 @@ import {
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t, tRich } from "@shogi/i18n";
-import type { ReactElement, ReactNode } from "react";
-import { useId, useState } from "react";
+import type { FocusEvent, ReactElement, ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { convertPvToDisplay } from "../../notation/moveDisplay";
 import { Button } from "../button";
 import { cardVariants } from "../card";
@@ -60,6 +60,13 @@ export interface StudyPvRequest {
     nodeId: string;
     pv: string[];
     score: StudyScore | null;
+}
+
+/** 主の盤でたどっている読み筋と、その何手目にいるか。 */
+export interface StudyWalkingPv {
+    nodeId: string;
+    pv: readonly string[];
+    index: number;
 }
 
 /**
@@ -146,6 +153,9 @@ interface StudyCandidatesPanelProps {
     onDisabledReason: (reason: string) => void;
     onPreviewPv: (request: StudyPvRequest) => void;
     onAddPvAsVariation?: (request: StudyPvRequest) => void;
+    walkingPv?: StudyWalkingPv;
+    /** フォーカスのある候補手の行が、代わりの行も無く消えたとき。 */
+    onRowFocusLost?: () => void;
     /** 詰み探索。使えないエンジンでは渡さない。 */
     mate?: {
         /** この局面の結果（調べていなければ undefined）。 */
@@ -430,12 +440,15 @@ function StudyPvAction({
     hiddenPass,
     onDisabledReason,
     onClick,
+    coversRow = false,
 }: {
     label: string;
     icon?: ReactElement;
     hiddenPass: boolean;
     onDisabledReason: (reason: string) => void;
     onClick: () => void;
+    /** 押せる範囲を、`relative` を付けた行の全体に広げる。 */
+    coversRow?: boolean;
 }): ReactElement {
     const reasonId = useId();
     const description = hiddenPass ? reasonId : undefined;
@@ -445,6 +458,8 @@ function StudyPvAction({
             disabled={hiddenPass}
             aria-describedby={description}
             onClick={onClick}
+            // 行の全体を覆うボタンの上に、ほかのボタンを重ねて押せるようにする。
+            className={coversRow ? "after:absolute after:inset-0" : "relative"}
         >
             {icon}
         </StudyIconButton>
@@ -493,6 +508,7 @@ function CandidateRow({
     onDisabledReason,
     onPreviewPv,
     onAddPvAsVariation,
+    walkingPv,
     compact = false,
 }: {
     node: KifuNode;
@@ -507,6 +523,7 @@ function CandidateRow({
     onDisabledReason: (reason: string) => void;
     onPreviewPv: (request: StudyPvRequest) => void;
     onAddPvAsVariation?: (request: StudyPvRequest) => void;
+    walkingPv?: StudyWalkingPv;
     /** 手・評価値・深さを 1 段に収める（読み筋は 2 段まで。行の高さの上限をそろえて行数を見積もれるように）。 */
     compact?: boolean;
 }): ReactElement {
@@ -518,6 +535,14 @@ function CandidateRow({
     // 最初の手は、棋譜と同じ表記にする（直前の手と同じマスなら「同」）。
     const firstLabel = studyFirstMoveLabel(node, pv);
     const request: StudyPvRequest = { nodeId: node.id, pv, score: candidate.score };
+    const walkingIndex =
+        hasPv && walkingPv?.nodeId === node.id && walkingPv.pv.join(" ") === pv.join(" ")
+            ? walkingPv.index
+            : null;
+    // 盤に出している手だけを、読み筋の文字の中で目立たせる（1 手目は行の頭の手）。
+    const restText = rest.map((move) => move.displayText);
+    const at = walkingIndex !== null && walkingIndex >= 2 ? walkingIndex - 2 : restText.length;
+    const [before, current, after] = [restText.slice(0, at), restText[at], restText.slice(at + 1)];
     // 途中で止めた読みでは候補ごとに深さが違うことがあるので、どの候補にも添える。
     const depthEl = (
         <span className="shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light">
@@ -528,9 +553,13 @@ function CandidateRow({
     );
     return (
         <li
+            data-candidate-rank={candidate.rank}
+            aria-current={walkingIndex !== null || undefined}
             className={cn(
-                "flex items-baseline gap-2 rounded-md px-1 transition-opacity motion-reduce:transition-none",
+                "relative flex items-baseline gap-2 rounded-md px-1 transition-opacity motion-reduce:transition-none",
                 compact ? "py-0.5" : "py-1",
+                hasPv && "hover:bg-muted/60",
+                walkingIndex !== null && "bg-wafuu-kin/20 hover:bg-wafuu-kin/20",
                 stale && "opacity-55",
             )}
         >
@@ -548,7 +577,10 @@ function CandidateRow({
                         <StudyArrowSwatch emphasis={arrowEmphasis} side={node.positionAfter.turn} />
                     )}
                     <span
-                        className="truncate text-sm font-medium text-wafuu-sumi"
+                        className={cn(
+                            "truncate text-sm font-medium text-wafuu-sumi",
+                            walkingIndex === 1 && "rounded-sm bg-wafuu-kin/40",
+                        )}
                         title={firstLabel ?? undefined}
                     >
                         {firstLabel ?? t("study.candidates.noPvLabel")}
@@ -568,7 +600,16 @@ function CandidateRow({
                     <p className="line-clamp-2 text-xs text-wafuu-sumi-light">
                         {compact && depthEl}
                         {compact && rest.length > 0 && " "}
-                        {rest.map((move) => move.displayText).join(" ")}
+                        {before.join(" ")}
+                        {current && (
+                            <>
+                                {before.length > 0 && " "}
+                                <span className="rounded-sm bg-wafuu-kin/40 text-wafuu-sumi">
+                                    {current}
+                                </span>{" "}
+                            </>
+                        )}
+                        {after.join(" ")}
                     </p>
                 )}
             </div>
@@ -583,6 +624,7 @@ function CandidateRow({
                         hiddenPass={hiddenPass}
                         onClick={() => onPreviewPv(request)}
                         icon={<PlayIcon />}
+                        coversRow
                     />
                     {onAddPvAsVariation && (
                         <StudyPvAction
@@ -600,6 +642,44 @@ function CandidateRow({
             )}
         </li>
     );
+}
+
+/** 途中の候補と記録の候補が入れ替わってフォーカスのある行が消えたら、同じ順位の行へ移す。 */
+function useCandidateFocus(nodeId: string, onLost: (() => void) | undefined) {
+    const panelRef = useRef<HTMLElement>(null);
+    const focused = useRef<{
+        button: HTMLElement;
+        nodeId: string;
+        rank: string;
+        index: number;
+    } | null>(null);
+    useLayoutEffect(() => {
+        const lost = focused.current;
+        if (!lost || lost.button.isConnected) return;
+        focused.current = null;
+        const active = document.activeElement;
+        if (lost.nodeId !== nodeId || (active && active !== document.body)) return;
+        const next = panelRef.current?.querySelectorAll<HTMLElement>(
+            `[data-candidate-rank="${lost.rank}"] button`,
+        )[lost.index];
+        next?.focus({ preventScroll: true });
+        if (!next || document.activeElement !== next) onLost?.();
+    });
+    const onFocus = ({ target: button }: FocusEvent<HTMLElement>): void => {
+        const row = button.closest<HTMLElement>("[data-candidate-rank]");
+        focused.current = row
+            ? {
+                  button,
+                  nodeId,
+                  rank: row.dataset.candidateRank ?? "",
+                  index: Array.from<HTMLElement>(row.querySelectorAll("button")).indexOf(button),
+              }
+            : null;
+    };
+    const onBlur = (): void => {
+        focused.current = null;
+    };
+    return { ref: panelRef, onFocus, onBlur };
 }
 
 export function StudyCandidatesPanel({
@@ -623,6 +703,8 @@ export function StudyCandidatesPanel({
     onDisabledReason,
     onPreviewPv,
     onAddPvAsVariation,
+    walkingPv,
+    onRowFocusLost,
     mate,
     elsewhere,
     controlsLast = false,
@@ -630,6 +712,7 @@ export function StudyCandidatesPanel({
     scrollable = false,
     className,
 }: StudyCandidatesPanelProps): ReactElement | null {
+    const candidateFocus = useCandidateFocus(node.id, onRowFocusLost);
     const autoOn = autoAnalyze?.enabled ?? false;
     const isDeepHere = live !== undefined;
     /**
@@ -746,6 +829,8 @@ export function StudyCandidatesPanel({
                         ? t("study.candidates.markedForTreeButton")
                         : t("study.candidates.markForTreeButton")
                 }
+                // 印は見ている局面に付くので、盤に読み筋の先を出している間は付けられない。
+                disabled={walkingPv !== undefined}
                 onClick={treeRequest.toggle}
             >
                 <span className={treeRequest.enabled ? undefined : "invisible"}>✓</span>
@@ -766,10 +851,12 @@ export function StudyCandidatesPanel({
     }
     return (
         <section
+            {...candidateFocus}
             aria-label={t("study.candidates.groupLabel")}
             // キーボードでも欄の中を送って読み筋まで見られるようにする。
             tabIndex={scrollable ? 0 : undefined}
-            data-kifu-scroll={scrollable ? "" : undefined}
+            // 読み筋をたどっている間は、上下・先頭・末尾のキーも読み筋の送りに使う。
+            data-kifu-scroll={scrollable && !walkingPv ? "" : undefined}
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
                 compact ? "flex flex-col gap-1 px-2 py-1.5" : "flex flex-col gap-3 p-3",
@@ -841,6 +928,7 @@ export function StudyCandidatesPanel({
                                     onDisabledReason={onDisabledReason}
                                     onPreviewPv={onPreviewPv}
                                     onAddPvAsVariation={onAddPvAsVariation}
+                                    walkingPv={walkingPv}
                                 />
                             ))}
                         </ol>
@@ -870,6 +958,7 @@ export function StudyCandidatesPanel({
                                 onDisabledReason={onDisabledReason}
                                 onPreviewPv={onPreviewPv}
                                 onAddPvAsVariation={onAddPvAsVariation}
+                                walkingPv={walkingPv}
                             />
                         ))}
                     </ol>
