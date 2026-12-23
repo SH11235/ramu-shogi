@@ -83,17 +83,23 @@ function DiagramForm({
         setFailed(!drawn);
     }, [diagram, evaluation, withEvaluation]);
 
+    // 書き込みを待つ間に図を変えるか押し直したら、前の書き込みの結果は出さない。
+    const latestCopy = useRef(0);
     const copy = async (): Promise<void> => {
         if (!canvas.current) return;
         setNotice(null);
+        const current = ++latestCopy.current;
+        const notify = (result: Notice): void => {
+            if (latestCopy.current === current) setNotice(result);
+        };
         try {
             // Safari は押した直後の呼び出ししか許さないので、画像ができるのを待たずに渡す。
             await navigator.clipboard.write([
                 new ClipboardItem({ "image/png": studyDiagramBlob(canvas.current) }),
             ]);
-            setNotice("copied");
+            notify("copied");
         } catch {
-            setNotice("copyFailed");
+            notify("copyFailed");
         }
     };
     const save = async (): Promise<void> => {
@@ -139,6 +145,7 @@ function DiagramForm({
                         checked={withEvaluation}
                         onCheckedChange={(next) => {
                             setNotice(null);
+                            latestCopy.current++;
                             setWithEvaluation(next);
                         }}
                     />

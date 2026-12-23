@@ -6,7 +6,7 @@ const BOARD_BORDER_WIDTH = 3;
 // 左右の段ラベル (15px × 2)、外枠 (2px)、盤の左罫線 (1px)。
 export const BOARD_DECORATION_WIDTH = 30 + BOARD_BORDER_WIDTH;
 const MIN_CELL_SIZE = 28;
-const MAX_CELL_SIZE = 52;
+export const MAX_CELL_SIZE = 52;
 
 /** 盤を置く幅（px）に収まるマスの大きさ。`minCellSize` より小さくはしない（幅が足りなければはみ出す）。 */
 export function cellSizeForWidth(

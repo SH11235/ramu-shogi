@@ -1478,7 +1478,6 @@ export interface MessageArgs {
     "games.list.loginHeading": undefined;
     "games.list.visibleCount": { "count": number };
     "games.local.accountHeading": undefined;
-    "games.local.boardLabel": undefined;
     "games.local.deleteButtonLabel": { "date": string | number; "title": string | number };
     "games.local.deleteDescription": { "date": string | number; "title": string | number };
     "games.local.deleteTitle": undefined;
@@ -1649,8 +1648,8 @@ export interface MessageArgs {
     "match.engineReading.heading": undefined;
     "match.engineReading.lastEvaluation": { "evaluation": string | number; "ply": number };
     "match.engineReading.matchSummaryLabel": undefined;
+    "match.engineReading.moveLabel": { "move": string | number; "ply": number };
     "match.engineReading.moveReadingLabel": { "move": string | number; "ply": number };
-    "match.engineReading.noContinuationMessage": undefined;
     "match.engineReading.nodesSuffix": { "nodes": string | number };
     "match.engineReading.openReadingLabel": { "depth": number; "hasNodes": string; "nodes": string | number };
     "match.engineReading.principalVariationLabel": undefined;
@@ -1658,6 +1657,7 @@ export interface MessageArgs {
     "match.engineReading.recordButton": undefined;
     "match.engineReading.revealAfterGameMessage": undefined;
     "match.engineReading.showRecordButton": { "count": string | number };
+    "match.engineReading.startPositionLabel": undefined;
     "match.evalGraph.expandButton": undefined;
     "match.evalGraph.expandHint": undefined;
     "match.evalGraph.expandShortButton": undefined;
@@ -2084,6 +2084,7 @@ export interface MessageArgs {
     "match.pvPreview.nextButton": undefined;
     "match.pvPreview.previewProgress": { "count": number; "current": number };
     "match.pvPreview.previousButton": undefined;
+    "match.recordReview.loadError": undefined;
     "match.result.declarationBy": { "name": string | number };
     "match.result.declarationLabel": undefined;
     "match.result.declarationStamp": undefined;
@@ -3365,6 +3366,9 @@ export interface MessageArgs {
     "study.positionBand.recordedLabel": undefined;
     "study.positionBand.shortMateScore": { "plies": string | number; "winner": string };
     "study.positionBand.unanalyzedLabel": undefined;
+    "study.pvWalk.keepButton": undefined;
+    "study.pvWalk.label": undefined;
+    "study.pvWalk.returnButton": undefined;
     "study.readMode.followLabel": undefined;
     "study.readMode.followOff": undefined;
     "study.readMode.followOn": undefined;
@@ -3512,7 +3516,6 @@ export interface MessageArgs {
     "study.workspace.openCommentWithTextButton": undefined;
     "study.workspace.oversizedMoveCommentNotice": { "ply": string | number };
     "study.workspace.oversizedRootCommentNotice": undefined;
-    "study.workspace.pvPlaybackDescription": undefined;
     "study.workspace.readModeProgressStatus": { "mode": string | number; "progress": string | number };
     "study.workspace.readOnlyLabel": undefined;
     "study.workspace.readingPositionDepthStatus": { "depth": string | number; "position": string | number };

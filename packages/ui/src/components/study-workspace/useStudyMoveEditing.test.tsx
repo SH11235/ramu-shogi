@@ -1,4 +1,4 @@
-import { applyStudyOps, studyChildNodeId } from "@shogi/app-core";
+import { applyStudyOps, STUDY_LIMITS, type StudyDocument, studyChildNodeId } from "@shogi/app-core";
 import { act, renderHook } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { createTestStudy } from "./study-test-support";
@@ -54,3 +54,75 @@ it.each([false, true])(
         ]);
     },
 );
+
+function renderEditing(doc: StudyDocument, fetchLegalMoves: () => Promise<string[]>) {
+    const { tree } = buildStudyViewTree(doc, null);
+    const { mainLine } = hiddenStudyPassBranches(doc.tree, true);
+    const onApplyOps = vi.fn();
+    const view = renderHook(
+        ({ accepting }: { accepting: boolean }) => {
+            const nav = useStudyNodeNavigation({
+                tree,
+                hiddenAncestors: new Map(),
+                mainLine,
+                initialNodeId: doc.tree.rootId,
+                onCurrentNodeChange: vi.fn(),
+                onLeave: vi.fn(),
+                onMessageChange: vi.fn(),
+                locked: false,
+            });
+            return useStudyMoveEditing({
+                doc,
+                tree,
+                visibleMainLine: null,
+                nav,
+                locked: false,
+                readOnly: false,
+                solving: accepting ? undefined : { key: "walk", accepting: false, onMove: vi.fn() },
+                fetchLegalMoves,
+                onApplyOps,
+                onMessageChange: vi.fn(),
+            });
+        },
+        { initialProps: { accepting: true } },
+    );
+    return { ...view, onApplyOps };
+}
+
+it.each([
+    { name: "受け取り続けていれば足す", accepting: [true], added: 1 },
+    { name: "受け取らなくなっていれば足さない", accepting: [false], added: 0 },
+    { name: "一度受け取らなくなったら、戻っていても足さない", accepting: [false, true], added: 0 },
+])("合法手を調べている間に指した手は、盤が操作を$name", async ({ accepting, added }) => {
+    const { doc } = createTestStudy();
+    let answer = (_moves: string[]): void => {};
+    const legalMoves = new Promise<string[]>((resolve) => {
+        answer = resolve;
+    });
+    const { result, rerender, onApplyOps } = renderEditing(doc, () => legalMoves);
+    await act(() => result.current.board.handleSquareSelect("5g"));
+    let played: Promise<void> = Promise.resolve();
+    act(() => {
+        played = result.current.board.handleSquareSelect("5f");
+    });
+    for (const value of accepting) rerender({ accepting: value });
+    await act(async () => {
+        answer(["5g5f"]);
+        await played;
+    });
+    expect(onApplyOps).toHaveBeenCalledTimes(added);
+});
+
+it("読み筋のうち足せる手は、ノートの手数の上限で切れる", () => {
+    const { doc } = createTestStudy();
+    const nodes = { ...doc.tree.nodes };
+    const spare = doc.tree.nodes[doc.tree.rootId];
+    for (let i = Object.keys(nodes).length; i < STUDY_LIMITS.nodesPerStudy - 1; i++) {
+        nodes[`filler-${i}`] = { ...spare, children: [] };
+    }
+    const request = { nodeId: doc.tree.rootId, pv: ["5g5f", "8c8d"], score: null };
+    const planned = (target: StudyDocument) =>
+        renderEditing(target, async () => []).result.current.planPvVariation(request)?.moves;
+    expect(planned(doc)).toEqual(["5g5f", "8c8d"]);
+    expect(planned({ ...doc, tree: { ...doc.tree, nodes } })).toEqual(["5g5f"]);
+});

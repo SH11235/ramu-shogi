@@ -53,6 +53,20 @@ const renderPanel = (
 };
 
 describe("StudyBookPanel", () => {
+    it("盤にほかの局面を出している間は、ノートにある手も選べない", () => {
+        renderPanel(
+            {
+                kind: "ready",
+                fileName: "book.db",
+                moves: [{ usi: "8c8d", value: 10, count: null, inNote: true }],
+            },
+            { disabled: true },
+        );
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: /8四歩/ }).disabled).toBe(
+            true,
+        );
+    });
+
     it("開く前は見出しと定跡ファイルを選ぶボタンを出し、選んだファイルを渡す", () => {
         const { onOpenFile } = renderPanel({ kind: "closed" });
         expect(screen.getByRole("button", { name: "定跡ファイルを選ぶ" })).toBeTruthy();

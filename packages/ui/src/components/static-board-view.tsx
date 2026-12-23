@@ -4,6 +4,7 @@ import { type CSSProperties, type ReactElement, useState } from "react";
 import { DEFAULT_SHOGI_CELL_SIZE, ShogiBoard } from "./shogi-board";
 import { type HandFrame, HandPiecesDisplay } from "./shogi-match/components/HandPiecesDisplay";
 import { cellSizeForWidth, useElementWidth } from "./shogi-match/hooks/useMobileCellSize";
+import type { MoveDisplayNotation } from "./shogi-match/moveDisplayNotation";
 import type { SquareNotation } from "./shogi-match/types";
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
 
@@ -23,8 +24,12 @@ interface StaticBoardViewProps {
     flipBoard?: boolean;
     lastMove?: { from?: string | null; to?: string | null };
     squareNotation?: SquareNotation;
+    /** 段のラベルの書き方（指し手の表記に合わせる） */
+    moveNotation?: MoveDisplayNotation;
     showBoardLabels?: boolean;
     reserveBoardLabelSpace?: boolean;
+    /** 盤の下にも、上のラベルと同じ高さを空ける */
+    balanceBottomLabelSpace?: boolean;
     /**
      * 持ち駒の大きさ。"auto" は置き場所の幅で選ぶ（7 種類を 1 行に並べられる大きさにする）。
      */
@@ -35,8 +40,8 @@ interface StaticBoardViewProps {
     reserveHandHeight?: boolean | "compact";
     /** 置き場所の幅に合わせる。省くとマスは既定の大きさ */
     fit?: BoardFit;
-    /** マスの大きさを呼び出し側で決める（画面の高さに合わせるときなど）。`fit` より優先する */
-    cellSize?: number;
+    /** マスの大きさを呼び出し側で決める（px か CSS の長さ。画面の高さに合わせるときなど）。`fit` より優先する */
+    cellSize?: number | string;
     /**
      * 持ち駒の置き場所。"rows" は盤の上下、"sides" は盤の左右（対局画面・研究ノートと同じ。
      * 上側の持ち駒は盤の左上、下側は右下）。
@@ -68,8 +73,10 @@ export function StaticBoardView({
     flipBoard = false,
     lastMove,
     squareNotation,
+    moveNotation,
     showBoardLabels,
     reserveBoardLabelSpace = true,
+    balanceBottomLabelSpace,
     handSize = "medium",
     hideEmptyHandPieces = false,
     reserveHandHeight = false,
@@ -125,11 +132,15 @@ export function StaticBoardView({
             flipBoard={flipBoard}
             lastMove={lastMove}
             squareNotation={squareNotation}
+            moveNotation={moveNotation}
             showBoardLabels={showBoardLabels}
             reserveBoardLabelSpace={reserveBoardLabelSpace}
+            balanceBottomLabelSpace={balanceBottomLabelSpace}
         />
     );
-    const style = { "--shogi-cell-size": `${cellSize}px` } as CSSProperties;
+    const style = {
+        "--shogi-cell-size": typeof cellSize === "number" ? `${cellSize}px` : cellSize,
+    } as CSSProperties;
 
     if (sides) {
         // 駒台は盤と同じ高さで、幅は駒 1 つ分（マスの 0.8 倍）と枠・余白。空のときも同じ幅を取る（盤が横に動かないように）。

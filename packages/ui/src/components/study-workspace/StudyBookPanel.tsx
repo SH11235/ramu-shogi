@@ -40,6 +40,7 @@ export function StudyBookPanel({
     state,
     node,
     canAddMoves,
+    disabled = false,
     onOpenFile,
     onClose,
     onPlayMove,
@@ -51,6 +52,8 @@ export function StudyBookPanel({
     node: KifuNode;
     /** ノートに無い手を足せるか（閲覧だけのノートでは、ノートにある手へ移るだけ）。 */
     canAddMoves: boolean;
+    /** 盤にほかの局面を出している間、手を選べなくする。 */
+    disabled?: boolean;
     onOpenFile: (file: File) => void;
     onClose: () => void;
     onPlayMove: (usi: string) => void;
@@ -162,7 +165,7 @@ export function StudyBookPanel({
                             move.value === null
                                 ? null
                                 : ({ kind: "cp", value: move.value } as const);
-                        const playable = move.inNote || canAddMoves;
+                        const playable = !disabled && (move.inNote || canAddMoves);
                         const label = studyFirstMoveLabel(node, [move.usi]) ?? move.usi;
                         return (
                             <li key={move.usi}>
