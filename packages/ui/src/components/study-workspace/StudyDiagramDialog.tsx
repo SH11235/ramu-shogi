@@ -1,3 +1,4 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -9,7 +10,9 @@ import {
     canCopyStudyDiagram,
     drawStudyDiagram,
     layoutStudyDiagram,
+    loadStudyDiagramImages,
     type StudyDiagram,
+    type StudyDiagramImages,
     studyDiagramBlob,
 } from "./studyDiagram";
 
@@ -68,7 +71,8 @@ function DiagramForm({
 }): ReactElement {
     const { diagram, evaluation, fileName } = source;
     const [withEvaluation, setWithEvaluation] = useState(false);
-    const [failed, setFailed] = useState(false);
+    const [images, setImages] = useState<StudyDiagramImages | null>(null);
+    const [status, setStatus] = useState<"loading" | "drawn" | "failed">("loading");
     const [notice, setNotice] = useState<Notice | null>(null);
     const canvas = useRef<HTMLCanvasElement>(null);
     const switchId = useId();
@@ -77,11 +81,25 @@ function DiagramForm({
     const frame = layoutStudyDiagram({ ...diagram, caption: evaluation });
 
     useEffect(() => {
-        if (!canvas.current) return;
+        let stale = false;
+        loadStudyDiagramImages({ ...diagram, caption: null }).then(
+            (loaded) => {
+                if (!stale) setImages(loaded);
+            },
+            () => {
+                if (!stale) setStatus("failed");
+            },
+        );
+        return () => {
+            stale = true;
+        };
+    }, [diagram]);
+    useEffect(() => {
+        if (!canvas.current || !images) return;
         const caption = withEvaluation ? evaluation : null;
-        const drawn = drawStudyDiagram(canvas.current, { ...diagram, caption });
-        setFailed(!drawn);
-    }, [diagram, evaluation, withEvaluation]);
+        const drawn = drawStudyDiagram(canvas.current, { ...diagram, caption }, images);
+        setStatus(drawn ? "drawn" : "failed");
+    }, [diagram, evaluation, images, withEvaluation]);
 
     // 書き込みを待つ間に図を変えるか押し直したら、前の書き込みの結果は出さない。
     const latestCopy = useRef(0);
@@ -112,7 +130,7 @@ function DiagramForm({
         }
     };
     const noticeText =
-        failed || notice === "createFailed"
+        status === "failed" || notice === "createFailed"
             ? t("study.diagram.createError")
             : notice === "copied"
               ? t("study.diagram.copiedNotice")
@@ -125,14 +143,17 @@ function DiagramForm({
                 <DialogTitle>{t("study.diagram.title")}</DialogTitle>
             </DialogHeader>
             <div
-                className="flex w-full items-center rounded-md bg-muted"
+                className="flex w-full items-start"
                 style={{ aspectRatio: `${frame.width} / ${frame.height}` }}
             >
                 <canvas
                     ref={canvas}
                     role="img"
                     aria-label={t("study.diagram.previewLabel", { heading: diagram.heading })}
-                    className="w-full rounded-md border border-border"
+                    className={cn(
+                        "w-full rounded-md border border-border",
+                        status !== "drawn" && "invisible",
+                    )}
                 />
             </div>
             {evaluation !== null && (
@@ -154,14 +175,14 @@ function DiagramForm({
             <p role="status" className="min-h-4 text-right text-xs text-wafuu-sumi-light">
                 {noticeText}
             </p>
-            <DialogFooter className="flex-row justify-end gap-2">
+            <DialogFooter className="flex-row flex-wrap justify-end gap-2">
                 {canCopy && (
                     <Button
                         data-usage-action="study.diagram_copy"
                         type="button"
                         className="gap-1.5"
                         variant={onSaveImage ? "outline" : "default"}
-                        disabled={failed}
+                        disabled={status !== "drawn"}
                         onClick={() => void copy()}
                     >
                         <CopyIcon />
@@ -173,7 +194,7 @@ function DiagramForm({
                         data-usage-action="study.diagram_save"
                         type="button"
                         className="gap-1.5"
-                        disabled={failed}
+                        disabled={status !== "drawn"}
                         onClick={() => void save()}
                     >
                         <DownloadIcon />

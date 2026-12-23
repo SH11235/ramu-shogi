@@ -8,7 +8,7 @@ import { SECTION_TITLE_CLASS } from "../heading-styles";
 import type { MoveDisplayNotation } from "../shogi-match/moveDisplayNotation";
 import { StudyIconButton } from "./StudyIconButton";
 import { CheckIcon, CloseIcon } from "./StudyIcons";
-import { StudyPvWalkLine } from "./StudyPvWalkBand";
+import { StudyPvPlayButton, StudyPvWalkLine } from "./StudyPvWalkBand";
 import { StudyVerdictBadge } from "./StudyVerdictBadge";
 import type { StudyPvWalk } from "./studyPvWalk";
 import { isStudyRetryCorrect, studyRetryLabel } from "./studyRetry";
@@ -124,6 +124,7 @@ export function StudyRetryPanel({
     onPreviewBest,
     walk = null,
     onEndWalk,
+    onToggleWalk,
     onEnd,
 }: {
     state: StudyRetryState;
@@ -138,6 +139,7 @@ export function StudyRetryPanel({
     /** 答えの読み筋を盤でたどっている間の、いまの位置。 */
     walk?: StudyPvWalk | null;
     onEndWalk: () => void;
+    onToggleWalk: () => void;
     onEnd: () => void;
 }): ReactElement {
     const { item, side, counts, index, total } = state;
@@ -212,24 +214,34 @@ export function StudyRetryPanel({
                             score={state.playedScore}
                         />
                     </div>
-                    <output
-                        className="flex h-11 items-center gap-2 rounded-md bg-wafuu-washi-warm px-2 text-sm leading-tight"
-                        data-study-retry-answer={
-                            state.attempt?.outcome ?? (state.revealed ? "revealed" : "")
-                        }
-                    >
-                        {walk ? (
-                            <StudyPvWalkLine walk={walk} />
-                        ) : state.atQuestion ? (
-                            <AnswerLine
-                                state={state}
-                                item={item}
-                                labelOf={(usi) => studyRetryLabel(tree, item, usi, notation)}
+                    <div className="flex h-11 gap-1.5">
+                        {walk && (
+                            <StudyPvPlayButton
+                                walk={walk}
+                                onToggle={onToggleWalk}
+                                className="h-full"
                             />
-                        ) : (
-                            t("study.retry.awayStatus")
                         )}
-                    </output>
+                        <output
+                            aria-live={walk?.playing ? "off" : undefined}
+                            className="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-wafuu-washi-warm px-2 text-sm leading-tight"
+                            data-study-retry-answer={
+                                state.attempt?.outcome ?? (state.revealed ? "revealed" : "")
+                            }
+                        >
+                            {walk ? (
+                                <StudyPvWalkLine walk={walk} />
+                            ) : state.atQuestion ? (
+                                <AnswerLine
+                                    state={state}
+                                    item={item}
+                                    labelOf={(usi) => studyRetryLabel(tree, item, usi, notation)}
+                                />
+                            ) : (
+                                t("study.retry.awayStatus")
+                            )}
+                        </output>
+                    </div>
                     <div className="grid grid-cols-2 gap-2">
                         {state.atQuestion ? (
                             <Button

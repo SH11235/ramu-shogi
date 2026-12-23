@@ -24,10 +24,11 @@ import {
     type StudyOp,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
-import { getLocale, t } from "@shogi/i18n";
+import { t } from "@shogi/i18n";
 import type { CSSProperties, Dispatch, ReactElement, ReactNode, SetStateAction } from "react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useUsageTracker } from "../providers/UsageContext";
+import { useBoardPatternContext } from "./board-appearance";
 import type { PlayFromPosition } from "./rshogi-play-from-position";
 import type { ShogiBoardMark } from "./shogi-board-arrows";
 import { KIFU_NAV_STEP_TEN } from "./shogi-match/components/KifuNavigationToolbar";
@@ -48,6 +49,7 @@ import {
     type EngineOption,
     type Message,
 } from "./shogi-match/types";
+import { getBoardLabels } from "./shogi-match/utils/coordinateFormat";
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
 import { resolveStudyThreads } from "./shogi-match/utils/threadOptions";
 import { StudyActionBar } from "./study-workspace/StudyActionBar";
@@ -159,9 +161,13 @@ import {
     deriveStudyVisibleReading,
 } from "./study-workspace/studyPositionInsights";
 import {
+    advanceStudyPvSession,
+    isSameStudyPv,
     resolveStudyPvWalk,
     type StudyPvSession,
     startStudyPvSession,
+    stepStudyPvSession,
+    toggleStudyPvSession,
 } from "./study-workspace/studyPvWalk";
 import { studyReadingDepth, useStudyLastLive } from "./study-workspace/studyReadingProgress";
 import { studyRetryMarks } from "./study-workspace/studyRetry";
@@ -359,6 +365,9 @@ interface StudyWorkspaceViewProps extends StudyWorkspaceCommonProps {
     /** 詰み探索。渡さなければ出さない。 */
     mate?: StudyMateController;
 }
+
+/** 読み筋の再生で、次の手へ進むまでの時間。 */
+const PV_PLAY_INTERVAL_MS = 900;
 
 /** USI の指し手から、盤上で強調する最終手を作る。 */
 function lastMoveOf(usiMove: string | null): LastMove | undefined {
@@ -755,13 +764,9 @@ function StudyWorkspaceContent({
     const position = currentNode.positionAfter;
     const walk = resolveStudyPvWalk(pvSession, tree, currentNodeId, moveNotation);
     const stepWalk = (delta: number): void =>
-        setPvSession(
-            (session) =>
-                session && {
-                    ...session,
-                    index: Math.min(Math.max(session.index + delta, 0), session.moves.length),
-                },
-        );
+        setPvSession((session) => session && stepStudyPvSession(session, delta));
+    const toggleWalk = (): void =>
+        setPvSession((session) => session && toggleStudyPvSession(session));
     const storedNode = Object.hasOwn(doc.tree.nodes, currentNodeId)
         ? doc.tree.nodes[currentNodeId]
         : undefined;
@@ -872,21 +877,34 @@ function StudyWorkspaceContent({
               onToStart: nav.goToStart,
               onToEnd: nav.goToEnd,
           };
+    /** 盤の上に、盤を使わないダイアログやメニューを重ねている。 */
+    const isBoardCovered =
+        deleteTargetId !== null ||
+        playConfirm !== null ||
+        isSettingsOpen ||
+        isStartOpen ||
+        isTitleDialogOpen ||
+        shareDialog?.open === true ||
+        isMobileMenuOpen ||
+        isNewNoteOpen ||
+        (bookEnabled && bookOpen) ||
+        diagramSource !== null;
+    const advancesWalk = walk?.playing === true && !isBoardCovered;
+    useEffect(() => {
+        if (!advancesWalk) return;
+        const timer = setTimeout(
+            () =>
+                setPvSession((session) =>
+                    session && session === pvSession ? advanceStudyPvSession(session) : session,
+                ),
+            PV_PLAY_INTERVAL_MS,
+        );
+        return () => clearTimeout(timer);
+    }, [advancesWalk, pvSession]);
     useKifuKeyboardNavigation({
         ...steps,
         // 確認ダイアログが開いている間は、そちらのキー操作を優先する。
-        disabled:
-            locked ||
-            deleteTargetId !== null ||
-            playConfirm !== null ||
-            isSettingsOpen ||
-            isStartOpen ||
-            isTitleDialogOpen ||
-            shareDialog?.open === true ||
-            isMobileMenuOpen ||
-            isNewNoteOpen ||
-            diagramSource !== null ||
-            isTreeOpen,
+        disabled: locked || isBoardCovered || isTreeOpen,
         containerRef: boardSectionRef,
         enableWheelNavigation: displaySettings.enableWheelNavigation,
     });
@@ -926,6 +944,10 @@ function StudyWorkspaceContent({
     /** 読み筋を開いた操作へ戻るための、開いたボタンと、それが作り直されたときに探す手がかり。 */
     const walkOpenerRef = useRef<{ button: HTMLElement; label: string | null } | null>(null);
     const previewPv = (request: StudyPvRequest): void => {
+        if (walk && isSameStudyPv(walk.request, request)) {
+            toggleWalk();
+            return;
+        }
         const session = startStudyPvSession(tree, currentNodeId, request);
         if (!session) return;
         const opener = document.activeElement;
@@ -948,7 +970,9 @@ function StudyWorkspaceContent({
     const endWalk = (): void => {
         const active = document.activeElement;
         const losesFocus =
-            !active || active === document.body || active.closest("[data-study-pv-walk]") !== null;
+            !active ||
+            active === document.body ||
+            active.closest("[data-study-pv-walk], [data-study-pv-play]") !== null;
         const opener = walkOpenerRef.current;
         walkOpenerRef.current = null;
         setPvSession(null);
@@ -2037,6 +2061,7 @@ function StudyWorkspaceContent({
         shown.ply === 0
             ? t("study.position.startLabel")
             : t("study.position.moveLabel", { ply: shown.ply, move: shown.label });
+    const boardPattern = useBoardPatternContext();
     const canExportDiagram = onSaveImageFile !== undefined || canCopyStudyDiagram();
     const openDiagram = (): void => {
         const { ply } = shown;
@@ -2048,7 +2073,6 @@ function StudyWorkspaceContent({
                 visibleStudyPv(currentNodeId, best.pv, visibleMainLine),
                 moveNotation,
             );
-        const english = getLocale() === "en";
         setDiagramSource({
             diagram: {
                 heading:
@@ -2063,12 +2087,10 @@ function StudyWorkspaceContent({
                         ? t("study.diagram.senteTurnLabel")
                         : t("study.diagram.goteTurnLabel"),
                 position: shown.position,
-                lastMoveTo: lastMoveOf(shown.lastUsi)?.to ?? null,
+                lastMove: (displaySettings.highlightLastMove && lastMoveOf(shown.lastUsi)) || null,
                 flip: flipBoard,
-                kanjiNumerals: !english,
-                // 縦に 1 字ずつ並べるので、英語では先手・後手の印だけにする。
-                handLabel: english ? null : t("study.diagram.handLabel"),
-                emptyHandLabel: english ? "" : t("study.diagram.emptyHandLabel"),
+                labels: getBoardLabels(flipBoard, moveNotation),
+                pattern: boardPattern,
             },
             // 解き直しの問題の答えは、図にも出さない。読み筋の中の局面には、記録した値が無い。
             evaluation:
@@ -2186,7 +2208,7 @@ function StudyWorkspaceContent({
     };
     const boardStatus = (
         <div className="@container flex w-full items-center gap-2">
-            <output className="min-w-0 shrink-0">
+            <output aria-live={walk?.playing ? "off" : undefined} className="min-w-0 shrink-0">
                 <span className="block truncate text-sm font-semibold text-wafuu-sumi">
                     {boardTitle}
                 </span>
@@ -2556,6 +2578,7 @@ function StudyWorkspaceContent({
                             : t("study.pvWalk.returnButton")
                     }
                     onReturn={endWalk}
+                    onTogglePlay={toggleWalk}
                     onKeep={
                         canKeepWalk
                             ? () => {
@@ -2596,6 +2619,7 @@ function StudyWorkspaceContent({
             }}
             walk={retrying ? walk : null}
             onEndWalk={endWalk}
+            onToggleWalk={toggleWalk}
             onPreviewBest={() => {
                 if (retryItem && retryBest) {
                     previewPv({ ...retryBest, nodeId: retryItem.parentId });
@@ -2666,7 +2690,11 @@ function StudyWorkspaceContent({
                         onCancel={cancelAnalysis}
                         onDisabledReason={(text) => onMessageChange({ type: "warning", text })}
                         onPreviewPv={previewPv}
-                        walkingPv={walk ? { ...walk.request, index: walk.index } : undefined}
+                        walkingPv={
+                            walk
+                                ? { ...walk.request, index: walk.index, playing: walk.playing }
+                                : undefined
+                        }
                         onRowFocusLost={focusFallback}
                         onAddPvAsVariation={readOnly ? undefined : editing.addPvAsVariation}
                         mate={
@@ -2690,7 +2718,14 @@ function StudyWorkspaceContent({
                             (elsewhere?.kind === "full" ||
                                 (elsewhere?.kind === "finished" && elsewhere.what === "full"))
                                 ? undefined
-                                : elsewhere
+                                : elsewhere?.kind === "finished" &&
+                                    elsewhere.what === "full" &&
+                                    onRetry
+                                  ? {
+                                        ...elsewhere,
+                                        retry: { retrying: retry.state !== null, onRetry },
+                                    }
+                                  : elsewhere
                         }
                     />
                     <StudyBookPanel

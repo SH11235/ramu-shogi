@@ -118,7 +118,7 @@ it("読み筋をたどっている間は、上下のキーを読み筋の送り�
                 isPreparing={false}
                 live={undefined}
                 showLivePreview={false}
-                walkingPv={walking ? { nodeId: ids[0], pv, index: 1 } : undefined}
+                walkingPv={walking ? { nodeId: ids[0], pv, index: 1, playing: false } : undefined}
                 treeRequest={{ enabled: false, toggle: vi.fn() }}
                 onCancel={vi.fn()}
                 onDisabledReason={vi.fn()}

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { cp, createTestStudy } from "./study-test-support";
-import { resolveStudyPvWalk, startStudyPvSession } from "./studyPvWalk";
+import {
+    advanceStudyPvSession,
+    resolveStudyPvWalk,
+    type StudyPvSession,
+    startStudyPvSession,
+    stepStudyPvSession,
+    toggleStudyPvSession,
+} from "./studyPvWalk";
 import { buildStudyStructureTree } from "./studyView";
 
 const { doc, ids } = createTestStudy();
@@ -34,6 +41,30 @@ describe("読み筋を盤でたどる", () => {
         expect(start(ids[1], ["3c3d", "5e5d"])?.moves).toEqual(["3c3d"]);
         expect(start(ids[1], ["5e5d"])).toBeNull();
         expect(start(ids[1], [])).toBeNull();
+    });
+
+    it("再生は最後の手で止まり、もう一度押すと始まりの局面から再生する。1 手だけの読み筋も同じ", () => {
+        const state = ({ index, playing }: StudyPvSession) => ({ index, playing });
+        const session = start(ids[1], ["3c3d", "8h2b+"]) as StudyPvSession;
+        expect(state(session)).toEqual({ index: 1, playing: true });
+        const ended = advanceStudyPvSession(session);
+        expect(state(ended)).toEqual({ index: 2, playing: false });
+        expect(state(toggleStudyPvSession(ended))).toEqual({ index: 0, playing: true });
+
+        const single = start(ids[1], ["3c3d"]) as StudyPvSession;
+        expect(state(single)).toEqual({ index: 1, playing: false });
+        const replayed = toggleStudyPvSession(single);
+        expect(state(replayed)).toEqual({ index: 0, playing: true });
+        expect(state(advanceStudyPvSession(replayed))).toEqual({ index: 1, playing: false });
+    });
+
+    it("一時停止した所から続け、手で送ると再生を止める", () => {
+        const session = start(ids[1], ["3c3d", "8h2b+", "3a2b"]) as StudyPvSession;
+        const paused = toggleStudyPvSession(session);
+        expect(paused).toMatchObject({ index: 1, playing: false });
+        expect(toggleStudyPvSession(paused)).toMatchObject({ index: 1, playing: true });
+        expect(stepStudyPvSession(session, 1)).toMatchObject({ index: 2, playing: false });
+        expect(stepStudyPvSession(session, -10)).toMatchObject({ index: 0, playing: false });
     });
 
     it("1 手前の局面の読み筋も、開いた局面にいる間だけたどれる", () => {

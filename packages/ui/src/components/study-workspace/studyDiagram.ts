@@ -1,4 +1,6 @@
 import type { PieceType, Player, PositionState, Square } from "@shogi/app-core";
+import type { BoardPattern } from "../board-appearance";
+import { getPieceImagePath } from "../shogi-match/utils/constants";
 
 /** 局面図に載せる内容。 */
 export interface StudyDiagram {
@@ -7,21 +9,18 @@ export interface StudyDiagram {
     /** 「先手番」。 */
     turnLabel: string;
     position: Pick<PositionState, "board" | "hands">;
-    /** 地に色を敷く、最後に指した手の行き先。 */
-    lastMoveTo: Square | null;
+    /** 地に色を敷く、最後に指した手の移動元と行き先。 */
+    lastMove: { from?: Square | null; to?: Square | null } | null;
     /** 後手を手前にする。 */
     flip: boolean;
-    /** 段と持ち駒の数を漢数字で書くか（書かなければ算用数字）。 */
-    kanjiNumerals: boolean;
-    /** 持ち駒の列の頭に縦書きする文字。出さなければ null。 */
-    handLabel: string | null;
-    /** 持ち駒が無いときの文字。 */
-    emptyHandLabel: string;
+    /** 盤の上に左から並べる筋と、右に上から並べる段の文字。 */
+    labels: { files: readonly string[]; ranks: readonly string[] };
+    pattern: BoardPattern;
     /** 図の下に添える 1 行（評価値と最善手）。出さなければ null。 */
     caption: string | null;
 }
 
-export interface StudyDiagramText {
+interface StudyDiagramText {
     text: string;
     x: number;
     y: number;
@@ -30,167 +29,198 @@ export interface StudyDiagramText {
     bold?: boolean;
     /** これより長ければ、字の幅を詰めて収める。 */
     maxWidth?: number;
-    /** 上下を逆に描く（向こう側の駒）。 */
-    upsideDown?: boolean;
 }
+
+interface StudyDiagramPiece {
+    image: string;
+    /** 駒の中央。 */
+    x: number;
+    y: number;
+    size: number;
+    /** 上下を逆に描く（向こう側の駒）。 */
+    upsideDown: boolean;
+}
+
+type CellTone = "light" | "dark" | "lastMoveFrom" | "lastMoveTo";
 
 interface StudyDiagramLayout {
     width: number;
     height: number;
     board: { x: number; y: number; cell: number };
-    texts: StudyDiagramText[];
-    /** 持ち駒の列の頭に描く、先手（塗り）・後手（白抜き）の駒の形の印。 */
+    cells: Array<{ x: number; y: number; tone: CellTone }>;
+    pieces: StudyDiagramPiece[];
+    /** 2 枚以上ある持ち駒の枚数の札。 */
+    counts: Array<{ x: number; y: number; count: number }>;
+    /** 持ち駒の列の端に描く、先手（塗り）・後手（白抜き）の駒の形の印。 */
     sideMarks: Array<{ x: number; y: number; size: number; side: Player }>;
-    /** 地に色を敷くマスの左上。 */
-    highlight: { x: number; y: number } | null;
+    texts: StudyDiagramText[];
 }
 
 const CELL = 44;
 const BOARD = CELL * 9;
-const MARGIN = 28;
-const HAND_WIDTH = 34;
+const MARGIN = 20;
+const HAND_WIDTH = 44;
 /** 盤と持ち駒の列の間。右は段の数字が入る。 */
-const HAND_GAP = 14;
-const RANK_WIDTH = 24;
-const HEADING_HEIGHT = 40;
-const FILE_HEIGHT = 24;
-const CAPTION_HEIGHT = 36;
+const HAND_GAP = 10;
+const RANK_WIDTH = 20;
+const HEADING_HEIGHT = 34;
+const FILE_HEIGHT = 22;
+const CAPTION_HEIGHT = 32;
+const PIECE_SIZE = CELL * 0.9;
+const HAND_PIECE_SIZE = 36;
+const HAND_STEP = 46;
+const MARK_SIZE = 20;
+/** 持ち駒の列で、印が占める高さ。 */
+const MARK_HEIGHT = 30;
 
 const FILES = "987654321";
 const RANKS = "abcdefghi";
-const KANJI_DIGITS = "〇一二三四五六七八九";
+const HAND_ORDER = ["R", "B", "G", "S", "N", "L", "P"] as const satisfies readonly PieceType[];
 
-const PIECE: Record<PieceType, { base: string; promoted: string }> = {
-    K: { base: "玉", promoted: "玉" },
-    R: { base: "飛", promoted: "龍" },
-    B: { base: "角", promoted: "馬" },
-    G: { base: "金", promoted: "金" },
-    S: { base: "銀", promoted: "全" },
-    N: { base: "桂", promoted: "圭" },
-    L: { base: "香", promoted: "杏" },
-    P: { base: "歩", promoted: "と" },
-};
-const HAND_ORDER = ["R", "B", "G", "S", "N", "L", "P"] as const;
-
-const kanjiNumber = (value: number): string =>
-    value < 10 ? KANJI_DIGITS[value] : `十${value % 10 === 0 ? "" : KANJI_DIGITS[value % 10]}`;
-
-/** 持ち駒の列に上から並べる文字。1 つの要素が 1 段になる。 */
-function handCells(diagram: StudyDiagram, side: Player): string[] {
-    const hand = diagram.position.hands[side];
-    const pieces = HAND_ORDER.flatMap((type) => {
-        const count = hand[type] ?? 0;
-        if (count === 0) return [];
-        const label = PIECE[type].base;
-        if (count === 1) return [label];
-        return diagram.kanjiNumerals ? [label, ...kanjiNumber(count)] : [label, String(count)];
-    });
-    return [...(diagram.handLabel ?? ""), ...(pieces.length > 0 ? pieces : diagram.emptyHandLabel)];
-}
-
-const TURN_SIZE = 17;
+const TURN_SIZE = 16;
 /** 描く前に見積もる文字列の幅。欧文の字は、広い書体でも収まる幅で数える。 */
 const estimateWidth = (text: string, size: number): number =>
     [...text].reduce((width, char) => width + (char < "\u0100" ? size * 0.6 : size), 0);
 
 /** 局面図の部品の位置を決める（長さは画像の 1 倍の画素）。 */
 export function layoutStudyDiagram(diagram: StudyDiagram): StudyDiagramLayout {
-    const { flip } = diagram;
+    const { flip, labels, lastMove, pattern, position } = diagram;
     const board = {
         x: MARGIN + HAND_WIDTH + HAND_GAP,
         y: MARGIN + HEADING_HEIGHT + FILE_HEIGHT,
         cell: CELL,
     };
     const right = board.x + BOARD;
+    const bottom = board.y + BOARD;
     const width = right + RANK_WIDTH + HAND_GAP + HAND_WIDTH + MARGIN;
-    const height = board.y + BOARD + MARGIN + (diagram.caption === null ? 0 : CAPTION_HEIGHT);
-    /** マスの左上。 */
-    const originOf = (column: number, row: number) => ({
-        x: board.x + (flip ? 8 - column : column) * CELL,
-        y: board.y + (flip ? 8 - row : row) * CELL,
-    });
+    const height = bottom + MARGIN + (diagram.caption === null ? 0 : CAPTION_HEIGHT);
     const texts: StudyDiagramText[] = [
         {
             text: diagram.heading,
             x: board.x,
-            y: MARGIN + 12,
-            size: 23,
+            y: MARGIN + 11,
+            size: 20,
             align: "left",
             bold: true,
             maxWidth: BOARD - estimateWidth(diagram.turnLabel, TURN_SIZE) - 12,
         },
-        { text: diagram.turnLabel, x: right, y: MARGIN + 13, size: TURN_SIZE, align: "right" },
+        { text: diagram.turnLabel, x: right, y: MARGIN + 11, size: TURN_SIZE, align: "right" },
     ];
+    const cells: StudyDiagramLayout["cells"] = [];
+    const pieces: StudyDiagramPiece[] = [];
     for (let index = 0; index < 9; index++) {
-        const { x, y } = originOf(index, index);
+        const center = (index + 0.5) * CELL;
         texts.push(
-            { text: FILES[index], x: x + CELL / 2, y: board.y - 13, size: 16, align: "center" },
             {
-                text: diagram.kanjiNumerals ? KANJI_DIGITS[index + 1] : String(index + 1),
-                x: right + 14,
-                y: y + CELL / 2,
-                size: 16,
+                text: labels.files[index],
+                x: board.x + center,
+                y: board.y - 12,
+                size: 14,
                 align: "center",
+                bold: true,
+            },
+            {
+                text: labels.ranks[index],
+                x: right + 12,
+                y: board.y + center,
+                size: 14,
+                align: "center",
+                bold: true,
             },
         );
     }
-    let highlight: StudyDiagramLayout["highlight"] = null;
     for (let row = 0; row < 9; row++) {
         for (let column = 0; column < 9; column++) {
-            const square = `${FILES[column]}${RANKS[row]}` as Square;
-            const origin = originOf(column, row);
-            if (square === diagram.lastMoveTo) highlight = origin;
-            const piece = diagram.position.board[square];
+            const square = (
+                flip ? `${FILES[8 - column]}${RANKS[8 - row]}` : `${FILES[column]}${RANKS[row]}`
+            ) as Square;
+            const x = board.x + column * CELL;
+            const y = board.y + row * CELL;
+            const isLight = pattern === "plain" || (row + column) % 2 === 0;
+            cells.push({
+                x,
+                y,
+                tone:
+                    square === lastMove?.to
+                        ? "lastMoveTo"
+                        : square === lastMove?.from
+                          ? "lastMoveFrom"
+                          : isLight
+                            ? "light"
+                            : "dark",
+            });
+            const piece = position.board[square];
             if (!piece) continue;
-            texts.push({
-                text: PIECE[piece.type][piece.promoted ? "promoted" : "base"],
-                x: origin.x + CELL / 2,
-                y: origin.y + CELL / 2,
-                size: 34,
-                align: "center",
-                bold: square === diagram.lastMoveTo,
+            pieces.push({
+                image: getPieceImagePath(piece.owner, piece.type, piece.promoted),
+                x: x + CELL / 2,
+                y: y + CELL / 2,
+                size: PIECE_SIZE,
                 upsideDown: (piece.owner === "gote") !== flip,
             });
         }
     }
     const sideMarks: StudyDiagramLayout["sideMarks"] = [];
-    for (const { side, x } of [
-        { side: flip ? "sente" : "gote", x: MARGIN + HAND_WIDTH / 2 },
-        { side: flip ? "gote" : "sente", x: width - MARGIN - HAND_WIDTH / 2 },
+    const counts: StudyDiagramLayout["counts"] = [];
+    // 画面の盤と同じく、向こう側は左上から下へ、手前は右下から上へ並べる。
+    for (const { side, far, x } of [
+        { side: flip ? "sente" : "gote", far: true, x: MARGIN + HAND_WIDTH / 2 },
+        { side: flip ? "gote" : "sente", far: false, x: width - MARGIN - HAND_WIDTH / 2 },
     ] as const) {
-        const cells = handCells(diagram, side);
-        sideMarks.push({ x, y: board.y + 12, size: 22, side });
-        const gap = diagram.handLabel === null ? 0 : 6;
-        // 多くの駒を持っていても、盤の高さに収める。
-        const step = Math.min(27, (BOARD - 32 - gap) / cells.length);
-        cells.forEach((text, index) => {
-            const isLabel = index < (diagram.handLabel?.length ?? 0);
-            texts.push({
-                text,
+        sideMarks.push({
+            x,
+            y: far ? board.y + MARK_SIZE / 2 : bottom - MARK_SIZE / 2,
+            size: MARK_SIZE,
+            side,
+        });
+        const held = HAND_ORDER.filter((type) => (position.hands[side][type] ?? 0) > 0);
+        held.forEach((type, index) => {
+            const fromTop = far ? index : held.length - 1 - index;
+            const offset = MARK_HEIGHT + (fromTop + 0.5) * HAND_STEP;
+            const y = far ? board.y + offset : bottom - offset;
+            pieces.push({
+                image: getPieceImagePath(side, type),
                 x,
-                y: board.y + 32 + step * (index + 0.5) + (isLabel ? 0 : gap),
-                size: Math.min(isLabel ? 17 : 24, step - 1),
-                align: "center",
+                y,
+                size: HAND_PIECE_SIZE,
+                upsideDown: far,
             });
+            const count = position.hands[side][type] ?? 0;
+            if (count > 1) {
+                // 駒の先の細い側に置き、字を隠さない。
+                counts.push({ x: x + 14, y: y + (far ? 14 : -14), count });
+            }
         });
     }
     if (diagram.caption !== null) {
         texts.push({
             text: diagram.caption,
             x: board.x + BOARD / 2,
-            y: board.y + BOARD + 30,
-            size: 18,
+            y: bottom + 28,
+            size: 17,
             align: "center",
             maxWidth: width - MARGIN * 2,
         });
     }
-    return { width, height, board, texts, sideMarks, highlight };
+    return { width, height, board, cells, pieces, counts, sideMarks, texts };
 }
 
-/** 書籍の図面に合わせ、画面の配色によらず白い紙に黒で刷る。 */
-const PAPER = "white";
-const INK = "black";
-const HIGHLIGHT = "gainsboro";
+export type StudyDiagramImages = ReadonlyMap<string, HTMLImageElement>;
+
+/** 図に使う駒の画像を、描ける状態にして返す。 */
+export async function loadStudyDiagramImages(diagram: StudyDiagram): Promise<StudyDiagramImages> {
+    const paths = new Set(layoutStudyDiagram(diagram).pieces.map(({ image }) => image));
+    return new Map(
+        await Promise.all(
+            [...paths].map(async (path) => {
+                const image = new Image();
+                image.src = path;
+                await image.decode();
+                return [path, image] as const;
+            }),
+        ),
+    );
+}
 
 /** 画像の細かさ（1 倍の画素に対する倍率）。印刷や拡大でも字がぼけない大きさにする。 */
 const SCALE = 3;
@@ -208,33 +238,39 @@ function traceSideMark(context: CanvasRenderingContext2D, x: number, y: number, 
     context.closePath();
 }
 
-function fontOf({ size, bold }: Pick<StudyDiagramText, "size" | "bold">, family: string): string {
-    return `${bold ? 700 : 500} ${size}px ${family}`;
-}
-
-/** 局面図を canvas に描く。描けなければ false。 */
-export function drawStudyDiagram(canvas: HTMLCanvasElement, diagram: StudyDiagram): boolean {
+/** 局面図を、画面の盤と同じ配色と駒で canvas に描く。描けなければ false。 */
+export function drawStudyDiagram(
+    canvas: HTMLCanvasElement,
+    diagram: StudyDiagram,
+    images: StudyDiagramImages,
+): boolean {
     const context = canvas.getContext("2d");
     if (!context) return false;
     const layout = layoutStudyDiagram(diagram);
-    const display = getComputedStyle(document.documentElement).getPropertyValue("--font-display");
-    // Linux と Android の明朝は、画面の書体の並びに無い名前で入っている。
-    const family = [display.trim().replace(/,?\s*serif$/, ""), '"Noto Serif CJK JP"', "serif"]
-        .filter(Boolean)
-        .join(", ");
+    const theme = getComputedStyle(document.documentElement);
+    const color = (token: string): string => `hsl(${theme.getPropertyValue(token).trim()})`;
+    const family = theme.getPropertyValue("--font-sans").trim() || "sans-serif";
+    const paper = color("--wafuu-washi");
+    const ink = color("--wafuu-sumi");
+    const tones: Record<CellTone, string> = {
+        light: color("--shogi-cell-light"),
+        dark: color("--shogi-cell-dark"),
+        lastMoveFrom: color("--shogi-last-move-from"),
+        lastMoveTo: color("--shogi-last-move-to"),
+    };
     canvas.width = layout.width * SCALE;
     canvas.height = layout.height * SCALE;
     context.scale(SCALE, SCALE);
-    context.fillStyle = PAPER;
+    context.imageSmoothingQuality = "high";
+    context.fillStyle = paper;
     context.fillRect(0, 0, layout.width, layout.height);
 
     const { board } = layout;
-    if (layout.highlight) {
-        context.fillStyle = HIGHLIGHT;
-        context.fillRect(layout.highlight.x, layout.highlight.y, board.cell, board.cell);
+    for (const cell of layout.cells) {
+        context.fillStyle = tones[cell.tone];
+        context.fillRect(cell.x, cell.y, board.cell, board.cell);
     }
-    context.strokeStyle = INK;
-    context.fillStyle = INK;
+    context.strokeStyle = color("--shogi-border");
     context.lineWidth = 1;
     context.beginPath();
     for (let index = 1; index < 9; index++) {
@@ -245,38 +281,48 @@ export function drawStudyDiagram(canvas: HTMLCanvasElement, diagram: StudyDiagra
         context.lineTo(board.x + BOARD, board.y + offset);
     }
     context.stroke();
-    context.lineWidth = 2.5;
+    context.lineWidth = 2;
     context.strokeRect(board.x, board.y, BOARD, BOARD);
-    for (const column of [3, 6]) {
-        for (const row of [3, 6]) {
-            context.beginPath();
-            context.arc(
-                board.x + column * board.cell,
-                board.y + row * board.cell,
-                2.8,
-                0,
-                Math.PI * 2,
-            );
-            context.fill();
-        }
+
+    for (const piece of layout.pieces) {
+        const image = images.get(piece.image);
+        if (!image) return false;
+        const ratio = piece.size / Math.max(image.naturalWidth, image.naturalHeight);
+        const width = image.naturalWidth * ratio;
+        const height = image.naturalHeight * ratio;
+        context.save();
+        context.translate(piece.x, piece.y);
+        if (piece.upsideDown) context.rotate(Math.PI);
+        context.drawImage(image, -width / 2, -height / 2, width, height);
+        context.restore();
     }
+
     context.lineWidth = 1.5;
     context.lineJoin = "round";
     for (const mark of layout.sideMarks) {
+        const sideColor = color(mark.side === "sente" ? "--wafuu-shu" : "--wafuu-ai");
+        context.fillStyle = sideColor;
+        context.strokeStyle = sideColor;
         traceSideMark(context, mark.x, mark.y, mark.size);
         if (mark.side === "sente") context.fill();
         context.stroke();
     }
+
     context.textBaseline = "alphabetic";
-    for (const text of layout.texts) {
-        context.save();
-        context.translate(text.x, text.y);
-        if (text.upsideDown) context.rotate(Math.PI);
-        context.font = fontOf(text, family);
+    const write = (text: StudyDiagramText, fill: string): void => {
+        context.fillStyle = fill;
+        context.font = `${text.bold ? 700 : 500} ${text.size}px ${family}`;
         context.textAlign = text.align;
         // 全角の字の枠の中央を y に合わせる（書体ごとの中央の決め方の差を避ける）。
-        context.fillText(text.text, 0, text.size * 0.36, text.maxWidth);
-        context.restore();
+        context.fillText(text.text, text.x, text.y + text.size * 0.36, text.maxWidth);
+    };
+    for (const text of layout.texts) write(text, ink);
+    for (const { x, y, count } of layout.counts) {
+        context.fillStyle = ink;
+        context.beginPath();
+        context.arc(x, y, 9, 0, Math.PI * 2);
+        context.fill();
+        write({ text: String(count), x, y, size: 12, align: "center", bold: true }, paper);
     }
     return true;
 }

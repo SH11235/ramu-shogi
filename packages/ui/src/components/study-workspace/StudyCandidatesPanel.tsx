@@ -19,14 +19,16 @@ import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip";
 import { StudyArrowSwatch } from "./StudyArrowSwatch";
 import { StudyIconButton } from "./StudyIconButton";
-import { AddBranchIcon, PlayIcon } from "./StudyIcons";
+import { AddBranchIcon, PauseIcon, PlayIcon } from "./StudyIcons";
 import {
     COMPACT_BUTTON_CLASS,
     StudyMateResult,
     studyMateProgressText,
     studyShortestProgressText,
 } from "./StudyMateSection";
+import { StudyRetryButton } from "./StudyVerdictCounts";
 import { visibleStudyPv } from "./studyPassVisibility";
+import { isSameStudyPv } from "./studyPvWalk";
 import {
     formatStudyElapsed,
     formatStudyNodes,
@@ -69,6 +71,7 @@ export interface StudyWalkingPv {
     nodeId: string;
     pv: readonly string[];
     index: number;
+    playing: boolean;
 }
 
 /**
@@ -107,6 +110,8 @@ export type StudyElsewhereActivity =
           what: "deep" | "mate" | "shortest" | "full";
           /** 全体の解析では null。 */
           position: { positionLabel: string; positionTitle: string; onGo: () => void } | null;
+          /** 全体の解析で見つかった悪手・疑問手を解き直す。解ける手が無ければ渡さない。 */
+          retry?: { retrying: boolean; onRetry: () => void };
           onDismiss: () => void;
       };
 
@@ -322,7 +327,7 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
                     title={position?.positionTitle}
                 >
                     {activity.what === "full" ? (
-                        <span className="shrink-0">
+                        <span className="truncate">
                             {t("study.candidates.fullRunFinishedNotice")}
                         </span>
                     ) : (
@@ -335,6 +340,7 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
                         )
                     )}
                 </output>
+                {activity.retry && <StudyRetryButton {...activity.retry} fullLabel />}
                 {position && (
                     <Button
                         type="button"
@@ -436,6 +442,8 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
     );
 }
 
+const PV_WALK_ACTION = { usageAction: "study.pv_walk" };
+
 function StudyPvAction({
     label,
     icon,
@@ -452,7 +460,7 @@ function StudyPvAction({
     onClick: () => void;
     /** 押せる範囲を、`relative` を付けた行の全体に広げる。 */
     coversRow?: boolean;
-    "data-usage-action": string;
+    "data-usage-action": string | undefined;
 }): ReactElement {
     const reasonId = useId();
     const description = hiddenPass ? reasonId : undefined;
@@ -542,10 +550,8 @@ function CandidateRow({
     // 最初の手は、棋譜と同じ表記にする（直前の手と同じマスなら「同」）。
     const firstLabel = studyFirstMoveLabel(node, pv, notation);
     const request: StudyPvRequest = { nodeId: node.id, pv, score: candidate.score };
-    const walkingIndex =
-        hasPv && walkingPv?.nodeId === node.id && walkingPv.pv.join(" ") === pv.join(" ")
-            ? walkingPv.index
-            : null;
+    const walking = hasPv && walkingPv && isSameStudyPv(walkingPv, request) ? walkingPv : null;
+    const walkingIndex = walking?.index ?? null;
     // 盤に出している手だけを、読み筋の文字の中で目立たせる（1 手目は行の頭の手）。
     const restText = rest.map(unbrokenMoveText);
     const at = walkingIndex !== null && walkingIndex >= 2 ? walkingIndex - 2 : restText.length;
@@ -623,15 +629,23 @@ function CandidateRow({
             {(hasPv || hiddenPass) && (
                 <div className="flex shrink-0 items-center self-start">
                     <StudyPvAction
-                        data-usage-action="study.pv_walk"
-                        label={t("study.candidates.previewCandidateButton", {
-                            stage: inProgress ? "live" : "recorded",
-                            rank: candidate.rank,
-                        })}
+                        data-usage-action={walking ? undefined : PV_WALK_ACTION.usageAction}
+                        label={
+                            walking
+                                ? t(
+                                      walking.playing
+                                          ? "study.pvWalk.pauseButton"
+                                          : "study.pvWalk.playButton",
+                                  )
+                                : t("study.candidates.previewCandidateButton", {
+                                      stage: inProgress ? "live" : "recorded",
+                                      rank: candidate.rank,
+                                  })
+                        }
                         onDisabledReason={onDisabledReason}
                         hiddenPass={hiddenPass}
                         onClick={() => onPreviewPv(request)}
-                        icon={<PlayIcon />}
+                        icon={walking?.playing ? <PauseIcon /> : <PlayIcon />}
                         coversRow
                     />
                     {onAddPvAsVariation && (
@@ -991,7 +1005,12 @@ export function StudyCandidatesPanel({
                     )}
                     {source.pv && source.pv.length > 0 && (
                         <StudyPvAction
-                            data-usage-action="study.pv_walk"
+                            data-usage-action={
+                                walkingPv &&
+                                isSameStudyPv(walkingPv, { nodeId: node.id, pv: sourcePv })
+                                    ? undefined
+                                    : PV_WALK_ACTION.usageAction
+                            }
                             label={t("study.candidates.viewImportedPvButton")}
                             onDisabledReason={onDisabledReason}
                             hiddenPass={sourcePv.length === 0}

@@ -104,17 +104,20 @@ export function StudyVerdictCounts({
     );
 }
 
-/** 悪手・疑問手の解き直しを始めるボタン。グラフの見出しの行に、全体の解析と並べて置く。 */
+/** 悪手・疑問手の解き直しを始めるボタン。グラフの見出しと、全体の解析が終わった知らせに置く。 */
 export function StudyRetryButton({
     id,
     onRetry,
     retrying,
     iconOnly = false,
+    fullLabel = false,
 }: {
     id?: string;
     onRetry: () => void;
     retrying: boolean;
     iconOnly?: boolean;
+    /** 件数の並びから離れた所に置くとき、何を解き直すかまで書く。 */
+    fullLabel?: boolean;
 }): ReactElement {
     const label = t("study.retry.heading");
     return (
@@ -128,8 +131,8 @@ export function StudyRetryButton({
             onClick={onRetry}
             className="flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border px-2 text-xs text-wafuu-sumi transition-colors enabled:hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
         >
-            <RetryIcon className="size-4 shrink-0" />
-            {!iconOnly && <span>{t("study.retry.startButton")}</span>}
+            {!fullLabel && <RetryIcon className="size-4 shrink-0" />}
+            {!iconOnly && <span>{fullLabel ? label : t("study.retry.startButton")}</span>}
         </button>
     );
 }
