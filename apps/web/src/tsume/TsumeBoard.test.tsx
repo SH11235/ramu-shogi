@@ -187,3 +187,18 @@ it("手順にフォーカスがあるときは、左右キーで盤に出てい�
     expect(document.activeElement).toBe(step(/1二玉/));
     expect(currentStep()).toBe("☖1二玉");
 });
+
+it("再生中に右キーで進めても、まだ出ていなかった手へフォーカスを移す", () => {
+    renderBoard();
+    wait();
+    click(button("答え"));
+    act(() => vi.advanceTimersByTime(900));
+    step(/2一飛/).focus();
+    const next = document.querySelectorAll("ol[aria-label='手順'] button")[1] as HTMLElement;
+    const focus = vi.spyOn(next, "focus").mockImplementation(() => {
+        expect(next.closest("li")?.classList.contains("invisible")).toBe(false);
+    });
+    pressKey("ArrowRight");
+    expect(focus).toHaveBeenCalledOnce();
+    expect(currentStep()).toBe("☖1二玉");
+});

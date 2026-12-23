@@ -3,6 +3,7 @@ import { t } from "@shogi/i18n";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { formatRecordMove, parseToSquare, pvMoveText } from "@shogi/ui/notation/moveDisplay";
 import { type ReactElement, useEffect, useEffectEvent, useRef } from "react";
+import { flushSync } from "react-dom";
 import type { TsumePlayState, TsumeProblem } from "./tsumePlay";
 
 interface TsumeStepsProps {
@@ -48,7 +49,8 @@ export function TsumeSteps({
         event.stopPropagation();
         const next = Math.min(line.length, Math.max(0, ply + step));
         if (next === ply) return;
-        onSelect(next);
+        // 再生中の次の手はまだ見えずフォーカスを受けられないので、先に描画を済ませる
+        flushSync(() => onSelect(next));
         // 手順を押したあとは、フォーカスも盤に出ている手へ移す
         if (list.current?.contains(document.activeElement)) {
             list.current.children[next - 1]?.querySelector("button")?.focus();
