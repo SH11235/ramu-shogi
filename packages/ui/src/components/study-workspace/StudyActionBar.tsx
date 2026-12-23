@@ -12,14 +12,14 @@ import type { ReactElement, Ref } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../button";
 import { useLocalStorage } from "../shogi-match/hooks/useLocalStorage";
-import { CheckIcon, CopyIcon, PlayIcon } from "./StudyIcons";
+import { CheckIcon, CopyIcon, ImageIcon, PlayIcon } from "./StudyIcons";
 import type { StudyKifuFormat } from "./studyFile";
 
 const KIFU_FORMAT_STORAGE_KEY = "shogi:studyKifuFormat";
 const COPIED_LABEL_MS = 2000;
 
 // 共通の Button（outline）を、盤の下の 1 段の高さと文字の太さに合わせる。
-const BUTTON_CLASS = "h-8 shrink-0 gap-1 px-2 text-xs font-normal shadow-none";
+const BUTTON_CLASS = "h-8 shrink-0 gap-1 px-1.5 text-xs font-normal shadow-none";
 
 /**
  * 並びの中で、意味の違う操作の間に引く縦の罫線。`wrapHidden` は、行が折り返す幅（並びの幅が 36rem 未満）で
@@ -85,6 +85,7 @@ function CopyButton({
                 type="button"
                 variant="outline"
                 aria-label={label}
+                title={label}
                 className={BUTTON_CLASS}
                 onClick={() => {
                     void onCopy().then((ok) => {
@@ -95,7 +96,12 @@ function CopyButton({
                 {/* 結果はアイコンだけで返し、文字と幅は変えない。幅が変わると行が折り返し、盤の大きさまで変わる。 */}
                 {copied ? <CheckIcon className="text-status-success" /> : <CopyIcon />}
                 {text}
-                {hint && <span className="text-xs text-wafuu-sumi-light">{hint}</span>}
+                {/* 幅が足りないときは、行を折り返して盤を縮めるより先に、補足を省く。 */}
+                {hint && (
+                    <span className="text-xs text-wafuu-sumi-light @max-[37.5rem]:hidden">
+                        {hint}
+                    </span>
+                )}
             </Button>
             <span role="status" className="sr-only">
                 {copied ? t("study.actionBar.copiedLabel") : ""}
@@ -112,6 +118,8 @@ export function StudyActionBar({
     onSaveKifu,
     csaUnavailableReason,
     onCopySfen,
+    onOpenDiagram,
+    diagramButtonId,
     onPlayFromPosition,
     playButtonRef,
 }: {
@@ -127,6 +135,9 @@ export function StudyActionBar({
     /** CSA で書き出せない理由。あれば CSA を選べなくし、行の下に添える。 */
     csaUnavailableReason?: string;
     onCopySfen: () => Promise<boolean>;
+    /** 局面図の画像を作るダイアログを開く。渡さなければ出さない（コピーも保存もできない環境）。 */
+    onOpenDiagram?: () => void;
+    diagramButtonId: string;
     onPlayFromPosition?: () => void;
     playButtonRef?: Ref<HTMLButtonElement>;
 }): ReactElement {
@@ -136,10 +147,10 @@ export function StudyActionBar({
     const formatLabel = format.toUpperCase();
     const csaReasonId = useId();
     return (
-        <div className="@container flex w-full flex-wrap items-center justify-center gap-x-2 gap-y-1.5 border-t border-border pt-1.5">
+        <div className="@container flex w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-1.5 border-t border-border pt-1.5">
             <fieldset
                 aria-label={t("study.actionBar.exportRegionLabel")}
-                className="m-0 flex min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1.5 border-0 p-0"
+                className="m-0 flex min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-1.5 border-0 p-0"
             >
                 {/* 形式は押すボタンでなく選ぶものなので、枠を付けず文字と下線で選んだ方を示す。 */}
                 <fieldset
@@ -188,6 +199,21 @@ export function StudyActionBar({
                     hint="SFEN"
                     onCopy={onCopySfen}
                 />
+                {onOpenDiagram && (
+                    <Button
+                        id={diagramButtonId}
+                        data-usage-action="study.diagram"
+                        type="button"
+                        variant="outline"
+                        aria-haspopup="dialog"
+                        aria-label={t("study.diagram.openButton")}
+                        title={t("study.diagram.openButton")}
+                        className={cn(BUTTON_CLASS, "w-8 px-0")}
+                        onClick={onOpenDiagram}
+                    >
+                        <ImageIcon />
+                    </Button>
+                )}
                 {onSaveKifu && (
                     <Button
                         type="button"

@@ -290,6 +290,7 @@ export {
 export type { StudyHighlight, StudyHighlightKind } from "./study/highlights";
 export {
     computeStudyHighlights,
+    judgeStudyDrop,
     STUDY_WIN_RATE_MODEL,
     studyScoreToSenteWinRate,
 } from "./study/highlights";

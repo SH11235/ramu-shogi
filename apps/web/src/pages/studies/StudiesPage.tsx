@@ -208,6 +208,8 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
         item: StudyListItem;
         listOwnerId: string | null;
     } | null>(null);
+    // ブラウザ内の一覧（`local`）を取得したときの、同期エンジンのユーザー。匿名なら null。
+    const localOwnerIdRef = useRef<string | null>(null);
     // クラウドの一覧（`remote`）を取得したときのユーザー。
     const remoteOwnerIdRef = useRef<string | null>(null);
     // いま表示している一覧の持ち主。アカウントが変わったら、前のアカウントの一覧と続きの位置を捨てる。
@@ -221,7 +223,9 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
         let cancelled = false;
         if (ownerKeyRef.current !== ownerKey) {
             ownerKeyRef.current = ownerKey;
-            setLocal(null);
+            // 匿名のノートだけの一覧は、確認が済んでも見せてよいので、読み直すまで残す。
+            // 読み込み中に戻すと取り込み欄が作り直され、貼り付けた棋譜が消える。
+            if (localOwnerIdRef.current !== null) setLocal(null);
             remoteOwnerIdRef.current = null;
             setRemote([]);
             setNextCursor(null);
@@ -235,6 +239,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
             try {
                 const summaries = await sync.listLocal();
                 if (cancelled) return;
+                localOwnerIdRef.current = sync.getSession()?.userId ?? null;
                 setLocal(
                     summaries.map((summary) => ({
                         id: summary.id,

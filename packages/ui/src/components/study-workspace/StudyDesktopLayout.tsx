@@ -67,6 +67,7 @@ export function StudyDesktopLayout({
     fitTablet,
     compactDesktop,
     browseLayout,
+    candidatesFirst,
     isWide,
     boardStatus,
     board,
@@ -89,6 +90,8 @@ export function StudyDesktopLayout({
     compactDesktop: boolean;
     /** xl 未満で、棋譜の欄を右の列の残りいっぱいに伸ばす（この局面の解析を出していない間）。 */
     browseLayout: boolean;
+    /** 1 列のとき、候補手の欄を棋譜より上に出す（盤と見比べる操作が、画面の下に隠れないように）。 */
+    candidatesFirst: boolean;
     isWide: boolean;
     boardStatus: ReactNode;
     /** 持ち駒を盤の左右に置いた盤（PC）。 */
@@ -219,7 +222,7 @@ export function StudyDesktopLayout({
                 {!isWide && <div className="shrink-0">{graphWithComment}</div>}
                 {!isWide && !fitTablet && (
                     <div
-                        className="flex shrink-0 flex-col"
+                        className={cn("flex shrink-0 flex-col", candidatesFirst && "order-2")}
                         style={{
                             maxHeight: comparing
                                 ? "min(26rem, 62dvh)"
@@ -229,7 +232,14 @@ export function StudyDesktopLayout({
                         {moveList}
                     </div>
                 )}
-                <div className="shrink-0">{candidatesPanel}</div>
+                <div
+                    className={cn(
+                        "shrink-0",
+                        !isWide && !fitTablet && candidatesFirst && "order-1",
+                    )}
+                >
+                    {candidatesPanel}
+                </div>
                 {!isWide && fitTablet && (
                     <div
                         className={cn(

@@ -338,7 +338,7 @@ function DesktopGraphHeader({
                         className={cn(
                             "flex min-w-0 items-center gap-1.5 text-xs text-wafuu-sumi-light",
                             // 線の名前が読める幅を残せないときは、件数と解析のボタンを優先する。
-                            counts && "@max-[23rem]:sr-only",
+                            counts && "@max-[26rem]:sr-only",
                         )}
                     >
                         {(graph.hasSourceGraph || hasResults) && <PrimaryLineSwatch />}
@@ -353,7 +353,7 @@ function DesktopGraphHeader({
                 )}
             </div>
             {counts || showRun ? (
-                <div className="ml-auto flex shrink-0 items-center gap-3">
+                <div className="ml-auto flex shrink-0 items-center gap-1.5 @min-[26rem]:gap-3">
                     {counts}
                     {showRun && <StudyDesktopAnalysisAction run={run} />}
                 </div>
@@ -481,7 +481,10 @@ export function StudyEvalGraphPanel({
                 )}
             >
                 <Popover open={graphOpen} onOpenChange={setGraphOpen}>
-                    <PopoverTrigger className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <PopoverTrigger
+                        data-study-graph-trigger
+                        className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
                         <EvalChartIcon className="h-4 w-4 shrink-0" />
                         <span className="truncate">{heading}</span>
                         <ChevronIcon expanded={graphOpen} />

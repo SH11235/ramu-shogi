@@ -54,7 +54,7 @@ const bestScoreOf = (result: StudyAnalysisResult | undefined): StudyScore | null
 };
 
 /** 前後の評価値から、落差と判定を出す（同じ勝者の詰みで手数が変わっただけなら判定しない）。 */
-function judgeDrop(
+export function judgeStudyDrop(
     mover: StudyPlayer,
     scoreBefore: StudyScore,
     scoreAfter: StudyScore,
@@ -129,7 +129,7 @@ export function computeStudyHighlights(
         const isFirstPass = isStudyPassMove(node.usiMove) && !item.hasPass;
         if (!isFirstPass && mover !== null && node.parentId !== null) {
             if (scoreBefore !== null && scoreAfter !== null) {
-                ({ drop, kind } = judgeDrop(mover, scoreBefore, scoreAfter));
+                ({ drop, kind } = judgeStudyDrop(mover, scoreBefore, scoreAfter));
             }
         }
 
