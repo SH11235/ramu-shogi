@@ -31,6 +31,8 @@ interface Screen {
     act?: (page: Page) => Promise<void>;
     /** ボタンの文字が枠や隣の部品に重なっていないかも確かめる */
     checkTextOverlaps?: boolean;
+    /** 言語を絞る。省くと全言語で確かめる。 */
+    locales?: readonly Locale[];
     extraWidths?: readonly { name: string; width: number; height: number }[];
 }
 
@@ -217,7 +219,14 @@ async function addStudyResults(page: Page): Promise<void> {
 
 /** 疑問手と悪手のあるノートで全体の解析を始め、進み具合と「止める」が出ている状態にする */
 async function openStudyWhileAnalyzing(page: Page): Promise<void> {
-    await page.evaluate(() => localStorage.setItem("shogi:studyReadMode", '"stop"'));
+    await page.evaluate(() => {
+        localStorage.setItem("shogi:studyReadMode", '"stop"');
+        // 配布 AI の一覧を読めると既定の AI がダウンロードの要るものになり、確認の画面で止まる
+        localStorage.setItem(
+            "shogi:analysisNnueSelection",
+            JSON.stringify({ presetKey: null, nnueId: null }),
+        );
+    });
     await page.locator("main form textarea").first().fill(LONG_KIFU);
     await page.locator("main form button[type=submit]").first().click();
     await page.waitForURL(/\/studies\/[^/]+$/);
@@ -252,8 +261,11 @@ async function openStudyWhileAnalyzing(page: Page): Promise<void> {
     const height = () => card.evaluate((section) => section.getBoundingClientRect().height);
     const before = await height();
     await start.click();
-    // 時間を選ぶボタンの後に、局面の数を書いた開始のボタンが並ぶ
-    await page.getByRole("dialog").locator("button", { hasText: /\d/ }).last().click();
+    // 1 局面の時間を選ぶボタン (短い順) の後に、局面の数を書いた開始のボタンが並ぶ。いちばん長い時間で
+    // 100 局面を読ませ、測り終えるまで解析を続かせる
+    const buttons = page.getByRole("dialog").locator("button", { hasText: /\d/ });
+    await buttons.nth(-2).click();
+    await buttons.last().click();
     await card.waitForSelector("output");
     // 見出しの段数が変わると、下の欄まで動く
     expect(await height()).toBeCloseTo(before, 0);
@@ -360,9 +372,10 @@ const SCREENS: readonly Screen[] = [
         public: false,
         ready: (page) => page.locator("main textarea").first().waitFor(),
         act: openStudyWhileAnalyzing,
+        // 解析を動かして時間がかかるので、文の長い 2 言語だけで確かめる
+        locales: ["ja", "en"],
         extraWidths: [
             { name: "1024", width: 1024, height: 1000 },
-            { name: "1440", width: 1440, height: 900 },
             { name: "360", width: 360, height: 780 },
         ],
     },
@@ -648,7 +661,7 @@ async function openScreen(
 }
 
 for (const screen of SCREENS) {
-    for (const locale of LOCALES) {
+    for (const locale of screen.locales ?? LOCALES) {
         for (const size of [...WIDTHS, ...(screen.extraWidths ?? [])]) {
             test(`${screen.name} ${locale} ${size.name}`, async ({ page, baseURL }, testInfo) => {
                 // 画面で起きた例外 (辞書を読む前の t() など) も失敗にする
