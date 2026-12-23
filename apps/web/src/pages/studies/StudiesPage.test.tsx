@@ -121,6 +121,23 @@ describe("StudiesPage", () => {
         expect((input as HTMLTextAreaElement).value).toBe(CSA);
     });
 
+    it("確認中をはさんで別のアカウントに替わったら、前のアカウントのブラウザ内のノートを見せない", async () => {
+        const api = createOfflineApi();
+        auth = authSignedIn("user-1");
+        const view = render(<StudiesPage api={api} />);
+        await screen.findByRole("textbox", { name: "棋譜のテキスト" });
+        await currentSync.createStudy(createTestDoc(LOCAL_ID, "user-1 のノート"));
+        auth = { ...auth, isLoadingSession: true };
+        view.rerender(<StudiesPage api={api} />);
+        expect(await screen.findByRole("link", { name: /user-1 のノート/ })).toBeTruthy();
+
+        vi.spyOn(currentSync, "listLocal").mockReturnValue(new Promise(() => {}));
+        auth = authSignedIn("user-2");
+        view.rerender(<StudiesPage api={api} />);
+
+        expect(screen.queryByRole("link", { name: /user-1 のノート/ })).toBeNull();
+    });
+
     it("取り込み欄を開き直しても、選んだファイルの取り込み中はそのボタンに進捗を出す", async () => {
         await currentSync.createStudy(createTestDoc(LOCAL_ID, "ブラウザのノート"));
         render(<StudiesPage api={createOfflineApi()} />);
