@@ -9,6 +9,7 @@ const ROUTES = routePreloads(
     [
         { path: "/studies/$studyId", module: "study" },
         { path: "/studies/new", module: "new" },
+        { path: "/studies/old" },
         { path: "/online/$roomId", module: "room" },
         { path: "/", module: "home" },
     ],
@@ -18,6 +19,9 @@ const ROUTES = routePreloads(
 function preloadsAt(url: string): string[] {
     window.history.replaceState(null, "", url);
     preloadCurrentRoute("/", FILES, ROUTES, { ja: 0, en: 1 });
+    const [catalog, ...others] = document.head.querySelectorAll("link");
+    expect(others).toEqual([]);
+    catalog.dispatchEvent(new Event("load"));
     return [...document.head.querySelectorAll("link")].map(
         (link) => `${link.rel} ${link.getAttribute("href")}`,
     );
@@ -30,7 +34,9 @@ afterEach(() => {
 
 it("ルーターの遅らせて読む画面を、1 つも漏らさず読み取る", () => {
     const routes = readPageRoutes(router);
-    expect(routes).toHaveLength(router.match(/lazyRouteComponent\(\(\)/g)?.length ?? 0);
+    expect(routes.filter((route) => route.module)).toHaveLength(
+        router.match(/lazyRouteComponent\(/g)?.length ?? 0,
+    );
     expect(routes).toContainEqual({
         path: "/online/$roomId",
         module: "/src/pages/online/RoomPage",
@@ -46,7 +52,11 @@ describe("開いた URL の画面と辞書だけを取りに行く", () => {
             ["modulepreload /ja.js", "modulepreload /study.js", "preload /study.css"],
         ],
         ["/studies/new", ["modulepreload /ja.js", "modulepreload /new.js"]],
+        ["/EN/online/abc", ["modulepreload /en.js", "modulepreload /room.js"]],
+        ["/studies/old", ["modulepreload /ja.js"]],
         ["/en", ["modulepreload /en.js"]],
+        ["/ja/online/abc", ["modulepreload /ja.js"]],
+        ["/constructor", ["modulepreload /ja.js"]],
         ["/no/such/page", ["modulepreload /ja.js"]],
     ])("%s", (url, expected) => {
         expect(preloadsAt(url)).toEqual(expected);

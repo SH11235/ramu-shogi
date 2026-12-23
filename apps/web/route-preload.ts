@@ -10,19 +10,19 @@ const LOCALE_CATALOG = /\/generated\/catalog\.([\w-]+)\.json$/;
 interface PageRoute {
     /** ルーターの経路 (`/online/$roomId`) */
     path: string;
-    /** 画面のモジュール (`/src/pages/online/RoomPage`)。拡張子は付かない */
-    module: string;
+    /** 画面のモジュール (`/src/pages/online/RoomPage`)。拡張子は付かない。転送するだけの経路には無い */
+    module?: string;
 }
 
-/** `router.tsx` から、経路と、遅らせて読み込む画面のモジュールの組を読む */
+/** `router.tsx` から、経路と、遅らせて読み込む画面のモジュールを読む */
 export function readPageRoutes(routerSource: string): PageRoute[] {
     return routerSource
         .split(/\bcreateRoute\(/)
         .slice(1)
         .flatMap((block) => {
             const routePath = /\bpath: "([^"]+)"/.exec(block)?.[1];
-            const module = /lazyRouteComponent\(\(\) => import\("\.([^"]+)"\)\)/.exec(block)?.[1];
-            return routePath && module ? [{ path: routePath, module: `/src${module}` }] : [];
+            const module = /lazyRouteComponent\(\s*\(\) => import\("\.([^"]+)"\)/.exec(block)?.[1];
+            return routePath ? [{ path: routePath, module: module && `/src${module}` }] : [];
         });
 }
 
@@ -39,12 +39,12 @@ export function routePreloads(
         .sort((a, b) => wildcards(a) - wildcards(b))
         .map((route) => [
             `^${route.path.replace(/\/$/, "").replace(/\$\w+/g, "[^/]+")}/?$`,
-            filesOf(route.module),
+            route.module ? filesOf(route.module) : [],
         ]);
 }
 
 /**
- * 開いた URL の画面と辞書のファイルを、最初の JS と並べて取りに行く。取りに行くだけで実行はしない。
+ * 開いた URL の辞書を起動用の JS と並べて取りに行き、続けて画面のファイルを取る。取るだけで実行はしない。
  * 文字列にして index.html へ埋め込むので、外の変数を使わない
  */
 export function preloadCurrentRoute(
@@ -54,18 +54,24 @@ export function preloadCurrentRoute(
     catalogs: Readonly<Record<string, number>>,
 ): void {
     const [, prefix, rest] = /^\/([^/]*)(.*)$/.exec(location.pathname) ?? [];
-    const locale = prefix && prefix in catalogs ? prefix : "ja";
-    const pathname = locale === prefix ? rest : location.pathname;
+    const locale = Object.keys(catalogs).find(
+        (key) => key !== "ja" && key.toLowerCase() === prefix?.toLowerCase(),
+    );
+    const pathname = locale ? rest : location.pathname;
     const route = routes.find(([pattern]) => new RegExp(pattern, "i").test(pathname));
-    for (const index of [catalogs[locale], ...(route?.[1] ?? [])]) {
-        const file = files[index];
+    const preload = (file: string): HTMLLinkElement => {
         const link = document.createElement("link");
         link.rel = file.endsWith(".css") ? "preload" : "modulepreload";
         if (file.endsWith(".css")) link.as = "style";
         link.crossOrigin = "";
         link.href = base + file;
         document.head.append(link);
-    }
+        return link;
+    };
+    // 画面のファイルまで同時に取ると起動用の JS と回線を分け合い、起動の後に始まる API の問い合わせが遅れる
+    preload(files[catalogs[locale ?? "ja"]]).addEventListener("load", () => {
+        for (const index of route?.[1] ?? []) preload(files[index]);
+    });
 }
 
 /** 画面の JS は最初の JS を実行してから取りに行くので、遅い回線では往復の待ちが重なる。それを縮める */

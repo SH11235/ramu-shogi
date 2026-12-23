@@ -48,17 +48,16 @@ export function TsumePractice({
 
     useEffect(() => {
         if (failed) return;
-        let current = true;
-        loadTsumeDay(day).then(
-            (problems) => current && setLoaded({ day, problems }),
+        const abort = new AbortController();
+        loadTsumeDay(day, abort.signal).then(
+            (problems) => !abort.signal.aborted && setLoaded({ day, problems }),
             (error) => {
+                if (abort.signal.aborted) return;
                 console.error("詰将棋を読み込めませんでした", error);
-                if (current) setFailedDay(day);
+                setFailedDay(day);
             },
         );
-        return () => {
-            current = false;
-        };
+        return () => abort.abort();
     }, [day, failed]);
 
     const problem = loaded?.day === day ? loaded.problems[length] : null;

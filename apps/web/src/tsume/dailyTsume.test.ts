@@ -76,4 +76,16 @@ describe("日ごとの問題", () => {
         vi.stubGlobal("fetch", async () => new Response(null, { status: 503 }));
         await expect(loadTsumeDay(0)).rejects.toThrow("503");
     });
+
+    it("用意した問題は 360 日分あり、日付の割り当ては 30 日ずつ進む", async () => {
+        expect(TSUME_DAY_COUNT).toBe(720);
+        const requested: string[] = [];
+        const read = globalThis.fetch;
+        vi.stubGlobal("fetch", (url: string) => {
+            requested.push(url.match(/problems\/(\d+)\.json/)?.[1] ?? "");
+            return read(url);
+        });
+        for (const day of [119, 120, 359, 360, 719, 720]) await loadTsumeDay(day);
+        expect(requested).toEqual(["3", "4", "11", "0", "11", "0"]);
+    });
 });

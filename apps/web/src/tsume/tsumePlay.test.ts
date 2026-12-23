@@ -8,6 +8,7 @@ import {
 import { describe, expect, it } from "vitest";
 import {
     attack,
+    mirrorTsumeProblem,
     parseTsumeProblem,
     respond,
     startTsume,
@@ -104,6 +105,15 @@ describe("出題データ", () => {
         const broken = days
             .flat()
             .map((text) => ({ text, faults: faults(parseTsumeProblem(text)) }))
+            .filter((result) => result.faults.length > 0);
+        expect(broken).toEqual([]);
+    }, 60_000);
+
+    it("左右を入れ替えた問題も、間違えた王手への応手まで揃う", () => {
+        const broken = days
+            .filter((_, day) => day % 29 === 0)
+            .flat()
+            .map((text) => ({ text, faults: faults(parseTsumeProblem(mirrorTsumeProblem(text))) }))
             .filter((result) => result.faults.length > 0);
         expect(broken).toEqual([]);
     }, 60_000);
