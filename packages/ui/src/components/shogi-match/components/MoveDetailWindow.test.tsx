@@ -71,8 +71,8 @@ describe("読み筋の一覧の表記", () => {
     };
     const nothing = () => {};
     const lists = {
-        PC: () => <MoveDetailWindow move={move} position={position} onClose={nothing} />,
-        スマホ: () => (
+        PC: <MoveDetailWindow move={move} position={position} onClose={nothing} />,
+        スマホ: (
             <MobileAnalysisSheet
                 open
                 onOpenChange={nothing}
@@ -100,7 +100,7 @@ describe("読み筋の一覧の表記", () => {
         ["スマホ", "western", "☖ Sx22→☗ P-26"],
     ] as const)("%s の一覧は %s の設定で書く", (place, moveNotation, expected) => {
         localStorage.setItem(DISPLAY_SETTINGS_STORAGE_KEY, JSON.stringify({ moveNotation }));
-        render(lists[place]());
+        render(lists[place]);
         expect(document.body.textContent).toContain(expected);
     });
 });
