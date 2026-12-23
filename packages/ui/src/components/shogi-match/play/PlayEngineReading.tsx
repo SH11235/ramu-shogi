@@ -31,6 +31,7 @@ import {
     getEvalTooltipInfo,
     toEngineSearchSummary,
 } from "../utils/kifFormat";
+import { evalTextColor } from "../utils/kifuEvalClassName";
 import { formatNodeCount } from "../utils/searchLimits";
 import { KifuCopyButtons } from "./PlayKifuCopy";
 
@@ -184,8 +185,6 @@ const readingTitle = (move: KifMove): string =>
         move: pvMoveText(move.displayText),
     });
 
-const evalColor = (side: Player) => (side === "sente" ? "text-wafuu-shu" : "text-wafuu-ai");
-
 /** 評価値と読み筋を見せてよいか（人が指している対局の途中は、棋譜の評価値を出す設定のときだけ）。 */
 function useRevealEval(): boolean {
     const { play } = useShogiMatchConfig();
@@ -228,7 +227,7 @@ function ReadingDetail({
                     <span
                         className={cn(
                             "text-lg font-semibold tabular-nums",
-                            evalColor(reading.side),
+                            evalTextColor(reading.scoreCp, reading.scoreMate),
                         )}
                     >
                         {evalText}
@@ -461,7 +460,12 @@ function ControlledKifuStrip({
                     reading ? (
                         <span className="ml-1 text-xs tabular-nums">
                             {reveal && hasEval && (
-                                <span className={cn("font-semibold", evalColor(reading.side))}>
+                                <span
+                                    className={cn(
+                                        "font-semibold",
+                                        evalTextColor(reading.scoreCp, reading.scoreMate),
+                                    )}
+                                >
                                     {formatEval(reading.scoreCp, reading.scoreMate)}
                                 </span>
                             )}
@@ -622,7 +626,7 @@ export function KifuReading({
                             className={cn(
                                 "text-2xl font-semibold leading-none tabular-nums",
                                 reading && hasEval
-                                    ? evalColor(reading.side)
+                                    ? evalTextColor(reading.scoreCp, reading.scoreMate)
                                     : "text-wafuu-sumi-light",
                             )}
                         >
@@ -736,7 +740,7 @@ export function PlayGameReadingSummary({ className }: { className?: string }): R
                                 key="score"
                                 className={cn(
                                     "font-semibold tabular-nums",
-                                    evalColor(moverOf(last)),
+                                    evalTextColor(lastSearch?.scoreCp, lastSearch?.scoreMate),
                                 )}
                             >
                                 {chunks}

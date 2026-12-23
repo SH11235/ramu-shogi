@@ -10,6 +10,7 @@ import type { ReactElement } from "react";
 import { useEffect, useRef } from "react";
 import { useNavigation } from "../contexts/NavigationContext";
 import { formatEval, type KifMove } from "../utils/kifFormat";
+import { evalTextColor } from "../utils/kifuEvalClassName";
 import { formatNodeCount } from "../utils/searchLimits";
 import { formatElapsedTime } from "../utils/timeFormat";
 
@@ -137,7 +138,6 @@ export function MoveList({
             <ol aria-label={t("match.playMoveList.tableLabel")} className="flex flex-col pt-1">
                 {kifMoves.map((move) => {
                     const isCurrent = move.ply === currentPly;
-                    const mover = move.mover ?? (move.ply % 2 === 1 ? "sente" : "gote");
                     const evalText = showEval ? formatEval(move.evalCp, move.evalMate) : "";
                     const search = showSearch ? move.engineSearch : undefined;
                     const content = (
@@ -154,11 +154,10 @@ export function MoveList({
                                 )}
                             </span>
                             {showEval && (
-                                // 評価値の色は符号ではなく、その手を指した側で決める（評価値グラフの線と同じ対応）。
                                 <span
                                     className={cn(
                                         "text-right font-mono text-xs tabular-nums",
-                                        mover === "sente" ? "text-wafuu-shu" : "text-wafuu-ai",
+                                        evalTextColor(move.evalCp, move.evalMate),
                                     )}
                                 >
                                     {evalText || (

@@ -29,6 +29,7 @@ import {
     matePliesArg,
     mateScoreSide,
 } from "../utils/kifFormat";
+import { evalTextColor } from "../utils/kifuEvalClassName";
 import { formatNodeCount } from "../utils/searchLimits";
 import { PLAY_OUTLINE_BUTTON } from "./playStyles";
 
@@ -272,10 +273,7 @@ function HintEvaluation({ move, viewer }: { move: AiHintMove; viewer: Player }):
             {evaluation.text}
             {move.scoreText && (
                 <span
-                    className={cn(
-                        "pl-1 tabular-nums",
-                        viewer === "sente" ? "text-wafuu-shu" : "text-wafuu-ai",
-                    )}
+                    className={cn("pl-1 tabular-nums", evalTextColor(move.evalCp, move.evalMate))}
                 >
                     {move.scoreText}
                 </span>
