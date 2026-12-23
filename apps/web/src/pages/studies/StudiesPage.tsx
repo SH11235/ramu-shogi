@@ -227,17 +227,9 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
         let cancelled = false;
         if (ownerKeyRef.current !== ownerKey) {
             ownerKeyRef.current = ownerKey;
-            // 出しているのが匿名のノートか、いまのユーザーのノートだけなら、読み直すまで残す。
+            // 匿名のノートだけの一覧は、確認が済んでも見せてよいので、読み直すまで残す。
             // 読み込み中に戻すと取り込み欄が作り直され、貼り付けた棋譜が消える。
-            // 別のタブでの切り替えは、画面より先に同期エンジンが知ることがあるので、両方と照らす。
-            const listedOwnerId = localOwnerIdRef.current;
-            const syncUserId = sync.getSession()?.userId ?? null;
-            if (
-                listedOwnerId !== null &&
-                (listedOwnerId !== userId || listedOwnerId !== syncUserId)
-            ) {
-                setLocal(null);
-            }
+            if (localOwnerIdRef.current !== null) setLocal(null);
             remoteOwnerIdRef.current = null;
             setRemote([]);
             setNextCursor(null);
