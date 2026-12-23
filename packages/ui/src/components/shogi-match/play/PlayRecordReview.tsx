@@ -46,9 +46,9 @@ interface PlayRecordReviewProps {
     details: ReactNode;
 }
 
-// スマホの並びで、盤の幅のほかに要る高さ（画面の見出し 41px、対局者と結果 52px、持ち駒と筋のラベル、棋譜の帯、
+// スマホの並びで、盤の幅のほかに要る高さ（画面の見出し 41px、対局者と結果 54px、持ち駒と筋のラベル、棋譜の帯、
 // 手送り、主な操作とそれらの間）。
-const STACKED_RESERVED_PX = 302;
+const STACKED_RESERVED_PX = 306;
 
 const STACKED_MAX_WIDTH_PX = MAX_CELL_SIZE * BOARD_CELLS + BOARD_DECORATION_WIDTH;
 
@@ -128,14 +128,17 @@ export function PlayRecordReview({
         enableWheelNavigation: settings.enableWheelNavigation && !stacked,
     });
 
-    const kifMoves = kifMovesOfLine(path, notation);
+    const { sides, startPly, result } = record;
+    // 引き継いだ棋譜の手に読みの記録があっても、この対局の AI の読みとしては出さない。
+    const kifMoves = kifMovesOfLine(path, notation).map((move) =>
+        move.ply > startPly ? move : { ...move, engineSearch: undefined },
+    );
     const positionHistory = path.slice(1).map((node) => node.positionAfter);
     const node = path[currentPly];
     const lastMove = settings.highlightLastMove
         ? deriveLastMove(node?.usiMove ?? undefined)
         : undefined;
 
-    const { sides, startPly, result } = record;
     const hasEngine = sides.sente.role === "engine" || sides.gote.role === "engine";
     const hasHuman = sides.sente.role === "human" || sides.gote.role === "human";
     const showReading = hasEngine && settings.showEngineReading;
@@ -210,9 +213,9 @@ export function PlayRecordReview({
 
     if (stacked) {
         return (
-            <div className="flex flex-col gap-4 px-2 pb-6">
+            <div className="flex flex-col gap-4 px-2 pt-1.5 pb-6">
                 <div className="flex flex-col gap-1">
-                    <div className="flex h-13 items-center gap-2 px-1">
+                    <div className="flex h-12 items-center gap-2 px-1">
                         <div className="min-w-0 flex-1">{heading}</div>
                         {flipButton}
                     </div>
@@ -255,7 +258,7 @@ export function PlayRecordReview({
     return (
         // 盤の列の幅はマスの 10.6 倍 + 87px。右の欄は列の間 56px・左右の余白 32px・縦のスクロールバー 15px と
         // 合わせて引く。縦は、画面の見出し・対局者の 2 行・手送りと余白の分を引く。
-        <div className="mx-auto flex w-max gap-14 px-4 py-3 [--panel-width:400px] [--review-cell-size:clamp(34px,min(calc((100dvh-216px)/9),calc((100vw-590px)/10.6)),72px)] min-[1700px]:[--panel-width:460px] min-[1700px]:[--review-cell-size:clamp(34px,min(calc((100dvh-216px)/9),calc((100vw-650px)/10.6)),72px)]">
+        <div className="flex justify-center gap-14 px-4 py-3 [--panel-width:400px] [--review-cell-size:clamp(34px,min(calc((100dvh-216px)/9),calc((100vw-590px)/10.6)),72px)] min-[1700px]:[--panel-width:460px] min-[1700px]:[--review-cell-size:clamp(34px,min(calc((100dvh-216px)/9),calc((100vw-650px)/10.6)),72px)]">
             <div className="flex shrink-0 flex-col gap-2">
                 <div className="flex h-9 items-center justify-between gap-2">
                     {playerRow(flipped ? "sente" : "gote")}

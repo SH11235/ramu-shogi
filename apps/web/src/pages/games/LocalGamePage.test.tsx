@@ -106,7 +106,11 @@ describe("LocalGamePage", () => {
         render(<LocalGamePage />);
         expect(screen.getByText("別のタブで対局中")).toBeTruthy();
         expect(resumeButton()?.disabled).toBe(true);
-        expect(screen.getByRole<HTMLButtonElement>("button", { name: "削除" }).disabled).toBe(true);
+        const remove = screen.getByRole<HTMLButtonElement>("button", { name: "削除" });
+        expect(remove.disabled).toBe(true);
+        expect(document.getElementById(remove.getAttribute("aria-describedby") ?? "")).toBe(
+            screen.getByText("別のタブで対局中"),
+        );
     });
 
     it("端末に無い対局は、無いことを知らせる", () => {

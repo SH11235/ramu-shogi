@@ -5,7 +5,7 @@ import { Button } from "@shogi/ui/primitives/button";
 import { PlayRecordReview } from "@shogi/ui/record/review";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import type { ReactElement } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { NotFoundPage } from "../../components/NotFoundPage";
 import { OpenStudyButton } from "../../components/OpenStudyButton";
@@ -66,6 +66,7 @@ export default function LocalGamePage(): ReactElement {
 function LocalGameDetail({ game, playing }: { game: LocalGame; playing: boolean }): ReactElement {
     const navigate = useNavigate();
     const { record } = game;
+    const statusId = useId();
     const [copied, setCopied] = useState<"done" | "failed" | null>(null);
 
     useEffect(() => {
@@ -108,14 +109,17 @@ function LocalGameDetail({ game, playing }: { game: LocalGame; playing: boolean 
                 <PlayRecordReview
                     record={record}
                     heading={
-                        <div className="flex min-w-0 flex-col gap-0.5">
+                        <div className="flex min-w-0 flex-col">
                             <h1
-                                className={cn(PAGE_TITLE_CLASS, "truncate text-nowrap leading-7")}
+                                className={cn(
+                                    PAGE_TITLE_CLASS,
+                                    "truncate text-nowrap leading-7 min-[1000px]:leading-9",
+                                )}
                                 title={title}
                             >
                                 {title}
                             </h1>
-                            <p className="truncate text-sm text-wafuu-sumi">
+                            <p id={statusId} className="truncate text-sm text-wafuu-sumi">
                                 {playing ? t("games.local.inPlayLabel") : localGameResult(record)}
                             </p>
                         </div>
@@ -127,6 +131,7 @@ function LocalGameDetail({ game, playing }: { game: LocalGame; playing: boolean 
                                     type="button"
                                     className="h-11"
                                     disabled={playing}
+                                    aria-describedby={playing ? statusId : undefined}
                                     onClick={resume}
                                 >
                                     {t("match.savedMatch.resumeButton")}
@@ -164,6 +169,7 @@ function LocalGameDetail({ game, playing }: { game: LocalGame; playing: boolean 
                                     variant="ghost"
                                     className="h-11 hover:bg-destructive/10 hover:text-destructive"
                                     disabled={playing}
+                                    aria-describedby={playing ? statusId : undefined}
                                     onClick={() => void remove()}
                                 >
                                     {t("common.deleteButton")}

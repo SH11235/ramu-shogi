@@ -107,6 +107,25 @@ describe("PlayRecordReview", () => {
         expect(reading.getByText("-77")).toBeTruthy();
     });
 
+    it("引き継いだ棋譜の手の評価値は、読みの欄にも一覧にも出さない", async () => {
+        const moves: typeof MOVES = [
+            ...MOVES,
+            ["8c8d", { depth: 10, nodes: 40_000, scoreCp: 30, pv: ["8c8d"] }],
+        ];
+        render(
+            <PlayRecordReview
+                record={{ ...recordOf(moves), startPly: 2 }}
+                heading={null}
+                actions={null}
+                details={null}
+            />,
+        );
+        await screen.findByText(/^4\/4/);
+        expect(screen.getAllByText("-30")).toHaveLength(2);
+        fireEvent.click(screen.getByRole("button", { name: /3四歩/ }));
+        expect(screen.queryByText("-77")).toBeNull();
+    });
+
     it("人が続きを指せる対局では、評価値を出さない", async () => {
         await renderReview(recordOf(MOVES, null));
         expect(screen.queryByRole("region", { name: "AI の読み" })).toBeNull();

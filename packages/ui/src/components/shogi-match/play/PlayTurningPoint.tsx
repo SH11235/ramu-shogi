@@ -34,6 +34,7 @@ export function PlayTurningPoint({ className }: { className?: string }): ReactEl
                 handlePlySelect(ply);
             }}
             className={className}
+            usageAction="play.turning_point"
         />
     );
 }
@@ -42,17 +43,20 @@ export function TurningPointButton({
     turningPoint: { move, before, after },
     onSelect,
     className,
+    usageAction,
 }: {
     turningPoint: TurningPoint;
     onSelect: (ply: number) => void;
     className?: string;
+    /** 押した回数を数えるときの項目名。省くと数えない */
+    usageAction?: string;
 }): ReactElement {
     const moveText = pvMoveText(move.displayText);
     const beforeText = formatEval(before.scoreCp, before.scoreMate);
     const afterText = formatEval(after.scoreCp, after.scoreMate);
     return (
         <button
-            data-usage-action="play.turning_point"
+            data-usage-action={usageAction}
             type="button"
             aria-label={t("match.result.openTurningPointButton", {
                 ply: move.ply,

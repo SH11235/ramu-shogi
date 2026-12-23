@@ -12,14 +12,17 @@ export function FlipBoardButton({
     flipped,
     onFlippedChange,
     size = "md",
+    usageAction,
 }: {
     flipped: boolean;
     onFlippedChange: (flipped: boolean) => void;
     size?: keyof typeof SIZE_CLASS;
+    /** 押した回数を数えるときの項目名。省くと数えない */
+    usageAction?: string;
 }): ReactElement {
     return (
         <button
-            data-usage-action="play.flip_board"
+            data-usage-action={usageAction}
             type="button"
             onClick={() => onFlippedChange(!flipped)}
             aria-pressed={flipped}

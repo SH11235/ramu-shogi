@@ -364,7 +364,12 @@ export function PlayBoardTools({
     const { flipBoard, onFlipBoardChange } = useMatchState();
     return (
         <div className={cn("flex shrink-0 items-center gap-1", className)}>
-            <FlipBoardButton flipped={flipBoard} onFlippedChange={onFlipBoardChange} size={size} />
+            <FlipBoardButton
+                flipped={flipBoard}
+                onFlippedChange={onFlipBoardChange}
+                size={size}
+                usageAction="play.flip_board"
+            />
             <SoundToggle size={size} />
         </div>
     );
