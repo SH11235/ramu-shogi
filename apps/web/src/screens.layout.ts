@@ -267,6 +267,10 @@ async function openStudyWhileAnalyzing(page: Page): Promise<void> {
     await buttons.nth(-2).click();
     await buttons.last().click();
     await card.waitForSelector("output");
+    // 一覧の読み上げ用の文字がスクロール枠を抜けると、画面の下に空白が続く
+    expect(
+        await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight),
+    ).toBeLessThanOrEqual(0);
     // 見出しの段数が変わると、下の欄まで動く
     expect(await height()).toBeCloseTo(before, 0);
     expect(

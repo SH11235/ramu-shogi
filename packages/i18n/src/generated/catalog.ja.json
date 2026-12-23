@@ -2052,6 +2052,7 @@
     "match.playerBar.lightweightAiLabel": "簡易AI",
     "match.playerBar.passRightsLabel": "パス残り{remaining, plural, other {#}}",
     "match.playerBar.perMoveTime": "1手{seconds, plural, other {#秒}}",
+    "match.playerBar.preparingStatus": "準備中…",
     "match.playerBar.remainingSeconds": "残り {seconds, plural, other {#秒}}",
     "match.playerBar.remainingTime": "残り {time}",
     "match.playerBar.skillLevelLabel": "レベル {level, number}",

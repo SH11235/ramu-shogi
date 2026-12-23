@@ -106,7 +106,7 @@ export function PlayTurnStatus({
         text = t("match.playControls.pausedStatus");
     } else if (phase === "finished") {
         text = t("match.playControls.endedStatus");
-    } else if (phase !== "playing") {
+    } else if (phase !== "playing" || play?.preparingRematch) {
         text = "";
     } else if (isVsAi) {
         text = turnIsHuman
@@ -131,7 +131,7 @@ export function PlayTurnStatus({
             )}
         >
             {/* 切るときも頭の 1 文字と「…」は残し、誰の番かを行から読めるようにする。 */}
-            <span className="min-w-6 truncate">{text}</span>
+            {text && <span className="min-w-6 truncate">{text}</span>}
             {play?.startNotice && (
                 <span className="min-w-0 truncate text-xs font-normal text-wafuu-sumi-light">
                     {play.startNotice}
@@ -164,6 +164,7 @@ export function ConfirmButton({
     actionLabel,
     onConfirm,
     onOpenChange,
+    disabled,
     className,
 }: {
     label: string;
@@ -172,6 +173,7 @@ export function ConfirmButton({
     actionLabel: string;
     onConfirm: () => void;
     onOpenChange?: (open: boolean) => void;
+    disabled?: boolean;
     className?: string;
 }): ReactElement {
     // 開いたまま外されると（幅が変わって並びが入れ替わるなど）閉じた知らせが来ないので、外れるときに知らせる。
@@ -184,11 +186,13 @@ export function ConfirmButton({
                     type="button"
                     variant="outline"
                     className={cn(PLAY_OUTLINE_BUTTON, className)}
+                    disabled={disabled}
                 >
                     {label}
                 </Button>
             </AlertDialogTrigger>
-            <AlertDialogContent>
+            {/* 盤を見ながら決められるよう、終局のダイアログと同じ薄い幕にする。 */}
+            <AlertDialogContent overlayProps={{ className: "bg-overlay-light backdrop-blur-none" }}>
                 <AlertDialogHeader>
                     <AlertDialogTitle>{title}</AlertDialogTitle>
                     <AlertDialogDescription>{description}</AlertDialogDescription>
@@ -247,7 +251,11 @@ export function PlayMatchActions({
     // 数えるのは、この対局で指した手だけ（引き継いだ棋譜の手は戻さない）。
     const playedMoves = moves.length - play.startPly;
     const hasOwnMove = bothHumans ? playedMoves >= 1 : playedMoves >= 2;
-    const canUndo = hasOwnMove && !bothEngines && sides[position.turn].role === "human";
+    const canUndo =
+        hasOwnMove &&
+        !bothEngines &&
+        sides[position.turn].role === "human" &&
+        !play.preparingRematch;
     // スマホでは等幅で 1 段に収める（狭い幅で投了だけ 2 段目に落ちないように）。
     const itemClass = compact ? "flex-1 px-2" : "";
     // 文字を大きくする設定で 1 行に入らなければ折り返し、画面を横に広げない。
@@ -327,6 +335,7 @@ export function PlayMatchActions({
                     variant="outline"
                     className={cn(PLAY_OUTLINE_BUTTON, itemClass)}
                     onClick={pauseAutoPlay}
+                    disabled={play.preparingRematch}
                 >
                     {t("match.playControls.pauseButton")}
                 </Button>
@@ -338,6 +347,7 @@ export function PlayMatchActions({
                     description={t("match.playControls.resignDescription")}
                     actionLabel={t("match.playControls.resignConfirmButton")}
                     onConfirm={handleResign}
+                    disabled={play.preparingRematch}
                     className={cn(
                         itemClass,
                         compact

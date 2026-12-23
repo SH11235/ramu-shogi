@@ -1,5 +1,47 @@
-import { describe, expect, it } from "vitest";
-import { describeRemaining, describeTimeRule } from "./PlayPlayerBar";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { describeRemaining, describeTimeRule, PlayPlayerBar } from "./PlayPlayerBar";
+
+let preparingRematch = false;
+
+vi.mock("../ShogiMatchContext", () => ({
+    useShogiMatchConfig: () => ({
+        play: {
+            phase: "playing",
+            preparingRematch,
+            playerNames: { sente: "あなた", gote: "簡易AI" },
+        },
+    }),
+}));
+vi.mock("../contexts/MatchSettingsContext", () => {
+    const time = { mainMs: 0, byoyomiMs: 10_000, incrementMs: 0, enabled: true };
+    return {
+        useMatchSettings: () => ({
+            timeSettings: { sente: time, gote: time },
+            engineSearchLimits: { sente: { kind: "clock" }, gote: { kind: "clock" } },
+            passRightsSettings: { enabled: false },
+        }),
+    };
+});
+vi.mock("../contexts/MatchStateContext", () => {
+    const clock = { mainMs: 0, byoyomiMs: 10_000 };
+    return {
+        useMatchState: () => ({
+            getHandInfo: () => ({ owner: "sente" }),
+            sides: { sente: { role: "human" }, gote: { role: "engine" } },
+            isMatchRunning: !preparingRematch,
+            position: { turn: "sente" },
+            clocks: { sente: clock, gote: clock },
+            displaySettings: { showEngineReading: false },
+        }),
+    };
+});
+vi.mock("./PlayPromotionPicker", () => ({
+    PlayPromotionPicker: () => null,
+    useIsChoosingPromotion: () => false,
+}));
+
+vi.mock("../components/PlayerIcon", () => ({ PlayerIcon: () => null }));
 
 const rule = (mainMs: number, byoyomiMs: number, incrementMs = 0) => ({
     mainMs,
@@ -65,4 +107,14 @@ describe("describeRemaining", () => {
         expect(describeRemaining(0, 4_100)).toBe("残り 5秒");
         expect(describeRemaining(0, 0)).toBe("残り 0秒");
     });
+});
+
+it("秒読みが短くても、「もう一局」の準備中は自分の時間を急ぎの表示にしない", () => {
+    const { unmount } = render(<PlayPlayerBar position="bottom" />);
+    expect(screen.getByText("残り 10秒").className).toContain("before:bg-wafuu-shu");
+    unmount();
+
+    preparingRematch = true;
+    render(<PlayPlayerBar position="bottom" />);
+    expect(screen.getByText("秒読み10秒").className).not.toContain("wafuu-shu");
 });

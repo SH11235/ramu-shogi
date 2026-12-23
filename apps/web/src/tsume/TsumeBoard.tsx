@@ -267,7 +267,7 @@ export function TsumeBoard({ problem, onSolved, onLeave, next }: TsumeBoardProps
                     </span>
                     <span className="sr-only">
                         {review?.ply === 0 && !playing
-                            ? t("match.kifuPanel.initialPositionLabel")
+                            ? t("match.engineReading.startPositionLabel")
                             : movedLabel}
                     </span>
                 </span>
