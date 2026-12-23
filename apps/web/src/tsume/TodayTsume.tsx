@@ -21,7 +21,7 @@ export function TodayTsume({ className }: { className?: string }): ReactElement 
         <section
             aria-labelledby="home-tsume"
             className={cn(
-                "flex w-fit flex-col gap-3 [--shogi-cell-size:min(calc((100vw-35px)/9),max(calc((100dvh-240px)/10),40px),64px)] max-sm:[--shogi-cell-size:calc((100vw-35px)/9)]",
+                "flex w-fit flex-col gap-2 sm:gap-3 [--shogi-cell-size:min(calc((100vw-35px)/9),max(calc((100dvh-240px)/10),40px),64px)] max-sm:[--shogi-cell-size:calc((100vw-35px)/9)]",
                 className,
             )}
         >

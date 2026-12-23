@@ -14,6 +14,7 @@ import type { EngineInfoEvent } from "@shogi/engine-client";
 import { formatNumber, t, tRich } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Fragment, useRef, useState } from "react";
+import { pvMoveText } from "../../../notation/moveDisplay";
 import { Popover, PopoverContent, PopoverTrigger } from "../../popover";
 import { BottomSheet } from "../components/BottomSheet";
 import { EvalGraph } from "../components/EvalGraph";
@@ -105,14 +106,6 @@ export function StatsText({ reading }: { reading: EngineSearchSummary }): ReactE
             ))}
         </>
     );
-}
-
-/**
- * 読み筋・読みの見出しの 1 手の書き方。移動元の「(77)」を省き（2 行に多くの手を入れる）、「同　歩」の
- * 全角の空きを詰める（読み筋は 1 手ずつ折り返さずに並べるので、空きがあると 1 手が間延びする）。
- */
-export function pvMoveText(displayText: string): string {
-    return displayText.replace(/\(\d+\)$/, "").replace("同　", "同");
 }
 
 /** 読み筋の手（`step` は読み筋の何手目か。同じ手が 2 度出ても区別する）。 */

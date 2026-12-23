@@ -3536,6 +3536,7 @@
     "tsume.retry": "もう一度",
     "tsume.solution": "答え",
     "tsume.solvedLength": "{count}手詰（解いた）",
+    "tsume.steps": "手順",
     "tsume.takeBack": "1手戻す",
     "uiMisc.about.dialogTitle": "このアプリについて",
     "uiMisc.about.fullLicenseLink": "ライセンス全文 (GPL-3.0)",

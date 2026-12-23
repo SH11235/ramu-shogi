@@ -108,3 +108,61 @@ it("誤った手のあとに持ち駒を押すと、手を戻してその駒を�
     expect(rook().getAttribute("aria-pressed")).toBe("true");
     expect(square("2c").querySelector("img")).toBeTruthy();
 });
+
+const step = (name: RegExp) => screen.getByRole("button", { name });
+const currentStep = () => document.querySelector('[aria-current="step"]')?.textContent;
+const pressKey = (key: string) =>
+    fireEvent.keyDown(document.activeElement ?? document.body, { key });
+
+it("答えの再生に合わせて手順を出し、押すか左右キーでその局面を出す", () => {
+    renderBoard();
+    wait();
+    expect(screen.queryByRole("list", { name: "手順" })).toBeNull();
+    click(button("答え"));
+    act(() => vi.advanceTimersByTime(900));
+    expect(currentStep()).toBe("☗2一飛");
+    for (let i = 0; i < 4; i++) wait();
+    expect(currentStep()).toBe("☗2二飛成");
+
+    click(step(/1二玉/));
+    expect(square("2b").querySelector("img")).toBeNull();
+    expect(status()).not.toContain("詰み");
+    pressKey("ArrowLeft");
+    pressKey("ArrowLeft");
+    pressKey("ArrowLeft");
+    expect(currentStep()).toBeUndefined();
+    expect(square("2a").querySelector("img")).toBeNull();
+    for (let i = 0; i < 4; i++) pressKey("ArrowRight");
+    expect(currentStep()).toBe("☗2二飛成");
+    expect(status()).toContain("詰み");
+});
+
+it("再生の途中で手を押すと、そこで止まる", () => {
+    renderBoard();
+    wait();
+    click(button("答え"));
+    act(() => vi.advanceTimersByTime(900));
+    click(step(/2一飛/));
+    for (let i = 0; i < 4; i++) wait();
+    expect(currentStep()).toBe("☗2一飛");
+    click(button("もう一度"));
+    expect(rook().hasAttribute("disabled")).toBe(false);
+});
+
+it("自分で詰ませたあとも、盤にフォーカスを残したまま手順を見返せる", () => {
+    const onSolved = renderBoard();
+    click(rook());
+    click(square("2a"));
+    wait();
+    click(square("2a"));
+    click(square("2b"));
+    click(button("成る"));
+    (square("5e") as HTMLElement).focus();
+    pressKey("ArrowLeft");
+    expect(document.activeElement).toBe(square("5e"));
+    expect(square("2a").querySelector("img")).toBeTruthy();
+    expect(square("2b").querySelector("img")).toBeNull();
+    pressKey("ArrowRight");
+    expect(status()).toContain("詰み");
+    expect(onSolved).toHaveBeenCalledOnce();
+});

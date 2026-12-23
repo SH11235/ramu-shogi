@@ -73,6 +73,15 @@ function advance(position: PositionState, move: string) {
     return { position: applied.next, lastMove: deriveLastMove(move) };
 }
 
+/** 正解手順を順に進めた局面。0 番目は問題図で、n 番目は n 手目を指したところ */
+export function solutionStates(
+    problem: TsumeProblem,
+): readonly Pick<TsumePlayState, "position" | "lastMove">[] {
+    const states: Pick<TsumePlayState, "position" | "lastMove">[] = [startTsume(problem)];
+    for (const move of problem.line) states.push(advance(states[states.length - 1].position, move));
+    return states;
+}
+
 /** 攻め方の合法手 `move` を指す。攻め方の番でなければ何もしない */
 export function attack(problem: TsumeProblem, state: TsumePlayState, move: string): TsumePlayState {
     if (state.phase !== "attack") return state;

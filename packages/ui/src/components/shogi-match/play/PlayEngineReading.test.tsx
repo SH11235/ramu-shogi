@@ -1,6 +1,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { pvMoveText, StatsText } from "./PlayEngineReading";
+import { pvMoveText } from "../../../notation/moveDisplay";
+import { StatsText } from "./PlayEngineReading";
 
 describe("pvMoveText", () => {
     it("drops the origin square", () => {

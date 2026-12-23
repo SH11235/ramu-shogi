@@ -86,6 +86,14 @@ export function formatRecordMove(
 }
 
 /**
+ * 読み筋・読みの見出しの 1 手の書き方。移動元の「(77)」を省き（2 行に多くの手を入れる）、「同　歩」の
+ * 全角の空きを詰める（読み筋は 1 手ずつ折り返さずに並べるので、空きがあると 1 手が間延びする）。
+ */
+export function pvMoveText(displayText: string): string {
+    return displayText.replace(/\(\d+\)$/, "").replace("同　", "同");
+}
+
+/**
  * USI形式の指し手から移動先マスを取得
  * @param usiMove "7g7f" or "P*5e" or "7g7f+" or "pass"
  * @returns 移動先マス（例: "7f"）、パス手の場合は undefined
