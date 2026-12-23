@@ -133,8 +133,8 @@
     "engineReading.heading": "AI 推演",
     "engineReading.lastEvaluation": "第 {ply, plural, other {# 手}} <score>{evaluation}</score>",
     "engineReading.matchSummaryLabel": "本對局的 AI 推演",
+    "engineReading.moveLabel": "第 {ply, plural, other {# 手}} {move}",
     "engineReading.moveReadingLabel": "第 {ply, plural, other {# 手}} {move} 的推演",
-    "engineReading.noContinuationMessage": "這步尚未收到後續的主要變例。",
     "engineReading.nodesSuffix": "・{nodes} 局面",
     "engineReading.openReadingLabel": "AI 推演 深度 {depth, number}{hasNodes, select, yes {・{nodes} 局面} other {}}",
     "engineReading.principalVariationLabel": "主要變例",
@@ -142,6 +142,7 @@
     "engineReading.recordButton": "棋譜",
     "engineReading.revealAfterGameMessage": "評估值與主要變例將於終局後顯示在棋譜上。",
     "engineReading.showRecordButton": "顯示棋譜（{count}）",
+    "engineReading.startPositionLabel": "開始局面",
     "evalGraph.expandButton": "放大顯示評估值圖表",
     "evalGraph.expandHint": "點擊放大",
     "evalGraph.expandShortButton": "放大顯示",
@@ -756,5 +757,6 @@
     "pieceBox.moveStatus": "點擊目標格子",
     "pieceBox.promoteButton": "升變",
     "pieceBox.unpromoteButton": "取消升變",
-    "pieceBox.returnButton": "放回棋盒"
+    "pieceBox.returnButton": "放回棋盒",
+    "recordReview.loadError": "無法載入這場對局的棋譜。"
 }

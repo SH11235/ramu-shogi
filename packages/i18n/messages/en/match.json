@@ -133,8 +133,8 @@
     "engineReading.heading": "AI Search",
     "engineReading.lastEvaluation": "Move {ply, plural, one {#} other {#}} <score>{evaluation}</score>",
     "engineReading.matchSummaryLabel": "AI search for this game",
+    "engineReading.moveLabel": "Move {ply, plural, one {#} other {#}}: {move}",
     "engineReading.moveReadingLabel": "Search for move {ply, plural, one {#} other {#}}: {move}",
-    "engineReading.noContinuationMessage": "No continuation line for this move.",
     "engineReading.nodesSuffix": " · {nodes} nodes",
     "engineReading.openReadingLabel": "AI search: depth {depth, number}{hasNodes, select, yes { · {nodes} nodes} other {}}",
     "engineReading.principalVariationLabel": "Line",
@@ -142,6 +142,7 @@
     "engineReading.recordButton": "Record",
     "engineReading.revealAfterGameMessage": "Eval and lines appear in the game record after the game.",
     "engineReading.showRecordButton": "Show game record ({count})",
+    "engineReading.startPositionLabel": "Starting position",
     "evalGraph.expandButton": "Expand eval graph",
     "evalGraph.expandHint": "Click to expand",
     "evalGraph.expandShortButton": "Expand",
@@ -756,5 +757,6 @@
     "pieceBox.moveStatus": "Tap where to move",
     "pieceBox.promoteButton": "Promote",
     "pieceBox.unpromoteButton": "Unpromote",
-    "pieceBox.returnButton": "To box"
+    "pieceBox.returnButton": "To box",
+    "recordReview.loadError": "Could not load this game."
 }

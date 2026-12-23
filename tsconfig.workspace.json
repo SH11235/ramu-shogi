@@ -12,6 +12,9 @@
             "@shogi/ui/engine/errors": ["./packages/ui/src/components/engineOperationMessage.ts"],
             "@shogi/ui/record/metadata": ["./packages/ui/src/record/metadata.ts"],
             "@shogi/ui/record/play": ["./packages/ui/src/record/playRecord.ts"],
+            "@shogi/ui/record/review": [
+                "./packages/ui/src/components/shogi-match/play/PlayRecordReview.tsx"
+            ],
             "@shogi/ui/presentation/mobile-review-action": [
                 "./packages/ui/src/components/mobile-review-action.tsx"
             ],

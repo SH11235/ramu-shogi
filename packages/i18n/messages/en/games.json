@@ -52,7 +52,6 @@
     "local.deleteButtonLabel": "Delete {title} ({date})",
     "local.deleteTitle": "Delete this game?",
     "local.deleteDescription": "{title} ({date}) will be removed from this device. This cannot be undone.",
-    "local.boardLabel": "Final position",
     "local.notFoundHeading": "This game is not on this device",
     "result.declarationLabel": "entering-king declaration"
 }

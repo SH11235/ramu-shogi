@@ -52,7 +52,6 @@
     "local.deleteButtonLabel": "删除{title}（{date}）",
     "local.deleteTitle": "要删除这局对局吗？",
     "local.deleteDescription": "将从此设备中删除{title}（{date}）。此操作无法撤销。",
-    "local.boardLabel": "最后的局面",
     "local.notFoundHeading": "此设备上没有这局对局",
     "result.declarationLabel": "入玉宣言"
 }

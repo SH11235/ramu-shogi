@@ -1,17 +1,14 @@
-import { getCurrentNode, type PositionState } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { exportGameRecordKif } from "@shogi/ui/components/online-game-state";
-import { StaticBoardView } from "@shogi/ui/presentation/static-board-view";
 import { Button } from "@shogi/ui/primitives/button";
-import { playRecordTree } from "@shogi/ui/record/play";
+import { PlayRecordReview } from "@shogi/ui/record/review";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { NotFoundPage } from "../../components/NotFoundPage";
 import { OpenStudyButton } from "../../components/OpenStudyButton";
-import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
 import { PAGE_TITLE_CLASS } from "../../components/PageHeading";
 import { useLocalGames } from "../../hooks/useLocalGames";
@@ -69,23 +66,8 @@ export default function LocalGamePage(): ReactElement {
 function LocalGameDetail({ game, playing }: { game: LocalGame; playing: boolean }): ReactElement {
     const navigate = useNavigate();
     const { record } = game;
-    const [final, setFinal] = useState<{ position: PositionState; to?: string } | null>(null);
     const [copied, setCopied] = useState<"done" | "failed" | null>(null);
 
-    useEffect(() => {
-        let cancelled = false;
-        playRecordTree(record).then(
-            (tree) => {
-                if (cancelled) return;
-                const node = getCurrentNode(tree);
-                setFinal({ position: node.positionAfter, to: node.usiMove?.slice(2, 4) });
-            },
-            (error: unknown) => console.error("端末に残した対局を読み込めませんでした", error),
-        );
-        return () => {
-            cancelled = true;
-        };
-    }, [record]);
     useEffect(() => {
         if (!copied) return;
         const timer = setTimeout(() => setCopied(null), 5000);
@@ -110,6 +92,7 @@ function LocalGameDetail({ game, playing }: { game: LocalGame; playing: boolean 
         if (await confirmLocalGameDeletion(game)) await navigate({ to: "/games", replace: true });
     };
     const unfinished = record.result === null;
+    const title = localGameTitle(record);
 
     return (
         <>
@@ -121,25 +104,24 @@ function LocalGameDetail({ game, playing }: { game: LocalGame; playing: boolean 
                 ]}
                 right={<HeaderNav />}
             />
-            <PageContainer>
-                <div className="grid items-start gap-x-8 gap-y-4 md:grid-cols-2 md:grid-rows-[auto_1fr]">
-                    <div className="flex min-w-0 flex-col gap-4">
-                        <div className="flex flex-col gap-1 wrap-anywhere">
-                            <h1 className={PAGE_TITLE_CLASS}>{localGameTitle(record)}</h1>
-                            <p className="text-sm text-wafuu-sumi">
+            <main>
+                <PlayRecordReview
+                    record={record}
+                    heading={
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                            <h1
+                                className={cn(PAGE_TITLE_CLASS, "truncate text-nowrap leading-7")}
+                                title={title}
+                            >
+                                {title}
+                            </h1>
+                            <p className="truncate text-sm text-wafuu-sumi">
                                 {playing ? t("games.local.inPlayLabel") : localGameResult(record)}
                             </p>
-                            <p className="flex flex-wrap gap-x-3 text-xs text-wafuu-sumi-light">
-                                <span>{localGameDate(game)}</span>
-                                {!unfinished && (
-                                    <span className="font-mono">
-                                        {t("games.local.moveCount", { count: record.moves.length })}
-                                    </span>
-                                )}
-                                <span>{t("games.local.heading")}</span>
-                            </p>
                         </div>
-                        <div className="flex flex-wrap items-start gap-2">
+                    }
+                    actions={
+                        <div className="flex items-start gap-2 *:flex-1">
                             {unfinished && (
                                 <Button
                                     type="button"
@@ -156,70 +138,57 @@ function LocalGameDetail({ game, playing }: { game: LocalGame; playing: boolean 
                                 className="h-11"
                             />
                         </div>
-                    </div>
-                    <section
-                        aria-label={t("games.local.boardLabel")}
-                        className="w-full max-w-md md:row-span-2"
-                    >
-                        {final && (
-                            <StaticBoardView
-                                position={final.position}
-                                lastMove={{ to: final.to }}
-                                flipBoard={
-                                    record.sides.gote.role === "human" &&
-                                    record.sides.sente.role !== "human"
-                                }
-                                fit={{ minCellSize: 20, maxCellSize: 44, viewportInset: 32 }}
-                                handSize="auto"
-                                hideEmptyHandPieces
-                                className="w-full"
-                            />
-                        )}
-                    </section>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            className="h-11"
-                            onClick={() => void copyKif()}
-                        >
-                            {t("match.kifCopy.copyButton")}
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            className="h-11 hover:bg-destructive/10 hover:text-destructive"
-                            disabled={playing}
-                            aria-describedby={playing ? "local-game-delete-state" : undefined}
-                            onClick={() => void remove()}
-                        >
-                            {t("common.deleteButton")}
-                        </Button>
-                        {playing && (
-                            <span
-                                id="local-game-delete-state"
-                                className="text-xs text-wafuu-sumi-light"
-                            >
-                                {t("games.local.inPlayLabel")}
-                            </span>
-                        )}
-                        <span
-                            role={copied === "failed" ? "alert" : "status"}
-                            className={cn(
-                                "text-xs",
-                                copied === "failed" ? "text-destructive" : "text-wafuu-sumi-light",
-                            )}
-                        >
-                            {copied &&
-                                t(
-                                    copied === "done"
-                                        ? "games.detail.kifCopied"
-                                        : "games.detail.kifCopyError",
+                    }
+                    details={
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                            <p className="flex flex-1 flex-wrap gap-x-3 text-xs text-wafuu-sumi-light">
+                                <span>{localGameDate(game)}</span>
+                                {!unfinished && (
+                                    <span className="font-mono">
+                                        {t("games.local.moveCount", { count: record.moves.length })}
+                                    </span>
                                 )}
-                        </span>
-                    </div>
-                </div>
-            </PageContainer>
+                                <span>{t("games.local.heading")}</span>
+                            </p>
+                            <div className="flex items-center gap-1">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    className="h-11"
+                                    onClick={() => void copyKif()}
+                                >
+                                    {t("match.kifCopy.copyButton")}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    className="h-11 hover:bg-destructive/10 hover:text-destructive"
+                                    disabled={playing}
+                                    onClick={() => void remove()}
+                                >
+                                    {t("common.deleteButton")}
+                                </Button>
+                            </div>
+                            <span
+                                role={copied === "failed" ? "alert" : "status"}
+                                className={cn(
+                                    "w-full text-xs empty:hidden",
+                                    copied === "failed"
+                                        ? "text-destructive"
+                                        : "text-wafuu-sumi-light",
+                                )}
+                            >
+                                {copied &&
+                                    t(
+                                        copied === "done"
+                                            ? "games.detail.kifCopied"
+                                            : "games.detail.kifCopyError",
+                                    )}
+                            </span>
+                        </div>
+                    }
+                />
+            </main>
         </>
     );
 }
