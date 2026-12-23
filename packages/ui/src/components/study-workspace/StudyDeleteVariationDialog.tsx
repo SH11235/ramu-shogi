@@ -11,6 +11,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "../alert-dialog";
+import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { studyMoveLabel, studySubtreeSize, studyVariationLength } from "./studyView";
 
 /**
@@ -50,6 +51,7 @@ export function StudyDeleteVariationDialog({
     returnFocusTo: () => HTMLElement | null;
 }): ReactElement {
     const target = targetId ? tree.nodes.get(targetId) : undefined;
+    const notation = useMoveDisplayNotation();
     const hasSource = targetId ? subtreeHasSource(doc, targetId) : false;
     return (
         <AlertDialog
@@ -72,7 +74,7 @@ export function StudyDeleteVariationDialog({
                         {target && targetId
                             ? t("study.deleteVariation.details", {
                                   ply: target.ply,
-                                  move: studyMoveLabel(tree, targetId),
+                                  move: studyMoveLabel(tree, targetId, notation),
                                   moves: studyVariationLength(tree, targetId),
                                   positions: studySubtreeSize(tree, targetId),
                                   source: hasSource ? "included" : "none",

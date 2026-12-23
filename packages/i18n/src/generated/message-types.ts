@@ -74,6 +74,7 @@ export interface MessageArgs {
     "auth.page.saveDisplayNameButton": undefined;
     "auth.page.settingsDescription": undefined;
     "auth.page.setupDescription": undefined;
+    "book.graph.boardMoveLabel": undefined;
     "book.graph.branchMoveCountLabel": { "count": number };
     "book.graph.collapseBoardButton": undefined;
     "book.graph.collapseBranchButton": { "move": string | number };
@@ -3390,6 +3391,7 @@ export interface MessageArgs {
     "study.readMode.stopButton": undefined;
     "study.readMode.stopDescription": undefined;
     "study.readMode.stopStatus": undefined;
+    "study.readingProgress.compactPositionsLabel": { "count": string | number };
     "study.readingProgress.hoursMinutesLabel": { "hours": string | number; "minutes": string | number };
     "study.readingProgress.hundredMillionPositionsLabel": { "count": string | number };
     "study.readingProgress.minutesSecondsLabel": { "minutes": string | number; "seconds": string | number };

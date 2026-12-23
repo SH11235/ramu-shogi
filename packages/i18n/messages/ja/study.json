@@ -479,6 +479,7 @@
     "readMode.stopButton": "停止",
     "readMode.stopDescription": "読むのを止めます（読んだ分は残ります）",
     "readMode.stopStatus": "読んでいません",
+    "readingProgress.compactPositionsLabel": "{count} 局面",
     "readingProgress.hoursMinutesLabel": "{hours} 時間 {minutes} 分",
     "readingProgress.hundredMillionPositionsLabel": "{count} 億局面",
     "readingProgress.minutesSecondsLabel": "{minutes} 分 {seconds} 秒",
