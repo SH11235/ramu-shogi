@@ -64,6 +64,7 @@ import { usePlayHintNnueSelection } from "./shogi-match/hooks/usePlayHintNnueSel
 import type { PlaySaves } from "./shogi-match/hooks/usePlayRecording";
 import { usePlayScreen } from "./shogi-match/hooks/usePlayScreen";
 import { usePositionEditDnd } from "./shogi-match/hooks/usePositionEditDnd";
+import { usePositionEditHistory } from "./shogi-match/hooks/usePositionEditHistory";
 import { useUIState } from "./shogi-match/hooks/useUIState";
 import { ShogiMatchLayout } from "./shogi-match/layouts/ShogiMatchLayout";
 import { type PlayPhase, ShogiMatchProvider } from "./shogi-match/ShogiMatchContext";
@@ -1045,6 +1046,11 @@ export function ShogiMatch({
         applyEditedPosition,
         setPiecePromotion,
     });
+    const undoEdit = usePositionEditHistory({
+        editing: playPhase === "editing",
+        position,
+        applyEditedPosition,
+    });
 
     // 指し手実行管理フック
     const {
@@ -1563,7 +1569,7 @@ export function ShogiMatch({
     return (
         <ShogiMatchProvider
             config={{
-                play: playConfig && { ...playConfig, pieceBox },
+                play: playConfig && { ...playConfig, pieceBox, undoEdit },
                 kifuImportExtra,
                 viewerMode,
                 spectateMode,

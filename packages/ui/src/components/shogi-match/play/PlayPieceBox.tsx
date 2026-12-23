@@ -9,6 +9,7 @@ import type { ReactElement, ReactNode } from "react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Button } from "../../button";
 import { ChoiceGroup } from "../../choice-group";
+import { UndoIcon } from "../../line-icons";
 import { Popover, PopoverContent, PopoverTrigger } from "../../popover";
 import { PlayerIcon } from "../components/PlayerIcon";
 import { useMatchState } from "../contexts/MatchStateContext";
@@ -186,6 +187,38 @@ export function PieceBoxButton({
                 </div>
             </PopoverContent>
         </Popover>
+    );
+}
+
+/** 開始局面の編集を 1 つ元に戻す。Ctrl+Z（⌘Z）でも戻せる。 */
+export function UndoEditButton({ className }: { className?: string }): ReactElement {
+    const { play } = useShogiMatchConfig();
+    const undo = play?.busy ? null : (play?.undoEdit ?? null);
+    const undoByKey = useEffectEvent((event: KeyboardEvent) => {
+        if (event.key.toLowerCase() !== "z" || !(event.ctrlKey || event.metaKey)) return;
+        if (event.shiftKey || event.altKey || event.isComposing) return;
+        if ((event.target as Element).closest?.("input, textarea, [contenteditable]")) return;
+        event.preventDefault();
+        undo?.();
+    });
+    useEffect(() => {
+        window.addEventListener("keydown", undoByKey);
+        return () => window.removeEventListener("keydown", undoByKey);
+    }, []);
+    const label = t("match.pieceBox.undoButton");
+    return (
+        <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className={cn("shrink-0", PLAY_OUTLINE_BUTTON, className)}
+            aria-label={label}
+            title={label}
+            disabled={!undo}
+            onClick={() => undo?.()}
+        >
+            <UndoIcon className="h-5 w-5" />
+        </Button>
     );
 }
 

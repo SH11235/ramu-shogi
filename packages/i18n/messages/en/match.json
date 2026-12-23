@@ -749,6 +749,7 @@
     "pieceBox.tsumeOption": "Tsume",
     "pieceBox.twoKingsOption": "Two kings",
     "pieceBox.title": "Piece box",
+    "pieceBox.undoButton": "Undo",
     "pieceBox.arrangementLabel": "Starting layout",
     "pieceBox.ownerLabel": "Side of the piece to place",
     "pieceBox.pieceLabel": "{side} {piece}, {count, plural, one {# left} other {# left}}",

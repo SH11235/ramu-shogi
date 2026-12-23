@@ -12,6 +12,7 @@ import { MatchStateProvider } from "../contexts/MatchStateContext";
 import { useEditModeActions } from "../hooks/useEditModeActions";
 import { useMoveExecution } from "../hooks/useMoveExecution";
 import { usePieceBox } from "../hooks/usePieceBox";
+import { usePositionEditHistory } from "../hooks/usePositionEditHistory";
 import type { PlayScreenConfig } from "../ShogiMatchContext";
 import { ShogiMatchProvider } from "../ShogiMatchContext";
 import { LegalMoveCache } from "../utils/legalMoveCache";
@@ -76,6 +77,11 @@ function Editor({ canOpenStudy }: { canOpenStudy: boolean }): ReactElement {
         applyEditedPosition: actions.applyEditedPosition,
         setPiecePromotion: actions.setPiecePromotion,
     });
+    const undoEdit = usePositionEditHistory({
+        editing: true,
+        position,
+        applyEditedPosition: actions.applyEditedPosition,
+    });
     const execution = useMoveExecution({
         ...shared,
         isEditMode: true,
@@ -113,6 +119,7 @@ function Editor({ canOpenStudy }: { canOpenStudy: boolean }): ReactElement {
         openStudy: canOpenStudy ? openStudy : null,
         playerNames: { sente: "あなた", gote: "簡易AI" },
         pieceBox,
+        undoEdit,
     } as unknown as PlayScreenConfig;
     const matchState = {
         position,
@@ -228,6 +235,39 @@ describe("駒箱", () => {
         expect(screen.getByRole("status").textContent).toBe("");
         press("5e");
         expect(latest.board["5e"]).toBeNull();
+    });
+});
+
+describe("編集を元に戻す", () => {
+    const undoButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "元に戻す" });
+
+    it("全部の駒を駒箱へ入れても、並べていた局面へ 1 つずつ戻せる", () => {
+        render(<Editor canOpenStudy />);
+        expect(undoButton().disabled).toBe(true);
+        const start = latest;
+        press("後手の駒台に飛を足す");
+        const withRook = latest;
+        openBox();
+        press("全部の駒を駒箱へ");
+        expect(piecesOnBoard()).toBe(0);
+
+        press("元に戻す");
+        expect(latest).toEqual(withRook);
+        fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+        expect(latest).toEqual(start);
+        expect(undoButton().disabled).toBe(true);
+    });
+
+    it("戻したあとに編集すると、その編集から戻せる", () => {
+        render(<Editor canOpenStudy />);
+        openBox();
+        press("双玉");
+        press("元に戻す");
+        const start = latest;
+        press("詰将棋");
+        press("元に戻す");
+        expect(latest).toEqual(start);
+        expect(undoButton().disabled).toBe(true);
     });
 });
 

@@ -1988,6 +1988,7 @@
     "match.pieceBox.title": "棋盒",
     "match.pieceBox.tsumeOption": "诘将棋",
     "match.pieceBox.twoKingsOption": "双玉",
+    "match.pieceBox.undoButton": "撤销",
     "match.pieceBox.unpromoteButton": "取消升变",
     "match.pieceDrop.captureKingError": "不能吃掉玉将",
     "match.pieceDrop.handToHandError": "不能在持驹之间移动棋子",

@@ -1990,6 +1990,7 @@ export interface MessageArgs {
     "match.pieceBox.title": undefined;
     "match.pieceBox.tsumeOption": undefined;
     "match.pieceBox.twoKingsOption": undefined;
+    "match.pieceBox.undoButton": undefined;
     "match.pieceBox.unpromoteButton": undefined;
     "match.pieceDrop.captureKingError": undefined;
     "match.pieceDrop.handToHandError": undefined;

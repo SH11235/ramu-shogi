@@ -45,6 +45,8 @@ export interface PlayScreenConfig {
     resetToStartpos: () => void;
     /** 開始局面の編集で使う駒箱 */
     pieceBox: PieceBoxConfig;
+    /** 開始局面の編集を 1 つ元に戻す。戻す編集が無ければ null */
+    undoEdit: (() => void) | null;
     /** いまの開始局面（SFEN。平手は "startpos" のこともある） */
     startSfen: string;
     /** 開始局面を、指定の局面（駒落ちなど）に替える */
@@ -70,6 +72,8 @@ export interface PlayScreenConfig {
     resumeSaved: () => void;
     /** 終局後に、同じ設定・同じ開始局面ですぐもう一局始める */
     rematch: () => void;
+    /** 「もう一局」の準備をやめて、設定に戻る */
+    cancelRematch: () => void;
     /** いまの棋譜（指し手が無ければ局面）を研究ノートにする。できないときは null */
     openStudy: (() => void) | null;
     /** いまの局面のヒント（候補手）を求める。上限の時間まで読み、候補と読み筋を更新し続ける */
