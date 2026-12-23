@@ -232,8 +232,7 @@ export function MatchNnueDownloadDialog({
                                 ))}
                             </ul>
                         )}
-                        {/* 進み具合と失敗の知らせは同じ枠で入れ替え、確認の段階から高さを確保しておく
-                        （状態が変わっても本文の並びが動かない）。 */}
+                        {/* 進み具合と失敗の知らせは同じ枠で入れ替える。確認の間は空なので、上の隙間も詰める。 */}
                         <div className="flex flex-col gap-2 empty:-mt-5" aria-live="polite">
                             {busy ? (
                                 <>

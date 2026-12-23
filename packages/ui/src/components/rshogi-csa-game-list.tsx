@@ -305,11 +305,12 @@ export function RshogiCsaGameList({
                                     <RshogiGameRowTitle game={game} />
                                 </button>
                             )}
-                            <span className="flex min-w-0 items-baseline gap-2 overflow-hidden text-xs text-wafuu-sumi-light sm:gap-3">
+                            {/* 名前が長くて入りきらないときは、勝敗を省かず次の行へ送る。 */}
+                            <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 overflow-hidden text-xs text-wafuu-sumi-light sm:flex-nowrap sm:gap-x-3">
                                 <span className="shrink-0 tabular-nums sm:hidden">
                                     {formatStartedAt(game.startedAtMs)}
                                 </span>
-                                <span className="min-w-0 truncate sm:shrink-0">
+                                <span className="min-w-0 max-w-full truncate sm:shrink-0">
                                     <RshogiResultSummary game={game} />
                                 </span>
                                 {game.movesCount !== undefined && (

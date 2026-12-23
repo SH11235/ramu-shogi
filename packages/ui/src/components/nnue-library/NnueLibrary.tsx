@@ -1032,22 +1032,24 @@ function PresetRow({
             </div>
             {/* 操作の列。ボタンの行の下に、進み具合と失敗の知らせが入れ替わって出る枠を置く。どの枠も、出しうる
                 文のうち最も長いものを見えないまま重ねて高さを取っておくので、幅や文字の大きさによらず、押した
-                結果で並びが動かない。ダウンロード・更新・やめる・再試行・保存済みは同じボタンで出し（同じ幅・
-                同じ右端で、押してもフォーカスが外れない）、行の右端に揃える。 */}
+                結果で並びが動かない。ダウンロード・更新・やめる・再試行・保存済みは同じボタンで出し
+                （押してもフォーカスが外れない）、右端を行の端に揃える。 */}
             <div className="flex shrink-0 flex-col gap-1 sm:w-80">
                 {/* 狭い幅や大きな文字で 2 つが並ばないときは、次の行へ送る（ボタンの文字を 1 字ずつ折り返さない）。 */}
                 <div
                     data-testid="preset-row-status"
                     className="flex flex-wrap items-stretch justify-end gap-2"
                 >
-                    {/* 削除は左に置き、右のボタンの右端を行の端に揃える。消すものが無いとき・取得中は、広い幅では見えないまま
-                        枠を確保し、狭い幅では枠ごと外してダウンロードを行いっぱいに広げる。旧版だけが残っているときも消せる。 */}
+                    {/* 削除は左に置き、右のボタンの右端を行の端に揃える。狭い幅では、取得を始める前だけ枠を外して
+                        ダウンロードを行いっぱいに広げる。取得中は見えないまま枠を残し、「やめる」を押そうとした
+                        ところに「削除」が出ないようにする。旧版だけが残っているときも消せる。 */}
                     <Button
                         size="sm"
                         variant="ghost"
                         className={cn(
                             "h-auto min-h-8 shrink-0 whitespace-normal sm:w-14",
-                            !removable && "invisible max-sm:hidden",
+                            !removable && "invisible",
+                            !removable && !downloading && "max-sm:hidden",
                         )}
                         disabled={!removable || disabled || Boolean(lockedReason)}
                         aria-hidden={!removable || undefined}
