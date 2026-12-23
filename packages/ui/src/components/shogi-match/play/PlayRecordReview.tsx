@@ -251,7 +251,8 @@ export function PlayRecordReview({
     }
 
     const playerRow = (side: Player) => (
-        <p className="truncate text-sm font-semibold text-wafuu-sumi">
+        // 長い名前で盤の列を広げない。
+        <p className="w-0 flex-1 truncate text-sm font-semibold text-wafuu-sumi">
             {side === "sente" ? "☗" : "☖"} {names[side]}
         </p>
     );

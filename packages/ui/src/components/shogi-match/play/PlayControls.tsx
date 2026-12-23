@@ -368,7 +368,7 @@ export function PlayBoardTools({
                 flipped={flipBoard}
                 onFlippedChange={onFlipBoardChange}
                 size={size}
-                usageAction="play.flip_board"
+                data-usage-action="play.flip_board"
             />
             <SoundToggle size={size} />
         </div>
