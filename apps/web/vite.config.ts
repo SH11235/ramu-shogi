@@ -7,7 +7,7 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { visualizer } from "rollup-plugin-visualizer";
 import { defineConfig, loadEnv } from "vite";
 import { workspaceAliases } from "../../tooling/workspace-aliases.ts";
-import { SHOGI_BOARD_MODULES } from "./shogi-board-chunk.ts";
+import { MATCH_SHARED_MODULES, SHOGI_BOARD_MODULES } from "./shogi-board-chunk.ts";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -70,7 +70,7 @@ const UI_PRIMITIVES = [
     "tooltip",
 ];
 
-const BOARD_AND_MATCH_CHUNKS = new Set(["shogi-board", "shogi-match"]);
+const BOARD_AND_MATCH_CHUNKS = new Set(["shogi-board", "match-shared", "shogi-match"]);
 
 function chunkName(id: string): string | undefined {
     const normalizedId = id.split(path.sep).join("/");
@@ -127,6 +127,14 @@ function chunkName(id: string): string | undefined {
         )
     ) {
         return "shogi-board";
+    }
+
+    if (
+        MATCH_SHARED_MODULES.some((file) =>
+            normalizedId.endsWith(`/packages/ui/src/components/${file}`),
+        )
+    ) {
+        return "match-shared";
     }
 
     // ShogiMatch は本体ファイル `shogi-match.tsx` と `shogi-match/` 配下(hooks/utils

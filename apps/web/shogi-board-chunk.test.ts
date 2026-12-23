@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+    MATCH_SHARED_MODULES,
     SHOGI_BOARD_ALLOWED_PACKAGES,
     SHOGI_BOARD_ALLOWED_SHARED_MODULES,
     SHOGI_BOARD_MODULES,
@@ -97,4 +98,8 @@ describe("shogi-board chunk", () => {
             expect(outside).toEqual([]);
         },
     );
+
+    it.each(MATCH_SHARED_MODULES)("match-shared の %s が実在する", (file) => {
+        expect(existsSync(path.join(componentsDir, file))).toBe(true);
+    });
 });
