@@ -20,6 +20,7 @@ import {
 } from "../../alert-dialog";
 import { Button } from "../../button";
 import { ChoiceGroup } from "../../choice-group";
+import { FlipBoardButton } from "../components/FlipBoardButton";
 import { PassButton } from "../components/PassButton";
 import { PlayerIcon } from "../components/PlayerIcon";
 import { SoundToggle } from "../components/SoundToggle";
@@ -27,7 +28,9 @@ import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import type { Message } from "../types";
+import { matchStartProblem } from "../utils/boardUtils";
 import { PlayLastMoveText, useShownLastMove } from "./PlayLastMove";
+import { PieceBoxButton, PieceBoxStatus } from "./PlayPieceBox";
 import { PLAY_HEADING, PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON } from "./playStyles";
 
 const MESSAGE_STYLES: Record<Message["type"], string> = {
@@ -247,7 +250,8 @@ export function PlayMatchActions({
     const canUndo = hasOwnMove && !bothEngines && sides[position.turn].role === "human";
     // スマホでは等幅で 1 段に収める（狭い幅で投了だけ 2 段目に落ちないように）。
     const itemClass = compact ? "flex-1 px-2" : "";
-    const rowClass = cn("flex w-full items-center gap-2", !compact && "flex-wrap", className);
+    // 文字を大きくする設定で 1 行に入らなければ折り返し、画面を横に広げない。
+    const rowClass = cn("flex w-full flex-wrap items-center gap-2", className);
 
     if (play.phase === "paused") {
         return (
@@ -346,11 +350,6 @@ export function PlayMatchActions({
     );
 }
 
-const FLIP_SIZE_CLASS = {
-    md: { button: "h-8 w-8", icon: "h-[18px] w-[18px]" },
-    lg: { button: "h-9 w-9", icon: "h-[22px] w-[22px]" },
-} as const;
-
 /**
  * 盤の横の操作（盤の向きと着手音）。どの対局の組み合わせでも同じ 2 つを同じ大きさで置く
  * （組み合わせや段階でボタンが出たり消えたりすると、どこへ行ったか分からなくなる）。
@@ -363,39 +362,14 @@ export function PlayBoardTools({
     size?: "md" | "lg";
 }): ReactElement {
     const { flipBoard, onFlipBoardChange } = useMatchState();
-    const flipSize = FLIP_SIZE_CLASS[size];
     return (
         <div className={cn("flex shrink-0 items-center gap-1", className)}>
-            <button
+            <FlipBoardButton
+                flipped={flipBoard}
+                onFlippedChange={onFlipBoardChange}
+                size={size}
                 data-usage-action="play.flip_board"
-                type="button"
-                onClick={() => onFlipBoardChange(!flipBoard)}
-                aria-pressed={flipBoard}
-                aria-label={t("match.playControls.flipBoardButton")}
-                title={t("match.playControls.flipBoardButton")}
-                className={cn(
-                    "flex shrink-0 items-center justify-center rounded-md border border-border text-wafuu-sumi transition-colors hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    flipSize.button,
-                    flipBoard ? "bg-wafuu-kin/20" : "bg-card",
-                )}
-            >
-                <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    className={flipSize.icon}
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                >
-                    <path d="M7 4v16" />
-                    <path d="m3 8 4-4 4 4" />
-                    <path d="M17 20V4" />
-                    <path d="m21 16-4 4-4-4" />
-                </svg>
-            </button>
+            />
             <SoundToggle size={size} />
         </div>
     );
@@ -417,44 +391,64 @@ export function PlayPositionEditorPanel({
     stickyPrimary?: boolean;
 }): ReactElement {
     const { play } = useShogiMatchConfig();
-    const { sides } = useMatchState();
+    const { sides, position } = useMatchState();
     // 人 対 人では、どちらも「あなた」になるので、名前は出さず先手・後手の印だけで示す。
     const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
-    const confirmButton = (
+    // 対局できない局面では、同じ場所の主な操作を研究ノートに替える。研究ノートにもできなければ、
+    // 決める操作を止めて理由を出す。
+    const problem = matchStartProblem(position);
+    const playable = problem === null;
+    const openStudy = play?.openStudy ?? null;
+    const studyIsPrimary = problem?.studyable === true && openStudy !== null;
+    const primaryClass = cn(
+        "h-auto min-h-12 flex-1 py-1 text-base font-semibold",
+        !playable && "flex-col gap-0.5 whitespace-normal px-3 leading-tight",
+        PLAY_PRIMARY_BUTTON,
+    );
+    const primaryButton = (
         <Button
             type="button"
             size="lg"
-            className={cn("h-12 w-full text-base font-semibold", PLAY_PRIMARY_BUTTON)}
-            onClick={() => play?.closePositionEditor()}
+            className={primaryClass}
+            disabled={!playable && !studyIsPrimary}
+            onClick={() => (studyIsPrimary ? openStudy() : play?.closePositionEditor())}
         >
-            {t("match.playControls.confirmPositionButton")}
+            {t(
+                studyIsPrimary
+                    ? "match.playControls.openInStudyButton"
+                    : "match.playControls.confirmPositionButton",
+            )}
+            {problem && <span className="text-xs font-normal">{problem.text}</span>}
         </Button>
     );
-    const secondaryActions = (
-        <div className={cn("flex flex-wrap gap-2", stickyPrimary && "px-2 pb-1")}>
-            <Button
-                type="button"
-                variant="outline"
-                className={cn("flex-1", PLAY_OUTLINE_BUTTON)}
-                onClick={() => play?.resetToStartpos()}
-            >
-                {t("match.playControls.resetPositionButton")}
-            </Button>
-            {play?.openStudy && (
+    const secondaryAction = (
+        <div className={cn("flex", stickyPrimary && "px-2 pb-1")}>
+            {playable && openStudy ? (
                 <Button
                     type="button"
                     variant="outline"
                     className={cn("flex-1", PLAY_OUTLINE_BUTTON)}
-                    onClick={() => play.openStudy?.()}
+                    onClick={() => openStudy()}
                 >
                     {t("match.playControls.openInStudyButton")}
+                </Button>
+            ) : (
+                <Button
+                    type="button"
+                    variant="outline"
+                    className={cn("flex-1", PLAY_OUTLINE_BUTTON)}
+                    onClick={() => play?.resetToStartpos()}
+                >
+                    {t("match.playControls.resetPositionButton")}
                 </Button>
             )}
         </div>
     );
     // 先後は駒の向きで決まっているので、選ぶのは局面から先に指す対局者（あなた・AI）。
     const firstMover = (
-        <fieldset className={cn("flex", stickyPrimary ? "items-center gap-2" : "flex-col")}>
+        <fieldset
+            className={cn("flex", stickyPrimary ? "flex-wrap items-center gap-2" : "flex-col")}
+        >
             <legend
                 className={
                     stickyPrimary ? "sr-only" : "pb-1.5 text-xs font-medium text-wafuu-sumi-light"
@@ -493,7 +487,8 @@ export function PlayPositionEditorPanel({
                 onChange={(side) => play?.setEditTurn(side)}
                 size="lg"
                 layout="fill"
-                className="min-w-0 flex-1 flex-nowrap"
+                className="min-w-[min(100%,12rem)] flex-1 flex-nowrap"
+                optionClassName="min-w-0"
             />
         </fieldset>
     );
@@ -513,10 +508,13 @@ export function PlayPositionEditorPanel({
                 >
                     {/* 知らせ（置けない駒の警告など）を欄の外に置くと、留めた欄の下に隠れる。 */}
                     <PlayMessage />
-                    {firstMover}
-                    {confirmButton}
+                    <PieceBoxStatus>{firstMover}</PieceBoxStatus>
+                    <div className="flex flex-wrap gap-2">
+                        <PieceBoxButton side="top" className="h-12 px-3 text-base" />
+                        {primaryButton}
+                    </div>
                 </section>
-                {secondaryActions}
+                {secondaryAction}
             </>
         );
     }
@@ -526,24 +524,29 @@ export function PlayPositionEditorPanel({
             aria-label={t("match.playControls.positionEditSectionLabel")}
             className={cn("flex flex-col gap-4", className)}
         >
-            {!hideHeading && (
-                <h1
-                    id="play-editor-heading"
-                    data-play-heading
-                    tabIndex={-1}
-                    className={cn(PLAY_HEADING, "outline-none")}
-                >
-                    {t("match.playControls.editPositionButton")}
-                </h1>
-            )}
-            <p className="text-sm leading-relaxed text-wafuu-sumi-light">
-                {t("match.playControls.editInstructions")}
-            </p>
+            <div className="flex items-center justify-between gap-3">
+                {!hideHeading && (
+                    <h1
+                        id="play-editor-heading"
+                        data-play-heading
+                        tabIndex={-1}
+                        className={cn(PLAY_HEADING, "outline-none")}
+                    >
+                        {t("match.playControls.editPositionButton")}
+                    </h1>
+                )}
+                <PieceBoxButton className="ml-auto" />
+            </div>
+            <PieceBoxStatus>
+                <p className="text-sm leading-relaxed text-wafuu-sumi-light">
+                    {t("match.playControls.editInstructions")}
+                </p>
+            </PieceBoxStatus>
             {firstMover}
             {/* 決める操作は、編集と手番を選び終えた後の最後に置く（見た目と Tab の順を合わせる）。 */}
             <div className="flex flex-col gap-2">
-                {confirmButton}
-                {secondaryActions}
+                <div className="flex">{primaryButton}</div>
+                {secondaryAction}
             </div>
         </section>
     );

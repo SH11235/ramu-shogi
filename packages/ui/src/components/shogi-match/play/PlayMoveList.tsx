@@ -9,7 +9,7 @@ import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useEffect, useRef } from "react";
 import { useNavigation } from "../contexts/NavigationContext";
-import { formatEval } from "../utils/kifFormat";
+import { formatEval, type KifMove } from "../utils/kifFormat";
 import { formatNodeCount } from "../utils/searchLimits";
 import { formatElapsedTime } from "../utils/timeFormat";
 
@@ -22,11 +22,11 @@ const ROW_GRIDS = {
         "grid grid-cols-[1.75rem_minmax(0,1fr)_4rem_3.25rem_2rem_3.25rem] items-baseline gap-x-1.5",
 };
 
-interface PlayMoveListProps {
-    /** 指し手を押して、その局面へ移れるか（終局後） */
-    selectable: boolean;
-    /** いま見ている手までだけ出す（対局中。待ったで取り消した手を並べない） */
-    upToCurrent?: boolean;
+interface MoveListProps {
+    kifMoves: readonly KifMove[];
+    currentPly: number;
+    /** 指し手を押したとき。省くと押せない */
+    onPlySelect?: (ply: number) => void;
     /** 評価値の列を出すか（評価値を見せる対局） */
     showEval?: boolean;
     /** AI の手に、読んだ深さと局面数の列を出すか（AI の指す対局） */
@@ -38,13 +38,37 @@ interface PlayMoveListProps {
 export function PlayMoveList({
     selectable,
     upToCurrent = false,
+    ...props
+}: Pick<MoveListProps, "showEval" | "showSearch" | "className"> & {
+    /** 指し手を押して、その局面へ移れるか（終局後） */
+    selectable: boolean;
+    /** いま見ている手までだけ出す（対局中。待ったで取り消した手を並べない） */
+    upToCurrent?: boolean;
+}): ReactElement {
+    const { kifMoves, navigationState, handlePlySelect } = useNavigation();
+    const { currentPly } = navigationState;
+    return (
+        <MoveList
+            {...props}
+            kifMoves={upToCurrent ? kifMoves.filter((move) => move.ply <= currentPly) : kifMoves}
+            currentPly={currentPly}
+            onPlySelect={selectable ? handlePlySelect : undefined}
+        />
+    );
+}
+
+/** 一覧の上に留める見出しに隠れる高さ。 */
+const HEADER_HEIGHT_PX = 28;
+
+/** 指し手の一覧。いま見ている手が見える位置へ、自動で送る。 */
+export function MoveList({
+    kifMoves,
+    currentPly,
+    onPlySelect,
     showEval = false,
     showSearch = false,
     className,
-}: PlayMoveListProps): ReactElement {
-    const { kifMoves: allMoves, navigationState, handlePlySelect } = useNavigation();
-    const { currentPly } = navigationState;
-    const kifMoves = upToCurrent ? allMoves.filter((move) => move.ply <= currentPly) : allMoves;
+}: MoveListProps): ReactElement {
     const listRef = useRef<HTMLDivElement>(null);
 
     const visibleMoveCount = kifMoves.length;
@@ -56,7 +80,13 @@ export function PlayMoveList({
         const current =
             currentPly === 0 ? null : list.querySelector<HTMLElement>('[aria-current="true"]');
         if (current) {
-            current.scrollIntoView({ block: "nearest" });
+            // scrollIntoView は、一覧が画面の下にはみ出しているとページごと送って盤を隠す。
+            const { top, bottom } = list.getBoundingClientRect();
+            const row = current.getBoundingClientRect();
+            const above = row.top - (top + HEADER_HEIGHT_PX);
+            const below = row.bottom - bottom;
+            if (above < 0) list.scrollTop += above;
+            else if (below > 0) list.scrollTop += below;
         } else {
             list.scrollTop = 0;
         }
@@ -76,11 +106,11 @@ export function PlayMoveList({
         ];
     return (
         // 見出しも指し手と同じスクロールの中に置く。外に出すと、指し手の側だけスクロールバーの幅だけ
-        // 狭くなり、見出しと値の列がずれる。上の余白は、前の手へ送ったときに見出しの下へ隠さないため。
+        // 狭くなり、見出しと値の列がずれる。
         <div
             ref={listRef}
             className={cn(
-                "flex min-h-0 scroll-pt-7 flex-col overflow-y-auto overscroll-contain [scrollbar-gutter:stable]",
+                "flex min-h-0 flex-col overflow-y-auto overscroll-contain [scrollbar-gutter:stable]",
                 className,
             )}
         >
@@ -159,11 +189,11 @@ export function PlayMoveList({
                     );
                     return (
                         <li key={move.ply} className="min-w-0">
-                            {selectable ? (
+                            {onPlySelect ? (
                                 <button
                                     type="button"
                                     aria-current={isCurrent ? "true" : undefined}
-                                    onClick={() => handlePlySelect(move.ply)}
+                                    onClick={() => onPlySelect(move.ply)}
                                     className={cn(
                                         rowClass,
                                         "hover:bg-background focus-visible:focus-ring-inset",

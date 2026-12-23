@@ -20,9 +20,9 @@ export function boardSizeFor(
     height: number,
     bottomInset: number,
     viewportWidth: number,
-): BoardSize {
     // 高さが 600px を超える画面では、終局後に棋譜を独立した 32px の行で出す。
-    const reservedPx = height > 600 ? 331 : 299;
+    reservedPx = height > 600 ? 331 : 299,
+): BoardSize {
     const heightCap = Math.floor(height - reservedPx - bottomInset);
     const maxWidth = Math.max(267, heightCap);
     // 盤は欄の幅いっぱい（左右の余白 8px ずつを除く）か、上限の小さい方になる。欄が 267px より狭くても、
@@ -38,11 +38,11 @@ export function boardSizeFor(
  * iPhone ではブラウザのバーを畳む途中で下端の余白（safe-area-inset-bottom）が変わるので、CSS の calc で
  * 決めると、スクロールのたびに盤が一瞬縮む。開いたときに 1 回測り、画面の幅か svh が変わったとき（向きの変更・
  * 画面の分割など。svh はバーの出し入れでは変わらない）だけ測り直す。測れない環境では undefined（呼び出し側の
- * CSS の上限に任せる）。
+ * CSS の上限に任せる）。`reservedPx` は、対局画面と違う並びの画面で、盤の幅のほかに要る高さ。
  *
  * `spareHeight` は、盤が画面の幅で決まるとき（背の高い画面）に、盤の下に残る高さ（px）。測れない環境では 0。
  */
-export function useStableBoardMaxWidth(): BoardSize {
+export function useStableBoardMaxWidth(reservedPx?: number): BoardSize {
     const [size, setSize] = useState<BoardSize>({ maxWidth: undefined, spareHeight: 0 });
 
     useLayoutEffect(() => {
@@ -61,12 +61,12 @@ export function useStableBoardMaxWidth(): BoardSize {
             if (window.innerWidth === measuredWidth && height === measuredHeight) return;
             measuredWidth = window.innerWidth;
             measuredHeight = height;
-            setSize(boardSizeFor(height, bottomInset, window.innerWidth));
+            setSize(boardSizeFor(height, bottomInset, window.innerWidth, reservedPx));
         };
         measure();
         window.addEventListener("resize", measure);
         return () => window.removeEventListener("resize", measure);
-    }, []);
+    }, [reservedPx]);
 
     return size;
 }

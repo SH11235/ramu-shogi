@@ -15,7 +15,7 @@
     "feature.nnue.label": "AI (NNUE)",
     "feature.nnue.description": "Add NNUE files for games and analysis",
     "record.games.label": "My records",
-    "record.games.description": "Your saved game records",
+    "record.games.description": "Games on this device and in your account",
     "record.viewer.label": "Spectate",
     "record.viewer.description": "Live engine games and records",
     "home.description": "Play shogi against AI or other players in your browser, and save lines and variations in study notes. Add NNUE files to choose the AI used for games and analysis.",

@@ -81,6 +81,8 @@ interface UseMoveExecutionProps {
     editTool: "place" | "erase";
     /** 編集する駒種 */
     editPieceType: PieceType | null;
+    /** 編集する駒種を設定する */
+    setEditPieceType: (pieceType: PieceType | null) => void;
     /** 編集する駒の所有者 */
     editOwner: Player;
     /** 編集する駒が成りかどうか */
@@ -89,7 +91,7 @@ interface UseMoveExecutionProps {
     placePieceAt: (
         square: Square,
         piece: { owner: Player; type: PieceType; promoted?: boolean } | null,
-        options?: { fromSquare?: Square },
+        options?: { fromSquare?: Square; fromBox?: boolean },
     ) => boolean;
     /** 手の処理中フラグのref */
     moveProcessingRef: MutableRefObject<boolean>;
@@ -150,6 +152,7 @@ export function useMoveExecution({
     setEditFromSquare,
     editTool,
     editPieceType,
+    setEditPieceType,
     editOwner,
     editPromoted,
     placePieceAt,
@@ -257,20 +260,23 @@ export function useMoveExecution({
             return true;
         }
 
-        // 駒ボタンが選択されている場合：配置
-        if (editPieceType) {
+        const current = position.board[sq];
+
+        // 駒箱の駒を選んでいるとき：空いているマスに続けて置く。駒のあるマスでは、置いた駒を
+        // 消さずにその駒の移動へ切り替える
+        if (editPieceType && !current) {
             const pieceToPlace = {
                 owner: editOwner,
                 type: editPieceType,
                 promoted: editPromoted || undefined,
             };
-            placePieceAt(sq, pieceToPlace);
+            placePieceAt(sq, pieceToPlace, { fromBox: true });
             return true;
         }
 
-        // 駒ボタン未選択：盤上の駒をクリックで移動元として選択
-        const current = position.board[sq];
+        // 盤上の駒をクリックで移動元として選択
         if (current) {
+            setEditPieceType(null);
             setEditFromSquare(sq);
             return true;
         }

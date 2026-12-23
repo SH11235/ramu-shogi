@@ -27,7 +27,6 @@ import { useEffect, useRef, useState } from "react";
 import { useAuthSession } from "../hooks/useAuthSession";
 import { loginSearch } from "../lib/loginReturn";
 import { chooseLocale } from "../platform/locale";
-import { AuthBadge } from "./AuthBadge";
 
 type NavTo =
     | "/play"
@@ -43,7 +42,6 @@ interface NavItem {
     to: NavTo;
     label: string;
     active: boolean;
-    requiresAuth?: boolean;
     icon?: ComponentType<{ className?: string }>;
 }
 
@@ -98,7 +96,6 @@ function buildNavSections(pathname: string): NavSection[] {
                     icon: NavRecordsIcon,
                     label: t("seo.record.games.label"),
                     active: pathname.startsWith("/games"),
-                    requiresAuth: true,
                 },
                 // 進行中の対局と終局済みの棋譜は同じ一覧に出る。単局の観戦ページ
                 // (`/rshogi-viewer/live/$gameId`) もこの項目の配下として扱う。
@@ -135,15 +132,7 @@ const drawerLinkClass = (active: boolean): string =>
         active ? activeClass : inactiveClass,
     );
 
-function DrawerLink({
-    item,
-    onNavigate,
-    signedIn,
-}: {
-    item: NavItem;
-    onNavigate: () => void;
-    signedIn: boolean;
-}): ReactElement {
+function DrawerLink({ item, onNavigate }: { item: NavItem; onNavigate: () => void }): ReactElement {
     return (
         <Link
             to={item.to}
@@ -153,7 +142,6 @@ function DrawerLink({
         >
             {item.icon && <item.icon className="h-[18px] w-[18px]" />}
             {item.label}
-            {item.requiresAuth && !signedIn && <AuthBadge />}
         </Link>
     );
 }
@@ -291,7 +279,6 @@ export function NavDrawer({ login }: { login?: NavDrawerLogin } = {}): ReactElem
                                         <DrawerLink
                                             key={item.to}
                                             item={item}
-                                            signedIn={session?.authenticated === true}
                                             onNavigate={() => setOpen(false)}
                                         />
                                     ))}

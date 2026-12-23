@@ -68,59 +68,60 @@ describe("PlayMoveList", () => {
         expect(handlePlySelect).toHaveBeenCalledWith(1);
     });
 
-    it("手数か表示行数が変わったときだけ、いまの行を一番近い位置に送る", () => {
-        const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
-        const { rerender } = render(<PlayMoveList selectable />);
-        const list = screen.getByRole("list", { name: "棋譜" });
-        const current = () => list.querySelector('[aria-current="true"]');
-        expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
-        expect(scroll.mock.contexts[0]).toBe(current());
+    /** 一覧は高さ 100px、行は 28px ごと（1 手目の上端は見出しのすぐ下）に並んでいるものとして測る。 */
+    function stubLayout() {
+        const original = HTMLElement.prototype.getBoundingClientRect;
+        return vi
+            .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+            .mockImplementation(function (this: HTMLElement) {
+                const row = this.closest("li");
+                const viewport = this.closest<HTMLElement>(".overflow-y-auto");
+                if (row && viewport) {
+                    const index = [...(row.parentElement?.children ?? [])].indexOf(row);
+                    return new DOMRect(0, 28 + index * 28 - viewport.scrollTop, 100, 28);
+                }
+                if (viewport === this) return new DOMRect(0, 0, 100, 60);
+                return original.call(this);
+            });
+    }
+    const viewportOf = () => {
+        const viewport = screen.getByRole("list", { name: "棋譜" }).parentElement;
+        if (!viewport) throw new Error("棋譜のスクロール領域がありません");
+        return viewport;
+    };
 
-        rerender(<PlayMoveList selectable showEval />);
-        expect(scroll).toHaveBeenCalledTimes(1);
+    it("いまの行が見える所まで、ページは動かさず一覧だけを送る", () => {
+        stubLayout();
+        const scrollPage = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+        currentPly = 2;
+        const { rerender } = render(<PlayMoveList selectable />);
+        expect(viewportOf().scrollTop).toBe(24);
 
         currentPly = 1;
-        rerender(<PlayMoveList selectable showEval />);
-        expect(scroll).toHaveBeenCalledTimes(2);
-        expect(scroll.mock.contexts[1]).toBe(current());
-        expect(current()?.textContent).toContain("7六歩");
-
-        rerender(<PlayMoveList selectable showEval upToCurrent />);
-        expect(within(list).getAllByRole("listitem")).toHaveLength(1);
-        expect(scroll).toHaveBeenCalledTimes(3);
-        expect(scroll.mock.contexts[2]).toBe(current());
+        rerender(<PlayMoveList selectable />);
+        expect(viewportOf().scrollTop).toBe(0);
+        expect(scrollPage).not.toHaveBeenCalled();
     });
 
-    it("開始局面・一覧にない手では、行へ送らず一覧を先頭に戻す", () => {
-        const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    it("開始局面・一覧にない手では、一覧を先頭に戻す", () => {
         const { rerender } = render(<PlayMoveList selectable={false} />);
-        const list = screen.getByRole("list", { name: "棋譜" });
-        const viewport = list.parentElement;
-        expect(viewport).not.toBeNull();
-        if (!viewport) throw new Error("棋譜のスクロール領域がありません");
-        scroll.mockClear();
-
         for (const ply of [0, 99]) {
-            viewport.scrollTop = 37;
+            viewportOf().scrollTop = 37;
             currentPly = ply;
             rerender(<PlayMoveList selectable={false} />);
-            expect(list.querySelector('[aria-current="true"]')).toBeNull();
-            expect(viewport.scrollTop).toBe(0);
-            expect(scroll).not.toHaveBeenCalled();
+            expect(viewportOf().scrollTop).toBe(0);
         }
     });
 
-    it("空の一覧は送らず、同じ手数のまま行が現れたら送る", () => {
+    it("空の一覧に行が現れたら、同じ手数のままでも送る", () => {
+        stubLayout();
+        currentPly = 2;
         kifMoves = [];
-        const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
         const { rerender } = render(<PlayMoveList selectable={false} />);
         expect(screen.queryByRole("list", { name: "棋譜" })).toBeNull();
-        expect(scroll).not.toHaveBeenCalled();
 
         kifMoves = sampleMoves;
         rerender(<PlayMoveList selectable={false} />);
-        const list = screen.getByRole("list", { name: "棋譜" });
-        expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
-        expect(scroll.mock.contexts[0]).toBe(list.querySelector('[aria-current="true"]'));
+        expect(viewportOf().scrollTop).toBe(24);
     });
 });

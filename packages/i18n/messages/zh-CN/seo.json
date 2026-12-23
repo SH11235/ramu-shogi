@@ -15,7 +15,7 @@
     "feature.nnue.label": "AI（评估函数）",
     "feature.nnue.description": "添加 NNUE 文件，用于对局和分析",
     "record.games.label": "我的棋谱",
-    "record.games.description": "保存在账号中的棋谱",
+    "record.games.description": "本设备上的对局和保存在账号中的棋谱",
     "record.viewer.label": "观战",
     "record.viewer.description": "引擎对局直播与棋谱",
     "home.description": "可在浏览器中与 AI 或真人对局将棋，并在研究笔记中记录推演走法与变化。还可添加 NNUE 文件，选择用于对局和分析的 AI。",

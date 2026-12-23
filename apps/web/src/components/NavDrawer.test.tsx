@@ -65,7 +65,7 @@ describe("NavDrawer", () => {
         render(<NavDrawer />);
         fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
 
-        expect(screen.getByRole("link", { name: "マイ棋譜 要ログイン" })).toBeTruthy();
+        expect(screen.getByRole("link", { name: "マイ棋譜" })).toBeTruthy();
         expect(screen.queryByRole("link", { name: "公開棋譜" })).toBeNull();
     });
 

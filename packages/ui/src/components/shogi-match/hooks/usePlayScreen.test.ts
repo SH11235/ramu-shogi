@@ -168,6 +168,7 @@ describe("usePlayScreen の研究ノートで開く", () => {
             navigation: { ...options.navigation, tree },
         });
         expect(onOpenAsStudy).toHaveBeenCalledExactlyOnceWith(tree, {});
+        expect(options.handleEnterEditMode).toHaveBeenCalledOnce();
     });
 
     it("編集中でなければクリックで研究ノートを開く", () => {

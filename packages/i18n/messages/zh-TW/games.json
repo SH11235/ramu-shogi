@@ -16,9 +16,8 @@
     "detail.kifCopyError": "複製棋譜失敗。",
     "detail.generatingKifMessage": "正在產生 KIF...",
     "summary.createdAt": "建立 {date}",
-    "list.loginHeading": "登入即可儲存並檢視棋譜",
-    "list.loginDescription": "系統會列出您的線上對局棋譜，並可從其他裝置檢視。",
-    "list.loginButton": "使用 Google 登入以檢視棋譜",
+    "list.loginHeading": "線上對局棋譜",
+    "list.loginDescription": "登入後，也可在其他裝置上檢視。",
     "list.emptyMessage": "目前尚未儲存任何棋譜。",
     "pagination.loadError": "載入更多棋譜失敗。請稍後再試一次。",
     "result.noContestLabel": "無勝負",
@@ -53,7 +52,6 @@
     "local.deleteButtonLabel": "刪除{title}（{date}）",
     "local.deleteTitle": "要刪除這場對局嗎？",
     "local.deleteDescription": "將從此裝置中刪除{title}（{date}）。此操作無法復原。",
-    "local.boardLabel": "最後的局面",
     "local.notFoundHeading": "此裝置上沒有這場對局",
     "result.declarationLabel": "入玉宣言"
 }

@@ -8,7 +8,9 @@ import { SECTION_TITLE_CLASS } from "../heading-styles";
 import type { MoveDisplayNotation } from "../shogi-match/moveDisplayNotation";
 import { StudyIconButton } from "./StudyIconButton";
 import { CheckIcon, CloseIcon } from "./StudyIcons";
+import { StudyPvWalkLine } from "./StudyPvWalkBand";
 import { StudyVerdictBadge } from "./StudyVerdictBadge";
+import type { StudyPvWalk } from "./studyPvWalk";
 import { isStudyRetryCorrect, studyRetryLabel } from "./studyRetry";
 import { formatStudyScore, studyMoveLabel, studyScoreSide } from "./studyView";
 import type { StudyRetryState } from "./useStudyRetry";
@@ -120,6 +122,8 @@ export function StudyRetryPanel({
     onRestart,
     onReturn,
     onPreviewBest,
+    walk = null,
+    onEndWalk,
     onEnd,
 }: {
     state: StudyRetryState;
@@ -131,6 +135,9 @@ export function StudyRetryPanel({
     onRestart: () => void;
     onReturn: () => void;
     onPreviewBest: () => void;
+    /** 答えの読み筋を盤でたどっている間の、いまの位置。 */
+    walk?: StudyPvWalk | null;
+    onEndWalk: () => void;
     onEnd: () => void;
 }): ReactElement {
     const { item, side, counts, index, total } = state;
@@ -211,7 +218,9 @@ export function StudyRetryPanel({
                             state.attempt?.outcome ?? (state.revealed ? "revealed" : "")
                         }
                     >
-                        {state.atQuestion ? (
+                        {walk ? (
+                            <StudyPvWalkLine walk={walk} />
+                        ) : state.atQuestion ? (
                             <AnswerLine
                                 state={state}
                                 item={item}
@@ -226,11 +235,13 @@ export function StudyRetryPanel({
                             <Button
                                 type="button"
                                 variant="outline"
-                                onClick={answered ? onPreviewBest : onReveal}
+                                onClick={walk ? onEndWalk : answered ? onPreviewBest : onReveal}
                             >
-                                {answered
-                                    ? t("study.retry.previewButton")
-                                    : t("study.retry.revealButton")}
+                                {walk
+                                    ? t("study.retry.returnButton")
+                                    : answered
+                                      ? t("study.retry.previewButton")
+                                      : t("study.retry.revealButton")}
                             </Button>
                         ) : (
                             <Button type="button" variant="outline" onClick={onReturn}>

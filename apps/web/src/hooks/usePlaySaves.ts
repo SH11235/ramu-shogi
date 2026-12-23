@@ -126,7 +126,7 @@ export function usePlaySaves() {
         /** 終えた対局から研究ノートを作った。一覧から開くときに、同じノートを開く。 */
         onStudyCreated: (studyId: string) => {
             const record = lastRecordRef.current;
-            if (record?.result) setLocalGameStudy(record.id, studyId);
+            if (record?.result) setLocalGameStudy(record, studyId);
         },
     };
 }

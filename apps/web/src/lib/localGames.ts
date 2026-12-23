@@ -17,8 +17,8 @@ const CHANGE_EVENT = "ramu-local-games";
 export interface LocalGame {
     record: PlayRecord;
     updatedAt: number;
-    /** この対局から作った研究ノート */
-    studyId?: string;
+    /** この対局から作った研究ノートと、作ったときの指し手 */
+    study?: { id: string; moves: string };
 }
 
 const keyOf = (id: string): string => `${KEY_PREFIX}${id}`;
@@ -33,18 +33,26 @@ function gameKeys(): string[] {
     }
 }
 
+const isStudyLink = (value: unknown): value is NonNullable<LocalGame["study"]> =>
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    "moves" in value &&
+    typeof value.moves === "string";
+
 function readKey(key: string): LocalGame | null {
     try {
         const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? "null");
         if (typeof parsed !== "object" || parsed === null) return null;
-        const { v, record, updatedAt, studyId } = parsed as Record<string, unknown>;
+        const { v, record, updatedAt, study } = parsed as Record<string, unknown>;
         if (v !== SCHEMA_VERSION || typeof updatedAt !== "number") return null;
         const valid = parsePlayRecord(record);
         if (!valid || keyOf(valid.id) !== key) return null;
         return {
             record: valid,
             updatedAt,
-            ...(typeof studyId === "string" ? { studyId } : {}),
+            ...(isStudyLink(study) ? { study } : {}),
         };
     } catch {
         return null;
@@ -160,10 +168,16 @@ async function trimToLimit(): Promise<void> {
     notifyLocalGames();
 }
 
-export function setLocalGameStudy(id: string, studyId: string): void {
-    const game = readLocalGame(id);
-    if (game) write({ ...game, studyId });
+const movesText = (record: PlayRecord): string => record.moves.map(({ usi }) => usi).join(" ");
+
+export function setLocalGameStudy(record: PlayRecord, studyId: string): void {
+    const game = readLocalGame(record.id);
+    if (game) write({ ...game, study: { id: studyId, moves: movesText(record) } });
 }
+
+/** この対局のいまの指し手から作った研究ノート。作った後に指し進めていれば undefined。 */
+export const localGameStudyId = ({ record, study }: LocalGame): string | undefined =>
+    study?.moves === movesText(record) ? study.id : undefined;
 
 export function removeLocalGame(id: string): void {
     try {

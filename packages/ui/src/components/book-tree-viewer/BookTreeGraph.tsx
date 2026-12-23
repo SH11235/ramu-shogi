@@ -454,29 +454,37 @@ interface GraphView {
     height: number;
 }
 
-/** 手と評価値の見出し。 */
+interface PinnedBoard {
+    hint: string;
+    title: string;
+}
+
+/** 手と評価値の見出し。`title` を渡すと、木の手の代わりにそれを出す。 */
 function SummaryLine({
     tree,
     valueFor,
     id,
+    title,
 }: {
     tree: BookTree;
     valueFor: BookTreeValueOf;
     id: number;
+    title?: string;
 }) {
     const node = tree.nodes[id];
     const value = valueFor(node);
     return (
         <div className="flex items-baseline gap-2 text-xs text-wafuu-sumi">
             <span className="font-medium">
-                {node.parent === null
-                    ? t("book.position.startLabel")
-                    : t("book.graph.selectedMoveLabel", {
-                          ply: (node.position.ply ?? 1) - 1,
-                          move: moveLabel(tree, node),
-                      })}
+                {title ??
+                    (node.parent === null
+                        ? t("book.position.startLabel")
+                        : t("book.graph.selectedMoveLabel", {
+                              ply: (node.position.ply ?? 1) - 1,
+                              move: moveLabel(tree, node),
+                          }))}
             </span>
-            {value !== undefined && (
+            {title === undefined && value !== undefined && (
                 <span className={cn("tabular-nums", valueClass(value.value))}>
                     {t("book.graph.evaluationLabel", { evaluation: value.text })}
                 </span>
@@ -494,6 +502,7 @@ function PositionSummary({
     cellSize,
     handPlacement,
     renderBoard,
+    title,
 }: {
     tree: BookTree;
     valueFor: BookTreeValueOf;
@@ -502,12 +511,13 @@ function PositionSummary({
     cellSize: number;
     handPlacement: "rows" | "sides";
     renderBoard?: BookTreeBoardRenderer;
+    title?: string;
 }) {
     const node = tree.nodes[id];
     if (renderBoard) {
         return (
             <>
-                <SummaryLine tree={tree} valueFor={valueFor} id={id} />
+                <SummaryLine tree={tree} valueFor={valueFor} id={id} title={title} />
                 {renderBoard({ cellSize, handPlacement })}
             </>
         );
@@ -551,6 +561,7 @@ function DockedPosition({
     boardFooter,
     renderBoard,
     canAddMoves,
+    pinnedBoard,
 }: {
     tree: BookTree;
     valueFor: BookTreeValueOf;
@@ -559,6 +570,7 @@ function DockedPosition({
     /** 選んでいる手の局面に置く盤（マウスを置いた手の局面は、見るだけの盤のまま）。 */
     renderBoard?: BookTreeBoardRenderer;
     canAddMoves?: boolean;
+    pinnedBoard?: PinnedBoard;
     /** 盤をたたんで見出しだけにしている（狭い画面で木を広く見るとき）。 */
     collapsed?: boolean;
     boardFooter?: ReactNode;
@@ -601,11 +613,13 @@ function DockedPosition({
         >
             <div className="flex items-center gap-2 self-stretch">
                 <p className="text-xs text-wafuu-sumi-light">
-                    {hovering
-                        ? t("book.graph.hoveredMoveLabel")
-                        : canAddMoves
-                          ? t("book.graph.editableMoveLabel")
-                          : t("book.graph.selectedMoveHint")}
+                    {pinnedBoard
+                        ? pinnedBoard.hint
+                        : hovering
+                          ? t("book.graph.hoveredMoveLabel")
+                          : canAddMoves
+                            ? t("book.graph.editableMoveLabel")
+                            : t("book.graph.selectedMoveHint")}
                 </p>
                 {onCollapse && (
                     <Button
@@ -623,7 +637,7 @@ function DockedPosition({
                 )}
             </div>
             {collapsed ? (
-                <SummaryLine tree={tree} valueFor={valueFor} id={id} />
+                <SummaryLine tree={tree} valueFor={valueFor} id={id} title={pinnedBoard?.title} />
             ) : (
                 <PositionSummary
                     tree={tree}
@@ -633,6 +647,7 @@ function DockedPosition({
                     cellSize={cellSize}
                     handPlacement={overlay ? "rows" : "sides"}
                     renderBoard={hovering ? undefined : renderBoard}
+                    title={pinnedBoard?.title}
                 />
             )}
             {boardFooter}
@@ -726,6 +741,7 @@ export function BookTreeGraph({
     preview: previewMode = "dock",
     onActivate,
     renderBoard,
+    pinnedBoard,
     className,
 }: {
     tree: BookTree;
@@ -752,6 +768,8 @@ export function BookTreeGraph({
     onActivate?: (id: number) => void;
     /** `explore` の局面の欄で、選んでいる手の局面に置く盤。省くと見るだけの盤。 */
     renderBoard?: BookTreeBoardRenderer;
+    /** `renderBoard` の盤が木の手と違う局面を出している間の見出し。木の手にマウスを置いても盤を替えない。 */
+    pinnedBoard?: PinnedBoard;
     className?: string;
 }): ReactElement {
     const frame = useRef<HTMLElement>(null);
@@ -1015,7 +1033,7 @@ export function BookTreeGraph({
         hovered.current = null;
         setDocked(null);
     }
-    const hoverable = explore && previewMode === "dock" && positionVisible;
+    const hoverable = !pinnedBoard && explore && previewMode === "dock" && positionVisible;
     useEffect(() => {
         if (hoverable) return;
         clearTimeout(dockTimer.current);
@@ -1263,6 +1281,7 @@ export function BookTreeGraph({
             onCollapse={narrow && !collapseForJump ? setBoardCollapsed : undefined}
             renderBoard={renderBoard}
             canAddMoves={studyJump.canAddMoves}
+            pinnedBoard={pinnedBoard}
         />
     );
     return (

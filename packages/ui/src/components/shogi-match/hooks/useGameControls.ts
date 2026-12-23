@@ -12,7 +12,7 @@ import { t } from "@shogi/i18n";
 import type { MutableRefObject } from "react";
 import { useEffect, useRef } from "react";
 import type { Message, PassRightsSettings } from "../types";
-import { cloneHandsState, missingKingReason } from "../utils/boardUtils";
+import { cloneHandsState, matchStartProblem } from "../utils/boardUtils";
 import { whenDocumentVisible } from "../utils/documentVisibility";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
 
@@ -294,14 +294,14 @@ export function useGameControls({
         startAttemptRef.current = attempt;
         try {
             if (!positionReady) return;
-            // 玉の無い側がある局面（SFEN・棋譜の読み込みで作れる）では、勝ち負けが決まらない
+            // 玉の無い側がある・二歩など、対局として成り立たない局面は編集や SFEN の読み込みで作れる
             // （準備を待つ間にも局面を読み込めるので、対局を動かす直前にもう一度確かめる）
-            const refuseKingless = (): boolean => {
-                const reason = missingKingReason(positionRef.current);
-                if (reason) setMessage({ text: reason, type: "warning" });
-                return reason !== null;
+            const refuseUnplayable = (): boolean => {
+                const problem = matchStartProblem(positionRef.current);
+                if (problem) setMessage({ text: problem.text, type: "warning" });
+                return problem !== null;
             };
-            if (refuseKingless()) return;
+            if (refuseUnplayable()) return;
 
             // 承認待ち・ダウンロード中には局面や棋譜、時計を変更しない。
             // 一覧の取得中に押されても、内蔵AIを使う側は自動の選択が決まってから確かめる
@@ -343,7 +343,7 @@ export function useGameControls({
                         await confirmation;
                         continue;
                     }
-                    if (refuseKingless()) return;
+                    if (refuseUnplayable()) return;
                     setIsPaused(false);
                     setIsMatchRunning(true);
                     turnStartTimeRef.current = Date.now();
@@ -394,7 +394,7 @@ export function useGameControls({
             }
             // 隠れたタブでは利用者が盤を見ていないので、表に戻るまで持ち時間を減らし始めない。
             if (!(await whenDocumentVisible(signal))) return;
-            if (signal.aborted || refuseKingless()) return;
+            if (signal.aborted || refuseUnplayable()) return;
 
             setIsMatchRunning(true);
             turnStartTimeRef.current = Date.now();

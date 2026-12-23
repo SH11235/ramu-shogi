@@ -11,14 +11,19 @@ import { AuthRequiredCard } from "../../components/AuthRequiredCard";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
-import { PageHeading } from "../../components/PageHeading";
+import { PageHeading, SECTION_TITLE_CLASS } from "../../components/PageHeading";
+import { useLocalGames } from "../../hooks/useLocalGames";
 import { useOpenStudy } from "../../hooks/useOpenStudy";
+import { type LocalGame, localGamesInPlay } from "../../lib/localGames";
 import {
     canOpenGameRecordAsStudy,
     openStudyFromGameRecord,
+    openStudyFromLocalGame,
     openStudyFromRshogiGame,
 } from "../../lib/studyEntry";
 import { GameRecordSummaryContent } from "../games/GameRecordSummaryContent";
+import { LocalGameRowText } from "../games/LocalGamesSection";
+import { localGameTitle } from "../games/localGameText";
 
 const routeApi = getRouteApi("/studies/new");
 
@@ -52,6 +57,15 @@ export default function NewStudyFromGamePage(): ReactElement {
         void openStudy(async () =>
             openStudyFromRshogiGame(await fetchRshogiGame(gameId, { baseUrl: rshogiApiBaseUrl })),
         );
+    };
+    const openLocalGame = (game: LocalGame): void => {
+        void openStudy(async () => {
+            // 別のタブで指している対局は、一覧がまだ気づいていなくても途中でノートにしない。
+            if ((await localGamesInPlay()).has(game.record.id)) {
+                throw new Error(t("games.local.inPlayLabel"));
+            }
+            return openStudyFromLocalGame(game);
+        });
     };
     const openOwnGame = (gameId: string): void => {
         void openStudy(async () => {
@@ -175,7 +189,10 @@ export default function NewStudyFromGamePage(): ReactElement {
                             onSelectGame={openRshogiGame}
                         />
                     ) : (
-                        <OwnGamesPicker onSelectGame={openOwnGame} />
+                        <SavedGamesPicker
+                            onSelectLocal={openLocalGame}
+                            onSelectAccount={openOwnGame}
+                        />
                     )}
                 </div>
             </PageContainer>
@@ -197,11 +214,60 @@ const fetchOwnGames = async (cursor: string | null, signal?: AbortSignal) => {
     return (await response.json()) as ListGamesResponse;
 };
 
-/** マイ棋譜の一覧。押すと、その対局を研究ノートで開く。 */
+/** マイ棋譜の一覧。この端末の対局はログインしなくても選べる。 */
+function SavedGamesPicker({
+    onSelectLocal,
+    onSelectAccount,
+}: {
+    onSelectLocal: (game: LocalGame) => void;
+    onSelectAccount: (gameId: string) => void;
+}): ReactElement {
+    const { games, inPlay } = useLocalGames();
+    if (games.length === 0) return <OwnGamesPicker onSelectGame={onSelectAccount} />;
+    return (
+        <div className="flex flex-col gap-6">
+            <section aria-labelledby="local-picker-heading" className="flex flex-col gap-2">
+                <h2 id="local-picker-heading" className={SECTION_TITLE_CLASS}>
+                    {t("games.local.heading")}
+                </h2>
+                <ListRows>
+                    {games.map((game) => {
+                        const playing = inPlay.has(game.record.id);
+                        return (
+                            <ListRow key={game.record.id}>
+                                <button
+                                    type="button"
+                                    disabled={playing}
+                                    onClick={() => onSelectLocal(game)}
+                                    aria-label={t("studiesPage.fromGame.openRecordButton", {
+                                        players: localGameTitle(game.record),
+                                    })}
+                                    aria-describedby={`local-game-state-${game.record.id}`}
+                                    className={cn(
+                                        listRowTargetClassName,
+                                        "disabled:pointer-events-none disabled:opacity-50",
+                                    )}
+                                >
+                                    <LocalGameRowText game={game} playing={playing} />
+                                </button>
+                            </ListRow>
+                        );
+                    })}
+                </ListRows>
+            </section>
+            <OwnGamesPicker onSelectGame={onSelectAccount} belowLocalGames />
+        </div>
+    );
+}
+
+/** アカウントに保存した対局の一覧。押すと、その対局を研究ノートで開く。 */
 function OwnGamesPicker({
     onSelectGame,
+    belowLocalGames = false,
 }: {
     onSelectGame: (gameId: string) => void;
+    /** 端末の対局の下に並べる（見出しを付け、ログインの案内は控えめにする） */
+    belowLocalGames?: boolean;
 }): ReactElement {
     const [state, setState] = useState<OwnGamesState>({ status: "loading" });
     const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -260,68 +326,65 @@ function OwnGamesPicker({
         );
     }
     if (state.status === "needsAuth") {
-        return (
-            <AuthRequiredCard
-                title={t("studiesPage.fromGame.loginHeading")}
-                detail={t("studiesPage.fromGame.loginDescription")}
-                nextPath="/studies/new?from=games"
-                loginLabel={t("studiesPage.fromGame.loginButton")}
-            />
-        );
+        return <AuthRequiredCard nextPath="/studies/new?from=games" subdued={belowLocalGames} />;
     }
-    if (state.status === "error") {
-        return (
+    const content =
+        state.status === "error" ? (
             <p role="alert" className="text-sm text-destructive">
                 {t("studiesPage.fromGame.retryLoadListMessage")}
             </p>
-        );
-    }
-    if (state.games.length === 0) {
-        return (
+        ) : state.games.length === 0 ? (
             <p className="text-sm text-wafuu-sumi-light">
                 {t("studiesPage.fromGame.emptyMessage")}
             </p>
-        );
-    }
-    return (
-        <div className="flex flex-col gap-4">
-            <ListRows>
-                {state.games.map((game) => (
-                    <ListRow key={game.id}>
+        ) : (
+            <div className="flex flex-col gap-4">
+                <ListRows>
+                    {state.games.map((game) => (
+                        <ListRow key={game.id}>
+                            <button
+                                type="button"
+                                onClick={() => onSelectGame(game.id)}
+                                aria-label={t("studiesPage.fromGame.openRecordButton", {
+                                    players: game.participants
+                                        .map((participant) => participant.displayNameSnapshot)
+                                        .join(t("studiesPage.fromGame.versusSeparator")),
+                                })}
+                                className={listRowTargetClassName}
+                            >
+                                <GameRecordSummaryContent game={game} />
+                            </button>
+                        </ListRow>
+                    ))}
+                </ListRows>
+                {state.nextCursor && (
+                    <div className="flex flex-col items-center gap-2">
+                        {loadMoreFailed && (
+                            <p role="alert" className="text-sm text-destructive">
+                                {t("studiesPage.fromGame.loadMoreError")}
+                            </p>
+                        )}
                         <button
                             type="button"
-                            onClick={() => onSelectGame(game.id)}
-                            aria-label={t("studiesPage.fromGame.openRecordButton", {
-                                players: game.participants
-                                    .map((participant) => participant.displayNameSnapshot)
-                                    .join(t("studiesPage.fromGame.versusSeparator")),
-                            })}
-                            className={listRowTargetClassName}
+                            onClick={() => void loadMore()}
+                            disabled={isLoadingMore}
+                            className="rounded-md border border-input px-6 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
                         >
-                            <GameRecordSummaryContent game={game} />
+                            {isLoadingMore
+                                ? t("common.loadingEllipsisMessage")
+                                : t("common.loadMoreButton")}
                         </button>
-                    </ListRow>
-                ))}
-            </ListRows>
-            {state.nextCursor && (
-                <div className="flex flex-col items-center gap-2">
-                    {loadMoreFailed && (
-                        <p role="alert" className="text-sm text-destructive">
-                            {t("studiesPage.fromGame.loadMoreError")}
-                        </p>
-                    )}
-                    <button
-                        type="button"
-                        onClick={() => void loadMore()}
-                        disabled={isLoadingMore}
-                        className="rounded-md border border-input px-6 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
-                    >
-                        {isLoadingMore
-                            ? t("common.loadingEllipsisMessage")
-                            : t("common.loadMoreButton")}
-                    </button>
-                </div>
-            )}
-        </div>
+                    </div>
+                )}
+            </div>
+        );
+    if (!belowLocalGames) return content;
+    return (
+        <section aria-labelledby="account-picker-heading" className="flex flex-col gap-2">
+            <h2 id="account-picker-heading" className={SECTION_TITLE_CLASS}>
+                {t("games.local.accountHeading")}
+            </h2>
+            {content}
+        </section>
     );
 }
