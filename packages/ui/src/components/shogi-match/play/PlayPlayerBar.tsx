@@ -33,6 +33,7 @@ function usePlayerTime(owner: Player): { text: string; urgent: boolean } {
     const clock = clocks[owner];
     const urgent =
         play?.phase === "playing" &&
+        !play.preparingRematch &&
         sides[owner].role === "human" &&
         rule.enabled &&
         position.turn === owner &&
