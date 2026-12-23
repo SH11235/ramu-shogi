@@ -1243,7 +1243,9 @@ describe("StudyWorkspaceView の局面図の画像", () => {
         openDiagram();
         const copy = screen.getByRole("button", { name: "画像をコピー" });
         fireEvent.click(copy);
-        fireEvent.click(screen.getByRole("switch", { name: "評価値と最善手を載せる" }));
+        const evaluation = screen.getByRole("switch", { name: "評価値と最善手を載せる" });
+        fireEvent.click(evaluation);
+        fireEvent.click(evaluation);
         await act(async () => finish[0]());
         expect(screen.queryByText("コピーしました")).toBeNull();
         fireEvent.click(copy);
@@ -3225,9 +3227,18 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         );
     });
 
-    it("休んだ読みの候補に残したフォーカスを、Esc で戻って行が消えても失わない", async () => {
+    it.each([
+        ["読みが止まってから Esc で戻り、代わりの行が無い", true, false],
+        ["読みが止まる前に Esc で戻り、代わりの行が無い", false, false],
+        ["読みが止まる前に Esc で戻り、記録の行に替わる", false, true],
+    ])("途中の候補に残したフォーカスを失わない（%s）", (_, stopsFirst, hasRecord) => {
         localStorage.setItem("shogi:studyReadMode", '"read"');
-        const { doc: base, ids } = createTestStudy([cp(120)]);
+        const { doc: study, ids } = createTestStudy([cp(120)]);
+        const base = hasRecord
+            ? applyStudyOps(study, [
+                  putScoreOp(ids[0], cp(120), { depth: 16, pv: ["2g2f", "8c8d"] }),
+              ])
+            : study;
         const preview = base.layers[0].results[ids[0]];
         const view = (analysis: Partial<StudyAnalysisController>) => (
             <Harness initialDoc={base} analysis={createAnalysis(analysis)} />
@@ -3251,13 +3262,18 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         const opener = screen.getByRole("button", { name: "途中の候補 1 の読み筋を盤で見る" });
         opener.focus();
         fireEvent.click(opener);
-        rerender(view({}));
+        if (stopsFirst) rerender(view({}));
         expect(document.activeElement).toBe(opener);
         fireEvent.keyDown(opener, { key: "Escape" });
+        if (!stopsFirst) rerender(view({}));
         expect(opener.isConnected).toBe(false);
-        await waitFor(() =>
-            expect(document.activeElement?.closest("[data-study-read-mode]")).not.toBeNull(),
-        );
+        if (hasRecord) {
+            expect(document.activeElement?.getAttribute("aria-label")).toBe(
+                "候補 1 の読み筋を盤で見る",
+            );
+        } else {
+            expect(document.activeElement?.closest("[data-study-read-mode]")).not.toBeNull();
+        }
     });
 
     it("解析中の出口の評価値を木のダイアログに渡す", () => {

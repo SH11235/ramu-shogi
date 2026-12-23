@@ -83,13 +83,14 @@ function DiagramForm({
         setFailed(!drawn);
     }, [diagram, evaluation, withEvaluation]);
 
-    // 書き込みを待つ間に図を変えたら、前の図の結果は出さない。
-    const latestEvaluation = useRef(withEvaluation);
+    // 書き込みを待つ間に図を変えるか押し直したら、前の書き込みの結果は出さない。
+    const latestCopy = useRef(0);
     const copy = async (): Promise<void> => {
         if (!canvas.current) return;
         setNotice(null);
+        const current = ++latestCopy.current;
         const notify = (result: Notice): void => {
-            if (latestEvaluation.current === withEvaluation) setNotice(result);
+            if (latestCopy.current === current) setNotice(result);
         };
         try {
             // Safari は押した直後の呼び出ししか許さないので、画像ができるのを待たずに渡す。
@@ -144,7 +145,7 @@ function DiagramForm({
                         checked={withEvaluation}
                         onCheckedChange={(next) => {
                             setNotice(null);
-                            latestEvaluation.current = next;
+                            latestCopy.current++;
                             setWithEvaluation(next);
                         }}
                     />

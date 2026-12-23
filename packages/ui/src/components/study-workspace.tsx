@@ -950,10 +950,8 @@ function StudyWorkspaceContent({
         const opener = walkOpenerRef.current;
         walkOpenerRef.current = null;
         setPvSession(null);
-        if (!opener) return;
+        if (!losesFocus || !opener) return;
         setTimeout(() => {
-            // 休んでいた読みの候補手の行は、戻ると消える。
-            if (!losesFocus && active.isConnected) return;
             if (focusScope().contains(opener.button) && !opener.button.matches(":disabled")) {
                 opener.button.focus({ preventScroll: true });
                 return;
@@ -2650,6 +2648,7 @@ function StudyWorkspaceContent({
                         onDisabledReason={(text) => onMessageChange({ type: "warning", text })}
                         onPreviewPv={previewPv}
                         walkingPv={walk ? { ...walk.request, index: walk.index } : undefined}
+                        onRowFocusLost={focusFallback}
                         onAddPvAsVariation={readOnly ? undefined : editing.addPvAsVariation}
                         mate={
                             mate?.supported

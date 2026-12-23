@@ -7,8 +7,8 @@ import {
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t, tRich } from "@shogi/i18n";
-import type { ReactElement, ReactNode } from "react";
-import { useId, useState } from "react";
+import type { FocusEvent, ReactElement, ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { convertPvToDisplay } from "../../notation/moveDisplay";
 import { Button } from "../button";
 import { cardVariants } from "../card";
@@ -154,6 +154,8 @@ interface StudyCandidatesPanelProps {
     onPreviewPv: (request: StudyPvRequest) => void;
     onAddPvAsVariation?: (request: StudyPvRequest) => void;
     walkingPv?: StudyWalkingPv;
+    /** フォーカスのある候補手の行が、代わりの行も無く消えたとき。 */
+    onRowFocusLost?: () => void;
     /** 詰み探索。使えないエンジンでは渡さない。 */
     mate?: {
         /** この局面の結果（調べていなければ undefined）。 */
@@ -551,6 +553,7 @@ function CandidateRow({
     );
     return (
         <li
+            data-candidate-rank={candidate.rank}
             aria-current={walkingIndex !== null || undefined}
             className={cn(
                 "relative flex items-baseline gap-2 rounded-md px-1 transition-opacity motion-reduce:transition-none",
@@ -641,6 +644,44 @@ function CandidateRow({
     );
 }
 
+/** 途中の候補と記録の候補が入れ替わってフォーカスのある行が消えたら、同じ順位の行へ移す。 */
+function useCandidateFocus(nodeId: string, onLost: (() => void) | undefined) {
+    const panelRef = useRef<HTMLElement>(null);
+    const focused = useRef<{
+        button: HTMLElement;
+        nodeId: string;
+        rank: string;
+        index: number;
+    } | null>(null);
+    useLayoutEffect(() => {
+        const lost = focused.current;
+        if (!lost || lost.button.isConnected) return;
+        focused.current = null;
+        const active = document.activeElement;
+        if (lost.nodeId !== nodeId || (active && active !== document.body)) return;
+        const next = panelRef.current?.querySelectorAll<HTMLElement>(
+            `[data-candidate-rank="${lost.rank}"] button`,
+        )[lost.index];
+        if (next) next.focus({ preventScroll: true });
+        else onLost?.();
+    });
+    const onFocus = ({ target: button }: FocusEvent<HTMLElement>): void => {
+        const row = button.closest<HTMLElement>("[data-candidate-rank]");
+        focused.current = row
+            ? {
+                  button,
+                  nodeId,
+                  rank: row.dataset.candidateRank ?? "",
+                  index: Array.from<HTMLElement>(row.querySelectorAll("button")).indexOf(button),
+              }
+            : null;
+    };
+    const onBlur = (): void => {
+        focused.current = null;
+    };
+    return { ref: panelRef, onFocus, onBlur };
+}
+
 export function StudyCandidatesPanel({
     treeRequest,
     node,
@@ -663,6 +704,7 @@ export function StudyCandidatesPanel({
     onPreviewPv,
     onAddPvAsVariation,
     walkingPv,
+    onRowFocusLost,
     mate,
     elsewhere,
     controlsLast = false,
@@ -670,6 +712,7 @@ export function StudyCandidatesPanel({
     scrollable = false,
     className,
 }: StudyCandidatesPanelProps): ReactElement | null {
+    const candidateFocus = useCandidateFocus(node.id, onRowFocusLost);
     const autoOn = autoAnalyze?.enabled ?? false;
     const isDeepHere = live !== undefined;
     /**
@@ -808,6 +851,7 @@ export function StudyCandidatesPanel({
     }
     return (
         <section
+            {...candidateFocus}
             aria-label={t("study.candidates.groupLabel")}
             // キーボードでも欄の中を送って読み筋まで見られるようにする。
             tabIndex={scrollable ? 0 : undefined}
