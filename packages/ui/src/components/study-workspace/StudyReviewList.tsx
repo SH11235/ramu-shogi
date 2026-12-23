@@ -103,7 +103,7 @@ export function StudyReviewList({
     hasResults: boolean;
     /** 表示中の解析で、まだ読み終えていない局面の数。 */
     unanalyzedCount: number | null;
-    /** 一覧の上に留める、先手・後手ごとの件数。 */
+    /** 一覧の先頭に置き、一緒に送る、先手・後手ごとの件数（低い欄でも手の 1 行が丸ごと見えるように）。 */
     summary?: ReactNode;
     onSelect: (nodeId: string) => void;
 }): ReactElement {

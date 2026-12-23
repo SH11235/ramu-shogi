@@ -124,7 +124,7 @@ import {
 import { StudySettingsSummary } from "./study-workspace/StudySettingsSummary";
 import { StudyTitleDialog } from "./study-workspace/StudyTitleDialog";
 import { StudyTreeDialog } from "./study-workspace/StudyTreeDialog";
-import { StudyVerdictCounts } from "./study-workspace/StudyVerdictCounts";
+import { StudyRetryButton, StudyVerdictCounts } from "./study-workspace/StudyVerdictCounts";
 import { StudyWorkspaceHeader } from "./study-workspace/StudyWorkspaceHeader";
 import { STUDY_BOOK_ENABLED } from "./study-workspace/studyBookRecording";
 import { canCopyStudyDiagram } from "./study-workspace/studyDiagram";
@@ -2276,6 +2276,9 @@ function StudyWorkspaceContent({
         retry.start();
         focusRetryHeading();
     };
+    // 見出しでは、全体の解析の進み具合と「止める」に場所を譲る。
+    const onRetry =
+        hasResults && retry.canStart && analysis.mode !== "full" ? startRetry : undefined;
     const verdictCountsView = hasResults ? (
         <StudyVerdictCounts
             counts={verdictCounts}
@@ -2284,10 +2287,7 @@ function StudyWorkspaceContent({
                 const item = nextStudyVerdictItem(reviewItems, side, kind, currentIndex);
                 if (item) navigateTo(item.nodeId);
             }}
-            // PC の見出しでは、全体の解析の進み具合と「止める」に場所を譲る。
-            onRetry={
-                retry.canStart && (isMobile || analysis.mode !== "full") ? startRetry : undefined
-            }
+            onRetry={isMobile ? undefined : onRetry}
             retryButtonId={retryButtonId}
             retrying={retry.state !== null}
         />
@@ -2348,6 +2348,16 @@ function StudyWorkspaceContent({
             mobileSlotHeight={mobileMeasure.graphSlotHeight}
             compactDesktop={compactDesktop}
             counts={verdictCountsView}
+            mobileRetryButton={
+                isMobile &&
+                onRetry && (
+                    <StudyRetryButton
+                        id={retryButtonId}
+                        onRetry={onRetry}
+                        retrying={retry.state !== null}
+                    />
+                )
+            }
             onPlySelect={nav.navigateToPly}
         />
     );
