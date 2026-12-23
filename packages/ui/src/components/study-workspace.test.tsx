@@ -651,6 +651,17 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
         expect(screen.getByRole("region", { name: "候補手" })).toBeTruthy();
     });
 
+    it("正解した後の変化の木は、ログインが切れて盤が問題の局面に戻ると見出しも戻す", async () => {
+        const { setLocked } = renderRetry();
+        await play("8c", "8d");
+        fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
+        const title = () =>
+            screen.getByRole("dialog", { name: "変化の木" }).querySelector("output")?.textContent;
+        expect(title()).toMatch(/^2手目 ☖8四歩/);
+        setLocked(true);
+        expect(title()).toMatch(/^1手目 ☗7六歩/);
+    });
+
     it("答えを見た問題は正解に数えない。閲覧だけのノートでも解ける", async () => {
         renderRetry({ readOnly: true });
         fireEvent.click(screen.getByRole("button", { name: "答えを見る" }));
