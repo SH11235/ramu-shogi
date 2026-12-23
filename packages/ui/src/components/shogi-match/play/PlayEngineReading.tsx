@@ -21,6 +21,8 @@ import { MobileKifuBar } from "../components/MobileKifuBar";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useNavigation } from "../contexts/NavigationContext";
 import { useIsMobile } from "../hooks/useMediaQuery";
+import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
+import type { MoveDisplayNotation } from "../moveDisplayNotation";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import type { EngineSearchSummary, EvalHistory, KifMove } from "../utils/kifFormat";
 import {
@@ -29,6 +31,7 @@ import {
     getEvalTooltipInfo,
     toEngineSearchSummary,
 } from "../utils/kifFormat";
+import { evalTextColor } from "../utils/kifuEvalClassName";
 import { formatNodeCount } from "../utils/searchLimits";
 import { KifuCopyButtons } from "./PlayKifuCopy";
 
@@ -38,17 +41,21 @@ export interface Reading extends EngineSearchSummary {
     side: Player;
     /** 読み筋を始める局面 */
     pvStart?: PositionState;
+    /** 読み筋の直前の手（USI） */
+    pvPreviousMove?: string;
 }
 
 /** 考えている途中の探索を、手ごとの記録と同じ形に直す（評価値は考えている側の視点で届く）。 */
 function liveReadingOf(
     live: { side: Player; event: EngineInfoEvent },
     position: PositionState,
+    previousMove: string | undefined,
 ): Reading {
     return {
         ...toEngineSearchSummary(live.event, live.side),
         side: live.side,
         pvStart: position,
+        pvPreviousMove: previousMove,
     };
 }
 
@@ -57,7 +64,13 @@ function recordedReadingOf(move: KifMove, positionAfter: PositionState | undefin
     const search = move.engineSearch ?? {};
     const mover = move.mover ?? (move.ply % 2 === 1 ? "sente" : "gote");
     const pv = search.pv?.[0] === move.usiMove ? search.pv.slice(1) : undefined;
-    return { ...search, side: mover, pv, pvStart: positionAfter };
+    return {
+        ...search,
+        side: mover,
+        pv,
+        pvStart: positionAfter,
+        pvPreviousMove: move.usiMove,
+    };
 }
 
 /**
@@ -136,9 +149,12 @@ export function pvMoveText(displayText: string): string {
 }
 
 /** 読み筋の手（`step` は読み筋の何手目か。同じ手が 2 度出ても区別する）。 */
-function pvMoves(reading: Reading): { step: number; text: string }[] {
-    if (!reading.pv || reading.pv.length === 0 || !reading.pvStart) return [];
-    return convertPvToDisplay(reading.pv, reading.pvStart).map((move, step) => ({
+function pvMoves(
+    { pv, pvStart, pvPreviousMove }: Reading,
+    notation: MoveDisplayNotation,
+): { step: number; text: string }[] {
+    if (!pv || pv.length === 0 || !pvStart) return [];
+    return convertPvToDisplay(pv, pvStart, notation, pvPreviousMove).map((move, step) => ({
         step,
         text: pvMoveText(move.displayText),
     }));
@@ -148,10 +164,11 @@ function pvMoves(reading: Reading): { step: number; text: string }[] {
  * 読み筋。折り返すのは手と手の間だけにして、「☗」と指し手を別の行に分けない。
  * 1 手が欄より広いとき（大きな文字の狭い幅）だけ、はみ出さずに手の中で折り返す。
  */
-function PvLine({ moves }: { moves: { step: number; text: string }[] }): ReactElement {
+function PvLine({ reading }: { reading: Reading }): ReactElement {
+    const notation = useMoveDisplayNotation();
     return (
         <>
-            {moves.map((move) => (
+            {pvMoves(reading, notation).map((move) => (
                 <Fragment key={move.step}>
                     {move.step > 0 && " "}
                     <span className="inline-block max-w-full">{move.text}</span>
@@ -167,8 +184,6 @@ const readingTitle = (move: KifMove): string =>
         ply: move.ply,
         move: pvMoveText(move.displayText),
     });
-
-const evalColor = (side: Player) => (side === "sente" ? "text-wafuu-shu" : "text-wafuu-ai");
 
 /** 評価値と読み筋を見せてよいか（人が指している対局の途中は、棋譜の評価値を出す設定のときだけ）。 */
 function useRevealEval(): boolean {
@@ -202,7 +217,6 @@ function ReadingDetail({
 }): ReactElement {
     const evalText = formatEval(reading.scoreCp, reading.scoreMate);
     const evalDescription = getEvalTooltipInfo(reading.scoreCp, reading.scoreMate).description;
-    const pv = reveal ? pvMoves(reading) : [];
     const label = "w-14 shrink-0 text-xs text-wafuu-sumi-light";
     return (
         <div className="flex flex-col gap-2.5 text-sm text-wafuu-sumi">
@@ -213,7 +227,7 @@ function ReadingDetail({
                     <span
                         className={cn(
                             "text-lg font-semibold tabular-nums",
-                            evalColor(reading.side),
+                            evalTextColor(reading.scoreCp, reading.scoreMate),
                         )}
                     >
                         {evalText}
@@ -223,13 +237,13 @@ function ReadingDetail({
                     )}
                 </div>
             )}
-            {pv.length > 0 && (
+            {reveal && reading.pvStart && Boolean(reading.pv?.length) && (
                 <div className="flex items-baseline gap-3">
                     <span className={label}>
                         {t("match.engineReading.principalVariationLabel")}
                     </span>
                     <span className="leading-relaxed">
-                        <PvLine moves={pv} />
+                        <PvLine reading={reading} />
                     </span>
                 </div>
             )}
@@ -262,14 +276,20 @@ export function PlayBarReading({
 }): ReactElement | null {
     const { play } = useShogiMatchConfig();
     const { position } = useMatchState();
-    const { positionHistory } = useNavigation();
+    const { kifMoves, navigationState, positionHistory } = useNavigation();
+    const { currentPly } = navigationState;
     const isMobile = useIsMobile();
     const reveal = useRevealEval();
     const [open, setOpen] = useState(false);
-    const lastMove = useLastEngineMove(owner);
+    const lastEngineMove = useLastEngineMove(owner);
+    // 終局後に見返している間は、いまの手でない AI の手の値を出さない。
+    const lastMove =
+        play?.phase === "finished" && lastEngineMove?.ply !== currentPly
+            ? undefined
+            : lastEngineMove;
     const live = play?.liveSearch?.side === owner ? play.liveSearch : null;
     const reading = live
-        ? liveReadingOf(live, position)
+        ? liveReadingOf(live, position, kifMoves.find((move) => move.ply === currentPly)?.usiMove)
         : lastMove
           ? recordedReadingOf(lastMove, positionHistory[lastMove.ply - 1])
           : null;
@@ -440,7 +460,12 @@ function ControlledKifuStrip({
                     reading ? (
                         <span className="ml-1 text-xs tabular-nums">
                             {reveal && hasEval && (
-                                <span className={cn("font-semibold", evalColor(reading.side))}>
+                                <span
+                                    className={cn(
+                                        "font-semibold",
+                                        evalTextColor(reading.scoreCp, reading.scoreMate),
+                                    )}
+                                >
                                     {formatEval(reading.scoreCp, reading.scoreMate)}
                                 </span>
                             )}
@@ -531,13 +556,25 @@ export function PlayKifuSheetButton({
 }
 
 /**
- * 棋譜の欄の上に置く、盤に出している局面までで最後の AI の手の読み。高さは固定して、手が進んでも
- * 下の棋譜を動かさない（読み筋は 2 行で切る）。
+ * 棋譜の欄の上に置く AI の読み。対局中は、盤に出している局面までで最後の AI の手のもの。終局後は、
+ * 1 手ずつ見返すので、いま見ている手のものだけ（人が指した手では値を空ける）。
  */
 export function PlayKifuReading({ className }: { className?: string }): ReactElement {
-    const { positionHistory } = useNavigation();
+    const { play } = useShogiMatchConfig();
+    const { kifMoves, navigationState, positionHistory } = useNavigation();
     const reveal = useRevealEval();
     const move = useLastEngineMove();
+    if (play?.phase === "finished") {
+        const { currentPly } = navigationState;
+        const shown = kifMoves.find((candidate) => candidate.ply === currentPly);
+        return (
+            <KifuReading
+                {...moveReading(shown, positionHistory[currentPly - 1])}
+                reveal={reveal}
+                className={className}
+            />
+        );
+    }
     return (
         <KifuReading
             {...(move
@@ -589,7 +626,7 @@ export function KifuReading({
                             className={cn(
                                 "text-2xl font-semibold leading-none tabular-nums",
                                 reading && hasEval
-                                    ? evalColor(reading.side)
+                                    ? evalTextColor(reading.scoreCp, reading.scoreMate)
                                     : "text-wafuu-sumi-light",
                             )}
                         >
@@ -610,7 +647,7 @@ export function KifuReading({
             {reveal && (
                 // 読み筋は 2 行分の高さを常に取り、長さが変わっても下を動かさない。
                 <p className="line-clamp-2 min-h-[2.75rem] leading-relaxed">
-                    {reading && <PvLine moves={pvMoves(reading)} />}
+                    {reading && <PvLine reading={reading} />}
                 </p>
             )}
         </section>
@@ -703,7 +740,7 @@ export function PlayGameReadingSummary({ className }: { className?: string }): R
                                 key="score"
                                 className={cn(
                                     "font-semibold tabular-nums",
-                                    evalColor(moverOf(last)),
+                                    evalTextColor(lastSearch?.scoreCp, lastSearch?.scoreMate),
                                 )}
                             >
                                 {chunks}

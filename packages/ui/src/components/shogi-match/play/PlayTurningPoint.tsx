@@ -9,6 +9,7 @@ import { useMatchState } from "../contexts/MatchStateContext";
 import { useNavigation } from "../contexts/NavigationContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { formatEval } from "../utils/kifFormat";
+import { evalTextColor } from "../utils/kifuEvalClassName";
 import { findTurningPoint, type TurningPoint } from "../utils/turningPoint";
 import { pvMoveText } from "./PlayEngineReading";
 
@@ -82,8 +83,18 @@ export function TurningPointButton({
                     {moveText}
                 </span>
                 <span className="text-xs tabular-nums text-wafuu-sumi-light">
-                    {beforeText} →{" "}
-                    <span className="font-semibold text-wafuu-sumi">{afterText}</span>
+                    <span className={evalTextColor(before.scoreCp, before.scoreMate)}>
+                        {beforeText}
+                    </span>{" "}
+                    →{" "}
+                    <span
+                        className={cn(
+                            "font-semibold",
+                            evalTextColor(after.scoreCp, after.scoreMate),
+                        )}
+                    >
+                        {afterText}
+                    </span>
                 </span>
             </span>
             <span aria-hidden className="shrink-0 text-wafuu-sumi-light">

@@ -223,6 +223,63 @@ describe("usePlayScreen の開始ボタンの待ちの理由", () => {
     });
 });
 
+describe("usePlayScreen の「もう一局」", () => {
+    const time = { mainMs: 0, byoyomiMs: 0, incrementMs: 0, enabled: false };
+    const finished: Partial<PlayScreenOptions> = {
+        playPhase: "finished",
+        timeSettings: { sente: time, gote: time },
+    };
+    const phaseOf = (hook: ReturnType<typeof renderPlayScreen>["hook"]) => [
+        hook.result.current?.phase,
+        hook.result.current?.preparingRematch,
+    ];
+
+    it("盤を戻してから対局が動き出すまで、設定の画面を挟まない", async () => {
+        const start = deferred();
+        const { hook, reset, options } = renderPlayScreen({
+            ...finished,
+            resumeAutoPlay: vi.fn(() => start.promise),
+        });
+        expect(phaseOf(hook)).toEqual(["finished", false]);
+        act(() => hook.result.current?.rematch());
+        await act(async () => hook.rerender({ ...options, playPhase: "setup" }));
+        expect(phaseOf(hook)).toEqual(["playing", true]);
+        expect(options.resumeAutoPlay).not.toHaveBeenCalled();
+
+        await act(async () => reset.resolve());
+        expect(options.resumeAutoPlay).toHaveBeenCalledTimes(1);
+        expect(phaseOf(hook)).toEqual(["playing", true]);
+
+        await act(async () =>
+            hook.rerender({ ...options, playPhase: "playing", isMatchRunning: true }),
+        );
+        await act(async () => start.resolve());
+        expect(phaseOf(hook)).toEqual(["playing", false]);
+        await act(async () => hook.rerender({ ...options, playPhase: "finished" }));
+        expect(phaseOf(hook)).toEqual(["finished", false]);
+    });
+
+    it("始められなかったら、設定の画面へ戻す", async () => {
+        const { hook, reset, options } = renderPlayScreen(finished);
+        act(() => hook.result.current?.rematch());
+        await act(async () => hook.rerender({ ...options, playPhase: "setup" }));
+        await act(async () => reset.resolve());
+        expect(options.resumeAutoPlay).toHaveBeenCalledTimes(1);
+        expect(phaseOf(hook)).toEqual(["setup", false]);
+    });
+
+    it("開始局面へ戻せなかったら、始めずに設定の画面へ戻す", async () => {
+        const { hook, reset, options } = renderPlayScreen(finished);
+        act(() => hook.result.current?.rematch());
+        await act(async () =>
+            hook.rerender({ ...options, playPhase: "setup", moves: ["7g7f", "3c3d"] }),
+        );
+        await act(async () => reset.resolve());
+        expect(options.resumeAutoPlay).not.toHaveBeenCalled();
+        expect(phaseOf(hook)).toEqual(["setup", false]);
+    });
+});
+
 describe("usePlayScreen の対局の記録", () => {
     const time = { mainMs: 0, byoyomiMs: 0, incrementMs: 0, enabled: false };
     const nnue = { presetKey: null, nnueId: null };

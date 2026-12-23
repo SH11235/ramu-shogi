@@ -1,12 +1,14 @@
 import { getCurrentNode, type KifuEval } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
+import { formatRecordMove, parseToSquare } from "../../../notation/moveDisplay";
 import type { AiHintMove, AiHintSummary } from "../components/AiHintPanel";
 import { summarizeAiHintEval } from "../components/AiHintPanel";
 import { useAnalysis } from "../contexts/AnalysisContext";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useNavigation } from "../contexts/NavigationContext";
 import { normalizeEvalToSentePerspective } from "../utils/branchTreeUtils";
-import { formatEval, formatMoveSimple, mateScoreSide } from "../utils/kifFormat";
+import { formatEval, mateScoreSide } from "../utils/kifFormat";
+import { useMoveDisplayNotation } from "./useMoveNotation";
 
 interface CurrentPositionAiHintsResult {
     moves: AiHintMove[];
@@ -46,6 +48,8 @@ export function useCurrentPositionAiHints(options?: {
     const { kifuTree, navigationState } = useNavigation();
     const { position, gameMode, isPaused, sides, applyUsiMove } = useMatchState();
 
+    const notation = useMoveDisplayNotation();
+
     const currentNode = kifuTree ? getCurrentNode(kifuTree) : null;
     const hintEvals = currentNode ? pickHintEvals(currentNode) : [];
     const ply = currentNode?.ply ?? 0;
@@ -62,7 +66,15 @@ export function useCurrentPositionAiHints(options?: {
                 usi,
                 pv: evalData.pv,
                 depth: evalData.depth ?? undefined,
-                displayText: usi ? formatMoveSimple(usi, position.turn, position.board) : "",
+                displayText: usi
+                    ? formatRecordMove(
+                          notation,
+                          usi,
+                          position.turn,
+                          position.board,
+                          parseToSquare(currentNode?.usiMove ?? ""),
+                      )
+                    : "",
                 scoreText: formatEval(normalized.evalCp, normalized.evalMate, ply),
                 scoreTone: toScoreTone(normalized),
                 evalCp: normalized.evalCp ?? undefined,

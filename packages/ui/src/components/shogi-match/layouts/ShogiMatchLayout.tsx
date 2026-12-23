@@ -9,6 +9,7 @@
 
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
+import { convertPvToDisplay } from "../../../notation/moveDisplay";
 import { AboutDialog } from "../../AboutDialog";
 import { EngineRestartingOverlay } from "../../nnue/EngineRestartingOverlay";
 import { NnueLibraryDialog } from "../../nnue-library/NnueLibraryDialog";
@@ -23,6 +24,7 @@ import { MatchStateProvider } from "../contexts/MatchStateContext";
 import { NavigationProvider } from "../contexts/NavigationContext";
 import { DragGhost } from "../dnd/DragGhost";
 import type { PieceDndController as DndController } from "../dnd/usePieceDnd";
+import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import { PlayMobileLayout } from "../play/PlayMobileLayout";
 import { PlayPCLayout } from "../play/PlayPCLayout";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
@@ -87,6 +89,7 @@ export function ShogiMatchLayout({
     isPaused,
 }: ShogiMatchLayoutProps): ReactElement {
     const { viewerMode, play } = useShogiMatchConfig();
+    const moveNotation = useMoveDisplayNotation();
     // 対局専用の画面（screen="play"）。レイアウトごと差し替える（終局の表示・読み筋のウィンドウも持たない）。
     const isPlayScreen = play !== null;
     // グループ化されたpropsを展開: 対局設定
@@ -300,6 +303,15 @@ export function ShogiMatchLayout({
                     evalCp={pvPreview.evalCp}
                     evalMate={pvPreview.evalMate}
                     squareNotation={displaySettings.squareNotation}
+                    moveNotation={moveNotation}
+                    firstMoveLabel={
+                        convertPvToDisplay(
+                            pvPreview.pv.slice(0, 1),
+                            pvPreview.startPosition,
+                            moveNotation,
+                            moves[pvPreview.ply - 1],
+                        )[0]?.displayText
+                    }
                     showBoardLabels={displaySettings.showBoardLabels}
                     flipBoard={flipBoard}
                 />
