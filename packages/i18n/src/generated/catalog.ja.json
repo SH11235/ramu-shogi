@@ -3388,6 +3388,7 @@
     "study.readMode.stopButton": "停止",
     "study.readMode.stopDescription": "読むのを止めます（読んだ分は残ります）",
     "study.readMode.stopStatus": "読んでいません",
+    "study.readingProgress.compactPositionsLabel": "{count} 局面",
     "study.readingProgress.hoursMinutesLabel": "{hours} 時間 {minutes} 分",
     "study.readingProgress.hundredMillionPositionsLabel": "{count} 億局面",
     "study.readingProgress.minutesSecondsLabel": "{minutes} 分 {seconds} 秒",

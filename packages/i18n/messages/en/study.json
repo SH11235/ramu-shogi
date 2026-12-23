@@ -479,6 +479,7 @@
     "readMode.stopButton": "Stop",
     "readMode.stopDescription": "Stop searching (keeps results so far)",
     "readMode.stopStatus": "Not searching",
+    "readingProgress.compactPositionsLabel": "{count} positions",
     "readingProgress.hoursMinutesLabel": "{hours} hr {minutes} min",
     "readingProgress.hundredMillionPositionsLabel": "{count}×100M positions",
     "readingProgress.minutesSecondsLabel": "{minutes} min {seconds} sec",

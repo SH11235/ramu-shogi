@@ -3388,6 +3388,7 @@
     "study.readMode.stopButton": "Stop",
     "study.readMode.stopDescription": "Stop searching (keeps results so far)",
     "study.readMode.stopStatus": "Not searching",
+    "study.readingProgress.compactPositionsLabel": "{count} positions",
     "study.readingProgress.hoursMinutesLabel": "{hours} hr {minutes} min",
     "study.readingProgress.hundredMillionPositionsLabel": "{count}×100M positions",
     "study.readingProgress.minutesSecondsLabel": "{minutes} min {seconds} sec",

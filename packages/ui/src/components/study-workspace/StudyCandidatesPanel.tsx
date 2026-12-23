@@ -15,6 +15,7 @@ import { cardVariants } from "../card";
 import { SECTION_TITLE_CLASS } from "../heading-styles";
 import { RamRunningIcon } from "../ram-running-icon";
 import type { ShogiBoardArrowEmphasis } from "../shogi-board-arrows";
+import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip";
 import { StudyArrowSwatch } from "./StudyArrowSwatch";
 import { StudyIconButton } from "./StudyIconButton";
@@ -45,6 +46,7 @@ import {
     studyCandidateArrowPlan,
     studyFirstMoveLabel,
     studyScoreSide,
+    unbrokenMoveText,
 } from "./studyView";
 import {
     hasStudyLiveStarted,
@@ -529,18 +531,19 @@ function CandidateRow({
 }): ReactElement {
     const pv = visibleStudyPv(node.id, candidate.pv, visibleMainLine);
     const hiddenPass = candidate.pv.length > 0 && pv.length === 0;
-    const display = convertPvToDisplay(pv, node.positionAfter);
+    const notation = useMoveDisplayNotation();
+    const display = convertPvToDisplay(pv, node.positionAfter, notation);
     const [, ...rest] = display;
     const hasPv = display.length > 0;
     // 最初の手は、棋譜と同じ表記にする（直前の手と同じマスなら「同」）。
-    const firstLabel = studyFirstMoveLabel(node, pv);
+    const firstLabel = studyFirstMoveLabel(node, pv, notation);
     const request: StudyPvRequest = { nodeId: node.id, pv, score: candidate.score };
     const walkingIndex =
         hasPv && walkingPv?.nodeId === node.id && walkingPv.pv.join(" ") === pv.join(" ")
             ? walkingPv.index
             : null;
     // 盤に出している手だけを、読み筋の文字の中で目立たせる（1 手目は行の頭の手）。
-    const restText = rest.map((move) => move.displayText);
+    const restText = rest.map(unbrokenMoveText);
     const at = walkingIndex !== null && walkingIndex >= 2 ? walkingIndex - 2 : restText.length;
     const [before, current, after] = [restText.slice(0, at), restText[at], restText.slice(at + 1)];
     // 途中で止めた読みでは候補ごとに深さが違うことがあるので、どの候補にも添える。

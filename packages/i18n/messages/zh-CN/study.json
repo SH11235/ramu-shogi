@@ -479,6 +479,7 @@
     "readMode.stopButton": "停止",
     "readMode.stopDescription": "停止搜索（已搜索的结果会保留）",
     "readMode.stopStatus": "未在搜索",
+    "readingProgress.compactPositionsLabel": "{count} 局面",
     "readingProgress.hoursMinutesLabel": "{hours} 小时 {minutes} 分",
     "readingProgress.hundredMillionPositionsLabel": "{count} 亿局面",
     "readingProgress.minutesSecondsLabel": "{minutes} 分 {seconds} 秒",

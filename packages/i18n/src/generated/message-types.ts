@@ -3390,6 +3390,7 @@ export interface MessageArgs {
     "study.readMode.stopButton": undefined;
     "study.readMode.stopDescription": undefined;
     "study.readMode.stopStatus": undefined;
+    "study.readingProgress.compactPositionsLabel": { "count": string | number };
     "study.readingProgress.hoursMinutesLabel": { "hours": string | number; "minutes": string | number };
     "study.readingProgress.hundredMillionPositionsLabel": { "count": string | number };
     "study.readingProgress.minutesSecondsLabel": { "minutes": string | number; "seconds": string | number };

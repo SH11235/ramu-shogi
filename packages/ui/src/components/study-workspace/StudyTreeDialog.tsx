@@ -48,11 +48,14 @@ type StudyTreeProps = {
     boardFooter?: ReactNode;
     /** 盤で読み筋をたどっている間の表題と、手の送り（矢印キーは木でなく読み筋を送る）。 */
     walk?: { title: string; onBack: () => void; onForward: () => void };
+    /** 盤が選んでいる手の局面と違うとき（解き直しの答えの局面）の、盤の見出し。 */
+    boardTitle?: string;
 };
 
 export function StudyTreeDialog(props: StudyTreeProps): ReactElement {
     const { open, onOpenChange, tree, storedTree, currentNodeId, onSelect, returnFocus, walk } =
         props;
+    const boardTitle = walk?.title ?? props.boardTitle;
     const { graph, getRows } = useStudyGraph(open, tree, storedTree);
     const selected = graph?.indexOf.get(currentNodeId) ?? 0;
     const node = graph?.tree.nodes[selected];
@@ -108,8 +111,8 @@ export function StudyTreeDialog(props: StudyTreeProps): ReactElement {
                         {t("study.treeDialog.title")}
                     </DialogTitle>
                     <output className="min-w-0 flex-1 truncate text-sm lg:flex-none">
-                        {walk
-                            ? walk.title
+                        {boardTitle !== undefined
+                            ? boardTitle
                             : !graph || !node || node.parent === null
                               ? t("study.position.startLabel")
                               : t("study.position.moveLabel", {
@@ -269,6 +272,7 @@ function StudyGraph({
             pinnedBoard={
                 options.walk && { hint: t("study.pvWalk.label"), title: options.walk.title }
             }
+            boardTitle={options.boardTitle}
             renderBoard={renderBoard}
             onActivate={(index) => {
                 // 読み筋をたどっている間は、盤に出しているその局面のまま閉じる。

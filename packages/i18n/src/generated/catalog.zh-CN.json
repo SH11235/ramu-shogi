@@ -3388,6 +3388,7 @@
     "study.readMode.stopButton": "停止",
     "study.readMode.stopDescription": "停止搜索（已搜索的结果会保留）",
     "study.readMode.stopStatus": "未在搜索",
+    "study.readingProgress.compactPositionsLabel": "{count} 局面",
     "study.readingProgress.hoursMinutesLabel": "{hours} 小时 {minutes} 分",
     "study.readingProgress.hundredMillionPositionsLabel": "{count} 亿局面",
     "study.readingProgress.minutesSecondsLabel": "{minutes} 分 {seconds} 秒",

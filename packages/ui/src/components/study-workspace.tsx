@@ -797,6 +797,7 @@ function StudyWorkspaceContent({
             highlights,
             visibleMainLine,
             shownResults,
+            notation: moveNotation,
         });
     const reviewItems = reviewItemsOf(insights);
 
@@ -918,6 +919,7 @@ function StudyWorkspaceContent({
             primaryChoice: comparison.selected.length > 1 ? "analysis" : graphPrimaryChoice,
             liveRead,
             currentResult,
+            notation: moveNotation,
         });
 
     // --- 編集 ---
@@ -1765,7 +1767,7 @@ function StudyWorkspaceContent({
             positionLabel: t("study.position.moveNumberLabel", { ply: node.ply }),
             positionTitle: t("study.position.moveLabel", {
                 ply: node.ply,
-                move: studyMoveLabel(tree, nodeId),
+                move: studyMoveLabel(tree, nodeId, moveNotation),
             }),
         };
     };
@@ -2400,7 +2402,7 @@ function StudyWorkspaceContent({
         if (!best) return { bestMove: null, score: null, depth: null };
         const pv = visibleStudyPv(currentNodeId, best.pv, visibleMainLine);
         return {
-            bestMove: studyFirstMoveLabel(currentNode, pv),
+            bestMove: studyFirstMoveLabel(currentNode, pv, moveNotation),
             usi: pv[0],
             score: best.score,
             depth: result.depth,
@@ -3135,7 +3137,7 @@ function StudyWorkspaceContent({
                             label: ply
                                 ? t("study.position.moveLabel", {
                                       ply,
-                                      move: studyMoveLabel(fullTree, id),
+                                      move: studyMoveLabel(fullTree, id, moveNotation),
                                   })
                                 : t("study.position.startLabel"),
                             ply,
@@ -3289,6 +3291,7 @@ function StudyWorkspaceContent({
                         ? { title: boardTitle, onBack: steps.onBack, onForward: steps.onForward }
                         : undefined
                 }
+                boardTitle={answeredUsi ? boardTitle : undefined}
                 canAddMoves={!editingDisabled && !retrying}
                 // 解き直しの問題では、帯と同じく値を伏せる。読み筋の間は、盤の局面の値ではないので出さない。
                 reading={bandReading && !boardIsAhead && !retrying}

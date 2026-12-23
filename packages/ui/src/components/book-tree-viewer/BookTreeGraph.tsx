@@ -562,6 +562,7 @@ function DockedPosition({
     renderBoard,
     canAddMoves,
     pinnedBoard,
+    boardTitle,
 }: {
     tree: BookTree;
     valueFor: BookTreeValueOf;
@@ -571,6 +572,7 @@ function DockedPosition({
     renderBoard?: BookTreeBoardRenderer;
     canAddMoves?: boolean;
     pinnedBoard?: PinnedBoard;
+    boardTitle?: string;
     /** 盤をたたんで見出しだけにしている（狭い画面で木を広く見るとき）。 */
     collapsed?: boolean;
     boardFooter?: ReactNode;
@@ -585,6 +587,7 @@ function DockedPosition({
     onPointerEnter?: () => void;
     onPointerLeave?: () => void;
 }) {
+    const title = pinnedBoard?.title ?? (hovering ? undefined : boardTitle);
     return (
         <aside
             ref={ref}
@@ -637,7 +640,7 @@ function DockedPosition({
                 )}
             </div>
             {collapsed ? (
-                <SummaryLine tree={tree} valueFor={valueFor} id={id} title={pinnedBoard?.title} />
+                <SummaryLine tree={tree} valueFor={valueFor} id={id} title={title} />
             ) : (
                 <PositionSummary
                     tree={tree}
@@ -647,7 +650,7 @@ function DockedPosition({
                     cellSize={cellSize}
                     handPlacement={overlay ? "rows" : "sides"}
                     renderBoard={hovering ? undefined : renderBoard}
-                    title={pinnedBoard?.title}
+                    title={title}
                 />
             )}
             {boardFooter}
@@ -742,6 +745,7 @@ export function BookTreeGraph({
     onActivate,
     renderBoard,
     pinnedBoard,
+    boardTitle,
     className,
 }: {
     tree: BookTree;
@@ -770,6 +774,8 @@ export function BookTreeGraph({
     renderBoard?: BookTreeBoardRenderer;
     /** `renderBoard` の盤が木の手と違う局面を出している間の見出し。木の手にマウスを置いても盤を替えない。 */
     pinnedBoard?: PinnedBoard;
+    /** `renderBoard` の盤が選んでいる手の先の局面を出しているときの見出し。木の手にマウスを置いた間は替える。 */
+    boardTitle?: string;
     className?: string;
 }): ReactElement {
     const frame = useRef<HTMLElement>(null);
@@ -1282,6 +1288,7 @@ export function BookTreeGraph({
             renderBoard={renderBoard}
             canAddMoves={studyJump.canAddMoves}
             pinnedBoard={pinnedBoard}
+            boardTitle={boardTitle}
         />
     );
     return (
