@@ -306,24 +306,23 @@ export function RshogiCsaGameList({
                                 </button>
                             )}
                             <span className="flex min-w-0 items-baseline gap-2 overflow-hidden text-xs text-wafuu-sumi-light sm:gap-3">
-                                <span className="flex max-w-full shrink-0 items-baseline gap-2">
-                                    <span className="min-w-0 truncate tabular-nums sm:hidden">
-                                        {formatStartedAt(game.startedAtMs)}
-                                    </span>
-                                    <span className="shrink-0 whitespace-nowrap">
-                                        <RshogiResultSummary game={game} />
-                                    </span>
+                                <span className="shrink-0 tabular-nums sm:hidden">
+                                    {formatStartedAt(game.startedAtMs)}
                                 </span>
-                                <span className="min-w-0 truncate *:mr-3 *:last:mr-0">
+                                <span className="min-w-0 truncate sm:shrink-0">
+                                    <RshogiResultSummary game={game} />
+                                </span>
+                                {game.movesCount !== undefined && (
+                                    <span className="shrink-0">
+                                        {t("viewer.recordList.moveCountLabel", {
+                                            count: game.movesCount,
+                                        })}
+                                    </span>
+                                )}
+                                {/* 狭い幅では日時・結果・手数で埋まるので、対局場所と持ち時間は行の先の画面に任せる。 */}
+                                <span className="min-w-0 truncate *:mr-3 *:last:mr-0 max-sm:hidden">
                                     <RshogiVenueBadge source={game.source} />
                                     <span>{formatClockSummary(game.timeControl)}</span>
-                                    {game.movesCount !== undefined && (
-                                        <span>
-                                            {t("viewer.recordList.moveCountLabel", {
-                                                count: game.movesCount,
-                                            })}
-                                        </span>
-                                    )}
                                 </span>
                                 {game.event &&
                                     (onSelectEvent ||

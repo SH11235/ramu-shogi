@@ -135,4 +135,18 @@ describe("MatchNnueDownloadDialog", () => {
         expect(body.className).toContain("overflow-y-auto");
         expect(body.contains(screen.getByRole("button", { name: "再試行" }))).toBe(false);
     });
+
+    it("確認の間は本文の高さを決めず、始めたら閉じるまで決めたままにする", () => {
+        const fixed = () => screen.getByTestId("nnue-download-body").className.includes("h-72");
+        const { rerender } = render(<MatchNnueDownloadDialog state={state()} />);
+        expect(fixed()).toBe(false);
+        rerender(<MatchNnueDownloadDialog state={state({ busy: true })} />);
+        expect(fixed()).toBe(true);
+        rerender(<MatchNnueDownloadDialog state={state()} />);
+        expect(fixed()).toBe(true);
+
+        rerender(<MatchNnueDownloadDialog state={state({ presets: [] })} />);
+        rerender(<MatchNnueDownloadDialog state={state()} />);
+        expect(fixed()).toBe(false);
+    });
 });

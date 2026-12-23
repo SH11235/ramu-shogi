@@ -1033,14 +1033,33 @@ function PresetRow({
             {/* 操作の列。ボタンの行の下に、進み具合と失敗の知らせが入れ替わって出る枠を置く。どの枠も、出しうる
                 文のうち最も長いものを見えないまま重ねて高さを取っておくので、幅や文字の大きさによらず、押した
                 結果で並びが動かない。ダウンロード・更新・やめる・再試行・保存済みは同じボタンで出し（同じ幅・
-                同じ位置で、押してもフォーカスが外れない）、削除の枠も進捗中に残して、「やめる」があった位置に
-                「削除」が出ないようにする。 */}
+                同じ右端で、押してもフォーカスが外れない）、行の右端に揃える。 */}
             <div className="flex shrink-0 flex-col gap-1 sm:w-80">
-                {/* 狭い幅や大きな文字で 2 つが並ばないときは、削除を次の行へ送る（ボタンの文字を 1 字ずつ折り返さない）。 */}
+                {/* 狭い幅や大きな文字で 2 つが並ばないときは、次の行へ送る（ボタンの文字を 1 字ずつ折り返さない）。 */}
                 <div
                     data-testid="preset-row-status"
                     className="flex flex-wrap items-stretch justify-end gap-2"
                 >
+                    {/* 削除は左に置き、右のボタンの右端を行の端に揃える。消すものが無いとき・取得中は、広い幅では見えないまま
+                        枠を確保し、狭い幅では枠ごと外してダウンロードを行いっぱいに広げる。旧版だけが残っているときも消せる。 */}
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        className={cn(
+                            "h-auto min-h-8 shrink-0 whitespace-normal sm:w-14",
+                            !removable && "invisible max-sm:hidden",
+                        )}
+                        disabled={!removable || disabled || Boolean(lockedReason)}
+                        aria-hidden={!removable || undefined}
+                        tabIndex={removable ? undefined : -1}
+                        title={lockedReason}
+                        aria-label={t("nnue.library.deleteModelButtonLabel", {
+                            name: config.displayName,
+                        })}
+                        onClick={onDelete}
+                    >
+                        {t("common.deleteButton")}
+                    </Button>
                     {/* 取得が終わっても要素が替わらないので、ボタンにあったフォーカスはそのまま残り、ほかの場所に
                         あれば動かない。取得済みのときは押せず、Tab でも止まらない。 */}
                     <Button
@@ -1049,7 +1068,7 @@ function PresetRow({
                         className={cn(
                             "h-auto min-h-8 min-w-0 flex-[1_1_7rem] whitespace-normal sm:w-28 sm:flex-none",
                             done
-                                ? "pointer-events-none border border-transparent text-status-success"
+                                ? "pointer-events-none justify-end border border-transparent px-0 text-right text-status-success"
                                 : "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
                         )}
                         // 保存中・取得済みは押せないが、無効にはしない（無効にするとフォーカスが外れる）。
@@ -1093,25 +1112,6 @@ function PresetRow({
                                           : t("nnue.library.downloadButton")}
                             </span>
                         </span>
-                    </Button>
-                    {/* 削除の枠は、消すものが無いとき・取得中も見えないまま確保する。旧版だけが残っているときも消せる。 */}
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        className={cn(
-                            "h-auto min-h-8 shrink-0 whitespace-normal sm:w-14",
-                            !removable && "invisible",
-                        )}
-                        disabled={!removable || disabled || Boolean(lockedReason)}
-                        aria-hidden={!removable || undefined}
-                        tabIndex={removable ? undefined : -1}
-                        title={lockedReason}
-                        aria-label={t("nnue.library.deleteModelButtonLabel", {
-                            name: config.displayName,
-                        })}
-                        onClick={onDelete}
-                    >
-                        {t("common.deleteButton")}
                     </Button>
                 </div>
                 <div className="grid text-xs leading-4 sm:text-right">

@@ -56,6 +56,20 @@ const EXTERNAL_GAMES: RshogiGameSummary[] = [
 ];
 
 describe("RshogiCsaGameList: 対局場所とイベントタグ", () => {
+    it("狭い幅では対局場所と持ち時間を省き、日時・結果・手数の順に出す", () => {
+        const { container } = render(
+            <RshogiCsaGameList games={[SAMPLE_GAMES[0]]} onSelect={vi.fn()} />,
+        );
+        const items = [
+            ...(container.querySelector("[data-game-id]")?.lastElementChild?.children ?? []),
+        ];
+        const narrow = items.filter((item) => !item.classList.contains("max-sm:hidden"));
+        expect(narrow).toHaveLength(3);
+        expect(narrow[0].textContent).toMatch(/^2026-04-2\d \d{2}:\d{2}$/);
+        expect(narrow[1].textContent).toContain("aliceの勝ち");
+        expect(narrow[2].textContent).toBe("142手");
+    });
+
     it("対局場所を画面上の呼び名で出し、内部値の source は出さない", () => {
         render(
             <RshogiCsaGameList games={[...SAMPLE_GAMES, ...EXTERNAL_GAMES]} onSelect={vi.fn()} />,

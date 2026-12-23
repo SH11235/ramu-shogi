@@ -107,6 +107,14 @@ export function MatchNnueDownloadDialog({
     const [lastShown, setLastShown] = useState(view);
     if (open && (Object.keys(view) as (keyof typeof view)[]).some((k) => view[k] !== lastShown[k]))
         setLastShown(view);
+    // 確認の間は中身の高さに詰め、一度ダウンロードを始めたら閉じるまで高さを決めておく。
+    const [started, setStarted] = useState(false);
+    const [wasOpen, setWasOpen] = useState(open);
+    const active = open && (state.busy || Boolean(state.error));
+    if (wasOpen !== open) {
+        setWasOpen(open);
+        if (open) setStarted(active);
+    } else if (active && !started) setStarted(true);
     const { presets, requested, ready, busy, progress, completedBytes, error } = open
         ? view
         : lastShown;
@@ -168,12 +176,15 @@ export function MatchNnueDownloadDialog({
                 }}
             >
                 <div className="flex min-h-0 flex-1 flex-col gap-5">
-                    {/* 本文は高さを決めたスクロール領域に入れ、状態で中身の高さが変わっても（文字を大きくして
+                    {/* 始めたあとの本文は高さを決めたスクロール領域に入れ、状態で中身の高さが変わっても（文字を大きくして
                         失敗の文が折り返しても）ダイアログの高さとボタンの位置が変わらないようにする。 */}
                     <div
                         ref={bodyRef}
                         data-testid="nnue-download-body"
-                        className="flex h-72 min-h-0 shrink flex-col gap-5 overflow-y-auto px-1 sm:h-60"
+                        className={cn(
+                            "flex min-h-0 shrink flex-col gap-5 overflow-y-auto px-1",
+                            started && "h-72 sm:h-60",
+                        )}
                     >
                         <DialogHeader>
                             {/* 見出しと説明は、求めた AI すべての名前・大きさの文言の高さも確保する
@@ -223,7 +234,7 @@ export function MatchNnueDownloadDialog({
                         )}
                         {/* 進み具合と失敗の知らせは同じ枠で入れ替え、確認の段階から高さを確保しておく
                         （状態が変わっても本文の並びが動かない）。 */}
-                        <div className="flex flex-col gap-2" aria-live="polite">
+                        <div className="flex flex-col gap-2 empty:-mt-5" aria-live="polite">
                             {busy ? (
                                 <>
                                     <progress
