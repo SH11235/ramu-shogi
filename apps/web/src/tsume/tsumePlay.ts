@@ -56,6 +56,19 @@ export function parseTsumeProblem(text: string): TsumeProblem {
     };
 }
 
+/** `parseTsumeProblem` の書式のまま、盤の左右を入れ替える */
+export function mirrorTsumeProblem(text: string): string {
+    const [sfen, line, escapes] = text.split("|");
+    const [board, ...rest] = sfen.split(" ");
+    const mirroredBoard = board
+        .split("/")
+        .map((rank) => (rank.match(/\+?[A-Za-z]|\d/g) ?? []).reverse().join(""))
+        .join("/");
+    const mirrorMoves = (moves: string) =>
+        moves.replace(/[1-9](?=[a-i])/g, (file) => String(10 - Number(file)));
+    return [[mirroredBoard, ...rest].join(" "), mirrorMoves(line), mirrorMoves(escapes)].join("|");
+}
+
 export function startTsume(problem: TsumeProblem): TsumePlayState {
     return {
         phase: "attack",
