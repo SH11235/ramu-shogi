@@ -95,8 +95,8 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
     /** 直近に終えたドラッグ。そのドラッグが引き起こす click を 1 回だけ捨てるために覚えておく */
     const dragEndRef = useRef<{ at: number; element: Element } | null>(null);
 
-    // タッチ操作時のイベントリスナー参照（メモリリーク防止）
-    const touchListenersRef = useRef<{
+    // ドラッグが始まるのを待つ間のリスナー（始まる前にやめたとき外す）
+    const pendingListenersRef = useRef<{
         checkSlop: ((e: PointerEvent) => void) | null;
         cancelOnUp: ((e: PointerEvent) => void) | null;
     }>({ checkSlop: null, cancelOnUp: null });
@@ -115,8 +115,8 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
             cancelAnimationFrame(rt.raf);
         }
 
-        // タッチリスナーのクリーンアップ（メモリリーク防止）
-        const tl = touchListenersRef.current;
+        // 待っている間のリスナーを外す
+        const tl = pendingListenersRef.current;
         if (tl.checkSlop) {
             document.removeEventListener("pointermove", tl.checkSlop);
             tl.checkSlop = null;
@@ -415,7 +415,7 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
 
             // リスナークリーンアップ用のヘルパー
             const cleanupTouchListeners = () => {
-                const tl = touchListenersRef.current;
+                const tl = pendingListenersRef.current;
                 if (tl.checkSlop) {
                     document.removeEventListener("pointermove", tl.checkSlop);
                     tl.checkSlop = null;
@@ -453,8 +453,8 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
             };
 
             // ref に保存してクリーンアップ時にアクセス可能にする
-            touchListenersRef.current.checkSlop = checkSlop;
-            touchListenersRef.current.cancelOnUp = cancelOnUp;
+            pendingListenersRef.current.checkSlop = checkSlop;
+            pendingListenersRef.current.cancelOnUp = cancelOnUp;
 
             document.addEventListener("pointermove", checkSlop);
             document.addEventListener("pointerup", cancelOnUp);
@@ -499,6 +499,10 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
                 rt.payload = null;
             };
 
+            pendingListenersRef.current = {
+                checkSlop: checkMouseSlop,
+                cancelOnUp: cancelMouseOnUp,
+            };
             document.addEventListener("pointermove", checkMouseSlop);
             document.addEventListener("pointerup", cancelMouseOnUp);
         }
