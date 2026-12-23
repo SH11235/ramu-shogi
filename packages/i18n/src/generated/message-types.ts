@@ -3057,13 +3057,12 @@ export interface MessageArgs {
     "study.diagram.copyButton": undefined;
     "study.diagram.copyError": undefined;
     "study.diagram.createError": undefined;
-    "study.diagram.emptyHandLabel": undefined;
     "study.diagram.evaluationCaption": { "move": string | number; "score": string | number };
     "study.diagram.evaluationSwitchLabel": undefined;
     "study.diagram.goteTurnLabel": undefined;
-    "study.diagram.handLabel": undefined;
     "study.diagram.heading": { "move": string | number; "ply": string | number };
     "study.diagram.openButton": undefined;
+    "study.diagram.openShortButton": undefined;
     "study.diagram.previewLabel": { "heading": string | number };
     "study.diagram.saveButton": undefined;
     "study.diagram.senteTurnLabel": undefined;
@@ -3371,7 +3370,10 @@ export interface MessageArgs {
     "study.positionBand.unanalyzedLabel": undefined;
     "study.pvWalk.keepButton": undefined;
     "study.pvWalk.label": undefined;
+    "study.pvWalk.pauseButton": undefined;
+    "study.pvWalk.playButton": undefined;
     "study.pvWalk.returnButton": undefined;
+    "study.pvWalk.returnShortButton": undefined;
     "study.readMode.followLabel": undefined;
     "study.readMode.followOff": undefined;
     "study.readMode.followOn": undefined;

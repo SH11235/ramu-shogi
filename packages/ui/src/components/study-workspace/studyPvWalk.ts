@@ -22,6 +22,8 @@ export interface StudyPvSession {
     positions: readonly PositionState[];
     /** 何手進めたか。0 は読み筋の始まりの局面。 */
     index: number;
+    /** 自動で先へ進めているか。 */
+    playing: boolean;
 }
 
 export interface StudyPvWalk extends StudyPvSession {
@@ -36,7 +38,7 @@ export interface StudyPvWalk extends StudyPvSession {
     movesFromRoot: string[];
 }
 
-/** 読み筋を 1 手進めた所から始める。盤で指せる手が無ければ null。 */
+/** 読み筋を 1 手進めた所から再生する。盤で指せる手が無ければ null。 */
 export function startStudyPvSession(
     tree: KifuTree,
     fromNodeId: string,
@@ -54,8 +56,35 @@ export function startStudyPvSession(
         moves.push(move);
         positions.push(applied.next);
     }
-    return moves.length > 0 ? { fromNodeId, request, moves, positions, index: 1 } : null;
+    return moves.length > 0
+        ? { fromNodeId, request, moves, positions, index: 1, playing: moves.length > 1 }
+        : null;
 }
+
+/** 手で進める・戻す。自動の再生は止める。 */
+export function stepStudyPvSession(session: StudyPvSession, delta: number): StudyPvSession {
+    const index = Math.min(Math.max(session.index + delta, 0), session.moves.length);
+    return { ...session, index, playing: false };
+}
+
+/** 自動の再生で 1 手進める。最後の手で止まる。 */
+export function advanceStudyPvSession(session: StudyPvSession): StudyPvSession {
+    const index = Math.min(session.index + 1, session.moves.length);
+    return { ...session, index, playing: index < session.moves.length };
+}
+
+/** 再生と一時停止を切り替える。最後まで進んでいれば、始まりの局面から再生し直す。 */
+export function toggleStudyPvSession(session: StudyPvSession): StudyPvSession {
+    if (session.playing) return { ...session, playing: false };
+    const index = session.index >= session.moves.length ? 0 : session.index;
+    return { ...session, index, playing: true };
+}
+
+/** 盤に出している読み筋と同じものか。 */
+export const isSameStudyPv = (
+    a: { nodeId: string; pv: readonly string[] },
+    b: { nodeId: string; pv: readonly string[] },
+): boolean => a.nodeId === b.nodeId && a.pv.join(" ") === b.pv.join(" ");
 
 /** 読み筋の中の局面を盤に出す形にする。開いた局面から移っていれば null。 */
 export function resolveStudyPvWalk(

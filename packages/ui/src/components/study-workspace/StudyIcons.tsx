@@ -138,6 +138,15 @@ export function AddBranchIcon({ className }: IconProps): ReactElement {
     );
 }
 
+/** 再生を止める。 */
+export function PauseIcon({ className }: IconProps): ReactElement {
+    return (
+        <StrokeIcon className={className}>
+            <path d="M8 5v14M16 5v14" />
+        </StrokeIcon>
+    );
+}
+
 /** 削除。 */
 export function TrashIcon({ className }: IconProps): ReactElement {
     return (

@@ -98,7 +98,7 @@ function CopyButton({
                 {text}
                 {/* 幅が足りないときは、行を折り返して盤を縮めるより先に、補足を省く。 */}
                 {hint && (
-                    <span className="text-xs text-wafuu-sumi-light @max-[37.5rem]:hidden">
+                    <span className="text-xs text-wafuu-sumi-light @max-[41rem]:hidden">
                         {hint}
                     </span>
                 )}
@@ -208,10 +208,13 @@ export function StudyActionBar({
                         aria-haspopup="dialog"
                         aria-label={t("study.diagram.openButton")}
                         title={t("study.diagram.openButton")}
-                        className={cn(BUTTON_CLASS, "w-8 px-0")}
+                        className={BUTTON_CLASS}
                         onClick={onOpenDiagram}
                     >
                         <ImageIcon />
+                        <span className="@max-[37.5rem]:hidden">
+                            {t("study.diagram.openShortButton")}
+                        </span>
                     </Button>
                 )}
                 {onSaveKifu && (
