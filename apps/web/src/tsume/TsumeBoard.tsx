@@ -7,6 +7,7 @@ import { ShogiBoard } from "@shogi/ui/components/shogi-board";
 import { getPieceImagePath, PIECE_LABELS } from "@shogi/ui/components/shogi-match/utils/constants";
 import { boardToGrid } from "@shogi/ui/components/shogi-match/utils/positionUtils";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { stampOffset } from "./stampOffset";
 import { TsumeSteps } from "./TsumeSteps";
 import {
@@ -62,6 +63,7 @@ export function TsumeBoard({ problem, onSolved, onLeave, next }: TsumeBoardProps
     const [review, setReview] = useState<Review | null>(null);
     const changedAt = useRef(0);
     const boardRef = useRef<HTMLDivElement>(null);
+    const solutionRef = useRef<HTMLButtonElement>(null);
     const { phase } = play;
     const { position, lastMove } = review ? solution[review.ply] : play;
     const lastPly = problem.line.length;
@@ -263,7 +265,11 @@ export function TsumeBoard({ problem, onSolved, onLeave, next }: TsumeBoardProps
                     <span className={cn(solvedByUser && "sr-only")}>
                         {review ? mated && t("match.result.mateLabel") : status}
                     </span>
-                    <span className="sr-only">{movedLabel}</span>
+                    <span className="sr-only">
+                        {review?.ply === 0 && !playing
+                            ? t("match.kifuPanel.initialPositionLabel")
+                            : movedLabel}
+                    </span>
                 </span>
                 {review && !playing ? (
                     <>
@@ -276,7 +282,11 @@ export function TsumeBoard({ problem, onSolved, onLeave, next }: TsumeBoardProps
                             }}
                             variant={solvedByUser ? "ghost" : "outline"}
                             size="sm"
-                            onClick={() => restart(false)}
+                            onClick={() => {
+                                // 押したボタンは消えるので、代わりに出る「答え」へフォーカスを移す
+                                flushSync(() => restart(false));
+                                solutionRef.current?.focus({ preventScroll: true });
+                            }}
                         >
                             {t("tsume.retry")}
                         </Button>
@@ -290,6 +300,7 @@ export function TsumeBoard({ problem, onSolved, onLeave, next }: TsumeBoardProps
                     </Button>
                 ) : (
                     <Button
+                        ref={solutionRef}
                         variant="outline"
                         size="sm"
                         aria-disabled={playing}

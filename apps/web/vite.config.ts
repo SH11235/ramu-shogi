@@ -123,7 +123,7 @@ function chunkName(id: string): string | undefined {
     // よっては本番だけ落ちうる）ので、shogi-board-chunk.test.ts で確かめる。
     if (
         SHOGI_BOARD_MODULES.some((file) =>
-            normalizedId.endsWith(`/packages/ui/src/components/${file}`),
+            normalizedId.endsWith(path.posix.join("/packages/ui/src/components", file)),
         )
     ) {
         return "shogi-board";
@@ -135,8 +135,7 @@ function chunkName(id: string): string | undefined {
     if (
         normalizedId.includes("/packages/ui/src/components/shogi-match/") ||
         normalizedId.endsWith("/packages/ui/src/components/shogi-match.tsx") ||
-        // 棋譜の表記とメタデータは app-shell に先読みさせず、対局の chunk に含める。
-        normalizedId.endsWith("/packages/ui/src/notation/moveDisplay.ts") ||
+        // 棋譜のメタデータは app-shell に先読みさせず、対局の chunk に含める。
         normalizedId.endsWith("/packages/ui/src/record/kifEnding.ts") ||
         normalizedId.endsWith("/packages/ui/src/record/kifDates.ts") ||
         normalizedId.endsWith("/packages/ui/src/record/playRecord.ts")

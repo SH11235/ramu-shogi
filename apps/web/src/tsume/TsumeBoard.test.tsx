@@ -202,3 +202,23 @@ it("再生中に右キーで進めても、まだ出ていなかった手へフ�
     expect(focus).toHaveBeenCalledOnce();
     expect(currentStep()).toBe("☖1二玉");
 });
+
+it("見返したあとに「もう一度」を押すと、フォーカスを「答え」へ移す", () => {
+    renderBoard();
+    wait();
+    click(button("答え"));
+    for (let i = 0; i < 4; i++) wait();
+    button("もう一度").focus();
+    click(button("もう一度"));
+    expect(document.activeElement).toBe(button("答え"));
+});
+
+it("左キーで問題図まで戻ったことを読み上げる", () => {
+    renderBoard();
+    wait();
+    click(button("答え"));
+    for (let i = 0; i < 4; i++) wait();
+    expect(status()).not.toContain("開始局面");
+    for (let i = 0; i < 3; i++) pressKey("ArrowLeft");
+    expect(status()).toBe("開始局面");
+});

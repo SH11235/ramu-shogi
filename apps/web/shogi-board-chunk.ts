@@ -12,6 +12,10 @@ export const SHOGI_BOARD_MODULES = [
     "paw-stamp.tsx",
     // 盤の模様の保存と Provider。アプリの root（AppProviders）が読むので、shogi-match chunk に入れない
     "shogi-match/hooks/useBoardPattern.tsx",
+    // 指し手の表記。トップページの詰将棋が、答えの手順を文字で出すのに使う
+    "shogi-match/hooks/useMoveNotation.ts",
+    "shogi-match/moveDisplayNotation.ts",
+    "../notation/moveDisplay.ts",
     "shogi-match/utils/boardUtils.ts",
     "shogi-match/utils/constants.ts",
     "shogi-match/utils/coordinateFormat.ts",
