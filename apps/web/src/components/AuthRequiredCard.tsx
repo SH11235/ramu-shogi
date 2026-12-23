@@ -11,17 +11,12 @@ const ACTION_CLASS =
 const SECONDARY_CLASS = "border border-input text-wafuu-sumi hover:bg-muted/50";
 
 interface AuthRequiredCardProps {
-    title: string;
-    /** ログインすると何ができるかの 1 行。 */
-    detail: string;
     nextPath: string;
     /** 画面にほかの主役（端末の対局など）があるとき、ログインを控えめに出す。 */
     subdued?: boolean;
 }
 
 export function AuthRequiredCard({
-    title,
-    detail,
     nextPath,
     subdued = false,
 }: AuthRequiredCardProps): ReactElement {
@@ -35,8 +30,8 @@ export function AuthRequiredCard({
             )}
         >
             <div>
-                <h2 className={cn(SECTION_TITLE_CLASS, "mb-1")}>{title}</h2>
-                <p className="text-sm text-wafuu-sumi-light">{detail}</p>
+                <h2 className={cn(SECTION_TITLE_CLASS, "mb-1")}>{t("games.list.loginHeading")}</h2>
+                <p className="text-sm text-wafuu-sumi-light">{t("games.list.loginDescription")}</p>
             </div>
 
             <div className="flex flex-col gap-2 sm:flex-row">

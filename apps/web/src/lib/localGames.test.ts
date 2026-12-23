@@ -56,10 +56,10 @@ describe("localGames", () => {
     it("lists the saved games newest first and keeps the study made from one across saves", () => {
         saveAt(1_000, recordOf("a"));
         saveAt(2_000, recordOf("b"));
-        setLocalGameStudy("a", "study-1");
+        setLocalGameStudy(recordOf("a"), "study-1");
         saveAt(3_000, recordOf("a", { result: RESIGNED }));
         expect(listLocalGames().map(({ record }) => record.id)).toEqual(["a", "b"]);
-        expect(readLocalGame("a")).toMatchObject({ studyId: "study-1", updatedAt: 3_000 });
+        expect(readLocalGame("a")).toMatchObject({ study: { id: "study-1" }, updatedAt: 3_000 });
     });
 
     it("drops the oldest game once the limit is reached, finished or not", async () => {

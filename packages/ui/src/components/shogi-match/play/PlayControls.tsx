@@ -27,7 +27,7 @@ import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import type { Message } from "../types";
-import { sidesWithoutKing } from "../utils/boardUtils";
+import { matchStartProblem } from "../utils/boardUtils";
 import { PlayLastMoveText, useShownLastMove } from "./PlayLastMove";
 import { PieceBoxButton, PieceBoxStatus } from "./PlayPieceBox";
 import { PLAY_HEADING, PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON } from "./playStyles";
@@ -423,12 +423,12 @@ export function PlayPositionEditorPanel({
     const { sides, position } = useMatchState();
     // 人 対 人では、どちらも「あなた」になるので、名前は出さず先手・後手の印だけで示す。
     const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
-    // 玉の無い側がある局面では対局できないので、同じ場所の主な操作を研究ノートに替える。
-    // 両方の玉が無い局面は、研究ノートにもできない。
-    const kinglessSides = sidesWithoutKing(position);
-    const playable = kinglessSides.length === 0;
+    // 対局できない局面では、同じ場所の主な操作を研究ノートに替える。研究ノートにもできなければ、
+    // 決める操作を止めて理由を出す。
+    const problem = matchStartProblem(position);
+    const playable = problem === null;
     const openStudy = play?.openStudy ?? null;
-    const studyIsPrimary = !playable && openStudy !== null;
+    const studyIsPrimary = problem?.studyable === true && openStudy !== null;
     const primaryClass = cn(
         "h-auto min-h-12 flex-1 py-1 text-base font-semibold",
         !playable && "flex-col gap-0.5 whitespace-normal px-3 leading-tight",
@@ -439,7 +439,7 @@ export function PlayPositionEditorPanel({
             type="button"
             size="lg"
             className={primaryClass}
-            disabled={!playable && (!studyIsPrimary || kinglessSides.length === 2)}
+            disabled={!playable && !studyIsPrimary}
             onClick={() => (studyIsPrimary ? openStudy() : play?.closePositionEditor())}
         >
             {t(
@@ -447,17 +447,7 @@ export function PlayPositionEditorPanel({
                     ? "match.playControls.openInStudyButton"
                     : "match.playControls.confirmPositionButton",
             )}
-            {!playable && (
-                <span className="text-xs font-normal">
-                    {t("match.pieceBox.kinglessNote", {
-                        side: kinglessSides
-                            .map((side) =>
-                                t(side === "sente" ? "common.senteLabel" : "common.goteLabel"),
-                            )
-                            .join("・"),
-                    })}
-                </span>
-            )}
+            {problem && <span className="text-xs font-normal">{problem.text}</span>}
         </Button>
     );
     const secondaryAction = (

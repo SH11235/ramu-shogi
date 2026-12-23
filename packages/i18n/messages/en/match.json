@@ -523,7 +523,11 @@
     "positionEditor.dropError": "Drop failed",
     "positionEditor.kingCountError": "Only one king allowed per side.",
     "positionEditor.kingInHandError": "King cannot be in hand.",
-    "positionEditor.kingMissingError": "{side} must have a king to play.",
+    "positionEditor.kingMissingError": "No {side} king, so no game",
+    "positionEditor.noKingsError": "No kings, so no game or study",
+    "positionEditor.inactiveKingInCheckError": "The side not to move is in check",
+    "positionEditor.doublePawnError": "{side} has two pawns on one file, so no game",
+    "positionEditor.stuckPieceError": "{side} has a piece that can never move, so no game",
     "positionEditor.promotionError": "{piece} cannot promote.",
     "positionEditor.removeKingError": "Cannot remove king.",
     "positionEditor.resetError": "Failed to reset position: {error}",
@@ -752,6 +756,5 @@
     "pieceBox.moveStatus": "Tap where to move",
     "pieceBox.promoteButton": "Promote",
     "pieceBox.unpromoteButton": "Unpromote",
-    "pieceBox.returnButton": "To box",
-    "pieceBox.kinglessNote": "No {side} king, so no game"
+    "pieceBox.returnButton": "To box"
 }

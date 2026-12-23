@@ -523,7 +523,11 @@
     "positionEditor.dropError": "ドロップに失敗しました",
     "positionEditor.kingCountError": "玉はそれぞれ1枚まで配置できます。",
     "positionEditor.kingInHandError": "玉は持ち駒にできません。",
-    "positionEditor.kingMissingError": "{side}の玉が無い局面では対局できません。",
+    "positionEditor.kingMissingError": "{side}の玉がないので対局はできません",
+    "positionEditor.noKingsError": "玉がないので、対局も研究もできません",
+    "positionEditor.inactiveKingInCheckError": "手番でない側の玉に王手がかかっています",
+    "positionEditor.doublePawnError": "{side}が二歩なので対局はできません",
+    "positionEditor.stuckPieceError": "{side}に動けない駒があるので対局はできません",
     "positionEditor.promotionError": "{piece}は成れません。",
     "positionEditor.removeKingError": "玉は削除できません。",
     "positionEditor.resetError": "平手初期化に失敗しました: {error}",
@@ -752,6 +756,5 @@
     "pieceBox.moveStatus": "動かす先を押す",
     "pieceBox.promoteButton": "成る",
     "pieceBox.unpromoteButton": "成りを戻す",
-    "pieceBox.returnButton": "駒箱へ",
-    "pieceBox.kinglessNote": "{side}の玉がないので対局はできません"
+    "pieceBox.returnButton": "駒箱へ"
 }

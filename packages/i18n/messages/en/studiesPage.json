@@ -10,8 +10,6 @@
     "fromGame.tabsLabel": "Record type",
     "fromGame.preparingMessage": "Preparing study note...",
     "fromGame.loadListError": "Failed to load game records",
-    "fromGame.loginHeading": "Sign in to use your online games too",
-    "fromGame.loginDescription": "Select a saved online game to review it directly in a study note.",
     "fromGame.retryLoadListMessage": "Could not load the game record list. Please try again later.",
     "fromGame.emptyMessage": "No saved games yet.",
     "fromGame.openRecordButton": "Open {players} in study note",

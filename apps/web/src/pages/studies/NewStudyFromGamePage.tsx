@@ -255,12 +255,7 @@ function SavedGamesPicker({
                     })}
                 </ListRows>
             </section>
-            <section aria-labelledby="account-picker-heading" className="flex flex-col gap-2">
-                <h2 id="account-picker-heading" className={SECTION_TITLE_CLASS}>
-                    {t("games.local.accountHeading")}
-                </h2>
-                <OwnGamesPicker onSelectGame={onSelectAccount} subdued />
-            </section>
+            <OwnGamesPicker onSelectGame={onSelectAccount} belowLocalGames />
         </div>
     );
 }
@@ -268,10 +263,11 @@ function SavedGamesPicker({
 /** アカウントに保存した対局の一覧。押すと、その対局を研究ノートで開く。 */
 function OwnGamesPicker({
     onSelectGame,
-    subdued = false,
+    belowLocalGames = false,
 }: {
     onSelectGame: (gameId: string) => void;
-    subdued?: boolean;
+    /** 端末の対局の下に並べる（見出しを付け、ログインの案内は控えめにする） */
+    belowLocalGames?: boolean;
 }): ReactElement {
     const [state, setState] = useState<OwnGamesState>({ status: "loading" });
     const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -330,68 +326,65 @@ function OwnGamesPicker({
         );
     }
     if (state.status === "needsAuth") {
-        return (
-            <AuthRequiredCard
-                title={t("studiesPage.fromGame.loginHeading")}
-                detail={t("studiesPage.fromGame.loginDescription")}
-                nextPath="/studies/new?from=games"
-                subdued={subdued}
-            />
-        );
+        return <AuthRequiredCard nextPath="/studies/new?from=games" subdued={belowLocalGames} />;
     }
-    if (state.status === "error") {
-        return (
+    const content =
+        state.status === "error" ? (
             <p role="alert" className="text-sm text-destructive">
                 {t("studiesPage.fromGame.retryLoadListMessage")}
             </p>
-        );
-    }
-    if (state.games.length === 0) {
-        return (
+        ) : state.games.length === 0 ? (
             <p className="text-sm text-wafuu-sumi-light">
                 {t("studiesPage.fromGame.emptyMessage")}
             </p>
-        );
-    }
-    return (
-        <div className="flex flex-col gap-4">
-            <ListRows>
-                {state.games.map((game) => (
-                    <ListRow key={game.id}>
+        ) : (
+            <div className="flex flex-col gap-4">
+                <ListRows>
+                    {state.games.map((game) => (
+                        <ListRow key={game.id}>
+                            <button
+                                type="button"
+                                onClick={() => onSelectGame(game.id)}
+                                aria-label={t("studiesPage.fromGame.openRecordButton", {
+                                    players: game.participants
+                                        .map((participant) => participant.displayNameSnapshot)
+                                        .join(t("studiesPage.fromGame.versusSeparator")),
+                                })}
+                                className={listRowTargetClassName}
+                            >
+                                <GameRecordSummaryContent game={game} />
+                            </button>
+                        </ListRow>
+                    ))}
+                </ListRows>
+                {state.nextCursor && (
+                    <div className="flex flex-col items-center gap-2">
+                        {loadMoreFailed && (
+                            <p role="alert" className="text-sm text-destructive">
+                                {t("studiesPage.fromGame.loadMoreError")}
+                            </p>
+                        )}
                         <button
                             type="button"
-                            onClick={() => onSelectGame(game.id)}
-                            aria-label={t("studiesPage.fromGame.openRecordButton", {
-                                players: game.participants
-                                    .map((participant) => participant.displayNameSnapshot)
-                                    .join(t("studiesPage.fromGame.versusSeparator")),
-                            })}
-                            className={listRowTargetClassName}
+                            onClick={() => void loadMore()}
+                            disabled={isLoadingMore}
+                            className="rounded-md border border-input px-6 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
                         >
-                            <GameRecordSummaryContent game={game} />
+                            {isLoadingMore
+                                ? t("common.loadingEllipsisMessage")
+                                : t("common.loadMoreButton")}
                         </button>
-                    </ListRow>
-                ))}
-            </ListRows>
-            {state.nextCursor && (
-                <div className="flex flex-col items-center gap-2">
-                    {loadMoreFailed && (
-                        <p role="alert" className="text-sm text-destructive">
-                            {t("studiesPage.fromGame.loadMoreError")}
-                        </p>
-                    )}
-                    <button
-                        type="button"
-                        onClick={() => void loadMore()}
-                        disabled={isLoadingMore}
-                        className="rounded-md border border-input px-6 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
-                    >
-                        {isLoadingMore
-                            ? t("common.loadingEllipsisMessage")
-                            : t("common.loadMoreButton")}
-                    </button>
-                </div>
-            )}
-        </div>
+                    </div>
+                )}
+            </div>
+        );
+    if (!belowLocalGames) return content;
+    return (
+        <section aria-labelledby="account-picker-heading" className="flex flex-col gap-2">
+            <h2 id="account-picker-heading" className={SECTION_TITLE_CLASS}>
+                {t("games.local.accountHeading")}
+            </h2>
+            {content}
+        </section>
     );
 }

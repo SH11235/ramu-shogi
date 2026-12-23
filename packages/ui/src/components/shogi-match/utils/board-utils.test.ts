@@ -7,7 +7,7 @@ import {
     consumeFromHand,
     countPieces,
     countTotalPieces,
-    missingKingReason,
+    matchStartProblem,
     validateEditedPosition,
 } from "./boardUtils";
 
@@ -235,10 +235,39 @@ describe("validateEditedPosition", () => {
         position.board["5a"] = null;
 
         expect(validateEditedPosition(position)).toBeNull();
-        expect(missingKingReason(position)).toBe("後手の玉が無い局面では対局できません。");
+        expect(matchStartProblem(position)).toEqual({
+            text: "後手の玉がないので対局はできません",
+            studyable: true,
+        });
         position.board["5i"] = null;
-        expect(missingKingReason(position)).toBe("先手・後手の玉が無い局面では対局できません。");
-        expect(missingKingReason(createInitialPositionState())).toBeNull();
+        expect(matchStartProblem(position)).toEqual({
+            text: "玉がないので、対局も研究もできません",
+            studyable: false,
+        });
+        expect(matchStartProblem(createInitialPositionState())).toBeNull();
+    });
+
+    it.each([
+        ["sente", "5e", "P", "先手が二歩なので対局はできません", true],
+        ["gote", "5e", "P", "後手が二歩なので対局はできません", true],
+        ["sente", "5b", "N", "先手に動けない駒があるので対局はできません", true],
+        ["gote", "5h", "N", "後手に動けない駒があるので対局はできません", true],
+        ["sente", "9a", "L", "先手に動けない駒があるので対局はできません", true],
+        ["sente", "5b", "G", "手番でない側の玉に王手がかかっています", false],
+    ] as const)(
+        "%s の %s %s がある局面では対局できない",
+        (owner, square, type, text, studyable) => {
+            const position = createInitialPositionState();
+            position.board[square] = { owner, type };
+            expect(matchStartProblem(position)).toEqual({ text, studyable });
+        },
+    );
+
+    it("と金・成桂は、二歩にも動けない駒にも数えない", () => {
+        const position = createInitialPositionState();
+        position.board["5e"] = { owner: "sente", type: "P", promoted: true };
+        position.board["9a"] = { owner: "sente", type: "N", promoted: true };
+        expect(matchStartProblem(position)).toBeNull();
     });
 
     it("玉が持ち駒にある局面は成り立たない", () => {

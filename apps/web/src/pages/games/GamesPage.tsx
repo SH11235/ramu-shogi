@@ -52,14 +52,7 @@ export default function GamesPage(): ReactElement {
                     </div>
                 )}
 
-                {needsAuth && (
-                    <AuthRequiredCard
-                        title={t("games.list.loginHeading")}
-                        detail={t("games.list.loginDescription")}
-                        nextPath="/games"
-                        subdued={hasLocalGames}
-                    />
-                )}
+                {needsAuth && <AuthRequiredCard nextPath="/games" subdued={hasLocalGames} />}
 
                 {accountFailed && (
                     <p role="alert" className="text-sm text-destructive">

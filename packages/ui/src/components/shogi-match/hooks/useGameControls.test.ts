@@ -186,6 +186,21 @@ describe("starting a match", () => {
     it.each([
         ["a new match", false],
         ["a paused match", true],
+    ])("refuses %s from a position with doubled pawns", async (_, isPaused) => {
+        const c = renderControls({ isPaused });
+        c.props.position.board["5e"] = { owner: "sente", type: "P" };
+        const started = await c.start();
+        await started();
+        expect(c.props.setMessage).toHaveBeenCalledWith(
+            expect.objectContaining({ text: "先手が二歩なので対局はできません" }),
+        );
+        expect(c.props.ensureMatchNnue).not.toHaveBeenCalled();
+        expect(c.setIsMatchRunning).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["a new match", false],
+        ["a paused match", true],
     ])("starts the clock of %s only after a hidden tab comes back", async (_, isPaused) => {
         const c = renderControls({ isPaused });
         setVisibility("hidden");

@@ -246,12 +246,24 @@ describe("玉の無い局面", () => {
         expect(openStudy).toHaveBeenCalledOnce();
     });
 
-    it("玉が 1 枚も無ければ、研究ノートにもできない", () => {
+    it("二歩の局面では、対局の代わりに研究ノートへ渡す", () => {
+        render(<Editor canOpenStudy />);
+        openBox();
+        press("双玉");
+        press("先手の歩、残り18枚");
+        press("5e");
+        press("5d");
+        openStudy.mockClear();
+        press(/研究ノートで調べる.*先手が二歩なので対局はできません/);
+        expect(openStudy).toHaveBeenCalledOnce();
+    });
+
+    it("玉が 1 枚も無ければ、決める操作を止めて、研究もできないと示す", () => {
         render(<Editor canOpenStudy />);
         openBox();
         press("全部の駒を駒箱へ");
         const primary = screen.getByRole<HTMLButtonElement>("button", {
-            name: /研究ノートで調べる/,
+            name: /この局面に決める.*対局も研究もできません/,
         });
         expect(primary.disabled).toBe(true);
     });

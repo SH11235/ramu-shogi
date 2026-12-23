@@ -1978,7 +1978,6 @@ export interface MessageArgs {
     "match.pcKifu.recordTab": undefined;
     "match.pieceBox.arrangementLabel": undefined;
     "match.pieceBox.emptyOption": undefined;
-    "match.pieceBox.kinglessNote": { "side": string | number };
     "match.pieceBox.moveStatus": undefined;
     "match.pieceBox.ownerLabel": undefined;
     "match.pieceBox.pieceLabel": { "count": number; "piece": string | number; "side": string | number };
@@ -2062,16 +2061,20 @@ export interface MessageArgs {
     "match.playerIcon.goteAiAlt": undefined;
     "match.playerIcon.senteAiAlt": undefined;
     "match.positionEditor.applyPositionError": undefined;
+    "match.positionEditor.doublePawnError": { "side": string | number };
     "match.positionEditor.dropError": undefined;
+    "match.positionEditor.inactiveKingInCheckError": undefined;
     "match.positionEditor.kingCountError": undefined;
     "match.positionEditor.kingInHandError": undefined;
     "match.positionEditor.kingMissingError": { "side": string | number };
+    "match.positionEditor.noKingsError": undefined;
     "match.positionEditor.promotionError": { "piece": string | number };
     "match.positionEditor.removeKingError": undefined;
     "match.positionEditor.resetError": { "error": string | number };
     "match.positionEditor.resetSuccess": undefined;
     "match.positionEditor.rolledBackError": { "error": string | number };
     "match.positionEditor.sidePieceLimitError": { "count": number; "piece": string | number; "side": string | number };
+    "match.positionEditor.stuckPieceError": { "side": string | number };
     "match.positionEditor.totalPieceLimitError": { "count": number; "piece": string | number };
     "match.positionSnapshot.currentPositionLabel": undefined;
     "match.pvPreview.afterMoveTitle": { "ply": number };
@@ -2793,8 +2796,6 @@ export interface MessageArgs {
     "studiesPage.fromGame.loadListError": undefined;
     "studiesPage.fromGame.loadMoreError": undefined;
     "studiesPage.fromGame.loadRecordError": undefined;
-    "studiesPage.fromGame.loginDescription": undefined;
-    "studiesPage.fromGame.loginHeading": undefined;
     "studiesPage.fromGame.openRecordButton": { "players": string | number };
     "studiesPage.fromGame.preparingMessage": undefined;
     "studiesPage.fromGame.retryLoadListMessage": undefined;

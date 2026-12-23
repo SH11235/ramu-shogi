@@ -45,9 +45,8 @@ vi.mock("../../hooks/useAuthSession", () => ({
 vi.mock("../../components/HeaderNav", () => ({ HeaderNav: () => null }));
 vi.mock("../../components/PageHeader", () => ({ PageHeader: () => null }));
 vi.mock("../../components/AuthRequiredCard", () => ({
-    AuthRequiredCard: ({ title, nextPath }: { title: string; nextPath: string }) => (
+    AuthRequiredCard: ({ nextPath }: { nextPath: string }) => (
         <section aria-label="ログインが必要">
-            <p>{title}</p>
             <p>{nextPath}</p>
         </section>
     ),

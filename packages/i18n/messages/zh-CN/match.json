@@ -523,7 +523,11 @@
     "positionEditor.dropError": "拖放失败",
     "positionEditor.kingCountError": "双方最多各放置1枚玉将。",
     "positionEditor.kingInHandError": "玉将不能作为持驹。",
-    "positionEditor.kingMissingError": "{side}缺少玉将的局面无法对局。",
+    "positionEditor.kingMissingError": "{side}没有玉将，无法对局",
+    "positionEditor.noKingsError": "没有玉将，无法对局或研究",
+    "positionEditor.inactiveKingInCheckError": "非行棋方的玉将正被将军",
+    "positionEditor.doublePawnError": "{side}二步，无法对局",
+    "positionEditor.stuckPieceError": "{side}有无法移动的棋子，无法对局",
     "positionEditor.promotionError": "{piece}无法升变。",
     "positionEditor.removeKingError": "无法删除玉将。",
     "positionEditor.resetError": "重置为初始局面失败: {error}",
@@ -752,6 +756,5 @@
     "pieceBox.moveStatus": "点击目标格子",
     "pieceBox.promoteButton": "升变",
     "pieceBox.unpromoteButton": "取消升变",
-    "pieceBox.returnButton": "放回棋盒",
-    "pieceBox.kinglessNote": "{side}没有玉将，无法对局"
+    "pieceBox.returnButton": "放回棋盒"
 }

@@ -523,7 +523,11 @@
     "positionEditor.dropError": "拖放失敗",
     "positionEditor.kingCountError": "雙方最多各可放置 1 枚玉將。",
     "positionEditor.kingInHandError": "玉將無法作為持駒。",
-    "positionEditor.kingMissingError": "缺少{side}玉將的局面無法對局。",
+    "positionEditor.kingMissingError": "{side}沒有玉將，無法對局",
+    "positionEditor.noKingsError": "沒有玉將，無法對局或研究",
+    "positionEditor.inactiveKingInCheckError": "非行棋方的玉將正被將軍",
+    "positionEditor.doublePawnError": "{side}二步，無法對局",
+    "positionEditor.stuckPieceError": "{side}有無法移動的棋子，無法對局",
     "positionEditor.promotionError": "{piece}無法升變。",
     "positionEditor.removeKingError": "無法刪除玉將。",
     "positionEditor.resetError": "重設為初始局面失敗：{error}",
@@ -752,6 +756,5 @@
     "pieceBox.moveStatus": "點擊目標格子",
     "pieceBox.promoteButton": "升變",
     "pieceBox.unpromoteButton": "取消升變",
-    "pieceBox.returnButton": "放回棋盒",
-    "pieceBox.kinglessNote": "{side}沒有玉將，無法對局"
+    "pieceBox.returnButton": "放回棋盒"
 }

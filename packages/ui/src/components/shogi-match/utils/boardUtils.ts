@@ -1,4 +1,10 @@
-import type { Hands, PieceType, Player, PositionState } from "@shogi/app-core";
+import {
+    type Hands,
+    isKingInCheck,
+    type PieceType,
+    type Player,
+    type PositionState,
+} from "@shogi/app-core";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import { PIECE_CAP, PIECE_LABELS } from "./constants";
 
@@ -142,7 +148,7 @@ export function pieceCapMessage(pieceType: PieceType): string {
  * ここを通らない局面は SFEN に変換できないので、盤へ反映する前に弾く。
  *
  * - 玉は先手・後手それぞれ盤上に 1 枚まで（持ち駒にはできない）。詰将棋の攻め方のように、
- *   玉の無い側があってもよい（取り込んだ局面。対局は始められない。`missingKingReason` を参照）
+ *   玉の無い側があってもよい（取り込んだ局面。対局は始められない。`matchStartProblem` を参照）
  * - それ以外の駒は、先手・後手の盤上と持ち駒を合わせて一組の枚数まで
  *
  * @returns 成り立つなら null、成り立たないなら理由のメッセージ
@@ -180,12 +186,60 @@ export function sidesWithoutKing(position: PositionState): Player[] {
     return (["sente", "gote"] as Player[]).filter((owner) => kings[owner] === 0);
 }
 
+/** 対局を始められない開始局面の理由と、その局面を研究ノートなら調べられるか。 */
+export interface MatchStartProblem {
+    text: string;
+    studyable: boolean;
+}
+
+/** 歩が 2 枚以上ある筋を持つ側か（と金は数えない）。 */
+function hasDoublePawn(position: PositionState, owner: Player): boolean {
+    const files = new Set<string>();
+    return Object.entries(position.board).some(([square, piece]) => {
+        if (piece?.type !== "P" || piece.promoted || piece.owner !== owner) return false;
+        if (files.has(square[0])) return true;
+        files.add(square[0]);
+        return false;
+    });
+}
+
+/** 二度と動けない駒（1 段目の歩・香、1〜2 段目の桂。後手は逆の端）を持つ側か。 */
+function hasStuckPiece(position: PositionState, owner: Player): boolean {
+    const [last, second] = owner === "sente" ? ["a", "b"] : ["i", "h"];
+    return Object.entries(position.board).some(([square, piece]) => {
+        if (!piece || piece.promoted || piece.owner !== owner) return false;
+        const rank = square[1];
+        if (piece.type === "N") return rank === last || rank === second;
+        return (piece.type === "P" || piece.type === "L") && rank === last;
+    });
+}
+
 /**
- * 対局を始められない、玉の無い側がある局面なら、その理由（無ければ null）。
+ * 対局を始められない局面なら、その理由（無ければ null）。研究ノートで調べられるかは、
+ * 研究ノートの開始局面の基準（`studyStartPositionError`）に合わせる。
  */
-export function missingKingReason(position: PositionState): string | null {
+export function matchStartProblem(position: PositionState): MatchStartProblem | null {
     const missing = sidesWithoutKing(position);
-    if (missing.length === 0) return null;
-    const who = missing.map((owner) => t(OWNER_LABELS[owner])).join("・");
-    return t("match.positionEditor.kingMissingError", { side: who });
+    if (missing.length === 2) {
+        return { text: t("match.positionEditor.noKingsError"), studyable: false };
+    }
+    const opponent = position.turn === "sente" ? "gote" : "sente";
+    if (isKingInCheck({ ...position, turn: opponent })) {
+        return { text: t("match.positionEditor.inactiveKingInCheckError"), studyable: false };
+    }
+    const studyable = (text: string): MatchStartProblem => ({ text, studyable: true });
+    if (missing.length === 1) {
+        const side = t(OWNER_LABELS[missing[0]]);
+        return studyable(t("match.positionEditor.kingMissingError", { side }));
+    }
+    for (const owner of ["sente", "gote"] as const) {
+        const side = t(OWNER_LABELS[owner]);
+        if (hasDoublePawn(position, owner)) {
+            return studyable(t("match.positionEditor.doublePawnError", { side }));
+        }
+        if (hasStuckPiece(position, owner)) {
+            return studyable(t("match.positionEditor.stuckPieceError", { side }));
+        }
+    }
+    return null;
 }

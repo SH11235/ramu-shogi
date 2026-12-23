@@ -29,7 +29,7 @@ it("終えた対局の画面から作った研究ノートを、その対局に�
     const { result } = renderHook(usePlaySaves);
     act(() => result.current.saves.onChange(finishedGame));
     act(() => result.current.onStudyCreated("study-a"));
-    expect(readLocalGame("game-a")?.studyId).toBe("study-a");
+    expect(readLocalGame("game-a")?.study?.id).toBe("study-a");
 });
 
 it("設定に戻った後に作った研究ノートは、前に終えた対局に付けない", () => {
@@ -38,7 +38,7 @@ it("設定に戻った後に作った研究ノートは、前に終えた対局�
     act(() => result.current.onLeaveMatch());
     act(() => result.current.onStudyCreated("study-of-another-position"));
     expect(readLocalGame("game-a")).not.toBeNull();
-    expect(readLocalGame("game-a")?.studyId).toBeUndefined();
+    expect(readLocalGame("game-a")?.study?.id).toBeUndefined();
 });
 
 it("指している間は、1 手ごとに残した対局を読み直さない", async () => {
