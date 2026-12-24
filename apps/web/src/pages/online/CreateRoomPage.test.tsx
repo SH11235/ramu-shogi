@@ -267,6 +267,7 @@ describe("CreateRoomPage", () => {
                 options.callback?.("token-1");
                 return "widget-1";
             },
+            reset: () => undefined,
             remove: () => undefined,
         };
         const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
@@ -300,7 +301,7 @@ describe("CreateRoomPage", () => {
         expect(body).not.toHaveProperty("turnstileToken");
     });
 
-    it("Turnstile で拒まれた 403 は、本文の英語ではなく再読み込みを促す", async () => {
+    it("Turnstile で拒まれた 403 は、本文の英語ではなくやり直しを促す", async () => {
         vi.stubGlobal(
             "fetch",
             vi.fn(async () =>
@@ -316,8 +317,8 @@ describe("CreateRoomPage", () => {
         });
         fireEvent.click(screen.getByRole("button", { name: "ルームを作る" }));
 
-        expect((await screen.findByRole("alert")).textContent).toMatch(
-            /アクセスの確認に失敗しました/,
+        expect((await screen.findByRole("alert")).textContent).toBe(
+            "アクセスの確認に失敗しました。もう一度お試しください",
         );
     });
 
@@ -355,6 +356,7 @@ describe("CreateRoomPage", () => {
                 rendered = true;
                 return "widget-1";
             },
+            reset: () => undefined,
             remove,
         };
         const fetchMock = vi.fn();
@@ -709,23 +711,16 @@ describe("CreateRoomPage", () => {
                 disconnect() {}
             },
         );
-        let interactive: (() => void) | undefined;
-        window.turnstile = {
-            render: (_container, options) => {
-                interactive = options["before-interactive-callback"];
-                return "widget-1";
-            },
-            remove: () => undefined,
-        };
+        const turnstile = stubWaitingTurnstile();
         vi.stubGlobal("fetch", vi.fn());
         render(<CreateRoomPage />);
         enterName();
         fireEvent.click(submitButton());
-        await waitFor(() => expect(interactive).toBeDefined());
+        await screen.findByRole("button", { name: "確認しています" });
 
-        act(() => interactive?.());
+        turnstile.ask();
 
-        expect(screen.getByRole("button", { name: "下の確認を済ませてください" })).toBeTruthy();
+        expect(screen.getByText("上の確認を済ませてください")).toBeTruthy();
         expect(screen.getByRole("status").textContent).toMatch(/確認が必要です/);
         expect(scrollIntoView).not.toHaveBeenCalled();
 
@@ -733,6 +728,111 @@ describe("CreateRoomPage", () => {
         resized?.();
 
         expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    });
+
+    it("押す前に操作を求められたら、画面を動かさずに理由を出し、済むまで押せない", async () => {
+        const scrollIntoView = vi.fn();
+        Element.prototype.scrollIntoView = scrollIntoView;
+        const turnstile = stubWaitingTurnstile();
+        render(<CreateRoomPage />);
+        enterName();
+        await act(async () => undefined);
+
+        turnstile.ask();
+
+        expect(submitButton().disabled).toBe(true);
+        expect(screen.getByRole("button", { description: "上の確認を済ませてください" })).toBe(
+            submitButton(),
+        );
+        expect(scrollIntoView).not.toHaveBeenCalled();
+
+        turnstile.pass("token-1");
+
+        expect(submitButton().disabled).toBe(false);
+        expect(screen.queryByText("上の確認を済ませてください")).toBeNull();
+    });
+
+    it("名前を保存している間に操作を求められても、確認欄へ寄せる", async () => {
+        const scrollIntoView = vi.fn();
+        Element.prototype.scrollIntoView = scrollIntoView;
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+            () => ({ height: 65 }) as DOMRect,
+        );
+        vi.mocked(syncProfileDisplayNameIfNeeded).mockReturnValueOnce(new Promise(() => undefined));
+        const turnstile = stubWaitingTurnstile();
+        render(<CreateRoomPage />);
+        enterName();
+        await act(async () => undefined);
+        fireEvent.click(submitButton());
+
+        turnstile.ask();
+
+        expect(screen.getByRole("button", { name: "確認しています" })).toBeTruthy();
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    });
+
+    it("送った後に操作を求められても案内せず、済んだ分は次の送信に使う", async () => {
+        const scrollIntoView = vi.fn();
+        Element.prototype.scrollIntoView = scrollIntoView;
+        const turnstile = stubWaitingTurnstile();
+        const responses: ((response: Response) => void)[] = [];
+        const fetchMock = vi.fn(
+            (_url: string, _init?: RequestInit) =>
+                new Promise<Response>((resolve) => {
+                    responses.push(resolve);
+                }),
+        );
+        vi.stubGlobal("fetch", fetchMock);
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.click(submitButton());
+        await screen.findByRole("button", { name: "確認しています" });
+        turnstile.fail();
+        await screen.findByRole("button", { name: "作成中..." });
+
+        turnstile.ask();
+
+        expect(screen.getByRole("button", { name: "作成中..." })).toBeTruthy();
+        expect(screen.queryByText("上の確認を済ませてください")).toBeNull();
+        expect(scrollIntoView).not.toHaveBeenCalled();
+
+        turnstile.pass("late-token");
+        responses[0]?.(Response.json({ error: "TURNSTILE_REQUIRED" }, { status: 403 }));
+        await screen.findByRole("alert");
+        fireEvent.click(submitButton());
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+        expect(
+            fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).turnstileToken),
+        ).toEqual([undefined, "late-token"]);
+    });
+
+    it("断られたら確認をやり直し、次は新しいトークンを送る", async () => {
+        vi.stubEnv("VITE_TURNSTILE_SITE_KEY", "sitekey-1");
+        let callback: ((token: string) => void) | undefined;
+        window.turnstile = {
+            render: (_container, options) => {
+                callback = options.callback;
+                callback?.("token-1");
+                return "widget-1";
+            },
+            reset: () => callback?.("token-2"),
+            remove: () => undefined,
+        };
+        const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+            Response.json({ error: "RATE_LIMITED" }, { status: 429 }),
+        );
+        vi.stubGlobal("fetch", fetchMock);
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.click(submitButton());
+        await screen.findByRole("alert");
+        fireEvent.click(submitButton());
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+        expect(
+            fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).turnstileToken),
+        ).toEqual(["token-1", "token-2"]);
     });
 
     it("フィッシャーは 0.5 分のような小数の持ち時間でも作れる", async () => {
@@ -984,23 +1084,35 @@ describe("CreateRoomPage", () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    // jsdom は fieldset の disabled を中の欄の :disabled に反映しないので、包む fieldset で確かめる
+    // inert は中の欄の属性に出ないので、包む fieldset で確かめる
     function isLocked(field: HTMLElement): boolean {
-        return field.closest("fieldset[disabled]") !== null;
+        return field.closest("fieldset[inert]") !== null;
     }
 
-    function stubWaitingTurnstile(): { pass: (token: string) => void } {
+    function stubWaitingTurnstile(): {
+        ask: () => void;
+        pass: (token: string) => void;
+        fail: () => void;
+    } {
         vi.stubEnv("VITE_TURNSTILE_SITE_KEY", "sitekey-1");
         let callback: ((token: string) => void) | undefined;
+        let interactive: (() => void) | undefined;
+        let error: ((code: string) => void) | undefined;
         window.turnstile = {
             render: (_container, options) => {
                 callback = options.callback;
-                options["before-interactive-callback"]?.();
+                interactive = options["before-interactive-callback"];
+                error = options["error-callback"];
                 return "widget-1";
             },
+            reset: () => undefined,
             remove: () => undefined,
         };
-        return { pass: (token) => act(() => callback?.(token)) };
+        return {
+            ask: () => act(() => interactive?.()),
+            pass: (token) => act(() => callback?.(token)),
+            fail: () => act(() => error?.("300010")),
+        };
     }
 
     it("確認を待つ間は設定を変えられず、断られたらまた変えられる", async () => {
@@ -1013,7 +1125,7 @@ describe("CreateRoomPage", () => {
         enterName();
         fireEvent.click(timeDetails());
         fireEvent.click(submitButton());
-        await screen.findByRole("button", { name: "下の確認を済ませてください" });
+        await screen.findByRole("button", { name: "確認しています" });
 
         const fields = [
             screen.getByRole("spinbutton", { name: "持ち時間" }),
@@ -1040,7 +1152,7 @@ describe("CreateRoomPage", () => {
         const minutes = screen.getByRole("spinbutton", { name: "持ち時間" }) as HTMLInputElement;
         fireEvent.change(minutes, { target: { value: "15" } });
         fireEvent.click(submitButton());
-        await screen.findByRole("button", { name: "下の確認を済ませてください" });
+        await screen.findByRole("button", { name: "確認しています" });
 
         expect(isLocked(screen.getByRole("radio", { name: "フィッシャー" }))).toBe(true);
         expect(isLocked(minutes)).toBe(true);
