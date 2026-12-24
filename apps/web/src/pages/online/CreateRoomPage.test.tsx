@@ -752,6 +752,25 @@ describe("CreateRoomPage", () => {
         expect(screen.queryByText("上の確認を済ませてください")).toBeNull();
     });
 
+    it("名前を保存している間に操作を求められても、確認欄へ寄せる", async () => {
+        const scrollIntoView = vi.fn();
+        Element.prototype.scrollIntoView = scrollIntoView;
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+            () => ({ height: 65 }) as DOMRect,
+        );
+        vi.mocked(syncProfileDisplayNameIfNeeded).mockReturnValueOnce(new Promise(() => undefined));
+        const turnstile = stubWaitingTurnstile();
+        render(<CreateRoomPage />);
+        enterName();
+        await act(async () => undefined);
+        fireEvent.click(submitButton());
+
+        turnstile.ask();
+
+        expect(screen.getByRole("button", { name: "確認しています" })).toBeTruthy();
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    });
+
     it("断られたら確認をやり直し、次は新しいトークンを送る", async () => {
         vi.stubEnv("VITE_TURNSTILE_SITE_KEY", "sitekey-1");
         let callback: ((token: string) => void) | undefined;

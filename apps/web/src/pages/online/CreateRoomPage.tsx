@@ -419,7 +419,7 @@ export default function CreateRoomPage(): ReactElement {
     }, []);
 
     // 押した後にチェックを求められたときだけ寄せる。押す前に寄せると、入力中の欄が画面から外れる
-    const shouldRevealCheckbox = isAwaitingToken && verificationNeeded;
+    const shouldRevealCheckbox = isCreating && verificationNeeded;
     useEffect(() => {
         const container = turnstileContainerRef.current;
         const area = submitAreaRef.current;
@@ -1086,7 +1086,7 @@ export default function CreateRoomPage(): ReactElement {
                     </div>
                 </fieldset>
 
-                <div ref={submitAreaRef} className="flex flex-col">
+                <div ref={submitAreaRef} className="flex scroll-mb-4 flex-col">
                     {/* チェックが要ると判定されたときだけ Turnstile が枠を出す。一度出たら高さを残し、
                         済ませた後や取り直しの間にボタンを動かさない */}
                     <div
@@ -1133,7 +1133,7 @@ export default function CreateRoomPage(): ReactElement {
                                         />
                                     )}
                                     {t(
-                                        isAwaitingToken
+                                        isAwaitingToken || shouldRevealCheckbox
                                             ? VERIFYING_LABEL
                                             : isCreating
                                               ? CREATING_LABEL
