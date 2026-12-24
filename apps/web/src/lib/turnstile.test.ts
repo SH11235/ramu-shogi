@@ -61,6 +61,17 @@ describe("startTurnstileCheck", () => {
         await expect(taken).resolves.toBe("token-2");
     });
 
+    it("待ちを打ち切った後に届いたトークンは、取り直さずに次で渡す", async () => {
+        const { api, check, options } = await startWithFakeApi();
+        const taken = check.take();
+        options["error-callback"]?.("110200");
+        await taken;
+        options.callback?.("late-token");
+        check.renew();
+        expect(api.reset).not.toHaveBeenCalled();
+        await expect(check.take()).resolves.toBe("late-token");
+    });
+
     it("期限切れを知らされたら、自動更新のトークンを待つ", async () => {
         const { api, check, options } = await startWithFakeApi();
         options.callback?.("token-1");

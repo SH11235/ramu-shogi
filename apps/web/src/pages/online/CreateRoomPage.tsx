@@ -23,6 +23,8 @@ import {
 import { usageClient } from "../../platform/usage";
 import { formatRoomTimeControl } from "./roomTimeControl";
 
+type SubmitPhase = "idle" | "savingName" | "verifying" | "sending";
+
 type TimeType = "byoyomi" | "fischer" | "unlimited";
 
 const TIME_TYPE_OPTIONS: { value: TimeType; label: SimpleMessageId }[] = [
@@ -363,9 +365,9 @@ export default function CreateRoomPage(): ReactElement {
     const [timeDetailsOpen, setTimeDetailsOpen] = useState(false);
     const timeDetailsId = useId();
     const [sfenInputError, setSfenInputError] = useState<string | null>(null);
-    const [isCreating, setIsCreating] = useState(false);
+    const [submitPhase, setSubmitPhase] = useState<SubmitPhase>("idle");
+    const isCreating = submitPhase !== "idle";
     const [error, setError] = useState<string | null>(null);
-    const [isAwaitingToken, setIsAwaitingToken] = useState(false);
     const [verification, setVerification] = useState<TurnstileStatus>("pending");
     const [checkboxShown, setCheckboxShown] = useState(false);
     const verificationHintId = useId();
@@ -375,7 +377,8 @@ export default function CreateRoomPage(): ReactElement {
     // 確認を待つあいだに画面を離れたら、確認を打ち切って部屋を作らない
     const submitAbortRef = useRef<AbortController | null>(null);
     const turnstileCheckRef = useRef<TurnstileCheck | null>(null);
-    const verificationNeeded = verification === "interactive";
+    // 送った後に Turnstile が自動でやり直して操作を求めても、その結果は送信に使えないので求めない
+    const verificationNeeded = verification === "interactive" && submitPhase !== "sending";
 
     function set<K extends keyof RoomFormState>(key: K, value: RoomFormState[K]): void {
         // 断られた理由は、設定を変えたあとには当てはまらないかもしれない
@@ -430,15 +433,13 @@ export default function CreateRoomPage(): ReactElement {
     async function takeTurnstileToken(): Promise<string | undefined> {
         const check = turnstileCheckRef.current;
         if (!check) return undefined;
-        setIsAwaitingToken(true);
-        const token = await check.take();
-        setIsAwaitingToken(false);
-        return token;
+        setSubmitPhase("verifying");
+        return check.take();
     }
 
     function allowRetry(): void {
         turnstileCheckRef.current?.renew();
-        setIsCreating(false);
+        setSubmitPhase("idle");
     }
 
     // "" は SFEN 直接入力の局面がまだ決まっていない印で、サーバーへ送れる開始局面ではない。
@@ -510,7 +511,7 @@ export default function CreateRoomPage(): ReactElement {
 
     async function handleSubmit(): Promise<void> {
         if (blockingReason) return;
-        setIsCreating(true);
+        setSubmitPhase("savingName");
         setError(null);
         if (!session?.authenticated) saveLocalPlayerName(trimmedName);
         const requestBody = buildCreateRoomRequest(settings);
@@ -525,22 +526,22 @@ export default function CreateRoomPage(): ReactElement {
                     ? t("common.sessionExpiredError")
                     : t("online.create.saveNameError"),
             );
-            setIsCreating(false);
+            setSubmitPhase("idle");
             return;
         }
 
         await takeTurnstileToken()
-            .then((turnstileToken) =>
-                abort.signal.aborted
-                    ? null
-                    : fetch("/api/rooms", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify(
-                              turnstileToken ? { ...requestBody, turnstileToken } : requestBody,
-                          ),
-                      }),
-            )
+            .then((turnstileToken) => {
+                if (abort.signal.aborted) return null;
+                setSubmitPhase("sending");
+                return fetch("/api/rooms", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(
+                        turnstileToken ? { ...requestBody, turnstileToken } : requestBody,
+                    ),
+                });
+            })
             .then(async (res) => {
                 if (!res) return;
                 if (!res.ok) {
@@ -1133,7 +1134,7 @@ export default function CreateRoomPage(): ReactElement {
                                         />
                                     )}
                                     {t(
-                                        isAwaitingToken || shouldRevealCheckbox
+                                        submitPhase === "verifying" || shouldRevealCheckbox
                                             ? VERIFYING_LABEL
                                             : isCreating
                                               ? CREATING_LABEL

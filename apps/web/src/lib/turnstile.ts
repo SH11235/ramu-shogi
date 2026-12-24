@@ -76,7 +76,7 @@ export type TurnstileStatus = "pending" | "interactive" | "passed" | "failed";
 export interface TurnstileCheck {
     /** トークンを 1 つ取り出す。判定中なら待ち、取れなければ undefined を返す。 */
     take(): Promise<string | undefined>;
-    /** 使ったトークンの代わりを取り直す。 */
+    /** 使ったトークンの代わりを取り直す。使っていないトークンがあれば残す。 */
     renew(): void;
     dispose(): void;
 }
@@ -171,10 +171,9 @@ export function startTurnstileCheck(
     }
 
     function renew(): void {
-        if (disposed || !supported) return;
+        if (disposed || !supported || token) return;
         // 読み込みか判定の途中なら、その結果をそのまま使う
         if (status === "pending" || status === "interactive") return;
-        token = undefined;
         setStatus("pending");
         if (!api || widgetId === undefined) {
             void start();

@@ -771,6 +771,42 @@ describe("CreateRoomPage", () => {
         expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
     });
 
+    it("送った後に操作を求められても案内せず、済んだ分は次の送信に使う", async () => {
+        const scrollIntoView = vi.fn();
+        Element.prototype.scrollIntoView = scrollIntoView;
+        const turnstile = stubWaitingTurnstile();
+        const responses: ((response: Response) => void)[] = [];
+        const fetchMock = vi.fn(
+            (_url: string, _init?: RequestInit) =>
+                new Promise<Response>((resolve) => {
+                    responses.push(resolve);
+                }),
+        );
+        vi.stubGlobal("fetch", fetchMock);
+        render(<CreateRoomPage />);
+        enterName();
+        fireEvent.click(submitButton());
+        await screen.findByRole("button", { name: "確認しています" });
+        turnstile.fail();
+        await screen.findByRole("button", { name: "作成中..." });
+
+        turnstile.ask();
+
+        expect(screen.getByRole("button", { name: "作成中..." })).toBeTruthy();
+        expect(screen.queryByText("上の確認を済ませてください")).toBeNull();
+        expect(scrollIntoView).not.toHaveBeenCalled();
+
+        turnstile.pass("late-token");
+        responses[0]?.(Response.json({ error: "TURNSTILE_REQUIRED" }, { status: 403 }));
+        await screen.findByRole("alert");
+        fireEvent.click(submitButton());
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+        expect(
+            fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).turnstileToken),
+        ).toEqual([undefined, "late-token"]);
+    });
+
     it("断られたら確認をやり直し、次は新しいトークンを送る", async () => {
         vi.stubEnv("VITE_TURNSTILE_SITE_KEY", "sitekey-1");
         let callback: ((token: string) => void) | undefined;
@@ -1053,14 +1089,20 @@ describe("CreateRoomPage", () => {
         return field.closest("fieldset[inert]") !== null;
     }
 
-    function stubWaitingTurnstile(): { ask: () => void; pass: (token: string) => void } {
+    function stubWaitingTurnstile(): {
+        ask: () => void;
+        pass: (token: string) => void;
+        fail: () => void;
+    } {
         vi.stubEnv("VITE_TURNSTILE_SITE_KEY", "sitekey-1");
         let callback: ((token: string) => void) | undefined;
         let interactive: (() => void) | undefined;
+        let error: ((code: string) => void) | undefined;
         window.turnstile = {
             render: (_container, options) => {
                 callback = options.callback;
                 interactive = options["before-interactive-callback"];
+                error = options["error-callback"];
                 return "widget-1";
             },
             reset: () => undefined,
@@ -1069,6 +1111,7 @@ describe("CreateRoomPage", () => {
         return {
             ask: () => act(() => interactive?.()),
             pass: (token) => act(() => callback?.(token)),
+            fail: () => act(() => error?.("300010")),
         };
     }
 
