@@ -126,6 +126,33 @@ describe("startTurnstileCheck", () => {
         await expect(taken).resolves.toBe("token-after-click");
     });
 
+    it("操作が済んだ後に結果が届かなければ、期限でトークンなしにする", async () => {
+        const { check, options, onStatusChange } = await startWithFakeApi();
+        const taken = check.take();
+        options["before-interactive-callback"]?.();
+        vi.advanceTimersByTime(60_000);
+        options["after-interactive-callback"]?.();
+        expect(onStatusChange).toHaveBeenLastCalledWith("pending");
+        vi.advanceTimersByTime(15_000);
+        await expect(taken).resolves.toBeUndefined();
+    });
+
+    it("判定が通った後に操作の終わりを知らされても、済んだままにする", async () => {
+        const { check, options, onStatusChange } = await startWithFakeApi();
+        options["before-interactive-callback"]?.();
+        options.callback?.("token-1");
+        options["after-interactive-callback"]?.();
+        expect(onStatusChange).toHaveBeenLastCalledWith("passed");
+        await expect(check.take()).resolves.toBe("token-1");
+    });
+
+    it("取り直しの中ですぐ届いたトークンも渡す", async () => {
+        const { api, check, options } = await startWithFakeApi();
+        options["error-callback"]?.("110200");
+        api.reset.mockImplementation(() => options.callback?.("token-1"));
+        await expect(check.take()).resolves.toBe("token-1");
+    });
+
     it("片付けたら待ちをトークンなしで終え、ウィジェットを外す", async () => {
         const { api, check, options, onStatusChange } = await startWithFakeApi();
         const taken = check.take();

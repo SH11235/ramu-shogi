@@ -16,6 +16,7 @@ interface TurnstileRenderOptions {
     "timeout-callback"?: () => void;
     "unsupported-callback"?: () => void;
     "before-interactive-callback"?: () => void;
+    "after-interactive-callback"?: () => void;
 }
 
 export interface TurnstileApi {
@@ -112,6 +113,13 @@ export function startTurnstileCheck(
         resolve?.(value);
     }
 
+    function startDeadline(): void {
+        clearTimeout(deadline);
+        if (waiter && status !== "interactive") {
+            deadline = setTimeout(fail, NON_INTERACTIVE_DEADLINE_MS);
+        }
+    }
+
     function pass(value: string): void {
         if (disposed) return;
         if (waiter) settle(value);
@@ -151,6 +159,11 @@ export function startTurnstileCheck(
                     clearTimeout(deadline);
                     setStatus("interactive");
                 },
+                "after-interactive-callback": () => {
+                    if (disposed || status !== "interactive") return;
+                    setStatus("pending");
+                    startDeadline();
+                },
             });
         } catch {
             fail();
@@ -179,13 +192,12 @@ export function startTurnstileCheck(
         const usable = token && Date.now() - token.issuedAt < TOKEN_USABLE_MS ? token : undefined;
         token = undefined;
         if (usable) return Promise.resolve(usable.value);
-        renew();
-        if (disposed || !supported || status === "failed") return Promise.resolve(undefined);
+        if (disposed || !supported) return Promise.resolve(undefined);
         return new Promise((resolve) => {
+            // reset の中で結果が届いても取りこぼさないよう、待ち受けてから取り直す
             waiter = resolve;
-            if (status !== "interactive") {
-                deadline = setTimeout(fail, NON_INTERACTIVE_DEADLINE_MS);
-            }
+            renew();
+            startDeadline();
         });
     }
 

@@ -2427,7 +2427,7 @@
     "nnuePage.account.loadError": "アカウントの AI を読み込めませんでした",
     "nnuePage.account.removeError": "アカウントから削除できませんでした",
     "nnuePage.account.saveError": "アカウントに保存できませんでした",
-    "online.create.accessCheckError": "アクセスの確認に失敗しました。ページを再読み込みしてからもう一度お試しください",
+    "online.create.accessCheckError": "アクセスの確認に失敗しました。もう一度お試しください",
     "online.create.allowPassRightsLabel": "あり",
     "online.create.byoyomiClockHint": "持ち時間を使い切ったあとは、1 手ごとに秒読みの時間内で指します",
     "online.create.byoyomiClockLabel": "秒読み",

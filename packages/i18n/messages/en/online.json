@@ -27,7 +27,7 @@
     "create.confirmationHint": "Please complete the check above",
     "create.confirmingMessage": "Checking...",
     "create.createError": "Could not create the room. Please try again later.",
-    "create.accessCheckError": "Failed to verify access. Reload the page and try again.",
+    "create.accessCheckError": "Failed to verify access. Please try again.",
     "create.settingsError": "Cannot create a room with these settings. Check main time, pass rights, and AI support settings.",
     "create.startPositionError": "Cannot create a room with this starting position. Check the SFEN board, side to move, pieces in hand, and move count.",
     "create.saveNameError": "Could not save your name. Please check it and try again.",

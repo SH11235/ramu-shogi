@@ -337,9 +337,10 @@ function describeCreateRoomError(res: Response, settings: RoomFormState): string
     return t("online.create.createError");
 }
 
-// 確認欄はチェックボックスが描かれるまで高さが 0 のままなので、高さが付いてから寄せる
-function scrollIntoViewOnceSized(element: HTMLElement): () => void {
-    const scroll = () => element.scrollIntoView?.({ block: "nearest" });
+// 確認欄はチェックボックスが描かれるまで高さが 0 のままなので、高さが付いてから、
+// ボタンと理由の文も見えるようにまとめて寄せる
+function scrollIntoViewOnceSized(element: HTMLElement, area: HTMLElement): () => void {
+    const scroll = () => area.scrollIntoView?.({ block: "nearest" });
     if (element.getBoundingClientRect().height > 0 || typeof ResizeObserver === "undefined") {
         scroll();
         return () => {};
@@ -370,6 +371,7 @@ export default function CreateRoomPage(): ReactElement {
     const verificationHintId = useId();
     const didAutofillNameRef = useRef(false);
     const turnstileContainerRef = useRef<HTMLDivElement>(null);
+    const submitAreaRef = useRef<HTMLDivElement>(null);
     // 確認を待つあいだに画面を離れたら、確認を打ち切って部屋を作らない
     const submitAbortRef = useRef<AbortController | null>(null);
     const turnstileCheckRef = useRef<TurnstileCheck | null>(null);
@@ -420,8 +422,9 @@ export default function CreateRoomPage(): ReactElement {
     const shouldRevealCheckbox = isAwaitingToken && verificationNeeded;
     useEffect(() => {
         const container = turnstileContainerRef.current;
-        if (!shouldRevealCheckbox || !container) return;
-        return scrollIntoViewOnceSized(container);
+        const area = submitAreaRef.current;
+        if (!shouldRevealCheckbox || !container || !area) return;
+        return scrollIntoViewOnceSized(container, area);
     }, [shouldRevealCheckbox]);
 
     async function takeTurnstileToken(): Promise<string | undefined> {
@@ -497,6 +500,13 @@ export default function CreateRoomPage(): ReactElement {
 
     // 押せない理由が出ているあいだは、前に断られた理由より今直すべきことを出す
     const shownError = blockingReason ? null : error;
+
+    // 断られた文と、続けて出る確認の案内が、画面の下端で切れないよう寄せる
+    const refusalNoticeCount = shownError ? (verificationNeeded ? 2 : 1) : 0;
+    useEffect(() => {
+        if (refusalNoticeCount === 0) return;
+        submitAreaRef.current?.scrollIntoView?.({ block: "nearest" });
+    }, [refusalNoticeCount]);
 
     async function handleSubmit(): Promise<void> {
         if (blockingReason) return;
@@ -1076,14 +1086,14 @@ export default function CreateRoomPage(): ReactElement {
                     </div>
                 </fieldset>
 
-                <div className="flex flex-col">
+                <div ref={submitAreaRef} className="flex flex-col">
                     {/* チェックが要ると判定されたときだけ Turnstile が枠を出す。一度出たら高さを残し、
                         済ませた後や取り直しの間にボタンを動かさない */}
                     <div
                         ref={turnstileContainerRef}
                         className={checkboxShown ? "mb-2 min-h-[65px]" : undefined}
                     />
-                    <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-3">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-3">
                         <button
                             type="button"
                             onClick={() => void handleSubmit()}
@@ -1139,7 +1149,7 @@ export default function CreateRoomPage(): ReactElement {
                                 role={shownError ? "alert" : undefined}
                                 aria-live={shownError ? undefined : "polite"}
                                 className={cn(
-                                    "min-h-4",
+                                    "min-h-4 text-balance [word-break:auto-phrase]",
                                     shownError ? "text-sm text-destructive" : hintClass,
                                     !shownError &&
                                         !blockingReason &&
@@ -1149,7 +1159,10 @@ export default function CreateRoomPage(): ReactElement {
                                 {shownError ?? blockingReason}
                             </p>
                             {verificationNeeded && !blockingReason && (
-                                <p id={verificationHintId} className={hintClass}>
+                                <p
+                                    id={verificationHintId}
+                                    className={cn(hintClass, shownError && "mt-1")}
+                                >
                                     {t("online.create.confirmationHint")}
                                 </p>
                             )}

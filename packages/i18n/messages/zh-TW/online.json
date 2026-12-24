@@ -27,7 +27,7 @@
     "create.confirmationHint": "請先完成上方的確認項目",
     "create.confirmingMessage": "正在確認...",
     "create.createError": "無法建立房間。請稍後再試一次",
-    "create.accessCheckError": "存取權限確認失敗。請重新載入頁面後再試一次",
+    "create.accessCheckError": "存取權限確認失敗。請再試一次",
     "create.settingsError": "無法以此設定建立房間。請檢查基本時間、跳過權與 AI 輔助的設定。",
     "create.startPositionError": "無法以此起始局面建立房間。請確認 SFEN 的棋子配置、行棋方、持駒與手數。",
     "create.saveNameError": "無法儲存名稱。請檢查名稱後再試一次。",

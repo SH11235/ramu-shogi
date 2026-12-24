@@ -2427,7 +2427,7 @@
     "nnuePage.account.loadError": "Could not load account AI",
     "nnuePage.account.removeError": "Could not remove from account",
     "nnuePage.account.saveError": "Could not save to account",
-    "online.create.accessCheckError": "Failed to verify access. Reload the page and try again.",
+    "online.create.accessCheckError": "Failed to verify access. Please try again.",
     "online.create.allowPassRightsLabel": "Allowed",
     "online.create.byoyomiClockHint": "After main time runs out, each move must be played within the byoyomi time.",
     "online.create.byoyomiClockLabel": "Byoyomi",

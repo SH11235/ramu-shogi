@@ -2427,7 +2427,7 @@
     "nnuePage.account.loadError": "无法加载账号中的 AI",
     "nnuePage.account.removeError": "无法从账号中删除",
     "nnuePage.account.saveError": "无法保存到账号",
-    "online.create.accessCheckError": "验证访问权限失败。请重新加载页面后再试",
+    "online.create.accessCheckError": "验证访问权限失败。请重试",
     "online.create.allowPassRightsLabel": "有",
     "online.create.byoyomiClockHint": "基本用时用完后，每一步需在读秒时间内走棋",
     "online.create.byoyomiClockLabel": "读秒",

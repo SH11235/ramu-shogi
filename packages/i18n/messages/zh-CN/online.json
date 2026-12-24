@@ -27,7 +27,7 @@
     "create.confirmationHint": "请先完成上方的确认",
     "create.confirmingMessage": "正在确认...",
     "create.createError": "无法创建房间。请稍后重试",
-    "create.accessCheckError": "验证访问权限失败。请重新加载页面后再试",
+    "create.accessCheckError": "验证访问权限失败。请重试",
     "create.settingsError": "当前设置无法创建房间。请检查基本用时、跳过权和 AI 辅助的设置",
     "create.startPositionError": "当前起始局面无法创建房间。请检查 SFEN 中的棋子配置、行棋方、持驹和手数",
     "create.saveNameError": "无法保存名称。请检查名称后重试",

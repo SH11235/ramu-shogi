@@ -2427,7 +2427,7 @@
     "nnuePage.account.loadError": "無法載入帳號中的 AI",
     "nnuePage.account.removeError": "無法從帳號刪除",
     "nnuePage.account.saveError": "無法儲存至帳號",
-    "online.create.accessCheckError": "存取權限確認失敗。請重新載入頁面後再試一次",
+    "online.create.accessCheckError": "存取權限確認失敗。請再試一次",
     "online.create.allowPassRightsLabel": "有",
     "online.create.byoyomiClockHint": "基本時間用完後，每一手須在讀秒時間內下棋",
     "online.create.byoyomiClockLabel": "讀秒",

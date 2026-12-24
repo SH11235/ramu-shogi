@@ -301,7 +301,7 @@ describe("CreateRoomPage", () => {
         expect(body).not.toHaveProperty("turnstileToken");
     });
 
-    it("Turnstile で拒まれた 403 は、本文の英語ではなく再読み込みを促す", async () => {
+    it("Turnstile で拒まれた 403 は、本文の英語ではなくやり直しを促す", async () => {
         vi.stubGlobal(
             "fetch",
             vi.fn(async () =>
@@ -317,8 +317,8 @@ describe("CreateRoomPage", () => {
         });
         fireEvent.click(screen.getByRole("button", { name: "ルームを作る" }));
 
-        expect((await screen.findByRole("alert")).textContent).toMatch(
-            /アクセスの確認に失敗しました/,
+        expect((await screen.findByRole("alert")).textContent).toBe(
+            "アクセスの確認に失敗しました。もう一度お試しください",
         );
     });
 
