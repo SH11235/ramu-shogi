@@ -1,5 +1,5 @@
 {
-    "policy.updatedDate": "最後更新日期：2026年12月23日",
+    "policy.updatedDate": "最後更新日期：2026年12月24日",
     "policy.introductionHeading": "1. 前言",
     "policy.introduction": "Ramu Shogi（https://ramu-shogi.sh11235.com/，以下簡稱「本服務」）是提供將棋對局與棋譜管理的網路服務。本政策說明本服務所取得的資訊及其處理方式。",
     "policy.informationHeading": "2. 取得的資訊",
@@ -29,7 +29,7 @@
     "policy.dataManagement": "帳號及儲存於伺服器的資料皆由 Cloudflare 基礎架構管理。登入狀態的有效期間為 30 天。若希望刪除帳號，請透過聯絡方式與我們聯繫。",
     "policy.googleHeading": "6. 使用 Google 服務",
     "policy.cloudflareHeading": "7. 使用 Cloudflare 與流量分析",
-    "policy.turnstile": "建立線上對局房間時，為防止自動化不當使用，本服務會使用 Cloudflare Turnstile。為進行驗證，瀏覽器資訊與 IP 位址將會傳送至 Cloudflare。",
+    "policy.turnstile": "在建立線上對局房間的頁面，為防止自動化不當使用，本服務會使用 Cloudflare Turnstile。為進行驗證，瀏覽器資訊與 IP 位址將會傳送至 Cloudflare。",
     "policy.usageIntro": "此外，為了讓本服務更加好用，我們會統計各畫面與功能的使用頻率。統計僅使用以下資訊，不包含可識別個人身分的資訊。",
     "policy.pageTypeItem": "開啟的畫面類型（例如「對局」、「棋譜」等，不包含個別棋譜或筆記的編號）",
     "policy.featureUsageItem": "所使用的功能類型（對局開始、終局、提示、分析、建立研究筆記等），以及對局對手、強度、結果、結束方式、手數與時間，還有研究筆記的建立方式（匯入棋譜、從平手開始、從對局建立等），以及詰將棋的手數、是今日題目還是往期題目、是否從走子開始、是否解開、走錯的次數與是否看過答案",

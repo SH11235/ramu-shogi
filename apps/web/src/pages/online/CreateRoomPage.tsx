@@ -14,7 +14,12 @@ import { syncProfileDisplayNameIfNeeded, useAuthSession } from "../../hooks/useA
 import { getLocalPlayerName, saveLocalPlayerName } from "../../hooks/useLocalPlayerName";
 import { rateLimitedMessage } from "../../lib/rateLimitMessage";
 import { isUnauthorizedError } from "../../lib/sessionExpiredMessage";
-import { loadTurnstile, requestTurnstileToken, turnstileSiteKey } from "../../lib/turnstile";
+import {
+    startTurnstileCheck,
+    type TurnstileCheck,
+    type TurnstileStatus,
+    turnstileSiteKey,
+} from "../../lib/turnstile";
 import { usageClient } from "../../platform/usage";
 import { formatRoomTimeControl } from "./roomTimeControl";
 
@@ -312,11 +317,11 @@ const NAME_HINT = "online.join.nameHint";
 const NAME_REQUIRED_HINT = "online.create.nameRequiredDescription";
 const CREATE_LABEL = "online.create.createButton";
 const CREATING_LABEL = "online.create.creatingMessage";
-const VERIFICATION_NEEDED_LABEL = "online.create.confirmationHint";
+const VERIFYING_LABEL = "online.create.confirmingMessage";
 const SUBMIT_BUTTON_LABELS = [
     CREATE_LABEL,
     CREATING_LABEL,
-    VERIFICATION_NEEDED_LABEL,
+    VERIFYING_LABEL,
 ] satisfies SimpleMessageId[];
 
 // サーバーの理由は英語で、利用者が直す手がかりにならないので、状態コードごとに日本語の文にする。
@@ -332,8 +337,7 @@ function describeCreateRoomError(res: Response, settings: RoomFormState): string
     return t("online.create.createError");
 }
 
-// 確認欄はボタンの後ろに出て、チェックボックスが描かれるまで高さが 0 のまま。
-// 高さが付く前に寄せると、ボタンが画面下端にあるときチェックボックスが画面の外に残る
+// 確認欄はチェックボックスが描かれるまで高さが 0 のままなので、高さが付いてから寄せる
 function scrollIntoViewOnceSized(element: HTMLElement): () => void {
     const scroll = () => element.scrollIntoView?.({ block: "nearest" });
     if (element.getBoundingClientRect().height > 0 || typeof ResizeObserver === "undefined") {
@@ -360,11 +364,16 @@ export default function CreateRoomPage(): ReactElement {
     const [sfenInputError, setSfenInputError] = useState<string | null>(null);
     const [isCreating, setIsCreating] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [verificationNeeded, setVerificationNeeded] = useState(false);
+    const [isAwaitingToken, setIsAwaitingToken] = useState(false);
+    const [verification, setVerification] = useState<TurnstileStatus>("pending");
+    const [checkboxShown, setCheckboxShown] = useState(false);
+    const verificationHintId = useId();
     const didAutofillNameRef = useRef(false);
     const turnstileContainerRef = useRef<HTMLDivElement>(null);
     // 確認を待つあいだに画面を離れたら、確認を打ち切って部屋を作らない
     const submitAbortRef = useRef<AbortController | null>(null);
+    const turnstileCheckRef = useRef<TurnstileCheck | null>(null);
+    const verificationNeeded = verification === "interactive";
 
     function set<K extends keyof RoomFormState>(key: K, value: RoomFormState[K]): void {
         // 断られた理由は、設定を変えたあとには当てはまらないかもしれない
@@ -388,30 +397,45 @@ export default function CreateRoomPage(): ReactElement {
         });
     }, [session]);
 
-    // 送信時の待ちを減らすため、画面を開いた時点で script だけ読んでおく
+    // 送信時に待たせず、チェックが要る人には押す前に見せるため、画面を開いた時点で確認を始める
     useEffect(() => {
-        if (turnstileSiteKey()) loadTurnstile().catch(() => undefined);
-        return () => submitAbortRef.current?.abort();
+        const sitekey = turnstileSiteKey();
+        const container = turnstileContainerRef.current;
+        const check =
+            sitekey && container
+                ? startTurnstileCheck(container, sitekey, (status) => {
+                      setVerification(status);
+                      if (status === "interactive") setCheckboxShown(true);
+                  })
+                : null;
+        turnstileCheckRef.current = check;
+        return () => {
+            submitAbortRef.current?.abort();
+            check?.dispose();
+            turnstileCheckRef.current = null;
+        };
     }, []);
 
-    async function fetchTurnstileToken(signal: AbortSignal): Promise<string | undefined> {
-        const sitekey = turnstileSiteKey();
-        if (!sitekey) return undefined;
-        let stopScrollWait = () => {};
-        try {
-            const api = await loadTurnstile();
-            const container = turnstileContainerRef.current;
-            if (!container || signal.aborted) return undefined;
-            return await requestTurnstileToken(api, container, sitekey, signal, () => {
-                setVerificationNeeded(true);
-                stopScrollWait = scrollIntoViewOnceSized(container);
-            });
-        } catch {
-            return undefined;
-        } finally {
-            stopScrollWait();
-            setVerificationNeeded(false);
-        }
+    // 押した後にチェックを求められたときだけ寄せる。押す前に寄せると、入力中の欄が画面から外れる
+    const shouldRevealCheckbox = isAwaitingToken && verificationNeeded;
+    useEffect(() => {
+        const container = turnstileContainerRef.current;
+        if (!shouldRevealCheckbox || !container) return;
+        return scrollIntoViewOnceSized(container);
+    }, [shouldRevealCheckbox]);
+
+    async function takeTurnstileToken(): Promise<string | undefined> {
+        const check = turnstileCheckRef.current;
+        if (!check) return undefined;
+        setIsAwaitingToken(true);
+        const token = await check.take();
+        setIsAwaitingToken(false);
+        return token;
+    }
+
+    function allowRetry(): void {
+        turnstileCheckRef.current?.renew();
+        setIsCreating(false);
     }
 
     // "" は SFEN 直接入力の局面がまだ決まっていない印で、サーバーへ送れる開始局面ではない。
@@ -495,7 +519,7 @@ export default function CreateRoomPage(): ReactElement {
             return;
         }
 
-        await fetchTurnstileToken(abort.signal)
+        await takeTurnstileToken()
             .then((turnstileToken) =>
                 abort.signal.aborted
                     ? null
@@ -511,7 +535,7 @@ export default function CreateRoomPage(): ReactElement {
                 if (!res) return;
                 if (!res.ok) {
                     setError(describeCreateRoomError(res, settings));
-                    setIsCreating(false);
+                    allowRetry();
                     return;
                 }
 
@@ -527,7 +551,7 @@ export default function CreateRoomPage(): ReactElement {
             })
             .catch(() => {
                 setError(t("online.create.networkError"));
-                setIsCreating(false);
+                allowRetry();
             });
     }
 
@@ -560,8 +584,9 @@ export default function CreateRoomPage(): ReactElement {
                 />
 
                 {/* 確認や応答を待つ間に変えた設定は送られないので、送り終えるまで設定を触れなくする。
+                    disabled だと全体が薄くなって止まったように見えるので inert にする。
                     contents にして並びは外側の縦並びのまま */}
-                <fieldset disabled={isCreating} className="contents">
+                <fieldset inert={isCreating} className="contents">
                     <div className="flex flex-col gap-2">
                         <label htmlFor="player-name" className={labelClass}>
                             {t("online.create.nameLabel")}
@@ -593,7 +618,6 @@ export default function CreateRoomPage(): ReactElement {
                         <span className={labelClass}>{t("online.create.startPositionLabel")}</span>
                         <PositionPresetSelector
                             value={settings.startSfen}
-                            disabled={isCreating}
                             onChange={(v) => set("startSfen", v)}
                             problem={startSfenProblem}
                             onInputErrorChange={(inputError) => {
@@ -1052,46 +1076,85 @@ export default function CreateRoomPage(): ReactElement {
                     </div>
                 </fieldset>
 
-                <div className="flex flex-col gap-2">
-                    <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+                <div className="flex flex-col">
+                    {/* チェックが要ると判定されたときだけ Turnstile が枠を出す。一度出たら高さを残し、
+                        済ませた後や取り直しの間にボタンを動かさない */}
+                    <div
+                        ref={turnstileContainerRef}
+                        className={checkboxShown ? "mb-2 min-h-[65px]" : undefined}
+                    />
+                    <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-3">
                         <button
                             type="button"
                             onClick={() => void handleSubmit()}
-                            disabled={isCreating || blockingReason !== null}
-                            aria-describedby={blockingReason ? blockingReasonId : undefined}
-                            className="shrink-0 rounded-md bg-primary px-3 py-3 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                            disabled={isCreating || blockingReason !== null || verificationNeeded}
+                            aria-busy={isCreating}
+                            aria-describedby={
+                                blockingReason
+                                    ? blockingReasonId
+                                    : verificationNeeded
+                                      ? verificationHintId
+                                      : undefined
+                            }
+                            className={cn(
+                                "shrink-0 rounded-md bg-primary px-3 py-3 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                                !isCreating && "disabled:opacity-50",
+                            )}
                         >
-                            {/* どの文言に替わってもボタンの高さを変えないよう、全部を見えない形で重ねて高さを取る */}
+                            {/* どの文言に替わってもボタンの大きさを変えないよう、全部を見えない形で重ねて場所を取る */}
                             <span className="grid">
                                 {SUBMIT_BUTTON_LABELS.map((label) => (
                                     <span
                                         key={label}
                                         aria-hidden="true"
-                                        className="invisible col-start-1 row-start-1"
+                                        className="invisible col-start-1 row-start-1 flex items-center justify-center gap-2"
                                     >
+                                        {label !== CREATE_LABEL && (
+                                            <span className="size-4 shrink-0" />
+                                        )}
                                         {t(label)}
                                     </span>
                                 ))}
-                                <span className="col-start-1 row-start-1">
-                                    {verificationNeeded
-                                        ? t(VERIFICATION_NEEDED_LABEL)
-                                        : isCreating
-                                          ? t(CREATING_LABEL)
-                                          : t(CREATE_LABEL)}
+                                <span className="col-start-1 row-start-1 flex items-center justify-center gap-2">
+                                    {isCreating && (
+                                        <span
+                                            aria-hidden="true"
+                                            className="size-4 shrink-0 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin"
+                                        />
+                                    )}
+                                    {t(
+                                        isAwaitingToken
+                                            ? VERIFYING_LABEL
+                                            : isCreating
+                                              ? CREATING_LABEL
+                                              : CREATE_LABEL,
+                                    )}
                                 </span>
                             </span>
                         </button>
-                        <p
-                            id={blockingReasonId}
-                            role={shownError ? "alert" : undefined}
-                            aria-live={shownError ? undefined : "polite"}
-                            className={`min-h-4 ${shownError ? "text-sm text-destructive" : hintClass} ${shownError || blockingReason ? "" : "invisible"}`}
-                        >
-                            {shownError ?? blockingReason}
-                        </p>
+                        {/* 文が何行になってもボタンを動かさないよう、ボタンの高さの中で中央に置き、あふれる分は下へ伸ばす */}
+                        <div className="sm:flex sm:min-h-11 sm:flex-col sm:justify-center">
+                            <p
+                                id={blockingReasonId}
+                                role={shownError ? "alert" : undefined}
+                                aria-live={shownError ? undefined : "polite"}
+                                className={cn(
+                                    "min-h-4",
+                                    shownError ? "text-sm text-destructive" : hintClass,
+                                    !shownError &&
+                                        !blockingReason &&
+                                        (verificationNeeded ? "sr-only" : "invisible"),
+                                )}
+                            >
+                                {shownError ?? blockingReason}
+                            </p>
+                            {verificationNeeded && !blockingReason && (
+                                <p id={verificationHintId} className={hintClass}>
+                                    {t("online.create.confirmationHint")}
+                                </p>
+                            )}
+                        </div>
                     </div>
-                    {/* 確認が必要と判定されたときだけ Turnstile がチェックボックスを出す。ボタンの後ろに置いてボタンを動かさない */}
-                    <div ref={turnstileContainerRef} />
                     <p role="status" className="sr-only">
                         {verificationNeeded ? t("online.create.confirmationError") : ""}
                     </p>

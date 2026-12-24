@@ -1,5 +1,5 @@
 {
-    "policy.updatedDate": "最后更新日期：2026年12月23日",
+    "policy.updatedDate": "最后更新日期：2026年12月24日",
     "policy.introductionHeading": "1. 引言",
     "policy.introduction": "Ramu Shogi（https://ramu-shogi.sh11235.com/，以下简称“本服务”）是一款提供将棋对局与棋谱管理功能的 Web 服务。本政策说明本服务所获取的信息及其处理方式。",
     "policy.informationHeading": "2. 获取的信息",
@@ -29,7 +29,7 @@
     "policy.dataManagement": "账号信息及保存在服务器上的数据均由 Cloudflare 基础设施管理。登录状态有效期为 30 天。如需删除账号，请通过联系方式与我们联系。",
     "policy.googleHeading": "6. Google 服务的使用",
     "policy.cloudflareHeading": "7. Cloudflare 的使用与访问分析",
-    "policy.turnstile": "创建在线对局房间时，为防止自动化滥用，本服务会使用 Cloudflare Turnstile。为进行验证，浏览器信息和 IP 地址会发送至 Cloudflare。",
+    "policy.turnstile": "在创建在线对局房间的页面，为防止自动化滥用，本服务会使用 Cloudflare Turnstile。为进行验证，浏览器信息和 IP 地址会发送至 Cloudflare。",
     "policy.usageIntro": "此外，为了让本服务更易于使用，我们会统计各页面和功能的使用情况。统计仅使用以下信息，不包含可识别个人身份的信息。",
     "policy.pageTypeItem": "所打开页面的类型（如“对局”“棋谱”等，不包含具体棋谱或笔记的编号）",
     "policy.featureUsageItem": "使用的功能类型（对局开始与结束、提示、分析、创建研究笔记等），以及对局对手、强度、结果、终局方式、手数和用时，还有研究笔记的创建方式（导入棋谱、从无让子开始、从对局创建等），以及诘将棋的手数、是今日题目还是往期题目、是否从走子开始、是否解开、走错的次数和是否看过答案",

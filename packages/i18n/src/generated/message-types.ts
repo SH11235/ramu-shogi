@@ -2439,6 +2439,7 @@ export interface MessageArgs {
     "online.create.clockRequiredHint": undefined;
     "online.create.confirmationError": undefined;
     "online.create.confirmationHint": undefined;
+    "online.create.confirmingMessage": undefined;
     "online.create.countUnit": undefined;
     "online.create.createButton": undefined;
     "online.create.createError": undefined;
