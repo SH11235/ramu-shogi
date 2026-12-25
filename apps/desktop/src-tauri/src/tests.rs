@@ -13,7 +13,73 @@ fn engine_event_matches_the_desktop_listener_contract() {
         "../../../../packages/engine-tauri/fixtures/ipc-events.json"
     ))
     .unwrap();
-    assert_eq!(super::ENGINE_EVENT, events["engine"]);
+    let foreground = &events["foreground"];
+    assert_eq!(super::FOREGROUND_EVENT, foreground["name"]);
+    assert_eq!(
+        serde_json::to_value(super::ForegroundPacket {
+            request_id: "00000000-0000-4000-8000-000000000001",
+            epoch: "7",
+            sequence: 0,
+            frame: super::ForegroundFrame::Replaced,
+        })
+        .unwrap(),
+        foreground["control"],
+    );
+    let startup = serde_json::to_value(super::ForegroundPacket {
+        request_id: "00000000-0000-4000-8000-000000000001",
+        epoch: "7",
+        sequence: 1,
+        frame: super::ForegroundFrame::Started {
+            event: super::EngineEvent::Info {
+                depth: Some(0),
+                seldepth: None,
+                nodes: Some(0),
+                nps: None,
+                time_ms: None,
+                score_cp: None,
+                score_mate: None,
+                multipv: Some(1),
+                pv: None,
+                hashfull: None,
+                curr_move: None,
+                curr_move_number: None,
+            },
+        },
+    })
+    .unwrap();
+    assert_eq!(startup["type"], foreground["startupTag"]);
+    assert_eq!(startup["event"]["type"], "info");
+    assert_eq!(startup["event"]["depth"], 0);
+    assert_eq!(
+        serde_json::to_value(super::ForegroundRejection::AfterReplacement {
+            epoch: "7".to_string(),
+            error: "could not start".into(),
+        })
+        .unwrap(),
+        foreground["rejection"],
+    );
+    assert_eq!(
+        serde_json::to_value(super::ForegroundPacket {
+            request_id: "00000000-0000-4000-8000-000000000001",
+            epoch: "7",
+            sequence: 2,
+            frame: super::ForegroundFrame::Event {
+                event: super::EngineEvent::BestMove {
+                    mv: "7g7f".into(),
+                    ponder: None
+                },
+            },
+        })
+        .unwrap(),
+        foreground["event"],
+    );
+    assert_eq!(
+        serde_json::to_value(super::ForegroundRejection::PreAdmission {
+            error: super::CommandError::coded(super::ErrorCode::CsaGameRunning, "CSA owns engine"),
+        })
+        .unwrap(),
+        foreground["denied"],
+    );
 }
 
 #[test]

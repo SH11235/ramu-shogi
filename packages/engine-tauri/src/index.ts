@@ -11,10 +11,11 @@ import type {
 } from "@shogi/engine-client";
 import { createMockEngineClient, toEngineCommandError } from "@shogi/engine-client";
 import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core";
-import type { UnlistenFn } from "@tauri-apps/api/event";
 import { listen as tauriListen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { normalizeEngineEvent } from "./engine-event";
 import { nativeEngineHash } from "./engine-hash";
+import { createForegroundBroker, createForegroundLifecycle } from "./foreground-search";
 import { createNativeAnalysis } from "./native-analysis";
 
 export {
@@ -42,11 +43,11 @@ export { createUsiEngineClient } from "./usi-engine-client";
 
 type InvokeFn = typeof tauriInvoke;
 type ListenFn = typeof tauriListen;
-type NativeEventSubscription = { ready: Promise<void>; unlisten?: UnlistenFn };
 
 export interface TauriIpc {
     invoke: InvokeFn;
     listen: ListenFn;
+    webviewLabel?: () => string;
 }
 interface LegalMovesParams {
     sfen: string;
@@ -66,16 +67,32 @@ interface TauriEngineClientOptions extends EngineInitOptions {
      */
     useMockOnError?: boolean;
     /**
-     * エンジンイベントのチャンネル名。デフォルトは `engine://event` を想定。
-     */
-    eventName?: string;
-    /**
      * コンソールにデバッグログを出すか。
      */
     debug?: boolean;
 }
 
-const DEFAULT_EVENT_NAME = "engine://event";
+const defaultForegroundBroker = createForegroundBroker(
+    tauriListen,
+    () => getCurrentWebview().label,
+);
+const injectedBrokers = new WeakMap<ListenFn, ReturnType<typeof createForegroundBroker>>();
+const hot = (import.meta as ImportMeta & { hot?: { dispose(cb: () => void): void } }).hot;
+hot?.dispose(() => defaultForegroundBroker.dispose());
+
+function foregroundBroker(overrides?: Partial<TauriIpc>) {
+    const listen = overrides?.listen;
+    if (!listen) return defaultForegroundBroker;
+    let broker = injectedBrokers.get(listen);
+    if (!broker) {
+        broker = createForegroundBroker(
+            listen,
+            overrides.webviewLabel ?? (() => getCurrentWebview().label),
+        );
+        injectedBrokers.set(listen, broker);
+    }
+    return broker;
+}
 
 export function createTauriEngineClient(options: TauriEngineClientOptions = {}): EngineClient {
     return createTauriClient(options);
@@ -95,13 +112,12 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
         defaultMaterialLevel,
         ipc: ipcOverrides,
         useMockOnError = true,
-        eventName = DEFAULT_EVENT_NAME,
         ...initDefaults
     } = options;
     const debug = options.debug ?? false;
 
     const mock = createMockEngineClient();
-    const listeners = new Set<EngineEventHandler>();
+    const listeners = new Map<EngineEventHandler, symbol>();
     const mockSubscriptions = new Map<EngineEventHandler, () => void>();
     const ipc: TauriIpc = {
         invoke: ipcOverrides?.invoke ?? tauriInvoke,
@@ -133,7 +149,6 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
     };
 
     let usingMock = false;
-    let eventSubscription: NativeEventSubscription | null = null;
     let nativeLifecycleGeneration = 0;
     let cachedThreadInfo: ThreadInfo | null = null;
 
@@ -169,13 +184,13 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
         if (debug) {
             console.info("[engine-tauri] emit", { listenerCount: listeners.size, event });
         }
-        for (const handler of listeners) {
+        for (const handler of listeners.keys()) {
             handler(event);
         }
     };
 
     const attachListenersToMock = () => {
-        for (const handler of listeners) {
+        for (const handler of listeners.keys()) {
             if (mockSubscriptions.has(handler)) continue;
             mockSubscriptions.set(handler, mock.subscribe(handler));
         }
@@ -188,69 +203,23 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
         mockSubscriptions.clear();
     };
 
-    const releaseNativeListener = (unlisten?: UnlistenFn) => {
-        try {
-            void Promise.resolve(unlisten?.()).catch(() => undefined);
-        } catch {
-            // The client no longer owns this listener even if native cleanup fails.
-        }
-    };
-
-    const clearEventSubscription = () => {
-        const current = eventSubscription;
-        eventSubscription = null;
-        releaseNativeListener(current?.unlisten);
-    };
-
+    const foreground =
+        workerId === undefined
+            ? createForegroundLifecycle(foregroundBroker(ipcOverrides))
+            : undefined;
     const invalidateNativeLifecycle = () => {
         nativeLifecycleGeneration += 1;
-        clearEventSubscription();
+        foreground?.reset();
     };
-
     const isNativeOperationCurrent = (generation: number) =>
         workerId !== undefined || generation === nativeLifecycleGeneration;
-
     const cancelledNativeSearch = () =>
         new DOMException("Native search was cancelled", "AbortError");
 
     const switchToMock = async () => {
         usingMock = true;
-        clearEventSubscription();
+        foreground?.reset();
         attachListenersToMock();
-    };
-
-    const ensureEventSubscription = async () => {
-        if (workerId !== undefined || usingMock) return;
-        if (eventSubscription) return eventSubscription.ready;
-
-        const current: NativeEventSubscription = {
-            // Share one registration before IPC starts, including if listen throws synchronously.
-            ready: Promise.resolve().then(async () => {
-                if (eventSubscription !== current) return;
-                try {
-                    if (debug) {
-                        console.info("[engine-tauri] subscribing to", eventName);
-                    }
-                    const unlisten = await ipc.listen<EngineEvent>(eventName, (evt) => {
-                        if (eventSubscription !== current) return;
-                        if (debug) {
-                            console.info("[engine-tauri] event", evt.payload);
-                        }
-                        emit(normalizeEngineEvent(evt.payload));
-                    });
-                    if (eventSubscription === current) current.unlisten = unlisten;
-                    else releaseNativeListener(unlisten);
-                } catch (error) {
-                    if (eventSubscription !== current) return;
-                    eventSubscription = null;
-                    console.error("Failed to subscribe to engine events:", error);
-                    if (useMockOnError === false) throw error;
-                    await switchToMock();
-                }
-            }),
-        };
-        eventSubscription = current;
-        return current.ready;
     };
 
     const handleIpcError = async (error: unknown) => {
@@ -296,8 +265,6 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
 
             try {
                 await invoke("init", { opts: mergedInitOpts });
-                if (!isNativeOperationCurrent(generation)) return;
-                await ensureEventSubscription();
                 if (!isNativeOperationCurrent(generation)) return;
                 const info = await fetchThreadInfo();
                 if (isNativeOperationCurrent(generation)) cachedThreadInfo = info;
@@ -364,9 +331,6 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
                         },
                     };
                 }
-                await ensureEventSubscription();
-                if (!isNativeOperationCurrent(generation)) throw cancelledNativeSearch();
-                if (usingMock) return mock.search(params);
                 const evaluator =
                     selection?.kind === "nnue"
                         ? { ...selection, fvScale }
@@ -374,7 +338,21 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
                           (defaultMaterialLevel === undefined
                               ? null
                               : { kind: "material", level: defaultMaterialLevel }));
-                await invoke("search", { params, evaluator });
+                if (!foreground) throw new Error("Missing foreground search lifecycle");
+                const subscribers = Array.from(listeners);
+                await foreground.search(
+                    (requestId) =>
+                        ipc.invoke<{ epoch: string }>("engine_search", {
+                            params,
+                            evaluator,
+                            requestId,
+                        }),
+                    (event) => {
+                        for (const [handler, token] of subscribers) {
+                            if (listeners.get(handler) === token) handler(event);
+                        }
+                    },
+                );
                 if (!isNativeOperationCurrent(generation)) throw cancelledNativeSearch();
                 return {
                     cancel: async () => {
@@ -385,6 +363,7 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
                 };
             } catch (error) {
                 if (!isNativeOperationCurrent(generation)) throw cancelledNativeSearch();
+                if (workerId === undefined) throw error;
                 await handleIpcError(error);
                 if (!isNativeOperationCurrent(generation)) throw cancelledNativeSearch();
                 return mock.search(params);
@@ -415,7 +394,7 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
             );
         },
         subscribe(handler) {
-            listeners.add(handler);
+            if (!listeners.has(handler)) listeners.set(handler, Symbol());
             if (debug) {
                 console.info("[engine-tauri] subscribe", { listenerCount: listeners.size });
             }
