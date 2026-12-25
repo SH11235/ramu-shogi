@@ -19,7 +19,9 @@
                 "pkg/**",
                 "pkg-threaded/**",
                 "pkg-dense/**",
-                "pkg-dense-threaded/**"
+                "pkg-dense-threaded/**",
+                "pkg-dense-mini/**",
+                "pkg-dense-mini-threaded/**"
             ],
             "env": [
                 "RUST_NIGHTLY_TOOLCHAIN",

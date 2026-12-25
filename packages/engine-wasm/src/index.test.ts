@@ -12,11 +12,17 @@ import { loadNnueHeader } from "./nnue/indexed-db";
 vi.mock("./nnue/indexed-db", () => ({
     loadNnueHeader: vi.fn(async () => new Uint8Array()),
 }));
-function denseHeader() {
-    const header = new Uint8Array(28);
-    header.set([0x21, 0x2f, 0xf3, 0x7a]);
-    header[8] = 16;
-    header.set(new TextEncoder().encode("Head=DenseConcat"), 12);
+function denseHeader(mini = false) {
+    const ft = mini ? 768 : 1536;
+    const threat = mini ? 256 : 512;
+    const arch = new TextEncoder().encode(
+        `Features=HalfKaHmMerged(Friend)[290025->${ft}x2],Head=DenseConcat,Threat=216720,ThreatWidth=${threat}`,
+    );
+    const header = new Uint8Array(12 + arch.length);
+    const view = new DataView(header.buffer);
+    view.setUint32(0, 0x7af32f21, true);
+    view.setUint32(8, arch.length, true);
+    header.set(arch, 12);
     return header;
 }
 
@@ -1140,6 +1146,65 @@ describe("createWasmEngineClient", () => {
             };
             return { client, workers, urls, pause, reply };
         };
+
+        it.each([1, 2])(
+            "通常・Threat 512・Threat 256 の専用 Worker を選択する (threads=%s)",
+            async (threads) => {
+                const { client, workers, urls } = await setup(threads);
+                await client.loadNnue?.("full");
+                expect(urls[1]).toContain("engine.worker.dense.");
+                if (threads > 1) expect(urls[1]).toContain("threaded");
+
+                vi.mocked(loadNnueHeader)
+                    .mockResolvedValueOnce(denseHeader(true))
+                    .mockResolvedValueOnce(denseHeader(true));
+                await client.loadNnue?.("mini");
+                expect(urls[2]).toContain("engine.worker.dense-mini.");
+                if (threads > 1) expect(urls[2]).toContain("threaded");
+                expect(workers[1].terminate).toHaveBeenCalled();
+                expect(workers[2].postMessage).toHaveBeenCalledWith(
+                    expect.objectContaining({ type: "setOption", name: "FV_SCALE", value: 14 }),
+                );
+                expect(workers[2].postMessage).toHaveBeenCalledWith(
+                    expect.objectContaining({ type: "loadPosition", moves: ["7g7f"] }),
+                );
+                await client.loadNnue?.("mini2");
+                expect(workers).toHaveLength(3);
+
+                vi.mocked(loadNnueHeader).mockResolvedValueOnce(denseHeader());
+                await client.loadNnue?.("full");
+                expect(urls[3]).toContain("engine.worker.dense.");
+                await client.loadNnue?.("normal");
+                expect(urls[4]).not.toContain("dense");
+                expect(workers).toHaveLength(5);
+                await client.dispose();
+            },
+        );
+
+        it("mini のロード失敗時には直前の Threat 512 Worker を復元する", async () => {
+            const { client, workers, urls, pause, reply } = await setup();
+            await client.loadNnue?.("full");
+            vi.mocked(loadNnueHeader).mockResolvedValueOnce(denseHeader(true));
+            pause("loadNnue");
+            const failed = expect(client.loadNnue?.("mini")).rejects.toThrow("failed");
+            await vi.waitFor(() =>
+                expect(workers[2]?.postMessage).toHaveBeenCalledWith(
+                    expect.objectContaining({ type: "loadNnue" }),
+                ),
+            );
+            pause("");
+            reply(workers[2], "failed");
+            await failed;
+            await client.search({});
+            expect(urls[3]).toContain("engine.worker.dense.");
+            expect(workers[3].postMessage).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    type: "loadNnue",
+                    source: { type: "idb", id: "full" },
+                }),
+            );
+            await client.dispose();
+        });
 
         it.each(["stop", "panic", "threaded", "single", "load", "init"])(
             "切り替え失敗後に確定済みの形式と設定で探索する (%s)",

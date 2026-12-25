@@ -32,6 +32,10 @@ dense-concat = [
     "engine",
     "rshogi-core/edition-layerstacks-dense-concat-halfka_hm_merged-1536x16x64-threat512",
 ]
+dense-concat-mini = [
+    "engine",
+    "rshogi-core/edition-layerstacks-dense-concat-halfka_hm_merged-768x16x64-threat256",
+]
 engine = ["rshogi-core/search-pass-rules", "rshogi-core/search-updates", "rshogi-core/use-lazy-evaluate"]
 wasm-threads = ["rshogi-core/wasm-threads", "wasm-bindgen-rayon"]
 

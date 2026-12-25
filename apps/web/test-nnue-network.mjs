@@ -5,8 +5,19 @@ import { resolve } from "node:path";
 import { chromium } from "@playwright/test";
 import { build } from "vite";
 
-const model = process.env.NNUE_NORMAL_FILE;
-assert(model, "NNUE_NORMAL_FILE に振り分け設定が不要な通常モデルを指定してください");
+const model = process.env.NNUE_TEST_FILE || process.env.NNUE_NORMAL_FILE;
+assert(model, "NNUE_TEST_FILE または NNUE_NORMAL_FILE にモデルを指定してください");
+const edition = process.env.NNUE_TEST_EDITION || "normal";
+assert(["normal", "dense", "dense-mini"].includes(edition), "Unknown NNUE_TEST_EDITION");
+const progress = process.env.NNUE_TEST_PROGRESS_FILE;
+const routing = progress
+    ? {
+          bucketMode: "progresskpabsq16",
+          progressBuckets: 8,
+          progressCoeffBase64: readFileSync(progress).toString("base64"),
+      }
+    : undefined;
+const pkg = edition === "normal" ? "pkg" : `pkg-${edition}`;
 const engine = resolve(import.meta.dirname, "../../packages/engine-wasm");
 const bundle = await build({
     configFile: false,
@@ -33,7 +44,12 @@ function wasmPath(pkg) {
     assert(path, pkg);
     return path;
 }
-const dense = [wasmPath("pkg-dense"), wasmPath("pkg-dense-threaded")];
+const dense = [
+    wasmPath("pkg-dense"),
+    wasmPath("pkg-dense-threaded"),
+    wasmPath("pkg-dense-mini"),
+    wasmPath("pkg-dense-mini-threaded"),
+];
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL });
 try {
     for (const threaded of [false, true]) {
@@ -63,7 +79,7 @@ try {
         try {
             await page.goto(`http://127.0.0.1:${server.address().port}/`);
             await page.evaluate(
-                async (threads) => {
+                async ({ threads, routing }) => {
                     const { createWasmEngineClient, createIndexedDBNnueStorage } = await import(
                         new URL("/client.js", location.href).href
                     );
@@ -77,7 +93,8 @@ try {
                         size: blob.size,
                         source: "user-uploaded",
                     });
-                    await client.loadNnue("normal");
+                    await client.loadNnue("normal", routing);
+                    await client.setOption("FV_SCALE", 14);
                     await client.loadPosition("startpos");
                     await new Promise((resolve, reject) => {
                         const timer = setTimeout(
@@ -95,14 +112,20 @@ try {
                     });
                     await client.dispose();
                 },
-                threaded ? 2 : 1,
+                { threads: threaded ? 2 : 1, routing },
             );
-            assert(requests.includes(wasmPath(threaded ? "pkg-threaded" : "pkg")));
+            const expected = wasmPath(threaded ? `${pkg}-threaded` : pkg);
+            assert(requests.includes(expected), `Missing expected Wasm: ${expected}`);
             assert.deepEqual(
-                requests.filter((path) => /dense/i.test(path) || dense.includes(path)),
+                requests.filter((path) => dense.includes(path) && path !== expected),
                 [],
             );
-            console.log(threaded ? "threaded" : "single", requests);
+            if (edition === "normal")
+                assert.deepEqual(
+                    requests.filter((path) => /dense/i.test(path)),
+                    [],
+                );
+            console.log(edition, threaded ? "threaded" : "single", requests);
         } finally {
             await page.close();
             server.close();

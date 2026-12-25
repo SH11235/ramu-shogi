@@ -1460,9 +1460,11 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                         throw new EngineOperationError("nnueLoadCancelled");
                 };
                 const header = inspectNnueHeader(await loadNnueHeader(nnueId));
-                const nextFactory = header.denseConcat
-                    ? (await import("./denseWorker")).createDenseWorker
-                    : defaultWorkerFactory;
+                const nextFactory = header.denseConcatMini
+                    ? (await import("./denseWorker")).createDenseMiniWorker
+                    : header.denseConcat
+                      ? (await import("./denseWorker")).createDenseWorker
+                      : defaultWorkerFactory;
                 assertCurrent();
                 const source: NnueLoadSource = { type: "idb", id: nnueId };
                 const command: Setting = { type: "loadNnue", source, layerStacks };
