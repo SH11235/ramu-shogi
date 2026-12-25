@@ -121,7 +121,10 @@ try {
                 [],
             );
             if (edition === "normal")
-                assert.deepEqual(requests.filter((path) => /dense/i.test(path)), []);
+                assert.deepEqual(
+                    requests.filter((path) => /dense/i.test(path)),
+                    [],
+                );
             console.log(edition, threaded ? "threaded" : "single", requests);
         } finally {
             await page.close();
