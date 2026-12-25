@@ -44,11 +44,33 @@ describe("NNUE の見出し", () => {
             inspectNnueHeader(
                 header("Threat=216720,Head=DenseConcat,fv_scale=14,ls_bucket=ownking:2"),
             ),
-        ).toEqual({ denseConcat: true, embeddedRouting: true, fvScale: 14 });
+        ).toEqual({
+            denseConcat: true,
+            denseConcatMini: false,
+            embeddedRouting: true,
+            fvScale: 14,
+        });
         expect(inspectNnueHeader(header("Head=SplitSkip,ls_bucket=ownking:2")).denseConcat).toBe(
             false,
         );
     });
+    it.each([
+        ["768", "256", "DenseConcat", true],
+        ["1536", "512", "DenseConcat", false],
+        ["768", "512", "DenseConcat", false],
+        ["1536", "256", "DenseConcat", false],
+        ["768", "256", "SplitSkip", false],
+    ])("FT %s / Threat %s / %s の mini 専用版を識別する", (ft, threat, head, expected) => {
+        const arch = `Features=HalfKaHmMerged(Friend)[290025->${ft}x2],Head=${head},Threat=216720,ThreatWidth=${threat},fv_scale=14,ls_bucket=ownking:2`;
+        expect(inspectNnueHeader(header(arch)).denseConcatMini).toBe(expected);
+    });
+
+    it("Threat 特徴の記述がない場合は mini 専用版を選ばない", () => {
+        const arch =
+            "Features=HalfKaHmMerged(Friend)[73305->768x2],Head=DenseConcat,ThreatWidth=256";
+        expect(inspectNnueHeader(header(arch)).denseConcatMini).toBe(false);
+    });
+
     it("不完全な見出しや本文の文字列で専用版を選ばない", () => {
         const bytes = header("Head=DenseConcat");
         expect(inspectNnueHeader(bytes.subarray(0, 10)).denseConcat).toBe(false);

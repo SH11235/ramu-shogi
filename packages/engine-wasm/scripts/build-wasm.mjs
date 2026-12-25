@@ -415,11 +415,14 @@ try {
     ensureWasmBindgen();
 
     verifyTargetStackSize(threadedTarget);
-    for (const dense of [false, true]) {
-        const dir = dense ? "pkg-dense" : "pkg";
+    for (const [dir, feature] of [
+        ["pkg", null],
+        ["pkg-dense", "dense-concat"],
+        ["pkg-dense-mini", "dense-concat-mini"],
+    ]) {
         const outDir = path.resolve(__dirname, "..", dir);
         const threadedOutDir = `${outDir}-threaded`;
-        const edition = dense ? ["--no-default-features", "--features", "dense-concat"] : [];
+        const edition = feature ? ["--no-default-features", "--features", feature] : [];
         buildWasm({
             label: dir,
             cargoArgs: edition,

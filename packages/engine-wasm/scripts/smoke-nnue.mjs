@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
-const dense = args[0] === "--dense-concat";
+const mini = args[0] === "--dense-concat-mini";
+const dense = mini || args[0] === "--dense-concat";
 if (dense) args.shift();
-const pkg = dense ? "pkg-dense" : "pkg";
+const pkg = mini ? "pkg-dense-mini" : dense ? "pkg-dense" : "pkg";
 const {
     configure_layer_stacks,
     detect_nnue_format,

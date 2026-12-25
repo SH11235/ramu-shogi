@@ -97,3 +97,16 @@ k3k3×progressN 等の複合 routing。形状を省略した非 baseline の Bul
 LayerStacks の標準 Threat（profile 0）と PSQT を読み込めます。
 通常のモデルと同じ方式・係数設定でインポートしてください。
 symdedup 等の非0 ThreatProfile は未対応です。
+
+### BOOTH RAMU DR7 5 種セット（Web）
+
+| モデル | 構成 | 追加時の設定 |
+| --- | --- | --- |
+| RAMU mini DR7 | LayerStacks 1536-15-64 | FV_SCALE 14、Q16 進行度、8、同梱 progress.bin |
+| RAMU DR7 | LayerStacks 2304-15-64 | 同上 |
+| RAMU big DR7 | LayerStacks 3072-15-64 | 同上 |
+| RAMU DR7+Threat | DenseConcat 1536-16-64、Threat 512 | nn.bin を選択するだけ |
+| RAMU mini DR7+Threat | DenseConcat 768-16-64、Threat 256 | nn.bin を選択するだけ |
+
+Threat の2種は見出しからそれぞれ専用 Wasm を選び、FV_SCALE と振り分け方式も見出しから設定します。
+専用 Wasm はそのモデルを使用するときだけ取得します。Desktop の内蔵エンジンは DenseConcat 非対応です。
