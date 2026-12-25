@@ -1461,7 +1461,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                 };
                 const header = inspectNnueHeader(await loadNnueHeader(nnueId));
                 const nextFactory = header.denseConcatMini
-                    ? (await import("./denseMiniWorker")).createDenseMiniWorker
+                    ? (await import("./denseWorker")).createDenseMiniWorker
                     : header.denseConcat
                       ? (await import("./denseWorker")).createDenseWorker
                       : defaultWorkerFactory;
