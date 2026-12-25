@@ -151,6 +151,20 @@ describe("GensfenFormView", () => {
         expect(valuesOf(fake.calls)?.out_dir).toBe("/data/gen/20261216-1343-gensfen-plain");
     });
 
+    it("前の生成の記録を読めなくても、出力先の提案なしで設定画面を開く", async () => {
+        const { fake } = setup({
+            jobs: [previousJob({})],
+            failures: { getJob: { code: "jobRecordUnreadable", message: "broken", detail: null } },
+        });
+        await settle();
+        expect(screen.getByLabelText("評価関数")).toBeTruthy();
+        fireEvent.change(screen.getByLabelText("評価関数"), { target: { value: "plain" } });
+        fireEvent.change(screen.getByLabelText("1 手の思考"), { target: { value: "5000" } });
+        await settle();
+        expect((screen.getByLabelText("出力先のフォルダ") as HTMLInputElement).value).toBe("");
+        expect(valuesOf(fake.calls)).toBeUndefined();
+    });
+
     it("生成の方法で使えない引数は「詳細」に並べず、片側ごとの指定は汎用のフォームに任せる", async () => {
         setup({ values: { ...previousValues, usi_options_black: ["Threads=2"] } });
         await settle();

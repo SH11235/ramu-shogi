@@ -41,6 +41,8 @@ export interface ToolFormRequest {
     unlocks?: boolean;
     /** `generic` は、専用の画面を持つツールでも汎用のフォーム (全部の設定) で開く。 */
     screen?: "generic";
+    /** 元のジョブの記録にある、`values` に足した保存済みのオプション (記録があるときだけ)。 */
+    savedEngineOptions?: Record<string, string[]>;
 }
 
 interface JobDetailViewProps {
@@ -274,6 +276,9 @@ export function JobDetailView({
             parentJobId: job.job_id,
             resume,
             unlocks: resume && plan?.resume.unlocks === true,
+            ...(job.request?.saved_engine_options && {
+                savedEngineOptions: job.request.saved_engine_options,
+            }),
         });
     };
 

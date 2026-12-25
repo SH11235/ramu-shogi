@@ -164,6 +164,20 @@ describe("JobDetailView の続きから・もう一度", () => {
         );
     });
 
+    it("再実行では、ジョブの記録にある足した保存済みのオプションを設定の画面へ渡す", async () => {
+        const savedEngineOptions = { usi_options: ["EvalDir=/engines/a/eval"] };
+        const { onOpenForm } = setup({
+            ...interrupted,
+            request: fakeRequest({
+                values: { games: "5", usi_options: ["EvalDir=/engines/a/eval"] },
+                saved_engine_options: savedEngineOptions,
+            }),
+        });
+        await flush();
+        fireEvent.click(screen.getByRole("button", { name: "最初からもう一度" }));
+        expect(onOpenForm).toHaveBeenCalledWith(expect.objectContaining({ savedEngineOptions }));
+    });
+
     it("同梱エンジンの設定名を省略せず、USI オプションを一つずつ全幅に並べる", async () => {
         renderJob({
             descriptions: {
