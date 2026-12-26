@@ -3,7 +3,7 @@ import type { ExportEstimate } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Spinner } from "@shogi/ui/primitives/spinner";
-import { type ReactNode, useId } from "react";
+import { Fragment, type ReactNode, useId } from "react";
 import { type ExportFailure, failureView } from "./failure";
 import type { ExportPlace, PlaceChoice } from "./places";
 import { estimatedTime } from "./time";
@@ -77,6 +77,8 @@ interface ExportPlacesProps {
     waiting: boolean;
     /** このブラウザで作れない理由。 */
     failure: ExportFailure | null;
+    /** できない理由を無くす操作。理由のすぐ下に出す。 */
+    remedy?: ReactNode;
     onSelect: (place: ExportPlace) => void;
 }
 
@@ -85,6 +87,7 @@ export function ExportPlaces({
     estimate,
     waiting,
     failure,
+    remedy,
     onSelect,
 }: ExportPlacesProps) {
     const name = useId();
@@ -99,28 +102,24 @@ export function ExportPlaces({
                 <Reason failure={failure} estimate={estimate} />
             ) : (
                 // 見込みが届いても行の高さを変えない。
-                <span className="block min-h-4">
-                    {!waiting && estimatedTime(estimate?.seconds ?? null)}
-                </span>
+                <span className="block min-h-4">{estimate && estimatedTime(estimate.seconds)}</span>
             ),
             aside: failure ? null : waiting ? (
                 <Spinner size="sm" className="text-wafuu-sumi-light" />
             ) : (
                 estimate && (
-                    <span className="shrink-0 text-right">
-                        <span className="block text-sm tabular-nums">
-                            {t("bookPage.export.needs", {
-                                size: formatFileSize(estimate.memoryBytes),
-                            })}
-                        </span>
-                        <span className="block text-xs text-wafuu-sumi-light">
-                            {t("bookPage.export.memory")}
-                        </span>
+                    <span className="shrink-0 text-xs tabular-nums text-wafuu-sumi-light">
+                        {t("bookPage.export.memory", {
+                            size: formatFileSize(estimate.memoryBytes),
+                        })}
                     </span>
                 )
             ),
         },
-        command: { title: t("bookPage.export.place.command") },
+        command: {
+            title: t("bookPage.export.place.command"),
+            note: t("bookPage.export.place.commandNote"),
+        },
         save: {
             title: t("bookPage.export.place.save"),
             note: t("bookPage.export.place.saveNote"),
@@ -133,13 +132,15 @@ export function ExportPlaces({
             </legend>
             <div className="mt-1 border-t border-border">
                 {places.map((place) => (
-                    <PlaceRow
-                        key={place}
-                        name={name}
-                        selected={place === selected}
-                        onSelect={() => onSelect(place)}
-                        {...rows[place]}
-                    />
+                    <Fragment key={place}>
+                        <PlaceRow
+                            name={name}
+                            selected={place === selected}
+                            onSelect={() => onSelect(place)}
+                            {...rows[place]}
+                        />
+                        {place === "browser" && remedy}
+                    </Fragment>
                 ))}
             </div>
         </fieldset>

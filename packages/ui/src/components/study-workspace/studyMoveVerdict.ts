@@ -5,7 +5,7 @@ import {
     type StudyHighlightKind,
     type StudyScore,
 } from "@shogi/app-core";
-import type { ShogiBoardArrow } from "../shogi-board-arrows";
+import { moveArrow, type ShogiBoardArrow } from "../shogi-board-arrows";
 import type { MoveDisplayNotation } from "../shogi-match/moveDisplayNotation";
 import type { StudyReviewItem } from "./StudyReviewList";
 import { visibleStudyPv } from "./studyPassVisibility";
@@ -13,7 +13,6 @@ import {
     type StudyPositionResult,
     studyBestCandidate,
     studyFirstMoveLabel,
-    studyMoveArrow,
     studyMoveLabel,
 } from "./studyView";
 
@@ -82,7 +81,7 @@ export function studyMoveVerdict({
                       usi,
                       pv,
                       score: parentBest.score,
-                      arrow: studyMoveArrow(usi, parent.positionAfter.turn, "review"),
+                      arrow: moveArrow(usi, parent.positionAfter.turn, "review"),
                   },
     };
 }

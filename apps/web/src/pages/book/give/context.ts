@@ -9,8 +9,8 @@ export interface PasteEditorState {
 export interface Give {
     /** 貼り付け欄。閉じていれば null。 */
     editor: PasteEditorState | null;
-    /** 貼り付け欄を、ボタンの下に重ねるか、画面の下から出すか、出さずに断るか。 */
-    surface: "popover" | "sheet" | "none";
+    /** 貼り付け欄を、ボタンの下に重ねるか、画面の下から出すか。 */
+    surface: "popover" | "sheet";
     /** クリップボードを読む。棋譜か局面が無ければ、貼り付け欄を開く。 */
     paste(): Promise<void>;
     edit(text: string): void;

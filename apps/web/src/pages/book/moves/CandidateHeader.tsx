@@ -1,5 +1,6 @@
 import { t } from "@shogi/i18n";
 import { BookCandidateHeader } from "@shogi/ui/components/book/BookCandidate";
+import { withTurnMark } from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
 import { pickBookFile } from "../open/pickFile";
@@ -10,16 +11,19 @@ import { useSlow } from "./useShownPosition";
 
 const NEAR_BEST = 30;
 
+export const candidateCounts = ({ moves }: ViewerPosition) => ({
+    count: moves.length,
+    within30: moves.filter(({ loss }) => loss !== null && loss <= NEAR_BEST).length,
+});
+
 export function CandidateHeader({ at }: { at: ViewerPosition }) {
     const { loading, layout } = useBookViewer();
     const slow = useSlow(loading);
     return (
         <div className="relative shrink-0">
             <BookCandidateHeader
-                turn={at.position.turn}
-                ply={at.ply + 1}
-                count={at.moves.length}
-                within30={at.moves.filter(({ loss }) => loss !== null && loss <= NEAR_BEST).length}
+                title={withTurnMark(at.position.turn, t("bookPage.viewer.ply", { n: at.ply + 1 }))}
+                {...candidateCounts(at)}
                 compact={layout.kind === "phone"}
                 labels={candidateLabels()}
             />
@@ -42,8 +46,7 @@ export function UnreadableBook() {
         }
         const picked = await pickBookFile();
         if (!picked) return;
-        const { file } = picked;
-        await actions.openBook({ kind: "recent", id: book.id, file }, { keepView: true });
+        await actions.openBook({ kind: "recent", id: book.id, ...picked }, { keepView: true });
     }
     return (
         <div

@@ -9,11 +9,12 @@ import { t } from "@shogi/i18n";
 import { Spinner } from "@shogi/ui/primitives/spinner";
 import { useEffect, useRef, useState } from "react";
 import { useBookViewer } from "../viewer/context";
-import { Panel } from "../viewer/Panel";
+import { Panel, PanelBody } from "../viewer/Panel";
 import {
     Alternatives,
     EditorSheet,
     Hands,
+    MissingPieces,
     PositionFooter,
     secondary,
     Turn,
@@ -88,10 +89,9 @@ function useReading(file: Blob) {
     };
 }
 
-const noMarks: number[] = [];
 function ReadingBoard({ busy }: { busy: boolean }) {
     const { current } = useBookViewer();
-    useEditorBoard(current.sfen, noMarks, null, busy, busy ? readingOverlay : null);
+    useEditorBoard({ sfen: current.sfen, busy, overlay: busy ? readingOverlay : null });
     return null;
 }
 const readingOverlay = <ReadingStatus />;
@@ -121,15 +121,16 @@ function Review({
     src: string;
     source: React.ReactNode;
 }) {
-    const { layout, book, actions } = useBookViewer();
+    const { layout, book } = useBookViewer();
     const { draft, reading, total } = scan;
     const result = usePosition(book, draft);
     const scroll = useRef<HTMLDivElement>(null);
     const rows = useRef<HTMLDivElement>(null);
-    useEditorBoard(
-        result.key,
-        draft.queue,
-        (square) => {
+    useEditorBoard({
+        sfen: result.key,
+        queue: draft.queue,
+        trouble: result.problem?.squares,
+        onSquare: (square) => {
             setDraft(inspect(draft, square));
             const container = scroll.current;
             const top = rows.current?.offsetTop ?? 0;
@@ -142,8 +143,8 @@ function Review({
                 container.scrollTop = top;
         },
         busy,
-        busy ? readingOverlay : null,
-    );
+        overlay: busy ? readingOverlay : null,
+    });
     const controls = {
         result,
         change: (changes: Partial<Settings>) =>
@@ -164,42 +165,35 @@ function Review({
         </div>
     );
     return (
-        <Panel
-            title={t("bookPage.give.image")}
-            onClose={() => actions.setPanel("moves")}
-            scroll={false}
+        <PanelBody
+            ref={scroll}
             footer={<PositionFooter result={result} from="image" busy={busy} />}
         >
-            <div
-                ref={scroll}
-                data-kifu-scroll=""
-                className={cn(
-                    "relative min-h-0 flex-1 overflow-y-auto px-2 md:px-0",
-                    layout.pageHeight === layout.h && "overscroll-y-contain",
-                )}
-            >
-                {layout.kind === "middle" && source}
-                <div ref={rows}>
-                    {!phone && review}
-                    <div className="flex items-center gap-2 py-1">
-                        {phone && source}
-                        <Turn {...controls} />
-                    </div>
-                    {phone && review}
+            {layout.kind === "middle" && source}
+            <div ref={rows}>
+                {!phone && review}
+                <div className="flex items-center gap-2 py-1">
+                    {phone && source}
+                    <Turn {...controls} />
                 </div>
-                <Alternatives {...controls} />
-                {phone ? (
-                    <div className="grid py-1">
-                        <EditorSheet label={t("bookPage.image.hands")}>
-                            <Hands {...controls} />
-                        </EditorSheet>
-                    </div>
-                ) : (
-                    <Hands {...controls} />
-                )}
-                {!busy && !result.line && <SimilarBoards board={result.board} />}
+                {phone && review}
             </div>
-        </Panel>
+            <Alternatives {...controls} />
+            {phone ? (
+                <div className="grid py-1">
+                    <EditorSheet label={t("bookPage.image.hands")}>
+                        <Hands {...controls} />
+                        <MissingPieces result={result} />
+                    </EditorSheet>
+                </div>
+            ) : (
+                <>
+                    <Hands {...controls} />
+                    <MissingPieces result={result} />
+                </>
+            )}
+            {!busy && !result.line && <SimilarBoards board={result.board} />}
+        </PanelBody>
     );
 }
 
@@ -216,6 +210,7 @@ function ImageSession({ file, src, replace }: { file: File; src: string; replace
         <SourceImage
             src={src}
             corners={corners}
+            missed={failure === "noBoard"}
             kind={kind}
             read={(next) => read({ corners: next })}
             reverse={() => {
@@ -225,64 +220,76 @@ function ImageSession({ file, src, replace }: { file: File; src: string; replace
         />
     );
     const sheet = (
-        <EditorSheet label={t("bookPage.image.overlay")} full>
+        <EditorSheet
+            label={t(
+                failure === "noBoard" ? "bookPage.image.fitCorners" : "bookPage.image.overlay",
+            )}
+            full
+        >
             {image}
         </EditorSheet>
     );
     return (
-        <div className="flex h-full min-h-0 min-w-0 gap-5 text-sm text-wafuu-sumi">
-            {split && <div className="min-w-0 max-w-[30rem] flex-1 overflow-auto">{image}</div>}
-            <div
-                className={cn(
-                    "flex min-h-0 min-w-0 flex-1 flex-col",
-                    kind === "wide" && "max-w-[16.375rem]",
-                )}
-            >
-                {scan && !failure ? (
-                    <Review
-                        busy={busy}
-                        scan={scan}
-                        setDraft={setDraft}
-                        src={src}
-                        source={phone ? sheet : image}
-                    />
-                ) : (
-                    <Panel
-                        title={t("bookPage.give.image")}
-                        onClose={() => actions.setPanel("moves")}
-                    >
-                        {kind === "middle" && image}
-                        {failure && (
-                            <div className="flex flex-col items-start gap-3 py-2">
-                                <p role="alert" className="text-destructive">
-                                    {t(`bookPage.image.${failure}`)}
-                                </p>
-                                {failure === "unavailable" ? (
-                                    <button
-                                        type="button"
-                                        className={secondary}
-                                        onClick={() => read({ corners })}
-                                    >
-                                        {t("bookPage.image.retry")}
-                                    </button>
-                                ) : (
-                                    (!image || phone) && (
+        <Panel
+            title={t("bookPage.give.image")}
+            onClose={() => actions.setPanel("moves")}
+            scroll={false}
+            className="text-wafuu-sumi"
+        >
+            <div className="flex min-h-0 min-w-0 flex-1 gap-5">
+                {split && <div className="min-w-0 max-w-[30rem] flex-1 overflow-auto">{image}</div>}
+                <div
+                    className={cn(
+                        "flex min-h-0 min-w-0 flex-1 flex-col",
+                        kind === "wide" && "max-w-[16.375rem]",
+                    )}
+                >
+                    {scan && !failure ? (
+                        <Review
+                            busy={busy}
+                            scan={scan}
+                            setDraft={setDraft}
+                            src={src}
+                            source={phone ? sheet : image}
+                        />
+                    ) : (
+                        <PanelBody>
+                            {kind === "middle" && image}
+                            {failure && (
+                                <div className="flex flex-col items-start gap-3 py-2">
+                                    <p role="alert" className="text-destructive">
+                                        {t(`bookPage.image.${failure}`)}
+                                    </p>
+                                    {failure === "unavailable" ? (
                                         <button
                                             type="button"
                                             className={secondary}
-                                            onClick={replace}
+                                            onClick={() => read({ corners })}
                                         >
-                                            {t("bookPage.image.replace")}
+                                            {t("bookPage.image.retry")}
                                         </button>
-                                    )
-                                )}
-                            </div>
-                        )}
-                    </Panel>
-                )}
-                {(!scan || failure) && <ReadingBoard busy={busy} />}
+                                    ) : (
+                                        (!image || phone) && (
+                                            <div className="flex gap-2">
+                                                {image && sheet}
+                                                <button
+                                                    type="button"
+                                                    className={cn(secondary, "min-h-11")}
+                                                    onClick={replace}
+                                                >
+                                                    {t("bookPage.image.replace")}
+                                                </button>
+                                            </div>
+                                        )
+                                    )}
+                                </div>
+                            )}
+                        </PanelBody>
+                    )}
+                    {(!scan || failure) && <ReadingBoard busy={busy} />}
+                </div>
             </div>
-        </div>
+        </Panel>
     );
 }
 

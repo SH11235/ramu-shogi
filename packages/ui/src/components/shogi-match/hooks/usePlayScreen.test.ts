@@ -1,18 +1,21 @@
 import {
+    addMove,
     createEmptyHands,
     createInitialBoard,
     createKifuTree,
+    getCurrentNode,
     type PositionState,
 } from "@shogi/app-core";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { PlayRecord } from "../../../record/playRecord";
+import { type PlayRecord, playRecordTree } from "../../../record/playRecord";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
+import type { PlaySaves } from "./usePlayRecording";
 import { usePlayScreen } from "./usePlayScreen";
 
 vi.mock("../../../record/playRecord", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../record/playRecord")>()),
-    playRecordTree: async () => ({}),
+    playRecordTree: vi.fn(async () => ({})),
 }));
 
 function deferred() {
@@ -310,6 +313,29 @@ describe("usePlayScreen の「もう一局」", () => {
     });
 });
 
+it("終局後だけ、棋譜の全部と見ている局面を定跡へ渡す", () => {
+    const onOpenInBook = vi.fn();
+    const navigation = {
+        kifMoves: [{ usiMove: "7g7f" }, { usiMove: "3c3d" }],
+        state: { currentPly: 1 },
+    } as unknown as UseKifuNavigationResult;
+    const { hook, options } = renderPlayScreen({
+        onOpenInBook,
+        navigation: { ...renderPlayScreen().options.navigation, ...navigation },
+        isMatchRunning: true,
+        playPhase: "playing",
+    });
+    expect(hook.result.current?.openInBook).toBeNull();
+    hook.rerender({ ...options, isMatchRunning: false, playPhase: "finished" });
+    act(() => hook.result.current?.openInBook?.());
+    expect(onOpenInBook).toHaveBeenCalledWith({
+        sfen: "startpos",
+        moves: ["7g7f", "3c3d"],
+        ply: 1,
+        names: [hook.result.current?.playerNames.sente, hook.result.current?.playerNames.gote],
+    });
+});
+
 describe("usePlayScreen の対局の記録", () => {
     const time = { mainMs: 0, byoyomiMs: 0, incrementMs: 0, enabled: false };
     const nnue = { presetKey: null, nnueId: null };
@@ -373,6 +399,51 @@ describe("usePlayScreen の対局の記録", () => {
         expect(new Set(onChange.mock.calls.map(([record]) => record.id))).toEqual(
             new Set(["saved-game"]),
         );
+    });
+
+    it("定跡から戻ると、終えた対局の結果の画面を、見ていた局面で出し直す", async () => {
+        const result = {
+            winner: "gote",
+            reason: { kind: "resignation", loser: "sente" },
+            totalMoves: 2,
+        } as const;
+        const game: PlayRecord = {
+            ...saved,
+            moves: [{ usi: "7g7f" }, { usi: "3c3d" }],
+            hintCount: 3,
+            result,
+        };
+        const start = renderPlayScreen().options;
+        let tree = start.navigation.tree;
+        for (const move of ["7g7f", "3c3d"]) tree = addMove(tree, move, start.position);
+        vi.mocked(playRecordTree).mockResolvedValueOnce(tree);
+        const { onChange, recorder } = recorderOf(true);
+        const onShow = vi.fn(() => game);
+        const saves = { ...recorder.saves, finished: { ply: 1, onShow } } as PlaySaves;
+        const { hook, options } = renderPlayScreen({ recorder: { ...recorder, saves } });
+        await act(async () => {});
+
+        expect(onShow).toHaveBeenCalledTimes(1);
+        const [shown] = vi.mocked(recorder.importTree).mock.lastCall ?? [];
+        expect(shown && getCurrentNode(shown).ply).toBe(1);
+        expect(recorder.applySettings).toHaveBeenCalledWith(game);
+        expect(options.setGameResult).toHaveBeenCalledWith({
+            ...result,
+            startSfen: "startpos",
+            moves: ["7g7f", "3c3d"],
+        });
+        expect(options.setShowResultDialog).not.toHaveBeenCalledWith(true);
+        expect(hook.result.current?.hintCount).toBe(3);
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it("終えた対局が残っていなければ、設定の画面のままにする", async () => {
+        const { recorder } = recorderOf(true);
+        const saves = { ...recorder.saves, finished: { ply: 1, onShow: () => null } } as PlaySaves;
+        const { hook, options } = renderPlayScreen({ recorder: { ...recorder, saves } });
+        await act(async () => {});
+        expect(options.setGameResult).not.toHaveBeenCalled();
+        expect(hook.result.current).toMatchObject({ phase: "setup", busy: false });
     });
 
     it("記録しない設定で始めた対局は、途中で設定が変わっても記録しない", async () => {

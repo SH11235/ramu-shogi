@@ -52,6 +52,7 @@ function renderDialog(result: GameResult, overrides: Partial<PlayScreenConfig> =
         rematch: vi.fn(),
         newGame: vi.fn(),
         openStudy: vi.fn(),
+        openInBook: vi.fn(),
         hintCount: 0,
         startPly: 0,
         playerNames: { sente: "あなた", gote: "簡易AI" },
@@ -227,6 +228,14 @@ describe("PlayResultDialog", () => {
         );
         expect(play.closeResultDialog).toHaveBeenCalledTimes(1);
         expect(handlePlySelect).toHaveBeenCalledWith(3);
+    });
+
+    it("closes the dialog before opening the book", () => {
+        const play = renderDialog(CHECKMATE);
+        act(() => vi.advanceTimersByTime(700));
+        fireEvent.click(screen.getByRole("button", { name: "定跡で見る" }));
+        expect(play.closeResultDialog).toHaveBeenCalledTimes(1);
+        expect(play.openInBook).toHaveBeenCalledTimes(1);
     });
 
     it("closes the dialog before starting the next game", () => {

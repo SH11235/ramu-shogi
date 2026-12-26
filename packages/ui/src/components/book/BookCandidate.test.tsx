@@ -20,15 +20,13 @@ const labels = {
 };
 const move: BookMove = { usi: "7g7f", origin: "revised", loss: 1001, value: -32000, depth: 1 };
 const props = { move, labels, position: createInitialPositionState(), onSelect: vi.fn() };
-it("見出しに手番・手数・候補数・30以内の数を出す", () => {
+it("見出しに題・候補数・差の列の名前・30以内の数を出す", () => {
     const v = render(
         <BookCandidateHeader
-            turn="gote"
-            ply={24}
+            title="☖24手目"
             count={13}
             within30={3}
             labels={{
-                ply: (n) => `${n}手目`,
                 candidates: (n) => `候補${n}`,
                 within30: (n) => `差30以内 ${n}`,
                 loss: "差",
@@ -37,7 +35,7 @@ it("見出しに手番・手数・候補数・30以内の数を出す", () => {
         />,
     );
     expect(v.getByRole("heading").textContent).toBe("☖24手目");
-    expect(v.container.textContent).toContain("差候補13差30以内 3この先");
+    expect(v.container.textContent).toBe("☖24手目候補13差差30以内 3この先");
 });
 it("届く前と後で列を保つ。別の手の返事は使わない", () => {
     const v = render(<BookCandidateRow {...props} next played />);

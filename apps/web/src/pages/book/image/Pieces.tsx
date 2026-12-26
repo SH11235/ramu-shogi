@@ -15,7 +15,7 @@ export function SideMark({ side }: { side: Player }) {
     );
 }
 export function PieceImage({ code, flip = false }: { code: string; flip?: boolean }) {
-    if (!code) return <span className="text-xs">{t("bookPage.image.empty")}</span>;
+    if (!code) return <span className="text-xs">{t("bookPage.image.erase")}</span>;
     const type = code.slice(-1).toUpperCase() as PieceType;
     const side = code === code.toUpperCase() ? "sente" : "gote";
     const promoted = code.startsWith("+");

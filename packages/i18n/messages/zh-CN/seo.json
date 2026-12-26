@@ -39,8 +39,8 @@
     "tsume.label": "诘将棋",
     "tsume.description": "每天各一题 3 手、5 手、7 手诘将棋，在浏览器棋盘上直接解题，无需登录。",
     "tsume.paragraph1": "每天出 3 手诘、5 手诘、7 手诘各一题。在棋盘上走子解题，也可以回到往期题目。",
-    "feature.book.label": "定迹",
-    "feature.book.description": "打开定迹文件，查看候选手与评估值",
-    "book.description": "在浏览器中打开将棋定迹文件（.db、.ybb），查看候选手与评估值。也可以用棋谱或图片查找局面。文件不会离开您的设备。",
-    "book.paragraph1": "打开定迹文件（.db、.ybb），沿着手顺查看候选手与评估值。也提供示例定迹。"
+    "feature.book.label": "开局库",
+    "feature.book.description": "打开开局库文件，查看候选着法与评估值",
+    "book.description": "在浏览器中打开将棋开局库文件（.db、.ybb），查看候选着法与评估值。也可以用棋谱或图片查找局面。文件不会离开您的设备。",
+    "book.paragraph1": "打开开局库文件（.db、.ybb），沿着变化查看候选着法与评估值。也提供示例开局库。"
 }

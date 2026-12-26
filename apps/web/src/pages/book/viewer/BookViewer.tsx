@@ -5,12 +5,15 @@ import { BookNotice } from "@shogi/ui/components/book/BookNotice";
 import { useState, useSyncExternalStore } from "react";
 import { HeaderNav } from "../../../components/HeaderNav";
 import { PageHeader } from "../../../components/PageHeader";
+import { losesAdditions } from "../added/entries";
+import { NotStoredNotice } from "../added/NotStoredNotice";
 import { useAnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import type { OpenFailure, OpenOptions } from "../BookPage";
 import { ExportBadge } from "../export/ExportBadge";
 import { useBookExport } from "../export/useBookExport";
 import { ViewerGive } from "../give/ViewerGive";
-import { BOOK_GAP } from "../layout";
+import type { Draft } from "../image/reading";
+import { APP_HEADER_HEIGHT, BOOK_GAP } from "../layout";
 import type { AfterOpen } from "../open/afterOpen";
 import { openFailure as describeFailure } from "../open/failure";
 import { OpenNotices } from "../open/OpenNotices";
@@ -43,11 +46,13 @@ import {
 import { useBookEntries } from "./entries";
 import { FindSheet } from "./FindSheet";
 import { HelpDialog } from "./HelpDialog";
+import { PANEL_TITLE_HEIGHT } from "./Panel";
 import { PanelArea } from "./PanelArea";
 import { ReturnButtons } from "./ReturnButtons";
 import { TitleRow } from "./TitleRow";
 import { useBookKeys } from "./useBookKeys";
 import { useBookLayout } from "./useBookLayout";
+import { useCameFrom } from "./useCameFrom";
 import { ViewerMenu } from "./ViewerMenu";
 
 /** 幅 1160px 未満の表題の行に出す入口の数。 */
@@ -74,9 +79,10 @@ interface ScreenProps {
 
 function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps) {
     const viewer = useBookViewer();
-    const { book, layout, actions } = viewer;
+    const { book, layout, view, actions } = viewer;
     const [dialog, setDialog] = useState<"about" | "help" | null>(null);
     const entries = useBookEntries();
+    const cameFrom = useCameFrom();
     const exporting = useBookExport(viewer);
     const analysis = useAnalysisSwitch(viewer, exporting.running);
     useBookKeys(viewer, {
@@ -92,22 +98,33 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
     const menu = (
         <ViewerMenu
             entries={phone ? [] : entries.slice(shownEntries.length)}
-            exporting={exporting.percent}
+            exporting={exporting}
             onAbout={() => setDialog("about")}
             onHelp={() => setDialog("help")}
         />
     );
+    // スマホで開いた欄は下端にボタンを持つので、知らせで覆わない。
+    const covered = phone && view.panel !== "moves" && view.panel !== "analyze";
+    // 足した手の欄は、同じことを欄の中に出している。
+    const notStored = losesAdditions(viewer.state.additions) && view.panel !== "added";
     const notices = (
         <div
             className={cn(
                 "z-30",
-                phone
-                    ? "fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))]"
-                    : "absolute right-0 bottom-0 w-80",
+                !phone
+                    ? "absolute right-0 bottom-0 w-max min-w-80 max-w-96"
+                    : covered
+                      ? "absolute inset-x-2"
+                      : "fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))]",
             )}
+            style={covered ? { top: APP_HEADER_HEIGHT + PANEL_TITLE_HEIGHT + 8 } : undefined}
         >
-            {notice && <BookNotice key={notice.id} {...notice.notice} onDismiss={onDismiss} />}
-            <OpenNotices hidden={notice !== null} />
+            {notice ? (
+                <BookNotice key={notice.id} {...notice.notice} onDismiss={onDismiss} />
+            ) : (
+                notStored && <NotStoredNotice />
+            )}
+            <OpenNotices hidden={notice !== null || notStored || covered} />
         </div>
     );
     return (
@@ -117,7 +134,11 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                     { label: t("seo.siteName"), to: "/", hideOnMobile: true },
                     { label: t("bookPage.open.title"), to: "/book", hideOnMobile: true },
                     // 幅が足りないと 3 段とも読めなくなる。名前はすぐ下の表題にもある。
-                    ...(phone || layout.kind === "wide" ? [{ label: name }] : []),
+                    ...(phone && cameFrom
+                        ? [{ label: cameFrom.label, action: cameFrom, back: true }]
+                        : phone || layout.kind === "wide"
+                          ? [{ label: name }]
+                          : []),
                 ]}
                 // ファイルの名前を、タブとブラウザの履歴に残さない。
                 documentTitle={t("bookPage.open.title")}
@@ -158,9 +179,15 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                     marks={marks}
                     override={override}
                     preview={preview}
-                    notices={!phone && notices}
                 />
-                <PanelArea analysis={analysis} exporting={exporting} />
+                {phone ? (
+                    <PanelArea analysis={analysis} exporting={exporting} />
+                ) : (
+                    <div className="relative">
+                        <PanelArea analysis={analysis} exporting={exporting} />
+                        {notices}
+                    </div>
+                )}
             </main>
             {phone && notices}
             <AboutDialog open={dialog === "about"} onClose={() => setDialog(null)} />
@@ -184,6 +211,7 @@ export function BookViewer({
     const { probe, layout } = useBookLayout();
     const { moves: shownMoves, failure, ...shown } = useBookLine(book, view, state.additions);
     const [image, setImage] = useState<File | null>(null);
+    const [placing, setPlacing] = useState<Draft | null>(null);
     const [preview, setPreview] = useState<{ at: string; usi: string } | null>(null);
     const [marks, setBoardMarks] = useState<BoardMarks | null>(null);
     const [override, setBoardOverride] = useState<BoardOverride | null>(null);
@@ -193,6 +221,8 @@ export function BookViewer({
     const { sfen } = shown.current;
     // 行ごと替わると、マウスが離れた知らせは来ない。
     if (preview && preview.at !== sfen) setPreview(null);
+
+    if (notice?.notice.until === view.panel) setNotice(null);
 
     const notify = (next: Notice) => setNotice((old) => ({ id: (old?.id ?? 0) + 1, notice: next }));
     if (reported !== openFailure) {
@@ -243,8 +273,10 @@ export function BookViewer({
         view,
         layout,
         image,
+        placing,
         failure: failure ?? state.failure,
         actions,
+        setPlacing,
         setPreview: (usi) => setPreview(usi === null ? null : { at: sfen, usi }),
         setBoardMarks,
         setBoardOverride,

@@ -3,7 +3,8 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { ChoiceGroup } from "@shogi/ui/components/choice-group";
 import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
-import { PIECE_LABELS } from "@shogi/ui/components/shogi-match/utils/constants";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
+import { type MoveDisplayNotation, pieceLabel } from "@shogi/ui/notation/moveDisplay";
 import {
     Sheet,
     SheetClose,
@@ -15,7 +16,7 @@ import { Spinner } from "@shogi/ui/primitives/spinner";
 import type { ReactNode } from "react";
 import { useBookViewer } from "../viewer/context";
 import { PieceImage, SideMark, turnLabel } from "./Pieces";
-import { handDifferences, handTypes, type Settings, sides } from "./reading";
+import { handDifferences, handTypes, type Settings, sides, squares } from "./reading";
 import type { Result } from "./usePosition";
 
 export const secondary =
@@ -78,9 +79,12 @@ export function Turn({ result, change }: Props) {
 }
 
 export function Alternatives({ result, change }: Props) {
+    const notation = useMoveDisplayNotation();
     const { matches, key } = result;
     if (matches.length < 2) return null;
     const diff = handDifferences(matches);
+    // 手番だけの違いは、上の手番の 2 択で選べる。
+    if (diff.hands.length === 0) return null;
     return (
         <fieldset className="my-2">
             <legend className="text-xs text-wafuu-sumi-light">{t("bookPage.image.options")}</legend>
@@ -98,7 +102,7 @@ export function Alternatives({ result, change }: Props) {
                         {diff.hands.map(({ side, type }) => (
                             <span key={side + type}>
                                 <SideMark side={side} />
-                                {PIECE_LABELS[type]}
+                                {pieceLabel(notation, type)}
                                 <span className="font-mono">{hands[side][type] ?? 0}</span>
                             </span>
                         ))}
@@ -109,15 +113,26 @@ export function Alternatives({ result, change }: Props) {
     );
 }
 
+/** 盤にも持ち駒にも無い駒。 */
+export function MissingPieces({ result: { remaining, empty } }: Pick<Props, "result">) {
+    const notation = useMoveDisplayNotation();
+    const missing = handTypes
+        .filter((type) => remaining[type] > 0)
+        .map((type) => `${pieceLabel(notation, type)}${remaining[type]}`);
+    if (empty || missing.length === 0) return null;
+    return (
+        <p className="py-2 text-xs text-wafuu-sumi-light">
+            {t("bookPage.image.missing")}: <span className="font-mono">{missing.join(" ")}</span>
+        </p>
+    );
+}
+
 export function Hands({ result, change }: Props) {
+    const notation = useMoveDisplayNotation();
     const {
         position: { hands },
         remaining,
     } = result;
-    const missing = handTypes
-        .filter((type) => remaining[type] > 0)
-        .map((type) => PIECE_LABELS[type] + remaining[type])
-        .join(" ");
     return (
         <div className="mx-auto max-w-md text-sm">
             <div className="flex h-9 items-center justify-between px-2">
@@ -140,7 +155,7 @@ export function Hands({ result, change }: Props) {
                         const count = hands[side][type] ?? 0;
                         const name = t("match.handPieces.ownedPieceLabel", {
                             side: t(side === "sente" ? "common.senteLabel" : "common.goteLabel"),
-                            piece: PIECE_LABELS[type],
+                            piece: pieceLabel(notation, type),
                         });
                         const button = (step: number, label: string) => (
                             <button
@@ -173,16 +188,16 @@ export function Hands({ result, change }: Props) {
                     })}
                 </div>
             ))}
-            {missing && (
-                <p className="py-2 text-xs text-wafuu-sumi-light">
-                    {t("bookPage.image.missing")}: <span className="font-mono">{missing}</span>
-                </p>
-            )}
         </div>
     );
 }
 
-function message({ problem, extra, failed, known }: Result) {
+/** 並べている途中の盤に、まだ玉が無いだけなら、誤りでなく次にすることを書く。 */
+const nextKing = ({ problem }: Result) =>
+    problem?.kind === "missingKing" &&
+    t(problem.piece === "K" ? "bookPage.place.needSente" : "bookPage.place.needGote");
+
+function message({ problem, extra, failed, known }: Result, notation: MoveDisplayNotation) {
     if (problem?.kind === "duplicateKing")
         return t("bookPage.image.duplicateKing", { n: problem.squares.length });
     if (problem?.kind === "missingKing")
@@ -190,9 +205,13 @@ function message({ problem, extra, failed, known }: Result) {
             problem.piece === "K" ? "bookPage.image.missingSente" : "bookPage.image.missingGote",
         );
     if (extra.length)
-        return `${t("bookPage.image.extra")}: ${extra.map((type) => PIECE_LABELS[type]).join(" ")}`;
+        return `${t("bookPage.image.extra")}: ${extra.map((type) => pieceLabel(notation, type)).join(" ")}`;
     if (problem?.kind === "deadPiece") return t("bookPage.image.deadPiece");
-    if (problem?.kind === "doublePawn") return t("bookPage.image.doublePawn");
+    if (problem?.kind === "doublePawn") {
+        // 升の 1 文字目が筋。
+        const file = squares[problem.squares[0]][0];
+        return t("bookPage.image.doublePawn", { file });
+    }
     if (failed) return t("bookPage.image.failure");
     return t(known ? "bookPage.image.known" : "bookPage.image.unknown");
 }
@@ -206,21 +225,23 @@ export function PositionFooter({
     busy?: boolean;
 }) {
     const { actions, layout } = useBookViewer();
+    const notation = useMoveDisplayNotation();
     const compact = from === "placed" && layout.kind === "phone";
     const { line, loading, failed, retry } = result;
+    const next = from === "placed" && nextKing(result);
     return (
         <div className={cn("text-center", compact && "-my-1 grid grid-cols-2 items-center gap-2")}>
             <div
                 role="status"
                 className={cn(
                     "flex min-h-6 items-center justify-center gap-2 text-sm",
-                    (!line || failed) && "text-destructive",
+                    next ? "text-wafuu-sumi-light" : (!line || failed) && "text-destructive",
                 )}
             >
                 {loading && line ? (
                     <Spinner size="sm" className="text-wafuu-sumi" />
                 ) : (
-                    message(result)
+                    next || message(result, notation)
                 )}
                 {failed && line && (
                     <button type="button" className="min-h-10 text-wafuu-ai" onClick={retry}>

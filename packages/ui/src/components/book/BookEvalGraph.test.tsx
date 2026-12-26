@@ -36,6 +36,23 @@ it("空白の前後と定跡へ戻った区間をつながず、範囲外は三�
     expect(v.queryByRole("slider")).toBeNull();
 });
 
+it("いまの手の縦線が右端の言葉に重なるときは、言葉をよける", () => {
+    const props = {
+        values: Array.from({ length: 21 }, () => 30),
+        bookLabel: "定跡は9手目まで",
+        height: 72,
+        emptyLabel: "",
+        onPlySelect: vi.fn(),
+    };
+    const v = render(<BookEvalGraph {...props} currentPly={0} />);
+    const end = () => Number(v.getByText(props.bookLabel).getAttribute("x"));
+    const right = end();
+    v.rerender(<BookEvalGraph {...props} currentPly={20} />);
+    expect(end()).toBeLessThan(right - 5);
+    v.rerender(<BookEvalGraph {...props} currentPly={10} />);
+    expect(end()).toBe(right);
+});
+
 it("途中図からの手数で選び、最初の値を開始手数に対応させる", () => {
     const onPlySelect = vi.fn();
     const v = render(

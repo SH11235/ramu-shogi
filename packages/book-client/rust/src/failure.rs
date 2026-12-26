@@ -116,7 +116,7 @@ impl From<Error> for Failure {
             }
             // 止めるのは、進み具合のコールバックが投げたときだけ。
             Error::Cancelled => return Self::Thrown,
-            Error::Format(_) | Error::NotPropagated(_) => Code::NotBook,
+            Error::Format(_) | Error::NotPropagated(_) | Error::Index(_) => Code::NotBook,
             Error::Truncated(_) => Code::Truncated,
             Error::Unsorted | Error::NotCanonical(_) => Code::Unsorted,
             Error::TooLarge(_) => Code::TooLarge,

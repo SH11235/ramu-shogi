@@ -5,9 +5,12 @@ import {
     isBookError,
     type OpenBook,
 } from "@shogi/book-client";
+import type { BookHandoff } from "@shogi/ui";
 import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { bookClient } from "./client";
+import { abandonExport, confirmLeave } from "./export/leave";
+import { handedRecord } from "./give/handoff";
 import { receivedView, receiveRecord } from "./give/receive";
 import type { GivenRecord } from "./give/record";
 import { type AfterOpen, afterOpen } from "./open/afterOpen";
@@ -36,14 +39,22 @@ export interface OpenOptions {
     given?: GivenRecord | File;
 }
 
-export interface Opening extends Pick<OpenOptions, "opening" | "given"> {
+/** 開き直すときも変わらない、開く所。 */
+type OpenPlace = Pick<OpenOptions, "opening" | "given" | "view">;
+
+export interface Opening extends OpenPlace {
     source: BookSource;
     progress: BookProgress | null;
 }
 
-export interface OpenFailure extends Pick<OpenOptions, "opening" | "given"> {
+export interface OpenFailure extends OpenPlace {
     source: BookSource;
     code: BookErrorCode;
+}
+
+/** 開くには、ファイルを読む許可がもう一度要る定跡。許可は、押したときにしか尋ねられない。 */
+export interface Asking extends OpenPlace {
+    id: string;
 }
 
 interface Opened {
@@ -64,23 +75,25 @@ export default function BookPage() {
     const [opened, setOpened] = useState<Opened | null>(null);
     const [opening, setOpening] = useState<Opening | null>(null);
     const [failure, setFailure] = useState<OpenFailure | null>(null);
-    /** URL の印の定跡が、この端末に無い。 */
-    const [missing, setMissing] = useState(false);
+    const [asking, setAsking] = useState<Asking | null>(null);
+    /** URL の印の定跡がこの端末に無い、または渡された棋譜を開けない。 */
+    const [trouble, setTrouble] = useState<"missing" | "unreadable" | null>(null);
     const running = useRef<AbortController>(undefined);
     const shown = useRef<Opened>(undefined);
 
     async function openAt(
         source: BookSource,
-        { opening: name, fromStart, view: kept, given }: OpenOptions,
+        { fromStart, ...place }: OpenOptions,
         signal: AbortSignal,
     ): Promise<Opened> {
+        const { opening: name, view: kept, given } = place;
         const recent = await client.recent();
         const onProgress = ({ done, total }: BookProgress) => {
             if (signal.aborted) return;
             // サーバーが圧縮して送ると全体の量が届かず、受け取った量は展開した後の大きさになる。
             const whole = total || (source.kind === "sample" ? SAMPLE_FILE_BYTES : 0);
             const progress = { done: whole ? Math.min(done, whole) : done, total: whole };
-            setOpening({ source, opening: name, given, progress });
+            setOpening({ ...place, source, progress });
         };
         const book = await client.open(source, { signal, onProgress });
         try {
@@ -122,13 +135,17 @@ export default function BookPage() {
 
     /** 別のものを開き始めたら、前のは止める。 */
     async function open(source: BookSource, options: OpenOptions = {}, replace = false) {
+        const current = shown.current?.book;
+        if (current && !(await confirmLeave(current))) return;
         stop();
         const controller = new AbortController();
         const { signal } = controller;
         running.current = controller;
-        const what = { source, opening: options.opening, given: options.given };
+        const { opening: name, given, view: kept } = options;
+        const what = { source, opening: name, given, view: kept };
         setFailure(null);
-        setMissing(false);
+        setAsking(null);
+        setTrouble(null);
         setOpening({ ...what, progress: null });
         try {
             const next = await openAt(source, options, signal);
@@ -136,16 +153,20 @@ export default function BookPage() {
             shown.current = next;
             setOpened(next);
             const { book, view } = next;
+            const { bookOrigin } = history.location.state;
             book.remember(view.line, view.ply);
             void navigate({
                 to: "/book",
                 search: searchFor(view, book.id),
-                state: { book: { id: book.id, view } },
+                state: { book: { id: book.id, view }, bookOrigin },
                 // 同じ定跡のファイルを選び直しただけなら、履歴は増やさない。
                 replace: replace || previous?.book.id === book.id,
                 ignoreBlocker: true,
             });
-            previous?.book.close();
+            if (previous) {
+                abandonExport(previous.book);
+                previous.book.close();
+            }
         } catch (error) {
             if (signal.aborted) return;
             setFailure({ ...what, code: isBookError(error) ? error.code : "crashed" });
@@ -159,31 +180,51 @@ export default function BookPage() {
         return state.book?.id === id ? (unsavedView(state) ?? restoreView(state.book.view)) : null;
     }
 
+    /** 渡された棋譜を、最後に開いた定跡で開く。まだ無ければ見本で開く。 */
+    async function openHanded(handoff: BookHandoff, isStale: () => boolean) {
+        const given = handedRecord(handoff);
+        if (!given) return setTrouble("unreadable");
+        const last = (await client.recent()).at(0);
+        if (isStale()) return;
+        const source: BookSource =
+            !last || last.id === SAMPLE_ID
+                ? { kind: "sample", url: sampleUrl() }
+                : { kind: "recent", id: last.id };
+        if (last?.access === "choose") return setFailure({ source, given, code: "permission" });
+        if (last?.access === "ask") return setAsking({ id: last.id, given });
+        await open(source, { given }, true);
+    }
+
     /** 読み込み直したとき、URL を直接開いたとき、別の定跡を見ていた所へ戻ったとき。 */
     const reopen = useEffectEvent(async (isStale: () => boolean) => {
         // 開いている途中に戻る・進むで移ったら、後から勝手に替わらないように止める。
         stop();
+        setAsking(null);
         const id = search.book;
+        const handoff = history.location.state.bookHandoff;
+        if (!id && handoff) return openHanded(handoff, isStale);
         if (!id || id === shown.current?.book.id) return;
         const known = (await client.recent()).find((book) => book.id === id);
         if (isStale()) return;
-        if (id !== SAMPLE_ID && known?.access !== "ready") {
-            if (known) setFailure({ source: { kind: "recent", id }, code: "permission" });
-            else setMissing(true);
-            return;
-        }
+        if (id !== SAMPLE_ID && !known) return setTrouble("missing");
         const saved = savedView(id);
         const linked = isSampleOpening(search.opening)
             ? startView(sampleLine(search.opening), Infinity)
             : lastView(known?.last);
         const from = saved ?? linked;
-        const view = from && {
-            ...goTo(from, (saved ? null : search.ply) ?? from.ply, from.line.moves).view,
-            panel: panelAfterReload(saved?.panel ?? search.view),
-        };
+        const view = from
+            ? {
+                  ...goTo(from, (saved ? null : search.ply) ?? from.ply, from.line.moves).view,
+                  panel: panelAfterReload(saved?.panel ?? search.view),
+              }
+            : undefined;
+        if (id !== SAMPLE_ID && known?.access === "ask") return setAsking({ id, view });
         const source: BookSource =
             id === SAMPLE_ID ? { kind: "sample", url: sampleUrl() } : { kind: "recent", id };
-        await open(source, view ? { view } : {}, true);
+        if (id !== SAMPLE_ID && known?.access === "choose") {
+            return setFailure({ source, view, code: "permission" });
+        }
+        await open(source, { view }, true);
     });
     useEffect(() => {
         let stale = false;
@@ -192,16 +233,19 @@ export default function BookPage() {
             stale = true;
         };
     }, [search.book]);
+    const showing = opened !== null && search.book === opened.book.id;
+    useEffect(() => opened?.book.setShown(showing), [opened, showing]);
     useEffect(
         () => () => {
             running.current?.abort();
+            if (shown.current) abandonExport(shown.current.book);
             shown.current?.book.close();
             shown.current = undefined;
         },
         [],
     );
 
-    if (opened && search.book === opened.book.id) {
+    if (showing) {
         return (
             <BookViewer
                 key={opened.serial}
@@ -212,7 +256,10 @@ export default function BookPage() {
                 initial={savedView(opened.book.id) ?? opened.view}
                 openFailure={failure}
                 onOpen={open}
-                onClose={() => void navigate({ to: "/book", search: {}, ignoreBlocker: true })}
+                onClose={() => {
+                    const { bookOrigin } = history.location.state;
+                    void navigate({ to: "/book", search: {}, state: { bookOrigin } });
+                }}
             />
         );
     }
@@ -221,8 +268,14 @@ export default function BookPage() {
             client={client}
             opening={opening}
             failure={failure}
-            missing={missing}
-            onOpen={(source, options) => void open(source, options)}
+            asking={asking}
+            trouble={trouble}
+            onOpen={(source, options) => {
+                // 開けなかった履歴を残すと、戻ったときに開き直して、元の画面へ戻れない。
+                const retried = source.kind === "recent" && source.id === search.book;
+                const handed = history.location.state.bookHandoff !== undefined;
+                void open(source, options, retried || handed);
+            }}
         />
     );
 }

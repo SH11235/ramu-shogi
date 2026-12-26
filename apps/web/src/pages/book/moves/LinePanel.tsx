@@ -1,5 +1,6 @@
 import { t } from "@shogi/i18n";
 import { bookLineColumns } from "@shogi/ui/components/book/BookLineRow";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { BOOK_HEADER_HEIGHT, BOOK_ROW_HEIGHT, BOOK_STACK_GAP } from "../layout";
 import { useBookViewer } from "../viewer/context";
 import { lineLabels } from "./labels";
@@ -18,18 +19,20 @@ interface LinePanelProps {
 export function LinePanel({ onMore }: LinePanelProps) {
     const { layout, line, origin, brokenAt, view, actions } = useBookViewer();
     const { columns } = layout;
+    const notation = useMoveDisplayNotation();
     const labels = lineLabels();
     const rows = lineRows({
         line,
         ply: view.ply,
         columns,
+        notation,
         from: line[0].ply,
         to: Infinity,
         view,
         onMore,
         onSelect: (ply, usi) => actions.choose(usi, ply - 1),
     });
-    const before = originRows({ origin, columns, actions });
+    const before = originRows({ origin, columns, notation, actions });
     const all = [...before, ...rows, ...(brokenAt === null ? [] : [brokenRow(brokenAt)])];
     const current = topOfPly(all, view.ply) ?? rowsHeight(before);
     const top = rowTopAt(all, current - ROWS_ABOVE * BOOK_ROW_HEIGHT);

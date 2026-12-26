@@ -8,18 +8,22 @@ export interface Received {
     line: GivenRecord["line"];
     from: LineOrigin;
     options: OpenLineOptions;
-    /** 渡した直後の知らせ。局面 1 つなら無い。 */
+    /** 渡した直後の知らせ。見ていた局面をそのまま開くなら無い。 */
     message: string | null;
 }
 
 /** 渡された棋譜か局面を、開いている定跡のどこで開くか。 */
 export async function receiveRecord(
     book: Pick<OpenBook, "line">,
-    { line, names, cut }: GivenRecord,
+    { line, names, cut, ply: shown }: GivenRecord,
     signal?: AbortSignal,
 ): Promise<Received> {
     if (line.moves.length === 0) {
-        return { line, from: "placed", options: {}, message: null };
+        const from = shown === undefined ? "pasted" : "book";
+        return { line, from, options: {}, message: null };
+    }
+    if (shown !== undefined) {
+        return { line, from: "kifu", options: { ply: shown, names }, message: null };
     }
     const { positions } = await book.line(line, { signal });
     const { ply, bookPly } = landingOf(positions);

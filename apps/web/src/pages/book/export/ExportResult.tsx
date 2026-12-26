@@ -1,3 +1,4 @@
+import { formatFileSize } from "@shogi/app-core";
 import { formatNumber, t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/primitives/button";
 import { useBookViewer } from "../viewer/context";
@@ -5,6 +6,7 @@ import { ExportFrame } from "./ExportFrame";
 import { type ExportDone, sameMoves } from "./exportStore";
 import { ProgressLine } from "./ProgressLine";
 import { type ResultAction, resultActions } from "./resultActions";
+import { saveFailureText, savesElsewhere } from "./saveFailure";
 import { elapsedTime } from "./time";
 import type { BookExport } from "./useBookExport";
 
@@ -28,25 +30,41 @@ function ResultFooter({ done, exporting }: ExportResultProps) {
             </div>
         );
     }
+    const { problem } = done;
+    const elsewhere = problem?.of === "save" && savesElsewhere(problem.failure);
     const buttons: Record<ResultAction, { label: string; onSelect: () => void }> = {
-        save: { label: t("bookPage.export.save"), onSelect: exporting.save },
+        save: {
+            label: t(elsewhere ? "bookPage.export.saveElsewhere" : "bookPage.export.save"),
+            onSelect: exporting.save,
+        },
         keep: { label: t("bookPage.export.keep"), onSelect: exporting.keep },
         open: { label: t("bookPage.export.open"), onSelect: () => void exporting.open() },
-        choose: { label: t("bookPage.export.choose"), onSelect: () => void exporting.choose() },
         again: { label: t("bookPage.export.again"), onSelect: exporting.start },
     };
     const outdated = !sameMoves(done.included, state.additions.groups);
+    const placed = [
+        done.handle && t("bookPage.export.savedAs", { name: done.handle.name }),
+        done.kept && t("bookPage.export.kept", { size: formatFileSize(done.kept.bytes) }),
+    ].filter((text) => text !== null);
     return (
         <div className="flex flex-col gap-2">
-            {done.notSaved && (
+            {problem && (
                 <p role="alert" className="text-destructive">
-                    {t("bookPage.export.failure.notSaved")}
+                    {problem.of === "keep" && problem.failure !== "lost"
+                        ? t("bookPage.open.storeFailed")
+                        : saveFailureText(problem.failure, done.result.file.size)}
                 </p>
             )}
+            <p role="status" className="flex flex-col break-all empty:hidden">
+                {placed.map((text) => (
+                    <span key={text}>{text}</span>
+                ))}
+            </p>
             <div className="flex flex-wrap gap-2">
                 {resultActions(done, outdated).map((action, i) => (
                     <Button
                         key={action}
+                        className="max-md:flex-1"
                         variant={i === 0 ? "default" : "outline"}
                         onClick={buttons[action].onSelect}
                     >

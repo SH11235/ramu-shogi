@@ -1,6 +1,6 @@
 import type { AddedGroup } from "@shogi/book-client";
 import { describe, expect, it } from "vitest";
-import { addedEntries, needsBackup } from "./entries";
+import { addedEntries, losesAdditions, needsBackup } from "./entries";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -89,4 +89,12 @@ describe("needsBackup", () => {
     it("足した手が無ければ、声をかけない", () => {
         expect(needsBackup({ groups: [], savedToFileAt: null }, 99 * DAY)).toBe(false);
     });
+});
+
+it("ブラウザに残せず、ファイルにも保存していない手があるときだけ、閉じると失われる", () => {
+    const groups = [group("A", "a", 1, "p", 5)];
+    expect(losesAdditions({ groups, saved: false, savedToFileAt: null })).toBe(true);
+    expect(losesAdditions({ groups, saved: false, savedToFileAt: 5 })).toBe(false);
+    expect(losesAdditions({ groups, saved: true, savedToFileAt: null })).toBe(false);
+    expect(losesAdditions({ groups: [], saved: false, savedToFileAt: null })).toBe(false);
 });

@@ -1,0 +1,66 @@
+import { act, renderHook } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { HIRATE } from "../book-test-support";
+import { type BookView, goTo, setPanel, startView } from "../view";
+import type { BookViewer } from "../viewer/context";
+import { useAnalysisSwitch } from "./useAnalysisSwitch";
+
+const LINE = { start: HIRATE, startPly: 0, moves: ["2g2f", "8c8d", "2f2e"] };
+
+function mount() {
+    let view: BookView = startView(LINE);
+    let exporting = false;
+    const change = (next: BookView) => {
+        view = next;
+        hook.rerender();
+    };
+    const actions = {
+        setPanel: (panel) => change(setPanel(view, panel).view),
+    } as BookViewer["actions"];
+    const hook = renderHook(() => useAnalysisSwitch({ view, actions }, exporting));
+    return {
+        now: () => hook.result.current,
+        run: (action: "start" | "stop" | "fail") => act(() => hook.result.current[action]()),
+        goTo: (ply: number) => act(() => change(goTo(view, ply, LINE.moves).view)),
+        close: () => act(() => change(setPanel(view, "moves").view)),
+        export(running: boolean) {
+            exporting = running;
+            hook.rerender();
+        },
+    };
+}
+
+it("始めたら、手を進めても読み続け、欄を閉じたら止まる", () => {
+    const analysis = mount();
+    analysis.run("start");
+    analysis.goTo(2);
+    expect(analysis.now().reading).toBe(true);
+    analysis.close();
+    analysis.run("start");
+    analysis.run("stop");
+    analysis.goTo(3);
+    expect(analysis.now().reading).toBe(false);
+});
+
+it("書き出しの間は読まず、終わっても勝手には始めない", () => {
+    const analysis = mount();
+    analysis.run("start");
+    analysis.export(true);
+    expect(analysis.now().reading).toBe(false);
+    analysis.run("start");
+    expect(analysis.now().reading).toBe(false);
+    analysis.export(false);
+    expect(analysis.now().reading).toBe(false);
+});
+
+it("読めずに止まったことは、やり直すか欄を閉じるまで覚えておく", () => {
+    const analysis = mount();
+    analysis.run("start");
+    analysis.run("fail");
+    expect(analysis.now()).toMatchObject({ reading: false, failed: true });
+    analysis.run("start");
+    expect(analysis.now()).toMatchObject({ reading: true, failed: false });
+    analysis.run("fail");
+    analysis.close();
+    expect(analysis.now().failed).toBe(false);
+});

@@ -9,6 +9,7 @@ import { cn } from "@shogi/design-system";
 import { BookHand } from "@shogi/ui/components/book/BookBoards";
 import { ShogiBoard } from "@shogi/ui/components/shogi-board";
 import type { ShogiBoardMark } from "@shogi/ui/components/shogi-board-arrows";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { computeMoveShadow } from "@shogi/ui/components/shogi-match/utils/moveShadow";
 import { boardToGrid } from "@shogi/ui/components/shogi-match/utils/positionUtils";
 import { determinePromotion } from "@shogi/ui/components/shogi-match/utils/promotionLogic";
@@ -76,6 +77,7 @@ export function BookBoard({
     override,
     onMove,
 }: BookBoardProps) {
+    const notation = useMoveDisplayNotation();
     // 局面が替わったら、選んだ駒は無かったことにする。
     const [selected, setSelected] = useState<{ at: string; piece: Selection } | null>(null);
     const [promotion, setPromotion] = useState<{ at: string; to: string } | null>(null);
@@ -148,22 +150,11 @@ export function BookBoard({
     }
 
     function hand(owner: PositionState["turn"]) {
-        const picked = override?.selectedHand;
-        const mine = override ? picked?.owner === owner : owner === position.turn;
-        const selectedPiece = override
-            ? mine && picked
-                ? picked.piece
-                : null
-            : mine && selection?.kind === "hand"
-              ? selection.piece
-              : null;
-        const { onHandPiece } = override ?? {};
-        const onSelect = override
-            ? onHandPiece && ((piece: PieceType) => onHandPiece(owner, piece))
-            : mine
-              ? (piece: PieceType) =>
-                    select(selectedPiece === piece ? null : { kind: "hand", piece })
-              : undefined;
+        const mine = !override && owner === position.turn;
+        const selectedPiece = mine && selection?.kind === "hand" ? selection.piece : null;
+        const onSelect = mine
+            ? (piece: PieceType) => select(selectedPiece === piece ? null : { kind: "hand", piece })
+            : undefined;
         return (
             <BookHand
                 owner={owner}
@@ -206,6 +197,7 @@ export function BookBoard({
                         grid={grid}
                         flipBoard={flipped}
                         showBoardLabels
+                        moveNotation={notation}
                         balanceLeftLabelSpace={false}
                         balanceBottomLabelSpace={false}
                         selectedSquare={
@@ -223,11 +215,6 @@ export function BookBoard({
                             play(`${selection.square}${promotionSquare}${promote ? "+" : ""}`);
                         }}
                         onCancelSelection={selection ? () => select(null) : undefined}
-                        onPiecePointerDown={
-                            override?.onPiecePointerDown &&
-                            ((square, _piece, event) =>
-                                override.onPiecePointerDown?.(square, event))
-                        }
                         moveShadow={shadow}
                         markedSquares={squares && new Set(squares)}
                         pressableSquares={override?.onSquare ? undefined : pressable}

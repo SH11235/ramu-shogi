@@ -559,6 +559,8 @@
     "result.mateLabel": "將死",
     "result.mateStamp": "將死",
     "result.moveCount": "共 {count, plural, other {# 手}}",
+    "result.openInBookButton": "查看開局庫",
+    "result.lookIntoButton": "覆盤",
     "result.openInStudyButton": "在研究筆記中開啟",
     "result.perpetualCheckBy": "{name}連續將軍造成的千日手",
     "result.perpetualCheckLabel": "連續將軍造成的千日手",

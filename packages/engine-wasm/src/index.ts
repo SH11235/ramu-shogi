@@ -27,6 +27,7 @@ import { createMockEngineClient } from "@shogi/engine-client";
 import initWasmModule from "../pkg/engine_wasm.js";
 import { createAnalysisBridge } from "./analysisBridge";
 import type { AnalysisCommand, AnalysisMessage } from "./analysisProtocol";
+import { createDenseMiniWorker, createDenseWorker } from "./denseWorker";
 import type { MateCommand, MateMessage } from "./mateProtocol";
 
 import { loadNnueContentHash, loadNnueHeader } from "./nnue/indexed-db";
@@ -1563,9 +1564,9 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                     (await loadNnueContentHash(nnueId).catch(() => undefined)) ===
                         measuredRamuSha256;
                 const nextFactory = header.denseConcatMini
-                    ? (await import("./denseWorker")).createDenseMiniWorker
+                    ? createDenseMiniWorker
                     : header.denseConcat
-                      ? (await import("./denseWorker")).createDenseWorker
+                      ? createDenseWorker
                       : useRelaxed
                         ? relaxedWorkerFactory
                         : defaultWorkerFactory;

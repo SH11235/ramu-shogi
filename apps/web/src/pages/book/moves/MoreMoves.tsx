@@ -1,16 +1,18 @@
 import { t } from "@shogi/i18n";
+import { BookCandidateHeader } from "@shogi/ui/components/book/BookCandidate";
 import { withTurnMark } from "@shogi/ui/notation/moveDisplay";
 import { useState } from "react";
+import { BOOK_PHONE_HEADER_HEIGHT } from "../layout";
 import { useBookViewer } from "../viewer/context";
-import { Panel } from "../viewer/Panel";
+import { PANEL_TITLE_HEIGHT, Panel } from "../viewer/Panel";
 import { useOverlay } from "../viewer/useOverlay";
+import { candidateCounts } from "./CandidateHeader";
 import { candidateRows } from "./candidateRows";
+import { candidateLabels } from "./labels";
 import { moveRowFocus } from "./moveRowFocus";
 import { useAhead } from "./useAhead";
 import { positionOf } from "./useShownPosition";
 import { VirtualRows } from "./VirtualRows";
-
-const HEADER_HEIGHT = 44;
 
 interface MoreMovesProps {
     /** この手数に指せた手を出す。 */
@@ -38,17 +40,19 @@ export function MoreMoves({ ply, height, onClose }: MoreMovesProps) {
         <div className="absolute inset-0 z-20 bg-background">
             <Panel
                 title={withTurnMark(at.position.turn, t("bookPage.viewer.ply", { n: ply }))}
-                actions={
-                    <span className="text-xs text-wafuu-sumi-light">
-                        {t("bookPage.moves.candidates", { n: at.moves.length })}
-                    </span>
-                }
                 onClose={onClose}
+                fixed={
+                    <BookCandidateHeader
+                        {...candidateCounts(at)}
+                        compact
+                        labels={candidateLabels()}
+                    />
+                }
                 scroll={false}
             >
                 <VirtualRows
                     rows={candidateRows({ at, next, played, ahead, onSelect: choose })}
-                    height={height - HEADER_HEIGHT}
+                    height={height - PANEL_TITLE_HEIGHT - BOOK_PHONE_HEADER_HEIGHT}
                     top={0}
                     anchor={at.sfen}
                     contain={layout.pageHeight === layout.h}

@@ -39,7 +39,7 @@ function position(changes: number): SimilarPosition {
 }
 it("移動と持ち駒の種類で数え、3行の末尾に残数、6件からは場所の総数を出す", () => {
     const lines = (n: number, layout: "portrait" | "mobile" | "landscape") =>
-        differenceLines({ position: position(n), labels, layout });
+        differenceLines({ position: position(n), labels, layout, notation: "japanese" });
     expect(lines(5, "landscape")).toHaveLength(5);
     expect(lines(3, "portrait")).toEqual(["違い ☗6八玉→5九", "☗持ち駒 歩1→2", "☗7七歩がある"]);
     expect(lines(4, "portrait")[2]).toBe("ほか 2");
@@ -55,13 +55,16 @@ it("無い駒・歩交換・手番の違いを言葉にする", () => {
         { kind: "turn", found: "gote" },
     ];
     const found = { ...position(5), differences: kinds };
-    expect(differenceLines({ position: found, labels, layout: "landscape" })).toEqual([
+    const shown = { position: found, labels, layout: "landscape" as const };
+    expect(differenceLines({ ...shown, notation: "japanese" })).toEqual([
         "違い ☖4六歩が無い",
         "2筋 歩交換",
         "8筋 歩交換なし",
         "☖8二飛→8六龍",
         "手番が後手",
     ]);
+    expect(differenceLines({ ...shown, notation: "western" })[0]).toBe("違い ☖P 46が無い");
+    expect(differenceLines({ ...shown, notation: "western" })[3]).toBe("☖R 82→+R 86");
 });
 it("今も指せる手だけを評価値に添える", () => {
     const onSelect = vi.fn();

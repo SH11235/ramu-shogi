@@ -27,28 +27,28 @@ export interface ReadList {
     source: Reading;
     /** 選んでいる行の手。 */
     picked: string | null;
+    held: boolean;
     moves: ReadMove[];
 }
 
 /**
- * 届いた結果に、値と並びを一緒に替える。
- * 行を選んでいる間は、押すボタンが別の手を指さないように並びだけ残し、選んだ手は候補から落ちても消さない。
+ * 届いた結果に、値と並びを一緒に替える。選んだ手は、候補から落ちても消さない。
+ * `held` の間は、押すところの手が替わらないように、並びだけを残す。
  */
 export function settleList(
     list: ReadList | null,
     reading: Reading,
     picked: string | null,
+    held: boolean,
 ): ReadList {
-    if (list?.source === reading && list.picked === picked) return list;
-    if (picked === null || list?.source.sfen !== reading.sfen) {
-        return { source: reading, picked, moves: reading.moves };
-    }
+    if (list?.source === reading && list.picked === picked && list.held === held) return list;
+    const shown = list?.source.sfen === reading.sfen ? list.moves : [];
     const latest = new Map(reading.moves.map((move) => [move.usi, move]));
-    const kept = list.moves.flatMap(
-        (move) => latest.get(move.usi) ?? (move.usi === picked ? move : []),
-    );
+    const dropped = shown.filter(({ usi }) => usi === picked && !latest.has(usi));
+    if (!held) return { source: reading, picked, held, moves: [...reading.moves, ...dropped] };
+    const kept = shown.flatMap((move) => latest.get(move.usi) ?? (move.usi === picked ? move : []));
     for (const { usi } of kept) latest.delete(usi);
-    return { source: reading, picked, moves: [...kept, ...latest.values()] };
+    return { source: reading, picked, held, moves: [...kept, ...latest.values()] };
 }
 
 export interface AnalysisRow {

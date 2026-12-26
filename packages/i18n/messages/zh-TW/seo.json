@@ -39,8 +39,8 @@
     "tsume.label": "詰將棋",
     "tsume.description": "每天各一題 3 手、5 手、7 手詰將棋，在瀏覽器棋盤上直接解題，無需登入。",
     "tsume.paragraph1": "每天出 3 手詰、5 手詰、7 手詰各一題。在棋盤上走子解題，也可以回到往期題目。",
-    "feature.book.label": "定跡",
-    "feature.book.description": "開啟定跡檔案，查看候選手與評估值",
-    "book.description": "在瀏覽器中開啟將棋定跡檔案（.db、.ybb），查看候選手與評估值。也可以用棋譜或圖片尋找局面。檔案不會離開您的裝置。",
-    "book.paragraph1": "開啟定跡檔案（.db、.ybb），沿著手順查看候選手與評估值。也提供範例定跡。"
+    "feature.book.label": "開局庫",
+    "feature.book.description": "開啟開局庫檔案，查看候選棋步與評估值",
+    "book.description": "在瀏覽器中開啟將棋開局庫檔案（.db、.ybb），查看候選棋步與評估值。也可以用棋譜或圖片尋找局面。檔案不會離開您的裝置。",
+    "book.paragraph1": "開啟開局庫檔案（.db、.ybb），沿著變化查看候選棋步與評估值。也提供範例開局庫。"
 }

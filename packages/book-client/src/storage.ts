@@ -112,13 +112,13 @@ export function createStorage() {
 
         additions: async (id: string) => (await database()).get("additions", id),
         allAdditions: async () => (await database()).getAll("additions"),
-        /** 定跡の記録が無ければ保存せずに reject する。 */
+        /** 定跡の記録が無ければ保存せずに false を返す。 */
         async putAdditions(row: AdditionsRow) {
             const tx = (await database()).transaction(["books", "additions"], "readwrite");
             const known = await tx.objectStore("books").getKey(row.id);
             if (known) await tx.objectStore("additions").put(row);
             await tx.done;
-            if (!known) throw new Error("No book to keep the additions with");
+            return known !== undefined;
         },
 
         unfinishedExports: async () => (await database()).getAllKeys("exports"),

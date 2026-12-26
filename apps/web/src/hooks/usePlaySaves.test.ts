@@ -26,14 +26,14 @@ const finishedGame = {
 } as unknown as PlayRecord;
 
 it("終えた対局の画面から作った研究ノートを、その対局に付ける", () => {
-    const { result } = renderHook(usePlaySaves);
+    const { result } = renderHook(() => usePlaySaves());
     act(() => result.current.saves.onChange(finishedGame));
     act(() => result.current.onStudyCreated("study-a"));
     expect(readLocalGame("game-a")?.study?.id).toBe("study-a");
 });
 
 it("設定に戻った後に作った研究ノートは、前に終えた対局に付けない", () => {
-    const { result } = renderHook(usePlaySaves);
+    const { result } = renderHook(() => usePlaySaves());
     act(() => result.current.saves.onChange(finishedGame));
     act(() => result.current.onLeaveMatch());
     act(() => result.current.onStudyCreated("study-of-another-position"));
@@ -41,8 +41,37 @@ it("設定に戻った後に作った研究ノートは、前に終えた対局�
     expect(readLocalGame("game-a")?.study?.id).toBeUndefined();
 });
 
+it("結果の画面を出している、端末に残した対局だけを、戻る先にする", () => {
+    const { result } = renderHook(() => usePlaySaves());
+    expect(result.current.finishedGameId()).toBeNull();
+    act(() => result.current.saves.onChange({ ...finishedGame, result: null }));
+    expect(result.current.finishedGameId()).toBeNull();
+    act(() => result.current.saves.onChange(finishedGame));
+    expect(result.current.finishedGameId()).toBe("game-a");
+    act(() => result.current.onLeaveMatch());
+    expect(result.current.finishedGameId()).toBeNull();
+});
+
+it("戻ってきたら、残した対局を 1 度だけ渡し、続けて定跡へ移っても戻れる", () => {
+    const { result: before } = renderHook(() => usePlaySaves());
+    act(() => before.current.saves.onChange(finishedGame));
+    const { result } = renderHook(() => usePlaySaves({ id: "game-a", ply: 1 }));
+    const { finished } = result.current.saves;
+    expect(finished?.ply).toBe(1);
+    act(() => expect(finished?.onShow()?.moves).toEqual(finishedGame.moves));
+    expect(result.current.saves.finished).toBeNull();
+    expect(result.current.finishedGameId()).toBe("game-a");
+});
+
+it("戻る先の対局が端末に残っていなければ、何も渡さない", () => {
+    const { result } = renderHook(() => usePlaySaves({ id: "removed", ply: 1 }));
+    act(() => expect(result.current.saves.finished?.onShow()).toBeNull());
+    expect(result.current.saves.finished).toBeNull();
+    expect(result.current.finishedGameId()).toBeNull();
+});
+
 it("指している間は、1 手ごとに残した対局を読み直さない", async () => {
-    const { result } = renderHook(usePlaySaves);
+    const { result } = renderHook(() => usePlaySaves());
     await act(async () => {});
     act(() => result.current.saves.onChange({ ...finishedGame, result: null }));
     const read = vi.spyOn(Storage.prototype, "getItem");

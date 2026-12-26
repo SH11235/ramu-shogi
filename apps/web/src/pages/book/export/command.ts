@@ -1,35 +1,53 @@
 import type { OpenBook } from "@shogi/book-client";
+import { t } from "@shogi/i18n";
 import { SAMPLE_ID } from "../sample";
 
-export interface OutputNames {
-    /** 足した手だけの定跡。 */
-    added: string;
-    /** 書き出した定跡。形式は元の定跡と同じ。 */
-    merged: string;
-    cut: string;
-}
+type Named = Pick<OpenBook, "id" | "name" | "format">;
 
-/** 保存するファイルの名前。コマンドの文にも同じ名前が出る。 */
-export function outputNames({ id, name, format }: Pick<OpenBook, "id" | "name" | "format">) {
+/** ブラウザがダウンロードの名前で `_` に替える文字。先に替えて、コマンドの文と食い違わないようにする。 */
+const UNSAFE = /["*/:<>?\\|\p{Cc}]/gu;
+
+/** 拡張子を除いた、保存するファイルの名前の頭。 */
+function stemOf({ id, name }: Pick<Named, "id" | "name">): string {
     const base = id === SAMPLE_ID ? "sample" : name.replace(/\.(db|ybb)$/i, "");
-    // ブラウザがダウンロードの名前で `_` に替える文字は先に替え、コマンドの文と食い違わないようにする。
-    const stem = base.replace(/["*/:<>?\\|\p{Cc}]/gu, "_");
-    return {
-        added: `${stem}-added.db`,
-        merged: `${stem}-merged.${format}`,
-        cut: `${stem}-cut.${format}`,
-    } satisfies OutputNames;
+    return base.replace(UNSAFE, "_");
 }
 
-/** シェルが 1 つの語としてそのまま受け取る形にする。 */
+/** 保存するファイルの名前。コマンドの文にも同じ名前が出る。書き出した定跡の形式は、元と同じ。 */
+export const outputNames = (book: Named) => ({
+    added: `${stemOf(book)}-added.db`,
+    merged: `${stemOf(book)}-merged.${book.format}`,
+});
+
+/**
+ * 切り出した定跡の名前。一覧で見分けられるように、起点の手数と手を読める形で入れる。
+ * `move` は表示の名前で、開始局面なら空。
+ */
+export function cutName(book: Named, ply: number, move: string): string {
+    const from =
+        move === ""
+            ? t("bookPage.cut.fromPly", { n: ply })
+            : t("bookPage.cut.fromMove", { n: ply, move });
+    return `${stemOf(book)} ${from.replace(UNSAFE, "_")}.${book.format}`;
+}
+
+/** 道具をリポジトリから作って入れるコマンド。 */
+export const INSTALL_COMMAND =
+    "cargo install --locked --git https://github.com/SH11235/rshogi tools --bin book_merge";
+
+/**
+ * シェルが 1 つの語としてそのまま受け取る形にする。二重引用符は Windows の 2 つのシェルでも通るので、
+ * 中で特別な意味を持つ字が無ければそれを使う。
+ */
 function shellWord(path: string): string {
     // `-` で始まる名前は、引用符で囲んでもオプションとして読まれる。
     const word = path.startsWith("-") ? `./${path}` : path;
-    if (/^[\w@%+:,./-]+$/.test(word)) return word;
+    if (/^[\w+:./-]+$/.test(word)) return word;
+    if (!/["$`\\!%]/.test(word)) return `"${word}"`;
     return `'${word.replaceAll("'", "'\\''")}'`;
 }
 
-/** POSIX シェルに貼ると、このブラウザの書き出しと同じことをする `book_merge` のコマンド。 */
+/** 貼ると、このブラウザの書き出しと同じことをする `book_merge` のコマンド。 */
 export function mergeCommand({
     base,
     added,

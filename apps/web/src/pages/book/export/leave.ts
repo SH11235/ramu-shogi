@@ -1,6 +1,7 @@
 import type { OpenBook } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
 import { confirmDialog } from "../../../components/AppDialogs";
+import { losesAdditions } from "../added/entries";
 import { type ExportPhase, openedStoreOf } from "./exportStore";
 
 /** できた定跡を、まだどこにも渡していない。 */
@@ -13,26 +14,46 @@ export const losesExport = (phase: ExportPhase) =>
     isUnsaved(phase) ||
     (phase.kind === "done" && phase.saving !== null);
 
+/** 失われるものの名前と、離れるとどうなるか。失われなければ null。 */
+function losses(book: OpenBook): { title: string; description: string } | null {
+    const phase = openedStoreOf(book)?.get();
+    const exporting = phase !== undefined && losesExport(phase);
+    if (losesAdditions(book.getState().additions)) {
+        return {
+            title: t("bookPage.added.notStored"),
+            description: t(
+                exporting ? "bookPage.export.leave.all" : "bookPage.export.leave.additions",
+            ),
+        };
+    }
+    if (!exporting) return null;
+    return phase.kind === "running"
+        ? {
+              title: t("bookPage.export.progress", { n: phase.percent }),
+              description: t("bookPage.export.leave.running"),
+          }
+        : {
+              title: t("bookPage.export.leave.unsaved"),
+              description: t("bookPage.export.leave.lost"),
+          };
+}
+
 /**
- * 定跡を閉じる・別の定跡へ替える前に呼ぶ。書き出しが失われるときだけ尋ね、離れてよければ true。
+ * 定跡を閉じる・別の定跡へ替える前に呼ぶ。足した手か書き出しが失われるときだけ尋ね、離れてよければ true。
+ * 次の定跡を開けないこともあるので、ここでは止めない。
  */
-export async function confirmLeaveExport(book: OpenBook): Promise<boolean> {
-    const store = openedStoreOf(book);
-    const phase = store?.get();
-    if (!store || !phase || !losesExport(phase)) return true;
-    const running = phase.kind === "running";
-    const leaves = await confirmDialog({
-        title: running
-            ? t("bookPage.export.progress", { n: phase.percent })
-            : t("bookPage.export.leave.unsaved"),
-        description: running ? t("bookPage.export.leave.running") : undefined,
+export async function confirmLeave(book: OpenBook): Promise<boolean> {
+    const lost = losses(book);
+    if (!lost) return true;
+    return confirmDialog({
+        ...lost,
         actionLabel: t("bookPage.export.leave.leave"),
         // 「やめる」では、書き出しをやめるのか、離れるのをやめるのか分からない。
         cancelLabel: t("bookPage.export.leave.stay"),
         primary: "cancel",
-        key: "leave-book-export",
+        key: "leave-book",
     });
-    // 開く前の画面へ離れただけでは定跡は閉じないので、伝えたとおりに止める。
-    if (leaves && store.get().kind === "running") store.cancel();
-    return leaves;
 }
+
+/** 定跡から離れたときに呼ぶ。書き出しか保存の途中なら止め、続けて離れるときに 2 度は尋ねない。 */
+export const abandonExport = (book: OpenBook) => openedStoreOf(book)?.cancel();

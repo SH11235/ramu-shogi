@@ -52,7 +52,7 @@ const ESTIMATE: ExportEstimate = {
     positions: 2_330_000,
     memoryBytes: 1_700_000_000,
     storageBytes: 2_500_000_000,
-    seconds: null,
+    seconds: 200,
     blocked: null,
 };
 const RESULT = {
@@ -111,6 +111,7 @@ function setup({ added = ["first"], estimate = {}, recent = [] }: SetupOptions =
         recent: vi.fn(async () => recent as RecentBook[]),
         keep: vi.fn(async () => kept),
         open: vi.fn(async () => opened),
+        dismissUnfinishedExport: vi.fn(async () => undefined),
     } as unknown as BookClient;
     const actions = {
         notify: vi.fn<(notice: Notice) => void>(),
@@ -163,7 +164,7 @@ it("書き出しは欄を閉じても続き、終わったら知らせる", asyn
     const { report, finish, actions } = setup();
     await screen.findByText(/約1\.6 GB/);
     await press(START);
-    await report({ phase: "solve", done: 1, total: 5 });
+    await report({ phase: "solve", method: "full", done: 1, total: 5 });
     const solving = screen.getByText(t("bookPage.export.stage.solve"));
     expect(solving.closest("[aria-current=step]")).not.toBeNull();
     const percent = screen.getByRole("status").textContent;
@@ -187,7 +188,7 @@ it("中止すると始める前に戻り、もう一度始められる", async (
     expect(actions.notify).not.toHaveBeenCalled();
 });
 
-it("端末に置いた定跡を開く前に、始めた後に足した手だけを写す", async () => {
+it("ブラウザに残した定跡を開く前に、始めた後に足した手だけを写す", async () => {
     const { finish, add, client, opened, actions } = setup();
     await press(START);
     await add("first", "second");
@@ -217,7 +218,7 @@ it("メモリが足りなければコマンドを選んだ状態にし、足し�
     await screen.findByText(/必要 約1\.6 GB/);
     expect(screen.getByRole("alert").textContent).toContain(t("bookPage.export.failure.memory"));
     expect(screen.queryByRole("button", { name: START })).toBeNull();
-    screen.getByText("book_merge --base 'my book.ybb'", { exact: false });
+    screen.getByText('book_merge --base "my book.ybb"', { exact: false });
     await add("first", "second");
     expect(screen.queryByRole("alert")).toBeNull();
     button(START);
@@ -240,7 +241,7 @@ it("千日手で決められなければ、その局面へ移れる", async () =
     expect(actions.open).toHaveBeenCalledWith({ start: HIRATE, startPly: 0, moves: [] }, "book");
 });
 
-it("空きが足りず、端末に置いた定跡があれば、その一覧へ案内する", async () => {
+it("空きが足りず、ブラウザに残した定跡があれば、その一覧へ案内する", async () => {
     const { actions } = setup({
         estimate: { blocked: "tooLittleStorage" },
         recent: [{ id: "old", stored: true }],
@@ -250,9 +251,42 @@ it("空きが足りず、端末に置いた定跡があれば、その一覧へ�
     expect(screen.getByRole("radio", { name: /このブラウザ/ })).toHaveProperty("disabled", true);
 });
 
-it("前の書き出しが途中で閉じられていたら知らせ、押すと始める", async () => {
-    const { actions, startExport } = setup({ recent: [{ id: "mine", unfinishedExport: true }] });
+it("大きすぎれば始める前に伝え、コマンドの手順を出す", async () => {
+    setup({ estimate: { blocked: "tooLarge", memoryBytes: 5 * 2 ** 30 } });
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(t("bookPage.export.failure.tooLarge"));
+    expect(alert.textContent).toContain("5.0 GB");
+    expect(screen.getByRole("radio", { name: /このブラウザ/ })).toHaveProperty("disabled", true);
+    screen.getByText(/^cargo install /);
+    screen.getByText(/^book_merge --base /);
+});
+
+it("保存先の空きが足りなければ、理由と必要な量を出し、別の場所に保存できる", async () => {
+    const write = vi.fn(async () => {
+        throw new DOMException("", "QuotaExceededError");
+    });
+    vi.stubGlobal("showSaveFilePicker", async () => ({
+        getFile: async () => ({ size: 1 }),
+        createWritable: async () => new WritableStream({ write }),
+    }));
+    const { finish } = setup();
+    await press(START);
+    await finish();
+    await press(t("bookPage.export.save"));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(t("bookPage.export.failure.full"));
+    write.mockResolvedValue(undefined as never);
+    await press(t("bookPage.export.saveElsewhere"));
+    await screen.findByRole("button", { name: t("bookPage.export.open") });
+    expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("前の書き出しが途中で閉じられていたら 1 度だけ知らせ、押すと始める", async () => {
+    const { actions, startExport, client } = setup({
+        recent: [{ id: "mine", unfinishedExport: true }],
+    });
     await screen.findByText(t("bookPage.export.failure.unfinished"));
+    expect(client.dismissUnfinishedExport).toHaveBeenCalledWith("mine");
     const [notice] = actions.notify.mock.calls[0];
     await act(async () => notice.action?.onSelect());
     expect(startExport).toHaveBeenCalledTimes(1);

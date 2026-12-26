@@ -1,4 +1,4 @@
-import type { CutSize } from "@shogi/book-client";
+import type { AddedGroup, CutRequest, CutSize } from "@shogi/book-client";
 
 /** 1 位との差の選択肢。null は全部。 */
 export const MARGINS = [0, 10, 30, null] as const;
@@ -11,6 +11,10 @@ export interface ChosenConditions {
     margins: { sente: Margin; gote: Margin };
     maxPlies: (typeof PLIES)[number];
 }
+
+/** 同じものが切り出される間は変わらない印。足した手も切り出しに入る。 */
+export const cutKey = (request: CutRequest, groups: readonly AddedGroup[]) =>
+    JSON.stringify([request, groups.map(({ id }) => id)]);
 
 const REPLY_MARGIN = 30;
 

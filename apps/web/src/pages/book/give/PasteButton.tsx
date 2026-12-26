@@ -4,8 +4,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/primitives/po
 import { useGive } from "./context";
 import { PasteEditor } from "./PasteEditor";
 
-/** 幅 768px 以上の `棋譜・局面を貼る`。読めなければ、すぐ下に貼り付け欄を重ねる。 */
-export function PasteButton() {
+/** `棋譜・局面を貼る`。読めなければ、貼り付け欄をすぐ下に重ねるか、画面の下から出す。 */
+export function PasteButton({ align = "end" }: { align?: "start" | "end" }) {
     const { editor, surface, paste, closeEditor } = useGive();
     return (
         <Popover
@@ -26,7 +26,11 @@ export function PasteButton() {
                     {t("bookPage.give.paste")}
                 </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" aria-label={t("bookPage.give.paste")} className="w-[420px]">
+            <PopoverContent
+                align={align}
+                aria-label={t("bookPage.give.paste")}
+                className="w-[420px]"
+            >
                 <PasteEditor />
             </PopoverContent>
         </Popover>

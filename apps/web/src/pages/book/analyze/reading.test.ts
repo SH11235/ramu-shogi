@@ -29,29 +29,34 @@ const shown = (list: ReadList) =>
         .join(" ");
 
 describe("settleList", () => {
-    const first = settleList(null, reading("2g2f:40 7g7f:30", 10), null);
+    const first = settleList(null, reading("2g2f:40 7g7f:30", 10), null, false);
 
     it("値と並びを一緒に替え、候補から落ちた手の値は残さない", () => {
-        expect(shown(settleList(first, reading("7g7f:50 2g2f:20", 11), null))).toBe(
+        expect(shown(settleList(first, reading("7g7f:50 2g2f:20", 11), null, false))).toBe(
             "7g7f:50 2g2f:20",
         );
-        expect(shown(settleList(first, reading("6i7h:55 2g2f:40", 11), null))).toBe(
+        expect(shown(settleList(first, reading("6i7h:55 2g2f:40", 11), null, false))).toBe(
             "6i7h:55 2g2f:40",
         );
     });
 
     it.each([
-        ["7g7f:50 2g2f:20", "2g2f:20 7g7f:50"],
-        ["6i7h:55 2g2f:40", "2g2f:40 7g7f:30 6i7h:55"],
-        ["6i7h:55 7g7f:40", "7g7f:40 6i7h:55"],
-    ])("7g7f を選んでいる間に %s が届くと、並びを残して %s", (next, expected) => {
-        const picked = settleList(first, first.source, "7g7f");
-        expect(shown(settleList(picked, reading(next, 11), "7g7f"))).toBe(expected);
-    });
+        ["7g7f:50 2g2f:20", "2g2f:20 7g7f:50", "7g7f:50 2g2f:20"],
+        ["6i7h:55 2g2f:40", "2g2f:40 7g7f:30 6i7h:55", "6i7h:55 2g2f:40 7g7f:30"],
+        ["6i7h:55 7g7f:40", "7g7f:40 6i7h:55", "6i7h:55 7g7f:40"],
+    ])(
+        "7g7f を押した直後は %s が届いても並びを残し、放すと良い順に戻す",
+        (next, held, released) => {
+            const pressed = settleList(first, first.source, "7g7f", true);
+            const updated = settleList(pressed, reading(next, 11), "7g7f", true);
+            expect(shown(updated)).toBe(held);
+            expect(shown(settleList(updated, updated.source, "7g7f", false))).toBe(released);
+        },
+    );
 
     it("別の局面の結果には、前の局面の並びを混ぜない", () => {
         const other = reading("3c3d:-10", 1, { sfen: "B" });
-        expect(shown(settleList(first, other, "2g2f"))).toBe("3c3d:-10");
+        expect(shown(settleList(first, other, "2g2f", true))).toBe("3c3d:-10");
     });
 });
 

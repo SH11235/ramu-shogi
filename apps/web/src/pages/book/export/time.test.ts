@@ -3,7 +3,6 @@ import { elapsedTime, estimatedTime } from "./time";
 
 describe("estimatedTime", () => {
     it.each([
-        [null, "時間は分からない"],
         [3, "約 10 秒"],
         [48, "約 50 秒"],
         [55, "約 1 分"],

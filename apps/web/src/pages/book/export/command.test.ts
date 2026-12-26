@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { mergeCommand, outputNames } from "./command";
+import { cutName, mergeCommand, outputNames } from "./command";
 
 /** 実際のシェルに貼ったときに、道具が受け取る引数。 */
 function argumentsOf(command: string): string[] {
@@ -54,4 +54,10 @@ describe("mergeCommand", () => {
 it("ダウンロードで替えられる文字は、保存する名前で先に替えておく", () => {
     const { added } = outputNames({ id: "a", name: 'it\'s "a" * b.db', format: "db" });
     expect(added).toBe("it's _a_ _ b-added.db");
+});
+
+it("切り出した定跡の名前に、起点の手数と手を入れる", () => {
+    const book = { id: "a", name: "本.ybb", format: "ybb" } as const;
+    expect(cutName(book, 0, "")).toBe("本 0手目から.ybb");
+    expect(cutName(book, 12, "3二金")).toBe("本 12手目3二金から.ybb");
 });

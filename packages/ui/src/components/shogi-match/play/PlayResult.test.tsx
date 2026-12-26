@@ -10,7 +10,10 @@ const sides = vi.hoisted(() => ({
     gote: { role: "human" },
 }));
 vi.mock("../contexts/MatchStateContext", () => ({
-    useMatchState: () => ({ sides }),
+    useMatchState: () => ({ sides, displaySettings: { showEngineReading: false } }),
+}));
+vi.mock("../contexts/NavigationContext", () => ({
+    useNavigation: () => ({ handleCopyKif: () => "", kifMoves: [] }),
 }));
 
 const PERPETUAL: GameResult = {
@@ -20,7 +23,10 @@ const PERPETUAL: GameResult = {
 };
 
 describe("PlayResultCard singleRow", () => {
-    function renderRow(openStudy: PlayScreenConfig["openStudy"]) {
+    function renderRow(
+        openStudy: PlayScreenConfig["openStudy"],
+        openInBook: PlayScreenConfig["openInBook"] = null,
+    ) {
         const newGame = vi.fn();
         const rematch = vi.fn();
         const openResultDialog = vi.fn();
@@ -29,6 +35,7 @@ describe("PlayResultCard singleRow", () => {
             newGame,
             rematch,
             openStudy,
+            openInBook,
             openResultDialog,
         } as unknown as PlayScreenConfig;
         render(
@@ -59,12 +66,46 @@ describe("PlayResultCard singleRow", () => {
         expect(openStudy).toHaveBeenCalledTimes(1);
     });
 
+    it("puts the study and the book in one menu so that the row stays on one line", () => {
+        const openStudy = vi.fn();
+        const openInBook = vi.fn();
+        renderRow(openStudy, openInBook);
+        expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+            "結果",
+            "もう一局",
+            "調べる",
+        ]);
+        fireEvent.click(screen.getByRole("button", { name: "調べる" }));
+        fireEvent.click(screen.getByRole("button", { name: "定跡で見る" }));
+        expect(openInBook).toHaveBeenCalledTimes(1);
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートで開く" }));
+        expect(openStudy).toHaveBeenCalledTimes(1);
+    });
+
     it("keeps the result and play-again actions when study is unavailable", () => {
         renderRow(null);
         expect(screen.getAllByRole("button")).toEqual([
             screen.getByRole("button", { name: "結果" }),
             screen.getByRole("button", { name: "もう一局" }),
         ]);
+    });
+});
+
+describe("PlayResultCard", () => {
+    it("offers the book next to the study, and only when it can be opened", () => {
+        const play = { gameResult: PERPETUAL, openStudy: vi.fn(), openInBook: vi.fn() };
+        const card = (openInBook: (() => void) | null) => (
+            <ShogiMatchProvider
+                config={{ play: { ...play, openInBook } as unknown as PlayScreenConfig }}
+            >
+                <PlayResultCard hideSummary />
+            </ShogiMatchProvider>
+        );
+        const { rerender } = render(card(play.openInBook));
+        fireEvent.click(screen.getByRole("button", { name: "定跡で見る" }));
+        expect(play.openInBook).toHaveBeenCalledTimes(1);
+        rerender(card(null));
+        expect(screen.queryByRole("button", { name: "定跡で見る" })).toBeNull();
     });
 });
 

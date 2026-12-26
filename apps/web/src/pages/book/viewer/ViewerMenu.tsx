@@ -2,6 +2,7 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/primitives/popover";
 import { Spinner } from "@shogi/ui/primitives/spinner";
+import type { BookExport } from "../export/useBookExport";
 import { BAND_BUTTON_CLASS } from "./band";
 import { useBookViewer } from "./context";
 import type { BookEntry } from "./entries";
@@ -18,8 +19,7 @@ interface MenuItem {
 interface ViewerMenuProps {
     /** 表題の行に出ていない入口。 */
     entries: readonly BookEntry[];
-    /** 進んでいる書き出しの割合。 */
-    exporting: number | null;
+    exporting: Pick<BookExport, "unsaved" | "percent">;
     onAbout: () => void;
     onHelp: () => void;
 }
@@ -30,6 +30,12 @@ export function ViewerMenu({ entries, exporting, onAbout, onHelp }: ViewerMenuPr
     const { open, setOpen, trigger, pick, onCloseAutoFocus } = useMenu();
     const ways = useWaysBack();
     const phone = layout.kind === "phone";
+    const { unsaved, percent } = exporting;
+    const exportLabel = unsaved
+        ? t("bookPage.export.saveResult")
+        : percent === null
+          ? t("bookPage.viewer.export")
+          : t("bookPage.export.progress", { n: percent });
     const groups: MenuItem[][] = [
         [
             // 幅が足りないと、帰り道は 1 つしか表に出ない。
@@ -39,13 +45,7 @@ export function ViewerMenu({ entries, exporting, onAbout, onHelp }: ViewerMenuPr
         ],
         [
             { label: t("bookPage.viewer.added"), onSelect: () => actions.setPanel("added") },
-            {
-                label:
-                    exporting === null
-                        ? t("bookPage.viewer.export")
-                        : t("bookPage.export.progress", { n: exporting }),
-                onSelect: () => actions.setPanel("export"),
-            },
+            { label: exportLabel, onSelect: () => actions.setPanel("export") },
             { label: t("bookPage.viewer.cut"), onSelect: () => actions.setPanel("cut") },
         ],
         [
@@ -59,18 +59,25 @@ export function ViewerMenu({ entries, exporting, onAbout, onHelp }: ViewerMenuPr
         <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger
                 ref={trigger}
-                aria-label={t("bookPage.viewer.menu")}
+                aria-label={
+                    unsaved
+                        ? `${t("bookPage.viewer.menu")} ${exportLabel}`
+                        : t("bookPage.viewer.menu")
+                }
                 className={cn(
                     "relative flex shrink-0 cursor-pointer items-center justify-center rounded-md border border-input bg-background text-wafuu-sumi hover:bg-muted/50 focus-visible:focus-ring",
                     phone ? `h-9 w-10 ${BAND_BUTTON_CLASS}` : "size-10",
                 )}
             >
                 <MoreIcon />
-                {exporting !== null && phone && (
+                {percent !== null && phone && (
                     <Spinner
                         size="sm"
                         className="absolute top-0.5 right-0.5 size-3 text-wafuu-sumi"
                     />
+                )}
+                {unsaved && phone && (
+                    <span className="absolute top-1 right-1 size-2 rounded-full bg-wafuu-shu" />
                 )}
             </PopoverTrigger>
             <PopoverContent align="end" className="w-56 p-1" onCloseAutoFocus={onCloseAutoFocus}>

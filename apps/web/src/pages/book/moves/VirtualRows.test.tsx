@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { rowTopAt, VirtualRows } from "./VirtualRows";
 
 const rows = Array.from({ length: 424 }, (_, i) => ({
@@ -7,6 +7,7 @@ const rows = Array.from({ length: 424 }, (_, i) => ({
     height: 40,
     node: () => <button type="button">{i}</button>,
 }));
+afterEach(() => vi.useRealTimers());
 const shown = { rows, height: 200, anchor: "a", contain: true };
 
 it("見える分だけ描き、見えている行を知らせる", () => {
@@ -22,7 +23,8 @@ it("見える分だけ描き、見えている行を知らせる", () => {
     expect(screen.getByRole("list").style.height).toBe(`${424 * 40}px`);
 });
 
-it("位置が替わると合わせ直すが、利用者が送った直後は動かさない", () => {
+it("位置が替わると合わせ直すが、利用者が送った直後は、送り終えるまで待つ", () => {
+    vi.useFakeTimers();
     const { rerender } = render(<VirtualRows {...shown} top={400} yields />);
     const scroller = screen.getByRole("list").parentElement as HTMLElement;
     expect(scroller.scrollTop).toBe(400);
@@ -34,6 +36,16 @@ it("位置が替わると合わせ直すが、利用者が送った直後は動�
     fireEvent.scroll(scroller);
     rerender(<VirtualRows {...shown} top={480} anchor="c" yields />);
     expect(scroller.scrollTop).toBe(1000);
+    vi.advanceTimersByTime(2000);
+    fireEvent.wheel(scroller);
+    vi.advanceTimersByTime(2000);
+    expect(scroller.scrollTop).toBe(1000);
+    vi.advanceTimersByTime(2000);
+    expect(scroller.scrollTop).toBe(480);
+
+    fireEvent.wheel(scroller);
+    rerender(<VirtualRows {...shown} top={320} anchor="d" yields />);
+    expect(scroller.scrollTop).toBe(320);
 });
 
 it("行が足りずに合わせきれなかったときは、行が増えたところで合わせ直す", () => {

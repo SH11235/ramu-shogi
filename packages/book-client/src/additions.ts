@@ -6,6 +6,8 @@ import type { AddedGroup, AddedStep, Additions, AdditionsState } from "./types";
 
 /** 伝え直しで解き直す局面数の上限。 */
 const PREVIEW_LIMIT = 4000;
+/** 足せる手の数の上限。ファイルに保存した足した手を、読み戻せる数に合わせる。 */
+const MAX_MOVES = 10_000;
 /** 足した手の `.db` として読む大きさの上限。 */
 const IMPORT_BYTES = 64 << 20;
 
@@ -67,6 +69,9 @@ export function createAdditions(parts: AdditionsParts) {
     /** 保存してある分を読めたか。読めないまま保存すると、前に足した手を消してしまう。 */
     let loaded = false;
     let savedToFileAt: number | null = null;
+    /** 渡したファイルの中身を作った時刻。 */
+    const madeAt = new WeakMap<File, number>();
+    let clock = 0;
     let queue: Promise<unknown> = Promise.resolve();
     let previewing: AbortController | undefined;
     let settled: Promise<void> = Promise.resolve();
@@ -142,6 +147,8 @@ export function createAdditions(parts: AdditionsParts) {
     }
 
     async function commit(next: AddedGroup[]) {
+        const moves = countMoves(next);
+        if (moves > MAX_MOVES && moves > countMoves(groups)) throw createBookError("tooLarge");
         // 重ねられない手があれば、ここで断られ、重ねてあるものは変わらない。
         await ask("front", "added", { steps: stepsOf(next) });
         replace(next);
@@ -149,8 +156,11 @@ export function createAdditions(parts: AdditionsParts) {
     }
 
     /** 今の時刻。足したことと保存したことの前後が分かるように、同じ時刻を 2 度使わない。 */
-    const nextTime = () =>
-        Math.max(Date.now(), (savedToFileAt ?? 0) + 1, ...groups.map(({ addedAt }) => addedAt + 1));
+    function nextTime() {
+        const latest = Math.max(clock, savedToFileAt ?? 0, ...groups.map(({ addedAt }) => addedAt));
+        clock = Math.max(Date.now(), latest + 1);
+        return clock;
+    }
 
     async function check(steps: AddedStep[]): Promise<AddedStep[]> {
         const checked = await Promise.all(
@@ -218,10 +228,15 @@ export function createAdditions(parts: AdditionsParts) {
                     }),
                 );
                 const bytes = await ask("front", "writeAdded", { steps });
-                savedToFileAt = nextTime();
+                const file = new File([bytes], parts.fileName);
+                madeAt.set(file, nextTime());
+                return file;
+            }),
+        keptFile: (file) =>
+            exclusive(async () => {
+                savedToFileAt = Math.max(savedToFileAt ?? 0, madeAt.get(file) ?? 0);
                 if (parts.isWritable()) await persist();
                 else publish();
-                return new File([bytes], parts.fileName);
             }),
         importFile: (file) =>
             change(async () => {

@@ -1,5 +1,5 @@
 import type { GameResult, KifuTree, NnueSelection, Player } from "@shogi/app-core";
-import { getCurrentNode } from "@shogi/app-core";
+import { getCurrentNode, goToPly } from "@shogi/app-core";
 import { useEffect, useEffectEvent, useState } from "react";
 import { type PlayRecord, type PlayRecordMove, playRecordTree } from "../../../record/playRecord";
 import type { PlayPhase } from "../ShogiMatchContext";
@@ -14,6 +14,11 @@ export interface PlaySaves {
     resumable: PlayRecord | null;
     /** 開いたら、すぐ `resumable` の続きを始めるか */
     autoResume?: boolean;
+    /**
+     * 別の画面から戻ってきて、離れる前の結果の画面を出し直す、終えた対局。`ply` は見ていた局面。
+     * `onShow` は出す直前に 1 度だけ呼ぶ。残っていなければ null を返す
+     */
+    finished?: { ply: number; onShow: () => PlayRecord | null } | null;
     /** 1 手ごと・一時停止・終局・画面を離れるときに、いまの記録を渡す */
     onChange: (record: PlayRecord) => void;
     /** 待ったで 1 手も指していない局面に戻った。残した記録があれば消す */
@@ -153,6 +158,12 @@ export function usePlayRecording({
     });
     useEffect(() => () => reportOnLeave(), []);
 
+    const restore = async (record: PlayRecord, ply?: number) => {
+        const loaded = await playRecordTree(record);
+        applySettings(record);
+        importTree(ply === undefined ? loaded : goToPly(loaded, ply));
+    };
+
     return {
         saved: recording && saves?.saved === true && moves.length > startPly,
         resumable: enabled ? (saves?.resumable ?? null) : null,
@@ -169,14 +180,27 @@ export function usePlayRecording({
             const record = await saves?.onResume();
             if (!saves || !record) return null;
             try {
-                const loaded = await playRecordTree(record);
-                applySettings(record);
-                importTree(loaded);
+                await restore(record);
             } catch (error) {
                 console.error("指しかけの対局を読み込めませんでした", error);
                 saves.onResumeFailed();
                 return null;
             }
+            return record;
+        },
+        returnsToFinished: enabled && Boolean(saves?.finished),
+        /** 終えた対局を、見ていた局面で盤に読み込む。残っていない・読み込めなければ null */
+        loadFinished: async (): Promise<PlayRecord | null> => {
+            const finished = saves?.finished;
+            const record = finished?.onShow();
+            if (!record) return null;
+            try {
+                await restore(record, finished?.ply);
+            } catch (error) {
+                console.error("終えた対局を読み込めませんでした", error);
+                return null;
+            }
+            restoreClocks(record.clocks);
             return record;
         },
     };

@@ -1,6 +1,6 @@
 {
     "actionBar.copiedLabel": "Copied",
-    "actionBar.copyKifuButton": "Copy game record",
+    "actionBar.copyKifuButton": "Copy game",
     "actionBar.copyKifuButtonLabel": "Copy game record ({format})",
     "actionBar.copySfenButton": "Copy position",
     "actionBar.copySfenButtonLabel": "Copy position (SFEN)",
@@ -582,6 +582,7 @@
     "workspace.lineCopiedNotice": "Copied current line ({count, plural, one {# move} other {# moves}}) as {format}.",
     "workspace.lineSavedNotice": "Saved current line ({count, plural, one {# move} other {# moves}}) as {format}.",
     "workspace.newNoteMenuLabel": "New note",
+    "workspace.openInBookButton": "View in book",
     "workspace.openCommentButton": "Open comment",
     "workspace.openCommentWithDraftButton": "Open comment (unsaved draft)",
     "workspace.openCommentWithTextButton": "Open comment (has comment)",

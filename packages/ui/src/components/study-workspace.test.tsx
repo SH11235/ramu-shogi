@@ -180,6 +180,7 @@ interface HarnessProps {
     onExternal?: (apply: (ops: StudyOp[]) => void) => void;
     /** 文書のコメントが最新だと確かめられているか（サーバーの最新の内容を取り込めたか）。 */
     onPlayFromPosition?: (position: { sfen: string; moves: string[] }) => void;
+    onOpenInBook?: StudyWorkspaceProps["onOpenInBook"];
     onSaveKifuFile?: (file: { fileName: string; text: string }) => void;
     onSaveImageFile?: (file: { fileName: string; blob: Blob }) => void;
     shareDialog?: StudyWorkspaceProps["shareDialog"];
@@ -211,6 +212,7 @@ function Harness({
     interceptOps,
     onExternal,
     onPlayFromPosition,
+    onOpenInBook,
     bookStore,
     onSaveKifuFile,
     onSaveImageFile,
@@ -256,6 +258,7 @@ function Harness({
             onCommentDraftChange={onCommentDraftChange}
             displayLayerId={displayLayerId}
             onPlayFromPosition={onPlayFromPosition}
+            onOpenInBook={onOpenInBook}
             bookStore={bookStore}
             onSaveKifuFile={onSaveKifuFile}
             onSaveImageFile={onSaveImageFile}
@@ -1355,6 +1358,16 @@ describe("StudyWorkspaceView の読み筋", () => {
         expect(onPlayFromPosition).toHaveBeenCalledWith(
             expect.objectContaining({ moves: ["7g7f", "8c8d", "2g2f"] }),
         );
+    });
+
+    it("「定跡で見る」は、読み筋の中の盤に出している局面を渡し、戻る先は読み筋を始めた手にする", () => {
+        const onOpenInBook = vi.fn();
+        renderWalk({ onOpenInBook });
+        press("ArrowRight");
+        fireEvent.click(screen.getByRole("button", { name: "定跡で見る" }));
+        const [handoff, nodeId] = onOpenInBook.mock.lastCall ?? [];
+        expect(handoff).toMatchObject({ moves: ["7g7f", "8c8d", "2g2f"], ply: 3 });
+        expect(nodeId).toBe(createTestStudy().ids[1]);
     });
 
     it("閲覧だけのノートでもたどれるが、変化としては残せない", () => {
@@ -3975,6 +3988,48 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             expect(screen.queryByRole("button", { name: "ここから対局" })).toBeNull();
         });
 
+        it("「定跡で見る」は、表示中の手順の全部と、見ている局面・対局者を渡す", () => {
+            const { doc, ids } = createTestStudy();
+            const branched = applyStudyOps(doc, [
+                { type: "addMoves", parentId: ids[1], moves: ["8c8d", "2g2f"] },
+            ]);
+            const onOpenInBook = vi.fn();
+            render(<Harness initialDoc={branched} onOpenInBook={onOpenInBook} />);
+            const open = () => fireEvent.click(screen.getByRole("button", { name: "定跡で見る" }));
+            open();
+            const handoff = {
+                sfen: expect.stringMatching(/^lnsgkgsnl\/.* b - 1$/),
+                names: ["先手太郎", "後手花子"],
+            };
+            const moves = ["7g7f", "3c3d", "2g2f", "8c8d"];
+            expect(onOpenInBook).toHaveBeenLastCalledWith(
+                { ...handoff, moves, ply: 0 },
+                ids[0],
+                "candidates",
+            );
+
+            selectMove("8四歩");
+            open();
+            expect(onOpenInBook).toHaveBeenLastCalledWith(
+                { ...handoff, moves: ["7g7f", "8c8d", "2g2f"], ply: 2 },
+                studyChildNodeId(ids[1], "8c8d"),
+                "candidates",
+            );
+        });
+
+        it("玉の無い局面では「定跡で見る」を出さない", () => {
+            const doc = createStudyDocumentFromMoves({
+                id: "11111111-1111-4111-8111-111111111111",
+                title: "玉 1 枚",
+                origin: { kind: "paste", ref: null },
+                startSfen: "4k4/9/9/9/9/9/9/9/9 b G 1",
+                moves: [],
+                meta: {},
+            });
+            render(<Harness initialDoc={doc} onOpenInBook={vi.fn()} />);
+            expect(screen.queryByRole("button", { name: "定跡で見る" })).toBeNull();
+        });
+
         it("編集できない間も、棋譜と局面は書き出せる（止めるのは盤と右の列）", () => {
             render(<Harness initialDoc={createTestStudy().doc} locked />);
             expect(kifuGroup().closest("[inert]")).toBeNull();
@@ -6144,6 +6199,20 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         fireEvent.click(keep);
         await waitFor(() =>
             expect(document.activeElement).toBe(screen.getByRole("tab", { name: "候補手" })),
+        );
+    });
+
+    it("「メニュー」から、見ている局面を定跡で見る。戻る先に、開いていた欄も渡す", () => {
+        const { doc, ids } = createTestStudy();
+        const onOpenInBook = vi.fn();
+        render(<Harness initialDoc={doc} initialNodeId={ids[2]} onOpenInBook={onOpenInBook} />);
+        fireEvent.click(screen.getByRole("tab", { name: "棋譜" }));
+        fireEvent.click(screen.getByRole("button", { name: "研究ノートの操作" }));
+        fireEvent.click(screen.getByRole("button", { name: "定跡で見る" }));
+        expect(onOpenInBook).toHaveBeenCalledWith(
+            expect.objectContaining({ ply: 2 }),
+            ids[2],
+            "moves",
         );
     });
 

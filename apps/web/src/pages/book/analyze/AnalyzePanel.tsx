@@ -1,15 +1,17 @@
 import { t } from "@shogi/i18n";
-import { studyMoveArrow } from "@shogi/ui/components/study-workspace/studyView";
+import { moveArrow } from "@shogi/ui/components/shogi-board-arrows";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { formatBookMove } from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
-import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { createWebEngineOptions } from "../../../platform/wasm-engine-client";
 import { useAdditionEdits } from "../added/useAdditionEdits";
 import { moveRowFocus } from "../moves/moveRowFocus";
 import { useAhead } from "../moves/useAhead";
+import { useShownPosition } from "../moves/useShownPosition";
 import { VirtualRows } from "../moves/VirtualRows";
+import { SimilarPanel } from "../similar/SimilarPanel";
 import { useBookViewer } from "../viewer/context";
 import { hasOpenDialog, isTyping } from "../viewer/keys";
 import { Panel } from "../viewer/Panel";
@@ -21,15 +23,16 @@ import {
     READ_ROW_HEIGHT,
 } from "./AnalysisRow";
 import { addAction } from "./adding";
+import { EvaluatorDialog } from "./EvaluatorDialog";
 import { analysisRows, type ReadList, settleList } from "./reading";
 import type { AnalysisSwitch } from "./useAnalysisSwitch";
 import { useBookReader } from "./useBookReader";
 
-/** これより狭い欄では、足すボタンが見出しの行に入らない。 */
-const MIN_WIDTH_FOR_BUTTON = 360;
 const TITLE_HEIGHT = 44;
 const COLUMNS_HEIGHT = 24;
 const NOTE_HEIGHT = 48;
+/** 行を押した後、続けて足すか進むまでの間。 */
+const HOLD_MS = 3000;
 
 function Note({ children }: { children: ReactNode }) {
     return (
@@ -52,21 +55,31 @@ export function AnalyzePanel({ analysis, exporting }: AnalyzePanelProps) {
     const viewer = useBookViewer();
     const { state, view, layout, line, current, loading, actions, setBoardMarks } = viewer;
     const { position, sfen } = current;
+    const notation = useMoveDisplayNotation();
     const [engine] = useState(() => createWebEngineOptions()[0]);
     const { readings, ready, trouble } = useBookReader({
         engine,
         manifestUrl: import.meta.env.VITE_NNUE_MANIFEST_URL as string,
         target: { line: view.line, ply: current.ply, sfen },
         reading: analysis.reading,
-        onTrouble: analysis.stop,
+        onTrouble: analysis.fail,
     });
     const edits = useAdditionEdits();
+    const [choosing, setChoosing] = useState(false);
 
     const [chosen, setChosen] = useState<{ sfen: string; usi: string } | null>(null);
     const picked = chosen?.sfen === sfen ? chosen.usi : null;
     const reading = readings.get(sfen);
+    const { at } = useShownPosition();
+    const [pressed, setPressed] = useState<{ usi: string } | null>(null);
+    useEffect(() => {
+        if (!pressed) return;
+        const timer = setTimeout(() => setPressed(null), HOLD_MS);
+        return () => clearTimeout(timer);
+    }, [pressed]);
+    const held = analysis.reading && (pressed !== null || edits.busy);
     const [shown, setShown] = useState<ReadList | null>(null);
-    const list = reading ? settleList(shown, reading, picked) : null;
+    const list = reading ? settleList(shown, reading, picked, held) : null;
     if (list && list !== shown) setShown(list);
 
     const rows = analysisRows(list?.moves ?? [], current.moves);
@@ -94,14 +107,24 @@ export function AnalyzePanel({ analysis, exporting }: AnalyzePanelProps) {
         if (!action || !selected || edits.busy) return;
         // 足した後に並べ替わっても、ボタンが指す手を変えない。
         setChosen({ sfen, usi: selected.usi });
-        if (action.kind === "undo") await edits.remove(action.group);
+        if (action.kind === "undo") await edits.remove(action.group.id);
         if ((action.kind === "add" || action.kind === "revise") && action.ready) {
             await edits.add(action.steps);
         }
+        setPressed(null);
+    }
+    async function replace() {
+        if (action?.kind !== "undo" || !action.replacement || edits.busy) return;
+        await edits.replace(action.group, action.replacement.steps);
+        setPressed(null);
+    }
+    function pick(usi: string) {
+        setChosen({ sfen, usi });
+        setPressed({ usi });
     }
     const press = (usi: string) => {
         if (selected?.usi === usi) actions.choose(usi);
-        else setChosen({ sfen, usi });
+        else pick(usi);
     };
 
     const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
@@ -119,7 +142,7 @@ export function AnalyzePanel({ analysis, exporting }: AnalyzePanelProps) {
         const row = /^[1-9]$/.test(event.key) ? rows[Number(event.key) - 1] : undefined;
         if (row) {
             event.preventDefault();
-            setChosen({ sfen, usi: row.usi });
+            pick(row.usi);
         } else if (event.key === "a" || event.key === "A") {
             event.preventDefault();
             void act();
@@ -131,45 +154,47 @@ export function AnalyzePanel({ analysis, exporting }: AnalyzePanelProps) {
         return () => document.removeEventListener("keydown", listener);
     }, []);
 
-    // 行を選んでいる間は並べ替えないので、いちばん上の行が 1 位とは限らない。
-    const best = (picked === null ? list : reading)?.moves[0]?.usi;
+    // 押した直後は並べ替えないので、いちばん上の行が 1 位とは限らない。
+    const best = reading?.moves[0]?.usi;
     const markBest = useEffectEvent((usi: string | undefined) => {
-        const arrow = usi ? studyMoveArrow(usi, position.turn, "primary") : null;
+        const arrow = usi ? moveArrow(usi, position.turn, "primary") : null;
         setBoardMarks(arrow && { arrows: [arrow] });
     });
     useEffect(() => markBest(best), [best, sfen]);
     useEffect(() => () => setBoardMarks(null), [setBoardMarks]);
 
-    const button = action && (
-        <AddButton
-            action={action}
-            move={formatBookMove(position, selected.usi)}
-            busy={edits.busy}
-            onPress={() => void act()}
-        />
-    );
-    const narrow = layout.movesWidth < MIN_WIDTH_FOR_BUTTON;
     const note = exporting || trouble !== null;
+    // 止めたまま定跡の外へ出ると、出す行が 1 つも無い。閲覧と同じ欄にして、行き先を残す。
+    if (at.known !== null && at.moves.length === 0 && !reading && !analysis.reading && !note) {
+        return <SimilarPanel at={at} />;
+    }
     const height =
         (layout.kind === "phone" ? layout.panelHeight : layout.movesHeight) -
-        TITLE_HEIGHT * (narrow ? 2 : 1) -
+        TITLE_HEIGHT -
         COLUMNS_HEIGHT -
         (note ? NOTE_HEIGHT : 0);
 
     return (
         <Panel
             title={t("bookPage.analyze.title")}
-            actions={!narrow && button}
+            actions={
+                // 足せない理由は、利用者が選んだ手にだけ出す。
+                action &&
+                (action.kind !== "derived" || picked !== null) && (
+                    <AddButton
+                        action={action}
+                        move={formatBookMove(position, selected.usi, notation)}
+                        busy={edits.busy}
+                        onPress={() => void act()}
+                        onReplace={() => void replace()}
+                    />
+                )
+            }
             onClose={() => actions.setPanel("moves")}
             scroll={false}
             takesFocus={false}
             fixed={
                 <>
-                    {narrow && (
-                        <div className="flex h-11 shrink-0 items-center justify-end border-b border-border">
-                            {button}
-                        </div>
-                    )}
                     <div
                         className={`${ANALYSIS_COLUMNS} relative h-6 shrink-0 items-center border-b border-border text-xs text-wafuu-sumi-light`}
                     >
@@ -195,15 +220,23 @@ export function AnalyzePanel({ analysis, exporting }: AnalyzePanelProps) {
                     ) : trouble === "noEvaluator" ? (
                         <Note>
                             {t("bookPage.analyze.noEvaluator")}
-                            <Button asChild variant="outline" className="px-3">
-                                <Link to="/nnue">{t("bookPage.analyze.chooseEvaluator")}</Link>
+                            <Button className="px-3" onClick={() => setChoosing(true)}>
+                                {t("bookPage.analyze.chooseEvaluator")}
                             </Button>
+                            {choosing && (
+                                <EvaluatorDialog
+                                    onClose={() => {
+                                        setChoosing(false);
+                                        analysis.start();
+                                    }}
+                                />
+                            )}
                         </Note>
                     ) : (
                         trouble === "failed" && (
                             <Note>
                                 {t("bookPage.analyze.failed")}
-                                <Button variant="outline" className="px-3" onClick={analysis.start}>
+                                <Button className="px-3" onClick={analysis.start}>
                                     {t("bookPage.analyze.retry")}
                                 </Button>
                             </Note>

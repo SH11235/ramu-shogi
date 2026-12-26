@@ -2,14 +2,17 @@ import { describe, expect, it } from "vitest";
 import { exportPercent } from "./progress";
 
 describe("exportPercent", () => {
-    it("段が進むほど大きくなり、書き終えるまで 100% にしない", () => {
-        expect(exportPercent({ phase: "merge", done: 50, total: 100 }, 0)).toBe(16);
-        expect(exportPercent({ phase: "solve", done: 50, total: 100 }, 16)).toBe(50);
-        expect(exportPercent({ phase: "save", done: 100, total: 100 }, 50)).toBe(99);
+    it("時間のかかる段に幅を多く割り振り、書き終えるまで 100% にしない", () => {
+        const full = { method: "full", done: 50, total: 100 } as const;
+        expect(exportPercent({ ...full, phase: "merge" }, 0)).toBe(35);
+        expect(exportPercent({ ...full, phase: "solve" }, 35)).toBe(75);
+        expect(exportPercent({ ...full, phase: "save", done: 100 }, 75)).toBe(99);
+        expect(exportPercent({ ...full, method: "partial", phase: "save" }, 0)).toBe(54);
     });
 
     it("全体の量が分からないときと、段をやり直したときに、前へ戻らない", () => {
-        expect(exportPercent({ phase: "solve", done: 7, total: 0 }, 40)).toBe(40);
-        expect(exportPercent({ phase: "merge", done: 0, total: 100 }, 40)).toBe(40);
+        const at = { method: "full", done: 7, total: 0 } as const;
+        expect(exportPercent({ ...at, phase: "solve" }, 72)).toBe(72);
+        expect(exportPercent({ ...at, phase: "merge", done: 0, total: 100 }, 40)).toBe(40);
     });
 });

@@ -1,6 +1,8 @@
+import type { PlayRecord } from "@shogi/ui/record/play";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { usePlaySaves } from "./hooks/usePlaySaves";
 import { savePlayHandoff } from "./lib/playHandoff";
 
 interface CapturedShogiMatchProps {
@@ -8,6 +10,8 @@ interface CapturedShogiMatchProps {
     reviewMode?: boolean;
     viewerMode?: boolean;
     onPlayPhaseChange?: (phase: string) => void;
+    onOpenInBook?: (handoff: { ply: number }) => void;
+    playSaves?: ReturnType<typeof usePlaySaves>["saves"];
 }
 
 const capturedProps: CapturedShogiMatchProps[] = [];
@@ -21,8 +25,13 @@ vi.mock("@shogi/ui", () => ({
     EngineControlPanel: () => null,
     useDevMode: () => false,
 }));
+const { navigate, history } = vi.hoisted(() => ({
+    navigate: vi.fn(),
+    history: { location: { state: {} as object }, flush: vi.fn() },
+}));
 vi.mock("@tanstack/react-router", () => ({
-    useNavigate: () => vi.fn(),
+    useNavigate: () => navigate,
+    useRouter: () => ({ history }),
     useBlocker: (opts: { shouldBlockFn: () => Promise<boolean> }) => {
         shouldBlock = opts.shouldBlockFn;
     },
@@ -175,5 +184,55 @@ describe("/play (App): 対局中にページを離れるときの確認", () => 
         act(() => view.unmount());
         await expect(pending).resolves.toBe(true);
         expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+});
+
+describe("/play (App): 終局後に定跡で見る", () => {
+    const game = { id: "game-a", moves: [], result: { winner: "sente" } } as unknown as PlayRecord;
+    const last = () => capturedProps.at(-1);
+
+    beforeEach(() => {
+        navigate.mockReset();
+        history.location.state = {};
+    });
+    afterEach(cleanup);
+
+    it("戻ったときに出し直す対局と局面を、いまの履歴に書いてから移る", () => {
+        render(<App />);
+        history.location.state = { __TSR_index: 4 };
+        act(() => last()?.playSaves?.onChange(game));
+        act(() => last()?.onOpenInBook?.({ ply: 3 }));
+        expect(navigate.mock.calls).toEqual([
+            [
+                {
+                    to: "/play",
+                    state: { finishedGame: { id: "game-a", ply: 3 } },
+                    replace: true,
+                    ignoreBlocker: true,
+                },
+            ],
+            [
+                {
+                    to: "/book",
+                    state: {
+                        bookHandoff: { ply: 3 },
+                        bookOrigin: { screen: "play", index: 4 },
+                    },
+                },
+            ],
+        ]);
+    });
+
+    it("戻った後に次の対局へ進んだら、履歴から前の結果を消す", () => {
+        history.location.state = { finishedGame: { id: "game-a", ply: 3 } };
+        render(<App />);
+        expect(last()?.playSaves?.finished?.ply).toBe(3);
+        act(() => last()?.onPlayPhaseChange?.("setup"));
+        act(() => last()?.onPlayPhaseChange?.("finished"));
+        expect(navigate).not.toHaveBeenCalled();
+        act(() => last()?.onPlayPhaseChange?.("playing"));
+        expect(navigate).toHaveBeenCalledWith(
+            expect.objectContaining({ to: "/play", state: { finishedGame: undefined } }),
+        );
     });
 });

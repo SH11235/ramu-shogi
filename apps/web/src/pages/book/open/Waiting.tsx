@@ -24,7 +24,10 @@ interface FailureLineProps {
 
 export function FailureLine({ text, action }: FailureLineProps) {
     return (
-        <p role="alert" className="flex flex-wrap items-center gap-x-3 text-sm text-destructive">
+        <p
+            role="alert"
+            className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-destructive"
+        >
             {text}
             <Button variant="outline" size="sm" className="min-h-10" onClick={action.onSelect}>
                 {action.label}

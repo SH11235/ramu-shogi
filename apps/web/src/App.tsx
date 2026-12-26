@@ -1,15 +1,23 @@
 import { t, tRich } from "@shogi/i18n";
 import { EngineControlPanel, ShogiMatch, useDevMode } from "@shogi/ui";
 import { studyErrorText } from "@shogi/ui/study/errors";
-import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { Link, useBlocker, useNavigate, useRouter } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
 import { alertDialog, confirmDialog, dismissDialog } from "./components/AppDialogs";
 import { HeaderNav } from "./components/HeaderNav";
 import { PageHeader } from "./components/PageHeader";
 import { useAccountNnue } from "./hooks/useAccountNnue";
+import { useOpenInBook } from "./hooks/useOpenInBook";
 import { usePlaySaves } from "./hooks/usePlaySaves";
 import { clearPlayHandoff, readPlayHandoff } from "./lib/playHandoff";
 import { createWebEngineOptions, createWebWasmEngineClient } from "./platform/wasm-engine-client";
+
+declare module "@tanstack/react-router" {
+    interface HistoryState {
+        /** 結果の画面から定跡へ移った対局と、見ていた局面。戻ったときに出し直す。 */
+        finishedGame?: { id: string; ply: number };
+    }
+}
 
 const panelEngine = createWebWasmEngineClient();
 
@@ -20,8 +28,10 @@ const nnueManifestUrl = import.meta.env.VITE_NNUE_MANIFEST_URL as string;
 
 function App() {
     const [engineOptions] = useState(createWebEngineOptions);
+    const openInBook = useOpenInBook("play");
     const isDevMode = useDevMode();
     const navigate = useNavigate();
+    const { history } = useRouter();
     const nnueAccount = useAccountNnue();
     const [panelPosition, setPanelPosition] = useState<{
         label?: string;
@@ -39,7 +49,17 @@ function App() {
     // 対局中（一時停止を含む）にページを離れる前に確かめる（ヘッダーのリンクの押し間違いで対局を
     // 止めないようにする）。端末に残せていれば、再読み込みでは確かめない（続きから指せる）。
     const [isInMatch, setIsInMatch] = useState(false);
-    const { saves, onLeaveMatch, onStudyCreated } = usePlaySaves();
+    const [returned] = useState(() => history.location.state.finishedGame);
+    const { saves, onLeaveMatch, finishedGameId, onStudyCreated } = usePlaySaves(returned);
+    const showsResult = useRef(false);
+    const rememberFinished = (finishedGame?: { id: string; ply: number }) => {
+        void navigate({
+            to: "/play",
+            state: { finishedGame },
+            replace: true,
+            ignoreBlocker: true,
+        });
+    };
     useBlocker({
         shouldBlockFn: async () =>
             isInMatch &&
@@ -90,6 +110,10 @@ function App() {
                     onPlayPhaseChange={(phase) => {
                         setIsInMatch(phase === "playing" || phase === "paused");
                         if (phase === "setup") onLeaveMatch();
+                        // 次の対局へ進んだ後に読み込み直しても、前の結果へ戻さない。
+                        const left = showsResult.current && phase !== "finished";
+                        showsResult.current = phase === "finished";
+                        if (left && history.location.state.finishedGame) rememberFinished();
                     }}
                     playSaves={saves}
                     // はじめての人は「自分（先手）対 AI」から始める（保存済みの設定があればそれを使う）。
@@ -121,6 +145,12 @@ function App() {
                                 ),
                             })}
                         </p>
+                    }
+                    onOpenInBook={(handoff) =>
+                        openInBook(handoff, () => {
+                            const id = finishedGameId();
+                            if (id) rememberFinished({ id, ply: handoff.ply });
+                        })
                     }
                     // 読み込んだ棋譜（分岐・コメントごと）を研究ノートにして、その画面へ移る。
                     // 研究ノートの保存層は使うときだけ読み込む（対局だけの人には要らない）。

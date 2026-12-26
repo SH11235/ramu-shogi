@@ -1,19 +1,26 @@
 import { formatFileSize } from "@shogi/app-core";
 import type { CutRequest } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
-import { formatNumber, t } from "@shogi/i18n";
+import { t } from "@shogi/i18n";
 import { BookMiniBoard } from "@shogi/ui/components/book/BookBoards";
 import { ChoiceGroup } from "@shogi/ui/components/choice-group";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
 import { useState } from "react";
 import { confirmDialog } from "../../../components/AppDialogs";
-import { pickBookFile } from "../open/pickFile";
 import { useBookViewer } from "../viewer/context";
 import { Panel } from "../viewer/Panel";
 import { moveNameAt } from "../viewer/values";
-import { type ChosenConditions, initialConditions, largeShare, MARGINS, PLIES } from "./conditions";
-import { type CutOutcome, useCutSave } from "./useCutSave";
+import {
+    type ChosenConditions,
+    cutKey,
+    initialConditions,
+    largeShare,
+    MARGINS,
+    PLIES,
+} from "./conditions";
+import { useCut } from "./useCut";
 import { useCutSize } from "./useCutSize";
 
 const marginLabel = (margin: number | null) =>
@@ -61,6 +68,7 @@ function Question<T extends number | null>({
 /** 切り出しの起点。 */
 function Origin() {
     const { current, line, view } = useBookViewer();
+    const notation = useMoveDisplayNotation();
     const { ply, move, sfen } = current;
     return (
         <div className="flex items-center gap-3">
@@ -74,29 +82,11 @@ function Origin() {
                 <span className="text-xs text-wafuu-sumi-light">
                     {t("bookPage.export.ply", { n: ply })}
                 </span>
-                <span className="text-base">{moveNameAt(line, line.indexOf(current))}</span>
+                <span className="text-base">
+                    {moveNameAt(line, line.indexOf(current), notation)}
+                </span>
             </p>
         </div>
-    );
-}
-
-/** 保存できた定跡を、いまの手順のまま開く。 */
-function OpenSaved({ handle, bytes }: Extract<CutOutcome, { kind: "saved" }>) {
-    const { actions } = useBookViewer();
-
-    async function openSaved() {
-        const file = await handle?.getFile().catch(() => null);
-        const picked = file && handle ? { file, handle } : await pickBookFile();
-        if (!picked) return;
-        // 違うファイルを選んだときは、いまの手順がその定跡に載っているとは限らない。
-        const keepView = picked.file.size === bytes;
-        actions.setPanel("moves");
-        await actions.openBook({ kind: "file", ...picked }, { keepView });
-    }
-    return (
-        <Button variant="outline" onClick={() => void openSaved()}>
-            {handle ? t("bookPage.export.open") : t("bookPage.export.choose")}
-        </Button>
     );
 }
 
@@ -105,32 +95,42 @@ export function CutPanel() {
     const { book, state, view, layout, current, actions } = useBookViewer();
     const [conditions, setConditions] = useState(() => initialConditions(current.position.turn));
     const request: CutRequest = { line: view.line, ply: view.ply, ...conditions };
-    const { size, counting, failure } = useCutSize(request);
-    const { running, outcome, save, cancel } = useCutSave(request);
+    const key = cutKey(request, state.additions.groups);
+    const { size, counting, failure } = useCutSize(request, key);
+    const { running, file, saved, ...cut } = useCut(request, key);
     const { margins, maxPlies } = conditions;
     // 盤の下に置く欄は低いので、起点を横に並べて問いを送らずに見せる。
     const short = layout.kind === "tall";
 
     const change = (next: Partial<ChosenConditions>) => setConditions({ ...conditions, ...next });
 
-    async function start() {
-        const share = size && largeShare(size, { positions: state.positions, bytes: book.bytes });
+    async function start(action: () => Promise<void>, actionLabel: string) {
+        const share =
+            size && !file && largeShare(size, { positions: state.positions, bytes: book.bytes });
         const agreed =
             !share ||
             (await confirmDialog({
                 title: t("bookPage.cut.percent", { n: share }),
-                actionLabel: t("bookPage.cut.save"),
+                actionLabel,
                 cancelLabel: t("bookPage.cut.cancel"),
             }));
-        if (agreed) await save();
+        if (agreed) await action();
     }
+    const steps = [
+        {
+            label: t(saved ? "bookPage.export.open" : "bookPage.cut.open"),
+            action: cut.open,
+            variant: "default",
+        },
+        { label: t("bookPage.open.saveFile"), action: cut.save, variant: "outline" },
+    ] as const;
 
-    const problem =
-        failure === "tooLarge"
-            ? t("bookPage.cut.tooLarge")
-            : outcome?.kind === "failed"
-              ? t("bookPage.cut.notSaved")
-              : null;
+    const savedText = !saved
+        ? null
+        : cut.handle
+          ? t("bookPage.export.savedAs", { name: cut.handle.name })
+          : t("bookPage.export.saved");
+    const problem = failure === "tooLarge" ? t("bookPage.cut.tooLarge") : cut.problem;
 
     return (
         <Panel
@@ -142,38 +142,47 @@ export function CutPanel() {
                         {size && (
                             <span className={cn("text-base", counting && "text-wafuu-sumi-light")}>
                                 {t("bookPage.cut.size", {
-                                    n: formatNumber(size.positions),
+                                    n: size.positions,
                                     size: formatFileSize(size.bytes),
                                 })}
                             </span>
                         )}
                         {counting && <Spinner size="sm" className="text-wafuu-sumi-light" />}
+                        <span
+                            role="status"
+                            className="ml-auto text-right text-xs break-all text-wafuu-sumi-light"
+                        >
+                            {savedText ?? t("bookPage.cut.sameValues")}
+                        </span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                        {running ? (
-                            <>
-                                <Spinner size="sm" />
-                                <Button variant="outline" onClick={cancel}>
-                                    {t("bookPage.cut.cancel")}
-                                </Button>
-                            </>
-                        ) : (
-                            <Button
-                                className="w-full md:w-auto"
-                                disabled={counting || failure === "tooLarge"}
-                                data-usage-action="book.cut"
-                                onClick={() => void start()}
-                            >
-                                {t("bookPage.cut.save")}
+                    {problem && (
+                        <p role="alert" className="text-destructive">
+                            {problem}
+                        </p>
+                    )}
+                    {running ? (
+                        <div className="flex h-10 items-center justify-between gap-3">
+                            <Spinner size="sm" />
+                            {/* 始めるボタンと同じ所に置くと、二度押しで止まってしまう。 */}
+                            <Button variant="outline" onClick={cut.cancel}>
+                                {t("bookPage.cut.cancel")}
                             </Button>
-                        )}
-                        {outcome?.kind === "saved" && <OpenSaved {...outcome} />}
-                        {problem && (
-                            <p role="alert" className="text-destructive">
-                                {problem}
-                            </p>
-                        )}
-                    </div>
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-2 gap-2 md:flex">
+                            {steps.map(({ label, action, variant }) => (
+                                <Button
+                                    key={variant}
+                                    variant={variant}
+                                    disabled={counting || failure === "tooLarge"}
+                                    data-usage-action="book.cut"
+                                    onClick={() => void start(action, label)}
+                                >
+                                    {label}
+                                </Button>
+                            ))}
+                        </div>
+                    )}
                 </div>
             }
         >

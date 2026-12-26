@@ -69,6 +69,34 @@ it.each(["noBoard", "tooLarge", "undecodable", "unavailable"] as const)(
     },
 );
 
+it("lets the user fit the corners when the board was not found", async () => {
+    reader.read
+        .mockResolvedValueOnce({ ok: false, reason: "noBoard" })
+        .mockReturnValueOnce(new Promise(() => {}));
+    setup(bookLayout(1280, 800));
+    await screen.findByRole("alert");
+    const image = screen.getByAltText(t("bookPage.image.overlay"));
+    Object.defineProperties(image, { naturalWidth: { value: 100 }, naturalHeight: { value: 100 } });
+    fireEvent.load(image);
+    fireEvent.keyDown(screen.getByRole("button", { name: t("bookPage.image.topLeft") }), {
+        key: "ArrowLeft",
+        shiftKey: true,
+    });
+    expect(reader.read).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: t("bookPage.image.readFitted") }));
+    expect(reader.read).toHaveBeenLastCalledWith(
+        expect.any(File),
+        expect.objectContaining({
+            corners: [
+                [10, 20],
+                [80, 20],
+                [80, 80],
+                [20, 80],
+            ],
+        }),
+    );
+});
+
 it("corrects a duplicate king and opens the unique match", async () => {
     const { cells } = draftFrom(parseStudySfen(HIRATE));
     cells[40] = { piece: "K", choices: ["K", "", "p"], doubtful: true };
@@ -95,7 +123,7 @@ it("corrects a duplicate king and opens the unique match", async () => {
     );
     const confirm = screen.getByRole("button", { name: t("bookPage.image.open") });
     expect(confirm.hasAttribute("disabled")).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: t("bookPage.image.empty") }));
+    fireEvent.click(screen.getByRole("button", { name: t("bookPage.image.erase") }));
     await screen.findByText(t("bookPage.image.known"));
     expect(board()?.squares).toEqual([]);
     fireEvent.click(confirm);

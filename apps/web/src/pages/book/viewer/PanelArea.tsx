@@ -1,17 +1,14 @@
-import { t } from "@shogi/i18n";
-import { type CSSProperties, lazy, type ReactNode, Suspense } from "react";
+import type { CSSProperties } from "react";
+import { AddedPanel } from "../added/AddedPanel";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
+import { CutPanel } from "../cut/CutPanel";
+import { ExportPanel } from "../export/ExportPanel";
 import type { BookExport } from "../export/useBookExport";
+import { ImagePanel } from "../image/ImagePanel";
 import { APP_HEADER_HEIGHT, BOOK_GAP, BOOK_STACK_GAP } from "../layout";
 import { MovesArea } from "../moves/MovesArea";
+import { PlacePanel } from "../place/PlacePanel";
 import { useBookViewer } from "./context";
-import { EmptyPanel } from "./Panel";
-
-const ImagePanel = lazy(async () => ({ default: (await import("./panels")).ImagePanel }));
-const PlacePanel = lazy(async () => ({ default: (await import("./panels")).PlacePanel }));
-const AddedPanel = lazy(async () => ({ default: (await import("./panels")).AddedPanel }));
-const ExportPanel = lazy(async () => ({ default: (await import("./panels")).ExportPanel }));
-const CutPanel = lazy(async () => ({ default: (await import("./panels")).CutPanel }));
 
 /** 横長は盤の右、ほかは盤の下に、欄の全部を 1 つの枠で出す。 */
 function areaStyle({ layout, view }: ReturnType<typeof useBookViewer>): CSSProperties {
@@ -43,15 +40,13 @@ export function PanelArea({ analysis, exporting }: PanelAreaProps) {
             </div>
         );
     }
-    const [title, node]: [string, ReactNode] = {
-        image: [t("bookPage.give.image"), <ImagePanel key="image" />],
-        place: [t("bookPage.give.place"), <PlacePanel key="place" />],
-        added: [t("bookPage.viewer.added"), <AddedPanel key="added" analysis={analysis} />],
-        export: [t("bookPage.viewer.export"), <ExportPanel key="export" exporting={exporting} />],
-        cut: [t("bookPage.viewer.cut"), <CutPanel key="cut" />],
-    }[panel] as [string, ReactNode];
-    const frame = <EmptyPanel title={title} />;
-    const content = <Suspense fallback={frame}>{node}</Suspense>;
+    const content = {
+        image: <ImagePanel key="image" />,
+        place: <PlacePanel key="place" />,
+        added: <AddedPanel key="added" analysis={analysis} />,
+        export: <ExportPanel key="export" exporting={exporting} />,
+        cut: <CutPanel key="cut" />,
+    }[panel];
     const page = layout.kind === "phone" && panel !== "image" && panel !== "place";
     if (!page) return <div style={areaStyle(viewer)}>{content}</div>;
     // スマホの足した手・書き出し・切り出しは、帯の下の全部を覆う。下の盤は残しておく。

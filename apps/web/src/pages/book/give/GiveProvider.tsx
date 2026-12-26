@@ -19,8 +19,9 @@ interface GiveProviderProps {
 
 /** 画面のどこでも、落とされたものと Ctrl+V を受ける。 */
 export function GiveProvider({ target, surface, children }: GiveProviderProps) {
-    const give = useReceive(target, surface);
-    const { editor, closeEditor } = give;
+    const receive = useReceive(target);
+    const give = { ...receive, surface };
+    const { editor, closeEditor } = receive;
     useCloseOnBack(editor !== null, closeEditor);
 
     const onPaste = useEffectEvent((event: ClipboardEvent) => {
@@ -58,7 +59,7 @@ export function GiveProvider({ target, surface, children }: GiveProviderProps) {
                     <div className="flex items-center justify-between">
                         <SheetTitle>{t("bookPage.give.paste")}</SheetTitle>
                         <SheetClose asChild>
-                            <CloseIconButton />
+                            <CloseIconButton className="size-10" />
                         </SheetClose>
                     </div>
                     <PasteEditor />

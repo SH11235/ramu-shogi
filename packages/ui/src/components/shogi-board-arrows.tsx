@@ -31,6 +31,18 @@ export interface ShogiBoardVerdictMark {
 
 export type ShogiBoardMark = ShogiBoardArrow | ShogiBoardVerdictMark;
 
+/** 1 手を盤の矢印にする。パス・読めない手・移動元と移動先が同じ手は描けないので null。 */
+export function moveArrow(
+    usi: string,
+    side: ShogiBoardArrow["side"],
+    emphasis: ShogiBoardArrowEmphasis,
+): ShogiBoardArrow | null {
+    const drop = /^([PLNSGBR])\*([1-9][a-i])$/.exec(usi);
+    if (drop) return { from: null, to: drop[2], side, emphasis, dropPiece: drop[1] as PieceType };
+    const board = /^([1-9][a-i])([1-9][a-i])\+?$/.exec(usi);
+    return board && board[1] !== board[2] ? { from: board[1], to: board[2], side, emphasis } : null;
+}
+
 const FILES = "987654321";
 const RANKS = "abcdefghi";
 

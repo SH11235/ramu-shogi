@@ -1,12 +1,11 @@
-import type { BookSource } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
 import { useBlocker } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
-import { pickBookFile } from "../open/pickFile";
+import { losesAdditions } from "../added/entries";
 import type { BookViewer } from "../viewer/context";
 import { type ExportPhase, exportStoreOf, sameMoves } from "./exportStore";
 import { failureView } from "./failure";
-import { confirmLeaveExport, losesExport } from "./leave";
+import { abandonExport, confirmLeave, isUnsaved, losesExport } from "./leave";
 
 export interface BookExport {
     phase: ExportPhase;
@@ -14,15 +13,15 @@ export interface BookExport {
     running: boolean;
     /** ⋯ に出す割合。書き出し中だけ。 */
     percent: number | null;
+    /** できた定跡を、まだどこにも保存していない。 */
+    unsaved: boolean;
     start(): void;
     cancel(): void;
     save(): void;
     cancelSave(): void;
     keep(): void;
-    /** 保存した先・端末に置いた先から、書き出した定跡を開く。 */
+    /** 保存した先・ブラウザに残した先から、書き出した定跡を開く。 */
     open(): Promise<void>;
-    /** ダウンロードで渡したファイルを選んでもらって開く。 */
-    choose(): Promise<void>;
 }
 
 const IDLE: ExportPhase = { kind: "idle" };
@@ -47,17 +46,18 @@ export function useBookExport({
     const phase = outdated ? IDLE : latest;
 
     const running = phase.kind === "running";
-    const busy = losesExport(phase);
+    const busy = losesExport(phase) || losesAdditions(state.additions);
 
     const showPanel = () => actions.setPanel("export");
 
     const announce = useEffectEvent((settled: ExportPhase) => {
         if (view.panel === "export") return;
         if (settled.kind === "done") {
+            // 保存していない間は表題の行か ⋯ に印が残るので、閲覧に重ねたままにしない。
             actions.notify({
-                message: t("bookPage.export.progress", { n: 100 }),
+                message: t("bookPage.export.made"),
                 action: { label: t("bookPage.export.save"), onSelect: showPanel },
-                persistent: true,
+                until: "export",
             });
         }
         if (settled.kind === "failed") {
@@ -65,6 +65,7 @@ export function useBookExport({
                 message: t(failureView(settled.failure).text),
                 action: { label: t("bookPage.export.title"), onSelect: showPanel },
                 persistent: true,
+                until: "export",
             });
         }
     });
@@ -73,6 +74,7 @@ export function useBookExport({
     const announceUnfinished = useEffectEvent(() => {
         if (latest.kind !== "idle") return;
         store.markUnfinished();
+        void client.dismissUnfinishedExport(book.id).catch(() => undefined);
         actions.notify({
             message: t("bookPage.export.failure.unfinished"),
             action: {
@@ -83,6 +85,7 @@ export function useBookExport({
                 },
             },
             persistent: true,
+            until: "export",
         });
     });
     useEffect(() => {
@@ -99,25 +102,22 @@ export function useBookExport({
     }, [client, book]);
 
     useBlocker({
-        shouldBlockFn: async ({ current, next }) =>
-            (current.pathname !== next.pathname || bookIn(current) !== bookIn(next)) &&
-            !(await confirmLeaveExport(book)),
+        shouldBlockFn: async ({ current, next }) => {
+            if (current.pathname === next.pathname && bookIn(current) === bookIn(next))
+                return false;
+            if (!(await confirmLeave(book))) return true;
+            abandonExport(book);
+            return false;
+        },
         enableBeforeUnload: () => busy,
         disabled: !busy,
     });
-
-    async function openResult(source: BookSource, carries = true) {
-        // 写せなくても、足した手は元の定跡に残っている。
-        if (carries) await store.carry(source).catch(() => undefined);
-        // 新しい定跡を、書き出しの欄を開いたまま始めない。
-        actions.setPanel("moves");
-        await actions.openBook(source, { keepView: true });
-    }
 
     return {
         phase,
         running,
         percent: running ? phase.percent : null,
+        unsaved: isUnsaved(phase),
         start: () => void store.start(),
         cancel: store.cancel,
         save: () => void store.save(),
@@ -125,15 +125,12 @@ export function useBookExport({
         keep: () => void store.keep(),
         async open() {
             const source = await store.source();
-            if (source) await openResult(source);
-        },
-        async choose() {
-            if (phase.kind !== "done") return;
-            const picked = await pickBookFile();
-            // 違うファイルを選んだときは、その定跡を開くだけにする。
-            if (!picked) return;
-            const same = picked.file.size === phase.result.file.size;
-            await openResult({ kind: "file", ...picked }, same);
+            if (!source) return;
+            // 写せなくても、足した手は元の定跡に残っている。
+            await store.carry(source).catch(() => undefined);
+            // 新しい定跡を、書き出しの欄を開いたまま始めない。
+            actions.setPanel("moves");
+            await actions.openBook(source, { keepView: true });
         },
     };
 }

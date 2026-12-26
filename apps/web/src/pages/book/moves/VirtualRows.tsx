@@ -22,7 +22,7 @@ interface VirtualRowsProps {
     /** 上端に合わせる位置。`anchor` か位置が替わったときに合わせ直す。 */
     top: number;
     anchor: string;
-    /** 利用者が送っている間は合わせ直さない。 */
+    /** 利用者が送っている間は、送り終えるまで合わせ直すのを待つ。1 手を超えて移ったときは待たない。 */
     yields?: boolean;
     /** 最後の行の手前でも上端に合わせられるように、下を空ける。 */
     fills?: boolean;
@@ -41,6 +41,8 @@ const OVERSCAN = 160;
 const STEP = 40;
 /** 利用者が送り終えたとみなすまで。 */
 const USER_SCROLL_MS = 3000;
+/** 1 手送ったときに、合わせる位置が動く幅の上限。間に見出しの行が入っても収まる。 */
+const ONE_MOVE = 80;
 
 const floorToStep = (y: number) => Math.floor(y / STEP) * STEP;
 
@@ -108,23 +110,32 @@ export function VirtualRows({
     const userScrolledAt = useRef(0);
     const [from, setFrom] = useState(() => floorToStep(top));
 
-    const align = useEffectEvent((to: number) => {
-        const element = scroller.current;
-        if (!element) return;
-        if (yields && Date.now() - userScrolledAt.current < USER_SCROLL_MS) return;
-        element.scrollTop = to;
-        setFrom(floorToStep(element.scrollTop));
-    });
-    const [aligned, setAligned] = useState("");
+    const [aligned, setAligned] = useState({ key: "", top: 0 });
     // 行が足りずに合わせきれなかったときは、後から行が増えたところで合わせ直す。
     const end = lastTop(rows, height);
     const reach = fills ? top : Math.min(top, end);
     const alignment = `${anchor} ${reach} ${height}`;
+    /** 合わせる。待つなら、残りの時間を返す。 */
+    const align = useEffectEvent((): number => {
+        const element = scroller.current;
+        const near = yields && Math.abs(reach - aligned.top) <= ONE_MOVE;
+        const rest = near ? userScrolledAt.current + USER_SCROLL_MS - Date.now() : 0;
+        if (!element || rest > 0) return rest;
+        element.scrollTop = reach;
+        setFrom(floorToStep(element.scrollTop));
+        setAligned({ key: alignment, top: reach });
+        return 0;
+    });
     useLayoutEffect(() => {
-        if (aligned === alignment) return;
-        setAligned(alignment);
-        align(reach);
-    }, [aligned, alignment, reach]);
+        if (aligned.key === alignment) return;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const attempt = () => {
+            const rest = align();
+            if (rest > 0) timer = setTimeout(attempt, rest);
+        };
+        attempt();
+        return () => clearTimeout(timer);
+    }, [aligned.key, alignment]);
 
     const { first, last, offset, total } = rowsBetween(
         rows,

@@ -1,9 +1,9 @@
 import { t } from "@shogi/i18n";
 import { BookEvalGraph } from "@shogi/ui/components/book/BookEvalGraph";
 import { BookNavigation } from "@shogi/ui/components/book/BookNavigation";
-import type { ReactNode } from "react";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
-import { onKifu } from "../view";
+import { type LineOrigin, onKifu } from "../view";
 import { BookBoard } from "./BookBoard";
 import { type BoardMarks, type BoardOverride, useBookViewer } from "./context";
 import { bookPlies, lastBookPly, moveNameAt, valueAt } from "./values";
@@ -11,17 +11,24 @@ import { bookPlies, lastBookPly, moveNameAt, valueAt } from "./values";
 /** 盤の塊の幅がこれより狭いと、手送りを 2 段にする。 */
 const ONE_ROW_WIDTH = 500;
 
+/** 手順の始まりの局面。手の代わりに、どんな局面かを書く。 */
+function startName(from: LineOrigin) {
+    if (from === "similar") return t("bookPage.line.similar");
+    if (from === "image") return t("bookPage.viewer.pictured");
+    if (from === "placed") return t("bookPage.viewer.placed");
+    if (from === "pasted") return t("bookPage.viewer.pasted");
+    return t("bookPage.viewer.start");
+}
+
 interface BoardColumnProps {
     analysis: AnalysisSwitch;
     marks: BoardMarks | null;
     override: BoardOverride | null;
     preview: string | null;
-    /** 評価値の線の右下に重ねる知らせ。 */
-    notices: ReactNode;
 }
 
 /** 盤の塊・手送り・評価値の線。欄を切り替えても作り直さない。 */
-export function BoardColumn({ analysis, marks, override, preview, notices }: BoardColumnProps) {
+export function BoardColumn({ analysis, marks, override, preview }: BoardColumnProps) {
     const { layout, view, line, current, loading, settled, actions } = useBookViewer();
     const { kind, cell, boardWidth, graphHeight } = layout;
     const phone = kind === "phone";
@@ -30,14 +37,19 @@ export function BoardColumn({ analysis, marks, override, preview, notices }: Boa
     // スマホの画像の確認は、手送りと評価値の線の所も使う。
     const boardOnly = phone && view.panel === "image";
     const values = line.map((_, i) => valueAt(line, i));
-    const move = moveNameAt(line, index);
+    const move = moveNameAt(line, index, useMoveDisplayNotation());
     const ply = t("bookPage.viewer.ply", { n: current.ply });
-    const start =
-        view.from === "similar" ? t("bookPage.similar.title") : t("bookPage.viewer.start");
+    const start = startName(view.from);
     const inBook = onKifu(view) ? bookPlies(line) : undefined;
     const bookUntil = inBook && lastBookPly(line);
+    // 定跡に無い局面では検討が次の一手になる。欄に別の主ボタンがある間は目立たせない。
+    const analysisFirst =
+        current.known === false &&
+        !analysis.reading &&
+        !analysis.failed &&
+        (view.panel === "moves" || (view.panel === "analyze" && marks === null));
     return (
-        <div className="relative shrink-0" style={{ width: boardWidth }}>
+        <div className="shrink-0" style={{ width: boardWidth }}>
             <p role="status" className="sr-only">
                 {`${ply} ${move || start}`}
             </p>
@@ -67,6 +79,7 @@ export function BoardColumn({ analysis, marks, override, preview, notices }: Boa
                         value={values[index]}
                         known={current.known !== false}
                         analyzing={analysis.reading}
+                        analysisFirst={analysisFirst}
                         compact={phone || boardWidth < ONE_ROW_WIDTH}
                         onPlySelect={actions.goTo}
                         onFlip={actions.flip}
@@ -101,7 +114,6 @@ export function BoardColumn({ analysis, marks, override, preview, notices }: Boa
                     onPlySelect={actions.goTo}
                 />
             </div>
-            {notices}
         </div>
     );
 }

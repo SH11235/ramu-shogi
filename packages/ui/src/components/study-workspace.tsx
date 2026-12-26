@@ -28,6 +28,7 @@ import { t } from "@shogi/i18n";
 import type { CSSProperties, Dispatch, ReactElement, ReactNode, SetStateAction } from "react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useUsageTracker } from "../providers/UsageContext";
+import type { BookHandoff } from "../record/bookHandoff";
 import { useBoardPatternContext } from "./board-appearance";
 import type { PlayFromPosition } from "./rshogi-play-from-position";
 import type { ShogiBoardMark } from "./shogi-board-arrows";
@@ -49,6 +50,7 @@ import {
     type EngineOption,
     type Message,
 } from "./shogi-match/types";
+import { sidesWithoutKing } from "./shogi-match/utils/boardUtils";
 import { getBoardLabels } from "./shogi-match/utils/coordinateFormat";
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
 import { resolveStudyThreads } from "./shogi-match/utils/threadOptions";
@@ -86,6 +88,7 @@ import {
 import { StudyGameInfo } from "./study-workspace/StudyGameInfo";
 import { StudyIconButton } from "./study-workspace/StudyIconButton";
 import {
+    BookIcon,
     CommentIcon,
     FlipIcon,
     PencilIcon,
@@ -284,6 +287,13 @@ interface StudyWorkspaceCommonProps {
      */
     onPlayFromPosition?: (position: PlayFromPosition) => void;
     /**
+     * いま見ている局面を定跡の画面で開く。`nodeId` と `mobileTab` は、戻ったときに開く手と欄。
+     * 渡さなければ「定跡で見る」を出さない。
+     */
+    onOpenInBook?: (handoff: BookHandoff, nodeId: string, mobileTab: StudyMobileTab) => void;
+    /** スマホの幅で、最初に開く欄。 */
+    initialMobileTab?: StudyMobileTab;
+    /**
      * 棋譜をファイルに保存する（保存のしかたは呼び出し側が決める。Web はブラウザのダウンロード）。
      * 渡さなければ「ファイルに保存」を出さない。
      */
@@ -440,6 +450,8 @@ function StudyWorkspaceContent({
     fillDesktopHeight = false,
     navigation,
     onPlayFromPosition,
+    onOpenInBook,
+    initialMobileTab = "candidates",
     bookStore,
     waitForBookWrites,
     onSaveKifuFile,
@@ -657,7 +669,7 @@ function StudyWorkspaceContent({
 
     const [flipBoard, setFlipBoard] = useState(false);
     const [diagramSource, setDiagramSource] = useState<StudyDiagramSource | null>(null);
-    const [mobileTab, setMobileTab] = useState<StudyMobileTab>("candidates");
+    const [mobileTab, setMobileTab] = useState(initialMobileTab);
     const mobileMeasure = useStudyMobileMeasure(isMobile);
     // コメント欄は普段は畳んでおき、盤の上のボタンで開く（開いたままにすれば、手を送っても出続ける）。
     const [isCommentOpen, setIsCommentOpen] = useState(false);
@@ -2820,6 +2832,25 @@ function StudyWorkspaceContent({
               });
           }
         : undefined;
+    // 玉の無い局面は、定跡で引けない。
+    const openInBook =
+        onOpenInBook && sidesWithoutKing(shown.position).length === 0
+            ? () => {
+                  const { blackName, whiteName } = doc.meta;
+                  onOpenInBook(
+                      {
+                          sfen: tree.startSfen,
+                          moves: boardIsAhead
+                              ? shown.moves
+                              : line.flatMap((nodeId) => tree.nodes.get(nodeId)?.usiMove ?? []),
+                          ply: shown.moves.length,
+                          names: blackName || whiteName ? [blackName ?? "", whiteName ?? ""] : null,
+                      },
+                      currentNodeId,
+                      mobileTab,
+                  );
+              }
+            : undefined;
     const openShare =
         shareDialog && !readOnly
             ? () => shareDialog.onOpen(currentNodeId, () => copyKifu("kif", false))
@@ -2876,6 +2907,16 @@ function StudyWorkspaceContent({
                                   "#study-comment:not([hidden]) textarea",
                               ),
                 },
+                ...(openInBook
+                    ? [
+                          {
+                              label: t("study.workspace.openInBookButton"),
+                              icon: <BookIcon />,
+                              usageAction: "study.open_book",
+                              run: openInBook,
+                          },
+                      ]
+                    : []),
             ]}
             noteItems={[
                 ...(openNewNote
@@ -2939,6 +2980,7 @@ function StudyWorkspaceContent({
             onCopySfen={() => copySfen(false)}
             onOpenDiagram={canExportDiagram ? openDiagram : undefined}
             diagramButtonId={diagramButtonId}
+            onOpenInBook={openInBook}
             onPlayFromPosition={requestPlayFromPosition}
             playButtonRef={playButtonRef}
         />

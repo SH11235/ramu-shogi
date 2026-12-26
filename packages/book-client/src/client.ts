@@ -1,6 +1,6 @@
 import { countMoves, createId } from "./additions";
 import { exportLockOf, fileLockOf, type OpenedBook, openBook, type RunTool } from "./book";
-import { createBookError, rethrow } from "./errors";
+import { createBookError, isBookError, rethrow } from "./errors";
 import { createFiles, type DeviceStorage } from "./files";
 import { fingerprintOf } from "./fingerprint";
 import { createHost, type WorkerLike } from "./host";
@@ -127,15 +127,21 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
         }
         if (sample?.url === url) return { ...found, file: sample.file, stored: null };
         await swept;
-        const path = (await files.available()) ? createId() : null;
-        try {
-            const file = await runTool("copy", { from: url, path, name: found.name }, options);
-            if (path === null) sample = { url, file };
-            return { ...found, file, stored: path };
-        } catch (error) {
-            if (path !== null) void files.remove(path);
-            throw error;
+        const copy = (path: string | null) =>
+            runTool("copy", { from: url, path, name: found.name }, options);
+        if (await files.available()) {
+            const path = createId();
+            try {
+                return { ...found, file: await copy(path), stored: path };
+            } catch (error) {
+                void files.remove(path);
+                // 空きが足りなくても、メモリには載る大きさなので開ける。
+                if (!isBookError(error) || error.code !== "tooLittleStorage") throw error;
+            }
         }
+        const file = await copy(null);
+        sample = { url, file };
+        return { ...found, file, stored: null };
     }
 
     async function locateRecent(id: string, options: OpenOptions): Promise<Located> {
@@ -158,8 +164,7 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
         if (source.kind === "recent" && !source.file) return locateRecent(source.id, options);
         const { file } = source;
         if (!file) throw createBookError("gone");
-        const handle = source.kind === "file" ? (source.handle ?? null) : null;
-        return { file, name: file.name, handle, stored: null, url: null };
+        return { file, name: file.name, handle: source.handle ?? null, stored: null, url: null };
     }
 
     /** 同じ中身の定跡を前に開いていれば、その記録。 */
@@ -200,7 +205,10 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
             positions: before?.fingerprint === fingerprint ? before.positions : null,
             openedAt: Date.now(),
             last: before?.last ?? null,
-            handle: located.handle ?? before?.handle ?? null,
+            // 選び直したのは、前のハンドルでは読めなかったから。
+            handle:
+                located.handle ??
+                (source.kind === "recent" && picked ? null : (before?.handle ?? null)),
             stored: located.stored ?? (tried ? null : (before?.stored ?? null)),
             url: url ?? before?.url ?? null,
         };
@@ -213,6 +221,9 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
                 await storage.patchBook(source.id, { handle: null });
             }
         }
+
+        const recordAgain = (positions: number | null) =>
+            storage.putBook({ ...row, positions, stored: null, openedAt: Date.now() });
 
         const books = opened.get(id) ?? new Set();
         opened.set(id, books);
@@ -233,6 +244,7 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
                     groupsOf,
                     swept,
                     record,
+                    recordAgain,
                     saveIndex: (built) => storage.putIndex(fingerprint, built),
                     trackExport: (result, path) => exported.set(result, { path, id: createId() }),
                     onClose(closed) {
@@ -304,6 +316,15 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
             await discard(row.stored);
         },
 
+        async storedFile(id) {
+            const row = await storage.book(id).catch(rethrow);
+            const file = row?.stored ? await files.open(row.stored).catch(rethrow) : null;
+            if (!file) throw createBookError("gone");
+            return file;
+        },
+
+        dismissUnfinishedExport: (id) => storage.unmarkExport(id).catch(rethrow),
+
         async keep({ file, positions }, name) {
             const written = exported.get(file);
             if (!written || !(await files.open(written.path))) throw createBookError("gone");
@@ -323,6 +344,7 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
             await storage.putBook(row).catch(() => {
                 throw createBookError("notSaved");
             });
+            exported.delete(file);
             void files.persist();
             return {
                 id,
@@ -336,6 +358,12 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
                 access: "ready",
                 unfinishedExport: false,
             };
+        },
+
+        discardExport({ file }) {
+            const written = exported.get(file);
+            exported.delete(file);
+            if (written) void files.remove(written.path);
         },
     };
 }

@@ -34,6 +34,8 @@ export function usePosition(book: OpenBook, draft: Draft) {
         matches,
         key,
         ...assessment,
+        /** 盤に駒が 1 つも無い。 */
+        empty: draft.cells.every(({ piece }) => !piece),
         known: matches.some((p) => positionToBookKey(p) === key),
         loading: results === undefined,
         failed: results === null,

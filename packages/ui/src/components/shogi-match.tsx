@@ -18,6 +18,7 @@ import {
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import type { BookHandoff } from "../record/bookHandoff";
 import type { NnueAccountStore } from "./nnue-library/types";
 import { MatchNnueDownloadDialog } from "./shogi-match/components/MatchNnueDownloadDialog";
 import { SearchInfoPanel } from "./shogi-match/components/SearchInfoPanel";
@@ -213,6 +214,8 @@ interface ShogiMatchProps {
             players?: { sente?: string; gote?: string };
         },
     ) => void;
+    /** 対局画面の終局後に、いま見ている局面を定跡の画面で開く。省略時は「定跡で見る」を出さない。 */
+    onOpenInBook?: (handoff: BookHandoff) => void;
 }
 
 export function ShogiMatch({
@@ -254,6 +257,7 @@ export function ShogiMatch({
     onOpenEngineManager,
     onOpenEngineSettings,
     onOpenAsStudy,
+    onOpenInBook,
 }: ShogiMatchProps): ReactElement {
     // デフォルトの NNUE 選択（props のプリセットキーを使用、未指定時は DEFAULT_PRESET_KEY）
     const defaultNnueSelection = createDefaultNnueSelection(
@@ -1568,6 +1572,7 @@ export function ShogiMatch({
             importTree,
         },
         onOpenAsStudy,
+        onOpenInBook,
     });
 
     return (

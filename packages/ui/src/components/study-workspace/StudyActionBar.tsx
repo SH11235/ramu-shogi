@@ -2,8 +2,9 @@
  * PC・タブレットの盤の下に置く操作の行。
  *
  * ボタンはすべて同じ枠だけの形にそろえ、意味の違いは位置と縦の罫線で分ける。先頭に書き出す形式
- * （KIF / CSA）の切り替え、次に書き出す操作（棋譜・局面のコピー、ファイルに保存）、最後に
- * 「ここから対局」を置く。ボタンの名前に対象を入れて見出しを置かず、行の高さを 1 段のボタンの高さに抑える。
+ * （KIF / CSA）の切り替え、次に書き出す操作（棋譜・局面のコピー、ファイルに保存）、最後に、この局面を
+ * 別の画面で開く「定跡で見る」「ここから対局」を置く。ボタンの名前に対象を入れて見出しを置かず、
+ * 行の高さを 1 段のボタンの高さに抑える。
  */
 
 import { cn } from "@shogi/design-system";
@@ -12,26 +13,23 @@ import type { ReactElement, Ref } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../button";
 import { useLocalStorage } from "../shogi-match/hooks/useLocalStorage";
-import { CheckIcon, CopyIcon, ImageIcon, PlayIcon } from "./StudyIcons";
+import { BookIcon, CheckIcon, CopyIcon, DownloadIcon, ImageIcon, PlayIcon } from "./StudyIcons";
 import type { StudyKifuFormat } from "./studyFile";
 
 const KIFU_FORMAT_STORAGE_KEY = "shogi:studyKifuFormat";
 const COPIED_LABEL_MS = 2000;
 
-// 共通の Button（outline）を、盤の下の 1 段の高さと文字の太さに合わせる。
-const BUTTON_CLASS = "h-8 shrink-0 gap-1 px-1.5 text-xs font-normal shadow-none";
+// 共通の Button（outline）を、盤の下の 1 段の高さと文字の太さに合わせる。行を高くすると盤が縮むので、
+// 指の端末では、見た目を変えずに押せる所だけを上下に 4px ずつ広げる（枠の 1px の内側から数える）。
+const BUTTON_CLASS =
+    "relative h-8 shrink-0 gap-1 px-1.5 text-xs font-normal shadow-none after:absolute after:-inset-y-[5px] after:inset-x-0 [@media(pointer:coarse)]:after:content-['']";
 
 /**
- * 並びの中で、意味の違う操作の間に引く縦の罫線。`wrapHidden` は、行が折り返す幅（並びの幅が 36rem 未満）で
+ * 並びの中で、意味の違う操作の間に引く縦の罫線。行が折り返す幅（並びの幅が 36rem 未満）では、
  * 罫線が行の頭に残らないよう消す。
  */
-function GroupRule({ wrapHidden = false }: { wrapHidden?: boolean }): ReactElement {
-    return (
-        <span
-            aria-hidden
-            className={cn("h-5 w-px shrink-0 bg-border", wrapHidden && "@max-xl:hidden")}
-        />
-    );
+function GroupRule(): ReactElement {
+    return <span aria-hidden className="h-5 w-px shrink-0 bg-border @max-xl:hidden" />;
 }
 
 function useCopiedFlash(): { copied: string | null; flash: (label: string) => void } {
@@ -98,7 +96,7 @@ function CopyButton({
                 {text}
                 {/* 幅が足りないときは、行を折り返して盤を縮めるより先に、補足を省く。 */}
                 {hint && (
-                    <span className="text-xs text-wafuu-sumi-light @max-[41rem]:hidden">
+                    <span className="text-xs text-wafuu-sumi-light @max-[42rem]:hidden">
                         {hint}
                     </span>
                 )}
@@ -120,6 +118,7 @@ export function StudyActionBar({
     onCopySfen,
     onOpenDiagram,
     diagramButtonId,
+    onOpenInBook,
     onPlayFromPosition,
     playButtonRef,
 }: {
@@ -138,6 +137,7 @@ export function StudyActionBar({
     /** 局面図の画像を作るダイアログを開く。渡さなければ出さない（コピーも保存もできない環境）。 */
     onOpenDiagram?: () => void;
     diagramButtonId: string;
+    onOpenInBook?: () => void;
     onPlayFromPosition?: () => void;
     playButtonRef?: Ref<HTMLButtonElement>;
 }): ReactElement {
@@ -150,7 +150,7 @@ export function StudyActionBar({
         <div className="@container flex w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-1.5 border-t border-border pt-1.5">
             <fieldset
                 aria-label={t("study.actionBar.exportRegionLabel")}
-                className="m-0 flex min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-1.5 border-0 p-0"
+                className="m-0 flex min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-1.5 border-0 p-0 @max-sm:gap-x-1"
             >
                 {/* 形式は押すボタンでなく選ぶものなので、枠を付けず文字と下線で選んだ方を示す。 */}
                 <fieldset
@@ -213,9 +213,7 @@ export function StudyActionBar({
                     >
                         <ImageIcon />
                         <span
-                            className={
-                                onBookExport ? "@max-[48rem]:hidden" : "@max-[37.5rem]:hidden"
-                            }
+                            className={onBookExport ? "@max-[48rem]:hidden" : "@max-[40rem]:hidden"}
                         >
                             {t("study.diagram.openShortButton")}
                         </span>
@@ -228,10 +226,14 @@ export function StudyActionBar({
                         aria-label={t("study.actionBar.saveKifuButtonLabel", {
                             format: formatLabel,
                         })}
+                        title={t("study.actionBar.saveKifuButtonLabel", { format: formatLabel })}
                         className={BUTTON_CLASS}
                         onClick={() => onSaveKifu(format)}
                     >
-                        {t("study.actionBar.saveKifuButton")}
+                        <DownloadIcon />
+                        <span className="@max-[50rem]:hidden">
+                            {t("study.actionBar.saveKifuButton")}
+                        </span>
                     </Button>
                 )}
                 {onBookExport && (
@@ -246,23 +248,33 @@ export function StudyActionBar({
                     </Button>
                 )}
             </fieldset>
+            {(onOpenInBook || onPlayFromPosition) && <GroupRule />}
+            {onOpenInBook && (
+                <Button
+                    data-usage-action="study.open_book"
+                    type="button"
+                    variant="outline"
+                    className={BUTTON_CLASS}
+                    onClick={onOpenInBook}
+                >
+                    <BookIcon />
+                    {t("study.workspace.openInBookButton")}
+                </Button>
+            )}
             {onPlayFromPosition && (
-                <>
-                    <GroupRule wrapHidden />
-                    {/* 押すと確認のダイアログを開く。 */}
-                    <Button
-                        data-usage-action="study.play_from_position"
-                        ref={playButtonRef}
-                        type="button"
-                        variant="outline"
-                        aria-haspopup="dialog"
-                        className={BUTTON_CLASS}
-                        onClick={onPlayFromPosition}
-                    >
-                        <PlayIcon />
-                        {t("study.actionBar.playFromPositionButton")}
-                    </Button>
-                </>
+                // 押すと確認のダイアログを開く。
+                <Button
+                    data-usage-action="study.play_from_position"
+                    ref={playButtonRef}
+                    type="button"
+                    variant="outline"
+                    aria-haspopup="dialog"
+                    className={BUTTON_CLASS}
+                    onClick={onPlayFromPosition}
+                >
+                    <PlayIcon />
+                    {t("study.actionBar.playFromPositionButton")}
+                </Button>
             )}
             {csaUnavailableReason && (
                 <p id={csaReasonId} className="basis-full text-center text-xs text-status-warning">

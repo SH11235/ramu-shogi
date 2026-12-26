@@ -16,8 +16,11 @@ import {
     subscribeLocalGames,
 } from "../lib/localGames";
 
-/** 対局画面の対局を端末に残し、指しかけの対局を続きから始められるようにする。 */
-export function usePlaySaves() {
+/**
+ * 対局画面の対局を端末に残し、指しかけの対局を続きから始められるようにする。
+ * `returned` は、別の画面へ移る前に結果の画面を出していた、終えた対局と見ていた局面。
+ */
+export function usePlaySaves(returned?: { id: string; ply: number }) {
     const [requestedId] = useState(readResumeRequest);
     const [autoResume, setAutoResume] = useState(requestedId !== null);
     const [resumable, setResumable] = useState<PlayRecord | null>(() => {
@@ -31,6 +34,7 @@ export function usePlaySaves() {
     // 画面を離れるときの最後の記録で、外した印を付け直さない。
     const leftRef = useRef(false);
     const lastRecordRef = useRef<PlayRecord | null>(null);
+    const [returning, setReturning] = useState(returned ?? null);
 
     const refresh = useEffectEvent(async () => {
         const requested = autoResume && requestedId ? readLocalGame(requestedId) : null;
@@ -89,6 +93,16 @@ export function usePlaySaves() {
             saved,
             resumable,
             autoResume: autoResume && resumable !== null && resumable.id === requestedId,
+            finished: returning && {
+                ply: returning.ply,
+                onShow: (): PlayRecord | null => {
+                    setReturning(null);
+                    const record = readLocalGame(returning.id)?.record;
+                    if (!record?.result) return null;
+                    lastRecordRef.current = record;
+                    return record;
+                },
+            },
             onChange: (record: PlayRecord) => {
                 lastRecordRef.current = record;
                 if (record.result === null && !leftRef.current) void claim(record.id);
@@ -123,6 +137,8 @@ export function usePlaySaves() {
             setSaved(false);
             releaseClaim();
         },
+        /** 結果の画面を出している、端末に残した対局。 */
+        finishedGameId: () => (lastRecordRef.current?.result ? lastRecordRef.current.id : null),
         /** 終えた対局から研究ノートを作った。一覧から開くときに、同じノートを開く。 */
         onStudyCreated: (studyId: string) => {
             const record = lastRecordRef.current;

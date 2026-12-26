@@ -25,7 +25,7 @@ describe("開いた後の知らせ", () => {
         });
     });
 
-    it("端末に置くかは、選び直しが要る定跡を初めて開いたときだけ尋ねる", () => {
+    it("ブラウザに残すかは、選び直しが要る定跡を初めて開いたときだけ尋ねる", () => {
         const source = { kind: "file", file } as const;
         const asks = (recent: RecentBook[], id: string, reopenable: boolean) =>
             afterOpen(source, recent, { id, reopenable }).offersStore;

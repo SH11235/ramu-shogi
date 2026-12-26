@@ -1,34 +1,32 @@
-import type { Player, PositionState } from "@shogi/app-core";
+import type { PositionState } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
-import {
-    convertPvToDisplay,
-    formatBookMove,
-    pvMoveText,
-    withTurnMark,
-} from "../../notation/moveDisplay";
+import { convertPvToDisplay, formatBookMove, pvMoveText } from "../../notation/moveDisplay";
 import { SECTION_TITLE_CLASS } from "../heading-styles";
+import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { BRANCH } from "./BookLineRow";
 import { BookScore, FitText } from "./BookText";
 
+/** 見出しと行で同じ列にする。差の棒は、欄の幅が足りるときだけ出す。 */
+const COLUMNS =
+    "grid grid-cols-[80px_46px_32px_minmax(0,1fr)] items-center gap-2 whitespace-nowrap border-b border-border px-2 md:@min-[330px]:grid-cols-[80px_46px_70px_minmax(0,1fr)]";
+
 export interface BookCandidateHeaderProps {
-    turn: Player;
-    ply: number;
+    /** `☗25手目`。題が別の行にある欄では省く。 */
+    title?: string;
     count: number;
     within30: number;
     compact?: boolean;
     labels: {
-        ply: (n: number) => string;
         candidates: (n: number) => string;
         within30: (n: number) => string;
-        /** 1 位との差の列の名前。幅が足りるときだけ出す。 */
+        /** 1 位との差の列の名前。 */
         loss: string;
         ahead: string;
     };
 }
 
 export function BookCandidateHeader({
-    turn,
-    ply,
+    title,
     count,
     within30,
     compact = false,
@@ -36,19 +34,16 @@ export function BookCandidateHeader({
 }: BookCandidateHeaderProps) {
     return (
         <div className="@container">
-            <div
-                className={cn(
-                    "flex items-center gap-2 whitespace-nowrap border-b border-border px-2 text-xs text-wafuu-sumi-light",
-                    compact ? "h-7" : "h-9",
-                )}
-            >
-                <h2 className={cn(SECTION_TITLE_CLASS, "@min-[380px]:min-w-[134px]")}>
-                    {withTurnMark(turn, labels.ply(ply))}
-                </h2>
-                <span className="hidden w-[30px] text-right @min-[380px]:block">{labels.loss}</span>
-                <span>{labels.candidates(count)}</span>
-                <span className="flex-1">{labels.within30(within30)}</span>
-                <span>{labels.ahead}</span>
+            <div className={cn(COLUMNS, "text-xs text-wafuu-sumi-light", compact ? "h-7" : "h-9")}>
+                <div className="col-span-2 flex h-7 flex-wrap items-center gap-x-2 overflow-hidden leading-7">
+                    {title && <h2 className={cn(SECTION_TITLE_CLASS, "leading-7")}>{title}</h2>}
+                    <span>{labels.candidates(count)}</span>
+                </div>
+                <span className="w-[30px] text-right">{labels.loss}</span>
+                <div className="flex justify-end gap-4">
+                    <span>{labels.within30(within30)}</span>
+                    <span>{labels.ahead}</span>
+                </div>
             </div>
         </div>
     );
@@ -103,9 +98,10 @@ function endText({ end, mergePly, count }: Ahead, labels: BookCandidateRowProps[
 }
 
 function Continuation({ position, move, ahead, played, labels }: ContinuationProps) {
+    const notation = useMoveDisplayNotation();
     const result = ahead?.usi === move.usi ? ahead : undefined;
     const replies = result
-        ? convertPvToDisplay([move.usi, ...result.replies.slice(0, 3)], position).slice(1)
+        ? convertPvToDisplay([move.usi, ...result.replies.slice(0, 3)], position, notation).slice(1)
         : [];
 
     return (
@@ -156,7 +152,7 @@ function describeRow(name: string, { move, ahead, played, labels }: BookCandidat
 
 export function BookCandidateRow(props: BookCandidateRowProps) {
     const { position, move, next, onSelect, onPreview, labels } = props;
-    const name = formatBookMove(position, move.usi);
+    const name = formatBookMove(position, move.usi, useMoveDisplayNotation());
     const { loss, value } = move;
     const muted = loss !== null && loss > 30;
     return (
@@ -167,7 +163,8 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                 aria-label={describeRow(name, props)}
                 data-usage-action={next ? undefined : BRANCH.usageAction}
                 className={cn(
-                    "relative grid h-10 w-full cursor-pointer grid-cols-[80px_46px_32px_minmax(0,1fr)] items-center gap-2 whitespace-nowrap border-b border-border px-2 text-left text-sm active:bg-wafuu-washi-warm [@media(hover:hover)]:hover:bg-wafuu-washi-warm md:@min-[330px]:grid-cols-[80px_46px_70px_minmax(0,1fr)]",
+                    COLUMNS,
+                    "relative h-10 w-full cursor-pointer text-left text-sm active:bg-wafuu-washi-warm [@media(hover:hover)]:hover:bg-wafuu-washi-warm",
                     next &&
                         "bg-wafuu-washi-warm before:absolute before:inset-y-0 before:w-[3px] before:bg-wafuu-sumi",
                     muted ? "text-wafuu-sumi-light" : "text-wafuu-sumi",
@@ -182,7 +179,7 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                 }}
             >
                 <span className={cn("font-medium", name.length >= 6 ? "text-sm" : "text-base")}>
-                    {name.length >= 6 ? <FitText>{name}</FitText> : name}
+                    {name.length >= 6 ? <FitText align="start">{name}</FitText> : name}
                 </span>
                 <span className="text-right">
                     {value === null ? (

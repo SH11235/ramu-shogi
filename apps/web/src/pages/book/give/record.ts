@@ -27,6 +27,8 @@ export interface GivenRecord {
     names: [string, string] | null;
     /** 読めない手か指せない手があり、その手前で止めた。 */
     cut: boolean;
+    /** 開く局面の手数。無ければ、定跡に候補手がある最後の局面。 */
+    ply?: number;
 }
 
 interface Draft {
@@ -244,13 +246,24 @@ function readUsi(text: string): Draft | null {
 }
 
 /** 玉が 1 枚ずつあり、駒が足りすぎず、手番の側が玉を取れる局面でないか。 */
-function isPlayable(position: PositionState): boolean {
+export function isPlayable(position: PositionState): boolean {
     const waiting = position.turn === "sente" ? "gote" : "sente";
     return (
         sidesWithoutKing(position).length === 0 &&
         validateEditedPosition(position) === null &&
         !isKingInCheck({ ...position, turn: waiting })
     );
+}
+
+export function lineOf(start: PositionState, moves: string[]): BookLine {
+    // 手数が読めない局面は、1 手目とみなす。
+    const written = (start.ply ?? 1) - 1;
+    const recorded = isStartPly(written) ? written : 0;
+    return {
+        start: positionToBookKey(start),
+        startPly: moves.length > 0 ? recorded : plyForTurn(recorded, start.turn),
+        moves,
+    };
 }
 
 /**
@@ -276,18 +289,7 @@ export function readRecord(source: string): GivenRecord | null {
         const { start, moves, cut, names = null } = draft;
         // 手が書いてあるのに 1 手も読めなければ、開始局面だけを棋譜として見せない。
         if (cut && moves.length === 0) continue;
-        // 手数が読めない局面は、1 手目とみなす。
-        const written = (start.ply ?? 1) - 1;
-        const recorded = isStartPly(written) ? written : 0;
-        return {
-            line: {
-                start: positionToBookKey(start),
-                startPly: moves.length > 0 ? recorded : plyForTurn(recorded, start.turn),
-                moves,
-            },
-            names,
-            cut,
-        };
+        return { line: lineOf(start, moves), names, cut };
     }
     return null;
 }

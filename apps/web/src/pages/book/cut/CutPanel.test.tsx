@@ -42,7 +42,14 @@ function setup() {
     const line = { start: HIRATE, startPly: 0, moves: ["2g2f"] };
     const points = walkLine(line);
     const actions = { openBook: vi.fn(), setPanel: vi.fn(), notify: vi.fn() };
+    const opened = { id: "cut", store: vi.fn(async () => undefined), close: vi.fn() };
+    const client = {
+        open: vi.fn(async (_source: { file: File }) => opened),
+        recent: vi.fn(async () => [{ id: "mine" }]),
+        forget: vi.fn(async (_id: string) => undefined),
+    };
     const viewer = {
+        client,
         book,
         state: book.getState(),
         view: startView(line, 1),
@@ -56,7 +63,7 @@ function setup() {
             <CutPanel />
         </BookViewerContext>,
     );
-    return { counts, cut, actions };
+    return { counts, cut, client, opened, actions };
 }
 
 const settle = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
@@ -64,7 +71,7 @@ const press = (name: string, group?: string) => {
     const scope = group ? within(screen.getByRole("group", { name: group })) : screen;
     return act(async () => void fireEvent.click(scope.getByRole("button", { name })));
 };
-const SAVE = "切り出して保存";
+const SAVE = "ファイルに保存";
 
 function stubPicker(size: number) {
     const written = { size };
@@ -127,8 +134,42 @@ it("元の半分を超えるときは確かめ、やめたら書かない", asyn
     expect(cut).not.toHaveBeenCalled();
 });
 
-it("保存した定跡を開け、条件を替えたら前の結果を消す", async () => {
-    const { counts, actions } = setup();
+it("切り出して開くと、ブラウザに残してから、いまの手順のまま開く", async () => {
+    const { counts, cut, client, opened, actions } = setup();
+    await settle(300);
+    counts[0].resolve({ positions: 5, bytes: 4096 });
+    await settle();
+    await press(t("bookPage.cut.open"));
+    await settle();
+    const [source] = client.open.mock.calls[0];
+    expect(source.file.name).toBe("定跡 1手目2六歩から.ybb");
+    expect(opened.store).toHaveBeenCalled();
+    expect(opened.close).toHaveBeenCalled();
+    expect(actions.openBook).toHaveBeenCalledWith(
+        { kind: "recent", id: "cut" },
+        { keepView: true },
+    );
+    expect(cut).toHaveBeenCalledTimes(1);
+});
+
+it("ブラウザに残せなくても、切り出した定跡を開く", async () => {
+    const { counts, client, opened, actions } = setup();
+    opened.store.mockRejectedValue(new Error("noOpfs"));
+    await settle(300);
+    counts[0].resolve({ positions: 5, bytes: 4096 });
+    await settle();
+    await press(t("bookPage.cut.open"));
+    await settle();
+    expect(actions.openBook).toHaveBeenCalledWith(
+        { kind: "file", file: expect.any(File) },
+        { keepView: true },
+    );
+    // 開けなくなる行を、前に開いた定跡に残さない。
+    expect(client.forget).toHaveBeenCalledWith("cut");
+});
+
+it("保存した定跡は切り出し直さずに開き、条件を替えたら前の結果を消す", async () => {
+    const { counts, cut, actions } = setup();
     const { handle, written } = stubPicker(3);
     await settle(300);
     counts[0].resolve({ positions: 5, bytes: 4096 });
@@ -141,19 +182,23 @@ it("保存した定跡を開け、条件を替えたら前の結果を消す", a
         { kind: "file", file: written, handle },
         { keepView: true },
     );
+    expect(cut).toHaveBeenCalledTimes(1);
     await press("20");
     expect(screen.queryByRole("button", { name: t("bookPage.export.open") })).toBeNull();
 });
 
-it("切り出せなければ、選んだ保存先に空のファイルを残さない", async () => {
+it.each([
+    ["crashed", "bookPage.cut.failed"],
+    ["tooLittleMemory", "bookPage.cut.memory"],
+] as const)("%s なら理由を出し、選んだ保存先に空のファイルを残さない", async (code, text) => {
     const { counts, cut } = setup();
     const { handle } = stubPicker(0);
-    cut.mockRejectedValue(new Error("crashed"));
+    cut.mockRejectedValue(Object.assign(new Error(code), { name: "BookError", code }));
     await settle(300);
     counts[0].resolve({ positions: 5, bytes: 4096 });
     await settle();
     await press(SAVE);
     await settle();
-    expect(screen.getByRole("alert").textContent).toBe(t("bookPage.cut.notSaved"));
+    expect(screen.getByRole("alert").textContent).toBe(t(text));
     expect(handle.remove).toHaveBeenCalled();
 });

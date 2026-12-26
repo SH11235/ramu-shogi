@@ -23,8 +23,9 @@ export function ExportRunning({ phase, onCancel }: ExportRunningProps) {
         <ExportFrame
             result={null}
             moves={moves}
+            // 始めるボタンの真下に置くと、二度押しで止まってしまう。
             footer={
-                <Button variant="outline" onClick={onCancel}>
+                <Button variant="outline" className="ml-auto flex" onClick={onCancel}>
                     {t("bookPage.export.cancel")}
                 </Button>
             }

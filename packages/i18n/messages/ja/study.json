@@ -582,6 +582,7 @@
     "workspace.lineCopiedNotice": "表示中の手順（{count, plural, other {# 手}}）を {format} でコピーしました。",
     "workspace.lineSavedNotice": "表示中の手順（{count, plural, other {# 手}}）を {format} で保存しました。",
     "workspace.newNoteMenuLabel": "新しいノート",
+    "workspace.openInBookButton": "定跡で見る",
     "workspace.openCommentButton": "コメントを開く",
     "workspace.openCommentWithDraftButton": "コメントを開く（保存していない書きかけあり）",
     "workspace.openCommentWithTextButton": "コメントを開く（コメントあり）",

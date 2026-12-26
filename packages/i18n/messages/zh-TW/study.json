@@ -582,6 +582,7 @@
     "workspace.lineCopiedNotice": "已將目前顯示的走法（{count, plural, other {# 手}}）以 {format} 格式複製。",
     "workspace.lineSavedNotice": "已將目前顯示的走法（{count, plural, other {# 手}}）以 {format} 格式儲存。",
     "workspace.newNoteMenuLabel": "新增筆記",
+    "workspace.openInBookButton": "查看開局庫",
     "workspace.openCommentButton": "開啟註解",
     "workspace.openCommentWithDraftButton": "開啟註解（有未儲存的草稿）",
     "workspace.openCommentWithTextButton": "開啟註解（已有註解）",

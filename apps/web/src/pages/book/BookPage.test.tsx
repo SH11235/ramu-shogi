@@ -1,4 +1,5 @@
-import type { BookClient, BookSource, OpenBook, RecentBook } from "@shogi/book-client";
+import type { BookClient, BookSource, ExportJob, OpenBook, RecentBook } from "@shogi/book-client";
+import type { BookHandoff } from "@shogi/ui";
 import {
     createMemoryHistory,
     createRootRoute,
@@ -9,8 +10,11 @@ import {
 } from "@tanstack/react-router";
 import { act, render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
-import BookPage, { type OpenOptions } from "./BookPage";
+import { confirmDialog } from "../../components/AppDialogs";
+import BookPage, { type Asking, type OpenFailure, type OpenOptions } from "./BookPage";
 import { createTestBook, HIRATE } from "./book-test-support";
+import { exportStoreOf } from "./export/exportStore";
+import type { OpenScreen } from "./open/OpenScreen";
 import { keepUnsaved } from "./unsaved";
 import { type BookView, startView } from "./view";
 
@@ -20,12 +24,17 @@ interface Screen {
 }
 const page = vi.hoisted(() => ({
     client: {} as Partial<BookClient>,
+    book: null as OpenBook | null,
     screen: {} as Partial<Screen>,
+    failure: null as OpenFailure | null,
+    asking: null as Asking | null,
 }));
 vi.mock("./client", () => ({ bookClient: () => page.client }));
+vi.mock("../../components/AppDialogs", () => ({ confirmDialog: vi.fn() }));
 vi.mock("./viewer/BookViewer", () => ({
     BookViewer: ({ book, initial, ...screen }: Screen & { book: OpenBook; initial: BookView }) => {
         page.screen = screen;
+        page.book = book;
         return (
             <>
                 <p>{`${book.id} を開いた`}</p>
@@ -35,9 +44,18 @@ vi.mock("./viewer/BookViewer", () => ({
     },
 }));
 vi.mock("./open/OpenScreen", () => ({
-    OpenScreen: ({ opening, ...screen }: Screen & { opening: object | null }) => {
+    OpenScreen: ({
+        opening,
+        failure,
+        asking,
+        trouble,
+        ...screen
+    }: Screen &
+        Pick<Parameters<typeof OpenScreen>[0], "opening" | "failure" | "asking" | "trouble">) => {
         page.screen = screen;
-        return <p>{opening ? "開いている" : "開く前"}</p>;
+        page.failure = failure;
+        page.asking = asking;
+        return <p>{trouble ?? failure?.code ?? (opening ? "開いている" : "開く前")}</p>;
     },
 }));
 
@@ -68,6 +86,11 @@ async function show(before?: (history: RouterHistory) => void) {
     const router = createRouter({
         routeTree: rootRoute.addChildren([
             createRoute({ getParentRoute: () => rootRoute, path: "/book", component: BookPage }),
+            createRoute({
+                getParentRoute: () => rootRoute,
+                path: "/studies",
+                component: () => <p>研究ノート</p>,
+            }),
         ]),
         history,
     });
@@ -78,12 +101,18 @@ async function show(before?: (history: RouterHistory) => void) {
     const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
     return {
         router,
-        async start(source: BookSource) {
-            page.screen.onOpen?.(source);
+        async start(source: BookSource, options?: OpenOptions) {
+            page.screen.onOpen?.(source, options);
             await settle();
         },
         async finish() {
             waiting.pop()?.finish();
+            await settle();
+        },
+        async leave() {
+            const { state } = router.history.location;
+            const from = state.bookOrigin;
+            if (from) router.history.go(from.index - state.__TSR_index);
             await settle();
         },
         async go(step: "back" | "forward") {
@@ -131,6 +160,33 @@ it("戻って取り直している途中で進むと、後から替わらない"
     expect(router.state.location.search).toMatchObject({ book: "mine" });
 });
 
+it("書き出しの途中で別の定跡を開くときは 1 度だけ尋ね、開けてから止める", async () => {
+    const { start, finish } = await show();
+    await start(MINE);
+    await finish();
+    const cancel = vi.fn();
+    const book = page.book as OpenBook;
+    book.startExport = () =>
+        ({
+            result: new Promise(() => {}),
+            onProgress: () => () => undefined,
+            cancel,
+        }) as ExportJob;
+    void exportStoreOf(book, page.client as BookClient).start();
+
+    vi.mocked(confirmDialog).mockResolvedValueOnce(false);
+    await start(SAMPLE);
+    expect(waiting).toHaveLength(0);
+
+    vi.mocked(confirmDialog).mockResolvedValueOnce(true);
+    await start(SAMPLE);
+    expect(cancel).not.toHaveBeenCalled();
+    await finish();
+    expect(cancel).toHaveBeenCalled();
+    expect(screen.getByText("sample を開いた")).toBeTruthy();
+    expect(confirmDialog).toHaveBeenCalledTimes(2);
+});
+
 it("読み込み直すと、離れる直前に送った所から始める", async () => {
     const line = { start: HIRATE, startPly: 0, moves: ["2g2f", "8c8d", "2f2e"] };
     const { finish } = await show((history) => {
@@ -142,4 +198,95 @@ it("読み込み直すと、離れる直前に送った所から始める", asyn
     });
     await finish();
     expect(screen.getByText("1 手目から")).toBeTruthy();
+});
+
+/** 研究ノートの画面から、棋譜を渡して移ってくる。 */
+const handed = (handoff: Partial<BookHandoff> = {}) =>
+    show((history) => {
+        const names: [string, string] = ["甲", "乙"];
+        const moves = ["2g2f", "8c8d", "2f2e"];
+        history.replace("/studies");
+        history.flush();
+        history.push("/book", {
+            bookHandoff: { sfen: `${HIRATE} 1`, moves, ply: 2, names, ...handoff },
+            bookOrigin: { screen: "study", index: 0 },
+        } as never);
+        history.flush();
+    });
+
+it.each([
+    { last: "mine", books: ["mine", "sample"] },
+    { last: "sample", books: ["sample", "mine"] },
+    { last: "sample", books: [] },
+])(
+    "渡された棋譜を、最後に開いた定跡 ($books) で見ていた局面のまま開く",
+    async ({ last, books }) => {
+        page.client.recent = async () =>
+            books.map((id) => ({ id, access: "ready", last: null }) as unknown as RecentBook);
+        const { router, finish, go } = await handed();
+        expect(waiting.map(({ id }) => id)).toEqual([last]);
+        await finish();
+        expect(screen.getByText(`${last} を開いた`)).toBeTruthy();
+        expect(screen.getByText("2 手目から")).toBeTruthy();
+        expect(router.state.location.href).toBe(`/book?book=${last}&ply=2`);
+        await go("back");
+        expect(screen.getByText("研究ノート")).toBeTruthy();
+    },
+);
+
+it("選び直しが要る定跡なら、選んだ後に渡された棋譜で開き、戻ると元の画面へ戻る", async () => {
+    page.client.recent = async () => [
+        { id: "mine", access: "choose", last: null } as unknown as RecentBook,
+    ];
+    const { start, finish, go } = await handed();
+    expect(waiting).toHaveLength(0);
+    expect(screen.getByText("permission")).toBeTruthy();
+    expect(page.failure?.source).toEqual(MINE);
+    await start(MINE, { given: page.failure?.given });
+    await finish();
+    expect(screen.getByText("2 手目から")).toBeTruthy();
+    await go("back");
+    expect(screen.getByText("研究ノート")).toBeTruthy();
+});
+
+it("別の定跡を開いた後も、来た画面へ 1 回で戻る", async () => {
+    const { start, finish, close, leave } = await handed();
+    await finish();
+    await close();
+    await start(SAMPLE);
+    await finish();
+    expect(screen.getByText("sample を開いた")).toBeTruthy();
+    await leave();
+    expect(screen.getByText("研究ノート")).toBeTruthy();
+});
+
+it("ファイルを読む許可が要る定跡は、失敗にせず、押すまで待って渡された棋譜で開く", async () => {
+    page.client.recent = async () => [
+        { id: "mine", access: "ask", last: null } as unknown as RecentBook,
+    ];
+    const { start, finish } = await handed();
+    expect(waiting).toHaveLength(0);
+    expect(screen.getByText("開く前")).toBeTruthy();
+    expect(page.asking).toMatchObject({ id: "mine", given: { ply: 2 } });
+    await start(MINE, { given: page.asking?.given });
+    await finish();
+    expect(screen.getByText("2 手目から")).toBeTruthy();
+    expect(page.asking).toBeNull();
+});
+
+it("足した手を書く権利は、この定跡を見ている間だけ持つ", async () => {
+    const { start, finish, go, close } = await show();
+    await start(MINE);
+    await finish();
+    const setShown = vi.spyOn(page.book as OpenBook, "setShown");
+    await close();
+    expect(setShown).toHaveBeenLastCalledWith(false);
+    await go("back");
+    expect(setShown).toHaveBeenLastCalledWith(true);
+});
+
+it("渡された局面を定跡で引けなければ、そう出して開かない", async () => {
+    await handed({ sfen: "9/9/9/9/9/9/9/9/4K4 b - 1", moves: [], ply: 0 });
+    expect(screen.getByText("unreadable")).toBeTruthy();
+    expect(waiting).toHaveLength(0);
 });

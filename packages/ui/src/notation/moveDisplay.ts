@@ -233,7 +233,7 @@ export function formatRejectedMove(
  * @param sq "5e" のようなUSI形式マス座標
  * @returns "5五" のような半角数字+漢数字表記
  */
-export function squareToSimple(sq: string): string {
+function squareToSimple(sq: string): string {
     if (!sq || sq.length < 2) {
         return sq ?? ""; // フォールバック
     }
@@ -314,17 +314,29 @@ export function convertPvToDisplay(
     return result;
 }
 
-export function formatBookMove(position: PositionState, usi: string): string {
-    return formatBookContinuation(position, usi, undefined);
+/** 定跡の手。先後の印は付けない。 */
+export function formatBookMove(
+    { turn, board }: Pick<PositionState, "turn" | "board">,
+    usi: string,
+    notation: MoveDisplayNotation,
+): string {
+    return pvMoveText(formatRecordMove(notation, usi, turn, board))
+        .slice(1)
+        .trim();
 }
 
-export function formatBookContinuation(
-    position: PositionState,
-    usi: string,
-    previousTo: Square | undefined,
-): string {
-    return pvMoveText(formatMoveSimple(usi, position.turn, position.board, previousTo)).slice(1);
-}
+/** 駒の名前。英字の表記では、棋譜と同じ 1 字の記号。 */
+export const pieceLabel = (
+    notation: MoveDisplayNotation,
+    pieceType: PieceType,
+    promoted = false,
+): string =>
+    notation === "western"
+        ? `${promoted ? "+" : ""}${pieceType}`
+        : getPieceName(pieceType, promoted);
+
+export const squareLabel = (notation: MoveDisplayNotation, square: string): string =>
+    notation === "western" ? squareToDigits(square) : squareToSimple(square);
 
 export function withTurnMark(turn: Player, move: string): string {
     return (turn === "sente" ? "☗" : "☖") + move;

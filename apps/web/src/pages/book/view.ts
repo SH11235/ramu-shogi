@@ -11,7 +11,7 @@ export const BOOK_PANELS = [
 ] as const;
 export type BookPanel = (typeof BOOK_PANELS)[number];
 
-const LINE_ORIGINS = ["book", "kifu", "similar", "image", "placed", "app"] as const;
+const LINE_ORIGINS = ["book", "kifu", "similar", "image", "placed", "pasted"] as const;
 /** どこから来た手順か。 */
 export type LineOrigin = (typeof LINE_ORIGINS)[number];
 
@@ -174,7 +174,7 @@ export function openSimilar(view: BookView, found: SimilarPosition[], index: num
     const { sfen, turn } = found[index];
     const startPly = plyForTurn(ply, turn);
     return moveTo(
-        view,
+        { ...view, panel: "moves" },
         {
             line: { start: sfen, startPly, moves: [] },
             from: "similar",

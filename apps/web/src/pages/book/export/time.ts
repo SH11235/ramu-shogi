@@ -4,8 +4,7 @@ const MINUTE = 60;
 const HOUR = 60 * MINUTE;
 
 /** 見込みの時間。当てにできる桁だけを、短く言い過ぎないように切り上げて出す。 */
-export function estimatedTime(seconds: number | null): string {
-    if (seconds === null) return t("bookPage.export.time.unknown");
+export function estimatedTime(seconds: number): string {
     const tens = Math.max(10, Math.ceil(seconds / 10) * 10);
     if (tens < MINUTE) return t("bookPage.export.time.seconds", { n: tens });
     const minutes = Math.ceil(seconds / MINUTE);

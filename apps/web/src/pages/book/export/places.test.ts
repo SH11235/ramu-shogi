@@ -54,6 +54,10 @@ describe("choosePlace", () => {
         const sample = { ...PC, sample: true };
         expect(choosePlace(sample).places).toEqual(["browser"]);
         const failure = { code: "noOpfs" } as const;
-        expect(choosePlace({ ...sample, failure }).selected).toBe("save");
+        // 手元に残すだけなので、続きをする場所のようには並べない。
+        expect(choosePlace({ ...sample, failure })).toMatchObject({
+            places: ["browser"],
+            selected: "save",
+        });
     });
 });

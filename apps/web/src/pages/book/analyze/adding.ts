@@ -1,4 +1,5 @@
 import type { AddedGroup, AddedStep, AheadMove } from "@shogi/book-client";
+import { sfenAfter } from "../positions";
 import type { ViewerPosition } from "../viewer/context";
 import { type AnalysisRow, bookValueOf } from "./reading";
 
@@ -6,7 +7,12 @@ export type AddAction =
     /** `through` は、一緒に足す途中の手の数。 */
     | { kind: "add"; steps: AddedStep[]; through: number; ready: boolean }
     | { kind: "revise"; steps: AddedStep[]; value: number; ready: boolean }
-    | { kind: "undo"; group: string }
+    /** `replacement` は、足したときより深く読んで値が変わったとき、値を替えたまとまり。 */
+    | {
+          kind: "undo";
+          group: AddedGroup;
+          replacement: { steps: AddedStep[]; value: number } | null;
+      }
     | { kind: "derived" }
     | { kind: "readOnly" };
 
@@ -35,11 +41,19 @@ const chosenGroup = (groups: readonly AddedGroup[], sfen: string, usi: string) =
         return (line !== null || steps.length === 1) && last.sfen === sfen && last.usi === usi;
     });
 
-/** この手の値が、先の局面から決まるか。 */
-const isDerived = ({ count, end, mergePly }: AheadMove, line: readonly ViewerPosition[]) =>
-    count > 0 ||
-    end === "repetition" ||
-    (end === "merge" && line.some(({ ply, known }) => ply === mergePly && known === true));
+/** この手の値が、先の局面から決まるか。行き先が定跡に載っていれば、使える手が無くてもそうなる。 */
+function isDerived(
+    { usi, count, empty, end, mergePly }: AheadMove,
+    line: readonly ViewerPosition[],
+    from: ViewerPosition,
+): boolean {
+    if (count > 0 || empty) return true;
+    if (end === "merge") return line.some(({ ply, known }) => ply === mergePly && known === true);
+    if (end !== "repetition") return false;
+    // 手順の前の局面へ戻る手。その局面が定跡に無ければ、値はこの手に付いている。
+    const to = sfenAfter(from.position, usi);
+    return !line.some(({ sfen, known }) => sfen === to && known === false);
+}
 
 interface Selection {
     line: readonly ViewerPosition[];
@@ -60,15 +74,23 @@ export function addAction({
     groups,
     writable,
 }: Selection): AddAction | null {
-    const { sfen, ply, known } = line[index];
+    const from = line[index];
+    const { sfen, ply, known } = from;
     const { usi, read, book } = row;
     if (!writable) return { kind: "readOnly" };
     const group = chosenGroup(groups, sfen, usi);
-    if (group) return { kind: "undo", group: group.id };
-    if (book && ahead && isDerived(ahead, line)) return { kind: "derived" };
-    if (!read) return null;
+    if (!read) return group ? { kind: "undo", group, replacement: null } : null;
+    const derived = book !== null && ahead !== undefined && isDerived(ahead, line, from);
     const value = bookValueOf(read.score);
     const step: AddedStep = { sfen, ply, usi, value, depth: read.depth };
+    if (group) {
+        const last = group.steps[group.steps.length - 1];
+        const deeper = ahead !== undefined && !derived && read.depth > last.depth;
+        const steps = [...group.steps.slice(0, -1), { ...last, value, depth: read.depth }];
+        const replacement = deeper && value !== last.value ? { steps, value } : null;
+        return { kind: "undo", group, replacement };
+    }
+    if (derived) return { kind: "derived" };
     if (book) return { kind: "revise", steps: [step], value, ready: ahead !== undefined };
     const before = known === null ? null : stepsBefore(line, index);
     return {

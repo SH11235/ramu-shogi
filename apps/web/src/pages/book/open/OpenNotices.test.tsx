@@ -1,25 +1,30 @@
 import type { BookProgress } from "@shogi/book-client";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { startView } from "../view";
 import { type BookViewer, BookViewerContext } from "../viewer/context";
 import type { AfterOpen } from "./afterOpen";
 import { OpenNotices } from "./OpenNotices";
 
 const NOTHING: AfterOpen = { different: false, inherit: null, offersStore: false, given: null };
-const STORE = "次も開けるように端末に置く (4.0 GB)";
+const STORE = "次も開けるようにブラウザに残す (4.0 GB)";
 
 function show(after: Partial<AfterOpen>) {
     const inherit = vi.fn(async () => 5);
     const store = vi.fn(async (_onProgress: (progress: BookProgress) => void) => undefined);
     const notify = vi.fn();
     const openImage = vi.fn();
-    const viewer = {
-        book: { id: "b", bytes: 4 * 2 ** 30, additions: { inherit }, store },
-        after: { ...NOTHING, ...after },
-        actions: { notify, openImage },
-    } as unknown as BookViewer;
+    const opened = { ...NOTHING, ...after };
+    let view = startView({ start: "S", startPly: 0, moves: ["2g2f"] });
+    const viewer = () =>
+        ({
+            view,
+            book: { id: "b", bytes: 4 * 2 ** 30, additions: { inherit }, store },
+            after: opened,
+            actions: { notify, openImage },
+        }) as unknown as BookViewer;
     const notices = (hidden: boolean) => (
-        <BookViewerContext value={viewer}>
+        <BookViewerContext value={viewer()}>
             <OpenNotices hidden={hidden} />
         </BookViewerContext>
     );
@@ -35,6 +40,10 @@ function show(after: Partial<AfterOpen>) {
         openImage,
         comeBack,
         hide: (hidden: boolean) => rerender(notices(hidden)),
+        step() {
+            view = { ...view, ply: view.ply + 1 };
+            rerender(notices(false));
+        },
     };
 }
 
@@ -42,7 +51,7 @@ const press = async (name: string) =>
     act(async () => void fireEvent.click(screen.getByRole("button", { name })));
 
 describe("開いた後の知らせ", () => {
-    it("足した手の引き継ぎを先に尋ね、済んだら端末に置くかを尋ねる", async () => {
+    it("足した手の引き継ぎを先に尋ね、済んだらブラウザに残すかを尋ねる", async () => {
         const { inherit, store, notify } = show({
             different: true,
             inherit: { from: "a", moves: 5 },
@@ -89,14 +98,26 @@ describe("開いた後の知らせ", () => {
                 }),
         );
         await press(STORE);
-        expect(screen.getByRole("status").textContent).toContain("端末に置いている 25%");
+        expect(screen.getByRole("status").textContent).toContain("ブラウザに残している 25%");
         await press("閉じる");
         expect(screen.queryByRole("status")).toBeNull();
         await act(async () => fail(new Error("closed")));
         const [{ message, action }] = notify.mock.calls[0];
-        expect(message).toBe("端末に置けなかった");
+        expect(message).toBe("ブラウザに残せなかった");
         await act(async () => action.onSelect());
         expect(store).toHaveBeenCalledTimes(2);
+    });
+
+    it("手を進めたら、残すかの問いはしまい、引き継ぎの問いは残す", () => {
+        const { step } = show({
+            different: true,
+            inherit: { from: "a", moves: 5 },
+            offersStore: true,
+        });
+        step();
+        expect(screen.getByRole("button", { name: "前の足した手 5 を引き継ぐ" })).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
+        expect(screen.queryByRole("status")).toBeNull();
     });
 
     it("ほかの知らせの間は隠れ、終わったら、まだ答えていないものから出す", async () => {

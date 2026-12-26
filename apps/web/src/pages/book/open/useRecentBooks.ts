@@ -6,14 +6,26 @@ import {
 } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
 import { useEffect, useState } from "react";
+import { saveFailureOf, saveFailureText } from "../export/saveFailure";
+import { chooseDestination } from "../export/saveFile";
+import type { PickedFile } from "./pickFile";
+import { bookFileName } from "./text";
+
+/** 開かずに行う、ブラウザに残す・ファイルに保存する仕事の進みと結果。 */
+interface RowWork {
+    id: string;
+    of: "store" | "save";
+    /** 行っている間だけ。 */
+    progress: BookProgress | null;
+    state: "running" | "done" | "failed";
+    /** 失敗した理由。 */
+    text: string;
+}
 
 /** 前に開いた定跡の一覧と、開かずにできる操作。`revision` が変わったら読み直す。 */
 export function useRecentBooks(client: BookClient, revision: unknown) {
     const [books, setBooks] = useState<RecentBook[] | null>(null);
-    const [storing, setStoring] = useState<{ id: string; progress: BookProgress | null } | null>(
-        null,
-    );
-    const [storeFailure, setStoreFailure] = useState<{ id: string; text: string } | null>(null);
+    const [work, setWork] = useState<RowWork | null>(null);
 
     useEffect(() => {
         let current = true;
@@ -30,34 +42,56 @@ export function useRecentBooks(client: BookClient, revision: unknown) {
         setBooks(await client.recent());
     }
 
-    /** `file` は、選び直してもらったファイル。 */
-    async function store({ id }: RecentBook, file?: File) {
-        setStoreFailure(null);
-        setStoring({ id, progress: null });
+    /** `picked` は、選び直してもらったファイル。 */
+    async function store({ id }: RecentBook, picked?: PickedFile) {
+        const now: RowWork = { id, of: "store", progress: null, state: "running", text: "" };
+        const fail = (text: string) => setWork({ ...now, state: "failed", text });
+        setWork(now);
         try {
-            const book = await client.open({ kind: "recent", id, file });
+            const book = await client.open({ kind: "recent", id, ...picked });
             try {
-                if (book.id === id) await book.store((progress) => setStoring({ id, progress }));
-                else setStoreFailure({ id, text: t("bookPage.open.differentFile") });
+                if (book.id === id) {
+                    await book.store((progress) => setWork({ ...now, progress }));
+                    setWork(null);
+                } else fail(t("bookPage.open.differentFile"));
             } finally {
                 book.close();
             }
         } catch (error) {
             const full = isBookError(error) && error.code === "tooLittleStorage";
-            setStoreFailure({
-                id,
-                text: full ? t("bookPage.open.failure.storage") : t("bookPage.open.storeFailed"),
-            });
+            fail(t(full ? "bookPage.open.failure.storage" : "bookPage.open.storeFailed"));
         }
-        setStoring(null);
         setBooks(await client.recent());
+    }
+
+    /** ブラウザに残した定跡を、ファイルとして取り出す。 */
+    async function save(book: RecentBook) {
+        const { id, bytes: total } = book;
+        const now: RowWork = { id, of: "save", progress: null, state: "running", text: "" };
+        const destination = await chooseDestination(bookFileName(book));
+        if (!destination) return;
+        setWork(now);
+        let file: File | null = null;
+        try {
+            file = await client.storedFile(id);
+            await destination.write(file, {
+                onProgress: (percent) =>
+                    setWork({ ...now, progress: { done: (percent / 100) * total, total } }),
+            });
+            setWork({ ...now, state: "done" });
+        } catch (error) {
+            await destination.discard();
+            const failure = await saveFailureOf(error, file);
+            const text = saveFailureText(failure === "lost" ? "other" : failure, total);
+            setWork({ ...now, state: "failed", text });
+        }
     }
 
     return {
         books,
-        storing,
-        storeFailure,
+        work,
         store,
+        save,
         removeStored: (id: string) => change(client.removeStored(id)),
         forget: (id: string) => change(client.forget(id)),
     };

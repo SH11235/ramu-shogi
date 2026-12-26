@@ -52,7 +52,10 @@ export function useBookView(book: OpenBook, initial: BookView) {
         void router.navigate({
             to: "/book",
             search: searchFor(current, book.id),
-            state: { book: { id: book.id, view: current } },
+            state: {
+                book: { id: book.id, view: current },
+                bookOrigin: history.location.state.bookOrigin,
+            },
             replace,
             resetScroll: false,
             ignoreBlocker: true,

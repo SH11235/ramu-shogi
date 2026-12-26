@@ -1,4 +1,4 @@
-import type { PieceType, Player, PositionState } from "@shogi/app-core";
+import type { PositionState } from "@shogi/app-core";
 import type {
     BookClient,
     BookErrorCode,
@@ -10,7 +10,8 @@ import type {
     SimilarPosition,
 } from "@shogi/book-client";
 import type { ShogiBoardMark } from "@shogi/ui/components/shogi-board-arrows";
-import { createContext, type PointerEvent, type ReactNode, use } from "react";
+import { createContext, type ReactNode, use } from "react";
+import type { Draft } from "../image/reading";
 import type { BookLayout } from "../layout";
 import type { AfterOpen } from "../open/afterOpen";
 import type { BookPanel, BookView, LineOrigin, OpenLineOptions } from "../view";
@@ -35,6 +36,8 @@ export interface Notice {
     action?: { label: string; onSelect: () => void };
     /** 3 秒で消さず、押すか × で閉じるまで出す。 */
     persistent?: boolean;
+    /** この欄を開いたら、用が済むのでしまう。 */
+    until?: BookPanel;
 }
 
 export interface BoardMarks {
@@ -50,14 +53,11 @@ export interface BoardOverride {
     /** 枠を付ける升。 */
     squares?: readonly string[];
     selectedSquare?: string | null;
-    selectedHand?: { owner: Player; piece: PieceType } | null;
     /** 読み取っている間、盤を薄くする。 */
     dimmed?: boolean;
     /** 盤の上に重ねて出すもの。 */
     overlay?: ReactNode;
     onSquare?: (square: string) => void;
-    onHandPiece?: (owner: Player, piece: PieceType) => void;
-    onPiecePointerDown?: (square: string, event: PointerEvent) => void;
 }
 
 export interface BookViewer {
@@ -81,6 +81,8 @@ export interface BookViewer {
     settled: boolean;
     /** 確かめる画像。 */
     image: File | null;
+    /** 並べている途中の盤。欄を閉じても、この定跡を開いている間は残す。 */
+    placing: Draft | null;
     /** 定跡を読めなくなった理由。盤と手順は残す。 */
     failure: BookErrorCode | null;
     actions: {
@@ -104,6 +106,7 @@ export interface BookViewer {
         /** 開く前の画面へ。 */
         closeBook(): void;
     };
+    setPlacing(draft: Draft): void;
     /** 候補手の行にマウスを乗せている間、その手の矢印を濃くする。 */
     setPreview(usi: string | null): void;
     /** 欄が出ている間だけ設定し、外れるときに null へ戻す。 */

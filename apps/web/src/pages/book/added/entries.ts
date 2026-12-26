@@ -59,14 +59,23 @@ export function addedEntries(groups: readonly AddedGroup[]): AddedEntry[] {
     ];
 }
 
+type Kept = Pick<AdditionsState, "groups" | "savedToFileAt">;
+
+/** ファイルに保存していない手を、最後に足した時刻。無ければ null。 */
+function unfiledSince({ groups, savedToFileAt }: Kept): number | null {
+    const latest = Math.max(0, ...groups.map(({ addedAt }) => addedAt));
+    return latest > (savedToFileAt ?? 0) ? latest : null;
+}
+
 /** Safari は、7 日のあいだ触らないサイトの保存分を消すことがある。その前に声をかける。 */
 const BACKUP_AFTER = 3 * 24 * 60 * 60 * 1000;
 
 /** ファイルに保存していない手が、最後に足してから 3 日を過ぎても残っているか。 */
-export function needsBackup(
-    { groups, savedToFileAt }: Pick<AdditionsState, "groups" | "savedToFileAt">,
-    now: number,
-): boolean {
-    const latest = Math.max(...groups.map(({ addedAt }) => addedAt));
-    return latest > (savedToFileAt ?? 0) && now - latest > BACKUP_AFTER;
+export function needsBackup(additions: Kept, now: number): boolean {
+    const since = unfiledSince(additions);
+    return since !== null && now - since > BACKUP_AFTER;
 }
+
+/** 足した手がこの画面にしか無く、定跡を閉じると失われる。 */
+export const losesAdditions = (additions: Kept & Pick<AdditionsState, "saved">) =>
+    !additions.saved && unfiledSince(additions) !== null;

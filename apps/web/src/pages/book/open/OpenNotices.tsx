@@ -11,13 +11,16 @@ const told = new WeakSet<AfterOpen>();
 
 /**
  * 定跡を開いた後の、押すか × で閉じるまで残る知らせ。前の足した手の引き継ぎと、
- * 端末に置くかを 1 つずつ尋ねる。`hidden` は、ほかの知らせを出している間。
+ * ブラウザに残すかを 1 つずつ尋ねる。`hidden` は、ほかの知らせを出している間。
  */
 export function OpenNotices({ hidden }: { hidden: boolean }) {
-    const { book, after, actions } = useBookViewer();
+    const { book, after, view, actions } = useBookViewer();
     const { different, inherit, offersStore, given } = after;
     const [asksInherit, setAsksInherit] = useState(inherit !== null && !told.has(after));
     const [asksStore, setAsksStore] = useState(offersStore && !told.has(after));
+    const [seen] = useState(view);
+    // 見始めたら、残すかの問いは欄に重ねておかない。同じ操作は、前に開いた定跡の行にもある。
+    if (asksStore && (view.line !== seen.line || view.ply !== seen.ply)) setAsksStore(false);
     /** 写している割合。閉じても写すのは続ける。 */
     const [storing, setStoring] = useState<number | null>(null);
 

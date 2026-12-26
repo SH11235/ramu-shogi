@@ -1,4 +1,5 @@
 import { t } from "@shogi/i18n";
+import type { StudyMobileTab } from "@shogi/ui/components/study-workspace/StudyMobileLayout";
 import { studyErrorText } from "@shogi/ui/study/errors";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -8,6 +9,8 @@ import { useAuthSession } from "./useAuthSession";
 declare module "@tanstack/react-router" {
     interface HistoryState {
         studyViewerEntry?: { studyId: string; nodeId: string };
+        /** スマホの研究ノートで開いていた欄。 */
+        studyMobileTab?: StudyMobileTab;
     }
 }
 

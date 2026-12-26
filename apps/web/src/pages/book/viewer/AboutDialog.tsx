@@ -9,7 +9,7 @@ import {
     DialogTitle,
 } from "@shogi/ui/primitives/dialog";
 import { bookName, positionsText } from "../open/text";
-import { SAMPLE_ID } from "../sample";
+import { SAMPLE_ID, SAMPLE_LICENSE_URL, SAMPLE_SOURCE_POSITIONS } from "../sample";
 import { useBookViewer } from "./context";
 import { useCloseOnBack, useReturnFocus } from "./useOverlay";
 
@@ -29,7 +29,7 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
                 <DialogHeader className="flex-row items-center justify-between space-y-0">
                     <DialogTitle className="min-w-0 break-all">{bookName(book)}</DialogTitle>
                     <DialogClose asChild>
-                        <CloseIconButton />
+                        <CloseIconButton className="size-10" />
                     </DialogClose>
                 </DialogHeader>
                 <div className="mt-2 flex flex-col gap-1 text-sm">
@@ -39,14 +39,21 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
                     </p>
                     {state.propagated === false && <p>{t("bookPage.viewer.notPropagated")}</p>}
                     {book.id === SAMPLE_ID && (
-                        <a
-                            href={`${import.meta.env.BASE_URL}book/sample-LICENSE.txt`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex min-h-10 items-center self-start underline"
-                        >
-                            {t("bookPage.viewer.license")}
-                        </a>
+                        <>
+                            <p>
+                                {t("bookPage.viewer.sampleSource", {
+                                    from: positionsText(SAMPLE_SOURCE_POSITIONS),
+                                })}
+                            </p>
+                            <a
+                                href={SAMPLE_LICENSE_URL}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex min-h-10 items-center self-start underline"
+                            >
+                                {t("bookPage.open.license")}
+                            </a>
+                        </>
                     )}
                 </div>
             </DialogContent>

@@ -11,6 +11,7 @@ import type {
 import { outputNames } from "./command";
 import { type ExportFailure, failureOf } from "./failure";
 import { exportPercent } from "./progress";
+import { type SaveFailure, saveFailureOf } from "./saveFailure";
 import { chooseDestination } from "./saveFile";
 
 /** 書き出しを始めたときの、足した手のまとまり。 */
@@ -28,9 +29,10 @@ export interface ExportDone {
     handle: FileSystemFileHandle | null;
     /** ブラウザのダウンロードで渡した。保存できたかは分からない。 */
     downloaded: boolean;
-    /** 端末に置いた定跡。 */
+    /** ブラウザに残した定跡。 */
     kept: RecentBook | null;
-    notSaved: boolean;
+    /** 保存できなかった、またはブラウザに残せなかった理由。 */
+    problem: { of: "save" | "keep"; failure: SaveFailure } | null;
 }
 
 export type ExportPhase =
@@ -71,8 +73,14 @@ export function createExportStore(book: OpenBook, client: BookClient) {
         for (const listener of [...settledListeners]) listener(next);
     }
 
+    /** 残さなかった結果のファイルを、端末の中に置いたままにしない。 */
+    function discard() {
+        if (phase.kind === "done") client.discardExport(phase.result);
+    }
+
     async function start() {
         if (job) return;
+        discard();
         const { groups, moves } = book.getState().additions;
         const included = includedIn(groups);
         const started = book.startExport();
@@ -96,7 +104,7 @@ export function createExportStore(book: OpenBook, client: BookClient) {
                 handle: null,
                 downloaded: false,
                 kept: null,
-                notSaved: false,
+                problem: null,
             });
         } catch (error) {
             if (job !== started) return;
@@ -107,15 +115,19 @@ export function createExportStore(book: OpenBook, client: BookClient) {
         }
     }
 
+    /** 書き出しと、できた定跡の保存を止め、結果を捨てて、始める前へ戻す。 */
     function cancel() {
         const cancelled = job;
         job = null;
-        set(IDLE);
         cancelled?.cancel();
+        writing?.abort();
+        discard();
+        set(IDLE);
     }
 
     /** 結果の置き場を決める仕事を 1 つずつ行う。書き出し直していたら、後から届いた分は捨てる。 */
     async function place(
+        of: "save" | "keep",
         work: (
             result: ExportResult,
             saving: (percent: number) => void,
@@ -127,11 +139,11 @@ export function createExportStore(book: OpenBook, client: BookClient) {
             if (phase.kind === "done" && phase.result === result) set({ ...phase, ...change });
         };
         placing = true;
-        patch({ notSaved: false });
+        patch({ problem: null });
         try {
             patch(await work(result, (saving) => patch({ saving })));
         } catch (error) {
-            patch({ notSaved: !isAbort(error) });
+            patch({ problem: { of, failure: await saveFailureOf(error, result.file) } });
         } finally {
             placing = false;
             patch({ saving: null });
@@ -139,7 +151,7 @@ export function createExportStore(book: OpenBook, client: BookClient) {
     }
 
     const save = () =>
-        place(async ({ file }, saving) => {
+        place("save", async ({ file }, saving) => {
             const destination = await chooseDestination(outputNames(book).merged);
             if (!destination) return {};
             const { handle } = destination;
@@ -150,6 +162,7 @@ export function createExportStore(book: OpenBook, client: BookClient) {
                 await destination.write(file, { signal: controller.signal, onProgress: saving });
             } catch (error) {
                 await destination.discard();
+                if (controller.signal.aborted) return {};
                 throw error;
             } finally {
                 writing = null;
@@ -158,20 +171,20 @@ export function createExportStore(book: OpenBook, client: BookClient) {
         });
 
     const keep = () =>
-        place(async (result) => ({ kept: await client.keep(result, outputNames(book).merged) }));
+        place("keep", async (result) => ({
+            kept: await client.keep(result, outputNames(book).merged),
+        }));
 
-    /** 書き出した定跡を開くための元。場所が分からなくなっていれば null。 */
+    /** 書き出した定跡を開くための元。保存した場所から読めなければ、ブラウザに残す。 */
     async function source(): Promise<BookSource | null> {
         if (phase.kind !== "done") return null;
         const { handle, kept } = phase;
-        if (kept) return { kind: "recent", id: kept.id };
-        if (!handle) return null;
-        try {
-            return { kind: "file", file: await handle.getFile(), handle };
-        } catch {
-            if (phase.kind === "done") set({ ...phase, handle: null, downloaded: true });
-            return null;
+        if (handle && !kept) {
+            const file = await handle.getFile().catch(() => null);
+            if (file) return { kind: "file", file, handle };
         }
+        if (!kept) await keep();
+        return phase.kind === "done" && phase.kept ? { kind: "recent", id: phase.kept.id } : null;
     }
 
     /**

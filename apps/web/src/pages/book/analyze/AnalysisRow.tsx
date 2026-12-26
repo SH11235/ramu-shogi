@@ -3,6 +3,7 @@ import type { AheadMove, BookMove } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { BookScore, FitText } from "@shogi/ui/components/book/BookText";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { convertPvToDisplay, formatBookMove, pvMoveText } from "@shogi/ui/notation/moveDisplay";
 import { candidateLabels } from "../moves/labels";
 import type { AnalysisRow as Row } from "./reading";
@@ -66,8 +67,9 @@ export function AnalysisRow({
     onPress,
     onAdvance,
 }: AnalysisRowProps) {
-    const name = formatBookMove(position, usi);
-    const pv = read ? convertPvToDisplay([usi, ...read.pv], position).slice(1) : [];
+    const notation = useMoveDisplayNotation();
+    const name = formatBookMove(position, usi, notation);
+    const pv = read ? convertPvToDisplay([usi, ...read.pv], position, notation).slice(1) : [];
     const changed =
         book?.origin === "added"
             ? t("bookPage.moves.added")
@@ -90,16 +92,18 @@ export function AnalysisRow({
                     ANALYSIS_COLUMNS,
                     "h-full min-w-0 flex-1 cursor-pointer content-center items-center whitespace-nowrap text-left focus-visible:outline-none focus-visible:focus-ring-inset active:bg-wafuu-washi-warm [@media(hover:hover)]:hover:bg-wafuu-washi-warm",
                 )}
+                // マウスで選んだ行にフォーカスを移すと、検討を止める Space で次の手へ進んでしまう。
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={onPress}
             >
                 <span className={cn("font-medium", name.length < 6 && "text-base")}>
-                    {name.length < 6 ? name : <FitText>{name}</FitText>}
+                    {name.length < 6 ? name : <FitText align="start">{name}</FitText>}
                 </span>
                 <span className="text-right">{read && <ReadScore score={read.score} />}</span>
                 <span className="text-right">
                     <BookValue book={book} known={known} />
                 </span>
-                <span className="flex h-4 flex-wrap items-center justify-end gap-x-1 overflow-hidden text-xs leading-4 before:h-4 before:w-0">
+                <span className="flex h-4 flex-wrap items-center justify-end gap-x-1 overflow-hidden text-xs leading-4 before:-me-1 before:h-4 before:w-0">
                     {book && ahead && <span>{aheadText(ahead)}</span>}
                     {changed && (
                         <span className="size-1.5 rounded-full bg-wafuu-sumi">

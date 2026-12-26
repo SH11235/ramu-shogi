@@ -3,11 +3,13 @@ import { cn } from "@shogi/design-system";
 import { useState } from "react";
 import {
     formatBookMove,
-    getPieceName,
-    squareToSimple,
+    type MoveDisplayNotation,
+    pieceLabel,
+    squareLabel,
     withTurnMark,
 } from "../../notation/moveDisplay";
 import { useElementWidth } from "../shogi-match/hooks/useMobileCellSize";
+import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { BookMiniBoard } from "./BookBoards";
 import { BookScore, FitText } from "./BookText";
 
@@ -47,27 +49,31 @@ export interface BookSimilarCardProps {
     };
 }
 
-function name(code: string) {
-    return getPieceName(code.slice(-1).toUpperCase() as PieceType, code.startsWith("+"));
-}
-
-function describe(diff: Difference, labels: BookSimilarCardProps["labels"]) {
+function describe(
+    diff: Difference,
+    labels: BookSimilarCardProps["labels"],
+    notation: MoveDisplayNotation,
+) {
+    const name = (code: string) =>
+        pieceLabel(notation, code.slice(-1).toUpperCase() as PieceType, code.startsWith("+"));
+    const square = (at: string) => squareLabel(notation, at);
+    // 英字の表記は、駒を升の前に書く。
+    const placed = (at: string, code: string) =>
+        notation === "western" ? `${name(code)} ${square(at)}` : `${square(at)}${name(code)}`;
     if (diff.kind === "turn") return labels.turn(diff.found);
     if (diff.kind === "pawnsTraded") return labels.pawnsTraded(diff.traded, diff.squares[0][0]);
     if (diff.kind === "hand")
         return withTurnMark(
             diff.side,
-            `${labels.hand} ${name(diff.piece)}${diff.count}→${diff.foundCount}`,
+            `${labels.hand} ${name(diff.piece)}${notation === "western" ? " " : ""}${diff.count}→${diff.foundCount}`,
         );
     const side = diff.piece === diff.piece.toUpperCase() ? "sente" : "gote";
     if (diff.kind === "moved") {
-        const changed = diff.foundPiece === diff.piece ? "" : name(diff.foundPiece);
-        return withTurnMark(
-            side,
-            `${squareToSimple(diff.from)}${name(diff.piece)}→${squareToSimple(diff.to)}${changed}`,
-        );
+        const to =
+            diff.foundPiece === diff.piece ? square(diff.to) : placed(diff.to, diff.foundPiece);
+        return withTurnMark(side, `${placed(diff.from, diff.piece)}→${to}`);
     }
-    const piece = withTurnMark(side, `${squareToSimple(diff.square)}${name(diff.piece)}`);
+    const piece = withTurnMark(side, placed(diff.square, diff.piece));
     return diff.kind === "added" ? labels.present(piece) : labels.absent(piece);
 }
 
@@ -75,11 +81,15 @@ export function differenceLines({
     position,
     labels,
     layout,
-}: Pick<BookSimilarCardProps, "position" | "labels" | "layout">) {
+    notation,
+}: Pick<BookSimilarCardProps, "position" | "labels" | "layout"> & {
+    notation: MoveDisplayNotation;
+}) {
     if (position.changes > 5) return [labels.places(position.places)];
-    const lines = position.differences.map((d, i) =>
-        i === 0 ? labels.difference(describe(d, labels)) : describe(d, labels),
-    );
+    const lines = position.differences.map((d, i) => {
+        const text = describe(d, labels, notation);
+        return i === 0 ? labels.difference(text) : text;
+    });
     return layout !== "landscape" && lines.length > 3
         ? [...lines.slice(0, 2), labels.more(lines.length - 2)]
         : lines;
@@ -100,7 +110,8 @@ export function BookSimilarCard({
         ? 15
         : Math.max(10, Math.min(preferred, Math.floor(((width ?? 9 * preferred + 2) - 2) / 9)));
     const { best, sfen, turn } = position;
-    const lines = differenceLines({ position, labels, layout });
+    const notation = useMoveDisplayNotation();
+    const lines = differenceLines({ position, labels, layout, notation });
     return (
         <button
             ref={setRoot}
@@ -123,7 +134,7 @@ export function BookSimilarCard({
                 {best && (
                     <FitText align={wide ? "start" : "center"}>
                         {best.playable
-                            ? `${labels.first} ${withTurnMark(turn, formatBookMove(parseStudySfen(sfen), best.usi))}`
+                            ? `${labels.first} ${withTurnMark(turn, formatBookMove(parseStudySfen(sfen), best.usi, notation))}`
                             : labels.score}{" "}
                         <BookScore value={best.value} />
                     </FitText>

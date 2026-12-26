@@ -76,6 +76,8 @@ export interface PlayScreenConfig {
     cancelRematch: () => void;
     /** いまの棋譜（指し手が無ければ局面）を研究ノートにする。できないときは null */
     openStudy: (() => void) | null;
+    /** 終局後に、いま見ている局面を定跡の画面で開く。できないときは null */
+    openInBook: (() => void) | null;
     /** いまの局面のヒント（候補手）を求める。上限の時間まで読み、候補と読み筋を更新し続ける */
     requestHint: () => void;
     /** 止めた・上限まで読んだヒントを、その続きから読む（再開できるエンジンだけ） */

@@ -1,3 +1,4 @@
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { useState } from "react";
 import { BOOK_PHONE_HEADER_HEIGHT } from "../layout";
 import { useBookViewer } from "../viewer/context";
@@ -18,6 +19,7 @@ interface PhoneMovesProps extends ShownPosition {
 /**
  * スマホの、手順と候補手を 1 本にした送れる所。
  * いまの手までの行、候補手、その先の行の順に並び、いまの手の行を上端に合わせる。
+ * 次の手が送らずに見える候補手の中に無ければ、その行を候補手の上に出す。
  */
 export function PhoneMoves({ at, next, played, height, onMore }: PhoneMovesProps) {
     const { layout, loading, failure, line, origin, brokenAt, view, actions } = useBookViewer();
@@ -28,21 +30,27 @@ export function PhoneMoves({ at, next, played, height, onMore }: PhoneMovesProps
         visible.filter((key) => candidates.has(key)),
     );
     const { columns } = layout;
+    const notation = useMoveDisplayNotation();
     const shared = {
         line,
         ply: view.ply,
         columns,
+        notation,
         namesPly: true,
         view,
         onMore,
         onSelect: (ply: number, usi: string) => actions.choose(usi, ply - 1),
     };
     const before: VirtualRow[] = [
-        ...originRows({ origin, columns, namesPly: true, actions }),
+        ...originRows({ origin, columns, notation, namesPly: true, actions }),
         ...lineRows({ ...shared, from: line[0].ply, to: view.ply }),
     ];
+    const nextInSight = at.moves.slice(0, layout.moveRows).some(({ usi }) => usi === next);
     const rows: VirtualRow[] = [
         ...before,
+        ...(next === null || nextInSight || loading
+            ? []
+            : lineRows({ ...shared, from: view.ply + 1, to: view.ply + 1 })),
         {
             key: "header",
             height: BOOK_PHONE_HEADER_HEIGHT,
@@ -60,7 +68,7 @@ export function PhoneMoves({ at, next, played, height, onMore }: PhoneMovesProps
                   ...row,
                   node: () => <div className={staleClass(loading)}>{row.node()}</div>,
               }))),
-        // いまの局面の次の行は、候補手として上に出ている。
+        // 次の手の行は、もう上に出ている。
         ...lineRows({ ...shared, from: view.ply + 2, to: Infinity }),
         ...(brokenAt === null ? [] : [brokenRow(brokenAt)]),
     ];

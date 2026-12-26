@@ -15,6 +15,8 @@ export interface BookNavigationProps {
     value: number | null;
     known: boolean;
     analyzing: boolean;
+    /** 検討のボタンを、画面でいちばん目立たせる。 */
+    analysisFirst?: boolean;
     /** 手と評価値を 2 段にし、反転を出さない。幅 500px 未満で使う。 */
     compact?: boolean;
     onPlySelect: (ply: number) => void;
@@ -42,6 +44,7 @@ export function BookNavigation({
     value,
     known,
     analyzing,
+    analysisFirst = false,
     compact = false,
     onPlySelect,
     onFlip,
@@ -141,7 +144,7 @@ export function BookNavigation({
                 className={cn(
                     "h-10 shrink-0 cursor-pointer rounded-md border",
                     compact ? "w-[60px]" : "w-20",
-                    !known && !analyzing
+                    analysisFirst
                         ? "border-wafuu-shu bg-wafuu-shu text-wafuu-shu-fg"
                         : "border-border active:bg-wafuu-washi-warm",
                 )}

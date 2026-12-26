@@ -1,6 +1,6 @@
 import { type ExportFailure, failureView } from "./failure";
 
-/** 新しい定跡を作る場所。`save` は、足した手を保存して PC で続ける。 */
+/** 新しい定跡を作る場所。`save` は、足した手を保存して続きを PC で行う。 */
 export type ExportPlace = "browser" | "command" | "save";
 
 export interface PlaceConditions {
@@ -16,9 +16,11 @@ export interface PlaceConditions {
 }
 
 export interface PlaceChoice {
+    /** 選べるように並べるもの。 */
     places: ExportPlace[];
+    /** 下端に出す操作。並べていない `save` のこともある。 */
     selected: ExportPlace;
-    /** このブラウザの行を選べるか。メモリは空けば足りることがあるので、選び直して試せる。 */
+    /** このブラウザの行を選べるか。端末のメモリは空けば足りることがあるので、選び直して試せる。 */
     browserEnabled: boolean;
 }
 
@@ -30,10 +32,12 @@ export function choosePlace({
     chosen,
 }: PlaceConditions): PlaceChoice {
     const stuck = failure !== null && failureView(failure).recovery === "elsewhere";
-    const browserEnabled = failure?.code !== "noOpfs" && failure?.code !== "tooLittleStorage";
+    const browserEnabled = !stuck || failure.code === "tooLittleMemory";
     const saves = addedMoves > 0 && (handheld || (sample && stuck));
     const other: ExportPlace | null = saves ? "save" : sample ? null : "command";
-    const places: ExportPlace[] = other ? ["browser", other] : ["browser"];
+    // PC では、足した手を保存しておくだけになる。続きをする別の場所のようには見せない。
+    const listed = other !== null && (other !== "save" || handheld);
+    const places: ExportPlace[] = listed ? ["browser", other] : ["browser"];
     const usable = (place: ExportPlace) =>
         places.includes(place) && (place !== "browser" || browserEnabled);
     const selected =

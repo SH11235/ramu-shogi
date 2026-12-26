@@ -289,7 +289,7 @@ export function createSession<Book extends WasmBook>(
             try {
                 const summary = JSON.parse(
                     wasm.export_book(book(), cost.method, DRAW, output, (phase, done, total) =>
-                        report({ phase, done, total }),
+                        report({ phase, method: cost.method, done, total }),
                     ),
                 );
                 const written = await output.finish();

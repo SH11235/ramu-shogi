@@ -7,7 +7,7 @@ export interface AfterOpen {
     different: boolean;
     /** 引き継げる、前の定跡の足した手。 */
     inherit: { from: string; moves: number } | null;
-    /** 次も開けるように、端末に置くかを尋ねる。初めて開いたときだけ。 */
+    /** 次も開けるように、ブラウザに残すかを尋ねる。初めて開いたときだけ。 */
     offersStore: boolean;
     /** 定跡を開く前に棋譜や画像を渡されていたとき。 */
     given: { message: string | null; image: File | null } | null;

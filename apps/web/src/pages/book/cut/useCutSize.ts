@@ -19,11 +19,9 @@ interface CutCount {
 }
 
 /** 切り出す定跡の大きさ。条件か局面が変わるたびに、前の要求を止めて数え直す。 */
-export function useCutSize(request: CutRequest): CutCount {
-    const { book, state } = useBookViewer();
+export function useCutSize(request: CutRequest, key: string): CutCount {
+    const { book } = useBookViewer();
     const [counted, setCounted] = useState<Counted | null>(null);
-    // 足した手も切り出しに入る。
-    const key = JSON.stringify([request, state.additions.groups.map(({ id }) => id)]);
     const count = useEffectEvent((signal: AbortSignal) => book.cutSize(request, signal));
     useEffect(() => {
         const controller = new AbortController();

@@ -37,8 +37,7 @@ export function ExportTrouble({ failure }: { failure: ExportFailure }) {
     async function chooseAgain() {
         const picked = await pickBookFile();
         if (!picked) return;
-        const { file } = picked;
-        await actions.openBook({ kind: "recent", id: book.id, file }, { keepView: true });
+        await actions.openBook({ kind: "recent", id: book.id, ...picked }, { keepView: true });
     }
 
     const steps: Record<TroubleRecovery, { label: string; onSelect: () => void }> = {

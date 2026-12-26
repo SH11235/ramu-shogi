@@ -35,6 +35,10 @@ const FRONT_CACHE_BYTES = 32 << 20;
 const CACHE_BYTES = 16 << 20;
 const DEFAULT_SIMILAR = { count: 3, maxPlaces: 8 };
 const PROGRESS_MS = 100;
+/** Wasm が指せるメモリの上限。 */
+const WASM_BYTES = 4 * 2 ** 30;
+/** PC の Chromium で測った、書き出すファイルの大きさあたりの速さ。 */
+const EXPORT_BYTES_PER_SECOND = { partial: 28e6, full: 6e6 };
 
 export type RunTool = <K extends Kind>(
     kind: K,
@@ -59,6 +63,8 @@ export interface BookParts {
     groupsOf: AdditionsParts["groupsOf"];
     /** 開けた定跡を、端末の一覧に残す。 */
     record(positions: number | null): Promise<void>;
+    /** 一覧から消された定跡を、もう一度残す。写したファイルは消されているので含めない。 */
+    recordAgain(positions: number | null): Promise<void>;
     /** できた索引を、次に開くときのために残す。 */
     saveIndex(index: Uint8Array): Promise<void>;
     /** 端末の中に書き出したファイルを覚え、`keep` で残せるようにする。 */
@@ -176,7 +182,13 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
             else tell("values", { values });
         },
         load: () => storage.additions(id),
-        save: (row) => storage.putAdditions({ id, ...row }),
+        async save(row) {
+            const save = () => storage.putAdditions({ id, ...row });
+            if (await save()) return;
+            // 開いている間に一覧から消された。続けて足したのだから、定跡ごと残し直す。
+            await parts.recordAgain(state.positions);
+            if (!(await save())) throw createBookError("notSaved");
+        },
         groupsOf: parts.groupsOf,
         isWritable: () => state.writable && !lifetime.signal.aborted,
         publish: (added) => update({ additions: added }),
@@ -366,6 +378,34 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         };
     }
 
+    // ---- 手を足す権利 ----
+
+    let adding: Claim | null = null;
+    let turn: Promise<void> = Promise.resolve();
+
+    async function claimAdding() {
+        adding = await claimLock(locks, `ramu-book:${id}`, () => {
+            // 先のタブが閉じる前に足した分を読み直してから、足せるようにする。
+            void additions.reload().then(() => update({ writable: true }));
+        });
+        update({ writable: adding.held });
+        await additions.reload();
+    }
+
+    function setShown(shown: boolean) {
+        turn = turn.then(async () => {
+            if (lifetime.signal.aborted || shown === (adding !== null)) return;
+            if (shown) return claimAdding();
+            // 端末に保存できていない手は、このタブにしか無い。
+            if (!state.additions.saved) return;
+            update({ writable: false });
+            await additions.idle();
+            const given = adding;
+            adding = null;
+            await given?.release();
+        });
+    }
+
     // ---- 最後に見ていた手順 ----
 
     let last: { line: BookLine; ply: number } | null = null;
@@ -380,7 +420,8 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         }
     }
 
-    const releaseClaims = () => Promise.all(claims.map((claim) => claim.release()));
+    const releaseClaims = () =>
+        turn.then(() => Promise.all([...claims, adding].map((claim) => claim?.release())));
 
     function close() {
         if (lifetime.signal.aborted) return;
@@ -402,13 +443,7 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
             info = await ask(front, "info", null, { signal });
             update({ positions: info.positions });
             await parts.record(info.positions).catch(() => undefined);
-            const claim = await claimLock(locks, `ramu-book:${id}`, () => {
-                // 先のタブが閉じる前に足した分を読み直してから、足せるようにする。
-                void additions.reload().then(() => update({ writable: true }));
-            });
-            claims.push(claim);
-            update({ writable: claim.held });
-            await additions.reload();
+            await claimAdding();
             signal?.throwIfAborted();
         } finally {
             signal?.removeEventListener("abort", abort);
@@ -482,13 +517,20 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
             const available = await files.available();
             const cost = await work("estimate", null, { signal });
             const roomy = cost.bytes <= (await files.free());
+            const { method, positions, memoryBytes } = cost;
             return {
-                method: cost.method,
-                positions: cost.positions,
-                memoryBytes: cost.memoryBytes,
+                method,
+                positions,
+                memoryBytes,
                 storageBytes: cost.bytes,
-                seconds: null,
-                blocked: !available ? "noOpfs" : roomy ? null : "tooLittleStorage",
+                seconds: cost.bytes / EXPORT_BYTES_PER_SECOND[method],
+                blocked: !available
+                    ? "noOpfs"
+                    : memoryBytes > WASM_BYTES
+                      ? "tooLarge"
+                      : roomy
+                        ? null
+                        : "tooLittleStorage",
             };
         },
         startExport,
@@ -499,6 +541,7 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
             if (idle) remembering = writeLast();
         },
         store,
+        setShown,
         close,
 
         groups: additions.groups,

@@ -1,4 +1,8 @@
-import { formatBookMove, withTurnMark } from "@shogi/ui/notation/moveDisplay";
+import {
+    formatBookMove,
+    type MoveDisplayNotation,
+    withTurnMark,
+} from "@shogi/ui/notation/moveDisplay";
 import type { ViewerPosition } from "./context";
 
 /** その局面の評価値。1 位の手の値で、候補手が無ければ、1 手前の候補手に載っている値。 */
@@ -9,11 +13,15 @@ export function valueAt(line: readonly ViewerPosition[], index: number): number 
 }
 
 /** その局面へ進んだ手。開始局面は空。 */
-export function moveNameAt(line: readonly ViewerPosition[], index: number): string {
+export function moveNameAt(
+    line: readonly ViewerPosition[],
+    index: number,
+    notation: MoveDisplayNotation,
+): string {
     const { move } = line[index];
     if (move === null || index === 0) return "";
     const { position } = line[index - 1];
-    return withTurnMark(position.turn, formatBookMove(position, move));
+    return withTurnMark(position.turn, formatBookMove(position, move, notation));
 }
 
 /** 1 つ前の局面の候補手に載っている手の手数。 */

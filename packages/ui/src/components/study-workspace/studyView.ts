@@ -11,7 +11,6 @@ import {
     type KifuNode,
     type KifuTree,
     legacyStudyMode,
-    type PieceType,
     type Player,
     parseSelfplayEvent,
     parseSelfplayOptionsDiff,
@@ -47,7 +46,7 @@ import {
 } from "../../notation/moveDisplay";
 import { translateSavedGameEndReason } from "../online-game-view/gameResultText";
 import { resolveRshogiVenue } from "../rshogi-csa-venue";
-import type { ShogiBoardArrow, ShogiBoardArrowEmphasis } from "../shogi-board-arrows";
+import { moveArrow, type ShogiBoardArrow } from "../shogi-board-arrows";
 import { type EvalHistory, formatEval } from "../shogi-match/utils/kifFormat";
 
 /** どのレイヤーにも無い ID。「レイヤーの結果だけを評価値にする（対局時の評価値は載せない）」指定に使う。 */
@@ -316,18 +315,6 @@ export function studyFirstMoveLabel(
 export const unbrokenMoveText = (move: { displayText: string }): string =>
     move.displayText.replace(" ", "\u00a0");
 
-/** 1 手を盤の矢印にする。パス・読めない手・移動元と移動先が同じ手は描けないので null。 */
-export function studyMoveArrow(
-    usi: string,
-    side: Player,
-    emphasis: ShogiBoardArrowEmphasis,
-): ShogiBoardArrow | null {
-    const drop = /^([PLNSGBR])\*([1-9][a-i])$/.exec(usi);
-    if (drop) return { from: null, to: drop[2], side, emphasis, dropPiece: drop[1] as PieceType };
-    const board = /^([1-9][a-i])([1-9][a-i])\+?$/.exec(usi);
-    return board && board[1] !== board[2] ? { from: board[1], to: board[2], side, emphasis } : null;
-}
-
 /** 2 つの手の矢印（駒打ちは行き先の輪）が、同じ線の上で重なるか。交わるだけなら重ならない。 */
 export function studyArrowsOverlap(a: ShogiBoardArrow, b: ShogiBoardArrow): boolean {
     if (a.from === null || b.from === null) return a.to === b.to;
@@ -382,7 +369,7 @@ export function studyCandidateArrowPlan(
     const best = top?.score ?? null;
     const drawable = candidates.slice(0, count).flatMap((candidate, index) => {
         const emphasis = index === 0 ? "primary" : candidateEmphasis(best, candidate.score);
-        const arrow = candidate.pv[0] ? studyMoveArrow(candidate.pv[0], side, emphasis) : null;
+        const arrow = candidate.pv[0] ? moveArrow(candidate.pv[0], side, emphasis) : null;
         return arrow ? [{ candidate, arrow }] : [];
     });
     // 成と不成、同じマスへの別の駒打ちは絵が重なって読めないので、上の候補だけを描く。

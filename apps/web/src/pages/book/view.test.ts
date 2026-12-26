@@ -162,6 +162,13 @@ describe("似た局面", () => {
         expect([back.line, back.ply, back.similar]).toEqual([line("a", "b"), 2, null]);
     });
 
+    it("検討の欄から開いても、似た局面を行き来できる閲覧になる", () => {
+        const analyzing = setPanel(reading(2), "analyze").view;
+        const view = openSimilar(analyzing, [found("sente")], 0).view;
+        expect(view.panel).toBe("moves");
+        expect(isAtSimilar(view)).toBe(true);
+    });
+
     it("前の手順から戻ると、似た局面の並びも戻る", () => {
         const similar = openSimilar(reading(2), [found("sente")], 0).view;
         const again = previousLine(backToOrigin(similar).view).view;

@@ -1,7 +1,6 @@
 import { t } from "@shogi/i18n";
 
 export const candidateLabels = () => ({
-    ply: (n: number) => t("bookPage.viewer.ply", { n }),
     candidates: (n: number) => t("bookPage.moves.candidates", { n }),
     within30: (n: number) => t("bookPage.moves.within30", { n }),
     loss: t("bookPage.moves.loss"),
@@ -23,6 +22,7 @@ export const lineLabels = () => ({
     rank: (n: number) => t("bookPage.line.rank", { n }),
     more: (n: number) => t("bookPage.line.moreCount", { n }),
     added: t("bookPage.moves.added"),
+    unranked: t("bookPage.line.unranked"),
     move: (n: number, rank: number | null, move: string) =>
         rank === null
             ? t("bookPage.line.move", { n, move })

@@ -2,7 +2,8 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
 import { SECTION_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
-import { withTurnMark } from "@shogi/ui/notation/moveDisplay";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
+import { type MoveDisplayNotation, withTurnMark } from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
 import { useState } from "react";
 import type { ShownPosition } from "../moves/useShownPosition";
@@ -29,11 +30,15 @@ export function useShowsSimilar(at: ViewerPosition): boolean {
     return asked || (at.known !== null && at.moves.length === 0);
 }
 
-function reasonText(line: readonly ViewerPosition[], reason: OutsideReason): string {
+function reasonText(
+    line: readonly ViewerPosition[],
+    reason: OutsideReason,
+    notation: MoveDisplayNotation,
+): string {
     if (reason.kind === "unknownPosition") return t("bookPage.similar.unknownPosition");
     if (reason.kind === "unknownRecord") return t("bookPage.similar.unknownRecord");
     const { ply } = reason;
-    const values = { n: ply, move: moveNameAt(line, ply - line[0].ply) };
+    const values = { n: ply, move: moveNameAt(line, ply - line[0].ply, notation) };
     return reason.kind === "bookUntil"
         ? t("bookPage.similar.bookUntil", values)
         : t("bookPage.similar.notCandidate", values);
@@ -42,8 +47,9 @@ function reasonText(line: readonly ViewerPosition[], reason: OutsideReason): str
 /** `at` の外れ方。次の局面が届くまでは、前の局面のまま。 */
 function useOutside({ ply, known }: ViewerPosition): { text: string; outside: Outside } | null {
     const { line, view, loading } = useBookViewer();
+    const notation = useMoveDisplayNotation();
     const outside = known === null ? null : outsideOf(line, ply, onKifu(view));
-    const latest = outside && { outside, text: reasonText(line, outside.reason) };
+    const latest = outside && { outside, text: reasonText(line, outside.reason, notation) };
     const [kept, setKept] = useState(latest);
     if (!loading && JSON.stringify(kept) !== JSON.stringify(latest)) setKept(latest);
     return loading ? kept : latest;

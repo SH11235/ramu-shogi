@@ -21,7 +21,7 @@ export function BookNotice({ message, persistent = false, action, onDismiss }: B
             role="status"
             className="flex min-h-10 items-center gap-2 rounded-md bg-background px-2 text-sm text-wafuu-sumi shadow-panel"
         >
-            <span className="flex-1">{message}</span>
+            <span className="flex-1 text-balance">{message}</span>
             {action && (
                 <button
                     type="button"

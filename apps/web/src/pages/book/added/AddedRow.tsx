@@ -1,8 +1,13 @@
 import { type PositionState, parseStudySfen } from "@shogi/app-core";
 import type { AddedStep, BookLine } from "@shogi/book-client";
-import { formatNumber, t } from "@shogi/i18n";
+import { t } from "@shogi/i18n";
 import { BookScore } from "@shogi/ui/components/book/BookText";
-import { formatBookMove, withTurnMark } from "@shogi/ui/notation/moveDisplay";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
+import {
+    formatBookMove,
+    type MoveDisplayNotation,
+    withTurnMark,
+} from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
 import type { ReactNode } from "react";
 import { walkLine } from "../positions";
@@ -22,17 +27,19 @@ export function entryHeight(entry: AddedEntry): number {
     return ROW_HEIGHT + lines * THROUGH_HEIGHT + THROUGH_MARGIN;
 }
 
-const nameOf = (position: PositionState, usi: string) =>
-    withTurnMark(position.turn, formatBookMove(position, usi));
-
-const stepName = ({ sfen, usi }: AddedStep) => nameOf(parseStudySfen(sfen), usi);
+const nameOf = (position: PositionState, usi: string, notation: MoveDisplayNotation) =>
+    withTurnMark(position.turn, formatBookMove(position, usi, notation));
 
 /** 足した局面。その局面へ進んだ手が分かれば、手も書く。 */
-function placeName({ ply }: AddedStep, line: BookLine | null): string {
+function placeName(
+    { ply }: AddedStep,
+    line: BookLine | null,
+    notation: MoveDisplayNotation,
+): string {
     const [before, reached] = line ? walkLine(line).slice(-2) : [];
-    return reached?.move
-        ? t("bookPage.export.addedAfter", { n: ply, move: nameOf(before.position, reached.move) })
-        : t("bookPage.export.ply", { n: ply });
+    if (!reached?.move) return t("bookPage.export.ply", { n: ply });
+    const move = nameOf(before.position, reached.move, notation);
+    return t("bookPage.export.addedAfter", { n: ply, move });
 }
 
 function Disconnected() {
@@ -71,6 +78,8 @@ interface AddedRowProps {
 
 export function AddedRow({ entry, locked, onOpen, onUndo }: AddedRowProps) {
     const { group } = entry;
+    const notation = useMoveDisplayNotation();
+    const stepName = ({ sfen, usi }: AddedStep) => nameOf(parseStudySfen(sfen), usi, notation);
     const undo = (label: string) => (
         <UndoButton disabled={locked} label={label} onUndo={() => onUndo(group.id)} />
     );
@@ -83,7 +92,9 @@ export function AddedRow({ entry, locked, onOpen, onUndo }: AddedRowProps) {
             >
                 <span className="flex h-14 shrink-0 flex-col justify-center px-2">
                     <span className="flex items-center gap-2 md:gap-3">
-                        <span className="min-w-0 max-w-48 flex-1">{placeName(step, line)}</span>
+                        <span className="min-w-0 max-w-48 flex-1">
+                            {placeName(step, line, notation)}
+                        </span>
                         <span className="min-w-20 whitespace-nowrap text-base font-medium md:min-w-28">
                             {stepName(step)}
                         </span>
@@ -100,7 +111,7 @@ export function AddedRow({ entry, locked, onOpen, onUndo }: AddedRowProps) {
     );
 
     if (entry.kind === "file") {
-        const title = t("bookPage.added.file", { n: formatNumber(group.steps.length) });
+        const title = t("bookPage.added.file", { n: group.steps.length });
         return (
             <div className="flex h-full items-center gap-3 border-b border-border px-2 text-sm">
                 <span className="flex min-w-0 flex-1 flex-col">

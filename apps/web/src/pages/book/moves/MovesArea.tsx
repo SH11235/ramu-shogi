@@ -1,22 +1,17 @@
-import { t } from "@shogi/i18n";
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
+import { AnalyzePanel } from "../analyze/AnalyzePanel";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { BOOK_GAP, BOOK_STACK_GAP } from "../layout";
 import { SIMILAR_BAR_HEIGHT, SimilarBar } from "../similar/SimilarBar";
 import { SimilarPanel, useShowsSimilar } from "../similar/SimilarPanel";
 import { isAtSimilar } from "../view";
 import { useBookViewer } from "../viewer/context";
-import { EmptyPanel } from "../viewer/Panel";
 import { CandidatePanel } from "./CandidatePanel";
 import { LinePanel } from "./LinePanel";
 import { MoreMoves } from "./MoreMoves";
 import { PhoneMoves } from "./PhoneMoves";
 import { useKeepFocus } from "./useKeepFocus";
 import { useShownPosition } from "./useShownPosition";
-
-const AnalyzePanel = lazy(async () => ({
-    default: (await import("../viewer/panels")).AnalyzePanel,
-}));
 
 interface MovesAreaProps {
     analysis: AnalysisSwitch;
@@ -40,13 +35,7 @@ export function MovesArea({ analysis, exporting }: MovesAreaProps) {
     const rowsHeight = fromSimilar ? height - SIMILAR_BAR_HEIGHT : height;
     const moves =
         view.panel === "analyze" ? (
-            <Suspense
-                fallback={
-                    <EmptyPanel title={t("bookPage.viewer.analyzeShort")} takesFocus={false} />
-                }
-            >
-                <AnalyzePanel analysis={analysis} exporting={exporting} />
-            </Suspense>
+            <AnalyzePanel analysis={analysis} exporting={exporting} />
         ) : similar ? (
             <SimilarPanel at={shown.at} />
         ) : phone ? (

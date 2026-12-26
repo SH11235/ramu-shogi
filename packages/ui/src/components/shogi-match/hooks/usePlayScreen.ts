@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useScreenWakeLock } from "../../../hooks/useScreenWakeLock";
 import { useUsageTracker } from "../../../providers/UsageContext";
+import type { BookHandoff } from "../../../record/bookHandoff";
 import type { PlayRecord } from "../../../record/playRecord";
 import { isHirateStart } from "../play/startPositions";
 import type { PlayPhase, PlayScreenConfig } from "../ShogiMatchContext";
@@ -76,6 +77,7 @@ interface UsePlayScreenOptions
     /** 対局の記録を残す・続きから始めるのに使うもの */
     recorder: PlayRecorder;
     onOpenAsStudy?: (tree: KifuTree, info: { players?: { sente?: string; gote?: string } }) => void;
+    onOpenInBook?: (handoff: BookHandoff) => void;
 }
 
 /**
@@ -132,6 +134,7 @@ export function usePlayScreen({
     importSfen,
     recorder,
     onOpenAsStudy,
+    onOpenInBook,
 }: UsePlayScreenOptions): Omit<PlayScreenConfig, "pieceBox" | "undoEdit"> | null {
     const [hintCount, setHintCount] = useState(0);
     // 閉じたあとに開き直した結果（判子は終局の知らせなので、開き直しでは押し直さない）。
@@ -339,6 +342,33 @@ export function usePlayScreen({
     useEffect(() => {
         if (rematch === "starting" && (isMatchRunning || !isPlayStarting)) setRematch(null);
     }, [rematch, isMatchRunning, isPlayStarting]);
+    /** 読み込んだ対局の始まりとヒントの回数を戻す。 */
+    const restoreStart = (record: PlayRecord) => {
+        setHintCount(record.hintCount);
+        playStartRef.current = {
+            sfen: record.startSfen,
+            moves: record.moves.slice(0, record.startPly).map((move) => move.usi),
+        };
+        setPlayStartPly(record.startPly);
+    };
+    const showFinished = useEffectEvent(async () => {
+        setIsPlayResetting(true);
+        setIsPlayLoadingStart(true);
+        try {
+            const record = await recording.loadFinished();
+            if (!record?.result) return;
+            const { startSfen: sfen, moves: played, result } = record;
+            restoreStart(record);
+            setGameResult({ ...result, startSfen: sfen, moves: played.map(({ usi }) => usi) });
+        } finally {
+            setIsPlayResetting(false);
+            setIsPlayLoadingStart(false);
+        }
+    });
+    const shouldShowFinished = isPlayScreen && positionReady && recording.returnsToFinished;
+    useEffect(() => {
+        if (shouldShowFinished) void showFinished();
+    }, [shouldShowFinished]);
     // 指しかけの対局を読み込む。設定と棋譜が行き渡ってから、残り時間を戻して一時停止からの再開と同じ道を通す。
     const [pendingResume, setPendingResume] = useState<PlayRecord | null>(null);
     const resumeSaved = async () => {
@@ -355,12 +385,7 @@ export function usePlayScreen({
             matchEndedRef.current = false;
             setPlayStartNotice(null);
             playHint.reset();
-            setHintCount(record.hintCount);
-            playStartRef.current = {
-                sfen: record.startSfen,
-                moves: record.moves.slice(0, record.startPly).map((move) => move.usi),
-            };
-            setPlayStartPly(record.startPly);
+            restoreStart(record);
             setIsPaused(true);
             setPendingResume(record);
         } finally {
@@ -527,6 +552,16 @@ export function usePlayScreen({
                                 openStudyNow();
                             }
                         },
+              openInBook:
+                  onOpenInBook === undefined || playPhase !== "finished"
+                      ? null
+                      : () =>
+                            onOpenInBook({
+                                sfen: startSfen,
+                                moves: navigation.kifMoves.map(({ usiMove }) => usiMove),
+                                ply: navigation.state.currentPly,
+                                names: [playerNameFor("sente"), playerNameFor("gote")],
+                            }),
               requestHint: () => {
                   if (playHint.status.phase === "preparing") return;
                   setHintCount((count) => count + 1);

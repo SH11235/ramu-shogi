@@ -1,6 +1,7 @@
 import { formatNumber, t } from "@shogi/i18n";
 import { BookScore } from "@shogi/ui/components/book/BookText";
 import { useMediaQuery } from "@shogi/ui/components/shogi-match/hooks/useMediaQuery";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { Button } from "@shogi/ui/primitives/button";
 import { type ReactNode, useState } from "react";
 import { SAMPLE_ID } from "../sample";
@@ -22,8 +23,9 @@ const SHOWN_ROWS = 3;
 /** 新しい定跡に入る足した手。 */
 function AddedMoves() {
     const { groups, moves } = useBookViewer().state.additions;
+    const notation = useMoveDisplayNotation();
     if (moves === 0) return null;
-    const shown = addedRows(groups).slice(0, SHOWN_ROWS);
+    const shown = addedRows(groups, notation).slice(0, SHOWN_ROWS);
     return (
         <ul className="border-t border-border">
             {shown.map(({ key, at, move, value }) => (
@@ -55,7 +57,7 @@ interface ExportStartProps {
 
 /** 書き出しを始める前と、失敗した後。 */
 export function ExportStart({ failure, onStart }: ExportStartProps) {
-    const { book, state } = useBookViewer();
+    const { book, state, layout } = useBookViewer();
     const { groups, moves } = state.additions;
     const estimated = useEstimate(book, groups);
     const added = useAddedFile(book);
@@ -109,7 +111,7 @@ export function ExportStart({ failure, onStart }: ExportStartProps) {
             </>
         ),
         save: (
-            <div className="flex flex-wrap items-center">
+            <div className="flex flex-wrap items-center gap-x-3">
                 <Button className="w-full md:w-auto" onClick={added.save}>
                     {t("bookPage.export.saveAdded")}
                 </Button>
@@ -119,16 +121,22 @@ export function ExportStart({ failure, onStart }: ExportStartProps) {
         command: null,
     };
 
+    // 低い欄でも、できない理由が送らずに見えるようにする。
+    const last = blocked !== null && layout.kind !== "tall";
     return (
-        <ExportFrame result={result} moves={moves} footer={footers[choice.selected]}>
-            {/* 低い欄でも、できない理由が送らずに見えるようにする。 */}
-            {!blocked && <AddedMoves />}
+        <ExportFrame
+            result={result}
+            moves={moves}
+            added={!last && <AddedMoves />}
+            footer={footers[choice.selected]}
+        >
             <div>
                 <ExportPlaces
                     choice={choice}
                     estimate={estimate}
                     waiting={!estimated}
                     failure={blocked}
+                    remedy={blocked?.code === "tooLittleStorage" && <StoredBooksButton />}
                     onSelect={setChosen}
                 />
                 {choice.selected === "command" && (
@@ -138,9 +146,8 @@ export function ExportStart({ failure, onStart }: ExportStartProps) {
                         added={moves > 0 ? added : null}
                     />
                 )}
-                {blocked?.code === "tooLittleStorage" && <StoredBooksButton />}
             </div>
-            {blocked && <AddedMoves />}
+            {last && <AddedMoves />}
         </ExportFrame>
     );
 }

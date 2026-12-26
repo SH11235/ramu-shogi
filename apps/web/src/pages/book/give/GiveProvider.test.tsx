@@ -6,8 +6,6 @@ import type { GiveTarget } from "./useReceive";
 vi.mock("../viewer/useOverlay", () => ({ useCloseOnBack: () => undefined }));
 const { GiveProvider } = await import("./GiveProvider");
 const { PasteButton } = await import("./PasteButton");
-// 読む側は使うときに取り込まれる。待つ時間に数えない。
-await import("./read");
 
 const KIF = "手合割：平手\n   1 ７六歩(77)\n   2 ３四歩(33)\n";
 

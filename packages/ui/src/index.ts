@@ -100,3 +100,4 @@ export { Switch } from "./components/switch";
 
 export { NnueProvider } from "./providers/NnueContext";
 export type { UsageEvents, UsageTracker } from "./providers/UsageContext";
+export type { BookHandoff } from "./record/bookHandoff";

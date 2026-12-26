@@ -138,7 +138,7 @@ function ResultDialogBody({
         play.closeResultDialog();
         action();
     };
-    const openStudy = play.openStudy;
+    const { openStudy, openInBook } = play;
 
     return (
         <div className="flex flex-col gap-3">
@@ -186,7 +186,12 @@ function ResultDialogBody({
                 </Button>
             </div>
             {/* PC の右欄と操作の並び・名前を揃える。 */}
-            <div className={cn("grid gap-2", openStudy ? "grid-cols-[3fr_2fr]" : "grid-cols-1")}>
+            <div
+                className={cn(
+                    "grid gap-2",
+                    openStudy || openInBook ? "grid-cols-[3fr_2fr]" : "grid-cols-1",
+                )}
+            >
                 {openStudy && (
                     <Button
                         data-usage-action="play.open_study"
@@ -201,11 +206,29 @@ function ResultDialogBody({
                         {t("match.result.openInStudyButton")}
                     </Button>
                 )}
+                {openInBook && (
+                    <Button
+                        data-usage-action="play.open_book"
+                        type="button"
+                        variant="outline"
+                        className={cn(
+                            PLAY_OUTLINE_BUTTON,
+                            "h-auto min-h-11 whitespace-normal px-2 font-semibold",
+                        )}
+                        onClick={closeThen(openInBook)}
+                    >
+                        {t("match.result.openInBookButton")}
+                    </Button>
+                )}
                 <Button
                     data-usage-action="play.change_settings"
                     type="button"
                     variant="ghost"
-                    className={cn(PLAY_TEXT_BUTTON, "h-auto min-h-11 whitespace-normal px-2")}
+                    className={cn(
+                        PLAY_TEXT_BUTTON,
+                        "h-auto min-h-11 whitespace-normal px-2",
+                        openStudy && openInBook && "col-span-2",
+                    )}
                     onClick={closeThen(play.newGame)}
                 >
                     {t("match.result.editSettingsButton")}

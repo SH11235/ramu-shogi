@@ -18,6 +18,7 @@ it("列外の通った手を末列に置き、隠れた候補の数と順位を�
             rank: (n: number) => `${n}位`,
             more: (n: number) => `ほか ${n}`,
             added: "足した手",
+            unranked: "定跡外",
             move: (ply: number, rank: number | null, name: string) =>
                 `${ply}手目 ${rank === null ? "" : `${rank}位 `}${name}`,
             moreAt: (ply: number, n: number) => `${ply}手目 ほか${n}`,
@@ -48,6 +49,9 @@ it("列外の通った手を末列に置き、隠れた候補の数と順位を�
     expect(v.getAllByRole("button")).toHaveLength(3);
     expect(v.getByRole("button", { pressed: true }).className).not.toContain("bg-wafuu-kin");
     expect(v.queryByText("24手目")).toBeNull();
+    const unranked = { usi: "x", name: "1六歩", loss: null, unranked: true };
+    v.rerender(<BookLineRow {...props} moves={[...moves, unranked]} passed="x" />);
+    expect(v.getByRole("button", { pressed: true }).textContent).toBe("1六歩定跡外");
     v.rerender(<BookLineRow {...props} namesPly />);
     expect(v.getByText("24手目")).toBeTruthy();
 });

@@ -168,7 +168,8 @@ export type BookErrorCode =
 /** 開く元。 */
 export type BookSource =
     | { kind: "file"; file: File; handle?: FileSystemFileHandle }
-    | { kind: "recent"; id: string; file?: File }
+    /** `file` は選び直したもの。前に開いたときのハンドルは、もう使わない。 */
+    | { kind: "recent"; id: string; file?: File; handle?: FileSystemFileHandle }
     | { kind: "sample"; url: string };
 
 /** 前に開いた定跡。端末の中だけに置く。 */
@@ -236,6 +237,8 @@ export interface Additions {
     clear(): Promise<AddedGroup[]>;
     /** 足した手だけの `.db`。 */
     toFile(): Promise<File>;
+    /** `toFile` で作ったものを、利用者のファイルに保存し終えた。 */
+    keptFile(file: File): Promise<void>;
     /** 足した手の `.db` を読み込んで足す。読み込んだ手の数を返す。 */
     importFile(file: File): Promise<number>;
     /** 別の定跡の足した手を写す。`after` を渡すと、その書き出しより後に足した分だけ。 */
@@ -270,14 +273,15 @@ export interface ExportEstimate {
     memoryBytes: number;
     /** 書き出しの途中に要る端末の空き。 */
     storageBytes: number;
-    /** 測った速さから見込んだ秒数。測っていない組み合わせは null。 */
-    seconds: number | null;
-    /** このブラウザで書き出せないと分かっている理由。 */
-    blocked: "noOpfs" | "tooLittleStorage" | null;
+    /** 測った速さから見込んだ秒数。 */
+    seconds: number;
+    /** このブラウザで書き出せないと分かっている理由。`tooLarge` は Wasm の扱えるメモリを超える。 */
+    blocked: "noOpfs" | "tooLarge" | "tooLittleStorage" | null;
 }
 
 export interface ExportProgress extends BookProgress {
     phase: "merge" | "solve" | "save";
+    method: ExportEstimate["method"];
 }
 
 export interface ExportResult {
@@ -359,6 +363,8 @@ export interface OpenBook {
     remember(line: BookLine, ply: number): void;
     /** ファイルを端末の中へ写し、次から選び直さずに開けるようにする。 */
     store(onProgress?: (progress: BookProgress) => void, signal?: AbortSignal): Promise<void>;
+    /** 画面に出しているか。出していない間は、手を足す権利をほかのタブに譲る。 */
+    setShown(shown: boolean): void;
     close(): void;
 }
 
@@ -372,6 +378,12 @@ export interface BookClient {
     forget(id: string): Promise<void>;
     /** 端末に写したファイルだけを消す。 */
     removeStored(id: string): Promise<void>;
-    /** 書き出したファイルを端末に置き、`recent` で開ける定跡にする。 */
+    /** 端末に写したファイルの中身。 */
+    storedFile(id: string): Promise<File>;
+    /** `unfinishedExport` を利用者に知らせ終えたので、次からは立てない。 */
+    dismissUnfinishedExport(id: string): Promise<void>;
+    /** 書き出したファイルをブラウザに残し、`recent` で開ける定跡にする。 */
     keep(result: ExportResult, name: string): Promise<RecentBook>;
+    /** 書き出したファイルのうち、端末に残さなかったものを消す。 */
+    discardExport(result: ExportResult): void;
 }

@@ -8,16 +8,11 @@ import {
     studyChildNodeId,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
-import type { ShogiBoardMark } from "../shogi-board-arrows";
+import { moveArrow, type ShogiBoardMark } from "../shogi-board-arrows";
 import type { MoveDisplayNotation } from "../shogi-match/moveDisplayNotation";
 import type { StudyReviewItem } from "./StudyReviewList";
 import { visibleStudyPv } from "./studyPassVisibility";
-import {
-    type StudyPositionResult,
-    studyBestCandidate,
-    studyFirstMoveLabel,
-    studyMoveArrow,
-} from "./studyView";
+import { type StudyPositionResult, studyBestCandidate, studyFirstMoveLabel } from "./studyView";
 
 export type StudyResults = ReadonlyMap<string, Pick<StudyPositionResult, "result">>;
 
@@ -164,12 +159,10 @@ export function studyRetryMarks(
     const played = item && tree.nodes.get(item.nodeId)?.usiMove;
     // 正解した後の盤は手を進めているので、問題の局面の矢印は重ねない。
     if (!item || !played || isStudyRetryCorrect(attempt)) return [];
-    const answer = revealed && best ? studyMoveArrow(best.usi, item.side, "review") : null;
-    const playedArrow = studyMoveArrow(played, item.side, "faint");
+    const answer = revealed && best ? moveArrow(best.usi, item.side, "review") : null;
+    const playedArrow = moveArrow(played, item.side, "faint");
     const tried =
-        attempt && attempt.usi !== played
-            ? studyMoveArrow(attempt.usi, item.side, "secondary")
-            : null;
+        attempt && attempt.usi !== played ? moveArrow(attempt.usi, item.side, "secondary") : null;
     const verdict =
         attempt?.outcome === "blunder" || attempt?.outcome === "dubious" ? attempt.outcome : null;
     return [

@@ -10,6 +10,7 @@ import {
 } from "@shogi/ui/components/shogi-match/types";
 import { resolveStudyThreads } from "@shogi/ui/components/shogi-match/utils/threadOptions";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { bookEvaluator } from "./evaluator";
 import {
     type BookReader,
     createBookReader,
@@ -40,8 +41,8 @@ export function useBookReader({
     const [state, setState] = useState(NOTHING_READ);
     const reader = useRef<BookReader>(undefined);
 
-    // 評価関数・スレッド数・置換表は、研究ノートの「読む」と同じ選び方と保存先を使う。
-    const { waitForNnueSelection, resolveNnue } = useNnueManager({
+    // 評価関数・スレッド数・置換表は、研究ノートの「読む」と同じ保存先を使う。
+    const { waitForNnueSelection, resolveNnue, nnueList, isNnueListLoading } = useNnueManager({
         defaultNnueSelection: createDefaultNnueSelection(DEFAULT_PRESET_KEY),
         manifestUrl,
         restartEngineForNnue: () => Promise.resolve(),
@@ -50,12 +51,11 @@ export function useBookReader({
 
     const prepare = useEffectEvent(async (client: EngineClient) => {
         const { analysis } = await waitForNnueSelection(["analysis"]);
-        const nnue = await resolveNnue(analysis);
+        const nnue = await resolveNnue(bookEvaluator(analysis, nnueList));
         const { studyThreads } = normalizeAnalysisSettings(settings);
         await prepareEngine(client, {
             init: { threads: resolveStudyThreads(studyThreads, engine.maxThreads) },
             nnue,
-            materialFallback: true,
             multiPv: MULTI_PV,
             hashMb: engine.deepReadHashMb,
         });
@@ -79,7 +79,10 @@ export function useBookReader({
         reader.current = current;
         current.read(target);
     });
-    useEffect(() => follow(), [reading, target.sfen]);
+    useEffect(() => {
+        // 端末にある評価関数の一覧が届くまでは、どれを使うか決められない。
+        if (!isNnueListLoading) follow();
+    }, [reading, target.sfen, isNnueListLoading]);
     useEffect(
         () => () => {
             void reader.current?.dispose();

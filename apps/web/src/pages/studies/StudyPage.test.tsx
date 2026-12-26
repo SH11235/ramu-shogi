@@ -31,7 +31,9 @@ const STUDY_ID = "11111111-1111-4111-8111-111111111111";
 const DRAFTS_KEY = "ramu-study-comment-drafts";
 const OTHER_ID = "22222222-2222-4222-8222-222222222222";
 const getPublic = vi.fn();
-const navigate = vi.fn(async () => {});
+const navigate = vi.fn(async (_to: { to: string; replace?: boolean }) => {});
+const flushHistory = vi.fn();
+const historyLocation = { state: {} as Record<string, unknown> };
 let currentSync: StudySync;
 let currentStudyId = STUDY_ID;
 let linkedNode: string | undefined;
@@ -45,6 +47,7 @@ vi.mock("@tanstack/react-router", () => ({
     }),
     Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
     useNavigate: () => navigate,
+    useRouter: () => ({ history: { flush: flushHistory, location: historyLocation } }),
 }));
 const refreshSession = vi.fn(async () => {});
 let headerLogin: { href: string; onNavigate: () => void } | undefined;
@@ -226,6 +229,7 @@ describe("StudyPage", () => {
 
     beforeEach(() => {
         navigate.mockClear();
+        historyLocation.state = {};
         getPublic.mockReset().mockResolvedValue({ ok: false, status: 404, error: {} });
         refreshSession.mockClear();
         dispatchAuthSessionSyncEvent.mockClear();
@@ -283,6 +287,75 @@ describe("StudyPage", () => {
             expect(flush).not.toHaveBeenCalled();
         },
     );
+
+    it.each([
+        {
+            kind: "公開ノート",
+            shared: true,
+            back: (id: string) => ({
+                search: { node: `n-${id}` },
+                state: { studyMobileTab: "moves" },
+            }),
+        },
+        {
+            kind: "自分のノート",
+            shared: false,
+            back: (nodeId: string) => ({
+                search: {},
+                state: {
+                    studyMobileTab: "moves",
+                    studyViewerEntry: { studyId: STUDY_ID, nodeId },
+                },
+            }),
+        },
+    ])(
+        "$kind から定跡へは、いまの履歴に見ている局面と欄を書いてから移る",
+        async ({ shared, back }) => {
+            const doc = shared ? mockSharedStudy() : createTestDoc(STUDY_ID, "自分のノート");
+            if (!shared) await currentSync.createStudy(doc);
+            render(<StudyPage />);
+            await screen.findByTestId("workspace");
+            const nodeId = studyChildNodeId(doc.tree.rootId, "7g7f");
+            const bookHandoff = { sfen: "startpos", moves: ["7g7f"], ply: 1, names: null };
+            navigate.mockClear();
+            flushHistory.mockClear();
+            historyLocation.state = { __TSR_index: 3 };
+            workspaceProps?.onOpenInBook?.(bookHandoff, nodeId, "moves");
+
+            expect(navigate.mock.calls).toEqual([
+                [
+                    {
+                        to: "/studies/$studyId",
+                        params: { studyId: STUDY_ID },
+                        replace: true,
+                        ...back(nodeId),
+                    },
+                ],
+                [
+                    {
+                        to: "/book",
+                        state: { bookHandoff, bookOrigin: { screen: "study", index: 3 } },
+                    },
+                ],
+            ]);
+            const [written, moved] = navigate.mock.invocationCallOrder;
+            const [flushed] = flushHistory.mock.invocationCallOrder;
+            expect(written < flushed && flushed < moved).toBe(true);
+
+            // 定跡の画面を読み込んでいる間に、もう一度押した。
+            historyLocation.state = { bookHandoff };
+            workspaceProps?.onOpenInBook?.(bookHandoff, nodeId, "moves");
+            expect(navigate).toHaveBeenCalledTimes(2);
+        },
+    );
+
+    it("定跡から戻ると、開いていた欄を出す", async () => {
+        await currentSync.createStudy(createTestDoc(STUDY_ID, "自分のノート"));
+        historyLocation.state = { studyMobileTab: "graph" };
+        render(<StudyPage />);
+        await screen.findByTestId("workspace");
+        expect(workspaceProps?.initialMobileTab).toBe("graph");
+    });
 
     it("履歴に局面でない値が残っても、その印だけを取り除き前に見ていた局面へ戻る", async () => {
         const doc = createTestDoc(STUDY_ID, "保存したノート");

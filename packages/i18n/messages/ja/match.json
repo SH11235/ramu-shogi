@@ -559,6 +559,8 @@
     "result.mateLabel": "詰み",
     "result.mateStamp": "詰み",
     "result.moveCount": "{count, plural, other {#手まで}}",
+    "result.openInBookButton": "定跡で見る",
+    "result.lookIntoButton": "調べる",
     "result.openInStudyButton": "研究ノートで開く",
     "result.perpetualCheckBy": "{name}の連続王手の千日手",
     "result.perpetualCheckLabel": "連続王手の千日手",

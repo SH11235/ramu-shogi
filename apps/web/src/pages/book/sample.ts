@@ -7,6 +7,10 @@ export const SAMPLE_ID = "sample";
 export const SAMPLE_BYTES = 5_462_827;
 export const SAMPLE_FILE_BYTES = 14_909_348;
 export const SAMPLE_POSITIONS = 121_626;
+/** 切り出す前の、公開されている定跡の局面数。 */
+export const SAMPLE_SOURCE_POSITIONS = 2_330_000;
+/** 出どころと利用条件。 */
+export const SAMPLE_LICENSE_URL = `${import.meta.env.BASE_URL}book/sample-LICENSE.txt`;
 
 export const sampleUrl = () => `${import.meta.env.BASE_URL}book/sample.ybb.gz`;
 

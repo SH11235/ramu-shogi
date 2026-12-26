@@ -10,6 +10,7 @@ import {
 import { createTranslator, loadCatalog, setActiveTranslator } from "@shogi/i18n";
 import { installSourceTranslatorForTests } from "@shogi/i18n/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { moveArrow } from "../shogi-board-arrows";
 import {
     cp,
     createTestStudy,
@@ -32,7 +33,6 @@ import {
     studyLineEvalHistory,
     studyMainLineIds,
     studyMetaEntries,
-    studyMoveArrow,
     studyMoveLabel,
     studyOpeningLabel,
     studyOriginLabel,
@@ -545,7 +545,7 @@ describe("studyCandidateArrowPlan", () => {
 
 describe("studyArrowsOverlap", () => {
     const overlap = (a: string, b: string) => {
-        const arrows = [a, b].map((usi) => studyMoveArrow(usi, "sente", "primary"));
+        const arrows = [a, b].map((usi) => moveArrow(usi, "sente", "primary"));
         return arrows[0] && arrows[1] ? studyArrowsOverlap(arrows[0], arrows[1]) : null;
     };
 

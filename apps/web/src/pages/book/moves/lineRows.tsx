@@ -4,7 +4,7 @@ import {
     type BookLineMove,
     BookLineRow,
 } from "@shogi/ui/components/book/BookLineRow";
-import { formatBookMove } from "@shogi/ui/notation/moveDisplay";
+import { formatBookMove, type MoveDisplayNotation } from "@shogi/ui/notation/moveDisplay";
 import type { ReactNode } from "react";
 import type { BookLayout } from "../layout";
 import { BOOK_ROW_HEIGHT } from "../layout";
@@ -13,8 +13,7 @@ import type { BookViewer, ViewerPosition } from "../viewer/context";
 import { lineLabels } from "./labels";
 import type { VirtualRow } from "./VirtualRows";
 
-/** 定跡に無い所がこれより長く続く棋譜は、1 行に何手も詰める。 */
-const MAX_SINGLE_ROWS = 20;
+/** 比べる候補の無い、定跡の外で 1 行に並べる手の数。 */
 const PLIES_PER_ROW = 4;
 const DIVIDER_HEIGHT = 24;
 
@@ -23,6 +22,7 @@ interface LineRowsOptions {
     /** いま盤に出ている手数。 */
     ply: number;
     columns: BookLayout["columns"];
+    notation: MoveDisplayNotation;
     /** 列の見出しが無いので、左端を `8手目` と書く。 */
     namesPly?: boolean;
     /** 出す手数の範囲。 */
@@ -41,19 +41,20 @@ const Bordered = ({ children }: { children: ReactNode }) => (
 );
 
 /** `at` の局面の候補手。名前を付けるのは、升に出るものだけ。 */
-function movesAt(at: ViewerPosition, passed: string, columns: number): BookLineMove[] {
-    const { position, moves } = at;
+function movesAt(
+    { position, moves, known }: ViewerPosition,
+    passed: string,
+    { columns, notation }: Pick<LineRowsOptions, "columns" | "notation">,
+): BookLineMove[] {
+    const nameOf = (usi: string) => formatBookMove(position, usi, notation);
     const shown: BookLineMove[] = moves.map(({ usi, loss, origin }, i) => ({
         usi,
         loss,
         added: origin !== "book",
-        name: i < columns || usi === passed ? formatBookMove(position, usi) : "",
+        name: i < columns || usi === passed ? nameOf(usi) : "",
     }));
     if (shown.some(({ usi }) => usi === passed)) return shown;
-    return [
-        ...shown,
-        { usi: passed, loss: null, unranked: true, name: formatBookMove(position, passed) },
-    ];
+    return [...shown, { usi: passed, loss: null, unranked: known !== null, name: nameOf(passed) }];
 }
 
 /** 手順の欄の行。手数ごとに、指した手と別の手を並べる。 */
@@ -61,6 +62,7 @@ export function lineRows({
     line,
     ply: currentPly,
     columns,
+    notation,
     namesPly,
     from,
     to,
@@ -86,7 +88,7 @@ export function lineRows({
                     ply={ply}
                     columns={columns}
                     namesPly={namesPly}
-                    moves={movesAt(line[ply - start - 1], passed, columns)}
+                    moves={movesAt(line[ply - start - 1], passed, { columns, notation })}
                     passed={passed}
                     previous={(view && previousMoveAt(view, ply)) ?? undefined}
                     current={ply === currentPly}
@@ -108,7 +110,7 @@ export function lineRows({
                 >
                     {plies.map((ply) => {
                         const usi = line[ply - start].move ?? "";
-                        const name = formatBookMove(line[ply - start - 1].position, usi);
+                        const name = formatBookMove(line[ply - start - 1].position, usi, notation);
                         return (
                             <BookLineCell
                                 key={ply}
@@ -127,23 +129,25 @@ export function lineRows({
             </Bordered>
         ));
 
-    const isOutside = (ply: number) => line[ply - start - 1].known === false;
+    const isOutside = (ply: number) => {
+        const { known, moves } = line[ply - start - 1];
+        return known !== null && moves.length === 0;
+    };
     const rows: VirtualRow[] = [];
-    let ply = start + 1;
-    while (ply <= end) {
-        const first = ply;
-        while (ply < end && isOutside(ply) && isOutside(ply + 1)) ply++;
-        const plies = Array.from({ length: ply - first + 1 }, (_, i) => first + i);
-        const shown = plies.filter((n) => n >= from && n <= to);
-        if (plies.length > MAX_SINGLE_ROWS && shown.length > 0) {
-            rows.push(dividerRow(`${keyPrefix}outside ${shown[0]}`, t("bookPage.line.outside")));
-            for (let i = 0; i < shown.length; i += perRow) {
-                rows.push(packed(shown.slice(i, i + perRow)));
-            }
-        } else {
-            rows.push(...shown.map(single));
+    const last = Math.min(end, to);
+    let ply = Math.max(start + 1, from);
+    while (ply <= last) {
+        if (!isOutside(ply)) {
+            rows.push(single(ply));
+            ply++;
+            continue;
         }
-        ply++;
+        rows.push(dividerRow(`${keyPrefix}outside ${ply}`, t("bookPage.line.outside")));
+        while (ply <= last && isOutside(ply)) {
+            const plies: number[] = [];
+            while (plies.length < perRow && ply <= last && isOutside(ply)) plies.push(ply++);
+            rows.push(packed(plies));
+        }
     }
     return rows;
 }
@@ -158,7 +162,7 @@ const dividerRow = (key: string, text: string): VirtualRow => ({
     ),
 });
 
-interface OriginRowsOptions extends Pick<LineRowsOptions, "columns" | "namesPly"> {
+interface OriginRowsOptions extends Pick<LineRowsOptions, "columns" | "notation" | "namesPly"> {
     /** 似た局面を探した元の局面までの手順。 */
     origin: readonly ViewerPosition[];
     actions: Pick<BookViewer["actions"], "backToOrigin" | "chooseInOrigin">;
@@ -168,6 +172,7 @@ interface OriginRowsOptions extends Pick<LineRowsOptions, "columns" | "namesPly"
 export function originRows({
     origin,
     columns,
+    notation,
     namesPly,
     actions,
 }: OriginRowsOptions): VirtualRow[] {
@@ -177,6 +182,7 @@ export function originRows({
             line: origin,
             ply: -1,
             columns,
+            notation,
             namesPly,
             from: origin[0].ply,
             to: Infinity,

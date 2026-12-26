@@ -37,6 +37,7 @@ const labels = {
     repetition: "千日手",
     record: "棋譜",
     added: "足した手",
+    unranked: "定跡外",
     revised: "値を更新",
     noValue: "値なし",
     rank: (n: number) => `${n}位`,
@@ -92,7 +93,7 @@ function Candidates() {
     ];
     return (
         <>
-            <BookCandidateHeader turn="sente" ply={25} count={7} within30={3} labels={labels} />
+            <BookCandidateHeader title="☗25手目" count={7} within30={3} labels={labels} />
             {ahead.map((a, i) => (
                 <BookCandidateRow
                     key={a.usi}
@@ -253,7 +254,15 @@ function Parts() {
                         value={-32000}
                         analyzing
                     />
-                    <BookNavigation {...nav} compact ply={0} move="" value={null} known={false} />
+                    <BookNavigation
+                        {...nav}
+                        compact
+                        ply={0}
+                        move=""
+                        value={null}
+                        known={false}
+                        analysisFirst
+                    />
                     <BookNavigation
                         {...nav}
                         compact

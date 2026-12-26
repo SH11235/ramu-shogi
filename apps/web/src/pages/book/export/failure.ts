@@ -36,8 +36,7 @@ const UNFINISHED: FailureView = {
 
 const FAILURES: Partial<Record<ExportFailure["code"], FailureView>> = {
     tooLittleMemory: MEMORY,
-    // Wasm で番号を振れる数を超えた。PC の道具なら扱える。
-    tooLarge: MEMORY,
+    tooLarge: { ...MEMORY, text: "bookPage.export.failure.tooLarge" },
     tooLittleStorage: {
         text: "bookPage.export.failure.storage",
         recovery: "elsewhere",

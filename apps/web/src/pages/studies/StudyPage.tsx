@@ -13,6 +13,7 @@ import type {
     StudyApplyOpsOptions,
     StudyCommentDraft,
     StudyKifuSource,
+    StudyWorkspaceProps,
     StudyWorkspaceViewState,
 } from "@shogi/ui";
 import {
@@ -31,7 +32,7 @@ import {
 } from "@shogi/ui";
 import { gameRecordStudyEndingMeta } from "@shogi/ui/study/entry";
 import { describeStudyOpError, studyApiErrorText, studyErrorText } from "@shogi/ui/study/errors";
-import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import type { ReactElement, ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
@@ -42,6 +43,7 @@ import { LoadingIndicator } from "../../components/PageLoading";
 import { Section } from "../../components/Section";
 import { useAccountNnue } from "../../hooks/useAccountNnue";
 import { dispatchAuthSessionSyncEvent, useAuthSession } from "../../hooks/useAuthSession";
+import { useOpenInBook } from "../../hooks/useOpenInBook";
 import { usePlayFromPosition } from "../../hooks/usePlayFromPosition";
 import { resolveBuiltinEngineIdentity } from "../../lib/builtinEngine";
 import { buildLoginHref } from "../../lib/loginReturn";
@@ -144,8 +146,24 @@ export default function StudyPage(): ReactElement {
     const { node: sharedNode } = routeApi.useSearch();
     const linkedNodeId = sharedNode?.slice(2) ?? null;
     const navigate = useNavigate();
+    const { history } = useRouter();
     const isMobile = useIsMobile();
     const playFromPosition = usePlayFromPosition();
+    const openBook = useOpenInBook("study");
+    const openInBook: StudyWorkspaceProps["onOpenInBook"] = (handoff, nodeId, studyMobileTab) =>
+        openBook(handoff, () => {
+            // 戻ったときに、いま見ている局面を開く。公開ノートは見ていた局面を残さないので、URL で指す。
+            const shared = state.status === "public";
+            void navigate({
+                to: "/studies/$studyId",
+                params: { studyId },
+                search: shared ? { node: `n-${nodeId}` } : {},
+                state: shared
+                    ? { studyMobileTab }
+                    : { studyMobileTab, studyViewerEntry: { studyId, nodeId } },
+                replace: true,
+            });
+        });
     // 作り終えたときに、作り始めたノートをまだ開いていれば、新しいノートへ移る（保存を待つ間に
     // 別の画面へ移っていたら、そこから勝手に動かさない）。
     const shownStudyRef = useRef<string | null>(studyId);
@@ -835,6 +853,8 @@ export default function StudyPage(): ReactElement {
                         onApplyOps={() => Promise.resolve(false)}
                         saveStatus={saveStatus}
                         originLink={renderOriginLink(state.doc.origin)}
+                        onOpenInBook={openInBook}
+                        initialMobileTab={history.location.state.studyMobileTab}
                         engineOptions={[]}
                         defaultNnuePresetKey={import.meta.env.VITE_DEFAULT_NNUE_PRESET}
                         manifestUrl={import.meta.env.VITE_NNUE_MANIFEST_URL as string}
@@ -864,6 +884,8 @@ export default function StudyPage(): ReactElement {
                         newNote={newNote}
                         originLink={renderOriginLink(state.doc.origin)}
                         onPlayFromPosition={playFromPosition}
+                        onOpenInBook={openInBook}
+                        initialMobileTab={history.location.state.studyMobileTab}
                         bookStore={sync.bookStore}
                         onSaveKifuFile={downloadTextFile}
                         onSaveImageFile={downloadBlobFile}

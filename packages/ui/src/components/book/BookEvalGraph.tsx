@@ -1,3 +1,4 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { type PointerEvent, useState } from "react";
 import { useElementWidth } from "../shogi-match/hooks/useMobileCellSize";
@@ -11,6 +12,11 @@ export function bookScale(values: readonly (number | null)[]) {
         ) ?? 3000
     );
 }
+
+const LABEL_GAP = 10;
+/** 12px の字で書いたときの、おおよその幅。 */
+const textWidth = (text: string) =>
+    [...text].reduce((sum, letter) => sum + (letter > "\u2e80" ? 12 : 7), 0);
 
 export interface BookEvalGraphProps {
     values: readonly (number | null)[];
@@ -39,6 +45,8 @@ export function BookEvalGraph({
 }: BookEvalGraphProps) {
     const [root, setRoot] = useState<HTMLDivElement | null>(null);
     const width = useElementWidth(root) ?? 320;
+    // 指やマウスで触れたときも `focus()` を呼ぶので、`:focus-visible` だけでは見分けられない。
+    const [touched, setTouched] = useState(false);
     const scale = bookScale(values);
     const h = Math.max(40, height);
     if (scale === null)
@@ -60,6 +68,10 @@ export function BookEvalGraph({
         6 + ((bottom - 6) * (1 - Math.max(-1, Math.min(1, value / scale)))) / 2;
     const currentIndex = currentPly - startPly;
     const current = values[currentIndex];
+    // いまの手の縦線が字に重なるときは、字を縦線の左へよける。
+    const cursor = x(currentIndex);
+    const labelEnd =
+        bookLabel && cursor > right - textWidth(bookLabel) - LABEL_GAP ? cursor - LABEL_GAP : right;
     const line = values
         .map((v, i) => (v === null ? "" : `${values[i - 1] == null ? "M" : "L"}${x(i)} ${y(v)}`))
         .join(" ");
@@ -70,10 +82,13 @@ export function BookEvalGraph({
     return (
         <div
             ref={setRoot}
-            className="relative w-full text-wafuu-sumi focus-within:focus-ring-inset"
+            className={cn(
+                "relative w-full text-wafuu-sumi",
+                !touched && "has-[:focus-visible]:focus-ring-inset",
+            )}
             style={{ height: h }}
         >
-            <svg aria-hidden="true" width="100%" height={h} className="block">
+            <svg aria-hidden="true" width="100%" height={h} className="block overflow-visible">
                 {!compact && (
                     <g className="fill-wafuu-sumi-light font-mono text-xs" textAnchor="end">
                         <text x={left - 6} y={11}>
@@ -87,7 +102,7 @@ export function BookEvalGraph({
                 <path d={`M${left} ${y(0)}H${right}`} className="stroke-border" />
                 <path d={line} stroke="currentColor" fill="none" strokeWidth={1.5} />
                 <path
-                    d={`M${x(currentIndex)} 0V${bottom + 5}`}
+                    d={`M${cursor} 0V${bottom + 5}`}
                     className="stroke-wafuu-kin"
                     strokeWidth={2}
                 />
@@ -115,7 +130,7 @@ export function BookEvalGraph({
                 })}
                 {current != null && Math.abs(current) <= scale && (
                     <circle
-                        cx={x(currentIndex)}
+                        cx={cursor}
                         cy={y(current)}
                         r={4}
                         stroke="currentColor"
@@ -124,8 +139,8 @@ export function BookEvalGraph({
                 )}
                 {bookLabel && (
                     <text
-                        x={right}
-                        y={h}
+                        x={labelEnd}
+                        y={h - 8}
                         textAnchor="end"
                         className="fill-wafuu-sumi-light text-xs"
                     >
@@ -150,9 +165,12 @@ export function BookEvalGraph({
                 aria-label={t("match.evalGraph.graphLabel")}
                 className="absolute inset-0 h-full w-full cursor-crosshair touch-none opacity-0"
                 onChange={(e) => onPlySelect(e.currentTarget.valueAsNumber)}
+                onBlur={() => setTouched(false)}
+                onKeyDown={() => setTouched(false)}
                 onPointerDown={(e) => {
                     if (e.button !== 0 || !e.isPrimary) return;
                     e.preventDefault();
+                    setTouched(true);
                     e.currentTarget.focus({ preventScroll: true });
                     e.currentTarget.setPointerCapture(e.pointerId);
                     scrub(e);

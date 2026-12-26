@@ -559,6 +559,8 @@
     "result.mateLabel": "Checkmate",
     "result.mateStamp": "Checkmate",
     "result.moveCount": "{count, plural, one {# move} other {# moves}}",
+    "result.openInBookButton": "View in book",
+    "result.lookIntoButton": "Review",
     "result.openInStudyButton": "Open in Study",
     "result.perpetualCheckBy": "Perpetual check by {name}",
     "result.perpetualCheckLabel": "Perpetual check",

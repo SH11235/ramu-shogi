@@ -414,7 +414,7 @@ for (const width of [375, 320]) {
 
         const kifuButton = page.getByRole("button", { name: "棋譜を表示（2/2）" });
         await expect(kifuButton).toBeInViewport({ ratio: 1 });
-        for (const name of ["結果", "もう一局", "研究ノートで開く"]) {
+        for (const name of ["結果", "もう一局", "調べる"]) {
             await expect(page.getByRole("button", { name, exact: true })).toBeInViewport({
                 ratio: 1,
             });
@@ -504,9 +504,17 @@ test("終局後に棋譜を確認し、次の対局の設定と同じ設定で�
     await result.getByRole("button", { name: "盤を見る" }).click();
     await expect(result).toBeHidden();
     await expect(page.getByRole("heading", { name: "あなたの負け" })).toBeVisible();
-    await expect(
-        page.getByRole("button", { name: "研究ノートで開く", exact: true }),
-    ).toBeInViewport();
+    const lookInto = page.getByRole("button", { name: "調べる", exact: true });
+    await lookInto.click();
+    const lookIntoMenu = page.getByRole("dialog", { name: "調べる", exact: true });
+    for (const name of ["研究ノートで開く", "定跡で見る"]) {
+        await expect(lookIntoMenu.getByRole("button", { name, exact: true })).toBeInViewport({
+            ratio: 1,
+        });
+    }
+    await page.keyboard.press("Escape");
+    await expect(lookIntoMenu).toBeHidden();
+    await expect(lookInto).toBeFocused();
     expect((await square.boundingBox())?.y).toBe(boardTop);
 
     const hand = await page.locator('[data-zone="hand-sente"]:visible').boundingBox();

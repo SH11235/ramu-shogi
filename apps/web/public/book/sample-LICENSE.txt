@@ -1,7 +1,7 @@
-sample.ybb.gz
+﻿sample.ybb.gz
 
-「新ペタショック定跡 233万局面」(やねうら王チーム) から 121,626 局面を切り出した定跡ファイルです。
-元の定跡は MIT License で公開されています。
+公開されている 233 万局面の定跡から 121,626 局面を切り出したファイルです。
+元の定跡は MIT License で公開されています。著作権表示と許諾の全文は下にあります。
 
 入手元: https://github.com/yaneurao/YaneuraOu/releases/tag/new_petabook233
 

@@ -9,6 +9,7 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Button } from "../../button";
+import { Popover, PopoverContent, PopoverTrigger } from "../../popover";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { KifuCopyButtons } from "./PlayKifuCopy";
@@ -125,6 +126,28 @@ export function PlayResultCard({
 
     if (singleRow) {
         const rowButton = "h-10 whitespace-nowrap px-2 text-sm";
+        const study = play.openStudy && (
+            <Button
+                data-usage-action="play.open_study"
+                type="button"
+                variant="outline"
+                className={cn(PLAY_OUTLINE_BUTTON, rowButton)}
+                onClick={() => play.openStudy?.()}
+            >
+                {t("match.result.openInStudyButton")}
+            </Button>
+        );
+        const book = play.openInBook && (
+            <Button
+                data-usage-action="play.open_book"
+                type="button"
+                variant="outline"
+                className={cn(PLAY_OUTLINE_BUTTON, rowButton)}
+                onClick={play.openInBook}
+            >
+                {t("match.result.openInBookButton")}
+            </Button>
+        );
         return (
             <section className={cn("flex flex-wrap gap-2", className)}>
                 <Button
@@ -145,16 +168,28 @@ export function PlayResultCard({
                 >
                     {t("match.result.playAgainButton")}
                 </Button>
-                {play.openStudy && (
-                    <Button
-                        data-usage-action="play.open_study"
-                        type="button"
-                        variant="outline"
-                        className={cn(PLAY_OUTLINE_BUTTON, rowButton)}
-                        onClick={() => play.openStudy?.()}
-                    >
-                        {t("match.result.openInStudyButton")}
-                    </Button>
+                {study && book ? (
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className={cn(PLAY_OUTLINE_BUTTON, rowButton, "px-4")}
+                            >
+                                {t("match.result.lookIntoButton")}
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent
+                            align="end"
+                            aria-label={t("match.result.lookIntoButton")}
+                            className="flex w-52 flex-col gap-2 p-2"
+                        >
+                            {study}
+                            {book}
+                        </PopoverContent>
+                    </Popover>
+                ) : (
+                    (study ?? book)
                 )}
             </section>
         );
@@ -187,7 +222,7 @@ export function PlayResultCard({
                 <div
                     className={cn(
                         "grid gap-2",
-                        play.openStudy ? "grid-cols-[3fr_2fr]" : "grid-cols-1",
+                        play.openStudy || play.openInBook ? "grid-cols-[3fr_2fr]" : "grid-cols-1",
                     )}
                 >
                     {play.openStudy && (
@@ -201,11 +236,26 @@ export function PlayResultCard({
                             {t("match.result.openInStudyButton")}
                         </Button>
                     )}
+                    {play.openInBook && (
+                        <Button
+                            data-usage-action="play.open_book"
+                            type="button"
+                            variant="outline"
+                            className={cn(PLAY_OUTLINE_BUTTON, "min-h-10 px-2 font-semibold")}
+                            onClick={play.openInBook}
+                        >
+                            {t("match.result.openInBookButton")}
+                        </Button>
+                    )}
                     <Button
                         data-usage-action="play.change_settings"
                         type="button"
                         variant="ghost"
-                        className={cn(PLAY_TEXT_BUTTON, "min-h-10 px-2")}
+                        className={cn(
+                            PLAY_TEXT_BUTTON,
+                            "min-h-10 px-2",
+                            play.openStudy && play.openInBook && "col-span-2",
+                        )}
                         onClick={play.newGame}
                     >
                         {t("match.result.editSettingsButton")}

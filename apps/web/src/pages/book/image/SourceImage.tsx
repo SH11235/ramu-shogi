@@ -20,17 +20,42 @@ const directions: Record<string, readonly [number, number]> = {
 export interface SourceProps {
     src: string;
     corners?: BoardCorners;
+    /** 盤が見つからなかった。四隅を利用者が合わせ、そろってから読む。 */
+    missed: boolean;
     read: (corners: BoardCorners) => void;
     reverse: () => void;
     replace: () => void;
     kind: "middle" | "phone" | "wide" | "tall";
 }
-export function SourceImage({ src, corners, read, reverse, replace, kind }: SourceProps) {
+/** 盤が見つからなかった画像で、利用者が動かす前の四隅。 */
+function guess(width: number, height: number): BoardCorners {
+    const [left, right] = [0.2 * width, 0.8 * width];
+    const [top, bottom] = [0.2 * height, 0.8 * height];
+    return [
+        [left, top],
+        [right, top],
+        [right, bottom],
+        [left, bottom],
+    ];
+}
+
+export function SourceImage({
+    src,
+    corners: found,
+    missed,
+    read,
+    reverse,
+    replace,
+    kind,
+}: SourceProps) {
     const [size, setSize] = useState({ width: 0, height: 0 });
     const [preview, setPreview] = useState<BoardCorners>();
+    const [fitted, setFitted] = useState<BoardCorners>();
     const image = useRef<HTMLImageElement>(null);
     const start = useRef<{ id: number; x: number; y: number } | undefined>(undefined);
     const { width, height } = size;
+    const corners = missed && width > 0 ? (fitted ?? found ?? guess(width, height)) : found;
+    const settle = missed ? setFitted : read;
     const quad = preview ?? corners;
     function moved(e: PointerEvent, i: number) {
         const rect = image.current?.getBoundingClientRect();
@@ -132,7 +157,7 @@ export function SourceImage({ src, corners, read, reverse, replace, kind }: Sour
                                         const next = moved(e, i);
                                         start.current = undefined;
                                         setPreview(undefined);
-                                        if (next && next !== corners) read(next);
+                                        if (next && next !== corners) settle(next);
                                     }}
                                     onKeyDown={(e) => {
                                         const dir = directions[e.key];
@@ -148,7 +173,7 @@ export function SourceImage({ src, corners, read, reverse, replace, kind }: Sour
                                             width,
                                             height,
                                         );
-                                        if (next !== quad) read(next);
+                                        if (next !== quad) settle(next);
                                     }}
                                 >
                                     <span className="size-4 rounded-full border-2 border-background bg-shogi-selected-ring shadow-sm" />
@@ -159,7 +184,12 @@ export function SourceImage({ src, corners, read, reverse, replace, kind }: Sour
                 </div>
             </div>
             <div className="flex shrink-0 flex-wrap justify-center gap-2 py-1">
-                {corners && (
+                {missed && corners && (
+                    <button type="button" className={secondary} onClick={() => read(corners)}>
+                        {t("bookPage.image.readFitted")}
+                    </button>
+                )}
+                {!missed && corners && (
                     <button type="button" className={secondary} onClick={reverse}>
                         {t("bookPage.image.reverse")}
                     </button>

@@ -3,7 +3,7 @@ import { Button } from "@shogi/ui/primitives/button";
 import { useEffect, useState } from "react";
 import { useBookViewer } from "../viewer/context";
 
-/** 端末に置いた定跡があれば、消して空きを作れる一覧へ案内する。 */
+/** ブラウザに残した定跡があれば、消して空きを作れる一覧へ案内する。 */
 export function StoredBooksButton() {
     const { client, actions } = useBookViewer();
     const [found, setFound] = useState(false);
@@ -18,8 +18,10 @@ export function StoredBooksButton() {
     }, [client]);
     if (!found) return null;
     return (
-        <Button variant="outline" className="mt-3" onClick={actions.closeBook}>
-            {t("bookPage.export.showStored")}
-        </Button>
+        <div className="border-b border-border px-3 py-2">
+            <Button variant="outline" onClick={actions.closeBook}>
+                {t("bookPage.export.showStored")}
+            </Button>
+        </div>
     );
 }

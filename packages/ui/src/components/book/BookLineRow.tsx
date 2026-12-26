@@ -9,7 +9,7 @@ export interface BookLineMove {
     name: string;
     loss: number | null;
     added?: boolean;
-    /** 候補手に無い、通った手。順位を出さない。 */
+    /** 候補手に無い、通った手。順位の代わりに、そう書く。 */
     unranked?: boolean;
 }
 
@@ -38,7 +38,9 @@ export function BookLineCell({
     addedLabel,
     onSelect,
 }: BookLineCellProps) {
-    const long = move.name.length >= 5;
+    // 英字の表記は幅が半分ほどなので、分けずに 1 段で書く。
+    const western = /^\+?[A-Z]/.test(move.name);
+    const letters = western ? Math.ceil(move.name.length * 0.65) : move.name.length;
     return (
         <button
             type="button"
@@ -49,7 +51,7 @@ export function BookLineCell({
             onClick={() => onSelect(move.usi)}
             className={cn(
                 "relative flex h-10 min-w-10 cursor-pointer flex-col items-center justify-center border-2 border-transparent",
-                move.name.length >= 4 ? "text-xs" : "text-sm",
+                letters >= 4 ? "text-xs" : "text-sm",
                 !passed && move.loss !== null && move.loss > 30
                     ? "text-wafuu-sumi-light"
                     : "text-wafuu-sumi",
@@ -68,7 +70,7 @@ export function BookLineCell({
                     </span>
                     {move.name}
                 </FitText>
-            ) : long && !rankLabel ? (
+            ) : letters >= 5 && !western && !rankLabel ? (
                 <span className="w-full leading-4">
                     <FitText>{move.name.slice(0, 3)}</FitText>
                     <FitText>{move.name.slice(3)}</FitText>
@@ -76,7 +78,11 @@ export function BookLineCell({
             ) : (
                 <FitText>{move.name}</FitText>
             )}
-            {rankLabel && <span className="text-xs font-normal leading-4">{rankLabel}</span>}
+            {rankLabel && (
+                <span className="w-full text-xs font-normal leading-4">
+                    <FitText>{rankLabel}</FitText>
+                </span>
+            )}
         </button>
     );
 }
@@ -101,6 +107,8 @@ export interface BookLineRowProps {
         rank: (n: number) => string;
         more: (n: number) => string;
         added: string;
+        /** 候補手に無い手の、順位の代わり。 */
+        unranked: string;
         /** ボタンの名前。候補手に無い手は順位が null。 */
         move: (ply: number, rank: number | null, name: string) => string;
         moreAt: (ply: number, n: number) => string;
@@ -149,7 +157,9 @@ export function BookLineRow({
                         previous={move.usi === previous}
                         addedLabel={labels.added}
                         onSelect={onSelect}
-                        rankLabel={moved && !move.unranked ? labels.rank(rank) : undefined}
+                        rankLabel={
+                            move.unranked ? labels.unranked : moved ? labels.rank(rank) : undefined
+                        }
                     />
                 );
             })}

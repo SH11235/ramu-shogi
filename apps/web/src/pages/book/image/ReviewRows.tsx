@@ -1,7 +1,8 @@
 import type { BoardCorners } from "@shogi/board-reader";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import { squareToSimple } from "@shogi/ui/notation/moveDisplay";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
+import { squareLabel } from "@shogi/ui/notation/moveDisplay";
 import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/primitives/popover";
 import { useEffect, useState } from "react";
 import { cellCrop } from "./corners";
@@ -59,6 +60,7 @@ export function ReviewRows({
     warning: boolean;
     total: number;
 }) {
+    const notation = useMoveDisplayNotation();
     const [size, setSize] = useState({ width: 0, height: 0 });
     useEffect(() => {
         const image = new Image();
@@ -90,7 +92,7 @@ export function ReviewRows({
                         className="flex h-14 items-center justify-center gap-1 border-b border-border"
                     >
                         <span className="whitespace-nowrap text-sm">
-                            {squareToSimple(squares[i])}
+                            {squareLabel(notation, squares[i])}
                         </span>
                         <svg
                             aria-hidden="true"

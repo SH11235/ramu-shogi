@@ -1,7 +1,11 @@
 import { parseStudySfen } from "@shogi/app-core";
 import type { AddedGroup, AddedStep } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
-import { formatBookMove, withTurnMark } from "@shogi/ui/notation/moveDisplay";
+import {
+    formatBookMove,
+    type MoveDisplayNotation,
+    withTurnMark,
+} from "@shogi/ui/notation/moveDisplay";
 import { walkLine } from "../positions";
 
 export interface AddedRow {
@@ -13,32 +17,39 @@ export interface AddedRow {
 }
 
 /** その局面へ進んだ手が分かれば、手も書く。 */
-function placeOf({ ply }: AddedStep, line: AddedGroup["line"]): string {
+function placeOf(
+    { ply }: AddedStep,
+    line: AddedGroup["line"],
+    notation: MoveDisplayNotation,
+): string {
     const points = line ? walkLine(line) : [];
     const [before, reached] = points.slice(-2);
     if (!reached?.move) return t("bookPage.export.ply", { n: ply });
     const { position } = before;
-    const move = withTurnMark(position.turn, formatBookMove(position, reached.move));
+    const move = withTurnMark(position.turn, formatBookMove(position, reached.move, notation));
     return t("bookPage.export.addedAfter", { n: ply, move });
 }
 
-function rowOf(step: AddedStep, line: AddedGroup["line"]): AddedRow {
+function rowOf(step: AddedStep, line: AddedGroup["line"], notation: MoveDisplayNotation): AddedRow {
     const position = parseStudySfen(step.sfen);
     return {
         key: `${step.sfen} ${step.usi}`,
-        at: placeOf(step, line),
-        move: withTurnMark(position.turn, formatBookMove(position, step.usi)),
+        at: placeOf(step, line, notation),
+        move: withTurnMark(position.turn, formatBookMove(position, step.usi, notation)),
         value: step.value,
     };
 }
 
 /** 足した手の一覧の行。途中の手も一緒に足したまとまりは、選んだ手だけを出す。 */
-export function addedRows(groups: readonly AddedGroup[]): AddedRow[] {
+export function addedRows(
+    groups: readonly AddedGroup[],
+    notation: MoveDisplayNotation,
+): AddedRow[] {
     return groups
         .flatMap(({ steps, line }) =>
             // ファイルから読み込んだまとまりは、手どうしがつながっていない。
             (line ? steps.slice(-1) : steps).map((step) => ({ step, line })),
         )
         .sort((a, b) => a.step.ply - b.step.ply)
-        .map(({ step, line }) => rowOf(step, line));
+        .map(({ step, line }) => rowOf(step, line, notation));
 }

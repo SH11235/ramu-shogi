@@ -23,6 +23,7 @@ const options = (line: ViewerPosition[]) => ({
     line,
     ply: 2,
     columns: 4 as const,
+    notation: "japanese" as const,
     from: 0,
     to: Infinity,
     view: startView({ start: HIRATE, startPly: 0, moves: MOVES }, 2),
@@ -48,29 +49,25 @@ function longLine(count: number): ViewerPosition[] {
     }));
 }
 
-it("定跡に無い所は、20 手まで 1 手 1 行で出す", () => {
-    const rows = lineRows(options(longLine(20)));
-    expect(rows.map(({ key }) => key)).toEqual(
-        Array.from({ length: 23 }, (_, i) => `ply ${i + 1}`),
-    );
-    render(rows[10].node());
-    expect(screen.getAllByRole("button")).toHaveLength(1);
-});
-
-it("定跡に無い所がそれより長いと、区切りの下に 4 手ずつ詰める", () => {
-    const rows = lineRows(options(longLine(23)));
-    const packed = [5, 9, 13, 17, 21].map((ply) => `ply ${ply} 4`);
+it("定跡に無い所は、短くても区切りの下に 4 手ずつ詰める", () => {
+    expect(lineRows(options(longLine(1))).map(({ key }) => key)).toEqual([
+        "ply 1",
+        "ply 2",
+        "ply 3",
+        "ply 4",
+    ]);
+    const rows = lineRows(options(longLine(8)));
     expect(rows.map(({ key }) => key)).toEqual([
         "ply 1",
         "ply 2",
         "ply 3",
         "ply 4",
         "outside 5",
-        ...packed,
-        "ply 25 2",
+        "ply 5 4",
+        "ply 9 3",
     ]);
     expect(topOfPly(rows, 7)).toBe(topOfPly(rows, 5));
-    expect(topOfPly(rows, 26)).toBe(topOfPly(rows, 25));
+    expect(topOfPly(rows, 11)).toBe(topOfPly(rows, 9));
     render(rows[5].node());
     expect(screen.getAllByRole("button")).toHaveLength(4);
     expect(screen.getByRole("button", { name: /^5手目/ }).textContent).toMatch(/^5/);
@@ -81,20 +78,20 @@ it("元の手順の行は、その手数で選んだ手と、その手数の局�
     const line = lineUntil(10);
     const others = ["7g7f", "9g9f", "1g1f"].map((usi) => ({ ...line[2].moves[0], usi }));
     line[2] = { ...line[2], moves: [...others, { ...others[0], usi: "2f2e" }] };
-    const rows = originRows({ origin: line, columns: 3, actions });
+    const rows = originRows({ origin: line, columns: 3, notation: "japanese", actions });
     render(rows[2].node());
     fireEvent.click(screen.getByRole("button", { name: "3手目 2位 9六歩" }));
     expect(actions.chooseInOrigin).toHaveBeenCalledWith("9g9f", 2);
     fireEvent.click(screen.getByRole("button", { name: "3手目 ほか1" }));
     expect(actions.backToOrigin).toHaveBeenCalledWith(2);
-    expect(originRows({ origin: [], columns: 3, actions })).toEqual([]);
+    expect(originRows({ origin: [], columns: 3, notation: "japanese", actions })).toEqual([]);
 });
 
-it("通った手が候補手に無いときは、順位を付けずに出す", () => {
+it("通った手が候補手に無いときは、順位の代わりに定跡の外と書く", () => {
     const line = lineUntil(10);
     line[1] = { ...line[1], moves: [{ ...line[1].moves[0], usi: "3c3d" }] };
     const rows = lineRows(options(line));
     render(rows[1].node());
-    expect(screen.getByRole("button", { pressed: true }).textContent).toBe("8四歩");
+    expect(screen.getByRole("button", { pressed: true }).textContent).toBe("8四歩定跡外");
     expect(screen.getByRole("button", { pressed: false }).textContent).toBe("3四歩");
 });

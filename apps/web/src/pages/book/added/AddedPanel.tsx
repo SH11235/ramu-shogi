@@ -1,10 +1,9 @@
 import type { AddedStep, BookLine } from "@shogi/book-client";
-import { formatNumber, t } from "@shogi/i18n";
+import { t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/primitives/button";
-import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { confirmDialog } from "../../../components/AppDialogs";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
-import { useAddedFile } from "../export/useAddedFile";
 import { VirtualRows } from "../moves/VirtualRows";
 import { pickWithInput } from "../open/pickFile";
 import { lineEnd } from "../view";
@@ -12,8 +11,9 @@ import { useBookViewer } from "../viewer/context";
 import { Panel } from "../viewer/Panel";
 import { AddedMenu } from "./AddedMenu";
 import { AddedRow, entryHeight } from "./AddedRow";
-import { addedEntries, needsBackup } from "./entries";
+import { addedEntries, losesAdditions, needsBackup } from "./entries";
 import { useAdditionEdits } from "./useAdditionEdits";
+import { useSaveAdded } from "./useSaveAdded";
 
 function Note({ alert, children }: { alert?: boolean; children: ReactNode }) {
     return (
@@ -28,27 +28,15 @@ function Note({ alert, children }: { alert?: boolean; children: ReactNode }) {
 
 /** 足した手の一覧。 */
 export function AddedPanel({ analysis }: { analysis: AnalysisSwitch }) {
-    const { book, state, view, layout, actions } = useBookViewer();
+    const { state, view, layout, actions } = useBookViewer();
     const { additions, writable } = state;
-    const { groups, moves, values, changedPositions, saved } = additions;
+    const { groups, moves, values, changedPositions } = additions;
     const edits = useAdditionEdits();
-    const added = useAddedFile(book);
+    const save = useSaveAdded();
     const [openedAt] = useState(() => Date.now());
     const [height, setHeight] = useState(0);
     const phone = layout.kind === "phone";
     const locked = !writable || edits.busy;
-
-    const announce = useEffectEvent((result: "saved" | "failed") => {
-        actions.notify({
-            message:
-                result === "saved"
-                    ? t("bookPage.export.saved")
-                    : t("bookPage.export.failure.notSaved"),
-        });
-    });
-    useEffect(() => {
-        if (added.result) announce(added.result);
-    }, [added.result]);
 
     async function load() {
         const file = await pickWithInput(".db");
@@ -56,7 +44,7 @@ export function AddedPanel({ analysis }: { analysis: AnalysisSwitch }) {
     }
     async function clear() {
         const confirmed = await confirmDialog({
-            title: t("bookPage.added.confirmClear", { n: formatNumber(moves) }),
+            title: t("bookPage.added.confirmClear", { n: moves }),
             actionLabel: t("bookPage.added.undo"),
             cancelLabel: t("bookPage.open.cancel"),
         });
@@ -78,10 +66,10 @@ export function AddedPanel({ analysis }: { analysis: AnalysisSwitch }) {
         values === "skipped"
             ? t("bookPage.added.skipped")
             : changedPositions !== null
-              ? t("bookPage.added.changed", { n: formatNumber(changedPositions) })
+              ? t("bookPage.added.changed", { n: changedPositions })
               : null;
     const saveButton = (
-        <Button variant="outline" className="px-3" onClick={() => void added.save()}>
+        <Button variant="outline" className="px-3" onClick={() => void save()}>
             {t("bookPage.export.saveAdded")}
         </Button>
     );
@@ -90,7 +78,9 @@ export function AddedPanel({ analysis }: { analysis: AnalysisSwitch }) {
         <Panel
             title={
                 <>
-                    {t("bookPage.added.title", { n: formatNumber(moves) })}
+                    {moves > 0
+                        ? t("bookPage.added.title", { n: moves })
+                        : t("bookPage.viewer.added")}
                     {!phone && summary && (
                         <span className="ml-3 font-sans text-xs font-normal text-wafuu-sumi-light">
                             {summary}
@@ -114,7 +104,7 @@ export function AddedPanel({ analysis }: { analysis: AnalysisSwitch }) {
                             {
                                 label: t("bookPage.export.saveAdded"),
                                 disabled: !writable || moves === 0,
-                                onSelect: () => void added.save(),
+                                onSelect: () => void save(),
                             },
                             {
                                 label: t("bookPage.added.import"),
@@ -140,7 +130,7 @@ export function AddedPanel({ analysis }: { analysis: AnalysisSwitch }) {
                         </p>
                     )}
                     {!writable && <Note>{t("bookPage.analyze.readOnly")}</Note>}
-                    {!saved ? (
+                    {losesAdditions(additions) ? (
                         <Note alert>
                             <span className="text-destructive">
                                 {t("bookPage.added.notStored")}
@@ -156,9 +146,12 @@ export function AddedPanel({ analysis }: { analysis: AnalysisSwitch }) {
             {moves === 0 ? (
                 <div className="flex flex-col items-start gap-3 px-2 py-3">
                     <p className="text-wafuu-sumi-light">{t("bookPage.export.addedNone")}</p>
-                    <Button variant="outline" onClick={analysis.start}>
-                        {t("bookPage.viewer.analyze")}
-                    </Button>
+                    {/* 盤の列にも同じボタンがある。スマホではこの欄が隠している。 */}
+                    {phone && (
+                        <Button variant="outline" onClick={analysis.start}>
+                            {t("bookPage.viewer.analyze")}
+                        </Button>
+                    )}
                 </div>
             ) : (
                 <div

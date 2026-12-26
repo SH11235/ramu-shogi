@@ -29,8 +29,8 @@ interface Screen {
     ready: (page: Page) => Promise<unknown>;
     /** 開いたあとの操作 (メニューを開くなど) */
     act?: (page: Page) => Promise<void>;
-    /** ボタンの文字が枠や隣の部品に重なっていないかも確かめる */
-    checkTextOverlaps?: boolean;
+    /** ボタンの文字が枠や隣の部品に重なっていないかも確かめる。ほかを覆う欄は、その欄の中だけを比べる */
+    checkTextOverlaps?: true | { within: string };
     /** 言語を絞る。省くと全言語で確かめる。 */
     locales?: readonly Locale[];
     /** 幅を絞る。省くと WIDTHS のすべてで確かめる。 */
@@ -339,6 +339,58 @@ async function openStudyWhileAnalyzing(page: Page): Promise<void> {
     expect(await findTextOverlaps(page, "[data-layout-check]")).toEqual([]);
 }
 
+const SAMPLE_BOOK = "/book?book=sample&opening=kakugawari";
+/** 定跡の画面の、盤の横か下 (スマホでは上に重なる) の欄。横長では 1180 の幅がいちばん狭い */
+const PANEL = "main section";
+const PANEL_WIDTHS = WIDTHS.filter(({ name }) => name !== "1280");
+/** 開いた定跡で、候補手が出るまで待つ */
+const bookReady = (page: Page) =>
+    page.locator("[data-book-candidate]").first().waitFor({ timeout: 40_000 });
+
+/** 見本の定跡に無い局面で終わる棋譜を貼り、末端で似た局面の札を出す */
+async function openSimilarPositions(page: Page): Promise<void> {
+    const moves =
+        "7g7f 8c8d 7i6h 3c3d 6h7g 7a6b 5g5f 5c5d 3i4h 3a4b 4i5h 4a3b 6g6f 5a4a 5h6g 7c7d 6i7h 6a5b 5i6i 4a3a";
+    await page.evaluate((kifu) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData("text/plain", kifu);
+        document.body.dispatchEvent(
+            new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+        );
+    }, `startpos moves ${moves}`);
+    // 棋譜は、候補手がある最後の局面で開く
+    await page.waitForURL(/[?&]ply=13(&|$)/);
+    await page.keyboard.press("End");
+    await page.waitForURL(/[?&]ply=20(&|$)/);
+    await page.locator("main button:has(> [aria-hidden] [data-square])").nth(2).waitFor();
+}
+
+/** 足した手の欄で、平手の初手 3 つを `.db` から読み込む */
+async function addBookMoves(page: Page): Promise<void> {
+    await page.locator(`${PANEL} button[aria-haspopup=dialog]`).last().click();
+    const chooserOpened = page.waitForEvent("filechooser");
+    await page.getByRole("dialog").locator("button").nth(1).click();
+    const chooser = await chooserOpened;
+    const start = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
+    const rows = ["9i9h none -150 20 1", "1i1h none -200 20 1", "9g9f none -20 20 1"];
+    await chooser.setFiles({
+        name: "added.db",
+        mimeType: "application/octet-stream",
+        buffer: Buffer.from(["#YANEURAOU-DB2016 1.00", `sfen ${start}`, ...rows, ""].join("\n")),
+    });
+    // 欄の題の数と、読み込んだ手の行が出る
+    await page.locator(`${PANEL} button`, { hasText: "9" }).first().waitFor();
+}
+
+/** 手を足してから、書き出しの欄へ移る */
+async function openBookExport(page: Page): Promise<void> {
+    await addBookMoves(page);
+    await page.locator(`${PANEL} h2 + button`).click();
+    await page.locator('[data-usage-action="book.export"]').waitFor();
+    // 書き出す所ごとの、できるかどうかを見積もり終えると、印が消える
+    await page.locator(`${PANEL} .animate-spin`).waitFor({ state: "detached" });
+}
+
 const SCREENS: readonly Screen[] = [
     {
         name: "home",
@@ -375,6 +427,66 @@ const SCREENS: readonly Screen[] = [
         path: "/nnue",
         public: true,
         ready: (page) => page.locator("main li").first().waitFor(),
+    },
+    {
+        name: "bookOpen",
+        path: "/book",
+        public: true,
+        // 1 つ目は「定跡ファイルを選ぶ」で、見本の戦型は一覧を読み終えてから並ぶ
+        ready: (page) => page.locator('[data-usage-action="book.open"]').nth(1).waitFor(),
+        checkTextOverlaps: true,
+        extraWidths: [{ name: "360", width: 360, height: 640 }],
+    },
+    {
+        name: "book",
+        path: SAMPLE_BOOK,
+        public: true,
+        ready: bookReady,
+        checkTextOverlaps: true,
+        extraWidths: [
+            { name: "768", width: 768, height: 950 },
+            { name: "360", width: 360, height: 640 },
+        ],
+    },
+    {
+        name: "bookSimilar",
+        path: SAMPLE_BOOK,
+        public: true,
+        ready: bookReady,
+        act: openSimilarPositions,
+        widths: PANEL_WIDTHS,
+        checkTextOverlaps: true,
+    },
+    {
+        name: "bookAdded",
+        path: `${SAMPLE_BOOK}&view=added`,
+        public: true,
+        ready: (page) => page.locator(`${PANEL} h2`).waitFor({ timeout: 40_000 }),
+        act: addBookMoves,
+        widths: PANEL_WIDTHS,
+        checkTextOverlaps: { within: PANEL },
+    },
+    {
+        name: "bookExport",
+        path: `${SAMPLE_BOOK}&view=added`,
+        public: true,
+        ready: (page) => page.locator(`${PANEL} h2`).waitFor({ timeout: 40_000 }),
+        act: openBookExport,
+        widths: PANEL_WIDTHS,
+        checkTextOverlaps: { within: PANEL },
+    },
+    {
+        name: "bookCut",
+        path: `${SAMPLE_BOOK}&view=cut`,
+        public: true,
+        // 切り出した後の局面数を数え終えると、押せるようになる
+        ready: (page) =>
+            page
+                .locator('[data-usage-action="book.cut"]:enabled')
+                .first()
+                .waitFor({ timeout: 40_000 }),
+        widths: PANEL_WIDTHS,
+        checkTextOverlaps: { within: PANEL },
     },
     { name: "privacy", path: "/privacy", public: true, ready: mainReady },
     {
@@ -516,6 +628,12 @@ async function findLayoutProblems(page: Page): Promise<Problem[]> {
             let clippedText = "";
             for (let node = walker.nextNode(); node; node = walker.nextNode()) {
                 if (!node.textContent?.trim()) continue;
+                // 幅を測るために重ねた、描かれない文字は数えない
+                if (
+                    node.parentElement &&
+                    getComputedStyle(node.parentElement).visibility === "hidden"
+                )
+                    continue;
                 // 中の要素が省略記号で切る文字も同じく数えない
                 let skipText = false;
                 // 間にある送りの欄などで見えない部分は、この箱が切ったのではないので除いて測る
@@ -559,6 +677,9 @@ async function findLayoutProblems(page: Page): Promise<Problem[]> {
                         }
                     }
                     if (rect.right - rect.left <= 0 || rect.bottom - rect.top <= 0) continue;
+                    // 入る分だけを出す並び (次の行へ折り返した分を隠す) では、丸ごと隠れた文字を数えない
+                    if (style.flexWrap === "wrap" && clipY && rect.top >= inner.bottom - 1)
+                        continue;
                     const out = Math.max(
                         clipX ? Math.max(inner.left - rect.left, rect.right - inner.right) : 0,
                         clipY ? Math.max(inner.top - rect.top, rect.bottom - inner.bottom) : 0,
@@ -716,7 +837,9 @@ async function openScreen(
     await page.goto(path);
     await screen.ready(page);
     await expect(page.locator("html")).toHaveAttribute("lang", locale);
-    if (screen.public) expect(new URL(page.url()).pathname).toBe(path);
+    if (screen.public) {
+        expect(new URL(page.url()).pathname).toBe(new URL(path, baseURL).pathname);
+    }
     if (localOnly && screen.name === "nnue") {
         await page
             .locator(`img[src$="${COCO_IMAGE}"]`)
@@ -761,7 +884,11 @@ for (const screen of SCREENS) {
                         "直った崩れは KNOWN_PROBLEMS から消す",
                     )
                     .toEqual([]);
-                if (screen.checkTextOverlaps) expect.soft(await findTextOverlaps(page)).toEqual([]);
+                const overlaps = screen.checkTextOverlaps;
+                if (overlaps) {
+                    const root = overlaps === true ? undefined : overlaps.within;
+                    expect.soft(await findTextOverlaps(page, root)).toEqual([]);
+                }
             });
         }
     }

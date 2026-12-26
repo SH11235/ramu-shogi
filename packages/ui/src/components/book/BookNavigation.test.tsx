@@ -74,6 +74,14 @@ it("途中図から始めたときはその局面が最初になる", () => {
     expect(v.getByLabelText(labels.first).hasAttribute("disabled")).toBe(true);
 });
 
+it("検討のボタンを目立たせるのは、頼まれたときだけ", () => {
+    const v = render(<BookNavigation {...props} known={false} value={null} />);
+    const className = () => v.getByText(labels.analyze).className;
+    expect(className()).not.toContain("bg-wafuu-shu");
+    v.rerender(<BookNavigation {...props} known={false} value={null} analysisFirst />);
+    expect(className()).toContain("bg-wafuu-shu");
+});
+
 it("定跡にある値未確定の局面を区別する", () => {
     const v = render(<BookNavigation {...props} known value={null} />);
     expect(v.container.textContent).toContain(labels.noValue);

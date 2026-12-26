@@ -132,6 +132,7 @@ export function createTestBook(tree: Record<string, string>) {
             });
         },
         remember: (line, ply) => void remembered.push({ line, ply }),
+        setShown: () => undefined,
         close: () => undefined,
     };
     return {

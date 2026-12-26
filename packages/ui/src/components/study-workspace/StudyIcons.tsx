@@ -204,6 +204,15 @@ export function PlayIcon({ className }: IconProps): ReactElement {
     );
 }
 
+/** 定跡（開いた本）。 */
+export function BookIcon({ className }: IconProps): ReactElement {
+    return (
+        <StrokeIcon className={className}>
+            <path d="M12 6.5C10 5 7 4.5 3.5 4.5v13.5c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2V4.5c-3.5 0-6.5.5-8.5 2zM12 6.5V20" />
+        </StrokeIcon>
+    );
+}
+
 /** もう一度解く（戻る矢印）。 */
 export function RetryIcon({ className }: IconProps): ReactElement {
     return (
