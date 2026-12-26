@@ -17,7 +17,6 @@ export interface BookExport {
     start(): void;
     cancel(): void;
     save(): void;
-    cancelSave(): void;
     /** ダウンロードで渡した定跡を、保存できた。 */
     confirmSaved(): void;
     keep(): void;
@@ -122,7 +121,6 @@ export function useBookExport({
         start: () => void store.start(),
         cancel: store.cancel,
         save: () => void store.save(),
-        cancelSave: store.cancelSave,
         confirmSaved: store.confirmSaved,
         keep: () => void store.keep(),
         async open() {

@@ -9,12 +9,13 @@ import {
     RouterProvider,
 } from "@tanstack/react-router";
 import { act, render, screen } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { confirmDialog } from "../../components/AppDialogs";
 import BookPage, { type Asking, type OpenFailure, type OpenOptions } from "./BookPage";
 import { createTestBook, HIRATE } from "./book-test-support";
 import { exportStoreOf } from "./export/exportStore";
 import type { OpenScreen } from "./open/OpenScreen";
+import { sampleLine } from "./sample";
 import { keepUnsaved } from "./unsaved";
 import { type BookView, startView } from "./view";
 
@@ -25,6 +26,7 @@ interface Screen {
 const page = vi.hoisted(() => ({
     client: {} as Partial<BookClient>,
     book: null as OpenBook | null,
+    panel: "" as string,
     screen: {} as Partial<Screen>,
     failure: null as OpenFailure | null,
     asking: null as Asking | null,
@@ -32,11 +34,12 @@ const page = vi.hoisted(() => ({
 vi.mock("./client", () => ({ bookClient: () => page.client }));
 const isOutdated = vi.hoisted(() => vi.fn(async () => false));
 vi.mock("./outdated", () => ({ isOutdated }));
-vi.mock("../../components/AppDialogs", () => ({ confirmDialog: vi.fn() }));
+vi.mock("../../components/AppDialogs", () => ({ confirmDialog: vi.fn(), dismissDialog: vi.fn() }));
 vi.mock("./viewer/BookViewer", () => ({
     BookViewer: ({ book, initial, ...screen }: Screen & { book: OpenBook; initial: BookView }) => {
         page.screen = screen;
         page.book = book;
+        page.panel = initial.panel;
         return (
             <>
                 <p>{`${book.id} を開いた`}</p>
@@ -220,6 +223,34 @@ it("書き出しの途中で別の定跡を開くときは 1 度だけ尋ね、�
     expect(confirmDialog).toHaveBeenCalledTimes(2);
 });
 
+it("開いている間に、いまの定跡で失うものが増えたら、替える直前に尋ねる", async () => {
+    const { start, finish } = await show();
+    let notify = () => {};
+    const { book, setState } = createTestBook({ "": "2g2f:44" });
+    page.client.open = async () => ({ ...book, id: "mine" });
+    await start(MINE);
+    const close = vi.fn();
+    page.client.open = () =>
+        new Promise((resolve) => {
+            notify = () => resolve({ ...createTestBook({}).book, close });
+        });
+    vi.mocked(confirmDialog).mockReset().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await start(SAMPLE);
+    expect(confirmDialog).not.toHaveBeenCalled();
+    setState({ additions: { ...book.getState().additions, unkept: true } });
+    notify();
+    await finish();
+    expect(confirmDialog).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("mine を開いた")).toBeTruthy();
+    expect(close).toHaveBeenCalled();
+
+    await start(SAMPLE);
+    notify();
+    await finish();
+    expect(confirmDialog).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("sample を開いた")).toBeTruthy();
+});
+
 it("読み込み直すと、離れる直前に送った所から始める", async () => {
     const line = { start: HIRATE, startPly: 0, moves: ["2g2f", "8c8d", "2f2e"] };
     const { finish } = await show((history) => {
@@ -231,6 +262,58 @@ it("読み込み直すと、離れる直前に送った所から始める", asyn
     });
     await finish();
     expect(screen.getByText("1 手目から")).toBeTruthy();
+});
+
+describe("URL を直接開く", () => {
+    const yagura = sampleLine("yagura").moves.join(" ");
+
+    async function visit(search: string) {
+        const { book } = createTestBook({ "": "2g2f:44", [yagura]: "3i4h:20" });
+        page.client.open = async () => ({ ...book, id: "sample" });
+        page.client.recent = async () => [];
+        const { router } = await show((history) => {
+            history.replace(`/book?book=sample&${search}`);
+            history.flush();
+        });
+        await screen.findByText("sample を開いた");
+        return router.state.location.search;
+    }
+
+    it("初めての見本でも、欄と手数を保つ", async () => {
+        expect(await visit("view=cut&ply=0")).toEqual({ book: "sample", ply: 0, view: "cut" });
+        expect(page.panel).toBe("cut");
+    });
+
+    it("戦型の手順より先の手数は、1 位の手で続けた先を開く", async () => {
+        const opening = { book: "sample", opening: "yagura" };
+        expect(await visit("opening=yagura&ply=11&view=cut")).toEqual({
+            ...opening,
+            ply: 11,
+            view: "cut",
+        });
+        screen.getByText("11 手目から");
+    });
+
+    it("続きが無ければ、手順の終わりを開く", async () => {
+        await visit("ply=40");
+        screen.getByText("1 手目から");
+    });
+});
+
+it("取得できなかった見本を開き直しても、URL の欄と手数を保つ", async () => {
+    const { book } = createTestBook({ "": "2g2f:44" });
+    page.client.open = vi
+        .fn()
+        .mockRejectedValueOnce(Object.assign(new Error(), { name: "BookError", code: "network" }))
+        .mockResolvedValue({ ...book, id: "sample" });
+    const { start } = await show((history) => {
+        history.replace("/book?book=sample&view=cut&ply=1");
+        history.flush();
+    });
+    await screen.findByText("network");
+    await start(SAMPLE, { link: page.failure?.link });
+    screen.getByText("1 手目から");
+    expect(page.panel).toBe("cut");
 });
 
 /** 研究ノートの画面から、棋譜を渡して移ってくる。 */

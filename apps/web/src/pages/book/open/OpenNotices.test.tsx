@@ -10,12 +10,14 @@ const NOTHING: AfterOpen = {
     different: false,
     inherit: null,
     left: null,
+    unstored: null,
     offersStore: false,
     given: null,
 };
 const STORE = "次も開けるようにブラウザに残す (4.0 GB)";
 
 function show(after: Partial<AfterOpen>) {
+    const client = {};
     const inherit = vi.fn(async () => 5);
     const store = vi.fn(async (_onProgress: (progress: BookProgress) => void) => undefined);
     const notify = vi.fn();
@@ -26,6 +28,7 @@ function show(after: Partial<AfterOpen>) {
     let view = startView({ start: "S", startPly: 0, moves: ["2g2f"] });
     const viewer = () =>
         ({
+            client,
             view,
             failure,
             book: { id: "b", bytes: 4 * 2 ** 30, additions: { inherit }, store },
@@ -120,6 +123,49 @@ describe("開いた後の知らせ", () => {
         expect(message).toBe("ブラウザに残せなかった");
         await act(async () => action.onSelect());
         expect(store).toHaveBeenCalledTimes(2);
+    });
+
+    it("定跡が替わって残せないなら、やり直しは勧めない", async () => {
+        const { store, notify } = show({ offersStore: true });
+        store.mockRejectedValueOnce(
+            Object.assign(new Error(), { name: "BookError", code: "replaced" }),
+        );
+        await press(STORE);
+        expect(notify).toHaveBeenCalledWith({
+            message: "定跡ファイルが替わったので、ブラウザに残せない",
+            persistent: true,
+        });
+    });
+
+    it("同じ名前の定跡の手を引き継ぐときは、違うファイルだとは言わない", () => {
+        show({ inherit: { from: "a", moves: 5 } });
+        expect(screen.getByRole("status").textContent).toBe("前の足した手 5 を引き継ぐ");
+    });
+
+    it("残せずに開いた切り出しは、ファイルに保存でき、保存先を選ばなければまた出す", async () => {
+        const written = vi.fn();
+        const picker = vi
+            .fn()
+            .mockRejectedValueOnce(new DOMException("", "AbortError"))
+            .mockResolvedValue({
+                name: "切り出し.ybb",
+                createWritable: async () => new WritableStream({ write: written }),
+            });
+        vi.stubGlobal("showSaveFilePicker", picker);
+        const { notify, step } = show({ unstored: new File(["cut"], "a 1手目から.ybb") });
+        const text = () => screen.getByRole("status").textContent;
+        expect(text()).toContain("ブラウザに残せなかった");
+        step();
+        await press("ファイルに保存");
+        expect(picker).toHaveBeenCalledWith({ suggestedName: "a 1手目から.ybb" });
+        expect(text()).toContain("ブラウザに残せなかった");
+        await press("ファイルに保存");
+        await vi.waitFor(() =>
+            expect(notify).toHaveBeenCalledWith({ message: "切り出し.ybb を保存した" }),
+        );
+        expect(written).toHaveBeenCalled();
+        expect(screen.queryByRole("status")).toBeNull();
+        vi.unstubAllGlobals();
     });
 
     it("手を進めたら、残すかの問いはしまい、引き継ぎの問いは残す", () => {

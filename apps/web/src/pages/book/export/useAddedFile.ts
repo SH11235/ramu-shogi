@@ -4,20 +4,20 @@ import { outputNames } from "./command";
 import { type SaveFailure, saveFailureOf } from "./saveFailure";
 import { chooseDestination } from "./saveFile";
 
+/** `downloaded` は、ブラウザのダウンロードで渡した。保存できたかは分からない。 */
+type SaveResult = "saved" | "downloaded" | SaveFailure;
+
 interface Saved {
     /** 保存先を選んだら、そこで付けた名前。 */
     name: string;
-    /** `downloaded` は、ブラウザのダウンロードで渡した。保存できたかは分からない。 */
-    result: "saved" | "downloaded" | SaveFailure;
+    result: SaveResult;
     /** `downloaded` のとき、保存できたと利用者が確かめたら呼ぶ。 */
     confirm?(): Promise<void>;
 }
 
 /** 足した手をファイルに保存する。保存先を選ばなければ null。 */
-export async function saveAdded(
-    book: OpenBook,
-    name = outputNames(book).added,
-): Promise<Saved | null> {
+export async function saveAdded(book: OpenBook): Promise<Saved | null> {
+    const name = outputNames(book).added;
     try {
         const destination = await chooseDestination(name);
         if (!destination) return null;
@@ -40,26 +40,29 @@ export async function saveAdded(
 }
 
 export interface AddedFile {
-    /** 保存するファイルの名前。 */
+    /** コマンドに渡す、足した手のファイルの名前。 */
     name: string;
-    result: Saved["result"] | null;
+    /** `sameName` は、元の定跡か新しい定跡と同じ名前で保存したので、同じフォルダに置けない。 */
+    result: SaveResult | "sameName" | null;
     save(): Promise<void>;
     confirm(): Promise<void>;
 }
 
 /** 足した手のファイルの名前と、保存の結果を持つ。 */
 export function useAddedFile(book: OpenBook): AddedFile {
-    const [name, setName] = useState(outputNames(book).added);
+    const { added, merged } = outputNames(book);
     const [saved, setSaved] = useState<Saved | null>(null);
+    const name = saved?.name ?? added;
     async function save() {
-        setSaved(null);
-        const next = await saveAdded(book, name);
-        if (next) setName(next.name);
-        setSaved(next);
+        const next = await saveAdded(book);
+        if (next) setSaved(next);
     }
     async function confirm() {
         await saved?.confirm?.();
         setSaved({ name, result: "saved" });
     }
+    // 大文字と小文字を区別しない端末がある。
+    const isTaken = [book.name, merged].some((other) => other.toLowerCase() === name.toLowerCase());
+    if (isTaken) return { name: added, result: "sameName", save, confirm };
     return { name, result: saved?.result ?? null, save, confirm };
 }

@@ -43,7 +43,7 @@ export function OpenScreen({
 }: OpenScreenProps): ReactElement {
     // 開けなかった定跡は、選び直さないと開けなくなっていることがある。
     const recent = useRecentBooks(client, failure);
-    const { books, work } = recent;
+    const { books, works } = recent;
     const phone = useIsMobile();
     const [removal, setRemoval] = useState<Removal | null>(null);
     const [pressed, setPressed] = useState(false);
@@ -65,6 +65,7 @@ export function OpenScreen({
     function open(source: BookSource, options?: OpenOptions) {
         setPressed(true);
         setRefusal(null);
+        recent.clearResults();
         const elsewhere = options?.given || options?.fromStart || options?.opening;
         onOpen(source, given && !elsewhere ? { ...options, given } : options);
     }
@@ -83,24 +84,30 @@ export function OpenScreen({
         if (picked) open({ kind: "file", ...picked });
     }
 
-    /** 許可を待っているか、開けなかった定跡で、開こうとしていた手順。 */
-    function waitingView(book: RecentBook) {
-        if (asking?.id === book.id) return asking.view;
-        return isAt(failure?.source, book) ? failure?.view : undefined;
+    /** 許可を待っているか、開けなかった定跡で、開こうとしていた所。 */
+    function waitingPlace(book: RecentBook): Pick<OpenOptions, "view" | "link"> {
+        const place = asking?.id === book.id ? asking : isAt(failure?.source, book) && failure;
+        return place ? { view: place.view, link: place.link } : {};
+    }
+
+    /** 開いたときに見える局面。 */
+    function lastIn(book: RecentBook): RecentBook["last"] {
+        const { view, link } = waitingPlace(book);
+        if (view) return { line: view.line, ply: view.ply };
+        return book.last && { ...book.last, ply: link?.ply ?? book.last.ply };
     }
 
     async function openRecent(book: RecentBook, fromStart = false, choose = false) {
         const { id, access } = book;
-        const options = fromStart ? { fromStart } : { view: waitingView(book) };
+        const options = fromStart ? { fromStart } : waitingPlace(book);
         if (access !== "choose" && !choose) return open({ kind: "recent", id }, options);
         const picked = await pickBookFile();
         if (picked) open({ kind: "recent", id, ...picked }, options);
     }
 
     async function store(book: RecentBook) {
-        if (book.access !== "choose") return recent.store(book);
-        const picked = await pickBookFile();
-        if (picked) await recent.store(book, picked);
+        const picked = book.access === "choose" ? await pickBookFile() : undefined;
+        if (picked !== null) await recent.store(book, picked);
     }
 
     async function remove({ book, of }: Removal) {
@@ -117,10 +124,11 @@ export function OpenScreen({
     }
 
     function workFailure(book: RecentBook): RowFailure | null {
-        if (work?.id !== book.id || work.state !== "failed") return null;
-        const retry = work.of === "store" ? store : recent.save;
-        const action = { label: t("bookPage.open.retry"), onSelect: () => void retry(book) };
-        return { text: work.text, action };
+        const work = works.get(book.id);
+        if (work?.state !== "failed") return null;
+        if (!work.retryable) return { text: work.text };
+        const retry = () => void (work.of === "store" ? store(book) : recent.save(book));
+        return { text: work.text, action: { label: t("bookPage.open.retry"), onSelect: retry } };
     }
 
     /** どの行のものか。一覧にまだ無い見本は、見本の欄に出す。 */
@@ -131,12 +139,12 @@ export function OpenScreen({
 
     function failureLine(book?: RecentBook): RowFailure | null {
         if (!failure) return null;
-        const { source, opening: name, view, code } = failure;
+        const { source, opening: name, view, link, code } = failure;
         const { text, recovery } = openFailure(code, source.kind);
         const actions = {
             retry: {
                 label: t("bookPage.open.retry"),
-                onSelect: () => open(source, { opening: name, view }),
+                onSelect: () => open(source, { opening: name, view, link }),
             },
             chooseOther: {
                 label: t("bookPage.open.chooseOther"),
@@ -156,10 +164,7 @@ export function OpenScreen({
 
     /** 許可を待つ定跡を先頭に出し、開いたときの局面を添える。 */
     const listed = books
-        ?.map((book) => {
-            const view = waitingView(book);
-            return view ? { ...book, last: { line: view.line, ply: view.ply } } : book;
-        })
+        ?.map((book) => ({ ...book, last: lastIn(book) }))
         .sort((a, b) => Number(b.id === asking?.id) - Number(a.id === asking?.id));
     const fileFailure = failure?.source.kind === "file" ? failureLine() : null;
     // URL の定跡がすぐに開くとき、一覧を一瞬だけ見せない。
@@ -221,15 +226,8 @@ export function OpenScreen({
                                 books={listed}
                                 handed={handed}
                                 row={(book) => ({
-                                    waiting: isAt(opening?.source, book)
-                                        ? opening
-                                        : work?.id === book.id && work.state === "running"
-                                          ? work
-                                          : null,
-                                    saved:
-                                        work?.id === book.id && work.state === "done"
-                                            ? work.text
-                                            : null,
+                                    opening: isAt(opening?.source, book) ? opening : null,
+                                    work: works.get(book.id) ?? null,
                                     failure:
                                         (isAt(failure?.source, book) ? failureLine(book) : null) ??
                                         workFailure(book),

@@ -7,7 +7,11 @@ interface RowMenuProps {
     /** どの定跡の操作か。読み上げに使う。 */
     name: string;
     /** `trigger` は、開いた画面を閉じたときにフォーカスを戻すボタン。 */
-    items: { label: string; onSelect: (trigger: HTMLButtonElement | null) => void }[];
+    items: {
+        label: string;
+        disabled?: boolean;
+        onSelect: (trigger: HTMLButtonElement | null) => void;
+    }[];
 }
 
 export function RowMenu({ name, items }: RowMenuProps) {
@@ -29,7 +33,8 @@ export function RowMenu({ name, items }: RowMenuProps) {
                         <li key={item.label}>
                             <button
                                 type="button"
-                                className="flex min-h-10 w-full items-center rounded-md px-3 text-left text-sm text-wafuu-sumi transition-colors hover:bg-muted/50 focus-visible:focus-ring"
+                                disabled={item.disabled}
+                                className="flex min-h-10 w-full items-center rounded-md px-3 text-left text-sm text-wafuu-sumi transition-colors hover:bg-muted/50 focus-visible:focus-ring disabled:pointer-events-none disabled:opacity-50"
                                 onClick={() => {
                                     setOpen(false);
                                     item.onSelect(trigger.current);

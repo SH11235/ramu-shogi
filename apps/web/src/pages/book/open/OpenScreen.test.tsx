@@ -1,7 +1,8 @@
-import type { BookClient, BookErrorCode, RecentBook } from "@shogi/book-client";
+import type { BookClient, BookErrorCode, BookProgress, RecentBook } from "@shogi/book-client";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenFailure } from "../BookPage";
+import { deferred } from "../book-test-support";
 import { sampleLine } from "../sample";
 import { startView } from "../view";
 
@@ -29,7 +30,7 @@ const mine: RecentBook = {
 
 function createClient(...books: RecentBook[]) {
     let rows = books;
-    const store = vi.fn(async () => {
+    const store = vi.fn(async (_onProgress: (progress: BookProgress) => void) => {
         rows = rows.map((row) => ({ ...row, stored: true }));
     });
     const close = vi.fn();
@@ -63,6 +64,7 @@ function createClient(...books: RecentBook[]) {
 
 async function show(client: object, props: Partial<Parameters<typeof OpenScreen>[0]> = {}) {
     const onOpen = vi.fn();
+    vi.stubGlobal("showSaveFilePicker", undefined);
     render(
         <OpenScreen
             client={client as BookClient}
@@ -155,14 +157,89 @@ describe("前に開いた定跡", () => {
         await screen.findByText("ブラウザに 4.0 GB");
     });
 
+    it("やり直しても残せない失敗には、理由だけを出す", async () => {
+        const client = createClient(mine);
+        client.store.mockRejectedValueOnce(
+            Object.assign(new Error(), { name: "BookError", code: "replaced" }),
+        );
+        await show(client);
+        await menu("ブラウザに残す");
+        const alert = await screen.findByRole("alert");
+        expect(alert.textContent).toBe("定跡ファイルが替わったので、ブラウザに残せない");
+    });
+
+    it("残している間に別の画面へ移っても続け、戻ると行に進みと結果を出す", async () => {
+        const client = createClient(mine);
+        const { promise, reject } = deferred<undefined>();
+        client.store.mockImplementationOnce(async (onProgress) => {
+            onProgress({ done: 1, total: 4 });
+            return promise;
+        });
+        await show(client);
+        await menu("ブラウザに残す");
+        await screen.findByText("ブラウザに残している 25%");
+        cleanup();
+        await show(client);
+        screen.getByText("ブラウザに残している 25%");
+        expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("25");
+        cleanup();
+        reject(new Error("disk"));
+        await show(client);
+        expect((await screen.findByRole("alert")).textContent).toContain("ブラウザに残せなかった");
+    });
+
+    it("足した手の数を出す", async () => {
+        await show(createClient({ ...mine, addedMoves: 3 }));
+        const row = screen.getByRole("button", { name: /^my-book.ybb.*局面/ });
+        expect(row.textContent).toContain("足した手 3");
+    });
+
+    it("ファイルに保存している間は、その定跡を消せず、ページを閉じる前に尋ねる", async () => {
+        const { promise, resolve } = deferred<WritableStream>();
+        await show(
+            createClient({ ...mine, stored: true }, { ...mine, id: "b2", name: "other.db" }),
+        );
+        vi.stubGlobal("showSaveFilePicker", async () => ({ createWritable: () => promise }));
+        const asksBeforeUnload = () =>
+            !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+        await menu("ファイルに保存");
+        await screen.findByRole("progressbar");
+        expect(asksBeforeUnload()).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: "my-book.ybb の操作" }));
+        const items = await screen.findByRole("dialog");
+        for (const name of ["ファイルに保存", "ブラウザから消す", "一覧から消す"]) {
+            expect(within(items).getByRole("button", { name })).toHaveProperty("disabled", true);
+        }
+        fireEvent.keyDown(items, { key: "Escape" });
+        fireEvent.click(screen.getByRole("button", { name: "other.db の操作" }));
+        expect(await screen.findByRole("button", { name: "一覧から消す" })).toHaveProperty(
+            "disabled",
+            false,
+        );
+        resolve(new WritableStream());
+        await screen.findByText("保存した");
+        expect(asksBeforeUnload()).toBe(false);
+    });
+
+    it("端末から消えていれば、保存先を尋ねずに断る", async () => {
+        const client = createClient({ ...mine, stored: true });
+        client.storedFile.mockRejectedValue(new Error("gone"));
+        await show(client);
+        const picker = vi.fn();
+        vi.stubGlobal("showSaveFilePicker", picker);
+        await menu("ファイルに保存");
+        expect((await screen.findByRole("alert")).textContent).toContain("保存できなかった");
+        expect(picker).not.toHaveBeenCalled();
+    });
+
     it("ブラウザに残した定跡を、ファイルに保存できる", async () => {
         const chunks: Uint8Array[] = [];
         const picker = vi.fn(async (_options: object) => ({
             createWritable: async () =>
                 new WritableStream<Uint8Array>({ write: (chunk) => void chunks.push(chunk) }),
         }));
-        vi.stubGlobal("showSaveFilePicker", picker);
         await show(createClient({ ...mine, stored: true }));
+        vi.stubGlobal("showSaveFilePicker", picker);
         await menu("ファイルに保存");
         await screen.findByText("保存した");
         expect(picker).toHaveBeenCalledWith({ suggestedName: "my-book.ybb" });

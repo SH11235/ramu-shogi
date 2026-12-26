@@ -3,7 +3,7 @@ import { t } from "@shogi/i18n";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { confirmDialog } from "../../../components/AppDialogs";
-import { createTestBook, HIRATE } from "../book-test-support";
+import { createTestBook, deferred, HIRATE } from "../book-test-support";
 import { bookLayout } from "../layout";
 import { walkLine } from "../positions";
 import { startView } from "../view";
@@ -31,7 +31,7 @@ interface Cutting extends CutOptions {
 
 const settle = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
-async function setup() {
+async function setup({ known = null }: { known?: boolean | null } = {}) {
     const { book, setState } = createTestBook({});
     setState({ positions: 1000 });
     const cuts: Cutting[] = [];
@@ -58,27 +58,30 @@ async function setup() {
         recent: vi.fn(async () => [{ id: "mine" }]),
         forget: vi.fn(async (_id: string) => undefined),
     };
-    const at = (ply: number) => (
-        <BookViewerContext
-            value={
-                {
-                    client,
-                    book,
-                    state: book.getState(),
-                    view: startView(line, ply),
-                    layout: bookLayout(1280, 800),
-                    line: points,
-                    current: points[ply],
-                    actions,
-                } as unknown as BookViewer
-            }
-        >
-            <CutPanel />
-        </BookViewerContext>
-    );
+    const at = (ply: number, isKnown = known) => {
+        const current = { ...points[ply], known: isKnown };
+        return (
+            <BookViewerContext
+                value={
+                    {
+                        client,
+                        book,
+                        state: book.getState(),
+                        view: startView(line, ply),
+                        layout: bookLayout(1280, 800),
+                        line: points.map((point, i) => (i === ply ? current : point)),
+                        current,
+                        actions,
+                    } as unknown as BookViewer
+                }
+            >
+                <CutPanel />
+            </BookViewerContext>
+        );
+    };
     const { rerender, unmount } = render(at(1));
     await settle(300);
-    const goTo = (ply: number) => rerender(at(ply));
+    const goTo = (ply: number, isKnown?: boolean) => rerender(at(ply, isKnown));
     return { cuts, client, opened, actions, unmount, goTo };
 }
 
@@ -140,13 +143,32 @@ it("大きすぎれば理由を出し、選んだ条件は残す", async () => {
     expect(screen.queryByRole("alert")).toBeNull();
 });
 
-it("定跡に無い局面からは切り出せない", async () => {
-    const { cuts } = await setup();
-    await finish(cuts[0], 0);
+const expectUnknownPosition = () => {
     expect(screen.getByRole("alert").textContent).toBe(t("bookPage.similar.unknownPosition"));
     for (const name of [OPEN, SAVE]) {
         expect(screen.getByRole("button", { name })).toHaveProperty("disabled", true);
     }
+};
+
+it("定跡に無い局面からは切り出しを始めない", async () => {
+    const { cuts } = await setup({ known: false });
+    expectUnknownPosition();
+    expect(cuts).toHaveLength(0);
+});
+
+it("始めた後で定跡に無い局面と分かったら、切り出しを止める", async () => {
+    const { cuts, goTo } = await setup();
+    goTo(1, false);
+    await settle(300);
+    expect(cuts[0].signal?.aborted).toBe(true);
+    expect(cuts).toHaveLength(1);
+    expectUnknownPosition();
+});
+
+it("切り出してみて起点が無かったときも、開かせない", async () => {
+    const { cuts } = await setup();
+    await finish(cuts[0], 0);
+    expectUnknownPosition();
 });
 
 it("元の半分を超えるときは確かめ、やめたら保存先を尋ねない", async () => {
@@ -177,17 +199,92 @@ it("数えている間に押すと、できしだい、押したときの局面�
     expect(actions.openBook).toHaveBeenCalledWith({ kind: "recent", id: "cut" }, openedAt(1));
 });
 
-it("保存先は押した直後に尋ね、大きさの確かめでやめたら空のファイルを残さない", async () => {
+it("数えている間に保存を押したら、数え終わって大きさを確かめてから保存先を尋ねる", async () => {
     const { cuts } = await setup();
     const { handle, picker } = stubPicker(0);
-    vi.mocked(confirmDialog).mockResolvedValue(false);
+    vi.mocked(confirmDialog).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     await press(SAVE);
-    expect(picker).toHaveBeenCalled();
+    expect(picker).not.toHaveBeenCalled();
     await finish(cuts[0], 620);
     await settle();
-    expect(handle.createWritable).not.toHaveBeenCalled();
-    expect(handle.remove).toHaveBeenCalled();
-    screen.getByRole("button", { name: SAVE });
+    expect(confirmDialog).toHaveBeenCalledTimes(1);
+    expect(picker).not.toHaveBeenCalled();
+    await press(SAVE);
+    await settle();
+    expect(picker).toHaveBeenCalledTimes(1);
+    expect(handle.createWritable).toHaveBeenCalledTimes(1);
+});
+
+it("待つ間に保存先を尋ねられなくなったら、もう一度押してもらう", async () => {
+    const { cuts, actions, unmount } = await setup();
+    const { picker } = stubPicker(0);
+    vi.stubGlobal("navigator", { userActivation: { isActive: false } });
+    await press(SAVE);
+    await finish(cuts[0], 5);
+    await settle();
+    expect(picker).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe(t("bookPage.cut.made"));
+
+    await press("20");
+    await settle(300);
+    await press(SAVE);
+    unmount();
+    await finish(cuts[1], 5);
+    await settle();
+    const [{ message, action }] = actions.notify.mock.calls[0];
+    expect(message).toBe(t("bookPage.cut.made"));
+    expect(action.label).toBe(SAVE);
+    vi.stubGlobal("navigator", { userActivation: { isActive: true } });
+    action.onSelect();
+    await settle();
+    expect(picker).toHaveBeenCalledTimes(1);
+    expect(actions.notify.mock.calls[1][0].message).toBe("切り出し.ybb を保存した");
+});
+
+it("保存先を選んだ後は、書き終えるまでやめさせない", async () => {
+    const { cuts } = await setup();
+    const { handle } = stubPicker(0);
+    const opening = deferred<WritableStream>();
+    handle.createWritable.mockReturnValue(opening.promise);
+    await finish(cuts[0], 5);
+    await press(SAVE);
+    expect(screen.queryByRole("button", { name: t("bookPage.cut.cancel") })).toBeNull();
+    expect(screen.getByRole("button", { name: SAVE })).toHaveProperty("disabled", true);
+    const leaving = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(true);
+    await act(async () => opening.resolve(new WritableStream()));
+    await settle();
+    expect(screen.getByRole("status").textContent).toBe("切り出し.ybb を保存した");
+});
+
+it("保存した定跡を読む間にやめたら、開かない", async () => {
+    const { cuts, actions } = await setup();
+    const { handle } = stubPicker(3);
+    await finish(cuts[0], 5);
+    await press(SAVE);
+    await settle();
+    const reading = deferred<{ size: number }>();
+    handle.getFile = () => reading.promise;
+    await press(t("bookPage.export.open"));
+    await press(t("bookPage.cut.cancel"));
+    await act(async () => reading.resolve({ size: 3 }));
+    await settle();
+    expect(actions.openBook).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("ブラウザに残し終える間にやめたら、開かない", async () => {
+    const { cuts, opened, actions } = await setup();
+    const storing = deferred<undefined>();
+    opened.store.mockReturnValue(storing.promise);
+    await finish(cuts[0], 5);
+    await press(OPEN);
+    await press(t("bookPage.cut.cancel"));
+    await act(async () => storing.resolve(undefined));
+    await settle();
+    expect(actions.openBook).not.toHaveBeenCalled();
 });
 
 it("待つのをやめても数え続け、もう一度押したときに使う", async () => {
@@ -260,14 +357,25 @@ it("ダウンロードで渡したら、保存したとは言わない", async (
     expect(screen.getByRole("status").textContent).toBe(t("bookPage.export.downloadStarted"));
 });
 
-it("失敗したら理由を出し、選んだ保存先に空のファイルを残さず、押すとやり直す", async () => {
+it("書けなければ理由を出し、選んだ保存先に空のファイルを残さない", async () => {
     const { cuts } = await setup();
     const { handle } = stubPicker(0);
+    handle.createWritable.mockRejectedValue(new DOMException("", "QuotaExceededError"));
+    await finish(cuts[0], 5);
+    await press(SAVE);
+    await settle();
+    expect(screen.getByRole("alert").textContent).toContain(t("bookPage.export.failure.full"));
+    expect(handle.remove).toHaveBeenCalled();
+});
+
+it("切り出せなければ保存先を尋ねずに理由を出し、押すとやり直す", async () => {
+    const { cuts } = await setup();
+    const { picker } = stubPicker(0);
     await press(SAVE);
     await act(async () => cuts[0].reject("crashed"));
     await settle();
     expect(screen.getByRole("alert").textContent).toBe(t("bookPage.cut.failed"));
-    expect(handle.remove).toHaveBeenCalled();
+    expect(picker).not.toHaveBeenCalled();
     await press(OPEN);
     await settle();
     expect(cuts).toHaveLength(2);

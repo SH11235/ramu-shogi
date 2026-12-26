@@ -19,7 +19,7 @@ export function Waiting({ progress }: { progress: BookProgress | null }) {
 
 interface FailureLineProps {
     text: string;
-    action: { label: string; onSelect: () => void };
+    action?: { label: string; onSelect: () => void };
 }
 
 export function FailureLine({ text, action }: FailureLineProps) {
@@ -29,9 +29,11 @@ export function FailureLine({ text, action }: FailureLineProps) {
             className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-destructive"
         >
             {text}
-            <Button variant="outline" size="sm" className="min-h-10" onClick={action.onSelect}>
-                {action.label}
-            </Button>
+            {action && (
+                <Button variant="outline" size="sm" className="min-h-10" onClick={action.onSelect}>
+                    {action.label}
+                </Button>
+            )}
         </p>
     );
 }

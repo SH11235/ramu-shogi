@@ -31,6 +31,17 @@ const EMPTY_STATE: BookState = {
     failure: null,
 };
 
+/** 外から終わらせる Promise。 */
+export function deferred<T = void>() {
+    let resolve: (value: T) => void = () => undefined;
+    let reject: (reason: unknown) => void = () => undefined;
+    const promise = new Promise<T>((onResolve, onReject) => {
+        resolve = onResolve;
+        reject = onReject;
+    });
+    return { promise, resolve, reject };
+}
+
 /** どの手も使われ、ファイルには保存していないまとまり。 */
 export const testGroup = (
     part: Partial<AddedGroup> & Pick<AddedGroup, "id" | "steps">,

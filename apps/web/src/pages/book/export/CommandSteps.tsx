@@ -131,7 +131,11 @@ export function SavedNote({ added: { result, confirm } }: { added: AddedFile }) 
                 </>
             )}
             {result && result !== "saved" && result !== "downloaded" && (
-                <span className="text-destructive">{saveFailureText(result)}</span>
+                <span className="text-destructive">
+                    {result === "sameName"
+                        ? t("bookPage.export.command.sameName")
+                        : saveFailureText(result)}
+                </span>
             )}
         </span>
     );

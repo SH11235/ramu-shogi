@@ -8,6 +8,8 @@ interface ExportFrameProps {
     /** 図に出す、新しい定跡の局面数。 */
     result: number | null;
     moves: number;
+    /** 値の無い手を 0 として計算することを知らせる。 */
+    warnsUnscored?: boolean;
     /** 新しい定跡に入るもの。図のすぐ下に出す。 */
     added?: ReactNode;
     footer?: ReactNode;
@@ -15,11 +17,25 @@ interface ExportFrameProps {
 }
 
 /** どの段でも同じ所に図を出す枠。 */
-export function ExportFrame({ result, moves, added, footer, children }: ExportFrameProps) {
+export function ExportFrame({
+    result,
+    moves,
+    warnsUnscored = false,
+    added,
+    footer,
+    children,
+}: ExportFrameProps) {
     const { state, layout, actions } = useBookViewer();
     // 盤の下に置く欄は低いので、図と操作を横に並べ、選ぶ所を送らずに見せる。
     const beside = layout.kind === "tall";
-    const figure = <ExportFigure original={state.positions} result={result} moves={moves} />;
+    const figure = (
+        <ExportFigure
+            original={state.positions}
+            result={result}
+            moves={moves}
+            unscored={warnsUnscored && state.unscored === true}
+        />
+    );
     return (
         <Panel
             title={t("bookPage.export.title")}

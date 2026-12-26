@@ -22,9 +22,9 @@ describe("chooseDestination", () => {
         const { handle, written } = stubPicker();
         const destination = await chooseDestination("a.ybb");
         const percents: number[] = [];
-        await destination?.write(new File(["12345678"], "a.ybb"), {
-            onProgress: (percent) => percents.push(percent),
-        });
+        await destination?.write(new File(["12345678"], "a.ybb"), (percent) =>
+            percents.push(percent),
+        );
         expect(destination?.handle).toBe(handle);
         expect(written.reduce((sum, { length }) => sum + length, 0)).toBe(8);
         expect(percents.at(-1)).toBe(100);

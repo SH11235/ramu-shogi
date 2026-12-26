@@ -9,20 +9,15 @@ type SaveWindow = Window & {
     showSaveFilePicker?: (options: { suggestedName: string }) => Promise<SavableHandle>;
 };
 
-interface WriteOptions {
-    signal?: AbortSignal;
-    onProgress?: (percent: number) => void;
-}
-
 export interface Destination {
     /** 保存先。ブラウザのダウンロードで渡すときは、場所も保存できたかも分からないので null。 */
     handle: FileSystemFileHandle | null;
-    write(file: File, options?: WriteOptions): Promise<void>;
+    write(file: File, onProgress?: (percent: number) => void): Promise<void>;
     /** 書かずに終わる。選んだときにできた空のファイルを残さない。 */
     discard(): Promise<void>;
 }
 
-async function writeTo(handle: SavableHandle, file: File, { signal, onProgress }: WriteOptions) {
+async function writeTo(handle: SavableHandle, file: File, onProgress?: (percent: number) => void) {
     let written = 0;
     let shown = 0;
     const counter = new TransformStream<Uint8Array, Uint8Array>({
@@ -35,12 +30,16 @@ async function writeTo(handle: SavableHandle, file: File, { signal, onProgress }
         },
     });
     const output = await handle.createWritable();
-    await file.stream().pipeThrough(counter).pipeTo(output, { signal });
+    await file.stream().pipeThrough(counter).pipeTo(output);
 }
+
+/** いま保存先を尋ねられるか。選ぶ画面は、押した直後にしか出せない。 */
+export const canChooseDestination = () =>
+    !(window as SaveWindow).showSaveFilePicker || navigator.userActivation?.isActive !== false;
 
 /**
  * 保存先を決める。やめたら null。
- * 選ぶ画面は押した直後にしか出せないので、中身を作る前に呼ぶ。
+ * 前からあったファイルを選ぶと空になるので、書くものが決まってから呼び、選んだ後は書き切る。
  */
 export async function chooseDestination(name: string): Promise<Destination | null> {
     const { showSaveFilePicker } = window as SaveWindow;
@@ -58,11 +57,20 @@ export async function chooseDestination(name: string): Promise<Destination | nul
         if (error instanceof DOMException && error.name === "AbortError") return null;
         throw error;
     }
+    // ページを閉じると、選んだファイルが空のまま残る。
+    const writing = new AbortController();
+    window.addEventListener("beforeunload", (event) => event.preventDefault(), {
+        signal: writing.signal,
+    });
     return {
         handle,
-        write: (file, options = {}) => writeTo(handle, file, options),
+        async write(file, onProgress) {
+            await writeTo(handle, file, onProgress);
+            writing.abort();
+        },
         async discard() {
-            // 選ぶ画面は、前からあったファイルも空にしてから渡す。中身があれば、その後に書かれたもの。
+            writing.abort();
+            // 中身があれば、選んだ後に書かれたもの。
             const empty = await handle.getFile().then(
                 ({ size }) => size === 0,
                 () => false,

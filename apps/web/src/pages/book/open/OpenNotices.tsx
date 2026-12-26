@@ -1,30 +1,35 @@
 import { formatFileSize } from "@shogi/app-core";
-import { type BookProgress, isBookError } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
 import { BookNotice } from "@shogi/ui/components/book/BookNotice";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
+import { saveFailureOf, saveFailureText } from "../export/saveFailure";
+import { chooseDestination, type Destination } from "../export/saveFile";
 import { useBookViewer } from "../viewer/context";
 import type { AfterOpen } from "./afterOpen";
+import { bookWorksOf, workText } from "./bookWorks";
 
 /** 知らせたもの。ブラウザの戻る・進むで同じ定跡へ戻ったときに、もう一度出さない。 */
 const told = new WeakSet<AfterOpen>();
 
 /**
  * 定跡を開いた後の、押すか × で閉じるまで残る知らせ。元の定跡に残った手、前の足した手の引き継ぎ、
- * ブラウザに残すかを 1 つずつ出す。`hidden` は、ほかの知らせか欄を出している間。
+ * 残せなかった切り出しの保存、ブラウザに残すかを 1 つずつ出す。`hidden` は、ほかの知らせか欄を出している間。
  */
 export function OpenNotices({ hidden }: { hidden: boolean }) {
-    const { book, after, view, failure, actions } = useBookViewer();
-    const { different, inherit, left, offersStore, given } = after;
+    const { client, book, after, view, failure, actions } = useBookViewer();
+    const { different, inherit, left, unstored, offersStore, given } = after;
     const [showsLeft, setShowsLeft] = useState(left !== null && !told.has(after));
     const [asksInherit, setAsksInherit] = useState(inherit !== null && !told.has(after));
+    const [asksSave, setAsksSave] = useState(unstored !== null && !told.has(after));
     const [asksStore, setAsksStore] = useState(offersStore && !told.has(after));
     const [seen] = useState(view);
     // 見始めたら、残すかの問いは欄に重ねておかない。同じ操作は、前に開いた定跡の行にもある。
     const moved = view.line !== seen.line || view.ply !== seen.ply;
     if (asksStore && (moved || failure !== null)) setAsksStore(false);
-    /** 写している割合。閉じても写すのは続ける。 */
-    const [storing, setStoring] = useState<number | null>(null);
+    const works = bookWorksOf(client);
+    const work = useSyncExternalStore(works.subscribe, works.get).get(book.id);
+    /** 閉じても、写すのは続ける。 */
+    const [hidesStoring, setHidesStoring] = useState(false);
 
     const tell = useEffectEvent(() => {
         // 引き継ぎを尋ねるときは、その知らせの中に書く。
@@ -38,10 +43,12 @@ export function OpenNotices({ hidden }: { hidden: boolean }) {
         tell();
     }, [after]);
 
-    const tellFailure = (message: string, retry: () => Promise<void>) =>
+    const tellFailure = (message: string, retry?: () => Promise<void>) =>
         actions.notify({
             message,
-            action: { label: t("bookPage.open.retry"), onSelect: () => void retry() },
+            ...(retry && {
+                action: { label: t("bookPage.open.retry"), onSelect: () => void retry() },
+            }),
             persistent: true,
         });
 
@@ -54,21 +61,28 @@ export function OpenNotices({ hidden }: { hidden: boolean }) {
     }
 
     async function store() {
-        setStoring(0);
-        const onProgress = ({ done, total }: BookProgress) =>
-            setStoring((shown) =>
-                shown === null || total === 0 ? shown : Math.floor((100 * done) / total),
-            );
+        setHidesStoring(false);
+        const failed = await works.store(book);
+        if (failed) tellFailure(failed.text, failed.retryable ? store : undefined);
+    }
+
+    async function save(file: File): Promise<void> {
+        let destination: Destination | null = null;
         try {
-            await book.store(onProgress);
+            destination = await chooseDestination(file.name);
+            if (!destination) return setAsksSave(true);
+            await destination.write(file);
         } catch (error) {
-            const full = isBookError(error) && error.code === "tooLittleStorage";
-            tellFailure(
-                t(full ? "bookPage.open.failure.storage" : "bookPage.open.storeFailed"),
-                store,
-            );
+            await destination?.discard();
+            const reason = saveFailureText(await saveFailureOf(error, file), file.size);
+            return tellFailure(reason, () => save(file));
         }
-        setStoring(null);
+        const { handle } = destination;
+        actions.notify({
+            message: handle
+                ? t("bookPage.export.savedAs", { name: handle.name })
+                : t("bookPage.export.downloadStarted"),
+        });
     }
 
     if (hidden) return null;
@@ -90,13 +104,27 @@ export function OpenNotices({ hidden }: { hidden: boolean }) {
         return (
             <BookNotice
                 key="inherit"
-                message={t("bookPage.open.differentFile")}
+                message={different ? t("bookPage.open.differentFile") : ""}
                 action={{
                     label: t("bookPage.open.inherit", { n: inherit.moves }),
                     onSelect: () => void bringOver(inherit.from),
                 }}
                 persistent
                 onDismiss={() => setAsksInherit(false)}
+            />
+        );
+    }
+    if (unstored && asksSave) {
+        return (
+            <BookNotice
+                key="save"
+                message={t("bookPage.open.storeFailed")}
+                action={{
+                    label: t("bookPage.open.saveFile"),
+                    onSelect: () => void save(unstored),
+                }}
+                persistent
+                onDismiss={() => setAsksSave(false)}
             />
         );
     }
@@ -114,13 +142,13 @@ export function OpenNotices({ hidden }: { hidden: boolean }) {
             />
         );
     }
-    if (storing === null) return null;
+    if (work?.of !== "store" || work.state !== "running" || hidesStoring) return null;
     return (
         <BookNotice
             key="storing"
-            message={t("bookPage.open.storing", { n: storing })}
+            message={workText(work)}
             persistent
-            onDismiss={() => setStoring(null)}
+            onDismiss={() => setHidesStoring(true)}
         />
     );
 }

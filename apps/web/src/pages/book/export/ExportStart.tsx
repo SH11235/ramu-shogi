@@ -127,6 +127,7 @@ export function ExportStart({ failure, onStart }: ExportStartProps) {
         <ExportFrame
             result={result}
             moves={moves}
+            warnsUnscored
             added={!last && <AddedMoves />}
             footer={footers[choice.selected]}
         >

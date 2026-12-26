@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { confirmDialog } from "../../../components/AppDialogs";
 import { cutName } from "../export/command";
 import { saveFailureOf, saveFailureText } from "../export/saveFailure";
-import { chooseDestination, type Destination } from "../export/saveFile";
+import { canChooseDestination, chooseDestination, type Destination } from "../export/saveFile";
 import { isOutdated } from "../outdated";
 import type { BookView } from "../view";
 import { useBookViewer, type ViewerPosition } from "../viewer/context";
@@ -36,6 +36,8 @@ interface Cut {
     result: CutResult | null;
     /** 元に近い大きさになってもよいと確かめた。 */
     agreed: boolean;
+    /** できたが、保存先はもう一度押さないと選べない。 */
+    ready: boolean;
     /** 保存した場所。 */
     handle: FileSystemFileHandle | null;
     /** ブラウザのダウンロードで渡した。保存できたかは分からない。 */
@@ -48,6 +50,7 @@ const nothing = (key: string): Cut => ({
     found: 0,
     result: null,
     agreed: false,
+    ready: false,
     handle: null,
     downloaded: false,
     problem: null,
@@ -64,6 +67,11 @@ async function cutProblem(error: unknown): Promise<CutProblem> {
     return { text: t("bookPage.cut.failed") };
 }
 
+const unknownPosition = (): CutProblem => ({
+    text: t("bookPage.similar.unknownPosition"),
+    next: "narrow",
+});
+
 const stopped = (signal: AbortSignal) =>
     new Promise<null>((resolve) => {
         signal.addEventListener("abort", () => resolve(null), { once: true });
@@ -75,12 +83,15 @@ const stopped = (signal: AbortSignal) =>
  */
 export function useCut(now: CutTarget) {
     const { client, book, state, actions } = useBookViewer();
-    const [running, setRunning] = useState<{ target: CutTarget; stop(): void } | null>(null);
+    /** 保存先を選び始めたら、書き終えるまで止められない。 */
+    const [running, setRunning] = useState<{ target: CutTarget; stop?: () => void } | null>(null);
     const [settled, setSettled] = useState(() => nothing(now.key));
     const [last, setLast] = useState<CutResult | null>(null);
     const target = running?.target ?? now;
     const { key, request, view } = target;
-    const cut = settled.key === key ? settled : nothing(key);
+    const isUnknown = target.at.known === false;
+    const kept = settled.key === key ? settled : nothing(key);
+    const cut = isUnknown ? { ...kept, problem: unknownPosition() } : kept;
     // 先後は手数で分かるので、印は名前に入れない。
     const name = cutName(book, view.ply, target.move.replace(/^[☗☖]/u, ""));
 
@@ -125,7 +136,7 @@ export function useCut(now: CutTarget) {
             patch({ result });
             setLast(result);
             if (positions > 0) return result;
-            fail({ text: t("bookPage.similar.unknownPosition"), next: "narrow" });
+            fail(unknownPosition());
         } catch (error) {
             if (signal.aborted) return null;
             making.current = undefined;
@@ -145,14 +156,14 @@ export function useCut(now: CutTarget) {
     }
 
     const begin = useEffectEvent(() => {
-        if (!cut.result) start(DELAY);
+        if (!cut.result && !isUnknown) start(DELAY);
     });
     useEffect(() => {
         begin();
         return () => {
             if (!pressed.current) making.current?.stop();
         };
-    }, [key]);
+    }, [key, isUnknown]);
 
     /** 切り出した定跡。元に近い大きさなら確かめ、やめたら null。 */
     async function agreedCut(signal: AbortSignal, actionLabel: string): Promise<CutResult | null> {
@@ -176,7 +187,7 @@ export function useCut(now: CutTarget) {
         const controller = new AbortController();
         pressed.current = true;
         setRunning({ target, stop: () => controller.abort() });
-        patch({ problem: null });
+        patch({ problem: null, ready: false });
         try {
             await work(controller.signal);
         } catch (error) {
@@ -186,40 +197,48 @@ export function useCut(now: CutTarget) {
         setRunning(null);
     }
 
+    async function write(file: File) {
+        let destination: Destination | null = null;
+        try {
+            destination = await chooseDestination(file.name);
+            if (!destination) return;
+            await destination.write(file);
+        } catch (error) {
+            await destination?.discard();
+            return fail({ text: saveFailureText(await saveFailureOf(error, file), file.size) });
+        }
+        const { handle } = destination;
+        patch({ handle, downloaded: handle === null });
+        if (shown.current === key) return;
+        actions.notify({
+            message: handle
+                ? t("bookPage.export.savedAs", { name: handle.name })
+                : t("bookPage.export.downloadStarted"),
+        });
+    }
+
     const save = (label: string) =>
         run(async (signal) => {
-            // 保存先を選ぶ画面は押した直後にしか出せないので、できていなければ先に選んでもらう。
-            const ready = cut.result && (await agreedCut(signal, label));
-            if (cut.result && !ready) return;
-            let destination: Destination | null = null;
-            let file: File | null = null;
-            try {
-                destination = await chooseDestination(name);
-                if (!destination) return;
-                file = (ready ?? (await agreedCut(signal, label)))?.file ?? null;
-                if (!file) return await destination.discard();
-                await destination.write(file, { signal });
-            } catch (error) {
-                await destination?.discard();
-                if (signal.aborted) return;
-                return fail({
-                    text: saveFailureText(await saveFailureOf(error, file), file?.size),
+            const file = (await agreedCut(signal, label))?.file;
+            if (!file) return;
+            if (shown.current !== key) {
+                // 欄を閉じた後に、保存先を選ぶ画面をいきなり出さない。
+                return actions.notify({
+                    message: t("bookPage.cut.made"),
+                    action: { label, onSelect: () => void write(file) },
+                    persistent: true,
                 });
             }
-            const { handle } = destination;
-            patch({ handle, downloaded: handle === null });
-            if (shown.current === key) return;
-            actions.notify({
-                message: handle
-                    ? t("bookPage.export.savedAs", { name: handle.name })
-                    : t("bookPage.export.downloadStarted"),
-            });
+            if (!canChooseDestination()) return patch({ ready: true });
+            setRunning({ target });
+            await write(file);
         });
 
     /** 保存していなければ、ブラウザに残してから開く。 */
     async function sourceOf(signal: AbortSignal, label: string): Promise<BookSource | null> {
         const { handle } = cut;
         const saved = await handle?.getFile().catch(() => null);
+        if (signal.aborted) return null;
         if (saved && handle) return { kind: "file", file: saved, handle };
         const result = await agreedCut(signal, label);
         if (!result) return null;
@@ -247,7 +266,7 @@ export function useCut(now: CutTarget) {
     const open = (label: string) =>
         run(async (signal) => {
             const source = await sourceOf(signal, label);
-            if (!source) return;
+            if (!source || signal.aborted) return;
             const show = () => {
                 actions.setPanel("moves");
                 void actions.openBook(source, { view: { ...view, panel: "moves" } });

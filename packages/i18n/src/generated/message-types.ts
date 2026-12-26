@@ -195,6 +195,7 @@ export interface MessageArgs {
     "bookPage.export.command.install": undefined;
     "bookPage.export.command.once": undefined;
     "bookPage.export.command.run": undefined;
+    "bookPage.export.command.sameName": undefined;
     "bookPage.export.command.save": undefined;
     "bookPage.export.command.saveAdded": undefined;
     "bookPage.export.command.source": undefined;
@@ -262,6 +263,8 @@ export interface MessageArgs {
     "bookPage.export.time.minutes": { "n": string | number };
     "bookPage.export.time.seconds": { "n": string | number };
     "bookPage.export.title": undefined;
+    "bookPage.export.unscored": { "n": number };
+    "bookPage.export.unscoredNote": undefined;
     "bookPage.give.chooseFile": undefined;
     "bookPage.give.cut": { "n": string | number };
     "bookPage.give.dropHere": undefined;
@@ -410,6 +413,7 @@ export interface MessageArgs {
     "bookPage.open.retry": undefined;
     "bookPage.open.sample": undefined;
     "bookPage.open.saveFile": undefined;
+    "bookPage.open.saving": { "n": string | number };
     "bookPage.open.store": undefined;
     "bookPage.open.storeFailed": undefined;
     "bookPage.open.storeNow": { "size": string | number };

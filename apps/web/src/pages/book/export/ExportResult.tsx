@@ -24,9 +24,6 @@ function ResultFooter({ done, exporting }: ExportResultProps) {
                     <ProgressLine percent={done.saving} label={t("bookPage.export.stage.save")} />
                 </span>
                 <span className="font-mono">{done.saving}%</span>
-                <Button variant="outline" onClick={exporting.cancelSave}>
-                    {t("bookPage.export.cancel")}
-                </Button>
             </div>
         );
     }
@@ -86,7 +83,7 @@ function ResultFooter({ done, exporting }: ExportResultProps) {
 }
 
 export function ExportResult({ done, exporting }: ExportResultProps) {
-    const { positions, changedValues, changedMoves, seconds } = done.result;
+    const { positions, changedValues, changedMoves, unscored, seconds } = done.result;
     const rows = [
         [t("bookPage.export.changedValues"), formatNumber(changedValues)],
         [t("bookPage.export.changedMoves"), formatNumber(changedMoves)],
@@ -109,6 +106,8 @@ export function ExportResult({ done, exporting }: ExportResultProps) {
                     </div>
                 ))}
             </dl>
+            {/* 影響する所だけを解いたときは、その中の数。0 でも、定跡に無いとは限らない。 */}
+            {unscored > 0 && <p>{t("bookPage.export.unscored", { n: unscored })}</p>}
         </ExportFrame>
     );
 }

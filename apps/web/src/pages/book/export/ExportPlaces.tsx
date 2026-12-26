@@ -49,21 +49,16 @@ function PlaceRow({ name, title, note, aside, selected, disabled, onSelect }: Pl
     );
 }
 
-/** できない理由。必要な量が届いていれば、一緒に出す。 */
-function Reason({
-    failure,
-    estimate,
-}: {
-    failure: ExportFailure;
-    estimate: ExportEstimate | null;
-}) {
+/** できない理由。必要な量が分かっていれば、一緒に出す。 */
+function Reason({ failure }: { failure: ExportFailure }) {
     const { text, needs } = failureView(failure);
+    const { needed } = failure;
     return (
         <span role="alert" className="text-destructive">
             {t(text)}
-            {needs && estimate && (
+            {needs && needed && (
                 <span className="ml-1 inline-block">
-                    {t("bookPage.export.failure.needs", { size: formatFileSize(estimate[needs]) })}
+                    {t("bookPage.export.failure.needs", { size: formatFileSize(needed[needs]) })}
                 </span>
             )}
         </span>
@@ -99,7 +94,7 @@ export function ExportPlaces({
             title: t("bookPage.export.place.browser"),
             disabled: !browserEnabled,
             note: failure ? (
-                <Reason failure={failure} estimate={estimate} />
+                <Reason failure={failure} />
             ) : (
                 // 見込みが届いても行の高さを変えない。
                 <span className="block min-h-4">{estimate && estimatedTime(estimate.seconds)}</span>

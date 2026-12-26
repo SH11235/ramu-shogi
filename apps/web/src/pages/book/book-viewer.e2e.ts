@@ -120,7 +120,7 @@ const importMoves = (page: Page, ...moves: StartMove[]) =>
 async function exportBook(page: Page) {
     await openMenuItem(page, "書き出す");
     await page.getByRole("button", { name: "新しい定跡を書き出す" }).click();
-    await expect(page.getByText("値が変わった局面")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText("1位の値が変わった局面")).toBeVisible({ timeout: 20_000 });
 }
 
 const panelTitle = (page: Page, name: string) => page.getByRole("heading", { name, exact: true });
@@ -797,7 +797,7 @@ test("保存していない新しい定跡があるときだけ、離れる前�
     await openMenuItem(page, "別の定跡を開く");
     await stay.click();
     await expect(question).toHaveCount(0);
-    await expect(page.getByText("値が変わった局面")).toBeVisible();
+    await expect(page.getByText("1位の値が変わった局面")).toBeVisible();
 
     while (new URL(page.url()).searchParams.has("view")) {
         const url = page.url();

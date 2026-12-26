@@ -23,10 +23,12 @@ interface ExportFigureProps {
     result: number | null;
     /** 合流する足した手の数。 */
     moves: number;
+    /** 値の無い手があるので、0 として計算することを添える。 */
+    unscored: boolean;
 }
 
 /** 元の定跡と足した手から、新しい定跡ができる図。 */
-export function ExportFigure({ original, result, moves }: ExportFigureProps) {
+export function ExportFigure({ original, result, moves, unscored }: ExportFigureProps) {
     return (
         <div className="flex flex-col gap-1">
             <div className="relative flex h-24 max-w-[30rem] items-start justify-between">
@@ -56,7 +58,10 @@ export function ExportFigure({ original, result, moves }: ExportFigureProps) {
                         : t("bookPage.export.addedNone")}
                 </span>
             </div>
-            <p className="text-xs text-wafuu-sumi-light">{t("bookPage.export.originalKept")}</p>
+            <p className="flex flex-wrap gap-x-4 text-xs text-wafuu-sumi-light">
+                <span>{t("bookPage.export.originalKept")}</span>
+                {unscored && <span>{t("bookPage.export.unscoredNote")}</span>}
+            </p>
         </div>
     );
 }

@@ -89,7 +89,7 @@ export function CutPanel() {
         }),
     );
     const request: CutRequest = { line: view.line, ply: view.ply, ...conditions };
-    const { target, result, found, last, handle, downloaded, problem, running, ...cut } = useCut({
+    const { target, result, found, last, problem, running, ...cut } = useCut({
         key: cutKey(request, state.additions.groups),
         request,
         view,
@@ -104,7 +104,7 @@ export function CutPanel() {
 
     const steps = [
         {
-            label: t(handle || downloaded ? "bookPage.export.open" : "bookPage.cut.open"),
+            label: t(cut.handle || cut.downloaded ? "bookPage.export.open" : "bookPage.cut.open"),
             action: cut.open,
             variant: "default",
         },
@@ -118,11 +118,11 @@ export function CutPanel() {
     // 数え始めたばかりなら、前の条件の大きさを残しておく。
     const size = result ?? (found === 0 ? last : null);
     const counting = result === null;
-    const status = handle
-        ? t("bookPage.export.savedAs", { name: handle.name })
-        : downloaded
+    const status = cut.handle
+        ? t("bookPage.export.savedAs", { name: cut.handle.name })
+        : cut.downloaded
           ? t("bookPage.export.downloadStarted")
-          : running && result
+          : cut.ready || (running && result)
             ? t("bookPage.cut.made")
             : t("bookPage.cut.sameValues");
 
@@ -162,7 +162,7 @@ export function CutPanel() {
                             </span>
                         </div>
                     )}
-                    {running ? (
+                    {running && cut.cancel ? (
                         // 始めるボタンと同じ所に置くと、二度押しで止まってしまう。
                         <Button variant="outline" className="ml-auto" onClick={cut.cancel}>
                             {t("bookPage.cut.cancel")}
@@ -177,7 +177,7 @@ export function CutPanel() {
                                 <Button
                                     key={variant}
                                     variant={variant}
-                                    disabled={problem?.next === "narrow"}
+                                    disabled={running || problem?.next === "narrow"}
                                     data-usage-action="book.cut"
                                     onClick={() => void action(label)}
                                 >

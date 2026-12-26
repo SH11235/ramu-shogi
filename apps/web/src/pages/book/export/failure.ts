@@ -1,4 +1,9 @@
-import { type BookErrorCode, type ExportEstimate, isBookError } from "@shogi/book-client";
+import {
+    type BookErrorCode,
+    type ExportEstimate,
+    type ExportNeeds,
+    isBookError,
+} from "@shogi/book-client";
 import type { SimpleMessageId } from "@shogi/i18n";
 import { isOutdated } from "../outdated";
 
@@ -10,6 +15,8 @@ export interface ExportFailure {
     code: BookErrorCode | "unfinished" | "outdated";
     /** `mutualCheck` のとき、循環の中の 1 局面。 */
     position?: string;
+    /** 足りなかったとき、その時点の範囲で要った量。途中で解く範囲が広がると、始める前の見込みより多い。 */
+    needed?: ExportNeeds;
 }
 
 /** 失敗の後の次の一手。 */
@@ -62,10 +69,10 @@ export const failureView = ({ code }: ExportFailure): FailureView => FAILURES[co
 export async function failureOf(error: unknown): Promise<ExportFailure> {
     const code = isBookError(error) ? error.code : "crashed";
     if (code === "crashed") return { code: (await isOutdated()) ? "outdated" : code };
-    const position = isBookError(error) ? error.position : undefined;
-    return position === undefined ? { code } : { code, position };
+    const { position, needed } = isBookError(error) ? error : {};
+    return { code, position, needed };
 }
 
 /** 書き出しを始めなくても、このブラウザではできないと分かっている理由。 */
 export const blockedFailure = (estimate: ExportEstimate | null): ExportFailure | null =>
-    estimate?.blocked ? { code: estimate.blocked } : null;
+    estimate?.blocked ? { code: estimate.blocked, needed: estimate } : null;

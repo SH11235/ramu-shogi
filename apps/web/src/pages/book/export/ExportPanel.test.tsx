@@ -1,5 +1,6 @@
 import type {
     BookClient,
+    BookError,
     BookErrorCode,
     BookState,
     ExportEstimate,
@@ -66,10 +67,11 @@ const RESULT = {
     moves: 1,
     changedValues: 1234,
     changedMoves: 56,
+    unscored: 0,
     seconds: 133,
 } as unknown as ExportResult;
-const fail = (code: BookErrorCode, position?: string) =>
-    Object.assign(new Error(code), { name: "BookError", code, position });
+const fail = (code: BookErrorCode, details: Partial<Pick<BookError, "position" | "needed">> = {}) =>
+    Object.assign(new Error(code), { name: "BookError", code, ...details });
 
 interface SetupOptions {
     added?: string[];
@@ -108,6 +110,10 @@ function setup({ added = ["first"], estimate = {}, recent = [] }: SetupOptions =
         name: "my book.ybb",
         estimateExport: vi.fn(async () => ({ ...ESTIMATE, ...estimate })),
         startExport,
+        additions: {
+            toFile: vi.fn(async () => new File(["added"], "added")),
+            keptFile: vi.fn(async () => undefined),
+        },
     });
     const kept = { id: "kept" } as RecentBook;
     const client = {
@@ -115,6 +121,8 @@ function setup({ added = ["first"], estimate = {}, recent = [] }: SetupOptions =
         keep: vi.fn(async () => kept),
         open: vi.fn(async () => opened),
         dismissUnfinishedExport: vi.fn(async () => undefined),
+        settleExport: vi.fn(),
+        discardExport: vi.fn(async () => undefined),
     } as unknown as BookClient;
     const actions = {
         notify: vi.fn<(notice: Notice) => void>(),
@@ -154,7 +162,9 @@ function setup({ added = ["first"], estimate = {}, recent = [] }: SetupOptions =
         startExport,
         add: (...ids: string[]) => act(async () => setState(additions(...ids))),
         report: (progress: ExportProgress) => act(async () => report(progress)),
-        finish: () => act(async () => job.resolve(RESULT)),
+        finish: (result: Partial<ExportResult> = {}) =>
+            act(async () => job.resolve({ ...RESULT, ...result })),
+        setState: (next: Partial<BookState>) => act(async () => setState(next)),
         crash: (error: Error) => act(async () => job.reject(error)),
     };
 }
@@ -251,14 +261,66 @@ it("足した手が増えていなければ、写さずに開く", async () => {
 it("メモリが足りなければコマンドを選んだ状態にし、足した手を変えたら元へ戻す", async () => {
     const { crash, add } = setup();
     await press(START);
-    await crash(fail("tooLittleMemory"));
-    await screen.findByText(/必要 約1\.6 GB/);
+    await crash(
+        fail("tooLittleMemory", {
+            needed: { method: "full", memoryBytes: 3 * 2 ** 30, storageBytes: 1 },
+        }),
+    );
+    // 途中で全体を解き直すと、始める前の見込みより多く要る。
+    await screen.findByText(/必要 約3\.0 GB/);
     expect(screen.getByRole("alert").textContent).toContain(t("bookPage.export.failure.memory"));
     expect(screen.queryByRole("button", { name: START })).toBeNull();
     screen.getByText('book_merge --base "my book.ybb"', { exact: false });
     await add("first", "second");
     expect(screen.queryByRole("alert")).toBeNull();
     button(START);
+});
+
+it("要る量が分からない失敗では、見込みの量を必要な量として出さない", async () => {
+    const { crash } = setup();
+    await screen.findByText(/約1\.6 GB/);
+    await press(START);
+    await crash(fail("tooLittleMemory"));
+    expect(screen.getByRole("alert").textContent).toBe(t("bookPage.export.failure.memory"));
+});
+
+it("値の無い手があれば、0 として計算することと、計算した数を出す", async () => {
+    const { setState, finish } = setup();
+    const note = t("bookPage.export.unscoredNote");
+    expect(screen.queryByText(note)).toBeNull();
+    await setState({ unscored: true });
+    screen.getByText(note);
+    await press(START);
+    await finish({ unscored: 1234 });
+    screen.getByText("値の無い手 1,234 を 0 として計算した");
+});
+
+it("値の無い手が数えられなければ、結果には何も書かない", async () => {
+    const { finish } = setup();
+    await press(START);
+    await finish();
+    expect(screen.queryByText(/値の無い手/)).toBeNull();
+});
+
+it("足した手を保存し直すときも、元と違う名前を勧め、定跡と同じ名前ならコマンドに使わない", async () => {
+    setup();
+    const names: string[] = [];
+    let chosen = "MY BOOK.ybb";
+    vi.stubGlobal("showSaveFilePicker", async ({ suggestedName }: { suggestedName: string }) => {
+        names.push(suggestedName);
+        return { name: chosen, createWritable: async () => new WritableStream() };
+    });
+    const save = t("bookPage.export.command.save");
+    fireEvent.click(screen.getByRole("radio", { name: /PC のコマンド/ }));
+    await press(save);
+    await screen.findByText(t("bookPage.export.command.sameName"));
+    const command = () => screen.getByText(/^book_merge --base /).textContent;
+    expect(command()).toContain('--add "my book-added.db"');
+    chosen = "mine.db";
+    await press(save);
+    await screen.findByText(t("bookPage.export.saved"));
+    expect(names).toEqual(["my book-added.db", "my book-added.db"]);
+    expect(command()).toContain("--add mine.db");
 });
 
 it("指の端末でメモリが足りなければ、足した手の保存を主ボタンにする", async () => {
@@ -273,7 +335,7 @@ it("指の端末でメモリが足りなければ、足した手の保存を主�
 it("千日手で決められなければ、その局面へ移れる", async () => {
     const { crash, actions } = setup();
     await press(START);
-    await crash(fail("mutualCheck", HIRATE));
+    await crash(fail("mutualCheck", { position: HIRATE }));
     await press(t("bookPage.export.showPosition"));
     expect(actions.open).toHaveBeenCalledWith({ start: HIRATE, startPly: 0, moves: [] }, "book");
 });

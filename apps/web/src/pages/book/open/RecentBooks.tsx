@@ -6,6 +6,7 @@ import { SECTION_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { Button } from "@shogi/ui/primitives/button";
 import { ListRows, ListRowText, listRowTargetClassName } from "@shogi/ui/primitives/list-row";
+import { type BookWork, workText } from "./bookWorks";
 import { RowMenu } from "./RowMenu";
 import { bookName, lastPoint, positionsText } from "./text";
 import { FailureLine, Waiting } from "./Waiting";
@@ -14,19 +15,20 @@ const NO_MARKS: ReadonlySet<string> = new Set();
 
 export interface RowFailure {
     text: string;
-    action: { label: string; onSelect: () => void };
+    /** 次の一手が無ければ省く。 */
+    action?: { label: string; onSelect: () => void };
 }
 
 interface RecentRowProps {
     book: RecentBook;
     handed: RecentBook["last"];
-    /** この定跡を開いている・ブラウザに残している・ファイルに保存している間の進み。 */
-    waiting: { progress: BookProgress | null } | null;
+    /** この定跡を開いている間だけ。 */
+    opening: { progress: BookProgress | null } | null;
+    /** ブラウザに残す・ファイルに保存する仕事。 */
+    work: BookWork | null;
     failure: RowFailure | null;
     /** 前の続きを開くのに、ファイルを読む許可が要る。 */
     asking: boolean;
-    /** ファイルに保存した結果。 */
-    saved: string | null;
     onOpen: (fromStart: boolean) => void;
     onStore: () => void;
     onSave: () => void;
@@ -37,10 +39,10 @@ interface RecentRowProps {
 function RecentRow({
     book,
     handed,
-    waiting,
+    opening,
+    work,
     failure,
     asking,
-    saved,
     onOpen,
     onStore,
     onSave,
@@ -49,6 +51,10 @@ function RecentRow({
 }: RecentRowProps) {
     const last = lastPoint(handed ?? book.last, useMoveDisplayNotation());
     const name = bookName(book);
+    const running = work?.state === "running" ? work : null;
+    const waiting = opening ?? running;
+    // 読んでいる途中のファイルを消すと、保存先に書きかけが残る。
+    const disabled = running !== null;
     return (
         <li className="relative border-b border-border">
             <div className="flex min-h-14 items-stretch gap-1 md:min-h-26">
@@ -67,10 +73,16 @@ function RecentRow({
                         title={name}
                         meta={
                             <>
+                                {running && <span>{workText(running)}</span>}
                                 {book.positions !== null && (
                                     <span>{positionsText(book.positions)}</span>
                                 )}
                                 {last?.text && <span>{last.text}</span>}
+                                {book.addedMoves > 0 && (
+                                    <span>
+                                        {t("bookPage.export.added", { n: book.addedMoves })}
+                                    </span>
+                                )}
                                 {book.stored && (
                                     <span>
                                         {t("bookPage.open.stored", {
@@ -84,7 +96,7 @@ function RecentRow({
                 </button>
                 <div className="flex shrink-0 items-center gap-1 pr-1">
                     <span role="status" className="text-xs text-wafuu-sumi-light">
-                        {saved}
+                        {work?.state === "done" && work.text}
                     </span>
                     {book.access === "choose" && !failure && (
                         <Button variant="outline" onClick={() => onOpen(false)}>
@@ -105,14 +117,25 @@ function RecentRow({
                             },
                             ...(book.stored
                                 ? [
-                                      { label: t("bookPage.open.saveFile"), onSelect: onSave },
+                                      {
+                                          label: t("bookPage.open.saveFile"),
+                                          disabled,
+                                          onSelect: onSave,
+                                      },
                                       {
                                           label: t("bookPage.open.removeStored"),
+                                          disabled,
                                           onSelect: onRemoveStored,
                                       },
                                   ]
-                                : [{ label: t("bookPage.open.store"), onSelect: onStore }]),
-                            { label: t("bookPage.open.forget"), onSelect: onForget },
+                                : [
+                                      {
+                                          label: t("bookPage.open.store"),
+                                          disabled,
+                                          onSelect: onStore,
+                                      },
+                                  ]),
+                            { label: t("bookPage.open.forget"), disabled, onSelect: onForget },
                         ]}
                     />
                 </div>

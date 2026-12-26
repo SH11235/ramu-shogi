@@ -57,7 +57,6 @@ export function createExportStore(book: OpenBook, client: BookClient) {
     let phase: ExportPhase = IDLE;
     let job: ExportJob | null = null;
     let placing = false;
-    let writing: AbortController | null = null;
     const listeners = new Set<() => void>();
     const settledListeners = new Set<(phase: ExportPhase) => void>();
 
@@ -72,9 +71,9 @@ export function createExportStore(book: OpenBook, client: BookClient) {
         for (const listener of [...settledListeners]) listener(next);
     }
 
-    /** 残さなかった結果のファイルを、端末の中に置いたままにしない。 */
+    /** 残さなかった結果のファイルを、端末の中に置いたままにしない。保存の途中なら、書き終えてから消す。 */
     function discard() {
-        if (phase.kind === "done") client.discardExport(phase.result);
+        if (phase.kind === "done" && phase.saving === null) client.discardExport(phase.result);
     }
 
     async function start() {
@@ -118,12 +117,11 @@ export function createExportStore(book: OpenBook, client: BookClient) {
         }
     }
 
-    /** 書き出しと、できた定跡の保存を止め、結果を捨てて、始める前へ戻す。 */
+    /** 書き出しを止め、結果を捨てて、始める前へ戻す。 */
     function cancel() {
         const cancelled = job;
         job = null;
         cancelled?.cancel();
-        writing?.abort();
         discard();
         set(IDLE);
     }
@@ -138,8 +136,11 @@ export function createExportStore(book: OpenBook, client: BookClient) {
     ) {
         if (phase.kind !== "done" || placing) return;
         const { result } = phase;
+        /** 離れたか、書き出し直していたら false。 */
         const patch = (change: Partial<ExportDone>) => {
-            if (phase.kind === "done" && phase.result === result) set({ ...phase, ...change });
+            if (phase.kind !== "done" || phase.result !== result) return false;
+            set({ ...phase, ...change });
+            return true;
         };
         placing = true;
         patch({ problem: null });
@@ -149,33 +150,32 @@ export function createExportStore(book: OpenBook, client: BookClient) {
             patch({ problem: { of, failure: await saveFailureOf(error, result.file) } });
         } finally {
             placing = false;
-            patch({ saving: null });
+            if (!patch({ saving: null })) client.discardExport(result);
         }
     }
 
     const save = () =>
-        place("save", async ({ file }, saving) => {
+        place("save", async (result, saving) => {
             const destination = await chooseDestination(outputNames(book).merged);
             if (!destination) return {};
             const { handle } = destination;
-            const controller = new AbortController();
-            writing = controller;
             saving(0);
             try {
-                await destination.write(file, { signal: controller.signal, onProgress: saving });
+                await destination.write(result.file, saving);
             } catch (error) {
                 await destination.discard();
-                if (controller.signal.aborted) return {};
                 throw error;
-            } finally {
-                writing = null;
             }
-            return handle ? { handle } : { downloaded: "unsure" };
+            if (!handle) return { downloaded: "unsure" };
+            client.settleExport(result);
+            return { handle };
         });
 
     /** ダウンロードで渡したものが保存できていると、利用者が確かめた。 */
     function confirmSaved() {
-        if (phase.kind === "done") set({ ...phase, downloaded: "sure" });
+        if (phase.kind !== "done") return;
+        client.settleExport(phase.result);
+        set({ ...phase, downloaded: "sure" });
     }
 
     const keep = () =>
@@ -236,7 +236,6 @@ export function createExportStore(book: OpenBook, client: BookClient) {
         cancel,
         save,
         confirmSaved,
-        cancelSave: () => writing?.abort(),
         keep,
         source,
         carry,
