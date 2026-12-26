@@ -60,7 +60,6 @@ import {
     type StudyFullAnalysisStart,
 } from "./study-workspace/StudyAnalysisSettings";
 import { StudyBookExportDialog } from "./study-workspace/StudyBookExportDialog";
-import { StudyBookPanel } from "./study-workspace/StudyBookPanel";
 import {
     StudyCandidatesPanel,
     type StudyElsewhereActivity,
@@ -202,7 +201,6 @@ import {
     studyWorkspaceDisplayLayer,
     useStudyAnalysis,
 } from "./study-workspace/useStudyAnalysis";
-import { useStudyBook } from "./study-workspace/useStudyBook";
 import {
     type StudyCommentDraft,
     useStudyCommentDrafts,
@@ -856,12 +854,6 @@ function StudyWorkspaceContent({
     });
     const { handleSquareSelect, handlePromotionChoice, handleHandSelect, getLegalSet } =
         editing.board;
-    const noteMoves = new Set<string>();
-    for (const childId of currentNode.children) {
-        const usiMove = fullTree.nodes.get(childId)?.usiMove;
-        if (usiMove) noteMoves.add(usiMove);
-    }
-    const studyBook = useStudyBook(currentNode, noteMoves);
 
     const boardSectionRef = useRef<HTMLDivElement | null>(null);
     const steps = walk
@@ -2727,23 +2719,6 @@ function StudyWorkspaceContent({
                                     }
                                   : elsewhere
                         }
-                    />
-                    <StudyBookPanel
-                        state={studyBook.state}
-                        node={currentNode}
-                        canAddMoves={!readOnly && !editingDisabled}
-                        disabled={boardIsAhead}
-                        onOpenFile={studyBook.openFile}
-                        onClose={studyBook.close}
-                        onPlayMove={(usi) => {
-                            // ノートにある手へは、閲覧だけのノートでも移れる（足すのは編集できるときだけ）。
-                            const existing = currentNode.children.find(
-                                (childId) => fullTree.nodes.get(childId)?.usiMove === usi,
-                            );
-                            if (existing) navigateTo(existing);
-                            else void editing.playMove(usi);
-                        }}
-                        compact={isMobile}
                     />
                 </>
             )}
