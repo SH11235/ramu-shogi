@@ -8,6 +8,7 @@ import {
 } from "./additions";
 import { createAbortError, createBookError, isBookError } from "./errors";
 import type { Files } from "./files";
+import { revisionOf } from "./fingerprint";
 import {
     createHost,
     type Host,
@@ -15,9 +16,9 @@ import {
     type SetupStep,
     type WorkerLike,
 } from "./host";
-import { type Claim, claimLock } from "./locks";
+import { type Claim, claimLock, runInTurn } from "./locks";
 import type { BookInfo, Input, Kind, Output } from "./protocol";
-import type { BookStorage } from "./storage";
+import type { BookRow, BookStorage } from "./storage";
 import type {
     BookLine,
     BookState,
@@ -46,6 +47,8 @@ export type RunTool = <K extends Kind>(
 export interface BookParts {
     id: string;
     name: string;
+    /** `file` の中身の印。 */
+    revision: string;
     file: File;
     /** `file` が端末の中のものなら、その名前。 */
     stored: string | null;
@@ -58,14 +61,14 @@ export interface BookParts {
     files: Files;
     locks: LockManager | undefined;
     groupsOf: AdditionsParts["groupsOf"];
-    /** 開けた定跡を、端末の一覧に残す。 */
-    record(positions: number | null): Promise<void>;
+    /** 開けた定跡を端末の一覧に残し、次も選び直さずに開けるかを返す。 */
+    record(positions: number | null): Promise<boolean>;
     /** 一覧から消された定跡を、もう一度残す。写したファイルは消されているので含めない。 */
     recordAgain(positions: number | null): Promise<void>;
     /** できた索引を、次に開くときのために残す。 */
     saveIndex(index: Uint8Array): Promise<void>;
-    /** 端末の中に書き出したファイルを覚え、`keep` で残せるようにする。 */
-    trackExport(file: File, path: string): void;
+    /** 端末の中に書き出したファイルを覚え、`keep` で残せるようにする。`settle` は、行き先が決まったら呼ぶ。 */
+    trackExport(file: File, path: string, settle: () => Promise<void>): void;
     /** 端末の中の古いファイルを片付け終わるまで待つ。 */
     swept: Promise<void>;
     /** 閉じ始めた。`closed` は、保存が終わって、ほかのタブに譲り終わったとき。 */
@@ -80,18 +83,19 @@ export type OpenedBook = OpenBook & {
 export const exportLockOf = (id: string) => `ramu-book-export:${id}`;
 /** 端末の中のファイルを読んでいる定跡が、1 つでもある間は持たれているロック。 */
 export const fileLockOf = (path: string) => `ramu-book-file:${path}`;
+const storeLockOf = (revision: string) => `ramu-book-store:${revision}`;
 
 const stemOf = (name: string) => name.replace(/\.(db|ybb)$/i, "");
 
 export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<OpenedBook> {
-    const { id, name, createWorker, runTool, storage, files, locks } = parts;
+    const { id, name, revision, createWorker, runTool, storage, files, locks } = parts;
     let { file, index, reopenable } = parts;
     /** 並べ直した写しを読んでいるか。 */
     let sorted = false;
     let sorting: Promise<boolean> | undefined;
     let info: BookInfo;
-    /** 閉じるまで持ち続けるロック。 */
-    const claims: Claim[] = [];
+    /** 端末の中のファイルを読むか書く間、持ち続けるロック。 */
+    const fileClaims: Claim[] = [];
     let state: BookState = {
         positions: null,
         indexing: null,
@@ -230,7 +234,8 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
                     if (!sorted) await parts.saveIndex(index).catch(() => undefined);
                 }
                 update({ indexing: null, positions: info.positions });
-                await storage.patchBook(id, { positions: info.positions }).catch(() => undefined);
+                const { positions } = info;
+                await storage.patchBook(id, { positions }, isCurrent).catch(() => undefined);
             }
             const sampled = await ask(back, "propagated", null, { signal: lifetime.signal });
             update({ propagated: sampled.propagated });
@@ -243,10 +248,9 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
     // ---- 端末の中のファイル ----
 
     /** `signal` か、定跡を閉じたときに中止する。 */
-    function linkSignal(signal?: AbortSignal) {
+    function linkSignal(signal: AbortSignal) {
         const controller = new AbortController();
-        const sources = signal ? [signal, lifetime.signal] : [lifetime.signal];
-        const cancels = sources.map((source) => {
+        const cancels = [signal, lifetime.signal].map((source) => {
             const abort = () => controller.abort(source.reason);
             if (source.aborted) abort();
             source.addEventListener("abort", abort, { once: true });
@@ -262,7 +266,7 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
 
     /** 端末の中のファイルを、閉じるまで消されないようにする。 */
     async function hold(path: string) {
-        claims.push(await claimLock(locks, fileLockOf(path), () => undefined, "shared"));
+        fileClaims.push(await claimLock(locks, fileLockOf(path), () => undefined, "shared"));
     }
 
     /** 端末の中に写したものへ、読む先を替える。 */
@@ -273,8 +277,17 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         tell("replaceFile", { file });
     }
 
+    /** 今の記録が、開いている中身のものか。同じ定跡の別の版を後から開くと、違うものになる。 */
+    const isCurrent = (row: BookRow) => revisionOf(row) === revision;
+
+    async function currentRow() {
+        const row = await storage.book(id).catch(() => undefined);
+        if (row && !isCurrent(row)) throw createBookError("replaced");
+        return row;
+    }
+
     async function storeOnce(...[onProgress, signal]: Parameters<OpenBook["store"]>) {
-        const stored = (await storage.book(id).catch(() => undefined))?.stored;
+        const stored = (await currentRow())?.stored;
         if (stored) {
             await hold(stored);
             const copy = await files.open(stored).catch(() => null);
@@ -285,30 +298,30 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         const from = parts.file;
         if (from.size > (await files.free())) throw createBookError("tooLittleStorage");
         const path = createId();
-        const link = linkSignal(signal);
         await hold(path);
         try {
-            const copy = await runTool(
-                "copy",
-                { from, path, name },
-                { signal: link.signal, onProgress },
-            );
-            const kept = await storage.patchBook(id, { stored: path }).catch(() => false);
-            if (!kept) throw createBookError("notSaved");
+            const copy = await runTool("copy", { from, path, name }, { signal, onProgress });
+            const kept = await storage
+                .patchBook(id, { stored: path }, isCurrent)
+                .catch(() => false);
+            if (!kept) {
+                await currentRow();
+                throw createBookError("notSaved");
+            }
             void files.persist();
             moveTo(copy);
         } catch (error) {
             void files.remove(path);
             throw error;
-        } finally {
-            link.unlink();
         }
     }
 
     let storing: Promise<void> = Promise.resolve();
-    /** 1 つずつ行う。重なった 2 つめは、先のものが写したファイルを使う。 */
-    const store: OpenBook["store"] = (...given) => {
-        const run = () => storeOnce(...given);
+    /** 開き直したものやほかのタブも含めて、1 つずつ行う。重なった 2 つめは、先のものが写したファイルを使う。 */
+    const store: OpenBook["store"] = async (onProgress, signal) => {
+        lifetime.signal.throwIfAborted();
+        const work = () => storeOnce(onProgress, signal);
+        const run = () => runInTurn(locks, storeLockOf(revision), work, signal);
         storing = storing.then(run, run);
         return storing;
     };
@@ -327,12 +340,23 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         const path = createId();
         // 途中の印は定跡に 1 つなので、重なった書き出しでは、ロックを持つものだけが付け外しする。
         let marked = false;
+        let settled: Promise<void> | undefined;
         function mark() {
+            if (settled) return;
             marked = true;
             void storage.markExport(id).catch(() => undefined);
         }
         const running = await claimLock(locks, exportLockOf(id), mark);
         if (running.held) mark();
+        async function unmark() {
+            if (marked) await storage.unmarkExport(id).catch(() => undefined);
+            await running.release();
+        }
+        /** 印を外すのは 1 度だけ。2 度目は、次の書き出しの印を外してしまう。 */
+        const settle = () => {
+            settled ??= unmark();
+            return settled;
+        };
         try {
             const { file: written, ...summary } = await ask(
                 exporter,
@@ -342,15 +366,14 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
                 { signal, onProgress, retry: false },
             );
             const result = new File([written], `${stemOf(name)}-merged.${info.format}`);
-            parts.trackExport(result, path);
+            parts.trackExport(result, path, settle);
             return { ...summary, file: result, stamp: stampOf(groups) };
         } catch (error) {
             void files.remove(path);
+            await settle();
             throw error;
         } finally {
             exporter.rest();
-            if (marked) await storage.unmarkExport(id).catch(() => undefined);
-            void running.release();
         }
     }
 
@@ -405,6 +428,13 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         });
     }
 
+    /** 見るだけの間は、ほかのタブで足した手が届かないので、変わっていれば読み直す。 */
+    async function catchUp() {
+        const row = await storage.additions(id).catch(() => null);
+        if (row === null || state.writable) return;
+        if (stampOf(row?.groups ?? []) !== stampOf(additions.groups())) await additions.reload();
+    }
+
     // ---- 最後に見ていた手順 ----
 
     let last: { line: BookLine; ply: number } | null = null;
@@ -419,8 +449,8 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         }
     }
 
-    const releaseClaims = () =>
-        turn.then(() => Promise.all([...claims, adding].map((claim) => claim?.release())));
+    const releaseAdding = () => turn.then(() => adding?.release());
+    const releaseFiles = () => Promise.all(fileClaims.map((claim) => claim.release()));
 
     function close() {
         if (lifetime.signal.aborted) return;
@@ -428,9 +458,11 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         listeners.clear();
         additions.close();
         for (const host of hosts) host.close();
-        void Promise.allSettled([additions.idle(), remembering, storing])
-            .then(releaseClaims)
+        void Promise.allSettled([additions.idle(), remembering])
+            .then(releaseAdding)
             .then(finishClosing);
+        // 写している途中なら続ける。大きな定跡では分の単位になるので、閉じ終わるのを待たせない。
+        void storing.then(releaseFiles, releaseFiles);
         parts.onClose(closed);
     }
 
@@ -441,7 +473,7 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
             if (parts.stored) await hold(parts.stored);
             info = await ask(front, "info", null, { signal });
             update({ positions: info.positions });
-            await parts.record(info.positions).catch(() => undefined);
+            reopenable = await parts.record(info.positions).catch(() => reopenable);
             await claimAdding();
             signal?.throwIfAborted();
         } finally {
@@ -449,7 +481,7 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         }
     } catch (error) {
         close();
-        await releaseClaims();
+        await Promise.all([releaseAdding(), releaseFiles()]);
         throw error;
     }
     void survey();
@@ -508,6 +540,7 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         cut,
 
         async estimateExport(signal) {
+            await catchUp();
             const available = await files.available();
             const cost = await work("estimate", null, { signal });
             const roomy = cost.bytes <= (await files.free());

@@ -74,29 +74,43 @@ export function createStorage() {
         return known !== undefined;
     }
 
+    /** 今の行を読み直して書き換え、前の行と書いた行を返す。間に入ったほかの書き込みを失わない。 */
+    async function rewriteBook<Next extends BookRow | null>(
+        id: string,
+        change: (now: BookRow | undefined) => Next,
+    ) {
+        const tx = (await database()).transaction("books", "readwrite");
+        const before = await tx.store.get(id);
+        const after = change(before);
+        await Promise.all([after && tx.store.put(after), tx.done]);
+        return { before, after };
+    }
+
     return {
         book: async (id: string) => (await database()).get("books", id),
         books: async () => (await database()).getAll("books"),
         async booksWith(fingerprint: string) {
             return (await database()).getAllFromIndex("books", "fingerprint", fingerprint);
         },
-        async putBook(row: BookRow) {
-            const db = await database();
-            try {
-                await db.put("books", row);
-            } catch (error) {
+        /** `rowFrom` が今の行から作った行を書く。 */
+        putBook: (id: string, rowFrom: (now: BookRow | undefined) => BookRow) =>
+            rewriteBook(id, rowFrom).catch(() =>
                 // ハンドルを保存できないブラウザがある。
-                if (!row.handle) throw error;
-                await db.put("books", { ...row, handle: null });
-            }
-        },
-        /** 記録がある定跡だけを書き換える。一覧から消した後の書き込みで、行を作り直さない。 */
-        async patchBook(id: string, patch: Partial<Omit<BookRow, "id">>) {
-            const tx = (await database()).transaction("books", "readwrite");
-            const row = await tx.store.get(id);
-            if (row) await tx.store.put({ ...row, ...patch });
-            await tx.done;
-            return row !== undefined;
+                rewriteBook(id, (now) => ({ ...rowFrom(now), handle: null })),
+            ),
+        /**
+         * 記録がある定跡だけを書き換え、書いたかを返す。一覧から消した後の書き込みで、行を作り直さない。
+         * 今の行を `agrees` が断れば書かない。
+         */
+        async patchBook(
+            id: string,
+            patch: Partial<Omit<BookRow, "id">>,
+            agrees: (now: BookRow) => boolean = () => true,
+        ) {
+            const { after } = await rewriteBook(id, (now) =>
+                now && agrees(now) ? { ...now, ...patch } : null,
+            );
+            return after !== null;
         },
         /** 定跡の記録を全部消し、端末に写してあったファイルの名前を返す。`agrees` が断れば、消さずに null。 */
         async removeBook(id: string, agrees: (row: BookRow, groups: AddedGroup[]) => boolean) {

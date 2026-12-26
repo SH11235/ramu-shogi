@@ -221,6 +221,8 @@ it("押した後は欄を閉じても続け、できたら知らせる", async (
 it("ブラウザに残せなくても、切り出した定跡を開く", async () => {
     const { cuts, client, opened, actions } = await setup();
     opened.store.mockRejectedValue(new Error("noOpfs"));
+    const row = { id: "cut", addedMoves: 0, stored: false, stamp: "cut" };
+    client.recent.mockResolvedValueOnce([{ id: "mine" }]).mockResolvedValueOnce([row]);
     await finish(cuts[0], 5);
     await press(OPEN);
     await settle();
@@ -229,7 +231,7 @@ it("ブラウザに残せなくても、切り出した定跡を開く", async (
         openedAt(1),
     );
     // 開けなくなる行を、前に開いた定跡に残さない。
-    expect(client.forget).toHaveBeenCalledWith("cut", { addedMoves: 0, stored: false });
+    expect(client.forget).toHaveBeenCalledWith("cut", row);
 });
 
 it("保存した定跡は切り出し直さずに開き、条件を替えたら前の結果を消す", async () => {

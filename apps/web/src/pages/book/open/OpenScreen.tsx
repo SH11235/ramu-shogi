@@ -105,11 +105,10 @@ export function OpenScreen({
 
     async function remove({ book, of }: Removal) {
         setRemoval(null);
-        if (of === "stored") return recent.removeStored(book.id);
-        const left = await recent.forget(book);
+        const left = await (of === "stored" ? recent.removeStored(book) : recent.forget(book));
         if (left) return askRemoval({ book: left, of });
         // 行ごと消えるボタンに、フォーカスを残さない。
-        heading.current?.focus();
+        if (of === "row") heading.current?.focus();
     }
 
     function askRemoval(next: Removal) {

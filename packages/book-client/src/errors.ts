@@ -23,6 +23,7 @@ const CODES: Record<BookErrorCode, true> = {
     tooLarge: true,
     readOnly: true,
     notSaved: true,
+    replaced: true,
     badRequest: true,
     crashed: true,
 };

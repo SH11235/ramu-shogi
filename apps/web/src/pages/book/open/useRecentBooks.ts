@@ -37,12 +37,14 @@ export function useRecentBooks(client: BookClient, revision: unknown) {
         };
     }, [client, revision]);
 
-    async function removeStored(id: string) {
-        await client.removeStored(id).catch(() => undefined);
+    /** 見えていたものと違うファイルなら、消さずに今の記録を返す。 */
+    async function removeStored(book: RecentBook) {
+        const left = await client.removeStored(book.id, book).catch(() => null);
         setBooks(await client.recent());
+        return left;
     }
 
-    /** 見えていたより失うものが増えていれば、消さずに今の記録を返す。 */
+    /** 見えていたものから中身が変わっていれば、消さずに今の記録を返す。 */
     async function forget(book: RecentBook) {
         const left = await client.forget(book.id, book).catch(() => null);
         setBooks(await client.recent());

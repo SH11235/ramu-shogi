@@ -160,6 +160,8 @@ export type BookErrorCode =
     | "readOnly"
     /** 足した手を端末に保存できなかった。 */
     | "notSaved"
+    /** 同じ定跡の別の版を後から開いたので、この版はブラウザに残せない。やり直しても変わらない。 */
+    | "replaced"
     /** 渡した局面や手が正しくない。 */
     | "badRequest"
     /** Worker か Wasm が止まった。 */
@@ -188,8 +190,10 @@ export interface RecentBook {
     addedMoves: number;
     /** `recent` で開けるか。`choose` ならファイルを選び直してもらう。 */
     access: "ready" | "ask" | "choose";
-    /** 書き出しの途中で閉じた。 */
+    /** 書き出しの途中か、できたファイルの行き先が決まる前に閉じた。 */
     unfinishedExport: boolean;
+    /** 足した手と、端末に写したファイルの中身の印。消してよいと確かめたものから、変わっていないかを見る。 */
+    stamp: string;
 }
 
 /** 足す手。 */
@@ -365,13 +369,17 @@ export interface OpenBook {
     /** 数えるのと書くのを 1 度に行う。大きすぎれば `tooLarge`。 */
     cut(request: CutRequest, options?: CutOptions): Promise<CutResult>;
 
+    /** 見るだけのタブでは、ほかのタブで足した手を先に読み直す。変わっていれば `getState` も替わる。 */
     estimateExport(signal?: AbortSignal): Promise<ExportEstimate>;
     /** 始めた時点の足した手で書き出す。 */
     startExport(): ExportJob;
 
     /** 最後に見ていた手順を端末に残す。 */
     remember(line: BookLine, ply: number): void;
-    /** ファイルを端末の中へ写し、次から選び直さずに開けるようにする。 */
+    /**
+     * ファイルを端末の中へ写し、次から選び直さずに開けるようにする。定跡を閉じても、`signal` で止めるまで続ける。
+     * 同じ定跡の別の版を後から開いていれば `replaced`。
+     */
     store(onProgress?: (progress: BookProgress) => void, signal?: AbortSignal): Promise<void>;
     /** 画面に出しているか。出していない間は、手を足す権利をほかのタブに譲る。 */
     setShown(shown: boolean): void;
@@ -386,15 +394,20 @@ export interface BookClient {
     recent(): Promise<RecentBook[]>;
     /**
      * 一覧から消す。端末に写したファイルと足した手も消える。
-     * `seen` は、消すと決めたときに見えていた記録。失うものがそれより増えていれば、消さずに今の記録を返す。
+     * `seen` は、消すと決めたときに見えていた記録。中身が変わっていれば、消さずに今の記録を返す。
      */
-    forget(id: string, seen: Pick<RecentBook, "addedMoves" | "stored">): Promise<RecentBook | null>;
-    /** 端末に写したファイルだけを消す。 */
-    removeStored(id: string): Promise<void>;
+    forget(id: string, seen: Pick<RecentBook, "stamp">): Promise<RecentBook | null>;
+    /** 端末に写したファイルだけを消す。`seen` のときと違うファイルなら、消さずに今の記録を返す。 */
+    removeStored(id: string, seen: Pick<RecentBook, "stamp">): Promise<RecentBook | null>;
     /** 端末に写したファイルの中身。 */
     storedFile(id: string): Promise<File>;
     /** `unfinishedExport` を利用者に知らせ終えたので、次からは立てない。 */
     dismissUnfinishedExport(id: string): Promise<void>;
+    /**
+     * 書き出したファイルを、利用者のファイルに保存し終えた。これか `keep` か `discardExport` で行き先が決まるまで、
+     * 書き出しは終わっていないものとする。この後も、続けて `keep` できる。
+     */
+    settleExport(result: ExportResult): void;
     /** 書き出したファイルをブラウザに残し、`recent` で開ける定跡にする。 */
     keep(result: ExportResult, name: string): Promise<RecentBook>;
     /** 書き出したファイルのうち、端末に残さなかったものを消す。 */

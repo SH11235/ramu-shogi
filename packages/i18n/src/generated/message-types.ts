@@ -376,6 +376,7 @@ export interface MessageArgs {
     "bookPage.open.failure.network": undefined;
     "bookPage.open.failure.notBook": undefined;
     "bookPage.open.failure.other": undefined;
+    "bookPage.open.failure.replaced": undefined;
     "bookPage.open.failure.storage": undefined;
     "bookPage.open.failure.truncated": undefined;
     "bookPage.open.failure.unreadable": undefined;

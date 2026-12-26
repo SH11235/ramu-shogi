@@ -183,6 +183,7 @@
     "open.failure.unreadable": "Cannot read the file opened before",
     "open.failure.memory": "Not enough memory on this device",
     "open.failure.storage": "Not enough space on this device",
+    "open.failure.replaced": "The book file has changed, so it cannot be kept in this browser",
     "open.failure.other": "Could not open the book",
     "open.retry": "Try again",
     "open.chooseOther": "Choose another file",

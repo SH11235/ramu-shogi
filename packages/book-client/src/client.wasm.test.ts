@@ -2,9 +2,19 @@ import { IDBFactory } from "fake-indexeddb";
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, inject, it, vi } from "vitest";
 import * as wasm from "../pkg/book_wasm.js";
-import { createBookClient } from "./client";
+import { type BookEnv, createBookClient } from "./client";
 import { createDevice, createLocks, createWorkers } from "./test-support";
-import type { AddedStep, BookLine, BookState, CutResult, OpenBook, SimilarPosition } from "./types";
+import type {
+    AddedStep,
+    BookClient,
+    BookLine,
+    BookState,
+    CutResult,
+    ExportResult,
+    OpenBook,
+    RecentBook,
+    SimilarPosition,
+} from "./types";
 import type { BookWasm, WasmBook } from "./wasm";
 
 declare module "vitest" {
@@ -98,12 +108,22 @@ function createBrowser({ fetch, wasm: engine, ...options }: BrowserOptions = {})
         storage: device.storage,
         fetch,
     });
-    const tab = (storage = device.storage) =>
-        createBookClient({ createWorker: workers.createWorker, locks, storage });
+    const { createWorker } = workers;
+    const tab = (env: Partial<BookEnv> = {}) =>
+        createBookClient({ createWorker, locks, storage: device.storage, ...env });
+    /** 端末の中へ書くのを止め、続きを書かせる関数を返す。 */
+    function pauseWriting() {
+        let resume = () => {};
+        device.gate.writing = new Promise<void>((resolve) => {
+            resume = resolve;
+        });
+        return resume;
+    }
     return {
         device,
         workers,
         tab,
+        pauseWriting,
         restart() {
             locks = createLocks();
         },
@@ -115,6 +135,9 @@ const until = (book: OpenBook, ready: (state: BookState) => boolean) =>
 const surveyed = (book: OpenBook) => until(book, ({ propagated }) => propagated !== null);
 const valuesReady = (book: OpenBook) =>
     until(book, ({ additions }) => additions.values !== "pending");
+/** 一覧に見えている、その定跡の記録。 */
+const seenIn = async (client: BookClient, { id }: { id: string }) =>
+    (await client.recent()).find((row) => row.id === id) as RecentBook;
 const lookUp = async (book: OpenBook, sfen: string, usi: string) =>
     (await book.position(sfen)).moves.find((move) => move.usi === usi)?.value;
 
@@ -417,7 +440,7 @@ describe("足した手", () => {
 
     it("開いている間に一覧から消しても、足した手は定跡ごと残る", async () => {
         const { client, book } = await open();
-        await client.forget(book.id, NOTHING);
+        await client.forget(book.id, await seenIn(client, book));
         await expect(client.recent()).resolves.toEqual([]);
         await book.additions.add([DEEPER], null);
         expect(book.getState().additions).toMatchObject({ moves: 1, saved: true });
@@ -508,9 +531,6 @@ describe("足した手", () => {
     });
 });
 
-/** 一覧で、足した手もブラウザに残したファイルも見えていなかった。 */
-const NOTHING = { addedMoves: 0, stored: false };
-
 describe("前に開いた定跡", () => {
     it("最後に見ていた手順を残し、一覧から消せる", async () => {
         const client = createBrowser().tab();
@@ -520,26 +540,53 @@ describe("前に開いた定跡", () => {
         await expect(client.recent()).resolves.toMatchObject([
             { id: book.id, name: "test.db", last: { ply: 2 }, access: "choose" },
         ]);
-        await expect(client.forget(book.id, NOTHING)).resolves.toBeNull();
+        const seen = await seenIn(client, book);
+        await expect(client.forget(book.id, seen)).resolves.toBeNull();
         await expect(client.recent()).resolves.toEqual([]);
         const opened = client.open({ kind: "recent", id: book.id });
         await expect(opened).rejects.toMatchObject({ code: "gone" });
     });
 
-    it("見えていたより失うものが増えていれば、消さずに今の記録を返す", async () => {
+    it("消すと決めたときから中身が変わっていれば、消さずに今の記録を返す", async () => {
         const { tab, device } = createBrowser();
         const client = tab();
         const other = await tab().open({ kind: "file", file: bookFile() });
-        await other.additions.add([DEEPER], null);
-        const added = await client.forget(other.id, NOTHING);
+        const empty = await seenIn(client, other);
+        const { id: first } = await other.additions.add([DEEPER], null);
+        const added = await client.forget(other.id, empty);
         expect(added).toMatchObject({ id: other.id, addedMoves: 1, stored: false });
+        // 足した手の数は同じでも、値を替えた後のものは見えていなかった。
+        await other.additions.remove(first);
+        await other.additions.add([{ ...DEEPER, value: 91 }], null);
+        const revised = await client.forget(other.id, added as RecentBook);
+        expect(revised).toMatchObject({ addedMoves: 1, stored: false });
         await other.store();
-        const stored = await client.forget(other.id, { addedMoves: 1, stored: false });
+        const stored = await client.forget(other.id, revised as RecentBook);
         expect(stored).toMatchObject({ addedMoves: 1, stored: true });
         other.close();
         expect(device.files.size).toBe(1);
-        await expect(client.forget(other.id, { addedMoves: 1, stored: true })).resolves.toBeNull();
+        await expect(client.forget(other.id, stored as RecentBook)).resolves.toBeNull();
         await expect(client.recent()).resolves.toEqual([]);
+        await vi.waitFor(() => expect(device.files.size).toBe(0));
+    });
+
+    it("ブラウザから消すと決めた写しが替わっていれば、消さずに今の記録を返す", async () => {
+        const { tab, device } = createBrowser();
+        const client = tab();
+        const book = await client.open({ kind: "file", file: bookFile() });
+        await book.store();
+        const seen = await seenIn(client, book);
+        await expect(client.removeStored(book.id, seen)).resolves.toBeNull();
+        await expect(client.removeStored(book.id, seen)).resolves.toBeNull();
+        await book.store();
+        await book.additions.add([DEEPER], null);
+        const now = await client.removeStored(book.id, seen);
+        expect(now).toMatchObject({ id: book.id, stored: true });
+        await book.additions.clear();
+        // 足した手は消えないので、変わっていても構わない。
+        await expect(client.removeStored(book.id, now as RecentBook)).resolves.toBeNull();
+        await expect(seenIn(client, book)).resolves.toMatchObject({ stored: false });
+        book.close();
         await vi.waitFor(() => expect(device.files.size).toBe(0));
     });
 
@@ -669,7 +716,7 @@ describe("前に開いた定跡", () => {
         const again = await later.open({ kind: "recent", id: book.id });
         expect(again.name).toBe("test.db");
         again.close();
-        await later.removeStored(book.id);
+        await later.removeStored(book.id, await seenIn(later, book));
         expect(device.files.size).toBe(0);
         await expect(later.recent()).resolves.toMatchObject([{ stored: false, access: "choose" }]);
     });
@@ -681,7 +728,7 @@ describe("前に開いた定跡", () => {
         await storing.store();
         const client = tab();
         const reading = await client.open({ kind: "recent", id: storing.id });
-        await client.removeStored(storing.id);
+        await client.removeStored(storing.id, await seenIn(client, storing));
         await expect(client.recent()).resolves.toMatchObject([{ stored: false }]);
         storing.close();
         await new Promise((resolve) => setTimeout(resolve, 20));
@@ -725,6 +772,156 @@ describe("前に開いた定跡", () => {
         ]);
         expect(device.files.size).toBe(1);
     });
+
+    it("開いている途中に写し終えたものと、見ていた手順を、古い記録で上書きしない", async () => {
+        const { tab, workers, device, pauseWriting } = createBrowser();
+        const storing = await tab().open({ kind: "file", file: bookFile() });
+        const resume = pauseWriting();
+        const stored = storing.store();
+        const client = tab({
+            // 起こすのは、前の記録を読んだ後。
+            createWorker() {
+                storing.remember(line("7g7f", "3c3d"), 2);
+                resume();
+                const worker = workers.createWorker();
+                const { postMessage } = worker;
+                worker.postMessage = (message: unknown) =>
+                    void stored.then(() => postMessage.call(worker, message));
+                return worker;
+            },
+        });
+        const book = await client.open({ kind: "file", file: bookFile({ name: "renamed.db" }) });
+        await expect(client.recent()).resolves.toMatchObject([
+            { id: storing.id, name: "renamed.db", stored: true, last: { ply: 2 } },
+        ]);
+        expect(book.reopenable).toBe(true);
+        expect(device.files.size).toBe(1);
+    });
+
+    it("前のハンドルで開いている途中に写し終えたものを消さない", async () => {
+        vi.stubGlobal("structuredClone", <T>(value: T) => value);
+        const { tab, device, pauseWriting } = createBrowser();
+        const client = tab();
+        const file = bookFile();
+        let reading: () => Promise<unknown> = async () => undefined;
+        const handle = {
+            async getFile() {
+                await reading();
+                return file;
+            },
+        } as unknown as FileSystemFileHandle;
+        const storing = await client.open({ kind: "file", file, handle });
+        const resume = pauseWriting();
+        const stored = storing.store();
+        reading = () => {
+            resume();
+            return stored;
+        };
+        const book = await client.open({ kind: "recent", id: storing.id });
+        await expect(seenIn(client, book)).resolves.toMatchObject({ stored: true });
+        storing.close();
+        book.close();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(device.files.size).toBe(1);
+    });
+
+    it("残した写しが無くなっていれば、前のハンドルで開き、写しの記録を外す", async () => {
+        vi.stubGlobal("structuredClone", <T>(value: T) => value);
+        const { tab, device } = createBrowser();
+        const client = tab();
+        const file = bookFile();
+        const handle = { getFile: async () => file } as unknown as FileSystemFileHandle;
+        const book = await client.open({ kind: "file", file, handle });
+        await book.store();
+        book.close();
+        device.files.clear();
+        const again = await client.open({ kind: "recent", id: book.id });
+        expect(again.id).toBe(book.id);
+        await expect(client.recent()).resolves.toMatchObject([{ stored: false }]);
+    });
+
+    it("写している途中で閉じても続け、閉じた定跡の後始末と、開き直した定跡を待たせない", async () => {
+        const { tab, device, pauseWriting } = createBrowser();
+        const client = tab();
+        const file = bookFile();
+        const closing = await client.open({ kind: "file", file });
+        const resume = pauseWriting();
+        const progress: number[] = [];
+        const stored = closing.store(({ done }) => progress.push(done));
+        await vi.waitFor(() => expect(device.files.size).toBe(1));
+        closing.close();
+        await expect(client.recent()).resolves.toMatchObject([{ stored: false }]);
+        const again = await client.open({ kind: "file", file: bookFile() });
+        expect(again.getState().writable).toBe(true);
+        const other = await client.open({ kind: "file", file: bookFile({ comment: "# x\n" }) });
+        expect(other.id).not.toBe(closing.id);
+        // 残し直しても、もう 1 つは写さない。
+        const repeated = again.store();
+        resume();
+        await stored;
+        await repeated;
+        expect(progress.at(-1)).toBe(file.size);
+        expect(device.files.size).toBe(1);
+        await expect(seenIn(client, closing)).resolves.toMatchObject({ stored: true });
+        again.close();
+        await client.removeStored(closing.id, await seenIn(client, closing));
+        await vi.waitFor(() => expect(device.files.size).toBe(0));
+    });
+
+    it("閉じた後でも、渡した signal で写すのを止め、書きかけを消す", async () => {
+        const { tab, device, pauseWriting } = createBrowser();
+        const client = tab();
+        const book = await client.open({ kind: "file", file: bookFile() });
+        pauseWriting();
+        const controller = new AbortController();
+        const stored = book.store(undefined, controller.signal);
+        await vi.waitFor(() => expect(device.files.size).toBe(1));
+        book.close();
+        controller.abort();
+        await expect(stored).rejects.toMatchObject({ name: "AbortError" });
+        await vi.waitFor(() => expect(device.files.size).toBe(0));
+        await expect(book.store()).rejects.toMatchObject({ name: "AbortError" });
+        await expect(client.recent()).resolves.toMatchObject([{ stored: false }]);
+    });
+
+    it("別の版に替わった定跡には、前の版の写しを付けない", async () => {
+        const { tab, device, pauseWriting } = createBrowser();
+        const old = bigBookFile();
+        const before = await tab().open({ kind: "file", file: old.file });
+        const resume = pauseWriting();
+        const stored = before.store();
+        await vi.waitFor(() => expect(device.files.size).toBe(1));
+        const client = tab();
+        const file = bigBookFile({ value: 96, lastModified: 2 }).file;
+        const after = await client.open({ kind: "file", file });
+        expect(after.id).toBe(before.id);
+        resume();
+        const replaced = { code: "replaced" };
+        await expect(stored).rejects.toMatchObject(replaced);
+        await vi.waitFor(() => expect(device.files.size).toBe(0));
+        await expect(before.store()).rejects.toMatchObject(replaced);
+        await expect(client.recent()).resolves.toMatchObject([{ stored: false }]);
+
+        // 後から開いた版の写しへも、読む先を替えない。
+        await after.store();
+        await expect(before.store()).rejects.toMatchObject(replaced);
+        expect(before.reopenable).toBe(false);
+        await expect(lookUp(before, old.sfen, "5i5h")).resolves.toBe(30);
+        after.close();
+        const again = await client.open({ kind: "recent", id: after.id });
+        await expect(lookUp(again, old.sfen, "5i5h")).resolves.toBe(96);
+    }, 60_000);
+
+    it("別の版に替わった定跡の局面数を、前の版の数で上書きしない", async () => {
+        const { tab } = createBrowser();
+        const before = await tab().open({ kind: "file", file: bigBookFile().file });
+        const client = tab();
+        const { file } = bigBookFile({ value: 96, lastModified: 2 });
+        const after = await client.open({ kind: "file", file });
+        after.close();
+        await surveyed(before);
+        await expect(client.recent()).resolves.toMatchObject([{ positions: null }]);
+    }, 60_000);
 
     it("空きが無い・端末の中を使えないときは写さない", async () => {
         for (const [options, code] of [
@@ -854,7 +1051,7 @@ describe("切り出しと書き出し", () => {
         const stored = await later.storedFile(kept.id);
         await expect(stored.text()).resolves.toBe(await result.file.text());
         await expect(later.storedFile(book.id)).rejects.toMatchObject({ code: "gone" });
-        await later.forget(kept.id, { addedMoves: 1, stored: true });
+        await later.forget(kept.id, await seenIn(later, kept));
         reopened.close();
         await vi.waitFor(() => expect(device.files.size).toBe(0));
         await expect(later.recent()).resolves.toMatchObject([{ id: book.id }]);
@@ -893,6 +1090,79 @@ describe("切り出しと書き出し", () => {
         client.discardExport(result);
         await expect(keeping).rejects.toMatchObject(refused);
         await vi.waitFor(() => expect(device.files.size).toBe(0));
+    });
+
+    it("できたファイルの行き先が決まる前にタブが捨てられたら、終わっていないと分かる", async () => {
+        const { tab, restart } = createBrowser();
+        const book = await tab().open({ kind: "file", file: bookFile() });
+        await book.startExport().result;
+        const unfinished = async () => (await seenIn(tab(), book)).unfinishedExport;
+        // 結果を持つタブが生きている間は、ほかのタブで知らせない。
+        await expect(unfinished()).resolves.toBe(false);
+        restart();
+        await expect(unfinished()).resolves.toBe(true);
+    });
+
+    it.each([
+        ["保存した", (client, result) => client.settleExport(result)],
+        ["ブラウザに残した", (client, result) => client.keep(result, "a.db")],
+        ["捨てた", (client, result) => client.discardExport(result)],
+    ] satisfies [string, (client: BookClient, result: ExportResult) => unknown][])(
+        "行き先が決まった書き出しは、終わったものとする (%s)",
+        async (_, decide) => {
+            const { tab, restart } = createBrowser();
+            const client = tab();
+            const book = await client.open({ kind: "file", file: bookFile() });
+            const result = await book.startExport().result;
+            await decide(client, result);
+            restart();
+            await vi.waitFor(async () =>
+                expect(await seenIn(tab(), book)).toMatchObject({ unfinishedExport: false }),
+            );
+            // 前の書き出しの印を外すときに、次の書き出しの印まで外さない。
+            await book.startExport().result;
+            await decide(client, result);
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            restart();
+            await expect(seenIn(tab(), book)).resolves.toMatchObject({ unfinishedExport: true });
+        },
+    );
+
+    it("保存し終えた結果も、続けてブラウザに残せる", async () => {
+        const { tab, restart } = createBrowser();
+        const client = tab();
+        const book = await client.open({ kind: "file", file: bookFile() });
+        const result = await book.startExport().result;
+        client.settleExport(result);
+        client.settleExport(result);
+        const kept = await client.keep(result, "残した.db");
+        restart();
+        const later = tab();
+        await expect(seenIn(later, book)).resolves.toMatchObject({ unfinishedExport: false });
+        await expect(later.storedFile(kept.id)).resolves.toMatchObject({ size: result.file.size });
+    });
+
+    it("見るだけのタブでも、見積もるときに別のタブで足した手を読み直し、書き出しに入れる", async () => {
+        const { tab } = createBrowser();
+        const first = await tab().open({ kind: "file", file: bookFile() });
+        const client = tab();
+        const second = await client.open({ kind: "file", file: bookFile() });
+        const group = await first.additions.add([DEEPER], null);
+        expect(second.getState().additions.moves).toBe(0);
+        await second.estimateExport();
+        expect(second.getState()).toMatchObject({
+            writable: false,
+            additions: { moves: 1, groups: [{ id: group.id }] },
+        });
+        await valuesReady(second);
+        const { additions } = second.getState();
+        await second.estimateExport();
+        // 変わっていなければ、引いてあったものを引き直させない。
+        expect(second.getState().additions).toBe(additions);
+        const { file, stamp } = await second.startExport().result;
+        const merged = await client.open({ kind: "file", file });
+        await expect(lookUp(merged, START, "7g7f")).resolves.toBe(42);
+        await expect(merged.additions.inherit(first.id, stamp)).resolves.toBe(0);
     });
 
     it("中止すると書きかけと途中の印を消し、途中で閉じると印が残る", async () => {

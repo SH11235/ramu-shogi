@@ -7,6 +7,8 @@ const domError = (name: string) => new DOMException(name, name);
 /** 端末の中 (OPFS) の代わり。`books/` の 1 段だけを持つ。 */
 export function createDevice({ quota = Number.POSITIVE_INFINITY, opfs = true } = {}) {
     const files = new Map<string, Uint8Array<ArrayBuffer>>();
+    /** `writing` が済むまで、ファイルを書き始めるのを待たせる。 */
+    const gate: { writing?: Promise<unknown> } = {};
     const used = () => [...files.values()].reduce((sum, bytes) => sum + bytes.length, 0);
 
     function fileHandle(name: string) {
@@ -18,22 +20,25 @@ export function createDevice({ quota = Number.POSITIVE_INFINITY, opfs = true } =
                 if (!bytes) throw domError("NotFoundError");
                 return new File([bytes], name);
             },
-            createSyncAccessHandle: async () => ({
-                truncate: (size: number) =>
-                    files.set(name, (files.get(name) ?? empty()).slice(0, size)),
-                write(bytes: Uint8Array, { at }: { at: number }) {
-                    if (used() + bytes.length > quota) throw domError("QuotaExceededError");
-                    const grown = new Uint8Array(
-                        Math.max(files.get(name)?.length ?? 0, at + bytes.length),
-                    );
-                    grown.set(files.get(name) ?? empty());
-                    grown.set(bytes, at);
-                    files.set(name, grown);
-                    return bytes.length;
-                },
-                flush() {},
-                close() {},
-            }),
+            createSyncAccessHandle: async () => {
+                await gate.writing;
+                return {
+                    truncate: (size: number) =>
+                        files.set(name, (files.get(name) ?? empty()).slice(0, size)),
+                    write(bytes: Uint8Array, { at }: { at: number }) {
+                        if (used() + bytes.length > quota) throw domError("QuotaExceededError");
+                        const grown = new Uint8Array(
+                            Math.max(files.get(name)?.length ?? 0, at + bytes.length),
+                        );
+                        grown.set(files.get(name) ?? empty());
+                        grown.set(bytes, at);
+                        files.set(name, grown);
+                        return bytes.length;
+                    },
+                    flush() {},
+                    close() {},
+                };
+            },
         };
     }
     const empty = () => new Uint8Array(0);
@@ -58,7 +63,7 @@ export function createDevice({ quota = Number.POSITIVE_INFINITY, opfs = true } =
         estimate: async () => ({ quota, usage: used() }),
         persist: async () => true,
     };
-    return { files, storage };
+    return { files, storage, gate };
 }
 
 /** Web Locks の代わり。同じものを渡した相手が、同じブラウザの別のタブになる。 */

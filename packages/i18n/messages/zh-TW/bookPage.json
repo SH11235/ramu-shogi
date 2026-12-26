@@ -183,6 +183,7 @@
     "open.failure.unreadable": "無法讀取之前開啟的檔案",
     "open.failure.memory": "本裝置記憶體不足",
     "open.failure.storage": "本裝置空間不足",
+    "open.failure.replaced": "開局庫檔案已更換，無法保留在瀏覽器中",
     "open.failure.other": "無法開啟開局庫",
     "open.retry": "重試",
     "open.chooseOther": "選擇其他檔案",

@@ -374,6 +374,7 @@
     "bookPage.open.failure.network": "取得できなかった",
     "bookPage.open.failure.notBook": "定跡ファイルとして読めない",
     "bookPage.open.failure.other": "定跡を開けなかった",
+    "bookPage.open.failure.replaced": "定跡ファイルが替わったので、ブラウザに残せない",
     "bookPage.open.failure.storage": "端末の空きが足りない",
     "bookPage.open.failure.truncated": "ファイルが途中で切れている",
     "bookPage.open.failure.unreadable": "前に開いたファイルを読めない",

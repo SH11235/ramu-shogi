@@ -374,6 +374,7 @@
     "bookPage.open.failure.network": "Download failed",
     "bookPage.open.failure.notBook": "Not a readable book file",
     "bookPage.open.failure.other": "Could not open the book",
+    "bookPage.open.failure.replaced": "The book file has changed, so it cannot be kept in this browser",
     "bookPage.open.failure.storage": "Not enough space on this device",
     "bookPage.open.failure.truncated": "The file is cut off",
     "bookPage.open.failure.unreadable": "Cannot read the file opened before",

@@ -24,6 +24,7 @@ const mine: RecentBook = {
     addedMoves: 0,
     access: "ready",
     unfinishedExport: false,
+    stamp: "first",
 };
 
 function createClient(...books: RecentBook[]) {
@@ -34,18 +35,25 @@ function createClient(...books: RecentBook[]) {
     const close = vi.fn();
     const client = {
         recent: async () => rows,
-        forget: vi.fn(async (id: string, seen: Pick<RecentBook, "addedMoves" | "stored">) => {
+        forget: vi.fn(async (id: string, seen: Pick<RecentBook, "stamp">) => {
             const now = rows.find((row) => row.id === id) ?? null;
-            if (now && now.addedMoves > seen.addedMoves) return now;
+            if (now && now.stamp !== seen.stamp) return now;
             rows = rows.filter((row) => row.id !== id);
             return null;
         }),
         /** 別のタブで手を足した。 */
         addElsewhere(addedMoves: number) {
-            rows = rows.map((row) => ({ ...row, addedMoves }));
+            rows = rows.map((row) => ({ ...row, addedMoves, stamp: `added ${addedMoves}` }));
         },
-        removeStored: vi.fn(async () => {
+        /** 別のタブでブラウザに残し直した。 */
+        storeElsewhere() {
+            rows = rows.map((row) => ({ ...row, stamp: "stored again" }));
+        },
+        removeStored: vi.fn(async (id: string, seen: Pick<RecentBook, "stamp">) => {
+            const now = rows.find((row) => row.id === id) ?? null;
+            if (now && now.stamp !== seen.stamp) return now;
             rows = rows.map((row) => ({ ...row, stored: false }));
+            return null;
         }),
         open: vi.fn(async () => ({ id: "a1", store, close })),
         storedFile: vi.fn(async () => new File(["book"], "x")),
@@ -217,6 +225,26 @@ describe("一覧を出した後に、別のタブで手を足した定跡", () =
             within(screen.getByRole("alertdialog")).getByRole("button", { name: "一覧から消す" }),
         );
         await waitFor(() => expect(screen.queryByText("my-book.ybb")).toBeNull());
+    });
+
+    it("ブラウザから消す前に残し直されていたら、もう一度確かめる", async () => {
+        const client = createClient({ ...mine, stored: true });
+        await show(client);
+        await menu("ブラウザから消す");
+        await screen.findByRole("alertdialog");
+        client.storeElsewhere();
+        const agree = () =>
+            fireEvent.click(
+                within(screen.getByRole("alertdialog")).getByRole("button", {
+                    name: "ブラウザから消す",
+                }),
+            );
+        agree();
+        await waitFor(() => expect(client.removeStored).toHaveReturnedTimes(1));
+        await screen.findByRole("alertdialog");
+        screen.getByText("ブラウザに 4.0 GB", { exact: false });
+        agree();
+        await waitFor(() => expect(screen.queryByText("ブラウザに 4.0 GB")).toBeNull());
     });
 });
 

@@ -183,6 +183,7 @@
     "open.failure.unreadable": "无法读取之前打开的文件",
     "open.failure.memory": "本设备内存不足",
     "open.failure.storage": "本设备空间不足",
+    "open.failure.replaced": "开局库文件已更换，无法保留在浏览器中",
     "open.failure.other": "无法打开开局库",
     "open.retry": "重试",
     "open.chooseOther": "选择其他文件",

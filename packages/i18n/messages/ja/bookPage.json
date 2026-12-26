@@ -183,6 +183,7 @@
     "open.failure.unreadable": "前に開いたファイルを読めない",
     "open.failure.memory": "この端末ではメモリが足りない",
     "open.failure.storage": "端末の空きが足りない",
+    "open.failure.replaced": "定跡ファイルが替わったので、ブラウザに残せない",
     "open.failure.other": "定跡を開けなかった",
     "open.retry": "もう一度",
     "open.chooseOther": "別のファイルを選ぶ",

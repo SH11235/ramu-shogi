@@ -232,7 +232,10 @@ export function useCut(now: CutTarget) {
         } catch (error) {
             // ファイルの無い行を、一覧に残さない。
             const known = before.some(({ id }) => id === opened.id);
-            if (!known) await client.forget(opened.id, { addedMoves: 0, stored: false });
+            const row = (await client.recent()).find(({ id }) => id === opened.id);
+            if (!known && row && !row.stored && row.addedMoves === 0) {
+                await client.forget(row.id, row);
+            }
             // ブラウザに残せなくても、開いている間は見られる。
             if (signal.aborted) throw error;
             return { kind: "file", file };
