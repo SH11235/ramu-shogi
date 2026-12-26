@@ -38,7 +38,7 @@
     "image.inCheck": "{turn, select, sente {先手番なのに後手の玉に王手} other {後手番なのに先手の玉に王手}}。手番か駒を直す",
     "image.failure": "定跡ファイルを読めなくなった",
     "place.current": "いまの盤から",
-    "place.clear": "盤を空にする",
+    "place.clear": "空にする",
     "place.needSente": "先手の玉を置くと開ける",
     "place.needGote": "後手の玉を置くと開ける",
     "place.needBoth": "両方の玉を置くと開ける",

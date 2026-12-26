@@ -419,7 +419,7 @@
     "bookPage.open.storing": "ブラウザに残している {n}%",
     "bookPage.open.title": "定跡",
     "bookPage.open.toOriginal": "元の定跡へ戻る",
-    "bookPage.place.clear": "盤を空にする",
+    "bookPage.place.clear": "空にする",
     "bookPage.place.current": "いまの盤から",
     "bookPage.place.needBoth": "両方の玉を置くと開ける",
     "bookPage.place.needGote": "後手の玉を置くと開ける",
