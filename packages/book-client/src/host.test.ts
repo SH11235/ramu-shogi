@@ -70,9 +70,9 @@ describe("Worker の起動と要求", () => {
             setup: () => [["values", { values: "v" }]],
         });
         expect(workers).toHaveLength(0);
-        const result = host.request("propagated", null);
-        expect(at(0).messages.map(({ kind }) => kind)).toEqual(["values", "propagated"]);
-        at(0).reply(idOf(0, "propagated"), { type: "done", output: SAMPLED });
+        const result = host.request("check", null);
+        expect(at(0).messages.map(({ kind }) => kind)).toEqual(["values", "check"]);
+        at(0).reply(idOf(0, "check"), { type: "done", output: SAMPLED });
         await expect(result).resolves.toEqual(SAMPLED);
     });
 
@@ -140,27 +140,27 @@ describe("Worker の起動と要求", () => {
         const { host, at, idOf } = setup({ serial: true });
         const controller = new AbortController();
         const first = host.request("estimate", null, { signal: controller.signal });
-        const second = host.request("propagated", null);
+        const second = host.request("check", null);
         expect(at(0).messages).toHaveLength(1);
         controller.abort();
         await expect(first).rejects.toMatchObject({ name: "AbortError" });
         expect(at(0).terminated).toBe(true);
-        at(1).reply(idOf(1, "propagated"), { type: "done", output: SAMPLED });
+        at(1).reply(idOf(1, "check"), { type: "done", output: SAMPLED });
         await expect(second).resolves.toEqual(SAMPLED);
     });
 
     it("要求を待っている間は休まず、休んだ後の要求で起き直す", async () => {
         const { host, workers, at, idOf } = setup();
-        const first = host.request("propagated", null);
+        const first = host.request("check", null);
         host.rest();
         expect(at(0).terminated).toBe(false);
-        at(0).reply(idOf(0, "propagated"), { type: "done", output: SAMPLED });
+        at(0).reply(idOf(0, "check"), { type: "done", output: SAMPLED });
         await first;
         host.rest();
         expect(at(0).terminated).toBe(true);
         host.update("values", { values: "v" });
         expect(workers).toHaveLength(1);
-        void host.request("propagated", null).catch(() => undefined);
+        void host.request("check", null).catch(() => undefined);
         expect(workers).toHaveLength(2);
         host.close();
     });
@@ -170,7 +170,7 @@ describe("Worker の起動と要求", () => {
         await host.idle();
         const controller = new AbortController();
         const first = host.request(...position("a"), { signal: controller.signal });
-        const second = host.request("propagated", null);
+        const second = host.request("check", null);
         let idle = false;
         const waiting = host.idle().then(() => {
             idle = true;
@@ -178,7 +178,7 @@ describe("Worker の起動と要求", () => {
         controller.abort();
         await expect(first).rejects.toMatchObject({ name: "AbortError" });
         expect(idle).toBe(false);
-        at(0).reply(idOf(0, "propagated"), { type: "done", output: SAMPLED });
+        at(0).reply(idOf(0, "check"), { type: "done", output: SAMPLED });
         await second;
         await waiting;
         expect(idle).toBe(true);

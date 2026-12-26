@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createHost, type SetupStep } from "./host";
 import { createDevice, createWorkers } from "./test-support";
 import type { AheadMove, BookProgress, SimilarPosition } from "./types";
 import type { BookWasm, ByteSource, WasmBook } from "./wasm";
 
 const LINE = { start: "s", startPly: 0, moves: [] };
+const CHECKED = { propagated: true, rows: 4, inside: 2, unscored: 0 };
 const file = new File(["0123456789"], "a.db");
 
 const notUsed = () => {
@@ -19,6 +20,7 @@ function createStub(calls: string[], overrides: Partial<WasmBook> = {}): BookWas
     };
     function createBook(source: ByteSource): WasmBook {
         let indexed = 0;
+        let checks = 0;
         return {
             free: () => undefined,
             info: () => log("info", { indexed: indexed >= 3 }),
@@ -37,7 +39,8 @@ function createStub(calls: string[], overrides: Partial<WasmBook> = {}): BookWas
             ahead: (_, usi) => log(`ahead ${usi}`, { usi }),
             parents: () => log("parents", []),
             with_board: () => log("withBoard", []),
-            propagated: () => log("propagated", { propagated: true, unscored: false }),
+            check_step: () => log("check", ++checks % 3 === 0 ? CHECKED : null),
+            set_checked: (checked) => void calls.push(`checked ${checked}`),
             preview: () => log("preview", { status: "skipped", values: [1], steps: [] }),
             ...overrides,
         };
@@ -143,14 +146,14 @@ describe("Worker の中の順番", () => {
         expect(calls).not.toContain("ahead f");
     });
 
-    it("索引より似た局面が、似た局面より親探しが先になる", async () => {
+    it("索引・伝播済みかの判定・似た局面・親探しの順に、後のものほど先になる", async () => {
         const { host, calls } = start();
         const found: SimilarPosition[] = [];
         const order: string[] = [];
         const done = (name: string) => () => void order.push(name);
         await Promise.all([
             host.request("buildIndex", null).then(done("index")),
-            host.request("propagated", null).then(done("propagated")),
+            host.request("check", null).then(done("check")),
             host
                 .request(
                     "similar",
@@ -160,9 +163,27 @@ describe("Worker の中の順番", () => {
                 .then(done("similar")),
             host.request("parents", { sfen: "s" }).then(done("parents")),
         ]);
-        expect(order).toEqual(["parents", "similar", "index", "propagated"]);
+        expect(order).toEqual(["parents", "similar", "check", "index"]);
         expect(found).toHaveLength(3);
         expect(calls.filter((name) => name === "similar free")).toHaveLength(1);
+    });
+
+    it("伝播済みかを調べている間も、引いた局面と親探しに先に答える", async () => {
+        let steps = 0;
+        const { host } = start({
+            check_step() {
+                // 続けて進めてよい時間を、1 歩で使い切る。
+                const end = performance.now() + 11;
+                while (performance.now() < end);
+                return JSON.stringify(++steps < 50 ? null : CHECKED);
+            },
+        });
+        const checking = host.request("check", null);
+        await vi.waitFor(() => expect(steps).toBeGreaterThan(0));
+        await host.request("position", { sfen: "next" });
+        await host.request("parents", { sfen: "s" });
+        expect(steps).toBeLessThan(50);
+        await expect(checking).resolves.toEqual(CHECKED);
     });
 
     it("似た局面を途中でやめても、Wasm の側を片付ける", async () => {

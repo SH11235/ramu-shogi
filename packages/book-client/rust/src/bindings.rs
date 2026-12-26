@@ -197,21 +197,14 @@ impl Book {
         json(self.0.with_board(board))
     }
 
-    /// 抜き取りで、評価値が伝播済みに見えるかと、値の無い手があるか。`{ propagated, unscored }`
-    pub fn propagated(&self) -> Result<String, JsValue> {
-        #[derive(Serialize)]
-        struct Sampled {
-            propagated: bool,
-            unscored: bool,
-        }
-        let sampled = self.0.propagated().and_then(|propagated| {
-            let unscored = self.0.has_unscored()?;
-            Ok(Sampled {
-                propagated,
-                unscored,
-            })
-        });
-        json(sampled)
+    /// 評価値が伝播済みかを、1 局面を引くだけ進めて調べる。`Checked`。まだ決まらなければ `null`。
+    pub fn check_step(&self) -> Result<String, JsValue> {
+        json(self.0.check_step())
+    }
+
+    /// 同じ定跡で調べた `Checked` を使う。`null` なら、調べた結果を捨てる。
+    pub fn set_checked(&self, checked: &str) -> Result<(), JsValue> {
+        finish(parse(checked).map(|checked| self.0.set_checked(checked)))
     }
 
     /// `{ status, changedPositions, values, steps }`。`steps` は `set_added` の順の `{ connected, value }`

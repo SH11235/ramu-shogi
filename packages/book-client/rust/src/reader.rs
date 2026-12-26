@@ -10,7 +10,7 @@ use rshogi_book_file::book::{BookFile, Format, Layout, Options};
 use rshogi_book_file::error::Error;
 use rshogi_book_file::key::{Board, BookMove, Key};
 use rshogi_book_file::layer::Overlay;
-use rshogi_book_file::merge::{Outcome, Sample, preview};
+use rshogi_book_file::merge::{Outcome, preview};
 use rshogi_book_file::parents::{Parent, parents};
 use rshogi_book_file::similar::{Outline, find_board};
 use rshogi_book_file::source::ReadAt;
@@ -21,6 +21,7 @@ use serde::Serialize;
 use crate::added::Added;
 use crate::export::DRAW;
 use crate::failure::{BAD_REQUEST, Code, Result};
+use crate::propagated::{Checked, Checking};
 use crate::wire::{
     AddedStep, BookLine, Move, Origin, ParentPosition, Position, Progress, board_of, ply_of,
     turned, unified,
@@ -84,8 +85,8 @@ pub struct Reader<S> {
     pub(crate) values: BTreeMap<Key, Vec<(i32, bool)>>,
     pub(crate) cache_bytes: u32,
     outline: RefCell<Option<Rc<Outline>>>,
-    pub(crate) sampled: Cell<Option<Sample>>,
-    pub(crate) propagated: Cell<Option<bool>>,
+    pub(crate) checked: Cell<Option<Checked>>,
+    pub(crate) checking: RefCell<Option<Checking>>,
 }
 
 impl<S: ReadAt> Reader<S> {
@@ -112,8 +113,8 @@ impl<S: ReadAt> Reader<S> {
             values: BTreeMap::new(),
             cache_bytes,
             outline: RefCell::default(),
-            sampled: Cell::default(),
-            propagated: Cell::default(),
+            checked: Cell::default(),
+            checking: RefCell::default(),
         })
     }
 
@@ -363,7 +364,7 @@ impl<S: ReadAt> Reader<S> {
                 steps: steps(None)?,
             })
         };
-        if !self.added.layer.is_empty() && !self.propagated()? {
+        if !self.added.layer.is_empty() && !self.checked()?.propagated {
             return skipped();
         }
         let go_on = &mut |_| ControlFlow::Continue(());

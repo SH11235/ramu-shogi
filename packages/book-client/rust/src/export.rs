@@ -6,7 +6,7 @@ use std::ops::ControlFlow;
 use rshogi_book_file::book::{Format, Layout};
 use rshogi_book_file::error::{Error, Phase, Progress};
 use rshogi_book_file::merge::{
-    Estimate, Method, Outcome, Summary, estimate, merge, partial_limit, preview,
+    Estimate, Method, Outcome, Sample, Summary, estimate, merge, partial_limit, preview,
 };
 use rshogi_book_file::source::ReadAt;
 use serde::Serialize;
@@ -101,7 +101,8 @@ impl<S: ReadAt> Reader<S> {
     /// `full` なら、影響する所だけでは解けないと分かった後の、全体を解く見積もり。
     pub fn estimate_export(&self, full: bool) -> Result<Cost> {
         let layer = &self.added.layer;
-        let mut scope = if !full && !layer.is_empty() && self.propagated()? {
+        let checked = self.checked()?;
+        let mut scope = if !full && !layer.is_empty() && checked.propagated {
             Scope::Partial
         } else {
             Scope::Full
@@ -119,8 +120,12 @@ impl<S: ReadAt> Reader<S> {
             }
         }
         let method = tried.map_or_else(|| self.method(scope), |limit| Method::Partial { limit });
-        let sampled = self.sample()?;
-        let cost = estimate(&self.file, layer, DRAW, method, sampled, go_on)?;
+        let sample = Sample {
+            rows: checked.rows,
+            inside: checked.inside,
+            ..Sample::default()
+        };
+        let cost = estimate(&self.file, layer, DRAW, method, sample, go_on)?;
         Ok(Cost {
             method: scope,
             positions: cost.positions,

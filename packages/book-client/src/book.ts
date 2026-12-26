@@ -17,7 +17,7 @@ import {
     type WorkerLike,
 } from "./host";
 import { type Claim, claimLock, runInTurn } from "./locks";
-import type { BookInfo, Input, Kind, Output } from "./protocol";
+import type { BookInfo, Checked, Input, Kind, Output } from "./protocol";
 import type { BookRow, BookStorage } from "./storage";
 import type {
     BookLine,
@@ -94,6 +94,8 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
     let sorted = false;
     let sorting: Promise<boolean> | undefined;
     let info: BookInfo;
+    /** 今の `file` を調べた結果。大きな定跡では秒の単位になるので、全部の Worker で使い回す。 */
+    let checked: Checked | null = null;
     /** 端末の中のファイルを読むか書く間、持ち続けるロック。 */
     const fileClaims: Claim[] = [];
     let state: BookState = {
@@ -123,6 +125,7 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
     const setup = (cacheBytes: number) => (): SetupStep[] => {
         const { steps, values } = additions.overlay();
         const opening: SetupStep[] = [["open", { file, index, cacheBytes }]];
+        if (checked) opening.push(["checked", { checked }]);
         if (steps.length > 0) opening.push(["added", { steps }], ["values", { values }]);
         return opening;
     };
@@ -142,6 +145,7 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
             if (file.size > SORT_BYTES) return false;
             file = await runTool("sort", { file }, { signal: lifetime.signal });
             index = null;
+            checked = null;
             sorted = true;
             for (const host of hosts) host.restart();
             // 並べ直す前に「定跡に無い」と答えた局面を、引き直してもらう。
@@ -175,12 +179,28 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         }
     }
 
+    /** 評価値が伝播済みかの判定が済むまで待つ。まだなら `host` で調べる。 */
+    async function check(host: Host, signal?: AbortSignal) {
+        while (!checked) {
+            const from = file;
+            const found = await ask(host, "check", null, { signal });
+            // 調べている間に読む先が替わったら、前のファイルの結果かもしれない。
+            if (from !== file) continue;
+            checked = found;
+            tell("checked", { checked });
+            update({ propagated: found.propagated, unscored: found.unscored > 0 });
+        }
+    }
+
     // ---- 足した手 ----
 
     const additions = createAdditions({
         fileName: `${stemOf(name)}-added.db`,
-        ask: (role, kind, input, options) =>
-            ask(role === "front" ? front : back, kind, input, options),
+        async ask(role, kind, input, options) {
+            const host = role === "front" ? front : back;
+            if (kind === "preview") await check(host, options?.signal);
+            return ask(host, kind, input, options);
+        },
         broadcast({ steps, values }: Overlay, changed) {
             if (changed.steps) tell("added", { steps });
             else tell("values", { values });
@@ -238,7 +258,7 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
                 const { positions } = info;
                 await storage.patchBook(id, { positions }, isCurrent).catch(() => undefined);
             }
-            update(await ask(back, "propagated", null, { signal: lifetime.signal }));
+            await check(back, lifetime.signal);
         } catch (error) {
             const failure = isBookError(error) ? error.code : state.failure;
             update({ indexing: null, failure });
@@ -274,6 +294,7 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         reopenable = true;
         if (sorted) return;
         file = copy;
+        checked = null;
         tell("replaceFile", { file });
     }
 
@@ -358,6 +379,7 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
             return settled;
         };
         try {
+            await check(exporter, signal);
             const { file: written, ...summary } = await ask(
                 exporter,
                 "export",
@@ -488,9 +510,8 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
 
     // ---- 定跡の全体を使う仕事 ----
 
-    /** 使ったメモリを返すために、終わるたびに Worker を休ませる。 */
-    const work = <K extends Kind>(kind: K, input: Input<K>, options: RequestOptions<K>) =>
-        ask(job, kind, input, options).finally(job.rest);
+    /** `job` に頼んだ仕事が終わったら、使ったメモリを返すために Worker を休ませる。 */
+    const rested = <T>(work: Promise<T>) => work.finally(job.rest);
 
     const cut: OpenBook["cut"] = async (request, { signal, onProgress } = {}) => {
         // 値の決まっていない手があるうちに切り出すと、最善の選び方も書く値も違ってしまう。
@@ -499,12 +520,14 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         });
         await Promise.race([additions.settle(), stopped]);
         const input = { request, name: `${stemOf(name)}-cut.${info.format}` };
-        return work("cut", input, {
-            signal,
-            onProgress: ({ done }) => onProgress?.(done),
-            // 分の単位になる計算なので、メモリが足りずに落ちたものを黙ってやり直さない。
-            retry: false,
-        });
+        return rested(
+            ask(job, "cut", input, {
+                signal,
+                onProgress: ({ done }) => onProgress?.(done),
+                // 分の単位になる計算なので、メモリが足りずに落ちたものを黙ってやり直さない。
+                retry: false,
+            }),
+        );
     };
 
     return {
@@ -542,7 +565,9 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         async estimateExport(signal) {
             await catchUp();
             const available = await files.available();
-            const cost = await work("estimate", null, { signal });
+            const cost = await rested(
+                check(job, signal).then(() => ask(job, "estimate", null, { signal })),
+            );
             const roomy = cost.bytes <= (await files.free());
             const { method, positions, memoryBytes } = cost;
             return {

@@ -148,20 +148,26 @@ function crash(): never {
 /** 一部の口を差し替えた Wasm。 */
 const patched = (patch: object) => ({ ...wasm, ...patch }) as unknown as BookWasm<never>;
 
-/** 指定した口が、`fails` のときに落ちる Wasm。渡すのは、全部の Worker とその Worker での呼ばれた回数。 */
-function sabotage(method: keyof WasmBook, fails: (total: number, own: number) => boolean) {
-    let total = 0;
+type Method = (...input: unknown[]) => unknown;
+/** 指定した口を、定跡を開くたびに `replace` の返すものに差し替える Wasm。 */
+function replacing(method: keyof WasmBook, replace: (original: Method) => Method) {
     const Book = new Proxy(wasm.Book, {
         construct(target, args) {
             const book = Reflect.construct(target, args);
-            const original = book[method].bind(book);
-            let own = 0;
-            book[method] = (...input: unknown[]) =>
-                fails(++total, ++own) ? crash() : original(...input);
+            book[method] = replace(book[method].bind(book));
             return book;
         },
     });
     return patched({ Book });
+}
+
+/** 指定した口が、`fails` のときに落ちる Wasm。渡すのは、全部の Worker とその Worker での呼ばれた回数。 */
+function sabotage(method: keyof WasmBook, fails: (total: number, own: number) => boolean) {
+    let total = 0;
+    return replacing(method, (original) => {
+        let own = 0;
+        return (...input) => (fails(++total, ++own) ? crash() : original(...input));
+    });
 }
 
 beforeEach(() => {
@@ -372,6 +378,77 @@ describe("開く", () => {
                 { signal: controller.signal },
             );
         await expect(opening).rejects.toMatchObject({ name: "AbortError" });
+    });
+});
+
+describe("伝播済みかの判定", () => {
+    /** 判定をどれも「伝播済みでない」に替える。数えるのは、済んだ判定。 */
+    function doubting() {
+        const checked = vi.fn();
+        const engine = replacing("check_step", (original) => () => {
+            const found = JSON.parse(String(original()));
+            if (found) checked();
+            return JSON.stringify(found && { ...found, propagated: false });
+        });
+        return { checked, engine };
+    }
+
+    it("1 度決まれば、どの Worker も同じ結果を使い、調べ直さない", async () => {
+        const { checked, engine } = doubting();
+        const book = await createBrowser({ wasm: engine })
+            .tab()
+            .open({ kind: "file", file: bookFile() });
+        await surveyed(book);
+        expect(book.getState().propagated).toBe(false);
+        await book.additions.add([DEEPER], null);
+        await valuesReady(book);
+        expect(book.getState().additions.values).toBe("skipped");
+        for (let i = 0; i < 2; i++) {
+            await expect(book.estimateExport()).resolves.toMatchObject({ method: "full" });
+        }
+        await expect(book.startExport().result).resolves.toMatchObject({ method: "full" });
+        expect(checked).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ["partial", "ready", -30],
+        // 7g7f の値が、行き先の 1 位と合わない。
+        ["full", "skipped", -5],
+    ] as const)(
+        "済む前に頼んだ仕事も、判定に合う方式で進める (%s)",
+        async (method, values, value) => {
+            const text = await bookFile().text();
+            const file = new File([text.replace("2g2f -30", `2g2f ${value}`)], "a.db");
+            let isLong = true;
+            const engine = replacing(
+                "check_step",
+                (original) => () => (isLong ? "null" : original()),
+            );
+            const book = await createBrowser({ wasm: engine }).tab().open({ kind: "file", file });
+            await book.additions.add([DEEPER], null);
+            const estimate = book.estimateExport();
+            const { result } = book.startExport();
+            await expect(lookUp(book, START, "7g7f")).resolves.toBe(30);
+            expect(book.getState().propagated).toBeNull();
+            isLong = false;
+            await expect(estimate).resolves.toMatchObject({ method });
+            await expect(result).resolves.toMatchObject({ method });
+            await valuesReady(book);
+            expect(book.getState().additions.values).toBe(values);
+        },
+    );
+
+    it("読む先を端末の写しに替えたら、前の結果を捨てる", async () => {
+        const { checked, engine } = doubting();
+        const book = await createBrowser({ wasm: engine })
+            .tab()
+            .open({ kind: "file", file: bookFile() });
+        await surveyed(book);
+        await book.store(() => undefined);
+        await book.estimateExport();
+        expect(checked).toHaveBeenCalledTimes(2);
+        await book.startExport().result;
+        expect(checked).toHaveBeenCalledTimes(2);
     });
 });
 

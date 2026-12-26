@@ -157,7 +157,7 @@ fn preview_is_skipped_when_the_book_cannot_be_solved_in_part() {
     // 値が伝わっていない定跡。
     let entries = [entry("", &[("7g7f", 0)]), entry("7g7f", &[("3c3d", -50)])];
     let mut reader = open(bytes(DB, &entries));
-    assert!(!reader.propagated().unwrap());
+    assert!(!reader.checked().unwrap().propagated);
     reader
         .set_added(&[step("7g7f", "8c8d", Some(-200))])
         .unwrap();

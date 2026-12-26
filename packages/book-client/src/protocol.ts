@@ -42,6 +42,16 @@ export type ExportCost = Pick<ExportEstimate, "method" | "positions" | "memoryBy
 
 export type ExportSummary = Omit<ExportResult, "file" | "stamp">;
 
+/** 評価値が伝播済みかを調べた結果。残りの数は、書き出しに要るメモリの見積もりに使う。 */
+export interface Checked {
+    propagated: boolean;
+    /** 抜き取った手の数と、そのうち定跡の中へ進む手の数。 */
+    rows: number;
+    inside: number;
+    /** 抜き取った手のうち、値が無いので 0 として計算する手の数。 */
+    unscored: number;
+}
+
 interface Operation<Input, Output, Item = never, Progress = BookProgress> {
     input: Input;
     output: Output;
@@ -53,9 +63,11 @@ interface Operation<Input, Output, Item = never, Progress = BookProgress> {
 /** Worker が受ける要求。 */
 export interface Operations {
     open: Operation<{ file: File; index: Uint8Array | null; cacheBytes: number }, null>;
-    /** 中身が同じ別のファイル (端末に写したもの) へ、読む先を替える。 */
+    /** 中身が同じ別のファイル (端末に写したもの) へ、読む先を替える。`check` の結果は捨てる。 */
     replaceFile: Operation<{ file: File }, null>;
     loadIndex: Operation<{ index: Uint8Array }, null>;
+    /** ほかの Worker が同じ定跡で調べた結果を使う。 */
+    checked: Operation<{ checked: Checked }, null>;
     /** 足した手の全部を置き換える。重ねてあった値は外れる。`used` は、渡した手の順。 */
     added: Operation<{ steps: AddedStep[] }, { used: boolean[] }>;
     values: Operation<{ values: string }, null>;
@@ -78,7 +90,7 @@ export interface Operations {
         null,
         BookProgress & { built: { info: BookInfo; index: Uint8Array | null } | null }
     >;
-    propagated: Operation<null, { propagated: boolean; unscored: boolean }>;
+    check: Operation<null, Checked>;
 
     cut: Operation<{ request: CutRequest; name: string }, CutResult>;
     estimate: Operation<null, ExportCost>;

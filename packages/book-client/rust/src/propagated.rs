@@ -2,18 +2,20 @@
 //!
 //! 千日手の輪の中では、どんな値でも手の値と行き先の値が合う。解き直しても値が変わらないことまで確かめる。
 
-use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::hash_map::{self, HashMap};
+use std::collections::{HashSet, VecDeque};
 use std::ops::ControlFlow;
+use std::rc::Rc;
 
 use rshogi_book_file::book::{BookFile, Entry, Layout, Row};
 use rshogi_book_file::error::Error;
 use rshogi_book_file::key::Key;
 use rshogi_book_file::layer::Layer;
-use rshogi_book_file::merge::{Method, Outcome, Sample, merge, sample};
+use rshogi_book_file::merge::{Method, Outcome, Sample, merge};
 use rshogi_book_file::solve::{Graph, solve};
 use rshogi_book_file::source::ReadAt;
 use rshogi_core::types::Color;
+use serde::{Deserialize, Serialize};
 
 use crate::export::DRAW;
 use crate::failure::{BAD_REQUEST, Result};
@@ -21,48 +23,241 @@ use crate::reader::Reader;
 
 /// 全体を解き直して確かめる定跡の、局面の数の上限。
 const WHOLE: usize = 4_000;
-/// それより大きな定跡から抜き取る局面の数。
+/// 抜き取る局面の数。
 const POSITIONS: usize = 64;
 /// 並んだ局面は似ているので、離れた所から分けて抜き取る。
 const BLOCKS: u64 = 4;
-/// 抜き取った 1 局面の先で、解き直す局面の数の上限。
-const AROUND: usize = 1_000;
-/// 抜き取った局面の全部で、解き直す局面の数の上限。
-const FOLLOWED: usize = 4_000;
+/// 離す間隔の下限。小さな定跡で、同じ局面を何度も抜き取らない。
+const BLOCK_BYTES: u64 = 64 << 10;
+/// 抜き取った 1 局面の先で引く局面の数の上限。大きな定跡では、1 つ引くのに 2 回ほど読む。
+const AROUND: usize = 100;
+/// 抜き取った局面の全部の先で引く局面の数の上限。
+const FOLLOWED: usize = 500;
+
+/// 調べた結果。同じ定跡を開いたほかの [`Reader`] に渡せる。
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Checked {
+    /// 解き直しても値が変わらないか。大きな定跡では、抜き取った局面とその先だけで調べる。
+    pub propagated: bool,
+    /// 抜き取った手の数。
+    pub rows: u64,
+    /// `rows` のうち、定跡の中へ進む手の数。
+    pub inside: u64,
+    /// `rows` のうち、値が無いので 0 として計算する手の数。
+    pub unscored: u64,
+}
+
+/// 調べている途中の状態。
+#[derive(Debug)]
+pub(crate) struct Checking {
+    /// 全体を解き直して分かった結果。
+    whole: Option<bool>,
+    /// まだ先をたどっていない、抜き取った局面。
+    starts: VecDeque<Rc<Found>>,
+    /// 抜き取った手のうち、まだ引いていないもの。
+    sampling: VecDeque<Edge>,
+    sample: Sample,
+    /// 指した後の局面ごとの、引いた結果。
+    found: HashMap<Key, Option<Rc<Found>>>,
+    /// 先をたどった局面。
+    seen: HashSet<Key>,
+    region: Region,
+    followed: usize,
+}
+
+/// 定跡に書かれた向きの局面と、1 位の値。
+#[derive(Debug)]
+struct Found {
+    entry: Entry,
+    value: i32,
+}
+
+/// 局面から進む合法手。
+#[derive(Debug)]
+struct Edge {
+    /// [`Region::places`] での、手を指す局面の番号。
+    from: usize,
+    /// 指した後の局面。
+    next: Key,
+    /// 書かれた値と、値があるか。
+    value: i32,
+    scored: bool,
+    check: bool,
+}
+
+/// 抜き取った 1 局面から、1 位と同じ値の手をたどって着いた所。
+#[derive(Debug, Default)]
+struct Region {
+    places: Vec<Place>,
+    ids: HashMap<Key, u32>,
+    /// まだ引いていない手。後ろから引く。
+    rest: Vec<Edge>,
+    looked: usize,
+}
+
+/// 解き直す局面。
+#[derive(Debug)]
+struct Place {
+    turn: Color,
+    /// 書かれた値。
+    value: i32,
+    /// 1 位と同じ値で定跡の中へ進む手の、行き先と、王手か。
+    supports: Vec<(Key, bool)>,
+    /// それ以外の手のうち、いちばん高い値。
+    other: Option<i32>,
+}
 
 impl<S: ReadAt> Reader<S> {
-    /// 抜き取った局面で、手の値と行き先の値を比べた結果。
-    pub(crate) fn sample(&self) -> Result<Sample> {
-        if let Some(sampled) = self.sampled.get() {
-            return Ok(sampled);
+    /// 解き直しても値が変わらないかを、1 局面を引くごとに区切って調べる。調べ終われば結果を返す。
+    pub fn check_step(&self) -> Result<Option<Checked>> {
+        if let Some(checked) = self.checked.get() {
+            return Ok(Some(checked));
         }
-        let go_on = &mut |_| ControlFlow::Continue(());
-        let sampled = sample(&self.file, DRAW, POSITIONS, go_on)?;
-        self.sampled.set(Some(sampled));
-        Ok(sampled)
+        // 読み取りに失敗したら、途中の状態は戻さずに捨てる。
+        let Some(mut checking) = self.checking.take() else {
+            self.checking.replace(Some(self.start_checking()?));
+            return Ok(None);
+        };
+        let Some(propagated) = self.advance_checking(&mut checking)? else {
+            self.checking.replace(Some(checking));
+            return Ok(None);
+        };
+        let Sample {
+            rows,
+            inside,
+            unscored,
+            ..
+        } = checking.sample;
+        self.checked.set(Some(Checked {
+            propagated,
+            rows,
+            inside,
+            unscored,
+        }));
+        Ok(self.checked.get())
     }
 
-    /// 抜き取った中に、値が無いので 0 として計算する手があるか。
-    pub fn has_unscored(&self) -> Result<bool> {
-        Ok(self.sample()?.unscored > 0)
+    /// 調べ終わるまで進めた結果。
+    pub fn checked(&self) -> Result<Checked> {
+        loop {
+            if let Some(checked) = self.check_step()? {
+                return Ok(checked);
+            }
+        }
     }
 
-    /// 解き直しても値が変わらないか。大きな定跡では、抜き取った局面とその先だけで調べる。
-    pub fn propagated(&self) -> Result<bool> {
-        if let Some(propagated) = self.propagated.get() {
-            return Ok(propagated);
+    /// 同じ定跡で調べた結果を使う。`None` なら、調べた結果も途中の状態も捨てる。
+    pub fn set_checked(&self, checked: Option<Checked>) {
+        self.checked.set(checked);
+        self.checking.take();
+    }
+
+    fn start_checking(&self) -> Result<Checking> {
+        let mut checking = Checking {
+            whole: if self.has_at_most(WHOLE)? {
+                is_unchanged(&self.file)?
+            } else {
+                None
+            },
+            starts: VecDeque::new(),
+            sampling: VecDeque::new(),
+            sample: Sample::default(),
+            found: HashMap::new(),
+            seen: HashSet::new(),
+            region: Region::default(),
+            followed: 0,
+        };
+        let span = match self.file.layout() {
+            Layout::Db(_) => self.file.size(),
+            Layout::Ybb(layout) => layout.positions,
+        };
+        let blocks = BLOCKS.min(self.file.size().div_ceil(BLOCK_BYTES));
+        for block in 0..blocks {
+            let entries = self.file.entries_from(span / blocks * block);
+            for entry in entries.take(POSITIONS.div_ceil(blocks as usize)) {
+                let entry = entry?;
+                checking.sample.rows += entry.rows.len() as u64;
+                checking.sampling.extend(edges(&entry, 0)?);
+                let value = best_value(&entry)?;
+                checking.starts.push_back(Rc::new(Found { entry, value }));
+            }
         }
-        let as_a_whole = if self.has_at_most(WHOLE)? {
-            is_unchanged(&self.file)?
-        } else {
-            None
+        Ok(checking)
+    }
+
+    /// 1 局面だけ引いて進める。伝播済みかが決まれば返す。
+    fn advance_checking(&self, checking: &mut Checking) -> Result<Option<bool>> {
+        if let Some(edge) = checking.sampling.pop_front() {
+            let sample = &mut checking.sample;
+            match look_up(&self.file, &mut checking.found, edge.next)?.0 {
+                Some(next) => {
+                    sample.inside += 1;
+                    sample.matched += u64::from(edge.value_after(&next).is_some());
+                }
+                None => sample.unscored += u64::from(!edge.scored),
+            }
+            return Ok(None);
+        }
+        if checking.whole.is_some() {
+            return Ok(checking.whole);
+        }
+        let Sample {
+            inside, matched, ..
+        } = checking.sample;
+        // 中へ進む手が抜き取りに無くても、全局面を見たのなら、伝える値が無いと分かる。
+        if matched != inside || inside == 0 && !self.has_at_most(POSITIONS)? {
+            return Ok(Some(false));
+        }
+        self.follow(checking)
+    }
+
+    /// 抜き取った局面から、1 位と同じ値の手をたどって着く局面を解き直して、値が変わらないかを調べる。
+    ///
+    /// 値が正しくなければ、それを支える輪は、同じ値の手だけでたどれる。たどらない手の先は、書かれた値のままにする。
+    fn follow(&self, checking: &mut Checking) -> Result<Option<bool>> {
+        let Checking {
+            starts,
+            found,
+            seen,
+            region,
+            followed,
+            ..
+        } = checking;
+        if *followed < FOLLOWED
+            && region.looked < AROUND
+            && let Some(edge) = region.rest.pop()
+        {
+            let (next, is_new) = look_up(&self.file, found, edge.next)?;
+            region.looked += usize::from(is_new);
+            *followed += usize::from(is_new);
+            let place = &mut region.places[edge.from];
+            let Some(next) = next else {
+                place.other = place.other.max(Some(edge.value));
+                return Ok(None);
+            };
+            let Some(value) = edge.value_after(&next) else {
+                return Ok(Some(false));
+            };
+            if value != place.value {
+                place.other = place.other.max(Some(value));
+                return Ok(None);
+            }
+            place.supports.push((next.entry.key, edge.check));
+            if seen.insert(next.entry.key) {
+                region.enter(&next)?;
+            }
+            return Ok(None);
+        }
+        if !std::mem::take(region).is_unchanged() {
+            return Ok(Some(false));
+        }
+        let Some(start) = starts.pop_front() else {
+            return Ok(Some(true));
         };
-        let propagated = match as_a_whole {
-            Some(unchanged) => unchanged,
-            None => self.sample_is_propagated()?,
-        };
-        self.propagated.set(Some(propagated));
-        Ok(propagated)
+        if seen.insert(start.entry.key) {
+            region.enter(&start)?;
+        }
+        Ok(None)
     }
 
     fn has_at_most(&self, count: usize) -> Result<bool> {
@@ -74,145 +269,112 @@ impl<S: ReadAt> Reader<S> {
         }
         Ok(true)
     }
+}
 
-    fn sample_is_propagated(&self) -> Result<bool> {
-        let Sample {
-            inside, matched, ..
-        } = self.sample()?;
-        // 中へ進む手が抜き取りに無くても、全局面を見たのなら、伝える値が無いと分かる。
-        let is_known = inside > 0 || self.has_at_most(POSITIONS)?;
-        if !is_known || matched != inside {
-            return Ok(false);
-        }
-        let span = match self.file.layout() {
-            Layout::Db(_) => self.file.size(),
-            Layout::Ybb(layout) => layout.positions,
-        };
-        let mut seen = HashSet::new();
-        for block in 0..BLOCKS {
-            let entries = self.file.entries_from(span / BLOCKS * block);
-            for entry in entries.take(POSITIONS / BLOCKS as usize) {
-                if !self.is_unchanged_after(entry?, &mut seen)? {
-                    return Ok(false);
-                }
-            }
-        }
-        Ok(true)
+impl Edge {
+    /// 行き先の値から決まる、この手の値。書かれた値と合わなければ `None`。
+    fn value_after(&self, next: &Found) -> Option<i32> {
+        let value = next.value.saturating_neg();
+        // 同じ値の手が並ぶと、選ばれなかった手は 1 低く書かれる。
+        let lowered = i64::from(value) - i64::from(self.value);
+        (0..=1).contains(&lowered).then_some(value)
     }
+}
 
-    /// `start` から 1 位と同じ値の手をたどって着く局面を解き直して、値が変わらないか。
-    ///
-    /// 値が正しくなければ、それを支える輪は、同じ値の手だけでたどれる。たどらない手の先は、書かれた値のままにする。
-    fn is_unchanged_after(&self, start: Entry, seen: &mut HashSet<Key>) -> Result<bool> {
-        let mut ids = HashMap::new();
-        let mut places = Vec::new();
-        let mut stack = vec![start];
-        while let Some(entry) = stack.pop() {
-            if places.len() == AROUND || seen.len() == FOLLOWED {
-                break;
-            }
-            if !seen.insert(entry.key) {
-                continue;
-            }
-            let Some((place, next)) = self.place(&entry)? else {
-                return Ok(false);
-            };
-            ids.insert(entry.key, places.len() as u32);
-            places.push(place);
-            // 値の高い手から先に、行き止まりまで進む。
-            stack.extend(next.into_iter().rev());
-        }
-        match solve_places(&places, &ids) {
-            Ok(values) => Ok(places
-                .iter()
-                .zip(values)
-                .all(|(place, value)| place.value == value)),
-            // 双方が王手を続ける輪などは解けないので、書かれた値を疑わない。
-            Err(_) => Ok(true),
-        }
-    }
-
-    /// 局面と、1 位と同じ値の手の先。手の値が行き先の値と合わなければ `None`。
-    fn place(&self, entry: &Entry) -> Result<Option<(Place, Vec<Entry>)>> {
-        let board = entry.key.board()?;
-        let position = board.position()?;
-        let mut rows = Vec::with_capacity(entry.rows.len());
-        for row in &entry.rows {
-            if let Some(mv) = row.mv.legal(&position) {
-                rows.push((row.value, row.mv, position.gives_check(mv)));
-            }
-        }
-        rows.sort_by_key(|(value, ..)| Reverse(*value));
-        let value = rows.first().map_or(DRAW, |(value, ..)| *value);
-        let mut place = Place {
-            turn: entry.key.turn(),
-            value,
-            other: None,
+impl Region {
+    /// 先をたどる局面を足す。
+    fn enter(&mut self, found: &Found) -> Result<()> {
+        let from = self.places.len();
+        let mut edges = edges(&found.entry, from)?;
+        edges.reverse();
+        edges.sort_by_key(|edge| edge.value);
+        let is_near = |edge: &Edge| edge.value >= found.value.saturating_sub(1);
+        let near = edges.partition_point(|edge| !is_near(edge));
+        self.ids.insert(found.entry.key, from as u32);
+        self.places.push(Place {
+            turn: found.entry.key.turn(),
+            value: found.value,
             supports: Vec::new(),
-        };
-        let mut next = Vec::new();
-        for (written, mv, check) in rows {
-            let mut other = written;
-            // 同じ値の手が並ぶと、選ばれなかった手は 1 低く書かれる。
-            if written >= value.saturating_sub(1) {
-                let child = board.play(mv).ok_or(BAD_REQUEST)?.key()?;
-                if let Some(child) = self.recorded(&child)? {
-                    let after = best_value(&child)?.saturating_neg();
-                    if ![Some(0), Some(1)].contains(&after.checked_sub(written)) {
-                        return Ok(None);
-                    }
-                    if after == value {
-                        place.supports.push((child.key, check));
-                        next.push(child);
-                        continue;
-                    }
-                    other = after;
-                }
-            }
-            place.other = place.other.max(Some(other));
+            other: near.checked_sub(1).map(|last| edges[last].value),
+        });
+        // 値の高い手から先に、行き止まりまで進む。
+        self.rest.extend(edges.drain(near..));
+        Ok(())
+    }
+
+    /// 解き直しても、どの局面の値も変わらないか。
+    fn is_unchanged(&self) -> bool {
+        let mut is_cut = vec![false; self.places.len()];
+        for edge in &self.rest {
+            is_cut[edge.from] = true;
         }
-        Ok(Some((place, next)))
-    }
-
-    /// 元の定跡に書かれた向きの局面。
-    fn recorded(&self, key: &Key) -> Result<Option<Entry>> {
-        let Some(found) = self.file.find_either(key)? else {
-            return Ok(None);
+        let solved = || -> std::result::Result<Vec<i32>, Error> {
+            let moves = self.places.iter().map(|place| place.supports.len()).sum();
+            let mut graph = Graph::new(self.places.len(), moves, DRAW)?;
+            for (place, is_cut) in self.places.iter().zip(&is_cut) {
+                let supports = place.supports.iter();
+                let inside: Vec<_> = supports
+                    .filter_map(|(key, check)| Some((*self.ids.get(key)?, *check)))
+                    .collect();
+                let is_cut = *is_cut || inside.len() < place.supports.len();
+                let leaf = place.other.max(is_cut.then_some(place.value));
+                graph.push(place.turn == Color::Black, leaf, inside)?;
+            }
+            Ok(solve(&graph, &mut |_| ControlFlow::Continue(()))?.value)
         };
-        Ok(Some(if found.flipped {
-            found.entry.flipped()?
-        } else {
-            found.entry
-        }))
+        match solved() {
+            Ok(values) => values
+                .iter()
+                .eq(self.places.iter().map(|place| &place.value)),
+            // 双方が王手を続ける輪などは解けないので、書かれた値を疑わない。
+            Err(_) => true,
+        }
     }
 }
 
-/// 解き直す局面。
-struct Place {
-    turn: Color,
-    /// 書かれた値。
-    value: i32,
-    /// 1 位と同じ値で定跡の中へ進む手の、行き先と、王手か。
-    supports: Vec<(Key, bool)>,
-    /// それ以外の手のうち、いちばん高い値。
-    other: Option<i32>,
+/// 指した後の局面 `next` を、元の定跡から引く。前に引いたものは使い回す。`bool` は、初めて引いたか。
+fn look_up<S: ReadAt>(
+    book: &BookFile<S>,
+    found: &mut HashMap<Key, Option<Rc<Found>>>,
+    next: Key,
+) -> Result<(Option<Rc<Found>>, bool)> {
+    let slot = match found.entry(next) {
+        hash_map::Entry::Occupied(slot) => return Ok((slot.get().clone(), false)),
+        hash_map::Entry::Vacant(slot) => slot,
+    };
+    let next = match book.find_either(&next)? {
+        None => None,
+        Some(found) => {
+            let entry = if found.flipped {
+                found.entry.flipped()?
+            } else {
+                found.entry
+            };
+            let value = best_value(&entry)?;
+            Some(Rc::new(Found { entry, value }))
+        }
+    };
+    Ok((slot.insert(next).clone(), true))
 }
 
-/// `ids` は `places` での番号。無い行き先へ進む手は、書かれた値のままにする。
-fn solve_places(places: &[Place], ids: &HashMap<Key, u32>) -> std::result::Result<Vec<i32>, Error> {
-    let moves = places.iter().map(|place| place.supports.len()).sum();
-    let mut graph = Graph::new(places.len(), moves, DRAW)?;
-    for place in places {
-        let inside = |(key, check): &(Key, bool)| ids.get(key).map(|&id| (id, *check));
-        let is_cut = place
-            .supports
-            .iter()
-            .any(|support| inside(support).is_none());
-        let leaf = place.other.max(is_cut.then_some(place.value));
-        let moves = place.supports.iter().filter_map(inside);
-        graph.push(place.turn == Color::Black, leaf, moves)?;
+/// `entry` の合法手。ファイルの順。
+fn edges(entry: &Entry, from: usize) -> Result<Vec<Edge>> {
+    let board = entry.key.board()?;
+    let position = board.position()?;
+    let mut edges = Vec::with_capacity(entry.rows.len());
+    for row in &entry.rows {
+        let Some(mv) = row.mv.legal(&position) else {
+            continue;
+        };
+        edges.push(Edge {
+            from,
+            next: board.play(row.mv).ok_or(BAD_REQUEST)?.key()?,
+            value: row.value,
+            scored: row.scored,
+            check: position.gives_check(mv),
+        });
     }
-    Ok(solve(&graph, &mut |_| ControlFlow::Continue(()))?.value)
+    Ok(edges)
 }
 
 fn best_value(entry: &Entry) -> Result<i32> {
