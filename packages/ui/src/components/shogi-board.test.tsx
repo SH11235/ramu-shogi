@@ -277,7 +277,10 @@ describe("ShogiBoard の駒の影", () => {
     it("駒の向きは盤上の駒と同じ規則（相手側の駒は逆さ）", () => {
         const upsideDown = (ui: ReactElement): boolean => {
             const { container, unmount } = render(ui);
-            const result = square(container, "5e").className.includes("after:rotate-180");
+            const root = container.firstElementChild as HTMLElement;
+            const result = root.style
+                .getPropertyValue("--shogi-move-shadow-image")
+                .includes("/white_pawn.webp");
             unmount();
             return result;
         };

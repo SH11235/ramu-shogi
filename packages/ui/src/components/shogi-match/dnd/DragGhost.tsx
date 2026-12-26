@@ -56,7 +56,6 @@ export const DragGhost = forwardRef<HTMLDivElement, DragGhostProps>(function Dra
                     "relative flex h-11 w-11 items-center justify-center",
                     "shadow-drag",
                     "transform-gpu",
-                    shouldFlip && "-rotate-180",
                     // 削除モード時のエフェクト
                     mode === "delete" && "ring-2 ring-destructive/70",
                 )}
@@ -68,6 +67,7 @@ export const DragGhost = forwardRef<HTMLDivElement, DragGhostProps>(function Dra
                             payload.owner,
                             payload.pieceType,
                             payload.isPromoted,
+                            shouldFlip,
                         )}
                         alt={t("match.board.pieceAlt", {
                             side: t(
