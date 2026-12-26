@@ -127,7 +127,6 @@ describe("StudyMateResult", () => {
         fireEvent.click(screen.getByRole("button", { name: "詰めろの手順を盤で見る" }));
         expect(handlers.onPreviewPv).toHaveBeenCalledWith(request);
         fireEvent.click(screen.getByRole("button", { name: "詰めろの手順を変化として追加" }));
-        fireEvent.click(screen.getByRole("button", { name: "分岐を作る" }));
         expect(handlers.onAddPvAsVariation).toHaveBeenCalledWith(request);
     });
 

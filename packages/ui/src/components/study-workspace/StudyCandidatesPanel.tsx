@@ -17,7 +17,6 @@ import { RamRunningIcon } from "../ram-running-icon";
 import type { ShogiBoardArrowEmphasis } from "../shogi-board-arrows";
 import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip";
-import { StudyAddVariationButton } from "./StudyAddVariationButton";
 import { StudyArrowSwatch } from "./StudyArrowSwatch";
 import { StudyIconButton } from "./StudyIconButton";
 import { AddBranchIcon, PlayIcon } from "./StudyIcons";
@@ -534,10 +533,6 @@ function CandidateRow({
     // 最初の手は、棋譜と同じ表記にする（直前の手と同じマスなら「同」）。
     const firstLabel = studyFirstMoveLabel(node, pv, notation);
     const request: StudyPvRequest = { nodeId: node.id, pv, score: candidate.score };
-    const addLabel = t("study.candidates.addCandidateButton", {
-        stage: inProgress ? "live" : "recorded",
-        rank: candidate.rank,
-    });
     const restText = rest.map(unbrokenMoveText).join(" ");
     // 途中で止めた読みでは候補ごとに深さが違うことがあるので、どの候補にも添える。
     const depthEl = (
@@ -607,23 +602,20 @@ function CandidateRow({
                         onClick={() => onPreviewPv(request)}
                         icon={<PlayIcon />}
                     />
-                    {onAddPvAsVariation &&
-                        (hiddenPass ? (
-                            <StudyPvAction
-                                data-usage-action={undefined}
-                                label={addLabel}
-                                onDisabledReason={onDisabledReason}
-                                hiddenPass
-                                onClick={() => {}}
-                                icon={<AddBranchIcon />}
-                            />
-                        ) : (
-                            <StudyAddVariationButton
-                                label={addLabel}
-                                request={request}
-                                onAdd={onAddPvAsVariation}
-                            />
-                        ))}
+                    {onAddPvAsVariation && (
+                        <StudyPvAction
+                            // 足したことは、確認のダイアログで決めたときに記録する。
+                            data-usage-action={undefined}
+                            label={t("study.candidates.addCandidateButton", {
+                                stage: inProgress ? "live" : "recorded",
+                                rank: candidate.rank,
+                            })}
+                            onDisabledReason={onDisabledReason}
+                            hiddenPass={hiddenPass}
+                            onClick={() => onAddPvAsVariation(request)}
+                            icon={<AddBranchIcon />}
+                        />
+                    )}
                 </div>
             )}
         </li>

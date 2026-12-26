@@ -29,6 +29,7 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { CSSProperties, Dispatch, ReactElement, ReactNode, SetStateAction } from "react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { convertPvToDisplay } from "../notation/moveDisplay";
 import { useUsageTracker } from "../providers/UsageContext";
 import { useBoardPatternContext } from "./board-appearance";
 import type { PlayFromPosition } from "./rshogi-play-from-position";
@@ -55,7 +56,9 @@ import {
 import { getBoardLabels } from "./shogi-match/utils/coordinateFormat";
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
 import { resolveStudyThreads } from "./shogi-match/utils/threadOptions";
+import { HoldDisplay } from "./study-workspace/HoldDisplay";
 import { StudyActionBar } from "./study-workspace/StudyActionBar";
+import { StudyAddVariationDialog } from "./study-workspace/StudyAddVariationDialog";
 import { useStudyAiComparison } from "./study-workspace/StudyAiComparison";
 import type { StudyAnalysisRunState } from "./study-workspace/StudyAnalysisRunControls";
 import {
@@ -179,6 +182,7 @@ import {
     studyPathTo,
     studyPlayersLabel,
     studyStructureKey,
+    unbrokenMoveText,
 } from "./study-workspace/studyView";
 import {
     hasStudyLiveStarted,
@@ -702,6 +706,11 @@ function StudyWorkspaceContent({
         what: "deep" | "mate" | "shortest" | "full";
         nodeId: string | null;
     } | null>(null);
+    /** 変化として足すかを確かめている読み筋。押したときの手順のまま持つ。 */
+    const [variationConfirm, setVariationConfirm] = useState<{
+        request: StudyPvRequest;
+        moves: string;
+    } | null>(null);
     /** 別の盤のダイアログで見ている読み筋。ノートの局面と手順は変えない。 */
     const [pvPreview, setPvPreview] = useState<{
         pv: string[];
@@ -855,6 +864,7 @@ function StudyWorkspaceContent({
     /** 盤の上に、盤を使わないダイアログやメニューを重ねている。 */
     const isBoardCovered =
         pvPreview !== null ||
+        variationConfirm !== null ||
         deleteTargetId !== null ||
         playConfirm !== null ||
         isSettingsOpen ||
@@ -905,16 +915,32 @@ function StudyWorkspaceContent({
         });
 
     // --- 編集 ---
-    /** 読み筋を閉じたら戻る、開いたボタンと、それが作り直されたときに探す手がかり。 */
-    const pvOpenerRef = useRef<{ button: HTMLElement; label: string | null } | null>(null);
-    const previewPv = (request: StudyPvRequest): void => {
-        const baseNode = tree.nodes.get(request.nodeId);
-        if (!baseNode) return;
+    /** 読み筋や分岐の確認を閉じたら戻る、開いたボタンと、それが作り直されたときに探す手がかり。 */
+    const rowOpenerRef = useRef<{ button: HTMLElement; label: string | null } | null>(null);
+    const rememberRowOpener = (): void => {
         const opener = document.activeElement;
-        pvOpenerRef.current =
+        rowOpenerRef.current =
             opener instanceof HTMLButtonElement
                 ? { button: opener, label: opener.ariaLabel }
                 : null;
+    };
+    const confirmVariation = (request: StudyPvRequest): void => {
+        const baseNode = tree.nodes.get(request.nodeId);
+        if (!baseNode) return;
+        rememberRowOpener();
+        const [, ...rest] = convertPvToDisplay(request.pv, baseNode.positionAfter, moveNotation);
+        setVariationConfirm({
+            request,
+            moves: [
+                studyFirstMoveLabel(baseNode, request.pv, moveNotation),
+                ...rest.map(unbrokenMoveText),
+            ].join(" "),
+        });
+    };
+    const previewPv = (request: StudyPvRequest): void => {
+        const baseNode = tree.nodes.get(request.nodeId);
+        if (!baseNode) return;
+        rememberRowOpener();
         const evalData = studyScoreToKifuEval(request.score);
         setPvPreview({
             pv: request.pv,
@@ -925,10 +951,10 @@ function StudyWorkspaceContent({
             evalMate: evalData?.scoreMate,
         });
     };
-    const restorePvFocus = (event: Event): void => {
+    const restoreRowFocus = (event: Event): void => {
         event.preventDefault();
-        const opener = pvOpenerRef.current;
-        pvOpenerRef.current = null;
+        const opener = rowOpenerRef.current;
+        rowOpenerRef.current = null;
         if (opener && focusScope().contains(opener.button) && !opener.button.matches(":disabled")) {
             opener.button.focus({ preventScroll: true });
             return;
@@ -1091,8 +1117,11 @@ function StudyWorkspaceContent({
     /** 別のタブで読み方を選び直した回数。待っている操作が、その選択を上書きしないために見る。 */
     const readModeChangedElsewhereRef = useRef(0);
     const autoAnalyze = !readOnly && storedReadMode === "read";
-    /** 読み方を変えずに読みを休む。解き直しの問題の局面では、読みの値を出さない。 */
-    const readingPaused = retrying;
+    /**
+     * 読み方を変えずに読みを休む。解き直しの問題の局面では、読みの値を出さない。分岐を足すかを確かめる
+     * 間は、見えている候補手と足す手順が食い違わないように止める。
+     */
+    const readingPaused = retrying || variationConfirm !== null;
     const setAutoAnalyze = (enabled: boolean): void =>
         setStoredReadMode((previous) =>
             enabled ? "read" : previous === "mate" || previous === "stop-mate" ? previous : "stop",
@@ -2498,78 +2527,85 @@ function StudyWorkspaceContent({
             {retryPanel}
             {!retrying && (
                 <>
-                    <StudyCandidatesPanel
-                        treeRequest={
-                            openBook
-                                ? {
-                                      enabled: records.tree_requests.includes(currentNodeId),
-                                      toggle: () =>
-                                          markBook(
-                                              currentNodeId,
-                                              "tree_requests",
-                                              !records.tree_requests.includes(currentNodeId),
-                                          ),
-                                  }
-                                : undefined
-                        }
-                        visibleMainLine={visibleMainLine}
-                        node={currentNode}
-                        positionResult={insights.positionResult}
-                        source={storedNode?.source ?? null}
-                        analysisMode={analysis.mode}
-                        isPreparing={analysis.isPreparing}
-                        live={liveHere}
-                        showLivePreview={currentPreview !== null}
-                        autoAnalyze={editingDisabled ? undefined : { enabled: autoAnalyze }}
-                        arrows={{
-                            enabled:
-                                displaySettings.showCandidateArrows && candidateArrows.length > 0,
-                            count: candidateArrowCount,
-                        }}
-                        readingSoon={waitsForReading}
-                        readingStopped={readMode === "stop" || readingPaused}
-                        lastLive={lastLive && belongsToDisplay(lastLive.live) ? lastLive : null}
-                        rootMoveCount={rootMoveCount}
-                        controlsLast={isMobile}
-                        compact={isMobile}
-                        scrollable={compactDesktop}
-                        band={isMobile ? undefined : positionBand}
-                        onCancel={cancelAnalysis}
-                        onDisabledReason={(text) => onMessageChange({ type: "warning", text })}
-                        onPreviewPv={previewPv}
-                        onRowFocusLost={focusFallback}
-                        onAddPvAsVariation={readOnly ? undefined : editing.addPvAsVariation}
-                        mate={
-                            mate?.supported
-                                ? {
-                                      state: mate.results.get(currentNode.id),
-                                      moveLabel:
-                                          currentNode.ply === 0
-                                              ? null
-                                              : studyMoveLabel(tree, currentNodeId, moveNotation),
-                                      shortest: {
-                                          state: mate.shortestResults.get(currentNode.id),
-                                          onStart: () => void startShortest(),
-                                          onStop: stopMateByUser,
-                                      },
-                                  }
-                                : undefined
-                        }
-                        elsewhere={
-                            !isMobile &&
-                            (elsewhere?.kind === "full" ||
-                                (elsewhere?.kind === "finished" && elsewhere.what === "full"))
-                                ? undefined
-                                : elsewhere?.kind === "finished" &&
-                                    elsewhere.what === "full" &&
-                                    onRetry
-                                  ? {
-                                        ...elsewhere,
-                                        retry: { retrying: retry.state !== null, onRetry },
-                                    }
-                                  : elsewhere
-                        }
-                    />
+                    <HoldDisplay held={variationConfirm !== null}>
+                        <StudyCandidatesPanel
+                            treeRequest={
+                                openBook
+                                    ? {
+                                          enabled: records.tree_requests.includes(currentNodeId),
+                                          toggle: () =>
+                                              markBook(
+                                                  currentNodeId,
+                                                  "tree_requests",
+                                                  !records.tree_requests.includes(currentNodeId),
+                                              ),
+                                      }
+                                    : undefined
+                            }
+                            visibleMainLine={visibleMainLine}
+                            node={currentNode}
+                            positionResult={insights.positionResult}
+                            source={storedNode?.source ?? null}
+                            analysisMode={analysis.mode}
+                            isPreparing={analysis.isPreparing}
+                            live={liveHere}
+                            showLivePreview={currentPreview !== null}
+                            autoAnalyze={editingDisabled ? undefined : { enabled: autoAnalyze }}
+                            arrows={{
+                                enabled:
+                                    displaySettings.showCandidateArrows &&
+                                    candidateArrows.length > 0,
+                                count: candidateArrowCount,
+                            }}
+                            readingSoon={waitsForReading}
+                            readingStopped={readMode === "stop" || readingPaused}
+                            lastLive={lastLive && belongsToDisplay(lastLive.live) ? lastLive : null}
+                            rootMoveCount={rootMoveCount}
+                            controlsLast={isMobile}
+                            compact={isMobile}
+                            scrollable={compactDesktop}
+                            band={isMobile ? undefined : positionBand}
+                            onCancel={cancelAnalysis}
+                            onDisabledReason={(text) => onMessageChange({ type: "warning", text })}
+                            onPreviewPv={previewPv}
+                            onRowFocusLost={focusFallback}
+                            onAddPvAsVariation={readOnly ? undefined : confirmVariation}
+                            mate={
+                                mate?.supported
+                                    ? {
+                                          state: mate.results.get(currentNode.id),
+                                          moveLabel:
+                                              currentNode.ply === 0
+                                                  ? null
+                                                  : studyMoveLabel(
+                                                        tree,
+                                                        currentNodeId,
+                                                        moveNotation,
+                                                    ),
+                                          shortest: {
+                                              state: mate.shortestResults.get(currentNode.id),
+                                              onStart: () => void startShortest(),
+                                              onStop: stopMateByUser,
+                                          },
+                                      }
+                                    : undefined
+                            }
+                            elsewhere={
+                                !isMobile &&
+                                (elsewhere?.kind === "full" ||
+                                    (elsewhere?.kind === "finished" && elsewhere.what === "full"))
+                                    ? undefined
+                                    : elsewhere?.kind === "finished" &&
+                                        elsewhere.what === "full" &&
+                                        onRetry
+                                      ? {
+                                            ...elsewhere,
+                                            retry: { retrying: retry.state !== null, onRetry },
+                                        }
+                                      : elsewhere
+                            }
+                        />
+                    </HoldDisplay>
                 </>
             )}
         </div>
@@ -3154,7 +3190,9 @@ function StudyWorkspaceContent({
                 live={liveScore}
                 boardFooter={
                     <div className="flex w-full min-w-0 flex-col gap-1">
-                        {!retrying && positionBand}
+                        <HoldDisplay held={variationConfirm !== null}>
+                            {!retrying && positionBand}
+                        </HoldDisplay>
                         {!editingDisabled && (
                             <button
                                 type="button"
@@ -3216,10 +3254,19 @@ function StudyWorkspaceContent({
                 }
             />
 
+            {variationConfirm && (
+                <StudyAddVariationDialog
+                    moves={variationConfirm.moves}
+                    onCloseAutoFocus={restoreRowFocus}
+                    onCancel={() => setVariationConfirm(null)}
+                    onConfirm={() => editing.addPvAsVariation(variationConfirm.request)}
+                />
+            )}
+
             {pvPreview && (
                 <PvPreviewDialog
                     onClose={() => setPvPreview(null)}
-                    onCloseAutoFocus={restorePvFocus}
+                    onCloseAutoFocus={restoreRowFocus}
                     pv={pvPreview.pv}
                     startPosition={pvPreview.startPosition}
                     ply={pvPreview.ply}

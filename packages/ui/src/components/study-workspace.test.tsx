@@ -975,6 +975,100 @@ describe("StudyWorkspaceView の読み筋", () => {
         await waitFor(() => expect(document.activeElement).toBe(recordButton));
     });
 
+    it.each([
+        ["次の段で候補が入れ替わる", "next"],
+        ["途中の候補が消える", "none"],
+        ["読みが終わる", "done"],
+    ])("分岐の確認を出している間に%sことがあっても、押したときの読み筋で作れる", (_, change) => {
+        const { doc: base, ids } = createTestStudy([cp(120)]);
+        const result = base.layers[0].results[ids[0]];
+        const live = (line: string[] | null): Partial<StudyAnalysisController> => ({
+            mode: "deep",
+            live: {
+                nodeId: ids[0],
+                startedAt: 1,
+                depth: 17,
+                preview: line && {
+                    ...result,
+                    runId: "live",
+                    depth: 17,
+                    candidates: [{ ...result.candidates[0], pv: line }],
+                },
+            },
+        });
+        const onOps = vi.fn();
+        const view = (analysis: Partial<StudyAnalysisController>) => (
+            <Harness initialDoc={base} onOps={onOps} analysis={createAnalysis(analysis)} />
+        );
+        const { rerender } = render(view(live(["2g2f", "8c8d"])));
+        fireEvent.click(
+            screen.getByRole("button", { name: "途中の候補 1 の読み筋を変化として追加" }),
+        );
+        rerender(
+            view(change === "next" ? live(["5g5f", "3c3d"]) : change === "none" ? live(null) : {}),
+        );
+        fireEvent.click(screen.getByRole("button", { name: "分岐を作る" }));
+        expect(onOps).toHaveBeenCalledWith([
+            { type: "addMoves", parentId: ids[0], moves: ["2g2f", "8c8d"] },
+        ]);
+    });
+
+    it("候補手が次々に入れ替わる間に分岐を足すボタンを押すと、読みを止めて見えている候補手を変えず、閉じたら続きを読む", async () => {
+        vi.useFakeTimers();
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        const { doc: base, ids } = createTestStudy([cp(120)]);
+        const result = base.layers[0].results[ids[0]];
+        const analysis = createAnalysis();
+        const reading = (depth: number, line: string[]): StudyAnalysisController => ({
+            ...analysis,
+            mode: "deep",
+            live: {
+                nodeId: ids[0],
+                startedAt: 1,
+                depth,
+                preview: {
+                    ...result,
+                    runId: "live",
+                    depth,
+                    candidates: [{ ...result.candidates[0], pv: line }],
+                },
+            },
+        });
+        const onOps = vi.fn();
+        const view = (current: StudyAnalysisController) => (
+            <Harness initialDoc={base} onOps={onOps} analysis={current} />
+        );
+        const shownRows = (): string[] =>
+            [...document.querySelectorAll("[data-candidate-rank]")].map(
+                (row) => row.textContent ?? "",
+            );
+        const { rerender } = render(view(reading(17, ["2g2f", "8c8d"])));
+        await runReadingDecision();
+        rerender(view(reading(18, ["7g7f", "3c3d"])));
+        fireEvent.click(
+            screen.getByRole("button", { name: "途中の候補 1 の読み筋を変化として追加" }),
+        );
+        const shown = shownRows();
+        expect(shown[0]).toContain("7六歩");
+        expect(screen.getByRole("alertdialog").textContent).toContain("7六歩");
+        expect(analysis.cancel).toHaveBeenCalledTimes(1);
+
+        // 止め終わるまでに届いた読みでは、見えている候補手を変えない。
+        rerender(view(reading(19, ["5g5f", "8c8d"])));
+        expect(shownRows()).toEqual(shown);
+        const stopped = { ...analysis, continuableDeepNodeId: ids[0] };
+        rerender(view(stopped));
+        await runReadingDecision();
+        expect(shownRows()).toEqual(shown);
+        expect(analysis.continueDeep).not.toHaveBeenCalled();
+        expect(analysis.startDeep).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole("button", { name: "やめる" }));
+        await runReadingDecision();
+        expect(onOps).not.toHaveBeenCalled();
+        expect(analysis.continueDeep).toHaveBeenCalled();
+    });
+
     it("開いただけでは手が進まない", () => {
         vi.useFakeTimers();
         try {
