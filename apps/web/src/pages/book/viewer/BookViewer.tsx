@@ -11,7 +11,7 @@ import type { OpenFailure, OpenOptions } from "../BookPage";
 import { ExportBadge } from "../export/ExportBadge";
 import { useBookExport } from "../export/useBookExport";
 import { ViewerGive } from "../give/ViewerGive";
-import type { Draft } from "../image/reading";
+import type { Draft, ImageReview } from "../image/reading";
 import { APP_HEADER_HEIGHT, BOOK_GAP, rem } from "../layout";
 import type { AfterOpen } from "../open/afterOpen";
 import { openFailure as describeFailure } from "../open/failure";
@@ -219,7 +219,7 @@ export function BookViewer({
     const { view, latestView, update } = useBookView(book, initial);
     const { probe, layout } = useBookLayout();
     const { moves: shownMoves, failure, ...shown } = useBookLine(book, view, state.additions);
-    const [image, setImage] = useState<File | null>(null);
+    const [image, setImage] = useState<ImageReview | null>(null);
     const [placing, setPlacing] = useState<readonly Draft[]>([]);
     const [preview, setPreview] = useState<{ at: string; usi: string } | null>(null);
     const [marks, setBoardMarks] = useState<BoardMarks | null>(null);
@@ -269,7 +269,7 @@ export function BookViewer({
         chooseInOrigin: (usi, at) => update((now) => chooseInOrigin(now, usi, at)),
         setPanel: (panel) => update((now) => setPanel(now, panel)),
         openImage(file) {
-            setImage(file);
+            setImage({ file, unread: true });
             update((now) => setPanel(now, "image"));
         },
         flip: () => update(flip),
@@ -292,6 +292,7 @@ export function BookViewer({
         placing,
         failure: failure ?? state.failure,
         actions,
+        setImage,
         setPlacing,
         setPreview: (usi) => setPreview(usi === null ? null : { at: sfen, usi }),
         setBoardMarks,

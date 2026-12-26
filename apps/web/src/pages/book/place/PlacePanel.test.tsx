@@ -56,6 +56,15 @@ it("空の盤を誤りとして見せず、置いていない玉を案内する"
     expect(book.similar).toHaveBeenCalled();
 });
 
+it("足りない駒を押すと、その駒の持ち駒を増やす所へ移る", async () => {
+    render(<Screen />);
+    fireEvent.click(current());
+    fireEvent.click(screen.getByRole("button", { name: t("bookPage.image.erase") }));
+    await press("9g");
+    fireEvent.click(await screen.findByRole("button", { name: "足りない駒: 歩1" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "先手の歩 ＋" }));
+});
+
 it("選んだ駒を使い切るまで続けて置け、消す道具も選んだままになる", async () => {
     render(<Screen />);
     pick("先手の飛");

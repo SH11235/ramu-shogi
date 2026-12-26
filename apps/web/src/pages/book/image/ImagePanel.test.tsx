@@ -1,13 +1,14 @@
 import { parseStudySfen } from "@shogi/app-core";
 import type { BoardCorners, BoardReadResult } from "@shogi/board-reader";
 import { t } from "@shogi/i18n";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createTestBook, HIRATE } from "../book-test-support";
 import { bookLayout } from "../layout";
 import { type BoardOverride, type BookViewer, BookViewerContext } from "../viewer/context";
 import { ImagePanel } from "./ImagePanel";
-import { draftFrom } from "./reading";
+import { draftFrom, type ImageReview } from "./reading";
 
 const reader = vi.hoisted(() => ({
     read: vi.fn<() => Promise<BoardReadResult>>(),
@@ -34,25 +35,66 @@ function setup(layout = bookLayout(390, 664)) {
     const position = parseStudySfen(HIRATE);
     const open = vi.fn();
     let override: BoardOverride | null = null;
-    const viewer = {
-        image: new File([""], "board.png", { type: "image/png" }),
+    const file = new File([""], "board.png", { type: "image/png" });
+    const setBoardOverride = (value: BoardOverride | null) => {
+        override = value;
+    };
+    function Screen({ shown = true }: { shown?: boolean }) {
+        const [image, setImage] = useState<ImageReview | null>({ file, unread: true });
+        const viewer = {
+            image,
+            setImage,
+            book,
+            state: book.getState(),
+            current: { position, sfen: HIRATE },
+            view: { flipped: false },
+            layout,
+            actions: { open },
+            setBoardOverride,
+        } as unknown as BookViewer;
+        return <BookViewerContext value={viewer}>{shown && <ImagePanel />}</BookViewerContext>;
+    }
+    const rendered = render(<Screen />);
+    return {
+        ...rendered,
         book,
-        state: book.getState(),
-        current: { position, sfen: HIRATE },
-        view: { flipped: false },
-        layout,
-        actions: { open },
-        setBoardOverride: (value: BoardOverride | null) => {
-            override = value;
+        open,
+        board: () => override,
+        /** 別の欄へ移って戻る。 */
+        leaveAndReturn() {
+            rendered.rerender(<Screen shown={false} />);
+            expect(override).toBeNull();
+            rendered.rerender(<Screen />);
         },
-    } as unknown as BookViewer;
-    const rendered = render(
-        <BookViewerContext value={viewer}>
-            <ImagePanel />
-        </BookViewerContext>,
-    );
-    return { ...rendered, book, open, board: () => override };
+    };
 }
+
+const CORNERS: BoardCorners = [
+    [0, 0],
+    [90, 0],
+    [90, 90],
+    [0, 90],
+];
+const readAs = (sfen: string): BoardReadResult => ({
+    ok: true,
+    reading: {
+        squares: draftFrom(parseStudySfen(sfen)).cells.map((cell) => ({
+            ...cell,
+            choices: [cell.piece, ""],
+        })),
+        needsCheck: false,
+        corners: CORNERS,
+    },
+});
+const load = (size: number) => {
+    const image = screen.getByAltText(t("bookPage.image.overlay"));
+    Object.defineProperties(image, {
+        naturalWidth: { value: size },
+        naturalHeight: { value: size },
+    });
+    fireEvent.load(image);
+};
+const named = (name: string) => screen.getByRole("button", { name });
 
 it.each(["noBoard", "tooLarge", "undecodable", "unavailable"] as const)(
     "reports %s and offers recovery",
@@ -214,4 +256,71 @@ it("does not reread a clamped corner and locks stale corrections during a new re
     expect(board()?.dimmed).toBe(true);
     expect(screen.getByText(t("bookPage.image.more")).closest("[inert]")).not.toBeNull();
     expect(screen.queryByText(t("bookPage.similar.none"))).toBeNull();
+});
+
+it("直した升・持ち駒・手番・四隅が、欄を行き来しても残り、読み直さない", async () => {
+    reader.read.mockResolvedValue(readAs("4k4/9/9/9/9/9/P8/9/4K4 b -"));
+    const { board, leaveAndReturn } = setup(bookLayout(1280, 800));
+    await screen.findByText(new RegExp(t("bookPage.image.missing")));
+    load(90);
+    fireEvent.keyDown(named(t("bookPage.image.topLeft")), { key: "ArrowDown" });
+    await waitFor(() => expect(board()?.dimmed).toBe(false));
+    expect(reader.read).toHaveBeenCalledTimes(2);
+
+    await act(async () => board()?.onSquare?.("9g"));
+    fireEvent.click(named(t("bookPage.image.erase")));
+    fireEvent.click(named("先手の歩 ＋"));
+    fireEvent.click(named(t("bookPage.image.gote")));
+    const edited = board()?.position;
+    expect(edited).toMatchObject({ turn: "gote", hands: { sente: { P: 1 } } });
+    expect(edited?.board["9g"]).toBeNull();
+
+    leaveAndReturn();
+    await waitFor(() => expect(board()?.position).toEqual(edited));
+    load(90);
+    expect(named(t("bookPage.image.topLeft")).style.top).toBe(`${100 / 90}%`);
+    expect(reader.read).toHaveBeenCalledTimes(2);
+});
+
+it("読み終える前に離れたら、戻ったときに読む", async () => {
+    reader.read
+        .mockReturnValueOnce(new Promise(() => {}))
+        .mockResolvedValueOnce(readAs("4k4/9/9/9/9/9/9/9/4K4 b -"));
+    const { leaveAndReturn } = setup();
+    leaveAndReturn();
+    await screen.findByText(new RegExp(t("bookPage.image.missing")));
+    expect(reader.read).toHaveBeenCalledTimes(2);
+});
+
+it("盤が見つからない画像で合わせた四隅も、欄を行き来しても残る", async () => {
+    reader.read.mockResolvedValue({ ok: false, reason: "noBoard" });
+    const { leaveAndReturn } = setup(bookLayout(1280, 800));
+    await screen.findByRole("alert");
+    load(100);
+    fireEvent.keyDown(named(t("bookPage.image.topLeft")), { key: "ArrowLeft", shiftKey: true });
+    leaveAndReturn();
+    await screen.findByRole("alert");
+    load(100);
+    expect(named(t("bookPage.image.topLeft")).style.left).toBe("10%");
+    expect(reader.read).toHaveBeenCalledTimes(1);
+});
+
+it("スマホで上下を逆にしたら、重ねた画像を閉じて、向きの替わった盤を見せる", async () => {
+    reader.read.mockResolvedValue(readAs("4k4/9/9/9/9/9/P8/9/4K4 b -"));
+    const { board } = setup();
+    fireEvent.click(await screen.findByRole("button", { name: t("bookPage.image.overlay") }));
+    fireEvent.click(named(t("bookPage.image.reverse")));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(board()?.position.board["1c"]).toMatchObject({ owner: "gote", type: "P" });
+});
+
+it.each([
+    ["横長", bookLayout(1280, 800)],
+    ["スマホ", bookLayout(390, 664)],
+])("足りない駒を押すと、その駒の持ち駒を増やす所へ移る: %s", async (_, layout) => {
+    const full = HIRATE.replace("lnsgkgsnl", "lnsgkgsn1").replace("PPPPPPPPP", "PPPPPPPP1");
+    reader.read.mockResolvedValue(readAs(full));
+    setup(layout);
+    fireEvent.click(await screen.findByRole("button", { name: "足りない駒: 香1 歩1" }));
+    await waitFor(() => expect(document.activeElement).toBe(named("先手の香 ＋")));
 });

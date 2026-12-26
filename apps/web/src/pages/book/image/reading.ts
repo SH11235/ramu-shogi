@@ -8,7 +8,9 @@ import {
     type Square,
 } from "@shogi/app-core";
 import {
+    type BoardCorners,
     type BoardReading,
+    type BoardReadResult,
     missingPieces,
     rotate,
     type SquareReading,
@@ -27,6 +29,18 @@ export interface Draft {
     queue: number[];
     reversed: boolean;
     manual: Partial<Settings>;
+}
+
+/** 確かめる画像と、読み取って直した分。 */
+export interface ImageReview {
+    file: File;
+    /** 利用者が合わせた四隅。 */
+    corners?: BoardCorners;
+    /** 最後に読めた結果と、それを直した盤。 */
+    scan?: { draft: Draft; reading: BoardReading; total: number };
+    failure?: Extract<BoardReadResult, { ok: false }>["reason"] | "outdated";
+    /** まだ読み終えていない。途中で欄を閉じたら、次に開いたときに読む。 */
+    unread: boolean;
 }
 
 /** SFEN の駒の文字。 */

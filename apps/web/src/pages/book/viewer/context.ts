@@ -11,8 +11,8 @@ import type {
 } from "@shogi/book-client";
 import type { ShogiBoardProps } from "@shogi/ui/components/shogi-board";
 import type { ShogiBoardMark } from "@shogi/ui/components/shogi-board-arrows";
-import { createContext, type ReactNode, use } from "react";
-import type { Draft } from "../image/reading";
+import { createContext, type Dispatch, type ReactNode, type SetStateAction, use } from "react";
+import type { Draft, ImageReview } from "../image/reading";
 import type { BookLayout } from "../layout";
 import type { AfterOpen } from "../open/afterOpen";
 import type { BookPanel, BookView, LineOrigin, OpenLineOptions } from "../view";
@@ -84,8 +84,8 @@ export interface BookViewer {
     loading: boolean;
     /** 手順の全部と、延ばした先まで届いた。 */
     settled: boolean;
-    /** 確かめる画像。 */
-    image: File | null;
+    /** 確かめる画像。直した分も、欄を閉じても、この定跡を開いている間は残す。 */
+    image: ImageReview | null;
     /** 並べている途中の盤と、そこまでの盤。欄を閉じても、この定跡を開いている間は残す。 */
     placing: readonly Draft[];
     /** 定跡を読めなくなった理由。盤と手順は残す。 */
@@ -117,6 +117,7 @@ export interface BookViewer {
         /** 開く前の画面へ。 */
         closeBook(): void;
     };
+    setImage: Dispatch<SetStateAction<ImageReview | null>>;
     setPlacing(drafts: readonly Draft[]): void;
     /** 候補手の行にマウスを乗せている間、その手の矢印を濃くする。 */
     setPreview(usi: string | null): void;

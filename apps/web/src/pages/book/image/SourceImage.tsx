@@ -23,6 +23,8 @@ export interface SourceProps {
     /** 盤が見つからなかった。四隅を利用者が合わせ、そろってから読む。 */
     missed: boolean;
     read: (corners: BoardCorners) => void;
+    /** 読まずに、四隅だけを合わせる。 */
+    fit: (corners: BoardCorners) => void;
     reverse: () => void;
     replace: () => void;
     kind: "middle" | "phone" | "wide" | "tall";
@@ -44,18 +46,18 @@ export function SourceImage({
     corners: found,
     missed,
     read,
+    fit,
     reverse,
     replace,
     kind,
 }: SourceProps) {
     const [size, setSize] = useState({ width: 0, height: 0 });
     const [preview, setPreview] = useState<BoardCorners>();
-    const [fitted, setFitted] = useState<BoardCorners>();
     const image = useRef<HTMLImageElement>(null);
     const start = useRef<{ id: number; x: number; y: number } | undefined>(undefined);
     const { width, height } = size;
-    const corners = missed && width > 0 ? (fitted ?? found ?? guess(width, height)) : found;
-    const settle = missed ? setFitted : read;
+    const corners = missed && width > 0 ? (found ?? guess(width, height)) : found;
+    const settle = missed ? fit : read;
     const quad = preview ?? corners;
     function moved(e: PointerEvent, i: number) {
         const rect = image.current?.getBoundingClientRect();

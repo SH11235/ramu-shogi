@@ -1,74 +1,70 @@
-import {
-    type BoardCorners,
-    type BoardReading,
-    type BoardReadResult,
-    createBoardReader,
-} from "@shogi/board-reader";
+import { type BoardCorners, createBoardReader } from "@shogi/board-reader";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Spinner } from "@shogi/ui/primitives/spinner";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { isOutdated } from "../outdated";
 import { useBookViewer } from "../viewer/context";
 import { Panel, PanelBody } from "../viewer/Panel";
 import {
     Alternatives,
     EditorSheet,
+    focusHand,
     Hands,
+    type HandType,
     MissingPieces,
     PositionFooter,
     secondary,
     Turn,
 } from "./PositionControls";
 import { ReviewRows } from "./ReviewRows";
-import { type Draft, inspect, readDraft, reverseDraft, type Settings } from "./reading";
+import {
+    type Draft,
+    type ImageReview,
+    inspect,
+    readDraft,
+    reverseDraft,
+    type Settings,
+} from "./reading";
 import { SimilarBoards } from "./SimilarBoards";
 import { SourceImage } from "./SourceImage";
 import { useEditorBoard } from "./useEditorBoard";
 import { usePosition } from "./usePosition";
 
-type Failure = Extract<BoardReadResult, { ok: false }>["reason"] | "outdated";
-
-interface Scanned {
-    draft: Draft;
-    reading: BoardReading;
-    total: number;
-}
-function useReading(file: Blob) {
-    const [request, read] = useState<{ corners?: BoardCorners }>({});
-    const [scan, setScan] = useState<Scanned>();
-    const [failure, setFailure] = useState<Failure>();
-    const [busy, setBusy] = useState(true);
+/** 画像を読む。読んだ結果と直した分は、欄の外に置いて残す。 */
+function useReading({ file, corners, scan, failure, unread }: ImageReview) {
+    const { setImage } = useBookViewer();
     const reader = useRef<ReturnType<typeof createBoardReader> | null>(null);
+    /** 別の画像に替わった後に届いた結果は入れない。 */
+    const update = (change: (now: ImageReview) => Partial<ImageReview>) =>
+        setImage((now) => (now?.file === file ? { ...now, ...change(now) } : now));
+    const settle = useEffectEvent(update);
     useEffect(() => {
         const local = createBoardReader();
         reader.current = local;
-        return () => {
-            local.dispose();
-        };
-    }, [file]);
+        return () => local.dispose();
+    }, []);
     useEffect(() => {
+        if (!unread) return;
         const controller = new AbortController();
         const { signal } = controller;
-        setFailure(undefined);
-        reader.current?.read(file, { ...request, signal }).then(
+        reader.current?.read(file, { corners, signal }).then(
             async (result) => {
                 const outdated =
                     !result.ok && result.reason === "unavailable" && (await isOutdated());
                 if (signal.aborted) return;
-                setBusy(false);
                 if (!result.ok) {
-                    setFailure(outdated ? "outdated" : result.reason);
-                    return;
+                    const reason = outdated ? "outdated" : result.reason;
+                    return settle(() => ({ unread: false, failure: reason }));
                 }
                 const { reading } = result;
-                setScan((previous) => {
+                settle(({ scan: before }) => {
                     const draft = readDraft(reading.squares);
-                    draft.manual = previous?.draft.manual ?? {};
+                    draft.manual = before?.draft.manual ?? {};
+                    const turned = before?.draft.reversed ? reverseDraft(draft) : draft;
                     return {
-                        reading,
-                        total: draft.queue.length,
-                        draft: previous?.draft.reversed ? reverseDraft(draft) : draft,
+                        unread: false,
+                        scan: { reading, total: draft.queue.length, draft: turned },
                     };
                 });
             },
@@ -76,17 +72,17 @@ function useReading(file: Blob) {
             () => {},
         );
         return () => controller.abort();
-    }, [file, request]);
+    }, [file, corners, unread]);
     return {
         scan,
-        setScan,
-        read: (request: { corners?: BoardCorners }) => {
-            setBusy(true);
-            read(request);
-        },
-        busy,
         failure,
-        corners: request.corners ?? scan?.reading.corners,
+        busy: unread,
+        corners: corners ?? scan?.reading.corners,
+        read: (next = corners) =>
+            update(() => ({ corners: next, unread: true, failure: undefined })),
+        fit: (next: BoardCorners) => update(() => ({ corners: next })),
+        setDraft: (draft: Draft) =>
+            update((now) => (now.scan ? { scan: { ...now.scan, draft } } : {})),
     };
 }
 
@@ -117,7 +113,7 @@ function Review({
     source,
 }: {
     busy: boolean;
-    scan: Scanned;
+    scan: NonNullable<ImageReview["scan"]>;
     setDraft: (d: Draft) => void;
     src: string;
     source: React.ReactNode;
@@ -152,10 +148,19 @@ function Review({
             setDraft({ ...draft, manual: { ...draft.manual, ...changes } }),
     };
     const phone = layout.kind === "phone";
+    /** スマホの持ち駒のシート。`focus` は、開いて移る先の駒。 */
+    const [sheet, setSheet] = useState<{ open: boolean; focus?: HandType }>({ open: false });
     return (
         <PanelBody
             ref={scroll}
-            footer={<PositionFooter result={result} from="image" busy={busy} />}
+            footer={
+                <PositionFooter
+                    result={result}
+                    from="image"
+                    busy={busy}
+                    onMissing={phone ? (focus) => setSheet({ open: true, focus }) : undefined}
+                />
+            }
         >
             {layout.kind === "middle" && source}
             <div ref={rows}>
@@ -178,7 +183,16 @@ function Review({
             <Alternatives {...controls} />
             {phone ? (
                 <div className="grid py-1">
-                    <EditorSheet label={t("bookPage.image.hands")}>
+                    <EditorSheet
+                        label={t("bookPage.image.hands")}
+                        open={sheet.open}
+                        onOpenChange={(open) => setSheet({ open })}
+                        onOpenAutoFocus={(event) => {
+                            if (!sheet.focus) return;
+                            event.preventDefault();
+                            focusHand(sheet.focus);
+                        }}
+                    >
                         <Hands {...controls} />
                         <MissingPieces result={result} />
                     </EditorSheet>
@@ -191,26 +205,33 @@ function Review({
     );
 }
 
-function ImageSession({ file, src, replace }: { file: File; src: string; replace: () => void }) {
+interface ImageSessionProps {
+    review: ImageReview;
+    src: string;
+    replace: () => void;
+}
+
+function ImageSession({ review, src, replace }: ImageSessionProps) {
     const { layout, actions } = useBookViewer();
-    const { scan, setScan, read, busy, failure, corners } = useReading(file);
+    const { scan, setDraft, read, fit, busy, failure, corners } = useReading(review);
+    const [overlaid, setOverlaid] = useState(false);
     const { kind } = layout;
     const split = kind === "wide" || kind === "tall";
     const phone = kind === "phone";
     const missed = failure === "noBoard";
     const outdated = failure === "outdated";
-    function setDraft(draft: Draft) {
-        if (scan) setScan({ ...scan, draft });
-    }
     const image = src && failure !== "undecodable" && failure !== "tooLarge" && (
         <SourceImage
             src={src}
             corners={corners}
             missed={missed}
             kind={kind}
-            read={(next) => read({ corners: next })}
+            read={read}
+            fit={fit}
             reverse={() => {
                 if (scan) setDraft(reverseDraft(scan.draft));
+                // スマホでは、重ねた画像が、向きの替わった盤を隠している。
+                setOverlaid(false);
             }}
             replace={replace}
         />
@@ -219,7 +240,7 @@ function ImageSession({ file, src, replace }: { file: File; src: string; replace
         <EditorSheet
             label={t(missed ? "bookPage.image.fitCorners" : "bookPage.image.overlay")}
             full
-            defaultOpen={missed}
+            {...(missed ? { defaultOpen: true } : { open: overlaid, onOpenChange: setOverlaid })}
         >
             {missed && (
                 <p role="alert" className="text-sm text-destructive">
@@ -266,9 +287,7 @@ function ImageSession({ file, src, replace }: { file: File; src: string; replace
                                         <button
                                             type="button"
                                             className={secondary}
-                                            onClick={() =>
-                                                outdated ? location.reload() : read({ corners })
-                                            }
+                                            onClick={() => (outdated ? location.reload() : read())}
                                         >
                                             {t(
                                                 outdated
@@ -303,15 +322,16 @@ function ImageSession({ file, src, replace }: { file: File; src: string; replace
 
 export function ImagePanel() {
     const { image, actions } = useBookViewer();
+    const file = image?.file;
     const [source, setSource] = useState<{ file: File; url: string }>();
     useEffect(() => {
-        if (!image) return;
-        const url = URL.createObjectURL(image);
-        setSource({ file: image, url });
+        if (!file) return;
+        const url = URL.createObjectURL(file);
+        setSource({ file, url });
         return () => URL.revokeObjectURL(url);
-    }, [image]);
+    }, [file]);
     const input = useRef<HTMLInputElement>(null);
-    if (!image || source?.file !== image) return null;
+    if (!source || source.file !== image?.file) return null;
     return (
         <>
             <input
@@ -320,15 +340,15 @@ export function ImagePanel() {
                 accept="image/*"
                 hidden
                 onChange={(e) => {
-                    const file = e.currentTarget.files?.[0];
-                    if (file) actions.openImage(file);
+                    const picked = e.currentTarget.files?.[0];
+                    if (picked) actions.openImage(picked);
                     e.currentTarget.value = "";
                 }}
             />
             <ImageSession
                 key={source.url}
                 src={source.url}
-                file={image}
+                review={image}
                 replace={() => input.current?.click()}
             />
         </>

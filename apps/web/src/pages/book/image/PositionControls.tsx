@@ -14,7 +14,7 @@ import {
     SheetTrigger,
 } from "@shogi/ui/primitives/sheet";
 import { Spinner } from "@shogi/ui/primitives/spinner";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useBookViewer } from "../viewer/context";
 import { PieceImage, SideMark, turnLabel } from "./Pieces";
 import { handDifferences, handTypes, type Settings, sides, squares } from "./reading";
@@ -22,22 +22,27 @@ import type { Result } from "./usePosition";
 
 export const secondary =
     "min-h-10 rounded-md border border-border px-2 text-sm hover:bg-wafuu-washi-warm";
+interface EditorSheetProps
+    extends Pick<ComponentProps<typeof Sheet>, "open" | "defaultOpen" | "onOpenChange">,
+        Pick<ComponentProps<typeof SheetContent>, "onOpenAutoFocus"> {
+    label: string;
+    children: ReactNode;
+    full?: boolean;
+}
+
 export function EditorSheet({
     label,
     children,
     full = false,
-    defaultOpen,
-}: {
-    label: string;
-    children: ReactNode;
-    full?: boolean;
-    defaultOpen?: boolean;
-}) {
+    onOpenAutoFocus,
+    ...state
+}: EditorSheetProps) {
     return (
-        <Sheet defaultOpen={defaultOpen}>
+        <Sheet {...state}>
             <SheetTrigger className={cn(secondary, "h-11", "shrink-0")}>{label}</SheetTrigger>
             <SheetContent
                 side="bottom"
+                onOpenAutoFocus={onOpenAutoFocus}
                 className={cn(
                     "flex max-h-svh flex-col gap-2 overflow-auto bg-background p-3 pb-[max(env(safe-area-inset-bottom),1rem)]",
                     full && "top-[calc(2.5rem+1px)]",
@@ -116,17 +121,35 @@ export function Alternatives({ result, change }: Props) {
     );
 }
 
+export type HandType = (typeof handTypes)[number];
+
+/** 持ち駒の `type` を増やすボタンへ移る。隠れていれば、その行まで送られる。 */
+export const focusHand = (type: HandType) =>
+    document.querySelector<HTMLElement>(`[data-add-hand="${type}"]`)?.focus();
+
+interface MissingPiecesProps extends Pick<Props, "result"> {
+    /** 押したときに、足りない最初の駒を直す所へ移る。 */
+    onPress?: (type: HandType) => void;
+}
+
 /** 盤にも持ち駒にも無い駒。 */
-export function MissingPieces({ result: { remaining, empty } }: Pick<Props, "result">) {
+export function MissingPieces({
+    result: { remaining, empty },
+    onPress = focusHand,
+}: MissingPiecesProps) {
     const notation = useMoveDisplayNotation();
-    const missing = handTypes
-        .filter((type) => remaining[type] > 0)
-        .map((type) => `${pieceLabel(notation, type)}${remaining[type]}`);
+    const missing = handTypes.filter((type) => remaining[type] > 0);
     if (empty || missing.length === 0) return null;
+    const pieces = missing.map((type) => `${pieceLabel(notation, type)}${remaining[type]}`);
     return (
-        <p className="text-xs text-wafuu-sumi-light">
-            {t("bookPage.image.missing")}: <span className="font-mono">{missing.join(" ")}</span>
-        </p>
+        <button
+            type="button"
+            // 指で押せる大きさまで、見えない所を広げる。
+            className="relative cursor-pointer rounded-md text-xs text-wafuu-ai before:absolute before:-inset-2 focus-visible:focus-ring"
+            onClick={() => onPress(missing[0])}
+        >
+            {t("bookPage.image.missing")}: <span className="font-mono">{pieces.join(" ")}</span>
+        </button>
     );
 }
 
@@ -151,7 +174,7 @@ export function Hands({ result, change }: Props) {
             </div>
             {handTypes.map((type) => (
                 <div
-                    className="flex items-center justify-between border-b border-border"
+                    className="flex items-center justify-between border-b border-border focus-within:bg-wafuu-washi-warm"
                     key={type}
                 >
                     {sides.map((side) => {
@@ -165,6 +188,7 @@ export function Hands({ result, change }: Props) {
                                 type="button"
                                 className="size-10 rounded-md text-base enabled:hover:bg-wafuu-washi-warm disabled:opacity-35"
                                 aria-label={`${name} ${label}`}
+                                data-add-hand={step > 0 ? type : undefined}
                                 disabled={step < 0 ? count === 0 : remaining[type] <= 0}
                                 onClick={() =>
                                     change({
@@ -231,15 +255,14 @@ function message(
     if (failed) return t("bookPage.image.failure");
     return t(known ? "bookPage.image.known" : "bookPage.image.unknown");
 }
-export function PositionFooter({
-    result,
-    from,
-    busy = false,
-}: {
+interface PositionFooterProps {
     result: Result;
     from: "image" | "placed";
     busy?: boolean;
-}) {
+    onMissing?: MissingPiecesProps["onPress"];
+}
+
+export function PositionFooter({ result, from, busy = false, onMissing }: PositionFooterProps) {
     const { actions, layout } = useBookViewer();
     const notation = useMoveDisplayNotation();
     const compact = from === "placed" && layout.kind === "phone";
@@ -267,7 +290,7 @@ export function PositionFooter({
                         </button>
                     )}
                 </div>
-                {!compact && <MissingPieces result={result} />}
+                {!compact && <MissingPieces result={result} onPress={onMissing} />}
             </div>
             <button
                 type="button"
