@@ -131,6 +131,7 @@ pub fn step(line: &str, usi: &str, value: Option<i64>) -> AddedStep {
         usi: usi.to_string(),
         value,
         depth: 20,
+        count: 1,
     }
 }
 

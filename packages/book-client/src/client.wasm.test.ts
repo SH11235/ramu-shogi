@@ -29,6 +29,7 @@ wasm.initSync({
 
 const START = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b -";
 const P76 = "lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w -";
+const P96 = "lnsgkgsnl/1r5b1/ppppppppp/9/9/P8/1PPPPPPPP/1B5R1/LNSGKGSNL w -";
 const P26 = "lnsgkgsnl/1r5b1/ppppppppp/9/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL w -";
 const P76_34 = "lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL b -";
 const P76_34_26 = "lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P4P1/PP1PPPP1P/1B5R1/LNSGKGSNL w -";
@@ -626,6 +627,44 @@ describe("足した手", () => {
             code: "notBook",
         });
         expect(other.getState().additions.moves).toBe(2);
+    });
+
+    it("値の決まらない手は、ファイルに保存して読み込んでも値の無いまま", async () => {
+        const text = [
+            `#YANEURAOU-DB2016 1.00\nsfen ${START} 1\n7g7f none -50 9 1\n2g2f none -80 9 1`,
+            `sfen ${P76} 2\n3c3d none 90 9 1\n`,
+        ];
+        const file = new File([text.join("\n")], "test.db");
+        const book = await createBrowser().tab().open({ kind: "file", file });
+        const middle = step(START, 0, "9g9f", null);
+        await book.additions.add([middle, step(P96, 1, "8c8d", -300)], null);
+        await valuesReady(book);
+        const shown = async () => {
+            const { moves } = await book.position(START);
+            return moves.map(({ usi, value }) => [usi, value]);
+        };
+        const before = await shown();
+        expect(before.at(-1)).toEqual(["9g9f", null]);
+        const saved = await book.additions.toFile();
+        await book.additions.clear();
+        await book.additions.importFile(saved);
+        await valuesReady(book);
+        await expect(shown()).resolves.toEqual(before);
+        expect(book.getState().additions.groups[0]?.steps).toMatchObject([
+            middle,
+            { usi: "8c8d", value: -300 },
+        ]);
+    });
+
+    it("値の無い手で終わるファイルも、値なしの手として読み込み、深さと回数を失わない", async () => {
+        const { book } = await open();
+        const row = "9g9f none none 12 7";
+        const file = new File([`#YANEURAOU-DB2016 1.00\nsfen ${START} 1\n${row}\n`], "x.db");
+        await expect(book.additions.importFile(file)).resolves.toBe(1);
+        await valuesReady(book);
+        const { moves } = await book.position(START);
+        expect(moves.at(-1)).toMatchObject({ usi: "9g9f", value: null, loss: null, depth: 12 });
+        await expect((await book.additions.toFile()).text()).resolves.toContain(`\n${row}\n`);
     });
 
     it("ファイルを作っている間に足した手は、保存していない手として残る", async () => {

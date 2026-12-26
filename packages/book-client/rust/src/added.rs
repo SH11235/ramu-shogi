@@ -3,11 +3,12 @@
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::ops::ControlFlow;
 
-use rshogi_book_file::book::{BookFile, Row};
+use rshogi_book_file::book::{BookFile, DbStyle, Entry, Format, Row};
 use rshogi_book_file::key::{Board, BookMove, Key};
 use rshogi_book_file::layer::{Layer, Overlay, read_db};
 use rshogi_book_file::parents::parents_of_all;
 use rshogi_book_file::source::ReadAt;
+use rshogi_book_file::write::{DbWriter, sort_entries};
 use rshogi_core::types::Color;
 
 use crate::export::DRAW;
@@ -17,6 +18,10 @@ use crate::wire::{AddedStep, board_of, legal_move, ply_of, recorded_ply, turned,
 
 /// 1 度に返す列の長さの上限。
 const MAX_STEPS: usize = 10_000;
+const DB: DbStyle = DbStyle {
+    crlf: false,
+    count: true,
+};
 
 /// 定跡に足した手の全部。
 #[derive(Debug, Default)]
@@ -48,25 +53,35 @@ impl Added {
     fn push<S: ReadAt>(&mut self, book: &BookFile<S>, step: &AddedStep) -> Result<()> {
         let (board, key) = board_of(&step.sfen)?;
         let mv = legal_move(&board, &step.usi)?.ok_or(BAD_REQUEST)?;
-        let at = self.recorded(book, &key, mv)?;
-        self.places.push(Place {
-            at,
-            turn: board.turn,
-        });
-        // 値の無い手は、もうある同じ手を替えない。
-        if step.value.is_none() && self.row(&at).is_some() {
-            return Ok(());
-        }
         let value = turned(step.value.unwrap_or(0), board.turn);
         let row = Row {
             mv,
             value: i32::try_from(value).map_err(|_| BAD_REQUEST)?,
             scored: step.value.is_some(),
             depth: step.depth,
-            count: 1,
+            count: step.count.into(),
         };
-        self.layer.add(book, &key, recorded_ply(step.ply), &[row])?;
+        let at = self.put(book, &key, recorded_ply(step.ply), row)?;
+        self.places.push(Place {
+            at,
+            turn: board.turn,
+        });
         Ok(())
+    }
+
+    /// `layer` に手を足し、足した向きの局面と手を返す。値の無い手は、もうある同じ手を替えない。
+    fn put<S: ReadAt>(
+        &mut self,
+        book: &BookFile<S>,
+        key: &Key,
+        ply: u16,
+        row: Row,
+    ) -> Result<(Key, BookMove)> {
+        let at = self.recorded(book, key, row.mv)?;
+        if row.scored || self.row(&at).is_none() {
+            self.layer.add(book, key, ply, &[row])?;
+        }
+        Ok(at)
     }
 
     /// `layer` にあるか、これから足す向きの、局面と手。
@@ -232,28 +247,48 @@ fn follow(children: &BTreeMap<Key, Vec<Key>>, start: Key, reached: &mut HashSet<
     }
 }
 
-/// 元の定跡 `book` に足した手だけの `.db`。
+/// 元の定跡 `book` に足した手だけの `.db`。値の無い手の値は `none` と書く。
 pub fn write_added<S: ReadAt>(book: &BookFile<S>, steps: &[AddedStep]) -> Result<Vec<u8>> {
-    Ok(Added::new(book, steps)?.layer.write_db(Vec::new())?)
+    let added = Added::new(book, steps)?;
+    let entries = added.layer.iter().map(|(key, entry)| Entry {
+        key: *key,
+        ply: entry.ply,
+        rows: entry.rows.clone(),
+    });
+    let mut entries: Vec<Entry> = entries.collect();
+    sort_entries(&mut entries, Format::Db(DB))?;
+    // `DbWriter` は値の無い手を 0 と書くので、先頭の行だけを任せる。
+    let mut out = DbWriter::new(Vec::new(), DB, Some(entries.len() as u64))?.finish();
+    for entry in &entries {
+        out.extend(format!("sfen {} {}\n", entry.key.sfen()?, entry.ply).into_bytes());
+        for row in &entry.rows {
+            let value = row.scored.then(|| row.value.to_string());
+            let value = value.as_deref().unwrap_or("none");
+            let (usi, depth, count) = (row.mv.usi(), row.depth, row.count);
+            out.extend(format!("{usi} none {value} {depth} {count}\n").into_bytes());
+        }
+    }
+    Ok(out)
 }
 
-/// 足した手だけの `.db` を、手数の順の手にする。指せない手は除く。
+/// 足した手だけの `.db` を、手数の順の手にする。指せない手と、元の定跡 `book` にあって値も先も無い手は除く。
 ///
-/// 同じ手が何度も出れば、元の定跡 `book` に重ねたときと同じく、ファイルで後のものを採る。
+/// 同じ手が何度も出れば、重ねたときと同じく、値のある手のうちファイルで後のものを採る。
 pub fn read_added<S: ReadAt>(book: &BookFile<S>, bytes: &[u8]) -> Result<Vec<AddedStep>> {
     let entries = read_db(&bytes)?;
     if entries.is_empty() && !bytes.starts_with(DB_HEADER) {
         return Err(Code::NotBook.into());
     }
-    let mut layer = Layer::new();
+    let mut added = Added::default();
     for entry in &entries {
         let position = entry.key.board()?.position()?;
-        let rows = entry.rows.iter().copied();
-        let rows: Vec<_> = rows
-            .filter(|row| row.mv.legal(&position).is_some())
-            .collect();
-        layer.add(book, &entry.key, entry.ply, &rows)?;
+        for row in &entry.rows {
+            if row.mv.legal(&position).is_some() {
+                added.put(book, &entry.key, entry.ply, *row)?;
+            }
+        }
     }
+    let layer = added.layer;
     if layer
         .iter()
         .map(|(_, entry)| entry.rows.len())
@@ -265,10 +300,31 @@ pub fn read_added<S: ReadAt>(book: &BookFile<S>, bytes: &[u8]) -> Result<Vec<Add
     let mut steps = Vec::new();
     for (key, entry) in layer.iter() {
         let board = key.board()?;
-        steps.extend(entry.rows.iter().map(|row| step(&board, entry.ply, row)));
+        for row in &entry.rows {
+            // 重ねると元の値を消すだけなので、足さない。
+            if !row.scored && ends_in_book(book, &layer, key, row.mv)? {
+                continue;
+            }
+            steps.push(step(&board, entry.ply, row));
+        }
     }
     steps.sort_by_key(|step| step.ply);
     Ok(steps)
+}
+
+/// 元の定跡にもある手で、`layer` に先の手が無いか。
+fn ends_in_book<S: ReadAt>(
+    book: &BookFile<S>,
+    layer: &Layer,
+    key: &Key,
+    mv: BookMove,
+) -> Result<bool> {
+    let next = key.board()?.play(mv).ok_or(BAD_REQUEST)?.key()?;
+    if layer.find_either(book, &next)?.is_some() {
+        return Ok(false);
+    }
+    let found = book.find_either(key)?;
+    Ok(found.is_some_and(|found| found.entry.rows.iter().any(|row| row.mv == mv)))
 }
 
 fn step(board: &Board, ply: u16, row: &Row) -> AddedStep {
@@ -279,5 +335,6 @@ fn step(board: &Board, ply: u16, row: &Row) -> AddedStep {
         usi: row.mv.usi(),
         value: row.scored.then(|| turned(row.value.into(), turn)),
         depth: row.depth,
+        count: u32::try_from(row.count).unwrap_or(u32::MAX),
     }
 }

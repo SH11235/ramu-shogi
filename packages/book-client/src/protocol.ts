@@ -105,7 +105,8 @@ export interface Operations {
     copy: Operation<{ from: File | string; path: string | null; name: string }, File>;
     sort: Operation<{ file: File }, File>;
     writeAdded: Operation<{ steps: AddedStep[] }, Uint8Array<ArrayBuffer>>;
-    readAdded: Operation<{ bytes: Uint8Array }, AddedStep[]>;
+    /** 手には、ファイルに書かれていた採択回数も付ける。画面には出さず、ファイルに書くときに戻す。 */
+    readAdded: Operation<{ bytes: Uint8Array }, (AddedStep & { count: number })[]>;
 }
 
 export type Kind = keyof Operations;

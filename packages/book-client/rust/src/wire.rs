@@ -118,6 +118,13 @@ pub struct AddedStep {
     pub usi: String,
     pub value: Option<i64>,
     pub depth: i32,
+    /// 読み込んだファイルに書かれていた採択回数。画面で足した手には無い。
+    #[serde(default = "once")]
+    pub count: u32,
+}
+
+const fn once() -> u32 {
+    1
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
