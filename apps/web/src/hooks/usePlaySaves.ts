@@ -12,7 +12,6 @@ import {
     readResumeRequest,
     removeLocalGame,
     saveLocalGame,
-    setLocalGameStudy,
     subscribeLocalGames,
 } from "../lib/localGames";
 
@@ -110,7 +109,8 @@ export function usePlaySaves(returned?: FinishedGame) {
             onChange: (record: PlayRecord) => {
                 lastRecordRef.current = record;
                 if (record.result === null && !leftRef.current) void claim(record.id);
-                setSaved(saveLocalGame(record));
+                // 指した手が無い対局は、結果の画面へ戻るためにだけ持ち、対局の一覧には残さない。
+                setSaved(record.moves.length > record.startPly && saveLocalGame(record));
                 if (record.result !== null) releaseClaim();
             },
             onDiscard: (id: string) => {
@@ -136,17 +136,18 @@ export function usePlaySaves(returned?: FinishedGame) {
         },
         /** 対局をやめて設定に戻った。指しかけとして、また続きを選べるようにする。 */
         onLeaveMatch: () => {
-            // この後に作る研究ノートは、終えた対局のものではない。
+            // この後に開く研究ノートは、終えた対局のものではない。
             lastRecordRef.current = null;
             setSaved(false);
             releaseClaim();
         },
         /** 結果の画面を出している対局。 */
         finishedRecord: () => (lastRecordRef.current?.result ? lastRecordRef.current : null),
-        /** 終えた対局から研究ノートを作った。一覧から開くときに、同じノートを開く。 */
-        onStudyCreated: (studyId: string) => {
+        /** 結果の画面を出している対局を、端末に残した記録で返す。終局まで残せていなければ null。 */
+        savedFinishedGame: (): LocalGame | null => {
             const record = lastRecordRef.current;
-            if (record?.result) setLocalGameStudy(record, studyId);
+            const game = record?.result ? readLocalGame(record.id) : null;
+            return game?.record.result ? game : null;
         },
     };
 }

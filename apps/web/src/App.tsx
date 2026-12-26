@@ -50,7 +50,7 @@ function App() {
     // 止めないようにする）。端末に残せていれば、再読み込みでは確かめない（続きから指せる）。
     const [isInMatch, setIsInMatch] = useState(false);
     const [returned] = useState(() => history.location.state.finishedGame);
-    const { saves, onLeaveMatch, finishedRecord, onStudyCreated } = usePlaySaves(returned);
+    const { saves, onLeaveMatch, finishedRecord, savedFinishedGame } = usePlaySaves(returned);
     const showsResult = useRef(false);
     const rememberFinished = (finishedGame?: FinishedGame) => {
         void navigate({
@@ -152,15 +152,17 @@ function App() {
                             if (record) rememberFinished({ record, ply: handoff.ply });
                         })
                     }
-                    // 読み込んだ棋譜（分岐・コメントごと）を研究ノートにして、その画面へ移る。
+                    // 端末に残した対局は、前に作ったノートがあればそれを開く。残していなければ、
+                    // 盤の手順からノートを作る。
                     // 研究ノートの保存層は使うときだけ読み込む（対局だけの人には要らない）。
                     onOpenAsStudy={(tree, info) => {
+                        const savedGame = savedFinishedGame();
                         void import("./lib/studyEntry")
-                            .then(async ({ createStudyFromKifuTree, openStudyAtLastMove }) => {
-                                const created = await createStudyFromKifuTree(tree, info);
+                            .then(async (entry) => {
+                                if (savedGame) return entry.openStudyFromLocalGame(savedGame);
+                                const created = await entry.createStudyFromKifuTree(tree, info);
                                 // 指した対局の振り返りは、終局の局面から見始める。
-                                await openStudyAtLastMove(created.studyId);
-                                onStudyCreated(created.studyId);
+                                await entry.openStudyAtLastMove(created.studyId);
                                 return created;
                             })
                             .then(({ studyId }) =>

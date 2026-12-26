@@ -28,20 +28,38 @@ const finishedGame = {
     result: { winner: "sente", reason: { kind: "resignation", loser: "gote" }, totalMoves: 1 },
 } as unknown as PlayRecord;
 
-it("終えた対局の画面から作った研究ノートを、その対局に付ける", () => {
+it("結果の画面を出している間だけ、端末に残した終局までの対局を渡す", () => {
     const { result } = renderHook(() => usePlaySaves());
+    act(() => result.current.saves.onChange({ ...finishedGame, result: null }));
+    expect(result.current.savedFinishedGame()).toBeNull();
     act(() => result.current.saves.onChange(finishedGame));
-    act(() => result.current.onStudyCreated("study-a"));
-    expect(readLocalGame("game-a")?.study?.id).toBe("study-a");
+    expect(result.current.savedFinishedGame()?.record).toEqual(finishedGame);
+    act(() => result.current.onLeaveMatch());
+    expect(result.current.savedFinishedGame()).toBeNull();
 });
 
-it("設定に戻った後に作った研究ノートは、前に終えた対局に付けない", () => {
+it("終局を端末に残せず途中までの記録しか無ければ、残した対局として渡さない", () => {
     const { result } = renderHook(() => usePlaySaves());
+    act(() => result.current.saves.onChange({ ...finishedGame, result: null }));
+    vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {
+        throw new DOMException("full", "QuotaExceededError");
+    });
     act(() => result.current.saves.onChange(finishedGame));
-    act(() => result.current.onLeaveMatch());
-    act(() => result.current.onStudyCreated("study-of-another-position"));
-    expect(readLocalGame("game-a")).not.toBeNull();
-    expect(readLocalGame("game-a")?.study?.id).toBeUndefined();
+    expect(readLocalGame("game-a")?.record.result).toBeNull();
+    expect(result.current.savedFinishedGame()).toBeNull();
+});
+
+it.each([
+    ["最初の局面から", { startPly: 0, moves: [] }],
+    ["読み込んだ局面から", { startPly: 1, moves: [{ usi: "7g7f" }] }],
+])("%s 1 手も指さずに終えた対局は、端末に残さず、結果の画面へ戻るためにだけ持つ", (_, start) => {
+    const { result } = renderHook(() => usePlaySaves());
+    const resigned = { ...finishedGame, ...start } as PlayRecord;
+    act(() => result.current.saves.onChange(resigned));
+    expect(result.current.saves.saved).toBe(false);
+    expect(readLocalGame("game-a")).toBeNull();
+    expect(result.current.savedFinishedGame()).toBeNull();
+    expect(result.current.finishedRecord()).toEqual(resigned);
 });
 
 it("結果の画面を出している対局だけを、戻る先にする", () => {

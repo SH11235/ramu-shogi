@@ -19,7 +19,10 @@ export interface PlaySaves {
      * `onShow` は出す直前に 1 度だけ呼ぶ
      */
     finished?: { ply: number; onShow: () => PlayRecord } | null;
-    /** 1 手ごと・一時停止・終局・画面を離れるときに、いまの記録を渡す */
+    /**
+     * 1 手ごと・一時停止・終局・画面を離れるときに、いまの記録を渡す。
+     * 1 手も指していない間は渡さず、そのまま終局したら、指した手の無い記録を渡す
+     */
     onChange: (record: PlayRecord) => void;
     /** 待ったで 1 手も指していない局面に戻った。残した記録があれば消す */
     onDiscard: (id: string) => void;
@@ -102,7 +105,7 @@ export function usePlayRecording({
 
     const report = useEffectEvent(() => {
         if (!saves || !match) return;
-        if (moves.length <= startPly) {
+        if (moves.length <= startPly && !gameResult) {
             saves.onDiscard(match.id);
             return;
         }

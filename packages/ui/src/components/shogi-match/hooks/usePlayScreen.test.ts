@@ -410,6 +410,37 @@ describe("usePlayScreen の対局の記録", () => {
         );
     });
 
+    it("1 手も指さずに終わった対局も、結果を付けて渡す", async () => {
+        const { onChange, recorder } = recorderOf(true);
+        const { hook, options } = renderPlayScreen({
+            recorder,
+            timeSettings: saved.timeSettings,
+            resumeAutoPlay: vi.fn(() => new Promise<void>(() => {})),
+        });
+        act(() => void hook.result.current?.startMatch());
+        const started = { ...options, ...playing, moves: [] };
+        await act(async () => hook.rerender(started));
+        expect(onChange).not.toHaveBeenCalled();
+
+        const gameResult = {
+            winner: "gote",
+            reason: { kind: "resignation", loser: "sente" },
+            totalMoves: 0,
+        } as const;
+        const onDiscard = vi.mocked((recorder.saves as PlaySaves).onDiscard).mockClear();
+        await act(async () =>
+            hook.rerender({
+                ...started,
+                isMatchRunning: false,
+                playPhase: "finished",
+                gameResult: { ...gameResult, startSfen: "startpos", moves: [] },
+            }),
+        );
+        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onChange.mock.lastCall?.[0]).toMatchObject({ moves: [], result: gameResult });
+        expect(onDiscard).not.toHaveBeenCalled();
+    });
+
     it("定跡から戻ると、終えた対局の結果の画面を、見ていた局面で出し直す", async () => {
         const result = {
             winner: "gote",

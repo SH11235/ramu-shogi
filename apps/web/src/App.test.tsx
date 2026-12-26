@@ -1,3 +1,4 @@
+import type { KifuTree } from "@shogi/app-core";
 import type { PlayRecord } from "@shogi/ui/record/play";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
@@ -11,6 +12,7 @@ interface CapturedShogiMatchProps {
     viewerMode?: boolean;
     onPlayPhaseChange?: (phase: string) => void;
     onOpenInBook?: (handoff: { ply: number }) => void;
+    onOpenAsStudy?: (tree: KifuTree, info: { players?: PlayRecord["players"] }) => void;
     playSaves?: ReturnType<typeof usePlaySaves>["saves"];
 }
 
@@ -49,6 +51,15 @@ vi.mock("./platform/wasm-engine-client", () => ({
     ],
 }));
 
+vi.mock("./lib/studyEntry", () => ({
+    createStudyFromKifuTree: vi.fn(),
+    openStudyAtLastMove: vi.fn(),
+    openStudyFromLocalGame: vi.fn(),
+}));
+
+const { createStudyFromKifuTree, openStudyAtLastMove, openStudyFromLocalGame } = await import(
+    "./lib/studyEntry"
+);
 const { default: App } = await import("./App");
 const { AppDialogHost } = await import("./components/AppDialogs");
 
@@ -234,5 +245,76 @@ describe("/play (App): 終局後に定跡で見る", () => {
         expect(navigate).toHaveBeenCalledWith(
             expect.objectContaining({ to: "/play", state: { finishedGame: undefined } }),
         );
+    });
+});
+
+describe("/play (App): 終局後に研究ノートで開く", () => {
+    const time = { mainMs: 0, byoyomiMs: 0, incrementMs: 0, enabled: false };
+    const nnue = { presetKey: null, nnueId: null };
+    const game: PlayRecord = {
+        id: "game-a",
+        startedAt: 1,
+        startSfen: "startpos",
+        moves: [{ usi: "7g7f" }],
+        startPly: 0,
+        sides: { sente: { role: "human" }, gote: { role: "human" } },
+        players: { sente: "あなた", gote: "あなた" },
+        nnue: { sente: nnue, gote: nnue },
+        timeSettings: { sente: time, gote: time },
+        searchLimits: { sente: { kind: "clock" }, gote: { kind: "clock" } },
+        engineThreads: { sente: 0, gote: 0 },
+        clocks: { sente: time, gote: time },
+        hintCount: 0,
+        result: {
+            winner: "sente",
+            reason: { kind: "resignation", loser: "gote" },
+            totalMoves: 1,
+        },
+    };
+    const tree = {} as KifuTree;
+    const last = () => capturedProps.at(-1);
+    const openAsStudy = async () => {
+        await act(async () => last()?.onOpenAsStudy?.(tree, { players: game.players }));
+        await vi.waitFor(() => expect(navigate).toHaveBeenCalled());
+    };
+
+    beforeEach(() => {
+        localStorage.clear();
+        navigate.mockReset();
+        history.location.state = {};
+        vi.mocked(openStudyFromLocalGame).mockReset().mockResolvedValue({ studyId: "study-saved" });
+        vi.mocked(createStudyFromKifuTree)
+            .mockReset()
+            .mockResolvedValue({ studyId: "study-new" } as never);
+        vi.mocked(openStudyAtLastMove).mockReset();
+    });
+    afterEach(cleanup);
+
+    it("定跡から戻って開くと、その対局から前に作ったノートを開く", async () => {
+        const first = render(<App />);
+        act(() => last()?.playSaves?.onChange(game));
+        first.unmount();
+        history.location.state = { finishedGame: { record: game, ply: 1 } };
+        render(<App />);
+        act(() => void last()?.playSaves?.finished?.onShow());
+        await openAsStudy();
+        expect(vi.mocked(openStudyFromLocalGame).mock.calls[0][0].record).toEqual(game);
+        expect(createStudyFromKifuTree).not.toHaveBeenCalled();
+        expect(navigate).toHaveBeenCalledWith({
+            to: "/studies/$studyId",
+            params: { studyId: "study-saved" },
+        });
+    });
+
+    it("対局していない局面は、盤の手順からノートを作る", async () => {
+        render(<App />);
+        await openAsStudy();
+        expect(openStudyFromLocalGame).not.toHaveBeenCalled();
+        expect(createStudyFromKifuTree).toHaveBeenCalledWith(tree, { players: game.players });
+        expect(openStudyAtLastMove).toHaveBeenCalledWith("study-new");
+        expect(navigate).toHaveBeenCalledWith({
+            to: "/studies/$studyId",
+            params: { studyId: "study-new" },
+        });
     });
 });
