@@ -157,21 +157,18 @@ export function ShogiBoard({
 
     // 成り選択が出ている間は、次に押すのは成・不成なので影は出さない
     const shadow = moveShadow && !promotionSquare ? moveShadow : null;
+    // 画面の向こう側の駒は逆さに見せる
+    const isUpsideDown = (owner: ShogiBoardOwner): boolean => (owner === "sente") === flipBoard;
     const shadowStyle = shadow
         ? ({
               "--shogi-move-shadow-image": `url("${getPieceImagePath(
                   shadow.piece.owner,
                   shadow.piece.type,
                   shadow.piece.promoted,
+                  isUpsideDown(shadow.piece.owner),
               )}")`,
           } as CSSProperties)
         : undefined;
-    // 盤上の駒と同じ規則で、相手側の駒は逆さにする
-    const isShadowUpsideDown = shadow
-        ? flipBoard
-            ? shadow.piece.owner === "sente"
-            : shadow.piece.owner === "gote"
-        : false;
 
     const boardRef = useRef<HTMLDivElement>(null);
     const [focusedSquare, setFocusedSquare] = useState<string>();
@@ -398,28 +395,17 @@ export function ShogiBoard({
                                                 "bg-wafuu-kin ring-4 ring-inset ring-shogi-selected-ring",
                                             // 選んでいる駒の影（行き先のマスだけ。ホバーできる端末のみ）
                                             isShadowTarget && MOVE_SHADOW_CLASS,
-                                            isShadowTarget &&
-                                                isShadowUpsideDown &&
-                                                "after:rotate-180",
                                         )}
                                     >
                                         {cell.piece ? (
-                                            <span
-                                                className={cn(
-                                                    "relative flex h-full w-full items-center justify-center",
-                                                    flipBoard
-                                                        ? cell.piece.owner === "sente" &&
-                                                              "-rotate-180"
-                                                        : cell.piece.owner === "gote" &&
-                                                              "-rotate-180",
-                                                )}
-                                            >
+                                            <span className="relative flex h-full w-full items-center justify-center">
                                                 <img
                                                     src={
                                                         getPieceImagePath(
                                                             cell.piece.owner,
                                                             cell.piece.type,
                                                             cell.piece.promoted,
+                                                            isUpsideDown(cell.piece.owner),
                                                         ) ?? ""
                                                     }
                                                     alt={t("match.board.pieceAlt", {

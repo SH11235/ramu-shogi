@@ -26,12 +26,10 @@ export function useMoveSlide(
             });
             return;
         }
-        // 受け方の駒は親ごと逆さなので、画面の向きを駒の向きに直す
-        const upsideDown = image.parentElement?.className.includes("rotate-180") ? -1 : 1;
         const from = source.getBoundingClientRect();
         const to = target.getBoundingClientRect();
-        const x = (from.left - to.left) * upsideDown;
-        const y = (from.top - to.top) * upsideDown;
+        const x = from.left - to.left;
+        const y = from.top - to.top;
         // マスは駒のはみ出しを切るので、滑る間だけ外し、隣のマスより手前に出す
         target.style.overflow = "visible";
         const holder = target.parentElement;
