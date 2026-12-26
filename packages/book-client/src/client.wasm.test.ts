@@ -667,6 +667,77 @@ describe("足した手", () => {
         await expect((await book.additions.toFile()).text()).resolves.toContain(`\n${row}\n`);
     });
 
+    const written = (name: string, ...entries: string[]) =>
+        new File([`#YANEURAOU-DB2016 1.00\n${entries.join("\n")}\n`], name);
+    const shownIn = async (book: OpenBook, ...sfens: string[]) => {
+        const positions = await Promise.all(sfens.map((sfen) => book.position(sfen)));
+        return positions.map(({ moves }) => moves.map(({ usi, value }) => `${usi} ${value}`));
+    };
+
+    it("値の無い手を、同じ手に値のある版へ引き継いでも、その値を消さない", async () => {
+        const client = createBrowser().tab();
+        const file = written(
+            "v1.db",
+            `sfen ${START} 1\n7g7f none 50 9 1`,
+            `sfen ${P76} 2\n8c8d none -50 9 1`,
+        );
+        const old = await client.open({ kind: "file", file });
+        const unscored = written("x.db", `sfen ${P76} 2\n3c3d none none 0 1`);
+        await expect(old.additions.importFile(unscored)).resolves.toBe(1);
+        const newer = written(
+            "v2.db",
+            `sfen ${START} 1\n7g7f none 20 9 1`,
+            `sfen ${P76} 2\n3c3d none -20 30 1\n8c8d none -50 9 1`,
+        );
+        const book = await client.open({ kind: "file", file: newer });
+        const before = [["7g7f 20"], ["3c3d 20", "8c8d 50"]];
+        await expect(book.additions.inherit(old.id)).resolves.toBe(0);
+        await valuesReady(book);
+        await expect(shownIn(book, START, P76)).resolves.toEqual(before);
+        const unused = {
+            moves: 0,
+            changedPositions: 0,
+            unfiledSince: null,
+            groups: [{ used: [false], status: [{ connected: true, value: 20 }] }],
+        };
+        expect(book.getState().additions).toMatchObject(unused);
+        const { file: exported } = await book.startExport().result;
+        await expect(exported.text()).resolves.toContain("\n3c3d none -20 30 1\n");
+        // 取り消して戻しても、開き直しても変わらない。
+        await book.additions.restore(await book.additions.clear());
+        await expect(shownIn(book, START, P76)).resolves.toEqual(before);
+        book.close();
+        const again = await client.open({ kind: "file", file: newer });
+        await valuesReady(again);
+        expect(again.getState().additions).toMatchObject(unused);
+        await expect(shownIn(again, START, P76)).resolves.toEqual(before);
+    });
+
+    it("値の無い線は、元の定跡から出る手が続かなければ足さず、何度読み戻しても変わらない", async () => {
+        const inside = [
+            `sfen ${START} 1\n7g7f 3c3d none 0 1`,
+            `sfen ${P76} 2\n3c3d 2g2f none 0 1`,
+            `sfen ${P76_34} 3\n2g2f none none 0 1`,
+        ];
+        // 値の伝わっていない定跡では、途中の手の値は決まらないまま。
+        const unsolved = (await bookFile().text()).replace("2g2f -30", "2g2f -5");
+        const book = await createBrowser()
+            .tab()
+            .open({ kind: "file", file: new File([unsolved], "test.db") });
+        await expect(book.additions.importFile(written("x.db", ...inside))).resolves.toBe(0);
+        expect(book.getState().additions.groups).toEqual([]);
+        // 定跡から出る手まで続く線は、何度往復しても同じ。
+        const leaving = `sfen ${P76_34_26} 4\n8c8d none none 0 1`;
+        let file = written("x.db", ...inside, leaving);
+        for (let i = 0; i < 3; i += 1) {
+            await expect(book.additions.importFile(file)).resolves.toBe(4);
+            await valuesReady(book);
+            expect(book.getState().additions.values).toBe("skipped");
+            file = await book.additions.toFile();
+            await book.additions.clear();
+        }
+    });
+
     it("ファイルを作っている間に足した手は、保存していない手として残る", async () => {
         const { client, book } = await open();
         await book.additions.add([DEEPER], null);

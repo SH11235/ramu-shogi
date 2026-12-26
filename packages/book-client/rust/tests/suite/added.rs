@@ -289,6 +289,69 @@ fn moves_without_a_value_never_hide_a_value() {
     assert_eq!(values(&reader, ""), pairs(&expected));
 }
 
+/// 元の定跡にもある手を、値の無いまま足す。
+#[test]
+fn moves_without_a_value_never_replace_the_moves_of_the_book() {
+    for format in [DB, YBB] {
+        let mut reader = small(format);
+        let shown = |reader: &Memory| ["", "7g7f"].map(|line| values(reader, line));
+        let before = shown(&reader);
+        let steps = [
+            step("7g7f", "3c3d", None),
+            step("", "7g7f", None),
+            // `2g2f` を反転した手。
+            step(LOSE_A_TEMPO, "8c8d", None),
+        ];
+        let used = reader.set_added(&steps);
+        assert_eq!(shown(&reader), before);
+        assert_eq!(used, Ok(vec![false; 3]));
+        let preview = reader.preview(4000).unwrap();
+        assert_eq!(preview.changed_positions, Some(0));
+        assert_eq!(connected(&preview), [true; 3]);
+        assert_eq!(step_values(&preview), [Some(50), Some(50), Some(-30)]);
+
+        // 先に足した手が続けば、値はそこから決まる。
+        let [first, second, third] = steps;
+        let last = step("7g7f 3c3d", "2g2f", Some(-5));
+        let steps = [first, second, third, last];
+        assert_eq!(reader.set_added(&steps), Ok(vec![true, true, false, true]));
+        let preview = reader.preview(4000).unwrap();
+        assert_eq!(
+            step_values(&preview),
+            [Some(-5), Some(-5), Some(-30), Some(-5)]
+        );
+    }
+}
+
+/// 元の定跡にある手をたどる、値の無い `.db`。
+#[test]
+fn a_line_without_values_is_read_only_where_it_leaves_the_book() {
+    let circle = ["5i5h", "5a5b", "5h5i", "5b5a"];
+    let played = |plies: usize| circle[..plies].join(" ");
+    let mut entries: Vec<_> = (0..4)
+        .map(|plies| entry(&played(plies), &[(circle[plies], 0)]))
+        .collect();
+    entries[0].rows.extend(entry("", &[("7g7f", 0)]).rows);
+    entries.push(entry("7g7f", &[("3c3d", -50)]));
+    let book = BookFile::open(bytes(DB, &entries)).unwrap();
+    let read = |steps: &[AddedStep]| {
+        let file = write_added(&book, steps).unwrap();
+        read_added(&book, &file).unwrap()
+    };
+    let line = [
+        step("", "7g7f", None),
+        step("7g7f", "3c3d", None),
+        step("7g7f 3c3d", "2g2f", None),
+    ];
+    assert_eq!(read(&line[..2]), []);
+    assert_eq!(read(&line), line);
+    // 元の定跡の中だけを回る手順は、先が続いても、足す手が無い。
+    let around: Vec<_> = (0..4)
+        .map(|plies| step(&played(plies), circle[plies], None))
+        .collect();
+    assert_eq!(read(&around), []);
+}
+
 #[test]
 fn values_changed_on_both_sides_of_a_position_stay_apart() {
     let mut steps = [

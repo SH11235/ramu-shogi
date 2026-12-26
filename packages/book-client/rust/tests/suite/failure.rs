@@ -2,8 +2,10 @@ use std::cell::Cell;
 use std::io;
 use std::rc::Rc;
 
+use book_wasm::added::write_added;
 use book_wasm::failure::{Code, Failure, Thrown};
 use book_wasm::reader::Reader;
+use rshogi_book_file::book::BookFile;
 use rshogi_book_file::source::ReadAt;
 use rshogi_book_file::write::sort_db;
 
@@ -127,4 +129,20 @@ fn what_the_source_throws_is_passed_on() {
     assert_eq!(Failure::Thrown.to_json(), None);
     is_gone.set(false);
     assert!(reader.position(&sfen("")).unwrap().known);
+}
+
+/// 定跡のファイルが動かされた後でも、足した手は保存できる。
+#[test]
+fn added_moves_are_written_without_reading_the_book() {
+    let is_gone = Rc::new(Cell::new(false));
+    let source = Failing {
+        bytes: bytes(YBB, &[entry("", &[("7g7f", 0)])]),
+        is_gone: Rc::clone(&is_gone),
+    };
+    let book = BookFile::open(source).unwrap();
+    is_gone.set(true);
+    let steps = [step("", "9g9f", None), step("7g7f", "3c3d", Some(5))];
+    let written = write_added(&book, &steps).unwrap();
+    let nothing = BookFile::open(bytes(DB, &[])).unwrap();
+    assert_eq!(written, write_added(&nothing, &steps).unwrap());
 }
