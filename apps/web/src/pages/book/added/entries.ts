@@ -1,4 +1,3 @@
-import { parseStudySfen } from "@shogi/app-core";
 import type {
     AddedGroup,
     AddedStatus,
@@ -6,7 +5,6 @@ import type {
     AdditionsState,
     BookLine,
 } from "@shogi/book-client";
-import { sfenAfter } from "../positions";
 
 /** 足した手と、その状態。`status` は、調べている間は null。 */
 export interface AddedMove {
@@ -41,26 +39,6 @@ const extendsLine = (line: BookLine, base: BookLine) =>
     line.startPly === base.startPly &&
     line.moves.length >= base.moves.length &&
     base.moves.every((move, i) => move === line.moves[i]);
-
-const keyOf = ({ sfen, usi }: AddedStep) => `${sfen} ${usi}`;
-
-/** 同じ手を何度も足したときや、足した手の先にまた足したときに、定跡に使われる手と値。 */
-export function usedMoves(groups: readonly AddedGroup[]) {
-    const latest = new Map(
-        groups.flatMap(({ steps }) => steps.map((step) => [keyOf(step), step] as const)),
-    );
-    const starts = new Set([...latest.values()].map(({ sfen }) => sfen));
-    return {
-        /** 後から同じ手を足し直していない。 */
-        isUsed: (step: AddedStep) => latest.get(keyOf(step)) === step,
-        /** 使われる値。行き先の局面でも手を足してあれば、値はそこから決まるので null。 */
-        usedValue(step: AddedStep) {
-            const value = latest.get(keyOf(step))?.value ?? null;
-            if (value === null) return null;
-            return starts.has(sfenAfter(parseStudySfen(step.sfen), step.usi)) ? null : value;
-        },
-    };
-}
 
 /** 手数の順。同じ手順の中で足した手は続けて並べ、読み込んだファイルは最後にまとめる。 */
 export function addedEntries(all: readonly AddedGroup[]): AddedEntry[] {

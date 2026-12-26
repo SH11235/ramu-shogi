@@ -2,7 +2,7 @@ import type { AddedGroup } from "@shogi/book-client";
 import { describe, expect, it } from "vitest";
 import { HIRATE, testGroup } from "../book-test-support";
 import { walkLine } from "../positions";
-import { addedEntries, needsBackup, usedMoves } from "./entries";
+import { addedEntries, needsBackup } from "./entries";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -129,15 +129,6 @@ describe("同じ手や続きの手を足したとき", () => {
             { kind: "loaded", move: { step: { usi: "1g1f" }, status: statuses[0] } },
             { kind: "loaded", move: { step: { usi: "8c8d" }, status: statuses[1] } },
         ]);
-    });
-
-    it("行き先の局面でも手を足した手は、値がそこから決まるので、足したときの値を出さない", () => {
-        const first = step(start, "2g2f", 123);
-        const next = step(after, "8c8d", -200);
-        const alone = usedMoves([file("A", first)]);
-        const both = usedMoves([file("A", first), file("B", next)]);
-        expect(alone.usedValue(first)).toBe(123);
-        expect([both.usedValue(first), both.usedValue(next)]).toEqual([null, -200]);
     });
 });
 
