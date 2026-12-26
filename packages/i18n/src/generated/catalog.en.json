@@ -401,7 +401,7 @@
     "bookPage.open.opening.shikenbisha": "Fourth File Rook",
     "bookPage.open.opening.yagura": "Yagura",
     "bookPage.open.opening.yokofudori": "Side Pawn Capture",
-    "bookPage.open.positions": "{n} positions",
+    "bookPage.open.positions": "{count, plural, one {{n} position} other {{n} positions}}",
     "bookPage.open.recent": "Recent books",
     "bookPage.open.remove.added": "{n, plural, one {# added move} other {# added moves}} will be deleted too. This cannot be undone",
     "bookPage.open.remove.file": "The file kept in this browser ({size}) will be deleted. It cannot be restored unless you saved it elsewhere",

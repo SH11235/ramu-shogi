@@ -13,6 +13,7 @@ import { isLine } from "../view";
 /** `12万局面`。 */
 export const positionsText = (positions: number) =>
     t("bookPage.open.positions", {
+        count: positions,
         n: formatNumber(positions, { notation: "compact", useGrouping: true }),
     });
 

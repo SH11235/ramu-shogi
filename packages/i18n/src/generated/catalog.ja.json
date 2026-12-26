@@ -401,7 +401,7 @@
     "bookPage.open.opening.shikenbisha": "四間飛車",
     "bookPage.open.opening.yagura": "矢倉",
     "bookPage.open.opening.yokofudori": "横歩取り",
-    "bookPage.open.positions": "{n}局面",
+    "bookPage.open.positions": "{count, plural, other {{n}局面}}",
     "bookPage.open.recent": "前に開いた定跡",
     "bookPage.open.remove.added": "足した手 {n, plural, other {#}} も消える。取り戻せない",
     "bookPage.open.remove.file": "ブラウザに残したファイル ({size}) が消える。ほかに保存していなければ取り戻せない",

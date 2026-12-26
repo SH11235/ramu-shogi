@@ -153,7 +153,7 @@
     "open.fileNote": ".db・.ybb。ファイルは端末の外へ出ない",
     "open.recent": "前に開いた定跡",
     "open.sample": "見本の定跡",
-    "open.positions": "{n}局面",
+    "open.positions": "{count, plural, other {{n}局面}}",
     "open.lastMove": "{n}手目 {move}",
     "open.chooseAgain": "選び直す",
     "open.differentFile": "前と違うファイル",

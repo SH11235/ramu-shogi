@@ -403,7 +403,7 @@ export interface MessageArgs {
     "bookPage.open.opening.shikenbisha": undefined;
     "bookPage.open.opening.yagura": undefined;
     "bookPage.open.opening.yokofudori": undefined;
-    "bookPage.open.positions": { "n": string | number };
+    "bookPage.open.positions": { "count": number; "n": string | number };
     "bookPage.open.recent": undefined;
     "bookPage.open.remove.added": { "n": number };
     "bookPage.open.remove.file": { "size": string | number };

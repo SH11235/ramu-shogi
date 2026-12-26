@@ -401,7 +401,7 @@
     "bookPage.open.opening.shikenbisha": "四間飛車",
     "bookPage.open.opening.yagura": "矢倉",
     "bookPage.open.opening.yokofudori": "橫步取",
-    "bookPage.open.positions": "{n}個局面",
+    "bookPage.open.positions": "{count, plural, other {{n}個局面}}",
     "bookPage.open.recent": "最近開啟的開局庫",
     "bookPage.open.remove.added": "加入的{n, plural, other {#}}手也會被刪除，無法復原",
     "bookPage.open.remove.file": "保留在瀏覽器中的檔案 ({size}) 將被刪除。如果沒有另行儲存，將無法復原",

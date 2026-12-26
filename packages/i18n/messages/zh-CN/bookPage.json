@@ -153,7 +153,7 @@
     "open.fileNote": ".db、.ybb。文件不会离开本设备",
     "open.recent": "最近打开的开局库",
     "open.sample": "示例开局库",
-    "open.positions": "{n}个局面",
+    "open.positions": "{count, plural, other {{n}个局面}}",
     "open.lastMove": "第{n}手 {move}",
     "open.chooseAgain": "重新选择",
     "open.differentFile": "与之前的文件不同",
