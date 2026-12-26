@@ -100,6 +100,7 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         positions: null,
         indexing: null,
         propagated: null,
+        unscored: null,
         writable: false,
         additions: NO_ADDITIONS,
         failure: null,
@@ -237,8 +238,7 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
                 const { positions } = info;
                 await storage.patchBook(id, { positions }, isCurrent).catch(() => undefined);
             }
-            const sampled = await ask(back, "propagated", null, { signal: lifetime.signal });
-            update({ propagated: sampled.propagated });
+            update(await ask(back, "propagated", null, { signal: lifetime.signal }));
         } catch (error) {
             const failure = isBookError(error) ? error.code : state.failure;
             update({ indexing: null, failure });

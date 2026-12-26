@@ -21,7 +21,7 @@ export interface BookLine {
 /** 定跡の 1 手。 */
 export interface BookMove {
     usi: string;
-    /** 評価値。プラスが先手良し。途中の手として足したばかりで、まだ値が決まらなければ null。 */
+    /** 評価値。プラスが先手良し。ファイルに値が書かれていない手と、足したばかりで値が決まらない途中の手は null。 */
     value: number | null;
     /** 1 位との差。手番側から見て 0 以上。値が無ければ null。 */
     loss: number | null;
@@ -36,7 +36,7 @@ export interface BookPosition {
     turn: Side;
     /** 定跡 (足した分を含む) に載っているか。 */
     known: boolean;
-    /** 1 位から順。値の無い手は最後。 */
+    /** 1 位から順。値の無い手は最後で、ファイルの順。 */
     moves: BookMove[];
 }
 
@@ -107,8 +107,8 @@ export interface SimilarPosition {
     places: number;
     /** 印を付ける升。動いた駒の元と先の両方。 */
     squares: SquareCode[];
-    /** 見つかった局面の 1 位の手。`playable` は、探した局面でも指せるか。 */
-    best: { usi: string; value: number; playable: boolean } | null;
+    /** 見つかった局面の 1 位の手。`playable` は、探した局面でも指せるか。どの手にも値が無ければ `value` は null。 */
+    best: { usi: string; value: number | null; playable: boolean } | null;
 }
 
 export type SimilarQuery =
@@ -211,17 +211,35 @@ export interface AddedStep {
 export interface AddedGroup {
     id: string;
     addedAt: number;
+    /** 定跡に重ねる順。大きいものが後。取り消して戻しても変わらない。 */
+    order: number;
     /** 手数の順。最後が選んだ手で、その前は一緒に足した途中の手。 */
     steps: AddedStep[];
     /** 選んだ手の局面までの手順。ファイルから読み込んだものは null。 */
     line: BookLine | null;
-    /** 定跡の手順からつながるか。調べている間は null。 */
-    connected: boolean | null;
+    /** `steps` と同じ並び。後から足した同じ手に替えられず、今も使われているか。 */
+    used: boolean[];
+    /** `steps` と同じ並び。利用者のファイルに保存したものに入っているか。 */
+    inFile: boolean[];
+    /** 使われている手がどれも、利用者のファイルに保存したものに入っているか。 */
+    filed: boolean;
+    /** `steps` と同じ並び。調べている間と、調べられなかったときは null。 */
+    status: AddedStatus[] | null;
+}
+
+export interface AddedStatus {
+    /** 手を足した局面が、元の定跡からつながるか。 */
+    connected: boolean;
+    /**
+     * 書き出したときに使われる評価値。行き先が定跡にある手は、そこから決まる値になる。
+     * 値の無い手と、伝え直しが `skipped` で行き先が定跡にある手は null。
+     */
+    value: number | null;
 }
 
 export interface AdditionsState {
     groups: AddedGroup[];
-    /** 足した手の数。途中の手を含む。 */
+    /** 使われている手の数。途中の手を含む。 */
     moves: number;
     /** 評価値の伝え直し。`skipped` のとき、値は足した時点のまま。 */
     values: "same" | "pending" | "ready" | "skipped";
@@ -229,8 +247,13 @@ export interface AdditionsState {
     changedPositions: number | null;
     /** 端末に保存できているか。 */
     saved: boolean;
-    /** ファイルに保存した最後の時刻。 */
-    savedToFileAt: number | null;
+    /** 利用者のファイルに入れていない手のうち、いちばん古いものを足した時刻。無ければ null。 */
+    unfiledSince: number | null;
+    /**
+     * いま離れると失う変更があるか。端末の記録にもファイルにも無い手があるか、取り消した手が端末の記録に残っていて、
+     * 開き直すと戻る。
+     */
+    unkept: boolean;
 }
 
 export interface Additions {
@@ -267,6 +290,7 @@ export interface CutRequest extends CutConditions {
 
 export interface CutResult {
     file: File;
+    /** 起点が、足した手を含む定跡に無ければ 0。そのとき `file` は空で、定跡として開けない。 */
     positions: number;
 }
 
@@ -292,6 +316,9 @@ export interface ExportEstimate {
     blocked: "noOpfs" | "tooLarge" | "tooLittleStorage" | null;
 }
 
+/** 書き出しに要る量。 */
+export type ExportNeeds = Pick<ExportEstimate, "method" | "memoryBytes" | "storageBytes">;
+
 export interface ExportProgress extends BookProgress {
     phase: "read" | "link" | "solve" | "save";
     method: ExportEstimate["method"];
@@ -307,6 +334,8 @@ export interface ExportResult {
     changedValues: number;
     /** 1 位の手が替わった局面。 */
     changedMoves: number;
+    /** 値が書かれていないので、0 として計算した手の数。 */
+    unscored: number;
     seconds: number;
 }
 
@@ -324,6 +353,8 @@ export interface BookState {
     indexing: BookProgress | null;
     /** 評価値が伝播済みか。調べ終わるまで null。 */
     propagated: boolean | null;
+    /** 抜き取った中に、値が無いので書き出すときに 0 として計算する手があるか。調べ終わるまで null。 */
+    unscored: boolean | null;
     /** 手を足せるか。別のタブが先に開いていれば false。 */
     writable: boolean;
     /** 参照が替わったら、引いてあった局面や手順は引き直す。 */

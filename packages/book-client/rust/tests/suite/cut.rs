@@ -94,12 +94,69 @@ fn margins_apply_to_each_side() {
 #[test]
 fn positions_outside_the_book_on_the_way_are_not_written() {
     let reader = open(bytes(DB, &branching()));
-    let (positions, part) = cut(&reader, &request("2g2f 3c3d 7g7f", 2, None, None));
+    let other_way = "6g6f 3c3d 7g7f";
+    let (positions, part) = cut(&reader, &request(other_way, 3, None, None));
     assert_eq!(positions, 2);
     assert_eq!(
-        known(&part, &["", "2g2f", "2g2f 3c3d"]),
-        [true, true, false]
+        known(&part, &["", "6g6f", "6g6f 3c3d", other_way]),
+        [true, false, false, true]
     );
+}
+
+#[test]
+fn nothing_is_written_when_the_start_is_outside_the_book() {
+    let mut reader = open(bytes(DB, &branching()));
+    let start = request("2g2f 3c3d", 2, None, None);
+    assert_eq!(write(&reader, &start), Ok((0, Vec::new())));
+    reader
+        .set_added(&[step("2g2f 3c3d", "7g7f", Some(0))])
+        .unwrap();
+    assert_eq!(write(&reader, &start).unwrap().0, 3);
+    // 手の無い局面でも、定跡にあれば道ごと切り出す。
+    let bare = [entry("", &[("7g7f", 0)]), entry("7g7f", &[])];
+    let reader = open(bytes(DB, &bare));
+    assert_eq!(cut(&reader, &request("7g7f", 1, None, None)).0, 2);
+}
+
+#[test]
+fn margins_leave_out_moves_without_a_value_beside_moves_with_one() {
+    let entries = [
+        entry("", &[("5g5f", NONE), ("7g7f", -300), ("2g2f", -320)]),
+        entry("7g7f", &[("8c8d", NONE), ("3c3d", 300), ("1c1d", 260)]),
+        entry("5g5f", &[("3c3d", 0)]),
+        entry("2g2f", &[("3c3d", 320)]),
+        entry("7g7f 3c3d", &[("6g6f", NONE), ("2g2f", NONE)]),
+        entry("7g7f 8c8d", &[("2g2f", 0)]),
+        entry("7g7f 1c1d", &[("2g2f", -260)]),
+        entry("7g7f 3c3d 6g6f", &[("8c8d", 0)]),
+        entry("7g7f 3c3d 2g2f", &[("8c8d", 0)]),
+    ];
+    let lines = [
+        "5g5f",
+        "2g2f",
+        "7g7f 8c8d",
+        "7g7f 1c1d",
+        "7g7f 3c3d",
+        "7g7f 3c3d 6g6f",
+        "7g7f 3c3d 2g2f",
+    ];
+    let reader = open(unscored(&entries));
+    for (margin, expected) in [
+        // 全部の手に値が無ければ、どれも最善とみなす。
+        (Some(0), [false, false, false, false, true, true, true]),
+        (Some(20), [false, true, false, false, true, true, true]),
+        (None, [true; 7]),
+    ] {
+        let (_, part) = cut(&reader, &request("", 0, margin, margin));
+        assert_eq!(known(&part, &lines), expected);
+    }
+    let (_, part) = cut(&reader, &request("", 0, Some(0), Some(0)));
+    let written = [
+        ("5g5f", Some(0)),
+        ("7g7f", Some(-300)),
+        ("2g2f", Some(-320)),
+    ];
+    assert_eq!(values(&part, ""), pairs(&written));
 }
 
 #[test]
@@ -189,4 +246,37 @@ fn moves_without_a_value_in_a_circle_do_not_stop_the_cut() {
     reader.set_added(&steps).unwrap();
     let (positions, _) = cut(&reader, &request("", 0, None, None));
     assert_eq!(positions, 4);
+}
+
+#[test]
+fn both_sides_of_a_position_on_the_way_are_written_apart() {
+    for format in [DB, YBB] {
+        let mut reader = open(both_ways(format));
+        reader.set_added(&steps_on_both_sides()).unwrap();
+        for is_settled in [false, true] {
+            if is_settled {
+                let preview = reader.preview(4000).unwrap();
+                reader.set_values(&preview.values).unwrap();
+            }
+            let (_, part) = cut(&reader, &request(LOSE_A_TEMPO, 5, None, None));
+            let front = [("7g7f", Some(30)), ("2g2f", Some(20)), ("1g1f", Some(-60))];
+            assert_eq!(values(&part, ""), pairs(&front));
+            // 伝え直していなければ、値のある手は渡した値のまま。
+            let mut back = [
+                ("9c9d", Some(-70)),
+                ("3c3d", Some(-10)),
+                ("8c8d", Some(-5)),
+                ("5c5d", Some(40)),
+            ];
+            if is_settled {
+                back = [
+                    ("3c3d", Some(-10)),
+                    ("8c8d", Some(-5)),
+                    ("5c5d", Some(40)),
+                    ("9c9d", Some(60)),
+                ];
+            }
+            assert_eq!(values(&part, LOSE_A_TEMPO), pairs(&back));
+        }
+    }
 }

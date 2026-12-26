@@ -11,7 +11,7 @@ use rshogi_core::types::{Color, Piece, PieceType};
 use serde::Serialize;
 
 use crate::failure::{BAD_REQUEST, Result};
-use crate::reader::Reader;
+use crate::reader::{Candidate, Reader};
 use crate::wire::{
     BestMove, Difference, SimilarPosition, SimilarQuery, board_of, piece_code, square_code, turned,
 };
@@ -192,10 +192,7 @@ impl Similar {
         key: &Key,
     ) -> Result<Option<BestMove>> {
         let candidates = reader.candidates(board, key)?.unwrap_or_default();
-        let Some((mv, value)) = candidates
-            .first()
-            .and_then(|best| Some((best.mv, best.value?)))
-        else {
+        let Some(&Candidate { mv, value, .. }) = candidates.first() else {
             return Ok(None);
         };
         let playable = match &self.asked {
@@ -204,7 +201,7 @@ impl Similar {
         };
         Ok(Some(BestMove {
             usi: mv.usi(),
-            value: turned(value.into(), board.turn),
+            value: value.map(|value| turned(value.into(), board.turn)),
             playable,
         }))
     }

@@ -1,20 +1,19 @@
 //! 足した手。
 
-use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::ops::ControlFlow;
 
 use rshogi_book_file::book::{BookFile, Row};
 use rshogi_book_file::key::{Board, BookMove, Key};
-use rshogi_book_file::layer::{Layer, Overlay};
+use rshogi_book_file::layer::{Layer, Overlay, read_db};
 use rshogi_book_file::parents::parents_of_all;
 use rshogi_book_file::source::ReadAt;
+use rshogi_core::types::Color;
 
 use crate::export::DRAW;
 use crate::failure::{BAD_REQUEST, Code, Result};
 use crate::reader::DB_HEADER;
-use crate::wire::{
-    AddedStep, board_of, legal_move, ply_of, recorded_ply, turned, unified, unified_move,
-};
+use crate::wire::{AddedStep, board_of, legal_move, ply_of, recorded_ply, turned, unified};
 
 /// 1 度に返す列の長さの上限。
 const MAX_STEPS: usize = 10_000;
@@ -23,54 +22,86 @@ const MAX_STEPS: usize = 10_000;
 #[derive(Debug, Default)]
 pub struct Added {
     pub layer: Layer,
-    /// 値がまだ決まっていない手。
-    pending: BTreeSet<(Key, BookMove)>,
-    /// 足した順の、手を足した局面。
-    order: Vec<Key>,
+    /// 足した順。
+    places: Vec<Place>,
+}
+
+/// 足した手の居場所。
+#[derive(Debug)]
+struct Place {
+    /// 局面と手。向きは `layer` と同じ。
+    at: (Key, BookMove),
+    /// 足したときの向きでの手番。
+    turn: Color,
 }
 
 impl Added {
-    pub fn new(steps: &[AddedStep]) -> Result<Self> {
+    /// 元の定跡 `book` に足す。ほかの関数にも同じ `book` を渡す。
+    pub fn new<S: ReadAt>(book: &BookFile<S>, steps: &[AddedStep]) -> Result<Self> {
         let mut added = Self::default();
         for step in steps {
-            added.push(step)?;
+            added.push(book, step)?;
         }
         Ok(added)
     }
 
-    fn push(&mut self, step: &AddedStep) -> Result<()> {
+    fn push<S: ReadAt>(&mut self, book: &BookFile<S>, step: &AddedStep) -> Result<()> {
         let (board, key) = board_of(&step.sfen)?;
         let mv = legal_move(&board, &step.usi)?.ok_or(BAD_REQUEST)?;
-        let id = unified_move(&key, mv)?;
-        self.order.push(id.0);
-        let value = match step.value {
-            Some(value) => {
-                self.pending.remove(&id);
-                i32::try_from(turned(value, board.turn)).map_err(|_| BAD_REQUEST)?
-            }
-            None if self.has(&key, mv)? => return Ok(()),
-            None => {
-                self.pending.insert(id);
-                0
-            }
-        };
+        let at = self.recorded(book, &key, mv)?;
+        self.places.push(Place {
+            at,
+            turn: board.turn,
+        });
+        // 値の無い手は、もうある同じ手を替えない。
+        if step.value.is_none() && self.row(&at).is_some() {
+            return Ok(());
+        }
+        let value = turned(step.value.unwrap_or(0), board.turn);
         let row = Row {
             mv,
-            value,
+            value: i32::try_from(value).map_err(|_| BAD_REQUEST)?,
+            scored: step.value.is_some(),
             depth: step.depth,
             count: 1,
         };
-        self.layer.add(&key, recorded_ply(step.ply), &[row])?;
+        self.layer.add(book, &key, recorded_ply(step.ply), &[row])?;
         Ok(())
     }
 
-    fn has(&self, key: &Key, mv: BookMove) -> Result<bool> {
-        let found = self.layer.find_either(key)?;
-        Ok(found.is_some_and(|found| found.entry.rows.iter().any(|row| row.mv == mv)))
+    /// `layer` にあるか、これから足す向きの、局面と手。
+    fn recorded<S: ReadAt>(
+        &self,
+        book: &BookFile<S>,
+        key: &Key,
+        mv: BookMove,
+    ) -> Result<(Key, BookMove)> {
+        let found = self.layer.find_either(book, key)?;
+        Ok(if found.is_some_and(|found| found.flipped) {
+            (key.flipped()?, mv.flipped())
+        } else {
+            (*key, mv)
+        })
     }
 
-    pub fn is_pending(&self, key: &Key, mv: BookMove) -> Result<bool> {
-        Ok(!self.pending.is_empty() && self.pending.contains(&unified_move(key, mv)?))
+    fn row(&self, (key, mv): &(Key, BookMove)) -> Option<&Row> {
+        let entry = self.layer.get(key)?;
+        entry.rows.iter().find(|row| row.mv == *mv)
+    }
+
+    /// 足した手ごとに、後から足した同じ手に替えられず、今も使われているか。足した順。
+    ///
+    /// `steps` は、[`Added::new`] に渡したもの。
+    pub fn used(&self, steps: &[AddedStep]) -> Vec<bool> {
+        let mut last: HashMap<_, usize> = HashMap::new();
+        for (i, (place, step)) in self.places.iter().zip(steps).enumerate() {
+            let used = last.entry(place.at).or_insert(i);
+            if step.value.is_some() {
+                *used = i;
+            }
+        }
+        let places = self.places.iter().enumerate();
+        places.map(|(i, place)| last[&place.at] == i).collect()
     }
 
     /// 値がどれも `.ybb` で表せるか。親の手は符号違いになるので、負の側も同じ幅まで。
@@ -79,58 +110,35 @@ impl Added {
         rows.all(|row| row.value.unsigned_abs() <= i16::MAX as u32)
     }
 
-    /// 値がまだ決まっていない手を、行き先の 1 位の値で埋めた層。
+    /// 値の無い手を、行き先の 1 位の値で埋めた層。
     pub fn filled<S: ReadAt>(&self, book: &BookFile<S>) -> Result<Layer> {
         let mut layer = self.layer.clone();
-        let mut values = BTreeMap::new();
-        // 行き先の手も決まっていないことがあるので、値が動かなくなるまで繰り返す。千日手の輪では動き続ける
+        let mut unscored: Vec<(Key, Row)> = Vec::new();
+        for (key, entry) in self.layer.iter() {
+            let rows = entry.rows.iter().filter(|row| !row.scored);
+            unscored.extend(rows.map(|row| (*key, *row)));
+        }
+        // 行き先の手にも値が無いことがあるので、値が動かなくなるまで繰り返す。千日手の輪では動き続ける
         // ことがあるので、回数を限る。
-        for _ in 0..self.pending.len() {
+        for _ in 0..unscored.len() {
             let mut moved = false;
-            for id @ (key, mv) in &self.pending {
-                let Some(best) = self.best_after(book, &layer, &values, id)? else {
+            for (key, row) in &mut unscored {
+                let Some(best) = best_after(book, &layer, key, row.mv)? else {
                     continue;
                 };
                 let value = best.saturating_neg();
-                if values.insert(*id, value) == Some(value) {
+                if row.scored && row.value == value {
                     continue;
                 }
                 moved = true;
-                let rows = layer.find_either(key)?.map(|found| found.entry.rows);
-                if let Some(row) = rows.iter().flatten().find(|row| row.mv == *mv) {
-                    layer.add(key, 0, &[Row { value, ..*row }])?;
-                }
+                (row.value, row.scored) = (value, true);
+                layer.add(book, key, 0, &[*row])?;
             }
             if !moved {
                 break;
             }
         }
         Ok(layer)
-    }
-
-    /// 手を指した局面の 1 位の値。`values` に無い、値の決まっていない手は除く。
-    fn best_after<S: ReadAt>(
-        &self,
-        book: &BookFile<S>,
-        layer: &Layer,
-        values: &BTreeMap<(Key, BookMove), i32>,
-        (key, mv): &(Key, BookMove),
-    ) -> Result<Option<i32>> {
-        let next = key.board()?.play(*mv).ok_or(BAD_REQUEST)?;
-        let key = next.key()?;
-        let Some(found) = Overlay::new(book, layer, DRAW).find_either(&key)? else {
-            return Ok(None);
-        };
-        let position = next.position()?;
-        let mut best = None;
-        for row in &found.entry.rows {
-            let id = unified_move(&key, row.mv)?;
-            let is_settled = !self.pending.contains(&id) || values.contains_key(&id);
-            if is_settled && row.mv.legal(&position).is_some() {
-                best = best.max(Some(row.value));
-            }
-        }
-        Ok(best)
     }
 
     /// 足した手ごとに、その局面が元の定跡からつながっているか。足した順。
@@ -141,7 +149,8 @@ impl Added {
             let board = key.board()?;
             let next = entry.rows.iter().filter_map(|row| board.play(row.mv));
             let next = next.map(|board| Ok(unified(&board.key()?)?.0));
-            children.insert(unified(key)?.0, next.collect::<Result<_>>()?);
+            let next = next.collect::<Result<Vec<_>>>()?;
+            children.entry(unified(key)?.0).or_default().extend(next);
         }
         let mut reached = HashSet::new();
         for key in children.keys() {
@@ -164,8 +173,51 @@ impl Added {
         {
             follow(&children, *key, &mut reached);
         }
-        Ok(self.order.iter().map(|key| reached.contains(key)).collect())
+        let is_connected = |place: &Place| Ok(reached.contains(&unified(&place.at.0)?.0));
+        self.places.iter().map(is_connected).collect()
     }
+
+    /// 足した手ごとの、書き出したときに使われる評価値。足した順。`solved` は伝え直した値。
+    ///
+    /// 伝え直していなければ、行き先が定跡にある手の値は分からない。
+    pub fn values<S: ReadAt>(
+        &self,
+        book: &BookFile<S>,
+        solved: Option<&BTreeMap<Key, Vec<i32>>>,
+    ) -> Result<Vec<Option<i64>>> {
+        let nothing = BTreeMap::new();
+        let overlay = Overlay::new(book, &self.layer, DRAW).with_values(solved.unwrap_or(&nothing));
+        let value = |Place {
+                         at: (key, mv),
+                         turn,
+                     }: &Place| {
+            if solved.is_none() && overlay.is_inside(&key.board()?, *mv)? {
+                return Ok(None);
+            }
+            let rows = overlay.find_either(key)?.map(|found| found.entry.rows);
+            let mut rows = rows.into_iter().flatten();
+            let row = rows.find(|row| row.mv == *mv && row.scored);
+            Ok(row.map(|row| turned(row.value.into(), *turn)))
+        };
+        self.places.iter().map(value).collect()
+    }
+}
+
+/// 手を指した局面の 1 位の値。値の無い手は除く。
+fn best_after<S: ReadAt>(
+    book: &BookFile<S>,
+    layer: &Layer,
+    key: &Key,
+    mv: BookMove,
+) -> Result<Option<i32>> {
+    let next = key.board()?.play(mv).ok_or(BAD_REQUEST)?;
+    let Some(found) = Overlay::new(book, layer, DRAW).find_either(&next.key()?)? else {
+        return Ok(None);
+    };
+    let position = next.position()?;
+    let rows = found.entry.rows.iter().filter(|row| row.scored);
+    let rows = rows.filter(|row| row.mv.legal(&position).is_some());
+    Ok(rows.map(|row| row.value).max())
 }
 
 /// `start` から足した手をたどって着く局面を `reached` に加える。
@@ -180,31 +232,40 @@ fn follow(children: &BTreeMap<Key, Vec<Key>>, start: Key, reached: &mut HashSet<
     }
 }
 
-/// 足した手だけの `.db`。
-pub fn write_added(steps: &[AddedStep]) -> Result<Vec<u8>> {
-    Ok(Added::new(steps)?.layer.write_db(Vec::new())?)
+/// 元の定跡 `book` に足した手だけの `.db`。
+pub fn write_added<S: ReadAt>(book: &BookFile<S>, steps: &[AddedStep]) -> Result<Vec<u8>> {
+    Ok(Added::new(book, steps)?.layer.write_db(Vec::new())?)
 }
 
 /// 足した手だけの `.db` を、手数の順の手にする。指せない手は除く。
-pub fn read_added(bytes: &[u8]) -> Result<Vec<AddedStep>> {
-    let layer = Layer::read_db(&bytes)?;
-    if layer.is_empty() && !bytes.starts_with(DB_HEADER) {
+///
+/// 同じ手が何度も出れば、元の定跡 `book` に重ねたときと同じく、ファイルで後のものを採る。
+pub fn read_added<S: ReadAt>(book: &BookFile<S>, bytes: &[u8]) -> Result<Vec<AddedStep>> {
+    let entries = read_db(&bytes)?;
+    if entries.is_empty() && !bytes.starts_with(DB_HEADER) {
         return Err(Code::NotBook.into());
+    }
+    let mut layer = Layer::new();
+    for entry in &entries {
+        let position = entry.key.board()?.position()?;
+        let rows = entry.rows.iter().copied();
+        let rows: Vec<_> = rows
+            .filter(|row| row.mv.legal(&position).is_some())
+            .collect();
+        layer.add(book, &entry.key, entry.ply, &rows)?;
+    }
+    if layer
+        .iter()
+        .map(|(_, entry)| entry.rows.len())
+        .sum::<usize>()
+        > MAX_STEPS
+    {
+        return Err(Code::TooLarge.into());
     }
     let mut steps = Vec::new();
     for (key, entry) in layer.iter() {
         let board = key.board()?;
-        let position = board.position()?;
-        for row in entry
-            .rows
-            .iter()
-            .filter(|row| row.mv.legal(&position).is_some())
-        {
-            if steps.len() == MAX_STEPS {
-                return Err(Code::TooLarge.into());
-            }
-            steps.push(step(&board, entry.ply, row));
-        }
+        steps.extend(entry.rows.iter().map(|row| step(&board, entry.ply, row)));
     }
     steps.sort_by_key(|step| step.ply);
     Ok(steps)
@@ -216,7 +277,7 @@ fn step(board: &Board, ply: u16, row: &Row) -> AddedStep {
         sfen: board.sfen(),
         ply: ply_of(ply, turn),
         usi: row.mv.usi(),
-        value: Some(turned(row.value.into(), turn)),
+        value: row.scored.then(|| turned(row.value.into(), turn)),
         depth: row.depth,
     }
 }

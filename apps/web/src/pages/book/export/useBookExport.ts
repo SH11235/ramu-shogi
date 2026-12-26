@@ -1,7 +1,6 @@
 import { t } from "@shogi/i18n";
 import { useBlocker } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
-import { losesAdditions } from "../added/entries";
 import type { BookViewer } from "../viewer/context";
 import { type ExportPhase, exportStoreOf, sameMoves } from "./exportStore";
 import { failureView } from "./failure";
@@ -48,7 +47,7 @@ export function useBookExport({
     const phase = outdated ? IDLE : latest;
 
     const running = phase.kind === "running";
-    const busy = losesExport(phase) || losesAdditions(state.additions);
+    const busy = losesExport(phase) || state.additions.unkept;
 
     const showPanel = () => actions.setPanel("export");
 

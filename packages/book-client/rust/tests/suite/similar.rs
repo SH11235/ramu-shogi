@@ -118,7 +118,7 @@ fn a_pawn_exchange_counts_its_squares_and_hands() {
             .best
             .as_ref()
             .map(|best| (best.value, best.playable)),
-        Some((10, false))
+        Some((Some(10), false))
     );
 }
 
@@ -138,7 +138,10 @@ fn added_positions_are_mixed_in_by_distance() {
         [sfen(near), sfen(added), sfen(far)].each_ref()
     );
     let best = found[1].best.as_ref().unwrap();
-    assert_eq!((&*best.usi, best.value, best.playable), ("6g6f", 5, true));
+    assert_eq!(
+        (&*best.usi, best.value, best.playable),
+        ("6g6f", Some(5), true)
+    );
 }
 
 #[test]
@@ -201,6 +204,23 @@ fn a_drop_by_the_other_side_cannot_be_played() {
         let found = search(&reader, &query, 1, 8);
         assert_eq!(found[0].sfen, recorded);
         let best = found[0].best.as_ref().unwrap();
-        assert_eq!((best.value, best.playable), (20, playable));
+        assert_eq!((best.value, best.playable), (Some(20), playable));
     }
+}
+
+#[test]
+fn a_position_without_values_still_has_a_first_move() {
+    let entries = [
+        entry("7g7f", &[("3c3d", 0)]),
+        entry("2g2f", &[("8c8d", NONE), ("3c3d", NONE)]),
+        entry("5g5f", &[("8c8d", NONE), ("3c3d", 70)]),
+    ];
+    let reader = open(unscored(&entries));
+    let found = search(&reader, &at("7g7f"), 2, 100);
+    let mut best: Vec<_> = found
+        .iter()
+        .map(|position| position.best.as_ref().map(|best| (&*best.usi, best.value)))
+        .collect();
+    best.sort();
+    assert_eq!(best, [Some(("3c3d", Some(-70))), Some(("8c8d", None))]);
 }

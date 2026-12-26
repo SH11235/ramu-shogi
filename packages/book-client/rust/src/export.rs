@@ -50,6 +50,8 @@ pub struct Exported {
     pub moves: u64,
     pub changed_values: u64,
     pub changed_moves: u64,
+    /// 値が書かれていないので、0 として計算した手の数。
+    pub unscored: u64,
 }
 
 /// 画面に出す段。
@@ -168,6 +170,7 @@ impl<S: ReadAt> Reader<S> {
             rows: moves,
             changed_values,
             changed_moves,
+            unscored,
             ..
         } = summary;
         Ok(Some(Exported {
@@ -176,6 +179,7 @@ impl<S: ReadAt> Reader<S> {
             moves,
             changed_values,
             changed_moves,
+            unscored,
         }))
     }
 }

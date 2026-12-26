@@ -1,8 +1,8 @@
 import type { AddedGroup } from "@shogi/book-client";
 import { describe, expect, it } from "vitest";
-import { HIRATE } from "../book-test-support";
+import { HIRATE, testGroup } from "../book-test-support";
 import { walkLine } from "../positions";
-import { addedEntries, losesAdditions, needsBackup, usedMoves } from "./entries";
+import { addedEntries, needsBackup, usedMoves } from "./entries";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -14,15 +14,14 @@ function group(
     usis: string,
     addedAt = 0,
 ): AddedGroup {
-    return {
+    return testGroup({
         id,
         addedAt,
         steps: usis
             .split(" ")
             .map((usi, i) => ({ sfen: `${id} ${i}`, ply: ply + i, usi, value: 1, depth: 1 })),
         line: path === null ? null : { start: "S", startPly: 0, moves: path.split(" ") },
-        connected: true,
-    };
+    });
 }
 
 const shown = (groups: AddedGroup[]) =>
@@ -85,10 +84,7 @@ describe("同じ手や続きの手を足したとき", () => {
         value,
         depth: 1,
     });
-    const file = (id: string, ...steps: AddedGroup["steps"]): AddedGroup => ({
-        ...group(id, null, 0, "x"),
-        steps,
-    });
+    const file = (id: string, ...steps: AddedGroup["steps"]) => testGroup({ id, steps });
 
     it("読み込み直した手は、使われる後の方だけを並べ、見出しの数もそろえる", () => {
         const groups = [
@@ -112,26 +108,11 @@ describe("同じ手や続きの手を足したとき", () => {
 });
 
 describe("needsBackup", () => {
-    const groups = [group("A", "a", 1, "p", 10 * DAY), group("B", "a", 1, "q", 12 * DAY)];
-
     it.each([
-        ["最後に足してから 3 日まで", null, 15 * DAY, false],
-        ["3 日を過ぎた", null, 15 * DAY + 1, true],
-        ["保存した後に足した手が残っている", 11 * DAY, 20 * DAY, true],
-        ["全部保存してある", 13 * DAY, 20 * DAY, false],
-    ])("%s", (_, savedToFileAt, now, expected) => {
-        expect(needsBackup({ groups, savedToFileAt }, now)).toBe(expected);
+        ["足してから 3 日まで", 12 * DAY, 15 * DAY, false],
+        ["3 日を過ぎた", 12 * DAY, 15 * DAY + 1, true],
+        ["全部保存してある", null, 99 * DAY, false],
+    ])("%s", (_, unfiledSince, now, expected) => {
+        expect(needsBackup({ unfiledSince }, now)).toBe(expected);
     });
-
-    it("足した手が無ければ、声をかけない", () => {
-        expect(needsBackup({ groups: [], savedToFileAt: null }, 99 * DAY)).toBe(false);
-    });
-});
-
-it("ブラウザに残せず、ファイルにも保存していない手があるときだけ、閉じると失われる", () => {
-    const groups = [group("A", "a", 1, "p", 5)];
-    expect(losesAdditions({ groups, saved: false, savedToFileAt: null })).toBe(true);
-    expect(losesAdditions({ groups, saved: false, savedToFileAt: 5 })).toBe(false);
-    expect(losesAdditions({ groups, saved: true, savedToFileAt: null })).toBe(false);
-    expect(losesAdditions({ groups: [], saved: false, savedToFileAt: null })).toBe(false);
 });

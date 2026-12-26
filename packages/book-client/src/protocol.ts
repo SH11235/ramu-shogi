@@ -1,5 +1,6 @@
 import type { BookFailure } from "./errors";
 import type {
+    AddedStatus,
     AddedStep,
     AheadMove,
     AheadRequest,
@@ -32,7 +33,7 @@ export interface PreviewResult {
     changedPositions: number | null;
     values: string;
     /** 渡した手の順。 */
-    connected: boolean[];
+    steps: AddedStatus[];
 }
 
 export type ExportCost = Pick<ExportEstimate, "method" | "positions" | "memoryBytes"> & {
@@ -55,8 +56,8 @@ export interface Operations {
     /** 中身が同じ別のファイル (端末に写したもの) へ、読む先を替える。 */
     replaceFile: Operation<{ file: File }, null>;
     loadIndex: Operation<{ index: Uint8Array }, null>;
-    /** 足した手の全部を置き換える。重ねてあった値は外れる。 */
-    added: Operation<{ steps: AddedStep[] }, null>;
+    /** 足した手の全部を置き換える。重ねてあった値は外れる。`used` は、渡した手の順。 */
+    added: Operation<{ steps: AddedStep[] }, { used: boolean[] }>;
     values: Operation<{ values: string }, null>;
 
     info: Operation<null, BookInfo>;
@@ -77,7 +78,7 @@ export interface Operations {
         null,
         BookProgress & { built: { info: BookInfo; index: Uint8Array | null } | null }
     >;
-    propagated: Operation<null, { propagated: boolean }>;
+    propagated: Operation<null, { propagated: boolean; unscored: boolean }>;
 
     cut: Operation<{ request: CutRequest; name: string }, CutResult>;
     estimate: Operation<null, ExportCost>;

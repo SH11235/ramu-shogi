@@ -181,7 +181,7 @@ pub enum Difference {
 #[derive(Clone, PartialEq, Eq, Debug, Serialize)]
 pub struct BestMove {
     pub usi: String,
-    pub value: i64,
+    pub value: Option<i64>,
     pub playable: bool,
 }
 
@@ -320,10 +320,4 @@ pub fn unified(key: &Key) -> Result<(Key, bool)> {
     let turned = key.flipped()?;
     let flipped = turned < *key;
     Ok((if flipped { turned } else { *key }, flipped))
-}
-
-/// 局面と手の組。反転した局面の同じ手は、同じ組になる。
-pub fn unified_move(key: &Key, mv: BookMove) -> Result<(Key, BookMove)> {
-    let (key, flipped) = unified(key)?;
-    Ok((key, if flipped { mv.flipped() } else { mv }))
 }

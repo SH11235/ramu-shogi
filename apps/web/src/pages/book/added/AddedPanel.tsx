@@ -12,7 +12,7 @@ import { useBookViewer } from "../viewer/context";
 import { Panel } from "../viewer/Panel";
 import { AddedMenu } from "./AddedMenu";
 import { AddedRow, entryHeight } from "./AddedRow";
-import { addedEntries, losesAdditions, needsBackup, usedMoves } from "./entries";
+import { addedEntries, needsBackup, usedMoves } from "./entries";
 import { type Removed, useAdditionEdits } from "./useAdditionEdits";
 import { useSaveAdded } from "./useSaveAdded";
 
@@ -162,12 +162,12 @@ export function AddedPanel({ analysis }: { analysis: AnalysisSwitch }) {
                         </div>
                     )}
                     {!writable && <Note>{t("bookPage.analyze.readOnly")}</Note>}
-                    {losesAdditions(additions) ? (
+                    {additions.unkept ? (
                         <Note alert>
                             <span className="text-destructive">
                                 {t("bookPage.added.notStored")}
                             </span>
-                            {saveButton}
+                            {moves > 0 && saveButton}
                         </Note>
                     ) : (
                         needsBackup(additions, openedAt) && <Note>{saveButton}</Note>

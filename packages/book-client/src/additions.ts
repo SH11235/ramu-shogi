@@ -2,7 +2,7 @@ import { createBookError, rethrow } from "./errors";
 import type { RequestOptions } from "./host";
 import type { Input, Kind, Output } from "./protocol";
 import type { AdditionsRow } from "./storage";
-import type { AddedGroup, AddedStep, Additions, AdditionsState } from "./types";
+import type { AddedGroup, AddedStep, Additions, AdditionsState, BookLine } from "./types";
 
 /** 伝え直しで解き直す局面数の上限。 */
 const PREVIEW_LIMIT = 4000;
@@ -42,7 +42,8 @@ export const NO_ADDITIONS: AdditionsState = {
     values: "same",
     changedPositions: null,
     saved: true,
-    savedToFileAt: null,
+    unfiledSince: null,
+    unkept: false,
 };
 
 export const createId = () =>
@@ -54,7 +55,27 @@ const stepsOf = (groups: AddedGroup[]) => groups.flatMap(({ steps }) => steps);
 
 /** 同じ局面の同じ手を足し直したものは 1 手と数える。 */
 export const countMoves = (groups: AddedGroup[]) =>
-    new Set(stepsOf(groups).map(({ sfen, usi }) => `${sfen} ${usi}`)).size;
+    groups.flatMap(({ used }) => used).filter(Boolean).length;
+
+const idsOf = (groups: AddedGroup[]) => new Set(groups.map(({ id }) => id));
+
+/** 全部のまとまりの手の順に並んだものを、まとまりごとに分ける。 */
+function divide<T>(groups: AddedGroup[], all: T[]): T[][] {
+    let next = 0;
+    return groups.map(({ steps }) => {
+        const first = next;
+        next += steps.length;
+        return all.slice(first, next);
+    });
+}
+
+/** 使われている手に、利用者のファイルに入っていないものがあるか。 */
+const isUnfiled = ({ used, inFile }: AddedGroup) => used.some((isUsed, i) => isUsed && !inFile[i]);
+
+const withFiled = (group: AddedGroup): AddedGroup => ({
+    ...group,
+    filed: group.inFile.includes(true) && !isUnfiled(group),
+});
 
 /** 書き出しに入れたまとまりの印。取り消して戻したまとまりも、入れたかどうかを正しく見分けられる。 */
 export const stampOf = (groups: AddedGroup[]) => groups.map(({ id }) => id).join(" ");
@@ -68,22 +89,29 @@ export function createAdditions(parts: AdditionsParts) {
     let saved = true;
     /** 保存してある分を読めたか。読めないまま保存すると、前に足した手を消してしまう。 */
     let loaded = false;
-    let savedToFileAt: number | null = null;
-    /** 渡したファイルの中身を作った時刻。 */
-    const madeAt = new WeakMap<File, number>();
-    let clock = 0;
+    /** 端末の記録にあるまとまり。 */
+    let stored = new Set<string>();
+    /** 渡したファイルに入れた手。まとまりごとに、`steps` と同じ並び。 */
+    const written = new WeakMap<File, Map<string, boolean[]>>();
+    let lastOrder = 0;
     let queue: Promise<unknown> = Promise.resolve();
     let previewing: AbortController | undefined;
     let settled: Promise<void> = Promise.resolve();
 
     function publish() {
+        const unfiled = groups.filter(isUnfiled);
+        const present = idsOf(groups);
         parts.publish({
             groups,
             moves: countMoves(groups),
             values,
             changedPositions,
             saved,
-            savedToFileAt,
+            unfiledSince:
+                unfiled.length > 0 ? Math.min(...unfiled.map(({ addedAt }) => addedAt)) : null,
+            unkept:
+                unfiled.some(({ id }) => !stored.has(id)) ||
+                [...stored].some((id) => !present.has(id)),
         });
     }
 
@@ -102,22 +130,29 @@ export function createAdditions(parts: AdditionsParts) {
     }
 
     /** 端末に保存し、できたかを返す。 */
-    const save = async (next: AddedGroup[]) =>
-        loaded &&
-        (await parts.save({ groups: next, savedToFileAt }).then(
-            () => true,
-            () => false,
-        ));
+    async function save(next: AddedGroup[]) {
+        if (!loaded) return false;
+        try {
+            await parts.save({ groups: next });
+        } catch {
+            return false;
+        }
+        stored = idsOf(next);
+        return true;
+    }
+
+    /** 表の Worker に重ね、使われる手の印を付ける。重ねられない手があれば断られ、重ねてあるものは変わらない。 */
+    async function place(next: AddedGroup[]) {
+        const { used } = await ask("front", "added", { steps: stepsOf(next) });
+        const divided = divide(next, used);
+        return next.map((group, i) => withFiled({ ...group, used: divided[i] ?? [] }));
+    }
 
     async function preview(signal: AbortSignal) {
         try {
             const result = await ask("back", "preview", { limit: PREVIEW_LIMIT }, { signal });
-            let first = 0;
-            groups = groups.map((group) => {
-                const connected = result.connected[first] ?? null;
-                first += group.steps.length;
-                return { ...group, connected };
-            });
+            const statuses = divide(groups, result.steps);
+            groups = groups.map((group, i) => ({ ...group, status: statuses[i] ?? null }));
             values = result.status;
             changedPositions = result.status === "ready" ? result.changedPositions : null;
             if (result.status === "ready") {
@@ -134,7 +169,7 @@ export function createAdditions(parts: AdditionsParts) {
     /** 手を替えた後の状態にして、値の伝え直しを始める。 */
     function replace(next: AddedGroup[]) {
         previewing?.abort();
-        groups = next.map((group) => ({ ...group, connected: null }));
+        groups = next.map((group) => ({ ...group, status: null }));
         overlay = { steps: stepsOf(groups), values: "" };
         values = groups.length > 0 ? "pending" : "same";
         changedPositions = null;
@@ -146,25 +181,39 @@ export function createAdditions(parts: AdditionsParts) {
 
     /** `mustSave` なら、端末に保存できないときは替えずに断る。 */
     async function commit(next: AddedGroup[], mustSave = false) {
-        const moves = countMoves(next);
-        if (moves > MAX_MOVES && moves > countMoves(groups)) throw createBookError("tooLarge");
-        // 重ねられない手があれば、ここで断られ、重ねてあるものは変わらない。
-        await ask("front", "added", { steps: stepsOf(next) });
-        const kept = await save(next);
-        if (!kept && mustSave) {
+        const placed = await place(next);
+        const moves = countMoves(placed);
+        const isTooLarge = moves > MAX_MOVES && moves > countMoves(groups);
+        const isSaved = !isTooLarge && (await save(placed));
+        if (isTooLarge || (!isSaved && mustSave)) {
             // 表の Worker に重ねた分を外す。
             replace(groups);
-            throw createBookError("notSaved");
+            throw createBookError(isTooLarge ? "tooLarge" : "notSaved");
         }
-        saved = kept;
-        replace(next);
+        saved = isSaved;
+        replace(placed);
     }
 
-    /** 今の時刻。足したことと保存したことの前後が分かるように、同じ時刻を 2 度使わない。 */
-    function nextTime() {
-        const latest = Math.max(clock, savedToFileAt ?? 0, ...groups.map(({ addedAt }) => addedAt));
-        clock = Math.max(Date.now(), latest + 1);
-        return clock;
+    function nextOrder() {
+        lastOrder += 1;
+        return lastOrder;
+    }
+
+    /** 新しいまとまりを最後に重ねる。 */
+    async function append(steps: AddedStep[], line: BookLine | null) {
+        const group: AddedGroup = {
+            id: createId(),
+            addedAt: Date.now(),
+            order: nextOrder(),
+            steps,
+            line,
+            used: steps.map(() => true),
+            inFile: steps.map(() => false),
+            filed: false,
+            status: null,
+        };
+        await commit([...groups, group]);
+        return groups.find(({ id }) => id === group.id) ?? group;
     }
 
     async function check(steps: AddedStep[]): Promise<AddedStep[]> {
@@ -189,18 +238,7 @@ export function createAdditions(parts: AdditionsParts) {
     }
 
     const api: Additions = {
-        add: (steps, line) =>
-            change(async () => {
-                const group: AddedGroup = {
-                    id: createId(),
-                    addedAt: nextTime(),
-                    steps: await check(steps),
-                    line,
-                    connected: null,
-                };
-                await commit([...groups, group]);
-                return groups.find(({ id }) => id === group.id) ?? group;
-            }),
+        add: (steps, line) => change(async () => append(await check(steps), line)),
         remove: (id) =>
             change(async () => {
                 const removed = groups.find((group) => group.id === id);
@@ -210,10 +248,10 @@ export function createAdditions(parts: AdditionsParts) {
             }),
         restore: (restored) =>
             change(async () => {
-                const present = new Set(groups.map(({ id }) => id));
+                const present = idsOf(groups);
                 const missing = restored.filter(({ id }) => !present.has(id));
                 if (missing.length === 0) return;
-                await commit([...groups, ...missing].sort((a, b) => a.addedAt - b.addedAt));
+                await commit([...groups, ...missing].sort((a, b) => a.order - b.order));
             }),
         clear: () =>
             change(async () => {
@@ -224,22 +262,29 @@ export function createAdditions(parts: AdditionsParts) {
         toFile: () =>
             exclusive(async () => {
                 await settled;
-                const steps = await Promise.all(
-                    overlay.steps.map(async (step) => {
-                        if (step.value !== null) return step;
-                        const { moves } = await ask("front", "position", { sfen: step.sfen });
-                        const value = moves.find(({ usi }) => usi === step.usi)?.value ?? 0;
-                        return { ...step, value };
-                    }),
+                const steps = groups.flatMap(({ steps, used, status }) =>
+                    steps
+                        .map((step, i) => ({
+                            ...step,
+                            value: step.value ?? status?.[i]?.value ?? null,
+                        }))
+                        .filter((_, i) => used[i]),
                 );
                 const bytes = await ask("front", "writeAdded", { steps });
                 const file = new File([bytes], parts.fileName);
-                madeAt.set(file, nextTime());
+                written.set(file, new Map(groups.map(({ id, used }) => [id, used])));
                 return file;
             }),
         keptFile: (file) =>
             exclusive(async () => {
-                savedToFileAt = Math.max(savedToFileAt ?? 0, madeAt.get(file) ?? 0);
+                const inside = written.get(file);
+                if (!inside) return;
+                groups = groups.map((group) => {
+                    const inFile = group.inFile.map(
+                        (isIn, i) => isIn || inside.get(group.id)?.[i] === true,
+                    );
+                    return withFiled({ ...group, inFile });
+                });
                 if (parts.isWritable()) saved = await save(groups);
                 publish();
             }),
@@ -249,27 +294,18 @@ export function createAdditions(parts: AdditionsParts) {
                 const bytes = new Uint8Array(await file.arrayBuffer().catch(rethrow));
                 const steps = await ask("front", "readAdded", { bytes });
                 if (steps.length === 0) return 0;
-                const group: AddedGroup = {
-                    id: createId(),
-                    addedAt: nextTime(),
-                    steps: steps.sort((a, b) => a.ply - b.ply),
-                    line: null,
-                    connected: null,
-                };
-                await commit([...groups, group]);
-                return countMoves([group]);
+                return countMoves([await append(steps, null)]);
             }),
         inherit: (fromBookId, after) =>
             change(async () => {
-                const skipped = new Set([
-                    ...(after?.split(" ") ?? []),
-                    ...groups.map(({ id }) => id),
-                ]);
+                const skipped = new Set([...(after?.split(" ") ?? []), ...idsOf(groups)]);
                 const source = await parts.groupsOf(fromBookId);
-                const inherited = source.filter(({ id }) => !skipped.has(id));
+                const inherited = source
+                    .filter(({ id }) => !skipped.has(id))
+                    .map((group) => ({ ...group, order: nextOrder() }));
                 if (inherited.length === 0) return 0;
                 await commit([...groups, ...inherited], true);
-                return countMoves(inherited);
+                return countMoves(groups.slice(-inherited.length));
             }),
     };
 
@@ -281,11 +317,13 @@ export function createAdditions(parts: AdditionsParts) {
         reload: () =>
             exclusive(async () => {
                 try {
-                    const row = await parts.load();
+                    const kept = (await parts.load())?.groups ?? [];
                     loaded = true;
                     saved = true;
-                    savedToFileAt = row?.savedToFileAt ?? null;
-                    replace(row?.groups ?? []);
+                    stored = idsOf(kept);
+                    lastOrder = Math.max(lastOrder, ...kept.map(({ order }) => order));
+                    // 定跡の中身が替わると、同じ手とみなすものも替わる。
+                    replace(await place(kept).catch(() => kept));
                 } catch {
                     loaded = false;
                     saved = false;

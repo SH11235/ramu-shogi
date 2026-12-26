@@ -8,9 +8,6 @@ use serde_json::json;
 
 use crate::common::*;
 
-/// 玉の三角移動で、平手の初期局面の手番だけが替わる手順。
-const LOSE_A_TEMPO: &str = "5i5h 8b7b 5h4h 7b8b 4h5i";
-
 #[test]
 fn values_are_positive_when_sente_is_better() {
     for format in [DB, YBB] {
@@ -89,6 +86,50 @@ fn only_playable_moves_are_listed_once() {
     assert!(empty.known && empty.moves.is_empty());
     let unknown = reader.position(&sfen("2g2f")).unwrap();
     assert!(!unknown.known && unknown.moves.is_empty());
+}
+
+#[test]
+fn moves_without_a_value_come_last() {
+    let entries = [
+        entry(
+            "",
+            &[("5g5f", NONE), ("7g7f", -30), ("1g1f", NONE), ("2g2f", -20)],
+        ),
+        entry("2g2f", &[("8c8d", NONE), ("3c3d", 40)]),
+        entry("2g2f 3c3d", &[("6g6f", NONE), ("7g7f", NONE)]),
+    ];
+    let reader = open(unscored(&entries));
+    let moves = reader.position(&sfen("")).unwrap().moves;
+    let moves: Vec<_> = moves
+        .iter()
+        .map(|mv| (&*mv.usi, mv.value, mv.loss))
+        .collect();
+    let expected = [
+        ("2g2f", Some(-20), Some(0)),
+        ("7g7f", Some(-30), Some(10)),
+        ("5g5f", None, None),
+        ("1g1f", None, None),
+    ];
+    assert_eq!(moves, expected);
+    // 全部の手に値が無ければ、ファイルの順。
+    let unscored = [("6g6f", None), ("7g7f", None)];
+    assert_eq!(values(&reader, "2g2f 3c3d"), pairs(&unscored));
+    let ahead = reader.line(&line(""), 60).unwrap().positions;
+    let ahead: Vec<_> = ahead
+        .into_iter()
+        .filter_map(|position| position.mv)
+        .collect();
+    assert_eq!(ahead, ["2g2f", "3c3d", "6g6f"]);
+}
+
+#[test]
+fn a_sample_tells_whether_a_move_out_of_the_book_has_no_value() {
+    // 定跡の中へ進む手の値は、行き先から決まる。
+    let after = entry("7g7f", &[("3c3d", 0)]);
+    let inside = [entry("", &[("7g7f", NONE), ("2g2f", 0)]), after.clone()];
+    let outside = [entry("", &[("7g7f", 0), ("2g2f", NONE)]), after];
+    assert_eq!(open(unscored(&inside)).has_unscored(), Ok(false));
+    assert_eq!(open(unscored(&outside)).has_unscored(), Ok(true));
 }
 
 #[test]
@@ -201,6 +242,26 @@ fn parents_list_every_way_into_the_position() {
         .position;
     assert_eq!(position.moves.len(), 2);
     assert!(position.moves.iter().all(|mv| mv.origin == Origin::Book));
+}
+
+#[test]
+fn a_parent_is_listed_once_when_both_sides_have_the_move() {
+    for format in [DB, YBB] {
+        let mut reader = open(both_ways(format));
+        let both = [
+            step("", "1g1f", Some(0)),
+            step(LOSE_A_TEMPO, "9c9d", Some(0)),
+        ];
+        reader.set_added(&both).unwrap();
+        for (line, usi) in [("", "1g1f"), (LOSE_A_TEMPO, "9c9d")] {
+            let parents = reader.parents(&sfen(&format!("{line} {usi}"))).unwrap();
+            let found: Vec<_> = parents
+                .iter()
+                .map(|parent| (&*parent.position.sfen, &*parent.mv))
+                .collect();
+            assert_eq!(found, [(&*sfen(line), usi)]);
+        }
+    }
 }
 
 #[test]

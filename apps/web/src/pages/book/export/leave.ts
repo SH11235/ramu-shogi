@@ -1,7 +1,6 @@
 import type { OpenBook } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
 import { confirmDialog } from "../../../components/AppDialogs";
-import { losesAdditions } from "../added/entries";
 import { type ExportPhase, openedStoreOf } from "./exportStore";
 
 /** できた定跡が、どこかに残っていると分かっていない。 */
@@ -18,7 +17,7 @@ export const losesExport = (phase: ExportPhase) =>
 function losses(book: OpenBook): { title: string; description: string } | null {
     const phase = openedStoreOf(book)?.get();
     const exporting = phase !== undefined && losesExport(phase);
-    if (losesAdditions(book.getState().additions)) {
+    if (book.getState().additions.unkept) {
         return {
             title: t("bookPage.added.notStored"),
             description: t(

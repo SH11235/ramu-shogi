@@ -156,9 +156,10 @@ impl Book {
         finish(self.0.load_index(bytes))
     }
 
-    /// 足した手の全部を置き換える。重ねてあった値は外れる。`steps` は足した順の `AddedStep[]`
-    pub fn set_added(&mut self, steps: &str) -> Result<(), JsValue> {
-        finish(parse::<Vec<_>>(steps).and_then(|steps| self.0.set_added(&steps)))
+    /// 足した手の全部を置き換える。重ねてあった値は外れる。`steps` は足した順の `AddedStep[]`。使われるかの
+    /// `boolean[]` を同じ順で返す。
+    pub fn set_added(&mut self, steps: &str) -> Result<String, JsValue> {
+        json(parse::<Vec<_>>(steps).and_then(|steps| self.0.set_added(&steps)))
     }
 
     /// `preview` が返した値を重ねる。空の文字列なら外す。
@@ -196,20 +197,24 @@ impl Book {
         json(self.0.with_board(board))
     }
 
-    /// 抜き取りで、評価値が伝播済みに見えるか。`{ propagated }`
+    /// 抜き取りで、評価値が伝播済みに見えるかと、値の無い手があるか。`{ propagated, unscored }`
     pub fn propagated(&self) -> Result<String, JsValue> {
         #[derive(Serialize)]
-        struct Propagated {
+        struct Sampled {
             propagated: bool,
+            unscored: bool,
         }
-        json(
-            self.0
-                .propagated()
-                .map(|propagated| Propagated { propagated }),
-        )
+        let sampled = self.0.propagated().and_then(|propagated| {
+            let unscored = self.0.has_unscored()?;
+            Ok(Sampled {
+                propagated,
+                unscored,
+            })
+        });
+        json(sampled)
     }
 
-    /// `{ status, changedPositions, values, connected }`。`connected` は `set_added` の順。
+    /// `{ status, changedPositions, values, steps }`。`steps` は `set_added` の順の `{ connected, value }`
     pub fn preview(&self, limit: u32) -> Result<String, JsValue> {
         json(self.0.preview(limit))
     }
@@ -300,14 +305,14 @@ pub fn sort_db(bytes: &[u8]) -> Result<Vec<u8>, JsValue> {
     finish(write::sort_db(bytes).map_err(Failure::from))
 }
 
-/// 足した手だけの `.db`。`steps` は `AddedStep[]`
+/// `book` に足した手だけの `.db`。`steps` は `AddedStep[]`
 #[wasm_bindgen]
-pub fn write_added(steps: &str) -> Result<Vec<u8>, JsValue> {
-    finish(parse::<Vec<_>>(steps).and_then(|steps| added::write_added(&steps)))
+pub fn write_added(book: &Book, steps: &str) -> Result<Vec<u8>, JsValue> {
+    finish(parse::<Vec<_>>(steps).and_then(|steps| added::write_added(&book.0.file, &steps)))
 }
 
-/// 足した手だけの `.db` の中身。手数の順の `AddedStep[]`
+/// 足した手だけの `.db` の中身。`book` に足すための、手数の順の `AddedStep[]`
 #[wasm_bindgen]
-pub fn read_added(bytes: &[u8]) -> Result<String, JsValue> {
-    json(added::read_added(bytes))
+pub fn read_added(book: &Book, bytes: &[u8]) -> Result<String, JsValue> {
+    json(added::read_added(&book.0.file, bytes))
 }

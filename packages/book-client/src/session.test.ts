@@ -25,7 +25,7 @@ function createStub(calls: string[], overrides: Partial<WasmBook> = {}): BookWas
             index_step: () => log("index", { done: ++indexed, total: 3 }),
             save_index: () => new Uint8Array([1]),
             load_index: () => undefined,
-            set_added: (steps) => void calls.push(`added ${steps}`),
+            set_added: (steps) => log(`added ${steps}`, []),
             set_values: (values) => void calls.push(`values ${values}`),
             opening: () => {
                 const target = new Uint8Array(4);
@@ -37,8 +37,8 @@ function createStub(calls: string[], overrides: Partial<WasmBook> = {}): BookWas
             ahead: (_, usi) => log(`ahead ${usi}`, { usi }),
             parents: () => log("parents", []),
             with_board: () => log("withBoard", []),
-            propagated: () => log("propagated", { propagated: true }),
-            preview: () => log("preview", { status: "skipped", values: [1], connected: [] }),
+            propagated: () => log("propagated", { propagated: true, unscored: false }),
+            preview: () => log("preview", { status: "skipped", values: [1], steps: [] }),
             ...overrides,
         };
     }
@@ -269,8 +269,35 @@ describe("Worker の中の読み書き", () => {
         await expect(result).resolves.toMatchObject({ method: "full" });
         expect(methods).toEqual(["partial", "full"]);
         expect(calls).toEqual(["added []", "values ", "reserve 64", "reserve 128"]);
-        await expect(run(2 ** 33).result).rejects.toMatchObject({ code: "tooLarge" });
+        await expect(run(2 ** 33).result).rejects.toMatchObject({
+            code: "tooLarge",
+            needed: { method: "full", memoryBytes: 2 ** 33, storageBytes: 100 },
+        });
     });
+
+    it.each(["reserve", "export_book"] as const)(
+        "全体を解くためのメモリが足りなければ、全体を解くのに要る量を伝える (%s)",
+        async (failing) => {
+            const fail = () => {
+                throw JSON.stringify({ code: "tooLittleMemory", message: "x" });
+            };
+            const { host } = start({}, createDevice(), {
+                estimate_export: (_book, full) =>
+                    JSON.stringify({
+                        method: full ? "full" : "partial",
+                        positions: 1,
+                        memoryBytes: full ? 128 : 64,
+                        bytes: 100,
+                    }),
+                reserve: (bytes) => failing === "reserve" && bytes === 128 && fail(),
+                export_book: (_book, method) => (method === "partial" ? "null" : fail()),
+            });
+            await expect(host.request("export", { steps: [], path: "out" })).rejects.toMatchObject({
+                code: "tooLittleMemory",
+                needed: { method: "full", memoryBytes: 128, storageBytes: 100 },
+            });
+        },
+    );
 
     it("メモリを確保してから、端末の中のファイルへ書き出す", async () => {
         const { host, calls, device } = start();

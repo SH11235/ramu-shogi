@@ -186,10 +186,39 @@ describe("開く", () => {
             positions: 4,
             indexing: null,
             propagated: true,
+            unscored: false,
             writable: true,
             failure: null,
         });
         expect(book.getState()).toBe(book.getState());
+    });
+
+    it("値の書かれていない手を 0 と見せず、書き出しで 0 としたことを知らせる", async () => {
+        const text = `#YANEURAOU-DB2016 1.00\nsfen ${START} 1\n7g7f none\n2g2f none -20 8 1\n`;
+        const book = await createBrowser()
+            .tab()
+            .open({ kind: "file", file: new File([text], "test.db") });
+        const { moves } = await book.position(START);
+        expect(moves.map(({ usi, value, loss }) => [usi, value, loss])).toEqual([
+            ["2g2f", -20, 0],
+            ["7g7f", null, null],
+        ]);
+        expect(book.getState().unscored).toBeNull();
+        await surveyed(book);
+        expect(book.getState().unscored).toBe(true);
+        await expect(book.startExport().result).resolves.toMatchObject({ unscored: 1 });
+    });
+
+    it("評価値の途中で切れた .db は、開くときも足した手として読むときも、切れていると断る", async () => {
+        const client = createBrowser().tab();
+        const text = await bookFile().text();
+        const sign = "none -";
+        const cut = text.slice(0, text.lastIndexOf(sign) + sign.length);
+        const file = new File([cut], "test.db");
+        const refused = { code: "truncated" };
+        await expect(client.open({ kind: "file", file })).rejects.toMatchObject(refused);
+        const book = await client.open({ kind: "file", file: bookFile() });
+        await expect(book.additions.importFile(file)).rejects.toMatchObject(refused);
     });
 
     it("手順・先・1 手前・似た局面・同じ盤を引く", async () => {
@@ -363,7 +392,7 @@ describe("足した手", () => {
             moves: 1,
             values: "ready",
             saved: true,
-            groups: [{ id: group.id, connected: true }],
+            groups: [{ id: group.id, used: [true], status: [{ connected: true, value: 42 }] }],
         });
         await expect(lookUp(book, START, "7g7f")).resolves.toBe(42);
         const removed = await book.additions.remove(group.id);
@@ -500,9 +529,14 @@ describe("足した手", () => {
         await book.additions.add([middle, step(P76_34_26_84, 4, "2f2e", 55)], null);
         const file = await book.additions.toFile();
         expect(file.name).toBe("test-added.db");
-        expect(book.getState().additions.savedToFileAt).toBeNull();
+        const [added] = book.getState().additions.groups;
+        expect(added?.filed).toBe(false);
+        expect(book.getState().additions.unfiledSince).toBe(added?.addedAt);
         await book.additions.keptFile(file);
-        expect(book.getState().additions.savedToFileAt).not.toBeNull();
+        expect(book.getState().additions).toMatchObject({
+            unfiledSince: null,
+            groups: [{ filed: true }],
+        });
         const other = await client.open({ kind: "file", file: bookFile({ comment: "# x\n" }) });
         await expect(other.additions.importFile(file)).resolves.toBe(2);
         const [group] = other.getState().additions.groups;
@@ -524,10 +558,146 @@ describe("足した手", () => {
         const later = await book.additions.add([step(P26, 1, "3c3d", 10)], null);
         const file = await saving;
         await book.additions.keptFile(file);
-        const { savedToFileAt } = book.getState().additions;
-        expect(later.addedAt).toBeGreaterThan(savedToFileAt ?? Number.POSITIVE_INFINITY);
+        expect(book.getState().additions).toMatchObject({
+            unfiledSince: later.addedAt,
+            groups: [{ filed: true }, { id: later.id, filed: false }],
+        });
         const other = await client.open({ kind: "file", file: bookFile({ comment: "# x\n" }) });
         await expect(other.additions.importFile(file)).resolves.toBe(1);
+    });
+
+    const filed = (book: OpenBook) =>
+        book.getState().additions.groups.map((group) => [group.id, group.filed]);
+    async function saveToFile(book: OpenBook) {
+        await book.additions.keptFile(await book.additions.toFile());
+    }
+
+    it("ファイルに入れた手だけに印を付け、取り消して戻しても、引き継いでも、印は変わらない", async () => {
+        const { client, book } = await open();
+        const first = await book.additions.add([DEEPER], null);
+        const second = await book.additions.add([step(P26, 1, "3c3d", 10)], null);
+        await book.additions.remove(first.id);
+        await saveToFile(book);
+        await book.additions.restore([first]);
+        const marks = [
+            [first.id, false],
+            [second.id, true],
+        ];
+        expect(filed(book)).toEqual(marks);
+        expect(book.getState().additions).toMatchObject({
+            unfiledSince: first.addedAt,
+            unkept: false,
+        });
+        await book.additions.restore([await book.additions.remove(second.id)]);
+        expect(filed(book)).toEqual(marks);
+        const other = await client.open({ kind: "file", file: bookFile({ comment: "# x\n" }) });
+        await other.additions.inherit(book.id);
+        expect(filed(other)).toEqual(marks);
+        await saveToFile(book);
+        expect(book.getState().additions.unfiledSince).toBeNull();
+    });
+
+    it("後の同じ手に替えられていた手は、使われるようになったら、ファイルに入れていない手とみなす", async () => {
+        const { book } = await open();
+        const first = await book.additions.add([DEEPER], null);
+        const second = await book.additions.add([{ ...DEEPER, value: 91 }], null);
+        await saveToFile(book);
+        expect(book.getState().additions).toMatchObject({
+            moves: 1,
+            unfiledSince: null,
+            groups: [{ used: [false], filed: false }, { used: [true] }],
+        });
+        await book.additions.remove(second.id);
+        expect(book.getState().additions.unfiledSince).toBe(first.addedAt);
+        // 1 度ファイルに入れた手は、また替えられてから戻っても、入れたまま。
+        await saveToFile(book);
+        await book.additions.restore([second]);
+        await book.additions.remove(second.id);
+        expect(book.getState().additions).toMatchObject({
+            unfiledSince: null,
+            groups: [{ used: [true], filed: true }],
+        });
+    });
+
+    it("使われている手を、反転した局面の同じ手も合わせて見分ける", async () => {
+        const { client, book } = await open();
+        const middle = step(P76_34_26, 3, "8c8d", null);
+        const last = step(P76_34_26_84, 4, "2f2e", 35);
+        await book.additions.add([middle, last], null);
+        await book.additions.add([{ ...last, value: 60 }], null);
+        const turned = START.replace(" b ", " w ");
+        await book.additions.add([step(START, 0, "1g1f", 5)], null);
+        await book.additions.add([step(turned, 1, "9c9d", -6)], null);
+        expect(book.getState().additions).toMatchObject({
+            moves: 3,
+            // 途中の手だけが使われているまとまりも、残る。
+            groups: [
+                { used: [true, false] },
+                { used: [true] },
+                { used: [false] },
+                { used: [true] },
+            ],
+        });
+        await valuesReady(book);
+        expect(book.getState().additions.groups.map(({ status }) => status?.[0]?.value)).toEqual([
+            60, 60, 6, -6,
+        ]);
+        await expect(client.recent()).resolves.toMatchObject([{ addedMoves: 3 }]);
+    });
+
+    it("取り消した手を戻しても、ほかの手の重なる順は変わらない", async () => {
+        const { client, book } = await open();
+        await book.additions.add([DEEPER], null);
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        const other = await client.open({ kind: "file", file: bookFile({ comment: "# x\n" }) });
+        await other.additions.add([{ ...DEEPER, value: 91 }], null);
+        await other.additions.inherit(book.id);
+        await expect(lookUp(other, P76_34_26, "8c8d")).resolves.toBe(42);
+        const unrelated = await other.additions.add([step(P26, 1, "3c3d", 10)], null);
+        await other.additions.remove(unrelated.id);
+        await other.additions.restore([unrelated]);
+        await expect(lookUp(other, P76_34_26, "8c8d")).resolves.toBe(42);
+        // 開き直した後に足しても、最後に重なる。
+        other.close();
+        const again = await client.open({ kind: "file", file: bookFile({ comment: "# x\n" }) });
+        const latest = await again.additions.add([{ ...DEEPER, value: 70 }], null);
+        await again.additions.restore([await again.additions.remove(latest.id)]);
+        await expect(lookUp(again, P76_34_26, "8c8d")).resolves.toBe(70);
+    });
+
+    it("離れると失う変更を知らせる", async () => {
+        const { client, book } = await open();
+        const unkept = () => book.getState().additions.unkept;
+        await book.additions.add([DEEPER], null);
+        expect(unkept()).toBe(false);
+        const put = fillStorage();
+        // 端末の記録に残っているので、開き直すと戻る。
+        const removed = await book.additions.clear();
+        expect(book.getState().additions).toMatchObject({ moves: 0, saved: false });
+        expect(unkept()).toBe(true);
+        await book.additions.restore(removed);
+        expect(unkept()).toBe(false);
+        await book.additions.add([step(P26, 1, "3c3d", 10)], null);
+        expect(unkept()).toBe(true);
+        await saveToFile(book);
+        expect(unkept()).toBe(false);
+        await book.additions.clear();
+        expect(unkept()).toBe(true);
+        put.mockRestore();
+        await book.additions.restore(removed);
+        await book.additions.clear();
+        expect(unkept()).toBe(false);
+        await expect(client.recent()).resolves.toMatchObject([{ addedMoves: 0 }]);
+    });
+
+    it("端末の記録を読めないときに足した手も、離れると失う", async () => {
+        vi.spyOn(IDBObjectStore.prototype, "get").mockImplementation(() => {
+            throw new DOMException("broken", "UnknownError");
+        });
+        const { book } = await open();
+        expect(book.getState().additions).toMatchObject({ saved: false, unkept: false });
+        await book.additions.add([DEEPER], null);
+        expect(book.getState().additions).toMatchObject({ moves: 1, saved: false, unkept: true });
     });
 });
 
@@ -984,6 +1154,12 @@ describe("切り出しと書き出し", () => {
         const cut = await client.open({ kind: "file", file });
         await expect(cut.position(P26)).resolves.toMatchObject({ known: false });
         await expect(cut.position(P76_34)).resolves.toMatchObject({ known: true });
+    });
+
+    it("起点が定跡に無ければ、そこまでの手順があっても 1 局面も切り出さない", async () => {
+        const book = await createBrowser().tab().open({ kind: "file", file: bookFile() });
+        const outside = { ...CUT, line: line("7g7f", "9c9d"), ply: 2 };
+        await expect(book.cut(outside)).resolves.toMatchObject({ positions: 0 });
     });
 
     it("足した直後でも、伝え直した値で切り出す", async () => {

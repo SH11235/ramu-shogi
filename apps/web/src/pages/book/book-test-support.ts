@@ -1,5 +1,6 @@
 import { applyMoveWithState, parseStudySfen, positionToBookKey } from "@shogi/app-core";
 import type {
+    AddedGroup,
     AheadMove,
     AheadRequest,
     BookLine,
@@ -23,10 +24,26 @@ const EMPTY_STATE: BookState = {
         values: "same",
         changedPositions: null,
         saved: true,
-        savedToFileAt: null,
+        unfiledSince: null,
+        unkept: false,
     },
+    unscored: false,
     failure: null,
 };
+
+/** どの手も使われ、ファイルには保存していないまとまり。 */
+export const testGroup = (
+    part: Partial<AddedGroup> & Pick<AddedGroup, "id" | "steps">,
+): AddedGroup => ({
+    addedAt: 0,
+    order: 0,
+    line: null,
+    used: part.steps.map(() => true),
+    inFile: part.steps.map(() => false),
+    filed: false,
+    status: null,
+    ...part,
+});
 
 function parseMoves(text: string, turn: "sente" | "gote"): BookMove[] {
     const moves = text.split(" ").map((entry) => {

@@ -1,6 +1,6 @@
 import type { AddedGroup } from "@shogi/book-client";
 import { expect, it } from "vitest";
-import { HIRATE } from "../book-test-support";
+import { HIRATE, testGroup } from "../book-test-support";
 import { walkLine } from "../positions";
 import { addedRows } from "./addedRows";
 
@@ -13,13 +13,8 @@ const step = (sfen: string, ply: number, usi: string, value: number | null) => (
     value,
     depth: 20,
 });
-const group = (id: string, steps: AddedGroup["steps"], from: AddedGroup["line"]): AddedGroup => ({
-    id,
-    addedAt: 0,
-    steps,
-    line: from,
-    connected: true,
-});
+const group = (id: string, steps: AddedGroup["steps"], line: AddedGroup["line"]) =>
+    testGroup({ id, steps, line });
 
 it("一緒に足した途中の手は出さず、手数の順に並べる", () => {
     const rows = addedRows(

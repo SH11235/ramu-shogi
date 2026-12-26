@@ -1,8 +1,11 @@
-use book_wasm::added::{read_added, write_added};
+use std::ops::ControlFlow;
+
+use book_wasm::added::{Added, read_added, write_added};
+use book_wasm::export::Scope;
 use book_wasm::failure::Code;
-use book_wasm::reader::PreviewStatus;
-use book_wasm::wire::Origin;
-use rshogi_book_file::book::Format;
+use book_wasm::reader::{PreviewResult, PreviewStatus};
+use book_wasm::wire::{AddedStep, Origin};
+use rshogi_book_file::book::{BookFile, Format};
 
 use crate::common::*;
 
@@ -14,6 +17,14 @@ fn small(format: Format) -> Memory {
             entry("7g7f", &[("3c3d", -50)]),
         ],
     ))
+}
+
+fn connected(preview: &PreviewResult) -> Vec<bool> {
+    preview.steps.iter().map(|step| step.connected).collect()
+}
+
+fn step_values(preview: &PreviewResult) -> Vec<Option<i64>> {
+    preview.steps.iter().map(|step| step.value).collect()
 }
 
 #[test]
@@ -79,7 +90,8 @@ fn previewed_values_reach_the_opening() {
         let preview = reader.preview(4000).unwrap();
         assert_eq!(preview.status, PreviewStatus::Ready);
         assert_eq!(preview.changed_positions, Some(2));
-        assert_eq!(preview.connected, [true, true]);
+        assert_eq!(connected(&preview), [true, true]);
+        assert_eq!(step_values(&preview), [Some(-200), Some(-200)]);
         reader.set_values(&preview.values).unwrap();
         assert_eq!(
             values(&reader, ""),
@@ -119,7 +131,7 @@ fn preview_is_skipped_when_the_book_cannot_be_solved_in_part() {
     let skipped = reader.preview(0).unwrap();
     assert_eq!(
         serde_json::to_string(&skipped).unwrap(),
-        r#"{"status":"skipped","changedPositions":null,"values":"","connected":[true]}"#
+        r#"{"status":"skipped","changedPositions":null,"values":"","steps":[{"connected":true,"value":-200}]}"#
     );
     // 値が伝わっていない定跡。
     let entries = [entry("", &[("7g7f", 0)]), entry("7g7f", &[("3c3d", -50)])];
@@ -151,8 +163,11 @@ fn connected_follows_added_moves_from_the_book() {
         step("5i5h 8b7b 5h4h 7b8b 4h5i", "5c5d", Some(0)),
     ];
     reader.set_added(&steps).unwrap();
-    let connected = reader.preview(4000).unwrap().connected;
-    assert_eq!(connected, [true, true, true, true, false, false, true]);
+    let preview = reader.preview(4000).unwrap();
+    assert_eq!(
+        connected(&preview),
+        [true, true, true, true, false, false, true]
+    );
 }
 
 #[test]
@@ -176,11 +191,11 @@ fn values_that_do_not_fit_the_format_are_refused() {
         reader.set_added(&[step("", "1g1f", Some(value))])
     };
     for value in [-edge, edge] {
-        assert_eq!(set(YBB, value), Ok(()));
+        assert_eq!(set(YBB, value), Ok(vec![true]));
         // 丸めると、`.db` で違う値だった手が同じ値になる。
         let over = value + value.signum();
         assert_eq!(set(YBB, over), Err(Code::OutOfRange.into()));
-        assert_eq!(set(DB, over), Ok(()));
+        assert_eq!(set(DB, over), Ok(vec![true]));
     }
 }
 
@@ -191,13 +206,232 @@ fn added_moves_survive_a_file() {
         step("2g2f", "8c8d", Some(-34)),
         step("2g2f 8c8d", "2f2e", Some(-56)),
     ];
-    let file = write_added(&steps).unwrap();
-    assert_eq!(read_added(&file).unwrap(), steps);
+    let book = BookFile::open(bytes(DB, &[])).unwrap();
+    let file = write_added(&book, &steps).unwrap();
+    assert_eq!(read_added(&book, &file).unwrap(), steps);
     let unsettled = step("2g2f", "8c8d", None);
-    let file = write_added(std::slice::from_ref(&unsettled)).unwrap();
-    assert_eq!(read_added(&file).unwrap()[0].value, Some(0));
-    assert!(read_added(&write_added(&[]).unwrap()).unwrap().is_empty());
+    let file = write_added(&book, std::slice::from_ref(&unsettled)).unwrap();
+    assert_eq!(read_added(&book, &file).unwrap()[0].value, Some(0));
+    let nothing = write_added(&book, &[]).unwrap();
+    assert!(read_added(&book, &nothing).unwrap().is_empty());
     for other in [&b""[..], b"not a book", &bytes(YBB, &[])] {
-        assert_eq!(read_added(other), Err(Code::NotBook.into()));
+        assert_eq!(read_added(&book, other), Err(Code::NotBook.into()));
     }
+}
+
+#[test]
+fn values_changed_on_both_sides_of_a_position_stay_apart() {
+    let mut steps = [
+        step("", "7g7f", Some(80)),
+        step(LOSE_A_TEMPO, "3c3d", Some(-110)),
+    ];
+    for _ in 0..2 {
+        steps.reverse();
+        for format in [DB, YBB] {
+            let mut reader = open(both_ways(format));
+            reader.set_added(&steps).unwrap();
+            let preview = reader.preview(4000).unwrap();
+            assert_eq!(preview.changed_positions, Some(2));
+            for values_of_preview in ["", &preview.values] {
+                reader.set_values(values_of_preview).unwrap();
+                let expected = pairs(&[("7g7f", Some(80)), ("2g2f", Some(20))]);
+                assert_eq!(values(&reader, ""), expected);
+                let expected = pairs(&[("3c3d", Some(-110)), ("8c8d", Some(-5))]);
+                assert_eq!(values(&reader, LOSE_A_TEMPO), expected);
+            }
+            for line in ["", LOSE_A_TEMPO] {
+                let moves = reader.position(&sfen(line)).unwrap().moves;
+                let origins: Vec<_> = moves.iter().map(|mv| mv.origin).collect();
+                assert_eq!(origins, [Origin::Revised, Origin::Book]);
+            }
+        }
+    }
+}
+
+#[test]
+fn moves_added_to_both_sides_are_settled_on_their_own_side() {
+    let steps = steps_on_both_sides();
+    for format in [DB, YBB] {
+        let mut reader = open(both_ways(format));
+        reader.set_added(&steps).unwrap();
+        let side = |reader: &Memory, line, usi| {
+            let found = values(reader, line).into_iter().find(|(mv, _)| mv == usi);
+            found.unwrap().1
+        };
+        let all = |reader: &Memory| {
+            [("", "1g1f"), (LOSE_A_TEMPO, "9c9d"), (LOSE_A_TEMPO, "5c5d")]
+                .map(|(line, usi)| side(reader, line, usi))
+        };
+        assert_eq!(all(&reader), [None, Some(-70), None]);
+        let preview = reader.preview(4000).unwrap();
+        assert_eq!(connected(&preview), [true; 5]);
+        let expected = [Some(-60), Some(-60), Some(60), Some(40), Some(40)];
+        assert_eq!(step_values(&preview), expected);
+        reader.set_values(&preview.values).unwrap();
+        // 反転した 2 つの手は同じ局面へ進む。
+        assert_eq!(all(&reader), [Some(-60), Some(60), Some(40)]);
+
+        // 伝え直さないときは、値の無い手だけを埋める。
+        let book = BookFile::open(both_ways(format)).unwrap();
+        let filled = Added::new(&book, &steps).unwrap().filled(&book).unwrap();
+        let rows = |line| {
+            let found = filled.find_either(&book, &after(line).key().unwrap());
+            let rows = found.unwrap().unwrap().entry.rows;
+            let rows = rows.iter().map(|row| (row.mv.usi(), row.value));
+            rows.collect::<Vec<_>>()
+        };
+        // 手番側から見た値。
+        assert_eq!(rows(""), [("1g1f".to_string(), -60)]);
+        assert_eq!(
+            rows(LOSE_A_TEMPO),
+            [("9c9d".to_string(), 70), ("5c5d".to_string(), -40)]
+        );
+    }
+}
+
+#[test]
+fn a_file_of_added_moves_keeps_both_sides() {
+    let steps = steps_on_both_sides().map(|step| AddedStep {
+        value: step.value.or(Some(-15)),
+        ..step
+    });
+    let sorted = |steps: &[AddedStep]| {
+        let mut steps = steps.to_vec();
+        steps.sort_by_key(|step| (step.sfen.clone(), step.usi.clone()));
+        steps
+    };
+    let book = BookFile::open(both_ways(DB)).unwrap();
+    let file = write_added(&book, &steps).unwrap();
+    let read = read_added(&book, &file).unwrap();
+    assert_eq!(sorted(&read), sorted(&steps));
+    let show = |bytes: Vec<u8>, steps: &[AddedStep]| {
+        let mut reader = open(bytes);
+        reader.set_added(steps).unwrap();
+        ["", LOSE_A_TEMPO, "1g1f"].map(|line| values(&reader, line))
+    };
+    assert_eq!(show(both_ways(DB), &read), show(both_ways(DB), &steps));
+
+    // 片方の向きしか無い定跡に足せば、1 つの局面にまとまる。
+    let one_way = || propagated(DB, &[entry("", &[("7g7f", 30)])]);
+    let [front, back, _] = show(one_way(), &read);
+    let expected = ["7g7f", "1g1f", "5g5f"];
+    assert!(
+        front.len() == 3
+            && expected
+                .iter()
+                .all(|usi| front.iter().any(|(mv, _)| mv == usi))
+    );
+    assert_eq!(back.len(), 3);
+}
+
+#[test]
+fn a_move_written_twice_in_a_file_has_the_last_value() {
+    let sfen = after("").sfen();
+    let text = format!(
+        "#YANEURAOU-DB2016 1.00\nsfen {sfen} 3\n7g7f none 10 1 1\n2g2f none 5 1 1\n\
+         sfen {} 2\n3c3d none 7 1 1\nsfen {sfen} 1\n7g7f none 20 2 1\n",
+        after("7g7f").sfen()
+    );
+    let nothing = BookFile::open(bytes(DB, &[])).unwrap();
+    let found = read_added(&nothing, text.as_bytes()).unwrap();
+    let found: Vec<_> = found
+        .iter()
+        .map(|step| (&*step.usi, step.ply, step.value, step.depth))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("3c3d", 1, Some(-7), 1),
+            ("7g7f", 2, Some(20), 2),
+            ("2g2f", 2, Some(5), 1),
+        ]
+    );
+}
+
+#[test]
+fn only_the_last_of_the_same_moves_is_used() {
+    let turned = |usi: &str| step(LOSE_A_TEMPO, usi, Some(-20));
+    let steps = [
+        step("", "1g1f", None),
+        step("", "2g2f", Some(10)),
+        // 1 つ目の手を反転した手。
+        turned("9c9d"),
+        step("", "1g1f", None),
+        step("", "2g2f", None),
+        turned("8c8d"),
+    ];
+    let one_way = propagated(DB, &[entry("", &[("7g7f", 30)])]);
+    let used = open(one_way).set_added(&steps);
+    assert_eq!(used, Ok(vec![false, false, true, false, false, true]));
+    // 両方の向きが別々に載っていれば、反転した手は別の手。
+    let used = open(both_ways(DB)).set_added(&steps);
+    assert_eq!(used, Ok(vec![true, true, true, false, false, true]));
+}
+
+#[test]
+fn the_value_of_a_step_is_the_one_the_export_writes() {
+    for format in [DB, YBB] {
+        let steps = [
+            // 行き先が定跡にある手の値は、行き先から決まる。
+            step("7g7f 3c3d", "2g2f", Some(999)),
+            step("", "1g1f", Some(10)),
+            step("7g7f", "8c8d", Some(-30)),
+            step("7g7f", "8c8d", Some(20)),
+            step("", "9g9f", None),
+            // `2g2f` を反転した手。
+            step(LOSE_A_TEMPO, "8c8d", Some(-15)),
+        ];
+        let entries = [
+            entry("", &[("7g7f", 0), ("2g2f", 30)]),
+            entry("7g7f", &[("3c3d", -50)]),
+            entry("7g7f 3c3d 2g2f", &[("8c8d", -70)]),
+        ];
+        let mut reader = open(propagated(format, &entries));
+        reader.set_added(&steps).unwrap();
+        let preview = reader.preview(4000).unwrap();
+        let expected = [Some(70), Some(10), Some(20), Some(20), None, Some(-15)];
+        assert_eq!(step_values(&preview), expected);
+
+        let mut out = Vec::new();
+        let go_on = &mut |_, _, _| ControlFlow::Continue(());
+        let written = reader.export(Scope::Partial, &mut out, go_on);
+        assert_eq!(written.unwrap().unwrap().unscored, 1);
+        let written = open(out);
+        for (step, value) in steps.iter().zip(expected) {
+            let moves = written.position(&step.sfen).unwrap().moves;
+            let found = moves.iter().find(|mv| mv.usi == step.usi).unwrap();
+            // 値の無い手は、0 として書く。
+            assert_eq!(found.value, value.or(Some(0)));
+        }
+
+        let skipped = reader.preview(0).unwrap();
+        assert_eq!(skipped.status, PreviewStatus::Skipped);
+        let expected = [None, Some(10), Some(20), Some(20), None, Some(-15)];
+        assert_eq!(step_values(&skipped), expected);
+    }
+}
+
+#[test]
+fn a_file_is_read_as_it_would_be_merged_into_the_book() {
+    let text = format!(
+        "#YANEURAOU-DB2016 1.00\nsfen {} 9\n7g7f none 50 1 1\n5g5f none none 1 1\n\
+         sfen {} 2\n3c3d none 20 1 1\n",
+        sfen(""),
+        sfen(LOSE_A_TEMPO)
+    );
+    let read = |book: Vec<u8>| {
+        let mut reader = open(book.clone());
+        let book = BookFile::open(book).unwrap();
+        let steps = read_added(&book, text.as_bytes()).unwrap();
+        reader.set_added(&steps).unwrap();
+        let shown = ["", LOSE_A_TEMPO].map(|line| values(&reader, line)[0].clone());
+        let unscored = steps.iter().filter(|step| step.value.is_none()).count();
+        (steps.len(), unscored, shown)
+    };
+    let value = |usi: &str, value| (usi.to_string(), Some(value));
+    let one_way = propagated(DB, &[entry("", &[("2g2f", 5)])]);
+    let expected = [value("7g7f", 20), value("3c3d", -20)];
+    assert_eq!(read(one_way), (2, 1, expected));
+    let expected = [value("7g7f", 50), value("3c3d", -20)];
+    assert_eq!(read(both_ways(DB)), (3, 1, expected));
 }

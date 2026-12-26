@@ -21,6 +21,9 @@ pub const YBB: Format = Format::Ybb { depth: true };
 
 pub type Memory = Reader<Vec<u8>>;
 
+/// 玉の三角移動で、平手の初期局面の手番だけが替わる手順。着くのは、平手の初期局面を反転した局面。
+pub const LOSE_A_TEMPO: &str = "5i5h 8b7b 5h4h 7b8b 4h5i";
+
 pub fn hirate() -> Board {
     Board::from_sfen(SFEN_HIRATE).unwrap().0
 }
@@ -55,6 +58,7 @@ pub fn entry(line: &str, rows: &[(&str, i32)]) -> Entry {
     let row = |&(usi, value): &(&str, i32)| Row {
         mv: BookMove::from_usi(usi),
         value,
+        scored: true,
         depth: 10,
         count: 1,
     };
@@ -67,6 +71,44 @@ pub fn entry(line: &str, rows: &[(&str, i32)]) -> Entry {
 
 pub fn bytes(format: Format, entries: &[Entry]) -> Vec<u8> {
     write_entries(Vec::new(), format, &mut entries.to_vec()).unwrap()
+}
+
+/// 値の書かれていない手にする値。
+pub const NONE: i32 = 31_234;
+
+/// [`NONE`] の手に値を書いていない `.db`。
+pub fn unscored(entries: &[Entry]) -> Vec<u8> {
+    let text = String::from_utf8(bytes(DB, entries)).unwrap();
+    text.replace(&format!(" {NONE} "), " none ").into_bytes()
+}
+
+/// 書き出した定跡の全局面。
+pub fn entries_of(bytes: Vec<u8>) -> Vec<Entry> {
+    let book = BookFile::open(bytes).unwrap();
+    book.entries().map(Result::unwrap).collect()
+}
+
+/// 平手の初期局面を、値の違う両方の向きで載せた定跡。
+pub fn both_ways(format: Format) -> Vec<u8> {
+    let turned = [("3c3d", 10), ("8c8d", 5)];
+    let entries = [
+        entry("", &[("7g7f", 30), ("2g2f", 20)]),
+        entry(LOSE_A_TEMPO, &turned),
+    ];
+    propagated(format, &entries)
+}
+
+/// [`both_ways`] の両方の向きに足す手と、その先の手。
+pub fn steps_on_both_sides() -> [AddedStep; 5] {
+    let turned = |usi: &str| format!("{LOSE_A_TEMPO} {usi}");
+    [
+        step("", "1g1f", None),
+        step("1g1f", "8c8d", Some(-60)),
+        // 1 つ目の手を反転した手。
+        step(LOSE_A_TEMPO, "9c9d", Some(-70)),
+        step(LOSE_A_TEMPO, "5c5d", None),
+        step(&turned("5c5d"), "2g2f", Some(40)),
+    ]
 }
 
 /// 評価値を伝播させた定跡。末端の手の値だけが、渡した値のまま残る。
@@ -129,6 +171,7 @@ pub fn spread(count: usize) -> Vec<Entry> {
         let rows = moves.iter().map(|&mv| Row {
             mv,
             value: 0,
+            scored: true,
             depth: 10,
             count: 1,
         });

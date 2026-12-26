@@ -5,7 +5,6 @@ import { BookNotice } from "@shogi/ui/components/book/BookNotice";
 import { useState, useSyncExternalStore } from "react";
 import { HeaderNav } from "../../../components/HeaderNav";
 import { PageHeader } from "../../../components/PageHeader";
-import { losesAdditions } from "../added/entries";
 import { NotStoredNotice } from "../added/NotStoredNotice";
 import { useAnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import type { OpenFailure, OpenOptions } from "../BookPage";
@@ -108,7 +107,7 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
     // 下端にボタンを持つ欄では、知らせで覆わない。スマホでは題の下に、ほかでは題の右の空きに出す。
     const onTop = !browsing && (phone || view.panel !== "added");
     // 足した手の欄は、同じことを欄の中に出している。
-    const notStored = losesAdditions(viewer.state.additions) && view.panel !== "added";
+    const notStored = viewer.state.additions.unkept && view.panel !== "added";
     const notices = (
         <div
             className={cn(

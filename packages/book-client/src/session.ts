@@ -1,7 +1,7 @@
 import { type BookFailure, toBookFailure } from "./errors";
 import { createOutput } from "./output";
 import type { Input, Item, Kind, Message, Output, Progress, Reply, Request } from "./protocol";
-import type { BookProgress, SimilarPosition } from "./types";
+import type { BookErrorCode, BookProgress, SimilarPosition } from "./types";
 import { type BookWasm, type ByteSource, WASM_BYTES, type WasmBook } from "./wasm";
 
 export interface SessionEnv {
@@ -73,6 +73,8 @@ const COPY_BYTES = 8 << 20;
  * 見つけた局面の表が倍に広がると 1 度に 600MB ほど増えるので、最大で 1.5GB ほどになる。
  */
 const CUT_BYTES = 900 << 20;
+
+const SHORTAGES = new Set<BookErrorCode>(["tooLarge", "tooLittleMemory", "tooLittleStorage"]);
 
 const isSteps = (value: unknown): value is Steps<unknown> =>
     typeof value === "object" && value !== null && "next" in value;
@@ -194,14 +196,25 @@ export function createSession<Book extends WasmBook>(
         }
     }
 
+    /** メモリか空きの足りない失敗に、要った量を添える。始める前の見積もりとは、解く範囲が違うことがある。 */
+    function withNeeds(error: unknown, { method, memoryBytes, bytes }: Output<"estimate">) {
+        const failure = toBookFailure(error);
+        const needed = { method, memoryBytes, storageBytes: bytes };
+        return SHORTAGES.has(failure.code) ? { ...failure, needed } : error;
+    }
+
     /** 書き出せる大きさかを確かめ、要るメモリを確保する。`full` なら、必ず全体を解く。 */
     async function reserveExport(full: boolean) {
         const cost: Output<"estimate"> = JSON.parse(wasm.estimate_export(book(), full));
-        if (cost.memoryBytes > WASM_BYTES) throw { code: "tooLarge" } satisfies BookFailure;
-        if (cost.bytes > (await env.freeBytes())) {
-            throw { code: "tooLittleStorage" } satisfies BookFailure;
+        try {
+            if (cost.memoryBytes > WASM_BYTES) throw { code: "tooLarge" } satisfies BookFailure;
+            if (cost.bytes > (await env.freeBytes())) {
+                throw { code: "tooLittleStorage" } satisfies BookFailure;
+            }
+            wasm.reserve(cost.memoryBytes);
+        } catch (error) {
+            throw withNeeds(error, cost);
         }
-        wasm.reserve(cost.memoryBytes);
         return cost;
     }
 
@@ -232,9 +245,9 @@ export function createSession<Book extends WasmBook>(
             return null;
         },
         added({ steps }) {
-            book().set_added(JSON.stringify(steps));
+            const used = JSON.parse(book().set_added(JSON.stringify(steps)));
             book().set_values("");
-            return null;
+            return { used };
         },
         values({ values }) {
             book().set_values(values);
@@ -307,13 +320,18 @@ export function createSession<Book extends WasmBook>(
             book().set_values("");
             const cost = await reserveExport(false);
             const output = await createOutput(env.directory, path, path);
-            function solve({ method }: Output<"estimate">) {
+            function solve(cost: Output<"estimate">) {
+                const { method } = cost;
                 const report = createThrottle(emit.progress);
-                return JSON.parse(
-                    wasm.export_book(book(), method, output, (phase, done, total) =>
-                        report({ phase, method, done, total }),
-                    ),
-                );
+                try {
+                    return JSON.parse(
+                        wasm.export_book(book(), method, output, (phase, done, total) =>
+                            report({ phase, method, done, total }),
+                        ),
+                    );
+                } catch (error) {
+                    throw withNeeds(error, cost);
+                }
             }
             try {
                 const summary = solve(cost) ?? solve(await reserveExport(true));
@@ -348,8 +366,8 @@ export function createSession<Book extends WasmBook>(
             const bytes = new Uint8Array(env.read(unsorted, 0, unsorted.size));
             return new File([new Uint8Array(wasm.sort_db(bytes))], unsorted.name);
         },
-        writeAdded: ({ steps }) => new Uint8Array(wasm.write_added(JSON.stringify(steps))),
-        readAdded: ({ bytes }) => JSON.parse(wasm.read_added(bytes)),
+        writeAdded: ({ steps }) => new Uint8Array(wasm.write_added(book(), JSON.stringify(steps))),
+        readAdded: ({ bytes }) => JSON.parse(wasm.read_added(book(), bytes)),
     };
 
     function createTask<K extends Kind>(id: number, kind: K, input: Input<K>): Task {

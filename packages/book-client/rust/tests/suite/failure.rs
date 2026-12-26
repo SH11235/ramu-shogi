@@ -32,6 +32,10 @@ fn files_that_are_not_books_say_why() {
     let cut = db.rfind("sfen ").unwrap() + 20;
     assert_eq!(refused(&db.as_bytes()[..cut]), Code::Truncated.into());
 
+    let losing = bytes(DB, &[entry("", &[("7g7f", 5), ("2g2f", -150)])]);
+    let sign = losing.iter().rposition(|&c| c == b'-').unwrap();
+    assert_eq!(refused(&losing[..=sign]), Code::Truncated.into());
+
     let (head, body) = db.split_at(db.find("sfen ").unwrap());
     let mut blocks: Vec<_> = body
         .split("sfen ")

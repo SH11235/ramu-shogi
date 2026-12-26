@@ -19,7 +19,6 @@ export interface BookRow extends Pick<RecentBook, "id" | "name" | "bytes" | "pos
 export interface AdditionsRow {
     id: string;
     groups: AddedGroup[];
-    savedToFileAt: number | null;
 }
 
 interface Schema extends DBSchema {

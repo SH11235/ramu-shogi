@@ -1,7 +1,10 @@
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::ops::ControlFlow;
 
 use book_wasm::export::Scope;
-use rshogi_book_file::book::Entry;
+use rshogi_book_file::book::{Entry, Row};
+use rshogi_book_file::key::{Board, BookMove, Key};
+use rshogi_core::movegen::{MoveList, generate_legal_all};
 
 use crate::common::*;
 
@@ -22,45 +25,258 @@ fn ring(value: i32, exit: Option<(&str, &str, i32)>) -> Vec<Entry> {
     entries
 }
 
+/// SFEN の局面と、その手 (USI と、手番側から見た値)。
+fn at(sfen: &str, rows: &[(&str, i32)]) -> Entry {
+    let key = Board::from_sfen(sfen).unwrap().0.key().unwrap();
+    Entry {
+        key,
+        ..entry("", rows)
+    }
+}
+
+/// 玉だけの 4 局面の輪と、そこへ入る局面。輪から出るのは、先手が損をする手だけ。
+fn ring_with_a_losing_exit() -> [Entry; 5] {
+    [
+        at("4k4/9/9/9/9/9/9/4K4/9 w -", &[("5a5b", 300)]),
+        at("9/4k4/9/9/9/9/9/4K4/9 b -", &[("5h5i", -300)]),
+        at("9/4k4/9/9/9/9/9/9/4K4 w -", &[("5b5a", 300)]),
+        at(
+            "4k4/9/9/9/9/9/9/9/4K4 b -",
+            &[("5i4h", -300), ("5i5h", -300)],
+        ),
+        at("5k3/9/9/9/9/9/9/9/4K4 w -", &[("4a5a", 300), ("4a4b", 100)]),
+    ]
+}
+
+/// 解いてある、抜き取りで調べる大きさの定跡。どの局面も、疎らな盤の局面より後ろに並ぶ。
+fn large() -> Vec<u8> {
+    let mut entries = spread(4_500);
+    entries.retain(|entry| entry.key.sfen().unwrap().starts_with('l'));
+    assert!(entries.len() > 4_000);
+    // 手や、同じ値の手が多いと、調べるのに時間が掛かる。
+    for (i, entry) in entries.iter_mut().enumerate() {
+        entry.rows.truncate(4);
+        for (row, value) in entry.rows.iter_mut().zip(i as i32 % 997..) {
+            row.value = value;
+        }
+    }
+    propagated(DB, &entries)
+}
+
+/// 疎らな盤の局面を、定跡 `rest` の前に足す。
+fn before(entries: &[Entry], rest: &[u8]) -> Vec<u8> {
+    let head = bytes(DB, &[]).len();
+    [&bytes(DB, entries), &rest[head..]].concat()
+}
+
+fn solved(entries: &[Entry]) -> Vec<Entry> {
+    entries_of(propagated(DB, entries))
+}
+
 #[test]
-fn a_ring_needs_a_way_out_for_the_better_side_unless_it_is_a_draw() {
+fn a_ring_is_unsolved_unless_every_value_comes_from_outside_of_it() {
     for format in [DB, YBB] {
-        for (exit, expected) in [
-            (None, false),
-            // 後手は、出ずに千日手にするほうが良い。
-            (Some(("5i5h", "8c8d", -500)), false),
-            (Some(("5i5h 5a5b", "2g2f", 400)), false),
-            (Some(("5i5h 5a5b", "2g2f", 500)), true),
-            (Some(("5i5h 5a5b", "2g2f", 499)), true),
-        ] {
-            let book = ring(500, exit);
-            assert_eq!(open(bytes(format, &book)).propagated(), Ok(expected));
-            assert_eq!(open(propagated(format, &book)).propagated(), Ok(true));
+        for value in [500, 32_000] {
+            for (exit, expected) in [
+                (None, false),
+                // 後手は、出ずに千日手にするほうが良い。
+                (Some(("5i5h", "8c8d", -value)), false),
+                (Some(("5i5h 5a5b", "2g2f", value - 100)), false),
+                (Some(("5i5h 5a5b", "2g2f", value - 1)), false),
+                (Some(("5i5h 5a5b", "2g2f", value)), true),
+            ] {
+                let book = ring(value, exit);
+                assert_eq!(open(bytes(format, &book)).propagated(), Ok(expected));
+                assert_eq!(open(propagated(format, &book)).propagated(), Ok(true));
+            }
         }
         assert_eq!(open(bytes(format, &ring(0, None))).propagated(), Ok(true));
+        let losing = ring_with_a_losing_exit();
+        assert_eq!(open(bytes(format, &losing)).propagated(), Ok(false));
+        assert_eq!(open(propagated(format, &losing)).propagated(), Ok(true));
+    }
+}
+
+#[test]
+fn a_ring_in_a_large_book_is_solved_on_its_own() {
+    let rest = large();
+    let judge = |ring: &[Entry]| open(before(ring, &rest)).propagated();
+    let ring = ring_with_a_losing_exit();
+    assert_eq!(judge(&ring), Ok(false));
+    assert_eq!(judge(&solved(&ring)), Ok(true));
+}
+
+/// 解いてある定跡と、輪の値が正しくない定跡を、それぞれ試す数。
+const RANDOM_BOOKS: usize = 100;
+
+struct Random(u64);
+
+impl Random {
+    /// `limit` より小さい数。
+    fn below(&mut self, limit: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % limit as u64) as usize
+    }
+
+    fn some<T: Copy>(&mut self, mut from: Vec<T>, count: usize) -> Vec<T> {
+        let count = count.min(from.len());
+        let mut pick = |_| from.swap_remove(self.below(from.len()));
+        (0..count).map(&mut pick).collect()
+    }
+}
+
+/// 輪と連続王手の多い、16 局面までの定跡。どの手の値も行き先と合うが、輪の中の値には出どころが無いことがある。
+fn random_book(random: &mut Random) -> Option<Vec<Entry>> {
+    let starts = [
+        "4k4/9/9/9/9/9/9/9/4K4 b -",
+        "4k4/9/9/9/4R4/9/9/9/4K4 w -",
+        "4k4/9/9/3r5/4R4/9/9/9/4K4 b -",
+        "4k4/4+B4/9/9/9/9/9/4r4/4K4 w -",
+    ];
+    let start = Board::from_sfen(starts[random.below(starts.len())])
+        .unwrap()
+        .0;
+    let size = 4 + random.below(13);
+    let mut book: BTreeMap<Key, Vec<(BookMove, Key)>> = BTreeMap::new();
+    let mut queue = VecDeque::from([start]);
+    while let Some(board) = queue.pop_front() {
+        let key = board.key().unwrap();
+        if book.len() == size || book.contains_key(&key) {
+            continue;
+        }
+        let mut list = MoveList::new();
+        generate_legal_all(&board.position().unwrap(), &mut list);
+        // 行き先の升を絞ると、元の局面へ戻りやすい。
+        let is_near = |mv: &BookMove| "5a 5b 4a 4b 5e 4e 5h 5i 4i".contains(&mv.usi()[2..4]);
+        let moves = list.iter().map(|mv| BookMove::from_move(*mv));
+        let (back, away): (Vec<_>, Vec<_>) = moves
+            .filter(is_near)
+            .map(|mv| (mv, board.play(mv).unwrap()))
+            .partition(|(_, next)| book.contains_key(&next.key().unwrap()) || queue.contains(next));
+        let mut rows = Vec::new();
+        for (moves, most) in [(back, 3), (away, 2)] {
+            let count = random.below(most) + 1;
+            for (mv, next) in random.some(moves, count) {
+                rows.push((mv, next.key().unwrap()));
+                if random.below(5) > 0 {
+                    queue.push_back(next);
+                }
+            }
+        }
+        book.insert(key, rows);
+    }
+    let find = |key: &Key| {
+        let either = [*key, key.flipped().unwrap()];
+        either.into_iter().find(|key| book.contains_key(key))
+    };
+    let mut value = |_: &_| (random.below(5) as i32 - 2) * 100;
+    let outside: BTreeMap<_, _> = book
+        .iter()
+        .flat_map(|(key, rows)| rows.iter().map(|(mv, _)| (*key, *mv)))
+        .map(|id| (id, value(&id.0)))
+        .collect();
+    let mut values: BTreeMap<Key, i32> = book.keys().map(|key| (*key, value(key))).collect();
+    let row_value = |values: &BTreeMap<Key, i32>, key: &Key, (mv, next): &(BookMove, Key)| {
+        find(next).map_or_else(|| outside[&(*key, *mv)], |next| -values[&next])
+    };
+    // 手の値と行き先の値が合うまで写す。
+    for _ in 0..200 {
+        let mut moved = false;
+        for (key, rows) in &book {
+            let best = rows.iter().map(|row| row_value(&values, key, row)).max();
+            let best = best.unwrap_or(0);
+            moved |= values.insert(*key, best) != Some(best);
+        }
+        if !moved {
+            let entry = |(key, rows): (&Key, &Vec<(BookMove, Key)>)| Entry {
+                key: *key,
+                ply: 1,
+                rows: rows
+                    .iter()
+                    .map(|row| Row {
+                        mv: row.0,
+                        value: row_value(&values, key, row),
+                        scored: true,
+                        depth: 10,
+                        count: 1,
+                    })
+                    .collect(),
+            };
+            return Some(book.iter().map(entry).collect());
+        }
+    }
+    None
+}
+
+#[test]
+fn small_and_large_books_are_judged_by_whether_solving_them_changes_a_value() {
+    let rest = large();
+    let mut random = Random(0x9E37_79B9_7F4A_7C15);
+    let mut rest_of = [RANDOM_BOOKS; 2];
+    while rest_of != [0; 2] {
+        let Some(book) = random_book(&mut random) else {
+            continue;
+        };
+        // 書いた順に並べ直して比べる。
+        let book = entries_of(bytes(DB, &book));
+        let after = solved(&book);
+        let best = |entry: &Entry| entry.rows.iter().map(|row| row.value).max();
+        let is_solved = book.iter().map(best).eq(after.iter().map(best));
+        let rest_of = &mut rest_of[usize::from(is_solved)];
+        if *rest_of == 0 {
+            continue;
+        }
+        *rest_of -= 1;
+        for (entries, expected) in [(&book, is_solved), (&after, true)] {
+            for bytes in [bytes(DB, entries), before(entries, &rest)] {
+                assert_eq!(open(bytes).propagated(), Ok(expected));
+            }
+        }
     }
 }
 
 #[test]
 fn an_unsolved_ring_is_solved_as_a_whole_when_exported() {
+    let export = |entries: Vec<u8>, step, expected| {
+        let mut reader = open(entries);
+        reader.set_added(&[step]).unwrap();
+        let method = reader.estimate_export(false).unwrap().method;
+        assert_eq!(method, expected);
+        let [chosen, whole] = [method, Scope::Full].map(|method| {
+            let mut out = Vec::new();
+            let go_on = &mut |_, _, _| ControlFlow::Continue(());
+            reader.export(method, &mut out, go_on).unwrap().unwrap();
+            entries_of(out)
+        });
+        assert_eq!(chosen, whole);
+        chosen
+    };
     for format in [DB, YBB] {
-        let mut reader = open(bytes(format, &ring(500, None)));
-        reader.set_added(&[step("", "2g2f", Some(100))]).unwrap();
-        let cost = reader.estimate_export(false).unwrap();
-        assert_eq!(cost.method, Scope::Full);
-        let mut out = Vec::new();
-        let go_on = &mut |_, _, _| ControlFlow::Continue(());
-        reader.export(cost.method, &mut out, go_on).unwrap();
-        let expected = [("2g2f", Some(100)), ("5i5h", Some(99))];
-        assert_eq!(values(&open(out), ""), pairs(&expected));
+        let added = || step("", "2g2f", Some(100));
+        let out = export(bytes(format, &ring(500, None)), added(), Scope::Full);
+        assert_eq!(
+            values(&open(bytes(DB, &out)), ""),
+            pairs(&[("2g2f", Some(100)), ("5i5h", Some(99))])
+        );
+        let nearly = ring(500, Some(("5i5h 5a5b", "2g2f", 499)));
+        export(bytes(format, &nearly), added(), Scope::Full);
+        export(propagated(format, &nearly), added(), Scope::Partial);
     }
 }
 
 #[test]
 fn a_sample_without_moves_into_the_book_tells_nothing_unless_it_is_the_whole_book() {
-    // 2 手目の後の局面だけなので、どの手も定跡の外へ進む。
-    let apart = spread(140).split_off(31);
-    for (entries, expected) in [(&apart[..], false), (&apart[..40], true)] {
+    let mut apart = spread(4_100);
+    let either = |entry: &Entry| [entry.key, entry.key.flipped().unwrap()];
+    let keys: HashSet<Key> = apart.iter().flat_map(either).collect();
+    for entry in &mut apart {
+        let board = entry.key.board().unwrap();
+        let next = |row: &Row| board.play(row.mv).unwrap().key().unwrap();
+        entry.rows.retain(|row| !keys.contains(&next(row)));
+    }
+    for (entries, expected) in [(&apart[..], false), (&apart[..100], true)] {
         let reader = open(bytes(YBB, entries));
         assert_eq!(reader.propagated(), Ok(expected));
     }

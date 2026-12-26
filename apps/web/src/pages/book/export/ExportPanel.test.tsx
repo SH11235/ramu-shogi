@@ -12,7 +12,7 @@ import { t } from "@shogi/i18n";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createTestBook, HIRATE } from "../book-test-support";
+import { createTestBook, HIRATE, testGroup } from "../book-test-support";
 import { bookLayout } from "../layout";
 import { type BookPanel, startView } from "../view";
 import { type BookViewer, BookViewerContext, type Notice } from "../viewer/context";
@@ -43,13 +43,13 @@ afterEach(() => {
 
 const LINE = { start: HIRATE, startPly: 0, moves: [] };
 const groupsOf = (...ids: string[]) =>
-    ids.map((id) => ({
-        id,
-        addedAt: 0,
-        steps: [{ sfen: HIRATE, ply: 0, usi: "7g7f", value: 40, depth: 20 }],
-        line: LINE,
-        connected: true,
-    }));
+    ids.map((id) =>
+        testGroup({
+            id,
+            steps: [{ sfen: HIRATE, ply: 0, usi: "7g7f", value: 40, depth: 20 }],
+            line: LINE,
+        }),
+    );
 const ESTIMATE: ExportEstimate = {
     method: "full",
     positions: 2_330_000,

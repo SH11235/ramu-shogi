@@ -54,6 +54,7 @@ function setup(options: Omit<HostOptions, "createWorker"> = {}) {
 }
 
 const crashed: Body = { type: "error", failure: { code: "crashed" } };
+const SAMPLED = { propagated: true, unscored: false };
 const position = (sfen: string) => ["position", { sfen }] as const;
 const move = (usi: string): AheadMove => ({ usi, count: 0, replies: [], end: "stop" });
 const aheadRequest = {
@@ -71,8 +72,8 @@ describe("Worker の起動と要求", () => {
         expect(workers).toHaveLength(0);
         const result = host.request("propagated", null);
         expect(at(0).messages.map(({ kind }) => kind)).toEqual(["values", "propagated"]);
-        at(0).reply(idOf(0, "propagated"), { type: "done", output: { propagated: true } });
-        await expect(result).resolves.toEqual({ propagated: true });
+        at(0).reply(idOf(0, "propagated"), { type: "done", output: SAMPLED });
+        await expect(result).resolves.toEqual(SAMPLED);
     });
 
     it("中止済みの要求は送らず、途中の中止は Worker に伝える", async () => {
@@ -144,8 +145,8 @@ describe("Worker の起動と要求", () => {
         controller.abort();
         await expect(first).rejects.toMatchObject({ name: "AbortError" });
         expect(at(0).terminated).toBe(true);
-        at(1).reply(idOf(1, "propagated"), { type: "done", output: { propagated: false } });
-        await expect(second).resolves.toEqual({ propagated: false });
+        at(1).reply(idOf(1, "propagated"), { type: "done", output: SAMPLED });
+        await expect(second).resolves.toEqual(SAMPLED);
     });
 
     it("要求を待っている間は休まず、休んだ後の要求で起き直す", async () => {
@@ -153,7 +154,7 @@ describe("Worker の起動と要求", () => {
         const first = host.request("propagated", null);
         host.rest();
         expect(at(0).terminated).toBe(false);
-        at(0).reply(idOf(0, "propagated"), { type: "done", output: { propagated: true } });
+        at(0).reply(idOf(0, "propagated"), { type: "done", output: SAMPLED });
         await first;
         host.rest();
         expect(at(0).terminated).toBe(true);
@@ -177,7 +178,7 @@ describe("Worker の起動と要求", () => {
         controller.abort();
         await expect(first).rejects.toMatchObject({ name: "AbortError" });
         expect(idle).toBe(false);
-        at(0).reply(idOf(0, "propagated"), { type: "done", output: { propagated: true } });
+        at(0).reply(idOf(0, "propagated"), { type: "done", output: SAMPLED });
         await second;
         await waiting;
         expect(idle).toBe(true);

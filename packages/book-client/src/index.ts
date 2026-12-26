@@ -2,6 +2,7 @@ export { createBookClient } from "./client";
 export { type BookError, isBookError } from "./errors";
 export type {
     AddedGroup,
+    AddedStatus,
     AddedStep,
     Additions,
     AdditionsState,
@@ -22,6 +23,7 @@ export type {
     Difference,
     ExportEstimate,
     ExportJob,
+    ExportNeeds,
     ExportProgress,
     ExportResult,
     ExportStamp,

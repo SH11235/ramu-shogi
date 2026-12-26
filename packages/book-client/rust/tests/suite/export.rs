@@ -27,7 +27,7 @@ fn steps() -> [AddedStep; 3] {
 }
 
 /// [`steps`] を、手番側から見た値で作ったもの。
-fn layer() -> Layer {
+fn layer(book: &BookFile<Vec<u8>>) -> Layer {
     let mut layer = Layer::new();
     for (line, usi, value) in [
         ("7g7f", "4a3b", 0),
@@ -37,11 +37,13 @@ fn layer() -> Layer {
         let row = Row {
             mv: BookMove::from_usi(usi),
             value,
+            scored: true,
             depth: 20,
             count: 1,
         };
         let ply = line.split(' ').count() as u16 + 1;
-        layer.add(&after(line).key().unwrap(), ply, &[row]).unwrap();
+        let key = after(line).key().unwrap();
+        layer.add(book, &key, ply, &[row]).unwrap();
     }
     layer
 }
@@ -60,7 +62,7 @@ fn exports_are_the_same_bytes_as_a_merge() {
             let mut expected = Vec::new();
             let go_on = &mut |_| ControlFlow::Continue(());
             let Outcome::Done(summary) =
-                merge(&book, &layer(), 0, method, &mut expected, go_on).unwrap()
+                merge(&book, &layer(&book), 0, method, &mut expected, go_on).unwrap()
             else {
                 panic!("too wide");
             };
@@ -177,4 +179,40 @@ fn stopping_the_progress_stops_the_export() {
         ControlFlow::Break(())
     });
     assert_eq!(stopped, Err(Failure::Thrown));
+}
+
+#[test]
+fn both_sides_of_a_position_are_written_apart() {
+    let edits = [
+        step("", "7g7f", Some(80)),
+        step(LOSE_A_TEMPO, "3c3d", Some(-110)),
+    ];
+    let both = steps_on_both_sides();
+    for (format, steps) in [DB, YBB]
+        .into_iter()
+        .flat_map(|format| [(format, &edits[..]), (format, &both[..])])
+    {
+        let mut reader = open(both_ways(format));
+        reader.set_added(steps).unwrap();
+        let mut written = Vec::new();
+        for scope in [Scope::Partial, Scope::Full] {
+            let mut out = Vec::new();
+            let go_on = &mut |_, _, _| ControlFlow::Continue(());
+            reader.export(scope, &mut out, go_on).unwrap().unwrap();
+            written.push(open(out));
+        }
+        reader
+            .set_values(&reader.preview(4000).unwrap().values)
+            .unwrap();
+        for line in ["", LOSE_A_TEMPO, "1g1f"] {
+            for written in &written {
+                assert_eq!(values(written, line), values(&reader, line));
+            }
+        }
+        if steps == edits {
+            let best = |line| values(&reader, line)[0].clone();
+            assert_eq!(best(""), ("7g7f".to_string(), Some(80)));
+            assert_eq!(best(LOSE_A_TEMPO), ("3c3d".to_string(), Some(-110)));
+        }
+    }
 }

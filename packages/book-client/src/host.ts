@@ -121,10 +121,11 @@ export function createHost({ createWorker, setup, serial = false }: HostOptions)
         const kind = silent.get(id);
         silent.delete(id);
         if (!failure) return;
-        if (failure.code === "crashed") crash();
+        const { code, ...details } = failure;
+        if (code === "crashed") crash();
         else if (kind === "open") {
             terminate();
-            rejectAll(createBookError(failure.code, failure.position));
+            rejectAll(createBookError(code, details));
         }
     }
 
@@ -142,7 +143,8 @@ export function createHost({ createWorker, setup, serial = false }: HostOptions)
             entry.progress(reply.progress);
         } else {
             if (failure) {
-                settle(reply.id, undefined, createBookError(failure.code, failure.position));
+                const { code, ...details } = failure;
+                settle(reply.id, undefined, createBookError(code, details));
             } else if (reply.type === "done") settle(reply.id, reply.output);
             pump();
         }

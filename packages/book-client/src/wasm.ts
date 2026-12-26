@@ -20,7 +20,7 @@ export interface WasmBook {
     index_step(maxBytes: number): string;
     save_index(): Uint8Array | undefined;
     load_index(bytes: Uint8Array): void;
-    set_added(steps: string): void;
+    set_added(steps: string): string;
     set_values(values: string): void;
     opening(): string;
     position(sfen: string): string;
@@ -63,6 +63,6 @@ export interface BookWasm<Book extends WasmBook = WasmBook> {
         progress: (phase: ExportProgress["phase"], done: number, total: number) => void,
     ): string;
     sort_db(bytes: Uint8Array): Uint8Array;
-    write_added(steps: string): Uint8Array;
-    read_added(bytes: Uint8Array): string;
+    write_added(book: Book, steps: string): Uint8Array;
+    read_added(book: Book, bytes: Uint8Array): string;
 }

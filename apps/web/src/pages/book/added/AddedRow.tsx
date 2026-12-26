@@ -62,6 +62,7 @@ interface AddedRowProps {
 
 export function AddedRow({ entry, usedValue, locked, onOpen, onUndo }: AddedRowProps) {
     const { group } = entry;
+    const disconnected = group.status?.some(({ connected }) => !connected);
     const notation = useMoveDisplayNotation();
     const undo = (label: string) => (
         <UndoButton disabled={locked} label={label} onUndo={() => onUndo(group.id)} />
@@ -85,7 +86,7 @@ export function AddedRow({ entry, usedValue, locked, onOpen, onUndo }: AddedRowP
                             <Value value={usedValue(step)} />
                         </span>
                     </span>
-                    {group.connected === false && entry.kind === "chosen" && <Disconnected />}
+                    {disconnected && entry.kind === "chosen" && <Disconnected />}
                 </span>
                 {notes}
             </button>
@@ -99,7 +100,7 @@ export function AddedRow({ entry, usedValue, locked, onOpen, onUndo }: AddedRowP
             <div className="flex h-full items-center gap-3 border-b border-border px-2 text-sm">
                 <span className="flex min-w-0 flex-1 flex-col">
                     <span className="font-medium">{title}</span>
-                    {group.connected === false && <Disconnected />}
+                    {disconnected && <Disconnected />}
                 </span>
                 {undo(title)}
             </div>

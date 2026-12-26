@@ -1,7 +1,7 @@
 import type { AddedGroup, AddedStep } from "@shogi/book-client";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createTestBook, HIRATE } from "../book-test-support";
+import { createTestBook, HIRATE, testGroup } from "../book-test-support";
 import { bookLayout } from "../layout";
 import { useBookLine } from "../useBookLine";
 import { startView } from "../view";
@@ -36,13 +36,7 @@ const setGroups = (next: AddedGroup[]) => {
 };
 const additions = {
     add: vi.fn(async (steps: AddedStep[]) => {
-        const group = {
-            id: `${groups.length}`,
-            addedAt: 0,
-            steps,
-            line: VIEW.line,
-            connected: true,
-        };
+        const group = testGroup({ id: `${groups.length}`, steps, line: VIEW.line });
         setGroups([...groups, group]);
         return group;
     }),

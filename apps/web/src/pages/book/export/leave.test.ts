@@ -95,14 +95,13 @@ it("保存の途中で離れたら、書くのを止めて書きかけを残さ�
     vi.unstubAllGlobals();
 });
 
-it("足した手を残せていなければ尋ね、ファイルに保存していれば尋ねない", async () => {
+it("失う足した手があるときだけ尋ねる", async () => {
     const { book, setState } = setup();
     const { additions } = book.getState();
-    const group = { id: "a", addedAt: 5, steps: [], line: null, connected: true };
-    setState({ additions: { ...additions, groups: [group], moves: 1, saved: false } });
+    setState({ additions: { ...additions, unkept: true } });
     vi.mocked(confirmDialog).mockResolvedValue(false);
     expect(await confirmLeave(book)).toBe(false);
-    setState({ additions: { ...book.getState().additions, savedToFileAt: 5 } });
+    setState({ additions: { ...additions, saved: false, unkept: false } });
     expect(await confirmLeave(book)).toBe(true);
     expect(confirmDialog).toHaveBeenCalledTimes(1);
 });

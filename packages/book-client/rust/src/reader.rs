@@ -53,10 +53,20 @@ pub struct PreviewResult {
     pub changed_positions: Option<usize>,
     /// [`Reader::set_values`] にそのまま渡せる文字列。
     pub values: String,
-    pub connected: Vec<bool>,
+    /// 足した順。
+    pub steps: Vec<StepStatus>,
 }
 
-/// 1 局面の手。1 位から順で、値の決まっていない手は最後。
+/// 足した手 1 つの様子。
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+pub struct StepStatus {
+    /// 局面が元の定跡からつながっているか。
+    pub connected: bool,
+    /// 書き出したときに使われる評価値。
+    pub value: Option<i64>,
+}
+
+/// 1 局面の手。1 位から順で、値の無い手は最後。
 pub(crate) struct Candidate {
     pub mv: BookMove,
     /// 手番側から見た値。
@@ -154,17 +164,18 @@ impl<S: ReadAt> Reader<S> {
         Ok(outline.is_ready().then(|| Rc::clone(outline)))
     }
 
-    /// 足した手の全部を置き換える。
-    pub fn set_added(&mut self, steps: &[AddedStep]) -> Result<()> {
-        let added = Added::new(steps)?;
+    /// 足した手の全部を置き換える。手ごとに、後の同じ手に替えられず使われるかを返す。
+    pub fn set_added(&mut self, steps: &[AddedStep]) -> Result<Vec<bool>> {
+        let added = Added::new(&self.file, steps)?;
         // `.ybb` に入らない値は書き出すときに丸められ、順位が替わる。
         let is_ybb = matches!(self.file.format(), Format::Ybb { .. });
         if is_ybb && !added.fits_ybb() {
             return Err(Code::OutOfRange.into());
         }
+        let used = added.used(steps);
         self.added = added;
         self.values.clear();
-        Ok(())
+        Ok(used)
     }
 
     /// 足した手を伝え直した値を重ねる。空なら外す。
@@ -192,7 +203,7 @@ impl<S: ReadAt> Reader<S> {
         };
         let rows = found.entry.rows;
         // 足した手がある局面だけ、元の行と、値を伝え直す前の行を並べて比べる。
-        let compared = if self.added.layer.find_either(key)?.is_some() {
+        let compared = if self.added.layer.find_either(&self.file, key)?.is_some() {
             let original = self.file.find_either(key)?.map(|found| found.entry.rows);
             let merged = Overlay::new(&self.file, &self.added.layer, DRAW).find_either(key)?;
             Some((
@@ -202,11 +213,6 @@ impl<S: ReadAt> Reader<S> {
         } else {
             None
         };
-        let recorded = if found.flipped { key.flipped()? } else { *key };
-        let settled = self
-            .values
-            .get(&recorded)
-            .is_some_and(|values| values.len() == rows.len());
         let position = board.position()?;
         let mut candidates = Vec::with_capacity(rows.len());
         for (i, row) in rows.iter().enumerate() {
@@ -220,11 +226,9 @@ impl<S: ReadAt> Reader<S> {
                 Some((original, merged)) if original[i] == merged[i] => Origin::Book,
                 Some(_) => Origin::Revised,
             };
-            let pending =
-                origin == Origin::Added && !settled && self.added.is_pending(key, row.mv)?;
             candidates.push(Candidate {
                 mv: row.mv,
-                value: (!pending).then_some(row.value),
+                value: row.scored.then_some(row.value),
                 depth: row.depth,
                 origin,
             });
@@ -306,7 +310,9 @@ impl<S: ReadAt> Reader<S> {
     /// 1 手でその局面になる局面。
     pub fn parents(&self, sfen: &str) -> Result<Vec<ParentPosition>> {
         let (_, key) = board_of(sfen)?;
-        let parents = parents(&self.overlay(), &key)?;
+        let mut parents = parents(&self.overlay(), &key)?;
+        // 両方の向きがある局面の両方に同じ手があると、同じ親が 2 つ並ぶ。
+        parents.dedup_by_key(|parent| (parent.entry.key, parent.mv));
         parents
             .into_iter()
             .map(|parent| {
@@ -342,21 +348,30 @@ impl<S: ReadAt> Reader<S> {
     /// 足した手の値を伝え直す。解き直す局面が `limit` を超えるか、伝え直せない定跡なら省く。
     pub fn preview(&self, limit: u32) -> Result<PreviewResult> {
         let connected = self.added.connected(&self.file)?;
-        let skipped = PreviewResult {
-            status: PreviewStatus::Skipped,
-            changed_positions: None,
-            values: String::new(),
-            connected,
+        let steps = |solved| -> Result<Vec<StepStatus>> {
+            let values = self.added.values(&self.file, solved)?;
+            let steps = connected.iter().zip(values);
+            Ok(steps
+                .map(|(&connected, value)| StepStatus { connected, value })
+                .collect())
+        };
+        let skipped = || {
+            Ok(PreviewResult {
+                status: PreviewStatus::Skipped,
+                changed_positions: None,
+                values: String::new(),
+                steps: steps(None)?,
+            })
         };
         if !self.added.layer.is_empty() && !self.propagated()? {
-            return Ok(skipped);
+            return skipped();
         }
         let go_on = &mut |_| ControlFlow::Continue(());
         let solved = match preview(&self.file, &self.added.layer, DRAW, limit as usize, go_on) {
             Ok(Outcome::Done(solved)) => solved,
             // 書き出すときに分かる失敗でも、足した手を見るだけなら困らない。
             Ok(Outcome::TooWide) | Err(Error::NotPropagated(_) | Error::MutualCheck { .. }) => {
-                return Ok(skipped);
+                return skipped();
             }
             Err(error) => return Err(error.into()),
         };
@@ -374,7 +389,7 @@ impl<S: ReadAt> Reader<S> {
             status: PreviewStatus::Ready,
             changed_positions: Some(changed),
             values: serde_json::to_string(&values).map_err(|_| BAD_REQUEST)?,
-            ..skipped
+            steps: steps(Some(&solved.values))?,
         })
     }
 }

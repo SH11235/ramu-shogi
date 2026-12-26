@@ -1,6 +1,6 @@
 import type { AddedGroup, AheadMove, BookMove } from "@shogi/book-client";
 import { describe, expect, it } from "vitest";
-import { HIRATE } from "../book-test-support";
+import { HIRATE, testGroup } from "../book-test-support";
 import { walkLine } from "../positions";
 import type { ViewerPosition } from "../viewer/context";
 import { addAction, stepsBefore } from "./adding";
@@ -79,19 +79,18 @@ describe("addAction", () => {
             writable: true,
             ...part,
         });
-    const groupAt = (index: number, usis: string[], from: AddedGroup["line"]): AddedGroup => ({
-        id: usis.join(),
-        addedAt: 0,
-        steps: usis.map((usi, i) => ({
-            sfen: line[index + i].sfen,
-            ply: index + i,
-            usi,
-            value: 1,
-            depth: 1,
-        })),
-        line: from,
-        connected: true,
-    });
+    const groupAt = (index: number, usis: string[], from: AddedGroup["line"]) =>
+        testGroup({
+            id: usis.join(),
+            steps: usis.map((usi, i) => ({
+                sfen: line[index + i].sfen,
+                ply: index + i,
+                usi,
+                value: 1,
+                depth: 1,
+            })),
+            line: from,
+        });
 
     it("定跡に無い手は、検討の値と深さで足す", () => {
         expect(actionOf({})).toEqual({
