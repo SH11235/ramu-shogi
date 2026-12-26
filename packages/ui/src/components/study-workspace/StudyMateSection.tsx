@@ -14,9 +14,10 @@ import { Button } from "../button";
 import { RamRunningIcon } from "../ram-running-icon";
 import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { sidesWithoutKing } from "../shogi-match/utils/boardUtils";
+import { StudyAddVariationButton } from "./StudyAddVariationButton";
 import type { StudyPvRequest } from "./StudyCandidatesPanel";
 import { StudyIconButton } from "./StudyIconButton";
-import { AddBranchIcon, PlayIcon } from "./StudyIcons";
+import { PlayIcon } from "./StudyIcons";
 import { studyFirstMoveLabel, unbrokenMoveText } from "./studyView";
 import {
     betterShortestLine,
@@ -423,12 +424,11 @@ function PvActions({
                 <PlayIcon />
             </StudyIconButton>
             {onAddPvAsVariation && (
-                <StudyIconButton
+                <StudyAddVariationButton
                     label={t("study.mate.addLineButton", { kind })}
-                    onClick={() => onAddPvAsVariation(request)}
-                >
-                    <AddBranchIcon />
-                </StudyIconButton>
+                    request={request}
+                    onAdd={onAddPvAsVariation}
+                />
             )}
         </div>
     );

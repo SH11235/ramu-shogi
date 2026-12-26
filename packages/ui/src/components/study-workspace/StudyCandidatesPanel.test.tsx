@@ -99,43 +99,6 @@ it("詰めた欄では、定跡の木への印を候補手の一覧の後ろに�
     expect(treeFollowsList()).toBe(true);
 });
 
-it("読み筋をたどっている間は、上下のキーを読み筋の送りに譲り、元の局面に木の印を付けさせない", () => {
-    const { doc, ids } = createTestStudy([cp(1)]);
-    const pv = ["7g7f"];
-    const note = applyStudyOps(doc, [putScoreOp(ids[0], cp(2), { pv })]);
-    const node = buildStudyViewTree(note, TEST_LAYER_ID).tree.nodes.get(ids[0]);
-    if (!node) throw Error("開始局面がありません");
-    const view = (walking: boolean) => (
-        <TooltipProvider>
-            <StudyCandidatesPanel
-                compact
-                scrollable
-                node={node}
-                source={null}
-                positionResult={studyDisplayResults(note, TEST_LAYER_ID).get(ids[0]) ?? null}
-                visibleMainLine={new Set([ids[0]])}
-                analysisMode={null}
-                isPreparing={false}
-                live={undefined}
-                showLivePreview={false}
-                walkingPv={walking ? { nodeId: ids[0], pv, index: 1, playing: false } : undefined}
-                treeRequest={{ enabled: false, toggle: vi.fn() }}
-                onCancel={vi.fn()}
-                onDisabledReason={vi.fn()}
-                onPreviewPv={vi.fn()}
-                onAddPvAsVariation={vi.fn()}
-            />
-        </TooltipProvider>
-    );
-    const { container, rerender } = render(view(false));
-    const mark = () => screen.getByRole<HTMLButtonElement>("button", { name: /木で読む/ });
-    expect(container.querySelector("[data-kifu-scroll]")).not.toBeNull();
-    expect(mark().disabled).toBe(false);
-    rerender(view(true));
-    expect(container.querySelector("[data-kifu-scroll]")).toBeNull();
-    expect(mark().disabled).toBe(true);
-});
-
 it("英語では、候補手と読み筋を棋譜の一覧と同じ表記にする", async () => {
     setActiveTranslator(createTranslator("en", await loadCatalog("en")));
     const { doc, ids } = createTestStudy([cp(1)]);

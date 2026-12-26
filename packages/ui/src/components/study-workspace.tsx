@@ -16,12 +16,14 @@ import {
     type LastMove,
     type PieceType,
     type Player,
+    type PositionState,
     type Square,
     type StudyAnalysisResult,
     type StudyBookReading,
     type StudyBookRecords,
     type StudyDocument,
     type StudyOp,
+    studyScoreToKifuEval,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
@@ -35,6 +37,7 @@ import { KIFU_NAV_STEP_TEN } from "./shogi-match/components/KifuNavigationToolba
 import { MatchNnueDownloadDialog } from "./shogi-match/components/MatchNnueDownloadDialog";
 import { type HandInfo, MobileBoardSection } from "./shogi-match/components/MobileBoardSection";
 import { PCBoardContent } from "./shogi-match/components/PCBoardContent";
+import { PvPreviewDialog } from "./shogi-match/components/PvPreviewDialog";
 import { TOOLTIP_DELAY_DURATION_MS } from "./shogi-match/constants";
 import { normalizeCandidateArrowSettings } from "./shogi-match/displaySettingsFields";
 import { DISPLAY_SETTINGS_STORAGE_KEY } from "./shogi-match/hooks/useBoardPattern";
@@ -108,7 +111,6 @@ import {
 } from "./study-workspace/StudyPlayedVerdict";
 import { StudyPlayFromPositionDialog } from "./study-workspace/StudyPlayFromPositionDialog";
 import { type StudyBandLine, StudyPositionBand } from "./study-workspace/StudyPositionBand";
-import { StudyPvWalkBand } from "./study-workspace/StudyPvWalkBand";
 import {
     STUDY_READ_MODE_STATUS,
     type StudyReadKind,
@@ -159,15 +161,6 @@ import {
     deriveStudyPositionInsights,
     deriveStudyVisibleReading,
 } from "./study-workspace/studyPositionInsights";
-import {
-    advanceStudyPvSession,
-    isSameStudyPv,
-    resolveStudyPvWalk,
-    type StudyPvSession,
-    startStudyPvSession,
-    stepStudyPvSession,
-    toggleStudyPvSession,
-} from "./study-workspace/studyPvWalk";
 import { studyReadingDepth, useStudyLastLive } from "./study-workspace/studyReadingProgress";
 import { studyRetryMarks } from "./study-workspace/studyRetry";
 import {
@@ -363,9 +356,6 @@ interface StudyWorkspaceViewProps extends StudyWorkspaceCommonProps {
     /** 詰み探索。渡さなければ出さない。 */
     mate?: StudyMateController;
 }
-
-/** 読み筋の再生で、次の手へ進むまでの時間。 */
-const PV_PLAY_INTERVAL_MS = 900;
 
 /** USI の指し手から、盤上で強調する最終手を作る。 */
 function lastMoveOf(usiMove: string | null): LastMove | undefined {
@@ -712,8 +702,16 @@ function StudyWorkspaceContent({
         what: "deep" | "mate" | "shortest" | "full";
         nodeId: string | null;
     } | null>(null);
-    /** 主の盤でたどっている読み筋。 */
-    const [pvSession, setPvSession] = useState<StudyPvSession | null>(null);
+    /** 別の盤のダイアログで見ている読み筋。ノートの局面と手順は変えない。 */
+    const [pvPreview, setPvPreview] = useState<{
+        pv: string[];
+        startPosition: PositionState;
+        /** 最初の手の表記（候補手の欄と同じ。直前の手と同じマスなら「同」）。 */
+        firstMoveLabel: string | null;
+        ply: number;
+        evalCp?: number;
+        evalMate?: number;
+    } | null>(null);
 
     /**
      * 局面を移った回数。止め終わるのを待ってから始める操作が、待つ間に局面を移ったかを見る
@@ -736,7 +734,6 @@ function StudyWorkspaceContent({
         onCurrentNodeChange,
         onMessageChange,
         locked,
-        onNavigate: () => setPvSession(null),
         onLeave: (leaving) => {
             leaveCountRef.current += 1;
             setAutoFinishedNodeId(null);
@@ -760,11 +757,6 @@ function StudyWorkspaceContent({
     }, [currentNodeId]);
     const { selection, promotionSelection } = nav;
     const position = currentNode.positionAfter;
-    const walk = resolveStudyPvWalk(pvSession, tree, currentNodeId, moveNotation);
-    const stepWalk = (delta: number): void =>
-        setPvSession((session) => session && stepStudyPvSession(session, delta));
-    const toggleWalk = (): void =>
-        setPvSession((session) => session && toggleStudyPvSession(session));
     const storedNode = Object.hasOwn(doc.tree.nodes, currentNodeId)
         ? doc.tree.nodes[currentNodeId]
         : undefined;
@@ -829,7 +821,7 @@ function StudyWorkspaceContent({
     const retrying = retry.state?.atQuestion === true;
     const retryPosition = (retrying && retry.state?.answeredPosition) || null;
     /** 盤に、見ている手の局面ではなく、その先の局面を出している。 */
-    const boardIsAhead = retryPosition !== null || walk !== null;
+    const boardIsAhead = retryPosition !== null;
 
     const editing = useStudyMoveEditing({
         doc,
@@ -841,36 +833,28 @@ function StudyWorkspaceContent({
         fetchLegalMoves,
         onApplyOps,
         onMessageChange,
-        // 読み筋の中で指した手は足す先が無いので、盤では受け取らない。
-        solving: walk
-            ? { key: "walk", accepting: false, onMove: () => {} }
-            : retrying && retry.state?.item
-              ? {
-                    key: `${retry.state.item.nodeId}:${retry.state.revealed}`,
-                    accepting: retryPosition === null,
-                    onMove: retry.answer,
-                }
-              : undefined,
+        solving:
+            retrying && retry.state?.item
+                ? {
+                      key: `${retry.state.item.nodeId}:${retry.state.revealed}`,
+                      accepting: retryPosition === null,
+                      onMove: retry.answer,
+                  }
+                : undefined,
     });
     const { handleSquareSelect, handlePromotionChoice, handleHandSelect, getLegalSet } =
         editing.board;
 
     const boardSectionRef = useRef<HTMLDivElement | null>(null);
-    const steps = walk
-        ? {
-              onForward: () => stepWalk(1),
-              onBack: () => stepWalk(-1),
-              onToStart: () => stepWalk(-walk.moves.length),
-              onToEnd: () => stepWalk(walk.moves.length),
-          }
-        : {
-              onForward: nav.goForward,
-              onBack: nav.goBack,
-              onToStart: nav.goToStart,
-              onToEnd: nav.goToEnd,
-          };
+    const steps = {
+        onForward: nav.goForward,
+        onBack: nav.goBack,
+        onToStart: nav.goToStart,
+        onToEnd: nav.goToEnd,
+    };
     /** 盤の上に、盤を使わないダイアログやメニューを重ねている。 */
     const isBoardCovered =
+        pvPreview !== null ||
         deleteTargetId !== null ||
         playConfirm !== null ||
         isSettingsOpen ||
@@ -881,21 +865,9 @@ function StudyWorkspaceContent({
         isNewNoteOpen ||
         (bookEnabled && bookOpen) ||
         diagramSource !== null;
-    const advancesWalk = walk?.playing === true && !isBoardCovered;
-    useEffect(() => {
-        if (!advancesWalk) return;
-        const timer = setTimeout(
-            () =>
-                setPvSession((session) =>
-                    session && session === pvSession ? advanceStudyPvSession(session) : session,
-                ),
-            PV_PLAY_INTERVAL_MS,
-        );
-        return () => clearTimeout(timer);
-    }, [advancesWalk, pvSession]);
     useKifuKeyboardNavigation({
         ...steps,
-        // 確認ダイアログが開いている間は、そちらのキー操作を優先する。
+        // ダイアログが開いている間は、そちらのキー操作を優先する。
         disabled: locked || isBoardCovered || isTreeOpen,
         containerRef: boardSectionRef,
         enableWheelNavigation: displaySettings.enableWheelNavigation,
@@ -933,80 +905,39 @@ function StudyWorkspaceContent({
         });
 
     // --- 編集 ---
-    /** 読み筋を開いた操作へ戻るための、開いたボタンと、それが作り直されたときに探す手がかり。 */
-    const walkOpenerRef = useRef<{ button: HTMLElement; label: string | null } | null>(null);
+    /** 読み筋を閉じたら戻る、開いたボタンと、それが作り直されたときに探す手がかり。 */
+    const pvOpenerRef = useRef<{ button: HTMLElement; label: string | null } | null>(null);
     const previewPv = (request: StudyPvRequest): void => {
-        if (walk && isSameStudyPv(walk.request, request)) {
-            toggleWalk();
-            return;
-        }
-        const session = startStudyPvSession(tree, currentNodeId, request);
-        if (!session) return;
+        const baseNode = tree.nodes.get(request.nodeId);
+        if (!baseNode) return;
         const opener = document.activeElement;
-        // 読み筋から別の読み筋へ移ったときも、最後に押したボタンへ戻す。
-        if (opener instanceof HTMLButtonElement && !opener.closest("[data-study-pv-walk]")) {
-            walkOpenerRef.current = { button: opener, label: opener.ariaLabel };
-        }
-        nav.setSelection(null);
-        nav.setPromotionSelection(null);
-        // 確かめている途中のパスが、読み筋をたどる間に足されないようにする。
-        cancelPendingPass();
-        setPvSession(session);
-        // 帯や見出しから開くと、押したボタンは読み筋の欄に替わる。
-        setTimeout(() => {
-            const active = document.activeElement;
-            if (active && active !== document.body && !active.closest("[inert]")) return;
-            focusVisible("[data-study-pv-return]");
+        pvOpenerRef.current =
+            opener instanceof HTMLButtonElement
+                ? { button: opener, label: opener.ariaLabel }
+                : null;
+        const evalData = studyScoreToKifuEval(request.score);
+        setPvPreview({
+            pv: request.pv,
+            startPosition: baseNode.positionAfter,
+            firstMoveLabel: studyFirstMoveLabel(baseNode, request.pv, moveNotation),
+            ply: baseNode.ply,
+            evalCp: evalData?.scoreCp,
+            evalMate: evalData?.scoreMate,
         });
     };
-    const endWalk = (): void => {
-        const active = document.activeElement;
-        const losesFocus =
-            !active ||
-            active === document.body ||
-            active.closest("[data-study-pv-walk], [data-study-pv-play]") !== null;
-        const opener = walkOpenerRef.current;
-        walkOpenerRef.current = null;
-        setPvSession(null);
-        if (!losesFocus) return;
-        setTimeout(() => {
-            if (!opener) {
-                focusFallback();
-                return;
-            }
-            if (focusScope().contains(opener.button) && !opener.button.matches(":disabled")) {
-                opener.button.focus({ preventScroll: true });
-                return;
-            }
-            const recreated = opener.label
-                ? `button[aria-label="${CSS.escape(opener.label)}"]`
-                : "[data-study-verdict] button";
-            if (!focusVisible(recreated)) focusFallback();
-        });
-    };
-    // 重なりの一番上（木を開いていれば木）で押された Esc で、木やツールチップより先に読み筋を閉じる。
-    const onWalkEscape = useEffectEvent((event: KeyboardEvent): void => {
-        if (event.key !== "Escape" || event.isComposing) return;
-        const layers = document.querySelectorAll(
-            '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"], [role="listbox"]',
-        );
-        if (layers.length > (isTreeOpen ? 1 : 0)) return;
-        if (
-            document.activeElement?.closest(
-                'input, textarea, select, [contenteditable="true"], [data-tree-jump="overlay"]',
-            )
-        ) {
+    const restorePvFocus = (event: Event): void => {
+        event.preventDefault();
+        const opener = pvOpenerRef.current;
+        pvOpenerRef.current = null;
+        if (opener && focusScope().contains(opener.button) && !opener.button.matches(":disabled")) {
+            opener.button.focus({ preventScroll: true });
             return;
         }
-        event.preventDefault();
-        endWalk();
-    });
-    const isWalking = walk !== null;
-    useEffect(() => {
-        if (!isWalking) return;
-        window.addEventListener("keydown", onWalkEscape, true);
-        return () => window.removeEventListener("keydown", onWalkEscape, true);
-    }, [isWalking]);
+        // 解析中の候補の行は、見ている間に次の読みの行へ入れ替わる。
+        if (opener?.label && focusVisible(`button[aria-label="${CSS.escape(opener.label)}"]`))
+            return;
+        focusFallback();
+    };
     // PC の盤の下のボタンは押したボタンの文字で返すので、画面の上の通知は出さない（notify: false）。
     // スマートフォンのメニューは押すと閉じるので、通知で返す。
     const copyFailure = useRef<Message | null>(null);
@@ -1160,8 +1091,8 @@ function StudyWorkspaceContent({
     /** 別のタブで読み方を選び直した回数。待っている操作が、その選択を上書きしないために見る。 */
     const readModeChangedElsewhereRef = useRef(0);
     const autoAnalyze = !readOnly && storedReadMode === "read";
-    /** 読み方を変えずに読みを休む。解き直しの問題の局面と読み筋の中では、読みの値を出さない。 */
-    const readingPaused = retrying || walk !== null;
+    /** 読み方を変えずに読みを休む。解き直しの問題の局面では、読みの値を出さない。 */
+    const readingPaused = retrying;
     const setAutoAnalyze = (enabled: boolean): void =>
         setStoredReadMode((previous) =>
             enabled ? "read" : previous === "mate" || previous === "stop-mate" ? previous : "stop",
@@ -2001,33 +1932,24 @@ function StudyWorkspaceContent({
     // --- 表示 ---
     /** 解き直しで正解し、ノートに足さずに盤だけ進めている手。 */
     const answeredUsi = (retryPosition && retry.state?.attempt?.usi) || null;
-    /** 盤に出している局面。読み筋の中や解き直しの答えの先では、見ているノートの局面と違う。 */
+    /** 盤に出している局面。解き直しの答えの先では、見ているノートの局面と違う。 */
     const shown =
-        walk !== null
+        retryPosition && answeredUsi
             ? {
-                  position: walk.position,
-                  moves: walk.movesFromRoot,
-                  lastUsi: walk.lastUsi,
-                  ply: walk.ply,
-                  label: walk.lastLabel ?? studyMoveLabel(tree, walk.request.nodeId, moveNotation),
+                  position: retryPosition,
+                  moves: [...movesToCurrent, answeredUsi],
+                  lastUsi: answeredUsi,
+                  ply: currentNode.ply + 1,
+                  label:
+                      studyFirstMoveLabel(currentNode, [answeredUsi], moveNotation) ?? answeredUsi,
               }
-            : retryPosition && answeredUsi
-              ? {
-                    position: retryPosition,
-                    moves: [...movesToCurrent, answeredUsi],
-                    lastUsi: answeredUsi,
-                    ply: currentNode.ply + 1,
-                    label:
-                        studyFirstMoveLabel(currentNode, [answeredUsi], moveNotation) ??
-                        answeredUsi,
-                }
-              : {
-                    position,
-                    moves: movesToCurrent,
-                    lastUsi: currentNode.usiMove,
-                    ply: currentNode.ply,
-                    label: studyMoveLabel(tree, currentNodeId, moveNotation),
-                };
+            : {
+                  position,
+                  moves: movesToCurrent,
+                  lastUsi: currentNode.usiMove,
+                  ply: currentNode.ply,
+                  label: studyMoveLabel(tree, currentNodeId, moveNotation),
+              };
     const grid = (() => {
         const base = boardToGrid(shown.position.board);
         return flipBoard ? [...base].reverse().map((row) => [...row].reverse()) : base;
@@ -2084,9 +2006,9 @@ function StudyWorkspaceContent({
                 labels: getBoardLabels(flipBoard, moveNotation),
                 pattern: boardPattern,
             },
-            // 解き直しの問題の答えは、図にも出さない。読み筋の中の局面には、記録した値が無い。
+            // 解き直しの問題の答えは、図にも出さない。
             evaluation:
-                !retrying && !walk && best?.score && bestLabel
+                !retrying && best?.score && bestLabel
                     ? t("study.diagram.evaluationCaption", {
                           // 図は単独で読まれるので、互角の 0 に符号を付けない。
                           score:
@@ -2200,17 +2122,12 @@ function StudyWorkspaceContent({
     };
     const boardStatus = (
         <div className="@container flex w-full items-center gap-2">
-            <output aria-live={walk?.playing ? "off" : undefined} className="min-w-0 shrink-0">
+            <output className="min-w-0 shrink-0">
                 <span className="block truncate text-sm font-semibold text-wafuu-sumi">
                     {boardTitle}
                 </span>
             </output>
-            {walk && (
-                <span className="shrink-0 rounded-sm border border-border bg-wafuu-washi-warm px-1.5 py-0.5 text-xs text-wafuu-sumi">
-                    {t("study.pvWalk.label")}
-                </span>
-            )}
-            {verdict && !walk && (
+            {verdict && (
                 <StudyHeadingVerdict
                     verdict={verdict}
                     showsArrow={verdictArrow !== null}
@@ -2222,7 +2139,7 @@ function StudyWorkspaceContent({
                 <span
                     className={cn(
                         "shrink-0 pe-1 text-xs text-wafuu-sumi-light",
-                        verdict && !walk && "@max-[26rem]:sr-only",
+                        verdict && "@max-[26rem]:sr-only",
                     )}
                 >
                     {shown.position.turn === "sente"
@@ -2241,42 +2158,31 @@ function StudyWorkspaceContent({
             </div>
         </div>
     );
-    const navProps = walk
-        ? {
-              index: walk.index,
-              total: walk.moves.length,
-              ...steps,
-              onBackTen: () => stepWalk(-KIFU_NAV_STEP_TEN),
-              onForwardTen: () => stepWalk(KIFU_NAV_STEP_TEN),
-          }
-        : {
-              index: currentIndex,
-              total: line.length - 1,
-              ...steps,
-              onBackTen: () => nav.navigateToPly(Math.max(0, currentIndex - KIFU_NAV_STEP_TEN)),
-              onForwardTen: () =>
-                  nav.navigateToPly(Math.min(line.length - 1, currentIndex + KIFU_NAV_STEP_TEN)),
-          };
+    const navProps = {
+        index: currentIndex,
+        total: line.length - 1,
+        ...steps,
+        onBackTen: () => nav.navigateToPly(Math.max(0, currentIndex - KIFU_NAV_STEP_TEN)),
+        onForwardTen: () =>
+            nav.navigateToPly(Math.min(line.length - 1, currentIndex + KIFU_NAV_STEP_TEN)),
+    };
     // 選んでいる駒の影（マウスを乗せた行き先に出す）
     const moveShadow = useMoveShadow({
-        enabled: walk === null && (retrying ? retryPosition === null : !editingDisabled),
+        enabled: retrying ? retryPosition === null : !editingDisabled,
         selection,
         grid,
         turn: position.turn,
         positionKey: `${tree.startSfen}|${movesToCurrent.join(" ")}`,
         getLegalSet,
     });
-    // 読み筋の中では、開いた局面の矢印と印を重ねない。
-    const boardMarks: ShogiBoardMark[] = walk
-        ? []
-        : [
-              ...(retrying && retry.state ? studyRetryMarks(retry.state, tree) : []),
-              ...candidateArrows.map(({ arrow }) => arrow),
-              ...(verdictArrow ? [verdictArrow] : []),
-              ...(boardVerdict && verdictSquare
-                  ? [{ square: verdictSquare, verdict: boardVerdict }]
-                  : []),
-          ];
+    const boardMarks: ShogiBoardMark[] = [
+        ...(retrying && retry.state ? studyRetryMarks(retry.state, tree) : []),
+        ...candidateArrows.map(({ arrow }) => arrow),
+        ...(verdictArrow ? [verdictArrow] : []),
+        ...(boardVerdict && verdictSquare
+            ? [{ square: verdictSquare, verdict: boardVerdict }]
+            : []),
+    ];
     /** 押したボタンが欄の切り替えで消える操作の後に、読み上げとキー操作の起点を解き直しの欄へ移す。 */
     const focusRetryHeading = (): void => {
         setTimeout(() =>
@@ -2447,12 +2353,7 @@ function StudyWorkspaceContent({
     const bandReading = bandShowsReading || liveHere !== undefined;
     // 最初の読み（途中の値か、深さ）がまだ届いていない。AI の読み込み・エンジンの起動を待っている。
     const awaitingFirstReading = liveHere === undefined || !hasStudyLiveStarted(liveHere);
-    // 読み筋の間は読みを休むが、読み始めを待つ枠は残し、下の欄を動かさない。
     const waitsForReading = bandReading && awaitingFirstReading;
-    const [waitedBeforeWalk, setWaitedBeforeWalk] = useState(waitsForReading);
-    if (!isWalking && waitedBeforeWalk !== waitsForReading) {
-        setWaitedBeforeWalk(waitsForReading);
-    }
     const modeLocked = analysis.mode === "full";
     const mateUnavailableReason =
         mate?.supported !== true
@@ -2465,10 +2366,9 @@ function StudyWorkspaceContent({
         onPass: () => void startDeepAfterPass(),
         disabled: {
             // パス・詰みは、準備中・全体の解析の途中には選べない（読むを選ぶと全体の解析を止める）。
-            // 解き直しの問題と読み筋の中では、盤に出している局面と違う局面に足されるので、パスを選べない。
+            // 解き直しの問題では、盤に出している局面と違う局面に足されるので、パスを選べない。
             pass:
                 retrying ||
-                walk !== null ||
                 (readMode !== "pass" && (analysis.isPreparing || analysis.mode === "full")),
             mate:
                 mate?.supported !== true ||
@@ -2505,7 +2405,7 @@ function StudyWorkspaceContent({
     const mateNotice =
         mateMode && mateHere?.status === "done" ? t("study.positionBand.mateFinishedLabel") : null;
     const bandRecord = bandLineOf(savedPicked?.result ?? null);
-    const readingBand = (
+    const positionBand = (
         <StudyPositionBand
             live={bandLive}
             secondaryLive={secondaryLive}
@@ -2513,12 +2413,9 @@ function StudyWorkspaceContent({
             mateReading={mateSearchingHere}
             mateNotice={mateNotice}
             record={bandRecord}
-            onPlayRecord={playRecordPv}
-            played={
-                isMobile && verdict ? (
-                    <StudyBandVerdict verdict={verdict} onPlayBest={playVerdictBest} />
-                ) : undefined
-            }
+            // 指では帯に触れただけで盤が動かないようにする。読み筋は候補手の欄の ▶ から見る。
+            onPlayRecord={isMobile ? undefined : playRecordPv}
+            played={isMobile && verdict ? <StudyBandVerdict verdict={verdict} /> : undefined}
             reading={bandReading}
             notice={autoReadingFinished ? t("study.workspace.autoReadingFinishedNotice") : null}
             // 帯はこの局面のことなので「この局面は」を省き、幅の狭い画面でも最後まで読めるようにする。
@@ -2550,43 +2447,6 @@ function StudyWorkspaceContent({
             }
         />
     );
-    // 読み筋をたどる間も元の帯を残して隠し、帯の高さと、戻った後のボタンを保つ。
-    /** 上限や隠しているパスのために途中までしか残せない読み筋には、残す操作を出さない。 */
-    const canKeepWalk =
-        walk !== null &&
-        !editingDisabled &&
-        editing.planPvVariation(walk.request)?.moves.length === walk.moves.length;
-    const positionBand = (
-        <div className="relative min-w-0">
-            <div inert={isWalking} className={cn(isWalking && "invisible")}>
-                {readingBand}
-            </div>
-            {walk && (
-                <StudyPvWalkBand
-                    walk={walk}
-                    returnLabel={
-                        nav.onMainLine
-                            ? t("study.moveList.returnToMainLineButton")
-                            : t("study.pvWalk.returnButton")
-                    }
-                    onReturn={endWalk}
-                    onTogglePlay={toggleWalk}
-                    onKeep={
-                        canKeepWalk
-                            ? () => {
-                                  editing.addPvAsVariation(walk.request, walk.index);
-                                  // 押したボタンは読み筋の欄ごと消えるので、移った先の手へ移す。
-                                  setTimeout(() => {
-                                      if (!focusVisible(CURRENT_MOVE_BUTTON)) focusFallback();
-                                  });
-                              }
-                            : undefined
-                    }
-                    stacked={!isMobile && !editingDisabled}
-                />
-            )}
-        </div>
-    );
     const retryItem = retry.state?.item ?? null;
     const retryBest = retry.state?.best ?? null;
     const retryPanel = retry.state && (
@@ -2597,7 +2457,6 @@ function StudyWorkspaceContent({
             onSelectSide={retry.selectSide}
             onReveal={retry.reveal}
             onNext={() => {
-                setPvSession(null);
                 retry.next();
                 if (retry.state && retry.state.index + 1 >= retry.state.total) focusRetryHeading();
             }}
@@ -2609,16 +2468,12 @@ function StudyWorkspaceContent({
                 retry.returnToQuestion();
                 focusRetryHeading();
             }}
-            walk={retrying ? walk : null}
-            onEndWalk={endWalk}
-            onToggleWalk={toggleWalk}
             onPreviewBest={() => {
                 if (retryItem && retryBest) {
                     previewPv({ ...retryBest, nodeId: retryItem.parentId });
                 }
             }}
             onEnd={() => {
-                setPvSession(null);
                 retry.end();
                 // 押したボタンは欄ごと消えるので、始めたボタン（無ければ候補手のタブか、グラフを開くボタン）へ戻す。
                 setTimeout(() => {
@@ -2671,7 +2526,7 @@ function StudyWorkspaceContent({
                                 displaySettings.showCandidateArrows && candidateArrows.length > 0,
                             count: candidateArrowCount,
                         }}
-                        readingSoon={isWalking ? waitedBeforeWalk : waitsForReading}
+                        readingSoon={waitsForReading}
                         readingStopped={readMode === "stop" || readingPaused}
                         lastLive={lastLive && belongsToDisplay(lastLive.live) ? lastLive : null}
                         rootMoveCount={rootMoveCount}
@@ -2682,11 +2537,6 @@ function StudyWorkspaceContent({
                         onCancel={cancelAnalysis}
                         onDisabledReason={(text) => onMessageChange({ type: "warning", text })}
                         onPreviewPv={previewPv}
-                        walkingPv={
-                            walk
-                                ? { ...walk.request, index: walk.index, playing: walk.playing }
-                                : undefined
-                        }
                         onRowFocusLost={focusFallback}
                         onAddPvAsVariation={readOnly ? undefined : editing.addPvAsVariation}
                         mate={
@@ -2920,19 +2770,12 @@ function StudyWorkspaceContent({
     );
     const commitTitle = (value: string): void => void onApplyOps([{ type: "setTitle", value }]);
     const { rootTop } = mobileMeasure;
-    const wantsBrowseLayout =
+    const browseLayout =
         !insights.positionResult &&
         !isReading &&
         !(lastLive && belongsToDisplay(lastLive.live)) &&
         !openBook &&
         comparison.ais.length <= 1;
-    // 読み筋に入ると読みが止まるので、入る前の配置を保って棋譜の欄の高さを変えない。
-    const [browseLayoutBeforeWalk, setBrowseLayoutBeforeWalk] = useState(wantsBrowseLayout);
-    if (!isWalking && browseLayoutBeforeWalk !== wantsBrowseLayout) {
-        setBrowseLayoutBeforeWalk(wantsBrowseLayout);
-    }
-    const browseLayout = isWalking ? browseLayoutBeforeWalk : wantsBrowseLayout;
-
     return (
         <TooltipProvider delayDuration={TOOLTIP_DELAY_DURATION_MS}>
             {isMobile && navigation && <div className="shrink-0 px-3">{navigation}</div>}
@@ -3035,11 +2878,7 @@ function StudyWorkspaceContent({
                     {isMobile ? (
                         <StudyMobileLayout
                             tab={mobileTab}
-                            onTabChange={(tab) => {
-                                // 解き直しの読み筋を戻すボタンは候補手のタブにしか無いので、離れるときに終える。
-                                if (retrying && walk && tab !== "candidates") setPvSession(null);
-                                setMobileTab(tab);
-                            }}
+                            onTabChange={setMobileTab}
                             leading={mobileLeading}
                             measure={mobileMeasure}
                             locked={locked}
@@ -3081,7 +2920,7 @@ function StudyWorkspaceContent({
                             commentBox={commentBox}
                             showsComment={showsComment}
                             // 変化に入ったあと、どの表示からでも本譜へ戻れるようにする。
-                            onBackToMainLine={nav.onMainLine || walk ? null : nav.backToMainLine}
+                            onBackToMainLine={nav.onMainLine ? null : nav.backToMainLine}
                             // 帯の最善手と読み方は、解き直しの答えになるので出さない。
                             positionBand={retrying ? null : positionBand}
                             graphPanel={graphPanel}
@@ -3306,14 +3145,9 @@ function StudyWorkspaceContent({
                 onSelect={(nodeId) => navigateTo(nodeId)}
                 flipBoard={flipBoard}
                 returnFocus={treeOpener}
-                walk={
-                    walk
-                        ? { title: boardTitle, onBack: steps.onBack, onForward: steps.onForward }
-                        : undefined
-                }
                 boardTitle={answeredUsi && !locked ? boardTitle : undefined}
                 canAddMoves={!editingDisabled && !retrying}
-                // 解き直しの問題では、帯と同じく値を伏せる。読み筋の間は、盤の局面の値ではないので出さない。
+                // 解き直しの問題では、帯と同じく値を伏せる。
                 reading={bandReading && !boardIsAhead && !retrying}
                 readingLine={boardIsAhead || retrying ? null : bandReading ? bandLive : bandRecord}
                 storedTree={doc.tree}
@@ -3337,7 +3171,7 @@ function StudyWorkspaceContent({
                     </div>
                 }
                 renderBoard={
-                    locked && !walk
+                    locked
                         ? undefined
                         : ({ cellSize, handPlacement }) => (
                               <div
@@ -3381,6 +3215,24 @@ function StudyWorkspaceContent({
                         : currentMoveButton.current
                 }
             />
+
+            {pvPreview && (
+                <PvPreviewDialog
+                    onClose={() => setPvPreview(null)}
+                    onCloseAutoFocus={restorePvFocus}
+                    pv={pvPreview.pv}
+                    startPosition={pvPreview.startPosition}
+                    ply={pvPreview.ply}
+                    evalCp={pvPreview.evalCp}
+                    evalMate={pvPreview.evalMate}
+                    squareNotation={displaySettings.squareNotation}
+                    moveNotation={moveNotation}
+                    showBoardLabels={displaySettings.showBoardLabels}
+                    flipBoard={flipBoard}
+                    description={t("study.workspace.pvPlaybackDescription")}
+                    firstMoveLabel={pvPreview.firstMoveLabel ?? undefined}
+                />
+            )}
         </TooltipProvider>
     );
 }

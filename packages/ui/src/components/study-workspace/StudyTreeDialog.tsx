@@ -48,35 +48,32 @@ type StudyTreeProps = {
     reading?: boolean;
     readingLine?: StudyBandLine | null;
     boardFooter?: ReactNode;
-    /** 盤で読み筋をたどっている間の表題と、手の送り（矢印キーは木でなく読み筋を送る）。 */
-    walk?: { title: string; onBack: () => void; onForward: () => void };
     /** 盤が選んでいる手の局面と違うとき（解き直しの答えの局面）の、盤の見出し。 */
     boardTitle?: string;
 };
 
 export function StudyTreeDialog(props: StudyTreeProps): ReactElement {
-    const { open, onOpenChange, tree, storedTree, currentNodeId, onSelect, returnFocus, walk } =
-        props;
-    const boardTitle = walk?.title ?? props.boardTitle;
+    const {
+        open,
+        onOpenChange,
+        tree,
+        storedTree,
+        currentNodeId,
+        onSelect,
+        returnFocus,
+        boardTitle,
+    } = props;
     const notation = useMoveDisplayNotation();
     const { graph, getRows } = useStudyGraph(open, tree, storedTree, notation);
     const selected = graph?.indexOf.get(currentNodeId) ?? 0;
     const node = graph?.tree.nodes[selected];
     const select = (index: number) => {
         const id = graph?.ids[index];
-        // 読み筋をたどっている間は、いまの手を選び直しても読み筋を終える。
-        if (id !== undefined && (id !== currentNodeId || walk)) onSelect(id);
+        if (id !== undefined && id !== currentNodeId) onSelect(id);
     };
     // ←→ で手を戻す・進める（進むのは先頭の子）、↑↓ で同じ局面からの別の手へ移る。
     function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
         if (!graph || !node || event.altKey || event.ctrlKey || event.metaKey) return;
-        if (walk) {
-            if (!event.key.startsWith("Arrow")) return;
-            event.preventDefault();
-            if (event.key === "ArrowLeft" || event.key === "ArrowUp") walk.onBack();
-            else walk.onForward();
-            return;
-        }
         const siblings = node.parent === null ? [] : graph.tree.nodes[node.parent].children;
         const at = siblings.indexOf(node.id);
         const next: Record<string, number | null | undefined> = {
@@ -124,7 +121,7 @@ export function StudyTreeDialog(props: StudyTreeProps): ReactElement {
                                 })}
                     </output>
                     <p className="hidden min-w-0 flex-1 truncate text-xs text-wafuu-sumi-light lg:block">
-                        {!walk && t("study.treeDialog.keyboardInstructions")}
+                        {t("study.treeDialog.keyboardInstructions")}
                     </p>
                     <DialogClose asChild>
                         <Button autoFocus variant="outline" size="sm" className="ml-auto shrink-0">
@@ -281,14 +278,10 @@ function StudyGraph({
             onSelect={select}
             flipBoard={flipBoard}
             explore
-            pinnedBoard={
-                options.walk && { hint: t("study.pvWalk.label"), title: options.walk.title }
-            }
             boardTitle={options.boardTitle}
             renderBoard={renderBoard}
             onActivate={(index) => {
-                // 読み筋をたどっている間は、盤に出しているその局面のまま閉じる。
-                if (!options.walk) select(index);
+                select(index);
                 onOpenChange(false);
             }}
             className="flex-1 rounded-lg border border-border bg-wafuu-washi"

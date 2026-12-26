@@ -42,15 +42,18 @@ export function StudyCompactAnalysisAction({
             : t("study.candidates.fullRunActiveLabel");
         return (
             <div className="flex shrink-0 items-center gap-1">
+                <span className="flex max-[359px]:hidden">
+                    <RamRunningIcon />
+                </span>
+                <span className="hidden max-[359px]:flex">
+                    <RamRunningIcon dotSize={1} />
+                </span>
                 <output
                     aria-live="polite"
-                    className="grid min-w-[9ch] justify-items-center whitespace-nowrap leading-[14px]"
+                    className="grid min-w-[5ch] justify-items-center whitespace-nowrap leading-[14px]"
                 >
                     <span className="sr-only">{progressLabel}</span>
-                    <span aria-hidden="true" className="flex items-center gap-1">
-                        <RamRunningIcon dotSize={1} />
-                        {status}
-                    </span>
+                    <span aria-hidden="true">{status}</span>
                     <span aria-hidden="true" className="font-mono tabular-nums">
                         {done}/{count}
                     </span>
