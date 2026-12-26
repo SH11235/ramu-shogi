@@ -1,3 +1,4 @@
+import { useNoticeSpace } from "@shogi/ui/components/book/noticeSpace";
 import { useLayoutEffect, useState } from "react";
 import { type BookLayout, bookLayout, unitPx } from "../layout";
 
@@ -25,4 +26,15 @@ export function useBookLayout(): {
     }, [element]);
 
     return { probe, layout: size && bookLayout(size.w, size.h) };
+}
+
+/**
+ * スマホで下端に重なる、押すまで残る知らせの分だけ、欄を低くする高さと、ページを伸ばす高さ。
+ * 縦に送る低い窓では、欄を低くすると中身を送る所が残らないので、代わりにページを伸ばす。
+ */
+export function useNoticeRoom(layout: BookLayout | null): { panel: number; page: number } {
+    const notice = useNoticeSpace() / unitPx();
+    if (layout?.kind !== "phone") return { panel: 0, page: 0 };
+    if (layout.pageHeight > layout.h) return { panel: 0, page: notice };
+    return { panel: Math.min(notice, layout.panelHeight / 2), page: 0 };
 }

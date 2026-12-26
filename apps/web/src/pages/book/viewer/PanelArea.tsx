@@ -9,6 +9,7 @@ import { APP_HEADER_HEIGHT, BOOK_GAP, BOOK_STACK_GAP, rem } from "../layout";
 import { MovesArea } from "../moves/MovesArea";
 import { PlacePanel } from "../place/PlacePanel";
 import { useBookViewer } from "./context";
+import { useNoticeRoom } from "./useBookLayout";
 
 /** 横長は盤の右、ほかは盤の下に、欄の全部を 1 つの枠で出す。 */
 function areaStyle({ layout, view }: ReturnType<typeof useBookViewer>): CSSProperties {
@@ -36,6 +37,7 @@ export function PanelArea({ analysis, exporting }: PanelAreaProps) {
     const viewer = useBookViewer();
     const { view, layout, image } = viewer;
     const { panel } = view;
+    const room = useNoticeRoom(layout);
     // 画像は履歴に残らないので、戻る・進むで欄だけが開くことがある。
     if (panel === "moves" || panel === "analyze" || (panel === "image" && !image)) {
         return (
@@ -52,12 +54,16 @@ export function PanelArea({ analysis, exporting }: PanelAreaProps) {
         cut: <CutPanel key="cut" />,
     }[panel];
     const page = layout.kind === "phone" && panel !== "image" && panel !== "place";
-    if (!page) return <div style={areaStyle(viewer)}>{content}</div>;
+    if (!page) {
+        return (
+            <div style={{ ...areaStyle(viewer), paddingBottom: rem(room.panel) }}>{content}</div>
+        );
+    }
     // スマホの足した手・書き出し・切り出しは、帯の下の全部を覆う。下の盤は残しておく。
     return (
         <div
             className="absolute inset-x-0 bottom-0 z-20 bg-background"
-            style={{ top: rem(APP_HEADER_HEIGHT) }}
+            style={{ top: rem(APP_HEADER_HEIGHT), paddingBottom: rem(room.panel + room.page) }}
         >
             {content}
         </div>

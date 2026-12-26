@@ -50,7 +50,7 @@ import { PanelArea } from "./PanelArea";
 import { ReturnButtons } from "./ReturnButtons";
 import { TitleRow } from "./TitleRow";
 import { useBookKeys } from "./useBookKeys";
-import { useBookLayout } from "./useBookLayout";
+import { useBookLayout, useNoticeRoom } from "./useBookLayout";
 import { useCameFrom } from "./useCameFrom";
 import { ViewerMenu } from "./ViewerMenu";
 
@@ -104,10 +104,12 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
         />
     );
     const browsing = view.panel === "moves" || view.panel === "analyze";
-    // 下端にボタンを持つ欄では、知らせで覆わない。スマホでは題の下に、ほかでは題の右の空きに出す。
-    const onTop = !browsing && (phone || view.panel !== "added");
     // 足した手の欄は、同じことを欄の中に出している。
     const notStored = viewer.state.additions.unkept && view.panel !== "added";
+    // スマホで押すまで残る知らせは下端に出し、欄をその分低くする。
+    const lowers = phone && (notice ? notice.notice.persistent : notStored);
+    // 下端にボタンを持つ欄では、知らせで覆わない。スマホでは題の下に、ほかでは題の右の空きに出す。
+    const onTop = !browsing && !lowers && (phone || view.panel !== "added");
     const notices = (
         <div
             className={cn(
@@ -218,6 +220,7 @@ export function BookViewer({
     const state = useSyncExternalStore(book.subscribe, book.getState);
     const { view, latestView, update } = useBookView(book, initial);
     const { probe, layout } = useBookLayout();
+    const room = useNoticeRoom(layout);
     const { moves: shownMoves, failure, ...shown } = useBookLine(book, view, state.additions);
     const [image, setImage] = useState<ImageReview | null>(null);
     const [placing, setPlacing] = useState<readonly Draft[]>([]);
@@ -301,7 +304,7 @@ export function BookViewer({
     return (
         <div
             className="relative w-full overflow-hidden"
-            style={{ height: layout ? rem(layout.pageHeight) : undefined }}
+            style={{ height: layout ? rem(layout.pageHeight + room.page) : undefined }}
         >
             {/* バーの出入りで変わらない窓の高さ (svh) を測る。 */}
             <div

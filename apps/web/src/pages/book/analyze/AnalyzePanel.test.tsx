@@ -61,7 +61,7 @@ function Page() {
     } as unknown as BookViewer;
     return (
         <BookViewerContext value={viewer}>
-            <AnalyzePanel analysis={analysis} exporting={false} />
+            <AnalyzePanel analysis={analysis} exporting={false} height={320} />
         </BookViewerContext>
     );
 }

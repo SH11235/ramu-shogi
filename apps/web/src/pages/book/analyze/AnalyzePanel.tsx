@@ -59,10 +59,12 @@ function Note({ children }: { children: ReactNode }) {
 interface AnalyzePanelProps {
     analysis: AnalysisSwitch;
     exporting: boolean;
+    /** 欄の全体の高さ。 */
+    height: number;
 }
 
 /** 検討の欄。候補手の欄と同じ大きさで、代わりに出す。 */
-export function AnalyzePanel({ analysis, exporting }: AnalyzePanelProps) {
+export function AnalyzePanel({ analysis, exporting, height }: AnalyzePanelProps) {
     const viewer = useBookViewer();
     const { state, view, layout, line, current, loading, actions, setBoardMarks } = viewer;
     const { position, sfen } = current;
@@ -210,11 +212,6 @@ export function AnalyzePanel({ analysis, exporting }: AnalyzePanelProps) {
     if (at.known !== null && at.moves.length === 0 && !reading && !analysis.reading && !note) {
         return <SimilarPanel at={at} />;
     }
-    const height =
-        (layout.kind === "phone" ? layout.panelHeight : layout.movesHeight) -
-        TITLE_HEIGHT -
-        COLUMNS_HEIGHT -
-        (note ? NOTE_HEIGHT : 0);
 
     return (
         <Panel
@@ -329,7 +326,7 @@ export function AnalyzePanel({ analysis, exporting }: AnalyzePanelProps) {
                         />
                     ),
                 }))}
-                height={height}
+                height={height - TITLE_HEIGHT - COLUMNS_HEIGHT - (note ? NOTE_HEIGHT : 0)}
                 top={0}
                 anchor={sfen}
                 contain={layout.pageHeight === layout.h}

@@ -1,12 +1,12 @@
-import { useNoticeSpace } from "@shogi/ui/components/book/noticeSpace";
 import { useState } from "react";
 import { AnalyzePanel } from "../analyze/AnalyzePanel";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
-import { BOOK_GAP, BOOK_STACK_GAP, rem, unitPx } from "../layout";
+import { BOOK_GAP, BOOK_STACK_GAP, rem } from "../layout";
 import { SIMILAR_BAR_HEIGHT, SimilarBar } from "../similar/SimilarBar";
 import { SimilarPanel, useShowsSimilar } from "../similar/SimilarPanel";
 import { isAtSimilar } from "../view";
 import { useBookViewer } from "../viewer/context";
+import { useNoticeRoom } from "../viewer/useBookLayout";
 import { CandidatePanel } from "./CandidatePanel";
 import { LinePanel } from "./LinePanel";
 import { MoreMoves } from "./MoreMoves";
@@ -34,15 +34,11 @@ export function MovesArea({ analysis, exporting }: MovesAreaProps) {
     const opened = more !== null && more > first && more - first < line.length ? more : null;
 
     const fromSimilar = isAtSimilar(view);
-    // スマホでは、知らせが欄の下端に重なる。
-    const covered = useNoticeSpace() / unitPx();
-    const rowsHeight =
-        height -
-        (fromSimilar ? SIMILAR_BAR_HEIGHT : 0) -
-        (phone ? Math.min(covered, height / 2) : 0);
+    const uncovered = height - useNoticeRoom(layout).panel;
+    const rowsHeight = uncovered - (fromSimilar ? SIMILAR_BAR_HEIGHT : 0);
     const moves =
         view.panel === "analyze" ? (
-            <AnalyzePanel analysis={analysis} exporting={exporting} />
+            <AnalyzePanel analysis={analysis} exporting={exporting} height={rowsHeight} />
         ) : similar ? (
             <SimilarPanel at={shown.at} />
         ) : phone ? (
@@ -64,7 +60,7 @@ export function MovesArea({ analysis, exporting }: MovesAreaProps) {
                 <SimilarBar />
                 <div style={{ height: rem(rowsHeight) }}>{moves}</div>
                 {opened !== null && (
-                    <MoreMoves ply={opened} height={height} onClose={() => setMore(null)} />
+                    <MoreMoves ply={opened} height={uncovered} onClose={() => setMore(null)} />
                 )}
             </div>
             {!phone && !lineless && (

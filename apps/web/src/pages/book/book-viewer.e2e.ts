@@ -793,6 +793,51 @@ test("書き出した定跡を開いても、元のファイルと元の定跡�
     expect(original).toBe(text);
 });
 
+for (const size of [
+    [390, 664],
+    [412, 430],
+] as const) {
+    test(`${size.join("×")} で、押すまで残る知らせが、どの欄も隠したままにしない`, async ({
+        page,
+    }) => {
+        await openSample(page, size);
+        await refuseAdditions(page);
+        await importMoves(page, ["9i9h", 500]);
+        const closePanel = () => page.getByRole("button", { name: "閉じる" }).first().click();
+        await closePanel();
+        const notice = page.getByRole("status").filter({ hasText: "足した手の変更を残せなかった" });
+        const enter = {
+            候補手: async () => undefined,
+            検討: () => page.getByRole("button", { name: /^検討/ }).last().click(),
+            似た局面: () => openEntry(page, "似た局面"),
+            駒を並べる: () => openEntry(page, "駒を並べる"),
+            書き出す: () => openMenuItem(page, "書き出す"),
+            ここから切り出す: () => openMenuItem(page, "ここから切り出す"),
+        };
+        for (const [name, open] of Object.entries(enter)) {
+            await open();
+            if (name !== "候補手") await expect(panelTitle(page, name)).toBeVisible();
+            await expect(notice).toBeVisible();
+            // 低い窓では、ページを下端まで送れば、欄の全部が見える。
+            await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+            const { y } = await boxOf(notice);
+            const hidden = await page
+                .locator("[data-book-board], main section, main [data-kifu-scroll]")
+                .evaluateAll(
+                    (elements, top) =>
+                        elements
+                            .map((element) => element.getBoundingClientRect())
+                            .filter(({ bottom, height }) => height > 0 && bottom > top + 1).length,
+                    y - (await scrolled(page)),
+                );
+            expect(hidden, name).toBe(0);
+            if (name !== "候補手") {
+                await page.locator("main").getByRole("button", { name: "閉じる" }).last().click();
+            }
+        }
+    });
+}
+
 test("足した手を残せていない定跡から戻るときは、離れるかを 1 度だけ尋ねる", async ({ page }) => {
     await openSample(page, [1280, 800]);
     await page.evaluate(
