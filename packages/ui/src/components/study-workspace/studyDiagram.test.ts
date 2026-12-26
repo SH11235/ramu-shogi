@@ -30,15 +30,17 @@ const hand = (result: ReturnType<typeof layout>, side: "left" | "right") => {
             const badge = result.counts.find(
                 (count) => Math.abs(count.x - x) < 30 && Math.abs(count.y - y) < 20,
             );
-            return `${image.replace(/^.*black_|\.webp$/g, "")}${badge?.count ?? ""}`;
+            return `${image.replace(/^.*(?:black|white)_|\.webp$/g, "")}${badge?.count ?? ""}`;
         });
 };
 
 describe("layoutStudyDiagram", () => {
-    it("向こう側の駒だけを逆さに、画面と同じ駒の画像で描く", () => {
+    it("向こう側の駒だけを、逆さに描かれた画像で描く", () => {
         const { board } = layout();
         for (const flip of [false, true]) {
-            const upsideDown = layout({ flip }).pieces.filter((piece) => piece.upsideDown);
+            const upsideDown = layout({ flip }).pieces.filter(({ image }) =>
+                image.includes("/white_"),
+            );
             expect(upsideDown).toHaveLength(20);
             for (const { y } of upsideDown) expect(y).toBeLessThan(board.y + board.cell * 3);
             // 先手は王、後手は玉。

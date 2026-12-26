@@ -45,14 +45,10 @@ function BoxPiece({
     const { flipBoard } = useMatchState();
     return (
         <img
-            src={getPieceImagePath(owner, pieceType, promoted)}
+            src={getPieceImagePath(owner, pieceType, promoted, (owner === "gote") !== flipBoard)}
             alt=""
             draggable={false}
-            className={cn(
-                "object-contain drop-shadow-piece",
-                (owner === "gote") !== flipBoard && "-rotate-180",
-                className,
-            )}
+            className={cn("object-contain drop-shadow-piece", className)}
         />
     );
 }

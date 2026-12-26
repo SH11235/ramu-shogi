@@ -245,12 +245,12 @@ export function ShogiBoardArrows({
                     const key = `${arrow.from ?? arrow.dropPiece}-${arrow.to}-${arrow.emphasis}`;
                     if (arrow.from === null) {
                         // 駒打ちは駒台の位置が画面の幅で変わるので、矢印にせず行き先に駒の影と輪を描く。
-                        const image = arrow.dropPiece
-                            ? getPieceImagePath(arrow.side, arrow.dropPiece, false)
-                            : null;
                         const upsideDown = flipBoard
                             ? arrow.side === "sente"
                             : arrow.side === "gote";
+                        const image = arrow.dropPiece
+                            ? getPieceImagePath(arrow.side, arrow.dropPiece, false, upsideDown)
+                            : null;
                         return (
                             <g key={key} data-arrow={arrow.emphasis} data-drop="">
                                 {image && (
@@ -261,9 +261,6 @@ export function ShogiBoardArrows({
                                         width={0.9}
                                         height={0.9}
                                         opacity={0.32}
-                                        transform={
-                                            upsideDown ? `rotate(180 ${to[0]} ${to[1]})` : undefined
-                                        }
                                     />
                                 )}
                                 <circle

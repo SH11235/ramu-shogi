@@ -1,5 +1,4 @@
 import type { Player } from "@shogi/app-core";
-import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { type KeyboardEvent, type ReactElement, useEffect, useRef } from "react";
 import type { ShogiBoardPiece } from "./shogi-board";
@@ -71,13 +70,15 @@ export function PromotionButtons({
                 >
                     {piece && (
                         <img
-                            src={getPieceImagePath(piece.owner, piece.type, promote)}
+                            src={getPieceImagePath(
+                                piece.owner,
+                                piece.type,
+                                promote,
+                                isUpsideDown(piece.owner, flipBoard),
+                            )}
                             alt=""
                             draggable={false}
-                            className={cn(
-                                "min-h-0 w-full flex-1 object-contain drop-shadow-piece",
-                                isUpsideDown(piece.owner, flipBoard) && "-rotate-180",
-                            )}
+                            className="min-h-0 w-full flex-1 object-contain drop-shadow-piece"
                         />
                     )}
                     {/* マスの小さい盤では、文字を省いて絵を大きく見せる（読み上げの名前は残る）。 */}

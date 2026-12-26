@@ -37,8 +37,6 @@ interface StudyDiagramPiece {
     x: number;
     y: number;
     size: number;
-    /** 上下を逆に描く（向こう側の駒）。 */
-    upsideDown: boolean;
 }
 
 type CellTone = "light" | "dark" | "lastMoveFrom" | "lastMoveTo";
@@ -151,12 +149,12 @@ export function layoutStudyDiagram(diagram: StudyDiagram): StudyDiagramLayout {
             });
             const piece = position.board[square];
             if (!piece) continue;
+            const upsideDown = (piece.owner === "gote") !== flip;
             pieces.push({
-                image: getPieceImagePath(piece.owner, piece.type, piece.promoted),
+                image: getPieceImagePath(piece.owner, piece.type, piece.promoted, upsideDown),
                 x: x + CELL / 2,
                 y: y + CELL / 2,
                 size: PIECE_SIZE,
-                upsideDown: (piece.owner === "gote") !== flip,
             });
         }
     }
@@ -179,11 +177,10 @@ export function layoutStudyDiagram(diagram: StudyDiagram): StudyDiagramLayout {
             const offset = MARK_HEIGHT + (fromTop + 0.5) * HAND_STEP;
             const y = far ? board.y + offset : bottom - offset;
             pieces.push({
-                image: getPieceImagePath(side, type),
+                image: getPieceImagePath(side, type, false, far),
                 x,
                 y,
                 size: HAND_PIECE_SIZE,
-                upsideDown: far,
             });
             const count = position.hands[side][type] ?? 0;
             if (count > 1) {
@@ -290,11 +287,7 @@ export function drawStudyDiagram(
         const ratio = piece.size / Math.max(image.naturalWidth, image.naturalHeight);
         const width = image.naturalWidth * ratio;
         const height = image.naturalHeight * ratio;
-        context.save();
-        context.translate(piece.x, piece.y);
-        if (piece.upsideDown) context.rotate(Math.PI);
-        context.drawImage(image, -width / 2, -height / 2, width, height);
-        context.restore();
+        context.drawImage(image, piece.x - width / 2, piece.y - height / 2, width, height);
     }
 
     context.lineWidth = 1.5;
