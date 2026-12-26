@@ -289,6 +289,8 @@
     "viewer.pasted": "Pasted position",
     "viewer.bookUntil": "In book until move {n}",
     "viewer.sampleSource": "Cut out from a published book of {from}",
+    "viewer.outdated": "A new version is out",
+    "viewer.reload": "Reload",
     "moves.candidates": "{n, plural, one {# move} other {# moves}}",
     "moves.within30": "{n} within 30",
     "moves.loss": "Diff",

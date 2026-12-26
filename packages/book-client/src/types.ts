@@ -241,7 +241,10 @@ export interface Additions {
     keptFile(file: File): Promise<void>;
     /** 足した手の `.db` を読み込んで足す。読み込んだ手の数を返す。 */
     importFile(file: File): Promise<number>;
-    /** 別の定跡の足した手を写す。`after` を渡すと、その書き出しより後に足した分だけ。 */
+    /**
+     * 別の定跡の足した手を写す。`after` を渡すと、その書き出しより後に足した分だけ。
+     * 端末に保存できなければ、写さずに `notSaved`。
+     */
     inherit(fromBookId: string, after?: ExportStamp): Promise<number>;
 }
 
@@ -258,9 +261,15 @@ export interface CutRequest extends CutConditions {
     ply: number;
 }
 
-export interface CutSize {
+export interface CutResult {
+    file: File;
     positions: number;
-    bytes: number;
+}
+
+export interface CutOptions {
+    signal?: AbortSignal;
+    /** 起点からたどって見つけた局面の数。全体の数は、終わるまで分からない。 */
+    onProgress?: (positions: number) => void;
 }
 
 /** 書き出しを始めた時点の印。 */
@@ -280,7 +289,7 @@ export interface ExportEstimate {
 }
 
 export interface ExportProgress extends BookProgress {
-    phase: "merge" | "solve" | "save";
+    phase: "read" | "link" | "solve" | "save";
     method: ExportEstimate["method"];
 }
 
@@ -326,6 +335,8 @@ export interface OpenBook {
     readonly bytes: number;
     /** 次も選び直さずに開けるか。 */
     readonly reopenable: boolean;
+    /** 開いた元のファイルか。上書きさせないために、保存先を選んだときに確かめる。 */
+    isSource(handle: FileSystemFileHandle): Promise<boolean>;
     getState(): BookState;
     subscribe(listener: () => void): () => void;
 
@@ -352,8 +363,8 @@ export interface OpenBook {
 
     readonly additions: Additions;
 
-    cutSize(request: CutRequest, signal?: AbortSignal): Promise<CutSize>;
-    cut(request: CutRequest, signal?: AbortSignal): Promise<File>;
+    /** 数えるのと書くのを 1 度に行う。大きすぎれば `tooLarge`。 */
+    cut(request: CutRequest, options?: CutOptions): Promise<CutResult>;
 
     estimateExport(signal?: AbortSignal): Promise<ExportEstimate>;
     /** 始めた時点の足した手で書き出す。 */
@@ -374,8 +385,11 @@ export interface BookClient {
         options?: { signal?: AbortSignal; onProgress?: (progress: BookProgress) => void },
     ): Promise<OpenBook>;
     recent(): Promise<RecentBook[]>;
-    /** 一覧から消す。端末に写したファイルと足した手も消える。 */
-    forget(id: string): Promise<void>;
+    /**
+     * 一覧から消す。端末に写したファイルと足した手も消える。
+     * `seen` は、消すと決めたときに見えていた記録。失うものがそれより増えていれば、消さずに今の記録を返す。
+     */
+    forget(id: string, seen: Pick<RecentBook, "addedMoves" | "stored">): Promise<RecentBook | null>;
     /** 端末に写したファイルだけを消す。 */
     removeStored(id: string): Promise<void>;
     /** 端末に写したファイルの中身。 */

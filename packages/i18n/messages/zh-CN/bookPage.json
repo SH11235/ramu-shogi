@@ -289,6 +289,8 @@
     "viewer.pasted": "粘贴的局面",
     "viewer.bookUntil": "开局库到第{n}手",
     "viewer.sampleSource": "截取自公开的{from}的开局库",
+    "viewer.outdated": "有新版本",
+    "viewer.reload": "重新加载",
     "moves.candidates": "候选 {n, plural, other {#}}",
     "moves.within30": "差30以内 {n}",
     "moves.loss": "差",

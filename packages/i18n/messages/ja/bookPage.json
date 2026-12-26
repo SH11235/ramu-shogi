@@ -289,6 +289,8 @@
     "viewer.pasted": "貼った局面",
     "viewer.bookUntil": "定跡は{n}手目まで",
     "viewer.sampleSource": "公開されている{from}の定跡から切り出した",
+    "viewer.outdated": "新しい版が出た",
+    "viewer.reload": "読み込み直す",
     "moves.candidates": "候補 {n, plural, other {#}}",
     "moves.within30": "差30以内 {n}",
     "moves.loss": "差",
