@@ -12,6 +12,8 @@ export interface BookLineMove {
     added?: boolean;
     /** 候補手に無い、通った手。順位の代わりに、そう書く。 */
     unranked?: boolean;
+    /** 値の無い手。順位が付かない。 */
+    unscored?: boolean;
 }
 
 export interface BookLineCellProps {
@@ -114,7 +116,7 @@ export interface BookLineRowProps {
         added: string;
         /** 候補手に無い手の、順位の代わり。 */
         unranked: string;
-        /** ボタンの名前。候補手に無い手は順位が null。 */
+        /** ボタンの名前。候補手に無い手と値の無い手は、順位が null。 */
         move: (ply: number, rank: number | null, name: string) => string;
         moreAt: (ply: number, n: number) => string;
     };
@@ -146,20 +148,20 @@ export function BookLineRow({
             </span>
             {visible.map((move, i) => {
                 const moved = passedIndex >= columns && i === columns - 1;
-                const rank = moved ? passedIndex + 1 : i + 1;
+                const rank =
+                    move.unranked || move.unscored ? null : moved ? passedIndex + 1 : i + 1;
+                const mark = move.unranked ? labels.unranked : move.unscored ? "—" : undefined;
                 return (
                     <BookLineCell
                         key={move.usi}
                         move={move}
-                        label={labels.move(ply, move.unranked ? null : rank, move.name)}
+                        label={labels.move(ply, rank, move.name)}
                         passed={move.usi === passed}
                         current={current}
                         previous={move.usi === previous}
                         addedLabel={labels.added}
                         onSelect={onSelect}
-                        rankLabel={
-                            move.unranked ? labels.unranked : moved ? labels.rank(rank) : undefined
-                        }
+                        rankLabel={moved && rank !== null ? labels.rank(rank) : mark}
                     />
                 );
             })}

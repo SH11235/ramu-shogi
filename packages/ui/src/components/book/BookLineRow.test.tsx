@@ -54,6 +54,9 @@ it("列外の通った手を末列に置き、隠れた候補の数と順位を�
     expect(v.getByRole("button", { pressed: true }).textContent).toBe("1六歩定跡外");
     v.rerender(<BookLineRow {...props} namesPly />);
     expect(v.getByText("24手目")).toBeTruthy();
+    const unscored = { usi: "y", name: "9六歩", loss: null, unscored: true };
+    v.rerender(<BookLineRow {...props} moves={[...moves, unscored]} passed="y" />);
+    expect(v.getByRole("button", { name: "24手目 9六歩" }).textContent).toBe("9六歩—");
 });
 
 const cell = (

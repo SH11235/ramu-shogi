@@ -20,6 +20,16 @@ export function BookScore({ value }: { value: number }) {
     );
 }
 
+/** 値の無い所。0 と見分けられるように、数でなく線にする。`label` は読み上げる言葉。 */
+export function BookNoValue({ label }: { label: string }) {
+    return (
+        <span className="text-wafuu-sumi-light">
+            <span aria-hidden="true">—</span>
+            <span className="sr-only">{label}</span>
+        </span>
+    );
+}
+
 interface FitTextProps {
     children: ReactNode;
     short?: ReactNode;

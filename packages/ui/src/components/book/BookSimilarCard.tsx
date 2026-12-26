@@ -9,7 +9,7 @@ import {
 } from "../../notation/moveDisplay";
 import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { BookMiniBoard } from "./BookBoards";
-import { BookScore, FitText } from "./BookText";
+import { BookNoValue, BookScore, FitText } from "./BookText";
 
 type Difference =
     | { kind: "moved"; from: string; to: string; piece: string; foundPiece: string }
@@ -36,6 +36,7 @@ export interface BookSimilarCardProps {
     labels: {
         first: string;
         score: string;
+        noValue: string;
         hand: string;
         more: (n: number) => string;
         places: (n: number) => string;
@@ -126,12 +127,20 @@ export function BookSimilarCard({
                 flipBoard={flipBoard}
             />
             <span className={cn("flex min-w-0 flex-col", wide ? "flex-1 gap-1" : "w-full")}>
-                {best && (best.playable || best.value !== null) && (
+                {best && (
                     <FitText align={wide ? "start" : "center"}>
+                        {best.playable && best.value !== null && `${labels.first} `}
                         {best.playable
-                            ? `${labels.first} ${withTurnMark(turn, formatBookMove(parseStudySfen(sfen), best.usi, notation))}`
+                            ? withTurnMark(
+                                  turn,
+                                  formatBookMove(parseStudySfen(sfen), best.usi, notation),
+                              )
                             : labels.score}{" "}
-                        {best.value !== null && <BookScore value={best.value} />}
+                        {best.value === null ? (
+                            <BookNoValue label={labels.noValue} />
+                        ) : (
+                            <BookScore value={best.value} />
+                        )}
                     </FitText>
                 )}
                 {lines.map((line) => (

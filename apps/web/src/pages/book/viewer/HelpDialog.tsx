@@ -98,6 +98,7 @@ export function HelpDialog({ open, onClose }: HelpDialogProps) {
                                 </span>,
                                 t("bookPage.help.loss"),
                             ],
+                            ["—", t("bookPage.moves.noValue")],
                             [t("bookPage.moves.plies", { n: 4 }), t("bookPage.help.plies")],
                             [
                                 t("bookPage.moves.merge", { n: 24 }),

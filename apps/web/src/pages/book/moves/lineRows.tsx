@@ -47,9 +47,10 @@ function movesAt(
     { columns, notation }: Pick<LineRowsOptions, "columns" | "notation">,
 ): BookLineMove[] {
     const nameOf = (usi: string) => formatBookMove(position, usi, notation);
-    const shown: BookLineMove[] = moves.map(({ usi, loss, origin }, i) => ({
+    const shown: BookLineMove[] = moves.map(({ usi, value, loss, origin }, i) => ({
         usi,
         loss,
+        unscored: value === null,
         added: origin !== "book",
         name: i < columns || usi === passed ? nameOf(usi) : "",
     }));

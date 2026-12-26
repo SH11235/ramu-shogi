@@ -6,7 +6,7 @@ import type { BoardOverride } from "./context";
 
 const position = createInitialPositionState();
 
-function arrowsOf(moves: { usi: string; loss: number }[], preview: string | null = null) {
+function arrowsOf(moves: { usi: string; loss: number | null }[], preview: string | null = null) {
     const { container } = render(
         <BookBoard
             cell={40}
@@ -14,7 +14,12 @@ function arrowsOf(moves: { usi: string; loss: number }[], preview: string | null
             position={position}
             sfen={positionToBookKey(position)}
             lastMove={null}
-            moves={moves.map((move) => ({ ...move, value: 0, depth: 1, origin: "book" }))}
+            moves={moves.map((move) => ({
+                ...move,
+                value: move.loss,
+                depth: 1,
+                origin: "book",
+            }))}
             marks={null}
             preview={preview}
             override={null}
@@ -43,6 +48,16 @@ it("1 位と、差が 30 以内の 3 位までに矢印を引く", () => {
             { usi: "9g9f", loss: 3 },
         ]),
     ).toHaveLength(3);
+});
+
+it("値の無い手には、1 位でも近い手でもないので、矢印を引かない", () => {
+    const unscored = [
+        { usi: "2g2f", loss: null },
+        { usi: "5g5f", loss: null },
+    ];
+    expect(arrowsOf([{ usi: "7g7f", loss: 0 }, ...unscored])).toEqual(["primary"]);
+    expect(arrowsOf(unscored)).toEqual([]);
+    expect(arrowsOf(unscored, "5g5f")).toEqual(["primary"]);
 });
 
 it("成と不成は、矢印を 1 本にまとめる", () => {

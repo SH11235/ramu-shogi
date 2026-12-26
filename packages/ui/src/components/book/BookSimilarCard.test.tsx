@@ -7,6 +7,7 @@ import { BookSimilarCard, differenceLines } from "./BookSimilarCard";
 afterEach(cleanup);
 const labels = {
     first: "最善",
+    noValue: "値なし",
     score: "評価値",
     hand: "持ち駒",
     places: (n: number) => `違い ${n}か所`,
@@ -86,7 +87,8 @@ it("今も指せる手だけを評価値に添える", () => {
         best: { ...best, playable, value: null },
     });
     v.rerender(<BookSimilarCard {...props} position={unscored(true)} />);
-    expect(v.container.textContent).toContain("最善 ☗7六歩");
+    expect(v.container.textContent).toContain("☗7六歩 —値なし");
+    expect(v.container.textContent).not.toContain("最善");
     v.rerender(<BookSimilarCard {...props} position={unscored(false)} />);
-    expect(v.container.textContent).not.toContain("評価値");
+    expect(v.container.textContent).toContain("評価値 —値なし");
 });

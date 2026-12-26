@@ -87,6 +87,15 @@ it("元の手順の行は、その手数で選んだ手と、その手数の局�
     expect(originRows({ origin: [], columns: 3, notation: "japanese", actions })).toEqual([]);
 });
 
+it("値の無い手には、順位を付けない", () => {
+    const line = lineUntil(10);
+    const [best] = line[1].moves;
+    line[1] = { ...line[1], moves: [best, { ...best, usi: "3c3d", value: null, loss: null }] };
+    render(lineRows(options(line))[1].node());
+    expect(screen.getByRole("button", { name: "2手目 1位 8四歩" }).textContent).toBe("8四歩");
+    expect(screen.getByRole("button", { name: "2手目 3四歩" }).textContent).toBe("3四歩—");
+});
+
 it("通った手が候補手に無いときは、順位の代わりに定跡の外と書く", () => {
     const line = lineUntil(10);
     line[1] = { ...line[1], moves: [{ ...line[1].moves[0], usi: "3c3d" }] };

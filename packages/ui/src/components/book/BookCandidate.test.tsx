@@ -93,7 +93,7 @@ it("届く前と後で列を保つ。別の手の返事は使わない", () => {
     v.rerender(
         <BookCandidateRow {...props} move={{ ...move, usi: "2g2f", value: null }} ahead={ahead} />,
     );
-    expect(row.textContent).toBe("2六歩値なし");
+    expect(row.textContent).toBe("2六歩—値なし");
     expect(row.getAttribute("aria-label")).toBe("2六歩, 値なし, 値を更新");
 });
 it.each([

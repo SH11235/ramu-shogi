@@ -1,7 +1,7 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { FirstIcon, LastIcon, NextIcon, PrevIcon } from "../kifu-navigation-icons";
-import { BookScore, FitText } from "./BookText";
+import { BookNoValue, BookScore, FitText } from "./BookText";
 
 /** 検討を始めたことを数える。止めたときは数えない。 */
 const ANALYZE = { usageAction: "book.analyze" };
@@ -52,12 +52,12 @@ export function BookNavigation({
     labels,
 }: BookNavigationProps) {
     const score =
-        value === null ? (
-            <span className="text-xs text-wafuu-sumi-light">
-                {known ? labels.noValue : labels.outside}
-            </span>
-        ) : (
+        value !== null ? (
             <BookScore value={value} />
+        ) : known ? (
+            <BookNoValue label={labels.noValue} />
+        ) : (
+            <span className="text-xs text-wafuu-sumi-light">{labels.outside}</span>
         );
     const controls =
         "flex h-10 w-11 items-center justify-center rounded-md not-aria-disabled:cursor-pointer not-aria-disabled:active:bg-wafuu-washi-warm aria-disabled:opacity-30";

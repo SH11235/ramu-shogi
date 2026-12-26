@@ -4,7 +4,7 @@ import { convertPvToDisplay, formatBookMove, pvMoveText } from "../../notation/m
 import { SECTION_TITLE_CLASS } from "../heading-styles";
 import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { BRANCH } from "./BookLineRow";
-import { BookScore, FitText } from "./BookText";
+import { BookNoValue, BookScore, FitText } from "./BookText";
 
 /** 差の棒は、欄の幅が足りるときだけ出す。 */
 const COLUMNS =
@@ -189,7 +189,7 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                 </span>
                 <span className="text-right">
                     {value === null ? (
-                        <span className="text-xs text-wafuu-sumi-light">{labels.noValue}</span>
+                        <BookNoValue label={labels.noValue} />
                     ) : (
                         <BookScore value={value} />
                     )}

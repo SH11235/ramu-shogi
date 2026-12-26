@@ -2,7 +2,7 @@ import type { PositionState, StudyScore } from "@shogi/app-core";
 import type { AheadMove, BookMove } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import { BookScore, FitText } from "@shogi/ui/components/book/BookText";
+import { BookNoValue, BookScore, FitText } from "@shogi/ui/components/book/BookText";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { convertPvToDisplay, formatBookMove, pvMoveText } from "@shogi/ui/notation/moveDisplay";
 import type { ReactNode } from "react";
@@ -39,12 +39,13 @@ function Named({ name, children }: { name: string; children: ReactNode }) {
 }
 
 function BookValue({ book }: { book: BookMove | null }) {
-    if (book && book.value !== null) return <BookScore value={book.value} />;
-    return (
-        <span className="text-xs text-wafuu-sumi-light">
-            {book ? t("bookPage.moves.noValue") : t("bookPage.analyze.absent")}
-        </span>
-    );
+    if (!book) {
+        return (
+            <span className="text-xs text-wafuu-sumi-light">{t("bookPage.analyze.absent")}</span>
+        );
+    }
+    if (book.value === null) return <BookNoValue label={t("bookPage.moves.noValue")} />;
+    return <BookScore value={book.value} />;
 }
 
 function aheadText({ count, end, mergePly }: AheadMove): string {

@@ -91,6 +91,6 @@ it("検討のボタンを目立たせるのは、頼まれたときだけ", () =
 
 it("定跡にある値未確定の局面を区別する", () => {
     const v = render(<BookNavigation {...props} known value={null} />);
-    expect(v.container.textContent).toContain(labels.noValue);
+    expect(v.container.textContent).toContain(`—${labels.noValue}`);
     expect(v.container.textContent).not.toContain(labels.outside);
 });

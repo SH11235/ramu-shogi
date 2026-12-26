@@ -31,7 +31,7 @@ function candidateArrows(
 ): ShogiBoardMark[] {
     const near = moves
         .slice(0, MAX_ARROWS)
-        .filter(({ loss }, i) => i === 0 || (loss !== null && loss <= NEAR_BEST));
+        .filter(({ loss }) => loss !== null && loss <= NEAR_BEST);
     // 成と不成は同じ矢印になる。
     const route = (usi: string) => usi.slice(0, 4);
     const shown = [...new Set(near.map(({ usi }) => route(usi)))];

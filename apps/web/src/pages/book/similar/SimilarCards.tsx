@@ -11,6 +11,7 @@ import type { SimilarSearch } from "./useSimilar";
 const similarLabels = () => ({
     first: t("bookPage.similar.first"),
     score: t("bookPage.similar.score"),
+    noValue: t("bookPage.moves.noValue"),
     hand: t("bookPage.similar.hand"),
     more: (n: number) => t("bookPage.similar.more", { n }),
     places: (n: number) => t("bookPage.similar.places", { n }),
