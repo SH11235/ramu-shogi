@@ -70,11 +70,8 @@ export function BookHand({
                                 side,
                                 piece: PIECE_LABELS[piece],
                             })}
-                            src={getPieceImagePath(owner, piece)}
-                            className={cn(
-                                "size-[calc(0.8*var(--shogi-cell-size,48px))] object-contain drop-shadow-piece",
-                                top && "rotate-180",
-                            )}
+                            src={getPieceImagePath(owner, piece, false, top)}
+                            className="size-[calc(0.8*var(--shogi-cell-size,48px))] object-contain drop-shadow-piece"
                         />
                         {count > 1 && (
                             <span className="absolute bottom-0 right-0 rounded-full bg-wafuu-sumi px-0.5 font-mono text-xs leading-none text-background">
@@ -115,11 +112,13 @@ export function BookMiniBoard({ sfen, cellSize, marked, flipBoard = false }: Boo
                         <img
                             draggable={false}
                             alt=""
-                            src={getPieceImagePath(piece.owner, piece.type, piece.promoted)}
-                            className={cn(
-                                "size-full object-contain",
-                                (piece.owner === "gote") !== flipBoard && "rotate-180",
+                            src={getPieceImagePath(
+                                piece.owner,
+                                piece.type,
+                                piece.promoted,
+                                (piece.owner === "gote") !== flipBoard,
                             )}
+                            className="size-full object-contain"
                         />
                     )}
                     {marked.has(square) && (

@@ -1,5 +1,4 @@
 import type { PieceType, Player } from "@shogi/app-core";
-import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { getPieceImagePath } from "@shogi/ui/components/shogi-match/utils/constants";
 import { getPieceName } from "@shogi/ui/notation/moveDisplay";
@@ -22,11 +21,8 @@ export function PieceImage({ code, flip = false }: { code: string; flip?: boolea
     return (
         <img
             draggable={false}
-            className={cn(
-                "size-8 object-contain drop-shadow-piece",
-                (side === "gote") !== flip && "rotate-180",
-            )}
-            src={getPieceImagePath(side, type, promoted)}
+            className="size-8 object-contain drop-shadow-piece"
+            src={getPieceImagePath(side, type, promoted, (side === "gote") !== flip)}
             alt={t("match.handPieces.ownedPieceLabel", {
                 side: t(side === "sente" ? "common.senteLabel" : "common.goteLabel"),
                 piece: getPieceName(type, promoted),
