@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+    copyFileSync,
+    existsSync,
+    mkdirSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -410,6 +418,35 @@ function verifyThreadedOutput(outputDir) {
     console.log(`Generated ${pkgJsonPath} for wasm-bindgen-rayon compatibility`);
 }
 
+function verifyRelaxedGlue(standardDir, relaxedDir) {
+    function list(dir, parent = "") {
+        return readdirSync(dir, { withFileTypes: true })
+            .flatMap((entry) => {
+                const relative = path.join(parent, entry.name);
+                return entry.isDirectory()
+                    ? list(path.join(dir, entry.name), relative)
+                    : relative === `${artifactName}_bg.wasm`
+                      ? []
+                      : [relative];
+            })
+            .sort();
+    }
+    const standardFiles = list(standardDir);
+    const relaxedFiles = list(relaxedDir);
+    if (JSON.stringify(standardFiles) !== JSON.stringify(relaxedFiles)) {
+        throw new Error("Relaxed SIMD wasm-bindgen glue file list differs");
+    }
+    for (const file of standardFiles) {
+        if (
+            !readFileSync(path.join(standardDir, file)).equals(
+                readFileSync(path.join(relaxedDir, file)),
+            )
+        ) {
+            throw new Error(`Relaxed SIMD wasm-bindgen glue differs: ${file}`);
+        }
+    }
+}
+
 try {
     ensureRshogiRevMatchesDesktop();
     ensureWasmBindgen();
@@ -443,6 +480,46 @@ try {
         });
 
         verifyThreadedOutput(threadedOutDir);
+
+        // Share the standard JS glue and worker, never duplicate the worker entry.
+        if (dir === "pkg") {
+            for (const threaded of [false, true]) {
+                const standardDir = threaded ? threadedOutDir : outDir;
+                const relaxedOutDir = `${standardDir}-relaxed-tmp`;
+                try {
+                    buildWasm({
+                        label: threaded ? "pkg-threaded-relaxed" : "pkg-relaxed",
+                        cargoArgs: threaded ? [...edition, "--features", "wasm-threads"] : edition,
+                        outDir: relaxedOutDir,
+                        rustflags: threaded
+                            ? `-C target-feature=+simd128,+relaxed-simd -Z unstable-options -C panic=immediate-abort -C link-arg=--shared-memory -C link-arg=--import-memory -C link-arg=--max-memory=2147483648 -C link-arg=--export=__wasm_init_tls -C link-arg=--export=__tls_base -C link-arg=--export=__tls_size -C link-arg=--export=__tls_align ${STACK_BOUND_EXPORTS}`
+                            : `-C target-feature=+simd128,+relaxed-simd -C link-arg=-zstack-size=${SEARCH_STACK_BYTES} ${STACK_BOUND_EXPORTS}`,
+                        ...(threaded
+                            ? {
+                                  toolchain: nightlyToolchain,
+                                  cargoZArgs: [
+                                      "-Z",
+                                      "build-std=core,alloc,std",
+                                      "-Z",
+                                      "json-target-spec",
+                                  ],
+                                  emitThreadWorker: true,
+                                  target: threadedTarget,
+                                  cargoTargetDir: threadedCargoTargetDir,
+                              }
+                            : {}),
+                    });
+                    if (threaded) verifyThreadedOutput(relaxedOutDir);
+                    verifyRelaxedGlue(standardDir, relaxedOutDir);
+                    copyFileSync(
+                        path.join(relaxedOutDir, `${artifactName}_bg.wasm`),
+                        path.join(standardDir, `${artifactName}_relaxed_bg.wasm`),
+                    );
+                } finally {
+                    rmSync(relaxedOutDir, { recursive: true, force: true });
+                }
+            }
+        }
     }
 } catch (error) {
     console.error(error.message);

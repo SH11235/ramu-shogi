@@ -144,6 +144,22 @@ NNUE_TEST_FILE=/path/to/threat/nn.bin NNUE_TEST_EDITION=dense node apps/web/test
 NNUE_TEST_FILE=/path/to/mini-threat/nn.bin NNUE_TEST_EDITION=dense-mini node apps/web/test-nnue-network.mjs
 ```
 
+公開 RAMU の計測済みモデル（SHA-256 固定）・Threads=1 の場合だけ、ブラウザが実際の
+Relaxed SIMD 命令を検証できれば universal の専用 Wasm を使用します。single/threaded
+の Worker および通常 SIMD の Wasm は従来通りです。DenseConcat、未計測モデル、
+Threads>1、明示的な wasmModule は通常版を維持します。最初のモデル読み込みで
+通常版から切り替えるため、初回は双方の Wasm の取得が発生します。
+Threads>1 から 1 に変更した直後は、次の RAMU モデル読み込み時に選び直します。
+Relaxed Wasm の初期化失敗時は新しい Worker で通常版へ戻します。
+
+```sh
+NNUE_TEST_RELAXED=1 NNUE_TEST_FILE=/path/to/ramu/nn.bin NNUE_TEST_PROGRESS_FILE=/path/to/progress.bin node apps/web/test-nnue-network.mjs
+```
+
+この試験では実 Chromium の対応時、非対応相当（機能検証 false）、Relaxed Wasm の
+取得失敗（HTTP 503）を single/threaded 双方で確認します。実際の対応ブラウザで
+検索が完了し、想定する Wasm の取得履歴になることを確かめます。
+
 インストール済みの Edge を使う場合は `PLAYWRIGHT_CHANNEL=msedge` を指定します。
 
 Rust 側にも外部モデルを使う ignored test があります。`NNUE_TEST_FILE`、必要なら
