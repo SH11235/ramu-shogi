@@ -81,4 +81,12 @@ it("今も指せる手だけを評価値に添える", () => {
     );
     expect(v.container.textContent).toContain("評価値 +33");
     expect(v.container.textContent).not.toContain("7六歩");
+    const unscored = (playable: boolean) => ({
+        ...props.position,
+        best: { ...best, playable, value: null },
+    });
+    v.rerender(<BookSimilarCard {...props} position={unscored(true)} />);
+    expect(v.container.textContent).toContain("最善 ☗7六歩");
+    v.rerender(<BookSimilarCard {...props} position={unscored(false)} />);
+    expect(v.container.textContent).not.toContain("評価値");
 });

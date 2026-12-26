@@ -26,7 +26,7 @@ export interface BookSimilarCardProps {
         changes: number;
         places: number;
         squares: readonly string[];
-        best: { usi: string; value: number; playable: boolean } | null;
+        best: { usi: string; value: number | null; playable: boolean } | null;
     };
     layout: "landscape" | "portrait" | "mobile";
     /** 言葉を下に置く配置での、小盤の 1 マス。省くと配置ごとの大きさ。幅が足りなければ縮める。 */
@@ -126,12 +126,12 @@ export function BookSimilarCard({
                 flipBoard={flipBoard}
             />
             <span className={cn("flex min-w-0 flex-col", wide ? "flex-1 gap-1" : "w-full")}>
-                {best && (
+                {best && (best.playable || best.value !== null) && (
                     <FitText align={wide ? "start" : "center"}>
                         {best.playable
                             ? `${labels.first} ${withTurnMark(turn, formatBookMove(parseStudySfen(sfen), best.usi, notation))}`
                             : labels.score}{" "}
-                        <BookScore value={best.value} />
+                        {best.value !== null && <BookScore value={best.value} />}
                     </FitText>
                 )}
                 {lines.map((line) => (
