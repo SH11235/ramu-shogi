@@ -4,10 +4,10 @@ import { BookNavigation } from "@shogi/ui/components/book/BookNavigation";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { rem } from "../layout";
-import { type LineOrigin, onKifu } from "../view";
+import type { LineOrigin } from "../view";
 import { BookBoard } from "./BookBoard";
 import { type BoardMarks, type BoardOverride, useBookViewer } from "./context";
-import { bookPlies, lastBookPly, moveNameAt, signed, valueAt } from "./values";
+import { bookPlies, gameLine, lastBookPly, moveNameAt, signed, valueAt } from "./values";
 
 /** 盤の塊の幅がこれより狭いと、手送りを 2 段にする。 */
 const ONE_ROW_WIDTH = 500;
@@ -47,8 +47,8 @@ export function BoardColumn({ analysis, marks, override, preview }: BoardColumnP
         value === null
             ? t(known ? "bookPage.moves.noValue" : "bookPage.viewer.outside")
             : t("bookPage.moves.value", { value: signed(value) });
-    const inBook = onKifu(view) ? bookPlies(line) : undefined;
-    const bookUntil = inBook && lastBookPly(line);
+    const game = gameLine(view, line);
+    const bookUntil = game && lastBookPly(game);
     // 定跡に無い局面では検討が次の一手になる。欄に別の主ボタンがある間は目立たせない。
     const analysisFirst =
         current.known === false &&
@@ -110,7 +110,7 @@ export function BoardColumn({ analysis, marks, override, preview }: BoardColumnP
                     currentPly={current.ply}
                     currentText={`${ply}, ${score}`}
                     startPly={first}
-                    bookPlies={inBook}
+                    bookPlies={game ? bookPlies(game) : undefined}
                     bookLabel={
                         bookUntil && !phone
                             ? t("bookPage.viewer.bookUntil", { n: bookUntil })

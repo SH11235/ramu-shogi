@@ -4,6 +4,7 @@ import {
     withTurnMark,
 } from "@shogi/ui/notation/moveDisplay";
 import type { LinePoint } from "../positions";
+import { type BookView, onKifu } from "../view";
 import type { ViewerPosition } from "./context";
 
 /** 向きの分かる評価値。 */
@@ -27,6 +28,10 @@ export function moveNameAt(
     const { position } = line[index - 1];
     return withTurnMark(position.turn, formatBookMove(position, move, notation));
 }
+
+/** `line` のうち、渡した棋譜の終わりまで。棋譜から分かれた手順なら null。 */
+export const gameLine = (view: BookView, line: readonly ViewerPosition[]) =>
+    view.kifu && onKifu(view) ? line.slice(0, view.kifu.line.moves.length + 1) : null;
 
 /** 1 つ前の局面の候補手に載っている手の手数。 */
 export function bookPlies(line: readonly ViewerPosition[]): Set<number> {

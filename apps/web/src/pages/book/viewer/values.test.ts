@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
+import { openLine, startView } from "../view";
 import type { ViewerPosition } from "./context";
-import { lastBookPly } from "./values";
+import { gameLine, lastBookPly } from "./values";
 
 /** `x` は候補手に無い手、`o` は載っている手。 */
 const line = (marks: string) =>
@@ -19,4 +20,14 @@ it.each([
     ["ooo", null],
 ])("手順が %s のとき、続けて定跡に載っているのは %s 手目まで", (marks, last) => {
     expect(lastBookPly(line(marks))).toBe(last);
+});
+
+it("棋譜の線は、棋譜の手までとする。先へ動かした手と、定跡から延ばした続きは数えない", () => {
+    const game = { start: "s", startPly: 0, moves: ["m1", "m2"] };
+    const { view } = openLine(startView({ ...game, moves: [] }), game, "kifu");
+    const plies = (at: typeof view) => gameLine(at, line("ooox"))?.map(({ ply }) => ply);
+    expect(plies(view)).toEqual([0, 1, 2]);
+    const longer = { ...game, moves: ["m1", "m2", "m3", "m4"] };
+    expect(plies({ ...view, line: longer })).toEqual([0, 1, 2]);
+    expect(plies({ ...view, line: { ...game, moves: ["m1", "x"] } })).toBeUndefined();
 });
