@@ -196,10 +196,12 @@ export function OpenScreen({
                             )}
                         </span>
                     </div>
-                    <p className="text-right text-xs text-wafuu-sumi-light">
-                        {t("bookPage.open.fileNote")}
-                    </p>
-                    <GiveRow />
+                    <div className="flex flex-col gap-2 md:flex-row-reverse md:justify-between">
+                        <p className="text-right text-xs text-wafuu-sumi-light">
+                            {t("bookPage.open.fileNote")}
+                        </p>
+                        <GiveRow />
+                    </div>
                     {alert && (
                         <p role="alert" className="text-sm text-destructive">
                             {alert}
