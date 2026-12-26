@@ -84,6 +84,12 @@ async function ask(book: OpenBook, { marks, title, description }: Losses): Promi
     return isStale ? null : answer;
 }
 
+/** 最後に離れてよいと答えたときの、失ってよいものの印。 */
+const agreements = new WeakMap<OpenBook, readonly string[]>();
+
+/** 前の画面へ離れても、別の定跡に替えるまで定跡は開いたままなので、替えるときは、離れたときの答えを使う。 */
+export const agreedOn = (book: OpenBook) => agreements.get(book) ?? [];
+
 /**
  * 定跡を閉じる・別の定跡へ替える前に呼ぶ。足した手か書き出しが失われるときだけ尋ね、離れてよければ、
  * 失ってよいと確かめたものの印。とどまるなら null。
@@ -97,9 +103,11 @@ export async function confirmLeave(
     let lost = losses(book);
     while (lost.marks.some((mark) => !agreed.includes(mark))) {
         const answer = await ask(book, lost);
-        if (answer !== null) return answer ? lost.marks : null;
+        if (answer === false) return null;
+        if (answer) break;
         lost = losses(book);
     }
+    agreements.set(book, lost.marks);
     return lost.marks;
 }
 

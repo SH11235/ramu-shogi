@@ -9,16 +9,19 @@ import {
     RouterProvider,
 } from "@tanstack/react-router";
 import { act, render, screen } from "@testing-library/react";
+import { useSyncExternalStore } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { confirmDialog } from "../../components/AppDialogs";
 import BookPage, { type Asking, type OpenFailure, type OpenOptions } from "./BookPage";
-import { createTestBook, HIRATE } from "./book-test-support";
+import { createTestBook, HIRATE, testGroup } from "./book-test-support";
 import { exportStoreOf } from "./export/exportStore";
+import { useBookExport } from "./export/useBookExport";
 import type { OpenScreen } from "./open/OpenScreen";
 import { sampleLine } from "./sample";
 import { keepUnsaved } from "./unsaved";
 import { type BookView, startView } from "./view";
 
+type ViewerProps = Screen & { client: BookClient; book: OpenBook; initial: BookView };
 interface Screen {
     onOpen: (source: BookSource, options?: OpenOptions) => void;
     onClose: (next?: string) => void;
@@ -36,7 +39,10 @@ const isOutdated = vi.hoisted(() => vi.fn(async () => false));
 vi.mock("./outdated", () => ({ isOutdated }));
 vi.mock("../../components/AppDialogs", () => ({ confirmDialog: vi.fn(), dismissDialog: vi.fn() }));
 vi.mock("./viewer/BookViewer", () => ({
-    BookViewer: ({ book, initial, ...screen }: Screen & { book: OpenBook; initial: BookView }) => {
+    BookViewer: ({ client, book, initial, ...screen }: ViewerProps) => {
+        const state = useSyncExternalStore(book.subscribe, book.getState);
+        // 離れる前に尋ねるのは、本物と同じにする。
+        useBookExport({ client, book, state, view: initial, actions: {} as never });
         page.screen = screen;
         page.book = book;
         page.panel = initial.panel;
@@ -249,6 +255,61 @@ it("開いている間に、いまの定跡で失うものが増えたら、替�
     await finish();
     expect(confirmDialog).toHaveBeenCalledTimes(2);
     expect(screen.getByText("sample を開いた")).toBeTruthy();
+});
+
+describe("残せていない足した手がある定跡から離れる", () => {
+    async function leaving() {
+        const shown = await show();
+        const { book, setState } = createTestBook({ "": "2g2f:44" });
+        const { open } = page.client;
+        page.client.open = async () => ({ ...book, id: "mine" });
+        await shown.start(MINE);
+        page.client.open = open;
+        const change = (id: string) => {
+            const additions = {
+                ...book.getState().additions,
+                groups: [testGroup({ id, steps: [] })],
+            };
+            act(() => setState({ additions: { ...additions, unkept: true } }));
+        };
+        change("a");
+        vi.mocked(confirmDialog).mockReset().mockResolvedValue(true);
+        return { ...shown, change };
+    }
+
+    it("離れてよいと答えたら、移った先の定跡を開くときに、もう尋ねない", async () => {
+        const { finish, close } = await leaving();
+        await close("sample");
+        await finish();
+        expect(screen.getByText("sample を開いた")).toBeTruthy();
+        expect(confirmDialog).toHaveBeenCalledTimes(1);
+    });
+
+    it("開く前の画面へ離れた後に別の定跡を開くときも、もう尋ねない", async () => {
+        const { start, finish, close } = await leaving();
+        await close();
+        await start(SAMPLE);
+        await finish();
+        expect(screen.getByText("sample を開いた")).toBeTruthy();
+        expect(confirmDialog).toHaveBeenCalledTimes(1);
+    });
+
+    it("離れた後に失うものが替わったら、尋ね直す", async () => {
+        const { start, close, change } = await leaving();
+        await close();
+        change("b");
+        await start(SAMPLE);
+        expect(confirmDialog).toHaveBeenCalledTimes(2);
+    });
+
+    it("戻って見直した後は、また尋ねる", async () => {
+        const { start, close, go } = await leaving();
+        await close();
+        await go("back");
+        expect(screen.getByText("mine を開いた")).toBeTruthy();
+        await start(SAMPLE);
+        expect(confirmDialog).toHaveBeenCalledTimes(2);
+    });
 });
 
 it("読み込み直すと、離れる直前に送った所から始める", async () => {

@@ -117,6 +117,16 @@ const importMoves = (page: Page, ...moves: StartMove[]) =>
         moves.map(([usi, value]) => `${usi} none ${value} 20 1`),
     );
 
+/** 足した手を、端末に残せないようにする。 */
+const refuseAdditions = (page: Page) =>
+    page.evaluate(() => {
+        const { put } = IDBObjectStore.prototype;
+        IDBObjectStore.prototype.put = function (...args) {
+            if (this.name === "additions") throw new DOMException("", "QuotaExceededError");
+            return put.apply(this, args);
+        };
+    });
+
 async function exportBook(page: Page) {
     await openMenuItem(page, "書き出す");
     await page.getByRole("button", { name: "新しい定跡を書き出す" }).click();
@@ -781,6 +791,32 @@ test("書き出した定跡を開いても、元のファイルと元の定跡�
         return (await (await root.getFileHandle("自作.db")).getFile()).text();
     });
     expect(original).toBe(text);
+});
+
+test("足した手を残せていない定跡から戻るときは、離れるかを 1 度だけ尋ねる", async ({ page }) => {
+    await openSample(page, [1280, 800]);
+    await page.evaluate(
+        (text) => {
+            const data = new DataTransfer();
+            data.items.add(new File([text], "自作.db"));
+            document.body.dispatchEvent(
+                new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }),
+            );
+        },
+        bookText([[`${START} 1`, ["7g7f none 30 10 1"]]]),
+    );
+    await expect(page).not.toHaveURL(/book=sample/);
+    await expect(page.getByRole("heading", { name: "自作.db" })).toBeVisible();
+    const opened = page.url();
+    await refuseAdditions(page);
+    await importMoves(page, ["9i9h", 500]);
+    while (page.url() !== opened) await page.goBack();
+    const question = page.getByRole("alertdialog");
+    await page.evaluate(() => window.history.back());
+    await question.getByRole("button", { name: "離れる" }).click();
+    await expect(candidates(page).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page).toHaveURL(/book=sample/);
+    await expect(question).toHaveCount(0);
 });
 
 test("保存していない新しい定跡があるときだけ、離れる前に 1 度尋ねる", async ({ page }) => {

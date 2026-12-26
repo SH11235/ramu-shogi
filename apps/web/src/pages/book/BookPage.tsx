@@ -3,7 +3,7 @@ import type { BookHandoff } from "@shogi/ui";
 import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { bookClient } from "./client";
-import { abandonExport, confirmLeave } from "./export/leave";
+import { abandonExport, agreedOn, confirmLeave } from "./export/leave";
 import { handedRecord } from "./give/handoff";
 import { receivedView, receiveRecord } from "./give/receive";
 import type { GivenRecord } from "./give/record";
@@ -161,7 +161,7 @@ export default function BookPage() {
     /** 別のものを開き始めたら、前のは止める。 */
     async function open(source: BookSource, options: OpenOptions = {}, replace = false) {
         const current = shown.current?.book;
-        const agreed = current ? await confirmLeave(current) : [];
+        const agreed = current ? await confirmLeave(current, showing ? [] : agreedOn(current)) : [];
         if (!agreed) return;
         stop();
         const controller = new AbortController();
