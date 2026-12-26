@@ -181,10 +181,21 @@ describe("addAction", () => {
     });
 
     it("同じ手を 2 回足していたら、後の方を取り消す", () => {
-        const groups = [groupAt(1, ["3c3d"], via), { ...groupAt(1, ["3c3d"], via), id: "後" }];
+        const before = { ...groupAt(1, ["3c3d"], via), used: [false] };
+        const groups = [before, { ...groupAt(1, ["3c3d"], via), id: "後" }];
         expect(actionOf({ row: inBook, groups })).toMatchObject({
             kind: "undo",
             group: { id: "後" },
+        });
+    });
+
+    it("後から読み込んだ同じ手に替わっていたら、前に足したまとまりは取り消さない", () => {
+        const before = { ...groupAt(1, ["8c8d", "3c3d"], via), used: [true, false] };
+        const steps = before.steps.map((step) => ({ ...step, sfen: line[1].sfen }));
+        const loaded = groupAt(1, ["3c3d", "2f2e"], null);
+        const groups = [{ ...before, steps }, loaded];
+        expect(actionOf({ row: inBook, groups, ahead: ahead({}) })).toMatchObject({
+            kind: "revise",
         });
     });
 

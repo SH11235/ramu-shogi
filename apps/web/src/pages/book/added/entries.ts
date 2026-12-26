@@ -1,20 +1,40 @@
 import { parseStudySfen } from "@shogi/app-core";
-import type { AddedGroup, AddedStep, AdditionsState, BookLine } from "@shogi/book-client";
+import type {
+    AddedGroup,
+    AddedStatus,
+    AddedStep,
+    AdditionsState,
+    BookLine,
+} from "@shogi/book-client";
 import { sfenAfter } from "../positions";
+
+/** 足した手と、その状態。`status` は、調べている間は null。 */
+export interface AddedMove {
+    step: AddedStep;
+    status: AddedStatus | null;
+}
 
 /** 一覧の 1 項目。 */
 export type AddedEntry =
-    /** 選んで足した手。`through` は一緒に足した途中の手。 */
     | {
           kind: "chosen";
           group: AddedGroup;
-          step: AddedStep;
-          through: AddedStep[];
+          /** 選んで足した手。`replaced` があれば、残っている途中の手の最後。 */
+          move: AddedMove;
+          /** 一緒に足した途中の手。 */
+          through: AddedMove[];
+          /** `move` の局面までの手順。 */
           line: BookLine | null;
+          /** 選んだ手が後から足した同じ手に替わり、途中の手だけが使われているときの、選んだ手。 */
+          replaced: AddedStep | null;
       }
     /** 読み込んだファイルの見出し。取り消すのはファイルごと。 */
-    | { kind: "file"; group: AddedGroup }
-    | { kind: "loaded"; group: AddedGroup; step: AddedStep };
+    | { kind: "file"; group: AddedGroup; count: number }
+    | { kind: "loaded"; group: AddedGroup; move: AddedMove };
+
+/** まとまりの中の、定跡に使われている手。後から足した同じ手に替わったものは除く。 */
+export const usedMovesOf = ({ steps, used, status }: AddedGroup): AddedMove[] =>
+    steps.map((step, i) => ({ step, status: status?.[i] ?? null })).filter((_, i) => used[i]);
 
 const extendsLine = (line: BookLine, base: BookLine) =>
     line.start === base.start &&
@@ -44,19 +64,30 @@ export function usedMoves(groups: readonly AddedGroup[]) {
 
 /** 手数の順。同じ手順の中で足した手は続けて並べ、読み込んだファイルは最後にまとめる。 */
 export function addedEntries(all: readonly AddedGroup[]): AddedEntry[] {
-    const { isUsed } = usedMoves(all);
-    const groups = all.filter(({ steps }) => steps.some(isUsed));
-    const isFile = ({ line, steps }: AddedGroup) => line === null && steps.length > 1;
+    const groups = all
+        .map((group) => ({ group, moves: usedMovesOf(group) }))
+        .filter(({ moves }) => moves.length > 0);
+    const isFile = ({ group: { line, steps } }: (typeof groups)[number]) =>
+        line === null && steps.length > 1;
     const chosen = groups
-        .filter((group) => !isFile(group))
-        .map((group) => ({
-            kind: "chosen" as const,
-            group,
-            step: group.steps[group.steps.length - 1],
-            through: group.steps.slice(0, -1),
-            line: group.line,
-        }))
-        .sort((a, b) => a.step.ply - b.step.ply || a.group.addedAt - b.group.addedAt);
+        .filter((entry) => !isFile(entry))
+        .map(({ group, moves }) => {
+            const move = moves[moves.length - 1];
+            const last = group.steps[group.steps.length - 1];
+            const { line } = group;
+            return {
+                kind: "chosen" as const,
+                group,
+                move,
+                through: moves.slice(0, -1),
+                line: line && {
+                    ...line,
+                    moves: line.moves.slice(0, move.step.ply - line.startPly),
+                },
+                replaced: move.step === last ? null : last,
+            };
+        })
+        .sort((a, b) => a.move.step.ply - b.move.step.ply || a.group.addedAt - b.group.addedAt);
 
     const placed = new Set<(typeof chosen)[number]>();
     for (const head of chosen) {
@@ -74,13 +105,12 @@ export function addedEntries(all: readonly AddedGroup[]): AddedEntry[] {
 
     return [
         ...placed,
-        ...groups.filter(isFile).flatMap((file) => {
-            const group = { ...file, steps: file.steps.filter(isUsed) };
-            return [
-                { kind: "file" as const, group },
-                ...group.steps.map((step) => ({ kind: "loaded" as const, group, step })),
-            ];
-        }),
+        ...groups
+            .filter(isFile)
+            .flatMap(({ group, moves }) => [
+                { kind: "file" as const, group, count: moves.length },
+                ...moves.map((move) => ({ kind: "loaded" as const, group, move })),
+            ]),
     ];
 }
 

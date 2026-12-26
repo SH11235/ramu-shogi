@@ -40,10 +40,7 @@ const scrolled = (page: Page) => page.evaluate(() => window.scrollY);
 
 async function openMenuItem(page: Page, name: string) {
     // 保存していない新しい定跡がある間は、名前の後に続きが付く。
-    await page
-        .getByRole("button", { name: /^メニュー( |$)/ })
-        .last()
-        .click();
+    await page.getByRole("button", { name: /^定跡のメニュー( |$)/ }).click();
     const menu = page.getByRole("dialog");
     await menu.getByRole("button", { name, exact: true }).click();
     // 閉じきる前に次を開くと、前の分が閉じる知らせで一緒に閉じる。

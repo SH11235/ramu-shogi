@@ -41,11 +41,14 @@ export function stepsBefore(line: readonly ViewerPosition[], index: number): Add
     return steps;
 }
 
-/** 自分で選んで足した手のまとまり。途中の手と、読み込んだファイルの中の 1 手は含めない。 */
+/**
+ * 自分で選んで足した、いま使われている手のまとまり。途中の手と、読み込んだファイルの中の 1 手は含めない。
+ */
 const chosenGroup = (groups: readonly AddedGroup[], sfen: string, usi: string) =>
-    [...groups].reverse().find(({ steps, line }) => {
-        const last = steps[steps.length - 1];
-        return (line !== null || steps.length === 1) && last.sfen === sfen && last.usi === usi;
+    groups.find(({ steps, line, used }) => {
+        const last = steps.length - 1;
+        const isChosen = used[last] && (line !== null || last === 0);
+        return isChosen && steps[last].sfen === sfen && steps[last].usi === usi;
     });
 
 /** この手の値が、先の局面から決まるか。行き先が定跡に載っていれば、使える手が無くてもそうなる。 */

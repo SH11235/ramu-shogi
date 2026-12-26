@@ -1,10 +1,10 @@
-import { parseStudySfen } from "@shogi/app-core";
 import { type AddedGroup, type AddedStep, isBookError } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
-import { formatBookMove, withTurnMark } from "@shogi/ui/notation/moveDisplay";
 import { useState } from "react";
 import { useBookViewer } from "../viewer/context";
+import { usedMovesOf } from "./entries";
+import { stepName } from "./names";
 
 /** 取り消したまとまりと、そのことを知らせる文。 */
 export interface Removed {
@@ -64,13 +64,11 @@ export function useAdditionEdits() {
         async remove(id: string): Promise<Removed | null> {
             const group = await run(() => book.additions.remove(id));
             if (!group) return null;
-            const { sfen, usi } = group.steps[group.steps.length - 1];
-            const position = parseStudySfen(sfen);
-            const move = withTurnMark(position.turn, formatBookMove(position, usi, notation));
+            const used = usedMovesOf(group);
             const message =
-                group.line || group.steps.length === 1
-                    ? t("bookPage.added.removed", { move })
-                    : t("bookPage.added.cleared", { n: group.steps.length });
+                used.length === 1
+                    ? t("bookPage.added.removed", { move: stepName(used[0].step, notation) })
+                    : t("bookPage.added.cleared", { n: used.length });
             return { message, groups: [group] };
         },
         async clear(): Promise<Removed | null> {

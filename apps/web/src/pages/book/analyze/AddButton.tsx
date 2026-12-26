@@ -1,6 +1,8 @@
 import { t } from "@shogi/i18n";
 import { FitText } from "@shogi/ui/components/book/BookText";
 import { Button } from "@shogi/ui/primitives/button";
+import { usedMovesOf } from "../added/entries";
+import { undoLabel } from "../added/names";
 import { signed } from "../viewer/values";
 import type { AddAction } from "./adding";
 
@@ -25,8 +27,7 @@ export function AddButton({ action, move, busy, onPress, onUndo }: AddButtonProp
     }
     if (action.kind === "undo") {
         const { group, replacement } = action;
-        const n = group.steps.length;
-        const undo = n > 1 ? t("bookPage.analyze.undoThrough", { n }) : t("bookPage.added.undo");
+        const undo = undoLabel(usedMovesOf(group).length);
         const replace =
             replacement && t("bookPage.analyze.replace", { value: signed(replacement.value) });
         return (

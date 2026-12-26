@@ -26,3 +26,7 @@ export function placeName(
         ? t("bookPage.export.addedAfter", { n: ply, move })
         : t("bookPage.export.ply", { n: ply });
 }
+
+/** 取り消すボタンの字。一緒に消える手があれば、その数も書く。 */
+export const undoLabel = (count: number): string =>
+    count > 1 ? t("bookPage.analyze.undoThrough", { n: count }) : t("bookPage.added.undo");

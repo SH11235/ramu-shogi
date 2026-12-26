@@ -127,6 +127,7 @@ export interface MessageArgs {
     "bookPage.added.full": undefined;
     "bookPage.added.import": undefined;
     "bookPage.added.imported": { "n": number };
+    "bookPage.added.leadsTo": { "move": string | number };
     "bookPage.added.menu": undefined;
     "bookPage.added.none": undefined;
     "bookPage.added.notStored": undefined;

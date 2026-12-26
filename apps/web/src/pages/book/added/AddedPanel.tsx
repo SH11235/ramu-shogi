@@ -12,7 +12,7 @@ import { useBookViewer } from "../viewer/context";
 import { Panel } from "../viewer/Panel";
 import { AddedMenu } from "./AddedMenu";
 import { AddedRow, entryHeight } from "./AddedRow";
-import { addedEntries, needsBackup, usedMoves } from "./entries";
+import { addedEntries, needsBackup } from "./entries";
 import { type Removed, useAdditionEdits } from "./useAdditionEdits";
 import { useSaveAdded } from "./useSaveAdded";
 
@@ -93,7 +93,6 @@ export function AddedPanel({ analysis }: { analysis: AnalysisSwitch }) {
             {t("bookPage.added.restore")}
         </Button>
     );
-    const { usedValue } = usedMoves(groups);
     const saveButton = (
         <Button variant="outline" className="px-3" onClick={() => void save()}>
             {t("bookPage.export.saveAdded")}
@@ -201,13 +200,13 @@ export function AddedPanel({ analysis }: { analysis: AnalysisSwitch }) {
                         rows={addedEntries(groups).map((entry) => ({
                             key:
                                 entry.kind === "loaded"
-                                    ? `${entry.group.id} ${entry.step.sfen} ${entry.step.usi}`
+                                    ? `${entry.group.id} ${entry.move.step.sfen} ${entry.move.step.usi}`
                                     : entry.group.id,
                             height: entryHeight(entry),
                             node: () => (
                                 <AddedRow
                                     entry={entry}
-                                    usedValue={usedValue}
+                                    pending={values === "pending"}
                                     locked={locked}
                                     onOpen={open}
                                     onUndo={(id) => void undo(edits.remove(id))}

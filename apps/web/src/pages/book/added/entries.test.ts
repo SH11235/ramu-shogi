@@ -29,8 +29,8 @@ const shown = (groups: AddedGroup[]) =>
         entry.kind === "file"
             ? `[${entry.group.id}]`
             : entry.kind === "loaded"
-              ? `${entry.group.id}:${entry.step.usi}`
-              : `${entry.group.id}:${[...entry.through, entry.step].map(({ usi }) => usi)}`,
+              ? `${entry.group.id}:${entry.move.step.usi}`
+              : `${entry.group.id}:${[...entry.through, entry.move].map(({ step }) => step.usi)}`,
     );
 
 describe("addedEntries", () => {
@@ -59,9 +59,25 @@ describe("addedEntries", () => {
         const [entry] = addedEntries([group("A", "a b c", 1, "b c d")]);
         expect(entry).toMatchObject({
             kind: "chosen",
-            step: { usi: "d", ply: 3 },
-            through: [{ usi: "b" }, { usi: "c" }],
+            move: { step: { usi: "d", ply: 3 } },
+            through: [{ step: { usi: "b" } }, { step: { usi: "c" } }],
+            replaced: null,
         });
+    });
+
+    it("選んだ手が後から足した同じ手に替わったら、残っている途中の手を、その局面までの手順で出す", () => {
+        const whole = group("前", "a b c", 1, "b c d");
+        const later = group("後", null, 3, "d");
+        const [entry] = addedEntries([{ ...whole, used: [true, true, false] }, later]);
+        expect(entry).toMatchObject({
+            kind: "chosen",
+            move: { step: { usi: "c", ply: 2 } },
+            through: [{ step: { usi: "b" } }],
+            line: { moves: ["a", "b"] },
+            replaced: { usi: "d" },
+        });
+        expect(shown([{ ...whole, used: [false, false, false] }, later])).toEqual(["後:d"]);
+        expect(shown([{ ...whole, used: [false, true, true] }])).toEqual(["前:c,d"]);
     });
 
     it("読み込んだファイルは見出しの下に全部の手を並べ、1 手だけなら足した手と同じに出す", () => {
@@ -86,15 +102,33 @@ describe("同じ手や続きの手を足したとき", () => {
     });
     const file = (id: string, ...steps: AddedGroup["steps"]) => testGroup({ id, steps });
 
-    it("読み込み直した手は、使われる後の方だけを並べ、見出しの数もそろえる", () => {
-        const groups = [
-            file("前", step(start, "9g9f", 10), step(start, "1g1f", 5)),
-            file("後", step(start, "9g9f", 90), step(start, "7g7f", 30)),
+    it.each([
+        ["つながっていない手が先", [false, true]],
+        ["つながっていない手が後", [true, false]],
+    ])("読み込んだ手は、使われるものだけを、手ごとの状態と組にして並べる: %s", (_, connected) => {
+        const statuses = connected.map((connected, i) => ({ connected, value: i * 10 }));
+        const groups: AddedGroup[] = [
+            {
+                ...file(
+                    "前",
+                    step(start, "9g9f", 1),
+                    step(start, "1g1f", 2),
+                    step(after, "8c8d", 3),
+                ),
+                used: [false, true, true],
+                status: [{ connected: true, value: 99 }, ...statuses],
+            },
+            {
+                ...file("替わった", step(start, "1g1f", 4), step(after, "8c8d", 5)),
+                used: [false, false],
+            },
         ];
-        expect(shown(groups)).toEqual(["[前]", "前:1g1f", "[後]", "後:9g9f", "後:7g7f"]);
-        expect(addedEntries(groups)[0].group.steps).toHaveLength(1);
-        const again = { ...structuredClone(groups[1]), id: "もう一度" };
-        expect(shown([groups[1], again])).toEqual(shown([again]));
+        const [heading, ...rows] = addedEntries(groups);
+        expect(heading).toMatchObject({ kind: "file", count: 2 });
+        expect(rows).toMatchObject([
+            { kind: "loaded", move: { step: { usi: "1g1f" }, status: statuses[0] } },
+            { kind: "loaded", move: { step: { usi: "8c8d" }, status: statuses[1] } },
+        ]);
     });
 
     it("行き先の局面でも手を足した手は、値がそこから決まるので、足したときの値を出さない", () => {
