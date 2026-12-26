@@ -2,8 +2,11 @@ import { cn } from "@shogi/design-system";
 import type { CSSProperties, ReactElement, ReactNode, RefObject } from "react";
 import { useState } from "react";
 
-/** 盤の下の操作の行の高さ（1 段のとき）。測るまでの値。 */
-const ACTION_BAR_HEIGHT_PX = 55;
+/**
+ * 盤の下の操作の行の高さ（1 段のとき）。測るまでの値。
+ * 実際より大きいと、盤が縮んで行の幅が足りず、1 段に収まる幅でも折り返したままになる。
+ */
+const ACTION_BAR_HEIGHT_PX = 39;
 
 /**
  * PC・タブレットの評価値グラフと、その上に重ねるコメント欄。

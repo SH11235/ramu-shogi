@@ -894,6 +894,33 @@ for (const screen of SCREENS) {
     }
 }
 
+// 折り返すと盤が縮み、縮んだ幅のまま 1 段に戻れなくなるので、幅ごとに開き直して確かめる。
+for (const locale of LOCALES) {
+    test(`研究ノートの盤の下の操作は PC の幅で 1 段に並ぶ ${locale}`, async ({ page, baseURL }) => {
+        await page.setViewportSize({ width: 1920, height: 1080 });
+        const study = SCREENS.find((screen) => screen.name === "study") as Screen;
+        await openScreen(page, study, locale, baseURL ?? "");
+        for (const [width, height] of [
+            [1180, 820],
+            [1366, 768],
+            [1440, 900],
+            [1536, 864],
+        ]) {
+            await page.setViewportSize({ width, height });
+            await page.reload();
+            const openBook = page.locator('[data-usage-action="study.open_book"]:visible');
+            await openBook.waitFor();
+            await page.evaluate(() => document.fonts.ready);
+            const rows = await openBook.evaluate((button) => {
+                const buttons = Array.from(button.parentElement?.querySelectorAll("button") ?? []);
+                return new Set(buttons.map((each) => Math.round(each.getBoundingClientRect().top)))
+                    .size;
+            });
+            expect.soft(rows, `幅 ${width}`).toBe(1);
+        }
+    });
+}
+
 // 配備先や開発サーバーを使わず、最初のリクエストで言語が指定されることを確かめる。
 test.describe("検査の言語指定", () => {
     const origin = "http://localhost:5291";

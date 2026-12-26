@@ -32,6 +32,38 @@ function GroupRule(): ReactElement {
     return <span aria-hidden className="h-5 w-px shrink-0 bg-border @max-xl:hidden" />;
 }
 
+/**
+ * 幅が足りないとき、行を折り返して盤を縮めるより先に、SFEN の補足、「ファイル保存」「画像」の順に字を省き、
+ * 印だけになったらボタンの間も詰める幅。並ぶボタンで行の幅が変わるので、組み合わせごとに、4 言語のどれでも
+ * 1 段に収まる幅を決める。
+ */
+const NARROW_CLASS = {
+    base: {
+        sfen: "@max-[41rem]:hidden",
+        save: undefined,
+        diagram: "@max-[37.5rem]:hidden",
+        gap: undefined,
+    },
+    openInBook: {
+        sfen: "@max-[46.5rem]:hidden",
+        save: "@max-[44rem]:hidden",
+        diagram: "@max-[40.5rem]:hidden",
+        gap: "@max-[40.5rem]:gap-x-1",
+    },
+    bookExport: {
+        sfen: "@max-[47.5rem]:hidden",
+        save: "@max-[45.5rem]:hidden",
+        diagram: "@max-[41rem]:hidden",
+        gap: "@max-[41rem]:gap-x-1",
+    },
+    both: {
+        sfen: "@max-[54rem]:hidden",
+        save: "@max-[51.5rem]:hidden",
+        diagram: "@max-[46.5rem]:hidden",
+        gap: "@max-[46.5rem]:gap-x-1",
+    },
+} as const;
+
 function useCopiedFlash(): { copied: string | null; flash: (label: string) => void } {
     const [copied, setCopied] = useState<string | null>(null);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -63,6 +95,7 @@ function CopyButton({
     text,
     copyKey,
     hint,
+    hintClassName,
     onCopy,
 }: {
     /** 読み上げ用の、何をコピーするか（「棋譜をコピー（KIF）」など）。 */
@@ -72,6 +105,7 @@ function CopyButton({
     /** コピーする中身の識別（形式・手順・局面）。 */
     copyKey: string;
     hint?: string;
+    hintClassName?: string;
     onCopy: () => Promise<boolean>;
 }): ReactElement {
     const { copied: copiedKey, flash } = useCopiedFlash();
@@ -94,9 +128,8 @@ function CopyButton({
                 {/* 結果はアイコンだけで返し、文字と幅は変えない。幅が変わると行が折り返し、盤の大きさまで変わる。 */}
                 {copied ? <CheckIcon className="text-status-success" /> : <CopyIcon />}
                 {text}
-                {/* 幅が足りないときは、行を折り返して盤を縮めるより先に、補足を省く。 */}
                 {hint && (
-                    <span className="text-xs text-wafuu-sumi-light @max-[42rem]:hidden">
+                    <span className={cn("text-xs text-wafuu-sumi-light", hintClassName)}>
                         {hint}
                     </span>
                 )}
@@ -146,11 +179,24 @@ export function StudyActionBar({
     const format: StudyKifuFormat = csaUnavailableReason !== undefined ? "kif" : storedFormat;
     const formatLabel = format.toUpperCase();
     const csaReasonId = useId();
+    const narrow =
+        NARROW_CLASS[
+            onOpenInBook
+                ? onBookExport
+                    ? "both"
+                    : "openInBook"
+                : onBookExport
+                  ? "bookExport"
+                  : "base"
+        ];
     return (
         <div className="@container flex w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-1.5 border-t border-border pt-1.5">
             <fieldset
                 aria-label={t("study.actionBar.exportRegionLabel")}
-                className="m-0 flex min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-1.5 border-0 p-0 @max-sm:gap-x-1"
+                className={cn(
+                    "m-0 flex min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-1.5 border-0 p-0 @max-sm:gap-x-1",
+                    narrow.gap,
+                )}
             >
                 {/* 形式は押すボタンでなく選ぶものなので、枠を付けず文字と下線で選んだ方を示す。 */}
                 <fieldset
@@ -197,6 +243,7 @@ export function StudyActionBar({
                     text={t("study.actionBar.copySfenButton")}
                     copyKey={positionKey}
                     hint="SFEN"
+                    hintClassName={narrow.sfen}
                     onCopy={onCopySfen}
                 />
                 {onOpenDiagram && (
@@ -212,11 +259,7 @@ export function StudyActionBar({
                         onClick={onOpenDiagram}
                     >
                         <ImageIcon />
-                        <span
-                            className={onBookExport ? "@max-[48rem]:hidden" : "@max-[40rem]:hidden"}
-                        >
-                            {t("study.diagram.openShortButton")}
-                        </span>
+                        <span className={narrow.diagram}>{t("study.diagram.openShortButton")}</span>
                     </Button>
                 )}
                 {onSaveKifu && (
@@ -231,9 +274,7 @@ export function StudyActionBar({
                         onClick={() => onSaveKifu(format)}
                     >
                         <DownloadIcon />
-                        <span className="@max-[50rem]:hidden">
-                            {t("study.actionBar.saveKifuButton")}
-                        </span>
+                        <span className={narrow.save}>{t("study.actionBar.saveKifuButton")}</span>
                     </Button>
                 )}
                 {onBookExport && (
