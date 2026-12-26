@@ -210,6 +210,7 @@ export function useStudyMoveEditing({
         return studyChildNodeId(nodeId, STUDY_PASS_MOVE);
     };
 
+    const acceptsMoves = solving ? solving.accepting : !readOnly;
     const board: UseMoveExecutionReturn = useMoveExecution({
         position: currentNode.positionAfter,
         navigation: {
@@ -222,7 +223,7 @@ export function useStudyMoveEditing({
         isEditMode: false,
         isReviewMode: true,
         isPaused: false,
-        positionReady: solving ? solving.accepting : !readOnly,
+        positionReady: acceptsMoves,
         fetchLegalMoves,
         startSfen: tree.startSfen,
         moves: movesToCurrent,
@@ -360,6 +361,8 @@ export function useStudyMoveEditing({
     return {
         /** 盤・持ち駒の操作（`useMoveExecution` の結果）。 */
         board,
+        /** 盤で手を指せるか。 */
+        acceptsMoves,
         passFromCurrent,
         /** いまの局面から手を指す（ノートに無い手なら足してから、その手へ移る）。 */
         playMove: addMoveFromCurrent,

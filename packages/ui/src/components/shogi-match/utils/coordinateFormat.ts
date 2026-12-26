@@ -1,3 +1,5 @@
+import { getLocale } from "@shogi/i18n";
+import { squareLabel } from "../../../notation/moveDisplay";
 import type { MoveDisplayNotation } from "../moveDisplayNotation";
 import type { SquareNotation } from "../types";
 
@@ -47,6 +49,12 @@ export function formatSquare(square: string, notation: SquareNotation): string |
             return formatSquareJapanese(square);
     }
 }
+
+/** 升の読み上げに使う座標。英語の読み上げは漢数字を読めないので、棋譜の表記によらず数字にする。 */
+export const spokenSquare = (
+    square: string,
+    moveNotation: MoveDisplayNotation = "japanese",
+): string => squareLabel(getLocale() === "en" ? "western" : moveNotation, square);
 
 /** 盤外ラベル: 筋（先手視点、右から左へ） */
 const FILE_LABELS = ["９", "８", "７", "６", "５", "４", "３", "２", "１"] as const;

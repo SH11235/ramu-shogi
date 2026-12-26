@@ -163,6 +163,10 @@ function square(page: Page, id: string): Locator {
     return page.locator(`[data-square="${id}"]`);
 }
 
+/** 読み上げでのマスの名前（"7g" → "7七"） */
+const spokenId = (id: string): string =>
+    `${id[0]}${"一二三四五六七八九"[id.charCodeAt(1) - "a".charCodeAt(0)]}`;
+
 async function expectBoard(page: Page): Promise<void> {
     await expect(square(page, "5e")).toBeVisible({ timeout: 15_000 });
 }
@@ -170,7 +174,7 @@ async function expectBoard(page: Page): Promise<void> {
 /** マスに指定の駒がある（piece が null なら空マス）ことを確かめる */
 async function expectSquare(page: Page, id: string, piece: string | null): Promise<void> {
     await expect(square(page, id)).toHaveAccessibleName(
-        piece === null ? `${id} 空マス` : new RegExp(`^${id} ${piece}(?:。|$)`),
+        piece === null ? `${spokenId(id)} 空マス` : new RegExp(`^${spokenId(id)} ${piece}(?:。|$)`),
     );
 }
 
@@ -186,9 +190,10 @@ async function playMove(page: Page, from: string, to: string, piece: string): Pr
     await expect(async () => {
         await square(page, from).click();
         await square(page, to).click();
-        await expect(square(page, to)).toHaveAccessibleName(new RegExp(`^${to} ${piece}(?:。|$)`), {
-            timeout: 1_000,
-        });
+        await expect(square(page, to)).toHaveAccessibleName(
+            new RegExp(`^${spokenId(to)} ${piece}(?:。|$)`),
+            { timeout: 1_000 },
+        );
     }).toPass({ timeout: 20_000 });
 }
 
@@ -718,7 +723,7 @@ test.describe("オンライン対局", () => {
 
         await match.w.reload();
         await expectBoard(match.w);
-        await expect(square(match.w, "8d")).toHaveAttribute("aria-label", /^8d 後手の歩。/);
+        await expectSquare(match.w, "8d", "後手の歩");
         await expectPly(match.w, 4, 4);
         await expect(resultDialogHeading(match.w, "w")).toHaveCount(1);
         await expect(match.w.getByText("投了", { exact: true })).toBeVisible();

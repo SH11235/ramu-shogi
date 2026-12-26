@@ -50,7 +50,8 @@ interface MobileBoardSectionProps {
 
     // === イベントハンドラ（メモ化必須） ===
     onCancelSelection?: () => void;
-    onSquareSelect: (square: string, shiftKey?: boolean) => void;
+    /** 渡さなければ、駒を動かせない盤 */
+    onSquareSelect?: (square: string, shiftKey?: boolean) => void;
     onPromotionChoice: (promote: boolean) => void;
     onHandSelect: (piece: PieceType) => void;
 
@@ -226,6 +227,7 @@ export function MobileBoardSection({
                 promotionSquare={promotionSelection?.to ?? null}
                 onCancelSelection={onCancelSelection}
                 onSelect={onSquareSelect}
+                shiftPromotes={onSquareSelect !== undefined && !isEditModeActive}
                 onPromotionChoice={onPromotionChoice}
                 flipBoard={flipBoard}
                 onPiecePointerDown={isEditModeActive ? onPiecePointerDown : undefined}

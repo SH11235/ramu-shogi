@@ -262,13 +262,13 @@ it("編集盤の Escape は先に駒の選択を取り消し、次で木を閉�
         />
     );
     const view = render(dialog(true));
-    const cell = screen.getByRole("button", { name: "5e 空マス" });
+    const cell = screen.getByRole("button", { name: "5五 空マス" });
     cell.focus();
     fireEvent.keyDown(cell, { key: "Escape" });
     expect(cancel).toHaveBeenCalledOnce();
     expect(props.onOpenChange).not.toHaveBeenCalled();
     view.rerender(dialog(false));
-    const next = screen.getByRole("button", { name: "5e 空マス" });
+    const next = screen.getByRole("button", { name: "5五 空マス" });
     next.focus();
     fireEvent.keyDown(next, { key: "Escape" });
     expect(props.onOpenChange).toHaveBeenCalledWith(false);

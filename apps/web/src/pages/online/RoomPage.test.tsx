@@ -731,7 +731,7 @@ describe("RoomPage", () => {
                 await deliverOnOpen("test-room", [
                     { v: 1, t: "snapshot", payload: makeSnapshot() },
                 ]);
-                expect(screen.getByLabelText(/^1g /, { selector: "button" })).toBeTruthy();
+                expect(screen.getByLabelText(/^1七 /, { selector: "button" })).toBeTruthy();
                 return socketFor("test-room");
             }
 
@@ -751,7 +751,7 @@ describe("RoomPage", () => {
                     },
                     { v: 1, t: "snapshot", payload: makeSnapshot() },
                 ]);
-                expect(screen.getByLabelText(/^1g /, { selector: "button" })).toBeTruthy();
+                expect(screen.getByLabelText(/^1七 /, { selector: "button" })).toBeTruthy();
                 return socketFor("test-room");
             }
 
@@ -809,10 +809,10 @@ describe("RoomPage", () => {
 
             async function tryToMove(): Promise<void> {
                 await act(async () => {
-                    fireEvent.click(screen.getByLabelText(/^1g /, { selector: "button" }));
+                    fireEvent.click(screen.getByLabelText(/^1七 /, { selector: "button" }));
                 });
                 await act(async () => {
-                    fireEvent.click(screen.getByLabelText(/^1f /, { selector: "button" }));
+                    fireEvent.click(screen.getByLabelText(/^1六 /, { selector: "button" }));
                 });
             }
 
@@ -853,7 +853,7 @@ describe("RoomPage", () => {
 
                     expect(screen.getByRole("alert").textContent).toContain(PLAYER_LOST_TEXT);
                     expect(screen.queryByRole("status")).toBeNull();
-                    expect(screen.getByRole("button", { name: /^7g 先手の歩/ })).toBeTruthy();
+                    expect(screen.getByRole("button", { name: /^7七 先手の歩/ })).toBeTruthy();
                     expect(resignButton().disabled).toBe(true);
 
                     await tryToMove();
@@ -1432,11 +1432,8 @@ describe("RoomPage", () => {
             });
         }
 
-        function squareLabel(id: string): string {
-            return screen
-                .getByRole("button", { name: new RegExp(`^${id} `) })
-                .getAttribute("aria-label") as string;
-        }
+        const squareLabel = (id: string): string | null | undefined =>
+            document.querySelector(`[data-square="${id}"]`)?.getAttribute("aria-label");
 
         it("SFEN 直接入力に切り替えただけでは、対局設定の開始局面は送った局面のまま入力待ちと出す", async () => {
             const socket = await joinAndWait("b");
@@ -1584,8 +1581,8 @@ describe("RoomPage", () => {
                 }),
             ]);
             await receive(socket, [gameStart(2, "handicap:bishop")]);
-            expect(squareLabel("2b")).toBe("2b 空マス");
-            expect(squareLabel("8b")).toMatch(/^8b 後手の飛/);
+            expect(squareLabel("2b")).toBe("2二 空マス");
+            expect(squareLabel("8b")).toMatch(/^8二 後手の飛/);
             expect(getLegalMoves).not.toHaveBeenCalled();
         });
 
@@ -1622,15 +1619,15 @@ describe("RoomPage", () => {
                 gameStart(4, "handicap:bishop"),
             ]);
 
-            expect(squareLabel("2b")).toBe("2b 空マス");
+            expect(squareLabel("2b")).toBe("2二 空マス");
             expect(getLegalMoves).toHaveBeenCalledTimes(1);
             expect(getLegalMoves).toHaveBeenCalledWith(BISHOP_HANDICAP_SFEN, [], {});
 
             await act(async () => {
-                fireEvent.click(screen.getByLabelText(/^3c /, { selector: "button" }));
+                fireEvent.click(screen.getByLabelText(/^3三 /, { selector: "button" }));
             });
             await act(async () => {
-                fireEvent.click(screen.getByLabelText(/^3d /, { selector: "button" }));
+                fireEvent.click(screen.getByLabelText(/^3四 /, { selector: "button" }));
             });
 
             expect(socket.sent.filter((message) => message.t === "move")).toEqual([
@@ -1657,9 +1654,9 @@ describe("RoomPage", () => {
                 }),
             ]);
 
-            expect(squareLabel("2b")).toBe("2b 空マス");
-            expect(squareLabel("3d")).toMatch(/^3d 後手の歩/);
-            expect(squareLabel("3c")).toBe("3c 空マス");
+            expect(squareLabel("2b")).toBe("2二 空マス");
+            expect(squareLabel("3d")).toMatch(/^3四 後手の歩/);
+            expect(squareLabel("3c")).toBe("3三 空マス");
             expect(getLegalMoves).toHaveBeenLastCalledWith(BISHOP_HANDICAP_SFEN, ["3c3d"], {});
         });
 
@@ -1703,9 +1700,9 @@ describe("RoomPage", () => {
             expect(socket.sent.filter((message) => message.t === "resume")).toEqual([
                 expect.objectContaining({ payload: { resumeToken: "token", lastEventId: 0 } }),
             ]);
-            expect(squareLabel("2b")).toBe("2b 空マス");
-            expect(squareLabel("3d")).toMatch(/^3d 後手の歩/);
-            expect(squareLabel("3c")).toBe("3c 空マス");
+            expect(squareLabel("2b")).toBe("2二 空マス");
+            expect(squareLabel("3d")).toMatch(/^3四 後手の歩/);
+            expect(squareLabel("3c")).toBe("3三 空マス");
             expect(getLegalMoves).toHaveBeenCalledTimes(1);
             expect(getLegalMoves).toHaveBeenCalledWith(startSfen, ["3c3d"], {});
         });
@@ -1725,7 +1722,7 @@ describe("RoomPage", () => {
                 ).toBeNull();
                 expect(screen.queryByLabelText(/名前/)).toBeNull();
                 expect(screen.queryByText("● オンライン")).toBeNull();
-                expect(screen.queryByRole("button", { name: /^5e / })).toBeNull();
+                expect(screen.queryByRole("button", { name: /^5五 / })).toBeNull();
             }
 
             it("開始局面を解釈できない対局開始の後、15 秒待っても snapshot が届かなければ、再読み込みを案内する", async () => {

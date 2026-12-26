@@ -675,6 +675,19 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
         expect(screen.getByText("1 問中 0 問正解")).toBeTruthy();
     });
 
+    it("盤で指せる間だけ、升の読み上げで Shift の操作を案内する", () => {
+        renderRetry({ readOnly: true });
+        const pawn = () => squareAt("2g").getAttribute("aria-label");
+        expect(pawn()).toMatch(/^2七 先手の歩。Shift/);
+        fireEvent.click(screen.getByRole("button", { name: "答えを見る" }));
+        fireEvent.click(screen.getByRole("button", { name: "読み筋を見る" }));
+        expect(pawn()).toBe("2七 先手の歩");
+        fireEvent.click(screen.getByRole("button", { name: "問題に戻る" }));
+        expect(pawn()).toMatch(/^2七 先手の歩。Shift/);
+        fireEvent.click(screen.getAllByRole("button", { name: "解き直しを終える" })[0]);
+        expect(pawn()).toBe("2七 先手の歩");
+    });
+
     it("答えの読み筋は、解き直しの欄のまま盤でたどって問題に戻れる", () => {
         renderRetry();
         fireEvent.click(screen.getByRole("button", { name: "答えを見る" }));
@@ -3102,8 +3115,8 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         expect(screen.queryByRole("button", { name: "この局面を深く解析" })).toBeNull();
         expect(screen.queryByRole("button", { name: "全体を解析" })).toBeNull();
 
-        fireEvent.click(screen.getByLabelText(/^4g 先手の歩/, { selector: "button" }));
-        fireEvent.click(screen.getByLabelText(/^4f 空マス/, { selector: "button" }));
+        fireEvent.click(screen.getByLabelText(/^4七 先手の歩/, { selector: "button" }));
+        fireEvent.click(screen.getByLabelText(/^4六 空マス/, { selector: "button" }));
         expect(fetchLegalMoves).not.toHaveBeenCalled();
         expect(onOps).not.toHaveBeenCalled();
 
@@ -3128,9 +3141,9 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         render(<Harness initialDoc={doc} onOps={onOps} fetchLegalMoves={fetchLegalMoves} />);
 
         // 開始局面で、本譜（☗7六歩）と違う手（☗5六歩）を指す。
-        fireEvent.click(screen.getByLabelText(/^5g 先手の歩/, { selector: "button" }));
+        fireEvent.click(screen.getByLabelText(/^5七 先手の歩/, { selector: "button" }));
         await act(async () => {
-            fireEvent.click(screen.getByLabelText(/^5f 空マス/, { selector: "button" }));
+            fireEvent.click(screen.getByLabelText(/^5六 空マス/, { selector: "button" }));
         });
 
         await waitFor(() =>
@@ -3194,7 +3207,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
                 const dialog = within(screen.getByRole("dialog", { name: "変化の木" }));
                 const dock = within(dialog.getByRole("complementary", { name: "局面" }));
                 const list = within(dialog.getByRole("complementary", { name: "局面へ移動" }));
-                expect(dock.getByRole("button", { name: /7g/ })).toBeTruthy();
+                expect(dock.getByRole("button", { name: /^7七/ })).toBeTruthy();
                 expect(
                     list.getByText(readOnly ? "分岐点はありません" : "盤で指すと手を足せます。"),
                 ).toBeTruthy();
@@ -3560,9 +3573,9 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         // 本譜の上では出さない。
         expect(within(moveList()).queryByRole("button", { name: "本譜と入れ替える" })).toBeNull();
 
-        fireEvent.click(screen.getByLabelText(/^5g 先手の歩/, { selector: "button" }));
+        fireEvent.click(screen.getByLabelText(/^5七 先手の歩/, { selector: "button" }));
         await act(async () => {
-            fireEvent.click(screen.getByLabelText(/^5f 空マス/, { selector: "button" }));
+            fireEvent.click(screen.getByLabelText(/^5六 空マス/, { selector: "button" }));
         });
         await waitFor(() => expect(within(moveList()).getByText("変化を表示中")).toBeTruthy());
         onOps.mockClear();
@@ -4240,9 +4253,9 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         const onOps = vi.fn();
         render(<Harness initialDoc={doc} onOps={onOps} fetchLegalMoves={async () => ["7g7f"]} />);
 
-        fireEvent.click(screen.getByLabelText(/^7g 先手の歩/, { selector: "button" }));
+        fireEvent.click(screen.getByLabelText(/^7七 先手の歩/, { selector: "button" }));
         await act(async () => {
-            fireEvent.click(screen.getByLabelText(/^7f 空マス/, { selector: "button" }));
+            fireEvent.click(screen.getByLabelText(/^7六 空マス/, { selector: "button" }));
         });
 
         await waitFor(() => expect(currentMove()).toContain("☗7六歩(77)"));
@@ -5476,9 +5489,9 @@ describe("StudyWorkspaceView の文書と局面の表示", () => {
                 />,
             );
             // 開始局面で、本譜とは別の手（☗5六歩）を指す。
-            fireEvent.click(screen.getByLabelText(/^5g 先手の歩/, { selector: "button" }));
+            fireEvent.click(screen.getByLabelText(/^5七 先手の歩/, { selector: "button" }));
             await act(async () => {
-                fireEvent.click(screen.getByLabelText(/^5f 空マス/, { selector: "button" }));
+                fireEvent.click(screen.getByLabelText(/^5六 空マス/, { selector: "button" }));
             });
             await waitFor(() => expect(pending).toHaveLength(1));
             expect(currentMove()).toContain("☗5六歩(57)");
@@ -5749,9 +5762,9 @@ describe("StudyWorkspaceView の文書と局面の表示", () => {
             <Harness initialDoc={doc} fetchLegalMoves={async () => ["7g7f", "5g5f"]} rejectOps />,
         );
 
-        fireEvent.click(screen.getByLabelText(/^5g 先手の歩/, { selector: "button" }));
+        fireEvent.click(screen.getByLabelText(/^5七 先手の歩/, { selector: "button" }));
         await act(async () => {
-            fireEvent.click(screen.getByLabelText(/^5f 空マス/, { selector: "button" }));
+            fireEvent.click(screen.getByLabelText(/^5六 空マス/, { selector: "button" }));
         });
 
         // 呼び出し側が拒否して文書を変えなかった → 元の局面に戻り、理由が出ている。
@@ -6641,9 +6654,9 @@ describe("StudyWorkspaceView: スマートフォン", () => {
 
         expect(position.textContent?.replace(/\s/g, "")).toMatch(/^0\//);
 
-        fireEvent.click(screen.getByLabelText(/^7g 先手の歩/, { selector: "button" }));
+        fireEvent.click(screen.getByLabelText(/^7七 先手の歩/, { selector: "button" }));
         await act(async () => {
-            fireEvent.click(screen.getByLabelText(/^7f 空マス/, { selector: "button" }));
+            fireEvent.click(screen.getByLabelText(/^7六 空マス/, { selector: "button" }));
         });
         expect(position.textContent?.replace(/\s/g, "")).toMatch(/^1\//);
         expect(onOps).not.toHaveBeenCalled();
@@ -6699,9 +6712,9 @@ describe("StudyWorkspaceView: スマートフォン", () => {
             within(nav()).queryByRole("button", { name: "本譜に戻る" }) as HTMLButtonElement | null;
         expect(backToMain()).toBeNull();
 
-        fireEvent.click(screen.getByLabelText(/^2g 先手の歩/, { selector: "button" }));
+        fireEvent.click(screen.getByLabelText(/^2七 先手の歩/, { selector: "button" }));
         await act(async () => {
-            fireEvent.click(screen.getByLabelText(/^2f 空マス/, { selector: "button" }));
+            fireEvent.click(screen.getByLabelText(/^2六 空マス/, { selector: "button" }));
         });
         fireEvent.click(screen.getByRole("tab", { name: "候補手" }));
         expect(backToMain()).not.toBeNull();

@@ -1,4 +1,4 @@
-import { numericSquare, type PieceType } from "@shogi/app-core";
+import type { PieceType } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from "react";
@@ -9,7 +9,7 @@ import { ShogiBoardArrows, type ShogiBoardMark } from "./shogi-board-arrows";
 import type { MoveDisplayNotation } from "./shogi-match/moveDisplayNotation";
 import type { SquareNotation } from "./shogi-match/types";
 import { getPieceImagePath, isPromotable, PIECE_LABELS } from "./shogi-match/utils/constants";
-import { formatSquare, getBoardLabels } from "./shogi-match/utils/coordinateFormat";
+import { formatSquare, getBoardLabels, spokenSquare } from "./shogi-match/utils/coordinateFormat";
 
 type ShogiBoardOwner = "sente" | "gote";
 
@@ -75,6 +75,8 @@ export interface ShogiBoardProps {
     promotionSquare?: string | null;
     onCancelSelection?: () => void;
     onSelect?: (square: string, shiftKey?: boolean) => void;
+    /** `onSelect` が Shift を成る指定として受けるか。受ける盤だけ、升の読み上げで Shift の操作を案内する */
+    shiftPromotes?: boolean;
     onPromotionChoice?: (promote: boolean) => void;
     /** 盤面を反転表示するか（後手視点）。駒の向きと筋・段の表示だけを変え、grid の並びは呼び出し側が反転して渡す */
     flipBoard?: boolean;
@@ -137,6 +139,7 @@ export function ShogiBoard({
     promotionSquare,
     onCancelSelection,
     onSelect,
+    shiftPromotes = false,
     onPromotionChoice,
     flipBoard = false,
     onPiecePointerDown,
@@ -280,6 +283,7 @@ export function ShogiBoard({
                                 cell.id === lastMove?.from && lastMove?.from !== null;
                             const isPromotionSquare = promotionSquare === cell.id;
                             const canPromoteHere =
+                                shiftPromotes &&
                                 !readOnly &&
                                 cell.piece &&
                                 !cell.piece.promoted &&
@@ -362,10 +366,7 @@ export function ShogiBoard({
                                         aria-label={
                                             cell.piece
                                                 ? t("match.board.occupiedCellLabel", {
-                                                      square:
-                                                          moveNotation === "western"
-                                                              ? numericSquare(cell.id)
-                                                              : cell.id,
+                                                      square: spokenSquare(cell.id, moveNotation),
                                                       side: t(
                                                           cell.piece.owner === "sente"
                                                               ? "common.senteLabel"
@@ -382,10 +383,7 @@ export function ShogiBoard({
                                                           : "unavailable",
                                                   })
                                                 : t("match.board.emptyCellLabel", {
-                                                      square:
-                                                          moveNotation === "western"
-                                                              ? numericSquare(cell.id)
-                                                              : cell.id,
+                                                      square: spokenSquare(cell.id, moveNotation),
                                                   })
                                         }
                                         className={cn(

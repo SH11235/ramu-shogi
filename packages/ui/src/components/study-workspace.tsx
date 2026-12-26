@@ -2348,9 +2348,11 @@ function StudyWorkspaceContent({
                       nav.setSelection(null);
                   }
                 : undefined,
-        onSquareSelect: (square: string, shiftKey?: boolean): void => {
-            void handleSquareSelect(square, shiftKey);
-        },
+        onSquareSelect: editing.acceptsMoves
+            ? (square: string, shiftKey?: boolean): void => {
+                  void handleSquareSelect(square, shiftKey);
+              }
+            : undefined,
         onPromotionChoice: handlePromotionChoice,
         onHandSelect: (piece: PieceType): void => handleHandSelect(piece),
         topHand: handInfo("top"),

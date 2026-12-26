@@ -5,6 +5,7 @@ import { Button } from "@shogi/ui/components/button";
 import { PawStamp } from "@shogi/ui/components/paw-stamp";
 import { ShogiBoard } from "@shogi/ui/components/shogi-board";
 import { getPieceImagePath, PIECE_LABELS } from "@shogi/ui/components/shogi-match/utils/constants";
+import { spokenSquare } from "@shogi/ui/components/shogi-match/utils/coordinateFormat";
 import { boardToGrid } from "@shogi/ui/components/shogi-match/utils/positionUtils";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -189,7 +190,7 @@ export function TsumeBoard({
     /** 盤の動きを見ない人へ、直前に動いた駒をマスの読み上げと同じ言葉で伝える */
     const movedLabel = moved
         ? t("match.board.occupiedCellLabel", {
-              square: movedTo,
+              square: spokenSquare(movedTo),
               side: t(moved.owner === "sente" ? "common.senteLabel" : "common.goteLabel"),
               piece: PIECE_LABELS[moved.type],
               state: moved.promoted ? "promoted" : "normal",
@@ -212,6 +213,7 @@ export function TsumeBoard({
                     }
                     onCancelSelection={clearSelection}
                     onSelect={selectSquare}
+                    shiftPromotes
                     moveShadow={shadowPiece ? { piece: shadowPiece, targets } : null}
                     overlay={
                         solvedByUser &&

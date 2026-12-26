@@ -76,15 +76,18 @@ vi.mock("./shogi-board", () => ({
         promotionSquare,
         onCancelSelection,
         onSelect,
+        shiftPromotes = false,
     }: {
         selectedSquare?: string | null;
         lastMove?: { to?: string | null };
         promotionSquare?: string | null;
         onCancelSelection?: () => void;
         onSelect?: (square: string, shiftKey?: boolean) => void;
+        shiftPromotes?: boolean;
     }) => (
         <div
             data-testid="shogi-board"
+            data-shift-promotes={shiftPromotes}
             data-selected={selectedSquare ?? ""}
             data-last-move={lastMove?.to ?? ""}
         >
@@ -291,6 +294,27 @@ describe("OnlineGameView", () => {
         );
         expect(screen.getByRole("button", { name: "投了" })).toBeTruthy();
     });
+
+    it.each([
+        ["手番の対局者", "b", makeSnapshot(), true],
+        ["相手の手番", "w", makeSnapshot(), false],
+        ["観戦者", "s", makeSnapshot(), false],
+        ["終局後", "b", makeFinishedSnapshot({ turn: "b", result: RESIGN_RESULT }), false],
+    ] as const)(
+        "%s の盤で、Shift で成る操作を受けるかを伝える",
+        async (_, seat, snapshot, expected) => {
+            render(
+                <OnlineGameView
+                    client={makeMockClient()}
+                    snapshot={snapshot}
+                    seat={seat}
+                    roomId="test-room"
+                />,
+            );
+            const board = await screen.findByTestId("shogi-board");
+            expect(board.dataset.shiftPromotes).toBe(String(expected));
+        },
+    );
 
     it("handleResign: 自分の手番のとき client.resign を呼ぶ", () => {
         // seat="b" で turn="b" なのでプレイヤーは自分の手番

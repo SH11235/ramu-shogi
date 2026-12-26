@@ -51,6 +51,14 @@ function renderBoard() {
     return onSolved;
 }
 
+it("動いた駒を、升と同じ座標の書き方で伝える", () => {
+    renderBoard();
+    click(rook());
+    click(square("2a"));
+    expect(status()).toContain("2一 先手の飛");
+    expect(square("2a").getAttribute("aria-label")).toMatch(/^2一 先手の飛。Shift/);
+});
+
 it("正解を指すと受け方が応じ、詰ませると次へ進める", () => {
     const onSolved = renderBoard();
     click(rook());

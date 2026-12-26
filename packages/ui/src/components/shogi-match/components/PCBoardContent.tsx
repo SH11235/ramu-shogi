@@ -43,7 +43,8 @@ interface PCBoardContentProps {
 
     // === イベントハンドラ ===
     onCancelSelection?: () => void;
-    onSquareSelect: (square: string, shiftKey?: boolean) => void;
+    /** 渡さなければ、駒を動かせない盤 */
+    onSquareSelect?: (square: string, shiftKey?: boolean) => void;
     onPromotionChoice: (promote: boolean) => void;
     onHandSelect: (piece: PieceType) => void;
 
@@ -214,6 +215,7 @@ export function PCBoardContent({
             promotionSquare={promotionSelection?.to ?? null}
             onCancelSelection={onCancelSelection}
             onSelect={onSquareSelect}
+            shiftPromotes={onSquareSelect !== undefined && !isEditModeActive}
             onPromotionChoice={onPromotionChoice}
             flipBoard={flipBoard}
             balanceBottomLabelSpace={balanceBottomLabelSpace}

@@ -1,8 +1,13 @@
+import { createTranslator, loadCatalog, setActiveTranslator } from "@shogi/i18n";
+import { installSourceTranslatorForTests } from "@shogi/i18n/testing";
 import { fireEvent, render } from "@testing-library/react";
-import { Profiler, type ReactElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { type ComponentProps, Profiler, type ReactElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { BoardPatternProvider } from "./board-appearance";
 import { ShogiBoard, type ShogiBoardCell, type ShogiBoardMoveShadow } from "./shogi-board";
+import { MobileBoardSection } from "./shogi-match/components/MobileBoardSection";
+import { PCBoardContent } from "./shogi-match/components/PCBoardContent";
+import { DEFAULT_DISPLAY_SETTINGS } from "./shogi-match/types";
 
 const FILES = ["9", "8", "7", "6", "5", "4", "3", "2", "1"];
 const RANKS = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
@@ -28,11 +33,71 @@ it("金・玉・成駒には成り操作を案内しない", () => {
             { id: "5d", piece: { owner: "sente", type: "P" } },
         ],
     ];
-    const { container } = render(<ShogiBoard grid={cells} onSelect={vi.fn()} />);
+    const { container, rerender } = render(
+        <ShogiBoard grid={cells} onSelect={vi.fn()} shiftPromotes />,
+    );
     for (const id of ["5a", "5b", "5c"]) {
-        expect(square(container, id).getAttribute("aria-label")).not.toContain("Shift");
+        expect(nameOf(container, id)).not.toContain("Shift");
     }
-    expect(square(container, "5d").getAttribute("aria-label")).toContain("Shift");
+    expect(nameOf(container, "5d")).toContain("Shift");
+    rerender(<ShogiBoard grid={cells} onSelect={vi.fn()} />);
+    expect(nameOf(container, "5d")).toBe("5四 先手の歩");
+});
+
+it.each([
+    ["PC", PCBoardContent],
+    ["スマートフォン", MobileBoardSection],
+])("%s の配置で、駒を動かせない盤と編集中の盤では、Shift の操作を案内しない", (_, Board) => {
+    const hand = { hand: {}, isActive: false, isAI: false };
+    const props = {
+        grid,
+        flipBoard: false,
+        selection: null,
+        promotionSelection: null,
+        displaySettings: DEFAULT_DISPLAY_SETTINGS,
+        isEditModeActive: false,
+        isMatchRunning: true,
+        hideEmptyHandPieces: true,
+        editFromSquare: null,
+        candidateNote: null,
+        onPromotionChoice: vi.fn(),
+        onHandSelect: vi.fn(),
+        topHand: { ...hand, owner: "gote" },
+        bottomHand: { ...hand, owner: "sente" },
+        boardSectionRef: { current: null },
+        isDraggingPiece: false,
+    } as unknown as ComponentProps<typeof PCBoardContent> &
+        ComponentProps<typeof MobileBoardSection>;
+    const { container, rerender } = render(<Board {...props} onSquareSelect={vi.fn()} />);
+    expect(nameOf(container, "5c")).toContain("Shift");
+    rerender(<Board {...props} onSquareSelect={vi.fn()} isEditModeActive />);
+    expect(nameOf(container, "5c")).toBe("5三 後手の歩");
+    rerender(<Board {...props} onSquareSelect={undefined} />);
+    expect(nameOf(container, "5c")).toBe("5三 後手の歩");
+});
+
+describe("升の読み上げの座標", () => {
+    afterEach(() => installSourceTranslatorForTests());
+
+    it("棋譜の表記にそろえる", () => {
+        const { container, rerender } = render(<ShogiBoard grid={grid} />);
+        expect(nameOf(container, "5c")).toBe("5三 後手の歩");
+        expect(nameOf(container, "7f")).toBe("7六 空マス");
+        rerender(<ShogiBoard grid={grid} moveNotation="western" />);
+        expect(nameOf(container, "7f")).toBe("76 空マス");
+    });
+
+    it("英語の画面では、棋譜を日本語の表記にしていても数字で読む", async () => {
+        setActiveTranslator(createTranslator("en", await loadCatalog("en")));
+        const { container } = render(<ShogiBoard grid={grid} moveNotation="japanese" />);
+        expect(nameOf(container, "7f")).toBe("76 empty square");
+    });
+
+    it("中国語の画面では、盤の外の段と同じ漢数字で読む", async () => {
+        setActiveTranslator(createTranslator("zh-CN", await loadCatalog("zh-CN")));
+        const { container } = render(<ShogiBoard grid={grid} />);
+        expect(nameOf(container, "7f")).toBe("7六 空位");
+    });
 });
 
 const square = (container: HTMLElement, id: string): HTMLElement => {
@@ -40,6 +105,8 @@ const square = (container: HTMLElement, id: string): HTMLElement => {
     if (!el) throw new Error(`square ${id} not found`);
     return el;
 };
+const nameOf = (container: HTMLElement, id: string) =>
+    square(container, id).getAttribute("aria-label");
 const moveTargets = (container: HTMLElement): string[] =>
     [...container.querySelectorAll<HTMLElement>("[data-move-target]")]
         .map((el) => {

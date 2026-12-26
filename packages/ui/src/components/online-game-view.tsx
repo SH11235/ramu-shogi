@@ -581,7 +581,8 @@ export function OnlineGameView({
         isActive: !isRewound && canPlay && myPlayer === bottomOwner,
         isAI: false,
     };
-    const onSquareSelect = !isRewound && canPlay && !isSpectator ? handleBoardSelect : () => {};
+    const onSquareSelect =
+        !gameResult && !isRewound && canPlay && !isSpectator ? handleBoardSelect : undefined;
     const onCancelSelection =
         selectedSquare || selectedHand || promoteDialog
             ? () => dispatchUI({ type: "clear_selection" })
