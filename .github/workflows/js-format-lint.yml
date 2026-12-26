@@ -43,6 +43,11 @@ on:
       - ".github/workflows/release-desktop.yml"
       - ".github/workflows/js-format-lint.yml"
 
+# 新しい push で不要になった PR の実行を止める。main は commit ごとに結果とキャッシュを残すので止めない
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 env:
   CI: true
   PNPM_CACHE_DIR: ~/.pnpm-store
@@ -50,7 +55,9 @@ env:
   RUST_NIGHTLY_TOOLCHAIN: nightly-2026-04-03
 
 jobs:
-  format:
+  # Wasm の成果物が要らない検査。準備 (checkout と依存の導入) が検査そのものより長いので 1 つのジョブに
+  # まとめ、どれかが落ちても残りの結果が出るようにする
+  checks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -62,104 +69,88 @@ jobs:
         with:
           node-version: ${{ steps.versions.outputs.node }}
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm format:ci
-
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-      - uses: pnpm/action-setup@91ab88e2619ed1f46221f0ba42d1492c02baf788 # v6.0.6
-      - id: versions
-        run: |
-          echo "node=$(node -p "require('./package.json').volta.node")" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
-        with:
-          node-version: ${{ steps.versions.outputs.node }}
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm test:release
-      - run: pnpm test:design-tokens
-      - run: pnpm test:bundle-count
-      - run: pnpm test:react-compiler
-      - run: pnpm check:react-compiler
-      - run: pnpm check:design-tokens
-      - run: pnpm check:i18n
-
-  knip:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-      - uses: pnpm/action-setup@91ab88e2619ed1f46221f0ba42d1492c02baf788 # v6.0.6
-      - id: versions
-        run: |
-          echo "node=$(node -p "require('./package.json').volta.node")" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
-        with:
-          node-version: ${{ steps.versions.outputs.node }}
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm knip:ci
-
-  ja-literals:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-      - uses: pnpm/action-setup@91ab88e2619ed1f46221f0ba42d1492c02baf788 # v6.0.6
-      - id: versions
-        run: |
-          echo "node=$(node -p "require('./package.json').volta.node")" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
-        with:
-          node-version: ${{ steps.versions.outputs.node }}
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm test:ja-literals
-      - run: pnpm check:ja-literals
-
-  # 全言語 × 4 つの幅で、画面のはみ出しと文字の切れを確かめる (開発サーバーで描くので Wasm の成果物が要る)
-  layout:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-      - uses: pnpm/action-setup@91ab88e2619ed1f46221f0ba42d1492c02baf788 # v6.0.6
-      - id: versions
-        run: |
-          echo "node=$(node -p "require('./package.json').volta.node")" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
-        with:
-          node-version: ${{ steps.versions.outputs.node }}
-          cache: pnpm
-      - name: Setup Rust
-        id: rust-toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      - name: Setup Rust nightly (wasm threads)
-        run: |
-          rustup toolchain install "${RUST_NIGHTLY_TOOLCHAIN}"
-          rustup component add rust-src --toolchain "${RUST_NIGHTLY_TOOLCHAIN}"
-          find "$(rustc +"${RUST_NIGHTLY_TOOLCHAIN}" --print sysroot)/lib/rustlib/src" -exec touch -h -d @946684800 {} +
-      - name: Resolve wasm-bindgen version
-        run: |
-          WASM_BINDGEN_VERSION=$(awk -F '"' '/^name = "wasm-bindgen"$/ {getline; print $2; exit}' packages/rust-core/Cargo.lock)
-          if [ -z "$WASM_BINDGEN_VERSION" ]; then
-            echo "Failed to resolve wasm-bindgen version"; exit 1;
-          fi
-          echo "WASM_BINDGEN_VERSION=$WASM_BINDGEN_VERSION" >> "$GITHUB_ENV"
-      - name: Install wasm-bindgen-cli
-        uses: taiki-e/install-action@e407f7bafb71fd004bc5c2da3032e5470cbb6ef0 # v2.87.24
-        with:
-          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
-      - name: Restore threaded wasm target
+      # main で作ったタスク結果を PR で再利用し、変更の無いパッケージの型検査とテストを省く
+      - name: Restore turbo cache
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
         with:
-          path: ${{ runner.temp }}/wasm-threaded-target
-          key: wasm-threaded-${{ runner.os }}-${{ env.RUST_NIGHTLY_TOOLCHAIN }}-release-${{ hashFiles('packages/rust-core/Cargo.lock', 'packages/rust-core/**/Cargo.toml', 'packages/rust-core/targets/**', 'packages/engine-wasm/scripts/build-wasm.mjs') }}
-          restore-keys: wasm-threaded-${{ runner.os }}-${{ env.RUST_NIGHTLY_TOOLCHAIN }}-release-
-      # build ジョブが main で保存した Wasm の成果物を使い、Rust に変更の無い PR ではビルドを省く
+          path: .turbo/cache
+          key: turbo-checks-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-checks-${{ runner.os }}-
+      - id: install
+        run: pnpm install --frozen-lockfile
+      - name: Format
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm format:ci
+      - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm lint
+      - name: Unused code (knip)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm knip:ci
+      - name: Japanese literals
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          pnpm test:ja-literals
+          pnpm check:ja-literals
+      - name: i18n catalogs
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm check:i18n
+      - name: Design tokens
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          pnpm test:design-tokens
+          pnpm check:design-tokens
+      - name: React Compiler
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          pnpm test:react-compiler
+          pnpm check:react-compiler
+      - name: Release and bundle scripts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          pnpm test:release
+          pnpm test:bundle-count
+      # engine-wasm と、その src を直接型検査する web は Wasm ビルド成果物 (pkg/) に依存するため除く。
+      # どちらも web ジョブで型検査される (web は pnpm build の tsc -b)
+      - name: Typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm turbo typecheck --filter="!@shogi/engine-wasm" --filter="!web"
+      # 他のパッケージは src を直接読み、engine-tauri / engine-wasm は Tauri の IPC と Wasm の生成物を
+      # mock に差し替えるので、ビルドしなくても動く。*.wasm.test.ts だけは本物の Wasm が要るので web ジョブで
+      # 走らせる。test の無いパッケージは対象外。
+      - name: Test (unit)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm turbo test --filter=web --filter=desktop --filter=@shogi/match-client --filter=@shogi/i18n --filter=@shogi/app-core --filter=@shogi/app-controller --filter=@shogi/design-system --filter=@shogi/engine-client --filter=@shogi/engine-tauri --filter=@shogi/engine-wasm --filter=@shogi/study-client --filter=@shogi/ui -- --run --exclude '**/*.wasm.test.ts'
+      # 復元したキャッシュに新しい結果を足して保存するので、7 日以上前の結果を落として肥大を防ぐ
+      - name: Prune turbo cache
+        if: github.ref == 'refs/heads/main'
+        run: find .turbo/cache -type f -mtime +7 -delete
+      - name: Save turbo cache
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: .turbo/cache
+          key: turbo-checks-${{ runner.os }}-${{ github.sha }}
+
+  # Wasm と web / desktop をビルドし、できた web の dist/ で画面の配置を確かめる
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # 配置の検査で、ビルドした web をそのまま localhost から配れるようにする
+      VITE_BASE_PATH: /
+      VITE_NNUE_MANIFEST_URL: http://localhost:5291/nnue/manifest.json
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: pnpm/action-setup@91ab88e2619ed1f46221f0ba42d1492c02baf788 # v6.0.6
+      - id: versions
+        run: |
+          echo "node=$(node -p "require('./package.json').volta.node")" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: ${{ steps.versions.outputs.node }}
+          cache: pnpm
+      # main で作ったタスク結果を PR で再利用し、変更の無いパッケージの build を省く
       - name: Restore turbo cache
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
         with:
@@ -167,13 +158,86 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
-      - run: echo "RUST_STABLE_CACHEKEY=${{ steps.rust-toolchain.outputs.cachekey }}" >> "$GITHUB_ENV"
-      # キャッシュの照合が build ジョブと同じになるよう、同じ環境変数で作る
-      - name: Build engine-wasm
+      # Rust に変更が無ければ Wasm の成果物は turbo のキャッシュから戻るので、Rust の準備を省く。
+      # runner の stable の rustc が上がったら、キャッシュを外して作り直す
+      - name: Look up engine-wasm in the turbo cache
+        id: wasm
+        run: |
+          export RUST_STABLE_CACHEKEY="$(rustc +stable --version | tr ' ' '-')"
+          echo "RUST_STABLE_CACHEKEY=$RUST_STABLE_CACHEKEY" >> "$GITHUB_ENV"
+          pnpm exec turbo build --filter=@shogi/engine-wasm --dry=json > "$RUNNER_TEMP/turbo.json"
+          read -r status hash < <(jq -r \
+            '.tasks[] | select(.taskId == "@shogi/engine-wasm#build") | "\(.cache.status) \(.hash)"' \
+            "$RUNNER_TEMP/turbo.json")
+          echo "engine-wasm: $status $hash"
+          echo "cache=$status" >> "$GITHUB_OUTPUT"
+          # main が古い結果を落とすときに、使い続けている Wasm の成果物を残す
+          if [ "$status" = HIT ]; then touch .turbo/cache/"$hash"*; fi
+      - name: Setup Rust (stable and nightly for wasm threads)
+        if: steps.wasm.outputs.cache != 'HIT'
+        run: |
+          rustup target add wasm32-unknown-unknown --toolchain stable
+          rustup toolchain install "${RUST_NIGHTLY_TOOLCHAIN}" --profile minimal --component rust-src
+          # build-std の core/std は cargo からはパス依存で、ソースの mtime で再ビルドを判定する。
+          # rust-src は毎回入れ直されて新しく見えるため、mtime を固定してキャッシュした成果物を使えるようにする
+          find "$(rustc +"${RUST_NIGHTLY_TOOLCHAIN}" --print sysroot)/lib/rustlib/src" -exec touch -h -d @946684800 {} +
+      - name: Resolve wasm-bindgen version
+        if: steps.wasm.outputs.cache != 'HIT'
+        run: |
+          WASM_BINDGEN_VERSION=$(awk -F '"' '/^name = "wasm-bindgen"$/ {getline; print $2; exit}' packages/rust-core/Cargo.lock)
+          if [ -z "$WASM_BINDGEN_VERSION" ]; then
+            echo "Failed to resolve wasm-bindgen version"; exit 1;
+          fi
+          echo "WASM_BINDGEN_VERSION=$WASM_BINDGEN_VERSION" >> "$GITHUB_ENV"
+          echo "Resolved wasm-bindgen version: $WASM_BINDGEN_VERSION"
+      - name: Install wasm-bindgen-cli
+        if: steps.wasm.outputs.cache != 'HIT'
+        uses: taiki-e/install-action@e407f7bafb71fd004bc5c2da3032e5470cbb6ef0 # v2.87.24
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+      - name: Cache Rust
+        if: steps.wasm.outputs.cache != 'HIT'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "packages/rust-core -> target"
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Restore threaded wasm target
+        id: threaded-target
+        if: steps.wasm.outputs.cache != 'HIT'
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ runner.temp }}/wasm-threaded-target
+          key: wasm-threaded-${{ runner.os }}-${{ env.RUST_NIGHTLY_TOOLCHAIN }}-release-${{ hashFiles('packages/rust-core/Cargo.lock', 'packages/rust-core/**/Cargo.toml', 'packages/rust-core/targets/**', 'packages/engine-wasm/scripts/build-wasm.mjs') }}
+          restore-keys: wasm-threaded-${{ runner.os }}-${{ env.RUST_NIGHTLY_TOOLCHAIN }}-release-
+      - name: Build
         env:
-          VITE_NNUE_MANIFEST_URL: https://ramu-shogi.sh11235.com/nnue/manifest.json
           ENGINE_WASM_THREADED_TARGET_DIR: ${{ runner.temp }}/wasm-threaded-target
-        run: pnpm turbo build --filter=@shogi/engine-wasm
+        run: pnpm build
+      - name: Check web bundle file counts
+        run: pnpm check:bundle-count
+      # engine-wasm は Wasm ビルド成果物 (pkg/) を参照するため、ビルド後に typecheck を実行。
+      # pkg/ は typecheck の inputs に入らずキャッシュの一致判定に効かないので、キャッシュを使わない
+      - run: pnpm turbo typecheck --filter="@shogi/engine-wasm" --force
+      - name: Test (unit, real Wasm)
+        run: pnpm --filter web exec vitest run .wasm.test.ts
+      - name: Save threaded wasm target
+        if: github.ref == 'refs/heads/main' && steps.wasm.outputs.cache != 'HIT' && steps.threaded-target.outputs.cache-hit != 'true'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ runner.temp }}/wasm-threaded-target
+          key: ${{ steps.threaded-target.outputs.cache-primary-key }}
+      # 復元したキャッシュに新しい結果を足して保存するので、7 日以上前の結果を落として肥大を防ぐ
+      - name: Prune turbo cache
+        if: github.ref == 'refs/heads/main'
+        run: find .turbo/cache -type f -mtime +7 -delete
+      - name: Save turbo cache
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+      # 全言語 × 4 つの幅で、画面のはみ出しと文字の切れを確かめる
       - run: pnpm --filter web exec playwright install --with-deps --only-shell chromium
       - name: Test layout on loopback only
         shell: bash
@@ -191,7 +255,7 @@ jobs:
             exec /usr/bin/setpriv --reuid="$1" --regid="$2" --clear-groups \
               --no-new-privs --bounding-set=-all /usr/bin/env -i \
               HOME="$3" PATH="$4" LANG=C.UTF-8 CI=true LAYOUT_LOCAL_ONLY=1 \
-              VITE_BASE_PATH=/ VITE_TURNSTILE_SITE_KEY= VITE_RSHOGI_API_BASE= \
+              VITE_BASE_PATH=/ \
               /usr/bin/python3 -I - "$5"
           ' layout "$EUID" "$(id -g)" "$HOME" "$PATH" "$host_net" <<'PY'
           import ipaddress
@@ -228,111 +292,3 @@ jobs:
             apps/web/layout-shots
             apps/web/test-results
           retention-days: 7
-
-  typecheck:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-      - uses: pnpm/action-setup@91ab88e2619ed1f46221f0ba42d1492c02baf788 # v6.0.6
-      - id: versions
-        run: |
-          echo "node=$(node -p "require('./package.json').volta.node")" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
-        with:
-          node-version: ${{ steps.versions.outputs.node }}
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # engine-wasm と、その src を直接型検査する web は Wasm ビルド成果物 (pkg/) に依存するため除く。
-      # web は build ジョブの pnpm build (tsc -b) で型検査される
-      - run: pnpm turbo typecheck --filter="!@shogi/engine-wasm" --filter="!web"
-
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-      - uses: pnpm/action-setup@91ab88e2619ed1f46221f0ba42d1492c02baf788 # v6.0.6
-      - id: versions
-        run: |
-          echo "node=$(node -p "require('./package.json').volta.node")" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
-        with:
-          node-version: ${{ steps.versions.outputs.node }}
-          cache: pnpm
-      - name: Setup Rust
-        id: rust-toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      - name: Setup Rust nightly (wasm threads)
-        run: |
-          rustup toolchain install "${RUST_NIGHTLY_TOOLCHAIN}"
-          rustup component add rust-src --toolchain "${RUST_NIGHTLY_TOOLCHAIN}"
-          # build-std の core/std は cargo からはパス依存で、ソースの mtime で再ビルドを判定する。
-          # rust-src は毎回入れ直されて新しく見えるため、mtime を固定してキャッシュした成果物を使えるようにする
-          find "$(rustc +"${RUST_NIGHTLY_TOOLCHAIN}" --print sysroot)/lib/rustlib/src" -exec touch -h -d @946684800 {} +
-      - name: Resolve wasm-bindgen version
-        run: |
-          WASM_BINDGEN_VERSION=$(awk -F '"' '/^name = "wasm-bindgen"$/ {getline; print $2; exit}' packages/rust-core/Cargo.lock)
-          if [ -z "$WASM_BINDGEN_VERSION" ]; then
-            echo "Failed to resolve wasm-bindgen version"; exit 1;
-          fi
-          echo "WASM_BINDGEN_VERSION=$WASM_BINDGEN_VERSION" >> "$GITHUB_ENV"
-          echo "Resolved wasm-bindgen version: $WASM_BINDGEN_VERSION"
-      - name: Install wasm-bindgen-cli
-        uses: taiki-e/install-action@e407f7bafb71fd004bc5c2da3032e5470cbb6ef0 # v2.87.24
-        with:
-          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
-      - name: Cache Rust
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
-        with:
-          workspaces: "packages/rust-core -> target"
-          cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Restore threaded wasm target
-        id: threaded-target
-        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
-        with:
-          path: ${{ runner.temp }}/wasm-threaded-target
-          key: wasm-threaded-${{ runner.os }}-${{ env.RUST_NIGHTLY_TOOLCHAIN }}-release-${{ hashFiles('packages/rust-core/Cargo.lock', 'packages/rust-core/**/Cargo.toml', 'packages/rust-core/targets/**', 'packages/engine-wasm/scripts/build-wasm.mjs') }}
-          restore-keys: wasm-threaded-${{ runner.os }}-${{ env.RUST_NIGHTLY_TOOLCHAIN }}-release-
-      # main で作ったタスク結果を PR で再利用し、変更の無いパッケージの build / test を省く
-      - name: Restore turbo cache
-        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
-        with:
-          path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-${{ runner.os }}-
-      - run: pnpm install --frozen-lockfile
-      # stable の rustc が上がったら turbo の build / test キャッシュを外す
-      - run: echo "RUST_STABLE_CACHEKEY=${{ steps.rust-toolchain.outputs.cachekey }}" >> "$GITHUB_ENV"
-      - name: Build
-        env:
-          VITE_NNUE_MANIFEST_URL: https://ramu-shogi.sh11235.com/nnue/manifest.json
-          ENGINE_WASM_THREADED_TARGET_DIR: ${{ runner.temp }}/wasm-threaded-target
-        run: pnpm build
-      - name: Check web bundle file counts
-        run: pnpm check:bundle-count
-      # engine-wasm は Wasm ビルド成果物 (pkg/) を参照するため、ビルド後に typecheck を実行。
-      # pkg/ は typecheck の inputs に入らずキャッシュの一致判定に効かないので、キャッシュを使わない
-      - run: pnpm turbo typecheck --filter="@shogi/engine-wasm" --force
-      # ユニットテスト (vitest): build 済みの dist / wasm pkg を再利用するため build job 内に配置。
-      # engine-tauri / engine-wasm のテストは Tauri の IPC と Wasm の生成物を mock に差し替えるので Node で動く。
-      # test の無いパッケージは対象外。
-      - name: Test (unit)
-        run: pnpm turbo test --filter=web --filter=desktop --filter=@shogi/match-client --filter=@shogi/i18n --filter=@shogi/app-core --filter=@shogi/app-controller --filter=@shogi/design-system --filter=@shogi/engine-client --filter=@shogi/engine-tauri --filter=@shogi/engine-wasm --filter=@shogi/study-client --filter=@shogi/ui -- --run
-      - name: Save threaded wasm target
-        if: github.ref == 'refs/heads/main' && steps.threaded-target.outputs.cache-hit != 'true'
-        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
-        with:
-          path: ${{ runner.temp }}/wasm-threaded-target
-          key: ${{ steps.threaded-target.outputs.cache-primary-key }}
-      # 復元したキャッシュに新しい結果を足して保存するので、7 日以上前の結果を落として肥大を防ぐ
-      - name: Prune turbo cache
-        if: github.ref == 'refs/heads/main'
-        run: find .turbo/cache -type f -mtime +7 -delete
-      - name: Save turbo cache
-        if: github.ref == 'refs/heads/main'
-        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
-        with:
-          path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ github.sha }}

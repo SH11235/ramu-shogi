@@ -1,7 +1,8 @@
-name: Tools runner (Linux / Windows / macOS)
+name: Tools runner (Windows / macOS)
 
 # ツールのジョブの runner は、プロセスの後始末と「起動した側が終わっても続く」を OS ごとの仕組みで
-# 実現している。Tauri を含まない crate だけを 3 つの OS で試験する。
+# 実現している。Tauri を含まない crate だけを Windows と macOS で試験する。Linux では Rust CI の tauri の
+# ジョブが workspace 全体の一部として試験する。
 on:
   push:
     branches: [main]
@@ -38,14 +39,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          prefix-key: v1-rust
           workspaces: "apps/desktop/src-tauri -> target"
           key: tools-runner
           cache-on-failure: true
