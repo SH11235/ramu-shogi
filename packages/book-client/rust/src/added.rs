@@ -183,7 +183,7 @@ impl Added {
     pub fn values<S: ReadAt>(
         &self,
         book: &BookFile<S>,
-        solved: Option<&BTreeMap<Key, Vec<i32>>>,
+        solved: Option<&BTreeMap<Key, Vec<(i32, bool)>>>,
     ) -> Result<Vec<Option<i64>>> {
         let nothing = BTreeMap::new();
         let overlay = Overlay::new(book, &self.layer, DRAW).with_values(solved.unwrap_or(&nothing));

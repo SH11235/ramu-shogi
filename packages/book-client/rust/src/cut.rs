@@ -115,7 +115,7 @@ impl<S: ReadAt> Reader<S> {
             }
             let values = values.to_mut();
             for (key, rows) in &mixed {
-                let value = |row: &Row| if row.scored { row.value } else { i32::MIN };
+                let value = |row: &Row| (if row.scored { row.value } else { i32::MIN }, row.scored);
                 values.insert(*key, rows.iter().map(value).collect());
             }
         }

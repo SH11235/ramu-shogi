@@ -80,8 +80,8 @@ pub(crate) struct Candidate {
 pub struct Reader<S> {
     pub(crate) file: BookFile<S>,
     pub(crate) added: Added,
-    /// 伝え直した値。定跡に書かれた向きの局面ごとに、全部の行の値。
-    pub(crate) values: BTreeMap<Key, Vec<i32>>,
+    /// 伝え直した値。定跡に書かれた向きの局面ごとに、全部の行の値と、値があるか。
+    pub(crate) values: BTreeMap<Key, Vec<(i32, bool)>>,
     pub(crate) cache_bytes: u32,
     outline: RefCell<Option<Rc<Outline>>>,
     pub(crate) sampled: Cell<Option<Sample>>,
@@ -182,7 +182,7 @@ impl<S: ReadAt> Reader<S> {
     pub fn set_values(&mut self, values: &str) -> Result<()> {
         let mut read = BTreeMap::new();
         if !values.is_empty() {
-            let list: Vec<(String, Vec<i32>)> =
+            let list: Vec<(String, Vec<(i32, bool)>)> =
                 serde_json::from_str(values).map_err(|_| BAD_REQUEST)?;
             for (sfen, values) in list {
                 read.insert(board_of(&sfen)?.1, values);

@@ -122,6 +122,27 @@ fn previewed_values_reach_the_opening() {
     }
 }
 
+/// 値の無い手の先を足して、その手の値がちょうど 0 に決まったら、値の無い手と見せない。
+#[test]
+fn a_solved_zero_is_not_shown_as_a_missing_value() {
+    let book = format!(
+        "#YANEURAOU-DB2016 1.00\nsfen {}\n7g7f none none\n2g2f none -5\n",
+        sfen("")
+    );
+    let mut reader = open(book.into_bytes());
+    assert_eq!(
+        values(&reader, ""),
+        pairs(&[("2g2f", Some(-5)), ("7g7f", None)])
+    );
+    reader.set_added(&[step("7g7f", "3c3d", Some(0))]).unwrap();
+    let preview = reader.preview(4000).unwrap();
+    reader.set_values(&preview.values).unwrap();
+    assert_eq!(
+        values(&reader, ""),
+        pairs(&[("7g7f", Some(0)), ("2g2f", Some(-5))])
+    );
+}
+
 #[test]
 fn preview_is_skipped_when_the_book_cannot_be_solved_in_part() {
     let mut reader = small(DB);

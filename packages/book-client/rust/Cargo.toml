@@ -12,8 +12,8 @@ description = "Wasm bindings that look up, search, cut and rewrite shogi opening
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-rshogi-core = { git = "https://github.com/SH11235/rshogi.git", rev = "76bbd4a2cf8e79a6c4cf36522cf60f9500e23ccf", default-features = false }
-rshogi-book-file = { git = "https://github.com/SH11235/rshogi.git", rev = "76bbd4a2cf8e79a6c4cf36522cf60f9500e23ccf", default-features = false }
+rshogi-core = { git = "https://github.com/SH11235/rshogi.git", rev = "db3a650201cd4e9d0932c167d79f3f80d9af9cd6", default-features = false }
+rshogi-book-file = { git = "https://github.com/SH11235/rshogi.git", rev = "db3a650201cd4e9d0932c167d79f3f80d9af9cd6", default-features = false }
 wasm-bindgen = "0.2.106"
 wasm-bindgen-futures = "0.4"
 serde = { version = "1.0", features = ["derive"] }
