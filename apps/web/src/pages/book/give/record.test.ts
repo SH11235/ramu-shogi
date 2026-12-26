@@ -51,6 +51,25 @@ describe("KIF", () => {
         }
     });
 
+    it.each([
+        ["途中の手", "   9 ７?歩(27)\n  10 ３二金(41)"],
+        ["最後の手", "   9 ���\n  10 投了\nまで9手で先手の勝ち"],
+    ])(
+        "手に見えないほど化けた%sも、後ろに次の手数が続けば、その手前で止めたことにする",
+        (_, rest) => {
+            expect(readRecord(`${KIF}\n${rest}`)).toMatchObject({ line: yagura, cut: true });
+        },
+    );
+
+    it.each([
+        "中断",
+        "封じ手",
+        "反則勝ち\nまで8手で後手の勝ち\n\n変化：9手\n   9 ２六歩(27)\n  10 ３二金(41)",
+        "中断\n   1 ２六歩(27)\n   2 ３四歩(33)",
+    ])("終局の言葉は決めず、手が続かなければ終わりまで読めたとみなす: %j", (end) => {
+        expect(readRecord(`${KIF}\n   9 ${end}`)).toMatchObject({ line: yagura, cut: false });
+    });
+
     it("「同」・成り・打つ手を読む", () => {
         const text = `手合割：平手
 1 ７六歩(77)
@@ -166,6 +185,13 @@ describe("KI2", () => {
         ]);
         expect(read).toMatchObject({ cut: true });
         expect(read?.line.moves).toHaveLength(16);
+    });
+
+    it("化けた手の後に手が続けば、その手前で止める", () => {
+        const until = (rest: string) => readRecord(`${KI2.split("\nまで")[0]}\n${rest}`);
+        expect(until("▲２?歩 △３二金")).toMatchObject({ line: yagura, cut: true });
+        expect(until("▲２?歩\n△３二金")).toMatchObject({ line: yagura, cut: true });
+        expect(until("▲投了")).toMatchObject({ line: yagura, cut: false });
     });
 
     it("手番の印が合わない手の手前で止める", () => {

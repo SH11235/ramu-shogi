@@ -11,15 +11,15 @@ export function DropLayer() {
     const { receiveFile } = useGive();
     const [active, setActive] = useState(false);
 
-    const drop = useEffectEvent(async ({ items }: DataTransfer) => {
+    const drop = useEffectEvent(({ items }: DataTransfer) => {
         const item: HandleItem | undefined = [...items].find(({ kind }) => kind === "file");
         // 落とされたものは、この呼び出しの間にしか取り出せない。
         const file = item?.getAsFile();
-        const handle = item?.getAsFileSystemHandle?.().catch(() => null);
-        if (!file) return;
-        const found = await handle;
-        const kept = found?.kind === "file" ? (found as FileSystemFileHandle) : undefined;
-        await receiveFile(file, kept);
+        const handle = item?.getAsFileSystemHandle?.().then(
+            (found) => (found?.kind === "file" ? (found as FileSystemFileHandle) : undefined),
+            () => undefined,
+        );
+        if (file) void receiveFile(file, handle);
     });
 
     useEffect(() => {
@@ -42,7 +42,7 @@ export function DropLayer() {
                     if (type === "drop" || (type === "dragleave" && target === entered)) {
                         setActive(false);
                     }
-                    if (type === "drop") void drop(dataTransfer);
+                    if (type === "drop") drop(dataTransfer);
                 },
                 { signal },
             );

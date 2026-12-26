@@ -61,6 +61,15 @@ export function useReceive({
         if (mine === latest.current) accept(given);
     }
 
+    async function readFile(...[file, handle]: Parameters<Give["receiveFile"]>): Promise<Given> {
+        try {
+            return await readGivenFile(file, await handle);
+        } catch {
+            // フォルダなど、読もうとすると投げるものがある。
+            return { kind: "unknownFile" };
+        }
+    }
+
     async function readClipboard(): Promise<Given> {
         // 許可されないときと、読む口が無いときは、手で貼ってもらう。
         const text = await navigator.clipboard?.readText?.().catch(() => "");
@@ -70,9 +79,8 @@ export function useReceive({
     }
 
     const receiveText = (text: string) => receive(readGivenText(text));
-    // フォルダなど、読もうとすると投げるものがある。
-    const receiveFile = (file: File, handle?: FileSystemFileHandle) =>
-        receive(readGivenFile(file, handle).catch((): Given => ({ kind: "unknownFile" })));
+    // ハンドルを待つ間も、渡した順は落とした時のままにする。
+    const receiveFile: Give["receiveFile"] = (file, handle) => receive(readFile(file, handle));
 
     return {
         editor,

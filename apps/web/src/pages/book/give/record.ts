@@ -138,6 +138,25 @@ function movesIn(line: string): { ply: number | null; moves: (WrittenMove | "not
     return { ply: null, moves: marked.length ? marked : plain.map((text) => written(text)) };
 }
 
+/** 手が始まった後で、本譜の終わりを示す行。 */
+const isEnd = (line: string) =>
+    /^変化\s*:/.test(line) || NEXT_GAME.test(line) || /^まで\d+手/.test(line);
+
+/**
+ * 手に見えない書き方の後に、本譜の手が続くか。続けば、それは終局でなく読めない手。
+ * 終局の言葉はソフトごとに違うので、言葉では見分けない。`ply` は、その行に書かれた手数。
+ */
+function continues(lines: readonly string[], ply: number | null): boolean {
+    for (const line of lines) {
+        if (isEnd(line)) return false;
+        if (KIF_HEADER.test(line)) continue;
+        const next = movesIn(line);
+        if (next.ply !== null) return ply !== null && next.ply === ply + 1;
+        if (ply === null && next.moves.some((move) => move !== "notMove")) return true;
+    }
+    return false;
+}
+
 /** 本譜の手を書かれた順に取り出す。変化・終局・次の棋譜の手前で終わる。 */
 function mainLine(lines: readonly string[]) {
     const moves: WrittenMove[] = [];
@@ -145,8 +164,7 @@ function mainLine(lines: readonly string[]) {
     let last = 0;
     for (const [index, line] of lines.entries()) {
         const started = moves.length > 0;
-        if (/^変化\s*:/.test(line)) break;
-        if (started && (NEXT_GAME.test(line) || /^まで\d+手/.test(line))) break;
+        if (started ? isEnd(line) : /^変化\s*:/.test(line)) break;
         if (KIF_HEADER.test(line)) continue;
         const { ply, moves: found } = movesIn(line);
         if (started && ply !== null && ply !== last + 1) {
@@ -154,11 +172,16 @@ function mainLine(lines: readonly string[]) {
             if (ply !== 1) moves.push({ turn: null, text: null });
             break;
         }
-        const end = found.indexOf("notMove");
-        // 手が始まった後の、手でないものは終局の書き方。
-        const read = started && end >= 0 ? found.slice(0, end) : found;
+        const end = started ? found.indexOf("notMove") : -1;
+        const read = end >= 0 ? found.slice(0, end) : found;
         moves.push(...read.filter((move) => move !== "notMove"));
-        if (started && end >= 0) break;
+        if (end >= 0) {
+            const inLine = found.slice(end + 1).some((move) => move !== "notMove");
+            if (inLine || continues(lines.slice(index + 1), ply)) {
+                moves.push({ turn: null, text: null });
+            }
+            break;
+        }
         if (!started && moves.length > 0) first = index;
         if (ply !== null) last = ply;
     }

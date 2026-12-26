@@ -35,8 +35,11 @@ function paste(element: Element, text: string) {
     fireEvent.paste(element, { clipboardData: { getData: () => text, files: [] } });
 }
 
-const dropped = (file: File) => ({
-    dataTransfer: { types: ["Files"], items: [{ kind: "file", getAsFile: () => file }] },
+const dropped = (file: File, getAsFileSystemHandle?: () => Promise<FileSystemHandle | null>) => ({
+    dataTransfer: {
+        types: ["Files"],
+        items: [{ kind: "file", getAsFile: () => file, getAsFileSystemHandle }],
+    },
 });
 
 const field = () => screen.findByRole("textbox", { name: "棋譜か局面を貼り付ける" });
@@ -134,6 +137,34 @@ describe("落とす", () => {
         expect(screen.getByText("ここに落とす")).toBeTruthy();
         fireEvent.dragLeave(document.body, dropped(new File([], "a.kif")));
         expect(screen.queryByText("ここに落とす")).toBeNull();
+    });
+
+    it("後から貼った棋譜を、先に落としたファイルで替えない", async () => {
+        const target = show();
+        let giveHandle = (_handle: FileSystemHandle | null) => {};
+        const handle = new Promise<FileSystemHandle | null>((resolve) => {
+            giveHandle = resolve;
+        });
+        fireEvent.drop(
+            document.body,
+            dropped(new File([KIF], "a.kif"), () => handle),
+        );
+        await act(async () => paste(screen.getByText("盤"), "position startpos moves 2g2f"));
+        await act(async () => giveHandle(null));
+        await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+        expect(target.openRecord.mock.calls.map(([{ line }]) => line.moves)).toEqual([["2g2f"]]);
+    });
+
+    it("落とした定跡ファイルは、次も選び直さずに開けるハンドルと一緒に渡す", async () => {
+        const target = show();
+        const file = new File(["#YANEURAOU-DB2016 1.00\n"], "a.db");
+        const handle = { kind: "file" } as FileSystemHandle;
+        fireEvent.drop(
+            document.body,
+            dropped(file, async () => handle),
+        );
+        await waitFor(() => expect(target.openBook).toHaveBeenCalled());
+        expect(target.openBook).toHaveBeenCalledWith({ kind: "file", file, handle });
     });
 
     it("定跡ファイルは別の定跡として開き、どれでもないファイルは断る", async () => {

@@ -16,7 +16,7 @@ export interface Give {
     edit(text: string): void;
     closeEditor(): void;
     receiveText(text: string): Promise<void>;
-    receiveFile(file: File, handle?: FileSystemFileHandle): Promise<void>;
+    receiveFile(file: File, handle?: Promise<FileSystemFileHandle | undefined>): Promise<void>;
     chooseFile(): Promise<void>;
     chooseImage(): Promise<void>;
 }
