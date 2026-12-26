@@ -10,7 +10,8 @@
 // LAYOUT_LOCAL_ONLY=1 pnpm --filter web test:layout : CI と同じ条件で確かめる。配布 AI の画像も同梱版を
 //   使い、開発サーバーの代わりにビルド済みの dist/ を配る (変換の待ちがなく、画面が速く出る)。先に
 //      VITE_BASE_PATH=/ VITE_NNUE_MANIFEST_URL=http://localhost:5291/nnue/manifest.json pnpm build
-//   でビルドしておく。CI ではさらにネットワーク名前空間を分ける。外部の配備先とは併用しない。
+//   でビルドしておく (LAYOUT_PORT を変えるときは、この URL のポートも合わせる)。
+//   CI ではさらにネットワーク名前空間を分ける。外部の配備先とは併用しない。
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = Number(process.env.LAYOUT_PORT ?? 5291);
