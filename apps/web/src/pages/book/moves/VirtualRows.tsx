@@ -1,0 +1,185 @@
+import { cn } from "@shogi/design-system";
+import {
+    type KeyboardEvent,
+    type ReactNode,
+    useEffect,
+    useEffectEvent,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
+
+export interface VirtualRow {
+    key: string;
+    height: number;
+    node: () => ReactNode;
+}
+
+interface VirtualRowsProps {
+    rows: readonly VirtualRow[];
+    /** 見える高さ。 */
+    height: number;
+    /** 上端に合わせる位置。`anchor` か位置が替わったときに合わせ直す。 */
+    top: number;
+    anchor: string;
+    /** 利用者が送っている間は合わせ直さない。 */
+    yields?: boolean;
+    /** 最後の行の手前でも上端に合わせられるように、下を空ける。 */
+    fills?: boolean;
+    snap?: boolean;
+    /** 端まで送ったとき、外のページを送らない。 */
+    contain: boolean;
+    className?: string;
+    /** 見えている行。 */
+    onVisible?: (keys: string[]) => void;
+    onKeyDown?(event: KeyboardEvent<HTMLElement>): void;
+}
+
+/** 送った端で空白が見えないように、余分に描く高さ。 */
+const OVERSCAN = 160;
+/** 描き直す間隔。1px ごとには描き直さない。 */
+const STEP = 40;
+/** 利用者が送り終えたとみなすまで。 */
+const USER_SCROLL_MS = 3000;
+
+const floorToStep = (y: number) => Math.floor(y / STEP) * STEP;
+
+export const rowsHeight = (rows: readonly VirtualRow[]) =>
+    rows.reduce((sum, { height }) => sum + height, 0);
+
+/** 高さ `y` にかかる行の上端。行の途中から見せないために使う。 */
+export function rowTopAt(rows: readonly VirtualRow[], y: number): number {
+    let top = 0;
+    for (const { height } of rows) {
+        if (top + height > y) break;
+        top += height;
+    }
+    return top;
+}
+
+/**
+ * 下端まで送ったときの、見える所の上端。端に合わせると上の行が途中から見えるなら、下を空けて
+ * 次の行の上端まで送れるようにする。
+ */
+function lastTop(rows: readonly VirtualRow[], height: number): number {
+    const end = rowsHeight(rows) - height;
+    let top = 0;
+    for (const row of rows) {
+        if (top >= end) break;
+        top += row.height;
+    }
+    return top;
+}
+
+function rowsBetween(rows: readonly VirtualRow[], from: number, to: number) {
+    let top = 0;
+    let first = rows.length;
+    let last = -1;
+    let offset = 0;
+    rows.forEach(({ height }, i) => {
+        const bottom = top + height;
+        if (bottom > from && top < to) {
+            if (i < first) {
+                first = i;
+                offset = top;
+            }
+            last = i;
+        }
+        top = bottom;
+    });
+    return { first, last, offset, total: top };
+}
+
+/** 高さの決まった行を、見える分だけ描く送れる欄。候補手は 1 局面に 400 件を超えることがある。 */
+export function VirtualRows({
+    rows,
+    height,
+    top,
+    anchor,
+    yields = false,
+    fills = false,
+    snap = false,
+    contain,
+    className,
+    onVisible,
+    onKeyDown,
+}: VirtualRowsProps) {
+    const scroller = useRef<HTMLDivElement>(null);
+    const userScrolledAt = useRef(0);
+    const [from, setFrom] = useState(() => floorToStep(top));
+
+    const align = useEffectEvent((to: number) => {
+        const element = scroller.current;
+        if (!element) return;
+        if (yields && Date.now() - userScrolledAt.current < USER_SCROLL_MS) return;
+        element.scrollTop = to;
+        setFrom(floorToStep(element.scrollTop));
+    });
+    const [aligned, setAligned] = useState("");
+    // 行が足りずに合わせきれなかったときは、後から行が増えたところで合わせ直す。
+    const end = lastTop(rows, height);
+    const reach = fills ? top : Math.min(top, end);
+    const alignment = `${anchor} ${reach} ${height}`;
+    useLayoutEffect(() => {
+        if (aligned === alignment) return;
+        setAligned(alignment);
+        align(reach);
+    }, [aligned, alignment, reach]);
+
+    const { first, last, offset, total } = rowsBetween(
+        rows,
+        from - OVERSCAN,
+        from + height + STEP + OVERSCAN,
+    );
+    const seen = rowsBetween(rows, from, from + height + STEP);
+    const visible = rows
+        .slice(seen.first, seen.last + 1)
+        .map(({ key }) => key)
+        .join("\n");
+    const report = useEffectEvent((keys: string) => onVisible?.(keys ? keys.split("\n") : []));
+    useEffect(() => report(visible), [visible]);
+
+    const markUserScroll = () => {
+        userScrolledAt.current = Date.now();
+    };
+
+    return (
+        <div
+            ref={scroller}
+            data-kifu-scroll=""
+            className={cn(
+                "overflow-y-auto overflow-x-hidden [overflow-anchor:none]",
+                contain && "overscroll-y-contain",
+                snap && "snap-y snap-proximity",
+                className,
+            )}
+            style={{ height }}
+            onScroll={(event) => setFrom(floorToStep(event.currentTarget.scrollTop))}
+            onWheel={markUserScroll}
+            onTouchMove={markUserScroll}
+            onTouchEnd={markUserScroll}
+            onPointerDown={(event) => {
+                // スクロールバーをつかんだとき。
+                if (event.target === event.currentTarget) markUserScroll();
+            }}
+        >
+            <ul
+                style={{
+                    height: Math.max(total, fills ? top + height : end > 0 ? end + height : 0),
+                    paddingTop: offset,
+                }}
+                onKeyDown={onKeyDown}
+            >
+                {rows.slice(first, last + 1).map((row) => (
+                    <li
+                        key={row.key}
+                        className={cn(snap && "snap-start")}
+                        style={{ height: row.height }}
+                    >
+                        {row.node()}
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}

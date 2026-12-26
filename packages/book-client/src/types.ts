@@ -1,0 +1,377 @@
+/** 手番。 */
+export type Side = "sente" | "gote";
+
+/** 手数を含まない SFEN (盤・手番・持ち駒)。 */
+export type PositionSfen = string;
+
+/** SFEN の駒の字。大文字が先手、`+` は成り。 */
+export type PieceCode = string;
+
+/** USI の升 (`7f`)。 */
+export type SquareCode = string;
+
+/** 開始局面と、そこからの USI の手。 */
+export interface BookLine {
+    start: PositionSfen;
+    /** 開始局面の手数。 */
+    startPly: number;
+    moves: string[];
+}
+
+/** 定跡の 1 手。 */
+export interface BookMove {
+    usi: string;
+    /** 評価値。プラスが先手良し。途中の手として足したばかりで、まだ値が決まらなければ null。 */
+    value: number | null;
+    /** 1 位との差。手番側から見て 0 以上。値が無ければ null。 */
+    loss: number | null;
+    depth: number;
+    /** 元の定跡の手、足した手、足した分で値や深さを替えた手。 */
+    origin: "book" | "added" | "revised";
+}
+
+/** 1 局面。足した手を重ね、評価値を伝え直した後の値を持つ。 */
+export interface BookPosition {
+    sfen: PositionSfen;
+    turn: Side;
+    /** 定跡 (足した分を含む) に載っているか。 */
+    known: boolean;
+    /** 1 位から順。値の無い手は最後。 */
+    moves: BookMove[];
+}
+
+export interface LinePosition extends BookPosition {
+    ply: number;
+    /** この局面へ進んだ手。開始局面は null。 */
+    move: string | null;
+}
+
+export interface LineResult {
+    /** 開始局面から順。延ばした先も含む。 */
+    positions: LinePosition[];
+    /** 指せない手があった手数。そこより先は読んでいない。 */
+    brokenAt: number | null;
+    /** 延ばした先が止まった理由。延ばさなければ null。 */
+    end: "stop" | "limit" | "repetition" | null;
+}
+
+/** 候補手の先。1 位の手だけをたどる。 */
+export interface AheadMove {
+    usi: string;
+    /** この手の後、定跡の中で続く手の数。0 なら、行き先が定跡に無いか、載っていても使える手が無い。 */
+    count: number;
+    /** 行き先は定跡に載っているが、そこで使える手が無い。`count` は 0 になる。 */
+    empty?: true;
+    /** 先の手。最大 3。 */
+    replies: string[];
+    end: "stop" | "limit" | "merge" | "repetition";
+    /** `merge` のとき、いまの手順のどの手数の局面に着くか。 */
+    mergePly?: number;
+}
+
+export interface AheadRequest {
+    sfen: PositionSfen;
+    /** いま見えている行の手。この順に返る。 */
+    moves: string[];
+    /** いまの手順と、`sfen` の手数。合流を見つけるために使う。 */
+    line: BookLine;
+    ply: number;
+    /** 数えるのを止める手数。省くと 60。 */
+    limit?: number;
+}
+
+export interface ParentPosition {
+    position: BookPosition;
+    /** 調べた局面へ進む手。 */
+    move: string;
+}
+
+/** 探した局面と見つかった局面の違い。 */
+export type Difference =
+    | { kind: "moved"; from: SquareCode; to: SquareCode; piece: PieceCode; foundPiece: PieceCode }
+    | { kind: "missing"; square: SquareCode; piece: PieceCode }
+    | { kind: "added"; square: SquareCode; piece: PieceCode }
+    | { kind: "pawnsTraded"; squares: [SquareCode, SquareCode]; traded: boolean }
+    | { kind: "hand"; side: Side; piece: PieceCode; count: number; foundCount: number }
+    | { kind: "turn"; found: Side };
+
+export interface SimilarPosition {
+    /** 見つかった局面。探した盤と同じ向き。 */
+    sfen: PositionSfen;
+    turn: Side;
+    /** 違い。大きいものから順。 */
+    differences: Difference[];
+    /** 違いを言葉にしたときの数。同じ駒の動きは 1 つ、持ち駒は駒の種類ごとに 1 つ。 */
+    changes: number;
+    /** 違う升の数と、持ち駒の違いの数の合計。 */
+    places: number;
+    /** 印を付ける升。動いた駒の元と先の両方。 */
+    squares: SquareCode[];
+    /** 見つかった局面の 1 位の手。`playable` は、探した局面でも指せるか。 */
+    best: { usi: string; value: number; playable: boolean } | null;
+}
+
+export type SimilarQuery =
+    | { sfen: PositionSfen }
+    /** 手番・持ち駒が分からない盤。SFEN の盤の部分だけ。玉が 1 枚ずつでなくてもよい。 */
+    | { board: string };
+
+export interface SimilarOptions {
+    /** 出す件数。省くと 3。 */
+    count?: number;
+    /** これより多く違う局面は出さない。省くと 8。 */
+    maxPlaces?: number;
+    signal?: AbortSignal;
+    onProgress?: (progress: BookProgress) => void;
+}
+
+/** 進み具合。`total` が 0 なら全体の量が分からない。 */
+export interface BookProgress {
+    done: number;
+    total: number;
+}
+
+export type BookErrorCode =
+    /** 定跡ファイルとして読めない。 */
+    | "notBook"
+    /** ファイルが途中で切れている。 */
+    | "truncated"
+    /** 局面の並びが崩れていて引けない。 */
+    | "unsorted"
+    /** ファイルを読む許可が無い。 */
+    | "permission"
+    /** ファイルが動かされた・書き換えられた・消えた。 */
+    | "gone"
+    /** 見本の定跡を取得できなかった。 */
+    | "network"
+    /** メモリが足りない。 */
+    | "tooLittleMemory"
+    /** 端末の空きが足りない。 */
+    | "tooLittleStorage"
+    /** このブラウザは端末の中にファイルを作れない。 */
+    | "noOpfs"
+    /** 双方が王手をかけ続ける循環があり、値を決められない。 */
+    | "mutualCheck"
+    /** 評価値を伝え直すと、書き出す形式の範囲を超える。 */
+    | "outOfRange"
+    /** 数える上限を超えた。 */
+    | "tooLarge"
+    /** 別のタブがこの定跡に手を足している。 */
+    | "readOnly"
+    /** 足した手を端末に保存できなかった。 */
+    | "notSaved"
+    /** 渡した局面や手が正しくない。 */
+    | "badRequest"
+    /** Worker か Wasm が止まった。 */
+    | "crashed";
+
+/** 開く元。 */
+export type BookSource =
+    | { kind: "file"; file: File; handle?: FileSystemFileHandle }
+    | { kind: "recent"; id: string; file?: File }
+    | { kind: "sample"; url: string };
+
+/** 前に開いた定跡。端末の中だけに置く。 */
+export interface RecentBook {
+    /** 端末の中だけで使う無作為な印。見本は `sample`。 */
+    id: string;
+    name: string;
+    bytes: number;
+    positions: number | null;
+    openedAt: number;
+    /** 最後に見ていた手順と手数。 */
+    last: { line: BookLine; ply: number } | null;
+    /** 端末に写したファイルがあるか。 */
+    stored: boolean;
+    /** 足した手の数。 */
+    addedMoves: number;
+    /** `recent` で開けるか。`choose` ならファイルを選び直してもらう。 */
+    access: "ready" | "ask" | "choose";
+    /** 書き出しの途中で閉じた。 */
+    unfinishedExport: boolean;
+}
+
+/** 足す手。 */
+export interface AddedStep {
+    /** 手を足す局面。 */
+    sfen: PositionSfen;
+    ply: number;
+    usi: string;
+    /** 評価値。プラスが先手良し。一緒に足す途中の手は null で、行き先から決まる。 */
+    value: number | null;
+    depth: number;
+}
+
+/** 一度に足した手のまとまり。取り消すのもまとまりごと。 */
+export interface AddedGroup {
+    id: string;
+    addedAt: number;
+    /** 手数の順。最後が選んだ手で、その前は一緒に足した途中の手。 */
+    steps: AddedStep[];
+    /** 選んだ手の局面までの手順。ファイルから読み込んだものは null。 */
+    line: BookLine | null;
+    /** 定跡の手順からつながるか。調べている間は null。 */
+    connected: boolean | null;
+}
+
+export interface AdditionsState {
+    groups: AddedGroup[];
+    /** 足した手の数。途中の手を含む。 */
+    moves: number;
+    /** 評価値の伝え直し。`skipped` のとき、値は足した時点のまま。 */
+    values: "same" | "pending" | "ready" | "skipped";
+    /** 伝え直すと値が変わる局面の数。`ready` でなければ null。 */
+    changedPositions: number | null;
+    /** 端末に保存できているか。 */
+    saved: boolean;
+    /** ファイルに保存した最後の時刻。 */
+    savedToFileAt: number | null;
+}
+
+export interface Additions {
+    add(steps: AddedStep[], line: BookLine | null): Promise<AddedGroup>;
+    remove(id: string): Promise<AddedGroup>;
+    /** 取り消したまとまりを戻す。 */
+    restore(groups: AddedGroup[]): Promise<void>;
+    clear(): Promise<AddedGroup[]>;
+    /** 足した手だけの `.db`。 */
+    toFile(): Promise<File>;
+    /** 足した手の `.db` を読み込んで足す。読み込んだ手の数を返す。 */
+    importFile(file: File): Promise<number>;
+    /** 別の定跡の足した手を写す。`after` を渡すと、その書き出しより後に足した分だけ。 */
+    inherit(fromBookId: string, after?: ExportStamp): Promise<number>;
+}
+
+export interface CutConditions {
+    /** 先手・後手の手を、1 位との差がいくつまで広げるか。null なら全部。0 なら最善だけ。 */
+    margins: { sente: number | null; gote: number | null };
+    /** いまの局面からの手数の上限。null なら最後まで。 */
+    maxPlies: number | null;
+}
+
+export interface CutRequest extends CutConditions {
+    /** 起点までの手順と、起点の手数。起点より前の道は必ず入る。 */
+    line: BookLine;
+    ply: number;
+}
+
+export interface CutSize {
+    positions: number;
+    bytes: number;
+}
+
+/** 書き出しを始めた時点の印。 */
+export type ExportStamp = string;
+
+export interface ExportEstimate {
+    /** 影響する所だけを解くか、全体を解くか。 */
+    method: "partial" | "full";
+    positions: number;
+    memoryBytes: number;
+    /** 書き出しの途中に要る端末の空き。 */
+    storageBytes: number;
+    /** 測った速さから見込んだ秒数。測っていない組み合わせは null。 */
+    seconds: number | null;
+    /** このブラウザで書き出せないと分かっている理由。 */
+    blocked: "noOpfs" | "tooLittleStorage" | null;
+}
+
+export interface ExportProgress extends BookProgress {
+    phase: "merge" | "solve" | "save";
+}
+
+export interface ExportResult {
+    file: File;
+    stamp: ExportStamp;
+    method: "partial" | "full";
+    positions: number;
+    moves: number;
+    /** 1 位の値が変わった局面。 */
+    changedValues: number;
+    /** 1 位の手が替わった局面。 */
+    changedMoves: number;
+    seconds: number;
+}
+
+export interface ExportJob {
+    readonly result: Promise<ExportResult>;
+    onProgress(listener: (progress: ExportProgress) => void): () => void;
+    /** 止めて、書きかけを消す。元の定跡と足した手は変わらない。 */
+    cancel(): void;
+}
+
+export interface BookState {
+    /** 局面数。`.db` は索引ができるまで null。 */
+    positions: number | null;
+    /** 索引を作っている間だけ。 */
+    indexing: BookProgress | null;
+    /** 評価値が伝播済みか。調べ終わるまで null。 */
+    propagated: boolean | null;
+    /** 手を足せるか。別のタブが先に開いていれば false。 */
+    writable: boolean;
+    additions: AdditionsState;
+    /** 開いた後に読めなくなった理由。 */
+    failure: BookErrorCode | null;
+}
+
+/** 開いた定跡。局面はどれも手数を含まない SFEN で渡す。 */
+export interface OpenBook {
+    readonly id: string;
+    readonly name: string;
+    readonly format: "db" | "ybb";
+    readonly bytes: number;
+    /** 次も選び直さずに開けるか。 */
+    readonly reopenable: boolean;
+    getState(): BookState;
+    subscribe(listener: () => void): () => void;
+
+    /** 開いた直後に出す手順。平手の初期局面が無ければ、最初の局面から親をさかのぼった局面。 */
+    opening(): Promise<BookLine>;
+    position(sfen: PositionSfen, signal?: AbortSignal): Promise<BookPosition>;
+    /** 手順の各局面。`extend` を渡すと、最後の局面から 1 位の手でその手数まで延ばす。 */
+    line(line: BookLine, options?: { extend?: number; signal?: AbortSignal }): Promise<LineResult>;
+    /** 候補手の先を 1 手ずつ調べ、できた順に渡す。 */
+    ahead(
+        request: AheadRequest,
+        onMove: (move: AheadMove) => void,
+        signal?: AbortSignal,
+    ): Promise<void>;
+    parents(sfen: PositionSfen, signal?: AbortSignal): Promise<ParentPosition[]>;
+    /** 似た局面を近い順に探し、決まった順に渡す。渡したものは後から変わらない。 */
+    similar(
+        query: SimilarQuery,
+        onFound: (position: SimilarPosition) => void,
+        options?: SimilarOptions,
+    ): Promise<void>;
+    /** 盤の駒がそのまま同じ局面。手番と持ち駒は問わない。`board` は SFEN の盤の部分。 */
+    withBoard(board: string, signal?: AbortSignal): Promise<PositionSfen[]>;
+
+    readonly additions: Additions;
+
+    cutSize(request: CutRequest, signal?: AbortSignal): Promise<CutSize>;
+    cut(request: CutRequest, signal?: AbortSignal): Promise<File>;
+
+    estimateExport(signal?: AbortSignal): Promise<ExportEstimate>;
+    /** 始めた時点の足した手で書き出す。 */
+    startExport(): ExportJob;
+
+    /** 最後に見ていた手順を端末に残す。 */
+    remember(line: BookLine, ply: number): void;
+    /** ファイルを端末の中へ写し、次から選び直さずに開けるようにする。 */
+    store(onProgress?: (progress: BookProgress) => void, signal?: AbortSignal): Promise<void>;
+    close(): void;
+}
+
+export interface BookClient {
+    open(
+        source: BookSource,
+        options?: { signal?: AbortSignal; onProgress?: (progress: BookProgress) => void },
+    ): Promise<OpenBook>;
+    recent(): Promise<RecentBook[]>;
+    /** 一覧から消す。端末に写したファイルと足した手も消える。 */
+    forget(id: string): Promise<void>;
+    /** 端末に写したファイルだけを消す。 */
+    removeStored(id: string): Promise<void>;
+    /** 書き出したファイルを端末に置き、`recent` で開ける定跡にする。 */
+    keep(result: ExportResult, name: string): Promise<RecentBook>;
+}

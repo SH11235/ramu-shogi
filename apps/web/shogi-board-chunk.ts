@@ -45,13 +45,35 @@ export const MATCH_SHARED_MODULES = [
     "shogi-match/components/AiHintPanel.tsx",
     "shogi-match/components/MatchNnueDownloadDialog.tsx",
     "shogi-match/components/MobileBoardSection.tsx",
+    "shogi-match/components/MoveNotationSelect.tsx",
     "shogi-match/components/PassRightsDisplay.tsx",
     "shogi-match/components/PCBoardContent.tsx",
     "shogi-match/components/PvPreviewDialog.tsx",
     "shogi-match/components/TabHeader.tsx",
     "shogi-match/constants.ts",
     "shogi-match/displaySettingsFields.ts",
+    "shogi-match/hooks/useEnginePool.ts",
     "shogi-match/hooks/useMatchNnueDownload.ts",
+    "shogi-match/hooks/useMoveExecution.ts",
+    "shogi-match/hooks/useMoveShadow.ts",
+    "shogi-match/hooks/useNnueManager.ts",
+    "shogi-match/hooks/useNnueMigration.ts",
+    "shogi-match/hooks/useNnueValidation.ts",
+    "shogi-match/utils/legalMoveCache.ts",
     "shogi-match/utils/moveShadow.ts",
+    "shogi-match/utils/nnueSelectionUtils.ts",
+    "shogi-match/utils/pieceBox.ts",
     "shogi-match/utils/promotionLogic.ts",
+    "shogi-match/utils/threadOptions.ts",
+];
+
+/**
+ * 研究ノートの一覧や定跡ビューワーも使う、研究ノートの部品（`packages/ui/src/components/` からの相対パス）。
+ * study-workspace と同じ名前にすると、研究ノートの本体の chunk に統合され、一覧や `/book` を開くだけで
+ * 本体（~330KB）を読み込む。
+ */
+export const STUDY_SHARED_MODULES = [
+    "study-workspace/StudyImportForm.tsx",
+    "study-workspace/studyReadingProgress.ts",
+    "study-workspace/studyView.ts",
 ];

@@ -1,6 +1,10 @@
 {
+    "seo.book.description": "Open shogi opening book files (.db, .ybb) in the browser and explore candidate moves and scores. Find positions from a game or an image. Files never leave your device.",
+    "seo.book.paragraph1": "Open a book file (.db, .ybb) and walk through its lines with candidate moves and scores. A sample book is included.",
     "seo.csaClientDoc": "rshogi CSA client",
     "seo.documentTitle": "{label} | {siteName}",
+    "seo.feature.book.description": "Open a book file and explore its moves and scores",
+    "seo.feature.book.label": "Opening book",
     "seo.feature.nnue.description": "Add NNUE files for games and analysis",
     "seo.feature.nnue.label": "AI (NNUE)",
     "seo.feature.online.description": "Create a room or play by invite",

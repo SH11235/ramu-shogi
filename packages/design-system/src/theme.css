@@ -198,6 +198,19 @@
             opacity: 1;
         }
     }
+
+    /* 全体の量が分からない進み (progress.tsx) */
+    @keyframes progress-indeterminate {
+        0% {
+            transform: translateX(-100%);
+        }
+        50% {
+            transform: translateX(150%);
+        }
+        100% {
+            transform: translateX(-100%);
+        }
+    }
 }
 
 /* 盤外の筋・段ラベルの文字専用。座標の余白とマス内の文字には使わない。 */

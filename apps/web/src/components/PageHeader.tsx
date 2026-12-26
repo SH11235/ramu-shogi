@@ -19,6 +19,8 @@ export interface BreadcrumbItem {
 interface PageHeaderProps {
     items: BreadcrumbItem[];
     right?: ReactNode;
+    /** タブの名前。省くと現在地の名前。 */
+    documentTitle?: string;
     /**
      * 出さない（画面の中にメニューの入口を置き直し、見出しの高さを中身に回す画面が、その配置にした
      * ときだけ渡す。画面側の切り替えと同じ判定で渡し、メニューの入口が無くなる幅を作らない）。
@@ -41,8 +43,13 @@ function useDocumentTitle(current: string | undefined): void {
     }, [current]);
 }
 
-export function PageHeader({ items, right, hidden = false }: PageHeaderProps): ReactElement {
-    useDocumentTitle(items.at(-1)?.label);
+export function PageHeader({
+    items,
+    right,
+    documentTitle = items.at(-1)?.label,
+    hidden = false,
+}: PageHeaderProps): ReactElement {
+    useDocumentTitle(documentTitle);
     // スマホの幅では 3 段以上を並べると全部が「ラ…」のように切れるので、
     // 出せる段のうち最後の 2 つだけを出す（それより上へはメニューから行ける）。
     const mobileIndices = items

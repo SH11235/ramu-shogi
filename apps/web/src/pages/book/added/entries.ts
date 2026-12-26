@@ -1,0 +1,72 @@
+import type { AddedGroup, AddedStep, AdditionsState, BookLine } from "@shogi/book-client";
+
+/** 一覧の 1 項目。 */
+export type AddedEntry =
+    /** 選んで足した手。`through` は一緒に足した途中の手。 */
+    | {
+          kind: "chosen";
+          group: AddedGroup;
+          step: AddedStep;
+          through: AddedStep[];
+          line: BookLine | null;
+      }
+    /** 読み込んだファイルの見出し。取り消すのはファイルごと。 */
+    | { kind: "file"; group: AddedGroup }
+    | { kind: "loaded"; group: AddedGroup; step: AddedStep };
+
+const extendsLine = (line: BookLine, base: BookLine) =>
+    line.start === base.start &&
+    line.startPly === base.startPly &&
+    line.moves.length >= base.moves.length &&
+    base.moves.every((move, i) => move === line.moves[i]);
+
+/** 手数の順。同じ手順の中で足した手は続けて並べ、読み込んだファイルは最後にまとめる。 */
+export function addedEntries(groups: readonly AddedGroup[]): AddedEntry[] {
+    const isFile = ({ line, steps }: AddedGroup) => line === null && steps.length > 1;
+    const chosen = groups
+        .filter((group) => !isFile(group))
+        .map((group) => ({
+            kind: "chosen" as const,
+            group,
+            step: group.steps[group.steps.length - 1],
+            through: group.steps.slice(0, -1),
+            line: group.line,
+        }))
+        .sort((a, b) => a.step.ply - b.step.ply || a.group.addedAt - b.group.addedAt);
+
+    const placed = new Set<(typeof chosen)[number]>();
+    for (const head of chosen) {
+        if (placed.has(head)) continue;
+        let tail = head;
+        for (const entry of chosen) {
+            const follows =
+                entry === head ||
+                (entry.line !== null && tail.line !== null && extendsLine(entry.line, tail.line));
+            if (placed.has(entry) || !follows) continue;
+            placed.add(entry);
+            tail = entry;
+        }
+    }
+
+    return [
+        ...placed,
+        ...groups
+            .filter(isFile)
+            .flatMap((group) => [
+                { kind: "file" as const, group },
+                ...group.steps.map((step) => ({ kind: "loaded" as const, group, step })),
+            ]),
+    ];
+}
+
+/** Safari は、7 日のあいだ触らないサイトの保存分を消すことがある。その前に声をかける。 */
+const BACKUP_AFTER = 3 * 24 * 60 * 60 * 1000;
+
+/** ファイルに保存していない手が、最後に足してから 3 日を過ぎても残っているか。 */
+export function needsBackup(
+    { groups, savedToFileAt }: Pick<AdditionsState, "groups" | "savedToFileAt">,
+    now: number,
+): boolean {
+    const latest = Math.max(...groups.map(({ addedAt }) => addedAt));
+    return latest > (savedToFileAt ?? 0) && now - latest > BACKUP_AFTER;
+}

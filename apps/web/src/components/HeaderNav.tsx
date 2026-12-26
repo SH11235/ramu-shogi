@@ -27,7 +27,7 @@ const PRIMARY_LINK_CLASS =
     "inline-flex h-8 items-center whitespace-nowrap rounded-md px-2.5 text-sm transition-colors hover:bg-muted/50 hover:text-wafuu-sumi";
 
 /**
- * 主な行き先（対局・研究ノート・観戦・AI）。メニューを開かなくても見えるようにヘッダーに並べる。
+ * 主な行き先（対局・研究ノート・定跡・観戦・AI）。メニューを開かなくても見えるようにヘッダーに並べる。
  * 幅の狭い画面では出さない（メニューから行く）。
  */
 function PrimaryLinks(): ReactElement {
@@ -40,11 +40,22 @@ function PrimaryLinks(): ReactElement {
             active: pathname.startsWith("/studies"),
         },
         {
+            to: "/book",
+            label: t("seo.feature.book.label"),
+            active: pathname === "/book",
+        },
+        {
             to: "/rshogi-viewer",
             label: t("seo.record.viewer.label"),
             active: pathname.startsWith("/rshogi-viewer"),
         },
-        { to: "/nnue", label: t("seo.feature.nnue.label"), active: pathname === "/nnue" },
+        {
+            to: "/nnue",
+            label: t("seo.feature.nnue.label"),
+            // 幅 768px で 5 つの名前を全部書くと、パンくずが読めなくなる。
+            short: t("nav.section.ai"),
+            active: pathname === "/nnue",
+        },
     ] as const;
     return (
         <div className="hidden items-center gap-1 md:flex">
@@ -57,7 +68,14 @@ function PrimaryLinks(): ReactElement {
                         item.active ? "font-semibold text-wafuu-shu" : "text-wafuu-sumi"
                     }`}
                 >
-                    {item.label}
+                    {"short" in item ? (
+                        <>
+                            <span className="max-lg:hidden">{item.label}</span>
+                            <span className="lg:hidden">{item.short}</span>
+                        </>
+                    ) : (
+                        item.label
+                    )}
                 </Link>
             ))}
             <span aria-hidden className="mx-1 h-4 w-px bg-border" />

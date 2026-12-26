@@ -103,6 +103,7 @@ interface ShogiBoardProps {
      * 詰めたい画面では false にする。
      */
     balanceBottomLabelSpace?: boolean;
+    balanceLeftLabelSpace?: boolean;
     /**
      * 選んでいる駒の行き先。空いたマスに点、駒のあるマスに四隅の鉤を出す（タッチ端末でも出る）。
      * 駒の影は行き先のマスにマウスを乗せたときだけ、CSS の `:hover` で出す
@@ -113,6 +114,10 @@ interface ShogiBoardProps {
     showMoveTargets?: boolean;
     /** ヒントとして示す手（動かす駒のマスと行き先。打つ手は行き先だけ）。枠で示す。 */
     hintMove?: { from?: string | null; to: string; side?: ShogiBoardOwner } | null;
+    /** 枠を付けるマス（ほかの局面と違う所など）。 */
+    markedSquares?: ReadonlySet<string>;
+    /** 押すと何かが起きるマス。渡すと、ほかのマスにはマウスの枠を出さない。 */
+    pressableSquares?: ReadonlySet<string>;
     /** マス目の上に重ねる矢印と印（候補手・指した手の判定など）。 */
     arrows?: readonly ShogiBoardMark[];
     /** 盤の上に重ねて出すもの（終局の判子など）。盤の枠いっぱいの位置の基準で置く */
@@ -142,9 +147,12 @@ export function ShogiBoard({
     showBoardLabels = false,
     reserveBoardLabelSpace = true,
     balanceBottomLabelSpace = true,
+    balanceLeftLabelSpace = true,
     moveShadow = null,
     showMoveTargets = true,
     hintMove = null,
+    markedSquares,
+    pressableSquares,
     arrows,
     overlay,
     pattern,
@@ -235,6 +243,8 @@ export function ShogiBoard({
             <div
                 className={cn(
                     "grid grid-cols-9 py-0.5 text-center text-[11px] font-semibold ml-[1.25em] mr-[1.25em]",
+                    !balanceLeftLabelSpace && "h-[14px] py-0 leading-none md:h-[18px] items-center",
+                    !balanceLeftLabelSpace && "ml-0 mr-3 md:mr-4",
                     showBoardLabels ? "visible" : "invisible",
                     !hasLabelSpace && "hidden",
                 )}
@@ -248,7 +258,7 @@ export function ShogiBoard({
                 <div
                     className={cn(
                         "px-0.5 flex flex-col justify-around text-[11px]",
-                        !hasLabelSpace && "hidden",
+                        (!hasLabelSpace || !balanceLeftLabelSpace) && "hidden",
                     )}
                     aria-hidden="true"
                 >
@@ -382,7 +392,9 @@ export function ShogiBoard({
                                             "peer absolute inset-0 overflow-hidden text-base font-semibold transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wafuu-shu/70",
                                             // 選んだマスの太い枠を、マウスが乗っている間も細い枠で上書きしない
                                             !isSelected &&
+                                                pressableSquares?.has(cell.id) !== false &&
                                                 "hover:ring-2 hover:ring-inset hover:ring-shogi-border",
+                                            pressableSquares?.has(cell.id) && "cursor-pointer",
                                             // タッチ選択・長押しメニュー防止
                                             "select-none [-webkit-touch-callout:none]",
                                             // ドラッグ可能時はスクロールも防止
@@ -479,6 +491,13 @@ export function ShogiBoard({
                                             )}
                                         </span>
                                     )}
+                                    {markedSquares?.has(cell.id) && (
+                                        <span
+                                            aria-hidden
+                                            data-marked=""
+                                            className="pointer-events-none absolute inset-0 z-10 border-2 border-shogi-selected-ring"
+                                        />
+                                    )}
                                     {isPromotionSquare && (
                                         <span
                                             aria-hidden
@@ -530,6 +549,7 @@ export function ShogiBoard({
                 <div
                     className={cn(
                         "flex flex-col justify-around px-0.5 text-[11px] font-semibold",
+                        !balanceLeftLabelSpace && "w-3 shrink-0 items-end px-0 md:w-4",
                         showBoardLabels ? "visible" : "invisible",
                         !hasLabelSpace && "hidden",
                     )}
@@ -543,6 +563,7 @@ export function ShogiBoard({
             <div
                 className={cn(
                     "grid grid-cols-9 py-0.5 text-center text-[11px] ml-[1.25em] mr-[1.25em]",
+                    !balanceLeftLabelSpace && "ml-0 mr-3 md:mr-4",
                     (!hasLabelSpace || !balanceBottomLabelSpace) && "hidden",
                 )}
                 aria-hidden="true"

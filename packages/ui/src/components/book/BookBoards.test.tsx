@@ -1,0 +1,50 @@
+import { createInitialPositionState, STUDY_HIRATE_SFEN } from "@shogi/app-core";
+import { cleanup, fireEvent, render } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { ShogiBoard } from "../shogi-board";
+import { boardToGrid } from "../shogi-match/utils/positionUtils";
+import { BookHand, BookMiniBoard } from "./BookBoards";
+
+afterEach(cleanup);
+
+it("左の空きは省略時に残し、指定したときだけ隠す", () => {
+    const grid = boardToGrid(createInitialPositionState().board);
+    const view = render(<ShogiBoard grid={grid} showBoardLabels />);
+    const left = () => view.container.firstElementChild?.children[1].firstElementChild;
+    expect(left()?.classList.contains("hidden")).toBe(false);
+    const original = view.container.innerHTML;
+    view.rerender(<ShogiBoard grid={grid} showBoardLabels balanceLeftLabelSpace />);
+    expect(view.container.innerHTML).toBe(original);
+    view.rerender(<ShogiBoard grid={grid} showBoardLabels balanceLeftLabelSpace={false} />);
+    expect(left()?.classList.contains("hidden")).toBe(true);
+});
+
+it("空の駒台と7種類で高さを保ち、向きと枚数を区別する", () => {
+    const select = vi.fn();
+    const v = render(<BookHand owner="gote" hand={{}} />);
+    const height = v.container.firstElementChild?.className;
+    expect(v.getByText("☖")).toBeTruthy();
+    const hand = { R: 1, B: 1, G: 1, S: 1, L: 1, N: 1, P: 12 };
+    v.rerender(<BookHand owner="gote" hand={hand} onSelect={select} />);
+    expect(v.container.firstElementChild?.className).toBe(height);
+    expect(v.getAllByRole("img")).toHaveLength(7);
+    fireEvent.click(v.getByText("12"));
+    expect(select).toHaveBeenCalledWith("P");
+    v.rerender(<BookHand owner="gote" hand={hand} flipBoard />);
+    expect(v.container.firstElementChild?.className).toContain("flex-col-reverse");
+    expect(v.getAllByRole("img")[0].classList.contains("rotate-180")).toBe(false);
+});
+
+it("小盤の反転で升と駒の向きが替わり、印は升と一緒に移る", () => {
+    const props = { sfen: STUDY_HIRATE_SFEN, cellSize: 12, marked: new Set(["9a", "7f"]) };
+    const v = render(<BookMiniBoard {...props} />);
+    const cells = () => v.container.querySelectorAll("[data-square]");
+    expect(cells()).toHaveLength(81);
+    expect(cells()[0].querySelector("img")?.src).toContain("/pieces/black_lance.webp");
+    expect(cells()[0].querySelector("img")?.className).toContain("rotate-180");
+    v.rerender(<BookMiniBoard {...props} flipBoard />);
+    expect(cells()[80].getAttribute("data-square")).toBe("9a");
+    expect(cells()[80].querySelector("img")?.className).not.toContain("rotate-180");
+    expect(v.container.querySelectorAll(".border-shogi-selected-ring")).toHaveLength(2);
+    expect(v.container.textContent).toBe("");
+});

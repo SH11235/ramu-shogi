@@ -7,6 +7,7 @@ import {
     SHOGI_BOARD_ALLOWED_PACKAGES,
     SHOGI_BOARD_ALLOWED_SHARED_MODULES,
     SHOGI_BOARD_MODULES,
+    STUDY_SHARED_MODULES,
 } from "./shogi-board-chunk";
 
 const componentsDir = path.resolve(
@@ -100,6 +101,10 @@ describe("shogi-board chunk", () => {
     );
 
     it.each(MATCH_SHARED_MODULES)("match-shared の %s が実在する", (file) => {
+        expect(existsSync(path.join(componentsDir, file))).toBe(true);
+    });
+
+    it.each(STUDY_SHARED_MODULES)("study-shared の %s が実在する", (file) => {
         expect(existsSync(path.join(componentsDir, file))).toBe(true);
     });
 });

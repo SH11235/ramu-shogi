@@ -1,0 +1,394 @@
+//! 開いた定跡。足した手と、伝え直した値を重ねて引く。
+
+use std::cell::{Cell, RefCell};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, HashSet};
+use std::ops::ControlFlow;
+use std::rc::Rc;
+
+use rshogi_book_file::book::{BookFile, Format, Layout, Options};
+use rshogi_book_file::error::Error;
+use rshogi_book_file::key::{Board, BookMove, Key};
+use rshogi_book_file::layer::Overlay;
+use rshogi_book_file::merge::{Outcome, Sample, preview, sample};
+use rshogi_book_file::parents::{Parent, parents};
+use rshogi_book_file::similar::{Outline, find_board};
+use rshogi_book_file::source::ReadAt;
+use rshogi_core::position::SFEN_HIRATE;
+use rshogi_core::types::Color;
+use serde::Serialize;
+
+use crate::added::Added;
+use crate::failure::{BAD_REQUEST, Code, Result};
+use crate::wire::{
+    AddedStep, BookLine, Move, Origin, ParentPosition, Position, Progress, board_of, ply_of,
+    turned, unified,
+};
+
+pub(crate) const DB_HEADER: &[u8] = b"#YANEURAOU-DB2016";
+/// 評価値が伝播済みかを見るときに抜き取る局面の数。
+const SAMPLED_POSITIONS: usize = 64;
+/// 塊の目次を作るときの、1 回の読み取りの大きさの見込み。
+const OUTLINE_READ_BYTES: u64 = 64 << 10;
+
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+pub struct Info {
+    pub format: &'static str,
+    pub bytes: u64,
+    pub positions: Option<u64>,
+    pub moves: Option<u64>,
+    pub indexed: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PreviewStatus {
+    Ready,
+    Skipped,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewResult {
+    pub status: PreviewStatus,
+    pub changed_positions: Option<usize>,
+    /// [`Reader::set_values`] にそのまま渡せる文字列。
+    pub values: String,
+    pub connected: Vec<bool>,
+}
+
+/// 1 局面の手。1 位から順で、値の決まっていない手は最後。
+pub(crate) struct Candidate {
+    pub mv: BookMove,
+    /// 手番側から見た値。
+    pub value: Option<i32>,
+    depth: i32,
+    origin: Origin,
+}
+
+/// 開いた定跡と、足した手。
+#[derive(Debug)]
+pub struct Reader<S> {
+    pub(crate) file: BookFile<S>,
+    pub(crate) added: Added,
+    /// 伝え直した値。定跡に書かれた向きの局面ごとに、全部の行の値。
+    pub(crate) values: BTreeMap<Key, Vec<i32>>,
+    pub(crate) cache_bytes: u32,
+    outline: RefCell<Option<Rc<Outline>>>,
+    sampled: Cell<Option<(i32, Sample)>>,
+}
+
+impl<S: ReadAt> Reader<S> {
+    pub fn open(source: S, cache_bytes: u32) -> Result<Self> {
+        let options = Options {
+            cache_bytes: cache_bytes as usize,
+            ..Options::default()
+        };
+        let file = BookFile::open_with(source, options)?;
+        if let Layout::Db(layout) = file.layout()
+            && layout.entries_start == file.size()
+        {
+            // 局面が 1 つも無ければ、見出しだけの定跡か、別のファイル。
+            let mut head = [0; DB_HEADER.len()];
+            let len = head.len().min(file.size() as usize);
+            file.source().read_at(0, &mut head[..len])?;
+            if head != DB_HEADER {
+                return Err(Code::NotBook.into());
+            }
+        }
+        Ok(Self {
+            file,
+            added: Added::default(),
+            values: BTreeMap::new(),
+            cache_bytes,
+            outline: RefCell::default(),
+            sampled: Cell::default(),
+        })
+    }
+
+    pub fn info(&self) -> Info {
+        Info {
+            format: match self.file.format() {
+                Format::Db(_) => "db",
+                Format::Ybb { .. } => "ybb",
+            },
+            bytes: self.file.size(),
+            positions: self.file.positions(),
+            moves: self.file.rows(),
+            indexed: self.file.is_indexed(),
+        }
+    }
+
+    pub fn index_step(&mut self, max_bytes: u64) -> Result<Progress> {
+        let progress = self.file.index_step(max_bytes)?;
+        self.renew_outline();
+        Ok(progress.into())
+    }
+
+    pub fn save_index(&self) -> Option<Vec<u8>> {
+        self.file.save_index()
+    }
+
+    pub fn load_index(&mut self, bytes: &[u8]) -> Result<()> {
+        self.file.load_index(bytes)?;
+        self.renew_outline();
+        Ok(())
+    }
+
+    /// 完成した索引からは、抜き取って作るより細かい目次がすぐに作れる。
+    fn renew_outline(&mut self) {
+        if self.file.is_indexed() {
+            *self.outline.get_mut() = None;
+        }
+    }
+
+    /// 似た局面を探すための塊の目次。作り終わるまでは、呼ぶたびに少し進めて `None` を返す。
+    pub(crate) fn outline(&self, max_bytes: u64) -> Result<Option<Rc<Outline>>> {
+        let mut slot = self.outline.borrow_mut();
+        let outline = slot.get_or_insert_with(|| Rc::new(Outline::new(&self.file)));
+        if !outline.is_ready() {
+            let reads = (max_bytes / OUTLINE_READ_BYTES).clamp(1, 256) as u32;
+            Rc::make_mut(outline).step(&self.file, reads)?;
+        }
+        Ok(outline.is_ready().then(|| Rc::clone(outline)))
+    }
+
+    /// 足した手の全部を置き換える。
+    pub fn set_added(&mut self, steps: &[AddedStep]) -> Result<()> {
+        self.added = Added::new(steps)?;
+        self.values.clear();
+        Ok(())
+    }
+
+    /// 足した手を伝え直した値を重ねる。空なら外す。
+    pub fn set_values(&mut self, values: &str) -> Result<()> {
+        let mut read = BTreeMap::new();
+        if !values.is_empty() {
+            let list: Vec<(String, Vec<i32>)> =
+                serde_json::from_str(values).map_err(|_| BAD_REQUEST)?;
+            for (sfen, values) in list {
+                read.insert(board_of(&sfen)?.1, values);
+            }
+        }
+        self.values = read;
+        Ok(())
+    }
+
+    pub(crate) fn overlay(&self) -> Overlay<'_, S> {
+        Overlay::new(&self.file, &self.added.layer, 0).with_values(&self.values)
+    }
+
+    /// 局面で使える手。定跡に載っていなければ `None`。
+    pub(crate) fn candidates(&self, board: &Board, key: &Key) -> Result<Option<Vec<Candidate>>> {
+        let Some(found) = self.overlay().find_either(key)? else {
+            return Ok(None);
+        };
+        let rows = found.entry.rows;
+        // 足した手がある局面だけ、元の行と、値を伝え直す前の行を並べて比べる。
+        let compared = if self.added.layer.find_either(key)?.is_some() {
+            let original = self.file.find_either(key)?.map(|found| found.entry.rows);
+            let merged = Overlay::new(&self.file, &self.added.layer, 0).find_either(key)?;
+            Some((
+                original.unwrap_or_default(),
+                merged.map_or(Vec::new(), |found| found.entry.rows),
+            ))
+        } else {
+            None
+        };
+        let recorded = if found.flipped { key.flipped()? } else { *key };
+        let settled = self
+            .values
+            .get(&recorded)
+            .is_some_and(|values| values.len() == rows.len());
+        let position = board.position()?;
+        let mut candidates = Vec::with_capacity(rows.len());
+        for (i, row) in rows.iter().enumerate() {
+            if row.mv.legal(&position).is_none() {
+                continue;
+            }
+            let origin = match &compared {
+                None => Origin::Book,
+                // 足した手は、元の行の後ろに並ぶ。
+                Some((original, _)) if i >= original.len() => Origin::Added,
+                Some((original, merged)) if original[i] == merged[i] => Origin::Book,
+                Some(_) => Origin::Revised,
+            };
+            let pending =
+                origin == Origin::Added && !settled && self.added.is_pending(key, row.mv)?;
+            candidates.push(Candidate {
+                mv: row.mv,
+                value: (!pending).then_some(row.value),
+                depth: row.depth,
+                origin,
+            });
+        }
+        // `None` は `Some` より小さいので、値の無い手が最後になる。
+        candidates.sort_by_key(|candidate| Reverse(candidate.value));
+        let mut seen = Vec::with_capacity(candidates.len());
+        candidates.retain(|candidate| {
+            let new = !seen.contains(&candidate.mv);
+            seen.push(candidate.mv);
+            new
+        });
+        Ok(Some(candidates))
+    }
+
+    pub(crate) fn position_at(&self, board: &Board) -> Result<Position> {
+        let candidates = self.candidates(board, &board.key()?)?;
+        let known = candidates.is_some();
+        let candidates = candidates.unwrap_or_default();
+        let best = candidates.first().and_then(|candidate| candidate.value);
+        let moves = candidates.into_iter().map(|candidate| {
+            let value = candidate.value.map(i64::from);
+            Move {
+                usi: candidate.mv.usi(),
+                value: value.map(|value| turned(value, board.turn)),
+                loss: best.zip(value).map(|(best, value)| i64::from(best) - value),
+                depth: candidate.depth,
+                origin: candidate.origin,
+            }
+        });
+        Ok(Position {
+            sfen: board.sfen(),
+            turn: board.turn.into(),
+            known,
+            moves: moves.collect(),
+        })
+    }
+
+    pub fn position(&self, sfen: &str) -> Result<Position> {
+        self.position_at(&board_of(sfen)?.0)
+    }
+
+    /// 平手の初期局面か、無ければ最初の局面から親をさかのぼった局面。
+    pub fn opening(&self) -> Result<BookLine> {
+        let line = |board: &Board, start_ply| BookLine {
+            start: board.sfen(),
+            start_ply,
+            moves: Vec::new(),
+        };
+        let (hirate, key) = board_of(SFEN_HIRATE)?;
+        let overlay = self.overlay();
+        if overlay.contains_either(&key)? {
+            return Ok(line(&hirate, 0));
+        }
+        let mut entries = self.file.entries();
+        let (mut key, mut ply) = match (entries.next().transpose()?, self.added.layer.iter().next())
+        {
+            (Some(entry), _) => (entry.key, entry.ply),
+            (None, Some((key, entry))) => (*key, entry.ply),
+            (None, None) => return Ok(line(&hirate, 0)),
+        };
+        // 千日手の輪からは、手数の小さい親を選ぶと外へ出られる。
+        let mut seen = HashSet::from([unified(&key)?.0]);
+        'climb: loop {
+            let mut parents = parents(&overlay, &key)?;
+            parents.sort_by_key(|parent| parent.entry.ply);
+            for Parent { entry, .. } in parents {
+                if seen.insert(unified(&entry.key)?.0) {
+                    (key, ply) = (entry.key, entry.ply);
+                    continue 'climb;
+                }
+            }
+            break;
+        }
+        let board = key.board()?;
+        Ok(line(&board, ply_of(ply, board.turn)))
+    }
+
+    /// 1 手でその局面になる局面。
+    pub fn parents(&self, sfen: &str) -> Result<Vec<ParentPosition>> {
+        let (_, key) = board_of(sfen)?;
+        let parents = parents(&self.overlay(), &key)?;
+        parents
+            .into_iter()
+            .map(|parent| {
+                Ok(ParentPosition {
+                    position: self.position_at(&parent.entry.key.board()?)?,
+                    mv: parent.mv.usi(),
+                })
+            })
+            .collect()
+    }
+
+    /// 盤の駒がそのまま同じ局面。手番と持ち駒は問わない。
+    pub fn with_board(&self, placement: &str) -> Result<Vec<String>> {
+        let wanted = Board::from_placement(placement, Color::Black).map_err(|_| BAD_REQUEST)?;
+        let hits = find_board(&self.file, &wanted)?;
+        let mut found: Vec<Key> = hits.iter().map(|hit| hit.key).collect();
+        for (key, _) in self.added.layer.iter() {
+            let either = [*key, key.flipped()?];
+            // 反転しても同じ形の盤では、1 つの局面が両方の向きで当てはまる。
+            if either.iter().any(|key| found.contains(key)) {
+                continue;
+            }
+            for key in either {
+                if key.board()?.squares == wanted.squares {
+                    found.push(key);
+                    break;
+                }
+            }
+        }
+        found.iter().map(|key| Ok(key.sfen()?)).collect()
+    }
+
+    /// 抜き取った局面で、手の値と行き先の値を比べた結果。
+    pub(crate) fn sample(&self, draw: i32) -> Result<Sample> {
+        if let Some((_, sampled)) = self.sampled.get().filter(|(for_draw, _)| *for_draw == draw) {
+            return Ok(sampled);
+        }
+        let go_on = &mut |_| ControlFlow::Continue(());
+        let sampled = sample(&self.file, draw, SAMPLED_POSITIONS, go_on)?;
+        self.sampled.set(Some((draw, sampled)));
+        Ok(sampled)
+    }
+
+    /// 抜き取った範囲で、手の値がどれも行き先の値と合うか。
+    pub(crate) fn looks_propagated(&self, draw: i32) -> Result<bool> {
+        let sampled = self.sample(draw)?;
+        Ok(sampled.matched == sampled.inside)
+    }
+
+    pub fn propagated(&self) -> Result<bool> {
+        self.looks_propagated(0)
+    }
+
+    /// 足した手の値を伝え直す。解き直す局面が `limit` を超えるか、伝え直せない定跡なら省く。
+    pub fn preview(&self, limit: u32) -> Result<PreviewResult> {
+        let connected = self.added.connected(&self.file)?;
+        let skipped = PreviewResult {
+            status: PreviewStatus::Skipped,
+            changed_positions: None,
+            values: String::new(),
+            connected,
+        };
+        if !self.added.layer.is_empty() && !self.looks_propagated(0)? {
+            return Ok(skipped);
+        }
+        let go_on = &mut |_| ControlFlow::Continue(());
+        let solved = match preview(&self.file, &self.added.layer, 0, limit as usize, go_on) {
+            Ok(Outcome::Done(solved)) => solved,
+            // 書き出すときに分かる失敗でも、足した手を見るだけなら困らない。
+            Ok(Outcome::TooWide) | Err(Error::NotPropagated(_) | Error::MutualCheck { .. }) => {
+                return Ok(skipped);
+            }
+            Err(error) => return Err(error.into()),
+        };
+        let changed = solved
+            .changes
+            .iter()
+            .filter(|change| change.before.is_some())
+            .count();
+        let values = solved
+            .values
+            .iter()
+            .map(|(key, values)| Ok((key.sfen()?, values)));
+        let values: Vec<_> = values.collect::<Result<_>>()?;
+        Ok(PreviewResult {
+            status: PreviewStatus::Ready,
+            changed_positions: Some(changed),
+            values: serde_json::to_string(&values).map_err(|_| BAD_REQUEST)?,
+            ..skipped
+        })
+    }
+}

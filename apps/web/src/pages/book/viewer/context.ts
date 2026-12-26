@@ -1,0 +1,121 @@
+import type { PieceType, Player, PositionState } from "@shogi/app-core";
+import type {
+    BookClient,
+    BookErrorCode,
+    BookLine,
+    BookMove,
+    BookSource,
+    BookState,
+    OpenBook,
+    SimilarPosition,
+} from "@shogi/book-client";
+import type { ShogiBoardMark } from "@shogi/ui/components/shogi-board-arrows";
+import { createContext, type PointerEvent, type ReactNode, use } from "react";
+import type { BookLayout } from "../layout";
+import type { AfterOpen } from "../open/afterOpen";
+import type { BookPanel, BookView, LineOrigin, OpenLineOptions } from "../view";
+
+export interface ViewerPosition {
+    ply: number;
+    /** この局面へ進んだ手。開始局面は null。 */
+    move: string | null;
+    /** 手数を含まない SFEN。 */
+    sfen: string;
+    position: PositionState;
+    /** 定跡に載っているか。届くまでは null。 */
+    known: boolean | null;
+    moves: BookMove[];
+    /** 通った手か。1 位の手で延ばした先は false。 */
+    passed: boolean;
+}
+
+export interface Notice {
+    message: string;
+    /** 押すと知らせを閉じて行う操作 (`元に戻す` など)。 */
+    action?: { label: string; onSelect: () => void };
+    /** 3 秒で消さず、押すか × で閉じるまで出す。 */
+    persistent?: boolean;
+}
+
+export interface BoardMarks {
+    /** 枠を付ける升 (USI の升)。 */
+    squares?: readonly string[];
+    /** 省くと候補手の矢印。`none` なら描かない。 */
+    arrows?: "none" | readonly ShogiBoardMark[];
+}
+
+/** 盤の代わりに出す盤。出ている間は、手送りと、いまの盤で指すことができない。 */
+export interface BoardOverride {
+    position: PositionState;
+    /** 枠を付ける升。 */
+    squares?: readonly string[];
+    selectedSquare?: string | null;
+    selectedHand?: { owner: Player; piece: PieceType } | null;
+    /** 読み取っている間、盤を薄くする。 */
+    dimmed?: boolean;
+    /** 盤の上に重ねて出すもの。 */
+    overlay?: ReactNode;
+    onSquare?: (square: string) => void;
+    onHandPiece?: (owner: Player, piece: PieceType) => void;
+    onPiecePointerDown?: (square: string, event: PointerEvent) => void;
+}
+
+export interface BookViewer {
+    client: BookClient;
+    book: OpenBook;
+    /** 定跡を開いた後に知らせること。 */
+    after: AfterOpen;
+    state: BookState;
+    view: BookView;
+    layout: BookLayout;
+    /** 延ばした先も含む手順の各局面。 */
+    line: readonly ViewerPosition[];
+    /** 似た局面を探した元の局面までの手順。似た局面から来た手順でなければ空。 */
+    origin: readonly ViewerPosition[];
+    /** 指せない手があった手数。そこより先は出していない。 */
+    brokenAt: number | null;
+    current: ViewerPosition;
+    /** いまの局面の候補手が、まだ届いていない。 */
+    loading: boolean;
+    /** 手順の全部と、延ばした先まで届いた。 */
+    settled: boolean;
+    /** 確かめる画像。 */
+    image: File | null;
+    /** 定跡を読めなくなった理由。盤と手順は残す。 */
+    failure: BookErrorCode | null;
+    actions: {
+        goTo(ply: number): void;
+        /** `at` を省くと、いまの局面から。 */
+        choose(usi: string, at?: number): void;
+        open(line: BookLine, from: LineOrigin, options?: OpenLineOptions): void;
+        openSimilar(found: SimilarPosition[], index: number): void;
+        previousLine(): void;
+        backToKifu(): void;
+        /** 似た局面を探した元の手順へ。`ply` を省くと、探した局面。 */
+        backToOrigin(ply?: number): void;
+        /** 元の手順の、手数 `at` の局面で選ぶ。 */
+        chooseInOrigin(usi: string, at: number): void;
+        setPanel(panel: BookPanel): void;
+        /** 画像の確認を開く。 */
+        openImage(image: File): void;
+        flip(): void;
+        notify(notice: Notice): void;
+        openBook(source: BookSource, options?: { keepView?: boolean }): Promise<void>;
+        /** 開く前の画面へ。 */
+        closeBook(): void;
+    };
+    /** 候補手の行にマウスを乗せている間、その手の矢印を濃くする。 */
+    setPreview(usi: string | null): void;
+    /** 欄が出ている間だけ設定し、外れるときに null へ戻す。 */
+    setBoardMarks(marks: BoardMarks | null): void;
+    setBoardOverride(override: BoardOverride | null): void;
+}
+
+export const BookViewerContext = createContext<BookViewer | null>(null);
+
+/** 開いた定跡と、いまの手順・局面。`/book` の欄はどれもこれを読む。 */
+export function useBookViewer(): BookViewer {
+    const viewer = use(BookViewerContext);
+    if (!viewer) throw new Error("useBookViewer must be used inside BookViewer");
+    return viewer;
+}

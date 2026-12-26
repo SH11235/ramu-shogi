@@ -120,7 +120,7 @@ jobs:
       # 走らせる。test の無いパッケージは対象外。
       - name: Test (unit)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: pnpm turbo test --filter=web --filter=desktop --filter=@shogi/match-client --filter=@shogi/i18n --filter=@shogi/app-core --filter=@shogi/app-controller --filter=@shogi/design-system --filter=@shogi/engine-client --filter=@shogi/engine-tauri --filter=@shogi/engine-wasm --filter=@shogi/study-client --filter=@shogi/ui -- --run --exclude '**/*.wasm.test.ts'
+        run: pnpm turbo test --filter=web --filter=desktop --filter=@shogi/match-client --filter=@shogi/i18n --filter=@shogi/app-core --filter=@shogi/app-controller --filter=@shogi/design-system --filter=@shogi/engine-client --filter=@shogi/engine-tauri --filter=@shogi/engine-wasm --filter=@shogi/study-client --filter=@shogi/board-reader --filter=@shogi/book-client --filter=@shogi/ui -- --run --exclude '**/*.wasm.test.ts'
       # 復元したキャッシュに新しい結果を足して保存するので、7 日以上前の結果を落として肥大を防ぐ
       - name: Prune turbo cache
         if: github.ref == 'refs/heads/main'
@@ -158,22 +158,26 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
-      # Rust・engine-wasm・その依存 (app-core / engine-client)・共通の設定のどれも変わっていなければ、
-      # Wasm の成果物は turbo のキャッシュから戻るので、Rust の準備を省く。
+      # Rust・engine-wasm・book-client・その依存 (app-core / engine-client)・共通の設定のどれも変わって
+      # いなければ、Wasm の成果物は turbo のキャッシュから戻るので、Rust の準備を省く。
       # runner の stable の rustc が上がったら、キャッシュを外して作り直す
-      - name: Look up engine-wasm in the turbo cache
+      - name: Look up the Wasm packages in the turbo cache
         id: wasm
         run: |
           export RUST_STABLE_CACHEKEY="$(rustc +stable --version | tr ' ' '-')"
           echo "RUST_STABLE_CACHEKEY=$RUST_STABLE_CACHEKEY" >> "$GITHUB_ENV"
-          pnpm exec turbo build --filter=@shogi/engine-wasm --dry=json > "$RUNNER_TEMP/turbo.json"
-          read -r status hash < <(jq -r \
-            '.tasks[] | select(.taskId == "@shogi/engine-wasm#build") | "\(.cache.status) \(.hash)"' \
-            "$RUNNER_TEMP/turbo.json")
-          echo "engine-wasm: $status $hash"
-          echo "cache=$status" >> "$GITHUB_OUTPUT"
-          # main が古い結果を落とすときに、使い続けている Wasm の成果物を残す
-          if [ "$status" = HIT ]; then touch .turbo/cache/"$hash"*; fi
+          pnpm exec turbo build --filter=@shogi/engine-wasm --filter=@shogi/book-client --dry=json \
+            > "$RUNNER_TEMP/turbo.json"
+          cache=HIT
+          for package in engine-wasm book-client; do
+            read -r status hash < <(jq -r --arg task "@shogi/$package#build" \
+              '.tasks[] | select(.taskId == $task) | "\(.cache.status) \(.hash)"' \
+              "$RUNNER_TEMP/turbo.json")
+            echo "$package: $status $hash"
+            # main が古い結果を落とすときに、使い続けている Wasm の成果物を残す
+            if [ "$status" = HIT ]; then touch .turbo/cache/"$hash"*; else cache=MISS; fi
+          done
+          echo "cache=$cache" >> "$GITHUB_OUTPUT"
       - name: Setup Rust (stable and nightly for wasm threads)
         if: steps.wasm.outputs.cache != 'HIT'
         run: |
@@ -200,7 +204,9 @@ jobs:
         if: steps.wasm.outputs.cache != 'HIT'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: "packages/rust-core -> target"
+          workspaces: |
+            packages/rust-core -> target
+            packages/book-client/rust -> target
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Restore threaded wasm target
@@ -221,7 +227,7 @@ jobs:
       # pkg/ は typecheck の inputs に入らずキャッシュの一致判定に効かないので、キャッシュを使わない
       - run: pnpm turbo typecheck --filter="@shogi/engine-wasm" --force
       - name: Test (unit, real Wasm)
-        run: pnpm --filter web exec vitest run .wasm.test.ts
+        run: pnpm --filter web --filter @shogi/book-client exec vitest run .wasm.test.ts
       - name: Save threaded wasm target
         if: github.ref == 'refs/heads/main' && steps.wasm.outputs.cache != 'HIT' && steps.threaded-target.outputs.cache-hit != 'true'
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5

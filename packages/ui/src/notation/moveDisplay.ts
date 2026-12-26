@@ -233,7 +233,7 @@ export function formatRejectedMove(
  * @param sq "5e" のようなUSI形式マス座標
  * @returns "5五" のような半角数字+漢数字表記
  */
-function squareToSimple(sq: string): string {
+export function squareToSimple(sq: string): string {
     if (!sq || sq.length < 2) {
         return sq ?? ""; // フォールバック
     }
@@ -312,4 +312,20 @@ export function convertPvToDisplay(
     }
 
     return result;
+}
+
+export function formatBookMove(position: PositionState, usi: string): string {
+    return formatBookContinuation(position, usi, undefined);
+}
+
+export function formatBookContinuation(
+    position: PositionState,
+    usi: string,
+    previousTo: Square | undefined,
+): string {
+    return pvMoveText(formatMoveSimple(usi, position.turn, position.board, previousTo)).slice(1);
+}
+
+export function withTurnMark(turn: Player, move: string): string {
+    return (turn === "sente" ? "☗" : "☖") + move;
 }

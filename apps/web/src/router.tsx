@@ -24,6 +24,7 @@ import { NotFoundPage } from "./components/NotFoundPage";
 import { PageContainer } from "./components/PageContainer";
 import { PageHeader } from "./components/PageHeader";
 import { PageLoading } from "./components/PageLoading";
+import { BOOK_PANELS, type BookSearch } from "./pages/book/view";
 import { startupLocale } from "./platform/locale";
 import { handleLoaderResponse } from "./router-loader-utils";
 import { parseSearch, stringifySearch } from "./router-search";
@@ -271,6 +272,23 @@ const dogSoundsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/dog-sounds",
     component: lazyRouteComponent(() => import("./pages/dog-sounds/DogSoundsPage")),
+});
+
+const bookRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/book",
+    validateSearch: (search: Record<string, unknown>): BookSearch => {
+        const { book, ply, view, opening } = search;
+        const plies = typeof ply === "string" || typeof ply === "number" ? Number(ply) : Number.NaN;
+        const panel = BOOK_PANELS.find((name) => name === view);
+        return {
+            ...(typeof book === "string" && { book }),
+            ...(typeof opening === "string" && { opening }),
+            ...(Number.isInteger(plies) && plies >= 0 && { ply: plies }),
+            ...(panel && panel !== "moves" && { view: panel }),
+        };
+    },
+    component: lazyRouteComponent(() => import("./pages/book/BookPage")),
 });
 
 const rshogiViewerListRoute = createRoute({
@@ -535,6 +553,7 @@ const routeTree = rootRoute.addChildren([
     studyRoute,
     createRoomRoute,
     roomRoute,
+    bookRoute,
     rshogiViewerListRoute,
     rshogiPlayerRankingRoute,
     rshogiPlayerDetailRoute,

@@ -1,0 +1,203 @@
+//! 足した手を合流し、評価値を伝え直した定跡を書き出す。
+
+use std::io::{self, Write};
+use std::ops::ControlFlow;
+
+use rshogi_book_file::book::{Format, Layout};
+use rshogi_book_file::error::{Error, Phase, Progress};
+use rshogi_book_file::merge::{
+    Estimate, Method, Outcome, Summary, estimate, merge, partial_limit, preview,
+};
+use rshogi_book_file::source::ReadAt;
+use serde::Serialize;
+
+use crate::cut::Counted;
+use crate::failure::{Code, Result};
+use crate::reader::Reader;
+
+/// 書き込み先へ 1 度に渡す大きさ。
+pub(crate) const BUFFER_BYTES: usize = 4 << 20;
+/// 1 度に確保を試す大きさ。
+const RESERVED_BYTES: u64 = 256 << 20;
+/// 見積もりのために、影響する所だけを実際に解いてみる範囲の上限。
+const TRIED_POSITIONS: usize = 4_000;
+/// `.ybb` の 1 局面の、手を除いたバイト数。
+const YBB_POSITION_BYTES: u64 = 44;
+
+/// 書き出しで解く範囲。
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Scope {
+    Partial,
+    Full,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Cost {
+    pub method: Scope,
+    pub positions: u64,
+    pub memory_bytes: u64,
+    pub bytes: u64,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Exported {
+    pub method: Scope,
+    pub positions: u64,
+    pub moves: u64,
+    pub changed_values: u64,
+    pub changed_moves: u64,
+}
+
+/// 画面に出す段。
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum Stage {
+    Merge,
+    Solve,
+    Save,
+}
+
+impl Stage {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Merge => "merge",
+            Self::Solve => "solve",
+            Self::Save => "save",
+        }
+    }
+}
+
+impl From<Phase> for Stage {
+    fn from(phase: Phase) -> Self {
+        match phase {
+            Phase::Solve => Self::Solve,
+            Phase::Write => Self::Save,
+            _ => Self::Merge,
+        }
+    }
+}
+
+/// 段と、進んだ量・全体の量を受け取り、続けるかを返す。全体の量が分からなければ 0。
+pub type OnProgress<'a> = dyn FnMut(Stage, u64, u64) -> ControlFlow<()> + 'a;
+
+impl<S: ReadAt> Reader<S> {
+    fn method(&self, scope: Scope) -> Method {
+        match scope {
+            Scope::Full => Method::Full,
+            Scope::Partial => Method::Partial {
+                limit: partial_limit(&self.file),
+            },
+        }
+    }
+
+    pub fn estimate_export(&self, draw: i32) -> Result<Cost> {
+        let layer = &self.added.layer;
+        let mut scope = if !layer.is_empty() && self.looks_propagated(draw)? {
+            Scope::Partial
+        } else {
+            Scope::Full
+        };
+        let go_on = &mut |_| ControlFlow::Continue(());
+        let mut tried = None;
+        if scope == Scope::Partial {
+            // 少し足しただけなら、範囲の上限まで解く見込みは実際の何十倍にもなるので、解いて確かめる。
+            match preview(&self.file, layer, draw, TRIED_POSITIONS, go_on) {
+                Ok(Outcome::Done(preview)) => tried = Some(preview.solved.max(1)),
+                Err(Error::NotPropagated(_)) => scope = Scope::Full,
+                Err(error @ Error::Io(_)) => return Err(error.into()),
+                // ほかの失敗は、書き出すときに伝える。
+                Ok(Outcome::TooWide) | Err(_) => {}
+            }
+        }
+        let method = tried.map_or_else(|| self.method(scope), |limit| Method::Partial { limit });
+        let sampled = self.sample(draw)?;
+        let cost = estimate(&self.file, layer, draw, method, sampled, go_on)?;
+        Ok(Cost {
+            method: scope,
+            positions: cost.positions,
+            memory_bytes: cost.memory_bytes + u64::from(self.cache_bytes) + BUFFER_BYTES as u64,
+            bytes: self.exported_bytes(&cost)?,
+        })
+    }
+
+    fn exported_bytes(&self, cost: &Estimate) -> Result<u64> {
+        Ok(match (self.file.format(), self.file.layout()) {
+            (Format::Ybb { .. }, Layout::Ybb(layout)) => {
+                let head = layout.rows_start - layout.positions * YBB_POSITION_BYTES;
+                head + cost.positions * YBB_POSITION_BYTES + cost.rows * layout.row_bytes
+            }
+            _ => {
+                let mut added = Counted::new(io::sink());
+                self.added.layer.write_db(&mut added)?;
+                self.file.size() + added.bytes
+            }
+        })
+    }
+
+    /// 足した手を合流して `out` に書く。影響する所だけでは解けないと分かれば、書き始める前に全体を解く。
+    pub fn export(
+        &self,
+        scope: Scope,
+        draw: i32,
+        out: impl Write,
+        on_progress: &mut OnProgress<'_>,
+    ) -> Result<Exported> {
+        let mut out = io::BufWriter::with_capacity(BUFFER_BYTES, out);
+        let mut run = |scope, out: &mut _| {
+            let mut reached = Stage::Merge;
+            // 影響する所だけを解くときは、解いては範囲を広げるので、段が前に戻る。
+            let observer = &mut |Progress { phase, done, total }| {
+                let stage = Stage::from(phase);
+                if stage < reached {
+                    return on_progress(reached, 0, 0);
+                }
+                reached = stage;
+                on_progress(stage, done, total)
+            };
+            let method = self.method(scope);
+            merge(&self.file, &self.added.layer, draw, method, out, observer)
+        };
+        let (scope, outcome) = match run(scope, &mut out) {
+            Ok(Outcome::TooWide) | Err(Error::NotPropagated(_)) if scope == Scope::Partial => {
+                (Scope::Full, run(Scope::Full, &mut out)?)
+            }
+            outcome => (scope, outcome?),
+        };
+        let Outcome::Done(summary) = outcome else {
+            return Err(Code::TooLarge.into());
+        };
+        out.flush()?;
+        let Summary {
+            positions,
+            rows: moves,
+            changed_values,
+            changed_moves,
+            ..
+        } = summary;
+        Ok(Exported {
+            method: scope,
+            positions,
+            moves,
+            changed_values,
+            changed_moves,
+        })
+    }
+}
+
+/// `bytes` を確保できるかを試して返す。確保した分は、後の計算がそのまま使える。
+pub fn reserve(bytes: u64) -> Result<()> {
+    let mut parts: Vec<Vec<u8>> = Vec::new();
+    let mut rest = bytes;
+    while rest > 0 {
+        let size = rest.min(RESERVED_BYTES);
+        let mut part = Vec::new();
+        part.try_reserve_exact(size as usize)
+            .map_err(|_| Code::TooLittleMemory)?;
+        // 使わない確保が最適化で消えると、足りなくても気付けない。
+        parts.push(std::hint::black_box(part));
+        rest -= size;
+    }
+    Ok(())
+}

@@ -28,6 +28,8 @@
         "@shogi/api-contract": "workspace:*",
         "@shogi/app-controller": "workspace:*",
         "@shogi/app-core": "workspace:*",
+        "@shogi/board-reader": "workspace:*",
+        "@shogi/book-client": "workspace:*",
         "@shogi/design-system": "workspace:*",
         "@shogi/engine-client": "workspace:*",
         "@shogi/engine-wasm": "workspace:*",

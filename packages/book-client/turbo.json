@@ -1,0 +1,10 @@
+{
+    "$schema": "https://turbo.build/schema.json",
+    "extends": ["//"],
+    "tasks": {
+        "build": {
+            "env": ["RUST_STABLE_CACHEKEY", "RUSTUP_TOOLCHAIN", "RUSTFLAGS"],
+            "passThroughEnv": ["CARGO_NET_OFFLINE", "CARGO_TARGET_DIR"]
+        }
+    }
+}

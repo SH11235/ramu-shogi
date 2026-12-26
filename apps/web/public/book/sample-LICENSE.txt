@@ -1,0 +1,33 @@
+sample.ybb.gz
+
+「新ペタショック定跡 233万局面」(やねうら王チーム) から 121,626 局面を切り出した定跡ファイルです。
+元の定跡は MIT License で公開されています。
+
+入手元: https://github.com/yaneurao/YaneuraOu/releases/tag/new_petabook233
+
+sample.ybb.gz is an excerpt (121,626 positions) of the opening book published by the
+YaneuraOu team at the URL above under the MIT License.
+
+------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2025 YaneuraOu team
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

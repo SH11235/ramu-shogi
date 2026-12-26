@@ -4,6 +4,7 @@ export {
     GlobeIcon,
     ModelFolderIcon,
     NavAccountIcon,
+    NavBookIcon,
     NavOnlineIcon,
     NavPlayIcon,
     NavRecordsIcon,

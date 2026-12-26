@@ -58,6 +58,7 @@ packages/engine-wasm/pkg-dense/
 packages/engine-wasm/pkg-dense-threaded/
 packages/engine-wasm/pkg-dense-mini/
 packages/engine-wasm/pkg-dense-mini-threaded/
+packages/book-client/pkg/
 
 # Local cargo config (use .cargo/config.toml.example as template)
 .cargo/config.toml

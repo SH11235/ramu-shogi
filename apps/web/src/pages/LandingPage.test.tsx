@@ -20,8 +20,8 @@ async function renderLanding() {
     const router = createRouter({
         routeTree: rootRoute.addChildren([
             createRoute({ getParentRoute: () => rootRoute, path: "/", component: LandingPage }),
-            ...["/play", "/online", "/rshogi-viewer", "/studies", "/nnue", "/games"].map((path) =>
-                createRoute({ getParentRoute: () => rootRoute, path, component: page }),
+            ...["/play", "/online", "/rshogi-viewer", "/studies", "/book", "/nnue", "/games"].map(
+                (path) => createRoute({ getParentRoute: () => rootRoute, path, component: page }),
             ),
         ]),
         history: createMemoryHistory({ initialEntries: ["/"] }),
@@ -40,6 +40,7 @@ it("主な機能と保存済みの棋譜をそれぞれの画面へ案内する"
         ["AI対局", "/play"],
         ["オンライン対局", "/online"],
         ["研究ノート", "/studies"],
+        ["定跡", "/book"],
         ["AI（評価関数）", "/nnue"],
     ]) {
         expect(nav.getByRole("link", { name }).getAttribute("href")).toBe(href);
@@ -47,7 +48,7 @@ it("主な機能と保存済みの棋譜をそれぞれの画面へ案内する"
     const records = within(screen.getByRole("navigation", { name: "棋譜を見る" }));
     expect(records.getByRole("link", { name: "マイ棋譜" }).getAttribute("href")).toBe("/games");
     expect(records.getByRole("link", { name: "観戦" }).getAttribute("href")).toBe("/rshogi-viewer");
-    expect(within(screen.getByRole("main")).getAllByRole("link")).toHaveLength(6);
+    expect(within(screen.getByRole("main")).getAllByRole("link")).toHaveLength(7);
 });
 
 it("マイ棋譜はログインしなくても使えるので、要ログインの印を付けない", async () => {

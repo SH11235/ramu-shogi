@@ -1,0 +1,301 @@
+//! JavaScript から呼ぶ口。結果は JSON の文字列で返し、失敗は `{ code, message, position? }` の JSON を
+//! 文字列で投げる。渡された読み取り口などが投げたものは、そのまま投げ直す。
+
+use std::cell::RefCell;
+use std::io::{self, Write};
+use std::ops::ControlFlow;
+
+use rshogi_book_file::source::ReadAt;
+use rshogi_book_file::write;
+use serde::Serialize;
+use wasm_bindgen::prelude::*;
+
+use crate::export::{self, Scope, Stage};
+use crate::failure::{BAD_REQUEST, Failure, Thrown};
+use crate::reader::Reader;
+use crate::wire::parse;
+use crate::{added, similar};
+
+#[wasm_bindgen]
+extern "C" {
+    /// 定跡の中身。`target` は Wasm のメモリを指すので、呼ばれた中で書き終える。
+    #[wasm_bindgen(
+        typescript_type = "{ size(): number; read(offset: number, target: Uint8Array): void }"
+    )]
+    pub type JsSource;
+    #[wasm_bindgen(method, catch)]
+    fn size(this: &JsSource) -> Result<f64, JsValue>;
+    #[wasm_bindgen(method, catch)]
+    fn read(this: &JsSource, offset: f64, target: &mut [u8]) -> Result<(), JsValue>;
+
+    /// 書き出す先。`bytes` は Wasm のメモリを指すので、呼ばれた中で使い終わる。
+    #[wasm_bindgen(typescript_type = "{ write(bytes: Uint8Array): void }")]
+    pub type JsSink;
+    #[wasm_bindgen(method, catch)]
+    fn write(this: &JsSink, bytes: &[u8]) -> Result<(), JsValue>;
+
+    #[wasm_bindgen(
+        typescript_type = "(phase: \"merge\" | \"solve\" | \"save\", done: number, total: number) => void"
+    )]
+    pub type JsProgress;
+    #[wasm_bindgen(method, catch)]
+    fn call(
+        this: &JsProgress,
+        context: &JsValue,
+        phase: &str,
+        done: f64,
+        total: f64,
+    ) -> Result<(), JsValue>;
+}
+
+thread_local! {
+    /// JavaScript の側が最初に投げた値。定跡の処理を抜けるまで置いておく。
+    static THROWN: RefCell<Option<JsValue>> = const { RefCell::new(None) };
+}
+
+fn keep_thrown(value: JsValue) -> Thrown {
+    THROWN.with_borrow_mut(|thrown| {
+        thrown.get_or_insert(value);
+    });
+    Thrown
+}
+
+/// 結果を返すか、失敗を投げる値にする。
+fn finish<T>(result: Result<T, Failure>) -> Result<T, JsValue> {
+    let thrown = THROWN.take();
+    result.map_err(|failure| match failure.to_json() {
+        Some(json) => json.into(),
+        None => thrown.unwrap_or(JsValue::UNDEFINED),
+    })
+}
+
+fn json<T: Serialize>(result: Result<T, Failure>) -> Result<String, JsValue> {
+    finish(result.and_then(|value| serde_json::to_string(&value).map_err(|_| BAD_REQUEST)))
+}
+
+/// 実行環境に panic の場所を伝える。中身の文には局面や手が入りうるので出さない。
+#[wasm_bindgen(start)]
+fn start() {
+    std::panic::set_hook(Box::new(|info| {
+        let place = info
+            .location()
+            .map_or(String::new(), |at| format!("{}:{}", at.file(), at.line()));
+        wasm_bindgen::throw_str(&format!("book-wasm panicked at {place}"));
+    }));
+}
+
+struct Source {
+    source: JsSource,
+    size: u64,
+}
+
+impl ReadAt for Source {
+    fn size(&self) -> u64 {
+        self.size
+    }
+
+    fn read_at(&self, offset: u64, target: &mut [u8]) -> io::Result<()> {
+        let end = offset.checked_add(target.len() as u64);
+        if end.is_none_or(|end| end > self.size) {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        Ok(self
+            .source
+            .read(offset as f64, target)
+            .map_err(keep_thrown)?)
+    }
+}
+
+struct Sink(JsSink);
+
+impl Write for Sink {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.write(bytes).map_err(keep_thrown)?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// 開いた定跡。
+#[wasm_bindgen]
+pub struct Book(Reader<Source>);
+
+#[wasm_bindgen]
+impl Book {
+    #[wasm_bindgen(constructor)]
+    pub fn new(source: JsSource, cache_bytes: u32) -> Result<Book, JsValue> {
+        // 小数から整数への変換は範囲の端で止まる。
+        let size = source.size()? as u64;
+        finish(Reader::open(Source { source, size }, cache_bytes)).map(Self)
+    }
+
+    /// `{ format, bytes, positions, moves, indexed }`
+    pub fn info(&self) -> Result<String, JsValue> {
+        json(Ok(self.0.info()))
+    }
+
+    /// 索引を `max_bytes` ほど先まで作る。`BookProgress`
+    pub fn index_step(&mut self, max_bytes: f64) -> Result<String, JsValue> {
+        json(self.0.index_step(max_bytes as u64))
+    }
+
+    /// 完成した索引。作りかけなら無い。
+    pub fn save_index(&self) -> Option<Vec<u8>> {
+        self.0.save_index()
+    }
+
+    pub fn load_index(&mut self, bytes: &[u8]) -> Result<(), JsValue> {
+        finish(self.0.load_index(bytes))
+    }
+
+    /// 足した手の全部を置き換える。重ねてあった値は外れる。`steps` は足した順の `AddedStep[]`
+    pub fn set_added(&mut self, steps: &str) -> Result<(), JsValue> {
+        finish(parse::<Vec<_>>(steps).and_then(|steps| self.0.set_added(&steps)))
+    }
+
+    /// `preview` が返した値を重ねる。空の文字列なら外す。
+    pub fn set_values(&mut self, values: &str) -> Result<(), JsValue> {
+        finish(self.0.set_values(values))
+    }
+
+    /// `BookLine`
+    pub fn opening(&self) -> Result<String, JsValue> {
+        json(self.0.opening())
+    }
+
+    /// `BookPosition`
+    pub fn position(&self, sfen: &str) -> Result<String, JsValue> {
+        json(self.0.position(sfen))
+    }
+
+    /// `LineResult`。最後の局面から、1 位の手で `extend` 手まで延ばす。
+    pub fn line(&self, line: &str, extend: u32) -> Result<String, JsValue> {
+        json(parse(line).and_then(|line| self.0.line(&line, extend)))
+    }
+
+    /// 1 手ぶんの `AheadMove`。`request` は `AheadRequest` から `moves` を除いたもの。
+    pub fn ahead(&self, request: &str, usi: &str) -> Result<String, JsValue> {
+        json(parse(request).and_then(|request| self.0.ahead(&request, usi)))
+    }
+
+    /// `ParentPosition[]`
+    pub fn parents(&self, sfen: &str) -> Result<String, JsValue> {
+        json(self.0.parents(sfen))
+    }
+
+    /// `PositionSfen[]`
+    pub fn with_board(&self, board: &str) -> Result<String, JsValue> {
+        json(self.0.with_board(board))
+    }
+
+    /// 抜き取りで、評価値が伝播済みに見えるか。`{ propagated }`
+    pub fn propagated(&self) -> Result<String, JsValue> {
+        #[derive(Serialize)]
+        struct Propagated {
+            propagated: bool,
+        }
+        json(
+            self.0
+                .propagated()
+                .map(|propagated| Propagated { propagated }),
+        )
+    }
+
+    /// `{ status, changedPositions, values, connected }`。`connected` は `set_added` の順。
+    pub fn preview(&self, limit: u32) -> Result<String, JsValue> {
+        json(self.0.preview(limit))
+    }
+}
+
+/// 似た局面を探している途中の状態。
+#[wasm_bindgen]
+pub struct Similar(similar::Similar);
+
+#[wasm_bindgen]
+impl Similar {
+    #[wasm_bindgen(constructor)]
+    pub fn new(book: &Book, query: &str, count: u32, max_places: u32) -> Result<Similar, JsValue> {
+        let query = finish(parse(query))?;
+        finish(similar::Similar::new(&book.0, &query, count, max_places)).map(Self)
+    }
+
+    /// `{ done, total, finished, found }`。`found` は新しく決まった `SimilarPosition[]`
+    pub fn step(&mut self, book: &Book, max_bytes: f64) -> Result<String, JsValue> {
+        json(self.0.step(&book.0, max_bytes as u64))
+    }
+}
+
+/// `CutSize`。`sink` があれば書く。
+#[wasm_bindgen]
+pub fn cut(
+    book: &Book,
+    request: &str,
+    max_positions: u32,
+    sink: Option<JsSink>,
+) -> Result<String, JsValue> {
+    let mut sink = sink.map(Sink);
+    let out = sink.as_mut().map(|sink| sink as &mut dyn Write);
+    json(parse(request).and_then(|request| book.0.cut(&request, max_positions, out)))
+}
+
+/// `ExportEstimate` のうち `method`・`positions`・`memoryBytes` と、書き出すファイルの見込みの `bytes`
+#[wasm_bindgen]
+pub fn estimate_export(book: &Book, draw: i32) -> Result<String, JsValue> {
+    json(book.0.estimate_export(draw))
+}
+
+/// `bytes` を確保できるかを試して返す。
+#[wasm_bindgen]
+pub fn reserve(bytes: f64) -> Result<(), JsValue> {
+    finish(export::reserve(bytes as u64))
+}
+
+/// `ExportResult` のうち `file`・`stamp`・`seconds` を除いたもの。
+#[wasm_bindgen]
+pub fn export_book(
+    book: &Book,
+    method: &str,
+    draw: i32,
+    sink: JsSink,
+    progress: JsProgress,
+) -> Result<String, JsValue> {
+    let scope = match method {
+        "partial" => Scope::Partial,
+        "full" => Scope::Full,
+        _ => return finish(Err(BAD_REQUEST)),
+    };
+    let on_progress = &mut |stage: Stage, done: u64, total: u64| match progress.call(
+        &JsValue::NULL,
+        stage.name(),
+        done as f64,
+        total as f64,
+    ) {
+        Ok(()) => ControlFlow::Continue(()),
+        Err(value) => {
+            keep_thrown(value);
+            ControlFlow::Break(())
+        }
+    };
+    json(book.0.export(scope, draw, Sink(sink), on_progress))
+}
+
+/// 並びの崩れた小さい `.db` を並べ直したもの。
+#[wasm_bindgen]
+pub fn sort_db(bytes: &[u8]) -> Result<Vec<u8>, JsValue> {
+    finish(write::sort_db(bytes).map_err(Failure::from))
+}
+
+/// 足した手だけの `.db`。`steps` は `AddedStep[]`
+#[wasm_bindgen]
+pub fn write_added(steps: &str) -> Result<Vec<u8>, JsValue> {
+    finish(parse::<Vec<_>>(steps).and_then(|steps| added::write_added(&steps)))
+}
+
+/// 足した手だけの `.db` の中身。手数の順の `AddedStep[]`
+#[wasm_bindgen]
+pub fn read_added(bytes: &[u8]) -> Result<String, JsValue> {
+    json(added::read_added(bytes))
+}

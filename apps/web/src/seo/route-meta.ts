@@ -71,6 +71,12 @@ export const HOME_FEATURES = [
         usageAction: "home.studies",
     },
     {
+        path: "/book",
+        label: "seo.feature.book.label",
+        description: "seo.feature.book.description",
+        usageAction: "home.book",
+    },
+    {
         path: "/nnue",
         label: "seo.feature.nnue.label",
         description: "seo.feature.nnue.description",
@@ -97,6 +103,7 @@ const MAIN_LINKS: readonly RouteLinkDef[] = [
     { path: "/play", label: "seo.feature.play.label" },
     { path: "/rshogi-viewer", label: "seo.record.viewer.label" },
     { path: "/public/games", label: "seo.publicGames.label" },
+    { path: "/book", label: "seo.feature.book.label" },
     { path: "/tsume", label: "seo.tsume.label" },
     { path: "/nnue", label: "seo.feature.nnue.label" },
 ];
@@ -164,6 +171,14 @@ const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
         description: "seo.tsume.description",
         paragraphs: ["seo.tsume.paragraph1"],
         links: linksExcept("/tsume"),
+    },
+    {
+        path: "/book",
+        label: "seo.feature.book.label",
+        heading: "seo.feature.book.label",
+        description: "seo.book.description",
+        paragraphs: ["seo.book.paragraph1"],
+        links: linksExcept("/book"),
     },
     {
         path: "/nnue",

@@ -1,0 +1,92 @@
+import { createInitialPositionState, positionToBookKey } from "@shogi/app-core";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { BookBoard } from "./BookBoard";
+
+const position = createInitialPositionState();
+
+function arrowsOf(moves: { usi: string; loss: number }[], preview: string | null = null) {
+    const { container } = render(
+        <BookBoard
+            cell={40}
+            flipped={false}
+            position={position}
+            sfen={positionToBookKey(position)}
+            lastMove={null}
+            moves={moves.map((move) => ({ ...move, value: 0, depth: 1, origin: "book" }))}
+            marks={null}
+            preview={preview}
+            override={null}
+            onMove={() => undefined}
+        />,
+    );
+    return [...container.querySelectorAll("[data-arrow]")].map((arrow) =>
+        arrow.getAttribute("data-arrow"),
+    );
+}
+
+it("1 位と、差が 30 以内の 3 位までに矢印を引く", () => {
+    expect(
+        arrowsOf([
+            { usi: "7g7f", loss: 0 },
+            { usi: "2g2f", loss: 30 },
+            { usi: "5g5f", loss: 31 },
+            { usi: "9g9f", loss: 31 },
+        ]),
+    ).toHaveLength(2);
+    expect(
+        arrowsOf([
+            { usi: "7g7f", loss: 0 },
+            { usi: "2g2f", loss: 1 },
+            { usi: "5g5f", loss: 2 },
+            { usi: "9g9f", loss: 3 },
+        ]),
+    ).toHaveLength(3);
+});
+
+it("成と不成は、矢印を 1 本にまとめる", () => {
+    const moves = [
+        { usi: "8h2b+", loss: 0 },
+        { usi: "8h2b", loss: 0 },
+    ];
+    expect(arrowsOf(moves)).toEqual(["primary"]);
+    expect(arrowsOf(moves, "8h2b")).toEqual(["primary"]);
+});
+
+it("マウスで押した後の矢印と Esc は、盤のフォーカスに取られない", () => {
+    const onMove = vi.fn();
+    const { container } = render(
+        <BookBoard
+            cell={40}
+            flipped={false}
+            position={position}
+            sfen={positionToBookKey(position)}
+            lastMove={null}
+            moves={[]}
+            marks={null}
+            preview={null}
+            override={null}
+            onMove={onMove}
+        />,
+    );
+    const square = (name: string) =>
+        container.querySelector<HTMLElement>(`button[data-square="${name}"]`) as HTMLElement;
+    const press = (name: string, detail: number) => {
+        square(name).focus();
+        fireEvent.click(square(name), { detail });
+    };
+    press("7g", 1);
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    press("7f", 1);
+    expect(onMove).not.toHaveBeenCalled();
+
+    press("7g", 1);
+    press("7f", 1);
+    expect(onMove).toHaveBeenCalledWith("7g7f");
+
+    // キーボードで選んだ駒は、そのまま盤の上を矢印で動かす。
+    press("2g", 0);
+    expect(document.activeElement).toBe(square("2g"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+});

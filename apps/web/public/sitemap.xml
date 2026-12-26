@@ -68,6 +68,7 @@
     <xhtml:link rel="alternate" hreflang="zh-TW" href="https://ramu-shogi.sh11235.com/zh-TW/tsume" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://ramu-shogi.sh11235.com/tsume" />
   </url>
+  <url><loc>https://ramu-shogi.sh11235.com/book</loc></url>
   <url><loc>https://ramu-shogi.sh11235.com/nnue</loc></url>
   <url><loc>https://ramu-shogi.sh11235.com/privacy</loc></url>
 </urlset>

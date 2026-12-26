@@ -1,0 +1,395 @@
+import { type BookFailure, toBookFailure } from "./errors";
+import { createOutput } from "./output";
+import type { Input, Item, Kind, Message, Output, Progress, Reply, Request } from "./protocol";
+import type { BookProgress, CutSize, SimilarPosition } from "./types";
+import type { BookWasm, ByteSource, WasmBook } from "./wasm";
+
+export interface SessionEnv {
+    /** Wasm を使えるようになるまで待つ。 */
+    ready: Promise<unknown>;
+    read(file: Blob, start: number, end: number): ArrayBuffer;
+    /** 届いている要求を受け取れるように譲る。 */
+    pause(): Promise<void>;
+    directory(): Promise<FileSystemDirectoryHandle>;
+    freeBytes(): Promise<number>;
+    fetch(url: string): Promise<Response>;
+}
+
+interface Emit<K extends Kind> {
+    item(item: Item<K>): void;
+    progress(progress: Progress<K>): void;
+}
+
+type Steps<T> = Generator<void, T> | AsyncGenerator<void, T>;
+type Handlers = {
+    [K in Kind]: (
+        input: Input<K>,
+        emit: Emit<K>,
+    ) => Output<K> | Promise<Output<K>> | Steps<Output<K>>;
+};
+
+interface Task {
+    id: number;
+    kind: Kind;
+    rank: number;
+    steps?: Steps<unknown>;
+    start(): unknown;
+}
+
+/** 大きいものから先に進める。中身を替えるものは、後から届いた要求が古い中身を見ないように最優先。 */
+const RANKS: Record<Kind, number> = {
+    open: 9,
+    replaceFile: 9,
+    loadIndex: 9,
+    added: 9,
+    values: 9,
+    info: 8,
+    opening: 8,
+    position: 8,
+    line: 8,
+    writeAdded: 7,
+    readAdded: 7,
+    parents: 7,
+    withBoard: 7,
+    ahead: 6,
+    similar: 5,
+    preview: 4,
+    buildIndex: 3,
+    propagated: 2,
+    cut: 1,
+    estimate: 1,
+    export: 1,
+    copy: 1,
+    sort: 1,
+};
+
+const STEP_MS = 10;
+const PROGRESS_MS = 100;
+const COPY_BYTES = 8 << 20;
+/** 千日手の評価値。 */
+const DRAW = 0;
+
+const isSteps = (value: unknown): value is Steps<unknown> =>
+    typeof value === "object" && value !== null && "next" in value;
+
+/** 一歩が `STEP_MS` ほどになるように、読む量を前の一歩から決める。 */
+function createPace() {
+    let bytes = 1 << 20;
+    return <T>(step: (maxBytes: number) => T): T => {
+        const started = performance.now();
+        const result = step(bytes);
+        const scale = STEP_MS / Math.max(performance.now() - started, 0.1);
+        bytes = Math.round(
+            Math.min(16 << 20, Math.max(64 << 10, bytes * Math.min(2, Math.max(0.25, scale)))),
+        );
+        return result;
+    };
+}
+
+function createThrottle<T extends BookProgress & { phase?: string }>(send: (progress: T) => void) {
+    let last = Number.NEGATIVE_INFINITY;
+    let phase: string | undefined;
+    return (progress: T) => {
+        const now = performance.now();
+        const done = progress.total > 0 && progress.done >= progress.total;
+        if (now - last < PROGRESS_MS && progress.phase === phase && !done) return;
+        last = now;
+        phase = progress.phase;
+        send(progress);
+    };
+}
+
+/** Worker の中身。1 つの定跡を持ち、届いた要求を優先の順に少しずつ進める。 */
+export function createSession<Book extends WasmBook>(
+    wasm: BookWasm<Book>,
+    env: SessionEnv,
+    post: (reply: Reply) => void,
+) {
+    const tasks: Task[] = [];
+    let running = false;
+    let file: File | undefined;
+    let current: Book | undefined;
+
+    const source: ByteSource = {
+        size: () => file?.size ?? 0,
+        read(offset, target) {
+            const end = offset + target.length;
+            if (!file || end > file.size) throw { code: "truncated" } satisfies BookFailure;
+            const bytes = env.read(file, offset, end);
+            if (bytes.byteLength < target.length) throw { code: "gone" } satisfies BookFailure;
+            target.set(new Uint8Array(bytes));
+        },
+    };
+
+    function book() {
+        if (!current) throw new Error("No book");
+        return current;
+    }
+
+    interface Chunk {
+        bytes: Uint8Array;
+        /** 受け取った量。圧縮して届いたファイルは、展開する前の量。 */
+        done: number;
+        total: number;
+    }
+
+    async function* download(url: string): AsyncGenerator<Chunk> {
+        const failed = (): never => {
+            throw { code: "network" } satisfies BookFailure;
+        };
+        const response = await env.fetch(url).catch(failed);
+        if (!response.ok || !response.body) return failed();
+        // 圧縮して届くときの Content-Length は、展開した後の大きさではない。
+        const total = response.headers.has("Content-Encoding")
+            ? 0
+            : Number(response.headers.get("Content-Length") ?? 0);
+        const body = response.body.getReader();
+        const first = await body.read().catch(failed);
+        let received = 0;
+        const pass = (
+            { done, value }: ReadableStreamReadResult<Uint8Array<ArrayBuffer>>,
+            controller: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>,
+        ) => {
+            if (done) return controller.close();
+            received += value.length;
+            controller.enqueue(value);
+        };
+        const file = new ReadableStream<Uint8Array<ArrayBuffer>>({
+            start: (controller) => pass(first, controller),
+            pull: async (controller) => pass(await body.read(), controller),
+            cancel: (reason) => body.cancel(reason),
+        });
+        const gzipped = first.value?.[0] === 0x1f && first.value[1] === 0x8b;
+        const reader = (
+            gzipped ? file.pipeThrough(new DecompressionStream("gzip")) : file
+        ).getReader();
+        try {
+            for (;;) {
+                const { done, value } = await reader.read().catch(failed);
+                if (done) return;
+                yield { bytes: value, done: received, total };
+            }
+        } finally {
+            await reader.cancel().catch(() => {});
+        }
+    }
+
+    function* slices(from: File): Generator<Chunk> {
+        for (let at = 0; at < from.size; at += COPY_BYTES) {
+            const end = Math.min(from.size, at + COPY_BYTES);
+            const bytes = new Uint8Array(env.read(from, at, end));
+            yield { bytes, done: end, total: from.size };
+        }
+    }
+
+    const indexPace = createPace();
+
+    const handlers: Handlers = {
+        open({ file: opened, index, cacheBytes }) {
+            file = opened;
+            current?.free();
+            current = undefined;
+            const created = new wasm.Book(source, cacheBytes);
+            current = created;
+            if (!index) return null;
+            try {
+                created.load_index(index);
+            } catch (error) {
+                // 別の版が作った索引などは断られる。索引の無いまま開き、作り直してもらう。
+                if (toBookFailure(error).code === "crashed") throw error;
+            }
+            return null;
+        },
+        replaceFile({ file: replaced }) {
+            file = replaced;
+            return null;
+        },
+        loadIndex({ index }) {
+            book().load_index(index);
+            return null;
+        },
+        added({ steps }) {
+            book().set_added(JSON.stringify(steps));
+            book().set_values("");
+            return null;
+        },
+        values({ values }) {
+            book().set_values(values);
+            return null;
+        },
+        info: () => JSON.parse(book().info()),
+        opening: () => JSON.parse(book().opening()),
+        position: ({ sfen }) => JSON.parse(book().position(sfen)),
+        line: ({ line, extend }) => JSON.parse(book().line(JSON.stringify(line), extend)),
+        *ahead({ moves, ...request }, emit) {
+            const query = JSON.stringify(request);
+            for (const usi of moves) {
+                emit.item(JSON.parse(book().ahead(query, usi)));
+                yield;
+            }
+            return null;
+        },
+        parents: ({ sfen }) => JSON.parse(book().parents(sfen)),
+        withBoard: ({ board }) => JSON.parse(book().with_board(board)),
+        *similar({ query, count, maxPlaces }, emit) {
+            const search = new wasm.Similar(book(), JSON.stringify(query), count, maxPlaces);
+            const pace = createPace();
+            const report = createThrottle(emit.progress);
+            try {
+                for (;;) {
+                    const step: BookProgress & { finished: boolean; found: SimilarPosition[] } =
+                        JSON.parse(pace((bytes) => search.step(book(), bytes)));
+                    report({ done: step.done, total: step.total });
+                    for (const found of step.found) emit.item(found);
+                    if (step.finished) return null;
+                    yield;
+                }
+            } finally {
+                search.free();
+            }
+        },
+        preview({ limit }) {
+            const { values, ...result } = JSON.parse(book().preview(limit));
+            return {
+                ...result,
+                values: typeof values === "string" ? values : JSON.stringify(values ?? ""),
+            };
+        },
+        buildIndex() {
+            const progress: BookProgress = JSON.parse(
+                indexPace((bytes) => book().index_step(bytes)),
+            );
+            if (progress.done < progress.total) return { ...progress, built: null };
+            const index = book().save_index() ?? null;
+            return { ...progress, built: { info: JSON.parse(book().info()), index } };
+        },
+        propagated: () => JSON.parse(book().propagated()),
+
+        async cut({ request, maxPositions, name }) {
+            const query = JSON.stringify(request);
+            if (name === null) {
+                return { size: JSON.parse(wasm.cut(book(), query, maxPositions)), file: null };
+            }
+            const output = await createOutput(env.directory, null, name);
+            const size: CutSize = JSON.parse(wasm.cut(book(), query, maxPositions, output));
+            return { size, file: await output.finish() };
+        },
+        estimate: () => JSON.parse(wasm.estimate_export(book(), DRAW)),
+        async export({ steps, path }, emit) {
+            const started = performance.now();
+            book().set_added(JSON.stringify(steps));
+            book().set_values("");
+            const cost: Output<"estimate"> = JSON.parse(wasm.estimate_export(book(), DRAW));
+            if (cost.bytes > (await env.freeBytes())) {
+                throw { code: "tooLittleStorage" } satisfies BookFailure;
+            }
+            wasm.reserve(cost.memoryBytes);
+            const report = createThrottle(emit.progress);
+            const output = await createOutput(env.directory, path, path);
+            try {
+                const summary = JSON.parse(
+                    wasm.export_book(book(), cost.method, DRAW, output, (phase, done, total) =>
+                        report({ phase, done, total }),
+                    ),
+                );
+                const written = await output.finish();
+                return {
+                    ...summary,
+                    file: written,
+                    seconds: (performance.now() - started) / 1000,
+                };
+            } finally {
+                await output.close();
+            }
+        },
+
+        async *copy({ from, path, name }, emit) {
+            const output = await createOutput(env.directory, path, name);
+            const report = createThrottle(emit.progress);
+            try {
+                for await (const { bytes, done, total } of typeof from === "string"
+                    ? download(from)
+                    : slices(from)) {
+                    output.write(bytes);
+                    report({ done, total });
+                    yield;
+                }
+                return await output.finish();
+            } finally {
+                await output.close();
+            }
+        },
+        sort({ file: unsorted }) {
+            const bytes = new Uint8Array(env.read(unsorted, 0, unsorted.size));
+            return new File([new Uint8Array(wasm.sort_db(bytes))], unsorted.name);
+        },
+        writeAdded: ({ steps }) => new Uint8Array(wasm.write_added(JSON.stringify(steps))),
+        readAdded: ({ bytes }) => JSON.parse(wasm.read_added(bytes)),
+    };
+
+    function createTask<K extends Kind>(id: number, kind: K, input: Input<K>): Task {
+        const emit: Emit<K> = {
+            item: (item) => post({ id, type: "item", item }),
+            progress: (progress) => post({ id, type: "progress", progress }),
+        };
+        return { id, kind, rank: RANKS[kind], start: () => handlers[kind](input, emit) };
+    }
+    const taskOf = ({ id, kind, input }: Request) => createTask(id, kind, input as Input<Kind>);
+
+    function remove(task: Task) {
+        const at = tasks.indexOf(task);
+        if (at >= 0) tasks.splice(at, 1);
+        return at >= 0;
+    }
+
+    async function advance(task: Task) {
+        try {
+            await env.ready;
+            if (!task.steps) {
+                const started = task.start();
+                if (!isSteps(started)) {
+                    const output = await started;
+                    if (remove(task)) post({ id: task.id, type: "done", output });
+                    return;
+                }
+                task.steps = started;
+            }
+            const { done, value } = await task.steps.next();
+            if (done && remove(task)) post({ id: task.id, type: "done", output: value });
+        } catch (error) {
+            const failure = toBookFailure(error);
+            // Wasm が落ちた後は、取り消された要求でも Worker を作り直してもらう。
+            if (remove(task) || failure.code === "crashed") {
+                post({ id: task.id, type: "error", failure });
+            }
+        }
+    }
+
+    async function run() {
+        running = true;
+        for (;;) {
+            await env.pause();
+            const next = tasks.reduce<Task | undefined>(
+                (best, task) => (best && best.rank >= task.rank ? best : task),
+                undefined,
+            );
+            if (!next) break;
+            await advance(next);
+        }
+        running = false;
+    }
+
+    function receive(message: Message) {
+        if (message.kind === "cancel") {
+            const task = tasks.find(({ id }) => id === message.id);
+            if (!task) return;
+            remove(task);
+            void task.steps?.return(undefined);
+            return;
+        }
+        tasks.push(taskOf(message));
+        if (!running) void run();
+    }
+
+    return { receive };
+}

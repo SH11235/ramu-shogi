@@ -1,0 +1,107 @@
+import { t } from "@shogi/i18n";
+import { BookEvalGraph } from "@shogi/ui/components/book/BookEvalGraph";
+import { BookNavigation } from "@shogi/ui/components/book/BookNavigation";
+import type { ReactNode } from "react";
+import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
+import { onKifu } from "../view";
+import { BookBoard } from "./BookBoard";
+import { type BoardMarks, type BoardOverride, useBookViewer } from "./context";
+import { bookPlies, lastBookPly, moveNameAt, valueAt } from "./values";
+
+/** 盤の塊の幅がこれより狭いと、手送りを 2 段にする。 */
+const ONE_ROW_WIDTH = 500;
+
+interface BoardColumnProps {
+    analysis: AnalysisSwitch;
+    marks: BoardMarks | null;
+    override: BoardOverride | null;
+    preview: string | null;
+    /** 評価値の線の右下に重ねる知らせ。 */
+    notices: ReactNode;
+}
+
+/** 盤の塊・手送り・評価値の線。欄を切り替えても作り直さない。 */
+export function BoardColumn({ analysis, marks, override, preview, notices }: BoardColumnProps) {
+    const { layout, view, line, current, loading, settled, actions } = useBookViewer();
+    const { kind, cell, boardWidth, graphHeight } = layout;
+    const phone = kind === "phone";
+    const first = line[0].ply;
+    const index = current.ply - first;
+    // スマホの画像の確認は、手送りと評価値の線の所も使う。
+    const boardOnly = phone && view.panel === "image";
+    const values = line.map((_, i) => valueAt(line, i));
+    const move = moveNameAt(line, index);
+    const ply = t("bookPage.viewer.ply", { n: current.ply });
+    const start =
+        view.from === "similar" ? t("bookPage.similar.title") : t("bookPage.viewer.start");
+    const inBook = onKifu(view) ? bookPlies(line) : undefined;
+    const bookUntil = inBook && lastBookPly(line);
+    return (
+        <div className="relative shrink-0" style={{ width: boardWidth }}>
+            <p role="status" className="sr-only">
+                {`${ply} ${move || start}`}
+            </p>
+            <BookBoard
+                cell={cell}
+                flipped={view.flipped}
+                position={current.position}
+                sfen={current.sfen}
+                lastMove={current.move}
+                moves={loading ? [] : current.moves}
+                marks={marks}
+                preview={preview}
+                override={override}
+                onMove={actions.choose}
+            />
+            <div
+                hidden={boardOnly}
+                inert={override !== null}
+                className={override ? "opacity-30" : undefined}
+            >
+                <div className={phone ? undefined : "pt-1.5 pb-2"}>
+                    <BookNavigation
+                        ply={current.ply}
+                        startPly={first}
+                        total={line[line.length - 1].ply}
+                        move={move || start}
+                        value={values[index]}
+                        known={current.known !== false}
+                        analyzing={analysis.reading}
+                        compact={phone || boardWidth < ONE_ROW_WIDTH}
+                        onPlySelect={actions.goTo}
+                        onFlip={actions.flip}
+                        onAnalysis={analysis.toggle}
+                        labels={{
+                            first: t("bookPage.viewer.first"),
+                            prev: t("bookPage.viewer.prev"),
+                            next: t("bookPage.viewer.next"),
+                            last: t("bookPage.viewer.last"),
+                            ply: (n) => t("bookPage.viewer.ply", { n }),
+                            outside: t("bookPage.viewer.outside"),
+                            noValue: t("bookPage.moves.noValue"),
+                            analyze: t("bookPage.viewer.analyze"),
+                            analyzeShort: t("bookPage.viewer.analyzeShort"),
+                            stop: t("bookPage.viewer.stop"),
+                        }}
+                    />
+                </div>
+                <BookEvalGraph
+                    values={values}
+                    currentPly={current.ply}
+                    startPly={first}
+                    bookPlies={inBook}
+                    bookLabel={
+                        bookUntil && !phone
+                            ? t("bookPage.viewer.bookUntil", { n: bookUntil })
+                            : undefined
+                    }
+                    height={graphHeight}
+                    compact={phone}
+                    emptyLabel={settled ? t("bookPage.viewer.noGraph") : ""}
+                    onPlySelect={actions.goTo}
+                />
+            </div>
+            {notices}
+        </div>
+    );
+}

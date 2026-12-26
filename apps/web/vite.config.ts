@@ -8,7 +8,11 @@ import { visualizer } from "rollup-plugin-visualizer";
 import { defineConfig, loadEnv } from "vite";
 import { workspaceAliases } from "../../tooling/workspace-aliases.ts";
 import { routePreloadPlugin } from "./route-preload.ts";
-import { MATCH_SHARED_MODULES, SHOGI_BOARD_MODULES } from "./shogi-board-chunk.ts";
+import {
+    MATCH_SHARED_MODULES,
+    SHOGI_BOARD_MODULES,
+    STUDY_SHARED_MODULES,
+} from "./shogi-board-chunk.ts";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -72,6 +76,7 @@ const UI_PRIMITIVES = [
 ];
 
 const BOARD_AND_MATCH_CHUNKS = new Set(["shogi-board", "match-shared", "shogi-match"]);
+const STUDY_CHUNKS = new Set(["study-shared", "study-workspace"]);
 
 function chunkName(id: string): string | undefined {
     const normalizedId = id.split(path.sep).join("/");
@@ -152,6 +157,19 @@ function chunkName(id: string): string | undefined {
         return "shogi-match";
     }
 
+    // ファイルに保存する小さな処理。使う画面それぞれに含める。
+    if (normalizedId.endsWith("/packages/ui/src/components/study-workspace/studyFile.ts")) {
+        return undefined;
+    }
+
+    if (
+        STUDY_SHARED_MODULES.some((file) =>
+            normalizedId.endsWith(`/packages/ui/src/components/${file}`),
+        )
+    ) {
+        return "study-shared";
+    }
+
     // 研究ノートの画面（`/studies/$studyId` と一覧の取り込みフォームが使う）。放置すると
     // rollup が共有 chunk（app-shell）に同梱し、全ルートの初期読み込みに載ってしまう。
     if (
@@ -228,7 +246,7 @@ export default defineConfig(({ command, mode }) => {
         },
         optimizeDeps: {
             // wasm-bindgen の生成コードは依存の事前バンドルを経由せずに読み込む。
-            exclude: ["@shogi/engine-wasm"],
+            exclude: ["@shogi/engine-wasm", "@shogi/book-client"],
         },
         preview: {
             headers: {
@@ -259,7 +277,7 @@ export default defineConfig(({ command, mode }) => {
                             {
                                 debugName: "study-workspace",
                                 name: chunkName,
-                                test: (id) => chunkName(id) === "study-workspace",
+                                test: (id) => STUDY_CHUNKS.has(chunkName(id) ?? ""),
                                 entriesAware: true,
                                 // 大きくすると、一覧の画面まで研究ノートの画面一式（~350KB）を読み込む。
                                 entriesAwareMergeThreshold: 20 * 1024,

@@ -9,7 +9,7 @@ import { chooseLocale } from "../platform/locale";
 /**
  * ヘッダーに常に出す言語の切り替え。読めない言語で表示されていても見つけられるよう、地球の印と
  * 今の言語の名前 (その言語自身の書き方) を出し、読み上げの名前には英語の "Language" も添える。
- * スマホの幅では印だけにする。
+ * 主な行き先と並べるとパンくずが読めなくなる幅 (lg 未満) では印だけにする。
  */
 export function LanguageMenu(): ReactElement {
     const current = getLocale();
@@ -24,7 +24,7 @@ export function LanguageMenu(): ReactElement {
                 className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-sm md:px-2 text-wafuu-sumi-light transition-colors hover:bg-muted/50 hover:text-wafuu-sumi focus-visible:outline-none focus-visible:focus-ring"
             >
                 <GlobeIcon />
-                <span lang={current} className="hidden whitespace-nowrap md:inline">
+                <span lang={current} className="hidden whitespace-nowrap lg:inline">
                     {LOCALE_NAMES[current]}
                 </span>
             </PopoverTrigger>

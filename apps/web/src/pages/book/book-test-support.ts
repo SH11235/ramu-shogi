@@ -1,0 +1,146 @@
+import { applyMoveWithState, parseStudySfen, positionToBookKey } from "@shogi/app-core";
+import type {
+    AheadMove,
+    AheadRequest,
+    BookLine,
+    BookMove,
+    BookPosition,
+    BookState,
+    OpenBook,
+} from "@shogi/book-client";
+import { walkLine } from "./positions";
+
+export const HIRATE = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b -";
+
+const EMPTY_STATE: BookState = {
+    positions: 4,
+    indexing: null,
+    propagated: true,
+    writable: true,
+    additions: {
+        groups: [],
+        moves: 0,
+        values: "same",
+        changedPositions: null,
+        saved: true,
+        savedToFileAt: null,
+    },
+    failure: null,
+};
+
+function parseMoves(text: string, turn: "sente" | "gote"): BookMove[] {
+    const moves = text.split(" ").map((entry) => {
+        const [usi, value] = entry.split(":");
+        return { usi, value: Number(value) };
+    });
+    const best = moves[0].value;
+    return moves.map(({ usi, value }) => ({
+        usi,
+        value,
+        loss: turn === "sente" ? best - value : value - best,
+        depth: 1,
+        origin: "book",
+    }));
+}
+
+/**
+ * 平手からの手順ごとに候補手を書いた、小さい定跡。
+ * `{ "": "2g2f:44 7g7f:40", "2g2f": "8c8d:38" }`
+ */
+export function createTestBook(tree: Record<string, string>) {
+    const positions = new Map<string, BookPosition>();
+    for (const [path, moves] of Object.entries(tree)) {
+        const line = { start: HIRATE, startPly: 0, moves: path ? path.split(" ") : [] };
+        const { sfen, position } = walkLine(line)[line.moves.length];
+        positions.set(sfen, {
+            sfen,
+            turn: position.turn,
+            known: true,
+            moves: parseMoves(moves, position.turn),
+        });
+    }
+    const lookUp = (sfen: string): BookPosition =>
+        positions.get(sfen) ?? {
+            sfen,
+            turn: parseStudySfen(sfen).turn,
+            known: false,
+            moves: [],
+        };
+    const follow = (sfen: string, usi: string) =>
+        positionToBookKey(applyMoveWithState(parseStudySfen(sfen), usi).next);
+
+    let state = EMPTY_STATE;
+    const listeners = new Set<() => void>();
+    const requests: string[] = [];
+    const remembered: { line: BookLine; ply: number }[] = [];
+    const later = async <T>(signal: AbortSignal | undefined, result: () => T): Promise<T> => {
+        await Promise.resolve();
+        signal?.throwIfAborted();
+        return result();
+    };
+
+    const book: Partial<OpenBook> = {
+        id: "sample",
+        name: "sample.ybb.gz",
+        format: "ybb",
+        bytes: 1,
+        reopenable: true,
+        getState: () => state,
+        subscribe(listener) {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
+        opening: async () => ({ start: HIRATE, startPly: 0, moves: [] }),
+        position(sfen, signal) {
+            requests.push("position");
+            return later(signal, () => lookUp(sfen));
+        },
+        line(line, { extend = 0, signal } = {}) {
+            requests.push(`line ${line.moves.join(" ")}`);
+            return later(signal, () => {
+                const moves = [...line.moves];
+                const points = walkLine(line);
+                let next = lookUp(points[points.length - 1].sfen);
+                while (next.moves.length > 0 && moves.length < line.moves.length + extend) {
+                    moves.push(next.moves[0].usi);
+                    next = lookUp(follow(next.sfen, next.moves[0].usi));
+                }
+                return {
+                    positions: walkLine({ ...line, moves }).map(({ ply, move, sfen }) => ({
+                        ...lookUp(sfen),
+                        ply,
+                        move,
+                    })),
+                    brokenAt: null,
+                    end: next.moves.length > 0 ? ("limit" as const) : ("stop" as const),
+                };
+            });
+        },
+        ahead({ sfen, moves }: AheadRequest, onMove: (move: AheadMove) => void, signal) {
+            requests.push(`ahead ${moves.join(" ")}`);
+            return later(signal, () => {
+                for (const usi of moves) {
+                    const replies: string[] = [];
+                    let next = lookUp(follow(sfen, usi));
+                    while (next.moves.length > 0) {
+                        replies.push(next.moves[0].usi);
+                        next = lookUp(follow(next.sfen, next.moves[0].usi));
+                    }
+                    const count = replies.length;
+                    onMove({ usi, count, replies: replies.slice(0, 3), end: "stop" });
+                }
+            });
+        },
+        remember: (line, ply) => void remembered.push({ line, ply }),
+        close: () => undefined,
+    };
+    return {
+        book: book as OpenBook,
+        requests,
+        remembered,
+        setState(next: Partial<BookState>) {
+            state = { ...state, ...next };
+            for (const listener of listeners) listener();
+        },
+    };
+}

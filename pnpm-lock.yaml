@@ -489,6 +489,12 @@ importers:
       '@shogi/app-core':
         specifier: workspace:*
         version: link:../../packages/app-core
+      '@shogi/board-reader':
+        specifier: workspace:*
+        version: link:../../packages/board-reader
+      '@shogi/book-client':
+        specifier: workspace:*
+        version: link:../../packages/book-client
       '@shogi/design-system':
         specifier: workspace:*
         version: link:../../packages/design-system
@@ -599,6 +605,31 @@ importers:
 
   packages/app-core:
     devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/board-reader:
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/book-client:
+    dependencies:
+      idb:
+        specifier: 'catalog:'
+        version: 8.0.4
+    devDependencies:
+      fake-indexeddb:
+        specifier: 'catalog:'
+        version: 6.2.8
       typescript:
         specifier: 'catalog:'
         version: 7.0.2

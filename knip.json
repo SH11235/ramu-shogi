@@ -16,6 +16,13 @@
             ],
             "ignoreBinaries": ["wasm-bindgen"]
         },
+        "packages/board-reader": {
+            "includeEntryExports": false
+        },
+        "packages/book-client": {
+            "includeEntryExports": false,
+            "ignoreBinaries": ["wasm-bindgen"]
+        },
         "packages/match-protocol": {
             "includeEntryExports": false
         }

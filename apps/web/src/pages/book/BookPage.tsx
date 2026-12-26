@@ -1,0 +1,228 @@
+import {
+    type BookErrorCode,
+    type BookProgress,
+    type BookSource,
+    isBookError,
+    type OpenBook,
+} from "@shogi/book-client";
+import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { bookClient } from "./client";
+import { receivedView, receiveRecord } from "./give/receive";
+import type { GivenRecord } from "./give/record";
+import { type AfterOpen, afterOpen } from "./open/afterOpen";
+import { OpenScreen } from "./open/OpenScreen";
+import {
+    isSampleOpening,
+    SAMPLE_FILE_BYTES,
+    SAMPLE_ID,
+    type SampleOpening,
+    sampleLine,
+    sampleUrl,
+    searchFor,
+} from "./sample";
+import { unsavedView } from "./unsaved";
+import { type BookView, goTo, lastView, panelAfterReload, restoreView, startView } from "./view";
+import { BookViewer } from "./viewer/BookViewer";
+
+export interface OpenOptions {
+    /** 見本の戦型。その局面から始める。 */
+    opening?: SampleOpening;
+    /** 最後に見ていた手順でなく、最初の局面から始める。 */
+    fromStart?: boolean;
+    /** この手順と局面から始める。 */
+    view?: BookView;
+    /** 開いた定跡で、渡された棋譜か画像を開く。 */
+    given?: GivenRecord | File;
+}
+
+export interface Opening extends Pick<OpenOptions, "opening" | "given"> {
+    source: BookSource;
+    progress: BookProgress | null;
+}
+
+export interface OpenFailure extends Pick<OpenOptions, "opening" | "given"> {
+    source: BookSource;
+    code: BookErrorCode;
+}
+
+interface Opened {
+    book: OpenBook;
+    view: BookView;
+    after: AfterOpen;
+    serial: number;
+}
+
+const routeApi = getRouteApi("/book");
+
+/** 定跡ビューワー。開く前の画面と、開いた定跡の画面を切り替える。 */
+export default function BookPage() {
+    const client = bookClient();
+    const search = routeApi.useSearch();
+    const navigate = useNavigate();
+    const { history } = useRouter();
+    const [opened, setOpened] = useState<Opened | null>(null);
+    const [opening, setOpening] = useState<Opening | null>(null);
+    const [failure, setFailure] = useState<OpenFailure | null>(null);
+    /** URL の印の定跡が、この端末に無い。 */
+    const [missing, setMissing] = useState(false);
+    const running = useRef<AbortController>(undefined);
+    const shown = useRef<Opened>(undefined);
+
+    async function openAt(
+        source: BookSource,
+        { opening: name, fromStart, view: kept, given }: OpenOptions,
+        signal: AbortSignal,
+    ): Promise<Opened> {
+        const recent = await client.recent();
+        const onProgress = ({ done, total }: BookProgress) => {
+            if (signal.aborted) return;
+            // サーバーが圧縮して送ると全体の量が届かず、受け取った量は展開した後の大きさになる。
+            const whole = total || (source.kind === "sample" ? SAMPLE_FILE_BYTES : 0);
+            const progress = { done: whole ? Math.min(done, whole) : done, total: whole };
+            setOpening({ source, opening: name, given, progress });
+        };
+        const book = await client.open(source, { signal, onProgress });
+        try {
+            const last = fromStart ? null : lastView(recent.find(({ id }) => id === book.id)?.last);
+            const view =
+                kept ??
+                (name
+                    ? startView(sampleLine(name), Infinity)
+                    : (last ?? startView(await book.opening())));
+            const image = given instanceof File ? given : null;
+            const record =
+                given && !(given instanceof File) ? await receiveRecord(book, given, signal) : null;
+            signal.throwIfAborted();
+            const serial = (shown.current?.serial ?? 0) + 1;
+            return {
+                book,
+                view: record ? receivedView(view, record) : view,
+                after: afterOpen(
+                    source,
+                    recent,
+                    book,
+                    given ? { image, message: record?.message ?? null } : null,
+                ),
+                serial,
+            };
+        } catch (error) {
+            book.close();
+            throw error;
+        }
+    }
+
+    /** 開いている途中のものを止める。 */
+    function stop() {
+        if (!running.current) return;
+        running.current.abort();
+        running.current = undefined;
+        setOpening(null);
+    }
+
+    /** 別のものを開き始めたら、前のは止める。 */
+    async function open(source: BookSource, options: OpenOptions = {}, replace = false) {
+        stop();
+        const controller = new AbortController();
+        const { signal } = controller;
+        running.current = controller;
+        const what = { source, opening: options.opening, given: options.given };
+        setFailure(null);
+        setMissing(false);
+        setOpening({ ...what, progress: null });
+        try {
+            const next = await openAt(source, options, signal);
+            const previous = shown.current;
+            shown.current = next;
+            setOpened(next);
+            const { book, view } = next;
+            book.remember(view.line, view.ply);
+            void navigate({
+                to: "/book",
+                search: searchFor(view, book.id),
+                state: { book: { id: book.id, view } },
+                // 同じ定跡のファイルを選び直しただけなら、履歴は増やさない。
+                replace: replace || previous?.book.id === book.id,
+                ignoreBlocker: true,
+            });
+            previous?.book.close();
+        } catch (error) {
+            if (signal.aborted) return;
+            setFailure({ ...what, code: isBookError(error) ? error.code : "crashed" });
+        }
+        if (running.current === controller) stop();
+    }
+
+    /** 履歴に残っている、`id` の定跡で見ていた手順。 */
+    function savedView(id: string) {
+        const { state } = history.location;
+        return state.book?.id === id ? (unsavedView(state) ?? restoreView(state.book.view)) : null;
+    }
+
+    /** 読み込み直したとき、URL を直接開いたとき、別の定跡を見ていた所へ戻ったとき。 */
+    const reopen = useEffectEvent(async (isStale: () => boolean) => {
+        // 開いている途中に戻る・進むで移ったら、後から勝手に替わらないように止める。
+        stop();
+        const id = search.book;
+        if (!id || id === shown.current?.book.id) return;
+        const known = (await client.recent()).find((book) => book.id === id);
+        if (isStale()) return;
+        if (id !== SAMPLE_ID && known?.access !== "ready") {
+            if (known) setFailure({ source: { kind: "recent", id }, code: "permission" });
+            else setMissing(true);
+            return;
+        }
+        const saved = savedView(id);
+        const linked = isSampleOpening(search.opening)
+            ? startView(sampleLine(search.opening), Infinity)
+            : lastView(known?.last);
+        const from = saved ?? linked;
+        const view = from && {
+            ...goTo(from, (saved ? null : search.ply) ?? from.ply, from.line.moves).view,
+            panel: panelAfterReload(saved?.panel ?? search.view),
+        };
+        const source: BookSource =
+            id === SAMPLE_ID ? { kind: "sample", url: sampleUrl() } : { kind: "recent", id };
+        await open(source, view ? { view } : {}, true);
+    });
+    useEffect(() => {
+        let stale = false;
+        void reopen(() => stale);
+        return () => {
+            stale = true;
+        };
+    }, [search.book]);
+    useEffect(
+        () => () => {
+            running.current?.abort();
+            shown.current?.book.close();
+            shown.current = undefined;
+        },
+        [],
+    );
+
+    if (opened && search.book === opened.book.id) {
+        return (
+            <BookViewer
+                key={opened.serial}
+                client={client}
+                book={opened.book}
+                after={opened.after}
+                // 開く前の画面から進むで戻ってきたときは、離れたときの手順から続ける。
+                initial={savedView(opened.book.id) ?? opened.view}
+                openFailure={failure}
+                onOpen={open}
+                onClose={() => void navigate({ to: "/book", search: {}, ignoreBlocker: true })}
+            />
+        );
+    }
+    return (
+        <OpenScreen
+            client={client}
+            opening={opening}
+            failure={failure}
+            missing={missing}
+            onOpen={(source, options) => void open(source, options)}
+        />
+    );
+}

@@ -187,6 +187,19 @@ export function NavStudyIcon({ className }: { className?: string }): ReactElemen
     );
 }
 
+/** 局面から手が分かれていく形。 */
+export function NavBookIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <circle cx="5" cy="12" r="2" />
+            <circle cx="19" cy="5" r="2" />
+            <circle cx="19" cy="12" r="2" />
+            <circle cx="19" cy="19" r="2" />
+            <path d="M7 12h10M6.5 10.7C9 8.5 13 5 17 5M6.5 13.3C9 15.5 13 19 17 19" />
+        </LineIcon>
+    );
+}
+
 export function NavTsumeIcon({ className }: { className?: string }): ReactElement {
     return (
         <LineIcon className={className}>

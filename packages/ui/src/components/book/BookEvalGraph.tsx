@@ -1,0 +1,166 @@
+import { t } from "@shogi/i18n";
+import { type PointerEvent, useState } from "react";
+import { useElementWidth } from "../shogi-match/hooks/useMobileCellSize";
+
+export function bookScale(values: readonly (number | null)[]) {
+    const scores = values.filter((v) => v !== null);
+    if (!scores.length) return null;
+    return (
+        [50, 100, 200, 500, 1000, 3000].find(
+            (scale) => scores.filter((v) => Math.abs(v) <= scale).length * 10 >= scores.length * 9,
+        ) ?? 3000
+    );
+}
+
+export interface BookEvalGraphProps {
+    values: readonly (number | null)[];
+    currentPly: number;
+    startPly?: number;
+    bookPlies?: ReadonlySet<number>;
+    /** 下端の線が何かを、線の無い右端に書く言葉。 */
+    bookLabel?: string;
+    height: number;
+    /** 縦の目盛りの字を出さず、幅を全部使う。 */
+    compact?: boolean;
+    emptyLabel: string;
+    onPlySelect: (ply: number) => void;
+}
+
+export function BookEvalGraph({
+    values,
+    currentPly,
+    startPly = 0,
+    bookPlies,
+    bookLabel,
+    height,
+    compact = false,
+    emptyLabel,
+    onPlySelect,
+}: BookEvalGraphProps) {
+    const [root, setRoot] = useState<HTMLDivElement | null>(null);
+    const width = useElementWidth(root) ?? 320;
+    const scale = bookScale(values);
+    const h = Math.max(40, height);
+    if (scale === null)
+        return (
+            <div
+                className="flex items-center justify-center text-xs text-wafuu-sumi-light"
+                style={{ height: h }}
+            >
+                {emptyLabel}
+            </div>
+        );
+    const last = values.length - 1;
+    const left = compact ? 5 : 44;
+    const right = width - 5;
+    const step = (right - left) / Math.max(1, last);
+    const bottom = h - (bookPlies ? 10 : 6);
+    const x = (ply: number) => left + step * ply;
+    const y = (value: number) =>
+        6 + ((bottom - 6) * (1 - Math.max(-1, Math.min(1, value / scale)))) / 2;
+    const currentIndex = currentPly - startPly;
+    const current = values[currentIndex];
+    const line = values
+        .map((v, i) => (v === null ? "" : `${values[i - 1] == null ? "M" : "L"}${x(i)} ${y(v)}`))
+        .join(" ");
+    function scrub(e: PointerEvent<HTMLInputElement>) {
+        const offset = e.clientX - e.currentTarget.getBoundingClientRect().left;
+        onPlySelect(startPly + Math.max(0, Math.min(last, Math.round((offset - left) / step))));
+    }
+    return (
+        <div
+            ref={setRoot}
+            className="relative w-full text-wafuu-sumi focus-within:focus-ring-inset"
+            style={{ height: h }}
+        >
+            <svg aria-hidden="true" width="100%" height={h} className="block">
+                {!compact && (
+                    <g className="fill-wafuu-sumi-light font-mono text-xs" textAnchor="end">
+                        <text x={left - 6} y={11}>
+                            +{scale}
+                        </text>
+                        <text x={left - 6} y={bottom + 4}>
+                            -{scale}
+                        </text>
+                    </g>
+                )}
+                <path d={`M${left} ${y(0)}H${right}`} className="stroke-border" />
+                <path d={line} stroke="currentColor" fill="none" strokeWidth={1.5} />
+                <path
+                    d={`M${x(currentIndex)} 0V${bottom + 5}`}
+                    className="stroke-wafuu-kin"
+                    strokeWidth={2}
+                />
+                {values.map((value, ply) => {
+                    if (value === null) return null;
+                    const cx = x(ply),
+                        cy = y(value);
+                    if (Math.abs(value) > scale)
+                        return (
+                            <path
+                                key={cx}
+                                transform={`translate(${cx} ${cy}) scale(1 ${value > 0 ? 1 : -1})`}
+                                d="M-4 3L0 -4L4 3Z"
+                                className={
+                                    ply === currentIndex
+                                        ? "fill-wafuu-kin stroke-wafuu-sumi"
+                                        : undefined
+                                }
+                                fill="currentColor"
+                            />
+                        );
+                    return values[ply - 1] == null && values[ply + 1] == null ? (
+                        <circle key={cx} cx={cx} cy={cy} r={2} fill="currentColor" />
+                    ) : null;
+                })}
+                {current != null && Math.abs(current) <= scale && (
+                    <circle
+                        cx={x(currentIndex)}
+                        cy={y(current)}
+                        r={4}
+                        stroke="currentColor"
+                        className="fill-wafuu-kin"
+                    />
+                )}
+                {bookLabel && (
+                    <text
+                        x={right}
+                        y={h}
+                        textAnchor="end"
+                        className="fill-wafuu-sumi-light text-xs"
+                    >
+                        {bookLabel}
+                    </text>
+                )}
+                {bookPlies && (
+                    <path
+                        fill="currentColor"
+                        d={Array.from(bookPlies, (p) => p - startPly)
+                            .filter((p) => p > 0 && p <= last)
+                            .map((p) => `M${x(p - 1)} ${h - 4}H${x(p)}v4H${x(p - 1)}Z`)
+                            .join(" ")}
+                    />
+                )}
+            </svg>
+            <input
+                type="range"
+                min={startPly}
+                max={startPly + last}
+                value={currentPly}
+                aria-label={t("match.evalGraph.graphLabel")}
+                className="absolute inset-0 h-full w-full cursor-crosshair touch-none opacity-0"
+                onChange={(e) => onPlySelect(e.currentTarget.valueAsNumber)}
+                onPointerDown={(e) => {
+                    if (e.button !== 0 || !e.isPrimary) return;
+                    e.preventDefault();
+                    e.currentTarget.focus({ preventScroll: true });
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    scrub(e);
+                }}
+                onPointerMove={(e) => {
+                    if (e.currentTarget.hasPointerCapture(e.pointerId)) scrub(e);
+                }}
+            />
+        </div>
+    );
+}

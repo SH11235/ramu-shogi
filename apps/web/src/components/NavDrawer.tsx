@@ -7,6 +7,7 @@ import {
     GlobeIcon,
     ModelFolderIcon,
     NavAccountIcon,
+    NavBookIcon,
     NavOnlineIcon,
     NavPlayIcon,
     NavRecordsIcon,
@@ -32,6 +33,7 @@ type NavTo =
     | "/play"
     | "/online"
     | "/studies"
+    | "/book"
     | "/games"
     | "/rshogi-viewer"
     | "/tsume"
@@ -90,6 +92,12 @@ function buildNavSections(pathname: string): NavSection[] {
                     icon: NavStudyIcon,
                     label: t("seo.feature.studies.label"),
                     active: pathname.startsWith("/studies"),
+                },
+                {
+                    to: "/book",
+                    icon: NavBookIcon,
+                    label: t("seo.feature.book.label"),
+                    active: pathname === "/book",
                 },
                 {
                     to: "/games",

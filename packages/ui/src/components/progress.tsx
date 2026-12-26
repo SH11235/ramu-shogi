@@ -40,13 +40,3 @@ export const Progress = forwardRef<ComponentRef<typeof ProgressPrimitive.Root>, 
         );
     },
 );
-
-/**
- * CSS for indeterminate animation (add to global styles or use a style tag):
- *
- * @keyframes progress-indeterminate {
- *   0% { transform: translateX(-100%); }
- *   50% { transform: translateX(150%); }
- *   100% { transform: translateX(-100%); }
- * }
- */
