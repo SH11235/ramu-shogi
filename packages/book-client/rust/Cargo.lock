@@ -180,7 +180,7 @@ dependencies = [
 [[package]]
 name = "rshogi-book-file"
 version = "0.1.0"
-source = "git+https://github.com/SH11235/rshogi.git?rev=9ce0b912fad376f03ca8ee8b2a01f4b474a252e0#9ce0b912fad376f03ca8ee8b2a01f4b474a252e0"
+source = "git+https://github.com/SH11235/rshogi.git?rev=41aad1f5c758e04c5c25980057a538aa646c1f12#41aad1f5c758e04c5c25980057a538aa646c1f12"
 dependencies = [
  "rshogi-core",
 ]
@@ -188,7 +188,7 @@ dependencies = [
 [[package]]
 name = "rshogi-core"
 version = "0.11.0"
-source = "git+https://github.com/SH11235/rshogi.git?rev=9ce0b912fad376f03ca8ee8b2a01f4b474a252e0#9ce0b912fad376f03ca8ee8b2a01f4b474a252e0"
+source = "git+https://github.com/SH11235/rshogi.git?rev=41aad1f5c758e04c5c25980057a538aa646c1f12#41aad1f5c758e04c5c25980057a538aa646c1f12"
 dependencies = [
  "getrandom",
  "libc",
