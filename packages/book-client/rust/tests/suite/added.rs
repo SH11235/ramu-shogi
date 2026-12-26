@@ -169,6 +169,22 @@ fn unplayable_steps_are_refused_and_keep_what_was_there() {
 }
 
 #[test]
+fn values_that_do_not_fit_the_format_are_refused() {
+    let edge = i64::from(i16::MAX);
+    let set = |format, value| {
+        let mut reader = small(format);
+        reader.set_added(&[step("", "1g1f", Some(value))])
+    };
+    for value in [-edge, edge] {
+        assert_eq!(set(YBB, value), Ok(()));
+        // 丸めると、`.db` で違う値だった手が同じ値になる。
+        let over = value + value.signum();
+        assert_eq!(set(YBB, over), Err(Code::OutOfRange.into()));
+        assert_eq!(set(DB, over), Ok(()));
+    }
+}
+
+#[test]
 fn added_moves_survive_a_file() {
     let steps = [
         step("", "2g2f", Some(12)),

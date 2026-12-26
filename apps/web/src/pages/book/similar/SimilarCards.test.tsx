@@ -3,7 +3,14 @@ import { describe, expect, it } from "vitest";
 import { SimilarCards } from "./SimilarCards";
 import type { SimilarSearch } from "./useSimilar";
 
-const searching: SimilarSearch = { found: [], status: "searching", retry: () => undefined };
+const searching: SimilarSearch = {
+    found: [],
+    status: "searching",
+    slow: false,
+    percent: null,
+    stop: () => undefined,
+    retry: () => undefined,
+};
 
 describe("探している間", () => {
     it.each([

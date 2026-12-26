@@ -1,4 +1,5 @@
 import type { BookClient, ExportJob, ExportResult, OpenBook } from "@shogi/book-client";
+import { t } from "@shogi/i18n";
 import { beforeEach, expect, it, vi } from "vitest";
 import { confirmDialog } from "../../../components/AppDialogs";
 import { createTestBook } from "../book-test-support";
@@ -6,6 +7,7 @@ import { exportStoreOf } from "./exportStore";
 import { abandonExport, confirmLeave } from "./leave";
 
 vi.mock("../../../components/AppDialogs", () => ({ confirmDialog: vi.fn() }));
+vi.mock("@shogi/ui/components/study-workspace/studyFile", () => ({ downloadBlobFile: vi.fn() }));
 beforeEach(() => void vi.mocked(confirmDialog).mockReset());
 
 function setup() {
@@ -113,5 +115,20 @@ it("できた定跡をどこかに置いたら、もう尋ねない", async () =
     vi.mocked(confirmDialog).mockResolvedValue(false);
     expect(await confirmLeave(book)).toBe(false);
     await store.keep();
+    expect(await confirmLeave(book)).toBe(true);
+});
+
+it("ダウンロードで渡しただけなら尋ね、保存できたと確かめたら尋ねない", async () => {
+    const { book, store, finish } = setup();
+    const started = store.start();
+    finish();
+    await started;
+    await store.save();
+    vi.mocked(confirmDialog).mockResolvedValue(false);
+    expect(await confirmLeave(book)).toBe(false);
+    expect(confirmDialog).toHaveBeenCalledWith(
+        expect.objectContaining({ title: t("bookPage.export.leave.unsure") }),
+    );
+    store.confirmSaved();
     expect(await confirmLeave(book)).toBe(true);
 });

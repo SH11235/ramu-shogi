@@ -9,12 +9,20 @@ export function useSaveAdded() {
     return async () => {
         const saved = await saveAdded(book);
         if (!saved) return;
-        const { name, result } = saved;
-        actions.notify({
-            message:
-                result === "saved"
-                    ? t("bookPage.export.savedAs", { name })
-                    : saveFailureText(result),
-        });
+        const { name, result, confirm } = saved;
+        if (result === "saved") {
+            actions.notify({ message: t("bookPage.export.savedAs", { name }) });
+        } else if (result === "downloaded") {
+            actions.notify({
+                message: t("bookPage.export.downloadStarted"),
+                action: {
+                    label: t("bookPage.export.confirmSaved"),
+                    onSelect: () => void confirm?.(),
+                },
+                persistent: true,
+            });
+        } else {
+            actions.notify({ message: saveFailureText(result) });
+        }
     };
 }

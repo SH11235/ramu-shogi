@@ -34,9 +34,16 @@ function createClient(...books: RecentBook[]) {
     const close = vi.fn();
     const client = {
         recent: async () => rows,
-        forget: vi.fn(async (id: string) => {
+        forget: vi.fn(async (id: string, seen: Pick<RecentBook, "addedMoves" | "stored">) => {
+            const now = rows.find((row) => row.id === id) ?? null;
+            if (now && now.addedMoves > seen.addedMoves) return now;
             rows = rows.filter((row) => row.id !== id);
+            return null;
         }),
+        /** 別のタブで手を足した。 */
+        addElsewhere(addedMoves: number) {
+            rows = rows.map((row) => ({ ...row, addedMoves }));
+        },
         removeStored: vi.fn(async () => {
             rows = rows.map((row) => ({ ...row, stored: false }));
         }),
@@ -155,6 +162,12 @@ describe("前に開いた定跡", () => {
         vi.unstubAllGlobals();
     });
 
+    it("ファイルに保存するのをダウンロードで渡したら、保存したとは言わない", async () => {
+        await show(createClient({ ...mine, stored: true }));
+        await menu("ファイルに保存");
+        await screen.findByText("ダウンロードを始めた");
+    });
+
     it("取り直せる見本は、確かめずにブラウザから消す", async () => {
         const client = createClient({ ...mine, id: "sample", stored: true });
         await show(client);
@@ -183,6 +196,27 @@ describe("前に開いた定跡", () => {
         );
         await waitFor(() => expect(screen.queryByText("my-book.ybb")).toBeNull());
         expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+    });
+});
+
+describe("一覧を出した後に、別のタブで手を足した定跡", () => {
+    it("一覧から消そうとすると、消さずに、いまの足した手の数で確かめる", async () => {
+        const client = createClient(mine);
+        await show(client);
+        client.addElsewhere(3);
+        await menu("一覧から消す");
+        const dialog = await screen.findByRole("alertdialog", { name: "my-book.ybb" });
+        expect(dialog.textContent).toContain("足した手 3 も消える。取り戻せない");
+
+        client.addElsewhere(4);
+        fireEvent.click(within(dialog).getByRole("button", { name: "一覧から消す" }));
+        await waitFor(() =>
+            expect(screen.getByRole("alertdialog").textContent).toContain("足した手 4 も消える"),
+        );
+        fireEvent.click(
+            within(screen.getByRole("alertdialog")).getByRole("button", { name: "一覧から消す" }),
+        );
+        await waitFor(() => expect(screen.queryByText("my-book.ybb")).toBeNull());
     });
 });
 
@@ -345,6 +379,15 @@ describe("開く失敗", () => {
         fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
         expect(onOpen).toHaveBeenCalledWith(source, { opening: "gangi" });
     });
+
+    it.each([{ kind: "sample", url: "/s" } as const, file, { kind: "recent", id: "a1" } as const])(
+        "版が替わっていれば、$kind のどれでも読み込み直す操作を出す",
+        async (source) => {
+            await show(createClient(mine), { failure: { source, code: "outdated" } });
+            const alert = screen.getByRole("alert");
+            expect(alert.textContent).toBe("新しい版が出た読み込み直す");
+        },
+    );
 
     it("URL の定跡がこのブラウザに無ければ、そう書く", async () => {
         await show(createClient(), { trouble: "missing" });

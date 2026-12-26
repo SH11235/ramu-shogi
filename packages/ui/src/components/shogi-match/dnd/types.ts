@@ -77,7 +77,7 @@ export interface DropResult {
  * DnD 設定
  */
 export interface DndConfig {
-    /** ロングプレス開始までの時間(ms) */
+    /** ロングプレス開始までの時間(ms)。0 なら、指でも押したまま動かした時点で始める */
     longPressMs: number;
     /** スロップ（移動量しきい値）(px) */
     slopPx: number;

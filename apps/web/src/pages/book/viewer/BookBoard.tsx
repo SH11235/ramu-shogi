@@ -14,6 +14,7 @@ import { computeMoveShadow } from "@shogi/ui/components/shogi-match/utils/moveSh
 import { boardToGrid } from "@shogi/ui/components/shogi-match/utils/positionUtils";
 import { determinePromotion } from "@shogi/ui/components/shogi-match/utils/promotionLogic";
 import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from "react";
+import { rem } from "../layout";
 import type { BoardMarks, BoardOverride } from "./context";
 import { hasOpenDialog } from "./keys";
 
@@ -100,13 +101,18 @@ export function BookBoard({
         setPromotion(null);
     }
 
+    const cancelSelection = override
+        ? override.onCancel
+        : selection
+          ? () => select(null)
+          : undefined;
     // マウスや指で駒を選んだときは、盤にフォーカスが無い。
     const cancel = useEffectEvent((event: KeyboardEvent) => {
         if (event.key !== "Escape" || event.defaultPrevented || hasOpenDialog()) return;
         event.preventDefault();
-        select(null);
+        cancelSelection?.();
     });
-    const selecting = selection !== null;
+    const selecting = cancelSelection !== undefined;
     useEffect(() => {
         if (!selecting) return;
         const listener = (event: KeyboardEvent) => cancel(event);
@@ -186,7 +192,7 @@ export function BookBoard({
                 "relative flex items-end justify-center gap-0.5 md:gap-1.5",
                 override?.onSquare && "[&_button]:cursor-pointer",
             )}
-            style={{ height: 9 * cell + 20, "--shogi-cell-size": `${cell}px` } as CSSProperties}
+            style={{ height: rem(9 * cell + 20), "--shogi-cell-size": rem(cell) } as CSSProperties}
             data-book-board=""
             ref={board}
         >
@@ -214,7 +220,9 @@ export function BookBoard({
                             if (selection?.kind !== "square" || !promotionSquare) return;
                             play(`${selection.square}${promotionSquare}${promote ? "+" : ""}`);
                         }}
-                        onCancelSelection={selection ? () => select(null) : undefined}
+                        onCancelSelection={cancelSelection}
+                        onPiecePointerDown={override?.onPiecePointerDown}
+                        isDraggable={override?.onPiecePointerDown !== undefined}
                         moveShadow={shadow}
                         markedSquares={squares && new Set(squares)}
                         pressableSquares={override?.onSquare ? undefined : pressable}

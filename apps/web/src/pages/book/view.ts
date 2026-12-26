@@ -16,10 +16,7 @@ const LINE_ORIGINS = ["book", "kifu", "similar", "image", "placed", "pasted"] as
 export type LineOrigin = (typeof LINE_ORIGINS)[number];
 
 /** 似た局面を探した元の局面と、出した札。 */
-export interface SimilarOrigin {
-    line: BookLine;
-    from: LineOrigin;
-    ply: number;
+export interface SimilarOrigin extends BookRoute {
     found: SimilarPosition[];
     index: number;
 }
@@ -168,20 +165,21 @@ export function openLine(
     return { ...change, view: { ...change.view, kifu } };
 }
 
-/** 似た局面の札を開く。札から札へ移っても、探した元の局面は変わらない。 */
+/** 似た局面の札を開く。同じときに見つかった札へ移っても、探した元の局面は変わらない。 */
 export function openSimilar(view: BookView, found: SimilarPosition[], index: number): ViewChange {
-    const { line, from, ply } = view.similar ?? view;
+    const searched = view.similar?.found === found ? view.similar : null;
+    const origin = routeOf(searched ?? view);
     const { sfen, turn } = found[index];
-    const startPly = plyForTurn(ply, turn);
+    const startPly = plyForTurn(origin.ply, turn);
     return moveTo(
         { ...view, panel: "moves" },
         {
             line: { start: sfen, startPly, moves: [] },
             from: "similar",
             ply: startPly,
-            similar: { line, from, ply, found, index },
+            similar: { ...origin, found, index },
         },
-        view.similar ? view.before : routeOf(view),
+        searched ? view.before : routeOf(view),
     );
 }
 
@@ -190,9 +188,8 @@ const same = (view: BookView): ViewChange => ({ view, history: "replace" });
 /** 元の手順の、手数 `at` の局面で `usi` を選ぶ。指した手ならその先へ、違う手なら分岐する。 */
 export function chooseInOrigin(view: BookView, usi: string, at: number): ViewChange {
     if (!view.similar) return same(view);
-    const { line, from } = view.similar;
-    const origin = { ...view, line, from, ply: at, similar: null };
-    const { view: chosen } = choose(origin, usi, line.moves);
+    const origin = { ...view, ...routeOf(view.similar), ply: at };
+    const { view: chosen } = choose(origin, usi, origin.line.moves);
     return { view: { ...chosen, before: routeOf(view) }, history: "push" };
 }
 
@@ -211,8 +208,8 @@ export function backToKifu(view: BookView): ViewChange {
 /** 似た局面を探した元の手順へ。`ply` を省くと、探した局面。 */
 export function backToOrigin(view: BookView, ply = view.similar?.ply): ViewChange {
     if (!view.similar || ply === undefined) return same(view);
-    const { line, from } = view.similar;
-    return moveTo(view, { line, from, ply: clampPly(line, ply), similar: null });
+    const origin = routeOf(view.similar);
+    return moveTo(view, { ...origin, ply: clampPly(origin.line, ply) });
 }
 
 type Place = Pick<BookRoute, "line" | "ply">;
@@ -314,9 +311,7 @@ const isRoute = (value: unknown): value is BookRoute => {
     const { similar } = route;
     return (
         similar === null ||
-        (isLine(similar?.line) &&
-            isOrigin(similar.from) &&
-            isPlyOf(similar.line, similar.ply) &&
+        (isRoute(similar) &&
             Array.isArray(similar.found) &&
             similar.found[similar.index] !== undefined)
     );

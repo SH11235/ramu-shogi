@@ -27,7 +27,7 @@ export function TitleRow({ entries, badge, menu }: TitleRowProps) {
     // 幅が足りなければ、いま見てきた対局の名前より、定跡の名前と帰り道を残す。
     const names = wide || !cameFrom ? view.kifu?.names : null;
     return (
-        <div className="flex h-[52px] items-center gap-2 whitespace-nowrap">
+        <div className="flex h-13 items-center gap-2 whitespace-nowrap">
             {cameFrom && (
                 <Button
                     variant="ghost"

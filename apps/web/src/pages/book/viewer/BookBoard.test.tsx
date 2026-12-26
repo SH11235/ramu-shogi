@@ -2,6 +2,7 @@ import { createInitialPositionState, positionToBookKey } from "@shogi/app-core";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { BookBoard } from "./BookBoard";
+import type { BoardOverride } from "./context";
 
 const position = createInitialPositionState();
 
@@ -89,4 +90,28 @@ it("マウスで押した後の矢印と Esc は、盤のフォーカスに取�
     press("2g", 0);
     expect(document.activeElement).toBe(square("2g"));
     expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("別の欄が選んだ駒は、盤にフォーカスが無くても Esc で放せる", () => {
+    const onCancel = vi.fn();
+    const board = (override: BoardOverride) => (
+        <BookBoard
+            cell={40}
+            flipped={false}
+            position={position}
+            sfen={positionToBookKey(position)}
+            lastMove={null}
+            moves={[]}
+            marks={null}
+            preview={null}
+            override={override}
+            onMove={vi.fn()}
+        />
+    );
+    const { rerender } = render(board({ position, onCancel }));
+    // 放した Esc で、欄まで閉じない。
+    expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(false);
+    expect(onCancel).toHaveBeenCalledOnce();
+    rerender(board({ position }));
+    expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(true);
 });

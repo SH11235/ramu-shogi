@@ -1,7 +1,7 @@
 import type { BookLine, SimilarPosition } from "@shogi/book-client";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTestBook, HIRATE } from "../book-test-support";
 import { bookLayout } from "../layout";
 import { useBookLine } from "../useBookLine";
@@ -11,16 +11,19 @@ import { SimilarAskProvider, useSimilarAsk } from "./ask";
 import { SimilarBar } from "./SimilarBar";
 import { SimilarPanel, useShowsSimilar } from "./SimilarPanel";
 
-const { useCloseOnBack } = vi.hoisted(() => ({
-    useCloseOnBack: vi.fn<(open: boolean, close: () => void) => void>(),
-}));
-vi.mock("../viewer/useOverlay", () => ({ useCloseOnBack }));
+interface Blocker {
+    disabled: boolean;
+    shouldBlockFn: (args: { action: "BACK" }) => boolean;
+}
+const { useBlocker } = vi.hoisted(() => ({ useBlocker: vi.fn<(blocker: Blocker) => void>() }));
+vi.mock("@tanstack/react-router", () => ({ useBlocker }));
 /** 端末の「戻る」。開いている欄が無ければ何もしない。 */
 const goBack = () =>
     act(async () => {
-        const [open, close] = useCloseOnBack.mock.lastCall ?? [];
-        if (open) close?.();
+        const blocker = useBlocker.mock.lastCall?.[0];
+        if (!blocker?.disabled) blocker?.shouldBlockFn({ action: "BACK" });
     });
+const pressEscape = () => act(async () => void fireEvent.keyDown(document.body, { key: "Escape" }));
 
 const { book } = createTestBook({
     "": "2g2f:44 7g7f:40",
@@ -52,7 +55,11 @@ function Candidates() {
 
 type Similar = (...args: Parameters<typeof book.similar>) => Promise<void>;
 
-function show(start: BookView, similar: Similar = async (_, onFound) => onFound(found)) {
+function show(
+    start: BookView,
+    similar: Similar = async (_, onFound) => onFound(found),
+    extend?: number,
+) {
     const actions = {
         goTo: vi.fn(),
         openSimilar: vi.fn(),
@@ -60,14 +67,19 @@ function show(start: BookView, similar: Similar = async (_, onFound) => onFound(
     };
     const search = vi.fn(similar);
     const setBoardMarks = vi.fn();
-    const client = { ...book, similar: search };
+    const client: typeof book = {
+        ...book,
+        similar: search,
+        line: (line, options) =>
+            book.line(line, { ...options, ...(extend !== undefined && { extend }) }),
+    };
     let setView: (view: BookView) => void = () => undefined;
     function Viewer(props: Omit<ComponentProps<typeof BookViewerContext>, "value">) {
         const [view, set] = useState(start);
         setView = set;
         const state = book.getState();
         const viewer = {
-            ...useBookLine(book, view, state.additions),
+            ...useBookLine(client, view, state.additions),
             book: client,
             state,
             view,
@@ -105,7 +117,7 @@ describe("定跡に無い局面", () => {
 
     it("外れ方と、頼まれなくても探した札を出し、最後の候補手へ戻れる", async () => {
         const { actions, search } = show(startView(outside, 3));
-        await screen.findByRole("heading", { name: "☖4手目" });
+        await screen.findByRole("heading", { name: "似た局面" });
         expect(screen.getByText("3手目☗9六歩は候補手に無い")).toBeTruthy();
         fireEvent.click(await card());
         expect(actions.openSimilar).toHaveBeenCalledWith([found], 0);
@@ -138,9 +150,48 @@ describe("定跡に無い局面", () => {
         expect(search).toHaveBeenCalledTimes(2);
     });
 
+    it("貼った局面なら、見出しの下に手番も書く", async () => {
+        show(startView({ start: found.sfen, startPly: 1, moves: [] }));
+        expect(await screen.findByText("☖2手目 この局面は定跡に無い")).toBeTruthy();
+    });
+
     it("近い局面が無ければ、そう書く", async () => {
         show(startView(outside, 3), async () => undefined);
         expect(await screen.findByText("近い局面は定跡に無い")).toBeTruthy();
+    });
+});
+
+describe("長くかかる探し", () => {
+    const outside: BookLine = { ...TREE_LINE, moves: [...TREE_LINE.moves, "9g9f"] };
+    let report: (done: number, total: number) => void = () => undefined;
+    const never: Similar = (_, _onFound, options) => {
+        report = (done, total) => act(() => options?.onProgress?.({ done, total }));
+        return new Promise(() => undefined);
+    };
+    afterEach(() => vi.restoreAllMocks());
+
+    it("2 秒を過ぎたら進みとやめるを出し、やめた後は初めから探せる", async () => {
+        const { search } = show(startView(outside, 3), never);
+        await screen.findByText("似た局面を探している");
+        report(1, 10);
+        expect(screen.queryByRole("button", { name: "やめる" })).toBeNull();
+        const now = performance.now();
+        vi.spyOn(performance, "now").mockReturnValue(now + 2100);
+        report(42, 100);
+        expect(screen.getByText("42%")).toBeTruthy();
+        expect(screen.getByRole("status").textContent).toBe("似た局面を探している");
+        const stop = screen.getByRole("button", { name: "やめる" });
+        stop.focus();
+        fireEvent.click(stop);
+        expect(document.activeElement?.textContent).toBe("似た局面を探す");
+        expect(search.mock.lastCall?.[2]?.signal?.aborted).toBe(true);
+        expect(screen.queryByText("42%")).toBeNull();
+        await act(
+            async () =>
+                void fireEvent.click(screen.getByRole("button", { name: "似た局面を探す" })),
+        );
+        expect(search).toHaveBeenCalledTimes(2);
+        expect(screen.getByText("似た局面を探している")).toBeTruthy();
     });
 });
 
@@ -158,17 +209,28 @@ describe("定跡にある局面", () => {
         fireEvent.click(nearest);
         expect(actions.openSimilar).toHaveBeenCalledWith(variants.slice(0, 3), 0);
         expect(search.mock.lastCall?.[2]?.signal?.aborted).toBe(true);
-        expect(screen.queryByRole("status")).toBeNull();
+        expect(screen.getByRole("status").textContent).toBe("似た局面 3");
     });
 
-    it("開いている間の「戻る」は、欄だけを閉じる", async () => {
+    it.each([
+        ["戻る", goBack],
+        ["Esc", pressEscape],
+    ])("開いている間の「%s」は、欄だけを閉じる", async (_, dismiss) => {
         show(startView(TREE_LINE, 0));
         fireEvent.click(await screen.findByRole("button", { name: "候補手 2" }));
         await screen.findByRole("heading", { name: "似た局面" });
-        await goBack();
+        await dismiss();
         expect(screen.getByRole("button", { name: "候補手 2" })).toBeTruthy();
-        await goBack();
+        await dismiss();
         expect(screen.getByRole("button", { name: "候補手 2" })).toBeTruthy();
+    });
+
+    it("千日手で手順が終わる局面でも開ける", async () => {
+        const repeated = { ...TREE_LINE, moves: ["4i4h", "4a4b", "4h4i", "4b4a"] };
+        show(startView(repeated, 4), async (_, onFound) => onFound(variants[0]), 0);
+        fireEvent.click(await screen.findByRole("button", { name: "候補手 2" }));
+        expect(await screen.findByRole("heading", { name: "似た局面" })).toBeTruthy();
+        expect(await card()).toBeTruthy();
     });
 
     it("開くと見出しへフォーカスを移す", async () => {
@@ -203,7 +265,14 @@ describe("似た局面へ移った後", () => {
         const line: BookLine = { start: found.sfen, startPly: 1, moves: ["8c8d"] };
         const view: BookView = {
             ...openLine(startView(TREE_LINE, 1), line, "similar").view,
-            similar: { line: TREE_LINE, from: "book", ply: 1, found: [found, other], index: 0 },
+            similar: {
+                line: TREE_LINE,
+                from: "book",
+                ply: 1,
+                similar: null,
+                found: [found, other],
+                index: 0,
+            },
         };
         const { actions, setBoardMarks, setView } = show({ ...view, ply: 1 });
         await screen.findByRole("button", { name: /候補手/ }).catch(() => undefined);

@@ -57,16 +57,17 @@ function createStub(calls: string[], overrides: Partial<WasmBook> = {}): BookWas
                 },
             };
         } as unknown as BookWasm["Similar"],
-        cut: (_book, _request, _max, sink) => {
-            sink?.write(new TextEncoder().encode("cut "));
-            sink?.write(new TextEncoder().encode("book"));
-            return JSON.stringify({ positions: 2, bytes: 8 });
+        cut: async (_book, _request, sink, pause) => {
+            await pause(1);
+            sink.write(new TextEncoder().encode("cut "));
+            sink.write(new TextEncoder().encode("book"));
+            return 2;
         },
         estimate_export: () =>
             JSON.stringify({ method: "full", positions: 1, memoryBytes: 64, bytes: 100 }),
         reserve: (bytes) => void calls.push(`reserve ${bytes}`),
-        export_book: (_book, method, _draw, sink, progress) => {
-            progress("merge", 0, 1);
+        export_book: (_book, method, sink, progress) => {
+            progress("read", 0, 1);
             progress("save", 1, 1);
             sink.write(new Uint8Array(5 << 20).fill(7));
             return JSON.stringify({ method, positions: 1, moves: 2 });
@@ -77,10 +78,15 @@ function createStub(calls: string[], overrides: Partial<WasmBook> = {}): BookWas
     };
 }
 
-function start(overrides?: Partial<WasmBook>, device = createDevice()) {
+function start(
+    overrides?: Partial<WasmBook>,
+    device = createDevice(),
+    { wasmBytes, ...wasm }: Partial<BookWasm> & { wasmBytes?: () => number } = {},
+) {
     const calls: string[] = [];
     const workers = createWorkers({
-        wasm: createStub(calls, overrides),
+        wasm: { ...createStub(calls, overrides), ...wasm },
+        wasmBytes,
         storage: device.storage,
         fetch: async (url) => {
             if (url.endsWith("missing")) return new Response(null, { status: 404 });
@@ -88,8 +94,16 @@ function start(overrides?: Partial<WasmBook>, device = createDevice()) {
             const packed = url.endsWith(".gz")
                 ? body?.pipeThrough(new CompressionStream("gzip"))
                 : body;
-            const bytes = await new Response(packed).arrayBuffer();
-            return new Response(bytes, { headers: { "Content-Length": String(bytes.byteLength) } });
+            const bytes = new Uint8Array(await new Response(packed).arrayBuffer());
+            // 通信の区切りが、圧縮の印の間に入る。
+            const chunked = new ReadableStream({
+                start(controller) {
+                    controller.enqueue(bytes.slice(0, 1));
+                    controller.enqueue(bytes.slice(1));
+                    controller.close();
+                },
+            });
+            return new Response(chunked, { headers: { "Content-Length": String(bytes.length) } });
         },
     });
     const setup = (): SetupStep[] => [["open", { file, index: null, cacheBytes: 0 }]];
@@ -204,11 +218,58 @@ describe("Worker の中の読み書き", () => {
             margins: { sente: 0, gote: 30 },
             maxPlies: null,
         };
-        const input = { request, maxPositions: 10, name: "a-cut.db" };
-        const { size, file: written } = await host.request("cut", input);
-        expect(size).toEqual({ positions: 2, bytes: 8 });
-        expect(written?.name).toBe("a-cut.db");
-        await expect(written?.text()).resolves.toBe("cut book");
+        const found: number[] = [];
+        const { positions, file: written } = await host.request(
+            "cut",
+            { request, name: "a-cut.db" },
+            { onProgress: ({ done }) => found.push(done) },
+        );
+        expect([positions, found]).toEqual([2, [1]]);
+        expect(written.name).toBe("a-cut.db");
+        await expect(written.text()).resolves.toBe("cut book");
+    });
+
+    it("切り出しがメモリを使いすぎたら止める", async () => {
+        const request = {
+            line: LINE,
+            ply: 0,
+            margins: { sente: null, gote: null },
+            maxPlies: null,
+        };
+        const { host, workers } = start({}, createDevice(), { wasmBytes: () => 2 ** 30 });
+        const result = host.request("cut", { request, name: "a-cut.db" });
+        await expect(result).rejects.toMatchObject({ code: "tooLarge" });
+        expect(workers.started()).toBe(1);
+    });
+
+    it("影響する所だけで解けなければ、メモリを確かめ直して全体を解く", async () => {
+        const cost = { positions: 1, bytes: 100 };
+        const partial = { ...cost, method: "partial", memoryBytes: 64 };
+        const export_book: BookWasm["export_book"] = (_book, method, sink, progress) => {
+            progress("read", 0, 1);
+            if (method === "partial") return "null";
+            sink.write(new Uint8Array(3));
+            return JSON.stringify({ method, positions: 1, moves: 2 });
+        };
+        const run = (memoryBytes: number) => {
+            const full = { ...cost, method: "full", memoryBytes };
+            const { host, calls } = start({}, createDevice(), {
+                estimate_export: (_book, all) => JSON.stringify(all ? full : partial),
+                export_book,
+            });
+            const methods: string[] = [];
+            const result = host.request(
+                "export",
+                { steps: [], path: "out" },
+                { onProgress: ({ method }) => methods.push(method) },
+            );
+            return { result, calls, methods };
+        };
+        const { result, calls, methods } = run(128);
+        await expect(result).resolves.toMatchObject({ method: "full" });
+        expect(methods).toEqual(["partial", "full"]);
+        expect(calls).toEqual(["added []", "values ", "reserve 64", "reserve 128"]);
+        await expect(run(2 ** 33).result).rejects.toMatchObject({ code: "tooLarge" });
     });
 
     it("メモリを確保してから、端末の中のファイルへ書き出す", async () => {
@@ -219,7 +280,7 @@ describe("Worker の中の読み書き", () => {
             { steps: [], path: "out" },
             { onProgress: ({ phase }) => phases.push(phase) },
         );
-        expect(phases).toEqual(["merge", "save"]);
+        expect(phases).toEqual(["read", "save"]);
         expect(calls).toContain("reserve 64");
         expect(result).toMatchObject({ method: "full", moves: 2 });
         expect(result.file.size).toBe(5 << 20);

@@ -168,10 +168,12 @@ export function createWorkers<Book extends WasmBook>({
     wasm,
     storage = createDevice().storage,
     fetch = async () => new Response(null, { status: 404 }),
+    wasmBytes = () => 0,
 }: {
     wasm: BookWasm<Book>;
     storage?: ReturnType<typeof createDevice>["storage"];
     fetch?: (url: string) => Promise<Response>;
+    wasmBytes?: () => number;
 }): FakeWorkers {
     const post = createFilePost();
     const gone = new Set<File>();
@@ -204,6 +206,7 @@ export function createWorkers<Book extends WasmBook>({
             wasm,
             {
                 ready: Promise.resolve(),
+                wasmBytes,
                 read(file, start, end) {
                     if (gone.has(file as File)) throw domError("NotReadableError");
                     const bytes = post.contents.get(file as File);

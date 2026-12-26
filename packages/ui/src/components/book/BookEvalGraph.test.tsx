@@ -16,7 +16,9 @@ it("空白の前後と定跡へ戻った区間をつながず、範囲外は三�
     const onPlySelect = vi.fn();
     const props = {
         currentPly: 2,
+        currentText: "2手目, 値なし",
         values: [3, 4, null, -5, -5000],
+        width: 320,
         height: 40,
         onPlySelect,
         emptyLabel: "評価値が無い",
@@ -31,6 +33,7 @@ it("空白の前後と定跡へ戻った区間をつながず、範囲外は三�
     expect(v.container.querySelector("circle")).toBeNull();
     fireEvent.change(v.getByRole("slider"), { target: { value: "4" } });
     expect(onPlySelect).toHaveBeenCalledWith(4);
+    expect(v.getByRole("slider").getAttribute("aria-valuetext")).toBe(props.currentText);
     v.rerender(<BookEvalGraph {...props} values={[null, null, null]} />);
     expect(v.getByText(props.emptyLabel)).toBeTruthy();
     expect(v.queryByRole("slider")).toBeNull();
@@ -40,6 +43,8 @@ it("いまの手の縦線が右端の言葉に重なるときは、言葉をよ�
     const props = {
         values: Array.from({ length: 21 }, () => 30),
         bookLabel: "定跡は9手目まで",
+        currentText: "",
+        width: 320,
         height: 72,
         emptyLabel: "",
         onPlySelect: vi.fn(),
@@ -62,6 +67,8 @@ it("途中図からの手数で選び、最初の値を開始手数に対応さ�
             values={[30, 40, 50]}
             bookPlies={new Set([25])}
             bookLabel="定跡は25手目まで"
+            currentText="24手目, 評価値 +30"
+            width={320}
             height={80}
             emptyLabel=""
             onPlySelect={onPlySelect}
@@ -75,4 +82,29 @@ it("途中図からの手数で選び、最初の値を開始手数に対応さ�
     expect(v.container.querySelector("path:last-child")?.getAttribute("d")).toContain("v4");
     fireEvent.change(slider, { target: { value: "25" } });
     expect(onPlySelect).toHaveBeenCalledWith(25);
+});
+
+it("文字に合わせて拡大されていても、押した所の手数を選ぶ", () => {
+    const onPlySelect = vi.fn();
+    const v = render(
+        <BookEvalGraph
+            currentPly={0}
+            currentText=""
+            values={Array.from({ length: 11 }, () => 0)}
+            width={310}
+            height={40}
+            compact
+            emptyLabel=""
+            onPlySelect={onPlySelect}
+        />,
+    );
+    const slider = v.getByRole("slider");
+    slider.setPointerCapture = vi.fn();
+    vi.spyOn(slider, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 0, 465, 60));
+    fireEvent.pointerDown(slider, {
+        button: 0,
+        isPrimary: true,
+        clientX: 100 + 1.5 * (5 + 30 * 7),
+    });
+    expect(onPlySelect).toHaveBeenCalledWith(7);
 });

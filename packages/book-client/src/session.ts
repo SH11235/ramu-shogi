@@ -1,12 +1,14 @@
 import { type BookFailure, toBookFailure } from "./errors";
 import { createOutput } from "./output";
 import type { Input, Item, Kind, Message, Output, Progress, Reply, Request } from "./protocol";
-import type { BookProgress, CutSize, SimilarPosition } from "./types";
-import type { BookWasm, ByteSource, WasmBook } from "./wasm";
+import type { BookProgress, SimilarPosition } from "./types";
+import { type BookWasm, type ByteSource, WASM_BYTES, type WasmBook } from "./wasm";
 
 export interface SessionEnv {
     /** Wasm を使えるようになるまで待つ。 */
     ready: Promise<unknown>;
+    /** Wasm が確保しているメモリ。 */
+    wasmBytes(): number;
     read(file: Blob, start: number, end: number): ArrayBuffer;
     /** 届いている要求を受け取れるように譲る。 */
     pause(): Promise<void>;
@@ -66,8 +68,11 @@ const RANKS: Record<Kind, number> = {
 const STEP_MS = 10;
 const PROGRESS_MS = 100;
 const COPY_BYTES = 8 << 20;
-/** 千日手の評価値。 */
-const DRAW = 0;
+/**
+ * 切り出しを止めるメモリの量。使う量は局面の数より手の数で決まる。
+ * 見つけた局面の表が倍に広がると 1 度に 600MB ほど増えるので、最大で 1.5GB ほどになる。
+ */
+const CUT_BYTES = 900 << 20;
 
 const isSteps = (value: unknown): value is Steps<unknown> =>
     typeof value === "object" && value !== null && "next" in value;
@@ -144,22 +149,29 @@ export function createSession<Book extends WasmBook>(
             ? 0
             : Number(response.headers.get("Content-Length") ?? 0);
         const body = response.body.getReader();
-        const first = await body.read().catch(failed);
+        // 圧縮されているかは先頭の 2 バイトで分かるが、通信の区切りはその間にも入る。
+        const head: Uint8Array<ArrayBuffer>[] = [];
         let received = 0;
-        const pass = (
-            { done, value }: ReadableStreamReadResult<Uint8Array<ArrayBuffer>>,
-            controller: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>,
-        ) => {
-            if (done) return controller.close();
+        while (received < 2) {
+            const { done, value } = await body.read().catch(failed);
+            if (done) break;
+            head.push(value);
             received += value.length;
-            controller.enqueue(value);
-        };
+        }
         const file = new ReadableStream<Uint8Array<ArrayBuffer>>({
-            start: (controller) => pass(first, controller),
-            pull: async (controller) => pass(await body.read(), controller),
+            start(controller) {
+                for (const chunk of head) controller.enqueue(chunk);
+            },
+            async pull(controller) {
+                const { done, value } = await body.read();
+                if (done) return controller.close();
+                received += value.length;
+                controller.enqueue(value);
+            },
             cancel: (reason) => body.cancel(reason),
         });
-        const gzipped = first.value?.[0] === 0x1f && first.value[1] === 0x8b;
+        const [first, second] = head.flatMap((chunk) => [...chunk.subarray(0, 2)]);
+        const gzipped = first === 0x1f && second === 0x8b;
         const reader = (
             gzipped ? file.pipeThrough(new DecompressionStream("gzip")) : file
         ).getReader();
@@ -180,6 +192,17 @@ export function createSession<Book extends WasmBook>(
             const bytes = new Uint8Array(env.read(from, at, end));
             yield { bytes, done: end, total: from.size };
         }
+    }
+
+    /** 書き出せる大きさかを確かめ、要るメモリを確保する。`full` なら、必ず全体を解く。 */
+    async function reserveExport(full: boolean) {
+        const cost: Output<"estimate"> = JSON.parse(wasm.estimate_export(book(), full));
+        if (cost.memoryBytes > WASM_BYTES) throw { code: "tooLarge" } satisfies BookFailure;
+        if (cost.bytes > (await env.freeBytes())) {
+            throw { code: "tooLittleStorage" } satisfies BookFailure;
+        }
+        wasm.reserve(cost.memoryBytes);
+        return cost;
     }
 
     const indexPace = createPace();
@@ -265,33 +288,35 @@ export function createSession<Book extends WasmBook>(
         },
         propagated: () => JSON.parse(book().propagated()),
 
-        async cut({ request, maxPositions, name }) {
-            const query = JSON.stringify(request);
-            if (name === null) {
-                return { size: JSON.parse(wasm.cut(book(), query, maxPositions)), file: null };
-            }
+        async cut({ request, name }, emit) {
             const output = await createOutput(env.directory, null, name);
-            const size: CutSize = JSON.parse(wasm.cut(book(), query, maxPositions, output));
-            return { size, file: await output.finish() };
+            const report = createThrottle(emit.progress);
+            const query = JSON.stringify(request);
+            const positions = await wasm.cut(book(), query, output, async (found) => {
+                if (env.wasmBytes() > CUT_BYTES) throw { code: "tooLarge" } satisfies BookFailure;
+                report({ done: found, total: 0 });
+                // 読み終えた切れ端は、譲るまでブラウザに溜まり続ける。
+                await env.pause();
+            });
+            return { file: await output.finish(), positions };
         },
-        estimate: () => JSON.parse(wasm.estimate_export(book(), DRAW)),
+        estimate: () => JSON.parse(wasm.estimate_export(book(), false)),
         async export({ steps, path }, emit) {
             const started = performance.now();
             book().set_added(JSON.stringify(steps));
             book().set_values("");
-            const cost: Output<"estimate"> = JSON.parse(wasm.estimate_export(book(), DRAW));
-            if (cost.bytes > (await env.freeBytes())) {
-                throw { code: "tooLittleStorage" } satisfies BookFailure;
-            }
-            wasm.reserve(cost.memoryBytes);
-            const report = createThrottle(emit.progress);
+            const cost = await reserveExport(false);
             const output = await createOutput(env.directory, path, path);
-            try {
-                const summary = JSON.parse(
-                    wasm.export_book(book(), cost.method, DRAW, output, (phase, done, total) =>
-                        report({ phase, method: cost.method, done, total }),
+            function solve({ method }: Output<"estimate">) {
+                const report = createThrottle(emit.progress);
+                return JSON.parse(
+                    wasm.export_book(book(), method, output, (phase, done, total) =>
+                        report({ phase, method, done, total }),
                     ),
                 );
+            }
+            try {
+                const summary = solve(cost) ?? solve(await reserveExport(true));
                 const written = await output.finish();
                 return {
                     ...summary,

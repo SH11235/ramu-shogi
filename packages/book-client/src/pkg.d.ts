@@ -11,5 +11,7 @@ declare module "*/pkg/book_wasm.js" {
     export const write_added: Wasm["write_added"];
     export const read_added: Wasm["read_added"];
     export function initSync(input: { module: BufferSource }): unknown;
-    export default function init(input: { module_or_path: URL }): Promise<unknown>;
+    export default function init(input: {
+        module_or_path: URL;
+    }): Promise<{ memory: WebAssembly.Memory }>;
 }

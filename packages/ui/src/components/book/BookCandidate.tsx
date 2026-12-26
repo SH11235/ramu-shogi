@@ -6,9 +6,10 @@ import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { BRANCH } from "./BookLineRow";
 import { BookScore, FitText } from "./BookText";
 
-/** 見出しと行で同じ列にする。差の棒は、欄の幅が足りるときだけ出す。 */
+/** 差の棒は、欄の幅が足りるときだけ出す。 */
 const COLUMNS =
-    "grid grid-cols-[80px_46px_32px_minmax(0,1fr)] items-center gap-2 whitespace-nowrap border-b border-border px-2 md:@min-[330px]:grid-cols-[80px_46px_70px_minmax(0,1fr)]";
+    "grid grid-cols-[5rem_2.875rem_2rem_minmax(0,1fr)] md:@min-[20.625rem]:grid-cols-[5rem_2.875rem_4.375rem_minmax(0,1fr)]";
+const LINE = "items-center gap-2 whitespace-nowrap border-b border-border px-2";
 
 export interface BookCandidateHeaderProps {
     /** `☗25手目`。題が別の行にある欄では省く。 */
@@ -33,17 +34,21 @@ export function BookCandidateHeader({
     labels,
 }: BookCandidateHeaderProps) {
     return (
-        <div className="@container">
-            <div className={cn(COLUMNS, "text-xs text-wafuu-sumi-light", compact ? "h-7" : "h-9")}>
-                <div className="col-span-2 flex h-7 flex-wrap items-center gap-x-2 overflow-hidden leading-7">
-                    {title && <h2 className={cn(SECTION_TITLE_CLASS, "leading-7")}>{title}</h2>}
-                    <span>{labels.candidates(count)}</span>
-                </div>
-                <span className="w-[30px] text-right">{labels.loss}</span>
-                <div className="flex justify-end gap-4">
-                    <span>{labels.within30(within30)}</span>
-                    <span>{labels.ahead}</span>
-                </div>
+        <div className={cn("flex text-xs text-wafuu-sumi-light", LINE, compact ? "h-7" : "h-9")}>
+            {/* 右端を、行の差の数の右端にそろえる。 */}
+            <div className="flex w-43 shrink-0 items-center gap-2">
+                <FitText align="start">
+                    <span className="flex items-center gap-2">
+                        {title && <h2 className={cn(SECTION_TITLE_CLASS, "leading-7")}>{title}</h2>}
+                        {labels.candidates(count)}
+                    </span>
+                </FitText>
+                <span className="shrink-0">{labels.loss}</span>
+            </div>
+            {/* 2 つ並ばない幅では、後の方だけが上の段に残る。 */}
+            <div className="flex h-7 min-w-0 flex-1 flex-wrap-reverse content-end justify-end gap-x-4 overflow-hidden leading-7">
+                <span>{labels.within30(within30)}</span>
+                <span>{labels.ahead}</span>
             </div>
         </div>
     );
@@ -107,7 +112,7 @@ function Continuation({ position, move, ahead, played, labels }: ContinuationPro
     return (
         <span className="flex min-w-0 items-center gap-1 text-xs">
             {played && (
-                <span className="flex h-[18px] min-w-0 flex-wrap overflow-hidden before:h-full before:w-0">
+                <span className="flex h-4.5 min-w-0 flex-wrap overflow-hidden before:h-full before:w-0">
                     <span className="shrink-0 rounded-md border border-border px-0.5">
                         {labels.record}
                     </span>
@@ -129,8 +134,8 @@ function Continuation({ position, move, ahead, played, labels }: ContinuationPro
                     </span>
                 ))}
             </span>
-            <span className={cn("shrink-0", result?.count === 0 && "text-wafuu-sumi-light")}>
-                {result && endText(result, labels)}
+            <span className={cn("min-w-0", result?.count === 0 && "text-wafuu-sumi-light")}>
+                {result && <FitText>{endText(result, labels)}</FitText>}
             </span>
         </span>
     );
@@ -164,7 +169,8 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                 data-usage-action={next ? undefined : BRANCH.usageAction}
                 className={cn(
                     COLUMNS,
-                    "relative h-10 w-full cursor-pointer text-left text-sm active:bg-wafuu-washi-warm [@media(hover:hover)]:hover:bg-wafuu-washi-warm",
+                    LINE,
+                    "relative h-10 w-full cursor-pointer text-left text-sm focus-visible:focus-ring-inset active:bg-wafuu-washi-warm [@media(hover:hover)]:hover:bg-wafuu-washi-warm",
                     next &&
                         "bg-wafuu-washi-warm before:absolute before:inset-y-0 before:w-[3px] before:bg-wafuu-sumi",
                     muted ? "text-wafuu-sumi-light" : "text-wafuu-sumi",
@@ -191,13 +197,11 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                 <span className="flex items-center gap-1 font-mono text-xs">
                     {value !== null && loss !== null && (
                         <>
-                            <span className="w-[30px] text-right">
-                                {loss >= 1000 ? "999+" : loss}
-                            </span>
+                            <span className="w-7.5 text-right">{loss >= 1000 ? "999+" : loss}</span>
                             {loss > 0 && loss < 1000 && (
                                 <span
-                                    className="hidden h-1 bg-wafuu-sumi-light/60 md:@min-[330px]:block"
-                                    style={{ width: Math.min(34, loss * 0.34) }}
+                                    className="hidden h-1 bg-wafuu-sumi-light/60 md:@min-[20.625rem]:block"
+                                    style={{ width: `${Math.min(34, loss * 0.34) / 16}rem` }}
                                 />
                             )}
                         </>

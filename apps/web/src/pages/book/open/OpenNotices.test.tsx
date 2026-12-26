@@ -1,4 +1,4 @@
-import type { BookProgress } from "@shogi/book-client";
+import type { BookErrorCode, BookProgress } from "@shogi/book-client";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { startView } from "../view";
@@ -6,7 +6,13 @@ import { type BookViewer, BookViewerContext } from "../viewer/context";
 import type { AfterOpen } from "./afterOpen";
 import { OpenNotices } from "./OpenNotices";
 
-const NOTHING: AfterOpen = { different: false, inherit: null, offersStore: false, given: null };
+const NOTHING: AfterOpen = {
+    different: false,
+    inherit: null,
+    left: null,
+    offersStore: false,
+    given: null,
+};
 const STORE = "次も開けるようにブラウザに残す (4.0 GB)";
 
 function show(after: Partial<AfterOpen>) {
@@ -14,14 +20,17 @@ function show(after: Partial<AfterOpen>) {
     const store = vi.fn(async (_onProgress: (progress: BookProgress) => void) => undefined);
     const notify = vi.fn();
     const openImage = vi.fn();
+    const returnTo = vi.fn();
+    let failure: BookErrorCode | null = null;
     const opened = { ...NOTHING, ...after };
     let view = startView({ start: "S", startPly: 0, moves: ["2g2f"] });
     const viewer = () =>
         ({
             view,
+            failure,
             book: { id: "b", bytes: 4 * 2 ** 30, additions: { inherit }, store },
             after: opened,
-            actions: { notify, openImage },
+            actions: { notify, openImage, returnTo },
         }) as unknown as BookViewer;
     const notices = (hidden: boolean) => (
         <BookViewerContext value={viewer()}>
@@ -38,8 +47,13 @@ function show(after: Partial<AfterOpen>) {
         store,
         notify,
         openImage,
+        returnTo,
         comeBack,
         hide: (hidden: boolean) => rerender(notices(hidden)),
+        breakDown(code: BookErrorCode) {
+            failure = code;
+            rerender(notices(false));
+        },
         step() {
             view = { ...view, ply: view.ply + 1 };
             rerender(notices(false));
@@ -118,6 +132,22 @@ describe("開いた後の知らせ", () => {
         expect(screen.getByRole("button", { name: "前の足した手 5 を引き継ぐ" })).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
         expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("開けない定跡だと分かったら、残すかを尋ねない", () => {
+        const { breakDown } = show({ offersStore: true });
+        breakDown("unsorted");
+        expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("元の定跡に手が残っていれば先に伝え、押すと戻る", async () => {
+        const { returnTo } = show({ left: { from: "a", moves: 2 }, offersStore: true });
+        expect(screen.getByRole("status").textContent).toContain(
+            "書き出した後に足した2手は、元の定跡に残っている",
+        );
+        await press("元の定跡へ戻る");
+        expect(returnTo).toHaveBeenCalledWith("a");
+        expect(screen.getByRole("button", { name: STORE })).toBeTruthy();
     });
 
     it("ほかの知らせの間は隠れ、終わったら、まだ答えていないものから出す", async () => {

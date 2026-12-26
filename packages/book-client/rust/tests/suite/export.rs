@@ -1,14 +1,12 @@
-use std::collections::HashSet;
 use std::ops::ControlFlow;
 
 use book_wasm::export::{Scope, Stage};
 use book_wasm::failure::Failure;
 use book_wasm::wire::AddedStep;
 use rshogi_book_file::book::{BookFile, Entry, Row};
-use rshogi_book_file::key::{Board, BookMove};
+use rshogi_book_file::key::BookMove;
 use rshogi_book_file::layer::Layer;
 use rshogi_book_file::merge::{Method, Outcome, merge};
-use rshogi_core::movegen::{MoveList, generate_legal_all};
 
 use crate::common::*;
 
@@ -69,15 +67,19 @@ fn exports_are_the_same_bytes_as_a_merge() {
             let mut out = Vec::new();
             let mut stages = Vec::new();
             let exported = reader
-                .export(scope, 0, &mut out, &mut |stage, done, total| {
+                .export(scope, &mut out, &mut |stage, done, total| {
                     assert!(total == 0 || done <= total);
                     stages.push(stage);
                     ControlFlow::Continue(())
                 })
+                .unwrap()
                 .unwrap();
             assert!(out == expected, "{format:?} {scope:?}");
             stages.dedup();
-            assert_eq!(stages, [Stage::Merge, Stage::Solve, Stage::Save]);
+            assert_eq!(
+                stages,
+                [Stage::Read, Stage::Link, Stage::Solve, Stage::Save]
+            );
             assert_eq!(
                 (exported.method, exported.positions, exported.moves),
                 (scope, 4, 8)
@@ -101,28 +103,48 @@ fn exports_are_the_same_bytes_as_a_merge() {
 fn a_book_that_is_not_propagated_is_solved_as_a_whole() {
     let mut reader = open(bytes(DB, &entries()));
     reader.set_added(&steps()).unwrap();
-    assert_eq!(reader.estimate_export(0).unwrap().method, Scope::Full);
-    let go_on = &mut |_, _, _| ControlFlow::Continue(());
-    let mut full = Vec::new();
-    reader.export(Scope::Full, 0, &mut full, go_on).unwrap();
+    assert_eq!(reader.estimate_export(false).unwrap().method, Scope::Full);
     let mut out = Vec::new();
-    let exported = reader.export(Scope::Partial, 0, &mut out, go_on).unwrap();
-    assert_eq!(exported.method, Scope::Full);
-    assert!(out == full);
+    let go_on = &mut |_, _, _| ControlFlow::Continue(());
+    let solved = reader.export(Scope::Partial, &mut out, go_on).unwrap();
+    assert_eq!((solved, out.len()), (None, 0));
+    // 足した局面が多すぎて、影響する所だけを解くのに向かない。
+    let book = propagated(DB, &[entry("", &[("7g7f", 0)])]);
+    let mut reader = open(book);
+    let wide: Vec<_> = spread(1001)
+        .iter()
+        .map(|entry| AddedStep {
+            sfen: entry.key.sfen().unwrap(),
+            ply: 0,
+            usi: entry.rows[0].mv.usi(),
+            value: Some(0),
+            depth: 1,
+        })
+        .collect();
+    reader.set_added(&wide).unwrap();
+    assert_eq!(
+        reader.estimate_export(false).unwrap().method,
+        Scope::Partial
+    );
+    assert_eq!(reader.export(Scope::Partial, &mut out, go_on), Ok(None));
+    let full = reader.estimate_export(true).unwrap();
+    assert_eq!((full.method, full.positions), (Scope::Full, 1001));
+    let written = reader.export(full.method, &mut out, go_on).unwrap();
+    assert_eq!(written.map(|written| written.positions), Some(1001));
 }
 
 #[test]
 fn estimates_match_the_written_file() {
     for format in [DB, YBB] {
         let mut reader = open(propagated(format, &entries()));
-        assert_eq!(reader.estimate_export(0).unwrap().method, Scope::Full);
+        assert_eq!(reader.estimate_export(false).unwrap().method, Scope::Full);
         reader.set_added(&steps()).unwrap();
-        let cost = reader.estimate_export(0).unwrap();
+        let cost = reader.estimate_export(false).unwrap();
         assert_eq!((cost.method, cost.positions), (Scope::Partial, 4));
         assert!(cost.memory_bytes > 4 << 20);
         let mut out = Vec::new();
         let go_on = &mut |_, _, _| ControlFlow::Continue(());
-        reader.export(cost.method, 0, &mut out, go_on).unwrap();
+        reader.export(cost.method, &mut out, go_on).unwrap();
         if format == YBB {
             assert_eq!(cost.bytes, out.len() as u64);
         } else {
@@ -133,49 +155,17 @@ fn estimates_match_the_written_file() {
     }
 }
 
-/// 平手から広げた `count` 局面。
-fn spread(count: usize) -> Vec<Entry> {
-    let mut boards = vec![hirate()];
-    let mut seen = HashSet::from([boards[0].key().unwrap()]);
-    let mut entries = Vec::new();
-    for i in 0..count {
-        let board: Board = boards[i];
-        let mut list = MoveList::new();
-        generate_legal_all(&board.position().unwrap(), &mut list);
-        let moves: Vec<BookMove> = list.iter().map(|mv| BookMove::from_move(*mv)).collect();
-        for mv in &moves {
-            let next = board.play(*mv).unwrap();
-            let flipped = next.flipped().key().unwrap();
-            if !seen.contains(&flipped) && seen.insert(next.key().unwrap()) {
-                boards.push(next);
-            }
-        }
-        let rows = moves.iter().map(|&mv| Row {
-            mv,
-            value: 0,
-            depth: 10,
-            count: 1,
-        });
-        entries.push(Entry {
-            key: board.key().unwrap(),
-            ply: 1,
-            rows: rows.collect(),
-        });
-    }
-    entries
-}
-
 #[test]
 fn a_few_added_moves_do_not_ask_for_the_memory_of_the_widest_range() {
     let mut reader = open(propagated(YBB, &spread(2000)));
-    let full = reader.estimate_export(0).unwrap();
+    let full = reader.estimate_export(false).unwrap();
     assert_eq!(full.method, Scope::Full);
     let outside = "7g7f 3c3d 2g2f 8c8d 2f2e";
     assert!(!reader.position(&sfen(outside)).unwrap().known);
     reader
         .set_added(&[step(outside, "8d8e", Some(-50))])
         .unwrap();
-    let cost = reader.estimate_export(0).unwrap();
+    let cost = reader.estimate_export(false).unwrap();
     assert_eq!(cost.method, Scope::Partial);
     assert!(cost.memory_bytes < 20 << 20, "{}", cost.memory_bytes);
 }
@@ -183,7 +173,7 @@ fn a_few_added_moves_do_not_ask_for_the_memory_of_the_widest_range() {
 #[test]
 fn stopping_the_progress_stops_the_export() {
     let reader = open(propagated(DB, &entries()));
-    let stopped = reader.export(Scope::Full, 0, Vec::new(), &mut |_, _, _| {
+    let stopped = reader.export(Scope::Full, Vec::new(), &mut |_, _, _| {
         ControlFlow::Break(())
     });
     assert_eq!(stopped, Err(Failure::Thrown));

@@ -68,7 +68,38 @@
     <xhtml:link rel="alternate" hreflang="zh-TW" href="https://ramu-shogi.sh11235.com/zh-TW/tsume" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://ramu-shogi.sh11235.com/tsume" />
   </url>
-  <url><loc>https://ramu-shogi.sh11235.com/book</loc></url>
+  <url>
+    <loc>https://ramu-shogi.sh11235.com/book</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://ramu-shogi.sh11235.com/book" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://ramu-shogi.sh11235.com/en/book" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://ramu-shogi.sh11235.com/zh-CN/book" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://ramu-shogi.sh11235.com/zh-TW/book" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ramu-shogi.sh11235.com/book" />
+  </url>
+  <url>
+    <loc>https://ramu-shogi.sh11235.com/en/book</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://ramu-shogi.sh11235.com/book" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://ramu-shogi.sh11235.com/en/book" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://ramu-shogi.sh11235.com/zh-CN/book" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://ramu-shogi.sh11235.com/zh-TW/book" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ramu-shogi.sh11235.com/book" />
+  </url>
+  <url>
+    <loc>https://ramu-shogi.sh11235.com/zh-CN/book</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://ramu-shogi.sh11235.com/book" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://ramu-shogi.sh11235.com/en/book" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://ramu-shogi.sh11235.com/zh-CN/book" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://ramu-shogi.sh11235.com/zh-TW/book" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ramu-shogi.sh11235.com/book" />
+  </url>
+  <url>
+    <loc>https://ramu-shogi.sh11235.com/zh-TW/book</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://ramu-shogi.sh11235.com/book" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://ramu-shogi.sh11235.com/en/book" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://ramu-shogi.sh11235.com/zh-CN/book" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://ramu-shogi.sh11235.com/zh-TW/book" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ramu-shogi.sh11235.com/book" />
+  </url>
   <url><loc>https://ramu-shogi.sh11235.com/nnue</loc></url>
   <url><loc>https://ramu-shogi.sh11235.com/privacy</loc></url>
 </urlset>

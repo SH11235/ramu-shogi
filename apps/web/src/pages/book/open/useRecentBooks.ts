@@ -18,7 +18,7 @@ interface RowWork {
     /** 行っている間だけ。 */
     progress: BookProgress | null;
     state: "running" | "done" | "failed";
-    /** 失敗した理由。 */
+    /** 失敗した理由か、保存した結果。 */
     text: string;
 }
 
@@ -37,9 +37,16 @@ export function useRecentBooks(client: BookClient, revision: unknown) {
         };
     }, [client, revision]);
 
-    async function change(action: Promise<void>) {
-        await action.catch(() => undefined);
+    async function removeStored(id: string) {
+        await client.removeStored(id).catch(() => undefined);
         setBooks(await client.recent());
+    }
+
+    /** 見えていたより失うものが増えていれば、消さずに今の記録を返す。 */
+    async function forget(book: RecentBook) {
+        const left = await client.forget(book.id, book).catch(() => null);
+        setBooks(await client.recent());
+        return left;
     }
 
     /** `picked` は、選び直してもらったファイル。 */
@@ -78,7 +85,9 @@ export function useRecentBooks(client: BookClient, revision: unknown) {
                 onProgress: (percent) =>
                     setWork({ ...now, progress: { done: (percent / 100) * total, total } }),
             });
-            setWork({ ...now, state: "done" });
+            // ダウンロードで渡したときは、保存できたか分からない。
+            const saved = destination.handle ? "saved" : "downloadStarted";
+            setWork({ ...now, state: "done", text: t(`bookPage.export.${saved}`) });
         } catch (error) {
             await destination.discard();
             const failure = await saveFailureOf(error, file);
@@ -92,7 +101,7 @@ export function useRecentBooks(client: BookClient, revision: unknown) {
         work,
         store,
         save,
-        removeStored: (id: string) => change(client.removeStored(id)),
-        forget: (id: string) => change(client.forget(id)),
+        removeStored,
+        forget,
     };
 }

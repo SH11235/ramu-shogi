@@ -12,6 +12,7 @@ describe("開いた後の知らせ", () => {
         expect(afterOpen(source, [row("old", 5)], book)).toEqual({
             different: true,
             inherit: { from: "old", moves: 5 },
+            left: null,
             offersStore: false,
             given: null,
         });

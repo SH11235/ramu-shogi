@@ -47,7 +47,7 @@ export function PasteEditor() {
                     pending.current ??= "typed";
                     edit(event.currentTarget.value);
                 }}
-                className="w-full resize-none rounded-md border border-input bg-background p-2 text-base text-wafuu-sumi placeholder:text-wafuu-sumi-light focus-visible:outline-none focus-visible:focus-ring"
+                className="w-full resize-none rounded-md border border-input bg-background p-2 text-base text-wafuu-sumi placeholder:text-wafuu-sumi-light focus-visible:focus-ring"
             />
             {editor?.failure && (
                 <p role="alert" className="text-sm text-destructive">

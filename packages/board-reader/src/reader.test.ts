@@ -8,9 +8,15 @@ const noBoard = { ok: false, reason: "noBoard" } as const;
 function setup() {
     const fetch = vi.fn(async () => new Response("weights"));
     vi.stubGlobal("fetch", fetch);
+    const size = { naturalWidth: 100, naturalHeight: 100 };
+    vi.stubGlobal("Image", function Image(this: HTMLImageElement) {
+        queueMicrotask(() => this.onload?.(new Event("load")));
+        Object.assign(this, size);
+    });
     const worker = {
         terminate: vi.fn(),
         onmessage: null as null | ((event: MessageEvent<Reply>) => void),
+        onerror: null as null | ((event: Event) => void),
         postMessage: vi.fn((_request: Request) =>
             queueMicrotask(() =>
                 worker.onmessage?.(new MessageEvent("message", { data: noBoard })),
@@ -18,7 +24,8 @@ function setup() {
         ),
     };
     const factory = vi.fn(() => worker as unknown as Worker);
-    return { reader: createBoardReader({ workerFactory: factory }), fetch, worker, factory };
+    const reader = createBoardReader({ workerFactory: factory });
+    return { reader, fetch, worker, factory, size };
 }
 it("取得失敗の次に再取得し、以降は重みとWorkerを使い回す", async () => {
     const { reader, fetch, worker, factory } = setup();
@@ -83,5 +90,26 @@ it("代替経路では元の寸法と縮小した画素を送る", async () => {
         data,
     });
     expect(bitmap.close).toHaveBeenCalledOnce();
+    reader.dispose();
+});
+it("大きすぎる画像は、展開する前に断る", async () => {
+    const { reader, factory, size } = setup();
+    // 5,000 万画素のカメラの写真。
+    Object.assign(size, { naturalWidth: 8160, naturalHeight: 6120 });
+    expect(await reader.read(blob)).toEqual(noBoard);
+    Object.assign(size, { naturalWidth: 12000, naturalHeight: 9000 });
+    expect(await reader.read(blob)).toEqual({ ok: false, reason: "tooLarge" });
+    expect(factory).toHaveBeenCalledOnce();
+    reader.dispose();
+});
+it("Workerのファイルを取れないことを、画像の失敗と分ける", async () => {
+    const { reader, worker } = setup();
+    for (const [event, reason] of [
+        [new Event("error"), "unavailable"],
+        [Object.assign(new Event("error"), { message: "Uncaught Error" }), "undecodable"],
+    ] as const) {
+        worker.postMessage.mockImplementationOnce(() => worker.onerror?.(event));
+        expect(await reader.read(blob)).toEqual({ ok: false, reason });
+    }
     reader.dispose();
 });

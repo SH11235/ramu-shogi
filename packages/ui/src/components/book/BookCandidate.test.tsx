@@ -4,7 +4,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { AheadMove, BookMove } from "../../../../book-client/src/types";
 import { BookCandidateHeader, BookCandidateRow } from "./BookCandidate";
 
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+});
 const labels = {
     value: (text: string) => `評価値 ${text}`,
     lossBy: (n: number) => `1位との差 ${n}`,
@@ -36,6 +39,37 @@ it("見出しに題・候補数・差の列の名前・30以内の数を出す",
     );
     expect(v.getByRole("heading").textContent).toBe("☖24手目");
     expect(v.container.textContent).toBe("☖24手目候補13差差30以内 3この先");
+});
+it("題が長くて入らないときは、候補の数を落とさず、横に縮める", () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(120);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(150);
+    const v = render(
+        <BookCandidateHeader
+            title="☗Move 113"
+            count={24}
+            within30={8}
+            labels={{
+                candidates: (n) => `${n} moves`,
+                within30: (n) => `${n} within 30`,
+                loss: "Diff",
+                ahead: "Ahead",
+            }}
+        />,
+    );
+    const fitted = v.getByText("24 moves").closest<HTMLElement>("[style]");
+    expect(fitted?.contains(v.getByRole("heading"))).toBe(true);
+    expect(fitted?.style.transform).toBe("scaleX(0.8)");
+});
+it("この先が入らないときは、数を切らずに横に縮める", () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(40);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(50);
+    const v = render(
+        <BookCandidateRow
+            {...props}
+            ahead={{ usi: move.usi, end: "merge", count: 3, mergePly: 120, replies: [] }}
+        />,
+    );
+    expect(v.getByText("↳ 120手目").style.transform).toBe("scaleX(0.8)");
 });
 it("届く前と後で列を保つ。別の手の返事は使わない", () => {
     const v = render(<BookCandidateRow {...props} next played />);

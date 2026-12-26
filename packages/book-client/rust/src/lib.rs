@@ -8,6 +8,7 @@ pub mod bindings;
 pub mod cut;
 pub mod export;
 pub mod failure;
+pub mod propagated;
 pub mod reader;
 pub mod similar;
 pub mod walk;

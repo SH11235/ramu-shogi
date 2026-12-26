@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AnalyzePanel } from "../analyze/AnalyzePanel";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
-import { BOOK_GAP, BOOK_STACK_GAP } from "../layout";
+import { BOOK_GAP, BOOK_STACK_GAP, rem } from "../layout";
 import { SIMILAR_BAR_HEIGHT, SimilarBar } from "../similar/SimilarBar";
 import { SimilarPanel, useShowsSimilar } from "../similar/SimilarPanel";
 import { isAtSimilar } from "../view";
@@ -11,7 +11,7 @@ import { LinePanel } from "./LinePanel";
 import { MoreMoves } from "./MoreMoves";
 import { PhoneMoves } from "./PhoneMoves";
 import { useKeepFocus } from "./useKeepFocus";
-import { useShownPosition } from "./useShownPosition";
+import { useLineless, useShownPosition } from "./useShownPosition";
 
 interface MovesAreaProps {
     analysis: AnalysisSwitch;
@@ -26,7 +26,8 @@ export function MovesArea({ analysis, exporting }: MovesAreaProps) {
     const box = useKeepFocus();
     const phone = layout.kind === "phone";
     const similar = useShowsSimilar(shown.at);
-    const height = phone ? layout.panelHeight : layout.movesHeight;
+    const lineless = useLineless(shown.at);
+    const height = lineless ? layout.panelHeight : layout.movesHeight;
     const first = line[0].ply;
     // 開いている間に手順が短くなることがある。
     const opened = more !== null && more > first && more - first < line.length ? more : null;
@@ -47,17 +48,21 @@ export function MovesArea({ analysis, exporting }: MovesAreaProps) {
     return (
         <div
             className={layout.kind === "middle" ? "flex flex-col" : "flex"}
-            style={{ gap: layout.kind === "middle" ? BOOK_STACK_GAP : BOOK_GAP }}
+            style={{ gap: rem(layout.kind === "middle" ? BOOK_STACK_GAP : BOOK_GAP) }}
         >
-            <div ref={box} className="relative" style={{ width: layout.movesWidth, height }}>
+            <div
+                ref={box}
+                className="relative"
+                style={{ width: lineless ? "100%" : rem(layout.movesWidth), height: rem(height) }}
+            >
                 <SimilarBar />
-                <div style={{ height: rowsHeight }}>{moves}</div>
+                <div style={{ height: rem(rowsHeight) }}>{moves}</div>
                 {opened !== null && (
                     <MoreMoves ply={opened} height={height} onClose={() => setMore(null)} />
                 )}
             </div>
-            {!phone && (
-                <div className="min-h-0 flex-1" style={{ width: layout.lineWidth }}>
+            {!phone && !lineless && (
+                <div className="min-h-0 flex-1" style={{ width: rem(layout.lineWidth) }}>
                     <LinePanel onMore={setMore} />
                 </div>
             )}

@@ -53,6 +53,20 @@ it("別の手を選ぶと、前の手順の先を捨てて引き直す", async (
     await waitFor(() => expect(result.current.moves).toEqual(["7g7f", "3c3d"]));
 });
 
+it("通った手が減ったら、前の手順の続きを残さずに引き直す", async () => {
+    const { result, rerender } = follow();
+    const passed = (...moves: string[]) => ({ view: startView({ ...START, moves }) });
+    rerender(passed("2g2f", "3c3d"));
+    await waitFor(() => expect(result.current.settled).toBe(true));
+    rerender(passed("2g2f"));
+    expect(result.current.moves).toEqual(["2g2f"]);
+    await waitFor(() => expect(result.current.moves).toEqual(["2g2f", "8c8d", "2f2e"]));
+    rerender(passed("7g7f"));
+    await waitFor(() => expect(result.current.moves).toEqual(["7g7f", "3c3d"]));
+    rerender(passed());
+    await waitFor(() => expect(result.current.moves).toEqual(["2g2f", "8c8d", "2f2e"]));
+});
+
 it("指せない手があれば、その手前までを出して手数を知らせる", async () => {
     const { book } = createTestBook(TREE);
     const view = startView({ ...START, moves: ["2g2f", "2g2f", "8c8d"] });
@@ -79,6 +93,7 @@ it("似た局面の手順から始めても、探した元の手順の候補手�
         line: { ...START, moves: ["2g2f", "8c8d"] },
         from: "book",
         ply: 2,
+        similar: null,
         found: [],
         index: 0,
     };

@@ -1,6 +1,5 @@
 import { type PieceType, type Player, parseStudySfen } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
-import { useState } from "react";
 import {
     formatBookMove,
     type MoveDisplayNotation,
@@ -8,7 +7,6 @@ import {
     squareLabel,
     withTurnMark,
 } from "../../notation/moveDisplay";
-import { useElementWidth } from "../shogi-match/hooks/useMobileCellSize";
 import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { BookMiniBoard } from "./BookBoards";
 import { BookScore, FitText } from "./BookText";
@@ -31,6 +29,8 @@ export interface BookSimilarCardProps {
         best: { usi: string; value: number; playable: boolean } | null;
     };
     layout: "landscape" | "portrait" | "mobile";
+    /** 言葉を下に置く配置での、小盤の 1 マス。省くと配置ごとの大きさ。幅が足りなければ縮める。 */
+    cellSize?: number;
     flipBoard?: boolean;
     onSelect: () => void;
     labels: {
@@ -98,31 +98,26 @@ export function differenceLines({
 export function BookSimilarCard({
     position,
     layout,
+    cellSize,
     labels,
     flipBoard,
     onSelect,
 }: BookSimilarCardProps) {
-    const [root, setRoot] = useState<HTMLButtonElement | null>(null);
-    const width = useElementWidth(root);
     const wide = layout === "landscape";
-    const preferred = layout === "portrait" ? 13 : 12;
-    const size = wide
-        ? 15
-        : Math.max(10, Math.min(preferred, Math.floor(((width ?? 9 * preferred + 2) - 2) / 9)));
+    const size = cellSize ?? { landscape: 15, portrait: 13, mobile: 12 }[layout];
     const { best, sfen, turn } = position;
     const notation = useMoveDisplayNotation();
     const lines = differenceLines({ position, labels, layout, notation });
     return (
         <button
-            ref={setRoot}
             type="button"
             onClick={onSelect}
             className={cn(
-                "flex w-full min-w-0 cursor-pointer items-center border-b border-border text-xs text-wafuu-sumi active:bg-wafuu-washi-warm [@media(hover:hover)]:hover:bg-wafuu-washi-warm",
-                wide ? "h-[154px] gap-3 text-sm" : "flex-col gap-1",
-                layout === "portrait" && "h-[188px]",
-                layout === "mobile" && "h-[179px]",
+                "flex w-full min-w-0 cursor-pointer items-center border-b border-border text-xs text-wafuu-sumi focus-visible:focus-ring-inset active:bg-wafuu-washi-warm [@media(hover:hover)]:hover:bg-wafuu-washi-warm",
+                wide ? "h-38.5 gap-3 text-sm" : "flex-col gap-1",
             )}
+            // 言葉の少ない札も、違いを 3 行書いた札と同じ高さにする。
+            style={wide ? undefined : { height: `${(9 * size + 71) / 16}rem` }}
         >
             <BookMiniBoard
                 sfen={sfen}

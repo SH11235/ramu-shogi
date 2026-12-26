@@ -13,12 +13,12 @@ import { ExportBadge } from "../export/ExportBadge";
 import { useBookExport } from "../export/useBookExport";
 import { ViewerGive } from "../give/ViewerGive";
 import type { Draft } from "../image/reading";
-import { APP_HEADER_HEIGHT, BOOK_GAP } from "../layout";
+import { APP_HEADER_HEIGHT, BOOK_GAP, rem } from "../layout";
 import type { AfterOpen } from "../open/afterOpen";
 import { openFailure as describeFailure } from "../open/failure";
 import { OpenNotices } from "../open/OpenNotices";
 import { bookName } from "../open/text";
-import { useBookLine } from "../useBookLine";
+import { covers, useBookLine } from "../useBookLine";
 import { useBookView } from "../useBookView";
 import {
     type BookView,
@@ -66,7 +66,8 @@ interface BookViewerProps {
     /** 続けて別の定跡を開こうとして、開けなかった。 */
     openFailure: OpenFailure | null;
     onOpen: (source: BookSource, options?: OpenOptions) => Promise<void>;
-    onClose: () => void;
+    /** 開く前の画面へ。`next` があれば、前に開いたその定跡へ。 */
+    onClose: (next?: string) => void;
 }
 
 interface ScreenProps {
@@ -103,28 +104,36 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
             onHelp={() => setDialog("help")}
         />
     );
-    // スマホで開いた欄は下端にボタンを持つので、知らせで覆わない。
-    const covered = phone && view.panel !== "moves" && view.panel !== "analyze";
+    const browsing = view.panel === "moves" || view.panel === "analyze";
+    // 下端にボタンを持つ欄では、知らせで覆わない。スマホでは題の下に、ほかでは題の右の空きに出す。
+    const onTop = !browsing && (phone || view.panel !== "added");
     // 足した手の欄は、同じことを欄の中に出している。
     const notStored = losesAdditions(viewer.state.additions) && view.panel !== "added";
     const notices = (
         <div
             className={cn(
                 "z-30",
-                !phone
-                    ? "absolute right-0 bottom-0 w-max min-w-80 max-w-96"
-                    : covered
-                      ? "absolute inset-x-2"
-                      : "fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))]",
+                phone
+                    ? onTop
+                        ? "absolute inset-x-2"
+                        : "fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))]"
+                    : [
+                          "absolute w-max min-w-80 max-w-96",
+                          onTop ? "top-0.5 right-12" : "right-0 bottom-0",
+                      ],
             )}
-            style={covered ? { top: APP_HEADER_HEIGHT + PANEL_TITLE_HEIGHT + 8 } : undefined}
+            style={
+                phone && onTop
+                    ? { top: rem(APP_HEADER_HEIGHT + PANEL_TITLE_HEIGHT + 8) }
+                    : undefined
+            }
         >
             {notice ? (
                 <BookNotice key={notice.id} {...notice.notice} onDismiss={onDismiss} />
             ) : (
                 notStored && <NotStoredNotice />
             )}
-            <OpenNotices hidden={notice !== null || notStored || covered} />
+            <OpenNotices hidden={notice !== null || notStored || !browsing} />
         </div>
     );
     return (
@@ -144,7 +153,8 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                 documentTitle={t("bookPage.open.title")}
                 right={
                     phone ? (
-                        <div className="flex shrink-0 items-center gap-1">
+                        // 左の端の、メニューの入口の分は残す。
+                        <div className="flex max-w-[calc(100%-2.5rem)] shrink-0 items-center gap-1">
                             <ReturnButtons />
                             <FindSheet entries={entries} />
                             {menu}
@@ -157,7 +167,7 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
             {phone ? (
                 <h1 className="sr-only">{name}</h1>
             ) : (
-                <div className="mx-auto" style={{ width: layout.contentWidth }}>
+                <div className="mx-auto" style={{ width: rem(layout.contentWidth) }}>
                     <TitleRow
                         entries={shownEntries}
                         badge={
@@ -172,7 +182,7 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
             )}
             <main
                 className={cn("mx-auto flex", !beside && "flex-col items-center")}
-                style={{ width: layout.contentWidth, gap: beside ? BOOK_GAP : 0 }}
+                style={{ width: rem(layout.contentWidth), gap: beside ? rem(BOOK_GAP) : 0 }}
             >
                 <BoardColumn
                     analysis={analysis}
@@ -211,7 +221,7 @@ export function BookViewer({
     const { probe, layout } = useBookLayout();
     const { moves: shownMoves, failure, ...shown } = useBookLine(book, view, state.additions);
     const [image, setImage] = useState<File | null>(null);
-    const [placing, setPlacing] = useState<Draft | null>(null);
+    const [placing, setPlacing] = useState<readonly Draft[]>([]);
     const [preview, setPreview] = useState<{ at: string; usi: string } | null>(null);
     const [marks, setBoardMarks] = useState<BoardMarks | null>(null);
     const [override, setBoardOverride] = useState<BoardOverride | null>(null);
@@ -229,16 +239,22 @@ export function BookViewer({
         setReported(openFailure);
         if (openFailure) {
             const { code, source } = openFailure;
-            notify({ message: describeFailure(code, source.kind).text, persistent: true });
+            const { text, recovery } = describeFailure(code, source.kind);
+            const reload = {
+                label: t("bookPage.viewer.reload"),
+                onSelect: () => window.location.reload(),
+            };
+            notify({
+                message: text,
+                action: recovery === "reload" ? reload : undefined,
+                persistent: true,
+            });
         }
     }
 
     /** `line` で画面に出ている手。描き直す前に手順が替わっていれば、延ばした先は無い。 */
     const shownIn = ({ line }: BookView) =>
-        line === view.line ||
-        (line.start === view.line.start && line.moves.every((move, i) => move === shownMoves[i]))
-            ? shownMoves
-            : line.moves;
+        covers({ request: view.line, moves: shownMoves }, line) ? shownMoves : line.moves;
 
     const actions: Viewer["actions"] = {
         goTo: (ply) => update((now) => goTo(now, ply, shownIn(now))),
@@ -259,9 +275,10 @@ export function BookViewer({
         },
         flip: () => update(flip),
         notify,
-        openBook: (source, { keepView = false } = {}) =>
-            onOpen(source, keepView ? { view: latestView() } : {}),
-        closeBook: onClose,
+        openBook: (source, { keepView, view: chosen, left } = {}) =>
+            onOpen(source, { view: keepView ? latestView() : chosen, left }),
+        returnTo: onClose,
+        closeBook: () => onClose(),
     };
 
     const viewer: Viewer | null = layout && {
@@ -282,7 +299,10 @@ export function BookViewer({
         setBoardOverride,
     };
     return (
-        <div className="relative w-full overflow-hidden" style={{ height: layout?.pageHeight }}>
+        <div
+            className="relative w-full overflow-hidden"
+            style={{ height: layout ? rem(layout.pageHeight) : undefined }}
+        >
             {/* バーの出入りで変わらない窓の高さ (svh) を測る。 */}
             <div
                 ref={probe}

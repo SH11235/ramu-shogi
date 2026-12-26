@@ -34,6 +34,16 @@ export function useShownPosition(): ShownPosition {
     return loading ? kept : latest;
 }
 
+/**
+ * 手順の欄に出す行が無いか。`at` は、欄に出している局面。候補手がある局面は、手順がまだ届いていない
+ * だけなので数えない。
+ */
+export function useLineless({ known, moves }: ViewerPosition): boolean {
+    const { layout, line, origin, brokenAt } = useBookViewer();
+    const empty = line.length === 1 && origin.length === 0 && brokenAt === null;
+    return layout.kind !== "phone" && empty && known !== null && moves.length === 0;
+}
+
 /** `on` が `ms` ミリ秒続いたら true。 */
 export function useSlow(on: boolean, ms = 300) {
     const [slow, setSlow] = useState(false);

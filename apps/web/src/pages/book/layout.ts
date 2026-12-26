@@ -1,4 +1,7 @@
-/** `/book` の配置。窓の幅と高さだけから決め、画面の状態や中身を式に入れない (盤を動かさないため)。 */
+/**
+ * `/book` の配置。窓の幅と高さだけから決め、画面の状態や中身を式に入れない (盤を動かさないため)。
+ * 長さの単位は rem の 1/16。文字を大きくしたブラウザでは、文字も行も盤も同じ割合で大きくなる。
+ */
 
 export type BookLayoutKind = "phone" | "wide" | "tall" | "middle";
 
@@ -48,6 +51,13 @@ const PHONE_GRAPH_HEIGHT = 40;
 const TALL_GRAPH_HEIGHT = 72;
 const MIN_ROWS = 5;
 const MAX_MOVES_WIDTH = 480;
+
+/** 配置の長さを style に渡す形。 */
+export const rem = (length: number) => `${length / 16}rem`;
+
+/** 配置の長さ 1 の px。測った px を、配置の単位に直すのに使う。 */
+export const unitPx = () =>
+    Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
 
 const clamp = (min: number, x: number, max: number) => Math.max(min, Math.min(x, max));
 

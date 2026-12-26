@@ -1,7 +1,7 @@
 import { t } from "@shogi/i18n";
 import { BookCandidateHeader } from "@shogi/ui/components/book/BookCandidate";
 import { withTurnMark } from "@shogi/ui/notation/moveDisplay";
-import { useState } from "react";
+import { type KeyboardEvent, useState } from "react";
 import { BOOK_PHONE_HEADER_HEIGHT } from "../layout";
 import { useBookViewer } from "../viewer/context";
 import { PANEL_TITLE_HEIGHT, Panel } from "../viewer/Panel";
@@ -36,10 +36,27 @@ export function MoreMoves({ ply, height, onClose }: MoreMovesProps) {
         actions.choose(usi, ply - 1);
     }
 
+    function onKeyDown(event: KeyboardEvent) {
+        const move = /^[1-9]$/.test(event.key) ? at.moves[Number(event.key) - 1] : undefined;
+        if (!move || event.ctrlKey || event.altKey || event.metaKey) return;
+        event.preventDefault();
+        choose(move.usi);
+    }
+
+    const title = withTurnMark(at.position.turn, t("bookPage.viewer.ply", { n: ply }));
     return (
-        <div className="absolute inset-0 z-20 bg-background">
+        // 開いたダイアログとして扱われる間、後ろの手送りと検討はキーを受けない。
+        <div
+            role="dialog"
+            data-state="open"
+            aria-label={title}
+            // 空いた所を押しても、キーを受けられるようにする。
+            tabIndex={-1}
+            className="absolute inset-0 z-20 bg-background outline-none"
+            onKeyDown={onKeyDown}
+        >
             <Panel
-                title={withTurnMark(at.position.turn, t("bookPage.viewer.ply", { n: ply }))}
+                title={title}
                 onClose={onClose}
                 fixed={
                     <BookCandidateHeader

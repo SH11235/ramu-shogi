@@ -6,7 +6,13 @@ import { formatBookMove, withTurnMark } from "@shogi/ui/notation/moveDisplay";
 import { useState } from "react";
 import { useBookViewer } from "../viewer/context";
 
-/** 足した手を変える操作。取り消したものは、知らせから元に戻せる。 */
+/** 取り消したまとまりと、そのことを知らせる文。 */
+export interface Removed {
+    message: string;
+    groups: AddedGroup[];
+}
+
+/** 足した手を変える操作。できなければ理由を知らせ、null を返す。 */
 export function useAdditionEdits() {
     const { book, view, current, actions } = useBookViewer();
     const notation = useMoveDisplayNotation();
@@ -30,24 +36,14 @@ export function useAdditionEdits() {
             const message =
                 code === "tooLarge"
                     ? tooLarge
-                    : t(
-                          code === "notBook"
-                              ? "bookPage.open.failure.notBook"
-                              : "bookPage.added.failed",
-                      );
+                    : code === "outOfRange"
+                      ? t("bookPage.added.outOfRange")
+                      : code === "notBook"
+                        ? t("bookPage.open.failure.notBook")
+                        : t("bookPage.added.failed");
             actions.notify({ message });
         }
         return null;
-    }
-
-    function offerRestore(message: string, groups: AddedGroup[]) {
-        actions.notify({
-            message,
-            action: {
-                label: t("bookPage.added.restore"),
-                onSelect: () => void run(() => book.additions.restore(groups)),
-            },
-        });
     }
 
     return {
@@ -61,28 +57,31 @@ export function useAdditionEdits() {
         /** 足した手の値だけを替える。先に足すので、途中で止まっても元の手は残る。 */
         replace: ({ id, line }: AddedGroup, steps: AddedStep[]) =>
             run(async () => {
-                await book.additions.add(steps, line);
+                const added = await book.additions.add(steps, line);
                 await book.additions.remove(id);
+                return added;
             }),
-        async remove(id: string) {
+        async remove(id: string): Promise<Removed | null> {
             const group = await run(() => book.additions.remove(id));
-            if (!group) return;
+            if (!group) return null;
             const { sfen, usi } = group.steps[group.steps.length - 1];
             const position = parseStudySfen(sfen);
             const move = withTurnMark(position.turn, formatBookMove(position, usi, notation));
-            offerRestore(
+            const message =
                 group.line || group.steps.length === 1
                     ? t("bookPage.added.removed", { move })
-                    : t("bookPage.added.cleared", { n: group.steps.length }),
-                [group],
-            );
+                    : t("bookPage.added.cleared", { n: group.steps.length });
+            return { message, groups: [group] };
         },
-        async clear() {
+        async clear(): Promise<Removed | null> {
             const { moves } = book.getState().additions;
             const groups = await run(() => book.additions.clear());
-            if (!groups?.length) return;
-            offerRestore(t("bookPage.added.cleared", { n: moves }), groups);
+            if (!groups?.length) return null;
+            return { message: t("bookPage.added.cleared", { n: moves }), groups };
         },
+        /** 戻せたかを返す。 */
+        restore: async ({ groups }: Removed) =>
+            (await run(() => book.additions.restore(groups).then(() => true))) ?? false,
         async importFile(file: File) {
             const moves = await run(
                 () => book.additions.importFile(file),

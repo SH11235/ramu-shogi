@@ -16,11 +16,17 @@ import {
     subscribeLocalGames,
 } from "../lib/localGames";
 
+/** 結果の画面を出していた対局と、見ていた局面。 */
+export interface FinishedGame {
+    record: PlayRecord;
+    ply: number;
+}
+
 /**
  * 対局画面の対局を端末に残し、指しかけの対局を続きから始められるようにする。
- * `returned` は、別の画面へ移る前に結果の画面を出していた、終えた対局と見ていた局面。
+ * `returned` は、別の画面へ移る前に結果の画面を出していた対局。
  */
-export function usePlaySaves(returned?: { id: string; ply: number }) {
+export function usePlaySaves(returned?: FinishedGame) {
     const [requestedId] = useState(readResumeRequest);
     const [autoResume, setAutoResume] = useState(requestedId !== null);
     const [resumable, setResumable] = useState<PlayRecord | null>(() => {
@@ -95,12 +101,10 @@ export function usePlaySaves(returned?: { id: string; ply: number }) {
             autoResume: autoResume && resumable !== null && resumable.id === requestedId,
             finished: returning && {
                 ply: returning.ply,
-                onShow: (): PlayRecord | null => {
+                onShow: (): PlayRecord => {
                     setReturning(null);
-                    const record = readLocalGame(returning.id)?.record;
-                    if (!record?.result) return null;
-                    lastRecordRef.current = record;
-                    return record;
+                    lastRecordRef.current = returning.record;
+                    return returning.record;
                 },
             },
             onChange: (record: PlayRecord) => {
@@ -137,8 +141,8 @@ export function usePlaySaves(returned?: { id: string; ply: number }) {
             setSaved(false);
             releaseClaim();
         },
-        /** 結果の画面を出している、端末に残した対局。 */
-        finishedGameId: () => (lastRecordRef.current?.result ? lastRecordRef.current.id : null),
+        /** 結果の画面を出している対局。 */
+        finishedRecord: () => (lastRecordRef.current?.result ? lastRecordRef.current : null),
         /** 終えた対局から研究ノートを作った。一覧から開くときに、同じノートを開く。 */
         onStudyCreated: (studyId: string) => {
             const record = lastRecordRef.current;

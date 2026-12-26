@@ -37,7 +37,7 @@ interface LineRowsOptions {
 }
 
 const Bordered = ({ children }: { children: ReactNode }) => (
-    <div className="border-b border-border">{children}</div>
+    <div className="h-full border-b border-border">{children}</div>
 );
 
 /** `at` の局面の候補手。名前を付けるのは、升に出るものだけ。 */

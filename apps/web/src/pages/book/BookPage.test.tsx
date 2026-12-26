@@ -20,7 +20,7 @@ import { type BookView, startView } from "./view";
 
 interface Screen {
     onOpen: (source: BookSource, options?: OpenOptions) => void;
-    onClose: () => void;
+    onClose: (next?: string) => void;
 }
 const page = vi.hoisted(() => ({
     client: {} as Partial<BookClient>,
@@ -30,6 +30,8 @@ const page = vi.hoisted(() => ({
     asking: null as Asking | null,
 }));
 vi.mock("./client", () => ({ bookClient: () => page.client }));
+const isOutdated = vi.hoisted(() => vi.fn(async () => false));
+vi.mock("./outdated", () => ({ isOutdated }));
 vi.mock("../../components/AppDialogs", () => ({ confirmDialog: vi.fn() }));
 vi.mock("./viewer/BookViewer", () => ({
     BookViewer: ({ book, initial, ...screen }: Screen & { book: OpenBook; initial: BookView }) => {
@@ -119,8 +121,8 @@ async function show(before?: (history: RouterHistory) => void) {
             router.history[step]();
             await settle();
         },
-        async close() {
-            page.screen.onClose?.();
+        async close(next?: string) {
+            page.screen.onClose?.(next);
             await settle();
         },
     };
@@ -158,6 +160,37 @@ it("戻って取り直している途中で進むと、後から替わらない"
     await finish();
     expect(screen.getByText("mine を開いた")).toBeTruthy();
     expect(router.state.location.search).toMatchObject({ book: "mine" });
+});
+
+it.each([
+    { code: "crashed", stale: true, shown: "outdated" },
+    { code: "crashed", stale: false, shown: "crashed" },
+    { code: "notBook", stale: true, shown: "notBook" },
+] as const)(
+    "版が替わったか ($stale) は、部品が動かなかったときだけ確かめる ($code)",
+    async ({ code, stale, shown }) => {
+        isOutdated.mockResolvedValueOnce(stale);
+        page.client.open = async () => {
+            throw Object.assign(new Error(code), { name: "BookError", code });
+        };
+        const { start } = await show();
+        await start(MINE);
+        expect(screen.getByText(shown)).toBeTruthy();
+        isOutdated.mockReset().mockResolvedValue(false);
+    },
+);
+
+it("手を残して別の定跡を開いたら、残した定跡を伝え、そこへ戻れる", async () => {
+    const { start, finish, close } = await show();
+    await start(MINE);
+    await finish();
+    await start(SAMPLE, { left: 2 });
+    await finish();
+    expect(page.screen).toMatchObject({ after: { left: { from: "mine", moves: 2 } } });
+    await close("mine");
+    await finish();
+    expect(screen.getByText("mine を開いた")).toBeTruthy();
+    expect(page.screen).toMatchObject({ after: { left: null } });
 });
 
 it("書き出しの途中で別の定跡を開くときは 1 度だけ尋ね、開けてから止める", async () => {

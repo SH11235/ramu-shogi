@@ -1,11 +1,12 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DragOrigin, DragPayload } from "./types";
+import type { DragOrigin, DragPayload, DropTarget } from "./types";
 import { usePieceDnd } from "./usePieceDnd";
 
-// 当たり判定は elementFromPoint を使う（jsdom に無い）。ここではドロップ先を見ないので外す。
+// 当たり判定は elementFromPoint を使う（jsdom に無い）。
+const getDropTarget = vi.hoisted(() => vi.fn<(x: number, y: number) => DropTarget | null>());
 vi.mock("./hitDetection", () => ({
-    getDropTarget: () => null,
+    getDropTarget,
     dropTargetEquals: (a: unknown, b: unknown) => a === b,
 }));
 
@@ -34,6 +35,7 @@ let now = 0;
 
 beforeEach(() => {
     now = 1_000;
+    getDropTarget.mockReturnValue(null);
     vi.spyOn(performance, "now").mockImplementation(() => now);
 });
 
@@ -140,6 +142,59 @@ describe("usePieceDnd: ドラッグ直後の click", () => {
         t.source.button.click();
 
         expect(t.source.onClick).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("usePieceDnd: 指で引く", () => {
+    const touch = (longPressMs?: number) => {
+        const onDrop = vi.fn();
+        const hook = renderHook(() =>
+            usePieceDnd({ onDrop, ...(longPressMs !== undefined && { config: { longPressMs } }) }),
+        );
+        const down = {
+            pointerId: POINTER_ID,
+            pointerType: "touch",
+            clientX: 0,
+            clientY: 0,
+            target: document.body,
+        };
+        act(() => {
+            hook.result.current.startDrag(ORIGIN, PAYLOAD, down as unknown as PointerEvent);
+            document.dispatchEvent(pointerEvent("pointermove", 40, 40));
+        });
+        return { hook, onDrop };
+    };
+    const scrolls = () => document.dispatchEvent(new Event("touchmove", { cancelable: true }));
+
+    it("長押しを待たない設定なら、動かした時点で始まり、画面を巻かない", () => {
+        const { hook } = touch(0);
+        expect(hook.result.current.state.isDragging).toBe(true);
+        expect(scrolls()).toBe(false);
+        act(() => {
+            document.dispatchEvent(pointerEvent("pointerup", 40, 40));
+        });
+        expect(scrolls()).toBe(true);
+    });
+
+    it("長押しを待つ設定なら、先に動かした指は画面を巻く", () => {
+        const { hook } = touch();
+        expect(hook.result.current.state.isDragging).toBe(false);
+        expect(scrolls()).toBe(true);
+    });
+
+    it("描画が追いつかないうちに離しても、離した位置へ落とす", () => {
+        getDropTarget.mockImplementation((x) => ({
+            type: "board",
+            square: x > 80 ? "2f" : "7f",
+        }));
+        const { onDrop } = touch(0);
+        act(() => {
+            document.dispatchEvent(pointerEvent("pointermove", 100, 100));
+            document.dispatchEvent(pointerEvent("pointerup", 100, 100));
+        });
+        expect(onDrop).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ target: { type: "board", square: "2f" } }),
+        );
     });
 });
 

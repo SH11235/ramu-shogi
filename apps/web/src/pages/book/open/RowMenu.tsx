@@ -19,7 +19,7 @@ export function RowMenu({ name, items }: RowMenuProps) {
             <PopoverTrigger
                 ref={trigger}
                 aria-label={label}
-                className="flex size-10 shrink-0 items-center justify-center rounded-md text-wafuu-sumi-light transition-colors hover:bg-muted/60 hover:text-wafuu-sumi focus-visible:outline-none focus-visible:focus-ring"
+                className="flex size-10 shrink-0 items-center justify-center rounded-md text-wafuu-sumi-light transition-colors hover:bg-muted/60 hover:text-wafuu-sumi focus-visible:focus-ring"
             >
                 <MoreIcon />
             </PopoverTrigger>
@@ -29,7 +29,7 @@ export function RowMenu({ name, items }: RowMenuProps) {
                         <li key={item.label}>
                             <button
                                 type="button"
-                                className="flex min-h-10 w-full items-center rounded-md px-3 text-left text-sm text-wafuu-sumi transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:focus-ring"
+                                className="flex min-h-10 w-full items-center rounded-md px-3 text-left text-sm text-wafuu-sumi transition-colors hover:bg-muted/50 focus-visible:focus-ring"
                                 onClick={() => {
                                     setOpen(false);
                                     item.onSelect(trigger.current);

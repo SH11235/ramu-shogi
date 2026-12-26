@@ -25,8 +25,8 @@ interface RecentRowProps {
     failure: RowFailure | null;
     /** 前の続きを開くのに、ファイルを読む許可が要る。 */
     asking: boolean;
-    /** ファイルに保存し終えた。 */
-    saved: boolean;
+    /** ファイルに保存した結果。 */
+    saved: string | null;
     onOpen: (fromStart: boolean) => void;
     onStore: () => void;
     onSave: () => void;
@@ -84,7 +84,7 @@ function RecentRow({
                 </button>
                 <div className="flex shrink-0 items-center gap-1 pr-1">
                     <span role="status" className="text-xs text-wafuu-sumi-light">
-                        {saved && t("bookPage.export.saved")}
+                        {saved}
                     </span>
                     {book.access === "choose" && !failure && (
                         <Button variant="outline" onClick={() => onOpen(false)}>

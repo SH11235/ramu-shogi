@@ -35,54 +35,84 @@ interface SimilarCardsProps {
     /** 定跡の索引を作っている間だけ。 */
     indexing: BookProgress | null;
     kind: BookLayoutKind;
+    /** 欄の幅が余っているとき、横に並べて大きくする小盤の 1 マス。 */
+    largeCell?: number;
     flipped: boolean;
     onSelect: (index: number) => void;
 }
 
 /** 似た局面の札。知らせは次の札が来る所に出し、札が届いても前の札を動かさない。 */
-export function SimilarCards({ search, indexing, kind, flipped, onSelect }: SimilarCardsProps) {
-    const { found, status, retry } = search;
-    const layout = CARD_LAYOUT[kind];
+export function SimilarCards({
+    search,
+    indexing,
+    kind,
+    largeCell,
+    flipped,
+    onSelect,
+}: SimilarCardsProps) {
+    const { found, status, slow, percent, stop, retry } = search;
+    const layout = largeCell ? "portrait" : CARD_LAYOUT[kind];
     const inRow = layout !== "landscape";
     const cell = cn(
-        "flex min-h-10 items-center gap-2 py-2 text-sm text-wafuu-sumi",
-        inRow && (found.length === 0 ? "col-span-3" : "flex-col justify-center text-xs"),
+        "flex min-h-14 items-center gap-2 text-sm text-wafuu-sumi",
+        inRow &&
+            (found.length === 0 ? "col-span-3" : "flex-col justify-center text-center text-xs"),
     );
-    const percent =
+    const searching = status === "searching";
+    const none = status === "done" && found.length === 0;
+    const prepared =
         indexing && indexing.total > 0 ? Math.floor((100 * indexing.done) / indexing.total) : null;
     return (
-        <div className={cn("px-2 md:px-0", inRow && "grid grid-cols-3 gap-1.5 pt-1.5")}>
+        <div
+            className={cn(
+                "px-2 md:px-0",
+                inRow && "grid grid-cols-3 pt-1.5",
+                inRow && (largeCell ? "gap-3" : "gap-1.5"),
+            )}
+        >
             {found.map((position, index) => (
                 <BookSimilarCard
                     key={position.sfen}
                     position={position}
                     layout={layout}
+                    cellSize={largeCell}
                     flipBoard={flipped}
                     labels={similarLabels()}
                     onSelect={() => onSelect(index)}
                 />
             ))}
-            {status === "searching" && (
-                <div role="status" className={cell}>
+            <div className={status === "done" && !none ? "sr-only" : cell}>
+                {searching && (
                     <Spinner size="sm" label="" aria-hidden="true" className="text-wafuu-sumi" />
-                    {percent === null
-                        ? t("bookPage.similar.searching")
-                        : t("bookPage.similar.preparing", { n: percent })}
-                </div>
-            )}
-            {status === "failed" && (
-                <div role="alert" className={cell}>
-                    <span className="text-destructive">{t("bookPage.similar.failed")}</span>
-                    <Button variant="outline" onClick={retry}>
-                        {t("bookPage.similar.retry")}
+                )}
+                {/* 進みの数まで読み上げないように、状態の言葉だけを入れる。 */}
+                <span role="status" className="empty:absolute">
+                    {searching &&
+                        (prepared === null
+                            ? t("bookPage.similar.searching")
+                            : t("bookPage.similar.preparing", { n: prepared }))}
+                    {none && t("bookPage.similar.none")}
+                    {status === "done" && !none && t("bookPage.similar.found", { n: found.length })}
+                </span>
+                {searching && slow && percent !== null && (
+                    <span className="font-mono">{percent}%</span>
+                )}
+                {status === "failed" && (
+                    <span role="alert" className="text-destructive">
+                        {t("bookPage.similar.failed")}
+                    </span>
+                )}
+                {/* 押した後もフォーカスが残るように、やめるのと探し直すのは同じボタンにする。 */}
+                {(searching ? slow : status !== "done") && (
+                    <Button variant="outline" onClick={searching ? stop : retry}>
+                        {searching
+                            ? t("bookPage.similar.stop")
+                            : status === "stopped" && found.length === 0
+                              ? t("bookPage.similar.search")
+                              : t("bookPage.similar.retry")}
                     </Button>
-                </div>
-            )}
-            {status === "done" && found.length === 0 && (
-                <p role="status" className={cell}>
-                    {t("bookPage.similar.none")}
-                </p>
-            )}
+                )}
+            </div>
         </div>
     );
 }

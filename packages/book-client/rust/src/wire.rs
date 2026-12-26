@@ -135,12 +135,6 @@ pub struct CutRequest {
     pub max_plies: Option<u32>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
-pub struct CutSize {
-    pub positions: u64,
-    pub bytes: u64,
-}
-
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(untagged)]
 pub enum SimilarQuery {

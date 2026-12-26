@@ -9,6 +9,7 @@ use rshogi_book_file::layer::{Layer, Overlay};
 use rshogi_book_file::parents::parents_of_all;
 use rshogi_book_file::source::ReadAt;
 
+use crate::export::DRAW;
 use crate::failure::{BAD_REQUEST, Code, Result};
 use crate::reader::DB_HEADER;
 use crate::wire::{
@@ -72,6 +73,12 @@ impl Added {
         Ok(!self.pending.is_empty() && self.pending.contains(&unified_move(key, mv)?))
     }
 
+    /// 値がどれも `.ybb` で表せるか。親の手は符号違いになるので、負の側も同じ幅まで。
+    pub fn fits_ybb(&self) -> bool {
+        let mut rows = self.layer.iter().flat_map(|(_, entry)| &entry.rows);
+        rows.all(|row| row.value.unsigned_abs() <= i16::MAX as u32)
+    }
+
     /// 値がまだ決まっていない手を、行き先の 1 位の値で埋めた層。
     pub fn filled<S: ReadAt>(&self, book: &BookFile<S>) -> Result<Layer> {
         let mut layer = self.layer.clone();
@@ -111,7 +118,7 @@ impl Added {
     ) -> Result<Option<i32>> {
         let next = key.board()?.play(*mv).ok_or(BAD_REQUEST)?;
         let key = next.key()?;
-        let Some(found) = Overlay::new(book, layer, 0).find_either(&key)? else {
+        let Some(found) = Overlay::new(book, layer, DRAW).find_either(&key)? else {
             return Ok(None);
         };
         let position = next.position()?;
@@ -148,7 +155,7 @@ impl Added {
             .copied()
             .collect();
         let nothing = Layer::new();
-        let original = Overlay::new(book, &nothing, 0);
+        let original = Overlay::new(book, &nothing, DRAW);
         let parents = parents_of_all(&original, &rest, &mut |_| ControlFlow::Continue(()))?;
         for (key, _) in rest
             .iter()

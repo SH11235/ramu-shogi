@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, use, useState } from "react";
 import { useBookViewer } from "../viewer/context";
-import { useCloseOnBack } from "../viewer/useOverlay";
+import { useOverlay } from "../viewer/useOverlay";
 
 interface SimilarAsk {
     /** いまの局面で、似た局面を探すように頼まれている。 */
@@ -19,7 +19,7 @@ export function SimilarAskProvider({ children }: { children: ReactNode }) {
     if (askedAt !== null && askedAt !== current.sfen) setAskedAt(null);
     const close = () => setAskedAt(null);
     // 定跡に無い局面では、閉じても候補手の欄にはならない。
-    useCloseOnBack(asked && current.moves.length > 0, close);
+    useOverlay(asked && current.moves.length > 0, close);
     return (
         <SimilarAskContext
             value={{

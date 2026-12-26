@@ -103,18 +103,17 @@ export function OpenScreen({
         if (picked) await recent.store(book, picked);
     }
 
-    function remove({ book: { id }, of }: Removal) {
+    async function remove({ book, of }: Removal) {
         setRemoval(null);
-        if (of === "stored") return void recent.removeStored(id);
+        if (of === "stored") return recent.removeStored(book.id);
+        const left = await recent.forget(book);
+        if (left) return askRemoval({ book: left, of });
         // 行ごと消えるボタンに、フォーカスを残さない。
-        returnFocus.current = heading.current;
         heading.current?.focus();
-        void recent.forget(id);
     }
 
-    function askRemoval(next: Removal, trigger: HTMLButtonElement | null) {
-        if (!isLasting(next)) return remove(next);
-        returnFocus.current = trigger;
+    function askRemoval(next: Removal) {
+        if (!isLasting(next)) return void remove(next);
         setRemoval(next);
     }
 
@@ -148,6 +147,10 @@ export function OpenScreen({
                 label: t("bookPage.open.chooseAgain"),
                 onSelect: () => book && void openRecent(book, false, true),
             },
+            reload: {
+                label: t("bookPage.viewer.reload"),
+                onSelect: () => window.location.reload(),
+            },
         };
         return { text, action: actions[recovery] };
     }
@@ -170,6 +173,7 @@ export function OpenScreen({
                 openImage: openGiven,
                 openBook: open,
                 refuse: setRefusal,
+                isOpen: () => false,
             }}
             surface={phone ? "sheet" : "popover"}
         >
@@ -179,7 +183,7 @@ export function OpenScreen({
             />
             <PageContainer className="gap-8">
                 <div className="flex flex-col gap-2">
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
                         <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE_CLASS}>
                             {t("bookPage.open.title")}
                         </h1>
@@ -223,7 +227,10 @@ export function OpenScreen({
                                         : work?.id === book.id && work.state === "running"
                                           ? work
                                           : null,
-                                    saved: work?.id === book.id && work.state === "done",
+                                    saved:
+                                        work?.id === book.id && work.state === "done"
+                                            ? work.text
+                                            : null,
                                     failure:
                                         (isAt(failure?.source, book) ? failureLine(book) : null) ??
                                         workFailure(book),
@@ -231,9 +238,14 @@ export function OpenScreen({
                                     onOpen: (fromStart) => void openRecent(book, fromStart),
                                     onStore: () => void store(book),
                                     onSave: () => void recent.save(book),
-                                    onRemoveStored: (trigger) =>
-                                        askRemoval({ book, of: "stored" }, trigger),
-                                    onForget: (trigger) => askRemoval({ book, of: "row" }, trigger),
+                                    onRemoveStored: (trigger) => {
+                                        returnFocus.current = trigger;
+                                        askRemoval({ book, of: "stored" });
+                                    },
+                                    onForget: (trigger) => {
+                                        returnFocus.current = trigger;
+                                        askRemoval({ book, of: "row" });
+                                    },
                                 })}
                             />
                         )}
@@ -251,7 +263,7 @@ export function OpenScreen({
             </PageContainer>
             <RemoveDialog
                 removal={removal}
-                onRemove={remove}
+                onRemove={(chosen) => void remove(chosen)}
                 onCancel={() => setRemoval(null)}
                 returnFocus={() => returnFocus.current}
             />

@@ -3,7 +3,11 @@ import {
     type MoveDisplayNotation,
     withTurnMark,
 } from "@shogi/ui/notation/moveDisplay";
+import type { LinePoint } from "../positions";
 import type { ViewerPosition } from "./context";
+
+/** 向きの分かる評価値。 */
+export const signed = (value: number) => (value > 0 ? `+${value}` : `${value}`);
 
 /** その局面の評価値。1 位の手の値で、候補手が無ければ、1 手前の候補手に載っている値。 */
 export function valueAt(line: readonly ViewerPosition[], index: number): number | null {
@@ -14,7 +18,7 @@ export function valueAt(line: readonly ViewerPosition[], index: number): number 
 
 /** その局面へ進んだ手。開始局面は空。 */
 export function moveNameAt(
-    line: readonly ViewerPosition[],
+    line: readonly LinePoint[],
     index: number,
     notation: MoveDisplayNotation,
 ): string {

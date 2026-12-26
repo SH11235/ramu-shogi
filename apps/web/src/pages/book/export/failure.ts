@@ -1,9 +1,13 @@
 import { type BookErrorCode, type ExportEstimate, isBookError } from "@shogi/book-client";
 import type { SimpleMessageId } from "@shogi/i18n";
+import { isOutdated } from "../outdated";
 
 export interface ExportFailure {
-    /** `unfinished` は、前に開いたときの書き出しが終わらないまま閉じられた。 */
-    code: BookErrorCode | "unfinished";
+    /**
+     * `unfinished` は、前に開いたときの書き出しが終わらないまま閉じられた。
+     * `outdated` は、版が替わり、書き出しに使うものを取れない。
+     */
+    code: BookErrorCode | "unfinished" | "outdated";
     /** `mutualCheck` のとき、循環の中の 1 局面。 */
     position?: string;
 }
@@ -11,7 +15,7 @@ export interface ExportFailure {
 /** 失敗の後の次の一手。 */
 export type ExportRecovery =
     /** ほかの作る場所を選んだ状態にする。 */
-    "elsewhere" | "showPosition" | "showAdded" | "chooseAgain" | "again";
+    "elsewhere" | "showPosition" | "showAdded" | "chooseAgain" | "again" | "reload";
 
 interface FailureView {
     text: SimpleMessageId;
@@ -50,13 +54,15 @@ const FAILURES: Partial<Record<ExportFailure["code"], FailureView>> = {
     notBook: UNREADABLE,
     truncated: UNREADABLE,
     unsorted: UNREADABLE,
+    outdated: { text: "bookPage.viewer.outdated", recovery: "reload" },
 };
 
 export const failureView = ({ code }: ExportFailure): FailureView => FAILURES[code] ?? UNFINISHED;
 
-export function failureOf(error: unknown): ExportFailure {
-    if (!isBookError(error)) return { code: "crashed" };
-    const { code, position } = error;
+export async function failureOf(error: unknown): Promise<ExportFailure> {
+    const code = isBookError(error) ? error.code : "crashed";
+    if (code === "crashed") return { code: (await isOutdated()) ? "outdated" : code };
+    const position = isBookError(error) ? error.position : undefined;
     return position === undefined ? { code } : { code, position };
 }
 

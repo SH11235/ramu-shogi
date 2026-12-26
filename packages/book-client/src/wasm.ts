@@ -1,5 +1,8 @@
 import type { ExportProgress } from "./types";
 
+/** Wasm が指せるメモリの上限。 */
+export const WASM_BYTES = 4 * 2 ** 30;
+
 /** 定跡の中身。Wasm は `target` に書き込む。 */
 export interface ByteSource {
     size(): number;
@@ -43,13 +46,19 @@ export interface WasmSimilar {
 export interface BookWasm<Book extends WasmBook = WasmBook> {
     Book: new (source: ByteSource, cacheBytes: number) => Book;
     Similar: new (book: Book, query: string, count: number, maxPlaces: number) => WasmSimilar;
-    cut(book: Book, request: string, maxPositions: number, sink?: ByteSink): string;
-    estimate_export(book: Book, draw: number): string;
+    /** 書いた局面の数を返す。少し進めるたびに `pause` を待ち、投げられたら止まる。 */
+    cut(
+        book: Book,
+        request: string,
+        sink: ByteSink,
+        pause: (positions: number) => Promise<void>,
+    ): Promise<number>;
+    estimate_export(book: Book, full: boolean): string;
     reserve(bytes: number): void;
+    /** 影響する所だけでは解けなければ、書かずに `null`。 */
     export_book(
         book: Book,
         method: string,
-        draw: number,
         sink: ByteSink,
         progress: (phase: ExportProgress["phase"], done: number, total: number) => void,
     ): string;

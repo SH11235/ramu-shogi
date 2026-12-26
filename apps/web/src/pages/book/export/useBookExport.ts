@@ -19,6 +19,8 @@ export interface BookExport {
     cancel(): void;
     save(): void;
     cancelSave(): void;
+    /** ダウンロードで渡した定跡を、保存できた。 */
+    confirmSaved(): void;
     keep(): void;
     /** 保存した先・ブラウザに残した先から、書き出した定跡を開く。 */
     open(): Promise<void>;
@@ -122,15 +124,15 @@ export function useBookExport({
         cancel: store.cancel,
         save: () => void store.save(),
         cancelSave: store.cancelSave,
+        confirmSaved: store.confirmSaved,
         keep: () => void store.keep(),
         async open() {
             const source = await store.source();
             if (!source) return;
-            // 写せなくても、足した手は元の定跡に残っている。
-            await store.carry(source).catch(() => undefined);
+            const left = await store.carry(source);
             // 新しい定跡を、書き出しの欄を開いたまま始めない。
             actions.setPanel("moves");
-            await actions.openBook(source, { keepView: true });
+            await actions.openBook(source, { keepView: true, left });
         },
     };
 }

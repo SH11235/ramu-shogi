@@ -7,7 +7,7 @@ import { PasteButton } from "../give/PasteButton";
 export function GiveRow() {
     const { chooseImage } = useGive();
     return (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
             <PasteButton align="start" />
             <Button
                 variant="outline"

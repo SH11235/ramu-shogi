@@ -42,7 +42,7 @@ it("列外の通った手を末列に置き、隠れた候補の数と順位を�
     expect(v.queryByText("4六歩")).toBeNull();
     fireEvent.click(v.getByText("6八玉"));
     expect(onSelect).toHaveBeenCalledWith("5");
-    expect(v.getByText("ほか 2").getAttribute("aria-label")).toBe("24手目 ほか2");
+    expect(v.getByRole("button", { name: "24手目 ほか2" }).textContent).toBe("ほか 2");
     fireEvent.click(v.getByText("ほか 2"));
     expect(onMore).toHaveBeenCalledOnce();
     v.rerender(<BookLineRow {...props} current={false} moves={moves.slice(0, 3)} passed="0" />);
@@ -56,18 +56,25 @@ it("列外の通った手を末列に置き、隠れた候補の数と順位を�
     expect(v.getByText("24手目")).toBeTruthy();
 });
 
+const cell = (
+    <BookLineCell
+        move={moves[0]}
+        label="31手目 7六歩"
+        ply={31}
+        passed
+        current={false}
+        previous={false}
+        addedLabel="足した手"
+        onSelect={vi.fn()}
+    />
+);
+
 it("何手も並べるときは、升の中に手数を書く", () => {
-    const v = render(
-        <BookLineCell
-            move={moves[0]}
-            label="31手目 7六歩"
-            ply={31}
-            passed
-            current={false}
-            previous={false}
-            addedLabel="足した手"
-            onSelect={vi.fn()}
-        />,
-    );
+    const v = render(cell);
     expect(v.getByRole("button", { name: "31手目 7六歩" }).textContent).toBe("317六歩");
+});
+
+it("マウスで押しても、続けて押すキーを手送りから取らないように、フォーカスを移さない", () => {
+    const v = render(cell);
+    expect(fireEvent.mouseDown(v.getByRole("button"))).toBe(false);
 });

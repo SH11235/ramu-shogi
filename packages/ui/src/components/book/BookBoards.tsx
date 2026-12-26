@@ -90,6 +90,7 @@ export function BookHand({
 
 export interface BookMiniBoardProps {
     sfen: string;
+    /** 1 マスの大きさ。文字の大きさが既定のときの px。入らない所では、幅に合わせて縮む。 */
     cellSize: number;
     marked: ReadonlySet<string>;
     flipBoard?: boolean;
@@ -101,8 +102,8 @@ export function BookMiniBoard({ sfen, cellSize, marked, flipBoard = false }: Boo
     return (
         <span
             aria-hidden="true"
-            className="grid shrink-0 grid-cols-9 grid-rows-9 border border-shogi-border bg-shogi-cell-light"
-            style={{ width: cellSize * 9 + 2, height: cellSize * 9 + 2 }}
+            className="grid aspect-square min-h-0 max-w-full shrink-0 grid-cols-9 grid-rows-9 border border-shogi-border bg-shogi-cell-light"
+            style={{ width: `${(cellSize * 9 + 2) / 16}rem` }}
         >
             {cells.map(({ square, piece }) => (
                 <span

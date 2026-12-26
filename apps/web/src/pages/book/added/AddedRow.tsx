@@ -1,17 +1,11 @@
-import { type PositionState, parseStudySfen } from "@shogi/app-core";
 import type { AddedStep, BookLine } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
 import { BookScore } from "@shogi/ui/components/book/BookText";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
-import {
-    formatBookMove,
-    type MoveDisplayNotation,
-    withTurnMark,
-} from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
 import type { ReactNode } from "react";
-import { walkLine } from "../positions";
 import type { AddedEntry } from "./entries";
+import { placeName, stepName } from "./names";
 
 const ROW_HEIGHT = 56;
 const FILE_HEIGHT = 44;
@@ -27,20 +21,8 @@ export function entryHeight(entry: AddedEntry): number {
     return ROW_HEIGHT + lines * THROUGH_HEIGHT + THROUGH_MARGIN;
 }
 
-const nameOf = (position: PositionState, usi: string, notation: MoveDisplayNotation) =>
-    withTurnMark(position.turn, formatBookMove(position, usi, notation));
-
-/** 足した局面。その局面へ進んだ手が分かれば、手も書く。 */
-function placeName(
-    { ply }: AddedStep,
-    line: BookLine | null,
-    notation: MoveDisplayNotation,
-): string {
-    const [before, reached] = line ? walkLine(line).slice(-2) : [];
-    if (!reached?.move) return t("bookPage.export.ply", { n: ply });
-    const move = nameOf(before.position, reached.move, notation);
-    return t("bookPage.export.addedAfter", { n: ply, move });
-}
+const Value = ({ value }: { value: number | null }) =>
+    value !== null && <BookScore value={value} />;
 
 function Disconnected() {
     return (
@@ -70,16 +52,17 @@ function UndoButton({ disabled, label, onUndo }: UndoProps) {
 
 interface AddedRowProps {
     entry: AddedEntry;
+    /** 定跡に使われる値。 */
+    usedValue: (step: AddedStep) => number | null;
     /** 取り消せない間。 */
     locked: boolean;
     onOpen: (step: AddedStep, line: BookLine | null) => void;
     onUndo: (id: string) => void;
 }
 
-export function AddedRow({ entry, locked, onOpen, onUndo }: AddedRowProps) {
+export function AddedRow({ entry, usedValue, locked, onOpen, onUndo }: AddedRowProps) {
     const { group } = entry;
     const notation = useMoveDisplayNotation();
-    const stepName = ({ sfen, usi }: AddedStep) => nameOf(parseStudySfen(sfen), usi, notation);
     const undo = (label: string) => (
         <UndoButton disabled={locked} label={label} onUndo={() => onUndo(group.id)} />
     );
@@ -87,7 +70,7 @@ export function AddedRow({ entry, locked, onOpen, onUndo }: AddedRowProps) {
         <div className="flex h-full items-start border-b border-border text-sm text-wafuu-sumi">
             <button
                 type="button"
-                className="flex h-full min-w-0 max-w-md flex-1 cursor-pointer flex-col text-left focus-visible:outline-none focus-visible:focus-ring-inset active:bg-wafuu-washi-warm [@media(hover:hover)]:hover:bg-wafuu-washi-warm"
+                className="flex h-full min-w-0 max-w-md flex-1 cursor-pointer flex-col text-left focus-visible:focus-ring-inset active:bg-wafuu-washi-warm [@media(hover:hover)]:hover:bg-wafuu-washi-warm"
                 onClick={() => onOpen(step, line)}
             >
                 <span className="flex h-14 shrink-0 flex-col justify-center px-2">
@@ -96,10 +79,10 @@ export function AddedRow({ entry, locked, onOpen, onUndo }: AddedRowProps) {
                             {placeName(step, line, notation)}
                         </span>
                         <span className="min-w-20 whitespace-nowrap text-base font-medium md:min-w-28">
-                            {stepName(step)}
+                            {stepName(step, notation)}
                         </span>
                         <span className="w-12 shrink-0 text-right md:w-14">
-                            {step.value !== null && <BookScore value={step.value} />}
+                            <Value value={usedValue(step)} />
                         </span>
                     </span>
                     {group.connected === false && entry.kind === "chosen" && <Disconnected />}
@@ -129,7 +112,7 @@ export function AddedRow({ entry, locked, onOpen, onUndo }: AddedRowProps) {
         <span className="grid grid-cols-4 gap-x-2 px-2 text-xs leading-5 text-wafuu-sumi-light">
             {through.map((passed) => (
                 <span key={passed.ply} className="truncate">
-                    <span className="font-mono">{passed.ply + 1}</span> {stepName(passed)}
+                    <span className="font-mono">{passed.ply + 1}</span> {stepName(passed, notation)}
                 </span>
             ))}
         </span>
@@ -138,6 +121,6 @@ export function AddedRow({ entry, locked, onOpen, onUndo }: AddedRowProps) {
         step,
         line,
         notes,
-        <span className="flex h-14 items-center">{undo(stepName(step))}</span>,
+        <span className="flex h-14 items-center">{undo(stepName(step, notation))}</span>,
     );
 }

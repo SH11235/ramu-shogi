@@ -451,7 +451,7 @@ function StudyWorkspaceContent({
     navigation,
     onPlayFromPosition,
     onOpenInBook,
-    initialMobileTab = "candidates",
+    initialMobileTab,
     bookStore,
     waitForBookWrites,
     onSaveKifuFile,
@@ -669,7 +669,7 @@ function StudyWorkspaceContent({
 
     const [flipBoard, setFlipBoard] = useState(false);
     const [diagramSource, setDiagramSource] = useState<StudyDiagramSource | null>(null);
-    const [mobileTab, setMobileTab] = useState(initialMobileTab);
+    const [mobileTab, setMobileTab] = useState(initialMobileTab ?? "candidates");
     const mobileMeasure = useStudyMobileMeasure(isMobile);
     // コメント欄は普段は畳んでおき、盤の上のボタンで開く（開いたままにすれば、手を送っても出続ける）。
     const [isCommentOpen, setIsCommentOpen] = useState(false);

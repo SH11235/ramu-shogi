@@ -20,9 +20,10 @@ export function useEstimate(book: OpenBook, groups: readonly AddedGroup[]): Esti
                 if (signal.aborted) return;
                 setFound({ key, estimate, failure: blockedFailure(estimate) });
             },
-            (error: unknown) => {
+            async (error: unknown) => {
                 if (signal.aborted) return;
-                const failure = failureOf(error);
+                const failure = await failureOf(error);
+                if (signal.aborted) return;
                 // 見込みが出せないだけなら、書き出しは試せる。
                 const fatal = failure.code !== "crashed" && failure.code !== "badRequest";
                 setFound({ key, estimate: null, failure: fatal ? failure : null });

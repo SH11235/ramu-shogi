@@ -24,10 +24,10 @@ export function useOverlay(open: boolean, close: () => void) {
     });
     useEffect(() => {
         if (!open) return;
-        // 画面全体の Esc (検討を閉じる) より先に受ける。
+        // 上に開いたダイアログと、盤で選んだ駒は、捕捉の段で先に Esc を受ける。
         const listener = (event: KeyboardEvent) => dismiss(event);
-        document.addEventListener("keydown", listener, true);
-        return () => document.removeEventListener("keydown", listener, true);
+        document.addEventListener("keydown", listener);
+        return () => document.removeEventListener("keydown", listener);
     }, [open]);
 }
 

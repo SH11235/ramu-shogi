@@ -3,14 +3,13 @@ import type {
     BookClient,
     BookSource,
     ExportJob,
-    ExportProgress,
     ExportResult,
     OpenBook,
     RecentBook,
 } from "@shogi/book-client";
 import { outputNames } from "./command";
 import { type ExportFailure, failureOf } from "./failure";
-import { exportPercent } from "./progress";
+import { type ExportStage, exportPercent, stageOf } from "./progress";
 import { type SaveFailure, saveFailureOf } from "./saveFailure";
 import { chooseDestination } from "./saveFile";
 
@@ -27,8 +26,8 @@ export interface ExportDone {
     saving: number | null;
     /** 選んだ保存先。 */
     handle: FileSystemFileHandle | null;
-    /** ブラウザのダウンロードで渡した。保存できたかは分からない。 */
-    downloaded: boolean;
+    /** ブラウザのダウンロードで渡した。保存できたかは、利用者が確かめるまで分からない。 */
+    downloaded: "unsure" | "sure" | null;
     /** ブラウザに残した定跡。 */
     kept: RecentBook | null;
     /** 保存できなかった、またはブラウザに残せなかった理由。 */
@@ -37,7 +36,7 @@ export interface ExportDone {
 
 export type ExportPhase =
     | { kind: "idle" }
-    | { kind: "running"; stage: ExportProgress["phase"]; percent: number; moves: number }
+    | { kind: "running"; stage: ExportStage; percent: number; moves: number }
     /** `included` が null なら、前に開いたときの書き出し。 */
     | { kind: "failed"; failure: ExportFailure; included: Included | null }
     | ExportDone;
@@ -88,9 +87,10 @@ export function createExportStore(book: OpenBook, client: BookClient) {
         set({ kind: "running", stage: "merge", percent: 0, moves });
         started.onProgress((progress) => {
             if (job !== started || phase.kind !== "running") return;
+            const stage = stageOf(progress.phase);
             const percent = exportPercent(progress, phase.percent);
-            if (percent === phase.percent && progress.phase === phase.stage) return;
-            set({ kind: "running", stage: progress.phase, percent, moves });
+            if (percent === phase.percent && stage === phase.stage) return;
+            set({ kind: "running", stage, percent, moves });
         });
         try {
             const result = await started.result;
@@ -102,7 +102,7 @@ export function createExportStore(book: OpenBook, client: BookClient) {
                 included,
                 saving: null,
                 handle: null,
-                downloaded: false,
+                downloaded: null,
                 kept: null,
                 problem: null,
             });
@@ -111,7 +111,10 @@ export function createExportStore(book: OpenBook, client: BookClient) {
             if (isAbort(error)) {
                 job = null;
                 set(IDLE);
-            } else settle({ kind: "failed", failure: failureOf(error), included });
+                return;
+            }
+            const failure = await failureOf(error);
+            if (job === started) settle({ kind: "failed", failure, included });
         }
     }
 
@@ -167,8 +170,13 @@ export function createExportStore(book: OpenBook, client: BookClient) {
             } finally {
                 writing = null;
             }
-            return handle ? { handle } : { downloaded: true };
+            return handle ? { handle } : { downloaded: "unsure" };
         });
+
+    /** ダウンロードで渡したものが保存できていると、利用者が確かめた。 */
+    function confirmSaved() {
+        if (phase.kind === "done") set({ ...phase, downloaded: "sure" });
+    }
 
     const keep = () =>
         place("keep", async (result) => ({
@@ -188,19 +196,28 @@ export function createExportStore(book: OpenBook, client: BookClient) {
     }
 
     /**
-     * 書き出しを始めた後に足した手を、書き出した定跡へ写す。
+     * 書き出しを始めた後に足した手を、書き出した定跡へ写す。写せずに、元の定跡に残った手の数を返す。
      * 足した手は定跡ごとに端末に残るので、画面で開く前に写しておける。
      */
-    async function carry(to: BookSource) {
-        if (phase.kind !== "done") return;
+    async function carry(to: BookSource): Promise<number> {
+        if (phase.kind !== "done") return 0;
         const { included, result } = phase;
-        const { groups } = book.getState().additions;
-        if (groups.every(({ id }) => included.has(id))) return;
-        const next = await client.open(to);
+        const { groups, saved } = book.getState().additions;
+        const later = groups.filter(({ id }) => !included.has(id));
+        if (later.length === 0) return 0;
         try {
-            await next.additions.inherit(book.id, result.stamp);
-        } finally {
-            next.close();
+            const next = await client.open(to);
+            try {
+                await next.additions.inherit(book.id, result.stamp);
+            } finally {
+                next.close();
+            }
+            return 0;
+        } catch {
+            // 端末に残っていない手は、離れるときに尋ねる。
+            if (!saved) return 0;
+            const steps = later.flatMap((group) => group.steps);
+            return new Set(steps.map(({ sfen, usi }) => `${sfen} ${usi}`)).size;
         }
     }
 
@@ -218,6 +235,7 @@ export function createExportStore(book: OpenBook, client: BookClient) {
         start,
         cancel,
         save,
+        confirmSaved,
         cancelSave: () => writing?.abort(),
         keep,
         source,

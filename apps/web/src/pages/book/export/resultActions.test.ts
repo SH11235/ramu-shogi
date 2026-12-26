@@ -8,10 +8,10 @@ const DONE = {
     included: new Set<string>(),
     saving: null,
     handle: null,
-    downloaded: false,
+    downloaded: null,
     kept: null,
     problem: null,
-} satisfies Omit<ExportDone, "kind" | "result">;
+} as const satisfies Omit<ExportDone, "kind" | "result">;
 const handle = {} as FileSystemFileHandle;
 const kept = {} as NonNullable<ExportDone["kept"]>;
 const problem = (failure: SaveFailure) => ({ problem: { of: "save" as const, failure } });
@@ -19,7 +19,7 @@ const problem = (failure: SaveFailure) => ({ problem: { of: "save" as const, fai
 it.each([
     ["まだ置いていない", {}, ["save", "keep"]],
     ["保存先が分かっている", { handle }, ["open", "keep"]],
-    ["ダウンロードで渡した", { downloaded: true }, ["open", "save"]],
+    ["ダウンロードで渡した", { downloaded: "unsure" as const }, ["open", "save"]],
     ["ブラウザに残した", { kept }, ["open", "save"]],
     ["保存先の空きが足りない", problem("full"), ["save", "keep"]],
     ["理由の分からない失敗", problem("other"), ["save", "keep", "again"]],

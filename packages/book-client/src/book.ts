@@ -21,22 +21,19 @@ import type { BookStorage } from "./storage";
 import type {
     BookLine,
     BookState,
-    CutRequest,
     ExportJob,
     ExportProgress,
     ExportResult,
     OpenBook,
 } from "./types";
+import { WASM_BYTES } from "./wasm";
 
 /** 並びの崩れた `.db` を、メモリの中で並べ直して開く大きさの上限。 */
 const SORT_BYTES = 64 << 20;
-const MAX_CUT_POSITIONS = 2_000_000;
 const FRONT_CACHE_BYTES = 32 << 20;
 const CACHE_BYTES = 16 << 20;
 const DEFAULT_SIMILAR = { count: 3, maxPlaces: 8 };
 const PROGRESS_MS = 100;
-/** Wasm が指せるメモリの上限。 */
-const WASM_BYTES = 4 * 2 ** 30;
 /** PC の Chromium で測った、書き出すファイルの大きさあたりの速さ。 */
 const EXPORT_BYTES_PER_SECOND = { partial: 28e6, full: 6e6 };
 
@@ -142,6 +139,8 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
             index = null;
             sorted = true;
             for (const host of hosts) host.restart();
+            // 並べ直す前に「定跡に無い」と答えた局面を、引き直してもらう。
+            update({ additions: { ...state.additions } });
             return true;
         })();
         return sorting;
@@ -396,10 +395,10 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         turn = turn.then(async () => {
             if (lifetime.signal.aborted || shown === (adding !== null)) return;
             if (shown) return claimAdding();
+            await additions.idle();
             // 端末に保存できていない手は、このタブにしか無い。
             if (!state.additions.saved) return;
             update({ writable: false });
-            await additions.idle();
             const given = adding;
             adding = null;
             await given?.release();
@@ -461,16 +460,20 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
     const work = <K extends Kind>(kind: K, input: Input<K>, options: RequestOptions<K>) =>
         ask(job, kind, input, options).finally(job.rest);
 
-    async function cut(request: CutRequest, name: string | null, signal?: AbortSignal) {
+    const cut: OpenBook["cut"] = async (request, { signal, onProgress } = {}) => {
         // 値の決まっていない手があるうちに切り出すと、最善の選び方も書く値も違ってしまう。
         const stopped = new Promise<void>((resolve) => {
             signal?.addEventListener("abort", () => resolve(), { once: true });
         });
         await Promise.race([additions.settle(), stopped]);
-        const input = { request, name, maxPositions: MAX_CUT_POSITIONS };
-        // 分の単位になる計算なので、メモリが足りずに落ちたものを黙ってやり直さない。
-        return work("cut", input, { signal, retry: false });
-    }
+        const input = { request, name: `${stemOf(name)}-cut.${info.format}` };
+        return work("cut", input, {
+            signal,
+            onProgress: ({ done }) => onProgress?.(done),
+            // 分の単位になる計算なので、メモリが足りずに落ちたものを黙ってやり直さない。
+            retry: false,
+        });
+    };
 
     return {
         id,
@@ -502,16 +505,7 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
 
         additions: additions.api,
 
-        cutSize: async (request, signal) => (await cut(request, null, signal)).size,
-        async cut(request, signal) {
-            const { file: written } = await cut(
-                request,
-                `${stemOf(name)}-cut.${info.format}`,
-                signal,
-            );
-            if (!written) throw createBookError("crashed");
-            return written;
-        },
+        cut,
 
         async estimateExport(signal) {
             const available = await files.available();

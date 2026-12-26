@@ -9,6 +9,7 @@ import type {
     OpenBook,
     SimilarPosition,
 } from "@shogi/book-client";
+import type { ShogiBoardProps } from "@shogi/ui/components/shogi-board";
 import type { ShogiBoardMark } from "@shogi/ui/components/shogi-board-arrows";
 import { createContext, type ReactNode, use } from "react";
 import type { Draft } from "../image/reading";
@@ -58,6 +59,10 @@ export interface BoardOverride {
     /** 盤の上に重ねて出すもの。 */
     overlay?: ReactNode;
     onSquare?: (square: string) => void;
+    /** 盤の駒を引き始める。 */
+    onPiecePointerDown?: ShogiBoardProps["onPiecePointerDown"];
+    /** Esc で、選んだ駒を放す。 */
+    onCancel?: () => void;
 }
 
 export interface BookViewer {
@@ -81,8 +86,8 @@ export interface BookViewer {
     settled: boolean;
     /** 確かめる画像。 */
     image: File | null;
-    /** 並べている途中の盤。欄を閉じても、この定跡を開いている間は残す。 */
-    placing: Draft | null;
+    /** 並べている途中の盤と、そこまでの盤。欄を閉じても、この定跡を開いている間は残す。 */
+    placing: readonly Draft[];
     /** 定跡を読めなくなった理由。盤と手順は残す。 */
     failure: BookErrorCode | null;
     actions: {
@@ -102,11 +107,17 @@ export interface BookViewer {
         openImage(image: File): void;
         flip(): void;
         notify(notice: Notice): void;
-        openBook(source: BookSource, options?: { keepView?: boolean }): Promise<void>;
+        /** `view` で開くか、`keepView` でいまの手順のまま開く。`left` は、いまの定跡に残す足した手の数。 */
+        openBook(
+            source: BookSource,
+            options?: { keepView?: boolean; view?: BookView; left?: number },
+        ): Promise<void>;
+        /** 前に開いた定跡へ戻る。 */
+        returnTo(bookId: string): void;
         /** 開く前の画面へ。 */
         closeBook(): void;
     };
-    setPlacing(draft: Draft): void;
+    setPlacing(drafts: readonly Draft[]): void;
     /** 候補手の行にマウスを乗せている間、その手の矢印を濃くする。 */
     setPreview(usi: string | null): void;
     /** 欄が出ている間だけ設定し、外れるときに null へ戻す。 */

@@ -152,14 +152,26 @@ describe("棋譜へ戻る", () => {
 
 describe("似た局面", () => {
     it("元の局面の手数に、手番に合わせた手数を付ける", () => {
-        const first = openSimilar(reading(2), [found("sente"), found("gote")], 0).view;
+        const cards = [found("sente"), found("gote")];
+        const first = openSimilar(reading(2), cards, 0).view;
         expect(first.line).toEqual({ start: "found-sente", startPly: 2, moves: [] });
-        const second = openSimilar(first, [found("sente"), found("gote")], 1).view;
+        const second = openSimilar(first, cards, 1).view;
         expect(second.line.startPly).toBe(3);
         expect(second.similar?.ply).toBe(2);
         expect(second.before?.line).toEqual(line("a", "b"));
         const back = backToOrigin(second).view;
         expect([back.line, back.ply, back.similar]).toEqual([line("a", "b"), 2, null]);
+    });
+
+    it("似た局面から進めた手順で探し直すと、探した局面へ戻り、さらに前の元へも戻れる", () => {
+        const first = openSimilar(reading(2), [found("sente")], 0).view;
+        const searched = choose(first, "p", []).view;
+        const second = openSimilar(searched, [found("gote")], 0).view;
+        expect(restoreView(structuredClone(second))).toEqual(second);
+        const back = backToOrigin(second).view;
+        expect([back.line, back.ply]).toEqual([searched.line, searched.ply]);
+        const start = backToOrigin(back).view;
+        expect([start.line, start.ply, start.similar]).toEqual([line("a", "b"), 2, null]);
     });
 
     it("検討の欄から開いても、似た局面を行き来できる閲覧になる", () => {

@@ -16,9 +16,9 @@ export interface PlaySaves {
     autoResume?: boolean;
     /**
      * 別の画面から戻ってきて、離れる前の結果の画面を出し直す、終えた対局。`ply` は見ていた局面。
-     * `onShow` は出す直前に 1 度だけ呼ぶ。残っていなければ null を返す
+     * `onShow` は出す直前に 1 度だけ呼ぶ
      */
-    finished?: { ply: number; onShow: () => PlayRecord | null } | null;
+    finished?: { ply: number; onShow: () => PlayRecord } | null;
     /** 1 手ごと・一時停止・終局・画面を離れるときに、いまの記録を渡す */
     onChange: (record: PlayRecord) => void;
     /** 待ったで 1 手も指していない局面に戻った。残した記録があれば消す */
@@ -189,13 +189,13 @@ export function usePlayRecording({
             return record;
         },
         returnsToFinished: enabled && Boolean(saves?.finished),
-        /** 終えた対局を、見ていた局面で盤に読み込む。残っていない・読み込めなければ null */
+        /** 終えた対局を、見ていた局面で盤に読み込む。読み込めなければ null */
         loadFinished: async (): Promise<PlayRecord | null> => {
             const finished = saves?.finished;
-            const record = finished?.onShow();
-            if (!record) return null;
+            if (!finished) return null;
+            const record = finished.onShow();
             try {
-                await restore(record, finished?.ply);
+                await restore(record, finished.ply);
             } catch (error) {
                 console.error("終えた対局を読み込めませんでした", error);
                 return null;

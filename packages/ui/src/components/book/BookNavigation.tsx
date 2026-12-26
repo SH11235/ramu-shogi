@@ -60,54 +60,34 @@ export function BookNavigation({
             <BookScore value={value} />
         );
     const controls =
-        "flex h-10 w-11 shrink-0 items-center justify-center rounded-md enabled:cursor-pointer active:bg-wafuu-washi-warm disabled:opacity-30";
+        "flex h-10 w-11 items-center justify-center rounded-md not-aria-disabled:cursor-pointer not-aria-disabled:active:bg-wafuu-washi-warm aria-disabled:opacity-30";
+    const step = (label: string, Icon: typeof NextIcon, enabled: boolean, to: number) => (
+        <button
+            type="button"
+            className={controls}
+            aria-label={label}
+            // `disabled` にすると、端まで送ったところでフォーカスが外れる。
+            aria-disabled={!enabled}
+            onClick={() => enabled && onPlySelect(to)}
+        >
+            <Icon className="size-5" />
+        </button>
+    );
     const back = (
         <>
-            <button
-                type="button"
-                className={controls}
-                aria-label={labels.first}
-                disabled={ply <= startPly}
-                onClick={() => onPlySelect(startPly)}
-            >
-                <FirstIcon className="size-5" />
-            </button>
-            <button
-                type="button"
-                className={controls}
-                aria-label={labels.prev}
-                disabled={ply <= startPly}
-                onClick={() => onPlySelect(ply - 1)}
-            >
-                <PrevIcon className="size-5" />
-            </button>
+            {step(labels.first, FirstIcon, ply > startPly, startPly)}
+            {step(labels.prev, PrevIcon, ply > startPly, ply - 1)}
         </>
     );
     const forward = (
         <>
-            <button
-                type="button"
-                className={controls}
-                aria-label={labels.next}
-                disabled={ply >= total}
-                onClick={() => onPlySelect(ply + 1)}
-            >
-                <NextIcon className="size-5" />
-            </button>
-            <button
-                type="button"
-                className={controls}
-                aria-label={labels.last}
-                disabled={ply >= total}
-                onClick={() => onPlySelect(total)}
-            >
-                <LastIcon className="size-5" />
-            </button>
+            {step(labels.next, NextIcon, ply < total, ply + 1)}
+            {step(labels.last, LastIcon, ply < total, total)}
         </>
     );
     const caption = (short: boolean) => (
         <span className={cn("flex items-center", compact ? "gap-1" : "gap-2")}>
-            <span className="font-mono">
+            <span className={cn((short || !compact) && "font-mono")}>
                 {short ? ply : compact ? labels.ply(ply) : `${ply} / ${total}`}
             </span>
             {move}
@@ -118,14 +98,14 @@ export function BookNavigation({
         <div
             className={cn(
                 "flex w-full items-center text-sm text-wafuu-sumi",
-                compact ? "h-[46px] px-2" : "h-11",
+                compact ? "h-11.5 px-2" : "h-11",
             )}
         >
             {back}
             {!compact && forward}
             <div
                 className={cn(
-                    "flex min-w-0 flex-1 flex-col items-center overflow-hidden leading-5",
+                    "flex min-w-18 flex-1 flex-col items-center overflow-hidden leading-5",
                     move.replace(/^[☗☖]/, "").length >= 5 && "text-xs",
                 )}
             >
@@ -135,7 +115,7 @@ export function BookNavigation({
             {compact ? (
                 forward
             ) : (
-                <button type="button" className={controls} onClick={onFlip}>
+                <button type="button" className={cn(controls, "shrink-0")} onClick={onFlip}>
                     {t("match.pcBoard.flipButton")}
                 </button>
             )}
@@ -143,7 +123,7 @@ export function BookNavigation({
                 type="button"
                 className={cn(
                     "h-10 shrink-0 cursor-pointer rounded-md border",
-                    compact ? "w-[60px]" : "w-20",
+                    compact ? "w-15" : "w-20",
                     analysisFirst
                         ? "border-wafuu-shu bg-wafuu-shu text-wafuu-shu-fg"
                         : "border-border active:bg-wafuu-washi-warm",

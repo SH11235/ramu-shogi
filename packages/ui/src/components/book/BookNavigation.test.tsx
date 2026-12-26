@@ -59,7 +59,7 @@ it("先頭と末尾の移動を無効にする", () => {
     fireEvent.click(v.getByLabelText(labels.next));
     expect(props.onPlySelect).toHaveBeenCalledWith(1);
     v.rerender(<BookNavigation {...props} ply={200} analyzing />);
-    expect(v.getByLabelText(labels.last).hasAttribute("disabled")).toBe(true);
+    expect(v.getByLabelText(labels.last).getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(v.getByText(labels.stop));
     expect(props.onAnalysis).toHaveBeenCalledOnce();
 });
@@ -70,8 +70,15 @@ it("途中図から始めたときはその局面が最初になる", () => {
     fireEvent.click(v.getByLabelText(labels.first));
     expect(select).toHaveBeenCalledWith(24);
     v.rerender(<BookNavigation {...props} startPly={24} ply={24} onPlySelect={select} />);
-    expect(v.getByLabelText(labels.prev).hasAttribute("disabled")).toBe(true);
-    expect(v.getByLabelText(labels.first).hasAttribute("disabled")).toBe(true);
+    expect(v.getByLabelText(labels.prev).getAttribute("aria-disabled")).toBe("true");
+    expect(v.getByLabelText(labels.first).getAttribute("aria-disabled")).toBe("true");
+});
+
+it("端まで送っても、押したボタンにフォーカスが残る", () => {
+    const v = render(<BookNavigation {...props} ply={199} />);
+    v.getByLabelText(labels.next).focus();
+    v.rerender(<BookNavigation {...props} ply={200} />);
+    expect(document.activeElement).toBe(v.getByLabelText(labels.next));
 });
 
 it("検討のボタンを目立たせるのは、頼まれたときだけ", () => {

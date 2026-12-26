@@ -206,7 +206,7 @@ describe("/play (App): 終局後に定跡で見る", () => {
             [
                 {
                     to: "/play",
-                    state: { finishedGame: { id: "game-a", ply: 3 } },
+                    state: { finishedGame: { record: game, ply: 3 } },
                     replace: true,
                     ignoreBlocker: true,
                 },
@@ -224,7 +224,7 @@ describe("/play (App): 終局後に定跡で見る", () => {
     });
 
     it("戻った後に次の対局へ進んだら、履歴から前の結果を消す", () => {
-        history.location.state = { finishedGame: { id: "game-a", ply: 3 } };
+        history.location.state = { finishedGame: { record: game, ply: 3 } };
         render(<App />);
         expect(last()?.playSaves?.finished?.ply).toBe(3);
         act(() => last()?.onPlayPhaseChange?.("setup"));

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from "react";
-import { type BookLayout, bookLayout } from "../layout";
+import { type BookLayout, bookLayout, unitPx } from "../layout";
 
 /** `probe` は、横幅いっぱいで高さ 100svh の見えない要素に付ける。 */
 export function useBookLayout(): {
@@ -13,7 +13,9 @@ export function useBookLayout(): {
     useLayoutEffect(() => {
         if (!element) return;
         const measure = () => {
-            const { clientWidth: w, clientHeight: h } = element;
+            const unit = unitPx();
+            const w = element.clientWidth / unit;
+            const h = element.clientHeight / unit;
             setSize((old) => (old?.w === w && old.h === h ? old : { w, h }));
         };
         measure();

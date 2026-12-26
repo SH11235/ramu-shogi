@@ -237,7 +237,7 @@ fn a_position_recorded_both_ways_takes_added_moves_as_the_export_writes_them() {
         reader.set_added(&[step("", "5g5f", Some(100))]).unwrap();
         let mut out = Vec::new();
         let go_on = &mut |_: Stage, _, _| ControlFlow::Continue(());
-        reader.export(Scope::Full, 0, &mut out, go_on).unwrap();
+        reader.export(Scope::Full, &mut out, go_on).unwrap();
         let written = open(out);
         for line in ["", LOSE_A_TEMPO] {
             assert_eq!(values(&reader, line), values(&written, line));

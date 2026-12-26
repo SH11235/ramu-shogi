@@ -8,13 +8,18 @@ declare const FileReaderSync: new () => { readAsArrayBuffer(blob: Blob): ArrayBu
 
 const reader = new FileReaderSync();
 const channel = new MessageChannel();
+const ready = init({ module_or_path: new URL("../pkg/book_wasm_bg.wasm", import.meta.url) });
+let memory: WebAssembly.Memory | undefined;
 let resume: (() => void) | undefined;
 channel.port1.onmessage = () => resume?.();
 
 const session = createSession(
     wasm,
     {
-        ready: init({ module_or_path: new URL("../pkg/book_wasm_bg.wasm", import.meta.url) }),
+        ready: ready.then((loaded) => {
+            memory = loaded.memory;
+        }),
+        wasmBytes: () => memory?.buffer.byteLength ?? 0,
         read: (file, start, end) => reader.readAsArrayBuffer(file.slice(start, end)),
         // 入れ子の setTimeout は 4ms 待たされる。
         pause: () =>

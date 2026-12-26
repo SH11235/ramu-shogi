@@ -1,10 +1,18 @@
 import { t } from "@shogi/i18n";
+import { FitText } from "@shogi/ui/components/book/BookText";
 import { moveArrow } from "@shogi/ui/components/shogi-board-arrows";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
-import { formatBookMove } from "@shogi/ui/notation/moveDisplay";
+import { formatBookMove, withTurnMark } from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
-import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
+import {
+    type ReactNode,
+    useEffect,
+    useEffectEvent,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
 import { createWebEngineOptions } from "../../../platform/wasm-engine-client";
 import { useAdditionEdits } from "../added/useAdditionEdits";
 import { moveRowFocus } from "../moves/moveRowFocus";
@@ -15,6 +23,7 @@ import { SimilarPanel } from "../similar/SimilarPanel";
 import { useBookViewer } from "../viewer/context";
 import { hasOpenDialog, isTyping } from "../viewer/keys";
 import { Panel } from "../viewer/Panel";
+import { signed } from "../viewer/values";
 import { AddButton } from "./AddButton";
 import {
     ANALYSIS_COLUMNS,
@@ -22,7 +31,7 @@ import {
     BOOK_ONLY_ROW_HEIGHT,
     READ_ROW_HEIGHT,
 } from "./AnalysisRow";
-import { addAction } from "./adding";
+import { addAction, changeOf } from "./adding";
 import { EvaluatorDialog } from "./EvaluatorDialog";
 import { analysisRows, type ReadList, settleList } from "./reading";
 import type { AnalysisSwitch } from "./useAnalysisSwitch";
@@ -33,6 +42,8 @@ const COLUMNS_HEIGHT = 24;
 const NOTE_HEIGHT = 48;
 /** 行を押した後、続けて足すか進むまでの間。 */
 const HOLD_MS = 3000;
+/** ボタンの中身がひとりでに替わったとき、前の中身を読んで押したとみなす間。 */
+const MISPRESS_MS = 400;
 
 function Note({ children }: { children: ReactNode }) {
     return (
@@ -103,20 +114,51 @@ export function AnalyzePanel({ analysis, exporting }: AnalyzePanelProps) {
             writable: state.writable,
         });
 
-    async function act() {
-        if (!action || !selected || edits.busy) return;
+    const name = selected ? formatBookMove(position, selected.usi, notation) : "";
+    const [said, setSaid] = useState("");
+
+    const changedAt = useRef(0);
+    const onChanged = useEffectEvent(() => {
+        if (!pressed) changedAt.current = Date.now();
+    });
+    useLayoutEffect(() => onChanged(), [selected?.usi, action?.kind]);
+
+    /** 手を変え始める。替わったばかりのボタンを押したときは、始めない。 */
+    function begin() {
+        if (!selected || edits.busy || Date.now() - changedAt.current < MISPRESS_MS) return false;
         // 足した後に並べ替わっても、ボタンが指す手を変えない。
         setChosen({ sfen, usi: selected.usi });
-        if (action.kind === "undo") await edits.remove(action.group.id);
-        if ((action.kind === "add" || action.kind === "revise") && action.ready) {
-            await edits.add(action.steps);
-        }
         setPressed(null);
+        setSaid("");
+        return true;
     }
-    async function replace() {
-        if (action?.kind !== "undo" || !action.replacement || edits.busy) return;
-        await edits.replace(action.group, action.replacement.steps);
-        setPressed(null);
+    /** 朱のボタンと A。足すか、値を替える。 */
+    async function apply() {
+        const change = changeOf(action);
+        if (!change || !begin()) return;
+        const done =
+            action?.kind === "undo"
+                ? await edits.replace(action.group, change.steps)
+                : await edits.add(change.steps);
+        if (!done) return;
+        const move = withTurnMark(position.turn, name);
+        setSaid(
+            "value" in change
+                ? t("bookPage.analyze.replaced", { move, value: signed(change.value) })
+                : t("bookPage.analyze.added", { move }),
+        );
+    }
+    async function undo() {
+        if (action?.kind !== "undo" || !begin()) return;
+        const removed = await edits.remove(action.group.id);
+        if (!removed) return;
+        actions.notify({
+            message: removed.message,
+            action: {
+                label: t("bookPage.added.restore"),
+                onSelect: () => void edits.restore(removed),
+            },
+        });
     }
     function pick(usi: string) {
         setChosen({ sfen, usi });
@@ -145,7 +187,7 @@ export function AnalyzePanel({ analysis, exporting }: AnalyzePanelProps) {
             pick(row.usi);
         } else if (event.key === "a" || event.key === "A") {
             event.preventDefault();
-            void act();
+            void apply();
         }
     });
     useEffect(() => {
@@ -176,17 +218,26 @@ export function AnalyzePanel({ analysis, exporting }: AnalyzePanelProps) {
 
     return (
         <Panel
-            title={t("bookPage.analyze.title")}
+            title={
+                action?.kind === "undo" ? (
+                    // 狭い欄で手の名前とボタンが並びきらなければ、題を落とす。
+                    <span className="flex h-7 flex-wrap overflow-hidden before:h-7 before:w-0">
+                        {t("bookPage.analyze.title")}
+                    </span>
+                ) : (
+                    t("bookPage.analyze.title")
+                )
+            }
             actions={
                 // 足せない理由は、利用者が選んだ手にだけ出す。
                 action &&
                 (action.kind !== "derived" || picked !== null) && (
                     <AddButton
                         action={action}
-                        move={formatBookMove(position, selected.usi, notation)}
+                        move={name}
                         busy={edits.busy}
-                        onPress={() => void act()}
-                        onReplace={() => void replace()}
+                        onPress={() => void apply()}
+                        onUndo={() => void undo()}
                     />
                 )
             }
@@ -195,23 +246,31 @@ export function AnalyzePanel({ analysis, exporting }: AnalyzePanelProps) {
             takesFocus={false}
             fixed={
                 <>
+                    <p role="status" className="sr-only">
+                        {said}
+                    </p>
                     <div
-                        className={`${ANALYSIS_COLUMNS} relative h-6 shrink-0 items-center border-b border-border text-xs text-wafuu-sumi-light`}
+                        className={`${ANALYSIS_COLUMNS} h-6 shrink-0 items-center border-b border-border text-xs text-wafuu-sumi-light`}
                     >
                         <span>{t("bookPage.analyze.move")}</span>
                         <span className="text-right">{t("bookPage.analyze.title")}</span>
                         <span className="text-right">{t("bookPage.analyze.book")}</span>
-                        <span className="absolute right-2 flex items-center gap-1 whitespace-nowrap">
+                        <span className="flex min-w-0 justify-self-end">
                             {analysis.reading && !ready ? (
-                                <span role="status" className="flex items-center gap-1">
+                                <span role="status" className="flex min-w-0 items-center gap-1">
                                     <Spinner size="sm" />
-                                    {t("bookPage.analyze.preparing")}
+                                    <FitText>{t("bookPage.analyze.preparing")}</FitText>
                                 </span>
                             ) : (
-                                reading &&
-                                (analysis.reading
-                                    ? t("bookPage.analyze.depth", { n: reading.depth })
-                                    : t("bookPage.analyze.stopped", { n: reading.depth }))
+                                reading && (
+                                    <FitText
+                                        short={t("bookPage.analyze.depth", { n: reading.depth })}
+                                    >
+                                        {analysis.reading
+                                            ? t("bookPage.analyze.depth", { n: reading.depth })
+                                            : t("bookPage.analyze.stopped", { n: reading.depth })}
+                                    </FitText>
+                                )
                             )}
                         </span>
                     </div>
@@ -220,7 +279,14 @@ export function AnalyzePanel({ analysis, exporting }: AnalyzePanelProps) {
                     ) : trouble === "noEvaluator" ? (
                         <Note>
                             {t("bookPage.analyze.noEvaluator")}
-                            <Button className="px-3" onClick={() => setChoosing(true)}>
+                            <Button
+                                className="px-3"
+                                onClick={({ currentTarget }) => {
+                                    // 閉じるころには、このボタンが無い。フォーカスの戻る先を見出しにする。
+                                    currentTarget.closest("section")?.querySelector("h2")?.focus();
+                                    setChoosing(true);
+                                }}
+                            >
                                 {t("bookPage.analyze.chooseEvaluator")}
                             </Button>
                             {choosing && (
@@ -249,10 +315,12 @@ export function AnalyzePanel({ analysis, exporting }: AnalyzePanelProps) {
                 rows={rows.map((row) => ({
                     key: row.usi,
                     height: row.read ? READ_ROW_HEIGHT : BOOK_ONLY_ROW_HEIGHT,
+                    stays: row.usi === picked,
                     node: () => (
                         <AnalysisRow
                             row={row}
                             position={position}
+                            depth={reading?.depth}
                             known={!loading}
                             ahead={ahead(row.usi)}
                             selected={row === selected}

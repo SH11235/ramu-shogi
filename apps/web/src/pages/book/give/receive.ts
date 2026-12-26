@@ -41,3 +41,9 @@ export const receivedView = (view: BookView, { line, from, options }: Received):
     ...openLine(view, line, from, options).view,
     before: null,
 });
+
+/** その棋譜か局面を、もう渡されているか。 */
+export function isOpenRecord({ kifu, from, line }: BookView, { line: given }: GivenRecord) {
+    if (given.moves.length === 0) return from === "pasted" && line.start === given.start;
+    return kifu?.line.start === given.start && kifu.line.moves.join() === given.moves.join();
+}

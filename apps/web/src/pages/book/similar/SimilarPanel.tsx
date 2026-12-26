@@ -6,7 +6,7 @@ import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/u
 import { type MoveDisplayNotation, withTurnMark } from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
 import { useState } from "react";
-import type { ShownPosition } from "../moves/useShownPosition";
+import { type ShownPosition, useLineless } from "../moves/useShownPosition";
 import { sfenAfter } from "../positions";
 import { onKifu } from "../view";
 import { useBookViewer, type ViewerPosition } from "../viewer/context";
@@ -22,6 +22,9 @@ const AUTO_DISTANCE = 10;
 /** これより狭い欄では、外れ方を見出しの下の行に分ける。 */
 const INLINE_REASON_WIDTH = 360;
 
+/** 手順の欄の幅まで使うときの、小盤の 1 マス。見出しと言葉が送らずに入る大きさで、20 まで。 */
+const largeCell = (height: number) => Math.min(20, Math.max(13, Math.floor((height - 121) / 9)));
+
 /** 候補手の欄を、似た局面に替えるか。`at` は、欄に出している局面。 */
 export function useShowsSimilar(at: ViewerPosition): boolean {
     const { view, failure } = useBookViewer();
@@ -31,11 +34,16 @@ export function useShowsSimilar(at: ViewerPosition): boolean {
 }
 
 function reasonText(
+    { ply: at, position }: ViewerPosition,
     line: readonly ViewerPosition[],
     reason: OutsideReason,
     notation: MoveDisplayNotation,
 ): string {
-    if (reason.kind === "unknownPosition") return t("bookPage.similar.unknownPosition");
+    if (reason.kind === "unknownPosition") {
+        // 指した手が無いので、手番はここでしか分からない。
+        const turn = withTurnMark(position.turn, t("bookPage.viewer.ply", { n: at + 1 }));
+        return `${turn} ${t("bookPage.similar.unknownPosition")}`;
+    }
     if (reason.kind === "unknownRecord") return t("bookPage.similar.unknownRecord");
     const { ply } = reason;
     const values = { n: ply, move: moveNameAt(line, ply - line[0].ply, notation) };
@@ -44,12 +52,12 @@ function reasonText(
         : t("bookPage.similar.notCandidate", values);
 }
 
-/** `at` の外れ方。次の局面が届くまでは、前の局面のまま。 */
-function useOutside({ ply, known }: ViewerPosition): { text: string; outside: Outside } | null {
+/** `at` の外れ方。候補手がある局面なら null。次の局面が届くまでは、前の局面のまま。 */
+function useOutside(at: ViewerPosition): { text: string; outside: Outside } | null {
     const { line, view, loading } = useBookViewer();
     const notation = useMoveDisplayNotation();
-    const outside = known === null ? null : outsideOf(line, ply, onKifu(view));
-    const latest = outside && { outside, text: reasonText(line, outside.reason, notation) };
+    const outside = loading || at.moves.length > 0 ? null : outsideOf(line, at.ply, onKifu(view));
+    const latest = outside && { outside, text: reasonText(at, line, outside.reason, notation) };
     const [kept, setKept] = useState(latest);
     if (!loading && JSON.stringify(kept) !== JSON.stringify(latest)) setKept(latest);
     return loading ? kept : latest;
@@ -62,7 +70,7 @@ export function SimilarPanel({ at }: Pick<ShownPosition, "at">) {
     const isOutside = at.moves.length === 0;
     const heading = usePanelFocus(asked && !isOutside);
     const found = useOutside(at);
-    const outside = isOutside ? (found?.outside ?? null) : null;
+    const outside = found?.outside ?? null;
     const searches = asked || (outside !== null && outside.distance <= AUTO_DISTANCE);
     // いまの手順の上の局面と、候補手を 1 手指した先は、札にしなくても行ける。
     const reachable = () => [
@@ -76,7 +84,8 @@ export function SimilarPanel({ at }: Pick<ShownPosition, "at">) {
         ready ? reachable() : undefined,
     );
 
-    const inline = layout.movesWidth >= INLINE_REASON_WIDTH;
+    const spread = useLineless(at) && layout.kind !== "middle";
+    const inline = spread || layout.movesWidth >= INLINE_REASON_WIDTH;
     const below = isOutside && !inline;
     const lastPly = outside?.lastPly ?? null;
     return (
@@ -87,30 +96,18 @@ export function SimilarPanel({ at }: Pick<ShownPosition, "at">) {
                     !below && "border-b border-border",
                 )}
             >
-                {isOutside ? (
-                    <div className="min-w-0">
-                        <h2
-                            tabIndex={-1}
-                            className={`${SECTION_TITLE_CLASS} leading-6 outline-none`}
-                        >
-                            {withTurnMark(
-                                at.position.turn,
-                                t("bookPage.similar.ply", { n: at.ply + 1 }),
-                            )}
-                        </h2>
-                        {inline && (
-                            <p className="truncate text-xs text-wafuu-sumi">{found?.text}</p>
-                        )}
-                    </div>
-                ) : (
+                <div className="min-w-0">
                     <h2
                         ref={heading}
                         tabIndex={-1}
-                        className={`${SECTION_TITLE_CLASS} outline-none`}
+                        className={`${SECTION_TITLE_CLASS} leading-6 outline-none`}
                     >
                         {t("bookPage.similar.title")}
                     </h2>
-                )}
+                    {isOutside && inline && (
+                        <p className="truncate text-xs text-wafuu-sumi">{found?.text}</p>
+                    )}
+                </div>
                 {lastPly !== null && (
                     <Button
                         variant="outline"
@@ -139,6 +136,7 @@ export function SimilarPanel({ at }: Pick<ShownPosition, "at">) {
                         search={search}
                         indexing={state.indexing}
                         kind={layout.kind}
+                        largeCell={spread ? largeCell(layout.panelHeight) : undefined}
                         flipped={view.flipped}
                         onSelect={(index) => actions.openSimilar(search.found, index)}
                     />

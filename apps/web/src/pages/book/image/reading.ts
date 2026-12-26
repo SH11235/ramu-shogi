@@ -1,6 +1,7 @@
 import {
     getAllSquares,
     type PieceType,
+    type Player,
     type PositionState,
     parseStudySfen,
     positionToBookKey,
@@ -15,6 +16,7 @@ import {
     validateBoard,
 } from "@shogi/board-reader";
 import type { BookLine } from "@shogi/book-client";
+import { isPlayable } from "../give/record";
 
 export const squares = getAllSquares();
 export const handTypes = ["R", "B", "G", "S", "N", "L", "P"] as const;
@@ -26,6 +28,10 @@ export interface Draft {
     reversed: boolean;
     manual: Partial<Settings>;
 }
+
+/** SFEN の駒の文字。 */
+export const pieceCode = (owner: Player, type: PieceType, promoted = false) =>
+    (promoted ? "+" : "") + (owner === "sente" ? type : type.toLowerCase());
 
 export function readDraft(cells: BoardReading["squares"]): Draft {
     return {
@@ -40,10 +46,11 @@ export function draftFrom(position?: PositionState): Draft {
     const draft = readDraft(
         squares.map((square) => {
             const p = position?.board[square];
-            const piece = p
-                ? (p.promoted ? "+" : "") + (p.owner === "sente" ? p.type : p.type.toLowerCase())
-                : "";
-            return { piece, choices: [], doubtful: false };
+            return {
+                piece: p ? pieceCode(p.owner, p.type, p.promoted) : "",
+                choices: [],
+                doubtful: false,
+            };
         }),
     );
     if (position) draft.manual = { turn: position.turn, hands: position.hands };
@@ -133,7 +140,13 @@ export function assess(draft: Draft, position: PositionState) {
     const king =
         issues.find((i) => i.kind === "duplicateKing") ??
         issues.find((i) => i.kind === "missingKing");
-    const problem = king ?? issues.find((i) => i.kind === "deadPiece" || i.kind === "doublePawn");
+    const misplaced = king ?? issues.find((i) => i.kind === "deadPiece" || i.kind === "doublePawn");
+    // 玉と駒の数が合っていて指せないのは、手番でない側の玉に王手が掛かっているとき。
+    const checked = !misplaced && extra.length === 0 && !isPlayable(position);
+    const waiting = position.turn === "sente" ? "k" : "K";
+    const problem = checked
+        ? { kind: "inCheck" as const, squares: [pieces.indexOf(waiting)] }
+        : misplaced;
     const line: BookLine | null =
         problem || extra.length
             ? null

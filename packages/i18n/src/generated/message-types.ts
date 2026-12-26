@@ -130,6 +130,7 @@ export interface MessageArgs {
     "bookPage.added.menu": undefined;
     "bookPage.added.none": undefined;
     "bookPage.added.notStored": undefined;
+    "bookPage.added.outOfRange": undefined;
     "bookPage.added.removed": { "move": string | number };
     "bookPage.added.restore": undefined;
     "bookPage.added.skipped": undefined;
@@ -139,6 +140,7 @@ export interface MessageArgs {
     "bookPage.analyze.absent": undefined;
     "bookPage.analyze.add": { "move": string | number };
     "bookPage.analyze.addThrough": { "move": string | number; "n": number };
+    "bookPage.analyze.added": { "move": string | number };
     "bookPage.analyze.advance": undefined;
     "bookPage.analyze.book": undefined;
     "bookPage.analyze.chooseEvaluator": undefined;
@@ -151,12 +153,16 @@ export interface MessageArgs {
     "bookPage.analyze.preparing": undefined;
     "bookPage.analyze.readOnly": undefined;
     "bookPage.analyze.replace": { "value": string | number };
+    "bookPage.analyze.replaced": { "move": string | number; "value": string | number };
     "bookPage.analyze.retry": undefined;
+    "bookPage.analyze.revise": { "move": string | number; "value": string | number };
     "bookPage.analyze.stopped": { "n": string | number };
     "bookPage.analyze.title": undefined;
+    "bookPage.analyze.undoThrough": { "n": number };
     "bookPage.cut.all": undefined;
     "bookPage.cut.best": undefined;
     "bookPage.cut.cancel": undefined;
+    "bookPage.cut.counted": { "n": number };
     "bookPage.cut.failed": undefined;
     "bookPage.cut.fromMove": { "move": string | number; "n": string | number };
     "bookPage.cut.fromPly": { "n": string | number };
@@ -191,6 +197,8 @@ export interface MessageArgs {
     "bookPage.export.command.save": undefined;
     "bookPage.export.command.saveAdded": undefined;
     "bookPage.export.command.source": undefined;
+    "bookPage.export.confirmSaved": undefined;
+    "bookPage.export.downloadStarted": undefined;
     "bookPage.export.elapsed.hours": { "h": string | number; "m": string | number };
     "bookPage.export.elapsed.minutes": { "m": string | number; "s": string | number };
     "bookPage.export.elapsed.seconds": { "s": string | number };
@@ -218,6 +226,8 @@ export interface MessageArgs {
     "bookPage.export.leave.running": undefined;
     "bookPage.export.leave.stay": undefined;
     "bookPage.export.leave.unsaved": undefined;
+    "bookPage.export.leave.unsure": undefined;
+    "bookPage.export.leave.unsureLost": undefined;
     "bookPage.export.made": undefined;
     "bookPage.export.memory": { "size": string | number };
     "bookPage.export.more": { "n": string | number };
@@ -280,6 +290,8 @@ export interface MessageArgs {
     "bookPage.help.merge": { "n": string | number };
     "bookPage.help.next": undefined;
     "bookPage.help.passed": undefined;
+    "bookPage.help.placed": undefined;
+    "bookPage.help.placedTo": undefined;
     "bookPage.help.plies": undefined;
     "bookPage.help.pressAgain": undefined;
     "bookPage.help.pressAgainTo": undefined;
@@ -301,8 +313,10 @@ export interface MessageArgs {
     "bookPage.image.fitCorners": undefined;
     "bookPage.image.gote": undefined;
     "bookPage.image.hands": undefined;
+    "bookPage.image.inCheck": { "turn": string };
     "bookPage.image.known": undefined;
     "bookPage.image.missing": undefined;
+    "bookPage.image.missingBoth": undefined;
     "bookPage.image.missingGote": undefined;
     "bookPage.image.missingSente": undefined;
     "bookPage.image.more": undefined;
@@ -372,6 +386,7 @@ export interface MessageArgs {
     "bookPage.open.inherit": { "n": number };
     "bookPage.open.inheritFailed": undefined;
     "bookPage.open.lastMove": { "move": string | number; "n": string | number };
+    "bookPage.open.leftBehind": { "n": number };
     "bookPage.open.license": undefined;
     "bookPage.open.menu": { "name": string | number };
     "bookPage.open.missing": undefined;
@@ -399,8 +414,10 @@ export interface MessageArgs {
     "bookPage.open.stored": { "size": string | number };
     "bookPage.open.storing": { "n": string | number };
     "bookPage.open.title": undefined;
+    "bookPage.open.toOriginal": undefined;
     "bookPage.place.clear": undefined;
     "bookPage.place.current": undefined;
+    "bookPage.place.needBoth": undefined;
     "bookPage.place.needGote": undefined;
     "bookPage.place.needSente": undefined;
     "bookPage.similar.absent": { "piece": string | number };
@@ -409,6 +426,7 @@ export interface MessageArgs {
     "bookPage.similar.difference": { "text": string | number };
     "bookPage.similar.failed": undefined;
     "bookPage.similar.first": undefined;
+    "bookPage.similar.found": { "n": number };
     "bookPage.similar.goteTurn": undefined;
     "bookPage.similar.hand": undefined;
     "bookPage.similar.more": { "n": string | number };
@@ -416,7 +434,6 @@ export interface MessageArgs {
     "bookPage.similar.notCandidate": { "move": string | number; "n": string | number };
     "bookPage.similar.nth": { "n": string | number };
     "bookPage.similar.places": { "n": number };
-    "bookPage.similar.ply": { "n": string | number };
     "bookPage.similar.preparing": { "n": string | number };
     "bookPage.similar.present": { "piece": string | number };
     "bookPage.similar.retry": undefined;
@@ -424,6 +441,7 @@ export interface MessageArgs {
     "bookPage.similar.search": undefined;
     "bookPage.similar.searching": undefined;
     "bookPage.similar.senteTurn": undefined;
+    "bookPage.similar.stop": undefined;
     "bookPage.similar.title": undefined;
     "bookPage.similar.toMoves": { "n": string | number };
     "bookPage.similar.traded": { "file": string | number };
@@ -447,6 +465,7 @@ export interface MessageArgs {
     "bookPage.viewer.noGraph": undefined;
     "bookPage.viewer.notPropagated": undefined;
     "bookPage.viewer.openOther": undefined;
+    "bookPage.viewer.outdated": undefined;
     "bookPage.viewer.outside": undefined;
     "bookPage.viewer.pasted": undefined;
     "bookPage.viewer.pictured": undefined;
@@ -454,6 +473,7 @@ export interface MessageArgs {
     "bookPage.viewer.ply": { "n": string | number };
     "bookPage.viewer.prev": undefined;
     "bookPage.viewer.previousLine": undefined;
+    "bookPage.viewer.reload": undefined;
     "bookPage.viewer.returnToKifu": undefined;
     "bookPage.viewer.sampleSource": { "from": string | number };
     "bookPage.viewer.start": undefined;

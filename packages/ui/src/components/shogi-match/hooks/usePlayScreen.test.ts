@@ -313,13 +313,15 @@ describe("usePlayScreen の「もう一局」", () => {
     });
 });
 
-it("終局後だけ、棋譜の全部と見ている局面を定跡へ渡す", () => {
+it("記録した対局の終局後だけ、棋譜の全部と見ている局面を定跡へ渡す", () => {
     const onOpenInBook = vi.fn();
     const navigation = {
         kifMoves: [{ usiMove: "7g7f" }, { usiMove: "3c3d" }],
         state: { currentPly: 1 },
     } as unknown as UseKifuNavigationResult;
+    const recorder = { records: true } as PlayScreenOptions["recorder"];
     const { hook, options } = renderPlayScreen({
+        recorder,
         onOpenInBook,
         navigation: { ...renderPlayScreen().options.navigation, ...navigation },
         isMatchRunning: true,
@@ -334,6 +336,13 @@ it("終局後だけ、棋譜の全部と見ている局面を定跡へ渡す", (
         ply: 1,
         names: [hook.result.current?.playerNames.sente, hook.result.current?.playerNames.gote],
     });
+    hook.rerender({
+        ...options,
+        isMatchRunning: false,
+        playPhase: "finished",
+        recorder: { ...recorder, records: false },
+    });
+    expect(hook.result.current?.openInBook).toBeNull();
 });
 
 describe("usePlayScreen の対局の記録", () => {
@@ -437,9 +446,10 @@ describe("usePlayScreen の対局の記録", () => {
         expect(onChange).not.toHaveBeenCalled();
     });
 
-    it("終えた対局が残っていなければ、設定の画面のままにする", async () => {
+    it("終えた対局を読み込めなければ、設定の画面のままにする", async () => {
+        vi.mocked(playRecordTree).mockRejectedValueOnce(new Error("illegal move"));
         const { recorder } = recorderOf(true);
-        const saves = { ...recorder.saves, finished: { ply: 1, onShow: () => null } } as PlaySaves;
+        const saves = { ...recorder.saves, finished: { ply: 1, onShow: () => saved } } as PlaySaves;
         const { hook, options } = renderPlayScreen({ recorder: { ...recorder, saves } });
         await act(async () => {});
         expect(options.setGameResult).not.toHaveBeenCalled();

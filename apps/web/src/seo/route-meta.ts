@@ -205,7 +205,7 @@ export const PUBLIC_PATHS: readonly string[] = PUBLIC_ROUTES.map((route) => rout
  * 画面の本文まで全言語に訳し終えた公開ページ。言語別の URL を hreflang・sitemap に載せ、
  * 検索に出すのはこのページだけ (本文が日本語のままのページを別の言語として載せない)
  */
-const LOCALIZED_PATHS: ReadonlySet<string> = new Set(["/", "/tsume"]);
+const LOCALIZED_PATHS: ReadonlySet<string> = new Set(["/", "/tsume", "/book"]);
 
 export function isLocalizedPublicPath(pathname: string): boolean {
     const route = findRoute(pathname);

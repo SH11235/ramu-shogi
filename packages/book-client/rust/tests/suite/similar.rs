@@ -183,3 +183,24 @@ fn only_what_really_differs_is_counted() {
     let hits = search(&reader, &SimilarQuery::Board { board }, 1, 3);
     assert_eq!((hits[0].places, hits[0].changes), (3, 2));
 }
+
+#[test]
+fn a_drop_by_the_other_side_cannot_be_played() {
+    // どちらも歩を持っているので、手番を見なければ同じ歩を打てる。
+    let mut book = entry("", &[("P*5e", 20)]);
+    let recorded = "3k5/9/9/9/9/9/9/9/4K4 b Pp";
+    book.key = Board::from_sfen(recorded).unwrap().0.key().unwrap();
+    let reader = open(bytes(DB, &[book]));
+    for (asked, playable) in [
+        ("3k5/9/9/9/9/9/9/9/4K4 w Pp", false),
+        ("3k5/9/9/9/9/9/9/9/3K5 b Pp", true),
+    ] {
+        let query = SimilarQuery::Position {
+            sfen: asked.to_string(),
+        };
+        let found = search(&reader, &query, 1, 8);
+        assert_eq!(found[0].sfen, recorded);
+        let best = found[0].best.as_ref().unwrap();
+        assert_eq!((best.value, best.playable), (20, playable));
+    }
+}

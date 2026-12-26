@@ -7,7 +7,7 @@ import type {
     BookPosition,
     BookProgress,
     CutRequest,
-    CutSize,
+    CutResult,
     ExportEstimate,
     ExportProgress,
     ExportResult,
@@ -79,10 +79,7 @@ export interface Operations {
     >;
     propagated: Operation<null, { propagated: boolean }>;
 
-    cut: Operation<
-        { request: CutRequest; maxPositions: number; name: string | null },
-        { size: CutSize; file: File | null }
-    >;
+    cut: Operation<{ request: CutRequest; name: string }, CutResult>;
     estimate: Operation<null, ExportCost>;
     export: Operation<
         { steps: AddedStep[]; path: string },

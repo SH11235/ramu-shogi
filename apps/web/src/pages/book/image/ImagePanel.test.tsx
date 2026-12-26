@@ -1,8 +1,8 @@
 import { parseStudySfen } from "@shogi/app-core";
-import type { BoardReadResult } from "@shogi/board-reader";
+import type { BoardCorners, BoardReadResult } from "@shogi/board-reader";
 import { t } from "@shogi/i18n";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createTestBook, HIRATE } from "../book-test-support";
 import { bookLayout } from "../layout";
 import { type BoardOverride, type BookViewer, BookViewerContext } from "../viewer/context";
@@ -17,6 +17,11 @@ vi.mock("@shogi/board-reader", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@shogi/board-reader")>()),
     createBoardReader: () => reader,
 }));
+const isOutdated = vi.hoisted(() => vi.fn<() => Promise<boolean>>());
+vi.mock("../outdated", () => ({ isOutdated }));
+beforeEach(() => {
+    isOutdated.mockResolvedValue(false);
+});
 afterEach(() => {
     cleanup();
     vi.resetAllMocks();
@@ -56,6 +61,8 @@ it.each(["noBoard", "tooLarge", "undecodable", "unavailable"] as const)(
         const { board, unmount } = setup();
         expect(board()?.dimmed).toBe(true);
         expect((await screen.findByRole("alert")).textContent).toBe(t(`bookPage.image.${reason}`));
+        // 版を確かめるのは、道具を取れなかったときだけ。
+        expect(isOutdated).toHaveBeenCalledTimes(reason === "unavailable" ? 1 : 0);
         const button = screen.getByRole("button", {
             name: t(reason === "unavailable" ? "bookPage.image.retry" : "bookPage.image.replace"),
         });
@@ -68,6 +75,50 @@ it.each(["noBoard", "tooLarge", "undecodable", "unavailable"] as const)(
         expect(reader.dispose).toHaveBeenCalled();
     },
 );
+
+it("asks to reload when a newer version was deployed", async () => {
+    isOutdated.mockResolvedValue(true);
+    reader.read.mockResolvedValue({ ok: false, reason: "unavailable" });
+    setup();
+    expect((await screen.findByRole("alert")).textContent).toBe(t("bookPage.viewer.outdated"));
+    screen.getByRole("button", { name: t("bookPage.viewer.reload") });
+    expect(screen.queryByRole("button", { name: t("bookPage.image.retry") })).toBeNull();
+});
+
+it("opens the corners at once on a phone when the board was not found", async () => {
+    reader.read.mockResolvedValue({ ok: false, reason: "noBoard" });
+    setup();
+    const sheet = await screen.findByRole("dialog", { name: t("bookPage.image.fitCorners") });
+    expect(within(sheet).getByRole("alert").textContent).toBe(t("bookPage.image.noBoard"));
+    within(sheet).getByAltText(t("bookPage.image.overlay"));
+    within(sheet).getByRole("button", { name: t("bookPage.image.replace") });
+});
+
+it("shows the turn and the missing pieces before the squares to check", async () => {
+    const { cells } = draftFrom(parseStudySfen("4k4/9/9/9/9/9/9/9/4K4 b -"));
+    cells[0] = { ...cells[0], doubtful: true };
+    const corners: BoardCorners = [
+        [0, 0],
+        [90, 0],
+        [90, 90],
+        [0, 90],
+    ];
+    reader.read.mockResolvedValue({
+        ok: true,
+        reading: { squares: cells, needsCheck: false, corners },
+    });
+    setup();
+    const more = await screen.findByText(t("bookPage.image.more"));
+    const turn = screen.getByRole("button", { name: t("bookPage.image.sente") });
+    expect(turn.compareDocumentPosition(more)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const open = screen.getByRole("button", { name: t("bookPage.image.open") });
+    // 足りない駒は、巻いても動かない下端の、開くボタンと同じ所に出る。
+    const missing = screen.getByText(new RegExp(t("bookPage.image.missing")));
+    const scroller = more.closest("[data-kifu-scroll]");
+    expect(scroller).not.toBeNull();
+    expect(scroller?.contains(missing)).toBe(false);
+    expect(scroller?.contains(open)).toBe(false);
+});
 
 it("lets the user fit the corners when the board was not found", async () => {
     reader.read

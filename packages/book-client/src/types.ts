@@ -322,6 +322,7 @@ export interface BookState {
     propagated: boolean | null;
     /** 手を足せるか。別のタブが先に開いていれば false。 */
     writable: boolean;
+    /** 参照が替わったら、引いてあった局面や手順は引き直す。 */
     additions: AdditionsState;
     /** 開いた後に読めなくなった理由。 */
     failure: BookErrorCode | null;
@@ -335,8 +336,6 @@ export interface OpenBook {
     readonly bytes: number;
     /** 次も選び直さずに開けるか。 */
     readonly reopenable: boolean;
-    /** 開いた元のファイルか。上書きさせないために、保存先を選んだときに確かめる。 */
-    isSource(handle: FileSystemFileHandle): Promise<boolean>;
     getState(): BookState;
     subscribe(listener: () => void): () => void;
 

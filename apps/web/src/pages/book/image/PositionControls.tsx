@@ -4,6 +4,7 @@ import { t } from "@shogi/i18n";
 import { ChoiceGroup } from "@shogi/ui/components/choice-group";
 import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
+import { sidesWithoutKing } from "@shogi/ui/components/shogi-match/utils/boardUtils";
 import { type MoveDisplayNotation, pieceLabel } from "@shogi/ui/notation/moveDisplay";
 import {
     Sheet,
@@ -25,13 +26,15 @@ export function EditorSheet({
     label,
     children,
     full = false,
+    defaultOpen,
 }: {
     label: string;
     children: ReactNode;
     full?: boolean;
+    defaultOpen?: boolean;
 }) {
     return (
-        <Sheet>
+        <Sheet defaultOpen={defaultOpen}>
             <SheetTrigger className={cn(secondary, "h-11", "shrink-0")}>{label}</SheetTrigger>
             <SheetContent
                 side="bottom"
@@ -121,7 +124,7 @@ export function MissingPieces({ result: { remaining, empty } }: Pick<Props, "res
         .map((type) => `${pieceLabel(notation, type)}${remaining[type]}`);
     if (empty || missing.length === 0) return null;
     return (
-        <p className="py-2 text-xs text-wafuu-sumi-light">
+        <p className="text-xs text-wafuu-sumi-light">
             {t("bookPage.image.missing")}: <span className="font-mono">{missing.join(" ")}</span>
         </p>
     );
@@ -192,18 +195,30 @@ export function Hands({ result, change }: Props) {
     );
 }
 
-/** 並べている途中の盤に、まだ玉が無いだけなら、誤りでなく次にすることを書く。 */
-const nextKing = ({ problem }: Result) =>
-    problem?.kind === "missingKing" &&
-    t(problem.piece === "K" ? "bookPage.place.needSente" : "bookPage.place.needGote");
+const missingKing = {
+    image: {
+        sente: "bookPage.image.missingSente",
+        gote: "bookPage.image.missingGote",
+        both: "bookPage.image.missingBoth",
+    },
+    placed: {
+        sente: "bookPage.place.needSente",
+        gote: "bookPage.place.needGote",
+        both: "bookPage.place.needBoth",
+    },
+} as const;
 
-function message({ problem, extra, failed, known }: Result, notation: MoveDisplayNotation) {
+function message(
+    { problem, extra, failed, known, position }: Result,
+    from: keyof typeof missingKing,
+    notation: MoveDisplayNotation,
+) {
     if (problem?.kind === "duplicateKing")
         return t("bookPage.image.duplicateKing", { n: problem.squares.length });
-    if (problem?.kind === "missingKing")
-        return t(
-            problem.piece === "K" ? "bookPage.image.missingSente" : "bookPage.image.missingGote",
-        );
+    if (problem?.kind === "missingKing") {
+        const sides = sidesWithoutKing(position);
+        return t(missingKing[from][sides.length === 2 ? "both" : sides[0]]);
+    }
     if (extra.length)
         return `${t("bookPage.image.extra")}: ${extra.map((type) => pieceLabel(notation, type)).join(" ")}`;
     if (problem?.kind === "deadPiece") return t("bookPage.image.deadPiece");
@@ -212,6 +227,7 @@ function message({ problem, extra, failed, known }: Result, notation: MoveDispla
         const file = squares[problem.squares[0]][0];
         return t("bookPage.image.doublePawn", { file });
     }
+    if (problem?.kind === "inCheck") return t("bookPage.image.inCheck", { turn: position.turn });
     if (failed) return t("bookPage.image.failure");
     return t(known ? "bookPage.image.known" : "bookPage.image.unknown");
 }
@@ -227,27 +243,31 @@ export function PositionFooter({
     const { actions, layout } = useBookViewer();
     const notation = useMoveDisplayNotation();
     const compact = from === "placed" && layout.kind === "phone";
-    const { line, loading, failed, retry } = result;
-    const next = from === "placed" && nextKing(result);
+    const { line, problem, loading, failed, retry } = result;
+    // 並べている途中の盤に、まだ玉が無いだけなら、誤りとして見せない。
+    const placing = from === "placed" && problem?.kind === "missingKing";
     return (
         <div className={cn("text-center", compact && "-my-1 grid grid-cols-2 items-center gap-2")}>
-            <div
-                role="status"
-                className={cn(
-                    "flex min-h-6 items-center justify-center gap-2 text-sm",
-                    next ? "text-wafuu-sumi-light" : (!line || failed) && "text-destructive",
-                )}
-            >
-                {loading && line ? (
-                    <Spinner size="sm" className="text-wafuu-sumi" />
-                ) : (
-                    next || message(result, notation)
-                )}
-                {failed && line && (
-                    <button type="button" className="min-h-10 text-wafuu-ai" onClick={retry}>
-                        {t("bookPage.image.retry")}
-                    </button>
-                )}
+            <div className="flex min-h-6 flex-wrap items-center justify-center gap-x-3">
+                <div
+                    role="status"
+                    className={cn(
+                        "flex items-center justify-center gap-2 text-sm",
+                        placing ? "text-wafuu-sumi-light" : (!line || failed) && "text-destructive",
+                    )}
+                >
+                    {loading && line ? (
+                        <Spinner size="sm" className="text-wafuu-sumi" />
+                    ) : (
+                        message(result, from, notation)
+                    )}
+                    {failed && line && (
+                        <button type="button" className="min-h-10 text-wafuu-ai" onClick={retry}>
+                            {t("bookPage.image.retry")}
+                        </button>
+                    )}
+                </div>
+                {!compact && <MissingPieces result={result} />}
             </div>
             <button
                 type="button"

@@ -10,7 +10,7 @@ use rshogi_book_file::book::{BookFile, Format, Layout, Options};
 use rshogi_book_file::error::Error;
 use rshogi_book_file::key::{Board, BookMove, Key};
 use rshogi_book_file::layer::Overlay;
-use rshogi_book_file::merge::{Outcome, Sample, preview, sample};
+use rshogi_book_file::merge::{Outcome, Sample, preview};
 use rshogi_book_file::parents::{Parent, parents};
 use rshogi_book_file::similar::{Outline, find_board};
 use rshogi_book_file::source::ReadAt;
@@ -19,6 +19,7 @@ use rshogi_core::types::Color;
 use serde::Serialize;
 
 use crate::added::Added;
+use crate::export::DRAW;
 use crate::failure::{BAD_REQUEST, Code, Result};
 use crate::wire::{
     AddedStep, BookLine, Move, Origin, ParentPosition, Position, Progress, board_of, ply_of,
@@ -26,8 +27,6 @@ use crate::wire::{
 };
 
 pub(crate) const DB_HEADER: &[u8] = b"#YANEURAOU-DB2016";
-/// 評価値が伝播済みかを見るときに抜き取る局面の数。
-const SAMPLED_POSITIONS: usize = 64;
 /// 塊の目次を作るときの、1 回の読み取りの大きさの見込み。
 const OUTLINE_READ_BYTES: u64 = 64 << 10;
 
@@ -75,7 +74,8 @@ pub struct Reader<S> {
     pub(crate) values: BTreeMap<Key, Vec<i32>>,
     pub(crate) cache_bytes: u32,
     outline: RefCell<Option<Rc<Outline>>>,
-    sampled: Cell<Option<(i32, Sample)>>,
+    pub(crate) sampled: Cell<Option<Sample>>,
+    pub(crate) propagated: Cell<Option<bool>>,
 }
 
 impl<S: ReadAt> Reader<S> {
@@ -103,6 +103,7 @@ impl<S: ReadAt> Reader<S> {
             cache_bytes,
             outline: RefCell::default(),
             sampled: Cell::default(),
+            propagated: Cell::default(),
         })
     }
 
@@ -155,7 +156,13 @@ impl<S: ReadAt> Reader<S> {
 
     /// 足した手の全部を置き換える。
     pub fn set_added(&mut self, steps: &[AddedStep]) -> Result<()> {
-        self.added = Added::new(steps)?;
+        let added = Added::new(steps)?;
+        // `.ybb` に入らない値は書き出すときに丸められ、順位が替わる。
+        let is_ybb = matches!(self.file.format(), Format::Ybb { .. });
+        if is_ybb && !added.fits_ybb() {
+            return Err(Code::OutOfRange.into());
+        }
+        self.added = added;
         self.values.clear();
         Ok(())
     }
@@ -175,7 +182,7 @@ impl<S: ReadAt> Reader<S> {
     }
 
     pub(crate) fn overlay(&self) -> Overlay<'_, S> {
-        Overlay::new(&self.file, &self.added.layer, 0).with_values(&self.values)
+        Overlay::new(&self.file, &self.added.layer, DRAW).with_values(&self.values)
     }
 
     /// 局面で使える手。定跡に載っていなければ `None`。
@@ -187,7 +194,7 @@ impl<S: ReadAt> Reader<S> {
         // 足した手がある局面だけ、元の行と、値を伝え直す前の行を並べて比べる。
         let compared = if self.added.layer.find_either(key)?.is_some() {
             let original = self.file.find_either(key)?.map(|found| found.entry.rows);
-            let merged = Overlay::new(&self.file, &self.added.layer, 0).find_either(key)?;
+            let merged = Overlay::new(&self.file, &self.added.layer, DRAW).find_either(key)?;
             Some((
                 original.unwrap_or_default(),
                 merged.map_or(Vec::new(), |found| found.entry.rows),
@@ -332,27 +339,6 @@ impl<S: ReadAt> Reader<S> {
         found.iter().map(|key| Ok(key.sfen()?)).collect()
     }
 
-    /// 抜き取った局面で、手の値と行き先の値を比べた結果。
-    pub(crate) fn sample(&self, draw: i32) -> Result<Sample> {
-        if let Some((_, sampled)) = self.sampled.get().filter(|(for_draw, _)| *for_draw == draw) {
-            return Ok(sampled);
-        }
-        let go_on = &mut |_| ControlFlow::Continue(());
-        let sampled = sample(&self.file, draw, SAMPLED_POSITIONS, go_on)?;
-        self.sampled.set(Some((draw, sampled)));
-        Ok(sampled)
-    }
-
-    /// 抜き取った範囲で、手の値がどれも行き先の値と合うか。
-    pub(crate) fn looks_propagated(&self, draw: i32) -> Result<bool> {
-        let sampled = self.sample(draw)?;
-        Ok(sampled.matched == sampled.inside)
-    }
-
-    pub fn propagated(&self) -> Result<bool> {
-        self.looks_propagated(0)
-    }
-
     /// 足した手の値を伝え直す。解き直す局面が `limit` を超えるか、伝え直せない定跡なら省く。
     pub fn preview(&self, limit: u32) -> Result<PreviewResult> {
         let connected = self.added.connected(&self.file)?;
@@ -362,11 +348,11 @@ impl<S: ReadAt> Reader<S> {
             values: String::new(),
             connected,
         };
-        if !self.added.layer.is_empty() && !self.looks_propagated(0)? {
+        if !self.added.layer.is_empty() && !self.propagated()? {
             return Ok(skipped);
         }
         let go_on = &mut |_| ControlFlow::Continue(());
-        let solved = match preview(&self.file, &self.added.layer, 0, limit as usize, go_on) {
+        let solved = match preview(&self.file, &self.added.layer, DRAW, limit as usize, go_on) {
             Ok(Outcome::Done(solved)) => solved,
             // 書き出すときに分かる失敗でも、足した手を見るだけなら困らない。
             Ok(Outcome::TooWide) | Err(Error::NotPropagated(_) | Error::MutualCheck { .. }) => {

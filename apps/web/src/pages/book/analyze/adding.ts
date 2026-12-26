@@ -16,6 +16,13 @@ export type AddAction =
     | { kind: "derived" }
     | { kind: "readOnly" };
 
+/** 足すか替える手。取り消すか、まだできなければ null。 */
+export function changeOf(action: AddAction | null | undefined) {
+    if (action?.kind === "undo") return action.replacement;
+    if (action?.kind === "add" || action?.kind === "revise") return action.ready ? action : null;
+    return null;
+}
+
 /**
  * `index` の局面へ来るまでの、定跡に無い手。候補手がある局面まで手順をさかのぼる。
  * そこまで着かなければ空。まだ定跡を引き終えていなければ null。

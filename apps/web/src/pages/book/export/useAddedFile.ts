@@ -7,7 +7,10 @@ import { chooseDestination } from "./saveFile";
 interface Saved {
     /** 保存先を選んだら、そこで付けた名前。 */
     name: string;
-    result: "saved" | SaveFailure;
+    /** `downloaded` は、ブラウザのダウンロードで渡した。保存できたかは分からない。 */
+    result: "saved" | "downloaded" | SaveFailure;
+    /** `downloaded` のとき、保存できたと利用者が確かめたら呼ぶ。 */
+    confirm?(): Promise<void>;
 }
 
 /** 足した手をファイルに保存する。保存先を選ばなければ null。 */
@@ -18,15 +21,19 @@ export async function saveAdded(
     try {
         const destination = await chooseDestination(name);
         if (!destination) return null;
+        const { handle } = destination;
+        let file: File;
         try {
-            const file = await book.additions.toFile();
+            file = await book.additions.toFile();
             await destination.write(file);
-            await book.additions.keptFile(file);
         } catch (error) {
             await destination.discard();
             throw error;
         }
-        return { name: destination.handle?.name ?? name, result: "saved" };
+        const confirm = () => book.additions.keptFile(file);
+        if (!handle) return { name, result: "downloaded", confirm };
+        await confirm();
+        return { name: handle.name, result: "saved" };
     } catch (error) {
         return { name, result: await saveFailureOf(error, null) };
     }
@@ -37,18 +44,22 @@ export interface AddedFile {
     name: string;
     result: Saved["result"] | null;
     save(): Promise<void>;
+    confirm(): Promise<void>;
 }
 
 /** 足した手のファイルの名前と、保存の結果を持つ。 */
 export function useAddedFile(book: OpenBook): AddedFile {
-    const [{ name, result }, setSaved] = useState<Pick<AddedFile, "name" | "result">>({
-        name: outputNames(book).added,
-        result: null,
-    });
+    const [name, setName] = useState(outputNames(book).added);
+    const [saved, setSaved] = useState<Saved | null>(null);
     async function save() {
-        setSaved({ name, result: null });
-        const saved = await saveAdded(book, name);
-        if (saved) setSaved(saved);
+        setSaved(null);
+        const next = await saveAdded(book, name);
+        if (next) setName(next.name);
+        setSaved(next);
     }
-    return { name, result, save };
+    async function confirm() {
+        await saved?.confirm?.();
+        setSaved({ name, result: "saved" });
+    }
+    return { name, result: saved?.result ?? null, save, confirm };
 }

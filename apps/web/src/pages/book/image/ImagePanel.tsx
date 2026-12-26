@@ -8,6 +8,7 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Spinner } from "@shogi/ui/primitives/spinner";
 import { useEffect, useRef, useState } from "react";
+import { isOutdated } from "../outdated";
 import { useBookViewer } from "../viewer/context";
 import { Panel, PanelBody } from "../viewer/Panel";
 import {
@@ -26,6 +27,8 @@ import { SourceImage } from "./SourceImage";
 import { useEditorBoard } from "./useEditorBoard";
 import { usePosition } from "./usePosition";
 
+type Failure = Extract<BoardReadResult, { ok: false }>["reason"] | "outdated";
+
 interface Scanned {
     draft: Draft;
     reading: BoardReading;
@@ -34,7 +37,7 @@ interface Scanned {
 function useReading(file: Blob) {
     const [request, read] = useState<{ corners?: BoardCorners }>({});
     const [scan, setScan] = useState<Scanned>();
-    const [failure, setFailure] = useState<Extract<BoardReadResult, { ok: false }>["reason"]>();
+    const [failure, setFailure] = useState<Failure>();
     const [busy, setBusy] = useState(true);
     const reader = useRef<ReturnType<typeof createBoardReader> | null>(null);
     useEffect(() => {
@@ -49,11 +52,13 @@ function useReading(file: Blob) {
         const { signal } = controller;
         setFailure(undefined);
         reader.current?.read(file, { ...request, signal }).then(
-            (result) => {
+            async (result) => {
+                const outdated =
+                    !result.ok && result.reason === "unavailable" && (await isOutdated());
                 if (signal.aborted) return;
                 setBusy(false);
                 if (!result.ok) {
-                    setFailure(result.reason);
+                    setFailure(outdated ? "outdated" : result.reason);
                     return;
                 }
                 const { reading } = result;
@@ -67,12 +72,8 @@ function useReading(file: Blob) {
                     };
                 });
             },
-            () => {
-                if (!signal.aborted) {
-                    setBusy(false);
-                    setFailure("unavailable");
-                }
-            },
+            // 断られるのは、中止したときだけ。
+            () => {},
         );
         return () => controller.abort();
     }, [file, request]);
@@ -151,19 +152,6 @@ function Review({
             setDraft({ ...draft, manual: { ...draft.manual, ...changes } }),
     };
     const phone = layout.kind === "phone";
-    const review = (
-        <div inert={busy}>
-            <ReviewRows
-                draft={draft}
-                setDraft={setDraft}
-                corners={reading.corners}
-                src={src}
-                phone={phone}
-                warning={reading.needsCheck || total > 16}
-                total={total}
-            />
-        </div>
-    );
     return (
         <PanelBody
             ref={scroll}
@@ -171,12 +159,21 @@ function Review({
         >
             {layout.kind === "middle" && source}
             <div ref={rows}>
-                {!phone && review}
                 <div className="flex items-center gap-2 py-1">
                     {phone && source}
                     <Turn {...controls} />
                 </div>
-                {phone && review}
+                <div inert={busy}>
+                    <ReviewRows
+                        draft={draft}
+                        setDraft={setDraft}
+                        corners={reading.corners}
+                        src={src}
+                        phone={phone}
+                        warning={reading.needsCheck || total > 16}
+                        total={total}
+                    />
+                </div>
             </div>
             <Alternatives {...controls} />
             {phone ? (
@@ -187,10 +184,7 @@ function Review({
                     </EditorSheet>
                 </div>
             ) : (
-                <>
-                    <Hands {...controls} />
-                    <MissingPieces result={result} />
-                </>
+                <Hands {...controls} />
             )}
             {!busy && !result.line && <SimilarBoards board={result.board} />}
         </PanelBody>
@@ -203,6 +197,8 @@ function ImageSession({ file, src, replace }: { file: File; src: string; replace
     const { kind } = layout;
     const split = kind === "wide" || kind === "tall";
     const phone = kind === "phone";
+    const missed = failure === "noBoard";
+    const outdated = failure === "outdated";
     function setDraft(draft: Draft) {
         if (scan) setScan({ ...scan, draft });
     }
@@ -210,7 +206,7 @@ function ImageSession({ file, src, replace }: { file: File; src: string; replace
         <SourceImage
             src={src}
             corners={corners}
-            missed={failure === "noBoard"}
+            missed={missed}
             kind={kind}
             read={(next) => read({ corners: next })}
             reverse={() => {
@@ -221,11 +217,15 @@ function ImageSession({ file, src, replace }: { file: File; src: string; replace
     );
     const sheet = (
         <EditorSheet
-            label={t(
-                failure === "noBoard" ? "bookPage.image.fitCorners" : "bookPage.image.overlay",
-            )}
+            label={t(missed ? "bookPage.image.fitCorners" : "bookPage.image.overlay")}
             full
+            defaultOpen={missed}
         >
+            {missed && (
+                <p role="alert" className="text-sm text-destructive">
+                    {t("bookPage.image.noBoard")}
+                </p>
+            )}
             {image}
         </EditorSheet>
     );
@@ -258,15 +258,23 @@ function ImageSession({ file, src, replace }: { file: File; src: string; replace
                             {failure && (
                                 <div className="flex flex-col items-start gap-3 py-2">
                                     <p role="alert" className="text-destructive">
-                                        {t(`bookPage.image.${failure}`)}
+                                        {outdated
+                                            ? t("bookPage.viewer.outdated")
+                                            : t(`bookPage.image.${failure}`)}
                                     </p>
-                                    {failure === "unavailable" ? (
+                                    {outdated || failure === "unavailable" ? (
                                         <button
                                             type="button"
                                             className={secondary}
-                                            onClick={() => read({ corners })}
+                                            onClick={() =>
+                                                outdated ? location.reload() : read({ corners })
+                                            }
                                         >
-                                            {t("bookPage.image.retry")}
+                                            {t(
+                                                outdated
+                                                    ? "bookPage.viewer.reload"
+                                                    : "bookPage.image.retry",
+                                            )}
                                         </button>
                                     ) : (
                                         (!image || phone) && (

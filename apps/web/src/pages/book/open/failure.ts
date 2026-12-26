@@ -2,9 +2,12 @@ import type { BookErrorCode, BookSource } from "@shogi/book-client";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 
 /** 失敗の後の次の一手。 */
-export type Recovery = "chooseOther" | "chooseAgain" | "retry";
+export type Recovery = "chooseOther" | "chooseAgain" | "retry" | "reload";
+/** `outdated` は、版が替わって、定跡を読む部品を取れなくなったとき。 */
+export type OpenFailureCode = BookErrorCode | "outdated";
 
-const FAILURES: Partial<Record<BookErrorCode, [SimpleMessageId, Recovery]>> = {
+const FAILURES: Partial<Record<OpenFailureCode, [SimpleMessageId, Recovery]>> = {
+    outdated: ["bookPage.viewer.outdated", "reload"],
     notBook: ["bookPage.open.failure.notBook", "chooseOther"],
     truncated: ["bookPage.open.failure.truncated", "chooseOther"],
     unsorted: ["bookPage.open.failure.unsorted", "chooseOther"],
@@ -15,7 +18,7 @@ const FAILURES: Partial<Record<BookErrorCode, [SimpleMessageId, Recovery]>> = {
 
 /** 定跡を開けなかった理由の言葉と、次の一手。 */
 export function openFailure(
-    code: BookErrorCode,
+    code: OpenFailureCode,
     source: BookSource["kind"],
 ): { text: string; recovery: Recovery } {
     const lost = code === "permission" || code === "gone";

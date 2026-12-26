@@ -1,5 +1,6 @@
 //! 手順で書く小さな定跡。
 
+use std::collections::HashSet;
 use std::ops::ControlFlow;
 
 use book_wasm::reader::Reader;
@@ -9,6 +10,7 @@ use rshogi_book_file::key::{Board, BookMove};
 use rshogi_book_file::layer::Layer;
 use rshogi_book_file::merge::{Method, merge};
 use rshogi_book_file::write::write_entries;
+use rshogi_core::movegen::{MoveList, generate_legal_all};
 use rshogi_core::position::SFEN_HIRATE;
 
 pub const DB: Format = Format::Db(DbStyle {
@@ -105,4 +107,36 @@ pub fn pairs(expected: &[(&str, Option<i64>)]) -> Vec<(String, Option<i64>)> {
         .iter()
         .map(|&(usi, value)| (usi.to_string(), value))
         .collect()
+}
+
+/// 平手から広げた `count` 局面。
+pub fn spread(count: usize) -> Vec<Entry> {
+    let mut boards = vec![hirate()];
+    let mut seen = HashSet::from([boards[0].key().unwrap()]);
+    let mut entries = Vec::new();
+    for i in 0..count {
+        let board: Board = boards[i];
+        let mut list = MoveList::new();
+        generate_legal_all(&board.position().unwrap(), &mut list);
+        let moves: Vec<BookMove> = list.iter().map(|mv| BookMove::from_move(*mv)).collect();
+        for mv in &moves {
+            let next = board.play(*mv).unwrap();
+            let flipped = next.flipped().key().unwrap();
+            if !seen.contains(&flipped) && seen.insert(next.key().unwrap()) {
+                boards.push(next);
+            }
+        }
+        let rows = moves.iter().map(|&mv| Row {
+            mv,
+            value: 0,
+            depth: 10,
+            count: 1,
+        });
+        entries.push(Entry {
+            key: board.key().unwrap(),
+            ply: 1,
+            rows: rows.collect(),
+        });
+    }
+    entries
 }

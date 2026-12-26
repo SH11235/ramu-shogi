@@ -24,6 +24,9 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
     useBlocker: vi.fn(),
 }));
 
+const isOutdated = vi.hoisted(() => vi.fn(async () => false));
+vi.mock("../outdated", () => ({ isOutdated }));
+
 let handheld = false;
 beforeEach(() => {
     vi.stubGlobal("matchMedia", () => ({
@@ -98,7 +101,7 @@ function setup({ added = ["first"], estimate = {}, recent = [] }: SetupOptions =
         };
     });
     const opened: OpenBook = Object.assign(createTestBook({}).book, {
-        additions: { inherit: vi.fn(async () => 1) },
+        additions: { inherit: vi.fn(async (_from: string, _after?: string) => 1) },
     });
     Object.assign(book, {
         id: "mine",
@@ -134,7 +137,7 @@ function setup({ added = ["first"], estimate = {}, recent = [] }: SetupOptions =
         const exporting = useBookExport(viewer);
         return (
             <BookViewerContext value={viewer}>
-                <output>{exporting.percent}</output>
+                <output aria-label="percent">{exporting.percent}</output>
                 <button type="button" onClick={() => setPanel("export")}>
                     reopen
                 </button>
@@ -158,6 +161,7 @@ function setup({ added = ["first"], estimate = {}, recent = [] }: SetupOptions =
 
 const button = (name: string) => screen.getByRole("button", { name });
 const press = (name: string) => act(async () => void fireEvent.click(button(name)));
+const percentShown = () => screen.getByRole("status", { name: "percent" }).textContent;
 const START = "新しい定跡を書き出す";
 
 it("書き出しは欄を閉じても続き、終わったら知らせる", async () => {
@@ -167,11 +171,11 @@ it("書き出しは欄を閉じても続き、終わったら知らせる", asyn
     await report({ phase: "solve", method: "full", done: 1, total: 5 });
     const solving = screen.getByText(t("bookPage.export.stage.solve"));
     expect(solving.closest("[aria-current=step]")).not.toBeNull();
-    const percent = screen.getByRole("status").textContent;
+    const percent = percentShown();
     expect(Number(percent)).toBeGreaterThan(33);
     fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
     expect(screen.queryByText(t("bookPage.export.title"))).toBeNull();
-    expect(screen.getByRole("status").textContent).toBe(percent);
+    expect(percentShown()).toBe(percent);
     await finish();
     expect(actions.notify).toHaveBeenCalledTimes(1);
     await press("reopen");
@@ -198,7 +202,40 @@ it("ブラウザに残した定跡を開く前に、始めた後に足した手�
     const source = { kind: "recent", id: "kept" };
     expect(client.open).toHaveBeenCalledWith(source);
     expect(opened.additions.inherit).toHaveBeenCalledWith("mine", "stamp");
-    expect(actions.openBook).toHaveBeenCalledWith(source, { keepView: true });
+    expect(actions.openBook).toHaveBeenCalledWith(source, { keepView: true, left: 0 });
+});
+
+it("後から足した手を写せなければ、残した数を伝えて開く", async () => {
+    const { finish, add, opened, actions } = setup();
+    vi.mocked(opened.additions.inherit).mockRejectedValue(new Error("notSaved"));
+    await press(START);
+    await add("first", "second");
+    await finish();
+    await press(t("bookPage.export.keep"));
+    await press(t("bookPage.export.open"));
+    expect(actions.openBook).toHaveBeenCalledWith(
+        { kind: "recent", id: "kept" },
+        { keepView: true, left: 1 },
+    );
+});
+
+it("できたことを、始める前からある所で読み上げる", async () => {
+    const { finish } = setup();
+    const [status] = screen.getAllByRole("status").filter(({ className }) => className);
+    expect(status.textContent).toBe("");
+    await press(START);
+    await finish();
+    expect(status.textContent).toBe(t("bookPage.export.made"));
+});
+
+it("版が替わって動かなければ、読み込み直すボタンだけにする", async () => {
+    isOutdated.mockResolvedValueOnce(true);
+    const { crash } = setup();
+    await press(START);
+    await crash(fail("crashed"));
+    expect(screen.getByRole("alert").textContent).toBe(t("bookPage.viewer.outdated"));
+    button(t("bookPage.viewer.reload"));
+    expect(screen.queryByRole("button", { name: START })).toBeNull();
 });
 
 it("足した手が増えていなければ、写さずに開く", async () => {

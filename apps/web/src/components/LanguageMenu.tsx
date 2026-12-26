@@ -21,7 +21,7 @@ export function LanguageMenu(): ReactElement {
                 // 読み上げの名前は見えている言語の名前から始める (見えている文字で指定する音声操作に合わせる)
                 aria-label={`${LOCALE_NAMES[current]} (${label})`}
                 title={label}
-                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-sm md:px-2 text-wafuu-sumi-light transition-colors hover:bg-muted/50 hover:text-wafuu-sumi focus-visible:outline-none focus-visible:focus-ring"
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-sm md:px-2 text-wafuu-sumi-light transition-colors hover:bg-muted/50 hover:text-wafuu-sumi focus-visible:focus-ring"
             >
                 <GlobeIcon />
                 <span lang={current} className="hidden whitespace-nowrap lg:inline">
@@ -41,7 +41,7 @@ export function LanguageMenu(): ReactElement {
                                     chooseLocale(locale);
                                 }}
                                 className={cn(
-                                    "flex min-h-9 w-full items-center rounded-md px-3 py-1.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:focus-ring",
+                                    "flex min-h-9 w-full items-center rounded-md px-3 py-1.5 text-left text-sm transition-colors focus-visible:focus-ring",
                                     locale === current
                                         ? "bg-wafuu-washi-warm font-medium text-wafuu-sumi"
                                         : "text-wafuu-sumi-light hover:bg-muted/50 hover:text-wafuu-sumi",

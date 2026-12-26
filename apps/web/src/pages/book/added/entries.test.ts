@@ -1,6 +1,8 @@
 import type { AddedGroup } from "@shogi/book-client";
 import { describe, expect, it } from "vitest";
-import { addedEntries, losesAdditions, needsBackup } from "./entries";
+import { HIRATE } from "../book-test-support";
+import { walkLine } from "../positions";
+import { addedEntries, losesAdditions, needsBackup, usedMoves } from "./entries";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -71,6 +73,41 @@ describe("addedEntries", () => {
                 group("A", "a", 1, "r"),
             ]),
         ).toEqual(["A:r", "一手:z", "[F]", "F:p", "F:q"]);
+    });
+});
+
+describe("同じ手や続きの手を足したとき", () => {
+    const [start, after] = walkLine({ start: HIRATE, startPly: 0, moves: ["2g2f"] });
+    const step = ({ sfen, ply }: typeof start, usi: string, value: number) => ({
+        sfen,
+        ply,
+        usi,
+        value,
+        depth: 1,
+    });
+    const file = (id: string, ...steps: AddedGroup["steps"]): AddedGroup => ({
+        ...group(id, null, 0, "x"),
+        steps,
+    });
+
+    it("読み込み直した手は、使われる後の方だけを並べ、見出しの数もそろえる", () => {
+        const groups = [
+            file("前", step(start, "9g9f", 10), step(start, "1g1f", 5)),
+            file("後", step(start, "9g9f", 90), step(start, "7g7f", 30)),
+        ];
+        expect(shown(groups)).toEqual(["[前]", "前:1g1f", "[後]", "後:9g9f", "後:7g7f"]);
+        expect(addedEntries(groups)[0].group.steps).toHaveLength(1);
+        const again = { ...structuredClone(groups[1]), id: "もう一度" };
+        expect(shown([groups[1], again])).toEqual(shown([again]));
+    });
+
+    it("行き先の局面でも手を足した手は、値がそこから決まるので、足したときの値を出さない", () => {
+        const first = step(start, "2g2f", 123);
+        const next = step(after, "8c8d", -200);
+        const alone = usedMoves([file("A", first)]);
+        const both = usedMoves([file("A", first), file("B", next)]);
+        expect(alone.usedValue(first)).toBe(123);
+        expect([both.usedValue(first), both.usedValue(next)]).toEqual([null, -200]);
     });
 });
 

@@ -50,6 +50,7 @@ export function ExportTrouble({ failure }: { failure: ExportFailure }) {
             label: t("bookPage.export.chooseAgain"),
             onSelect: () => void chooseAgain(),
         },
+        reload: { label: t("bookPage.viewer.reload"), onSelect: () => location.reload() },
     };
     const step = steps[recoveryOf(failure) as TroubleRecovery];
     return (

@@ -13,6 +13,21 @@ const createWorker = () =>
     new Worker(new URL("./reader.worker.ts", import.meta.url), { type: "module" });
 const abortError = () => new DOMException("Board reading cancelled", "AbortError");
 
+/** これより画素の多い画像は、展開に使うメモリが大きすぎる (1 画素 4 バイト)。端末のカメラの写真は通す。 */
+const MAX_PIXELS = 64_000_000;
+
+/** 画素を展開せずに、寸法だけで読めるかを見る。 */
+function check(image: Blob): Promise<FailureReason | null> {
+    const url = URL.createObjectURL(image);
+    const element = new Image();
+    return new Promise<FailureReason | null>((resolve) => {
+        element.onload = () =>
+            resolve(element.naturalWidth * element.naturalHeight > MAX_PIXELS ? "tooLarge" : null);
+        element.onerror = () => resolve("undecodable");
+        element.src = url;
+    }).finally(() => URL.revokeObjectURL(url));
+}
+
 export function createBoardReader({
     workerFactory = createWorker,
 }: {
@@ -56,6 +71,9 @@ export function createBoardReader({
             signal?.addEventListener("abort", abort, { once: true });
 
             async function start() {
+                const unreadable = await check(image);
+                if (unreadable) return failWith(unreadable);
+                if (cancel !== abort) return;
                 // 中止で Worker を作り直しても取得済みの重みは再利用する。
                 weights ??= loadWeights().catch((error) => {
                     weights = undefined;
@@ -67,7 +85,10 @@ export function createBoardReader({
                 const initial = !worker;
                 worker ??= workerFactory();
                 const target = worker;
-                target.onerror = target.onmessageerror = fail;
+                target.onmessageerror = fail;
+                // Worker のファイルを取れなかったときの error は、文を持たない。
+                target.onerror = (event) =>
+                    failWith("message" in event ? "undecodable" : "unavailable");
                 target.onmessage = ({ data }: MessageEvent<Reply>) => {
                     if (cancel !== abort) return;
                     if (data === "canvas") {

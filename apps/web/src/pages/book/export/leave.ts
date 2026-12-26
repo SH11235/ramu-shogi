@@ -4,9 +4,9 @@ import { confirmDialog } from "../../../components/AppDialogs";
 import { losesAdditions } from "../added/entries";
 import { type ExportPhase, openedStoreOf } from "./exportStore";
 
-/** できた定跡を、まだどこにも渡していない。 */
+/** できた定跡が、どこかに残っていると分かっていない。 */
 export const isUnsaved = (phase: ExportPhase) =>
-    phase.kind === "done" && !phase.handle && !phase.downloaded && phase.kept === null;
+    phase.kind === "done" && !phase.handle && phase.downloaded !== "sure" && phase.kept === null;
 
 /** 定跡を閉じると、書き出しかできた定跡が失われる。 */
 export const losesExport = (phase: ExportPhase) =>
@@ -27,15 +27,17 @@ function losses(book: OpenBook): { title: string; description: string } | null {
         };
     }
     if (!exporting) return null;
-    return phase.kind === "running"
-        ? {
-              title: t("bookPage.export.progress", { n: phase.percent }),
-              description: t("bookPage.export.leave.running"),
-          }
-        : {
-              title: t("bookPage.export.leave.unsaved"),
-              description: t("bookPage.export.leave.lost"),
-          };
+    if (phase.kind === "running") {
+        return {
+            title: t("bookPage.export.progress", { n: phase.percent }),
+            description: t("bookPage.export.leave.running"),
+        };
+    }
+    const unsure = phase.kind === "done" && phase.downloaded !== null;
+    return {
+        title: t(unsure ? "bookPage.export.leave.unsure" : "bookPage.export.leave.unsaved"),
+        description: t(unsure ? "bookPage.export.leave.unsureLost" : "bookPage.export.leave.lost"),
+    };
 }
 
 /**

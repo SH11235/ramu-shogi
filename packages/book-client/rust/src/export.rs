@@ -11,10 +11,11 @@ use rshogi_book_file::merge::{
 use rshogi_book_file::source::ReadAt;
 use serde::Serialize;
 
-use crate::cut::Counted;
 use crate::failure::{Code, Result};
 use crate::reader::Reader;
 
+/// 千日手の評価値。
+pub(crate) const DRAW: i32 = 0;
 /// 書き込み先へ 1 度に渡す大きさ。
 pub(crate) const BUFFER_BYTES: usize = 4 << 20;
 /// 1 度に確保を試す大きさ。
@@ -54,7 +55,8 @@ pub struct Exported {
 /// 画面に出す段。
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum Stage {
-    Merge,
+    Read,
+    Link,
     Solve,
     Save,
 }
@@ -62,7 +64,8 @@ pub enum Stage {
 impl Stage {
     pub fn name(self) -> &'static str {
         match self {
-            Self::Merge => "merge",
+            Self::Read => "read",
+            Self::Link => "link",
             Self::Solve => "solve",
             Self::Save => "save",
         }
@@ -72,9 +75,10 @@ impl Stage {
 impl From<Phase> for Stage {
     fn from(phase: Phase) -> Self {
         match phase {
+            Phase::Link | Phase::Parents => Self::Link,
             Phase::Solve => Self::Solve,
             Phase::Write => Self::Save,
-            _ => Self::Merge,
+            _ => Self::Read,
         }
     }
 }
@@ -92,9 +96,10 @@ impl<S: ReadAt> Reader<S> {
         }
     }
 
-    pub fn estimate_export(&self, draw: i32) -> Result<Cost> {
+    /// `full` なら、影響する所だけでは解けないと分かった後の、全体を解く見積もり。
+    pub fn estimate_export(&self, full: bool) -> Result<Cost> {
         let layer = &self.added.layer;
-        let mut scope = if !layer.is_empty() && self.looks_propagated(draw)? {
+        let mut scope = if !full && !layer.is_empty() && self.propagated()? {
             Scope::Partial
         } else {
             Scope::Full
@@ -103,7 +108,7 @@ impl<S: ReadAt> Reader<S> {
         let mut tried = None;
         if scope == Scope::Partial {
             // 少し足しただけなら、範囲の上限まで解く見込みは実際の何十倍にもなるので、解いて確かめる。
-            match preview(&self.file, layer, draw, TRIED_POSITIONS, go_on) {
+            match preview(&self.file, layer, DRAW, TRIED_POSITIONS, go_on) {
                 Ok(Outcome::Done(preview)) => tried = Some(preview.solved.max(1)),
                 Err(Error::NotPropagated(_)) => scope = Scope::Full,
                 Err(error @ Error::Io(_)) => return Err(error.into()),
@@ -112,8 +117,8 @@ impl<S: ReadAt> Reader<S> {
             }
         }
         let method = tried.map_or_else(|| self.method(scope), |limit| Method::Partial { limit });
-        let sampled = self.sample(draw)?;
-        let cost = estimate(&self.file, layer, draw, method, sampled, go_on)?;
+        let sampled = self.sample()?;
+        let cost = estimate(&self.file, layer, DRAW, method, sampled, go_on)?;
         Ok(Cost {
             method: scope,
             positions: cost.positions,
@@ -128,45 +133,34 @@ impl<S: ReadAt> Reader<S> {
                 let head = layout.rows_start - layout.positions * YBB_POSITION_BYTES;
                 head + cost.positions * YBB_POSITION_BYTES + cost.rows * layout.row_bytes
             }
-            _ => {
-                let mut added = Counted::new(io::sink());
-                self.added.layer.write_db(&mut added)?;
-                self.file.size() + added.bytes
-            }
+            _ => self.file.size() + self.added.layer.write_db(Vec::new())?.len() as u64,
         })
     }
 
-    /// 足した手を合流して `out` に書く。影響する所だけでは解けないと分かれば、書き始める前に全体を解く。
+    /// 足した手を合流して `out` に書く。影響する所だけでは解けないと分かれば、書き始める前に `None` を返す。
     pub fn export(
         &self,
         scope: Scope,
-        draw: i32,
         out: impl Write,
         on_progress: &mut OnProgress<'_>,
-    ) -> Result<Exported> {
+    ) -> Result<Option<Exported>> {
         let mut out = io::BufWriter::with_capacity(BUFFER_BYTES, out);
-        let mut run = |scope, out: &mut _| {
-            let mut reached = Stage::Merge;
-            // 影響する所だけを解くときは、解いては範囲を広げるので、段が前に戻る。
-            let observer = &mut |Progress { phase, done, total }| {
-                let stage = Stage::from(phase);
-                if stage < reached {
-                    return on_progress(reached, 0, 0);
-                }
-                reached = stage;
-                on_progress(stage, done, total)
-            };
-            let method = self.method(scope);
-            merge(&self.file, &self.added.layer, draw, method, out, observer)
-        };
-        let (scope, outcome) = match run(scope, &mut out) {
-            Ok(Outcome::TooWide) | Err(Error::NotPropagated(_)) if scope == Scope::Partial => {
-                (Scope::Full, run(Scope::Full, &mut out)?)
+        let mut reached = Stage::Read;
+        // 影響する所だけを解くときは、解いては範囲を広げるので、段が前に戻る。
+        let observer = &mut |Progress { phase, done, total }| {
+            let stage = Stage::from(phase);
+            if stage < reached {
+                return on_progress(reached, 0, 0);
             }
-            outcome => (scope, outcome?),
+            reached = stage;
+            on_progress(stage, done, total)
         };
-        let Outcome::Done(summary) = outcome else {
-            return Err(Code::TooLarge.into());
+        let method = self.method(scope);
+        let layer = &self.added.layer;
+        let summary = match merge(&self.file, layer, DRAW, method, &mut out, observer) {
+            Ok(Outcome::Done(summary)) => summary,
+            Ok(Outcome::TooWide) | Err(Error::NotPropagated(_)) => return Ok(None),
+            Err(error) => return Err(error.into()),
         };
         out.flush()?;
         let Summary {
@@ -176,13 +170,13 @@ impl<S: ReadAt> Reader<S> {
             changed_moves,
             ..
         } = summary;
-        Ok(Exported {
+        Ok(Some(Exported {
             method: scope,
             positions,
             moves,
             changed_values,
             changed_moves,
-        })
+        }))
     }
 }
 

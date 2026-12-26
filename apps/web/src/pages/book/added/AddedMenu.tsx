@@ -14,7 +14,7 @@ export function AddedMenu({ items }: AddedMenuProps) {
         <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger
                 aria-label={label}
-                className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-wafuu-sumi hover:bg-muted/60 focus-visible:outline-none focus-visible:focus-ring"
+                className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-wafuu-sumi hover:bg-muted/60 focus-visible:focus-ring"
             >
                 <MoreIcon />
             </PopoverTrigger>

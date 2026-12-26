@@ -1,10 +1,4 @@
-import {
-    type BookErrorCode,
-    type BookProgress,
-    type BookSource,
-    isBookError,
-    type OpenBook,
-} from "@shogi/book-client";
+import { type BookProgress, type BookSource, isBookError, type OpenBook } from "@shogi/book-client";
 import type { BookHandoff } from "@shogi/ui";
 import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -14,7 +8,9 @@ import { handedRecord } from "./give/handoff";
 import { receivedView, receiveRecord } from "./give/receive";
 import type { GivenRecord } from "./give/record";
 import { type AfterOpen, afterOpen } from "./open/afterOpen";
+import type { OpenFailureCode } from "./open/failure";
 import { OpenScreen } from "./open/OpenScreen";
+import { isOutdated } from "./outdated";
 import {
     isSampleOpening,
     SAMPLE_FILE_BYTES,
@@ -37,6 +33,8 @@ export interface OpenOptions {
     view?: BookView;
     /** 開いた定跡で、渡された棋譜か画像を開く。 */
     given?: GivenRecord | File;
+    /** いまの定跡に残したまま開く、足した手の数。 */
+    left?: number;
 }
 
 /** 開き直すときも変わらない、開く所。 */
@@ -49,7 +47,7 @@ export interface Opening extends OpenPlace {
 
 export interface OpenFailure extends OpenPlace {
     source: BookSource;
-    code: BookErrorCode;
+    code: OpenFailureCode;
 }
 
 /** 開くには、ファイルを読む許可がもう一度要る定跡。許可は、押したときにしか尋ねられない。 */
@@ -83,7 +81,7 @@ export default function BookPage() {
 
     async function openAt(
         source: BookSource,
-        { fromStart, ...place }: OpenOptions,
+        { fromStart, left, ...place }: OpenOptions,
         signal: AbortSignal,
     ): Promise<Opened> {
         const { opening: name, view: kept, given } = place;
@@ -107,7 +105,8 @@ export default function BookPage() {
             const record =
                 given && !(given instanceof File) ? await receiveRecord(book, given, signal) : null;
             signal.throwIfAborted();
-            const serial = (shown.current?.serial ?? 0) + 1;
+            const current = shown.current;
+            const serial = (current?.serial ?? 0) + 1;
             return {
                 book,
                 view: record ? receivedView(view, record) : view,
@@ -116,6 +115,7 @@ export default function BookPage() {
                     recent,
                     book,
                     given ? { image, message: record?.message ?? null } : null,
+                    current && left ? { from: current.book.id, moves: left } : null,
                 ),
                 serial,
             };
@@ -168,8 +168,10 @@ export default function BookPage() {
                 previous.book.close();
             }
         } catch (error) {
+            const code = isBookError(error) ? error.code : "crashed";
+            const outdated = code === "crashed" && (await isOutdated());
             if (signal.aborted) return;
-            setFailure({ ...what, code: isBookError(error) ? error.code : "crashed" });
+            setFailure({ ...what, code: outdated ? "outdated" : code });
         }
         if (running.current === controller) stop();
     }
@@ -256,9 +258,10 @@ export default function BookPage() {
                 initial={savedView(opened.book.id) ?? opened.view}
                 openFailure={failure}
                 onOpen={open}
-                onClose={() => {
+                onClose={(next) => {
                     const { bookOrigin } = history.location.state;
-                    void navigate({ to: "/book", search: {}, state: { bookOrigin } });
+                    const search = next ? { book: next } : {};
+                    void navigate({ to: "/book", search, state: { bookOrigin } });
                 }}
             />
         );

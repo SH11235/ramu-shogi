@@ -58,6 +58,13 @@ export function HelpDialog({ open, onClose }: HelpDialogProps) {
     const notation = useMoveDisplayNotation();
     const { layout } = useBookViewer();
     const touch = useMediaQuery("(pointer: coarse)");
+    const gestures: [string, string][] = touch
+        ? [
+              [t("bookPage.help.slide"), t("bookPage.help.slideTo")],
+              [t("bookPage.help.drop"), t("bookPage.help.dropTo")],
+              [t("bookPage.help.pressAgain"), t("bookPage.help.pressAgainTo")],
+          ]
+        : [];
     const sample = (usi: string, className: string) => (
         <span
             className={cn(
@@ -122,16 +129,13 @@ export function HelpDialog({ open, onClose }: HelpDialogProps) {
                             ],
                         ]}
                     />
-                    {touch && (
-                        <Rows
-                            wide
-                            rows={[
-                                [t("bookPage.help.slide"), t("bookPage.help.slideTo")],
-                                [t("bookPage.help.drop"), t("bookPage.help.dropTo")],
-                                [t("bookPage.help.pressAgain"), t("bookPage.help.pressAgainTo")],
-                            ]}
-                        />
-                    )}
+                    <Rows
+                        wide
+                        rows={[
+                            ...gestures,
+                            [t("bookPage.help.placed"), t("bookPage.help.placedTo")],
+                        ]}
+                    />
                     {/* キーボードをつないだタブレットには、キーも要る。 */}
                     {!(touch && layout.kind === "phone") && (
                         <Rows

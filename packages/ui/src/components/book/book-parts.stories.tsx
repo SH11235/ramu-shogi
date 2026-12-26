@@ -190,7 +190,14 @@ function Parts() {
         move: "☖4二玉",
         value: values[ply],
     };
-    const graph = { values, currentPly: ply, onPlySelect: select, emptyLabel: "評価値が無い" };
+    const graph = {
+        values,
+        currentPly: ply,
+        currentText: `${ply}手目`,
+        onPlySelect: select,
+        emptyLabel: "評価値が無い",
+        width: 340,
+    };
     const line = {
         labels,
         moves,
@@ -232,6 +239,7 @@ function Parts() {
                 <BookNavigation {...nav} />
                 <BookEvalGraph
                     {...graph}
+                    width={564}
                     height={80}
                     bookPlies={new Set([1, 2, 3, 4, 5, 8, 9, 10])}
                 />

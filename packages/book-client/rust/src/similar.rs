@@ -199,7 +199,7 @@ impl Similar {
             return Ok(None);
         };
         let playable = match &self.asked {
-            Some(asked) => mv.legal(&asked.position()?).is_some(),
+            Some(asked) => asked.turn == board.turn && mv.legal(&asked.position()?).is_some(),
             None => false,
         };
         Ok(Some(BestMove {

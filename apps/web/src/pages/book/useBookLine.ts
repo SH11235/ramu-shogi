@@ -26,9 +26,12 @@ interface Fetched {
     additions: AdditionsState;
 }
 
-const covers = ({ request, moves }: Fetched, line: BookLine) =>
+/** `request` から引いた `moves` を、`line` の手順と、その先の続きにも使える。 */
+export const covers = ({ request, moves }: Pick<Fetched, "request" | "moves">, line: BookLine) =>
     request.start === line.start &&
     request.startPly === line.startPly &&
+    // 通った手が減ったら、残りはもう捨てた手で、1 位の手とは限らない。
+    request.moves.length <= line.moves.length &&
     line.moves.length <= moves.length &&
     line.moves.every((move, i) => move === moves[i]);
 

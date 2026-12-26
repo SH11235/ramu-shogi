@@ -13,6 +13,7 @@ import { UndoIcon } from "../../line-icons";
 import { Popover, PopoverContent, PopoverTrigger } from "../../popover";
 import { PlayerIcon } from "../components/PlayerIcon";
 import { useMatchState } from "../contexts/MatchStateContext";
+import { useUndoKey } from "../hooks/useUndoKey";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { getPieceImagePath, isPromotable, PIECE_LABELS } from "../utils/constants";
 import { PIECE_BOX_ORDER, type PieceBoxArrangement, remainingInBox } from "../utils/pieceBox";
@@ -195,17 +196,7 @@ export function PieceBoxButton({
 export function UndoEditButton({ className }: { className?: string }): ReactElement {
     const { play } = useShogiMatchConfig();
     const undo = play?.busy ? null : (play?.undoEdit ?? null);
-    const undoByKey = useEffectEvent((event: KeyboardEvent) => {
-        if (event.key.toLowerCase() !== "z" || !(event.ctrlKey || event.metaKey)) return;
-        if (event.shiftKey || event.altKey || event.isComposing) return;
-        if ((event.target as Element).closest?.("input, textarea, [contenteditable]")) return;
-        event.preventDefault();
-        undo?.();
-    });
-    useEffect(() => {
-        window.addEventListener("keydown", undoByKey);
-        return () => window.removeEventListener("keydown", undoByKey);
-    }, []);
+    useUndoKey(undo);
     const label = t("match.pieceBox.undoButton");
     return (
         <Button

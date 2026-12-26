@@ -2,11 +2,11 @@ import { countMoves, createId } from "./additions";
 import { exportLockOf, fileLockOf, type OpenedBook, openBook, type RunTool } from "./book";
 import { createBookError, isBookError, rethrow } from "./errors";
 import { createFiles, type DeviceStorage } from "./files";
-import { fingerprintOf } from "./fingerprint";
+import { fingerprintOf, revisionOf } from "./fingerprint";
 import { createHost, type WorkerLike } from "./host";
-import { runWhenFree } from "./locks";
+import { runInTurn, runWhenFree } from "./locks";
 import { type BookRow, createStorage } from "./storage";
-import type { BookClient, BookSource, RecentBook } from "./types";
+import type { BookClient, BookSource, ExportResult, RecentBook } from "./types";
 
 export interface BookEnv {
     createWorker: () => WorkerLike;
@@ -28,15 +28,26 @@ type PermittedHandle = FileSystemFileHandle &
 interface Located {
     file: File;
     name: string;
+    modifiedAt: BookRow["modifiedAt"];
     handle: FileSystemFileHandle | null;
     /** 端末の中のファイルを読んでいるときの名前。 */
     stored: string | null;
     url: string | null;
 }
 
+/** 端末の中に書き出したファイル。 */
+interface Exported {
+    path: string;
+    /** 残すときの定跡の印。 */
+    id: string;
+    /** 残す仕事。続いている間と、残し終えた後は、捨てる要求でファイルを消さない。 */
+    keeping?: Promise<RecentBook>;
+}
+
 const SAMPLE_ID = "sample";
 /** 端末の中のファイルを使っているタブが、1 つでもある間は持たれているロック。 */
 const FILES_LOCK = "ramu-book-files";
+const openLockOf = (fingerprint: string) => `ramu-book-open:${fingerprint}`;
 const READ = { mode: "read" } as const;
 
 const browserEnv = (): BookEnv => ({
@@ -77,8 +88,7 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
     const opened = new Map<string, Set<OpenedBook>>();
     /** 閉じた定跡の後始末。足した手と最後に見ていた手順を書き終え、足す権利を手放すまで。 */
     const closing = new Set<Promise<void>>();
-    /** 書き出したファイルの、端末の中での名前と、残すときの定跡の印。 */
-    const exported = new WeakMap<File, { path: string; id: string }>();
+    const exported = new WeakMap<File, Exported>();
     /** 端末の中に置けないときの見本。 */
     let sample: { url: string; file: File } | undefined;
 
@@ -120,7 +130,7 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
 
     async function locateSample(url: string, options: OpenOptions): Promise<Located> {
         const row = await storage.book(SAMPLE_ID).catch(() => undefined);
-        const found = { name: nameOf(url), handle: null, url };
+        const found = { name: nameOf(url), modifiedAt: null, handle: null, url };
         if (row?.url === url && row.stored) {
             const file = await files.open(row.stored);
             if (file?.size === row.bytes) return { ...found, file, stored: row.stored };
@@ -144,16 +154,24 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
         return { ...found, file, stored: null };
     }
 
+    const locatePicked = (file: File, handle: FileSystemFileHandle | null): Located => ({
+        file,
+        name: file.name,
+        modifiedAt: file.lastModified,
+        handle,
+        stored: null,
+        url: null,
+    });
+
     async function locateRecent(id: string, options: OpenOptions): Promise<Located> {
         const row = await storage.book(id).catch(() => undefined);
         if (!row) throw createBookError("gone");
-        const { name, handle, stored, url } = row;
+        const { name, modifiedAt, handle, stored, url } = row;
         const file = stored ? await files.open(stored) : null;
-        if (file) return { file, name, handle, stored, url };
+        if (file) return { file, name, modifiedAt, handle, stored, url };
         if (url) return locateSample(url, options);
         if (!handle) throw createBookError("permission");
-        const read = await readHandle(handle);
-        return { file: read, name: read.name, handle, stored: null, url };
+        return locatePicked(await readHandle(handle), handle);
     }
 
     async function locate(source: BookSource, options: OpenOptions): Promise<Located> {
@@ -162,17 +180,29 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
             return locateSample(href, options);
         }
         if (source.kind === "recent" && !source.file) return locateRecent(source.id, options);
-        const { file } = source;
-        if (!file) throw createBookError("gone");
-        return { file, name: file.name, handle: source.handle ?? null, stored: null, url: null };
+        if (!source.file) throw createBookError("gone");
+        return locatePicked(source.file, source.handle ?? null);
     }
 
-    /** 同じ中身の定跡を前に開いていれば、その記録。 */
-    async function known(source: BookSource, { url }: Located, fingerprint: string) {
+    /**
+     * 同じ定跡を前に開いていれば、その記録。
+     * 大きな定跡では、数手の値だけを替えて書き出したものも同じ指紋になるので、更新時刻か名前も合わせる。
+     */
+    async function known(
+        source: BookSource,
+        { url, name }: Located,
+        fingerprint: string,
+        revision: string,
+    ) {
         if (url) return storage.book(SAMPLE_ID);
-        const rows = await storage.booksWith(fingerprint);
+        const rows = (await storage.booksWith(fingerprint)).filter(({ id }) => id !== SAMPLE_ID);
         const asked = source.kind === "recent" ? source.id : null;
-        return rows.find(({ id }) => id === asked) ?? rows.find(({ id }) => id !== SAMPLE_ID);
+        return (
+            rows.find(({ id }) => id === asked) ??
+            rows.find((row) => revisionOf(row) === revision) ??
+            // 端末の中にしか無い定跡を、名前だけで選んだファイルと入れ替えない。
+            rows.find((row) => row.modifiedAt !== null && row.name === name)
+        );
     }
 
     async function groupsOf(id: string) {
@@ -184,15 +214,17 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
     async function openLocated(
         source: BookSource,
         located: Located,
+        fingerprint: string,
         signal: AbortSignal | undefined,
     ): Promise<OpenedBook> {
-        const { file, name, url } = located;
-        const fingerprint = await fingerprintOf(file).catch(rethrow);
-        const [before, index] = await Promise.all([
-            known(source, located, fingerprint).catch(() => undefined),
-            storage.index(fingerprint).catch(() => undefined),
-        ]);
+        const { file, name, modifiedAt, url } = located;
+        const bytes = file.size;
+        const revision = revisionOf({ bytes, fingerprint, modifiedAt });
+        const before = await known(source, located, fingerprint, revision).catch(() => undefined);
         const id = url ? SAMPLE_ID : (before?.id ?? createId());
+        /** 前と違う中身なら、足した手と見ていた手順だけを引き継ぐ。 */
+        const same = before !== undefined && revisionOf(before) === revision;
+        const index = same ? await storage.index(id, revision).catch(() => null) : null;
         const picked = source.kind !== "sample" && source.file !== undefined;
         /** `before` の写しを読もうとしたか。読もうとしていなければ、写しの記録はそのまま残す。 */
         const tried =
@@ -200,16 +232,17 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
         const row: BookRow = {
             id,
             name,
-            bytes: file.size,
+            bytes,
             fingerprint,
-            positions: before?.fingerprint === fingerprint ? before.positions : null,
+            modifiedAt,
+            positions: same ? before.positions : null,
             openedAt: Date.now(),
             last: before?.last ?? null,
             // 選び直したのは、前のハンドルでは読めなかったから。
             handle:
                 located.handle ??
-                (source.kind === "recent" && picked ? null : (before?.handle ?? null)),
-            stored: located.stored ?? (tried ? null : (before?.stored ?? null)),
+                (same && !(source.kind === "recent" && picked) ? before.handle : null),
+            stored: located.stored ?? (same && !tried ? before.stored : null),
             url: url ?? before?.url ?? null,
         };
 
@@ -234,7 +267,7 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
                     name,
                     file,
                     stored: located.stored,
-                    index: index ?? null,
+                    index,
                     reopenable: Boolean(row.stored || row.handle || row.url),
                     createWorker,
                     runTool,
@@ -245,7 +278,7 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
                     swept,
                     record,
                     recordAgain,
-                    saveIndex: (built) => storage.putIndex(fingerprint, built),
+                    saveIndex: (built) => storage.putIndex(id, revision, built),
                     trackExport: (result, path) => exported.set(result, { path, id: createId() }),
                     onClose(closed) {
                         closing.add(closed);
@@ -269,44 +302,95 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
         signal?.throwIfAborted();
         await Promise.all(closing);
         const located = await locate(source, options);
-        return openLocated(source, located, signal);
+        const fingerprint = await fingerprintOf(located.file).catch(rethrow);
+        // 同時に初めて開いた 2 つのタブが、別々の定跡として記録しないようにする。
+        const work = () => openLocated(source, located, fingerprint, signal);
+        return runInTurn(locks, openLockOf(fingerprint), work, signal);
     };
+
+    const recent: BookClient["recent"] = async () => {
+        await Promise.all(closing);
+        // 端末の記録が使えないブラウザでは、前に開いた定跡は無いものとする。
+        const [rows, additions, marked] = await Promise.all([
+            storage.books().catch(() => []),
+            storage.allAdditions().catch(() => []),
+            storage.unfinishedExports().catch((): string[] => []),
+        ]);
+        // 書き出しはロックを取ってから印を付けるので、印の後に見れば、続いているものが分かる。
+        const lockState = await locks?.query().catch(() => undefined);
+        const groups = new Map(additions.map((row) => [row.id, row.groups]));
+        const running = new Set(lockState?.held?.map(({ name }) => name));
+        const books = rows.map(
+            async (row): Promise<RecentBook> => ({
+                id: row.id,
+                name: row.name,
+                bytes: row.bytes,
+                positions: row.positions,
+                openedAt: row.openedAt,
+                last: row.last,
+                stored: row.stored !== null,
+                addedMoves: countMoves(groups.get(row.id) ?? []),
+                access: await accessOf(row),
+                unfinishedExport: marked.includes(row.id) && !running.has(exportLockOf(row.id)),
+            }),
+        );
+        return (await Promise.all(books)).sort((a, b) => b.openedAt - a.openedAt);
+    };
+
+    /** 書き出したファイルを、一覧から開ける定跡にする。 */
+    async function register(
+        { id, path }: Exported,
+        { file, positions }: ExportResult,
+        name: string,
+    ): Promise<RecentBook> {
+        if (!(await files.open(path))) throw createBookError("gone");
+        const row: BookRow = {
+            id,
+            name,
+            bytes: file.size,
+            fingerprint: await fingerprintOf(file).catch(rethrow),
+            modifiedAt: null,
+            positions,
+            openedAt: Date.now(),
+            last: null,
+            handle: null,
+            stored: path,
+            url: null,
+        };
+        await storage.putBook(row).catch(() => {
+            throw createBookError("notSaved");
+        });
+        void files.persist();
+        return {
+            id,
+            name,
+            bytes: row.bytes,
+            positions,
+            openedAt: row.openedAt,
+            last: null,
+            stored: true,
+            addedMoves: 0,
+            access: "ready",
+            unfinishedExport: false,
+        };
+    }
 
     return {
         open,
+        recent,
 
-        async recent() {
+        async forget(id, seen) {
             await Promise.all(closing);
-            // 端末の記録が使えないブラウザでは、前に開いた定跡は無いものとする。
-            const [rows, additions, marked] = await Promise.all([
-                storage.books().catch(() => []),
-                storage.allAdditions().catch(() => []),
-                storage.unfinishedExports().catch((): string[] => []),
-            ]);
-            // 書き出しはロックを取ってから印を付けるので、印の後に見れば、続いているものが分かる。
-            const lockState = await locks?.query().catch(() => undefined);
-            const groups = new Map(additions.map((row) => [row.id, row.groups]));
-            const running = new Set(lockState?.held?.map(({ name }) => name));
-            const books = rows.map(
-                async (row): Promise<RecentBook> => ({
-                    id: row.id,
-                    name: row.name,
-                    bytes: row.bytes,
-                    positions: row.positions,
-                    openedAt: row.openedAt,
-                    last: row.last,
-                    stored: row.stored !== null,
-                    addedMoves: countMoves(groups.get(row.id) ?? []),
-                    access: await accessOf(row),
-                    unfinishedExport: marked.includes(row.id) && !running.has(exportLockOf(row.id)),
-                }),
-            );
-            return (await Promise.all(books)).sort((a, b) => b.openedAt - a.openedAt);
-        },
-
-        async forget(id) {
-            const row = await storage.removeBook(id).catch(rethrow);
-            if (row?.stored) await discard(row.stored);
+            const removed = await storage
+                .removeBook(
+                    id,
+                    ({ stored }, groups) =>
+                        countMoves(groups) <= seen.addedMoves && (seen.stored || stored === null),
+                )
+                .catch(rethrow);
+            if (!removed) return (await recent()).find((book) => book.id === id) ?? null;
+            if (removed.stored) await discard(removed.stored);
+            return null;
         },
 
         async removeStored(id) {
@@ -325,45 +409,25 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
 
         dismissUnfinishedExport: (id) => storage.unmarkExport(id).catch(rethrow),
 
-        async keep({ file, positions }, name) {
-            const written = exported.get(file);
-            if (!written || !(await files.open(written.path))) throw createBookError("gone");
-            const { id, path } = written;
-            const row: BookRow = {
-                id,
-                name,
-                bytes: file.size,
-                fingerprint: await fingerprintOf(file).catch(rethrow),
-                positions,
-                openedAt: Date.now(),
-                last: null,
-                handle: null,
-                stored: path,
-                url: null,
-            };
-            await storage.putBook(row).catch(() => {
-                throw createBookError("notSaved");
-            });
-            exported.delete(file);
-            void files.persist();
-            return {
-                id,
-                name,
-                bytes: row.bytes,
-                positions,
-                openedAt: row.openedAt,
-                last: null,
-                stored: true,
-                addedMoves: 0,
-                access: "ready",
-                unfinishedExport: false,
-            };
+        async keep(result, name) {
+            const written = exported.get(result.file);
+            if (!written) throw createBookError("gone");
+            written.keeping = register(written, result, name);
+            return written.keeping;
         },
 
-        discardExport({ file }) {
+        async discardExport({ file }) {
             const written = exported.get(file);
+            if (!written) return;
+            if (written.keeping) {
+                const kept = await written.keeping.then(
+                    () => true,
+                    () => false,
+                );
+                if (kept) return;
+            }
             exported.delete(file);
-            if (written) void files.remove(written.path);
+            await files.remove(written.path);
         },
     };
 }

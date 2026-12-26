@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Give } from "./context";
 import type { GiveTarget } from "./useReceive";
 
+const pickWithInput = vi.hoisted(() => vi.fn());
+vi.mock("../open/pickFile", () => ({ pickWithInput }));
 vi.mock("../viewer/useOverlay", () => ({ useCloseOnBack: () => undefined }));
 const { GiveProvider } = await import("./GiveProvider");
-const { PasteButton } = await import("./PasteButton");
+const { GiveRow } = await import("../open/GiveRow");
 
 const KIF = "手合割：平手\n   1 ７六歩(77)\n   2 ３四歩(33)\n";
 
@@ -18,10 +20,11 @@ function show(surface: Give["surface"] = "popover") {
         openImage: vi.fn(),
         openBook: vi.fn(),
         refuse: vi.fn(),
+        isOpen: vi.fn(() => false),
     } satisfies GiveTarget;
     render(
         <GiveProvider target={target} surface={surface}>
-            <PasteButton />
+            <GiveRow />
             <button type="button">盤</button>
         </GiveProvider>,
     );
@@ -52,6 +55,37 @@ describe("棋譜・局面を貼る", () => {
         await waitFor(() => expect(target.openRecord).toHaveBeenCalled());
         expect(target.openRecord.mock.calls[0][0].line.moves).toEqual(["7g7f", "3c3d"]);
         expect(screen.queryByRole("textbox")).toBeNull();
+    });
+
+    it("もう開いている棋譜が残っているだけなら、別の棋譜を渡す欄を開く", async () => {
+        const target = show("sheet");
+        target.isOpen.mockReturnValue(true);
+        clipboard = KIF;
+        fireEvent.click(screen.getByRole("button", { name: "棋譜・局面を貼る" }));
+        expect(((await field()) as HTMLTextAreaElement).value).toBe("");
+        expect(screen.getByRole("button", { name: "ファイルを選ぶ" })).toBeTruthy();
+        expect(target.openRecord).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["棋譜", () => paste(screen.getByText("盤"), "position startpos moves 2g2f")],
+        ["画像", () => fireEvent.click(screen.getByRole("button", { name: "画像から探す" }))],
+    ])("読んでいる間に%sを渡したら、後から届いた字で替えない", async (kind, giveOther) => {
+        const target = show();
+        let finishReading = (_text: string) => {};
+        readText.mockReturnValueOnce(
+            new Promise((resolve) => {
+                finishReading = resolve;
+            }),
+        );
+        const image = new File([], "board.png");
+        pickWithInput.mockResolvedValue(image);
+        fireEvent.click(screen.getByRole("button", { name: "棋譜・局面を貼る" }));
+        await act(async () => giveOther());
+        await act(async () => finishReading(KIF));
+        const records = target.openRecord.mock.calls.map(([{ line }]) => line.moves);
+        expect(records).toEqual(kind === "棋譜" ? [["2g2f"]] : []);
+        expect(target.openImage.mock.calls).toEqual(kind === "画像" ? [[image]] : []);
     });
 
     it("クリップボードを読めなければ、貼り付け欄を開く", async () => {

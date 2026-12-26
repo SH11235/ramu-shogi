@@ -553,7 +553,8 @@ export function usePlayScreen({
                             }
                         },
               openInBook:
-                  onOpenInBook === undefined || playPhase !== "finished"
+                  // 記録しない対局は、戻ってきても結果を出し直せない。
+                  onOpenInBook === undefined || playPhase !== "finished" || !recorder.records
                       ? null
                       : () =>
                             onOpenInBook({

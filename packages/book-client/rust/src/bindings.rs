@@ -35,7 +35,7 @@ extern "C" {
     fn write(this: &JsSink, bytes: &[u8]) -> Result<(), JsValue>;
 
     #[wasm_bindgen(
-        typescript_type = "(phase: \"merge\" | \"solve\" | \"save\", done: number, total: number) => void"
+        typescript_type = "(phase: \"read\" | \"link\" | \"solve\" | \"save\", done: number, total: number) => void"
     )]
     pub type JsProgress;
     #[wasm_bindgen(method, catch)]
@@ -46,6 +46,11 @@ extern "C" {
         done: f64,
         total: f64,
     ) -> Result<(), JsValue>;
+
+    #[wasm_bindgen(typescript_type = "(positions: number) => Promise<void>")]
+    pub type JsPause;
+    #[wasm_bindgen(method, catch)]
+    async fn call(this: &JsPause, context: &JsValue, positions: f64) -> Result<(), JsValue>;
 }
 
 thread_local! {
@@ -228,23 +233,33 @@ impl Similar {
     }
 }
 
-/// `CutSize`。`sink` があれば書く。
+/// 切り出して書いた局面の数。`pause` は、たどって見つけた局面の数を受け取る。投げれば止まる。
 #[wasm_bindgen]
-pub fn cut(
+pub async fn cut(
     book: &Book,
-    request: &str,
-    max_positions: u32,
-    sink: Option<JsSink>,
-) -> Result<String, JsValue> {
-    let mut sink = sink.map(Sink);
-    let out = sink.as_mut().map(|sink| sink as &mut dyn Write);
-    json(parse(request).and_then(|request| book.0.cut(&request, max_positions, out)))
+    request: String,
+    sink: JsSink,
+    pause: JsPause,
+) -> Result<f64, JsValue> {
+    let pause = async |found: u64| {
+        let passed = pause.call(&JsValue::NULL, found as f64).await;
+        passed.map_err(|value| {
+            keep_thrown(value);
+            Failure::Thrown
+        })
+    };
+    let positions = match parse(&request) {
+        Ok(request) => book.0.cut(&request, Sink(sink), pause).await,
+        Err(failure) => Err(failure),
+    };
+    finish(positions.map(|positions| positions as f64))
 }
 
-/// `ExportEstimate` のうち `method`・`positions`・`memoryBytes` と、書き出すファイルの見込みの `bytes`
+/// `ExportEstimate` のうち `method`・`positions`・`memoryBytes` と、書き出すファイルの見込みの `bytes`。
+/// `full` なら、全体を解く見積もりにする。
 #[wasm_bindgen]
-pub fn estimate_export(book: &Book, draw: i32) -> Result<String, JsValue> {
-    json(book.0.estimate_export(draw))
+pub fn estimate_export(book: &Book, full: bool) -> Result<String, JsValue> {
+    json(book.0.estimate_export(full))
 }
 
 /// `bytes` を確保できるかを試して返す。
@@ -253,12 +268,11 @@ pub fn reserve(bytes: f64) -> Result<(), JsValue> {
     finish(export::reserve(bytes as u64))
 }
 
-/// `ExportResult` のうち `file`・`stamp`・`seconds` を除いたもの。
+/// `ExportResult` のうち `file`・`stamp`・`seconds` を除いたもの。影響する所だけでは解けなければ、書かずに `null`。
 #[wasm_bindgen]
 pub fn export_book(
     book: &Book,
     method: &str,
-    draw: i32,
     sink: JsSink,
     progress: JsProgress,
 ) -> Result<String, JsValue> {
@@ -267,19 +281,17 @@ pub fn export_book(
         "full" => Scope::Full,
         _ => return finish(Err(BAD_REQUEST)),
     };
-    let on_progress = &mut |stage: Stage, done: u64, total: u64| match progress.call(
-        &JsValue::NULL,
-        stage.name(),
-        done as f64,
-        total as f64,
-    ) {
-        Ok(()) => ControlFlow::Continue(()),
-        Err(value) => {
-            keep_thrown(value);
-            ControlFlow::Break(())
+    let on_progress = &mut |stage: Stage, done: u64, total: u64| {
+        let (done, total) = (done as f64, total as f64);
+        match progress.call(&JsValue::NULL, stage.name(), done, total) {
+            Ok(()) => ControlFlow::Continue(()),
+            Err(value) => {
+                keep_thrown(value);
+                ControlFlow::Break(())
+            }
         }
     };
-    json(book.0.export(scope, draw, Sink(sink), on_progress))
+    json(book.0.export(scope, Sink(sink), on_progress))
 }
 
 /// 並びの崩れた小さい `.db` を並べ直したもの。

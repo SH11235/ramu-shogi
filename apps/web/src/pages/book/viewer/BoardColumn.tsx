@@ -3,10 +3,11 @@ import { BookEvalGraph } from "@shogi/ui/components/book/BookEvalGraph";
 import { BookNavigation } from "@shogi/ui/components/book/BookNavigation";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
+import { rem } from "../layout";
 import { type LineOrigin, onKifu } from "../view";
 import { BookBoard } from "./BookBoard";
 import { type BoardMarks, type BoardOverride, useBookViewer } from "./context";
-import { bookPlies, lastBookPly, moveNameAt, valueAt } from "./values";
+import { bookPlies, lastBookPly, moveNameAt, signed, valueAt } from "./values";
 
 /** 盤の塊の幅がこれより狭いと、手送りを 2 段にする。 */
 const ONE_ROW_WIDTH = 500;
@@ -37,9 +38,15 @@ export function BoardColumn({ analysis, marks, override, preview }: BoardColumnP
     // スマホの画像の確認は、手送りと評価値の線の所も使う。
     const boardOnly = phone && view.panel === "image";
     const values = line.map((_, i) => valueAt(line, i));
+    const value = values[index];
+    const known = current.known !== false;
     const move = moveNameAt(line, index, useMoveDisplayNotation());
     const ply = t("bookPage.viewer.ply", { n: current.ply });
     const start = startName(view.from);
+    const score =
+        value === null
+            ? t(known ? "bookPage.moves.noValue" : "bookPage.viewer.outside")
+            : t("bookPage.moves.value", { value: signed(value) });
     const inBook = onKifu(view) ? bookPlies(line) : undefined;
     const bookUntil = inBook && lastBookPly(line);
     // 定跡に無い局面では検討が次の一手になる。欄に別の主ボタンがある間は目立たせない。
@@ -49,7 +56,7 @@ export function BoardColumn({ analysis, marks, override, preview }: BoardColumnP
         !analysis.failed &&
         (view.panel === "moves" || (view.panel === "analyze" && marks === null));
     return (
-        <div className="shrink-0" style={{ width: boardWidth }}>
+        <div className="shrink-0" style={{ width: rem(boardWidth) }}>
             <p role="status" className="sr-only">
                 {`${ply} ${move || start}`}
             </p>
@@ -76,8 +83,8 @@ export function BoardColumn({ analysis, marks, override, preview }: BoardColumnP
                         startPly={first}
                         total={line[line.length - 1].ply}
                         move={move || start}
-                        value={values[index]}
-                        known={current.known !== false}
+                        value={value}
+                        known={known}
                         analyzing={analysis.reading}
                         analysisFirst={analysisFirst}
                         compact={phone || boardWidth < ONE_ROW_WIDTH}
@@ -101,6 +108,7 @@ export function BoardColumn({ analysis, marks, override, preview }: BoardColumnP
                 <BookEvalGraph
                     values={values}
                     currentPly={current.ply}
+                    currentText={`${ply}, ${score}`}
                     startPly={first}
                     bookPlies={inBook}
                     bookLabel={
@@ -108,6 +116,7 @@ export function BoardColumn({ analysis, marks, override, preview }: BoardColumnP
                             ? t("bookPage.viewer.bookUntil", { n: bookUntil })
                             : undefined
                     }
+                    width={boardWidth}
                     height={graphHeight}
                     compact={phone}
                     emptyLabel={settled ? t("bookPage.viewer.noGraph") : ""}

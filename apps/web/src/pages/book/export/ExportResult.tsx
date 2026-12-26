@@ -44,8 +44,9 @@ function ResultFooter({ done, exporting }: ExportResultProps) {
     const outdated = !sameMoves(done.included, state.additions.groups);
     const placed = [
         done.handle && t("bookPage.export.savedAs", { name: done.handle.name }),
+        done.downloaded === "sure" && t("bookPage.export.saved"),
         done.kept && t("bookPage.export.kept", { size: formatFileSize(done.kept.bytes) }),
-    ].filter((text) => text !== null);
+    ].filter((text) => typeof text === "string");
     return (
         <div className="flex flex-col gap-2">
             {problem && (
@@ -60,6 +61,14 @@ function ResultFooter({ done, exporting }: ExportResultProps) {
                     <span key={text}>{text}</span>
                 ))}
             </p>
+            {done.downloaded === "unsure" && (
+                <div className="flex items-center justify-between gap-3">
+                    <p role="status">{t("bookPage.export.downloadStarted")}</p>
+                    <Button variant="outline" onClick={exporting.confirmSaved}>
+                        {t("bookPage.export.confirmSaved")}
+                    </Button>
+                </div>
+            )}
             <div className="flex flex-wrap gap-2">
                 {resultActions(done, outdated).map((action, i) => (
                     <Button

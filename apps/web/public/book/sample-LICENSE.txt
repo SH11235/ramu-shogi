@@ -1,12 +1,14 @@
 ﻿sample.ybb.gz
 
 公開されている 233 万局面の定跡から 121,626 局面を切り出したファイルです。
-元の定跡は MIT License で公開されています。著作権表示と許諾の全文は下にあります。
+元の定跡は MIT License で公開されています。配布元に著作権表示と許諾の全文は付いていないため、
+下に、MIT License の定型文に公開者の名前を入れたものを置きます。
 
 入手元: https://github.com/yaneurao/YaneuraOu/releases/tag/new_petabook233
 
 sample.ybb.gz is an excerpt (121,626 positions) of the opening book published by the
-YaneuraOu team at the URL above under the MIT License.
+YaneuraOu team at the URL above under the MIT License. The release ships no license file;
+the text below is the standard MIT License with the publisher's name filled in.
 
 ------------------------------------------------------------------------
 

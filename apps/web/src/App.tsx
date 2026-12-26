@@ -8,14 +8,14 @@ import { HeaderNav } from "./components/HeaderNav";
 import { PageHeader } from "./components/PageHeader";
 import { useAccountNnue } from "./hooks/useAccountNnue";
 import { useOpenInBook } from "./hooks/useOpenInBook";
-import { usePlaySaves } from "./hooks/usePlaySaves";
+import { type FinishedGame, usePlaySaves } from "./hooks/usePlaySaves";
 import { clearPlayHandoff, readPlayHandoff } from "./lib/playHandoff";
 import { createWebEngineOptions, createWebWasmEngineClient } from "./platform/wasm-engine-client";
 
 declare module "@tanstack/react-router" {
     interface HistoryState {
-        /** 結果の画面から定跡へ移った対局と、見ていた局面。戻ったときに出し直す。 */
-        finishedGame?: { id: string; ply: number };
+        /** 結果の画面から定跡へ移った対局。端末に残せていなくても、戻ったときに出し直せるように記録ごと持つ。 */
+        finishedGame?: FinishedGame;
     }
 }
 
@@ -50,9 +50,9 @@ function App() {
     // 止めないようにする）。端末に残せていれば、再読み込みでは確かめない（続きから指せる）。
     const [isInMatch, setIsInMatch] = useState(false);
     const [returned] = useState(() => history.location.state.finishedGame);
-    const { saves, onLeaveMatch, finishedGameId, onStudyCreated } = usePlaySaves(returned);
+    const { saves, onLeaveMatch, finishedRecord, onStudyCreated } = usePlaySaves(returned);
     const showsResult = useRef(false);
-    const rememberFinished = (finishedGame?: { id: string; ply: number }) => {
+    const rememberFinished = (finishedGame?: FinishedGame) => {
         void navigate({
             to: "/play",
             state: { finishedGame },
@@ -148,8 +148,8 @@ function App() {
                     }
                     onOpenInBook={(handoff) =>
                         openInBook(handoff, () => {
-                            const id = finishedGameId();
-                            if (id) rememberFinished({ id, ply: handoff.ply });
+                            const record = finishedRecord();
+                            if (record) rememberFinished({ record, ply: handoff.ply });
                         })
                     }
                     // 読み込んだ棋譜（分岐・コメントごと）を研究ノートにして、その画面へ移る。

@@ -101,15 +101,13 @@ export function createAdditions(parts: AdditionsParts) {
         });
     }
 
-    async function persist() {
-        saved =
-            loaded &&
-            (await parts.save({ groups, savedToFileAt }).then(
-                () => true,
-                () => false,
-            ));
-        publish();
-    }
+    /** 端末に保存し、できたかを返す。 */
+    const save = async (next: AddedGroup[]) =>
+        loaded &&
+        (await parts.save({ groups: next, savedToFileAt }).then(
+            () => true,
+            () => false,
+        ));
 
     async function preview(signal: AbortSignal) {
         try {
@@ -146,13 +144,20 @@ export function createAdditions(parts: AdditionsParts) {
         publish();
     }
 
-    async function commit(next: AddedGroup[]) {
+    /** `mustSave` なら、端末に保存できないときは替えずに断る。 */
+    async function commit(next: AddedGroup[], mustSave = false) {
         const moves = countMoves(next);
         if (moves > MAX_MOVES && moves > countMoves(groups)) throw createBookError("tooLarge");
         // 重ねられない手があれば、ここで断られ、重ねてあるものは変わらない。
         await ask("front", "added", { steps: stepsOf(next) });
+        const kept = await save(next);
+        if (!kept && mustSave) {
+            // 表の Worker に重ねた分を外す。
+            replace(groups);
+            throw createBookError("notSaved");
+        }
+        saved = kept;
         replace(next);
-        await persist();
     }
 
     /** 今の時刻。足したことと保存したことの前後が分かるように、同じ時刻を 2 度使わない。 */
@@ -235,8 +240,8 @@ export function createAdditions(parts: AdditionsParts) {
         keptFile: (file) =>
             exclusive(async () => {
                 savedToFileAt = Math.max(savedToFileAt ?? 0, madeAt.get(file) ?? 0);
-                if (parts.isWritable()) await persist();
-                else publish();
+                if (parts.isWritable()) saved = await save(groups);
+                publish();
             }),
         importFile: (file) =>
             change(async () => {
@@ -263,7 +268,7 @@ export function createAdditions(parts: AdditionsParts) {
                 const source = await parts.groupsOf(fromBookId);
                 const inherited = source.filter(({ id }) => !skipped.has(id));
                 if (inherited.length === 0) return 0;
-                await commit([...groups, ...inherited]);
+                await commit([...groups, ...inherited], true);
                 return countMoves(inherited);
             }),
     };
@@ -278,6 +283,7 @@ export function createAdditions(parts: AdditionsParts) {
                 try {
                     const row = await parts.load();
                     loaded = true;
+                    saved = true;
                     savedToFileAt = row?.savedToFileAt ?? null;
                     replace(row?.groups ?? []);
                 } catch {

@@ -239,7 +239,8 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
 
         const origin = rt.origin;
         const payload = rt.payload;
-        const target = rt.hover;
+        // `hover` は次の描画まで遅れるので、離した位置で判定し直す。
+        const target = getDropTarget(e.clientX, e.clientY, config.outsideAreaBehavior);
 
         cleanup();
 
@@ -315,10 +316,16 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
         }
     });
 
+    // 素早く引くと、Chromium はスクロールの勢いとみなし、続けて押した分を捨てる。
+    const handleTouchMove = useEffectEvent((e: TouchEvent) => {
+        if (runtimeRef.current.active && e.cancelable) e.preventDefault();
+    });
+
     // イベントリスナー登録
     useEffect(() => {
         if (disabled) return;
 
+        document.addEventListener("touchmove", handleTouchMove, { passive: false });
         document.addEventListener("pointermove", handlePointerMove);
         document.addEventListener("pointerup", handlePointerUp);
         document.addEventListener("click", handleClickCapture, { capture: true });
@@ -328,6 +335,7 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
         window.addEventListener("resize", handleResize);
 
         return () => {
+            document.removeEventListener("touchmove", handleTouchMove);
             document.removeEventListener("pointermove", handlePointerMove);
             document.removeEventListener("pointerup", handlePointerUp);
             document.removeEventListener("click", handleClickCapture, { capture: true });
@@ -409,7 +417,7 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
             });
         };
 
-        if (pointerType === "touch") {
+        if (pointerType === "touch" && config.longPressMs > 0) {
             // タッチ: ロングプレス + スロップ判定
             rt.startClient = { x: clientX, y: clientY };
 
@@ -466,7 +474,7 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
                 activateDrag(false);
             }, config.longPressMs);
         } else {
-            // マウス/ペン: スロップ判定後に開始（クリックとドラッグを区別）
+            // マウス/ペン/長押しを待たないタッチ: スロップ判定後に開始（クリックとドラッグを区別）
             rt.startClient = { x: clientX, y: clientY };
             rt.pointerId = pointerId;
             rt.pointerType = pointerType;

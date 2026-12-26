@@ -47,6 +47,23 @@ export async function claimLock(
     };
 }
 
+/** 同じ名前の仕事を、ほかのタブのものも含めて 1 つずつ行う。 */
+export async function runInTurn<T>(
+    locks: LockManager | undefined,
+    name: string,
+    work: () => Promise<T>,
+    signal?: AbortSignal,
+): Promise<T> {
+    let started: Promise<T> | undefined;
+    const start = () => {
+        started ??= work();
+        return started;
+    };
+    await locks?.request(name, { signal }, start).catch(() => signal?.throwIfAborted());
+    // ロックの口が無いか、使わせないページでは、そのまま行う。
+    return start();
+}
+
 /** 誰もロックを持っていなければ `work` を終えてから返る。持たれていれば、空いたときに行うことにして返る。 */
 export async function runWhenFree(
     locks: LockManager | undefined,

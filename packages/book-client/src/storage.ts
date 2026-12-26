@@ -1,4 +1,4 @@
-import { type DBSchema, type IDBPDatabase, openDB } from "idb";
+import { type DBSchema, type IDBPDatabase, type IDBPTransaction, openDB } from "idb";
 import type { AddedGroup, RecentBook } from "./types";
 
 const DATABASE = "ramu-book";
@@ -6,6 +6,8 @@ const VERSION = 1;
 
 export interface BookRow extends Pick<RecentBook, "id" | "name" | "bytes" | "positions" | "last"> {
     fingerprint: string;
+    /** 元のファイルの更新時刻。端末の中の写しのものではない。元のファイルが無ければ null。 */
+    modifiedAt: number | null;
     openedAt: number;
     handle: FileSystemFileHandle | null;
     /** 端末の中に写したファイルの名前。 */
@@ -22,12 +24,14 @@ export interface AdditionsRow {
 
 interface Schema extends DBSchema {
     books: { key: string; value: BookRow; indexes: { fingerprint: string } };
-    /** 鍵は指紋。同じ中身なら、どの定跡からも使える。 */
-    indexes: { key: string; value: Uint8Array };
+    /** 鍵は定跡の印。`revision` は、索引を作ったときの中身の印。 */
+    indexes: { key: string; value: { revision: string; bytes: Uint8Array } };
     additions: { key: string; value: AdditionsRow };
     /** 書き出しの途中の印。 */
     exports: { key: string; value: { id: string } };
 }
+
+type WithBook = IDBPTransaction<Schema, ("books" | "indexes" | "additions")[], "readwrite">;
 
 export type BookStorage = ReturnType<typeof createStorage>;
 
@@ -61,6 +65,15 @@ export function createStorage() {
         return connection;
     }
 
+    /** 定跡の記録があるときだけ書き、書いたかを返す。一覧から消した定跡のものを、後から残さない。 */
+    async function putWithBook(id: string, put: (tx: WithBook) => Promise<unknown>) {
+        const tx = (await database()).transaction(["books", "indexes", "additions"], "readwrite");
+        const known = await tx.objectStore("books").getKey(id);
+        if (known) await put(tx);
+        await tx.done;
+        return known !== undefined;
+    }
+
     return {
         book: async (id: string) => (await database()).get("books", id),
         books: async () => (await database()).getAll("books"),
@@ -85,41 +98,37 @@ export function createStorage() {
             await tx.done;
             return row !== undefined;
         },
-        /** 定跡の記録を全部消し、消す前の行を返す。 */
-        async removeBook(id: string) {
+        /** 定跡の記録を全部消し、端末に写してあったファイルの名前を返す。`agrees` が断れば、消さずに null。 */
+        async removeBook(id: string, agrees: (row: BookRow, groups: AddedGroup[]) => boolean) {
             const tx = (await database()).transaction(
                 ["books", "indexes", "additions", "exports"],
                 "readwrite",
             );
-            const books = tx.objectStore("books");
-            const row = await books.get(id);
-            await Promise.all([
-                books.delete(id),
-                tx.objectStore("additions").delete(id),
-                tx.objectStore("exports").delete(id),
-            ]);
-            if (row && !(await books.index("fingerprint").getKey(row.fingerprint))) {
-                await tx.objectStore("indexes").delete(row.fingerprint);
+            const row = await tx.objectStore("books").get(id);
+            const added = await tx.objectStore("additions").get(id);
+            const agreed = !row || agrees(row, added?.groups ?? []);
+            if (agreed) {
+                await Promise.all(
+                    Array.from(tx.objectStoreNames, (name) => tx.objectStore(name).delete(id)),
+                );
             }
             await tx.done;
-            return row;
+            return agreed ? { stored: row?.stored ?? null } : null;
         },
 
-        index: async (fingerprint: string) => (await database()).get("indexes", fingerprint),
-        async putIndex(fingerprint: string, index: Uint8Array) {
-            await (await database()).put("indexes", index, fingerprint);
+        /** `revision` の中身から作った索引。 */
+        async index(id: string, revision: string) {
+            const found = await (await database()).get("indexes", id);
+            return found?.revision === revision ? found.bytes : null;
+        },
+        async putIndex(id: string, revision: string, bytes: Uint8Array) {
+            await putWithBook(id, (tx) => tx.objectStore("indexes").put({ revision, bytes }, id));
         },
 
         additions: async (id: string) => (await database()).get("additions", id),
         allAdditions: async () => (await database()).getAll("additions"),
-        /** 定跡の記録が無ければ保存せずに false を返す。 */
-        async putAdditions(row: AdditionsRow) {
-            const tx = (await database()).transaction(["books", "additions"], "readwrite");
-            const known = await tx.objectStore("books").getKey(row.id);
-            if (known) await tx.objectStore("additions").put(row);
-            await tx.done;
-            return known !== undefined;
-        },
+        putAdditions: (row: AdditionsRow) =>
+            putWithBook(row.id, (tx) => tx.objectStore("additions").put(row)),
 
         unfinishedExports: async () => (await database()).getAllKeys("exports"),
         markExport: async (id: string) => void (await (await database()).put("exports", { id })),

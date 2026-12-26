@@ -1,4 +1,5 @@
 import { cn } from "@shogi/design-system";
+import type { MouseEvent } from "react";
 import { FitText } from "./BookText";
 
 /** 別の手を選んで分岐したことを数える。 */
@@ -27,6 +28,9 @@ export interface BookLineCellProps {
     onSelect: (usi: string) => void;
 }
 
+/** マウスで押した所にフォーカスが移ると、続けて押した Home・End・Space が、手送りでなくそのボタンに効く。 */
+const keepFocus = (event: MouseEvent) => event.preventDefault();
+
 export function BookLineCell({
     move,
     label,
@@ -48,9 +52,10 @@ export function BookLineCell({
             aria-current={passed && current ? "step" : undefined}
             aria-pressed={passed}
             data-usage-action={passed ? undefined : BRANCH.usageAction}
+            onMouseDown={keepFocus}
             onClick={() => onSelect(move.usi)}
             className={cn(
-                "relative flex h-10 min-w-10 cursor-pointer flex-col items-center justify-center border-2 border-transparent",
+                "relative flex h-10 min-w-10 cursor-pointer flex-col items-center justify-center border-2 border-transparent focus-visible:focus-ring-inset",
                 letters >= 4 ? "text-xs" : "text-sm",
                 !passed && move.loss !== null && move.loss > 30
                     ? "text-wafuu-sumi-light"
@@ -89,7 +94,7 @@ export function BookLineCell({
 
 /** 手数・順位ごとの手・残りの数の列。見出しの行も同じ幅にする。 */
 export const bookLineColumns = (columns: number, namesPly = false) =>
-    `${namesPly ? 48 : 28}px repeat(${columns},minmax(40px,1fr)) 40px`;
+    `${namesPly ? 3.25 : 1.75}rem repeat(${columns},minmax(2.5rem,1fr)) 2.5rem`;
 
 export interface BookLineRowProps {
     ply: number;
@@ -136,13 +141,8 @@ export function BookLineRow({
             className="grid h-10 items-center text-wafuu-sumi"
             style={{ gridTemplateColumns: bookLineColumns(columns, namesPly) }}
         >
-            <span
-                className={cn(
-                    "whitespace-nowrap text-center text-xs text-wafuu-sumi-light",
-                    !namesPly && "font-mono",
-                )}
-            >
-                {namesPly ? labels.ply(ply) : ply}
+            <span className={cn("text-xs text-wafuu-sumi-light", namesPly ? "px-1" : "font-mono")}>
+                <FitText>{namesPly ? labels.ply(ply) : ply}</FitText>
             </span>
             {visible.map((move, i) => {
                 const moved = passedIndex >= columns && i === columns - 1;
@@ -167,10 +167,11 @@ export function BookLineRow({
                 <button
                     type="button"
                     aria-label={labels.moreAt(ply, more)}
-                    className="col-end-[-1] h-10 w-10 cursor-pointer text-xs text-wafuu-sumi-light"
+                    className="col-end-[-1] h-10 w-10 cursor-pointer text-xs text-wafuu-sumi-light focus-visible:focus-ring-inset"
+                    onMouseDown={keepFocus}
                     onClick={onMore}
                 >
-                    {labels.more(more)}
+                    <FitText>{labels.more(more)}</FitText>
                 </button>
             )}
         </div>

@@ -5,7 +5,7 @@ import { CutPanel } from "../cut/CutPanel";
 import { ExportPanel } from "../export/ExportPanel";
 import type { BookExport } from "../export/useBookExport";
 import { ImagePanel } from "../image/ImagePanel";
-import { APP_HEADER_HEIGHT, BOOK_GAP, BOOK_STACK_GAP } from "../layout";
+import { APP_HEADER_HEIGHT, BOOK_GAP, BOOK_STACK_GAP, rem } from "../layout";
 import { MovesArea } from "../moves/MovesArea";
 import { PlacePanel } from "../place/PlacePanel";
 import { useBookViewer } from "./context";
@@ -16,10 +16,14 @@ function areaStyle({ layout, view }: ReturnType<typeof useBookViewer>): CSSPrope
     if (kind === "phone") {
         const height =
             view.panel === "image" ? pageHeight - APP_HEADER_HEIGHT - 9 * cell - 20 : null;
-        return { width: movesWidth, height: height ?? panelHeight };
+        return { width: rem(movesWidth), height: rem(height ?? panelHeight) };
     }
     const width = kind === "middle" ? movesWidth : movesWidth + BOOK_GAP + lineWidth;
-    return { width, height: panelHeight, ...(kind === "tall" && { marginTop: BOOK_STACK_GAP }) };
+    return {
+        width: rem(width),
+        height: rem(panelHeight),
+        ...(kind === "tall" && { marginTop: rem(BOOK_STACK_GAP) }),
+    };
 }
 
 interface PanelAreaProps {
@@ -53,7 +57,7 @@ export function PanelArea({ analysis, exporting }: PanelAreaProps) {
     return (
         <div
             className="absolute inset-x-0 bottom-0 z-20 bg-background"
-            style={{ top: APP_HEADER_HEIGHT }}
+            style={{ top: rem(APP_HEADER_HEIGHT) }}
         >
             {content}
         </div>

@@ -81,8 +81,8 @@ async function pasteKifu(page: Page) {
     await expect(page.getByRole("heading", { name: "☗9手目" })).toBeVisible();
 }
 
-/** 平手の初期局面の手。どれも見本の定跡に無い。 */
-type StartMove = readonly [usi: "9i9h" | "1i1h" | "9g9f", value: number];
+/** 平手の初期局面の手。 */
+type StartMove = readonly [usi: "9i9h" | "1i1h", value: number];
 
 const START = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b -";
 const bookText = (positions: readonly (readonly [sfen: string, rows: string[]])[]) =>
@@ -104,16 +104,21 @@ const withoutPickers = (page: Page) =>
         Reflect.deleteProperty(window, "showSaveFilePicker");
     });
 
-/** 足した手の欄を開き、`.db` から読み込む。 */
-async function importMoves(page: Page, ...moves: StartMove[]) {
+/** 足した手の欄を開き、`sfen` の局面の手を `.db` から読み込む。 */
+async function importRows(page: Page, sfen: string, rows: string[]) {
     await openMenuItem(page, "足した手");
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("button", { name: "足した手の操作" }).click();
     await page.getByRole("button", { name: "足した手を読み込む" }).click();
-    const rows = moves.map(([usi, value]) => `${usi} none ${value} 20 1`);
-    await (await chooser).setFiles(upload("足した手.db", bookText([[`${START} 1`, rows]])));
-    await expect(page.getByText(`足した手 ${moves.length} を読み込んだ`)).toBeVisible();
+    await (await chooser).setFiles(upload("足した手.db", bookText([[sfen, rows]])));
+    await expect(page.getByText(`足した手 ${rows.length} を読み込んだ`)).toBeVisible();
 }
+const importMoves = (page: Page, ...moves: StartMove[]) =>
+    importRows(
+        page,
+        `${START} 1`,
+        moves.map(([usi, value]) => `${usi} none ${value} 20 1`),
+    );
 
 async function exportBook(page: Page) {
     await openMenuItem(page, "書き出す");
@@ -149,13 +154,11 @@ for (const size of WINDOWS) {
         await page.keyboard.press("Escape");
         await expect(page.getByRole("heading", { name: "検討", exact: true })).toBeHidden();
         await same("検討から戻った後");
+        // 入口のシートが重なる前に撮る。暗く写ると、盤として読めない。
+        const buffer = await board(page).screenshot();
         const chooser = page.waitForEvent("filechooser");
         await openEntry(page, "画像から探す");
-        await (await chooser).setFiles({
-            name: "board.png",
-            mimeType: "image/png",
-            buffer: await board(page).screenshot(),
-        });
+        await (await chooser).setFiles({ name: "board.png", mimeType: "image/png", buffer });
         await expect(page.getByRole("heading", { name: "画像から探す" })).toBeVisible();
         await same("画像");
         await page.keyboard.press("Escape");
@@ -353,6 +356,8 @@ test("押す的が 40px 以上ある", async ({ page }) => {
         [820, 1180],
     ] as const) {
         await openSample(page, size);
+        // 手順が先まで延びると、描く行が入れ替わる。測るのはその後にする。
+        await expect(page.getByRole("button", { name: "最後へ" })).toBeEnabled();
         const small = await page
             .locator("main button:visible, main a:visible")
             .evaluateAll((buttons) =>
@@ -409,6 +414,20 @@ test("別の手を 1 回で選び、戻るで元の手数に、前の手順へ 2
     await expect(page).toHaveURL(/ply=9/);
     await previous.click();
     await expect(currentMove(page)).toHaveText(name);
+});
+
+test("別の手を試して戻ると、その先も元の手順に戻る", async ({ page }) => {
+    await openSample(page, [1280, 800]);
+    // 13 手目から先は、1 位の手で延ばした分。
+    const played = page.locator('main li button[aria-pressed="true"]');
+    await expect.poll(() => played.count()).toBeGreaterThan(12);
+    const before = await played.allTextContents();
+    await candidates(page).nth(1).click();
+    await expect(page).toHaveURL(/ply=13/);
+    await expect(played).not.toHaveText(before);
+    await page.goBack();
+    await expect(page).toHaveURL(/ply=12/);
+    await expect(played).toHaveText(before);
 });
 
 test("ほかの手数の候補を開いている間の戻るは、欄だけを閉じる", async ({ page }) => {
@@ -519,9 +538,9 @@ test("画像と並べかけの盤は、読み込み直すと閲覧に戻る", as
     await expect(candidates(page).first()).toBeVisible();
     await expect(panelTitle(page, "駒を並べる")).toHaveCount(0);
 
+    const buffer = await board(page).screenshot();
     const chooser = page.waitForEvent("filechooser");
     await openEntry(page, "画像から探す");
-    const buffer = await board(page).screenshot();
     await (await chooser).setFiles({ name: "board.png", mimeType: "image/png", buffer });
     await expect(page).toHaveURL(/view=image/);
     await page.reload();
@@ -588,6 +607,20 @@ test("盤を触った後も、矢印キーで手を送れる", async ({ page }) 
     await expect(page.getByRole("heading", { name: "足した手" })).toBeVisible();
     await page.keyboard.press("ArrowRight");
     await expect(page).toHaveURL(/ply=1/);
+});
+
+test("検討で足した手を選んで A を押しても、取り消さない", async ({ page }) => {
+    await withoutPickers(page);
+    await openSample(page, [1280, 800]);
+    const sfen = "lnsgk2nl/1r4gs1/p1pppp1pp/6p2/1p5P1/2P6/PPSPPPP1P/7R1/LN1GKGSNL b Bb 13";
+    await importRows(page, sfen, ["9i9h none 500 20 1"]);
+    await page.getByRole("button", { name: /^検討/ }).last().click();
+    await expect(page.getByRole("button", { name: "9八香 取り消す" })).toBeVisible();
+    await page.keyboard.press("a");
+    await page.keyboard.press("Escape");
+    await expect(panelTitle(page, "検討")).toBeHidden();
+    await expect(candidates(page).first()).toContainText("9八香");
+    await expect(page.getByRole("button", { name: "足した手 1", exact: true })).toBeVisible();
 });
 
 test("似た局面を開いて戻ると、同じ手数の候補手に戻る", async ({ page }) => {
@@ -814,11 +847,17 @@ test("ブラウザに残した定跡を、一覧からファイルに取り出�
     expect(kept.equals(exported)).toBe(true);
 });
 
-test("切り出した定跡をそのまま開き、評価値は元と同じ", async ({ page }) => {
+test("数えている間に押して盤を進めても、押した局面から切り出して開き、評価値は元と同じ", async ({
+    page,
+}) => {
     await openSample(page, [390, 664], "&ply=12");
+    // 続く手数は、評価値より後から届く。
+    await expect(candidates(page).first()).toContainText(/\d手$/);
     const best = (await candidates(page).first().textContent()) ?? "";
     await openMenuItem(page, "ここから切り出す");
+    await page.getByRole("button", { name: "差10以内" }).first().click();
     await page.getByRole("button", { name: "切り出して開く" }).click();
+    await page.keyboard.press("ArrowLeft");
     await expect(page).not.toHaveURL(/book=sample/);
     await expect(page).toHaveURL(/ply=12/);
     await expect(candidates(page).first()).toHaveText(best);

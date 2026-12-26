@@ -114,15 +114,24 @@ export function CommandSteps({ base, merged, added }: CommandStepsProps) {
 }
 
 /** 保存の結果。 */
-export function SavedNote({ added }: { added: AddedFile }) {
+export function SavedNote({ added: { result, confirm } }: { added: AddedFile }) {
     return (
-        <span role="status" className="text-xs">
-            {added.result === "saved" ? (
+        <span role="status" className="flex flex-wrap items-center gap-x-3 text-xs">
+            {result === "saved" && (
                 <span className="text-wafuu-sumi-light">{t("bookPage.export.saved")}</span>
-            ) : (
-                added.result && (
-                    <span className="text-destructive">{saveFailureText(added.result)}</span>
-                )
+            )}
+            {result === "downloaded" && (
+                <>
+                    <span className="text-wafuu-sumi-light">
+                        {t("bookPage.export.downloadStarted")}
+                    </span>
+                    <Button variant="outline" size="sm" onClick={() => void confirm()}>
+                        {t("bookPage.export.confirmSaved")}
+                    </Button>
+                </>
+            )}
+            {result && result !== "saved" && result !== "downloaded" && (
+                <span className="text-destructive">{saveFailureText(result)}</span>
             )}
         </span>
     );

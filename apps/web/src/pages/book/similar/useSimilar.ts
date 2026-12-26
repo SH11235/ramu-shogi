@@ -1,23 +1,34 @@
-import type { OpenBook, SimilarPosition, SimilarQuery } from "@shogi/book-client";
-import { useEffect, useState } from "react";
+import type { BookProgress, OpenBook, SimilarPosition, SimilarQuery } from "@shogi/book-client";
+import { useEffect, useRef, useState } from "react";
 
 /** 札の数。 */
 const SHOWN = 3;
+/** これより長くかかる探しにだけ、進みと、やめるボタンを出す。短い探しで出すと、ちらつく。 */
+const SLOW_MS = 2000;
 const NONE: readonly string[] = [];
 
-export interface SimilarSearch {
+interface Progress {
     /** 届いた順。渡したものは後から変わらない。 */
     found: SimilarPosition[];
-    status: "searching" | "done" | "failed";
+    status: "searching" | "done" | "failed" | "stopped";
+    /** 長くかかっているか。 */
+    slow: boolean;
+    /** 済んだ割合。全体の量が分からない間は null。 */
+    percent: number | null;
+}
+
+export interface SimilarSearch extends Progress {
+    stop(): void;
+    /** 初めから探し直す。 */
     retry(): void;
 }
 
-interface Result {
+interface Result extends Progress {
     /** どの局面の、何度目の探しか。 */
     key: string;
-    found: SimilarPosition[];
-    status: "searching" | "done" | "failed";
 }
+
+const STARTED: Progress = { found: [], status: "searching", slow: false, percent: null };
 
 interface Request {
     query: SimilarQuery;
@@ -33,36 +44,51 @@ export function useSimilar(
 ): SimilarSearch {
     const [attempt, setAttempt] = useState(0);
     const [result, setResult] = useState<Result | null>(null);
+    const running = useRef<AbortController>(null);
     const text = query && JSON.stringify({ query, exclude } satisfies Request);
     const key = `${attempt} ${text}`;
 
     useEffect(() => {
         if (!text) return;
         const controller = new AbortController();
+        running.current = controller;
         const { signal } = controller;
         const { query, exclude }: Request = JSON.parse(text);
-        let found: SimilarPosition[] = [];
-        const update = (status: Result["status"]) => {
-            if (!signal.aborted) setResult({ key, found, status });
+        const started = performance.now();
+        let latest = STARTED;
+        const update = (change: Partial<Progress>) => {
+            if (signal.aborted) return;
+            latest = { ...latest, ...change };
+            setResult({ ...latest, key });
         };
         const onFound = (position: SimilarPosition) => {
             if (signal.aborted || exclude.includes(position.sfen)) return;
-            found = [...found, position];
+            const found = [...latest.found, position];
             const full = found.length === SHOWN;
-            update(full ? "done" : "searching");
+            update({ found, status: full ? "done" : "searching" });
             if (full) controller.abort();
+        };
+        const onProgress = ({ done, total }: BookProgress) => {
+            if (performance.now() - started < SLOW_MS) return;
+            update({ slow: true, percent: total > 0 ? Math.floor((100 * done) / total) : null });
         };
         // 除く分だけ多く頼み、そろったところで止める。
         const count = SHOWN + exclude.length;
-        book.similar(query, onFound, { count, signal }).then(
-            () => update("done"),
-            () => update("failed"),
+        book.similar(query, onFound, { count, signal, onProgress }).then(
+            () => update({ status: "done" }),
+            () => update({ status: "failed" }),
         );
         return () => controller.abort();
     }, [book, text, key]);
 
     // 前の局面の札を、次の局面のものとして見せない。
-    const { found, status } =
-        result?.key === key ? result : { found: [], status: "searching" as const };
-    return { found, status, retry: () => setAttempt((n) => n + 1) };
+    const progress = result?.key === key ? result : STARTED;
+    return {
+        ...progress,
+        stop() {
+            running.current?.abort();
+            setResult({ ...progress, key, status: "stopped" });
+        },
+        retry: () => setAttempt((n) => n + 1),
+    };
 }

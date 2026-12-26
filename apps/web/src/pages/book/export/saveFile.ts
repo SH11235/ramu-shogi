@@ -62,7 +62,7 @@ export async function chooseDestination(name: string): Promise<Destination | nul
         handle,
         write: (file, options = {}) => writeTo(handle, file, options),
         async discard() {
-            // 前からあったファイルを選んでいたら、中身が残っているので消さない。
+            // 選ぶ画面は、前からあったファイルも空にしてから渡す。中身があれば、その後に書かれたもの。
             const empty = await handle.getFile().then(
                 ({ size }) => size === 0,
                 () => false,

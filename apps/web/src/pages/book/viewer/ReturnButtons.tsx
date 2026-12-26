@@ -1,3 +1,5 @@
+import { cn } from "@shogi/design-system";
+import { FitText } from "@shogi/ui/components/book/BookText";
 import { Button } from "@shogi/ui/primitives/button";
 import { BAND_BUTTON_CLASS } from "./band";
 import { useBookViewer } from "./context";
@@ -13,10 +15,10 @@ export function ReturnButtons() {
             key={label}
             variant="outline"
             size={phone ? "sm" : "default"}
-            className={phone ? BAND_BUTTON_CLASS : "px-3"}
+            className={phone ? cn(BAND_BUTTON_CLASS, "min-w-0 shrink") : "px-3"}
             onClick={onSelect}
         >
-            {label}
+            <FitText>{label}</FitText>
         </Button>
     ));
 }

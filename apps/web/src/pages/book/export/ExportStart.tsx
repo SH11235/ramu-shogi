@@ -25,7 +25,7 @@ function AddedMoves() {
     const { groups, moves } = useBookViewer().state.additions;
     const notation = useMoveDisplayNotation();
     if (moves === 0) return null;
-    const shown = addedRows(groups, notation).slice(0, SHOWN_ROWS);
+    const shown = addedRows(groups, notation, SHOWN_ROWS);
     return (
         <ul className="border-t border-border">
             {shown.map(({ key, at, move, value }) => (

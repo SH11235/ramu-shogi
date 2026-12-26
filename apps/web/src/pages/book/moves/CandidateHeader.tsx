@@ -38,24 +38,32 @@ export function CandidateHeader({ at }: { at: ViewerPosition }) {
 
 /** 開いた後に定跡を読めなくなったとき。盤と手順は残っている。 */
 export function UnreadableBook() {
-    const { book, actions } = useBookViewer();
+    const { book, failure, actions } = useBookViewer();
     const sample = book.id === SAMPLE_ID;
+    // 並びの崩れは、同じファイルを選び直しても直らない。
+    const unsorted = failure === "unsorted";
     async function reopen() {
         if (sample) {
             return actions.openBook({ kind: "sample", url: sampleUrl() }, { keepView: true });
         }
         const picked = await pickBookFile();
         if (!picked) return;
+        if (unsorted) return actions.openBook({ kind: "file", ...picked });
         await actions.openBook({ kind: "recent", id: book.id, ...picked }, { keepView: true });
     }
     return (
-        <div
-            role="alert"
-            className="flex flex-wrap items-center gap-x-3 px-2 py-1 text-sm text-destructive"
-        >
-            {t("bookPage.moves.unreadable")}
-            <Button variant="outline" onClick={() => void reopen()}>
-                {t(sample ? "bookPage.open.retry" : "bookPage.open.chooseAgain")}
+        <div role="alert" className="flex items-center gap-x-3 px-2 py-1 text-sm text-destructive">
+            <span className="min-w-0">
+                {t(unsorted ? "bookPage.open.failure.unsorted" : "bookPage.moves.unreadable")}
+            </span>
+            <Button variant="outline" className="shrink-0" onClick={() => void reopen()}>
+                {t(
+                    unsorted
+                        ? "bookPage.open.chooseOther"
+                        : sample
+                          ? "bookPage.open.retry"
+                          : "bookPage.open.chooseAgain",
+                )}
             </Button>
         </div>
     );

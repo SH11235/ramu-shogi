@@ -10,17 +10,19 @@ import type { AfterOpen } from "./afterOpen";
 const told = new WeakSet<AfterOpen>();
 
 /**
- * 定跡を開いた後の、押すか × で閉じるまで残る知らせ。前の足した手の引き継ぎと、
- * ブラウザに残すかを 1 つずつ尋ねる。`hidden` は、ほかの知らせを出している間。
+ * 定跡を開いた後の、押すか × で閉じるまで残る知らせ。元の定跡に残った手、前の足した手の引き継ぎ、
+ * ブラウザに残すかを 1 つずつ出す。`hidden` は、ほかの知らせか欄を出している間。
  */
 export function OpenNotices({ hidden }: { hidden: boolean }) {
-    const { book, after, view, actions } = useBookViewer();
-    const { different, inherit, offersStore, given } = after;
+    const { book, after, view, failure, actions } = useBookViewer();
+    const { different, inherit, left, offersStore, given } = after;
+    const [showsLeft, setShowsLeft] = useState(left !== null && !told.has(after));
     const [asksInherit, setAsksInherit] = useState(inherit !== null && !told.has(after));
     const [asksStore, setAsksStore] = useState(offersStore && !told.has(after));
     const [seen] = useState(view);
     // 見始めたら、残すかの問いは欄に重ねておかない。同じ操作は、前に開いた定跡の行にもある。
-    if (asksStore && (view.line !== seen.line || view.ply !== seen.ply)) setAsksStore(false);
+    const moved = view.line !== seen.line || view.ply !== seen.ply;
+    if (asksStore && (moved || failure !== null)) setAsksStore(false);
     /** 写している割合。閉じても写すのは続ける。 */
     const [storing, setStoring] = useState<number | null>(null);
 
@@ -70,6 +72,20 @@ export function OpenNotices({ hidden }: { hidden: boolean }) {
     }
 
     if (hidden) return null;
+    if (left && showsLeft) {
+        return (
+            <BookNotice
+                key="left"
+                message={t("bookPage.open.leftBehind", { n: left.moves })}
+                action={{
+                    label: t("bookPage.open.toOriginal"),
+                    onSelect: () => actions.returnTo(left.from),
+                }}
+                persistent
+                onDismiss={() => setShowsLeft(false)}
+            />
+        );
+    }
     if (inherit && asksInherit) {
         return (
             <BookNotice

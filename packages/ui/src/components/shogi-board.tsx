@@ -67,7 +67,7 @@ export interface ShogiBoardMoveShadow {
     targets: ReadonlySet<string>;
 }
 
-interface ShogiBoardProps {
+export interface ShogiBoardProps {
     grid: ShogiBoardCell[][];
     readOnly?: boolean;
     selectedSquare?: string | null;

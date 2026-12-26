@@ -1,61 +1,37 @@
 //! 定跡の一部を切り出す。
 
 use std::collections::HashSet;
-use std::io::{self, Write};
+use std::io::{BufWriter, Write};
 use std::ops::ControlFlow;
 
-use rshogi_book_file::book::{Entry, Format};
 use rshogi_book_file::cut::{Conditions, Cutter};
+use rshogi_book_file::error::{Error, Progress};
 use rshogi_book_file::layer::Overlay;
 use rshogi_book_file::source::ReadAt;
 use rshogi_book_file::write::write_entries;
 
-use crate::export::BUFFER_BYTES;
-use crate::failure::{BAD_REQUEST, Code, Result};
+use crate::export::{BUFFER_BYTES, DRAW};
+use crate::failure::{BAD_REQUEST, Result};
 use crate::reader::Reader;
-use crate::wire::{CutRequest, CutSize, Played};
-
-/// 書いた量を数える。
-pub(crate) struct Counted<W> {
-    inner: W,
-    pub bytes: u64,
-}
-
-impl<W> Counted<W> {
-    pub fn new(inner: W) -> Self {
-        Self { inner, bytes: 0 }
-    }
-}
-
-impl<W: Write> Write for Counted<W> {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let written = self.inner.write(bytes)?;
-        self.bytes += written as u64;
-        Ok(written)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.inner.flush()
-    }
-}
+use crate::wire::{CutRequest, Played};
 
 impl<S: ReadAt> Reader<S> {
     /// 起点までの道と、起点から条件に合う手をたどった先を `out` に書く。
     ///
     /// 道の局面のうち定跡に無いものは入れない。手の無い局面として書くと、そこへ進む手の値が変わる。
-    pub fn cut(
+    /// 少し進めるたびに、たどって見つけた局面の数を `pause` に渡して待つ。書いた局面の数を返す。
+    pub async fn cut(
         &self,
         request: &CutRequest,
-        max_positions: u32,
-        out: Option<&mut dyn Write>,
-    ) -> Result<CutSize> {
+        out: impl Write,
+        pause: impl AsyncFn(u64) -> Result<()>,
+    ) -> Result<u64> {
         let played = Played::new(&request.line)?;
         let start = played.index(request.ply).ok_or(BAD_REQUEST)?;
-        let limit = max_positions as usize;
         let conditions = Conditions {
             margins: [request.margins.sente, request.margins.gote],
             max_plies: request.max_plies,
-            max_positions: Some(limit.saturating_add(1)),
+            max_positions: None,
         };
         // 伝え直した値が無ければ、途中の手の値は 0 のままで、1 位と見分けられない。
         let layer = if self.values.is_empty() {
@@ -63,9 +39,20 @@ impl<S: ReadAt> Reader<S> {
         } else {
             &self.added.layer
         };
-        let overlay = Overlay::new(&self.file, layer, 0).with_values(&self.values);
+        let overlay = Overlay::new(&self.file, layer, DRAW).with_values(&self.values);
         let mut cutter = Cutter::new(&overlay, &[played.boards[start].key()?], conditions)?;
-        cutter.run(&mut |_| ControlFlow::Continue(()))?;
+        loop {
+            let mut found = 0;
+            let stop = &mut |progress: Progress| {
+                found = progress.done;
+                ControlFlow::Break(())
+            };
+            match cutter.run(stop) {
+                Ok(()) => break,
+                Err(Error::Cancelled) => pause(found).await?,
+                Err(error) => return Err(error.into()),
+            }
+        }
         let mut entries = cutter.finish().entries;
         let mut keys: HashSet<_> = entries.iter().map(|entry| entry.key).collect();
         for board in &played.boards[..start] {
@@ -81,22 +68,8 @@ impl<S: ReadAt> Reader<S> {
                 entries.push(entry);
             }
         }
-        if entries.len() > limit {
-            return Err(Code::TooLarge.into());
-        }
-        let format = self.file.format();
-        let bytes = match out {
-            Some(out) => write(out, format, &mut entries)?,
-            None => write(io::sink(), format, &mut entries)?,
-        };
-        let positions = entries.len() as u64;
-        Ok(CutSize { positions, bytes })
+        let out = BufWriter::with_capacity(BUFFER_BYTES, out);
+        write_entries(out, self.file.format(), &mut entries)?.flush()?;
+        Ok(entries.len() as u64)
     }
-}
-
-fn write(out: impl Write, format: Format, entries: &mut [Entry]) -> Result<u64> {
-    let mut counted = Counted::new(out);
-    let buffered = io::BufWriter::with_capacity(BUFFER_BYTES, &mut counted);
-    write_entries(buffered, format, entries)?.flush()?;
-    Ok(counted.bytes)
 }

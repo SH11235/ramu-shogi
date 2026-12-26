@@ -97,6 +97,22 @@ describe("reading", () => {
         const d = correct(draft, i, piece);
         expect(assess(d, resolvePosition(d, []))).toMatchObject({ line: null, problem: { kind } });
     });
+    it("rejects a check against the side not to move until the turn or a piece changes", () => {
+        const at = (sfen: string) => {
+            const position = parseStudySfen(sfen);
+            return assess(draftFrom(position), position);
+        };
+        const rook = "4k4/9/9/9/4R4/9/9/9/4K4";
+        expect(at(`${rook} b -`)).toMatchObject({
+            line: null,
+            problem: { kind: "inCheck", squares: [4] },
+        });
+        expect(at(`${rook} w -`)).toMatchObject({ problem: undefined, line: { startPly: 1 } });
+        expect(at("4k4/4K4/9/9/9/9/9/9/9 w -").problem).toEqual({
+            kind: "inCheck",
+            squares: [13],
+        });
+    });
     it("rejects double pawns but counts promoted pieces only towards stock", () => {
         const d = correct(correct(draft, 9, "P"), 18, "P");
         expect(assess(d, resolvePosition(d, [])).problem?.kind).toBe("doublePawn");

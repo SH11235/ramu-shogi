@@ -8,10 +8,13 @@ import {
     useRef,
     useState,
 } from "react";
+import { rem, unitPx } from "../layout";
 
 export interface VirtualRow {
     key: string;
     height: number;
+    /** 送っても、見える所の端に残す。 */
+    stays?: boolean;
     node: () => ReactNode;
 }
 
@@ -45,6 +48,7 @@ const USER_SCROLL_MS = 3000;
 const ONE_MOVE = 80;
 
 const floorToStep = (y: number) => Math.floor(y / STEP) * STEP;
+const stepOf = ({ scrollTop }: HTMLElement) => floorToStep(scrollTop / unitPx());
 
 export const rowsHeight = (rows: readonly VirtualRow[]) =>
     rows.reduce((sum, { height }) => sum + height, 0);
@@ -73,14 +77,19 @@ function lastTop(rows: readonly VirtualRow[], height: number): number {
     return top;
 }
 
-function rowsBetween(rows: readonly VirtualRow[], from: number, to: number) {
+function rowsBetween(
+    rows: readonly VirtualRow[],
+    from: number,
+    to: number,
+    includes = (_row: VirtualRow) => false,
+) {
     let top = 0;
     let first = rows.length;
     let last = -1;
     let offset = 0;
-    rows.forEach(({ height }, i) => {
-        const bottom = top + height;
-        if (bottom > from && top < to) {
+    rows.forEach((row, i) => {
+        const bottom = top + row.height;
+        if ((bottom > from && top < to) || includes(row)) {
             if (i < first) {
                 first = i;
                 offset = top;
@@ -121,8 +130,8 @@ export function VirtualRows({
         const near = yields && Math.abs(reach - aligned.top) <= ONE_MOVE;
         const rest = near ? userScrolledAt.current + USER_SCROLL_MS - Date.now() : 0;
         if (!element || rest > 0) return rest;
-        element.scrollTop = reach;
-        setFrom(floorToStep(element.scrollTop));
+        element.scrollTop = reach * unitPx();
+        setFrom(stepOf(element));
         setAligned({ key: alignment, top: reach });
         return 0;
     });
@@ -141,6 +150,7 @@ export function VirtualRows({
         rows,
         from - OVERSCAN,
         from + height + STEP + OVERSCAN,
+        ({ stays = false }) => stays,
     );
     const seen = rowsBetween(rows, from, from + height + STEP);
     const visible = rows
@@ -150,6 +160,16 @@ export function VirtualRows({
     const report = useEffectEvent((keys: string) => onVisible?.(keys ? keys.split("\n") : []));
     useEffect(() => report(visible), [visible]);
 
+    // フォーカスのある行が、送って描かれなくなったら、次の Tab がこの欄から続くように欄で受ける。
+    const focused = useRef<string | null>(null);
+    useLayoutEffect(() => {
+        if (document.activeElement !== document.body) return;
+        if (rows.some(({ key }) => key === focused.current)) {
+            scroller.current?.focus({ preventScroll: true });
+        }
+        focused.current = null;
+    });
+
     const markUserScroll = () => {
         userScrolledAt.current = Date.now();
     };
@@ -157,6 +177,7 @@ export function VirtualRows({
     return (
         <div
             ref={scroller}
+            tabIndex={-1}
             data-kifu-scroll=""
             className={cn(
                 "overflow-y-auto overflow-x-hidden [overflow-anchor:none]",
@@ -164,8 +185,8 @@ export function VirtualRows({
                 snap && "snap-y snap-proximity",
                 className,
             )}
-            style={{ height }}
-            onScroll={(event) => setFrom(floorToStep(event.currentTarget.scrollTop))}
+            style={{ height: rem(height) }}
+            onScroll={(event) => setFrom(stepOf(event.currentTarget))}
             onWheel={markUserScroll}
             onTouchMove={markUserScroll}
             onTouchEnd={markUserScroll}
@@ -176,16 +197,25 @@ export function VirtualRows({
         >
             <ul
                 style={{
-                    height: Math.max(total, fills ? top + height : end > 0 ? end + height : 0),
-                    paddingTop: offset,
+                    height: rem(Math.max(total, fills ? top + height : end > 0 ? end + height : 0)),
+                    paddingTop: rem(offset),
                 }}
                 onKeyDown={onKeyDown}
+                onBlur={() => {
+                    focused.current = null;
+                }}
             >
                 {rows.slice(first, last + 1).map((row) => (
                     <li
                         key={row.key}
-                        className={cn(snap && "snap-start")}
-                        style={{ height: row.height }}
+                        className={cn(
+                            snap && "snap-start",
+                            row.stays && "sticky top-0 bottom-0 z-1",
+                        )}
+                        style={{ height: rem(row.height) }}
+                        onFocus={() => {
+                            focused.current = row.key;
+                        }}
                     >
                         {row.node()}
                     </li>

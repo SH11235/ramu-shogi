@@ -1,6 +1,7 @@
 import { t } from "@shogi/i18n";
 import { FitText } from "@shogi/ui/components/book/BookText";
 import { Button } from "@shogi/ui/primitives/button";
+import { signed } from "../viewer/values";
 import type { AddAction } from "./adding";
 
 interface AddButtonProps {
@@ -8,14 +9,13 @@ interface AddButtonProps {
     /** 選んだ手。先後の印は付けない。 */
     move: string;
     busy: boolean;
+    /** 足す・値を替える。 */
     onPress: () => void;
-    onReplace: () => void;
+    onUndo: () => void;
 }
 
-const signed = (value: number) => (value > 0 ? `+${value}` : `${value}`);
-
 /** 選んだ手を足す・値を替える・外す。できないときは、その理由。 */
-export function AddButton({ action, move, busy, onPress, onReplace }: AddButtonProps) {
+export function AddButton({ action, move, busy, onPress, onUndo }: AddButtonProps) {
     if (action.kind === "derived" || action.kind === "readOnly") {
         return (
             <span className="min-w-0 text-balance text-right text-xs text-wafuu-sumi-light [word-break:auto-phrase]">
@@ -24,17 +24,34 @@ export function AddButton({ action, move, busy, onPress, onReplace }: AddButtonP
         );
     }
     if (action.kind === "undo") {
-        const { replacement } = action;
+        const { group, replacement } = action;
+        const n = group.steps.length;
+        const undo = n > 1 ? t("bookPage.analyze.undoThrough", { n }) : t("bookPage.added.undo");
+        const replace =
+            replacement && t("bookPage.analyze.replace", { value: signed(replacement.value) });
         return (
             <>
-                <Button variant="outline" className="px-3" disabled={busy} onClick={onPress}>
-                    {t("bookPage.added.undo")}
-                </Button>
-                {replacement && (
-                    <Button className="px-3" disabled={busy} onClick={onReplace}>
-                        {t("bookPage.analyze.replace", { value: signed(replacement.value) })}
+                <span className="whitespace-nowrap font-medium">{move}</span>
+                {replace && (
+                    <Button
+                        className="min-w-0 px-2"
+                        aria-label={`${move} ${replace}`}
+                        disabled={busy}
+                        onClick={onPress}
+                    >
+                        <FitText>{replace}</FitText>
                     </Button>
                 )}
+                {/* 読みが進むと左のボタンが出入りする。こちらを右の端に置き、押す所を動かさない。 */}
+                <Button
+                    variant="outline"
+                    className="min-w-0 px-2"
+                    aria-label={`${move} ${undo}`}
+                    disabled={busy}
+                    onClick={onUndo}
+                >
+                    <FitText>{undo}</FitText>
+                </Button>
             </>
         );
     }
@@ -47,7 +64,7 @@ export function AddButton({ action, move, busy, onPress, onReplace }: AddButtonP
         >
             <FitText>
                 {action.kind === "revise"
-                    ? t("bookPage.analyze.replace", { value: signed(action.value) })
+                    ? t("bookPage.analyze.revise", { move, value: signed(action.value) })
                     : action.through > 0
                       ? t("bookPage.analyze.addThrough", { n: action.through, move })
                       : t("bookPage.analyze.add", { move })}
