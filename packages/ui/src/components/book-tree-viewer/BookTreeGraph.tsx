@@ -456,11 +456,6 @@ interface GraphView {
     height: number;
 }
 
-interface PinnedBoard {
-    hint: string;
-    title: string;
-}
-
 /** 手と評価値の見出し。`title` を渡すと、木の手の代わりにそれを出す。 */
 function SummaryLine({
     tree,
@@ -564,7 +559,6 @@ function DockedPosition({
     boardFooter,
     renderBoard,
     canAddMoves,
-    pinnedBoard,
     boardTitle,
 }: {
     tree: BookTree;
@@ -574,7 +568,6 @@ function DockedPosition({
     /** 選んでいる手の局面に置く盤（マウスを置いた手の局面は、見るだけの盤のまま）。 */
     renderBoard?: BookTreeBoardRenderer;
     canAddMoves?: boolean;
-    pinnedBoard?: PinnedBoard;
     boardTitle?: string;
     /** 盤をたたんで見出しだけにしている（狭い画面で木を広く見るとき）。 */
     collapsed?: boolean;
@@ -590,7 +583,7 @@ function DockedPosition({
     onPointerEnter?: () => void;
     onPointerLeave?: () => void;
 }) {
-    const title = pinnedBoard?.title ?? (hovering ? undefined : boardTitle);
+    const title = hovering ? undefined : boardTitle;
     return (
         <aside
             ref={ref}
@@ -619,15 +612,13 @@ function DockedPosition({
         >
             <div className="flex items-center gap-2 self-stretch">
                 <p className="text-xs text-wafuu-sumi-light">
-                    {pinnedBoard
-                        ? pinnedBoard.hint
-                        : hovering
-                          ? t("book.graph.hoveredMoveLabel")
-                          : boardTitle !== undefined
-                            ? t("book.graph.boardMoveLabel")
-                            : canAddMoves
-                              ? t("book.graph.editableMoveLabel")
-                              : t("book.graph.selectedMoveHint")}
+                    {hovering
+                        ? t("book.graph.hoveredMoveLabel")
+                        : boardTitle !== undefined
+                          ? t("book.graph.boardMoveLabel")
+                          : canAddMoves
+                            ? t("book.graph.editableMoveLabel")
+                            : t("book.graph.selectedMoveHint")}
                 </p>
                 {onCollapse && (
                     <Button
@@ -749,7 +740,6 @@ export function BookTreeGraph({
     preview: previewMode = "dock",
     onActivate,
     renderBoard,
-    pinnedBoard,
     boardTitle,
     className,
 }: {
@@ -777,8 +767,6 @@ export function BookTreeGraph({
     onActivate?: (id: number) => void;
     /** `explore` の局面の欄で、選んでいる手の局面に置く盤。省くと見るだけの盤。 */
     renderBoard?: BookTreeBoardRenderer;
-    /** `renderBoard` の盤が木の手と違う局面を出している間の見出し。木の手にマウスを置いても盤を替えない。 */
-    pinnedBoard?: PinnedBoard;
     /** `renderBoard` の盤が選んでいる手の先の局面を出しているときの見出し。木の手にマウスを置いた間は替える。 */
     boardTitle?: string;
     className?: string;
@@ -1045,7 +1033,7 @@ export function BookTreeGraph({
         hovered.current = null;
         setDocked(null);
     }
-    const hoverable = !pinnedBoard && explore && previewMode === "dock" && positionVisible;
+    const hoverable = explore && previewMode === "dock" && positionVisible;
     useEffect(() => {
         if (hoverable) return;
         clearTimeout(dockTimer.current);
@@ -1293,7 +1281,6 @@ export function BookTreeGraph({
             onCollapse={narrow && !collapseForJump ? setBoardCollapsed : undefined}
             renderBoard={renderBoard}
             canAddMoves={studyJump.canAddMoves}
-            pinnedBoard={pinnedBoard}
             boardTitle={boardTitle}
         />
     );

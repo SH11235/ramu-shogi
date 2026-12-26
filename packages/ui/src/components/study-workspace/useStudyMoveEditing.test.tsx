@@ -121,8 +121,11 @@ it("読み筋のうち足せる手は、ノートの手数の上限で切れる"
         nodes[`filler-${i}`] = { ...spare, children: [] };
     }
     const request = { nodeId: doc.tree.rootId, pv: ["5g5f", "8c8d"], score: null };
-    const planned = (target: StudyDocument) =>
-        renderEditing(target, async () => []).result.current.planPvVariation(request)?.moves;
-    expect(planned(doc)).toEqual(["5g5f", "8c8d"]);
-    expect(planned({ ...doc, tree: { ...doc.tree, nodes } })).toEqual(["5g5f"]);
+    const added = (target: StudyDocument) => {
+        const { result, onApplyOps } = renderEditing(target, async () => []);
+        act(() => result.current.addPvAsVariation(request));
+        return onApplyOps.mock.calls[0][0][0].moves;
+    };
+    expect(added(doc)).toEqual(["5g5f", "8c8d"]);
+    expect(added({ ...doc, tree: { ...doc.tree, nodes } })).toEqual(["5g5f"]);
 });
