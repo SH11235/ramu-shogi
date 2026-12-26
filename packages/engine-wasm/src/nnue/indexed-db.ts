@@ -68,6 +68,12 @@ export async function loadNnueHeader(id: string): Promise<Uint8Array> {
     return new Uint8Array(await blob.slice(0, NNUE_HEADER_SIZE).arrayBuffer());
 }
 
+/** Hash of the stored model, calculated during import/download. */
+export async function loadNnueContentHash(id: string): Promise<string | undefined> {
+    const db = await getNnueDB();
+    return (await db.get("nnue-meta", id))?.contentHashSha256;
+}
+
 /**
  * IndexedDB エラーを NnueError にマッピング
  */

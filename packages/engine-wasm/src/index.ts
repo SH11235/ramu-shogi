@@ -29,7 +29,7 @@ import { createAnalysisBridge } from "./analysisBridge";
 import type { AnalysisCommand, AnalysisMessage } from "./analysisProtocol";
 import type { MateCommand, MateMessage } from "./mateProtocol";
 
-import { loadNnueHeader } from "./nnue/indexed-db";
+import { loadNnueContentHash, loadNnueHeader } from "./nnue/indexed-db";
 
 type WasmModuleSource = WebAssembly.Module | ArrayBuffer | Uint8Array | string | URL;
 
@@ -251,6 +251,36 @@ function defaultWorkerFactory(kind: WorkerKind): Worker {
     return new Worker(new URL("./engine.worker.single.js", import.meta.url), { type: "module" });
 }
 
+// The exact RAMU model measured on the universal build at Threads=1. Do
+// not generalize its performance to other networks or threaded modules.
+const measuredRamuSha256 = "fc3a86ab393d054c915db41882ed4b09e8a1c46086ff3e0d8a6ee49ca78190de";
+const relaxedWasmUrl = new URL("../pkg/engine_wasm_relaxed_bg.wasm", import.meta.url).toString();
+const relaxedThreadedWasmUrl = new URL(
+    "../pkg-threaded/engine_wasm_relaxed_bg.wasm",
+    import.meta.url,
+).toString();
+
+// (func (param v128 v128 v128) (result v128) local.get 0 local.get 1
+// local.get 2 i32x4.relaxed_dot_i8x16_i7x16_add)
+export function supportsRelaxedSimd(): boolean {
+    try {
+        return WebAssembly.validate(
+            new Uint8Array([
+                0, 97, 115, 109, 1, 0, 0, 0, 1, 8, 1, 96, 3, 123, 123, 123, 1, 123, 3, 2, 1, 0, 10,
+                13, 1, 11, 0, 32, 0, 32, 1, 32, 2, 253, 147, 2, 11,
+            ]),
+        );
+    } catch {
+        return false;
+    }
+}
+
+// Factory identity distinguishes model editions without adding a duplicate
+// Vite worker chunk. The generated JS/wasm ABI is checked at build time.
+function relaxedWorkerFactory(kind: WorkerKind): Worker {
+    return defaultWorkerFactory(kind);
+}
+
 function collectTransfers(command: WorkerCommand): Transferable[] {
     if (command.type === "init" && command.wasmModule) {
         if (command.wasmModule instanceof ArrayBuffer) {
@@ -445,6 +475,11 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
     let worker: Worker | null = null;
     let workerGen = 0;
     let acceptedFactory = defaultWorkerFactory;
+    let relaxedDisabled = false;
+    let activeRelaxed = false;
+    // Transferable buffers are deliberately not retained by rememberInitOpts,
+    // but the caller's explicit override must still suppress auto-selection.
+    let explicitWasmModuleConfigured = options.defaultInitOptions?.wasmModule !== undefined;
     /** 送った通常探索のうち終わっていない数 (探索は 1 回ごとに bestmove か searchFailed を 1 回返す) */
     let normalSearches = 0;
     let initialized = false;
@@ -611,6 +646,8 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
 
     const mergeInitOptions = (opts?: WasmEngineInitOptions) => {
         if (!opts) return;
+        if (Object.hasOwn(opts, "wasmModule"))
+            explicitWasmModuleConfigured = opts.wasmModule !== undefined;
         const preserved = rememberInitOpts(opts);
         if (!preserved) return;
         const next: WasmEngineInitOptions = { ...lastInitOpts, ...preserved };
@@ -754,6 +791,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         workerGen += 1;
         initialized = false;
         activeThreads = null;
+        activeRelaxed = false;
         analysisBridge.invalidate(reason);
         rejectAllPending(new Error(reason));
     };
@@ -902,26 +940,61 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         });
     };
 
+    const canUseRelaxed = (
+        factory: typeof defaultWorkerFactory,
+        threads: number,
+        wasmModule: WasmModuleSource | undefined,
+    ) =>
+        factory === relaxedWorkerFactory &&
+        threads === 1 &&
+        !explicitWasmModuleConfigured &&
+        wasmModule === undefined &&
+        !relaxedDisabled;
+
     const initWorkerWithKind = async (
         kind: WorkerKind,
         opts: WasmEngineInitOptions,
-        wasmModule?: WasmModuleSource,
-        forceReplace = false,
-        factory = acceptedFactory,
+        wasmModule: WasmModuleSource | undefined,
+        forceReplace: boolean,
+        factory: typeof defaultWorkerFactory,
+        generation: { current: number },
     ) => {
-        spawnWorker(kind, forceReplace, factory);
-        const generation = workerGen;
+        const spawn = (replace: boolean) => {
+            try {
+                spawnWorker(kind, replace, factory);
+            } finally {
+                // A deliberate fallback replacement belongs to this same attempt.
+                generation.current = workerGen;
+            }
+        };
+        spawn(forceReplace);
         const assertCurrent = () => {
-            if (generation !== workerGen) throw new Error("Worker replaced during initialization");
+            if (generation.current !== workerGen)
+                throw new Error("Worker replaced during initialization");
         };
         if (!worker || backend === "mock") {
             throw new Error("engine worker is unavailable");
         }
-        await postToWorkerAwait({
-            type: "init",
-            opts,
-            wasmModule: factory === defaultWorkerFactory ? wasmModule : undefined,
-        });
+        const useRelaxed = canUseRelaxed(factory, opts.threads ?? 1, wasmModule);
+        const selectedRelaxedUrl = kind === "threaded" ? relaxedThreadedWasmUrl : relaxedWasmUrl;
+        const normalModule =
+            factory === defaultWorkerFactory || factory === relaxedWorkerFactory
+                ? wasmModule
+                : undefined;
+        try {
+            await postToWorkerAwait({
+                type: "init",
+                opts,
+                wasmModule: useRelaxed ? selectedRelaxedUrl : normalModule,
+            });
+        } catch (error) {
+            if (!useRelaxed || generation.current !== workerGen) throw error;
+            // A failed fetch/compile must not poison wasm-bindgen state or the
+            // usual SIMD fallback. Create a fresh worker before replaying settings.
+            relaxedDisabled = true;
+            spawn(true);
+            await postToWorkerAwait({ type: "init", opts, wasmModule: normalModule });
+        }
         assertCurrent();
         initialized = true;
         for (const command of acceptedSettings.values()) {
@@ -933,6 +1006,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         await restoreLastPosition();
         assertCurrent();
         activeThreads = opts.threads ?? 1;
+        activeRelaxed = useRelaxed && !relaxedDisabled;
     };
 
     const recoverWorker = async (kind: WorkerKind) => {
@@ -943,14 +1017,21 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         const payload = buildInitPayload(effectiveThreads);
         const module = getInitWasmModule();
         // 進行中の初期化として登録し、局面などを戻し終えるまで ensureReady を待たせる (失敗も待つ側に伝わる)
-        const attempt = initWorkerWithKind(kind, payload, module, true);
-        const generation = workerGen;
+        const generation = { current: workerGen };
+        const attempt = initWorkerWithKind(
+            kind,
+            payload,
+            module,
+            true,
+            acceptedFactory,
+            generation,
+        );
         initInFlight = attempt;
         try {
             await attempt;
         } catch (error) {
             // stop / reset で置き換えた後の失敗は、新しい worker の初期化に持ち込まない
-            if (generation !== workerGen) return;
+            if (generation.current !== workerGen) return;
             const code = classifyErrorCode(error);
             enterErrorState("Wasm engine initialization failed", code);
         } finally {
@@ -970,7 +1051,8 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
             worker != null &&
             backend === desiredKind &&
             activeThreads != null &&
-            activeThreads !== effective;
+            (activeThreads !== effective ||
+                activeRelaxed !== canUseRelaxed(factory, effective, module));
 
         if (backend === "mock") {
             await mock.init(opts);
@@ -979,14 +1061,21 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
 
         initialized = false;
 
-        const attempt = initWorkerWithKind(desiredKind, payload, module, forceReplace, factory);
-        const generation = workerGen;
+        const generation = { current: workerGen };
+        const attempt = initWorkerWithKind(
+            desiredKind,
+            payload,
+            module,
+            forceReplace,
+            factory,
+            generation,
+        );
         try {
             await attempt;
             return;
         } catch (error) {
             // panic 復旧などで置換済みなら、旧初期化の失敗は新 Worker に適用しない。
-            if (generation !== workerGen) throw error;
+            if (generation.current !== workerGen) throw error;
             if ((backend as BackendKind) === "mock") {
                 await mock.init(opts);
                 return;
@@ -999,18 +1088,19 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                 threadedDisabled = true;
                 const fallbackPayload = buildInitPayload(1);
                 const fallbackModule = getInitWasmModule();
+                const fallbackGeneration = { current: workerGen };
                 const fallback = initWorkerWithKind(
                     "single",
                     fallbackPayload,
                     fallbackModule,
                     false,
                     factory,
+                    fallbackGeneration,
                 );
-                const fallbackGeneration = workerGen;
                 try {
                     await fallback;
                 } catch (fallbackError) {
-                    if (fallbackGeneration !== workerGen) throw fallbackError;
+                    if (fallbackGeneration.current !== workerGen) throw fallbackError;
                     if (factory !== acceptedFactory) throw fallbackError;
                     const fallbackCode = classifyErrorCode(fallbackError);
                     enterErrorState("Wasm engine initialization failed", fallbackCode);
@@ -1373,6 +1463,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
             nnueLoadListeners.clear();
             lastPosition = null;
             lastInitOpts = undefined;
+            explicitWasmModuleConfigured = false;
             acceptedSettings.clear();
             acceptedFactory = defaultWorkerFactory;
             warnedReasons.clear();
@@ -1460,11 +1551,24 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                         throw new EngineOperationError("nnueLoadCancelled");
                 };
                 const header = inspectNnueHeader(await loadNnueHeader(nnueId));
+                const useRelaxed =
+                    !header.denseConcatMini &&
+                    !header.denseConcat &&
+                    !options.workerFactory &&
+                    activeThreads === 1 &&
+                    !relaxedDisabled &&
+                    !explicitWasmModuleConfigured &&
+                    getInitWasmModule() === undefined &&
+                    supportsRelaxedSimd() &&
+                    (await loadNnueContentHash(nnueId).catch(() => undefined)) ===
+                        measuredRamuSha256;
                 const nextFactory = header.denseConcatMini
                     ? (await import("./denseWorker")).createDenseMiniWorker
                     : header.denseConcat
                       ? (await import("./denseWorker")).createDenseWorker
-                      : defaultWorkerFactory;
+                      : useRelaxed
+                        ? relaxedWorkerFactory
+                        : defaultWorkerFactory;
                 assertCurrent();
                 const source: NnueLoadSource = { type: "idb", id: nnueId };
                 const command: Setting = { type: "loadNnue", source, layerStacks };

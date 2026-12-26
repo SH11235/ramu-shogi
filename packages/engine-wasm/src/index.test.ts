@@ -7,10 +7,11 @@ import {
     studyReadingHashMb,
 } from "./index";
 
-import { loadNnueHeader } from "./nnue/indexed-db";
+import { loadNnueContentHash, loadNnueHeader } from "./nnue/indexed-db";
 
 vi.mock("./nnue/indexed-db", () => ({
     loadNnueHeader: vi.fn(async () => new Uint8Array()),
+    loadNnueContentHash: vi.fn(async (): Promise<string | undefined> => undefined),
 }));
 function denseHeader(mini = false) {
     const ft = mini ? 768 : 1536;
@@ -1108,6 +1109,149 @@ describe("createWasmEngineClient", () => {
             // Worker should not be terminated or recreated
             expect(workers[0].terminate).not.toHaveBeenCalled();
             expect(workerFactory).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe("Relaxed SIMD", () => {
+        const ramuHash = "fc3a86ab393d054c915db41882ed4b09e8a1c46086ff3e0d8a6ee49ca78190de";
+        function setup(
+            threaded: boolean,
+            supported: boolean,
+            failRelaxed = false,
+            failThreadedFallback = false,
+        ) {
+            vi.stubGlobal("crossOriginIsolated", threaded);
+            vi.stubGlobal("navigator", { hardwareConcurrency: 8 });
+            vi.stubGlobal("WebAssembly", { validate: vi.fn(() => supported) });
+            const workers: MockWorker[] = [];
+            const urls: string[] = [];
+            function TestWorker(url: URL) {
+                urls.push(url.pathname);
+                const worker = createMockWorker();
+                workers.push(worker);
+                worker.postMessage.mockImplementation(({ type, requestId, wasmModule }) => {
+                    if (!requestId) return;
+                    const error =
+                        type === "init" &&
+                        ((failRelaxed && String(wasmModule).includes("_relaxed_bg")) ||
+                            (failThreadedFallback &&
+                                workers.length >= 3 &&
+                                url.pathname.includes("threaded")))
+                            ? "simulated fetch failure"
+                            : undefined;
+                    queueMicrotask(() =>
+                        worker.onmessage?.({
+                            data: { type: "ack", requestId, error },
+                        } as MessageEvent),
+                    );
+                });
+                return worker;
+            }
+            vi.stubGlobal("Worker", TestWorker);
+            return { client: createWasmEngineClient(), workers, urls };
+        }
+
+        it.each([false, true])(
+            "selects matching universal RAMU variant (isolated=%s)",
+            async (isolated) => {
+                const { client, workers, urls } = setup(isolated, true);
+                await client.init({ threads: 1 });
+                await client.loadPosition("startpos", ["7g7f"]);
+                vi.mocked(loadNnueContentHash).mockResolvedValueOnce(ramuHash);
+                await client.loadNnue?.("ramu");
+                expect(workers).toHaveLength(2);
+                expect(urls[1]).toEqual(urls[0]);
+                expect(urls[1]).toContain(isolated ? "threaded" : "single");
+                expect(workers[1].postMessage.mock.calls[0][0].wasmModule).toContain(
+                    isolated
+                        ? "pkg-threaded/engine_wasm_relaxed_bg.wasm"
+                        : "pkg/engine_wasm_relaxed_bg.wasm",
+                );
+                expect(workers[1].postMessage).toHaveBeenCalledWith(
+                    expect.objectContaining({ type: "loadPosition", moves: ["7g7f"] }),
+                );
+                vi.mocked(loadNnueContentHash).mockResolvedValueOnce(ramuHash);
+                await client.loadNnue?.("ramu");
+                expect(workers).toHaveLength(2);
+                await client.loadNnue?.("unknown");
+                expect(workers).toHaveLength(3);
+                expect(workers[2].postMessage.mock.calls[0][0].wasmModule).toBeUndefined();
+                await client.dispose();
+            },
+        );
+
+        it("preserves normal SIMD with unavailable feature or explicit wasmModule", async () => {
+            const unavailable = setup(false, false);
+            await unavailable.client.init({ threads: 1 });
+            await unavailable.client.loadNnue?.("ramu");
+            expect(unavailable.workers).toHaveLength(1);
+            expect(loadNnueContentHash).not.toHaveBeenCalled();
+            await unavailable.client.dispose();
+
+            const explicit = setup(false, true);
+            const explicitOpts = { threads: 1, wasmModule: "custom.wasm" };
+            await explicit.client.init(explicitOpts);
+            await explicit.client.loadNnue?.("ramu");
+            expect(explicit.workers).toHaveLength(1);
+            expect(explicit.workers[0].postMessage.mock.calls[0][0].wasmModule).toBe("custom.wasm");
+            await explicit.client.dispose();
+
+            const transferable = setup(false, true);
+            const transferOpts = { threads: 1, wasmModule: new ArrayBuffer(8) };
+            await transferable.client.init(transferOpts);
+            await transferable.client.loadNnue?.("ramu");
+            expect(transferable.workers).toHaveLength(1);
+            expect(loadNnueContentHash).not.toHaveBeenCalled();
+            await transferable.client.dispose();
+        });
+
+        it("recreates the worker and uses standard SIMD if relaxed module init fails", async () => {
+            const { client, workers } = setup(false, true, true);
+            await client.init({ threads: 1 });
+            vi.mocked(loadNnueContentHash).mockResolvedValueOnce(ramuHash);
+            await client.loadNnue?.("ramu");
+            expect(workers).toHaveLength(3);
+            expect(workers[1].terminate).toHaveBeenCalled();
+            expect(workers[2].postMessage.mock.calls[0][0].wasmModule).toBeUndefined();
+            expect(workers[2].postMessage).toHaveBeenCalledWith(
+                expect.objectContaining({ type: "loadNnue", source: { type: "idb", id: "ramu" } }),
+            );
+            await client.dispose();
+        });
+
+        it("preserves threaded-to-single fallback if both relaxed and regular threaded init fail", async () => {
+            const { client, workers, urls } = setup(true, true, true, true);
+            await client.init({ threads: 1 });
+            vi.mocked(loadNnueContentHash).mockResolvedValueOnce(ramuHash);
+            await client.loadNnue?.("ramu");
+            expect(workers).toHaveLength(4);
+            expect(urls[1]).toContain("threaded");
+            expect(urls[2]).toContain("threaded");
+            expect(urls[3]).toContain("single");
+            expect(workers[3].postMessage.mock.calls[0][0].wasmModule).toBeUndefined();
+            expect(workers[3].postMessage).toHaveBeenCalledWith(
+                expect.objectContaining({ type: "loadNnue", source: { type: "idb", id: "ramu" } }),
+            );
+            await client.dispose();
+        });
+
+        it("keeps the standard threaded module for Threads > 1 and replays model on changes", async () => {
+            const { client, workers } = setup(true, true);
+            await client.init({ threads: 2 });
+            await client.loadNnue?.("ramu");
+            expect(workers).toHaveLength(1);
+            expect(workers[0].postMessage.mock.calls[0][0].wasmModule).toBeUndefined();
+            expect(loadNnueContentHash).not.toHaveBeenCalled();
+            await client.init({ threads: 1 });
+            vi.mocked(loadNnueContentHash).mockResolvedValueOnce(ramuHash);
+            await client.loadNnue?.("ramu");
+            expect(workers[2].postMessage.mock.calls[0][0].wasmModule).toContain("_relaxed_bg");
+            expect(workers[2].postMessage).toHaveBeenCalledWith(
+                expect.objectContaining({ type: "loadNnue", source: { type: "idb", id: "ramu" } }),
+            );
+            await client.init({ threads: 2 });
+            expect(workers[3].postMessage.mock.calls[0][0].wasmModule).toBeUndefined();
+            await client.dispose();
         });
     });
 
