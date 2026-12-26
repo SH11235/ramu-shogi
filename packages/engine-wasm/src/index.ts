@@ -262,7 +262,7 @@ const relaxedThreadedWasmUrl = new URL(
 
 // (func (param v128 v128 v128) (result v128) local.get 0 local.get 1
 // local.get 2 i32x4.relaxed_dot_i8x16_i7x16_add)
-export function supportsRelaxedSimd(): boolean {
+function supportsRelaxedSimd(): boolean {
     try {
         return WebAssembly.validate(
             new Uint8Array([
