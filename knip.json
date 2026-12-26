@@ -5,6 +5,9 @@
         "apps/desktop": {
             "entry": ["src/tools/preview/main.tsx"]
         },
+        "packages/app-core": {
+            "includeEntryExports": false
+        },
         "packages/engine-wasm": {
             "entry": [
                 "src/index.ts",

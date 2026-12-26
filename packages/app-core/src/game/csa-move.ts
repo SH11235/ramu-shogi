@@ -33,6 +33,10 @@ import { CSA_PIECE_CODES } from "./csa-position";
 
 export const PROMOTABLE: ReadonlySet<PieceType> = new Set(["P", "L", "N", "S", "B", "R"]);
 
+const SQUARES = BOARD_RANKS.flatMap((rank) =>
+    BOARD_FILES.map((file) => `${file}${rank}` as Square),
+);
+
 export const fileOf = (square: Square): number => Number(square[0]);
 const rankOf = (square: Square): number =>
     BOARD_RANKS.indexOf(square[1] as (typeof BOARD_RANKS)[number]) + 1;
@@ -146,22 +150,16 @@ export const hasUnpromotedPawnOnFile = (
  */
 export const isKingAttacked = (board: BoardState, owner: Player): boolean => {
     let kingSquare: Square | null = null;
-    for (const rank of BOARD_RANKS) {
-        for (const file of BOARD_FILES) {
-            const square = `${file}${rank}` as Square;
-            const piece = board[square];
-            if (piece && piece.owner === owner && piece.type === "K") kingSquare = square;
-        }
+    for (const square of SQUARES) {
+        const piece = board[square];
+        if (piece && piece.owner === owner && piece.type === "K") kingSquare = square;
     }
     // 玉の無い局面 (詰将棋の攻め方など) では見ない。
     if (!kingSquare) return false;
-    for (const rank of BOARD_RANKS) {
-        for (const file of BOARD_FILES) {
-            const square = `${file}${rank}` as Square;
-            const piece = board[square];
-            if (piece && piece.owner !== owner && canReach(board, square, kingSquare, piece)) {
-                return true;
-            }
+    for (const square of SQUARES) {
+        const piece = board[square];
+        if (piece && piece.owner !== owner && canReach(board, square, kingSquare, piece)) {
+            return true;
         }
     }
     return false;
@@ -184,10 +182,6 @@ export function canMoveOnBoard(board: BoardState, from: Square, to: Square): boo
 }
 
 const CSA_MOVE_PATTERN = /^([+-])(\d{2})(\d{2})([A-Z]{2})$/;
-
-const SQUARES = BOARD_RANKS.flatMap((rank) =>
-    BOARD_FILES.map((file) => `${file}${rank}` as Square),
-);
 
 /**
  * 手番側に、指した後で自玉に利きが残らない盤上の手があるか。
