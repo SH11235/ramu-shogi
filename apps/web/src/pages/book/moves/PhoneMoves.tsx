@@ -1,6 +1,6 @@
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { useState } from "react";
-import { BOOK_PHONE_HEADER_HEIGHT } from "../layout";
+import { BOOK_PHONE_HEADER_HEIGHT, BOOK_ROW_HEIGHT } from "../layout";
 import { useBookViewer } from "../viewer/context";
 import { CandidateHeader, UnreadableBook } from "./CandidateHeader";
 import { staleClass } from "./CandidatePanel";
@@ -45,7 +45,8 @@ export function PhoneMoves({ at, next, played, height, onMore }: PhoneMovesProps
         ...originRows({ origin, columns, notation, namesPly: true, actions }),
         ...lineRows({ ...shared, from: line[0].ply, to: view.ply }),
     ];
-    const nextInSight = at.moves.slice(0, layout.moveRows).some(({ usi }) => usi === next);
+    const inSight = layout.moveRows - Math.ceil((layout.movesHeight - height) / BOOK_ROW_HEIGHT);
+    const nextInSight = at.moves.slice(0, inSight).some(({ usi }) => usi === next);
     const rows: VirtualRow[] = [
         ...before,
         ...(next === null || nextInSight || loading

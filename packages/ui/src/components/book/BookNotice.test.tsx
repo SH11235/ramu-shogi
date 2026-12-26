@@ -1,10 +1,14 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { BookNotice } from "./BookNotice";
+import { useNoticeSpace } from "./noticeSpace";
+
+const Space = () => <output>{useNoticeSpace()}</output>;
 
 afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    vi.restoreAllMocks();
 });
 it("再描画で延ばさず3秒で閉じる", () => {
     vi.useFakeTimers();
@@ -35,4 +39,21 @@ it("取り消しと、閉じるまで残る知らせ", () => {
     expect(v.getByRole("status").textContent).toContain("失敗");
     fireEvent.click(v.getByLabelText("閉じる"));
     expect(onDismiss).toHaveBeenCalledTimes(2);
+});
+it("押すまで残る知らせだけ、画面の下端から隠している高さを伝える", () => {
+    const top = window.innerHeight - 72;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ top } as DOMRect);
+    const show = (persistent: boolean) => (
+        <>
+            <Space />
+            <BookNotice message="失敗" onDismiss={() => undefined} persistent={persistent} />
+        </>
+    );
+    const space = () => document.querySelector("output")?.textContent;
+    const { rerender } = render(show(false));
+    expect(space()).toBe("0");
+    rerender(show(true));
+    expect(space()).toBe("72");
+    rerender(<Space />);
+    expect(space()).toBe("0");
 });

@@ -1,7 +1,8 @@
+import { useNoticeSpace } from "@shogi/ui/components/book/noticeSpace";
 import { useState } from "react";
 import { AnalyzePanel } from "../analyze/AnalyzePanel";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
-import { BOOK_GAP, BOOK_STACK_GAP, rem } from "../layout";
+import { BOOK_GAP, BOOK_STACK_GAP, rem, unitPx } from "../layout";
 import { SIMILAR_BAR_HEIGHT, SimilarBar } from "../similar/SimilarBar";
 import { SimilarPanel, useShowsSimilar } from "../similar/SimilarPanel";
 import { isAtSimilar } from "../view";
@@ -33,7 +34,12 @@ export function MovesArea({ analysis, exporting }: MovesAreaProps) {
     const opened = more !== null && more > first && more - first < line.length ? more : null;
 
     const fromSimilar = isAtSimilar(view);
-    const rowsHeight = fromSimilar ? height - SIMILAR_BAR_HEIGHT : height;
+    // スマホでは、知らせが欄の下端に重なる。
+    const covered = useNoticeSpace() / unitPx();
+    const rowsHeight =
+        height -
+        (fromSimilar ? SIMILAR_BAR_HEIGHT : 0) -
+        (phone ? Math.min(covered, height / 2) : 0);
     const moves =
         view.panel === "analyze" ? (
             <AnalyzePanel analysis={analysis} exporting={exporting} />
