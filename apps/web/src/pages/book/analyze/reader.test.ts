@@ -286,6 +286,56 @@ describe("createBookReader", () => {
         expect(placed("9i9h")?.depth).toBe(12);
     });
 
+    it("別に読んでいる手へ進んだら、その局面を 5 手で読み直す", async () => {
+        const { engine, reader, valueAt } = setUp();
+        reader.read(target(0, ["2g2f"]));
+        await settle();
+        engine.send(whole(12, 40, ["7g7f"]));
+        await settle();
+        expect(engine.started).toEqual([[], ["2g2f"]]);
+        reader.read(target(1));
+        await settle();
+        expect(engine.started).toEqual([[], ["2g2f"], ["2g2f"]]);
+        expect(engine.lines).toEqual(["1", "5"]);
+        engine.send(whole(10, 50, ["8c8d"], "gote"));
+        await settle();
+        expect(valueAt(1)).toEqual(["8c8d", -50]);
+    });
+
+    it("上位から外れた手が古い値のまま最善に見えたら、その手だけを先に読み直す", async () => {
+        const { engine, reader, state } = setUp();
+        const value = (usi: string) => {
+            const placed = state()?.readings.get(SFENS[0])?.placed;
+            const score = placed?.find((move) => move.usi === usi)?.score;
+            return score?.kind === "cp" && score.value;
+        };
+        reader.read(target(0, ["9i9h"]));
+        await settle();
+        for (const depth of [10, 11, 12]) engine.send(whole(depth, 90, ["7g7f"]));
+        await settle();
+        engine.send([info(11, 0, ["8c8d"])]);
+        await settle();
+        const before = engine.started.length;
+        engine.send(whole(13, 40, ["2g2f"]));
+        await settle();
+        expect(value("7g7f")).toBe(90);
+        expect(engine.started).toHaveLength(before);
+        engine.send(whole(14, 40, ["2g2f"]));
+        await settle();
+        expect(engine.started.slice(before)).toEqual([["7g7f"]]);
+        engine.send([info(13, -20, ["8c8d"])]);
+        await settle();
+        expect(value("7g7f")).toBe(20);
+        expect(engine.started.at(-1)).toEqual([]);
+
+        // また上位に入って外れたら、別に読んだときの値へは戻さない。
+        engine.send(whole(15, 70, ["7g7f"]));
+        await settle();
+        engine.send(whole(16, 40, ["2g2f"]));
+        await settle();
+        expect(value("7g7f")).toBe(70);
+    });
+
     it("離れたら、読んでいる途中でもエンジンを手放す", async () => {
         const { engine, reader } = setUp();
         reader.read(target(0));

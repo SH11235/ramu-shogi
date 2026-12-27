@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { MoveRow } from "../analyze/adding";
-import { bestOf, bookValueOf, type Reading } from "../analyze/reading";
+import { type Reading, rankMoves } from "../analyze/reading";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { SHOWN_MOVES } from "../layout";
 import { useBookViewer } from "../viewer/context";
@@ -58,13 +58,10 @@ export function holdOrder(
     if (fresh.length === 0 && !sorts && (stopped || !base.sorted)) return base;
 
     const found = [...base.found, ...fresh];
-    if (sorts) {
-        const sign = at.position.turn === "sente" ? 1 : -1;
-        const worth = (usi: string) => {
-            const move = placed.find((read) => read.usi === usi);
-            return move ? sign * bookValueOf(move.score) : Number.NEGATIVE_INFINITY;
-        };
-        found.sort((a, b) => worth(b) - worth(a));
+    if (sorts && reading) {
+        const ranked = rankMoves(reading);
+        const rank = (usi: string) => (ranked.includes(usi) ? ranked.indexOf(usi) : ranked.length);
+        found.sort((a, b) => rank(a) - rank(b));
     }
     return { ...base, found, sorted: stopped && (sorts || base.sorted) };
 }
@@ -170,7 +167,7 @@ export function useMoveTable(
         reads,
         reading,
         wants: at.sfen === current.sfen ? [...new Set(wants)] : [],
-        best: (reading && bestOf(reading)) ?? (first?.value != null ? first.usi : null),
+        best: (reading && rankMoves(reading)[0]) ?? (first?.value != null ? first.usi : null),
         revealed: full && opened.reveals ? listed.findIndex(isHidden) : null,
         open: (sfen, reveals) => setOpened({ sfen, reveals }),
         fold: () => setOpened(null),

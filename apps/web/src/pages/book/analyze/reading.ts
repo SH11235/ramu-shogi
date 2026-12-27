@@ -35,10 +35,6 @@ export function placeMoves(
     return [...kept, ...[...found.values()].filter(({ usi }) => isSettled(usi))];
 }
 
-/** 出している手の中で、いま 1 位の手。 */
-export const bestOf = ({ moves, placed }: Reading): string | null =>
-    moves.find(({ usi }) => placed.some((move) => move.usi === usi))?.usi ?? null;
-
 /** 詰みを評価値にしたときの、詰まされる手数 0 の値。 */
 const MATE_VALUE = 32000;
 
@@ -47,4 +43,20 @@ export function bookValueOf(score: StudyScore): number {
     if (score.kind === "cp") return Math.round(score.value);
     const value = MATE_VALUE - (score.plies ?? 0);
     return score.winner === "sente" ? value : -value;
+}
+
+/**
+ * 出している手を、出している値の良い順に並べる。同じ値なら `moves` の順。
+ * 上位の手とは別に読んだ手の方が良い値になることがあり、`moves` の 1 位だけを見ると、並んだ数字と合わない。
+ */
+export function rankMoves({ sfen, moves, placed }: Reading): string[] {
+    const sign = sfen.split(" ")[1] === "b" ? 1 : -1;
+    const order = (usi: string) => {
+        const index = moves.findIndex((move) => move.usi === usi);
+        return index < 0 ? moves.length : index;
+    };
+    return placed
+        .map(({ usi, score }) => ({ usi, worth: sign * bookValueOf(score), order: order(usi) }))
+        .sort((a, b) => b.worth - a.worth || a.order - b.order)
+        .map(({ usi }) => usi);
 }

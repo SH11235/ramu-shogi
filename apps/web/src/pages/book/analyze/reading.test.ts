@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestOf, bookValueOf, placeMoves, type ReadMove } from "./reading";
+import { bookValueOf, placeMoves, type ReadMove, rankMoves } from "./reading";
 
 /** `"2g2f:40 7g7f:30"` を良い順の手にする。 */
 const read = (moves: string, depth = 1): ReadMove[] =>
@@ -29,13 +29,25 @@ describe("placeMoves", () => {
     });
 });
 
-describe("bestOf", () => {
-    const at = (moves: string, placed: string) =>
-        bestOf({ sfen: "A", depth: 1, running: true, moves: read(moves), placed: read(placed) });
+describe("rankMoves", () => {
+    const ranked = (turn: "b" | "w", moves: string, placed: string) =>
+        rankMoves({
+            sfen: `A ${turn} -`,
+            depth: 1,
+            running: true,
+            moves: read(moves),
+            placed: read(placed),
+        }).join(" ");
 
-    it("まだ行が無い手を飛ばして、いま 1 位の手を選ぶ", () => {
-        expect(at("6i7h:55 7g7f:50 2g2f:40", "2g2f:40 7g7f:50")).toBe("7g7f");
-        expect(at("6i7h:55", "2g2f:40")).toBeNull();
+    it("上位から外れた手も入れて、出している値の良い順に並べる", () => {
+        expect(ranked("b", "6i7h:55 7g7f:50 2g2f:40", "2g2f:40 7g7f:50 9i9h:60")).toBe(
+            "9i9h 7g7f 2g2f",
+        );
+        expect(ranked("w", "8c8d:-9 3c3d:-5", "3c3d:-5 9a9b:4 8c8d:-9")).toBe("8c8d 3c3d 9a9b");
+    });
+
+    it("同じ値なら、エンジンの順にする", () => {
+        expect(ranked("b", "7g7f:44 2g2f:44", "2g2f:44 1g1f:44 7g7f:44")).toBe("7g7f 2g2f 1g1f");
     });
 });
 

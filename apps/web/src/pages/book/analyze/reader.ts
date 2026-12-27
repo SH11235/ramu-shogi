@@ -10,7 +10,7 @@ import type { BookLine } from "@shogi/book-client";
 import type { EngineClient, EngineInfoEvent } from "@shogi/engine-client";
 import { sfenAfter } from "../positions";
 import { withAnalysis } from "./engine";
-import { placeMoves, type Reading, type ReadMove } from "./reading";
+import { placeMoves, type Reading, type ReadMove, rankMoves } from "./reading";
 
 /** 読む手の数。結果を集める部品の上限でもある。 */
 export const MULTI_PV = 5;
@@ -56,8 +56,8 @@ type Found = Omit<Reading, "placed">;
 /** 上位に入らない 1 手を、その手を指した局面から読む。 */
 interface Lookup {
     usi: string;
-    /** 手を指した局面。 */
-    sfen: string;
+    /** エンジンに渡す局面の印。同じ局面へ手を進めたときに、1 手だけの読みを引き継がないよう、別の印にする。 */
+    nodeId: string;
     /** 指した局面で、ここまで読めば上位の手と深さがそろう。 */
     depth: number;
 }
@@ -141,7 +141,11 @@ export function createBookReader({ createClient, prepare, onState }: ReaderParts
             from.extras.has(usi) ||
             (found.depth >= SETTLED_FROM && (from.streaks.get(usi) ?? 0) >= SETTLED_DEPTHS);
         const inside = new Set(found.moves.map(({ usi }) => usi));
-        const extras = [...from.extras.values()].filter(({ usi }) => !inside.has(usi));
+        // 別に読んだ後に上位へ入り、また外れた手は、上位にいたときの値の方が深い。
+        const depths = new Map(before?.placed.map(({ usi, depth }) => [usi, depth]));
+        const extras = [...from.extras.values()].filter(
+            ({ usi, depth }) => !inside.has(usi) && depth >= (depths.get(usi) ?? 0),
+        );
         const latest = [...found.moves, ...extras];
         const placed = placeMoves(before?.placed ?? [], latest, isSettled);
         // 出す手がまだ無い間は、次を早く写す。
@@ -167,7 +171,7 @@ export function createBookReader({ createClient, prepare, onState }: ReaderParts
         const { line, ply, sfen } = target;
         const moves = line.moves.slice(0, ply - line.startPly);
         void controller.select({
-            nodeId: lookup?.sfen ?? sfen,
+            nodeId: lookup?.nodeId ?? sfen,
             sfen: `${line.start} ${line.startPly + 1}`,
             moves: lookup ? [...moves, lookup.usi] : moves,
         });
@@ -178,9 +182,8 @@ export function createBookReader({ createClient, prepare, onState }: ReaderParts
         const usi = from.waiting.shift();
         const depth = (from.whole?.depth ?? 0) - 1;
         from.lookup = usi
-            ? { usi, sfen: sfenAfter(parseStudySfen(from.target.sfen), usi), depth }
+            ? { usi, nodeId: `${sfenAfter(parseStudySfen(from.target.sfen), usi)} only`, depth }
             : null;
-        if (from.lookup === null) from.looksAt = depth + 1 + LOOK_EVERY;
         follow(from);
     }
 
@@ -190,6 +193,16 @@ export function createBookReader({ createClient, prepare, onState }: ReaderParts
         const placed = state.readings.get(target.sfen)?.placed ?? [];
         const wants = new Set([...target.wants, ...placed.map(({ usi }) => usi)]);
         return [...wants].filter((usi) => !inside.has(usi));
+    }
+
+    /** 上位から外れたまま、浅い読みの値で最善に見えている手。 */
+    function outdatedBest({ target, extras }: Watch, found: Found): string[] {
+        const reading = state.readings.get(target.sfen);
+        const best = reading && rankMoves(reading).at(0);
+        if (!best || found.moves.some(({ usi }) => usi === best)) return [];
+        const shown = reading.placed.find(({ usi }) => usi === best)?.depth ?? 0;
+        const depth = Math.max(shown, extras.get(best)?.depth ?? 0);
+        return depth < found.depth - 1 ? [best] : [];
     }
 
     function onWhole(from: Watch, found: Found) {
@@ -206,9 +219,11 @@ export function createBookReader({ createClient, prepare, onState }: ReaderParts
         }
         from.whole = found;
         showSoon(from);
-        if (found.depth < from.looksAt) return;
-        from.waiting = missingFrom(from);
-        if (from.waiting.length > 0) lookNext(from);
+        const isDue = found.depth >= from.looksAt;
+        from.waiting = isDue ? missingFrom(from) : outdatedBest(from, found);
+        if (from.waiting.length === 0) return;
+        if (isDue) from.looksAt = found.depth + LOOK_EVERY;
+        lookNext(from);
     }
 
     function onLookup(from: Watch, lookup: Lookup, found: ReadMove | undefined) {
@@ -231,7 +246,7 @@ export function createBookReader({ createClient, prepare, onState }: ReaderParts
 
     function onInfo(nodeId: string, id: string, info: EngineInfoEvent) {
         const from = watch;
-        if (!from || nodeId !== (from.lookup?.sfen ?? from.target.sfen)) return;
+        if (!from || nodeId !== (from.lookup?.nodeId ?? from.target.sfen)) return;
         const { collector } = runOf(from, id, nodeId);
         collector.push(info);
         const result = resultOf(collector);
@@ -288,7 +303,7 @@ export function createBookReader({ createClient, prepare, onState }: ReaderParts
         onInfo: ({ nodeId }, id, info) => onInfo(nodeId, id, info),
         onFinished({ nodeId }) {
             // 別の手や局面へ移るために止めたのなら、もう `nodeId` を読ませていない。
-            if (!watch || nodeId !== (watch.lookup?.sfen ?? watch.target.sfen)) return;
+            if (!watch || nodeId !== (watch.lookup?.nodeId ?? watch.target.sfen)) return;
             // 読み切って終わったとき。別に読む手なら、そろわなくても次へ進む。
             if (watch.lookup) lookNext(watch);
             else leave();
