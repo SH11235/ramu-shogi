@@ -19,9 +19,11 @@ import {
     isStartPly,
     lineEnd,
     openLine,
+    replacesBoard,
     restoreView,
     startView,
 } from "./view";
+import type { BookViewer } from "./viewer/context";
 
 const isHirate = ({ start, startPly }: BookLine) => {
     const hirate = hirateLine();
@@ -46,6 +48,25 @@ export function searchFor(
         ply,
         ...view,
     };
+}
+
+/**
+ * 共有するリンクに書くもの。URL だけではほかの端末で同じ局面を開けなければ null。手元の定跡・渡した棋譜・
+ * 足した手の先と、盤にほかの局面を出している間がそう。
+ */
+export function sharedSearch(
+    { view, line }: Pick<BookViewer, "view" | "line">,
+    book: string,
+): BookSearch | null {
+    if (book !== SAMPLE_ID || view.given || replacesBoard(view.panel)) return null;
+    const added = line.findIndex(({ move }, i) =>
+        line[i - 1]?.moves.some(({ usi, origin }) => usi === move && origin === "added"),
+    );
+    const { startPly, moves } = view.line;
+    if (added < 0) return searchFor({ ...view, panel: "moves" }, book);
+    if (startPly + added <= view.ply) return null;
+    const known = { ...view.line, moves: moves.slice(0, added - 1) };
+    return searchFor({ ...view, line: known, panel: "moves" }, book);
 }
 
 function readStart(start: string): BookLine | null {

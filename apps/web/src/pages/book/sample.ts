@@ -69,4 +69,4 @@ export const isJustOpened = ({ from, line, ply, opened: { opening } }: BookView)
     from === "book" &&
     isSampleOpening(opening) &&
     ply === lineEnd(line) &&
-    line.moves.length === sampleLine(opening).moves.length;
+    line.moves.join() === sampleLine(opening).moves.join();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { walkLine } from "./positions";
 import { isJustOpened, SAMPLE_OPENINGS, sampleLine, sampleView } from "./sample";
-import { goTo } from "./view";
+import { choose, goTo } from "./view";
 
 describe("見本の戦型", () => {
     it.each(SAMPLE_OPENINGS)("%s の手順は最後まで指せる", (opening) => {
@@ -19,6 +19,9 @@ describe("見本の戦型", () => {
         expect(isJustOpened(view)).toBe(true);
         expect(isJustOpened(goTo(view, view.ply - 1, moves).view)).toBe(false);
         expect(isJustOpened(goTo(view, view.ply + 1, [...moves, "3i4h"]).view)).toBe(false);
+        // 1 手戻して別の手を選ぶと、手の数は開いたときと同じになる。
+        const back = goTo(view, view.ply - 1, moves).view;
+        expect(isJustOpened(choose(back, "8b8d", moves).view)).toBe(false);
         expect(isJustOpened(sampleView(null))).toBe(false);
     });
 });

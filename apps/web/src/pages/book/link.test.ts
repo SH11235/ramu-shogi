@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createTestBook, HIRATE } from "./book-test-support";
-import { linkedView, searchFor, seenPlace, seenView } from "./link";
+import { linkedView, searchFor, seenPlace, seenView, sharedSearch } from "./link";
+import { walkLine } from "./positions";
 import { sampleLine } from "./sample";
 import type { BookSearch } from "./search";
 import {
+    BOOK_PANELS,
+    type BookPanel,
     type BookView,
     backToOpened,
     choose,
@@ -108,6 +111,50 @@ describe("URL に局面を書かないもの", () => {
         const search = { book: "sample", given: kifu.given };
         expect(searchFor(kifu, "sample")).toEqual(search);
         expect(searchFor(choose(kifu, "1g1f", [], 2).view, "sample")).toEqual(search);
+    });
+});
+
+describe("共有するリンク", () => {
+    /** 矢倉の手順の先の 3i4h だけが、足した手。 */
+    const at = (view: BookView) => {
+        const points = walkLine({ ...view.line, moves: shown });
+        const line = points.map((point, i) => ({
+            ...point,
+            known: true,
+            passed: i <= view.line.moves.length,
+            moves: shown.slice(i, i + 1).map((usi) => {
+                const origin = usi === "3i4h" ? ("added" as const) : ("book" as const);
+                return { usi, value: 0, loss: 0, depth: 0, origin };
+            }),
+        }));
+        return { view, line };
+    };
+    const passed = goTo(opened, yagura.length + 2, shown).view;
+
+    it("足した手の先は、受け取った側の見本に無いので作らない", () => {
+        for (const ply of [yagura.length + 1, yagura.length + 2]) {
+            expect(sharedSearch(at(goTo(passed, ply, shown).view), "sample")).toBeNull();
+        }
+    });
+
+    it("足した手の手前へ戻れば作り、手順は足した手の手前まで書く", async () => {
+        const { view } = goTo(passed, yagura.length, shown);
+        const search = sharedSearch(at(view), "sample");
+        expect(search).toEqual({ book: "sample", opening: "yagura", ply: yagura.length });
+        expect(search && (await open(search)).ply).toBe(yagura.length);
+    });
+
+    it("盤にほかの局面を出している間は作らず、ほかの欄なら、欄を書かずに作る", () => {
+        const { view } = goTo(opened, 7, shown);
+        const from = (panel: BookPanel) => sharedSearch(at({ ...view, panel }), "sample");
+        expect(BOOK_PANELS.filter((panel) => from(panel) === null)).toEqual(["image", "place"]);
+        expect(from("cut")).toEqual({ book: "sample", opening: "yagura", ply: 7 });
+    });
+
+    it("手元の定跡と渡された棋譜では作らない", () => {
+        expect(sharedSearch(at(opened), "0f3c")).toBeNull();
+        const { view } = openLine(opened, sampleLine("yagura"), "kifu", { ply: 3 });
+        expect(sharedSearch(at(view), "sample")).toBeNull();
     });
 });
 

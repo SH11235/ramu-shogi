@@ -6,7 +6,7 @@ import { cutName } from "../export/command";
 import { saveFailureOf, saveFailureText } from "../export/saveFailure";
 import { canChooseDestination, chooseDestination, type Destination } from "../export/saveFile";
 import { isOutdated } from "../outdated";
-import type { BookView } from "../view";
+import { type BookView, cutView } from "../view";
 import { useBookViewer, type ViewerPosition } from "../viewer/context";
 import { largeShare } from "./conditions";
 
@@ -268,7 +268,7 @@ export function useCut(now: CutTarget) {
             if (!source || signal.aborted) return;
             const show = () => {
                 actions.setPanel("moves");
-                void actions.openBook(source, { view: { ...view, panel: "moves" } });
+                void actions.openBook(source, { view: cutView(view) });
             };
             if (shown.current !== null) return show();
             actions.notify({

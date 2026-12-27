@@ -88,6 +88,17 @@ export function startView(line: BookLine, ply = line.startPly, about?: Opening):
 }
 
 /**
+ * `view` から切り出した定跡を開く画面。起点までは通った手しか残らないので、開いた手順から分かれていても、
+ * いまの手順を開いた手順にして、分かれた所や、似た局面を探した元へは戻さない。
+ */
+export const cutView = (view: BookView): BookView => ({
+    ...view,
+    opened: isAway(view) ? openedLine(view, { given: view.given }) : view.opened,
+    similar: null,
+    panel: "moves",
+});
+
+/**
  * 開いた手順から分かれているか。終わりの先へ延ばしただけなら、分かれていない。渡された局面は、
  * 開いた手順の上に載っていても分かれたままにする。合流させると、URL に手順が出る。
  */
@@ -151,9 +162,11 @@ function track(view: BookView, shown = view.opened.shown): BookView {
     };
 }
 
+/** 盤に、いまの手順と違う局面を出す欄か。 */
+export const replacesBoard = (panel: BookPanel) => panel === "image" || panel === "place";
+
 /** 盤を差し替えて使う欄は、別の手順へ移ったら閉じる。 */
-const panelAfterMove = (panel: BookPanel): BookPanel =>
-    panel === "image" || panel === "place" ? "moves" : panel;
+const panelAfterMove = (panel: BookPanel): BookPanel => (replacesBoard(panel) ? "moves" : panel);
 
 const moveTo = (view: BookView, route: BookRoute, given = view.given): ViewChange => ({
     view: track({ ...view, ...route, given, panel: panelAfterMove(view.panel) }),

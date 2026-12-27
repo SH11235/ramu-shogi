@@ -5,8 +5,8 @@ import { Spinner } from "@shogi/ui/primitives/spinner";
 import { useRouter } from "@tanstack/react-router";
 import { cutBlock } from "../cut/block";
 import type { BookExport } from "../export/useBookExport";
-import { searchFor } from "../link";
-import { SAMPLE_ID } from "../sample";
+import { sharedSearch } from "../link";
+import type { BookSearch } from "../search";
 import { BAND_BUTTON_CLASS } from "./band";
 import { useBookViewer } from "./context";
 import { type MenuItem, MenuList } from "./MenuList";
@@ -33,9 +33,9 @@ export function ViewerMenu({ exporting, onEvaluators, onAbout, onHelp }: ViewerM
         : percent === null
           ? t("bookPage.added.menuItem")
           : t("bookPage.export.progress", { n: percent });
-    /** URL への書き込みは手送りより遅れるので、いま見ている局面から作る。 */
-    async function share() {
-        const search = searchFor({ ...view, panel: "moves" }, book.id);
+    // URL への書き込みは手送りより遅れるので、いま見ている局面から作る。
+    const shared = sharedSearch(viewer, book.id);
+    async function share(search: BookSearch) {
         const { searchStr } = buildLocation({ to: "/book", search });
         const url = new URL(`/book${searchStr}`, window.location.origin);
         const message = await navigator.clipboard.writeText(url.href).then(
@@ -44,13 +44,16 @@ export function ViewerMenu({ exporting, onEvaluators, onAbout, onHelp }: ViewerM
         );
         actions.notify({ message });
     }
-    // 手元の定跡と渡した棋譜は、URL だけではほかの端末で開けない。
-    const isShareable = book.id === SAMPLE_ID && !view.given;
     const groups: MenuItem[][] = [
         [
             { label: t("bookPage.viewer.flip"), onSelect: actions.flip },
-            ...(isShareable
-                ? [{ label: t("games.detail.copyShareLinkButton"), onSelect: () => void share() }]
+            ...(shared
+                ? [
+                      {
+                          label: t("games.detail.copyShareLinkButton"),
+                          onSelect: () => void share(shared),
+                      },
+                  ]
                 : []),
         ],
         [

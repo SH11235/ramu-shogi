@@ -7,6 +7,7 @@ import {
     backToOrigin,
     branchPly,
     choose,
+    cutView,
     flip,
     goTo,
     isAtSimilar,
@@ -170,6 +171,28 @@ describe("分かれた所へ戻る", () => {
         const branched = choose(kifu, "other", kifuLine.moves, 1).view;
         expect(branched.given).toBe(kifu.given);
         expect(openLine(kifu, line(), "book", { opening: "yagura" }).view.given).toBeNull();
+    });
+});
+
+describe("切り出した定跡を開く", () => {
+    it("分かれた先から切り出したら、その手順を開いた手順にする", () => {
+        const { view } = choose(reading(), "x", shown, 1);
+        const cut = cutView({ ...view, panel: "cut" });
+        expect([cut.line, cut.ply, cut.panel]).toEqual([view.line, view.ply, "moves"]);
+        expect([isAway(cut), branchPly(cut)]).toEqual([false, null]);
+    });
+
+    it("渡された棋譜から分かれていれば棋譜へは戻さず、棋譜の上なら棋譜のまま開く", () => {
+        const kifu = openLine(reading(), line("p", "q"), "kifu", { ply: 1 }).view;
+        const away = cutView(choose(kifu, "x", ["p", "q"]).view);
+        expect([isAway(away), onKifu(away), away.given]).toEqual([false, false, kifu.given]);
+        expect(onKifu(cutView(kifu))).toBe(true);
+    });
+
+    it("似た局面から切り出したら、探した元の局面へは戻さない", () => {
+        const similar = openSimilar(reading(), [found("sente")], 0).view;
+        const cut = cutView(similar);
+        expect([cut.similar, isAway(cut), startsLoose(cut)]).toEqual([null, false, true]);
     });
 });
 
