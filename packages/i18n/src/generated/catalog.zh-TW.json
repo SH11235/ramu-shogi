@@ -147,6 +147,7 @@
     "bookPage.added.undoAll": "移除{n}手",
     "bookPage.analyze.add": "加入",
     "bookPage.analyze.added": "已加入 {move}",
+    "bookPage.analyze.addedFromLater": "已加入 {move}，評估值取自後續棋步：{value}",
     "bookPage.analyze.book": "開局庫",
     "bookPage.analyze.depth": "深度 {n}",
     "bookPage.analyze.failed": "分析已中斷",

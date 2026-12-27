@@ -149,6 +149,7 @@ export interface MessageArgs {
     "bookPage.added.undoAll": { "n": string | number };
     "bookPage.analyze.add": undefined;
     "bookPage.analyze.added": { "move": string | number };
+    "bookPage.analyze.addedFromLater": { "move": string | number; "value": string | number };
     "bookPage.analyze.book": undefined;
     "bookPage.analyze.depth": { "n": string | number };
     "bookPage.analyze.failed": undefined;

@@ -250,6 +250,7 @@
     "analyze.mate": "将死",
     "analyze.add": "添加",
     "analyze.added": "已添加 {move}",
+    "analyze.addedFromLater": "已添加 {move}，评估值取自后续着法：{value}",
     "analyze.replaced": "已将 {move} 改为 {value}",
     "analyze.movesEarlier": "{told}。{move} {from} → {to}",
     "analyze.readOnly": "另一个标签页正在添加，此处无法添加",

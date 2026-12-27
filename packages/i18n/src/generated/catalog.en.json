@@ -147,6 +147,7 @@
     "bookPage.added.undoAll": "Remove {n} moves",
     "bookPage.analyze.add": "Add",
     "bookPage.analyze.added": "{move} added",
+    "bookPage.analyze.addedFromLater": "{move} added at {value}, from a later move",
     "bookPage.analyze.book": "Book",
     "bookPage.analyze.depth": "Depth {n}",
     "bookPage.analyze.failed": "Analysis stopped",

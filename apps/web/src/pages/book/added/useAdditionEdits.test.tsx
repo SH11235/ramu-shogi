@@ -48,6 +48,7 @@ async function addTo(after: Record<string, string>) {
 
 it("足した手の値が手前の手へ伝わったら、すぐ前の手の値がいくつからいくつになったかを返す", async () => {
     await expect(addTo({ "": "2g2f:60 7g7f:40", "2g2f": "8c8d:60" })).resolves.toEqual({
+        value: 60,
         earlier: { move: "☖8四歩", from: 44, to: 60 },
     });
 });
@@ -55,6 +56,12 @@ it("足した手の値が手前の手へ伝わったら、すぐ前の手の値�
 it("手前の手の値が変わらなければ、変わったと言わない", async () => {
     // 手順の外の手だけが変わった。
     await expect(addTo({ "": "2g2f:44 7g7f:41", "2g2f": "8c8d:44" })).resolves.toEqual({
+        value: 60,
         earlier: null,
     });
+});
+
+it("足した先の局面が定跡にあれば、足した値でなく、先の手から決まった値を返す", async () => {
+    const after = { ...BEFORE, "2g2f 8c8d": "2f2e:0" };
+    await expect(addTo(after)).resolves.toEqual({ value: 0, earlier: null });
 });

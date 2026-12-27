@@ -147,6 +147,7 @@
     "bookPage.added.undoAll": "{n}手を取り消す",
     "bookPage.analyze.add": "足す",
     "bookPage.analyze.added": "{move} を足しました",
+    "bookPage.analyze.addedFromLater": "{move} を、先の手の値 {value} で足しました",
     "bookPage.analyze.book": "定跡",
     "bookPage.analyze.depth": "深さ {n}",
     "bookPage.analyze.failed": "検討が止まりました",

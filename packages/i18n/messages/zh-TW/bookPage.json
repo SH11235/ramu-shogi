@@ -250,6 +250,7 @@
     "analyze.mate": "將死",
     "analyze.add": "加入",
     "analyze.added": "已加入 {move}",
+    "analyze.addedFromLater": "已加入 {move}，評估值取自後續棋步：{value}",
     "analyze.replaced": "已將 {move} 改為 {value}",
     "analyze.movesEarlier": "{told}。{move} {from} → {to}",
     "analyze.readOnly": "另一個分頁正在加入，此處無法加入",

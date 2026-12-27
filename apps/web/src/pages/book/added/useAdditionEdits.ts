@@ -25,6 +25,13 @@ export interface EarlierChange {
     to: number | null;
 }
 
+interface Added {
+    /** 足した手に付いた値。先の局面が定跡にあれば、足した値でなく先の手の値になる。 */
+    value: number | null;
+    /** 評価値の替わった手前の手のうち、いちばん近いもの。 */
+    earlier: EarlierChange | null;
+}
+
 /** 足した手を変える操作。できなければ理由を知らせ、null を返す。 */
 export function useAdditionEdits() {
     const { book, view, line, current, actions } = useBookViewer();
@@ -82,23 +89,26 @@ export function useAdditionEdits() {
         busy,
         /** まだ元に戻していないもの。 */
         removals,
-        /** いまの局面で足す。評価値の替わった手前の手のうち、いちばん近いものを返す。足せなければ null。 */
-        async add(steps: AddedStep[]): Promise<{ earlier: EarlierChange | null } | null> {
+        /** いまの局面で足す。足せなければ null。 */
+        async add(steps: AddedStep[]): Promise<Added | null> {
             const path = lineTo({ view, line }, current.ply);
             const before = playedValues(line).slice(0, path.moves.length);
             const added = await run(() => book.additions.add(steps, path));
             if (!added) return null;
             await book.additions.settle();
-            const after = await book.line(path, { extend: 0 }).then(
-                ({ positions }) => playedValues(positions),
-                () => before,
+            const reached = await book.line(path, { extend: 0 }).then(
+                ({ positions }) => positions,
+                () => null,
             );
+            const after = reached ? playedValues(reached) : before;
             const changes = before.flatMap((from, i) =>
                 from !== null && from !== after[i]
                     ? { move: moveNameAt(line, i + 1, notation), from, to: after[i] }
                     : [],
             );
-            return { earlier: changes.at(-1) ?? null };
+            const last = steps.at(-1);
+            const row = reached?.at(-1)?.moves.find(({ usi }) => usi === last?.usi);
+            return { value: row?.value ?? last?.value ?? null, earlier: changes.at(-1) ?? null };
         },
         /** 取り消すと行き場の無くなる、先に続けて足した手も一緒に取り消す。 */
         async remove(id: string): Promise<Removal | null> {

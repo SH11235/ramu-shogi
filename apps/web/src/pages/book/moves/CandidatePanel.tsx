@@ -122,12 +122,14 @@ function CandidatePanel({ table, analysis, ready, height, told }: CandidateTable
         const move = withTurnMark(position.turn, name);
         const done = await edits.add(action.steps);
         if (!done) return;
-        const value = signed(action.steps.at(-1)?.value ?? 0);
+        const { value, earlier } = done;
+        const read = action.steps.at(-1)?.value ?? 0;
         const told =
             action.kind === "revise"
-                ? t("bookPage.analyze.replaced", { move, value })
-                : t("bookPage.analyze.added", { move });
-        const { earlier } = done;
+                ? t("bookPage.analyze.replaced", { move, value: signed(read) })
+                : value === null || value === read
+                  ? t("bookPage.analyze.added", { move })
+                  : t("bookPage.analyze.addedFromLater", { move, value: signed(value) });
         actions.notify({
             message: earlier
                 ? t("bookPage.analyze.movesEarlier", {

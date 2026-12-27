@@ -250,6 +250,7 @@
     "analyze.mate": "詰み",
     "analyze.add": "足す",
     "analyze.added": "{move} を足しました",
+    "analyze.addedFromLater": "{move} を、先の手の値 {value} で足しました",
     "analyze.replaced": "{move} を {value} に替えました",
     "analyze.movesEarlier": "{told}。{move} は {from} → {to}",
     "analyze.readOnly": "別のタブで足しているので、ここでは足せません",

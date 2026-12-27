@@ -250,6 +250,7 @@
     "analyze.mate": "Mate",
     "analyze.add": "Add",
     "analyze.added": "{move} added",
+    "analyze.addedFromLater": "{move} added at {value}, from a later move",
     "analyze.replaced": "{move} set to {value}",
     "analyze.movesEarlier": "{told}. {move}: {from} → {to}",
     "analyze.readOnly": "Another tab is editing this book",

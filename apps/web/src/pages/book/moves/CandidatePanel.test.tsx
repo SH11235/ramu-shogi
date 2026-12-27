@@ -254,14 +254,20 @@ describe("検討", () => {
     });
 
     it.each([
-        ["3四歩 足す", "☖3四歩 を足しました。☗2六歩 は +40 → +60"],
-        ["8四歩 値を替える", "☖8四歩 を +60 に替えました。☗2六歩 は +40 → +60"],
-    ])("手前の評価値も変わったら、「%s」の知らせの同じ文に書く", async (name, message) => {
+        ["手前の評価値も変わったら", "3四歩 足す", "8c8d:40", "☖3四歩 を足しました"],
+        ["値を替えて手前も変わったら", "8四歩 値を替える", "8c8d:60", "☖8四歩 を +60 に替えました"],
+        [
+            "先の手から値が決まったら",
+            "3四歩 足す",
+            "3c3d:0",
+            "☖3四歩 を、先の手の値 0 で足しました",
+        ],
+    ])("%s、「%s」の知らせに書く", async (_, name, added, told) => {
+        const message = `${told}。☗2六歩 は +40 → +60`;
         const view = startView({ start: HIRATE, startPly: 0, moves: ["2g2f"] }, 1);
         const { sfen } = walkLine(view.line)[1];
-        const [{ book: base }, { book: after }] = [40, 60].map((value) =>
-            createTestBook({ "": `2g2f:${value}`, "2g2f": "8c8d:40" }),
-        );
+        const { book: base } = createTestBook({ "": "2g2f:40", "2g2f": "8c8d:40" });
+        const { book: after } = createTestBook({ "": "2g2f:60", "2g2f": added });
         const add = vi.fn(async (steps: AddedStep[]) => testGroup({ id: "1", steps }));
         const book: typeof base = {
             ...base,
