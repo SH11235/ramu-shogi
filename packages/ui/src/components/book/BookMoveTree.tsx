@@ -1,0 +1,736 @@
+import { cn } from "@shogi/design-system";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+    boxLeft as boxLeftIn,
+    boxTop as boxTopIn,
+    drawnArea,
+    edgePath,
+    GRAPH_BOX_CLASS,
+    GRAPH_LINE_CLASS,
+    GRAPH_LINE_WIDTH,
+    GRAPH_PATH_CLASS,
+    GRAPH_PATH_WIDTH,
+    GRAPH_TOGGLE_CLASS,
+    type GraphArea,
+    type GraphGeometry,
+    isSameArea,
+    layoutGraph,
+    type Placed,
+    turnMarkClass,
+    useGraphPan,
+    wheelPixels,
+    wheelZoom,
+    ZOOM_STEP,
+} from "../book-tree-viewer/graphParts";
+import { Button } from "../button";
+import { ChevronIcon } from "../chevron-icon";
+import { BRANCH } from "./BookLineRow";
+import { BookNoValue, BookScore, FitText } from "./BookText";
+
+/** 長さの単位は rem の 1/16。文字を大きくしたブラウザでは、箱も同じ割合で大きくなる。 */
+const GEOMETRY: GraphGeometry = {
+    colWidth: 170,
+    boxWidth: 140,
+    rowHeight: 40,
+    boxHeight: 32,
+    headerHeight: 28,
+    pad: 8,
+};
+const { colWidth: COL_WIDTH, boxWidth: BOX_WIDTH, rowHeight: ROW_HEIGHT } = GEOMETRY;
+const { boxHeight: BOX_HEIGHT, headerHeight: HEADER_HEIGHT, pad: PAD } = GEOMETRY;
+const BAND_INSET = 3;
+/** 開閉の丸の中心の、箱の右端からの距離と、押せる所の大きさ。 */
+const TOGGLE_OFFSET = 11;
+const TOGGLE_SIZE = 40;
+/** 手の名前が読める拡大率だけを使う。 */
+const MIN_ZOOM = 1 / ZOOM_STEP ** 2;
+const MAX_ZOOM = ZOOM_STEP ** 2;
+/** 拡大・縮小のボタンが、右下の角から占める大きさ。 */
+const ZOOM_BUTTONS = { width: 92, height: 48 };
+/** これより遠くへ送るときは、滑らかに送らずに跳ぶ（枠の大きさに対する割合）。 */
+const SMOOTH_LIMIT = 1.5;
+/** 押した手は左へ動く。続けて押した 2 回目で、動いてきた別の手を選ばないように、この間は受けない。 */
+const DOUBLE_PRESS_MS = 350;
+
+const boxLeft = (col: number) => boxLeftIn(GEOMETRY, col);
+const boxTop = (row: number) => boxTopIn(GEOMETRY, row);
+const rem = (length: number) => `${length / 16}rem`;
+const unitPx = () => Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+
+export interface BookTreeNode {
+    /** 木を作り直しても、同じ手順の手なら替わらない。 */
+    key: string;
+    children: readonly number[];
+    /** いまの手順の上にある。 */
+    onPath: boolean;
+    /** `more` は「ほか n」、`note` は枝の終わりに書く言葉。どちらも手ではない。 */
+    kind: "move" | "more" | "note";
+    /** 分かれた手を出しているか。分かれないなら null。 */
+    fan: boolean | null;
+}
+
+export interface BookTreeBox {
+    text: string;
+    /** 読み上げと試験で使う、何手目の何の手か。 */
+    label: string;
+    /** 読み上げで `label` に続ける言葉。 */
+    detail?: string;
+    mark?: "☗" | "☖";
+    /** 省くと、値を出さない。 */
+    value?: number | null;
+    /** 1 位との差。いまの局面の候補手にだけ付ける。 */
+    loss?: number | null;
+    /** 手の名前の後に添える言葉。 */
+    tag?: string;
+    /** 足した手か、足した手で値が替わった手。 */
+    added?: boolean;
+    faded?: boolean;
+}
+
+export interface BookMoveTreeProps {
+    /** 先頭が根。 */
+    nodes: readonly BookTreeNode[];
+    /** 描く分だけ呼ぶ。 */
+    describe: (id: number) => BookTreeBox;
+    /** いまの局面へ進んだ手。 */
+    current: number;
+    /** 根の局面の手数。 */
+    startPly: number;
+    zoom: number;
+    /** 省くと、拡大・縮小のボタンを出さない。 */
+    onZoom?: (zoom: number) => void;
+    onSelect: (id: number) => void;
+    onToggle: (id: number) => void;
+    onMore: (id: number) => void;
+    onHover?: (id: number | null) => void;
+    /** すぐ先の手を描く所まで見えている手。 */
+    onReach?: (keys: string[]) => void;
+    /** 端まで送ったとき、外のページを送らない。 */
+    contain: boolean;
+    labels: {
+        tree: string;
+        start: string;
+        ply: (n: number) => string;
+        value: string;
+        loss: string;
+        noValue: string;
+        open: (move: string) => string;
+        close: (move: string) => string;
+        zoomIn: string;
+        zoomOut: string;
+        toCurrent: string;
+    };
+}
+
+interface Reach {
+    firstCol: number;
+    lastCol: number;
+    firstRow: number;
+    lastRow: number;
+}
+
+/** 候補手の値と差の列。見出しの言葉を、数の真上にそろえる。 */
+const VALUE_COLUMN = "flex w-9 shrink-0 justify-end";
+const LOSS_COLUMN = "flex w-6 shrink-0 justify-end";
+
+/** 手数を列、分かれた手を行にした、定跡の木。研究ノートの変化の木と同じ見た目にする。 */
+export function BookMoveTree({
+    nodes,
+    describe,
+    current,
+    startPly,
+    zoom,
+    onZoom,
+    onSelect,
+    onToggle,
+    onMore,
+    onHover,
+    onReach,
+    contain,
+    labels,
+}: BookMoveTreeProps) {
+    const frame = useRef<HTMLElement>(null);
+    const layout = layoutGraph((id) => nodes[id].children);
+    const placed = layout.byId.get(current) ?? layout.items[0];
+    const candidates = new Set(nodes[current].children);
+    const parent = layout.items.find(({ id }) => nodes[id].children.includes(current));
+    /** いまの手の候補の、いちばん下の行。 */
+    const lastRow = nodes[current].children.reduce(
+        (last, id) => Math.max(last, layout.byId.get(id)?.row ?? 0),
+        placed.row,
+    );
+
+    const [size, setSize] = useState({ width: 0, height: 0 });
+    /** 手が減っても、送った位置がずれないように残す高さ。 */
+    const [floor, setFloor] = useState(0);
+    const [area, setArea] = useState<GraphArea | null>(null);
+    const [reach, setReach] = useState<Reach | null>(null);
+    const [away, setAway] = useState(false);
+
+    /** 前の手の列を左端に置く。次の手の列まで入らない狭い枠では、いまの手を左端に置く。 */
+    const leading = size.width >= COL_WIDTH * 2 + BOX_WIDTH + PAD ? 1 : 0;
+    const homeLeft = Math.max(0, boxLeft(placed.col - leading) - PAD);
+    const width = Math.max(
+        PAD * 2 + layout.cols * COL_WIDTH,
+        boxLeft(layout.cols - 1 - leading) - PAD + size.width,
+    );
+    /** 候補の列が右下のボタンの下に来る狭い枠で、いちばん下の手をその上まで送るための高さ。 */
+    const controls =
+        onZoom && (boxLeft(leading + 1) + BOX_WIDTH) * zoom > size.width * zoom - ZOOM_BUTTONS.width
+            ? ZOOM_BUTTONS.height / zoom
+            : 0;
+    const height = Math.max(HEADER_HEIGHT + PAD * 2 + layout.rows * ROW_HEIGHT + controls, floor);
+
+    /** 自動で送った先。そこへ向かっている途中でもよい。利用者が自分で送ると null。 */
+    const aimed = useRef<{ left: number; top: number } | null>(null);
+    const release = () => {
+        aimed.current = null;
+    };
+    function scrollTo(left: number, top: number, glides: boolean) {
+        const element = frame.current;
+        if (!element) return;
+        const smooth =
+            glides &&
+            Math.abs(left - element.scrollLeft) < element.clientWidth * SMOOTH_LIMIT &&
+            Math.abs(top - element.scrollTop) < element.clientHeight * SMOOTH_LIMIT &&
+            !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        element.scrollTo({ left, top, behavior: smooth ? "smooth" : "auto" });
+        aimed.current = { left, top };
+    }
+
+    const measure = useEffectEvent(() => {
+        const element = frame.current;
+        if (!element) return;
+        const scale = zoom * unitPx();
+        const next = drawnArea(element, scale);
+        setArea((old) => (old && isSameArea(old, next) ? old : next));
+        const left = element.scrollLeft / scale;
+        const top = element.scrollTop / scale;
+        const right = left + element.clientWidth / scale;
+        const bottom = top + element.clientHeight / scale;
+        const reached: Reach = {
+            firstCol: Math.floor((left - PAD) / COL_WIDTH) - 1,
+            lastCol: Math.ceil((right - PAD) / COL_WIDTH) - 2,
+            firstRow: Math.floor((top - PAD) / ROW_HEIGHT),
+            lastRow: Math.ceil((bottom - HEADER_HEIGHT - PAD) / ROW_HEIGHT) - 1,
+        };
+        setReach((old) =>
+            old &&
+            old.firstCol === reached.firstCol &&
+            old.lastCol === reached.lastCol &&
+            old.firstRow === reached.firstRow &&
+            old.lastRow === reached.lastRow
+                ? old
+                : reached,
+        );
+        const x = boxLeft(placed.col);
+        const y = boxTop(placed.row);
+        setAway(
+            element.clientWidth > 0 &&
+                (x + BOX_WIDTH / 2 < left ||
+                    x + BOX_WIDTH / 2 > right ||
+                    y + BOX_HEIGHT / 2 < top + HEADER_HEIGHT ||
+                    y + BOX_HEIGHT / 2 > bottom),
+        );
+    });
+
+    /** いまの手と、その候補が見える所へ送る。 */
+    const follow = useEffectEvent((glides: boolean) => {
+        const element = frame.current;
+        if (!element?.clientWidth) return;
+        const scale = zoom * unitPx();
+        const visible = element.clientHeight / scale;
+        const above = HEADER_HEIGHT + PAD / 2;
+        const topOf = (row: number) => boxTop(row) - above;
+        const bottom = boxTop(lastRow) + ROW_HEIGHT + controls;
+        let y = (aimed.current?.top ?? element.scrollTop) / scale;
+        // 前の手から候補の終わりまでを入れる。入りきらなければ、前の手より候補を優先する。
+        y = Math.max(y, bottom - visible);
+        y = Math.min(y, topOf(parent?.row ?? placed.row));
+        y = Math.max(y, bottom - visible);
+        y = Math.max(0, Math.min(y, topOf(placed.row)));
+        scrollTo(homeLeft * scale, y * scale, glides);
+        setFloor(y + visible);
+        // キーで選んでいるときは、フォーカスもいまの手へ移す。
+        const focused = document.activeElement;
+        if (focused instanceof HTMLElement && focused.dataset.treeMove !== undefined) {
+            element
+                .querySelector<HTMLElement>("[data-tree-move][aria-current]")
+                ?.focus({ preventScroll: true });
+        }
+        measure();
+    });
+
+    const resize = useEffectEvent(() => {
+        const element = frame.current;
+        if (!element) return;
+        const scale = zoom * unitPx();
+        const next = { width: element.clientWidth / scale, height: element.clientHeight / scale };
+        setSize((old) => (old.width === next.width && old.height === next.height ? old : next));
+    });
+    useLayoutEffect(() => {
+        const element = frame.current;
+        if (!element) return;
+        resize();
+        const observer = new ResizeObserver(() => resize());
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, []);
+
+    /** 前に描いた木の、手ごとの行と、いまの手。 */
+    const before = useRef<{ rows: ReadonlyMap<string, number>; target: string } | null>(null);
+    /** 開け閉めした手。 */
+    const folded = useRef<{ key: string; opens: boolean } | null>(null);
+    // 手順の次の手だけがあって、候補が後から届いたら、送り直す。
+    const target = `${nodes[current].key}:${candidates.size > 1}`;
+    const settle = useEffectEvent(({ items }: typeof layout) => {
+        const element = frame.current;
+        const old = before.current;
+        const fold = folded.current;
+        before.current = {
+            rows: new Map(items.map(({ id, row }) => [nodes[id].key, row])),
+            target,
+        };
+        folded.current = null;
+        if (!element?.clientWidth || !old) return;
+        // 手が増えて行がずれても、開け閉めした手か、いまの手を、画面の同じ所に残す。
+        const key = fold?.key ?? nodes[current].key;
+        const item = items.find(({ id }) => nodes[id].key === key);
+        const from = old.rows.get(key);
+        const shift = item && from !== undefined ? item.row - from : 0;
+        if (shift !== 0) {
+            const length = shift * ROW_HEIGHT * zoom * unitPx();
+            element.scrollTop += length;
+            if (aimed.current) aimed.current.top += length;
+        }
+        if (fold) {
+            if (fold.opens && item) reveal(item);
+        } else if (old.target !== target) follow(true);
+        else if (shift !== 0 && aimed.current) follow(false);
+    });
+    useLayoutEffect(() => settle(layout), [layout]);
+
+    /** 開いた手が右や下に隠れていたら、見える所まで送る。開いた所は隠さない。 */
+    function reveal({ id, col, row }: Placed) {
+        const element = frame.current;
+        const end = layout.byId.get(nodes[id].children.at(-1) ?? -1);
+        if (!element || !end) return;
+        const scale = zoom * unitPx();
+        const right = (boxLeft(end.col) + BOX_WIDTH + PAD) * scale - element.clientWidth;
+        const bottom = (boxTop(end.row) + ROW_HEIGHT) * scale - element.clientHeight;
+        const left = Math.min(right, (boxLeft(col) - PAD) * scale);
+        const top = Math.min(bottom, (boxTop(row) - HEADER_HEIGHT - PAD) * scale);
+        if (left <= element.scrollLeft && top <= element.scrollTop) return;
+        scrollTo(Math.max(left, element.scrollLeft), Math.max(top, element.scrollTop), true);
+        // 続きが届いても、いまの手へ送り戻さない。
+        release();
+    }
+
+    useLayoutEffect(() => {
+        if (size.width > 0 && size.height > 0) follow(false);
+    }, [size]);
+
+    // 拡大率を変えても、`at`（枠の中の位置。省くと枠の中央）の下にある木の位置を動かさない。
+    const pendingScroll = useRef<{ left: number; top: number } | null>(null);
+    function zoomTo(next: number, at?: { x: number; y: number }) {
+        const element = frame.current;
+        const goal = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
+        if (!element || !onZoom || goal === zoom) return;
+        const x = at?.x ?? element.clientWidth / 2;
+        const y = at?.y ?? element.clientHeight / 2;
+        pendingScroll.current = {
+            left: ((element.scrollLeft + x) / zoom) * goal - x,
+            top: ((element.scrollTop + y) / zoom) * goal - y,
+        };
+        release();
+        onZoom(goal);
+    }
+    useLayoutEffect(() => {
+        const scroll = pendingScroll.current;
+        pendingScroll.current = null;
+        if (scroll && zoom) frame.current?.scrollTo(scroll);
+        measure();
+    }, [zoom]);
+
+    const onWheel = useEffectEvent((event: WheelEvent) => {
+        const element = frame.current;
+        if (!element) return;
+        release();
+        if (event.ctrlKey || event.metaKey) {
+            event.preventDefault();
+            const box = element.getBoundingClientRect();
+            zoomTo(zoom * wheelZoom(event, element.clientHeight), {
+                x: event.clientX - box.left,
+                y: event.clientY - box.top,
+            });
+            return;
+        }
+        // 縦に送れない木では、縦のホイールを横に送る（Shift を押さなくても深い手へ進めるように）。
+        if (event.shiftKey || event.deltaX !== 0) return;
+        if (element.scrollHeight > element.clientHeight + 1) return;
+        event.preventDefault();
+        element.scrollLeft += wheelPixels(event, event.deltaY, element.clientWidth);
+    });
+    useEffect(() => {
+        const element = frame.current;
+        if (!element) return;
+        const listener = (event: WheelEvent) => onWheel(event);
+        element.addEventListener("wheel", listener, { passive: false });
+        return () => element.removeEventListener("wheel", listener);
+    }, []);
+
+    const { panning, handlers } = useGraphPan(release);
+
+    const reached = reach
+        ? layout.items
+              .filter(
+                  ({ col, row }) =>
+                      col >= reach.firstCol &&
+                      col <= reach.lastCol &&
+                      row >= reach.firstRow &&
+                      row <= reach.lastRow,
+              )
+              .map(({ id }) => nodes[id].key)
+              .join("\n")
+        : "";
+    const report = useEffectEvent((keys: string) => onReach?.(keys ? keys.split("\n") : []));
+    useEffect(() => report(reached), [reached]);
+
+    const pressedAt = useRef(Number.NEGATIVE_INFINITY);
+    function select(id: number) {
+        const now = performance.now();
+        if (now - pressedAt.current < DOUBLE_PRESS_MS) return;
+        pressedAt.current = now;
+        onSelect(id);
+    }
+
+    // 枠の大きさを測るまで（測れない環境も）は全部描く。
+    const drawn: GraphArea =
+        area && size.width > 0 ? clip(area, width, height) : { left: 0, top: 0, width, height };
+    const near = (x1: number, y1: number, x2: number, y2: number) =>
+        x2 >= drawn.left &&
+        x1 <= drawn.left + drawn.width &&
+        y2 >= drawn.top &&
+        y1 <= drawn.top + drawn.height;
+    const lines: string[] = [];
+    const pathLines: string[] = [];
+    const bands: { x: number; y: number; width: number; height: number }[] = [];
+    for (const from of layout.items) {
+        const children = nodes[from.id].children.flatMap((id) => layout.byId.get(id) ?? []);
+        for (const to of children) {
+            if (
+                !near(
+                    boxLeft(from.col) + BOX_WIDTH,
+                    boxTop(from.row),
+                    boxLeft(to.col),
+                    boxTop(to.row) + BOX_HEIGHT,
+                )
+            )
+                continue;
+            const isPath = nodes[from.id].onPath && nodes[to.id].onPath;
+            (isPath ? pathLines : lines).push(edgePath(GEOMETRY, from, to, drawn));
+        }
+        const first = children.at(0);
+        const last = children.at(-1);
+        if (!first || !last || first === last) continue;
+        const band = {
+            x: boxLeft(first.col) - BAND_INSET,
+            y: boxTop(first.row) - BAND_INSET,
+            width: BOX_WIDTH + BAND_INSET * 2,
+            height: boxTop(last.row) - boxTop(first.row) + BOX_HEIGHT + BAND_INSET * 2,
+        };
+        if (near(band.x, band.y, band.x + band.width, band.y + band.height)) bands.push(band);
+    }
+    const shown = layout.items.filter(({ id, col, row }) => {
+        const x = boxLeft(col);
+        const y = boxTop(row);
+        return id === current || near(x, y, x + COL_WIDTH, y + BOX_HEIGHT);
+    });
+
+    return (
+        <div className="relative h-full min-h-0 min-w-0 overflow-hidden border-y border-border md:rounded-md md:border-x">
+            <section
+                ref={frame}
+                aria-label={labels.tree}
+                tabIndex={-1}
+                onScroll={() => measure()}
+                {...handlers}
+                // 手を押したのでなければ、つかんだか、スクロールバーで送り始めた。
+                onPointerDownCapture={({ target }) => {
+                    if (!(target as Element).closest("button")) release();
+                }}
+                onTouchMove={release}
+                className={cn(
+                    "size-full overflow-auto outline-none [overflow-anchor:none]",
+                    contain && "overscroll-contain",
+                    panning ? "cursor-grabbing select-none" : "cursor-grab",
+                )}
+            >
+                <div
+                    className="relative"
+                    style={{ width: rem(width * zoom), height: rem(height * zoom) }}
+                >
+                    <div
+                        className="absolute top-0 left-0"
+                        style={{ width: rem(width), height: rem(height), zoom }}
+                    >
+                        <div
+                            aria-hidden="true"
+                            className="sticky top-0 z-10 border-b border-border bg-wafuu-washi text-xs text-wafuu-sumi-light"
+                            style={{ height: rem(HEADER_HEIGHT) }}
+                        >
+                            {Array.from({ length: layout.cols }, (_, col) => col)
+                                .filter((col) =>
+                                    near(
+                                        boxLeft(col),
+                                        drawn.top,
+                                        boxLeft(col) + BOX_WIDTH,
+                                        drawn.top,
+                                    ),
+                                )
+                                .map((col) => (
+                                    <span
+                                        key={col}
+                                        className={cn(
+                                            "absolute inset-y-0 flex items-center gap-1 px-[calc(0.375rem+1px)]",
+                                            col === placed.col && "font-semibold text-wafuu-sumi",
+                                        )}
+                                        style={{ left: rem(boxLeft(col)), width: rem(BOX_WIDTH) }}
+                                    >
+                                        <span className="flex-1 whitespace-nowrap">
+                                            {col === 0 ? labels.start : labels.ply(col + startPly)}
+                                        </span>
+                                        {col === placed.col + 1 && candidates.size > 0 && (
+                                            <>
+                                                <span className={VALUE_COLUMN}>{labels.value}</span>
+                                                <span className={LOSS_COLUMN}>{labels.loss}</span>
+                                            </>
+                                        )}
+                                    </span>
+                                ))}
+                        </div>
+                        <svg
+                            aria-hidden="true"
+                            className="pointer-events-none absolute"
+                            style={{
+                                left: rem(drawn.left),
+                                top: rem(drawn.top),
+                                width: rem(drawn.width),
+                                height: rem(drawn.height),
+                            }}
+                            viewBox={`${drawn.left} ${drawn.top} ${drawn.width} ${drawn.height}`}
+                        >
+                            {bands.map((band) => (
+                                <rect
+                                    key={`${band.x}:${band.y}`}
+                                    {...band}
+                                    rx={6}
+                                    className="fill-wafuu-kincha/10 stroke-wafuu-kincha/30"
+                                    strokeWidth={1}
+                                />
+                            ))}
+                            <path
+                                d={lines.join("")}
+                                className={GRAPH_LINE_CLASS}
+                                strokeWidth={GRAPH_LINE_WIDTH}
+                            />
+                            <path
+                                d={pathLines.join("")}
+                                className={GRAPH_PATH_CLASS}
+                                strokeWidth={GRAPH_PATH_WIDTH}
+                            />
+                        </svg>
+                        {shown.map(({ id, col, row }) => (
+                            <TreeBox
+                                key={nodes[id].key}
+                                node={nodes[id]}
+                                box={describe(id)}
+                                left={boxLeft(col)}
+                                top={boxTop(row)}
+                                current={id === current}
+                                labels={labels}
+                                onPress={() =>
+                                    nodes[id].kind === "more" ? onMore(id) : select(id)
+                                }
+                                onToggle={() => {
+                                    folded.current = {
+                                        key: nodes[id].key,
+                                        opens: nodes[id].fan === false,
+                                    };
+                                    onToggle(id);
+                                }}
+                                onHover={
+                                    onHover && candidates.has(id) && nodes[id].kind === "move"
+                                        ? (over) => onHover(over ? id : null)
+                                        : undefined
+                                }
+                            />
+                        ))}
+                    </div>
+                </div>
+            </section>
+            {away && (
+                <Button
+                    variant="outline"
+                    className="absolute bottom-2 left-2 z-20 px-3 shadow-popover"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => follow(true)}
+                >
+                    {labels.toCurrent}
+                </Button>
+            )}
+            {onZoom && (
+                <div className="absolute right-2 bottom-2 z-20 flex rounded-md border border-border bg-background/90 shadow-popover">
+                    {(
+                        [
+                            ["−", labels.zoomOut, zoom <= MIN_ZOOM, 1 / ZOOM_STEP],
+                            ["＋", labels.zoomIn, zoom >= MAX_ZOOM, ZOOM_STEP],
+                        ] as const
+                    ).map(([sign, label, disabled, step]) => (
+                        <Button
+                            key={sign}
+                            variant="ghost"
+                            size="icon"
+                            className="size-10 text-base"
+                            aria-label={label}
+                            disabled={disabled}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => zoomTo(zoom * step)}
+                        >
+                            {sign}
+                        </Button>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
+/** 範囲を木の中に収める（線の層が木より大きいと、その分だけ送れる幅が増えてしまう）。 */
+function clip({ left, top, width, height }: GraphArea, maxWidth: number, maxHeight: number) {
+    const x = Math.min(left, maxWidth);
+    const y = Math.min(top, maxHeight);
+    return {
+        left: x,
+        top: y,
+        width: Math.max(0, Math.min(left + width, maxWidth) - x),
+        height: Math.max(0, Math.min(top + height, maxHeight) - y),
+    };
+}
+
+interface TreeBoxProps {
+    node: BookTreeNode;
+    box: BookTreeBox;
+    left: number;
+    top: number;
+    current: boolean;
+    labels: BookMoveTreeProps["labels"];
+    onPress: () => void;
+    onToggle: () => void;
+    onHover?: (over: boolean) => void;
+}
+
+function TreeBox({
+    node: { kind, onPath, fan },
+    box: { text, label, detail, mark, value, loss, tag, added, faded },
+    left,
+    top,
+    current,
+    labels,
+    onPress,
+    onToggle,
+    onHover,
+}: TreeBoxProps) {
+    const style = {
+        left: rem(left),
+        top: rem(top),
+        width: rem(BOX_WIDTH),
+        height: rem(BOX_HEIGHT),
+    };
+    if (kind === "note") {
+        return (
+            <span
+                className="absolute flex items-center px-1.5 text-xs whitespace-nowrap text-wafuu-sumi"
+                style={style}
+            >
+                {text}
+            </span>
+        );
+    }
+    return (
+        <>
+            <button
+                type="button"
+                data-tree-move={kind === "move" ? "" : undefined}
+                aria-label={detail ? `${label} ${detail}` : label}
+                aria-current={current ? "step" : undefined}
+                data-usage-action={kind === "move" && !onPath ? BRANCH.usageAction : undefined}
+                // マウスで押した所にフォーカスが移ると、続けて押した Home・End・Space がそのボタンに効く。
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={onPress}
+                onPointerEnter={(event) => event.pointerType === "mouse" && onHover?.(true)}
+                onPointerLeave={(event) => event.pointerType === "mouse" && onHover?.(false)}
+                className={cn(
+                    GRAPH_BOX_CLASS,
+                    // 箱は細く見せ、押せる所は行の高さいっぱいにする。
+                    "cursor-pointer whitespace-nowrap after:absolute after:-inset-y-1 after:inset-x-0 after:content-['']",
+                    kind === "more"
+                        ? "border-border bg-background"
+                        : "border-border bg-wafuu-washi-warm",
+                    onPath && "font-semibold",
+                    current && "border-wafuu-sumi bg-wafuu-kin",
+                    faded && !onPath && "text-wafuu-sumi-light",
+                )}
+                style={style}
+            >
+                {mark && (
+                    <span aria-hidden="true" className={turnMarkClass(mark)}>
+                        {mark}
+                    </span>
+                )}
+                <span className="min-w-0 flex-1 text-sm">
+                    <FitText align="start">{text}</FitText>
+                </span>
+                {kind === "more" && <ChevronIcon className="opacity-100" />}
+                {tag && <span className="shrink-0">{tag}</span>}
+                {value !== undefined && (
+                    <span className={VALUE_COLUMN}>
+                        {value === null ? (
+                            <BookNoValue label={labels.noValue} />
+                        ) : (
+                            <BookScore value={value} />
+                        )}
+                    </span>
+                )}
+                {loss !== undefined && (
+                    <span className={cn(LOSS_COLUMN, "font-mono")}>
+                        {loss === null ? "" : loss >= 1000 ? "999+" : loss}
+                    </span>
+                )}
+                {added && (
+                    <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-wafuu-sumi" />
+                )}
+            </button>
+            {fan !== null && (
+                <button
+                    type="button"
+                    aria-label={fan ? labels.close(label) : labels.open(label)}
+                    aria-expanded={fan}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={onToggle}
+                    className="absolute flex cursor-pointer items-center justify-center rounded-full focus-visible:focus-ring-inset"
+                    style={{
+                        left: rem(left + BOX_WIDTH + TOGGLE_OFFSET - TOGGLE_SIZE / 2),
+                        top: rem(top + (BOX_HEIGHT - TOGGLE_SIZE) / 2),
+                        width: rem(TOGGLE_SIZE),
+                        height: rem(TOGGLE_SIZE),
+                    }}
+                >
+                    <span aria-hidden="true" className={cn(GRAPH_TOGGLE_CLASS, "size-4")}>
+                        {fan ? "−" : "＋"}
+                    </span>
+                </button>
+            )}
+        </>
+    );
+}

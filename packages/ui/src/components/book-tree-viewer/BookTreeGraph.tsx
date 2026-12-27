@@ -5,7 +5,6 @@ import {
     type FocusEvent,
     type ReactElement,
     type ReactNode,
-    type PointerEvent as ReactPointerEvent,
     type Ref,
     useEffect,
     useEffectEvent,
@@ -20,8 +19,30 @@ import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { StaticBoardView } from "../static-board-view";
 import { BookTreeJump, type StudyJumpContent } from "./BookTreeJump";
 import { moveLabel, valueClass } from "./bookLabels";
+import {
+    boxLeft as boxLeftIn,
+    boxTop as boxTopIn,
+    drawnArea,
+    edgePath as edgePathIn,
+    GRAPH_BOX_CLASS,
+    GRAPH_LINE_CLASS,
+    GRAPH_LINE_WIDTH,
+    GRAPH_PATH_CLASS,
+    GRAPH_PATH_WIDTH,
+    GRAPH_TOGGLE_CLASS,
+    type GraphArea,
+    type GraphGeometry,
+    type GraphLayout,
+    isSameArea,
+    layoutGraph,
+    type Placed,
+    turnMarkClass,
+    useGraphPan,
+    wheelPixels,
+    wheelZoom,
+    ZOOM_STEP,
+} from "./graphParts";
 
-/** 木の 1 手の箱と、その並びの間隔（px）。手数が列、分かれた手が行になる。 */
 const COL_WIDTH = 172;
 const BOX_WIDTH = 132;
 const ROW_HEIGHT = 34;
@@ -35,6 +56,15 @@ const STUDY_DOCK_MIN_WIDTH = 288;
 const BOARD_WIDTH_IN_CELLS = 9.4;
 const DOCK_HORIZONTAL_CHROME = 40;
 const PAD = 10;
+/** 木の座標の単位は px。 */
+const GEOMETRY: GraphGeometry = {
+    colWidth: COL_WIDTH,
+    boxWidth: BOX_WIDTH,
+    rowHeight: ROW_HEIGHT,
+    boxHeight: BOX_HEIGHT,
+    headerHeight: HEADER_HEIGHT,
+    pad: PAD,
+};
 /**
  * キーや一覧で選んだ手を置いておく範囲（枠の幅・高さに対する割合）。外へ出たら範囲の端まで滑らかに送る
  * （端に寄ってから大きく跳ぶと、どこへ動いたか見失うので）。先へ進む向きの手を見せるため、左寄り・上下の中ほどに取る。
@@ -44,14 +74,10 @@ const FOLLOW_ZONE = { left: 0.15, right: 0.45, top: 0.25, bottom: 0.7 };
 const SMOOTH_LIMIT = 1.5;
 /** 滑らかに送っている途中とみなす時間。続けて押したキーは、送っている先から次の送り先を決める。 */
 const SMOOTH_MS = 400;
-/** 拡大率の幅と、ボタン 1 回で変える倍率。これより小さいと手の名前を省き、箱と線だけで形を見せる。 */
+/** 拡大率の幅。COMPACT_ZOOM より小さいと手の名前を省き、箱と線だけで形を見せる。 */
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 1.5;
-const ZOOM_STEP = 1.25;
 const COMPACT_ZOOM = 0.6;
-/** Ctrl＋ホイールの 1px あたりの拡大率の変わり方（指数で変える）。 */
-const WHEEL_ZOOM_RATE = 0.002;
-const WHEEL_LINE_PX = 16;
 /** 木の全体図の大きさの上限（px）。 */
 /** 手の上にマウスを置いてから局面を出すまで（通り過ぎただけで出ないように）と、その盤のマス。 */
 /** 盤の欄。手の上を通り過ぎるだけで盤が切り替わらないように少し待ち、手から離れたら少し待って選んでいる手に戻す。 */
@@ -98,8 +124,6 @@ function dockCellSize(width: number, height: number, narrow: boolean) {
     );
 }
 
-/** 見えている範囲の外にも、この幅（px、拡大率を掛ける前）までは手を描いておく（送ったときに描き遅れが見えないように）。 */
-const CULL_MARGIN = 400;
 /**
  * 初めからたたんでおく枝の大きさ（その手より先の手の数）。全部開くと、大きな枝の後ろの兄弟の手が何画面も
  * 下へ押し出されるので、後ろに兄弟のある大きな枝だけは閉じておく（最後の兄弟は誰も押し出さないので開く）。
@@ -107,7 +131,6 @@ const CULL_MARGIN = 400;
 const COLLAPSE_SUBTREE = 40;
 /** 道筋の行に出す、分かれ目の手の数（深い手では前を省く）。 */
 const TRAIL_LIMIT = 12;
-const AREA_STEP = 200;
 
 /** 手の箱と局面の欄に出す評価値（先手から見た値）。`value` は色を決め、`text` を出す。 */
 export interface BookTreeValue {
@@ -117,60 +140,11 @@ export interface BookTreeValue {
 }
 export type BookTreeValueOf = (node: BookTreeNode) => BookTreeValue | undefined;
 
-interface Placed {
-    id: number;
-    col: number;
-    row: number;
-}
-interface BookGraphLayout {
-    items: Placed[];
-    byId: Map<number, Placed>;
-    cols: number;
-    rows: number;
-}
-
-/**
- * 手数を列、分かれた手を行に置く。最初の手は親と同じ行、2 番目からは前の兄弟の下に置き、
- * 列ごとに空いている一番上の行へ詰める（別の枝が深い列を使っていても、浅い列の分岐は近くに並ぶ）。
- * 先のある手は、同じ列の前の手から下へ伸びる線と重ならない行に置く。深い 1 本道でも呼び出しが
- * 積まれないよう、再帰を使わない。
- */
-export function layoutBookGraph(
+/** 開いている手だけの、木の置き方。 */
+export const layoutBookGraph = (
     tree: BookTree,
     isOpen: (node: BookTreeNode) => boolean,
-): BookGraphLayout {
-    const colNext: number[] = [];
-    const lineEnd: number[] = [];
-    const items: Placed[] = [];
-    let cols = 0;
-    let rows = 0;
-    const place = (id: number, col: number, minRow: number) => {
-        const node = tree.nodes[id];
-        const open = node.children.length > 0 && isOpen(node);
-        const row = Math.max(minRow, colNext[col] ?? 0, open ? (lineEnd[col] ?? 0) : 0);
-        colNext[col] = row + 1;
-        items.push({ id, col, row });
-        cols = Math.max(cols, col + 1);
-        rows = Math.max(rows, row + 1);
-        return { id, col, row, open, next: 0, last: row };
-    };
-    const stack = [place(0, 0, 0)];
-    while (stack.length) {
-        const frame = stack[stack.length - 1];
-        const children = frame.open ? tree.nodes[frame.id].children : [];
-        if (frame.next >= children.length) {
-            if (frame.open) lineEnd[frame.col] = Math.max(lineEnd[frame.col] ?? 0, frame.last + 1);
-            stack.pop();
-            continue;
-        }
-        const minRow = frame.next === 0 ? frame.row : frame.last + 1;
-        const child = place(children[frame.next], frame.col + 1, minRow);
-        frame.next++;
-        frame.last = child.row;
-        stack.push(child);
-    }
-    return { items, byId: new Map(items.map((item) => [item.id, item])), cols, rows };
-}
+): GraphLayout => layoutGraph((id) => (isOpen(tree.nodes[id]) ? tree.nodes[id].children : []));
 
 /** 手ごとの、その先の手の数。子の番号は親より大きいので、後ろから足し上げれば済む。 */
 function descendantCounts(tree: BookTree): Int32Array {
@@ -192,41 +166,16 @@ function ancestorsOf(tree: BookTree, id: number | undefined): Set<number> {
     return path;
 }
 
-function boxLeft(col: number) {
-    return PAD + col * COL_WIDTH;
-}
-function boxTop(row: number) {
-    return HEADER_HEIGHT + PAD + row * ROW_HEIGHT;
-}
-/**
- * 親から子への線。描く範囲の外は切り落とす（遠い親から下りる縦線が数万 px になり、そのまま描くと
- * 送るたびの描き直しが重い）。
- */
-function edgePath(parent: Placed, child: Placed, area: GraphView) {
-    const x1 = boxLeft(parent.col) + BOX_WIDTH;
-    const x2 = boxLeft(child.col);
-    // 曲がり角は子の手の近くに置く（親の手の右に出す開閉の丸と重ならないように）。
-    const xm = x2 - 10;
-    const y1 = boxTop(parent.row) + BOX_HEIGHT / 2;
-    const y2 = boxTop(child.row) + BOX_HEIGHT / 2;
-    const top = area.top;
-    const bottom = area.top + area.height;
-    const inside = (y: number) => y >= top && y <= bottom;
-    if (y1 === y2) return inside(y1) ? `M${x1} ${y1}H${x2}` : "";
-    const from = Math.max(y1, top);
-    const to = Math.min(y2, bottom);
-    return [
-        inside(y1) ? `M${x1} ${y1}H${xm}` : "",
-        from < to ? `M${xm} ${from}V${to}` : "",
-        inside(y2) ? `M${xm} ${y2}H${x2}` : "",
-    ].join("");
-}
+const boxLeft = (col: number) => boxLeftIn(GEOMETRY, col);
+const boxTop = (row: number) => boxTopIn(GEOMETRY, row);
+const edgePath = (parent: Placed, child: Placed, area: GraphArea) =>
+    edgePathIn(GEOMETRY, parent, child, area);
 
 /**
  * 線の層。木全体の大きさの SVG は、大きな定跡で描き直すたびに重くなるので、描く範囲の大きさにして、
  * 木の座標のまま描けるように viewBox をずらす。
  */
-function AreaSvg({ area, children }: { area: GraphView; children: ReactNode }) {
+function AreaSvg({ area, children }: { area: GraphArea; children: ReactNode }) {
     return (
         <svg
             aria-hidden="true"
@@ -257,7 +206,7 @@ function GraphNodes({
 }: {
     tree: BookTree;
     valueFor: BookTreeValueOf;
-    layout: BookGraphLayout;
+    layout: GraphLayout;
     isOpen: (node: BookTreeNode) => boolean;
     /** 手ごとの、その先の手の数（たたんだ枝の大きさとして出す）。 */
     counts: Int32Array;
@@ -266,7 +215,7 @@ function GraphNodes({
     onToggle: (id: number, open: boolean, deep: boolean) => void;
     onHover?: (id: number | null) => void;
     /** 描く範囲（見えている範囲と、その周り）。この中の手と線だけを描く（大きな定跡を全部開いても重くならないように）。 */
-    area: GraphView;
+    area: GraphArea;
     nodeIds?: readonly string[];
     /** 範囲の外でも描く手（フォーカスを持ち続けられるように、選んでいる手）。 */
     keep: number;
@@ -323,8 +272,8 @@ function GraphNodes({
                 ))}
                 <path
                     d={edges.join("")}
-                    className="fill-none stroke-wafuu-kincha"
-                    strokeWidth={1.5}
+                    className={GRAPH_LINE_CLASS}
+                    strokeWidth={GRAPH_LINE_WIDTH}
                 />
             </AreaSvg>
             {shown.map(({ id, col, row }) => {
@@ -369,7 +318,7 @@ function GraphNodes({
                             }
                             onPointerLeave={onHover && (() => onHover(null))}
                             className={cn(
-                                "absolute flex items-center gap-1 rounded border px-1.5 text-left text-xs text-wafuu-sumi transition-colors hover:border-wafuu-sumi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                GRAPH_BOX_CLASS,
                                 "border-border bg-wafuu-washi-warm",
                                 // 選んでいる手は盤の最後の一手と同じ金色で塗る（枠の太さだけでは見分けにくいので）。
                                 id === keep &&
@@ -388,12 +337,7 @@ function GraphNodes({
                             {!compact && (
                                 <>
                                     {mark && (
-                                        <span
-                                            aria-hidden="true"
-                                            className={
-                                                mark === "☗" ? "text-wafuu-shu" : "text-wafuu-ai"
-                                            }
-                                        >
+                                        <span aria-hidden="true" className={turnMarkClass(mark)}>
                                             {mark}
                                         </span>
                                     )}
@@ -427,7 +371,7 @@ function GraphNodes({
                                 aria-expanded={open}
                                 title={t("book.graph.toggleBranchesHint")}
                                 onClick={(event) => onToggle(id, !open, event.shiftKey)}
-                                className="absolute flex items-center justify-center rounded-full border border-wafuu-kincha bg-background text-xs leading-none text-wafuu-sumi-light hover:border-wafuu-sumi hover:text-wafuu-sumi"
+                                className={cn("absolute", GRAPH_TOGGLE_CLASS)}
                                 style={{
                                     left: boxLeft(col) + BOX_WIDTH + 3,
                                     top: boxTop(row) + BOX_HEIGHT / 2 - 8,
@@ -446,14 +390,6 @@ function GraphNodes({
             })}
         </>
     );
-}
-
-/** 木の中で今見えている範囲（拡大率を掛ける前の木の座標）。 */
-interface GraphView {
-    left: number;
-    top: number;
-    width: number;
-    height: number;
 }
 
 interface PinnedBoard {
@@ -721,12 +657,6 @@ function PanelToggle({
 }
 
 const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
-/** ホイールの 1 目盛り（行・ページ単位で届く端末もある）を px にそろえる。 */
-function wheelPixels(event: WheelEvent, delta: number, page: number) {
-    if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) return delta * WHEEL_LINE_PX;
-    if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) return delta * page;
-    return delta;
-}
 
 /**
  * 定跡の木を横に広げて描く（左から右へ手が進み、分かれた手は下の行に並ぶ）。
@@ -916,7 +846,7 @@ export function BookTreeGraph({
     const shortOf = useRef<{ wanted: number; left: number; top: number } | null>(null);
     /** 滑らかに送っている送り先と、送り始めた時刻。 */
     const gliding = useRef<{ left: number; top: number; at: number } | null>(null);
-    const followSelection = useEffectEvent((placed: BookGraphLayout, key: string) => {
+    const followSelection = useEffectEvent((placed: GraphLayout, key: string) => {
         const element = frame.current;
         const target = placed.byId.get(selected);
         if (!element || !target) return;
@@ -1029,8 +959,8 @@ export function BookTreeGraph({
         );
     }, [selected, listSelection, layout, explore, columnOpen, dockSize]);
 
-    // 描く範囲。AREA_STEP 刻みにそろえ、刻みをまたいだときだけ描き直す（少し送るたびに描き直さないように）。
-    const [view, setView] = useState<GraphView>({ left: 0, top: 0, width: 0, height: 0 });
+    // 描く範囲。少し送るたびに描き直さないように、刻みをまたいだときだけ替わる。
+    const [view, setView] = useState<GraphArea>({ left: 0, top: 0, width: 0, height: 0 });
     // 欄に出す手。手の上を通り過ぎるだけで切り替わらないように少し待ち、離れたら少し待って選んでいる手に戻す。
     const [docked, setDocked] = useState<string | number | null>(null);
     const dockTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -1074,29 +1004,8 @@ export function BookTreeGraph({
     const measureView = useEffectEvent((scale: number) => {
         const element = frame.current;
         if (!element) return;
-        const snap = (value: number) => Math.floor(value / AREA_STEP) * AREA_STEP;
-        const left = Math.max(0, snap(element.scrollLeft / scale - CULL_MARGIN));
-        const top = Math.max(0, snap(element.scrollTop / scale - CULL_MARGIN));
-        const next = {
-            left,
-            top,
-            width:
-                snap((element.scrollLeft + element.clientWidth) / scale + CULL_MARGIN) +
-                AREA_STEP -
-                left,
-            height:
-                snap((element.scrollTop + element.clientHeight) / scale + CULL_MARGIN) +
-                AREA_STEP -
-                top,
-        };
-        setView((current) =>
-            current.left === next.left &&
-            current.top === next.top &&
-            current.width === next.width &&
-            current.height === next.height
-                ? current
-                : next,
-        );
+        const next = drawnArea(element, scale);
+        setView((current) => (isSameArea(current, next) ? current : next));
     });
     const onResize = useEffectEvent(() => measureView(zoom));
     useEffect(() => {
@@ -1155,8 +1064,7 @@ export function BookTreeGraph({
         if (explore && (event.ctrlKey || event.metaKey)) {
             event.preventDefault();
             const box = element.getBoundingClientRect();
-            const delta = wheelPixels(event, event.deltaY, element.clientHeight);
-            zoomTo(zoom * Math.exp(-delta * WHEEL_ZOOM_RATE), {
+            zoomTo(zoom * wheelZoom(event, element.clientHeight), {
                 x: event.clientX - box.left,
                 y: event.clientY - box.top,
             });
@@ -1177,42 +1085,10 @@ export function BookTreeGraph({
         return () => element.removeEventListener("wheel", listener);
     }, []);
 
-    // 手の箱の無い所をマウスで引くと、木をつかんで動かす（タッチは指で送れるので、ブラウザに任せる）。
-    const pan = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
-    const [panning, setPanning] = useState(false);
-    function startPan(event: ReactPointerEvent<HTMLElement>) {
-        const element = event.currentTarget;
-        if (event.pointerType !== "mouse" || event.button !== 0) return;
-        // スクロールバーの上と、手・開閉の丸は引いて動かす対象にしない。
-        const frameBox = element.getBoundingClientRect();
-        if (
-            event.clientX - frameBox.left - element.clientLeft >= element.clientWidth ||
-            event.clientY - frameBox.top - element.clientTop >= element.clientHeight
-        )
-            return;
-        if (event.target instanceof Element && event.target.closest("button")) return;
-        event.preventDefault();
+    const { panning, handlers: panHandlers } = useGraphPan(() => {
         shortOf.current = null;
         gliding.current = null;
-        element.setPointerCapture(event.pointerId);
-        pan.current = {
-            x: event.clientX,
-            y: event.clientY,
-            left: element.scrollLeft,
-            top: element.scrollTop,
-        };
-        setPanning(true);
-    }
-    function movePan(event: ReactPointerEvent<HTMLElement>) {
-        const start = pan.current;
-        if (!start) return;
-        event.currentTarget.scrollLeft = start.left - (event.clientX - start.x);
-        event.currentTarget.scrollTop = start.top - (event.clientY - start.y);
-    }
-    function endPan() {
-        pan.current = null;
-        setPanning(false);
-    }
+    });
 
     // 枠の大きさを測るまで（測れない環境も）は全部描く。
     // 範囲は木の外へはみ出させない（線の層が木より大きいと、その分だけ送れる幅が増えてしまう）。
@@ -1380,10 +1256,7 @@ export function BookTreeGraph({
                         onScroll={() => {
                             measureView(zoom);
                         }}
-                        onPointerDown={startPan}
-                        onPointerMove={movePan}
-                        onPointerUp={endPan}
-                        onPointerCancel={endPan}
+                        {...panHandlers}
                         className={cn(
                             "relative min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain",
                             panning ? "cursor-grabbing select-none" : "cursor-grab",
@@ -1434,8 +1307,10 @@ export function BookTreeGraph({
                                 <AreaSvg area={area}>
                                     <path
                                         d={pathEdges.join("")}
-                                        className="fill-none stroke-wafuu-sumi"
-                                        strokeWidth={compact ? 2.5 / zoom : 2.5}
+                                        className={GRAPH_PATH_CLASS}
+                                        strokeWidth={
+                                            compact ? GRAPH_PATH_WIDTH / zoom : GRAPH_PATH_WIDTH
+                                        }
                                     />
                                 </AreaSvg>
                                 {[...path].map((id) => {

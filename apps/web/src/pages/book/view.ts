@@ -130,20 +130,26 @@ export function goTo(view: BookView, ply: number, shown: readonly string[]): Vie
     return { view: { ...view, line, ply: target, kifu }, history: "replace" };
 }
 
-/** 手数 `at` の局面で `usi` を選ぶ。手順の続きならそのまま進み、違えば分岐する。 */
+/**
+ * 手数 `at` の局面で `usi` を選ぶ。手順の続きならそのまま進み、違えば分岐する。
+ * `then` は、続けて指す手。
+ */
 export function choose(
     view: BookView,
     usi: string,
     shown: readonly string[],
     at = view.ply,
+    then: readonly string[] = [],
 ): ViewChange {
     const index = at - view.line.startPly;
-    if (shown[index] === usi) return goTo(view, at + 1, shown);
+    const moves = [usi, ...then];
+    const ply = at + moves.length;
+    if (moves.every((move, i) => shown[index + i] === move)) return goTo(view, ply, shown);
     return moveTo(view, {
-        line: { ...view.line, moves: [...shown.slice(0, index), usi] },
+        line: { ...view.line, moves: [...shown.slice(0, index), ...moves] },
         // 棋譜から分かれた手順は、もう棋譜ではない。
         from: view.from === "kifu" ? "book" : view.from,
-        ply: at + 1,
+        ply,
         similar: view.similar,
     });
 }

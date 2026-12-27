@@ -301,6 +301,7 @@ export interface MessageArgs {
     "bookPage.help.pressAgainTo": undefined;
     "bookPage.help.previous": undefined;
     "bookPage.help.rank": undefined;
+    "bookPage.help.sibling": undefined;
     "bookPage.help.slide": undefined;
     "bookPage.help.slideTo": undefined;
     "bookPage.help.step": undefined;
@@ -454,6 +455,12 @@ export interface MessageArgs {
     "bookPage.similar.unknownPosition": undefined;
     "bookPage.similar.unknownRecord": undefined;
     "bookPage.similar.untraded": { "file": string | number };
+    "bookPage.tree.back": { "n": string | number };
+    "bookPage.tree.joins": { "n": string | number };
+    "bookPage.tree.open": { "move": string | number };
+    "bookPage.tree.table": undefined;
+    "bookPage.tree.toCurrent": undefined;
+    "bookPage.tree.tree": undefined;
     "bookPage.viewer.about": undefined;
     "bookPage.viewer.added": undefined;
     "bookPage.viewer.addedCount": { "n": string | number };
