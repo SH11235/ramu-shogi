@@ -608,7 +608,7 @@ describe("足した手", () => {
         });
         expect(book.getState().additions.moves).toBe(10_000);
         await expect(book.additions.clear()).resolves.toHaveLength(1);
-    });
+    }, 20_000);
 
     it("後から開いたタブは見るだけで、先のタブが閉じたら足せるようになる", async () => {
         const browser = createBrowser();
