@@ -32,6 +32,13 @@ export function MovesHeader({ at, showsTree, tree, analysis, reads, onLine }: Mo
     const slow = useSlow(loading);
     const phone = layout.kind === "phone";
     const { turn } = at.position;
+    const title = t("bookPage.moves.title");
+    const short = t("bookPage.moves.titleShort");
+    const mark = (
+        <span className={turn === "sente" ? "text-wafuu-shu" : "text-wafuu-ai"} aria-hidden="true">
+            {turn === "sente" ? "☗" : "☖"}
+        </span>
+    );
     const { reading } = analysis;
     const labels = phone
         ? { start: t("bookPage.viewer.analyzeShort"), stop: t("bookPage.viewer.stopShort") }
@@ -51,18 +58,21 @@ export function MovesHeader({ at, showsTree, tree, analysis, reads, onLine }: Mo
                     tabIndex={-1}
                     className={cn(SECTION_TITLE_CLASS, "min-w-0 outline-none", phone && "flex-1")}
                 >
-                    <FitText align="start">
-                        {t("bookPage.moves.title")}{" "}
-                        <span
-                            className={turn === "sente" ? "text-wafuu-shu" : "text-wafuu-ai"}
-                            aria-hidden="true"
-                        >
-                            {turn === "sente" ? "☗" : "☖"}
-                        </span>
-                        <span className="sr-only">
-                            {t(turn === "sente" ? "common.senteLabel" : "common.goteLabel")}
-                        </span>
+                    <FitText
+                        align="start"
+                        short={
+                            short === title ? undefined : (
+                                <>
+                                    {short} {mark}
+                                </>
+                            )
+                        }
+                    >
+                        {title} {mark}
                     </FitText>
+                    <span className="sr-only">
+                        {t(turn === "sente" ? "common.senteLabel" : "common.goteLabel")}
+                    </span>
                 </h2>
                 {onLine && (
                     <Button variant="outline" className="px-3" onClick={onLine}>

@@ -6,6 +6,7 @@ import { bookValueOf, type Reading } from "../analyze/reading";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { createTestBook, HIRATE, testGroup, testReading } from "../book-test-support";
 import { bookLayout, rem } from "../layout";
+import { walkLine } from "../positions";
 import { SimilarAskProvider } from "../similar/ask";
 import { useBookLine } from "../useBookLine";
 import { type BookView, startView } from "../view";
@@ -258,6 +259,29 @@ describe("検討", () => {
             message: expect.stringContaining("☗7六歩 を取り消し"),
             action: { label: "元に戻す" },
         });
+    });
+
+    it.each([
+        ["3四歩 足す", "☖3四歩 を足しました。手前の評価値も変わりました"],
+        ["8四歩 値を替える", "☖8四歩 が +60 になり、手前の評価値も変わりました"],
+    ])("手前の評価値も変わったら、「%s」の知らせの同じ文に書く", async (name, message) => {
+        const view = startView({ start: HIRATE, startPly: 0, moves: ["2g2f"] }, 1);
+        const { sfen } = walkLine(view.line)[1];
+        const [{ book: base }, { book: after }] = [40, 60].map((value) =>
+            createTestBook({ "": `2g2f:${value}`, "2g2f": "8c8d:40" }),
+        );
+        const add = vi.fn(async (steps: AddedStep[]) => testGroup({ id: "1", steps }));
+        const book: typeof base = {
+            ...base,
+            additions: { ...base.additions, add, settle: async () => undefined },
+            line: (...asked) => (add.mock.calls.length > 0 ? after : base).line(...asked),
+            similar: async () => undefined,
+        };
+        const notify = vi.fn();
+        const reading = testReading(sfen, 12, "3c3d:50 8c8d:60");
+        render(<Page book={book} view={view} reading={reading} actions={{ notify }} />);
+        fireEvent.click(await screen.findByRole("button", { name }));
+        await waitFor(() => expect(notify).toHaveBeenCalledExactlyOnceWith({ message }));
     });
 
     it("読みが 1 位と見た手に丸の塗りが移り、行の順と番号は変えない", async () => {

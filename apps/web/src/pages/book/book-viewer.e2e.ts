@@ -984,7 +984,9 @@ test("書き出した定跡を開いても、元のファイルと元の定跡�
     await importMoves(page, ["1i1h", 400]);
     await page.getByRole("button", { name: "保存する", exact: true }).click();
     await page.getByRole("button", { name: "この定跡を開く" }).click();
-    await expect(page.getByRole("heading", { name: "自作-merged", exact: true })).toBeVisible();
+    await expect(
+        page.getByRole("heading", { name: "足した手入り 自作", exact: true }),
+    ).toBeVisible();
     // 書き出しに入れた手は定跡の手になり、後から足した手だけが足した手として残る。
     await expect(candidates(page).nth(0)).toContainText("9八香");
     await expect(candidates(page).nth(1)).toContainText("1八香");

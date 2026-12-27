@@ -154,7 +154,7 @@ export function createExportStore(book: OpenBook, client: BookClient) {
 
     const save = () =>
         place("save", async (result, saving) => {
-            const destination = await chooseDestination(outputNames(book).merged);
+            const destination = await chooseDestination(outputNames(book).exported);
             if (!destination) return {};
             const { handle } = destination;
             saving(0);
@@ -170,7 +170,7 @@ export function createExportStore(book: OpenBook, client: BookClient) {
 
     const keep = () =>
         place("keep", async (result) => ({
-            kept: await client.keep(result, outputNames(book).merged),
+            kept: await client.keep(result, outputNames(book).exported),
         }));
 
     /** 書き出した定跡を開くための元。保存した場所から読めなければ、ブラウザに残す。 */

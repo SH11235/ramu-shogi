@@ -193,7 +193,7 @@ it("数えている間に押すと、できしだい、押したときの局面�
     await finish(cuts[0], 5);
     await settle();
     const [source] = client.open.mock.calls[0];
-    expect(source.file.name).toBe("定跡 1手目2六歩から.ybb");
+    expect(source.file.name).toBe("1手目2六歩から 定跡.ybb");
     expect(opened.store).toHaveBeenCalled();
     expect(opened.close).toHaveBeenCalled();
     expect(actions.openBook).toHaveBeenCalledWith({ kind: "recent", id: "cut" }, openedAt(1));

@@ -106,13 +106,13 @@ function CandidatePanel({ table, analysis, ready, height, told }: CandidatePanel
         const movesEarlier = await edits.add(action.steps);
         if (movesEarlier === null) return;
         const value = signed(action.steps.at(-1)?.value ?? 0);
-        const done =
-            action.kind === "revise"
-                ? t("bookPage.analyze.replaced", { move, value })
-                : t("bookPage.analyze.added", { move });
-        actions.notify({
-            message: movesEarlier ? t("bookPage.analyze.withEarlier", { done }) : done,
-        });
+        const replaced = movesEarlier
+            ? t("bookPage.analyze.replacedEarlier", { move, value })
+            : t("bookPage.analyze.replaced", { move, value });
+        const added = movesEarlier
+            ? t("bookPage.analyze.addedEarlier", { move })
+            : t("bookPage.analyze.added", { move });
+        actions.notify({ message: action.kind === "revise" ? replaced : added });
     }
     function buttonOf(row: MoveRow) {
         const action = loading

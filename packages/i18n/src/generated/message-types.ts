@@ -148,6 +148,7 @@ export interface MessageArgs {
     "bookPage.added.undo": undefined;
     "bookPage.analyze.add": undefined;
     "bookPage.analyze.added": { "move": string | number };
+    "bookPage.analyze.addedEarlier": { "move": string | number };
     "bookPage.analyze.book": undefined;
     "bookPage.analyze.chain": { "moves": string | number };
     "bookPage.analyze.depth": { "n": string | number };
@@ -159,20 +160,20 @@ export interface MessageArgs {
     "bookPage.analyze.readOnly": undefined;
     "bookPage.analyze.reading": undefined;
     "bookPage.analyze.replaced": { "move": string | number; "value": string | number };
+    "bookPage.analyze.replacedEarlier": { "move": string | number; "value": string | number };
     "bookPage.analyze.retry": undefined;
     "bookPage.analyze.revise": undefined;
     "bookPage.analyze.searching": undefined;
     "bookPage.analyze.together": { "moves": string | number };
     "bookPage.analyze.unread": undefined;
-    "bookPage.analyze.withEarlier": { "done": string | number };
     "bookPage.cut.ahead": { "n": string | number };
     "bookPage.cut.all": undefined;
     "bookPage.cut.best": undefined;
     "bookPage.cut.cancel": undefined;
     "bookPage.cut.counted": { "n": number };
     "bookPage.cut.failed": undefined;
-    "bookPage.cut.fromMove": { "move": string | number; "n": string | number };
-    "bookPage.cut.fromPly": { "n": number };
+    "bookPage.cut.fromMove": { "move": string | number; "n": string | number; "name": string | number };
+    "bookPage.cut.fromPly": { "n": number; "name": string | number };
     "bookPage.cut.gote": undefined;
     "bookPage.cut.made": undefined;
     "bookPage.cut.memory": undefined;
@@ -236,7 +237,7 @@ export interface MessageArgs {
     "bookPage.export.leave.stay": undefined;
     "bookPage.export.leave.unsaved": undefined;
     "bookPage.export.made": undefined;
-    "bookPage.export.mergedName": { "name": string | number };
+    "bookPage.export.mergedName": { "n": number; "name": string | number };
     "bookPage.export.notSpread": undefined;
     "bookPage.export.open": undefined;
     "bookPage.export.originalKept": undefined;
@@ -343,6 +344,7 @@ export interface MessageArgs {
     "bookPage.moves.repetition": undefined;
     "bookPage.moves.revised": undefined;
     "bookPage.moves.title": undefined;
+    "bookPage.moves.titleShort": undefined;
     "bookPage.moves.unreadable": undefined;
     "bookPage.moves.value": { "value": string | number };
     "bookPage.open.brokenLink": { "n": string | number };
