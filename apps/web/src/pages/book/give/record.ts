@@ -193,6 +193,14 @@ const headerValue = (header: readonly string[], name: string) => {
     return header.flatMap((line) => pattern.exec(line)?.[1].trim() || [])[0];
 };
 
+/** 対局ソフトは、名前の無い対局者の欄に手番を書く。 */
+const NO_NAME = /^(?:先手|後手|上手|下手)$/;
+
+const playerName = (header: readonly string[], side: string) => {
+    const name = headerValue(header, side) ?? "";
+    return NO_NAME.test(name) ? "" : name;
+};
+
 function kifStart(header: readonly string[]): PositionState | null {
     const parsed = parseKif(header.join("\n"));
     const handicap = headerValue(header, "手合割");
@@ -220,12 +228,12 @@ function readKif(text: string): Draft | null {
     });
     const readable = wrong < 0 ? found : found.slice(0, wrong);
     const moves = parseKifPv(start, readable.map(({ text }) => `▲${text}`).join(""), null);
-    const sente = headerValue(header, "先手|下手");
-    const gote = headerValue(header, "後手|上手");
+    const sente = playerName(header, "先手|下手");
+    const gote = playerName(header, "後手|上手");
     return {
         start,
         moves,
-        names: sente || gote ? [sente ?? "", gote ?? ""] : null,
+        names: sente || gote ? [sente, gote] : null,
         cut: moves.length < found.length,
     };
 }

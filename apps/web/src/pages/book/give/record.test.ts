@@ -28,6 +28,13 @@ describe("KIF", () => {
         expect(readRecord(text)).toEqual({ line: yagura, names: ["山田", "鈴木"], cut: false });
     });
 
+    it("手番しか書いていない名前は、名前が無いものとして読む", () => {
+        const named = (sente: string, gote: string) =>
+            readRecord(KIF.replace("山田", sente).replace("鈴木", gote))?.names;
+        expect(named("先手", "後手")).toBeNull();
+        expect(named("山田", "後手")).toEqual(["山田", ""]);
+    });
+
     it("CRLF・行の前後の空白・見えない字があっても同じに読む", () => {
         const text = `﻿${KIF.replaceAll("\n", "  \r\n  ")}`;
         expect(readRecord(text)?.line).toEqual(yagura);

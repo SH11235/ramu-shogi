@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createTestBook, HIRATE } from "../book-test-support";
@@ -9,7 +9,6 @@ import { type BookViewer, BookViewerContext } from "../viewer/context";
 import { useBookKeys } from "../viewer/useBookKeys";
 import { TreePanel } from "./TreePanel";
 import { useTreeView } from "./useTreeView";
-import { ViewSwitch } from "./ViewSwitch";
 
 vi.mock("@tanstack/react-router", () => ({ useBlocker: () => undefined }));
 
@@ -78,8 +77,6 @@ function show({
         });
         return (
             <BookViewerContext value={viewer}>
-                <ViewSwitch tree={tree} />
-                <output>{tree.shown}</output>
                 <TreePanel tree={tree} height={height} />
             </BookViewerContext>
         );
@@ -141,26 +138,8 @@ it("上下のキーで、同じ局面の別の手へ移る", async () => {
     expect(seen.view).toMatchObject({ ply: 1, line: { moves: ["2g2f"] } });
 });
 
-it("表とツリーの選びを、次に開いたときも使う", async () => {
-    const first = show();
-    expect(screen.getByRole("status").textContent).toBe("table");
-    await press(/^ツリー$/);
-    expect(screen.getByRole("status").textContent).toBe("tree");
-    first.unmount();
-    show();
-    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("tree"));
-});
-
-it("スマホでは、替わる先だけを書いた 1 つのボタンにし、拡大・縮小を出さない", async () => {
+it("スマホでは、拡大・縮小を出さない", async () => {
     show({ size: [390, 664] });
-    expect(screen.queryByRole("button", { name: "表" })).toBeNull();
-    await press(/^ツリー$/);
-    expect(screen.queryByRole("button", { name: "ツリー" })).toBeNull();
-    expect(screen.getByRole("button", { name: "表" })).toBeTruthy();
+    await screen.findByRole("button", { name: /^1手目 2六歩 評価値/ });
     expect(screen.queryByRole("button", { name: "拡大" })).toBeNull();
-});
-
-it("ほかの欄を開いている間は、切り替えを出さない", () => {
-    show({ panel: "added" });
-    expect(screen.queryByRole("button", { name: "ツリー" })).toBeNull();
 });
