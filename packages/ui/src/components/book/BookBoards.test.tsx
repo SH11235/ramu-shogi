@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ShogiBoard } from "../shogi-board";
 import { boardToGrid } from "../shogi-match/utils/positionUtils";
-import { BookHand, BookMiniBoard } from "./BookBoards";
+import { BookHand, BookMiniBoard, handPieceOffset } from "./BookBoards";
 
 afterEach(cleanup);
 
@@ -35,6 +35,13 @@ it("空の駒台と7種類で高さを保ち、向きと枚数を区別する", 
     v.rerender(<BookHand owner="gote" hand={hand} flipBoard />);
     expect(v.container.firstElementChild?.className).toContain("flex-col-reverse");
     expect(first()).toMatch(/^\/pieces\/black_/);
+});
+
+it("駒台の駒の位置は、持っている駒だけを順に数え、マスが小さい画面では駒の高さを保つ", () => {
+    const hand = { R: 1, S: 2, P: 3 };
+    expect(handPieceOffset(hand, "R", 48)).toBeCloseTo(1);
+    expect(handPieceOffset(hand, "P", 48)).toBeCloseTo(3);
+    expect(handPieceOffset(hand, "S", 20)).toBeCloseTo(4.2);
 });
 
 it("小盤の反転で升と駒の向きが替わり、印は升と一緒に移る", () => {

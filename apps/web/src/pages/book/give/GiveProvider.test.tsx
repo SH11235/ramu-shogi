@@ -23,7 +23,9 @@ function show(surface: Give["surface"] = "popover") {
     } satisfies GiveTarget;
     render(
         <GiveProvider target={target} surface={surface}>
-            <GiveRow waiting={null} failure={null} onPlace={() => undefined} />
+            <GiveRow waiting={null} failure={null} onPlace={() => undefined}>
+                {null}
+            </GiveRow>
             <button type="button">盤</button>
         </GiveProvider>,
     );

@@ -20,6 +20,15 @@ export interface BookHandProps {
     onSelect?: (piece: PieceType) => void;
 }
 
+const LABEL_HEIGHT = 24;
+const MIN_PIECE_HEIGHT = 40;
+
+/** 駒台の外側の端から、`piece` の中心まで。1 マスを 1 とする。`cell` はマスの px。 */
+export function handPieceOffset(hand: BookHandProps["hand"], piece: PieceType, cell: number) {
+    const before = handOrder.filter((other) => hand[other]).indexOf(piece);
+    return LABEL_HEIGHT / cell + (before + 0.5) * Math.max(1, MIN_PIECE_HEIGHT / cell);
+}
+
 export function BookHand({
     owner,
     hand,
@@ -94,6 +103,8 @@ export interface BookMiniBoardProps {
      */
     cellSize?: number;
     marked?: ReadonlySet<string>;
+    /** 薄く色を付ける升。 */
+    tinted?: ReadonlySet<string>;
     flipBoard?: boolean;
     /** この局面へ進んだ手。動いた升に色を付ける。 */
     lastMove?: { from: string | null; to: string };
@@ -104,6 +115,7 @@ export function BookMiniBoard({
     sfen,
     cellSize,
     marked,
+    tinted,
     flipBoard = false,
     lastMove,
     arrow,
@@ -125,6 +137,7 @@ export function BookMiniBoard({
                     data-cell={square}
                     className={cn(
                         "relative border-b border-r border-shogi-border/60",
+                        tinted?.has(square) && "bg-shogi-selected-ring/30",
                         square === lastMove?.to && "bg-shogi-last-move-to",
                         square === lastMove?.from && "bg-shogi-last-move-from",
                     )}
@@ -143,7 +156,7 @@ export function BookMiniBoard({
                         />
                     )}
                     {marked?.has(square) && (
-                        <span className="absolute inset-0 border-2 border-shogi-selected-ring" />
+                        <span className="absolute inset-0 border-2 border-shogi-selected-ring bg-shogi-selected-ring/20" />
                     )}
                 </span>
             ))}

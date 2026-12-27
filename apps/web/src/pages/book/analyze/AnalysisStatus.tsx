@@ -7,12 +7,10 @@ import { useSlow } from "../moves/useShownPosition";
 import { useBookViewer } from "../viewer/context";
 import type { AnalysisSwitch } from "./useAnalysisSwitch";
 
-export const STATUS_HEIGHT = 40;
-
 /** 検討の始まりと、移った局面の読みを待っている間だけ出す。 */
-export function ReadingWait({ reading, ready }: { reading: boolean; ready: boolean }) {
-    const slow = useSlow(!reading);
-    if (reading || !slow) return null;
+function ReadingWait({ ready }: { ready: boolean }) {
+    const slow = useSlow(true);
+    if (!slow) return null;
     return (
         <span role="status" className="flex min-w-0 items-center gap-1">
             <Spinner size="sm" />
@@ -26,31 +24,26 @@ export function ReadingWait({ reading, ready }: { reading: boolean; ready: boole
 interface AnalysisStatusProps {
     table: MoveTable;
     analysis: AnalysisSwitch;
+    /** 検討のエンジンの準備ができた。 */
+    ready: boolean;
 }
 
-/** 表と木の下に出す、読みの深さ。止めた後は、並べている読みを隠せる。 */
-export function AnalysisStatus({ table: { reading }, analysis }: AnalysisStatusProps) {
-    const { state, actions } = useBookViewer();
-    const depth = reading && { n: reading.depth };
+/** 並べている読みの深さ。止めた後は、読みを隠せる。 */
+export function AnalysisStatus({ table: { reading }, analysis, ready }: AnalysisStatusProps) {
+    const { actions } = useBookViewer();
+    if (!reading) return analysis.reading && <ReadingWait ready={ready} />;
     return (
-        <div className="flex h-10 items-center justify-between gap-2 px-3 text-xs text-wafuu-sumi-light">
-            <span className="min-w-0 truncate">
-                {state.writable
-                    ? depth &&
-                      (analysis.reading
-                          ? t("bookPage.analyze.depth", depth)
-                          : t("bookPage.analyze.stopped", depth))
-                    : t("bookPage.analyze.readOnly")}
-            </span>
-            {depth && !analysis.reading && (
+        <span className="flex min-w-0 items-center gap-1">
+            <FitText>{t("bookPage.analyze.depth", { n: reading.depth })}</FitText>
+            {!analysis.reading && (
                 <Button
                     variant="ghost"
-                    className="shrink-0 px-2 text-xs"
+                    className="relative -me-2 h-7 shrink-0 px-2 text-xs after:absolute after:inset-x-0 after:-inset-y-1.5"
                     onClick={() => actions.setPanel("moves")}
                 >
                     {t("bookPage.analyze.hide")}
                 </Button>
             )}
-        </div>
+        </span>
     );
 }

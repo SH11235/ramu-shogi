@@ -55,7 +55,7 @@ function Body({ reading }: Pick<PageProps, "reading">) {
     const analysis = { reading: reading?.running === true } as AnalysisSwitch;
     const readings = new Map(reading ? [[reading.sfen, reading]] : []);
     const table = useMoveTable(analysis, readings);
-    return <CandidateBody table={table} analysis={analysis} ready height={2000} />;
+    return <CandidateBody table={table} analysis={analysis} ready height={2000} told={false} />;
 }
 
 it("読み込んでいる間は、前の局面の手をキーで選べない", async () => {
@@ -75,11 +75,13 @@ const NAMES = ["2六歩", "7六歩", "1六歩", "9六歩", "5六歩"];
 const names = () =>
     screen.getAllByRole("button").map((row) => row.getAttribute("aria-label")?.split(",")[0]);
 
-it("最善に近い手だけを出し、「ほか n」を押すと、残りがその下に続く", async () => {
+it("最善に近い手だけを出し、「ほか n」を押すと残りがその下に続き、また畳める", async () => {
     const { book } = createTestBook({ "": "2g2f:44 7g7f:40 1g1f:14 9g9f:13 5g5f:0" });
     render(<Page book={book} />);
     fireEvent.click(await screen.findByRole("button", { name: "1手目 ほか2" }));
-    expect(names()).toEqual(NAMES);
+    expect(names()).toEqual([...NAMES, "たたむ"]);
+    fireEvent.click(screen.getByRole("button", { name: "たたむ" }));
+    expect(names()).toEqual([...NAMES.slice(0, 3), "1手目 ほか2"]);
 });
 
 it("欄の高さは、出している行の分だけにする", async () => {
@@ -244,7 +246,7 @@ describe("検討", () => {
         await read(testReading(HIRATE, 9, "7g7f:70 2g2f:60"));
         const press = (name: string, detail = 1) =>
             act(async () => void fireEvent.click(screen.getByRole("button", { name }), { detail }));
-        await press("7六歩 +70 に替える");
+        await press("7六歩 値を替える");
         expect(screen.getByText("☗7六歩 を +70 に替えました")).toBeTruthy();
         await read(testReading(HIRATE, 10, "7g7f:72 2g2f:60"));
         // 続けて押した 2 回目では、取り消さない。
@@ -278,7 +280,7 @@ describe("検討", () => {
         expect(screen.getByText("深さ 16")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "読みを隠す" })).toBeNull();
         await read(testReading(HIRATE, 16, "7g7f:80 2g2f:50", { running: false }));
-        expect(screen.getByText("深さ 16 で止めました")).toBeTruthy();
+        expect(screen.getByText("深さ 16")).toBeTruthy();
         expect(screen.getByRole("button", { name: /^7六歩, 2位, .*今の読み \+80/ })).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "読みを隠す" }));
         expect(setPanel).toHaveBeenCalledExactlyOnceWith("moves");

@@ -52,10 +52,10 @@ function Card({ point, name, flipBoard, arrow, children, waiting, failure, onOpe
                 type="button"
                 data-usage-action="book.open"
                 aria-busy={waiting !== null}
-                className="group flex w-full flex-col gap-1 rounded-md text-left focus-visible:focus-ring"
+                className="flex h-full w-full flex-col overflow-hidden rounded-md border border-input bg-background text-left transition-colors hover:border-wafuu-sumi-light hover:bg-muted/50 focus-visible:focus-ring"
                 onClick={onOpen}
             >
-                <span className="relative block w-full transition-[filter] group-hover:brightness-95">
+                <span className="relative block w-full">
                     <BookMiniBoard
                         sfen={point.sfen}
                         flipBoard={flipBoard}
@@ -64,9 +64,9 @@ function Card({ point, name, flipBoard, arrow, children, waiting, failure, onOpe
                     />
                     {waiting && <Waiting progress={waiting.progress} />}
                 </span>
-                <span className="flex w-full flex-wrap items-baseline justify-between gap-x-2">
-                    <span className="text-sm font-medium text-wafuu-sumi md:text-base">{name}</span>
-                    <span className="flex items-baseline gap-1 text-xs text-wafuu-sumi tabular-nums md:text-sm">
+                <span className="flex w-full flex-wrap items-baseline justify-between gap-x-2 px-2 py-1.5">
+                    <span className="text-base font-semibold text-wafuu-sumi">{name}</span>
+                    <span className="flex items-baseline gap-1 text-xs text-wafuu-sumi-light tabular-nums md:text-sm">
                         {children}
                     </span>
                 </span>

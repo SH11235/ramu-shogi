@@ -157,6 +157,19 @@ it("別の定跡を開いている途中で戻ると、後から替わらない"
     expect(router.state.location.search).toMatchObject({ book: "mine" });
 });
 
+it("一覧へ戻って同じ定跡を開き直しても、戻ると一覧に戻る", async () => {
+    const { start, finish, close, go } = await show();
+    await start(SAMPLE);
+    await finish();
+    await close();
+    expect(screen.getByText("開く前")).toBeTruthy();
+    await start(SAMPLE);
+    await finish();
+    expect(screen.getByText("sample を開いた")).toBeTruthy();
+    await go("back");
+    expect(screen.getByText("開く前")).toBeTruthy();
+});
+
 it("戻って取り直している途中で進むと、後から替わらない", async () => {
     const { router, start, finish, go } = await show();
     await start(SAMPLE);

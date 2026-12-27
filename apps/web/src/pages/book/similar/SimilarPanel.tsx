@@ -2,7 +2,6 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
 import { SECTION_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
-import { PrevIcon } from "@shogi/ui/components/kifu-navigation-icons";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import type { MoveDisplayNotation } from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
@@ -25,8 +24,10 @@ const AUTO_DISTANCE = 10;
 /** 札 1 枚と、札の上に置く見出しと外れ方の高さ、札の下の余白。 */
 const CARD_HEIGHT = 190;
 const HEADING_HEIGHT = 40;
-const REASON_HEIGHT = 84;
+const REASON_HEIGHT = 41;
 const BOTTOM_PAD = 8;
+/** スマホの欄に、外れ方の下へ 1 枚目の盤が丸ごと入る 1 マス。 */
+const PHONE_CELL = 18;
 
 /** 候補手の欄を、似た局面に替えるか。`at` は、欄に出している局面。 */
 export function useShowsSimilar(at: ViewerPosition): boolean {
@@ -48,10 +49,12 @@ function reasonText(
             return t("bookPage.similar.unknownPosition");
         case "unknownRecord":
             return t("bookPage.record.unknown");
-        case "bookUntil":
-            return reason.ply === ply
-                ? t("bookPage.similar.bookEnd")
-                : t("bookPage.record.ended", { n: reason.ply });
+        case "bookUntil": {
+            const n = reason.ply + 1;
+            if (n > ply) return t("bookPage.similar.bookEnd");
+            const move = moveNameAt(line, n - line[0].ply, notation);
+            return t("bookPage.record.left", { n, move });
+        }
         case "notCandidate": {
             const { ply: n, returns } = reason;
             const move = moveNameAt(line, n - line[0].ply, notation);
@@ -64,14 +67,11 @@ function reasonText(
 }
 
 /** 欄の上に出ている棋譜の結論が、もう同じことを言っているか。 */
-const isTold = (reason: OutsideReason, conclusion: Conclusion | null | undefined) =>
-    (reason.kind === "notCandidate" &&
-        conclusion?.kind === "left" &&
-        conclusion.ply === reason.ply) ||
-    (reason.kind === "bookUntil" &&
-        conclusion?.kind === "ended" &&
-        conclusion.ply === reason.ply) ||
-    (reason.kind === "unknownRecord" && conclusion?.kind === "unknown");
+function isTold(reason: OutsideReason, conclusion: Conclusion | null | undefined): boolean {
+    if (reason.kind === "unknownRecord") return conclusion?.kind === "unknown";
+    if (reason.kind === "unknownPosition" || conclusion?.kind !== "left") return false;
+    return conclusion.ply === reason.ply + (reason.kind === "bookUntil" ? 1 : 0);
+}
 
 /** `at` の外れ方。候補手がある局面なら null。次の局面が届くまでは、前の局面のまま。 */
 function useOutside(at: ViewerPosition): { text: string | null; outside: Outside } | null {
@@ -95,7 +95,7 @@ interface SimilarPanelProps extends Pick<ShownPosition, "at"> {
     height?: number;
 }
 
-/** 候補手の欄の場所に出す、似た局面。定跡に無い局面なら、外れ方と、候補手のある局面への道も出す。 */
+/** 候補手の欄の場所に出す、似た局面。定跡に無い局面なら、外れ方も出す。 */
 export function SimilarPanel({ at, height }: SimilarPanelProps) {
     const { book, state, view, layout, line, origin, settled, actions } = useBookViewer();
     const { asked, ask, close } = useSimilarAsk();
@@ -115,27 +115,17 @@ export function SimilarPanel({ at, height }: SimilarPanelProps) {
         ready ? { sfen: at.sfen } : null,
         ready ? reachable() : undefined,
     );
+    const phone = layout.kind === "phone";
     const isBelow = height === undefined;
     const reason = isBelow ? null : (found?.text ?? null);
     const above = HEADING_HEIGHT + (reason ? REASON_HEIGHT : 0);
     // 途中で切れた札を出さない。スマホでは 1 枚ずつ送って見る。
     const fits =
-        isBelow || layout.kind === "phone"
+        isBelow || phone
             ? SHOWN
             : Math.max(2, Math.floor((height - above - BOTTOM_PAD) / CARD_HEIGHT));
     const cards = search.found.slice(0, fits);
 
-    const lastPly = outside?.lastPly ?? null;
-    const back = lastPly !== null && (
-        <Button
-            variant="outline"
-            className="shrink-0 gap-1 ps-2 pe-3"
-            onClick={() => actions.goTo(lastPly)}
-        >
-            <PrevIcon className="size-4" />
-            {t("bookPage.similar.toMoves", { n: lastPly + 1 })}
-        </Button>
-    );
     return (
         // 欄の高さは中身で決まる幅もあるので、入らない分は縮めて札を送れるようにする。
         <section
@@ -145,16 +135,20 @@ export function SimilarPanel({ at, height }: SimilarPanelProps) {
             )}
         >
             {reason && (
-                <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-border px-2 py-2 md:px-0">
-                    <p className="text-base leading-6 font-medium text-wafuu-sumi">{reason}</p>
-                    {back}
-                </div>
+                <p className="shrink-0 border-b border-border px-2 py-2 text-base leading-6 font-medium text-wafuu-sumi md:px-0">
+                    {reason}
+                </p>
             )}
-            <div className="flex min-h-10 shrink-0 items-center justify-between gap-2 px-2 md:px-0">
+            <div
+                className={cn(
+                    "flex min-h-10 shrink-0 items-center justify-between gap-2 px-2 md:px-0",
+                    // 札の題にも書いてある。盤を見せる方に高さを使う。
+                    phone && isOutside && "sr-only",
+                )}
+            >
                 <h2 ref={heading} tabIndex={-1} className={`${SECTION_TITLE_CLASS} outline-none`}>
                     {t("bookPage.similar.title")}
                 </h2>
-                {!reason && back}
                 {!isOutside && <CloseIconButton className="size-10" onClick={close} />}
             </div>
             <div
@@ -169,6 +163,7 @@ export function SimilarPanel({ at, height }: SimilarPanelProps) {
                         search={{ ...search, found: cards }}
                         indexing={state.indexing}
                         flipped={view.flipped}
+                        cell={phone ? PHONE_CELL : undefined}
                         onSelect={(index) => actions.openSimilar(cards, index)}
                     />
                 ) : (

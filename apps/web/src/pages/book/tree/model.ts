@@ -170,10 +170,8 @@ export function buildTree({
             continue;
         }
 
-        // 1 つの先を開いたら、並びのほかの手は続けない。開いた分だけ下へ押し出されずに済む。
-        const keepsShort =
-            (index !== null && index < now) ||
-            shown.some((move) => folds.opened.has(`${key}${move?.usi ?? next}/`));
+        // 通り過ぎた所の、選ばなかった手は続けない。
+        const keepsShort = index !== null && index < now;
         const branches: Open[] = [];
         const branchTo = (usi: string, move: BookMove | null) => {
             const childKey = `${key}${usi}/`;
@@ -210,17 +208,18 @@ export function buildTree({
             const usi = move?.usi ?? next;
             if (usi !== null) branchTo(usi, move);
         }
-        const hidden = count - shown.length;
-        if (fanned && hidden > 0) {
-            children.push(
-                add(id, { key: `${key}+`, kind: "more", before: place.position, hidden }),
-            );
-        }
         if (index === now) {
             const drawn = new Set(shown.map((move) => move?.usi ?? next));
             for (const usi of found) {
                 if (!drawn.has(usi)) branchTo(usi, moves.find((move) => move.usi === usi) ?? null);
             }
+        }
+        const hidden =
+            moves.length - nodes[id].children.filter((child) => nodes[child].move).length;
+        if (fanned && hidden > 0) {
+            children.push(
+                add(id, { key: `${key}+`, kind: "more", before: place.position, hidden }),
+            );
         }
         stack.push(...branches.reverse());
     }

@@ -1,3 +1,4 @@
+import { createInitialPositionState, positionToBookKey } from "@shogi/app-core";
 import type { BookLine, SimilarPosition } from "@shogi/book-client";
 
 export const BOOK_PANELS = ["moves", "image", "place", "analyze", "added", "cut"] as const;
@@ -41,6 +42,8 @@ export interface OpenedLine {
     names: [string, string] | null;
     cut: CutMove | null;
     given: string | null;
+    /** 盤を回して見せる局面へ分かれたときの、元の盤の向き。 */
+    flipped?: boolean;
 }
 
 export interface BookView extends BookRoute {
@@ -93,6 +96,28 @@ export const isAway = ({ line, given, opened }: BookView) =>
     line.start !== opened.line.start ||
     line.startPly !== opened.line.startPly ||
     line.moves.some((move, i) => opened.shown[i] !== undefined && opened.shown[i] !== move);
+
+/**
+ * 開いた手順から分かれた、最初の手の手数。同じ局面から始まっていないか、分かれていなければ null。
+ * 局面だけを渡されて開いた手順は、そこまでの手も自分では選んでいないので、分かれたとは言わない。
+ */
+export function branchPly({
+    line,
+    from,
+    opened,
+}: Pick<BookView, "line" | "from" | "opened">): number | null {
+    if (from !== "book" && from !== "kifu") return null;
+    if (line.start !== opened.line.start || line.startPly !== opened.line.startPly) return null;
+    const { shown } = opened;
+    const index = line.moves.findIndex((move, i) => i < shown.length && move !== shown[i]);
+    return index < 0 ? null : line.startPly + index + 1;
+}
+
+const HIRATE = positionToBookKey(createInitialPositionState());
+
+/** 盤だけを渡された局面から始まる手順か。その手数は、手番だけに意味がある。 */
+export const startsLoose = ({ line, from }: Pick<BookRoute, "line" | "from">) =>
+    from !== "book" && from !== "kifu" && line.start !== HIRATE;
 
 /** 初めの局面を出しただけで、まだ何も見ていないか。 */
 export const isUntouched = ({ line, from, opened }: BookView) =>
@@ -202,7 +227,11 @@ export function openLine(
     const { flipped = !opens && view.flipped } = options;
     const mark = given ? newMark() : opens ? null : view.given;
     const route = { line, from, ply: clampPly(line, ply), similar: null };
-    const opened = opens ? openedLine(route, { opening, names, cut, given: mark }) : view.opened;
+    const opened = opens
+        ? openedLine(route, { opening, names, cut, given: mark })
+        : flipped === view.flipped
+          ? view.opened
+          : { ...view.opened, flipped: view.opened.flipped ?? view.flipped };
     return moveTo({ ...view, opened, flipped }, route, mark);
 }
 
@@ -228,8 +257,9 @@ const same = (view: BookView): ViewChange => ({ view, history: "replace" });
 /** 開いた手順の、分かれた所へ。 */
 export function backToOpened(view: BookView): ViewChange {
     if (!isAway(view)) return same(view);
-    const { line, from, ply, given } = view.opened;
-    return moveTo(view, { line, from, ply, similar: null }, given);
+    const { flipped = view.flipped, ...opened } = view.opened;
+    const { line, from, ply, given } = opened;
+    return moveTo({ ...view, opened, flipped }, { line, from, ply, similar: null }, given);
 }
 
 /** 似た局面を探した元の手順の、手数 `ply` の局面へ。 */
@@ -252,7 +282,13 @@ export function setPanel(view: BookView, panel: BookPanel): ViewChange {
     return { view: next, history: isBrowsing(next) || panel === view.panel ? "replace" : "push" };
 }
 
-export const flip = (view: BookView): ViewChange => same({ ...view, flipped: !view.flipped });
+/** 自分で回した向きは、分かれた手順から戻っても変えない。 */
+export const flip = (view: BookView): ViewChange =>
+    same({
+        ...view,
+        flipped: !view.flipped,
+        opened: { ...view.opened, flipped: undefined },
+    });
 
 /** 棋譜で、手数 `ply` の局面から指した手。棋譜と違う手順の上なら null。 */
 export function kifuMoveAt({ opened, line }: BookView, ply: number): string | null {
@@ -308,7 +344,8 @@ const isOpened = (value: unknown): value is OpenedLine => {
         isOptional(opened.opening, "string") &&
         isOptional(opened.given, "string") &&
         isOptional(opened.names, "object") &&
-        isOptional(opened.cut, "object")
+        isOptional(opened.cut, "object") &&
+        ["boolean", "undefined"].includes(typeof opened.flipped)
     );
 };
 

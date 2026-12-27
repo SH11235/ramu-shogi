@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createTestBook, HIRATE, testReading } from "../book-test-support";
 import { walkLine } from "../positions";
-import { type HeldOrder, holdOrder, withPlayed } from "./useMoveTable";
+import { type HeldOrder, holdOrder, listRows } from "./useMoveTable";
 
 const START = walkLine({ start: HIRATE, startPly: 0, moves: [] })[0];
 const KNOWN = createTestBook({ "": "2g2f:44 7g7f:40 1g1f:0" }).book;
@@ -62,20 +62,21 @@ describe("holdOrder", () => {
     });
 });
 
-describe("withPlayed", () => {
-    const listed = ["2g2f", "7g7f", "1g1f", "5g5f", "9g9f"];
+describe("listRows", () => {
+    const book = ["2g2f", "7g7f", "1g1f", "5g5f", "9g9f"];
+    const brief = ["2g2f", "7g7f"];
+    const list = (found: string[], played: string | null, full = false) =>
+        listRows({ book, brief, found }, { played, full });
 
-    it("定跡に無い棋譜の手も行にする。広い画面では下に足し、スマホでは 4 行目に置く", () => {
-        expect(withPlayed(listed, "3g3f", false)).toEqual([...listed, "3g3f"]);
-        const raised = ["2g2f", "7g7f", "1g1f", "3g3f", "5g5f", "9g9f"];
-        expect(withPlayed(listed, "3g3f", true)).toEqual(raised);
-        expect(withPlayed(["2g2f"], "3g3f", true)).toEqual(["2g2f", "3g3f"]);
+    it("検討で見つけた手は、定跡の手なら順位の所へ、定跡に無い手なら下へ足す", () => {
+        expect(list([], null)).toEqual(brief);
+        expect(list(["4g4f", "5g5f"], null)).toEqual(["2g2f", "7g7f", "5g5f", "4g4f"]);
+        expect(list(["4g4f"], null, true)).toEqual([...book, "4g4f"]);
     });
 
-    it("定跡にある棋譜の手は、見える所にあれば動かさず、スマホで下に隠れるときだけ上げる", () => {
-        expect(withPlayed(listed, "5g5f", true)).toBe(listed);
-        expect(withPlayed(listed, "9g9f", false)).toBe(listed);
-        expect(withPlayed(listed, "9g9f", true)).toEqual(["2g2f", "7g7f", "1g1f", "9g9f", "5g5f"]);
-        expect(withPlayed(listed, null, true)).toBe(listed);
+    it("定跡に無い棋譜の手は先頭に、定跡にある棋譜の手は順位の所に置く", () => {
+        expect(list(["4g4f"], "3g3f")).toEqual(["3g3f", "2g2f", "7g7f", "4g4f"]);
+        expect(list(["3g3f"], "3g3f")).toEqual(["3g3f", "2g2f", "7g7f"]);
+        expect(list([], "7g7f")).toEqual(brief);
     });
 });

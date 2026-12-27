@@ -17,7 +17,7 @@ const choice =
 function OtherPieces({ piece, choose }: { piece: string; choose: (code: string) => void }) {
     const [open, setOpen] = useState(false);
     return (
-        <Popover open={open} onOpenChange={setOpen}>
+        <Popover modal open={open} onOpenChange={setOpen}>
             <PopoverTrigger className={cn(choice, "text-xs text-wafuu-ai")}>
                 {t("bookPage.image.more")}
             </PopoverTrigger>

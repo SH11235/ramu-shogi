@@ -3,7 +3,7 @@ import type { CutRequest } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { BookMiniBoard } from "@shogi/ui/components/book/BookBoards";
-import { ChoiceGroup } from "@shogi/ui/components/choice-group";
+import { BookChoice } from "@shogi/ui/components/book/BookChoice";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
@@ -45,10 +45,8 @@ function Question<T extends number | null>({
         <fieldset className="flex flex-col gap-1.5 md:flex-row md:items-center">
             {/* legend は、float を付けると枠の見出しでなくなり、ほかの子と横に並べられる。 */}
             <legend className="float-left font-medium md:w-48 md:shrink-0">{title}</legend>
-            <ChoiceGroup
-                size="lg"
-                layout="fill"
-                className="min-w-0 flex-1"
+            <BookChoice
+                className="h-11 shrink-0 md:flex-1 md:shrink"
                 disabled={disabled}
                 options={choices.map((choice, i) => ({ value: i, label: labelOf(choice) }))}
                 value={choices.indexOf(value)}

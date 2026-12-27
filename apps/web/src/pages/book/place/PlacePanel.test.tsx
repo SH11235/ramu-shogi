@@ -111,9 +111,9 @@ it("見つかった局面を定跡の中の手順で開き、先後が逆なら�
     await press("4i");
     fireEvent.click(button(/^1手目 ☗2六歩/));
     const given = { given: true, flipped: false };
-    expect(actions.open).toHaveBeenCalledWith(positions[0].line, "book", { ...given, ply: 1 });
+    expect(actions.open).toHaveBeenCalledWith(positions[0].line, "placed", { ...given, ply: 1 });
     fireEvent.click(button(/^2手目 ☖3四歩（先後逆）/));
-    expect(actions.open).toHaveBeenCalledWith(positions[1].line, "book", {
+    expect(actions.open).toHaveBeenCalledWith(positions[1].line, "placed", {
         ...given,
         ply: 2,
         flipped: true,

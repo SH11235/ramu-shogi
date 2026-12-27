@@ -1,5 +1,5 @@
 import { cn } from "@shogi/design-system";
-import { AnalysisStatus, ReadingWait, STATUS_HEIGHT } from "../analyze/AnalysisStatus";
+import { AnalysisStatus } from "../analyze/AnalysisStatus";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { rem } from "../layout";
 import { UnreadableBook } from "../moves/UnreadableBook";
@@ -12,6 +12,7 @@ import type { TreeView } from "./useTreeView";
 
 /** 木の下に開く欄の、高さの割合。木には、いまの局面の候補手が残る。 */
 const BELOW = 0.44;
+const STATUS_HEIGHT = 40;
 
 interface TreeAreaProps {
     table: MoveTable;
@@ -40,13 +41,8 @@ export function TreeArea({ table, analysis, ready, tree, height }: TreeAreaProps
                     <TreePanel table={table} tree={tree} height={treeHeight} />
                 </div>
                 {table.reads && (
-                    <div className="relative shrink-0 border-t border-border">
-                        <AnalysisStatus table={table} analysis={analysis} />
-                        {analysis.reading && (
-                            <span className="absolute inset-y-0 left-3 flex items-center text-xs text-wafuu-sumi-light">
-                                <ReadingWait reading={table.reading !== null} ready={ready} />
-                            </span>
-                        )}
+                    <div className="flex h-10 shrink-0 items-center justify-end border-t border-border px-3 text-xs whitespace-nowrap text-wafuu-sumi-light">
+                        <AnalysisStatus table={table} analysis={analysis} ready={ready} />
                     </div>
                 )}
             </div>

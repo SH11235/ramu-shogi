@@ -12,7 +12,12 @@ import { createBookReader, type ReaderState } from "./reader";
 
 const LINE = { start: HIRATE, startPly: 0, moves: ["2g2f", "8c8d", "2f2e"] };
 const SFENS = walkLine(LINE).map(({ sfen }) => sfen);
-const target = (ply: number) => ({ line: LINE, ply, sfen: SFENS[ply] });
+const target = (ply: number, wants: string[] = []) => ({
+    line: LINE,
+    ply,
+    sfen: SFENS[ply],
+    wants,
+});
 
 const info = (depth: number, scoreCp: number, pv: string[], multipv = 1): EngineInfoEvent => ({
     type: "info",
@@ -34,6 +39,7 @@ const whole = (depth: number, scoreCp: number, pv: string[], turn: keyof typeof 
 /** 読んでいる局面と、手放したかだけを覚えるエンジン。 */
 function createFakeEngine({ resumable = true } = {}) {
     const started: string[][] = [];
+    const lines: string[] = [];
     const listeners = new Set<(event: EngineEvent) => void>();
     let moves: string[] = [];
     let running = 0;
@@ -42,6 +48,9 @@ function createFakeEngine({ resumable = true } = {}) {
         init: async () => undefined,
         loadPosition: async (_sfen: string, next: string[] = []) => {
             moves = next;
+        },
+        setOption: async (_name: string, value: string) => {
+            lines.push(value);
         },
         subscribe(listener: (event: EngineEvent) => void) {
             listeners.add(listener);
@@ -89,6 +98,8 @@ function createFakeEngine({ resumable = true } = {}) {
     return {
         client: client as unknown as EngineClient,
         started,
+        /** 局面を渡す前に替えた、読む手の数。 */
+        lines,
         running: () => running,
         /** いまの探索の途中の結果を届ける。返り値は、後から遅れて届けるため。 */
         send: (events: EngineInfoEvent[]) => {
@@ -227,6 +238,52 @@ describe("createBookReader", () => {
         reader.pause();
         await settle();
         expect(placed()).toEqual([...OTHERS.sente, "7g7f", "2g2f"]);
+    });
+
+    it("上位に入らない手は、その手を指した局面を 1 手だけ読んで、先手から見た値と深さをそろえる", async () => {
+        const { engine, reader, state } = setUp();
+        const placed = (usi: string) =>
+            state()
+                ?.readings.get(SFENS[2])
+                ?.placed.find((move) => move.usi === usi);
+        reader.read(target(2, ["9i9h", "2f2e"]));
+        await settle();
+        engine.send(whole(11, 40, ["2f2e"]));
+        await settle();
+        expect(engine.started).toHaveLength(1);
+        engine.send(whole(12, 40, ["2f2e"]));
+        await settle();
+        expect(engine.started.at(-1)).toEqual(["2g2f", "8c8d", "9i9h"]);
+        expect(engine.lines).toEqual(["1"]);
+        engine.send([info(10, 80, ["8d8e"])]);
+        await settle();
+        expect(placed("9i9h")).toBeUndefined();
+        engine.send([info(11, 90, ["8d8e", "2f2e"])]);
+        await settle();
+        expect(placed("9i9h")).toEqual({
+            usi: "9i9h",
+            score: { kind: "cp", value: -90 },
+            depth: 12,
+            pv: ["8d8e", "2f2e"],
+        });
+        expect(state()?.readings.get(SFENS[2])).toMatchObject({ depth: 12, running: true });
+
+        // 元の局面へ戻り、浅い深さから届き直しても、前の結果を替えない。
+        expect(engine.started.at(-1)).toEqual(["2g2f", "8c8d"]);
+        expect(engine.lines).toEqual(["1", "5"]);
+        engine.send(whole(3, 999, ["7g7f"]));
+        await settle();
+        expect(state()?.readings.get(SFENS[2])?.moves[0].usi).toBe("2f2e");
+        expect(engine.started).toHaveLength(3);
+        // 上位の手だけが深くなった後は、別の手も読み直す。
+        for (const depth of [13, 16]) engine.send(whole(depth, 40, ["2f2e"]));
+        await settle();
+        expect(engine.started.at(-1)).toEqual(["2g2f", "8c8d", "9i9h"]);
+        reader.pause();
+        await settle();
+        expect(engine.running()).toBe(0);
+        expect(state()?.readings.get(SFENS[2])).toMatchObject({ depth: 16, running: false });
+        expect(placed("9i9h")?.depth).toBe(12);
     });
 
     it("離れたら、読んでいる途中でもエンジンを手放す", async () => {

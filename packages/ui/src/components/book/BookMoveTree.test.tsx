@@ -1,6 +1,12 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BookMoveTree, type BookMoveTreeProps, type BookTreeNode } from "./BookMoveTree";
+import {
+    BookMoveTree,
+    type BookMoveTreeProps,
+    type BookTreeBox,
+    type BookTreeNode,
+    BookTreeZoom,
+} from "./BookMoveTree";
 import { movePointer, stubHover } from "./look-test-support";
 
 afterEach(() => {
@@ -30,6 +36,18 @@ const NODES = [
 ];
 const NAMES = ["開始", "2六歩", "7六歩", "8四歩", "3四歩", "ほか3", "20手目に合流"];
 
+const LABELS: BookMoveTreeProps["labels"] = {
+    tree: "定跡の木",
+    start: "開始",
+    ply: (n) => `${n}手目`,
+    value: "評価値",
+    ahead: "続き",
+    noValue: "値なし",
+    open: (move) => `${move} の先を開く`,
+    close: (move) => `${move} の先をたたむ`,
+    toCurrent: "いまの局面へ",
+};
+
 function show(props: Partial<BookMoveTreeProps> = {}) {
     const all: BookMoveTreeProps = {
         nodes: NODES,
@@ -47,19 +65,7 @@ function show(props: Partial<BookMoveTreeProps> = {}) {
         onToggle: vi.fn(),
         onMore: vi.fn(),
         contain: true,
-        labels: {
-            tree: "定跡の木",
-            start: "開始",
-            ply: (n) => `${n}手目`,
-            value: "評価値",
-            ahead: "続き",
-            noValue: "値なし",
-            open: (move) => `${move} の先を開く`,
-            close: (move) => `${move} の先をたたむ`,
-            zoomIn: "拡大",
-            zoomOut: "縮小",
-            toCurrent: "いまの局面へ",
-        },
+        labels: LABELS,
         ...props,
     };
     return { ...all, ...render(<BookMoveTree {...all} />) };
@@ -100,31 +106,31 @@ describe("BookMoveTree", () => {
         expect(onSelect).toHaveBeenLastCalledWith(4);
     });
 
-    it("評価値と続きの見出しは、いまの局面の候補の列にだけ出す", () => {
-        const { container } = show();
+    it("評価値と続きの見出しは手のある列のどれにも出し、検討の間はいまの局面の候補の列だけ読みにする", () => {
+        const { container } = show({ labels: { ...LABELS, read: "今の読み" } });
         const header = container.querySelector("[aria-hidden=true].sticky");
         expect([...(header?.children ?? [])].map((at) => at.textContent)).toEqual([
             "開始",
-            "1手目",
-            "2手目評価値続き",
-            "3手目",
+            "1手目評価値続き",
+            "2手目評価値今の読み",
+            "3手目評価値続き",
         ]);
     });
 
-    it("検討の間は、読んだ値を評価値の横に並べ、上位から外れた値は色を外す", () => {
-        show({
-            describe: (id) => ({
-                text: NAMES[id],
-                label: NAMES[id],
-                ...(id > 0 && { mark: "☗", value: 10 }),
-                ...(id === 3 && {
-                    read: { score: { kind: "cp", value: 82 }, past: "深さ 10", mate: "詰み" },
-                }),
-            }),
+    it("矢印と同じ色で塗るのは、定跡の最善では手番の印、検討の間は今の読みの値にする", () => {
+        const describe = (read?: BookTreeBox["read"]) => (id: number) => ({
+            text: NAMES[id],
+            label: NAMES[id],
+            ...(id > 0 && { mark: "☗" as const, value: 10 }),
+            ...(id === 3 && { best: true, read }),
         });
-        const read = screen.getByText("+82");
-        expect(button("8四歩").contains(read)).toBe(true);
-        expect(read.className).toContain("text-wafuu-sumi-light");
+        const { unmount } = show({ describe: describe() });
+        expect(button("8四歩").textContent).toBe("18四歩+10");
+        expect(button("3四歩").textContent).toBe("☗3四歩+10");
+        unmount();
+        show({ describe: describe({ score: { kind: "cp", value: 82 }, mate: "詰み" }) });
+        expect(button("8四歩").textContent).toBe("☗8四歩+10+82");
+        expect(button("8四歩").querySelector("[data-best-read]")?.textContent).toBe("+82");
     });
 
     it("マウスを乗せて知らせるのは、いまの局面の候補だけ", () => {
@@ -141,12 +147,15 @@ describe("BookMoveTree", () => {
         expect(onHover).toHaveBeenLastCalledWith(null);
     });
 
-    it("拡大率を渡さない画面では、拡大・縮小のボタンを出さない", () => {
-        const { onZoom, unmount } = show();
+    it("拡大・縮小は 1 段ずつ動かし、いちばん小さい所では縮小を押せない", () => {
+        const onZoom = vi.fn();
+        const labels = { zoomIn: "拡大", zoomOut: "縮小" };
+        const { rerender } = render(<BookTreeZoom zoom={1} onZoom={onZoom} labels={labels} />);
         fireEvent.click(button("縮小"));
-        expect(onZoom).toHaveBeenCalledExactlyOnceWith(0.8);
-        unmount();
-        show({ onZoom: undefined });
-        expect(screen.queryByRole("button", { name: "縮小" })).toBeNull();
+        expect(onZoom).toHaveBeenLastCalledWith(0.8);
+        rerender(<BookTreeZoom zoom={0.64} onZoom={onZoom} labels={labels} />);
+        expect(button("縮小")).toHaveProperty("disabled", true);
+        fireEvent.click(button("拡大"));
+        expect(onZoom).toHaveBeenCalledTimes(2);
     });
 });

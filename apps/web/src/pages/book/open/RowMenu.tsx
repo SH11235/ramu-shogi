@@ -19,7 +19,7 @@ export function RowMenu({ name, items }: RowMenuProps) {
     const trigger = useRef<HTMLButtonElement>(null);
     const label = t("bookPage.open.menu", { name });
     return (
-        <Popover open={open} onOpenChange={setOpen}>
+        <Popover modal open={open} onOpenChange={setOpen}>
             <PopoverTrigger
                 ref={trigger}
                 aria-label={label}

@@ -8,8 +8,8 @@ import { useBookLine } from "../useBookLine";
 import { type BookView, openLine, startView } from "../view";
 import { type BookViewer, BookViewerContext, useBookViewer } from "../viewer/context";
 import { SimilarAskProvider, useSimilarAsk } from "./ask";
-import { SimilarBar } from "./SimilarBar";
 import { SimilarPanel, useShowsSimilar } from "./SimilarPanel";
+import { useSimilarMarks } from "./useSimilarMarks";
 
 interface Blocker {
     disabled: boolean;
@@ -50,6 +50,7 @@ const found: SimilarPosition = {
 let height: number | undefined;
 
 function Candidates() {
+    useSimilarMarks();
     const { current } = useBookViewer();
     const { ask } = useSimilarAsk();
     if (useShowsSimilar(current)) return <SimilarPanel at={current} height={height} />;
@@ -99,7 +100,6 @@ function show(
     render(
         <Viewer>
             <SimilarAskProvider>
-                <SimilarBar />
                 <Candidates />
             </SimilarAskProvider>
         </Viewer>,
@@ -122,23 +122,19 @@ const variants = ["8P/PPPPPPPP1", "P8/1PPPPPPPP", "4P4/PPPP1PPPP", "6P2/PPPPPP1P
 describe("定跡に無い局面", () => {
     const outside: BookLine = { ...TREE_LINE, moves: [...TREE_LINE.moves, "9g9f"] };
 
-    it("外れ方と、頼まれなくても探した札を出し、候補がある最後の局面へ戻れる", async () => {
+    it("外れ方と、頼まれなくても探した札を出す", async () => {
         const { actions, search } = show(startView(outside, 3));
         await screen.findByRole("heading", { name: "似た局面" });
         expect(screen.getByText("☗9六歩 は定跡にない手です")).toBeTruthy();
         fireEvent.click(await card());
         expect(actions.openSimilar).toHaveBeenCalledWith([found], 0);
         expect(search).toHaveBeenCalledTimes(1);
-        fireEvent.click(screen.getByRole("button", { name: "3手目の候補へ戻る" }));
-        expect(actions.goTo).toHaveBeenCalledWith(2);
     });
 
     it("候補にある手の先が無ければ、定跡の終わりだと書く", async () => {
         const ended = { ...TREE_LINE, moves: [...TREE_LINE.moves, "2f2e"] };
-        const { actions } = show(startView(ended, 3));
+        show(startView(ended, 3));
         expect(await screen.findByText("定跡はここまでです")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: "3手目の候補へ戻る" }));
-        expect(actions.goTo).toHaveBeenCalledWith(2);
     });
 
     it("棋譜の結論がもう書いてあれば、同じことを 2 度書かない", async () => {
@@ -146,7 +142,6 @@ describe("定跡に無い局面", () => {
         show(kifu);
         await card();
         expect(screen.queryByText(/定跡にない手です/)).toBeNull();
-        expect(screen.getByRole("button", { name: "3手目の候補へ戻る" })).toBeTruthy();
     });
 
     it("高さに入る枚数だけを出し、途中で切れた札を出さない", async () => {
@@ -166,7 +161,6 @@ describe("定跡に無い局面", () => {
         show({ ...startView(outside, 3), panel: "analyze" });
         await card();
         expect(screen.queryByText(/定跡にない手です/)).toBeNull();
-        expect(screen.getByRole("button", { name: "3手目の候補へ戻る" })).toBeTruthy();
     });
 
     it("外れてから 10 手を過ぎたら、押すまで探さない", async () => {
@@ -193,10 +187,9 @@ describe("定跡に無い局面", () => {
         expect(search).toHaveBeenCalledTimes(2);
     });
 
-    it("貼った局面には、戻る候補が無いので、定跡に無いことだけを書く", async () => {
+    it("貼った局面には、外れた手が無いので、定跡に無いことだけを書く", async () => {
         show(startView({ start: found.sfen, startPly: 1, moves: [] }));
         expect(await screen.findByText("この局面は定跡にありません")).toBeTruthy();
-        expect(screen.queryByRole("button", { name: /候補へ戻る/ })).toBeNull();
     });
 
     it("似た局面が無ければ、そう書く", async () => {
@@ -301,11 +294,7 @@ describe("定跡にある局面", () => {
 });
 
 describe("似た局面へ移った後", () => {
-    it("ほかの札へ移れ、手を進めると、行も違う升の印も消える", async () => {
-        const other = {
-            ...found,
-            sfen: "lnsgkgsnl/1r5b1/ppppppppp/9/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL w -",
-        };
+    it("違う升に印を付け、手を進めると消す", async () => {
         const line: BookLine = { start: found.sfen, startPly: 1, moves: ["8c8d"] };
         const view: BookView = {
             ...openLine(startView(TREE_LINE, 1), line, "similar").view,
@@ -314,19 +303,14 @@ describe("似た局面へ移った後", () => {
                 from: "book",
                 ply: 1,
                 similar: null,
-                found: [found, other],
+                found: [found],
                 index: 0,
             },
         };
-        const { actions, setBoardMarks, setView } = show({ ...view, ply: 1 });
+        const { setBoardMarks, setView } = show({ ...view, ply: 1 });
         await screen.findByRole("button", { name: /候補手/ }).catch(() => undefined);
         expect(setBoardMarks).toHaveBeenLastCalledWith({ squares: ["2f", "2g"], arrows: "none" });
-        fireEvent.click(screen.getByRole("button", { name: "似た局面 1" }));
-        expect(actions.openSimilar).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole("button", { name: "似た局面 2" }));
-        expect(actions.openSimilar).toHaveBeenCalledWith([found, other], 1);
         await setView({ ...view, ply: 2 });
         expect(setBoardMarks).toHaveBeenLastCalledWith(null);
-        expect(screen.queryByRole("button", { name: /^似た局面/ })).toBeNull();
     });
 });

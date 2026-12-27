@@ -402,7 +402,7 @@
     "nnueDownload.checkingMessage": "Checking files…",
     "nnueDownload.confirmTitle": "Download {names}?",
     "nnueDownload.considerButton": "Analyze",
-    "nnueDownload.considerDownloadDescription": "The download is {size}. Analysis starts when it finishes.",
+    "nnueDownload.considerDownloadDescription": "Downloads {names} ({size}). Analysis starts when it finishes.",
     "nnueDownload.considerReadyMessage": "Download complete. Ready to analyze.",
     "nnueDownload.downloadAndAnalyzeButton": "Download & analyze",
     "nnueDownload.downloadAndBenchmarkButton": "Download & benchmark",

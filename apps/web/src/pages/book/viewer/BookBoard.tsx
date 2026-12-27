@@ -5,7 +5,7 @@ import {
     type PositionState,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
-import { BookHand } from "@shogi/ui/components/book/BookBoards";
+import { BookHand, handPieceOffset } from "@shogi/ui/components/book/BookBoards";
 import { ShogiBoard } from "@shogi/ui/components/shogi-board";
 import { moveArrow, type ShogiBoardMark } from "@shogi/ui/components/shogi-board-arrows";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
@@ -19,17 +19,45 @@ import { hasOpenDialog } from "./keys";
 
 type Selection = { kind: "square"; square: string } | { kind: "hand"; piece: PieceType };
 
-/** 太い矢印は最善の手だけ。`preview` には細い矢印を足す。成と不成は同じ矢印になる。 */
-function moveArrows(
-    best: string | null,
-    preview: string | null,
-    side: PositionState["turn"],
-): ShogiBoardMark[] {
-    const adds = preview !== null && preview.slice(0, 4) !== best?.slice(0, 4);
-    return [
-        best !== null && moveArrow(best, side, "primary"),
-        adds && moveArrow(preview, side, "secondary"),
-    ].filter((arrow) => arrow !== false && arrow !== null);
+export interface ArrowMoves {
+    /** 塗った太い矢印を引く、最善の手。 */
+    best: string | null;
+    /** 中を抜いた矢印を引く、棋譜で指した手。 */
+    played: string | null;
+    /** 細い矢印を引く、見ている行の手。 */
+    preview: string | null;
+}
+
+/** 手ごとに矢印は 1 本。成と不成は同じ矢印になる。 */
+function movesToDraw({ best, played, preview }: ArrowMoves) {
+    const drawn = new Set<string>();
+    const all = [
+        { usi: best, emphasis: "primary", outline: false },
+        { usi: played, emphasis: "primary", outline: true },
+        { usi: preview, emphasis: "secondary", outline: false },
+    ] as const;
+    return all.flatMap(({ usi, ...look }) => {
+        const path = usi?.slice(0, 4);
+        if (!path || drawn.has(path)) return [];
+        drawn.add(path);
+        return [{ usi: path, ...look }];
+    });
+}
+
+/** 盤と駒台の間の px。駒台は盤の下端 (反転したときの相手側は上端) にそろう。 */
+const HAND_GAP = { narrow: { labels: 12, gap: 2, rim: 2 }, wide: { labels: 16, gap: 6, rim: 6 } };
+
+/** 打つ駒の、駒台の中の位置。1 マスを 1 とする。 */
+function handPoint(
+    { hands, turn }: PositionState,
+    piece: PieceType,
+    { cell, flipped, narrow }: Pick<BookBoardProps, "cell" | "flipped" | "narrow">,
+): readonly [number, number] {
+    const { labels, gap, rim } = HAND_GAP[narrow ? "narrow" : "wide"];
+    const half = (0.8 * cell + rim) / 2;
+    const along = handPieceOffset(hands[turn], piece, cell);
+    const near = (turn === "sente") !== flipped;
+    return near ? [9 + (labels + gap + half) / cell, 9 - along] : [-(gap + half) / cell, along];
 }
 
 export interface BookBoardProps {
@@ -40,11 +68,11 @@ export interface BookBoardProps {
     sfen: string;
     /** いまの局面へ進んだ手。 */
     lastMove: string | null;
-    /** 太い矢印を引く、最善の手。 */
-    best: string | null;
+    /** 引かないときは null。 */
+    arrows: ArrowMoves | null;
     marks: BoardMarks | null;
-    /** 細い矢印を引く、見ている行の手。 */
-    preview: string | null;
+    /** 駒台との間を詰める、スマホの幅。 */
+    narrow: boolean;
     override: BoardOverride | null;
     onMove: (usi: string) => void;
 }
@@ -56,9 +84,9 @@ export function BookBoard({
     position,
     sfen,
     lastMove,
-    best,
+    arrows,
     marks,
-    preview,
+    narrow,
     override,
     onMove,
 }: BookBoardProps) {
@@ -162,6 +190,16 @@ export function BookBoard({
     );
     const pressable = new Set(override ? [] : [...own, ...(shadow?.targets ?? [])]);
 
+    function arrowMarks(moves: ArrowMoves): ShogiBoardMark[] {
+        return movesToDraw(moves).flatMap(({ usi, emphasis, outline }) => {
+            const arrow = moveArrow(usi, position.turn, emphasis);
+            if (!arrow) return [];
+            const { dropPiece } = arrow;
+            const dropFrom = dropPiece && handPoint(position, dropPiece, { cell, flipped, narrow });
+            return { ...arrow, outline, dropFrom };
+        });
+    }
+
     const squares = (override ?? marks)?.squares;
     const last = !override && lastMove ? deriveLastMove(lastMove) : undefined;
     const [left, right] = flipped ? (["sente", "gote"] as const) : (["gote", "sente"] as const);
@@ -206,7 +244,7 @@ export function BookBoard({
                         moveShadow={shadow}
                         markedSquares={squares && new Set(squares)}
                         pressableSquares={override?.onSquare ? undefined : pressable}
-                        arrows={override ? undefined : moveArrows(best, preview, position.turn)}
+                        arrows={override || !arrows ? undefined : arrowMarks(arrows)}
                     />
                 </div>
                 {override?.overlay}

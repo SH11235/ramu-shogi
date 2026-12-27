@@ -6,11 +6,12 @@ import { CutPanel } from "../cut/CutPanel";
 import type { BookExport } from "../export/useBookExport";
 import { ImagePanel } from "../image/ImagePanel";
 import { APP_HEADER_HEIGHT, BOOK_GAP, BOOK_STACK_GAP, rem } from "../layout";
+import { LinePanel } from "../moves/LinePanel";
 import { MovesArea } from "../moves/MovesArea";
 import type { MoveTable } from "../moves/useMoveTable";
 import { PlacePanel } from "../place/PlacePanel";
 import type { TreeView } from "../tree/useTreeView";
-import { useBookViewer } from "./context";
+import { type BookViewer, useBookViewer } from "./context";
 import { useNoticeRoom } from "./useBookLayout";
 import { editsBoard } from "./values";
 
@@ -32,6 +33,10 @@ function areaStyle(viewer: ReturnType<typeof useBookViewer>): CSSProperties {
     };
 }
 
+/** 次の手の所だけに出し、棋譜の欄を残すか。盤の横か下に、2 つの欄が並ぶ幅だけ。 */
+export const besideLine = ({ view, layout }: Pick<BookViewer, "view" | "layout">) =>
+    view.panel === "added" && (layout.kind === "wide" || layout.kind === "tall");
+
 interface PanelAreaProps {
     analysis: AnalysisSwitch;
     reader: ReaderState;
@@ -43,7 +48,7 @@ interface PanelAreaProps {
 /** 盤の塊のほかの所。 */
 export function PanelArea({ analysis, reader, table, exporting, tree }: PanelAreaProps) {
     const viewer = useBookViewer();
-    const { view, layout, image } = viewer;
+    const { view, layout, image, actions } = viewer;
     const { panel } = view;
     const room = useNoticeRoom(layout);
     // 画像は履歴に残らないので、戻る・進むで欄だけが開くことがある。
@@ -67,6 +72,25 @@ export function PanelArea({ analysis, reader, table, exporting, tree }: PanelAre
         cut: <CutPanel key="cut" />,
     }[panel];
     const page = layout.kind === "phone" && panel !== "image" && panel !== "place";
+    if (besideLine(viewer)) {
+        // 手を押すと盤と一緒に棋譜も動くので、どこの手かが分かる。
+        return (
+            <div className="flex items-start" style={{ ...areaStyle(viewer), gap: rem(BOOK_GAP) }}>
+                <div
+                    className="h-full"
+                    style={{ width: rem(layout.movesWidth), paddingBottom: rem(room.panel) }}
+                >
+                    {content}
+                </div>
+                <LinePanel
+                    onOpen={(sfen) => {
+                        table.open(sfen, false);
+                        actions.setPanel("moves");
+                    }}
+                />
+            </div>
+        );
+    }
     if (!page) {
         return (
             <div style={{ ...areaStyle(viewer), paddingBottom: rem(room.panel) }}>{content}</div>

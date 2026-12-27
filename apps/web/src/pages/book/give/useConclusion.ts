@@ -1,11 +1,14 @@
 import type { Square } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import {
     formatBookMove,
     type MoveDisplayNotation,
     squareLabel,
     withTurnMark,
 } from "@shogi/ui/notation/moveDisplay";
+import { useEffect, useEffectEvent } from "react";
+import { lineEnd } from "../view";
 import { type BookViewer, useBookViewer, type ViewerPosition } from "../viewer/context";
 import { moveNameAt } from "../viewer/values";
 import { type Conclusion, concludeRecord } from "./conclusion";
@@ -40,6 +43,39 @@ export function cutMoveName(
     return withTurnMark(turn, move);
 }
 
+const cutText = (
+    viewer: Pick<BookViewer, "view" | "line">,
+    n: number,
+    notation: MoveDisplayNotation,
+) => {
+    const move = cutMoveName(viewer, notation);
+    const m = n - 1;
+    return move
+        ? t("bookPage.record.illegal", { n, move, m })
+        : t("bookPage.record.unreadable", { n, m });
+};
+
+/** 途中で止めたことを知らせた棋譜の印。戻る・進むで同じ棋譜へ来ても、もう一度は出さない。 */
+const told = new Set<string>();
+
+/** 棋譜を途中で止めていて、欄の結論がほかのことを書いているとき、止めたことを 1 度だけ知らせる。 */
+export function useCutNotice() {
+    const viewer = useBookViewer();
+    const { view, actions } = viewer;
+    const notation = useMoveDisplayNotation();
+    const conclusion = useConclusion();
+    const { cut, given, line } = view.opened;
+    const mark = cut && conclusion && conclusion.kind !== "cut" ? given : null;
+    const tell = useEffectEvent((id: string) => {
+        if (told.has(id)) return;
+        told.add(id);
+        actions.notify({ message: cutText(viewer, lineEnd(line) + 1, notation) });
+    });
+    useEffect(() => {
+        if (mark) tell(mark);
+    }, [mark]);
+}
+
 export function conclusionText(
     conclusion: Conclusion,
     viewer: { view: BookViewer["view"]; line: readonly ViewerPosition[] },
@@ -51,21 +87,13 @@ export function conclusionText(
             const move = moveNameAt(viewer.line, n - viewer.line[0].ply, notation);
             return t("bookPage.record.left", { n, move });
         }
-        case "ended":
-            return t("bookPage.record.ended", { n: conclusion.ply });
         case "throughout":
             return t("bookPage.record.throughout");
         case "returned":
             return t("bookPage.record.returned");
         case "unknown":
             return t("bookPage.record.unknown");
-        case "cut": {
-            const { ply: n } = conclusion;
-            const move = cutMoveName(viewer, notation);
-            const m = n - 1;
-            return move
-                ? t("bookPage.record.illegal", { n, move, m })
-                : t("bookPage.record.unreadable", { n, m });
-        }
+        case "cut":
+            return cutText(viewer, conclusion.ply, notation);
     }
 }

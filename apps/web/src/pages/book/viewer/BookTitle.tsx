@@ -15,16 +15,24 @@ import { useBookViewer } from "./context";
 import { MenuList } from "./MenuList";
 import { useMenu } from "./useMenu";
 
+/** スマホの帯に、見出しの大きさで 1 行に入る字数。 */
+const ONE_LINE = 8;
+
 /** 見ているものの名前。見本の定跡では、押すと戦型を選べる。 */
 export function BookTitle() {
     const { book, view, layout, actions } = useBookViewer();
     const { open, setOpen, trigger, pick, onCloseAutoFocus } = useMenu();
     const { from, opened } = view;
-    const className = cn(
-        layout.kind === "phone" ? SECTION_TITLE_CLASS : PAGE_TITLE_CLASS,
-        "min-w-0 truncate text-nowrap",
-    );
+    const phone = layout.kind === "phone";
     const name = viewName(view, book);
+    const className = cn(
+        phone ? SECTION_TITLE_CLASS : PAGE_TITLE_CLASS,
+        "min-w-0",
+        // スマホの帯に 1 行で入らない名前は、切らずに 2 行にする。
+        phone && name.length > ONE_LINE
+            ? "line-clamp-2 text-sm leading-tight break-words"
+            : "truncate text-nowrap",
+    );
     const isOpening = from === "book" && opened.from === "book" && book.id === SAMPLE_ID;
     if (!isOpening) return <h1 className={className}>{name}</h1>;
 
@@ -35,7 +43,7 @@ export function BookTitle() {
     }
     return (
         <h1 className="min-w-0">
-            <Popover open={open} onOpenChange={setOpen}>
+            <Popover modal open={open} onOpenChange={setOpen}>
                 <PopoverTrigger
                     ref={trigger}
                     className={cn(

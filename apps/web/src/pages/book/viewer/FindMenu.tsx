@@ -16,6 +16,8 @@ export function FindMenu() {
     const editing = editor !== null;
     return (
         <Popover
+            // 貼る欄を出したまま、盤と棋譜を見比べられるようにする。
+            modal={!editing}
             open={open || editing}
             onOpenChange={(next) => {
                 setOpen(next);

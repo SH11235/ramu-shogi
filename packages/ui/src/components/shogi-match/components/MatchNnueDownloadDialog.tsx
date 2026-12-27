@@ -16,21 +16,25 @@ import { presetDownloadSize, type useMatchNnueDownload } from "../hooks/useMatch
 /** ダウンロードの目的ごとの文言。既定は対局の開始。 */
 const PURPOSE_TEXT = {
     match: {
+        retry: "common.retryButton",
         action: "match.nnueDownload.downloadAndPlayButton",
         ready: "match.nnueDownload.playReadyMessage",
         readyAction: "match.setup.startButton",
     },
     analysis: {
+        retry: "common.retryButton",
         action: "match.nnueDownload.downloadAndAnalyzeButton",
         ready: "match.nnueDownload.analysisReadyMessage",
         readyAction: "match.batchAnalysis.startButton",
     },
     consider: {
+        retry: "bookPage.open.retry",
         action: "match.nnueDownload.downloadAndConsiderButton",
         ready: "match.nnueDownload.considerReadyMessage",
         readyAction: "match.nnueDownload.considerButton",
     },
     speed: {
+        retry: "common.retryButton",
         action: "match.nnueDownload.downloadAndBenchmarkButton",
         ready: "match.nnueDownload.benchmarkReadyMessage",
         readyAction: "match.nnueDownload.benchmarkButton",
@@ -124,7 +128,11 @@ export function MatchNnueDownloadDialog({
     const remainingKeys = new Set(presets.map((preset) => preset.presetKey));
     // 見出し・説明・明細・ボタンは、すべてこの段階から決める（失敗の知らせと準備完了の見出しが並ばない）。
     const stage = busy ? "busy" : error ? "error" : ready ? "ready" : "confirm";
-    const description = (bytes: number) => {
+    const confirmTitle = (names: string) =>
+        purpose === "consider"
+            ? t("bookPage.evaluator.title")
+            : t("match.nnueDownload.confirmTitle", { names });
+    const description = (bytes: number, names: string) => {
         const size = formatFileSize(bytes);
         switch (purpose) {
             case "match":
@@ -132,7 +140,7 @@ export function MatchNnueDownloadDialog({
             case "analysis":
                 return t("match.nnueDownload.analysisDownloadDescription", { size });
             case "consider":
-                return t("match.nnueDownload.considerDownloadDescription", { size });
+                return t("match.nnueDownload.considerDownloadDescription", { size, names });
             case "speed":
                 return t("match.nnueDownload.benchmarkDownloadDescription", { size });
         }
@@ -193,10 +201,8 @@ export function MatchNnueDownloadDialog({
                                 <StableText
                                     shown={stage === "error" ? "confirm" : stage}
                                     options={{
-                                        confirm: t("match.nnueDownload.confirmTitle", { names }),
-                                        requested: t("match.nnueDownload.confirmTitle", {
-                                            names: requestedNames,
-                                        }),
+                                        confirm: confirmTitle(names),
+                                        requested: confirmTitle(requestedNames),
                                         busy: t("match.nnueDownload.downloadingTitle"),
                                         ready: t("match.nnueDownload.readyTitle"),
                                     }}
@@ -214,8 +220,8 @@ export function MatchNnueDownloadDialog({
                                     <StableText
                                         shown={stage === "ready" ? "ready" : "confirm"}
                                         options={{
-                                            confirm: description(total),
-                                            requested: description(requestedTotal),
+                                            confirm: description(total, names),
+                                            requested: description(requestedTotal, requestedNames),
                                             ready: t(text.ready),
                                         }}
                                     />
@@ -323,7 +329,7 @@ export function MatchNnueDownloadDialog({
                                 options={{
                                     confirm: t(text.action),
                                     busy: t("match.nnueDownload.downloadingButton"),
-                                    error: t("common.retryButton"),
+                                    error: t(text.retry),
                                     ready: t(text.readyAction),
                                 }}
                             />

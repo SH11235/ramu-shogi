@@ -10,7 +10,7 @@ import type { LinePoint } from "../positions";
 import { walkLine } from "../positions";
 import { isSampleOpening, SAMPLE_ID, type SampleOpening } from "../sample";
 import { type BookView, isLine } from "../view";
-import { startName } from "../viewer/values";
+import { originName } from "../viewer/values";
 
 /** `12万局面`。 */
 export const positionsText = (positions: number) =>
@@ -19,8 +19,9 @@ export const positionsText = (positions: number) =>
         n: formatNumber(positions, { notation: "compact", useGrouping: true }),
     });
 
+/** 画面に出す定跡の名前。手元の定跡は、ファイルの名前から種類を除いたもの。 */
 export const bookName = ({ id, name }: Pick<RecentBook, "id" | "name">) =>
-    id === SAMPLE_ID ? t("bookPage.open.sample") : name;
+    id === SAMPLE_ID ? t("bookPage.open.sample") : name.replace(/\.(ybb|db)$/i, "") || name;
 
 /** 見本の札と、開いた見本の名前。戦型を決める前の局面は平手と呼ぶ。 */
 export function openingName(opening?: SampleOpening): string {
@@ -41,7 +42,7 @@ type NamedBook = Pick<RecentBook, "id" | "name">;
 
 /** 見ているものの名前。渡された棋譜は対局者、見本は戦型、手元の定跡はファイルの名前で呼ぶ。 */
 export function viewName({ from, opened }: BookView, book: NamedBook): string {
-    if (from !== "book" && from !== "kifu") return startName(from);
+    if (from !== "book" && from !== "kifu") return originName(from);
     const { names, opening } = opened;
     if (opened.from === "kifu") {
         return names

@@ -225,7 +225,7 @@ it("定跡にある局面は、手番と持ち駒を書いて、定跡の中の�
     expect(screen.getByText(/後手番 持ち駒/).textContent).toBe("後手番 持ち駒 なし");
     expect(screen.queryByText(t("bookPage.similar.title"))).toBeNull();
     fireEvent.click(opens()[0]);
-    expect(open).toHaveBeenCalledWith(at.line, "book", { ply: 1, given: true, flipped: false });
+    expect(open).toHaveBeenCalledWith(at.line, "image", { ply: 1, given: true, flipped: false });
 });
 
 it("先後が逆の局面は後に出し、盤を回して開く", async () => {
@@ -235,8 +235,9 @@ it("先後が逆の局面は後に出し、盤を回して開く", async () => {
     const title = screen.getByText(/（先後逆）$/);
     const same = screen.getByText("1手目 ☗2六歩");
     expect(same.compareDocumentPosition(title)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    fireEvent.click(opens()[1]);
-    expect(open).toHaveBeenCalledWith(route([]).line, "book", {
+    expect(opens()).toHaveLength(1);
+    fireEvent.click(named(t("bookPage.image.openMirrored")));
+    expect(open).toHaveBeenCalledWith(route([]).line, "image", {
         ply: 0,
         given: true,
         flipped: true,
@@ -261,7 +262,7 @@ it("定跡に無ければ似た局面を出し、押すと定跡の中の手順�
     await screen.findByText(t("bookPage.image.unknown"));
     fireEvent.click(await screen.findByRole("button", { name: /^1か所違い/ }));
     await waitFor(() =>
-        expect(open).toHaveBeenCalledWith(route([]).line, "book", {
+        expect(open).toHaveBeenCalledWith(route([]).line, "image", {
             ply: 0,
             given: true,
             flipped: false,
@@ -277,6 +278,9 @@ it("定跡に無い盤を、手番と持ち駒を入れて開く", async () => {
     const { open } = setup(WIDE);
     expect(screen.queryByRole("button", { name: t("bookPage.image.gote") })).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: t("bookPage.image.openAsIs") }));
+    // 押したボタンと入れ替わりに、手番と持ち駒の欄へ移る。
+    expect(screen.queryByRole("button", { name: t("bookPage.image.openAsIs") })).toBeNull();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(t("bookPage.image.openAsIs"));
     screen.getByText(t("bookPage.image.duplicateKing", { n: 2 }));
     expect(opens()[0].hasAttribute("disabled")).toBe(true);
     await press("5e");
@@ -288,6 +292,20 @@ it("定跡に無い盤を、手番と持ち駒を入れて開く", async () => {
         "image",
         { ply: 1 },
     );
+});
+
+it("持ち駒の行は、盤に全部ある駒の分を出さない", async () => {
+    const cells = cellsOf(HIRATE);
+    cells[40] = { piece: "", choices: ["", "P"], doubtful: false };
+    cells[8] = { piece: "", choices: ["", "l"], doubtful: false };
+    reader.read.mockResolvedValue(readAs(cells));
+    setup(WIDE);
+    fireEvent.click(await screen.findByRole("button", { name: t("bookPage.image.openAsIs") }));
+    const form = screen.getByRole("group", { name: t("bookPage.image.openAsIs") });
+    const names = within(form)
+        .getAllByRole("button", { name: /＋$/ })
+        .map((button) => button.getAttribute("aria-label"));
+    expect(names).toEqual(["先手の香 ＋", "後手の香 ＋"]);
 });
 
 it("does not reread a clamped corner and locks stale corrections during a new read", async () => {

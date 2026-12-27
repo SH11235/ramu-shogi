@@ -1,3 +1,4 @@
+import type { StudyScore } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -9,7 +10,6 @@ import {
     GRAPH_LINE_CLASS,
     GRAPH_LINE_WIDTH,
     GRAPH_PATH_CLASS,
-    GRAPH_PATH_WIDTH,
     GRAPH_TOGGLE_CLASS,
     type GraphArea,
     type GraphGeometry,
@@ -24,7 +24,7 @@ import {
 } from "../book-tree-viewer/graphParts";
 import { Button } from "../button";
 import { ChevronIcon } from "../chevron-icon";
-import { type BookRead, BookReadScore } from "./BookCandidate";
+import { BookReadScore } from "./BookCandidate";
 import { BookNoValue, BookScore, FitText } from "./BookText";
 import { BRANCH } from "./branch";
 import { lookHandlers } from "./lookHandlers";
@@ -38,6 +38,8 @@ const GEOMETRY: GraphGeometry = {
     boxHeight: 32,
     headerHeight: 28,
     pad: 8,
+    // 開閉の丸の上を線が通ると、隣の手から分かれた線に見える。
+    bend: 5,
 };
 const { colWidth: COL_WIDTH, boxWidth: BOX_WIDTH, rowHeight: ROW_HEIGHT } = GEOMETRY;
 const { boxHeight: BOX_HEIGHT, headerHeight: HEADER_HEIGHT, pad: PAD } = GEOMETRY;
@@ -45,15 +47,17 @@ const BAND_INSET = 3;
 /** 開閉の丸の中心の、箱の右端からの距離と、押せる所の大きさ。 */
 const TOGGLE_OFFSET = 11;
 const TOGGLE_SIZE = 40;
+/** いまの手順の線。ほかの枝と、太さではっきり分ける。 */
+const PATH_WIDTH = 4;
 /** 手の名前が読める拡大率だけを使う。 */
 const MIN_ZOOM = 1 / ZOOM_STEP ** 2;
 const MAX_ZOOM = ZOOM_STEP ** 2;
-/** 拡大・縮小のボタンが、右下の角から占める大きさ。 */
-const ZOOM_BUTTONS = { width: 92, height: 48 };
 /** これより遠くへ送るときは、滑らかに送らずに跳ぶ（枠の大きさに対する割合）。 */
 const SMOOTH_LIMIT = 1.5;
 /** 押した手は左へ動く。続けて押した 2 回目で、動いてきた別の手を選ばないように、この間は受けない。 */
 const DOUBLE_PRESS_MS = 350;
+
+const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 
 const boxLeft = (col: number) => boxLeftIn(GEOMETRY, col);
 const boxTop = (row: number) => boxTopIn(GEOMETRY, row);
@@ -84,13 +88,11 @@ export interface BookTreeBox {
     /** その手の先に、定跡がどこまであるか。 */
     ahead?: string;
     /** 検討の読み。`ahead` の代わりに出す。 */
-    read?: Pick<BookRead, "score" | "past"> & { mate: string };
-    /** いまの局面の 1 位の手。手番の印を、同じ色の丸の「1」に替える。 */
+    read?: { score: StudyScore; mate: string };
+    /** 盤の塗った矢印の手。手番の印か、今の読みの値を、矢印と同じ色で塗る。 */
     best?: boolean;
     /** 手の名前の後に添える言葉。値のある手では、`ahead` の代わりに出す。 */
     tag?: string;
-    /** 足した手か、足した手で値が替わった手。 */
-    added?: boolean;
 }
 
 export interface BookMoveTreeProps {
@@ -103,7 +105,7 @@ export interface BookMoveTreeProps {
     /** 根の局面の手数。 */
     startPly: number;
     zoom: number;
-    /** 省くと、拡大・縮小のボタンを出さない。 */
+    /** Ctrl＋ホイールで変える。省くと、変えられない。 */
     onZoom?: (zoom: number) => void;
     onSelect: (id: number) => void;
     onToggle: (id: number) => void;
@@ -119,11 +121,11 @@ export interface BookMoveTreeProps {
         ply: (n: number) => string;
         value: string;
         ahead: string;
+        /** 検討の間、いまの局面の候補の列で、`ahead` の代わりに書く名前。 */
+        read?: string;
         noValue: string;
         open: (move: string) => string;
         close: (move: string) => string;
-        zoomIn: string;
-        zoomOut: string;
         toCurrent: string;
     };
 }
@@ -160,6 +162,13 @@ export function BookMoveTree({
     const placed = layout.byId.get(current) ?? layout.items[0];
     const candidates = new Set(nodes[current].children);
     const parent = layout.items.find(({ id }) => nodes[id].children.includes(current));
+    /** 枠に入る列の、いちばん上の行。 */
+    const topRow = (leading: number) =>
+        layout.items.reduce(
+            (top, { col, row }) =>
+                col >= placed.col - leading && col <= placed.col + 1 ? Math.min(top, row) : top,
+            placed.row,
+        );
     /** いまの手の並びの、いちばん上の行。 */
     const firstSibling = layout.byId.get(parent ? nodes[parent.id].children[0] : current)?.row;
     /** いまの手の候補の、いちばん下の行。 */
@@ -182,12 +191,7 @@ export function BookMoveTree({
         PAD * 2 + layout.cols * COL_WIDTH,
         boxLeft(layout.cols - 1 - leading) - PAD + size.width,
     );
-    /** 候補の列が右下のボタンの下に来る狭い枠で、いちばん下の手をその上まで送るための高さ。 */
-    const controls =
-        onZoom && (boxLeft(leading + 1) + BOX_WIDTH) * zoom > size.width * zoom - ZOOM_BUTTONS.width
-            ? ZOOM_BUTTONS.height / zoom
-            : 0;
-    const height = Math.max(HEADER_HEIGHT + PAD * 2 + layout.rows * ROW_HEIGHT + controls, floor);
+    const height = Math.max(HEADER_HEIGHT + PAD * 2 + layout.rows * ROW_HEIGHT, floor);
 
     /** 自動で送った先。そこへ向かっている途中でもよい。利用者が自分で送ると null。 */
     const aimed = useRef<{ left: number; top: number } | null>(null);
@@ -250,17 +254,15 @@ export function BookMoveTree({
         const visible = element.clientHeight / scale;
         const above = HEADER_HEIGHT + PAD / 2;
         const topOf = (row: number) => boxTop(row) - above;
-        const bottom = boxTop(lastRow) + ROW_HEIGHT + controls;
-        let y = (aimed.current?.top ?? element.scrollTop) / scale;
-        // 前の手から候補の終わりまでを入れる。入りきらなければ、前の手より候補を優先する。
-        y = Math.max(y, bottom - visible);
-        y = Math.min(y, topOf(parent?.row ?? placed.row));
-        y = Math.max(y, bottom - visible);
+        const bottom = boxTop(lastRow) + ROW_HEIGHT;
+        // 見えている列を上端から並べる。入りきらなければ、いまの手の候補の終わりまでを入れる。
+        let y = Math.max(topOf(topRow(leading)), bottom - visible);
         // 低い枠でも、いまの手がどの手から分かれたのか分かるように、候補の 3 行を残して上を見せる。
         const rows = Math.floor((visible - above) / ROW_HEIGHT);
         const peeks = Math.min(placed.row - (firstSibling ?? placed.row), Math.max(0, rows - 3));
         y = Math.max(0, Math.min(y, topOf(placed.row - peeks)));
         scrollTo(homeLeft * scale, y * scale, glides);
+        // 木が低くて送りきれなければ、高さを足してから送り直す。
         setFloor(y + visible);
         // キーで選んでいるときは、フォーカスもいまの手へ移す。
         const focused = document.activeElement;
@@ -271,6 +273,15 @@ export function BookMoveTree({
         }
         measure();
     });
+
+    const reachAim = useEffectEvent(() => {
+        const element = frame.current;
+        const aim = aimed.current;
+        if (element && aim && aim.top > element.scrollTop) scrollTo(aim.left, aim.top, true);
+    });
+    useLayoutEffect(() => {
+        if (floor > 0) reachAim();
+    }, [floor]);
 
     const resize = useEffectEvent(() => {
         const element = frame.current;
@@ -341,27 +352,28 @@ export function BookMoveTree({
         if (size.width > 0 && size.height > 0) follow(false);
     }, [size]);
 
-    // 拡大率を変えても、`at`（枠の中の位置。省くと枠の中央）の下にある木の位置を動かさない。
-    const pendingScroll = useRef<{ left: number; top: number } | null>(null);
-    function zoomTo(next: number, at?: { x: number; y: number }) {
+    /** ホイールで拡大率を変えた所の、枠の中の位置。 */
+    const zoomAt = useRef<{ x: number; y: number } | null>(null);
+    const drawnZoom = useRef(zoom);
+    // 拡大率を変えても、マウスの下か、枠の中央にある木の位置を動かさない。
+    const rescale = useEffectEvent((next: number) => {
         const element = frame.current;
-        const goal = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
-        if (!element || !onZoom || goal === zoom) return;
-        const x = at?.x ?? element.clientWidth / 2;
-        const y = at?.y ?? element.clientHeight / 2;
-        pendingScroll.current = {
-            left: ((element.scrollLeft + x) / zoom) * goal - x,
-            top: ((element.scrollTop + y) / zoom) * goal - y,
-        };
-        release();
-        onZoom(goal);
-    }
-    useLayoutEffect(() => {
-        const scroll = pendingScroll.current;
-        pendingScroll.current = null;
-        if (scroll && zoom) frame.current?.scrollTo(scroll);
+        const ratio = next / drawnZoom.current;
+        const at = zoomAt.current;
+        drawnZoom.current = next;
+        zoomAt.current = null;
+        if (element && ratio !== 1) {
+            const x = at?.x ?? element.clientWidth / 2;
+            const y = at?.y ?? element.clientHeight / 2;
+            release();
+            element.scrollTo({
+                left: (element.scrollLeft + x) * ratio - x,
+                top: (element.scrollTop + y) * ratio - y,
+            });
+        }
         measure();
-    }, [zoom]);
+    });
+    useLayoutEffect(() => rescale(zoom), [zoom]);
 
     const onWheel = useEffectEvent((event: WheelEvent) => {
         const element = frame.current;
@@ -370,10 +382,8 @@ export function BookMoveTree({
         if (event.ctrlKey || event.metaKey) {
             event.preventDefault();
             const box = element.getBoundingClientRect();
-            zoomTo(zoom * wheelZoom(event, element.clientHeight), {
-                x: event.clientX - box.left,
-                y: event.clientY - box.top,
-            });
+            zoomAt.current = { x: event.clientX - box.left, y: event.clientY - box.top };
+            onZoom?.(clampZoom(zoom * wheelZoom(event, element.clientHeight)));
             return;
         }
         // 縦に送れない木では、縦のホイールを横に送る（Shift を押さなくても深い手へ進めるように）。
@@ -503,18 +513,22 @@ export function BookMoveTree({
                                     <span
                                         key={col}
                                         className={cn(
-                                            "absolute inset-y-0 flex items-center gap-1 px-[calc(0.375rem+1px)]",
+                                            "absolute inset-y-0 flex items-center gap-1 px-[calc(0.375rem+1px)] whitespace-nowrap",
                                             col === placed.col && "font-semibold text-wafuu-sumi",
                                         )}
                                         style={{ left: rem(boxLeft(col)), width: rem(BOX_WIDTH) }}
                                     >
-                                        <span className="flex-1 whitespace-nowrap">
+                                        <span className="flex-1">
                                             {col === 0 ? labels.start : labels.ply(col + startPly)}
                                         </span>
-                                        {col === placed.col + 1 && candidates.size > 0 && (
+                                        {col > 0 && (
                                             <>
                                                 <span className={VALUE_COLUMN}>{labels.value}</span>
-                                                <span className={AHEAD_COLUMN}>{labels.ahead}</span>
+                                                <span className={AHEAD_COLUMN}>
+                                                    {col === placed.col + 1
+                                                        ? (labels.read ?? labels.ahead)
+                                                        : labels.ahead}
+                                                </span>
                                             </>
                                         )}
                                     </span>
@@ -548,7 +562,7 @@ export function BookMoveTree({
                             <path
                                 d={pathLines.join("")}
                                 className={GRAPH_PATH_CLASS}
-                                strokeWidth={GRAPH_PATH_WIDTH}
+                                strokeWidth={PATH_WIDTH}
                             />
                         </svg>
                         {shown.map(({ id, col, row }) => (
@@ -590,30 +604,54 @@ export function BookMoveTree({
                     {labels.toCurrent}
                 </Button>
             )}
-            {onZoom && (
-                <div className="absolute right-2 bottom-2 z-20 flex rounded-md border border-border bg-background/90 shadow-popover">
-                    {(
-                        [
-                            ["−", labels.zoomOut, zoom <= MIN_ZOOM, 1 / ZOOM_STEP],
-                            ["＋", labels.zoomIn, zoom >= MAX_ZOOM, ZOOM_STEP],
-                        ] as const
-                    ).map(([sign, label, disabled, step]) => (
-                        <Button
-                            key={sign}
-                            variant="ghost"
-                            size="icon"
-                            className="size-10 text-base"
-                            aria-label={label}
-                            disabled={disabled}
-                            onMouseDown={(event) => event.preventDefault()}
-                            onClick={() => zoomTo(zoom * step)}
-                        >
-                            {sign}
-                        </Button>
-                    ))}
-                </div>
-            )}
         </div>
+    );
+}
+
+interface BookTreeZoomProps {
+    zoom: number;
+    onZoom: (zoom: number) => void;
+    labels: { zoomIn: string; zoomOut: string };
+}
+
+/** 木の拡大・縮小。箱に重ねず、欄の見出しに置く。枝の開閉の印と見分けられるように、虫眼鏡にする。 */
+export function BookTreeZoom({ zoom, onZoom, labels }: BookTreeZoomProps) {
+    const steps = [
+        { label: labels.zoomOut, to: clampZoom(zoom / ZOOM_STEP), plus: false },
+        { label: labels.zoomIn, to: clampZoom(zoom * ZOOM_STEP), plus: true },
+    ];
+    return (
+        <span className="flex shrink-0">
+            {steps.map(({ label, to, plus }) => (
+                <Button
+                    key={label}
+                    variant="ghost"
+                    size="icon"
+                    aria-label={label}
+                    title={label}
+                    disabled={to === zoom}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => onZoom(to)}
+                >
+                    <ZoomIcon plus={plus} />
+                </Button>
+            ))}
+        </span>
+    );
+}
+
+function ZoomIcon({ plus }: { plus: boolean }) {
+    return (
+        <svg
+            aria-hidden="true"
+            viewBox="0 0 20 20"
+            className="size-5 fill-none stroke-current"
+            strokeWidth={1.6}
+            strokeLinecap="round"
+        >
+            <circle cx={8.5} cy={8.5} r={5.5} />
+            <path d={`M12.8 12.8L17 17M6 8.5H11${plus ? "M8.5 6V11" : ""}`} />
+        </svg>
     );
 }
 
@@ -643,7 +681,7 @@ interface TreeBoxProps {
 
 function TreeBox({
     node: { kind, onPath, fan },
-    box: { text, label, detail, mark, value, ahead, read, best, tag, added },
+    box: { text, label, detail, mark, value, ahead, read, best, tag },
     left,
     top,
     current,
@@ -697,7 +735,7 @@ function TreeBox({
                     <span
                         aria-hidden="true"
                         className={
-                            best
+                            best && !read
                                 ? cn(
                                       "flex size-4 shrink-0 items-center justify-center rounded-full font-mono text-xs",
                                       mark === "☗"
@@ -707,7 +745,7 @@ function TreeBox({
                                 : turnMarkClass(mark)
                         }
                     >
-                        {best ? 1 : mark}
+                        {best && !read ? 1 : mark}
                     </span>
                 )}
                 <span className="min-w-0 flex-1 text-sm">
@@ -726,19 +764,16 @@ function TreeBox({
                 )}
                 {value !== undefined && (
                     <span className={cn(AHEAD_COLUMN, "text-wafuu-sumi-light")}>
-                        {read?.score ? (
+                        {read ? (
                             <BookReadScore
                                 score={read.score}
                                 mate={read.mate}
-                                past={read.past !== null}
+                                best={best ? (mark === "☗" ? "sente" : "gote") : undefined}
                             />
                         ) : (
                             (tag ?? ahead) && <FitText>{tag ?? ahead}</FitText>
                         )}
                     </span>
-                )}
-                {added && (
-                    <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-wafuu-sumi" />
                 )}
             </button>
             {fan !== null && (

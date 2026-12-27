@@ -11,16 +11,9 @@ import { LoadingIndicator } from "../../../components/PageLoading";
 import type { Asking, OpenFailure, Opening, OpenOptions } from "../BookPage";
 import { GiveProvider } from "../give/GiveProvider";
 import { seenPlace } from "../link";
-import {
-    openingOf,
-    SAMPLE_ID,
-    SAMPLE_OPENINGS,
-    type SampleOpening,
-    sampleUrl,
-    sampleView,
-} from "../sample";
+import { openingOf, SAMPLE_OPENINGS, type SampleOpening, sampleUrl, sampleView } from "../sample";
 import { setPanel } from "../view";
-import { FileLink } from "./FileLink";
+import { FileButton } from "./FileButton";
 import { openFailure } from "./failure";
 import { GiveRow } from "./GiveRow";
 import { HandedCard, OpeningCard } from "./OpeningCards";
@@ -47,11 +40,11 @@ interface OpenScreenProps {
  * 横長では 4 枚 2 段、縦長では 3 枚 3 段で、9 つ目の枠に自分の棋譜・局面の入口を置く。
  */
 const FRAME_CLASS =
-    "gap-3 py-3 md:gap-4 md:py-4 md:landscape:max-w-[calc(4*min(max(10.5rem,(100svh-21.25rem)/2),32rem)+5rem)] md:portrait:max-w-[calc(3*min(max(10.5rem,(100svh-17rem)/3),32rem)+4rem)]";
+    "gap-3 py-3 md:gap-4 md:py-4 md:landscape:max-w-[calc(4*min(max(10.5rem,(100svh-22.5rem)/2),32rem)+5rem)] md:portrait:max-w-[calc(3*min(max(10.5rem,(100svh-19rem)/3),32rem)+4rem)]";
 const GRID_CLASS =
     "grid grid-cols-2 gap-x-3 gap-y-4 md:gap-4 md:landscape:grid-cols-4 md:portrait:grid-cols-3";
 const GIVE_CLASS =
-    "col-span-full flex flex-col gap-2 md:landscape:flex-row md:landscape:flex-wrap md:landscape:items-center md:landscape:justify-between md:landscape:border-t md:landscape:border-border md:landscape:pt-4 md:portrait:col-span-1";
+    "col-span-full md:landscape:border-t md:landscape:border-border md:landscape:pt-4 md:portrait:col-span-1";
 
 /** 定跡を開く前の画面。 */
 export function OpenScreen({
@@ -95,15 +88,10 @@ export function OpenScreen({
 
     const sampleSource = (): BookSource => ({ kind: "sample", url: sampleUrl() });
 
-    /** 選び直さずに開ける最後の定跡で開く。無ければ見本で開く。 */
-    function openInLast(options: OpenOptions) {
-        const ready = books?.find(({ id, access }) => access === "ready" && id !== SAMPLE_ID);
-        open(ready ? { kind: "recent", id: ready.id } : sampleSource(), options);
-    }
-
     function openGiven(record: OpenOptions["given"]) {
         setGave(true);
-        openInLast({ given: record });
+        // 見えているのは見本の盤。前に開いた定跡で開くと、どの定跡で調べたのか分からなくなる。
+        open(sampleSource(), { given: record });
     }
 
     const openCard = (name?: SampleOpening) =>
@@ -211,19 +199,18 @@ export function OpenScreen({
     // URL の定跡がすぐに開くとき、一覧を一瞬だけ見せない。
     const resuming = !pressed && opening !== null && opening.progress === null;
 
-    const giveRow = (
+    const ways = (
         <GiveRow
             waiting={waitingAt(openingPlace === "give")}
             failure={refusal === null ? failureAt(failurePlace === "give") : { text: refusal }}
-            onPlace={() => openInLast({ view: setPanel(sampleView(null), "place").view })}
-        />
-    );
-    const fileLink = (
-        <FileLink
-            waiting={waitingAt(opening?.source.kind === "file")}
-            failure={failureAt(failure?.source.kind === "file")}
-            onChoose={() => void chooseFile()}
-        />
+            onPlace={() => open(sampleSource(), { view: setPanel(sampleView(null), "place").view })}
+        >
+            <FileButton
+                waiting={waitingAt(opening?.source.kind === "file")}
+                failure={failureAt(failure?.source.kind === "file")}
+                onChoose={() => void chooseFile()}
+            />
+        </GiveRow>
     );
 
     return (
@@ -283,7 +270,7 @@ export function OpenScreen({
                             />
                         )}
                         <div className={GRID_CLASS}>
-                            {phone && <div className={GIVE_CLASS}>{giveRow}</div>}
+                            {phone && <div className={GIVE_CLASS}>{ways}</div>}
                             <ul className="contents">
                                 {handed ? (
                                     <HandedCard
@@ -307,10 +294,7 @@ export function OpenScreen({
                                     })
                                 )}
                             </ul>
-                            <div className={GIVE_CLASS}>
-                                {!phone && giveRow}
-                                {fileLink}
-                            </div>
+                            {!phone && <div className={GIVE_CLASS}>{ways}</div>}
                         </div>
                     </>
                 )}

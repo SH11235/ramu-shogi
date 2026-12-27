@@ -1,6 +1,6 @@
 import { createInitialPositionState, positionToBookKey } from "@shogi/app-core";
 import type { BookLine } from "@shogi/book-client";
-import { type BookView, startView } from "./view";
+import { type BookView, lineEnd, startView } from "./view";
 
 export const SAMPLE_ID = "sample";
 /** 展開した後の大きさ。 */
@@ -69,3 +69,10 @@ export function sampleView(opening: SampleOpening | null): BookView {
     const flipped = opening !== null && GOTE_OPENINGS.includes(opening);
     return { ...startView(line, Infinity, { opening }), flipped };
 }
+
+/** 戦型を開いただけで、まだ手を進めていないか。戦型の札からいつでも開けるので、「続きから」には並べない。 */
+export const isJustOpened = ({ from, line, ply, opened: { opening } }: BookView) =>
+    from === "book" &&
+    isSampleOpening(opening) &&
+    ply === lineEnd(line) &&
+    line.moves.length === sampleLine(opening).moves.length;

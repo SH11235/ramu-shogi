@@ -109,7 +109,7 @@ export function useBookReader({ engine, target, analysis }: Options) {
         });
         reader.current.read(target);
     });
-    useEffect(() => follow(), [reads, target.sfen]);
+    useEffect(() => follow(), [reads, target.sfen, target.wants.join(" ")]);
     useEffect(
         () => () => {
             void reader.current?.dispose();

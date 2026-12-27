@@ -95,9 +95,9 @@ describe("buildTree", () => {
         );
     });
 
-    it("検討で見つけた手は「ほか」の下に続け、「ほか」の数は変えない", async () => {
+    it("検討で見つけた手は「ほか」の上に続け、「ほか」には隠れている手だけを数える", async () => {
         const { text, nodes, find } = await tree([], { found: ["9g9f", "2g2f", "4g4f"] });
-        expect(text).toBe("*(2g2f 7g7f 5g5f ほか3 9g9f 4g4f)");
+        expect(text).toBe("*(2g2f 7g7f 5g5f 9g9f 4g4f ほか2)");
         expect(nodes[find("/9g9f/")].move?.value).toBe(15);
         expect(nodes[find("/4g4f/")].move).toBeNull();
         expect((await tree(["2g2f"], { found: ["4c4d"], ply: 1 })).text).toBe(
@@ -135,11 +135,11 @@ describe("buildTree", () => {
         );
     });
 
-    it("1 つの先を開いたら、並びのほかの手は続けない", async () => {
+    it("1 つの先を開いても、並びのほかの手の続きは消えない", async () => {
         const folds = toggleFold(NO_FOLDS, "/7g7f/", false);
         const { text, nodes, find } = await tree([], { read: [["7g7f"], ["5g5f"]], folds });
-        expect(text).toBe("*(2g2f 7g7f(3c3d 8c8d) 5g5f ほか3)");
-        expect(nodes[find("/5g5f/")].fan).toBe(false);
+        expect(text).toBe("*(2g2f 7g7f(3c3d 8c8d) 5g5f(5c5d) ほか3)");
+        expect(nodes[find("/7g7f/")].fan).toBe(true);
     });
 
     it("「ほか」を押すと全部を出し、たたんで開き直すと上位だけに戻る", async () => {

@@ -5,8 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenFailure } from "../BookPage";
 import { deferred } from "../book-test-support";
 import { seenPlace } from "../link";
-import { sampleLine } from "../sample";
-import { openLine, startView } from "../view";
+import { sampleLine, sampleView } from "../sample";
+import { choose, openLine, startView } from "../view";
 
 const pickBookFile = vi.hoisted(() => vi.fn());
 vi.mock("./pickFile", () => ({ pickBookFile }));
@@ -84,12 +84,12 @@ async function show(client: object, props: Partial<Parameters<typeof OpenScreen>
 }
 
 async function menu(item: string) {
-    fireEvent.click(screen.getByRole("button", { name: "my-book.ybb の操作" }));
+    fireEvent.click(screen.getByRole("button", { name: "my-book の操作" }));
     fireEvent.click(await screen.findByRole("button", { name: item }));
 }
 
 /** 前に開いた定跡の行。操作のボタンも同じ名前で始まる。 */
-const ROW = /^my-book.ybb.*(手目|開く)/;
+const ROW = /^my-book.*(手目|開く)/;
 
 const failed = (source: OpenFailure["source"], code: BookErrorCode): OpenFailure => ({
     source,
@@ -102,7 +102,7 @@ describe("前に開いた定跡", () => {
     it("最後に見ていた手を出し、押すと続きから、最初からは初めの局面を開く", async () => {
         const onOpen = await show(createClient(mine));
         const row = screen.getByRole("button", { name: ROW });
-        expect(row.textContent).toBe("my-book.ybb4手目 ☖3四歩");
+        expect(row.textContent).toBe("my-book4手目 ☖3四歩");
         fireEvent.click(row);
         expect(onOpen).toHaveBeenLastCalledWith({ kind: "recent", id: "a1" }, {});
         await menu("最初から");
@@ -116,10 +116,23 @@ describe("前に開いた定跡", () => {
             asking: { id: "a1", view },
         });
         const [row] = screen.getAllByRole("listitem");
-        expect(row.textContent).toContain("my-book.ybb");
+        expect(row.textContent).toContain("my-book");
         expect(row.textContent).toContain("1手目 ☗2六歩");
         fireEvent.click(within(row).getByRole("button", { name: "開く" }));
         expect(onOpen).toHaveBeenCalledWith({ kind: "recent", id: "a1" }, { view });
+    });
+
+    it("戦型を開いただけの所は、戦型の札からいつでも開けるので並べない", async () => {
+        const opened = seenPlace(sampleView("yagura"));
+        const { view } = choose(sampleView("gangi"), "1g1f", sampleLine("gangi").moves);
+        const earlier = [opened, seenPlace(view)];
+        await show(createClient({ ...mine, id: "sample", name: "sample.ybb.gz", earlier }));
+        const { parentElement } = screen.getByRole("heading", { name: "続きから" });
+        const rows = within(parentElement as HTMLElement).getAllByRole("listitem");
+        expect(rows.map(({ textContent }) => textContent?.slice(0, 4))).toEqual([
+            "矢倉4手",
+            "後手雁木",
+        ]);
     });
 
     it("1 つも無ければ見出しごと出さない", async () => {
@@ -152,16 +165,16 @@ describe("前に開いた定跡", () => {
         expect(names()).toHaveLength(5);
     });
 
-    it("ブラウザに残すと、残したことが出て、ブラウザから消すに替わる", async () => {
+    it("ブラウザに残すと、残したことが出て、残したファイルだけ消すに替わる", async () => {
         const client = createClient(mine);
         await show(client);
         await menu("ブラウザに残す");
         await screen.findAllByText("ブラウザに残しました");
         expect(client.close).toHaveBeenCalled();
-        await menu("ブラウザから消す");
-        const dialog = await screen.findByRole("alertdialog", { name: "my-book.ybb" });
+        await menu("残したファイルだけ消す");
+        const dialog = await screen.findByRole("alertdialog", { name: "my-book" });
         expect(dialog.textContent).toContain("ブラウザに残したファイル (4.0 GB) が消えます");
-        fireEvent.click(within(dialog).getByRole("button", { name: "ブラウザから消す" }));
+        fireEvent.click(within(dialog).getByRole("button", { name: "残したファイルだけ消す" }));
         await waitFor(() => expect(client.removeStored).toHaveReturnedTimes(1));
         await menu("ブラウザに残す");
     });
@@ -221,13 +234,13 @@ describe("前に開いた定跡", () => {
         await menu("ファイルに保存");
         await screen.findByRole("progressbar");
         expect(asksBeforeUnload()).toBe(true);
-        fireEvent.click(screen.getByRole("button", { name: "my-book.ybb の操作" }));
+        fireEvent.click(screen.getByRole("button", { name: "my-book の操作" }));
         const items = await screen.findByRole("dialog");
-        for (const name of ["ファイルに保存", "ブラウザから消す", "一覧から消す"]) {
+        for (const name of ["ファイルに保存", "残したファイルだけ消す", "一覧から消す"]) {
             expect(within(items).getByRole("button", { name })).toHaveProperty("disabled", true);
         }
         fireEvent.keyDown(items, { key: "Escape" });
-        fireEvent.click(screen.getByRole("button", { name: "other.db の操作" }));
+        fireEvent.click(screen.getByRole("button", { name: "other の操作" }));
         expect(await screen.findByRole("button", { name: "一覧から消す" })).toHaveProperty(
             "disabled",
             false,
@@ -275,7 +288,7 @@ describe("前に開いた定跡", () => {
         const client = createClient({ ...mine, id: "sample", stored: true });
         await show(client);
         fireEvent.click(screen.getByRole("button", { name: "矢倉 の操作" }));
-        fireEvent.click(await screen.findByRole("button", { name: "ブラウザから消す" }));
+        fireEvent.click(await screen.findByRole("button", { name: "残したファイルだけ消す" }));
         await waitFor(() => expect(client.removeStored).toHaveBeenCalled());
     });
 
@@ -283,11 +296,11 @@ describe("前に開いた定跡", () => {
         const client = createClient({ ...mine, addedMoves: 5 });
         await show(client);
         await menu("一覧から消す");
-        const dialog = await screen.findByRole("alertdialog", { name: "my-book.ybb" });
+        const dialog = await screen.findByRole("alertdialog", { name: "my-book" });
         expect(dialog.textContent).toContain("足した手 5 も消えます。取り戻せません");
         fireEvent.click(within(dialog).getByRole("button", { name: "やめる" }));
         await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-        const trigger = screen.getByRole("button", { name: "my-book.ybb の操作" });
+        const trigger = screen.getByRole("button", { name: "my-book の操作" });
         await waitFor(() => expect(document.activeElement).toBe(trigger));
         expect(client.forget).not.toHaveBeenCalled();
 
@@ -297,7 +310,7 @@ describe("前に開いた定跡", () => {
                 name: "一覧から消す",
             }),
         );
-        await waitFor(() => expect(screen.queryByText("my-book.ybb")).toBeNull());
+        await waitFor(() => expect(screen.queryByText("my-book")).toBeNull());
         expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
     });
 });
@@ -321,7 +334,7 @@ describe("前に渡した棋譜と局面", () => {
                 screen.getByRole("heading", { name: "続きから" }).parentElement as HTMLElement,
             ).getAllByRole("listitem");
         expect(places().map(({ textContent }) => textContent)).toEqual([
-            "my-book.ybb4手目 ☖3四歩",
+            "my-book4手目 ☖3四歩",
             "甲 対 乙2手目 ☖8四歩",
             "丙 対 乙2手目 ☖8四歩",
         ]);
@@ -340,7 +353,7 @@ describe("一覧を出した後に、別のタブで手を足した定跡", () =
         await show(client);
         client.addElsewhere(3);
         await menu("一覧から消す");
-        const dialog = await screen.findByRole("alertdialog", { name: "my-book.ybb" });
+        const dialog = await screen.findByRole("alertdialog", { name: "my-book" });
         expect(dialog.textContent).toContain("足した手 3 も消えます。取り戻せません");
 
         client.addElsewhere(4);
@@ -351,19 +364,19 @@ describe("一覧を出した後に、別のタブで手を足した定跡", () =
         fireEvent.click(
             within(screen.getByRole("alertdialog")).getByRole("button", { name: "一覧から消す" }),
         );
-        await waitFor(() => expect(screen.queryByText("my-book.ybb")).toBeNull());
+        await waitFor(() => expect(screen.queryByText("my-book")).toBeNull());
     });
 
     it("ブラウザから消す前に残し直されていたら、もう一度確かめる", async () => {
         const client = createClient({ ...mine, stored: true });
         await show(client);
-        await menu("ブラウザから消す");
+        await menu("残したファイルだけ消す");
         await screen.findByRole("alertdialog");
         client.storeElsewhere();
         const agree = () =>
             fireEvent.click(
                 within(screen.getByRole("alertdialog")).getByRole("button", {
-                    name: "ブラウザから消す",
+                    name: "残したファイルだけ消す",
                 }),
             );
         agree();
@@ -415,21 +428,13 @@ describe("開く前に渡す", () => {
     const paste = (text: string) =>
         fireEvent.paste(document.body, { clipboardData: { getData: () => text, files: [] } });
 
-    it("棋譜は、選び直さずに開ける最後の定跡で開き、無ければ見本で開く", async () => {
-        const choose: RecentBook = { ...mine, id: "b2", access: "choose" };
-        const given = expect.objectContaining({
-            line: expect.objectContaining({ moves: ["7g7f", "3c3d"] }),
-        });
-        const onOpen = await show(createClient(choose, mine));
+    it("棋譜は、前に開いた定跡があっても、画面に見えている見本で開く", async () => {
+        const onOpen = await show(createClient(mine));
         paste("position startpos moves 7g7f 3c3d");
         await waitFor(() => expect(onOpen).toHaveBeenCalled());
-        expect(onOpen).toHaveBeenCalledWith({ kind: "recent", id: "a1" }, { given });
-        cleanup();
-
-        const onOpenSample = await show(createClient(choose));
-        paste("position startpos moves 7g7f 3c3d");
-        await waitFor(() => expect(onOpenSample).toHaveBeenCalled());
-        expect(onOpenSample.mock.calls[0][0].kind).toBe("sample");
+        const [source, options] = onOpen.mock.calls[0];
+        expect(source.kind).toBe("sample");
+        expect(options.given.line.moves).toEqual(["7g7f", "3c3d"]);
     });
 
     it("ボタンからも、クリップボードの棋譜を渡せる", async () => {
@@ -447,11 +452,11 @@ describe("開く前に渡す", () => {
         vi.unstubAllGlobals();
     });
 
-    it("駒を並べるは、最後の定跡を、並べる欄を出した初めの局面で開く", async () => {
+    it("駒を並べるは、見本を、並べる欄を出した初めの局面で開く", async () => {
         const onOpen = await show(createClient(mine));
         fireEvent.click(screen.getByRole("button", { name: "駒を並べる" }));
         const [source, options] = onOpen.mock.calls[0];
-        expect(source).toEqual({ kind: "recent", id: "a1" });
+        expect(source.kind).toBe("sample");
         expect(options.view).toMatchObject({ panel: "place", ply: 0 });
     });
 
@@ -542,7 +547,7 @@ describe("開く失敗", () => {
         });
         const alert = screen.getByRole("alert");
         expect(alert.textContent).toBe("前に開いたファイルを読めません選び直す");
-        expect(alert.parentElement?.textContent).toContain("my-book.ybb");
+        expect(alert.parentElement?.textContent).toContain("my-book");
     });
 
     it("見本を取得できなければ、同じ札をもう一度開く", async () => {

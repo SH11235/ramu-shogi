@@ -26,6 +26,8 @@ const labels = {
     revised: "値を更新",
     noValue: "値なし",
     read: (value: string) => `今の読み ${value}`,
+    unread: "読んでいない",
+    waiting: "読んでいます",
     mate: "詰み",
     rank: (n: number) => `${n}位`,
     more: (n: number) => `ほか ${n}`,
@@ -36,6 +38,8 @@ const labels = {
 const similarLabels = {
     changes: (n: number) => `${n}か所違い`,
     turn: (side: "sente" | "gote") => (side === "sente" ? "先手番" : "後手番"),
+    turnIs: (side: "sente" | "gote") => (side === "sente" ? "手番は先手" : "手番は後手"),
+    placed: (piece: string, square: string) => `${piece}が${square}`,
     hands: "持ち駒",
     noHands: "なし",
     present: (piece: string) => `${piece} あり`,
@@ -102,7 +106,7 @@ function Candidates() {
                 next={selected === "1d2c"}
                 onSelect={select}
             />
-            <BookMoreRow label="ほか 16" name="25手目 ほか16" onOpen={() => select("7g7f")} />
+            <BookMoreRow label="ほか 16" name="25手目 ほか16" onPress={() => select("7g7f")} />
         </>
     );
 }
@@ -143,7 +147,7 @@ function LineRows() {
         { name: "☗2三銀右不成", value: -32000, rank: 24, more: 106 },
         { name: "☖8四歩", value: null },
         { name: "☗2六歩", value: 12, added: true, more: 1 },
-        { name: "☖7四歩", outside: true, more: 12 },
+        { name: "☖7四歩", note: "定跡にない", more: 12 },
         { name: "☗2四歩" },
         { name: "☖同歩", value: 44, extended: true, more: 3 },
     ];

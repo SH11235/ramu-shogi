@@ -3,9 +3,12 @@ import { t } from "@shogi/i18n";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { useState, useSyncExternalStore } from "react";
 import { useBookViewer } from "../viewer/context";
-import { removedWith, usedMovesOf } from "./entries";
+import { type AddedMove, isFile, removedWith, usedMovesOf } from "./entries";
 import { stepName } from "./names";
 import { type Removal, removalsOf } from "./removals";
+
+/** 手どうしがつながっていないときの、取り消した数。 */
+const countText = ({ length }: AddedMove[]) => t("bookPage.added.cleared", { n: length });
 
 /** 足した手を変える操作。できなければ理由を知らせ、null を返す。 */
 export function useAdditionEdits() {
@@ -44,13 +47,17 @@ export function useAdditionEdits() {
     }
 
     /** 取り消したことを、元に戻せるように残す。 */
-    function keep(groups: AddedGroup[] | null): Removal | null {
+    function keep(
+        groups: AddedGroup[] | null,
+        describe = (used: AddedMove[]) => {
+            const move = stepName(used[0].step, notation);
+            return used.length > 1
+                ? t("bookPage.added.removedFrom", { move, n: used.length })
+                : t("bookPage.added.removed", { move });
+        },
+    ): Removal | null {
         if (!groups?.length) return null;
-        const used = groups.flatMap(usedMovesOf);
-        const message =
-            used.length === 1
-                ? t("bookPage.added.removed", { move: stepName(used[0].step, notation) })
-                : t("bookPage.added.cleared", { n: used.length });
+        const message = describe(groups.flatMap(usedMovesOf));
         const removal = { message, groups };
         store.add(removal);
         return removal;
@@ -69,10 +76,14 @@ export function useAdditionEdits() {
         /** 取り消すと行き場の無くなる、先に続けて足した手も一緒に取り消す。 */
         async remove(id: string): Promise<Removal | null> {
             const { groups } = book.getState().additions;
-            const ids = removedWith(groups, id).map((group) => group.id);
-            return keep(await run(() => book.additions.remove(ids)));
+            const removed = removedWith(groups, id);
+            const ids = removed.map((group) => group.id);
+            const loaded = removed.some((group) => group.id === id && isFile(group));
+            const done = await run(() => book.additions.remove(ids));
+            return loaded ? keep(done, countText) : keep(done);
         },
-        clear: async (): Promise<Removal | null> => keep(await run(() => book.additions.clear())),
+        clear: async (): Promise<Removal | null> =>
+            keep(await run(() => book.additions.clear()), countText),
         /** 戻せたかを返す。 */
         async restore(removal: Removal) {
             const done = await run(() => book.additions.restore(removal.groups).then(() => true));

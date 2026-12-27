@@ -402,7 +402,7 @@
     "nnueDownload.checkingMessage": "ファイルを確認しています…",
     "nnueDownload.confirmTitle": "{names}をダウンロードしますか？",
     "nnueDownload.considerButton": "検討する",
-    "nnueDownload.considerDownloadDescription": "{size} です。終わると検討を始めます。",
+    "nnueDownload.considerDownloadDescription": "{names} ({size}) をダウンロードします。終わると検討を始めます。",
     "nnueDownload.considerReadyMessage": "ダウンロードは済んでいます。検討を始められます。",
     "nnueDownload.downloadAndAnalyzeButton": "ダウンロードして解析",
     "nnueDownload.downloadAndBenchmarkButton": "ダウンロードして測る",

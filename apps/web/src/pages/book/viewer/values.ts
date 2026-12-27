@@ -5,7 +5,7 @@ import {
     withTurnMark,
 } from "@shogi/ui/notation/moveDisplay";
 import type { LinePoint } from "../positions";
-import type { LineOrigin } from "../view";
+import { type BookRoute, type LineOrigin, startsLoose } from "../view";
 import type { BookViewer } from "./context";
 
 /** 向きの分かる評価値。 */
@@ -27,11 +27,19 @@ export function moveNameAt(
     return withTurnMark(position.turn, formatBookMove(position, move, notation));
 }
 
-/** 手順の始まりの局面。手の代わりに、どんな局面かを書く。 */
-export function startName(from: LineOrigin): string {
-    if (from === "similar") return t("bookPage.line.similar");
-    if (from === "image") return t("bookPage.viewer.pictured");
-    if (from === "placed") return t("bookPage.viewer.placed");
-    if (from === "pasted") return t("bookPage.viewer.pasted");
-    return t("bookPage.viewer.start");
+type FoundOrigin = Exclude<LineOrigin, "book" | "kifu">;
+
+/** 手順でなく局面から開いたものの名前。 */
+export function originName(from: FoundOrigin): string {
+    const names = {
+        similar: t("bookPage.line.similar"),
+        image: t("bookPage.viewer.pictured"),
+        placed: t("bookPage.viewer.placed"),
+        pasted: t("bookPage.viewer.pasted"),
+    };
+    return names[from];
 }
+
+/** 手順の始まりの局面。手の代わりに、どんな局面かを書く。 */
+export const startName = (route: Pick<BookRoute, "line" | "from">): string =>
+    startsLoose(route) ? originName(route.from as FoundOrigin) : t("bookPage.viewer.start");

@@ -1,10 +1,11 @@
 import type { Player } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
-import { ChoiceGroup } from "@shogi/ui/components/choice-group";
+import { BookChoice } from "@shogi/ui/components/book/BookChoice";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { sidesWithoutKing } from "@shogi/ui/components/shogi-match/utils/boardUtils";
 import { type MoveDisplayNotation, pieceLabel } from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
+import { useEffect, useRef } from "react";
 import { useBookViewer } from "../viewer/context";
 import { PieceImage, SideMark, turnLabel } from "./Pieces";
 import {
@@ -28,11 +29,9 @@ function Turn({ settings, change }: ControlProps) {
     return (
         <fieldset>
             <legend className="sr-only">{t("bookPage.image.turn")}</legend>
-            <ChoiceGroup<Player>
-                size="lg"
-                layout="fill"
-                className="flex-nowrap"
-                optionClassName="gap-1 px-1 leading-tight"
+            <BookChoice<Player>
+                className="h-11"
+                optionClassName="gap-1 px-1"
                 value={settings.turn}
                 onChange={(turn) => change({ turn })}
                 options={sides.map((side) => ({
@@ -55,6 +54,11 @@ function Hands({
     remaining,
 }: ControlProps & Pick<Assessed, "remaining">) {
     const notation = useMoveDisplayNotation();
+    // 盤に全部ある駒は、持ち駒にならない。
+    const types = handTypes.filter(
+        (type) => remaining[type] > 0 || sides.some((side) => hands[side][type]),
+    );
+    if (types.length === 0) return null;
     return (
         <div>
             <div className="flex h-9 items-center justify-between px-2">
@@ -68,7 +72,7 @@ function Hands({
                     {t("common.goteLabel")}
                 </span>
             </div>
-            {handTypes.map((type) => (
+            {types.map((type) => (
                 <div
                     className="flex items-center justify-between border-b border-border focus-within:bg-wafuu-washi-warm"
                     key={type}
@@ -158,13 +162,24 @@ export function OpenAsIs({ draft, setDraft, reverse }: OpenAsIsProps) {
     const position = positionOf(draft);
     const assessed = assess(draft, position);
     const { line } = assessed;
+    const form = useRef<HTMLFieldSetElement>(null);
+    useEffect(() => {
+        // 押したボタンは、この欄と入れ替わりに消える。
+        form.current?.focus({ preventScroll: true });
+        form.current?.scrollIntoView?.({ block: "nearest" });
+    }, []);
     const controls = {
         settings: position,
         change: (settings: Partial<Settings>) =>
             setDraft({ ...draft, manual: { ...draft.manual, ...settings } }),
     };
     return (
-        <div className="flex max-w-md flex-col gap-2 py-2">
+        <fieldset
+            ref={form}
+            tabIndex={-1}
+            aria-label={t("bookPage.image.openAsIs")}
+            className="flex max-w-md flex-col gap-2 py-2 outline-none"
+        >
             <Turn {...controls} />
             <Hands {...controls} remaining={assessed.remaining} />
             <p className="min-h-5 text-wafuu-sumi-light" role="status">
@@ -182,6 +197,6 @@ export function OpenAsIs({ draft, setDraft, reverse }: OpenAsIsProps) {
                     {t("bookPage.image.reverse")}
                 </Button>
             </div>
-        </div>
+        </fieldset>
     );
 }

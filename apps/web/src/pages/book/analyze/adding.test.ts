@@ -1,6 +1,7 @@
 import type { AddedGroup, AheadMove, BookMove } from "@shogi/book-client";
 import { describe, expect, it } from "vitest";
 import { HIRATE, testGroup } from "../book-test-support";
+import type { BasePosition } from "../moves/useAhead";
 import { walkLine } from "../positions";
 import type { ViewerPosition } from "../viewer/context";
 import { type MoveRow, rowAction, stepsBefore } from "./adding";
@@ -74,8 +75,10 @@ describe("rowAction", () => {
             index: 1,
             row: fresh,
             ahead: undefined,
+            base: (part.line ?? line) as readonly BasePosition[],
             groups: [],
             writable: true,
+            reading: true,
             ...part,
         });
     const groupAt = (index: number, usis: string[], from: AddedGroup["line"]) =>
@@ -113,7 +116,11 @@ describe("rowAction", () => {
 
     it.each([
         ["この先が届くまでは出さない", undefined, null],
-        ["この先が無ければ替える", ahead({}), { kind: "revise", value: 82, same: false }],
+        [
+            "この先が無ければ替える",
+            ahead({}),
+            { kind: "revise", steps: [{ value: 82 }], same: false },
+        ],
         ["先が続けば出さない", ahead({ count: 3 }), null],
         ["行き先が載っていれば、使える手が無くても出さない", ahead({ empty: true }), null],
         [
@@ -159,7 +166,7 @@ describe("rowAction", () => {
 
     const via = { start: HIRATE, startPly: 0, moves: MOVES.slice(0, 1) };
 
-    it("選んで足した手は、値が替わっても取り消すだけにする。途中の手には出さない", () => {
+    it("選んで足した手は取り消すだけにする。途中の手には出さない", () => {
         const chosen = groupAt(1, ["3c3d"], via);
         const row = { ...inBook, book: candidate("3c3d", "added") };
         expect(actionOf({ row, groups: [chosen], ahead: ahead({}) })).toEqual({
@@ -168,6 +175,26 @@ describe("rowAction", () => {
         });
         const through = groupAt(1, ["3c3d", "2f2e"], via);
         expect(actionOf({ row, groups: [through], ahead: ahead({ count: 1 }) })).toBeNull();
+    });
+
+    it("足した手は、足したときより深く読んで止めたら、値を替えられる", () => {
+        const chosen = groupAt(1, ["3c3d"], via);
+        const row = { ...inBook, book: candidate("3c3d", "added") };
+        const part = { row, groups: [chosen], ahead: ahead({}) };
+        expect(actionOf({ ...part, reading: false })).toMatchObject({ kind: "revise" });
+        const shallow = { ...row, read: { ...read, pv: [], depth: 1 } };
+        expect(actionOf({ ...part, row: shallow, reading: false })).toMatchObject({ kind: "undo" });
+    });
+
+    it("続けて足した手があれば、元の手の行では取り消せない", () => {
+        const chosen = groupAt(1, ["3c3d"], via);
+        const next = groupAt(2, ["8d8e"], { ...via, moves: [...via.moves, "3c3d"] });
+        const reached = walkLine({ ...via, moves: [...via.moves, "3c3d"] })[2].sfen;
+        const status = [{ connected: true, known: false, value: 1, before: null }];
+        const follower = { ...next, steps: [{ ...next.steps[0], sfen: reached }], status };
+        const row = { ...inBook, book: candidate("3c3d", "added") };
+        expect(actionOf({ row, groups: [chosen], ahead: ahead({}) })?.kind).toBe("undo");
+        expect(actionOf({ row, groups: [chosen, follower], ahead: ahead({}) })).toBeNull();
     });
 
     it("読み込んだファイルの 1 手からは、ファイルの全部を取り消さない", () => {

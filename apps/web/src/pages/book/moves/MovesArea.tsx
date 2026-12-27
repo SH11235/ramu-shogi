@@ -5,17 +5,16 @@ import { AnalysisNote, NOTE_HEIGHT } from "../analyze/AnalysisNote";
 import type { ReaderState } from "../analyze/reader";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { BOOK_GAP, BOOK_STACK_GAP, CARD_BORDER, rem } from "../layout";
-import { SIMILAR_BAR_HEIGHT, SimilarBar } from "../similar/SimilarBar";
 import { SimilarPanel, useShowsSimilar } from "../similar/SimilarPanel";
+import { useSimilarMarks } from "../similar/useSimilarMarks";
 import { TreeArea, useShowsTree } from "../tree/TreeArea";
 import type { TreeView } from "../tree/useTreeView";
-import { isAtSimilar } from "../view";
 import { useBookViewer } from "../viewer/context";
 import { useNoticeRoom } from "../viewer/useBookLayout";
 import { CandidateBody } from "./CandidatePanel";
 import { LinePanel, LineSheet } from "./LinePanel";
 import { MovesHeader } from "./MovesHeader";
-import { RecordConclusion, useConclusionHeight } from "./RecordConclusion";
+import { RecordConclusion, useConclusionPlace } from "./RecordConclusion";
 import { useKeepFocus } from "./useKeepFocus";
 import type { MoveTable } from "./useMoveTable";
 
@@ -33,12 +32,14 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
     const { layout, view } = useBookViewer();
     const [showsLine, setShowsLine] = useState(false);
     const box = useKeepFocus();
+    useSimilarMarks();
     const { at, reads } = table;
     const similar = useShowsSimilar(at) && !reads;
     const showsTree = useShowsTree(tree);
     const phone = layout.kind === "phone";
     const stacked = layout.kind === "middle";
     const { trouble, ready } = reader;
+    const conclusion = useConclusionPlace(table, showsTree);
     const notes = view.panel === "analyze" && (exporting || trouble !== null);
 
     const height =
@@ -47,9 +48,8 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
         height -
         (phone ? 0 : CARD_BORDER) -
         layout.headHeight -
-        useConclusionHeight() -
-        (notes ? NOTE_HEIGHT : 0) -
-        (isAtSimilar(view) ? SIMILAR_BAR_HEIGHT : 0);
+        conclusion.height -
+        (notes ? NOTE_HEIGHT : 0);
     // 木とスマホの欄は、中身の量で高さを変えない。
     const fixed = phone || showsTree;
 
@@ -59,7 +59,13 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
     }
 
     let body = (
-        <CandidateBody table={table} analysis={analysis} ready={ready} height={bodyHeight} />
+        <CandidateBody
+            table={table}
+            analysis={analysis}
+            ready={ready}
+            height={bodyHeight}
+            told={conclusion.leavesHere}
+        />
     );
     if (showsTree) {
         body = (
@@ -101,19 +107,16 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
             >
                 <MovesHeader
                     at={at}
-                    shown={showsTree ? "tree" : "table"}
-                    onShow={tree.show}
+                    showsTree={showsTree}
+                    tree={tree}
                     analysis={analysis}
                     reads={reads}
                     onLine={phone ? () => setShowsLine(true) : undefined}
                 />
-                <RecordConclusion />
+                <RecordConclusion place={conclusion} played={table.played} />
                 {notes && (
                     <AnalysisNote analysis={analysis} exporting={exporting} trouble={trouble} />
                 )}
-                <div className="shrink-0 md:px-3">
-                    <SimilarBar />
-                </div>
                 <div
                     className={cn(
                         "flex min-h-0 flex-col",

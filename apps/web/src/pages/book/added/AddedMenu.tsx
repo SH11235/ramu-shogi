@@ -12,7 +12,7 @@ export function AddedMenu({ items }: AddedMenuProps) {
     const [open, setOpen] = useState(false);
     const label = t("bookPage.added.menu");
     return (
-        <Popover open={open} onOpenChange={setOpen}>
+        <Popover modal open={open} onOpenChange={setOpen}>
             {/* 画面の右上にも同じ形の ⋯ があるので、こちらは字にする。 */}
             <PopoverTrigger asChild>
                 <Button variant="outline" className="shrink-0 gap-1 pe-2.5">

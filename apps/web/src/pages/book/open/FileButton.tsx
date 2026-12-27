@@ -1,8 +1,9 @@
 import type { BookProgress } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
+import { Button } from "@shogi/ui/primitives/button";
 import { type Failure, FailureLine, Waiting } from "./Waiting";
 
-interface FileLinkProps {
+interface FileButtonProps {
     waiting: { progress: BookProgress | null } | null;
     /** 選び直すボタンが付くので、出ている間はこれだけにする。 */
     failure: Failure | null;
@@ -10,17 +11,23 @@ interface FileLinkProps {
 }
 
 /** 手元の定跡ファイルを開く入口。 */
-export function FileLink({ waiting, failure, onChoose }: FileLinkProps) {
-    if (failure) return <FailureLine {...failure} />;
+export function FileButton({ waiting, failure, onChoose }: FileButtonProps) {
+    if (failure) {
+        return (
+            <div className="col-span-full md:landscape:ml-auto">
+                <FailureLine {...failure} />
+            </div>
+        );
+    }
     return (
-        <button
-            type="button"
+        <Button
+            variant="outline"
+            className="relative overflow-hidden px-3 md:landscape:ml-auto"
             data-usage-action="book.open"
-            className="relative flex min-h-10 items-center self-start rounded-md text-sm text-wafuu-sumi underline underline-offset-4 transition-colors hover:text-wafuu-shu focus-visible:focus-ring md:landscape:self-auto"
             onClick={onChoose}
         >
             {t("bookPage.open.chooseFile")}
             {waiting && <Waiting progress={waiting.progress} />}
-        </button>
+        </Button>
     );
 }

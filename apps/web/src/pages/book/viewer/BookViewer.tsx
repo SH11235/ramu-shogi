@@ -14,6 +14,7 @@ import { useEvaluatorDialog } from "../analyze/useEvaluatorDialog";
 import type { OpenFailure, OpenOptions } from "../BookPage";
 import { useBookExport } from "../export/useBookExport";
 import { asOpened, locate, type Received } from "../give/receive";
+import { useCutNotice } from "../give/useConclusion";
 import { ViewerGive } from "../give/ViewerGive";
 import type { ImageReview } from "../image/reading";
 import { APP_HEADER_HEIGHT, BOOK_GAP, rem } from "../layout";
@@ -21,7 +22,7 @@ import { useMoveTable } from "../moves/useMoveTable";
 import type { AfterOpen } from "../open/afterOpen";
 import { openFailure as describeFailure } from "../open/failure";
 import { OpenNotices } from "../open/OpenNotices";
-import { bookName } from "../open/text";
+import { viewName } from "../open/text";
 import { NOT_PLACED } from "../place/placement";
 import { useShowsTree } from "../tree/TreeArea";
 import { useTreeView } from "../tree/useTreeView";
@@ -55,7 +56,7 @@ import {
 import { FindSheet } from "./FindSheet";
 import { HelpDialog } from "./HelpDialog";
 import { PANEL_TITLE_HEIGHT } from "./Panel";
-import { PanelArea } from "./PanelArea";
+import { besideLine, PanelArea } from "./PanelArea";
 import { ReturnButton } from "./ReturnButton";
 import { TitleRow } from "./TitleRow";
 import { useBookKeys } from "./useBookKeys";
@@ -88,6 +89,7 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
     const { book, layout, view } = viewer;
     const [dialog, setDialog] = useState<"about" | "help" | null>(null);
     const way = useWayBack();
+    useCutNotice();
     const exporting = useBookExport(viewer);
     const analysis = useAnalysisSwitch(viewer, exporting.running);
     // 取れなかったときに別のものを選んだら、そのまま検討を始める。
@@ -99,7 +101,8 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
     const tree = useTreeView(viewer.line[0].sfen);
     const showsTree = useShowsTree(tree);
     useBookKeys(viewer, {
-        rows: [...table.rows, ...table.found].map(({ usi }) => usi),
+        // 数字は順位と同じにする。先頭に出る、定跡に無い棋譜の手は数えない。
+        rows: table.rows.slice(table.leaves ? 1 : 0).map(({ usi }) => usi),
         tree: showsTree,
         disabled: override !== null,
         onAnalysis: analysis.toggle,
@@ -122,7 +125,7 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
     // スマホで押すまで残る知らせは下端に出し、欄をその分低くする。
     const lowers = phone && (notice ? notice.notice.persistent : notStored);
     // 下端にボタンを持つ欄では、知らせで覆わない。スマホでは題の下に、ほかでは題の右の空きに出す。
-    const onTop = !browsing && !lowers;
+    const onTop = !browsing && !lowers && !besideLine(viewer);
     // スマホで見ている間の、すぐ消える知らせは、次の手の行を隠さないように帯に重ねる。
     const onBand = phone && browsing && notice !== null && !lowers;
     const notices = (
@@ -159,7 +162,9 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
     const drawsArrows = !viewer.loading && (marks?.arrows !== "none" || table.reads);
     return (
         <>
-            {view.panel === "analyze" && <BookReading analysis={analysis} onState={setReader} />}
+            {analysis.open && (
+                <BookReading analysis={analysis} wants={table.wants} onState={setReader} />
+            )}
             <PageHeader
                 items={[
                     { label: t("seo.siteName"), to: "/", hideOnMobile: true },
@@ -182,7 +187,7 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                     )
                 }
             />
-            {phone && way && <h1 className="sr-only">{bookName(book)}</h1>}
+            {phone && way && <h1 className="sr-only">{viewName(view, book)}</h1>}
             {!phone && (
                 <div className="mx-auto" style={{ width: rem(layout.contentWidth) }}>
                     <TitleRow added={<AddedButton exporting={exporting} />} menu={menu} />
@@ -193,10 +198,11 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                 style={{ width: rem(layout.contentWidth), gap: beside ? rem(BOOK_GAP) : 0 }}
             >
                 <BoardColumn
-                    best={drawsArrows ? table.best : null}
+                    arrows={
+                        drawsArrows ? { best: table.best, played: table.played, preview } : null
+                    }
                     marks={marks}
                     override={override}
-                    preview={drawsArrows ? preview : null}
                 />
                 {phone ? (
                     <PanelArea {...area} />
@@ -284,7 +290,8 @@ export function BookViewer({
                 update((now) => openLine(now, at.line, at.from, at.options));
             };
             const asGiven: Received = { line, from, options: {} };
-            if (from !== "image" && from !== "placed") return show(asGiven);
+            const isPosition = line.moves.length === 0 && (from === "image" || from === "placed");
+            if (!isPosition) return show(asGiven);
             locate(book, line, from).then(show, () => show(asGiven));
         },
         openSimilar: (found, index) => update((now) => openSimilar(now, found, index)),

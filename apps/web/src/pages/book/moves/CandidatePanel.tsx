@@ -1,17 +1,22 @@
 import { listLegalMoves } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import { BookCandidateColumns, BookMoreRow } from "@shogi/ui/components/book/BookCandidate";
+import {
+    BOOK_COLUMNS_HEIGHT,
+    BookCandidateColumns,
+    BookMoreRow,
+} from "@shogi/ui/components/book/BookCandidate";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { formatBookMove, withTurnMark } from "@shogi/ui/notation/moveDisplay";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useAdditionEdits } from "../added/useAdditionEdits";
-import { AnalysisStatus, ReadingWait, STATUS_HEIGHT } from "../analyze/AnalysisStatus";
+import { AnalysisStatus } from "../analyze/AnalysisStatus";
 import { type MoveRow, type RowAction, rowAction } from "../analyze/adding";
 import { RowButton } from "../analyze/RowButton";
 import { MULTI_PV } from "../analyze/reader";
+import { StepsNote } from "../analyze/StepsNote";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
-import { rem } from "../layout";
+import { rem, unitPx } from "../layout";
 import { SimilarPanel } from "../similar/SimilarPanel";
 import { useBookViewer } from "../viewer/context";
 import { signed } from "../viewer/values";
@@ -24,7 +29,6 @@ import { rowsHeight, type VirtualRow, VirtualRows } from "./VirtualRows";
 
 /** 「ほか n」を押した所から下に、少なくとも見せる行の数。端数で、まだ続くと分かるようにする。 */
 const REVEALED = 3.5;
-const COLUMNS_HEIGHT = 24;
 
 interface CandidatePanelProps {
     table: MoveTable;
@@ -33,6 +37,8 @@ interface CandidatePanelProps {
     ready: boolean;
     /** 使える高さ。行が少なければ、欄はこれより低くなる。 */
     height: number;
+    /** 定跡に無い棋譜の手を、欄の上の結論が言っている。 */
+    told: boolean;
 }
 
 /**
@@ -69,37 +75,42 @@ export function CandidateBody(props: CandidatePanelProps) {
 }
 
 /** 次の手の表。検討の間は、同じ行に「今の読み」の列が増える。 */
-function CandidatePanel({ table, analysis, ready, height }: CandidatePanelProps) {
+function CandidatePanel({ table, analysis, ready, height, told }: CandidatePanelProps) {
     const { state, line, layout, loading, failure, actions, setPreview } = useBookViewer();
-    const { at, rows, hidden, found, reading, reads, revealed } = table;
+    const { at, hidden, full, reading, reads, revealed, played, leaves } = table;
     const notation = useMoveDisplayNotation();
     const edits = useAdditionEdits();
     const [said, setSaid] = useState("");
     const [visible, setVisible] = useState<string[]>([]);
+    const [noteHeight, setNoteHeight] = useState(0);
     const ahead = useAhead(
         at,
         at.moves.map(({ usi }) => usi).filter((usi) => visible.includes(usi)),
     );
     if (failure && !reads) return <UnreadableBook />;
 
+    async function undo(id: string) {
+        setSaid("");
+        const removed = await edits.remove(id);
+        if (!removed) return;
+        actions.notify({
+            message: removed.message,
+            action: {
+                label: t("bookPage.added.restore"),
+                onSelect: () => void edits.restore(removed),
+            },
+        });
+    }
     async function apply(usi: string, action: RowAction) {
+        if (action.kind === "undo") return undo(action.group.id);
         setSaid("");
         const { position } = at;
         const move = withTurnMark(position.turn, formatBookMove(position, usi, notation));
-        if (action.kind === "undo") {
-            const removed = await edits.remove(action.group.id);
-            if (!removed) return;
-            actions.notify({
-                message: removed.message,
-                action: {
-                    label: t("bookPage.added.restore"),
-                    onSelect: () => void edits.restore(removed),
-                },
-            });
-        } else if (await edits.add(action.steps)) {
+        if (await edits.add(action.steps)) {
+            const value = signed(action.steps.at(-1)?.value ?? 0);
             setSaid(
                 action.kind === "revise"
-                    ? t("bookPage.analyze.replaced", { move, value: signed(action.value) })
+                    ? t("bookPage.analyze.replaced", { move, value })
                     : t("bookPage.analyze.added", { move }),
             );
         }
@@ -111,9 +122,11 @@ function CandidatePanel({ table, analysis, ready, height }: CandidatePanelProps)
                   line,
                   index: at.ply - line[0].ply,
                   row,
-                  ahead: ahead(row.usi),
+                  ahead: ahead.of(row.usi),
+                  base: ahead.base,
                   groups: state.additions.groups,
                   writable: state.writable,
+                  reading: analysis.reading,
               });
         return (
             action && (
@@ -128,58 +141,81 @@ function CandidatePanel({ table, analysis, ready, height }: CandidatePanelProps)
         );
     }
 
-    const rowsOf = (list: readonly MoveRow[]) =>
-        candidateRows({
-            ...table,
-            rows: list,
-            position: at.position,
-            height: layout.moveRow,
-            ahead,
-            action: reads ? buttonOf : undefined,
-            // 読み込んでいる間は、前の局面の行が残っている。
-            onSelect: (usi) => !loading && actions.choose(usi),
-            onPreview: setPreview,
-        });
-    const all: VirtualRow[] = rowsOf(rows);
-    if (hidden > 0) {
+    // 見ているだけの間は、欄の上の結論が、定跡に無い棋譜の手の行を兼ねる。
+    const rows = leaves && !reads && told ? table.rows.slice(1) : table.rows;
+    const all: VirtualRow[] = candidateRows({
+        ...table,
+        rows,
+        position: at.position,
+        height: layout.moveRow,
+        ahead: ahead.of,
+        reads: reads ? { waits: analysis.reading ? table.wants : [], action: buttonOf } : undefined,
+        // 読み込んでいる間は、前の局面の行が残っている。
+        onSelect: (usi) => !loading && actions.choose(usi),
+        onPreview: setPreview,
+    });
+    if (hidden > 0 || full) {
         all.push({
             key: "more",
             height: layout.moveRow,
+            // 全部出した長い表でも、送らずに畳める。
+            stays: full,
             node: () => (
                 <BookMoreRow
-                    label={t("bookPage.line.moreCount", { n: hidden })}
-                    name={t("bookPage.line.moreAt", { n: at.ply + 1, more: hidden })}
-                    onOpen={() => table.open(at.sfen, true)}
+                    label={
+                        full
+                            ? t("bookPage.moves.fold")
+                            : t("bookPage.line.moreCount", { n: hidden })
+                    }
+                    name={
+                        full
+                            ? t("bookPage.moves.fold")
+                            : t("bookPage.line.moreAt", { n: at.ply + 1, more: hidden })
+                    }
+                    open={full}
+                    onPress={() => (full ? table.fold() : table.open(at.sfen, true))}
                 />
             ),
         });
     }
-    all.push(...rowsOf(found));
-    if (reads) {
-        // 初めの手が出そろったときに、下にあるものを動かさない。
-        const expected =
-            rows.every(({ book }) => book === null) && analysis.reading
-                ? Math.min(MULTI_PV, listLegalMoves(at.position).length) - found.length
-                : 0;
+    if (reads && analysis.reading && rows.every(({ book }) => book === null)) {
+        // 初めの手が出そろったときに、下にあるものを動かさない。棋譜の手は、上位に入らなければ 1 行増える。
+        const extra = leaves && !reading?.moves.some(({ usi }) => usi === played) ? 1 : 0;
+        const lines = Math.min(MULTI_PV, listLegalMoves(at.position).length);
+        const expected = lines + extra - rows.length;
         if (expected > 0) {
             all.push({ key: "wait", height: expected * layout.moveRow, node: () => null });
         }
-        all.push({
-            key: "status",
-            height: STATUS_HEIGHT,
-            node: () => <AnalysisStatus table={table} analysis={analysis} />,
-        });
     }
-    const bodyHeight = height - (reads ? COLUMNS_HEIGHT : 0);
+    const bodyHeight = height - (reads ? BOOK_COLUMNS_HEIGHT + noteHeight : 0);
     return (
         <>
             <p role="status" className="sr-only">
                 {said}
             </p>
             {reads && (
-                <BookCandidateColumns {...readColumns()}>
-                    {analysis.reading && <ReadingWait reading={reading !== null} ready={ready} />}
-                </BookCandidateColumns>
+                <>
+                    <div
+                        ref={(element) => {
+                            if (!element) return;
+                            const observer = new ResizeObserver(() =>
+                                setNoteHeight(element.offsetHeight / unitPx()),
+                            );
+                            observer.observe(element);
+                            return () => observer.disconnect();
+                        }}
+                    >
+                        <StepsNote
+                            at={at}
+                            rows={rows}
+                            busy={edits.busy}
+                            onUndo={(id) => void undo(id)}
+                        />
+                    </div>
+                    <BookCandidateColumns {...readColumns()}>
+                        <AnalysisStatus table={table} analysis={analysis} ready={ready} />
+                    </BookCandidateColumns>
+                </>
             )}
             <VirtualRows
                 rows={all}
@@ -189,7 +225,8 @@ function CandidatePanel({ table, analysis, ready, height }: CandidatePanelProps)
                         ? 0
                         : Math.max(0, (revealed + REVEALED) * layout.moveRow - bodyHeight)
                 }
-                anchor={at.sfen}
+                // 検討を始めたら、送ってあった表を上へ戻して、読んだ値を見せる。
+                anchor={`${at.sfen}${reads ? " reads" : ""}`}
                 contain={layout.pageHeight === layout.h}
                 // すぐ届くときは、薄くしてちらつかせない。
                 className={cn(

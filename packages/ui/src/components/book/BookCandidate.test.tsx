@@ -27,6 +27,8 @@ const labels = {
     noValue: "値なし",
     outside: "定跡にない",
     read: (text: string) => `今の読み ${text}`,
+    unread: "読んでいない",
+    waiting: "読んでいます",
     mate: "詰み",
 };
 const props: BookCandidateRowProps = {
@@ -73,19 +75,19 @@ it.each([
     expect(v.getByText(text).querySelector("svg") !== null).toBe(goesOn);
 });
 
-it("検討の間は、続きの代わりに読んだ値と読み筋を並べ、行の右端にボタンを置く", () => {
-    const read = { score: { kind: "cp", value: 82 }, pv: ["3c3d"], past: null } as const;
+it("検討の間は、読んだ値と読み筋を並べ、札を手の名前の下に、ボタンを行の右端に置く", () => {
+    const read = { score: { kind: "cp", value: 82 }, pv: ["3c3d"], waits: false } as const;
     const v = render(<BookCandidateRow {...props} ahead={ahead()} read={read} best word="互角" />);
     const row = v.getByRole("button");
-    expect(row.textContent).toBe("27六歩-32000+82値を更新☖3四歩");
+    expect(row.textContent).toBe("27六歩値を更新-32000+82☖3四歩4手続く");
     expect(row.getAttribute("aria-label")).toBe(
-        "7六歩, 2位, 評価値 -32000, 値を更新, 今の読み +82, 1位",
+        "7六歩, 2位, 評価値 -32000, 値を更新, 今の読み +82, 1位, 4手続く",
     );
     const outside = { usi: "2g2f", value: null, origin: null };
     const mate = {
         score: { kind: "mate", winner: "sente", plies: 7 },
         pv: [],
-        past: null,
+        waits: false,
     } as const;
     v.rerender(
         <BookCandidateRow
@@ -104,18 +106,37 @@ it("定跡に無い棋譜の手は、順位と値の代わりに、言葉で書�
     const outside = { usi: "2g2f", value: null, origin: null };
     const v = render(<BookCandidateRow {...props} move={outside} rank={null} played />);
     const row = v.getByRole("button");
-    expect(row.textContent).toBe("–2六歩定跡にない棋譜");
+    expect(row.textContent).toBe("2六歩定跡にない棋譜");
     expect(row.getAttribute("aria-label")).toBe("2六歩, 定跡にない, 棋譜");
 });
 
-it("上位から外れた手の値は色を外し、読み筋の代わりに、それを読んだ深さを書く", () => {
-    const score = { kind: "cp", value: 82 } as const;
-    const read = { score, pv: ["3c3d"], past: "深さ 10" };
+it("検討で値がまだ無い手は、これから入るのか、読んでいないのかを分ける", () => {
+    const read = { score: null, pv: [], waits: true };
     const v = render(<BookCandidateRow {...props} read={read} />);
     const row = v.getByRole("button");
-    expect(row.textContent).toBe("27六歩-32000+82深さ 10値を更新");
-    expect(row.getAttribute("aria-label")).toContain("今の読み +82, 深さ 10");
-    expect(v.getByText("+82").className).toContain("text-wafuu-sumi-light");
+    expect(row.textContent).toContain("読んでいます");
+    v.rerender(<BookCandidateRow {...props} read={{ ...read, waits: false }} />);
+    expect(row.textContent).toContain("読んでいない");
+});
+
+it("矢印と同じ色で塗るのは、定跡の最善では順位の丸、検討の間は今の読みの値にする", () => {
+    const position = { ...props.position, turn: "gote" } as const;
+    const v = render(<BookCandidateRow {...props} position={position} rank={1} best />);
+    expect(v.getByText("1").classList).toContain("bg-wafuu-ai");
+    const read = { score: { kind: "cp", value: -82 }, pv: [], waits: false } as const;
+    v.rerender(<BookCandidateRow {...props} position={position} rank={1} best read={read} />);
+    expect(v.getByText("1").classList).not.toContain("bg-wafuu-ai");
+    const filled = v.container.querySelector("[data-best-read]");
+    expect(filled?.textContent).toBe("-82");
+    expect(filled?.classList).toContain("bg-wafuu-ai");
+});
+
+it("棋譜で指した手は順位の所に輪を付け、最善の塗りと重ねない", () => {
+    const v = render(<BookCandidateRow {...props} played />);
+    expect(v.getByText("2").classList).toContain("border-wafuu-shu");
+    v.rerender(<BookCandidateRow {...props} played best />);
+    expect(v.getByText("2").classList).toContain("bg-wafuu-shu");
+    expect(v.getByText("2").classList).not.toContain("border-wafuu-shu");
 });
 
 it("行を見ていると知らせるのは、マウスが実際に動いたときだけにする", () => {
@@ -136,11 +157,14 @@ it("行を見ていると知らせるのは、マウスが実際に動いたと�
     expect(onPreview).toHaveBeenLastCalledWith(null);
 });
 
-it("「ほか n」は、何手目の何件かを名前にする", () => {
-    const onOpen = vi.fn();
-    const v = render(<BookMoreRow label="ほか 16" name="13手目 ほか16" onOpen={onOpen} />);
+it("「ほか n」は、何手目の何件かを名前にし、開いてあるかを伝える", () => {
+    const onPress = vi.fn();
+    const more = { label: "ほか 16", name: "13手目 ほか16", onPress };
+    const v = render(<BookMoreRow {...more} />);
     const row = v.getByRole("button", { name: "13手目 ほか16", expanded: false });
     expect(row.textContent).toBe("ほか 16");
     fireEvent.click(row);
-    expect(onOpen).toHaveBeenCalledOnce();
+    expect(onPress).toHaveBeenCalledOnce();
+    v.rerender(<BookMoreRow {...more} open />);
+    expect(row.getAttribute("aria-expanded")).toBe("true");
 });

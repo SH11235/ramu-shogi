@@ -179,8 +179,8 @@ export default function BookPage() {
                 to: "/book",
                 search: searchFor(view, book.id),
                 state: { book: { id: book.id, view }, bookOrigin },
-                // 同じ定跡のファイルを選び直しただけなら、履歴は増やさない。
-                replace: replace || previous?.book.id === book.id,
+                // 開いたまま同じ定跡のファイルを選び直しただけなら、履歴は増やさない。
+                replace: replace || (showing && previous?.book.id === book.id),
                 ignoreBlocker: true,
             });
             if (previous) {

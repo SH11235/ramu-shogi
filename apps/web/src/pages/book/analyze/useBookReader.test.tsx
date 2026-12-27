@@ -25,7 +25,7 @@ vi.mock("./reader", async (original) => ({
 const { useBookReader } = await import("./useBookReader");
 
 const engine = { createClient: vi.fn(), maxThreads: 1 } as unknown as EngineOption;
-const target = { line: { start: HIRATE, startPly: 0, moves: [] }, ply: 0, sfen: "s" };
+const target = { line: { start: HIRATE, startPly: 0, moves: [] }, ply: 0, sfen: "s", wants: [] };
 
 /** 検討を始めた後の、読みの状態と、始める・止める。 */
 const start = () =>

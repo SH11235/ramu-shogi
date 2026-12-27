@@ -3,34 +3,32 @@ import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/u
 import { StudyNavBar } from "@shogi/ui/components/study-workspace/StudyNavBar";
 import { TooltipProvider } from "@shogi/ui/components/tooltip";
 import { rem } from "../layout";
-import { BookBoard } from "./BookBoard";
+import { type ArrowMoves, BookBoard } from "./BookBoard";
 import { type BoardMarks, type BoardOverride, useBookViewer } from "./context";
-import { PLIES_AT_ONCE } from "./useBookKeys";
+import { PLIES_AT_ONCE, stepsOf } from "./steps";
 import { editsBoard, moveNameAt, startName } from "./values";
 
 interface BoardColumnProps {
-    /** 太い矢印を引く、最善の手。 */
-    best: string | null;
+    arrows: ArrowMoves | null;
     marks: BoardMarks | null;
     override: BoardOverride | null;
-    preview: string | null;
 }
 
 /** 盤の塊と手送り。欄を切り替えても作り直さない。 */
-export function BoardColumn({ best, marks, override, preview }: BoardColumnProps) {
+export function BoardColumn({ arrows, marks, override }: BoardColumnProps) {
     const viewer = useBookViewer();
     const { layout, view, line, current, actions } = viewer;
     const { kind, cell, boardWidth } = layout;
     const phone = kind === "phone";
     const first = line[0].ply;
-    const last = line[line.length - 1].ply;
+    const steps = stepsOf(viewer);
     // スマホで盤を差し替える欄は、手送りの所も使う。
     const boardOnly = phone && editsBoard(viewer);
     const move = moveNameAt(line, current.ply - first, useMoveDisplayNotation());
     return (
         <div className="shrink-0" style={{ width: rem(boardWidth) }}>
             <p role="status" className="sr-only">
-                {`${t("bookPage.viewer.ply", { n: current.ply })} ${move || startName(view.from)}`}
+                {`${t("bookPage.viewer.ply", { n: current.ply })} ${move || startName(view)}`}
             </p>
             {override?.slot ? (
                 <div ref={override.slot} style={{ height: rem(9 * cell + 20) }} />
@@ -41,9 +39,9 @@ export function BoardColumn({ best, marks, override, preview }: BoardColumnProps
                     position={current.position}
                     sfen={current.sfen}
                     lastMove={current.move}
-                    best={best}
+                    arrows={arrows}
                     marks={marks}
-                    preview={preview}
+                    narrow={phone}
                     override={override}
                     onMove={actions.choose}
                 />
@@ -63,15 +61,16 @@ export function BoardColumn({ best, marks, override, preview }: BoardColumnProps
                 >
                     <TooltipProvider>
                         <StudyNavBar
-                            start={first}
+                            start={steps.canGoBack ? current.ply - 1 : current.ply}
                             index={current.ply}
-                            total={last}
-                            onToStart={() => actions.goTo(first)}
-                            onBackTen={() => actions.goTo(current.ply - PLIES_AT_ONCE)}
-                            onBack={() => actions.goTo(current.ply - 1)}
-                            onForward={() => actions.goTo(current.ply + 1)}
-                            onForwardTen={() => actions.goTo(current.ply + PLIES_AT_ONCE)}
-                            onToEnd={() => actions.goTo(last)}
+                            total={steps.canGoForward ? current.ply + 1 : current.ply}
+                            position={steps.position}
+                            onToStart={steps.toStart}
+                            onBackTen={() => steps.by(-PLIES_AT_ONCE)}
+                            onBack={() => steps.by(-1)}
+                            onForward={() => steps.by(1)}
+                            onForwardTen={() => steps.by(PLIES_AT_ONCE)}
+                            onToEnd={steps.toEnd}
                         />
                     </TooltipProvider>
                 </div>

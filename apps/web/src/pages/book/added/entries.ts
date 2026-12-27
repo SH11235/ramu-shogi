@@ -15,19 +15,28 @@ export interface AddedMove {
     status: AddedStatus | null;
 }
 
-/** 一覧の 1 行。`key` は、取り消した所の行が、取り消した手の行と同じになる。 */
-export type AddedEntry = { key: string } & (
+/** 足した手と、足した局面までの手順。読み込んだ手には手順が無い。 */
+export interface ListedMove extends AddedMove {
+    line: BookLine | null;
+}
+
+/** 一覧の 1 項目。`key` は、取り消した所の行が、取り消した手の項目と同じになる。 */
+export type AddedEntry = {
+    key: string;
+    /** 読み込んだファイルの見出しと、その中の手。 */
+    inFile: boolean;
+} & (
     | {
-          kind: "move";
-          group: AddedGroup;
-          move: AddedMove;
-          /** 手を足した局面までの手順。読み込んだ手には無い。 */
-          line: BookLine | null;
-          /** まとまりの最初の行だけにある、取り消すと消える手の数。 */
-          undo: number | null;
+          kind: "moves";
+          /** 続けて足した手。途中で分かれるときは、分かれた先ごとに 1 本。 */
+          paths: ListedMove[][];
+          /** 元の定跡にある手の、値だけを替えた。 */
+          revised: boolean;
+          /** 取り消すまとまり。読み込んだファイルの中の手は、見出しの所で取り消すので null。 */
+          undo: string | null;
       }
-    /** 読み込んだファイルの見出し。取り消すのはファイルごと。 */
-    | { kind: "file"; group: AddedGroup; count: number; undo: number }
+    /** 読み込んだファイルの見出し。 */
+    | { kind: "file"; id: string; count: number }
     /** 取り消した手があった所。 */
     | { kind: "removed"; removal: Removal }
 );
@@ -36,11 +45,8 @@ export type AddedEntry = { key: string } & (
 export const usedMovesOf = ({ steps, used, status }: AddedGroup): AddedMove[] =>
     steps.map((step, i) => ({ step, status: status?.[i] ?? null })).filter((_, i) => used[i]);
 
-const countOf = (groups: readonly AddedGroup[]) =>
-    groups.reduce((sum, group) => sum + usedMovesOf(group).length, 0);
-
 /** ファイルから読み込んだまとまり。手どうしはつながっていない。 */
-const isFile = ({ line, steps }: AddedGroup) => line === null && steps.length > 1;
+export const isFile = ({ line, steps }: AddedGroup) => line === null && steps.length > 1;
 
 const lineTo = (line: BookLine, ply: number): BookLine => ({
     ...line,
@@ -118,85 +124,136 @@ export function removedWith(groups: readonly AddedGroup[], id: string): AddedGro
 
 /** `id` を取り消すと消える手の数。 */
 export const undoCount = (groups: readonly AddedGroup[], id: string) =>
-    countOf(removedWith(groups, id));
+    removedWith(groups, id).reduce((sum, group) => sum + usedMovesOf(group).length, 0);
+
+const isRevised = ({ status }: AddedMove) => Boolean(status?.before);
+
+/** 足した手の数と、値を替えただけの手の数。 */
+export function countAdditions(groups: readonly AddedGroup[]) {
+    const moves = groups.flatMap(usedMovesOf);
+    const revised = moves.filter(isRevised).length;
+    return { added: moves.length - revised, revised };
+}
+
+interface Node {
+    move: ListedMove;
+    next: Node[];
+}
+
+/** 続けて足したまとまりを、手のつながる順に並べる。分かれた先は、その手から始まる別の 1 本にする。 */
+function pathsOf(members: readonly AddedGroup[]): ListedMove[][] {
+    const nodes = new Map<string, Node>();
+    const roots: Node[] = [];
+    for (const group of members) {
+        group.steps.forEach((step, i) => {
+            if (!group.used[i]) return;
+            const status = group.status?.[i] ?? null;
+            const line = group.line && lineTo(group.line, step.ply);
+            const node: Node = { move: { step, status, line }, next: [] };
+            const before = moveBefore(group, i);
+            const parent = before && nodes.get(keyOf(before));
+            (parent ? parent.next : roots).push(node);
+            nodes.set(keyOf(step), node);
+        });
+    }
+    const paths: ListedMove[][] = [];
+    function walk(node: Node, path: ListedMove[]) {
+        path.push(node.move);
+        const [first, ...others] = node.next;
+        if (first) walk(first, path);
+        for (const other of others) start(other);
+    }
+    function start(node: Node) {
+        const path: ListedMove[] = [];
+        paths.push(path);
+        walk(node, path);
+    }
+    for (const root of roots) start(root);
+    return paths;
+}
+
+const firstUsed = (group: AddedGroup) => group.steps[Math.max(0, group.used.indexOf(true))];
 
 /**
- * 足した手の一覧。続けて足した手は、元の手のすぐ下に並べ、取り消すと消える行が続くようにする。
- * ほかは `rank` と手数の順。取り消した手は、あった所に 1 行で残す。
+ * 足した手の一覧。続けて足した手は 1 つの項目にまとめ、一緒に消える手がその中に全部見えるようにする。
+ * 並びは `rank` と手数の順。取り消した手は、あった所に 1 行で残す。
  */
 export function addedEntries(
     present: readonly AddedGroup[],
     removals: readonly Removal[],
     rank: (line: BookLine | null) => number,
 ): AddedEntry[] {
-    const ids = new Set(present.map(({ id }) => id));
-    const removalOf = new Map<string, Removal>();
-    for (const removal of removals) {
-        for (const { id } of removal.groups) if (!ids.has(id)) removalOf.set(id, removal);
-    }
-    const gone = new Map(
-        [...removalOf].map(([id, { groups }]) => [id, groups.find((group) => group.id === id)]),
-    );
-    const all = [...present, ...[...gone.values()].filter((group) => group !== undefined)];
-    const supports = supportsOf(all);
     const standing = supportsOf(present);
-
-    const placed = all
-        .map((group) => ({ group, moves: usedMovesOf(group) }))
-        .filter(({ moves }) => moves.length > 0)
-        .map(({ group, moves }) => ({ group, moves, ply: moves[0].step.ply }))
-        .sort(
-            (a, b) =>
-                Number(isFile(a.group)) - Number(isFile(b.group)) ||
-                rank(a.group.line) - rank(b.group.line) ||
-                a.ply - b.ply ||
-                a.group.addedAt - b.group.addedAt,
-        );
-
-    const entries: AddedEntry[] = [];
-    const seen = new Set<AddedGroup>();
-    const told = new Set<Removal>();
+    const ids = new Set(present.map(({ id }) => id));
+    const gone = removals.filter(({ groups }) => groups.some(({ id }) => !ids.has(id)));
+    const lost = gone.flatMap(({ groups }) => groups.filter(({ id }) => !ids.has(id)));
+    const supports = supportsOf([...present, ...lost]);
     /** 続きになっている手がまだ取り消されていれば、先に戻しても行き場が無い。 */
     const canRestore = ({ groups }: Removal) => {
         const back = new Set(groups.map(({ id }) => id));
         return groups.every((group) => {
-            const by = supports.get(gone.get(group.id) ?? group);
+            const by = supports.get(lost.find(({ id }) => id === group.id) ?? group);
             return !by || [...by].some(({ id }) => ids.has(id) || back.has(id));
         });
     };
 
-    function place({ group, moves }: (typeof placed)[number]) {
-        if (seen.has(group)) return;
-        seen.add(group);
-        const removal = removalOf.get(group.id);
-        if (removal) {
-            if (!told.has(removal) && canRestore(removal)) {
-                entries.push({ key: group.id, kind: "removed", removal });
-            }
-            told.add(removal);
-        } else {
-            const undo = countOf([...withFollowers(standing, group)]);
-            const loaded = isFile(group);
-            if (loaded) {
-                entries.push({ key: group.id, kind: "file", group, count: moves.length, undo });
-            }
-            moves.forEach((move, i) => {
-                entries.push({
-                    key: i === 0 && !loaded ? group.id : `${group.id} ${i}`,
-                    kind: "move",
-                    group,
-                    move,
-                    line: group.line && lineTo(group.line, move.step.ply),
-                    undo: i === 0 && !loaded ? undo : null,
-                });
-            });
+    const placed: { head: AddedGroup; entries: AddedEntry[] }[] = [];
+    const seen = new Set<AddedGroup>();
+    function place(head: AddedGroup) {
+        if (seen.has(head)) return;
+        const members = [...withFollowers(standing, head)].filter((group) => !seen.has(group));
+        for (const group of members) seen.add(group);
+        const used = members.filter((group) => group.used.includes(true));
+        if (used.length === 0) return;
+        const { id } = head;
+        if (!isFile(head)) {
+            const paths = pathsOf(used);
+            const revised = isRevised(paths[0][0]);
+            const entry = {
+                key: id,
+                inFile: false,
+                kind: "moves",
+                paths,
+                revised,
+                undo: id,
+            } as const;
+            placed.push({ head, entries: [entry] });
+            return;
         }
-        for (const next of placed) if (supports.get(next.group)?.has(group)) place(next);
+        const moves = usedMovesOf(head).map((move) => [{ ...move, line: null }]);
+        const all = [...moves, ...pathsOf(used.filter((group) => group !== head))];
+        const entries = all.map(
+            (path, i): AddedEntry => ({
+                key: `${id} ${i}`,
+                inFile: true,
+                kind: "moves",
+                paths: [path],
+                revised: isRevised(path[0]),
+                undo: null,
+            }),
+        );
+        const count = all.reduce((sum, path) => sum + path.length, 0);
+        const heading: AddedEntry = { key: id, inFile: true, kind: "file", id, count };
+        placed.push({ head, entries: [heading, ...entries] });
     }
     // 元の手より先に、続きの手から並べない。
-    for (const entry of placed) if (!supports.has(entry.group)) place(entry);
-    for (const entry of placed) place(entry);
-    return entries;
+    for (const group of present) if (!standing.has(group)) place(group);
+    for (const group of present) place(group);
+    for (const removal of gone) {
+        const [head] = removal.groups;
+        if (!canRestore(removal)) continue;
+        const entry: AddedEntry = { key: head.id, inFile: isFile(head), kind: "removed", removal };
+        placed.push({ head, entries: [entry] });
+    }
+    return placed
+        .sort(
+            ({ head: a }, { head: b }) =>
+                Number(isFile(a)) - Number(isFile(b)) ||
+                rank(a.line) - rank(b.line) ||
+                firstUsed(a).ply - firstUsed(b).ply ||
+                a.addedAt - b.addedAt,
+        )
+        .flatMap(({ entries }) => entries);
 }
 
 /** Safari は、7 日のあいだ触らないサイトの保存分を消すことがある。その前に声をかける。 */

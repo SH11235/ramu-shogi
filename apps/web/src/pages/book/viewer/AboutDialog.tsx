@@ -27,7 +27,9 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
         <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
             <DialogContent className="max-w-sm p-4 sm:p-6" {...focus}>
                 <DialogHeader className="flex-row items-center justify-between space-y-0">
-                    <DialogTitle className="min-w-0 break-all">{bookName(book)}</DialogTitle>
+                    <DialogTitle className="min-w-0 break-all">
+                        {book.id === SAMPLE_ID ? bookName(book) : book.name}
+                    </DialogTitle>
                     <DialogClose asChild>
                         <CloseIconButton className="size-10" />
                     </DialogClose>

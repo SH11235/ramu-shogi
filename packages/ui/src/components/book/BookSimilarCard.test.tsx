@@ -8,6 +8,8 @@ afterEach(cleanup);
 const labels = {
     changes: (n: number) => `${n}か所違い`,
     turn: (side: string) => (side === "sente" ? "先手番" : "後手番"),
+    turnIs: (side: string) => (side === "sente" ? "手番は先手" : "手番は後手"),
+    placed: (piece: string, square: string) => `${piece}が${square}`,
     hands: "持ち駒",
     noHands: "なし",
     present: (piece: string) => `${piece} あり`,
@@ -38,18 +40,18 @@ const position: SimilarPosition = {
 
 it("違いを全部、手番と持ち駒を先に書く", () => {
     expect(differenceLines(differences, labels, "japanese")).toEqual([
-        "後手番",
-        "持ち駒 ☗歩 1 → 2",
-        "☗9五歩 → 9六歩",
-        "☖8二飛 → 8六龍",
+        "手番は後手",
+        "持ち駒 ☗歩 2",
+        "☗歩が9六",
+        "☖龍が8六",
         "☖4六歩 なし",
         "☗7七歩 あり",
         "2筋 歩交換",
         "8筋 歩交換なし",
     ]);
     expect(differenceLines(differences, labels, "western").slice(2, 5)).toEqual([
-        "☗P 95 → P 96",
-        "☖R 82 → +R 86",
+        "☗Pが96",
+        "☖+Rが86",
         "☖P 46 なし",
     ]);
 });

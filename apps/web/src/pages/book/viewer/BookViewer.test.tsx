@@ -130,7 +130,14 @@ describe("戻る道", () => {
         expect(screen.queryByRole("button", { name: /へ戻る$/ })).toBeNull();
         await press(/^2六歩/);
         expect([title(), place()]).toEqual(["矢倉", "3手目 ☗2六歩"]);
-        expect(lineRows()).toHaveLength(4);
+        // 分かれた手の上に見出しが入り、指していない先の手は出ない。
+        expect(lineRows().map((row) => row?.replace(/(\d位)?[+-]\d+$/, ""))).toEqual([
+            "0開始局面",
+            "1☗7六歩",
+            "2☖8四歩",
+            "ここから別の手順",
+            "3☗2六歩",
+        ]);
         await press("矢倉の手順へ戻る");
         expect(place()).toBe("2手目 ☖8四歩");
         expect(lineRows()).toEqual(whole);
@@ -150,13 +157,13 @@ describe("戻る道", () => {
 });
 
 describe("渡された棋譜", () => {
-    it("定跡にない手の前で開き、消えない 1 行で言う。棋譜の手の行はその名前で並ぶ", async () => {
-        const { paste } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
+    it("定跡にない手の前で開き、消えない 1 行で言う。押すとその手へ進む", async () => {
+        const { paste, press } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
         await paste(FIRST);
-        expect(screen.getByText("3手目 ☗9六歩 から定跡にない手です")).toBeTruthy();
-        const played = screen.getByRole("button", { name: /^9六歩/ });
-        expect(played.textContent).toContain("棋譜の手");
-        expect(played.textContent).toContain("定跡にない");
+        // 同じ手を、下の表の行に重ねて出さない。
+        expect(screen.queryByRole("button", { name: /^9六歩/ })).toBeNull();
+        await press("3手目 ☗9六歩 から定跡にない手です");
+        expect(place()).toBe("3手目 ☗9六歩");
     });
 
     it("反則の手の前で開き、止めた所と、その先が定跡の続きだと分かる", async () => {
@@ -168,7 +175,7 @@ describe("渡された棋譜", () => {
             "0開始局面",
             "1☗2六歩+44",
             "2☖8四歩+38",
-            "3手目 ☗2五歩打 は反則です",
+            "3☗2五歩打反則",
             "定跡の続き",
             "3☗2五歩+40",
             "4☖8五歩+41",

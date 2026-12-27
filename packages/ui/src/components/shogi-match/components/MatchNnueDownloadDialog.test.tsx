@@ -115,8 +115,8 @@ describe("MatchNnueDownloadDialog", () => {
 
     it("検討の確認では、大きさと、終わると検討を始めることを書く", () => {
         render(<MatchNnueDownloadDialog state={state({ presets: [COCO] })} purpose="consider" />);
-        expect(screen.getByRole("heading", { name: "COCOをダウンロードしますか？" })).toBeTruthy();
-        screen.getByText("1 MB です。終わると検討を始めます。");
+        expect(screen.getByRole("heading", { name: "検討に使う AI" })).toBeTruthy();
+        screen.getByText("COCO (1 MB) をダウンロードします。終わると検討を始めます。");
         expect(screen.getByRole("button", { name: "ダウンロードして検討" })).toBeTruthy();
     });
 

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { BookLineRow, type BookLineRowProps } from "./BookLineRow";
+import { BookLineRow, type BookLineRowProps, BookLineStop } from "./BookLineRow";
 
 afterEach(cleanup);
 const props: BookLineRowProps = {
@@ -18,7 +18,6 @@ const props: BookLineRowProps = {
         rank: (n) => `${n}位`,
         more: (n) => `ほか ${n}`,
         moreAt: (ply, n) => `${ply}手目 ほか${n}`,
-        outside: "定跡にない",
         added: "足した手",
         noValue: "値なし",
     },
@@ -46,11 +45,21 @@ it("「ほか n」は、いまの行のほかでは、載せたときと選ん�
     expect(v.getAllByRole("button")).toHaveLength(1);
 });
 
-it("定跡に無い手は、値の所にそう書く", () => {
-    const v = render(<BookLineRow {...props} rank={undefined} value={undefined} outside />);
+it("値の代わりの言葉は値の所に、足した手の印は順位の所に書く", () => {
+    const v = render(
+        <BookLineRow {...props} rank={undefined} value={undefined} note="定跡にない" />,
+    );
     expect(v.getByRole("button", { name: "12手目 ☖3二金 定跡にない" }).textContent).toBe(
         "12☖3二金定跡にない",
     );
+    v.rerender(<BookLineRow {...props} added />);
+    expect(v.getByRole("button", { name: /^12手目 ☖/ }).textContent).toBe("12☖3二金足した手+44");
+});
+
+it("盤に進められない手は、押せない行にする", () => {
+    const v = render(<BookLineStop ply={15} name="☗4八飛" note="反則" />);
+    expect(v.container.textContent).toBe("15☗4八飛反則");
+    expect(v.queryByRole("button")).toBeNull();
 });
 
 it("マウスで押しても、続けて押すキーを手送りから取らないように、フォーカスを移さない", () => {

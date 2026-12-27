@@ -1,21 +1,25 @@
 import { cn } from "@shogi/design-system";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { BookNoValue, BookScore, FitText } from "./BookText";
 
 export interface BookLineRowProps {
-    ply: number;
+    /** 省くと、手数を書かない。手順をたどって来たのでない局面に使う。 */
+    ply?: number;
     /** `☗7六歩`。手順の始まりの行では、どんな局面か。 */
     name: string;
     /** 1 位でない手の順位。 */
     rank?: number;
     /** 省くと、値の所を空ける。null は、定跡にあるが値の無い手。 */
     value?: number | null;
-    /** 定跡に無い手。値の代わりに、そう書く。 */
-    outside?: boolean;
+    /** 値の代わりに書く言葉。定跡に無い手などに使う。 */
+    note?: string;
+    /** 自分で足した手。順位の所に、そう書く。 */
     added?: boolean;
     current: boolean;
     /** まだ指していない、1 位の手で延ばした先。 */
     extended?: boolean;
+    /** 1 手前と同じ値。替わった所が目に入るように、弱く書く。 */
+    steady?: boolean;
     /** 同じ局面の、ほかの手の数。 */
     more?: number;
     onSelect: () => void;
@@ -27,7 +31,6 @@ export interface BookLineRowProps {
         rank: (n: number) => string;
         more: (n: number) => string;
         moreAt: (ply: number, n: number) => string;
-        outside: string;
         added: string;
         noValue: string;
     };
@@ -42,22 +45,25 @@ export function BookLineRow({
     name,
     rank,
     value,
-    outside = false,
+    note,
     added = false,
     current,
     extended = false,
+    steady = false,
     more = 0,
     onSelect,
     onMore,
     labels,
 }: BookLineRowProps) {
+    const place = added || value === null || note !== undefined ? null : (rank ?? null);
     const label = [
-        labels.move(ply, value === null || outside ? null : (rank ?? null), name),
+        ply === undefined ? name : labels.move(ply, place, name),
         typeof value === "number" && labels.value(`${value > 0 ? "+" : ""}${value}`),
         value === null && labels.noValue,
-        outside && labels.outside,
+        note,
         added && labels.added,
     ];
+    const tag = added ? labels.added : rank !== undefined && labels.rank(rank);
     return (
         <div
             data-book-line=""
@@ -81,33 +87,25 @@ export function BookLineRow({
                     more > 0 && current ? "me-15" : "pe-15",
                 )}
             >
-                <span
-                    className={cn(
-                        "w-7 shrink-0 pe-2 text-right font-mono text-xs",
-                        !current && "text-wafuu-sumi-light",
-                    )}
+                <BookLineText
+                    ply={ply}
+                    name={name}
+                    tag={tag || undefined}
+                    faint={extended}
+                    current={current}
                 >
-                    {ply}
-                </span>
-                <span className={cn("min-w-0 flex-1", extended && "text-wafuu-sumi-light")}>
-                    <FitText align="start">
-                        {name}
-                        {rank !== undefined && (
-                            <span className="ps-1 text-xs">{labels.rank(rank)}</span>
-                        )}
-                    </FitText>
-                </span>
-                <span className="ps-1 text-right">
-                    {outside ? (
-                        <span className="text-xs">{labels.outside}</span>
+                    {note !== undefined ? (
+                        <span className="text-xs">{note}</span>
                     ) : value === null ? (
                         <BookNoValue label={labels.noValue} />
                     ) : (
-                        value !== undefined && <BookScore value={value} />
+                        value !== undefined && (
+                            <BookScore value={value} faint={extended || steady} />
+                        )
                     )}
-                </span>
+                </BookLineText>
             </button>
-            {more > 0 && (
+            {more > 0 && ply !== undefined && (
                 <button
                     type="button"
                     aria-label={labels.moreAt(ply, more)}
@@ -123,5 +121,56 @@ export function BookLineRow({
                 </button>
             )}
         </div>
+    );
+}
+
+interface BookLineTextProps extends Pick<BookLineRowProps, "ply" | "name"> {
+    /** 手の名前のすぐ後に、小さく書く。 */
+    tag?: string;
+    faint?: boolean;
+    current?: boolean;
+    /** 右にそろえて書くもの。 */
+    children: ReactNode;
+}
+
+function BookLineText({ ply, name, tag, faint, current, children }: BookLineTextProps) {
+    return (
+        <>
+            <span
+                className={cn(
+                    "w-7 shrink-0 pe-2 text-right font-mono text-xs",
+                    !current && "text-wafuu-sumi-light",
+                )}
+            >
+                {ply}
+            </span>
+            <span className={cn("min-w-0 flex-1", faint && "text-wafuu-sumi-light")}>
+                <FitText align="start">
+                    {name}
+                    {tag !== undefined && <span className="ps-1 text-xs">{tag}</span>}
+                </FitText>
+            </span>
+            <span className="ps-1 text-right">{children}</span>
+        </>
+    );
+}
+
+/** 棋譜に書いてあったが、盤には進められない手。押せない。 */
+export function BookLineStop({ ply, name, note }: { ply: number; name: string; note: string }) {
+    return (
+        <p className="flex h-full items-center ps-1 pe-15 text-sm whitespace-nowrap text-wafuu-sumi">
+            <BookLineText ply={ply} name={name}>
+                <span className="text-xs">{note}</span>
+            </BookLineText>
+        </p>
+    );
+}
+
+/** 棋譜の途中で、手順が何かに替わる所の見出し。 */
+export function BookLineHeading({ children }: { children: ReactNode }) {
+    return (
+        <p className="flex h-full items-end border-b border-border ps-2 pb-1 text-xs font-semibold text-wafuu-sumi">
+            {children}
+        </p>
     );
 }

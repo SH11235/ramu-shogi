@@ -1,63 +1,84 @@
+import { STUDY_HIRATE_SFEN } from "@shogi/app-core";
 import type { AddedStatus } from "@shogi/book-client";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { MoveRow } from "./AddedRow";
+import { MovesRow, movesHeight } from "./AddedRow";
+import type { ListedMove } from "./entries";
 
 afterEach(cleanup);
 
 const STATUS: AddedStatus = { connected: true, known: true, value: 31, before: null };
+const NAMES = ["☗3六歩", "☖8六歩", "☗8六歩"];
+const nameOf = ({ step }: ListedMove) => NAMES[step.ply - 12];
+const move = (index: number, status: AddedStatus | null = STATUS): ListedMove => ({
+    step: {
+        sfen: `${STUDY_HIRATE_SFEN} ${index}`,
+        ply: 12 + index,
+        usi: "3g3f",
+        value: 31,
+        depth: 1,
+    },
+    status,
+    line: null,
+});
 
-function show(change: Partial<Parameters<typeof MoveRow>[0]> = {}) {
-    render(
-        <MoveRow
-            place="13手目"
-            after={null}
-            move="☗3六歩"
-            shown={STATUS}
-            skipped={false}
-            current={false}
-            undo={1}
-            locked={false}
-            stacked={false}
-            onOpen={vi.fn()}
-            onUndo={vi.fn()}
-            {...change}
-        />,
-    );
-    return screen
-        .getAllByRole("button")
-        .map((button) => button.getAttribute("aria-label") ?? button.textContent);
+function show(change: Partial<Parameters<typeof MovesRow>[0]> = {}) {
+    const props = {
+        title: "角換わり ☖3二金 の次",
+        paths: [[move(0)]],
+        pending: false,
+        skipped: false,
+        nameOf,
+        isCurrent: () => false,
+        locked: false,
+        onOpen: vi.fn(),
+        onUndo: vi.fn(),
+        ...change,
+    };
+    return { ...props, ...render(<MovesRow {...props} />) };
 }
 
 it.each([
-    ["足した手", STATUS, "13手目足した☗3六歩+31"],
-    ["元の定跡にある手", { ...STATUS, before: { value: 38 } }, "13手目値を替えた☗3六歩+38 →+31"],
-    ["値の変わらない手", { ...STATUS, before: { value: 31 } }, "13手目定跡と同じ☗3六歩+31"],
-    ["元は値が無い手", { ...STATUS, before: { value: null } }, "13手目値を替えた☗3六歩+31"],
-    ["値の決まらない手", { ...STATUS, value: null }, "13手目足した☗3六歩—値なし"],
-    ["調べている間", "pending" as const, "13手目☗3六歩"],
-])("%s", (_, shown, expected) => {
-    expect(show({ shown })[0]).toBe(expected);
-    cleanup();
-    expect(show({ shown, stacked: true })[0]?.length).toBe(expected.length);
+    ["足した手", STATUS, false, "+31"],
+    ["元の定跡にある手", { ...STATUS, before: { value: 38 } }, false, "+38 →+31"],
+    ["値の変わらない手", { ...STATUS, before: { value: 31 } }, false, "+31"],
+    ["元は値が無い手", { ...STATUS, before: { value: null } }, false, "+31"],
+    ["値の決まらない手", { ...STATUS, value: null }, false, "—値なし"],
+    ["調べている間", null, true, ""],
+])("%s の値", (_, status, pending, expected) => {
+    const { container } = show({ paths: [[move(0, status)]], pending, onUndo: undefined });
+    expect(container.textContent).toBe(`角換わり ☖3二金 の次13☗3六歩${expected}`);
 });
 
 it("書き出すまで値が決まらない手は、値なしと書かない", () => {
-    expect(show({ shown: { ...STATUS, value: null }, skipped: true })[0]).toContain(
-        "書き出すと決まります",
-    );
+    show({ paths: [[move(0, { ...STATUS, value: null })]], skipped: true });
+    screen.getByText("書き出すと決まります");
 });
 
 it("定跡からつながっていない手だけに、そう書く", () => {
-    show({ after: "☖3二金 の次" });
-    screen.getByText("☖3二金 の次");
-    cleanup();
-    show({ shown: { ...STATUS, connected: false } });
-    screen.getByText("定跡からつながっていません");
+    show({ paths: [[move(0, { ...STATUS, connected: false })]] });
+    screen.getByText(/定跡からつながっていません$/);
 });
 
-it("一緒に消える手の数を、押す前に書く", () => {
-    expect(show({ undo: 3 })[1]).toBe("☗3六歩 3手を取り消す");
-    cleanup();
-    expect(show({ undo: null })).toHaveLength(1);
+it("続けて足した手を矢印でつなぎ、手ごとに押せて、取り消すのは全部まとめてにする", () => {
+    const { onOpen, onUndo, container } = show({ paths: [[move(0), move(1)], [move(2)]] });
+    expect(container.textContent).toContain("13☗3六歩→14☖8六歩+3115☗8六歩+31");
+    fireEvent.click(screen.getByRole("button", { name: "14手目 ☖8六歩" }));
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ step: move(1).step }));
+    fireEvent.click(screen.getByRole("button", { name: `${NAMES.join(" ")} 取り消す` }));
+    expect(onUndo).toHaveBeenCalledOnce();
+});
+
+it("ファイルの中の手には、取り消すボタンを出さない", () => {
+    show({ onUndo: undefined });
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+});
+
+it("幅に入らない手は次の段へ送り、段の数だけ項目を高くする", () => {
+    const path = [move(0), move(1), move(2)];
+    const one = movesHeight([path], nameOf, 800);
+    const more = movesHeight([path], nameOf, 260);
+    expect(more).toBeGreaterThan(one);
+    expect(movesHeight([[move(0)], [move(1)]], nameOf, 800) - one).toBe(36);
+    expect(one - movesHeight([path], nameOf, 800, false)).toBe(36);
 });

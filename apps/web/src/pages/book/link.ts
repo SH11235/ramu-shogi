@@ -94,13 +94,12 @@ export async function linkedView(
     return { view, readUntil: played.length < written.length ? lineEnd(line) : null };
 }
 
-/** 端末に残す、いま見ている所。 */
-export const seenPlace = (view: BookView): SeenPlace => ({
-    line: view.line,
-    ply: view.ply,
-    ...(view.given && { id: view.given }),
-    view,
-});
+/** 端末に残す、いま見ている所。見本の戦型は、戦型ごとに最後に見ていた所を 1 つ残す。 */
+export function seenPlace(view: BookView): SeenPlace {
+    const { line, ply, given, opened } = view;
+    const id = given ?? opened.opening;
+    return { line, ply, ...(id && { id }), view };
+}
 
 /** 端末に残っていた所から続ける画面。読めない形なら null。 */
 export function seenView({ line, ply, view }: SeenPlace, book: string): BookView | null {

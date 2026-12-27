@@ -20,7 +20,7 @@ interface ViewerMenuProps {
 /** ⋯ のメニュー。 */
 export function ViewerMenu({ exporting, onEvaluators, onAbout, onHelp }: ViewerMenuProps) {
     const viewer = useBookViewer();
-    const { actions, layout } = viewer;
+    const { actions, layout, view } = viewer;
     const { open, setOpen, trigger, pick, onCloseAutoFocus } = useMenu();
     const phone = layout.kind === "phone";
     const { unsaved, percent } = exporting;
@@ -49,7 +49,7 @@ export function ViewerMenu({ exporting, onEvaluators, onAbout, onHelp }: ViewerM
     ];
 
     return (
-        <Popover open={open} onOpenChange={setOpen}>
+        <Popover modal open={open} onOpenChange={setOpen}>
             <PopoverTrigger
                 ref={trigger}
                 aria-label={
@@ -69,7 +69,7 @@ export function ViewerMenu({ exporting, onEvaluators, onAbout, onHelp }: ViewerM
                         className="absolute top-0.5 right-0.5 size-3 text-wafuu-sumi"
                     />
                 )}
-                {unsaved && phone && (
+                {unsaved && phone && view.panel !== "added" && (
                     <span className="absolute top-1 right-1 size-2 rounded-full bg-wafuu-shu" />
                 )}
             </PopoverTrigger>

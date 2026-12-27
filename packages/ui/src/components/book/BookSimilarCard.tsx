@@ -8,6 +8,7 @@ import {
     squareLabel,
     withTurnMark,
 } from "../../notation/moveDisplay";
+import { NextIcon } from "../kifu-navigation-icons";
 import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { BookMiniBoard } from "./BookBoards";
 import { BookNoValue, BookScore } from "./BookText";
@@ -40,10 +41,17 @@ export interface BookSimilarCardProps {
     /** 言葉を盤の下に置く。省くと、盤の横。 */
     stacked?: boolean;
     flipBoard?: boolean;
+    tinted?: ReadonlySet<string>;
+    /** 盤の 1 マス。 */
+    cell?: number;
     onSelect: () => void;
     labels: {
         changes: (n: number) => string;
         turn: (side: Player) => string;
+        /** 手番が違うとき、見つかった局面の手番。 */
+        turnIs: (side: Player) => string;
+        /** 違う升にある駒の、見つかった局面での升。 */
+        placed: (piece: string, square: string) => string;
         hands: string;
         noHands: string;
         /** 見つかった局面だけにある駒と、無い駒。 */
@@ -68,16 +76,17 @@ function describe(diff: Difference, labels: Labels, notation: MoveDisplayNotatio
         notation === "western" ? `${name(code)} ${square(at)}` : `${square(at)}${name(code)}`;
     switch (diff.kind) {
         case "turn":
-            return labels.turn(diff.found);
+            return labels.turnIs(diff.found);
         case "hand": {
             const piece = withTurnMark(diff.side, name(diff.piece));
-            return `${labels.hands} ${piece} ${diff.count} → ${diff.foundCount}`;
+            return `${labels.hands} ${piece} ${diff.foundCount || labels.noHands}`;
         }
         case "pawnsTraded":
             return labels.pawnsTraded(diff.traded, diff.squares[0][0]);
         case "moved": {
-            const from = withTurnMark(sideOf(diff.piece), placed(diff.from, diff.piece));
-            return `${from} → ${placed(diff.to, diff.foundPiece)}`;
+            // 矢印でつなぐと、指せない向きに動く手に見える。
+            const piece = withTurnMark(sideOf(diff.piece), name(diff.foundPiece));
+            return labels.placed(piece, square(diff.to));
         }
         default: {
             const piece = withTurnMark(sideOf(diff.piece), placed(diff.square, diff.piece));
@@ -126,7 +135,8 @@ export function BookPositionText({
     });
     return (
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm text-wafuu-sumi">
-            <span className="font-medium">{title}</span>
+            {/* 折り返すときも、「（先後逆）」や「局面」の途中では切らない。 */}
+            <span className="font-medium break-keep wrap-anywhere">{title}</span>
             {children}
             {showsHands && (
                 <span className="text-xs text-wafuu-sumi-light">
@@ -160,6 +170,8 @@ export function BookSimilarCard({
     showsHands,
     stacked = false,
     flipBoard,
+    tinted,
+    cell = CELL,
     onSelect,
     labels,
 }: BookSimilarCardProps) {
@@ -176,8 +188,9 @@ export function BookSimilarCard({
         >
             <BookMiniBoard
                 sfen={sfen}
-                cellSize={CELL}
+                cellSize={cell}
                 marked={new Set(squares)}
+                tinted={tinted}
                 flipBoard={flipBoard}
             />
             <BookPositionText
@@ -190,6 +203,7 @@ export function BookSimilarCard({
                     <span key={line}>{line}</span>
                 ))}
             </BookPositionText>
+            <NextIcon className={cn("size-3.5 shrink-0", stacked ? "hidden" : "self-center")} />
         </button>
     );
 }

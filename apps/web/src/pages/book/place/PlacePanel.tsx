@@ -3,6 +3,7 @@ import { missingPieces, toSfen } from "@shogi/board-reader";
 import type { PlacedPosition } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
+import { NextIcon } from "@shogi/ui/components/kifu-navigation-icons";
 import { UndoIcon } from "@shogi/ui/components/line-icons";
 import { DragGhost } from "@shogi/ui/components/shogi-match/dnd/DragGhost";
 import type { DragOrigin, DragPayload } from "@shogi/ui/components/shogi-match/dnd/types";
@@ -174,11 +175,13 @@ function FoundCount({ search: { result, searching, percent } }: Pick<FoundProps,
 
 interface FoundPositionsProps extends FoundProps {
     stacked: boolean;
+    /** 駒を置いた升。小さい盤でも、どの駒で探したかが分かるようにする。 */
+    placed: ReadonlySet<string>;
     onSelect: (position: PlacedPosition) => void;
 }
 
 /** 見つかった局面の札か、札の出ない理由。 */
-function FoundPositions({ search, empty, stacked, onSelect }: FoundPositionsProps) {
+function FoundPositions({ search, empty, stacked, placed, onSelect }: FoundPositionsProps) {
     const { flipped } = useBookViewer().view;
     const notation = useMoveDisplayNotation();
     const { result, failed, searching, retry } = search;
@@ -211,6 +214,7 @@ function FoundPositions({ search, empty, stacked, onSelect }: FoundPositionsProp
             <PositionCards
                 positions={cards}
                 stacked={stacked && matched > 0}
+                tinted={placed}
                 showsHands
                 flipBoard={flipped}
                 onSelect={(index) => onSelect(positions[index])}
@@ -303,7 +307,7 @@ export function PlacePanel() {
     };
     function openPosition(position: PlacedPosition) {
         setPlacing((now) => ({ ...now, scroll: list.current?.scrollTop ?? 0 }));
-        openRoute(viewer, position);
+        openRoute(viewer, position, "placed");
     }
     const preset = (label: string, from: Placement) => (
         <Button variant="outline" className="px-2" onClick={() => start(from)}>
@@ -359,6 +363,7 @@ export function PlacePanel() {
         <FoundPositions
             search={search}
             empty={empty}
+            placed={new Set(squares.filter((square) => at(square)))}
             stacked={!phone && width - CARD_BORDER - 2 * CARD_PAD >= STACKED_WIDTH}
             onSelect={openPosition}
         />
@@ -369,7 +374,7 @@ export function PlacePanel() {
             title={t("bookPage.give.place")}
             onClose={() => actions.setPanel("moves")}
             scroll={false}
-            fills
+            fills={!empty}
         >
             {phone ? (
                 <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
@@ -386,7 +391,10 @@ export function PlacePanel() {
                                 disabled={empty}
                             >
                                 {found}
-                                <FoundCount search={search} />
+                                <span className="flex items-center gap-2">
+                                    <FoundCount search={search} />
+                                    <NextIcon className="size-3.5" />
+                                </span>
                             </Button>
                         }
                     >

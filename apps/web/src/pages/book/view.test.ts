@@ -1,9 +1,11 @@
 import type { BookLine, SimilarPosition } from "@shogi/book-client";
 import { describe, expect, it } from "vitest";
+import { sampleLine } from "./sample";
 import {
     type BookView,
     backToOpened,
     backToOrigin,
+    branchPly,
     choose,
     flip,
     goTo,
@@ -18,6 +20,7 @@ import {
     plyForTurn,
     restoreView,
     setPanel,
+    startsLoose,
     startView,
 } from "./view";
 
@@ -222,6 +225,50 @@ describe("似た局面", () => {
     it("手番と手数の偶奇をそろえる", () => {
         expect([plyForTurn(0, "sente"), plyForTurn(0, "gote")]).toEqual([0, 1]);
         expect([plyForTurn(15, "gote"), plyForTurn(15, "sente")]).toEqual([15, 16]);
+    });
+});
+
+describe("分かれた手", () => {
+    it("開いた手順と違う手を選んだときだけ、初めて違う手の手数を返す", () => {
+        expect(branchPly(reading())).toBeNull();
+        expect(branchPly(goTo(reading(), 4, shown).view)).toBeNull();
+        const branched = choose(reading(), "other", shown, 1).view;
+        expect(branchPly(branched)).toBe(2);
+        expect(branchPly(choose(branched, "more", ["a", "other"], 2).view)).toBe(2);
+    });
+
+    it("局面だけを渡された手順は、自分で選んでいない手を、分かれた手とは言わない", () => {
+        const placed = openLine(reading(), line("x", "y"), "placed", { ply: 2 }).view;
+        expect([isAway(placed), branchPly(placed)]).toEqual([true, null]);
+    });
+});
+
+describe("盤だけを渡された局面", () => {
+    it("定跡の手順でも平手からの手順でもなければ、手数に意味が無い", () => {
+        const { start } = sampleLine("yagura");
+        const at = (from: BookView["from"], from0: string) =>
+            startsLoose({ from, line: { ...line(), start: from0 } });
+        expect([at("image", "other"), at("image", start)]).toEqual([true, false]);
+        expect([at("book", "other"), at("kifu", "other")]).toEqual([false, false]);
+    });
+});
+
+describe("盤の向き", () => {
+    const mirrored = openLine(reading(), line("x"), "image", { flipped: true }).view;
+
+    it("盤を回して見せた局面から戻ると、元の向きに戻す", () => {
+        expect(mirrored.flipped).toBe(true);
+        const other = openLine(mirrored, line("y"), "image", { flipped: false }).view;
+        for (const away of [mirrored, other, choose(mirrored, "next", ["x"]).view]) {
+            const { view } = backToOpened(away);
+            expect([view.flipped, isAway(view)]).toEqual([false, false]);
+        }
+        expect(restoreView(structuredClone(mirrored))).toEqual(mirrored);
+    });
+
+    it("途中で自分で回したら、その向きのまま戻る", () => {
+        const { view } = flip(flip(mirrored).view);
+        expect(backToOpened(view).view.flipped).toBe(true);
     });
 });
 

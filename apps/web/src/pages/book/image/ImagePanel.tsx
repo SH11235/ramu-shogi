@@ -51,6 +51,9 @@ const MANY_DOUBTS = 16;
 const ROWS_WIDTH = 290;
 const TEXT_WIDTH = 200;
 const COLUMN_GAP = 16;
+/** 似た局面の札で、題が 1 行に入る幅。足りなければ、札の盤を小さくする。 */
+const CARD_WIDTH = 336;
+const NARROW_CARD_CELL = 16;
 /** 読み取った盤の、升を押せる大きさの幅。 */
 const MIN_BOARD_WIDTH = 340;
 
@@ -165,9 +168,9 @@ function InlineReadBoard({ sfen, marked = [], busy, onSquare }: ReadBoardProps) 
                 position={position}
                 sfen={sfen}
                 lastMove={null}
-                best={null}
+                arrows={null}
                 marks={null}
-                preview={null}
+                narrow={layout.kind === "phone"}
                 override={{
                     position,
                     squares: marked.map((i) => squares[i]),
@@ -227,9 +230,11 @@ function Found({ matches, failed, retry, opening, onOpening }: FoundProps) {
         return (
             <div className="flex flex-col items-start gap-2">
                 <p role="status">{t("bookPage.image.unknown")}</p>
-                <Button variant="outline" aria-expanded={opening} onClick={onOpening}>
-                    {t("bookPage.image.openAsIs")}
-                </Button>
+                {!opening && (
+                    <Button variant="outline" onClick={onOpening}>
+                        {t("bookPage.image.openAsIs")}
+                    </Button>
+                )}
             </div>
         );
     }
@@ -249,9 +254,11 @@ function Found({ matches, failed, retry, opening, onOpening }: FoundProps) {
                     />
                     <Button
                         variant={match === likely ? "default" : "outline"}
-                        onClick={() => openRoute(viewer, match)}
+                        onClick={() => openRoute(viewer, match, "image")}
                     >
-                        {t("bookPage.image.open")}
+                        {match.mirrored && matches.length > 1
+                            ? t("bookPage.image.openMirrored")
+                            : t("bookPage.image.open")}
                     </Button>
                 </div>
             ))}
@@ -274,6 +281,7 @@ function Review({ busy, scan, setDraft, src, source }: ReviewProps) {
     const { draft, reading } = scan;
     const board = boardPart(draft);
     const { matches, failed, retry } = useMatches(busy ? null : board);
+    const { beside } = boardPlan(layout);
     const none = matches?.length === 0;
     const search = useSimilar(book, none ? { board } : null);
     const [opening, setOpening] = useState(false);
@@ -295,12 +303,19 @@ function Review({ busy, scan, setDraft, src, source }: ReviewProps) {
             failed={failed}
             retry={retry}
             opening={opening}
-            onOpening={() => setOpening(!opening)}
+            onOpening={() => setOpening(true)}
         />
     );
     const unsure = reading.needsCheck || draft.rows.length > MANY_DOUBTS;
     const rest = (
         <>
+            {none && opening && (
+                <OpenAsIs
+                    draft={draft}
+                    setDraft={setDraft}
+                    reverse={() => setDraft(reverseDraft(draft))}
+                />
+            )}
             <div ref={rows} inert={busy} className="py-1">
                 <p className="py-1 text-wafuu-sumi-light">
                     {unsure
@@ -311,13 +326,6 @@ function Review({ busy, scan, setDraft, src, source }: ReviewProps) {
                 </p>
                 <ReviewRows draft={draft} setDraft={setDraft} corners={reading.corners} src={src} />
             </div>
-            {none && opening && (
-                <OpenAsIs
-                    draft={draft}
-                    setDraft={setDraft}
-                    reverse={() => setDraft(reverseDraft(draft))}
-                />
-            )}
             {none && (
                 <section>
                     <h3 className="border-b border-border py-2 text-base font-medium">
@@ -328,7 +336,12 @@ function Review({ busy, scan, setDraft, src, source }: ReviewProps) {
                         indexing={state.indexing}
                         flipped={view.flipped}
                         showsHands
-                        onSelect={(index) => openInBook(viewer, search.found[index].sfen)}
+                        cell={
+                            beside >= ROWS_WIDTH && beside < CARD_WIDTH
+                                ? NARROW_CARD_CELL
+                                : undefined
+                        }
+                        onSelect={(index) => openInBook(viewer, search.found[index].sfen, "image")}
                     />
                 </section>
             )}
@@ -346,7 +359,6 @@ function Review({ busy, scan, setDraft, src, source }: ReviewProps) {
             </PanelBody>
         );
     }
-    const { beside } = boardPlan(layout);
     const allBeside = beside >= ROWS_WIDTH;
     return (
         <PanelBody>
@@ -457,10 +469,19 @@ function ImageSession({ review, src, replace }: ImageSessionProps) {
             actions={!failure && change}
             onClose={() => actions.setPanel("moves")}
             scroll={false}
-            fills
+            fills={!failure}
             className="text-wafuu-sumi"
         >
-            {!phone && <ImageSlot>{source}</ImageSlot>}
+            {phone ? (
+                failure &&
+                source && (
+                    <ImageSlot>
+                        <img src={src} alt="" className="size-full object-contain" />
+                    </ImageSlot>
+                )
+            ) : (
+                <ImageSlot>{source}</ImageSlot>
+            )}
             {scan && !failure ? (
                 <Review
                     busy={busy}
@@ -482,11 +503,7 @@ function ImageSession({ review, src, replace }: ImageSessionProps) {
                 />
             ) : (
                 <PanelBody>
-                    {/* 横に並ばない幅では、読めなかった理由を空の盤より上に出す。 */}
-                    <div className="flex flex-wrap-reverse gap-x-4 md:py-2">
-                        <ReadBoard sfen={EMPTY_SFEN} busy={busy} />
-                        {failure && <div className="min-w-48 flex-1">{failed(failure)}</div>}
-                    </div>
+                    {failure ? failed(failure) : <ReadBoard sfen={EMPTY_SFEN} busy={busy} />}
                 </PanelBody>
             )}
         </Panel>

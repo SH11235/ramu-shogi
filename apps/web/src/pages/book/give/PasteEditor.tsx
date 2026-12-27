@@ -48,7 +48,7 @@ export function PasteEditor() {
                     typed.current = true;
                     edit(event.currentTarget.value);
                 }}
-                className="w-full resize-none rounded-md border border-input bg-background p-2 text-base text-wafuu-sumi placeholder:text-wafuu-sumi-light focus-visible:focus-ring"
+                className="w-full resize-none rounded-md border border-input bg-background p-2 text-base text-wafuu-sumi placeholder:text-wafuu-sumi-light outline-none focus-visible:border-wafuu-sumi aria-[invalid=true]:border-destructive"
             />
             {editor?.failure && (
                 <p role="alert" className="text-sm text-destructive">

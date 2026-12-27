@@ -13,14 +13,14 @@ interface OpenedMoves {
     reveals: boolean;
 }
 
-/** 検討の間の行の順。読みが進んでも、足した手で定跡の順位が替わっても、行を動かさない。 */
+/** 検討の間の行の順と順位。読みが進んでも、足した手で定跡の順位が替わっても、動かさない。 */
 export interface HeldOrder {
     sfen: string;
-    /** 定跡の手。空なら、定跡に無い局面。 */
+    /** 定跡の手を 1 位から。空なら、定跡に無い局面。 */
     book: readonly string[];
     /** 初めに見せる、定跡の手。 */
     brief: readonly string[];
-    /** 検討で見つけた手。定跡の手の下に、見つけた順に続ける。 */
+    /** 初めに見せた手のほかに、検討で見つけた手。見つけた順。 */
     found: readonly string[];
     /** 止めた後、良い順に並べた。 */
     sorted: boolean;
@@ -69,41 +69,50 @@ export function holdOrder(
     return { ...base, found, sorted: stopped && (sorts || base.sorted) };
 }
 
-/** スマホで送らずに見える所に置く、棋譜の手の行の位置。 */
-const PLAYED_AT = 3;
+interface Listed {
+    /** 棋譜で指した手。 */
+    played: string | null;
+    /** 定跡の手を全部出す。 */
+    full: boolean;
+}
 
-/** 棋譜で指した手を、定跡に無くても必ず出す。行の少ない画面では、送らずに見える所まで上げる。 */
-export function withPlayed(
-    listed: readonly string[],
-    played: string | null,
-    raises: boolean,
+/** 行の順。定跡に無い棋譜の手、定跡の手を 1 位から、検討で見つけた定跡に無い手。 */
+export function listRows(
+    { book, brief, found }: Pick<HeldOrder, "book" | "brief" | "found">,
+    { played, full }: Listed,
 ): readonly string[] {
-    if (played === null) return listed;
-    const at = listed.indexOf(played);
-    if (at !== -1 && (!raises || at <= PLAYED_AT)) return listed;
-    const others = listed.filter((usi) => usi !== played);
-    return raises
-        ? [...others.slice(0, PLAYED_AT), played, ...others.slice(PLAYED_AT)]
-        : [...others, played];
+    const shown = new Set([...brief, ...found]);
+    const known = full ? book : book.filter((usi) => shown.has(usi));
+    const others = found.filter((usi) => usi !== played && !book.includes(usi));
+    const outside = played !== null && !book.includes(played) ? [played] : [];
+    return [...outside, ...known, ...others];
 }
 
 export interface MoveTable extends ShownPosition {
-    /** 定跡の手と、棋譜で指した手の行。 */
+    /** 次の手の行。 */
     rows: readonly MoveRow[];
+    /** 初めに見せた手のほかに、検討で見つけた手。 */
+    found: readonly string[];
     /** 「ほか n」にまとめた手の数。 */
     hidden: number;
-    /** 検討で見つけた手の行。 */
-    found: readonly MoveRow[];
+    /** 「ほか n」の手も出してある。 */
+    full: boolean;
+    /** `rows` の先頭が、定跡に無い棋譜の手。 */
+    leaves: boolean;
     /** 検討の値を並べている。 */
     reads: boolean;
     /** 並べている読み。まだ 1 つも読めていなければ null。 */
     reading: Reading | null;
-    /** 丸を塗り、盤に太い矢印を引く手。 */
+    /** 上位に入らなくても、検討で値を出す手。 */
+    wants: readonly string[];
+    /** 盤に塗った矢印を引く手。検討の間は、今の読みの最善。 */
     best: string | null;
     /** 「ほか n」を押して出した、初めの行の位置。押していなければ null。 */
     revealed: number | null;
     /** 局面 `sfen` の手を全部出す。 */
     open: (sfen: string, reveals: boolean) => void;
+    /** 「ほか n」に畳む。 */
+    fold: () => void;
 }
 
 /**
@@ -113,11 +122,13 @@ export function useMoveTable(
     analysis: AnalysisSwitch,
     readings: ReadonlyMap<string, Reading>,
 ): MoveTable {
-    const { view, layout } = useBookViewer();
+    const { view, current } = useBookViewer();
     const shown = useShownPosition();
     const { at, next, played } = shown;
     const [opened, setOpened] = useState<OpenedMoves | null>(null);
     const [held, setHeld] = useState<HeldOrder | null>(null);
+    // 離れて戻ったら、また近い手だけにする。
+    if (opened && opened.sfen !== current.sfen) setOpened(null);
 
     const found = view.panel === "analyze" ? readings.get(at.sfen) : undefined;
     const reading = found && found.placed.length > 0 ? found : null;
@@ -134,30 +145,34 @@ export function useMoveTable(
     if (keeps !== held) setHeld(keeps);
 
     const full = opened?.sfen === at.sfen;
-    const known = full ? order.book : order.brief;
-    const listed = withPlayed(known, played, layout.kind === "phone");
+    const listed = listRows(order, { played, full });
     const rowOf = (usi: string): MoveRow => {
-        const index = at.moves.findIndex((move) => move.usi === usi);
+        const index = order.book.indexOf(usi);
         return {
             usi,
-            book: at.moves[index] ?? null,
+            book: at.moves.find((move) => move.usi === usi) ?? null,
             rank: index === -1 ? null : index + 1,
             read: reading?.placed.find((move) => move.usi === usi) ?? null,
         };
     };
     const first = at.moves.at(0);
+    const isHidden = (usi: string) =>
+        order.book.includes(usi) && ![...order.brief, ...order.found].includes(usi);
+    const known = listed.filter((usi) => order.book.includes(usi));
+    const wants = [...(played === null ? [] : [played]), ...order.brief];
     return {
         ...shown,
         rows: listed.map(rowOf),
+        found: order.found,
         hidden: order.book.length - known.length,
-        found: order.found.filter((usi) => !listed.includes(usi)).map(rowOf),
+        full: full && order.book.length > order.brief.length,
+        leaves: played !== null && !order.book.includes(played),
         reads,
         reading,
+        wants: at.sfen === current.sfen ? [...new Set(wants)] : [],
         best: (reading && bestOf(reading)) ?? (first?.value != null ? first.usi : null),
-        revealed:
-            full && opened.reveals
-                ? order.book.findIndex((usi) => !order.brief.includes(usi))
-                : null,
+        revealed: full && opened.reveals ? listed.findIndex(isHidden) : null,
         open: (sfen, reveals) => setOpened({ sfen, reveals }),
+        fold: () => setOpened(null),
     };
 }

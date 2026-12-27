@@ -3,9 +3,7 @@ import { useEffect, useEffectEvent } from "react";
 import { isAway, isBrowsing } from "../view";
 import type { BookViewer } from "./context";
 import { hasOpenDialog, isTyping } from "./keys";
-
-/** 手送りの「10 手」と、Shift を押したときに進む手数。 */
-export const PLIES_AT_ONCE = 10;
+import { PLIES_AT_ONCE, stepsOf } from "./steps";
 
 interface Options {
     /** 次の手の欄の、行の順の手。 */
@@ -24,7 +22,7 @@ export function useBookKeys(
 ) {
     const { view, line, current, actions, loading } = viewer;
     const first = line[0].ply;
-    const last = line[line.length - 1].ply;
+    const steps = stepsOf(viewer);
 
     const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
         const { key } = event;
@@ -45,8 +43,8 @@ export function useBookKeys(
         }
         if (disabled) return;
         if (arrow && event.shiftKey) {
-            const step = arrow === "Left" || arrow === "Up" ? -PLIES_AT_ONCE : PLIES_AT_ONCE;
-            return act(() => actions.goTo(view.ply + step));
+            const back = arrow === "Left" || arrow === "Up";
+            return act(() => steps.by(back ? -PLIES_AT_ONCE : PLIES_AT_ONCE));
         }
         if (tree && (arrow === "Up" || arrow === "Down")) {
             const from = line[current.ply - first - 1];
@@ -74,10 +72,10 @@ export function useBookKeys(
     }, []);
 
     useKifuKeyboardNavigation({
-        onForward: () => actions.goTo(view.ply + 1),
-        onBack: () => actions.goTo(view.ply - 1),
-        onToStart: () => actions.goTo(first),
-        onToEnd: () => actions.goTo(last),
+        onForward: () => steps.by(1),
+        onBack: () => steps.by(-1),
+        onToStart: steps.toStart,
+        onToEnd: steps.toEnd,
         disabled,
         enableWheelNavigation: false,
     });

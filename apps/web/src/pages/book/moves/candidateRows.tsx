@@ -4,22 +4,26 @@ import { type BookAhead, BookCandidateRow } from "@shogi/ui/components/book/Book
 import { evalLevelText } from "@shogi/ui/components/shogi-match/utils/kifFormat";
 import type { ReactNode } from "react";
 import type { MoveRow } from "../analyze/adding";
-import { candidateLabels, pastDepth } from "./labels";
+import { candidateLabels } from "./labels";
 import type { MoveTable } from "./useMoveTable";
 import type { VirtualRow } from "./VirtualRows";
 
-interface CandidateRowsOptions extends Pick<MoveTable, "best" | "next" | "played" | "reading"> {
+interface CandidateRowsOptions extends Pick<MoveTable, "best" | "next" | "played"> {
     rows: readonly MoveRow[];
     position: PositionState;
     height: number;
     ahead: (usi: string) => BookAhead | undefined;
     /** 検討の間だけ渡す。 */
-    action?: (row: MoveRow) => ReactNode;
+    reads?: {
+        /** これから値が入る手。 */
+        waits: readonly string[];
+        action: (row: MoveRow) => ReactNode;
+    };
     onSelect: (usi: string) => void;
     onPreview: (usi: string | null) => void;
 }
 
-/** 次の手の行。`action` があれば、続きの代わりに検討の値を並べる。 */
+/** 次の手の行。`reads` があれば、検討の値も並べる。 */
 export function candidateRows({
     rows,
     position,
@@ -27,9 +31,8 @@ export function candidateRows({
     best,
     next,
     played,
-    reading,
     ahead,
-    action,
+    reads,
     onSelect,
     onPreview,
 }: CandidateRowsOptions): VirtualRow[] {
@@ -51,13 +54,13 @@ export function candidateRows({
                     next={usi === next}
                     played={usi === played}
                     read={
-                        action && {
+                        reads && {
                             score: read?.score ?? null,
                             pv: read?.pv ?? [],
-                            past: read && pastDepth(read, reading),
+                            waits: reads.waits.includes(usi),
                         }
                     }
-                    action={action?.(row)}
+                    action={reads?.action(row)}
                     onSelect={onSelect}
                     onPreview={onPreview}
                     labels={labels}

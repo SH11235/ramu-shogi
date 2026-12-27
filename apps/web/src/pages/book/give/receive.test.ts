@@ -29,7 +29,7 @@ it("貼った局面が定跡にあれば、定跡の中の手順で開き、無�
     const board = "lnsgkgsnl/1r5b1/p1ppppppp/1p7/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL";
     expect(await receive(`${board} b - 1`)).toMatchObject({
         line: { start: HIRATE, moves: ["2g2f", "8c8d"] },
-        from: "book",
+        from: "pasted",
         options: { ply: 2, given: true },
     });
     const other = await receive(`${board} w - 1`);

@@ -121,6 +121,12 @@ describe("前に見ていた所", () => {
         expect(seenView(place, "sample")).toEqual({ ...view, panel: "moves" });
     });
 
+    it("見本の戦型は、戦型ごとに 1 つ残す", () => {
+        const branched = choose(opened, "1g1f", yagura, 2).view;
+        expect(seenPlace(branched).id).toBe("yagura");
+        expect(seenPlace(startView(sampleLine("yagura")))).not.toHaveProperty("id");
+    });
+
     it("手順だけが残っていれば、手順から戦型を当て、読めない形は捨てる", () => {
         const { line } = goTo(opened, yagura.length + 1, shown).view;
         expect(seenView({ line, ply: 5 }, "sample")).toMatchObject({

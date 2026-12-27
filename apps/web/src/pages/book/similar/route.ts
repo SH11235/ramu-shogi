@@ -2,7 +2,7 @@ import type { BookRoute } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
 import type { MoveDisplayNotation } from "@shogi/ui/notation/moveDisplay";
 import { walkLine } from "../positions";
-import { lineEnd } from "../view";
+import { type LineOrigin, lineEnd } from "../view";
 import type { BookViewer } from "../viewer/context";
 import { moveNameAt } from "../viewer/values";
 
@@ -18,8 +18,9 @@ export function routeTitle({ line, mirrored }: BookRoute, notation: MoveDisplayN
 export function openRoute(
     { actions, view }: Pick<BookViewer, "actions" | "view">,
     { line, mirrored }: BookRoute,
+    from: LineOrigin,
 ): void {
-    actions.open(line, "book", {
+    actions.open(line, from, {
         ply: lineEnd(line),
         given: true,
         // 先後が逆に載っていた局面は、盤も回して、探した盤と同じ絵で見せる。
@@ -31,8 +32,9 @@ export function openRoute(
 export async function openInBook(
     viewer: Pick<BookViewer, "actions" | "view" | "book">,
     sfen: string,
+    from: LineOrigin,
 ): Promise<void> {
     const route = await viewer.book.route(sfen).catch(() => null);
-    if (route) openRoute(viewer, route);
+    if (route) openRoute(viewer, route, from);
     else viewer.actions.notify({ message: t("bookPage.place.failed") });
 }

@@ -1,40 +1,60 @@
-import { createInitialPositionState, positionToBookKey } from "@shogi/app-core";
+import { createInitialPositionState, parseStudySfen, positionToBookKey } from "@shogi/app-core";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { BookBoard } from "./BookBoard";
+import { type ArrowMoves, BookBoard } from "./BookBoard";
 import type { BoardOverride } from "./context";
 
 const position = createInitialPositionState();
 
-function arrowsOf(best: string | null, preview: string | null = null) {
+const NO_ARROWS: ArrowMoves = { best: null, played: null, preview: null };
+
+function show(moves: Partial<ArrowMoves>, at = position, cell = 40) {
     const { container } = render(
         <BookBoard
-            cell={40}
+            cell={cell}
             flipped={false}
-            position={position}
-            sfen={positionToBookKey(position)}
+            position={at}
+            sfen={positionToBookKey(at)}
             lastMove={null}
-            best={best}
+            arrows={{ ...NO_ARROWS, ...moves }}
             marks={null}
-            preview={preview}
+            narrow={false}
             override={null}
             onMove={() => undefined}
         />,
     );
-    return [...container.querySelectorAll("[data-arrow]")]
-        .map((arrow) => arrow.getAttribute("data-arrow"))
-        .sort();
+    return [...container.querySelectorAll("[data-arrow]")];
 }
 
 it.each([
-    ["最善の手に太い矢印を 1 本だけ引く", "7g7f", null, ["primary"]],
-    ["見ている行の手には、細い矢印を 1 本足す", "7g7f", "2g2f", ["primary", "secondary"]],
-    ["最善の手の行を見ても、矢印は増えない", "7g7f", "7g7f", ["primary"]],
-    ["成と不成は、矢印を 1 本にまとめる", "8h2b+", "8h2b", ["primary"]],
-    ["最善の手が無くても、見ている行の手には引く", null, "5g5f", ["secondary"]],
-    ["最善の手も見ている行も無ければ引かない", null, null, []],
-] as const)("%s", (_, best, preview, expected) => {
-    expect(arrowsOf(best, preview)).toEqual(expected);
+    ["最善の手に塗った矢印を 1 本だけ引く", { best: "7g7f" }, ["primary"]],
+    [
+        "棋譜で指した手には、中を抜いた矢印を引く",
+        { best: "7g7f", played: "2g2f" },
+        ["outline", "primary"],
+    ],
+    ["棋譜の手が最善なら、塗った矢印だけにする", { best: "7g7f", played: "7g7f" }, ["primary"]],
+    [
+        "見ている行の手には、細い矢印を 1 本足す",
+        { best: "7g7f", preview: "2g2f" },
+        ["primary", "secondary"],
+    ],
+    ["最善の手の行を見ても、矢印は増えない", { best: "7g7f", preview: "7g7f" }, ["primary"]],
+    ["成と不成は、矢印を 1 本にまとめる", { best: "8h2b+", preview: "8h2b" }, ["primary"]],
+    ["最善の手が無くても、見ている行の手には引く", { preview: "5g5f" }, ["secondary"]],
+    ["最善の手も見ている行も無ければ引かない", {}, []],
+])("%s", (_, moves, expected) => {
+    const arrows = show(moves).map((arrow) => arrow.getAttribute("data-arrow"));
+    expect(arrows.sort()).toEqual(expected);
+});
+
+it("駒打ちの矢印は、駒台のその駒から引く", () => {
+    const held = parseStudySfen("4k4/9/9/9/9/9/9/9/4K4 b RP");
+    const [drop] = show({ best: "P*5e" }, held);
+    // 右の駒台の、下から 2 つ目の駒。盤の右端は 9。
+    const [x] = (drop.querySelector("path")?.getAttribute("d") ?? "").match(/[\d.]+/g) ?? [];
+    expect(drop.hasAttribute("data-drop")).toBe(true);
+    expect(Number(x)).toBeGreaterThan(9);
 });
 
 it("マウスで押した後の矢印と Esc は、盤のフォーカスに取られない", () => {
@@ -46,9 +66,9 @@ it("マウスで押した後の矢印と Esc は、盤のフォーカスに取�
             position={position}
             sfen={positionToBookKey(position)}
             lastMove={null}
-            best={null}
+            arrows={null}
             marks={null}
-            preview={null}
+            narrow={false}
             override={null}
             onMove={onMove}
         />,
@@ -84,9 +104,9 @@ it("別の欄が選んだ駒は、盤にフォーカスが無くても Esc で�
             position={position}
             sfen={positionToBookKey(position)}
             lastMove={null}
-            best={null}
+            arrows={null}
             marks={null}
-            preview={null}
+            narrow={false}
             override={override}
             onMove={vi.fn()}
         />

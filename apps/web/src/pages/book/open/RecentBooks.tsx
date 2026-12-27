@@ -1,17 +1,20 @@
 import type { BookProgress, RecentBook } from "@shogi/book-client";
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
+import { useIsMobile } from "@shogi/ui/components/shogi-match/hooks/useMediaQuery";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { Button } from "@shogi/ui/primitives/button";
 import { type ReactNode, useState } from "react";
 import { seenView } from "../link";
+import { isJustOpened } from "../sample";
 import type { BookView } from "../view";
 import { type BookWork, workText } from "./bookWorks";
 import { RowMenu } from "./RowMenu";
 import { bookName, lastPoint, placeName, recentName } from "./text";
 import { type Failure, FailureLine, Waiting } from "./Waiting";
 
-/** はじめに並べる数。 */
-const SHOWN = 3;
+/** はじめに並べる数。数が増えても、下の盤の場所を変えないように 1 段に収める。 */
+const SHOWN = { phone: 2, other: 3 };
 
 interface PlaceCardProps {
     name: string;
@@ -20,16 +23,22 @@ interface PlaceCardProps {
     onOpen: () => void;
     /** 名前の右に置くもの。 */
     children?: ReactNode;
+    wide?: boolean;
 }
 
 /** 前に見ていた所 1 つ。 */
-function PlaceCard({ name, note, onOpen, children }: PlaceCardProps) {
+function PlaceCard({ name, note, onOpen, children, wide }: PlaceCardProps) {
     return (
-        <li className="relative flex min-w-0 items-center rounded-md border border-input">
+        <li
+            className={cn(
+                "relative flex min-w-0 items-center rounded-md border border-input bg-background",
+                wide && "max-md:col-span-full",
+            )}
+        >
             <button
                 type="button"
                 data-usage-action="book.open"
-                className="flex h-full min-h-11 min-w-0 flex-1 items-baseline gap-x-2 rounded-md px-3 py-2 text-left transition-colors hover:bg-muted/50 focus-visible:focus-ring-inset md:flex-col md:gap-y-0.5"
+                className="flex h-full min-w-0 flex-1 flex-col gap-y-0.5 rounded-md px-3 py-2 text-left transition-colors hover:bg-muted/50 focus-visible:focus-ring-inset"
                 onClick={onOpen}
             >
                 <span className="max-w-full truncate text-sm font-medium text-wafuu-sumi">
@@ -93,6 +102,7 @@ function RecentItem({
             name={name}
             note={running ? workText(running) : done || note}
             onOpen={() => onOpen(false)}
+            wide={asking}
         >
             <span role="status" className="sr-only">
                 {done}
@@ -136,22 +146,13 @@ function RecentItem({
 interface EarlierItemProps {
     book: RecentBook;
     place: RecentBook["earlier"][number];
-    onOpen: (view: BookView) => void;
+    onOpen: () => void;
 }
 
 /** 前に渡した棋譜か局面。URL に局面を書かないので、後で開き直す道はここだけになる。 */
 function EarlierItem({ book, place, onOpen }: EarlierItemProps) {
     const note = usePlaceNote(place);
-    return (
-        <PlaceCard
-            name={placeName(place, book)}
-            note={note}
-            onOpen={() => {
-                const view = seenView(place, book.id);
-                if (view) onOpen(view);
-            }}
-        />
-    );
+    return <PlaceCard name={placeName(place, book)} note={note} onOpen={onOpen} />;
 }
 
 type RecentItemState = Omit<RecentItemProps, "book" | "handed">;
@@ -168,20 +169,22 @@ interface RecentBooksProps {
 /** 前に開いた定跡と、前に渡した棋譜・局面。見ていた所から続ける。 */
 export function RecentBooks({ books, handed, item, onOpenEarlier }: RecentBooksProps) {
     const [all, setAll] = useState(false);
+    const limit = useIsMobile() ? SHOWN.phone : SHOWN.other;
     const items = books.map((book) => ({ book, state: item(book) }));
     const earlier = handed
         ? []
         : books.flatMap((book) =>
-              book.earlier
-                  .filter((place) => seenView(place, book.id) !== null)
-                  .map((place) => ({ book, place })),
+              book.earlier.flatMap((place) => {
+                  const view = seenView(place, book.id);
+                  return view && !isJustOpened(view) ? { book, place, view } : [];
+              }),
           );
     // 進みや失敗を出している定跡は、数に入らなくても隠さない。
     const shown = items.filter(
         ({ state: { opening, work, failure } }, i) =>
-            all || i < SHOWN || opening || work || failure,
+            all || i < limit || opening || work || failure,
     );
-    const shownEarlier = all ? earlier : earlier.slice(0, Math.max(0, SHOWN - shown.length));
+    const shownEarlier = all ? earlier : earlier.slice(0, Math.max(0, limit - shown.length));
     const hidden = items.length + earlier.length - shown.length - shownEarlier.length;
     const failures = shown.filter(({ state }) => state.failure !== null);
     return (
@@ -190,23 +193,23 @@ export function RecentBooks({ books, handed, item, onOpenEarlier }: RecentBooksP
                 <h2 className="shrink-0 text-sm font-medium text-wafuu-sumi">
                     {t("bookPage.open.recent")}
                 </h2>
-                <ul className="order-last grid w-full min-w-0 gap-2 md:order-none md:flex-1 md:grid-cols-3">
+                <ul className="order-last grid w-full min-w-0 grid-cols-2 gap-2 md:order-none md:flex-1 md:grid-cols-3">
                     {shown.map(({ book, state }) => (
                         <RecentItem key={book.id} book={book} handed={handed} {...state} />
                     ))}
-                    {shownEarlier.map(({ book, place }) => (
+                    {shownEarlier.map(({ book, place, view }) => (
                         <EarlierItem
                             key={`${book.id} ${place.id}`}
                             book={book}
                             place={place}
-                            onOpen={(view) => onOpenEarlier(book, view)}
+                            onOpen={() => onOpenEarlier(book, view)}
                         />
                     ))}
                 </ul>
                 {hidden > 0 && (
                     <button
                         type="button"
-                        className="min-h-10 shrink-0 rounded-md text-sm text-wafuu-sumi underline underline-offset-4 transition-colors hover:text-wafuu-shu focus-visible:focus-ring"
+                        className="min-h-10 shrink-0 rounded-md text-sm text-wafuu-sumi underline max-md:-my-2.5 underline-offset-4 transition-colors hover:text-wafuu-shu focus-visible:focus-ring"
                         onClick={() => setAll(true)}
                     >
                         {t("bookPage.open.more", { n: hidden })}

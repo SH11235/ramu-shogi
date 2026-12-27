@@ -402,7 +402,7 @@
     "nnueDownload.checkingMessage": "正在檢查檔案…",
     "nnueDownload.confirmTitle": "要下載 {names} 嗎？",
     "nnueDownload.considerButton": "開始分析",
-    "nnueDownload.considerDownloadDescription": "大小為 {size}。下載完成後會開始分析。",
+    "nnueDownload.considerDownloadDescription": "將下載 {names}（{size}）。完成後會開始分析。",
     "nnueDownload.considerReadyMessage": "已完成下載，可以開始分析。",
     "nnueDownload.downloadAndAnalyzeButton": "下載並分析",
     "nnueDownload.downloadAndBenchmarkButton": "下載並測試效能",

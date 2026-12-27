@@ -24,6 +24,7 @@ beforeEach(() => {
 });
 afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
 });
 
@@ -32,12 +33,13 @@ const ADDED = ["3g3f", "8e8f", "8g8f"];
 const POINTS = walkLine({ ...LINE, moves: [...LINE.moves, ...ADDED] });
 
 /** 角換わりの手順の終わりから、`index` 手目に続けて足した手。 */
-function added(index: number): AddedGroup {
+function added(index: number, usi = ADDED[index]): AddedGroup {
     const ply = LINE.moves.length + index;
     const { sfen } = POINTS[ply];
     return testGroup({
-        id: `${index}`,
-        steps: [{ sfen, ply, usi: ADDED[index], value: 31 - index, depth: 1 }],
+        id: `${index}${usi === ADDED[index] ? "" : usi}`,
+        addedAt: usi === ADDED[index] ? 0 : 1,
+        steps: [{ sfen, ply, usi, value: 31 - index, depth: 1 }],
         line: { ...LINE, moves: [...LINE.moves, ...ADDED.slice(0, index)] },
         status: [{ connected: true, known: index === 0, value: 31 - index, before: null }],
     });
@@ -107,19 +109,15 @@ async function setup(first: AddedGroup[], exporting: Partial<BookExport> = {}) {
 const press = (name: string) =>
     act(async () => void fireEvent.click(screen.getByRole("button", { name })));
 const rows = () =>
-    screen.getAllByRole("button", { name: /手目/ }).map(({ textContent }) => textContent);
+    screen.getAllByRole("button", { name: /手目/ }).map((row) => row.getAttribute("aria-label"));
 
 it("元の手を取り消すと続きも一緒に取り消し、そのことを一覧の中に残す", async () => {
     const { additions, actions } = await setup([added(0), added(1), added(2)]);
-    expect(rows()).toEqual([
-        "角換わり 13手目足した☗3六歩+31",
-        "角換わり 14手目足した☖8六歩+30",
-        "角換わり 15手目足した☗8六歩+29",
-    ]);
-    await press("☗3六歩 3手を取り消す");
+    expect(rows()).toEqual(["13手目 ☗3六歩", "14手目 ☖8六歩", "15手目 ☗8六歩"]);
+    await press("☗3六歩 ☖8六歩 ☗8六歩 取り消す");
     expect(additions.remove).toHaveBeenCalledWith(["0", "1", "2"]);
     expect(actions.notify).not.toHaveBeenCalled();
-    const removed = t("bookPage.added.cleared", { n: 3 });
+    const removed = t("bookPage.added.removedFrom", { move: "☗3六歩", n: 3 });
     // 読み上げる所と、一覧の行。
     expect(screen.getAllByText(removed)).toHaveLength(2);
     // 書き出すものが無ければ、書き出すボタンも出さない。
@@ -127,15 +125,45 @@ it("元の手を取り消すと続きも一緒に取り消し、そのことを�
 });
 
 it("欄を閉じて開いた後でも、元に戻すと同じ並びに戻る", async () => {
-    await setup([added(0), added(1)]);
+    await setup([added(0), added(1), added(0, "1g1f")]);
     const before = rows();
-    await press("☖8六歩 取り消す");
+    await press("☗3六歩 ☖8六歩 取り消す");
     await press("閉じる");
     await press("足した手 1");
-    const removed = t("bookPage.added.removed", { move: "☖8六歩" });
+    const removed = t("bookPage.added.removedFrom", { move: "☗3六歩", n: 2 });
     await press(`${removed} ${t("bookPage.added.restore")}`);
     expect(rows()).toEqual(before);
     expect(screen.queryByText(removed)).toBeNull();
+});
+
+it("ファイルの手は見出しの下にまとめ、足した手と替えた値の見出しには数えない", async () => {
+    // 一覧は見えている高さの分だけを描くので、全部が入る高さにする。
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(2000);
+    vi.stubGlobal("ResizeObserver", function ResizeObserver(measure: () => void) {
+        return { observe: measure, disconnect: () => undefined };
+    });
+    const [own, changed, ...loaded] = ["3g3f", "1g1f", "9g9f", "4i5h"].map((usi) => added(0, usi));
+    const revise = (group: AddedGroup): AddedGroup => ({
+        ...group,
+        status: group.steps.map(() => ({
+            connected: true,
+            known: true,
+            value: 31,
+            before: { value: 5 },
+        })),
+    });
+    const file = revise(
+        testGroup({ id: "file", line: null, steps: loaded.flatMap(({ steps }) => steps) }),
+    );
+    const titles = () =>
+        screen.getAllByRole("heading").map((heading) => (heading.textContent ?? "").trim());
+    await setup([own, revise(changed), file]);
+    expect(titles()).toEqual(["足した手と替えた値", "足した手 1", "替えた値 1"]);
+    screen.getByText("ファイルから読み込んだ 2手");
+    // 手順の分からない手は、手数を 2 度書かない。
+    expect(screen.queryByText("13手目")).toBeNull();
+    await press("ファイルから読み込んだ 2手 取り消す");
+    expect(screen.getAllByText("2手を取り消しました")).toHaveLength(2);
 });
 
 it("行を押すと、その手を指した局面へ移る", async () => {

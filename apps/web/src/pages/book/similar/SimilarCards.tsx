@@ -12,6 +12,8 @@ interface SimilarCardsProps {
     flipped: boolean;
     /** 探した側の手番と持ち駒が分からないとき、見つかった局面の分を書く。 */
     showsHands?: boolean;
+    /** 盤の 1 マス。 */
+    cell?: number;
     onSelect: (index: number) => void;
 }
 
@@ -21,6 +23,7 @@ export function SimilarCards({
     indexing,
     flipped,
     showsHands,
+    cell,
     onSelect,
 }: SimilarCardsProps) {
     const { found, status, slow, percent, stop, retry } = search;
@@ -34,6 +37,7 @@ export function SimilarCards({
                 positions={found}
                 flipBoard={flipped}
                 showsHands={showsHands}
+                cell={cell}
                 onSelect={onSelect}
             />
             <div

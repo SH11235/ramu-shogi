@@ -1,4 +1,6 @@
 import type { AddedGroup, AddedStep, AheadMove, BookMove } from "@shogi/book-client";
+import { undoCount } from "../added/entries";
+import type { BasePosition } from "../moves/useAhead";
 import { sfenAfter } from "../positions";
 import type { ViewerPosition } from "../viewer/context";
 import { bookValueOf, type ReadMove } from "./reading";
@@ -18,8 +20,9 @@ export interface MoveRow {
 export type RowAction =
     /** `steps` は、途中の手も含む。 */
     | { kind: "add"; steps: AddedStep[] }
-    /** `value` が定跡の値と同じ間は、替えることが無い。 */
-    | { kind: "revise"; steps: AddedStep[]; value: number; same: boolean }
+    /** 値が定跡と同じ間 (`same`) は、替えることが無い。 */
+    | { kind: "revise"; steps: AddedStep[]; same: boolean }
+    /** この行の手だけが消える。 */
     | { kind: "undo"; group: AddedGroup };
 
 /**
@@ -43,7 +46,7 @@ export function stepsBefore(line: readonly ViewerPosition[], index: number): Add
 /**
  * 自分で選んで足した、いま使われている手のまとまり。途中の手と、読み込んだファイルの中の 1 手は含めない。
  */
-const chosenGroup = (groups: readonly AddedGroup[], sfen: string, usi: string) =>
+export const chosenGroup = (groups: readonly AddedGroup[], sfen: string, usi: string) =>
     groups.find(({ steps, line, used }) => {
         const last = steps.length - 1;
         const isChosen = used[last] && (line !== null || last === 0);
@@ -53,15 +56,15 @@ const chosenGroup = (groups: readonly AddedGroup[], sfen: string, usi: string) =
 /** この手の値が、先の局面から決まるか。行き先が定跡に載っていれば、使える手が無くてもそうなる。 */
 function isDerived(
     { usi, count, empty, end, mergePly }: AheadMove,
-    line: readonly ViewerPosition[],
+    base: readonly BasePosition[],
     from: ViewerPosition,
 ): boolean {
     if (count > 0 || empty) return true;
-    if (end === "merge") return line.some(({ ply, known }) => ply === mergePly && known === true);
+    if (end === "merge") return base.some(({ ply, known }) => ply === mergePly && known === true);
     if (end !== "repetition") return false;
     // 手順の前の局面へ戻る手。その局面が定跡に無ければ、値はこの手に付いている。
     const to = sfenAfter(from.position, usi);
-    return !line.some(({ sfen, known }) => sfen === to && known === false);
+    return !base.some(({ sfen, known }) => sfen === to && known === false);
 }
 
 interface Selection {
@@ -70,31 +73,45 @@ interface Selection {
     index: number;
     row: Pick<MoveRow, "usi" | "book" | "read">;
     ahead: AheadMove | undefined;
+    /** `ahead` の合流を見つけるのに使った手順。 */
+    base: readonly BasePosition[];
     groups: readonly AddedGroup[];
     writable: boolean;
+    /** 検討が読み続けている。 */
+    reading: boolean;
 }
 
-/** 行の手に対してできること。まだ読んでいない手と、値が先の手から決まる手には無い。 */
+/**
+ * 行の手に対してできること。まだ読んでいない手と、値が先の手から決まる手には無い。
+ * 足した手は、足したときより深く読んで止めたら、値を替えられる。
+ */
 export function rowAction({
     line,
     index,
     row: { usi, book, read },
     ahead,
+    base,
     groups,
     writable,
+    reading,
 }: Selection): RowAction | null {
     if (!writable) return null;
     const from = line[index];
     const { sfen, ply, known } = from;
     const group = chosenGroup(groups, sfen, usi);
-    if (group) return { kind: "undo", group };
-    if (!read) return null;
+    const undo: RowAction | null =
+        group && undoCount(groups, group.id) === 1 ? { kind: "undo", group } : null;
+    if (!read) return undo;
     const value = bookValueOf(read.score);
     const step: AddedStep = { sfen, ply, usi, value, depth: read.depth };
     if (book) {
-        if (ahead === undefined || isDerived(ahead, line, from)) return null;
-        return { kind: "revise", steps: [step], value, same: value === book.value };
+        const same = value === book.value;
+        const deeper = !reading && !same && read.depth > (group?.steps.at(-1)?.depth ?? 0);
+        if (group && !deeper) return undo;
+        if (ahead === undefined || isDerived(ahead, base, from)) return undo;
+        return { kind: "revise", steps: [step], same };
     }
+    if (group) return undo;
     const before = known === null ? null : stepsBefore(line, index);
     return before && { kind: "add", steps: [...before, step] };
 }

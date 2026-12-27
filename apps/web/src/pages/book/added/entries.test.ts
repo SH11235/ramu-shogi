@@ -2,7 +2,7 @@ import type { AddedGroup, AddedStatus } from "@shogi/book-client";
 import { describe, expect, it } from "vitest";
 import { HIRATE, testGroup } from "../book-test-support";
 import { walkLine } from "../positions";
-import { addedEntries, needsBackup, removedWith, undoCount } from "./entries";
+import { addedEntries, countAdditions, needsBackup, removedWith, undoCount } from "./entries";
 import type { Removal } from "./removals";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -40,18 +40,18 @@ function group(
 
 const loaded = (id: string, from: AddedGroup): AddedGroup => ({ ...from, id, line: null });
 
+/** 1 項目を、分かれた先ごとに `/` で区切った手の並びにする。まとめて取り消せない項目には `*` を付ける。 */
 const shown = (
     groups: AddedGroup[],
     removals: Removal[] = [],
     rank: Parameters<typeof addedEntries>[2] = () => 0,
 ) =>
-    addedEntries(groups, removals, rank).map((entry) =>
-        entry.kind === "file"
-            ? `[${entry.group.id}] ${entry.undo}`
-            : entry.kind === "removed"
-              ? `(${entry.removal.message})`
-              : `${entry.group.id} ${entry.move.step.usi} ${entry.undo ?? ""}`.trimEnd(),
-    );
+    addedEntries(groups, removals, rank).map((entry) => {
+        if (entry.kind === "file") return `[${entry.id}] ${entry.count}`;
+        if (entry.kind === "removed") return `(${entry.removal.message})`;
+        const paths = entry.paths.map((path) => path.map(({ step }) => step.usi).join(" "));
+        return `${paths.join(" / ")}${entry.undo === null ? " *" : ""}`;
+    });
 
 const BASE = "2g2f 8c8d";
 const first = group("最初", BASE, "3g3f");
@@ -60,40 +60,47 @@ const third = group("その続き", `${BASE} 3g3f 8d8e`, "2f2e", { known: false 
 const other = group("別の手", BASE, "1g1f", { addedAt: 5 });
 
 describe("一覧の並び", () => {
-    it("続けて足した手を元の手のすぐ下に置き、取り消すと消える数を書く", () => {
-        expect(shown([other, third, second, first])).toEqual([
-            "最初 3g3f 3",
-            "続き 8d8e 2",
-            "その続き 2f2e 1",
-            "別の手 1g1f 1",
-        ]);
+    it("一緒に消える手を 1 つの項目にまとめ、手のつながる順に並べる", () => {
+        expect(shown([other, third, second, first])).toEqual(["3g3f 8d8e 2f2e", "1g1f"]);
+        expect(shown([group("A", BASE, "3g3f 8d8e")])).toEqual(["3g3f 8d8e"]);
     });
 
-    it("途中の手も一緒に足したまとまりは、手ごとに並べ、最初の行だけで取り消せる", () => {
-        expect(shown([group("A", BASE, "3g3f 8d8e")])).toEqual(["A 3g3f 2", "A 8d8e"]);
+    it("続けて足した手が分かれたら、分かれた先を同じ項目の別の並びにする", () => {
+        const branch = group("分かれ", `${BASE} 3g3f`, "4a3b", { known: false });
+        expect(shown([first, second, branch, third])).toEqual(["3g3f 8d8e 2f2e / 4a3b"]);
+    });
+
+    it("値を替えただけの手は、続きの手と分けて並べる", () => {
+        const revised = { ...first, status: [status({ before: { value: 5 } })] };
+        const entries = addedEntries([revised, second], [], () => 0);
+        expect(entries.map((entry) => entry.kind === "moves" && entry.revised)).toEqual([
+            true,
+            false,
+        ]);
+        expect(countAdditions([revised, second])).toEqual({ added: 1, revised: 1 });
     });
 
     it("選んだ順、手数、足した順に並べる", () => {
         const early = group("手前", "2g2f", "3c3d", { addedAt: 9 });
         const later = group("後", BASE, "9g9f", { addedAt: 9 });
-        expect(shown([later, other, early])).toEqual(["手前 3c3d 1", "別の手 1g1f 1", "後 9g9f 1"]);
+        expect(shown([later, other, early])).toEqual(["3c3d", "1g1f", "9g9f"]);
         const lastFirst = (line: AddedGroup["line"]) => (line?.moves.length === 2 ? 0 : 1);
-        expect(shown([early, other], [], lastFirst)).toEqual(["別の手 1g1f 1", "手前 3c3d 1"]);
+        expect(shown([early, other], [], lastFirst)).toEqual(["1g1f", "3c3d"]);
     });
 
     it("読み込んだファイルは見出しの下に使われる手だけを並べ、1 手だけなら足した手と同じに出す", () => {
         const file = loaded("F", group("", BASE, "3g3f 8d8e 2f2e"));
         const single = loaded("一手", group("", "2g2f", "3c3d"));
         expect(shown([{ ...file, used: [false, true, true] }, single])).toEqual([
-            "一手 3c3d 1",
+            "3c3d",
             "[F] 2",
-            "F 8d8e",
-            "F 2f2e",
+            "8d8e *",
+            "2f2e *",
         ]);
     });
 
     it("後から足した同じ手に全部替わったまとまりは出さない", () => {
-        expect(shown([{ ...first, used: [false] }, other])).toEqual(["別の手 1g1f 1"]);
+        expect(shown([{ ...first, used: [false] }, other])).toEqual(["1g1f"]);
     });
 });
 
@@ -137,14 +144,14 @@ describe("取り消した所", () => {
 
     it("手があった所に 1 行だけ残し、戻したら消える", () => {
         const removed = removal("3手", first, second, third);
-        expect(shown([other], [removed])).toEqual(["(3手)", "別の手 1g1f 1"]);
+        expect(shown([other], [removed])).toEqual(["(3手)", "1g1f"]);
         expect(shown([first, second, third, other], [removed])).not.toContain("(3手)");
     });
 
     it("続きだけを取り消した後に元の手も取り消したら、元の手を先に戻してもらう", () => {
         const tail = removal("続き", second);
         const head = removal("最初", first);
-        expect(shown([first], [tail])).toEqual(["最初 3g3f 1", "(続き)"]);
+        expect(shown([first], [tail])).toEqual(["3g3f", "(続き)"]);
         expect(shown([], [tail, head])).toEqual(["(最初)"]);
     });
 });

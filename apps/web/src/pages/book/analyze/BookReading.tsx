@@ -7,17 +7,19 @@ import { useBookReader } from "./useBookReader";
 
 interface BookReadingProps {
     analysis: AnalysisSwitch;
+    /** 上位に入らなくても、値を出す手。 */
+    wants: readonly string[];
     /** 読んだ結果。外れるときに、何も読んでいない状態へ戻す。 */
     onState: (state: ReaderState) => void;
 }
 
 /** 検討の間だけ置いて、いまの局面を読ませる。表と木のどちらで見ていても、読みを続ける。 */
-export function BookReading({ analysis, onState }: BookReadingProps) {
+export function BookReading({ analysis, wants, onState }: BookReadingProps) {
     const { view, current } = useBookViewer();
     const [engine] = useState(() => createWebEngineOptions()[0]);
     const { readings, ready, trouble, dialog } = useBookReader({
         engine,
-        target: { line: view.line, ply: current.ply, sfen: current.sfen },
+        target: { line: view.line, ply: current.ply, sfen: current.sfen, wants },
         analysis,
     });
     const report = useEffectEvent(onState);

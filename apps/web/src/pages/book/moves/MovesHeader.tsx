@@ -1,13 +1,14 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
+import { BookChoice } from "@shogi/ui/components/book/BookChoice";
+import { BookTreeZoom } from "@shogi/ui/components/book/BookMoveTree";
 import { FitText } from "@shogi/ui/components/book/BookText";
-import { ChoiceGroup } from "@shogi/ui/components/choice-group";
 import { SECTION_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
 import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { CARD_BORDER, rem } from "../layout";
-import type { MovesView } from "../tree/useTreeView";
+import type { TreeView } from "../tree/useTreeView";
 import { useBookViewer, type ViewerPosition } from "../viewer/context";
 import { useSlow } from "./useShownPosition";
 
@@ -16,8 +17,8 @@ const ANALYZE = { usageAction: "book.analyze" };
 
 interface MovesHeaderProps {
     at: ViewerPosition;
-    shown: MovesView;
-    onShow: (view: MovesView) => void;
+    showsTree: boolean;
+    tree: TreeView;
     analysis: AnalysisSwitch;
     /** 検討の値を並べている。 */
     reads: boolean;
@@ -26,7 +27,7 @@ interface MovesHeaderProps {
 }
 
 /** 次の手の欄の見出し。表と木、検討の開始と停止で、ボタンの位置を変えない。 */
-export function MovesHeader({ at, shown, onShow, analysis, reads, onLine }: MovesHeaderProps) {
+export function MovesHeader({ at, showsTree, tree, analysis, reads, onLine }: MovesHeaderProps) {
     const { layout, loading } = useBookViewer();
     const slow = useSlow(loading);
     const phone = layout.kind === "phone";
@@ -38,9 +39,9 @@ export function MovesHeader({ at, shown, onShow, analysis, reads, onLine }: Move
     // 定跡に無い局面では、検討が次の一手になる。
     const first = at.known === false && !reads && !analysis.failed;
     return (
-        <div className="shrink-0 border-b border-border">
+        <div className="flex shrink-0 items-center border-b border-border">
             <div
-                className={cn("flex items-center gap-2", phone ? "gap-1.5 px-2" : "px-3")}
+                className={cn("flex w-full items-center gap-2", phone ? "gap-1.5 px-2" : "px-3")}
                 style={{
                     height: rem(layout.headHeight - 1),
                     maxWidth: rem(layout.movesWidth - (phone ? 0 : CARD_BORDER)),
@@ -68,16 +69,14 @@ export function MovesHeader({ at, shown, onShow, analysis, reads, onLine }: Move
                         {t("bookPage.line.title")}
                     </Button>
                 )}
-                <ChoiceGroup
+                <BookChoice
                     options={[
                         { value: "table", label: t("bookPage.tree.table") },
                         { value: "tree", label: t("bookPage.tree.tree") },
                     ]}
-                    value={shown}
-                    onChange={onShow}
-                    size="sm"
-                    className="shrink-0 flex-nowrap gap-1"
-                    optionClassName="min-h-10 min-w-10 px-2.5"
+                    value={showsTree ? "tree" : "table"}
+                    onChange={tree.show}
+                    className="shrink-0"
                 />
                 {!phone && (
                     <span className="flex flex-1 justify-center">
@@ -94,6 +93,19 @@ export function MovesHeader({ at, shown, onShow, analysis, reads, onLine }: Move
                     <FitText>{reading ? labels.stop : labels.start}</FitText>
                 </Button>
             </div>
+            {/* 見出しの幅は表と同じにして、木に替えてもボタンを動かさない。右に空きの残る幅でだけ出す。 */}
+            {showsTree && !phone && layout.kind !== "middle" && (
+                <span className="ms-auto pe-2">
+                    <BookTreeZoom
+                        zoom={tree.zoom}
+                        onZoom={tree.setZoom}
+                        labels={{
+                            zoomIn: t("book.graph.zoomInButton"),
+                            zoomOut: t("book.graph.zoomOutButton"),
+                        }}
+                    />
+                </span>
+            )}
         </div>
     );
 }

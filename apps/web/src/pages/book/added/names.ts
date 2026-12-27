@@ -1,5 +1,5 @@
 import { parseStudySfen } from "@shogi/app-core";
-import type { AddedStep, BookLine } from "@shogi/book-client";
+import type { AddedStep } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
 import {
     formatBookMove,
@@ -9,28 +9,34 @@ import {
 import { walkLine } from "../positions";
 import type { SampleOpening } from "../sample";
 import { moveNameAt } from "../viewer/values";
+import type { countAdditions, ListedMove } from "./entries";
 
 export function stepName({ sfen, usi }: AddedStep, notation: MoveDisplayNotation): string {
     const position = parseStudySfen(sfen);
     return withTurnMark(position.turn, formatBookMove(position, usi, notation));
 }
 
-/** 手の番号。`角換わり 13手目`。戦型の名前が分からなければ、手数だけ。 */
-export const placeName = ({ ply }: AddedStep, opening: SampleOpening | undefined): string =>
-    opening
-        ? t("bookPage.added.placeIn", {
-              name: t(`bookPage.open.opening.${opening}`),
-              n: ply + 1,
-          })
-        : t("bookPage.added.place", { n: ply + 1 });
-
-/** 手を足した局面へ進んだ手。`☖3二金の次`。分からなければ null。 */
-export function afterName(line: BookLine | null, notation: MoveDisplayNotation): string | null {
+/**
+ * 足した局面。`角換わり ☗1六歩 の次`。手順の分からない手は、手数だけで書く。
+ */
+export function placeName(
+    { step, line }: ListedMove,
+    opening: SampleOpening | undefined,
+    notation: MoveDisplayNotation,
+): string {
     const points = line ? walkLine(line) : [];
     const move = points.length > 0 ? moveNameAt(points, points.length - 1, notation) : "";
-    return move ? t("bookPage.added.after", { move }) : null;
+    const place = move
+        ? t("bookPage.added.after", { move })
+        : t("bookPage.added.place", { n: step.ply + 1 });
+    return opening ? `${t(`bookPage.open.opening.${opening}`)} ${place}` : place;
 }
 
-/** 取り消すボタンの字。一緒に消える手があれば、その数も書く。 */
-export const undoLabel = (count: number): string =>
-    count > 1 ? t("bookPage.added.undoMany", { n: count }) : t("bookPage.added.undo");
+/** `足した手 3`。値を替えただけなら `替えた値 1`、両方あれば並べて書く。 */
+export function additionsTitle({ added, revised }: ReturnType<typeof countAdditions>): string {
+    const parts = [
+        added > 0 && t("bookPage.added.title", { n: added }),
+        revised > 0 && t("bookPage.added.revised", { n: revised }),
+    ].filter(Boolean);
+    return parts.join(t("bookPage.added.and")) || t("bookPage.viewer.added");
+}

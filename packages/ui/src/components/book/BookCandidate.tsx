@@ -42,8 +42,8 @@ export interface BookRead {
     score: StudyScore | null;
     /** この手の後に続く読み筋。 */
     pv: readonly string[];
-    /** 上位から外れて、前に読んだ値が残っているときの、読んだ深さ。いまの値なら null。 */
-    past: string | null;
+    /** これから値が入る。 */
+    waits: boolean;
 }
 
 export interface BookCandidateRowProps {
@@ -56,7 +56,7 @@ export interface BookCandidateRowProps {
     };
     /** 評価値の順。定跡に載っていない手は null。 */
     rank: number | null;
-    /** 盤の太い矢印の手。丸を手番の色で塗る。 */
+    /** 盤の塗った矢印の手。順位の丸か、検討の間は今の読みの値を、矢印と同じ色で塗る。 */
     best?: boolean;
     /** 評価値の横に添える 1 語。 */
     word?: string;
@@ -64,11 +64,11 @@ export interface BookCandidateRowProps {
     ahead?: BookAhead;
     /** いまの手順で選んでいる手。 */
     next?: boolean;
-    /** 棋譜で指した手。 */
+    /** 棋譜で指した手。盤の中を抜いた矢印と同じ色の輪を、順位の所に付ける。 */
     played?: boolean;
-    /** 検討の間だけ渡す。続きの代わりに、定跡の値の横に並べる。 */
+    /** 検討の間だけ渡す。定跡の値の横に並べる。 */
     read?: BookRead;
-    /** 行の右端のボタン。 */
+    /** 検討の間の、行の右端のボタン。省くと、その手の先を書く。 */
     action?: ReactNode;
     onSelect: (usi: string) => void;
     onPreview?: (usi: string | null) => void;
@@ -81,6 +81,8 @@ export interface BookCandidateRowProps {
         noValue: string;
         outside: string;
         read: (text: string) => string;
+        unread: string;
+        waiting: string;
         mate: string;
     };
 }
@@ -119,9 +121,8 @@ function describe(name: string, props: BookCandidateRowProps) {
         played && labels.record,
         origin !== null && origin !== "book" && labels[origin],
         read?.score && bookReadText(read.score, labels),
-        read?.past,
         read?.score && best && labels.rank(1),
-        !read && ahead?.usi === move.usi && aheadText(ahead, labels),
+        ahead?.usi === move.usi && aheadText(ahead, labels),
     ];
     return parts.filter(Boolean).join(", ");
 }
@@ -129,27 +130,48 @@ function describe(name: string, props: BookCandidateRowProps) {
 interface BookReadScoreProps {
     score: StudyScore;
     mate: string;
-    /** 上位から外れて、前に読んだ値が残っている。 */
-    past: boolean;
+    /** 読みの中で最善の手なら、指す側。盤の塗った矢印と同じ色で塗る。 */
+    best?: PositionState["turn"];
 }
 
 /** 読んだ値。詰みは、勝つ側の色で手数を書く。 */
-export function BookReadScore({ score, mate, past }: BookReadScoreProps) {
-    if (score.kind === "cp") return <BookScore value={score.value} past={past} />;
+export function BookReadScore({ score, mate, best }: BookReadScoreProps) {
+    const value =
+        score.kind === "cp" ? (
+            <BookScore value={score.value} plain={best !== undefined} />
+        ) : (
+            <span
+                className={cn(
+                    "text-xs font-bold",
+                    !best && (score.winner === "sente" ? "text-wafuu-shu" : "text-wafuu-ai"),
+                )}
+            >
+                {mate}
+                <span className="font-mono">{score.plies}</span>
+            </span>
+        );
+    if (!best) return value;
     return (
         <span
+            data-best-read=""
+            // 塗っても、数の右端を上下の行とそろえる。
             className={cn(
-                "text-xs",
-                !past && "font-bold",
-                past
-                    ? "text-wafuu-sumi-light"
-                    : score.winner === "sente"
-                      ? "text-wafuu-shu"
-                      : "text-wafuu-ai",
+                "-me-1 inline-block rounded-md px-1 leading-6",
+                best === "sente"
+                    ? "bg-wafuu-shu text-wafuu-shu-fg"
+                    : "bg-wafuu-ai text-wafuu-ai-fg",
             )}
         >
-            {mate}
-            <span className="font-mono">{score.plies}</span>
+            {value}
+        </span>
+    );
+}
+
+function Ahead({ ahead, labels }: { ahead: BookAhead; labels: BookAheadLabels }) {
+    return (
+        <span className="flex shrink-0 items-center gap-1 text-xs text-wafuu-sumi-light">
+            {aheadText(ahead, labels)}
+            {goesOn(ahead) && <NextIcon className="size-3.5" />}
         </span>
     );
 }
@@ -177,8 +199,7 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
     const notation = useMoveDisplayNotation();
     const name = formatBookMove(position, usi, notation);
     const ahead = props.ahead?.usi === usi ? props.ahead : undefined;
-    const pv = read && read.past === null ? read.pv.slice(0, 8) : [];
-    const following = read ? pv : (ahead?.replies.slice(0, 3) ?? []);
+    const following = read ? read.pv.slice(0, 8) : (ahead?.replies.slice(0, 3) ?? []);
     const replies =
         following.length > 0
             ? convertPvToDisplay([usi, ...following], position, notation).slice(1)
@@ -187,6 +208,8 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
         played && labels.record,
         origin !== null && origin !== "book" && labels[origin],
     ].filter((tag) => typeof tag === "string");
+    const sente = position.turn === "sente";
+    const filled = best && !read;
     const tagList = tags.map((tag) => (
         <span
             key={tag}
@@ -220,17 +243,33 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                         className={cn(
                             RANK_COLUMN,
                             "flex items-center justify-center rounded-full font-mono text-xs",
-                            !best && "text-wafuu-sumi-light",
-                            best &&
-                                (position.turn === "sente"
+                            !filled && "text-wafuu-sumi-light",
+                            filled &&
+                                (sente
                                     ? "bg-wafuu-shu text-wafuu-shu-fg"
                                     : "bg-wafuu-ai text-wafuu-ai-fg"),
+                            played &&
+                                !filled &&
+                                cn("border-2", sente ? "border-wafuu-shu" : "border-wafuu-ai"),
                         )}
                     >
-                        {rank ?? (best ? null : "–")}
+                        {rank}
                     </span>
-                    <span className={cn(NAME_COLUMN, "text-base", best && "font-semibold")}>
+                    <span
+                        className={cn(
+                            NAME_COLUMN,
+                            "text-base",
+                            filled && "font-semibold",
+                            // 札は、欄の幅によらず見えるように、手の名前の下に書く。
+                            read && tags.length > 0 && "leading-5",
+                        )}
+                    >
                         <FitText align="start">{name}</FitText>
+                        {read && tags.length > 0 && (
+                            <span className="block text-xs leading-4 text-wafuu-sumi-light">
+                                <FitText align="start">{tags.at(-1)}</FitText>
+                            </span>
+                        )}
                     </span>
                     {origin === null && !read ? (
                         <span className="shrink-0 text-xs">{labels.outside}</span>
@@ -248,21 +287,22 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                     {read ? (
                         <>
                             <span className={cn(READ_COLUMN, "text-base")}>
-                                {read.score && (
+                                {read.score ? (
                                     <BookReadScore
                                         score={read.score}
                                         mate={labels.mate}
-                                        past={read.past !== null}
+                                        best={best ? position.turn : undefined}
                                     />
+                                ) : read.waits ? (
+                                    <span className="text-wafuu-sumi-light motion-safe:animate-pulse">
+                                        <span aria-hidden="true">…</span>
+                                        <span className="sr-only">{labels.waiting}</span>
+                                    </span>
+                                ) : (
+                                    <BookNoValue label={labels.unread} />
                                 )}
                             </span>
-                            <span className={cn("-ms-1.5 flex h-5 before:h-5", DROPS_OVERFLOW)}>
-                                {read.past !== null && (
-                                    <span className="shrink-0 text-xs leading-5 text-wafuu-sumi-light">
-                                        {read.past}
-                                    </span>
-                                )}
-                                {tagList}
+                            <span className="flex min-w-0 flex-1 items-center">
                                 <span
                                     className={cn(
                                         REPLIES,
@@ -273,11 +313,17 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                                     <MoveList moves={replies} />
                                 </span>
                             </span>
+                            {!action && ahead && <Ahead ahead={ahead} labels={labels} />}
                         </>
                     ) : (
                         <>
-                            {word && (
+                            {word ? (
                                 <span className="shrink-0 text-xs text-wafuu-sumi">{word}</span>
+                            ) : (
+                                // 「互角」の幅を空けて、続きの手を上下の行とそろえる。
+                                tags.length === 0 && (
+                                    <span className="hidden w-6 shrink-0 @min-[26rem]:block" />
+                                )
                             )}
                             {tagList}
                             <span className="flex min-w-0 flex-1 items-center ps-1">
@@ -291,12 +337,7 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                                     <MoveList moves={replies} />
                                 </span>
                             </span>
-                            {ahead && (
-                                <span className="flex shrink-0 items-center gap-1 text-xs text-wafuu-sumi-light">
-                                    {aheadText(ahead, labels)}
-                                    {goesOn(ahead) && <NextIcon className="size-3.5" />}
-                                </span>
-                            )}
+                            {ahead && <Ahead ahead={ahead} labels={labels} />}
                         </>
                     )}
                 </button>
@@ -314,10 +355,12 @@ interface BookCandidateColumnsProps {
     children?: ReactNode;
 }
 
-/** 検討の間、行の上に出す列の名前。 */
+export const BOOK_COLUMNS_HEIGHT = 32;
+
+/** 検討の間、行の上に出す列の名前。右の空きに、読みの深さなどを置く。 */
 export function BookCandidateColumns({ value, read, children }: BookCandidateColumnsProps) {
     return (
-        <div className="flex h-6 shrink-0 items-center gap-2 border-b border-border px-3 text-xs whitespace-nowrap text-wafuu-sumi-light">
+        <div className="flex h-8 shrink-0 items-center gap-2 border-b border-border px-3 text-xs whitespace-nowrap text-wafuu-sumi-light">
             <span className={RANK_COLUMN} />
             <span className={NAME_COLUMN} />
             <span className={VALUE_COLUMN}>{value}</span>
@@ -331,22 +374,24 @@ export interface BookMoreRowProps {
     label: string;
     /** 何手目の何件かまで言う名前。 */
     name: string;
-    onOpen: () => void;
+    /** 残りの手を出してある。 */
+    open?: boolean;
+    onPress: () => void;
 }
 
-/** 次の手の最後の行。押すと、残りの手がこの下に続く。 */
-export function BookMoreRow({ label, name, onOpen }: BookMoreRowProps) {
+/** 次の手の最後の行。残りの手を出すか、また畳む。 */
+export function BookMoreRow({ label, name, open = false, onPress }: BookMoreRowProps) {
     return (
         <button
             type="button"
             data-book-candidate=""
             aria-label={name}
-            aria-expanded={false}
+            aria-expanded={open}
             className="flex h-full w-full cursor-pointer items-center justify-center gap-1 bg-wafuu-washi px-3 text-sm text-wafuu-sumi hover:bg-wafuu-washi-warm focus-visible:focus-ring-inset"
-            onClick={onOpen}
+            onClick={onPress}
         >
             {label}
-            <ChevronIcon />
+            <ChevronIcon expanded={open} />
         </button>
     );
 }

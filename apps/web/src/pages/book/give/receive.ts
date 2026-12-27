@@ -32,7 +32,7 @@ export async function locate(
     const { line: route, mirrored } = await book.route(line.start, signal);
     // 先後が逆に載っている局面を開くと、渡されたのと違う盤になる。
     if (mirrored || route.moves.length === 0) return asGiven;
-    return { line: route, from: "book", options: { ply: lineEnd(route), given: true } };
+    return { line: route, from, options: { ply: lineEnd(route), given: true } };
 }
 
 /** 渡された棋譜か局面を、開いている定跡のどこで開くか。 */
