@@ -358,18 +358,18 @@ async function openSimilarPositions(page: Page): Promise<void> {
             new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
         );
     }, `startpos moves ${moves}`);
-    // 棋譜は、候補手がある最後の局面で開く
-    await page.waitForURL(/[?&]ply=13(&|$)/);
+    // 渡した棋譜は、候補手がある最後の局面で開く
+    await page.waitForURL(/[?&]given=/);
     await page.keyboard.press("End");
-    await page.waitForURL(/[?&]ply=20(&|$)/);
-    await page.locator("main button:has(> [aria-hidden] [data-square])").nth(2).waitFor();
+    // 低い画面では、入る分の札だけが出る
+    await page.locator(`${PANEL} button:has([data-cell])`).nth(1).waitFor();
 }
 
 /** 足した手の欄で、平手の初手 3 つを `.db` から読み込む */
 async function addBookMoves(page: Page): Promise<void> {
-    await page.locator(`${PANEL} button[aria-haspopup=dialog]`).last().click();
     const chooserOpened = page.waitForEvent("filechooser");
-    await page.getByRole("dialog").locator("button").nth(1).click();
+    // まだ 1 手も足していないときは、説明の下に、検討するボタンと読み込むボタンが並ぶ
+    await page.locator(`${PANEL} p:not(.sr-only) + div button`).nth(1).click();
     const chooser = await chooserOpened;
     const start = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
     const rows = ["9i9h none -150 20 1", "1i1h none -200 20 1", "9g9f none -20 20 1"];
@@ -378,17 +378,16 @@ async function addBookMoves(page: Page): Promise<void> {
         mimeType: "application/octet-stream",
         buffer: Buffer.from(["#YANEURAOU-DB2016 1.00", `sfen ${start}`, ...rows, ""].join("\n")),
     });
-    // 欄の題の数と、読み込んだ手の行が出る
+    // 読み込んだ手の行が出る
     await page.locator(`${PANEL} button`, { hasText: "9" }).first().waitFor();
 }
 
-/** 手を足してから、書き出しの欄へ移る */
-async function openBookExport(page: Page): Promise<void> {
+/** 手を足してから新しい定跡を書き出し、保存するか開くかを選ぶ所まで進める */
+async function exportBook(page: Page): Promise<void> {
     await addBookMoves(page);
-    await page.locator(`${PANEL} h2 + button`).click();
-    await page.locator('[data-usage-action="book.export"]').waitFor();
-    // 書き出す所ごとの、できるかどうかを見積もり終えると、印が消える
-    await page.locator(`${PANEL} .animate-spin`).waitFor({ state: "detached" });
+    await page.locator('[data-usage-action="book.export"]').click();
+    // できたことを読み上げる
+    await page.locator(`${PANEL} [role=status]:not(:empty)`).waitFor({ state: "attached" });
 }
 
 const SCREENS: readonly Screen[] = [
@@ -470,7 +469,7 @@ const SCREENS: readonly Screen[] = [
         path: `${SAMPLE_BOOK}&view=added`,
         public: true,
         ready: (page) => page.locator(`${PANEL} h2`).waitFor({ timeout: 40_000 }),
-        act: openBookExport,
+        act: exportBook,
         widths: PANEL_WIDTHS,
         checkTextOverlaps: { within: PANEL },
     },
