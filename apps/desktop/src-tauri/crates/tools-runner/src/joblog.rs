@@ -74,16 +74,11 @@ impl RotatingLog {
 
     /// 書けなくなっても呼び出し側を止めない (パイプを読み捨て続けられるようにする)。
     pub fn write(&mut self, bytes: &[u8]) {
-        if self.moved || (self.file.is_some() && self.written >= self.max_bytes) {
+        if self.moved || self.written >= self.max_bytes {
             self.rotate();
         }
-        // 回せないままでも、上限の 2 倍より先へは伸ばさない。
-        if self.written >= self.max_bytes.saturating_mul(2) {
-            self.lost += bytes.len() as u64;
-            return;
-        }
-        // 前に書けなかった (容量不足・ほかのプログラムが開いていた等) なら、一時的なものかもしれないので
-        // 続きに足す形で開き直す。開き直せない間の分は捨てて数える。
+        // 書けない・開けない原因 (容量不足・ほかのプログラムが開いていた等) は一時的かもしれないので、
+        // 続きに足す形で開き直す。
         if self.file.is_none() && !self.moved {
             self.file = fs::OpenOptions::new()
                 .create(true)
@@ -91,16 +86,16 @@ impl RotatingLog {
                 .open(&self.path)
                 .ok();
         }
-        let Some(file) = self.file.as_mut() else {
-            self.lost += bytes.len() as u64;
-            return;
+        // 回せないままでも、上限の 2 倍より先へは伸ばさない。
+        let has_room = self.written < self.max_bytes.saturating_mul(2);
+        let done = match self.file.as_mut() {
+            Some(file) if has_room => write_prefix(file, bytes),
+            _ => 0,
         };
-        match file.write_all(bytes) {
-            Ok(()) => self.written += bytes.len() as u64,
-            Err(_) => {
-                self.file = None;
-                self.lost += bytes.len() as u64;
-            }
+        self.written += done as u64;
+        if done < bytes.len() {
+            self.lost += (bytes.len() - done) as u64;
+            self.file = None;
         }
     }
 
@@ -110,7 +105,6 @@ impl RotatingLog {
         if !self.moved {
             self.file = None;
             if rename_with_retry(&self.path, &rotated_path(&self.path)).is_err() {
-                self.file = fs::OpenOptions::new().append(true).open(&self.path).ok();
                 return;
             }
             self.moved = true;
@@ -123,6 +117,20 @@ impl RotatingLog {
         self.written = 0;
         self.file = File::create(&self.path).ok();
     }
+}
+
+/// 先頭から書けるだけ書いて、書けた量を返す。`write_all` は途中で失敗したときに書けた量が分からない。
+fn write_prefix(out: &mut impl Write, bytes: &[u8]) -> usize {
+    let mut done = 0;
+    while done < bytes.len() {
+        match out.write(&bytes[done..]) {
+            Ok(0) => break,
+            Ok(count) => done += count,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(_) => break,
+        }
+    }
+    done
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -379,6 +387,51 @@ mod tests {
         log.write(b" too");
         assert_eq!(fs::read(&path).unwrap(), b"kept too");
         assert_eq!(log.lost_bytes(), 5);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn write_prefix_counts_what_was_written_before_a_failure() {
+        struct Steps(Vec<io::Result<usize>>);
+        impl Write for Steps {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                self.0.remove(0)
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let interrupted = || Err(io::ErrorKind::Interrupted.into());
+        let full = || Err(io::ErrorKind::StorageFull.into());
+        let written = |steps| write_prefix(&mut Steps(steps), b"0123456789");
+        assert_eq!(written(vec![Ok(4), interrupted(), Ok(6)]), 10);
+        assert_eq!(written(vec![Ok(4), full()]), 4);
+        assert_eq!(written(vec![Ok(4), Ok(0)]), 4);
+    }
+
+    #[test]
+    fn write_recovers_after_the_file_can_neither_be_rotated_nor_reopened_at_the_limit() {
+        let dir = temp_dir("stuck");
+        let path = dir.join(STDOUT_LOG);
+        let mut log = RotatingLog::create(path.clone(), 4, Box::new(|_| true));
+        let blocker = rotated_path(&path);
+        fs::create_dir_all(blocker.join("in-the-way")).unwrap();
+        log.write(b"aaaa");
+        log.write(b"bbbb");
+        let writable = fs::metadata(&path).unwrap().permissions();
+        let mut locked = writable.clone();
+        locked.set_readonly(true);
+        fs::set_permissions(&path, locked).unwrap();
+        log.write(b"lost");
+        log.write(b"lost");
+        assert_eq!(log.lost_bytes(), 8);
+
+        fs::set_permissions(&path, writable).unwrap();
+        fs::remove_dir_all(&blocker).unwrap();
+        log.write(b"back");
+        assert_eq!(fs::read(&path).unwrap(), b"back");
+        assert_eq!(fs::read(&blocker).unwrap(), b"aaaabbbb");
+        assert_eq!(log.lost_bytes(), 8);
         fs::remove_dir_all(dir).unwrap();
     }
 
