@@ -12,6 +12,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { CloseIconButton } from "../../close-icon-button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../dialog";
 import { StaticBoardView } from "../../static-board-view";
+import type { MoveDisplayNotation } from "../moveDisplayNotation";
 import type { SquareNotation } from "../types";
 import type { PvDisplayMove } from "../utils/kifFormat";
 import { convertPvToDisplay, formatEval } from "../utils/kifFormat";
@@ -32,6 +33,8 @@ interface PvPreviewDialogProps {
     evalMate?: number;
     /** マス内座標表示形式 */
     squareNotation?: SquareNotation;
+    /** 読み筋と段のラベルの書き方（開いた画面の表記に揃える） */
+    moveNotation?: MoveDisplayNotation;
     /** 盤外ラベル表示 */
     showBoardLabels?: boolean;
     /** 後手を手前にする（開いた画面の盤の向きに合わせる） */
@@ -72,6 +75,7 @@ export function PvPreviewDialog({
     evalCp,
     evalMate,
     squareNotation = "none",
+    moveNotation = "japanese",
     showBoardLabels = false,
     flipBoard = false,
     description,
@@ -132,7 +136,7 @@ export function PvPreviewDialog({
     })();
 
     // 有効なPVを表示用に変換
-    const pvDisplay: PvDisplayMove[] = convertPvToDisplay(validPv, startPosition).map(
+    const pvDisplay: PvDisplayMove[] = convertPvToDisplay(validPv, startPosition, moveNotation).map(
         (move, index) =>
             index === 0 && firstMoveLabel !== undefined
                 ? { ...move, displayText: firstMoveLabel }
@@ -246,6 +250,7 @@ export function PvPreviewDialog({
                         flipBoard={flipBoard}
                         lastMove={lastMove}
                         squareNotation={squareNotation}
+                        moveNotation={moveNotation}
                         showBoardLabels={showBoardLabels}
                         handSize="auto"
                         hideEmptyHandPieces

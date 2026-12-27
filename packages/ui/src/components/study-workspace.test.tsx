@@ -1,11 +1,8 @@
 import {
     applyStudyOps,
-    applyUsiMoveStrict,
     buildStudyLayerSpec,
-    createInitialPositionState,
     createStudyDocumentFromMoves,
     createStudyLayerRef,
-    positionToBookKey,
     type StudyBookReading,
     type StudyDocument,
     type StudyOp,
@@ -181,6 +178,7 @@ interface HarnessProps {
     /** 文書のコメントが最新だと確かめられているか（サーバーの最新の内容を取り込めたか）。 */
     onPlayFromPosition?: (position: { sfen: string; moves: string[] }) => void;
     onSaveKifuFile?: (file: { fileName: string; text: string }) => void;
+    onSaveImageFile?: (file: { fileName: string; blob: Blob }) => void;
     shareDialog?: StudyWorkspaceProps["shareDialog"];
     newNote?: ComponentProps<typeof StudyWorkspaceView>["newNote"];
     mate?: StudyMateController;
@@ -212,6 +210,7 @@ function Harness({
     onPlayFromPosition,
     bookStore,
     onSaveKifuFile,
+    onSaveImageFile,
     shareDialog,
     newNote,
     mate,
@@ -256,6 +255,7 @@ function Harness({
             onPlayFromPosition={onPlayFromPosition}
             bookStore={bookStore}
             onSaveKifuFile={onSaveKifuFile}
+            onSaveImageFile={onSaveImageFile}
             shareDialog={shareDialog}
             newNote={newNote}
             analysis={{
@@ -506,6 +506,759 @@ describe("StudyWorkspaceView のAI 比較", () => {
         expect(list.queryByRole("checkbox")).toBeNull();
         expect(list.getByText("解析")).toBeTruthy();
         expect(screen.queryByRole("table", { name: /の最善手$/ })).toBeNull();
+    });
+});
+
+describe("StudyWorkspaceView の指した手の判定", () => {
+    /** 2 手目 ☖3四歩 が悪手（最善は ☖8四歩）、3 手目 ☗2六歩 は最善手。 */
+    const reviewedStudy = () => {
+        const { doc, ids } = createTestStudy();
+        return {
+            ids,
+            doc: applyStudyOps(doc, [
+                { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+                putScoreOp(ids[0], cp(30), { pv: ["7g7f"] }),
+                putScoreOp(ids[1], cp(20), { pv: ["8c8d", "2g2f"] }),
+                putScoreOp(ids[2], cp(900), { pv: ["2g2f"] }),
+                putScoreOp(ids[3], cp(910), { pv: ["4a3b"] }),
+            ]),
+        };
+    };
+    const verdict = () => document.querySelector<HTMLElement>("[data-study-verdict]");
+
+    it("盤の上の見出しに判定と 1 手前の最善手を出し、盤にも印と最善手の矢印を出す", () => {
+        const { doc } = reviewedStudy();
+        render(<Harness initialDoc={doc} />);
+        expect(verdict()).toBeNull();
+
+        fireEvent.keyDown(document, { key: "ArrowRight" });
+        expect(verdict()?.textContent).toBe("最善手");
+        expect(document.querySelector("[data-verdict]")).toBeNull();
+
+        fireEvent.keyDown(document, { key: "ArrowRight" });
+        expect(verdict()?.textContent).toContain("悪手");
+        expect(within(verdict() as HTMLElement).getByRole("button").textContent).toMatch(
+            /最善.*8四歩.*\+20/,
+        );
+        expect(document.querySelector('[data-verdict="blunder"]')).not.toBeNull();
+        expect(document.querySelectorAll('[data-arrow="review"]')).toHaveLength(1);
+
+        fireEvent.keyDown(document, { key: "ArrowRight" });
+        expect(document.querySelector('[data-arrow="review"]')).toBeNull();
+    });
+
+    it("設定で盤の印と矢印を消しても、見出しの判定は残る", () => {
+        const { doc } = reviewedStudy();
+        render(<Harness initialDoc={doc} />);
+        fireEvent.keyDown(document, { key: "ArrowRight" });
+        fireEvent.keyDown(document, { key: "ArrowRight" });
+        fireEvent.click(screen.getByRole("button", { name: /^解析の設定/ }));
+        fireEvent.click(
+            screen.getByRole("switch", { name: "盤に悪手・疑問手の印を表示", checked: true }),
+        );
+        expect(document.querySelector('[data-verdict], [data-arrow="review"]')).toBeNull();
+        expect(verdict()?.textContent).toContain("悪手");
+    });
+
+    it("グラフの見出しの件数を押すと、その側のその判定の手へ移る", () => {
+        const { doc } = reviewedStudy();
+        render(<Harness initialDoc={doc} />);
+        expect(screen.getByRole("button", { name: "先手の悪手 0 件、次へ移動" })).toHaveProperty(
+            "disabled",
+            true,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "後手の悪手 1 件、次へ移動" }));
+        expect(verdict()?.dataset.studyVerdict).toBe("blunder");
+    });
+});
+
+describe("StudyWorkspaceView の悪手の解き直し", () => {
+    const squareAt = (square: string) =>
+        document.querySelector<HTMLElement>(`[data-square="${square}"]`) as HTMLElement;
+    const answer = () =>
+        document.querySelector<HTMLElement>("[data-study-retry-answer]") as HTMLElement;
+    const play = async (from: string, to: string) => {
+        fireEvent.click(squareAt(from));
+        await act(async () => {
+            fireEvent.click(squareAt(to));
+        });
+    };
+    const renderRetry = (
+        props: Partial<
+            Pick<
+                HarnessProps,
+                | "readOnly"
+                | "onPlayFromPosition"
+                | "analysis"
+                | "fetchLegalMoves"
+                | "mate"
+                | "onExternal"
+                | "locked"
+            >
+        > = {},
+    ) => {
+        const { doc, ids } = createTestStudy();
+        const onOps = vi.fn();
+        const view = (extra: Pick<HarnessProps, "locked"> = {}) => (
+            <Harness
+                initialDoc={applyStudyOps(doc, [
+                    { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+                    putScoreOp(ids[0], cp(30), { pv: ["7g7f"] }),
+                    putScoreOp(ids[1], cp(20), { pv: ["8c8d", "2g2f"] }),
+                    putScoreOp(ids[2], cp(900), { pv: ["2g2f"] }),
+                ])}
+                onOps={onOps}
+                fetchLegalMoves={async () => ["8c8d", "3c3d", "9c9d"]}
+                onSaveImageFile={() => {}}
+                {...props}
+                {...extra}
+            />
+        );
+        const { rerender } = render(view());
+        fireEvent.click(screen.getByRole("button", { name: "悪手を解き直す" }));
+        return { onOps, ids, setLocked: (locked: boolean) => rerender(view({ locked })) };
+    };
+
+    it("悪手の 1 手前へ移って最善手を伏せ、盤で指した手をノートに足さずに判定する", async () => {
+        const { onOps } = renderRetry();
+        expect(answer().textContent).toContain("後手のよりよい手");
+        // 答えにつながる候補手の欄・帯・見出しの最善手は出さない。
+        expect(screen.queryByRole("region", { name: "候補手" })).toBeNull();
+        expect(document.querySelector("[data-study-verdict]")).toBeNull();
+        expect(document.querySelector('[data-arrow="primary"]')).toBeNull();
+
+        await play("3c", "3d");
+        expect(answer().dataset.studyRetryAnswer).toBe("blunder");
+        await play("9c", "9d");
+        expect(answer().dataset.studyRetryAnswer).toBe("unknown");
+        await play("8c", "8d");
+        expect(answer().dataset.studyRetryAnswer).toBe("best");
+        expect(answer().textContent).toMatch(/正解.*8四歩/);
+        expect(onOps).not.toHaveBeenCalled();
+
+        // 図にするのは、盤に出ている、答えの手を指した局面。
+        fireEvent.click(screen.getByRole("button", { name: "局面図を画像にする" }));
+        expect(screen.getByRole("img", { name: "局面図: 2手目 ☖8四歩まで" })).toBeTruthy();
+        expect(screen.queryByRole("switch", { name: "評価値と最善手を載せる" })).toBeNull();
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+        fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+        expect(screen.getByText("1 問中 1 問正解")).toBeTruthy();
+        fireEvent.click(screen.getAllByRole("button", { name: "解き直しを終える" })[0]);
+        expect(screen.getByRole("region", { name: "候補手" })).toBeTruthy();
+    });
+
+    it("正解した後の変化の木は、ログインが切れて盤が問題の局面に戻ると見出しも戻す", async () => {
+        const { setLocked } = renderRetry();
+        await play("8c", "8d");
+        fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
+        const title = () =>
+            screen.getByRole("dialog", { name: "変化の木" }).querySelector("output")?.textContent;
+        expect(title()).toMatch(/^2手目 ☖8四歩/);
+        setLocked(true);
+        expect(title()).toMatch(/^1手目 ☗7六歩/);
+    });
+
+    it("答えを見た問題は正解に数えない。閲覧だけのノートでも解ける", async () => {
+        renderRetry({ readOnly: true });
+        fireEvent.click(screen.getByRole("button", { name: "答えを見る" }));
+        expect(answer().textContent).toContain("8四歩");
+        await play("8c", "8d");
+        expect(answer().dataset.studyRetryAnswer).toBe("best");
+        fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+        expect(screen.getByText("1 問中 0 問正解")).toBeTruthy();
+    });
+
+    it("答えの読み筋は別の盤のダイアログで見て、閉じると問題の局面のまま開いたボタンに戻る", async () => {
+        renderRetry();
+        fireEvent.click(screen.getByRole("button", { name: "答えを見る" }));
+        const before = answer().textContent;
+        const opener = screen.getByRole("button", { name: "読み筋を見る" });
+        opener.focus();
+        fireEvent.click(opener);
+        const dialog = screen.getByRole("dialog", { name: /読み筋/ });
+        fireEvent.keyDown(dialog, { key: "ArrowRight" });
+        expect(dialog.textContent).toContain("1/2手");
+        expect(answer().textContent).toBe(before);
+        fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
+        expect(screen.queryByRole("dialog")).toBeNull();
+        await waitFor(() => expect(document.activeElement).toBe(opener));
+    });
+
+    it("正解した後の「ここから対局」は、盤に出している答えの局面から始める", async () => {
+        const onPlayFromPosition = vi.fn();
+        renderRetry({ onPlayFromPosition });
+        await play("8c", "8d");
+        fireEvent.click(screen.getByRole("button", { name: "ここから対局" }));
+        const dialog = screen.getByRole("alertdialog");
+        expect(dialog.textContent).toContain("2手目 ☖8四歩");
+        const buttons = within(dialog).getAllByRole("button");
+        fireEvent.click(buttons[buttons.length - 1]);
+        expect(onPlayFromPosition).toHaveBeenCalledWith(
+            expect.objectContaining({ moves: ["7g7f", "8c8d"] }),
+        );
+    });
+
+    it("スマートフォンでは、全体の解析が終わった知らせから解き直しを始められる", () => {
+        const { happyDOM } = window as unknown as import("happy-dom").Window;
+        const original = { width: window.innerWidth, height: window.innerHeight };
+        happyDOM.setViewport({ width: 375, height: 830 });
+        try {
+            const { doc, ids } = createTestStudy();
+            const analyzed = applyStudyOps(doc, [
+                { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+                putScoreOp(ids[0], cp(30), { pv: ["7g7f"] }),
+                putScoreOp(ids[1], cp(20), { pv: ["8c8d", "2g2f"] }),
+                putScoreOp(ids[2], cp(900), { pv: ["2g2f"] }),
+            ]);
+            const view = (analysis: HarnessProps["analysis"]) => (
+                <Harness initialDoc={analyzed} analysis={analysis} />
+            );
+            const { rerender } = render(view(createAnalysis({ mode: "full" })));
+            fireEvent.click(screen.getByRole("tab", { name: "候補手" }));
+            expect(screen.queryByRole("button", { name: "悪手を解き直す" })).toBeNull();
+            rerender(view(createAnalysis({ completedRuns: 1 })));
+            const panel = within(screen.getByRole("region", { name: "候補手" }));
+            expect(panel.getByText("全体の解析が終わりました")).toBeTruthy();
+            fireEvent.click(panel.getByRole("button", { name: "悪手を解き直す" }));
+            expect(answer().textContent).toContain("後手のよりよい手");
+        } finally {
+            happyDOM.setViewport(original);
+        }
+    });
+
+    it("別の局面へ移ったら盤は普段どおりに戻り、問題へ戻れる", () => {
+        renderRetry();
+        fireEvent.keyDown(document, { key: "ArrowRight" });
+        expect(answer().textContent).toBe("別の局面を開いています");
+        // 悪手の判定は出しても、答えになる最善手は見出しと盤の矢印に出さない。
+        expect(document.querySelector("[data-study-verdict]")?.textContent).not.toContain("最善");
+        expect(document.querySelector('[data-arrow="review"]')).toBeNull();
+        expect(screen.getByRole("region", { name: "候補手" })).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "問題に戻る" }));
+        expect(screen.queryByRole("region", { name: "候補手" })).toBeNull();
+        expect(answer().textContent).toContain("後手のよりよい手");
+    });
+
+    it("見出しへフォーカスを移すのは欄を切り替えたときだけで、局面を移っても奪わない", async () => {
+        const heading = () => screen.getByRole("heading", { name: "解き直す" });
+        renderRetry();
+        await waitFor(() => expect(document.activeElement).toBe(heading()));
+
+        const forward = screen.getAllByRole("button", { name: "1 手進む（→）" })[0];
+        forward.focus();
+        const kept = heading();
+        fireEvent.click(forward);
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(heading()).toBe(kept);
+        expect(document.activeElement).toBe(forward);
+
+        fireEvent.click(screen.getByRole("button", { name: "問題に戻る" }));
+        await waitFor(() => expect(document.activeElement).toBe(heading()));
+    });
+
+    it("問題の局面では読みを止め、別の局面へ移ると読み方のとおりに読む", async () => {
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        const cancel = vi.fn(async () => {});
+        const startDeep = vi.fn(async () => {});
+        renderRetry({ analysis: createAnalysis({ mode: null, cancel, startDeep }) });
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(startDeep).not.toHaveBeenCalled();
+        fireEvent.keyDown(document, { key: "ArrowRight" });
+        await waitFor(() => expect(startDeep).toHaveBeenCalledTimes(1));
+        expect(cancel).not.toHaveBeenCalled();
+    });
+
+    it("読んでいる途中で問題を開いたら、その読みを止める", () => {
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        const cancel = vi.fn(async () => {});
+        renderRetry({ analysis: createAnalysis({ mode: "deep", cancel }) });
+        expect(cancel).toHaveBeenCalledTimes(1);
+    });
+
+    describe("合法手を調べ終わる前に離れたら、指した手を捨てる", () => {
+        const promotionButtons = () => screen.queryAllByRole("button", { name: /^(成る|不成)/ });
+        const end = () =>
+            fireEvent.click(screen.getAllByRole("button", { name: "解き直しを終える" })[0]);
+        const startPending = () => {
+            let answerLegal = (_moves: string[]): void => {};
+            const legalMoves = new Promise<string[]>((resolve) => {
+                answerLegal = resolve;
+            });
+            const view = renderRetry({ fetchLegalMoves: () => legalMoves });
+            fireEvent.click(squareAt("8c"));
+            fireEvent.click(squareAt("8d"));
+            const finish = () => act(async () => answerLegal(["8c8d", "8c8d+"]));
+            return { ...view, finish };
+        };
+
+        it("離れなければ、成るかどうかを選ばせる", async () => {
+            const { finish } = startPending();
+            await finish();
+            expect(promotionButtons().length).toBeGreaterThan(0);
+        });
+
+        it("ログインが切れている間に調べ終わっても、戻ったときに選択を出さない", async () => {
+            const { finish, setLocked } = startPending();
+            setLocked(true);
+            await finish();
+            setLocked(false);
+            expect(promotionButtons()).toHaveLength(0);
+        });
+
+        it.each([
+            { name: "解き直しを終えた", leave: end },
+            {
+                name: "終えて、すぐ始め直した",
+                leave: () => {
+                    end();
+                    fireEvent.click(screen.getByRole("button", { name: "悪手を解き直す" }));
+                },
+            },
+            {
+                name: "別の局面へ移って、問題へ戻った",
+                leave: () => {
+                    fireEvent.keyDown(document, { key: "ArrowRight" });
+                    fireEvent.click(screen.getByRole("button", { name: "問題に戻る" }));
+                },
+            },
+            {
+                name: "答えを見た",
+                leave: () => fireEvent.click(screen.getByRole("button", { name: "答えを見る" })),
+            },
+        ])("$name", async ({ leave }) => {
+            const { onOps, finish } = startPending();
+            leave();
+            await finish();
+            expect(promotionButtons()).toHaveLength(0);
+            expect(onOps).not.toHaveBeenCalled();
+        });
+    });
+
+    it("成るかどうかを選ぶ間に、別の画面で問題の手が消えたら、選択を取りやめる", async () => {
+        let applyRemote = (_ops: StudyOp[]): void => {};
+        const { ids } = renderRetry({
+            fetchLegalMoves: async () => ["8c8d", "8c8d+"],
+            onExternal: (apply) => {
+                applyRemote = apply;
+            },
+        });
+        await play("8c", "8d");
+        expect(screen.getByRole("button", { name: "成る" })).toBeTruthy();
+        act(() => applyRemote([{ type: "deleteSubtree", nodeId: ids[2] }]));
+        expect(screen.queryByRole("button", { name: "成る" })).toBeNull();
+    });
+
+    it("正解して盤が先へ進んでいる間はコメント欄をしまい、離れると書きかけのまま出す", async () => {
+        renderRetry();
+        fireEvent.click(screen.getByRole("button", { name: "コメントを開く" }));
+        fireEvent.change(screen.getByRole("textbox", { name: "コメント" }), {
+            target: { value: "書きかけ" },
+        });
+        await play("8c", "8d");
+        expect(screen.queryByRole("textbox", { name: "コメント" })).toBeNull();
+        expect(
+            screen.getByRole<HTMLButtonElement>("button", { name: /^コメントを開く/ }).disabled,
+        ).toBe(true);
+        fireEvent.click(screen.getAllByRole("button", { name: "解き直しを終える" })[0]);
+        expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "コメント" }).value).toBe(
+            "書きかけ",
+        );
+    });
+
+    it("最短手順を求めている間に問題を開いたら、その探索を止める", () => {
+        const mate = createMate({ runningKind: "shortest", runningNodeId: "elsewhere" });
+        renderRetry({ mate });
+        expect(mate.stop).toHaveBeenCalled();
+    });
+
+    it("グラフにコメント欄を重ねたまま終えても、使えるボタンへフォーカスを移す", async () => {
+        renderRetry();
+        fireEvent.click(screen.getByRole("button", { name: "コメントを開く" }));
+        fireEvent.click(screen.getAllByRole("button", { name: "解き直しを終える" })[0]);
+        await waitFor(() => {
+            expect(document.activeElement?.closest("[data-study-read-mode]")).not.toBeNull();
+        });
+        expect(document.activeElement?.closest("[inert]")).toBeNull();
+    });
+});
+
+describe("StudyWorkspaceView の読み筋", () => {
+    const pv = ["8c8d", "2g2f", "8d8e"];
+    const renderPv = (props: Partial<HarnessProps> = {}) => {
+        const { doc, ids } = createTestStudy();
+        const onOps = vi.fn();
+        render(
+            <Harness
+                initialDoc={applyStudyOps(doc, [
+                    { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+                    putScoreOp(ids[1], cp(30), { pv }),
+                ])}
+                initialNodeId={ids[1]}
+                onOps={onOps}
+                {...props}
+            />,
+        );
+        return { onOps };
+    };
+    const openPv = () => {
+        const opener = screen.getByRole("button", { name: "候補 1 の読み筋を盤で見る" });
+        opener.focus();
+        fireEvent.click(opener);
+        return { opener, dialog: screen.getByRole("dialog", { name: /1手目を指した後の読み筋/ }) };
+    };
+
+    it("別の盤のダイアログで送り、主の盤・手数・棋譜は変えない", async () => {
+        const { onOps } = renderPv();
+        const main = document.querySelector("[data-study-workspace]") as HTMLElement;
+        const { opener, dialog } = openPv();
+        const before = main.innerHTML;
+        expect(main.contains(dialog)).toBe(false);
+
+        fireEvent.click(within(dialog).getByRole("button", { name: "読み筋を1手進む" }));
+        expect(dialog.textContent).toContain("1/3手");
+        fireEvent.keyDown(dialog, { key: "ArrowRight" });
+        expect(dialog.textContent).toContain("2/3手");
+        fireEvent.keyDown(dialog, { key: "End" });
+        expect(dialog.textContent).toContain("3/3手");
+        expect(main.innerHTML).toBe(before);
+
+        fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(currentMove()).toContain("7六歩");
+        expect(onOps).not.toHaveBeenCalled();
+        await waitFor(() => expect(document.activeElement).toBe(opener));
+    });
+
+    it("帯の記録の段を押すと、記録の最善手の読み筋を盤で再生する（読んでいる間も）", async () => {
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        const { doc, ids } = createTestStudy([cp(120), cp(0), cp(0), cp(0), cp(0)]);
+        const withPv = applyStudyOps(doc, [
+            putScoreOp(ids[0], cp(120), { depth: 16, pv: ["2g2f", "8c8d"] }),
+        ]);
+        render(
+            <Harness
+                initialDoc={withPv}
+                analysis={createAnalysis({
+                    mode: "deep",
+                    live: {
+                        nodeId: withPv.tree.rootId,
+                        depth: 5,
+                        startedAt: null,
+                        preview: {
+                            runId: "preview",
+                            completion: "aborted",
+                            depth: 5,
+                            nodes: 1_000,
+                            timeMs: 1_000,
+                            execution: { threads: null, hashMb: null, parallelWorkers: null },
+                            candidates: [
+                                { rank: 1, score: cp(-50), depth: 5, seldepth: null, pv: ["7g7f"] },
+                            ],
+                        },
+                    },
+                })}
+            />,
+        );
+        const recordButton = screen.getByRole("button", { name: /記録.*読み筋を盤で見る/ });
+        recordButton.focus();
+        fireEvent.click(recordButton);
+        // 今の読みではなく、記録の最善手（☗2六歩）から再生する。
+        const dialog = screen.getByRole("dialog", { name: /開始局面からの読み筋/ });
+        expect(dialog.textContent).toContain("2六歩");
+        // 閉じたら押したボタンに戻る。
+        fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
+        await waitFor(() => expect(document.activeElement).toBe(recordButton));
+    });
+
+    it.each([
+        ["次の段で候補が入れ替わる", "next"],
+        ["途中の候補が消える", "none"],
+        ["読みが終わる", "done"],
+    ])("分岐の確認を出している間に%sことがあっても、押したときの読み筋で作れる", (_, change) => {
+        const { doc: base, ids } = createTestStudy([cp(120)]);
+        const result = base.layers[0].results[ids[0]];
+        const live = (line: string[] | null): Partial<StudyAnalysisController> => ({
+            mode: "deep",
+            live: {
+                nodeId: ids[0],
+                startedAt: 1,
+                depth: 17,
+                preview: line && {
+                    ...result,
+                    runId: "live",
+                    depth: 17,
+                    candidates: [{ ...result.candidates[0], pv: line }],
+                },
+            },
+        });
+        const onOps = vi.fn();
+        const view = (analysis: Partial<StudyAnalysisController>) => (
+            <Harness initialDoc={base} onOps={onOps} analysis={createAnalysis(analysis)} />
+        );
+        const { rerender } = render(view(live(["2g2f", "8c8d"])));
+        fireEvent.click(
+            screen.getByRole("button", { name: "途中の候補 1 の読み筋を変化として追加" }),
+        );
+        rerender(
+            view(change === "next" ? live(["5g5f", "3c3d"]) : change === "none" ? live(null) : {}),
+        );
+        fireEvent.click(screen.getByRole("button", { name: "分岐を作る" }));
+        expect(onOps).toHaveBeenCalledWith([
+            { type: "addMoves", parentId: ids[0], moves: ["2g2f", "8c8d"] },
+        ]);
+    });
+
+    it("候補手が次々に入れ替わる間に分岐を足すボタンを押すと、読みを止めて見えている候補手を変えず、閉じたら続きを読む", async () => {
+        vi.useFakeTimers();
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        const { doc: base, ids } = createTestStudy([cp(120)]);
+        const result = base.layers[0].results[ids[0]];
+        const analysis = createAnalysis();
+        const reading = (depth: number, line: string[]): StudyAnalysisController => ({
+            ...analysis,
+            mode: "deep",
+            live: {
+                nodeId: ids[0],
+                startedAt: 1,
+                depth,
+                preview: {
+                    ...result,
+                    runId: "live",
+                    depth,
+                    candidates: [{ ...result.candidates[0], pv: line }],
+                },
+            },
+        });
+        const onOps = vi.fn();
+        const view = (current: StudyAnalysisController) => (
+            <Harness initialDoc={base} onOps={onOps} analysis={current} />
+        );
+        const shownRows = (): string[] =>
+            [...document.querySelectorAll("[data-candidate-rank]")].map(
+                (row) => row.textContent ?? "",
+            );
+        const { rerender } = render(view(reading(17, ["2g2f", "8c8d"])));
+        await runReadingDecision();
+        rerender(view(reading(18, ["7g7f", "3c3d"])));
+        fireEvent.click(
+            screen.getByRole("button", { name: "途中の候補 1 の読み筋を変化として追加" }),
+        );
+        const shown = shownRows();
+        expect(shown[0]).toContain("7六歩");
+        expect(screen.getByRole("alertdialog").textContent).toContain("7六歩");
+        expect(analysis.cancel).toHaveBeenCalledTimes(1);
+
+        // 止め終わるまでに届いた読みでは、見えている候補手を変えない。
+        rerender(view(reading(19, ["5g5f", "8c8d"])));
+        expect(shownRows()).toEqual(shown);
+        const stopped = { ...analysis, continuableDeepNodeId: ids[0] };
+        rerender(view(stopped));
+        await runReadingDecision();
+        expect(shownRows()).toEqual(shown);
+        expect(analysis.continueDeep).not.toHaveBeenCalled();
+        expect(analysis.startDeep).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole("button", { name: "やめる" }));
+        await runReadingDecision();
+        expect(onOps).not.toHaveBeenCalled();
+        expect(analysis.continueDeep).toHaveBeenCalled();
+    });
+
+    it("開いただけでは手が進まない", () => {
+        vi.useFakeTimers();
+        try {
+            renderPv();
+            const { dialog } = openPv();
+            act(() => vi.advanceTimersByTime(5000));
+            expect(dialog.textContent).toContain("開始局面");
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("スマートフォンでは、候補手の行や帯に触れても読み筋を開かず、局面も変えない", () => {
+        const { happyDOM } = window as unknown as import("happy-dom").Window;
+        const original = { width: window.innerWidth, height: window.innerHeight };
+        happyDOM.setViewport({ width: 375, height: 830 });
+        try {
+            const { onOps } = renderPv();
+            const row = document.querySelector<HTMLElement>("[data-candidate-rank]") as HTMLElement;
+            fireEvent.click(row);
+            fireEvent.click(within(row).getByText(/8四歩/));
+            const band = document.querySelector<HTMLElement>(
+                "[data-study-analysis-band]",
+            ) as HTMLElement;
+            expect(within(band).queryByRole("button", { name: /読み筋を盤で見る/ })).toBeNull();
+            expect(screen.queryByRole("dialog")).toBeNull();
+            expect(onOps).not.toHaveBeenCalled();
+        } finally {
+            happyDOM.setViewport(original);
+        }
+    });
+
+    it("分岐のボタンは確かめてから足す。やめると足さない", () => {
+        const { onOps } = renderPv();
+        const opener = screen.getByRole("button", { name: "候補 1 の読み筋を変化として追加" });
+        fireEvent.click(opener);
+        expect(screen.getByText("分岐を作りますか？")).toBeTruthy();
+        expect(onOps).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "やめる" }));
+        expect(screen.queryByText("分岐を作りますか？")).toBeNull();
+        expect(onOps).not.toHaveBeenCalled();
+
+        fireEvent.click(opener);
+        fireEvent.click(screen.getByRole("button", { name: "分岐を作る" }));
+        expect(onOps).toHaveBeenCalledWith([
+            { type: "addMoves", parentId: expect.any(String), moves: pv },
+        ]);
+        expect(currentMove()).toContain("8四歩");
+    });
+});
+
+describe("StudyWorkspaceView の局面図の画像", () => {
+    const openDiagram = () => {
+        const opener = screen.getByRole("button", { name: "局面図を画像にする" });
+        fireEvent.click(opener);
+        return opener;
+    };
+    const stubCanvas = (context: unknown) => {
+        vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as null);
+        vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) =>
+            done(new Blob(["png"], { type: "image/png" })),
+        );
+    };
+    /** 駒の画像を読み終えて、図を描き終えるまで待つ。 */
+    const waitForDrawn = (name: string) =>
+        waitFor(() =>
+            expect(screen.getByRole<HTMLButtonElement>("button", { name }).disabled).toBe(false),
+        );
+    const drawable = () => new Proxy({}, { get: () => () => {}, set: () => true });
+    beforeEach(() => {
+        vi.stubGlobal(
+            "Image",
+            class {
+                decode = () => Promise.resolve();
+            },
+        );
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    });
+
+    it("コピーが終わる前に評価値を載せたら、前の図の「コピーしました」を出さない", async () => {
+        const { doc, ids } = createTestStudy();
+        const analyzed = applyStudyOps(doc, [
+            { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+            putScoreOp(ids[1], cp(30), { pv: ["8c8d"] }),
+        ]);
+        stubCanvas(drawable());
+        vi.stubGlobal("ClipboardItem", class {});
+        const finish: (() => void)[] = [];
+        const write = () => new Promise<void>((resolve) => finish.push(resolve));
+        vi.stubGlobal("navigator", { ...navigator, clipboard: { write } });
+        render(<Harness initialDoc={analyzed} initialNodeId={ids[1]} onSaveImageFile={() => {}} />);
+        openDiagram();
+        await waitForDrawn("画像をコピー");
+        const copy = screen.getByRole("button", { name: "画像をコピー" });
+        fireEvent.click(copy);
+        const evaluation = screen.getByRole("switch", { name: "評価値と最善手を載せる" });
+        fireEvent.click(evaluation);
+        fireEvent.click(evaluation);
+        await act(async () => finish[0]());
+        expect(screen.queryByText("コピーしました")).toBeNull();
+        fireEvent.click(copy);
+        await act(async () => finish[1]());
+        expect(screen.getByText("コピーしました")).toBeTruthy();
+    });
+
+    it("いまの局面の図を保存し、閉じると開いたボタンへ戻る。評価値は選んだときだけ載せる", async () => {
+        const { doc, ids } = createTestStudy();
+        const analyzed = applyStudyOps(doc, [
+            { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+            putScoreOp(ids[1], cp(30), { pv: ["8c8d"] }),
+        ]);
+        stubCanvas(drawable());
+        const onSaveImageFile = vi.fn();
+        render(
+            <Harness
+                initialDoc={analyzed}
+                initialNodeId={ids[1]}
+                onSaveImageFile={onSaveImageFile}
+            />,
+        );
+        const opener = openDiagram();
+        expect(screen.getByRole("img", { name: "局面図: 1手目 ☗7六歩まで" })).toBeTruthy();
+        expect(
+            screen.getByRole("switch", { name: "評価値と最善手を載せる", checked: false }),
+        ).toBeTruthy();
+        await waitForDrawn("画像を保存");
+        fireEvent.click(screen.getByRole("button", { name: "画像を保存" }));
+        await waitFor(() =>
+            expect(onSaveImageFile).toHaveBeenCalledWith({
+                fileName: "テストのノート_1.png",
+                blob: expect.any(Blob),
+            }),
+        );
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        await waitFor(() => expect(document.activeElement).toBe(opener));
+    });
+
+    it("互角の評価値は、符号を付けずに 0 と書く", async () => {
+        const drawn: unknown[] = [];
+        const record = (text: unknown) => drawn.push(text);
+        stubCanvas(
+            new Proxy(
+                {},
+                { get: (_, key) => (key === "fillText" ? record : () => {}), set: () => true },
+            ),
+        );
+        const { doc, ids } = createTestStudy();
+        const analyzed = applyStudyOps(doc, [
+            { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+            putScoreOp(ids[1], cp(0), { pv: ["8c8d"] }),
+        ]);
+        render(<Harness initialDoc={analyzed} initialNodeId={ids[1]} onSaveImageFile={vi.fn()} />);
+        openDiagram();
+        fireEvent.click(screen.getByRole("switch", { name: "評価値と最善手を載せる" }));
+        await waitFor(() => expect(drawn).toContain("評価値 0　最善手 ☖8四歩"));
+    });
+
+    it("駒の画像を読めなかったら、駒の欠けた画像を保存させない", async () => {
+        stubCanvas(drawable());
+        vi.stubGlobal(
+            "Image",
+            class {
+                decode = () => Promise.reject(new Error("読めない"));
+            },
+        );
+        render(<Harness initialDoc={createTestStudy().doc} onSaveImageFile={vi.fn()} />);
+        openDiagram();
+        expect(await screen.findByText("画像を作れませんでした")).toBeTruthy();
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: "画像を保存" }).disabled).toBe(
+            true,
+        );
+    });
+
+    it("図を描けなかったら、空の画像を保存させない", async () => {
+        stubCanvas(null);
+        render(<Harness initialDoc={createTestStudy().doc} onSaveImageFile={vi.fn()} />);
+        openDiagram();
+        expect(await screen.findByText("画像を作れませんでした")).toBeTruthy();
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: "画像を保存" }).disabled).toBe(
+            true,
+        );
+    });
+
+    it("コピーも保存もできない環境では、入口を出さない", () => {
+        vi.stubGlobal("ClipboardItem", undefined);
+        render(<Harness initialDoc={createTestStudy().doc} />);
+        expect(screen.queryByRole("button", { name: "局面図を画像にする" })).toBeNull();
     });
 });
 
@@ -2234,9 +2987,10 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         expectModalAbove(preview, tree);
         fireEvent.click(within(preview).getByRole("button", { name: "閉じる" }));
         await waitFor(() => expect(document.activeElement).toBe(button));
+        expect(screen.getByRole("dialog", { name: "変化の木" })).toBe(tree);
     });
 
-    it("解析中の候補から読み筋を閉じると、更新後も残る読み方のボタンに戻る", async () => {
+    it("解析中の候補から読み筋を開いても読みを続け、閉じると同じ候補に戻る", async () => {
         const { doc: base, ids } = createTestStudy([cp(120)]);
         const doc = applyStudyOps(base, [
             putScoreOp(ids[0], cp(120), { depth: 16, pv: ["2g2f", "8c8d"] }),
@@ -2254,15 +3008,62 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         const opener = screen.getByRole("button", { name: "途中の候補 1 の読み筋を盤で見る" });
         opener.focus();
         fireEvent.click(opener);
+        expect(analysis.cancel).not.toHaveBeenCalled();
         const dialog = screen.getByRole("dialog", { name: /開始局面からの読み筋/ });
         fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
-        const reading = screen.getByRole("group", { name: "読み方" });
         await waitFor(() =>
-            expect(document.activeElement).toBe(
-                within(reading).getByRole("button", { pressed: true }),
+            expect(document.activeElement?.getAttribute("aria-label")).toBe(
+                "途中の候補 1 の読み筋を盤で見る",
             ),
         );
     });
+
+    it.each([
+        ["代わりの行が無い", false],
+        ["記録の行に替わる", true],
+    ])(
+        "途中の候補の読み筋を見ている間に読みが止まっても、閉じるとフォーカスを失わない（%s）",
+        async (_, hasRecord) => {
+            localStorage.setItem("shogi:studyReadMode", '"read"');
+            const { doc: study, ids } = createTestStudy([cp(120)]);
+            const base = hasRecord
+                ? applyStudyOps(study, [
+                      putScoreOp(ids[0], cp(120), { depth: 16, pv: ["2g2f", "8c8d"] }),
+                  ])
+                : study;
+            const preview = base.layers[0].results[ids[0]];
+            const view = (analysis: Partial<StudyAnalysisController>) => (
+                <Harness initialDoc={base} analysis={createAnalysis(analysis)} />
+            );
+            const { rerender } = render(
+                view({
+                    mode: "deep",
+                    live: {
+                        nodeId: ids[0],
+                        startedAt: 1,
+                        depth: 17,
+                        preview: {
+                            ...preview,
+                            runId: "live",
+                            depth: 17,
+                            candidates: [{ ...preview.candidates[0], pv: ["2g2f", "8c8d"] }],
+                        },
+                    },
+                }),
+            );
+            const opener = screen.getByRole("button", { name: "途中の候補 1 の読み筋を盤で見る" });
+            opener.focus();
+            fireEvent.click(opener);
+            const dialog = screen.getByRole("dialog", { name: /開始局面からの読み筋/ });
+            rerender(view({}));
+            expect(opener.isConnected).toBe(false);
+            expect(screen.getByRole("dialog")).toBe(dialog);
+            fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
+            await waitFor(() =>
+                expect(document.activeElement?.closest("[data-study-read-mode]")).not.toBeNull(),
+            );
+        },
+    );
 
     it("解析中の出口の評価値を木のダイアログに渡す", () => {
         const { doc: base, ids } = createTestStudy([null, cp(30)]);
@@ -3178,6 +3979,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         render(<Harness initialDoc={analyzed} onOps={onOps} />);
 
         fireEvent.click(screen.getByRole("button", { name: "候補 1 の読み筋を変化として追加" }));
+        fireEvent.click(screen.getByRole("button", { name: "分岐を作る" }));
 
         expect(onOps).toHaveBeenCalledWith([
             {
@@ -3286,6 +4088,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             fireEvent.click(dialog.getByRole("button", { name: "閉じる" }));
         }
         fireEvent.click(add);
+        if (!disabled) fireEvent.click(screen.getByRole("button", { name: "分岐を作る" }));
         expect(onOps).not.toHaveBeenCalled();
         if (!disabled) expect(currentMove()).toContain("7六歩");
     });
@@ -4130,6 +4933,7 @@ describe("StudyWorkspaceView の文書と局面の表示", () => {
         fireEvent.click(
             candidates.getByRole("button", { name: "候補 1 の読み筋を変化として追加" }),
         );
+        fireEvent.click(screen.getByRole("button", { name: "分岐を作る" }));
         expect(currentMove()).toContain("☗6六歩(67)");
     });
 
@@ -4899,6 +5703,34 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         vi.restoreAllMocks();
     });
 
+    it("解き直しの問題を開いている間は、「メニュー」からパスを足せない", () => {
+        localStorage.setItem("shogi:studyPassEnabled", "true");
+        const { doc, ids } = createTestStudy();
+        render(
+            <Harness
+                initialDoc={applyStudyOps(doc, [
+                    { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+                    putScoreOp(ids[0], cp(30), { pv: ["7g7f"] }),
+                    putScoreOp(ids[1], cp(20), { pv: ["8c8d", "2g2f"] }),
+                    putScoreOp(ids[2], cp(900), { pv: ["2g2f"] }),
+                ])}
+            />,
+        );
+        const pass = () => {
+            fireEvent.click(screen.getByRole("button", { name: "研究ノートの操作" }));
+            const sheet = screen.getByRole("dialog", { name: "研究ノートの操作" });
+            const { disabled } = within(sheet).getByRole<HTMLButtonElement>("button", {
+                name: "パス",
+            });
+            fireEvent.click(within(sheet).getByRole("button", { name: "閉じる" }));
+            return disabled;
+        };
+        expect(pass()).toBe(false);
+        fireEvent.click(screen.getByRole("tab", { name: "グラフ" }));
+        fireEvent.click(screen.getByRole("button", { name: "悪手を解き直す" }));
+        expect(pass()).toBe(true);
+    });
+
     it("読んでいる間の段と局面数は、帯ではなく候補手の欄の見出しに 1 段で出す", () => {
         localStorage.setItem("shogi:studyReadMode", '"read"');
         const { doc } = createTestStudy();
@@ -4987,12 +5819,13 @@ describe("StudyWorkspaceView: スマートフォン", () => {
                 initialDoc={createTestStudy([cp(0), cp(50), cp(1500), cp(1500), cp(1500)]).doc}
             />,
         );
-        const band = () => screen.getByRole("status", { name: "この局面の最善手" });
+        const band = () =>
+            screen.getByRole("status", { name: /^(この局面の最善手|指した手と最善手)$/ });
         expect(band().textContent).toContain("+0");
 
         fireEvent.click(screen.getByRole("tab", { name: "グラフ" }));
         const review = screen.getByRole("region", { name: "見直す手" });
-        fireEvent.click(within(review).getByRole("button", { name: /悪手/ }));
+        fireEvent.click(within(review).getByRole("button", { name: /悪手.*3四歩/ }));
         expect(band().textContent).toContain("+1500");
 
         fireEvent.click(screen.getByRole("tab", { name: "棋譜" }));
@@ -5118,51 +5951,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         expect(band().textContent).not.toContain("+120");
     });
 
-    it("帯の記録の段を押すと、記録の最善手の読み筋を盤で再生する（読んでいる間も）", async () => {
-        localStorage.setItem("shogi:studyReadMode", '"read"');
-        const { doc, ids } = createTestStudy([cp(120), cp(0), cp(0), cp(0), cp(0)]);
-        const withPv = applyStudyOps(doc, [
-            putScoreOp(ids[0], cp(120), { depth: 16, pv: ["2g2f", "8c8d"] }),
-        ]);
-        render(
-            <Harness
-                initialDoc={withPv}
-                analysis={createAnalysis({
-                    mode: "deep",
-                    live: {
-                        nodeId: withPv.tree.rootId,
-                        depth: 5,
-                        startedAt: null,
-                        preview: {
-                            runId: "preview",
-                            completion: "aborted",
-                            depth: 5,
-                            nodes: 1_000,
-                            timeMs: 1_000,
-                            execution: { threads: null, hashMb: null, parallelWorkers: null },
-                            candidates: [
-                                { rank: 1, score: cp(-50), depth: 5, seldepth: null, pv: ["7g7f"] },
-                            ],
-                        },
-                    },
-                })}
-            />,
-        );
-        expect(screen.queryByText("読み筋を 1 手ずつ盤面で再生します。")).toBeNull();
-        const recordButton = screen.getByRole("button", { name: /記録.*読み筋を盤で見る/ });
-        recordButton.focus();
-        fireEvent.click(recordButton);
-        const dialog = screen.getByRole("dialog");
-        // 今の読みではなく、記録の最善手（☗2六歩）から再生する。
-        expect(dialog.textContent).toContain("2六歩");
-        expect(dialog.textContent).not.toContain("7六歩");
-        // 閉じたら押したボタンに戻る。
-        fireEvent.keyDown(window, { key: "Escape" });
-        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-        await waitFor(() => expect(document.activeElement).toBe(recordButton));
-    });
-
-    it("評価値の無い記録でも、最善手があれば帯に出して押せる", () => {
+    it("評価値の無い記録でも、最善手があれば帯に出す", () => {
         const { doc, ids } = createTestStudy([cp(0), cp(0), cp(0), cp(0), cp(0)]);
         const withPv = applyStudyOps(doc, [
             putScoreOp(ids[0], null, { depth: 16, pv: ["2g2f", "8c8d"] }),
@@ -5171,7 +5960,6 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         const band = screen.getByRole("status", { name: "この局面の最善手" });
         expect(band.textContent).toContain("2六歩");
         expect(band.textContent).toContain("深さ 16");
-        expect(within(band).getByRole("button", { name: /記録.*読み筋を盤で見る/ })).toBeTruthy();
     });
 
     it("自動で読み始めて途中の候補がまだ無い間は、帯に未解析ではなく読んでいることを出す", async () => {
@@ -5596,36 +6384,5 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         } finally {
             vi.unstubAllGlobals();
         }
-    });
-});
-
-describe("StudyWorkspaceView の定跡の欄", () => {
-    it("閲覧のみのノートでも、ノートにある定跡手を押すとその手へ進み、ノートに無い手は押せない", async () => {
-        const { doc, ids } = createTestStudy();
-        const onOps = vi.fn();
-        render(<Harness initialDoc={doc} initialNodeId={ids[2]} readOnly onOps={onOps} />);
-        // ▲7六歩 △3四歩 の局面の定跡。
-        const after = (moves: string[]) =>
-            moves.reduce((state, usi) => {
-                const result = applyUsiMoveStrict(state, usi);
-                if (!result.ok) throw Error(usi);
-                return result.next;
-            }, createInitialPositionState());
-        const key = positionToBookKey(after(["7g7f", "3c3d"]));
-        const file = new File(
-            [`#YANEURAOU-DB2016 1.00\nsfen ${key} 3\n2g2f none 30 0 0\n6i7h none 20 0 0\n`],
-            "book.db",
-        );
-        fireEvent.change(screen.getByLabelText("定跡ファイルを選ぶ", { selector: "input" }), {
-            target: { files: [file] },
-        });
-        const inNote = await screen.findByRole("button", { name: "☗2六歩(27)へ進む" });
-        expect(
-            (screen.getByRole("button", { name: "☗7八金(69)へ進む" }) as HTMLButtonElement)
-                .disabled,
-        ).toBe(true);
-        fireEvent.click(inNote);
-        await waitFor(() => expect(screen.getByText("3 / 4")).toBeTruthy());
-        expect(onOps).not.toHaveBeenCalled();
     });
 });

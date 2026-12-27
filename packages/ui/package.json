@@ -32,6 +32,18 @@
             "require": "./dist/record/metadata.js",
             "default": "./dist/record/metadata.js"
         },
+        "./record/review": {
+            "types": "./dist/components/shogi-match/play/PlayRecordReview.d.ts",
+            "import": "./dist/components/shogi-match/play/PlayRecordReview.js",
+            "require": "./dist/components/shogi-match/play/PlayRecordReview.js",
+            "default": "./dist/components/shogi-match/play/PlayRecordReview.js"
+        },
+        "./record/play": {
+            "types": "./dist/record/playRecord.d.ts",
+            "import": "./dist/record/playRecord.js",
+            "require": "./dist/record/playRecord.js",
+            "default": "./dist/record/playRecord.js"
+        },
         "./presentation/mobile-review-action": {
             "types": "./dist/components/mobile-review-action.d.ts",
             "import": "./dist/components/mobile-review-action.js",
@@ -43,6 +55,12 @@
             "import": "./dist/presentation/shell-icons.js",
             "require": "./dist/presentation/shell-icons.js",
             "default": "./dist/presentation/shell-icons.js"
+        },
+        "./presentation/static-board-view": {
+            "types": "./dist/components/static-board-view.d.ts",
+            "import": "./dist/components/static-board-view.js",
+            "require": "./dist/components/static-board-view.js",
+            "default": "./dist/components/static-board-view.js"
         },
         "./primitives/alert-dialog": {
             "types": "./dist/components/alert-dialog.d.ts",

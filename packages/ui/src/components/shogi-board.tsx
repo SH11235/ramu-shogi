@@ -4,7 +4,8 @@ import { t } from "@shogi/i18n";
 import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
 import { type BoardPattern, useBoardPatternContext } from "./board-appearance";
-import { type ShogiBoardArrow, ShogiBoardArrows } from "./shogi-board-arrows";
+import { PromotionButtons } from "./promotion-choice";
+import { ShogiBoardArrows, type ShogiBoardMark } from "./shogi-board-arrows";
 import type { MoveDisplayNotation } from "./shogi-match/moveDisplayNotation";
 import type { SquareNotation } from "./shogi-match/types";
 import { getPieceImagePath, isPromotable, PIECE_LABELS } from "./shogi-match/utils/constants";
@@ -112,8 +113,8 @@ interface ShogiBoardProps {
     showMoveTargets?: boolean;
     /** ヒントとして示す手（動かす駒のマスと行き先。打つ手は行き先だけ）。枠で示す。 */
     hintMove?: { from?: string | null; to: string; side?: ShogiBoardOwner } | null;
-    /** マス目の上に重ねる矢印（候補手など）。 */
-    arrows?: readonly ShogiBoardArrow[];
+    /** マス目の上に重ねる矢印と印（候補手・指した手の判定など）。 */
+    arrows?: readonly ShogiBoardMark[];
     /** 盤の上に重ねて出すもの（終局の判子など）。盤の枠いっぱいの位置の基準で置く */
     overlay?: ReactNode;
     /** マス目の模様。省略時は BoardPatternProvider の値（アプリの設定） */
@@ -156,21 +157,18 @@ export function ShogiBoard({
 
     // 成り選択が出ている間は、次に押すのは成・不成なので影は出さない
     const shadow = moveShadow && !promotionSquare ? moveShadow : null;
+    // 画面の向こう側の駒は逆さに見せる
+    const isUpsideDown = (owner: ShogiBoardOwner): boolean => (owner === "sente") === flipBoard;
     const shadowStyle = shadow
         ? ({
               "--shogi-move-shadow-image": `url("${getPieceImagePath(
                   shadow.piece.owner,
                   shadow.piece.type,
                   shadow.piece.promoted,
+                  isUpsideDown(shadow.piece.owner),
               )}")`,
           } as CSSProperties)
         : undefined;
-    // 盤上の駒と同じ規則で、相手側の駒は逆さにする
-    const isShadowUpsideDown = shadow
-        ? flipBoard
-            ? shadow.piece.owner === "sente"
-            : shadow.piece.owner === "gote"
-        : false;
 
     const boardRef = useRef<HTMLDivElement>(null);
     const [focusedSquare, setFocusedSquare] = useState<string>();
@@ -397,28 +395,17 @@ export function ShogiBoard({
                                                 "bg-wafuu-kin ring-4 ring-inset ring-shogi-selected-ring",
                                             // 選んでいる駒の影（行き先のマスだけ。ホバーできる端末のみ）
                                             isShadowTarget && MOVE_SHADOW_CLASS,
-                                            isShadowTarget &&
-                                                isShadowUpsideDown &&
-                                                "after:rotate-180",
                                         )}
                                     >
                                         {cell.piece ? (
-                                            <span
-                                                className={cn(
-                                                    "relative flex h-full w-full items-center justify-center",
-                                                    flipBoard
-                                                        ? cell.piece.owner === "sente" &&
-                                                              "-rotate-180"
-                                                        : cell.piece.owner === "gote" &&
-                                                              "-rotate-180",
-                                                )}
-                                            >
+                                            <span className="relative flex h-full w-full items-center justify-center">
                                                 <img
                                                     src={
                                                         getPieceImagePath(
                                                             cell.piece.owner,
                                                             cell.piece.type,
                                                             cell.piece.promoted,
+                                                            isUpsideDown(cell.piece.owner),
                                                         ) ?? ""
                                                     }
                                                     alt={t("match.board.pieceAlt", {
@@ -478,65 +465,43 @@ export function ShogiBoard({
                                             )}
                                         </span>
                                     )}
+                                    {isPromotionSquare && (
+                                        <span
+                                            aria-hidden
+                                            className="pointer-events-none absolute inset-0 z-10 border-[3px] border-dashed border-shogi-selected-ring"
+                                        />
+                                    )}
                                     {isPromotionSquare && onPromotionChoice && (
                                         <div
                                             // 行き先のマスの外（盤の内側へ寄せた上か下）に、マス 3 つ分の幅で左右に
-                                            // 並べる。行き先の駒を隠さず、指で押し分けられる大きさにする。
+                                            // 並べる。行き先の駒は隠さない。マスの小さい盤でも指で押し分けられる大きさを保つ。
                                             className={cn(
-                                                "absolute z-20 flex h-[150%] w-[300%] gap-1.5 p-1",
+                                                "@container/promotion absolute z-20 flex h-[150%] min-h-12 w-[300%] min-w-24 p-0.5",
                                                 columnIndex === 0
                                                     ? "left-0"
                                                     : columnIndex === 8
                                                       ? "right-0"
-                                                      : "-left-full",
+                                                      : "left-1/2 -translate-x-1/2",
                                                 rowIndex <= 4 ? "top-full" : "bottom-full",
                                             )}
                                             role="dialog"
                                             aria-label={t("match.board.promotionDialogLabel")}
                                             aria-live="assertive"
                                         >
-                                            <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    onPromotionChoice(true);
+                                            <PromotionButtons
+                                                piece={
+                                                    grid
+                                                        .flat()
+                                                        .find(({ id }) => id === selectedSquare)
+                                                        ?.piece ?? null
+                                                }
+                                                flipBoard={flipBoard}
+                                                onChoose={(promote) => {
+                                                    focusSquare(cell.id);
+                                                    onPromotionChoice(promote);
                                                 }}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === "Enter" || e.key === " ") {
-                                                        e.preventDefault();
-                                                        e.stopPropagation();
-                                                        focusSquare(cell.id);
-                                                        onPromotionChoice(true);
-                                                    } else {
-                                                        cancelOnEscape(e);
-                                                    }
-                                                }}
-                                                aria-label={t("match.board.promoteButton")}
-                                                className="flex-1 rounded-md border-2 border-wafuu-sumi bg-wafuu-kin text-[15px] font-bold text-wafuu-sumi shadow-md transition-transform hover:scale-105 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                                            >
-                                                {t("match.board.promoteShortButton")}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    onPromotionChoice(false);
-                                                }}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === "Enter" || e.key === " ") {
-                                                        e.preventDefault();
-                                                        e.stopPropagation();
-                                                        focusSquare(cell.id);
-                                                        onPromotionChoice(false);
-                                                    } else {
-                                                        cancelOnEscape(e);
-                                                    }
-                                                }}
-                                                aria-label={t("match.board.declinePromotionButton")}
-                                                className="flex-1 rounded-md border-2 border-wafuu-sumi bg-background text-[15px] font-bold text-wafuu-sumi shadow-md transition-transform hover:scale-105 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                                            >
-                                                {t("match.board.declinePromotionShortButton")}
-                                            </button>
+                                                onKeyDown={cancelOnEscape}
+                                            />
                                         </div>
                                     )}
                                 </div>

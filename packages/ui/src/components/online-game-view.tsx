@@ -562,14 +562,8 @@ export function OnlineGameView({
     // 成り選択状態（MobileBoardSection へ渡す用）
     const promotionSelection: PromotionSelection | null = (() => {
         if (!promoteDialog || !displayPosition || !canSend) return null;
-        const piece =
-            displayPosition.board[promoteDialog.from as keyof typeof displayPosition.board];
-        if (!piece) return null;
-        return {
-            from: promoteDialog.from as Square,
-            to: promoteDialog.to as Square,
-            piece,
-        };
+        if (!displayPosition.board[promoteDialog.from as Square]) return null;
+        return { from: promoteDialog.from as Square, to: promoteDialog.to as Square };
     })();
 
     // 上下の持ち駒情報（MobileBoardSection へ渡す用）
@@ -604,6 +598,12 @@ export function OnlineGameView({
         : selectedHand
           ? ({ kind: "hand", piece: selectedHand } as const)
           : null;
+    // 成り・不成を選ぶ間も、動かす駒を選んだままに見せる（選択の札は、この駒の絵を使う）。
+    const boardSelection =
+        selection ??
+        (promotionSelection
+            ? ({ kind: "square", square: promotionSelection.from } as const)
+            : null);
     const moveShadow =
         displayPosition && !isRewound && canPlay && !isSpectator
             ? computeMoveShadow({
@@ -714,7 +714,7 @@ export function OnlineGameView({
                             position={displayPosition}
                             flipBoard={flipBoard}
                             lastMove={lastMove}
-                            selection={selection}
+                            selection={boardSelection}
                             moveShadow={moveShadow}
                             promotionSelection={promotionSelection}
                             displaySettings={boardDisplaySettings}
@@ -748,7 +748,7 @@ export function OnlineGameView({
                             grid={grid}
                             flipBoard={flipBoard}
                             lastMove={lastMove}
-                            selection={selection}
+                            selection={boardSelection}
                             moveShadow={moveShadow}
                             promotionSelection={promotionSelection}
                             displaySettings={boardDisplaySettings}

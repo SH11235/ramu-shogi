@@ -15,7 +15,7 @@
     "feature.nnue.label": "AI（评估函数）",
     "feature.nnue.description": "添加 NNUE 文件，用于对局和分析",
     "record.games.label": "我的棋谱",
-    "record.games.description": "保存在账号中的棋谱",
+    "record.games.description": "本设备上的对局和保存在账号中的棋谱",
     "record.viewer.label": "观战",
     "record.viewer.description": "引擎对局直播与棋谱",
     "home.description": "可在浏览器中与 AI 或真人对局将棋，并在研究笔记中记录推演走法与变化。还可添加 NNUE 文件，选择用于对局和分析的 AI。",
@@ -35,5 +35,8 @@
     "nnue.paragraph1": "在这里准备用于对局对手和研究分析的 AI。",
     "privacy.label": "隐私政策",
     "privacy.description": "Ramu Shogi 收集的信息及其使用目的。",
-    "privacy.paragraph1": "说明使用 Google 账号登录时收集的信息及其使用目的。"
+    "privacy.paragraph1": "说明使用 Google 账号登录时收集的信息及其使用目的。",
+    "tsume.label": "诘将棋",
+    "tsume.description": "每天各一题 3 手、5 手、7 手诘将棋，在浏览器棋盘上直接解题，无需登录。",
+    "tsume.paragraph1": "每天出 3 手诘、5 手诘、7 手诘各一题。在棋盘上走子解题，也可以回到往期题目。"
 }

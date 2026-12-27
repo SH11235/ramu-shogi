@@ -23,40 +23,47 @@ describe("PlayResultCard singleRow", () => {
     function renderRow(openStudy: PlayScreenConfig["openStudy"]) {
         const newGame = vi.fn();
         const rematch = vi.fn();
+        const openResultDialog = vi.fn();
         const play = {
             gameResult: PERPETUAL,
             newGame,
             rematch,
             openStudy,
+            openResultDialog,
         } as unknown as PlayScreenConfig;
         render(
             <ShogiMatchProvider config={{ play }}>
                 <PlayResultCard singleRow hideSummary />
             </ShogiMatchProvider>,
         );
-        return { newGame, rematch };
+        return { newGame, rematch, openResultDialog };
     }
 
-    it("shows the next game and study actions", () => {
+    it("reopens the result and offers the same play-again and study actions as the sheet", () => {
         const openStudy = vi.fn();
-        const { newGame, rematch } = renderRow(openStudy);
-        const next = screen.getByRole("button", { name: "次の対局" });
+        const { newGame, rematch, openResultDialog } = renderRow(openStudy);
+        const result = screen.getByRole("button", { name: "結果" });
+        const again = screen.getByRole("button", { name: "もう一局" });
         const study = screen.getByRole("button", { name: "研究ノートで開く" });
-        expect(screen.getAllByRole("button")).toEqual([next, study]);
-        expect(next.getAttribute("data-usage-action")).toBe("play.next_game");
+        expect(screen.getAllByRole("button")).toEqual([result, again, study]);
+        expect(result.getAttribute("data-usage-action")).toBe("play.reopen_result");
 
-        fireEvent.click(next);
-        expect(newGame).toHaveBeenCalledTimes(1);
-        expect(rematch).not.toHaveBeenCalled();
+        fireEvent.click(result);
+        expect(openResultDialog).toHaveBeenCalledTimes(1);
+
+        fireEvent.click(again);
+        expect(rematch).toHaveBeenCalledTimes(1);
+        expect(newGame).not.toHaveBeenCalled();
 
         fireEvent.click(study);
         expect(openStudy).toHaveBeenCalledTimes(1);
     });
 
-    it("shows only the next game action when study is unavailable", () => {
+    it("keeps the result and play-again actions when study is unavailable", () => {
         renderRow(null);
         expect(screen.getAllByRole("button")).toEqual([
-            screen.getByRole("button", { name: "次の対局" }),
+            screen.getByRole("button", { name: "結果" }),
+            screen.getByRole("button", { name: "もう一局" }),
         ]);
     });
 });

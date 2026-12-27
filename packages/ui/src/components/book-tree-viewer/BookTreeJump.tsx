@@ -2,7 +2,9 @@ import { type BookTree, type BookTreeNode, bookKeyFromPositionText } from "@shog
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { type ReactElement, type ReactNode, type RefCallback, useState } from "react";
+import type { MoveDisplayNotation } from "../../notation/moveDisplay";
 import { ChoiceGroup } from "../choice-group";
+import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { moveLabel } from "./bookLabels";
 
 /** 一覧に一度に出す数（分かれ目やしおりが多くても、描く量を抑える）。続きはボタンで足す。 */
@@ -60,9 +62,9 @@ function forkNodes(tree: BookTree): BookTreeNode[] {
     return tree.nodes.filter((node) => node.children.length > 1).sort(byPly);
 }
 
-function nodeTitle(tree: BookTree, node: BookTreeNode) {
+function nodeTitle(tree: BookTree, node: BookTreeNode, notation: MoveDisplayNotation) {
     if (node.parent === null) return t("book.position.startLabel");
-    return `${(node.position.ply ?? 1) - 1} ${moveLabel(tree, node)}`;
+    return `${(node.position.ply ?? 1) - 1} ${moveLabel(tree, node, notation)}`;
 }
 
 /**
@@ -88,6 +90,7 @@ export function BookTreeJump({
     /** 局面を選んで閉じたときは true。 */
     onClose: (selected: boolean) => void;
 }): ReactElement {
+    const notation = useMoveDisplayNotation();
     const [limit, setLimit] = useState(LIST_PAGE);
     const [query, setQuery] = useState("");
     const [message, setMessage] = useState<string | null>(null);
@@ -217,7 +220,7 @@ export function BookTreeJump({
                                     className="flex w-full items-center gap-2 rounded px-1 py-1 text-left hover:bg-wafuu-washi-warm focus-visible:focus-ring-inset"
                                 >
                                     <span className="min-w-0 flex-1 truncate">
-                                        {nodeTitle(tree, node)}
+                                        {nodeTitle(tree, node, notation)}
                                     </span>
                                     <span className="shrink-0 text-wafuu-sumi-light">
                                         {detail(node)}

@@ -137,6 +137,30 @@ it.each([
     expect(document.activeElement).toBe(square(view.container, "5d"));
 });
 
+it("成り選択を開くと「成る」にフォーカスし、押しっぱなしの Enter では決めない", () => {
+    const choose = vi.fn();
+    const view = render(<ShogiBoard grid={grid} promotionSquare="5d" onPromotionChoice={choose} />);
+    const promote = view.getByRole("button", { name: "成る" });
+    expect(document.activeElement).toBe(promote);
+    fireEvent.keyDown(promote, { key: "Enter", repeat: true });
+    expect(choose).not.toHaveBeenCalled();
+
+    const outer = vi.fn();
+    document.addEventListener("keydown", outer);
+    fireEvent.keyDown(promote, { key: "ArrowRight" });
+    const decline = view.getByRole("button", { name: "成らない" });
+    expect(document.activeElement).toBe(decline);
+    fireEvent.keyDown(decline, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(promote);
+    fireEvent.keyDown(promote, { key: "End" });
+    document.removeEventListener("keydown", outer);
+    expect(outer).not.toHaveBeenCalled();
+
+    fireEvent.click(decline);
+    expect(choose).toHaveBeenCalledExactlyOnceWith(false);
+    expect(document.activeElement).toBe(square(view.container, "5d"));
+});
+
 it("対局盤の移動先で Escape を押すと成り選択中だけ元のマスで取り消す", () => {
     const select = vi.fn();
     const board = (promotionSquare: string | null) => (
@@ -174,7 +198,7 @@ describe("ShogiBoard の駒の影", () => {
         expect(shadowSquares(container)).toEqual(["4e", "5e"]);
         const root = container.firstElementChild as HTMLElement;
         expect(root.style.getPropertyValue("--shogi-move-shadow-image")).toBe(
-            'url("/pieces/black_pawn.png")',
+            'url("/pieces/black_pawn.webp")',
         );
         // 影は :hover のときだけ見せる。ホバーできる端末に限る
         const cls = square(container, "5e").className;
@@ -186,7 +210,10 @@ describe("ShogiBoard の駒の影", () => {
     it("駒の向きは盤上の駒と同じ規則（相手側の駒は逆さ）", () => {
         const upsideDown = (ui: ReactElement): boolean => {
             const { container, unmount } = render(ui);
-            const result = square(container, "5e").className.includes("after:rotate-180");
+            const root = container.firstElementChild as HTMLElement;
+            const result = root.style
+                .getPropertyValue("--shogi-move-shadow-image")
+                .includes("/white_pawn.webp");
             unmount();
             return result;
         };

@@ -1,7 +1,8 @@
 import { STUDY_HIRATE_SFEN, STUDY_LIMITS, type StudyDocument } from "@shogi/app-core";
 import { t, tRich } from "@shogi/i18n";
-import { Button } from "@shogi/ui/components/button";
-import { StaticBoardView } from "@shogi/ui/components/static-board-view";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
+import { StaticBoardView } from "@shogi/ui/presentation/static-board-view";
+import { Button } from "@shogi/ui/primitives/button";
 import { formatStudyScore } from "@shogi/ui/study/view";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import {
@@ -55,7 +56,6 @@ type ImportState =
           status: "ready";
           doc: StudyDocument;
           digest: string;
-          summary: ReturnType<typeof summarizeStudyHashImport>;
       };
 
 export default function StudyHashImportPage(): ReactElement {
@@ -130,7 +130,6 @@ function HashImport({
                     status: "ready",
                     doc,
                     digest,
-                    summary: summarizeStudyHashImport(doc),
                 });
             })
             .catch((error: unknown) => {
@@ -214,7 +213,6 @@ function ImportForm({
     href,
     doc,
     digest,
-    summary,
     owner,
     saved,
     setSaved,
@@ -222,7 +220,6 @@ function ImportForm({
     href: string;
     doc: StudyDocument;
     digest: string;
-    summary: ReturnType<typeof summarizeStudyHashImport>;
     owner: string | null;
     saved: SavedHashImport | null;
     setSaved: (saved: SavedHashImport | null) => void;
@@ -373,7 +370,7 @@ function ImportForm({
     };
 
     const { position, shown, branchCount, branchMoves, positionCount, moveCount, scoreCount } =
-        summary;
+        summarizeStudyHashImport(doc, useMoveDisplayNotation());
     const side =
         position.turn === "sente"
             ? t("studiesPage.import.senteTurnLabel")

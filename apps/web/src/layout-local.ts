@@ -11,7 +11,7 @@ export async function installLocalLayoutRoutes(
 ) {
     const base = new URL(baseURL);
     if (base.protocol !== "http:" || base.hostname !== "localhost") {
-        throw new Error("配置のローカル検査では localhost の開発サーバーだけを使います");
+        throw new Error("配置のローカル検査では localhost のサーバーだけを使います");
     }
 
     const manifest = JSON.parse(
@@ -25,17 +25,8 @@ export async function installLocalLayoutRoutes(
     const image = fileURLToPath(new URL(`..${COCO_IMAGE}`, import.meta.url));
 
     await context.routeWebSocket("**/*", async (ws) => {
-        const url = new URL(ws.url());
-        // Vite の更新通知だけは接続先を模擬する。実サーバーへ転送しない。
-        if (
-            !offline &&
-            url.origin === `ws://${base.host}` &&
-            url.pathname === "/" &&
-            url.searchParams.has("token")
-        )
-            return;
         await ws.close();
-        throw new Error(`配置検査で WebSocket を遮断: ${url.origin}`);
+        throw new Error(`配置検査で WebSocket を遮断: ${new URL(ws.url()).origin}`);
     });
     let stopping = false;
     const pending = new Set<Promise<void>>();

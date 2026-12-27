@@ -13,6 +13,7 @@ export type EngineCommandErrorCode =
     | "batchConcurrencyLimit"
     | "batchEvaluatorMismatch"
     | "searchInProgress"
+    | "embeddedRoutingConflict"
     | "csaGameRunning"
     | "engineNotFound"
     | "engineListUnreadable"

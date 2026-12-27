@@ -1,11 +1,14 @@
 import {
     addMove,
     applyMoveWithState,
+    createInitialPositionState,
     createKifuTree,
     createStudyDocumentFromMoves,
     type KifuTree,
+    type PositionService,
     parseStudySfen,
     STUDY_HIRATE_SFEN,
+    setPositionServiceFactory,
 } from "@shogi/app-core";
 import {
     createMemoryStudyStore,
@@ -13,9 +16,11 @@ import {
     type StudyApi,
     type StudySync,
 } from "@shogi/study-client";
+import type { PlayRecord } from "@shogi/ui/record/play";
 import { openStudyFromViewerPosition, StudyCreationCancelledError } from "@shogi/ui/study/entry";
 import { parseKifuTextForStudy } from "@shogi/ui/study/import";
 import { describe, expect, it, vi } from "vitest";
+import { readLocalGame, saveLocalGame } from "./localGames";
 import {
     canOpenGameRecordAsStudy,
     createStudyFromDocument,
@@ -25,6 +30,7 @@ import {
     openOrCreateStudy,
     openStudyAtLastMove,
     openStudyFromGameRecord,
+    openStudyFromLocalGame,
     openStudyFromRshogiGame,
     saveHashImport,
 } from "./studyEntry";
@@ -800,5 +806,75 @@ describe("createStudyFromKifuSource の巻き戻しの失敗", () => {
                 replayMovesStrict: async (_sfen, moves) => ({ applied: moves }),
             }),
         ).rejects.toThrow("1 件を消せませんでした");
+    });
+});
+
+describe("端末に残した対局からの入口", () => {
+    const time = { mainMs: 0, byoyomiMs: 0, incrementMs: 0, enabled: false };
+    const record = (moves: string[], finished: boolean) =>
+        ({
+            id: "game-a",
+            startedAt: 1,
+            startSfen: "startpos",
+            startPly: 0,
+            moves: moves.map((usi) => ({ usi })),
+            sides: { sente: { role: "human" }, gote: { role: "human" } },
+            players: { sente: "先手", gote: "後手" },
+            nnue: {
+                sente: { presetKey: null, nnueId: null },
+                gote: { presetKey: null, nnueId: null },
+            },
+            timeSettings: { sente: time, gote: time },
+            searchLimits: { sente: { kind: "clock" }, gote: { kind: "clock" } },
+            engineThreads: { sente: 0, gote: 0 },
+            clocks: { sente: time, gote: time },
+            hintCount: 0,
+            result: finished
+                ? {
+                      winner: "sente",
+                      reason: { kind: "resignation", loser: "gote" },
+                      totalMoves: moves.length,
+                  }
+                : null,
+        }) as unknown as PlayRecord;
+
+    it("指しかけで作ったノートは残したまま、指し進めて終えた対局からは新しく作る", async () => {
+        window.localStorage.clear();
+        setPositionServiceFactory(
+            () =>
+                ({
+                    parseSfen: async () => createInitialPositionState(),
+                    validateMovesStrict: async (_sfen: string, moves: string[]) => ({
+                        appliedCount: moves.length,
+                    }),
+                }) as unknown as PositionService,
+        );
+        const sync = createSync(createApi());
+        const getSync = vi.spyOn(studySync, "getStudySync").mockReturnValue(sync);
+        const open = async () => {
+            const game = readLocalGame("game-a");
+            if (!game) throw new Error("対局がありません");
+            return (await openStudyFromLocalGame(game)).studyId;
+        };
+        const mainline = async (id: string) =>
+            Object.values((await sync.load(id))?.doc.tree.nodes ?? {}).flatMap(({ usiMove }) =>
+                usiMove ? [usiMove] : [],
+            );
+        try {
+            saveLocalGame(record(["7g7f"], false));
+            const first = await open();
+            expect(await open()).toBe(first);
+
+            saveLocalGame(record(["7g7f", "3c3d"], true));
+            const second = await open();
+            expect(second).not.toBe(first);
+            expect(await mainline(second)).toEqual(["7g7f", "3c3d"]);
+            expect(await mainline(first)).toEqual(["7g7f"]);
+            expect(await open()).toBe(second);
+        } finally {
+            getSync.mockRestore();
+            sync.dispose();
+            window.localStorage.clear();
+        }
     });
 });

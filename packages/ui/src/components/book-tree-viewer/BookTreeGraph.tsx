@@ -16,6 +16,7 @@ import {
 import { Button } from "../button";
 import { choiceButtonVariants } from "../choice-group";
 import { useMediaQuery } from "../shogi-match/hooks/useMediaQuery";
+import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { StaticBoardView } from "../static-board-view";
 import { BookTreeJump, type StudyJumpContent } from "./BookTreeJump";
 import { moveLabel, valueClass } from "./bookLabels";
@@ -270,6 +271,7 @@ function GraphNodes({
     /** 範囲の外でも描く手（フォーカスを持ち続けられるように、選んでいる手）。 */
     keep: number;
 }) {
+    const notation = useMoveDisplayNotation();
     const near = (x1: number, y1: number, x2: number, y2: number) =>
         x2 >= area.left &&
         x1 <= area.left + area.width &&
@@ -327,7 +329,7 @@ function GraphNodes({
             </AreaSvg>
             {shown.map(({ id, col, row }) => {
                 const node = tree.nodes[id];
-                const label = moveLabel(tree, node);
+                const label = moveLabel(tree, node, notation);
                 const value = valueFor(node);
                 const mark = node.parent === null ? "" : label.slice(0, 1);
                 const branch =
@@ -454,29 +456,33 @@ interface GraphView {
     height: number;
 }
 
-/** 手と評価値の見出し。 */
+/** 手と評価値の見出し。`title` を渡すと、木の手の代わりにそれを出す。 */
 function SummaryLine({
     tree,
     valueFor,
     id,
+    title,
 }: {
     tree: BookTree;
     valueFor: BookTreeValueOf;
     id: number;
+    title?: string;
 }) {
+    const notation = useMoveDisplayNotation();
     const node = tree.nodes[id];
     const value = valueFor(node);
     return (
         <div className="flex items-baseline gap-2 text-xs text-wafuu-sumi">
             <span className="font-medium">
-                {node.parent === null
-                    ? t("book.position.startLabel")
-                    : t("book.graph.selectedMoveLabel", {
-                          ply: (node.position.ply ?? 1) - 1,
-                          move: moveLabel(tree, node),
-                      })}
+                {title ??
+                    (node.parent === null
+                        ? t("book.position.startLabel")
+                        : t("book.graph.selectedMoveLabel", {
+                              ply: (node.position.ply ?? 1) - 1,
+                              move: moveLabel(tree, node, notation),
+                          }))}
             </span>
-            {value !== undefined && (
+            {title === undefined && value !== undefined && (
                 <span className={cn("tabular-nums", valueClass(value.value))}>
                     {t("book.graph.evaluationLabel", { evaluation: value.text })}
                 </span>
@@ -494,6 +500,7 @@ function PositionSummary({
     cellSize,
     handPlacement,
     renderBoard,
+    title,
 }: {
     tree: BookTree;
     valueFor: BookTreeValueOf;
@@ -502,12 +509,13 @@ function PositionSummary({
     cellSize: number;
     handPlacement: "rows" | "sides";
     renderBoard?: BookTreeBoardRenderer;
+    title?: string;
 }) {
     const node = tree.nodes[id];
     if (renderBoard) {
         return (
             <>
-                <SummaryLine tree={tree} valueFor={valueFor} id={id} />
+                <SummaryLine tree={tree} valueFor={valueFor} id={id} title={title} />
                 {renderBoard({ cellSize, handPlacement })}
             </>
         );
@@ -551,6 +559,7 @@ function DockedPosition({
     boardFooter,
     renderBoard,
     canAddMoves,
+    boardTitle,
 }: {
     tree: BookTree;
     valueFor: BookTreeValueOf;
@@ -559,6 +568,7 @@ function DockedPosition({
     /** 選んでいる手の局面に置く盤（マウスを置いた手の局面は、見るだけの盤のまま）。 */
     renderBoard?: BookTreeBoardRenderer;
     canAddMoves?: boolean;
+    boardTitle?: string;
     /** 盤をたたんで見出しだけにしている（狭い画面で木を広く見るとき）。 */
     collapsed?: boolean;
     boardFooter?: ReactNode;
@@ -573,6 +583,7 @@ function DockedPosition({
     onPointerEnter?: () => void;
     onPointerLeave?: () => void;
 }) {
+    const title = hovering ? undefined : boardTitle;
     return (
         <aside
             ref={ref}
@@ -603,9 +614,11 @@ function DockedPosition({
                 <p className="text-xs text-wafuu-sumi-light">
                     {hovering
                         ? t("book.graph.hoveredMoveLabel")
-                        : canAddMoves
-                          ? t("book.graph.editableMoveLabel")
-                          : t("book.graph.selectedMoveHint")}
+                        : boardTitle !== undefined
+                          ? t("book.graph.boardMoveLabel")
+                          : canAddMoves
+                            ? t("book.graph.editableMoveLabel")
+                            : t("book.graph.selectedMoveHint")}
                 </p>
                 {onCollapse && (
                     <Button
@@ -623,7 +636,7 @@ function DockedPosition({
                 )}
             </div>
             {collapsed ? (
-                <SummaryLine tree={tree} valueFor={valueFor} id={id} />
+                <SummaryLine tree={tree} valueFor={valueFor} id={id} title={title} />
             ) : (
                 <PositionSummary
                     tree={tree}
@@ -633,6 +646,7 @@ function DockedPosition({
                     cellSize={cellSize}
                     handPlacement={overlay ? "rows" : "sides"}
                     renderBoard={hovering ? undefined : renderBoard}
+                    title={title}
                 />
             )}
             {boardFooter}
@@ -726,6 +740,7 @@ export function BookTreeGraph({
     preview: previewMode = "dock",
     onActivate,
     renderBoard,
+    boardTitle,
     className,
 }: {
     tree: BookTree;
@@ -752,8 +767,11 @@ export function BookTreeGraph({
     onActivate?: (id: number) => void;
     /** `explore` の局面の欄で、選んでいる手の局面に置く盤。省くと見るだけの盤。 */
     renderBoard?: BookTreeBoardRenderer;
+    /** `renderBoard` の盤が選んでいる手の先の局面を出しているときの見出し。木の手にマウスを置いた間は替える。 */
+    boardTitle?: string;
     className?: string;
 }): ReactElement {
+    const notation = useMoveDisplayNotation();
     const frame = useRef<HTMLElement>(null);
     const [root, setRoot] = useState<HTMLDivElement | null>(null);
     const [rootHeight, setRootHeight] = useState(0);
@@ -1263,6 +1281,7 @@ export function BookTreeGraph({
             onCollapse={narrow && !collapseForJump ? setBoardCollapsed : undefined}
             renderBoard={renderBoard}
             canAddMoves={studyJump.canAddMoves}
+            boardTitle={boardTitle}
         />
     );
     return (
@@ -1323,7 +1342,7 @@ export function BookTreeGraph({
                             >
                                 {node.parent === null
                                     ? t("book.graph.startMarkerLabel")
-                                    : `${(node.position.ply ?? 1) - 1} ${moveLabel(tree, node)}`}
+                                    : `${(node.position.ply ?? 1) - 1} ${moveLabel(tree, node, notation)}`}
                             </button>
                         </span>
                     ))}

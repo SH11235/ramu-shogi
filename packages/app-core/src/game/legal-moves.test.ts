@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { parseStudySfen } from "../study/sfen";
+import { listLegalMoves } from "./legal-moves";
+
+const legal = (sfen: string) => listLegalMoves(parseStudySfen(sfen));
+
+describe("listLegalMoves", () => {
+    it.each([
+        ["lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1", 30],
+        // 指し手生成の確認で広く使われる、合法手の多い局面
+        ["R8/2K1S1SSk/4B4/9/9/9/9/9/1L1L1L3 b RBGSNLP3g3n17p 1", 593],
+        ["l6nl/5+P1gk/2np1S3/p1p4Pp/3P2Sp1/1PPb2P1P/P5GS1/R8/LN4bKL w GR5pnsg 1", 207],
+    ])("%s は %i 手", (sfen, count) => {
+        expect(legal(sfen)).toHaveLength(count);
+    });
+
+    it("攻め方の玉が無い局面でも手を返す", () => {
+        expect(legal("7k1/9/7G1/9/9/9/9/9/9 b G2r2b2g4s4n4l18p 1")).toContain("G*2b");
+    });
+
+    it("打ち歩詰めと二歩を除き、突き歩詰めは認める", () => {
+        const dropMate = "8k/7R1/8G/9/9/9/9/9/9 b P2b3g4s4n4l17pr 1";
+        expect(legal(dropMate)).not.toContain("P*1b");
+        expect(legal("4k4/9/9/9/4P4/9/9/9/9 b P2r2b4g4s4n4l16p 1")).not.toContain("P*5c");
+    });
+
+    it("行き所のない段へは成る手だけを返す", () => {
+        const moves = legal("k8/6P2/9/9/9/9/9/9/8K b - 1");
+        expect(moves).toContain("3b3a+");
+        expect(moves).not.toContain("3b3a");
+    });
+
+    it("王手を放置する手を除く", () => {
+        expect(legal("k3r4/9/9/9/9/9/9/4G4/4K4 b - 1")).not.toContain("5h4h");
+    });
+});

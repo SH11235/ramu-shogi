@@ -1,6 +1,10 @@
 import { NnueError } from "./errors";
 import { validateLayerStacks } from "./layer-stacks";
-import type { NnueMeta } from "./types";
+import type { NnueFormat, NnueMeta } from "./types";
+
+export function requiresLayerStacks(format?: Partial<NnueFormat>): boolean {
+    return Boolean(format?.architecture?.includes("LayerStacks") && !format.embeddedRouting);
+}
 
 /** 同じ配布 AI が端末に複数あるときに使う版（最後に保存したもの）。 */
 export function latestPresetMeta(metas: readonly NnueMeta[], presetKey: string): NnueMeta | null {
@@ -38,7 +42,7 @@ export function findNnueMetaProblem(
     if (meta.fvScale === undefined) {
         return new NnueMetaProblem("fvScaleRequired", displayName);
     }
-    if (meta.format?.architecture.includes("LayerStacks") && !meta.layerStacks) {
+    if (requiresLayerStacks(meta.format) && !meta.layerStacks) {
         return new NnueMetaProblem("layerStacksRequired", displayName);
     }
     if (meta.layerStacks) {

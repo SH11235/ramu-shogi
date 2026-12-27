@@ -169,6 +169,7 @@ test("published presentation leaves expose the shared controls without exposing 
     const entries = {
         "mobile-review-action": ["components/mobile-review-action", ".tsx"],
         "shell-icons": ["presentation/shell-icons", ".ts"],
+        "static-board-view": ["components/static-board-view", ".tsx"],
     };
     assert.deepEqual(
         Object.keys(pkg.exports)
@@ -203,6 +204,7 @@ test("published presentation leaves expose the shared controls without exposing 
     for (const id of [
         "@shogi/ui/components/line-icons",
         "@shogi/ui/components/mobile-review-action",
+        "@shogi/ui/components/static-board-view",
         "@shogi/ui/presentation/heading-styles",
     ]) {
         assert.equal(scan(file, `import "${id}";`).external.length, 1);

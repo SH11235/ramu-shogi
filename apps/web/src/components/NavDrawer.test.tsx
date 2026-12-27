@@ -25,6 +25,9 @@ vi.mock("@tanstack/react-router", () => ({
     useLocation: () => ({ pathname: mockPathname }),
 }));
 
+const chooseLocale = vi.fn();
+vi.mock("../platform/locale", () => ({ chooseLocale }));
+
 vi.mock("../hooks/useAuthSession", () => ({
     useAuthSession: () => ({
         session: { authenticated: false, user: null },
@@ -41,11 +44,28 @@ describe("NavDrawer", () => {
         mockPathname = "/";
     });
 
+    it("言語は今の言語の 1 行だけを出し、押すと 4 言語を開いて選べる", () => {
+        render(<NavDrawer />);
+        fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+
+        const toggle = screen.getByRole("button", { name: /言語 \/ Language/ });
+        expect(toggle.getAttribute("aria-expanded")).toBe("false");
+        expect(screen.queryByRole("button", { name: "English" })).toBeNull();
+
+        fireEvent.click(toggle);
+        expect(toggle.getAttribute("aria-expanded")).toBe("true");
+        expect(screen.getByRole("button", { name: "日本語" }).getAttribute("aria-pressed")).toBe(
+            "true",
+        );
+        fireEvent.click(screen.getByRole("button", { name: "繁體中文" }));
+        expect(chooseLocale).toHaveBeenCalledWith("zh-TW");
+    });
+
     it("メニューに公開棋譜へのリンクを出さない", () => {
         render(<NavDrawer />);
         fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
 
-        expect(screen.getByRole("link", { name: "マイ棋譜 要ログイン" })).toBeTruthy();
+        expect(screen.getByRole("link", { name: "マイ棋譜" })).toBeTruthy();
         expect(screen.queryByRole("link", { name: "公開棋譜" })).toBeNull();
     });
 

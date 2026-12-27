@@ -385,7 +385,8 @@ export function StudyMoveList({
                 ref={listRef}
                 style={{ scrollbarGutter: "stable" }}
                 className={cn(
-                    "min-h-10 flex-1 scroll-pt-6 overflow-y-auto md:min-h-0",
+                    // 読み上げ用の文字（absolute）がこの枠を抜けて、ページの下に空白を作らないようにする。
+                    "relative min-h-10 flex-1 scroll-pt-6 overflow-y-auto md:min-h-0",
                     allowScrollChaining ? "overscroll-auto" : "overscroll-contain",
                 )}
             >

@@ -8,6 +8,7 @@
 import type { PositionState } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
+import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import type { EvalHistory, KifMove, PvDisplayMove, PvEvalInfo } from "../utils/kifFormat";
 import { convertPvToDisplay, formatEval, getEvalTooltipInfo } from "../utils/kifFormat";
 import { formatElapsedTime } from "../utils/timeFormat";
@@ -54,6 +55,7 @@ interface MobileAnalysisSheetProps {
 function MobilePvCandidateItem({
     pv,
     position,
+    previousMove,
     ply,
     onAddBranch,
     onPreview,
@@ -62,18 +64,21 @@ function MobilePvCandidateItem({
 }: {
     pv: PvEvalInfo;
     position: PositionState;
+    /** `position` の直前の手（USI）。最初の手を「同」と書くのに使う */
+    previousMove: string;
     ply: number;
     onAddBranch?: (ply: number, pvMoves: string[]) => void;
     onPreview?: (ply: number, pvMoves: string[], evalCp?: number, evalMate?: number) => void;
     onClose: () => void;
     isOnMainLine: boolean;
 }): ReactElement {
+    const notation = useMoveDisplayNotation();
     // PVをKIF形式に変換
     const pvDisplay: PvDisplayMove[] | null = (() => {
         if (!pv.pv || pv.pv.length === 0) {
             return null;
         }
-        return convertPvToDisplay(pv.pv, position);
+        return convertPvToDisplay(pv.pv, position, notation, previousMove);
     })();
 
     // 評価値の詳細情報
@@ -284,6 +289,7 @@ export function MobileAnalysisSheet({
                                 key={pv.multipv}
                                 pv={pv}
                                 position={position}
+                                previousMove={move.usiMove}
                                 ply={move.ply}
                                 onAddBranch={onAddBranch}
                                 onPreview={onPreview}

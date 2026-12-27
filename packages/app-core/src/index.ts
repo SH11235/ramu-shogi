@@ -110,6 +110,8 @@ export {
     switchBranch,
     truncateFromCurrent,
 } from "./game/kifu-tree";
+// game/legal-moves
+export { listLegalMoves } from "./game/legal-moves";
 // game/move-notation
 export { canPromoteOnMove, dropNeedsMarker, relativeMoveNotation } from "./game/move-notation";
 // game/position-service
@@ -160,6 +162,8 @@ export {
 // nnue/errors
 export { NnueError } from "./nnue/errors";
 
+export { inspectNnueHeader } from "./nnue/header";
+
 // nnue/speed
 export type {
     NnueSpeedData,
@@ -201,7 +205,12 @@ export {
     NONE_NNUE_SELECTION,
 } from "./nnue/types";
 // nnue/usability
-export { findNnueMetaProblem, latestPresetMeta, NnueMetaProblem } from "./nnue/usability";
+export {
+    findNnueMetaProblem,
+    latestPresetMeta,
+    NnueMetaProblem,
+    requiresLayerStacks,
+} from "./nnue/usability";
 // nnue/utils
 export { formatFileSize, generateNnueId } from "./nnue/utils";
 
@@ -213,12 +222,6 @@ export { positionToBookKey } from "./book/book";
 export type { BookTree, BookTreeNode } from "./book/tree";
 export { bookKeyFromPositionText } from "./book/tree";
 export { applyUsiMoveStrict } from "./book/usi-move";
-export type {
-    YaneuraOuBook,
-    YaneuraOuBookErrorCode,
-    YaneuraOuBookMove,
-} from "./book/yaneuraou-db";
-export { openYaneuraOuBook, YaneuraOuBookError } from "./book/yaneuraou-db";
 export { BookSliceError, parseBookSlice } from "./study/book-slice";
 
 // ============================================================
@@ -281,6 +284,7 @@ export {
 export type { StudyHighlight, StudyHighlightKind } from "./study/highlights";
 export {
     computeStudyHighlights,
+    judgeStudyDrop,
     STUDY_WIN_RATE_MODEL,
     studyScoreToSenteWinRate,
 } from "./study/highlights";

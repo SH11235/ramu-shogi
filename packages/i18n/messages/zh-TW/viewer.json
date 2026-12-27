@@ -27,8 +27,7 @@
     "live.unsavedRecordMessage": "此對局已結束，結果為{resultText}。此對局的棋譜資料並未儲存。",
     "live.evaluationLabel": "評估值 {score}",
     "live.byoyomiLabel": "讀秒",
-    "live.senteTurnLabel": "☗ 輪到先手",
-    "live.goteTurnLabel": "☖ 輪到後手",
+    "live.thinkingLabel": "思考中",
     "live.scoreboardLabel": "對局計分板",
     "live.activeTurnLabel": "輪到 ",
     "live.byoyomiClockLabel": "讀秒 {time}",
@@ -146,7 +145,7 @@
     "live.goteWinnerLabel": "後手勝利",
     "live.resultLabel": "{winnerLabel} ({reason})",
     "live.moveCountLabel": "{count, plural, other {#<unit>手</unit>}}",
-    "live.lastMoveTimeLabel": "上一手 {seconds, plural, other {#秒}}",
+    "live.moveTimeLabel": "{seconds, plural, other {#秒}}",
     "live.errorLabel": "錯誤: {detail}",
     "event.floodgateLabel": "Floodgate {time}"
 }

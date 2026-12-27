@@ -16,6 +16,7 @@ vi.mock("../contexts/NavigationContext", () => ({
             { ply: 2, displayText: "☖3四歩" },
         ],
         navigationState: { currentPly: 1 },
+        handlePlySelect: vi.fn(),
     }),
 }));
 

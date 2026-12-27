@@ -20,3 +20,10 @@ export function getEvalClassName(
         : (row.mover ?? (row.ply % 2 === 1 ? "sente" : "gote"));
     return `${baseClass} ${side === "sente" ? "text-wafuu-shu" : side === "gote" ? "text-wafuu-ai" : "text-wafuu-sumi-light"}`;
 }
+
+/** 評価値の文字色。有利な側の色（プラスは先手の朱、マイナスは後手の藍）で、0 は墨。 */
+export function evalTextColor(evalCp?: number | null, evalMate?: number | null): string {
+    const side = kifuEvalAdvantage(evalCp, evalMate);
+    if (side === null) return "text-wafuu-sumi";
+    return side === "sente" ? "text-wafuu-shu" : "text-wafuu-ai";
+}

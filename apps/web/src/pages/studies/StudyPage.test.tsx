@@ -119,6 +119,7 @@ vi.mock("@shogi/ui", async (importOriginal) => ({
     },
     NnueLibraryDialog: () => null,
     downloadTextFile: () => {},
+    downloadBlobFile: () => {},
     useIsMobile: () => mobile,
 }));
 vi.mock("../../hooks/useAccountNnue", () => ({ useAccountNnue: () => undefined }));

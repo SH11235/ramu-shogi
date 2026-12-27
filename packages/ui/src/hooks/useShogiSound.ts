@@ -80,6 +80,24 @@ function playPassSound(ctx: AudioContext): void {
     registerScheduledSound(when, ctx.currentTime, () => osc.stop());
 }
 
+// 秒読みの知らせ。着手音の予約（取り消し・間隔）には混ぜず、その場で鳴らす。
+function playCountdownTone(ctx: AudioContext, cue: "notice" | "final"): void {
+    const now = ctx.currentTime;
+    const durationSec = cue === "notice" ? 0.45 : 0.12;
+    const osc = ctx.createOscillator();
+    osc.type = "sine";
+    osc.frequency.value = cue === "notice" ? 660 : 880;
+    const gain = ctx.createGain();
+    // 立ち上がりを数 ms かけ、鳴り始めの雑音を出さない。
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.18, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + durationSec);
+}
+
 // ─── AudioContext の遅延初期化 ────────────────────────────────────────────────
 
 let sharedCtx: AudioContext | null = null;
@@ -131,6 +149,29 @@ function installAudioUnlock(): void {
     }
 }
 
+// 音は利用者の操作まで鳴らせない。画面を開いた直後に読むと、盤と駒の画像の読み込みと回線を取り合うので、
+// 最初の操作まで待つ。初手に間に合わないことがないよう、操作がなくても少し待って読む。
+const DOG_SOUND_PRELOAD_EVENTS = ["pointerdown", "keydown"] as const;
+const DOG_SOUND_PRELOAD_DELAY_MS = 4_000;
+
+function scheduleDogSoundPreload(baseUrl: string): () => void {
+    const cancel = () => {
+        clearTimeout(timer);
+        for (const type of DOG_SOUND_PRELOAD_EVENTS) {
+            document.removeEventListener(type, start, { capture: true });
+        }
+    };
+    const start = () => {
+        cancel();
+        preloadDogSounds(baseUrl);
+    };
+    const timer = setTimeout(start, DOG_SOUND_PRELOAD_DELAY_MS);
+    for (const type of DOG_SOUND_PRELOAD_EVENTS) {
+        document.addEventListener(type, start, { capture: true, passive: true });
+    }
+    return cancel;
+}
+
 // ─── フック ───────────────────────────────────────────────────────────────────
 
 interface UseShogiSoundOptions {
@@ -144,28 +185,34 @@ const END_SOUND_DELAY_SEC = 0.32;
 export function useShogiSound({ dogSoundBaseUrl }: UseShogiSoundOptions = {}): {
     playSound: (type: ShogiSoundType, detail?: MoveSoundDetail) => void;
     playEndSound: (voice: SoundVoice) => void;
+    playCountdown: (cue: "notice" | "final") => void;
 } {
     useEffect(installAudioUnlock, []);
     useEffect(() => {
-        if (dogSoundBaseUrl) preloadDogSounds(dogSoundBaseUrl);
+        if (dogSoundBaseUrl) return scheduleDogSoundPreload(dogSoundBaseUrl);
     }, [dogSoundBaseUrl]);
 
     function playSound(type: ShogiSoundType, detail?: MoveSoundDetail): void {
         const ctx = getAudioContext();
         if (!ctx) return;
 
+        const dogMove = type !== "pass" && detail?.voice === "dog" ? detail : null;
+        // 先読みを待っている間に鳴らす手も「読み込み中」にして、駒音と混ざらないようにする。
+        // resume を待ってから読み始めると、待つ間に画面を離れても取得が始まってしまう。
+        if (dogMove && dogSoundBaseUrl) preloadDogSounds(dogSoundBaseUrl);
+
         resumeIfSuspended(ctx).then(
             () => {
                 try {
-                    if (type !== "pass" && detail?.voice === "dog" && dogSoundBaseUrl) {
+                    if (dogMove && dogSoundBaseUrl) {
                         const result = playDogSound(
                             ctx,
                             dogSoundBaseUrl,
-                            detail.scene,
-                            detail.cpuLosing ?? false,
+                            dogMove.scene,
+                            dogMove.cpuLosing ?? false,
                         );
                         if (result === "played") return;
-                        if (result === "loading" && !detail.fallbackWhileLoading) return;
+                        if (result === "loading" && !dogMove.fallbackWhileLoading) return;
                     }
                     switch (type) {
                         case "move_self":
@@ -209,5 +256,16 @@ export function useShogiSound({ dogSoundBaseUrl }: UseShogiSoundOptions = {}): {
         );
     }
 
-    return { playSound, playEndSound };
+    function playCountdown(cue: "notice" | "final"): void {
+        const ctx = getAudioContext();
+        // 止まっているあいだの分を、戻ったときにまとめて鳴らさない。
+        if (ctx?.state !== "running") return;
+        try {
+            playCountdownTone(ctx, cue);
+        } catch {
+            // AudioContext が使えない環境では無視
+        }
+    }
+
+    return { playSound, playEndSound, playCountdown };
 }

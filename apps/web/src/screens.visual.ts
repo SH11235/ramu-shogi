@@ -150,7 +150,12 @@ const openGamesList =
 const SCENES: Scene[] = [
     {
         name: "landing",
-        open: gotoAndWait("/", (p) => p.getByRole("heading", { level: 1 }).waitFor()),
+        // 日ごとに変わる詰将棋を固定する
+        open: async (page) => {
+            await page.clock.setFixedTime(new Date("2026-12-10T03:00:00Z"));
+            await page.goto("/");
+            await page.locator("main [data-square] img").first().waitFor();
+        },
     },
     {
         name: "play-setup",
@@ -226,6 +231,14 @@ const SCENES: Scene[] = [
             if ((page.viewportSize()?.width ?? 0) < 768) await menu.click();
             await page.getByRole("button", { name: /^解析の設定/ }).click();
             await page.getByRole("dialog").waitFor();
+        },
+    },
+    {
+        name: "tsume",
+        open: async (page) => {
+            await page.clock.setFixedTime(new Date("2026-12-10T03:00:00Z"));
+            await page.goto("/tsume");
+            await page.locator("main [data-square] img").first().waitFor();
         },
     },
     {

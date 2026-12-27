@@ -62,7 +62,7 @@ type WasmWorkerBindings = {
     setOption: (name: string, value: string | number | boolean) => Promise<void> | void;
     stopEngine: () => void;
     initThreadPool?: (poolSize: number) => Promise<void> | void;
-    defaultWasmModule?: WasmModuleSource;
+    defaultWasmModule: WasmModuleSource;
 };
 
 type WasmExports = {
@@ -502,10 +502,7 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
 
     async function ensureModule(wasmModule?: WasmModuleSource) {
         if (!moduleReady) {
-            const input =
-                wasmModule ??
-                bindings.defaultWasmModule ??
-                new URL("../pkg/engine_wasm_bg.wasm", import.meta.url);
+            const input = wasmModule ?? bindings.defaultWasmModule;
             const initialize = async () => {
                 if (typeof input === "string" || input instanceof URL) {
                     const response = await fetch(input);

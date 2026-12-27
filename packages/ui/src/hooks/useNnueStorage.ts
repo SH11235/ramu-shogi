@@ -149,8 +149,9 @@ export function useNnueStorage(): UseNnueStorageReturn {
             const existingMeta = existing[0];
             // format や fvScale が更新される場合は更新
             const updates: Partial<NnueMeta> = layerStacks ? { layerStacks } : {};
-            if (format && !existingMeta.format) {
+            if (format && (!existingMeta.format || format.embeddedRouting)) {
                 updates.format = format;
+                if (format.embeddedRouting) updates.layerStacks = undefined;
             }
             if (existingMeta.fvScale !== fvScale) {
                 updates.fvScale = fvScale;
@@ -184,7 +185,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
             verified: false,
             format,
             fvScale,
-            layerStacks,
+            layerStacks: format?.embeddedRouting ? undefined : layerStacks,
         };
 
         // 保存
@@ -297,7 +298,11 @@ export function useNnueStorage(): UseNnueStorageReturn {
         setLocalError(null);
         try {
             const meta = await storage.importFromPath(srcPath, displayName);
-            const updates = layerStacks ? { fvScale, layerStacks } : { fvScale };
+            const updates = meta.format?.embeddedRouting
+                ? { fvScale, layerStacks: undefined }
+                : layerStacks
+                  ? { fvScale, layerStacks }
+                  : { fvScale };
             await storage.updateMeta(meta.id, updates);
             await refreshList();
             return { ...meta, ...updates };
@@ -305,7 +310,9 @@ export function useNnueStorage(): UseNnueStorageReturn {
             const err =
                 e instanceof NnueError
                     ? e
-                    : new NnueError("NNUE_STORAGE_FAILED", t("nnue.storage.importError"), e);
+                    : e === "NNUE_INCOMPATIBLE"
+                      ? new NnueError(e, t("nnue.storage.unsupportedFormatError"))
+                      : new NnueError("NNUE_STORAGE_FAILED", t("nnue.storage.importError"), e);
             setLocalError(err);
             throw err;
         } finally {

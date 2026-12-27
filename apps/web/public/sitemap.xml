@@ -36,6 +36,38 @@
   <url><loc>https://ramu-shogi.sh11235.com/rshogi-viewer</loc></url>
   <url><loc>https://ramu-shogi.sh11235.com/rshogi-viewer/players</loc></url>
   <url><loc>https://ramu-shogi.sh11235.com/public/games</loc></url>
+  <url>
+    <loc>https://ramu-shogi.sh11235.com/tsume</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://ramu-shogi.sh11235.com/tsume" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://ramu-shogi.sh11235.com/en/tsume" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://ramu-shogi.sh11235.com/zh-CN/tsume" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://ramu-shogi.sh11235.com/zh-TW/tsume" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ramu-shogi.sh11235.com/tsume" />
+  </url>
+  <url>
+    <loc>https://ramu-shogi.sh11235.com/en/tsume</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://ramu-shogi.sh11235.com/tsume" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://ramu-shogi.sh11235.com/en/tsume" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://ramu-shogi.sh11235.com/zh-CN/tsume" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://ramu-shogi.sh11235.com/zh-TW/tsume" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ramu-shogi.sh11235.com/tsume" />
+  </url>
+  <url>
+    <loc>https://ramu-shogi.sh11235.com/zh-CN/tsume</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://ramu-shogi.sh11235.com/tsume" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://ramu-shogi.sh11235.com/en/tsume" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://ramu-shogi.sh11235.com/zh-CN/tsume" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://ramu-shogi.sh11235.com/zh-TW/tsume" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ramu-shogi.sh11235.com/tsume" />
+  </url>
+  <url>
+    <loc>https://ramu-shogi.sh11235.com/zh-TW/tsume</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://ramu-shogi.sh11235.com/tsume" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://ramu-shogi.sh11235.com/en/tsume" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://ramu-shogi.sh11235.com/zh-CN/tsume" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://ramu-shogi.sh11235.com/zh-TW/tsume" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ramu-shogi.sh11235.com/tsume" />
+  </url>
   <url><loc>https://ramu-shogi.sh11235.com/nnue</loc></url>
   <url><loc>https://ramu-shogi.sh11235.com/privacy</loc></url>
 </urlset>

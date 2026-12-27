@@ -44,8 +44,6 @@ export interface HomeEntry {
     label: SimpleMessageId;
     description: SimpleMessageId;
     usageAction: string;
-    /** 開くのにログインが要る入口。リンクの時点で分かるよう、トップで印を付ける。 */
-    requiresAuth?: boolean;
 }
 
 const RSHOGI_CSA_CLIENT_DOC: RouteLinkDef = {
@@ -86,7 +84,6 @@ export const HOME_RECORDS = [
         label: "seo.record.games.label",
         description: "seo.record.games.description",
         usageAction: "home.games",
-        requiresAuth: true,
     },
     {
         path: "/rshogi-viewer",
@@ -100,6 +97,7 @@ const MAIN_LINKS: readonly RouteLinkDef[] = [
     { path: "/play", label: "seo.feature.play.label" },
     { path: "/rshogi-viewer", label: "seo.record.viewer.label" },
     { path: "/public/games", label: "seo.publicGames.label" },
+    { path: "/tsume", label: "seo.tsume.label" },
     { path: "/nnue", label: "seo.feature.nnue.label" },
 ];
 
@@ -117,7 +115,7 @@ const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
         description: "seo.home.description",
         entries: [...HOME_FEATURES, ...HOME_RECORDS],
         paragraphs: [],
-        links: [...HOME_FEATURES, ...HOME_RECORDS],
+        links: [...HOME_FEATURES, ...HOME_RECORDS, { path: "/tsume", label: "seo.tsume.label" }],
     },
     {
         path: "/play",
@@ -160,6 +158,14 @@ const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
         links: linksExcept("/public/games"),
     },
     {
+        path: "/tsume",
+        label: "seo.tsume.label",
+        heading: "seo.tsume.label",
+        description: "seo.tsume.description",
+        paragraphs: ["seo.tsume.paragraph1"],
+        links: linksExcept("/tsume"),
+    },
+    {
         path: "/nnue",
         label: "seo.feature.nnue.label",
         heading: "seo.feature.nnue.label",
@@ -184,7 +190,7 @@ export const PUBLIC_PATHS: readonly string[] = PUBLIC_ROUTES.map((route) => rout
  * 画面の本文まで全言語に訳し終えた公開ページ。言語別の URL を hreflang・sitemap に載せ、
  * 検索に出すのはこのページだけ (本文が日本語のままのページを別の言語として載せない)
  */
-const LOCALIZED_PATHS: ReadonlySet<string> = new Set(["/"]);
+const LOCALIZED_PATHS: ReadonlySet<string> = new Set(["/", "/tsume"]);
 
 export function isLocalizedPublicPath(pathname: string): boolean {
     const route = findRoute(pathname);

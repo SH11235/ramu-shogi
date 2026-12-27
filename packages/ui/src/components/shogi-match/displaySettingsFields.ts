@@ -21,13 +21,17 @@ export const CANDIDATE_ARROW_LABEL = "match.displaySettings.candidateArrowCountL
 export const CANDIDATE_ARROW_HINT = "match.displaySettings.candidateArrowCountHelp";
 
 export const CANDIDATE_ARROW_OPTIONS: ReadonlyArray<{
-    value: "0" | "1" | "2";
+    value: "0" | "1" | "2" | "3";
     label: SimpleMessageId;
 }> = [
     { value: "0", label: "match.displaySettings.candidateArrowsOffOption" },
     { value: "1", label: "match.displaySettings.candidateArrowsOneOption" },
     { value: "2", label: "match.displaySettings.candidateArrowsTwoOption" },
+    { value: "3", label: "match.displaySettings.candidateArrowsThreeOption" },
 ];
+
+const toArrowCount = (value: unknown): DisplaySettings["candidateArrowCount"] =>
+    value === 1 || value === 3 ? value : 2;
 
 type CandidateArrowSettings = Pick<DisplaySettings, "showCandidateArrows" | "candidateArrowCount">;
 
@@ -39,14 +43,14 @@ export function normalizeCandidateArrowSettings(stored: unknown): CandidateArrow
     return {
         showCandidateArrows:
             typeof value.showCandidateArrows === "boolean" ? value.showCandidateArrows : true,
-        candidateArrowCount: value.candidateArrowCount === 1 ? 1 : 2,
+        candidateArrowCount: toArrowCount(value.candidateArrowCount),
     };
 }
 
 /** 「矢印の表示数」の選択肢の値。スイッチを切っていれば「なし」。 */
-export function candidateArrowOption(settings: DisplaySettings): "0" | "1" | "2" {
+export function candidateArrowOption(settings: DisplaySettings): "0" | "1" | "2" | "3" {
     const { showCandidateArrows, candidateArrowCount } = normalizeCandidateArrowSettings(settings);
-    return showCandidateArrows ? (String(candidateArrowCount) as "1" | "2") : "0";
+    return showCandidateArrows ? (String(candidateArrowCount) as "1" | "2" | "3") : "0";
 }
 
 /**
@@ -61,7 +65,7 @@ export function withCandidateArrowOption(
     return {
         ...settings,
         showCandidateArrows: true,
-        candidateArrowCount: option === "1" ? 1 : 2,
+        candidateArrowCount: toArrowCount(Number(option)),
     };
 }
 

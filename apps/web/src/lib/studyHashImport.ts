@@ -7,7 +7,11 @@ import {
     type StudyScore,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
-import { formatMoveSimple, parseToSquare } from "@shogi/ui/components/shogi-match/utils/kifFormat";
+import {
+    formatRecordMove,
+    type MoveDisplayNotation,
+    parseToSquare,
+} from "@shogi/ui/notation/moveDisplay";
 import { prepareStudyFromKifuSource, type StudyImportDeps } from "@shogi/ui/study/entry";
 import { explainImportError, parseStudyKifText } from "@shogi/ui/study/import";
 import { decodeStudyHash } from "./studyHash";
@@ -49,7 +53,7 @@ export async function prepareStudyHashImport(
 /** 分岐の手を並べる数の上限。スマホの幅で 1 行に収まる数にする。 */
 const SHOWN_BRANCH_MOVES = 4;
 
-export function summarizeStudyHashImport(doc: StudyDocument) {
+export function summarizeStudyHashImport(doc: StudyDocument, notation: MoveDisplayNotation) {
     const position = parseStudySfen(doc.startSfen);
     const { nodes, rootId } = doc.tree;
     const positions = Object.values(nodes);
@@ -57,7 +61,7 @@ export function summarizeStudyHashImport(doc: StudyDocument) {
     let current = position;
     let previousTo: Square | undefined;
     const label = (usiMove: string) =>
-        formatMoveSimple(usiMove, current.turn, current.board, previousTo).replace(
+        formatRecordMove(notation, usiMove, current.turn, current.board, previousTo).replace(
             /\(\d{2}\)$/,
             "",
         );

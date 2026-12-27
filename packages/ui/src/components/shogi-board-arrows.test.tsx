@@ -51,4 +51,30 @@ describe("ShogiBoardArrows", () => {
         ]);
         expect(container.querySelectorAll("path, circle")).toHaveLength(0);
     });
+
+    it("札は行き先のマスの辺に置き、同じマスへの 2 本目とは重ねない", () => {
+        const container = renderArrows([
+            { from: "8f", to: "6d", side: "sente", emphasis: "primary", label: "最善" },
+            { from: "3g", to: "6d", side: "sente", emphasis: "faint", label: "-362" },
+        ]);
+        const labels = [...container.querySelectorAll<HTMLElement>("[data-arrow-label]")];
+        expect(labels.map((label) => label.textContent)).toEqual(["最善", "-362"]);
+        const [best, second] = labels.map((label) => ({
+            left: (Number.parseFloat(label.style.left) / 100) * 9,
+            top: (Number.parseFloat(label.style.top) / 100) * 9,
+        }));
+        expect(best.top).toBeCloseTo(3);
+        expect(second.top).toBeCloseTo(3);
+        expect(best.left - second.left).toBeGreaterThan(0.6);
+    });
+
+    it("判定の印は、盤の端の駒でも盤の中に収める", () => {
+        const container = render(
+            <ShogiBoardArrows arrows={[{ square: "1a", verdict: "blunder" }]} flipBoard={false} />,
+        ).container;
+        const circle = container.querySelector('[data-verdict="blunder"] circle');
+        const at = (name: string) => Number(circle?.getAttribute(name));
+        expect(at("cx") + at("r")).toBeLessThanOrEqual(9);
+        expect(at("cy") - at("r")).toBeGreaterThanOrEqual(0);
+    });
 });

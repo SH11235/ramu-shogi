@@ -86,6 +86,14 @@ export function formatRecordMove(
 }
 
 /**
+ * 読み筋・読みの見出しの 1 手の書き方。移動元の「(77)」を省き（2 行に多くの手を入れる）、「同　歩」の
+ * 全角の空きを詰める（読み筋は 1 手ずつ折り返さずに並べるので、空きがあると 1 手が間延びする）。
+ */
+export function pvMoveText(displayText: string): string {
+    return displayText.replace(/\(\d+\)$/, "").replace("同　", "同");
+}
+
+/**
  * USI形式の指し手から移動先マスを取得
  * @param usiMove "7g7f" or "P*5e" or "7g7f+" or "pass"
  * @returns 移動先マス（例: "7f"）、パス手の場合は undefined
@@ -259,19 +267,26 @@ export interface PvDisplayMove {
  *
  * @param pv USI形式の指し手配列（パス手 "pass" を含む可能性あり）
  * @param position 現在局面（PV開始時点の局面）
+ * @param notation 指し手の書き方
+ * @param previousMove 開始局面の直前の手（USI）。渡すと、最初の手も「同」と書ける
  * @returns 表示用PV配列
  */
-export function convertPvToDisplay(pv: string[], position: PositionState): PvDisplayMove[] {
+export function convertPvToDisplay(
+    pv: string[],
+    position: PositionState,
+    notation: MoveDisplayNotation = "japanese",
+    previousMove = "",
+): PvDisplayMove[] {
     const result: PvDisplayMove[] = [];
     let currentPosition = position;
-    let prevTo: Square | undefined;
+    let prevTo = parseToSquare(previousMove);
 
     for (const usiMove of pv) {
         const turn = currentPosition.turn;
         const board = currentPosition.board;
 
         // 簡易表示形式に変換（パス手も正しく処理される）
-        const displayText = formatMoveSimple(usiMove, turn, board, prevTo);
+        const displayText = formatRecordMove(notation, usiMove, turn, board, prevTo);
 
         result.push({
             usiMove,

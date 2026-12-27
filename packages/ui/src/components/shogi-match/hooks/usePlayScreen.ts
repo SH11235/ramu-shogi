@@ -1,10 +1,11 @@
-import type { KifuTree, NnueSelection, Player, PositionState } from "@shogi/app-core";
+import type { GameResult, KifuTree, NnueSelection, Player, PositionState } from "@shogi/app-core";
 import { isKingInCheck, isStudyUsiMove } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import type { ReactNode } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useScreenWakeLock } from "../../../hooks/useScreenWakeLock";
 import { useUsageTracker } from "../../../providers/UsageContext";
+import type { PlayRecord } from "../../../record/playRecord";
 import { isHirateStart } from "../play/startPositions";
 import type { PlayPhase, PlayScreenConfig } from "../ShogiMatchContext";
 import type { EngineOption, SideSetting } from "../types";
@@ -16,6 +17,7 @@ import type { useGameControls } from "./useGameControls";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
 import type { useNnueManager } from "./useNnueManager";
 import type { usePlayHintSearch } from "./usePlayHintSearch";
+import { type PlayRecorder, usePlayRecording } from "./usePlayRecording";
 
 type NnueManager = ReturnType<typeof useNnueManager>;
 type BoardState = ReturnType<typeof useBoardState>;
@@ -71,6 +73,8 @@ interface UsePlayScreenOptions
     handleStartReview: ReturnType<typeof useGameControls>["handleStartReview"];
     applyEditedPosition: (next: PositionState) => void;
     importSfen: (sfen: string, moves: string[]) => Promise<void>;
+    /** 対局の記録を残す・続きから始めるのに使うもの */
+    recorder: PlayRecorder;
     onOpenAsStudy?: (tree: KifuTree, info: { players?: { sente?: string; gote?: string } }) => void;
 }
 
@@ -126,9 +130,12 @@ export function usePlayScreen({
     handleStartReview,
     applyEditedPosition,
     importSfen,
+    recorder,
     onOpenAsStudy,
-}: UsePlayScreenOptions): PlayScreenConfig | null {
+}: UsePlayScreenOptions): Omit<PlayScreenConfig, "pieceBox" | "undoEdit"> | null {
     const [hintCount, setHintCount] = useState(0);
+    // 閉じたあとに開き直した結果（判子は終局の知らせなので、開き直しでは押し直さない）。
+    const [reopenedResult, setReopenedResult] = useState<GameResult | null>(null);
     const [quitConfirmOpen, setQuitConfirmState] = useState(false);
     const quitConfirmationRef = useRef<AbortController | null>(null);
     const setQuitConfirmOpen = (open: boolean) => {
@@ -155,7 +162,9 @@ export function usePlayScreen({
         });
     };
     const [pendingOpenStudy, setPendingOpenStudy] = useState(false);
-    const [pendingRematch, setPendingRematch] = useState(false);
+    // 「もう一局」の進み具合: 盤を戻している → 戻し終えた → 対局を始めている。
+    const [rematch, setRematch] = useState<"resetting" | "ready" | "starting" | null>(null);
+    const pendingRematch = rematch === "resetting" || rematch === "ready";
     // 終局後・一時停止から設定の画面へ戻している最中か（戻し終えるまで、対局を始めさせない）。
     const [isPlayResetting, setIsPlayResetting] = useState(false);
     // 戻している最中のうち、利用者が開始局面を選び直したもの（開始ボタンに「読み込んでいます」と出す）。
@@ -173,19 +182,18 @@ export function usePlayScreen({
     // AI の考慮中や持ち時間の間に画面が消えないようにする（一時停止中は止めない）。
     useScreenWakeLock(isPlayScreen && playPhase === "playing");
     const notifyPlayPhase = useEffectEvent((phase: PlayPhase) => onPlayPhaseChange?.(phase));
-    // 消すのは「指せない手」の知らせだけ（進み具合の変化と同じ更新で出たエラーは残す）。
-    const clearIllegalMoveMessage = useEffectEvent(() => {
+    const clearPreviousPlaySelection = useEffectEvent(() => {
+        setSelection(null);
+        setPromotionSelection(null);
+        // 消すのは「指せない手」の知らせだけ（進み具合の変化と同じ更新で出たエラーは残す）。
         if (message?.code === "illegalMove") setMessage(null);
     });
     // 進み具合が変わったら、前の段階の選択とメッセージを持ち越さない
     // （「合法手ではありません」や駒の選択の枠が、一時停止中・終局後まで残らないようにする）。
-    // biome-ignore lint/correctness/useExhaustiveDependencies: 進み具合が変わったときだけ
     useEffect(() => {
         notifyPlayPhase(playPhase);
         if (!isPlayScreen) return;
-        setSelection(null);
-        setPromotionSelection(null);
-        clearIllegalMoveMessage();
+        clearPreviousPlaySelection();
     }, [isPlayScreen, playPhase]);
     // 指せない手を選んだ知らせは、しばらくしたら消す（次の手を考える邪魔にしない）。
     // 選んでいた駒の枠は、すぐ外す（知らせだけが先に消えて、枠が残るのを避ける）。
@@ -229,6 +237,21 @@ export function usePlayScreen({
         sente: playerNameFor("sente", true),
         gote: playerNameFor("gote", true),
     });
+    const recording = usePlayRecording({
+        ...recorder,
+        enabled: isPlayScreen,
+        phase: playPhase,
+        tree: navigation.tree,
+        moves,
+        startPly: playStartPly,
+        startSfen,
+        gameResult,
+        sides,
+        players: recordPlayerNames,
+        nnue: { sente: senteNnueSelection, gote: goteNnueSelection },
+        timeSettings,
+        hintCount,
+    });
     const openStudyNow = () => {
         // 対局者の名前を付けるのは、指した対局だけ（局面だけのノートは「取り込んだ局面」として作る）。
         onOpenAsStudy?.(
@@ -236,7 +259,11 @@ export function usePlayScreen({
             navigation.tree.nodes.size > 1 ? { players: recordPlayerNames() } : {},
         );
     };
-    const openStudyAfterEdit = useEffectEvent(openStudyNow);
+    const openStudyAfterEdit = useEffectEvent(() => {
+        openStudyNow();
+        // ノートを作れなかったとき、開いたままの編集の欄で続きを直せるようにする。
+        void handleEnterEditMode();
+    });
     // 局面の編集中は、棋譜のツリーが編集前の局面のまま。確定（編集モードを抜ける）を待ってから開く。
     useEffect(() => {
         if (!pendingOpenStudy || isEditMode) return;
@@ -267,6 +294,7 @@ export function usePlayScreen({
         setIsPaused(false);
         setPositionEditOpen(false);
         setPlayStartNotice(null);
+        recording.finish();
         // 一時停止から再開しかけていたら、その再開に戻した盤を元の棋譜で動かされないよう、先に止め切る。
         const cancelled = cancelPendingStart();
         setQuitConfirmOpen(false);
@@ -296,18 +324,68 @@ export function usePlayScreen({
         void startPlayMatch();
     });
     useEffect(() => {
-        if (!pendingRematch || isPlayResetting) return;
-        setPendingRematch(false);
+        if (rematch !== "ready" || isPlayResetting) return;
         // 設定の画面へ戻せなかった（開始局面の取得に失敗した）ときは、始めない。
         if (playPhase !== "setup" || moves.length !== (playStartRef.current?.moves.length ?? 0)) {
+            setRematch(null);
             return;
         }
+        setRematch("starting");
         // 「もう一局」も新しい対局の始まりとして控える（startMatch を通らないため）
         setPendingPlayStartCapture(true);
         startRematch();
-    }, [pendingRematch, isPlayResetting, playPhase, moves.length]);
+    }, [rematch, isPlayResetting, playPhase, moves.length]);
+    // 始まったら対局の画面を続け、始められなかった・取り消したら設定の画面へ戻す。
+    useEffect(() => {
+        if (rematch === "starting" && (isMatchRunning || !isPlayStarting)) setRematch(null);
+    }, [rematch, isMatchRunning, isPlayStarting]);
+    // 指しかけの対局を読み込む。設定と棋譜が行き渡ってから、残り時間を戻して一時停止からの再開と同じ道を通す。
+    const [pendingResume, setPendingResume] = useState<PlayRecord | null>(null);
+    const resumeSaved = async () => {
+        if (!positionReady || isPlayResetting || isPlayStarting) return;
+        setIsPlayResetting(true);
+        setIsPlayLoadingStart(true);
+        try {
+            setPositionEditOpen(false);
+            const record = await recording.load();
+            if (!record) {
+                setMessage({ text: t("match.savedMatch.resumeError"), type: "error" });
+                return;
+            }
+            matchEndedRef.current = false;
+            setPlayStartNotice(null);
+            playHint.reset();
+            setHintCount(record.hintCount);
+            playStartRef.current = {
+                sfen: record.startSfen,
+                moves: record.moves.slice(0, record.startPly).map((move) => move.usi),
+            };
+            setPlayStartPly(record.startPly);
+            setIsPaused(true);
+            setPendingResume(record);
+        } finally {
+            setIsPlayResetting(false);
+            setIsPlayLoadingStart(false);
+        }
+    };
+    const continueResume = useEffectEvent((record: PlayRecord) => {
+        recording.resume(record);
+        startRematch();
+    });
+    useEffect(() => {
+        if (!pendingResume || isPlayResetting || playPhase !== "paused") return;
+        setPendingResume(null);
+        continueResume(pendingResume);
+    }, [pendingResume, isPlayResetting, playPhase]);
+    const autoResume = useEffectEvent(() => void resumeSaved());
+    const shouldAutoResume = isPlayScreen && positionReady && recording.autoResume;
+    useEffect(() => {
+        if (shouldAutoResume) autoResume();
+    }, [shouldAutoResume]);
+
     const track = useUsageTracker();
     const reportMatchStart = useEffectEvent(() => {
+        recording.begin();
         track(
             "match_start",
             matchStartEvent({
@@ -328,9 +406,17 @@ export function usePlayScreen({
         setPlayStartPly(moves.length);
         reportMatchStart();
     }, [pendingPlayStartCapture, isMatchRunning, startSfen, moves, setPlayStartPly]);
+    // 始められなかった・取り消した開始を残すと、次に動き出した対局（続きから指す対局）を
+    // 新しい対局として記録してしまう。
+    useEffect(() => {
+        if (pendingPlayStartCapture && !isPlayStarting && !isMatchRunning) {
+            setPendingPlayStartCapture(false);
+        }
+    }, [pendingPlayStartCapture, isPlayStarting, isMatchRunning]);
     return isPlayScreen
         ? {
-              phase: playPhase,
+              phase: rematch ? "playing" : playPhase,
+              preparingRematch: rematch !== null && !isMatchRunning,
               liveSearch,
               isCustomStart: !isHirateStartPosition || (playPhase === "setup" && moves.length > 0),
               busy: !positionReady || isPlayResetting || pendingRematch || isPlayStarting,
@@ -408,8 +494,24 @@ export function usePlayScreen({
               },
               quitConfirmOpen: playPhase === "paused" && quitConfirmOpen,
               setQuitConfirmOpen,
+              saved: recording.saved,
+              resumable: recording.resumable,
+              resumeSaved: () => void resumeSaved(),
               rematch: () => {
-                  void resetForNewGame().then(() => setPendingRematch(true));
+                  if (isPlayResetting) return;
+                  setRematch("resetting");
+                  void resetForNewGame().then(
+                      () => setRematch((stage) => (stage === "resetting" ? "ready" : stage)),
+                      (error: unknown) => {
+                          setRematch(null);
+                          throw error;
+                      },
+                  );
+              },
+              cancelRematch: () => {
+                  setRematch(null);
+                  // 始める準備をしていれば打ち切って盤を戻す。盤を戻している最中なら、そのまま設定で終わる。
+                  void resetForNewGame();
               },
               openStudy:
                   onOpenAsStudy === undefined || isMatchRunning || !treeFitsStudy
@@ -441,6 +543,11 @@ export function usePlayScreen({
               setupFooter: playSetupFooter ?? null,
               gameResult,
               resultDialogOpen: showResultDialog,
+              resultReopened: gameResult !== null && reopenedResult === gameResult,
+              openResultDialog: () => {
+                  setReopenedResult(gameResult);
+                  setShowResultDialog(true);
+              },
               closeResultDialog: () => setShowResultDialog(false),
           }
         : null;

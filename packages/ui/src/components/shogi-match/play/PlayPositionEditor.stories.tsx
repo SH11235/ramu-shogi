@@ -7,6 +7,7 @@ import { AnalysisProvider } from "../contexts/AnalysisContext";
 import { MatchSettingsProvider } from "../contexts/MatchSettingsContext";
 import { MatchStateProvider } from "../contexts/MatchStateContext";
 import { NavigationProvider } from "../contexts/NavigationContext";
+import type { PieceBoxConfig } from "../hooks/usePieceBox";
 import type { PlayScreenConfig } from "../ShogiMatchContext";
 import { ShogiMatchProvider } from "../ShogiMatchContext";
 import type { Message } from "../types";
@@ -21,9 +22,11 @@ const position = createInitialPositionState();
 function Providers({
     children,
     message = null,
+    pieceBox,
 }: {
     children: ReactNode;
     message?: Message | null;
+    pieceBox?: Partial<PieceBoxConfig>;
 }): ReactElement {
     const [editTurn, setEditTurn] = useState<Player>("sente");
     const sides = {
@@ -40,6 +43,18 @@ function Providers({
         playerNames: { sente: "あなた", gote: "簡易AI" },
         hintCount: 0,
         startPly: 0,
+        pieceBox: {
+            owner: "sente",
+            setOwner: fn(),
+            picked: null,
+            pick: fn(),
+            moving: null,
+            toggleMovingPromotion: fn(),
+            returnMoving: fn(),
+            release: fn(),
+            arrange: fn(),
+            ...pieceBox,
+        },
         hintStatus: { phase: "idle" },
     } as unknown as PlayScreenConfig;
     const matchState = {
@@ -125,6 +140,17 @@ export const スマホの知らせ: Story = {
     globals: { viewport: { value: "phone", isRotated: false } },
     render: () => (
         <Providers message={{ text: "二歩になる位置には置けません", type: "warning" }}>
+            <div className="h-[53px] border-b border-border bg-wafuu-washi-warm" />
+            <PlayMobileLayout candidateNote={null} />
+        </Providers>
+    ),
+};
+
+/** スマホ: 駒箱の駒を選んだ後。「先に指す人」の行と同じ場所に、次の操作を出す。 */
+export const スマホで駒を選んだ後: Story = {
+    globals: { viewport: { value: "phone", isRotated: false } },
+    render: () => (
+        <Providers pieceBox={{ picked: "P" }}>
             <div className="h-[53px] border-b border-border bg-wafuu-washi-warm" />
             <PlayMobileLayout candidateNote={null} />
         </Providers>

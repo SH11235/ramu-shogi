@@ -1,9 +1,13 @@
 import type { StudyAnalysisResult } from "@shogi/app-core";
-import { describe, expect, it, vi } from "vitest";
+import { createTranslator, loadCatalog, setActiveTranslator } from "@shogi/i18n";
+import { installSourceTranslatorForTests } from "@shogi/i18n/testing";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     createStudyLiveThrottle,
     createStudyReadingTracker,
     formatStudyElapsed,
+    formatStudyNodes,
+    formatStudyNps,
     nextStudyClock,
     type StudyReadingSnapshot,
     studyReadingDepth,
@@ -40,6 +44,20 @@ const snapshot = (overrides: Partial<StudyReadingSnapshot> = {}): StudyReadingSn
     startedAt: 1_000,
     preview: null,
     ...overrides,
+});
+
+describe("formatStudyNodes", () => {
+    afterEach(() => installSourceTranslatorForTests());
+    it.each([
+        ["ja", ["9,999 局面", "15 万局面", "1.5 億局面"], "毎秒 510 万局面"],
+        ["en", ["9,999 positions", "150K positions", "150M positions"], "5.1M positions/s"],
+        ["zh-CN", ["9,999 局面", "15 万局面", "1.5 亿局面"], "每秒 510 万局面"],
+        ["zh-TW", ["9,999 局面", "15 萬局面", "1.5 億局面"], "每秒 510 萬局面"],
+    ] as const)("%s", async (locale, positions, perSecond) => {
+        setActiveTranslator(createTranslator(locale, await loadCatalog(locale)));
+        expect([9_999, 150_000, 150_000_000].map(formatStudyNodes)).toEqual(positions);
+        expect(formatStudyNps(5_100_000)).toBe(perSecond);
+    });
 });
 
 describe("formatStudyElapsed", () => {

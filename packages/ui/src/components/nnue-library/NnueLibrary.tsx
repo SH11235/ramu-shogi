@@ -1,11 +1,14 @@
 import {
     formatFileSize,
+    inspectNnueHeader,
     type LayerStacksConfig,
+    NNUE_HEADER_SIZE,
     type NnueDownloadProgress,
     NnueError,
     type NnueMeta,
     type PresetConfig,
     type PresetWithStatus,
+    requiresLayerStacks,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, sentenceSeparator, t, tRich } from "@shogi/i18n";
@@ -53,7 +56,7 @@ interface NnueLibraryProps {
 }
 
 type PendingAdd =
-    | { kind: "file"; file: File }
+    | { kind: "file"; file: File; header?: ReturnType<typeof inspectNnueHeader> }
     | { kind: "path"; path: string }
     | { kind: "account"; file: NnueAccountFile };
 
@@ -81,7 +84,7 @@ const FREE_NNUE_RESOURCES = [
 ];
 
 function needsModelSettings(meta: NnueMeta): boolean {
-    return Boolean(meta.format?.architecture.includes("LayerStacks") && !meta.layerStacks);
+    return Boolean(requiresLayerStacks(meta.format) && !meta.layerStacks);
 }
 
 function fileNameOf(pending: PendingAdd): string {
@@ -248,11 +251,20 @@ export function NnueLibrary({
         ) ?? null;
     const totalSize = nnueList.reduce((sum, meta) => sum + meta.size, 0);
 
+    const openFile = async (file: File) => {
+        try {
+            const bytes = await file.slice(0, NNUE_HEADER_SIZE).arrayBuffer();
+            setPendingAdd({ kind: "file", file, header: inspectNnueHeader(new Uint8Array(bytes)) });
+        } catch {
+            setPendingAdd({ kind: "file", file });
+        }
+    };
+
     const acceptFile = (file: File) => {
         setNotice(null);
         const lowerName = file.name.toLowerCase();
         if (ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext))) {
-            setPendingAdd({ kind: "file", file });
+            void openFile(file);
         } else {
             setPendingUnknownFile(file);
         }
@@ -317,7 +329,8 @@ export function NnueLibrary({
                     fvScale,
                     displayName,
                 );
-                if (meta && layerStacks) await updateLayerStacks(meta.id, layerStacks);
+                if (meta && layerStacks && !meta.format?.embeddedRouting)
+                    await updateLayerStacks(meta.id, layerStacks);
             }
             if (meta) {
                 setNotice(t("nnue.library.addedMessage", { name: meta.displayName }));
@@ -407,7 +420,7 @@ export function NnueLibrary({
             ? failedPresetKey
             : null;
     const error = storageError ?? (failedRowKey ? null : presetError);
-    const showPresets = isPresetConfigured && (presets.length > 0 || isPresetsLoading);
+    const showPresets = isPresetConfigured && (presets.length > 0 || !presetsSettled);
 
     return (
         <section
@@ -686,7 +699,13 @@ export function NnueLibrary({
                 </LibrarySection>
             )}
 
-            <p className="text-xs text-wafuu-sumi-light">
+            {/* 配布 AI の一覧が入ると下へ大きく動くので、一覧が決まるまでは高さだけ取っておく。 */}
+            <p
+                className={cn(
+                    "text-xs text-wafuu-sumi-light",
+                    isPresetConfigured && !hasFetchedPresets && "invisible",
+                )}
+            >
                 {storageUsage?.quota
                     ? t("nnue.library.storageWithQuotaLabel", {
                           deviceLabel,
@@ -747,6 +766,12 @@ export function NnueLibrary({
             {pendingAdd && (
                 <NnueFvScaleInputDialog
                     fileName={fileNameOf(pendingAdd)}
+                    embeddedRouting={
+                        pendingAdd.kind === "file" && pendingAdd.header?.embeddedRouting
+                    }
+                    initialFvScale={
+                        pendingAdd.kind === "file" ? pendingAdd.header?.fvScale : undefined
+                    }
                     retainDraftWhileSaving={pendingAdd.kind === "file"}
                     onConfirm={confirmAdd}
                     onCancel={() =>
@@ -757,7 +782,8 @@ export function NnueLibrary({
             {editingMeta && (
                 <NnueFvScaleInputDialog
                     editing
-                    requireLayerStacks={editingMeta.format?.architecture.includes("LayerStacks")}
+                    requireLayerStacks={requiresLayerStacks(editingMeta.format)}
+                    embeddedRouting={editingMeta.format?.embeddedRouting}
                     fileName={editingMeta.displayName}
                     initialFvScale={editingMeta.fvScale}
                     initialLayerStacks={editingMeta.layerStacks}
@@ -792,7 +818,7 @@ export function NnueLibrary({
                             <AlertDialogCancel>{t("common.cancelButton")}</AlertDialogCancel>
                             <AlertDialogAction
                                 onClick={() => {
-                                    setPendingAdd({ kind: "file", file: pendingUnknownFile });
+                                    void openFile(pendingUnknownFile);
                                     setPendingUnknownFile(null);
                                 }}
                             >
@@ -1006,15 +1032,36 @@ function PresetRow({
             </div>
             {/* 操作の列。ボタンの行の下に、進み具合と失敗の知らせが入れ替わって出る枠を置く。どの枠も、出しうる
                 文のうち最も長いものを見えないまま重ねて高さを取っておくので、幅や文字の大きさによらず、押した
-                結果で並びが動かない。ダウンロード・更新・やめる・再試行・保存済みは同じボタンで出し（同じ幅・
-                同じ位置で、押してもフォーカスが外れない）、削除の枠も進捗中に残して、「やめる」があった位置に
-                「削除」が出ないようにする。 */}
+                結果で並びが動かない。ダウンロード・更新・やめる・再試行・保存済みは同じボタンで出し
+                （押してもフォーカスが外れない）、右端を行の端に揃える。 */}
             <div className="flex shrink-0 flex-col gap-1 sm:w-80">
-                {/* 狭い幅や大きな文字で 2 つが並ばないときは、削除を次の行へ送る（ボタンの文字を 1 字ずつ折り返さない）。 */}
+                {/* 狭い幅や大きな文字で 2 つが並ばないときは、次の行へ送る（ボタンの文字を 1 字ずつ折り返さない）。 */}
                 <div
                     data-testid="preset-row-status"
                     className="flex flex-wrap items-stretch justify-end gap-2"
                 >
+                    {/* 削除は左に置き、右のボタンの右端を行の端に揃える。狭い幅では、取得を始める前だけ枠を外して
+                        ダウンロードを行いっぱいに広げる。取得中は見えないまま枠を残し、「やめる」を押そうとした
+                        ところに「削除」が出ないようにする。旧版だけが残っているときも消せる。 */}
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        className={cn(
+                            "h-auto min-h-8 shrink-0 whitespace-normal sm:w-14",
+                            !removable && "invisible",
+                            !removable && !downloading && "max-sm:hidden",
+                        )}
+                        disabled={!removable || disabled || Boolean(lockedReason)}
+                        aria-hidden={!removable || undefined}
+                        tabIndex={removable ? undefined : -1}
+                        title={lockedReason}
+                        aria-label={t("nnue.library.deleteModelButtonLabel", {
+                            name: config.displayName,
+                        })}
+                        onClick={onDelete}
+                    >
+                        {t("common.deleteButton")}
+                    </Button>
                     {/* 取得が終わっても要素が替わらないので、ボタンにあったフォーカスはそのまま残り、ほかの場所に
                         あれば動かない。取得済みのときは押せず、Tab でも止まらない。 */}
                     <Button
@@ -1023,7 +1070,7 @@ function PresetRow({
                         className={cn(
                             "h-auto min-h-8 min-w-0 flex-[1_1_7rem] whitespace-normal sm:w-28 sm:flex-none",
                             done
-                                ? "pointer-events-none border border-transparent text-status-success"
+                                ? "pointer-events-none justify-end border border-transparent px-0 text-right text-status-success"
                                 : "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
                         )}
                         // 保存中・取得済みは押せないが、無効にはしない（無効にするとフォーカスが外れる）。
@@ -1067,25 +1114,6 @@ function PresetRow({
                                           : t("nnue.library.downloadButton")}
                             </span>
                         </span>
-                    </Button>
-                    {/* 削除の枠は、消すものが無いとき・取得中も見えないまま確保する。旧版だけが残っているときも消せる。 */}
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        className={cn(
-                            "h-auto min-h-8 shrink-0 whitespace-normal sm:w-14",
-                            !removable && "invisible",
-                        )}
-                        disabled={!removable || disabled || Boolean(lockedReason)}
-                        aria-hidden={!removable || undefined}
-                        tabIndex={removable ? undefined : -1}
-                        title={lockedReason}
-                        aria-label={t("nnue.library.deleteModelButtonLabel", {
-                            name: config.displayName,
-                        })}
-                        onClick={onDelete}
-                    >
-                        {t("common.deleteButton")}
                     </Button>
                 </div>
                 <div className="grid text-xs leading-4 sm:text-right">

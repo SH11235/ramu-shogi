@@ -74,7 +74,7 @@ interface UseEditModeActionsReturn {
     placePieceAt: (
         square: Square,
         piece: Piece | null,
-        options?: { fromSquare?: Square },
+        options?: { fromSquare?: Square; fromBox?: boolean },
     ) => boolean;
     /** 持ち駒を増やす */
     handleIncrementHand: (owner: Player, pieceType: PieceType) => void;
@@ -213,7 +213,7 @@ export function useEditModeActions({
     const placePieceAt = (
         square: Square,
         piece: Piece | null,
-        options?: { fromSquare?: Square },
+        options?: { fromSquare?: Square; fromBox?: boolean },
     ): boolean => {
         const current = positionRef.current;
         const nextBoard = cloneBoard(current.board);
@@ -245,10 +245,11 @@ export function useEditModeActions({
             return true;
         }
 
-        // 盤上の駒を動かすときは持ち駒を使わない（使うと動かすたびに持ち駒が1枚消える）
-        const consumedHands = options?.fromSquare
-            ? null
-            : consumeFromHand(workingHands, piece.owner, piece.type);
+        // 盤上の駒を動かすとき・駒箱から出すときは持ち駒を使わない
+        const consumedHands =
+            options?.fromSquare || options?.fromBox
+                ? null
+                : consumeFromHand(workingHands, piece.owner, piece.type);
         nextBoard[square] = piece.promoted ? { ...piece, promoted: true } : { ...piece };
         const nextPosition: PositionState = {
             ...current,

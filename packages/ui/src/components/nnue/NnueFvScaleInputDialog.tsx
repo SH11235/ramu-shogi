@@ -22,6 +22,7 @@ interface NnueFvScaleInputDialogProps {
     initialFvScale?: number;
     initialLayerStacks?: LayerStacksConfig;
     editing?: boolean;
+    embeddedRouting?: boolean;
     requireLayerStacks?: boolean;
     retainDraftWhileSaving?: boolean;
     /** 確定時のコールバック */
@@ -45,6 +46,7 @@ export function NnueFvScaleInputDialog({
     initialFvScale,
     initialLayerStacks,
     editing = false,
+    embeddedRouting = false,
     requireLayerStacks = false,
     retainDraftWhileSaving = false,
     onConfirm,
@@ -52,7 +54,9 @@ export function NnueFvScaleInputDialog({
 }: NnueFvScaleInputDialogProps): ReactElement {
     // FV_SCALE 入力
     const [value, setValue] = useState(initialFvScale?.toString() ?? "");
-    const [layerStacks, setLayerStacks] = useState(initialLayerStacks);
+    const [layerStacks, setLayerStacks] = useState(
+        embeddedRouting ? undefined : initialLayerStacks,
+    );
     const [uploading, setUploading] = useState(false);
     const confirmPending = useRef(false);
     const [saving, setSaving] = useState(false);
@@ -148,7 +152,9 @@ export function NnueFvScaleInputDialog({
                             : t("nnue.modelSettings.createTitle")}
                     </AlertDialogTitle>
                     <AlertDialogDescription>
-                        {t("nnue.modelSettings.description", { fileName })}
+                        {embeddedRouting
+                            ? fileName
+                            : t("nnue.modelSettings.description", { fileName })}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <DraftFields
@@ -200,11 +206,13 @@ export function NnueFvScaleInputDialog({
                         </p>
                     </div>
 
-                    <LayerStacksFields
-                        value={layerStacks}
-                        onChange={setLayerStacks}
-                        onLoadingChange={setUploading}
-                    />
+                    {!embeddedRouting && (
+                        <LayerStacksFields
+                            value={layerStacks}
+                            onChange={setLayerStacks}
+                            onLoadingChange={setUploading}
+                        />
+                    )}
                     {error && (
                         <p
                             role={retainDraftWhileSaving ? "alert" : undefined}

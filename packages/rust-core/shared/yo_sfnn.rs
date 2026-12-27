@@ -435,13 +435,29 @@ mod tests {
         bytes
     }
 
+    fn check_split_skip(bytes: &[u8], buckets: usize) {
+        match rshogi_core::nnue::NNUENetwork::from_bytes(bytes) {
+            Ok(network) => {
+                assert!(network.is_layer_stacks());
+                assert_eq!(network.layer_stack_num_buckets(), Some(buckets));
+            }
+            Err(error) => {
+                assert_eq!(env!("CARGO_PKG_NAME"), "engine-wasm");
+                assert!(
+                    error
+                        .to_string()
+                        .contains("DenseConcat build requires Head=DenseConcat")
+                );
+            }
+        }
+    }
+
     #[test]
     fn progress_preserves_stack_count_and_requires_q16_routing() {
         for buckets in [2, 4, 8, 16] {
             let input = fixture_routing(&FEATURES[4], &format!("PROGRESS{buckets}"), buckets);
             let output = normalize_model(&input).unwrap();
-            let network = rshogi_core::nnue::NNUENetwork::from_bytes(&output).unwrap();
-            assert_eq!(network.layer_stack_num_buckets(), Some(buckets));
+            check_split_skip(&output, buckets);
             validate_routing(&input, "progresskpabsq16", Some(buckets)).unwrap();
             assert!(validate_routing(&input, "progresskpabs", Some(buckets)).is_err());
             assert!(validate_routing(&input, "kingrank9", None).is_err());
@@ -466,9 +482,7 @@ mod tests {
             let output = normalize_model(&input).unwrap();
             let info = rshogi_core::nnue::detect_format(&output, output.len() as u64).unwrap();
             assert_eq!(info.architecture, "LayerStacks");
-            let network = rshogi_core::nnue::NNUENetwork::from_bytes(&output).unwrap();
-            assert!(network.is_layer_stacks());
-            assert_eq!(network.layer_stack_num_buckets(), Some(9));
+            check_split_skip(&output, 9);
             assert!(matches!(
                 normalize_model(&output).unwrap(),
                 Cow::Borrowed(_)

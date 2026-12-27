@@ -31,6 +31,10 @@ interface Screen {
     act?: (page: Page) => Promise<void>;
     /** ボタンの文字が枠や隣の部品に重なっていないかも確かめる */
     checkTextOverlaps?: boolean;
+    /** 言語を絞る。省くと全言語で確かめる。 */
+    locales?: readonly Locale[];
+    /** 幅を絞る。省くと WIDTHS のすべてで確かめる。 */
+    widths?: readonly { name: string; width: number; height: number }[];
     extraWidths?: readonly { name: string; width: number; height: number }[];
 }
 
@@ -149,6 +153,192 @@ async function openStudyWithVariations(page: Page): Promise<void> {
     await variationRow.scrollIntoViewIfNeeded();
 }
 
+// 飛車の往復を 100 手続けた棋譜。解析の結果を書き足すと、両者の疑問手と悪手が 2 桁になる。
+const LONG_KIFU = Array.from(
+    { length: 100 },
+    (_, index) =>
+        `${index + 1} ${["３八飛(28)", "７二飛(82)", "２八飛(38)", "８二飛(72)"][index % 4]}`,
+).join("\n");
+
+interface StudyAi {
+    id: string;
+    name: string;
+    nnueSha256: string | null;
+}
+
+const BUILTIN_AI: StudyAi = {
+    id: "a29db2fc02fc8b6ab4b527105f5b5df9",
+    name: "簡易AI（駒得）",
+    nnueSha256: null,
+};
+const LONG_NAME_AI: StudyAi = {
+    id: "b".repeat(32),
+    name: "比較用の長い名前の評価関数 2026-12",
+    nnueSha256: "b".repeat(64),
+};
+
+/** 開いている研究ノートに、AI の結果（疑問手と悪手を多く含む）を 60 手目まで書き足して開き直す */
+async function addStudyResults(page: Page, ais: readonly StudyAi[]): Promise<void> {
+    const id = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+    await page.evaluate(
+        async ({ studyId, ais }) => {
+            const request = <T>(target: IDBRequest<T>) =>
+                new Promise<T>((resolve, reject) => {
+                    target.onsuccess = () => resolve(target.result);
+                    target.onerror = () => reject(target.error);
+                });
+            const db = await request(indexedDB.open("ramu-studies"));
+            const store = db.transaction("docs", "readwrite").objectStore("docs");
+            const record = await request(store.get(studyId));
+            const { nodes, rootId } = record.doc.tree;
+            const results: Record<string, unknown> = {};
+            let ply = 0;
+            for (let nodeId = rootId; ply <= 60; nodeId = nodes[nodeId].children[0]) {
+                const drop = ply % 6 < 2 ? 450 : 150;
+                results[nodeId] = {
+                    runId: `layout-${ply}`,
+                    completion: "completed",
+                    depth: 12,
+                    nodes: 150_000,
+                    timeMs: 1000,
+                    execution: { threads: 1, hashMb: null, parallelWorkers: null },
+                    candidates: [
+                        {
+                            rank: 1,
+                            score: { kind: "cp", value: ply % 2 === 0 ? drop : -drop },
+                            depth: 12,
+                            seldepth: 14,
+                            pv: [ply % 2 === 0 ? "7g7f" : "3c3d"],
+                        },
+                    ],
+                };
+                ply += 1;
+            }
+            record.doc.layers = ais.map(({ id, name, nnueSha256 }) => ({
+                id,
+                spec: {
+                    version: 2,
+                    engine: { kind: "builtin" },
+                    rules: { variant: "standard" },
+                    evaluation: {
+                        nnueSha256,
+                        fvScale: null,
+                        progressSha256: null,
+                        layerStacks: null,
+                    },
+                },
+                display: { label: name, nnueName: name },
+                results,
+            }));
+            await request(store.put(record));
+            db.close();
+        },
+        { studyId: id, ais },
+    );
+    await page.reload();
+    await page.locator("#study-tab-graph, [data-move-list-header]").first().waitFor();
+}
+
+/** 100 手の棋譜を貼って研究ノートを作り、保存が済むまで待つ */
+async function openLongStudy(page: Page): Promise<void> {
+    await page.evaluate(() => {
+        localStorage.setItem("shogi:studyReadMode", '"stop"');
+        // 配布 AI の一覧を読めると既定の AI がダウンロードの要るものになり、確認の画面で止まる
+        localStorage.setItem(
+            "shogi:analysisNnueSelection",
+            JSON.stringify({ presetKey: null, nnueId: null }),
+        );
+    });
+    await page.locator("main form textarea").first().fill(LONG_KIFU);
+    await page.locator("main form button[type=submit]").first().click();
+    await page.waitForURL(/\/studies\/[^/]+$/);
+    await page.locator("#study-tab-moves, [data-move-list-header]").first().waitFor();
+    // 保存が済んでから書き足す
+    await page.waitForFunction(
+        (id) =>
+            new Promise<boolean>((resolve) => {
+                const opening = indexedDB.open("ramu-studies");
+                opening.onsuccess = () => {
+                    const db = opening.result;
+                    const reading = db.transaction("docs").objectStore("docs").get(id);
+                    reading.onsuccess = () => {
+                        db.close();
+                        resolve(reading.result !== undefined);
+                    };
+                };
+            }),
+        new URL(page.url()).pathname.split("/").at(-1) ?? "",
+    );
+}
+
+/** 2 つの AI の結果があるノートを開き、1 つのときとグラフの欄の見出しの高さが変わらないことを確かめる */
+async function openStudyWithTwoAis(page: Page): Promise<void> {
+    await openLongStudy(page);
+    const headerHeight = () =>
+        page
+            .locator("section", {
+                has: page.locator('[data-usage-action="study.full_analysis_open"]:visible'),
+            })
+            .last()
+            .locator("> :first-child")
+            .evaluate((header) => header.getBoundingClientRect().height);
+    await addStudyResults(page, [BUILTIN_AI]);
+    const before = await headerHeight();
+    await addStudyResults(page, [BUILTIN_AI, LONG_NAME_AI]);
+    await page.getByText(LONG_NAME_AI.name).first().waitFor();
+    expect(await headerHeight()).toBeCloseTo(before, 0);
+    // 一覧の読み上げ用の文字がスクロール枠を抜けると、画面の下に空白が続く
+    expect(
+        await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight),
+    ).toBeLessThanOrEqual(0);
+}
+
+/** 疑問手と悪手のあるノートで全体の解析を始め、進み具合と「止める」が出ている状態にする */
+async function openStudyWhileAnalyzing(page: Page): Promise<void> {
+    await openLongStudy(page);
+    await addStudyResults(page, [BUILTIN_AI]);
+    const graphTab = page.locator("#study-tab-graph");
+    if (await graphTab.isVisible()) {
+        await graphTab.click();
+        // グラフの下で、見直す手の 1 行目が送らなくても丸ごと見える
+        await expect(page.locator("#study-tabpanel ol button").first()).toBeInViewport({
+            ratio: 0.99,
+        });
+    }
+    const start = page.locator('[data-usage-action="study.full_analysis_open"]:visible');
+    await start.waitFor();
+    await page.locator('[data-usage-action="study.retry_mistakes"]:visible').waitFor();
+    const card = await page.locator("section", { has: start }).last().elementHandle();
+    if (!card) throw new Error("評価値グラフの欄がありません");
+    await page.evaluate(() => document.fonts.ready);
+    const height = () => card.evaluate((section) => section.getBoundingClientRect().height);
+    const before = await height();
+    await start.click();
+    // 1 局面の時間を選ぶボタン (短い順) の後に、局面の数を書いた開始のボタンが並ぶ。いちばん長い時間で
+    // 100 局面を読ませ、測り終えるまで解析を続かせる
+    const buttons = page.getByRole("dialog").locator("button", { hasText: /\d/ });
+    await buttons.nth(-2).click();
+    await buttons.last().click();
+    await card.waitForSelector("output");
+    // 一覧の読み上げ用の文字がスクロール枠を抜けると、画面の下に空白が続く
+    expect(
+        await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight),
+    ).toBeLessThanOrEqual(0);
+    // 見出しの段数が変わると、下の欄まで動く
+    expect(await height()).toBeCloseTo(before, 0);
+    expect(
+        await card.evaluate((section) => {
+            const { right } = section.getBoundingClientRect();
+            return Array.from(section.querySelectorAll("button"))
+                .filter((button) => button.getBoundingClientRect().right > right)
+                .map((button) => button.textContent);
+        }),
+    ).toEqual([]);
+    // 読み方のボタンには理由を出す透明なボタンを重ねているので、この欄の中だけを比べる
+    await card.evaluate((section) => section.setAttribute("data-layout-check", ""));
+    expect(await findTextOverlaps(page, "[data-layout-check]")).toEqual([]);
+}
+
 const SCREENS: readonly Screen[] = [
     {
         name: "home",
@@ -194,6 +384,12 @@ const SCREENS: readonly Screen[] = [
         // 一覧の読み込みが終わってから撮る (読み込み中の表示を撮らない)
         ready: (page) => page.locator("main textarea").first().waitFor(),
     },
+    {
+        name: "tsume",
+        path: "/tsume",
+        public: true,
+        ready: (page) => page.locator("main [data-square] img").first().waitFor(),
+    },
     { name: "online", path: "/online", public: false, ready: mainReady },
     { name: "auth", path: "/auth", public: false, ready: mainReady },
     { name: "viewer", path: "/rshogi-viewer", public: true, ready: mainReady },
@@ -226,6 +422,29 @@ const SCREENS: readonly Screen[] = [
             { name: "375", width: 375, height: 812 },
             { name: "360", width: 360, height: 780 },
         ],
+    },
+    {
+        name: "studyAnalyzing",
+        path: "/studies",
+        public: false,
+        ready: (page) => page.locator("main textarea").first().waitFor(),
+        act: openStudyWhileAnalyzing,
+        // 解析を動かして時間がかかるので、文の長い 2 言語だけで確かめる
+        locales: ["ja", "en"],
+        extraWidths: [
+            { name: "1024", width: 1024, height: 1000 },
+            { name: "360", width: 360, height: 640 },
+        ],
+    },
+    {
+        name: "studyTwoAis",
+        path: "/studies",
+        public: false,
+        ready: (page) => page.locator("main textarea").first().waitFor(),
+        act: openStudyWithTwoAis,
+        locales: ["en"],
+        // 比べる配置は PC の幅だけにある
+        widths: [{ name: "1280", width: 1280, height: 800 }],
     },
 ];
 
@@ -509,8 +728,8 @@ async function openScreen(
 }
 
 for (const screen of SCREENS) {
-    for (const locale of LOCALES) {
-        for (const size of [...WIDTHS, ...(screen.extraWidths ?? [])]) {
+    for (const locale of screen.locales ?? LOCALES) {
+        for (const size of [...(screen.widths ?? WIDTHS), ...(screen.extraWidths ?? [])]) {
             test(`${screen.name} ${locale} ${size.name}`, async ({ page, baseURL }, testInfo) => {
                 // 画面で起きた例外 (辞書を読む前の t() など) も失敗にする
                 const pageErrors: string[] = [];

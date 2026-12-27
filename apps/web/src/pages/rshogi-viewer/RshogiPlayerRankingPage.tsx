@@ -131,30 +131,30 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                 )}
 
                 <section
-                    className="grid grid-cols-3 rounded-md bg-wafuu-washi-warm"
+                    className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pb-0.5 sm:gap-x-5"
                     aria-label={t("viewerPage.ranking.summaryLabel")}
                 >
-                    <div className="flex flex-col gap-1 border-r border-border px-3 py-4 text-center sm:px-6">
-                        <span className="text-xs tracking-widest text-wafuu-sumi-light">
+                    <div className="flex max-w-full items-baseline gap-1.5">
+                        <span className="shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light">
                             {t("viewerPage.ranking.trackedPlayersLabel")}
                         </span>
-                        <strong className="font-mono text-xl font-semibold tabular-nums text-wafuu-sumi">
+                        <strong className="font-mono text-xs font-medium tabular-nums text-wafuu-sumi">
                             {totals.players}
                         </strong>
                     </div>
-                    <div className="flex flex-col gap-1 border-r border-border px-3 py-4 text-center sm:px-6">
-                        <span className="text-xs tracking-widest text-wafuu-sumi-light">
+                    <div className="flex max-w-full items-baseline gap-1.5">
+                        <span className="shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light">
                             {t("viewerPage.ranking.trackedGamesLabel")}
                         </span>
-                        <strong className="font-mono text-xl font-semibold tabular-nums text-wafuu-sumi">
+                        <strong className="font-mono text-xs font-medium tabular-nums text-wafuu-sumi">
                             {totals.games}
                         </strong>
                     </div>
-                    <div className="flex min-w-0 flex-col gap-1 px-3 py-4 text-center sm:px-6">
-                        <span className="text-xs tracking-widest text-wafuu-sumi-light">
+                    <div className="flex max-w-full items-baseline gap-1.5">
+                        <span className="shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light">
                             {t("viewerPage.ranking.leaderLabel")}
                         </span>
-                        <strong className="truncate text-base font-medium text-wafuu-sumi sm:text-lg">
+                        <strong className="min-w-0 wrap-anywhere text-xs font-medium text-wafuu-sumi">
                             {totals.leader?.displayName ?? "—"}
                         </strong>
                     </div>

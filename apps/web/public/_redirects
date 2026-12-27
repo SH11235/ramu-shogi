@@ -1,0 +1,2 @@
+# 配備の前から開いている画面は、まだ読み込んでいない駒を PNG のパスで取りに来る
+/pieces/:name.png /pieces/:name.webp 302

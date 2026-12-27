@@ -124,15 +124,18 @@ describe("MatchNnueDownloadDialog", () => {
         expect(screen.getByRole("alert").textContent).toBe("読み取りに失敗しました");
     });
 
-    it("失敗の知らせは高さを決めた本文の中に出し、ボタンは本文の外に置く（文が折り返してもボタンが動かない）", () => {
-        render(
-            <MatchNnueDownloadDialog
-                state={state({ error: "通信が止まったため、中断しました" })}
-            />,
-        );
-        const body = screen.getByTestId("nnue-download-body");
-        expect(body.contains(screen.getByRole("alert"))).toBe(true);
-        expect(body.className).toContain("overflow-y-auto");
-        expect(body.contains(screen.getByRole("button", { name: "再試行" }))).toBe(false);
+    it("進み具合と失敗の知らせは説明と同じ場所に重ね、説明の高さは残す（ボタンが動かない）", () => {
+        const { rerender } = render(<MatchNnueDownloadDialog state={state()} />);
+        const description = screen.getByText(/のダウンロードが必要です/).closest("p");
+        const isHidden = () => description?.classList.contains("invisible");
+        expect(isHidden()).toBe(false);
+
+        rerender(<MatchNnueDownloadDialog state={state({ busy: true })} />);
+        expect(isHidden()).toBe(true);
+        expect(description?.parentElement?.contains(screen.getByRole("progressbar"))).toBe(true);
+
+        rerender(<MatchNnueDownloadDialog state={state({ error: "通信が止まりました" })} />);
+        expect(isHidden()).toBe(true);
+        expect(description?.parentElement?.contains(screen.getByRole("alert"))).toBe(true);
     });
 });

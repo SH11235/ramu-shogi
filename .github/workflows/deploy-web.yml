@@ -104,8 +104,9 @@ jobs:
           # build-std の core/std は cargo からはパス依存で、ソースの mtime で再ビルドを判定する。
           # rust-src は毎回入れ直されて新しく見えるため、mtime を固定してキャッシュした成果物を使えるようにする
           find "$(rustc +"${RUST_NIGHTLY_TOOLCHAIN}" --print sysroot)/lib/rustlib/src" -exec touch -h -d @946684800 {} +
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          prefix-key: v1-rust
           workspaces: "packages/rust-core -> target"
           shared-key: deploy-web
       - name: Resolve wasm-bindgen version
