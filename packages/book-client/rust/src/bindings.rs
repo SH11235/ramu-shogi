@@ -13,8 +13,9 @@ use wasm_bindgen::prelude::*;
 use crate::export::{self, Scope, Stage};
 use crate::failure::{BAD_REQUEST, Failure, Thrown};
 use crate::reader::Reader;
+use crate::route::Routes;
 use crate::wire::parse;
-use crate::{added, similar};
+use crate::{added, placed, similar};
 
 #[wasm_bindgen]
 extern "C" {
@@ -192,6 +193,11 @@ impl Book {
         json(self.0.parents(sfen))
     }
 
+    /// `BookRoute`
+    pub fn route(&self, sfen: &str) -> Result<String, JsValue> {
+        json(Routes::default().find(&self.0, sfen))
+    }
+
     /// `PositionSfen[]`
     pub fn with_board(&self, board: &str) -> Result<String, JsValue> {
         json(self.0.with_board(board))
@@ -226,6 +232,24 @@ impl Similar {
     }
 
     /// `{ done, total, finished, found }`。`found` は新しく決まった `SimilarPosition[]`
+    pub fn step(&mut self, book: &Book, max_bytes: f64) -> Result<String, JsValue> {
+        json(self.0.step(&book.0, max_bytes as u64))
+    }
+}
+
+/// 盤に置いた駒を含む局面を探している途中の状態。
+#[wasm_bindgen]
+pub struct Placed(placed::Placed);
+
+#[wasm_bindgen]
+impl Placed {
+    /// `placement` は SFEN の盤の部分。
+    #[wasm_bindgen(constructor)]
+    pub fn new(placement: &str) -> Result<Placed, JsValue> {
+        finish(placed::Placed::new(placement)).map(Self)
+    }
+
+    /// `{ done, total, finished, matched, found }`。`found` は、終わったときに渡す `PlacedPosition[]`
     pub fn step(&mut self, book: &Book, max_bytes: f64) -> Result<String, JsValue> {
         json(self.0.step(&book.0, max_bytes as u64))
     }

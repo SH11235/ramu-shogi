@@ -31,8 +31,6 @@ pub struct Step {
 #[derive(Debug)]
 pub struct Similar {
     query: Query,
-    /// 探した局面。盤だけで探したときは、手番が分からないので `None`。
-    asked: Option<Board>,
     board: Board,
     measure: Measure,
     count: usize,
@@ -52,10 +50,10 @@ impl Similar {
         count: u32,
         max_places: u32,
     ) -> Result<Self> {
-        let (query, board, asked) = match query {
+        let (query, board) = match query {
             SimilarQuery::Position { sfen } => {
                 let (board, _) = board_of(sfen)?;
-                (Query::of(&board), board, Some(board))
+                (Query::of(&board), board)
             }
             SimilarQuery::Board { board } => {
                 let board = Board::from_placement(board, Color::Black).map_err(|_| BAD_REQUEST)?;
@@ -64,9 +62,30 @@ impl Similar {
                     squares,
                     ..Query::default()
                 };
-                (query, board, None)
+                (query, board)
             }
         };
+        Self::search(reader, query, board, count, max_places)
+    }
+
+    /// `board` に置いた駒だけを見て探す。
+    pub(crate) fn of_pieces<S>(
+        reader: &Reader<S>,
+        board: Board,
+        count: u32,
+        max_places: u32,
+    ) -> Result<Self> {
+        let query = Query::pieces_of(&board);
+        Self::search(reader, query, board, count, max_places)
+    }
+
+    fn search<S>(
+        reader: &Reader<S>,
+        query: Query,
+        board: Board,
+        count: u32,
+        max_places: u32,
+    ) -> Result<Self> {
         let measure = Measure::new(&query, Metric::Weighted);
         let mut added = Vec::with_capacity(reader.added.layer.len());
         for (key, _) in reader.added.layer.iter() {
@@ -76,7 +95,6 @@ impl Similar {
         added.sort_unstable_by(|a, b| b.cmp(a));
         Ok(Self {
             query,
-            asked,
             board,
             measure,
             count: count as usize,
@@ -179,31 +197,10 @@ impl Similar {
             differences,
             places,
             squares: squares.into_iter().map(square_code).collect(),
-            best: self.best(reader, &board, key)?,
+            best: best(reader, &board, key)?,
         });
         self.found += 1;
         Ok(())
-    }
-
-    fn best<S: ReadAt>(
-        &self,
-        reader: &Reader<S>,
-        board: &Board,
-        key: &Key,
-    ) -> Result<Option<BestMove>> {
-        let candidates = reader.candidates(board, key)?.unwrap_or_default();
-        let Some(&Candidate { mv, value, .. }) = candidates.first() else {
-            return Ok(None);
-        };
-        let playable = match &self.asked {
-            Some(asked) => asked.turn == board.turn && mv.legal(&asked.position()?).is_some(),
-            None => false,
-        };
-        Ok(Some(BestMove {
-            usi: mv.usi(),
-            value: value.map(|value| turned(value.into(), board.turn)),
-            playable,
-        }))
     }
 
     /// 持ち駒の枚数の違いの合計。探した局面の持ち駒が分からなければ 0。
@@ -249,6 +246,21 @@ impl Similar {
             },
         }
     }
+}
+
+/// 局面の 1 位の手。
+pub(crate) fn best<S: ReadAt>(
+    reader: &Reader<S>,
+    board: &Board,
+    key: &Key,
+) -> Result<Option<BestMove>> {
+    let candidates = reader.candidates(board, key)?.unwrap_or_default();
+    Ok(candidates
+        .first()
+        .map(|&Candidate { mv, value, .. }| BestMove {
+            usi: mv.usi(),
+            value: value.map(|value| turned(value.into(), board.turn)),
+        }))
 }
 
 /// 違う升。違いの大きい順。

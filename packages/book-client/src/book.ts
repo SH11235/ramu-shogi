@@ -556,6 +556,8 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
             const input = { query, ...DEFAULT_SIMILAR, ...options };
             await ask(back, "similar", input, { signal, onProgress, onItem: onFound });
         },
+        placed: (board, options) => ask(back, "placed", { board }, options),
+        route: (sfen, signal) => ask(back, "route", { sfen }, { signal }),
         withBoard: (board, signal) => ask(back, "withBoard", { board }, { signal }),
 
         additions: additions.api,

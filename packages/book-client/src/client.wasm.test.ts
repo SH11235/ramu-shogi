@@ -248,6 +248,15 @@ describe("開く", () => {
         // 盤を反転しても同じ形なので、探した局面と手番の合う向きで見つかる。
         expect(found[0]).toMatchObject({ sfen: P76_34.replace(" b ", " w "), changes: 1 });
         await expect(book.withBoard(P76.split(" ")[0] ?? "")).resolves.toEqual([P76]);
+        await expect(book.route(P76_34)).resolves.toEqual({
+            line: line("7g7f", "3c3d"),
+            mirrored: false,
+        });
+        const pawn = "9/9/9/9/9/2P6/9/9/9";
+        const placed = await book.placed(pawn);
+        expect(placed.matched).toBe(2);
+        expect(placed.positions[0]).toMatchObject({ sfen: P76, line: line("7g7f"), changes: 0 });
+        await expect(book.placed("9/9/9/9/PP7/9/9/9/9")).resolves.toMatchObject({ matched: 0 });
     });
 
     it("同じ中身なら前の印と索引を使い、違えば別の定跡にする", async () => {

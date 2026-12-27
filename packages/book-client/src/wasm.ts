@@ -27,6 +27,7 @@ export interface WasmBook {
     line(line: string, extend: number): string;
     ahead(request: string, usi: string): string;
     parents(sfen: string): string;
+    route(sfen: string): string;
     with_board(board: string): string;
     /** 1 局面を引くだけ進める。まだ決まらなければ `null`。 */
     check_step(): string;
@@ -34,7 +35,8 @@ export interface WasmBook {
     preview(limit: number): string;
 }
 
-export interface WasmSimilar {
+/** 少しずつ進める探しもの。 */
+export interface WasmSearch {
     free(): void;
     step(book: WasmBook, maxBytes: number): string;
 }
@@ -47,7 +49,8 @@ export interface WasmSimilar {
  */
 export interface BookWasm<Book extends WasmBook = WasmBook> {
     Book: new (source: ByteSource, cacheBytes: number) => Book;
-    Similar: new (book: Book, query: string, count: number, maxPlaces: number) => WasmSimilar;
+    Similar: new (book: Book, query: string, count: number, maxPlaces: number) => WasmSearch;
+    Placed: new (placement: string) => WasmSearch;
     /** 書いた局面の数を返す。少し進めるたびに `pause` を待ち、投げられたら止まる。 */
     cut(
         book: Book,

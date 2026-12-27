@@ -88,8 +88,7 @@ fn differences_are_told_by_piece() {
             "changes": 7,
             "places": 9,
             "squares": ["2b", "8h", "3a", "3b", "4a", "7h", "6i"],
-            // 探した局面では、金がもう上がっている。
-            "best": { "usi": "6i7h", "value": 20, "playable": false },
+            "best": { "usi": "6i7h", "value": 20 },
         }])
     );
 }
@@ -113,13 +112,7 @@ fn a_pawn_exchange_counts_its_squares_and_hands() {
     // 飛車と 9 筋の歩の 2 升ずつ、交換した歩の 2 升と、持ち駒の 2 枚。
     assert_eq!((found[0].places, found[0].squares.len()), (8, 6));
     // 後手番の 1 位の手も、評価値はプラスが先手良し。
-    assert_eq!(
-        found[0]
-            .best
-            .as_ref()
-            .map(|best| (best.value, best.playable)),
-        Some((Some(10), false))
-    );
+    assert_eq!(found[0].best.as_ref().unwrap().value, Some(10));
 }
 
 #[test]
@@ -138,10 +131,7 @@ fn added_positions_are_mixed_in_by_distance() {
         [sfen(near), sfen(added), sfen(far)].each_ref()
     );
     let best = found[1].best.as_ref().unwrap();
-    assert_eq!(
-        (&*best.usi, best.value, best.playable),
-        ("6g6f", Some(5), true)
-    );
+    assert_eq!((&*best.usi, best.value), ("6g6f", Some(5)));
 }
 
 #[test]
@@ -153,7 +143,6 @@ fn a_bare_board_ignores_turn_and_hands_and_may_lack_kings() {
         serde_json::to_value(&found[0].differences).unwrap(),
         json!([{ "kind": "added", "square": "5a", "piece": "k" }])
     );
-    assert!(!found[0].best.as_ref().unwrap().playable);
     let same = "lnsgkg1nl/1r5s1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/7R1/LNSGKGSNL".to_string();
     assert!(search(&reader, &SimilarQuery::Board { board: same }, 3, 8).is_empty());
 }
@@ -185,27 +174,6 @@ fn only_what_really_differs_is_counted() {
     let board = sfen.split(' ').next().unwrap().to_string();
     let hits = search(&reader, &SimilarQuery::Board { board }, 1, 3);
     assert_eq!((hits[0].places, hits[0].changes), (3, 2));
-}
-
-#[test]
-fn a_drop_by_the_other_side_cannot_be_played() {
-    // どちらも歩を持っているので、手番を見なければ同じ歩を打てる。
-    let mut book = entry("", &[("P*5e", 20)]);
-    let recorded = "3k5/9/9/9/9/9/9/9/4K4 b Pp";
-    book.key = Board::from_sfen(recorded).unwrap().0.key().unwrap();
-    let reader = open(bytes(DB, &[book]));
-    for (asked, playable) in [
-        ("3k5/9/9/9/9/9/9/9/4K4 w Pp", false),
-        ("3k5/9/9/9/9/9/9/9/3K5 b Pp", true),
-    ] {
-        let query = SimilarQuery::Position {
-            sfen: asked.to_string(),
-        };
-        let found = search(&reader, &query, 1, 8);
-        assert_eq!(found[0].sfen, recorded);
-        let best = found[0].best.as_ref().unwrap();
-        assert_eq!((best.value, best.playable), (Some(20), playable));
-    }
 }
 
 #[test]
