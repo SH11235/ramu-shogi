@@ -301,9 +301,10 @@ export function createBookReader({ createClient, prepare, onState }: ReaderParts
             }
         },
         onInfo: ({ nodeId }, id, info) => onInfo(nodeId, id, info),
-        onFinished({ nodeId }) {
-            // 別の手や局面へ移るために止めたのなら、もう `nodeId` を読ませていない。
-            if (!watch || nodeId !== (watch.lookup?.nodeId ?? watch.target.sfen)) return;
+        onFinished() {
+            // 移るか止めた後の終わりなら、次の読みが控えている。止まり切る前に同じ局面へ戻ることもあるので、
+            // 局面では見分けない。
+            if (!watch || controller.getState().following) return;
             // 読み切って終わったとき。別に読む手なら、そろわなくても次へ進む。
             if (watch.lookup) lookNext(watch);
             else leave();

@@ -8,7 +8,7 @@ import type {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HIRATE } from "../book-test-support";
 import { walkLine } from "../positions";
-import { createBookReader, type ReaderState } from "./reader";
+import { type BookReader, createBookReader, type ReaderState } from "./reader";
 
 const LINE = { start: HIRATE, startPly: 0, moves: ["2g2f", "8c8d", "2f2e"] };
 const SFENS = walkLine(LINE).map(({ sfen }) => sfen);
@@ -37,13 +37,14 @@ const whole = (depth: number, scoreCp: number, pv: string[], turn: keyof typeof 
     );
 
 /** 読んでいる局面と、手放したかだけを覚えるエンジン。 */
-function createFakeEngine({ resumable = true } = {}) {
+function createFakeEngine({ resumable = true, pauseMs = 0 } = {}) {
     const started: string[][] = [];
     const lines: string[] = [];
     const listeners = new Set<(event: EngineEvent) => void>();
     let moves: string[] = [];
     let running = 0;
     let send: (event: EngineInfoEvent) => void = () => undefined;
+    let endNow = () => {};
     const client = {
         init: async () => undefined,
         loadPosition: async (_sfen: string, next: string[] = []) => {
@@ -80,11 +81,17 @@ function createFakeEngine({ resumable = true } = {}) {
                     const finished = new Promise<AnalysisFinished>((resolve) => {
                         end = resolve;
                     });
+                    endNow = () => {
+                        running -= 1;
+                        end({ sessionId, resumable: false } as AnalysisFinished);
+                    };
                     return {
                         sessionId,
                         runId: 1,
                         finished,
                         async pause() {
+                            if (pauseMs > 0)
+                                await new Promise((resolve) => setTimeout(resolve, pauseMs));
                             running -= 1;
                             end({ sessionId, resumable: false } as AnalysisFinished);
                             return finished;
@@ -106,6 +113,8 @@ function createFakeEngine({ resumable = true } = {}) {
             for (const event of events) send(event);
         },
         sender: () => send,
+        /** 読み切って、自分から終わる。 */
+        finish: () => endNow(),
         disposed: () => client.dispose.mock.calls.length > 0,
     };
 }
@@ -173,6 +182,31 @@ describe("createBookReader", () => {
         engine.send(whole(5, 30, ["2f2e"]));
         await settle();
         expect(valueAt(2)).toEqual(["2f2e", 30]);
+    });
+
+    it.each([
+        ["次の局面へ進んで", (reader: BookReader) => reader.read(target(1))],
+        ["止めて", (reader: BookReader) => reader.pause()],
+    ])("%s、止まり切る前に戻っても、続きの結果を出す", async (_, move) => {
+        const { engine, reader, state } = setUp(createFakeEngine({ pauseMs: 20 }));
+        const reading = () => state()?.readings.get(SFENS[0]);
+        reader.read(target(0));
+        await settle();
+        engine.send(whole(12, 40, ["2g2f"]));
+        await settle();
+        move(reader);
+        await vi.advanceTimersByTimeAsync(5);
+        reader.read(target(0));
+        // 止まる間際の結果は、もう新しい読みのものとして届く。
+        engine.send(whole(13, 50, ["2g2f"]));
+        await settle();
+        engine.send(whole(16, 60, ["2g2f"]));
+        await settle();
+        expect(engine.running()).toBe(1);
+        expect(reading()).toMatchObject({ depth: 16, running: true });
+        engine.finish();
+        await settle();
+        expect(reading()).toMatchObject({ depth: 16, running: false });
     });
 
     it("前に深く読んだ局面へ戻ったら、同じ深さに届くまで前の結果を残す", async () => {
