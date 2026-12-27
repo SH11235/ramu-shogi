@@ -15,6 +15,7 @@ export function StudyNavBar({
     start = 0,
     index,
     total,
+    position = `${index} / ${total}`,
     onToStart,
     onBack,
     onForward,
@@ -26,6 +27,8 @@ export function StudyNavBar({
     start?: number;
     index: number;
     total: number;
+    /** いまの手数の書き方。`total` が手順の終わりを表さないときに替える。 */
+    position?: string;
     onToStart: () => void;
     onBack: () => void;
     onForward: () => void;
@@ -64,7 +67,7 @@ export function StudyNavBar({
                 <PrevIcon />
             </StudyIconButton>
             <output className="min-w-[4.5rem] text-center font-mono text-sm tabular-nums text-wafuu-sumi">
-                {`${index} / ${total}`}
+                {position}
             </output>
             <StudyIconButton
                 label={t("study.navBar.nextButton")}

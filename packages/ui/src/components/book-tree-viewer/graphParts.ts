@@ -8,6 +8,8 @@ export interface GraphGeometry {
     boxHeight: number;
     headerHeight: number;
     pad: number;
+    /** 線の曲がり角の、子の箱からの距離。 */
+    bend?: number;
 }
 
 export interface Placed {
@@ -101,11 +103,11 @@ export const boxTop = ({ headerHeight, pad, rowHeight }: GraphGeometry, row: num
  * 送るたびの描き直しが重い）。
  */
 export function edgePath(geometry: GraphGeometry, parent: Placed, child: Placed, area: GraphArea) {
-    const { boxWidth, boxHeight } = geometry;
+    const { boxWidth, boxHeight, bend = 10 } = geometry;
     const x1 = boxLeft(geometry, parent.col) + boxWidth;
     const x2 = boxLeft(geometry, child.col);
     // 曲がり角は子の手の近くに置く（親の手の右に出す開閉の丸と重ならないように）。
-    const xm = x2 - 10;
+    const xm = x2 - bend;
     const y1 = boxTop(geometry, parent.row) + boxHeight / 2;
     const y2 = boxTop(geometry, child.row) + boxHeight / 2;
     const top = area.top;

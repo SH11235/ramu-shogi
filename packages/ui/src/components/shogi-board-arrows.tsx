@@ -17,8 +17,15 @@ export interface ShogiBoardArrow {
     /** 指す側。矢印の色は指す側の色（先手 = 朱、後手 = 藍）。review だけは側によらず最善手の色。 */
     side: "sente" | "gote";
     emphasis: ShogiBoardArrowEmphasis;
+    /** 中を塗らずに縁だけを描く。薦める手と、棋譜で指した手のような、種類の違う手を見分ける。 */
+    outline?: boolean;
     /** 駒打ちのときの駒。行き先に薄く描く。 */
     dropPiece?: PieceType;
+    /**
+     * 打つ駒の、駒台の中の位置。盤の左上を 0、1 マスを 1 とする、画面の向きの座標。
+     * 盤と駒台の間が決まっている画面で渡すと、輪の代わりに、駒台からの矢印を引く。
+     */
+    dropFrom?: readonly [number, number];
     /** 矢印の先に付ける短い札。 */
     label?: string;
 }
@@ -46,7 +53,7 @@ export function moveArrow(
 const FILES = "987654321";
 const RANKS = "abcdefghi";
 
-type Point = [number, number];
+type Point = readonly [number, number];
 
 /** マスの中心（盤の左上を 0、1 マスを 1 とする座標）。読めないマスは null。 */
 function centerOf(square: string, flip: boolean): Point | null {
@@ -65,6 +72,8 @@ const STYLE = {
 
 /** 後に描くものほど上に重なる。 */
 const DRAW_ORDER: readonly ShogiBoardArrowEmphasis[] = ["faint", "secondary", "primary", "review"];
+/** 中を抜いた矢印の、縁の太さ。 */
+const OUTLINE_WIDTH = 0.045;
 
 function arrowPath(from: Point, to: Point, width: number): string {
     const dx = to[0] - from[0];
@@ -229,7 +238,9 @@ export function ShogiBoardArrows({
         return [{ mark, center }];
     });
     const ordered = [...arrows].sort(
-        (a, b) => DRAW_ORDER.indexOf(a.emphasis) - DRAW_ORDER.indexOf(b.emphasis),
+        (a, b) =>
+            Number(a.outline ?? false) - Number(b.outline ?? false) ||
+            DRAW_ORDER.indexOf(a.emphasis) - DRAW_ORDER.indexOf(b.emphasis),
     );
     const labels = placeLabels(
         arrows,
@@ -246,7 +257,10 @@ export function ShogiBoardArrows({
                 data-testid="shogi-board-arrows"
                 viewBox="0 0 9 9"
                 preserveAspectRatio="none"
-                className="absolute inset-0 h-full w-full"
+                className={cn(
+                    "absolute inset-0 h-full w-full",
+                    arrows.some(({ dropFrom }) => dropFrom) && "overflow-visible",
+                )}
             >
                 {ordered.map((arrow) => {
                     const to = centerOf(arrow.to, flipBoard);
@@ -254,62 +268,67 @@ export function ShogiBoardArrows({
                     const { width, opacity } = STYLE[arrow.emphasis];
                     const review = arrow.emphasis === "review";
                     const sente = arrow.side === "sente";
-                    const key = `${arrow.from ?? arrow.dropPiece}-${arrow.to}-${arrow.emphasis}`;
-                    if (arrow.from === null) {
-                        // 駒打ちは駒台の位置が画面の幅で変わるので、矢印にせず行き先に駒の影と輪を描く。
-                        const upsideDown = flipBoard
-                            ? arrow.side === "sente"
-                            : arrow.side === "gote";
-                        const image = arrow.dropPiece
-                            ? getPieceImagePath(arrow.side, arrow.dropPiece, false, upsideDown)
-                            : null;
-                        return (
-                            <g key={key} data-arrow={arrow.emphasis} data-drop="">
-                                {image && (
-                                    <image
-                                        href={image}
-                                        x={to[0] - 0.45}
-                                        y={to[1] - 0.45}
-                                        width={0.9}
-                                        height={0.9}
-                                        opacity={0.32}
-                                    />
-                                )}
+                    const { outline = false } = arrow;
+                    const key = `${arrow.from ?? arrow.dropPiece}-${arrow.to}-${arrow.emphasis}-${outline}`;
+                    const stroke = review
+                        ? "stroke-study-best"
+                        : sente
+                          ? "stroke-wafuu-shu"
+                          : "stroke-wafuu-ai";
+                    const fill = review
+                        ? "fill-study-best"
+                        : sente
+                          ? "fill-wafuu-shu"
+                          : "fill-wafuu-ai";
+                    const from =
+                        arrow.from === null ? arrow.dropFrom : centerOf(arrow.from, flipBoard);
+                    // 移動元と移動先が同じ手は向きが決まらない（描くと座標が NaN になる）。
+                    const directed = from && (from[0] !== to[0] || from[1] !== to[1]);
+                    const path = directed && (
+                        <path
+                            key={key}
+                            data-arrow={outline ? "outline" : arrow.emphasis}
+                            d={arrowPath(from, to, width)}
+                            {...(outline
+                                ? {
+                                      fill: "none",
+                                      strokeWidth: OUTLINE_WIDTH,
+                                      strokeLinejoin: "round" as const,
+                                      className: stroke,
+                                  }
+                                : { fillOpacity: opacity, className: fill })}
+                        />
+                    );
+                    if (arrow.from !== null) return path || null;
+                    const upsideDown = flipBoard ? sente : !sente;
+                    const image = arrow.dropPiece
+                        ? getPieceImagePath(arrow.side, arrow.dropPiece, false, upsideDown)
+                        : null;
+                    return (
+                        <g key={key} data-arrow={outline ? "outline" : arrow.emphasis} data-drop="">
+                            {image && (
+                                <image
+                                    href={image}
+                                    x={to[0] - 0.45}
+                                    y={to[1] - 0.45}
+                                    width={0.9}
+                                    height={0.9}
+                                    opacity={0.32}
+                                />
+                            )}
+                            {/* 駒台の位置が分からない画面では、行き先に輪を描く。 */}
+                            {path || (
                                 <circle
                                     cx={to[0]}
                                     cy={to[1]}
                                     r={0.42}
                                     fill="none"
-                                    strokeWidth={width * 0.45}
+                                    strokeWidth={outline ? OUTLINE_WIDTH : width * 0.45}
                                     strokeOpacity={opacity}
-                                    className={
-                                        review
-                                            ? "stroke-study-best"
-                                            : sente
-                                              ? "stroke-wafuu-shu"
-                                              : "stroke-wafuu-ai"
-                                    }
+                                    className={stroke}
                                 />
-                            </g>
-                        );
-                    }
-                    const from = centerOf(arrow.from, flipBoard);
-                    // 移動元と移動先が同じ手は向きが決まらない（描くと座標が NaN になる）。
-                    if (!from || (from[0] === to[0] && from[1] === to[1])) return null;
-                    return (
-                        <path
-                            key={key}
-                            data-arrow={arrow.emphasis}
-                            d={arrowPath(from, to, width)}
-                            fillOpacity={opacity}
-                            className={
-                                review
-                                    ? "fill-study-best"
-                                    : sente
-                                      ? "fill-wafuu-shu"
-                                      : "fill-wafuu-ai"
-                            }
-                        />
+                            )}
+                        </g>
                     );
                 })}
                 {verdicts.map(({ mark, center }) => (

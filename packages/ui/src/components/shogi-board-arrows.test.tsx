@@ -44,6 +44,33 @@ describe("ShogiBoardArrows", () => {
         expect(container.querySelector("image")).not.toBeNull();
     });
 
+    it("駒台の位置を渡すと、駒打ちもそこからの矢印で描く", () => {
+        const container = renderArrows([
+            {
+                from: null,
+                to: "5e",
+                side: "sente",
+                emphasis: "primary",
+                dropPiece: "B",
+                dropFrom: [9.6, 8],
+            },
+        ]);
+        expect(container.querySelector("path")?.getAttribute("d")).toContain("4.500 4.500");
+        expect(container.querySelector("circle")).toBeNull();
+        expect(container.querySelector("image")).not.toBeNull();
+    });
+
+    it("中を抜いた矢印は縁だけを描き、塗った矢印の上に重ねる", () => {
+        const container = renderArrows([
+            { from: "2g", to: "2f", side: "gote", emphasis: "primary", outline: true },
+            { from: "7g", to: "7f", side: "gote", emphasis: "primary" },
+        ]);
+        const paths = [...container.querySelectorAll("path")];
+        expect(paths.map((path) => path.dataset.arrow)).toEqual(["primary", "outline"]);
+        expect(paths[1].getAttribute("fill")).toBe("none");
+        expect(paths[1].classList).toContain("stroke-wafuu-ai");
+    });
+
     it("読めないマスの手は描かない", () => {
         const container = renderArrows([
             { from: "7x", to: "7f", side: "sente", emphasis: "primary" },
