@@ -221,8 +221,15 @@ function Parts() {
                 ))}
             </div>
             <div className="grid w-full max-w-[390px] grid-cols-2">
-                {[3, 6].map((n) => (
-                    <BookSimilarCard key={n} {...cards} stacked showsHands position={example(n)} />
+                {[1, 2].map((n) => (
+                    <BookSimilarCard
+                        key={n}
+                        {...cards}
+                        stacked
+                        showsHands
+                        title="13手目 ☗7八金"
+                        position={example(0)}
+                    />
                 ))}
             </div>
             <div className="flex gap-2">

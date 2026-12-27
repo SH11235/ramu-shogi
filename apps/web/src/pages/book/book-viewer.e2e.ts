@@ -195,7 +195,11 @@ for (const size of WINDOWS) {
         await openEntry(page, "画像から");
         await (await chooser).setFiles({ name: "board.png", mimeType: "image/png", buffer });
         await expect(page.getByRole("heading", { name: "画像から" })).toBeVisible();
-        await same("画像");
+        // 幅のある画面では、盤の場所に渡した画像が入り、読み取った盤は欄の中に出る。
+        const image = page.getByAltText("渡した画像");
+        await expect(board(page)).toHaveCount(1);
+        if ((await image.count()) === 0) await same("画像");
+        else expect((await boxOf(image)).y).toBeGreaterThanOrEqual(start.y);
         await page.keyboard.press("Escape");
         await expect(page.getByRole("heading", { name: "画像から" })).toBeHidden();
         await same("画像から戻った後");
@@ -678,6 +682,38 @@ test("棋譜を貼るは、写しが入っていても、開くを押すまで�
     await expect(page.getByText("最後まで定跡にある手です")).toBeVisible();
     await at(page, 8);
 });
+
+for (const size of [
+    [1280, 800],
+    [390, 664],
+] as const) {
+    test(`${size.join("×")} で駒を並べて見つけた局面を開き、戻ると駒も一覧も残る`, async ({
+        page,
+    }) => {
+        await openSample(page, size);
+        await openEntry(page, "駒を並べる");
+        await page.getByRole("button", { name: "先手の銀" }).click();
+        await board(page).locator('[data-square="7g"]').click();
+        await page.getByRole("button", { name: "後手の銀" }).click();
+        await board(page).locator('[data-square="2b"]').click();
+        const cards = page.getByRole("button", { name: /^\d+手目 .*持ち駒/ });
+        const list = page.getByRole("button", { name: /^見つかった局面/ });
+        if (await list.isVisible()) await list.click();
+        await expect(cards.first()).toBeVisible();
+        const third = cards.nth(2);
+        await third.scrollIntoViewIfNeeded();
+        const [name, ply] = /^(\d+)手目 [☗☖]/.exec((await third.textContent()) ?? "") ?? [];
+        await third.click();
+        await at(page, Number(ply));
+        expect(name).toBeTruthy();
+
+        await page.goBack();
+        await expect(panelTitle(page, "見つかった局面")).toBeVisible();
+        await expect(cards.nth(2)).toBeInViewport();
+        await expect(board(page).locator('[data-square="7g"] img')).toHaveCount(1);
+        await expect(board(page).locator('[data-square="7f"] img')).toHaveCount(0);
+    });
+}
 
 test("画像と並べかけの盤は、読み込み直すと閲覧に戻る", async ({ page }) => {
     await openSample(page, [1280, 800], "&ply=6");

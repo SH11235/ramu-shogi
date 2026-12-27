@@ -56,7 +56,7 @@ it("小盤は、大きさを省くと幅いっぱいになり、最後の手の�
     const v = render(<BookMiniBoard sfen={STUDY_HIRATE_SFEN} lastMove={lastMove} arrow={arrow} />);
     const board = v.container.firstElementChild as HTMLElement;
     expect(board.style.width).toBe("100%");
-    expect(v.container.querySelectorAll("[data-square]")).toHaveLength(81);
+    expect(v.container.querySelectorAll("[data-cell]")).toHaveLength(81);
     expect(v.container.querySelector("svg")).not.toBeNull();
     v.rerender(<BookMiniBoard sfen={STUDY_HIRATE_SFEN} cellSize={12} />);
     expect(v.container.querySelector("svg")).toBeNull();

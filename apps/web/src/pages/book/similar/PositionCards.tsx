@@ -6,7 +6,7 @@ import {
 } from "@shogi/ui/components/book/BookSimilarCard";
 
 /** 見つかった局面に書く言葉。 */
-const positionLabels = (): BookSimilarCardProps["labels"] => ({
+export const positionLabels = (): BookSimilarCardProps["labels"] => ({
     changes: (n) => t("bookPage.similar.changes", { n }),
     turn: (side) =>
         side === "sente" ? t("bookPage.similar.senteTurn") : t("bookPage.similar.goteTurn"),

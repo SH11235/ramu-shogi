@@ -1,35 +1,58 @@
+import { parseStudySfen, type Square } from "@shogi/app-core";
 import { type BoardCorners, createBoardReader } from "@shogi/board-reader";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
+import { BookPositionText } from "@shogi/ui/components/book/BookSimilarCard";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
+import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { isOutdated } from "../outdated";
-import { useBookViewer } from "../viewer/context";
-import { Panel, PanelBody } from "../viewer/Panel";
 import {
-    Alternatives,
-    EditorSheet,
-    focusHand,
-    Hands,
-    type HandType,
-    MissingPieces,
-    PositionFooter,
-    secondary,
-    Turn,
-} from "./PositionControls";
+    type ReactElement,
+    type ReactNode,
+    useEffect,
+    useEffectEvent,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
+import { createPortal } from "react-dom";
+import { BOOK_GAP, type BookLayout } from "../layout";
+import { isOutdated } from "../outdated";
+import { positionLabels } from "../similar/PositionCards";
+import { openInBook, openRoute, routeTitle } from "../similar/route";
+import { SimilarCards } from "../similar/SimilarCards";
+import { useSimilar } from "../similar/useSimilar";
+import { BookBoard } from "../viewer/BookBoard";
+import { useBookViewer } from "../viewer/context";
+import { PANEL_TITLE_HEIGHT, Panel, PanelBody } from "../viewer/Panel";
+import { PanelSheet } from "../viewer/PanelSheet";
+import { OpenAsIs } from "./PositionControls";
 import { ReviewRows } from "./ReviewRows";
 import {
+    assess,
+    boardPart,
     type Draft,
     type ImageReview,
     inspect,
+    positionOf,
     readDraft,
     reverseDraft,
-    type Settings,
+    squares,
+    unsettled,
 } from "./reading";
-import { SimilarBoards } from "./SimilarBoards";
-import { SourceImage } from "./SourceImage";
+import { guessCorners, type ImageSize, SourceImage } from "./SourceImage";
 import { useEditorBoard } from "./useEditorBoard";
-import { usePosition } from "./usePosition";
+import { type Match, useMatches } from "./useMatches";
+
+const EMPTY_SFEN = "9/9/9/9/9/9/9/9/9 b -";
+/** 駒の読み違いが、これより多そうなら、囲みの合っていないことを疑ってもらう。 */
+const MANY_DOUBTS = 16;
+/** 盤の右に、升の行を置ける幅と、見つかった局面の言葉だけを置ける幅。 */
+const ROWS_WIDTH = 290;
+const TEXT_WIDTH = 200;
+const COLUMN_GAP = 16;
+/** 読み取った盤の、升を押せる大きさの幅。 */
+const MIN_BOARD_WIDTH = 340;
 
 /** 画像を読む。読んだ結果と直した分は、欄の外に置いて残す。 */
 function useReading({ file, corners, scan, failure, unread }: ImageReview) {
@@ -64,7 +87,7 @@ function useReading({ file, corners, scan, failure, unread }: ImageReview) {
                     const turned = before?.draft.reversed ? reverseDraft(draft) : draft;
                     return {
                         unread: false,
-                        scan: { reading, total: draft.queue.length, draft: turned },
+                        scan: { reading, draft: turned },
                     };
                 });
             },
@@ -86,121 +109,260 @@ function useReading({ file, corners, scan, failure, unread }: ImageReview) {
     };
 }
 
-function ReadingBoard({ busy }: { busy: boolean }) {
-    const { current } = useBookViewer();
-    useEditorBoard({ sfen: current.sfen, busy, overlay: busy ? readingOverlay : null });
-    return null;
+/** 読み取った盤の 1 マスと、盤の右に残る幅。右に何も置けなければ、幅は 0。 */
+function boardPlan({ kind, movesWidth, lineWidth, panelHeight }: BookLayout) {
+    const width = kind === "middle" ? movesWidth : movesWidth + BOOK_GAP + lineWidth;
+    const beside = [ROWS_WIDTH, TEXT_WIDTH].find((side) => width - side >= MIN_BOARD_WIDTH) ?? 0;
+    const cell = Math.floor(
+        Math.min(
+            (width - 54 - (beside && beside + COLUMN_GAP)) / 10.6,
+            (panelHeight - PANEL_TITLE_HEIGHT - 28) / 9,
+            36,
+        ),
+    );
+    return { cell, beside: beside && width - 10.6 * cell - 54 - COLUMN_GAP };
 }
-const readingOverlay = <ReadingStatus />;
+
+interface ReadBoardProps {
+    sfen: string;
+    marked?: readonly number[];
+    busy: boolean;
+    onSquare?: (square: Square) => void;
+}
+
+const readingOverlay = (
+    <div className="absolute inset-0 flex items-center justify-center">
+        <div className="flex items-center gap-2 rounded-md bg-background px-3 py-2 text-sm text-wafuu-sumi">
+            <ReadingStatus />
+        </div>
+    </div>
+);
 function ReadingStatus() {
     return (
-        <div className="absolute inset-0 flex items-center justify-center">
-            <div
-                role="status"
-                className="flex items-center gap-2 rounded-md bg-background px-3 py-2 text-sm text-wafuu-sumi"
-            >
-                <Spinner size="sm" className="text-wafuu-sumi" />
-                {t("bookPage.image.reading")}
-            </div>
+        <>
+            <Spinner size="sm" className="text-wafuu-sumi" label="" aria-hidden="true" />
+            <span role="status">{t("bookPage.image.reading")}</span>
+        </>
+    );
+}
+
+/** 読み取った盤。スマホでは、いつもの盤の場所に出す。 */
+function PhoneReadBoard({ busy, ...board }: ReadBoardProps) {
+    useEditorBoard({ ...board, busy, overlay: busy ? readingOverlay : undefined });
+    return null;
+}
+
+/** 読み取った盤。幅の広い画面では、いつもの盤の場所に渡された画像を置くので、欄の中に出す。 */
+function InlineReadBoard({ sfen, marked = [], busy, onSquare }: ReadBoardProps) {
+    const { layout, view } = useBookViewer();
+    const position = parseStudySfen(sfen);
+    return (
+        <div className="shrink-0">
+            <BookBoard
+                cell={boardPlan(layout).cell}
+                flipped={view.flipped}
+                position={position}
+                sfen={sfen}
+                lastMove={null}
+                best={null}
+                marks={null}
+                preview={null}
+                override={{
+                    position,
+                    squares: marked.map((i) => squares[i]),
+                    dimmed: busy,
+                    overlay: busy ? readingOverlay : undefined,
+                    onSquare: busy ? undefined : (square) => onSquare?.(square as Square),
+                }}
+                onMove={() => undefined}
+            />
         </div>
     );
 }
-function Review({
-    busy,
-    scan,
-    setDraft,
-    src,
-    source,
-}: {
+
+/** いつもの盤の場所に、渡された画像を置く。 */
+function ImageSlot({ children }: { children: ReactNode }) {
+    const { setBoardOverride } = useBookViewer();
+    const [slot, setSlot] = useState<HTMLElement | null>(null);
+    useLayoutEffect(() => {
+        setBoardOverride({ position: parseStudySfen(EMPTY_SFEN), slot: setSlot });
+        return () => setBoardOverride(null);
+    }, [setBoardOverride]);
+    return (
+        slot &&
+        createPortal(
+            <div className="size-full rounded-md bg-wafuu-washi-warm">{children}</div>,
+            slot,
+        )
+    );
+}
+
+interface FoundProps {
+    matches: readonly Match[] | null;
+    failed: boolean;
+    retry: () => void;
+    opening: boolean;
+    onOpening: () => void;
+}
+
+/** 読み取った盤が、定跡のどこにあるか。 */
+function Found({ matches, failed, retry, opening, onOpening }: FoundProps) {
+    const viewer = useBookViewer();
+    const notation = useMoveDisplayNotation();
+    if (failed) {
+        return (
+            <div className="flex flex-col items-start gap-2">
+                <p role="alert" className="text-destructive">
+                    {t("bookPage.place.failed")}
+                </p>
+                <Button variant="outline" onClick={retry}>
+                    {t("bookPage.image.retry")}
+                </Button>
+            </div>
+        );
+    }
+    if (!matches) return <Spinner size="sm" className="text-wafuu-sumi" />;
+    if (matches.length === 0) {
+        return (
+            <div className="flex flex-col items-start gap-2">
+                <p role="status">{t("bookPage.image.unknown")}</p>
+                <Button variant="outline" aria-expanded={opening} onClick={onOpening}>
+                    {t("bookPage.image.openAsIs")}
+                </Button>
+            </div>
+        );
+    }
+    // 画像の向きのままの局面が 1 つだけなら、それを勧める。
+    const [first, second] = matches;
+    const likely = second && first.mirrored === second.mirrored ? null : first;
+    return (
+        <div className="flex flex-col gap-3">
+            <p role="status">{t("bookPage.image.known")}</p>
+            {matches.map((match) => (
+                <div key={match.sfen} className="flex flex-col items-start gap-2">
+                    <BookPositionText
+                        position={match}
+                        title={routeTitle(match, notation)}
+                        showsHands
+                        labels={positionLabels()}
+                    />
+                    <Button
+                        variant={match === likely ? "default" : "outline"}
+                        onClick={() => openRoute(viewer, match)}
+                    >
+                        {t("bookPage.image.open")}
+                    </Button>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+interface ReviewProps {
     busy: boolean;
     scan: NonNullable<ImageReview["scan"]>;
-    setDraft: (d: Draft) => void;
+    setDraft: (draft: Draft) => void;
     src: string;
-    source: React.ReactNode;
-}) {
-    const { layout, book } = useBookViewer();
-    const { draft, reading, total } = scan;
-    const result = usePosition(book, draft);
-    const scroll = useRef<HTMLDivElement>(null);
+    /** スマホで、渡された画像を開くボタン。 */
+    source: ReactNode;
+}
+
+function Review({ busy, scan, setDraft, src, source }: ReviewProps) {
+    const viewer = useBookViewer();
+    const { book, state, layout, view } = viewer;
+    const { draft, reading } = scan;
+    const board = boardPart(draft);
+    const { matches, failed, retry } = useMatches(busy ? null : board);
+    const none = matches?.length === 0;
+    const search = useSimilar(book, none ? { board } : null);
+    const [opening, setOpening] = useState(false);
+    const doubtful = unsettled(draft);
+    const problem = none && opening ? assess(draft, positionOf(draft)).problem : undefined;
     const rows = useRef<HTMLDivElement>(null);
-    useEditorBoard({
-        sfen: result.key,
-        queue: draft.queue,
-        trouble: result.problem?.squares,
-        onSquare: (square) => {
-            setDraft(inspect(draft, square));
-            const container = scroll.current;
-            const top = rows.current?.offsetTop ?? 0;
-            if (
-                container &&
-                (container.scrollTop > top ||
-                    container.scrollTop + container.clientHeight <
-                        top + (rows.current?.clientHeight ?? 0))
-            )
-                container.scrollTop = top;
-        },
+    const readBoard = {
+        sfen: `${board} b -`,
+        marked: [...doubtful, ...(problem?.squares ?? [])],
         busy,
-        overlay: busy ? readingOverlay : null,
-    });
-    const controls = {
-        result,
-        change: (changes: Partial<Settings>) =>
-            setDraft({ ...draft, manual: { ...draft.manual, ...changes } }),
+        onSquare(square: Square) {
+            setDraft(inspect(draft, square));
+            rows.current?.scrollIntoView?.({ block: "nearest" });
+        },
     };
-    const phone = layout.kind === "phone";
-    /** スマホの持ち駒のシート。`focus` は、開いて移る先の駒。 */
-    const [sheet, setSheet] = useState<{ open: boolean; focus?: HandType }>({ open: false });
-    return (
-        <PanelBody
-            ref={scroll}
-            footer={
-                <PositionFooter
-                    result={result}
-                    from="image"
-                    busy={busy}
-                    onMissing={phone ? (focus) => setSheet({ open: true, focus }) : undefined}
-                />
-            }
-        >
-            {layout.kind === "middle" && source}
-            <div ref={rows}>
-                <div className="flex items-center gap-2 py-1">
-                    {phone && source}
-                    <Turn {...controls} />
-                </div>
-                <div inert={busy}>
-                    <ReviewRows
-                        draft={draft}
-                        setDraft={setDraft}
-                        corners={reading.corners}
-                        src={src}
-                        phone={phone}
-                        warning={reading.needsCheck || total > 16}
-                        total={total}
-                    />
-                </div>
+    const found = (
+        <Found
+            matches={matches}
+            failed={failed}
+            retry={retry}
+            opening={opening}
+            onOpening={() => setOpening(!opening)}
+        />
+    );
+    const unsure = reading.needsCheck || draft.rows.length > MANY_DOUBTS;
+    const rest = (
+        <>
+            <div ref={rows} inert={busy} className="py-1">
+                <p className="py-1 text-wafuu-sumi-light">
+                    {unsure
+                        ? t("bookPage.image.warning")
+                        : doubtful.length > 0
+                          ? t("bookPage.image.check", { n: doubtful.length })
+                          : t("bookPage.image.hint")}
+                </p>
+                <ReviewRows draft={draft} setDraft={setDraft} corners={reading.corners} src={src} />
             </div>
-            <Alternatives {...controls} />
-            {phone ? (
-                <div className="grid py-1">
-                    <EditorSheet
-                        label={t("bookPage.image.hands")}
-                        open={sheet.open}
-                        onOpenChange={(open) => setSheet({ open })}
-                        onOpenAutoFocus={(event) => {
-                            if (!sheet.focus) return;
-                            event.preventDefault();
-                            focusHand(sheet.focus);
-                        }}
-                    >
-                        <Hands {...controls} />
-                        <MissingPieces result={result} />
-                    </EditorSheet>
-                </div>
-            ) : (
-                <Hands {...controls} />
+            {none && opening && (
+                <OpenAsIs
+                    draft={draft}
+                    setDraft={setDraft}
+                    reverse={() => setDraft(reverseDraft(draft))}
+                />
             )}
-            {!busy && !result.line && <SimilarBoards board={result.board} />}
+            {none && (
+                <section>
+                    <h3 className="border-b border-border py-2 text-base font-medium">
+                        {t("bookPage.similar.title")}
+                    </h3>
+                    <SimilarCards
+                        search={search}
+                        indexing={state.indexing}
+                        flipped={view.flipped}
+                        showsHands
+                        onSelect={(index) => openInBook(viewer, search.found[index].sfen)}
+                    />
+                </section>
+            )}
+        </>
+    );
+    if (layout.kind === "phone") {
+        return (
+            <PanelBody>
+                <PhoneReadBoard {...readBoard} />
+                <div className="flex gap-3 py-2">
+                    {source}
+                    <div className="min-w-0 flex-1">{found}</div>
+                </div>
+                {rest}
+            </PanelBody>
+        );
+    }
+    const { beside } = boardPlan(layout);
+    const allBeside = beside >= ROWS_WIDTH;
+    return (
+        <PanelBody>
+            <div className="flex gap-4 py-2">
+                {/* 右の列だけが長いので、送っても読み取った盤と見比べられるようにする。 */}
+                <div className={cn("self-start", allBeside && "sticky top-2")}>
+                    <InlineReadBoard {...readBoard} />
+                </div>
+                {beside > 0 && (
+                    <div className="min-w-0 flex-1 pt-3">
+                        {found}
+                        {allBeside && rest}
+                    </div>
+                )}
+            </div>
+            {beside === 0 && found}
+            {!allBeside && rest}
         </PanelBody>
     );
 }
@@ -213,109 +375,118 @@ interface ImageSessionProps {
 
 function ImageSession({ review, src, replace }: ImageSessionProps) {
     const { layout, actions } = useBookViewer();
-    const { scan, setDraft, read, fit, busy, failure, corners } = useReading(review);
-    const [overlaid, setOverlaid] = useState(false);
-    const { kind } = layout;
-    const split = kind === "wide" || kind === "tall";
-    const phone = kind === "phone";
+    const { scan, setDraft, read, fit, busy, failure, corners: known } = useReading(review);
+    const [size, setSize] = useState<ImageSize>({ width: 0, height: 0 });
+    const [sheet, setSheet] = useState(false);
+    const phone = layout.kind === "phone";
     const missed = failure === "noBoard";
-    const outdated = failure === "outdated";
-    const image = src && failure !== "undecodable" && failure !== "tooLarge" && (
+    const corners = known ?? (missed && size.width > 0 ? guessCorners(size) : null);
+    const source = failure !== "undecodable" && failure !== "tooLarge" && (
         <SourceImage
             src={src}
+            size={size}
+            onLoad={setSize}
             corners={corners}
-            missed={missed}
-            kind={kind}
-            read={read}
-            fit={fit}
-            reverse={() => {
-                if (scan) setDraft(reverseDraft(scan.draft));
-                // スマホでは、重ねた画像が、向きの替わった盤を隠している。
-                setOverlaid(false);
-            }}
-            replace={replace}
+            // 囲みの見つからなかった画像は、四隅がそろってから読む。
+            onChange={missed ? fit : read}
         />
     );
-    const sheet = (
-        <EditorSheet
-            label={t(missed ? "bookPage.image.fitCorners" : "bookPage.image.overlay")}
-            full
-            {...(missed ? { defaultOpen: true } : { open: overlaid, onOpenChange: setOverlaid })}
+    const readFitted = missed && (
+        <Button
+            disabled={!corners}
+            onClick={() => {
+                if (corners) read(corners);
+                setSheet(false);
+            }}
         >
-            {missed && (
-                <p role="alert" className="text-sm text-destructive">
-                    {t("bookPage.image.noBoard")}
-                </p>
-            )}
-            {image}
-        </EditorSheet>
+            {t("bookPage.image.readFitted")}
+        </Button>
     );
+    const change = (
+        <Button variant="outline" onClick={replace}>
+            {t("bookPage.image.replace")}
+        </Button>
+    );
+    const sourceSheet = (trigger: ReactElement) => (
+        <PanelSheet
+            title={t("bookPage.image.source")}
+            trigger={trigger}
+            open={sheet}
+            onOpenChange={setSheet}
+        >
+            <div className="flex h-full flex-col gap-2">
+                {missed && <p>{t("bookPage.image.fitHint")}</p>}
+                <div className="min-h-0 flex-1">{source}</div>
+                {readFitted}
+            </div>
+        </PanelSheet>
+    );
+
+    function failed(reason: NonNullable<typeof failure>) {
+        const outdated = reason === "outdated";
+        return (
+            <div className="flex flex-col items-start gap-3 py-2">
+                <p role="alert" className="font-medium">
+                    {outdated ? t("bookPage.viewer.outdated") : t(`bookPage.image.${reason}`)}
+                </p>
+                {missed && !phone && <p>{t("bookPage.image.fitHint")}</p>}
+                <div className="flex flex-wrap gap-2">
+                    {missed &&
+                        (phone
+                            ? sourceSheet(<Button>{t("bookPage.image.fitCorners")}</Button>)
+                            : readFitted)}
+                    {outdated && (
+                        <Button onClick={() => location.reload()}>
+                            {t("bookPage.viewer.reload")}
+                        </Button>
+                    )}
+                    {reason === "unavailable" && (
+                        <Button onClick={() => read()}>{t("bookPage.image.retry")}</Button>
+                    )}
+                    {!outdated && change}
+                </div>
+            </div>
+        );
+    }
+    const ReadBoard = phone ? PhoneReadBoard : InlineReadBoard;
     return (
         <Panel
             title={t("bookPage.give.image")}
+            // 読めなかったときは、理由のすぐ下に出す。
+            actions={!failure && change}
             onClose={() => actions.setPanel("moves")}
             scroll={false}
             className="text-wafuu-sumi"
         >
-            <div className="flex min-h-0 min-w-0 flex-1 gap-5">
-                {split && <div className="min-w-0 max-w-[30rem] flex-1 overflow-auto">{image}</div>}
-                <div
-                    className={cn(
-                        "flex min-h-0 min-w-0 flex-1 flex-col",
-                        kind === "wide" && "max-w-[16.375rem]",
-                    )}
-                >
-                    {scan && !failure ? (
-                        <Review
-                            busy={busy}
-                            scan={scan}
-                            setDraft={setDraft}
-                            src={src}
-                            source={phone ? sheet : image}
-                        />
-                    ) : (
-                        <PanelBody>
-                            {kind === "middle" && image}
-                            {failure && (
-                                <div className="flex flex-col items-start gap-3 py-2">
-                                    <p role="alert" className="text-destructive">
-                                        {outdated
-                                            ? t("bookPage.viewer.outdated")
-                                            : t(`bookPage.image.${failure}`)}
-                                    </p>
-                                    {outdated || failure === "unavailable" ? (
-                                        <button
-                                            type="button"
-                                            className={secondary}
-                                            onClick={() => (outdated ? location.reload() : read())}
-                                        >
-                                            {t(
-                                                outdated
-                                                    ? "bookPage.viewer.reload"
-                                                    : "bookPage.image.retry",
-                                            )}
-                                        </button>
-                                    ) : (
-                                        (!image || phone) && (
-                                            <div className="flex gap-2">
-                                                {image && sheet}
-                                                <button
-                                                    type="button"
-                                                    className={cn(secondary, "min-h-11")}
-                                                    onClick={replace}
-                                                >
-                                                    {t("bookPage.image.replace")}
-                                                </button>
-                                            </div>
-                                        )
-                                    )}
-                                </div>
-                            )}
-                        </PanelBody>
-                    )}
-                    {(!scan || failure) && <ReadingBoard busy={busy} />}
-                </div>
-            </div>
+            {!phone && <ImageSlot>{source}</ImageSlot>}
+            {scan && !failure ? (
+                <Review
+                    busy={busy}
+                    scan={scan}
+                    setDraft={setDraft}
+                    src={src}
+                    source={
+                        phone &&
+                        sourceSheet(
+                            <button
+                                type="button"
+                                className="flex shrink-0 cursor-pointer flex-col items-center gap-1 rounded-md text-xs text-wafuu-sumi-light focus-visible:focus-ring"
+                            >
+                                <img src={src} alt="" className="size-20 object-contain" />
+                                {t("bookPage.image.source")}
+                            </button>,
+                        )
+                    }
+                />
+            ) : (
+                <PanelBody>
+                    {/* 横に並ばない幅では、読めなかった理由を空の盤より上に出す。 */}
+                    <div className="flex flex-wrap-reverse gap-x-4 md:py-2">
+                        <ReadBoard sfen={EMPTY_SFEN} busy={busy} />
+                        {failure && <div className="min-w-48 flex-1">{failed(failure)}</div>}
+                    </div>
+                </PanelBody>
+            )}
         </Panel>
     );
 }

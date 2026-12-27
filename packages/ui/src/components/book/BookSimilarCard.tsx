@@ -107,7 +107,7 @@ interface BookPositionTextProps
 }
 
 /** 見つかった局面の言葉。盤を添えない所でも、札と同じ書き方にする。 */
-function BookPositionText({
+export function BookPositionText({
     position: { sfen, turn, best },
     title,
     showsHands = false,

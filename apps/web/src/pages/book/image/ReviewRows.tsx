@@ -1,6 +1,7 @@
 import type { BoardCorners } from "@shogi/board-reader";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
+import { UndoIcon } from "@shogi/ui/components/line-icons";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { squareLabel } from "@shogi/ui/notation/moveDisplay";
 import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/primitives/popover";
@@ -12,7 +13,7 @@ import { correct, type Draft, squares } from "./reading";
 const codes = ["K", "R", "B", "G", "S", "N", "L", "P", "+R", "+B", "+S", "+N", "+L", "+P"];
 const all = [...codes, ...codes.map((code) => code.toLowerCase()), ""];
 const choice =
-    "flex size-11 items-center justify-center rounded-md hover:bg-wafuu-washi-warm aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-shogi-selected-ring";
+    "flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-wafuu-washi-warm focus-visible:focus-ring-inset aria-pressed:bg-wafuu-washi-warm aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-shogi-selected-ring";
 function OtherPieces({ piece, choose }: { piece: string; choose: (code: string) => void }) {
     const [open, setOpen] = useState(false);
     return (
@@ -43,23 +44,16 @@ function OtherPieces({ piece, choose }: { piece: string; choose: (code: string) 
     );
 }
 
-export function ReviewRows({
-    draft,
-    setDraft,
-    corners,
-    src,
-    phone,
-    warning,
-    total,
-}: {
+interface ReviewRowsProps {
     draft: Draft;
     setDraft: (draft: Draft) => void;
+    /** 読み取りに使った囲み。升ごとの切り抜きに使う。 */
     corners: BoardCorners;
     src: string;
-    phone: boolean;
-    warning: boolean;
-    total: number;
-}) {
+}
+
+/** 見直す升。1 行に、画像の切り抜きと、その駒の候補を並べる。直した升も残し、読み取ったとおりに戻せる。 */
+export function ReviewRows({ draft, setDraft, corners, src }: ReviewRowsProps) {
     const notation = useMoveDisplayNotation();
     const [size, setSize] = useState({ width: 0, height: 0 });
     useEffect(() => {
@@ -70,55 +64,58 @@ export function ReviewRows({
             image.onload = null;
         };
     }, [src]);
-    const n = draft.queue.length;
     return (
-        <>
-            {warning && <p className="text-sm text-wafuu-sumi">{t("bookPage.image.warning")}</p>}
-            <div className="flex min-h-8 items-center justify-between text-sm" aria-live="polite">
-                {n ? t("bookPage.image.check", { n }) : t("bookPage.image.checked")}
-                {phone && n > 0 && (
-                    <span className="font-mono text-xs">
-                        {Math.max(total, n) - n + 1} / {Math.max(total, n)}
-                    </span>
-                )}
-            </div>
-            {(phone ? draft.queue.slice(0, 1) : draft.queue).map((i) => {
-                const cell = draft.cells[i];
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(17.5rem,1fr))] gap-x-4">
+            {draft.rows.map((i) => {
+                const { piece, choices, read, doubtful } = draft.cells[i];
                 const { x, y, width, height } = cellCrop(corners, draft.reversed ? 80 - i : i);
-                const choose = (code: string) => setDraft(correct(draft, i, code));
+                const shown = choices.includes(piece) ? choices : [...choices.slice(0, 2), piece];
+                const name = squareLabel(notation, squares[i]);
+                const undo = t("bookPage.image.undo", { square: name });
                 return (
-                    <div
-                        key={i}
-                        className="flex h-14 items-center justify-center gap-1 border-b border-border"
-                    >
-                        <span className="whitespace-nowrap text-sm">
-                            {squareLabel(notation, squares[i])}
+                    <li key={i} className="flex h-13 items-center border-b border-border">
+                        <span className={cn("w-10 whitespace-nowrap", doubtful && "font-bold")}>
+                            {name}
                         </span>
                         <svg
                             aria-hidden="true"
                             viewBox={`${x} ${y} ${width} ${height}`}
                             className={cn(
-                                "size-11 overflow-hidden",
+                                "mr-2 size-10 shrink-0 overflow-hidden",
                                 draft.reversed && "rotate-180",
                             )}
                         >
                             <image href={src} width={size.width} height={size.height} />
                         </svg>
-                        {cell.choices.map((code) => (
+                        {shown.map((code) => (
                             <button
                                 key={code}
                                 type="button"
                                 className={choice}
-                                aria-pressed={cell.piece === code}
-                                onClick={() => choose(code)}
+                                aria-pressed={!doubtful && piece === code}
+                                onClick={() => setDraft(correct(draft, i, code))}
                             >
                                 <PieceImage code={code} />
                             </button>
                         ))}
-                        <OtherPieces piece={cell.piece} choose={choose} />
-                    </div>
+                        <OtherPieces
+                            piece={piece}
+                            choose={(code) => setDraft(correct(draft, i, code))}
+                        />
+                        {piece !== read && (
+                            <button
+                                type="button"
+                                aria-label={undo}
+                                title={undo}
+                                className={cn(choice, "ml-auto")}
+                                onClick={() => setDraft(correct(draft, i, read))}
+                            >
+                                <UndoIcon className="size-5" />
+                            </button>
+                        )}
+                    </li>
                 );
             })}
-        </>
+        </ul>
     );
 }

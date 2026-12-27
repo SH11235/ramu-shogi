@@ -6,7 +6,7 @@ import { rem } from "../layout";
 import { BookBoard } from "./BookBoard";
 import { type BoardMarks, type BoardOverride, useBookViewer } from "./context";
 import { PLIES_AT_ONCE } from "./useBookKeys";
-import { moveNameAt, startName } from "./values";
+import { editsBoard, moveNameAt, startName } from "./values";
 
 interface BoardColumnProps {
     /** 太い矢印を引く、最善の手。 */
@@ -18,35 +18,40 @@ interface BoardColumnProps {
 
 /** 盤の塊と手送り。欄を切り替えても作り直さない。 */
 export function BoardColumn({ best, marks, override, preview }: BoardColumnProps) {
-    const { layout, view, line, current, image, actions } = useBookViewer();
+    const viewer = useBookViewer();
+    const { layout, view, line, current, actions } = viewer;
     const { kind, cell, boardWidth } = layout;
     const phone = kind === "phone";
     const first = line[0].ply;
     const last = line[line.length - 1].ply;
-    // スマホの画像の確認は、手送りの所も使う。画像は履歴に残らないので、戻る・進むで欄だけが開くことがある。
-    const boardOnly = phone && view.panel === "image" && image !== null;
+    // スマホで盤を差し替える欄は、手送りの所も使う。
+    const boardOnly = phone && editsBoard(viewer);
     const move = moveNameAt(line, current.ply - first, useMoveDisplayNotation());
     return (
         <div className="shrink-0" style={{ width: rem(boardWidth) }}>
             <p role="status" className="sr-only">
                 {`${t("bookPage.viewer.ply", { n: current.ply })} ${move || startName(view.from)}`}
             </p>
-            <BookBoard
-                cell={cell}
-                flipped={view.flipped}
-                position={current.position}
-                sfen={current.sfen}
-                lastMove={current.move}
-                best={best}
-                marks={marks}
-                preview={preview}
-                override={override}
-                onMove={actions.choose}
-            />
+            {override?.slot ? (
+                <div ref={override.slot} style={{ height: rem(9 * cell + 20) }} />
+            ) : (
+                <BookBoard
+                    cell={cell}
+                    flipped={view.flipped}
+                    position={current.position}
+                    sfen={current.sfen}
+                    lastMove={current.move}
+                    best={best}
+                    marks={marks}
+                    preview={preview}
+                    override={override}
+                    onMove={actions.choose}
+                />
+            )}
             <div
                 hidden={boardOnly}
                 inert={override !== null}
-                className={override ? "opacity-30" : undefined}
+                className={override ? "invisible" : undefined}
             >
                 <div
                     className={
