@@ -2,8 +2,11 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/primitives/popover";
 import { Spinner } from "@shogi/ui/primitives/spinner";
+import { useRouter } from "@tanstack/react-router";
 import { cutBlock } from "../cut/block";
 import type { BookExport } from "../export/useBookExport";
+import { searchFor } from "../link";
+import { SAMPLE_ID } from "../sample";
 import { BAND_BUTTON_CLASS } from "./band";
 import { useBookViewer } from "./context";
 import { type MenuItem, MenuList } from "./MenuList";
@@ -20,7 +23,8 @@ interface ViewerMenuProps {
 /** ⋯ のメニュー。 */
 export function ViewerMenu({ exporting, onEvaluators, onAbout, onHelp }: ViewerMenuProps) {
     const viewer = useBookViewer();
-    const { actions, layout, view } = viewer;
+    const { actions, book, layout, view } = viewer;
+    const { buildLocation } = useRouter();
     const { open, setOpen, trigger, pick, onCloseAutoFocus } = useMenu();
     const phone = layout.kind === "phone";
     const { unsaved, percent } = exporting;
@@ -29,8 +33,26 @@ export function ViewerMenu({ exporting, onEvaluators, onAbout, onHelp }: ViewerM
         : percent === null
           ? t("bookPage.added.menuItem")
           : t("bookPage.export.progress", { n: percent });
+    /** URL への書き込みは手送りより遅れるので、いま見ている局面から作る。 */
+    async function share() {
+        const search = searchFor({ ...view, panel: "moves" }, book.id);
+        const { searchStr } = buildLocation({ to: "/book", search });
+        const url = new URL(`/book${searchStr}`, window.location.origin);
+        const message = await navigator.clipboard.writeText(url.href).then(
+            () => t("common.shareLinkCopied"),
+            () => t("common.shareLinkCopyError"),
+        );
+        actions.notify({ message });
+    }
+    // 手元の定跡と渡した棋譜は、URL だけではほかの端末で開けない。
+    const isShareable = book.id === SAMPLE_ID && !view.given;
     const groups: MenuItem[][] = [
-        [{ label: t("bookPage.viewer.flip"), onSelect: actions.flip }],
+        [
+            { label: t("bookPage.viewer.flip"), onSelect: actions.flip },
+            ...(isShareable
+                ? [{ label: t("games.detail.copyShareLinkButton"), onSelect: () => void share() }]
+                : []),
+        ],
         [
             { label: exportLabel, onSelect: () => actions.setPanel("added") },
             {

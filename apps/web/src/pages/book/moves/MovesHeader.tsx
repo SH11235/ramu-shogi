@@ -77,6 +77,8 @@ export function MovesHeader({ at, showsTree, tree, analysis, reads, onLine }: Mo
                     value={showsTree ? "tree" : "table"}
                     onChange={tree.show}
                     className="shrink-0"
+                    // 幅を等分すると、長い方の字の左右だけ余白が狭くなる。
+                    optionClassName="flex-auto px-3.5"
                 />
                 {!phone && (
                     <span className="flex flex-1 justify-center">

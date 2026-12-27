@@ -60,13 +60,9 @@ async function tree(
         follow: createFollow(),
     });
     const text = (id: number): string => {
-        const { kind, usi, children, hidden, same } = nodes[id];
+        const { kind, usi, children, hidden, back } = nodes[id];
         const name =
-            kind === "more"
-                ? `ほか${hidden}`
-                : kind === "note"
-                  ? `${same?.back ? "戻る" : "合流"}${same?.ply}`
-                  : (usi ?? "*");
+            kind === "more" ? `ほか${hidden}` : kind === "note" ? `戻る${back}` : (usi ?? "*");
         return children.length > 0 ? `${name}(${children.map(text).join(" ")})` : name;
     };
     const find = (path: string) => nodes.findIndex(({ key }) => key === path);
@@ -151,11 +147,11 @@ describe("buildTree", () => {
         expect((await tree([], { folds: opened })).text).toBe("*(2g2f 7g7f 5g5f ほか3)");
     });
 
-    it("いまの手順と同じ局面になる手は、そこで止めて手数を書く", async () => {
+    it("いまの手順の先と同じ局面になる枝も、ほかの枝と同じに続ける", async () => {
         const { text } = await tree(["2g2f", "3c3d", "7g7f"], {
-            read: [["7g7f"], ["7g7f", "3c3d"]],
+            read: [["7g7f"], ["7g7f", "3c3d"], ["7g7f", "3c3d", "2g2f"]],
         });
-        expect(text).toBe("*(2g2f(3c3d(7g7f(8c8d))) 7g7f(3c3d(2g2f(合流3))) 5g5f ほか3)");
+        expect(text).toBe("*(2g2f(3c3d(7g7f(8c8d))) 7g7f(3c3d(2g2f(8c8d))) 5g5f ほか3)");
     });
 
     it("前の局面へ戻る手は、そこで止めて手数を書く", async () => {
@@ -187,7 +183,7 @@ describe("buildTree", () => {
             follow: createFollow(),
         });
         const note = nodes.find(({ kind }) => kind === "note");
-        expect(note?.same).toEqual({ ply: 0, back: true });
+        expect(note?.back).toBe(0);
         expect(nodes[note?.parent ?? 0].usi).toBe("5b5a");
     });
 

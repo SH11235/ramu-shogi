@@ -87,10 +87,10 @@ it("次の手の欄と棋譜の欄を並べる", async () => {
     expect(headings()).toEqual(["次の手 ☗先手", "棋譜"]);
 });
 
-it("棋譜の「ほか n」を押すと、1 手前の局面の候補を全部出す", async () => {
+it("棋譜の「別の手 n」を押すと、1 手前の局面の候補を全部出す", async () => {
     const goTo = vi.fn();
     show(HIRATE, { moves: ["2g2f"], actions: { goTo } });
-    fireEvent.click(await screen.findByRole("button", { name: "1手目 ほか5" }));
+    fireEvent.click(await screen.findByRole("button", { name: "1手目 別の手5" }));
     expect(goTo).toHaveBeenCalledWith(0);
 });
 
@@ -125,7 +125,7 @@ it("スマホでは、棋譜を次の手の欄に重ね、行を選んでも開�
     const sheet = within(screen.getByRole("dialog", { name: "棋譜" }));
     fireEvent.click(await sheet.findByRole("button", { name: /^0手目 開始局面/ }));
     expect(goTo).toHaveBeenCalledWith(0);
-    fireEvent.click(await sheet.findByRole("button", { name: "1手目 ほか5" }));
+    fireEvent.click(await sheet.findByRole("button", { name: "1手目 別の手5" }));
     expect(screen.queryByRole("dialog")).toBeNull();
 });
 

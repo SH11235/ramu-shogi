@@ -170,7 +170,7 @@ export function bookLayout(w: number, h: number): BookLayout {
 
     if (wide) {
         const roomy = h >= ROOMY_HEIGHT;
-        const movesWidth = Math.min(480, Math.round((right - BOOK_GAP) * 0.62));
+        const movesWidth = Math.min(480, Math.round((right - BOOK_GAP) * 0.6));
         const lineWidth = Math.min(300, right - BOOK_GAP - movesWidth);
         return {
             ...common,

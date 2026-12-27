@@ -70,7 +70,6 @@ pub struct LinePosition {
 pub enum End {
     Stop,
     Limit,
-    Merge,
     Repetition,
 }
 
@@ -84,14 +83,11 @@ pub struct LineResult {
 
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 pub struct AheadRequest {
-    pub sfen: String,
     pub line: BookLine,
-    pub ply: u32,
     pub limit: Option<u32>,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct AheadMove {
     pub usi: String,
     pub count: u32,
@@ -100,8 +96,6 @@ pub struct AheadMove {
     pub empty: bool,
     pub replies: Vec<String>,
     pub end: End,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub merge_ply: Option<u32>,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize)]

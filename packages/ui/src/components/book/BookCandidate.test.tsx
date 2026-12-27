@@ -18,9 +18,14 @@ const labels = {
     value: (text: string) => `評価値 ${text}`,
     count: (n: number) => `${n}手続く`,
     none: "ここまで",
-    merge: (n: number) => `${n}手目に合流`,
     limit: "60手以上続く",
     repetition: "千日手",
+    short: {
+        count: (n: number) => `${n}手`,
+        none: "ここまで",
+        limit: "60手以上",
+        repetition: "千日手",
+    },
     record: "棋譜",
     added: "足した手",
     revised: "値を更新",
@@ -53,7 +58,8 @@ it("届く前と後で列を保つ。別の手の先は使わない", () => {
     expect(row.textContent).toBe("27六歩-32000棋譜値を更新");
     v.rerender(<BookCandidateRow {...props} ahead={ahead()} next played />);
     expect(row.className).toBe(layout);
-    expect(row.textContent).toContain("☖3四歩☗2六歩☖8四歩4手続く");
+    // 幅が足りないときの短い形も、同じ所に重ねてある。
+    expect(row.textContent).toContain("☖3四歩☗2六歩☖8四歩… 4手☖3四歩… 4手");
     expect(row.getAttribute("aria-label")).toBe(
         "7六歩, 2位, 評価値 -32000, 棋譜, 値を更新, 4手続く",
     );
@@ -65,21 +71,36 @@ it("届く前と後で列を保つ。別の手の先は使わない", () => {
 });
 
 it.each([
-    [{ end: "merge", mergePly: 24 }, "24手目に合流", true],
-    [{ end: "repetition" }, "千日手", true],
-    [{ end: "limit" }, "60手以上続く", true],
-    [{ end: "stop", count: 1 }, "1手続く", true],
-    [{ end: "stop", count: 0 }, "ここまで", false],
-] as const)("%o は「%s」と書き、先がある手にだけ矢印を付ける", (part, text, goesOn) => {
-    const v = render(<BookCandidateRow {...props} ahead={ahead({ ...part, replies: [] })} />);
-    expect(v.getByText(text).querySelector("svg") !== null).toBe(goesOn);
+    [{ end: "repetition" }, "☖3四歩… 千日手", true],
+    [{ end: "limit", count: 60 }, "☖3四歩… 60手以上", true],
+    [{ end: "stop", count: 9 }, "☖3四歩… 9手", true],
+    [{ end: "stop", count: 1 }, "☖3四歩1手", true],
+    [{ end: "stop", count: 0, replies: [] }, "ここまで", false],
+    [{ end: "repetition", count: 0, replies: [] }, "千日手", true],
+] as const)(
+    "%o は、応手のすぐ後に「%s」と書き、先がある手にだけ矢印を付ける",
+    (part, text, goesOn) => {
+        const one = ahead({ replies: ["3c3d"], ...part });
+        const v = render(<BookCandidateRow {...props} ahead={one} />);
+        const row = v.getByRole("button");
+        expect(row.textContent).toBe(`27六歩-32000値を更新${text}`);
+        expect(row.querySelector("svg") !== null).toBe(goesOn);
+    },
+);
+
+it("検討の間は、エンジンの読み筋に定跡の長さを混ぜず、先があることだけを示す", () => {
+    const read = { score: { kind: "cp", value: 82 }, pv: ["8c8d"], waits: false } as const;
+    const v = render(<BookCandidateRow {...props} ahead={ahead()} read={read} />);
+    const row = v.getByRole("button");
+    expect(row.textContent).toBe("27六歩値を更新-32000+82☖8四歩");
+    expect(row.querySelector("svg")).not.toBeNull();
 });
 
 it("検討の間は、読んだ値と読み筋を並べ、札を手の名前の下に、ボタンを行の右端に置く", () => {
     const read = { score: { kind: "cp", value: 82 }, pv: ["3c3d"], waits: false } as const;
     const v = render(<BookCandidateRow {...props} ahead={ahead()} read={read} best word="互角" />);
     const row = v.getByRole("button");
-    expect(row.textContent).toBe("27六歩値を更新-32000+82☖3四歩4手続く");
+    expect(row.textContent).toBe("27六歩値を更新-32000+82☖3四歩");
     expect(row.getAttribute("aria-label")).toBe(
         "7六歩, 2位, 評価値 -32000, 値を更新, 今の読み +82, 1位, 4手続く",
     );

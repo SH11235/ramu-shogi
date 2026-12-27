@@ -41,28 +41,22 @@ it("始まりの局面から、1 手に 1 行出す", () => {
     expect(textOf(lineUntil(10), 1)).toBe("1☗2六歩+10");
 });
 
-it("行を押すとその手数へ、「ほか n」を押すとその手の候補へ移る", () => {
+it("行を押すとその手数へ、「別の手 n」を押すとその手の候補へ移る", () => {
     const line = lineUntil(10);
     const [best] = line[1].moves;
     line[1] = { ...line[1], moves: [{ ...best, usi: "3c3d" }, best, { ...best, usi: "1c1d" }] };
     const given = options(line);
     render(lineRows(given)[2].node());
-    fireEvent.click(screen.getByRole("button", { name: "2手目 2位 ☖8四歩 評価値 +10" }));
+    fireEvent.click(screen.getByRole("button", { name: "2手目 ☖8四歩 評価値 +10" }));
     expect(given.onSelect).toHaveBeenCalledWith(2);
-    fireEvent.click(screen.getByRole("button", { name: "2手目 ほか2" }));
+    fireEvent.click(screen.getByRole("button", { name: "2手目 別の手2" }));
     expect(given.onMore).toHaveBeenCalledWith(2);
 });
 
-it("値の無い手には、順位を付けない", () => {
+it("値の無い手には、そう書く", () => {
     const line = lineUntil(10);
     const [best] = line[1].moves;
-    line[1] = {
-        ...line[1],
-        moves: [
-            { ...best, usi: "3c3d" },
-            { ...best, value: null },
-        ],
-    };
+    line[1] = { ...line[1], moves: [{ ...best, value: null }] };
     expect(textOf(line, 2)).toBe("2☖8四歩—値なし");
 });
 

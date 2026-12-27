@@ -2,7 +2,8 @@ import { type AddedGroup, type AddedStep, isBookError } from "@shogi/book-client
 import { t } from "@shogi/i18n";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { useState, useSyncExternalStore } from "react";
-import { useBookViewer } from "../viewer/context";
+import { lineTo } from "../moves/useAhead";
+import { useBookViewer, type ViewerPosition } from "../viewer/context";
 import { type AddedMove, isFile, removedWith, usedMovesOf } from "./entries";
 import { stepName } from "./names";
 import { type Removal, removalsOf } from "./removals";
@@ -10,9 +11,15 @@ import { type Removal, removalsOf } from "./removals";
 /** 手どうしがつながっていないときの、取り消した数。 */
 const countText = ({ length }: AddedMove[]) => t("bookPage.added.cleared", { n: length });
 
+/** 手順の手の、定跡の評価値。候補手に無い手と、値の無い手は null。 */
+const playedValues = (line: readonly Pick<ViewerPosition, "move" | "moves">[]) =>
+    line
+        .slice(1)
+        .map(({ move }, i) => line[i].moves.find(({ usi }) => usi === move)?.value ?? null);
+
 /** 足した手を変える操作。できなければ理由を知らせ、null を返す。 */
 export function useAdditionEdits() {
-    const { book, view, current, actions } = useBookViewer();
+    const { book, view, line, current, actions } = useBookViewer();
     const notation = useMoveDisplayNotation();
     const [busy, setBusy] = useState(false);
     const store = removalsOf(book);
@@ -67,11 +74,18 @@ export function useAdditionEdits() {
         busy,
         /** まだ元に戻していないもの。 */
         removals,
-        /** いまの局面で足す。 */
-        add(steps: AddedStep[]) {
-            const { line } = view;
-            const moves = line.moves.slice(0, current.ply - line.startPly);
-            return run(() => book.additions.add(steps, { ...line, moves }));
+        /** いまの局面で足す。手前の手の評価値も替わったかを返し、足せなければ null。 */
+        async add(steps: AddedStep[]): Promise<boolean | null> {
+            const path = lineTo({ view, line }, current.ply);
+            const before = playedValues(line).slice(0, path.moves.length);
+            const added = await run(() => book.additions.add(steps, path));
+            if (!added) return null;
+            await book.additions.settle();
+            const after = await book.line(path, { extend: 0 }).then(
+                ({ positions }) => playedValues(positions),
+                () => before,
+            );
+            return before.some((value, i) => value !== null && value !== after[i]);
         },
         /** 取り消すと行き場の無くなる、先に続けて足した手も一緒に取り消す。 */
         async remove(id: string): Promise<Removal | null> {

@@ -38,8 +38,8 @@ export function BookTitle() {
 
     const opening = isSampleOpening(opened.opening) ? opened.opening : null;
     function openLine(chosen: SampleOpening | null) {
-        const { line, ply, flipped } = sampleView(chosen);
-        actions.open(line, "book", { ply, opening: chosen, flipped });
+        const { line, ply } = sampleView(chosen);
+        actions.open(line, "book", { ply, opening: chosen });
     }
     return (
         <h1 className="min-w-0">

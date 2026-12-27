@@ -80,7 +80,6 @@ function CandidatePanel({ table, analysis, ready, height, told }: CandidatePanel
     const { at, hidden, full, reading, reads, revealed, played, leaves } = table;
     const notation = useMoveDisplayNotation();
     const edits = useAdditionEdits();
-    const [said, setSaid] = useState("");
     const [visible, setVisible] = useState<string[]>([]);
     const [noteHeight, setNoteHeight] = useState(0);
     const ahead = useAhead(
@@ -90,7 +89,6 @@ function CandidatePanel({ table, analysis, ready, height, told }: CandidatePanel
     if (failure && !reads) return <UnreadableBook />;
 
     async function undo(id: string) {
-        setSaid("");
         const removed = await edits.remove(id);
         if (!removed) return;
         actions.notify({
@@ -103,17 +101,18 @@ function CandidatePanel({ table, analysis, ready, height, told }: CandidatePanel
     }
     async function apply(usi: string, action: RowAction) {
         if (action.kind === "undo") return undo(action.group.id);
-        setSaid("");
         const { position } = at;
         const move = withTurnMark(position.turn, formatBookMove(position, usi, notation));
-        if (await edits.add(action.steps)) {
-            const value = signed(action.steps.at(-1)?.value ?? 0);
-            setSaid(
-                action.kind === "revise"
-                    ? t("bookPage.analyze.replaced", { move, value })
-                    : t("bookPage.analyze.added", { move }),
-            );
-        }
+        const movesEarlier = await edits.add(action.steps);
+        if (movesEarlier === null) return;
+        const value = signed(action.steps.at(-1)?.value ?? 0);
+        const done =
+            action.kind === "revise"
+                ? t("bookPage.analyze.replaced", { move, value })
+                : t("bookPage.analyze.added", { move });
+        actions.notify({
+            message: movesEarlier ? t("bookPage.analyze.withEarlier", { done }) : done,
+        });
     }
     function buttonOf(row: MoveRow) {
         const action = loading
@@ -122,8 +121,7 @@ function CandidatePanel({ table, analysis, ready, height, told }: CandidatePanel
                   line,
                   index: at.ply - line[0].ply,
                   row,
-                  ahead: ahead.of(row.usi),
-                  base: ahead.base,
+                  ahead: ahead(row.usi),
                   groups: state.additions.groups,
                   writable: state.writable,
                   reading: analysis.reading,
@@ -148,7 +146,7 @@ function CandidatePanel({ table, analysis, ready, height, told }: CandidatePanel
         rows,
         position: at.position,
         height: layout.moveRow,
-        ahead: ahead.of,
+        ahead,
         reads: reads ? { waits: analysis.reading ? table.wants : [], action: buttonOf } : undefined,
         // 読み込んでいる間は、前の局面の行が残っている。
         onSelect: (usi) => !loading && actions.choose(usi),
@@ -190,9 +188,6 @@ function CandidatePanel({ table, analysis, ready, height, told }: CandidatePanel
     const bodyHeight = height - (reads ? BOOK_COLUMNS_HEIGHT + noteHeight : 0);
     return (
         <>
-            <p role="status" className="sr-only">
-                {said}
-            </p>
             {reads && (
                 <>
                     <div

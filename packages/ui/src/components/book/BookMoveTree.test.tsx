@@ -34,7 +34,7 @@ const NODES = [
     node("/a/+", [], { kind: "more" }),
     node("/a/c/=", [], { kind: "note" }),
 ];
-const NAMES = ["開始", "2六歩", "7六歩", "8四歩", "3四歩", "ほか3", "20手目に合流"];
+const NAMES = ["開始", "2六歩", "7六歩", "8四歩", "3四歩", "ほか3", "20手目に戻る"];
 
 const LABELS: BookMoveTreeProps["labels"] = {
     tree: "定跡の木",
@@ -78,7 +78,7 @@ describe("BookMoveTree", () => {
         const marked = container.querySelectorAll("[aria-current]");
         expect([...marked].map((at) => at.getAttribute("aria-label"))).toEqual(["2六歩"]);
         expect(container.querySelectorAll("[data-tree-move]")).toHaveLength(5);
-        expect(screen.getByText("20手目に合流").closest("button")).toBeNull();
+        expect(screen.getByText("20手目に戻る").closest("button")).toBeNull();
     });
 
     it("手・開閉・ほかを押し分ける", () => {

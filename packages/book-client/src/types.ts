@@ -64,18 +64,14 @@ export interface AheadMove {
     empty?: true;
     /** 先の手。最大 3。 */
     replies: string[];
-    end: "stop" | "limit" | "merge" | "repetition";
-    /** `merge` のとき、いまの手順のどの手数の局面に着くか。 */
-    mergePly?: number;
+    end: "stop" | "limit" | "repetition";
 }
 
 export interface AheadRequest {
-    sfen: PositionSfen;
+    /** 調べる局面までの手順。その途中の局面へ戻る手は、千日手になる。 */
+    line: BookLine;
     /** いま見えている行の手。この順に返る。 */
     moves: string[];
-    /** いまの手順と、`sfen` の手数。合流を見つけるために使う。 */
-    line: BookLine;
-    ply: number;
     /** 数えるのを止める手数。省くと 60。 */
     limit?: number;
 }
@@ -299,6 +295,8 @@ export interface Additions {
     /** 取り消したまとまりを戻す。 */
     restore(groups: AddedGroup[]): Promise<void>;
     clear(): Promise<AddedGroup[]>;
+    /** 値の伝え直しが終わるまで待つ。待つ間に手が替われば、替わった後の分も待つ。 */
+    settle(): Promise<void>;
     /** 足した手だけの `.db`。 */
     toFile(): Promise<File>;
     /** `toFile` で作ったものを、利用者のファイルに保存し終えた。 */
@@ -313,14 +311,14 @@ export interface Additions {
 }
 
 export interface CutConditions {
-    /** 先手・後手の手を、1 位との差がいくつまで広げるか。null なら全部。0 なら最善だけ。 */
+    /** 先手・後手の手を、1 位との差がいくつまで入れて先へ広げるか。null なら全部。0 なら最善だけ。 */
     margins: { sente: number | null; gote: number | null };
     /** いまの局面からの手数の上限。null なら最後まで。 */
     maxPlies: number | null;
 }
 
 export interface CutRequest extends CutConditions {
-    /** 起点までの手順と、起点の手数。起点より前の道は必ず入る。 */
+    /** 起点までの手順と、起点の手数。起点より前の道は、通った手だけを必ず入れる。 */
     line: BookLine;
     ply: number;
 }

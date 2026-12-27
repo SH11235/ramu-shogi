@@ -518,7 +518,7 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         const stopped = new Promise<void>((resolve) => {
             signal?.addEventListener("abort", () => resolve(), { once: true });
         });
-        await Promise.race([additions.settle(), stopped]);
+        await Promise.race([additions.api.settle(), stopped]);
         const input = { request, name: `${stemOf(name)}-cut.${info.format}` };
         return rested(
             ask(job, "cut", input, {

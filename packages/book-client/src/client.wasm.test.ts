@@ -234,7 +234,7 @@ describe("開く", () => {
         expect(positions.map(({ move }) => move)).toEqual([null, "7g7f", "3c3d", "2g2f"]);
         expect(end).toBe("stop");
         const ahead: unknown[] = [];
-        const request = { sfen: START, moves: ["7g7f", "9g9f"], line: line(), ply: 0 };
+        const request = { moves: ["7g7f", "9g9f"], line: line() };
         await book.ahead(request, (move) => ahead.push(move));
         expect(ahead).toMatchObject([
             { usi: "7g7f", replies: ["3c3d", "2g2f"] },
@@ -549,6 +549,25 @@ describe("足した手", () => {
         expect(again.id).toBe(book.id);
         expect(again.getState()).toMatchObject({ writable: true, additions: { moves: 1 } });
         await expect(client.recent()).resolves.toMatchObject([{ addedMoves: 1 }]);
+    });
+
+    it("読みの深さを覚えていない版で足した手も、読み直して使える", async () => {
+        const { client, book } = await open();
+        const { put } = IDBObjectStore.prototype;
+        const old = vi.spyOn(IDBObjectStore.prototype, "put");
+        old.mockImplementation(function (this: IDBObjectStore, value, key) {
+            const row = structuredClone(value);
+            for (const one of row.groups?.[0]?.steps ?? []) Reflect.deleteProperty(one, "depth");
+            return put.call(this, row, key);
+        });
+        await book.additions.add([DEEPER], null);
+        book.close();
+        old.mockRestore();
+        const again = await client.open({ kind: "recent", id: book.id, file: bookFile() });
+        await valuesReady(again);
+        expect(again.getState().additions.groups[0].steps).toEqual([{ ...DEEPER, depth: 0 }]);
+        await expect(lookUp(again, START, "7g7f")).resolves.toBe(42);
+        await expect((await again.additions.toFile()).text()).resolves.toContain("8c8d none");
     });
 
     it("端末に保存できなければ、手を残したまま知らせ、次に足せたときに保存する", async () => {
@@ -1400,6 +1419,9 @@ describe("切り出しと書き出し", () => {
         const cut = await client.open({ kind: "file", file });
         await expect(cut.position(P26)).resolves.toMatchObject({ known: false });
         await expect(cut.position(P76_34)).resolves.toMatchObject({ known: true });
+        // 選んだ条件の手だけが、元と同じ値で残る。
+        const { moves } = await cut.position(START);
+        expect(moves).toMatchObject([{ usi: "7g7f", value: 30, loss: 0 }]);
     });
 
     it("起点が定跡に無ければ、そこまでの手順があっても 1 局面も切り出さない", async () => {
@@ -1460,6 +1482,8 @@ describe("切り出しと書き出し", () => {
         const kept = await client.keep(result, "新しい定跡.db");
         const next = await client.open({ kind: "recent", id: kept.id });
         await expect(lookUp(next, START, "7g7f")).resolves.toBe(42);
+        const { moves } = await next.position(P76_34_26);
+        expect(moves).toMatchObject([{ usi: "8c8d", value: 42, depth: DEEPER.depth }]);
         await expect(next.additions.inherit(book.id, result.stamp)).resolves.toBe(1);
         expect(next.getState().additions.groups).toMatchObject([{ id: added.id }]);
         expect(book.getState().additions.moves).toBe(2);

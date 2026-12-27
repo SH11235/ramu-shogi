@@ -8,8 +8,7 @@ use rshogi_book_file::source::ReadAt;
 use crate::failure::{BAD_REQUEST, Result};
 use crate::reader::Reader;
 use crate::wire::{
-    AheadMove, AheadRequest, BookLine, End, LinePosition, LineResult, Played, board_of, legal_move,
-    unified,
+    AheadMove, AheadRequest, BookLine, End, LinePosition, LineResult, Played, legal_move, unified,
 };
 
 /// 数えるのを止める手数。
@@ -92,27 +91,16 @@ impl<S: ReadAt> Reader<S> {
         })
     }
 
-    /// 候補手の先を、1 位の手だけでたどる。
+    /// 手順の終わりの局面で指す手の先を、1 位の手だけでたどる。
     pub fn ahead(&self, request: &AheadRequest, usi: &str) -> Result<AheadMove> {
-        let (start, _) = board_of(&request.sfen)?;
-        let mv = legal_move(&start, usi)?.ok_or(BAD_REQUEST)?;
-        let mut board = start.play(mv).ok_or(BAD_REQUEST)?;
         let played = Played::new(&request.line)?;
-        // 手順の、いまより前と後。途中図などで、いまの局面が手順に無いこともある。
-        let now = played
-            .index(request.ply)
-            .filter(|&now| played.boards[now] == start);
-        let (before, after) = match now {
-            Some(now) => (&played.boards[..=now], &played.boards[now + 1..]),
-            None => (&[start][..], &[][..]),
-        };
-        // 手順の次の手を選んだなら、手順の局面を通るのは当たり前なので、合流とみなさない。
-        let after = if after.first() == Some(&board) {
-            &[]
-        } else {
-            after
-        };
-        let mut seen = seen_in(before)?;
+        if played.moves.len() < request.line.moves.len() {
+            return Err(BAD_REQUEST);
+        }
+        let start = &played.boards[played.moves.len()];
+        let mv = legal_move(start, usi)?.ok_or(BAD_REQUEST)?;
+        let mut board = start.play(mv).ok_or(BAD_REQUEST)?;
+        let mut seen = seen_in(&played.boards)?;
         let limit = request.limit.unwrap_or(AHEAD_LIMIT);
         let mut found = AheadMove {
             usi: mv.usi(),
@@ -120,15 +108,9 @@ impl<S: ReadAt> Reader<S> {
             empty: false,
             replies: Vec::new(),
             end: End::Stop,
-            merge_ply: None,
         };
         let mut is_inside = self.overlay().contains_either(&board.key()?)?;
         loop {
-            if let Some(at) = after.iter().position(|other| *other == board) {
-                found.end = End::Merge;
-                found.merge_ply = Some(request.ply + 1 + at as u32);
-                break;
-            }
             if !seen.insert(unified(&board.key()?)?.0) {
                 found.end = End::Repetition;
                 break;

@@ -19,13 +19,8 @@ fn transposing() -> Memory {
     ))
 }
 
-fn ahead(reader: &Memory, played: &str, ply: u32, usi: &str) -> serde_json::Value {
-    let request = json!({
-        "sfen": sfen(&played.split(' ').take(ply as usize).collect::<Vec<_>>().join(" ")),
-        "line": line(played),
-        "ply": ply,
-    });
-    let request: AheadRequest = serde_json::from_value(request).unwrap();
+fn ahead(reader: &Memory, played: &str, usi: &str) -> serde_json::Value {
+    let request: AheadRequest = serde_json::from_value(json!({ "line": line(played) })).unwrap();
     serde_json::to_value(reader.ahead(&request, usi).unwrap()).unwrap()
 }
 
@@ -36,28 +31,18 @@ fn ahead_counts_the_moves_the_book_has_after_the_candidate() {
     let long = json!({
         "usi": "7g7f", "count": 4, "replies": ["3c3d", "2g2f", "8c8d"], "end": "stop",
     });
-    assert_eq!(ahead(&reader, "", 0, "7g7f"), long);
+    assert_eq!(ahead(&reader, "", "7g7f"), long);
     let outside = json!({ "usi": "1g1f", "count": 0, "replies": [], "end": "stop" });
-    assert_eq!(ahead(&reader, "", 0, "1g1f"), outside);
-    // 手順の次の手なら、手順の局面を通っても合流とみなさない。
-    assert_eq!(ahead(&reader, "7g7f 3c3d 2g2f", 0, "7g7f"), long);
-}
-
-#[test]
-fn ahead_stops_where_it_joins_the_line() {
-    let reader = transposing();
-    let joined = json!({
-        "usi": "2g2f", "count": 2, "replies": ["3c3d", "7g7f"], "end": "merge", "mergePly": 3,
+    assert_eq!(ahead(&reader, "", "1g1f"), outside);
+    // 1 位の手順と同じ局面を通っても、最後まで数える。
+    let other = json!({
+        "usi": "2g2f", "count": 4, "replies": ["3c3d", "7g7f", "8c8d"], "end": "stop",
     });
-    assert_eq!(ahead(&reader, "7g7f 3c3d 2g2f 8c8d", 0, "2g2f"), joined);
-    // 手順がそこまで届いていなければ、最後まで数える。
-    assert_eq!(ahead(&reader, "7g7f 3c3d", 0, "2g2f")["end"], "stop");
-    assert_eq!(ahead(&reader, "7g7f 3c3d", 0, "2g2f")["count"], 4);
+    assert_eq!(ahead(&reader, "", "2g2f"), other);
 }
 
 #[test]
 fn ahead_finds_repetitions_and_the_limit() {
-    let rook = "2h3h 8b7b 3h2h 7b8b";
     let entries = [
         entry("", &[("2h3h", 0)]),
         entry("2h3h", &[("8b7b", 0)]),
@@ -65,27 +50,32 @@ fn ahead_finds_repetitions_and_the_limit() {
         entry("2h3h 8b7b 3h2h", &[("7b8b", 0)]),
     ];
     let reader = open(bytes(DB, &entries));
-    let found = ahead(&reader, "", 0, "2h3h");
+    let found = ahead(&reader, "", "2h3h");
     assert_eq!(
         (&found["count"], &found["end"]),
         (&json!(3), &json!("repetition"))
     );
-    // 手順の前のほうへ戻るのも千日手で、合流ではない。
-    let found = ahead(&reader, rook, 2, "3h2h");
+    // 手順の前のほうへ戻るのも千日手。
+    let found = ahead(&reader, "2h3h 8b7b", "3h2h");
     assert_eq!(
         (&found["count"], &found["end"]),
         (&json!(1), &json!("repetition"))
     );
 
-    let request = json!({ "sfen": sfen(""), "line": line(""), "ply": 0, "limit": 2 });
+    let request = json!({ "line": line(""), "limit": 2 });
     let request: AheadRequest = serde_json::from_value(request).unwrap();
     let found = reader.ahead(&request, "2h3h").unwrap();
     assert_eq!((found.count, found.end), (2, End::Limit));
     assert!(reader.ahead(&request, "2h2c").is_err());
+    let broken = AheadRequest {
+        line: line("2h3h 2h3h"),
+        limit: None,
+    };
+    assert!(reader.ahead(&broken, "8b7b").is_err());
 }
 
 #[test]
-fn reaching_the_same_position_turned_round_is_a_repetition_and_not_a_merge() {
+fn reaching_the_same_position_turned_round_is_a_repetition() {
     let tempo = "5i5h 8b7b 5h4h 7b8b 4h5i";
     let entries = [
         entry("", &[("5i5h", 0)]),
@@ -95,7 +85,7 @@ fn reaching_the_same_position_turned_round_is_a_repetition_and_not_a_merge() {
         entry("5i5h 8b7b 5h4h 7b8b", &[("4h5i", 0)]),
     ];
     let reader = open(bytes(YBB, &entries));
-    let found = ahead(&reader, "", 0, "5i5h");
+    let found = ahead(&reader, "", "5i5h");
     assert_eq!(
         (&found["count"], &found["end"]),
         (&json!(4), &json!("repetition"))
@@ -158,7 +148,7 @@ fn a_recorded_position_without_moves_is_told_from_one_outside_the_book() {
     ];
     let reader = open(bytes(DB, &entries));
     for (usi, empty) in [("7g7f", true), ("2g2f", true), ("5g5f", false)] {
-        let found = ahead(&reader, "", 0, usi);
+        let found = ahead(&reader, "", usi);
         assert_eq!(
             (&found["count"], &found["end"]),
             (&json!(0), &json!("stop"))

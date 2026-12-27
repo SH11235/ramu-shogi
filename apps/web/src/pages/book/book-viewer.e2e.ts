@@ -459,13 +459,13 @@ test("押す的が 40px 以上ある", async ({ page }) => {
     }
 });
 
-test("棋譜の「ほか」から別の手を選び、戻るで選ぶ前に、表題の横のボタンで元の手順に戻る", async ({
+test("棋譜の「別の手」から選び、戻るで選ぶ前に、表題の横のボタンで元の手順に戻る", async ({
     page,
 }) => {
     await openSample(page, [1280, 800], "&ply=9");
     const rows = page.locator("[data-book-line]");
     await rows.filter({ hasText: /^8☖/ }).hover();
-    await page.getByRole("button", { name: /^8手目 ほか/ }).click();
+    await page.getByRole("button", { name: /^8手目 別の手/ }).click();
     await expect(page).toHaveURL(/ply=7/);
     // 最善から離れた手まで、残りは 1 手も隠さずに並ぶ。
     await expect(candidates(page).filter({ hasText: /^ほか/ })).toHaveCount(0);
@@ -611,7 +611,10 @@ test("見本の URL は、別のタブでも同じ手順の同じ局面を開き
     await expect(page).toHaveURL(/ply=7/);
     await expect(page).toHaveTitle("定跡 | ラム将棋");
     const move = (await currentMove(page).textContent()) ?? "";
-    const url = page.url();
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await openMenuItem(page, "共有リンクをコピー");
+    await expect(page.getByText("共有リンクをコピーしました。")).toBeVisible();
+    const url = await page.evaluate(() => navigator.clipboard.readText());
     await openMenuItem(page, "ここから切り出す");
     await expect(page).toHaveURL(/view=cut/);
     await page.reload();
@@ -866,13 +869,19 @@ const timeToReplace = (row: Locator) =>
         (button) =>
             new Promise<number>((resolve) => {
                 const list = button.closest("ul");
-                const before = list?.textContent;
+                // 続く手順は後から届くので、行の字でなく手の並びが替わるのを待つ。
+                const moves = () =>
+                    Array.from(
+                        list?.querySelectorAll("[data-book-candidate]") ?? [],
+                        (row) => row.getAttribute("aria-label")?.split(",")[0],
+                    ).join();
+                const before = moves();
                 const from = performance.now();
                 const check = () => {
                     const stale = getComputedStyle(
                         list?.parentElement ?? document.body,
                     ).pointerEvents;
-                    if (list?.textContent !== before && stale !== "none") {
+                    if (moves() !== before && stale !== "none") {
                         resolve(performance.now() - from);
                     } else {
                         requestAnimationFrame(check);
@@ -896,11 +905,8 @@ function record(type: string, times: number[]) {
 test("候補手を押してから欄が替わるまでの時間を測る", async ({ page }) => {
     await openSample(page, [1280, 800], "&ply=0");
     const times: number[] = [];
-    for (let i = 0; i < 16; i++) {
-        const row = candidates(page).nth(i % 3);
-        if (!(await row.isVisible())) break;
-        times.push(await timeToReplace(row));
-    }
+    // 最善の手をたどれば、途中で定跡が終わらない。
+    for (let i = 0; i < 16; i++) times.push(await timeToReplace(candidates(page).first()));
     record("候補手の欄が替わるまで", times);
 });
 
@@ -1126,7 +1132,7 @@ test("ブラウザに残した定跡を、一覧からファイルに取り出�
     await expect(page).not.toHaveURL(/book=sample/);
 
     await openMenuItem(page, "別の定跡を開く");
-    await buttonOf("見本の定跡 足した手入り の操作").click();
+    await buttonOf("足した手入り 見本の定跡 の操作").click();
     const kept = await contentOf(buttonOf("ファイルに保存"));
     expect(kept.equals(exported)).toBe(true);
 });
@@ -1136,7 +1142,7 @@ test("数えている間に押して盤を進めても、押した局面から�
 }) => {
     await openSample(page, [390, 664], "&ply=12");
     // 続く手数は、評価値より後から届く。
-    await expect(candidates(page).first()).toContainText(/\d手続く$/);
+    await expect(candidates(page).first()).toContainText(/… \d+手$/);
     const best = (await candidates(page).first().textContent()) ?? "";
     await openMenuItem(page, "ここから切り出す");
     await page.getByRole("button", { name: "10以内" }).first().click();
@@ -1145,6 +1151,13 @@ test("数えている間に押して盤を進めても、押した局面から�
     await expect(page).not.toHaveURL(/book=sample/);
     await at(page, 12);
     await expect(candidates(page).first()).toHaveText(best);
+    // 最善から 10 より離れた先手の手は、値だけを残すこともしない。
+    await expect(candidates(page).filter({ hasText: /^ほか/ })).toHaveCount(0);
+    const values = (await candidates(page).allTextContents()).map((text) =>
+        Number(/[+-]\d+/.exec(text)?.[0]),
+    );
+    expect(values.length).toBeGreaterThan(1);
+    expect(Math.min(...values)).toBeGreaterThanOrEqual(values[0] - 10);
 });
 
 test("入口の札の手と評価値は、開いた定跡の 1 位と同じ", async ({ page }) => {

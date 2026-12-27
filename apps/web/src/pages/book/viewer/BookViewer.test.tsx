@@ -116,7 +116,7 @@ const lineRows = () => {
     const list = screen.getByRole("heading", { name: "棋譜" }).closest("section") as HTMLElement;
     return within(list)
         .getAllByRole("listitem")
-        .map(({ textContent }) => textContent?.replace(/ほか \d+/, ""));
+        .map(({ textContent }) => textContent?.replace(/別の手 \d+/, ""));
 };
 const kifu = (sente: string, moves: string) => `先手：${sente}\n後手：乙\n手合割：平手\n${moves}`;
 const FIRST = kifu("甲", "1 ２六歩(27)\n2 ８四歩(83)\n3 ９六歩(97)\n4 ３四歩(33)");
@@ -131,7 +131,7 @@ describe("戻る道", () => {
         await press(/^2六歩/);
         expect([title(), place()]).toEqual(["矢倉", "3手目 ☗2六歩"]);
         // 分かれた手の上に見出しが入り、指していない先の手は出ない。
-        expect(lineRows().map((row) => row?.replace(/(\d位)?[+-]\d+$/, ""))).toEqual([
+        expect(lineRows().map((row) => row?.replace(/[+-]\d+$/, ""))).toEqual([
             "0開始局面",
             "1☗7六歩",
             "2☖8四歩",
@@ -255,5 +255,43 @@ describe("画像の局面", () => {
         await show(setPanel(hirate, "image").view);
         expect(screen.getByRole("button", { name: "1 手進む（→）" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "検討" })).toBeTruthy();
+    });
+});
+
+describe("共有リンク", () => {
+    const COPY = "共有リンクをコピー";
+    const writeText = vi.fn<(text: string) => Promise<void>>();
+    beforeEach(() => {
+        writeText.mockReset().mockResolvedValue();
+        vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("見本の定跡では、いま見ている局面が開く URL をコピーし、開いている欄は書かない", async () => {
+        const { press } = await show(startView(YAGURA, 2, { opening: "yagura" }));
+        await press(/^2六歩/);
+        await press("定跡のメニュー");
+        await press(COPY);
+        const url = new URL(writeText.mock.lastCall?.[0] ?? "");
+        expect(url.pathname).toBe("/book");
+        expect(Object.fromEntries(url.searchParams)).toEqual({
+            book: "sample",
+            opening: "yagura",
+            moves: "7g7f.8c8d.2g2f",
+            ply: "3",
+        });
+        screen.getByText("共有リンクをコピーしました。");
+        writeText.mockRejectedValue(new Error("denied"));
+        await press("定跡のメニュー");
+        await press(COPY);
+        screen.getByText("共有リンクのコピーに失敗しました。");
+    });
+
+    it("渡した棋譜を見ている間は、URL だけでは開けないので出さない", async () => {
+        const { paste, press } = await show(startView(YAGURA, 2, { opening: "yagura" }));
+        await paste(FIRST);
+        await press("定跡のメニュー");
+        screen.getByRole("button", { name: "盤を反転" });
+        expect(screen.queryByRole("button", { name: COPY })).toBeNull();
     });
 });

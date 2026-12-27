@@ -9,9 +9,8 @@ describe("見本の戦型", () => {
         expect(walkLine(line)).toHaveLength(line.moves.length + 1);
     });
 
-    it("後手の戦型だけ、後手を手前にする", () => {
-        const flipped = SAMPLE_OPENINGS.filter((name) => sampleView(name).flipped);
-        expect(flipped).toEqual(["nakabisha", "gangi"]);
+    it("後手の戦型でも、先手を手前にする", () => {
+        expect(SAMPLE_OPENINGS.filter((name) => sampleView(name).flipped)).toEqual([]);
     });
 
     it("手を進めるか戻すまでは、開いただけとみなす", () => {

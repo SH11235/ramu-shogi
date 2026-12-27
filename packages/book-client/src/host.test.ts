@@ -58,10 +58,8 @@ const SAMPLED = { propagated: true, unscored: false };
 const position = (sfen: string) => ["position", { sfen }] as const;
 const move = (usi: string): AheadMove => ({ usi, count: 0, replies: [], end: "stop" });
 const aheadRequest = {
-    sfen: "s",
     moves: ["7g7f", "2g2f"],
     line: { start: "s", startPly: 0, moves: [] },
-    ply: 0,
 };
 
 describe("Worker の起動と要求", () => {

@@ -17,9 +17,14 @@ const labels = {
     value: (value: string) => `評価値 ${value}`,
     count: (n: number) => `${n}手続く`,
     none: "ここまで",
-    merge: (n: number) => `${n}手目に合流`,
     limit: "60手以上続く",
     repetition: "千日手",
+    short: {
+        count: (n: number) => `${n}手`,
+        none: "ここまで",
+        limit: "60手以上",
+        repetition: "千日手",
+    },
     record: "棋譜",
     outside: "定跡にない",
     added: "足した手",
@@ -30,10 +35,9 @@ const labels = {
     waiting: "読んでいます",
     mate: "詰み",
     rank: (n: number) => `${n}位`,
-    more: (n: number) => `ほか ${n}`,
-    move: (ply: number, rank: number | null, name: string) =>
-        `${ply}手目 ${rank === null ? "" : `${rank}位 `}${name}`,
-    moreAt: (ply: number, n: number) => `${ply}手目 ほか${n}`,
+    more: (n: number) => `別の手 ${n}`,
+    move: (ply: number, name: string) => `${ply}手目 ${name}`,
+    moreAt: (ply: number, n: number) => `${ply}手目 別の手${n}`,
 };
 const similarLabels = {
     changes: (n: number) => `${n}か所違い`,
@@ -72,11 +76,11 @@ function Candidates() {
     const [selected, select] = useState("7g7f");
     const ahead: AheadMove[] = [
         { usi: "7g7f", end: "stop", count: 4, replies: ["3c3d", "2g2f", "8c8d"] },
-        { usi: "2g2f", end: "merge", mergePly: 24, count: 2, replies: [] },
+        { usi: "2g2f", end: "stop", count: 24, replies: ["8c8d", "2f2e", "8d8e"] },
         { usi: "6i7h", end: "stop", count: 0, replies: [] },
-        { usi: "9g9f", end: "repetition", count: 8, replies: [] },
-        { usi: "5g5f", end: "limit", count: 60, replies: [] },
-        { usi: "3g3f", end: "merge", mergePly: 124, count: 12, replies: [] },
+        { usi: "9g9f", end: "repetition", count: 8, replies: ["9c9d", "2g2f", "8c8d"] },
+        { usi: "5g5f", end: "limit", count: 60, replies: ["5c5d", "2h5h", "8b5b"] },
+        { usi: "3g3f", end: "stop", count: 1, replies: ["3c3d"] },
     ];
     return (
         <>
@@ -143,8 +147,8 @@ function LineRows() {
     const rows = [
         { name: "開始局面" },
         { name: "☗7六歩", value: 38, more: 24 },
-        { name: "☖3四歩", value: 35, rank: 2, more: 8 },
-        { name: "☗2三銀右不成", value: -32000, rank: 24, more: 106 },
+        { name: "☖3四歩", value: 35, more: 8 },
+        { name: "☗2三銀右不成", value: -32000, more: 106 },
         { name: "☖8四歩", value: null },
         { name: "☗2六歩", value: 12, added: true, more: 1 },
         { name: "☖7四歩", note: "定跡にない", more: 12 },

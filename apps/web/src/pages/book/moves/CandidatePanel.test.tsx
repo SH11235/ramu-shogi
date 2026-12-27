@@ -125,7 +125,7 @@ describe("検討", () => {
         });
         const book = {
             ...base,
-            additions: { add, remove },
+            additions: { add, remove, settle: async () => undefined },
             similar: async () => undefined,
         } as unknown as typeof base;
         const actions = { choose: vi.fn(), notify: vi.fn(), setPanel: vi.fn() };
@@ -247,7 +247,7 @@ describe("検討", () => {
         const press = (name: string, detail = 1) =>
             act(async () => void fireEvent.click(screen.getByRole("button", { name }), { detail }));
         await press("7六歩 値を替える");
-        expect(screen.getByText("☗7六歩 を +70 に替えました")).toBeTruthy();
+        expect(notify).toHaveBeenCalledExactlyOnceWith({ message: "☗7六歩 を +70 に替えました" });
         await read(testReading(HIRATE, 10, "7g7f:72 2g2f:60"));
         // 続けて押した 2 回目では、取り消さない。
         await press("7六歩 取り消す", 2);

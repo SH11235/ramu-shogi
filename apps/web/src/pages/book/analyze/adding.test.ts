@@ -1,7 +1,6 @@
 import type { AddedGroup, AheadMove, BookMove } from "@shogi/book-client";
 import { describe, expect, it } from "vitest";
 import { HIRATE, testGroup } from "../book-test-support";
-import type { BasePosition } from "../moves/useAhead";
 import { walkLine } from "../positions";
 import type { ViewerPosition } from "../viewer/context";
 import { type MoveRow, rowAction, stepsBefore } from "./adding";
@@ -75,7 +74,6 @@ describe("rowAction", () => {
             index: 1,
             row: fresh,
             ahead: undefined,
-            base: (part.line ?? line) as readonly BasePosition[],
             groups: [],
             writable: true,
             reading: true,
@@ -123,16 +121,6 @@ describe("rowAction", () => {
         ],
         ["先が続けば出さない", ahead({ count: 3 }), null],
         ["行き先が載っていれば、使える手が無くても出さない", ahead({ empty: true }), null],
-        [
-            "手順の先の、定跡にある局面へ合流するなら出さない",
-            ahead({ end: "merge", mergePly: 1 }),
-            null,
-        ],
-        [
-            "合流する局面が定跡に無ければ替えられる",
-            ahead({ end: "merge", mergePly: 3 }),
-            { kind: "revise" },
-        ],
     ])("定跡にある手: %s", (_, result, expected) => {
         const action = actionOf({ row: inBook, ahead: result });
         if (expected) expect(action).toMatchObject(expected);

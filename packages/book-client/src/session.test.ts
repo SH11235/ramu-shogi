@@ -127,7 +127,7 @@ function start(
     return { host, calls, workers, device };
 }
 
-const aheadRequest = (moves: string[]) => ({ sfen: "s", moves, line: LINE, ply: 0 });
+const aheadRequest = (moves: string[]) => ({ moves, line: LINE });
 
 describe("Worker の中の順番", () => {
     it("候補手の先を調べている間に、次の局面を引ける", async () => {

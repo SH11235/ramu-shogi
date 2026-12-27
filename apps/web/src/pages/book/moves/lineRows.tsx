@@ -54,13 +54,11 @@ export function lineRows({
             }
             const { position, moves } = line[i - 1];
             const found = moveAt(i);
-            const rank = found ? moves.indexOf(found) : -1;
             return (
                 <BookLineRow
                     {...shared}
                     ply={ply}
                     name={withTurnMark(position.turn, formatBookMove(position, move, notation))}
-                    rank={found && found.value !== null && rank > 0 ? rank + 1 : undefined}
                     value={found?.value}
                     note={!found && moves.length > 0 ? labels.outside : undefined}
                     added={found?.origin === "added"}

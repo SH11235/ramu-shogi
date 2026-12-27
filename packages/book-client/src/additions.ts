@@ -81,6 +81,13 @@ const withFiled = (group: AddedGroup): AddedGroup => ({
 const unchecked = (groups: AddedGroup[]): AddedGroup[] =>
     groups.map((group) => ({ ...group, status: null }));
 
+/** 端末に残っていたまとまりを、いまの形にする。前の版の足した手には、読みの深さが無い。 */
+const asCurrent = (groups: AddedGroup[]): AddedGroup[] =>
+    unchecked(groups).map((group) => ({
+        ...group,
+        steps: group.steps.map((step) => ({ ...step, depth: step.depth ?? 0 })),
+    }));
+
 /** 書き出しに入れたまとまりの印。取り消して戻したまとまりも、入れたかどうかを正しく見分けられる。 */
 export const stampOf = (groups: AddedGroup[]) => groups.map(({ id }) => id).join(" ");
 
@@ -242,7 +249,16 @@ export function createAdditions(parts: AdditionsParts) {
         return checked.map(({ step }) => step);
     }
 
+    async function settle() {
+        let waited: Promise<void> | undefined;
+        while (waited !== settled) {
+            waited = settled;
+            await waited;
+        }
+    }
+
     const api: Additions = {
+        settle,
         add: (steps, line) => change(async () => append(await check(steps), line)),
         remove: (ids) =>
             change(async () => {
@@ -305,7 +321,7 @@ export function createAdditions(parts: AdditionsParts) {
             change(async () => {
                 const skipped = new Set([...(after?.split(" ") ?? []), ...idsOf(groups)]);
                 const source = await parts.groupsOf(fromBookId);
-                const inherited = unchecked(source.filter(({ id }) => !skipped.has(id))).map(
+                const inherited = asCurrent(source.filter(({ id }) => !skipped.has(id))).map(
                     (group) => ({ ...group, order: nextOrder() }),
                 );
                 if (inherited.length === 0) return 0;
@@ -322,7 +338,7 @@ export function createAdditions(parts: AdditionsParts) {
         reload: () =>
             exclusive(async () => {
                 try {
-                    const kept = unchecked((await parts.load())?.groups ?? []);
+                    const kept = asCurrent((await parts.load())?.groups ?? []);
                     loaded = true;
                     saved = true;
                     stored = idsOf(kept);
@@ -335,14 +351,6 @@ export function createAdditions(parts: AdditionsParts) {
                     publish();
                 }
             }),
-        /** 値の伝え直しが終わるまで待つ。待つ間に手が替われば、替わった後の分も待つ。 */
-        async settle() {
-            let waited: Promise<void> | undefined;
-            while (waited !== settled) {
-                waited = settled;
-                await waited;
-            }
-        },
         /** 進んでいる変更と保存が終わるまで待つ。 */
         idle: () => queue,
         close: () => previewing?.abort(),

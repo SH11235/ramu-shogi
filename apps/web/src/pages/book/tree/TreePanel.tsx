@@ -1,4 +1,3 @@
-import { positionToBookKey } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import { aheadText, bookReadText } from "@shogi/ui/components/book/BookCandidate";
 import { BookMoveTree, type BookTreeBox } from "@shogi/ui/components/book/BookMoveTree";
@@ -7,7 +6,7 @@ import { formatBookMove } from "@shogi/ui/notation/moveDisplay";
 import { useEffect, useEffectEvent, useState } from "react";
 import { SHOWN_MOVES } from "../layout";
 import { candidateLabels } from "../moves/labels";
-import { useAheads } from "../moves/useAhead";
+import { lineTo, useAheads } from "../moves/useAhead";
 import type { MoveTable } from "../moves/useMoveTable";
 import { kifuMoveAt } from "../view";
 import { useBookViewer } from "../viewer/context";
@@ -33,7 +32,6 @@ const shownIn = (height: number) =>
 const aheadLabels = () => ({
     count: (n: number) => t("bookPage.tree.plies", { n }),
     none: t("bookPage.moves.noAhead"),
-    merge: () => t("bookPage.tree.merge"),
     limit: t("bookPage.tree.limit"),
     repetition: t("bookPage.moves.repetition"),
 });
@@ -49,9 +47,6 @@ const treeLabels = () => ({
     close: (move: string) => t("book.graph.collapseBranchButton", { move }),
     toCurrent: t("bookPage.tree.toCurrent"),
 });
-
-/** 手を指す前の局面。 */
-const sfenBefore = (node: TreeNode | undefined) => node && positionToBookKey(node.before);
 
 interface TreePanelProps {
     table: MoveTable;
@@ -97,6 +92,12 @@ export function TreePanel({ table, tree, height }: TreePanelProps) {
     );
     useEffect(() => read(wanted), [wanted, settled]);
 
+    /** 箱の局面までの手順。 */
+    const lineOf = (id: number) => {
+        const { ply, moves } = routeTo(nodes, id);
+        const before = lineTo(viewer, ply);
+        return { ...before, moves: [...before.moves, ...moves] };
+    };
     /** 見えている手の、先の長さ。いまの局面に近い所から調べる。 */
     const ahead = useAheads(
         nodes
@@ -104,23 +105,19 @@ export function TreePanel({ table, tree, height }: TreePanelProps) {
                 // 前の手が左に隠れる狭い枠でも、いまの手の先は書く。
                 ({ key }, id) => reached.has(key) || id === nodes[now].parent,
             )
-            .map(({ ply, children }) => ({
-                ply,
-                sfen: sfenBefore(nodes[children[0]]),
+            .filter(({ children }) => children.some((id) => nodes[id].move))
+            .sort((a, b) => Math.abs(a.ply - current.ply) - Math.abs(b.ply - current.ply))
+            .map(({ children }) => ({
+                line: lineOf(nodes[children[0]].parent),
                 moves: children.flatMap((id) => (nodes[id].move ? (nodes[id].usi ?? []) : [])),
-            }))
-            .filter(({ moves }) => moves.length > 0)
-            .sort((a, b) => Math.abs(a.ply - current.ply) - Math.abs(b.ply - current.ply)),
+            })),
     );
 
     function describe(id: number): BookTreeBox {
         const node: TreeNode = nodes[id];
-        const { kind, ply, before, usi, move, hidden, same, onPath, parent } = node;
-        if (kind === "note" && same) {
-            const n = same.ply;
-            const text = same.back
-                ? t("bookPage.tree.back", { n })
-                : t("bookPage.tree.joins", { n });
+        const { kind, ply, before, usi, move, hidden, back, onPath, parent } = node;
+        if (kind === "note" && back !== null) {
+            const text = t("bookPage.tree.back", { n: back });
             return { text, label: text };
         }
         if (kind === "more") {
@@ -133,7 +130,7 @@ export function TreePanel({ table, tree, height }: TreePanelProps) {
             return { text: t("book.graph.startMarkerLabel"), label: t("bookPage.viewer.start") };
         }
         const name = formatBookMove(before, usi, notation);
-        const then = ahead(sfenBefore(node) ?? "", usi);
+        const then = ahead(lineOf(parent), usi);
         // 途中から棋譜と違う手順でも、同じ手数に同じ手が出てくる。
         const played = !onPath && nodes[parent].onPath && kifuMoveAt(view, ply - 1) === usi;
         const isCandidate = parent === now && isShown;

@@ -19,8 +19,8 @@ const SIDE_PADDING = 12;
 const CELL_EXTRA = 42;
 
 /** 漢字は字の大きさのまま、英数字はその 6 割の幅で数える。 */
-const textWidth = (text: string) =>
-    [...text].reduce((sum, letter) => sum + (letter > "\u00ff" ? 14 : 9), 0);
+const textWidth = (text: string, size = 14) =>
+    [...text].reduce((sum, letter) => sum + (letter > "\u00ff" ? size : size * 0.65), 0);
 
 /** 評価値の前に、替える前の値も書くか。 */
 const oldValue = ({ status }: ListedMove): number | null => {
@@ -28,12 +28,24 @@ const oldValue = ({ status }: ListedMove): number | null => {
     return old === status?.value ? null : old;
 };
 
+/** 値に添える言葉。検討で読んだ値なら深さ、先の手から決まった値なら、読んで入れた値ではないこと。 */
+function valueNote({ step, status }: ListedMove): string | null {
+    if (step.value === null || step.value !== status?.value) return t("bookPage.added.fromLater");
+    return step.depth > 0 ? t("bookPage.analyze.depth", { n: step.depth }) : null;
+}
+
 /** 値を書く所の幅。値の代わりに言葉を書くこともある。 */
 function valueWidth(move: ListedMove): number {
     const old = oldValue(move);
     const value = move.status?.value ?? null;
     if (value === null) return 112;
-    return 8 + textWidth(signed(value)) + (old === null ? 0 : textWidth(signed(old)) + 28);
+    const note = valueNote(move);
+    return (
+        8 +
+        textWidth(signed(value)) +
+        (old === null ? 0 : textWidth(signed(old)) + 28) +
+        (note === null ? 0 : textWidth(note, 12) + 8)
+    );
 }
 
 type NameOf = (move: ListedMove) => string;
@@ -92,12 +104,14 @@ function Value({ move, pending, skipped }: ValueProps) {
         );
     }
     const old = oldValue(move);
+    const note = valueNote(move);
     return (
         <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
             {old !== null && (
                 <span className="font-mono text-wafuu-sumi-light">{signed(old)} →</span>
             )}
             <BookScore value={value} />
+            {note !== null && <span className="text-xs text-wafuu-sumi-light">{note}</span>}
         </span>
     );
 }

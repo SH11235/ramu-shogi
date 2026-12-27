@@ -170,9 +170,10 @@ export function createTestBook(tree: Record<string, string>) {
                 };
             });
         },
-        ahead({ sfen, moves }: AheadRequest, onMove: (move: AheadMove) => void, signal) {
+        ahead({ line, moves }: AheadRequest, onMove: (move: AheadMove) => void, signal) {
             requests.push(`ahead ${moves.join(" ")}`);
             return later(signal, () => {
+                const { sfen } = walkLine(line)[line.moves.length];
                 for (const usi of moves) {
                     const replies: string[] = [];
                     let next = lookUp(follow(sfen, usi));

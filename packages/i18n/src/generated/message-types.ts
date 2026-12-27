@@ -128,6 +128,7 @@ export interface MessageArgs {
     "bookPage.added.empty": undefined;
     "bookPage.added.failed": undefined;
     "bookPage.added.file": { "n": number };
+    "bookPage.added.fromLater": undefined;
     "bookPage.added.full": undefined;
     "bookPage.added.import": undefined;
     "bookPage.added.imported": { "n": number };
@@ -163,6 +164,7 @@ export interface MessageArgs {
     "bookPage.analyze.searching": undefined;
     "bookPage.analyze.together": { "moves": string | number };
     "bookPage.analyze.unread": undefined;
+    "bookPage.analyze.withEarlier": { "done": string | number };
     "bookPage.cut.ahead": { "n": string | number };
     "bookPage.cut.all": undefined;
     "bookPage.cut.best": undefined;
@@ -320,17 +322,19 @@ export interface MessageArgs {
     "bookPage.line.moreAt": { "more": number; "n": string | number };
     "bookPage.line.moreCount": { "n": string | number };
     "bookPage.line.move": { "move": string | number; "n": string | number };
+    "bookPage.line.otherCount": { "n": number };
+    "bookPage.line.othersAt": { "more": number; "n": string | number };
     "bookPage.line.outside": undefined;
     "bookPage.line.rank": { "n": number };
-    "bookPage.line.rankedMove": { "move": string | number; "n": string | number; "rank": number };
     "bookPage.line.readUntil": { "n": string | number };
     "bookPage.line.similar": undefined;
     "bookPage.line.title": undefined;
     "bookPage.line.unreadable": { "n": string | number };
     "bookPage.moves.added": undefined;
     "bookPage.moves.fold": undefined;
+    "bookPage.moves.length": { "n": number };
     "bookPage.moves.limit": undefined;
-    "bookPage.moves.merge": { "n": string | number };
+    "bookPage.moves.longest": undefined;
     "bookPage.moves.noAhead": undefined;
     "bookPage.moves.noValue": undefined;
     "bookPage.moves.played": undefined;
@@ -448,9 +452,7 @@ export interface MessageArgs {
     "bookPage.similar.untraded": { "file": string | number };
     "bookPage.tree.ahead": undefined;
     "bookPage.tree.back": { "n": string | number };
-    "bookPage.tree.joins": { "n": string | number };
     "bookPage.tree.limit": undefined;
-    "bookPage.tree.merge": undefined;
     "bookPage.tree.open": { "move": string | number };
     "bookPage.tree.plies": { "n": string | number };
     "bookPage.tree.table": undefined;

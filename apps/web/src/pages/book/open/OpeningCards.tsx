@@ -39,13 +39,12 @@ interface CardState {
 interface CardProps extends CardState {
     point: LinePoint;
     name: string;
-    flipBoard?: boolean;
     arrow?: ReturnType<typeof moveArrow>;
     /** 名前の右に添えるもの。 */
     children: ReactNode;
 }
 
-function Card({ point, name, flipBoard, arrow, children, waiting, failure, onOpen }: CardProps) {
+function Card({ point, name, arrow, children, waiting, failure, onOpen }: CardProps) {
     return (
         <li className="relative">
             <button
@@ -56,12 +55,7 @@ function Card({ point, name, flipBoard, arrow, children, waiting, failure, onOpe
                 onClick={onOpen}
             >
                 <span className="relative block w-full">
-                    <BookMiniBoard
-                        sfen={point.sfen}
-                        flipBoard={flipBoard}
-                        lastMove={movedSquares(point)}
-                        arrow={arrow}
-                    />
+                    <BookMiniBoard sfen={point.sfen} lastMove={movedSquares(point)} arrow={arrow} />
                     {waiting && <Waiting progress={waiting.progress} />}
                 </span>
                 <span className="flex w-full flex-wrap items-baseline justify-between gap-x-2 px-2 py-1.5">
@@ -88,7 +82,7 @@ interface OpeningCardProps extends CardState {
 /** 見本の定跡の戦型 1 つ。最善の手を矢印で描く。 */
 export function OpeningCard({ opening, ...state }: OpeningCardProps) {
     const notation = useMoveDisplayNotation();
-    const { line, flipped } = sampleView(opening ?? null);
+    const { line } = sampleView(opening ?? null);
     const point = walkLine(line)[line.moves.length];
     const { turn } = point.position;
     const { move, value } = opening ? BEST[opening] : HIRATE_BEST;
@@ -97,7 +91,6 @@ export function OpeningCard({ opening, ...state }: OpeningCardProps) {
             {...state}
             point={point}
             name={openingName(opening)}
-            flipBoard={flipped}
             arrow={moveArrow(move, turn, "primary")}
         >
             {withTurnMark(turn, formatBookMove(point.position, move, notation))}

@@ -111,7 +111,7 @@ export default function BookPage() {
                 (last && seenView(last, book.id)) ??
                 startView(await book.opening());
             const base = kept ?? { ...(await first()), panel: panelAfterReload(link?.view) };
-            // 渡された棋譜や画像は、前に見ていた戦型の向きに合わせない。
+            // 渡された棋譜や画像は、前に見ていた盤の向きに合わせない。
             const view = given ? { ...base, flipped: false } : base;
             const image = given instanceof File ? given : null;
             const record =

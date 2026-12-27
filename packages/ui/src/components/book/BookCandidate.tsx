@@ -12,8 +12,7 @@ import { lookHandlers } from "./lookHandlers";
 export interface BookAhead {
     usi: string;
     count: number;
-    end: "stop" | "limit" | "merge" | "repetition";
-    mergePly?: number;
+    end: "stop" | "limit" | "repetition";
     replies: readonly string[];
 }
 
@@ -21,14 +20,12 @@ export interface BookAheadLabels {
     count: (n: number) => string;
     /** 先が無い。 */
     none: string;
-    merge: (ply: number) => string;
     limit: string;
     repetition: string;
 }
 
 /** その手の先に、定跡がどこまであるか。 */
-export function aheadText({ end, mergePly, count }: BookAhead, labels: BookAheadLabels): string {
-    if (end === "merge" && mergePly !== undefined) return labels.merge(mergePly);
+export function aheadText({ end, count }: BookAhead, labels: BookAheadLabels): string {
     if (end === "limit") return labels.limit;
     if (end === "repetition") return labels.repetition;
     return count > 0 ? labels.count(count) : labels.none;
@@ -68,11 +65,13 @@ export interface BookCandidateRowProps {
     played?: boolean;
     /** 検討の間だけ渡す。定跡の値の横に並べる。 */
     read?: BookRead;
-    /** 検討の間の、行の右端のボタン。省くと、その手の先を書く。 */
+    /** 検討の間の、行の右端のボタン。 */
     action?: ReactNode;
     onSelect: (usi: string) => void;
     onPreview?: (usi: string | null) => void;
     labels: BookAheadLabels & {
+        /** 続きの手の後に書く、短い言葉。 */
+        short: BookAheadLabels;
         rank: (n: number) => string;
         value: (text: string) => string;
         record: string;
@@ -87,11 +86,11 @@ export interface BookCandidateRowProps {
     };
 }
 
-/** 続きの 3 手と読み筋は、欄の幅が足りるときだけ出す。 */
-const REPLIES = "hidden @min-[26rem]:flex";
-/** 入りきらないものは、途中で切らずに落とす。 */
-const DROPS_OVERFLOW =
-    "min-w-0 flex-1 flex-wrap content-start gap-x-1.5 overflow-hidden before:w-0";
+/** 検討の読み筋。欄の幅が足りるときだけ出し、入りきらない手は、途中で切らずに落とす。 */
+const PV =
+    "hidden h-5 min-w-0 flex-1 flex-wrap content-start gap-x-1.5 overflow-hidden ps-1 text-xs leading-5 text-wafuu-sumi-light before:h-5 before:w-0 @min-[26rem]:flex";
+/** 定跡の続きに並べる応手の数。 */
+const REPLIES = 3;
 
 /** 列の名前と値を、同じ幅でそろえる。 */
 const RANK_COLUMN = "size-5 shrink-0";
@@ -167,15 +166,6 @@ export function BookReadScore({ score, mate, best }: BookReadScoreProps) {
     );
 }
 
-function Ahead({ ahead, labels }: { ahead: BookAhead; labels: BookAheadLabels }) {
-    return (
-        <span className="flex shrink-0 items-center gap-1 text-xs text-wafuu-sumi-light">
-            {aheadText(ahead, labels)}
-            {goesOn(ahead) && <NextIcon className="size-3.5" />}
-        </span>
-    );
-}
-
 /** 手を 1 つずつ小さく並べる。 */
 function MoveList({ moves }: { moves: ReturnType<typeof convertPvToDisplay> }) {
     return moves.map((move, i) => (
@@ -191,6 +181,30 @@ function MoveList({ moves }: { moves: ReturnType<typeof convertPvToDisplay> }) {
     ));
 }
 
+interface ContinuationProps {
+    ahead: BookAhead;
+    replies: ReturnType<typeof convertPvToDisplay>;
+    labels: BookAheadLabels;
+}
+
+/** 定跡の続き。並べた最善の応手の長さだと分かるように、応手のすぐ後に手数を書く。 */
+function Continuation({ ahead, replies, labels }: ContinuationProps) {
+    const upTo = (shown: number) => (
+        <span className="flex gap-1.5">
+            <MoveList moves={replies.slice(0, shown)} />
+            <span className="text-wafuu-sumi-light">
+                {replies.length > 0 && shown < ahead.count && "… "}
+                {aheadText(ahead, labels)}
+            </span>
+        </span>
+    );
+    return (
+        <FitText align="start" short={replies.length > 1 ? upTo(1) : undefined}>
+            {upTo(REPLIES)}
+        </FitText>
+    );
+}
+
 /** 次の手の 1 行。 */
 export function BookCandidateRow(props: BookCandidateRowProps) {
     const { position, move, rank, best = false, word, next, played, read, action } = props;
@@ -199,7 +213,7 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
     const notation = useMoveDisplayNotation();
     const name = formatBookMove(position, usi, notation);
     const ahead = props.ahead?.usi === usi ? props.ahead : undefined;
-    const following = read ? read.pv.slice(0, 8) : (ahead?.replies.slice(0, 3) ?? []);
+    const following = read ? read.pv.slice(0, 8) : (ahead?.replies.slice(0, REPLIES) ?? []);
     const replies =
         following.length > 0
             ? convertPvToDisplay([usi, ...following], position, notation).slice(1)
@@ -303,17 +317,10 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                                 )}
                             </span>
                             <span className="flex min-w-0 flex-1 items-center">
-                                <span
-                                    className={cn(
-                                        REPLIES,
-                                        "h-5 ps-1 text-xs leading-5 text-wafuu-sumi-light before:h-5",
-                                        DROPS_OVERFLOW,
-                                    )}
-                                >
+                                <span className={PV}>
                                     <MoveList moves={replies} />
                                 </span>
                             </span>
-                            {!action && ahead && <Ahead ahead={ahead} labels={labels} />}
                         </>
                     ) : (
                         <>
@@ -321,24 +328,22 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                                 <span className="shrink-0 text-xs text-wafuu-sumi">{word}</span>
                             ) : (
                                 // 「互角」の幅を空けて、続きの手を上下の行とそろえる。
-                                tags.length === 0 && (
-                                    <span className="hidden w-6 shrink-0 @min-[26rem]:block" />
-                                )
+                                tags.length === 0 && <span className="w-6 shrink-0" />
                             )}
                             {tagList}
-                            <span className="flex min-w-0 flex-1 items-center ps-1">
-                                <span
-                                    className={cn(
-                                        REPLIES,
-                                        "h-4 text-xs leading-4 before:h-4",
-                                        DROPS_OVERFLOW,
-                                    )}
-                                >
-                                    <MoveList moves={replies} />
-                                </span>
+                            <span className="min-w-0 flex-1 text-xs">
+                                {ahead && (
+                                    <Continuation
+                                        ahead={ahead}
+                                        replies={replies}
+                                        labels={labels.short}
+                                    />
+                                )}
                             </span>
-                            {ahead && <Ahead ahead={ahead} labels={labels} />}
                         </>
+                    )}
+                    {!action && ahead && goesOn(ahead) && (
+                        <NextIcon className="size-3.5 shrink-0 text-wafuu-sumi-light" />
                     )}
                 </button>
                 {action && <div className="shrink-0 pe-3">{action}</div>}

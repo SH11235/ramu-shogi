@@ -27,8 +27,8 @@ export interface TreeNode extends BookTreeNode {
     unread: string | null;
     /** `more` の箱に隠れている手の数。 */
     hidden: number;
-    /** `note` の箱: 同じ局面が、いまの手順かこの枝の手前にある。`back` は、手前へ戻って千日手になる。 */
-    same: { ply: number; back: boolean } | null;
+    /** `note` の箱: 千日手になる。来た道の、同じ局面の手数。 */
+    back: number | null;
 }
 
 interface Place {
@@ -80,7 +80,8 @@ interface Open {
     index: number | null;
     /** 初めの形。`all` は分かれた手を並べ、`one` は 1 手だけ続け、`none` は先を出さない。 */
     rest: "all" | "one" | "none";
-    /** 手順を離れてからの局面。 */
+    /** 来た道の、手順を離れる所の手数と、離れてからの局面。 */
+    left: number;
     trail: { sfen: string; ply: number; before: Open["trail"] } | null;
 }
 
@@ -117,7 +118,7 @@ export function buildTree({
             move: null,
             unread: null,
             hidden: 0,
-            same: null,
+            back: null,
             ...node,
         });
         return id;
@@ -127,23 +128,31 @@ export function buildTree({
         return at.known === null ? (reads.get(at.sfen)?.moves ?? at.moves) : at.moves;
     };
     const restAt = (index: number) => (index <= now ? "all" : "one");
-    /** 同じ局面が前にあれば、その手数。 */
-    const sameAs = (sfen: string, at: number, trail: Open["trail"]) => {
+    /** 来た道に同じ局面があれば、その手数。手順の先にある同じ局面へは、別の枝として続ける。 */
+    const backTo = (sfen: string, left: number, trail: Open["trail"]) => {
         const inLine = pliesInLine.get(sfen);
-        if (inLine !== undefined) return { ply: inLine, back: inLine < at };
+        if (inLine !== undefined && inLine <= left) return inLine;
         for (let step = trail; step; step = step.before) {
-            if (step.sfen === sfen) return { ply: step.ply, back: true };
+            if (step.sfen === sfen) return step.ply;
         }
         return null;
     };
 
     const root = add(0, { key: "/", before: line[0].position, onPath: true });
     const stack: Open[] = [
-        { id: root, place: line[0], moves: movesAt(0), index: 0, rest: restAt(0), trail: null },
+        {
+            id: root,
+            place: line[0],
+            moves: movesAt(0),
+            index: 0,
+            rest: restAt(0),
+            left: start,
+            trail: null,
+        },
     ];
     let current = root;
     for (let open = stack.pop(); open; open = stack.pop()) {
-        const { id, place, moves, index, rest, trail } = open;
+        const { id, place, moves, index, rest, left, trail } = open;
         const { key } = nodes[id];
         const next = index === null ? null : (line[index + 1]?.move ?? null);
         const passed = next === null ? undefined : moves.find(({ usi }) => usi === next);
@@ -160,13 +169,13 @@ export function buildTree({
         else shown = rest === "none" ? [] : moves.slice(0, 1);
 
         const children: number[] = [];
-        const { same } = nodes[id];
-        const opens = same ? rest === "none" : rest === "none" ? count > 0 : count > 1;
+        const { back } = nodes[id];
+        const opens = back !== null ? rest === "none" : rest === "none" ? count > 0 : count > 1;
         nodes[id].fan = opens ? fanned : null;
         nodes[id].children = children;
-        if (same) {
+        if (back !== null) {
             if (rest === "none" && !fanned) continue;
-            children.push(add(id, { key: `${key}=`, kind: "note", before: place.position, same }));
+            children.push(add(id, { key: `${key}=`, kind: "note", before: place.position, back }));
             continue;
         }
 
@@ -187,20 +196,23 @@ export function buildTree({
                     moves: movesAt(at),
                     index: at,
                     rest: restAt(at),
+                    left: line[at].ply,
                     trail: null,
                 });
                 return;
             }
             const after = follow(place, usi);
             const read = reads.get(after.sfen);
-            nodes[child].same = sameAs(after.sfen, nodes[child].ply, trail);
-            nodes[child].unread = read || nodes[child].same ? null : after.sfen;
+            const returns = backTo(after.sfen, left, trail);
+            nodes[child].back = returns;
+            nodes[child].unread = read || returns !== null ? null : after.sfen;
             branches.push({
                 id: child,
                 place: after,
                 moves: read?.moves ?? [],
                 index: null,
                 rest: keepsShort ? "none" : "one",
+                left,
                 trail: { sfen: after.sfen, ply: nodes[child].ply, before: trail },
             });
         };

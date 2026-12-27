@@ -1,6 +1,5 @@
 import type { AddedGroup, AddedStep, AheadMove, BookMove } from "@shogi/book-client";
 import { undoCount } from "../added/entries";
-import type { BasePosition } from "../moves/useAhead";
 import { sfenAfter } from "../positions";
 import type { ViewerPosition } from "../viewer/context";
 import { bookValueOf, type ReadMove } from "./reading";
@@ -55,16 +54,15 @@ export const chosenGroup = (groups: readonly AddedGroup[], sfen: string, usi: st
 
 /** この手の値が、先の局面から決まるか。行き先が定跡に載っていれば、使える手が無くてもそうなる。 */
 function isDerived(
-    { usi, count, empty, end, mergePly }: AheadMove,
-    base: readonly BasePosition[],
+    { usi, count, empty, end }: AheadMove,
+    line: readonly ViewerPosition[],
     from: ViewerPosition,
 ): boolean {
     if (count > 0 || empty) return true;
-    if (end === "merge") return base.some(({ ply, known }) => ply === mergePly && known === true);
     if (end !== "repetition") return false;
     // 手順の前の局面へ戻る手。その局面が定跡に無ければ、値はこの手に付いている。
     const to = sfenAfter(from.position, usi);
-    return !base.some(({ sfen, known }) => sfen === to && known === false);
+    return !line.some(({ sfen, known }) => sfen === to && known === false);
 }
 
 interface Selection {
@@ -73,8 +71,6 @@ interface Selection {
     index: number;
     row: Pick<MoveRow, "usi" | "book" | "read">;
     ahead: AheadMove | undefined;
-    /** `ahead` の合流を見つけるのに使った手順。 */
-    base: readonly BasePosition[];
     groups: readonly AddedGroup[];
     writable: boolean;
     /** 検討が読み続けている。 */
@@ -90,7 +86,6 @@ export function rowAction({
     index,
     row: { usi, book, read },
     ahead,
-    base,
     groups,
     writable,
     reading,
@@ -108,7 +103,7 @@ export function rowAction({
         const same = value === book.value;
         const deeper = !reading && !same && read.depth > (group?.steps.at(-1)?.depth ?? 0);
         if (group && !deeper) return undo;
-        if (ahead === undefined || isDerived(ahead, base, from)) return undo;
+        if (ahead === undefined || isDerived(ahead, line, from)) return undo;
         return { kind: "revise", steps: [step], same };
     }
     if (group) return undo;

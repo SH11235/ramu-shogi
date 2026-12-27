@@ -60,7 +60,7 @@ it("ダウンロードで替えられる文字は、保存する名前で先に�
 
 it("見本のファイルの名前は、利用者の持っている名前ではないので使わない", () => {
     const { added, merged } = outputNames({ id: SAMPLE_ID, name: "sample.ybb.gz", format: "ybb" });
-    expect([added, merged]).toEqual(["見本の定跡-added.db", "見本の定跡 足した手入り.ybb"]);
+    expect([added, merged]).toEqual(["見本の定跡-added.db", "足した手入り 見本の定跡.ybb"]);
 });
 
 it("切り出した定跡の名前に、起点の手数と手を入れる", () => {

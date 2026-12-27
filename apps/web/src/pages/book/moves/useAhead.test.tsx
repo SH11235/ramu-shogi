@@ -4,33 +4,32 @@ import type { PropsWithChildren } from "react";
 import { expect, it, vi } from "vitest";
 import { createTestBook, HIRATE } from "../book-test-support";
 import { useBookLine } from "../useBookLine";
-import { choose, goTo, startView } from "../view";
+import { type BookView, choose, goTo, startView } from "../view";
 import { type BookViewer, BookViewerContext, useBookViewer } from "../viewer/context";
 import { useAhead } from "./useAhead";
 
-/** 1 位の手は 2六歩 → 8四歩 → 2五歩。 */
+/** 1 位の手は 2六歩 → 3四歩 → 7六歩。7六歩からも、同じ局面に着く。 */
 const { book } = createTestBook({
     "": "2g2f:44 7g7f:40",
-    "2g2f": "8c8d:38",
-    "2g2f 8c8d": "2f2e:40",
+    "2g2f": "3c3d:38",
+    "2g2f 3c3d": "7g7f:40 9g9f:30",
     "7g7f": "3c3d:30",
+    "7g7f 3c3d": "2g2f:30",
+    "2g2f 3c3d 7g7f": "8c8d:40",
 });
+const OPENING = startView({ start: HIRATE, startPly: 0, moves: [] });
 
-it("候補手の合流は、先に見ていた手によらず、1 位の手で延ばした手順で調べる", async () => {
-    const asked = vi.fn<(line: readonly string[]) => void>();
+/** いまの局面の `visible` の先を調べる。`asked` は、頼まれた手順と手。 */
+async function setUp(first: BookView, visible: string[]) {
+    const asked = vi.fn<(line: string, moves: string[]) => void>();
     const client = {
         ...book,
-        ahead: (request: AheadRequest) => {
-            asked(request.line.moves);
-            return Promise.resolve();
+        ahead: (request: AheadRequest, onMove, signal) => {
+            asked(request.line.moves.join(" "), request.moves);
+            return book.ahead(request, onMove, signal);
         },
     } as OpenBook;
-    const opening = startView({ start: HIRATE, startPly: 0, moves: [] });
-    // 2 位の手へ進んでから戻った所。
-    const away = choose(opening, "7g7f", ["2g2f", "8c8d", "2f2e"]).view;
-    const back = goTo(away, 0, ["7g7f", "3c3d"]).view;
-
-    let view = opening;
+    let view = first;
     const Viewer = ({ children }: PropsWithChildren) => {
         const state = book.getState();
         const viewer = { ...useBookLine(client, view, state.additions), book: client, state, view };
@@ -40,15 +39,36 @@ it("候補手の合流は、先に見ていた手によらず、1 位の手で�
             </BookViewerContext>
         );
     };
-    const { rerender } = renderHook(() => useAhead(useBookViewer().current, ["2g2f"]), {
+    const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+    const { result, rerender } = renderHook(() => useAhead(useBookViewer().current, visible), {
         wrapper: Viewer,
     });
-    const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
     await settle();
-    const first = asked.mock.lastCall?.[0];
-    expect(first).toEqual(["2g2f", "8c8d", "2f2e"]);
-    view = back;
-    rerender();
-    await settle();
-    expect(asked.mock.lastCall?.[0]).toEqual(first);
+    return {
+        asked,
+        ahead: (usi: string) => result.current(usi),
+        async show(next: BookView) {
+            view = next;
+            rerender();
+            await settle();
+        },
+    };
+}
+
+it("いまの局面までの手順だけで調べるので、先へ進んで戻っても、すぐに同じ長さを出す", async () => {
+    const { asked, ahead, show } = await setUp(OPENING, ["2g2f"]);
+    expect(asked.mock.calls).toEqual([["", ["2g2f"]]]);
+    expect(ahead("2g2f")).toMatchObject({ count: 3, replies: ["3c3d", "7g7f", "8c8d"] });
+    // 2 位の手へ進んでから戻った所。
+    const away = choose(OPENING, "7g7f", ["2g2f", "3c3d", "7g7f", "8c8d"]).view;
+    await show(goTo(away, 0, ["7g7f", "3c3d"]).view);
+    expect(ahead("2g2f")?.count).toBe(3);
+    expect(asked).toHaveBeenCalledOnce();
+});
+
+it("前の局面へ戻るかは来た道で変わるので、同じ局面でも手順ごとに調べる", async () => {
+    const at = (moves: string[]) => startView({ start: HIRATE, startPly: 0, moves }, 3);
+    const { asked, show } = await setUp(at(["2g2f", "3c3d", "7g7f"]), ["8c8d"]);
+    await show(at(["7g7f", "3c3d", "2g2f"]));
+    expect(asked.mock.calls.map(([line]) => line)).toEqual(["2g2f 3c3d 7g7f", "7g7f 3c3d 2g2f"]);
 });

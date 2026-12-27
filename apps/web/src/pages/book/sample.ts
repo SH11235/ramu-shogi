@@ -60,15 +60,9 @@ export function openingAlong({ start, moves }: BookLine): SampleOpening | undefi
     return found.length === 1 ? found[0] : undefined;
 }
 
-/** 後手が組む戦型。 */
-const GOTE_OPENINGS: readonly SampleOpening[] = ["nakabisha", "gangi"];
-
-/** 見本の戦型を見始める。後手の戦型は、後手を手前にする。null は、戦型を決める前の初めの局面。 */
-export function sampleView(opening: SampleOpening | null): BookView {
-    const line = opening ? sampleLine(opening) : hirateLine();
-    const flipped = opening !== null && GOTE_OPENINGS.includes(opening);
-    return { ...startView(line, Infinity, { opening }), flipped };
-}
+/** 見本の戦型を見始める。null は、戦型を決める前の初めの局面。 */
+export const sampleView = (opening: SampleOpening | null): BookView =>
+    startView(opening ? sampleLine(opening) : hirateLine(), Infinity, { opening });
 
 /** 戦型を開いただけで、まだ手を進めていないか。戦型の札からいつでも開けるので、「続きから」には並べない。 */
 export const isJustOpened = ({ from, line, ply, opened: { opening } }: BookView) =>
