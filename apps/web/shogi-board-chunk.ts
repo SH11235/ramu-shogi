@@ -37,9 +37,9 @@ export const SHOGI_BOARD_ALLOWED_PACKAGES = [
 ];
 
 /**
- * 対局画面とオンライン対局の部屋などが共に使う、対局画面の部品（`packages/ui/src/components/` からの相対
- * パス）。shogi-match と同じ名前にすると、部屋が使う小さな部品が対局画面の本体の chunk に統合され、
- * 部屋を開くだけで本体（~450KB）を読み込む。
+ * 対局画面とオンライン対局の部屋などが共に使う部品（`packages/ui/src/components/` からの相対パス）。
+ * shogi-match と同じ名前にすると、部屋が使う小さな部品が対局画面の本体の chunk に統合され、部屋を開く
+ * だけで本体（~450KB）を読み込む。
  */
 export const MATCH_SHARED_MODULES = [
     "../hooks/useLazyNnueLoader.ts",
@@ -67,4 +67,9 @@ export const MATCH_SHARED_MODULES = [
     "shogi-match/utils/pieceBox.ts",
     "shogi-match/utils/promotionLogic.ts",
     "shogi-match/utils/threadOptions.ts",
+    // 定跡の画面も使う手送り。study-workspace に入れると、研究ノートの画面一式（~330KB）を一緒に読み込む。
+    "study-workspace/StudyIconButton.tsx",
+    "study-workspace/StudyNavBar.tsx",
+    // 起動時には使わない。上の部品と同じ画面が使うので、同じ chunk に入れて読み込むファイルを増やさない。
+    "tooltip.tsx",
 ];

@@ -3,14 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "../tooltip";
 import { StudyNavBar } from "./StudyNavBar";
 
-function renderNavBar(props: { index: number; total: number }) {
+function renderNavBar(props: { start?: number; index: number; total: number }) {
     const onBackTen = vi.fn();
     const onForwardTen = vi.fn();
     render(
         <TooltipProvider>
             <StudyNavBar
-                index={props.index}
-                total={props.total}
+                {...props}
                 onToStart={vi.fn()}
                 onBack={vi.fn()}
                 onForward={vi.fn()}
@@ -37,6 +36,14 @@ describe("StudyNavBar の 10 手の移動", () => {
     it("最初・最後の局面では、その向きの 10 手の移動を押せない", () => {
         renderNavBar({ index: 0, total: 30 });
         expect(button("10 手戻る").disabled).toBe(true);
+        expect(button("10 手進む").disabled).toBe(false);
+    });
+
+    it("途中の局面から始まる手順では、始まりの手数より前へ戻れない", () => {
+        renderNavBar({ start: 24, index: 24, total: 30 });
+        for (const name of ["最初の局面へ", "10 手戻る", "1 手戻る（←）"]) {
+            expect(button(name).disabled).toBe(true);
+        }
         expect(button("10 手進む").disabled).toBe(false);
     });
 });

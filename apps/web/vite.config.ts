@@ -68,7 +68,6 @@ const UI_PRIMITIVES = [
     "sheet",
     "spinner",
     "switch",
-    "tooltip",
 ];
 
 const BOARD_AND_MATCH_CHUNKS = new Set(["shogi-board", "match-shared", "shogi-match"]);

@@ -12,6 +12,7 @@ import { StudyIconButton } from "./StudyIconButton";
 
 /** 局面の移動（最初・10 手戻る・1 手戻る・1 手進む・10 手進む・最後）と、いまの手数。 */
 export function StudyNavBar({
+    start = 0,
     index,
     total,
     onToStart,
@@ -21,6 +22,8 @@ export function StudyNavBar({
     onBackTen,
     onForwardTen,
 }: {
+    /** 始まりの局面の手数。途中の局面から始まる手順で使う。 */
+    start?: number;
     index: number;
     total: number;
     onToStart: () => void;
@@ -40,7 +43,7 @@ export function StudyNavBar({
                 label={t("study.navBar.firstButton")}
                 className={buttonClass}
                 onClick={onToStart}
-                disabled={index <= 0}
+                disabled={index <= start}
             >
                 <FirstIcon />
             </StudyIconButton>
@@ -48,7 +51,7 @@ export function StudyNavBar({
                 label={t("study.navBar.backTenButton")}
                 className={buttonClass}
                 onClick={onBackTen}
-                disabled={index <= 0}
+                disabled={index <= start}
             >
                 <BackTenIcon />
             </StudyIconButton>
@@ -56,7 +59,7 @@ export function StudyNavBar({
                 label={t("study.navBar.previousButton")}
                 className={buttonClass}
                 onClick={onBack}
-                disabled={index <= 0}
+                disabled={index <= start}
             >
                 <PrevIcon />
             </StudyIconButton>
