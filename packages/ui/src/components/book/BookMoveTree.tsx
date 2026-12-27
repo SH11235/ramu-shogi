@@ -24,8 +24,10 @@ import {
 } from "../book-tree-viewer/graphParts";
 import { Button } from "../button";
 import { ChevronIcon } from "../chevron-icon";
+import { type BookRead, BookReadScore } from "./BookCandidate";
 import { BookNoValue, BookScore, FitText } from "./BookText";
 import { BRANCH } from "./branch";
+import { lookHandlers } from "./lookHandlers";
 
 /** 長さの単位は rem の 1/16。文字を大きくしたブラウザでは、箱も同じ割合で大きくなる。 */
 const GEOMETRY: GraphGeometry = {
@@ -81,6 +83,8 @@ export interface BookTreeBox {
     value?: number | null;
     /** その手の先に、定跡がどこまであるか。 */
     ahead?: string;
+    /** 検討の読み。`ahead` の代わりに出す。 */
+    read?: Pick<BookRead, "score" | "past"> & { mate: string };
     /** いまの局面の 1 位の手。手番の印を、同じ色の丸の「1」に替える。 */
     best?: boolean;
     /** 手の名前の後に添える言葉。 */
@@ -133,7 +137,7 @@ interface Reach {
 
 /** 値と続きの列。見出しの言葉を、数の真上にそろえる。 */
 const VALUE_COLUMN = "flex w-9 shrink-0 justify-end";
-const AHEAD_COLUMN = "flex w-11 shrink-0 justify-end";
+const AHEAD_COLUMN = "flex w-12 shrink-0 justify-end";
 
 /** 手数を列、分かれた手を行にした、定跡の木。研究ノートの変化の木と同じ見た目にする。 */
 export function BookMoveTree({
@@ -639,7 +643,7 @@ interface TreeBoxProps {
 
 function TreeBox({
     node: { kind, onPath, fan },
-    box: { text, label, detail, mark, value, ahead, best, tag, added },
+    box: { text, label, detail, mark, value, ahead, read, best, tag, added },
     left,
     top,
     current,
@@ -675,8 +679,8 @@ function TreeBox({
                 // マウスで押した所にフォーカスが移ると、続けて押した Home・End・Space がそのボタンに効く。
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={onPress}
-                onPointerEnter={(event) => event.pointerType === "mouse" && onHover?.(true)}
-                onPointerLeave={(event) => event.pointerType === "mouse" && onHover?.(false)}
+                // 木が動いて箱がマウスの下に来ただけのときは、動いた量が 0 になる。
+                {...lookHandlers(onHover)}
                 className={cn(
                     GRAPH_BOX_CLASS,
                     // 箱は細く見せ、押せる所は行の高さいっぱいにする。
@@ -722,7 +726,15 @@ function TreeBox({
                 )}
                 {value !== undefined && (
                     <span className={cn(AHEAD_COLUMN, "text-wafuu-sumi-light")}>
-                        {ahead && <FitText>{ahead}</FitText>}
+                        {read?.score ? (
+                            <BookReadScore
+                                score={read.score}
+                                mate={read.mate}
+                                past={read.past !== null}
+                            />
+                        ) : (
+                            ahead && <FitText>{ahead}</FitText>
+                        )}
                     </span>
                 )}
                 {added && (

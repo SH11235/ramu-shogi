@@ -19,12 +19,14 @@ interface MovesHeaderProps {
     shown: MovesView;
     onShow: (view: MovesView) => void;
     analysis: AnalysisSwitch;
+    /** 検討の値を並べている。 */
+    reads: boolean;
     /** 棋譜を重ねて出す。欄が並ぶ画面では省く。 */
     onLine?: () => void;
 }
 
 /** 次の手の欄の見出し。表と木、検討の開始と停止で、ボタンの位置を変えない。 */
-export function MovesHeader({ at, shown, onShow, analysis, onLine }: MovesHeaderProps) {
+export function MovesHeader({ at, shown, onShow, analysis, reads, onLine }: MovesHeaderProps) {
     const { layout, loading } = useBookViewer();
     const slow = useSlow(loading);
     const phone = layout.kind === "phone";
@@ -34,7 +36,7 @@ export function MovesHeader({ at, shown, onShow, analysis, onLine }: MovesHeader
         ? { start: t("bookPage.viewer.analyzeShort"), stop: t("bookPage.viewer.stopShort") }
         : { start: t("bookPage.viewer.analyze"), stop: t("bookPage.viewer.stop") };
     // 定跡に無い局面では、検討が次の一手になる。
-    const first = at.known === false && !reading && !analysis.failed;
+    const first = at.known === false && !reads && !analysis.failed;
     return (
         <div className="shrink-0 border-b border-border">
             <div

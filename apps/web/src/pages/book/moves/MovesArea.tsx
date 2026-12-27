@@ -1,40 +1,44 @@
 import { cn } from "@shogi/design-system";
 import { cardVariants } from "@shogi/ui/components/card";
 import { useState } from "react";
-import { AnalyzePanel } from "../analyze/AnalyzePanel";
+import { AnalysisNote, NOTE_HEIGHT } from "../analyze/AnalysisNote";
+import type { ReaderState } from "../analyze/reader";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { BOOK_GAP, BOOK_STACK_GAP, CARD_BORDER, rem } from "../layout";
 import { SIMILAR_BAR_HEIGHT, SimilarBar } from "../similar/SimilarBar";
 import { SimilarPanel, useShowsSimilar } from "../similar/SimilarPanel";
 import { TreeArea, useShowsTree } from "../tree/TreeArea";
-import type { MovesView, TreeView } from "../tree/useTreeView";
+import type { TreeView } from "../tree/useTreeView";
 import { isAtSimilar } from "../view";
 import { useBookViewer } from "../viewer/context";
 import { useNoticeRoom } from "../viewer/useBookLayout";
-import { CandidatePanel, type OpenedMoves } from "./CandidatePanel";
+import { CandidateBody } from "./CandidatePanel";
 import { LinePanel, LineSheet } from "./LinePanel";
 import { MovesHeader } from "./MovesHeader";
 import { useKeepFocus } from "./useKeepFocus";
-import { useShownPosition } from "./useShownPosition";
+import type { MoveTable } from "./useMoveTable";
 
 interface MovesAreaProps {
     analysis: AnalysisSwitch;
+    /** 検討が読んだ結果。 */
+    reader: ReaderState;
+    table: MoveTable;
     exporting: boolean;
     tree: TreeView;
 }
 
 /** 閲覧と検討の、盤のほかの所。次の手の欄と棋譜の欄を並べるか、2 つ分の幅に木を出す。 */
-export function MovesArea({ analysis, exporting, tree }: MovesAreaProps) {
-    const { layout, view, actions } = useBookViewer();
-    const [opened, setOpened] = useState<OpenedMoves | null>(null);
+export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAreaProps) {
+    const { layout, view } = useBookViewer();
     const [showsLine, setShowsLine] = useState(false);
-    const shown = useShownPosition();
     const box = useKeepFocus();
-    const similar = useShowsSimilar(shown.at);
+    const { at, reads } = table;
+    const similar = useShowsSimilar(at) && !reads;
     const showsTree = useShowsTree(tree);
     const phone = layout.kind === "phone";
     const stacked = layout.kind === "middle";
-    const analyzing = view.panel === "analyze";
+    const { trouble, ready } = reader;
+    const notes = view.panel === "analyze" && (exporting || trouble !== null);
 
     const height =
         (showsTree ? layout.panelHeight : layout.movesHeight) - useNoticeRoom(layout).panel;
@@ -42,36 +46,31 @@ export function MovesArea({ analysis, exporting, tree }: MovesAreaProps) {
         height -
         (phone ? 0 : CARD_BORDER) -
         layout.headHeight -
+        (notes ? NOTE_HEIGHT : 0) -
         (isAtSimilar(view) ? SIMILAR_BAR_HEIGHT : 0);
-    // 木・検討・スマホの欄は、中身の量で高さを変えない。
-    const fixed = phone || showsTree || analyzing;
+    // 木とスマホの欄は、中身の量で高さを変えない。
+    const fixed = phone || showsTree;
 
-    function show(next: MovesView) {
-        // スマホでは、木と検討の表を並べる所が無い。
-        if (phone && analyzing && next === "tree") actions.setPanel("moves");
-        tree.show(next);
-    }
     function openAll(sfen: string) {
-        setOpened({ sfen, reveals: false });
+        table.open(sfen, false);
         setShowsLine(false);
     }
 
     let body = (
-        <CandidatePanel
-            {...shown}
-            height={bodyHeight}
-            opened={opened}
-            onOpen={() => setOpened({ sfen: shown.at.sfen, reveals: true })}
-        />
+        <CandidateBody table={table} analysis={analysis} ready={ready} height={bodyHeight} />
     );
     if (showsTree) {
         body = (
-            <TreeArea analysis={analysis} exporting={exporting} tree={tree} height={bodyHeight} />
+            <TreeArea
+                table={table}
+                analysis={analysis}
+                ready={ready}
+                tree={tree}
+                height={bodyHeight}
+            />
         );
-    } else if (analyzing) {
-        body = <AnalyzePanel analysis={analysis} exporting={exporting} height={bodyHeight} />;
     } else if (similar) {
-        body = <SimilarPanel at={shown.at} />;
+        body = <SimilarPanel at={at} />;
     }
 
     return (
@@ -99,12 +98,16 @@ export function MovesArea({ analysis, exporting, tree }: MovesAreaProps) {
                 }}
             >
                 <MovesHeader
-                    at={shown.at}
+                    at={at}
                     shown={showsTree ? "tree" : "table"}
-                    onShow={show}
+                    onShow={tree.show}
                     analysis={analysis}
+                    reads={reads}
                     onLine={phone ? () => setShowsLine(true) : undefined}
                 />
+                {notes && (
+                    <AnalysisNote analysis={analysis} exporting={exporting} trouble={trouble} />
+                )}
                 <div className="shrink-0 md:px-3">
                     <SimilarBar />
                 </div>
@@ -112,7 +115,7 @@ export function MovesArea({ analysis, exporting, tree }: MovesAreaProps) {
                     className={cn(
                         "flex min-h-0 flex-col",
                         fixed && "flex-1",
-                        !showsTree && (analyzing || similar) && "md:px-3",
+                        !showsTree && similar && "md:px-3",
                     )}
                 >
                     {body}

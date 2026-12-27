@@ -9,14 +9,16 @@ import { PLIES_AT_ONCE } from "./useBookKeys";
 import { moveNameAt, startName } from "./values";
 
 interface BoardColumnProps {
+    /** 太い矢印を引く、最善の手。 */
+    best: string | null;
     marks: BoardMarks | null;
     override: BoardOverride | null;
     preview: string | null;
 }
 
 /** 盤の塊と手送り。欄を切り替えても作り直さない。 */
-export function BoardColumn({ marks, override, preview }: BoardColumnProps) {
-    const { layout, view, line, current, loading, actions } = useBookViewer();
+export function BoardColumn({ best, marks, override, preview }: BoardColumnProps) {
+    const { layout, view, line, current, actions } = useBookViewer();
     const { kind, cell, boardWidth } = layout;
     const phone = kind === "phone";
     const first = line[0].ply;
@@ -35,7 +37,7 @@ export function BoardColumn({ marks, override, preview }: BoardColumnProps) {
                 position={current.position}
                 sfen={current.sfen}
                 lastMove={current.move}
-                moves={loading ? [] : current.moves}
+                best={best}
                 marks={marks}
                 preview={preview}
                 override={override}

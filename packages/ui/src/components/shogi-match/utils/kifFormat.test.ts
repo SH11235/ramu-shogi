@@ -9,6 +9,7 @@ import {
     decodeSnapshotEvalMateReviver,
     encodeEvalMateForWire,
     encodeSnapshotEvalMateReplacer,
+    evalLevelText,
     evalToY,
     exportToKifString,
     formatEval,
@@ -281,6 +282,17 @@ describe("formatEval", () => {
             advantage,
             depthText: "深さ20",
         });
+    });
+
+    it.each([
+        [99, "互角", "互角"],
+        [100, "☗やや有利", "☗先手やや有利"],
+        [-300, "☖有利", "☖後手有利"],
+        [600, "☗優勢", "☗先手優勢"],
+        [-1000, "☖勝勢", "☖後手勝勢"],
+    ])("%s の大きさは「%s」。有利な側の名前まで書くと「%s」", (value, short, named) => {
+        expect(evalLevelText(value)).toBe(short);
+        expect(getEvalTooltipInfo(value)?.description).toBe(named);
     });
 
     describe("英語の表示", () => {

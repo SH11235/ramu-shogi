@@ -345,6 +345,19 @@ export function formatEval(evalCp?: number, evalMate?: number, _ply?: number): s
     return value >= 0 ? `+${value}` : String(value);
 }
 
+const isEven = (evalCp: number) => Math.abs(evalCp) < 100;
+
+/** 評価値の大きさを言う言葉 (互角・やや有利・有利・優勢・勝勢)。`side` を省くと、有利な側を印だけで示す。 */
+export function evalLevelText(evalCp: number, side = ""): string {
+    const size = Math.abs(evalCp);
+    const params = { mark: evalCp >= 0 ? "☗" : "☖", side };
+    if (isEven(evalCp)) return t("match.kifuEval.evenLabel");
+    if (size < 300) return t("match.kifuEval.slightAdvantage", params);
+    if (size < 600) return t("match.kifuEval.advantage", params);
+    if (size < 1000) return t("match.kifuEval.strongAdvantage", params);
+    return t("match.kifuEval.decisiveAdvantage", params);
+}
+
 /**
  * 評価値のツールチップ用の詳細情報を生成
  *
@@ -385,30 +398,15 @@ export function getEvalTooltipInfo(
 
     // 通常の評価値
     if (evalCp !== undefined && evalCp !== null) {
-        const absValue = Math.abs(evalCp);
         const isSenteAdvantage = evalCp >= 0;
-        const mark = isSenteAdvantage ? "☗" : "☖";
         const sideName = isSenteAdvantage ? t("common.senteLabel") : t("common.goteLabel");
-
-        // 優勢度の表現
-        let levelText: string;
-        if (absValue < 100) {
-            levelText = t("match.kifuEval.evenLabel");
-        } else if (absValue < 300) {
-            levelText = t("match.kifuEval.slightAdvantage", { mark, side: sideName });
-        } else if (absValue < 600) {
-            levelText = t("match.kifuEval.advantage", { mark, side: sideName });
-        } else if (absValue < 1000) {
-            levelText = t("match.kifuEval.strongAdvantage", { mark, side: sideName });
-        } else {
-            levelText = t("match.kifuEval.decisiveAdvantage", { mark, side: sideName });
-        }
+        const levelText = evalLevelText(evalCp, sideName);
 
         return {
             description: levelText,
             detail: `${evalCp >= 0 ? "+" : ""}${evalCp}cp`,
             depthText: depth !== undefined ? t("match.kifuEval.tooltipDepth", { depth }) : null,
-            advantage: absValue < 100 ? null : isSenteAdvantage ? "sente" : "gote",
+            advantage: isEven(evalCp) ? null : isSenteAdvantage ? "sente" : "gote",
         };
     }
 

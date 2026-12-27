@@ -10,7 +10,6 @@ import type {
     SimilarPosition,
 } from "@shogi/book-client";
 import type { ShogiBoardProps } from "@shogi/ui/components/shogi-board";
-import type { ShogiBoardMark } from "@shogi/ui/components/shogi-board-arrows";
 import { createContext, type Dispatch, type ReactNode, type SetStateAction, use } from "react";
 import type { Draft, ImageReview } from "../image/reading";
 import type { BookLayout } from "../layout";
@@ -44,8 +43,8 @@ export interface Notice {
 export interface BoardMarks {
     /** 枠を付ける升 (USI の升)。 */
     squares?: readonly string[];
-    /** 省くと候補手の矢印。`none` なら描かない。 */
-    arrows?: "none" | readonly ShogiBoardMark[];
+    /** `none` なら、定跡の最善の矢印を描かない。検討が読んだ手の矢印は描く。 */
+    arrows?: "none";
 }
 
 /** 盤の代わりに出す盤。出ている間は、手送りと、いまの盤で指すことができない。 */
@@ -117,7 +116,7 @@ export interface BookViewer {
     };
     setImage: Dispatch<SetStateAction<ImageReview | null>>;
     setPlacing(drafts: readonly Draft[]): void;
-    /** 候補手の行にマウスを乗せている間、その手の矢印を濃くする。 */
+    /** マウスを載せているか、キーで選んでいる行の手に、細い矢印を足す。 */
     setPreview(usi: string | null): void;
     /** 欄が出ている間だけ設定し、外れるときに null へ戻す。 */
     setBoardMarks(marks: BoardMarks | null): void;

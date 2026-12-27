@@ -6,6 +6,8 @@ import { useState, useSyncExternalStore } from "react";
 import { HeaderNav } from "../../../components/HeaderNav";
 import { PageHeader } from "../../../components/PageHeader";
 import { NotStoredNotice } from "../added/NotStoredNotice";
+import { BookReading } from "../analyze/BookReading";
+import { NOTHING_READ } from "../analyze/reader";
 import { useAnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import type { OpenFailure, OpenOptions } from "../BookPage";
 import { ExportBadge } from "../export/ExportBadge";
@@ -13,6 +15,7 @@ import { useBookExport } from "../export/useBookExport";
 import { ViewerGive } from "../give/ViewerGive";
 import type { Draft, ImageReview } from "../image/reading";
 import { APP_HEADER_HEIGHT, BOOK_GAP, rem } from "../layout";
+import { useMoveTable } from "../moves/useMoveTable";
 import type { AfterOpen } from "../open/afterOpen";
 import { openFailure as describeFailure } from "../open/failure";
 import { OpenNotices } from "../open/OpenNotices";
@@ -28,6 +31,7 @@ import {
     choose,
     flip,
     goTo,
+    isBrowsing,
     openLine,
     openSimilar,
     previousLine,
@@ -84,9 +88,12 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
     const ways = useWaysBack();
     const exporting = useBookExport(viewer);
     const analysis = useAnalysisSwitch(viewer, exporting.running);
+    const [reader, setReader] = useState(NOTHING_READ);
+    const table = useMoveTable(analysis, reader.readings);
     const tree = useTreeView(viewer.line[0].sfen);
     const showsTree = useShowsTree(tree);
     useBookKeys(viewer, {
+        rows: [...table.rows, ...table.found].map(({ usi }) => usi),
         tree: showsTree,
         disabled: override !== null,
         onAnalysis: analysis.toggle,
@@ -102,7 +109,7 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
             onHelp={() => setDialog("help")}
         />
     );
-    const browsing = view.panel === "moves" || view.panel === "analyze";
+    const browsing = isBrowsing(view);
     // 足した手の欄は、同じことを欄の中に出している。
     const notStored = viewer.state.additions.unkept && view.panel !== "added";
     // スマホで押すまで残る知らせは下端に出し、欄をその分低くする。
@@ -140,8 +147,12 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
             <OpenNotices hidden={notice !== null || notStored || !browsing} />
         </div>
     );
+    const area = { analysis, reader, table, exporting, tree };
+    // 候補手が届くまでは、前の局面の手が残っている。
+    const drawsArrows = !viewer.loading && (marks?.arrows !== "none" || table.reads);
     return (
         <>
+            {view.panel === "analyze" && <BookReading analysis={analysis} onState={setReader} />}
             <PageHeader
                 items={[
                     { label: t("seo.siteName"), to: "/", hideOnMobile: true },
@@ -189,12 +200,17 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                 className={cn("mx-auto flex", !beside && "flex-col items-center")}
                 style={{ width: rem(layout.contentWidth), gap: beside ? rem(BOOK_GAP) : 0 }}
             >
-                <BoardColumn marks={marks} override={override} preview={preview} />
+                <BoardColumn
+                    best={drawsArrows ? table.best : null}
+                    marks={marks}
+                    override={override}
+                    preview={drawsArrows ? preview : null}
+                />
                 {phone ? (
-                    <PanelArea analysis={analysis} exporting={exporting} tree={tree} />
+                    <PanelArea {...area} />
                 ) : (
                     <div className="relative">
-                        <PanelArea analysis={analysis} exporting={exporting} tree={tree} />
+                        <PanelArea {...area} />
                         {notices}
                     </div>
                 )}
@@ -295,7 +311,11 @@ export function BookViewer({
         actions,
         setImage,
         setPlacing,
-        setPreview: (usi) => setPreview(usi === null ? null : { at: sfen, usi }),
+        setPreview: (usi) =>
+            setPreview((old) => {
+                if (usi === null) return null;
+                return old?.at === sfen && old.usi === usi ? old : { at: sfen, usi };
+            }),
         setBoardMarks,
         setBoardOverride,
     };

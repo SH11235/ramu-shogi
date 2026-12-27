@@ -201,6 +201,34 @@ describe("createBookReader", () => {
         expect(after?.moves[0].usi).toBe("7g7f");
     });
 
+    it("続けて上位にいた手だけを行にし、止めたら届いた手の全部を行にする", async () => {
+        const { engine, reader, state } = setUp();
+        const placed = () =>
+            state()
+                ?.readings.get(SFENS[0])
+                ?.placed.map(({ usi }) => usi);
+        reader.read(target(0));
+        await settle();
+        for (const depth of [6, 7, 8]) engine.send(whole(depth, 40, ["2g2f"]));
+        await settle();
+        // 浅いうちは、続けて上位にいても出さない。
+        expect(placed()).toEqual([]);
+        engine.send(whole(9, 50, ["7g7f"]));
+        // 同じ深さが 2 度届いても、続けて上位にいた数には入れない。
+        for (const _ of [1, 2]) engine.send(whole(10, 50, ["7g7f"]));
+        await settle();
+        expect(placed()).toEqual(OTHERS.sente);
+        for (const depth of [11, 12]) engine.send(whole(depth, 50, ["7g7f"]));
+        await settle();
+        expect(placed()).toEqual([...OTHERS.sente, "7g7f"]);
+        engine.send(whole(13, 60, ["2g2f"]));
+        await settle();
+        expect(placed()).toEqual([...OTHERS.sente, "7g7f"]);
+        reader.pause();
+        await settle();
+        expect(placed()).toEqual([...OTHERS.sente, "7g7f", "2g2f"]);
+    });
+
     it("離れたら、読んでいる途中でもエンジンを手放す", async () => {
         const { engine, reader } = setUp();
         reader.read(target(0));

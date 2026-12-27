@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { HIRATE } from "../book-test-support";
-import { type BookView, goTo, setPanel, startView } from "../view";
+import { type BookView, goTo, openLine, setPanel, startView } from "../view";
 import type { BookViewer } from "../viewer/context";
 import { useAnalysisSwitch } from "./useAnalysisSwitch";
 
@@ -22,6 +22,8 @@ function mount() {
         now: () => hook.result.current,
         run: (action: "start" | "stop" | "fail") => act(() => hook.result.current[action]()),
         goTo: (ply: number) => act(() => change(goTo(view, ply, LINE.moves).view)),
+        openOther: () =>
+            act(() => change(openLine(view, { ...LINE, moves: ["7g7f"] }, "kifu").view)),
         close: () => act(() => change(setPanel(view, "moves").view)),
         export(running: boolean) {
             exporting = running;
@@ -30,10 +32,11 @@ function mount() {
     };
 }
 
-it("始めたら、手を進めても読み続け、欄を閉じたら止まる", () => {
+it("始めたら、手を進めても別の手順を開いても読み続け、欄を閉じたら止まる", () => {
     const analysis = mount();
     analysis.run("start");
     analysis.goTo(2);
+    analysis.openOther();
     expect(analysis.now().reading).toBe(true);
     analysis.close();
     analysis.run("start");

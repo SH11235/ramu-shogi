@@ -25,6 +25,8 @@ const labels = {
     added: "足した手",
     revised: "値を更新",
     noValue: "値なし",
+    read: (value: string) => `今の読み ${value}`,
+    mate: "詰み",
     rank: (n: number) => `${n}位`,
     more: (n: number) => `ほか ${n}`,
     move: (ply: number, rank: number | null, name: string) =>

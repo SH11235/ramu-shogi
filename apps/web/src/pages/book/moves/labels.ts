@@ -1,4 +1,5 @@
 import { t } from "@shogi/i18n";
+import type { Reading, ReadMove } from "../analyze/reading";
 
 export const candidateLabels = () => ({
     rank: (n: number) => t("bookPage.line.rank", { n }),
@@ -12,7 +13,14 @@ export const candidateLabels = () => ({
     added: t("bookPage.moves.added"),
     revised: t("bookPage.moves.revised"),
     noValue: t("bookPage.moves.noValue"),
+    outside: t("bookPage.line.outside"),
+    read: (value: string) => `${t("bookPage.analyze.reading")} ${value}`,
+    mate: t("bookPage.analyze.mate"),
 });
+
+/** 上位から外れて、前の深さの値が残っている手に書く深さ。 */
+export const pastDepth = (read: ReadMove, reading: Reading | null) =>
+    read.depth === reading?.depth ? null : t("bookPage.analyze.depth", { n: read.depth });
 
 export const lineLabels = () => ({
     move: (n: number, rank: number | null, move: string) =>

@@ -6,7 +6,7 @@ import type { BoardOverride } from "./context";
 
 const position = createInitialPositionState();
 
-function arrowsOf(moves: { usi: string; loss: number | null }[], preview: string | null = null) {
+function arrowsOf(best: string | null, preview: string | null = null) {
     const { container } = render(
         <BookBoard
             cell={40}
@@ -14,59 +14,27 @@ function arrowsOf(moves: { usi: string; loss: number | null }[], preview: string
             position={position}
             sfen={positionToBookKey(position)}
             lastMove={null}
-            moves={moves.map((move) => ({
-                ...move,
-                value: move.loss,
-                depth: 1,
-                origin: "book",
-            }))}
+            best={best}
             marks={null}
             preview={preview}
             override={null}
             onMove={() => undefined}
         />,
     );
-    return [...container.querySelectorAll("[data-arrow]")].map((arrow) =>
-        arrow.getAttribute("data-arrow"),
-    );
+    return [...container.querySelectorAll("[data-arrow]")]
+        .map((arrow) => arrow.getAttribute("data-arrow"))
+        .sort();
 }
 
-it("1 位と、差が 30 以内の 3 位までに矢印を引く", () => {
-    expect(
-        arrowsOf([
-            { usi: "7g7f", loss: 0 },
-            { usi: "2g2f", loss: 30 },
-            { usi: "5g5f", loss: 31 },
-            { usi: "9g9f", loss: 31 },
-        ]),
-    ).toHaveLength(2);
-    expect(
-        arrowsOf([
-            { usi: "7g7f", loss: 0 },
-            { usi: "2g2f", loss: 1 },
-            { usi: "5g5f", loss: 2 },
-            { usi: "9g9f", loss: 3 },
-        ]),
-    ).toHaveLength(3);
-});
-
-it("値の無い手には、1 位でも近い手でもないので、矢印を引かない", () => {
-    const unscored = [
-        { usi: "2g2f", loss: null },
-        { usi: "5g5f", loss: null },
-    ];
-    expect(arrowsOf([{ usi: "7g7f", loss: 0 }, ...unscored])).toEqual(["primary"]);
-    expect(arrowsOf(unscored)).toEqual([]);
-    expect(arrowsOf(unscored, "5g5f")).toEqual(["primary"]);
-});
-
-it("成と不成は、矢印を 1 本にまとめる", () => {
-    const moves = [
-        { usi: "8h2b+", loss: 0 },
-        { usi: "8h2b", loss: 0 },
-    ];
-    expect(arrowsOf(moves)).toEqual(["primary"]);
-    expect(arrowsOf(moves, "8h2b")).toEqual(["primary"]);
+it.each([
+    ["最善の手に太い矢印を 1 本だけ引く", "7g7f", null, ["primary"]],
+    ["見ている行の手には、細い矢印を 1 本足す", "7g7f", "2g2f", ["primary", "secondary"]],
+    ["最善の手の行を見ても、矢印は増えない", "7g7f", "7g7f", ["primary"]],
+    ["成と不成は、矢印を 1 本にまとめる", "8h2b+", "8h2b", ["primary"]],
+    ["最善の手が無くても、見ている行の手には引く", null, "5g5f", ["secondary"]],
+    ["最善の手も見ている行も無ければ引かない", null, null, []],
+] as const)("%s", (_, best, preview, expected) => {
+    expect(arrowsOf(best, preview)).toEqual(expected);
 });
 
 it("マウスで押した後の矢印と Esc は、盤のフォーカスに取られない", () => {
@@ -78,7 +46,7 @@ it("マウスで押した後の矢印と Esc は、盤のフォーカスに取�
             position={position}
             sfen={positionToBookKey(position)}
             lastMove={null}
-            moves={[]}
+            best={null}
             marks={null}
             preview={null}
             override={null}
@@ -116,7 +84,7 @@ it("別の欄が選んだ駒は、盤にフォーカスが無くても Esc で�
             position={position}
             sfen={positionToBookKey(position)}
             lastMove={null}
-            moves={[]}
+            best={null}
             marks={null}
             preview={null}
             override={override}

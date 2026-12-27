@@ -33,12 +33,13 @@ async function tree(
         folds = NO_FOLDS as TreeFolds,
         limit = 3,
         keep = undefined as string | undefined,
+        found = [] as string[],
     } = {},
 ) {
     const line: ViewerPosition[] = [];
     for (const at of walkLine({ start: HIRATE, startPly: 0, moves })) {
-        const { known, moves: found } = await book.position(at.sfen);
-        line.push({ ...at, known, moves: found, passed: true });
+        const { known, moves: inBook } = await book.position(at.sfen);
+        line.push({ ...at, known, moves: inBook, passed: true });
     }
     const reads = new Map(
         await Promise.all(
@@ -55,6 +56,7 @@ async function tree(
         folds,
         limit,
         keep: (at) => (at === 0 && keep) || null,
+        found,
         follow: createFollow(),
     });
     const text = (id: number): string => {
@@ -90,6 +92,16 @@ describe("buildTree", () => {
     it("棋譜で指した手は、別の手へ分かれた後も、上位に無くても同じ順で出す", async () => {
         expect((await tree(["3g3f"], { limit: 2, keep: "9g9f" })).text).toBe(
             "*(2g2f 7g7f 9g9f 3g3f ほか2)",
+        );
+    });
+
+    it("検討で見つけた手は「ほか」の下に続け、「ほか」の数は変えない", async () => {
+        const { text, nodes, find } = await tree([], { found: ["9g9f", "2g2f", "4g4f"] });
+        expect(text).toBe("*(2g2f 7g7f 5g5f ほか3 9g9f 4g4f)");
+        expect(nodes[find("/9g9f/")].move?.value).toBe(15);
+        expect(nodes[find("/4g4f/")].move).toBeNull();
+        expect((await tree(["2g2f"], { found: ["4c4d"], ply: 1 })).text).toBe(
+            "*(2g2f(8c8d 3c3d 4c4d) 7g7f 5g5f ほか3)",
         );
     });
 

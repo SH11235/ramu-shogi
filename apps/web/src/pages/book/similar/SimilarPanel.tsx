@@ -8,7 +8,7 @@ import { Button } from "@shogi/ui/primitives/button";
 import { useState } from "react";
 import type { ShownPosition } from "../moves/useShownPosition";
 import { sfenAfter } from "../positions";
-import { onKifu } from "../view";
+import { isBrowsing, onKifu } from "../view";
 import { useBookViewer, type ViewerPosition } from "../viewer/context";
 import { usePanelFocus } from "../viewer/usePanelFocus";
 import { moveNameAt } from "../viewer/values";
@@ -26,7 +26,7 @@ const INLINE_REASON_WIDTH = 360;
 export function useShowsSimilar(at: ViewerPosition): boolean {
     const { view, failure } = useBookViewer();
     const { asked } = useSimilarAsk();
-    if (view.panel !== "moves" || failure) return false;
+    if (!isBrowsing(view) || failure) return false;
     return asked || (at.known !== null && at.moves.length === 0);
 }
 

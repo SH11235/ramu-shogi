@@ -1,11 +1,10 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import type { BookViewer } from "../viewer/context";
-import { onOnePath } from "./reading";
 
 export interface AnalysisSwitch {
-    /** 読んでいる。手を進めても、続けてその局面を読む。 */
+    /** 読んでいる。どの局面へ移っても、続けてその局面を読む。 */
     reading: boolean;
-    /** 読めずに止まった。やり直す手は検討の欄に出ている。 */
+    /** 読めずに止まった。やり直すボタンは、次の手の欄に出ている。 */
     failed: boolean;
     start(): void;
     stop(): void;
@@ -15,7 +14,7 @@ export interface AnalysisSwitch {
 }
 
 /**
- * 検討を読むか止めるか。手送りのボタンと検討の欄の両方が使うので、`BookViewer` に 1 つだけ置く。
+ * 検討を読むか止めるか。次の手の欄とキーの両方が使うので、`BookViewer` に 1 つだけ置く。
  * 止まったものは、利用者がもう一度押すまで始めない。
  */
 export function useAnalysisSwitch(
@@ -27,8 +26,10 @@ export function useAnalysisSwitch(
     const [seen, setSeen] = useState(view);
     if (seen !== view) {
         setSeen(view);
-        if (view.panel !== "analyze" || !onOnePath(seen, view)) setWanted(false);
-        if (view.panel !== "analyze") setFailed(false);
+        if (view.panel !== "analyze") {
+            setWanted(false);
+            setFailed(false);
+        }
     }
     if (exporting && wanted) setWanted(false);
     const reading = wanted && !exporting && view.panel === "analyze";

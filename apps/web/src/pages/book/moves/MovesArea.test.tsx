@@ -1,6 +1,7 @@
 import { setNoticeSpace } from "@shogi/ui/components/book/noticeSpace";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NOTHING_READ, type ReaderState } from "../analyze/reader";
 import { createTestBook, HIRATE } from "../book-test-support";
 import { type BookLayout, bookLayout } from "../layout";
 import { SimilarAskProvider } from "../similar/ask";
@@ -9,11 +10,9 @@ import { useBookLine } from "../useBookLine";
 import { type BookPanel, startView } from "../view";
 import { type BookViewer, BookViewerContext } from "../viewer/context";
 import { MovesArea } from "./MovesArea";
+import { useMoveTable } from "./useMoveTable";
 
 vi.mock("@tanstack/react-router", () => ({ useBlocker: () => undefined }));
-vi.mock("../analyze/useBookReader", () => ({
-    useBookReader: () => ({ readings: new Map(), ready: true, trouble: null }),
-}));
 
 const UNKNOWN = HIRATE.replace("9/PPPPPPPPP", "P8/1PPPPPPPP");
 const { book } = createTestBook({
@@ -21,6 +20,7 @@ const { book } = createTestBook({
     "2g2f": "8c8d:44",
 });
 const analysis = { reading: false, toggle: () => undefined } as never;
+const reader: ReaderState = { ...NOTHING_READ, ready: true };
 const client = { ...book, similar: async () => undefined };
 
 interface Shown {
@@ -28,13 +28,32 @@ interface Shown {
     panel?: BookPanel;
     moves?: string[];
     actions?: Partial<BookViewer["actions"]>;
+    trouble?: ReaderState["trouble"];
+}
+
+function Area({ trouble = null }: Pick<Shown, "trouble">) {
+    return (
+        <MovesArea
+            analysis={analysis}
+            reader={{ ...reader, trouble }}
+            table={useMoveTable(analysis, reader.readings)}
+            exporting={false}
+            tree={useTreeView(HIRATE)}
+        />
+    );
 }
 
 const headings = () => screen.getAllByRole("heading").map(({ textContent }) => textContent);
 
 function show(
     start: string,
-    { layout = bookLayout(1280, 800), panel = "moves", moves = [], actions = {} }: Shown = {},
+    {
+        layout = bookLayout(1280, 800),
+        panel = "moves",
+        moves = [],
+        actions = {},
+        trouble = null,
+    }: Shown = {},
 ) {
     const view = { ...startView({ start, startPly: 0, moves }, moves.length), panel };
     function Page() {
@@ -52,7 +71,7 @@ function show(
         return (
             <BookViewerContext value={viewer}>
                 <SimilarAskProvider>
-                    <MovesArea analysis={analysis} exporting={false} tree={useTreeView(HIRATE)} />
+                    <Area trouble={trouble} />
                 </SimilarAskProvider>
             </BookViewerContext>
         );
@@ -83,6 +102,14 @@ it("ツリーにすると、同じ見出しの下に木を出し、棋譜の欄�
     expect(screen.getByRole("button", { name: "表" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "検討する" })).toBeTruthy();
     expect(await screen.findByRole("button", { name: /^1手目 2六歩/ })).toBeTruthy();
+});
+
+it("検討が止まった理由とやり直すボタンを見出しの下に出し、次の手は残す", async () => {
+    show(HIRATE, { panel: "analyze", trouble: "failed" });
+    await screen.findByRole("button", { name: /^2六歩/ });
+    expect(screen.getByText("検討が止まりました")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "もう一度" })).toBeTruthy();
+    expect(headings()).toEqual(["次の手 ☗先手", "棋譜"]);
 });
 
 it("定跡に無い局面だけの手順では、始まりの局面を棋譜に出す", async () => {
@@ -121,9 +148,8 @@ describe("スマホでは、押すまで残る知らせが隠す分だけ、送�
         expectLowered();
     });
 
-    it("検討", async () => {
+    it("検討", () => {
         show(HIRATE, { layout, panel: "analyze" });
-        await screen.findByRole("heading", { name: "検討" });
         expectLowered();
     });
 

@@ -1,14 +1,17 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createTestBook, HIRATE } from "../book-test-support";
+import type { Reading } from "../analyze/reading";
+import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
+import { createTestBook, HIRATE, testReading } from "../book-test-support";
 import { bookLayout } from "../layout";
+import { useMoveTable } from "../moves/useMoveTable";
 import { useBookLine } from "../useBookLine";
 import { type BookPanel, type BookView, choose, goTo, startView } from "../view";
 import { type BookViewer, BookViewerContext } from "../viewer/context";
 import { useBookKeys } from "../viewer/useBookKeys";
 import { TreePanel } from "./TreePanel";
-import { useTreeView } from "./useTreeView";
+import { type TreeView, useTreeView } from "./useTreeView";
 
 vi.mock("@tanstack/react-router", () => ({ useBlocker: () => undefined }));
 
@@ -36,6 +39,8 @@ interface Shown {
     panel?: BookPanel;
     /** 木に使える高さ。省くと、上位 4 手まで出る。 */
     height?: number;
+    /** 検討の間だけ渡す。 */
+    reading?: Reading;
 }
 
 function show({
@@ -44,13 +49,14 @@ function show({
     size = [1280, 800],
     panel = "moves",
     height = 200,
+    reading,
 }: Shown = {}) {
     const test = createTestBook(TREE);
     const seen: { view: BookView | null } = { view: null };
     function Page() {
         const [view, setView] = useState<BookView>({
             ...startView({ start: HIRATE, startPly: 0, moves }, ply),
-            panel,
+            panel: reading ? "analyze" : panel,
         });
         seen.view = view;
         const state = test.book.getState();
@@ -70,6 +76,7 @@ function show({
         } as unknown as BookViewer;
         const tree = useTreeView(HIRATE);
         useBookKeys(viewer, {
+            rows: [],
             tree: true,
             disabled: false,
             onAnalysis: () => undefined,
@@ -77,7 +84,7 @@ function show({
         });
         return (
             <BookViewerContext value={viewer}>
-                <TreePanel tree={tree} height={height} />
+                <Panel tree={tree} height={height} reading={reading} />
             </BookViewerContext>
         );
     }
@@ -87,6 +94,11 @@ function show({
             at.getAttribute("aria-label")?.replace(/ 評価値.*/, ""),
         );
     return { ...test, seen, names, unmount };
+}
+function Panel({ reading, ...rest }: { tree: TreeView; height: number; reading?: Reading }) {
+    const analysis = { reading: reading?.running === true } as AnalysisSwitch;
+    const table = useMoveTable(analysis, new Map(reading ? [[reading.sfen, reading]] : []));
+    return <TreePanel table={table} {...rest} />;
 }
 async function press(name: RegExp) {
     const button = await screen.findByRole("button", { name });
@@ -136,6 +148,19 @@ it("上下のキーで、同じ局面の別の手へ移る", async () => {
     // 1 位より上は無い。前の手へも戻らない。
     await key("ArrowUp");
     expect(seen.view).toMatchObject({ ply: 1, line: { moves: ["2g2f"] } });
+});
+
+it("検討の間は、箱を動かさずに読んだ値を並べ、見つけた手を下に足す", async () => {
+    const plain = show();
+    await screen.findByRole("button", { name: /^1手目 5六歩/ });
+    const before = plain.names().filter((name) => name?.startsWith("1手目"));
+    plain.unmount();
+    const { names } = show({ reading: testReading(HIRATE, 9, "4g4f:60 7g7f:50 2g2f:30") });
+    await screen.findByRole("button", { name: "1手目 7六歩 評価値 +40 今の読み +50" });
+    expect(names().filter((name) => name?.startsWith("1手目"))).toEqual([
+        ...before,
+        "1手目 4六歩 定跡にない 今の読み +60",
+    ]);
 });
 
 it("スマホでは、拡大・縮小を出さない", async () => {

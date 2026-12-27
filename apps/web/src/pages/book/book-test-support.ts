@@ -9,6 +9,7 @@ import type {
     BookState,
     OpenBook,
 } from "@shogi/book-client";
+import type { Reading } from "./analyze/reading";
 import { walkLine } from "./positions";
 
 export const HIRATE = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b -";
@@ -55,6 +56,20 @@ export const testGroup = (
     status: null,
     ...part,
 });
+
+/** `"2g2f:40 7g7f:30"` を良い順に読んだ結果。`placed` を省くと、どの手も画面に出ている。 */
+export function testReading(
+    sfen: string,
+    depth: number,
+    text: string,
+    { placed, running = true }: Partial<Pick<Reading, "placed" | "running">> = {},
+): Reading {
+    const moves = text.split(" ").map((entry) => {
+        const [usi, value] = entry.split(":");
+        return { usi, depth, pv: [], score: { kind: "cp" as const, value: Number(value) } };
+    });
+    return { sfen, depth, moves, placed: placed ?? moves, running };
+}
 
 function parseMoves(text: string, turn: "sente" | "gote"): BookMove[] {
     const moves = text.split(" ").map((entry) => {

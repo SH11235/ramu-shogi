@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { AddedPanel } from "../added/AddedPanel";
+import type { ReaderState } from "../analyze/reader";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { CutPanel } from "../cut/CutPanel";
 import { ExportPanel } from "../export/ExportPanel";
@@ -7,6 +8,7 @@ import type { BookExport } from "../export/useBookExport";
 import { ImagePanel } from "../image/ImagePanel";
 import { APP_HEADER_HEIGHT, BOOK_GAP, BOOK_STACK_GAP, rem } from "../layout";
 import { MovesArea } from "../moves/MovesArea";
+import type { MoveTable } from "../moves/useMoveTable";
 import { PlacePanel } from "../place/PlacePanel";
 import type { TreeView } from "../tree/useTreeView";
 import { useBookViewer } from "./context";
@@ -30,12 +32,14 @@ function areaStyle({ layout, view }: ReturnType<typeof useBookViewer>): CSSPrope
 
 interface PanelAreaProps {
     analysis: AnalysisSwitch;
+    reader: ReaderState;
+    table: MoveTable;
     exporting: BookExport;
     tree: TreeView;
 }
 
 /** 盤の塊のほかの所。 */
-export function PanelArea({ analysis, exporting, tree }: PanelAreaProps) {
+export function PanelArea({ analysis, reader, table, exporting, tree }: PanelAreaProps) {
     const viewer = useBookViewer();
     const { view, layout, image } = viewer;
     const { panel } = view;
@@ -44,7 +48,13 @@ export function PanelArea({ analysis, exporting, tree }: PanelAreaProps) {
     if (panel === "moves" || panel === "analyze" || (panel === "image" && !image)) {
         return (
             <div style={areaStyle(viewer)}>
-                <MovesArea analysis={analysis} exporting={exporting.running} tree={tree} />
+                <MovesArea
+                    analysis={analysis}
+                    reader={reader}
+                    table={table}
+                    exporting={exporting.running}
+                    tree={tree}
+                />
             </div>
         );
     }

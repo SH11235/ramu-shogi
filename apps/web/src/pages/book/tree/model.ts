@@ -66,6 +66,8 @@ interface TreeOptions {
     limit: number;
     /** 手数ごとの、上位でなくても出しておく候補手。 */
     keep?: (ply: number) => string | null;
+    /** 検討で見つけた手。いまの局面の候補手の下に、この順で続ける。 */
+    found?: readonly string[];
     follow: ReturnType<typeof createFollow>;
 }
 
@@ -86,7 +88,16 @@ interface Open {
  * いまの手順を幹にした木。いまの局面までは分かれた手も並べ、その先と候補手は 1 本ずつ続ける。
  * 手順の外の局面は `reads` にある分だけ続くので、読むほど伸びる。
  */
-export function buildTree({ line, ply, reads, folds, limit, keep, follow }: TreeOptions) {
+export function buildTree({
+    line,
+    ply,
+    reads,
+    folds,
+    limit,
+    keep,
+    found = [],
+    follow,
+}: TreeOptions) {
     const nodes: TreeNode[] = [];
     const start = line[0].ply;
     const now = ply - start;
@@ -164,9 +175,7 @@ export function buildTree({ line, ply, reads, folds, limit, keep, follow }: Tree
             (index !== null && index < now) ||
             shown.some((move) => folds.opened.has(`${key}${move?.usi ?? next}/`));
         const branches: Open[] = [];
-        for (const move of shown) {
-            const usi = move?.usi ?? next;
-            if (usi === null) continue;
+        const branchTo = (usi: string, move: BookMove | null) => {
             const childKey = `${key}${usi}/`;
             const onPath = index !== null && usi === next;
             const child = add(id, { key: childKey, before: place.position, usi, move, onPath });
@@ -182,7 +191,7 @@ export function buildTree({ line, ply, reads, folds, limit, keep, follow }: Tree
                     rest: restAt(at),
                     trail: null,
                 });
-                continue;
+                return;
             }
             const after = follow(place, usi);
             const read = reads.get(after.sfen);
@@ -196,12 +205,22 @@ export function buildTree({ line, ply, reads, folds, limit, keep, follow }: Tree
                 rest: keepsShort ? "none" : "one",
                 trail: { sfen: after.sfen, ply: nodes[child].ply, before: trail },
             });
+        };
+        for (const move of shown) {
+            const usi = move?.usi ?? next;
+            if (usi !== null) branchTo(usi, move);
         }
         const hidden = count - shown.length;
         if (fanned && hidden > 0) {
             children.push(
                 add(id, { key: `${key}+`, kind: "more", before: place.position, hidden }),
             );
+        }
+        if (index === now) {
+            const drawn = new Set(shown.map((move) => move?.usi ?? next));
+            for (const usi of found) {
+                if (!drawn.has(usi)) branchTo(usi, moves.find((move) => move.usi === usi) ?? null);
+            }
         }
         stack.push(...branches.reverse());
     }

@@ -134,6 +134,13 @@ async function exportBook(page: Page) {
     await expect(page.getByText("1位の値が変わった局面")).toBeVisible({ timeout: 20_000 });
 }
 
+const NO_EVALUATOR = "検討に使う評価関数がありません";
+/** 評価関数が無いので、次の手の見出しの下に、選ぶボタンが出る。 */
+async function startAnalysis(page: Page) {
+    await page.getByRole("button", { name: /^検討/ }).last().click();
+    await expect(page.getByText(NO_EVALUATOR)).toBeVisible();
+}
+
 const panelTitle = (page: Page, name: string) => page.getByRole("heading", { name, exact: true });
 
 for (const size of WINDOWS) {
@@ -156,11 +163,10 @@ for (const size of WINDOWS) {
         await same("分岐");
         await openMenuItem(page, "盤を反転");
         await same("反転");
-        await page.getByRole("button", { name: /^検討/ }).last().click();
-        await expect(page.getByRole("heading", { name: "検討", exact: true })).toBeVisible();
+        await startAnalysis(page);
         await same("検討");
         await page.keyboard.press("Escape");
-        await expect(page.getByRole("heading", { name: "検討", exact: true })).toBeHidden();
+        await expect(page.getByText(NO_EVALUATOR)).toBeHidden();
         await same("検討から戻った後");
         // 入口のシートが重なる前に撮る。暗く写ると、盤として読めない。
         const buffer = await board(page).screenshot();
@@ -609,21 +615,6 @@ test("盤を触った後も、矢印キーで手を送れる", async ({ page }) 
     await expect(page).toHaveURL(/ply=1/);
 });
 
-test("検討で足した手を選んで A を押しても、取り消さない", async ({ page }) => {
-    await withoutPickers(page);
-    await openSample(page, [1280, 800]);
-    const sfen = "lnsgk2nl/1r4gs1/p1pppp1pp/6p2/1p5P1/2P6/PPSPPPP1P/7R1/LN1GKGSNL b Bb 13";
-    await importRows(page, sfen, ["9i9h none 500 20 1"]);
-    await page.locator("main").getByRole("button", { name: "閉じる" }).click();
-    await page.getByRole("button", { name: /^検討/ }).last().click();
-    await expect(page.getByRole("button", { name: "9八香 取り消す" })).toBeVisible();
-    await page.keyboard.press("a");
-    await page.keyboard.press("Escape");
-    await expect(panelTitle(page, "検討")).toBeHidden();
-    await expect(candidates(page).first()).toContainText("9八香");
-    await expect(page.getByRole("button", { name: "足した手 1", exact: true })).toBeVisible();
-});
-
 test("似た局面を開いて戻ると、同じ手数の候補手に戻る", async ({ page }) => {
     for (const size of [
         [390, 664],
@@ -802,15 +793,16 @@ for (const size of [
         const notice = page.getByRole("status").filter({ hasText: "足した手の変更を残せなかった" });
         const enter = {
             候補手: async () => undefined,
-            検討: () => page.getByRole("button", { name: /^検討/ }).last().click(),
+            検討: () => startAnalysis(page),
             似た局面: () => openEntry(page, "似た局面"),
             駒を並べる: () => openEntry(page, "駒を並べる"),
             書き出す: () => openMenuItem(page, "書き出す"),
             ここから切り出す: () => openMenuItem(page, "ここから切り出す"),
         };
+        const inMoves = ["候補手", "検討"];
         for (const [name, open] of Object.entries(enter)) {
             await open();
-            if (name !== "候補手") await expect(panelTitle(page, name)).toBeVisible();
+            if (!inMoves.includes(name)) await expect(panelTitle(page, name)).toBeVisible();
             await expect(notice).toBeVisible();
             // 低い窓では、ページを下端まで送れば、欄の全部が見える。
             await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
@@ -825,7 +817,8 @@ for (const size of [
                     y - (await scrolled(page)),
                 );
             expect(hidden, name).toBe(0);
-            if (name !== "候補手") {
+            if (name === "検討") await page.keyboard.press("Escape");
+            if (!inMoves.includes(name)) {
                 await page.locator("main").getByRole("button", { name: "閉じる" }).last().click();
             }
         }

@@ -1,27 +1,26 @@
-import type { AddedGroup, AddedStep, AheadMove } from "@shogi/book-client";
+import type { AddedGroup, AddedStep, AheadMove, BookMove } from "@shogi/book-client";
 import { sfenAfter } from "../positions";
 import type { ViewerPosition } from "../viewer/context";
-import { type AnalysisRow, bookValueOf } from "./reading";
+import { bookValueOf, type ReadMove } from "./reading";
 
-export type AddAction =
-    /** `through` は、一緒に足す途中の手の数。 */
-    | { kind: "add"; steps: AddedStep[]; through: number; ready: boolean }
-    | { kind: "revise"; steps: AddedStep[]; value: number; ready: boolean }
-    /** `replacement` は、足したときより深く読んで値が変わったとき、値を替えたまとまり。 */
-    | {
-          kind: "undo";
-          group: AddedGroup;
-          replacement: { steps: AddedStep[]; value: number } | null;
-      }
-    | { kind: "derived" }
-    | { kind: "readOnly" };
-
-/** 足すか替える手。取り消すか、まだできなければ null。 */
-export function changeOf(action: AddAction | null | undefined) {
-    if (action?.kind === "undo") return action.replacement;
-    if (action?.kind === "add" || action?.kind === "revise") return action.ready ? action : null;
-    return null;
+/** 次の手の 1 行。 */
+export interface MoveRow {
+    usi: string;
+    /** 定跡に載っていない手は null。 */
+    book: BookMove | null;
+    /** 定跡の評価値の順。 */
+    rank: number | null;
+    /** 検討がまだ読んでいない手は null。 */
+    read: ReadMove | null;
 }
+
+/** 行の右端のボタンですること。 */
+export type RowAction =
+    /** `steps` は、途中の手も含む。 */
+    | { kind: "add"; steps: AddedStep[] }
+    /** `value` が定跡の値と同じ間は、替えることが無い。 */
+    | { kind: "revise"; steps: AddedStep[]; value: number; same: boolean }
+    | { kind: "undo"; group: AddedGroup };
 
 /**
  * `index` の局面へ来るまでの、定跡に無い手。候補手がある局面まで手順をさかのぼる。
@@ -69,44 +68,33 @@ interface Selection {
     line: readonly ViewerPosition[];
     /** いまの局面の、`line` の中の位置。 */
     index: number;
-    row: AnalysisRow;
+    row: Pick<MoveRow, "usi" | "book" | "read">;
     ahead: AheadMove | undefined;
     groups: readonly AddedGroup[];
     writable: boolean;
 }
 
-/** 選んだ手に対してできること。検討の値が無くて足せないときは null。 */
-export function addAction({
+/** 行の手に対してできること。まだ読んでいない手と、値が先の手から決まる手には無い。 */
+export function rowAction({
     line,
     index,
-    row,
+    row: { usi, book, read },
     ahead,
     groups,
     writable,
-}: Selection): AddAction | null {
+}: Selection): RowAction | null {
+    if (!writable) return null;
     const from = line[index];
     const { sfen, ply, known } = from;
-    const { usi, read, book } = row;
-    if (!writable) return { kind: "readOnly" };
     const group = chosenGroup(groups, sfen, usi);
-    if (!read) return group ? { kind: "undo", group, replacement: null } : null;
-    const derived = book !== null && ahead !== undefined && isDerived(ahead, line, from);
+    if (group) return { kind: "undo", group };
+    if (!read) return null;
     const value = bookValueOf(read.score);
     const step: AddedStep = { sfen, ply, usi, value, depth: read.depth };
-    if (group) {
-        const last = group.steps[group.steps.length - 1];
-        const deeper = ahead !== undefined && !derived && read.depth > last.depth;
-        const steps = [...group.steps.slice(0, -1), { ...last, value, depth: read.depth }];
-        const replacement = deeper && value !== last.value ? { steps, value } : null;
-        return { kind: "undo", group, replacement };
+    if (book) {
+        if (ahead === undefined || isDerived(ahead, line, from)) return null;
+        return { kind: "revise", steps: [step], value, same: value === book.value };
     }
-    if (derived) return { kind: "derived" };
-    if (book) return { kind: "revise", steps: [step], value, ready: ahead !== undefined };
     const before = known === null ? null : stepsBefore(line, index);
-    return {
-        kind: "add",
-        steps: [...(before ?? []), step],
-        through: before?.length ?? 0,
-        ready: before !== null,
-    };
+    return before && { kind: "add", steps: [...before, step] };
 }

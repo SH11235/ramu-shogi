@@ -1,17 +1,19 @@
 import { cn } from "@shogi/design-system";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
-export function BookScore({ value }: { value: number }) {
+/** `past` は、いまの値と見分けるために、色を付けずに書く。 */
+export function BookScore({ value, past = false }: { value: number; past?: boolean }) {
     return (
         <span
             className={cn(
-                "font-mono font-bold",
+                "font-mono",
+                !past && "font-bold",
                 Math.abs(value) >= 10000 && "text-xs",
-                value > 0
-                    ? "text-wafuu-shu"
-                    : value < 0
-                      ? "text-wafuu-ai"
-                      : "text-wafuu-sumi-light",
+                past || value === 0
+                    ? "text-wafuu-sumi-light"
+                    : value > 0
+                      ? "text-wafuu-shu"
+                      : "text-wafuu-ai",
             )}
         >
             {value > 0 ? "+" : ""}

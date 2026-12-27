@@ -179,11 +179,13 @@ describe("似た局面", () => {
         expect([start.line, start.ply, start.similar]).toEqual([line("a", "b"), 2, null]);
     });
 
-    it("検討の欄から開いても、似た局面を行き来できる閲覧になる", () => {
+    it("検討の間に開いたら、検討を続けたまま、似た局面を行き来できる", () => {
         const analyzing = setPanel(reading(2), "analyze").view;
         const view = openSimilar(analyzing, [found("sente")], 0).view;
-        expect(view.panel).toBe("moves");
+        expect(view.panel).toBe("analyze");
         expect(isAtSimilar(view)).toBe(true);
+        const adding = setPanel(reading(2), "added").view;
+        expect(openSimilar(adding, [found("sente")], 0).view.panel).toBe("moves");
     });
 
     it("前の手順から戻ると、似た局面の並びも戻る", () => {
@@ -208,7 +210,8 @@ describe("似た局面", () => {
         const similar = openSimilar(reading(2), [found("sente")], 0).view;
         expect(isAtSimilar(similar)).toBe(true);
         expect(isAtSimilar(choose(similar, "p", ["p"]).view)).toBe(false);
-        expect(isAtSimilar({ ...similar, panel: "analyze" })).toBe(false);
+        expect(isAtSimilar({ ...similar, panel: "analyze" })).toBe(true);
+        expect(isAtSimilar({ ...similar, panel: "added" })).toBe(false);
         expect(isAtSimilar(reading())).toBe(false);
     });
 

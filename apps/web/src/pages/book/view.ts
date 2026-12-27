@@ -178,7 +178,8 @@ export function openSimilar(view: BookView, found: SimilarPosition[], index: num
     const { sfen, turn } = found[index];
     const startPly = plyForTurn(origin.ply, turn);
     return moveTo(
-        { ...view, panel: "moves" },
+        // 検討の間に開いたら、その局面で検討を続ける。
+        isBrowsing(view) ? view : { ...view, panel: "moves" },
         {
             line: { start: sfen, startPly, moves: [] },
             from: "similar",
@@ -233,9 +234,12 @@ export function waysBack(view: BookView): WayBack[] {
     return ways.map(({ way }) => way);
 }
 
+/** 次の手の欄を出している。検討も、同じ欄の中で行う。 */
+export const isBrowsing = ({ panel }: BookView) => panel === "moves" || panel === "analyze";
+
 /** 似た局面の札を開いたところ。ここから手を進めると、探した局面との違いは意味を失う。 */
-export const isAtSimilar = ({ similar, line, ply, panel }: BookView) =>
-    similar !== null && ply === line.startPly && panel === "moves";
+export const isAtSimilar = (view: BookView) =>
+    view.similar !== null && view.ply === view.line.startPly && isBrowsing(view);
 
 export function setPanel(view: BookView, panel: BookPanel): ViewChange {
     const opens = panel !== "moves" && panel !== view.panel;

@@ -1,6 +1,6 @@
 import { useKifuKeyboardNavigation } from "@shogi/ui/components/shogi-match/hooks/useKifuKeyboardNavigation";
 import { useEffect, useEffectEvent } from "react";
-import { previousLine } from "../view";
+import { isBrowsing, previousLine } from "../view";
 import type { BookViewer } from "./context";
 import { hasOpenDialog, isTyping } from "./keys";
 
@@ -8,6 +8,8 @@ import { hasOpenDialog, isTyping } from "./keys";
 export const PLIES_AT_ONCE = 10;
 
 interface Options {
+    /** 次の手の欄の、行の順の手。 */
+    rows: readonly string[];
     /** 木を出している。上下のキーで、同じ局面の別の手へ移る。 */
     tree?: boolean;
     /** 盤を差し替えている間は、手を送らない。 */
@@ -16,7 +18,10 @@ interface Options {
     onHelp: () => void;
 }
 
-export function useBookKeys(viewer: BookViewer, { tree, disabled, onAnalysis, onHelp }: Options) {
+export function useBookKeys(
+    viewer: BookViewer,
+    { rows, tree, disabled, onAnalysis, onHelp }: Options,
+) {
     const { view, line, current, actions, loading } = viewer;
     const first = line[0].ply;
     const last = line[line.length - 1].ply;
@@ -49,9 +54,9 @@ export function useBookKeys(viewer: BookViewer, { tree, disabled, onAnalysis, on
             const other = from?.moves[arrow === "Up" ? rank - 1 : rank + 1];
             return act(() => other && actions.choose(other.usi, from.ply));
         }
-        if (/^[1-9]$/.test(key) && view.panel === "moves") {
-            const move = loading ? undefined : current.moves[Number(key) - 1];
-            if (move) act(() => actions.choose(move.usi));
+        if (/^[1-9]$/.test(key) && isBrowsing(view)) {
+            const usi = loading ? undefined : rows[Number(key) - 1];
+            if (usi) act(() => actions.choose(usi));
             return;
         }
         if (event.repeat) return;

@@ -1,11 +1,13 @@
 import { t } from "@shogi/i18n";
-import { aheadText } from "@shogi/ui/components/book/BookCandidate";
+import { aheadText, bookReadText } from "@shogi/ui/components/book/BookCandidate";
 import { BookMoveTree, type BookTreeBox } from "@shogi/ui/components/book/BookMoveTree";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { formatBookMove } from "@shogi/ui/notation/moveDisplay";
 import { useEffect, useEffectEvent, useState } from "react";
 import { SHOWN_MOVES } from "../layout";
+import { candidateLabels, pastDepth } from "../moves/labels";
 import { useAheads } from "../moves/useAhead";
+import type { MoveTable } from "../moves/useMoveTable";
 import { kifuMoveAt } from "../view";
 import { useBookViewer } from "../viewer/context";
 import { signed } from "../viewer/values";
@@ -50,18 +52,22 @@ const treeLabels = () => ({
 });
 
 interface TreePanelProps {
+    table: MoveTable;
     tree: TreeView;
     /** 木に使える高さ。 */
     height: number;
 }
 
 /** いまの手順を幹にした、定跡の木。手を押すと、その局面へ移る。 */
-export function TreePanel({ tree, height }: TreePanelProps) {
+export function TreePanel({ table, tree, height }: TreePanelProps) {
     const viewer = useBookViewer();
     const { book, state, line, view, layout, current, settled, actions, setPreview } = viewer;
     const notation = useMoveDisplayNotation();
     const phone = layout.kind === "phone";
     const [follow] = useState(createFollow);
+    // 移った局面の候補手が届くまで、表は前の局面のまま。
+    const { reads: comparing, reading, found, best } = table;
+    const isShown = table.at.sfen === current.sfen;
     const { reads, request } = useTreeReads(book, state.additions);
     const { nodes, current: now } = buildTree({
         line,
@@ -70,6 +76,7 @@ export function TreePanel({ tree, height }: TreePanelProps) {
         folds: tree.folds,
         limit: shownIn(height),
         keep: (ply) => kifuMoveAt(view, ply),
+        found: isShown ? found.map(({ usi }) => usi) : [],
         follow,
     });
 
@@ -123,24 +130,37 @@ export function TreePanel({ tree, height }: TreePanelProps) {
             return { text: t("book.graph.startMarkerLabel"), label: t("bookPage.viewer.start") };
         }
         const name = formatBookMove(before, usi, notation);
-        const found = nodes[parent].onPath ? ahead(ply - 1, usi) : undefined;
+        const then = nodes[parent].onPath ? ahead(ply - 1, usi) : undefined;
         const played = !onPath && kifuMoveAt(view, ply - 1) === usi;
+        const isCandidate = parent === now && isShown;
+        const read = isCandidate ? reading?.placed.find((at) => at.usi === usi) : undefined;
+        const labels = candidateLabels();
         return {
             text: name,
             label: t("bookPage.line.move", { n: ply, move: name }),
             detail: [
                 move?.value != null && t("bookPage.moves.value", { value: signed(move.value) }),
                 move && move.origin !== "book" && t("bookPage.moves.added"),
+                read && move === null && labels.outside,
+                read && bookReadText(read.score, labels),
+                read && pastDepth(read, reading),
             ]
                 .filter(Boolean)
                 .join(" "),
             mark: before.turn === "sente" ? "☗" : "☖",
-            value: move ? move.value : undefined,
-            ahead: found && aheadText(found, aheadLabels()),
-            best: parent === now && move !== null && move === current.moves[0],
+            value: move ? move.value : read && null,
+            ahead: then && !(isCandidate && comparing) ? aheadText(then, aheadLabels()) : undefined,
+            read: read && {
+                score: read.score,
+                past: pastDepth(read, reading),
+                mate: labels.mate,
+            },
+            best: isCandidate && usi === best,
             tag:
                 move === null
-                    ? t("bookPage.line.outside")
+                    ? read
+                        ? undefined
+                        : labels.outside
                     : played
                       ? t("bookPage.moves.played")
                       : undefined,
@@ -173,7 +193,13 @@ export function TreePanel({ tree, height }: TreePanelProps) {
             onHover={(id) => setPreview(id === null ? null : nodes[id].usi)}
             onReach={setReach}
             contain={layout.pageHeight === layout.h}
-            labels={treeLabels()}
+            labels={{
+                ...treeLabels(),
+                ...(comparing && {
+                    value: t("bookPage.analyze.book"),
+                    ahead: t("bookPage.analyze.reading"),
+                }),
+            }}
         />
     );
 }

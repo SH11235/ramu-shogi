@@ -1,10 +1,12 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BookMoveTree, type BookMoveTreeProps, type BookTreeNode } from "./BookMoveTree";
+import { movePointer, stubHover } from "./look-test-support";
 
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
 });
 
 const node = (key: string, children: number[], part: Partial<BookTreeNode> = {}): BookTreeNode => ({
@@ -109,11 +111,27 @@ describe("BookMoveTree", () => {
         ]);
     });
 
+    it("検討の間は、読んだ値を評価値の横に並べ、上位から外れた値は色を外す", () => {
+        show({
+            describe: (id) => ({
+                text: NAMES[id],
+                label: NAMES[id],
+                ...(id > 0 && { mark: "☗", value: 10 }),
+                ...(id === 3 && {
+                    read: { score: { kind: "cp", value: 82 }, past: "深さ 10", mate: "詰み" },
+                }),
+            }),
+        });
+        const read = screen.getByText("+82");
+        expect(button("8四歩").contains(read)).toBe(true);
+        expect(read.className).toContain("text-wafuu-sumi-light");
+    });
+
     it("マウスを乗せて知らせるのは、いまの局面の候補だけ", () => {
         const onHover = vi.fn();
         show({ onHover });
-        const over = (name: string) =>
-            fireEvent.pointerEnter(button(name), { pointerType: "mouse" });
+        stubHover();
+        const over = (name: string) => movePointer(button(name));
         over("7六歩");
         over("ほか3");
         expect(onHover).not.toHaveBeenCalled();
