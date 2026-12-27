@@ -12,9 +12,10 @@ import type {
 import type { ShogiBoardProps } from "@shogi/ui/components/shogi-board";
 import type { ShogiBoardMark } from "@shogi/ui/components/shogi-board-arrows";
 import { createContext, type Dispatch, type ReactNode, type SetStateAction, use } from "react";
-import type { Draft, ImageReview } from "../image/reading";
+import type { ImageReview } from "../image/reading";
 import type { BookLayout } from "../layout";
 import type { AfterOpen } from "../open/afterOpen";
+import type { Placing } from "../place/placement";
 import type { BookPanel, BookView, LineOrigin, OpenLineOptions } from "../view";
 
 export interface ViewerPosition {
@@ -51,6 +52,8 @@ export interface BoardMarks {
 /** 盤の代わりに出す盤。出ている間は、手送りと、いまの盤で指すことができない。 */
 export interface BoardOverride {
     position: PositionState;
+    /** 盤そのものを出さず、その場所の要素をここへ渡す。 */
+    slot?: (element: HTMLElement | null) => void;
     /** 枠を付ける升。 */
     squares?: readonly string[];
     selectedSquare?: string | null;
@@ -86,8 +89,8 @@ export interface BookViewer {
     settled: boolean;
     /** 確かめる画像。直した分も、欄を閉じても、この定跡を開いている間は残す。 */
     image: ImageReview | null;
-    /** 並べている途中の盤と、そこまでの盤。欄を閉じても、この定跡を開いている間は残す。 */
-    placing: readonly Draft[];
+    /** 並べている盤と、見つかった局面。欄を閉じても、この定跡を開いている間は残す。 */
+    placing: Placing;
     /** 定跡を読めなくなった理由。盤と手順は残す。 */
     failure: BookErrorCode | null;
     actions: {
@@ -118,7 +121,7 @@ export interface BookViewer {
         closeBook(): void;
     };
     setImage: Dispatch<SetStateAction<ImageReview | null>>;
-    setPlacing(drafts: readonly Draft[]): void;
+    setPlacing: Dispatch<SetStateAction<Placing>>;
     /** 候補手の行にマウスを乗せている間、その手の矢印を濃くする。 */
     setPreview(usi: string | null): void;
     /** 欄が出ている間だけ設定し、外れるときに null へ戻す。 */

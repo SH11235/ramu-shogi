@@ -1,76 +1,39 @@
-import { type Player, positionToBookKey } from "@shogi/app-core";
-import { cn } from "@shogi/design-system";
+import type { Player } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import { ChoiceGroup } from "@shogi/ui/components/choice-group";
-import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { sidesWithoutKing } from "@shogi/ui/components/shogi-match/utils/boardUtils";
 import { type MoveDisplayNotation, pieceLabel } from "@shogi/ui/notation/moveDisplay";
-import {
-    Sheet,
-    SheetClose,
-    SheetContent,
-    SheetTitle,
-    SheetTrigger,
-} from "@shogi/ui/primitives/sheet";
-import { Spinner } from "@shogi/ui/primitives/spinner";
-import type { ComponentProps, ReactNode } from "react";
+import { Button } from "@shogi/ui/primitives/button";
 import { useBookViewer } from "../viewer/context";
 import { PieceImage, SideMark, turnLabel } from "./Pieces";
-import { handDifferences, handTypes, type Settings, sides, squares } from "./reading";
-import type { Result } from "./usePosition";
+import {
+    assess,
+    type Draft,
+    handTypes,
+    positionOf,
+    type Settings,
+    sides,
+    squares,
+} from "./reading";
 
-export const secondary =
-    "min-h-10 rounded-md border border-border px-2 text-sm hover:bg-wafuu-washi-warm";
-interface EditorSheetProps
-    extends Pick<ComponentProps<typeof Sheet>, "open" | "defaultOpen" | "onOpenChange">,
-        Pick<ComponentProps<typeof SheetContent>, "onOpenAutoFocus"> {
-    label: string;
-    children: ReactNode;
-    full?: boolean;
+type Assessed = ReturnType<typeof assess>;
+
+interface ControlProps {
+    settings: Settings;
+    change: (value: Partial<Settings>) => void;
 }
 
-export function EditorSheet({
-    label,
-    children,
-    full = false,
-    onOpenAutoFocus,
-    ...state
-}: EditorSheetProps) {
+function Turn({ settings, change }: ControlProps) {
     return (
-        <Sheet {...state}>
-            <SheetTrigger className={cn(secondary, "h-11", "shrink-0")}>{label}</SheetTrigger>
-            <SheetContent
-                side="bottom"
-                onOpenAutoFocus={onOpenAutoFocus}
-                className={cn(
-                    "flex max-h-svh flex-col gap-2 overflow-auto bg-background p-3 pb-[max(env(safe-area-inset-bottom),1rem)]",
-                    full && "top-[calc(2.5rem+1px)]",
-                )}
-            >
-                <div className="flex items-center justify-between">
-                    <SheetTitle>{label}</SheetTitle>
-                    <SheetClose asChild>
-                        <CloseIconButton className="size-10" />
-                    </SheetClose>
-                </div>
-                {children}
-            </SheetContent>
-        </Sheet>
-    );
-}
-
-type Props = { result: Result; change: (value: Partial<Settings>) => void };
-export function Turn({ result, change }: Props) {
-    return (
-        <fieldset className="min-w-0 flex-1">
+        <fieldset>
             <legend className="sr-only">{t("bookPage.image.turn")}</legend>
             <ChoiceGroup<Player>
                 size="lg"
                 layout="fill"
                 className="flex-nowrap"
                 optionClassName="gap-1 px-1 leading-tight"
-                value={result.position.turn}
+                value={settings.turn}
                 onChange={(turn) => change({ turn })}
                 options={sides.map((side) => ({
                     value: side,
@@ -86,81 +49,14 @@ export function Turn({ result, change }: Props) {
     );
 }
 
-export function Alternatives({ result, change }: Props) {
+function Hands({
+    settings: { hands },
+    change,
+    remaining,
+}: ControlProps & Pick<Assessed, "remaining">) {
     const notation = useMoveDisplayNotation();
-    const { matches, key } = result;
-    if (matches.length < 2) return null;
-    const diff = handDifferences(matches);
-    // 手番だけの違いは、上の手番の 2 択で選べる。
-    if (diff.hands.length === 0) return null;
     return (
-        <fieldset className="my-2">
-            <legend className="text-xs text-wafuu-sumi-light">{t("bookPage.image.options")}</legend>
-            {matches.map(({ turn, hands, board }) => {
-                const sfen = positionToBookKey({ turn, hands, board, ply: 1 });
-                return (
-                    <button
-                        type="button"
-                        key={sfen}
-                        className="flex min-h-10 w-full flex-wrap items-center gap-2 border-b border-border text-sm hover:bg-wafuu-washi-warm aria-pressed:bg-wafuu-washi-warm"
-                        aria-pressed={sfen === key}
-                        onClick={() => change({ turn, hands })}
-                    >
-                        {diff.turn && turnLabel(turn)}
-                        {diff.hands.map(({ side, type }) => (
-                            <span key={side + type}>
-                                <SideMark side={side} />
-                                {pieceLabel(notation, type)}
-                                <span className="font-mono">{hands[side][type] ?? 0}</span>
-                            </span>
-                        ))}
-                    </button>
-                );
-            })}
-        </fieldset>
-    );
-}
-
-export type HandType = (typeof handTypes)[number];
-
-/** 持ち駒の `type` を増やすボタンへ移る。隠れていれば、その行まで送られる。 */
-export const focusHand = (type: HandType) =>
-    document.querySelector<HTMLElement>(`[data-add-hand="${type}"]`)?.focus();
-
-interface MissingPiecesProps extends Pick<Props, "result"> {
-    /** 押したときに、足りない最初の駒を直す所へ移る。 */
-    onPress?: (type: HandType) => void;
-}
-
-/** 盤にも持ち駒にも無い駒。 */
-export function MissingPieces({
-    result: { remaining, empty },
-    onPress = focusHand,
-}: MissingPiecesProps) {
-    const notation = useMoveDisplayNotation();
-    const missing = handTypes.filter((type) => remaining[type] > 0);
-    if (empty || missing.length === 0) return null;
-    const pieces = missing.map((type) => `${pieceLabel(notation, type)}${remaining[type]}`);
-    return (
-        <button
-            type="button"
-            // 指で押せる大きさまで、見えない所を広げる。
-            className="relative cursor-pointer rounded-md text-xs text-wafuu-ai before:absolute before:-inset-2 focus-visible:focus-ring"
-            onClick={() => onPress(missing[0])}
-        >
-            {t("bookPage.image.missing")}: <span className="font-mono">{pieces.join(" ")}</span>
-        </button>
-    );
-}
-
-export function Hands({ result, change }: Props) {
-    const notation = useMoveDisplayNotation();
-    const {
-        position: { hands },
-        remaining,
-    } = result;
-    return (
-        <div className="mx-auto max-w-md text-sm">
+        <div>
             <div className="flex h-9 items-center justify-between px-2">
                 <span>
                     <SideMark side="sente" />
@@ -188,7 +84,6 @@ export function Hands({ result, change }: Props) {
                                 type="button"
                                 className="size-10 rounded-md text-base enabled:hover:bg-wafuu-washi-warm disabled:opacity-35"
                                 aria-label={`${name} ${label}`}
-                                data-add-hand={step > 0 ? type : undefined}
                                 disabled={step < 0 ? count === 0 : remaining[type] <= 0}
                                 onClick={() =>
                                     change({
@@ -220,89 +115,73 @@ export function Hands({ result, change }: Props) {
 }
 
 const missingKing = {
-    image: {
-        sente: "bookPage.image.missingSente",
-        gote: "bookPage.image.missingGote",
-        both: "bookPage.image.missingBoth",
-    },
-    placed: {
-        sente: "bookPage.place.needSente",
-        gote: "bookPage.place.needGote",
-        both: "bookPage.place.needBoth",
-    },
+    sente: "bookPage.image.missingSente",
+    gote: "bookPage.image.missingGote",
+    both: "bookPage.image.missingBoth",
 } as const;
 
+/** 開けない理由か、盤にも持ち駒にも無い駒。どちらも無ければ空。 */
 function message(
-    { problem, extra, failed, known, position }: Result,
-    from: keyof typeof missingKing,
+    { problem, extra, remaining }: Assessed,
+    position: ReturnType<typeof positionOf>,
     notation: MoveDisplayNotation,
 ) {
     if (problem?.kind === "duplicateKing")
         return t("bookPage.image.duplicateKing", { n: problem.squares.length });
     if (problem?.kind === "missingKing") {
-        const sides = sidesWithoutKing(position);
-        return t(missingKing[from][sides.length === 2 ? "both" : sides[0]]);
+        const missing = sidesWithoutKing(position);
+        return t(missingKing[missing.length === 2 ? "both" : missing[0]]);
     }
     if (extra.length)
         return `${t("bookPage.image.extra")}: ${extra.map((type) => pieceLabel(notation, type)).join(" ")}`;
     if (problem?.kind === "deadPiece") return t("bookPage.image.deadPiece");
-    if (problem?.kind === "doublePawn") {
-        // 升の 1 文字目が筋。
-        const file = squares[problem.squares[0]][0];
-        return t("bookPage.image.doublePawn", { file });
-    }
+    // 升の 1 文字目が筋。
+    if (problem?.kind === "doublePawn")
+        return t("bookPage.image.doublePawn", { file: squares[problem.squares[0]][0] });
     if (problem?.kind === "inCheck") return t("bookPage.image.inCheck", { turn: position.turn });
-    if (failed) return t("bookPage.image.failure");
-    return t(known ? "bookPage.image.known" : "bookPage.image.unknown");
-}
-interface PositionFooterProps {
-    result: Result;
-    from: "image" | "placed";
-    busy?: boolean;
-    onMissing?: MissingPiecesProps["onPress"];
+    const missing = handTypes
+        .filter((type) => remaining[type] > 0)
+        .map((type) => `${pieceLabel(notation, type)}${remaining[type]}`);
+    return missing.length ? `${t("bookPage.image.missing")}: ${missing.join(" ")}` : "";
 }
 
-export function PositionFooter({ result, from, busy = false, onMissing }: PositionFooterProps) {
-    const { actions, layout } = useBookViewer();
+interface OpenAsIsProps {
+    draft: Draft;
+    setDraft: (draft: Draft) => void;
+    reverse: () => void;
+}
+
+/** 定跡に無い盤を、手番と持ち駒を入れて開く。 */
+export function OpenAsIs({ draft, setDraft, reverse }: OpenAsIsProps) {
+    const { actions } = useBookViewer();
     const notation = useMoveDisplayNotation();
-    const compact = from === "placed" && layout.kind === "phone";
-    const { line, problem, loading, failed, retry } = result;
-    // 並べている途中の盤に、まだ玉が無いだけなら、誤りとして見せない。
-    const placing = from === "placed" && problem?.kind === "missingKing";
+    const position = positionOf(draft);
+    const assessed = assess(draft, position);
+    const { line } = assessed;
+    const controls = {
+        settings: position,
+        change: (settings: Partial<Settings>) =>
+            setDraft({ ...draft, manual: { ...draft.manual, ...settings } }),
+    };
     return (
-        <div className={cn("text-center", compact && "-my-1 grid grid-cols-2 items-center gap-2")}>
-            <div className="flex min-h-6 flex-wrap items-center justify-center gap-x-3">
-                <div
-                    role="status"
-                    className={cn(
-                        "flex items-center justify-center gap-2 text-sm",
-                        placing ? "text-wafuu-sumi-light" : (!line || failed) && "text-destructive",
-                    )}
+        <div className="flex max-w-md flex-col gap-2 py-2">
+            <Turn {...controls} />
+            <Hands {...controls} remaining={assessed.remaining} />
+            <p className="min-h-5 text-wafuu-sumi-light" role="status">
+                {message(assessed, position, notation)}
+            </p>
+            <div className="flex gap-2">
+                <Button
+                    className="flex-1"
+                    disabled={!line}
+                    onClick={() => line && actions.open(line, "image", { ply: line.startPly })}
                 >
-                    {loading && line ? (
-                        <Spinner size="sm" className="text-wafuu-sumi" />
-                    ) : (
-                        message(result, from, notation)
-                    )}
-                    {failed && line && (
-                        <button type="button" className="min-h-10 text-wafuu-ai" onClick={retry}>
-                            {t("bookPage.image.retry")}
-                        </button>
-                    )}
-                </div>
-                {!compact && <MissingPieces result={result} onPress={onMissing} />}
+                    {t("bookPage.image.open")}
+                </Button>
+                <Button variant="outline" onClick={reverse}>
+                    {t("bookPage.image.reverse")}
+                </Button>
             </div>
-            <button
-                type="button"
-                className={cn(
-                    "min-h-11 w-full rounded-md bg-wafuu-shu px-2 text-sm font-medium text-wafuu-shu-fg enabled:hover:brightness-95 disabled:opacity-45",
-                    !compact && "mt-1",
-                )}
-                disabled={!line || loading || busy}
-                onClick={() => line && actions.open(line, from, { ply: line.startPly })}
-            >
-                {t("bookPage.image.open")}
-            </button>
         </div>
     );
 }

@@ -105,7 +105,7 @@ export function BookMiniBoard({ sfen, cellSize, marked, flipBoard = false }: Boo
             {cells.map(({ square, piece }) => (
                 <span
                     key={square}
-                    data-square={square}
+                    data-cell={square}
                     className="relative border-b border-r border-shogi-border/60"
                 >
                     {piece && (

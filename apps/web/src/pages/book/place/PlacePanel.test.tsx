@@ -1,108 +1,170 @@
 import { type PieceType, parseStudySfen } from "@shogi/app-core";
+import type { PlacedPosition, PlacedResult } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { type PointerEvent, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createTestBook, HIRATE } from "../book-test-support";
-import type { Draft } from "../image/reading";
+import { createTestBook, deferred, HIRATE } from "../book-test-support";
 import { bookLayout } from "../layout";
+import { walkLine } from "../positions";
 import { type BoardOverride, type BookViewer, BookViewerContext } from "../viewer/context";
 import { PlacePanel } from "./PlacePanel";
+import { NOT_PLACED } from "./placement";
+
+vi.mock("@tanstack/react-router", () => ({ useBlocker: vi.fn() }));
 
 const { book } = createTestBook({});
+const actions = { open: vi.fn(), flip: vi.fn(), setPanel: vi.fn() };
 let board: BoardOverride | null = null;
 const setBoardOverride = (value: BoardOverride | null) => {
     board = value;
 };
+const NOTHING: PlacedResult = { matched: 0, positions: [] };
 beforeEach(() => {
     board = null;
-    book.withBoard = vi.fn(async () => []);
-    book.similar = vi.fn(async () => undefined);
+    book.placed = vi.fn(async () => NOTHING);
 });
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+});
 
-function Screen({ shown = true }: { shown?: boolean }) {
-    const [placing, setPlacing] = useState<readonly Draft[]>([]);
+function Screen({ shown = true, layout = bookLayout(1280, 800) }) {
+    const [placing, setPlacing] = useState(NOT_PLACED);
     const viewer = {
         book,
         state: book.getState(),
         current: { position: parseStudySfen(HIRATE), sfen: HIRATE },
         view: { flipped: false },
-        layout: bookLayout(1280, 800),
-        actions: {},
+        layout,
+        actions,
         placing,
         setPlacing,
         setBoardOverride,
     } as unknown as BookViewer;
     return <BookViewerContext value={viewer}>{shown && <PlacePanel />}</BookViewerContext>;
 }
+const at = (moves: string[], part: Partial<PlacedPosition> = {}): PlacedPosition => {
+    const line = { start: HIRATE, startPly: 0, moves };
+    const { sfen, position } = walkLine(line)[moves.length];
+    return {
+        sfen,
+        turn: position.turn,
+        differences: [],
+        changes: 0,
+        places: 0,
+        squares: [],
+        best: null,
+        line,
+        mirrored: false,
+        ...part,
+    };
+};
+const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
 const boxPiece = (name: string) => screen.getAllByAltText(name)[0].closest("button") as HTMLElement;
 const pick = (name: string) => fireEvent.click(boxPiece(name));
 const press = (square: string) => act(async () => board?.onSquare?.(square));
-const undo = () => screen.getByRole<HTMLButtonElement>("button", { name: "元に戻す" });
-const current = () => screen.getByRole("button", { name: t("bookPage.place.current") });
+const undo = () => button("元に戻す");
+const hirate = () => act(async () => void fireEvent.click(button(t("bookPage.place.hirate"))));
 const count = (piece: PieceType) =>
     Object.values(board?.position.board ?? {}).filter((on) => on?.type === piece).length;
+const searched = () => vi.mocked(book.placed).mock.calls.map(([placement]) => placement);
 
-it("空の盤を誤りとして見せず、置いていない玉を案内する", async () => {
+it("玉を待たずに、置くたびに探す。空の盤では探さない", async () => {
     render(<Screen />);
-    screen.getByText(t("bookPage.place.needBoth"));
-    expect(screen.queryByText(new RegExp(t("bookPage.image.missing")))).toBeNull();
-    expect(book.similar).not.toHaveBeenCalled();
-
-    pick("先手の玉");
-    await press("5i");
-    screen.getByText(t("bookPage.place.needGote"));
-    expect(book.similar).toHaveBeenCalled();
+    screen.getByText(t("bookPage.place.none"));
+    expect(book.placed).not.toHaveBeenCalled();
+    pick("先手の金");
+    await press("7h");
+    await press("6h");
+    expect(searched()).toEqual(["9/9/9/9/9/9/9/2G6/9", "9/9/9/9/9/9/9/2GG5/9"]);
 });
 
-it("足りない駒を押すと、その駒の持ち駒を増やす所へ移る", async () => {
+it("次を探す間も前の結果を残し、古い探しは止める", async () => {
+    const first = deferred<PlacedResult>();
+    const second = deferred<PlacedResult>();
+    vi.mocked(book.placed)
+        .mockResolvedValueOnce({ matched: 1234, positions: [at(["2g2f"])] })
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
     render(<Screen />);
-    fireEvent.click(current());
-    fireEvent.click(screen.getByRole("button", { name: t("bookPage.image.erase") }));
-    await press("9g");
-    fireEvent.click(await screen.findByRole("button", { name: "足りない駒: 歩1" }));
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "先手の歩 ＋" }));
+    pick("先手の金");
+    await press("7h");
+    screen.getByText("1,234");
+    screen.getByText(t("bookPage.place.more", { n: 1 }));
+    await press("6h");
+    screen.getByText("1,234");
+    await press("6h");
+    fireEvent.click(button(t("bookPage.image.erase")));
+    fireEvent.click(button(t("bookPage.place.clear")));
+    expect(screen.queryByText("1,234")).toBeNull();
+    expect(vi.mocked(book.placed).mock.calls[1][1]?.signal?.aborted).toBe(true);
+    await act(async () => first.resolve({ matched: 9, positions: [] }));
+    expect(screen.queryByText("9")).toBeNull();
 });
 
-it("選んだ駒を使い切るまで続けて置け、消す道具も選んだままになる", async () => {
+it("見つかった局面を定跡の中の手順で開き、先後が逆なら盤も回す", async () => {
+    const positions = [at(["2g2f"]), at(["7g7f", "3c3d"], { mirrored: true })];
+    vi.mocked(book.placed).mockResolvedValue({ matched: 2, positions });
+    render(<Screen />);
+    pick("先手の金");
+    await press("4i");
+    fireEvent.click(button(/^1手目 ☗2六歩/));
+    expect(actions.open).toHaveBeenCalledWith(positions[0].line, "book", { ply: 1 });
+    expect(actions.flip).not.toHaveBeenCalled();
+    fireEvent.click(button(/^2手目 ☖3四歩（先後逆）/));
+    expect(actions.open).toHaveBeenCalledWith(positions[1].line, "book", { ply: 2 });
+    expect(actions.flip).toHaveBeenCalledOnce();
+});
+
+it("全部を含む局面が無ければ、違いを書いた近い局面を出す", async () => {
+    const near = at([], {
+        changes: 1,
+        places: 1,
+        squares: ["5e"],
+        differences: [{ kind: "missing", square: "5e", piece: "R" }],
+    });
+    vi.mocked(book.placed).mockResolvedValue({ matched: 0, positions: [near] });
+    render(<Screen />);
+    pick("先手の飛");
+    await press("5e");
+    screen.getByText(t("bookPage.place.near"));
+    button(/^1か所違い/);
+    screen.getByText("☗5五飛 なし");
+});
+
+it("探せなかったら、もう一度探せる", async () => {
+    vi.mocked(book.placed).mockRejectedValueOnce(new Error("read"));
+    render(<Screen />);
+    pick("先手の飛");
+    await press("5e");
+    expect(screen.getByRole("alert").textContent).toBe(t("bookPage.place.failed"));
+    await act(async () => void fireEvent.click(button(t("bookPage.similar.retry"))));
+    expect(screen.queryByRole("alert")).toBeNull();
+    screen.getByText(t("bookPage.place.nothing"));
+});
+
+it("選んだ駒を、使い切っても別の駒を選ぶまで持ったままにする", async () => {
     render(<Screen />);
     pick("先手の飛");
     await press("2h");
     await press("5e");
     expect(count("R")).toBe(2);
-    // 使い切ったので、次に押すと置いてある駒を選ぶ。
-    await press("5e");
-    expect(board?.selectedSquare).toBe("5e");
-
-    fireEvent.click(screen.getByRole("button", { name: t("bookPage.image.erase") }));
-    await press("5e");
-    await press("2h");
-    expect(count("R")).toBe(0);
+    screen.getByText(t("bookPage.place.usedUp", { piece: "☗飛" }));
+    await press("5f");
+    expect(count("R")).toBe(2);
+    expect(boxPiece("先手の飛").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(undo());
+    pick("先手の飛");
+    await press("5f");
+    expect(count("R")).toBe(2);
 });
 
-it("二歩は筋を書き、その歩に枠を付ける", async () => {
+it("盤の駒は、押すと選び、行き先を押すと動く", async () => {
     render(<Screen />);
-    for (const [name, square] of [
-        ["先手の玉", "5i"],
-        ["後手の玉", "5a"],
-        ["先手の歩", "7g"],
-    ]) {
-        pick(name);
-        await press(square);
-    }
-    await press("7f");
-    screen.getByText("7筋が二歩");
-    expect(board?.squares).toEqual(["7f", "7g"]);
-});
-
-it("盤の駒は、押すと選び、行き先を押すと動く。続けて押したときだけ成る", async () => {
-    render(<Screen />);
-    fireEvent.click(current());
+    await hirate();
     await press("2h");
     expect(board?.selectedSquare).toBe("2h");
-    expect(board?.position.board["2h"]).toMatchObject({ type: "R" });
-    expect(board?.position.board["2h"]?.promoted).toBeFalsy();
     // 別の駒を押すと、取らずに選び直す。
     await press("5i");
     await press("2h");
@@ -113,21 +175,33 @@ it("盤の駒は、押すと選び、行き先を押すと動く。続けて押�
     expect(board?.selectedSquare).toBeNull();
 
     await press("5e");
-    await press("5e");
-    expect(board?.position.board["5e"]).toMatchObject({ type: "R", promoted: true });
     await act(async () => board?.onCancel?.());
     expect(board?.selectedSquare).toBeNull();
     expect(board?.onCancel).toBeUndefined();
 });
 
+it("選んだ駒の先後と成りを、選んだまま替えて消せる", async () => {
+    render(<Screen />);
+    pick("先手の飛");
+    await press("2h");
+    await press("2h");
+    fireEvent.click(button(t("bookPage.place.toGote")));
+    fireEvent.click(button(t("bookPage.place.promote")));
+    expect(board?.position.board["2h"]).toMatchObject({ owner: "gote", promoted: true });
+    button(t("bookPage.place.toSente"));
+    button(t("bookPage.place.unpromote"));
+    fireEvent.click(button(t("bookPage.image.erase")));
+    expect(count("R")).toBe(0);
+    expect(board?.selectedSquare).toBeNull();
+});
+
 it("続けて置いている途中に、置いた駒を消さない", async () => {
     render(<Screen />);
-    fireEvent.click(current());
-    fireEvent.click(screen.getByRole("button", { name: t("bookPage.image.erase") }));
-    await press("7g");
     pick("先手の歩");
     await press("2h");
-    expect(board?.position.board["2h"]).toMatchObject({ type: "R" });
+    pick("先手の飛");
+    await press("2h");
+    expect(board?.position.board["2h"]).toMatchObject({ type: "P" });
     expect(board?.selectedSquare).toBe("2h");
 });
 
@@ -174,18 +248,14 @@ it("駒の箱と盤から、マウスでも指でも引いて動かせる", asyn
 it("どの操作も 1 つずつ元に戻せる", async () => {
     render(<Screen />);
     expect(undo().disabled).toBe(true);
-    fireEvent.click(current());
+    await hirate();
     await press("2h");
     await press("5e");
-    fireEvent.click(screen.getByRole("button", { name: t("bookPage.image.gote") }));
-    expect(board?.position.turn).toBe("gote");
-    fireEvent.click(screen.getByRole("button", { name: t("bookPage.place.clear") }));
+    fireEvent.click(button(t("bookPage.place.clear")));
     expect(count("P")).toBe(0);
 
     fireEvent.click(undo());
-    expect(count("P")).toBe(18);
-    fireEvent.click(undo());
-    expect(board?.position.turn).toBe("sente");
+    expect(board?.position.board["5e"]).toMatchObject({ type: "R" });
     fireEvent.keyDown(window, { key: "z", ctrlKey: true });
     expect(board?.position.board["2h"]).toMatchObject({ type: "R" });
     fireEvent.click(undo());
@@ -193,33 +263,27 @@ it("どの操作も 1 つずつ元に戻せる", async () => {
     expect(undo().disabled).toBe(true);
 });
 
-it("手番でない側の玉に王手が掛かっている局面は開けず、手番を替えると開ける", async () => {
-    render(<Screen />);
-    for (const [name, square] of [
-        ["先手の玉", "5i"],
-        ["後手の玉", "5a"],
-        ["先手の飛", "5e"],
-    ]) {
-        pick(name);
-        await press(square);
-    }
-    const open = () => screen.getByRole<HTMLButtonElement>("button", { name: "この局面を開く" });
-    screen.getByText(t("bookPage.image.inCheck", { turn: "sente" }));
-    expect(board?.squares).toEqual(["5a"]);
-    expect(open().disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: t("bookPage.image.gote") }));
-    await waitFor(() => expect(open().disabled).toBe(false));
-    expect(board?.squares).toEqual([]);
-});
-
-it("欄を閉じても、並べた駒が残る", async () => {
+it("欄を閉じても、並べた駒と見つかった局面が残り、探し直さない", async () => {
+    vi.mocked(book.placed).mockResolvedValue({ matched: 77, positions: [at(["2g2f"])] });
     const { rerender } = render(<Screen />);
-    fireEvent.click(current());
-    expect(count("P")).toBe(18);
+    await hirate();
     rerender(<Screen shown={false} />);
     expect(board).toBeNull();
     rerender(<Screen />);
     expect(count("P")).toBe(18);
-    fireEvent.click(screen.getByRole("button", { name: t("bookPage.place.clear") }));
-    expect(count("P")).toBe(0);
+    screen.getByText("77");
+    expect(book.placed).toHaveBeenCalledTimes(1);
+});
+
+it("スマホでは見つかった数だけを出し、押すと一覧を開く", async () => {
+    vi.mocked(book.placed).mockResolvedValue({ matched: 77, positions: [at(["2g2f"])] });
+    render(<Screen layout={bookLayout(390, 664)} />);
+    const found = () => button(new RegExp(`^${t("bookPage.place.found")}`));
+    expect(found().disabled).toBe(true);
+    await hirate();
+    expect(found().textContent).toContain("77");
+    expect(screen.queryByText(/1手目/)).toBeNull();
+    fireEvent.click(found());
+    screen.getByRole("dialog", { name: t("bookPage.place.found") });
+    button(/^1手目/);
 });

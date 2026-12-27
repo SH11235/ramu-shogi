@@ -10,14 +10,17 @@ import { MovesArea } from "../moves/MovesArea";
 import { PlacePanel } from "../place/PlacePanel";
 import { useBookViewer } from "./context";
 import { useNoticeRoom } from "./useBookLayout";
+import { editsBoard } from "./values";
 
 /** 横長は盤の右、ほかは盤の下に、欄の全部を 1 つの枠で出す。 */
-function areaStyle({ layout, view }: ReturnType<typeof useBookViewer>): CSSProperties {
+function areaStyle(viewer: ReturnType<typeof useBookViewer>): CSSProperties {
+    const { layout } = viewer;
     const { kind, cell, pageHeight, panelHeight, movesWidth, lineWidth } = layout;
     if (kind === "phone") {
-        const height =
-            view.panel === "image" ? pageHeight - APP_HEADER_HEIGHT - 9 * cell - 20 : null;
-        return { width: rem(movesWidth), height: rem(height ?? panelHeight) };
+        const height = editsBoard(viewer)
+            ? pageHeight - APP_HEADER_HEIGHT - 9 * cell - 20
+            : panelHeight;
+        return { width: rem(movesWidth), height: rem(height) };
     }
     const width = kind === "middle" ? movesWidth : movesWidth + BOOK_GAP + lineWidth;
     return {

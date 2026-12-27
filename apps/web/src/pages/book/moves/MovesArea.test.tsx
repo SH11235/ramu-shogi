@@ -63,7 +63,7 @@ it("定跡にある局面からは、手順を並べる", async () => {
 
 it("手が 1 つも無い手順は、見出しだけを残さない", async () => {
     show(UNKNOWN);
-    await screen.findByText("近い局面は定跡に無い");
+    await screen.findByText("近い局面は定跡にありません");
     expect(screen.queryByRole("heading", { name: "手順" })).toBeNull();
 });
 

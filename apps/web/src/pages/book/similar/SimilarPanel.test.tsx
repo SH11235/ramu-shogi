@@ -39,7 +39,7 @@ const found: SimilarPosition = {
     changes: 1,
     places: 2,
     squares: ["2f", "2g"],
-    best: { usi: "8c8d", value: 38, playable: true },
+    best: { usi: "8c8d", value: 38 },
 };
 
 function Candidates() {
@@ -143,7 +143,7 @@ describe("定跡に無い局面", () => {
         const { search } = show(startView(outside, 3), async () => {
             throw new Error("stopped");
         });
-        const failed = await screen.findByText("似た局面を探せなかった");
+        const failed = await screen.findByText("似た局面を探せませんでした");
         await act(async () => {
             fireEvent.click(within(failed.parentElement as HTMLElement).getByRole("button"));
         });
@@ -157,7 +157,7 @@ describe("定跡に無い局面", () => {
 
     it("近い局面が無ければ、そう書く", async () => {
         show(startView(outside, 3), async () => undefined);
-        expect(await screen.findByText("近い局面は定跡に無い")).toBeTruthy();
+        expect(await screen.findByText("近い局面は定跡にありません")).toBeTruthy();
     });
 });
 
@@ -172,14 +172,14 @@ describe("長くかかる探し", () => {
 
     it("2 秒を過ぎたら進みとやめるを出し、やめた後は初めから探せる", async () => {
         const { search } = show(startView(outside, 3), never);
-        await screen.findByText("似た局面を探している");
+        await screen.findByText("似た局面を探しています");
         report(1, 10);
         expect(screen.queryByRole("button", { name: "やめる" })).toBeNull();
         const now = performance.now();
         vi.spyOn(performance, "now").mockReturnValue(now + 2100);
         report(42, 100);
         expect(screen.getByText("42%")).toBeTruthy();
-        expect(screen.getByRole("status").textContent).toBe("似た局面を探している");
+        expect(screen.getByRole("status").textContent).toBe("似た局面を探しています");
         const stop = screen.getByRole("button", { name: "やめる" });
         stop.focus();
         fireEvent.click(stop);
@@ -191,7 +191,7 @@ describe("長くかかる探し", () => {
                 void fireEvent.click(screen.getByRole("button", { name: "似た局面を探す" })),
         );
         expect(search).toHaveBeenCalledTimes(2);
-        expect(screen.getByText("似た局面を探している")).toBeTruthy();
+        expect(screen.getByText("似た局面を探しています")).toBeTruthy();
     });
 });
 

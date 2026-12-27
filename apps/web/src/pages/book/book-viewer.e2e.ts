@@ -167,7 +167,11 @@ for (const size of WINDOWS) {
         await openEntry(page, "画像から探す");
         await (await chooser).setFiles({ name: "board.png", mimeType: "image/png", buffer });
         await expect(page.getByRole("heading", { name: "画像から探す" })).toBeVisible();
-        await same("画像");
+        // 幅のある画面では、盤の場所に渡した画像が入り、読み取った盤は欄の中に出る。
+        const image = page.getByAltText("渡した画像");
+        await expect(board(page)).toHaveCount(1);
+        if ((await image.count()) === 0) await same("画像");
+        else expect((await boxOf(image)).y).toBeGreaterThanOrEqual(start.y);
         await page.keyboard.press("Escape");
         await expect(page.getByRole("heading", { name: "画像から探す" })).toBeHidden();
         await same("画像から戻った後");
@@ -253,7 +257,7 @@ for (const size of WINDOWS) {
         await same("定跡に無い局面");
         const arrows = page.locator("[data-arrow]");
         await expect(arrows).toHaveCount(0);
-        const cards = page.locator("main button").filter({ hasText: /^(最善|評価値) / });
+        const cards = page.locator("main button").filter({ hasText: /か所違い/ });
         await expect(cards).toHaveCount(3);
         await same("似た局面が届いた");
         await cards.nth(1).click();
@@ -329,14 +333,14 @@ for (const [size, rows] of [
     });
 }
 
-test("390×664 の定跡に無い局面で、似た局面 3 枚が送らずに見える", async ({ page }) => {
+test("390×664 の定跡に無い局面で、似た局面の 1 枚目が送らずに見える", async ({ page }) => {
     await openSample(page, [390, 664]);
     await paste(page, YAGURA_KIFU);
     await expect(page.getByText(/20手の棋譜を読んだ/)).toBeVisible();
     await page.keyboard.press("End");
-    const cards = page.locator("main button").filter({ hasText: /^(最善|評価値) / });
+    const cards = page.locator("main button").filter({ hasText: /か所違い/ });
     await expect(cards).toHaveCount(3);
-    await expect(cards.nth(2)).toBeInViewport({ ratio: 1 });
+    await expect(cards.first()).toBeInViewport({ ratio: 1 });
 });
 
 for (const size of [
@@ -536,6 +540,38 @@ test("URL に手順・局面・評価値を出さず、読み込み直しても�
     await expect(currentMove(page)).toHaveText(move);
     await expect(page.getByRole("heading", { name: "書き出す" })).toHaveCount(0);
 });
+
+for (const size of [
+    [1280, 800],
+    [390, 664],
+] as const) {
+    test(`${size.join("×")} で駒を並べて見つけた局面を開き、戻ると駒も一覧も残る`, async ({
+        page,
+    }) => {
+        await openSample(page, size);
+        await openEntry(page, "駒を並べる");
+        await page.getByRole("button", { name: "先手の銀" }).click();
+        await board(page).locator('[data-square="7g"]').click();
+        await page.getByRole("button", { name: "後手の銀" }).click();
+        await board(page).locator('[data-square="2b"]').click();
+        const cards = page.getByRole("button", { name: /^\d+手目 .*持ち駒/ });
+        const list = page.getByRole("button", { name: /^見つかった局面/ });
+        if (await list.isVisible()) await list.click();
+        await expect(cards.first()).toBeVisible();
+        const third = cards.nth(2);
+        await third.scrollIntoViewIfNeeded();
+        const [name, ply] = /^(\d+)手目 [☗☖]/.exec((await third.textContent()) ?? "") ?? [];
+        await third.click();
+        await expect(page).toHaveURL(new RegExp(`ply=${ply}`));
+        await expect(page.getByText(`${name}`).first()).toBeVisible();
+
+        await page.goBack();
+        await expect(panelTitle(page, "見つかった局面")).toBeVisible();
+        await expect(cards.nth(2)).toBeInViewport();
+        await expect(board(page).locator('[data-square="7g"] img')).toHaveCount(1);
+        await expect(board(page).locator('[data-square="7f"] img')).toHaveCount(0);
+    });
+}
 
 test("画像と並べかけの盤は、読み込み直すと閲覧に戻る", async ({ page }) => {
     await openSample(page, [1280, 800], "&ply=6");

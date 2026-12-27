@@ -11,12 +11,13 @@ import type { OpenFailure, OpenOptions } from "../BookPage";
 import { ExportBadge } from "../export/ExportBadge";
 import { useBookExport } from "../export/useBookExport";
 import { ViewerGive } from "../give/ViewerGive";
-import type { Draft, ImageReview } from "../image/reading";
+import type { ImageReview } from "../image/reading";
 import { APP_HEADER_HEIGHT, BOOK_GAP, rem } from "../layout";
 import type { AfterOpen } from "../open/afterOpen";
 import { openFailure as describeFailure } from "../open/failure";
 import { OpenNotices } from "../open/OpenNotices";
 import { bookName } from "../open/text";
+import { NOT_PLACED } from "../place/placement";
 import { covers, useBookLine } from "../useBookLine";
 import { useBookView } from "../useBookView";
 import {
@@ -223,7 +224,7 @@ export function BookViewer({
     const room = useNoticeRoom(layout);
     const { moves: shownMoves, failure, ...shown } = useBookLine(book, view, state.additions);
     const [image, setImage] = useState<ImageReview | null>(null);
-    const [placing, setPlacing] = useState<readonly Draft[]>([]);
+    const [placing, setPlacing] = useState(NOT_PLACED);
     const [preview, setPreview] = useState<{ at: string; usi: string } | null>(null);
     const [marks, setBoardMarks] = useState<BoardMarks | null>(null);
     const [override, setBoardOverride] = useState<BoardOverride | null>(null);

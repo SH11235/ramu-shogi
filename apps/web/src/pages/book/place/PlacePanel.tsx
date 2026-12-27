@@ -1,178 +1,290 @@
-import type { Square } from "@shogi/app-core";
+import type { PieceType, Player, Square } from "@shogi/app-core";
+import { missingPieces, toSfen } from "@shogi/board-reader";
+import type { PlacedPosition } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { UndoIcon } from "@shogi/ui/components/line-icons";
 import { DragGhost } from "@shogi/ui/components/shogi-match/dnd/DragGhost";
 import type { DragOrigin, DragPayload } from "@shogi/ui/components/shogi-match/dnd/types";
 import { usePieceDnd } from "@shogi/ui/components/shogi-match/dnd/usePieceDnd";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { useUndoKey } from "@shogi/ui/components/shogi-match/hooks/useUndoKey";
-import { PIECE_BOX_ORDER } from "@shogi/ui/components/shogi-match/utils/pieceBox";
-import { type PointerEvent, type RefObject, useState } from "react";
-import { PieceImage } from "../image/Pieces";
-import {
-    Alternatives,
-    EditorSheet,
-    Hands,
-    MissingPieces,
-    PositionFooter,
-    secondary,
-    Turn,
-} from "../image/PositionControls";
-import { type Draft, draftFrom, pieceCode, type Settings, sides, squares } from "../image/reading";
-import { SimilarBoards } from "../image/SimilarBoards";
+import { pieceLabel, withTurnMark } from "@shogi/ui/notation/moveDisplay";
+import { Button } from "@shogi/ui/primitives/button";
+import { Spinner } from "@shogi/ui/primitives/spinner";
+import { type PointerEvent, type RefObject, useRef, useState } from "react";
+import { PieceImage, SideMark } from "../image/Pieces";
+import { pieceCode, sides, squares } from "../image/reading";
 import { useEditorBoard } from "../image/useEditorBoard";
-import { usePosition } from "../image/usePosition";
+import { BOOK_GAP, rem } from "../layout";
+import { useSlow } from "../moves/useShownPosition";
+import { PositionCards } from "../similar/PositionCards";
+import { openRoute, routeTitle } from "../similar/route";
 import { useBookViewer } from "../viewer/context";
 import { Panel, PanelBody } from "../viewer/Panel";
-import { put, turnOver } from "./placement";
+import { PanelSheet } from "../viewer/PanelSheet";
+import {
+    canPromote,
+    changeSide,
+    EMPTY_PLACEMENT,
+    HIRATE_PLACEMENT,
+    type Placement,
+    placementOf,
+    promote,
+    put,
+    typeOf,
+} from "./placement";
+import { type PlacedSearch, usePlaced } from "./usePlaced";
 
-const tool =
-    "flex min-w-0 select-none items-center justify-center rounded-md hover:bg-wafuu-washi-warm aria-pressed:bg-wafuu-washi-warm aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-shogi-selected-ring";
-const sideTool = cn(tool, "min-h-10 flex-1 border border-border disabled:opacity-45");
+/** これより狭い欄では、盤の下に言葉を置く札が 2 列に並ばない。 */
+const STACKED_WIDTH = 380;
+/** 盤の下に左右 2 つに分けるときの、駒箱の側の幅。 */
+const EDITOR_WIDTH = 380;
+const BOX_ORDER = ["P", "L", "N", "S", "G", "B", "R", "K"] as const;
 
-const EMPTY = draftFrom();
-
-/** 次に押した升に働くもの。駒の箱の駒 (`""` は消す道具) か、盤で選んだ駒。 */
+/** 次に押した升に働くもの。駒箱の駒か、盤で選んだ駒。 */
 type Held = { piece: string } | { square: Square } | null;
 
 type StartDrag = (origin: DragOrigin, payload: DragPayload, event: PointerEvent) => void;
 
-/** 盤に置く駒と、升を消す道具・元に戻すボタン。先後ごとに `rows` 段に並べる。 */
-function PieceBox({
-    rows,
-    picked,
-    pick,
-    startDrag,
-    undo,
-}: {
-    rows: 1 | 2;
-    /** 選んでいる駒。`""` は消す道具。 */
-    picked: string | null;
-    pick: (piece: string | null) => void;
+interface PieceBoxProps {
+    placement: Placement;
+    /** 持っている駒。 */
+    held: string | null;
+    onHold: (piece: string) => void;
     startDrag: StartDrag;
-    undo: (() => void) | null;
-}) {
-    const { view } = useBookViewer();
-    const undoLabel = t("match.pieceBox.undoButton");
-    return (
-        <div className="-mx-1 flex gap-1 md:mx-0 md:py-1">
-            <div
-                className={cn(
-                    "grid min-w-0 flex-1 md:gap-y-1",
-                    rows === 1 ? "grid-cols-8" : "grid-cols-4",
-                )}
-            >
-                {(view.flipped ? sides : [...sides].reverse()).flatMap((owner) =>
-                    PIECE_BOX_ORDER.map((pieceType) => {
-                        const piece = pieceCode(owner, pieceType);
-                        return (
-                            <button
-                                type="button"
-                                key={piece}
-                                aria-pressed={picked === piece}
-                                className={cn(tool, "min-h-10 touch-none md:min-h-11")}
-                                onPointerDown={(event) =>
-                                    startDrag(
-                                        { type: "stock", owner, pieceType },
-                                        { owner, pieceType, isPromoted: false },
-                                        event,
-                                    )
-                                }
-                                onClick={() => pick(picked === piece ? null : piece)}
-                            >
-                                <PieceImage code={piece} flip={view.flipped} />
-                            </button>
-                        );
-                    }),
-                )}
-            </div>
-            <div className="flex w-10 shrink-0 flex-col gap-1 md:w-12">
-                <button
-                    type="button"
-                    data-zone="delete"
-                    aria-pressed={picked === ""}
-                    className={sideTool}
-                    onClick={() => pick(picked === "" ? null : "")}
-                >
-                    {t("bookPage.image.erase")}
-                </button>
-                <button
-                    type="button"
-                    aria-label={undoLabel}
-                    title={undoLabel}
-                    className={sideTool}
-                    disabled={!undo}
-                    onClick={() => undo?.()}
-                >
-                    <UndoIcon className="size-5" />
-                </button>
-            </div>
+}
+
+/** 駒箱の駒を、まだ置けるか。玉は置き直すと移るので、いつも置ける。 */
+const hasLeft = (placement: Placement, code: string) => {
+    const type = typeOf(code).toUpperCase();
+    return type === "K" || missingPieces(placement)[type] > 0;
+};
+
+/** 先後ごとに 1 段の駒箱。並びも駒の向きも、盤の手前と向こうに合わせる。 */
+function PieceBox({ placement, held, onHold, startDrag }: PieceBoxProps) {
+    const { flipped } = useBookViewer().view;
+    const row = (owner: Player) => (
+        <div key={owner} className="grid grid-cols-[2rem_repeat(8,minmax(0,1fr))] items-center">
+            <span className="flex flex-col items-center text-xs leading-tight">
+                <SideMark side={owner} />
+                {t(owner === "sente" ? "common.senteLabel" : "common.goteLabel")}
+            </span>
+            {BOX_ORDER.map((pieceType) => {
+                const piece = pieceCode(owner, pieceType);
+                return (
+                    <button
+                        type="button"
+                        key={piece}
+                        aria-pressed={held === piece}
+                        // 持っている駒は、置き切っても、放せるように押せるままにする。
+                        disabled={held !== piece && !hasLeft(placement, piece)}
+                        className="flex h-11 touch-none select-none items-center justify-center rounded-md enabled:cursor-pointer enabled:hover:bg-wafuu-washi-warm focus-visible:focus-ring-inset disabled:opacity-30 aria-pressed:bg-wafuu-washi-warm aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-shogi-selected-ring"
+                        onPointerDown={(event) =>
+                            startDrag(
+                                { type: "stock", owner, pieceType },
+                                { owner, pieceType, isPromoted: false },
+                                event,
+                            )
+                        }
+                        onClick={() => onHold(piece)}
+                    >
+                        <PieceImage code={piece} flip={flipped} />
+                    </button>
+                );
+            })}
         </div>
+    );
+    return (
+        // 盤から駒箱へ戻した駒は、盤から消える。
+        <div data-zone="delete">{(flipped ? sides : [...sides].reverse()).map(row)}</div>
+    );
+}
+
+const sideOf = (code: string): Player => (code === code.toUpperCase() ? "sente" : "gote");
+
+interface GuideProps {
+    placement: Placement;
+    /** 盤で選んだ駒。 */
+    selected: string | null;
+    /** 駒箱から持っている駒。 */
+    held: string | null;
+    onChange: (piece: string) => void;
+}
+
+/** 次にすることの 1 行。盤の駒を選んでいる間は、その駒に働くボタン。替わっても高さは同じ。 */
+function Guide({ placement, selected, held, onChange }: GuideProps) {
+    const notation = useMoveDisplayNotation();
+    if (selected) {
+        const button = (label: string, piece: string) => (
+            <Button variant="outline" className="px-3" onClick={() => onChange(piece)}>
+                {label}
+            </Button>
+        );
+        return (
+            <div className="flex h-11 items-center gap-2">
+                {button(
+                    sideOf(selected) === "sente"
+                        ? t("bookPage.place.toGote")
+                        : t("bookPage.place.toSente"),
+                    changeSide(selected),
+                )}
+                {canPromote(selected) &&
+                    button(
+                        selected.startsWith("+")
+                            ? t("bookPage.place.unpromote")
+                            : t("bookPage.place.promote"),
+                        promote(selected),
+                    )}
+                {button(t("bookPage.image.erase"), "")}
+            </div>
+        );
+    }
+    function text() {
+        if (!held) {
+            return placement.some((piece) => piece !== "")
+                ? t("bookPage.place.editHint")
+                : t("bookPage.place.startHint");
+        }
+        const name = pieceLabel(notation, typeOf(held).toUpperCase() as PieceType);
+        const piece = withTurnMark(sideOf(held), name);
+        return hasLeft(placement, held)
+            ? t("bookPage.place.putHint", { piece })
+            : t("bookPage.place.usedUp", { piece });
+    }
+    return <p className="flex h-11 items-center text-wafuu-sumi-light">{text()}</p>;
+}
+
+interface FoundProps {
+    search: PlacedSearch;
+    empty: boolean;
+}
+
+/** 見つかった局面の数。探している間は、前の数のまま。 */
+function FoundCount({ search: { result, searching, percent } }: Pick<FoundProps, "search">) {
+    const slow = useSlow(searching);
+    return (
+        <span className="flex items-center gap-2 font-mono text-sm" aria-live="polite">
+            {result?.matched.toLocaleString("en-US")}
+            {slow && <Spinner size="sm" label="" aria-hidden="true" className="text-wafuu-sumi" />}
+            {slow && percent !== null && `${percent}%`}
+        </span>
+    );
+}
+
+interface FoundPositionsProps extends FoundProps {
+    stacked: boolean;
+    onSelect: (position: PlacedPosition) => void;
+}
+
+/** 見つかった局面の札か、札の出ない理由。 */
+function FoundPositions({ search, empty, stacked, onSelect }: FoundPositionsProps) {
+    const { flipped } = useBookViewer().view;
+    const notation = useMoveDisplayNotation();
+    const { result, failed, searching, retry } = search;
+    const cards = result?.positions.map((position) => ({
+        ...position,
+        title: routeTitle(position, notation),
+    }));
+    if (empty) return <p className="py-3 text-wafuu-sumi-light">{t("bookPage.place.none")}</p>;
+    if (failed) {
+        return (
+            <div className="flex items-center gap-3 py-2">
+                <p role="alert" className="text-destructive">
+                    {t("bookPage.place.failed")}
+                </p>
+                <Button variant="outline" onClick={retry}>
+                    {t("bookPage.similar.retry")}
+                </Button>
+            </div>
+        );
+    }
+    if (!result || !cards) return searching ? <Spinner size="sm" className="my-3" /> : null;
+    const { matched, positions } = result;
+    return (
+        <>
+            {matched === 0 && (
+                <p className="py-2">
+                    {t(positions.length > 0 ? "bookPage.place.near" : "bookPage.place.nothing")}
+                </p>
+            )}
+            <PositionCards
+                positions={cards}
+                stacked={stacked && matched > 0}
+                showsHands
+                flipBoard={flipped}
+                onSelect={(index) => onSelect(positions[index])}
+            />
+            {matched > positions.length && matched > 0 && (
+                <p className="py-3 text-wafuu-sumi-light">
+                    {t("bookPage.place.more", { n: positions.length })}
+                </p>
+            )}
+        </>
     );
 }
 
 export function PlacePanel() {
-    const { book, view, current, actions, layout, placing, setPlacing } = useBookViewer();
+    const viewer = useBookViewer();
+    const { view, current, actions, layout, placing, setPlacing } = viewer;
     const [held, hold] = useState<Held>(null);
     const picked = held && "piece" in held ? held.piece : null;
     const selected = held && "square" in held ? held.square : null;
-    const draft = placing.at(-1) ?? EMPTY;
-    const result = usePosition(book, draft);
+    const { boards, listed } = placing;
+    const placement = boards.at(-1) ?? EMPTY_PLACEMENT;
+    const at = (square: Square) => placement[squares.indexOf(square)];
+    const empty = placement.every((piece) => piece === "");
+    const board = toSfen(placement);
+    const search = usePlaced(empty ? null : board);
+    const phone = layout.kind === "phone";
 
-    function edit(next: Draft) {
-        if (next !== draft) setPlacing([...placing, next]);
+    const setBoards = (next: readonly Placement[]) =>
+        setPlacing((now) => ({ ...now, boards: next }));
+    function edit(next: Placement) {
+        if (next !== placement) setBoards([...boards, next]);
     }
-    function restart(next: Draft) {
+    function start(from: Placement) {
         hold(null);
-        edit(next);
+        if (toSfen(from) !== board) edit(from);
     }
     const undo =
-        placing.length === 0
+        boards.length === 0
             ? null
             : () => {
                   hold(null);
-                  setPlacing(placing.slice(0, -1));
+                  setBoards(boards.slice(0, -1));
               };
     useUndoKey(undo);
 
     function press(square: Square) {
-        if (picked === "") return edit(put(draft, square, ""));
-        if (square === selected) return edit(turnOver(draft, square));
-        const pieceAt = (at: Square) => draft.cells[squares.indexOf(at)].piece;
         // 駒のある升は、置き換えずに選び直す。続けて置いている途中に、置いた駒を消さない。
-        if (pieceAt(square)) return hold({ square });
-        if (picked) {
-            edit(put(draft, square, picked));
-            // 続けて置けるように、使い切るまで選んだままにする。
-            const type = picked.toUpperCase();
-            if (type === "K" || result.remaining[type] <= 1) hold(null);
-        } else if (selected) {
-            edit(put(draft, square, pieceAt(selected), selected));
+        if (at(square)) return hold(square === selected ? null : { square });
+        if (selected) {
+            edit(put(placement, square, at(selected), selected));
             hold(null);
+        } else if (picked && hasLeft(placement, picked)) {
+            edit(put(placement, square, picked));
         }
     }
-
     const { state, ghostRef, startDrag } = usePieceDnd({
         config: { longPressMs: 0, outsideAreaBehavior: "cancel" },
         onDrop({ origin, payload: { owner, pieceType, isPromoted }, target }) {
             const from = origin.type === "board" ? origin.square : undefined;
             if (target.type !== "board") {
                 hold(null);
-                if (from) edit(put(draft, from, ""));
+                if (from) edit(put(placement, from, ""));
             } else if (target.square === from) {
                 // 指が少し滑っただけなら、押したのと同じに選ぶ。
                 hold({ square: from });
             } else {
                 hold(null);
-                edit(put(draft, target.square, pieceCode(owner, pieceType, isPromoted), from));
+                edit(put(placement, target.square, pieceCode(owner, pieceType, isPromoted), from));
             }
         },
     });
-
     useEditorBoard({
-        sfen: result.key,
+        sfen: `${board} b -`,
         selected,
-        trouble: result.problem?.squares,
         onSquare: press,
         onPiecePointerDown: (square, { owner, type, promoted = false }, event) =>
             startDrag(
@@ -182,71 +294,127 @@ export function PlacePanel() {
             ),
         onCancel: held ? () => hold(null) : undefined,
     });
-    const controls = {
-        result,
-        change: (settings: Partial<Settings>) =>
-            edit({ ...draft, manual: { ...draft.manual, ...settings } }),
+
+    const list = useRef<HTMLDivElement>(null);
+    // 開いた局面から戻ったときに、見ていた札の所へ帰る。
+    const restore = (element: HTMLDivElement | null) => {
+        list.current = element;
+        if (element) element.scrollTop = placing.scroll;
     };
-    const { kind } = layout;
-    const phone = kind === "phone";
-    const split = kind === "wide" || kind === "tall";
-    const main = (
-        <PanelBody footer={<PositionFooter result={result} from="placed" />}>
-            <PieceBox
-                rows={phone || kind === "tall" ? 1 : 2}
-                picked={picked}
-                pick={(piece) => hold(piece === null ? null : { piece })}
-                startDrag={startDrag}
-                undo={undo}
-            />
-            <div className="flex items-center gap-2 md:py-1">
-                <Turn {...controls} />
-                {phone && (
-                    <EditorSheet label={t("bookPage.image.hands")}>
-                        <Hands {...controls} />
-                        <MissingPieces result={result} />
-                    </EditorSheet>
-                )}
-            </div>
-            <Alternatives {...controls} />
-            {kind === "middle" && <Hands {...controls} />}
-            {!result.line && !result.empty && <SimilarBoards board={result.board} />}
-        </PanelBody>
+    function openPosition(position: PlacedPosition) {
+        setPlacing((now) => ({ ...now, scroll: list.current?.scrollTop ?? 0 }));
+        openRoute(actions, position);
+    }
+    const preset = (label: string, from: Placement) => (
+        <Button variant="outline" className="px-2.5" onClick={() => start(from)}>
+            {label}
+        </Button>
     );
+    const undoLabel = t("match.pieceBox.undoButton");
+    const editor = (
+        <div className="shrink-0">
+            <div className="flex h-12 items-center gap-1.5">
+                {preset(t("bookPage.place.hirate"), HIRATE_PLACEMENT)}
+                {preset(t("bookPage.place.current"), placementOf(current.position))}
+                {preset(t("bookPage.place.clear"), EMPTY_PLACEMENT)}
+                <Button
+                    variant="outline"
+                    size="icon"
+                    className="ml-auto shrink-0"
+                    aria-label={undoLabel}
+                    title={undoLabel}
+                    disabled={!undo}
+                    onClick={() => undo?.()}
+                >
+                    <UndoIcon className="size-5" />
+                </Button>
+            </div>
+            <PieceBox
+                placement={placement}
+                held={picked}
+                onHold={(piece) => hold(piece === picked ? null : { piece })}
+                startDrag={startDrag}
+            />
+            <Guide
+                placement={placement}
+                selected={selected && at(selected)}
+                held={picked}
+                onChange={(piece) => {
+                    if (!selected) return;
+                    edit(put(placement, selected, piece));
+                    if (!piece) hold(null);
+                }}
+            />
+        </div>
+    );
+    const width = {
+        phone: layout.movesWidth,
+        middle: layout.movesWidth,
+        // 盤の下の欄は低いので、駒箱と見つかった局面を左右に分ける。
+        tall: layout.lineWidth + layout.movesWidth - EDITOR_WIDTH,
+        wide: layout.movesWidth + BOOK_GAP + layout.lineWidth,
+    }[layout.kind];
+    const positions = (
+        <FoundPositions
+            search={search}
+            empty={empty}
+            stacked={!phone && width >= STACKED_WIDTH}
+            onSelect={openPosition}
+        />
+    );
+    const found = t("bookPage.place.found");
     return (
         <Panel
             title={t("bookPage.give.place")}
-            actions={
-                <>
-                    <button
-                        className={secondary}
-                        type="button"
-                        onClick={() => restart(draftFrom(current.position))}
-                    >
-                        {t("bookPage.place.current")}
-                    </button>
-                    <button
-                        className={cn(secondary, "disabled:opacity-45")}
-                        type="button"
-                        disabled={result.empty}
-                        onClick={() => restart(EMPTY)}
-                    >
-                        {t("bookPage.place.clear")}
-                    </button>
-                </>
-            }
             onClose={() => actions.setPanel("moves")}
             scroll={false}
         >
-            {split ? (
-                <div className="flex min-h-0 flex-1 gap-5">
-                    {main}
-                    <PanelBody className="max-w-xs">
-                        <Hands {...controls} />
-                    </PanelBody>
+            {phone ? (
+                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
+                    {editor}
+                    <PanelSheet
+                        title={found}
+                        open={listed}
+                        onOpenChange={(open) => setPlacing((now) => ({ ...now, listed: open }))}
+                        ref={restore}
+                        trigger={
+                            <Button
+                                variant="outline"
+                                className="h-11 w-full shrink-0 justify-between px-3"
+                                disabled={empty}
+                            >
+                                {found}
+                                <FoundCount search={search} />
+                            </Button>
+                        }
+                    >
+                        {positions}
+                    </PanelSheet>
                 </div>
             ) : (
-                main
+                <div
+                    className={cn(
+                        "flex min-h-0 flex-1",
+                        layout.kind === "tall" ? "gap-5" : "flex-col",
+                    )}
+                >
+                    <div
+                        className={layout.kind === "tall" ? "shrink-0" : "max-w-md"}
+                        style={layout.kind === "tall" ? { width: rem(EDITOR_WIDTH) } : undefined}
+                    >
+                        {editor}
+                    </div>
+                    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                        <div className="flex h-10 shrink-0 items-center gap-3 border-b border-border">
+                            <h3 className="text-base font-medium">{found}</h3>
+                            <FoundCount search={search} />
+                        </div>
+                        {/* 結果が替わったら、上から見せる。 */}
+                        <PanelBody key={placing.found?.board} ref={restore}>
+                            {positions}
+                        </PanelBody>
+                    </div>
+                </div>
             )}
             <DragGhost
                 ref={ghostRef as RefObject<HTMLDivElement>}

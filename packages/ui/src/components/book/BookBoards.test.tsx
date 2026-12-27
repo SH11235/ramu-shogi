@@ -40,11 +40,11 @@ it("空の駒台と7種類で高さを保ち、向きと枚数を区別する", 
 it("小盤の反転で升と駒の向きが替わり、印は升と一緒に移る", () => {
     const props = { sfen: STUDY_HIRATE_SFEN, cellSize: 12, marked: new Set(["9a", "7f"]) };
     const v = render(<BookMiniBoard {...props} />);
-    const cells = () => v.container.querySelectorAll("[data-square]");
+    const cells = () => v.container.querySelectorAll("[data-cell]");
     expect(cells()).toHaveLength(81);
     expect(cells()[0].querySelector("img")?.src).toContain("/pieces/white_lance.webp");
     v.rerender(<BookMiniBoard {...props} flipBoard />);
-    expect(cells()[80].getAttribute("data-square")).toBe("9a");
+    expect(cells()[80].getAttribute("data-cell")).toBe("9a");
     expect(cells()[80].querySelector("img")?.src).toContain("/pieces/black_lance.webp");
     expect(v.container.querySelectorAll(".border-shogi-selected-ring")).toHaveLength(2);
     expect(v.container.textContent).toBe("");

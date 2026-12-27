@@ -5,10 +5,14 @@ import {
 } from "@shogi/ui/notation/moveDisplay";
 import type { LinePoint } from "../positions";
 import { type BookView, onKifu } from "../view";
-import type { ViewerPosition } from "./context";
+import type { BookViewer, ViewerPosition } from "./context";
 
 /** 向きの分かる評価値。 */
 export const signed = (value: number) => (value > 0 ? `+${value}` : `${value}`);
+
+/** 盤を差し替える欄が出ているか。画像は履歴に残らないので、戻る・進むで `view` だけが画像になることがある。 */
+export const editsBoard = ({ view, image }: Pick<BookViewer, "view" | "image">) =>
+    view.panel === "place" || (view.panel === "image" && image !== null);
 
 /** その局面の評価値。1 位の手の値で、候補手が無ければ、1 手前の候補手に載っている値。 */
 export function valueAt(line: readonly ViewerPosition[], index: number): number | null {

@@ -1,91 +1,62 @@
 import { parseStudySfen, positionToBookKey } from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
+import { placementOf } from "../place/placement";
 import {
     assess,
     boardPart,
     correct,
-    draftFrom,
-    handDifferences,
     inspect,
-    matchesFor,
+    positionOf,
     readDraft,
-    resolvePosition,
     reverseDraft,
     squares,
+    unsettled,
 } from "./reading";
 
 const board = "4k4/9/9/9/4+b4/9/9/9/4K4";
 const start = `${board} w B3P2p`;
-const draft = readDraft(draftFrom(parseStudySfen(start)).cells);
+const draftOf = (sfen: string) =>
+    readDraft(
+        placementOf(parseStudySfen(sfen)).map((piece) => ({ piece, choices: [], doubtful: false })),
+    );
+const draft = draftOf(start);
+
 describe("reading", () => {
-    it("preserves choice order, edits and the review queue through rotation", () => {
-        const cells = draft.cells.map((c, i) => ({
-            ...c,
-            doubtful: i % 2 === 0,
-            choices: [c.piece, "P", "+s"],
-        }));
-        const original = readDraft(cells);
-        expect(original.queue).toHaveLength(41);
-        const focused = inspect(inspect(original, "1i"), "8a");
-        expect(focused.queue.slice(0, 3)).toEqual([1, 80, 0]);
-        const rotated = reverseDraft(focused);
-        expect(rotated.queue.slice(0, 3)).toEqual([79, 0, 80]);
-        expect(rotated.cells[40].choices).toEqual(["+B", "p", "+S"]);
-        expect(reverseDraft(rotated)).toEqual(focused);
-        const fixed = correct(rotated, 79, "+L");
-        expect(fixed.cells[79].piece).toBe("+L");
-        expect(fixed.queue[0]).toBe(0);
-        expect(original.cells[1].piece).toBe("");
-        const cleared = fixed.queue.reduce((d, i) => correct(d, i, ""), fixed);
-        expect(cleared.queue).toEqual([]);
-        expect(cleared.cells.every((c) => !c.doubtful)).toBe(true);
+    it("直した升の行も読み取った駒も、盤を回しても残る", () => {
+        const original = readDraft(
+            draft.cells.map((cell, i) => ({
+                ...cell,
+                doubtful: i % 2 === 0,
+                choices: [cell.piece, "P", "+s"],
+            })),
+        );
+        expect(original.rows).toHaveLength(41);
+        // もう行に出ている升を押しても、並びは変わらない。
+        expect(inspect(original, "1i")).toBe(original);
+        const inspected = inspect(original, "8a");
+        expect(inspected.rows.slice(0, 2)).toEqual([1, 0]);
+
+        const rotated = reverseDraft(inspected);
+        expect(rotated.rows.slice(0, 2)).toEqual([79, 80]);
+        expect(rotated.cells[40]).toMatchObject({ read: "+B", choices: ["+B", "p", "+S"] });
+        expect(reverseDraft(rotated)).toEqual(inspected);
+
+        const fixed = correct(correct(rotated, 40, "+R"), 80, "+L");
+        expect(fixed.cells[40]).toMatchObject({ piece: "+R", read: "+B" });
+        expect(fixed.rows).toEqual(rotated.rows);
+        expect(unsettled(fixed)).toEqual(unsettled(rotated).filter((i) => i !== 40 && i !== 80));
+        expect(correct(fixed, 40, "+B").cells[40].piece).toBe("+B");
     });
-    it("round trips all 81 squares and hand counts", () => {
-        expect(squares[0]).toBe("9a");
-        expect(squares[80]).toBe("1i");
-        const position = parseStudySfen(start);
-        const current = draftFrom(position);
-        expect(boardPart(current)).toBe(board);
-        expect(positionToBookKey(resolvePosition(current, []))).toBe(start);
-        expect(assess(current, position)).toMatchObject({
+    it("81 升と、入れた手番と持ち駒を、局面にする", () => {
+        expect([squares[0], squares[80]]).toEqual(["9a", "1i"]);
+        expect(boardPart(draft)).toBe(board);
+        expect(positionToBookKey(positionOf(draft))).toBe(`${board} b -`);
+        const { turn, hands } = parseStudySfen(start);
+        const set = { ...draft, manual: { turn, hands } };
+        expect(assess(set, positionOf(set))).toMatchObject({
             remaining: { B: 0, P: 13 },
             line: { start, startPly: 1, moves: [] },
         });
-    });
-    it("only fills a unique match, respecting manual overrides", () => {
-        const unique = matchesFor(board, [start, start, "9/9/9/9/9/9/9/9/9 b -"]);
-        expect(positionToBookKey(resolvePosition(draft, unique))).toBe(start);
-        const manual = resolvePosition({ ...draft, manual: { turn: "sente" } }, unique);
-        expect(assess(draft, manual).line?.startPly).toBe(0);
-        const many = matchesFor(board, [start, `${board} b Bp`]);
-        expect(handDifferences(many)).toEqual({
-            turn: true,
-            hands: [
-                { side: "sente", type: "P" },
-                { side: "gote", type: "P" },
-            ],
-        });
-        expect(positionToBookKey(resolvePosition(draft, many))).toBe(`${board} b -`);
-        expect(assess(draft, resolvePosition(draft, [])).line).toEqual({
-            start: `${board} b -`,
-            startPly: 0,
-            moves: [],
-        });
-    });
-    it("infers hands and turn separately without overwriting edits", () => {
-        const two = matchesFor(board, [`${board} b P`, `${board} w P`]);
-        expect(positionToBookKey(resolvePosition(draft, two))).toBe(`${board} b P`);
-        const split = matchesFor(board, [`${board} b P`, `${board} w p`]);
-        const white = { ...draft, manual: { turn: "gote" as const } };
-        expect(positionToBookKey(resolvePosition(white, split))).toBe(`${board} w p`);
-        expect(
-            positionToBookKey(
-                resolvePosition({ ...draft, manual: { hands: { sente: {}, gote: {} } } }, two),
-            ),
-        ).toBe(`${board} b -`);
-        expect(
-            resolvePosition(draft, matchesFor(board, [`${board} w B`, `${board} w p`])).turn,
-        ).toBe("gote");
     });
     it.each([
         [4, "", "missingKing"],
@@ -95,13 +66,10 @@ describe("reading", () => {
         [0, "N", "deadPiece"],
     ] as const)("rejects %i %s", (i, piece, kind) => {
         const d = correct(draft, i, piece);
-        expect(assess(d, resolvePosition(d, []))).toMatchObject({ line: null, problem: { kind } });
+        expect(assess(d, positionOf(d))).toMatchObject({ line: null, problem: { kind } });
     });
     it("rejects a check against the side not to move until the turn or a piece changes", () => {
-        const at = (sfen: string) => {
-            const position = parseStudySfen(sfen);
-            return assess(draftFrom(position), position);
-        };
+        const at = (sfen: string) => assess(draftOf(sfen), parseStudySfen(sfen));
         const rook = "4k4/9/9/9/4R4/9/9/9/4K4";
         expect(at(`${rook} b -`)).toMatchObject({
             line: null,
@@ -115,14 +83,11 @@ describe("reading", () => {
     });
     it("rejects double pawns but counts promoted pieces only towards stock", () => {
         const d = correct(correct(draft, 9, "P"), 18, "P");
-        expect(assess(d, resolvePosition(d, [])).problem?.kind).toBe("doublePawn");
+        expect(assess(d, positionOf(d)).problem?.kind).toBe("doublePawn");
         const promoted = correct(d, 9, "+P");
-        expect(assess(promoted, resolvePosition(promoted, [])).remaining.P).toBe(16);
+        expect(assess(promoted, positionOf(promoted)).remaining.P).toBe(16);
         const overflow = correct(correct(promoted, 10, "+B"), 11, "b");
-        expect(assess(overflow, resolvePosition(overflow, []))).toMatchObject({
-            line: null,
-            extra: ["B"],
-        });
+        expect(assess(overflow, positionOf(overflow))).toMatchObject({ line: null, extra: ["B"] });
         expect(assess(draft, parseStudySfen(`${board} b 2B19p`))).toMatchObject({
             line: null,
             extra: ["B", "P"],

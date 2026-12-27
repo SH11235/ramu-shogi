@@ -7,7 +7,15 @@ import { rem } from "../layout";
 import type { LineOrigin } from "../view";
 import { BookBoard } from "./BookBoard";
 import { type BoardMarks, type BoardOverride, useBookViewer } from "./context";
-import { bookPlies, gameLine, lastBookPly, moveNameAt, signed, valueAt } from "./values";
+import {
+    bookPlies,
+    editsBoard,
+    gameLine,
+    lastBookPly,
+    moveNameAt,
+    signed,
+    valueAt,
+} from "./values";
 
 /** 盤の塊の幅がこれより狭いと、手送りを 2 段にする。 */
 const ONE_ROW_WIDTH = 500;
@@ -30,13 +38,14 @@ interface BoardColumnProps {
 
 /** 盤の塊・手送り・評価値の線。欄を切り替えても作り直さない。 */
 export function BoardColumn({ analysis, marks, override, preview }: BoardColumnProps) {
-    const { layout, view, line, current, loading, settled, actions } = useBookViewer();
+    const viewer = useBookViewer();
+    const { layout, view, line, current, loading, settled, actions } = viewer;
     const { kind, cell, boardWidth, graphHeight } = layout;
     const phone = kind === "phone";
     const first = line[0].ply;
     const index = current.ply - first;
-    // スマホの画像の確認は、手送りと評価値の線の所も使う。
-    const boardOnly = phone && view.panel === "image";
+    // スマホで盤を差し替える欄は、手送りと評価値の線の所も使う。
+    const boardOnly = phone && editsBoard(viewer);
     const values = line.map((_, i) => valueAt(line, i));
     const value = values[index];
     const known = current.known !== false;
@@ -60,22 +69,26 @@ export function BoardColumn({ analysis, marks, override, preview }: BoardColumnP
             <p role="status" className="sr-only">
                 {`${ply} ${move || start}`}
             </p>
-            <BookBoard
-                cell={cell}
-                flipped={view.flipped}
-                position={current.position}
-                sfen={current.sfen}
-                lastMove={current.move}
-                moves={loading ? [] : current.moves}
-                marks={marks}
-                preview={preview}
-                override={override}
-                onMove={actions.choose}
-            />
+            {override?.slot ? (
+                <div ref={override.slot} style={{ height: rem(9 * cell + 20) }} />
+            ) : (
+                <BookBoard
+                    cell={cell}
+                    flipped={view.flipped}
+                    position={current.position}
+                    sfen={current.sfen}
+                    lastMove={current.move}
+                    moves={loading ? [] : current.moves}
+                    marks={marks}
+                    preview={preview}
+                    override={override}
+                    onMove={actions.choose}
+                />
+            )}
             <div
                 hidden={boardOnly}
                 inert={override !== null}
-                className={override ? "opacity-30" : undefined}
+                className={override ? "invisible" : undefined}
             >
                 <div className={phone ? undefined : "pt-1.5 pb-2"}>
                     <BookNavigation
