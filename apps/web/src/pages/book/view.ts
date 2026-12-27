@@ -191,14 +191,6 @@ export function openSimilar(view: BookView, found: SimilarPosition[], index: num
 
 const same = (view: BookView): ViewChange => ({ view, history: "replace" });
 
-/** 元の手順の、手数 `at` の局面で `usi` を選ぶ。指した手ならその先へ、違う手なら分岐する。 */
-export function chooseInOrigin(view: BookView, usi: string, at: number): ViewChange {
-    if (!view.similar) return same(view);
-    const origin = { ...view, ...routeOf(view.similar), ply: at };
-    const { view: chosen } = choose(origin, usi, origin.line.moves);
-    return { view: { ...chosen, before: routeOf(view) }, history: "push" };
-}
-
 export function previousLine(view: BookView): ViewChange {
     return view.before ? moveTo(view, view.before) : same(view);
 }
@@ -258,14 +250,6 @@ export function kifuMoveAt({ kifu, line }: BookView, ply: number): string | null
     const index = ply - line.startPly;
     const shared = line.moves.slice(0, index).every((move, i) => move === kifu.line.moves[i]);
     return shared ? (kifu.line.moves[index] ?? null) : null;
-}
-
-/** 分かれる前に指していた手。`ply` は、その手が指された後の手数。分かれた所でだけ返る。 */
-export function previousMoveAt({ before, line }: BookView, ply: number): string | null {
-    if (!before || before.line.start !== line.start) return null;
-    const index = ply - line.startPly - 1;
-    const branched = line.moves.findIndex((move, i) => move !== before.line.moves[i]);
-    return branched === index ? (before.line.moves[index] ?? null) : null;
 }
 
 export interface BookSearch {

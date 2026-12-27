@@ -1,6 +1,7 @@
 import { applyMoveWithState, type PositionState, positionToBookKey } from "@shogi/app-core";
 import type { BookMove, BookPosition } from "@shogi/book-client";
 import type { BookTreeNode } from "@shogi/ui/components/book/BookMoveTree";
+import { shortlist } from "../moves/shortlist";
 import type { ViewerPosition } from "../viewer/context";
 
 /** 手で開け閉めした所。何もしていない所は、初めに見せる形になる。 */
@@ -36,6 +37,8 @@ interface Place {
 }
 
 const CACHE_LIMIT = 5000;
+/** いまの局面のほかの、開いた所に、まず出す手の数。 */
+const OTHERS = 4;
 
 /** 1 手指した局面。同じ木を何度も組み立てるので、覚えておく。 */
 export function createFollow() {
@@ -59,7 +62,7 @@ interface TreeOptions {
     /** 手順の外の局面。 */
     reads: ReadonlyMap<string, BookPosition>;
     folds: TreeFolds;
-    /** 開いた所に、まず出す手の数。 */
+    /** いまの局面に、まず出す手の数。ほかの局面には `OTHERS` 手まで。 */
     limit: number;
     /** 手数ごとの、上位でなくても出しておく候補手。 */
     keep?: (ply: number) => string | null;
@@ -138,11 +141,9 @@ export function buildTree({ line, ply, reads, folds, limit, keep, follow }: Tree
 
         let shown: (BookMove | null)[];
         if (fanned) {
-            const all = folds.full.has(key) || moves.length <= limit + 1;
-            const kept = index === null ? null : keep?.(nodes[id].ply);
-            shown = moves.filter(
-                (move, rank) => all || rank < limit || move === passed || move.usi === kept,
-            );
+            const kept = index === null ? null : (keep?.(nodes[id].ply) ?? null);
+            const first = index === now ? limit : Math.min(OTHERS, limit);
+            shown = folds.full.has(key) ? [...moves] : [...shortlist(moves, first, [next, kept])];
             if (next !== null && !passed) shown.push(null);
         } else if (next !== null) shown = [passed ?? null];
         else shown = rest === "none" ? [] : moves.slice(0, 1);

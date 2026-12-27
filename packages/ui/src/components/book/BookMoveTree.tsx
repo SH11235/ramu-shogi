@@ -24,13 +24,14 @@ import {
 } from "../book-tree-viewer/graphParts";
 import { Button } from "../button";
 import { ChevronIcon } from "../chevron-icon";
-import { BRANCH } from "./BookLineRow";
 import { BookNoValue, BookScore, FitText } from "./BookText";
+import { BRANCH } from "./branch";
 
 /** 長さの単位は rem の 1/16。文字を大きくしたブラウザでは、箱も同じ割合で大きくなる。 */
 const GEOMETRY: GraphGeometry = {
-    colWidth: 170,
-    boxWidth: 140,
+    // 幅 360px の枠に、いまの手と次の手の 2 列が切れずに入る大きさ。
+    colWidth: 188,
+    boxWidth: 160,
     rowHeight: 40,
     boxHeight: 32,
     headerHeight: 28,
@@ -78,13 +79,14 @@ export interface BookTreeBox {
     mark?: "☗" | "☖";
     /** 省くと、値を出さない。 */
     value?: number | null;
-    /** 1 位との差。いまの局面の候補手にだけ付ける。 */
-    loss?: number | null;
+    /** その手の先に、定跡がどこまであるか。 */
+    ahead?: string;
+    /** いまの局面の 1 位の手。手番の印を、同じ色の丸の「1」に替える。 */
+    best?: boolean;
     /** 手の名前の後に添える言葉。 */
     tag?: string;
     /** 足した手か、足した手で値が替わった手。 */
     added?: boolean;
-    faded?: boolean;
 }
 
 export interface BookMoveTreeProps {
@@ -103,7 +105,7 @@ export interface BookMoveTreeProps {
     onToggle: (id: number) => void;
     onMore: (id: number) => void;
     onHover?: (id: number | null) => void;
-    /** すぐ先の手を描く所まで見えている手。 */
+    /** 箱の右端まで見えている手。先を開くボタンは、そのすぐ右に付く。 */
     onReach?: (keys: string[]) => void;
     /** 端まで送ったとき、外のページを送らない。 */
     contain: boolean;
@@ -112,7 +114,7 @@ export interface BookMoveTreeProps {
         start: string;
         ply: (n: number) => string;
         value: string;
-        loss: string;
+        ahead: string;
         noValue: string;
         open: (move: string) => string;
         close: (move: string) => string;
@@ -129,9 +131,9 @@ interface Reach {
     lastRow: number;
 }
 
-/** 候補手の値と差の列。見出しの言葉を、数の真上にそろえる。 */
+/** 値と続きの列。見出しの言葉を、数の真上にそろえる。 */
 const VALUE_COLUMN = "flex w-9 shrink-0 justify-end";
-const LOSS_COLUMN = "flex w-6 shrink-0 justify-end";
+const AHEAD_COLUMN = "flex w-11 shrink-0 justify-end";
 
 /** 手数を列、分かれた手を行にした、定跡の木。研究ノートの変化の木と同じ見た目にする。 */
 export function BookMoveTree({
@@ -154,6 +156,8 @@ export function BookMoveTree({
     const placed = layout.byId.get(current) ?? layout.items[0];
     const candidates = new Set(nodes[current].children);
     const parent = layout.items.find(({ id }) => nodes[id].children.includes(current));
+    /** いまの手の並びの、いちばん上の行。 */
+    const firstSibling = layout.byId.get(parent ? nodes[parent.id].children[0] : current)?.row;
     /** いまの手の候補の、いちばん下の行。 */
     const lastRow = nodes[current].children.reduce(
         (last, id) => Math.max(last, layout.byId.get(id)?.row ?? 0),
@@ -210,7 +214,7 @@ export function BookMoveTree({
         const bottom = top + element.clientHeight / scale;
         const reached: Reach = {
             firstCol: Math.floor((left - PAD) / COL_WIDTH) - 1,
-            lastCol: Math.ceil((right - PAD) / COL_WIDTH) - 2,
+            lastCol: Math.ceil((right - boxLeft(0) - BOX_WIDTH) / COL_WIDTH) - 1,
             firstRow: Math.floor((top - PAD) / ROW_HEIGHT),
             lastRow: Math.ceil((bottom - HEADER_HEIGHT - PAD) / ROW_HEIGHT) - 1,
         };
@@ -248,7 +252,10 @@ export function BookMoveTree({
         y = Math.max(y, bottom - visible);
         y = Math.min(y, topOf(parent?.row ?? placed.row));
         y = Math.max(y, bottom - visible);
-        y = Math.max(0, Math.min(y, topOf(placed.row)));
+        // 低い枠でも、いまの手がどの手から分かれたのか分かるように、候補の 3 行を残して上を見せる。
+        const rows = Math.floor((visible - above) / ROW_HEIGHT);
+        const peeks = Math.min(placed.row - (firstSibling ?? placed.row), Math.max(0, rows - 3));
+        y = Math.max(0, Math.min(y, topOf(placed.row - peeks)));
         scrollTo(homeLeft * scale, y * scale, glides);
         setFloor(y + visible);
         // キーで選んでいるときは、フォーカスもいまの手へ移す。
@@ -448,7 +455,7 @@ export function BookMoveTree({
     });
 
     return (
-        <div className="relative h-full min-h-0 min-w-0 overflow-hidden border-y border-border md:rounded-md md:border-x">
+        <div className="relative h-full min-h-0 min-w-0 overflow-hidden">
             <section
                 ref={frame}
                 aria-label={labels.tree}
@@ -503,7 +510,7 @@ export function BookMoveTree({
                                         {col === placed.col + 1 && candidates.size > 0 && (
                                             <>
                                                 <span className={VALUE_COLUMN}>{labels.value}</span>
-                                                <span className={LOSS_COLUMN}>{labels.loss}</span>
+                                                <span className={AHEAD_COLUMN}>{labels.ahead}</span>
                                             </>
                                         )}
                                     </span>
@@ -632,7 +639,7 @@ interface TreeBoxProps {
 
 function TreeBox({
     node: { kind, onPath, fan },
-    box: { text, label, detail, mark, value, loss, tag, added, faded },
+    box: { text, label, detail, mark, value, ahead, best, tag, added },
     left,
     top,
     current,
@@ -678,14 +685,25 @@ function TreeBox({
                         ? "border-border bg-background"
                         : "border-border bg-wafuu-washi-warm",
                     onPath && "font-semibold",
-                    current && "border-wafuu-sumi bg-wafuu-kin",
-                    faded && !onPath && "text-wafuu-sumi-light",
+                    current && "border-wafuu-sumi bg-wafuu-kin/40",
                 )}
                 style={style}
             >
                 {mark && (
-                    <span aria-hidden="true" className={turnMarkClass(mark)}>
-                        {mark}
+                    <span
+                        aria-hidden="true"
+                        className={
+                            best
+                                ? cn(
+                                      "flex size-4 shrink-0 items-center justify-center rounded-full font-mono text-xs",
+                                      mark === "☗"
+                                          ? "bg-wafuu-shu text-wafuu-shu-fg"
+                                          : "bg-wafuu-ai text-wafuu-ai-fg",
+                                  )
+                                : turnMarkClass(mark)
+                        }
+                    >
+                        {best ? 1 : mark}
                     </span>
                 )}
                 <span className="min-w-0 flex-1 text-sm">
@@ -702,9 +720,9 @@ function TreeBox({
                         )}
                     </span>
                 )}
-                {loss !== undefined && (
-                    <span className={cn(LOSS_COLUMN, "font-mono")}>
-                        {loss === null ? "" : loss >= 1000 ? "999+" : loss}
+                {value !== undefined && (
+                    <span className={cn(AHEAD_COLUMN, "text-wafuu-sumi-light")}>
+                        {ahead && <FitText>{ahead}</FitText>}
                     </span>
                 )}
                 {added && (

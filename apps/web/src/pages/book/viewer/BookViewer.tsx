@@ -19,7 +19,6 @@ import { OpenNotices } from "../open/OpenNotices";
 import { bookName } from "../open/text";
 import { useShowsTree } from "../tree/TreeArea";
 import { useTreeView } from "../tree/useTreeView";
-import { ViewSwitch } from "../tree/ViewSwitch";
 import { covers, useBookLine } from "../useBookLine";
 import { useBookView } from "../useBookView";
 import {
@@ -27,7 +26,6 @@ import {
     backToKifu,
     backToOrigin,
     choose,
-    chooseInOrigin,
     flip,
     goTo,
     openLine,
@@ -37,6 +35,7 @@ import {
 } from "../view";
 import { AboutDialog } from "./AboutDialog";
 import { BoardColumn } from "./BoardColumn";
+import { BookTitle } from "./BookTitle";
 import {
     type BoardMarks,
     type BoardOverride,
@@ -45,7 +44,6 @@ import {
     useBookViewer,
     type BookViewer as Viewer,
 } from "./context";
-import { useBookEntries } from "./entries";
 import { FindSheet } from "./FindSheet";
 import { HelpDialog } from "./HelpDialog";
 import { PANEL_TITLE_HEIGHT } from "./Panel";
@@ -55,10 +53,8 @@ import { TitleRow } from "./TitleRow";
 import { useBookKeys } from "./useBookKeys";
 import { useBookLayout, useNoticeRoom } from "./useBookLayout";
 import { useCameFrom } from "./useCameFrom";
+import { useWaysBack } from "./useWaysBack";
 import { ViewerMenu } from "./ViewerMenu";
-
-/** 幅 1160px 未満の表題の行に出す入口の数。 */
-const SHORT_ENTRIES = 2;
 
 interface BookViewerProps {
     client: BookClient;
@@ -84,8 +80,8 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
     const viewer = useBookViewer();
     const { book, layout, view, actions } = viewer;
     const [dialog, setDialog] = useState<"about" | "help" | null>(null);
-    const entries = useBookEntries();
     const cameFrom = useCameFrom();
+    const ways = useWaysBack();
     const exporting = useBookExport(viewer);
     const analysis = useAnalysisSwitch(viewer, exporting.running);
     const tree = useTreeView(viewer.line[0].sfen);
@@ -99,11 +95,8 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
 
     const phone = layout.kind === "phone";
     const beside = layout.kind === "wide" || layout.kind === "middle";
-    const name = bookName(book);
-    const shownEntries = layout.kind === "wide" ? entries : entries.slice(0, SHORT_ENTRIES);
     const menu = (
         <ViewerMenu
-            entries={phone ? [] : entries.slice(shownEntries.length)}
             exporting={exporting}
             onAbout={() => setDialog("about")}
             onHelp={() => setDialog("help")}
@@ -116,6 +109,8 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
     const lowers = phone && (notice ? notice.notice.persistent : notStored);
     // 下端にボタンを持つ欄では、知らせで覆わない。スマホでは題の下に、ほかでは題の右の空きに出す。
     const onTop = !browsing && !lowers && (phone || view.panel !== "added");
+    // スマホで見ている間の、すぐ消える知らせは、次の手の行を隠さないように帯に重ねる。
+    const onBand = phone && browsing && notice !== null && !lowers;
     const notices = (
         <div
             className={cn(
@@ -123,7 +118,9 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                 phone
                     ? onTop
                         ? "absolute inset-x-2"
-                        : "fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))]"
+                        : onBand
+                          ? "fixed inset-x-1 top-0.5"
+                          : "fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))]"
                     : [
                           "absolute w-max min-w-80 max-w-96",
                           onTop ? "top-0.5 right-12" : "right-0 bottom-0",
@@ -149,22 +146,22 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                 items={[
                     { label: t("seo.siteName"), to: "/", hideOnMobile: true },
                     { label: t("bookPage.open.title"), to: "/book", hideOnMobile: true },
-                    // 幅が足りないと 3 段とも読めなくなる。名前はすぐ下の表題にもある。
                     ...(phone && cameFrom
                         ? [{ label: cameFrom.label, action: cameFrom, back: true }]
-                        : phone || layout.kind === "wide"
-                          ? [{ label: name }]
-                          : []),
+                        : []),
                 ]}
                 // ファイルの名前を、タブとブラウザの履歴に残さない。
                 documentTitle={t("bookPage.open.title")}
                 right={
                     phone ? (
-                        // 左の端の、メニューの入口の分は残す。
-                        <div className="flex max-w-[calc(100%-2.5rem)] shrink-0 items-center gap-1">
-                            <ReturnButtons />
-                            <ViewSwitch tree={tree} />
-                            <FindSheet entries={entries} />
+                        <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
+                            {/* 帰り道があるときは、表題の代わりに出す。 */}
+                            {!cameFrom && (
+                                <div className="flex min-w-0 flex-1">
+                                    {ways.length > 0 ? <ReturnButtons /> : <BookTitle />}
+                                </div>
+                            )}
+                            <FindSheet />
                             {menu}
                         </div>
                     ) : (
@@ -172,19 +169,18 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                     )
                 }
             />
-            {phone ? (
-                <h1 className="sr-only">{name}</h1>
-            ) : (
+            {phone && (cameFrom || ways.length > 0) && (
+                <h1 className="sr-only">{bookName(book)}</h1>
+            )}
+            {!phone && (
                 <div className="mx-auto" style={{ width: rem(layout.contentWidth) }}>
                     <TitleRow
-                        entries={shownEntries}
                         badge={
                             <ExportBadge
                                 exporting={exporting}
                                 onOpen={() => actions.setPanel("export")}
                             />
                         }
-                        views={<ViewSwitch tree={tree} />}
                         menu={menu}
                     />
                 </div>
@@ -193,12 +189,7 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                 className={cn("mx-auto flex", !beside && "flex-col items-center")}
                 style={{ width: rem(layout.contentWidth), gap: beside ? rem(BOOK_GAP) : 0 }}
             >
-                <BoardColumn
-                    analysis={analysis}
-                    marks={marks}
-                    override={override}
-                    preview={preview}
-                />
+                <BoardColumn marks={marks} override={override} preview={preview} />
                 {phone ? (
                     <PanelArea analysis={analysis} exporting={exporting} tree={tree} />
                 ) : (
@@ -277,7 +268,6 @@ export function BookViewer({
         previousLine: () => update(previousLine),
         backToKifu: () => update(backToKifu),
         backToOrigin: (ply) => update((now) => backToOrigin(now, ply)),
-        chooseInOrigin: (usi, at) => update((now) => chooseInOrigin(now, usi, at)),
         setPanel: (panel) => update((now) => setPanel(now, panel)),
         openImage(file) {
             setImage({ file, unread: true });

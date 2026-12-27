@@ -1,13 +1,10 @@
 import { t } from "@shogi/i18n";
 
 export const candidateLabels = () => ({
-    candidates: (n: number) => t("bookPage.moves.candidates", { n }),
-    within30: (n: number) => t("bookPage.moves.within30", { n }),
-    loss: t("bookPage.moves.loss"),
-    lossBy: (n: number) => t("bookPage.moves.lossBy", { n }),
+    rank: (n: number) => t("bookPage.line.rank", { n }),
     value: (value: string) => t("bookPage.moves.value", { value }),
-    ahead: t("bookPage.moves.ahead"),
     count: (n: number) => t("bookPage.moves.plies", { n }),
+    none: t("bookPage.moves.noAhead"),
     merge: (n: number) => t("bookPage.moves.merge", { n }),
     limit: t("bookPage.moves.limit"),
     repetition: t("bookPage.moves.repetition"),
@@ -18,14 +15,15 @@ export const candidateLabels = () => ({
 });
 
 export const lineLabels = () => ({
-    ply: (n: number) => t("bookPage.line.ply", { n }),
-    rank: (n: number) => t("bookPage.line.rank", { n }),
-    more: (n: number) => t("bookPage.line.moreCount", { n }),
-    added: t("bookPage.moves.added"),
-    unranked: t("bookPage.line.unranked"),
     move: (n: number, rank: number | null, move: string) =>
         rank === null
             ? t("bookPage.line.move", { n, move })
             : t("bookPage.line.rankedMove", { n, rank, move }),
+    value: (value: string) => t("bookPage.moves.value", { value }),
+    rank: (n: number) => t("bookPage.line.rank", { n }),
+    more: (n: number) => t("bookPage.line.moreCount", { n }),
     moreAt: (n: number, more: number) => t("bookPage.line.moreAt", { n, more }),
+    outside: t("bookPage.line.outside"),
+    added: t("bookPage.moves.added"),
+    noValue: t("bookPage.moves.noValue"),
 });

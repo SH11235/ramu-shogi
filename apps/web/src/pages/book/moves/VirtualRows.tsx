@@ -25,11 +25,8 @@ interface VirtualRowsProps {
     /** 上端に合わせる位置。`anchor` か位置が替わったときに合わせ直す。 */
     top: number;
     anchor: string;
-    /** 利用者が送っている間は、送り終えるまで合わせ直すのを待つ。1 手を超えて移ったときは待たない。 */
-    yields?: boolean;
-    /** 最後の行の手前でも上端に合わせられるように、下を空ける。 */
-    fills?: boolean;
-    snap?: boolean;
+    /** `anchor` が替わっても、ここが見えていれば送らない。押した行を、マウスの下から動かさないため。 */
+    keeps?: { top: number; height: number };
     /** 端まで送ったとき、外のページを送らない。 */
     contain: boolean;
     className?: string;
@@ -42,26 +39,12 @@ interface VirtualRowsProps {
 const OVERSCAN = 160;
 /** 描き直す間隔。1px ごとには描き直さない。 */
 const STEP = 40;
-/** 利用者が送り終えたとみなすまで。 */
-const USER_SCROLL_MS = 3000;
-/** 1 手送ったときに、合わせる位置が動く幅の上限。間に見出しの行が入っても収まる。 */
-const ONE_MOVE = 80;
 
 const floorToStep = (y: number) => Math.floor(y / STEP) * STEP;
 const stepOf = ({ scrollTop }: HTMLElement) => floorToStep(scrollTop / unitPx());
 
 export const rowsHeight = (rows: readonly VirtualRow[]) =>
     rows.reduce((sum, { height }) => sum + height, 0);
-
-/** 高さ `y` にかかる行の上端。行の途中から見せないために使う。 */
-export function rowTopAt(rows: readonly VirtualRow[], y: number): number {
-    let top = 0;
-    for (const { height } of rows) {
-        if (top + height > y) break;
-        top += height;
-    }
-    return top;
-}
 
 /**
  * 下端まで送ったときの、見える所の上端。端に合わせると上の行が途中から見えるなら、下を空けて
@@ -107,44 +90,37 @@ export function VirtualRows({
     height,
     top,
     anchor,
-    yields = false,
-    fills = false,
-    snap = false,
+    keeps,
     contain,
     className,
     onVisible,
     onKeyDown,
 }: VirtualRowsProps) {
     const scroller = useRef<HTMLDivElement>(null);
-    const userScrolledAt = useRef(0);
     const [from, setFrom] = useState(() => floorToStep(top));
 
-    const [aligned, setAligned] = useState({ key: "", top: 0 });
+    const [aligned, setAligned] = useState<{ anchor: string; key: string } | null>(null);
     // 行が足りずに合わせきれなかったときは、後から行が増えたところで合わせ直す。
     const end = lastTop(rows, height);
-    const reach = fills ? top : Math.min(top, end);
+    const reach = Math.min(top, end);
     const alignment = `${anchor} ${reach} ${height}`;
-    /** 合わせる。待つなら、残りの時間を返す。 */
-    const align = useEffectEvent((): number => {
+    const align = useEffectEvent(() => {
         const element = scroller.current;
-        const near = yields && Math.abs(reach - aligned.top) <= ONE_MOVE;
-        const rest = near ? userScrolledAt.current + USER_SCROLL_MS - Date.now() : 0;
-        if (!element || rest > 0) return rest;
-        element.scrollTop = reach * unitPx();
+        if (!element) return;
+        const seenFrom = element.scrollTop / unitPx();
+        const stays =
+            keeps &&
+            aligned &&
+            aligned.anchor !== anchor &&
+            keeps.top >= seenFrom &&
+            keeps.top + keeps.height <= seenFrom + height;
+        if (!stays) element.scrollTop = reach * unitPx();
         setFrom(stepOf(element));
-        setAligned({ key: alignment, top: reach });
-        return 0;
+        setAligned({ anchor, key: alignment });
     });
     useLayoutEffect(() => {
-        if (aligned.key === alignment) return;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const attempt = () => {
-            const rest = align();
-            if (rest > 0) timer = setTimeout(attempt, rest);
-        };
-        attempt();
-        return () => clearTimeout(timer);
-    }, [aligned.key, alignment]);
+        if (aligned?.key !== alignment) align();
+    }, [aligned, alignment]);
 
     const { first, last, offset, total } = rowsBetween(
         rows,
@@ -170,10 +146,6 @@ export function VirtualRows({
         focused.current = null;
     });
 
-    const markUserScroll = () => {
-        userScrolledAt.current = Date.now();
-    };
-
     return (
         <div
             ref={scroller}
@@ -182,22 +154,14 @@ export function VirtualRows({
             className={cn(
                 "overflow-y-auto overflow-x-hidden [overflow-anchor:none]",
                 contain && "overscroll-y-contain",
-                snap && "snap-y snap-proximity",
                 className,
             )}
             style={{ height: rem(height) }}
             onScroll={(event) => setFrom(stepOf(event.currentTarget))}
-            onWheel={markUserScroll}
-            onTouchMove={markUserScroll}
-            onTouchEnd={markUserScroll}
-            onPointerDown={(event) => {
-                // スクロールバーをつかんだとき。
-                if (event.target === event.currentTarget) markUserScroll();
-            }}
         >
             <ul
                 style={{
-                    height: rem(Math.max(total, fills ? top + height : end > 0 ? end + height : 0)),
+                    height: rem(Math.max(total, end > 0 ? end + height : 0)),
                     paddingTop: rem(offset),
                 }}
                 onKeyDown={onKeyDown}
@@ -208,10 +172,7 @@ export function VirtualRows({
                 {rows.slice(first, last + 1).map((row) => (
                     <li
                         key={row.key}
-                        className={cn(
-                            snap && "snap-start",
-                            row.stays && "sticky top-0 bottom-0 z-1",
-                        )}
+                        className={row.stays ? "sticky top-0 bottom-0 z-1" : undefined}
                         style={{ height: rem(row.height) }}
                         onFocus={() => {
                             focused.current = row.key;

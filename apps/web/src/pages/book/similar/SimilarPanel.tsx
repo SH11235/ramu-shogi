@@ -6,7 +6,7 @@ import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/u
 import { type MoveDisplayNotation, withTurnMark } from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
 import { useState } from "react";
-import { type ShownPosition, useLineless } from "../moves/useShownPosition";
+import type { ShownPosition } from "../moves/useShownPosition";
 import { sfenAfter } from "../positions";
 import { onKifu } from "../view";
 import { useBookViewer, type ViewerPosition } from "../viewer/context";
@@ -21,9 +21,6 @@ import { useSimilar } from "./useSimilar";
 const AUTO_DISTANCE = 10;
 /** これより狭い欄では、外れ方を見出しの下の行に分ける。 */
 const INLINE_REASON_WIDTH = 360;
-
-/** 手順の欄の幅まで使うときの、小盤の 1 マス。見出しと言葉が送らずに入る大きさで、20 まで。 */
-const largeCell = (height: number) => Math.min(20, Math.max(13, Math.floor((height - 121) / 9)));
 
 /** 候補手の欄を、似た局面に替えるか。`at` は、欄に出している局面。 */
 export function useShowsSimilar(at: ViewerPosition): boolean {
@@ -84,8 +81,7 @@ export function SimilarPanel({ at }: Pick<ShownPosition, "at">) {
         ready ? reachable() : undefined,
     );
 
-    const spread = useLineless(at) && layout.kind !== "middle";
-    const inline = spread || layout.movesWidth >= INLINE_REASON_WIDTH;
+    const inline = layout.movesWidth >= INLINE_REASON_WIDTH;
     const below = isOutside && !inline;
     const lastPly = outside?.lastPly ?? null;
     return (
@@ -120,7 +116,7 @@ export function SimilarPanel({ at }: Pick<ShownPosition, "at">) {
                 {!isOutside && <CloseIconButton className="size-10" onClick={close} />}
             </div>
             {below && (
-                <p className="h-7 shrink-0 truncate border-b border-border text-xs leading-6 text-wafuu-sumi">
+                <p className="h-7 shrink-0 truncate border-b border-border px-2 text-xs leading-6 text-wafuu-sumi md:px-0">
                     {found?.text}
                 </p>
             )}
@@ -136,7 +132,6 @@ export function SimilarPanel({ at }: Pick<ShownPosition, "at">) {
                         search={search}
                         indexing={state.indexing}
                         kind={layout.kind}
-                        largeCell={spread ? largeCell(layout.panelHeight) : undefined}
                         flipped={view.flipped}
                         onSelect={(index) => actions.openSimilar(search.found, index)}
                     />

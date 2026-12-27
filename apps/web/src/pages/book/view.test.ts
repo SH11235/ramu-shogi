@@ -6,7 +6,6 @@ import {
     backToOrigin,
     canReturnToKifu,
     choose,
-    chooseInOrigin,
     flip,
     goTo,
     isAtSimilar,
@@ -18,7 +17,6 @@ import {
     panelAfterReload,
     plyForTurn,
     previousLine,
-    previousMoveAt,
     restoreView,
     searchOf,
     setPanel,
@@ -93,8 +91,6 @@ describe("choose", () => {
             ply: 2,
             similar: null,
         });
-        expect(previousMoveAt(view, 2)).toBe("b");
-        expect(previousMoveAt(view, 1)).toBeNull();
     });
 
     it("延ばした先の途中で分岐すると、そこまでの手が入る", () => {
@@ -196,22 +192,16 @@ describe("似た局面", () => {
         expect(again.similar?.found).toHaveLength(1);
     });
 
-    it("元の手順で同じ手を選ぶとその先へ、違う手を選ぶと元の手順から分岐する", () => {
+    it("元の手順の途中へ戻れて、前の手順は似た局面になる", () => {
         const names: [string, string] = ["甲", "乙"];
         const kifu = openLine(reading(), line("x", "y", "z"), "kifu", { ply: 2, names }).view;
         const similar = openSimilar(kifu, [found("sente")], 0).view;
 
-        const same = chooseInOrigin(similar, "y", 1);
-        expect(same.view).toMatchObject({ line: line("x", "y", "z"), from: "kifu", ply: 2 });
-        expect(same.view).toMatchObject({ similar: null, kifu: { ply: 2, names } });
-        expect(same.history).toBe("push");
-        expect(same.view.before?.line.start).toBe("found-sente");
-
-        const other = chooseInOrigin(similar, "w", 1);
-        expect(other.view).toMatchObject({ line: line("x", "w"), from: "book", ply: 2 });
-        expect(other.view).toMatchObject({ similar: null, kifu: { names } });
-        expect(other.history).toBe("push");
-        expect(backToOrigin(similar, 1).view).toMatchObject({ ply: 1, kifu: { names } });
+        const { view, history } = backToOrigin(similar, 1);
+        expect(view).toMatchObject({ line: line("x", "y", "z"), from: "kifu", ply: 1 });
+        expect(view).toMatchObject({ similar: null, kifu: { names } });
+        expect(history).toBe("push");
+        expect(view.before?.line.start).toBe("found-sente");
     });
 
     it("札を開いた所から手を進めると、探した局面との違いを出さない", () => {

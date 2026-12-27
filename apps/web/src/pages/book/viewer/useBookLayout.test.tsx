@@ -22,10 +22,10 @@ it.each([
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1280);
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(800);
     render(<Layout />);
-    const { kind, cell, columns } = bookLayout(w, h);
+    const { kind, cell, moveRow } = bookLayout(w, h);
     expect(JSON.parse(screen.getByRole("status").textContent ?? "")).toMatchObject({
         kind,
         cell,
-        columns,
+        moveRow,
     });
 });

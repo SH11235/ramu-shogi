@@ -35,7 +35,7 @@ function show(props: Partial<BookMoveTreeProps> = {}) {
             text: NAMES[id],
             label: NAMES[id],
             ...(id > 0 && id < 5 && { mark: "☗", value: id * 10 }),
-            ...((id === 3 || id === 4) && { loss: id }),
+            ...((id === 3 || id === 4) && { ahead: `${id}手` }),
         }),
         current: 1,
         startPly: 0,
@@ -50,7 +50,7 @@ function show(props: Partial<BookMoveTreeProps> = {}) {
             start: "開始",
             ply: (n) => `${n}手目`,
             value: "評価値",
-            loss: "差",
+            ahead: "続き",
             noValue: "値なし",
             open: (move) => `${move} の先を開く`,
             close: (move) => `${move} の先をたたむ`,
@@ -98,13 +98,13 @@ describe("BookMoveTree", () => {
         expect(onSelect).toHaveBeenLastCalledWith(4);
     });
 
-    it("評価値と差の見出しは、いまの局面の候補の列にだけ出す", () => {
+    it("評価値と続きの見出しは、いまの局面の候補の列にだけ出す", () => {
         const { container } = show();
         const header = container.querySelector("[aria-hidden=true].sticky");
         expect([...(header?.children ?? [])].map((at) => at.textContent)).toEqual([
             "開始",
             "1手目",
-            "2手目評価値差",
+            "2手目評価値続き",
             "3手目",
         ]);
     });

@@ -5,27 +5,19 @@ import { Spinner } from "@shogi/ui/primitives/spinner";
 import type { BookExport } from "../export/useBookExport";
 import { BAND_BUTTON_CLASS } from "./band";
 import { useBookViewer } from "./context";
-import type { BookEntry } from "./entries";
+import { type MenuItem, MenuList } from "./MenuList";
 import { MoreIcon } from "./MoreIcon";
 import { useMenu } from "./useMenu";
 import { useWaysBack } from "./useWaysBack";
 
-interface MenuItem {
-    label: string;
-    usageAction?: string;
-    onSelect: () => void;
-}
-
 interface ViewerMenuProps {
-    /** 表題の行に出ていない入口。 */
-    entries: readonly BookEntry[];
     exporting: Pick<BookExport, "unsaved" | "percent">;
     onAbout: () => void;
     onHelp: () => void;
 }
 
 /** ⋯ のメニュー。 */
-export function ViewerMenu({ entries, exporting, onAbout, onHelp }: ViewerMenuProps) {
+export function ViewerMenu({ exporting, onAbout, onHelp }: ViewerMenuProps) {
     const { actions, layout } = useBookViewer();
     const { open, setOpen, trigger, pick, onCloseAutoFocus } = useMenu();
     const ways = useWaysBack();
@@ -40,7 +32,6 @@ export function ViewerMenu({ entries, exporting, onAbout, onHelp }: ViewerMenuPr
         [
             // 幅が足りないと、帰り道は 1 つしか表に出ない。
             ...(layout.kind === "wide" ? [] : ways.slice(1)),
-            ...entries,
             { label: t("bookPage.viewer.flip"), onSelect: actions.flip },
         ],
         [
@@ -51,7 +42,8 @@ export function ViewerMenu({ entries, exporting, onAbout, onHelp }: ViewerMenuPr
         [
             { label: t("bookPage.viewer.openOther"), onSelect: actions.closeBook },
             { label: t("bookPage.viewer.about"), onSelect: onAbout },
-            { label: t("bookPage.viewer.help"), onSelect: onHelp },
+            // キーの無い端末には、書くことが無い。
+            ...(phone ? [] : [{ label: t("bookPage.viewer.help"), onSelect: onHelp }]),
         ],
     ];
 
@@ -81,24 +73,7 @@ export function ViewerMenu({ entries, exporting, onAbout, onHelp }: ViewerMenuPr
                 )}
             </PopoverTrigger>
             <PopoverContent align="end" className="w-56 p-1" onCloseAutoFocus={onCloseAutoFocus}>
-                {groups.map((items, i) => (
-                    <div
-                        key={items[0].label}
-                        className={cn(i > 0 && "mt-1 border-t border-border pt-1")}
-                    >
-                        {items.map(({ label, usageAction, onSelect }) => (
-                            <button
-                                type="button"
-                                key={label}
-                                data-usage-action={usageAction}
-                                className="flex min-h-10 w-full cursor-pointer items-center rounded-md px-3 text-left text-sm text-wafuu-sumi hover:bg-muted/50 focus-visible:focus-ring-inset"
-                                onClick={() => pick(onSelect)}
-                            >
-                                {label}
-                            </button>
-                        ))}
-                    </div>
-                ))}
+                <MenuList groups={groups} pick={pick} />
             </PopoverContent>
         </Popover>
     );

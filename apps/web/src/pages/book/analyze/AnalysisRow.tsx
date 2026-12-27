@@ -2,6 +2,7 @@ import type { PositionState, StudyScore } from "@shogi/app-core";
 import type { AheadMove, BookMove } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
+import { aheadText } from "@shogi/ui/components/book/BookCandidate";
 import { BookNoValue, BookScore, FitText } from "@shogi/ui/components/book/BookText";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { convertPvToDisplay, formatBookMove, pvMoveText } from "@shogi/ui/notation/moveDisplay";
@@ -46,14 +47,6 @@ function BookValue({ book }: { book: BookMove | null }) {
     }
     if (book.value === null) return <BookNoValue label={t("bookPage.moves.noValue")} />;
     return <BookScore value={book.value} />;
-}
-
-function aheadText({ count, end, mergePly }: AheadMove): string {
-    const labels = candidateLabels();
-    if (end === "merge" && mergePly !== undefined) return labels.merge(mergePly);
-    if (end === "limit") return labels.limit;
-    if (end === "repetition") return labels.repetition;
-    return labels.count(count);
 }
 
 interface AnalysisRowProps {
@@ -131,7 +124,9 @@ export function AnalysisRow({
                 <span className="flex h-4 flex-wrap items-center justify-end gap-x-1 overflow-hidden text-xs leading-4 before:-me-1 before:h-4 before:w-0">
                     {book && ahead && (
                         <span>
-                            <Named name={t("bookPage.moves.ahead")}>{aheadText(ahead)}</Named>
+                            <Named name={t("bookPage.moves.ahead")}>
+                                {aheadText(ahead, candidateLabels())}
+                            </Named>
                         </span>
                     )}
                     {changed && (

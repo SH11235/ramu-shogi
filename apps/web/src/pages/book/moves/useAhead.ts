@@ -8,45 +8,71 @@ interface Result {
     additions: AdditionsState;
 }
 
-const NONE: ReadonlyMap<string, Result> = new Map();
+/** 手順の上の局面と、その先を調べる手。 */
+interface Wanted extends Pick<ViewerPosition, "ply" | "sfen"> {
+    moves: readonly string[];
+}
 
-/**
- * 候補手の「この先」。見えている手のうちまだ調べていないものだけを頼み、局面が替わったら止める。
- */
-export function useAhead(
-    { ply, sfen }: ViewerPosition,
-    visible: readonly string[],
-): (usi: string) => AheadMove | undefined {
+const NONE: ReadonlyMap<string, Result> = new Map();
+const keyOf = (ply: number, usi: string) => `${ply} ${usi}`;
+
+/** 手順の上の局面の、候補手の先。頼まれた順に調べ、頼むものが替わったら止める。 */
+export function useAheads(
+    wanted: readonly Wanted[],
+): (ply: number, usi: string) => AheadMove | undefined {
     const { book, state, view, line, settled } = useBookViewer();
     const { additions } = state;
     const shown: BookLine = { ...view.line, moves: line.flatMap(({ move }) => move ?? []) };
     // 合流するかは手順によって変わるので、同じ局面でも手順が替わったら調べ直す。
-    const at = `${ply} ${sfen} ${shown.moves.join(" ")}`;
-    const [found, setFound] = useState({ at: "", results: NONE });
-    const results = found.at === at ? found.results : NONE;
-    const wanted = settled ? visible.join(" ") : "";
+    const on = `${shown.start} ${shown.moves.join(" ")}`;
+    const [found, setFound] = useState({ on: "", results: NONE });
+    const results = found.on === on ? found.results : NONE;
+    const asked = settled
+        ? JSON.stringify(wanted.map(({ ply, sfen, moves }) => ({ ply, sfen, moves })))
+        : "";
 
     const request = useEffectEvent(
-        (key: string, now: AdditionsState, usis: string[], signal: AbortSignal) => {
-            const moves = usis.filter((usi) => results.get(usi)?.additions !== now);
-            if (moves.length === 0) return;
-            const onMove = (move: AheadMove) => {
+        async (now: AdditionsState, all: Wanted[], signal: AbortSignal) => {
+            for (const { ply, sfen, moves } of all) {
+                const missing = moves.filter(
+                    (usi) => results.get(keyOf(ply, usi))?.additions !== now,
+                );
+                if (missing.length === 0) continue;
+                const onMove = (move: AheadMove) => {
+                    if (signal.aborted) return;
+                    setFound((old) => {
+                        const next = new Map(old.on === on ? old.results : NONE);
+                        return {
+                            on,
+                            results: next.set(keyOf(ply, move.usi), { move, additions: now }),
+                        };
+                    });
+                };
+                try {
+                    await book.ahead({ sfen, moves: missing, line: shown, ply }, onMove, signal);
+                } catch {
+                    // 先が出なくても候補手は使える。読めなくなったことは手順の側が知らせる。
+                    return;
+                }
                 if (signal.aborted) return;
-                setFound((old) => {
-                    const next = new Map(old.at === key ? old.results : NONE);
-                    return { at: key, results: next.set(move.usi, { move, additions: now }) };
-                });
-            };
-            // 「この先」が出なくても候補手は使える。読めなくなったことは手順の側が知らせる。
-            book.ahead({ sfen, moves, line: shown, ply }, onMove, signal).catch(() => undefined);
+            }
         },
     );
     useEffect(() => {
-        if (!wanted) return;
+        if (!asked) return;
         const controller = new AbortController();
-        request(at, additions, wanted.split(" "), controller.signal);
+        void request(additions, JSON.parse(asked), controller.signal);
         return () => controller.abort();
-    }, [at, wanted, additions]);
+    }, [on, asked, additions]);
 
-    return (usi) => results.get(usi)?.move;
+    return (ply, usi) => results.get(keyOf(ply, usi))?.move;
+}
+
+/** 1 つの局面の、見えている候補手の先。 */
+export function useAhead(
+    { ply, sfen }: ViewerPosition,
+    visible: readonly string[],
+): (usi: string) => AheadMove | undefined {
+    const ahead = useAheads([{ ply, sfen, moves: visible }]);
+    return (usi) => ahead(ply, usi);
 }

@@ -33,14 +33,20 @@ export const SAMPLE_OPENINGS = Object.keys(MOVES) as SampleOpening[];
 export const isSampleOpening = (value: unknown): value is SampleOpening =>
     SAMPLE_OPENINGS.some((opening) => opening === value);
 
-export const sampleLine = (opening: SampleOpening): BookLine => ({
+/** 平手の開始局面。まだ 1 手も指していない。 */
+export const hirateLine = (): BookLine => ({
     start: positionToBookKey(createInitialPositionState()),
     startPly: 0,
+    moves: [],
+});
+
+export const sampleLine = (opening: SampleOpening): BookLine => ({
+    ...hirateLine(),
     moves: MOVES[opening].split(" "),
 });
 
 /** 手順が戦型の手順の続きなら、その戦型。 */
-const openingOf = ({ start, moves }: BookLine) =>
+export const openingOf = ({ start, moves }: BookLine) =>
     SAMPLE_OPENINGS.find((opening) => {
         const line = sampleLine(opening);
         return line.start === start && line.moves.every((move, i) => move === moves[i]);

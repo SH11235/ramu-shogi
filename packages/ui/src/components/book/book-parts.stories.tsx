@@ -5,10 +5,8 @@ import type { AheadMove, SimilarPosition } from "../../../../book-client/src/typ
 import { ShogiBoard } from "../shogi-board";
 import { boardToGrid } from "../shogi-match/utils/positionUtils";
 import { BookHand, BookMiniBoard } from "./BookBoards";
-import { BookCandidateHeader, BookCandidateRow } from "./BookCandidate";
-import { BookEvalGraph } from "./BookEvalGraph";
+import { BookCandidateRow, BookMoreRow } from "./BookCandidate";
 import { BookLineRow } from "./BookLineRow";
-import { BookNavigation } from "./BookNavigation";
 import { BookNotice } from "./BookNotice";
 import { BookSimilarCard } from "./BookSimilarCard";
 
@@ -16,28 +14,15 @@ const meta = { title: "Book/Parts", parameters: { layout: "fullscreen" } } satis
 export default meta;
 const fullHand = { R: 1, B: 1, G: 2, S: 2, N: 2, L: 2, P: 12 };
 const labels = {
-    first: "最初へ",
-    prev: "前の手",
-    next: "次の手",
-    last: "最後へ",
-    ply: (n: number) => `${n}手目`,
-    outside: "定跡に無い",
-    analyze: "検討する",
-    analyzeShort: "検討",
-    stop: "止める",
-    candidates: (n: number) => `候補 ${n}`,
-    within30: (n: number) => `差30以内 ${n}`,
-    loss: "差",
-    lossBy: (n: number) => `1位との差 ${n}`,
     value: (value: string) => `評価値 ${value}`,
-    ahead: "この先",
-    count: (n: number) => `${n}手`,
-    merge: (n: number) => `↳ ${n}手目`,
-    limit: "60手+",
+    count: (n: number) => `${n}手続く`,
+    none: "ここまで",
+    merge: (n: number) => `${n}手目に合流`,
+    limit: "60手以上続く",
     repetition: "千日手",
     record: "棋譜",
+    outside: "定跡にない",
     added: "足した手",
-    unranked: "定跡外",
     revised: "値を更新",
     noValue: "値なし",
     rank: (n: number) => `${n}位`,
@@ -56,12 +41,6 @@ const labels = {
 };
 const similarLabels = { ...labels, first: "最善" };
 const start = createInitialPositionState();
-const moves = ["7六歩", "2六歩", "7八金", "5五角打", "2三銀右不成", "3三桂不成"].map((name, i) => ({
-    name,
-    usi: ["7g7f", "2g2f", "6i7h", "B*5e", "1d2c", "4e3c"][i],
-    loss: [0, 5, 30, 31, 100, 200][i],
-    added: i === 1,
-}));
 const differences: SimilarPosition["differences"] = [
     { kind: "moved", piece: "K", foundPiece: "K", from: "6h", to: "5i" },
     { kind: "hand", side: "sente", piece: "P", count: 1, foundCount: 2 },
@@ -93,7 +72,6 @@ function Candidates() {
     ];
     return (
         <>
-            <BookCandidateHeader title="☗25手目" count={7} within30={3} labels={labels} />
             {ahead.map((a, i) => (
                 <BookCandidateRow
                     key={a.usi}
@@ -102,9 +80,10 @@ function Candidates() {
                     move={{
                         usi: a.usi,
                         value: [38, 33, 8, 0, -62, -32000][i],
-                        loss: [0, 5, 30, 38, 100, 32038][i],
                         origin: i === 5 ? "revised" : i === 3 ? "added" : "book",
                     }}
+                    rank={i + 1}
+                    best={i === 0}
                     next={selected === a.usi}
                     played={i === 1 || i === 5}
                     ahead={a}
@@ -114,10 +93,12 @@ function Candidates() {
             <BookCandidateRow
                 position={parseStudySfen("4k4/9/9/6S1S/9/9/9/9/4K4 b -")}
                 labels={labels}
-                move={{ usi: "1d2c", value: null, loss: null, origin: "added" }}
+                move={{ usi: "1d2c", value: null, origin: "added" }}
+                rank={7}
                 next={selected === "1d2c"}
                 onSelect={select}
             />
+            <BookMoreRow label="ほか 16" name="25手目 ほか16" onOpen={() => select("7g7f")} />
         </>
     );
 }
@@ -149,63 +130,41 @@ function Notices() {
     );
 }
 
+function LineRows() {
+    const [ply, select] = useState(3);
+    const rows = [
+        { name: "開始局面" },
+        { name: "☗7六歩", value: 38, more: 24 },
+        { name: "☖3四歩", value: 35, rank: 2, more: 8 },
+        { name: "☗2三銀右不成", value: -32000, rank: 24, more: 106 },
+        { name: "☖8四歩", value: null },
+        { name: "☗2六歩", value: 12, added: true, more: 1 },
+        { name: "☖7四歩", outside: true, more: 12 },
+        { name: "☗2四歩" },
+        { name: "☖同歩", value: 44, extended: true, more: 3 },
+    ];
+    return rows.map((row, i) => (
+        <div key={row.name} className="h-8">
+            <BookLineRow
+                {...row}
+                labels={labels}
+                ply={i}
+                current={i === ply}
+                onSelect={() => select(i)}
+                onMore={() => select(i - 1)}
+            />
+        </div>
+    ));
+}
+
 function Parts() {
     const [flip, toggle] = useState(false);
-    const [analyzing, setAnalyzing] = useState(false);
-    const [ply, select] = useState(4);
-    const [passed, setPassed] = useState("4e3c");
     const grid = boardToGrid(start.board);
-    const values = [
-        0,
-        35,
-        42,
-        39,
-        38,
-        10,
-        null,
-        -50,
-        51,
-        18,
-        20,
-        30,
-        -15,
-        -22,
-        -10,
-        30,
-        11,
-        -6,
-        -4,
-        -46,
-        -150,
-    ];
-    const nav = {
-        labels,
-        ply,
-        total: values.length - 1,
-        known: true,
-        analyzing,
-        onFlip: () => toggle(!flip),
-        onAnalysis: () => setAnalyzing(!analyzing),
-        onPlySelect: select,
-        move: "☖4二玉",
-        value: values[ply],
+    const cards = {
+        labels: similarLabels,
+        flipBoard: flip,
+        onSelect: () => toggle(!flip),
     };
-    const graph = {
-        values,
-        currentPly: ply,
-        currentText: `${ply}手目`,
-        onPlySelect: select,
-        emptyLabel: "評価値が無い",
-        width: 340,
-    };
-    const line = {
-        labels,
-        moves,
-        current: false,
-        onSelect: setPassed,
-        onMore: () => setPassed(moves[5].usi),
-    };
-    const cards = { labels: similarLabels, flipBoard: flip, onSelect: nav.onFlip };
     return (
         <div className="flex flex-wrap items-start gap-4 text-wafuu-sumi">
             <div className="flex w-full max-w-[564px] flex-col gap-2">
@@ -236,62 +195,6 @@ function Parts() {
                         hand={flip ? fullHand : {}}
                     />
                 </div>
-                <BookNavigation {...nav} />
-                <BookEvalGraph
-                    {...graph}
-                    width={564}
-                    height={80}
-                    bookPlies={new Set([1, 2, 3, 4, 5, 8, 9, 10])}
-                />
-                <div className="w-full max-w-[500px]">
-                    <BookNavigation
-                        {...nav}
-                        ply={124}
-                        total={200}
-                        move="☖3三銀左上不成"
-                        value={-32000}
-                    />
-                </div>
-                <div className="w-full max-w-[340px]">
-                    <BookNavigation
-                        {...nav}
-                        compact
-                        ply={124}
-                        total={124}
-                        move="☖2三銀右不成"
-                        value={-32000}
-                        analyzing
-                    />
-                    <BookNavigation
-                        {...nav}
-                        compact
-                        ply={0}
-                        move=""
-                        value={null}
-                        known={false}
-                        analysisFirst
-                    />
-                    <BookNavigation
-                        {...nav}
-                        compact
-                        ply={24}
-                        startPly={24}
-                        total={47}
-                        move="☖4二玉"
-                        value={null}
-                    />
-                    <BookEvalGraph {...graph} compact height={40} currentPly={20} />
-                    <BookEvalGraph
-                        {...graph}
-                        compact
-                        height={40}
-                        values={Array.from({ length: 201 }, (_, i) =>
-                            Math.round(38 * Math.sin(i / 8)),
-                        )}
-                        currentPly={124}
-                    />
-                    <BookEvalGraph {...graph} compact height={40} values={[null]} currentPly={0} />
-                </div>
             </div>
             <div className="flex w-full max-w-[390px] flex-col gap-3">
                 <div className="w-full max-w-[330px]">
@@ -305,36 +208,10 @@ function Parts() {
                 </div>
             </div>
             <div className="flex w-full max-w-[312px] flex-col">
-                <BookLineRow {...line} columns={5} ply={23} passed={moves[0].usi} />
-                <div className="w-full max-w-[262px]">
-                    <BookLineRow
-                        {...line}
-                        columns={4}
-                        ply={24}
-                        passed={passed}
-                        current
-                        previous={moves[1].usi}
-                    />
-                </div>
+                <LineRows />
                 <div className="w-full max-w-[212px]">
-                    <BookLineRow
-                        {...line}
-                        columns={3}
-                        ply={25}
-                        moves={Array.from({ length: 106 }, (_, i) => ({
-                            ...moves[i % 6],
-                            name: i === 2 ? "3三銀左上不成" : moves[i % 6].name,
-                            usi: String(i),
-                        }))}
-                    />
+                    <LineRows />
                 </div>
-                <BookLineRow
-                    {...line}
-                    columns={4}
-                    ply={26}
-                    moves={moves.slice(0, 1)}
-                    passed={moves[0].usi}
-                />
                 {[1, 5, 6].map((n) => (
                     <BookSimilarCard key={n} {...cards} layout="landscape" position={example(n)} />
                 ))}

@@ -1,9 +1,11 @@
 import { t } from "@shogi/i18n";
+import { aheadText } from "@shogi/ui/components/book/BookCandidate";
 import { BookMoveTree, type BookTreeBox } from "@shogi/ui/components/book/BookMoveTree";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { formatBookMove } from "@shogi/ui/notation/moveDisplay";
 import { useEffect, useEffectEvent, useState } from "react";
-import { BOOK_ROW_HEIGHT } from "../layout";
+import { SHOWN_MOVES } from "../layout";
+import { useAheads } from "../moves/useAhead";
 import { kifuMoveAt } from "../view";
 import { useBookViewer } from "../viewer/context";
 import { signed } from "../viewer/values";
@@ -11,27 +13,34 @@ import { buildTree, createFollow, routeTo, showAll, type TreeNode, toggleFold } 
 import { useTreeReads } from "./reader";
 import type { TreeView } from "./useTreeView";
 
-/** 1 位との差がこれを超える手は、薄い字にする。表と同じ。 */
-const FAR = 30;
-/** 開いた所に、まず出す手の数の範囲。 */
-const MIN_SHOWN = 4;
-const MAX_SHOWN = 8;
-/** 手数の行と、上下の余白。 */
+/** 木の 1 行の高さと、手数の行と上下の余白。 */
+const ROW = 40;
 const AROUND_ROWS = 44;
+const MIN_SHOWN = 4;
+/** いまの局面の前に、並びのほかの手が占める行の数。 */
+const ROWS_BEFORE = 4;
 
-/** 前の手とその候補手が、縦に送らずに入る数。 */
+/** いまの手の並びと、その候補手が、縦に送らずに入る数。 */
 const shownIn = (height: number) =>
     Math.max(
         MIN_SHOWN,
-        Math.min(Math.floor(((height - AROUND_ROWS) / BOOK_ROW_HEIGHT - 1) / 2), MAX_SHOWN),
+        Math.min(Math.floor((height - AROUND_ROWS) / ROW) - ROWS_BEFORE, SHOWN_MOVES),
     );
+
+const aheadLabels = () => ({
+    count: (n: number) => t("bookPage.tree.plies", { n }),
+    none: t("bookPage.moves.noAhead"),
+    merge: () => t("bookPage.tree.merge"),
+    limit: t("bookPage.tree.limit"),
+    repetition: t("bookPage.moves.repetition"),
+});
 
 const treeLabels = () => ({
     tree: t("book.graph.graphLabel"),
     start: t("book.graph.startMarkerLabel"),
     ply: (n: number) => t("bookPage.viewer.ply", { n }),
     value: t("bookPage.similar.score"),
-    loss: t("bookPage.moves.loss"),
+    ahead: t("bookPage.tree.ahead"),
     noValue: t("bookPage.moves.noValue"),
     open: (move: string) => t("bookPage.tree.open", { move }),
     close: (move: string) => t("book.graph.collapseBranchButton", { move }),
@@ -79,6 +88,21 @@ export function TreePanel({ tree, height }: TreePanelProps) {
     );
     useEffect(() => read(wanted), [wanted, settled]);
 
+    /** 手順の上の局面から分かれる手の、先の長さ。いまの局面に近い所から調べる。 */
+    const ahead = useAheads(
+        nodes
+            .filter(
+                // 前の手が左に隠れる狭い枠でも、いまの手の先は書く。
+                ({ key, onPath }, id) => onPath && (reached.has(key) || id === nodes[now].parent),
+            )
+            .map(({ ply, children }) => ({
+                ply,
+                sfen: line[ply - line[0].ply].sfen,
+                moves: children.flatMap((id) => (nodes[id].move ? (nodes[id].usi ?? []) : [])),
+            }))
+            .sort((a, b) => Math.abs(a.ply - current.ply) - Math.abs(b.ply - current.ply)),
+    );
+
     function describe(id: number): BookTreeBox {
         const node: TreeNode = nodes[id];
         const { kind, ply, before, usi, move, hidden, same, onPath, parent } = node;
@@ -99,8 +123,7 @@ export function TreePanel({ tree, height }: TreePanelProps) {
             return { text: t("book.graph.startMarkerLabel"), label: t("bookPage.viewer.start") };
         }
         const name = formatBookMove(before, usi, notation);
-        const loss = move?.loss ?? null;
-        const candidate = parent === now && move !== null;
+        const found = nodes[parent].onPath ? ahead(ply - 1, usi) : undefined;
         const played = !onPath && kifuMoveAt(view, ply - 1) === usi;
         return {
             text: name,
@@ -113,15 +136,15 @@ export function TreePanel({ tree, height }: TreePanelProps) {
                 .join(" "),
             mark: before.turn === "sente" ? "☗" : "☖",
             value: move ? move.value : undefined,
-            loss: candidate && !played ? loss : undefined,
+            ahead: found && aheadText(found, aheadLabels()),
+            best: parent === now && move !== null && move === current.moves[0],
             tag:
                 move === null
-                    ? t("bookPage.line.unranked")
+                    ? t("bookPage.line.outside")
                     : played
                       ? t("bookPage.moves.played")
                       : undefined,
             added: move !== null && move.origin !== "book",
-            faded: loss !== null && loss > FAR,
         };
     }
 

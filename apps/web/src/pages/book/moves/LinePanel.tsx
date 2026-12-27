@@ -1,68 +1,60 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import { bookLineColumns } from "@shogi/ui/components/book/BookLineRow";
-import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
-import { BOOK_HEADER_HEIGHT, BOOK_ROW_HEIGHT, BOOK_STACK_GAP } from "../layout";
+import { cardVariants } from "@shogi/ui/components/card";
+import { SECTION_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
+import { CARD_BORDER, rem } from "../layout";
 import { useBookViewer } from "../viewer/context";
-import { lineLabels } from "./labels";
-import { brokenRow, lineRows, originRows, topOfPly } from "./lineRows";
-import { rowsHeight, rowTopAt, VirtualRows } from "./VirtualRows";
-
-/** いまの手の行の上に、少なくとも何行見せるか。 */
-const ROWS_ABOVE = 4;
+import { PANEL_TITLE_HEIGHT, Panel } from "../viewer/Panel";
+import { useOverlay } from "../viewer/useOverlay";
+import { LineList } from "./LineList";
 
 interface LinePanelProps {
-    /** 手数 `ply` の、ほかの候補を全部見る。 */
-    onMore: (ply: number) => void;
+    onOpen: (sfen: string) => void;
 }
 
-/** 手順の欄。幅 768px 以上の画面で使う。 */
-export function LinePanel({ onMore }: LinePanelProps) {
-    const { layout, line, origin, brokenAt, view, actions } = useBookViewer();
-    const { columns } = layout;
-    const notation = useMoveDisplayNotation();
-    const labels = lineLabels();
-    const rows = lineRows({
-        line,
-        ply: view.ply,
-        columns,
-        notation,
-        from: line[0].ply,
-        to: Infinity,
-        view,
-        onMore,
-        onSelect: (ply, usi) => actions.choose(usi, ply - 1),
-    });
-    const before = originRows({ origin, columns, notation, actions });
-    const all = [...before, ...rows, ...(brokenAt === null ? [] : [brokenRow(brokenAt)])];
-    const current = topOfPly(all, view.ply) ?? rowsHeight(before);
-    const top = rowTopAt(all, current - ROWS_ABOVE * BOOK_ROW_HEIGHT);
-    const height =
-        (layout.kind === "middle"
-            ? layout.panelHeight - layout.movesHeight - BOOK_STACK_GAP
-            : layout.panelHeight) - BOOK_HEADER_HEIGHT;
+/** 棋譜の欄。幅 768px 以上の画面で使う。 */
+export function LinePanel({ onOpen }: LinePanelProps) {
+    const { layout } = useBookViewer();
     return (
-        <section className="flex h-full min-w-0 flex-col">
+        <section
+            className={cn(
+                cardVariants({ variant: "wafuu", elevation: "raised" }),
+                "shrink-0 overflow-hidden",
+            )}
+            style={{ width: rem(layout.lineWidth) }}
+        >
             <div
-                className="grid h-9 shrink-0 items-center border-b border-border text-center text-xs text-wafuu-sumi-light"
-                style={{ gridTemplateColumns: bookLineColumns(columns) }}
+                className="flex items-center border-b border-border px-3"
+                style={{ height: rem(layout.headHeight) }}
             >
-                <h2 className="sr-only">{t("bookPage.line.title")}</h2>
-                <span className="col-start-1">{t("bookPage.line.plies")}</span>
-                {Array.from({ length: columns }, (_, i) => labels.rank(i + 1)).map((label, i) => (
-                    <span key={label} style={{ gridColumnStart: i + 2 }}>
-                        {label}
-                    </span>
-                ))}
-                <span className="col-end-[-1]">{t("bookPage.line.more")}</span>
+                <h2 className={SECTION_TITLE_CLASS}>{t("bookPage.line.title")}</h2>
             </div>
-            <VirtualRows
-                rows={all}
-                height={height}
-                top={top}
-                anchor={String(view.ply)}
-                yields
-                contain={layout.pageHeight === layout.h}
+            <LineList
+                height={layout.lineHeight - CARD_BORDER - layout.headHeight}
+                onOpen={onOpen}
             />
         </section>
+    );
+}
+
+interface LineSheetProps extends LinePanelProps {
+    height: number;
+    onClose: () => void;
+}
+
+/** スマホの棋譜。盤と手送りを残して、次の手の欄を覆う。 */
+export function LineSheet({ height, onOpen, onClose }: LineSheetProps) {
+    useOverlay(true, onClose);
+    return (
+        <div
+            role="dialog"
+            data-state="open"
+            aria-label={t("bookPage.line.title")}
+            className="absolute inset-0 z-20 border-t border-border bg-background"
+        >
+            <Panel title={t("bookPage.line.title")} onClose={onClose} scroll={false}>
+                <LineList height={height - PANEL_TITLE_HEIGHT} onOpen={onOpen} />
+            </Panel>
+        </div>
     );
 }

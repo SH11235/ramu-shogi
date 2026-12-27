@@ -14,43 +14,55 @@ export interface BookLayout {
     cell: number;
     /** ページの外枠の高さ。`h` より大きい低い窓でだけ、ページを縦に送る。 */
     pageHeight: number;
-    /** 盤の塊・手送り・評価値の線の幅。 */
+    /** 盤の塊と手送りの幅。 */
     boardWidth: number;
-    graphHeight: number;
     /** 表題の行も含めた、中央に寄せる全体の幅 (左右の余白を除く)。 */
     contentWidth: number;
-    /** 候補手の欄と手順の欄の幅。スマホと中間は 1 列なので同じ。 */
+    /** 次の手の欄と棋譜の欄の幅。スマホと中間は 1 列なので同じ。 */
     movesWidth: number;
     lineWidth: number;
-    /** 手順の欄に出す順位の列の数。 */
-    columns: 3 | 4 | 5;
-    /** 盤の塊の外で、欄に使える高さ。中間は 2 つの欄の合計、スマホは評価値の線より下。 */
+    /** 盤の塊の外で、欄に使える高さ。 */
     panelHeight: number;
-    /** 候補手の欄の高さ。中間だけ `panelHeight` より小さい。 */
+    /** 次の手の欄と棋譜の欄の高さの上限。中身が少なければ、欄はこれより低くなる。 */
     movesHeight: number;
-    /** 欠けずに見える候補手と手順の行の数。 */
-    moveRows: number;
-    lineRows: number;
+    lineHeight: number;
+    /** 欄の見出しの高さと、次の手・棋譜の 1 行の高さ。 */
+    headHeight: number;
+    moveRow: number;
+    lineRow: number;
 }
 
-export const BOOK_ROW_HEIGHT = 40;
-export const BOOK_HEADER_HEIGHT = 36;
-export const BOOK_PHONE_HEADER_HEIGHT = 28;
-const BOOK_TITLE_HEIGHT = 52;
-export const BOOK_GAP = 20;
-const BOOK_MARGIN = 16;
-export const BOOK_STACK_GAP = 8;
+/** 盤・次の手・棋譜の間。 */
+export const BOOK_GAP = 16;
+/** 盤の下に欄を置くときの、手送りとの間。 */
+export const BOOK_STACK_GAP = 12;
+/** 欄の外枠の線、上下 1 本ずつ。 */
+export const CARD_BORDER = 2;
 
 /** 上の帯。下の罫線も含む。 */
 export const APP_HEADER_HEIGHT = 41;
+const TITLE_HEIGHT = 52;
+const MARGIN = 16;
 const BOTTOM_MARGIN = 12;
-/** 幅 768px 以上の、手送りまでの高さ (間 6、手送り 44、間 8)。 */
-const NAVIGATION_HEIGHT = 58;
-const PHONE_NAVIGATION_HEIGHT = 46;
-const PHONE_GRAPH_HEIGHT = 40;
-const TALL_GRAPH_HEIGHT = 72;
-const MIN_ROWS = 5;
-const MAX_MOVES_WIDTH = 480;
+/** 盤の塊のうち、升のほか。 */
+const BOARD_EDGE = 20;
+/** 手送り 40 と、盤との間 12。スマホは上下 4 ずつ。 */
+const NAVIGATION_HEIGHT = 52;
+const PHONE_NAVIGATION_HEIGHT = 48;
+
+const HEAD = 52;
+const ROW = 44;
+const PHONE_HEAD = 44;
+/** 次の手の欄に、送らずに出す手の数。残りは「ほか n」の 1 行にまとめる。 */
+export const SHOWN_MOVES = 8;
+const PHONE_ROWS = 5;
+
+const MIN_CELL = 28;
+const MAX_CELL = 85;
+/** 背が高く、行を広げても 8 手と「ほか n」が入る窓。 */
+const ROOMY_HEIGHT = 900;
+
+const fullMoves = (row: number) => HEAD + (SHOWN_MOVES + 1) * row + CARD_BORDER;
 
 /** 配置の長さを style に渡す形。 */
 export const rem = (length: number) => `${length / 16}rem`;
@@ -67,128 +79,123 @@ function layoutKind(w: number, h: number): BookLayoutKind {
     return h > w ? "tall" : "middle";
 }
 
-/** 盤の右に空ける幅。 */
-const sideWidth = (w: number) =>
-    w >= 1160
-        ? clamp(540, Math.round(540 + (w - 1180) * 0.72), 760)
-        : clamp(300, Math.round(300 + (w - 795) * 0.32), 380);
+const boardWidthOf = (cell: number) => 10.6 * cell + 54;
+const boardHeightOf = (cell: number) => 9 * cell + BOARD_EDGE;
 
-function bookCell(w: number, h: number): number {
-    const kind = layoutKind(w, h);
-    if (kind === "phone") {
-        const below = 314 + clamp(0, h - 664, 40);
-        return Math.min(
-            Math.floor((w - 38) / 10.6),
-            Math.max(28, Math.floor((h - 61 - below) / 9)),
-        );
-    }
-    if (kind === "tall") {
-        const rest = clamp(470, 500 + (h - 950) * 0.7, 600);
-        return Math.floor(Math.min((w - 86) / 10.6, (h - rest) / 9, 60));
-    }
-    return clamp(28, Math.floor(Math.min((w - 106 - sideWidth(w)) / 10.6, (h - 263) / 9)), 71);
+/** 幅 `width` と高さ `height` に入る、いちばん大きいマス。 */
+const cellIn = (width: number, height: number) =>
+    clamp(MIN_CELL, Math.floor(Math.min((width - 54) / 10.6, (height - BOARD_EDGE) / 9)), MAX_CELL);
+
+function phoneLayout(w: number, h: number): BookLayout {
+    const rows = PHONE_HEAD + PHONE_ROWS * ROW;
+    const around = APP_HEADER_HEIGHT + PHONE_NAVIGATION_HEIGHT + rows;
+    // 左右の余白が無いので、盤の塊の枠は幅に入れない。
+    const cell = cellIn(w + 16, h - around);
+    const pageHeight = Math.max(h, boardHeightOf(cell) + around);
+    const panelHeight =
+        pageHeight - APP_HEADER_HEIGHT - boardHeightOf(cell) - PHONE_NAVIGATION_HEIGHT;
+    // 全部が入る高さまで詰める。入らない窓では、下の端に行の途中が見えて、続きがあると分かる。
+    const moveRow = clamp(40, Math.floor((panelHeight - PHONE_HEAD) / (SHOWN_MOVES + 1)), ROW);
+    return {
+        kind: "phone",
+        w,
+        h,
+        cell,
+        pageHeight,
+        boardWidth: w,
+        contentWidth: w,
+        movesWidth: w,
+        lineWidth: w,
+        panelHeight,
+        movesHeight: panelHeight,
+        lineHeight: panelHeight,
+        headHeight: PHONE_HEAD,
+        moveRow,
+        lineRow: 40,
+    };
 }
 
-function bookPageHeight(w: number, h: number): number {
-    return Math.max(h, 9 * bookCell(w, h) + (w < 768 ? 297 : 263));
+/** 盤の下に、次の手と棋譜を並べる。 */
+function tallLayout(w: number, h: number): BookLayout {
+    const inner = w - 2 * MARGIN;
+    const around =
+        APP_HEADER_HEIGHT + TITLE_HEIGHT + NAVIGATION_HEIGHT + BOOK_STACK_GAP + BOTTOM_MARGIN;
+    // 低い窓では、8 手のうち 5 手までが送らずに見えるところまで、盤に高さを回す。
+    const lowest = fullMoves(ROW) - 3 * ROW;
+    const rows = clamp(lowest, lowest + (h - 1024) * 0.85, fullMoves(ROW));
+    const cell = cellIn(inner, h - around - rows);
+    const pageHeight = Math.max(h, boardHeightOf(cell) + around + lowest);
+    const panelHeight = pageHeight - around - boardHeightOf(cell);
+    const movesWidth = Math.min(560, Math.round((inner - BOOK_GAP) * 0.59));
+    return {
+        kind: "tall",
+        w,
+        h,
+        cell,
+        pageHeight,
+        boardWidth: boardWidthOf(cell),
+        contentWidth: inner,
+        movesWidth,
+        lineWidth: inner - BOOK_GAP - movesWidth,
+        panelHeight,
+        movesHeight: panelHeight,
+        lineHeight: panelHeight,
+        headHeight: HEAD,
+        moveRow: ROW,
+        lineRow: 32,
+    };
 }
-
-const rowsIn = (height: number) => Math.floor(height / BOOK_ROW_HEIGHT);
 
 export function bookLayout(w: number, h: number): BookLayout {
     const kind = layoutKind(w, h);
-    const cell = bookCell(w, h);
-    const pageHeight = bookPageHeight(w, h);
-    const boardHeight = 9 * cell + 20;
-    const common = { kind, w, h, cell, pageHeight };
+    if (kind === "phone") return phoneLayout(w, h);
+    if (kind === "tall") return tallLayout(w, h);
 
-    if (kind === "phone") {
-        const above =
-            APP_HEADER_HEIGHT + boardHeight + PHONE_NAVIGATION_HEIGHT + PHONE_GRAPH_HEIGHT;
-        const panelHeight = pageHeight - above;
-        return {
-            ...common,
-            boardWidth: w,
-            graphHeight: PHONE_GRAPH_HEIGHT,
-            contentWidth: w,
-            movesWidth: w,
-            lineWidth: w,
-            columns: w < 480 ? 4 : 5,
-            panelHeight,
-            movesHeight: panelHeight,
-            moveRows: rowsIn(panelHeight - BOOK_ROW_HEIGHT - BOOK_PHONE_HEADER_HEIGHT),
-            lineRows: 1,
-        };
-    }
-
-    const inner = w - 2 * BOOK_MARGIN;
-    const boardWidth = 10.6 * cell + 54;
-    const top = APP_HEADER_HEIGHT + BOOK_TITLE_HEIGHT;
-
-    if (kind === "tall") {
-        // 候補手 5 行が残らない高さでは、評価値の線を縮めて行に回す。
-        const minPanel = BOOK_HEADER_HEIGHT + MIN_ROWS * BOOK_ROW_HEIGHT;
-        const rest =
-            pageHeight - top - boardHeight - NAVIGATION_HEIGHT - BOOK_STACK_GAP - BOTTOM_MARGIN;
-        const graphHeight = clamp(40, rest - minPanel, TALL_GRAPH_HEIGHT);
-        const panelHeight = rest - graphHeight;
-        const movesWidth = Math.min(MAX_MOVES_WIDTH, Math.round(((inner - BOOK_GAP) * 8) / 15));
-        const rows = rowsIn(panelHeight - BOOK_HEADER_HEIGHT);
-        return {
-            ...common,
-            boardWidth,
-            graphHeight,
-            contentWidth: inner,
-            movesWidth,
-            lineWidth: inner - BOOK_GAP - movesWidth,
-            columns: 4,
-            panelHeight,
-            movesHeight: panelHeight,
-            moveRows: rows,
-            lineRows: rows,
-        };
-    }
-
+    const wide = kind === "wide";
+    const inner = w - 2 * MARGIN;
+    const top = APP_HEADER_HEIGHT + TITLE_HEIGHT;
+    /** 盤の右に空ける幅。盤との間を除く。 */
+    const side = wide
+        ? BOOK_GAP + clamp(556, 556 + (w - 1180) * 0.54, 780)
+        : clamp(330, 352 + (w - 1024) * 0.25, 380);
+    const around = top + NAVIGATION_HEIGHT + BOTTOM_MARGIN;
+    const cell = cellIn(inner - BOOK_GAP - side, h - around);
+    const pageHeight = Math.max(h, boardHeightOf(cell) + around);
     const panelHeight = pageHeight - top - BOTTOM_MARGIN;
-    const graphHeight = panelHeight - boardHeight - NAVIGATION_HEIGHT;
+    const boardWidth = boardWidthOf(cell);
     const right = inner - boardWidth - BOOK_GAP;
+    const common = { kind, w, h, cell, pageHeight, boardWidth, panelHeight, headHeight: HEAD };
 
-    if (kind === "wide") {
-        const lineWidth = right < 590 ? 212 : right < 750 ? 262 : 312;
-        const movesWidth = Math.min(MAX_MOVES_WIDTH, right - BOOK_GAP - lineWidth);
-        const rows = rowsIn(panelHeight - BOOK_HEADER_HEIGHT);
+    if (wide) {
+        const roomy = h >= ROOMY_HEIGHT;
+        const movesWidth = Math.min(480, Math.round((right - BOOK_GAP) * 0.62));
+        const lineWidth = Math.min(300, right - BOOK_GAP - movesWidth);
         return {
             ...common,
-            boardWidth,
-            graphHeight,
             contentWidth: boardWidth + movesWidth + lineWidth + 2 * BOOK_GAP,
             movesWidth,
             lineWidth,
-            columns: lineWidth === 212 ? 3 : lineWidth === 262 ? 4 : 5,
-            panelHeight,
             movesHeight: panelHeight,
-            moveRows: rows,
-            lineRows: rows,
+            // 棋譜の欄の下端を、手送りの下端にそろえる。
+            lineHeight: boardHeightOf(cell) + NAVIGATION_HEIGHT,
+            moveRow: roomy ? 52 : ROW,
+            lineRow: roomy ? 36 : 32,
         };
     }
 
-    const width = Math.min(MAX_MOVES_WIDTH, right);
-    const moveRows = Math.max(
-        MIN_ROWS,
-        Math.round((panelHeight * 0.6 - BOOK_HEADER_HEIGHT) / BOOK_ROW_HEIGHT),
-    );
-    const movesHeight = BOOK_HEADER_HEIGHT + moveRows * BOOK_ROW_HEIGHT;
+    const lineRow = 32;
+    /** 棋譜に、少なくとも 3 行を残す。 */
+    const lowestLine = HEAD + 3 * lineRow + 10;
+    const movesHeight = Math.min(fullMoves(ROW), panelHeight - BOOK_STACK_GAP - lowestLine);
+    const width = Math.min(480, right);
     return {
         ...common,
-        boardWidth,
-        graphHeight,
         contentWidth: boardWidth + BOOK_GAP + width,
         movesWidth: width,
         lineWidth: width,
-        columns: 4,
-        panelHeight,
         movesHeight,
-        moveRows,
-        lineRows: rowsIn(panelHeight - movesHeight - BOOK_STACK_GAP - BOOK_HEADER_HEIGHT),
+        lineHeight: panelHeight - BOOK_STACK_GAP - movesHeight,
+        moveRow: ROW,
+        lineRow,
     };
 }

@@ -4,7 +4,8 @@ import { previousLine } from "../view";
 import type { BookViewer } from "./context";
 import { hasOpenDialog, isTyping } from "./keys";
 
-const PLIES_WITH_SHIFT = 10;
+/** 手送りの「10 手」と、Shift を押したときに進む手数。 */
+export const PLIES_AT_ONCE = 10;
 
 interface Options {
     /** 木を出している。上下のキーで、同じ局面の別の手へ移る。 */
@@ -39,7 +40,7 @@ export function useBookKeys(viewer: BookViewer, { tree, disabled, onAnalysis, on
         }
         if (disabled) return;
         if (arrow && event.shiftKey) {
-            const step = arrow === "Left" || arrow === "Up" ? -PLIES_WITH_SHIFT : PLIES_WITH_SHIFT;
+            const step = arrow === "Left" || arrow === "Up" ? -PLIES_AT_ONCE : PLIES_AT_ONCE;
             return act(() => actions.goTo(view.ply + step));
         }
         if (tree && (arrow === "Up" || arrow === "Down")) {

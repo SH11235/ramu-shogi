@@ -13,7 +13,7 @@ import {
 } from "./model";
 
 const { book } = createTestBook({
-    "": "2g2f:44 7g7f:40 5g5f:30 1g1f:20 9g9f:10 3g3f:0",
+    "": "2g2f:44 7g7f:40 5g5f:30 1g1f:20 9g9f:15 3g3f:0",
     "2g2f": "8c8d:44 3c3d:50",
     "7g7f": "3c3d:40 8c8d:45",
     "7g7f 3c3d": "2g2f:40",
@@ -88,8 +88,14 @@ describe("buildTree", () => {
     });
 
     it("棋譜で指した手は、別の手へ分かれた後も、上位に無くても同じ順で出す", async () => {
-        expect((await tree(["3g3f"], { keep: "9g9f" })).text).toBe(
-            "*(2g2f 7g7f 5g5f 9g9f 3g3f ほか1)",
+        expect((await tree(["3g3f"], { limit: 2, keep: "9g9f" })).text).toBe(
+            "*(2g2f 7g7f 9g9f 3g3f ほか2)",
+        );
+    });
+
+    it("いまの局面のほかの所は、4 手までにする", async () => {
+        expect((await tree(["2g2f"], { ply: 1, limit: 8 })).text).toBe(
+            "*(2g2f(8c8d 3c3d) 7g7f 5g5f 1g1f ほか2)",
         );
     });
 

@@ -100,8 +100,6 @@ export interface BookViewer {
         backToKifu(): void;
         /** 似た局面を探した元の手順へ。`ply` を省くと、探した局面。 */
         backToOrigin(ply?: number): void;
-        /** 元の手順の、手数 `at` の局面で選ぶ。 */
-        chooseInOrigin(usi: string, at: number): void;
         setPanel(panel: BookPanel): void;
         /** 画像の確認を開く。 */
         openImage(image: File): void;

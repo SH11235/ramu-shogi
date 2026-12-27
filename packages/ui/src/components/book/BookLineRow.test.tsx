@@ -1,83 +1,61 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { BookLineCell, BookLineRow } from "./BookLineRow";
+import { BookLineRow, type BookLineRowProps } from "./BookLineRow";
 
 afterEach(cleanup);
-const moves = ["7六歩", "7八金右", "3三桂不成", "4六歩", "3七銀", "6八玉"].map((name, i) => ({
-    usi: String(i),
-    name,
-    loss: i * 15,
-    added: i === 1,
-}));
-it("列外の通った手を末列に置き、隠れた候補の数と順位を出す", () => {
-    const onSelect = vi.fn(),
-        onMore = vi.fn();
-    const props = {
-        labels: {
-            ply: (n: number) => `${n}手目`,
-            rank: (n: number) => `${n}位`,
-            more: (n: number) => `ほか ${n}`,
-            added: "足した手",
-            unranked: "定跡外",
-            move: (ply: number, rank: number | null, name: string) =>
-                `${ply}手目 ${rank === null ? "" : `${rank}位 `}${name}`,
-            moreAt: (ply: number, n: number) => `${ply}手目 ほか${n}`,
-        },
-        ply: 24,
-        columns: 4 as const,
-        current: true,
-        passed: "5",
-        previous: "1",
-        moves,
-        onSelect,
-        onMore,
-    };
+const props: BookLineRowProps = {
+    ply: 12,
+    name: "☖3二金",
+    value: 44,
+    rank: 3,
+    more: 8,
+    current: true,
+    onSelect: vi.fn(),
+    onMore: vi.fn(),
+    labels: {
+        move: (ply, rank, name) => `${ply}手目 ${rank === null ? "" : `${rank}位 `}${name}`,
+        value: (text) => `評価値 ${text}`,
+        rank: (n) => `${n}位`,
+        more: (n) => `ほか ${n}`,
+        moreAt: (ply, n) => `${ply}手目 ほか${n}`,
+        outside: "定跡にない",
+        added: "足した手",
+        noValue: "値なし",
+    },
+};
+
+it("行と「ほか n」を押し分ける", () => {
     const v = render(<BookLineRow {...props} />);
-    expect(v.getByText("6位").closest("button")?.getAttribute("aria-current")).toBe("step");
-    expect(v.getByRole("button", { name: "24手目 6位 6八玉" })).toBeTruthy();
-    expect(v.getByRole("button", { name: "24手目 2位 7八金右 足した手" }).className).toContain(
-        "border-dashed",
-    );
-    expect(v.getByText("3三桂").closest("button")?.textContent).toBe("3三桂不成");
-    expect(v.queryByText("4六歩")).toBeNull();
-    fireEvent.click(v.getByText("6八玉"));
-    expect(onSelect).toHaveBeenCalledWith("5");
-    expect(v.getByRole("button", { name: "24手目 ほか2" }).textContent).toBe("ほか 2");
-    fireEvent.click(v.getByText("ほか 2"));
-    expect(onMore).toHaveBeenCalledOnce();
-    v.rerender(<BookLineRow {...props} current={false} moves={moves.slice(0, 3)} passed="0" />);
-    expect(v.getAllByRole("button")).toHaveLength(3);
-    expect(v.getByRole("button", { pressed: true }).className).not.toContain("bg-wafuu-kin");
-    expect(v.queryByText("24手目")).toBeNull();
-    const unranked = { usi: "x", name: "1六歩", loss: null, unranked: true };
-    v.rerender(<BookLineRow {...props} moves={[...moves, unranked]} passed="x" />);
-    expect(v.getByRole("button", { pressed: true }).textContent).toBe("1六歩定跡外");
-    v.rerender(<BookLineRow {...props} namesPly />);
-    expect(v.getByText("24手目")).toBeTruthy();
-    const unscored = { usi: "y", name: "9六歩", loss: null, unscored: true };
-    v.rerender(<BookLineRow {...props} moves={[...moves, unscored]} passed="y" />);
-    expect(v.getByRole("button", { name: "24手目 9六歩" }).textContent).toBe("9六歩—");
+    const row = v.getByRole("button", { name: "12手目 3位 ☖3二金 評価値 +44", current: "step" });
+    expect(row.textContent).toBe("12☖3二金3位+44");
+    fireEvent.click(row);
+    expect(props.onSelect).toHaveBeenCalledOnce();
+    expect(props.onMore).not.toHaveBeenCalled();
+    fireEvent.click(v.getByRole("button", { name: "12手目 ほか8" }));
+    expect(props.onMore).toHaveBeenCalledOnce();
+    expect(props.onSelect).toHaveBeenCalledOnce();
 });
 
-const cell = (
-    <BookLineCell
-        move={moves[0]}
-        label="31手目 7六歩"
-        ply={31}
-        passed
-        current={false}
-        previous={false}
-        addedLabel="足した手"
-        onSelect={vi.fn()}
-    />
-);
+it("「ほか n」は、いまの行のほかでは、載せたときと選んだときだけ見せる", () => {
+    const v = render(<BookLineRow {...props} />);
+    const more = v.getByRole("button", { name: "12手目 ほか8" });
+    expect(more.classList).not.toContain("invisible");
+    v.rerender(<BookLineRow {...props} current={false} />);
+    expect(more.classList).toContain("invisible");
+    v.rerender(<BookLineRow {...props} more={0} />);
+    expect(v.getAllByRole("button")).toHaveLength(1);
+});
 
-it("何手も並べるときは、升の中に手数を書く", () => {
-    const v = render(cell);
-    expect(v.getByRole("button", { name: "31手目 7六歩" }).textContent).toBe("317六歩");
+it("定跡に無い手は、値の所にそう書く", () => {
+    const v = render(<BookLineRow {...props} rank={undefined} value={undefined} outside />);
+    expect(v.getByRole("button", { name: "12手目 ☖3二金 定跡にない" }).textContent).toBe(
+        "12☖3二金定跡にない",
+    );
 });
 
 it("マウスで押しても、続けて押すキーを手送りから取らないように、フォーカスを移さない", () => {
-    const v = render(cell);
-    expect(fireEvent.mouseDown(v.getByRole("button"))).toBe(false);
+    const v = render(<BookLineRow {...props} />);
+    for (const button of v.getAllByRole("button")) {
+        expect(fireEvent.mouseDown(button)).toBe(false);
+    }
 });

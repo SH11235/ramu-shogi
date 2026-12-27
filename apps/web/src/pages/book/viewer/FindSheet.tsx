@@ -2,11 +2,12 @@ import { t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/primitives/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@shogi/ui/primitives/sheet";
 import { BAND_BUTTON_CLASS } from "./band";
-import type { BookEntry } from "./entries";
+import { useBookEntries } from "./entries";
 import { useMenu } from "./useMenu";
 
-/** スマホの「探す」。局面を渡す入口を下から出す。 */
-export function FindSheet({ entries }: { entries: readonly BookEntry[] }) {
+/** スマホの「局面を探す」。局面を渡す入口を下から出す。 */
+export function FindSheet() {
+    const entries = useBookEntries();
     const { open, setOpen, trigger, pick, onCloseAutoFocus } = useMenu();
     return (
         <Sheet open={open} onOpenChange={setOpen}>
@@ -20,7 +21,7 @@ export function FindSheet({ entries }: { entries: readonly BookEntry[] }) {
                 onCloseAutoFocus={onCloseAutoFocus}
                 className="px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
             >
-                <SheetTitle className="sr-only">{t("bookPage.give.find")}</SheetTitle>
+                <SheetTitle className="px-3 py-2">{t("bookPage.give.find")}</SheetTitle>
                 {entries.map(({ id, label, usageAction, onSelect }) => (
                     <button
                         key={id}

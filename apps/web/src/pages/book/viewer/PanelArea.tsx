@@ -7,9 +7,7 @@ import type { BookExport } from "../export/useBookExport";
 import { ImagePanel } from "../image/ImagePanel";
 import { APP_HEADER_HEIGHT, BOOK_GAP, BOOK_STACK_GAP, rem } from "../layout";
 import { MovesArea } from "../moves/MovesArea";
-import { useLineless } from "../moves/useShownPosition";
 import { PlacePanel } from "../place/PlacePanel";
-import { TreeArea, useShowsTree } from "../tree/TreeArea";
 import type { TreeView } from "../tree/useTreeView";
 import { useBookViewer } from "./context";
 import { useNoticeRoom } from "./useBookLayout";
@@ -36,23 +34,17 @@ interface PanelAreaProps {
     tree: TreeView;
 }
 
-/** 盤の塊のほかの所。`moves` と `analyze` は手順の欄と並べるか木にし、ほかは全部を使う。 */
+/** 盤の塊のほかの所。 */
 export function PanelArea({ analysis, exporting, tree }: PanelAreaProps) {
     const viewer = useBookViewer();
     const { view, layout, image } = viewer;
     const { panel } = view;
     const room = useNoticeRoom(layout);
-    const lineless = useLineless(viewer.current);
-    const showsTree = useShowsTree(tree) && !lineless;
     // 画像は履歴に残らないので、戻る・進むで欄だけが開くことがある。
     if (panel === "moves" || panel === "analyze" || (panel === "image" && !image)) {
         return (
             <div style={areaStyle(viewer)}>
-                {showsTree ? (
-                    <TreeArea analysis={analysis} exporting={exporting.running} tree={tree} />
-                ) : (
-                    <MovesArea analysis={analysis} exporting={exporting.running} />
-                )}
+                <MovesArea analysis={analysis} exporting={exporting.running} tree={tree} />
             </div>
         );
     }

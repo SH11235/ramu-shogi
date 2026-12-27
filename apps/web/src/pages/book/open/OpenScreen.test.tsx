@@ -490,7 +490,7 @@ describe("開く失敗", () => {
         async (source) => {
             await show(createClient(mine), { failure: { source, code: "outdated" } });
             const alert = screen.getByRole("alert");
-            expect(alert.textContent).toBe("新しい版が出た読み込み直す");
+            expect(alert.textContent).toBe("新しい版が出ました読み込み直す");
         },
     );
 

@@ -15,23 +15,10 @@ import {
     sampleLine,
 } from "../sample";
 import type { RowFailure } from "./RecentBooks";
-import { lastPoint, positionsText } from "./text";
+import { lastPoint, openingName, positionsText } from "./text";
 import { FailureLine, Waiting } from "./Waiting";
 
 const NO_MARKS: ReadonlySet<string> = new Set();
-
-const openingName = (opening: SampleOpening) => {
-    const names = {
-        kakugawari: t("bookPage.open.opening.kakugawari"),
-        aigakari: t("bookPage.open.opening.aigakari"),
-        yagura: t("bookPage.open.opening.yagura"),
-        yokofudori: t("bookPage.open.opening.yokofudori"),
-        shikenbisha: t("bookPage.open.opening.shikenbisha"),
-        nakabisha: t("bookPage.open.opening.nakabisha"),
-        gangi: t("bookPage.open.opening.gangi"),
-    };
-    return names[opening];
-};
 
 interface SampleBookProps {
     /** 見本がもう端末にあり、取りに行かずに開ける。 */

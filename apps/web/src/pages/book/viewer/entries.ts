@@ -3,7 +3,7 @@ import { useGive } from "../give/context";
 import { useSimilarAsk } from "../similar/ask";
 import { useBookViewer } from "./context";
 
-/** 局面を渡す入口。幅の広い画面では表題の行のボタン、ほかは「探す」と ⋯ の項目になる。 */
+/** 局面を渡す入口。 */
 export interface BookEntry {
     id: "paste" | "image" | "place" | "similar";
     label: string;
@@ -11,7 +11,7 @@ export interface BookEntry {
     onSelect: () => void;
 }
 
-/** 並びが、出す順。幅 1160px 未満では先頭の 2 つだけを表題の行に出す。 */
+/** 「局面を探す」の中身。並びが、出す順。 */
 export function useBookEntries(): BookEntry[] {
     const { actions } = useBookViewer();
     const give = useGive();
