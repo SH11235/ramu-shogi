@@ -20,8 +20,8 @@ export interface VirtualRow {
 
 interface VirtualRowsProps {
     rows: readonly VirtualRow[];
-    /** 見える高さ。 */
-    height: number;
+    /** 見える高さ。省くと、送れる欄にせずに全部の行を描き、外の欄に送らせる。 */
+    height?: number;
     /** 上端に合わせる位置。`anchor` か位置が替わったときに合わせ直す。 */
     top: number;
     anchor: string;
@@ -87,7 +87,7 @@ function rowsBetween(
 /** 高さの決まった行を、見える分だけ描く送れる欄。候補手は 1 局面に 400 件を超えることがある。 */
 export function VirtualRows({
     rows,
-    height,
+    height: room,
     top,
     anchor,
     keeps,
@@ -97,6 +97,8 @@ export function VirtualRows({
     onKeyDown,
 }: VirtualRowsProps) {
     const scroller = useRef<HTMLDivElement>(null);
+    const scrolls = room !== undefined;
+    const height = room ?? rowsHeight(rows);
     const [from, setFrom] = useState(() => floorToStep(top));
 
     const [aligned, setAligned] = useState<{ anchor: string; key: string } | null>(null);
@@ -150,10 +152,11 @@ export function VirtualRows({
         <div
             ref={scroller}
             tabIndex={-1}
-            data-kifu-scroll=""
+            data-kifu-scroll={scrolls ? "" : undefined}
             className={cn(
-                "overflow-y-auto overflow-x-hidden [overflow-anchor:none]",
-                contain && "overscroll-y-contain",
+                scrolls && "overflow-y-auto overflow-x-hidden [overflow-anchor:none]",
+                // 送る物が無い欄でも、指とホイールの動きをここで止めて、外の欄へ渡さない。
+                scrolls && contain && "overscroll-y-contain",
                 className,
             )}
             style={{ height: rem(height) }}

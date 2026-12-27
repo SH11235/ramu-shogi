@@ -4,7 +4,7 @@ import { type Reading, rankMoves } from "../analyze/reading";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { SHOWN_MOVES } from "../layout";
 import { useBookViewer } from "../viewer/context";
-import { shortlist } from "./shortlist";
+import { fillGaps, shortlist } from "./shortlist";
 import { type ShownPosition, useShownPosition } from "./useShownPosition";
 
 interface OpenedMoves {
@@ -33,6 +33,18 @@ interface OrderInput {
     stopped: boolean;
 }
 
+/** 足した手を全部取り消して、定跡に無い局面へ戻ったら、並べ方も定跡に無い局面のものに戻す。 */
+const emptied = (held: HeldOrder, { moves }: OrderInput["at"]): HeldOrder =>
+    held.book.length === 0 || moves.length > 0
+        ? held
+        : {
+              ...held,
+              book: [],
+              brief: [],
+              found: [...new Set([...held.book, ...held.found])],
+              sorted: false,
+          };
+
 /** `held` に、新しく見つけた手を足す。変わる所が無ければ、`held` をそのまま返す。 */
 export function holdOrder(
     held: HeldOrder | null,
@@ -40,7 +52,7 @@ export function holdOrder(
 ): HeldOrder {
     const base: HeldOrder =
         held?.sfen === at.sfen
-            ? held
+            ? emptied(held, at)
             : {
                   sfen: at.sfen,
                   book: at.moves.map(({ usi }) => usi),
@@ -78,7 +90,7 @@ export function listRows(
     { book, brief, found }: Pick<HeldOrder, "book" | "brief" | "found">,
     { played, full }: Listed,
 ): readonly string[] {
-    const shown = new Set([...brief, ...found]);
+    const shown = fillGaps(book, new Set([...brief, ...found]));
     const known = full ? book : book.filter((usi) => shown.has(usi));
     const others = found.filter((usi) => usi !== played && !book.includes(usi));
     const outside = played !== null && !book.includes(played) ? [played] : [];
@@ -121,7 +133,7 @@ export function useMoveTable(
 ): MoveTable {
     const { view, current } = useBookViewer();
     const shown = useShownPosition();
-    const { at, next, played } = shown;
+    const { at, next } = shown;
     const [opened, setOpened] = useState<OpenedMoves | null>(null);
     const [held, setHeld] = useState<HeldOrder | null>(null);
     // 離れて戻ったら、また近い手だけにする。
@@ -131,6 +143,9 @@ export function useMoveTable(
     const reading = found && found.placed.length > 0 ? found : null;
     const reads =
         view.panel === "analyze" && at.known !== null && (analysis.reading || reading !== null);
+    // 盤の下の「›」で進む手。薦める手と同じなら、印を 2 つ付けない。
+    const leads = next !== null && (reads || next !== at.moves.at(0)?.usi) ? next : null;
+    const played = shown.played ?? leads;
 
     const order = holdOrder(reads ? held : null, {
         at,
@@ -148,21 +163,23 @@ export function useMoveTable(
         return {
             usi,
             book: at.moves.find((move) => move.usi === usi) ?? null,
-            rank: index === -1 ? null : index + 1,
+            // 取り消した手は、行だけを残す。
+            rank: index === -1 || !at.moves.some((move) => move.usi === usi) ? null : index + 1,
             read: reading?.placed.find((move) => move.usi === usi) ?? null,
         };
     };
     const first = at.moves.at(0);
-    const isHidden = (usi: string) =>
-        order.book.includes(usi) && ![...order.brief, ...order.found].includes(usi);
-    const known = listed.filter((usi) => order.book.includes(usi));
-    const wants = [...(played === null ? [] : [played]), ...order.brief];
+    const inBook = (usi: string) => order.book.includes(usi);
+    const known = listRows(order, { played, full: false }).filter(inBook);
+    const isHidden = (usi: string) => inBook(usi) && !known.includes(usi);
+    const wants = [...(played === null ? [] : [played]), ...order.brief, ...known];
     return {
         ...shown,
+        played,
         rows: listed.map(rowOf),
         found: order.found,
-        hidden: order.book.length - known.length,
-        full: full && order.book.length > order.brief.length,
+        hidden: full ? 0 : order.book.length - known.length,
+        full: full && order.book.length > known.length,
         leaves: played !== null && !order.book.includes(played),
         reads,
         reading,

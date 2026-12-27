@@ -68,9 +68,9 @@ describe("listRows", () => {
     const list = (found: string[], played: string | null, full = false) =>
         listRows({ book, brief, found }, { played, full });
 
-    it("検討で見つけた手は、定跡の手なら順位の所へ、定跡に無い手なら下へ足す", () => {
+    it("検討で見つけた手は、定跡の手なら順位を飛ばさずに、定跡に無い手なら下へ足す", () => {
         expect(list([], null)).toEqual(brief);
-        expect(list(["4g4f", "5g5f"], null)).toEqual(["2g2f", "7g7f", "5g5f", "4g4f"]);
+        expect(list(["4g4f", "5g5f"], null)).toEqual(["2g2f", "7g7f", "1g1f", "5g5f", "4g4f"]);
         expect(list(["4g4f"], null, true)).toEqual([...book, "4g4f"]);
     });
 

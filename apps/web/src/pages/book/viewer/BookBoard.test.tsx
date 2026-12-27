@@ -35,13 +35,13 @@ it.each([
     ],
     ["棋譜の手が最善なら、塗った矢印だけにする", { best: "7g7f", played: "7g7f" }, ["primary"]],
     [
-        "見ている行の手には、細い矢印を 1 本足す",
-        { best: "7g7f", preview: "2g2f" },
-        ["primary", "secondary"],
+        "行の手を見ている間は、その手の矢印だけにする",
+        { best: "7g7f", played: "3g3f", preview: "2g2f" },
+        ["primary"],
     ],
     ["最善の手の行を見ても、矢印は増えない", { best: "7g7f", preview: "7g7f" }, ["primary"]],
     ["成と不成は、矢印を 1 本にまとめる", { best: "8h2b+", preview: "8h2b" }, ["primary"]],
-    ["最善の手が無くても、見ている行の手には引く", { preview: "5g5f" }, ["secondary"]],
+    ["最善の手が無くても、見ている行の手には引く", { preview: "5g5f" }, ["primary"]],
     ["最善の手も見ている行も無ければ引かない", {}, []],
 ])("%s", (_, moves, expected) => {
     const arrows = show(moves).map((arrow) => arrow.getAttribute("data-arrow"));

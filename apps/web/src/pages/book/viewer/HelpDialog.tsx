@@ -27,7 +27,7 @@ export function HelpDialog({ open, onClose }: HelpDialogProps) {
         [["Space"], t("bookPage.help.analyze")],
         [["B"], t("bookPage.viewer.returnToLine")],
         [["F"], t("bookPage.viewer.flip")],
-        [["Ctrl", "V"], t("bookPage.give.paste")],
+        [["Ctrl", "V"], t("bookPage.help.paste")],
         [["Esc"], t("bookPage.help.close")],
     ];
     return (

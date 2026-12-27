@@ -70,7 +70,8 @@ export function AddedPanel({ analysis, exporting }: AddedPanelProps) {
     const [said, setSaid] = useState("");
     const phone = layout.kind === "phone";
     const width = layout.movesWidth - (phone ? 0 : CARD_BORDER);
-    const nameOf = ({ step }: ListedMove) => stepName(step, notation);
+    const nameOf = ({ step }: ListedMove, before?: ListedMove) =>
+        stepName(step, notation, before?.step);
     const counts = countAdditions(groups);
     const locked = !writable || edits.busy;
 
@@ -136,6 +137,7 @@ export function AddedPanel({ analysis, exporting }: AddedPanelProps) {
             <MovesRow
                 title={hasTitle(entry) ? placeName(first, openingOf(first.line), notation) : null}
                 paths={entry.paths}
+                width={width}
                 pending={values === "pending"}
                 skipped={values === "skipped"}
                 nameOf={nameOf}

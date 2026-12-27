@@ -86,6 +86,16 @@ it("切り出した定跡の名前は、起点の手数と手から始める", (
     expect(cutName(book, line(["2g2f", "8c8d"]), "8四歩")).toBe("2手目8四歩から 本.ybb");
 });
 
+it("切り出した定跡からまた切り出しても、起点を 1 つだけ書く", () => {
+    const line = { start: HIRATE, startPly: 0, moves: ["2g2f", "8c8d"] };
+    const cut = (name: string) => cutName({ id: "a", name, format: "ybb" }, line, "8四歩");
+    expect(cut("12手目3二金から 角換わり.ybb")).toBe("2手目8四歩から 角換わり.ybb");
+    expect(cut("足した手入り 12手目3二金から 角換わり.ybb")).toBe(
+        "2手目8四歩から 足した手入り 角換わり.ybb",
+    );
+    expect(cut("開始局面から 本.ybb")).toBe("2手目8四歩から 本.ybb");
+});
+
 it("見本の戦型から切り出したら、その名前を付ける", () => {
     const sample = { id: SAMPLE_ID, name: "sample.ybb.gz", format: "ybb" } as const;
     expect(cutName(sample, sampleLine("kakugawari"), "3二金")).toBe("12手目3二金から 角換わり.ybb");

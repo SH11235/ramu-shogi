@@ -1,11 +1,17 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/primitives/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/primitives/popover";
 import { useGive } from "./context";
-import { PasteEditor } from "./PasteEditor";
+import { PastePopover } from "./PasteEditor";
+
+interface PasteButtonProps {
+    align?: "start" | "end";
+    className?: string;
+}
 
 /** `棋譜を貼る`。貼り付け欄を、すぐ下に重ねるか、画面の下から出す。 */
-export function PasteButton({ align = "end" }: { align?: "start" | "end" }) {
+export function PasteButton({ align = "end", className }: PasteButtonProps) {
     const { editor, surface, paste, closeEditor } = useGive();
     return (
         <Popover
@@ -13,16 +19,20 @@ export function PasteButton({ align = "end" }: { align?: "start" | "end" }) {
             onOpenChange={(open) => (open ? void paste() : closeEditor())}
         >
             <PopoverTrigger asChild>
-                <Button variant="outline" className="px-3" data-usage-action="book.give_kifu">
+                <Button
+                    variant="outline"
+                    className={cn("px-3", className)}
+                    data-usage-action="book.give_kifu"
+                >
                     {t("bookPage.give.paste")}
                 </Button>
             </PopoverTrigger>
             <PopoverContent
                 align={align}
                 aria-label={t("bookPage.give.paste")}
-                className="w-[420px]"
+                className="w-[420px] pt-2"
             >
-                <PasteEditor />
+                <PastePopover />
             </PopoverContent>
         </Popover>
     );

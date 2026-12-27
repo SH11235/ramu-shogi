@@ -18,15 +18,18 @@ export function useWayBack(): WayBack | null {
     const { book, view, layout, actions } = useBookViewer();
     const { history } = useRouter();
     if (isAway(view)) {
-        const { from, opening } = view.opened;
+        const { from, opening, ply: n } = view.opened;
+        const phone = layout.kind === "phone";
         let label = t("bookPage.viewer.returnToLine");
-        if (from === "kifu") label = t("bookPage.viewer.returnToKifu");
-        else if (from === "book" && book.id === SAMPLE_ID) {
+        if (from === "kifu") {
+            label = phone
+                ? t("bookPage.viewer.returnToName", { name: t("bookPage.moves.played"), n })
+                : t("bookPage.viewer.returnToKifu", { n });
+        } else if (from === "book" && book.id === SAMPLE_ID) {
             const name = openingName(isSampleOpening(opening) ? opening : undefined);
-            label =
-                layout.kind === "phone"
-                    ? t("bookPage.viewer.returnToName", { name })
-                    : t("bookPage.viewer.returnToOpening", { name });
+            label = phone
+                ? t("bookPage.viewer.returnToName", { name, n })
+                : t("bookPage.viewer.returnToOpening", { name, n });
         }
         return { label, onSelect: actions.backToOpened };
     }

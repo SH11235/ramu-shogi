@@ -113,8 +113,8 @@ const rows = () =>
 
 it("元の手を取り消すと続きも一緒に取り消し、そのことを一覧の中に残す", async () => {
     const { additions, actions } = await setup([added(0), added(1), added(2)]);
-    expect(rows()).toEqual(["13手目 ☗3六歩", "14手目 ☖8六歩", "15手目 ☗8六歩"]);
-    await press("☗3六歩 ☖8六歩 ☗8六歩 取り消す");
+    expect(rows()).toEqual(["13手目 ☗3六歩", "14手目 ☖8六歩", "15手目 ☗同歩"]);
+    await press("☗3六歩 ☖8六歩 ☗同歩 3手を取り消す");
     expect(additions.remove).toHaveBeenCalledWith(["0", "1", "2"]);
     expect(actions.notify).not.toHaveBeenCalled();
     const removed = t("bookPage.added.removedFrom", { move: "☗3六歩", n: 3 });
@@ -127,7 +127,7 @@ it("元の手を取り消すと続きも一緒に取り消し、そのことを�
 it("欄を閉じて開いた後でも、元に戻すと同じ並びに戻る", async () => {
     await setup([added(0), added(1), added(0, "1g1f")]);
     const before = rows();
-    await press("☗3六歩 ☖8六歩 取り消す");
+    await press("☗3六歩 ☖8六歩 2手を取り消す");
     await press("閉じる");
     await press("足した手 1");
     const removed = t("bookPage.added.removedFrom", { move: "☗3六歩", n: 2 });

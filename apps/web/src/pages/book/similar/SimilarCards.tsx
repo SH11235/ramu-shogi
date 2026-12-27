@@ -14,6 +14,8 @@ interface SimilarCardsProps {
     showsHands?: boolean;
     /** 盤の 1 マス。 */
     cell?: number;
+    /** 題を盤の上に置いて、横に並べる。 */
+    stacked?: boolean;
     onSelect: (index: number) => void;
 }
 
@@ -24,6 +26,7 @@ export function SimilarCards({
     flipped,
     showsHands,
     cell,
+    stacked,
     onSelect,
 }: SimilarCardsProps) {
     const { found, status, slow, percent, stop, retry } = search;
@@ -38,6 +41,7 @@ export function SimilarCards({
                 flipBoard={flipped}
                 showsHands={showsHands}
                 cell={cell}
+                stacked={stacked}
                 onSelect={onSelect}
             />
             <div

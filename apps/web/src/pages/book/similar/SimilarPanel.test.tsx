@@ -1,6 +1,6 @@
 import type { BookLine, SimilarPosition } from "@shogi/book-client";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestBook, HIRATE } from "../book-test-support";
 import { bookLayout } from "../layout";
@@ -66,7 +66,7 @@ type Similar = (...args: Parameters<typeof book.similar>) => Promise<void>;
 function show(
     start: BookView,
     similar: Similar = async (_, onFound) => onFound(found),
-    extend?: number,
+    { extend, children = <Candidates /> }: { extend?: number; children?: ReactNode } = {},
 ) {
     const actions = {
         goTo: vi.fn(),
@@ -99,9 +99,7 @@ function show(
     }
     render(
         <Viewer>
-            <SimilarAskProvider>
-                <Candidates />
-            </SimilarAskProvider>
+            <SimilarAskProvider>{children}</SimilarAskProvider>
         </Viewer>,
     );
     return {
@@ -232,6 +230,30 @@ describe("長くかかる探し", () => {
     });
 });
 
+describe("検討の間の頼み方", () => {
+    const outside: BookLine = { ...TREE_LINE, moves: [...TREE_LINE.moves, "9g9f"] };
+    function Ask() {
+        const { asked, ask } = useSimilarAsk();
+        return (
+            <button type="button" onClick={ask}>
+                {asked ? "頼んだ" : "探す"}
+            </button>
+        );
+    }
+
+    it.each([
+        ["定跡に無い局面では、似た局面を探しても検討を止めない", outside, 3, 0],
+        ["定跡にある局面では、候補手の欄と替わるので、検討を止める", TREE_LINE, 0, 1],
+    ])("%s", async (_, line, ply, stopped) => {
+        const { actions } = show({ ...startView(line, ply), panel: "analyze" }, undefined, {
+            children: <Ask />,
+        });
+        fireEvent.click(await screen.findByRole("button", { name: "探す" }));
+        expect(actions.setPanel).toHaveBeenCalledTimes(stopped);
+        expect(screen.queryByRole("button", { name: "頼んだ" }) !== null).toBe(stopped === 0);
+    });
+});
+
 describe("定跡にある局面", () => {
     it("手順の上の局面と、候補手を 1 手指した局面は札にせず、次に近い 3 つを出す", async () => {
         const start = { ...found, sfen: HIRATE };
@@ -264,7 +286,7 @@ describe("定跡にある局面", () => {
 
     it("千日手で手順が終わる局面でも開ける", async () => {
         const repeated = { ...TREE_LINE, moves: ["4i4h", "4a4b", "4h4i", "4b4a"] };
-        show(startView(repeated, 4), async (_, onFound) => onFound(variants[0]), 0);
+        show(startView(repeated, 4), async (_, onFound) => onFound(variants[0]), { extend: 0 });
         fireEvent.click(await screen.findByRole("button", { name: "候補手 2" }));
         expect(await screen.findByRole("heading", { name: "似た局面" })).toBeTruthy();
         expect(await card()).toBeTruthy();

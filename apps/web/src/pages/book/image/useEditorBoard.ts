@@ -3,7 +3,8 @@ import { useLayoutEffect, useRef } from "react";
 import { type BoardOverride, useBookViewer } from "../viewer/context";
 import { squares } from "./reading";
 
-interface EditorBoard extends Pick<BoardOverride, "overlay" | "onPiecePointerDown" | "onCancel"> {
+interface EditorBoard
+    extends Pick<BoardOverride, "flipped" | "overlay" | "onPiecePointerDown" | "onCancel"> {
     /** 盤に出す局面。 */
     sfen: string;
     /** 枠を付ける升。 */
@@ -17,6 +18,7 @@ interface EditorBoard extends Pick<BoardOverride, "overlay" | "onPiecePointerDow
 /** 盤を、直している途中の盤に替える。 */
 export function useEditorBoard({
     sfen,
+    flipped,
     marked = [],
     selected = null,
     busy = false,
@@ -35,6 +37,7 @@ export function useEditorBoard({
     useLayoutEffect(() => {
         setBoardOverride({
             position: parseStudySfen(sfen),
+            flipped,
             squares: names ? names.split(" ") : [],
             selectedSquare: selected,
             dimmed: busy,
@@ -48,5 +51,16 @@ export function useEditorBoard({
             onCancel: cancelable ? () => latest.current.onCancel?.() : undefined,
         });
         return () => setBoardOverride(null);
-    }, [sfen, names, selected, setBoardOverride, pressable, draggable, cancelable, busy, overlay]);
+    }, [
+        sfen,
+        flipped,
+        names,
+        selected,
+        setBoardOverride,
+        pressable,
+        draggable,
+        cancelable,
+        busy,
+        overlay,
+    ]);
 }

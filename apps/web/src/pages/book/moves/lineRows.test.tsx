@@ -41,6 +41,18 @@ it("始まりの局面から、1 手に 1 行出す", () => {
     expect(textOf(lineUntil(10), 1)).toBe("1☗2六歩+10");
 });
 
+it("取り返す手は「同」と書く", () => {
+    const moves = ["2g2f", "2c2d", "2f2e", "2d2e"];
+    const line = walkLine({ start: HIRATE, startPly: 0, moves }).map((at) => ({
+        ...at,
+        passed: true,
+        known: false,
+        moves: [],
+    }));
+    expect(textOf(line, 3)).toMatch(/^3☗2五歩/);
+    expect(textOf(line, 4)).toMatch(/^4☖同歩/);
+});
+
 it("行を押すとその手数へ、「別の手 n」を押すとその手の候補へ移る", () => {
     const line = lineUntil(10);
     const [best] = line[1].moves;
@@ -65,4 +77,7 @@ it("定跡から外れた手にだけ「定跡にない」と書き、その先�
     line[2] = { ...line[2], moves: [{ ...line[2].moves[0], usi: "9g9f" }] };
     expect(textOf(line, 3)).toBe("3☗7六歩定跡にない");
     expect(textOf(line, 4)).toBe("4☖8五歩");
+    // 後で定跡の局面に戻る手順なら、そこで終わりに見えないように書く。
+    line[4] = lineUntil(10)[4];
+    expect(textOf(line, 3)).toBe("3☗7六歩一度外れる");
 });

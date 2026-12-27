@@ -10,24 +10,30 @@ interface FileButtonProps {
     onChoose: () => void;
 }
 
+/** 横に並ぶ幅では、棋譜や局面の入口と、線で区切る。 */
+const PLACE_CLASS =
+    "col-span-full md:landscape:border-l md:landscape:border-border md:landscape:ps-3 md:landscape:ms-1";
+
 /** 手元の定跡ファイルを開く入口。 */
 export function FileButton({ waiting, failure, onChoose }: FileButtonProps) {
     if (failure) {
         return (
-            <div className="col-span-full md:landscape:ml-auto">
+            <div className={PLACE_CLASS}>
                 <FailureLine {...failure} />
             </div>
         );
     }
     return (
-        <Button
-            variant="outline"
-            className="relative overflow-hidden px-3 md:landscape:ml-auto"
-            data-usage-action="book.open"
-            onClick={onChoose}
-        >
-            {t("bookPage.open.chooseFile")}
-            {waiting && <Waiting progress={waiting.progress} />}
-        </Button>
+        <div className={PLACE_CLASS}>
+            <Button
+                variant="outline"
+                className="relative w-full overflow-hidden px-3"
+                data-usage-action="book.open"
+                onClick={onChoose}
+            >
+                {t("bookPage.open.chooseFile")}
+                {waiting && <Waiting progress={waiting.progress} />}
+            </Button>
+        </div>
     );
 }

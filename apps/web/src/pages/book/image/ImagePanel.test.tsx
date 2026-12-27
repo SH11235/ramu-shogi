@@ -149,19 +149,27 @@ it("asks to reload when a newer version was deployed", async () => {
     expect(screen.queryByRole("button", { name: t("bookPage.image.retry") })).toBeNull();
 });
 
-it("スマホでは、読めなかった画像の囲みを重ねた欄で直し、読むと閉じる", async () => {
+it("スマホでは、読めなかった画像の囲みを盤の場所で直し、読めたら読み取った盤と切り替えられる", async () => {
     reader.read
         .mockResolvedValueOnce({ ok: false, reason: "noBoard" })
         .mockResolvedValueOnce(readAs(cellsOf(KINGS)));
-    setup();
-    fireEvent.click(await screen.findByRole("button", { name: t("bookPage.image.fitCorners") }));
-    const sheet = screen.getByRole("dialog", { name: t("bookPage.image.source") });
-    within(sheet).getByText(t("bookPage.image.fitHint"));
+    const { board } = setup();
+    await screen.findByText(t("bookPage.image.fitHint"));
     load(100);
     fireEvent.click(named(t("bookPage.image.readFitted")));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await screen.findByText(t("bookPage.image.unknown"));
     expect(reader.read).toHaveBeenCalledTimes(2);
+
+    const source = () => screen.queryByAltText(t("bookPage.image.source"));
+    expect(source()).toBeNull();
+    expect(board()?.position.board["5a"]).toMatchObject({ type: "K" });
+    fireEvent.click(named(t("bookPage.image.source")));
+    await waitFor(() => expect(source()).toBeTruthy());
+    // 見つかった局面と似た局面は、切り替えても残る。
+    screen.getByText(t("bookPage.image.unknown"));
+    fireEvent.click(named(t("bookPage.image.readBoard")));
+    expect(source()).toBeNull();
+    expect(board()?.position.board["5a"]).toMatchObject({ type: "K" });
 });
 
 it("lets the user fit the corners when the board was not found", async () => {
@@ -228,20 +236,44 @@ it("定跡にある局面は、手番と持ち駒を書いて、定跡の中の�
     expect(open).toHaveBeenCalledWith(at.line, "image", { ply: 1, given: true, flipped: false });
 });
 
-it("先後が逆の局面は後に出し、盤を回して開く", async () => {
+it("先後を入れ替えた局面もあれば後に出し、押すと後手を手前にして開く", async () => {
     reader.read.mockResolvedValue(readAs(cellsOf(HIRATE)));
     const { open } = setup(WIDE, [route([], true), route(["2g2f"])]);
     await screen.findByText(t("bookPage.image.known"));
-    const title = screen.getByText(/（先後逆）$/);
-    const same = screen.getByText("1手目 ☗2六歩");
-    expect(same.compareDocumentPosition(title)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(opens()).toHaveLength(1);
+    const [same, reversed] = [named("この局面を開く"), named("手前を後手として開く")];
+    expect(same.compareDocumentPosition(reversed)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     fireEvent.click(named(t("bookPage.image.openMirrored")));
     expect(open).toHaveBeenCalledWith(route([]).line, "image", {
         ply: 0,
         given: true,
         flipped: true,
     });
+});
+
+it("先後を入れ替えた局面だけが定跡にあれば、後手が手前の画像として、画像と同じ向きの盤を出す", async () => {
+    const cells = cellsOf(HIRATE);
+    reader.read.mockResolvedValue(readAs(cells));
+    const { open, board } = setup(PHONE, [route(["2g2f"], true)]);
+    await screen.findByText(t("bookPage.image.known"));
+    expect(board()?.flipped).toBe(true);
+    // 画像の左上は、後手を手前にすると 1九になる。
+    expect(board()?.position.board["1i"]).toMatchObject({ type: "L", owner: "sente" });
+    expect(screen.queryByRole("button", { name: t("bookPage.image.openMirrored") })).toBeNull();
+    fireEvent.click(named(t("bookPage.image.open")));
+    expect(open).toHaveBeenCalledWith(route(["2g2f"]).line, "image", {
+        ply: 1,
+        given: true,
+        flipped: true,
+    });
+});
+
+it("画像から読めない持ち駒も、見つかった局面の分を盤の横に出す", async () => {
+    const moves = "7g7f 3c3d 8h2b+ 3a2b".split(" ");
+    const last = walkLine(route(moves).line)[moves.length];
+    reader.read.mockResolvedValue(readAs(cellsOf(last.sfen)));
+    const { board } = setup(PHONE, [route(moves)]);
+    await screen.findByText(t("bookPage.image.known"));
+    expect(board()?.position.hands).toMatchObject({ sente: { B: 1 }, gote: { B: 1 } });
 });
 
 it("定跡に無ければ似た局面を出し、押すと定跡の中の手順で開く", async () => {
@@ -290,7 +322,7 @@ it("定跡に無い盤を、手番と持ち駒を入れて開く", async () => {
     expect(open).toHaveBeenCalledWith(
         { start: HIRATE.replace(" b ", " w "), startPly: 1, moves: [] },
         "image",
-        { ply: 1 },
+        { ply: 1, flipped: false },
     );
 });
 

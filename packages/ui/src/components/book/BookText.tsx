@@ -3,25 +3,22 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 interface BookScoreProps {
     value: number;
-    /** 塗った札の中で、周りの字の色のまま書く。 */
-    plain?: boolean;
-    /** まだ通っていない手の値。通った手の値より弱く書く。 */
+    /** 太くしない。色は、いつも値の向きだけを表す。 */
     faint?: boolean;
 }
 
-export function BookScore({ value, plain = false, faint = false }: BookScoreProps) {
+export function BookScore({ value, faint = false }: BookScoreProps) {
     return (
         <span
             className={cn(
                 "font-mono",
                 !faint && "font-bold",
                 Math.abs(value) >= 10000 && "text-xs",
-                !plain &&
-                    (faint || value === 0
-                        ? "text-wafuu-sumi-light"
-                        : value > 0
-                          ? "text-wafuu-shu"
-                          : "text-wafuu-ai"),
+                value === 0
+                    ? "text-wafuu-sumi-light"
+                    : value > 0
+                      ? "text-wafuu-shu"
+                      : "text-wafuu-ai",
             )}
         >
             {value > 0 ? "+" : ""}

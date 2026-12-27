@@ -1,11 +1,12 @@
 import { t } from "@shogi/i18n";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
+import { useState } from "react";
 import { recordEnd } from "../give/receive";
 import { cutMoveName } from "../give/useConclusion";
 import { type BookRoute, branchPly, startsLoose } from "../view";
 import { useBookViewer } from "../viewer/context";
 import { startName } from "../viewer/values";
-import { headingRow, lineRows, stopRow } from "./lineRows";
+import { foldRow, headingRow, lineRows, stopRow } from "./lineRows";
 import { rowsHeight, type VirtualRow, VirtualRows } from "./VirtualRows";
 
 /** 上下の余白。 */
@@ -18,10 +19,11 @@ interface LineListProps {
     onOpen: (sfen: string) => void;
 }
 
-/** 棋譜。似た局面から来た手順なら、探した元の手順を上に続ける。 */
+/** 棋譜。似た局面から来た手順なら、探した元の手順を、続きに見えないように上に畳んでおく。 */
 export function LineList({ height, onOpen }: LineListProps) {
     const { layout, line, origin, brokenAt, view, actions } = useBookViewer();
     const notation = useMoveDisplayNotation();
+    const [opensOrigin, setOpensOrigin] = useState(false);
     const row = layout.lineRow;
 
     /** 手順の行。開いた手順から分かれた所に、見出しをはさむ。 */
@@ -52,9 +54,22 @@ export function LineList({ height, onOpen }: LineListProps) {
         return rows;
     }
 
-    const before = view.similar
-        ? rowsOf(view.similar, origin, actions.backToOrigin, { ply: null, keyPrefix: "origin " })
-        : [];
+    const before: VirtualRow[] = [];
+    if (view.similar) {
+        const fold = {
+            text: t("bookPage.line.origin"),
+            open: opensOrigin,
+            onPress: () => setOpensOrigin((open) => !open),
+        };
+        before.push(foldRow("origin", fold, row));
+        if (opensOrigin) {
+            const about = { ply: null, keyPrefix: "origin " };
+            before.push(
+                ...rowsOf(view.similar, origin, actions.backToOrigin, about),
+                headingRow("apart", t("bookPage.line.apart"), row),
+            );
+        }
+    }
     const moves = rowsOf(view, line, actions.goTo, { ply: view.ply });
 
     const end = recordEnd(view);

@@ -6,7 +6,7 @@ export interface ShownPosition {
     at: ViewerPosition;
     /** いまの手順で選んでいる手。1 位の手で延ばした先は含めない。 */
     next: string | null;
-    /** 棋譜で指した手。 */
+    /** 渡された棋譜で指した手。 */
     played: string | null;
 }
 

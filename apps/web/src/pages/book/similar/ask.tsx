@@ -15,7 +15,10 @@ const SimilarAskContext = createContext<SimilarAsk | null>(null);
 export function SimilarAskProvider({ children }: { children: ReactNode }) {
     const { current, view, actions } = useBookViewer();
     const [askedAt, setAskedAt] = useState<string | null>(null);
-    const asked = askedAt === current.sfen && view.panel === "moves";
+    // 候補手の無い局面では、検討の表の下に続くので、検討を始めても閉じない。
+    const stays =
+        view.panel === "moves" || (view.panel === "analyze" && current.moves.length === 0);
+    const asked = askedAt === current.sfen && stays;
     if (askedAt !== null && askedAt !== current.sfen) setAskedAt(null);
     const close = () => setAskedAt(null);
     // 定跡に無い局面では、閉じても候補手の欄にはならない。
@@ -26,7 +29,7 @@ export function SimilarAskProvider({ children }: { children: ReactNode }) {
                 asked,
                 ask() {
                     setAskedAt(current.sfen);
-                    if (view.panel !== "moves") actions.setPanel("moves");
+                    if (!stays) actions.setPanel("moves");
                 },
                 close,
             }}

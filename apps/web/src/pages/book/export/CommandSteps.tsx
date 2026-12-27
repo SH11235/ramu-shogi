@@ -1,7 +1,9 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { useClipboardCopy } from "@shogi/ui/hooks/useClipboardCopy";
 import { Button } from "@shogi/ui/primitives/button";
 import { type ReactNode, useRef } from "react";
+import { TEXT_LINK_CLASS } from "../textLink";
 import { INSTALL_COMMAND, mergeCommand } from "./command";
 import { saveFailureText } from "./saveFailure";
 import type { AddedFile } from "./useAddedFile";
@@ -105,7 +107,7 @@ export function CommandSteps({ base, merged, added }: CommandStepsProps) {
                 href={SOURCE_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-10 items-center self-start text-wafuu-ai underline"
+                className={cn("inline-flex min-h-10 items-center self-start", TEXT_LINK_CLASS)}
             >
                 {t("bookPage.export.command.source")}
             </a>

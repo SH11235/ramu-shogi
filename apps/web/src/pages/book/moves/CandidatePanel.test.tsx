@@ -1,5 +1,5 @@
 import type { AddedGroup, AddedStep } from "@shogi/book-client";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bookValueOf, type Reading } from "../analyze/reading";
@@ -80,8 +80,8 @@ it("最善に近い手だけを出し、「ほか n」を押すと残りがそ�
     const { book } = createTestBook({ "": "2g2f:44 7g7f:40 1g1f:14 9g9f:13 5g5f:0" });
     render(<Page book={book} />);
     fireEvent.click(await screen.findByRole("button", { name: "1手目 ほか2" }));
-    expect(names()).toEqual([...NAMES, "たたむ"]);
-    fireEvent.click(screen.getByRole("button", { name: "たたむ" }));
+    expect(names()).toEqual([...NAMES, "全5手をたたむ"]);
+    fireEvent.click(screen.getByRole("button", { name: "全5手をたたむ" }));
     expect(names()).toEqual([...NAMES.slice(0, 3), "1手目 ほか2"]);
 });
 
@@ -91,14 +91,6 @@ it("欄の高さは、出している行の分だけにする", async () => {
     await screen.findByRole("button", { name: /^2六歩/ });
     const scroller = screen.getByRole("list").parentElement;
     expect(scroller?.style.height).toBe(rem(bookLayout(1280, 800).moveRow));
-});
-
-it("評価値の横の 1 語は、最善の行にだけ書く", async () => {
-    const { book } = createTestBook({ "": "2g2f:144 7g7f:140" });
-    render(<Page book={book} />);
-    const best = await screen.findByRole("button", { name: /^2六歩/ });
-    expect(within(best).getByText("☗やや有利")).toBeTruthy();
-    expect(screen.getAllByText(/有利/)).toHaveLength(1);
 });
 
 describe("検討", () => {
@@ -262,8 +254,8 @@ describe("検討", () => {
     });
 
     it.each([
-        ["3四歩 足す", "☖3四歩 を足しました。手前の評価値も変わりました"],
-        ["8四歩 値を替える", "☖8四歩 が +60 になり、手前の評価値も変わりました"],
+        ["3四歩 足す", "☖3四歩 を足しました。☗2六歩 は +40 → +60"],
+        ["8四歩 値を替える", "☖8四歩 を +60 に替えました。☗2六歩 は +40 → +60"],
     ])("手前の評価値も変わったら、「%s」の知らせの同じ文に書く", async (name, message) => {
         const view = startView({ start: HIRATE, startPly: 0, moves: ["2g2f"] }, 1);
         const { sfen } = walkLine(view.line)[1];
@@ -284,17 +276,18 @@ describe("検討", () => {
         await waitFor(() => expect(notify).toHaveBeenCalledExactlyOnceWith({ message }));
     });
 
-    it("読みが 1 位と見た手に丸の塗りが移り、行の順と番号は変えない", async () => {
+    it("今の読みで最善の手に帯が移って列の見出しにも出し、行の順と番号は変えない", async () => {
         const { read } = setUp(IN_BOOK);
         await read(testReading(HIRATE, 9, "2g2f:50 7g7f:40"));
         const before = rows();
         const filled = () =>
             [...document.querySelectorAll("[data-book-candidate]")]
-                .filter((row) => row.querySelector(".bg-wafuu-shu"))
+                .filter((row) => row.querySelector("[class~='bg-wafuu-shu/15']"))
                 .map((row) => row.textContent?.slice(0, 4));
-        expect(filled()).toEqual(["12六歩"]);
+        const told = () => document.querySelector("[data-best-read]")?.textContent;
+        expect([filled(), told()]).toEqual([["12六歩"], "最善☗2六歩+50"]);
         await read(testReading(HIRATE, 10, "7g7f:80 2g2f:50"));
-        expect(filled()).toEqual(["27六歩"]);
+        expect([filled(), told()]).toEqual([["27六歩"], "最善☗7六歩+80"]);
         expect(rows()).toEqual(before);
     });
 
@@ -308,6 +301,17 @@ describe("検討", () => {
         expect(screen.getByRole("button", { name: /^7六歩, 2位, .*今の読み \+80/ })).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "読みを隠す" }));
         expect(setPanel).toHaveBeenCalledExactlyOnceWith("moves");
+    });
+
+    it.each([
+        ["混ざるときだけ、値を替えられない行にわけを書く", "2g2f:50 7g7f:70", 1],
+        ["混ざらなければ、わけを繰り返さない", "2g2f:50 4g4f:70", 0],
+    ])("替えられる行と%s", async (_, text, count) => {
+        const { read } = setUp({ "": "2g2f:44 7g7f:40", "2g2f": "8c8d:44" });
+        await read(testReading(HIRATE, 9, text));
+        await waitFor(() => expect(rows().length).toBeGreaterThan(1));
+        expect(screen.queryAllByText("先の手で決まる")).toHaveLength(count);
+        expect(screen.queryByRole("button", { name: "2六歩 値を替える" })).toBeNull();
     });
 
     it("定跡にない局面では、読めた手の順に並べ、止めたら良い順にする", async () => {

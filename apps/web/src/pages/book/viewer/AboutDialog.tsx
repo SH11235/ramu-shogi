@@ -1,4 +1,5 @@
 import { formatFileSize } from "@shogi/app-core";
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
 import {
@@ -10,6 +11,7 @@ import {
 } from "@shogi/ui/primitives/dialog";
 import { bookName, positionsText } from "../open/text";
 import { SAMPLE_ID, SAMPLE_LICENSE_URL, SAMPLE_SOURCE_POSITIONS } from "../sample";
+import { TEXT_LINK_CLASS } from "../textLink";
 import { useBookViewer } from "./context";
 import { useCloseOnBack, useReturnFocus } from "./useOverlay";
 
@@ -51,7 +53,10 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
                                 href={SAMPLE_LICENSE_URL}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex min-h-10 items-center self-start underline"
+                                className={cn(
+                                    "inline-flex min-h-10 items-center self-start",
+                                    TEXT_LINK_CLASS,
+                                )}
                             >
                                 {t("bookPage.open.license")}
                             </a>

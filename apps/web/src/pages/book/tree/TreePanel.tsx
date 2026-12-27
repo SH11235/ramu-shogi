@@ -5,9 +5,10 @@ import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/u
 import { formatBookMove } from "@shogi/ui/notation/moveDisplay";
 import { useEffect, useEffectEvent, useState } from "react";
 import { SHOWN_MOVES } from "../layout";
-import { candidateLabels } from "../moves/labels";
+import { candidateLabels, lineLabels } from "../moves/labels";
 import { lineTo, useAheads } from "../moves/useAhead";
 import type { MoveTable } from "../moves/useMoveTable";
+import { outsideMark } from "../similar/outside";
 import { kifuMoveAt } from "../view";
 import { useBookViewer } from "../viewer/context";
 import { signed } from "../viewer/values";
@@ -115,10 +116,14 @@ export function TreePanel({ table, tree, height }: TreePanelProps) {
 
     function describe(id: number): BookTreeBox {
         const node: TreeNode = nodes[id];
-        const { kind, ply, before, usi, move, hidden, back, onPath, parent } = node;
+        const { kind, ply, before, usi, move, hidden, back, onPath, parent, children } = node;
         if (kind === "note" && back !== null) {
             const text = t("bookPage.tree.back", { n: back });
             return { text, label: text };
+        }
+        if (kind === "fold") {
+            const text = t("bookPage.moves.fold");
+            return { text, label: `${t("bookPage.viewer.ply", { n: ply })} ${text}` };
         }
         if (kind === "more") {
             return {
@@ -129,20 +134,23 @@ export function TreePanel({ table, tree, height }: TreePanelProps) {
         if (usi === null) {
             return { text: t("book.graph.startMarkerLabel"), label: t("bookPage.viewer.start") };
         }
-        const name = formatBookMove(before, usi, notation);
+        const name = formatBookMove(before, usi, notation, nodes[parent].usi);
         const then = ahead(lineOf(parent), usi);
         // 途中から棋譜と違う手順でも、同じ手数に同じ手が出てくる。
         const played = !onPath && nodes[parent].onPath && kifuMoveAt(view, ply - 1) === usi;
         const isCandidate = parent === now && isShown;
         const read = isCandidate ? reading?.placed.find((at) => at.usi === usi) : undefined;
         const labels = candidateLabels();
+        // 通り過ぎた手と、先の分かれた枝を並べた手には、1 本の筋の長さを書かない。
+        const counts = (!onPath || ply > current.ply) && children.length < 2;
+        const outside = onPath ? outsideMark(line, ply - line[0].ply) : "left";
         return {
             text: name,
             label: t("bookPage.line.move", { n: ply, move: name }),
             detail: [
                 move?.value != null && t("bookPage.moves.value", { value: signed(move.value) }),
                 move && move.origin !== "book" && t("bookPage.moves.added"),
-                move === null && labels.outside,
+                move === null && outside && lineLabels()[outside],
                 played && t("bookPage.moves.record"),
                 read && bookReadText(read.score, labels),
             ]
@@ -150,14 +158,17 @@ export function TreePanel({ table, tree, height }: TreePanelProps) {
                 .join(" "),
             mark: before.turn === "sente" ? "☗" : "☖",
             value: move ? move.value : read && null,
-            ahead: then && !(isCandidate && comparing) ? aheadText(then, aheadLabels()) : undefined,
+            ahead:
+                then && counts && !(isCandidate && comparing)
+                    ? aheadText(then, aheadLabels())
+                    : undefined,
             read: read && { score: read.score, mate: labels.mate },
             best: isCandidate && usi === best,
             tag:
                 move === null
-                    ? read
+                    ? read || !outside
                         ? undefined
-                        : labels.outside
+                        : lineLabels()[outside]
                     : played
                       ? t("bookPage.moves.played")
                       : move.origin === "book"
@@ -187,13 +198,19 @@ export function TreePanel({ table, tree, height }: TreePanelProps) {
             onToggle={(id) =>
                 tree.setFolds((folds) => toggleFold(folds, nodes[id].key, nodes[id].fan === true))
             }
-            onMore={(id) => tree.setFolds((folds) => showAll(folds, nodes[nodes[id].parent].key))}
+            onMore={(id) => {
+                const { kind, parent } = nodes[id];
+                tree.setFolds((folds) => showAll(folds, nodes[parent].key, kind === "more"));
+            }}
             onHover={(id) => setPreview(id === null ? null : nodes[id].usi)}
             onReach={setReach}
             contain={layout.pageHeight === layout.h}
             labels={{
                 ...treeLabels(),
-                read: comparing ? t("bookPage.analyze.reading") : undefined,
+                ...(comparing && {
+                    value: t("bookPage.analyze.book"),
+                    ahead: t("bookPage.analyze.reading"),
+                }),
             }}
         />
     );

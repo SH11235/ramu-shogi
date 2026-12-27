@@ -16,7 +16,8 @@ const LINE_HEIGHT = 36;
 const PADDING = 9;
 const SIDE_PADDING = 12;
 /** 手の升のうち、字のほか。手数・字の間・次の手への矢印・左右の余白。 */
-const CELL_EXTRA = 42;
+const CELL_EXTRA = 38;
+const BRANCH_INDENT = 24;
 
 /** 漢字は字の大きさのまま、英数字はその 6 割の幅で数える。 */
 const textWidth = (text: string, size = 14) =>
@@ -34,24 +35,37 @@ function valueNote({ step, status }: ListedMove): string | null {
     return step.depth > 0 ? t("bookPage.analyze.depth", { n: step.depth }) : null;
 }
 
-/** 値を書く所の幅。値の代わりに言葉を書くこともある。 */
+/** 値を書く所の幅。値の代わりに言葉を書くこともある。添える言葉は値の下に書く。 */
 function valueWidth(move: ListedMove): number {
     const old = oldValue(move);
     const value = move.status?.value ?? null;
     if (value === null) return 112;
     const note = valueNote(move);
-    return (
-        8 +
-        textWidth(signed(value)) +
-        (old === null ? 0 : textWidth(signed(old)) + 28) +
-        (note === null ? 0 : textWidth(note, 12) + 8)
-    );
+    const values = textWidth(signed(value)) + (old === null ? 0 : textWidth(signed(old)) + 24);
+    return 8 + Math.max(values, note === null ? 0 : textWidth(note, 12));
 }
 
-type NameOf = (move: ListedMove) => string;
+/** `before` は、すぐ左に並ぶ手。 */
+type NameOf = (move: ListedMove, before?: ListedMove) => string;
 
 const cellWidths = (path: readonly ListedMove[], nameOf: NameOf) =>
-    path.map((move) => CELL_EXTRA + textWidth(nameOf(move)));
+    path.map((move, i) => CELL_EXTRA + textWidth(nameOf(move, path[i - 1])));
+
+/**
+ * 分かれた手の並びを始める位置。初めの並びの、同じ手数の手の真下にそろえる。そこから右に手が入らなければ、
+ * 分かれたことだけが分かる字下げにする。`width` は手を並べられる幅。
+ */
+function indentOf(
+    [main]: readonly ListedMove[][],
+    path: readonly ListedMove[],
+    nameOf: NameOf,
+    width: number,
+): number {
+    if (path === main) return 0;
+    const before = main.filter(({ step }) => step.ply < path[0].step.ply);
+    const indent = cellWidths(before, nameOf).reduce((sum, cell) => sum + cell, 0);
+    return indent + cellWidths(path, nameOf)[0] <= width ? indent : BRANCH_INDENT;
+}
 
 /** `width` に、並べた順に入れて折り返したときの段の数。 */
 function countLines(widths: readonly number[], width: number): number {
@@ -75,9 +89,11 @@ export function movesHeight(
     titled = true,
 ): number {
     const inner = width - 2 * SIDE_PADDING;
-    const lines = paths.map((path) =>
-        countLines([...cellWidths(path, nameOf), valueWidth(path[path.length - 1])], inner),
-    );
+    const lines = paths.map((path) => {
+        const room = inner - valueWidth(path[path.length - 1]);
+        const indent = indentOf(paths, path, nameOf, room);
+        return countLines(cellWidths(path, nameOf), room - indent);
+    });
     const title = titled ? TITLE_HEIGHT : 0;
     return title + PADDING + LINE_HEIGHT * lines.reduce((sum, n) => sum + n, 0);
 }
@@ -106,12 +122,16 @@ function Value({ move, pending, skipped }: ValueProps) {
     const old = oldValue(move);
     const note = valueNote(move);
     return (
-        <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
-            {old !== null && (
-                <span className="font-mono text-wafuu-sumi-light">{signed(old)} →</span>
+        <span className="flex flex-col items-end whitespace-nowrap">
+            <span className="leading-4">
+                {old !== null && (
+                    <span className="font-mono text-wafuu-sumi-light">{signed(old)} → </span>
+                )}
+                <BookScore value={value} />
+            </span>
+            {note !== null && (
+                <span className="text-xs leading-4 text-wafuu-sumi-light">{note}</span>
             )}
-            <BookScore value={value} />
-            {note !== null && <span className="text-xs text-wafuu-sumi-light">{note}</span>}
         </span>
     );
 }
@@ -120,6 +140,8 @@ interface MovesRowProps extends Omit<ValueProps, "move"> {
     /** `角換わり ☖3二金 の次`。どこの局面で足した手か。null なら、題の行を出さない。 */
     title: string | null;
     paths: readonly ListedMove[][];
+    /** 欄の幅。 */
+    width: number;
     nameOf: NameOf;
     isCurrent: (move: ListedMove) => boolean;
     locked: boolean;
@@ -132,6 +154,7 @@ interface MovesRowProps extends Omit<ValueProps, "move"> {
 export function MovesRow({
     title,
     paths,
+    width,
     pending,
     skipped,
     nameOf,
@@ -142,6 +165,7 @@ export function MovesRow({
 }: MovesRowProps) {
     const [first] = paths[0];
     const outside = first.status?.connected === false;
+    const count = paths.flat().length;
     return (
         <div
             className={cn(
@@ -159,8 +183,14 @@ export function MovesRow({
                     </span>
                     {onUndo && (
                         <UndoButton
-                            what={paths.flat().map(nameOf).join(" ")}
-                            label={t("bookPage.added.undo")}
+                            what={paths
+                                .flatMap((path) => path.map((move, i) => nameOf(move, path[i - 1])))
+                                .join(" ")}
+                            label={
+                                count > 1
+                                    ? t("bookPage.added.undoAll", { n: count })
+                                    : t("bookPage.added.undo")
+                            }
                             locked={locked}
                             onPress={onUndo}
                         />
@@ -170,24 +200,28 @@ export function MovesRow({
             {paths.map((path) => {
                 const last = path[path.length - 1];
                 const widths = cellWidths(path, nameOf);
+                const room = width - 2 * SIDE_PADDING - valueWidth(last);
                 return (
                     <div
                         key={`${path[0].step.sfen} ${path[0].step.usi}`}
-                        className="flex flex-wrap"
+                        className="flex items-end"
+                        style={{ paddingInlineStart: rem(indentOf(paths, path, nameOf, room)) }}
                     >
-                        {path.map((move, i) => (
-                            <MoveCell
-                                key={`${move.step.sfen} ${move.step.usi}`}
-                                width={widths[i]}
-                                ply={move.step.ply + 1}
-                                name={nameOf(move)}
-                                current={isCurrent(move)}
-                                leads={move !== last}
-                                onOpen={() => onOpen(move)}
-                            />
-                        ))}
+                        <span className="flex min-w-0 flex-1 flex-wrap">
+                            {path.map((move, i) => (
+                                <MoveCell
+                                    key={`${move.step.sfen} ${move.step.usi}`}
+                                    width={widths[i]}
+                                    ply={move.step.ply + 1}
+                                    name={nameOf(move, path[i - 1])}
+                                    current={isCurrent(move)}
+                                    leads={move !== last}
+                                    onOpen={() => onOpen(move)}
+                                />
+                            ))}
+                        </span>
                         <span
-                            className="flex items-center ps-1"
+                            className="flex shrink-0 items-center justify-end"
                             style={{ width: rem(valueWidth(last)), height: rem(LINE_HEIGHT) }}
                         >
                             <Value move={last} pending={pending} skipped={skipped} />
@@ -229,7 +263,7 @@ function MoveCell({ width, ply, name, current, leads, onOpen }: MoveCellProps) {
                     <span className="font-medium">{name}</span>
                 </FitText>
             </button>
-            <span aria-hidden="true" className="w-3.5 shrink-0 text-wafuu-sumi-light">
+            <span aria-hidden="true" className="w-3 shrink-0 text-xs text-wafuu-sumi-light">
                 {leads && "→"}
             </span>
         </span>

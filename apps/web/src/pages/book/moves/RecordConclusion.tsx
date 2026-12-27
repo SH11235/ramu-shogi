@@ -32,8 +32,8 @@ export function useConclusionPlace(
 }
 
 /**
- * 渡された棋譜が、定跡のどこまでに当たるか。棋譜の手順の上にいる間、消さずに出す。外れた手があれば、
- * 押すとその手を選ぶ局面へ、その局面ではその手へ進む。
+ * 渡された棋譜が、定跡のどこまでに当たるか。棋譜の手順の上にいる間、消さずに出す。どの手数からも、
+ * 押すと 1 回で、結論の手を定跡の手と見比べる局面へ移る。そこで表に無い手なら、その手の行を兼ねる。
  */
 export function RecordConclusion({
     place: { height, leavesHere },
@@ -54,7 +54,9 @@ export function RecordConclusion({
     );
     const className =
         "flex w-full shrink-0 items-center gap-2 border-b border-border bg-wafuu-washi px-3 text-left text-sm leading-5 font-semibold text-wafuu-sumi";
-    if (conclusion?.kind !== "left") {
+    const isMove = conclusion?.kind === "left" || conclusion?.kind === "ended";
+    const target = isMove ? conclusion.ply - 1 : null;
+    if (target === null || (target === viewer.current.ply && !leavesHere)) {
         return (
             <p role="status" className={className} style={{ height: rem(height) }}>
                 {text}
@@ -70,7 +72,6 @@ export function RecordConclusion({
         style: { height: rem(height) },
     } as const;
     if (!leavesHere) {
-        const target = conclusion.ply - 1;
         const back = target < viewer.current.ply;
         return (
             <button {...button} onClick={() => actions.goTo(target)}>

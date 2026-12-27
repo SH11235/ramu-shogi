@@ -66,6 +66,9 @@ const ROOMY_HEIGHT = 900;
 
 const fullMoves = (row: number) => HEAD + (SHOWN_MOVES + 1) * row + CARD_BORDER;
 
+/** 次の手の欄が、見出しの字や似た局面の盤を一段小さくしないと、中身が並ばない幅か。 */
+export const isNarrow = ({ movesWidth }: Pick<BookLayout, "movesWidth">) => movesWidth < 400;
+
 /** 配置の長さを style に渡す形。 */
 export const rem = (length: number) => `${length / 16}rem`;
 

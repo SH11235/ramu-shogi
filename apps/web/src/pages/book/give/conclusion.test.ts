@@ -34,9 +34,9 @@ describe("棋譜の結論", () => {
         expect(concludeRecord(left, cut)).toEqual({ kind: "left", ply: 3 });
     });
 
-    it("定跡の終わりを越えて指していたら、定跡の次の手から定跡に無いと言う", () => {
+    it("定跡の終わりを越えて指していたら、候補手にあった最後の手を言う", () => {
         const beyond = [...known, at(3, "2g2f"), at(4, "8c8d")];
-        expect(concludeRecord(beyond, null)).toEqual({ kind: "left", ply: 4 });
+        expect(concludeRecord(beyond, null)).toEqual({ kind: "ended", ply: 3 });
     });
 
     it("最後まで定跡にあれば、そう言う", () => {

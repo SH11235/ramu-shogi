@@ -78,7 +78,7 @@ function PieceBox({ placement, held, onHold, startDrag }: PieceBoxProps) {
                         type="button"
                         key={piece}
                         aria-pressed={held === piece}
-                        // 持っている駒は、置き切っても、放せるように押せるままにする。
+                        // 置き切った駒も、持っている間は無効にしない。フォーカスが外れる。
                         disabled={held !== piece && !hasLeft(placement, piece)}
                         className="flex h-11 touch-none select-none items-center justify-center rounded-md enabled:cursor-pointer enabled:hover:bg-wafuu-washi-warm focus-visible:focus-ring-inset disabled:opacity-30 aria-pressed:bg-wafuu-washi-warm aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-shogi-selected-ring"
                         onPointerDown={(event) =>
@@ -161,12 +161,17 @@ interface FoundProps {
     empty: boolean;
 }
 
+/** 置いた駒を全部含む局面は無く、似た局面だけが見つかったか。 */
+const isNearOnly = ({ result }: PlacedSearch) =>
+    result?.matched === 0 && result.positions.length > 0;
+
 /** 見つかった局面の数。探している間は、前の数のまま。 */
-function FoundCount({ search: { result, searching, percent } }: Pick<FoundProps, "search">) {
+function FoundCount({ search, near = false }: Pick<FoundProps, "search"> & { near?: boolean }) {
+    const { result, searching, percent } = search;
     const slow = useSlow(searching);
     return (
         <span className="flex items-center gap-2 font-mono text-sm" aria-live="polite">
-            {result?.matched.toLocaleString("en-US")}
+            {(near ? result?.positions.length : result?.matched)?.toLocaleString("en-US")}
             {slow && <Spinner size="sm" label="" aria-hidden="true" className="text-wafuu-sumi" />}
             {slow && percent !== null && `${percent}%`}
         </span>
@@ -207,13 +212,13 @@ function FoundPositions({ search, empty, stacked, placed, onSelect }: FoundPosit
     return (
         <>
             {matched === 0 && (
-                <p className="py-2">
+                <p className="py-2 text-balance">
                     {t(positions.length > 0 ? "bookPage.place.near" : "bookPage.place.nothing")}
                 </p>
             )}
             <PositionCards
                 positions={cards}
-                stacked={stacked && matched > 0}
+                stacked={stacked}
                 tinted={placed}
                 showsHands
                 flipBoard={flipped}
@@ -336,7 +341,8 @@ export function PlacePanel() {
             <PieceBox
                 placement={placement}
                 held={picked}
-                onHold={(piece) => hold(piece === picked ? null : { piece })}
+                // 続けて同じ駒を置くつもりで押すことがあるので、もう一度押しても放さない。
+                onHold={(piece) => hold({ piece })}
                 startDrag={startDrag}
             />
             <Guide
@@ -369,6 +375,9 @@ export function PlacePanel() {
         />
     );
     const found = t("bookPage.place.found");
+    // スマホでは一覧を開くまで、似た局面があることを書く所がほかに無い。
+    const near = phone && isNearOnly(search);
+    const listTitle = near ? t("bookPage.similar.title") : found;
     return (
         <Panel
             title={t("bookPage.give.place")}
@@ -380,7 +389,7 @@ export function PlacePanel() {
                 <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
                     {editor}
                     <PanelSheet
-                        title={found}
+                        title={listTitle}
                         open={listed}
                         onOpenChange={(open) => setPlacing((now) => ({ ...now, listed: open }))}
                         ref={restore}
@@ -390,14 +399,17 @@ export function PlacePanel() {
                                 className="h-11 w-full shrink-0 justify-between px-3"
                                 disabled={empty}
                             >
-                                {found}
+                                {listTitle}
                                 <span className="flex items-center gap-2">
-                                    <FoundCount search={search} />
+                                    <FoundCount search={search} near={near} />
                                     <NextIcon className="size-3.5" />
                                 </span>
                             </Button>
                         }
                     >
+                        <p className="py-1 text-xs text-wafuu-sumi-light">
+                            {t("bookPage.place.anyHands")}
+                        </p>
                         {positions}
                     </PanelSheet>
                 </div>
@@ -413,6 +425,9 @@ export function PlacePanel() {
                         <div className="flex h-10 shrink-0 items-center gap-3 border-b border-border px-3">
                             <h3 className="text-base font-medium">{found}</h3>
                             <FoundCount search={search} />
+                            <span className="ms-auto text-xs text-wafuu-sumi-light">
+                                {t("bookPage.place.anyHands")}
+                            </span>
                         </div>
                         {/* 結果が替わったら、上から見せる。 */}
                         <PanelBody key={placing.found?.board} ref={restore}>

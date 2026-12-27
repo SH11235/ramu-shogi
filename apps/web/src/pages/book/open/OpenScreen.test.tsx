@@ -10,6 +10,11 @@ import { choose, openLine, startView } from "../view";
 
 const pickBookFile = vi.hoisted(() => vi.fn());
 vi.mock("./pickFile", () => ({ pickBookFile }));
+const phone = vi.hoisted(() => ({ current: false }));
+vi.mock("@shogi/ui/components/shogi-match/hooks/useMediaQuery", async (load) => ({
+    ...(await load<object>()),
+    useIsMobile: () => phone.current,
+}));
 vi.mock("../viewer/useOverlay", () => ({ useCloseOnBack: () => undefined }));
 vi.mock("../../../components/PageHeader", () => ({ PageHeader: () => null }));
 vi.mock("../../../components/HeaderNav", () => ({ HeaderNav: () => null }));
@@ -102,7 +107,7 @@ describe("前に開いた定跡", () => {
     it("最後に見ていた手を出し、押すと続きから、最初からは初めの局面を開く", async () => {
         const onOpen = await show(createClient(mine));
         const row = screen.getByRole("button", { name: ROW });
-        expect(row.textContent).toBe("my-book4手目 ☖3四歩");
+        expect(row.textContent).toBe("my-book4手目 ☖3四歩 1,235万局面");
         fireEvent.click(row);
         expect(onOpen).toHaveBeenLastCalledWith({ kind: "recent", id: "a1" }, {});
         await menu("最初から");
@@ -334,7 +339,7 @@ describe("前に渡した棋譜と局面", () => {
                 screen.getByRole("heading", { name: "続きから" }).parentElement as HTMLElement,
             ).getAllByRole("listitem");
         expect(places().map(({ textContent }) => textContent)).toEqual([
-            "my-book4手目 ☖3四歩",
+            "my-book4手目 ☖3四歩 1,235万局面",
             "甲 対 乙2手目 ☖8四歩",
             "丙 対 乙2手目 ☖8四歩",
         ]);
@@ -578,4 +583,26 @@ describe("開く失敗", () => {
         await show(createClient(mine), { trouble: "forgotten" });
         expect(screen.getByRole("alert").textContent).toBe("このブラウザに残っていない棋譜です");
     });
+});
+
+it.each([
+    [
+        "パソコンでは戦型の次に、棋譜・画像・局面・ファイルを 1 つの並びにする",
+        false,
+        "矢倉 棋譜を貼る 画像から 駒を並べる 定跡ファイルを開く",
+    ],
+    [
+        "スマホでは棋譜・画像・局面を上に置き、ファイルは戦型の下に残す",
+        true,
+        "棋譜を貼る 画像から 駒を並べる 矢倉 定跡ファイルを開く",
+    ],
+])("%s", async (_, isPhone, order) => {
+    phone.current = isPhone;
+    await show(createClient());
+    phone.current = false;
+    const names = screen.getAllByRole("button").map(({ textContent }) => textContent ?? "");
+    const shown = names.flatMap(
+        (name) => order.split(" ").find((label) => name.startsWith(label)) ?? [],
+    );
+    expect(shown.join(" ")).toBe(order);
 });

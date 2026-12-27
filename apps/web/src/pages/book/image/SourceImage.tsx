@@ -1,4 +1,5 @@
 import type { BoardCorners } from "@shogi/board-reader";
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { type PointerEvent, useRef, useState } from "react";
 import { moveCorner } from "./corners";
@@ -27,6 +28,8 @@ interface SourceImageProps {
     onLoad: (size: ImageSize) => void;
     /** 盤の囲み。無ければ描かない。 */
     corners: BoardCorners | null;
+    /** 囲みの中を、置かれた所いっぱいに広げる。 */
+    zoomed?: boolean;
     onChange: (corners: BoardCorners) => void;
 }
 
@@ -42,13 +45,34 @@ export function guessCorners({ width, height }: ImageSize): BoardCorners {
     ];
 }
 
+/** 四隅を入れる枠。囲みの線と丸が切れない分だけ、外に広げる。 */
+function frameOf(corners: BoardCorners) {
+    const xs = corners.map(([x]) => x);
+    const ys = corners.map(([, y]) => y);
+    const [left, top] = [Math.min(...xs), Math.min(...ys)];
+    const [width, height] = [Math.max(...xs) - left, Math.max(...ys) - top];
+    const pad = 0.03 * Math.max(width, height);
+    return { x: left + width / 2, y: top + height / 2, width: width + pad, height: height + pad };
+}
+
 /** 渡された画像と、盤の囲み。置かれた所いっぱいに広げる。 */
-export function SourceImage({ src, size, onLoad, corners, onChange }: SourceImageProps) {
+export function SourceImage({
+    src,
+    size,
+    onLoad,
+    corners,
+    zoomed = false,
+    onChange,
+}: SourceImageProps) {
     const [preview, setPreview] = useState<BoardCorners>();
     const image = useRef<HTMLImageElement>(null);
     const start = useRef<{ id: number; x: number; y: number } | undefined>(undefined);
     const { width, height } = size;
     const quad = preview ?? corners;
+    const frame =
+        zoomed && corners
+            ? frameOf(corners)
+            : { x: width / 2, y: height / 2, width: width || 1, height: height || 1 };
     function moved(e: PointerEvent, i: number) {
         const rect = image.current?.getBoundingClientRect();
         const origin = start.current;
@@ -63,14 +87,15 @@ export function SourceImage({ src, size, onLoad, corners, onChange }: SourceImag
         );
     }
     return (
-        <div className="flex size-full min-h-0 items-center justify-center p-5 [container-type:size]">
+        <div className="flex size-full min-h-0 items-center justify-center overflow-hidden p-5 [container-type:size]">
             <div
-                className="relative flex max-h-full max-w-full"
+                className={cn("relative flex", width ? "shrink-0" : "max-h-full max-w-full")}
                 style={
                     width
                         ? {
-                              width: `min(100cqw, ${(100 * width) / height}cqh)`,
+                              width: `min(${(100 * width) / frame.width}cqw, ${(100 * width) / frame.height}cqh)`,
                               aspectRatio: width / height,
+                              transform: `translate(${50 - (100 * frame.x) / width}%, ${50 - (100 * frame.y) / height}%)`,
                           }
                         : undefined
                 }

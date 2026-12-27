@@ -46,7 +46,7 @@ interface CardProps extends CardState {
 
 function Card({ point, name, arrow, children, waiting, failure, onOpen }: CardProps) {
     return (
-        <li className="relative">
+        <li className="@container relative">
             <button
                 type="button"
                 data-usage-action="book.open"
@@ -54,19 +54,22 @@ function Card({ point, name, arrow, children, waiting, failure, onOpen }: CardPr
                 className="flex h-full w-full flex-col overflow-hidden rounded-md border border-input bg-background text-left transition-colors hover:border-wafuu-sumi-light hover:bg-muted/50 focus-visible:focus-ring"
                 onClick={onOpen}
             >
+                {/* 盤はどれも似ているので、選ぶ手がかりになる名前を先に読ませる。 */}
+                <span className="flex w-full flex-1 flex-wrap content-start items-baseline justify-between gap-x-1 px-2 py-1.5">
+                    <span className="text-base font-semibold text-wafuu-sumi md:text-lg @xs:text-xl">
+                        {name}
+                    </span>
+                    <span className="flex items-baseline gap-1 text-xs text-wafuu-sumi-light tabular-nums md:text-sm @xs:text-base">
+                        {children}
+                    </span>
+                </span>
                 <span className="relative block w-full">
                     <BookMiniBoard sfen={point.sfen} lastMove={movedSquares(point)} arrow={arrow} />
                     {waiting && <Waiting progress={waiting.progress} />}
                 </span>
-                <span className="flex w-full flex-wrap items-baseline justify-between gap-x-2 px-2 py-1.5">
-                    <span className="text-base font-semibold text-wafuu-sumi">{name}</span>
-                    <span className="flex items-baseline gap-1 text-xs text-wafuu-sumi-light tabular-nums md:text-sm">
-                        {children}
-                    </span>
-                </span>
             </button>
             {failure && (
-                <div className="absolute inset-x-0 top-0 flex aspect-square items-center justify-center bg-background/90 p-2">
+                <div className="absolute inset-x-0 bottom-0 flex aspect-square items-center justify-center bg-background/90 p-2">
                     <FailureLine {...failure} stacked />
                 </div>
             )}

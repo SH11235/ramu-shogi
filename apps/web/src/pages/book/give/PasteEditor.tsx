@@ -1,11 +1,16 @@
 import { t } from "@shogi/i18n";
+import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
 import { Button } from "@shogi/ui/primitives/button";
-import { type ClipboardEvent, useEffect, useEffectEvent, useRef } from "react";
+import { type ClipboardEvent, type ReactNode, useEffect, useEffectEvent, useRef } from "react";
 import { useGive } from "./context";
 
+interface PasteEditorProps {
+    title: ReactNode;
+}
+
 /** 貼り付け欄の中身。［開く］を押すまで、いまの画面を替えない。 */
-export function PasteEditor() {
-    const { editor, edit, submit, receiveFile, chooseFile } = useGive();
+export function PasteEditor({ title }: PasteEditorProps) {
+    const { editor, edit, submit, receiveFile, chooseFile, closeEditor } = useGive();
     const text = editor?.text ?? "";
     const input = useRef<HTMLTextAreaElement>(null);
     const typed = useRef(false);
@@ -33,6 +38,10 @@ export function PasteEditor() {
                 void submit();
             }}
         >
+            <div className="flex items-center justify-between">
+                {title}
+                <CloseIconButton className="size-10" onClick={closeEditor} />
+            </div>
             <textarea
                 ref={input}
                 rows={5}
@@ -66,3 +75,8 @@ export function PasteEditor() {
         </form>
     );
 }
+
+/** ボタンの下に重ねる貼り付け欄の中身。 */
+export const PastePopover = () => (
+    <PasteEditor title={<h2 className="text-sm font-medium">{t("bookPage.give.paste")}</h2>} />
+);

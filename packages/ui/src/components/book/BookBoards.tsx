@@ -156,7 +156,7 @@ export function BookMiniBoard({
                         />
                     )}
                     {marked?.has(square) && (
-                        <span className="absolute inset-0 border-2 border-shogi-selected-ring bg-shogi-selected-ring/20" />
+                        <span className="absolute inset-0 border-2 border-shogi-selected-ring bg-shogi-selected-ring/45" />
                     )}
                 </span>
             ))}

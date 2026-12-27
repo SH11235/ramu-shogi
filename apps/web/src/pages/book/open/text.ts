@@ -9,7 +9,7 @@ import { seenView } from "../link";
 import type { LinePoint } from "../positions";
 import { walkLine } from "../positions";
 import { isSampleOpening, SAMPLE_ID, type SampleOpening } from "../sample";
-import { type BookView, isLine } from "../view";
+import { type BookView, isLine, startsLoose } from "../view";
 import { originName } from "../viewer/values";
 
 /** `12万局面`。 */
@@ -56,10 +56,22 @@ export function viewName({ from, opened }: BookView, book: NamedBook): string {
     return openingName(isSampleOpening(opening) ? opening : undefined);
 }
 
-/** 前に見ていた所の名前。手順の残っていない前の版の記録は、定跡の名前で呼ぶ。 */
+/**
+ * 前に見ていた所の名前。似た局面は、それを探した棋譜か戦型の名前で呼ぶ。手順の残っていない前の版の記録は、
+ * 定跡の名前で呼ぶ。
+ */
 export function placeName(place: SeenPlace | null, book: NamedBook): string {
     const view = place && seenView(place, book.id);
-    return view ? viewName(view, book) : bookName(book);
+    if (!view) return bookName(book);
+    return viewName(view.from === "similar" ? { ...view, from: view.opened.from } : view, book);
+}
+
+/** 手順の始まりにいた所の、手の代わりに書く言葉。局面から始めた手順の始まりは、平手の初めの形ではない。 */
+export function startText(place: SeenPlace, book: NamedBook): string {
+    const view = seenView(place, book.id);
+    if (!view || !startsLoose(view)) return t("bookPage.viewer.start");
+    if (view.from === "similar") return t("bookPage.line.similar");
+    return view.ply % 2 === 0 ? t("bookPage.image.sente") : t("bookPage.image.gote");
 }
 
 /** 前に開いた定跡の名前。見本はどれも同じなので、見ていた所で呼ぶ。 */

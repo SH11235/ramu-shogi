@@ -5,6 +5,8 @@ import type { CutMove } from "../view";
 export type Conclusion =
     /** `ply` の手から、定跡に無い。 */
     | { kind: "left"; ply: number }
+    /** `ply` の手は候補手にあり、その先が定跡に無い。 */
+    | { kind: "ended"; ply: number }
     | { kind: "throughout" }
     /** 途中で一度外れたが、最後の局面は定跡にある。 */
     | { kind: "returned" }
@@ -20,7 +22,7 @@ export function concludeRecord(record: readonly Reached[], cut: CutMove | null):
         const { reason } = outsideOf(record, last.ply, true) ?? {};
         if (reason?.kind === "notCandidate") return { kind: "left", ply: reason.ply };
         if (reason?.kind !== "bookUntil") return { kind: "unknown" };
-        if (reason.ply < last.ply) return { kind: "left", ply: reason.ply + 1 };
+        if (reason.ply < last.ply) return { kind: "ended", ply: reason.ply };
     }
     if (cut) return { kind: "cut", ply: last.ply + 1 };
     const left = record.some(

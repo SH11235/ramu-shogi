@@ -1,5 +1,6 @@
 import { cn } from "@shogi/design-system";
 import type { MouseEvent, ReactNode } from "react";
+import { ChevronIcon } from "../chevron-icon";
 import { BookNoValue, BookScore, FitText } from "./BookText";
 
 export interface BookLineRowProps {
@@ -16,7 +17,7 @@ export interface BookLineRowProps {
     current: boolean;
     /** まだ指していない、1 位の手で延ばした先。 */
     extended?: boolean;
-    /** 1 手前と同じ値。替わった所が目に入るように、弱く書く。 */
+    /** 1 手前と同じ値。替わった所が目に入るように、太くしない。 */
     steady?: boolean;
     /** 同じ局面の、ほかの手の数。 */
     more?: number;
@@ -158,11 +159,35 @@ export function BookLineStop({ ply, name, note }: { ply: number; name: string; n
     );
 }
 
+const HEADING_CLASS =
+    "flex h-full w-full items-end border-b border-border ps-2 pb-1 text-xs font-semibold text-wafuu-sumi";
+
 /** 棋譜の途中で、手順が何かに替わる所の見出し。 */
 export function BookLineHeading({ children }: { children: ReactNode }) {
+    return <p className={HEADING_CLASS}>{children}</p>;
+}
+
+interface BookLineFoldProps {
+    open: boolean;
+    onPress: () => void;
+    children: ReactNode;
+}
+
+/** 畳んである手順の見出し。押すと、下にその手を出す。 */
+export function BookLineFold({ open, onPress, children }: BookLineFoldProps) {
     return (
-        <p className="flex h-full items-end border-b border-border ps-2 pb-1 text-xs font-semibold text-wafuu-sumi">
+        <button
+            type="button"
+            aria-expanded={open}
+            onMouseDown={keepFocus}
+            onClick={onPress}
+            className={cn(
+                HEADING_CLASS,
+                "cursor-pointer items-center justify-between pe-2 pb-0 text-left hover:bg-wafuu-washi-warm focus-visible:focus-ring-inset",
+            )}
+        >
             {children}
-        </p>
+            <ChevronIcon expanded={open} />
+        </button>
     );
 }

@@ -35,7 +35,7 @@ export function BoardColumn({ arrows, marks, override }: BoardColumnProps) {
             ) : (
                 <BookBoard
                     cell={cell}
-                    flipped={view.flipped}
+                    flipped={override?.flipped ?? view.flipped}
                     position={current.position}
                     sfen={current.sfen}
                     lastMove={current.move}

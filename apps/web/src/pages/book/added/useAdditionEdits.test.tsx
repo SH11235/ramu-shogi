@@ -26,12 +26,12 @@ async function addTo(after: Record<string, string>) {
         },
     } as unknown as OpenBook;
     const { positions } = await before.line(LINE);
-    const { position } = walkLine(LINE)[2];
+    const points = walkLine(LINE);
     const viewer = {
         book,
         view: startView(LINE, 2),
-        line: positions.map((at) => ({ ...at, position, passed: true })),
-        current: { ...positions[2], position },
+        line: positions.map((at, i) => ({ ...points[i], ...at, passed: true })),
+        current: { ...points[2], ...positions[2] },
         actions: { notify: vi.fn() },
     } as unknown as BookViewer;
     const { result } = renderHook(useAdditionEdits, {
@@ -46,11 +46,15 @@ async function addTo(after: Record<string, string>) {
     return changed;
 }
 
-it("足した手の値が手前の手へ伝わったら、そう返す", async () => {
-    await expect(addTo({ "": "2g2f:60 7g7f:40", "2g2f": "8c8d:60" })).resolves.toBe(true);
+it("足した手の値が手前の手へ伝わったら、すぐ前の手の値がいくつからいくつになったかを返す", async () => {
+    await expect(addTo({ "": "2g2f:60 7g7f:40", "2g2f": "8c8d:60" })).resolves.toEqual({
+        earlier: { move: "☖8四歩", from: 44, to: 60 },
+    });
 });
 
 it("手前の手の値が変わらなければ、変わったと言わない", async () => {
     // 手順の外の手だけが変わった。
-    await expect(addTo({ "": "2g2f:44 7g7f:41", "2g2f": "8c8d:44" })).resolves.toBe(false);
+    await expect(addTo({ "": "2g2f:44 7g7f:41", "2g2f": "8c8d:44" })).resolves.toEqual({
+        earlier: null,
+    });
 });

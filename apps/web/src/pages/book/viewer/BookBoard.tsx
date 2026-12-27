@@ -24,24 +24,19 @@ export interface ArrowMoves {
     best: string | null;
     /** 中を抜いた矢印を引く、棋譜で指した手。 */
     played: string | null;
-    /** 細い矢印を引く、見ている行の手。 */
+    /** マウスかキーで見ている行の手。ある間は、この手の矢印だけを引く。 */
     preview: string | null;
 }
 
 /** 手ごとに矢印は 1 本。成と不成は同じ矢印になる。 */
 function movesToDraw({ best, played, preview }: ArrowMoves) {
-    const drawn = new Set<string>();
-    const all = [
-        { usi: best, emphasis: "primary", outline: false },
-        { usi: played, emphasis: "primary", outline: true },
-        { usi: preview, emphasis: "secondary", outline: false },
-    ] as const;
-    return all.flatMap(({ usi, ...look }) => {
-        const path = usi?.slice(0, 4);
-        if (!path || drawn.has(path)) return [];
-        drawn.add(path);
-        return [{ usi: path, ...look }];
-    });
+    const [bestPath, playedPath, previewPath] = [best, played, preview].map((usi) =>
+        usi?.slice(0, 4),
+    );
+    const shown = previewPath ? [previewPath] : [...new Set([bestPath, playedPath])];
+    return shown.flatMap((usi) =>
+        usi ? { usi, outline: usi === playedPath && usi !== bestPath } : [],
+    );
 }
 
 /** 盤と駒台の間の px。駒台は盤の下端 (反転したときの相手側は上端) にそろう。 */
@@ -191,8 +186,8 @@ export function BookBoard({
     const pressable = new Set(override ? [] : [...own, ...(shadow?.targets ?? [])]);
 
     function arrowMarks(moves: ArrowMoves): ShogiBoardMark[] {
-        return movesToDraw(moves).flatMap(({ usi, emphasis, outline }) => {
-            const arrow = moveArrow(usi, position.turn, emphasis);
+        return movesToDraw(moves).flatMap(({ usi, outline }) => {
+            const arrow = moveArrow(usi, position.turn, "primary");
             if (!arrow) return [];
             const { dropPiece } = arrow;
             const dropFrom = dropPiece && handPoint(position, dropPiece, { cell, flipped, narrow });

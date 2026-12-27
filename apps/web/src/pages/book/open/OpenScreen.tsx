@@ -40,7 +40,7 @@ interface OpenScreenProps {
  * 横長では 4 枚 2 段、縦長では 3 枚 3 段で、9 つ目の枠に自分の棋譜・局面の入口を置く。
  */
 const FRAME_CLASS =
-    "gap-3 py-3 md:gap-4 md:py-4 md:landscape:max-w-[calc(4*min(max(10.5rem,(100svh-22.5rem)/2),32rem)+5rem)] md:portrait:max-w-[calc(3*min(max(10.5rem,(100svh-19rem)/3),32rem)+4rem)]";
+    "gap-3 py-3 md:gap-4 md:py-4 md:landscape:max-w-[calc(4*min(max(10.5rem,(100svh-23rem)/2),32rem)+5rem)] md:portrait:max-w-[calc(3*min(max(10.5rem,(100svh-19.75rem)/3),32rem)+4rem)]";
 const GRID_CLASS =
     "grid grid-cols-2 gap-x-3 gap-y-4 md:gap-4 md:landscape:grid-cols-4 md:portrait:grid-cols-3";
 const GIVE_CLASS =
@@ -199,17 +199,20 @@ export function OpenScreen({
     // URL の定跡がすぐに開くとき、一覧を一瞬だけ見せない。
     const resuming = !pressed && opening !== null && opening.progress === null;
 
+    const fileButton = (
+        <FileButton
+            waiting={waitingAt(opening?.source.kind === "file")}
+            failure={failureAt(failure?.source.kind === "file")}
+            onChoose={() => void chooseFile()}
+        />
+    );
     const ways = (
         <GiveRow
             waiting={waitingAt(openingPlace === "give")}
             failure={refusal === null ? failureAt(failurePlace === "give") : { text: refusal }}
             onPlace={() => open(sampleSource(), { view: setPanel(sampleView(null), "place").view })}
         >
-            <FileButton
-                waiting={waitingAt(opening?.source.kind === "file")}
-                failure={failureAt(failure?.source.kind === "file")}
-                onChoose={() => void chooseFile()}
-            />
+            {!phone && fileButton}
         </GiveRow>
     );
 
@@ -294,7 +297,7 @@ export function OpenScreen({
                                     })
                                 )}
                             </ul>
-                            {!phone && <div className={GIVE_CLASS}>{ways}</div>}
+                            {phone ? fileButton : <div className={GIVE_CLASS}>{ways}</div>}
                         </div>
                     </>
                 )}

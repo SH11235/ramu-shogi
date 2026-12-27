@@ -66,7 +66,7 @@ interface TreeOptions {
     limit: number;
     /** 手数ごとの、上位でなくても出しておく候補手。 */
     keep?: (ply: number) => string | null;
-    /** 検討で見つけた手。いまの局面の候補手の下に、この順で続ける。 */
+    /** 検討で見つけた手。定跡にある手は候補手の順の所に、無い手はその下に、この順で続ける。 */
     found?: readonly string[];
     follow: ReturnType<typeof createFollow>;
 }
@@ -160,10 +160,14 @@ export function buildTree({
         const fanned = folds.opened.has(key) || (rest === "all" && !folds.closed.has(key));
 
         let shown: (BookMove | null)[];
+        let isFull = false;
         if (fanned) {
             const kept = index === null ? null : (keep?.(nodes[id].ply) ?? null);
             const first = index === now ? limit : Math.min(OTHERS, limit);
-            shown = folds.full.has(key) ? [...moves] : [...shortlist(moves, first, [next, kept])];
+            const looked = index === now ? found : [];
+            const brief = shortlist(moves, first, [next, kept, ...looked]);
+            isFull = folds.full.has(key) && brief.length < moves.length;
+            shown = folds.full.has(key) ? [...moves] : [...brief];
             if (next !== null && !passed) shown.push(null);
         } else if (next !== null) shown = [passed ?? null];
         else shown = rest === "none" ? [] : moves.slice(0, 1);
@@ -228,10 +232,9 @@ export function buildTree({
         }
         const hidden =
             moves.length - nodes[id].children.filter((child) => nodes[child].move).length;
-        if (fanned && hidden > 0) {
-            children.push(
-                add(id, { key: `${key}+`, kind: "more", before: place.position, hidden }),
-            );
+        if (fanned && (hidden > 0 || isFull)) {
+            const kind = isFull ? "fold" : "more";
+            children.push(add(id, { key: `${key}+`, kind, before: place.position, hidden }));
         }
         stack.push(...branches.reverse());
     }
@@ -252,9 +255,10 @@ export const toggleFold = ({ opened, closed, full }: TreeFolds, key: string, fan
     full: fan ? withKey(full, key, false) : full,
 });
 
-export const showAll = (folds: TreeFolds, key: string): TreeFolds => ({
+/** 候補手を全部出すか、また「ほか n」にまとめる。 */
+export const showAll = (folds: TreeFolds, key: string, all: boolean): TreeFolds => ({
     ...folds,
-    full: withKey(folds.full, key, true),
+    full: withKey(folds.full, key, all),
 });
 
 /** 手順のどこから、どの手を続けて指すと `id` に着くか。 */

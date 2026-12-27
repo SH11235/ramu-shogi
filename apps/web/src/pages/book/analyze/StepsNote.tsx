@@ -1,70 +1,65 @@
 import type { AddedStep } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
+import { FitText } from "@shogi/ui/components/book/BookText";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
+import type { MoveDisplayNotation } from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
-import type { ReactNode } from "react";
-import { removedWith, usedMovesOf } from "../added/entries";
 import { stepName } from "../added/names";
-import { useBookViewer, type ViewerPosition } from "../viewer/context";
 import { ROW_BUTTON_CLASS } from "../viewer/rowButton";
-import { chosenGroup, type MoveRow, stepsBefore } from "./adding";
 
-interface StepsNoteProps {
-    at: ViewerPosition;
-    rows: readonly MoveRow[];
-    busy: boolean;
-    onUndo: (id: string) => void;
+/** 手の名前を全部書く数の上限。これより長ければ、初めと終わりの手だけを書く。 */
+const NAMED = 3;
+
+/** まとめて足すか取り消す手。長くても 1 行に収まるように書く。 */
+function stepsText(steps: readonly AddedStep[], notation: MoveDisplayNotation): string {
+    const n = steps.length;
+    if (n > NAMED) {
+        const [first, last] = [steps[0], steps[n - 1]].map((step) => stepName(step, notation));
+        return t("bookPage.analyze.range", { first, last, n });
+    }
+    return steps.map((step, i) => stepName(step, notation, steps[i - 1])).join(" → ");
 }
 
-/**
- * 行の手のほかに、一緒に足す手か、一緒に取り消す手。行のボタンでは何が変わるか分からないので、手の名前で出す。
- */
-export function StepsNote({ at, rows, busy, onUndo }: StepsNoteProps) {
-    const { state, line } = useBookViewer();
-    const notation = useMoveDisplayNotation();
-    const { groups } = state.additions;
-    if (!state.writable) return <Note text={t("bookPage.analyze.readOnly")} />;
+const ROW_CLASS = "flex h-full items-center gap-3 border-b border-border text-xs text-wafuu-sumi";
 
-    const namesOf = (steps: readonly AddedStep[]) =>
-        steps.map((step) => stepName(step, notation)).join(" → ");
-    const chains = rows.flatMap(({ usi }) => {
-        const group = chosenGroup(groups, at.sfen, usi);
-        const steps = group
-            ? removedWith(groups, group.id)
-                  .flatMap(usedMovesOf)
-                  .map(({ step }) => step)
-            : [];
-        return group && steps.length > 1 ? [{ id: group.id, moves: namesOf(steps) }] : [];
-    });
-    const before = at.known === null ? null : stepsBefore(line, at.ply - line[0].ply);
+/** 行のボタンで、その手と一緒に足す手。別のタブで足していて足せなければ、`steps` は null。 */
+export function EarlierSteps({ steps }: { steps: readonly AddedStep[] | null }) {
+    const notation = useMoveDisplayNotation();
     return (
-        <>
-            {before && before.length > 0 && (
-                <Note text={t("bookPage.analyze.together", { moves: namesOf(before) })} />
-            )}
-            {chains.map(({ id, moves }) => (
-                <Note key={id} text={t("bookPage.analyze.chain", { moves })}>
-                    <Button
-                        variant="outline"
-                        className={ROW_BUTTON_CLASS}
-                        aria-label={`${moves} ${t("bookPage.added.undo")}`}
-                        aria-busy={busy}
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => !busy && onUndo(id)}
-                    >
-                        {t("bookPage.added.undo")}
-                    </Button>
-                </Note>
-            ))}
-        </>
+        <p className={`${ROW_CLASS} bg-wafuu-washi px-3`}>
+            <FitText align="start">
+                {steps
+                    ? t("bookPage.analyze.together", { moves: stepsText(steps, notation) })
+                    : t("bookPage.analyze.readOnly")}
+            </FitText>
+        </p>
     );
 }
 
-function Note({ text, children }: { text: string; children?: ReactNode }) {
+interface AddedChainProps {
+    /** 上の行の手と、それと一緒に足した手。 */
+    steps: readonly AddedStep[];
+    busy: boolean;
+    onUndo: () => void;
+}
+
+/** 行の手を取り消すと、一緒に消える手。その行のすぐ下に、同じ面で続ける。 */
+export function AddedChain({ steps, busy, onUndo }: AddedChainProps) {
+    const notation = useMoveDisplayNotation();
+    const moves = stepsText(steps, notation);
     return (
-        <div className="flex min-h-11 items-center justify-between gap-3 border-b border-border px-3 py-1 text-xs leading-5 text-wafuu-sumi">
-            <p className="min-w-0">{text}</p>
-            {children}
+        <div className={`${ROW_CLASS} bg-wafuu-washi ps-10 pe-3`}>
+            <FitText align="start">{moves}</FitText>
+            <Button
+                variant="outline"
+                className={ROW_BUTTON_CLASS}
+                aria-label={`${moves} ${t("bookPage.added.undo")}`}
+                aria-busy={busy}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => !busy && onUndo()}
+            >
+                {t("bookPage.added.undo")}
+            </Button>
         </div>
     );
 }

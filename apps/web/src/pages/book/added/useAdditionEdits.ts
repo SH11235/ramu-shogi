@@ -4,6 +4,7 @@ import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/u
 import { useState, useSyncExternalStore } from "react";
 import { lineTo } from "../moves/useAhead";
 import { useBookViewer, type ViewerPosition } from "../viewer/context";
+import { moveNameAt } from "../viewer/values";
 import { type AddedMove, isFile, removedWith, usedMovesOf } from "./entries";
 import { stepName } from "./names";
 import { type Removal, removalsOf } from "./removals";
@@ -16,6 +17,13 @@ const playedValues = (line: readonly Pick<ViewerPosition, "move" | "moves">[]) =
     line
         .slice(1)
         .map(({ move }, i) => line[i].moves.find(({ usi }) => usi === move)?.value ?? null);
+
+/** 手を足して評価値が替わった、手前の手。 */
+export interface EarlierChange {
+    move: string;
+    from: number;
+    to: number | null;
+}
 
 /** 足した手を変える操作。できなければ理由を知らせ、null を返す。 */
 export function useAdditionEdits() {
@@ -74,8 +82,8 @@ export function useAdditionEdits() {
         busy,
         /** まだ元に戻していないもの。 */
         removals,
-        /** いまの局面で足す。手前の手の評価値も替わったかを返し、足せなければ null。 */
-        async add(steps: AddedStep[]): Promise<boolean | null> {
+        /** いまの局面で足す。評価値の替わった手前の手のうち、いちばん近いものを返す。足せなければ null。 */
+        async add(steps: AddedStep[]): Promise<{ earlier: EarlierChange | null } | null> {
             const path = lineTo({ view, line }, current.ply);
             const before = playedValues(line).slice(0, path.moves.length);
             const added = await run(() => book.additions.add(steps, path));
@@ -85,7 +93,12 @@ export function useAdditionEdits() {
                 ({ positions }) => playedValues(positions),
                 () => before,
             );
-            return before.some((value, i) => value !== null && value !== after[i]);
+            const changes = before.flatMap((from, i) =>
+                from !== null && from !== after[i]
+                    ? { move: moveNameAt(line, i + 1, notation), from, to: after[i] }
+                    : [],
+            );
+            return { earlier: changes.at(-1) ?? null };
         },
         /** 取り消すと行き場の無くなる、先に続けて足した手も一緒に取り消す。 */
         async remove(id: string): Promise<Removal | null> {

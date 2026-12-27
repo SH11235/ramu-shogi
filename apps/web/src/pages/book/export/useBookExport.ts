@@ -2,6 +2,7 @@ import { t } from "@shogi/i18n";
 import { useBlocker } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import type { BookViewer } from "../viewer/context";
+import { madeText } from "./command";
 import { type ExportPhase, exportStoreOf, sameMoves } from "./exportStore";
 import { failureView } from "./failure";
 import { abandonExport, confirmLeave, isUnsaved, losesExport } from "./leave";
@@ -59,7 +60,7 @@ export function useBookExport({
         if (settled.kind === "done") {
             // 保存していない間は表題の行か ⋯ に印が残るので、閲覧に重ねたままにしない。
             actions.notify({
-                message: t("bookPage.export.made"),
+                message: madeText(book),
                 action: {
                     label: t("bookPage.export.save"),
                     onSelect() {

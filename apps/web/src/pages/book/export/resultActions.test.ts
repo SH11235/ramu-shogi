@@ -23,7 +23,7 @@ const shown = (change: Partial<typeof DONE>, outdated = false) => {
 
 it.each([
     ["まだ保存していない", {}, "save* open"],
-    ["保存先が分かっている", { handle }, "open*"],
+    ["保存先が分かっている", { handle }, "save open*"],
     ["ダウンロードで渡した", { downloaded: true }, "save open*"],
     ["開けずに、ブラウザにだけ残っている", { kept }, "save* open"],
     ["保存先の空きが足りない", problem("full"), "save* open"],

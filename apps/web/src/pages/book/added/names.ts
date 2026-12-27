@@ -11,9 +11,15 @@ import type { SampleOpening } from "../sample";
 import { moveNameAt } from "../viewer/values";
 import type { countAdditions, ListedMove } from "./entries";
 
-export function stepName({ sfen, usi }: AddedStep, notation: MoveDisplayNotation): string {
+/** `before` は、並べて書く 1 つ前の手。 */
+export function stepName(
+    { sfen, ply, usi }: AddedStep,
+    notation: MoveDisplayNotation,
+    before?: AddedStep,
+): string {
     const position = parseStudySfen(sfen);
-    return withTurnMark(position.turn, formatBookMove(position, usi, notation));
+    const previous = before?.ply === ply - 1 ? before.usi : null;
+    return withTurnMark(position.turn, formatBookMove(position, usi, notation, previous));
 }
 
 /**

@@ -6,11 +6,12 @@ import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/u
 import { Button } from "@shogi/ui/primitives/button";
 import { type ReactNode, useState } from "react";
 import { seenView } from "../link";
-import { isJustOpened } from "../sample";
+import { isJustOpened, SAMPLE_ID } from "../sample";
+import { TEXT_LINK_CLASS } from "../textLink";
 import type { BookView } from "../view";
 import { type BookWork, workText } from "./bookWorks";
 import { RowMenu } from "./RowMenu";
-import { bookName, lastPoint, placeName, recentName } from "./text";
+import { bookName, lastPoint, placeName, positionsText, recentName, startText } from "./text";
 import { type Failure, FailureLine, Waiting } from "./Waiting";
 
 /** はじめに並べる数。数が増えても、下の盤の場所を変えないように 1 段に収める。 */
@@ -54,9 +55,9 @@ function PlaceCard({ name, note, onOpen, children, wide }: PlaceCardProps) {
 }
 
 /** 見ていた局面。`13手目 ☗1六歩`。 */
-function usePlaceNote(place: RecentBook["last"]) {
+function usePlaceNote(place: RecentBook["last"], book: RecentBook) {
     const point = lastPoint(place, useMoveDisplayNotation());
-    return point && (point.text || t("bookPage.viewer.start"));
+    return place && point && (point.text || startText(place, book));
 }
 
 interface RecentItemProps {
@@ -88,7 +89,7 @@ function RecentItem({
     onRemoveStored,
     onForget,
 }: RecentItemProps) {
-    const place = usePlaceNote(handed ?? book.last);
+    const place = usePlaceNote(handed ?? book.last, book);
     // 渡された局面を開く定跡を選ぶときは、定跡の名前で並べる。
     const name = handed ? bookName(book) : recentName(book);
     const running = work?.state === "running" ? work : null;
@@ -96,7 +97,13 @@ function RecentItem({
     // 読んでいる途中のファイルを消すと、保存先に書きかけが残る。
     const disabled = running !== null;
     const done = work?.state === "done" && work.text;
-    const note = book.access === "choose" ? t("bookPage.open.needsFile") : place;
+    // 同じ所から切り出した定跡は、名前も見ていた所も同じになる。
+    const size =
+        book.id === SAMPLE_ID || book.positions === null ? "" : positionsText(book.positions);
+    const note =
+        book.access === "choose"
+            ? t("bookPage.open.needsFile")
+            : [place, size].filter(Boolean).join(" ");
     return (
         <PlaceCard
             name={name}
@@ -151,7 +158,7 @@ interface EarlierItemProps {
 
 /** 前に渡した棋譜か局面。URL に局面を書かないので、後で開き直す道はここだけになる。 */
 function EarlierItem({ book, place, onOpen }: EarlierItemProps) {
-    const note = usePlaceNote(place);
+    const note = usePlaceNote(place, book);
     return <PlaceCard name={placeName(place, book)} note={note} onOpen={onOpen} />;
 }
 
@@ -209,7 +216,7 @@ export function RecentBooks({ books, handed, item, onOpenEarlier }: RecentBooksP
                 {hidden > 0 && (
                     <button
                         type="button"
-                        className="min-h-10 shrink-0 rounded-md text-sm text-wafuu-sumi underline max-md:-my-2.5 underline-offset-4 transition-colors hover:text-wafuu-shu focus-visible:focus-ring"
+                        className={cn("min-h-10 shrink-0 text-sm max-md:-my-2.5", TEXT_LINK_CLASS)}
                         onClick={() => setAll(true)}
                     >
                         {t("bookPage.open.more", { n: hidden })}

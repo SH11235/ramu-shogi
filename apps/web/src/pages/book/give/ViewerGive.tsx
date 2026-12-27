@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
+import { focusMoves } from "../moves/focusMoves";
 import { SimilarAskProvider } from "../similar/ask";
 import { useBookViewer } from "../viewer/context";
 import { GiveProvider } from "./GiveProvider";
@@ -21,6 +22,8 @@ export function ViewerGive({ children }: { children: ReactNode }) {
         // 定跡を読めなくなっていても、棋譜の盤は出す。
         const received = await receiveRecord(book, record, signal).catch(() => null);
         if (signal.aborted) return;
+        // 貼り付け欄が閉じると、フォーカスは開いたボタンへ戻り、押していないボタンに枠が付く。
+        focusMoves();
         const { line, names, cut } = record;
         if (!received) return actions.open(line, "kifu", { names, cut });
         actions.open(received.line, received.from, received.options);

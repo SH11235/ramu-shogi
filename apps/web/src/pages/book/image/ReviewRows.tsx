@@ -14,7 +14,14 @@ const codes = ["K", "R", "B", "G", "S", "N", "L", "P", "+R", "+B", "+S", "+N", "
 const all = [...codes, ...codes.map((code) => code.toLowerCase()), ""];
 const choice =
     "flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-wafuu-washi-warm focus-visible:focus-ring-inset aria-pressed:bg-wafuu-washi-warm aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-shogi-selected-ring";
-function OtherPieces({ piece, choose }: { piece: string; choose: (code: string) => void }) {
+
+interface OtherPiecesProps {
+    piece: string;
+    flip: boolean;
+    choose: (code: string) => void;
+}
+
+function OtherPieces({ piece, flip, choose }: OtherPiecesProps) {
     const [open, setOpen] = useState(false);
     return (
         <Popover modal open={open} onOpenChange={setOpen}>
@@ -36,7 +43,7 @@ function OtherPieces({ piece, choose }: { piece: string; choose: (code: string) 
                             choose(code);
                         }}
                     >
-                        <PieceImage code={code} />
+                        <PieceImage code={code} flip={flip} />
                     </button>
                 ))}
             </PopoverContent>
@@ -80,10 +87,7 @@ export function ReviewRows({ draft, setDraft, corners, src }: ReviewRowsProps) {
                         <svg
                             aria-hidden="true"
                             viewBox={`${x} ${y} ${width} ${height}`}
-                            className={cn(
-                                "mr-2 size-10 shrink-0 overflow-hidden",
-                                draft.reversed && "rotate-180",
-                            )}
+                            className="mr-2 size-10 shrink-0 overflow-hidden"
                         >
                             <image href={src} width={size.width} height={size.height} />
                         </svg>
@@ -95,11 +99,12 @@ export function ReviewRows({ draft, setDraft, corners, src }: ReviewRowsProps) {
                                 aria-pressed={!doubtful && piece === code}
                                 onClick={() => setDraft(correct(draft, i, code))}
                             >
-                                <PieceImage code={code} />
+                                <PieceImage code={code} flip={draft.reversed} />
                             </button>
                         ))}
                         <OtherPieces
                             piece={piece}
+                            flip={draft.reversed}
                             choose={(code) => setDraft(correct(draft, i, code))}
                         />
                         {piece !== read && (

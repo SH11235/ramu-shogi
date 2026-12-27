@@ -94,6 +94,29 @@ describe("BookMoveTree", () => {
         expect(onSelect).toHaveBeenCalledTimes(1);
     });
 
+    it("「ほか」を出した後の「たたむ」も、手ではなく開閉として押せる", () => {
+        const fold = node("/a/+", [], { kind: "fold" });
+        const nodes = NODES.map((at, id) => (id === 5 ? fold : at));
+        const describe = (id: number) => {
+            const text = id === 5 ? "たたむ" : NAMES[id];
+            return { text, label: text };
+        };
+        const { onSelect, onMore } = show({ nodes, describe });
+        fireEvent.click(button("たたむ"));
+        expect(onMore).toHaveBeenCalledExactlyOnceWith(5);
+        expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it("手に添える言葉があっても、その先の長さを消さない", () => {
+        const describe = (id: number) => ({
+            text: NAMES[id],
+            label: NAMES[id],
+            ...(id === 3 && { value: 10, ahead: "6手", tag: "足した手" }),
+        });
+        show({ describe });
+        expect(button("8四歩").textContent).toBe("8四歩+10足した手6手");
+    });
+
     it("続けて 2 回押しても、動いてきた別の手へは進まない", () => {
         const now = vi.spyOn(performance, "now").mockReturnValue(1000);
         const { onSelect } = show();
@@ -106,18 +129,18 @@ describe("BookMoveTree", () => {
         expect(onSelect).toHaveBeenLastCalledWith(4);
     });
 
-    it("評価値と続きの見出しは手のある列のどれにも出し、検討の間はいまの局面の候補の列だけ読みにする", () => {
-        const { container } = show({ labels: { ...LABELS, read: "今の読み" } });
+    it("評価値と、その右に書くものの名前は、次の手の列にだけ出す", () => {
+        const { container } = show({ labels: { ...LABELS, ahead: "今の読み" } });
         const header = container.querySelector("[aria-hidden=true].sticky");
         expect([...(header?.children ?? [])].map((at) => at.textContent)).toEqual([
             "開始",
-            "1手目評価値続き",
+            "1手目",
             "2手目評価値今の読み",
-            "3手目評価値続き",
+            "3手目",
         ]);
     });
 
-    it("矢印と同じ色で塗るのは、定跡の最善では手番の印、検討の間は今の読みの値にする", () => {
+    it("矢印と同じ色で塗るのは、定跡の最善では手番の印、検討の間は箱の全体にする", () => {
         const describe = (read?: BookTreeBox["read"]) => (id: number) => ({
             text: NAMES[id],
             label: NAMES[id],
@@ -130,7 +153,8 @@ describe("BookMoveTree", () => {
         unmount();
         show({ describe: describe({ score: { kind: "cp", value: 82 }, mate: "詰み" }) });
         expect(button("8四歩").textContent).toBe("☗8四歩+10+82");
-        expect(button("8四歩").querySelector("[data-best-read]")?.textContent).toBe("+82");
+        expect(button("8四歩").classList).toContain("bg-wafuu-shu/15");
+        expect(button("3四歩").classList).not.toContain("bg-wafuu-shu/15");
     });
 
     it("マウスを乗せて知らせるのは、いまの局面の候補だけ", () => {

@@ -4,8 +4,10 @@ import { t } from "@shogi/i18n";
 import {
     BookSimilarCard,
     type BookSimilarCardProps,
+    SIMILAR_CELL,
 } from "@shogi/ui/components/book/BookSimilarCard";
 import { squares } from "../image/reading";
+import { rem } from "../layout";
 
 /** 見つかった局面に書く言葉。 */
 export const positionLabels = (): BookSimilarCardProps["labels"] => ({
@@ -14,7 +16,8 @@ export const positionLabels = (): BookSimilarCardProps["labels"] => ({
         side === "sente" ? t("bookPage.similar.senteTurn") : t("bookPage.similar.goteTurn"),
     turnIs: (side) =>
         side === "sente" ? t("bookPage.similar.turnSente") : t("bookPage.similar.turnGote"),
-    placed: (piece, square) => t("bookPage.similar.placed", { piece, square }),
+    turnOnly: t("bookPage.similar.turnOnly"),
+    placed: (piece, square, from) => t("bookPage.similar.placed", { piece, square, from }),
     hands: t("bookPage.similar.hand"),
     noHands: t("bookPage.similar.noHand"),
     present: (piece) => t("bookPage.similar.present", { piece }),
@@ -50,14 +53,19 @@ export function PositionCards({
     ...card
 }: PositionCardsProps) {
     const labels = positionLabels();
+    /** 盤と、そのまわりの線と余白。 */
+    const width = 9 * (card.cell ?? SIMILAR_CELL) + 10;
     return (
         <div
             className={cn(
                 "grid",
-                stacked
-                    ? "grid-cols-[repeat(auto-fill,minmax(11.875rem,1fr))]"
-                    : "grid-cols-[repeat(auto-fill,minmax(min(21rem,100%),1fr))]",
+                !stacked && "grid-cols-[repeat(auto-fill,minmax(min(21rem,100%),1fr))]",
             )}
+            style={
+                stacked
+                    ? { gridTemplateColumns: `repeat(auto-fill,minmax(${rem(width)},1fr))` }
+                    : undefined
+            }
         >
             {positions.map((position, index) => (
                 <BookSimilarCard

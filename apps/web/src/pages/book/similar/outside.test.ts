@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { outsideOf } from "./outside";
+import { outsideMark, outsideOf } from "./outside";
 
 const at = (
     ply: number,
@@ -11,6 +11,29 @@ const at = (
     move,
     known: known === undefined ? candidates.length > 0 : known,
     moves: candidates.map((usi) => ({ usi })),
+});
+
+describe("棋譜の行の印", () => {
+    const marks = (line: ReturnType<typeof at>[]) => line.map((_, i) => outsideMark(line, i));
+
+    it("外れたきりの手には、その 1 手だけに印を付ける", () => {
+        const left = [at(0, null, ["7g7f"]), at(1, "9g9f"), at(2, "3c3d"), at(3, "1g1f")];
+        expect(marks(left)).toEqual([null, "left", null, null]);
+        // 候補手にある手の先が無いだけなら、外れた手ではない。
+        const ended = [at(0, null, ["7g7f"]), at(1, "7g7f"), at(2, "3c3d")];
+        expect(marks(ended)).toEqual([null, null, null]);
+    });
+
+    it("後で定跡の局面に戻るなら、外れた最初の手に、一度外れると書く", () => {
+        const back = [
+            at(0, null, ["7g7f"]),
+            at(1, "9g9f", ["8c8d"]),
+            at(2, "3c3d", ["2g2f"]),
+            at(3, "2g2f", ["8c8d"]),
+            at(4, "1c1d"),
+        ];
+        expect(marks(back)).toEqual([null, "detour", null, null, "left"]);
+    });
 });
 
 describe("定跡からの外れ方", () => {

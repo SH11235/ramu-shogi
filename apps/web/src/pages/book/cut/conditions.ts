@@ -16,8 +16,6 @@ export interface ChosenConditions {
 export const cutKey = (request: CutRequest, groups: readonly AddedGroup[]) =>
     JSON.stringify([request, groups.map(({ id }) => id)]);
 
-const REPLY_MARGIN = 30;
-
 /** `.db` は索引ができるまで局面数が分からないので、`positions` が null なら大きさで比べる。 */
 interface BookSize {
     positions: number | null;
@@ -28,16 +26,10 @@ interface BookSize {
 const isLarge = ({ positions, bytes }: BookSize) =>
     positions === null ? bytes > 200 * 2 ** 20 : positions > 2_000_000;
 
-/** 自分の手は 1 つに決め、相手の手は広めに備える。いまの手番の側を自分とみなす。 */
-export function initialConditions(turn: "sente" | "gote", book: BookSize): ChosenConditions {
-    return {
-        margins: {
-            sente: turn === "sente" ? 0 : REPLY_MARGIN,
-            gote: turn === "gote" ? 0 : REPLY_MARGIN,
-        },
-        maxPlies: isLarge(book) ? 20 : null,
-    };
-}
+export const initialConditions = (book: BookSize): ChosenConditions => ({
+    margins: { sente: 30, gote: 30 },
+    maxPlies: isLarge(book) ? 20 : null,
+});
 
 /** 切り出した定跡が元の半分を超えるなら、元に対する割合。 */
 export function largeShare({ file, positions }: CutResult, original: BookSize): number | null {

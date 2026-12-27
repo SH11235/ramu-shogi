@@ -98,10 +98,7 @@ export function CutPanel() {
     const { book, state, view, line, current, actions } = useBookViewer();
     const notation = useMoveDisplayNotation();
     const [conditions, setConditions] = useState(() =>
-        initialConditions(current.position.turn, {
-            positions: state.positions,
-            bytes: book.bytes,
-        }),
+        initialConditions({ positions: state.positions, bytes: book.bytes }),
     );
     const request: CutRequest = { line: view.line, ply: view.ply, ...conditions };
     const { target, result, found, last, problem, running, ...cut } = useCut({
@@ -116,12 +113,12 @@ export function CutPanel() {
     const change = (next: Partial<ChosenConditions>) => setConditions({ ...conditions, ...next });
 
     const steps = [
+        { label: t("bookPage.cut.save"), action: cut.save, variant: "outline" },
         {
             label: t(cut.handle || cut.downloaded ? "bookPage.export.open" : "bookPage.cut.open"),
             action: cut.open,
             variant: "default",
         },
-        { label: t("bookPage.cut.save"), action: cut.save, variant: "outline" },
     ] as const;
 
     // 数え始めたばかりなら、前の条件の大きさを残しておく。
@@ -191,6 +188,7 @@ export function CutPanel() {
                                     ? t("bookPage.cut.size", {
                                           n: size.positions,
                                           size: formatFileSize(size.file.size),
+                                          type: `.${book.format}`,
                                       })
                                     : found > 0 && t("bookPage.cut.counted", { n: found })}
                             </span>

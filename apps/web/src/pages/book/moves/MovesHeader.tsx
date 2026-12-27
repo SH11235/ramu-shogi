@@ -7,9 +7,12 @@ import { SECTION_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
 import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
-import { CARD_BORDER, rem } from "../layout";
+import { CARD_BORDER, isNarrow, rem } from "../layout";
 import type { TreeView } from "../tree/useTreeView";
+import { startsLoose } from "../view";
 import { useBookViewer, type ViewerPosition } from "../viewer/context";
+import { lineTitle } from "../viewer/values";
+import { MOVES_TITLE } from "./focusMoves";
 import { useSlow } from "./useShownPosition";
 
 /** 検討を始めたことを数える。止めたときは数えない。 */
@@ -28,13 +31,18 @@ interface MovesHeaderProps {
 
 /** 次の手の欄の見出し。表と木、検討の開始と停止で、ボタンの位置を変えない。 */
 export function MovesHeader({ at, showsTree, tree, analysis, reads, onLine }: MovesHeaderProps) {
-    const { layout, loading } = useBookViewer();
+    const { layout, loading, view } = useBookViewer();
     const slow = useSlow(loading);
     const phone = layout.kind === "phone";
     const { turn } = at.position;
-    const title = t("bookPage.moves.title");
-    const short = t("bookPage.moves.titleShort");
-    const mark = (
+    // 棋譜の行を押すと、その手の次の手が並ぶ。どの手を選ぶ欄かを、手数で言う。
+    const n = at.ply + 1;
+    const loose = startsLoose(view);
+    const title = loose ? t("bookPage.moves.title") : t("bookPage.moves.titleAt", { n });
+    const short = loose ? title : t("bookPage.moves.titleShort", { n });
+    const mark = slow ? (
+        <Spinner size="sm" className="text-wafuu-sumi-light" />
+    ) : (
         <span className={turn === "sente" ? "text-wafuu-shu" : "text-wafuu-ai"} aria-hidden="true">
             {turn === "sente" ? "☗" : "☖"}
         </span>
@@ -55,17 +63,21 @@ export function MovesHeader({ at, showsTree, tree, analysis, reads, onLine }: Mo
                 }}
             >
                 <h2
+                    {...MOVES_TITLE}
                     tabIndex={-1}
-                    className={cn(SECTION_TITLE_CLASS, "min-w-0 outline-none", phone && "flex-1")}
+                    className={cn(
+                        SECTION_TITLE_CLASS,
+                        "min-w-0 outline-none",
+                        phone && "flex-1",
+                        isNarrow(layout) && "text-lg",
+                    )}
                 >
                     <FitText
                         align="start"
                         short={
-                            short === title ? undefined : (
-                                <>
-                                    {short} {mark}
-                                </>
-                            )
+                            <>
+                                {short} {mark}
+                            </>
                         }
                     >
                         {title} {mark}
@@ -76,7 +88,7 @@ export function MovesHeader({ at, showsTree, tree, analysis, reads, onLine }: Mo
                 </h2>
                 {onLine && (
                     <Button variant="outline" className="px-3" onClick={onLine}>
-                        {t("bookPage.line.title")}
+                        {lineTitle(view).short}
                     </Button>
                 )}
                 <BookChoice
@@ -88,17 +100,12 @@ export function MovesHeader({ at, showsTree, tree, analysis, reads, onLine }: Mo
                     onChange={tree.show}
                     className="shrink-0"
                     // 幅を等分すると、長い方の字の左右だけ余白が狭くなる。
-                    optionClassName="flex-auto px-3.5"
+                    optionClassName="flex-auto px-3"
                 />
-                {!phone && (
-                    <span className="flex flex-1 justify-center">
-                        {slow && <Spinner size="sm" className="text-wafuu-sumi-light" />}
-                    </span>
-                )}
                 <Button
                     variant={first ? "default" : "outline"}
                     // 押しても幅を変えない。隣のボタンが動くと、続けて押したときに違うものを押す。
-                    className={cn("shrink-0 px-1", phone ? "w-14" : "w-27")}
+                    className={cn("shrink-0 px-1", phone ? "w-14" : "ms-auto w-24")}
                     data-usage-action={reading ? undefined : ANALYZE.usageAction}
                     onClick={analysis.toggle}
                 >

@@ -290,3 +290,14 @@ it("スマホでは見つかった数だけを出し、押すと一覧を開く"
     screen.getByRole("dialog", { name: t("bookPage.place.found") });
     button(/^1手目/);
 });
+
+it("スマホで似た局面だけが見つかったら、0 とは書かずに、その数を出す", async () => {
+    vi.mocked(book.placed).mockResolvedValue({ matched: 0, positions: [at(["2g2f"])] });
+    render(<Screen layout={bookLayout(390, 664)} />);
+    await hirate();
+    const near = button(new RegExp(`^${t("bookPage.similar.title")}`));
+    expect(near.textContent).toContain("1");
+    fireEvent.click(near);
+    screen.getByRole("dialog", { name: t("bookPage.similar.title") });
+    screen.getByText(t("bookPage.place.near"));
+});

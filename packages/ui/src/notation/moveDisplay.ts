@@ -314,13 +314,18 @@ export function convertPvToDisplay(
     return result;
 }
 
-/** 定跡の手。先後の印は付けない。 */
+/**
+ * 定跡の手。先後の印は付けない。`previousMove` は直前の手（USI）で、その手が見える並びの中で渡すと、
+ * 「同」と書ける。
+ */
 export function formatBookMove(
     { turn, board }: Pick<PositionState, "turn" | "board">,
     usi: string,
     notation: MoveDisplayNotation,
+    previousMove?: string | null,
 ): string {
-    return pvMoveText(formatRecordMove(notation, usi, turn, board))
+    const prevTo = parseToSquare(previousMove ?? "");
+    return pvMoveText(formatRecordMove(notation, usi, turn, board, prevTo))
         .slice(1)
         .trim();
 }

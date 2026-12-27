@@ -65,6 +65,13 @@ function isDerived(
     return !line.some(({ sfen, known }) => sfen === to && known === false);
 }
 
+/** 定跡にある手の値が、先の手から決まっていて、この手では替えられないか。まだ調べていなければ false。 */
+export const settlesLater = (
+    ahead: AheadMove | undefined,
+    line: readonly ViewerPosition[],
+    from: ViewerPosition,
+) => ahead !== undefined && isDerived(ahead, line, from);
+
 interface Selection {
     line: readonly ViewerPosition[];
     /** いまの局面の、`line` の中の位置。 */

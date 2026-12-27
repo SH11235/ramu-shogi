@@ -113,7 +113,7 @@ it("条件を替えたら前の切り出しを止め、数え始めるまで前�
     const { cuts } = await setup();
     expect(cuts[0].request).toMatchObject({
         ply: 1,
-        margins: { sente: 30, gote: 0 },
+        margins: { sente: 30, gote: 30 },
         maxPlies: null,
     });
     act(() => cuts[0].onProgress?.(12_340));

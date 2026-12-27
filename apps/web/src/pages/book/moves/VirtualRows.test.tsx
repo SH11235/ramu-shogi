@@ -26,6 +26,13 @@ it("見える分だけ描き、見えている行を知らせる", () => {
     expect(screen.getByRole("list").style.height).toBe(rem(424 * 40));
 });
 
+it("高さを渡さなければ、全部の行を並べて、外の欄に送らせる", () => {
+    render(<VirtualRows {...shown} rows={rows.slice(0, 30)} height={undefined} top={0} />);
+    expect(screen.getAllByRole("listitem")).toHaveLength(30);
+    const box = screen.getByRole("list").parentElement as HTMLElement;
+    expect(box.className).not.toContain("overflow-y-auto");
+});
+
 it("位置が替わると合わせ直す", () => {
     const { rerender } = render(<VirtualRows {...shown} top={400} />);
     const scroller = screen.getByRole("list").parentElement as HTMLElement;

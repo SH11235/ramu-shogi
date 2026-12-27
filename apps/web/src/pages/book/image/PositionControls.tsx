@@ -189,7 +189,10 @@ export function OpenAsIs({ draft, setDraft, reverse }: OpenAsIsProps) {
                 <Button
                     className="flex-1"
                     disabled={!line}
-                    onClick={() => line && actions.open(line, "image", { ply: line.startPly })}
+                    onClick={() =>
+                        line &&
+                        actions.open(line, "image", { ply: line.startPly, flipped: draft.reversed })
+                    }
                 >
                     {t("bookPage.image.open")}
                 </Button>

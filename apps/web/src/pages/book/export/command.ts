@@ -33,6 +33,29 @@ export function outputNames(book: Named) {
     };
 }
 
+/** 書き出せた知らせ。保存するときの名前で言う。 */
+export const madeText = (book: Named) =>
+    t("bookPage.export.made", { name: outputNames(book).exported });
+
+/** `12手目3二金から ` のような、切り出した定跡の名前にだけ付く頭。 */
+function cutPrefixes(): RegExp[] {
+    const [move, name] = ["\uE000", "\uE001"];
+    const names = [
+        t("bookPage.cut.fromMove", { n: 7, move, name }),
+        t("bookPage.cut.fromPly", { n: 7, name }),
+        t("bookPage.cut.fromPly", { n: 0, name }),
+    ];
+    return names.map((text) => {
+        const [prefix] = text.split(name);
+        const pattern = prefix.replace(/[()]/g, "\\$&").replace("7", "\\d+");
+        return new RegExp(pattern.replace(move, "\\S+"), "gu");
+    });
+}
+
+/** 切り出した定跡からまた切り出したときに、起点を 2 つ並べない。 */
+const withoutStart = (stem: string) =>
+    cutPrefixes().reduce((rest, prefix) => rest.replace(prefix, ""), stem) || stem;
+
 /**
  * 切り出した定跡の名前。狭い札で後ろが切れても見分けられるように、起点の手数と手を頭に置く。
  * `line` は起点までの手順、`move` は起点へ進んだ手の表示の名前で、開始局面なら空。
@@ -40,7 +63,7 @@ export function outputNames(book: Named) {
 export function cutName(book: Named, line: BookLine, move: string): string {
     const n = line.startPly + line.moves.length;
     const opening = book.id === SAMPLE_ID ? openingAlong(line) : undefined;
-    const name = opening ? t(`bookPage.open.opening.${opening}`) : stemOf(book);
+    const name = opening ? t(`bookPage.open.opening.${opening}`) : withoutStart(stemOf(book));
     const cut =
         move === ""
             ? t("bookPage.cut.fromPly", { n, name })

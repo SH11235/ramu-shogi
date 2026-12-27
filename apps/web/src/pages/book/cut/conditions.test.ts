@@ -4,12 +4,11 @@ import { initialConditions, largeShare } from "./conditions";
 describe("initialConditions", () => {
     const small = { positions: 2_000_000, bytes: 2 ** 40 };
 
-    it("手番の側を最善だけ、もう一方を広めにして、最後までたどる", () => {
-        expect(initialConditions("gote", small)).toEqual({
-            margins: { sente: 30, gote: 0 },
+    it("どちらの手番も、最善に近い手を残して、最後までたどる", () => {
+        expect(initialConditions(small)).toEqual({
+            margins: { sente: 30, gote: 30 },
             maxPlies: null,
         });
-        expect(initialConditions("sente", small).margins).toEqual({ sente: 0, gote: 30 });
     });
 
     it.each([
@@ -17,7 +16,7 @@ describe("initialConditions", () => {
         [null, 200 * 2 ** 20 + 1, 20],
         [null, 200 * 2 ** 20, null],
     ])("局面数 %s・%s バイトの定跡は %s 手先までから始める", (positions, bytes, maxPlies) => {
-        expect(initialConditions("sente", { positions, bytes }).maxPlies).toBe(maxPlies);
+        expect(initialConditions({ positions, bytes }).maxPlies).toBe(maxPlies);
     });
 });
 

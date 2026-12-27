@@ -1,4 +1,5 @@
 import { formatFileSize, type NnueSelection } from "@shogi/app-core";
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
 import { NnueLibraryDialog } from "@shogi/ui/components/nnue-library/NnueLibraryDialog";
@@ -23,6 +24,7 @@ import {
 } from "@shogi/ui/primitives/list-row";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useAccountNnue } from "../../../hooks/useAccountNnue";
+import { TEXT_LINK_CLASS } from "../textLink";
 import { useCloseOnBack, useReturnFocus } from "../viewer/useOverlay";
 import { useEvaluator } from "./useEvaluator";
 
@@ -132,7 +134,7 @@ function EvaluatorDialog({ onClose, onChoose }: EvaluatorDialogProps) {
                     </ListRows>
                     <button
                         type="button"
-                        className="mt-2 min-h-10 self-start rounded-md text-sm text-wafuu-sumi underline underline-offset-4 transition-colors hover:text-wafuu-shu focus-visible:focus-ring"
+                        className={cn("mt-2 min-h-10 self-start text-sm", TEXT_LINK_CLASS)}
                         onClick={() => setManaging(true)}
                     >
                         {t("bookPage.evaluator.manage")}

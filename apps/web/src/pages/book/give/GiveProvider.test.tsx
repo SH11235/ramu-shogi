@@ -43,7 +43,7 @@ const dropped = (file: File, getAsFileSystemHandle?: () => Promise<FileSystemHan
     },
 });
 
-const field = () => screen.findByRole("textbox", { name: "棋譜か局面を貼り付ける" });
+const field = () => screen.findByRole("textbox", { name: "棋譜・局面・画像を貼り付ける" });
 
 beforeEach(() => {
     clipboard = "";

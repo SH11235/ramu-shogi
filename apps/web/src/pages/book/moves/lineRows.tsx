@@ -1,9 +1,15 @@
-import { BookLineHeading, BookLineRow, BookLineStop } from "@shogi/ui/components/book/BookLineRow";
+import {
+    BookLineFold,
+    BookLineHeading,
+    BookLineRow,
+    BookLineStop,
+} from "@shogi/ui/components/book/BookLineRow";
 import {
     formatBookMove,
     type MoveDisplayNotation,
     withTurnMark,
 } from "@shogi/ui/notation/moveDisplay";
+import { outsideMark } from "../similar/outside";
 import type { ViewerPosition } from "../viewer/context";
 import { lineLabels } from "./labels";
 import type { VirtualRow } from "./VirtualRows";
@@ -52,15 +58,17 @@ export function lineRows({
             if (i === 0 || move === null) {
                 return <BookLineRow {...shared} ply={loose ? undefined : ply} name={start} />;
             }
-            const { position, moves } = line[i - 1];
+            const { position, moves, move: before } = line[i - 1];
+            const name = formatBookMove(position, move, notation, before);
             const found = moveAt(i);
+            const mark = outsideMark(line, i);
             return (
                 <BookLineRow
                     {...shared}
                     ply={ply}
-                    name={withTurnMark(position.turn, formatBookMove(position, move, notation))}
+                    name={withTurnMark(position.turn, name)}
                     value={found?.value}
-                    note={!found && moves.length > 0 ? labels.outside : undefined}
+                    note={mark ? labels[mark] : undefined}
                     added={found?.origin === "added"}
                     extended={!passed}
                     steady={found !== undefined && found.value === moveAt(i - 1)?.value}
@@ -78,6 +86,13 @@ export const headingRow = (key: string, text: string, height: number): VirtualRo
     height,
     node: () => <BookLineHeading>{text}</BookLineHeading>,
 });
+
+/** 畳んである手順の見出し。 */
+export const foldRow = (
+    key: string,
+    { text, ...fold }: { text: string; open: boolean; onPress: () => void },
+    height: number,
+): VirtualRow => ({ key, height, node: () => <BookLineFold {...fold}>{text}</BookLineFold> });
 
 /** 棋譜に書いてあったが、盤には進められない手。 */
 export const stopRow = (

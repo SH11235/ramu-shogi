@@ -20,7 +20,7 @@ type Difference =
     | { kind: "turn"; found: Player }
     | { kind: "pawnsTraded"; squares: readonly [string, string]; traded: boolean };
 
-const CELL = 20;
+export const SIMILAR_CELL = 20;
 const HAND_ORDER: readonly PieceType[] = ["R", "B", "G", "S", "N", "L", "P"];
 const SIDES: readonly Player[] = ["sente", "gote"];
 
@@ -38,7 +38,7 @@ export interface BookSimilarCardProps {
     title?: string;
     /** 探した側の手番と持ち駒が分からないとき、見つかった局面の分を書く。 */
     showsHands?: boolean;
-    /** 言葉を盤の下に置く。省くと、盤の横。 */
+    /** 題を盤の上、ほかの言葉を盤の下に置く。省くと、どれも盤の横。 */
     stacked?: boolean;
     flipBoard?: boolean;
     tinted?: ReadonlySet<string>;
@@ -50,8 +50,10 @@ export interface BookSimilarCardProps {
         turn: (side: Player) => string;
         /** 手番が違うとき、見つかった局面の手番。 */
         turnIs: (side: Player) => string;
-        /** 違う升にある駒の、見つかった局面での升。 */
-        placed: (piece: string, square: string) => string;
+        /** 手番だけが違う局面の見出し。盤には違いが出ない。 */
+        turnOnly: string;
+        /** 違う升にある駒の、見つかった局面での升 `square` と、探した局面での升 `from`。 */
+        placed: (piece: string, square: string, from: string) => string;
         hands: string;
         noHands: string;
         /** 見つかった局面だけにある駒と、無い駒。 */
@@ -86,7 +88,7 @@ function describe(diff: Difference, labels: Labels, notation: MoveDisplayNotatio
         case "moved": {
             // 矢印でつなぐと、指せない向きに動く手に見える。
             const piece = withTurnMark(sideOf(diff.piece), name(diff.foundPiece));
-            return labels.placed(piece, square(diff.to));
+            return labels.placed(piece, square(diff.to), square(diff.from));
         }
         default: {
             const piece = withTurnMark(sideOf(diff.piece), placed(diff.square, diff.piece));
@@ -115,6 +117,9 @@ interface BookPositionTextProps
     children?: ReactNode;
 }
 
+/** 折り返すときも、「（先後逆）」や「局面」の途中では切らない。 */
+const TITLE_CLASS = "text-sm font-medium break-keep wrap-anywhere text-wafuu-sumi";
+
 /** 見つかった局面の言葉。盤を添えない所でも、札と同じ書き方にする。 */
 export function BookPositionText({
     position: { sfen, turn, best },
@@ -135,8 +140,7 @@ export function BookPositionText({
     });
     return (
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm text-wafuu-sumi">
-            {/* 折り返すときも、「（先後逆）」や「局面」の途中では切らない。 */}
-            <span className="font-medium break-keep wrap-anywhere">{title}</span>
+            {title && <span className={TITLE_CLASS}>{title}</span>}
             {children}
             {showsHands && (
                 <span className="text-xs text-wafuu-sumi-light">
@@ -171,12 +175,15 @@ export function BookSimilarCard({
     stacked = false,
     flipBoard,
     tinted,
-    cell = CELL,
+    cell = SIMILAR_CELL,
     onSelect,
     labels,
 }: BookSimilarCardProps) {
     const notation = useMoveDisplayNotation();
     const { sfen, squares, differences, changes } = position;
+    const isTurnOnly = differences.length === 1 && differences[0].kind === "turn";
+    const difference = isTurnOnly ? labels.turnOnly : labels.changes(changes);
+    const heading = changes > 0 ? difference : title;
     return (
         <button
             type="button"
@@ -186,6 +193,7 @@ export function BookSimilarCard({
                 stacked ? "flex-col gap-1" : "gap-3",
             )}
         >
+            {stacked && <span className={TITLE_CLASS}>{heading}</span>}
             <BookMiniBoard
                 sfen={sfen}
                 cellSize={cell}
@@ -195,7 +203,7 @@ export function BookSimilarCard({
             />
             <BookPositionText
                 position={position}
-                title={changes > 0 ? labels.changes(changes) : title}
+                title={stacked ? undefined : heading}
                 showsHands={showsHands}
                 labels={labels}
             >

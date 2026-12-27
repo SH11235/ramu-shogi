@@ -61,8 +61,12 @@ async function tree(
     });
     const text = (id: number): string => {
         const { kind, usi, children, hidden, back } = nodes[id];
-        const name =
-            kind === "more" ? `ほか${hidden}` : kind === "note" ? `戻る${back}` : (usi ?? "*");
+        const name = {
+            more: `ほか${hidden}`,
+            fold: "たたむ",
+            note: `戻る${back}`,
+            move: usi ?? "*",
+        }[kind];
         return children.length > 0 ? `${name}(${children.map(text).join(" ")})` : name;
     };
     const find = (path: string) => nodes.findIndex(({ key }) => key === path);
@@ -81,20 +85,21 @@ describe("buildTree", () => {
     });
 
     it("手順の手は、上位に無くても出す", async () => {
-        expect((await tree(["3g3f"])).text).toBe("*(2g2f 7g7f 5g5f 3g3f ほか2)");
+        expect((await tree(["3g3f"], { limit: 2 })).text).toBe("*(2g2f 7g7f 3g3f ほか3)");
         expect((await tree(["4g4f"])).text).toBe("*(2g2f 7g7f 5g5f 4g4f ほか3)");
     });
 
     it("棋譜で指した手は、別の手へ分かれた後も、上位に無くても同じ順で出す", async () => {
-        expect((await tree(["3g3f"], { limit: 2, keep: "9g9f" })).text).toBe(
-            "*(2g2f 7g7f 9g9f 3g3f ほか2)",
+        expect((await tree(["4g4f"], { limit: 1, keep: "9g9f" })).text).toBe(
+            "*(2g2f 9g9f 4g4f ほか4)",
         );
     });
 
-    it("検討で見つけた手は「ほか」の上に続け、「ほか」には隠れている手だけを数える", async () => {
-        const { text, nodes, find } = await tree([], { found: ["9g9f", "2g2f", "4g4f"] });
-        expect(text).toBe("*(2g2f 7g7f 5g5f 9g9f 4g4f ほか2)");
-        expect(nodes[find("/9g9f/")].move?.value).toBe(15);
+    it("検討で見つけた手は、定跡の手なら定跡の順に、無い手なら下に続ける", async () => {
+        const found = ["4g4f", "3g3f", "2g2f"];
+        const { text, nodes, find } = await tree([], { limit: 2, found });
+        expect(text).toBe("*(2g2f 7g7f 3g3f 4g4f ほか3)");
+        expect(nodes[find("/3g3f/")].move?.value).toBe(0);
         expect(nodes[find("/4g4f/")].move).toBeNull();
         expect((await tree(["2g2f"], { found: ["4c4d"], ply: 1 })).text).toBe(
             "*(2g2f(8c8d 3c3d 4c4d) 7g7f 5g5f ほか3)",
@@ -139,8 +144,12 @@ describe("buildTree", () => {
     });
 
     it("「ほか」を押すと全部を出し、たたんで開き直すと上位だけに戻る", async () => {
-        const all = showAll(NO_FOLDS, "/");
-        expect((await tree([], { folds: all })).text).toBe("*(2g2f 7g7f 5g5f 1g1f 9g9f 3g3f)");
+        const all = showAll(NO_FOLDS, "/", true);
+        expect((await tree([], { folds: all })).text).toBe(
+            "*(2g2f 7g7f 5g5f 1g1f 9g9f 3g3f たたむ)",
+        );
+        const brief = showAll(all, "/", false);
+        expect((await tree([], { folds: brief })).text).toBe("*(2g2f 7g7f 5g5f ほか3)");
         const closed = toggleFold(all, "/", true);
         expect((await tree([], { folds: closed })).text).toBe("*(2g2f)");
         const opened = toggleFold(closed, "/", false);

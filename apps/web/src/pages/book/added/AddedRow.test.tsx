@@ -31,6 +31,7 @@ function show(change: Partial<Parameters<typeof MovesRow>[0]> = {}) {
     const props = {
         title: "角換わり ☖3二金 の次",
         paths: [[move(0)]],
+        width: 480,
         pending: false,
         skipped: false,
         nameOf,
@@ -45,7 +46,7 @@ function show(change: Partial<Parameters<typeof MovesRow>[0]> = {}) {
 
 it.each([
     ["足した手", STATUS, false, "+31深さ 16"],
-    ["元の定跡にある手", { ...STATUS, before: { value: 38 } }, false, "+38 →+31深さ 16"],
+    ["元の定跡にある手", { ...STATUS, before: { value: 38 } }, false, "+38 → +31深さ 16"],
     ["値の変わらない手", { ...STATUS, before: { value: 31 } }, false, "+31深さ 16"],
     ["元は値が無い手", { ...STATUS, before: { value: null } }, false, "+31深さ 16"],
     ["先の手から値が決まった手", { ...STATUS, value: 20 }, false, "+20先の手の値"],
@@ -81,8 +82,24 @@ it("続けて足した手を矢印でつなぎ、手ごとに押せて、取り�
     expect(container.textContent).toContain("13☗3六歩→14☖8六歩+31深さ 1615☗8六歩+31深さ 16");
     fireEvent.click(screen.getByRole("button", { name: "14手目 ☖8六歩" }));
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ step: move(1).step }));
-    fireEvent.click(screen.getByRole("button", { name: `${NAMES.join(" ")} 取り消す` }));
+    fireEvent.click(screen.getByRole("button", { name: `${NAMES.join(" ")} 3手を取り消す` }));
     expect(onUndo).toHaveBeenCalledOnce();
+});
+
+it("分かれた手は、同じ手数の手の真下から書き、入らなければ字下げだけにする", () => {
+    const fork = { ...move(1), step: { ...move(1).step, usi: "4g4f" } };
+    const paths = [[move(0), move(1)], [fork]];
+    const indents = (width: number) => {
+        const { container, unmount } = show({ paths, width });
+        const rows = [...container.querySelectorAll<HTMLElement>("[style*=padding-inline-start]")];
+        const [cell] = rows[0].querySelectorAll<HTMLElement>("span[style*=width]");
+        const found = [cell.style.width, ...rows.map((row) => row.style.paddingInlineStart)];
+        unmount();
+        return found;
+    };
+    const [cell, main, branch] = indents(480);
+    expect([main, branch]).toEqual(["0rem", cell]);
+    expect(indents(200).slice(1)).toEqual(["0rem", "1.5rem"]);
 });
 
 it("ファイルの中の手には、取り消すボタンを出さない", () => {

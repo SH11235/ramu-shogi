@@ -1,5 +1,6 @@
 import { cn } from "@shogi/design-system";
 import { AnalysisStatus } from "../analyze/AnalysisStatus";
+import { BestRead } from "../analyze/BestRead";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { rem } from "../layout";
 import { UnreadableBook } from "../moves/UnreadableBook";
@@ -12,7 +13,9 @@ import type { TreeView } from "./useTreeView";
 
 /** 木の下に開く欄の、高さの割合。木には、いまの局面の候補手が残る。 */
 const BELOW = 0.44;
-const STATUS_HEIGHT = 40;
+/** 木の右に開く欄の幅。似た局面の盤の横に、違いが折り返さずに入る。 */
+const BESIDE = 380;
+const STATUS_HEIGHT = 32;
 
 interface TreeAreaProps {
     table: MoveTable;
@@ -37,24 +40,27 @@ export function TreeArea({ table, analysis, ready, tree, height }: TreeAreaProps
         <div className={tall ? "flex" : "flex flex-col"} style={{ height: rem(height) }}>
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 {failure && <UnreadableBook />}
-                <div className="min-h-0 flex-1">
-                    <TreePanel table={table} tree={tree} height={treeHeight} />
-                </div>
                 {table.reads && (
-                    <div className="flex h-10 shrink-0 items-center justify-end border-t border-border px-3 text-xs whitespace-nowrap text-wafuu-sumi-light">
+                    <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border px-3 text-xs whitespace-nowrap text-wafuu-sumi-light">
+                        <span className="min-w-0">
+                            <BestRead table={table} />
+                        </span>
                         <AnalysisStatus table={table} analysis={analysis} ready={ready} />
                     </div>
                 )}
+                <div className="min-h-0 flex-1">
+                    <TreePanel table={table} tree={tree} height={treeHeight} />
+                </div>
             </div>
             {asked && (
                 <div
                     className={cn("shrink-0 border-border px-3", tall ? "border-s" : "border-t")}
                     style={{
                         height: rem(besideHeight),
-                        width: tall ? rem(layout.lineWidth) : undefined,
+                        width: tall ? rem(BESIDE) : undefined,
                     }}
                 >
-                    <SimilarPanel at={table.at} />
+                    <SimilarPanel at={table.at} tree={tall ? "right" : "below"} />
                 </div>
             )}
         </div>

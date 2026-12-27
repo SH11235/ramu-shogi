@@ -29,7 +29,8 @@ export const lineLabels = () => ({
     value: (value: string) => t("bookPage.moves.value", { value }),
     more: (n: number) => t("bookPage.line.otherCount", { n }),
     moreAt: (n: number, more: number) => t("bookPage.line.othersAt", { n, more }),
-    outside: t("bookPage.line.outside"),
+    left: t("bookPage.line.outside"),
+    detour: t("bookPage.line.detour"),
     added: t("bookPage.moves.added"),
     noValue: t("bookPage.moves.noValue"),
 });

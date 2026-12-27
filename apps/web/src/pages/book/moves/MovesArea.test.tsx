@@ -43,7 +43,13 @@ function Area({ trouble = null }: Pick<Shown, "trouble">) {
     );
 }
 
-const headings = () => screen.getAllByRole("heading").map(({ textContent }) => textContent);
+/** 幅に合わせて選ばなかった方の書き方は、隠して残してある。 */
+const headings = () =>
+    screen.getAllByRole("heading").map((heading) => {
+        const seen = heading.cloneNode(true) as HTMLElement;
+        for (const hidden of seen.querySelectorAll(".invisible")) hidden.remove();
+        return seen.textContent;
+    });
 
 function show(
     start: string,
@@ -84,7 +90,7 @@ beforeEach(() => localStorage.clear());
 it("次の手の欄と棋譜の欄を並べる", async () => {
     show(HIRATE);
     await screen.findByRole("button", { name: "1手目 ☗2六歩 評価値 +44" });
-    expect(headings()).toEqual(["次の手 ☗先手", "棋譜"]);
+    expect(headings()).toEqual(["1手目の候補 ☗先手", "棋譜"]);
 });
 
 it("棋譜の「別の手 n」を押すと、1 手前の局面の候補を全部出す", async () => {
@@ -98,7 +104,7 @@ it("ツリーにすると、同じ見出しの下に木を出し、棋譜の欄�
     show(HIRATE);
     await screen.findByRole("button", { name: /^2六歩/ });
     fireEvent.click(screen.getByRole("button", { name: "ツリー" }));
-    expect(headings()).toEqual(["次の手 ☗先手"]);
+    expect(headings()).toEqual(["1手目の候補 ☗先手"]);
     expect(screen.getByRole("button", { name: "表" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "検討する" })).toBeTruthy();
     expect(await screen.findByRole("button", { name: /^1手目 2六歩/ })).toBeTruthy();
@@ -109,7 +115,7 @@ it("検討が止まった理由とやり直すボタンを見出しの下に出�
     await screen.findByRole("button", { name: /^2六歩/ });
     expect(screen.getByText("検討が止まりました")).toBeTruthy();
     expect(screen.getByRole("button", { name: "もう一度" })).toBeTruthy();
-    expect(headings()).toEqual(["次の手 ☗先手", "棋譜"]);
+    expect(headings()).toEqual(["1手目の候補 ☗先手", "棋譜"]);
 });
 
 it("定跡に無い局面だけの手順では、始まりの局面を棋譜に出す", async () => {

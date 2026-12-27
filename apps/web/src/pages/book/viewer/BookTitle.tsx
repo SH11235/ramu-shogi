@@ -15,27 +15,27 @@ import { useBookViewer } from "./context";
 import { MenuList } from "./MenuList";
 import { useMenu } from "./useMenu";
 
-/** スマホの帯に、見出しの大きさで 1 行に入る字数。 */
-const ONE_LINE = 8;
+/** スマホの帯で、名前のほかの物が取る幅と、見出しの大きさの 1 字の幅。 */
+const PHONE_REST = 248;
+const PHONE_LETTER = 20;
 
-/** 見ているものの名前。見本の定跡では、押すと戦型を選べる。 */
+/** 見ているものの名前。見本の定跡では、棋譜や画像を開いた後でも、押すと戦型を選べる。 */
 export function BookTitle() {
     const { book, view, layout, actions } = useBookViewer();
     const { open, setOpen, trigger, pick, onCloseAutoFocus } = useMenu();
     const { from, opened } = view;
     const phone = layout.kind === "phone";
     const name = viewName(view, book);
+    const isLong = phone && name.length > (layout.w - PHONE_REST) / PHONE_LETTER;
     const className = cn(
         phone ? SECTION_TITLE_CLASS : PAGE_TITLE_CLASS,
         "min-w-0",
         // スマホの帯に 1 行で入らない名前は、切らずに 2 行にする。
-        phone && name.length > ONE_LINE
-            ? "line-clamp-2 text-sm leading-tight break-words"
-            : "truncate text-nowrap",
+        isLong ? "line-clamp-2 text-sm leading-tight break-words" : "truncate text-nowrap",
     );
-    const isOpening = from === "book" && opened.from === "book" && book.id === SAMPLE_ID;
-    if (!isOpening) return <h1 className={className}>{name}</h1>;
+    if (book.id !== SAMPLE_ID) return <h1 className={className}>{name}</h1>;
 
+    const isOpening = from === "book" && opened.from === "book";
     const opening = isSampleOpening(opened.opening) ? opened.opening : null;
     function openLine(chosen: SampleOpening | null) {
         const { line, ply } = sampleView(chosen);
@@ -51,7 +51,7 @@ export function BookTitle() {
                         "flex h-10 max-w-full cursor-pointer items-center gap-1 rounded-md pe-1 hover:bg-muted/50 focus-visible:focus-ring",
                     )}
                 >
-                    <span className="truncate">{name}</span>
+                    <span className={cn(isLong ? "text-left" : "truncate")}>{name}</span>
                     <ChevronIcon className="opacity-100" />
                 </PopoverTrigger>
                 <PopoverContent
@@ -65,12 +65,12 @@ export function BookTitle() {
                             [
                                 {
                                     label: openingName(),
-                                    current: opening === null,
+                                    current: isOpening && opening === null,
                                     onSelect: () => openLine(null),
                                 },
                                 ...SAMPLE_OPENINGS.map((name) => ({
                                     label: openingName(name),
-                                    current: name === opening,
+                                    current: isOpening && name === opening,
                                     onSelect: () => openLine(name),
                                 })),
                             ],

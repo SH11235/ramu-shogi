@@ -51,6 +51,8 @@ export interface BoardMarks {
 /** 盤の代わりに出す盤。出ている間は、手送りと、いまの盤で指すことができない。 */
 export interface BoardOverride {
     position: PositionState;
+    /** 省くと、いまの盤の向き。 */
+    flipped?: boolean;
     /** 盤そのものを出さず、その場所の要素をここへ渡す。 */
     slot?: (element: HTMLElement | null) => void;
     /** 枠を付ける升。 */

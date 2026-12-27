@@ -82,10 +82,13 @@ export function conclusionText(
     notation: MoveDisplayNotation,
 ): string {
     switch (conclusion.kind) {
-        case "left": {
-            const { ply: n } = conclusion;
+        case "left":
+        case "ended": {
+            const { kind, ply: n } = conclusion;
             const move = moveNameAt(viewer.line, n - viewer.line[0].ply, notation);
-            return t("bookPage.record.left", { n, move });
+            return kind === "left"
+                ? t("bookPage.record.left", { n, move })
+                : t("bookPage.record.ended", { n, move });
         }
         case "throughout":
             return t("bookPage.record.throughout");

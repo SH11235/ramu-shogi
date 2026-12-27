@@ -24,6 +24,7 @@ import { openFailure as describeFailure } from "../open/failure";
 import { OpenNotices } from "../open/OpenNotices";
 import { viewName } from "../open/text";
 import { NOT_PLACED } from "../place/placement";
+import { useSimilarAsk } from "../similar/ask";
 import { useShowsTree } from "../tree/TreeArea";
 import { useTreeView } from "../tree/useTreeView";
 import { covers, useBookLine } from "../useBookLine";
@@ -159,7 +160,10 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
     );
     const area = { analysis, reader, table, exporting, tree };
     // 候補手が届くまでは、前の局面の手が残っている。
-    const drawsArrows = !viewer.loading && (marks?.arrows !== "none" || table.reads);
+    const { asked } = useSimilarAsk();
+    // 似た局面を見比べている間は、矢印の手の並ぶ表も木も出ていない。
+    const compares = asked && !showsTree && !table.reads;
+    const drawsArrows = !viewer.loading && !compares && (marks?.arrows !== "none" || table.reads);
     return (
         <>
             {analysis.open && (

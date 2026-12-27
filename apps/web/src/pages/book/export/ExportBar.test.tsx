@@ -204,7 +204,7 @@ it("書き出しは欄を閉じても続き、終わったら知らせて、押�
     expect(percentShown()).toBe(percent);
     await finish();
     const [{ message, action }] = actions.notify.mock.calls[0];
-    expect(message).toBe(t("bookPage.export.made"));
+    expect(message).toBe(t("bookPage.export.made", { name: "足した手入り my book.ybb" }));
     stubPicker();
     await act(async () => action?.onSelect());
     await screen.findByText(t("bookPage.export.savedAs", { name: "保存先.ybb" }));
@@ -290,7 +290,9 @@ it("できたことを、始める前からある所で読み上げる", async (
     expect(status.textContent).toBe("");
     await press(START);
     await finish();
-    expect(status.textContent).toBe(t("bookPage.export.made"));
+    expect(status.textContent).toBe(
+        t("bookPage.export.made", { name: "足した手入り my book.ybb" }),
+    );
 });
 
 it("版が替わって動かなければ、読み込み直すボタンだけにする", async () => {

@@ -11,9 +11,12 @@ interface GiveRowProps {
     waiting: { progress: BookProgress | null } | null;
     failure: Failure | null;
     onPlace: () => void;
-    /** 並びの終わりに置く、定跡ファイルの入口。 */
-    children: ReactNode;
+    /** 並びの終わりに置く、定跡ファイルの入口。離して置くときは省く。 */
+    children?: ReactNode;
 }
+
+/** 3 つ並べても、英語の名前が狭いスマホに入る余白。 */
+const BUTTON_CLASS = "px-1 md:px-3";
 
 /** 自分の棋譜・画像・盤の局面から始める入口。 */
 export function GiveRow({ waiting, failure, onPlace, children }: GiveRowProps) {
@@ -23,17 +26,17 @@ export function GiveRow({ waiting, failure, onPlace, children }: GiveRowProps) {
             <p className="text-sm font-medium text-wafuu-sumi max-md:sr-only">
                 {t("bookPage.open.own")}
             </p>
-            <div className="relative grid grid-cols-2 gap-2 md:portrait:grid-cols-1 md:landscape:flex md:landscape:flex-1">
-                <PasteButton align="start" />
+            <div className="relative grid grid-cols-3 gap-2 md:portrait:grid-cols-1 md:landscape:flex">
+                <PasteButton align="start" className={BUTTON_CLASS} />
                 <Button
                     variant="outline"
-                    className="px-3"
+                    className={BUTTON_CLASS}
                     data-usage-action="book.give_image"
                     onClick={() => void chooseImage()}
                 >
                     {t("bookPage.give.image")}
                 </Button>
-                <Button variant="outline" className="px-3" onClick={onPlace}>
+                <Button variant="outline" className={BUTTON_CLASS} onClick={onPlace}>
                     {t("bookPage.give.place")}
                 </Button>
                 {children}

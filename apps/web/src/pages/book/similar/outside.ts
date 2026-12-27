@@ -23,6 +23,20 @@ export interface Outside {
     distance: number;
 }
 
+/**
+ * 手順の `i` 番目の手が定跡に無ければ、どう書くか。後でまた定跡の局面に戻る間の手は、外れた最初の
+ * 手だけに `detour` と書く。`left` と書くのは、そこから先が定跡に無い、最後の 1 手だけになる。
+ */
+export function outsideMark(line: readonly Reached[], i: number): "left" | "detour" | null {
+    const isOutside = (at: number) =>
+        at > 0 &&
+        line[at - 1].moves.length > 0 &&
+        !line[at - 1].moves.some(({ usi }) => usi === line[at].move);
+    if (!isOutside(i)) return null;
+    if (!line.slice(i).some(({ moves }) => moves.length > 0)) return "left";
+    return isOutside(i - 1) ? null : "detour";
+}
+
 const isInBook = ({ known, moves }: Reached) => known === true || moves.length > 0;
 
 /**

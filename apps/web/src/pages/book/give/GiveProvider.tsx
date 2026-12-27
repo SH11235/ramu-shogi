@@ -1,6 +1,5 @@
 import { t } from "@shogi/i18n";
-import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
-import { Sheet, SheetClose, SheetContent, SheetTitle } from "@shogi/ui/primitives/sheet";
+import { Sheet, SheetContent, SheetTitle } from "@shogi/ui/primitives/sheet";
 import { type ReactNode, useEffect, useEffectEvent } from "react";
 import { useCloseOnBack } from "../viewer/useOverlay";
 import { type Give, GiveContext } from "./context";
@@ -49,20 +48,14 @@ export function GiveProvider({ target, surface, children }: GiveProviderProps) {
             >
                 <SheetContent
                     side="bottom"
-                    className="flex flex-col gap-2 p-4 pb-[max(env(safe-area-inset-bottom),1rem)]"
+                    className="p-4 pt-2 pb-[max(env(safe-area-inset-bottom),1rem)]"
                     onOpenAutoFocus={(event) => {
                         if (!(event.currentTarget instanceof HTMLElement)) return;
                         event.preventDefault();
                         event.currentTarget.querySelector("textarea")?.focus();
                     }}
                 >
-                    <div className="flex items-center justify-between">
-                        <SheetTitle>{t("bookPage.give.paste")}</SheetTitle>
-                        <SheetClose asChild>
-                            <CloseIconButton className="size-10" />
-                        </SheetClose>
-                    </div>
-                    <PasteEditor />
+                    <PasteEditor title={<SheetTitle>{t("bookPage.give.paste")}</SheetTitle>} />
                 </SheetContent>
             </Sheet>
         </GiveContext>

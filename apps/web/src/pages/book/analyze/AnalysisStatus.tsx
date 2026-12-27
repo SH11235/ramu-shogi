@@ -1,9 +1,10 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { FitText } from "@shogi/ui/components/book/BookText";
-import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
 import type { MoveTable } from "../moves/useMoveTable";
 import { useSlow } from "../moves/useShownPosition";
+import { TEXT_LINK_CLASS } from "../textLink";
 import { useBookViewer } from "../viewer/context";
 import type { AnalysisSwitch } from "./useAnalysisSwitch";
 
@@ -36,13 +37,16 @@ export function AnalysisStatus({ table: { reading }, analysis, ready }: Analysis
         <span className="flex min-w-0 items-center gap-1">
             <FitText>{t("bookPage.analyze.depth", { n: reading.depth })}</FitText>
             {!analysis.reading && (
-                <Button
-                    variant="ghost"
-                    className="relative -me-2 h-7 shrink-0 px-2 text-xs after:absolute after:inset-x-0 after:-inset-y-1.5"
+                <button
+                    type="button"
+                    className={cn(
+                        "relative ms-1 h-7 shrink-0 text-xs after:absolute after:-inset-x-2 after:-inset-y-1.5",
+                        TEXT_LINK_CLASS,
+                    )}
                     onClick={() => actions.setPanel("moves")}
                 >
                     {t("bookPage.analyze.hide")}
-                </Button>
+                </button>
             )}
         </span>
     );

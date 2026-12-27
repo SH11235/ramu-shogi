@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { HIRATE, testGroup } from "../book-test-support";
 import { walkLine } from "../positions";
 import type { ViewerPosition } from "../viewer/context";
-import { type MoveRow, rowAction, stepsBefore } from "./adding";
+import { type MoveRow, rowAction, settlesLater, stepsBefore } from "./adding";
 
 const MOVES = ["2g2f", "8c8d", "2f2e", "8d8e", "6i7h", "4a3b"];
 
@@ -123,6 +123,8 @@ describe("rowAction", () => {
         ["行き先が載っていれば、使える手が無くても出さない", ahead({ empty: true }), null],
     ])("定跡にある手: %s", (_, result, expected) => {
         const action = actionOf({ row: inBook, ahead: result });
+        // ボタンの代わりに、替えられないわけを書くのは、先の手から決まると分かったときだけ。
+        expect(settlesLater(result, line, line[1])).toBe(result !== undefined && !expected);
         if (expected) expect(action).toMatchObject(expected);
         else expect(action).toBeNull();
     });

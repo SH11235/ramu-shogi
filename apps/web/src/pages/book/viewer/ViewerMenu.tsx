@@ -47,14 +47,11 @@ export function ViewerMenu({ exporting, onEvaluators, onAbout, onHelp }: ViewerM
     const groups: MenuItem[][] = [
         [
             { label: t("bookPage.viewer.flip"), onSelect: actions.flip },
-            ...(shared
-                ? [
-                      {
-                          label: t("games.detail.copyShareLinkButton"),
-                          onSelect: () => void share(shared),
-                      },
-                  ]
-                : []),
+            {
+                label: t("games.detail.copyShareLinkButton"),
+                blocked: shared ? null : t("bookPage.viewer.notShared"),
+                onSelect: () => shared && void share(shared),
+            },
         ],
         [
             { label: exportLabel, onSelect: () => actions.setPanel("added") },
