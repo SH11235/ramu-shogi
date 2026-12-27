@@ -361,20 +361,27 @@ describe("ToolFormView", () => {
         ).toBeGreaterThan(0);
         expect(runButton().disabled).toBe(true);
     });
+});
 
-    it("もう一度実行では、前に足した保存済みのオプションを欄に入れず、今の保存値で 1 回だけ送る", async () => {
-        const tournament = testDescription("tournament", [
-            testArg("engines", {
-                value: { repeatable: true },
-                ui: { role: "engine_executable", section: "basic" },
-            }),
-            testArg("engine_usi_options", {
-                value: { repeatable: true },
-                ui: { role: "indexed_usi_option", section: "basic" },
-            }),
-        ]);
+describe("ToolFormView のもう一度実行", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    /** 前の実行のあとで、エンジンの EvalDir を変え、BookFile を保存した。 */
+    const setupRerun = (savedEngineOptions?: Record<string, string[]>) => {
         const test = createTestRuntime({
-            descriptions: { tournament },
+            descriptions: {
+                tournament: testDescription("tournament", [
+                    testArg("engines", {
+                        value: { repeatable: true },
+                        ui: { role: "engine_executable", section: "basic" },
+                    }),
+                    testArg("engine_usi_options", {
+                        value: { repeatable: true },
+                        ui: { role: "indexed_usi_option", section: "basic" },
+                    }),
+                ]),
+            },
             engineOptions: {
                 "reg-suisho": {
                     engineDir: "/engines/suisho",
@@ -385,106 +392,57 @@ describe("ToolFormView", () => {
                 },
             },
         });
-        render(
-            <ToolsRuntimeProvider value={test.runtime}>
-                <ToolFormView
-                    request={{
-                        toolId: "bundled:tournament",
-                        // 前の実行で送った値 (保存済みの分が先頭に足されている)。
-                        values: {
-                            engines: ["engine:bundled", "engine:reg-suisho"],
-                            engine_usi_options: [
-                                "1:EvalDir=/engines/suisho/eval",
-                                "1:BookFile=no_book",
-                                "1:BookFile=mine.db",
-                            ],
-                        },
-                        title: null,
-                        parentJobId: "previous",
-                        resume: false,
-                    }}
-                    onBack={() => {}}
-                    onStarted={() => {}}
-                />
-            </ToolsRuntimeProvider>,
-        );
-        await settle();
-        const last = validateCalls(test.fake.calls).at(-1) as
-            | { values: Record<string, unknown> }
-            | undefined;
-        expect(last?.values.engine_usi_options).toEqual([
-            "1:EvalDir=/engines/suisho/eval2",
-            "1:BookFile=no_book",
-            "1:BookFile=mine.db",
-        ]);
-    });
-
-    it("ジョブの記録に足した分があれば、同じ名前を後から保存しても、利用者が書いた分は残して送る", async () => {
-        const tournament = testDescription("tournament", [
-            testArg("engines", {
-                value: { repeatable: true },
-                ui: { role: "engine_executable", section: "basic" },
-            }),
-            testArg("engine_usi_options", {
-                value: { repeatable: true },
-                ui: { role: "indexed_usi_option", section: "basic" },
-            }),
-        ]);
-        const test = createTestRuntime({
-            descriptions: { tournament },
-            engineOptions: {
-                // 前の実行のあとで BookFile を保存した。
-                "reg-suisho": {
-                    engineDir: "/engines/suisho",
-                    options: [
-                        { name: "EvalDir", value: "eval2", isPath: true },
-                        { name: "BookFile", value: "no_book", isPath: false },
-                    ],
-                },
+        const request: ToolFormRequest = {
+            toolId: "bundled:tournament",
+            values: {
+                engines: ["engine:bundled", "engine:reg-suisho"],
+                engine_usi_options: ["1:EvalDir=/engines/suisho/eval", "1:BookFile=custom.db"],
             },
-        });
+            title: null,
+            parentJobId: "previous",
+            resume: false,
+            savedEngineOptions,
+        };
         render(
             <ToolsRuntimeProvider value={test.runtime}>
-                <ToolFormView
-                    request={{
-                        toolId: "bundled:tournament",
-                        values: {
-                            engines: ["engine:bundled", "engine:reg-suisho"],
-                            engine_usi_options: [
-                                "1:EvalDir=/engines/suisho/eval",
-                                "1:BookFile=custom.db",
-                            ],
-                        },
-                        title: null,
-                        parentJobId: "previous",
-                        resume: false,
-                        savedEngineOptions: {
-                            engine_usi_options: ["1:EvalDir=/engines/suisho/eval"],
-                        },
-                    }}
-                    onBack={() => {}}
-                    onStarted={() => {}}
-                />
+                <ToolFormView request={request} onBack={() => {}} onStarted={() => {}} />
             </ToolsRuntimeProvider>,
         );
-        await settle();
-        const last = validateCalls(test.fake.calls).at(-1) as
-            | { values: Record<string, unknown> }
-            | undefined;
-        expect(last?.values.engine_usi_options).toEqual([
-            "1:EvalDir=/engines/suisho/eval2",
-            "1:BookFile=no_book",
-            "1:BookFile=custom.db",
-        ]);
+        return test.fake;
+    };
 
+    it("記録にある足した分だけを外し、利用者が書いた分は今の保存値の後ろに残して送る", async () => {
+        const fake = setupRerun({ engine_usi_options: ["1:EvalDir=/engines/suisho/eval"] });
+        await settle();
         fireEvent.click(runButton());
         await settle(0);
-        const start = test.fake.calls.find((call) => call.name === "startJob");
-        expect(start?.args).toMatchObject({
+        expect(fake.calls.find((call) => call.name === "startJob")?.args).toMatchObject({
+            values: {
+                engine_usi_options: [
+                    "1:EvalDir=/engines/suisho/eval2",
+                    "1:BookFile=no_book",
+                    "1:BookFile=custom.db",
+                ],
+            },
             uses: {
                 savedEngineOptions: {
                     engine_usi_options: ["1:EvalDir=/engines/suisho/eval2", "1:BookFile=no_book"],
                 },
+            },
+        });
+    });
+
+    it("足した分の記録がなければ、前の値をそのまま欄に戻す", async () => {
+        const fake = setupRerun();
+        await settle();
+        expect(validateCalls(fake.calls).at(-1)).toMatchObject({
+            values: {
+                engine_usi_options: [
+                    "1:EvalDir=/engines/suisho/eval2",
+                    "1:BookFile=no_book",
+                    "1:EvalDir=/engines/suisho/eval",
+                    "1:BookFile=custom.db",
+                ],
             },
         });
     });

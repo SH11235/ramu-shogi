@@ -1576,7 +1576,7 @@ fn saved_engine_options_from_the_screen_are_kept_in_the_job_record() {
         detail.request["saved_engine_options"],
         json!({ "usi_option": ["EvalDir=eval"] })
     );
-    // 記録していないジョブは欄ごと書かない (画面はこれで、前の判定のしかたに戻る)。
+    // 記録していないジョブは欄ごと書かない (画面は、値に手を付けずそのまま戻す)。
     let detail = sandbox.host.get_job(&plain).unwrap();
     assert!(detail.request.get("saved_engine_options").is_none());
 }

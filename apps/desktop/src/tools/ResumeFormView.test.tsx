@@ -52,6 +52,7 @@ function setup(options: {
     adjustValidation?: FakeToolsOptions["adjustValidation"];
     failures?: FakeToolsOptions["failures"];
     unlocks?: boolean;
+    savedEngineOptions?: Record<string, string[]>;
 }) {
     const tool = options.tool ?? "gensfen";
     const test = createTestRuntime({
@@ -74,6 +75,7 @@ function setup(options: {
                         parentJobId: "previous",
                         resume: true,
                         unlocks: options.unlocks,
+                        savedEngineOptions: options.savedEngineOptions,
                     }}
                     onBack={() => {}}
                     onStarted={onStarted}
@@ -120,6 +122,27 @@ describe("ResumeFormView", () => {
             uses: { nnueIds: ["plain"] },
         });
         expect(onStarted).toHaveBeenCalledOnce();
+    });
+
+    it("足した保存済みのオプションの記録を引き継ぎ、値の先頭に残したまま送る", async () => {
+        const values: ToolValues = {
+            ...resumeValues,
+            engine_path: "engine:reg-suisho",
+            usi_options: ["EvalDir=/engines/suisho/eval", "BookFile=custom.db"],
+        };
+        const savedEngineOptions = { usi_options: ["EvalDir=/engines/suisho/eval"] };
+        const { fake } = setup({
+            values,
+            savedEngineOptions,
+            jobs: [previousJob("gensfen", values)],
+        });
+        await settle();
+        fireEvent.click(resumeButton());
+        await settle();
+        expect(lastCall(fake.calls, "startJob")).toMatchObject({
+            values,
+            uses: { savedEngineOptions },
+        });
     });
 
     it("前回までに済んだ量を出し、評価関数は呼び名で出す", async () => {
