@@ -11,11 +11,8 @@ import type {
 } from "@shogi/engine-client";
 import { createMockEngineClient, toEngineCommandError } from "@shogi/engine-client";
 import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core";
-import { listen as tauriListen } from "@tauri-apps/api/event";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { normalizeEngineEvent } from "./engine-event";
 import { nativeEngineHash } from "./engine-hash";
-import { createForegroundBroker, createForegroundLifecycle } from "./foreground-search";
 import { createNativeAnalysis } from "./native-analysis";
 
 export {
@@ -42,12 +39,9 @@ export {
 export { createUsiEngineClient } from "./usi-engine-client";
 
 type InvokeFn = typeof tauriInvoke;
-type ListenFn = typeof tauriListen;
 
 export interface TauriIpc {
     invoke: InvokeFn;
-    listen: ListenFn;
-    webviewLabel?: () => string;
 }
 interface LegalMovesParams {
     sfen: string;
@@ -70,28 +64,6 @@ interface TauriEngineClientOptions extends EngineInitOptions {
      * コンソールにデバッグログを出すか。
      */
     debug?: boolean;
-}
-
-const defaultForegroundBroker = createForegroundBroker(
-    tauriListen,
-    () => getCurrentWebview().label,
-);
-const injectedBrokers = new WeakMap<ListenFn, ReturnType<typeof createForegroundBroker>>();
-const hot = (import.meta as ImportMeta & { hot?: { dispose(cb: () => void): void } }).hot;
-hot?.dispose(() => defaultForegroundBroker.dispose());
-
-function foregroundBroker(overrides?: Partial<TauriIpc>) {
-    const listen = overrides?.listen;
-    if (!listen) return defaultForegroundBroker;
-    let broker = injectedBrokers.get(listen);
-    if (!broker) {
-        broker = createForegroundBroker(
-            listen,
-            overrides.webviewLabel ?? (() => getCurrentWebview().label),
-        );
-        injectedBrokers.set(listen, broker);
-    }
-    return broker;
 }
 
 export function createTauriEngineClient(options: TauriEngineClientOptions = {}): EngineClient {
@@ -117,11 +89,10 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
     const debug = options.debug ?? false;
 
     const mock = createMockEngineClient();
-    const listeners = new Map<EngineEventHandler, symbol>();
+    const listeners = new Set<EngineEventHandler>();
     const mockSubscriptions = new Map<EngineEventHandler, () => void>();
     const ipc: TauriIpc = {
         invoke: ipcOverrides?.invoke ?? tauriInvoke,
-        listen: ipcOverrides?.listen ?? tauriListen,
     };
 
     const invoke = async <T>(operation: string, args?: Record<string, unknown>) => {
@@ -150,6 +121,9 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
 
     let usingMock = false;
     let nativeLifecycleGeneration = 0;
+    let issuedSearch = 0;
+    // 断られていない検索の番号。新しい検索は古い検索を止めるので、最後の番号より前の検索の通知は渡さない。
+    let liveSearches: number[] = [];
     let cachedThreadInfo: ThreadInfo | null = null;
 
     // engine_thread_info を取れていない（初期化前・取得失敗・モック）ときの値。実際に動いている数は
@@ -184,13 +158,13 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
         if (debug) {
             console.info("[engine-tauri] emit", { listenerCount: listeners.size, event });
         }
-        for (const handler of listeners.keys()) {
+        for (const handler of listeners) {
             handler(event);
         }
     };
 
     const attachListenersToMock = () => {
-        for (const handler of listeners.keys()) {
+        for (const handler of listeners) {
             if (mockSubscriptions.has(handler)) continue;
             mockSubscriptions.set(handler, mock.subscribe(handler));
         }
@@ -203,28 +177,16 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
         mockSubscriptions.clear();
     };
 
-    const foreground =
-        workerId === undefined
-            ? createForegroundLifecycle(foregroundBroker(ipcOverrides))
-            : undefined;
-    const invalidateNativeLifecycle = () => {
-        nativeLifecycleGeneration += 1;
-        foreground?.reset();
-    };
     const isNativeOperationCurrent = (generation: number) =>
         workerId !== undefined || generation === nativeLifecycleGeneration;
+
     const cancelledNativeSearch = () =>
         new DOMException("Native search was cancelled", "AbortError");
 
-    const switchToMock = async () => {
-        usingMock = true;
-        foreground?.reset();
-        attachListenersToMock();
-    };
-
     const handleIpcError = async (error: unknown) => {
         if (useMockOnError === false) throw error;
-        await switchToMock();
+        usingMock = true;
+        attachListenersToMock();
     };
 
     const runOrMock = async <T>(fn: () => Promise<T>, mockFn: () => Promise<T>): Promise<T> => {
@@ -338,21 +300,21 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
                           (defaultMaterialLevel === undefined
                               ? null
                               : { kind: "material", level: defaultMaterialLevel }));
-                if (!foreground) throw new Error("Missing foreground search lifecycle");
-                const subscribers = Array.from(listeners);
-                await foreground.search(
-                    (requestId) =>
-                        ipc.invoke<{ epoch: string }>("engine_search", {
-                            params,
-                            evaluator,
-                            requestId,
-                        }),
-                    (event) => {
-                        for (const [handler, token] of subscribers) {
-                            if (listeners.get(handler) === token) handler(event);
-                        }
-                    },
-                );
+                const request = ++issuedSearch;
+                liveSearches.push(request);
+                const events = new Channel<EngineEvent>((event) => {
+                    if (usingMock || !isNativeOperationCurrent(generation)) return;
+                    if (request < (liveSearches.at(-1) ?? 0)) return;
+                    emit(normalizeEngineEvent(event));
+                });
+                try {
+                    await invoke("search", { params, evaluator, events });
+                    liveSearches = liveSearches.filter((other) => other >= request);
+                } catch (error) {
+                    // CSA 対局中などで断られたときは、前の検索がまだ動いていることがある。
+                    liveSearches = liveSearches.filter((other) => other !== request);
+                    throw error;
+                }
                 if (!isNativeOperationCurrent(generation)) throw cancelledNativeSearch();
                 return {
                     cancel: async () => {
@@ -363,7 +325,6 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
                 };
             } catch (error) {
                 if (!isNativeOperationCurrent(generation)) throw cancelledNativeSearch();
-                if (workerId === undefined) throw error;
                 await handleIpcError(error);
                 if (!isNativeOperationCurrent(generation)) throw cancelledNativeSearch();
                 return mock.search(params);
@@ -394,7 +355,7 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
             );
         },
         subscribe(handler) {
-            if (!listeners.has(handler)) listeners.set(handler, Symbol());
+            listeners.add(handler);
             if (debug) {
                 console.info("[engine-tauri] subscribe", { listenerCount: listeners.size });
             }
@@ -415,7 +376,7 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
             };
         },
         async dispose() {
-            invalidateNativeLifecycle();
+            nativeLifecycleGeneration += 1;
             retireBatchSearches();
             await runOrMock(
                 async () => {
@@ -436,7 +397,7 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
             return cachedThreadInfo ?? defaultThreadInfo;
         },
         async reset(): Promise<void> {
-            invalidateNativeLifecycle();
+            nativeLifecycleGeneration += 1;
             retireBatchSearches();
             // モック使用中の場合はモックをリセット
             if (usingMock) {

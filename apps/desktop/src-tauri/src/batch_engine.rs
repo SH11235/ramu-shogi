@@ -1,7 +1,5 @@
 use std::collections::HashMap;
 
-use tauri::ipc::Channel;
-
 use super::*;
 
 struct BatchWorker {
@@ -326,11 +324,7 @@ pub(crate) fn engine_batch_search(
         search_id,
         &params,
         NnueModel::load,
-        move |event| {
-            if let Err(error) = events.send(event) {
-                log::debug!("Could not send batch search event: {error}");
-            }
-        },
+        move |event| emit_event(&events, event),
     )
 }
 
