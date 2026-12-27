@@ -6,6 +6,7 @@ import { Button } from "@shogi/ui/primitives/button";
 import { undoCount } from "../added/entries";
 import { undoLabel } from "../added/names";
 import { useBookViewer } from "../viewer/context";
+import { ROW_BUTTON_CLASS } from "../viewer/rowButton";
 import { signed } from "../viewer/values";
 import type { RowAction } from "./adding";
 
@@ -34,8 +35,7 @@ export function RowButton({ action, move, busy, onPress, onLook }: RowButtonProp
     return (
         <Button
             variant="outline"
-            // 並ぶ行のボタンどうしを離して見せ、押せる高さは 40px を保つ。
-            className="relative h-8 w-23 px-1.5 text-xs after:absolute after:inset-x-0 after:-inset-y-1"
+            className={ROW_BUTTON_CLASS}
             aria-label={`${move} ${label}`}
             data-usage-action={action.kind === "undo" ? undefined : "book.add"}
             // 足している間に使えなくすると、キーで押したときにフォーカスを失う。

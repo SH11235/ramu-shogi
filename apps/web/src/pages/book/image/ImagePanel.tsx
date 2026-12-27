@@ -16,7 +16,7 @@ import {
     useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { BOOK_GAP, type BookLayout } from "../layout";
+import { BOOK_GAP, type BookLayout, CARD_BORDER, CARD_PAD } from "../layout";
 import { isOutdated } from "../outdated";
 import { positionLabels } from "../similar/PositionCards";
 import { openInBook, openRoute, routeTitle } from "../similar/route";
@@ -24,7 +24,7 @@ import { SimilarCards } from "../similar/SimilarCards";
 import { useSimilar } from "../similar/useSimilar";
 import { BookBoard } from "../viewer/BookBoard";
 import { useBookViewer } from "../viewer/context";
-import { PANEL_TITLE_HEIGHT, Panel, PanelBody } from "../viewer/Panel";
+import { Panel, PanelBody } from "../viewer/Panel";
 import { PanelSheet } from "../viewer/PanelSheet";
 import { OpenAsIs } from "./PositionControls";
 import { ReviewRows } from "./ReviewRows";
@@ -110,13 +110,14 @@ function useReading({ file, corners, scan, failure, unread }: ImageReview) {
 }
 
 /** 読み取った盤の 1 マスと、盤の右に残る幅。右に何も置けなければ、幅は 0。 */
-function boardPlan({ kind, movesWidth, lineWidth, panelHeight }: BookLayout) {
-    const width = kind === "middle" ? movesWidth : movesWidth + BOOK_GAP + lineWidth;
+function boardPlan({ kind, movesWidth, lineWidth, panelHeight, headHeight }: BookLayout) {
+    const outer = kind === "middle" ? movesWidth : movesWidth + BOOK_GAP + lineWidth;
+    const width = outer - CARD_BORDER - 2 * CARD_PAD;
     const beside = [ROWS_WIDTH, TEXT_WIDTH].find((side) => width - side >= MIN_BOARD_WIDTH) ?? 0;
     const cell = Math.floor(
         Math.min(
             (width - 54 - (beside && beside + COLUMN_GAP)) / 10.6,
-            (panelHeight - PANEL_TITLE_HEIGHT - 28) / 9,
+            (panelHeight - CARD_BORDER - headHeight - 28) / 9,
             36,
         ),
     );
@@ -456,6 +457,7 @@ function ImageSession({ review, src, replace }: ImageSessionProps) {
             actions={!failure && change}
             onClose={() => actions.setPanel("moves")}
             scroll={false}
+            fills
             className="text-wafuu-sumi"
         >
             {!phone && <ImageSlot>{source}</ImageSlot>}

@@ -21,7 +21,7 @@ function ExportStep({ exporting }: { exporting: BookExport }) {
 /** 足した手の一覧のすぐ下で、それを入れた新しい定跡を作り、保存するか開く。 */
 export function ExportBar({ exporting }: { exporting: BookExport }) {
     return (
-        <div className="min-h-0 overflow-y-auto px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+        <div className="min-h-0 overflow-y-auto px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:px-3 md:pb-3">
             {/* 中身は段ごとに替わる。読み上げる所は、替わる前から置いておく。 */}
             <p role="status" className="sr-only">
                 {exporting.phase.kind === "done" && t("bookPage.export.made")}

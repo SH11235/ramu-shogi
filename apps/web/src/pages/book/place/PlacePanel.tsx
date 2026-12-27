@@ -16,7 +16,7 @@ import { type PointerEvent, type RefObject, useRef, useState } from "react";
 import { PieceImage, SideMark } from "../image/Pieces";
 import { pieceCode, sides, squares } from "../image/reading";
 import { useEditorBoard } from "../image/useEditorBoard";
-import { BOOK_GAP, rem } from "../layout";
+import { BOOK_GAP, CARD_BORDER, CARD_PAD, rem } from "../layout";
 import { useSlow } from "../moves/useShownPosition";
 import { PositionCards } from "../similar/PositionCards";
 import { openRoute, routeTitle } from "../similar/route";
@@ -38,8 +38,8 @@ import { type PlacedSearch, usePlaced } from "./usePlaced";
 
 /** これより狭い欄では、盤の下に言葉を置く札が 2 列に並ばない。 */
 const STACKED_WIDTH = 380;
-/** 盤の下に左右 2 つに分けるときの、駒箱の側の幅。 */
-const EDITOR_WIDTH = 380;
+/** 盤の下に左右 2 つに分けるときの、駒箱の側の幅。左右の余白も含む。 */
+const EDITOR_WIDTH = 390;
 const BOX_ORDER = ["P", "L", "N", "S", "G", "B", "R", "K"] as const;
 
 /** 次に押した升に働くもの。駒箱の駒か、盤で選んだ駒。 */
@@ -347,18 +347,19 @@ export function PlacePanel() {
             />
         </div>
     );
+    const bothWidth = layout.movesWidth + BOOK_GAP + layout.lineWidth;
     const width = {
         phone: layout.movesWidth,
         middle: layout.movesWidth,
         // 盤の下の欄は低いので、駒箱と見つかった局面を左右に分ける。
-        tall: layout.lineWidth + layout.movesWidth - EDITOR_WIDTH,
-        wide: layout.movesWidth + BOOK_GAP + layout.lineWidth,
+        tall: bothWidth - EDITOR_WIDTH,
+        wide: bothWidth,
     }[layout.kind];
     const positions = (
         <FoundPositions
             search={search}
             empty={empty}
-            stacked={!phone && width >= STACKED_WIDTH}
+            stacked={!phone && width - CARD_BORDER - 2 * CARD_PAD >= STACKED_WIDTH}
             onSelect={openPosition}
         />
     );
@@ -368,6 +369,7 @@ export function PlacePanel() {
             title={t("bookPage.give.place")}
             onClose={() => actions.setPanel("moves")}
             scroll={false}
+            fills
         >
             {phone ? (
                 <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
@@ -392,20 +394,15 @@ export function PlacePanel() {
                     </PanelSheet>
                 </div>
             ) : (
-                <div
-                    className={cn(
-                        "flex min-h-0 flex-1",
-                        layout.kind === "tall" ? "gap-5" : "flex-col",
-                    )}
-                >
+                <div className={cn("flex min-h-0 flex-1", layout.kind !== "tall" && "flex-col")}>
                     <div
-                        className={layout.kind === "tall" ? "shrink-0" : "max-w-md"}
+                        className={cn("px-3", layout.kind === "tall" ? "shrink-0" : "max-w-lg")}
                         style={layout.kind === "tall" ? { width: rem(EDITOR_WIDTH) } : undefined}
                     >
                         {editor}
                     </div>
                     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                        <div className="flex h-10 shrink-0 items-center gap-3 border-b border-border">
+                        <div className="flex h-10 shrink-0 items-center gap-3 border-b border-border px-3">
                             <h3 className="text-base font-medium">{found}</h3>
                             <FoundCount search={search} />
                         </div>

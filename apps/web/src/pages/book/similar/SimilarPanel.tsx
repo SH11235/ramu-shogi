@@ -21,10 +21,11 @@ import { SHOWN, useSimilar } from "./useSimilar";
 
 /** 定跡を外れてからこの手数までは、似た局面を頼まれなくても探す。 */
 const AUTO_DISTANCE = 10;
-/** 札 1 枚と、札の上に置く見出しと外れ方の高さ。 */
-const CARD_HEIGHT = 193;
+/** 札 1 枚と、札の上に置く見出しと外れ方の高さ、札の下の余白。 */
+const CARD_HEIGHT = 190;
 const HEADING_HEIGHT = 40;
 const REASON_HEIGHT = 84;
+const BOTTOM_PAD = 8;
 
 /** 候補手の欄を、似た局面に替えるか。`at` は、欄に出している局面。 */
 export function useShowsSimilar(at: ViewerPosition): boolean {
@@ -120,7 +121,7 @@ export function SimilarPanel({ at, height }: SimilarPanelProps) {
     const fits =
         isBelow || layout.kind === "phone"
             ? SHOWN
-            : Math.max(2, Math.floor((height - above) / CARD_HEIGHT));
+            : Math.max(2, Math.floor((height - above - BOTTOM_PAD) / CARD_HEIGHT));
     const cards = search.found.slice(0, fits);
 
     const lastPly = outside?.lastPly ?? null;
@@ -135,7 +136,7 @@ export function SimilarPanel({ at, height }: SimilarPanelProps) {
         </Button>
     );
     return (
-        <section className="flex h-full min-w-0 flex-col">
+        <section className="flex h-full min-w-0 flex-col md:pb-2">
             {reason && (
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-border px-2 py-2 md:px-0">
                     <p className="text-base leading-6 font-medium text-wafuu-sumi">{reason}</p>

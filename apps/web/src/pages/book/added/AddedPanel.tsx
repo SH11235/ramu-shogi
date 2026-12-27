@@ -29,7 +29,7 @@ function Note({ alert, children }: { alert?: boolean; children: ReactNode }) {
     return (
         <div
             role={alert ? "alert" : undefined}
-            className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-2 py-1"
+            className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-2 py-1 md:px-3"
         >
             {children}
         </div>
@@ -236,7 +236,7 @@ export function AddedPanel({ analysis, exporting }: AddedPanelProps) {
                 </div>
             )}
             {moves === 0 && (
-                <div className="flex shrink-0 flex-col items-start gap-3 px-2 py-3">
+                <div className="flex shrink-0 flex-col items-start gap-3 px-2 py-3 md:px-3">
                     <p>{t("bookPage.added.empty")}</p>
                     <div className="flex flex-wrap gap-2">
                         <Button onClick={analysis.start}>{t("bookPage.viewer.analyze")}</Button>

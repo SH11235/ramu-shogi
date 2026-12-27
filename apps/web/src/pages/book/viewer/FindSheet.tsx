@@ -1,6 +1,13 @@
 import { t } from "@shogi/i18n";
+import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
 import { Button } from "@shogi/ui/primitives/button";
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@shogi/ui/primitives/sheet";
+import {
+    Sheet,
+    SheetClose,
+    SheetContent,
+    SheetTitle,
+    SheetTrigger,
+} from "@shogi/ui/primitives/sheet";
 import { BAND_BUTTON_CLASS } from "./band";
 import { useBookEntries } from "./entries";
 import { useMenu } from "./useMenu";
@@ -21,7 +28,12 @@ export function FindSheet() {
                 onCloseAutoFocus={onCloseAutoFocus}
                 className="px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
             >
-                <SheetTitle className="px-3 py-2">{t("bookPage.give.find")}</SheetTitle>
+                <div className="flex items-center justify-between pl-3">
+                    <SheetTitle>{t("bookPage.give.find")}</SheetTitle>
+                    <SheetClose asChild>
+                        <CloseIconButton className="size-10" />
+                    </SheetClose>
+                </div>
                 {entries.map(({ id, label, usageAction, onSelect }) => (
                     <button
                         key={id}

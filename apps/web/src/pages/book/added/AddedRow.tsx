@@ -1,9 +1,10 @@
 import type { AddedStatus } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import { BookNoValue, BookScore } from "@shogi/ui/components/book/BookText";
+import { BookNoValue, BookScore, FitText } from "@shogi/ui/components/book/BookText";
 import { Button } from "@shogi/ui/primitives/button";
 import type { ReactNode } from "react";
+import { ROW_BUTTON_CLASS } from "../viewer/rowButton";
 import { signed } from "../viewer/values";
 import { undoLabel } from "./names";
 
@@ -96,7 +97,7 @@ export function MoveRow({
             <button
                 type="button"
                 aria-current={current ? "true" : undefined}
-                className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-3 px-2 text-left focus-visible:focus-ring-inset active:bg-wafuu-washi-warm [@media(hover:hover)]:hover:bg-wafuu-washi-warm"
+                className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-3 px-2 text-left md:px-3 focus-visible:focus-ring-inset active:bg-wafuu-washi-warm [@media(hover:hover)]:hover:bg-wafuu-washi-warm"
                 onClick={onOpen}
             >
                 {phone ? (
@@ -131,13 +132,13 @@ export function MoveRow({
             <RowAction>
                 {undo !== null && (
                     <Button
-                        variant="ghost"
-                        className="px-2 font-normal"
+                        variant="outline"
+                        className={ROW_BUTTON_CLASS}
                         aria-label={`${move} ${undoLabel(undo)}`}
                         disabled={locked}
                         onClick={onUndo}
                     >
-                        {undoLabel(undo)}
+                        <FitText>{undoLabel(undo)}</FitText>
                     </Button>
                 )}
             </RowAction>
@@ -147,7 +148,7 @@ export function MoveRow({
 
 /** 行の右端の操作。字の長さで、手と値の列がずれないように幅を決めておく。 */
 function RowAction({ children }: { children: ReactNode }) {
-    return <span className="flex w-28 shrink-0 justify-end">{children}</span>;
+    return <span className="flex w-26 shrink-0 justify-end pr-2 md:w-27 md:pr-3">{children}</span>;
 }
 
 interface FileRowProps {
@@ -162,16 +163,16 @@ export function FileRow({ count, undo, locked, onUndo }: FileRowProps) {
     const title = t("bookPage.added.file", { n: count });
     return (
         <div className="flex h-full items-center border-b border-border text-sm text-wafuu-sumi">
-            <span className="min-w-0 flex-1 truncate px-2 font-medium">{title}</span>
+            <span className="min-w-0 flex-1 truncate px-2 font-medium md:px-3">{title}</span>
             <RowAction>
                 <Button
-                    variant="ghost"
-                    className="px-2 font-normal"
+                    variant="outline"
+                    className={ROW_BUTTON_CLASS}
                     aria-label={`${title} ${undoLabel(undo)}`}
                     disabled={locked}
                     onClick={onUndo}
                 >
-                    {undoLabel(undo)}
+                    <FitText>{undoLabel(undo)}</FitText>
                 </Button>
             </RowAction>
         </div>
@@ -188,16 +189,16 @@ interface RemovedRowProps {
 export function RemovedRow({ message, locked, onRestore }: RemovedRowProps) {
     return (
         <div className="flex h-full items-center border-b border-border text-sm text-wafuu-sumi-light">
-            <span className="min-w-0 flex-1 truncate px-2">{message}</span>
+            <span className="min-w-0 flex-1 truncate px-2 md:px-3">{message}</span>
             <RowAction>
                 <Button
                     variant="outline"
-                    className="mr-2 px-3"
+                    className={ROW_BUTTON_CLASS}
                     aria-label={`${message} ${t("bookPage.added.restore")}`}
                     disabled={locked}
                     onClick={onRestore}
                 >
-                    {t("bookPage.added.restore")}
+                    <FitText>{t("bookPage.added.restore")}</FitText>
                 </Button>
             </RowAction>
         </div>

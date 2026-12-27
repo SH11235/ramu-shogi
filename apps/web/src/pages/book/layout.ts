@@ -38,6 +38,8 @@ export const BOOK_GAP = 16;
 export const BOOK_STACK_GAP = 12;
 /** 欄の外枠の線、上下 1 本ずつ。 */
 export const CARD_BORDER = 2;
+/** 枠の中の、左右の余白。 */
+export const CARD_PAD = 12;
 
 /** 上の帯。下の罫線も含む。 */
 export const APP_HEADER_HEIGHT = 41;

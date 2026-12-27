@@ -1,4 +1,5 @@
 import { t } from "@shogi/i18n";
+import { ChevronIcon } from "@shogi/ui/components/chevron-icon";
 import { Button } from "@shogi/ui/primitives/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/primitives/popover";
 import { useState } from "react";
@@ -14,8 +15,9 @@ export function AddedMenu({ items }: AddedMenuProps) {
         <Popover open={open} onOpenChange={setOpen}>
             {/* 画面の右上にも同じ形の ⋯ があるので、こちらは字にする。 */}
             <PopoverTrigger asChild>
-                <Button variant="ghost" className="shrink-0 px-3 font-normal">
+                <Button variant="outline" className="shrink-0 gap-1 pe-2.5">
                     {label}
+                    <ChevronIcon className="opacity-100" />
                 </Button>
             </PopoverTrigger>
             <PopoverContent align="end" aria-label={label} className="w-60 p-1">
