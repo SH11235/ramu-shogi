@@ -188,8 +188,12 @@ function ResultDialogBody({
             {/* PC の右欄と操作の並び・名前を揃える。 */}
             <div
                 className={cn(
-                    "grid gap-2",
-                    openStudy || openInBook ? "grid-cols-[3fr_2fr]" : "grid-cols-1",
+                    "gap-2",
+                    openStudy && openInBook
+                        ? "flex flex-wrap *:flex-auto"
+                        : openStudy || openInBook
+                          ? "grid grid-cols-[3fr_2fr]"
+                          : "grid grid-cols-1",
                 )}
             >
                 {openStudy && (
@@ -224,11 +228,7 @@ function ResultDialogBody({
                     data-usage-action="play.change_settings"
                     type="button"
                     variant="ghost"
-                    className={cn(
-                        PLAY_TEXT_BUTTON,
-                        "h-auto min-h-11 whitespace-normal px-2",
-                        openStudy && openInBook && "col-span-2",
-                    )}
+                    className={cn(PLAY_TEXT_BUTTON, "h-auto min-h-11 whitespace-normal px-2")}
                     onClick={closeThen(play.newGame)}
                 >
                     {t("match.result.editSettingsButton")}

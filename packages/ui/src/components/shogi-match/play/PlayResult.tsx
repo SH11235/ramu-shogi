@@ -221,8 +221,12 @@ export function PlayResultCard({
                 </Button>
                 <div
                     className={cn(
-                        "grid gap-2",
-                        play.openStudy || play.openInBook ? "grid-cols-[3fr_2fr]" : "grid-cols-1",
+                        "gap-2",
+                        play.openStudy && play.openInBook
+                            ? "flex flex-wrap *:flex-auto"
+                            : play.openStudy || play.openInBook
+                              ? "grid grid-cols-[3fr_2fr]"
+                              : "grid grid-cols-1",
                     )}
                 >
                     {play.openStudy && (
@@ -251,11 +255,7 @@ export function PlayResultCard({
                         data-usage-action="play.change_settings"
                         type="button"
                         variant="ghost"
-                        className={cn(
-                            PLAY_TEXT_BUTTON,
-                            "min-h-10 px-2",
-                            play.openStudy && play.openInBook && "col-span-2",
-                        )}
+                        className={cn(PLAY_TEXT_BUTTON, "min-h-10 px-2")}
                         onClick={play.newGame}
                     >
                         {t("match.result.editSettingsButton")}
