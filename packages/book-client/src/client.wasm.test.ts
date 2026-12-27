@@ -901,7 +901,9 @@ describe("前に開いた定跡", () => {
     it("最後に見ていた手順を残し、一覧から消せる", async () => {
         const client = createBrowser().tab();
         const book = await client.open({ kind: "file", file: bookFile() });
-        for (let ply = 0; ply <= 2; ply += 1) book.remember(line("7g7f", "3c3d"), ply);
+        for (let ply = 0; ply <= 2; ply += 1) {
+            book.remember({ line: line("7g7f", "3c3d"), ply });
+        }
         book.close();
         await expect(client.recent()).resolves.toMatchObject([
             { id: book.id, name: "test.db", last: { ply: 2 }, access: "choose" },
@@ -911,6 +913,37 @@ describe("前に開いた定跡", () => {
         await expect(client.recent()).resolves.toEqual([]);
         const opened = client.open({ kind: "recent", id: book.id });
         await expect(opened).rejects.toMatchObject({ code: "gone" });
+    });
+
+    it("印のある所は、次を見始めても新しい順に残し、同じ手順は 1 つにまとめる", async () => {
+        const client = createBrowser().tab();
+        const book = await client.open({ kind: "file", file: bookFile() });
+        const see = async (moves: string[], id?: string) => {
+            book.remember({ line: line(...moves), ply: 1, ...(id && { id }) });
+            // 書き終わる前に次が来たものは、書かずに飛ばす。
+            await vi.waitFor(async () => {
+                const [{ last }] = await client.recent();
+                expect(last).toMatchObject({ line: { moves } });
+                expect(last?.id).toBe(id);
+            });
+        };
+        const earlier = async () => (await client.recent())[0].earlier.map(({ id }) => id);
+        await see(["7g7f"], "a");
+        await see(["7g7f", "3c3d"]);
+        expect(await earlier()).toEqual(["a"]);
+        await see(["2g2f"], "b");
+        await see(["2g2f", "8c8d"], "b");
+        expect(await earlier()).toEqual(["a"]);
+        // 同じ棋譜を渡し直すと、印だけが替わる。
+        await see(["7g7f"], "c");
+        expect(await earlier()).toEqual(["b"]);
+        await see(["7g7f"]);
+        expect(await earlier()).toEqual(["c", "b"]);
+        for (let i = 0; i < 25; i += 1) await see([`${i}`], `n${i}`);
+        await see([]);
+        const kept = await earlier();
+        expect([kept.length, kept[0], kept.at(-1)]).toEqual([20, "n24", "n5"]);
+        book.close();
     });
 
     it("消すと決めたときから中身が変わっていれば、消さずに今の記録を返す", async () => {
@@ -1147,7 +1180,7 @@ describe("前に開いた定跡", () => {
         const client = tab({
             // 起こすのは、前の記録を読んだ後。
             createWorker() {
-                storing.remember(line("7g7f", "3c3d"), 2);
+                storing.remember({ line: line("7g7f", "3c3d"), ply: 2 });
                 resume();
                 const worker = workers.createWorker();
                 const { postMessage } = worker;

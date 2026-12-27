@@ -37,6 +37,7 @@ export type {
     PlacedResult,
     PositionSfen,
     RecentBook,
+    SeenPlace,
     Side,
     SimilarOptions,
     SimilarPosition,

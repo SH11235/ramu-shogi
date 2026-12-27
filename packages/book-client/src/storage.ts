@@ -1,5 +1,5 @@
 import { type DBSchema, type IDBPDatabase, type IDBPTransaction, openDB } from "idb";
-import type { AddedGroup, RecentBook } from "./types";
+import type { AddedGroup, BookLine, RecentBook, SeenPlace } from "./types";
 
 const DATABASE = "ramu-book";
 const VERSION = 1;
@@ -14,6 +14,21 @@ export interface BookRow extends Pick<RecentBook, "id" | "name" | "bytes" | "pos
     stored: string | null;
     /** 見本の定跡の取得元。 */
     url: string | null;
+    earlier?: SeenPlace[];
+}
+
+/** 前に見ていた、印のある所を残す数。 */
+const EARLIER = 20;
+
+const isSameLine = (a: BookLine, b: BookLine) =>
+    a.start === b.start && a.startPly === b.startPly && a.moves.join() === b.moves.join();
+
+/** `last` より前の所。同じ棋譜を渡し直したときは、前の分を残さない。 */
+function earlierOf({ last, earlier = [] }: BookRow, now: SeenPlace): SeenPlace[] {
+    const kept = [...(last?.id ? [last] : []), ...earlier].filter(
+        ({ id, line }) => id !== now.id && !(now.id && isSameLine(line, now.line)),
+    );
+    return kept.slice(0, EARLIER);
 }
 
 export interface AdditionsRow {
@@ -110,6 +125,11 @@ export function createStorage() {
                 now && agrees(now) ? { ...now, ...patch } : null,
             );
             return after !== null;
+        },
+        async rememberPlace(id: string, place: SeenPlace) {
+            await rewriteBook(id, (now) =>
+                now ? { ...now, last: place, earlier: earlierOf(now, place) } : null,
+            );
         },
         /** 定跡の記録を全部消し、端末に写してあったファイルの名前を返す。`agrees` が断れば、消さずに null。 */
         async removeBook(id: string, agrees: (row: BookRow, groups: AddedGroup[]) => boolean) {

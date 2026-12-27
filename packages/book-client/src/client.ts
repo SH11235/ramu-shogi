@@ -74,6 +74,7 @@ const summaryOf = (row: BookRow, groups: AddedGroup[]) => ({
     positions: row.positions,
     openedAt: row.openedAt,
     last: row.last,
+    earlier: row.earlier ?? [],
     stored: row.stored !== null,
     addedMoves: countMoves(groups),
     stamp: seenStamp(row, groups),

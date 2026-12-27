@@ -191,6 +191,16 @@ export type BookSource =
     | { kind: "recent"; id: string; file?: File; handle?: FileSystemFileHandle }
     | { kind: "sample"; url: string };
 
+/** 見ていた所。 */
+export interface SeenPlace {
+    line: BookLine;
+    ply: number;
+    /** 手順を URL に書かない所 (渡された棋譜など) の、端末の中だけで使う無作為な印。 */
+    id?: string;
+    /** 同じ画面に戻すためのもの。中身は、画面の側だけが知っている。 */
+    view?: unknown;
+}
+
 /** 前に開いた定跡。端末の中だけに置く。 */
 export interface RecentBook {
     /** 端末の中だけで使う無作為な印。見本は `sample`。 */
@@ -200,7 +210,9 @@ export interface RecentBook {
     positions: number | null;
     openedAt: number;
     /** 最後に見ていた手順と手数。 */
-    last: { line: BookLine; ply: number } | null;
+    last: SeenPlace | null;
+    /** `last` より前に見ていた、印のある所。新しい順。 */
+    earlier: SeenPlace[];
     /** 端末に写したファイルがあるか。 */
     stored: boolean;
     /** 足した手の数。 */
@@ -429,8 +441,8 @@ export interface OpenBook {
     /** 始めた時点の足した手で書き出す。 */
     startExport(): ExportJob;
 
-    /** 最後に見ていた手順を端末に残す。 */
-    remember(line: BookLine, ply: number): void;
+    /** 最後に見ていた所を端末に残す。 */
+    remember(place: SeenPlace): void;
     /**
      * ファイルを端末の中へ写し、次から選び直さずに開けるようにする。定跡を閉じても、`signal` で止めるまで続ける。
      * 同じ定跡の別の版を後から開いていれば `replaced`。

@@ -20,12 +20,12 @@ import { type Claim, claimLock, runInTurn } from "./locks";
 import type { BookInfo, Checked, Input, Kind, Output } from "./protocol";
 import type { BookRow, BookStorage } from "./storage";
 import type {
-    BookLine,
     BookState,
     ExportJob,
     ExportProgress,
     ExportResult,
     OpenBook,
+    SeenPlace,
 } from "./types";
 import { WASM_BYTES } from "./wasm";
 
@@ -459,14 +459,14 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
 
     // ---- 最後に見ていた手順 ----
 
-    let last: { line: BookLine; ply: number } | null = null;
+    let last: SeenPlace | null = null;
     let remembering: Promise<void> = Promise.resolve();
 
     /** 続けて手を送る間は、書き終わるたびに最新のものだけを書く。 */
     async function writeLast() {
         while (last) {
             const next = last;
-            await storage.patchBook(id, { last: next }).catch(() => undefined);
+            await storage.rememberPlace(id, next).catch(() => undefined);
             if (last === next) last = null;
         }
     }
@@ -589,9 +589,9 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         },
         startExport,
 
-        remember(line, ply) {
+        remember(place) {
             const idle = last === null;
-            last = { line, ply };
+            last = place;
             if (idle) remembering = writeLast();
         },
         store,
