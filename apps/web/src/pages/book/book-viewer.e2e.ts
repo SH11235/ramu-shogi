@@ -155,8 +155,8 @@ async function exportBook(page: Page) {
     });
 }
 
-const NO_EVALUATOR = "検討に使う評価関数がありません";
-/** 評価関数が無いので、次の手の見出しの下に、選ぶボタンが出る。 */
+const NO_EVALUATOR = "AI を取得できませんでした";
+/** 使える AI が無いので、次の手の見出しの下に、そう出る。 */
 async function startAnalysis(page: Page) {
     await page.getByRole("button", { name: /^検討/ }).last().click();
     await expect(page.getByText(NO_EVALUATOR)).toBeVisible();
@@ -548,7 +548,7 @@ for (const size of [
     [820, 1180],
     [360, 640],
 ] as const) {
-    test(`${size.join("×")} で帰り道・足した手・書き出しが全部出ても、上の行のボタンが重ならない`, async ({
+    test(`${size.join("×")} で帰り道と、保存を待つ定跡が出ても、上の行のボタンが重ならない`, async ({
         page,
     }) => {
         await withoutPickers(page);
@@ -564,9 +564,8 @@ for (const size of [
         const back = page.getByRole("button", { name: "棋譜へ戻る" });
         await expect(back).toBeVisible();
         if (size[0] >= 783) {
-            for (const name of ["足した手 1", "新しい定跡を保存する"]) {
-                await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
-            }
+            const save = page.getByRole("button", { name: "新しい定跡を保存する", exact: true });
+            await expect(save).toBeVisible();
         }
         const row = await boxOf(back);
         const boxes = await page.getByRole("button").evaluateAll((buttons) =>
@@ -739,7 +738,7 @@ test("スマホで画像を開いて読み込み直し、戻る・進むで移�
     await openSample(page, [390, 664], "&ply=6");
     const buffer = await board(page).screenshot();
     const chooser = page.waitForEvent("filechooser");
-    await openEntry(page, "画像から探す");
+    await openEntry(page, "画像から");
     await (await chooser).setFiles({ name: "board.png", mimeType: "image/png", buffer });
     await expect(page).toHaveURL(/view=image/);
     const usable = async () => {
