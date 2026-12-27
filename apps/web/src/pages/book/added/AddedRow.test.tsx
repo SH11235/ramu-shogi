@@ -18,7 +18,7 @@ function show(change: Partial<Parameters<typeof MoveRow>[0]> = {}) {
             current={false}
             undo={1}
             locked={false}
-            phone={false}
+            stacked={false}
             onOpen={vi.fn()}
             onUndo={vi.fn()}
             {...change}
@@ -39,7 +39,7 @@ it.each([
 ])("%s", (_, shown, expected) => {
     expect(show({ shown })[0]).toBe(expected);
     cleanup();
-    expect(show({ shown, phone: true })[0]?.length).toBe(expected.length);
+    expect(show({ shown, stacked: true })[0]?.length).toBe(expected.length);
 });
 
 it("書き出すまで値が決まらない手は、値なしと書かない", () => {

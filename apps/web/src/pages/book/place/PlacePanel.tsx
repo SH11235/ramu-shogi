@@ -306,14 +306,14 @@ export function PlacePanel() {
         openRoute(viewer, position);
     }
     const preset = (label: string, from: Placement) => (
-        <Button variant="outline" className="px-2.5" onClick={() => start(from)}>
+        <Button variant="outline" className="px-2" onClick={() => start(from)}>
             {label}
         </Button>
     );
     const undoLabel = t("match.pieceBox.undoButton");
     const editor = (
         <div className="shrink-0">
-            <div className="flex h-12 items-center gap-1.5">
+            <div className="flex h-12 items-center gap-1">
                 {preset(t("bookPage.place.hirate"), HIRATE_PLACEMENT)}
                 {preset(t("bookPage.place.current"), placementOf(current.position))}
                 {preset(t("bookPage.place.clear"), EMPTY_PLACEMENT)}

@@ -7,7 +7,7 @@ import { confirmDialog } from "../../../components/AppDialogs";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { ExportBar } from "../export/ExportBar";
 import type { BookExport } from "../export/useBookExport";
-import { rem, unitPx } from "../layout";
+import { BOOK_GAP, rem, unitPx } from "../layout";
 import { rowsHeight, type VirtualRow, VirtualRows } from "../moves/VirtualRows";
 import { pickWithInput } from "../open/pickFile";
 import { openingAlong, SAMPLE_ID, SAMPLE_OPENINGS } from "../sample";
@@ -24,6 +24,8 @@ import { useSaveAdded } from "./useSaveAdded";
 
 /** 下の操作が長いときにも残す、一覧の高さ。 */
 const MIN_LIST_HEIGHT = 2.5 * ROW_HEIGHT;
+/** 場所・種類・手・値・ボタンが 1 行に入る、欄の幅。 */
+const ONE_LINE_WIDTH = 616;
 
 function Note({ alert, children }: { alert?: boolean; children: ReactNode }) {
     return (
@@ -69,6 +71,11 @@ export function AddedPanel({ analysis, exporting }: AddedPanelProps) {
     const [height, setHeight] = useState(0);
     const [said, setSaid] = useState("");
     const phone = layout.kind === "phone";
+    const width =
+        phone || layout.kind === "middle"
+            ? layout.movesWidth
+            : layout.movesWidth + BOOK_GAP + layout.lineWidth;
+    const stacked = width < ONE_LINE_WIDTH;
     const locked = !writable || edits.busy;
 
     async function load() {
@@ -140,7 +147,7 @@ export function AddedPanel({ analysis, exporting }: AddedPanelProps) {
                 current={before?.sfen === step.sfen && current.move === step.usi}
                 undo={entry.undo}
                 locked={locked}
-                phone={phone}
+                stacked={stacked}
                 onOpen={() => open(step, entry.line)}
                 onUndo={onUndo}
             />

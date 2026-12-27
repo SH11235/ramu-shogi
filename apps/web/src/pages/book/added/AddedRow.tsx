@@ -64,7 +64,8 @@ interface MoveRowProps extends ValueProps {
     /** 取り消すと消える手の数。取り消すボタンの無い行は null。 */
     undo: number | null;
     locked: boolean;
-    phone: boolean;
+    /** 場所と手を上下 2 段に分ける。狭い欄で、手の名前が消えないようにする。 */
+    stacked: boolean;
     onOpen: () => void;
     onUndo: () => void;
 }
@@ -79,7 +80,7 @@ export function MoveRow({
     current,
     undo,
     locked,
-    phone,
+    stacked,
     onOpen,
     onUndo,
 }: MoveRowProps) {
@@ -100,7 +101,7 @@ export function MoveRow({
                 className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-3 px-2 text-left md:px-3 focus-visible:focus-ring-inset active:bg-wafuu-washi-warm [@media(hover:hover)]:hover:bg-wafuu-washi-warm"
                 onClick={onOpen}
             >
-                {phone ? (
+                {stacked ? (
                     <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate text-xs text-wafuu-sumi-light">
                             {place}
