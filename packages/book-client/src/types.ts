@@ -28,6 +28,8 @@ export interface BookMove {
     depth: number;
     /** 元の定跡の手、足した手、足した分で値や深さを替えた手。 */
     origin: "book" | "added" | "revised";
+    /** 足した手で値が替わった、元の定跡の手の、元の値。 */
+    before?: number;
 }
 
 /** 1 局面。足した手を重ね、評価値を伝え直した後の値を持つ。 */
@@ -195,6 +197,8 @@ export interface SeenPlace {
     id?: string;
     /** 同じ画面に戻すためのもの。中身は、画面の側だけが知っている。 */
     view?: unknown;
+    /** 見ていた時刻。書き込むときに付く。前の版の記録には無い。 */
+    seenAt?: number;
 }
 
 /** 前に開いた定跡。端末の中だけに置く。 */
@@ -311,7 +315,7 @@ export interface Additions {
 }
 
 export interface CutConditions {
-    /** 先手・後手の手を、1 位との差がいくつまで先へ広げるか。null なら全部。0 なら最善だけ。広げない手も値つきで残る。 */
+    /** 先手・後手の手を、1 位との差がいくつまで先へ広げるか。null なら全部。0 なら最善だけ。広げない手も値つきで残る。足した手とそこまでの手順は、これに合わなくても広げる。 */
     margins: { sente: number | null; gote: number | null };
     /** いまの局面からの手数の上限。null なら最後まで。 */
     maxPlies: number | null;

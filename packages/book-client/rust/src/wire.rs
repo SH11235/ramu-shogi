@@ -46,6 +46,8 @@ pub struct Move {
     pub loss: Option<i64>,
     pub depth: i32,
     pub origin: Origin,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub before: Option<i64>,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize)]
@@ -134,6 +136,9 @@ pub struct CutRequest {
     pub ply: u32,
     pub margins: Margins,
     pub max_plies: Option<u32>,
+    /// 足した手までの手順。この手は、条件に合わなくても先をたどる。
+    #[serde(default)]
+    pub through: Vec<BookLine>,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]

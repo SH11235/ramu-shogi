@@ -127,8 +127,9 @@ export function createStorage() {
             return after !== null;
         },
         async rememberPlace(id: string, place: SeenPlace) {
+            const last = { ...place, seenAt: Date.now() };
             await rewriteBook(id, (now) =>
-                now ? { ...now, last: place, earlier: earlierOf(now, place) } : null,
+                now ? { ...now, last, earlier: earlierOf(now, place) } : null,
             );
         },
         /** 定跡の記録を全部消し、端末に写してあったファイルの名前を返す。`agrees` が断れば、消さずに null。 */

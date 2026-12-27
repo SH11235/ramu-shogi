@@ -113,6 +113,20 @@ fn previewed_values_reach_the_opening() {
         };
         assert_eq!(origins(""), [Origin::Book, Origin::Book]);
         assert_eq!(origins("7g7f"), [Origin::Added, Origin::Book]);
+        let replaced = |line: &str| {
+            let moves = reader.position(&sfen(line)).unwrap().moves;
+            moves.into_iter().map(|mv| mv.before).collect::<Vec<_>>()
+        };
+        assert_eq!(replaced(""), [None, Some(50)]);
+        assert_eq!(replaced("7g7f"), [None, None]);
+
+        // 先後を入れ替えた局面から引いても、その向きの値になる。
+        let mirror = after("").flipped().sfen();
+        let mirrored = reader.position(&mirror).unwrap().moves;
+        assert_eq!(
+            (mirrored[1].value, mirrored[1].before),
+            (Some(200), Some(-50))
+        );
 
         reader.set_values("").unwrap();
         assert_eq!(values(&reader, "7g7f"), pairs(&before));

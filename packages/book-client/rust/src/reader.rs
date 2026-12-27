@@ -78,6 +78,8 @@ pub(crate) struct Candidate {
     pub value: Option<i32>,
     depth: i32,
     origin: Origin,
+    /// 足した手で値が替わった、元の定跡の手の、元の値。
+    before: Option<i32>,
 }
 
 /// 開いた定跡と、足した手。
@@ -207,14 +209,18 @@ impl<S: ReadAt> Reader<S> {
             return Ok(None);
         };
         let rows = found.entry.rows;
-        // 足した手がある局面だけ、元の行と、値を伝え直す前の行を並べて比べる。
-        let compared = if self.added.layer.find_either(&self.file, key)?.is_some() {
+        // 足した手も伝え直した値も無い局面では、元の行を引き直さない。
+        let has_added = self.added.layer.find_either(&self.file, key)?.is_some();
+        let original = if has_added || self.has_values(key)? {
             let original = self.file.find_either(key)?.map(|found| found.entry.rows);
+            Some(original.unwrap_or_default())
+        } else {
+            None
+        };
+        // 足した手がある局面だけ、元の行と、値を伝え直す前の行を並べて比べる。
+        let merged = if has_added {
             let merged = Overlay::new(&self.file, &self.added.layer, DRAW).find_either(key)?;
-            Some((
-                original.unwrap_or_default(),
-                merged.map_or(Vec::new(), |found| found.entry.rows),
-            ))
+            Some(merged.map_or(Vec::new(), |found| found.entry.rows))
         } else {
             None
         };
@@ -224,18 +230,20 @@ impl<S: ReadAt> Reader<S> {
             if row.mv.legal(&position).is_none() {
                 continue;
             }
-            let origin = match &compared {
-                None => Origin::Book,
-                // 足した手は、元の行の後ろに並ぶ。
-                Some((original, _)) if i >= original.len() => Origin::Added,
-                Some((original, merged)) if original[i] == merged[i] => Origin::Book,
-                Some(_) => Origin::Revised,
+            // 足した手は、元の行の後ろに並ぶ。
+            let old = original.as_ref().map(|rows| rows.get(i));
+            let origin = match (old, &merged) {
+                (Some(None), _) => Origin::Added,
+                (Some(Some(old)), Some(merged)) if *old != merged[i] => Origin::Revised,
+                _ => Origin::Book,
             };
+            let before = old.flatten().filter(|old| old.scored).map(|old| old.value);
             candidates.push(Candidate {
                 mv: row.mv,
                 value: row.scored.then_some(row.value),
                 depth: row.depth,
                 origin,
+                before: before.filter(|before| *before != row.value),
             });
         }
         // `None` は `Some` より小さいので、値の無い手が最後になる。
@@ -247,6 +255,10 @@ impl<S: ReadAt> Reader<S> {
             new
         });
         Ok(Some(candidates))
+    }
+
+    fn has_values(&self, key: &Key) -> Result<bool> {
+        Ok(self.values.contains_key(key) || self.values.contains_key(&key.flipped()?))
     }
 
     pub(crate) fn position_at(&self, board: &Board) -> Result<Position> {
@@ -262,6 +274,9 @@ impl<S: ReadAt> Reader<S> {
                 loss: best.zip(value).map(|(best, value)| i64::from(best) - value),
                 depth: candidate.depth,
                 origin: candidate.origin,
+                before: candidate
+                    .before
+                    .map(|value| turned(value.into(), board.turn)),
             }
         });
         Ok(Position {

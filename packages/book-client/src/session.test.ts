@@ -285,7 +285,7 @@ describe("Worker の中の読み書き", () => {
         const found: number[] = [];
         const { positions, file: written } = await host.request(
             "cut",
-            { request, name: "a-cut.db" },
+            { request, through: [], name: "a-cut.db" },
             { onProgress: ({ done }) => found.push(done) },
         );
         expect([positions, found]).toEqual([2, [1]]);
@@ -301,7 +301,7 @@ describe("Worker の中の読み書き", () => {
             maxPlies: null,
         };
         const { host, workers } = start({}, createDevice(), { wasmBytes: () => 2 ** 30 });
-        const result = host.request("cut", { request, name: "a-cut.db" });
+        const result = host.request("cut", { request, through: [], name: "a-cut.db" });
         await expect(result).rejects.toMatchObject({ code: "tooLarge" });
         expect(workers.started()).toBe(1);
     });

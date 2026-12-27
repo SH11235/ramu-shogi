@@ -16,12 +16,13 @@ use rshogi_book_file::write::write_entries;
 use crate::export::{BUFFER_BYTES, DRAW};
 use crate::failure::{BAD_REQUEST, Result};
 use crate::reader::Reader;
-use crate::wire::{CutRequest, Played, is_same};
+use crate::wire::{BookLine, CutRequest, Played, is_same};
 
 impl<S: ReadAt> Reader<S> {
     /// 起点までの道と、起点から条件に合う手をたどった先を `out` に書く。起点が定跡に無ければ、何も書かない。
     ///
-    /// 足した手は、条件に合わなくても先をたどる。落とすと、足した続きが知らないうちに消える。
+    /// 足した手と、`request.through` の手は、条件に合わなくても先をたどる。落とすと、足した続きが
+    /// 知らないうちに消える。
     /// 書く局面には、先をたどらなかった手も値つきで全部残す。落とすと、後で手を足して値を伝え直したときに、
     /// 手前の値が元の定跡で足したときと違ってしまう。
     /// 道の局面のうち定跡に無いものは入れない。手の無い局面として書くと、そこへ進む手の値が変わる。
@@ -46,7 +47,10 @@ impl<S: ReadAt> Reader<S> {
             &self.added.layer
         };
         let key = played.boards[start].key()?;
-        let mut entries = self.reached(layer, &key, conditions, pause).await?;
+        let through = &request.through;
+        let mut entries = self
+            .reached(layer, &key, conditions, through, pause)
+            .await?;
         if entries.is_empty() {
             return Ok(0);
         }
@@ -80,6 +84,7 @@ impl<S: ReadAt> Reader<S> {
         layer: &Layer,
         start: &Key,
         conditions: Conditions,
+        through: &[BookLine],
         pause: impl AsyncFn(u64) -> Result<()>,
     ) -> Result<Vec<Entry>> {
         let mut values = Cow::Borrowed(&self.values);
@@ -87,7 +92,7 @@ impl<S: ReadAt> Reader<S> {
         let mut weighed: HashMap<Key, Vec<Row>> = HashMap::new();
         let is_bounded = conditions.margins != [None, None];
         if is_bounded {
-            for (entry, weights) in self.with_added_moves(layer)? {
+            for (entry, weights) in self.with_followed_moves(layer, through)? {
                 values.to_mut().insert(entry.key, weights);
                 weighed.insert(entry.key, entry.rows);
             }
@@ -129,12 +134,27 @@ impl<S: ReadAt> Reader<S> {
         }
     }
 
-    /// 元の定跡に無い手を足した局面と、その [`weights`]。
-    fn with_added_moves(&self, layer: &Layer) -> Result<Vec<(Entry, Weights)>> {
+    /// 元の定跡に無い手を足した局面と、`through` の途中の局面の、[`weights`]。
+    fn with_followed_moves(
+        &self,
+        layer: &Layer,
+        through: &[BookLine],
+    ) -> Result<Vec<(Entry, Weights)>> {
         let overlay = Overlay::new(&self.file, layer, DRAW).with_values(&self.values);
+        let mut keys: HashSet<Key> = layer.iter().map(|(key, _)| *key).collect();
+        let mut passed = HashSet::new();
+        for line in through {
+            let played = Played::new(line)?;
+            for (board, mv) in played.boards.iter().zip(&played.moves) {
+                let key = board.key()?;
+                passed.insert((key, *mv));
+                passed.insert((key.flipped()?, mv.flipped()));
+                keys.insert(key);
+            }
+        }
         let mut found = Vec::new();
-        for (key, _) in layer.iter() {
-            let Some(at) = overlay.find_either(key)? else {
+        for key in keys {
+            let Some(at) = overlay.find_either(&key)? else {
                 continue;
             };
             // 値は、定跡に書かれた向きの局面に重ねる。
@@ -145,9 +165,11 @@ impl<S: ReadAt> Reader<S> {
             };
             let original = self.file.find_either(&entry.key)?;
             let original = original.map_or(Vec::new(), |found| found.entry.rows);
-            let is_added = |mv| !original.iter().any(|row| is_same(row.mv, mv));
-            if entry.rows.iter().any(|row| is_added(row.mv)) {
-                let weights = weights(&entry, is_added)?;
+            let is_followed = |mv: BookMove| {
+                passed.contains(&(entry.key, mv)) || !original.iter().any(|row| is_same(row.mv, mv))
+            };
+            if entry.rows.iter().any(|row| is_followed(row.mv)) {
+                let weights = weights(&entry, is_followed)?;
                 found.push((entry, weights));
             }
         }
@@ -158,14 +180,14 @@ impl<S: ReadAt> Reader<S> {
 /// 先をたどる手を選ぶときだけ使う、手ごとの値と、値があるか。
 type Weights = Vec<(i32, bool)>;
 
-/// 足した手は、選んだ条件によらず先が残るように、最善の手と並べる。値の無い手は、ある手より後にする。
-fn weights(entry: &Entry, is_added: impl Fn(BookMove) -> bool) -> Result<Weights> {
+/// `is_followed` の手は、選んだ条件によらず先が残るように、最善の手と並べる。値の無い手は、ある手より後にする。
+fn weights(entry: &Entry, is_followed: impl Fn(BookMove) -> bool) -> Result<Weights> {
     let position = entry.key.board()?.position()?;
     let scored = entry.rows.iter().filter(|row| row.scored);
     let legal = scored.filter(|row| row.mv.legal(&position).is_some());
     let best = legal.map(|row| row.value).max().unwrap_or(i32::MIN);
     let weight = |row: &Row| match row {
-        row if is_added(row.mv) => best,
+        row if is_followed(row.mv) => best,
         row if row.scored => row.value,
         _ => i32::MIN,
     };

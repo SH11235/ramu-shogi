@@ -349,10 +349,10 @@ export function createSession<Book extends WasmBook>(
             }
         },
 
-        async cut({ request, name }, emit) {
+        async cut({ request, through, name }, emit) {
             const output = await createOutput(env.directory, null, name);
             const report = createThrottle(emit.progress);
-            const query = JSON.stringify(request);
+            const query = JSON.stringify({ ...request, through });
             const positions = await wasm.cut(book(), query, output, async (found) => {
                 if (env.wasmBytes() > CUT_BYTES) throw { code: "tooLarge" } satisfies BookFailure;
                 report({ done: found, total: 0 });

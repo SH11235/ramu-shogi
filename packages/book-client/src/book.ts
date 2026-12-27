@@ -519,7 +519,11 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
             signal?.addEventListener("abort", () => resolve(), { once: true });
         });
         await Promise.race([additions.api.settle(), stopped]);
-        const input = { request, name: `${stemOf(name)}-cut.${info.format}` };
+        // 値を替えただけの手は、先をたどらなくても、書く値に入っている。
+        const through = state.additions.groups.flatMap(({ line, used, status }) =>
+            line && used.some((is, i) => is && !status?.[i]?.before) ? [line] : [],
+        );
+        const input = { request, through, name: `${stemOf(name)}-cut.${info.format}` };
         return rested(
             ask(job, "cut", input, {
                 signal,

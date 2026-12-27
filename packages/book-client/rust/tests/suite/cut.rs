@@ -268,6 +268,36 @@ fn added_moves_are_followed_whatever_the_margins_are() {
 }
 
 #[test]
+fn the_way_to_an_added_move_is_followed_whatever_the_margins_are() {
+    let entries = [
+        entry("", &[("7g7f", 50), ("2g2f", -90), ("1g1f", -90)]),
+        entry("7g7f", &[("3c3d", -50)]),
+        entry("2g2f", &[("8c8d", 90)]),
+        entry("1g1f", &[("8c8d", 90)]),
+    ];
+    for format in [DB, YBB] {
+        let mut reader = open(propagated(format, &entries));
+        reader
+            .set_added(&[step("2g2f", "3c3d", Some(300))])
+            .unwrap();
+        settle(&mut reader);
+        let narrow = request("", 0, Some(0), Some(0));
+        let lines = ["7g7f", "2g2f", "1g1f"];
+        let (_, part) = cut(&reader, &narrow);
+        assert_eq!(known(&part, &lines), [true, false, false]);
+        let through = CutRequest {
+            through: vec![line("2g2f")],
+            ..narrow
+        };
+        let (_, part) = cut(&reader, &through);
+        assert_eq!(known(&part, &lines), [true, true, false]);
+        for line in ["", "2g2f"] {
+            assert_eq!(values(&part, line), values(&reader, line));
+        }
+    }
+}
+
+#[test]
 fn moves_without_a_value_in_a_circle_do_not_stop_the_cut() {
     let mut reader = open(bytes(DB, &[entry("", &[("7g7f", -50)])]));
     let around = ["5i5h", "5a5b", "5h5i", "5b5a"];
