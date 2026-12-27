@@ -15,7 +15,8 @@ import { useState, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createTestBook, HIRATE, testGroup } from "../book-test-support";
 import { bookLayout } from "../layout";
-import { type BookPanel, startView } from "../view";
+import type { BookPanel } from "../search";
+import { startView } from "../view";
 import { type BookViewer, BookViewerContext, type Notice } from "../viewer/context";
 import { ExportBar } from "./ExportBar";
 import { useBookExport } from "./useBookExport";
@@ -352,11 +353,11 @@ it("足した手を保存し直すときも、元と違う名前を勧め、定�
     await press(save);
     await screen.findByText(t("bookPage.export.command.sameName"));
     const command = () => screen.getByText(/^book_merge --base /).textContent;
-    expect(command()).toContain('--add "my book-added.db"');
+    expect(command()).toContain('--add "足した手だけ my book.db"');
     chosen = "mine.db";
     await press(save);
     await screen.findByText(t("bookPage.export.saved"));
-    expect(names).toEqual(["my book-added.db", "my book-added.db"]);
+    expect(names).toEqual(["足した手だけ my book.db", "足した手だけ my book.db"]);
     expect(command()).toContain("--add mine.db");
 });
 

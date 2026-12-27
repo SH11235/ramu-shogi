@@ -1,8 +1,6 @@
 import { createInitialPositionState, positionToBookKey } from "@shogi/app-core";
 import type { BookLine, SimilarPosition } from "@shogi/book-client";
-
-export const BOOK_PANELS = ["moves", "image", "place", "analyze", "added", "cut"] as const;
-export type BookPanel = (typeof BOOK_PANELS)[number];
+import { BOOK_PANELS, type BookPanel } from "./search";
 
 const LINE_ORIGINS = ["book", "kifu", "similar", "image", "placed", "pasted"] as const;
 /** どこから来た手順か。 */

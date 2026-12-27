@@ -44,7 +44,7 @@ const FRAME_CLASS =
 const GRID_CLASS =
     "grid grid-cols-2 gap-x-3 gap-y-4 md:gap-4 md:landscape:grid-cols-4 md:portrait:grid-cols-3";
 const GIVE_CLASS =
-    "col-span-full md:landscape:border-t md:landscape:border-border md:landscape:pt-4 md:portrait:col-span-1";
+    "landscape:col-span-full landscape:border-t landscape:border-border landscape:pt-4";
 
 /** 定跡を開く前の画面。 */
 export function OpenScreen({
@@ -212,7 +212,7 @@ export function OpenScreen({
             failure={refusal === null ? failureAt(failurePlace === "give") : { text: refusal }}
             onPlace={() => open(sampleSource(), { view: setPanel(sampleView(null), "place").view })}
         >
-            {!phone && fileButton}
+            {fileButton}
         </GiveRow>
     );
 
@@ -246,6 +246,8 @@ export function OpenScreen({
                     <LoadingIndicator />
                 ) : (
                     <>
+                        {/* 前に開いた定跡の有無で場所を変えない。見ずに押すと、別のものが開く。 */}
+                        {phone && ways}
                         {listed.length > 0 && (
                             <RecentBooks
                                 books={listed}
@@ -273,7 +275,6 @@ export function OpenScreen({
                             />
                         )}
                         <div className={GRID_CLASS}>
-                            {phone && <div className={GIVE_CLASS}>{ways}</div>}
                             <ul className="contents">
                                 {handed ? (
                                     <HandedCard
@@ -297,7 +298,7 @@ export function OpenScreen({
                                     })
                                 )}
                             </ul>
-                            {phone ? fileButton : <div className={GIVE_CLASS}>{ways}</div>}
+                            {!phone && <div className={GIVE_CLASS}>{ways}</div>}
                         </div>
                     </>
                 )}

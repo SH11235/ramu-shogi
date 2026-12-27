@@ -26,7 +26,7 @@ const mine: RecentBook = {
     name: "my-book.ybb",
     bytes: 4 * 2 ** 30,
     positions: 12_345_678,
-    openedAt: 1,
+    openedAt: new Date(2020, 0, 1, 12).getTime(),
     last: { line: sampleLine("yagura"), ply: 4 },
     earlier: [],
     stored: false,
@@ -107,11 +107,28 @@ describe("前に開いた定跡", () => {
     it("最後に見ていた手を出し、押すと続きから、最初からは初めの局面を開く", async () => {
         const onOpen = await show(createClient(mine));
         const row = screen.getByRole("button", { name: ROW });
-        expect(row.textContent).toBe("my-book4手目 ☖3四歩 1,235万局面");
+        expect(row.textContent).toBe("my-book1/14手目 ☖3四歩");
         fireEvent.click(row);
         expect(onOpen).toHaveBeenLastCalledWith({ kind: "recent", id: "a1" }, {});
         await menu("最初から");
         expect(onOpen).toHaveBeenLastCalledWith({ kind: "recent", id: "a1" }, { fromStart: true });
+    });
+
+    it("名前の同じ所を見分けられるように、見ていた時刻か日付と、足した手の数を添える", async () => {
+        const at = (id: string, seenAt: number, addedMoves = 0): RecentBook => ({
+            ...mine,
+            id,
+            last: { line: sampleLine("yagura"), ply: 4, seenAt },
+            addedMoves,
+        });
+        const today = new Date();
+        today.setHours(9, 5);
+        const past = new Date(2020, 10, 3, 12);
+        await show(createClient(at("a1", today.getTime(), 2), at("b2", past.getTime())));
+        const [first, second] = screen.getAllByRole("button", { name: ROW });
+        expect(first.textContent).toMatch(/9:05.*足した手 2$/);
+        expect(second.textContent).toContain("11/3");
+        expect(second.textContent).not.toContain("足した手");
     });
 
     it("許可を待つ定跡を先頭に出し、押すと、開こうとしていた局面から開く", async () => {
@@ -135,7 +152,7 @@ describe("前に開いた定跡", () => {
         const { parentElement } = screen.getByRole("heading", { name: "続きから" });
         const rows = within(parentElement as HTMLElement).getAllByRole("listitem");
         expect(rows.map(({ textContent }) => textContent?.slice(0, 4))).toEqual([
-            "矢倉4手",
+            "矢倉1/",
             "後手雁木",
         ]);
     });
@@ -339,7 +356,7 @@ describe("前に渡した棋譜と局面", () => {
                 screen.getByRole("heading", { name: "続きから" }).parentElement as HTMLElement,
             ).getAllByRole("listitem");
         expect(places().map(({ textContent }) => textContent)).toEqual([
-            "my-book4手目 ☖3四歩 1,235万局面",
+            "my-book1/14手目 ☖3四歩",
             "甲 対 乙2手目 ☖8四歩",
             "丙 対 乙2手目 ☖8四歩",
         ]);
@@ -411,7 +428,7 @@ describe("見本の戦型", () => {
 
     it("前に開いた見本は、見ていた戦型の名前で並ぶ", async () => {
         await show(createClient({ ...mine, id: "sample", name: "sample.ybb.gz", stored: true }));
-        screen.getByRole("button", { name: "矢倉 4手目 ☖3四歩" });
+        screen.getByRole("button", { name: /^矢倉 ?1\/1 4手目 ☖3四歩$/ });
     });
 
     it("押した札だけに進みを出す", async () => {
@@ -592,9 +609,9 @@ it.each([
         "矢倉 棋譜を貼る 画像から 駒を並べる 定跡ファイルを開く",
     ],
     [
-        "スマホでは棋譜・画像・局面を上に置き、ファイルは戦型の下に残す",
+        "スマホでは、戦型を送る前に押せるように、4 つとも上に置く",
         true,
-        "棋譜を貼る 画像から 駒を並べる 矢倉 定跡ファイルを開く",
+        "棋譜を貼る 画像から 駒を並べる 定跡ファイルを開く 矢倉",
     ],
 ])("%s", async (_, isPhone, order) => {
     phone.current = isPhone;

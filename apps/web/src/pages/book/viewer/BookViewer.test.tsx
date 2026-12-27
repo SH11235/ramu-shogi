@@ -118,7 +118,7 @@ const lineRows = () => {
         .closest("section") as HTMLElement;
     return within(list)
         .getAllByRole("listitem")
-        .map(({ textContent }) => textContent?.replace(/別の手 \d+/, ""));
+        .map(({ textContent }) => textContent?.replace(/別の手$/, ""));
 };
 const kifu = (sente: string, moves: string) => `先手：${sente}\n後手：乙\n手合割：平手\n${moves}`;
 const FIRST = kifu("甲", "1 ２六歩(27)\n2 ８四歩(83)\n3 ９六歩(97)\n4 ３四歩(33)");
@@ -133,7 +133,7 @@ describe("戻る道", () => {
         await press(/^2六歩/);
         expect([title(), place()]).toEqual(["矢倉", "3手目 ☗2六歩"]);
         // 分かれた手の上に見出しが入り、指していない先の手は出ない。
-        expect(lineRows().map((row) => row?.replace(/[+-]\d+$/, ""))).toEqual([
+        expect(lineRows().map((row) => row?.replace(/([+-]\d+|定跡にない)$/, ""))).toEqual([
             "0開始局面",
             "1☗7六歩",
             "2☖8四歩",
@@ -166,7 +166,7 @@ describe("渡された棋譜", () => {
         expect(screen.queryByRole("button", { name: /^9六歩/ })).toBeNull();
         screen.getByRole("heading", { name: "棋譜" });
         expect(document.activeElement).toBe(screen.getByRole("heading", { name: /3手目/ }));
-        await press("3手目 ☗9六歩 から定跡にない手です");
+        await press("3手目 ☗9六歩 からは定跡にありません");
         expect(place()).toBe("3手目 ☗9六歩");
     });
 
@@ -175,12 +175,13 @@ describe("渡された棋譜", () => {
         await paste(kifu("甲", "1 ２六歩(27)\n2 ８四歩(83)\n3 ２五歩打\n4 ３四歩(33)"));
         const told = "3手目 ☗2五歩打 は反則なので、2手目までを開きました";
         expect(screen.getByText(told)).toBeTruthy();
+        // 止めた所は、押せる手の行と違う形で、わけも書く。
         expect(lineRows()).toEqual([
             "0開始局面",
             "1☗2六歩+44",
             "2☖8四歩+38",
-            "3☗2五歩打反則",
-            "棋譜はここまで",
+            "3手目 ☗2五歩打 は反則持ち駒にありません。ここから先は開けません",
+            "ここから定跡の続き",
             "3☗2五歩+40",
             "4☖8五歩+41",
         ]);
@@ -210,6 +211,28 @@ describe("渡された棋譜", () => {
     });
 });
 
+describe("スマホの帯", () => {
+    beforeEach(() => {
+        width = 390;
+        height = 664;
+    });
+
+    it("戦型の名前の下に、どの定跡かを書く", async () => {
+        await show(startView(YAGURA, 2, { opening: "yagura" }));
+        expect(title()).toBe("矢倉見本の定跡");
+    });
+
+    it("分かれても題は残し、戻る先の手数だけのボタンを足す", async () => {
+        const { press } = await show(startView(YAGURA, 2, { opening: "yagura" }));
+        await press(/^2六歩/);
+        expect(title()).toContain("矢倉");
+        const back = screen.getByRole("button", { name: "矢倉の2手目へ戻る" });
+        expect(back.textContent).toBe("2手目へ");
+        await press("矢倉の2手目へ戻る");
+        expect(place()).toBe("2手目 ☖8四歩");
+    });
+});
+
 describe("画像の局面", () => {
     const hirate = startView({ start: HIRATE, startPly: 0, moves: [] });
 
@@ -232,6 +255,14 @@ describe("画像の局面", () => {
         screen.getByRole("heading", { name: "定跡の手順" });
         // 端末の外に残る URL には、渡された局面を書かない。
         expect(Object.keys(router.state.location.search)).toEqual(["book", "given"]);
+    });
+
+    it("スマホで戻るボタンが並んでも、題の下に、どの定跡かを書く", async () => {
+        width = 390;
+        height = 664;
+        await openPictured(startView(YAGURA, 2, { opening: "yagura" }));
+        expect(title()).toBe("画像の局面見本の定跡");
+        screen.getByRole("button", { name: "矢倉の2手目へ戻る" });
     });
 
     it("戦型を見る前に開いたら、選んでいない平手へ戻る道を出さない", async () => {

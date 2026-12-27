@@ -13,8 +13,6 @@ import { rem, unitPx } from "../layout";
 export interface VirtualRow {
     key: string;
     height: number;
-    /** 送っても、見える所の端に残す。 */
-    stays?: boolean;
     node: () => ReactNode;
 }
 
@@ -32,6 +30,11 @@ interface VirtualRowsProps {
     className?: string;
     /** 見えている行。 */
     onVisible?: (keys: string[]) => void;
+    /** 見えているかを `onWatch` で知らせる行。半分から先が見えなければ、見えていないとする。 */
+    watch?: string | null;
+    onWatch?: (seen: boolean) => void;
+    /** 外の欄に送らせるとき、その欄の上端に貼り付いて行を隠している見出しの高さ。 */
+    covered?: number;
     onKeyDown?(event: KeyboardEvent<HTMLElement>): void;
 }
 
@@ -45,6 +48,25 @@ const stepOf = ({ scrollTop }: HTMLElement) => floorToStep(scrollTop / unitPx())
 
 export const rowsHeight = (rows: readonly VirtualRow[]) =>
     rows.reduce((sum, { height }) => sum + height, 0);
+
+/** 何段もある行の、最後の段の字の中ほどから、行の下端まで。 */
+const LAST_LINE = 27;
+
+/**
+ * 全部は入らない欄の、見える高さ。下端で字が半分に切れて、続きがあると分かる所まで低くする。
+ * 段の間で切ると、そこで終わる行に見える。
+ */
+export function cutHeight(rows: readonly VirtualRow[], room: number): number {
+    let top = 0;
+    let cut = room;
+    for (const { height } of rows) {
+        const letters = top + height - Math.min(height / 2, LAST_LINE);
+        if (letters > room) return cut;
+        cut = letters;
+        top += height;
+    }
+    return top <= room ? top : cut;
+}
 
 /**
  * 下端まで送ったときの、見える所の上端。端に合わせると上の行が途中から見えるなら、下を空けて
@@ -60,19 +82,14 @@ function lastTop(rows: readonly VirtualRow[], height: number): number {
     return top;
 }
 
-function rowsBetween(
-    rows: readonly VirtualRow[],
-    from: number,
-    to: number,
-    includes = (_row: VirtualRow) => false,
-) {
+function rowsBetween(rows: readonly VirtualRow[], from: number, to: number) {
     let top = 0;
     let first = rows.length;
     let last = -1;
     let offset = 0;
     rows.forEach((row, i) => {
         const bottom = top + row.height;
-        if ((bottom > from && top < to) || includes(row)) {
+        if (bottom > from && top < to) {
             if (i < first) {
                 first = i;
                 offset = top;
@@ -94,6 +111,9 @@ export function VirtualRows({
     contain,
     className,
     onVisible,
+    watch = null,
+    onWatch,
+    covered = 0,
     onKeyDown,
 }: VirtualRowsProps) {
     const scroller = useRef<HTMLDivElement>(null);
@@ -128,8 +148,8 @@ export function VirtualRows({
         rows,
         from - OVERSCAN,
         from + height + STEP + OVERSCAN,
-        ({ stays = false }) => stays,
     );
+    const drawn = rows.slice(first, last + 1);
     const seen = rowsBetween(rows, from, from + height + STEP);
     const visible = rows
         .slice(seen.first, seen.last + 1)
@@ -137,6 +157,26 @@ export function VirtualRows({
         .join("\n");
     const report = useEffectEvent((keys: string) => onVisible?.(keys ? keys.split("\n") : []));
     useEffect(() => report(visible), [visible]);
+
+    const watched = useRef<HTMLLIElement>(null);
+    const isDrawn = drawn.some(({ key }) => key === watch);
+    const tell = useEffectEvent((seen: boolean) => onWatch?.(seen));
+    useEffect(() => {
+        if (watch === null) return tell(true);
+        if (!isDrawn || !watched.current) return tell(false);
+        const observer = new IntersectionObserver(
+            ([{ intersectionRatio }]) => tell(intersectionRatio >= 0.5),
+            {
+                threshold: 0.5,
+                ...(covered > 0 && {
+                    root: scroller.current?.closest("[data-kifu-scroll]"),
+                    rootMargin: `${-Math.round(covered * unitPx())}px 0px 0px`,
+                }),
+            },
+        );
+        observer.observe(watched.current);
+        return () => observer.disconnect();
+    }, [watch, isDrawn, covered]);
 
     // フォーカスのある行が、送って描かれなくなったら、次の Tab がこの欄から続くように欄で受ける。
     const focused = useRef<string | null>(null);
@@ -172,10 +212,10 @@ export function VirtualRows({
                     focused.current = null;
                 }}
             >
-                {rows.slice(first, last + 1).map((row) => (
+                {drawn.map((row) => (
                     <li
                         key={row.key}
-                        className={row.stays ? "sticky top-0 bottom-0 z-1" : undefined}
+                        ref={row.key === watch ? watched : undefined}
                         style={{ height: rem(row.height) }}
                         onFocus={() => {
                             focused.current = row.key;

@@ -107,14 +107,14 @@ describe("BookMoveTree", () => {
         expect(onSelect).not.toHaveBeenCalled();
     });
 
-    it("手に添える言葉があっても、その先の長さを消さない", () => {
+    it("手に添える言葉は、その先の長さの所に書く", () => {
         const describe = (id: number) => ({
             text: NAMES[id],
             label: NAMES[id],
             ...(id === 3 && { value: 10, ahead: "6手", tag: "足した手" }),
         });
         show({ describe });
-        expect(button("8四歩").textContent).toBe("8四歩+10足した手6手");
+        expect(button("8四歩").textContent).toBe("8四歩+10足した手");
     });
 
     it("続けて 2 回押しても、動いてきた別の手へは進まない", () => {
@@ -129,18 +129,19 @@ describe("BookMoveTree", () => {
         expect(onSelect).toHaveBeenLastCalledWith(4);
     });
 
-    it("評価値と、その右に書くものの名前は、次の手の列にだけ出す", () => {
-        const { container } = show({ labels: { ...LABELS, ahead: "今の読み" } });
+    it("値の列の名前は、どの列にも書き、検討の間は次の手の列だけ替える", () => {
+        const reads = { value: "定跡", ahead: "今の読み" };
+        const { container } = show({ labels: { ...LABELS, reads } });
         const header = container.querySelector("[aria-hidden=true].sticky");
         expect([...(header?.children ?? [])].map((at) => at.textContent)).toEqual([
             "開始",
-            "1手目",
-            "2手目評価値今の読み",
-            "3手目",
+            "1手目評価値続き",
+            "2手目定跡今の読み",
+            "3手目評価値続き",
         ]);
     });
 
-    it("矢印と同じ色で塗るのは、定跡の最善では手番の印、検討の間は箱の全体にする", () => {
+    it("矢印と同じ色で塗るのは、定跡の最善では手番の印、検討の間は矢印の印と箱の全体にする", () => {
         const describe = (read?: BookTreeBox["read"]) => (id: number) => ({
             text: NAMES[id],
             label: NAMES[id],
@@ -152,7 +153,8 @@ describe("BookMoveTree", () => {
         expect(button("3四歩").textContent).toBe("☗3四歩+10");
         unmount();
         show({ describe: describe({ score: { kind: "cp", value: 82 }, mate: "詰み" }) });
-        expect(button("8四歩").textContent).toBe("☗8四歩+10+82");
+        expect(button("8四歩").textContent).toBe("8四歩+10+82");
+        expect(button("8四歩").querySelector("svg")?.classList).toContain("fill-wafuu-shu");
         expect(button("8四歩").classList).toContain("bg-wafuu-shu/15");
         expect(button("3四歩").classList).not.toContain("bg-wafuu-shu/15");
     });

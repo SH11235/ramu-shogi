@@ -69,6 +69,21 @@ describe("棋譜を貼る", () => {
         await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
     });
 
+    it("前の写しが入っている欄に貼ると、途中に混ぜずに入れ替える。書き始めた後は混ぜない", async () => {
+        show();
+        clipboard = KIF;
+        press();
+        const input = (await field()) as HTMLTextAreaElement;
+        expect(document.activeElement).toBe(input);
+        await waitFor(() => expect(input.value).toBe(KIF));
+        paste(input, "position startpos moves 2g2f");
+        expect(input.value).toBe("position startpos moves 2g2f");
+        fireEvent.change(input, { target: { value: "position startpos" } });
+        // カーソルの所に入れるのは、ブラウザに任せる。
+        paste(input, KIF);
+        expect(input.value).toBe("position startpos");
+    });
+
     it("棋譜でない写しは欄に入れず、断りも出さない", async () => {
         show("sheet");
         clipboard = "今日の天気";

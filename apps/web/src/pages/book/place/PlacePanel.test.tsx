@@ -136,6 +136,32 @@ it("全部を含む局面が無ければ、違いを書いた近い局面を出�
     screen.getByText("☗5五飛 なし");
 });
 
+it("似た局面だけなら、見出しでもそう言う", async () => {
+    vi.mocked(book.placed).mockResolvedValue({ matched: 0, positions: [at([], { changes: 1 })] });
+    render(<Screen />);
+    screen.getByRole("heading", { name: t("bookPage.place.found") });
+    pick("先手の飛");
+    await press("5e");
+    screen.getByRole("heading", { name: t("bookPage.similar.title") });
+    expect(screen.queryByRole("heading", { name: t("bookPage.place.found") })).toBeNull();
+});
+
+it("見つかった局面は、先後のままのものから手数の順に並べ、押した局面を開く", async () => {
+    const positions = [
+        at(["2g2f"], { mirrored: true }),
+        at(["7g7f", "3c3d", "2g2f"]),
+        at(["7g7f"]),
+    ];
+    vi.mocked(book.placed).mockResolvedValue({ matched: 3, positions });
+    render(<Screen />);
+    pick("先手の金");
+    await press("4i");
+    const cards = screen.getAllByRole("button", { name: /^\d手目/ });
+    expect(cards.map((card) => card.textContent?.slice(0, 3))).toEqual(["1手目", "3手目", "1手目"]);
+    fireEvent.click(cards[1]);
+    expect(actions.open.mock.lastCall?.[0]).toBe(positions[1].line);
+});
+
 it("探せなかったら、もう一度探せる", async () => {
     vi.mocked(book.placed).mockRejectedValueOnce(new Error("read"));
     render(<Screen />);

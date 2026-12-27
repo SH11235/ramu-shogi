@@ -1,26 +1,10 @@
-import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { FitText } from "@shogi/ui/components/book/BookText";
-import { Spinner } from "@shogi/ui/primitives/spinner";
+import { RamRunningIcon } from "@shogi/ui/components/ram-running-icon";
+import { Button } from "@shogi/ui/primitives/button";
 import type { MoveTable } from "../moves/useMoveTable";
-import { useSlow } from "../moves/useShownPosition";
-import { TEXT_LINK_CLASS } from "../textLink";
 import { useBookViewer } from "../viewer/context";
 import type { AnalysisSwitch } from "./useAnalysisSwitch";
-
-/** 検討の始まりと、移った局面の読みを待っている間だけ出す。 */
-function ReadingWait({ ready }: { ready: boolean }) {
-    const slow = useSlow(true);
-    if (!slow) return null;
-    return (
-        <span role="status" className="flex min-w-0 items-center gap-1">
-            <Spinner size="sm" />
-            <FitText align="start">
-                {t(ready ? "bookPage.analyze.searching" : "bookPage.analyze.preparing")}
-            </FitText>
-        </span>
-    );
-}
 
 interface AnalysisStatusProps {
     table: MoveTable;
@@ -29,24 +13,39 @@ interface AnalysisStatusProps {
     ready: boolean;
 }
 
-/** 並べている読みの深さ。止めた後は、読みを隠せる。 */
+/** 並べている読みの深さと、読んでいる間だけの走るラム。止めた後は、読みを隠せる。 */
 export function AnalysisStatus({ table: { reading }, analysis, ready }: AnalysisStatusProps) {
     const { actions } = useBookViewer();
-    if (!reading) return analysis.reading && <ReadingWait ready={ready} />;
     return (
-        <span className="flex min-w-0 items-center gap-1">
-            <FitText>{t("bookPage.analyze.depth", { n: reading.depth })}</FitText>
+        <span className="flex min-w-0 items-center gap-1.5">
+            {analysis.reading && (
+                <>
+                    <span className="flex max-[359px]:hidden">
+                        <RamRunningIcon />
+                    </span>
+                    <span className="hidden max-[359px]:flex">
+                        <RamRunningIcon dotSize={1} />
+                    </span>
+                </>
+            )}
+            {reading ? (
+                <FitText>{t("bookPage.analyze.depth", { n: reading.depth })}</FitText>
+            ) : (
+                <span role="status" className="min-w-0">
+                    <FitText>
+                        {analysis.reading &&
+                            t(ready ? "bookPage.analyze.searching" : "bookPage.analyze.preparing")}
+                    </FitText>
+                </span>
+            )}
             {!analysis.reading && (
-                <button
-                    type="button"
-                    className={cn(
-                        "relative ms-1 h-7 shrink-0 text-xs after:absolute after:-inset-x-2 after:-inset-y-1.5",
-                        TEXT_LINK_CLASS,
-                    )}
+                <Button
+                    variant="outline"
+                    className="relative h-7 shrink-0 px-2 text-xs after:absolute after:inset-x-0 after:-inset-y-1.5"
                     onClick={() => actions.setPanel("moves")}
                 >
                     {t("bookPage.analyze.hide")}
-                </button>
+                </Button>
             )}
         </span>
     );

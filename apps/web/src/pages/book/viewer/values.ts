@@ -11,20 +11,27 @@ import type { BookViewer } from "./context";
 /** 向きの分かる評価値。 */
 export const signed = (value: number) => (value > 0 ? `+${value}` : `${value}`);
 
+/** 局面 `sfen` の手 `usi` を表す、1 つの文字列。 */
+export const moveKey = (sfen: string, usi: string) => `${sfen} ${usi}`;
+
 /** 盤を差し替える欄が出ているか。画像は履歴に残らないので、戻る・進むで `view` だけが画像になることがある。 */
 export const editsBoard = ({ view, image }: Pick<BookViewer, "view" | "image">) =>
     view.panel === "place" || (view.panel === "image" && image !== null);
 
-/** その局面へ進んだ手。開始局面は空。 */
+/**
+ * その局面へ進んだ手。開始局面は空。`same` なら、棋譜の行と同じく、前の手の升へ動く手を「同歩」と書く。
+ */
 export function moveNameAt(
     line: readonly LinePoint[],
     index: number,
     notation: MoveDisplayNotation,
+    same = false,
 ): string {
     const { move } = line[index];
     if (move === null || index === 0) return "";
-    const { position } = line[index - 1];
-    return withTurnMark(position.turn, formatBookMove(position, move, notation));
+    const { position, move: previous } = line[index - 1];
+    const name = formatBookMove(position, move, notation, same ? previous : null);
+    return withTurnMark(position.turn, name);
 }
 
 type FoundOrigin = Exclude<LineOrigin, "book" | "kifu">;

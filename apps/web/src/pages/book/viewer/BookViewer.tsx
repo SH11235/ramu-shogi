@@ -2,7 +2,7 @@ import type { BookClient, BookSource, OpenBook } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { BookNotice } from "@shogi/ui/components/book/BookNotice";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { HeaderNav } from "../../../components/HeaderNav";
 import { PageHeader } from "../../../components/PageHeader";
 import { AddedButton } from "../added/AddedButton";
@@ -14,7 +14,7 @@ import { useEvaluatorDialog } from "../analyze/useEvaluatorDialog";
 import type { OpenFailure, OpenOptions } from "../BookPage";
 import { useBookExport } from "../export/useBookExport";
 import { asOpened, locate, type Received } from "../give/receive";
-import { useCutNotice } from "../give/useConclusion";
+import { useCutNotice, useRecordOutcome } from "../give/useConclusion";
 import { ViewerGive } from "../give/ViewerGive";
 import type { ImageReview } from "../image/reading";
 import { APP_HEADER_HEIGHT, BOOK_GAP, rem } from "../layout";
@@ -22,7 +22,6 @@ import { useMoveTable } from "../moves/useMoveTable";
 import type { AfterOpen } from "../open/afterOpen";
 import { openFailure as describeFailure } from "../open/failure";
 import { OpenNotices } from "../open/OpenNotices";
-import { viewName } from "../open/text";
 import { NOT_PLACED } from "../place/placement";
 import { useSimilarAsk } from "../similar/ask";
 import { useShowsTree } from "../tree/TreeArea";
@@ -77,6 +76,9 @@ interface BookViewerProps {
     onClose: (next?: string) => void;
 }
 
+/** 評価値の替わった手を光らせておく時間。 */
+const CHANGED_MS = 2000;
+
 interface ScreenProps {
     marks: BoardMarks | null;
     override: BoardOverride | null;
@@ -87,15 +89,15 @@ interface ScreenProps {
 
 function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps) {
     const viewer = useBookViewer();
-    const { book, layout, view } = viewer;
+    const { layout, view } = viewer;
     const [dialog, setDialog] = useState<"about" | "help" | null>(null);
     const way = useWayBack();
     useCutNotice();
     const exporting = useBookExport(viewer);
     const analysis = useAnalysisSwitch(viewer, exporting.running);
     // 取れなかったときに別のものを選んだら、そのまま検討を始める。
-    const { openEvaluators, evaluatorDialog } = useEvaluatorDialog(
-        () => analysis.failed && analysis.start(),
+    const { openEvaluators, askEvaluator, evaluatorDialog } = useEvaluatorDialog(
+        (first) => (first || analysis.failed) && analysis.start(),
     );
     const [reader, setReader] = useState(NOTHING_READ);
     const table = useMoveTable(analysis, reader.readings);
@@ -127,8 +129,8 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
     const lowers = phone && (notice ? notice.notice.persistent : notStored);
     // 下端にボタンを持つ欄では、知らせで覆わない。スマホでは題の下に、ほかでは題の右の空きに出す。
     const onTop = !browsing && !lowers && !besideLine(viewer);
-    // スマホで見ている間の、すぐ消える知らせは、次の手の行を隠さないように帯に重ねる。
-    const onBand = phone && browsing && notice !== null && !lowers;
+    // スマホで見ている間の、すぐ消える知らせは、次の手の行も帯のボタンも隠さないように、盤の上端に重ねる。
+    const onBoard = phone && browsing && notice !== null && !lowers;
     const notices = (
         <div
             className={cn(
@@ -136,17 +138,19 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                 phone
                     ? onTop
                         ? "absolute inset-x-2"
-                        : onBand
-                          ? "fixed inset-x-1 top-0.5"
+                        : onBoard
+                          ? "absolute inset-x-2"
                           : "fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))]"
                     : [
-                          "absolute w-max min-w-80 max-w-96",
-                          onTop ? "top-0.5 right-12" : "right-0 bottom-0",
+                          "absolute w-max min-w-80",
+                          onTop ? "top-0.5 right-12 max-w-96" : "right-0 bottom-0 max-w-full",
                       ],
+                // 押す物の無い知らせは、下の盤を押せるままにする。
+                onBoard && !notice.notice.action && "pointer-events-none",
             )}
             style={
-                phone && onTop
-                    ? { top: rem(APP_HEADER_HEIGHT + PANEL_TITLE_HEIGHT + 8) }
+                phone && (onTop || onBoard)
+                    ? { top: rem(APP_HEADER_HEIGHT + (onTop ? PANEL_TITLE_HEIGHT + 8 : 4)) }
                     : undefined
             }
         >
@@ -163,11 +167,16 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
     const { asked } = useSimilarAsk();
     // 似た局面を見比べている間は、矢印の手の並ぶ表も木も出ていない。
     const compares = asked && !showsTree && !table.reads;
-    const drawsArrows = !viewer.loading && !compares && (marks?.arrows !== "none" || table.reads);
+    const drawsArrows = !viewer.loading && !compares;
     return (
         <>
             {analysis.open && (
-                <BookReading analysis={analysis} wants={table.wants} onState={setReader} />
+                <BookReading
+                    analysis={analysis}
+                    wants={table.wants}
+                    onState={setReader}
+                    onUndecided={askEvaluator}
+                />
             )}
             <PageHeader
                 items={[
@@ -179,10 +188,10 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                 right={
                     phone ? (
                         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
-                            {/* 帰り道があるときは、表題の代わりに出す。 */}
                             <div className="flex min-w-0 flex-1">
-                                {way ? <ReturnButton {...way} /> : <BookTitle />}
+                                <BookTitle returns={way !== null} />
                             </div>
+                            {way && <ReturnButton {...way} />}
                             <FindSheet />
                             {menu}
                         </div>
@@ -191,7 +200,6 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                     )
                 }
             />
-            {phone && way && <h1 className="sr-only">{viewName(view, book)}</h1>}
             {!phone && (
                 <div className="mx-auto" style={{ width: rem(layout.contentWidth) }}>
                     <TitleRow added={<AddedButton exporting={exporting} />} menu={menu} />
@@ -203,7 +211,15 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
             >
                 <BoardColumn
                     arrows={
-                        drawsArrows ? { best: table.best, played: table.played, preview } : null
+                        // 検討の間の塗った矢印は、いつも今の読みの最善を指す。
+                        drawsArrows
+                            ? {
+                                  best: table.best,
+                                  // 薦める手と見比べる印。1 本だけだと、薦める手に見える。
+                                  played: table.best && table.played,
+                                  preview: table.reads ? null : preview,
+                              }
+                            : null
                     }
                     marks={marks}
                     override={override}
@@ -240,12 +256,14 @@ export function BookViewer({
     const { probe, layout } = useBookLayout();
     const room = useNoticeRoom(layout);
     const { moves: shownMoves, failure, ...shown } = useBookLine(book, view, state.additions);
+    const record = useRecordOutcome(view, shown.line);
     const [image, setImage] = useState<ImageReview | null>(null);
     const [placing, setPlacing] = useState(NOT_PLACED);
     const [preview, setPreview] = useState<{ at: string; usi: string } | null>(null);
     const [marks, setBoardMarks] = useState<BoardMarks | null>(null);
     const [override, setBoardOverride] = useState<BoardOverride | null>(null);
     const [notice, setNotice] = useState<{ id: number; notice: Notice } | null>(null);
+    const [changed, setChanged] = useState<ReadonlySet<string>>(new Set());
     const [reported, setReported] = useState(openFailure);
     /** 開いたときに出ていた手順。 */
     const [firstLine] = useState(initial.line);
@@ -255,6 +273,12 @@ export function BookViewer({
     if (preview && preview.at !== sfen) setPreview(null);
 
     if (notice?.notice.until === view.panel) setNotice(null);
+
+    useEffect(() => {
+        if (changed.size === 0) return;
+        const timer = setTimeout(() => setChanged(new Set()), CHANGED_MS);
+        return () => clearTimeout(timer);
+    }, [changed]);
 
     const notify = (next: Notice) => setNotice((old) => ({ id: (old?.id ?? 0) + 1, notice: next }));
     if (reported !== openFailure) {
@@ -308,6 +332,7 @@ export function BookViewer({
         },
         flip: () => update(flip),
         notify,
+        markChanged: (keys) => setChanged(new Set(keys)),
         openBook: (source, { keepView, view: chosen, left } = {}) =>
             onOpen(source, { view: keepView ? latestView() : chosen, left }),
         returnTo: onClose,
@@ -322,8 +347,10 @@ export function BookViewer({
         state,
         view,
         layout,
+        record,
         image,
         placing,
+        changed,
         failure: failure ?? state.failure,
         actions,
         setImage,

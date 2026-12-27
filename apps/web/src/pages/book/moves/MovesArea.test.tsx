@@ -1,13 +1,14 @@
 import { setNoticeSpace } from "@shogi/ui/components/book/noticeSpace";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NOTHING_READ, type ReaderState } from "../analyze/reader";
 import { createTestBook, HIRATE } from "../book-test-support";
 import { type BookLayout, bookLayout } from "../layout";
+import type { BookPanel } from "../search";
 import { SimilarAskProvider } from "../similar/ask";
 import { useTreeView } from "../tree/useTreeView";
 import { useBookLine } from "../useBookLine";
-import { type BookPanel, startView } from "../view";
+import { type LineOrigin, startView } from "../view";
 import { type BookViewer, BookViewerContext } from "../viewer/context";
 import { MovesArea } from "./MovesArea";
 import { useMoveTable } from "./useMoveTable";
@@ -15,6 +16,10 @@ import { useMoveTable } from "./useMoveTable";
 vi.mock("@tanstack/react-router", () => ({ useBlocker: () => undefined }));
 
 const UNKNOWN = HIRATE.replace("9/PPPPPPPPP", "P8/1PPPPPPPP");
+/** ☗2六歩 と指した局面。 */
+const OPENED = HIRATE.replace("PPPPPPPPP/1B5R1", "PPPPPPP1P/1B5R1")
+    .replace("/9/PPPPPPP1P", "/7P1/PPPPPPP1P")
+    .replace(" b ", " w ");
 const { book } = createTestBook({
     "": "2g2f:44 7g7f:40 1g1f:30 9g9f:20 5g5f:10 3g3f:0",
     "2g2f": "8c8d:44",
@@ -29,6 +34,8 @@ interface Shown {
     moves?: string[];
     actions?: Partial<BookViewer["actions"]>;
     trouble?: ReaderState["trouble"];
+    from?: LineOrigin;
+    startPly?: number;
 }
 
 function Area({ trouble = null }: Pick<Shown, "trouble">) {
@@ -59,9 +66,15 @@ function show(
         moves = [],
         actions = {},
         trouble = null,
+        from = "book",
+        startPly = 0,
     }: Shown = {},
 ) {
-    const view = { ...startView({ start, startPly: 0, moves }, moves.length), panel };
+    const view = {
+        ...startView({ start, startPly, moves }, startPly + moves.length),
+        from,
+        panel,
+    };
     function Page() {
         const state = book.getState();
         const viewer = {
@@ -70,6 +83,7 @@ function show(
             state,
             view,
             layout,
+            changed: new Set(),
             actions,
             setBoardMarks: () => undefined,
             setPreview: () => undefined,
@@ -106,7 +120,7 @@ it("ツリーにすると、同じ見出しの下に木を出し、棋譜の欄�
     fireEvent.click(screen.getByRole("button", { name: "ツリー" }));
     expect(headings()).toEqual(["1手目の候補 ☗先手"]);
     expect(screen.getByRole("button", { name: "表" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "検討する" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "検討" })).toBeTruthy();
     expect(await screen.findByRole("button", { name: /^1手目 2六歩/ })).toBeTruthy();
 });
 
@@ -124,15 +138,27 @@ it("定跡に無い局面だけの手順では、始まりの局面を棋譜に�
     expect(screen.getByRole("button", { name: /開始局面/, current: "step" })).toBeTruthy();
 });
 
-it("スマホでは、棋譜を次の手の欄に重ね、行を選んでも開いておく", async () => {
+it("定跡の中で見つけた局面は手数で、手数の分からない盤は「次の手」で見出しを書く", async () => {
+    for (const [startPly, title] of [
+        [13, "14手目の候補 ☖後手"],
+        [1, "次の手 ☖後手"],
+    ] as const) {
+        show(OPENED, { from: "similar", startPly });
+        await screen.findAllByRole("button", { name: /8四歩/ });
+        expect(headings()[0]).toBe(title);
+        cleanup();
+    }
+});
+
+it("スマホでは、棋譜・表・ツリーを 1 組で切り替え、棋譜は行を選んでも開いておく", async () => {
     const goTo = vi.fn();
     show(HIRATE, { layout: bookLayout(390, 664), moves: ["2g2f"], actions: { goTo } });
     fireEvent.click(await screen.findByRole("button", { name: "棋譜" }));
-    const sheet = within(screen.getByRole("dialog", { name: "棋譜" }));
-    fireEvent.click(await sheet.findByRole("button", { name: /^0手目 開始局面/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^0手目 開始局面/ }));
     expect(goTo).toHaveBeenCalledWith(0);
-    fireEvent.click(await sheet.findByRole("button", { name: "1手目 別の手5" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "1手目 別の手5" }));
+    // その手の候補を見せるために、表へ戻る。
+    expect(screen.getByRole("button", { name: "表", pressed: true })).toBeTruthy();
 });
 
 describe("スマホでは、押すまで残る知らせが隠す分だけ、送れる所を低くする", () => {

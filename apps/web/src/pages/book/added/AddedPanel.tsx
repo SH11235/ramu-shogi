@@ -1,4 +1,5 @@
 import type { AddedStep, BookLine } from "@shogi/book-client";
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { Button } from "@shogi/ui/primitives/button";
@@ -8,7 +9,7 @@ import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { ExportBar } from "../export/ExportBar";
 import type { BookExport } from "../export/useBookExport";
 import { CARD_BORDER, rem, unitPx } from "../layout";
-import { rowsHeight, type VirtualRow, VirtualRows } from "../moves/VirtualRows";
+import { cutHeight, rowsHeight, type VirtualRow, VirtualRows } from "../moves/VirtualRows";
 import { pickWithInput } from "../open/pickFile";
 import { openingAlong, SAMPLE_ID, SAMPLE_OPENINGS } from "../sample";
 import { lineEnd } from "../view";
@@ -26,14 +27,14 @@ import {
 } from "./AddedRow";
 import {
     type AddedEntry,
+    type AddedMove,
     addedEntries,
     countAdditions,
-    type ListedMove,
     needsBackup,
 } from "./entries";
-import { additionsTitle, placeName, stepName } from "./names";
-import type { Removal } from "./removals";
+import { additionsTitle, moveName, placeName } from "./names";
 import { useAdditionEdits } from "./useAdditionEdits";
+import { useOtherChanges } from "./useOtherChanges";
 import { useSaveAdded } from "./useSaveAdded";
 
 type MovesEntry = Extract<AddedEntry, { kind: "moves" }>;
@@ -65,13 +66,13 @@ export function AddedPanel({ analysis, exporting }: AddedPanelProps) {
     const notation = useMoveDisplayNotation();
     const edits = useAdditionEdits();
     const save = useSaveAdded();
+    const others = useOtherChanges(book, additions);
     const [openedAt] = useState(() => Date.now());
     const [height, setHeight] = useState(0);
     const [said, setSaid] = useState("");
     const phone = layout.kind === "phone";
     const width = layout.movesWidth - (phone ? 0 : CARD_BORDER);
-    const nameOf = ({ step }: ListedMove, before?: ListedMove) =>
-        stepName(step, notation, before?.step);
+    const nameOf = (move: AddedMove) => moveName(move, notation);
     const counts = countAdditions(groups);
     const locked = !writable || edits.busy;
 
@@ -79,7 +80,7 @@ export function AddedPanel({ analysis, exporting }: AddedPanelProps) {
         const file = await pickWithInput(".db");
         if (file) await edits.importFile(file);
     }
-    async function undo(work: Promise<Removal | null>) {
+    async function undo(work: Promise<{ message: string } | null>) {
         setSaid((await work)?.message ?? "");
     }
     async function clear() {
@@ -115,6 +116,20 @@ export function AddedPanel({ analysis, exporting }: AddedPanelProps) {
     /** ファイルの中の手は、手数しか分からなければ、手の行に書く手数だけにする。 */
     const hasTitle = ({ undo, paths: [[first]] }: MovesEntry) =>
         undo !== null || first.line !== null || first.status?.connected === false;
+    const movesRow = (paths: AddedMove[][], title: string | null, onUndo?: () => void) => (
+        <MovesRow
+            title={title}
+            paths={paths}
+            width={width}
+            pending={values === "pending"}
+            skipped={values === "skipped"}
+            nameOf={nameOf}
+            isCurrent={({ step }) => before?.sfen === step.sfen && current.move === step.usi}
+            locked={locked}
+            onOpen={({ step, line: from }) => open(step, from)}
+            onUndo={onUndo}
+        />
+    );
     const nodeOf = (entry: AddedEntry) => {
         if (entry.kind === "removed") {
             return (
@@ -128,24 +143,16 @@ export function AddedPanel({ analysis, exporting }: AddedPanelProps) {
                 />
             );
         }
-        const undoOf = (id: string) => () => void undo(edits.remove(id));
+        const undoOf = (id: string) => () =>
+            void undo(edits.remove(id).then((removed) => removed && { message: removed.said }));
         if (entry.kind === "file") {
             return <FileRow count={entry.count} locked={locked} onUndo={undoOf(entry.id)} />;
         }
         const [first] = entry.paths[0];
-        return (
-            <MovesRow
-                title={hasTitle(entry) ? placeName(first, openingOf(first.line), notation) : null}
-                paths={entry.paths}
-                width={width}
-                pending={values === "pending"}
-                skipped={values === "skipped"}
-                nameOf={nameOf}
-                isCurrent={({ step }) => before?.sfen === step.sfen && current.move === step.usi}
-                locked={locked}
-                onOpen={({ step, line: from }) => open(step, from)}
-                onUndo={entry.undo === null ? undefined : undoOf(entry.undo)}
-            />
+        return movesRow(
+            entry.paths,
+            hasTitle(entry) ? placeName(first, openingOf(first.line), notation) : null,
+            entry.undo === null ? undefined : undoOf(entry.undo),
         );
     };
     const rowOf = (entry: AddedEntry): VirtualRow => ({
@@ -176,9 +183,21 @@ export function AddedPanel({ analysis, exporting }: AddedPanelProps) {
         ...kinds[0].map(rowOf),
         ...(splits ? [heading("revised", t("bookPage.added.revised", { n: revised }))] : []),
         ...kinds[1].map(rowOf),
+        ...(others.length > 0
+            ? [heading("others", t("bookPage.added.others", { n: others.length }))]
+            : []),
+        ...others.map(
+            (move): VirtualRow => ({
+                key: `others ${move.step.sfen} ${move.step.usi}`,
+                height: movesHeight([[move]], nameOf, width, false),
+                node: () => movesRow([[move]], null),
+            }),
+        ),
         ...entries.filter(({ inFile }) => inFile).map(rowOf),
     ];
     const whole = rowsHeight(rows);
+    // 測った高さは整数の px なので、全部入っていても少し小さいことがある。
+    const isCut = height < whole - 1;
 
     const saveButton = (
         <Button variant="outline" className="px-3" onClick={() => void save()}>
@@ -259,16 +278,17 @@ export function AddedPanel({ analysis, exporting }: AddedPanelProps) {
                 >
                     <VirtualRows
                         rows={rows}
-                        height={height}
+                        height={isCut ? cutHeight(rows, height) : whole}
                         top={0}
                         anchor=""
                         contain={layout.pageHeight === layout.h}
+                        className={cn(isCut && "border-b border-border")}
                     />
                 </div>
             )}
             {moves === 0 && (
                 <div className="flex shrink-0 flex-col items-start gap-3 px-2 py-3 md:px-3">
-                    <p>{t("bookPage.added.empty")}</p>
+                    <p className="[word-break:auto-phrase]">{t("bookPage.added.empty")}</p>
                     <div className="flex flex-wrap gap-2">
                         <Button onClick={analysis.start}>{t("bookPage.viewer.analyze")}</Button>
                         <Button variant="outline" disabled={locked} onClick={() => void load()}>

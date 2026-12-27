@@ -24,6 +24,7 @@ const options = (line: ViewerPosition[]) => ({
     start: "開始局面",
     notation: "japanese" as const,
     height: 32,
+    changed: new Set<string>(),
     onSelect: vi.fn(),
     onMore: vi.fn(),
 });
@@ -72,12 +73,9 @@ it("値の無い手には、そう書く", () => {
     expect(textOf(line, 2)).toBe("2☖8四歩—値なし");
 });
 
-it("定跡から外れた手にだけ「定跡にない」と書き、その先の手には何も書かない", () => {
+it("定跡から外れた手に「定跡にない」と書き、続けて外れた手は線にして、読み上げにだけ残す", () => {
     const line = lineUntil(2);
     line[2] = { ...line[2], moves: [{ ...line[2].moves[0], usi: "9g9f" }] };
     expect(textOf(line, 3)).toBe("3☗7六歩定跡にない");
-    expect(textOf(line, 4)).toBe("4☖8五歩");
-    // 後で定跡の局面に戻る手順なら、そこで終わりに見えないように書く。
-    line[4] = lineUntil(10)[4];
-    expect(textOf(line, 3)).toBe("3☗7六歩一度外れる");
+    expect(textOf(line, 4)).toBe("4☖8五歩—定跡にない");
 });

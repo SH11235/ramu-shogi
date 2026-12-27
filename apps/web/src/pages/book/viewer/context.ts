@@ -11,11 +11,13 @@ import type {
 } from "@shogi/book-client";
 import type { ShogiBoardProps } from "@shogi/ui/components/shogi-board";
 import { createContext, type Dispatch, type ReactNode, type SetStateAction, use } from "react";
+import type { RecordOutcome } from "../give/useConclusion";
 import type { ImageReview } from "../image/reading";
 import type { BookLayout } from "../layout";
 import type { AfterOpen } from "../open/afterOpen";
 import type { Placing } from "../place/placement";
-import type { BookPanel, BookView, LineOrigin, OpenLineOptions } from "../view";
+import type { BookPanel } from "../search";
+import type { BookView, LineOrigin, OpenLineOptions } from "../view";
 
 export interface ViewerPosition {
     ply: number;
@@ -43,9 +45,7 @@ export interface Notice {
 
 export interface BoardMarks {
     /** 枠を付ける升 (USI の升)。 */
-    squares?: readonly string[];
-    /** `none` なら、定跡の最善の矢印を描かない。検討が読んだ手の矢印は描く。 */
-    arrows?: "none";
+    squares: readonly string[];
 }
 
 /** 盤の代わりに出す盤。出ている間は、手送りと、いまの盤で指すことができない。 */
@@ -88,10 +88,14 @@ export interface BookViewer {
     loading: boolean;
     /** 手順の全部と、延ばした先まで届いた。 */
     settled: boolean;
+    /** 開いた棋譜の結論。棋譜を開いていなければ null。 */
+    record: RecordOutcome | null;
     /** 確かめる画像。直した分も、欄を閉じても、この定跡を開いている間は残す。 */
     image: ImageReview | null;
     /** 並べている盤と、見つかった局面。欄を閉じても、この定跡を開いている間は残す。 */
     placing: Placing;
+    /** いま評価値の替わった手 (`moveKey`)。少しの間だけ入れる。 */
+    changed: ReadonlySet<string>;
     /** 定跡を読めなくなった理由。盤と手順は残す。 */
     failure: BookErrorCode | null;
     actions: {
@@ -109,6 +113,8 @@ export interface BookViewer {
         openImage(image: File): void;
         flip(): void;
         notify(notice: Notice): void;
+        /** 評価値の替わった手 (`moveKey`) を、少しの間だけ光らせる。 */
+        markChanged(keys: readonly string[]): void;
         /** `view` で開くか、`keepView` でいまの手順のまま開く。`left` は、いまの定跡に残す足した手の数。 */
         openBook(
             source: BookSource,

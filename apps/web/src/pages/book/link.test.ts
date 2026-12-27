@@ -3,10 +3,8 @@ import { createTestBook, HIRATE } from "./book-test-support";
 import { linkedView, searchFor, seenPlace, seenView, sharedSearch } from "./link";
 import { walkLine } from "./positions";
 import { sampleLine } from "./sample";
-import type { BookSearch } from "./search";
+import { BOOK_PANELS, type BookPanel, type BookSearch } from "./search";
 import {
-    BOOK_PANELS,
-    type BookPanel,
     type BookView,
     backToOpened,
     choose,

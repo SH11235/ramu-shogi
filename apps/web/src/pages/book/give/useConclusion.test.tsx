@@ -5,7 +5,7 @@ import { HIRATE } from "../book-test-support";
 import { walkLine } from "../positions";
 import { openLine, startView } from "../view";
 import { type BookViewer, BookViewerContext } from "../viewer/context";
-import { useCutNotice } from "./useConclusion";
+import { useCutNotice, useRecordOutcome } from "./useConclusion";
 
 afterEach(cleanup);
 
@@ -16,18 +16,17 @@ function show(book: string[], given: string) {
     const first = startView({ ...LINE, moves: [] });
     const { view } = openLine(first, LINE, "kifu", { ply: 1, cut: { usi: "P*2e" } });
     const notify = vi.fn();
-    const viewer = {
-        view: { ...view, given, opened: { ...view.opened, given } },
-        line: walkLine(LINE).map((point, i) => ({
-            ...point,
-            known: book[i] !== undefined,
-            moves: book[i] ? [{ usi: book[i] }] : [],
-        })),
-        actions: { notify },
-    } as unknown as BookViewer;
-    const wrapper = ({ children }: PropsWithChildren) => (
-        <BookViewerContext value={viewer}>{children}</BookViewerContext>
-    );
+    const shown = { ...view, given, opened: { ...view.opened, given } };
+    const line = walkLine(LINE).map((point, i) => ({
+        ...point,
+        known: book[i] !== undefined,
+        moves: book[i] ? [{ usi: book[i] }] : [],
+    })) as unknown as BookViewer["line"];
+    function wrapper({ children }: PropsWithChildren) {
+        const record = useRecordOutcome(shown, line);
+        const viewer = { view: shown, line, record, actions: { notify } } as unknown as BookViewer;
+        return <BookViewerContext value={viewer}>{children}</BookViewerContext>;
+    }
     renderHook(useCutNotice, { wrapper });
     return notify;
 }

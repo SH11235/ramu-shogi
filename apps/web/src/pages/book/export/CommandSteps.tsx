@@ -125,7 +125,7 @@ export function SavedNote({ added: { result, confirm } }: { added: AddedFile }) 
             {result === "downloaded" && (
                 <>
                     <span className="text-wafuu-sumi-light">
-                        {t("bookPage.export.downloadStarted")}
+                        {t("bookPage.export.downloadCheck")}
                     </span>
                     <Button variant="outline" size="sm" onClick={() => void confirm()}>
                         {t("bookPage.export.confirmSaved")}

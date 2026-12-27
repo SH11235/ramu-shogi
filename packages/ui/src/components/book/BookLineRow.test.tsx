@@ -14,26 +14,29 @@ const props: BookLineRowProps = {
     labels: {
         move: (ply, name) => `${ply}手目 ${name}`,
         value: (text) => `評価値 ${text}`,
-        more: (n) => `別の手 ${n}`,
+        more: "別の手",
         moreAt: (ply, n) => `${ply}手目 別の手${n}`,
         added: "足した手",
         noValue: "値なし",
     },
 };
 
-it("行と「別の手 n」を押し分ける", () => {
+it("行と「別の手」を押し分ける", () => {
     const v = render(<BookLineRow {...props} />);
     const row = v.getByRole("button", { name: "12手目 ☖3二金 評価値 +44", current: "step" });
     expect(row.textContent).toBe("12☖3二金+44");
     fireEvent.click(row);
     expect(props.onSelect).toHaveBeenCalledOnce();
     expect(props.onMore).not.toHaveBeenCalled();
-    fireEvent.click(v.getByRole("button", { name: "12手目 別の手8" }));
+    const more = v.getByRole("button", { name: "12手目 別の手8" });
+    // 数を並べて見せると、手数と読み違える。
+    expect(more.textContent).toBe("別の手");
+    fireEvent.click(more);
     expect(props.onMore).toHaveBeenCalledOnce();
     expect(props.onSelect).toHaveBeenCalledOnce();
 });
 
-it("「別の手 n」は、いまの行のほかでは、載せたときと選んだときだけ見せる", () => {
+it("「別の手」は、いまの行のほかでは、載せたときと選んだときだけ見せる", () => {
     const v = render(<BookLineRow {...props} />);
     const more = v.getByRole("button", { name: "12手目 別の手8" });
     expect(more.classList).not.toContain("invisible");
@@ -52,9 +55,17 @@ it("値の代わりの言葉は値の所に、足した手の印は手の名前�
     expect(v.getByRole("button", { name: /^12手目 ☖/ }).textContent).toBe("12☖3二金足した手+44");
 });
 
-it("盤に進められない手は、押せない行にする", () => {
-    const v = render(<BookLineStop ply={15} name="☗4八飛" note="反則" />);
-    expect(v.container.textContent).toBe("15☗4八飛反則");
+it("続けて定跡に無い手では、言葉を線にして、読み上げにだけ残す", () => {
+    const outside = { ...props, value: undefined, note: "定跡にない" };
+    const v = render(<BookLineRow {...outside} repeats />);
+    const row = v.getByRole("button", { name: "12手目 ☖3二金 定跡にない" });
+    expect(row.querySelector(".sr-only")?.textContent).toBe("定跡にない");
+    expect(row.textContent).toContain("—");
+});
+
+it("棋譜を止めた所は、手とわけを書いた、押せない箱にする", () => {
+    const v = render(<BookLineStop title="15手目 ☗4八飛 は反則" why="二歩です" />);
+    expect(v.container.textContent).toBe("15手目 ☗4八飛 は反則二歩です");
     expect(v.queryByRole("button")).toBeNull();
 });
 

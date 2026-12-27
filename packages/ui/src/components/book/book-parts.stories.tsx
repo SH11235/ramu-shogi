@@ -35,7 +35,7 @@ const labels = {
     waiting: "読んでいます",
     mate: "詰み",
     rank: (n: number) => `${n}位`,
-    more: (n: number) => `別の手 ${n}`,
+    more: "別の手",
     move: (ply: number, name: string) => `${ply}手目 ${name}`,
     moreAt: (ply: number, n: number) => `${ply}手目 別の手${n}`,
 };

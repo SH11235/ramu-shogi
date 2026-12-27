@@ -61,12 +61,18 @@ export function useSimilar(
             latest = { ...latest, ...change };
             setResult({ ...latest, key });
         };
+        // 近さと、言葉にした違いの数は、順がずれることがある。長くかかって札を見せた後は、動かさない。
+        const finish = (found = latest.found) =>
+            update({
+                found: latest.slow ? found : [...found].sort((a, b) => a.changes - b.changes),
+                status: "done",
+            });
         const onFound = (position: SimilarPosition) => {
             if (signal.aborted || exclude.includes(position.sfen)) return;
             const found = [...latest.found, position];
-            const full = found.length === SHOWN;
-            update({ found, status: full ? "done" : "searching" });
-            if (full) controller.abort();
+            if (found.length < SHOWN) return update({ found });
+            finish(found);
+            controller.abort();
         };
         const onProgress = ({ done, total }: BookProgress) => {
             if (performance.now() - started < SLOW_MS) return;
@@ -75,7 +81,7 @@ export function useSimilar(
         // 除く分だけ多く頼み、そろったところで止める。
         const count = SHOWN + exclude.length;
         book.similar(query, onFound, { count, signal, onProgress }).then(
-            () => update({ status: "done" }),
+            () => finish(),
             () => update({ status: "failed" }),
         );
         return () => controller.abort();

@@ -95,10 +95,10 @@ describe("buildTree", () => {
         );
     });
 
-    it("検討で見つけた手は、定跡の手なら定跡の順に、無い手なら下に続ける", async () => {
+    it("検討で見つけた手は、定跡の手でも、初めの手の下に見つけた順で続ける", async () => {
         const found = ["4g4f", "3g3f", "2g2f"];
         const { text, nodes, find } = await tree([], { limit: 2, found });
-        expect(text).toBe("*(2g2f 7g7f 3g3f 4g4f ほか3)");
+        expect(text).toBe("*(2g2f 7g7f 4g4f 3g3f ほか3)");
         expect(nodes[find("/3g3f/")].move?.value).toBe(0);
         expect(nodes[find("/4g4f/")].move).toBeNull();
         expect((await tree(["2g2f"], { found: ["4c4d"], ply: 1 })).text).toBe(
@@ -106,9 +106,12 @@ describe("buildTree", () => {
         );
     });
 
-    it("いまの局面のほかの所は、4 手までにする", async () => {
+    it("いまの手と並ぶ手は減らさず、それより前の所は 4 手までにする", async () => {
         expect((await tree(["2g2f"], { ply: 1, limit: 8 })).text).toBe(
-            "*(2g2f(8c8d 3c3d) 7g7f 5g5f 1g1f ほか2)",
+            "*(2g2f(8c8d 3c3d) 7g7f 5g5f 1g1f 9g9f 3g3f)",
+        );
+        expect((await tree(["2g2f", "8c8d"], { ply: 2, limit: 8 })).text).toContain(
+            "7g7f 5g5f 1g1f ほか2)",
         );
     });
 

@@ -24,7 +24,7 @@ import {
 } from "../book-tree-viewer/graphParts";
 import { Button } from "../button";
 import { ChevronIcon } from "../chevron-icon";
-import { BEST_BAND, BookReadScore } from "./BookCandidate";
+import { BEST_BAND, BookArrowMark, BookReadScore } from "./BookCandidate";
 import { BookNoValue, BookScore, FitText } from "./BookText";
 import { BRANCH } from "./branch";
 import { lookHandlers } from "./lookHandlers";
@@ -33,17 +33,16 @@ import { lookHandlers } from "./lookHandlers";
 const GEOMETRY: GraphGeometry = {
     // 幅 360px の枠に、いまの手と次の手の 2 列が切れずに入る大きさ。
     colWidth: 188,
-    boxWidth: 160,
+    boxWidth: 166,
     rowHeight: 40,
     boxHeight: 32,
     headerHeight: 28,
     pad: 8,
-    // 開閉の丸の上を線が通ると、隣の手から分かれた線に見える。
-    bend: 5,
+    bend: 9,
 };
 const { rowHeight: ROW_HEIGHT, boxHeight: BOX_HEIGHT } = GEOMETRY;
 const { headerHeight: HEADER_HEIGHT, pad: PAD } = GEOMETRY;
-/** 箱と、次の列の箱の間。開閉の丸と線を置く。 */
+/** 箱と、次の列の箱の間。線だけを置く。 */
 const COL_GAP = GEOMETRY.colWidth - GEOMETRY.boxWidth;
 
 /** 枠の右端で箱を切らないように、入る列の数で幅を分ける。`width` は枠の幅。 */
@@ -55,16 +54,14 @@ function geometryIn(width: number): GraphGeometry {
     return { ...GEOMETRY, colWidth, boxWidth: colWidth - COL_GAP };
 }
 const BAND_INSET = 3;
-/** 開閉の丸の中心の、箱の右端からの距離と、押せる所の大きさ。 */
-const TOGGLE_OFFSET = 11;
+/** 開閉の丸の中心の、箱の右端から内側への距離と、押せる所の大きさ。 */
+const TOGGLE_INSET = 15;
 const TOGGLE_SIZE = 40;
 /** いまの手順の線。ほかの枝と、太さではっきり分ける。 */
 const PATH_WIDTH = 4;
 /** 手の名前が読める拡大率だけを使う。 */
 const MIN_ZOOM = 1 / ZOOM_STEP ** 2;
 const MAX_ZOOM = ZOOM_STEP ** 2;
-/** いまの手へ戻るボタンの高さと余白。いちばん下の手も、ボタンの上まで送れるようにする。 */
-const BACK_ROOM = 56;
 /** これより遠くへ送るときは、滑らかに送らずに跳ぶ（枠の大きさに対する割合）。 */
 const SMOOTH_LIMIT = 1.5;
 /** 押した手は左へ動く。続けて押した 2 回目で、動いてきた別の手を選ばないように、この間は受けない。 */
@@ -103,7 +100,9 @@ export interface BookTreeBox {
     read?: { score: StudyScore; mate: string };
     /** 盤の塗った矢印の手。手番の印か、検討の間は箱の全体を、矢印と同じ色で塗る。 */
     best?: boolean;
-    /** 手の名前の後に添える言葉。値のある手では、`ahead` の上に出す。 */
+    /** 棋譜の手。手番の印を、盤の中を抜いた矢印と同じ形に替える。 */
+    played?: boolean;
+    /** `ahead` の代わりに書く言葉。 */
     tag?: string;
 }
 
@@ -132,9 +131,10 @@ export interface BookMoveTreeProps {
         tree: string;
         start: string;
         ply: (n: number) => string;
-        /** 次の手の列の、値と、その右に書くものの名前。 */
+        /** 値と、その右に書くものの列の名前。検討の間は `reads` を渡し、次の手の列だけ替える。 */
         value: string;
         ahead: string;
+        reads?: { value: string; ahead: string };
         noValue: string;
         open: (move: string) => string;
         close: (move: string) => string;
@@ -149,9 +149,9 @@ interface Reach {
     lastRow: number;
 }
 
-/** 値と続きの列。見出しの言葉を、数の真上にそろえる。 */
+/** 値と続きの列。見出しの言葉を、数の真上にそろえる。続きの列には、開閉の丸も入る。 */
 const VALUE_COLUMN = "flex w-9 shrink-0 justify-end";
-const AHEAD_COLUMN = "flex w-12 shrink-0 justify-end";
+const AHEAD_COLUMN = "flex w-14 shrink-0 justify-end";
 
 /** 手数を列、分かれた手を行にした、定跡の木。研究ノートの変化の木と同じ見た目にする。 */
 export function BookMoveTree({
@@ -370,11 +370,21 @@ export function BookMoveTree({
     /** ホイールで拡大率を変えた所の、枠の中の位置。 */
     const zoomAt = useRef<{ x: number; y: number } | null>(null);
     const drawnZoom = useRef(zoom);
-    // 拡大率を変えても、マウスの下か、枠の中央にある木の位置を動かさない。
+    /** いまの手の、枠の中の位置。見えていなければ null。 */
+    function currentAt(drawn: number) {
+        const element = frame.current;
+        if (!element) return null;
+        const scale = drawn * unitPx();
+        const x = (boxLeft(placed.col) + boxWidth / 2) * scale - element.scrollLeft;
+        const y = (boxTop(placed.row) + BOX_HEIGHT / 2) * scale - element.scrollTop;
+        const isSeen = x >= 0 && x <= element.clientWidth && y >= 0 && y <= element.clientHeight;
+        return isSeen ? { x, y } : null;
+    }
+    // 拡大率を変えても、マウスの下か、いまの手か、枠の中央にある木の位置を動かさない。
     const rescale = useEffectEvent((next: number) => {
         const element = frame.current;
         const ratio = next / drawnZoom.current;
-        const at = zoomAt.current;
+        const at = zoomAt.current ?? currentAt(drawnZoom.current);
         drawnZoom.current = next;
         zoomAt.current = null;
         if (element && ratio !== 1) {
@@ -431,6 +441,9 @@ export function BookMoveTree({
         : "";
     const report = useEffectEvent((keys: string) => onReach?.(keys ? keys.split("\n") : []));
     useEffect(() => report(reached), [reached]);
+
+    const namesAt = (col: number) =>
+        labels.reads && col === placed.col + 1 ? labels.reads : labels;
 
     const pressedAt = useRef(Number.NEGATIVE_INFINITY);
     function select(id: number) {
@@ -506,7 +519,7 @@ export function BookMoveTree({
                     className="relative"
                     style={{
                         width: rem(width * zoom),
-                        height: rem(height * zoom + (away ? BACK_ROOM : 0)),
+                        height: rem(height * zoom),
                     }}
                 >
                     <div
@@ -539,13 +552,7 @@ export function BookMoveTree({
                                         <span className="flex-1">
                                             {col === 0 ? labels.start : labels.ply(col + startPly)}
                                         </span>
-                                        {/* どの列も同じ並びなので、次の手の列にだけ書く。 */}
-                                        {col === placed.col + 1 && (
-                                            <>
-                                                <span className={VALUE_COLUMN}>{labels.value}</span>
-                                                <span className={AHEAD_COLUMN}>{labels.ahead}</span>
-                                            </>
-                                        )}
+                                        {col > 0 && <ColumnNames {...namesAt(col)} />}
                                     </span>
                                 ))}
                         </div>
@@ -613,7 +620,8 @@ export function BookMoveTree({
             {away && (
                 <Button
                     variant="outline"
-                    className="absolute bottom-2 left-2 z-20 px-3 shadow-popover"
+                    // 箱を隠さないように、手数の行に重ねる。
+                    className="absolute top-0.5 right-1 z-20 h-6 px-2 text-xs after:absolute after:inset-x-0 after:-inset-y-2"
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => follow(true)}
                 >
@@ -621,6 +629,15 @@ export function BookMoveTree({
                 </Button>
             )}
         </div>
+    );
+}
+
+function ColumnNames({ value, ahead }: { value: string; ahead: string }) {
+    return (
+        <>
+            <span className={VALUE_COLUMN}>{value}</span>
+            <span className={AHEAD_COLUMN}>{ahead}</span>
+        </>
     );
 }
 
@@ -698,7 +715,7 @@ interface TreeBoxProps {
 
 function TreeBox({
     node: { kind, onPath, fan },
-    box: { text, label, detail, mark, value, ahead, read, best, tag },
+    box: { text, label, detail, mark, value, ahead, read, best, played, tag },
     left,
     top,
     width,
@@ -750,22 +767,28 @@ function TreeBox({
                 )}
                 style={style}
             >
-                {mark && (
-                    <span
-                        aria-hidden="true"
-                        className={
-                            best && !read
-                                ? cn(
-                                      "flex size-4 shrink-0 items-center justify-center rounded-full font-mono text-xs",
-                                      turn === "sente"
-                                          ? "bg-wafuu-shu text-wafuu-shu-fg"
-                                          : "bg-wafuu-ai text-wafuu-ai-fg",
-                                  )
-                                : turnMarkClass(mark)
-                        }
-                    >
-                        {best && !read ? 1 : mark}
+                {mark && (played || (best && read)) ? (
+                    <span className="-mx-0.5 flex">
+                        <BookArrowMark turn={turn} filled={best === true} />
                     </span>
+                ) : (
+                    mark && (
+                        <span
+                            aria-hidden="true"
+                            className={
+                                best
+                                    ? cn(
+                                          "flex size-4 shrink-0 items-center justify-center rounded-full font-mono text-xs",
+                                          turn === "sente"
+                                              ? "bg-wafuu-shu text-wafuu-shu-fg"
+                                              : "bg-wafuu-ai text-wafuu-ai-fg",
+                                      )
+                                    : turnMarkClass(mark)
+                            }
+                        >
+                            {best ? 1 : mark}
+                        </span>
+                    )
                 )}
                 <span className="min-w-0 flex-1 text-sm">
                     <FitText align="start">{text}</FitText>
@@ -784,17 +807,14 @@ function TreeBox({
                     </span>
                 )}
                 {value !== undefined && (
-                    <span className={cn(AHEAD_COLUMN, "text-wafuu-sumi-light")}>
-                        {read ? (
-                            <BookReadScore {...read} />
-                        ) : (
-                            (tag || ahead) && (
-                                <span className="grid w-full justify-items-end leading-3.5">
-                                    {tag && <FitText align="start">{tag}</FitText>}
-                                    {ahead && <span>{ahead}</span>}
-                                </span>
-                            )
+                    <span
+                        className={cn(
+                            AHEAD_COLUMN,
+                            "text-wafuu-sumi-light",
+                            fan !== null && "pe-5",
                         )}
+                    >
+                        {read ? <BookReadScore {...read} /> : (tag ?? ahead)}
                     </span>
                 )}
             </button>
@@ -807,7 +827,7 @@ function TreeBox({
                     onClick={onToggle}
                     className="absolute flex cursor-pointer items-center justify-center rounded-full focus-visible:focus-ring-inset"
                     style={{
-                        left: rem(left + width + TOGGLE_OFFSET - TOGGLE_SIZE / 2),
+                        left: rem(left + width - TOGGLE_INSET - TOGGLE_SIZE / 2),
                         top: rem(top + (BOX_HEIGHT - TOGGLE_SIZE) / 2),
                         width: rem(TOGGLE_SIZE),
                         height: rem(TOGGLE_SIZE),

@@ -9,24 +9,27 @@ import {
 import { walkLine } from "../positions";
 import type { SampleOpening } from "../sample";
 import { moveNameAt } from "../viewer/values";
-import type { countAdditions, ListedMove } from "./entries";
+import type { AddedMove, countAdditions } from "./entries";
 
-/** `before` は、並べて書く 1 つ前の手。 */
+/** `previous` は、その局面へ進んだ手。 */
 export function stepName(
-    { sfen, ply, usi }: AddedStep,
+    { sfen, usi }: AddedStep,
     notation: MoveDisplayNotation,
-    before?: AddedStep,
+    previous: string | null = null,
 ): string {
     const position = parseStudySfen(sfen);
-    const previous = before?.ply === ply - 1 ? before.usi : null;
     return withTurnMark(position.turn, formatBookMove(position, usi, notation, previous));
 }
+
+/** 足した手。表と棋譜の行と同じく、前の手の升へ動く手は「同歩」と書く。 */
+export const moveName = ({ step, line }: AddedMove, notation: MoveDisplayNotation) =>
+    stepName(step, notation, line?.moves.at(-1));
 
 /**
  * 足した局面。`角換わり ☗1六歩 の次`。手順の分からない手は、手数だけで書く。
  */
 export function placeName(
-    { step, line }: ListedMove,
+    { step, line }: AddedMove,
     opening: SampleOpening | undefined,
     notation: MoveDisplayNotation,
 ): string {

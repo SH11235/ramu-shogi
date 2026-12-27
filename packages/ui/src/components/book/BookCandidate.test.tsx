@@ -59,7 +59,7 @@ it("届く前と後で列を保つ。別の手の先は使わない", () => {
     v.rerender(<BookCandidateRow {...props} ahead={ahead()} next played />);
     expect(row.className).toBe(layout);
     // 幅が足りないときの短い形も、同じ所に重ねてある。
-    expect(row.textContent).toContain("☖3四歩☗2六歩☖8四歩…☖3四歩…4手");
+    expect(row.textContent).toContain("☖3四歩☗2六歩☖8四歩…☖3四歩4手");
     expect(row.getAttribute("aria-label")).toBe(
         "7六歩, 2位, 評価値 -32000, 棋譜, 値を更新, 4手続く",
     );
@@ -71,9 +71,9 @@ it("届く前と後で列を保つ。別の手の先は使わない", () => {
 });
 
 it.each([
-    [{ end: "repetition" }, "☖3四歩…千日手"],
-    [{ end: "limit", count: 60 }, "☖3四歩…60手以上"],
-    [{ end: "stop", count: 9 }, "☖3四歩…9手"],
+    [{ end: "repetition" }, "☖3四歩千日手"],
+    [{ end: "limit", count: 60 }, "☖3四歩60手以上"],
+    [{ end: "stop", count: 9 }, "☖3四歩9手"],
     [{ end: "stop", count: 1 }, "☖3四歩1手"],
     [{ end: "stop", count: 0, replies: [] }, "ここまで"],
     [{ end: "repetition", count: 0, replies: [] }, "千日手"],
@@ -82,14 +82,15 @@ it.each([
     const v = render(<BookCandidateRow {...props} ahead={one} />);
     const row = v.getByRole("button");
     expect(row.textContent).toBe(`27六歩-32000値を更新${text}`);
-    expect(row.querySelector("svg")).not.toBeNull();
+    // 定跡がここまでの手には、先があるように見せない。
+    expect(row.querySelector("svg")?.classList.contains("invisible")).toBe(text === "ここまで");
 });
 
-it("検討の間は、エンジンの読み筋に定跡の長さを混ぜず、先へ進めることだけを示す", () => {
+it("検討の間は、エンジンの読み筋と、行の右端の定跡の長さを並べる", () => {
     const read = { score: { kind: "cp", value: 82 }, pv: ["8c8d"], waits: false } as const;
     const v = render(<BookCandidateRow {...props} ahead={ahead()} read={read} />);
     const row = v.getByRole("button");
-    expect(row.textContent).toBe("27六歩値を更新-32000+82☖8四歩");
+    expect(row.textContent).toBe("7六歩値を更新-32000+82☖8四歩4手");
     expect(row.querySelector("svg")).not.toBeNull();
 });
 
@@ -97,9 +98,9 @@ it("検討の間は、読んだ値と読み筋を並べ、札を手の名前の�
     const read = { score: { kind: "cp", value: 82 }, pv: ["3c3d"], waits: false } as const;
     const v = render(<BookCandidateRow {...props} ahead={ahead()} read={read} best />);
     const row = v.getByRole("button");
-    expect(row.textContent).toBe("27六歩値を更新-32000+82☖3四歩");
+    expect(row.textContent).toBe("7六歩値を更新-32000+82☖3四歩4手");
     expect(row.getAttribute("aria-label")).toBe(
-        "7六歩, 2位, 評価値 -32000, 値を更新, 今の読み +82, 1位, 4手続く",
+        "7六歩, 評価値 -32000, 値を更新, 今の読み +82, 1位, 4手続く",
     );
     const outside = { usi: "2g2f", value: null, origin: null };
     const mate = {
@@ -120,6 +121,22 @@ it("検討の間は、読んだ値と読み筋を並べ、札を手の名前の�
     expect(row.contains(v.getByRole("button", { name: "足す" }))).toBe(false);
 });
 
+it("検討をしていない行にボタンがあっても、札を手の名前の下に書き、長さを残す", () => {
+    const action = <button type="button">取り消す</button>;
+    const v = render(<BookCandidateRow {...props} ahead={ahead()} action={action} />);
+    const [row] = v.getAllByRole("button");
+    expect(row.textContent).toBe("27六歩値を更新-32000☖3四歩☗2六歩☖8四歩…☖3四歩4手");
+    expect(row.querySelector("svg")).toBeNull();
+});
+
+it("いま替わった定跡の値だけを光らせる", () => {
+    const v = render(<BookCandidateRow {...props} changed />);
+    const flashed = () => v.container.querySelector("[class*='value-changed']")?.textContent;
+    expect(flashed()).toBe("-32000");
+    v.rerender(<BookCandidateRow {...props} />);
+    expect(flashed()).toBeUndefined();
+});
+
 it("定跡に無い棋譜の手は、順位と値の代わりに、言葉で書く", () => {
     const outside = { usi: "2g2f", value: null, origin: null };
     const v = render(<BookCandidateRow {...props} move={outside} rank={null} played />);
@@ -137,26 +154,23 @@ it("検討で値がまだ無い手は、これから入るのか、読んでい�
     expect(row.textContent).toContain("読んでいない");
 });
 
-it("ボタンの無い行には、そのわけを書く", () => {
-    const read = { score: null, pv: [], waits: false };
-    const v = render(<BookCandidateRow {...props} read={read} note="先の手の値" />);
-    expect(v.getByRole("button").textContent).toMatch(/先の手の値$/);
-    const action = <button type="button">足す</button>;
-    v.rerender(<BookCandidateRow {...props} read={read} note="先の手の値" action={action} />);
-    expect(v.queryByText("先の手の値")).toBeNull();
-});
-
-it("矢印と同じ色で塗るのは、定跡の最善では順位の丸、検討の間は手の名前から今の読みの値までの帯にする", () => {
+it("矢印と同じ色で塗るのは、定跡の最善では順位の丸、検討の間は順位を出さずに矢印の印と、手の名前から今の読みの値までの帯にする", () => {
     const position = { ...props.position, turn: "gote" } as const;
     const v = render(<BookCandidateRow {...props} position={position} rank={1} best />);
     expect(v.getByText("1").classList).toContain("bg-wafuu-ai");
     const read = { score: { kind: "cp", value: -82 }, pv: [], waits: false } as const;
     v.rerender(<BookCandidateRow {...props} position={position} rank={1} best read={read} />);
-    expect(v.getByText("1").classList).not.toContain("bg-wafuu-ai");
+    expect(v.queryByText("1")).toBeNull();
+    const arrow = () => v.container.querySelector("svg.size-5")?.classList;
+    expect(arrow()).toContain("fill-wafuu-ai");
     const band = () => v.container.querySelector("[class~='bg-wafuu-ai/15']")?.textContent;
     expect(band()).toBe("7六歩値を更新-32000-82");
     v.rerender(<BookCandidateRow {...props} position={position} rank={1} read={read} />);
     expect(band()).toBeUndefined();
+    expect(arrow()).toBeUndefined();
+    // 棋譜の手は、盤の矢印と同じく中を抜く。
+    v.rerender(<BookCandidateRow {...props} position={position} rank={1} read={read} played />);
+    expect(arrow()).toContain("fill-none");
 });
 
 it("棋譜で指した手は順位の所に輪を付け、最善の塗りと重ねない", () => {

@@ -16,7 +16,7 @@ interface Lookup {
 
 async function lookUp(book: OpenBook, board: string, signal: AbortSignal): Promise<Match[]> {
     const found = await book.withBoard(board, signal);
-    const matches = await Promise.all(
+    return Promise.all(
         found.slice(0, SHOWN).map(async (at) => {
             const route = await book.route(at, signal);
             const points = walkLine(route.line);
@@ -25,7 +25,6 @@ async function lookUp(book: OpenBook, board: string, signal: AbortSignal): Promi
             return { ...route, sfen, turn, best: moves[0] ?? null };
         }),
     );
-    return matches.sort((a, b) => Number(a.mirrored) - Number(b.mirrored));
 }
 
 /** 定跡の中の、盤の駒がどれも同じ局面。画像に写らない手番と持ち駒は問わない。`board` が null の間は探さない。 */

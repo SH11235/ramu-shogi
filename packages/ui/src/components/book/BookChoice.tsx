@@ -43,8 +43,8 @@ export function BookChoice<T extends string | number>({
                         "relative inline-flex min-w-10 flex-1 items-center justify-center whitespace-nowrap px-2.5 focus-visible:focus-ring-inset enabled:cursor-pointer disabled:opacity-50",
                         option.value === value
                             ? "bg-secondary font-semibold text-foreground after:absolute after:inset-x-2 after:bottom-1 after:h-0.5 after:rounded-full after:bg-current"
-                            : // 選んだ側と同じ面にすると、触れただけで替わったように見える。
-                              "text-muted-foreground enabled:hover:text-foreground",
+                            : // 薄い字にすると、押せない物に見える。
+                              "text-foreground",
                         optionClassName,
                     )}
                 >

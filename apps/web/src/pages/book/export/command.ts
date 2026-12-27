@@ -25,7 +25,8 @@ function mergedName(stem: string): string {
 export function outputNames(book: Named) {
     const stem = stemOf(book);
     return {
-        added: safe(`${stem}-added.db`),
+        /** 並んで保存されるので、`exported` と同じ順で、違う所を頭に置く。 */
+        added: safe(`${t("bookPage.export.addedName", { name: stem })}.db`),
         /** 開くと表題になり、狭い札では後ろが切れるので、元と違う所を頭に置く。 */
         exported: safe(`${mergedName(stem)}.${book.format}`),
         /** コマンドで作る定跡。ふつうの名前に、引用符の要る字を足さない。 */
@@ -37,8 +38,8 @@ export function outputNames(book: Named) {
 export const madeText = (book: Named) =>
     t("bookPage.export.made", { name: outputNames(book).exported });
 
-/** `12手目3二金から ` のような、切り出した定跡の名前にだけ付く頭。 */
-function cutPrefixes(): RegExp[] {
+/** ` 12手目3二金から` のような、切り出した定跡の名前にだけ付く終わり。 */
+function cutSuffixes(): RegExp[] {
     const [move, name] = ["\uE000", "\uE001"];
     const names = [
         t("bookPage.cut.fromMove", { n: 7, move, name }),
@@ -46,18 +47,18 @@ function cutPrefixes(): RegExp[] {
         t("bookPage.cut.fromPly", { n: 0, name }),
     ];
     return names.map((text) => {
-        const [prefix] = text.split(name);
-        const pattern = prefix.replace(/[()]/g, "\\$&").replace("7", "\\d+");
-        return new RegExp(pattern.replace(move, "\\S+"), "gu");
+        const [, suffix] = text.split(name);
+        const pattern = suffix.replace(/[()]/g, "\\$&").replace("7", "\\d+");
+        return new RegExp(`${pattern.replace(move, "\\S+")}$`, "u");
     });
 }
 
 /** 切り出した定跡からまた切り出したときに、起点を 2 つ並べない。 */
 const withoutStart = (stem: string) =>
-    cutPrefixes().reduce((rest, prefix) => rest.replace(prefix, ""), stem) || stem;
+    cutSuffixes().reduce((rest, suffix) => rest.replace(suffix, ""), stem) || stem;
 
 /**
- * 切り出した定跡の名前。狭い札で後ろが切れても見分けられるように、起点の手数と手を頭に置く。
+ * 切り出した定跡の名前。何の定跡かを頭に、起点の手数と手を後に置く。
  * `line` は起点までの手順、`move` は起点へ進んだ手の表示の名前で、開始局面なら空。
  */
 export function cutName(book: Named, line: BookLine, move: string): string {

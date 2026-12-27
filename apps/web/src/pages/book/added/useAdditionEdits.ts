@@ -4,9 +4,9 @@ import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/u
 import { useState, useSyncExternalStore } from "react";
 import { lineTo } from "../moves/useAhead";
 import { useBookViewer, type ViewerPosition } from "../viewer/context";
-import { moveNameAt } from "../viewer/values";
+import { moveKey, moveNameAt, signed } from "../viewer/values";
 import { type AddedMove, isFile, removedWith, usedMovesOf } from "./entries";
-import { stepName } from "./names";
+import { moveName } from "./names";
 import { type Removal, removalsOf } from "./removals";
 
 /** 手どうしがつながっていないときの、取り消した数。 */
@@ -18,18 +18,17 @@ const playedValues = (line: readonly Pick<ViewerPosition, "move" | "moves">[]) =
         .slice(1)
         .map(({ move }, i) => line[i].moves.find(({ usi }) => usi === move)?.value ?? null);
 
-/** 手を足して評価値が替わった、手前の手。 */
-export interface EarlierChange {
-    move: string;
-    from: number;
-    to: number | null;
-}
-
 interface Added {
     /** 足した手に付いた値。先の局面が定跡にあれば、足した値でなく先の手の値になる。 */
     value: number | null;
-    /** 評価値の替わった手前の手のうち、いちばん近いもの。 */
-    earlier: EarlierChange | null;
+    /** 知らせに続けて書く、評価値の替わった手前の手。 */
+    withEarlier: (told: string) => string;
+}
+
+interface Removed {
+    removal: Removal;
+    /** 取り消したことと、評価値の替わった手前の手。 */
+    said: string;
 }
 
 /** 足した手を変える操作。できなければ理由を知らせ、null を返す。 */
@@ -68,11 +67,45 @@ export function useAdditionEdits() {
         return null;
     }
 
+    /**
+     * 足した手を変え、いまの手順で評価値の替わった手を光らせる。知らせには、いまの局面から
+     * いちばん近い手前の 1 手だけを書く。
+     */
+    async function track<T>(work: () => Promise<T | null>, steps: readonly AddedStep[] = []) {
+        const path = lineTo({ view, line }, view.line.startPly + view.line.moves.length);
+        const index = current.ply - line[0].ply;
+        const before = playedValues(line).slice(0, path.moves.length);
+        const done = await work();
+        if (done === null) return null;
+        await book.additions.settle();
+        const reached = await book.line(path, { extend: 0 }).then(
+            ({ positions }) => positions,
+            () => null,
+        );
+        const after = reached ? playedValues(reached) : before;
+        const changed = before.flatMap((from, i) => (from === after[i] ? [] : [i]));
+        actions.markChanged([
+            ...changed.map((i) => moveKey(line[i].sfen, path.moves[i])),
+            ...steps.map(({ sfen, usi }) => moveKey(sfen, usi)),
+        ]);
+        const near = changed.filter((i) => i < index && before[i] !== null).at(-1);
+        const withEarlier = (told: string) =>
+            near === undefined
+                ? told
+                : t("bookPage.analyze.movesEarlier", {
+                      told,
+                      move: moveNameAt(line, near + 1, notation, true),
+                      from: signed(before[near] ?? 0),
+                      to: after[near] === null ? "—" : signed(after[near]),
+                  });
+        return { done, at: reached?.[index] ?? null, withEarlier };
+    }
+
     /** 取り消したことを、元に戻せるように残す。 */
     function keep(
         groups: AddedGroup[] | null,
         describe = (used: AddedMove[]) => {
-            const move = stepName(used[0].step, notation);
+            const move = moveName(used[0], notation);
             return used.length > 1
                 ? t("bookPage.added.removedFrom", { move, n: used.length })
                 : t("bookPage.added.removed", { move });
@@ -92,40 +125,32 @@ export function useAdditionEdits() {
         /** いまの局面で足す。足せなければ null。 */
         async add(steps: AddedStep[]): Promise<Added | null> {
             const path = lineTo({ view, line }, current.ply);
-            const before = playedValues(line).slice(0, path.moves.length);
-            const added = await run(() => book.additions.add(steps, path));
+            const added = await track(() => run(() => book.additions.add(steps, path)), steps);
             if (!added) return null;
-            await book.additions.settle();
-            const reached = await book.line(path, { extend: 0 }).then(
-                ({ positions }) => positions,
-                () => null,
-            );
-            const after = reached ? playedValues(reached) : before;
-            const changes = before.flatMap((from, i) =>
-                from !== null && from !== after[i]
-                    ? { move: moveNameAt(line, i + 1, notation), from, to: after[i] }
-                    : [],
-            );
             const last = steps.at(-1);
-            const row = reached?.at(-1)?.moves.find(({ usi }) => usi === last?.usi);
-            return { value: row?.value ?? last?.value ?? null, earlier: changes.at(-1) ?? null };
+            const row = added.at?.moves.find(({ usi }) => usi === last?.usi);
+            const { withEarlier } = added;
+            return { value: row?.value ?? last?.value ?? null, withEarlier };
         },
         /** 取り消すと行き場の無くなる、先に続けて足した手も一緒に取り消す。 */
-        async remove(id: string): Promise<Removal | null> {
+        async remove(id: string): Promise<Removed | null> {
             const { groups } = book.getState().additions;
             const removed = removedWith(groups, id);
             const ids = removed.map((group) => group.id);
             const loaded = removed.some((group) => group.id === id && isFile(group));
-            const done = await run(() => book.additions.remove(ids));
-            return loaded ? keep(done, countText) : keep(done);
+            const tracked = await track(() => run(() => book.additions.remove(ids)));
+            const removal = tracked && keep(tracked.done, loaded ? countText : undefined);
+            return removal && { removal, said: tracked.withEarlier(removal.message) };
         },
         clear: async (): Promise<Removal | null> =>
             keep(await run(() => book.additions.clear()), countText),
         /** 戻せたかを返す。 */
         async restore(removal: Removal) {
-            const done = await run(() => book.additions.restore(removal.groups).then(() => true));
+            const done = await track(() =>
+                run(() => book.additions.restore(removal.groups).then(() => true)),
+            );
             if (done) store.drop(removal);
-            return done ?? false;
+            return done !== null;
         },
         async importFile(file: File) {
             const moves = await run(

@@ -1,9 +1,9 @@
 import type { AddedStep } from "@shogi/book-client";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, render } from "@testing-library/react";
+import { afterEach, expect, it } from "vitest";
 import { HIRATE } from "../book-test-support";
 import { walkLine } from "../positions";
-import { AddedChain, EarlierSteps } from "./StepsNote";
+import { EarlierSteps } from "./StepsNote";
 
 afterEach(cleanup);
 
@@ -13,8 +13,10 @@ const STEPS: AddedStep[] = walkLine({ start: HIRATE, startPly: 0, moves: MOVES }
     .map(({ sfen, ply }, i) => ({ sfen, ply, usi: MOVES[i], value: 1, depth: 1 }));
 
 it("一緒に足す手の名前を、指す順に出す", () => {
-    const { container } = render(<EarlierSteps steps={STEPS.slice(1, 3)} />);
+    const { container, rerender } = render(<EarlierSteps steps={STEPS.slice(1, 3)} done={false} />);
     expect(container.textContent).toBe("足すと ☖8四歩 → ☗2五歩 も入ります");
+    rerender(<EarlierSteps steps={STEPS.slice(1, 3)} done />);
+    expect(container.textContent).toBe("☖8四歩 → ☗2五歩 も一緒に入りました");
 });
 
 it("すぐ取り返す手は「同」と書く", () => {
@@ -22,28 +24,16 @@ it("すぐ取り返す手は「同」と書く", () => {
     const steps = walkLine({ start: HIRATE, startPly: 0, moves })
         .slice(2, 5)
         .map(({ sfen, ply }) => ({ sfen, ply, usi: moves[ply], value: 1, depth: 1 }));
-    const { container } = render(<EarlierSteps steps={steps} />);
+    const { container } = render(<EarlierSteps steps={steps} done={false} />);
     expect(container.textContent).toBe("足すと ☗2五歩 → ☖同歩 → ☗同飛 も入ります");
 });
 
 it("別のタブで足している間は、足せないことだけを書く", () => {
-    const { container } = render(<EarlierSteps steps={null} />);
+    const { container } = render(<EarlierSteps steps={null} done={false} />);
     expect(container.textContent).toBe("別のタブで足しているので、ここでは足せません");
 });
 
-it("一緒に消える手を全部書いて、まとめて取り消せる", () => {
-    const onUndo = vi.fn();
-    const chain = (steps: AddedStep[], busy = false) => (
-        <AddedChain steps={steps} busy={busy} onUndo={onUndo} />
-    );
-    const { rerender } = render(chain(STEPS.slice(1, 3), true));
-    const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-    press("☖8四歩 → ☗2五歩 取り消す");
-    expect(onUndo).not.toHaveBeenCalled();
-    rerender(chain(STEPS.slice(1, 3)));
-    press("☖8四歩 → ☗2五歩 取り消す");
-    expect(onUndo).toHaveBeenCalledOnce();
-    // 長くなると、初めと終わりの手だけを書く。
-    rerender(chain(STEPS));
-    screen.getByRole("button", { name: "☗2六歩 から ☖8五歩 までの4手 取り消す" });
+it("長くなると、初めと終わりの手だけを書く", () => {
+    const { container } = render(<EarlierSteps steps={STEPS} done={false} />);
+    expect(container.textContent).toBe("足すと ☗2六歩 から ☖8五歩 までの4手 も入ります");
 });

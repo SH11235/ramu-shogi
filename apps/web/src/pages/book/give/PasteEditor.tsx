@@ -6,28 +6,41 @@ import { useGive } from "./context";
 
 interface PasteEditorProps {
     title: ReactNode;
+    /** 開いてすぐ、キーで貼れるようにする。タッチの画面では、キーボードが出て欄を覆うので省く。 */
+    focuses?: boolean;
 }
 
 /** 貼り付け欄の中身。［開く］を押すまで、いまの画面を替えない。 */
-export function PasteEditor({ title }: PasteEditorProps) {
+export function PasteEditor({ title, focuses = false }: PasteEditorProps) {
     const { editor, edit, submit, receiveFile, chooseFile, closeEditor } = useGive();
     const text = editor?.text ?? "";
     const input = useRef<HTMLTextAreaElement>(null);
     const typed = useRef(false);
 
-    // 前に写した棋譜が入っていても、続けて貼るだけで入れ替わるように選んでおく。
+    // 前に写した棋譜が入っていることが、見て分かるように選んでおく。
     const select = useEffectEvent(() => {
         if (!typed.current) input.current?.select();
     });
     useEffect(() => {
         if (text) select();
     }, [text]);
+    const focus = useEffectEvent(() => {
+        if (focuses) input.current?.focus();
+    });
+    useEffect(() => focus(), []);
 
     function onPaste(event: ClipboardEvent) {
         const [file] = event.clipboardData.files;
-        if (!file || event.clipboardData.getData("text/plain")) return;
-        event.preventDefault();
-        void receiveFile(file);
+        const pasted = event.clipboardData.getData("text/plain");
+        if (pasted) {
+            // 前に写した棋譜の途中に混ぜない。打ち始めた後は、カーソルの所に入れる。
+            if (typed.current) return;
+            event.preventDefault();
+            edit(pasted);
+        } else if (file) {
+            event.preventDefault();
+            void receiveFile(file);
+        }
     }
 
     return (
@@ -78,5 +91,8 @@ export function PasteEditor({ title }: PasteEditorProps) {
 
 /** ボタンの下に重ねる貼り付け欄の中身。 */
 export const PastePopover = () => (
-    <PasteEditor title={<h2 className="text-sm font-medium">{t("bookPage.give.paste")}</h2>} />
+    <PasteEditor
+        focuses
+        title={<h2 className="text-sm font-medium">{t("bookPage.give.paste")}</h2>}
+    />
 );

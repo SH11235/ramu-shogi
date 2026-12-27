@@ -29,14 +29,25 @@ describe("棋譜の結論", () => {
 
     it("定跡にない手から先が全部外れたら、その手を言う", () => {
         const left = [...known, at(3, "1g1f"), at(4, "1c1d")];
-        expect(concludeRecord(left, null)).toEqual({ kind: "left", ply: 3 });
+        const told = { kind: "left", ply: 3, strays: [], landing: 2 };
+        expect(concludeRecord(left, null)).toEqual(told);
         // 反則の手より前に外れていれば、外れた手の方が先に知りたいこと。
-        expect(concludeRecord(left, cut)).toEqual({ kind: "left", ply: 3 });
+        expect(concludeRecord(left, cut)).toEqual(told);
     });
 
-    it("定跡の終わりを越えて指していたら、候補手にあった最後の手を言う", () => {
+    it("その前にも外れていたら、その手数と、最後に戻った局面も言う", () => {
+        const twice = [hirate, at(1, "9g9f"), at(2, "3c3d", ["2g2f"]), at(3, "1g1f")];
+        expect(concludeRecord(twice, null)).toEqual({
+            kind: "left",
+            ply: 3,
+            strays: [1, 2],
+            landing: 2,
+        });
+    });
+
+    it("定跡の終わりを越えて指していたら、終わりの次の手から外れたと言う", () => {
         const beyond = [...known, at(3, "2g2f"), at(4, "8c8d")];
-        expect(concludeRecord(beyond, null)).toEqual({ kind: "ended", ply: 3 });
+        expect(concludeRecord(beyond, null)).toMatchObject({ kind: "left", ply: 4, landing: 2 });
     });
 
     it("最後まで定跡にあれば、そう言う", () => {
@@ -47,7 +58,7 @@ describe("棋譜の結論", () => {
 
     it("途中で外れて戻ったら、最後まで定跡にある手とは言わない", () => {
         const back = [hirate, at(1, "9g9f"), at(2, "3c3d", ["2g2f"])];
-        expect(concludeRecord(back, null)).toEqual({ kind: "returned" });
+        expect(concludeRecord(back, null)).toEqual({ kind: "returned", strays: [1, 2] });
     });
 
     it("定跡の中で止めたら、止めた手を言う", () => {

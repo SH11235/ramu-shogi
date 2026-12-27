@@ -1,6 +1,7 @@
 import { cn } from "@shogi/design-system";
 import type { MouseEvent, ReactNode } from "react";
 import { ChevronIcon } from "../chevron-icon";
+import { CHANGED_CLASS } from "./BookCandidate";
 import { BookNoValue, BookScore, FitText } from "./BookText";
 
 export interface BookLineRowProps {
@@ -12,21 +13,23 @@ export interface BookLineRowProps {
     value?: number | null;
     /** 値の代わりに書く言葉。定跡に無い手などに使う。 */
     note?: string;
+    /** 1 手前と同じ `note`。言葉を線に替え、読み上げにだけ残す。 */
+    repeats?: boolean;
+    /** 評価値が、いま替わった。 */
+    changed?: boolean;
     /** 自分で足した手。手の名前のすぐ後に、小さくそう書く。 */
     added?: boolean;
     current: boolean;
     /** まだ指していない、1 位の手で延ばした先。 */
     extended?: boolean;
-    /** 1 手前と同じ値。替わった所が目に入るように、太くしない。 */
-    steady?: boolean;
-    /** 同じ局面の、ほかの手の数。 */
+    /** 同じ局面の、ほかの手の数。読み上げにだけ使う。並べて書くと、手数と読み違える。 */
     more?: number;
     onSelect: () => void;
     onMore?: () => void;
     labels: {
         move: (ply: number, name: string) => string;
         value: (text: string) => string;
-        more: (n: number) => string;
+        more: string;
         moreAt: (ply: number, n: number) => string;
         added: string;
         noValue: string;
@@ -36,16 +39,17 @@ export interface BookLineRowProps {
 /** マウスで押した所にフォーカスが移ると、続けて押した Home・End・Space が、手送りでなくそのボタンに効く。 */
 const keepFocus = (event: MouseEvent) => event.preventDefault();
 
-/** 棋譜の 1 手。手数・指し手・評価値・「別の手 n」を、出る物が変わっても同じ所に置く。 */
+/** 棋譜の 1 手。手数・指し手・評価値・「別の手」を、出る物が変わっても同じ所に置く。 */
 export function BookLineRow({
     ply,
     name,
     value,
     note,
+    repeats = false,
+    changed = false,
     added = false,
     current,
     extended = false,
-    steady = false,
     more = 0,
     onSelect,
     onMore,
@@ -77,8 +81,8 @@ export function BookLineRow({
                 onClick={onSelect}
                 className={cn(
                     "flex h-full min-w-0 flex-1 cursor-pointer items-center rounded-md ps-1 text-left text-sm whitespace-nowrap focus-visible:focus-ring-inset",
-                    // 「別の手 n」が出ている行では、2 つのボタンを重ねない。
-                    more > 0 && current ? "me-19" : "pe-19",
+                    // 「別の手」が出ている行では、2 つのボタンを重ねない。
+                    more > 0 && current ? "me-15" : "pe-15",
                 )}
             >
                 <BookLineText
@@ -89,12 +93,18 @@ export function BookLineRow({
                     current={current}
                 >
                     {note !== undefined ? (
-                        <span className="text-xs">{note}</span>
+                        repeats ? (
+                            <BookNoValue label={note} />
+                        ) : (
+                            <span className="text-xs">{note}</span>
+                        )
                     ) : value === null ? (
                         <BookNoValue label={labels.noValue} />
                     ) : (
                         value !== undefined && (
-                            <BookScore value={value} faint={extended || steady} />
+                            <span className={cn(changed && CHANGED_CLASS)}>
+                                <BookScore value={value} faint />
+                            </span>
                         )
                     )}
                 </BookLineText>
@@ -106,12 +116,12 @@ export function BookLineRow({
                     onMouseDown={keepFocus}
                     onClick={onMore}
                     className={cn(
-                        "absolute right-1.5 h-6 w-16 cursor-pointer rounded-md border border-border bg-background px-0.5 text-xs text-wafuu-sumi hover:bg-wafuu-washi-warm focus-visible:focus-ring after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']",
+                        "absolute right-1.5 h-6 w-13 cursor-pointer rounded-md border border-border bg-background px-0.5 text-xs text-wafuu-sumi hover:bg-wafuu-washi-warm focus-visible:focus-ring after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']",
                         !current &&
                             "invisible group-has-[:focus-visible]:visible [@media(hover:hover)]:group-hover:visible",
                     )}
                 >
-                    <FitText>{labels.more(more)}</FitText>
+                    <FitText>{labels.more}</FitText>
                 </button>
             )}
         </div>
@@ -148,14 +158,19 @@ function BookLineText({ ply, name, tag, faint, current, children }: BookLineText
     );
 }
 
-/** 棋譜に書いてあったが、盤には進められない手。押せない。 */
-export function BookLineStop({ ply, name, note }: { ply: number; name: string; note: string }) {
+/** 棋譜を止めた所。押せる手の行と見分けられるように、枠で囲む。`why` には、止めたわけを書く。 */
+export function BookLineStop({ title, why }: { title: string; why: string }) {
     return (
-        <p className="flex h-full items-center ps-1 pe-19 text-sm whitespace-nowrap text-wafuu-sumi">
-            <BookLineText ply={ply} name={name}>
-                <span className="text-xs">{note}</span>
-            </BookLineText>
-        </p>
+        <div className="h-full p-1">
+            <div className="flex h-full flex-col justify-center rounded-md border border-border bg-wafuu-washi px-2 text-wafuu-sumi">
+                <p className="text-sm font-medium">
+                    <FitText align="start">{title}</FitText>
+                </p>
+                <p className="text-xs">
+                    <FitText align="start">{why}</FitText>
+                </p>
+            </div>
+        </div>
     );
 }
 

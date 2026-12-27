@@ -12,8 +12,9 @@ import type { TreeView } from "../tree/useTreeView";
 import { useBookViewer } from "../viewer/context";
 import { useNoticeRoom } from "../viewer/useBookLayout";
 import { CandidateBody } from "./CandidatePanel";
-import { LinePanel, LineSheet } from "./LinePanel";
-import { MovesHeader } from "./MovesHeader";
+import { LineList } from "./LineList";
+import { LinePanel } from "./LinePanel";
+import { MovesHeader, type MovesShown } from "./MovesHeader";
 import { RecordConclusion, useConclusionPlace } from "./RecordConclusion";
 import { useKeepFocus } from "./useKeepFocus";
 import type { MoveTable } from "./useMoveTable";
@@ -30,13 +31,15 @@ interface MovesAreaProps {
 /** 閲覧と検討の、盤のほかの所。次の手の欄と棋譜の欄を並べるか、2 つ分の幅に木を出す。 */
 export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAreaProps) {
     const { layout, view } = useBookViewer();
-    const [showsLine, setShowsLine] = useState(false);
+    const [asksLine, setAsksLine] = useState(false);
     const box = useKeepFocus();
     useSimilarMarks();
     const { at, reads } = table;
     const similar = useShowsSimilar(at) && !reads;
-    const showsTree = useShowsTree(tree);
     const phone = layout.kind === "phone";
+    // 窓を広げると、棋譜は隣の欄に出る。
+    const showsLine = phone && asksLine;
+    const showsTree = useShowsTree(tree) && !showsLine;
     const stacked = layout.kind === "middle";
     const { trouble, ready } = reader;
     const conclusion = useConclusionPlace(table, showsTree);
@@ -55,8 +58,13 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
 
     function openAll(sfen: string) {
         table.open(sfen, false);
-        setShowsLine(false);
+        setAsksLine(false);
     }
+    function show(shown: MovesShown) {
+        setAsksLine(shown === "line");
+        if (shown !== "line") tree.show(shown);
+    }
+    const shown = showsLine ? "line" : showsTree ? "tree" : "table";
 
     let body = (
         <CandidateBody
@@ -67,7 +75,9 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
             told={conclusion.leavesHere}
         />
     );
-    if (showsTree) {
+    if (showsLine) {
+        body = <LineList height={bodyHeight} onOpen={openAll} />;
+    } else if (showsTree) {
         body = (
             <TreeArea
                 table={table}
@@ -107,13 +117,20 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
             >
                 <MovesHeader
                     at={at}
-                    showsTree={showsTree}
+                    shown={shown}
+                    onShow={show}
+                    similar={similar && at.moves.length === 0}
                     tree={tree}
-                    analysis={analysis}
+                    analysis={{
+                        ...analysis,
+                        toggle() {
+                            setAsksLine(false);
+                            analysis.toggle();
+                        },
+                    }}
                     reads={reads}
-                    onLine={phone ? () => setShowsLine(true) : undefined}
                 />
-                <RecordConclusion place={conclusion} played={table.played} />
+                <RecordConclusion place={conclusion} played={table.played} best={table.best} />
                 {notes && (
                     <AnalysisNote analysis={analysis} exporting={exporting} trouble={trouble} />
                 )}
@@ -121,18 +138,11 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
                     className={cn(
                         "flex min-h-0 flex-col",
                         fixed && "flex-1",
-                        !showsTree && similar && "md:px-3",
+                        shown === "table" && similar && "md:px-3",
                     )}
                 >
                     {body}
                 </div>
-                {phone && showsLine && (
-                    <LineSheet
-                        height={height}
-                        onOpen={openAll}
-                        onClose={() => setShowsLine(false)}
-                    />
-                )}
             </section>
             {!phone && !showsTree && <LinePanel onOpen={openAll} />}
         </div>

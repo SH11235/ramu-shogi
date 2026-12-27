@@ -1,17 +1,17 @@
 import type { BookProgress, RecentBook } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
-import { t } from "@shogi/i18n";
+import { formatDateTime, t } from "@shogi/i18n";
 import { useIsMobile } from "@shogi/ui/components/shogi-match/hooks/useMediaQuery";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { Button } from "@shogi/ui/primitives/button";
 import { type ReactNode, useState } from "react";
 import { seenView } from "../link";
-import { isJustOpened, SAMPLE_ID } from "../sample";
+import { isJustOpened } from "../sample";
 import { TEXT_LINK_CLASS } from "../textLink";
 import type { BookView } from "../view";
 import { type BookWork, workText } from "./bookWorks";
 import { RowMenu } from "./RowMenu";
-import { bookName, lastPoint, placeName, positionsText, recentName, startText } from "./text";
+import { bookName, lastPoint, placeName, recentName, startText } from "./text";
 import { type Failure, FailureLine, Waiting } from "./Waiting";
 
 /** はじめに並べる数。数が増えても、下の盤の場所を変えないように 1 段に収める。 */
@@ -19,16 +19,26 @@ const SHOWN = { phone: 2, other: 3 };
 
 interface PlaceCardProps {
     name: string;
-    /** 名前に添える 1 行。 */
+    /** 名前に添える 1 行。見ていた局面。 */
     note: ReactNode;
+    /** 見ていた時刻。同じ名前の所を見分ける。 */
+    at: number | undefined;
     onOpen: () => void;
     /** 名前の右に置くもの。 */
     children?: ReactNode;
     wide?: boolean;
 }
 
+/** 今日なら時刻、前の日なら日付。 */
+function seenTime(at: number): string {
+    const isToday = new Date(at).toDateString() === new Date().toDateString();
+    return isToday
+        ? formatDateTime(at, { hour: "numeric", minute: "2-digit" })
+        : formatDateTime(at, { month: "numeric", day: "numeric" });
+}
+
 /** 前に見ていた所 1 つ。 */
-function PlaceCard({ name, note, onOpen, children, wide }: PlaceCardProps) {
+function PlaceCard({ name, note, at, onOpen, children, wide }: PlaceCardProps) {
     return (
         <li
             className={cn(
@@ -39,13 +49,20 @@ function PlaceCard({ name, note, onOpen, children, wide }: PlaceCardProps) {
             <button
                 type="button"
                 data-usage-action="book.open"
-                className="flex h-full min-w-0 flex-1 flex-col gap-y-0.5 rounded-md px-3 py-2 text-left transition-colors hover:bg-muted/50 focus-visible:focus-ring-inset"
+                className="flex h-full min-w-0 flex-1 flex-col gap-y-0.5 rounded-md py-2 ps-3 pe-3 text-left max-md:pe-0 transition-colors hover:bg-muted/50 focus-visible:focus-ring-inset"
                 onClick={onOpen}
             >
-                <span className="max-w-full truncate text-sm font-medium text-wafuu-sumi">
-                    {name}
+                <span className="flex w-full items-baseline justify-between gap-2">
+                    <span className="min-w-0 truncate text-sm font-medium text-wafuu-sumi">
+                        {name}
+                    </span>
+                    {at !== undefined && (
+                        <span className="shrink-0 text-xs text-wafuu-sumi-light tabular-nums">
+                            {seenTime(at)}
+                        </span>
+                    )}
                 </span>
-                <span className="max-w-full shrink-0 truncate text-xs text-wafuu-sumi-light tabular-nums">
+                <span className="max-w-full shrink-0 truncate text-sm text-wafuu-sumi tabular-nums">
                     {note}
                 </span>
             </button>
@@ -97,17 +114,24 @@ function RecentItem({
     // 読んでいる途中のファイルを消すと、保存先に書きかけが残る。
     const disabled = running !== null;
     const done = work?.state === "done" && work.text;
-    // 同じ所から切り出した定跡は、名前も見ていた所も同じになる。
-    const size =
-        book.id === SAMPLE_ID || book.positions === null ? "" : positionsText(book.positions);
     const note =
-        book.access === "choose"
-            ? t("bookPage.open.needsFile")
-            : [place, size].filter(Boolean).join(" ");
+        book.access === "choose" ? (
+            t("bookPage.open.needsFile")
+        ) : (
+            <>
+                {place}
+                {book.addedMoves > 0 && (
+                    <span className="ms-2 text-xs text-wafuu-sumi-light max-md:hidden">
+                        {t("bookPage.added.title", { n: book.addedMoves })}
+                    </span>
+                )}
+            </>
+        );
     return (
         <PlaceCard
             name={name}
             note={running ? workText(running) : done || note}
+            at={book.last?.seenAt ?? book.openedAt}
             onOpen={() => onOpen(false)}
             wide={asking}
         >
@@ -159,7 +183,9 @@ interface EarlierItemProps {
 /** 前に渡した棋譜か局面。URL に局面を書かないので、後で開き直す道はここだけになる。 */
 function EarlierItem({ book, place, onOpen }: EarlierItemProps) {
     const note = usePlaceNote(place, book);
-    return <PlaceCard name={placeName(place, book)} note={note} onOpen={onOpen} />;
+    return (
+        <PlaceCard name={placeName(place, book)} note={note} at={place.seenAt} onOpen={onOpen} />
+    );
 }
 
 type RecentItemState = Omit<RecentItemProps, "book" | "handed">;

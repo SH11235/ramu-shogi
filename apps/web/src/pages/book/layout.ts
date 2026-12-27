@@ -58,6 +58,8 @@ const PHONE_HEAD = 44;
 /** 次の手の欄に、送らずに出す手の数。残りは「ほか n」の 1 行にまとめる。 */
 export const SHOWN_MOVES = 8;
 const PHONE_ROWS = 5;
+/** 押せる高さを保って、行を詰める限り。 */
+const LOWEST_ROW = 40;
 
 const MIN_CELL = 28;
 const MAX_CELL = 85;
@@ -71,6 +73,10 @@ export const isNarrow = ({ movesWidth }: Pick<BookLayout, "movesWidth">) => move
 
 /** 配置の長さを style に渡す形。 */
 export const rem = (length: number) => `${length / 16}rem`;
+
+/** 描かずに見積もる字の幅。漢字は字の大きさのまま、英数字はその 6 割の幅で数える。 */
+export const textWidth = (text: string, size = 14) =>
+    [...text].reduce((sum, letter) => sum + (letter > "\u00ff" ? size : size * 0.65), 0);
 
 /** 配置の長さ 1 の px。測った px を、配置の単位に直すのに使う。 */
 export const unitPx = () =>
@@ -99,8 +105,13 @@ function phoneLayout(w: number, h: number): BookLayout {
     const pageHeight = Math.max(h, boardHeightOf(cell) + around);
     const panelHeight =
         pageHeight - APP_HEADER_HEIGHT - boardHeightOf(cell) - PHONE_NAVIGATION_HEIGHT;
-    // 全部が入る高さまで詰める。入らない窓では、下の端に行の途中が見えて、続きがあると分かる。
-    const moveRow = clamp(40, Math.floor((panelHeight - PHONE_HEAD) / (SHOWN_MOVES + 1)), ROW);
+    const room = panelHeight - PHONE_HEAD;
+    // 全部が入る高さまで詰める。入らない窓では、下の端に行の途中が見えて、続きがあると分かるようにする。
+    const heights = Array.from({ length: ROW - LOWEST_ROW + 1 }, (_, i) => LOWEST_ROW + i);
+    const moveRow =
+        heights.filter((row) => row * (SHOWN_MOVES + 1) <= room).at(-1) ??
+        heights.find((row) => Math.abs(((room / row) % 1) - 0.5) < 0.2) ??
+        LOWEST_ROW;
     return {
         kind: "phone",
         w,

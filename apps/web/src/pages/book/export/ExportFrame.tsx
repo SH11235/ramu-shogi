@@ -16,7 +16,7 @@ export function ExportFrame({ text, alert = false, children }: ExportFrameProps)
             <p
                 role={alert ? "alert" : undefined}
                 className={cn(
-                    "flex min-h-6 flex-wrap items-center gap-x-3 wrap-anywhere",
+                    "flex min-h-6 flex-wrap items-center gap-x-3 wrap-anywhere [word-break:auto-phrase]",
                     alert ? "text-destructive" : "text-wafuu-sumi-light",
                 )}
             >

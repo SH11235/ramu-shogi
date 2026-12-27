@@ -14,7 +14,7 @@ export function useSaveAdded() {
             actions.notify({ message: t("bookPage.export.savedAs", { name }) });
         } else if (result === "downloaded") {
             actions.notify({
-                message: t("bookPage.export.downloadStarted"),
+                message: t("bookPage.export.downloadCheck"),
                 action: {
                     label: t("bookPage.export.confirmSaved"),
                     onSelect: () => void confirm?.(),

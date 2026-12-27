@@ -124,9 +124,16 @@ const missingKing = {
     both: "bookPage.image.missingBoth",
 } as const;
 
-/** 開けない理由か、盤にも持ち駒にも無い駒。どちらも無ければ空。 */
-function message(
-    { problem, extra, remaining }: Assessed,
+/** 盤にも持ち駒にも無い駒。`角2 歩2`。 */
+const missingText = ({ remaining }: Assessed, notation: MoveDisplayNotation) =>
+    handTypes
+        .filter((type) => remaining[type] > 0)
+        .map((type) => `${pieceLabel(notation, type)}${remaining[type]}`)
+        .join(" ");
+
+/** 開けない理由。開けるなら空。 */
+function refusal(
+    { problem, extra }: Assessed,
     position: ReturnType<typeof positionOf>,
     notation: MoveDisplayNotation,
 ) {
@@ -143,10 +150,7 @@ function message(
     if (problem?.kind === "doublePawn")
         return t("bookPage.image.doublePawn", { file: squares[problem.squares[0]][0] });
     if (problem?.kind === "inCheck") return t("bookPage.image.inCheck", { turn: position.turn });
-    const missing = handTypes
-        .filter((type) => remaining[type] > 0)
-        .map((type) => `${pieceLabel(notation, type)}${remaining[type]}`);
-    return missing.length ? `${t("bookPage.image.missing")}: ${missing.join(" ")}` : "";
+    return "";
 }
 
 interface OpenAsIsProps {
@@ -162,6 +166,10 @@ export function OpenAsIs({ draft, setDraft, reverse }: OpenAsIsProps) {
     const position = positionOf(draft);
     const assessed = assess(draft, position);
     const { line } = assessed;
+    const missing = missingText(assessed, notation);
+    const said =
+        refusal(assessed, position, notation) ||
+        (missing && `${t("bookPage.image.missing")}: ${missing}`);
     const form = useRef<HTMLFieldSetElement>(null);
     useEffect(() => {
         // 押したボタンは、この欄と入れ替わりに消える。
@@ -182,11 +190,13 @@ export function OpenAsIs({ draft, setDraft, reverse }: OpenAsIsProps) {
         >
             <Turn {...controls} />
             <Hands {...controls} remaining={assessed.remaining} />
-            <p className="min-h-5 text-wafuu-sumi-light" role="status">
-                {message(assessed, position, notation)}
+            <p className="min-h-5 font-medium" role="status">
+                {said}
             </p>
             <div className="flex gap-2">
                 <Button
+                    // 駒が足りなければ、別の局面を開いて検討してしまう。
+                    variant={missing ? "outline" : "default"}
                     className="flex-1"
                     disabled={!line}
                     onClick={() =>
@@ -194,7 +204,7 @@ export function OpenAsIs({ draft, setDraft, reverse }: OpenAsIsProps) {
                         actions.open(line, "image", { ply: line.startPly, flipped: draft.reversed })
                     }
                 >
-                    {t("bookPage.image.open")}
+                    {t(missing ? "bookPage.image.openMissing" : "bookPage.image.open")}
                 </Button>
                 <Button variant="outline" onClick={reverse}>
                     {t("bookPage.image.reverse")}

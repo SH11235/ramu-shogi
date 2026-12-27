@@ -8,7 +8,8 @@ import type { BookExport } from "../export/useBookExport";
 import { bookLayout } from "../layout";
 import { walkLine } from "../positions";
 import { SAMPLE_ID, sampleLine } from "../sample";
-import { type BookPanel, startView } from "../view";
+import type { BookPanel } from "../search";
+import { startView } from "../view";
 import { type BookViewer, BookViewerContext } from "../viewer/context";
 import { AddedButton } from "./AddedButton";
 import { AddedPanel } from "./AddedPanel";
@@ -60,15 +61,16 @@ async function setup(first: AddedGroup[], exporting: Partial<BookExport> = {}) {
             return removed;
         }),
         restore: vi.fn(async (back: AddedGroup[]) => setGroups([...groups(), ...back])),
+        settle: async () => undefined,
     };
     const book: OpenBook = Object.assign(opened, {
         id: SAMPLE_ID,
         additions,
         estimateExport: async () => ({ blocked: null }),
     });
-    const actions = { goTo: vi.fn(), open: vi.fn(), notify: vi.fn() };
+    const actions = { goTo: vi.fn(), open: vi.fn(), notify: vi.fn(), markChanged: vi.fn() };
     const view = startView(LINE);
-    const line = walkLine(LINE).map((point) => ({ ...point, known: true }));
+    const line = walkLine(LINE).map((point) => ({ ...point, known: true, moves: [] }));
 
     function Harness() {
         const [panel, setPanel] = useState<BookPanel>("added");
@@ -158,8 +160,12 @@ it("ファイルの手は見出しの下にまとめ、足した手と替えた�
     const titles = () =>
         screen.getAllByRole("heading").map((heading) => (heading.textContent ?? "").trim());
     await setup([own, revise(changed), file]);
-    expect(titles()).toEqual(["足した手と替えた値", "足した手 1", "替えた値 1"]);
-    screen.getByText("ファイルから読み込んだ 2手");
+    expect(titles()).toEqual([
+        "足した手と替えた値",
+        "足した手 1",
+        "替えた値 1",
+        "ファイルから読み込んだ 2手",
+    ]);
     // 手順の分からない手は、手数を 2 度書かない。
     expect(screen.queryByText("13手目")).toBeNull();
     await press("ファイルから読み込んだ 2手 取り消す");

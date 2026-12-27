@@ -3,18 +3,18 @@ import type { AddedStatus } from "@shogi/book-client";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MovesRow, movesHeight } from "./AddedRow";
-import type { ListedMove } from "./entries";
+import type { AddedMove } from "./entries";
 
 afterEach(cleanup);
 
 const STATUS: AddedStatus = { connected: true, known: true, value: 31, before: null };
 const NAMES = ["☗3六歩", "☖8六歩", "☗8六歩"];
-const nameOf = ({ step }: ListedMove) => NAMES[step.ply - 12];
+const nameOf = ({ step }: AddedMove) => NAMES[step.ply - 12];
 const move = (
     index: number,
     status: AddedStatus | null = STATUS,
-    step: Partial<ListedMove["step"]> = {},
-): ListedMove => ({
+    step: Partial<AddedMove["step"]> = {},
+): AddedMove => ({
     step: {
         sfen: `${STUDY_HIRATE_SFEN} ${index}`,
         ply: 12 + index,
@@ -45,11 +45,11 @@ function show(change: Partial<Parameters<typeof MovesRow>[0]> = {}) {
 }
 
 it.each([
-    ["足した手", STATUS, false, "+31深さ 16"],
-    ["元の定跡にある手", { ...STATUS, before: { value: 38 } }, false, "+38 → +31深さ 16"],
-    ["値の変わらない手", { ...STATUS, before: { value: 31 } }, false, "+31深さ 16"],
-    ["元は値が無い手", { ...STATUS, before: { value: null } }, false, "+31深さ 16"],
-    ["先の手から値が決まった手", { ...STATUS, value: 20 }, false, "+20先の手の値"],
+    ["足した手", STATUS, false, "深さ 16+31"],
+    ["元の定跡にある手", { ...STATUS, before: { value: 38 } }, false, "深さ 16+38 → +31"],
+    ["値の変わらない手", { ...STATUS, before: { value: 31 } }, false, "深さ 16+31"],
+    ["元は値が無い手", { ...STATUS, before: { value: null } }, false, "深さ 16+31"],
+    ["先の手から値が決まった手", { ...STATUS, value: 20 }, false, "先の手の値+20"],
     ["値の決まらない手", { ...STATUS, value: null }, false, "—値なし"],
     ["調べている間", null, true, ""],
 ])("%s の値", (_, status, pending, expected) => {
@@ -79,7 +79,7 @@ it("定跡からつながっていない手だけに、そう書く", () => {
 
 it("続けて足した手を矢印でつなぎ、手ごとに押せて、取り消すのは全部まとめてにする", () => {
     const { onOpen, onUndo, container } = show({ paths: [[move(0), move(1)], [move(2)]] });
-    expect(container.textContent).toContain("13☗3六歩→14☖8六歩+31深さ 1615☗8六歩+31深さ 16");
+    expect(container.textContent).toContain("13☗3六歩→14☖8六歩深さ 16+3115☗8六歩深さ 16+31");
     fireEvent.click(screen.getByRole("button", { name: "14手目 ☖8六歩" }));
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ step: move(1).step }));
     fireEvent.click(screen.getByRole("button", { name: `${NAMES.join(" ")} 3手を取り消す` }));

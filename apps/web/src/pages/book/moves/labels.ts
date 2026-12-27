@@ -27,10 +27,8 @@ export const candidateLabels = () => ({
 export const lineLabels = () => ({
     move: (n: number, move: string) => t("bookPage.line.move", { n, move }),
     value: (value: string) => t("bookPage.moves.value", { value }),
-    more: (n: number) => t("bookPage.line.otherCount", { n }),
+    more: t("bookPage.line.others"),
     moreAt: (n: number, more: number) => t("bookPage.line.othersAt", { n, more }),
-    left: t("bookPage.line.outside"),
-    detour: t("bookPage.line.detour"),
     added: t("bookPage.moves.added"),
     noValue: t("bookPage.moves.noValue"),
 });

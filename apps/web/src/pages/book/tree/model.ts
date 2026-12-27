@@ -27,7 +27,7 @@ export interface TreeNode extends BookTreeNode {
     unread: string | null;
     /** `more` の箱に隠れている手の数。 */
     hidden: number;
-    /** `note` の箱: 千日手になる。来た道の、同じ局面の手数。 */
+    /** `note` の箱: 千日手になる。来た道の、同じ局面の手数。null なら、定跡の終わり。 */
     back: number | null;
 }
 
@@ -37,7 +37,7 @@ interface Place {
 }
 
 const CACHE_LIMIT = 5000;
-/** いまの局面のほかの、開いた所に、まず出す手の数。 */
+/** いまの局面と、その 1 つ前のほかの、開いた所に、まず出す手の数。 */
 const OTHERS = 4;
 
 /** 1 手指した局面。同じ木を何度も組み立てるので、覚えておく。 */
@@ -62,11 +62,11 @@ interface TreeOptions {
     /** 手順の外の局面。 */
     reads: ReadonlyMap<string, BookPosition>;
     folds: TreeFolds;
-    /** いまの局面に、まず出す手の数。ほかの局面には `OTHERS` 手まで。 */
+    /** いまの局面と、その 1 つ前に、まず出す手の数。ほかの局面には `OTHERS` 手まで。 */
     limit: number;
     /** 手数ごとの、上位でなくても出しておく候補手。 */
     keep?: (ply: number) => string | null;
-    /** 検討で見つけた手。定跡にある手は候補手の順の所に、無い手はその下に、この順で続ける。 */
+    /** 検討で見つけた手。読んでいる間に箱がずれないように、初めの手の下に、この順で続ける。 */
     found?: readonly string[];
     follow: ReturnType<typeof createFollow>;
 }
@@ -163,9 +163,9 @@ export function buildTree({
         let isFull = false;
         if (fanned) {
             const kept = index === null ? null : (keep?.(nodes[id].ply) ?? null);
-            const first = index === now ? limit : Math.min(OTHERS, limit);
-            const looked = index === now ? found : [];
-            const brief = shortlist(moves, first, [next, kept, ...looked]);
+            // いまの手と並ぶ手は、その手を選ぶ前に見比べていた手なので、減らさない。
+            const first = index === now || index === now - 1 ? limit : Math.min(OTHERS, limit);
+            const brief = shortlist(moves, first, [next, kept]);
             isFull = folds.full.has(key) && brief.length < moves.length;
             shown = folds.full.has(key) ? [...moves] : [...brief];
             if (next !== null && !passed) shown.push(null);
@@ -229,6 +229,9 @@ export function buildTree({
             for (const usi of found) {
                 if (!drawn.has(usi)) branchTo(usi, moves.find((move) => move.usi === usi) ?? null);
             }
+        }
+        if (index === now && children.length === 0 && line[now].known !== null) {
+            children.push(add(id, { key: `${key}.`, kind: "note", before: place.position }));
         }
         const hidden =
             moves.length - nodes[id].children.filter((child) => nodes[child].move).length;

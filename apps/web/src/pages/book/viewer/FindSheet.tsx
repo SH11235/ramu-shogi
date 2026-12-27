@@ -1,3 +1,4 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
 import { Button } from "@shogi/ui/primitives/button";
@@ -19,7 +20,12 @@ export function FindSheet() {
     return (
         <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
-                <Button ref={trigger} variant="outline" size="sm" className={BAND_BUTTON_CLASS}>
+                <Button
+                    ref={trigger}
+                    variant="outline"
+                    size="sm"
+                    className={cn(BAND_BUTTON_CLASS, "px-2")}
+                >
                     {t("bookPage.give.find")}
                 </Button>
             </SheetTrigger>

@@ -29,11 +29,13 @@ import { useCloseOnBack, useReturnFocus } from "../viewer/useOverlay";
 import { useEvaluator } from "./useEvaluator";
 
 interface EvaluatorDialogProps {
+    /** 検討を始めようとして、まだ 1 つも選んでいない。 */
+    first: boolean;
     onClose: () => void;
     onChoose: () => void;
 }
 
-function EvaluatorDialog({ onClose, onChoose }: EvaluatorDialogProps) {
+function EvaluatorDialog({ first, onClose, onChoose }: EvaluatorDialogProps) {
     const { manager, listed, current, obtain, asking, dialog } = useEvaluator();
     const { nnueList, presetConfigs, isPresetsLoading, setAnalysisNnueSelection } = manager;
     const account = useAccountNnue();
@@ -55,7 +57,7 @@ function EvaluatorDialog({ onClose, onChoose }: EvaluatorDialogProps) {
 
     async function choose(selection: NnueSelection) {
         setFailed(false);
-        const found = await obtain(selection);
+        const found = await obtain(selection, { agreed: first });
         if (found === "failed") setFailed(true);
         if (typeof found === "string") return;
         setAnalysisNnueSelection(found);
@@ -103,6 +105,11 @@ function EvaluatorDialog({ onClose, onChoose }: EvaluatorDialogProps) {
                             <CloseIconButton className="size-10" />
                         </DialogClose>
                     </DialogHeader>
+                    {first && !unavailable && (
+                        <p className="mb-2 text-sm text-wafuu-sumi-light">
+                            {t("bookPage.evaluator.first")}
+                        </p>
+                    )}
                     {unavailable && (
                         <p role="alert" className="text-sm text-destructive">
                             {t("bookPage.analyze.noEvaluator")}
@@ -146,15 +153,20 @@ function EvaluatorDialog({ onClose, onChoose }: EvaluatorDialogProps) {
 }
 
 /**
- * 検討に使う AI を選ぶ画面と、それを開く関数。`onChoose` は、選んだ AI が端末にそろったとき。
- * 検討の途中で選ぶと、読んでいる局面を選んだ AI で読み直す。
+ * 検討に使う AI を選ぶ画面と、それを開く関数。`onChoose` は、選んだ AI が端末にそろったとき。`first` は、
+ * 検討を始めるために選んだこと。検討の途中で選ぶと、読んでいる局面を選んだ AI で読み直す。
  */
-export function useEvaluatorDialog(onChoose: () => void) {
-    const [open, setOpen] = useState(false);
+export function useEvaluatorDialog(onChoose: (first: boolean) => void) {
+    const [opened, setOpened] = useState<"menu" | "first" | null>(null);
     return {
-        openEvaluators: () => setOpen(true),
-        evaluatorDialog: open && (
-            <EvaluatorDialog onClose={() => setOpen(false)} onChoose={onChoose} />
+        openEvaluators: () => setOpened("menu"),
+        askEvaluator: () => setOpened("first"),
+        evaluatorDialog: opened && (
+            <EvaluatorDialog
+                first={opened === "first"}
+                onClose={() => setOpened(null)}
+                onChoose={() => onChoose(opened === "first")}
+            />
         ),
     };
 }

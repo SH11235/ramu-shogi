@@ -9,7 +9,7 @@ export function useSimilarMarks(): void {
     const squares = similar?.found[similar.index].squares ?? null;
     useEffect(() => {
         if (!squares) return;
-        setBoardMarks({ squares, arrows: "none" });
+        setBoardMarks({ squares });
         return () => setBoardMarks(null);
     }, [squares, setBoardMarks]);
 }

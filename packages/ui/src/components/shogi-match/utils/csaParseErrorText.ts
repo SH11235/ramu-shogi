@@ -45,7 +45,8 @@ const START_POSITION_REASONS = {
     multipleKings: "core.csaImport.multipleKingsReason",
 } satisfies Record<IssueWithoutParams<CsaStartPositionIssue>, SimpleMessageId>;
 
-function moveReason(reason: CsaMoveIssue): string {
+/** 指せない理由だけの文。どの手かは、呼ぶ側が書く。 */
+export function moveReason(reason: CsaMoveIssue): string {
     switch (reason.code) {
         case "wrongTurn":
             return t("core.csaImport.wrongTurnReason", { turn: reason.turn });

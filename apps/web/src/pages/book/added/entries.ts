@@ -9,14 +9,11 @@ import type {
 import { sfenAfter, walkLine } from "../positions";
 import type { Removal } from "./removals";
 
-/** 足した手と、その状態。`status` は、まだ調べていなければ null。 */
 export interface AddedMove {
     step: AddedStep;
+    /** まだ調べていなければ null。 */
     status: AddedStatus | null;
-}
-
-/** 足した手と、足した局面までの手順。読み込んだ手には手順が無い。 */
-export interface ListedMove extends AddedMove {
+    /** 足した局面までの手順。読み込んだ手には無い。 */
     line: BookLine | null;
 }
 
@@ -29,7 +26,7 @@ export type AddedEntry = {
     | {
           kind: "moves";
           /** 続けて足した手。途中で分かれるときは、分かれた先ごとに 1 本。 */
-          paths: ListedMove[][];
+          paths: AddedMove[][];
           /** 元の定跡にある手の、値だけを替えた。 */
           revised: boolean;
           /** 取り消すまとまり。読み込んだファイルの中の手は、見出しの所で取り消すので null。 */
@@ -41,10 +38,6 @@ export type AddedEntry = {
     | { kind: "removed"; removal: Removal }
 );
 
-/** まとまりの中の、定跡に使われている手。後から足した同じ手に替わったものは除く。 */
-export const usedMovesOf = ({ steps, used, status }: AddedGroup): AddedMove[] =>
-    steps.map((step, i) => ({ step, status: status?.[i] ?? null })).filter((_, i) => used[i]);
-
 /** ファイルから読み込んだまとまり。手どうしはつながっていない。 */
 export const isFile = ({ line, steps }: AddedGroup) => line === null && steps.length > 1;
 
@@ -52,6 +45,12 @@ const lineTo = (line: BookLine, ply: number): BookLine => ({
     ...line,
     moves: line.moves.slice(0, ply - line.startPly),
 });
+
+/** まとまりの中の、定跡に使われている手。後から足した同じ手に替わったものは除く。 */
+export const usedMovesOf = ({ steps, used, status, line }: AddedGroup): AddedMove[] =>
+    steps.flatMap((step, i) =>
+        used[i] ? { step, status: status?.[i] ?? null, line: line && lineTo(line, step.ply) } : [],
+    );
 
 type Move = Pick<AddedStep, "sfen" | "usi">;
 const keyOf = ({ sfen, usi }: Move) => `${sfen} ${usi}`;
@@ -136,12 +135,12 @@ export function countAdditions(groups: readonly AddedGroup[]) {
 }
 
 interface Node {
-    move: ListedMove;
+    move: AddedMove;
     next: Node[];
 }
 
 /** 続けて足したまとまりを、手のつながる順に並べる。分かれた先は、その手から始まる別の 1 本にする。 */
-function pathsOf(members: readonly AddedGroup[]): ListedMove[][] {
+function pathsOf(members: readonly AddedGroup[]): AddedMove[][] {
     const nodes = new Map<string, Node>();
     const roots: Node[] = [];
     for (const group of members) {
@@ -156,15 +155,15 @@ function pathsOf(members: readonly AddedGroup[]): ListedMove[][] {
             nodes.set(keyOf(step), node);
         });
     }
-    const paths: ListedMove[][] = [];
-    function walk(node: Node, path: ListedMove[]) {
+    const paths: AddedMove[][] = [];
+    function walk(node: Node, path: AddedMove[]) {
         path.push(node.move);
         const [first, ...others] = node.next;
         if (first) walk(first, path);
         for (const other of others) start(other);
     }
     function start(node: Node) {
-        const path: ListedMove[] = [];
+        const path: AddedMove[] = [];
         paths.push(path);
         walk(node, path);
     }
@@ -220,7 +219,7 @@ export function addedEntries(
             placed.push({ head, entries: [entry] });
             return;
         }
-        const moves = usedMovesOf(head).map((move) => [{ ...move, line: null }]);
+        const moves = usedMovesOf(head).map((move) => [move]);
         const all = [...moves, ...pathsOf(used.filter((group) => group !== head))];
         const entries = all.map(
             (path, i): AddedEntry => ({

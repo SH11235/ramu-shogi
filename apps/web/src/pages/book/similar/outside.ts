@@ -6,11 +6,11 @@ export interface Reached {
     moves: readonly { usi: string }[];
 }
 
-/** 定跡からの外れ方。 */
+/** 定跡からの外れ方。`returns` は、後でまた定跡の局面に戻ること。 */
 export type OutsideReason =
-    /** 候補手にある手を指したが、その先が無い。`ply` はその手。 */
-    | { kind: "bookUntil"; ply: number }
-    /** 候補手に無い手を指した。`ply` はその手。`returns` は、後でまた定跡の局面に戻ること。 */
+    /** 候補手にある手を指したが、その先が無い。`ply` は、定跡に無い最初の手で、まだ指していないことがある。 */
+    | { kind: "bookUntil"; ply: number; returns: boolean }
+    /** 候補手のある局面で、候補手に無い手を指した。`ply` はその手。 */
     | { kind: "notCandidate"; ply: number; returns: boolean }
     | { kind: "unknownPosition" }
     | { kind: "unknownRecord" };
@@ -23,19 +23,11 @@ export interface Outside {
     distance: number;
 }
 
-/**
- * 手順の `i` 番目の手が定跡に無ければ、どう書くか。後でまた定跡の局面に戻る間の手は、外れた最初の
- * 手だけに `detour` と書く。`left` と書くのは、そこから先が定跡に無い、最後の 1 手だけになる。
- */
-export function outsideMark(line: readonly Reached[], i: number): "left" | "detour" | null {
-    const isOutside = (at: number) =>
-        at > 0 &&
-        line[at - 1].moves.length > 0 &&
-        !line[at - 1].moves.some(({ usi }) => usi === line[at].move);
-    if (!isOutside(i)) return null;
-    if (!line.slice(i).some(({ moves }) => moves.length > 0)) return "left";
-    return isOutside(i - 1) ? null : "detour";
-}
+/** 手順の `i` 番目の手が、定跡に無いか。まだ引き終わっていなければ、無いとは言わない。 */
+export const isOutside = (line: readonly Reached[], i: number): boolean =>
+    i > 0 &&
+    line[i - 1].known !== null &&
+    !line[i - 1].moves.some(({ usi }) => usi === line[i].move);
 
 const isInBook = ({ known, moves }: Reached) => known === true || moves.length > 0;
 
@@ -62,11 +54,11 @@ export function outsideOf(
     }
     const { ply: lastPly, moves } = line[last];
     const played = line[last + 1];
+    const returns = line.slice(index + 1).some((at) => at.moves.length > 0);
     if (moves.some(({ usi }) => usi === played.move)) {
-        const reason = { kind: "bookUntil", ply: played.ply } as const;
+        const reason = { kind: "bookUntil", ply: played.ply + 1, returns } as const;
         return { reason, lastPly, distance: ply - played.ply };
     }
-    const returns = line.slice(index + 1).some((at) => at.moves.length > 0);
     const reason = { kind: "notCandidate", ply: played.ply, returns } as const;
     return { reason, lastPly, distance: ply - lastPly };
 }

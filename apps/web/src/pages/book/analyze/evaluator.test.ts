@@ -1,6 +1,6 @@
-import type { NnueMeta, PresetConfig } from "@shogi/app-core";
+import type { NnueMeta } from "@shogi/app-core";
 import { expect, it } from "vitest";
-import { bookEvaluator, lightestPreset } from "./evaluator";
+import { bookEvaluator } from "./evaluator";
 
 const preset = (presetKey: string) =>
     ({ id: `${presetKey}-id`, source: "preset", presetKey, fvScale: 16 }) as NnueMeta;
@@ -24,14 +24,4 @@ it("端末に評価関数が無ければ、自分で選んだ配布 AI だけを
     ]) {
         expect(bookEvaluator(selection, [])).toBeNull();
     }
-});
-
-it("まだ選んでいない人には、係数も合わせていちばん軽い配布 AI を勧める", () => {
-    const presets = [
-        { presetKey: "heavy", size: 90 },
-        { presetKey: "coefficients", size: 50, progressCoefficients: { size: 20 } },
-        { presetKey: "light", size: 60 },
-    ] as PresetConfig[];
-    expect(lightestPreset(presets)).toEqual(of("light"));
-    expect(lightestPreset([])).toBeNull();
 });

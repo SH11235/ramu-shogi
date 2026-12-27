@@ -1,6 +1,6 @@
 import type { PieceType, Player, Square } from "@shogi/app-core";
 import { missingPieces, toSfen } from "@shogi/board-reader";
-import type { PlacedPosition } from "@shogi/book-client";
+import type { PlacedPosition, PlacedResult } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { NextIcon } from "@shogi/ui/components/kifu-navigation-icons";
@@ -21,6 +21,7 @@ import { BOOK_GAP, CARD_BORDER, CARD_PAD, rem } from "../layout";
 import { useSlow } from "../moves/useShownPosition";
 import { PositionCards } from "../similar/PositionCards";
 import { openRoute, routeTitle } from "../similar/route";
+import { lineEnd } from "../view";
 import { useBookViewer } from "../viewer/context";
 import { Panel, PanelBody } from "../viewer/Panel";
 import { PanelSheet } from "../viewer/PanelSheet";
@@ -165,9 +166,19 @@ interface FoundProps {
 const isNearOnly = ({ result }: PlacedSearch) =>
     result?.matched === 0 && result.positions.length > 0;
 
+/** 置いた駒を含む局面は、置いた側の先後のままのものから、手数の順。似た局面は、違いの少ない順のまま。 */
+const inOrder = ({ matched, positions }: PlacedResult) =>
+    matched === 0
+        ? positions
+        : [...positions].sort(
+              (a, b) =>
+                  Number(a.mirrored) - Number(b.mirrored) || lineEnd(a.line) - lineEnd(b.line),
+          );
+
 /** 見つかった局面の数。探している間は、前の数のまま。 */
-function FoundCount({ search, near = false }: Pick<FoundProps, "search"> & { near?: boolean }) {
+function FoundCount({ search }: Pick<FoundProps, "search">) {
     const { result, searching, percent } = search;
+    const near = isNearOnly(search);
     const slow = useSlow(searching);
     return (
         <span className="flex items-center gap-2 font-mono text-sm" aria-live="polite">
@@ -190,7 +201,8 @@ function FoundPositions({ search, empty, stacked, placed, onSelect }: FoundPosit
     const { flipped } = useBookViewer().view;
     const notation = useMoveDisplayNotation();
     const { result, failed, searching, retry } = search;
-    const cards = result?.positions.map((position) => ({
+    const positions = result && inOrder(result);
+    const cards = positions?.map((position) => ({
         ...position,
         title: routeTitle(position, notation),
     }));
@@ -207,8 +219,10 @@ function FoundPositions({ search, empty, stacked, placed, onSelect }: FoundPosit
             </div>
         );
     }
-    if (!result || !cards) return searching ? <Spinner size="sm" className="my-3" /> : null;
-    const { matched, positions } = result;
+    if (!result || !positions || !cards) {
+        return searching ? <Spinner size="sm" className="my-3" /> : null;
+    }
+    const { matched } = result;
     return (
         <>
             {matched === 0 && (
@@ -315,21 +329,21 @@ export function PlacePanel() {
         openRoute(viewer, position, "placed");
     }
     const preset = (label: string, from: Placement) => (
-        <Button variant="outline" className="px-2" onClick={() => start(from)}>
+        <Button variant="outline" className="px-2 md:px-3" onClick={() => start(from)}>
             {label}
         </Button>
     );
     const undoLabel = t("match.pieceBox.undoButton");
     const editor = (
         <div className="shrink-0">
-            <div className="flex h-12 items-center gap-1">
+            <div className="flex h-12 items-center gap-1 md:gap-2">
                 {preset(t("bookPage.place.hirate"), HIRATE_PLACEMENT)}
                 {preset(t("bookPage.place.current"), placementOf(current.position))}
                 {preset(t("bookPage.place.clear"), EMPTY_PLACEMENT)}
                 <Button
                     variant="outline"
                     size="icon"
-                    className="ml-auto shrink-0"
+                    className="shrink-0 max-md:ml-auto md:ml-2"
                     aria-label={undoLabel}
                     title={undoLabel}
                     disabled={!undo}
@@ -374,10 +388,7 @@ export function PlacePanel() {
             onSelect={openPosition}
         />
     );
-    const found = t("bookPage.place.found");
-    // スマホでは一覧を開くまで、似た局面があることを書く所がほかに無い。
-    const near = phone && isNearOnly(search);
-    const listTitle = near ? t("bookPage.similar.title") : found;
+    const listTitle = t(isNearOnly(search) ? "bookPage.similar.title" : "bookPage.place.found");
     return (
         <Panel
             title={t("bookPage.give.place")}
@@ -401,7 +412,7 @@ export function PlacePanel() {
                             >
                                 {listTitle}
                                 <span className="flex items-center gap-2">
-                                    <FoundCount search={search} near={near} />
+                                    <FoundCount search={search} />
                                     <NextIcon className="size-3.5" />
                                 </span>
                             </Button>
@@ -423,7 +434,7 @@ export function PlacePanel() {
                     </div>
                     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                         <div className="flex h-10 shrink-0 items-center gap-3 border-b border-border px-3">
-                            <h3 className="text-base font-medium">{found}</h3>
+                            <h3 className="text-base font-medium">{listTitle}</h3>
                             <FoundCount search={search} />
                             <span className="ms-auto text-xs text-wafuu-sumi-light">
                                 {t("bookPage.place.anyHands")}

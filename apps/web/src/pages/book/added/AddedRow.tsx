@@ -3,10 +3,10 @@ import { t } from "@shogi/i18n";
 import { BookNoValue, BookScore, FitText } from "@shogi/ui/components/book/BookText";
 import { Button } from "@shogi/ui/primitives/button";
 import type { ReactNode } from "react";
-import { rem } from "../layout";
+import { rem, textWidth } from "../layout";
 import { ROW_BUTTON_CLASS } from "../viewer/rowButton";
 import { signed } from "../viewer/values";
-import type { ListedMove } from "./entries";
+import type { AddedMove } from "./entries";
 
 export const FILE_HEIGHT = 44;
 export const HEADING_HEIGHT = 36;
@@ -19,45 +19,40 @@ const SIDE_PADDING = 12;
 const CELL_EXTRA = 38;
 const BRANCH_INDENT = 24;
 
-/** 漢字は字の大きさのまま、英数字はその 6 割の幅で数える。 */
-const textWidth = (text: string, size = 14) =>
-    [...text].reduce((sum, letter) => sum + (letter > "\u00ff" ? size : size * 0.65), 0);
-
 /** 評価値の前に、替える前の値も書くか。 */
-const oldValue = ({ status }: ListedMove): number | null => {
+const oldValue = ({ status }: AddedMove): number | null => {
     const old = status?.before?.value ?? null;
     return old === status?.value ? null : old;
 };
 
 /** 値に添える言葉。検討で読んだ値なら深さ、先の手から決まった値なら、読んで入れた値ではないこと。 */
-function valueNote({ step, status }: ListedMove): string | null {
+function valueNote({ step, status }: AddedMove): string | null {
     if (step.value === null || step.value !== status?.value) return t("bookPage.added.fromLater");
     return step.depth > 0 ? t("bookPage.analyze.depth", { n: step.depth }) : null;
 }
 
-/** 値を書く所の幅。値の代わりに言葉を書くこともある。添える言葉は値の下に書く。 */
-function valueWidth(move: ListedMove): number {
+/** 値を書く所の幅。値の代わりに言葉を書くこともある。添える言葉は値の前に書く。 */
+function valueWidth(move: AddedMove): number {
     const old = oldValue(move);
     const value = move.status?.value ?? null;
     if (value === null) return 112;
     const note = valueNote(move);
     const values = textWidth(signed(value)) + (old === null ? 0 : textWidth(signed(old)) + 24);
-    return 8 + Math.max(values, note === null ? 0 : textWidth(note, 12));
+    return 8 + values + (note === null ? 0 : textWidth(note, 12) + 8);
 }
 
-/** `before` は、すぐ左に並ぶ手。 */
-type NameOf = (move: ListedMove, before?: ListedMove) => string;
+type NameOf = (move: AddedMove) => string;
 
-const cellWidths = (path: readonly ListedMove[], nameOf: NameOf) =>
-    path.map((move, i) => CELL_EXTRA + textWidth(nameOf(move, path[i - 1])));
+const cellWidths = (path: readonly AddedMove[], nameOf: NameOf) =>
+    path.map((move) => CELL_EXTRA + textWidth(nameOf(move)));
 
 /**
  * 分かれた手の並びを始める位置。初めの並びの、同じ手数の手の真下にそろえる。そこから右に手が入らなければ、
  * 分かれたことだけが分かる字下げにする。`width` は手を並べられる幅。
  */
 function indentOf(
-    [main]: readonly ListedMove[][],
-    path: readonly ListedMove[],
+    [main]: readonly AddedMove[][],
+    path: readonly AddedMove[],
     nameOf: NameOf,
     width: number,
 ): number {
@@ -83,7 +78,7 @@ function countLines(widths: readonly number[], width: number): number {
 
 /** 手の項目の高さ。`width` は欄の幅。手が 1 段に入らなければ折り返す。 */
 export function movesHeight(
-    paths: readonly ListedMove[][],
+    paths: readonly AddedMove[][],
     nameOf: NameOf,
     width: number,
     titled = true,
@@ -99,7 +94,7 @@ export function movesHeight(
 }
 
 interface ValueProps {
-    move: ListedMove;
+    move: AddedMove;
     /** 値を調べている。`status` がまだ無い手は、読み込んだ値がそのまま使われるとは限らない。 */
     pending: boolean;
     /** 評価値を先の手から決められず、書き出すまで分からない。 */
@@ -122,16 +117,14 @@ function Value({ move, pending, skipped }: ValueProps) {
     const old = oldValue(move);
     const note = valueNote(move);
     return (
-        <span className="flex flex-col items-end whitespace-nowrap">
-            <span className="leading-4">
+        <span className="flex items-baseline gap-2 whitespace-nowrap">
+            {note !== null && <span className="text-xs text-wafuu-sumi-light">{note}</span>}
+            <span>
                 {old !== null && (
                     <span className="font-mono text-wafuu-sumi-light">{signed(old)} → </span>
                 )}
                 <BookScore value={value} />
             </span>
-            {note !== null && (
-                <span className="text-xs leading-4 text-wafuu-sumi-light">{note}</span>
-            )}
         </span>
     );
 }
@@ -139,13 +132,13 @@ function Value({ move, pending, skipped }: ValueProps) {
 interface MovesRowProps extends Omit<ValueProps, "move"> {
     /** `角換わり ☖3二金 の次`。どこの局面で足した手か。null なら、題の行を出さない。 */
     title: string | null;
-    paths: readonly ListedMove[][];
+    paths: readonly AddedMove[][];
     /** 欄の幅。 */
     width: number;
     nameOf: NameOf;
-    isCurrent: (move: ListedMove) => boolean;
+    isCurrent: (move: AddedMove) => boolean;
     locked: boolean;
-    onOpen: (move: ListedMove) => void;
+    onOpen: (move: AddedMove) => void;
     /** 項目の手を全部取り消す。ファイルの中の手では省く。 */
     onUndo?: () => void;
 }
@@ -183,9 +176,7 @@ export function MovesRow({
                     </span>
                     {onUndo && (
                         <UndoButton
-                            what={paths
-                                .flatMap((path) => path.map((move, i) => nameOf(move, path[i - 1])))
-                                .join(" ")}
+                            what={paths.flatMap((path) => path.map(nameOf)).join(" ")}
                             label={
                                 count > 1
                                     ? t("bookPage.added.undoAll", { n: count })
@@ -213,7 +204,7 @@ export function MovesRow({
                                     key={`${move.step.sfen} ${move.step.usi}`}
                                     width={widths[i]}
                                     ply={move.step.ply + 1}
-                                    name={nameOf(move, path[i - 1])}
+                                    name={nameOf(move)}
                                     current={isCurrent(move)}
                                     leads={move !== last}
                                     onOpen={() => onOpen(move)}
@@ -281,8 +272,9 @@ interface UndoButtonProps {
 function UndoButton({ what, label, locked, onPress }: UndoButtonProps) {
     return (
         <Button
-            variant="outline"
-            className={cn(ROW_BUTTON_CLASS, "shrink-0")}
+            variant="ghost"
+            // 字の右端を、下の値とそろえる。
+            className={cn(ROW_BUTTON_CLASS, "-me-2 w-auto max-w-40 shrink-0 px-2")}
             aria-label={`${what} ${label}`}
             disabled={locked}
             onClick={onPress}
@@ -311,8 +303,8 @@ interface FileRowProps {
 export function FileRow({ count, locked, onUndo }: FileRowProps) {
     const title = t("bookPage.added.file", { n: count });
     return (
-        <div className="flex h-full items-center justify-between gap-3 border-b border-border px-3 text-sm text-wafuu-sumi">
-            <span className="min-w-0 truncate font-medium">{title}</span>
+        <div className="flex h-full items-center justify-between gap-3 border-b border-border bg-wafuu-washi px-3 text-sm text-wafuu-sumi">
+            <h3 className="min-w-0 truncate font-semibold">{title}</h3>
             <UndoButton
                 what={title}
                 label={t("bookPage.added.undo")}

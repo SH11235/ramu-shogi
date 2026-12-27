@@ -1,5 +1,5 @@
 import type { AddedGroup, AddedStep, AheadMove, BookMove } from "@shogi/book-client";
-import { undoCount } from "../added/entries";
+import { isFile, undoCount } from "../added/entries";
 import { sfenAfter } from "../positions";
 import type { ViewerPosition } from "../viewer/context";
 import { bookValueOf, type ReadMove } from "./reading";
@@ -17,12 +17,12 @@ export interface MoveRow {
 
 /** 行の右端のボタンですること。 */
 export type RowAction =
-    /** `steps` は、途中の手も含む。 */
-    | { kind: "add"; steps: AddedStep[] }
+    /** `steps` は、途中の手も含む。`lands` は、指すと定跡の局面に戻る手の、読んだ値の代わりに入る値。 */
+    | { kind: "add"; steps: AddedStep[]; lands: number | null }
     /** 値が定跡と同じ間 (`same`) は、替えることが無い。 */
     | { kind: "revise"; steps: AddedStep[]; same: boolean }
-    /** この行の手だけが消える。 */
-    | { kind: "undo"; group: AddedGroup };
+    /** `count` は、続けて足した手も含めて消える手の数。 */
+    | { kind: "undo"; id: string; count: number };
 
 /**
  * `index` の局面へ来るまでの、定跡に無い手。候補手がある局面まで手順をさかのぼる。
@@ -42,15 +42,13 @@ export function stepsBefore(line: readonly ViewerPosition[], index: number): Add
     return steps;
 }
 
-/**
- * 自分で選んで足した、いま使われている手のまとまり。途中の手と、読み込んだファイルの中の 1 手は含めない。
- */
-export const chosenGroup = (groups: readonly AddedGroup[], sfen: string, usi: string) =>
-    groups.find(({ steps, line, used }) => {
-        const last = steps.length - 1;
-        const isChosen = used[last] && (line !== null || last === 0);
-        return isChosen && steps[last].sfen === sfen && steps[last].usi === usi;
-    });
+/** 局面 `sfen` に `usi` を足した、いま使われているまとまり。読み込んだファイルの中の手は、1 手だけでは取り消せない。 */
+const groupOf = (groups: readonly AddedGroup[], sfen: string, usi: string) =>
+    groups.find(
+        (group) =>
+            !isFile(group) &&
+            group.steps.some((step, i) => group.used[i] && step.sfen === sfen && step.usi === usi),
+    );
 
 /** この手の値が、先の局面から決まるか。行き先が定跡に載っていれば、使える手が無くてもそうなる。 */
 function isDerived(
@@ -65,19 +63,14 @@ function isDerived(
     return !line.some(({ sfen, known }) => sfen === to && known === false);
 }
 
-/** 定跡にある手の値が、先の手から決まっていて、この手では替えられないか。まだ調べていなければ false。 */
-export const settlesLater = (
-    ahead: AheadMove | undefined,
-    line: readonly ViewerPosition[],
-    from: ViewerPosition,
-) => ahead !== undefined && isDerived(ahead, line, from);
-
 interface Selection {
     line: readonly ViewerPosition[];
     /** いまの局面の、`line` の中の位置。 */
     index: number;
     row: Pick<MoveRow, "usi" | "book" | "read">;
     ahead: AheadMove | undefined;
+    /** 定跡に無い手を指すと着く、定跡の局面の値。定跡に戻らなければ null。 */
+    lands?: number | null;
     groups: readonly AddedGroup[];
     writable: boolean;
     /** 検討が読み続けている。 */
@@ -93,6 +86,7 @@ export function rowAction({
     index,
     row: { usi, book, read },
     ahead,
+    lands = null,
     groups,
     writable,
     reading,
@@ -100,20 +94,22 @@ export function rowAction({
     if (!writable) return null;
     const from = line[index];
     const { sfen, ply, known } = from;
-    const group = chosenGroup(groups, sfen, usi);
-    const undo: RowAction | null =
-        group && undoCount(groups, group.id) === 1 ? { kind: "undo", group } : null;
+    const group = groupOf(groups, sfen, usi);
+    const undo: RowAction | null = group
+        ? { kind: "undo", id: group.id, count: undoCount(groups, group.id) }
+        : null;
     if (!read) return undo;
     const value = bookValueOf(read.score);
     const step: AddedStep = { sfen, ply, usi, value, depth: read.depth };
     if (book) {
         const same = value === book.value;
-        const deeper = !reading && !same && read.depth > (group?.steps.at(-1)?.depth ?? 0);
+        const added = group?.steps.find((at) => at.sfen === sfen && at.usi === usi);
+        const deeper = !reading && !same && read.depth > (added?.depth ?? 0);
         if (group && !deeper) return undo;
         if (ahead === undefined || isDerived(ahead, line, from)) return undo;
         return { kind: "revise", steps: [step], same };
     }
     if (group) return undo;
     const before = known === null ? null : stepsBefore(line, index);
-    return before && { kind: "add", steps: [...before, step] };
+    return before && { kind: "add", steps: [...before, step], lands };
 }

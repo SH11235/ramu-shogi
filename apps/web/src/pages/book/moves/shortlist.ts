@@ -2,11 +2,13 @@ import type { BookMove } from "@shogi/book-client";
 
 /** 最善との差がこれを超える手は、初めは出さない。 */
 const NEAR = 30;
+/** 差によらず出す手の数。1 行だけだと、手が 1 つしか無いように見える。 */
+const LEAST = 3;
 /** 出す手の間に隠れるのがこの数までなら、その手も出す。順位が飛ぶと、行が消えたように見える。 */
 const GAP = 2;
 
 /** `shown` の手に、その間の少しの手を足したもの。 */
-export function fillGaps(ranked: readonly string[], shown: ReadonlySet<string>) {
+function fillGaps(ranked: readonly string[], shown: ReadonlySet<string>) {
     const filled = new Set(shown);
     let from = -1;
     ranked.forEach((usi, i) => {
@@ -32,7 +34,7 @@ export function shortlist(
     const scored = moves.at(0)?.value != null;
     const picked = moves.filter(
         ({ usi, loss, origin }, i) =>
-            i === 0 ||
+            i < Math.min(limit, LEAST) ||
             origin !== "book" ||
             kept.includes(usi) ||
             (i < limit && (scored ? loss !== null && loss <= NEAR : true)),

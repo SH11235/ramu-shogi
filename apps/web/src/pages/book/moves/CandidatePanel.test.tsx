@@ -39,7 +39,8 @@ function Page({ book, view = VIEW, loading = false, reading, actions = {} }: Pag
         state,
         view: reading ? { ...view, panel: "analyze" } : view,
         layout: bookLayout(1280, 800),
-        actions,
+        changed: new Set(),
+        actions: { markChanged: () => undefined, ...actions },
         setPreview: () => undefined,
         setBoardMarks: () => undefined,
     } as unknown as BookViewer;
@@ -80,8 +81,8 @@ it("最善に近い手だけを出し、「ほか n」を押すと残りがそ�
     const { book } = createTestBook({ "": "2g2f:44 7g7f:40 1g1f:14 9g9f:13 5g5f:0" });
     render(<Page book={book} />);
     fireEvent.click(await screen.findByRole("button", { name: "1手目 ほか2" }));
-    expect(names()).toEqual([...NAMES, "全5手をたたむ"]);
-    fireEvent.click(screen.getByRole("button", { name: "全5手をたたむ" }));
+    expect(names()).toEqual([...NAMES, "たたむ"]);
+    fireEvent.click(screen.getByRole("button", { name: "たたむ" }));
     expect(names()).toEqual([...NAMES.slice(0, 3), "1手目 ほか2"]);
 });
 
@@ -239,7 +240,7 @@ describe("検討", () => {
         await read(testReading(HIRATE, 9, "7g7f:70 2g2f:60"));
         const press = (name: string, detail = 1) =>
             act(async () => void fireEvent.click(screen.getByRole("button", { name }), { detail }));
-        await press("7六歩 値を替える");
+        await press("7六歩 +70 に替える");
         expect(notify).toHaveBeenCalledExactlyOnceWith({ message: "☗7六歩 を +70 に替えました" });
         await read(testReading(HIRATE, 10, "7g7f:72 2g2f:60"));
         // 続けて押した 2 回目では、取り消さない。
@@ -254,13 +255,23 @@ describe("検討", () => {
     });
 
     it.each([
-        ["手前の評価値も変わったら", "3四歩 足す", "8c8d:40", "☖3四歩 を足しました"],
-        ["値を替えて手前も変わったら", "8四歩 値を替える", "8c8d:60", "☖8四歩 を +60 に替えました"],
+        [
+            "手前の評価値も変わったら",
+            "3四歩 定跡に足す",
+            "8c8d:40",
+            "☖3四歩 を +50 で定跡に足しました",
+        ],
+        [
+            "値を替えて手前も変わったら",
+            "8四歩 +60 に替える",
+            "8c8d:60",
+            "☖8四歩 を +60 に替えました",
+        ],
         [
             "先の手から値が決まったら",
-            "3四歩 足す",
+            "3四歩 定跡に足す",
             "3c3d:0",
-            "☖3四歩 を、先の手の値 0 で足しました",
+            "☖3四歩 を 0 で定跡に足しました",
         ],
     ])("%s、「%s」の知らせに書く", async (_, name, added, told) => {
         const message = `${told}。☗2六歩 は +40 → +60`;
@@ -282,18 +293,96 @@ describe("検討", () => {
         await waitFor(() => expect(notify).toHaveBeenCalledExactlyOnceWith({ message }));
     });
 
-    it("今の読みで最善の手に帯が移って列の見出しにも出し、行の順と番号は変えない", async () => {
+    it("押し下げてから離すまでに読みが進んでも、押したときに出ていた値を入れる", async () => {
+        const { read, add } = setUp(IN_BOOK);
+        const at = (depth: number, value: number) =>
+            read(testReading(HIRATE, depth, `7g7f:${value} 2g2f:60`));
+        const button = () => screen.getByRole("button", { name: /^7六歩 .*替える/ });
+        const values = () => add.mock.calls.map(([[step]]) => [step.value, step.depth]);
+        let hit: Element | null = null;
+        vi.spyOn(document, "elementFromPoint").mockImplementation(() => hit);
+        const mouse = { pointerType: "mouse" };
+
+        await at(9, 129);
+        fireEvent.pointerDown(button(), mouse);
+        await at(10, 175);
+        await act(async () => void fireEvent.click(button(), { detail: 1 }));
+        expect(values()).toEqual([[129, 9]]);
+        await act(
+            async () => void fireEvent.click(screen.getByRole("button", { name: /取り消す/ })),
+        );
+
+        // ボタンの外で離すか、送り始めて取り消されたら、次に押したときには前の値を使わない。
+        const touch = { pointerType: "touch" };
+        const releases = [
+            () => fireEvent.pointerLeave(button(), mouse),
+            () => fireEvent.pointerUp(button(), touch),
+            () => fireEvent.pointerCancel(button(), touch),
+        ];
+        for (const [i, release] of releases.entries()) {
+            await at(11 + i * 2, 100 + i);
+            fireEvent.pointerDown(button(), mouse);
+            release();
+            await at(12 + i * 2, 200 + i);
+            await act(async () => void fireEvent.click(button(), { detail: 1 }));
+            expect(values().at(-1)).toEqual([200 + i, 12 + i * 2]);
+            const undo = screen.getByRole("button", { name: /取り消す/ });
+            await act(async () => void fireEvent.click(undo));
+        }
+
+        // 指を離してから click が届くまでに外れても、押したときの値のまま。
+        await at(20, 70);
+        fireEvent.pointerDown(button(), touch);
+        hit = button();
+        fireEvent.pointerUp(button(), touch);
+        fireEvent.pointerLeave(button(), touch);
+        await at(21, 90);
+        await act(async () => void fireEvent.click(button(), { detail: 1 }));
+        expect(values().at(-1)).toEqual([70, 20]);
+    });
+
+    it("「ほか n」と行のボタンにマウスが載っている間は、値だけを替えて、行を足さない", async () => {
+        const { read } = setUp(IN_BOOK);
+        await read(testReading(HIRATE, 9, "2g2f:50 7g7f:40"));
+        const before = rows();
+        const more = screen.getByRole("button", { name: /^1手目 ほか/ });
+        fireEvent.pointerOver(more, { pointerType: "mouse" });
+        await read(testReading(HIRATE, 10, "4g4f:80 2g2f:55 7g7f:40"));
+        expect(rows()).toEqual(before);
+        expect(screen.getByRole("button", { name: "2六歩 +55 に替える" })).toBeTruthy();
+        fireEvent.pointerOver(document.querySelectorAll("[data-book-candidate]")[0]);
+        expect(rows()).toEqual([...before.slice(0, -1), "4六歩", "1手目"]);
+    });
+
+    it("一緒に足す手の行は、足した後も同じ高さで残す", async () => {
+        const view = startView({ start: HIRATE, startPly: 0, moves: ["9g9f"] }, 1);
+        const reading = testReading(walkLine(view.line)[1].sfen, 9, "3c3d:50 8c8d:60");
+        /** 足した手が替わると、手順を引き直す。 */
+        const bookOf = (tree: Record<string, string>) => {
+            const { book, setState } = createTestBook(tree);
+            setState({ additions: { ...book.getState().additions } });
+            const similar = async () => undefined;
+            return { ...book, similar } as unknown as PageProps["book"];
+        };
+        const before = bookOf({ "": "2g2f:40" });
+        const after = bookOf({ "": "2g2f:40 9g9f:50", "9g9f": "3c3d:50" });
+        const { rerender } = render(<Page book={before} view={view} reading={reading} />);
+        await screen.findByText("足すと ☗9六歩 も入ります");
+        rerender(<Page book={after} view={view} reading={reading} />);
+        await screen.findByText("☗9六歩 も一緒に入りました");
+    });
+
+    it("今の読みで最善の 1 手にだけ印を付け、行の順は変えず、順位の数字も出さない", async () => {
         const { read } = setUp(IN_BOOK);
         await read(testReading(HIRATE, 9, "2g2f:50 7g7f:40"));
         const before = rows();
         const filled = () =>
             [...document.querySelectorAll("[data-book-candidate]")]
-                .filter((row) => row.querySelector("[class~='bg-wafuu-shu/15']"))
-                .map((row) => row.textContent?.slice(0, 4));
-        const told = () => document.querySelector("[data-best-read]")?.textContent;
-        expect([filled(), told()]).toEqual([["12六歩"], "最善☗2六歩+50"]);
+                .filter((row) => row.querySelector("[class~='fill-wafuu-shu']"))
+                .map((row) => row.textContent?.slice(0, 3));
+        expect(filled()).toEqual(["2六歩"]);
         await read(testReading(HIRATE, 10, "7g7f:80 2g2f:50"));
-        expect([filled(), told()]).toEqual([["27六歩"], "最善☗7六歩+80"]);
+        expect(filled()).toEqual(["7六歩"]);
         expect(rows()).toEqual(before);
     });
 
@@ -304,20 +393,16 @@ describe("検討", () => {
         expect(screen.queryByRole("button", { name: "読みを隠す" })).toBeNull();
         await read(testReading(HIRATE, 16, "7g7f:80 2g2f:50", { running: false }));
         expect(screen.getByText("深さ 16")).toBeTruthy();
-        expect(screen.getByRole("button", { name: /^7六歩, 2位, .*今の読み \+80/ })).toBeTruthy();
+        expect(screen.getByRole("button", { name: /^7六歩, .*今の読み \+80, 1位/ })).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "読みを隠す" }));
         expect(setPanel).toHaveBeenCalledExactlyOnceWith("moves");
     });
 
-    it.each([
-        ["混ざるときだけ、値を替えられない行にわけを書く", "2g2f:50 7g7f:70", 1],
-        ["混ざらなければ、わけを繰り返さない", "2g2f:50 4g4f:70", 0],
-    ])("替えられる行と%s", async (_, text, count) => {
+    it("先の手から値が決まる手には、替えるボタンを出さない", async () => {
         const { read } = setUp({ "": "2g2f:44 7g7f:40", "2g2f": "8c8d:44" });
-        await read(testReading(HIRATE, 9, text));
-        await waitFor(() => expect(rows().length).toBeGreaterThan(1));
-        expect(screen.queryAllByText("先の手で決まる")).toHaveLength(count);
-        expect(screen.queryByRole("button", { name: "2六歩 値を替える" })).toBeNull();
+        await read(testReading(HIRATE, 9, "2g2f:50 7g7f:70"));
+        await screen.findByRole("button", { name: "7六歩 +70 に替える" });
+        expect(screen.queryByRole("button", { name: /^2六歩 .*替える/ })).toBeNull();
     });
 
     it("定跡にない局面では、読めた手の順に並べ、止めたら良い順にする", async () => {

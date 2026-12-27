@@ -1,4 +1,5 @@
-import { BOOK_PANELS, type BookPanel } from "./view";
+export const BOOK_PANELS = ["moves", "image", "place", "analyze", "added", "cut"] as const;
+export type BookPanel = (typeof BOOK_PANELS)[number];
 
 /** `/book` の URL に出すもの。手元のファイルの名前と局面、渡された棋譜は、どれも出さない。 */
 export interface BookSearch {

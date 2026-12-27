@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import {
     BookLineFold,
     BookLineHeading,
@@ -9,10 +10,14 @@ import {
     type MoveDisplayNotation,
     withTurnMark,
 } from "@shogi/ui/notation/moveDisplay";
-import { outsideMark } from "../similar/outside";
+import { rem } from "../layout";
+import { isOutside } from "../similar/outside";
 import type { ViewerPosition } from "../viewer/context";
+import { moveKey } from "../viewer/values";
 import { lineLabels } from "./labels";
 import type { VirtualRow } from "./VirtualRows";
+
+const CONTINUED_GAP = 12;
 
 interface LineRowsOptions {
     line: readonly ViewerPosition[];
@@ -24,6 +29,8 @@ interface LineRowsOptions {
     loose?: boolean;
     notation: MoveDisplayNotation;
     height: number;
+    /** 評価値がいま替わった手 (`moveKey`)。 */
+    changed: ReadonlySet<string>;
     onSelect: (ply: number) => void;
     /** 手数 `ply` の、ほかの候補を全部見る。 */
     onMore: (ply: number) => void;
@@ -38,14 +45,13 @@ export function lineRows({
     loose = false,
     notation,
     height,
+    changed,
     onSelect,
     onMore,
     keyPrefix = "",
 }: LineRowsOptions): VirtualRow[] {
     const labels = lineLabels();
-    /** 手順の `i` 番目の手。候補手に無ければ undefined。 */
-    const moveAt = (i: number) =>
-        i > 0 ? line[i - 1].moves.find(({ usi }) => usi === line[i].move) : undefined;
+    const outside = t("bookPage.line.outside");
     return line.map(({ ply, move, passed }, i) => ({
         key: `${keyPrefix}${ply}`,
         height,
@@ -58,20 +64,20 @@ export function lineRows({
             if (i === 0 || move === null) {
                 return <BookLineRow {...shared} ply={loose ? undefined : ply} name={start} />;
             }
-            const { position, moves, move: before } = line[i - 1];
+            const { sfen, position, moves, move: before } = line[i - 1];
             const name = formatBookMove(position, move, notation, before);
-            const found = moveAt(i);
-            const mark = outsideMark(line, i);
+            const found = moves.find(({ usi }) => usi === move);
             return (
                 <BookLineRow
                     {...shared}
                     ply={ply}
                     name={withTurnMark(position.turn, name)}
                     value={found?.value}
-                    note={mark ? labels[mark] : undefined}
+                    note={isOutside(line, i) ? outside : undefined}
+                    repeats={isOutside(line, i - 1)}
+                    changed={changed.has(moveKey(sfen, move))}
                     added={found?.origin === "added"}
                     extended={!passed}
-                    steady={found !== undefined && found.value === moveAt(i - 1)?.value}
                     more={moves.length - (found ? 1 : 0)}
                     onMore={() => onMore(ply)}
                 />
@@ -94,8 +100,31 @@ export const foldRow = (
     height: number,
 ): VirtualRow => ({ key, height, node: () => <BookLineFold {...fold}>{text}</BookLineFold> });
 
-/** 棋譜に書いてあったが、盤には進められない手。 */
-export const stopRow = (
-    stop: { ply: number; name: string; note: string },
-    height: number,
-): VirtualRow => ({ key: "stop", height, node: () => <BookLineStop {...stop} /> });
+/** 棋譜を途中で止めた所。 */
+export const stopRow = (stop: { title: string; why: string }, height: number): VirtualRow => ({
+    key: "stop",
+    height: 2 * height,
+    node: () => <BookLineStop {...stop} />,
+});
+
+/** 棋譜の後に続く定跡の手。棋譜の手と見分けられるように、間を空けて、別の地の色にまとめる。 */
+export function continuedRows(rows: readonly VirtualRow[], height: number): VirtualRow[] {
+    const heading: VirtualRow = {
+        key: "continued",
+        height: height + CONTINUED_GAP,
+        node: () => (
+            <div className="h-full" style={{ paddingTop: rem(CONTINUED_GAP) }}>
+                <div className="h-full bg-wafuu-washi">
+                    <BookLineHeading>{t("bookPage.line.continued")}</BookLineHeading>
+                </div>
+            </div>
+        ),
+    };
+    return [
+        heading,
+        ...rows.map((row) => ({
+            ...row,
+            node: () => <div className="h-full bg-wafuu-washi">{row.node()}</div>,
+        })),
+    ];
+}

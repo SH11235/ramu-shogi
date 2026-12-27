@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { rem } from "../layout";
-import { VirtualRows } from "./VirtualRows";
+import { cutHeight, VirtualRows } from "./VirtualRows";
 
 const rows = Array.from({ length: 424 }, (_, i) => ({
     key: `row${i}`,
@@ -99,11 +99,45 @@ it("フォーカスのある行が送って消えたら、欄がフォーカス�
     expect(document.activeElement).toBe(document.body);
 });
 
-it("残す行は、離れた所まで送っても描いておき、見えている行には数えない", () => {
-    const onVisible = vi.fn();
-    const kept = rows.map((row, i) => ({ ...row, stays: i === 2 }));
-    render(<VirtualRows {...shown} rows={kept} top={4000} onVisible={onVisible} />);
-    expect(screen.getByRole("button", { name: "2" }).closest("li")?.className).toContain("sticky");
-    expect(screen.queryByRole("button", { name: "1" })).toBeNull();
-    expect(onVisible.mock.lastCall?.[0][0]).toBe("row100");
+it("見張る行が、送って描かれなくなったことを知らせる", () => {
+    const onWatch = vi.fn();
+    const watching = { ...shown, watch: "row2", onWatch };
+    const { rerender } = render(<VirtualRows {...watching} top={0} />);
+    expect(onWatch).not.toHaveBeenCalledWith(false);
+    rerender(<VirtualRows {...watching} top={4000} anchor="b" />);
+    expect(onWatch).toHaveBeenLastCalledWith(false);
+    rerender(<VirtualRows {...watching} watch={null} top={4000} anchor="b" />);
+    expect(onWatch).toHaveBeenLastCalledWith(true);
+});
+
+it("外の欄に送らせるときは、上端の見出しに隠れた行を、見えている行に数えない", () => {
+    const options = vi.fn();
+    vi.stubGlobal("IntersectionObserver", function IntersectionObserver(_: unknown, init: unknown) {
+        options(init);
+        return { observe: () => undefined, disconnect: () => undefined };
+    });
+    const few = { ...shown, rows: rows.slice(0, 5), top: 0, watch: "row1", onWatch: vi.fn() };
+    render(
+        <div data-kifu-scroll="" data-testid="outer">
+            <VirtualRows {...few} height={undefined} covered={68} />
+        </div>,
+    );
+    expect(options).toHaveBeenCalledWith({
+        threshold: 0.5,
+        root: screen.getByTestId("outer"),
+        rootMargin: "-68px 0px 0px",
+    });
+    vi.unstubAllGlobals();
+});
+
+it("全部は入らない高さでは、下端の字が半分に切れて見える所まで低くする", () => {
+    const five = rows.slice(0, 5);
+    expect([300, 200, 199, 165, 141].map((room) => cutHeight(five, room))).toEqual([
+        200, 200, 180, 140, 140,
+    ]);
+    // 1 行の半分も入らなければ、入るだけ見せる。
+    expect(cutHeight(five, 15)).toBe(15);
+    // 2 段の行は、段の間でなく、下の段の字で切る。
+    const tall = [...rows.slice(0, 1), { ...rows[1], height: 81 }, rows[2]];
+    expect([160, 100, 93].map((room) => cutHeight(tall, room))).toEqual([141, 94, 20]);
 });

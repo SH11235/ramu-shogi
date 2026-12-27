@@ -132,7 +132,7 @@ export function CutPanel() {
 
     return (
         <Panel title={t("bookPage.cut.title")} onClose={() => actions.setPanel("moves")}>
-            <div className="flex flex-col gap-4 py-3">
+            <div className="flex flex-col gap-4 py-3 md:max-w-lg">
                 <Origin target={target} />
                 <fieldset className="flex flex-col gap-2">
                     <legend className={cn(LEGEND, "flex flex-wrap items-baseline gap-x-3")}>

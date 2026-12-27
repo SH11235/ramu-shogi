@@ -26,6 +26,8 @@ interface Options {
     target: ReadTarget;
     /** `reading` の間は、局面が替わるとその局面を続けて読む。 */
     analysis: Pick<AnalysisSwitch, "reading" | "start" | "stop" | "fail">;
+    /** どの評価関数を使うかを、まだ選んでいない。 */
+    onUndecided: () => void;
 }
 
 const untilVisible = () =>
@@ -35,7 +37,7 @@ const untilVisible = () =>
     });
 
 /** いまの局面を読む。画面から外れるとエンジンを手放す。`dialog` は、評価関数が要るときに尋ねる。 */
-export function useBookReader({ engine, target, analysis }: Options) {
+export function useBookReader({ engine, target, analysis, onUndecided }: Options) {
     const { reading } = analysis;
     const [state, setState] = useState<ReaderState>(NOTHING_READ);
     const reader = useRef<BookReader>(undefined);
@@ -53,6 +55,10 @@ export function useBookReader({ engine, target, analysis }: Options) {
         const found = await ensure(signal);
         if (signal.aborted) return;
         if (found === "declined") return analysis.stop();
+        if (found === "undecided") {
+            analysis.stop();
+            return onUndecided();
+        }
         if (found === "failed") {
             setState((before) => ({ ...before, trouble: "noEvaluator" }));
             return analysis.fail();

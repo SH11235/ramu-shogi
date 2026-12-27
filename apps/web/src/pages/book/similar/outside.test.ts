@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { outsideMark, outsideOf } from "./outside";
+import { isOutside, outsideOf } from "./outside";
 
 const at = (
     ply: number,
@@ -13,34 +13,17 @@ const at = (
     moves: candidates.map((usi) => ({ usi })),
 });
 
-describe("棋譜の行の印", () => {
-    const marks = (line: ReturnType<typeof at>[]) => line.map((_, i) => outsideMark(line, i));
-
-    it("外れたきりの手には、その 1 手だけに印を付ける", () => {
-        const left = [at(0, null, ["7g7f"]), at(1, "9g9f"), at(2, "3c3d"), at(3, "1g1f")];
-        expect(marks(left)).toEqual([null, "left", null, null]);
-        // 候補手にある手の先が無いだけなら、外れた手ではない。
-        const ended = [at(0, null, ["7g7f"]), at(1, "7g7f"), at(2, "3c3d")];
-        expect(marks(ended)).toEqual([null, null, null]);
-    });
-
-    it("後で定跡の局面に戻るなら、外れた最初の手に、一度外れると書く", () => {
-        const back = [
-            at(0, null, ["7g7f"]),
-            at(1, "9g9f", ["8c8d"]),
-            at(2, "3c3d", ["2g2f"]),
-            at(3, "2g2f", ["8c8d"]),
-            at(4, "1c1d"),
-        ];
-        expect(marks(back)).toEqual([null, "detour", null, null, "left"]);
-    });
+it("候補手に無い手だけを、定跡に無い手とする。引き終わるまでは決めない", () => {
+    const line = [at(0, null, ["7g7f"]), at(1, "9g9f", ["8c8d"]), at(2, "8c8d"), at(3, "1g1f")];
+    expect(line.map((_, i) => isOutside(line, i))).toEqual([false, true, false, true]);
+    expect(isOutside([at(0, null, [], null), at(1, "9g9f")], 1)).toBe(false);
 });
 
 describe("定跡からの外れ方", () => {
     const line = [at(0, null, ["7g7f"]), at(1, "7g7f", ["3c3d"]), at(2, "3c3d"), at(3, "1g1f")];
 
-    it("候補手にある手の先が無ければ、その手までを定跡とする", () => {
-        const reason = { kind: "bookUntil", ply: 2 };
+    it("候補手にある手の先が無ければ、その次の手から定跡に無い", () => {
+        const reason = { kind: "bookUntil", ply: 3, returns: false };
         expect(outsideOf(line, 2, false)).toEqual({ reason, lastPly: 1, distance: 0 });
         expect(outsideOf(line, 3, false)).toEqual({ reason, lastPly: 1, distance: 1 });
     });
@@ -62,7 +45,7 @@ describe("定跡からの外れ方", () => {
             returns: true,
         });
         expect(outsideOf(back, 3, true)).toMatchObject({
-            reason: { kind: "bookUntil", ply: 3 },
+            reason: { kind: "bookUntil", ply: 4 },
             lastPly: 2,
         });
     });

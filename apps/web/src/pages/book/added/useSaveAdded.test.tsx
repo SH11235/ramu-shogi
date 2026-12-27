@@ -38,7 +38,8 @@ it("ダウンロードで渡しただけなら、保存できたと確かめる�
     await save();
     expect(keptFile).not.toHaveBeenCalled();
     const [{ message, action, persistent }] = notify.mock.calls[0];
-    expect(message).toBe(t("bookPage.export.downloadStarted"));
+    expect(message).toBe(t("bookPage.export.downloadCheck"));
+    expect(action?.label).toBe(t("bookPage.export.confirmSaved"));
     expect(persistent).toBe(true);
     action?.onSelect();
     expect(keptFile).toHaveBeenCalledWith(FILE);

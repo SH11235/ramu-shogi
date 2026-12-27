@@ -55,7 +55,7 @@ function Card({ point, name, arrow, children, waiting, failure, onOpen }: CardPr
                 onClick={onOpen}
             >
                 {/* 盤はどれも似ているので、選ぶ手がかりになる名前を先に読ませる。 */}
-                <span className="flex w-full flex-1 flex-wrap content-start items-baseline justify-between gap-x-1 px-2 py-1.5">
+                <span className="flex w-full flex-1 flex-wrap content-start items-baseline justify-between gap-x-1 px-2 py-1.5 max-md:flex-col">
                     <span className="text-base font-semibold text-wafuu-sumi md:text-lg @xs:text-xl">
                         {name}
                     </span>

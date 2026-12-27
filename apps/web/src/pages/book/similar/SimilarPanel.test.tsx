@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestBook, HIRATE } from "../book-test-support";
+import { useRecordOutcome } from "../give/useConclusion";
 import { bookLayout } from "../layout";
 import { useBookLine } from "../useBookLine";
 import { type BookView, openLine, startView } from "../view";
@@ -86,8 +87,10 @@ function show(
         const [view, set] = useState(start);
         setView = set;
         const state = book.getState();
+        const shown = useBookLine(client, view, state.additions);
         const viewer = {
-            ...useBookLine(client, view, state.additions),
+            ...shown,
+            record: useRecordOutcome(view, shown.line),
             book: client,
             state,
             view,
@@ -331,7 +334,7 @@ describe("似た局面へ移った後", () => {
         };
         const { setBoardMarks, setView } = show({ ...view, ply: 1 });
         await screen.findByRole("button", { name: /候補手/ }).catch(() => undefined);
-        expect(setBoardMarks).toHaveBeenLastCalledWith({ squares: ["2f", "2g"], arrows: "none" });
+        expect(setBoardMarks).toHaveBeenLastCalledWith({ squares: ["2f", "2g"] });
         await setView({ ...view, ply: 2 });
         expect(setBoardMarks).toHaveBeenLastCalledWith(null);
     });

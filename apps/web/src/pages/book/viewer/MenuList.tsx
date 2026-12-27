@@ -35,7 +35,7 @@ export function MenuList({ groups, pick }: MenuListProps) {
                     onClick={() => pick(onSelect)}
                 >
                     {label}
-                    {blocked && <span className="text-xs">{blocked}</span>}
+                    {blocked && <span className="text-xs [word-break:auto-phrase]">{blocked}</span>}
                 </button>
             ))}
         </div>

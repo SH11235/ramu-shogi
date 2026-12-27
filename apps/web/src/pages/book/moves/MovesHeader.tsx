@@ -18,28 +18,49 @@ import { useSlow } from "./useShownPosition";
 /** 検討を始めたことを数える。止めたときは数えない。 */
 const ANALYZE = { usageAction: "book.analyze" };
 
+export type MovesShown = "line" | "table" | "tree";
+
 interface MovesHeaderProps {
     at: ViewerPosition;
-    showsTree: boolean;
+    shown: MovesShown;
+    onShow: (shown: MovesShown) => void;
+    /** 表の代わりに、似た局面を出している。 */
+    similar: boolean;
     tree: TreeView;
     analysis: AnalysisSwitch;
     /** 検討の値を並べている。 */
     reads: boolean;
-    /** 棋譜を重ねて出す。欄が並ぶ画面では省く。 */
-    onLine?: () => void;
 }
 
-/** 次の手の欄の見出し。表と木、検討の開始と停止で、ボタンの位置を変えない。 */
-export function MovesHeader({ at, showsTree, tree, analysis, reads, onLine }: MovesHeaderProps) {
+/** 次の手の欄の見出し。表と木、検討の開始と停止、手数の桁で、ボタンの位置を変えない。 */
+export function MovesHeader({
+    at,
+    shown,
+    onShow,
+    similar,
+    tree,
+    analysis,
+    reads,
+}: MovesHeaderProps) {
     const { layout, loading, view } = useBookViewer();
     const slow = useSlow(loading);
     const phone = layout.kind === "phone";
     const { turn } = at.position;
     // 棋譜の行を押すと、その手の次の手が並ぶ。どの手を選ぶ欄かを、手数で言う。
     const n = at.ply + 1;
-    const loose = startsLoose(view);
-    const title = loose ? t("bookPage.moves.title") : t("bookPage.moves.titleAt", { n });
-    const short = loose ? title : t("bookPage.moves.titleShort", { n });
+    const given = lineTitle(view);
+    // 盤だけを渡されて手数が分からない。1 手目と書くと、初手に見える。
+    const uncounted = startsLoose(view) && view.line.startPly <= 1;
+    const title =
+        shown === "line"
+            ? given.title
+            : similar && shown === "table"
+              ? t("bookPage.similar.title")
+              : uncounted
+                ? t("bookPage.moves.title")
+                : t("bookPage.moves.titleAt", { n });
+    const isCount = title === t("bookPage.moves.titleAt", { n });
+    const short = isCount ? t("bookPage.moves.titleShort", { n }) : title;
     const mark = slow ? (
         <Spinner size="sm" className="text-wafuu-sumi-light" />
     ) : (
@@ -48,7 +69,8 @@ export function MovesHeader({ at, showsTree, tree, analysis, reads, onLine }: Mo
         </span>
     );
     const { reading } = analysis;
-    const labels = phone
+    const narrow = isNarrow(layout);
+    const labels = narrow
         ? { start: t("bookPage.viewer.analyzeShort"), stop: t("bookPage.viewer.stopShort") }
         : { start: t("bookPage.viewer.analyze"), stop: t("bookPage.viewer.stop") };
     // 定跡に無い局面では、検討が次の一手になる。
@@ -67,9 +89,8 @@ export function MovesHeader({ at, showsTree, tree, analysis, reads, onLine }: Mo
                     tabIndex={-1}
                     className={cn(
                         SECTION_TITLE_CLASS,
-                        "min-w-0 outline-none",
-                        phone && "flex-1",
-                        isNarrow(layout) && "text-lg",
+                        "min-w-0 flex-1 outline-none",
+                        narrow && "text-lg",
                     )}
                 >
                     <FitText
@@ -86,18 +107,15 @@ export function MovesHeader({ at, showsTree, tree, analysis, reads, onLine }: Mo
                         {t(turn === "sente" ? "common.senteLabel" : "common.goteLabel")}
                     </span>
                 </h2>
-                {onLine && (
-                    <Button variant="outline" className="px-3" onClick={onLine}>
-                        {lineTitle(view).short}
-                    </Button>
-                )}
-                <BookChoice
+                <BookChoice<MovesShown>
                     options={[
+                        // 棋譜の欄が並ぶ画面では、選ぶ物に入れない。
+                        ...(phone ? [{ value: "line", label: given.short } as const] : []),
                         { value: "table", label: t("bookPage.tree.table") },
                         { value: "tree", label: t("bookPage.tree.tree") },
                     ]}
-                    value={showsTree ? "tree" : "table"}
-                    onChange={tree.show}
+                    value={shown}
+                    onChange={onShow}
                     className="shrink-0"
                     // 幅を等分すると、長い方の字の左右だけ余白が狭くなる。
                     optionClassName="flex-auto px-3"
@@ -105,7 +123,7 @@ export function MovesHeader({ at, showsTree, tree, analysis, reads, onLine }: Mo
                 <Button
                     variant={first ? "default" : "outline"}
                     // 押しても幅を変えない。隣のボタンが動くと、続けて押したときに違うものを押す。
-                    className={cn("shrink-0 px-1", phone ? "w-14" : "ms-auto w-24")}
+                    className={cn("shrink-0 px-2", phone ? "w-14" : narrow ? "w-16" : "w-28")}
                     data-usage-action={reading ? undefined : ANALYZE.usageAction}
                     onClick={analysis.toggle}
                 >
@@ -113,7 +131,7 @@ export function MovesHeader({ at, showsTree, tree, analysis, reads, onLine }: Mo
                 </Button>
             </div>
             {/* 見出しの幅は表と同じにして、木に替えてもボタンを動かさない。右に空きの残る幅でだけ出す。 */}
-            {showsTree && !phone && layout.kind !== "middle" && (
+            {shown === "tree" && !phone && layout.kind !== "middle" && (
                 <span className="ms-auto pe-2">
                     <BookTreeZoom
                         zoom={tree.zoom}

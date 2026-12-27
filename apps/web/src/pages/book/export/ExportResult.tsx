@@ -66,7 +66,8 @@ export function ExportResult({ done, exporting }: { done: ExportDone; exporting:
             {actions.map((action) => (
                 <Button
                     key={action}
-                    className="max-md:flex-1"
+                    // 押した後に名前が替わっても、隣のボタンが動かない幅。
+                    className="max-md:flex-1 md:min-w-44"
                     variant={action === primary ? "default" : "outline"}
                     onClick={buttons[action].onSelect}
                 >

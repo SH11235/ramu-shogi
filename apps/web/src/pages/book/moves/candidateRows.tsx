@@ -17,12 +17,11 @@ interface CandidateRowsOptions extends Pick<MoveTable, "best" | "next" | "played
     reads?: {
         /** これから値が入る手。 */
         waits: readonly string[];
-        action: (row: MoveRow) => ReactNode;
-        /** ボタンの無い行で、そのわけ。 */
-        note: (row: MoveRow) => string | undefined;
-        /** すぐ下に、一緒に足した手が続く行。 */
-        joins: (row: MoveRow) => boolean;
     };
+    /** 行の右端のボタン。 */
+    action: (row: MoveRow) => ReactNode;
+    /** 評価値がいま替わった手か。 */
+    isChanged: (usi: string) => boolean;
     onSelect: (usi: string) => void;
     onPreview: (usi: string | null) => void;
 }
@@ -38,6 +37,8 @@ export function candidateRows({
     played,
     ahead,
     reads,
+    action,
+    isChanged,
     onSelect,
     onPreview,
 }: CandidateRowsOptions): VirtualRow[] {
@@ -65,9 +66,8 @@ export function candidateRows({
                             waits: reads.waits.includes(usi),
                         }
                     }
-                    action={reads?.action(row)}
-                    note={reads?.note(row)}
-                    joins={reads?.joins(row)}
+                    action={action(row)}
+                    changed={isChanged(usi)}
                     onSelect={onSelect}
                     onPreview={onPreview}
                     labels={labels}

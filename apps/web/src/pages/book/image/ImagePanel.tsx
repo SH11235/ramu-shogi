@@ -1,4 +1,4 @@
-import { parseStudySfen, type Square } from "@shogi/app-core";
+import { type Player, parseStudySfen, type Square } from "@shogi/app-core";
 import { type BoardCorners, createBoardReader } from "@shogi/board-reader";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
@@ -36,6 +36,7 @@ import {
     positionOf,
     readDraft,
     reverseDraft,
+    sides,
     squares,
     unsettled,
 } from "./reading";
@@ -206,16 +207,12 @@ function ImageSlot({ children }: { children: ReactNode }) {
     );
 }
 
-/** 勧める局面。画像の向きのままの局面が 2 つ以上あれば、選べない。 */
-function likeliest([first, second]: readonly Match[]): Match | null {
-    if (!first) return null;
-    return second && first.mirrored === second.mirrored ? null : first;
-}
-
 interface FoundProps {
     matches: readonly Match[] | null;
-    /** 後手が手前の画像と分かったか。 */
-    turned: boolean;
+    /** どちらの向きでも定跡にある盤の、手前の側。片方の向きにしか無ければ省く。 */
+    near?: { side: Player; onChange: (side: Player) => void };
+    /** 見直す升が残っていない。 */
+    settled: boolean;
     onOpen: (match: Match) => void;
     failed: boolean;
     retry: () => void;
@@ -224,7 +221,7 @@ interface FoundProps {
 }
 
 /** 読み取った盤が、定跡のどこにあるか。 */
-function Found({ matches, turned, onOpen, failed, retry, opening, onOpening }: FoundProps) {
+function Found({ matches, near, settled, onOpen, failed, retry, opening, onOpening }: FoundProps) {
     const notation = useMoveDisplayNotation();
     if (failed) {
         return (
@@ -238,8 +235,8 @@ function Found({ matches, turned, onOpen, failed, retry, opening, onOpening }: F
             </div>
         );
     }
-    if (!matches) return <Spinner size="sm" className="text-wafuu-sumi" />;
-    if (matches.length === 0) {
+    if (!matches && !near) return <Spinner size="sm" className="text-wafuu-sumi" />;
+    if (matches?.length === 0) {
         return (
             <div className="flex flex-col items-start gap-2">
                 <p role="status">{t("bookPage.image.unknown")}</p>
@@ -254,7 +251,22 @@ function Found({ matches, turned, onOpen, failed, retry, opening, onOpening }: F
     return (
         <div className="flex flex-col gap-3">
             <p role="status">{t("bookPage.image.known")}</p>
-            {matches.map((match) => (
+            {near && (
+                <BookChoice
+                    className="md:max-w-80"
+                    value={near.side}
+                    onChange={near.onChange}
+                    options={sides.map((side) => ({
+                        value: side,
+                        label: t(
+                            side === "sente"
+                                ? "bookPage.image.nearSente"
+                                : "bookPage.image.nearGote",
+                        ),
+                    }))}
+                />
+            )}
+            {matches?.map((match) => (
                 <div key={match.sfen} className="flex flex-col items-start gap-2">
                     <BookPositionText
                         position={match}
@@ -263,12 +275,11 @@ function Found({ matches, turned, onOpen, failed, retry, opening, onOpening }: F
                         labels={positionLabels()}
                     />
                     <Button
-                        variant={match === likeliest(matches) ? "default" : "outline"}
+                        // 盤が同じで手番や持ち駒の違う局面が並ぶ間と、駒を見直す間は、どれも勧めない。
+                        variant={settled && matches.length === 1 ? "default" : "outline"}
                         onClick={() => onOpen(match)}
                     >
-                        {match.mirrored !== turned
-                            ? t("bookPage.image.openMirrored")
-                            : t("bookPage.image.open")}
+                        {t("bookPage.image.open")}
                     </Button>
                 </div>
             ))}
@@ -289,7 +300,12 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
     const viewer = useBookViewer();
     const { book, state, layout } = viewer;
     const { reading } = scan;
-    const { matches, failed, retry } = useMatches(busy ? null : boardPart(scan.draft));
+    const { matches: all, failed, retry } = useMatches(busy ? null : boardPart(scan.draft));
+    // 向きを替えると探し直すので、届くまで切り替えを残す。
+    const [both, setBoth] = useState(false);
+    const hasBoth = all ? new Set(all.map(({ mirrored }) => mirrored)).size > 1 : both;
+    if (hasBoth !== both) setBoth(hasBoth);
+    const matches = hasBoth ? (all?.filter(({ mirrored }) => !mirrored) ?? null) : all;
     // 定跡にあるのが先後を入れ替えた局面だけなら、後手が手前の画像。直している間に見つからなくなっても、
     // 盤の向きは替えない。
     const [turned, setTurned] = useState(false);
@@ -312,7 +328,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
     const rows = useRef<HTMLDivElement>(null);
     const readBoard = {
         // 画像から読まない持ち駒も、勧める局面の分を出す。
-        sfen: likeliest(matches ?? [])?.sfen ?? `${board} b -`,
+        sfen: matches?.length === 1 ? matches[0].sfen : `${board} b -`,
         flipped,
         marked: [...doubtful, ...(problem?.squares ?? [])],
         busy,
@@ -324,7 +340,17 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
     const found = (
         <Found
             matches={matches}
-            turned={turned}
+            near={
+                hasBoth
+                    ? {
+                          side: draft.reversed ? "gote" : "sente",
+                          onChange: (side) => {
+                              if ((side === "gote") !== draft.reversed) save(reverseDraft(draft));
+                          },
+                      }
+                    : undefined
+            }
+            settled={doubtful.length === 0}
             onOpen={(match) =>
                 openRoute(
                     { ...viewer, view: { ...viewer.view, flipped: scan.draft.reversed } },
@@ -338,6 +364,22 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
             onOpening={() => setOpening(true)}
         />
     );
+    const review = (
+        <div ref={rows} inert={busy} className="py-1">
+            <p className="py-1 text-wafuu-sumi-light">
+                {isUnsure(scan)
+                    ? t("bookPage.image.warning")
+                    : doubtful.length > 0
+                      ? t("bookPage.image.check", { n: doubtful.length })
+                      : t("bookPage.image.hint")}
+            </p>
+            <ReviewRows draft={draft} setDraft={setDraft} corners={reading.corners} src={src} />
+        </div>
+    );
+    // 駒を見直すと見つかる局面が替わるので、見直す升があれば先に出す。
+    const reviewsFirst = draft.rows.length > 0;
+    // 直す駒が無い間は案内の 1 行だけなので、盤の右の空きに入れて、下の似た局面を見える所まで上げる。
+    const hintsBeside = !phone && beside > 0 && !reviewsFirst;
     const rest = (
         <>
             {none && opening && (
@@ -347,16 +389,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
                     reverse={() => setDraft(reverseDraft(draft))}
                 />
             )}
-            <div ref={rows} inert={busy} className="py-1">
-                <p className="py-1 text-wafuu-sumi-light">
-                    {isUnsure(scan)
-                        ? t("bookPage.image.warning")
-                        : doubtful.length > 0
-                          ? t("bookPage.image.check", { n: doubtful.length })
-                          : t("bookPage.image.hint")}
-                </p>
-                <ReviewRows draft={draft} setDraft={setDraft} corners={reading.corners} src={src} />
-            </div>
+            {!hintsBeside && !(reviewsFirst && (phone || allBeside)) && review}
             {none && (
                 <section>
                     <h3 className="border-b border-border py-2 text-base font-medium">
@@ -389,6 +422,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
         return (
             <PanelBody>
                 {!covered && <PhoneReadBoard {...readBoard} />}
+                {reviewsFirst && review}
                 <div className="py-2">{found}</div>
                 {rest}
             </PanelBody>
@@ -403,7 +437,9 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
                 </div>
                 {beside > 0 && (
                     <div className="min-w-0 flex-1 pt-3">
+                        {allBeside && reviewsFirst && review}
                         {found}
+                        {hintsBeside && review}
                         {allBeside && rest}
                     </div>
                 )}

@@ -28,7 +28,7 @@ const engine = { createClient: vi.fn(), maxThreads: 1 } as unknown as EngineOpti
 const target = { line: { start: HIRATE, startPly: 0, moves: [] }, ply: 0, sfen: "s", wants: [] };
 
 /** 検討を始めた後の、読みの状態と、始める・止める。 */
-const start = () =>
+const start = (onUndecided = vi.fn()) =>
     renderHook(() => {
         const [reading, setReading] = useState(true);
         const [failed, setFailed] = useState(false);
@@ -41,7 +41,7 @@ const start = () =>
                 setFailed(true);
             },
         };
-        return { ...useBookReader({ engine, target, analysis }), ...analysis, failed };
+        return { ...useBookReader({ engine, target, analysis, onUndecided }), ...analysis, failed };
     });
 
 const setHidden = (hidden: boolean) =>
@@ -71,6 +71,15 @@ it("ダウンロードを断ったら、失敗とは言わずに止める", asyn
     const { result } = start();
     await waitFor(() => expect(result.current.reading).toBe(false));
     expect(result.current).toMatchObject({ failed: false, trouble: null });
+    expect(read).not.toHaveBeenCalled();
+});
+
+it("どの AI で読むかをまだ選んでいなければ、失敗とは言わずに止めて、選んでもらう", async () => {
+    evaluator.ensure.mockResolvedValueOnce("undecided");
+    const onUndecided = vi.fn();
+    const { result } = start(onUndecided);
+    await waitFor(() => expect(onUndecided).toHaveBeenCalledOnce());
+    expect(result.current).toMatchObject({ reading: false, failed: false, trouble: null });
     expect(read).not.toHaveBeenCalled();
 });
 

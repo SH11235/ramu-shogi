@@ -2,11 +2,11 @@ import { t } from "@shogi/i18n";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { useState } from "react";
 import { recordEnd } from "../give/receive";
-import { cutMoveName } from "../give/useConclusion";
+import { cutMoveName, cutReason } from "../give/useConclusion";
 import { type BookRoute, branchPly, startsLoose } from "../view";
 import { useBookViewer } from "../viewer/context";
 import { startName } from "../viewer/values";
-import { foldRow, headingRow, lineRows, stopRow } from "./lineRows";
+import { continuedRows, foldRow, headingRow, lineRows, stopRow } from "./lineRows";
 import { rowsHeight, type VirtualRow, VirtualRows } from "./VirtualRows";
 
 /** 上下の余白。 */
@@ -21,7 +21,7 @@ interface LineListProps {
 
 /** 棋譜。似た局面から来た手順なら、探した元の手順を、続きに見えないように上に畳んでおく。 */
 export function LineList({ height, onOpen }: LineListProps) {
-    const { layout, line, origin, brokenAt, view, actions } = useBookViewer();
+    const { layout, line, origin, brokenAt, view, changed, actions } = useBookViewer();
     const notation = useMoveDisplayNotation();
     const [opensOrigin, setOpensOrigin] = useState(false);
     const row = layout.lineRow;
@@ -40,6 +40,7 @@ export function LineList({ height, onOpen }: LineListProps) {
             loose: startsLoose(route),
             notation,
             height: row,
+            changed,
             onSelect: goTo,
             onMore(ply) {
                 onOpen(positions[ply - 1 - positions[0].ply].sfen);
@@ -77,24 +78,28 @@ export function LineList({ height, onOpen }: LineListProps) {
     const ends: VirtualRow[] = [];
     if (end !== null && view.opened.cut) {
         const n = end + 1;
-        const name = cutMoveName({ view, line }, notation);
-        ends.push(
-            name
-                ? stopRow({ ply: n, name, note: t("bookPage.line.illegal") }, row)
-                : headingRow("stop", t("bookPage.line.unreadable", { n }), row),
-        );
+        const move = cutMoveName({ view, line }, notation);
+        const reason = cutReason({ view, line });
+        const title = move
+            ? t("bookPage.line.illegal", { n, move })
+            : t("bookPage.line.unreadable", { n });
+        const why = reason ? t("bookPage.line.stoppedBy", { reason }) : t("bookPage.line.stopped");
+        ends.push(stopRow({ title, why }, row));
     }
-    if (passed < moves.length) {
-        ends.push(headingRow("continued", t("bookPage.line.continued"), row));
-    }
+    if (passed < moves.length) ends.push(...continuedRows(moves.slice(passed), row));
     if (brokenAt !== null) {
         const text = t("bookPage.line.readUntil", { n: brokenAt - 1 });
         ends.push(headingRow("broken", text, row));
     }
-    const rows = [...before, ...moves.slice(0, passed), ...ends, ...moves.slice(passed)];
+    const rows = [...before, ...moves.slice(0, passed), ...ends];
     // 下端の行を、字の途中で切らない。
     const room = Math.floor((height - 2 * PADDING) / row) * row;
-    const current = rows.findIndex(({ key }) => key === String(view.ply)) * row;
+    const current = rowsHeight(
+        rows.slice(
+            0,
+            rows.findIndex(({ key }) => key === String(view.ply)),
+        ),
+    );
     const above = Math.floor((room / row - 1) / 2) * row;
     return (
         <div className="px-1.5 py-1">

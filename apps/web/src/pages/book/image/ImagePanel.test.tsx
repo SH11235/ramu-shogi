@@ -236,13 +236,24 @@ it("定跡にある局面は、手番と持ち駒を書いて、定跡の中の�
     expect(open).toHaveBeenCalledWith(at.line, "image", { ply: 1, given: true, flipped: false });
 });
 
-it("先後を入れ替えた局面もあれば後に出し、押すと後手を手前にして開く", async () => {
-    reader.read.mockResolvedValue(readAs(cellsOf(HIRATE)));
-    const { open } = setup(WIDE, [route([], true), route(["2g2f"])]);
+it("どちらの向きでも定跡にあれば、手前の側を選ばせ、選んだ向きの局面だけを開かせる", async () => {
+    const [, seen] = walkLine(route(["2g2f"]).line);
+    reader.read.mockResolvedValue(readAs(cellsOf(seen.sfen)));
+    const { open, board, book } = setup(PHONE, [route([], true), route(["2g2f"])]);
+    // 読んだ盤を先後逆にして探すと、見つかる向きも入れ替わる。
+    vi.mocked(book.route).mockImplementation(async (at) => {
+        const reversed = vi.mocked(book.withBoard).mock.lastCall?.[0] !== seen.sfen.split(" ")[0];
+        return [route([], !reversed), route(["2g2f"], reversed)][Number(at)];
+    });
     await screen.findByText(t("bookPage.image.known"));
-    const [same, reversed] = [named("この局面を開く"), named("手前を後手として開く")];
-    expect(same.compareDocumentPosition(reversed)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    fireEvent.click(named(t("bookPage.image.openMirrored")));
+    const near = (name: string) => screen.findByRole("button", { name, pressed: true });
+    await near(t("bookPage.image.nearSente"));
+    expect(opens()).toHaveLength(1);
+    fireEvent.click(named(t("bookPage.image.nearGote")));
+    await near(t("bookPage.image.nearGote"));
+    expect(board()?.flipped).toBe(true);
+    await waitFor(() => expect(opens()).toHaveLength(1));
+    fireEvent.click(opens()[0]);
     expect(open).toHaveBeenCalledWith(route([]).line, "image", {
         ply: 0,
         given: true,
@@ -258,7 +269,7 @@ it("先後を入れ替えた局面だけが定跡にあれば、後手が手前�
     expect(board()?.flipped).toBe(true);
     // 画像の左上は、後手を手前にすると 1九になる。
     expect(board()?.position.board["1i"]).toMatchObject({ type: "L", owner: "sente" });
-    expect(screen.queryByRole("button", { name: t("bookPage.image.openMirrored") })).toBeNull();
+    expect(screen.queryByRole("button", { name: t("bookPage.image.nearGote") })).toBeNull();
     fireEvent.click(named(t("bookPage.image.open")));
     expect(open).toHaveBeenCalledWith(route(["2g2f"]).line, "image", {
         ply: 1,
@@ -324,6 +335,20 @@ it("定跡に無い盤を、手番と持ち駒を入れて開く", async () => {
         "image",
         { ply: 1, flipped: false },
     );
+});
+
+it("足りない駒が残っていれば、開くボタンでもそう言い、入れると普通の言い方に戻る", async () => {
+    const cells = cellsOf(HIRATE);
+    cells[8] = { piece: "", choices: ["", "l"], doubtful: false };
+    reader.read.mockResolvedValue(readAs(cells));
+    const { open } = setup(WIDE);
+    fireEvent.click(await screen.findByRole("button", { name: t("bookPage.image.openAsIs") }));
+    screen.getByText(`${t("bookPage.image.missing")}: 香1`);
+    expect(screen.queryByRole("button", { name: t("bookPage.image.open") })).toBeNull();
+    fireEvent.click(named(t("bookPage.image.openMissing")));
+    expect(open).toHaveBeenCalledOnce();
+    fireEvent.click(named("後手の香 ＋"));
+    expect(opens()).toHaveLength(1);
 });
 
 it("持ち駒の行は、盤に全部ある駒の分を出さない", async () => {

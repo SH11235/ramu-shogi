@@ -7,7 +7,6 @@ import type { MoveDisplayNotation } from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
 import { useState } from "react";
 import type { Conclusion } from "../give/conclusion";
-import { useConclusion } from "../give/useConclusion";
 import { isNarrow } from "../layout";
 import type { ShownPosition } from "../moves/useShownPosition";
 import { sfenAfter } from "../positions";
@@ -27,9 +26,9 @@ const CARD_PAD = 10;
 const HEADING_HEIGHT = 40;
 const REASON_HEIGHT = 41;
 const BOTTOM_PAD = 8;
-/** 狭い欄の盤の 1 マス。スマホの欄に 2 枚が並び、パソコンの欄で盤の横の違いが折り返さない。 */
+/** 狭い欄の盤の 1 マス。盤の横の違いが折り返さない。 */
 const SMALL_CELL = 18;
-/** 低い窓で木の下に開くときの 1 マス。盤の下の最善手まで入る。 */
+/** 低い窓で木の下に開くときと、スマホの盤の 1 マス。言葉まで、送らずに見える。 */
 const LOW_CELL = 16;
 
 /** 候補手の欄を、似た局面に替えるか。`at` は、欄に出している局面。 */
@@ -47,41 +46,30 @@ function reasonText(
     reason: OutsideReason,
     notation: MoveDisplayNotation,
 ): string {
-    switch (reason.kind) {
-        case "unknownPosition":
-            return t("bookPage.similar.unknownPosition");
-        case "unknownRecord":
-            return t("bookPage.record.unknown");
-        case "bookUntil": {
-            const { ply: n } = reason;
-            if (n === ply) return t("bookPage.similar.bookEnd");
-            const move = moveNameAt(line, n - line[0].ply, notation);
-            return t("bookPage.record.ended", { n, move });
-        }
-        case "notCandidate": {
-            const { ply: n, returns } = reason;
-            const move = moveNameAt(line, n - line[0].ply, notation);
-            if (n === ply) return t("bookPage.similar.notCandidate", { move });
-            return returns
-                ? t("bookPage.similar.leftAt", { n, move })
-                : t("bookPage.record.left", { n, move });
-        }
-    }
+    if (reason.kind === "unknownPosition") return t("bookPage.similar.unknownPosition");
+    if (reason.kind === "unknownRecord") return t("bookPage.record.unknown");
+    const { ply: n, returns } = reason;
+    // 後で定跡に戻るなら、ここで終わりとは言わない。
+    if (n > ply && !returns) return t("bookPage.similar.bookEnd");
+    const move = moveNameAt(line, n - line[0].ply, notation, true);
+    if (n === ply) return t("bookPage.similar.notCandidate", { move });
+    return returns
+        ? t("bookPage.similar.leftAt", { n, move })
+        : t("bookPage.record.left", { n, move });
 }
 
 /** 欄の上に出ている棋譜の結論が、もう同じことを言っているか。 */
 function isTold(reason: OutsideReason, conclusion: Conclusion | null | undefined): boolean {
     if (reason.kind === "unknownRecord") return conclusion?.kind === "unknown";
     if (reason.kind === "unknownPosition") return false;
-    const kind = reason.kind === "bookUntil" ? "ended" : "left";
-    return conclusion?.kind === kind && conclusion.ply === reason.ply;
+    return conclusion?.kind === "left" && conclusion.ply === reason.ply;
 }
 
 /** `at` の外れ方。候補手がある局面なら null。次の局面が届くまでは、前の局面のまま。 */
 function useOutside(at: ViewerPosition): { text: string | null; outside: Outside } | null {
-    const { line, view, loading } = useBookViewer();
+    const { line, view, loading, record } = useBookViewer();
     const notation = useMoveDisplayNotation();
-    const conclusion = useConclusion();
+    const conclusion = record?.away ? null : record?.conclusion;
     const outside = loading || at.moves.length > 0 ? null : outsideOf(line, at.ply, onKifu(view));
     const latest = outside && {
         outside,
@@ -124,11 +112,12 @@ export function SimilarPanel({ at, height, flows = false, tree }: SimilarPanelPr
         ready ? reachable() : undefined,
     );
     const phone = layout.kind === "phone";
-    const small = tree === "below" ? LOW_CELL : SMALL_CELL;
+    const small = tree === "below" || phone ? LOW_CELL : SMALL_CELL;
     const cell = isNarrow(layout) || tree === "right" ? small : SIMILAR_CELL;
     const isBelow = height === undefined;
     const reason = isBelow ? null : (found?.text ?? null);
-    const above = HEADING_HEIGHT + (reason ? REASON_HEIGHT : 0);
+    const isTitled = isOutside && !flows && !tree;
+    const above = (isTitled ? 0 : HEADING_HEIGHT) + (reason ? REASON_HEIGHT : 0);
     // 途中で切れた札を出さない。スマホでは送って見る。
     const fits =
         isBelow || phone
@@ -152,8 +141,8 @@ export function SimilarPanel({ at, height, flows = false, tree }: SimilarPanelPr
             <div
                 className={cn(
                     "flex shrink-0 items-center justify-between gap-2 border-b border-border px-2 md:px-0",
-                    // 札の題が、すぐ下に同じことを書いている。
-                    phone && isOutside ? "sr-only" : "min-h-10",
+                    // 欄の見出しが、同じことを書いている。
+                    isTitled ? "sr-only" : "min-h-10",
                 )}
             >
                 <h2 ref={heading} tabIndex={-1} className="text-base font-medium outline-none">
@@ -173,7 +162,7 @@ export function SimilarPanel({ at, height, flows = false, tree }: SimilarPanelPr
                         indexing={state.indexing}
                         flipped={view.flipped}
                         cell={cell}
-                        stacked={phone || tree === "below"}
+                        stacked={tree === "below"}
                         onSelect={(index) => actions.openSimilar(cards, index)}
                     />
                 ) : (
