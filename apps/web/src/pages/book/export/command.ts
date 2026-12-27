@@ -1,7 +1,6 @@
 import type { BookLine, OpenBook } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
-import { openingAlong } from "../added/names";
-import { SAMPLE_ID } from "../sample";
+import { openingAlong, SAMPLE_ID } from "../sample";
 
 type Named = Pick<OpenBook, "id" | "name" | "format">;
 

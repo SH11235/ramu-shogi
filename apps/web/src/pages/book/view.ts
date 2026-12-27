@@ -94,6 +94,10 @@ export const isAway = ({ line, given, opened }: BookView) =>
     line.startPly !== opened.line.startPly ||
     line.moves.some((move, i) => opened.shown[i] !== undefined && opened.shown[i] !== move);
 
+/** 初めの局面を出しただけで、まだ何も見ていないか。 */
+export const isUntouched = ({ line, from, opened }: BookView) =>
+    from === "book" && opened.opening === null && line.moves.length === 0;
+
 /** 渡された棋譜の手順の上にいるか。棋譜の終わりから先へ延ばしていてもよい。 */
 export const onKifu = (view: BookView) => view.opened.from === "kifu" && !isAway(view);
 

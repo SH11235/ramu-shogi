@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestBook, HIRATE } from "../book-test-support";
 import type { AfterOpen } from "../open/afterOpen";
 import { sampleLine } from "../sample";
-import { type BookView, setPanel, startView } from "../view";
+import { type BookView, choose, setPanel, startView } from "../view";
 import { BookViewer } from "./BookViewer";
 import { useBookViewer } from "./context";
 
@@ -64,13 +64,13 @@ afterEach(() => vi.restoreAllMocks());
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
 
-async function show(initial: BookView) {
+async function show(initial: BookView, after = NOTHING) {
     const rootRoute = createRootRoute();
     const page = () => (
         <BookViewer
             client={{ recent: async () => [] } as unknown as BookClient}
             book={book}
-            after={NOTHING}
+            after={after}
             initial={initial}
             openFailure={null}
             onOpen={async () => undefined}
@@ -195,16 +195,44 @@ describe("渡された棋譜", () => {
 describe("画像の局面", () => {
     const hirate = startView({ start: HIRATE, startPly: 0, moves: [] });
 
-    it("定跡にある局面なら、定跡の手順の中の手数と名前で開く", async () => {
-        const { router, press } = await show(hirate);
-        const image = new File([], "board.png", { type: "image/png" });
-        fireEvent.paste(document.body, { clipboardData: { getData: () => "", files: [image] } });
+    const IMAGE = new File([], "board.png", { type: "image/png" });
+
+    async function openPictured(initial: BookView) {
+        const shown = await show(initial);
+        const clipboardData = { getData: () => "", files: [IMAGE] };
+        fireEvent.paste(document.body, { clipboardData });
         await settle();
-        await press("この局面を開く");
+        await shown.press("この局面を開く");
+        return shown;
+    }
+
+    it("定跡にある局面なら、定跡の手順の中の手数と名前で開く", async () => {
+        const { router } = await openPictured(hirate);
         expect(place()).toBe("1手目 ☗2六歩");
         expect(lineRows()?.slice(0, 2)).toEqual(["0開始局面", "1☗2六歩+44"]);
         // 端末の外に残る URL には、渡された局面を書かない。
         expect(Object.keys(router.state.location.search)).toEqual(["book", "given"]);
+    });
+
+    it("戦型を見る前に開いたら、選んでいない平手へ戻る道を出さない", async () => {
+        await openPictured(hirate);
+        expect(place()).toBe("1手目 ☗2六歩");
+        expect(screen.queryByRole("button", { name: /手順へ戻る/ })).toBeNull();
+    });
+
+    it("入口で渡したら、前に見ていた手順へ戻る道を出さない", async () => {
+        const viewed = startView(YAGURA, 2, { opening: "yagura" });
+        const { view } = choose(viewed, "2g2f", YAGURA.moves);
+        const { press } = await show(view, { ...NOTHING, given: { message: null, image: IMAGE } });
+        await press("この局面を開く");
+        expect(place()).toBe("1手目 ☗2六歩");
+        expect(screen.queryByRole("button", { name: /手順へ戻る/ })).toBeNull();
+    });
+
+    it("戦型を見ていたら、その手順へ戻れる", async () => {
+        const { press } = await openPictured(startView(YAGURA, 2, { opening: "yagura" }));
+        await press("矢倉の手順へ戻る");
+        expect(title()).toBe("矢倉");
     });
 
     it("画像が残っていなければ、スマホでも手送りと検討のボタンを出す", async () => {

@@ -13,7 +13,7 @@ import { useAnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { useEvaluatorDialog } from "../analyze/useEvaluatorDialog";
 import type { OpenFailure, OpenOptions } from "../BookPage";
 import { useBookExport } from "../export/useBookExport";
-import { locate, type Received } from "../give/receive";
+import { asOpened, locate, type Received } from "../give/receive";
 import { ViewerGive } from "../give/ViewerGive";
 import type { ImageReview } from "../image/reading";
 import { APP_HEADER_HEIGHT, BOOK_GAP, rem } from "../layout";
@@ -36,6 +36,7 @@ import {
     goTo,
     isAway,
     isBrowsing,
+    isUntouched,
     openLine,
     openSimilar,
     setPanel,
@@ -236,6 +237,8 @@ export function BookViewer({
     const [override, setBoardOverride] = useState<BoardOverride | null>(null);
     const [notice, setNotice] = useState<{ id: number; notice: Notice } | null>(null);
     const [reported, setReported] = useState(openFailure);
+    /** 開いたときに出ていた手順。 */
+    const [firstLine] = useState(initial.line);
 
     const { sfen } = shown.current;
     // 行ごと替わると、マウスが離れた知らせは来ない。
@@ -272,12 +275,14 @@ export function BookViewer({
             update((now) => choose(now, usi, shownIn(now), at, then));
         },
         open(line, from, options) {
-            // 画像を渡して開いた定跡では、後ろに出ているだけの手順へは戻らない。
-            const opens = after.given?.image != null && !isAway(view) ? true : undefined;
-            const show = (at: Received) =>
-                update((now) =>
-                    openLine(now, at.line, at.from, { opens, ...options, ...at.options }),
-                );
+            // 入口で画像や駒を並べる欄を選んだら、後ろに出ているだけの手順へは戻らない。
+            const isBehind = !isAway(view) || view.line === firstLine;
+            const opens = (after.given?.image != null && isBehind) || isUntouched(view);
+            const show = (found: Received) => {
+                const received = { ...found, options: { ...options, ...found.options } };
+                const at = opens ? asOpened(received) : received;
+                update((now) => openLine(now, at.line, at.from, at.options));
+            };
             const asGiven: Received = { line, from, options: {} };
             if (from !== "image" && from !== "placed") return show(asGiven);
             locate(book, line, from).then(show, () => show(asGiven));

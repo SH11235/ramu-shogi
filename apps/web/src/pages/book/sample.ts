@@ -50,6 +50,16 @@ export const openingOf = ({ start, moves }: BookLine) =>
         return line.start === start && line.moves.every((move, i) => move === moves[i]);
     });
 
+/** 手順が見本の戦型の手順の途中か続きで、1 つに決まれば、その戦型。 */
+export function openingAlong({ start, moves }: BookLine): SampleOpening | undefined {
+    const found = SAMPLE_OPENINGS.filter((opening) => {
+        const line = sampleLine(opening);
+        const shared = line.moves.slice(0, moves.length);
+        return line.start === start && shared.every((move, i) => move === moves[i]);
+    });
+    return found.length === 1 ? found[0] : undefined;
+}
+
 /** 後手が組む戦型。 */
 const GOTE_OPENINGS: readonly SampleOpening[] = ["nakabisha", "gangi"];
 
