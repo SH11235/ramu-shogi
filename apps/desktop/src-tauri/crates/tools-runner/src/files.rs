@@ -50,9 +50,8 @@ pub struct Request {
     pub resources: Resources,
     #[serde(default)]
     pub parent_job_id: Option<String>,
-    /// 画面が `values` の USI オプションの引数の先頭に足した、登録済みのエンジンの保存済みのオプション
-    /// (引数の id ごと、足した順)。もう一度実行で、利用者が書いた分と分けてこの分だけを外すのに使う。
-    /// 記録していない (この欄ができる前の、または専用の画面から始めた) ジョブは `None`。
+    /// 画面が USI オプションの引数の先頭に足した、保存済みのオプション。もう一度実行でこの分だけを外す。
+    /// 記録の無いジョブは `None` (値に手を付けずに欄へ戻す)。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saved_engine_options: Option<SavedEngineOptions>,
 }
