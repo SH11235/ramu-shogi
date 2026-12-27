@@ -88,7 +88,7 @@ export function startView(line: BookLine, ply = line.startPly, about?: Opening):
 }
 
 /**
- * `view` から切り出した定跡を開く画面。起点までは通った手しか残らないので、開いた手順から分かれていても、
+ * `view` から切り出した定跡を開く画面。開いた手順の、分かれた所から先は切り出しに入らないので、
  * いまの手順を開いた手順にして、分かれた所や、似た局面を探した元へは戻さない。
  */
 export const cutView = (view: BookView): BookView => ({

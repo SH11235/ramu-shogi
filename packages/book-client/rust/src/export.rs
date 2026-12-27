@@ -6,13 +6,12 @@ use std::ops::ControlFlow;
 use rshogi_book_file::book::{Format, Layout};
 use rshogi_book_file::error::{Error, Phase, Progress};
 use rshogi_book_file::merge::{
-    Estimate, Method, Outcome, Sample, Summary, estimate, merge, partial_limit,
+    Estimate, Method, Outcome, Sample, Summary, estimate, merge, partial_limit, preview,
 };
 use rshogi_book_file::source::ReadAt;
 use serde::Serialize;
 
 use crate::failure::{Code, Result};
-use crate::omitted::{Without, note};
 use crate::reader::Reader;
 
 /// 千日手の評価値。
@@ -24,7 +23,7 @@ const RESERVED_BYTES: u64 = 256 << 20;
 /// 見積もりのために、影響する所だけを実際に解いてみる範囲の上限。
 const TRIED_POSITIONS: usize = 4_000;
 /// `.ybb` の 1 局面の、手を除いたバイト数。
-pub(crate) const YBB_POSITION_BYTES: u64 = 44;
+const YBB_POSITION_BYTES: u64 = 44;
 
 /// 書き出しで解く範囲。
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
@@ -112,7 +111,7 @@ impl<S: ReadAt> Reader<S> {
         let mut tried = None;
         if scope == Scope::Partial {
             // 少し足しただけなら、範囲の上限まで解く見込みは実際の何十倍にもなるので、解いて確かめる。
-            match self.solved(TRIED_POSITIONS)? {
+            match preview(&self.file, layer, DRAW, TRIED_POSITIONS, go_on) {
                 Ok(Outcome::Done(preview)) => tried = Some(preview.solved.max(1)),
                 Err(Error::NotPropagated(_)) => scope = Scope::Full,
                 Err(error @ Error::Io(_)) => return Err(error.into()),
@@ -127,23 +126,19 @@ impl<S: ReadAt> Reader<S> {
             ..Sample::default()
         };
         let cost = estimate(&self.file, layer, DRAW, method, sample, go_on)?;
-        // 書かれていない手を書き足した定跡も、別に持ち越す。
-        let books = if self.omitted()?.is_empty() { 1 } else { 2 };
-        let cache_bytes = books * u64::from(self.cache_bytes);
         Ok(Cost {
             method: scope,
             positions: cost.positions,
-            memory_bytes: cost.memory_bytes + cache_bytes + BUFFER_BYTES as u64,
+            memory_bytes: cost.memory_bytes + u64::from(self.cache_bytes) + BUFFER_BYTES as u64,
             bytes: self.exported_bytes(&cost)?,
         })
     }
 
     fn exported_bytes(&self, cost: &Estimate) -> Result<u64> {
         Ok(match (self.file.format(), self.file.layout()) {
-            (format @ Format::Ybb { .. }, Layout::Ybb(layout)) => {
+            (Format::Ybb { .. }, Layout::Ybb(layout)) => {
                 let head = layout.rows_start - layout.positions * YBB_POSITION_BYTES;
-                let note = note(format, self.omitted()?)?.len() as u64;
-                head + cost.positions * YBB_POSITION_BYTES + cost.rows * layout.row_bytes + note
+                head + cost.positions * YBB_POSITION_BYTES + cost.rows * layout.row_bytes
             }
             _ => self.file.size() + self.added.layer.write_db(Vec::new())?.len() as u64,
         })
@@ -156,7 +151,7 @@ impl<S: ReadAt> Reader<S> {
         out: impl Write,
         on_progress: &mut OnProgress<'_>,
     ) -> Result<Option<Exported>> {
-        let out = io::BufWriter::with_capacity(BUFFER_BYTES, out);
+        let mut out = io::BufWriter::with_capacity(BUFFER_BYTES, out);
         let mut reached = Stage::Read;
         // 影響する所だけを解くときは、解いては範囲を広げるので、段が前に戻る。
         let observer = &mut |Progress { phase, done, total }| {
@@ -169,26 +164,12 @@ impl<S: ReadAt> Reader<S> {
         };
         let method = self.method(scope);
         let layer = &self.added.layer;
-        let completed = self.completed(layer)?;
-        let (merged, mut out) = match &completed {
-            Some(completed) => {
-                let mut out = Without::new(out, completed, self.file.format())?;
-                let merged = merge(&completed.book, layer, DRAW, method, &mut out, observer);
-                (merged, out.finish()?)
-            }
-            None => {
-                let mut out = out;
-                let merged = merge(&self.file, layer, DRAW, method, &mut out, observer);
-                (merged, out)
-            }
-        };
-        let summary = match merged {
+        let summary = match merge(&self.file, layer, DRAW, method, &mut out, observer) {
             Ok(Outcome::Done(summary)) => summary,
             Ok(Outcome::TooWide) | Err(Error::NotPropagated(_)) => return Ok(None),
             Err(error) => return Err(error.into()),
         };
         out.flush()?;
-        let hidden = completed.map_or(0, |completed| completed.hidden());
         let Summary {
             positions,
             rows: moves,
@@ -200,7 +181,7 @@ impl<S: ReadAt> Reader<S> {
         Ok(Some(Exported {
             method: scope,
             positions,
-            moves: moves - hidden,
+            moves,
             changed_values,
             changed_moves,
             unscored,

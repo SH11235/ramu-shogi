@@ -1419,9 +1419,10 @@ describe("切り出しと書き出し", () => {
         const cut = await client.open({ kind: "file", file });
         await expect(cut.position(P26)).resolves.toMatchObject({ known: false });
         await expect(cut.position(P76_34)).resolves.toMatchObject({ known: true });
-        // 選んだ条件の手だけが、元と同じ値で残る。
+        // 先をたどらなかった手も、元と同じ値で残る。
         const { moves } = await cut.position(START);
-        expect(moves).toMatchObject([{ usi: "7g7f", value: 30, loss: 0 }]);
+        expect(moves).toEqual((await book.position(START)).moves);
+        expect(moves).toHaveLength(2);
     });
 
     it("起点が定跡に無ければ、そこまでの手順があっても 1 局面も切り出さない", async () => {

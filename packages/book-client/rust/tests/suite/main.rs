@@ -4,7 +4,6 @@ mod cut;
 mod export;
 mod failure;
 mod lookup;
-mod omitted;
 mod placed;
 mod propagated;
 mod route;

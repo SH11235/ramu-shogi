@@ -19,8 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::export::DRAW;
 use crate::failure::{BAD_REQUEST, Result};
-use crate::omitted::{best_legal, highest};
-use crate::reader::{Reader, recorded};
+use crate::reader::Reader;
 
 /// 全体を解き直して確かめる定跡の、局面の数の上限。
 const WHOLE: usize = 4_000;
@@ -70,10 +69,7 @@ pub(crate) struct Checking {
 #[derive(Debug)]
 struct Found {
     entry: Entry,
-    /// 書かれていない手があれば、その値も含める。
     value: i32,
-    /// 書かれていない手の値。
-    omitted: Option<i32>,
 }
 
 /// 局面から進む合法手。
@@ -159,10 +155,7 @@ impl<S: ReadAt> Reader<S> {
     fn start_checking(&self) -> Result<Checking> {
         let mut checking = Checking {
             whole: if self.has_at_most(WHOLE)? {
-                match self.completed(&Layer::new())? {
-                    Some(completed) => is_unchanged(&completed.book)?,
-                    None => is_unchanged(&self.file)?,
-                }
+                is_unchanged(&self.file)?
             } else {
                 None
             },
@@ -185,7 +178,8 @@ impl<S: ReadAt> Reader<S> {
                 let entry = entry?;
                 checking.sample.rows += entry.rows.len() as u64;
                 checking.sampling.extend(edges(&entry, 0)?);
-                checking.starts.push_back(Rc::new(self.found(entry)?));
+                let value = best_value(&entry)?;
+                checking.starts.push_back(Rc::new(Found { entry, value }));
             }
         }
         Ok(checking)
@@ -195,7 +189,7 @@ impl<S: ReadAt> Reader<S> {
     fn advance_checking(&self, checking: &mut Checking) -> Result<Option<bool>> {
         if let Some(edge) = checking.sampling.pop_front() {
             let sample = &mut checking.sample;
-            match self.look_up(&mut checking.found, edge.next)?.0 {
+            match look_up(&self.file, &mut checking.found, edge.next)?.0 {
                 Some(next) => {
                     sample.inside += 1;
                     sample.matched += u64::from(edge.value_after(&next).is_some());
@@ -233,7 +227,7 @@ impl<S: ReadAt> Reader<S> {
             && region.looked < AROUND
             && let Some(edge) = region.rest.pop()
         {
-            let (next, is_new) = self.look_up(found, edge.next)?;
+            let (next, is_new) = look_up(&self.file, found, edge.next)?;
             region.looked += usize::from(is_new);
             *followed += usize::from(is_new);
             let place = &mut region.places[edge.from];
@@ -264,33 +258,6 @@ impl<S: ReadAt> Reader<S> {
             region.enter(&start)?;
         }
         Ok(None)
-    }
-
-    /// 指した後の局面 `next` を、元の定跡から引く。前に引いたものは使い回す。`bool` は、初めて引いたか。
-    fn look_up(
-        &self,
-        found: &mut HashMap<Key, Option<Rc<Found>>>,
-        next: Key,
-    ) -> Result<(Option<Rc<Found>>, bool)> {
-        let slot = match found.entry(next) {
-            hash_map::Entry::Occupied(slot) => return Ok((slot.get().clone(), false)),
-            hash_map::Entry::Vacant(slot) => slot,
-        };
-        let next = match self.file.find_either(&next)? {
-            Some(found) => Some(Rc::new(self.found(recorded(found)?)?)),
-            None => None,
-        };
-        Ok((slot.insert(next).clone(), true))
-    }
-
-    fn found(&self, entry: Entry) -> Result<Found> {
-        let omitted = highest(self.omitted()?.get(&entry.key));
-        let best = best_legal(&entry)?.unwrap_or(DRAW);
-        Ok(Found {
-            entry,
-            value: omitted.map_or(best, |omitted| omitted.max(best)),
-            omitted,
-        })
     }
 
     fn has_at_most(&self, count: usize) -> Result<bool> {
@@ -328,9 +295,7 @@ impl Region {
             turn: found.entry.key.turn(),
             value: found.value,
             supports: Vec::new(),
-            other: found
-                .omitted
-                .max(near.checked_sub(1).map(|last| edges[last].value)),
+            other: near.checked_sub(1).map(|last| edges[last].value),
         });
         // 値の高い手から先に、行き止まりまで進む。
         self.rest.extend(edges.drain(near..));
@@ -367,6 +332,31 @@ impl Region {
     }
 }
 
+/// 指した後の局面 `next` を、元の定跡から引く。前に引いたものは使い回す。`bool` は、初めて引いたか。
+fn look_up<S: ReadAt>(
+    book: &BookFile<S>,
+    found: &mut HashMap<Key, Option<Rc<Found>>>,
+    next: Key,
+) -> Result<(Option<Rc<Found>>, bool)> {
+    let slot = match found.entry(next) {
+        hash_map::Entry::Occupied(slot) => return Ok((slot.get().clone(), false)),
+        hash_map::Entry::Vacant(slot) => slot,
+    };
+    let next = match book.find_either(&next)? {
+        None => None,
+        Some(found) => {
+            let entry = if found.flipped {
+                found.entry.flipped()?
+            } else {
+                found.entry
+            };
+            let value = best_value(&entry)?;
+            Some(Rc::new(Found { entry, value }))
+        }
+    };
+    Ok((slot.insert(next).clone(), true))
+}
+
 /// `entry` の合法手。ファイルの順。
 fn edges(entry: &Entry, from: usize) -> Result<Vec<Edge>> {
     let board = entry.key.board()?;
@@ -385,6 +375,13 @@ fn edges(entry: &Entry, from: usize) -> Result<Vec<Edge>> {
         });
     }
     Ok(edges)
+}
+
+fn best_value(entry: &Entry) -> Result<i32> {
+    let position = entry.key.board()?.position()?;
+    let legal = |row: &&Row| row.mv.legal(&position).is_some();
+    let best = entry.rows.iter().filter(legal).map(|row| row.value).max();
+    Ok(best.unwrap_or(DRAW))
 }
 
 /// 全体を解き直しても値が変わらないか。解けない定跡なら `None`。

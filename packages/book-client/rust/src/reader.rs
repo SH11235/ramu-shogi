@@ -1,15 +1,16 @@
 //! 開いた定跡。足した手と、伝え直した値を重ねて引く。
 
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{Cell, RefCell};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashSet};
+use std::ops::ControlFlow;
 use std::rc::Rc;
 
-use rshogi_book_file::book::{BookFile, Entry, Format, Found, Layout, Options};
+use rshogi_book_file::book::{BookFile, Format, Layout, Options};
 use rshogi_book_file::error::Error;
 use rshogi_book_file::key::{Board, BookMove, Key};
-use rshogi_book_file::layer::{Layer, Overlay};
-use rshogi_book_file::merge::Outcome;
+use rshogi_book_file::layer::Overlay;
+use rshogi_book_file::merge::{Outcome, preview};
 use rshogi_book_file::parents::{Parent, parents};
 use rshogi_book_file::similar::{Outline, find_board};
 use rshogi_book_file::source::ReadAt;
@@ -20,7 +21,6 @@ use serde::Serialize;
 use crate::added::{Added, OriginalMove};
 use crate::export::DRAW;
 use crate::failure::{BAD_REQUEST, Code, Result};
-use crate::omitted::{Omitted, Spliced};
 use crate::propagated::{Checked, Checking};
 use crate::wire::{
     AddedStep, BookLine, Move, Origin, ParentPosition, Position, Progress, board_of, ply_of,
@@ -83,7 +83,7 @@ pub(crate) struct Candidate {
 /// 開いた定跡と、足した手。
 #[derive(Debug)]
 pub struct Reader<S> {
-    pub(crate) file: BookFile<Spliced<S>>,
+    pub(crate) file: BookFile<S>,
     pub(crate) added: Added,
     /// 伝え直した値。定跡に書かれた向きの局面ごとに、全部の行の値と、値があるか。
     pub(crate) values: BTreeMap<Key, Vec<(i32, bool)>>,
@@ -91,7 +91,6 @@ pub struct Reader<S> {
     outline: RefCell<Option<Rc<Outline>>>,
     pub(crate) checked: Cell<Option<Checked>>,
     pub(crate) checking: RefCell<Option<Checking>>,
-    pub(crate) omitted: OnceCell<Omitted>,
 }
 
 impl<S: ReadAt> Reader<S> {
@@ -100,7 +99,7 @@ impl<S: ReadAt> Reader<S> {
             cache_bytes: cache_bytes as usize,
             ..Options::default()
         };
-        let file = BookFile::open_with(Spliced::whole(source), options)?;
+        let file = BookFile::open_with(source, options)?;
         if let Layout::Db(layout) = file.layout()
             && layout.entries_start == file.size()
         {
@@ -120,7 +119,6 @@ impl<S: ReadAt> Reader<S> {
             outline: RefCell::default(),
             checked: Cell::default(),
             checking: RefCell::default(),
-            omitted: OnceCell::new(),
         })
     }
 
@@ -199,7 +197,7 @@ impl<S: ReadAt> Reader<S> {
         Ok(())
     }
 
-    pub(crate) fn overlay(&self) -> Overlay<'_, Spliced<S>> {
+    pub(crate) fn overlay(&self) -> Overlay<'_, S> {
         Overlay::new(&self.file, &self.added.layer, DRAW).with_values(&self.values)
     }
 
@@ -280,33 +278,23 @@ impl<S: ReadAt> Reader<S> {
 
     /// 平手の初期局面か、無ければ最初の局面から親をさかのぼった局面。
     pub fn opening(&self) -> Result<BookLine> {
-        let (board, start_ply) = match self.root(&self.added.layer)? {
-            Some((key, ply)) => {
-                let board = key.board()?;
-                (board, ply_of(ply, board.turn))
-            }
-            None => (board_of(SFEN_HIRATE)?.0, 0),
-        };
-        Ok(BookLine {
+        let line = |board: &Board, start_ply| BookLine {
             start: board.sfen(),
             start_ply,
             moves: Vec::new(),
-        })
-    }
-
-    /// `layer` を重ねた定跡の、始まりの局面と、書かれた手数。局面が無ければ `None`。
-    pub(crate) fn root(&self, layer: &Layer) -> Result<Option<(Key, u16)>> {
-        let overlay = Overlay::new(&self.file, layer, DRAW);
-        let (_, hirate) = board_of(SFEN_HIRATE)?;
-        if overlay.contains_either(&hirate)? {
-            return Ok(Some((hirate, 1)));
+        };
+        let (hirate, key) = board_of(SFEN_HIRATE)?;
+        let overlay = self.overlay();
+        if overlay.contains_either(&key)? {
+            return Ok(line(&hirate, 0));
         }
-        let (mut key, mut ply) =
-            match (self.file.entries().next().transpose()?, layer.iter().next()) {
-                (Some(entry), _) => (entry.key, entry.ply),
-                (None, Some((key, entry))) => (*key, entry.ply),
-                (None, None) => return Ok(None),
-            };
+        let mut entries = self.file.entries();
+        let (mut key, mut ply) = match (entries.next().transpose()?, self.added.layer.iter().next())
+        {
+            (Some(entry), _) => (entry.key, entry.ply),
+            (None, Some((key, entry))) => (*key, entry.ply),
+            (None, None) => return Ok(line(&hirate, 0)),
+        };
         // 千日手の輪からは、手数の小さい親を選ぶと外へ出られる。
         let mut seen = HashSet::from([unified(&key)?.0]);
         'climb: loop {
@@ -320,7 +308,8 @@ impl<S: ReadAt> Reader<S> {
             }
             break;
         }
-        Ok(Some((key, ply)))
+        let board = key.board()?;
+        Ok(line(&board, ply_of(ply, board.turn)))
     }
 
     /// 1 手でその局面になる局面。
@@ -388,7 +377,8 @@ impl<S: ReadAt> Reader<S> {
         if !self.added.layer.is_empty() && !self.checked()?.propagated {
             return skipped();
         }
-        let solved = match self.solved(limit as usize)? {
+        let go_on = &mut |_| ControlFlow::Continue(());
+        let solved = match preview(&self.file, &self.added.layer, DRAW, limit as usize, go_on) {
             Ok(Outcome::Done(solved)) => solved,
             // 書き出すときに分かる失敗でも、足した手を見るだけなら困らない。
             Ok(Outcome::TooWide) | Err(Error::NotPropagated(_) | Error::MutualCheck { .. }) => {
@@ -413,13 +403,4 @@ impl<S: ReadAt> Reader<S> {
             steps: steps(Some(&solved.values))?,
         })
     }
-}
-
-/// 定跡に書かれた向きの局面と手。
-pub(crate) fn recorded(found: Found) -> Result<Entry> {
-    Ok(if found.flipped {
-        found.entry.flipped()?
-    } else {
-        found.entry
-    })
 }

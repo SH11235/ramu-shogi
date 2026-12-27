@@ -311,14 +311,14 @@ export interface Additions {
 }
 
 export interface CutConditions {
-    /** 先手・後手の手を、1 位との差がいくつまで入れて先へ広げるか。null なら全部。0 なら最善だけ。 */
+    /** 先手・後手の手を、1 位との差がいくつまで先へ広げるか。null なら全部。0 なら最善だけ。広げない手も値つきで残る。 */
     margins: { sente: number | null; gote: number | null };
     /** いまの局面からの手数の上限。null なら最後まで。 */
     maxPlies: number | null;
 }
 
 export interface CutRequest extends CutConditions {
-    /** 起点までの手順と、起点の手数。起点より前の道は、通った手だけを必ず入れる。 */
+    /** 起点までの手順と、起点の手数。起点より前の道は、全部の手と必ず入る。 */
     line: BookLine;
     ply: number;
 }

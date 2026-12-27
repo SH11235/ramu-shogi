@@ -1,9 +1,13 @@
 use std::cell::RefCell;
+use std::ops::ControlFlow;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
+use book_wasm::export::Scope;
 use book_wasm::failure::{Code, Failure, Result};
+use book_wasm::reader::PreviewStatus;
 use book_wasm::wire::CutRequest;
+use rshogi_book_file::book::Format;
 use rshogi_book_file::key::BookMove;
 use serde_json::json;
 
@@ -53,7 +57,7 @@ fn known(reader: &Memory, lines: &[&str]) -> Vec<bool> {
 }
 
 #[test]
-fn the_way_to_the_start_keeps_only_the_played_moves() {
+fn the_way_to_the_start_is_kept_with_all_its_moves() {
     let lines = [
         "",
         "7g7f",
@@ -71,40 +75,11 @@ fn the_way_to_the_start_keeps_only_the_played_moves() {
             known(&part, &lines),
             [true, true, false, true, false, false]
         );
-        assert_eq!(values(&part, ""), pairs(&[("7g7f", Some(50))]));
+        // 先をたどらない手も、値と順が元のまま残る。
+        for line in ["", "7g7f", "7g7f 3c3d"] {
+            assert_eq!(values(&part, line), values(&reader, line));
+        }
     }
-    // 1 位でない手を通った道でも、通った手だけを、元の値で残す。
-    let reader = open(bytes(YBB, &branching()));
-    let (_, part) = cut(&reader, &request("7g7f 8c8d", 2, None, None));
-    assert_eq!(values(&part, "7g7f"), pairs(&[("8c8d", Some(60))]));
-}
-
-#[test]
-fn a_repetition_keeps_the_moves_followed_and_the_moves_played() {
-    // 飛車を往復して、どちらの筋を通っても初めの局面に戻る。
-    let entries = [
-        entry("", &[("2h3h", 0), ("2h4h", -5), ("7g7f", -10)]),
-        entry("2h3h", &[("8b7b", 0), ("3c3d", -5)]),
-        entry("2h3h 8b7b", &[("3h2h", 0)]),
-        entry("2h4h", &[("8b7b", 0)]),
-        entry("2h4h 8b7b", &[("4h2h", 0)]),
-        entry("2h4h 8b7b 4h2h", &[("7b8b", 0)]),
-    ];
-    let reader = open(bytes(DB, &entries));
-    let best = [("2h3h", Some(0))];
-    let (positions, part) = cut(&reader, &request("", 0, Some(0), Some(0)));
-    assert_eq!((positions, values(&part, "")), (4, pairs(&best)));
-    let back = "2h3h 8b7b 3h2h";
-    assert_eq!(values(&part, back), pairs(&[("7b8b", Some(0))]));
-    // 起点の先から道の局面に戻れば、道で通った手が、条件に合う手に加わる。
-    let (positions, part) = cut(&reader, &request("2h4h", 1, Some(0), Some(0)));
-    let played = [best[0], ("2h4h", Some(-5))];
-    assert_eq!((positions, values(&part, "")), (6, pairs(&played)));
-    // 道の中で戻っても、通った手はどれも残る。
-    let twice = "2h3h 8b7b 3h2h 7b8b 2h4h 8b7b";
-    let (positions, part) = cut(&reader, &request(twice, 6, Some(0), Some(0)));
-    assert_eq!((positions, values(&part, "")), (6, pairs(&played)));
-    assert_eq!(values(&part, "2h3h"), pairs(&[("8b7b", Some(0))]));
 }
 
 #[test]
@@ -118,59 +93,21 @@ fn margins_apply_to_each_side() {
     ] {
         let (_, part) = cut(&reader, &request("7g7f", 1, sente, gote));
         assert_eq!(known(&part, &lines), expected);
-        // 広げた手だけが、元の順と値のまま残る。
-        let gote_moves = [("3c3d", Some(50)), ("8c8d", Some(60))];
-        let sente_moves = [("2g2f", Some(50)), ("6g6f", Some(45))];
-        let count = |margin| if margin == Some(0) { 1 } else { 2 };
-        assert_eq!(values(&part, "7g7f"), pairs(&gote_moves[..count(gote)]));
-        let after = values(&part, "7g7f 3c3d");
-        assert_eq!(after, pairs(&sente_moves[..count(sente)]));
     }
     let mut short = request("7g7f", 1, None, None);
     short.max_plies = Some(1);
     assert_eq!(cut(&reader, &short).0, 4);
-    // 手数の上限で止めた局面にも、条件に合う手は残る。その先は無い。
-    let mut short = request("7g7f", 1, Some(4), Some(0));
-    short.max_plies = Some(1);
-    let (positions, part) = cut(&reader, &short);
-    assert_eq!(positions, 3);
-    assert_eq!(values(&part, "7g7f 3c3d"), pairs(&[("2g2f", Some(50))]));
-    short.margins.sente = Some(5);
-    let (positions, part) = cut(&reader, &short);
-    assert_eq!((positions, values(&part, "7g7f 3c3d").len()), (3, 2));
-    assert_eq!(known(&part, &["7g7f 3c3d 6g6f"]), [false]);
 }
 
 #[test]
-fn margins_follow_the_side_to_move_even_where_the_book_is_turned() {
-    // 起点の次の局面を、先後を逆にした向きで載せる。
-    let turned = entry("7g7f", &[("3c3d", -50), ("8c8d", -60)]);
-    let entries = [
-        entry("", &[("7g7f", 50), ("2g2f", 40)]),
-        turned.flipped().unwrap(),
-        entry("7g7f 3c3d", &[("2g2f", 50), ("6g6f", 45)]),
-    ];
-    let reader = open(bytes(YBB, &entries));
-    let gote_moves = [("3c3d", Some(50)), ("8c8d", Some(60))];
-    for (sente, gote, moves) in [(Some(0), None, 2), (None, Some(0), 1)] {
-        let (_, part) = cut(&reader, &request("", 0, sente, gote));
-        assert_eq!(values(&part, "7g7f"), pairs(&gote_moves[..moves]));
-        assert_eq!(values(&part, "").len(), 3 - moves);
-    }
-    // 道の局面でも同じ。
-    let (_, part) = cut(&reader, &request("7g7f 3c3d", 2, None, None));
-    assert_eq!(values(&part, "7g7f"), pairs(&gote_moves[..1]));
-}
-
-#[test]
-fn positions_on_the_way_without_the_played_move_are_not_written() {
+fn positions_outside_the_book_on_the_way_are_not_written() {
     let reader = open(bytes(DB, &branching()));
     let other_way = "6g6f 3c3d 7g7f";
     let (positions, part) = cut(&reader, &request(other_way, 3, None, None));
-    assert_eq!(positions, 1);
+    assert_eq!(positions, 2);
     assert_eq!(
         known(&part, &["", "6g6f", "6g6f 3c3d", other_way]),
-        [false, false, false, true]
+        [true, false, false, true]
     );
 }
 
@@ -182,7 +119,7 @@ fn nothing_is_written_when_the_start_is_outside_the_book() {
     reader
         .set_added(&[step("2g2f 3c3d", "7g7f", Some(0))])
         .unwrap();
-    assert_eq!(write(&reader, &start).unwrap().0, 2);
+    assert_eq!(write(&reader, &start).unwrap().0, 3);
     // 手の無い局面でも、定跡にあれば道ごと切り出す。
     let bare = [entry("", &[("7g7f", 0)]), entry("7g7f", &[])];
     let reader = open(bytes(DB, &bare));
@@ -221,17 +158,14 @@ fn margins_leave_out_moves_without_a_value_beside_moves_with_one() {
         let (_, part) = cut(&reader, &request("", 0, margin, margin));
         assert_eq!(known(&part, &lines), expected);
     }
+    let (_, part) = cut(&reader, &request("", 0, Some(0), Some(0)));
     // 書き出すときに、値の無い手は 0 になる。
     let written = [
         ("5g5f", Some(0)),
         ("7g7f", Some(-300)),
         ("2g2f", Some(-320)),
     ];
-    for (margin, kept) in [(Some(0), 1..2), (Some(20), 1..3), (None, 0..3)] {
-        let (_, part) = cut(&reader, &request("", 0, margin, margin));
-        assert_eq!(values(&part, ""), pairs(&written[kept]));
-        assert_eq!(values(&part, "7g7f 3c3d").len(), 2);
-    }
+    assert_eq!(values(&part, ""), pairs(&written));
 }
 
 #[test]
@@ -302,12 +236,8 @@ fn moves_without_a_value_are_weighed_by_what_follows() {
         let (_, part) = cut(&reader, &request("", 0, Some(0), Some(0)));
         assert_eq!(known(&part, &after_added), expected);
         assert_eq!(known(&part, &["7g7f"]), [!expected[0]]);
-        let kept = if expected[0] {
-            ("9g9f", Some(last))
-        } else {
-            ("7g7f", Some(-50))
-        };
-        assert_eq!(values(&part, ""), pairs(&[kept]));
+        let written = values(&part, "");
+        assert!(written.contains(&("9g9f".to_string(), Some(last))));
     }
 }
 
@@ -331,16 +261,15 @@ fn moves_without_a_value_in_a_circle_do_not_stop_the_cut() {
 fn both_sides_of_a_position_on_the_way_are_written_apart() {
     for format in [DB, YBB] {
         let mut reader = open(both_ways(format));
-        let mut steps = steps_on_both_sides().to_vec();
-        steps.push(step("", "5i5h", Some(15)));
-        reader.set_added(&steps).unwrap();
+        reader.set_added(&steps_on_both_sides()).unwrap();
         for is_settled in [false, true] {
             if is_settled {
                 let preview = reader.preview(4000).unwrap();
                 reader.set_values(&preview.values).unwrap();
             }
             let (_, part) = cut(&reader, &request(LOSE_A_TEMPO, 5, None, None));
-            assert_eq!(values(&part, ""), pairs(&[("5i5h", Some(15))]));
+            let front = [("7g7f", Some(30)), ("2g2f", Some(20)), ("1g1f", Some(-60))];
+            assert_eq!(values(&part, ""), pairs(&front));
             // 伝え直していなければ、値のある手は渡した値のまま。
             let mut back = [
                 ("9c9d", Some(-70)),
@@ -387,6 +316,92 @@ fn a_drop_marked_as_a_promotion_is_the_same_move() {
     .unwrap();
     assert_eq!((plain.0, marked.0), (6, 6));
     let marked = open(marked.1);
-    assert_eq!(values(&marked, before), pairs(&[("B*4e", Some(10))]));
+    let kept = [("B*4e", Some(10)), ("2g2f", Some(5))];
+    assert_eq!(values(&marked, before), pairs(&kept));
     assert_eq!(values(&marked, &dropped), values(&open(plain.1), &dropped));
+}
+
+/// 1 位でない手 (3 手目と 4 手目) を通って、`START` に着く定跡。
+const START: &str = "7g7f 8c8d 6g6f 3c3d";
+const WAY: [&str; 5] = ["", "7g7f", "7g7f 8c8d", "7g7f 8c8d 6g6f", START];
+
+fn past_worse_moves(format: Format) -> Memory {
+    let after = |usi: &str| format!("{START} {usi}");
+    open(propagated(
+        format,
+        &[
+            entry("", &[("7g7f", 0), ("2g2f", -90)]),
+            entry("7g7f", &[("8c8d", 0), ("9c9d", -700)]),
+            entry("7g7f 8c8d", &[("2g2f", 50), ("6g6f", 0)]),
+            entry("7g7f 8c8d 6g6f", &[("9c9d", -20), ("3c3d", 0)]),
+            entry(START, &[("2g2f", 0), ("9g9f", 0)]),
+            entry(&after("2g2f"), &[("8d8e", -40), ("9c9d", -45)]),
+            entry(&after("9g9f"), &[("9c9d", -30)]),
+        ],
+    ))
+}
+
+/// 起点と、そこまでの道の局面の、全部の手と値。
+fn on_the_way(reader: &Memory) -> [Vec<(String, Option<i64>)>; 5] {
+    WAY.map(|line| values(reader, line))
+}
+
+fn settle(reader: &mut Memory) {
+    let preview = reader.preview(4000).unwrap();
+    assert_eq!(preview.status, PreviewStatus::Ready);
+    reader.set_values(&preview.values).unwrap();
+}
+
+fn exported(reader: &Memory, scope: Scope) -> Memory {
+    let mut out = Vec::new();
+    let go_on = &mut |_, _, _| ControlFlow::Continue(());
+    reader.export(scope, &mut out, go_on).unwrap().unwrap();
+    open(out)
+}
+
+#[test]
+fn moves_added_to_a_part_change_the_same_values_as_in_the_whole_book() {
+    let best = format!("{START} 2g2f 8d8e");
+    let replies = [
+        step(&format!("{START} 2g2f"), "4a3b", Some(-100)),
+        step(&format!("{START} 9g9f"), "4a3b", Some(-120)),
+    ];
+    for (steps, is_first_changed) in [
+        // 3 手目の値は変わるが、1 位の別の手より低いまま。
+        (vec![step(&best, "2f2e", Some(45))], false),
+        // 「最善だけ」では、2 つ目は先をたどらなかった手の先になる。
+        (replies.to_vec(), false),
+        (vec![step(WAY[2], "4g4f", Some(45))], false),
+        // 4 手目の後手が、別の手を選ぶ。
+        (vec![step(START, "1g1f", Some(900))], false),
+        // 1 手目の値まで変わる。
+        (vec![step(WAY[2], "4g4f", Some(120))], true),
+        (vec![step(WAY[2], "2g2f", Some(-30))], true),
+    ] {
+        for format in [DB, YBB] {
+            for margin in [Some(0), Some(30), None] {
+                let mut whole = past_worse_moves(format);
+                let (_, mut part) = cut(&whole, &request(START, 4, margin, margin));
+                let before = on_the_way(&whole);
+                assert_eq!(on_the_way(&part), before);
+                assert!(part.checked().unwrap().propagated);
+                for reader in [&mut whole, &mut part] {
+                    reader.set_added(&steps).unwrap();
+                    settle(reader);
+                }
+                let after = on_the_way(&part);
+                assert_eq!(after, on_the_way(&whole));
+                assert_eq!(after[0] != before[0], is_first_changed);
+                for scope in [Scope::Partial, Scope::Full] {
+                    let written = exported(&part, scope);
+                    assert_eq!(on_the_way(&written), after);
+                    assert!(written.checked().unwrap().propagated);
+                }
+                // 足した手ごと、もう一度切り出しても同じ。
+                let (_, again) = cut(&part, &request(START, 4, Some(0), Some(0)));
+                assert_eq!(on_the_way(&again), after);
+                assert!(again.checked().unwrap().propagated);
+            }
+        }
+    }
 }
