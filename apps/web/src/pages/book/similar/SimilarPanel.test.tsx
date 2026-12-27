@@ -199,9 +199,9 @@ describe("定跡に無い局面", () => {
         expect(screen.queryByRole("button", { name: /候補へ戻る/ })).toBeNull();
     });
 
-    it("近い局面が無ければ、そう書く", async () => {
+    it("似た局面が無ければ、そう書く", async () => {
         show(startView(outside, 3), async () => undefined);
-        expect(await screen.findByText("近い局面は定跡にありません")).toBeTruthy();
+        expect(await screen.findByText("似た局面は定跡にありません")).toBeTruthy();
     });
 });
 

@@ -1,7 +1,9 @@
+import type { Square } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import {
     formatBookMove,
     type MoveDisplayNotation,
+    squareLabel,
     withTurnMark,
 } from "@shogi/ui/notation/moveDisplay";
 import { type BookViewer, useBookViewer, type ViewerPosition } from "../viewer/context";
@@ -28,7 +30,14 @@ export function cutMoveName(
     const { cut, line: record } = view.opened;
     const last = line.at(record.moves.length);
     if (!cut?.usi || !last) return "";
-    return withTurnMark(last.position.turn, formatBookMove(last.position, cut.usi, notation));
+    const { turn, board } = last.position;
+    const [from, to] = [cut.usi.slice(0, 2), cut.usi.slice(2, 4)];
+    // 駒の無い升から動かす手には駒の名前が無く、棋譜の書き方にすると USI のまま出る。
+    const isEmpty = board[from as Square] === null;
+    const move = isEmpty
+        ? `${squareLabel(notation, from)} → ${squareLabel(notation, to)}`
+        : formatBookMove(last.position, cut.usi, notation);
+    return withTurnMark(turn, move);
 }
 
 export function conclusionText(

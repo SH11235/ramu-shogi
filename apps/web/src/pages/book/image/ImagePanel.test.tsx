@@ -222,7 +222,7 @@ it("定跡にある局面は、手番と持ち駒を書いて、定跡の中の�
     const { open } = setup(WIDE, [at]);
     await screen.findByText(t("bookPage.image.known"));
     screen.getByText("1手目 ☗2六歩");
-    screen.getByText("後手番 持ち駒 なし");
+    expect(screen.getByText(/後手番 持ち駒/).textContent).toBe("後手番 持ち駒 なし");
     expect(screen.queryByText(t("bookPage.similar.title"))).toBeNull();
     fireEvent.click(opens()[0]);
     expect(open).toHaveBeenCalledWith(at.line, "book", { ply: 1, given: true, flipped: false });

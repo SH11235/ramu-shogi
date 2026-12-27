@@ -1,6 +1,6 @@
 import { type PieceType, type Player, parseStudySfen } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import {
     formatBookMove,
     type MoveDisplayNotation,
@@ -130,7 +130,13 @@ export function BookPositionText({
             {children}
             {showsHands && (
                 <span className="text-xs text-wafuu-sumi-light">
-                    {`${labels.turn(turn)} ${labels.hands} ${hands.join(" ") || labels.noHands}`}
+                    {labels.turn(turn)} {labels.hands}
+                    {(hands.length ? hands : [labels.noHands]).map((hand) => (
+                        <Fragment key={hand}>
+                            {" "}
+                            <span className="whitespace-nowrap">{hand}</span>
+                        </Fragment>
+                    ))}
                 </span>
             )}
             {best && (

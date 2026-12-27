@@ -177,6 +177,13 @@ describe("渡された棋譜", () => {
         expect(screen.getByText(told)).toBeTruthy();
     });
 
+    it("駒の無い升から動かした反則は、升の名前で書く", async () => {
+        const { paste } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
+        await paste("position startpos moves 2g2f 8c8d 2g2f");
+        const told = "3手目 ☗2七 → 2六 は反則なので、2手目までを開きました";
+        expect(screen.getByText(told)).toBeTruthy();
+    });
+
     it("2 局目から戻ると、表題も 1 局目に戻る", async () => {
         const { paste, go } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
         await paste(FIRST);

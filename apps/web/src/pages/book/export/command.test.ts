@@ -66,7 +66,7 @@ it("見本のファイルの名前は、利用者の持っている名前では�
 it("切り出した定跡の名前に、起点の手数と手を入れる", () => {
     const book = { id: "a", name: "本.ybb", format: "ybb" } as const;
     const line = (moves: string[]) => ({ start: HIRATE, startPly: 0, moves });
-    expect(cutName(book, line([]), "")).toBe("本 0手目から.ybb");
+    expect(cutName(book, line([]), "")).toBe("本 開始局面から.ybb");
     expect(cutName(book, line(["2g2f", "8c8d"]), "8四歩")).toBe("本 2手目8四歩から.ybb");
 });
 

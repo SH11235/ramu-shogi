@@ -170,7 +170,7 @@ export interface MessageArgs {
     "bookPage.cut.counted": { "n": number };
     "bookPage.cut.failed": undefined;
     "bookPage.cut.fromMove": { "move": string | number; "n": string | number };
-    "bookPage.cut.fromPly": { "n": string | number };
+    "bookPage.cut.fromPly": { "n": number };
     "bookPage.cut.gote": undefined;
     "bookPage.cut.made": undefined;
     "bookPage.cut.memory": undefined;
@@ -182,7 +182,7 @@ export interface MessageArgs {
     "bookPage.cut.sente": undefined;
     "bookPage.cut.size": { "n": number; "size": string | number };
     "bookPage.cut.startMove": { "move": string | number; "n": string | number };
-    "bookPage.cut.startPly": { "n": string | number };
+    "bookPage.cut.startPly": { "n": number };
     "bookPage.cut.title": undefined;
     "bookPage.cut.toEnd": undefined;
     "bookPage.cut.tooLarge": undefined;
