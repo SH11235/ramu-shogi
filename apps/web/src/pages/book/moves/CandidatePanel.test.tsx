@@ -341,6 +341,33 @@ describe("検討", () => {
         expect(values().at(-1)).toEqual([70, 20]);
     });
 
+    it("押している間に読みが定跡と同じ値になっても、押したことを無くさない", async () => {
+        const { read, add } = setUp(IN_BOOK);
+        const at = (depth: number, value: number) =>
+            read(testReading(HIRATE, depth, `7g7f:${value} 2g2f:60`));
+        const button = () =>
+            screen.getByRole<HTMLButtonElement>("button", { name: /^7六歩 .*替える/ });
+        vi.spyOn(document, "elementFromPoint").mockImplementation(button);
+        const touch = { pointerType: "touch" };
+
+        await at(9, 57);
+        fireEvent.pointerDown(button(), touch);
+        await at(10, 40);
+        expect(button().textContent).toBe("+57 に替える");
+        expect(button().disabled).toBe(false);
+
+        // 長く押して click が届かなければ、いまの読みに戻る。
+        fireEvent.pointerUp(button(), touch);
+        await waitFor(() => expect(button().disabled).toBe(true));
+
+        await at(11, 57);
+        fireEvent.pointerDown(button(), touch);
+        await at(12, 40);
+        fireEvent.pointerUp(button(), touch);
+        await act(async () => void fireEvent.click(button(), { detail: 1 }));
+        expect(add.mock.calls.map(([[step]]) => [step.value, step.depth])).toEqual([[57, 11]]);
+    });
+
     it("「ほか n」と行のボタンにマウスが載っている間は、値だけを替えて、行を足さない", async () => {
         const { read } = setUp(IN_BOOK);
         await read(testReading(HIRATE, 9, "2g2f:50 7g7f:40"));

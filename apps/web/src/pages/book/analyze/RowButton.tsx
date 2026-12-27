@@ -3,7 +3,7 @@ import { FitText } from "@shogi/ui/components/book/BookText";
 import { lookHandlers } from "@shogi/ui/components/book/lookHandlers";
 import { UndoIcon } from "@shogi/ui/components/line-icons";
 import { Button } from "@shogi/ui/primitives/button";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { ROW_BUTTON_CLASS } from "../viewer/rowButton";
 import { signed } from "../viewer/values";
 import type { RowAction } from "./adding";
@@ -27,6 +27,8 @@ function labelOf(action: RowAction): string {
 }
 
 const ADD = { usageAction: "book.add" };
+/** 離してから click が届くまでの間。長く押したときなど、click が届かないこともある。 */
+const CLICK_WAIT = 400;
 
 interface RowButtonProps {
     action: RowAction;
@@ -35,21 +37,26 @@ interface RowButtonProps {
     busy: boolean;
     /** 足した手より良い、まだ入っていない手。 */
     urges: boolean;
-    /** 押し下げたときに出ていた内容を渡す。離すまでに読みが進んで、値が替わることがある。 */
+    /** 押し下げたときに出ていた内容を渡す。 */
     onPress: (action: RowAction) => void;
     /** 行と同じく、ボタンを見ている間も盤に細い矢印を足す。 */
     onLook: (looking: boolean) => void;
 }
 
 /** 行の手を定跡に足す・値を替える・取り消すボタン。 */
-export function RowButton({ action, move, busy, urges, onPress, onLook }: RowButtonProps) {
+export function RowButton({ action: now, move, busy, urges, onPress, onLook }: RowButtonProps) {
+    // 離すまでに読みが進むと、値が替わったり、定跡と同じになって押せなくなったりする。
+    const [pressed, setPressed] = useState<RowAction | null>(null);
+    const action = pressed ?? now;
     const label = labelOf(action);
     const undoes = action.kind === "undo";
-    const pressed = useRef<RowAction | null>(null);
     const { onPointerLeave, ...look } = lookHandlers(onLook);
-    const letGo = () => {
-        pressed.current = null;
+    const wait = useRef(0);
+    const press = (held: RowAction | null) => {
+        window.clearTimeout(wait.current);
+        setPressed(held);
     };
+    const letGo = () => press(null);
     return (
         <Button
             variant={urges && !undoes ? "default" : "outline"}
@@ -60,13 +67,12 @@ export function RowButton({ action, move, busy, urges, onPress, onLook }: RowBut
             aria-busy={busy}
             disabled={action.kind === "revise" && action.same}
             {...look}
-            onPointerDown={() => {
-                pressed.current = action;
-            }}
+            onPointerDown={({ button }) => press(button === 0 ? now : null)}
             onPointerCancel={letGo}
             onPointerUp={({ currentTarget, clientX, clientY }) => {
                 // 指は、ボタンの外で離しても、押したボタンに届く。
                 if (!currentTarget.contains(document.elementFromPoint(clientX, clientY))) letGo();
+                else wait.current = window.setTimeout(letGo, CLICK_WAIT);
             }}
             onPointerLeave={(event) => {
                 onPointerLeave(event);
@@ -77,7 +83,7 @@ export function RowButton({ action, move, busy, urges, onPress, onLook }: RowBut
             onMouseDown={(event) => event.preventDefault()}
             onClick={({ detail }) => {
                 // キーで押したときは、いまの内容を使う。
-                const chosen = (detail > 0 && pressed.current) || action;
+                const chosen = detail > 0 ? action : now;
                 letGo();
                 // 2 度続けて押したときに、足したばかりの手を取り消さない。
                 if (!busy && !(chosen.kind === "undo" && detail > 1)) onPress(chosen);
