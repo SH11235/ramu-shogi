@@ -18,11 +18,9 @@ describe("createTauriEngineClient", () => {
 
     const params = { limits: { maxDepth: 1 } };
     const events = expect.anything();
-    const info: EngineEvent = { type: "info", depth: 2 };
     const oldMove: EngineEvent = { type: "bestmove", move: "2g2f" };
     const newMove: EngineEvent = { type: "bestmove", move: "7g7f" };
 
-    /** `index` 番目に頼んだ検索の通知を、Rust 側から届いたことにする。 */
     const deliver = (index: number, event: unknown) => {
         const searches = mockInvoke.mock.calls.filter(([command]) => command === "engine_search");
         (searches[index][1].events as SearchChannel).onmessage(event as EngineEvent);
@@ -38,7 +36,6 @@ describe("createTauriEngineClient", () => {
         return { promise, resolve, reject };
     };
 
-    /** 検索の返事を、頼んだ順に手元で返せるようにする。 */
     const holdSearchReplies = () => {
         const replies: ReturnType<typeof deferred>[] = [];
         mockInvoke.mockImplementation((command: string) => {
@@ -81,25 +78,6 @@ describe("createTauriEngineClient", () => {
             expect(analysisEvents.mock.calls).toEqual([[oldMove]]);
         });
 
-        it("検索を重ねたら、止められた古い検索の通知は渡さない", async () => {
-            const replies = holdSearchReplies();
-            const client = createTauriEngineClient({ ipc: mockIpc });
-            const handler = record(client);
-            const first = client.search(params);
-            replies[0].resolve();
-            await first;
-            deliver(0, info);
-
-            const second = client.search(params);
-            deliver(0, oldMove);
-            replies[1].resolve();
-            await second;
-            deliver(0, oldMove);
-            deliver(1, newMove);
-
-            expect(handler.mock.calls).toEqual([[info], [newMove]]);
-        });
-
         it("検索の返事より先に届いた最善手も渡す", async () => {
             const replies = holdSearchReplies();
             const client = createTauriEngineClient({ ipc: mockIpc });
@@ -120,25 +98,24 @@ describe("createTauriEngineClient", () => {
             expect(handler.mock.calls).toEqual([[oldMove]]);
         });
 
-        it("検索が断られたら、動き続けている前の検索の通知をまた渡す", async () => {
-            const replies = holdSearchReplies();
-            const client = createTauriEngineClient({ ipc: mockIpc, useMockOnError: false });
-            const handler = record(client);
-            const running = client.search(params);
-            replies[0].resolve();
-            await running;
+        it.each(["前", "後"])(
+            "次の検索が断られても、前の検索の最善手は、断りの返事の%sに届いたものを渡す",
+            async (order) => {
+                const replies = holdSearchReplies();
+                const client = createTauriEngineClient({ ipc: mockIpc, useMockOnError: false });
+                const handler = record(client);
+                const running = client.search(params);
+                replies[0].resolve();
+                await running;
 
-            const refused = [client.search(params), client.search(params)];
-            const outcome = Promise.allSettled(refused);
-            for (const reply of replies.slice(1)) {
-                reply.reject({ code: "csaGameRunning", message: "reserved" });
-            }
-            expect((await outcome).map(({ status }) => status)).toEqual(["rejected", "rejected"]);
-
-            deliver(0, info);
-            deliver(0, oldMove);
-            expect(handler.mock.calls).toEqual([[info], [oldMove]]);
-        });
+                const refused = client.search(params).catch((reason: unknown) => reason);
+                if (order === "前") deliver(0, oldMove);
+                replies[1].reject({ code: "csaGameRunning", message: "reserved" });
+                expect(await refused).toMatchObject({ code: "csaGameRunning" });
+                if (order === "後") deliver(0, oldMove);
+                expect(handler.mock.calls).toEqual([[oldMove]]);
+            },
+        );
 
         it.each(["前", "後"])(
             "検索を始められなかった知らせは、断りの返事の%sでも渡す",

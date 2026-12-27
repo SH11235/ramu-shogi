@@ -121,9 +121,6 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
 
     let usingMock = false;
     let nativeLifecycleGeneration = 0;
-    let issuedSearch = 0;
-    // 断られていない検索の番号。新しい検索は古い検索を止めるので、最後の番号より前の検索の通知は渡さない。
-    let liveSearches: number[] = [];
     let cachedThreadInfo: ThreadInfo | null = null;
 
     // engine_thread_info を取れていない（初期化前・取得失敗・モック）ときの値。実際に動いている数は
@@ -300,21 +297,11 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
                           (defaultMaterialLevel === undefined
                               ? null
                               : { kind: "material", level: defaultMaterialLevel }));
-                const request = ++issuedSearch;
-                liveSearches.push(request);
                 const events = new Channel<EngineEvent>((event) => {
                     if (usingMock || !isNativeOperationCurrent(generation)) return;
-                    if (request < (liveSearches.at(-1) ?? 0)) return;
                     emit(normalizeEngineEvent(event));
                 });
-                try {
-                    await invoke("search", { params, evaluator, events });
-                    liveSearches = liveSearches.filter((other) => other >= request);
-                } catch (error) {
-                    // CSA 対局中などで断られたときは、前の検索がまだ動いていることがある。
-                    liveSearches = liveSearches.filter((other) => other !== request);
-                    throw error;
-                }
+                await invoke("search", { params, evaluator, events });
                 if (!isNativeOperationCurrent(generation)) throw cancelledNativeSearch();
                 return {
                     cancel: async () => {
