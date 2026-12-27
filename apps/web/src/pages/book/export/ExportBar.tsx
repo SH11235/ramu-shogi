@@ -6,8 +6,9 @@ import type { BookExport } from "./useBookExport";
 
 function ExportStep({ exporting }: { exporting: BookExport }) {
     const { phase } = exporting;
-    if (phase.kind === "running")
-        return <ExportRunning phase={phase} onCancel={exporting.cancel} />;
+    if (phase.kind === "running") {
+        return <ExportRunning percent={phase.percent} onCancel={exporting.cancel} />;
+    }
     if (phase.kind === "done") return <ExportResult done={phase} exporting={exporting} />;
     return (
         <ExportStart
@@ -17,15 +18,15 @@ function ExportStep({ exporting }: { exporting: BookExport }) {
     );
 }
 
-/** 足した手を合流し、評価値を伝え直した新しい定跡を作る欄。 */
-export function ExportPanel({ exporting }: { exporting: BookExport }) {
+/** 足した手の一覧のすぐ下で、それを入れた新しい定跡を作り、保存するか開く。 */
+export function ExportBar({ exporting }: { exporting: BookExport }) {
     return (
-        <>
+        <div className="min-h-0 overflow-y-auto px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
             {/* 中身は段ごとに替わる。読み上げる所は、替わる前から置いておく。 */}
             <p role="status" className="sr-only">
                 {exporting.phase.kind === "done" && t("bookPage.export.made")}
             </p>
             <ExportStep exporting={exporting} />
-        </>
+        </div>
     );
 }

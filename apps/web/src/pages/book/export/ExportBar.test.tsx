@@ -17,7 +17,7 @@ import { createTestBook, HIRATE, testGroup } from "../book-test-support";
 import { bookLayout } from "../layout";
 import { type BookPanel, startView } from "../view";
 import { type BookViewer, BookViewerContext, type Notice } from "../viewer/context";
-import { ExportPanel } from "./ExportPanel";
+import { ExportBar } from "./ExportBar";
 import { useBookExport } from "./useBookExport";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -132,7 +132,7 @@ function setup({ added = ["first"], estimate = {}, recent = [] }: SetupOptions =
     };
 
     function Harness() {
-        const [panel, setPanel] = useState<BookPanel>("export");
+        const [panel, setPanel] = useState<BookPanel>("added");
         const state = useSyncExternalStore(book.subscribe, book.getState);
         const viewer = {
             client,
@@ -146,10 +146,13 @@ function setup({ added = ["first"], estimate = {}, recent = [] }: SetupOptions =
         return (
             <BookViewerContext value={viewer}>
                 <output aria-label="percent">{exporting.percent}</output>
-                <button type="button" onClick={() => setPanel("export")}>
+                <button type="button" onClick={() => setPanel("added")}>
                     reopen
                 </button>
-                {panel === "export" && <ExportPanel exporting={exporting} />}
+                <button type="button" onClick={() => setPanel("moves")}>
+                    close
+                </button>
+                {panel === "added" && <ExportBar exporting={exporting} />}
             </BookViewerContext>
         );
     }
@@ -172,25 +175,39 @@ function setup({ added = ["first"], estimate = {}, recent = [] }: SetupOptions =
 const button = (name: string) => screen.getByRole("button", { name });
 const press = (name: string) => act(async () => void fireEvent.click(button(name)));
 const percentShown = () => screen.getByRole("status", { name: "percent" }).textContent;
+const alertText = () => screen.getByRole("alert").textContent;
 const START = "新しい定跡を書き出す";
+const SAVE = "保存する";
+const OPEN = "この定跡を開く";
+const AGAIN = "もう一度書き出す";
 
-it("書き出しは欄を閉じても続き、終わったら知らせる", async () => {
+/** 選んだ所へ保存できるブラウザにする。 */
+function stubPicker(write = vi.fn()) {
+    const file = { size: 1 };
+    const handle = {
+        name: "保存先.ybb",
+        getFile: async () => file,
+        createWritable: async () => new WritableStream({ write }),
+    };
+    vi.stubGlobal("showSaveFilePicker", async () => handle);
+    return { kind: "file", file, handle };
+}
+
+it("書き出しは欄を閉じても続き、終わったら知らせて、押すと保存する", async () => {
     const { report, finish, actions } = setup();
-    await screen.findByText(/約1\.6 GB/);
+    screen.getByText(t("bookPage.export.originalKept"));
     await press(START);
     await report({ phase: "solve", method: "full", done: 1, total: 5 });
-    const solving = screen.getByText(t("bookPage.export.stage.solve"));
-    expect(solving.closest("[aria-current=step]")).not.toBeNull();
     const percent = percentShown();
     expect(Number(percent)).toBeGreaterThan(33);
-    fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
-    expect(screen.queryByText(t("bookPage.export.title"))).toBeNull();
+    await press("close");
     expect(percentShown()).toBe(percent);
     await finish();
-    expect(actions.notify).toHaveBeenCalledTimes(1);
-    await press("reopen");
-    screen.getByText("1,234");
-    screen.getByText("2分13秒");
+    const [{ message, action }] = actions.notify.mock.calls[0];
+    expect(message).toBe(t("bookPage.export.made"));
+    stubPicker();
+    await act(async () => action?.onSelect());
+    await screen.findByText(t("bookPage.export.savedAs", { name: "保存先.ybb" }));
 });
 
 it("中止すると始める前に戻り、もう一度始められる", async () => {
@@ -202,31 +219,69 @@ it("中止すると始める前に戻り、もう一度始められる", async (
     expect(actions.notify).not.toHaveBeenCalled();
 });
 
-it("ブラウザに残した定跡を開く前に、始めた後に足した手だけを写す", async () => {
-    const { finish, add, client, opened, actions } = setup();
+it("書き出す・保存する・開くを同じ所で替え、保存したファイルをそのまま開く", async () => {
+    const source = stubPicker();
+    const { finish, client, actions } = setup();
     await press(START);
-    await add("first", "second");
     await finish();
-    await press(t("bookPage.export.keep"));
-    await press(t("bookPage.export.open"));
-    const source = { kind: "recent", id: "kept" };
-    expect(client.open).toHaveBeenCalledWith(source);
-    expect(opened.additions.inherit).toHaveBeenCalledWith("mine", "stamp");
+    expect(screen.queryByRole("button", { name: START })).toBeNull();
+    await press(SAVE);
+    await screen.findByText(t("bookPage.export.savedAs", { name: "保存先.ybb" }));
+    expect(screen.queryByRole("button", { name: SAVE })).toBeNull();
+    await press(OPEN);
+    expect(client.keep).not.toHaveBeenCalled();
+    expect(client.open).not.toHaveBeenCalled();
     expect(actions.openBook).toHaveBeenCalledWith(source, { keepView: true, left: 0 });
+});
+
+it("保存しないで開くときは、ブラウザに残して開く", async () => {
+    const { finish, client, actions } = setup();
+    await press(START);
+    await finish();
+    await press(OPEN);
+    expect(client.keep).toHaveBeenCalled();
+    expect(actions.openBook).toHaveBeenCalledWith(
+        { kind: "recent", id: "kept" },
+        { keepView: true, left: 0 },
+    );
+});
+
+it("始めた後に足した手は、入っていないと書き、開く前に写す", async () => {
+    const { finish, add, client, opened, actions } = setup();
+    stubPicker();
+    await press(START);
+    await finish();
+    await press(SAVE);
+    await add("first", "second");
+    screen.getByText(t("bookPage.export.outdated"));
+    button(AGAIN);
+    await press(OPEN);
+    expect(client.open).toHaveBeenCalled();
+    expect(opened.additions.inherit).toHaveBeenCalledWith("mine", "stamp");
+    expect(actions.openBook).toHaveBeenCalledWith(expect.anything(), { keepView: true, left: 0 });
 });
 
 it("後から足した手を写せなければ、残した数を伝えて開く", async () => {
     const { finish, add, opened, actions } = setup();
     vi.mocked(opened.additions.inherit).mockRejectedValue(new Error("notSaved"));
+    stubPicker();
     await press(START);
-    await add("first", "second");
     await finish();
-    await press(t("bookPage.export.keep"));
-    await press(t("bookPage.export.open"));
-    expect(actions.openBook).toHaveBeenCalledWith(
-        { kind: "recent", id: "kept" },
-        { keepView: true, left: 1 },
-    );
+    await press(SAVE);
+    await add("first", "second");
+    await press(OPEN);
+    expect(actions.openBook).toHaveBeenCalledWith(expect.anything(), { keepView: true, left: 1 });
+});
+
+it("ブラウザに残せなければ、保存すれば開けることを書く", async () => {
+    const { finish, client, actions } = setup();
+    vi.mocked(client.keep).mockRejectedValue(new DOMException("", "QuotaExceededError"));
+    await press(START);
+    await finish();
+    await press(OPEN);
+    expect(alertText()).toBe(t("bookPage.export.failure.notKept"));
+    expect(actions.openBook).not.toHaveBeenCalled();
+    button(SAVE);
 });
 
 it("できたことを、始める前からある所で読み上げる", async () => {
@@ -243,45 +298,25 @@ it("版が替わって動かなければ、読み込み直すボタンだけに�
     const { crash } = setup();
     await press(START);
     await crash(fail("crashed"));
-    expect(screen.getByRole("alert").textContent).toBe(t("bookPage.viewer.outdated"));
+    expect(alertText()).toBe(t("bookPage.viewer.outdated"));
     button(t("bookPage.viewer.reload"));
     expect(screen.queryByRole("button", { name: START })).toBeNull();
 });
 
-it("足した手が増えていなければ、写さずに開く", async () => {
-    const { finish, client, actions } = setup();
+it("メモリが足りなければコマンドの手順を出し、足した手を変えたら元へ戻す", async () => {
+    const { crash, add, startExport } = setup();
     await press(START);
-    await finish();
-    await press(t("bookPage.export.keep"));
-    await press(t("bookPage.export.open"));
-    expect(client.open).not.toHaveBeenCalled();
-    expect(actions.openBook).toHaveBeenCalledTimes(1);
-});
-
-it("メモリが足りなければコマンドを選んだ状態にし、足した手を変えたら元へ戻す", async () => {
-    const { crash, add } = setup();
-    await press(START);
-    await crash(
-        fail("tooLittleMemory", {
-            needed: { method: "full", memoryBytes: 3 * 2 ** 30, storageBytes: 1 },
-        }),
-    );
-    // 途中で全体を解き直すと、始める前の見込みより多く要る。
-    await screen.findByText(/必要 約3\.0 GB/);
-    expect(screen.getByRole("alert").textContent).toContain(t("bookPage.export.failure.memory"));
+    await crash(fail("tooLittleMemory"));
+    expect(alertText()).toBe(t("bookPage.export.failure.memory"));
     expect(screen.queryByRole("button", { name: START })).toBeNull();
     screen.getByText('book_merge --base "my book.ybb"', { exact: false });
+    // ほかのものを閉じれば足りることがある。
+    await press(AGAIN);
+    expect(startExport).toHaveBeenCalledTimes(2);
+    await crash(fail("tooLittleMemory"));
     await add("first", "second");
     expect(screen.queryByRole("alert")).toBeNull();
     button(START);
-});
-
-it("要る量が分からない失敗では、見込みの量を必要な量として出さない", async () => {
-    const { crash } = setup();
-    await screen.findByText(/約1\.6 GB/);
-    await press(START);
-    await crash(fail("tooLittleMemory"));
-    expect(screen.getByRole("alert").textContent).toBe(t("bookPage.export.failure.memory"));
 });
 
 it("値の無い手があれば、0 として計算することと、計算した数を出す", async () => {
@@ -292,7 +327,7 @@ it("値の無い手があれば、0 として計算することと、計算し�
     screen.getByText(note);
     await press(START);
     await finish({ unscored: 1234 });
-    screen.getByText("値の無い手 1,234 を 0 として計算した");
+    screen.getByText(t("bookPage.export.unscored", { n: 1234 }));
 });
 
 it("値の無い手が数えられなければ、結果には何も書かない", async () => {
@@ -303,7 +338,7 @@ it("値の無い手が数えられなければ、結果には何も書かない"
 });
 
 it("足した手を保存し直すときも、元と違う名前を勧め、定跡と同じ名前ならコマンドに使わない", async () => {
-    setup();
+    setup({ estimate: { blocked: "tooLarge" } });
     const names: string[] = [];
     let chosen = "MY BOOK.ybb";
     vi.stubGlobal("showSaveFilePicker", async ({ suggestedName }: { suggestedName: string }) => {
@@ -311,7 +346,7 @@ it("足した手を保存し直すときも、元と違う名前を勧め、定�
         return { name: chosen, createWritable: async () => new WritableStream() };
     });
     const save = t("bookPage.export.command.save");
-    fireEvent.click(screen.getByRole("radio", { name: /PC のコマンド/ }));
+    await screen.findByRole("button", { name: save });
     await press(save);
     await screen.findByText(t("bookPage.export.command.sameName"));
     const command = () => screen.getByText(/^book_merge --base /).textContent;
@@ -323,7 +358,7 @@ it("足した手を保存し直すときも、元と違う名前を勧め、定�
     expect(command()).toContain("--add mine.db");
 });
 
-it("指の端末でメモリが足りなければ、足した手の保存を主ボタンにする", async () => {
+it("指の端末で作れなければ、足した手の保存を勧め、コマンドは出さない", async () => {
     handheld = true;
     const { crash } = setup();
     await press(START);
@@ -340,22 +375,22 @@ it("千日手で決められなければ、その局面へ移れる", async () =
     expect(actions.open).toHaveBeenCalledWith({ start: HIRATE, startPly: 0, moves: [] }, "book");
 });
 
-it("空きが足りず、ブラウザに残した定跡があれば、その一覧へ案内する", async () => {
+it("空きが足りなければ必要な量を出し、ブラウザに残した定跡の一覧へ案内する", async () => {
     const { actions } = setup({
         estimate: { blocked: "tooLittleStorage" },
         recent: [{ id: "old", stored: true }],
     });
     fireEvent.click(await screen.findByRole("button", { name: t("bookPage.export.showStored") }));
     expect(actions.closeBook).toHaveBeenCalled();
-    expect(screen.getByRole("radio", { name: /このブラウザ/ })).toHaveProperty("disabled", true);
+    expect(alertText()).toBe("端末の空きが足りません（約2.3 GB 必要）");
+    expect(screen.queryByRole("button", { name: START })).toBeNull();
 });
 
 it("大きすぎれば始める前に伝え、コマンドの手順を出す", async () => {
-    setup({ estimate: { blocked: "tooLarge", memoryBytes: 5 * 2 ** 30 } });
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain(t("bookPage.export.failure.tooLarge"));
-    expect(alert.textContent).toContain("5.0 GB");
-    expect(screen.getByRole("radio", { name: /このブラウザ/ })).toHaveProperty("disabled", true);
+    setup({ estimate: { blocked: "tooLarge" } });
+    await screen.findByRole("alert");
+    expect(alertText()).toBe(t("bookPage.export.failure.tooLarge"));
+    expect(screen.queryByRole("button", { name: START })).toBeNull();
     screen.getByText(/^cargo install /);
     screen.getByText(/^book_merge --base /);
 });
@@ -364,19 +399,16 @@ it("保存先の空きが足りなければ、理由と必要な量を出し、�
     const write = vi.fn(async () => {
         throw new DOMException("", "QuotaExceededError");
     });
-    vi.stubGlobal("showSaveFilePicker", async () => ({
-        getFile: async () => ({ size: 1 }),
-        createWritable: async () => new WritableStream({ write }),
-    }));
+    stubPicker(write);
     const { finish } = setup();
     await press(START);
     await finish();
-    await press(t("bookPage.export.save"));
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain(t("bookPage.export.failure.full"));
+    await press(SAVE);
+    await screen.findByRole("alert");
+    expect(alertText()).toContain("保存先の空きが足りません（約");
     write.mockResolvedValue(undefined as never);
     await press(t("bookPage.export.saveElsewhere"));
-    await screen.findByRole("button", { name: t("bookPage.export.open") });
+    await screen.findByText(t("bookPage.export.savedAs", { name: "保存先.ybb" }));
     expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -391,9 +423,11 @@ it("前の書き出しが途中で閉じられていたら 1 度だけ知らせ�
     expect(startExport).toHaveBeenCalledTimes(1);
 });
 
-it("足した手が無くても、評価値を伝え直せる", async () => {
-    const { startExport } = setup({ added: [] });
-    screen.getByText(t("bookPage.export.addedNone"));
-    await press(t("bookPage.export.startValues"));
+it("足した手が無ければ、評価値が手前に反映されていない定跡でだけ書き出せる", async () => {
+    const { startExport, setState } = setup({ added: [] });
+    expect(screen.queryByRole("button", { name: START })).toBeNull();
+    await setState({ propagated: false });
+    screen.getByText(t("bookPage.export.notSpread"));
+    await press(t("bookPage.export.startSpread"));
     expect(startExport).toHaveBeenCalled();
 });

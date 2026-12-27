@@ -223,7 +223,10 @@ export interface AddedGroup {
     inFile: boolean[];
     /** 使われている手がどれも、利用者のファイルに保存したものに入っているか。 */
     filed: boolean;
-    /** `steps` と同じ並び。調べている間と、調べられなかったときは null。 */
+    /**
+     * `steps` と同じ並び。まだ調べていないか、調べられなかったときは null。
+     * ほかの手が変わって調べ直している間 (`values` が `pending`) は、前のものを残す。
+     */
     status: AddedStatus[] | null;
 }
 
@@ -235,6 +238,10 @@ export interface AddedStatus {
      * 値の無い手と、伝え直しが `skipped` で行き先が定跡にある手は null。
      */
     value: number | null;
+    /** 手を足した局面が、元の定跡に載っているか。 */
+    known: boolean;
+    /** 元の定跡にある同じ手の評価値。無い手なら null。 */
+    before: { value: number | null } | null;
 }
 
 export interface AdditionsState {
@@ -258,7 +265,8 @@ export interface AdditionsState {
 
 export interface Additions {
     add(steps: AddedStep[], line: BookLine | null): Promise<AddedGroup>;
-    remove(id: string): Promise<AddedGroup>;
+    /** まとめて取り消し、取り消したまとまりを返す。 */
+    remove(ids: readonly string[]): Promise<AddedGroup[]>;
     /** 取り消したまとまりを戻す。 */
     restore(groups: AddedGroup[]): Promise<void>;
     clear(): Promise<AddedGroup[]>;

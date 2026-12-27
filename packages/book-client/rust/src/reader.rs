@@ -18,7 +18,7 @@ use rshogi_core::position::SFEN_HIRATE;
 use rshogi_core::types::Color;
 use serde::Serialize;
 
-use crate::added::Added;
+use crate::added::{Added, OriginalMove};
 use crate::export::DRAW;
 use crate::failure::{BAD_REQUEST, Code, Result};
 use crate::propagated::{Checked, Checking};
@@ -65,6 +65,10 @@ pub struct StepStatus {
     pub connected: bool,
     /// 書き出したときに使われる評価値。
     pub value: Option<i64>,
+    /// 手を足した局面が、元の定跡に載っているか。
+    pub known: bool,
+    /// 元の定跡にある同じ手。
+    pub before: Option<OriginalMove>,
 }
 
 /// 1 局面の手。1 位から順で、値の無い手は最後。
@@ -349,11 +353,17 @@ impl<S: ReadAt> Reader<S> {
     /// 足した手の値を伝え直す。解き直す局面が `limit` を超えるか、伝え直せない定跡なら省く。
     pub fn preview(&self, limit: u32) -> Result<PreviewResult> {
         let connected = self.added.connected(&self.file)?;
+        let originals = self.added.originals(&self.file)?;
         let steps = |solved| -> Result<Vec<StepStatus>> {
             let values = self.added.values(&self.file, solved)?;
-            let steps = connected.iter().zip(values);
+            let steps = connected.iter().zip(&originals).zip(values);
             Ok(steps
-                .map(|(&connected, value)| StepStatus { connected, value })
+                .map(|((&connected, original), value)| StepStatus {
+                    connected,
+                    value,
+                    known: original.known,
+                    before: original.before,
+                })
                 .collect())
         };
         let skipped = || {

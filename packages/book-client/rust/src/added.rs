@@ -10,6 +10,7 @@ use rshogi_book_file::parents::parents_of_all;
 use rshogi_book_file::source::ReadAt;
 use rshogi_book_file::write::{DbWriter, sort_entries};
 use rshogi_core::types::Color;
+use serde::Serialize;
 
 use crate::export::DRAW;
 use crate::failure::{BAD_REQUEST, Code, Result};
@@ -38,6 +39,21 @@ struct Place {
     at: (Key, BookMove),
     /// 足したときの向きでの手番。
     turn: Color,
+}
+
+/// 足した手について、元の定跡にあったもの。
+#[derive(Default, Debug)]
+pub struct Original {
+    /// 手を足した局面が載っているか。
+    pub known: bool,
+    /// 同じ手があれば、その手。
+    pub before: Option<OriginalMove>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+pub struct OriginalMove {
+    /// 評価値。値の無い手は `None`。
+    pub value: Option<i64>,
 }
 
 impl Added {
@@ -267,6 +283,28 @@ impl Added {
             Ok(self.row(at).is_none() || reached.contains(&unified(&at.0)?.0))
         };
         self.places.iter().map(is_connected).collect()
+    }
+
+    /// 足した手ごとの、元の定跡にあったもの。足した順。
+    pub fn originals<S: ReadAt>(&self, book: &BookFile<S>) -> Result<Vec<Original>> {
+        let original = |Place {
+                            at: (key, mv),
+                            turn,
+                        }: &Place| {
+            let Some(found) = book.find_either(key)? else {
+                return Ok(Original::default());
+            };
+            let same = found.entry.rows.iter().filter(|row| row.mv == *mv);
+            // 同じ手が 2 行あれば、候補手の並びと同じく値の大きい方を見せる。
+            let before = same.map(|row| row.scored.then_some(row.value)).max();
+            Ok(Original {
+                known: true,
+                before: before.map(|value| OriginalMove {
+                    value: value.map(|value| turned(value.into(), *turn)),
+                }),
+            })
+        };
+        self.places.iter().map(original).collect()
     }
 
     /// 足した手ごとの、書き出したときに使われる評価値。足した順。`solved` は伝え直した値。

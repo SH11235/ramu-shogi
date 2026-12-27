@@ -21,20 +21,22 @@ export interface ExportFailure {
 
 /** 失敗の後の次の一手。 */
 export type ExportRecovery =
-    /** ほかの作る場所を選んだ状態にする。 */
-    "elsewhere" | "showPosition" | "showAdded" | "chooseAgain" | "again" | "reload";
+    /** このブラウザでは作れないので、ほかの所で作る。 */
+    | "elsewhere"
+    /** 原因の局面か、分からなければ足した手を見てもらう。 */
+    | "showPosition"
+    | "chooseAgain"
+    | "again"
+    | "reload";
 
 interface FailureView {
     text: SimpleMessageId;
     recovery: ExportRecovery;
-    /** 文に添える、足りなかったものの必要な量。 */
-    needs?: "memoryBytes" | "storageBytes";
 }
 
 const MEMORY: FailureView = {
     text: "bookPage.export.failure.memory",
     recovery: "elsewhere",
-    needs: "memoryBytes",
 };
 const UNREADABLE: FailureView = {
     text: "bookPage.export.failure.unreadable",
@@ -48,14 +50,10 @@ const UNFINISHED: FailureView = {
 const FAILURES: Partial<Record<ExportFailure["code"], FailureView>> = {
     tooLittleMemory: MEMORY,
     tooLarge: { ...MEMORY, text: "bookPage.export.failure.tooLarge" },
-    tooLittleStorage: {
-        text: "bookPage.export.failure.storage",
-        recovery: "elsewhere",
-        needs: "storageBytes",
-    },
+    tooLittleStorage: { text: "bookPage.export.failure.storage", recovery: "elsewhere" },
     noOpfs: { text: "bookPage.export.failure.unsupported", recovery: "elsewhere" },
     mutualCheck: { text: "bookPage.export.failure.mutualCheck", recovery: "showPosition" },
-    outOfRange: { text: "bookPage.export.failure.outOfRange", recovery: "showAdded" },
+    outOfRange: { text: "bookPage.export.failure.outOfRange", recovery: "showPosition" },
     gone: UNREADABLE,
     permission: UNREADABLE,
     notBook: UNREADABLE,

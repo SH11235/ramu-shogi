@@ -101,14 +101,25 @@ const withoutPickers = (page: Page) =>
         Reflect.deleteProperty(window, "showSaveFilePicker");
     });
 
+/** 足した手と書き出しの欄を開く。もう開いていれば何もしない。 */
+async function openAdded(page: Page) {
+    const panel = page.getByRole("heading", { name: /^足した手( \d+)?$/ });
+    if (!(await panel.isVisible())) await openMenuItem(page, "足した手と書き出し");
+    await expect(panel).toBeVisible();
+}
+
 /** 足した手の欄を開き、`sfen` の局面の手を `.db` から読み込む。 */
 async function importRows(page: Page, sfen: string, rows: string[]) {
-    await openMenuItem(page, "足した手");
+    await openAdded(page);
     const chooser = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "足した手の操作" }).click();
-    await page.getByRole("button", { name: "足した手を読み込む" }).click();
+    // 1 手も足していなければ、読み込むボタンが欄の中に出ている。
+    const load = page.getByRole("button", { name: "足した手を読み込む" });
+    if (!(await load.isVisible())) {
+        await page.getByRole("button", { name: "その他", exact: true }).click();
+    }
+    await load.click();
     await (await chooser).setFiles(upload("足した手.db", bookText([[sfen, rows]])));
-    await expect(page.getByText(`足した手 ${rows.length} を読み込んだ`)).toBeVisible();
+    await expect(page.getByText(`${rows.length}手を読み込みました`)).toBeVisible();
 }
 const importMoves = (page: Page, ...moves: StartMove[]) =>
     importRows(
@@ -128,9 +139,11 @@ const refuseAdditions = (page: Page) =>
     });
 
 async function exportBook(page: Page) {
-    await openMenuItem(page, "書き出す");
+    await openAdded(page);
     await page.getByRole("button", { name: "新しい定跡を書き出す" }).click();
-    await expect(page.getByText("1位の値が変わった局面")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("button", { name: "保存する", exact: true })).toBeVisible({
+        timeout: 20_000,
+    });
 }
 
 const panelTitle = (page: Page, name: string) => page.getByRole("heading", { name, exact: true });
@@ -185,9 +198,12 @@ for (const size of WINDOWS) {
         await page.goBack();
         await expect(page.getByRole("button", { name: "元の局面へ" })).toBeHidden();
         await same("似た局面から戻った後");
-        for (const panel of ["足した手", "書き出す", "ここから切り出す"]) {
-            await openMenuItem(page, panel);
-            await expect(page.getByRole("heading", { name: panel })).toBeVisible();
+        for (const [item, panel] of [
+            ["足した手と書き出し", "足した手"],
+            ["ここから切り出す", "ここから切り出す"],
+        ]) {
+            await openMenuItem(page, item);
+            await expect(panelTitle(page, panel)).toBeVisible();
             await same(panel);
             await page.keyboard.press("Escape");
             await same(`${panel}から戻った後`);
@@ -486,7 +502,7 @@ for (const size of [
         await importMoves(page, ["9i9h", 500]);
         await exportBook(page);
         await page.keyboard.press("Escape");
-        await expect(panelTitle(page, "書き出す")).toBeHidden();
+        await expect(panelTitle(page, "足した手 1")).toBeHidden();
         await pasteKifu(page);
         await page.keyboard.press("1");
         await page.keyboard.press("2");
@@ -530,11 +546,12 @@ test("URL に手順・局面・評価値を出さず、読み込み直しても�
     await expect(page).toHaveTitle("定跡 | ラム将棋");
 
     const move = (await currentMove(page).textContent()) ?? "";
-    await openMenuItem(page, "書き出す");
-    await expect(page).toHaveURL(/view=export/);
+    await openMenuItem(page, "ここから切り出す");
+    await expect(page).toHaveURL(/view=cut/);
     await page.reload();
+    await expect(panelTitle(page, "ここから切り出す")).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(currentMove(page)).toHaveText(move);
-    await expect(page.getByRole("heading", { name: "書き出す" })).toHaveCount(0);
 });
 
 test("画像と並べかけの盤は、読み込み直すと閲覧に戻る", async ({ page }) => {
@@ -607,7 +624,7 @@ test("盤を触った後も、矢印キーで手を送れる", async ({ page }) 
     await page.keyboard.press("ArrowLeft");
     await expect(page).toHaveURL(/ply=0/);
 
-    await openMenuItem(page, "足した手");
+    await openMenuItem(page, "足した手と書き出し");
     await page.locator('[data-square="7g"]').click();
     await page.keyboard.press("Escape");
     // 1 回目の Esc は、選んだ駒を放すだけで、欄は閉じない。
@@ -773,8 +790,7 @@ test("書き出した定跡を開いても、元のファイルと元の定跡�
     await importMoves(page, ["9i9h", 500]);
     await exportBook(page);
     await importMoves(page, ["1i1h", 400]);
-    await openMenuItem(page, "新しい定跡を保存する");
-    await page.getByRole("button", { name: "ファイルに保存", exact: true }).click();
+    await page.getByRole("button", { name: "保存する", exact: true }).click();
     await page.getByRole("button", { name: "この定跡を開く" }).click();
     await expect(page.getByRole("heading", { name: "自作-merged.db" })).toBeVisible();
     // 書き出しに入れた手は定跡の手になり、後から足した手だけが足した手として残る。
@@ -805,13 +821,14 @@ for (const size of [
         await importMoves(page, ["9i9h", 500]);
         const closePanel = () => page.getByRole("button", { name: "閉じる" }).first().click();
         await closePanel();
-        const notice = page.getByRole("status").filter({ hasText: "足した手の変更を残せなかった" });
+        const notice = page
+            .getByRole("status")
+            .filter({ hasText: "足した手の変更を残せませんでした" });
         const enter = {
             候補手: async () => undefined,
             検討: () => page.getByRole("button", { name: /^検討/ }).last().click(),
             似た局面: () => openEntry(page, "似た局面"),
             駒を並べる: () => openEntry(page, "駒を並べる"),
-            書き出す: () => openMenuItem(page, "書き出す"),
             ここから切り出す: () => openMenuItem(page, "ここから切り出す"),
         };
         for (const [name, open] of Object.entries(enter)) {
@@ -878,7 +895,7 @@ test("保存していない新しい定跡があるときだけ、離れる前�
     await openMenuItem(page, "別の定跡を開く");
     await stay.click();
     await expect(question).toHaveCount(0);
-    await expect(page.getByText("1位の値が変わった局面")).toBeVisible();
+    await expect(page.getByText("新しい定跡ができました").last()).toBeVisible();
 
     while (new URL(page.url()).searchParams.has("view")) {
         const url = page.url();
@@ -907,8 +924,6 @@ test("ブラウザに残した定跡を、一覧からファイルに取り出�
     await openSample(page, [390, 664]);
     await importMoves(page, ["9i9h", 500]);
     await exportBook(page);
-    await page.getByRole("button", { name: "ブラウザに残す", exact: true }).click();
-    await expect(page.getByRole("button", { name: "この定跡を開く" })).toBeVisible();
     const contentOf = async (button: Locator) => {
         const download = page.waitForEvent("download");
         await button.click();
@@ -916,12 +931,15 @@ test("ブラウザに残した定跡を、一覧からファイルに取り出�
         for await (const chunk of await (await download).createReadStream()) chunks.push(chunk);
         return Buffer.concat(chunks);
     };
-    const save = page.getByRole("button", { name: "ファイルに保存", exact: true });
-    const exported = await contentOf(save);
+    const buttonOf = (name: string) => page.getByRole("button", { name, exact: true });
+    const exported = await contentOf(buttonOf("保存する"));
+    // ダウンロードしたファイルは読めないので、ブラウザに残して開く。
+    await buttonOf("この定跡を開く").click();
+    await expect(page).not.toHaveURL(/book=sample/);
 
     await openMenuItem(page, "別の定跡を開く");
-    await page.getByRole("button", { name: "sample-merged.ybb の操作" }).click();
-    const kept = await contentOf(save);
+    await buttonOf("見本の定跡 足した手入り.ybb の操作").click();
+    const kept = await contentOf(buttonOf("ファイルに保存"));
     expect(kept.equals(exported)).toBe(true);
 });
 
@@ -933,7 +951,7 @@ test("数えている間に押して盤を進めても、押した局面から�
     await expect(candidates(page).first()).toContainText(/\d手$/);
     const best = (await candidates(page).first().textContent()) ?? "";
     await openMenuItem(page, "ここから切り出す");
-    await page.getByRole("button", { name: "差10以内" }).first().click();
+    await page.getByRole("button", { name: "10以内" }).first().click();
     await page.getByRole("button", { name: "切り出して開く" }).click();
     await page.keyboard.press("ArrowLeft");
     await expect(page).not.toHaveURL(/book=sample/);

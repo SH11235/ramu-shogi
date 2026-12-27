@@ -2,7 +2,6 @@ import type { CSSProperties } from "react";
 import { AddedPanel } from "../added/AddedPanel";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { CutPanel } from "../cut/CutPanel";
-import { ExportPanel } from "../export/ExportPanel";
 import type { BookExport } from "../export/useBookExport";
 import { ImagePanel } from "../image/ImagePanel";
 import { APP_HEADER_HEIGHT, BOOK_GAP, BOOK_STACK_GAP, rem } from "../layout";
@@ -49,8 +48,7 @@ export function PanelArea({ analysis, exporting }: PanelAreaProps) {
     const content = {
         image: <ImagePanel key="image" />,
         place: <PlacePanel key="place" />,
-        added: <AddedPanel key="added" analysis={analysis} />,
-        export: <ExportPanel key="export" exporting={exporting} />,
+        added: <AddedPanel key="added" analysis={analysis} exporting={exporting} />,
         cut: <CutPanel key="cut" />,
     }[panel];
     const page = layout.kind === "phone" && panel !== "image" && panel !== "place";
@@ -59,7 +57,7 @@ export function PanelArea({ analysis, exporting }: PanelAreaProps) {
             <div style={{ ...areaStyle(viewer), paddingBottom: rem(room.panel) }}>{content}</div>
         );
     }
-    // スマホの足した手・書き出し・切り出しは、帯の下の全部を覆う。下の盤は残しておく。
+    // スマホの足した手・切り出しは、帯の下の全部を覆う。下の盤は残しておく。
     return (
         <div
             className="absolute inset-x-0 bottom-0 z-20 bg-background"

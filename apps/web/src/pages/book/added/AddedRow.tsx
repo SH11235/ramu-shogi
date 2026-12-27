@@ -1,139 +1,205 @@
-import type { AddedStep, BookLine } from "@shogi/book-client";
+import type { AddedStatus } from "@shogi/book-client";
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { BookNoValue, BookScore } from "@shogi/ui/components/book/BookText";
-import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { Button } from "@shogi/ui/primitives/button";
 import type { ReactNode } from "react";
-import type { AddedEntry, AddedMove } from "./entries";
-import { placeName, stepName, undoLabel } from "./names";
+import { signed } from "../viewer/values";
+import { undoLabel } from "./names";
 
-const ROW_HEIGHT = 56;
-const FILE_HEIGHT = 44;
-/** 途中の手の 1 段と、段の下の余白。 */
-const THROUGH_HEIGHT = 20;
-const THROUGH_MARGIN = 8;
-const THROUGH_COLUMNS = 4;
+export const ROW_HEIGHT = 56;
+export const FILE_HEIGHT = 44;
 
-export function entryHeight(entry: AddedEntry): number {
-    if (entry.kind === "file") return FILE_HEIGHT;
-    if (entry.kind === "loaded" || entry.through.length === 0) return ROW_HEIGHT;
-    const lines = Math.ceil(entry.through.length / THROUGH_COLUMNS);
-    return ROW_HEIGHT + lines * THROUGH_HEIGHT + THROUGH_MARGIN;
+/** `status` がまだ無い手は、読み込んだ値がそのまま使われるとは限らないので、分かるまで空けておく。 */
+type Shown = AddedStatus | "pending" | "unchecked";
+
+interface ValueProps {
+    shown: Shown;
+    /** 評価値を先の手から決められず、書き出すまで分からない。 */
+    skipped: boolean;
 }
 
-interface UndoProps {
-    disabled: boolean;
-    /** 取り消すもの。 */
-    name: string;
-    label: string;
+function Value({ shown, skipped }: ValueProps) {
+    if (shown === "pending") return null;
+    const value = shown === "unchecked" ? null : shown.value;
+    if (value === null) {
+        return skipped ? (
+            <span className="text-xs text-wafuu-sumi-light">
+                {t("bookPage.added.settledOnExport")}
+            </span>
+        ) : (
+            <BookNoValue label={t("bookPage.moves.noValue")} />
+        );
+    }
+    const before = shown === "unchecked" ? null : shown.before;
+    const old = before?.value ?? null;
+    return (
+        <span className="inline-flex items-baseline gap-1.5">
+            {old !== null && old !== value && (
+                <span className="font-mono text-wafuu-sumi-light">{signed(old)} →</span>
+            )}
+            <BookScore value={value} />
+        </span>
+    );
+}
+
+/** 元の定跡と比べた、その手の種類。元の定跡にある手は、値を替えても、先の手から決まる値に戻ることがある。 */
+function kindOf(shown: Shown): string | null {
+    if (shown === "pending") return null;
+    if (shown === "unchecked" || shown.before === null) return t("bookPage.added.kind.added");
+    return shown.before.value === shown.value
+        ? t("bookPage.added.kind.same")
+        : t("bookPage.added.kind.revised");
+}
+
+interface MoveRowProps extends ValueProps {
+    /** `角換わり 13手目`。 */
+    place: string;
+    /** 同じ番号の別の局面があるときに添える、1 つ前の手。 */
+    after: string | null;
+    move: string;
+    /** 盤に出ている手。 */
+    current: boolean;
+    /** 取り消すと消える手の数。取り消すボタンの無い行は null。 */
+    undo: number | null;
+    locked: boolean;
+    phone: boolean;
+    onOpen: () => void;
     onUndo: () => void;
 }
 
-function UndoButton({ disabled, name, label, onUndo }: UndoProps) {
+/** 足した手の 1 行。押すと、その手を指した局面へ移る。 */
+export function MoveRow({
+    place,
+    after,
+    move,
+    shown,
+    skipped,
+    current,
+    undo,
+    locked,
+    phone,
+    onOpen,
+    onUndo,
+}: MoveRowProps) {
+    const kind = kindOf(shown);
+    const outside = shown !== "pending" && shown !== "unchecked" && !shown.connected;
+    const note = outside ? t("bookPage.added.disconnected") : after;
+    const value = <Value shown={shown} skipped={skipped} />;
     return (
-        <Button
-            variant="ghost"
-            // 字の数で幅を変えると、手と値の列が行ごとにずれる。長いものは 2 段に折る。
-            className="h-auto min-h-10 w-19 shrink-0 whitespace-normal px-1 py-0 text-balance font-normal leading-5 [word-break:auto-phrase]"
-            aria-label={`${name} ${label}`}
-            disabled={disabled}
-            onClick={onUndo}
+        <div
+            className={cn(
+                "flex h-full items-center border-b border-border text-sm text-wafuu-sumi",
+                current && "bg-wafuu-washi-warm",
+            )}
         >
-            {label}
-        </Button>
-    );
-}
-
-interface AddedRowProps {
-    entry: AddedEntry;
-    /** 足した手の状態を調べている。 */
-    pending: boolean;
-    /** 取り消せない間。 */
-    locked: boolean;
-    onOpen: (step: AddedStep, line: BookLine | null) => void;
-    onUndo: (id: string) => void;
-}
-
-export function AddedRow({ entry, pending, locked, onOpen, onUndo }: AddedRowProps) {
-    const notation = useMoveDisplayNotation();
-    const undo = (name: string, label: string) => (
-        <UndoButton
-            disabled={locked}
-            name={name}
-            label={label}
-            onUndo={() => onUndo(entry.group.id)}
-        />
-    );
-    const row = (
-        { step, status }: AddedMove,
-        line: BookLine | null,
-        part: { note?: ReactNode; through?: ReactNode; end?: ReactNode },
-    ) => (
-        <div className="flex h-full items-start border-b border-border text-sm text-wafuu-sumi">
             <button
                 type="button"
-                className="flex h-full min-w-0 max-w-md flex-1 cursor-pointer flex-col text-left focus-visible:focus-ring-inset active:bg-wafuu-washi-warm [@media(hover:hover)]:hover:bg-wafuu-washi-warm"
-                onClick={() => onOpen(step, line)}
+                aria-current={current ? "true" : undefined}
+                className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-3 px-2 text-left focus-visible:focus-ring-inset active:bg-wafuu-washi-warm [@media(hover:hover)]:hover:bg-wafuu-washi-warm"
+                onClick={onOpen}
             >
-                <span className="flex h-14 shrink-0 flex-col justify-center px-2">
-                    <span className="flex items-center gap-2 md:gap-3">
-                        <span className="min-w-0 max-w-48 flex-1 break-keep">
-                            {placeName(step, line, notation)}
+                {phone ? (
+                    <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate text-xs text-wafuu-sumi-light">
+                            {place}
+                            {note && <span className="ml-2">{note}</span>}
                         </span>
-                        <span className="min-w-20 whitespace-nowrap text-base font-medium md:min-w-28">
-                            {stepName(step, notation)}
-                        </span>
-                        <span className="w-12 shrink-0 text-right md:w-14">
-                            {status && status.value !== null ? (
-                                <BookScore value={status.value} />
-                            ) : (
-                                // 読み込んだ値がそのまま使われるとは限らないので、分かるまで空けておく。
-                                !pending && <BookNoValue label={t("bookPage.moves.noValue")} />
-                            )}
+                        <span className="flex items-baseline gap-2">
+                            <span className="shrink-0 text-base font-medium">{move}</span>
+                            <span className="min-w-0 flex-1 truncate text-xs text-wafuu-sumi-light">
+                                {kind}
+                            </span>
+                            {value}
                         </span>
                     </span>
-                    <span className="flex flex-wrap gap-x-2 text-xs text-wafuu-sumi-light">
-                        {part.note}
-                        {status?.connected === false && (
-                            <span>{t("bookPage.added.disconnected")}</span>
-                        )}
-                    </span>
-                </span>
-                {part.through}
+                ) : (
+                    <>
+                        <span className="flex w-40 shrink-0 flex-col text-xs text-wafuu-sumi-light">
+                            <span>{place}</span>
+                            {note && <span className="truncate">{note}</span>}
+                        </span>
+                        <span className="w-20 shrink-0 text-xs text-wafuu-sumi-light">{kind}</span>
+                        {/* 広い欄でも、値は手のすぐ右に置く。 */}
+                        <span className="min-w-0 max-w-32 flex-1 truncate text-base font-medium">
+                            {move}
+                        </span>
+                        <span className="min-w-28 shrink-0 text-right">{value}</span>
+                    </>
+                )}
             </button>
-            {part.end}
+            <RowAction>
+                {undo !== null && (
+                    <Button
+                        variant="ghost"
+                        className="px-2 font-normal"
+                        aria-label={`${move} ${undoLabel(undo)}`}
+                        disabled={locked}
+                        onClick={onUndo}
+                    >
+                        {undoLabel(undo)}
+                    </Button>
+                )}
+            </RowAction>
         </div>
     );
+}
 
-    if (entry.kind === "file") {
-        const title = t("bookPage.added.file", { n: entry.count });
-        return (
-            <div className="flex h-full items-center gap-3 border-b border-border px-2 text-sm">
-                <span className="min-w-0 flex-1 font-medium">{title}</span>
-                {undo(title, t("bookPage.added.undo"))}
-            </div>
-        );
-    }
-    if (entry.kind === "loaded") return row(entry.move, null, {});
+/** 行の右端の操作。字の長さで、手と値の列がずれないように幅を決めておく。 */
+function RowAction({ children }: { children: ReactNode }) {
+    return <span className="flex w-28 shrink-0 justify-end">{children}</span>;
+}
 
-    const { move, through, line, replaced } = entry;
-    return row(move, line, {
-        note: replaced && (
-            <span>{t("bookPage.added.leadsTo", { move: stepName(replaced, notation) })}</span>
-        ),
-        through: through.length > 0 && (
-            <span className="grid grid-cols-4 gap-x-2 px-2 text-xs leading-5 text-wafuu-sumi-light">
-                {through.map(({ step }) => (
-                    <span key={step.ply} className="truncate">
-                        <span className="font-mono">{step.ply + 1}</span> {stepName(step, notation)}
-                    </span>
-                ))}
-            </span>
-        ),
-        end: (
-            <span className="flex h-14 items-center">
-                {undo(stepName(move.step, notation), undoLabel(through.length + 1))}
-            </span>
-        ),
-    });
+interface FileRowProps {
+    count: number;
+    undo: number;
+    locked: boolean;
+    onUndo: () => void;
+}
+
+/** ファイルから読み込んだ手の見出し。 */
+export function FileRow({ count, undo, locked, onUndo }: FileRowProps) {
+    const title = t("bookPage.added.file", { n: count });
+    return (
+        <div className="flex h-full items-center border-b border-border text-sm text-wafuu-sumi">
+            <span className="min-w-0 flex-1 truncate px-2 font-medium">{title}</span>
+            <RowAction>
+                <Button
+                    variant="ghost"
+                    className="px-2 font-normal"
+                    aria-label={`${title} ${undoLabel(undo)}`}
+                    disabled={locked}
+                    onClick={onUndo}
+                >
+                    {undoLabel(undo)}
+                </Button>
+            </RowAction>
+        </div>
+    );
+}
+
+interface RemovedRowProps {
+    message: string;
+    locked: boolean;
+    onRestore: () => void;
+}
+
+/** 取り消した手があった所。 */
+export function RemovedRow({ message, locked, onRestore }: RemovedRowProps) {
+    return (
+        <div className="flex h-full items-center border-b border-border text-sm text-wafuu-sumi-light">
+            <span className="min-w-0 flex-1 truncate px-2">{message}</span>
+            <RowAction>
+                <Button
+                    variant="outline"
+                    className="mr-2 px-3"
+                    aria-label={`${message} ${t("bookPage.added.restore")}`}
+                    disabled={locked}
+                    onClick={onRestore}
+                >
+                    {t("bookPage.added.restore")}
+                </Button>
+            </RowAction>
+        </div>
+    );
 }

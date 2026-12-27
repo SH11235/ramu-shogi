@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { HIRATE } from "../book-test-support";
+import { SAMPLE_ID, sampleLine } from "../sample";
 import { cutName, mergeCommand, outputNames } from "./command";
 
 /** 実際のシェルに貼ったときに、道具が受け取る引数。 */
@@ -56,8 +58,19 @@ it("ダウンロードで替えられる文字は、保存する名前で先に�
     expect(added).toBe("it's _a_ _ b-added.db");
 });
 
+it("見本のファイルの名前は、利用者の持っている名前ではないので使わない", () => {
+    const { added, merged } = outputNames({ id: SAMPLE_ID, name: "sample.ybb.gz", format: "ybb" });
+    expect([added, merged]).toEqual(["見本の定跡-added.db", "見本の定跡 足した手入り.ybb"]);
+});
+
 it("切り出した定跡の名前に、起点の手数と手を入れる", () => {
     const book = { id: "a", name: "本.ybb", format: "ybb" } as const;
-    expect(cutName(book, 0, "")).toBe("本 0手目から.ybb");
-    expect(cutName(book, 12, "3二金")).toBe("本 12手目3二金から.ybb");
+    const line = (moves: string[]) => ({ start: HIRATE, startPly: 0, moves });
+    expect(cutName(book, line([]), "")).toBe("本 0手目から.ybb");
+    expect(cutName(book, line(["2g2f", "8c8d"]), "8四歩")).toBe("本 2手目8四歩から.ybb");
+});
+
+it("見本の戦型から切り出したら、その名前を頭に付ける", () => {
+    const sample = { id: SAMPLE_ID, name: "sample.ybb.gz", format: "ybb" } as const;
+    expect(cutName(sample, sampleLine("kakugawari"), "3二金")).toBe("角換わり 12手目3二金から.ybb");
 });

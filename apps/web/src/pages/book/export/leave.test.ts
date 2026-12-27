@@ -87,7 +87,7 @@ it("保存の途中で離れても、選んだ保存先へ書き終えてから�
     vi.unstubAllGlobals();
 });
 
-it("保存し終えたことと、保存できたと確かめたことを、端末の記録にも伝える", async () => {
+it("保存し終えたか、ダウンロードで渡したら、端末の記録にも伝える", async () => {
     const { client, store, finish } = setup();
     vi.stubGlobal("showSaveFilePicker", async () => ({
         createWritable: async () => new WritableStream(),
@@ -98,10 +98,7 @@ it("保存し終えたことと、保存できたと確かめたことを、端�
     await store.save();
     expect(client.settleExport).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
-
     await store.save();
-    expect(client.settleExport).toHaveBeenCalledTimes(1);
-    store.confirmSaved();
     expect(client.settleExport).toHaveBeenCalledTimes(2);
 });
 
@@ -171,28 +168,25 @@ it("失う足した手があるときだけ尋ねる", async () => {
     expect(confirmDialog).toHaveBeenCalledTimes(1);
 });
 
-it("できた定跡をどこかに置いたら、もう尋ねない", async () => {
+it("できた定跡をブラウザに残したら、もう尋ねない", async () => {
     const { book, store, finish } = setup();
     const started = store.start();
     finish();
     await started;
     vi.mocked(confirmDialog).mockResolvedValue(false);
     expect(await confirmLeave(book)).toBeNull();
-    await store.keep();
+    await store.source();
     expect(await confirmLeave(book)).toBeTruthy();
 });
 
-it("ダウンロードで渡しただけなら尋ね、保存できたと確かめたら尋ねない", async () => {
-    const { book, store, finish } = setup();
+it("ダウンロードで渡したら尋ねず、渡している途中かもしれないので中身も消さない", async () => {
+    const { book, client, store, finish } = setup();
     const started = store.start();
     finish();
     await started;
     await store.save();
-    vi.mocked(confirmDialog).mockResolvedValue(false);
-    expect(await confirmLeave(book)).toBeNull();
-    expect(confirmDialog).toHaveBeenCalledWith(
-        expect.objectContaining({ title: t("bookPage.export.leave.unsure") }),
-    );
-    store.confirmSaved();
     expect(await confirmLeave(book)).toBeTruthy();
+    expect(confirmDialog).not.toHaveBeenCalled();
+    abandonExport(book);
+    expect(client.discardExport).not.toHaveBeenCalled();
 });

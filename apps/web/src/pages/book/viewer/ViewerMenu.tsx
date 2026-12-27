@@ -2,6 +2,7 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/primitives/popover";
 import { Spinner } from "@shogi/ui/primitives/spinner";
+import { cutBlock } from "../cut/block";
 import type { BookExport } from "../export/useBookExport";
 import { BAND_BUTTON_CLASS } from "./band";
 import { useBookViewer } from "./context";
@@ -13,6 +14,8 @@ import { useWaysBack } from "./useWaysBack";
 interface MenuItem {
     label: string;
     usageAction?: string;
+    /** 押せない理由。 */
+    blocked?: string | null;
     onSelect: () => void;
 }
 
@@ -26,7 +29,8 @@ interface ViewerMenuProps {
 
 /** ⋯ のメニュー。 */
 export function ViewerMenu({ entries, exporting, onAbout, onHelp }: ViewerMenuProps) {
-    const { actions, layout } = useBookViewer();
+    const viewer = useBookViewer();
+    const { actions, layout } = viewer;
     const { open, setOpen, trigger, pick, onCloseAutoFocus } = useMenu();
     const ways = useWaysBack();
     const phone = layout.kind === "phone";
@@ -34,7 +38,7 @@ export function ViewerMenu({ entries, exporting, onAbout, onHelp }: ViewerMenuPr
     const exportLabel = unsaved
         ? t("bookPage.export.saveResult")
         : percent === null
-          ? t("bookPage.viewer.export")
+          ? t("bookPage.added.menuItem")
           : t("bookPage.export.progress", { n: percent });
     const groups: MenuItem[][] = [
         [
@@ -44,9 +48,12 @@ export function ViewerMenu({ entries, exporting, onAbout, onHelp }: ViewerMenuPr
             { label: t("bookPage.viewer.flip"), onSelect: actions.flip },
         ],
         [
-            { label: t("bookPage.viewer.added"), onSelect: () => actions.setPanel("added") },
-            { label: exportLabel, onSelect: () => actions.setPanel("export") },
-            { label: t("bookPage.viewer.cut"), onSelect: () => actions.setPanel("cut") },
+            { label: exportLabel, onSelect: () => actions.setPanel("added") },
+            {
+                label: t("bookPage.viewer.cut"),
+                blocked: cutBlock(viewer),
+                onSelect: () => actions.setPanel("cut"),
+            },
         ],
         [
             { label: t("bookPage.viewer.openOther"), onSelect: actions.closeBook },
@@ -86,15 +93,17 @@ export function ViewerMenu({ entries, exporting, onAbout, onHelp }: ViewerMenuPr
                         key={items[0].label}
                         className={cn(i > 0 && "mt-1 border-t border-border pt-1")}
                     >
-                        {items.map(({ label, usageAction, onSelect }) => (
+                        {items.map(({ label, usageAction, blocked, onSelect }) => (
                             <button
                                 type="button"
                                 key={label}
                                 data-usage-action={usageAction}
-                                className="flex min-h-10 w-full cursor-pointer items-center rounded-md px-3 text-left text-sm text-wafuu-sumi hover:bg-muted/50 focus-visible:focus-ring-inset"
+                                disabled={Boolean(blocked)}
+                                className="flex min-h-10 w-full flex-col justify-center rounded-md px-3 py-1 text-left text-sm text-wafuu-sumi enabled:cursor-pointer enabled:hover:bg-muted/50 focus-visible:focus-ring-inset disabled:text-wafuu-sumi-light"
                                 onClick={() => pick(onSelect)}
                             >
                                 {label}
+                                {blocked && <span className="text-xs">{blocked}</span>}
                             </button>
                         ))}
                     </div>

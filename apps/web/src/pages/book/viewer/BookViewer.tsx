@@ -109,7 +109,7 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
     // スマホで押すまで残る知らせは下端に出し、欄をその分低くする。
     const lowers = phone && (notice ? notice.notice.persistent : notStored);
     // 下端にボタンを持つ欄では、知らせで覆わない。スマホでは題の下に、ほかでは題の右の空きに出す。
-    const onTop = !browsing && !lowers && (phone || view.panel !== "added");
+    const onTop = !browsing && !lowers;
     const notices = (
         <div
             className={cn(
@@ -174,7 +174,7 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                         badge={
                             <ExportBadge
                                 exporting={exporting}
-                                onOpen={() => actions.setPanel("export")}
+                                onOpen={() => actions.setPanel("added")}
                             />
                         }
                         menu={menu}

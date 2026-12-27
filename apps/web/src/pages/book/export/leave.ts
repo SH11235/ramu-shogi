@@ -3,9 +3,9 @@ import { t } from "@shogi/i18n";
 import { confirmDialog, dismissDialog } from "../../../components/AppDialogs";
 import { type ExportPhase, openedStoreOf } from "./exportStore";
 
-/** できた定跡が、どこかに残っていると分かっていない。 */
+/** できた定跡を、まだどこにも渡していない。 */
 export const isUnsaved = (phase: ExportPhase) =>
-    phase.kind === "done" && !phase.handle && phase.downloaded !== "sure" && phase.kept === null;
+    phase.kind === "done" && !phase.handle && !phase.downloaded && phase.kept === null;
 
 /** 定跡を閉じると、書き出しかできた定跡が失われる。 */
 export const losesExport = (phase: ExportPhase) =>
@@ -32,12 +32,11 @@ function exportLosses(phase: ExportPhase | undefined): Losses {
             description: t("bookPage.export.leave.running"),
         };
     }
-    // 保存の途中で離れても書き終えるが、うまくいったかは見届けられない。
-    if (phase.kind === "done" && (phase.downloaded !== null || phase.saving !== null)) {
+    if (phase.kind === "done" && phase.saving !== null) {
         return {
-            marks: ["unsure"],
-            title: t("bookPage.export.leave.unsure"),
-            description: t("bookPage.export.leave.unsureLost"),
+            marks: ["saving"],
+            title: t("bookPage.export.saving", { n: phase.saving }),
+            description: t("bookPage.export.leave.saving"),
         };
     }
     return {

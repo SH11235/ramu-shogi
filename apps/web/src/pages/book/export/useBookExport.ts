@@ -10,17 +10,14 @@ export interface BookExport {
     phase: ExportPhase;
     /** 書き出している間。メモリを空けるため、検討を止める。 */
     running: boolean;
-    /** ⋯ に出す割合。書き出し中だけ。 */
+    /** 書き出しの割合。書き出し中だけ。 */
     percent: number | null;
     /** できた定跡を、まだどこにも保存していない。 */
     unsaved: boolean;
     start(): void;
     cancel(): void;
     save(): void;
-    /** ダウンロードで渡した定跡を、保存できた。 */
-    confirmSaved(): void;
-    keep(): void;
-    /** 保存した先・ブラウザに残した先から、書き出した定跡を開く。 */
+    /** 書き出した定跡を開く。保存した先から読めなければ、ブラウザに残して開く。 */
     open(): Promise<void>;
 }
 
@@ -48,24 +45,41 @@ export function useBookExport({
     const running = phase.kind === "running";
     const busy = losesExport(phase) || state.additions.unkept;
 
-    const showPanel = () => actions.setPanel("export");
+    const showPanel = () => actions.setPanel("added");
+    const again = {
+        label: t("bookPage.export.again"),
+        onSelect() {
+            showPanel();
+            void store.start();
+        },
+    };
 
     const announce = useEffectEvent((settled: ExportPhase) => {
-        if (view.panel === "export") return;
+        if (view.panel === "added") return;
         if (settled.kind === "done") {
             // 保存していない間は表題の行か ⋯ に印が残るので、閲覧に重ねたままにしない。
             actions.notify({
                 message: t("bookPage.export.made"),
-                action: { label: t("bookPage.export.save"), onSelect: showPanel },
-                until: "export",
+                action: {
+                    label: t("bookPage.export.save"),
+                    onSelect() {
+                        showPanel();
+                        void store.save();
+                    },
+                },
+                until: "added",
             });
         }
         if (settled.kind === "failed") {
+            const { text, recovery } = failureView(settled.failure);
             actions.notify({
-                message: t(failureView(settled.failure).text),
-                action: { label: t("bookPage.export.title"), onSelect: showPanel },
+                message: t(text),
+                action:
+                    recovery === "again"
+                        ? again
+                        : { label: t("bookPage.export.showAdded"), onSelect: showPanel },
                 persistent: true,
-                until: "export",
+                until: "added",
             });
         }
     });
@@ -77,15 +91,9 @@ export function useBookExport({
         void client.dismissUnfinishedExport(book.id).catch(() => undefined);
         actions.notify({
             message: t("bookPage.export.failure.unfinished"),
-            action: {
-                label: t("bookPage.export.again"),
-                onSelect() {
-                    showPanel();
-                    void store.start();
-                },
-            },
+            action: again,
             persistent: true,
-            until: "export",
+            until: "added",
         });
     });
     useEffect(() => {
@@ -121,13 +129,11 @@ export function useBookExport({
         start: () => void store.start(),
         cancel: store.cancel,
         save: () => void store.save(),
-        confirmSaved: store.confirmSaved,
-        keep: () => void store.keep(),
         async open() {
             const source = await store.source();
             if (!source) return;
             const left = await store.carry(source);
-            // 新しい定跡を、書き出しの欄を開いたまま始めない。
+            // 新しい定跡を、前の定跡の足した手の欄のまま始めない。
             actions.setPanel("moves");
             await actions.openBook(source, { keepView: true, left });
         },

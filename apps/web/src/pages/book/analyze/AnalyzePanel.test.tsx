@@ -1,4 +1,5 @@
 import type { AddedGroup, AddedStep } from "@shogi/book-client";
+import { t } from "@shogi/i18n";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createTestBook, HIRATE, testGroup } from "../book-test-support";
@@ -40,10 +41,10 @@ const additions = {
         setGroups([...groups, group]);
         return group;
     }),
-    remove: vi.fn(async (id: string) => {
-        const group = groups.find((found) => found.id === id) as AddedGroup;
-        setGroups(groups.filter((found) => found !== group));
-        return group;
+    remove: vi.fn(async (ids: readonly string[]) => {
+        const removed = groups.filter(({ id }) => ids.includes(id));
+        setGroups(groups.filter((group) => !removed.includes(group)));
+        return removed;
     }),
 };
 const notify = vi.fn();
@@ -126,7 +127,7 @@ it("A は足すか値を替えるだけで、足した手を取り消さない",
     fireEvent.click(screen.getByRole("button", { name: "9六歩 取り消す" }));
     await rerender();
     expect(groups).toEqual([]);
-    expect(notify.mock.lastCall?.[0].message).toBe("☗9六歩 を取り消した");
+    expect(notify.mock.lastCall?.[0].message).toBe("☗9六歩 を取り消しました");
 });
 
 it("選ばないうちに並べ替えでボタンの手が替わった直後は、押しても足さない", async () => {
@@ -159,6 +160,6 @@ it("定跡に入らない大きさの値は、足せない理由を知らせる"
     const error = Object.assign(new Error(), { name: "BookError", code: "outOfRange" });
     additions.add.mockRejectedValueOnce(error);
     await press("a");
-    expect(notify.mock.lastCall?.[0].message).toContain("範囲を超えていて、足せない");
+    expect(notify.mock.lastCall?.[0].message).toBe(t("bookPage.added.outOfRange"));
     expect(screen.queryByText(/に替えた$/)).toBeNull();
 });

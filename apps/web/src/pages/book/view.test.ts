@@ -253,10 +253,10 @@ describe("欄と履歴", () => {
 
     it("読み込み直した後に残す欄", () => {
         expect(
-            (["analyze", "added", "cut", "image", "place", "export", undefined] as const).map(
+            (["analyze", "added", "cut", "image", "place", undefined] as const).map(
                 panelAfterReload,
             ),
-        ).toEqual(["analyze", "added", "cut", "moves", "moves", "moves", "moves"]);
+        ).toEqual(["analyze", "added", "cut", "moves", "moves", "moves"]);
     });
 
     it("history.state から戻し、形の違うものは捨てる", () => {

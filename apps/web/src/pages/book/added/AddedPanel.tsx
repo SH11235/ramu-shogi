@@ -1,43 +1,72 @@
 import type { AddedStep, BookLine } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { Button } from "@shogi/ui/primitives/button";
 import { type ReactNode, useState } from "react";
 import { confirmDialog } from "../../../components/AppDialogs";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
-import { unitPx } from "../layout";
-import { VirtualRows } from "../moves/VirtualRows";
+import { ExportBar } from "../export/ExportBar";
+import type { BookExport } from "../export/useBookExport";
+import { rem, unitPx } from "../layout";
+import { rowsHeight, type VirtualRow, VirtualRows } from "../moves/VirtualRows";
 import { pickWithInput } from "../open/pickFile";
+import { SAMPLE_ID, SAMPLE_OPENINGS } from "../sample";
 import { lineEnd } from "../view";
 import { useBookViewer } from "../viewer/context";
 import { Panel } from "../viewer/Panel";
 import { AddedMenu } from "./AddedMenu";
-import { AddedRow, entryHeight } from "./AddedRow";
-import { addedEntries, needsBackup } from "./entries";
-import { type Removed, useAdditionEdits } from "./useAdditionEdits";
+import { FILE_HEIGHT, FileRow, MoveRow, RemovedRow, ROW_HEIGHT } from "./AddedRow";
+import { type AddedEntry, addedEntries, needsBackup } from "./entries";
+import { afterName, openingAlong, placeName, stepName } from "./names";
+import type { Removal } from "./removals";
+import { useAdditionEdits } from "./useAdditionEdits";
 import { useSaveAdded } from "./useSaveAdded";
+
+/** 下の操作が長いときにも残す、一覧の高さ。 */
+const MIN_LIST_HEIGHT = 2.5 * ROW_HEIGHT;
 
 function Note({ alert, children }: { alert?: boolean; children: ReactNode }) {
     return (
         <div
             role={alert ? "alert" : undefined}
-            className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-2 py-1"
+            className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-2 py-1"
         >
             {children}
         </div>
     );
 }
 
-/** 足した手の一覧。 */
-export function AddedPanel({ analysis }: { analysis: AnalysisSwitch }) {
-    const { state, view, layout, actions } = useBookViewer();
+/** 番号だけでは区別できない、別の局面の手がある所。 */
+function sharedPlaces(entries: readonly AddedEntry[], nameOf: (entry: MoveEntry) => string) {
+    const positions = new Map<string, string>();
+    const shared = new Set<string>();
+    for (const entry of entries) {
+        if (entry.kind !== "move") continue;
+        const name = nameOf(entry);
+        const { sfen } = entry.move.step;
+        if ((positions.get(name) ?? sfen) !== sfen) shared.add(name);
+        positions.set(name, sfen);
+    }
+    return shared;
+}
+
+type MoveEntry = Extract<AddedEntry, { kind: "move" }>;
+
+interface AddedPanelProps {
+    analysis: AnalysisSwitch;
+    exporting: BookExport;
+}
+
+/** 足した手の一覧と、それを入れた新しい定跡の書き出し。 */
+export function AddedPanel({ analysis, exporting }: AddedPanelProps) {
+    const { book, state, view, layout, line, current, actions } = useBookViewer();
     const { additions, writable } = state;
-    const { groups, moves, values, changedPositions } = additions;
+    const { groups, moves, values } = additions;
+    const notation = useMoveDisplayNotation();
     const edits = useAdditionEdits();
     const save = useSaveAdded();
     const [openedAt] = useState(() => Date.now());
     const [height, setHeight] = useState(0);
-    /** この欄で取り消したもの。後のものから元に戻せる。 */
-    const [removed, setRemoved] = useState<Removed[]>([]);
     const [said, setSaid] = useState("");
     const phone = layout.kind === "phone";
     const locked = !writable || edits.busy;
@@ -46,16 +75,8 @@ export function AddedPanel({ analysis }: { analysis: AnalysisSwitch }) {
         const file = await pickWithInput(".db");
         if (file) await edits.importFile(file);
     }
-    async function undo(work: Promise<Removed | null>) {
-        const undone = await work;
-        if (!undone) return;
-        setRemoved((all) => [...all, undone]);
-        setSaid(undone.message);
-    }
-    async function restore() {
-        const last = removed[removed.length - 1];
-        if (await edits.restore(last)) setRemoved(removed.slice(0, -1));
-        setSaid("");
+    async function undo(work: Promise<Removal | null>) {
+        setSaid((await work)?.message ?? "");
     }
     async function clear() {
         const confirmed = await confirmDialog({
@@ -65,34 +86,73 @@ export function AddedPanel({ analysis }: { analysis: AnalysisSwitch }) {
         });
         if (confirmed) await undo(edits.clear());
     }
-    function open({ sfen, ply }: AddedStep, line: BookLine | null) {
-        const target = line ?? { start: sfen, startPly: ply, moves: [] };
+    /** その手を指した局面へ移る。いまの手順の中なら、手順は替えない。 */
+    function open({ sfen, ply, usi }: AddedStep, from: BookLine | null) {
+        const base = from ?? { start: sfen, startPly: ply, moves: [] };
+        const target = { ...base, moves: [...base.moves, usi] };
         const onLine =
             view.line.start === target.start &&
             view.line.startPly === target.startPly &&
             lineEnd(target) <= lineEnd(view.line) &&
             target.moves.every((move, i) => move === view.line.moves[i]);
-        if (onLine) actions.goTo(ply);
-        else actions.open(target, "book", { ply });
+        if (onLine) actions.goTo(ply + 1);
+        else actions.open(target, "book", { ply: ply + 1 });
         if (phone) actions.setPanel("moves");
     }
 
-    const summary =
-        values === "skipped"
-            ? t("bookPage.added.skipped")
-            : changedPositions !== null
-              ? t("bookPage.added.changed", { n: changedPositions })
-              : null;
-    const restoreButton = removed.length > 0 && (
-        <Button
-            variant="ghost"
-            className="shrink-0 px-2 font-normal"
-            disabled={locked}
-            onClick={() => void restore()}
-        >
-            {t("bookPage.added.restore")}
-        </Button>
-    );
+    const openingOf = (from: BookLine | null) =>
+        book.id === SAMPLE_ID && from ? openingAlong(from) : undefined;
+    const entries = addedEntries(groups, edits.removals, (from) => {
+        const opening = openingOf(from);
+        return opening ? SAMPLE_OPENINGS.indexOf(opening) : SAMPLE_OPENINGS.length;
+    });
+    const nameOf = ({ move, line: from }: MoveEntry) => placeName(move.step, openingOf(from));
+    const shared = sharedPlaces(entries, nameOf);
+    const before = line[line.indexOf(current) - 1];
+
+    const nodeOf = (entry: AddedEntry) => {
+        if (entry.kind === "removed") {
+            return (
+                <RemovedRow
+                    message={entry.removal.message}
+                    locked={locked}
+                    onRestore={() => {
+                        setSaid("");
+                        void edits.restore(entry.removal);
+                    }}
+                />
+            );
+        }
+        const onUndo = () => void undo(edits.remove(entry.group.id));
+        if (entry.kind === "file") {
+            const { count } = entry;
+            return <FileRow count={count} undo={entry.undo} locked={locked} onUndo={onUndo} />;
+        }
+        const { step, status } = entry.move;
+        const place = nameOf(entry);
+        return (
+            <MoveRow
+                place={place}
+                after={shared.has(place) ? afterName(entry.line, notation) : null}
+                move={stepName(step, notation)}
+                shown={status ?? (values === "pending" ? "pending" : "unchecked")}
+                skipped={values === "skipped"}
+                current={before?.sfen === step.sfen && current.move === step.usi}
+                undo={entry.undo}
+                locked={locked}
+                phone={phone}
+                onOpen={() => open(step, entry.line)}
+                onUndo={onUndo}
+            />
+        );
+    };
+    const rows: VirtualRow[] = entries.map((entry) => ({
+        key: entry.key,
+        height: entry.kind === "file" ? FILE_HEIGHT : ROW_HEIGHT,
+        node: () => nodeOf(entry),
+    }));
+    const whole = rowsHeight(rows);
+
     const saveButton = (
         <Button variant="outline" className="px-3" onClick={() => void save()}>
             {t("bookPage.export.saveAdded")}
@@ -101,35 +161,14 @@ export function AddedPanel({ analysis }: { analysis: AnalysisSwitch }) {
 
     return (
         <Panel
-            title={
-                <>
-                    {moves > 0
-                        ? t("bookPage.added.title", { n: moves })
-                        : t("bookPage.viewer.added")}
-                    {!phone && summary && (
-                        <span className="ml-2 font-sans text-xs font-normal text-wafuu-sumi-light">
-                            {` ${summary}`}
-                        </span>
-                    )}
-                </>
-            }
+            title={moves > 0 ? t("bookPage.added.title", { n: moves }) : t("bookPage.viewer.added")}
             actions={
-                <>
-                    {!phone && restoreButton}
-                    {moves > 0 && (
-                        <Button
-                            variant="outline"
-                            className="px-3"
-                            onClick={() => actions.setPanel("export")}
-                        >
-                            {t("bookPage.export.title")}
-                        </Button>
-                    )}
+                moves > 0 && (
                     <AddedMenu
                         items={[
                             {
                                 label: t("bookPage.export.saveAdded"),
-                                disabled: !writable || moves === 0,
+                                disabled: !writable,
                                 onSelect: () => void save(),
                             },
                             {
@@ -139,12 +178,12 @@ export function AddedPanel({ analysis }: { analysis: AnalysisSwitch }) {
                             },
                             {
                                 label: t("bookPage.added.clear"),
-                                disabled: locked || moves === 0,
+                                disabled: locked,
                                 onSelect: () => void clear(),
                             },
                         ]}
                     />
-                </>
+                )
             }
             onClose={() => actions.setPanel("moves")}
             scroll={false}
@@ -153,13 +192,6 @@ export function AddedPanel({ analysis }: { analysis: AnalysisSwitch }) {
                     <p role="status" className="sr-only">
                         {said}
                     </p>
-                    {/* 数え直している間も空けておき、続けて取り消すときに行を動かさない。 */}
-                    {phone && (moves > 0 || restoreButton) && (
-                        <div className="flex h-10 shrink-0 items-center justify-between border-b border-border px-2">
-                            <span className="text-xs text-wafuu-sumi-light">{summary}</span>
-                            {restoreButton}
-                        </div>
-                    )}
                     {!writable && <Note>{t("bookPage.analyze.readOnly")}</Note>}
                     {additions.unkept ? (
                         <Note alert>
@@ -169,24 +201,22 @@ export function AddedPanel({ analysis }: { analysis: AnalysisSwitch }) {
                             {moves > 0 && saveButton}
                         </Note>
                     ) : (
-                        needsBackup(additions, openedAt) && <Note>{saveButton}</Note>
+                        needsBackup(additions, openedAt) && (
+                            <Note>
+                                <span>{t("bookPage.added.backup")}</span>
+                                {saveButton}
+                            </Note>
+                        )
                     )}
                 </>
             }
         >
-            {moves === 0 ? (
-                <div className="flex flex-col items-start gap-3 px-2 py-3">
-                    <p className="text-wafuu-sumi-light">{t("bookPage.export.addedNone")}</p>
-                    {/* 盤の列にも同じボタンがある。スマホではこの欄が隠している。 */}
-                    {phone && (
-                        <Button variant="outline" onClick={analysis.start}>
-                            {t("bookPage.viewer.analyze")}
-                        </Button>
-                    )}
-                </div>
-            ) : (
+            {rows.length > 0 && (
                 <div
-                    className="min-h-0 flex-1"
+                    style={{
+                        flex: `0 1000 ${rem(whole)}`,
+                        minHeight: rem(Math.min(whole, MIN_LIST_HEIGHT)),
+                    }}
                     ref={(element) => {
                         if (!element) return;
                         const observer = new ResizeObserver(() =>
@@ -197,22 +227,7 @@ export function AddedPanel({ analysis }: { analysis: AnalysisSwitch }) {
                     }}
                 >
                     <VirtualRows
-                        rows={addedEntries(groups).map((entry) => ({
-                            key:
-                                entry.kind === "loaded"
-                                    ? `${entry.group.id} ${entry.move.step.sfen} ${entry.move.step.usi}`
-                                    : entry.group.id,
-                            height: entryHeight(entry),
-                            node: () => (
-                                <AddedRow
-                                    entry={entry}
-                                    pending={values === "pending"}
-                                    locked={locked}
-                                    onOpen={open}
-                                    onUndo={(id) => void undo(edits.remove(id))}
-                                />
-                            ),
-                        }))}
+                        rows={rows}
                         height={height}
                         top={0}
                         anchor=""
@@ -220,6 +235,18 @@ export function AddedPanel({ analysis }: { analysis: AnalysisSwitch }) {
                     />
                 </div>
             )}
+            {moves === 0 && (
+                <div className="flex shrink-0 flex-col items-start gap-3 px-2 py-3">
+                    <p>{t("bookPage.added.empty")}</p>
+                    <div className="flex flex-wrap gap-2">
+                        <Button onClick={analysis.start}>{t("bookPage.viewer.analyze")}</Button>
+                        <Button variant="outline" disabled={locked} onClick={() => void load()}>
+                            {t("bookPage.added.import")}
+                        </Button>
+                    </div>
+                </div>
+            )}
+            <ExportBar exporting={exporting} />
         </Panel>
     );
 }
