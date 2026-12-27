@@ -121,6 +121,7 @@ fn a_book_that_is_not_propagated_is_solved_as_a_whole() {
             usi: entry.rows[0].mv.usi(),
             value: Some(0),
             depth: 1,
+            count: 1,
         })
         .collect();
     reader.set_added(&wide).unwrap();

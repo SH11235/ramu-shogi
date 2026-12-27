@@ -128,8 +128,8 @@ fn a_sample_tells_whether_a_move_out_of_the_book_has_no_value() {
     let after = entry("7g7f", &[("3c3d", 0)]);
     let inside = [entry("", &[("7g7f", NONE), ("2g2f", 0)]), after.clone()];
     let outside = [entry("", &[("7g7f", 0), ("2g2f", NONE)]), after];
-    assert_eq!(open(unscored(&inside)).has_unscored(), Ok(false));
-    assert_eq!(open(unscored(&outside)).has_unscored(), Ok(true));
+    let counted = |entries: &[_]| open(unscored(entries)).checked().unwrap().unscored;
+    assert_eq!((counted(&inside), counted(&outside)), (0, 1));
 }
 
 #[test]

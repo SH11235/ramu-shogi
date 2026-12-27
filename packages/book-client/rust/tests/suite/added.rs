@@ -157,7 +157,7 @@ fn preview_is_skipped_when_the_book_cannot_be_solved_in_part() {
     // 値が伝わっていない定跡。
     let entries = [entry("", &[("7g7f", 0)]), entry("7g7f", &[("3c3d", -50)])];
     let mut reader = open(bytes(DB, &entries));
-    assert!(!reader.propagated().unwrap());
+    assert!(!reader.checked().unwrap().propagated);
     reader
         .set_added(&[step("7g7f", "8c8d", Some(-200))])
         .unwrap();
@@ -230,14 +230,126 @@ fn added_moves_survive_a_file() {
     let book = BookFile::open(bytes(DB, &[])).unwrap();
     let file = write_added(&book, &steps).unwrap();
     assert_eq!(read_added(&book, &file).unwrap(), steps);
-    let unsettled = step("2g2f", "8c8d", None);
-    let file = write_added(&book, std::slice::from_ref(&unsettled)).unwrap();
-    assert_eq!(read_added(&book, &file).unwrap()[0].value, Some(0));
+    // 値の決まらない手は、線の途中でも最後でも、値の無いまま戻る。
+    let unsettled = [
+        step("", "9g9f", None),
+        step("9g9f", "8c8d", Some(-300)),
+        step("9g9f 8c8d", "9f9e", None),
+    ];
+    let file = write_added(&book, &unsettled).unwrap();
+    assert_eq!(read_added(&book, &file).unwrap(), unsettled);
+    let lines = String::from_utf8(file.clone()).unwrap();
+    let row = lines.lines().find(|line| line.starts_with("9g9f"));
+    assert_eq!(row, Some("9g9f none none 20 1"));
+    // 定跡としても開け、値のある手だけのファイルは、定跡を書く道具と同じ中身になる。
+    assert_eq!(values(&open(file), ""), pairs(&[("9g9f", None)]));
+    let file = write_added(&book, &steps).unwrap();
+    let mut entries = [
+        entry("", &[("2g2f", 12)]),
+        entry("2g2f", &[("8c8d", 34)]),
+        entry("2g2f 8c8d", &[("2f2e", -56)]),
+    ];
+    for entry in &mut entries {
+        entry.rows[0].depth = 20;
+    }
+    assert_eq!(file, bytes(DB, &entries));
     let nothing = write_added(&book, &[]).unwrap();
     assert!(read_added(&book, &nothing).unwrap().is_empty());
     for other in [&b""[..], b"not a book", &bytes(YBB, &[])] {
         assert_eq!(read_added(&book, other), Err(Code::NotBook.into()));
     }
+}
+
+/// 値の無い手で終わる、利用者の持ってきた `.db`。
+#[test]
+fn moves_without_a_value_never_hide_a_value() {
+    let file = |rows: &str| {
+        let text = format!("#YANEURAOU-DB2016 1.00\nsfen {} 1\n{rows}", sfen(""));
+        text.into_bytes()
+    };
+    let book = || bytes(DB, &[entry("", &[("7g7f", 50), ("2g2f", 30)])]);
+    let read = |rows: &str| read_added(&BookFile::open(book()).unwrap(), &file(rows)).unwrap();
+    let steps = read("1g1f none none 7 3\n9g9f none 40 8 4\n9g9f none none 9 5\n");
+    let kept = |step: &AddedStep| (step.value, step.depth, step.count);
+    let kept: Vec<_> = steps.iter().map(kept).collect();
+    assert_eq!(kept, [(None, 7, 3), (Some(40), 8, 4)]);
+    let again = write_added(&BookFile::open(book()).unwrap(), &steps).unwrap();
+    let lines = String::from_utf8(again).unwrap();
+    let rows: Vec<_> = lines.lines().skip(3).collect();
+    assert_eq!(rows, ["1g1f none none 7 3", "9g9f none 40 8 4"]);
+
+    let mut reader = open(book());
+    reader.set_added(&steps).unwrap();
+    let expected = [("7g7f", Some(50)), ("9g9f", Some(40)), ("2g2f", Some(30))];
+    assert_eq!(values(&reader, "")[..3], pairs(&expected));
+    assert_eq!(values(&reader, "")[3..], pairs(&[("1g1f", None)]));
+    // 元の定跡にある手の値も隠さない。
+    reader.set_added(&read("7g7f none none 7 3\n")).unwrap();
+    let expected = [("7g7f", Some(50)), ("2g2f", Some(30))];
+    assert_eq!(values(&reader, ""), pairs(&expected));
+}
+
+/// 元の定跡にもある手を、値の無いまま足す。
+#[test]
+fn moves_without_a_value_never_replace_the_moves_of_the_book() {
+    for format in [DB, YBB] {
+        let mut reader = small(format);
+        let shown = |reader: &Memory| ["", "7g7f"].map(|line| values(reader, line));
+        let before = shown(&reader);
+        let steps = [
+            step("7g7f", "3c3d", None),
+            step("", "7g7f", None),
+            // `2g2f` を反転した手。
+            step(LOSE_A_TEMPO, "8c8d", None),
+        ];
+        let used = reader.set_added(&steps);
+        assert_eq!(shown(&reader), before);
+        assert_eq!(used, Ok(vec![false; 3]));
+        let preview = reader.preview(4000).unwrap();
+        assert_eq!(preview.changed_positions, Some(0));
+        assert_eq!(connected(&preview), [true; 3]);
+        assert_eq!(step_values(&preview), [Some(50), Some(50), Some(-30)]);
+
+        // 先に足した手が続けば、値はそこから決まる。
+        let [first, second, third] = steps;
+        let last = step("7g7f 3c3d", "2g2f", Some(-5));
+        let steps = [first, second, third, last];
+        assert_eq!(reader.set_added(&steps), Ok(vec![true, true, false, true]));
+        let preview = reader.preview(4000).unwrap();
+        assert_eq!(
+            step_values(&preview),
+            [Some(-5), Some(-5), Some(-30), Some(-5)]
+        );
+    }
+}
+
+/// 元の定跡にある手をたどる、値の無い `.db`。
+#[test]
+fn a_line_without_values_is_read_only_where_it_leaves_the_book() {
+    let circle = ["5i5h", "5a5b", "5h5i", "5b5a"];
+    let played = |plies: usize| circle[..plies].join(" ");
+    let mut entries: Vec<_> = (0..4)
+        .map(|plies| entry(&played(plies), &[(circle[plies], 0)]))
+        .collect();
+    entries[0].rows.extend(entry("", &[("7g7f", 0)]).rows);
+    entries.push(entry("7g7f", &[("3c3d", -50)]));
+    let book = BookFile::open(bytes(DB, &entries)).unwrap();
+    let read = |steps: &[AddedStep]| {
+        let file = write_added(&book, steps).unwrap();
+        read_added(&book, &file).unwrap()
+    };
+    let line = [
+        step("", "7g7f", None),
+        step("7g7f", "3c3d", None),
+        step("7g7f 3c3d", "2g2f", None),
+    ];
+    assert_eq!(read(&line[..2]), []);
+    assert_eq!(read(&line), line);
+    // 元の定跡の中だけを回る手順は、先が続いても、足す手が無い。
+    let around: Vec<_> = (0..4)
+        .map(|plies| step(&played(plies), circle[plies], None))
+        .collect();
+    assert_eq!(read(&around), []);
 }
 
 #[test]
@@ -312,10 +424,7 @@ fn moves_added_to_both_sides_are_settled_on_their_own_side() {
 
 #[test]
 fn a_file_of_added_moves_keeps_both_sides() {
-    let steps = steps_on_both_sides().map(|step| AddedStep {
-        value: step.value.or(Some(-15)),
-        ..step
-    });
+    let steps = steps_on_both_sides();
     let sorted = |steps: &[AddedStep]| {
         let mut steps = steps.to_vec();
         steps.sort_by_key(|step| (step.sfen.clone(), step.usi.clone()));

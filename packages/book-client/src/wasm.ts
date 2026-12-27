@@ -28,7 +28,9 @@ export interface WasmBook {
     ahead(request: string, usi: string): string;
     parents(sfen: string): string;
     with_board(board: string): string;
-    propagated(): string;
+    /** 1 局面を引くだけ進める。まだ決まらなければ `null`。 */
+    check_step(): string;
+    set_checked(checked: string): void;
     preview(limit: number): string;
 }
 

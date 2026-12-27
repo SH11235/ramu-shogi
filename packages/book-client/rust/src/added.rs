@@ -3,11 +3,12 @@
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::ops::ControlFlow;
 
-use rshogi_book_file::book::{BookFile, Row};
+use rshogi_book_file::book::{BookFile, DbStyle, Entry, Format, Row};
 use rshogi_book_file::key::{Board, BookMove, Key};
 use rshogi_book_file::layer::{Layer, Overlay, read_db};
 use rshogi_book_file::parents::parents_of_all;
 use rshogi_book_file::source::ReadAt;
+use rshogi_book_file::write::{DbWriter, sort_entries};
 use rshogi_core::types::Color;
 
 use crate::export::DRAW;
@@ -17,6 +18,10 @@ use crate::wire::{AddedStep, board_of, legal_move, ply_of, recorded_ply, turned,
 
 /// 1 度に返す列の長さの上限。
 const MAX_STEPS: usize = 10_000;
+const DB: DbStyle = DbStyle {
+    crlf: false,
+    count: true,
+};
 
 /// 定跡に足した手の全部。
 #[derive(Debug, Default)]
@@ -38,6 +43,12 @@ struct Place {
 impl Added {
     /// 元の定跡 `book` に足す。ほかの関数にも同じ `book` を渡す。
     pub fn new<S: ReadAt>(book: &BookFile<S>, steps: &[AddedStep]) -> Result<Self> {
+        let mut added = Self::stacked(book, steps)?;
+        added.drop_idle(book)?;
+        Ok(added)
+    }
+
+    fn stacked<S: ReadAt>(book: &BookFile<S>, steps: &[AddedStep]) -> Result<Self> {
         let mut added = Self::default();
         for step in steps {
             added.push(book, step)?;
@@ -48,25 +59,103 @@ impl Added {
     fn push<S: ReadAt>(&mut self, book: &BookFile<S>, step: &AddedStep) -> Result<()> {
         let (board, key) = board_of(&step.sfen)?;
         let mv = legal_move(&board, &step.usi)?.ok_or(BAD_REQUEST)?;
-        let at = self.recorded(book, &key, mv)?;
-        self.places.push(Place {
-            at,
-            turn: board.turn,
-        });
-        // 値の無い手は、もうある同じ手を替えない。
-        if step.value.is_none() && self.row(&at).is_some() {
-            return Ok(());
-        }
         let value = turned(step.value.unwrap_or(0), board.turn);
         let row = Row {
             mv,
             value: i32::try_from(value).map_err(|_| BAD_REQUEST)?,
             scored: step.value.is_some(),
             depth: step.depth,
-            count: 1,
+            count: step.count.into(),
         };
-        self.layer.add(book, &key, recorded_ply(step.ply), &[row])?;
+        let at = self.put(book, &key, recorded_ply(step.ply), row)?;
+        self.places.push(Place {
+            at,
+            turn: board.turn,
+        });
         Ok(())
+    }
+
+    /// `layer` に手を足し、足した向きの局面と手を返す。値の無い手は、もうある同じ手を替えない。
+    fn put<S: ReadAt>(
+        &mut self,
+        book: &BookFile<S>,
+        key: &Key,
+        ply: u16,
+        row: Row,
+    ) -> Result<(Key, BookMove)> {
+        let at = self.recorded(book, key, row.mv)?;
+        if row.scored || self.row(&at).is_none() {
+            self.layer.add(book, key, ply, &[row])?;
+        }
+        Ok(at)
+    }
+
+    /// `layer` から、元の定跡にもある値の無い手のうち、先に足す手が続かないものを外す。
+    ///
+    /// 重ねても足すものは無く、元の値を消すだけになる。
+    fn drop_idle<S: ReadAt>(&mut self, book: &BookFile<S>) -> Result<()> {
+        let mut unscored = Vec::new();
+        // 足した手のある局面ごとの、そこへ進む値の無い手。
+        let mut before: HashMap<Key, Vec<(Key, BookMove)>> = HashMap::new();
+        // 残す手のある局面。
+        let mut kept = Vec::new();
+        for (key, entry) in self.layer.iter() {
+            if entry.rows.iter().any(|row| row.scored) {
+                kept.push(*key);
+            }
+            let board = key.board()?;
+            for row in entry.rows.iter().filter(|row| !row.scored) {
+                let at = (*key, row.mv);
+                unscored.push((entry.ply, at));
+                let next = board.play(row.mv).ok_or(BAD_REQUEST)?.key()?;
+                if let Some((next, _)) = self.located(book, &next)? {
+                    before.entry(next).or_default().push(at);
+                }
+            }
+        }
+        // 元の定跡を引くのは遅い。末端から調べると、残る線の手前の手は引かずに済む。
+        unscored.sort_by_key(|&(ply, _)| ply);
+        let mut idle: HashSet<_> = unscored.iter().map(|&(_, at)| at).collect();
+        loop {
+            while let Some(key) = kept.pop() {
+                for at in before.remove(&key).unwrap_or_default() {
+                    idle.remove(&at);
+                    kept.push(at.0);
+                }
+            }
+            let Some((_, at)) = unscored.pop() else {
+                break;
+            };
+            if idle.contains(&at) && !has_move(book, &at)? {
+                idle.remove(&at);
+                kept.push(at.0);
+            }
+        }
+        if idle.is_empty() {
+            return Ok(());
+        }
+        let mut layer = Layer::new();
+        for (key, entry) in self.layer.iter() {
+            let rows = entry.rows.iter();
+            let rows: Vec<Row> = rows
+                .filter(|row| !idle.contains(&(*key, row.mv)))
+                .copied()
+                .collect();
+            if !rows.is_empty() {
+                layer.add(book, key, entry.ply, &rows)?;
+            }
+        }
+        self.layer = layer;
+        Ok(())
+    }
+
+    /// `layer` にある向きの局面と、それが反転した向きか。
+    fn located<S: ReadAt>(&self, book: &BookFile<S>, key: &Key) -> Result<Option<(Key, bool)>> {
+        Ok(match self.layer.find_either(book, key)? {
+            Some(found) if found.flipped => Some((key.flipped()?, true)),
+            Some(_) => Some((*key, false)),
+            None => None,
+        })
     }
 
     /// `layer` にあるか、これから足す向きの、局面と手。
@@ -76,11 +165,9 @@ impl Added {
         key: &Key,
         mv: BookMove,
     ) -> Result<(Key, BookMove)> {
-        let found = self.layer.find_either(book, key)?;
-        Ok(if found.is_some_and(|found| found.flipped) {
-            (key.flipped()?, mv.flipped())
-        } else {
-            (*key, mv)
+        Ok(match self.located(book, key)? {
+            Some((key, true)) => (key, mv.flipped()),
+            _ => (*key, mv),
         })
     }
 
@@ -89,7 +176,7 @@ impl Added {
         entry.rows.iter().find(|row| row.mv == *mv)
     }
 
-    /// 足した手ごとに、後から足した同じ手に替えられず、今も使われているか。足した順。
+    /// 足した手ごとに、後から足した同じ手に替えられず、`layer` にもあって、今も使われているか。足した順。
     ///
     /// `steps` は、[`Added::new`] に渡したもの。
     pub fn used(&self, steps: &[AddedStep]) -> Vec<bool> {
@@ -101,7 +188,9 @@ impl Added {
             }
         }
         let places = self.places.iter().enumerate();
-        places.map(|(i, place)| last[&place.at] == i).collect()
+        places
+            .map(|(i, place)| last[&place.at] == i && self.row(&place.at).is_some())
+            .collect()
     }
 
     /// 値がどれも `.ybb` で表せるか。親の手は符号違いになるので、負の側も同じ幅まで。
@@ -173,7 +262,10 @@ impl Added {
         {
             follow(&children, *key, &mut reached);
         }
-        let is_connected = |place: &Place| Ok(reached.contains(&unified(&place.at.0)?.0));
+        // `layer` から外した手の局面は、元の定跡にある。
+        let is_connected = |Place { at, .. }: &Place| {
+            Ok(self.row(at).is_none() || reached.contains(&unified(&at.0)?.0))
+        };
         self.places.iter().map(is_connected).collect()
     }
 
@@ -232,29 +324,51 @@ fn follow(children: &BTreeMap<Key, Vec<Key>>, start: Key, reached: &mut HashSet<
     }
 }
 
-/// 元の定跡 `book` に足した手だけの `.db`。
+/// 元の定跡 `book` に足した手だけの `.db`。値の無い手の値は `none` と書く。
+///
+/// `steps` は使われている手だけ。定跡のファイルが読めなくなっても保存できるよう、使われるかを `book` で調べない。
 pub fn write_added<S: ReadAt>(book: &BookFile<S>, steps: &[AddedStep]) -> Result<Vec<u8>> {
-    Ok(Added::new(book, steps)?.layer.write_db(Vec::new())?)
+    let added = Added::stacked(book, steps)?;
+    let entries = added.layer.iter().map(|(key, entry)| Entry {
+        key: *key,
+        ply: entry.ply,
+        rows: entry.rows.clone(),
+    });
+    let mut entries: Vec<Entry> = entries.collect();
+    sort_entries(&mut entries, Format::Db(DB))?;
+    // `DbWriter` は値の無い手を 0 と書くので、先頭の行だけを任せる。
+    let mut out = DbWriter::new(Vec::new(), DB, Some(entries.len() as u64))?.finish();
+    for entry in &entries {
+        out.extend(format!("sfen {} {}\n", entry.key.sfen()?, entry.ply).into_bytes());
+        for row in &entry.rows {
+            let value = row.scored.then(|| row.value.to_string());
+            let value = value.as_deref().unwrap_or("none");
+            let (usi, depth, count) = (row.mv.usi(), row.depth, row.count);
+            out.extend(format!("{usi} none {value} {depth} {count}\n").into_bytes());
+        }
+    }
+    Ok(out)
 }
 
-/// 足した手だけの `.db` を、手数の順の手にする。指せない手は除く。
+/// 足した手だけの `.db` を、手数の順の手にする。指せない手と、元の定跡 `book` に重ねても使われない手は除く。
 ///
-/// 同じ手が何度も出れば、元の定跡 `book` に重ねたときと同じく、ファイルで後のものを採る。
+/// 同じ手が何度も出れば、重ねたときと同じく、値のある手のうちファイルで後のものを採る。
 pub fn read_added<S: ReadAt>(book: &BookFile<S>, bytes: &[u8]) -> Result<Vec<AddedStep>> {
     let entries = read_db(&bytes)?;
     if entries.is_empty() && !bytes.starts_with(DB_HEADER) {
         return Err(Code::NotBook.into());
     }
-    let mut layer = Layer::new();
+    let mut added = Added::default();
     for entry in &entries {
         let position = entry.key.board()?.position()?;
-        let rows = entry.rows.iter().copied();
-        let rows: Vec<_> = rows
-            .filter(|row| row.mv.legal(&position).is_some())
-            .collect();
-        layer.add(book, &entry.key, entry.ply, &rows)?;
+        for row in &entry.rows {
+            if row.mv.legal(&position).is_some() {
+                added.put(book, &entry.key, entry.ply, *row)?;
+            }
+        }
     }
-    if layer
+    if added
+        .layer
         .iter()
         .map(|(_, entry)| entry.rows.len())
         .sum::<usize>()
@@ -262,13 +376,19 @@ pub fn read_added<S: ReadAt>(book: &BookFile<S>, bytes: &[u8]) -> Result<Vec<Add
     {
         return Err(Code::TooLarge.into());
     }
+    added.drop_idle(book)?;
     let mut steps = Vec::new();
-    for (key, entry) in layer.iter() {
+    for (key, entry) in added.layer.iter() {
         let board = key.board()?;
         steps.extend(entry.rows.iter().map(|row| step(&board, entry.ply, row)));
     }
     steps.sort_by_key(|step| step.ply);
     Ok(steps)
+}
+
+fn has_move<S: ReadAt>(book: &BookFile<S>, (key, mv): &(Key, BookMove)) -> Result<bool> {
+    let found = book.find_either(key)?;
+    Ok(found.is_some_and(|found| found.entry.rows.iter().any(|row| row.mv == *mv)))
 }
 
 fn step(board: &Board, ply: u16, row: &Row) -> AddedStep {
@@ -279,5 +399,6 @@ fn step(board: &Board, ply: u16, row: &Row) -> AddedStep {
         usi: row.mv.usi(),
         value: row.scored.then(|| turned(row.value.into(), turn)),
         depth: row.depth,
+        count: u32::try_from(row.count).unwrap_or(u32::MAX),
     }
 }

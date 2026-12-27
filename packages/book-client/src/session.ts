@@ -1,6 +1,16 @@
 import { type BookFailure, toBookFailure } from "./errors";
 import { createOutput } from "./output";
-import type { Input, Item, Kind, Message, Output, Progress, Reply, Request } from "./protocol";
+import type {
+    Checked,
+    Input,
+    Item,
+    Kind,
+    Message,
+    Output,
+    Progress,
+    Reply,
+    Request,
+} from "./protocol";
 import type { BookErrorCode, BookProgress, SimilarPosition } from "./types";
 import { type BookWasm, type ByteSource, WASM_BYTES, type WasmBook } from "./wasm";
 
@@ -45,6 +55,7 @@ const RANKS: Record<Kind, number> = {
     loadIndex: 9,
     added: 9,
     values: 9,
+    checked: 9,
     info: 8,
     opening: 8,
     position: 8,
@@ -56,8 +67,9 @@ const RANKS: Record<Kind, number> = {
     ahead: 6,
     similar: 5,
     preview: 4,
+    // 足した手の値と書き出しは、これが済むのを待つ。
+    check: 4,
     buildIndex: 3,
-    propagated: 2,
     cut: 1,
     estimate: 1,
     export: 1,
@@ -238,10 +250,15 @@ export function createSession<Book extends WasmBook>(
         },
         replaceFile({ file: replaced }) {
             file = replaced;
+            current?.set_checked("null");
             return null;
         },
         loadIndex({ index }) {
             book().load_index(index);
+            return null;
+        },
+        checked({ checked }) {
+            book().set_checked(JSON.stringify(checked));
             return null;
         },
         added({ steps }) {
@@ -299,7 +316,16 @@ export function createSession<Book extends WasmBook>(
             const index = book().save_index() ?? null;
             return { ...progress, built: { info: JSON.parse(book().info()), index } };
         },
-        propagated: () => JSON.parse(book().propagated()),
+        *check() {
+            for (;;) {
+                const started = performance.now();
+                do {
+                    const checked: Checked | null = JSON.parse(book().check_step());
+                    if (checked) return checked;
+                } while (performance.now() - started < STEP_MS);
+                yield;
+            }
+        },
 
         async cut({ request, name }, emit) {
             const output = await createOutput(env.directory, null, name);
