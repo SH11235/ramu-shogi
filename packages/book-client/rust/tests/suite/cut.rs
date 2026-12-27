@@ -4,6 +4,7 @@ use std::task::{Context, Poll, Waker};
 
 use book_wasm::failure::{Code, Failure, Result};
 use book_wasm::wire::CutRequest;
+use rshogi_book_file::key::BookMove;
 use serde_json::json;
 
 use crate::common::*;
@@ -358,4 +359,34 @@ fn both_sides_of_a_position_on_the_way_are_written_apart() {
             assert_eq!(values(&part, LOSE_A_TEMPO), pairs(&back));
         }
     }
+}
+
+#[test]
+fn a_drop_marked_as_a_promotion_is_the_same_move() {
+    let before = "7g7f 3c3d 8h2b+ 3a2b";
+    let dropped = format!("{before} B*4e");
+    let mut entries = vec![
+        entry("", &[("7g7f", 10)]),
+        entry("7g7f", &[("3c3d", -10)]),
+        entry("7g7f 3c3d", &[("8h2b+", 10)]),
+        entry("7g7f 3c3d 8h2b+", &[("3a2b", -10)]),
+        entry(before, &[("B*4e", 10), ("2g2f", 5)]),
+        entry(&dropped, &[("8c8d", -10)]),
+    ];
+    let plain = write(
+        &open(bytes(YBB, &entries)),
+        &request(&dropped, 5, None, None),
+    )
+    .unwrap();
+    let mv = &mut entries[4].rows[0].mv;
+    *mv = BookMove::from_raw(mv.raw() | 1 << 15);
+    let marked = write(
+        &open(bytes(YBB, &entries)),
+        &request(&dropped, 5, None, None),
+    )
+    .unwrap();
+    assert_eq!((plain.0, marked.0), (6, 6));
+    let marked = open(marked.1);
+    assert_eq!(values(&marked, before), pairs(&[("B*4e", Some(10))]));
+    assert_eq!(values(&marked, &dropped), values(&open(plain.1), &dropped));
 }

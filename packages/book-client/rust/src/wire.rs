@@ -336,6 +336,11 @@ impl Played {
     }
 }
 
+/// 同じ手か。`.ybb` では打つ手に成りの印が付いていることがあり、印は手の中身に関わらない。
+pub fn is_same(a: BookMove, b: BookMove) -> bool {
+    a == b || a.parts().is_some_and(|parts| b.parts() == Some(parts))
+}
+
 /// 反転した局面と同じになる鍵。向きも返す。
 pub fn unified(key: &Key) -> Result<(Key, bool)> {
     let turned = key.flipped()?;

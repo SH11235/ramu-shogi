@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{BufWriter, Write};
 use std::ops::ControlFlow;
 
-use rshogi_book_file::book::{Entry, Row};
+use rshogi_book_file::book::{Entry, Format, Row};
 use rshogi_book_file::cut::{Conditions, Cutter};
 use rshogi_book_file::error::{Error, Progress};
 use rshogi_book_file::key::{Board, Key};
@@ -17,14 +17,15 @@ use rshogi_core::types::Color;
 
 use crate::export::{BUFFER_BYTES, DRAW};
 use crate::failure::{BAD_REQUEST, Result};
+use crate::omitted::{Noted, Omitted, note};
 use crate::reader::Reader;
-use crate::wire::{CutRequest, Played, unified};
+use crate::wire::{CutRequest, Played, is_same, unified};
 
 impl<S: ReadAt> Reader<S> {
     /// 起点までの道と、起点から条件に合う手をたどった先を `out` に書く。起点が定跡に無ければ、何も書かない。
     ///
-    /// 局面には、道で通った手と、条件に合う手だけを残す。通った手が定跡に無い道の局面は入れない。手の無い局面として
-    /// 書くと、そこへ進む手の値が変わる。
+    /// 局面には、道で通った手と、条件に合う手だけを残す。道の局面に残さない手は控えておく。通った手が定跡に無い道の
+    /// 局面は入れない。手の無い局面として書くと、そこへ進む手の値が変わる。
     /// 少し進めるたびに、たどって見つけた局面の数を `pause` に渡して待つ。書いた局面の数を返す。
     pub async fn cut(
         &self,
@@ -53,6 +54,7 @@ impl<S: ReadAt> Reader<S> {
         }
         let overlay = Overlay::new(&self.file, layer, DRAW).with_values(&self.values);
         let mut places: HashMap<_, _> = (0..).zip(&entries).map(|(i, at)| (at.key, i)).collect();
+        let mut omitted = Omitted::new();
         for (board, mv) in played.boards[..start].iter().zip(&played.moves) {
             let Some(found) = overlay.find_either(&board.key()?)? else {
                 continue;
@@ -65,9 +67,14 @@ impl<S: ReadAt> Reader<S> {
             };
             let place = places.get(&entry.key).copied();
             let kept = place.map_or(&[][..], |place: usize| &entries[place].rows);
-            entry
-                .rows
-                .retain(|row| row.mv == mv || kept.iter().any(|kept| kept.mv == row.mv));
+            let position = entry.key.board()?.position()?;
+            let mut left = Vec::new();
+            entry.rows.retain(|row| {
+                let is_kept = is_same(row.mv, mv) || kept.iter().any(|kept| kept.mv == row.mv);
+                left.extend((!is_kept && row.mv.legal(&position).is_some()).then_some(*row));
+                is_kept
+            });
+            omitted.insert(entry.key, left);
             if let Some(place) = place {
                 entries[place] = entry;
             } else if !entry.rows.is_empty() {
@@ -75,8 +82,37 @@ impl<S: ReadAt> Reader<S> {
                 entries.push(entry);
             }
         }
-        let out = BufWriter::with_capacity(BUFFER_BYTES, out);
-        write_entries(out, self.file.format(), &mut entries)?.flush()?;
+        for entry in &entries {
+            for row in self.omitted()?.get(&entry.key).into_iter().flatten() {
+                let left = omitted.entry(entry.key).or_default();
+                if entry
+                    .rows
+                    .iter()
+                    .chain(&*left)
+                    .all(|other| !is_same(other.mv, row.mv))
+                {
+                    left.push(*row);
+                }
+            }
+        }
+        omitted.retain(|_, rows| !rows.is_empty());
+        let format = self.file.format();
+        let note = note(format, &omitted)?;
+        let mut out = BufWriter::with_capacity(BUFFER_BYTES, out);
+        match format {
+            Format::Db(_) => {
+                let out = Noted {
+                    out: &mut out,
+                    note,
+                };
+                write_entries(out, format, &mut entries)?;
+            }
+            Format::Ybb { .. } => {
+                write_entries(&mut out, format, &mut entries)?;
+                out.write_all(&note)?;
+            }
+        }
+        out.flush()?;
         Ok(entries.len() as u64)
     }
 

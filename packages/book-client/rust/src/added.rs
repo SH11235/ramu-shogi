@@ -15,7 +15,9 @@ use serde::Serialize;
 use crate::export::DRAW;
 use crate::failure::{BAD_REQUEST, Code, Result};
 use crate::reader::DB_HEADER;
-use crate::wire::{AddedStep, board_of, legal_move, ply_of, recorded_ply, turned, unified};
+use crate::wire::{
+    AddedStep, board_of, is_same, legal_move, ply_of, recorded_ply, turned, unified,
+};
 
 /// 1 度に返す列の長さの上限。
 const MAX_STEPS: usize = 10_000;
@@ -189,7 +191,7 @@ impl Added {
 
     fn row(&self, (key, mv): &(Key, BookMove)) -> Option<&Row> {
         let entry = self.layer.get(key)?;
-        entry.rows.iter().find(|row| row.mv == *mv)
+        entry.rows.iter().find(|row| is_same(row.mv, *mv))
     }
 
     /// 足した手ごとに、後から足した同じ手に替えられず、`layer` にもあって、今も使われているか。足した順。
@@ -294,7 +296,8 @@ impl Added {
             let Some(found) = book.find_either(key)? else {
                 return Ok(Original::default());
             };
-            let same = found.entry.rows.iter().filter(|row| row.mv == *mv);
+            let same = found.entry.rows.iter();
+            let same = same.filter(|row| is_same(row.mv, *mv));
             // 同じ手が 2 行あれば、候補手の並びと同じく値の大きい方を見せる。
             let before = same.map(|row| row.scored.then_some(row.value)).max();
             Ok(Original {
@@ -326,7 +329,7 @@ impl Added {
             }
             let rows = overlay.find_either(key)?.map(|found| found.entry.rows);
             let mut rows = rows.into_iter().flatten();
-            let row = rows.find(|row| row.mv == *mv && row.scored);
+            let row = rows.find(|row| is_same(row.mv, *mv) && row.scored);
             Ok(row.map(|row| turned(row.value.into(), *turn)))
         };
         self.places.iter().map(value).collect()
@@ -426,7 +429,7 @@ pub fn read_added<S: ReadAt>(book: &BookFile<S>, bytes: &[u8]) -> Result<Vec<Add
 
 fn has_move<S: ReadAt>(book: &BookFile<S>, (key, mv): &(Key, BookMove)) -> Result<bool> {
     let found = book.find_either(key)?;
-    Ok(found.is_some_and(|found| found.entry.rows.iter().any(|row| row.mv == *mv)))
+    Ok(found.is_some_and(|found| found.entry.rows.iter().any(|row| is_same(row.mv, *mv))))
 }
 
 fn step(board: &Board, ply: u16, row: &Row) -> AddedStep {

@@ -10,7 +10,7 @@ use rshogi_core::position::SFEN_HIRATE;
 
 use crate::failure::Result;
 use crate::reader::Reader;
-use crate::wire::{BookLine, Route, board_of, ply_of, unified};
+use crate::wire::{BookLine, Route, board_of, is_same, ply_of, unified};
 
 /// 親を調べる局面の数の上限。
 const MAX_VISITS: usize = 4096;
@@ -115,7 +115,7 @@ fn climb<S: ReadAt>(
             let value = entry
                 .rows
                 .iter()
-                .find(|row| row.mv == mv)
+                .find(|row| is_same(row.mv, mv))
                 .map(|row| row.value);
             let better = entry.rows.iter().filter(|row| Some(row.value) > value);
             let before = Before {
