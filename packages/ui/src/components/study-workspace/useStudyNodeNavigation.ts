@@ -21,7 +21,6 @@ export function useStudyNodeNavigation({
     onCurrentNodeChange,
     onMessageChange,
     onLeave,
-    onNavigate,
     locked,
 }: {
     tree: KifuTree;
@@ -34,8 +33,6 @@ export function useStudyNodeNavigation({
     onMessageChange: (message: Message | null) => void;
     /** いまの局面から別の局面へ移る直前に、離れる局面を渡して呼ぶ。 */
     onLeave: (leaving: KifuNode) => void;
-    /** 局面を選ぶ操作のたびに呼ぶ（いまの局面を選び直したときも）。 */
-    onNavigate?: () => void;
     /** 編集できない間は、盤で選んでいる駒を外す。 */
     locked: boolean;
 }) {
@@ -141,7 +138,6 @@ export function useStudyNodeNavigation({
     };
 
     const navigateTo = (targetId: string, nextLine = line): void => {
-        onNavigate?.();
         linkRef.current = { nodeId: linkedNodeId, handled: true };
         const nodeId = hiddenAncestors.get(targetId) ?? targetId;
         if (nodeId !== currentNodeId) onLeave(currentNode);

@@ -19,7 +19,7 @@ import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip";
 import { StudyArrowSwatch } from "./StudyArrowSwatch";
 import { StudyIconButton } from "./StudyIconButton";
-import { AddBranchIcon, PauseIcon, PlayIcon } from "./StudyIcons";
+import { AddBranchIcon, PlayIcon } from "./StudyIcons";
 import {
     COMPACT_BUTTON_CLASS,
     StudyMateResult,
@@ -28,7 +28,6 @@ import {
 } from "./StudyMateSection";
 import { StudyRetryButton } from "./StudyVerdictCounts";
 import { visibleStudyPv } from "./studyPassVisibility";
-import { isSameStudyPv } from "./studyPvWalk";
 import {
     formatStudyElapsed,
     formatStudyNodes,
@@ -64,14 +63,6 @@ export interface StudyPvRequest {
     nodeId: string;
     pv: string[];
     score: StudyScore | null;
-}
-
-/** 主の盤でたどっている読み筋と、その何手目にいるか。 */
-export interface StudyWalkingPv {
-    nodeId: string;
-    pv: readonly string[];
-    index: number;
-    playing: boolean;
 }
 
 /**
@@ -160,7 +151,6 @@ interface StudyCandidatesPanelProps {
     onDisabledReason: (reason: string) => void;
     onPreviewPv: (request: StudyPvRequest) => void;
     onAddPvAsVariation?: (request: StudyPvRequest) => void;
-    walkingPv?: StudyWalkingPv;
     /** フォーカスのある候補手の行が、代わりの行も無く消えたとき。 */
     onRowFocusLost?: () => void;
     /** 詰み探索。使えないエンジンでは渡さない。 */
@@ -450,7 +440,6 @@ function StudyPvAction({
     hiddenPass,
     onDisabledReason,
     onClick,
-    coversRow = false,
     "data-usage-action": usageAction,
 }: {
     label: string;
@@ -458,8 +447,6 @@ function StudyPvAction({
     hiddenPass: boolean;
     onDisabledReason: (reason: string) => void;
     onClick: () => void;
-    /** 押せる範囲を、`relative` を付けた行の全体に広げる。 */
-    coversRow?: boolean;
     "data-usage-action": string | undefined;
 }): ReactElement {
     const reasonId = useId();
@@ -471,8 +458,6 @@ function StudyPvAction({
             disabled={hiddenPass}
             aria-describedby={description}
             onClick={onClick}
-            // 行の全体を覆うボタンの上に、ほかのボタンを重ねて押せるようにする。
-            className={coversRow ? "after:absolute after:inset-0" : "relative"}
         >
             {icon}
         </StudyIconButton>
@@ -522,7 +507,6 @@ function CandidateRow({
     onDisabledReason,
     onPreviewPv,
     onAddPvAsVariation,
-    walkingPv,
     compact = false,
 }: {
     node: KifuNode;
@@ -537,7 +521,6 @@ function CandidateRow({
     onDisabledReason: (reason: string) => void;
     onPreviewPv: (request: StudyPvRequest) => void;
     onAddPvAsVariation?: (request: StudyPvRequest) => void;
-    walkingPv?: StudyWalkingPv;
     /** 手・評価値・深さを 1 段に収める（読み筋は 2 段まで。行の高さの上限をそろえて行数を見積もれるように）。 */
     compact?: boolean;
 }): ReactElement {
@@ -550,12 +533,7 @@ function CandidateRow({
     // 最初の手は、棋譜と同じ表記にする（直前の手と同じマスなら「同」）。
     const firstLabel = studyFirstMoveLabel(node, pv, notation);
     const request: StudyPvRequest = { nodeId: node.id, pv, score: candidate.score };
-    const walking = hasPv && walkingPv && isSameStudyPv(walkingPv, request) ? walkingPv : null;
-    const walkingIndex = walking?.index ?? null;
-    // 盤に出している手だけを、読み筋の文字の中で目立たせる（1 手目は行の頭の手）。
-    const restText = rest.map(unbrokenMoveText);
-    const at = walkingIndex !== null && walkingIndex >= 2 ? walkingIndex - 2 : restText.length;
-    const [before, current, after] = [restText.slice(0, at), restText[at], restText.slice(at + 1)];
+    const restText = rest.map(unbrokenMoveText).join(" ");
     // 途中で止めた読みでは候補ごとに深さが違うことがあるので、どの候補にも添える。
     const depthEl = (
         <span className="shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light">
@@ -567,12 +545,9 @@ function CandidateRow({
     return (
         <li
             data-candidate-rank={candidate.rank}
-            aria-current={walkingIndex !== null || undefined}
             className={cn(
-                "relative flex items-baseline gap-2 rounded-md px-1 transition-opacity motion-reduce:transition-none",
+                "flex items-baseline gap-2 rounded-md px-1 transition-opacity motion-reduce:transition-none",
                 compact ? "py-0.5" : "py-1",
-                hasPv && "hover:bg-muted/60",
-                walkingIndex !== null && "bg-wafuu-kin/20 hover:bg-wafuu-kin/20",
                 stale && "opacity-55",
             )}
         >
@@ -590,10 +565,7 @@ function CandidateRow({
                         <StudyArrowSwatch emphasis={arrowEmphasis} side={node.positionAfter.turn} />
                     )}
                     <span
-                        className={cn(
-                            "truncate text-sm font-medium text-wafuu-sumi",
-                            walkingIndex === 1 && "rounded-sm bg-wafuu-kin/40",
-                        )}
+                        className="truncate text-sm font-medium text-wafuu-sumi"
                         title={firstLabel ?? undefined}
                     >
                         {firstLabel ?? t("study.candidates.noPvLabel")}
@@ -613,44 +585,27 @@ function CandidateRow({
                     <p className="line-clamp-2 text-xs text-wafuu-sumi-light">
                         {compact && depthEl}
                         {compact && rest.length > 0 && " "}
-                        {before.join(" ")}
-                        {current && (
-                            <>
-                                {before.length > 0 && " "}
-                                <span className="rounded-sm bg-wafuu-kin/40 text-wafuu-sumi">
-                                    {current}
-                                </span>{" "}
-                            </>
-                        )}
-                        {after.join(" ")}
+                        {restText}
                     </p>
                 )}
             </div>
             {(hasPv || hiddenPass) && (
                 <div className="flex shrink-0 items-center self-start">
                     <StudyPvAction
-                        data-usage-action={walking ? undefined : PV_WALK_ACTION.usageAction}
-                        label={
-                            walking
-                                ? t(
-                                      walking.playing
-                                          ? "study.pvWalk.pauseButton"
-                                          : "study.pvWalk.playButton",
-                                  )
-                                : t("study.candidates.previewCandidateButton", {
-                                      stage: inProgress ? "live" : "recorded",
-                                      rank: candidate.rank,
-                                  })
-                        }
+                        data-usage-action={PV_WALK_ACTION.usageAction}
+                        label={t("study.candidates.previewCandidateButton", {
+                            stage: inProgress ? "live" : "recorded",
+                            rank: candidate.rank,
+                        })}
                         onDisabledReason={onDisabledReason}
                         hiddenPass={hiddenPass}
                         onClick={() => onPreviewPv(request)}
-                        icon={walking?.playing ? <PauseIcon /> : <PlayIcon />}
-                        coversRow
+                        icon={<PlayIcon />}
                     />
                     {onAddPvAsVariation && (
                         <StudyPvAction
-                            data-usage-action="study.pv_add_variation"
+                            // 足したことは、確認のダイアログで決めたときに記録する。
+                            data-usage-action={undefined}
                             label={t("study.candidates.addCandidateButton", {
                                 stage: inProgress ? "live" : "recorded",
                                 rank: candidate.rank,
@@ -726,7 +681,6 @@ export function StudyCandidatesPanel({
     onDisabledReason,
     onPreviewPv,
     onAddPvAsVariation,
-    walkingPv,
     onRowFocusLost,
     mate,
     elsewhere,
@@ -852,8 +806,6 @@ export function StudyCandidatesPanel({
                         ? t("study.candidates.markedForTreeButton")
                         : t("study.candidates.markForTreeButton")
                 }
-                // 印は見ている局面に付くので、盤に読み筋の先を出している間は付けられない。
-                disabled={walkingPv !== undefined}
                 onClick={treeRequest.toggle}
             >
                 <span className={treeRequest.enabled ? undefined : "invisible"}>✓</span>
@@ -878,8 +830,7 @@ export function StudyCandidatesPanel({
             aria-label={t("study.candidates.groupLabel")}
             // キーボードでも欄の中を送って読み筋まで見られるようにする。
             tabIndex={scrollable ? 0 : undefined}
-            // 読み筋をたどっている間は、上下・先頭・末尾のキーも読み筋の送りに使う。
-            data-kifu-scroll={scrollable && !walkingPv ? "" : undefined}
+            data-kifu-scroll={scrollable ? "" : undefined}
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
                 compact ? "flex flex-col gap-1 px-2 py-1.5" : "flex flex-col gap-3 p-3",
@@ -951,7 +902,6 @@ export function StudyCandidatesPanel({
                                     onDisabledReason={onDisabledReason}
                                     onPreviewPv={onPreviewPv}
                                     onAddPvAsVariation={onAddPvAsVariation}
-                                    walkingPv={walkingPv}
                                 />
                             ))}
                         </ol>
@@ -981,7 +931,6 @@ export function StudyCandidatesPanel({
                                 onDisabledReason={onDisabledReason}
                                 onPreviewPv={onPreviewPv}
                                 onAddPvAsVariation={onAddPvAsVariation}
-                                walkingPv={walkingPv}
                             />
                         ))}
                     </ol>
@@ -1005,12 +954,7 @@ export function StudyCandidatesPanel({
                     )}
                     {source.pv && source.pv.length > 0 && (
                         <StudyPvAction
-                            data-usage-action={
-                                walkingPv &&
-                                isSameStudyPv(walkingPv, { nodeId: node.id, pv: sourcePv })
-                                    ? undefined
-                                    : PV_WALK_ACTION.usageAction
-                            }
+                            data-usage-action={PV_WALK_ACTION.usageAction}
                             label={t("study.candidates.viewImportedPvButton")}
                             onDisabledReason={onDisabledReason}
                             hiddenPass={sourcePv.length === 0}

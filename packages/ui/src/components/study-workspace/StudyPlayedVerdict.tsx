@@ -108,13 +108,7 @@ function BandMove({ move }: { move: string | null }): ReactElement {
  * スマートフォンの帯に出す、指した手と 1 手前の局面の最善手。同じ列にそろえた 2 段で比べる。
  * 最善手を指したときは 1 段にする。
  */
-export function StudyBandVerdict({
-    verdict,
-    onPlayBest,
-}: {
-    verdict: StudyMoveVerdict;
-    onPlayBest: () => void;
-}): ReactElement {
+export function StudyBandVerdict({ verdict }: { verdict: StudyMoveVerdict }): ReactElement {
     const { best, kind } = verdict;
     const row = (label: ReactNode, move: string | null, score: StudyMoveVerdict["score"]) => (
         <>
@@ -127,7 +121,7 @@ export function StudyBandVerdict({
         <div
             data-study-band-verdict={kind ?? ""}
             className={cn(
-                "relative grid h-full min-w-0 grid-cols-[auto_minmax(0,1fr)_max-content] items-center gap-x-1.5 px-1 text-xs",
+                "grid h-full min-w-0 grid-cols-[auto_minmax(0,1fr)_max-content] items-center gap-x-1.5 px-1 text-xs",
                 best && "grid-rows-2",
             )}
         >
@@ -143,15 +137,7 @@ export function StudyBandVerdict({
                 )}
             </div>
             {best && (
-                <button
-                    type="button"
-                    onClick={onPlayBest}
-                    className={cn(
-                        // 段の高さは指には低いので、押せない上の段まで含めて押せるようにする。
-                        "col-span-full grid h-full min-w-0 grid-cols-subgrid items-center text-left after:absolute after:inset-0",
-                        FOCUS_CLASS,
-                    )}
-                >
+                <div className="col-span-full grid min-w-0 grid-cols-subgrid items-center">
                     {row(
                         <span className="font-medium text-study-best">
                             {t("study.playedVerdict.bestLabel")}
@@ -159,8 +145,7 @@ export function StudyBandVerdict({
                         best.label,
                         best.score,
                     )}
-                    <span className="sr-only">{t("study.positionBand.previewPvLabel")}</span>
-                </button>
+                </div>
             )}
         </div>
     );

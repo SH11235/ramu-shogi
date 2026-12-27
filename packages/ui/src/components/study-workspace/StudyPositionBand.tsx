@@ -75,6 +75,7 @@ export function StudyPositionBand({
               : t("study.positionBand.readingLabel")
           : (mateNotice ?? (notice !== null ? (noticeShort ?? notice) : null));
     const running = reading || mateReading;
+    const showsRam = running || !!status;
     const showsPlayed = played !== undefined && !running && mateNotice === null;
     const controls = readMode && (
         <div className="shrink-0" data-study-analysis-controls="">
@@ -109,7 +110,7 @@ export function StudyPositionBand({
             {!compact && controls}
             <div
                 className={cn(
-                    "@container min-w-0 rounded-md bg-wafuu-washi-warm text-xs",
+                    "@container flex min-w-0 items-center rounded-md bg-wafuu-washi-warm text-xs",
                     compact ? "h-full flex-1 px-0.5" : "h-[52px] px-1.5 py-0.5",
                 )}
             >
@@ -118,45 +119,63 @@ export function StudyPositionBand({
                         aria-label={t("study.playedVerdict.regionLabel")}
                         aria-live="off"
                         data-study-band-results=""
-                        className="block h-full"
+                        className="block h-full min-w-0 flex-1"
                     >
                         {played}
                     </output>
                 ) : (
-                    <output
-                        aria-label={t("study.positionBand.bestMoveLabel")}
-                        aria-live="off"
-                        data-study-band-results=""
-                        className={cn(
-                            "grid h-full min-w-0 gap-x-1",
-                            split ? "grid-rows-2" : "grid-rows-1",
-                            compact
-                                ? "grid-cols-[1.375rem_minmax(0,1fr)_max-content] gap-x-0.5 @[10rem]:gap-x-1 @[10rem]:pe-0.5"
-                                : "grid-cols-[1.375rem_minmax(0,1fr)_minmax(5ch,max-content)_minmax(3.7rem,max-content)_0.875rem]",
+                    <>
+                        {(readMode || showsRam) && (
+                            // 読み始めても文字が動かないよう、読んでいない間も場所を取っておく。
+                            <span
+                                aria-hidden="true"
+                                className="me-1 flex w-11 shrink-0 @max-[11rem]:w-[22px]"
+                            >
+                                {showsRam && (
+                                    <>
+                                        <span className="flex @max-[11rem]:hidden">
+                                            <RamRunningIcon running={running} />
+                                        </span>
+                                        <span className="hidden @max-[11rem]:flex">
+                                            <RamRunningIcon dotSize={1} running={running} />
+                                        </span>
+                                    </>
+                                )}
+                            </span>
                         )}
-                    >
-                        <BandRow
-                            label={firstLabel}
-                            line={primary}
-                            compact={compact}
-                            single={!split}
-                            status={
-                                status ?? (primary ? null : t("study.positionBand.unanalyzedLabel"))
-                            }
-                            running={!split && running}
-                            settled={!split && !running && !!status}
-                            onPlay={recordSelected ? onPlayRecord : undefined}
-                        />
-                        {split && (
+                        <output
+                            aria-label={t("study.positionBand.bestMoveLabel")}
+                            aria-live="off"
+                            data-study-band-results=""
+                            className={cn(
+                                "grid h-full min-w-0 flex-1 gap-x-1",
+                                split ? "grid-rows-2" : "grid-rows-1",
+                                compact
+                                    ? "grid-cols-[minmax(0,1fr)_max-content] gap-x-0.5 @[10rem]:gap-x-1 @[10rem]:pe-0.5"
+                                    : "grid-cols-[minmax(0,1fr)_minmax(5ch,max-content)_minmax(3.7rem,max-content)_0.875rem]",
+                            )}
+                        >
                             <BandRow
-                                label={t("study.positionBand.liveLabel")}
-                                line={secondary}
-                                status={null}
+                                label={firstLabel}
+                                line={primary}
                                 compact={compact}
-                                running={running}
+                                single={!split}
+                                status={
+                                    status ??
+                                    (primary ? null : t("study.positionBand.unanalyzedLabel"))
+                                }
+                                onPlay={recordSelected ? onPlayRecord : undefined}
                             />
-                        )}
-                    </output>
+                            {split && (
+                                <BandRow
+                                    label={t("study.positionBand.liveLabel")}
+                                    line={secondary}
+                                    status={null}
+                                    compact={compact}
+                                />
+                            )}
+                        </output>
+                    </>
                 )}
                 <span className="sr-only" role="status">
                     {running ? "" : (mateNotice ?? notice ?? "")}
@@ -173,8 +192,6 @@ function BandRow({
     status,
     compact = false,
     single = false,
-    running = false,
-    settled = false,
     onPlay,
 }: {
     label: string | null;
@@ -182,8 +199,6 @@ function BandRow({
     status: string | null;
     compact?: boolean;
     single?: boolean;
-    running?: boolean;
-    settled?: boolean;
     onPlay?: () => void;
 }): ReactElement {
     const grid = cn(
@@ -197,8 +212,7 @@ function BandRow({
     // 狭幅では同じ局面の手番印・出発地点よりも、移動先と「成」「打」までを優先する。
     const side = compact ? shortMove?.match(/^[☗☖]/)?.[0] : null;
     const mate = compact && line?.score?.kind === "mate" ? line.score : null;
-    // 「左上不成」などが切れると別の手に見える。まずアイコン分を使い、
-    // それでも入らない最長の手に限り、一意な USI を出す。
+    // 「左上不成」などが切れると別の手に見えるので、入らない最長の手に限り、一意な USI を出す。
     const notation = side ? shortMove?.slice(1).replace("　", "") : shortMove;
     const longMove = compact && notation && notation.length > 4;
     const fallback = longMove && notation.length > 6 ? line?.usi : null;
@@ -210,20 +224,10 @@ function BandRow({
     const fields = (
         <>
             <span
-                className={cn("flex w-[22px] justify-center", longMove && "@max-[9rem]:hidden")}
-                aria-hidden="true"
-            >
-                {(running || settled) && <RamRunningIcon dotSize={1} running={running} />}
-                {compact && onPlay && !running && !settled && (
-                    <PlayIcon className="size-3.5 text-wafuu-sumi-light" />
-                )}
-            </span>
-            <span
                 className={cn(
                     "min-w-0",
                     compact ? "@container/move truncate" : "whitespace-normal break-words",
                     !compact && !single && "truncate",
-                    longMove && "@max-[9rem]:col-span-2",
                     (!line || (compact && line.score === null)) &&
                         (compact ? "col-span-2" : "col-span-4"),
                     !line && "text-wafuu-sumi-light",

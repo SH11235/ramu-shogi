@@ -38,7 +38,8 @@ describe("StudyCompactAnalysisAction", () => {
             const visibleCount = within(progress).getByText("1,999/2,000");
             expect(visibleStatus.getAttribute("aria-hidden")).toBe("true");
             expect(visibleCount.getAttribute("aria-hidden")).toBe("true");
-            expect(visibleStatus.querySelectorAll("svg.animate-ram-run")).toHaveLength(1);
+            // 画面の幅で、大きい絵と小さい絵のどちらかだけを見せる。
+            expect(progress.parentElement?.querySelectorAll("svg.animate-ram-run")).toHaveLength(2);
             expect(
                 within(progress)
                     .getByText(

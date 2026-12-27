@@ -3288,6 +3288,9 @@ export interface MessageArgs {
     "study.actionBar.playFromPositionButton": undefined;
     "study.actionBar.saveKifuButton": undefined;
     "study.actionBar.saveKifuButtonLabel": { "format": string | number };
+    "study.addVariation.confirmButton": undefined;
+    "study.addVariation.description": undefined;
+    "study.addVariation.title": undefined;
     "study.analysis.builtInEngineBusyError": undefined;
     "study.analysis.deepSearchError": undefined;
     "study.analysis.engineChangedNotice": undefined;
@@ -3755,12 +3758,6 @@ export interface MessageArgs {
     "study.positionBand.recordedLabel": undefined;
     "study.positionBand.shortMateScore": { "plies": string | number; "winner": string };
     "study.positionBand.unanalyzedLabel": undefined;
-    "study.pvWalk.keepButton": undefined;
-    "study.pvWalk.label": undefined;
-    "study.pvWalk.pauseButton": undefined;
-    "study.pvWalk.playButton": undefined;
-    "study.pvWalk.returnButton": undefined;
-    "study.pvWalk.returnShortButton": undefined;
     "study.readMode.followLabel": undefined;
     "study.readMode.followOff": undefined;
     "study.readMode.followOn": undefined;
@@ -3910,6 +3907,7 @@ export interface MessageArgs {
     "study.workspace.openInBookButton": undefined;
     "study.workspace.oversizedMoveCommentNotice": { "ply": string | number };
     "study.workspace.oversizedRootCommentNotice": undefined;
+    "study.workspace.pvPlaybackDescription": undefined;
     "study.workspace.readModeProgressStatus": { "mode": string | number; "progress": string | number };
     "study.workspace.readOnlyLabel": undefined;
     "study.workspace.readingPositionDepthStatus": { "depth": string | number; "position": string | number };
