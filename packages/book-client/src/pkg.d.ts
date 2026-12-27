@@ -3,6 +3,7 @@ declare module "*/pkg/book_wasm.js" {
     type Wasm = import("./wasm").BookWasm;
     export const Book: Wasm["Book"];
     export const Similar: Wasm["Similar"];
+    export const Placed: Wasm["Placed"];
     export const cut: Wasm["cut"];
     export const estimate_export: Wasm["estimate_export"];
     export const reserve: Wasm["reserve"];

@@ -7,6 +7,7 @@ import type {
     BookLine,
     BookPosition,
     BookProgress,
+    BookRoute,
     CutRequest,
     CutResult,
     ExportEstimate,
@@ -14,6 +15,7 @@ import type {
     ExportResult,
     LineResult,
     ParentPosition,
+    PlacedResult,
     PositionSfen,
     SimilarPosition,
     SimilarQuery,
@@ -84,6 +86,8 @@ export interface Operations {
         null,
         SimilarPosition
     >;
+    placed: Operation<{ board: string }, PlacedResult>;
+    route: Operation<{ sfen: PositionSfen }, BookRoute>;
     preview: Operation<{ limit: number }, PreviewResult>;
     /** 索引を一歩だけ作る。`built` は、できあがったときだけ。 */
     buildIndex: Operation<

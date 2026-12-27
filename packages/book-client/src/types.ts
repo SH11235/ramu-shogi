@@ -107,8 +107,25 @@ export interface SimilarPosition {
     places: number;
     /** 印を付ける升。動いた駒の元と先の両方。 */
     squares: SquareCode[];
-    /** 見つかった局面の 1 位の手。`playable` は、探した局面でも指せるか。どの手にも値が無ければ `value` は null。 */
-    best: { usi: string; value: number | null; playable: boolean } | null;
+    /** 見つかった局面の 1 位の手。どの手にも値が無ければ `value` は null。 */
+    best: { usi: string; value: number | null } | null;
+}
+
+/** 定跡の始まりから、ある局面までの手順。 */
+export interface BookRoute {
+    line: BookLine;
+    /** `line` の終わりが、調べた局面の先後を入れ替えたものか。 */
+    mirrored: boolean;
+}
+
+/** 盤に置いた駒から見つかった局面。`sfen`・`squares`・`best` は `line` の向きで、`differences` だけは置いた盤の向き。 */
+export type PlacedPosition = SimilarPosition & BookRoute;
+
+export interface PlacedResult {
+    /** 置いた駒を全部含む局面の数。0 なら、`positions` は一部だけが違う局面。 */
+    matched: number;
+    /** 平手の初期局面に近い順。`matched` が 0 なら、違いの少ない順。 */
+    positions: PlacedPosition[];
 }
 
 export type SimilarQuery =
@@ -392,6 +409,13 @@ export interface OpenBook {
         onFound: (position: SimilarPosition) => void,
         options?: SimilarOptions,
     ): Promise<void>;
+    /** 盤に置いた駒を含む局面。置いていない升と、手番と持ち駒は問わない。`board` は SFEN の盤の部分。 */
+    placed(
+        board: string,
+        options?: { signal?: AbortSignal; onProgress?: (progress: BookProgress) => void },
+    ): Promise<PlacedResult>;
+    /** 定跡の始まりからの手順。定跡の中をさかのぼれなければ、さかのぼれた所から。 */
+    route(sfen: PositionSfen, signal?: AbortSignal): Promise<BookRoute>;
     /** 盤の駒がそのまま同じ局面。手番と持ち駒は問わない。`board` は SFEN の盤の部分。 */
     withBoard(board: string, signal?: AbortSignal): Promise<PositionSfen[]>;
 

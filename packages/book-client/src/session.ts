@@ -11,8 +11,8 @@ import type {
     Reply,
     Request,
 } from "./protocol";
-import type { BookErrorCode, BookProgress, SimilarPosition } from "./types";
-import { type BookWasm, type ByteSource, WASM_BYTES, type WasmBook } from "./wasm";
+import type { BookErrorCode, BookProgress, PlacedPosition, SimilarPosition } from "./types";
+import { type BookWasm, type ByteSource, WASM_BYTES, type WasmBook, type WasmSearch } from "./wasm";
 
 export interface SessionEnv {
     /** Wasm を使えるようになるまで待つ。 */
@@ -64,8 +64,10 @@ const RANKS: Record<Kind, number> = {
     readAdded: 7,
     parents: 7,
     withBoard: 7,
+    route: 7,
     ahead: 6,
     similar: 5,
+    placed: 5,
     preview: 4,
     // 足した手の値と書き出しは、これが済むのを待つ。
     check: 4,
@@ -230,6 +232,24 @@ export function createSession<Book extends WasmBook>(
         return cost;
     }
 
+    /** 探しものを終わりまで進める。 */
+    function* steps<Step>(search: WasmSearch, progress: (progress: BookProgress) => void) {
+        const pace = createPace();
+        const report = createThrottle(progress);
+        try {
+            for (;;) {
+                const step: Step & BookProgress & { finished: boolean } = JSON.parse(
+                    pace((bytes) => search.step(book(), bytes)),
+                );
+                if (step.total > 0) report({ done: step.done, total: step.total });
+                yield step;
+                if (step.finished) return;
+            }
+        } finally {
+            search.free();
+        }
+    }
+
     const indexPace = createPace();
 
     const handlers: Handlers = {
@@ -286,21 +306,23 @@ export function createSession<Book extends WasmBook>(
         withBoard: ({ board }) => JSON.parse(book().with_board(board)),
         *similar({ query, count, maxPlaces }, emit) {
             const search = new wasm.Similar(book(), JSON.stringify(query), count, maxPlaces);
-            const pace = createPace();
-            const report = createThrottle(emit.progress);
-            try {
-                for (;;) {
-                    const step: BookProgress & { finished: boolean; found: SimilarPosition[] } =
-                        JSON.parse(pace((bytes) => search.step(book(), bytes)));
-                    report({ done: step.done, total: step.total });
-                    for (const found of step.found) emit.item(found);
-                    if (step.finished) return null;
-                    yield;
-                }
-            } finally {
-                search.free();
+            for (const step of steps<{ found: SimilarPosition[] }>(search, emit.progress)) {
+                for (const found of step.found) emit.item(found);
+                yield;
             }
+            return null;
         },
+        *placed({ board }, emit) {
+            const search = new wasm.Placed(board);
+            const all = steps<{ matched: number; found: PlacedPosition[] }>(search, emit.progress);
+            let result: Output<"placed"> = { matched: 0, positions: [] };
+            for (const { matched, found } of all) {
+                result = { matched, positions: found };
+                yield;
+            }
+            return result;
+        },
+        route: ({ sfen }) => JSON.parse(book().route(sfen)),
         preview({ limit }) {
             const { values, ...result } = JSON.parse(book().preview(limit));
             return {

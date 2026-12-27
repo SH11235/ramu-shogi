@@ -38,6 +38,7 @@ function createStub(calls: string[], overrides: Partial<WasmBook> = {}): BookWas
             line: () => log("line", null),
             ahead: (_, usi) => log(`ahead ${usi}`, { usi }),
             parents: () => log("parents", []),
+            route: () => log("route", { line: LINE, mirrored: false }),
             with_board: () => log("withBoard", []),
             check_step: () => log("check", ++checks % 3 === 0 ? CHECKED : null),
             set_checked: (checked) => void calls.push(`checked ${checked}`),
@@ -60,6 +61,18 @@ function createStub(calls: string[], overrides: Partial<WasmBook> = {}): BookWas
                 },
             };
         } as unknown as BookWasm["Similar"],
+        Placed: function Placed() {
+            return {
+                free: () => void calls.push("placed free"),
+                step: () => {
+                    steps += 1;
+                    const finished = steps >= 3;
+                    const found = finished ? [{ sfen: "found" }] : [];
+                    const total = finished ? 0 : 3;
+                    return log("placed", { done: steps, total, finished, matched: 7, found });
+                },
+            };
+        } as unknown as BookWasm["Placed"],
         cut: async (_book, _request, sink, pause) => {
             await pause(1);
             sink.write(new TextEncoder().encode("cut "));
@@ -198,6 +211,36 @@ describe("Worker の中の順番", () => {
             .catch(() => undefined);
         await host.request("info", null);
         expect(calls).toContain("similar free");
+    });
+});
+
+describe("置いた駒を含む局面", () => {
+    it("探し終えてから 1 度に渡し、Wasm の側を片付ける", async () => {
+        const { host, calls } = start();
+        const progress: BookProgress[] = [];
+        const result = await host.request(
+            "placed",
+            { board: "b" },
+            { onProgress: (step) => progress.push(step) },
+        );
+        expect(result).toEqual({ matched: 7, positions: [{ sfen: "found" }] });
+        expect(progress).toEqual([{ done: 1, total: 3 }]);
+        expect(calls.filter((name) => name === "placed")).toHaveLength(3);
+        expect(calls.filter((name) => name === "placed free")).toHaveLength(1);
+    });
+
+    it("途中でやめても、Wasm の側を片付ける", async () => {
+        const { host, calls } = start();
+        const controller = new AbortController();
+        await host
+            .request(
+                "placed",
+                { board: "b" },
+                { signal: controller.signal, onProgress: () => controller.abort() },
+            )
+            .catch(() => undefined);
+        await host.request("info", null);
+        expect(calls).toContain("placed free");
     });
 });
 

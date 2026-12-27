@@ -189,7 +189,6 @@ pub enum Difference {
 pub struct BestMove {
     pub usi: String,
     pub value: Option<i64>,
-    pub playable: bool,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize)]
@@ -201,6 +200,21 @@ pub struct SimilarPosition {
     pub places: u32,
     pub squares: Vec<String>,
     pub best: Option<BestMove>,
+}
+
+/// 定跡の始まりから、ある局面までの手順。
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+pub struct Route {
+    pub line: BookLine,
+    pub mirrored: bool,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+pub struct PlacedPosition {
+    #[serde(flatten)]
+    pub position: SimilarPosition,
+    #[serde(flatten)]
+    pub route: Route,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
@@ -258,6 +272,12 @@ pub fn square_code(square: u8) -> String {
     Square::from_u8(square)
         .map(Square::to_usi)
         .unwrap_or_default()
+}
+
+/// 盤を 180 度回したときの升。
+pub fn turned_square(square: &str) -> String {
+    let square = Square::from_usi(square);
+    square.map_or(String::new(), |square| square_code(80 - square.raw()))
 }
 
 /// SFEN の駒の字。大文字が先手、`+` は成り。
