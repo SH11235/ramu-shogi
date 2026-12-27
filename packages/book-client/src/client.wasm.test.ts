@@ -953,6 +953,9 @@ describe("前に開いた定跡", () => {
         expect(await earlier()).toEqual(["b"]);
         await see(["7g7f"]);
         expect(await earlier()).toEqual(["c", "b"]);
+        const again = await client.open({ kind: "recent", id: book.id, file: bookFile() });
+        expect(await earlier()).toEqual(["c", "b"]);
+        again.close();
         for (let i = 0; i < 25; i += 1) await see([`${i}`], `n${i}`);
         await see([]);
         const kept = await earlier();

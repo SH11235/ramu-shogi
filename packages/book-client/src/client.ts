@@ -267,6 +267,7 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
                 positions: positions ?? current?.positions ?? null,
                 openedAt: Date.now(),
                 last: latest?.last ?? null,
+                earlier: latest?.earlier,
                 // 選び直したのは、前のハンドルでは読めなかったから。
                 handle:
                     located.handle ??
