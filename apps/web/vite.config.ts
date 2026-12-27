@@ -143,6 +143,8 @@ function chunkName(id: string): string | undefined {
     if (
         normalizedId.includes("/packages/ui/src/components/shogi-match/") ||
         normalizedId.endsWith("/packages/ui/src/components/shogi-match.tsx") ||
+        // 使う画面はどれも shogi-match を読む。分けると、2 つの chunk が互いを読み込む。
+        normalizedId.endsWith("/packages/ui/src/components/static-board-view.tsx") ||
         // 棋譜のメタデータは app-shell に先読みさせず、対局の chunk に含める。
         normalizedId.endsWith("/packages/ui/src/record/kifEnding.ts") ||
         normalizedId.endsWith("/packages/ui/src/record/kifDates.ts") ||
