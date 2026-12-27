@@ -49,5 +49,6 @@
     "router.reenterRoomIdButton": "重新输入 ID",
     "router.createRoomButton": "创建房间",
     "router.savedGameNote": "登录后参与的对局可在<gamesLink>我的棋谱</gamesLink>中回看。",
-    "play.studySuggestion": "<intro>如需查询或研究棋谱，</intro><destination>请前往<studyLink>研究笔记</studyLink></destination>"
+    "play.studySuggestion": "<intro>如需查询或研究棋谱，</intro><destination>请前往<studyLink>研究笔记</studyLink></destination>",
+    "play.leaveSavedDescription": "到目前为止的棋谱会保留在此设备上，之后可以继续对局。要停止对局并离开吗？"
 }

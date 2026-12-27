@@ -27,8 +27,7 @@
     "live.unsavedRecordMessage": "この対局は{resultText}として終了済みです。この対局の棋譜データは保存されていません。",
     "live.evaluationLabel": "評価値 {score}",
     "live.byoyomiLabel": "秒読み",
-    "live.senteTurnLabel": "☗ 先手番",
-    "live.goteTurnLabel": "☖ 後手番",
+    "live.thinkingLabel": "考慮中",
     "live.scoreboardLabel": "対局スコアボード",
     "live.activeTurnLabel": "手番 ",
     "live.byoyomiClockLabel": "秒読み {time}",
@@ -146,7 +145,7 @@
     "live.goteWinnerLabel": "後手 勝ち",
     "live.resultLabel": "{winnerLabel} ({reason})",
     "live.moveCountLabel": "{count, plural, other {#<unit>手</unit>}}",
-    "live.lastMoveTimeLabel": "直前手 {seconds, plural, other {#秒}}",
+    "live.moveTimeLabel": "{seconds, plural, other {#秒}}",
     "live.errorLabel": "エラー: {detail}",
     "event.floodgateLabel": "Floodgate {time}"
 }

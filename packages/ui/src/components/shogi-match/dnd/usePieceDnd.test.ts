@@ -143,6 +143,24 @@ describe("usePieceDnd: ドラッグ直後の click", () => {
     });
 });
 
+describe("usePieceDnd: cleanup", () => {
+    it("動かし始める前にやめたら、そのあと動かしてもドラッグが始まらない", () => {
+        const t = setup();
+        act(() => {
+            t.hook.result.current.startDrag(ORIGIN, PAYLOAD, {
+                pointerId: POINTER_ID,
+                pointerType: "mouse",
+                clientX: 0,
+                clientY: 0,
+                target: t.source.piece,
+            } as unknown as PointerEvent);
+            t.hook.result.current.cleanup();
+            document.dispatchEvent(pointerEvent("pointermove", 100, 100));
+        });
+        expect(t.hook.result.current.state.isDragging).toBe(false);
+    });
+});
+
 describe("usePieceDnd: disabled", () => {
     it("無効のときは、押して動かしてもドラッグが始まらない", () => {
         const t = setup({ disabled: true });

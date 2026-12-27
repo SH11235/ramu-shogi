@@ -5,7 +5,7 @@ import type { NnueFormat } from "@shogi/app-core";
  *
  * `x2` は両視点の出力をそのまま連結して次の層に渡す形だけに付ける。LayerStacks と Pairwise は
  * 視点ごとに半分同士を掛けてから連結するので、次の層への入力は L1 のままで `x2` を付けない。
- * LayerStacks の l2Dimension は出力に足す近道 1 本を含む fc_0 の出力幅 (rshogi・YaneuraOu の
+ * SplitSkip の l2Dimension は出力に足す近道 1 本を含む fc_0 の出力幅 (rshogi・YaneuraOu の
  * 読み込みとも) なので、近道を除いた本数で書く。
  * 名前の末尾に L1 の次元が付いている形式（HalfKP256 など）は、次元の並びと重なるので名前から外す。
  */
@@ -18,7 +18,8 @@ export function formatLabel(format: Partial<NnueFormat> | undefined): string | n
         ? architecture.slice(0, -String(l1).length)
         : architecture;
     if (isLayerStacks(architecture)) {
-        return `${name} ${l1}-${l2 - 1}-${l3}`;
+        const width = architecture === "LayerStacks-DenseConcat" ? l2 : l2 - 1;
+        return `${name} ${l1}-${width}-${l3}`;
     }
     const concatenated = !format?.activation?.includes("Pairwise");
     return `${name} ${l1}${concatenated ? "x2" : ""}-${l2}-${l3}`;

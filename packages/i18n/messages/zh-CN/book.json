@@ -24,6 +24,7 @@
     "graph.hoveredMoveLabel": "鼠标悬停的着法",
     "graph.editableMoveLabel": "所选着法（在棋盘上走棋可添加）",
     "graph.selectedMoveHint": "所选着法",
+    "graph.boardMoveLabel": "棋盘上显示的着法",
     "graph.expandBoardButton": "展开棋盘",
     "graph.collapseBoardButton": "收起棋盘",
     "graph.openPositionButton": "在棋盘中打开此局面",

@@ -21,7 +21,7 @@ const SIZE_CONFIG = {
         imageSize: "h-6 w-6",
         badgeSize: "text-[11px]",
         badgePos: "-top-0.5 -right-0.5",
-        badgePosRotated: "-left-0.5 -top-0.5 rotate-180",
+        badgePosUpsideDown: "-right-0.5 -bottom-0.5",
     },
     edit: {
         // 7 種の駒を 1 行に並べる（± は駒の上下に置く）。盤のマスに合わせつつ、欄の幅（cqw）から 1 駒ぶんを
@@ -31,7 +31,7 @@ const SIZE_CONFIG = {
         // 狭い欄では駒が 25px 前後まで小さくなるので、札は小さめにして駒を隠しすぎない。
         badgeSize: "text-[10px]",
         badgePos: "-top-1 -right-1.5",
-        badgePosRotated: "-left-1.5 -top-1 rotate-180",
+        badgePosUpsideDown: "-right-1.5 -bottom-1",
     },
     medium: {
         // 盤のマスに合わせる（マスが大きい画面で、持ち駒だけ小さく見えないように）。
@@ -39,13 +39,13 @@ const SIZE_CONFIG = {
             "h-[calc(var(--shogi-cell-size,48px)*0.8)] w-[calc(var(--shogi-cell-size,48px)*0.8)]",
         badgeSize: CELL_BADGE_SIZE,
         badgePos: "-top-1 -right-1.5",
-        badgePosRotated: "-left-1.5 -top-1 rotate-180",
+        badgePosUpsideDown: "-right-1.5 -bottom-1",
     },
     normal: {
         imageSize: "h-10 w-10",
         badgeSize: "text-[13px]",
         badgePos: "-top-1 -right-1",
-        badgePosRotated: "-left-1 -top-1 rotate-180",
+        badgePosUpsideDown: "-right-1 -bottom-1",
     },
 } as const;
 
@@ -72,10 +72,10 @@ function PieceToken({
      */
     inlineCount?: boolean;
 }): ReactElement {
-    // 盤面と同じ回転ロジック: 反転時は先手が逆さ、通常時は後手が逆さ
-    const shouldRotate = flipBoard ? owner === "sente" : owner === "gote";
+    // 盤面と同じ規則: 反転時は先手が逆さ、通常時は後手が逆さ
+    const upsideDown = flipBoard ? owner === "sente" : owner === "gote";
     const config = SIZE_CONFIG[size];
-    const imagePath = getPieceImagePath(owner, pieceType);
+    const imagePath = getPieceImagePath(owner, pieceType, false, upsideDown);
 
     if (inlineCount) {
         return (
@@ -88,11 +88,7 @@ function PieceToken({
                         side: t(owner === "sente" ? "common.senteLabel" : "common.goteLabel"),
                         piece: PIECE_LABELS[pieceType],
                     })}
-                    className={cn(
-                        config.imageSize,
-                        "object-contain drop-shadow-piece",
-                        shouldRotate && "-rotate-180",
-                    )}
+                    className={cn(config.imageSize, "object-contain drop-shadow-piece")}
                     draggable={false}
                 />
                 {showCount && (
@@ -109,12 +105,7 @@ function PieceToken({
     }
 
     return (
-        <span
-            className={cn(
-                "relative inline-flex items-center justify-center",
-                shouldRotate && "-rotate-180",
-            )}
-        >
+        <span className="relative inline-flex items-center justify-center">
             <img
                 src={imagePath}
                 alt={t("match.handPieces.ownedPieceLabel", {
@@ -125,7 +116,7 @@ function PieceToken({
                 draggable={false}
             />
             {/* 個数は読める大きさの丸い札にして、駒の先（細い側）の脇に置く。駒は先が細い五角形なので、
-                広い側に置くと駒の体に重なる。正立の駒は右上、逆さの駒は見た目で右下。札の数字は常に正立。 */}
+                広い側に置くと駒の体に重なる。正立の駒は右上、逆さの駒は見た目で右下。 */}
             {showCount && (
                 <span
                     // 個数は駒ボタンの名前で読み上げる（札は見た目だけ）。
@@ -135,7 +126,7 @@ function PieceToken({
                         config.badgeSize,
                         // 文字の大きさの後に置く（前に置くと cn が文字の大きさとの衝突として消す）。
                         "leading-none",
-                        shouldRotate ? config.badgePosRotated : config.badgePos,
+                        upsideDown ? config.badgePosUpsideDown : config.badgePos,
                         count > 0
                             ? "bg-wafuu-sumi text-background"
                             : "bg-muted text-muted-foreground",
@@ -179,7 +170,7 @@ const CONTAINER_SIZE_CONFIG = {
         marker: "text-base w-5",
         buttonPadding: "p-0.5",
         // 局面編集の横長の駒台（スマホ）で指で押す ±。1 種の列の幅いっぱいに広がる。
-        adjusterButton: "h-8 min-w-8",
+        adjusterButton: "h-8 min-w-[min(2rem,calc((100cqw-40px)/7))]",
         rowMinHeight: "min-h-[32px]",
     },
     medium: {

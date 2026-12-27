@@ -9,8 +9,9 @@ import {
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
+import type { MoveDisplayNotation } from "../../notation/moveDisplay";
 import { cardVariants } from "../card";
 import { ChevronIcon } from "../chevron-icon";
 import { EvalChartIcon } from "../line-icons";
@@ -68,6 +69,7 @@ export function buildStudyEvalGraph({
     primaryChoice,
     liveRead,
     currentResult,
+    notation,
 }: {
     doc: StudyDocument;
     tree: KifuTree;
@@ -78,6 +80,8 @@ export function buildStudyEvalGraph({
     primaryChoice: StudyGraphSeries | null;
     liveRead: { nodeId: string; result: StudyAnalysisResult } | null;
     currentResult: StudyAnalysisResult | null;
+    /** 印の説明に使う、手の表記。 */
+    notation?: MoveDisplayNotation;
 }): StudyEvalGraphData {
     const sourceHistory = studyLineSourceEvalHistory(doc, tree, line);
     const hasSourceGraph = sourceHistory.some(
@@ -121,7 +125,7 @@ export function buildStudyEvalGraph({
     for (const highlight of highlights) {
         const index = line.indexOf(highlight.nodeId);
         if (index < 0 || highlight.kind === null) continue;
-        const position = studyHighlightTitle(tree, highlight);
+        const position = studyHighlightTitle(tree, highlight, notation);
         markers.push({
             ply: index,
             tone: highlight.kind,
@@ -174,12 +178,14 @@ function MobileGraphHeader({
     graph,
     analysisLabel,
     run,
+    retryButton,
 }: {
     doc: StudyDocument;
     currentNode: KifuNode;
     graph: StudyEvalGraphData;
     analysisLabel: string;
     run: StudyAnalysisRunState;
+    retryButton?: ReactNode;
 }): ReactElement {
     const mover: "sente" | "gote" | null =
         currentNode.ply === 0
@@ -233,6 +239,7 @@ function MobileGraphHeader({
                     </>
                 )}
             </div>
+            {retryButton}
             <StudyCompactAnalysisAction run={run} />
         </div>
     );
@@ -245,6 +252,8 @@ function DesktopGraphHeader({
     analysisLabel,
     onPrimaryChange,
     run,
+    counts,
+    isWide,
     showRun = true,
 }: {
     graph: StudyEvalGraphData;
@@ -253,19 +262,36 @@ function DesktopGraphHeader({
     analysisLabel: string;
     onPrimaryChange: (series: StudyGraphSeries) => void;
     run: StudyAnalysisRunState;
+    counts?: ReactNode;
+    isWide: boolean;
     showRun?: boolean;
 }): ReactElement {
+    const comparing = selected.length > 1;
+    // 件数・解析の操作・比べる AI の数で段数が変わらないよう、2 段にする条件を先に決め、載せるものが無い段も場所を取る。
+    // 3 列にならない幅では、比べる AI が増えると欄の幅も変わるので、いつも 2 段にする。
+    const twoRows = graph.hasSourceGraph || !isWide;
     return (
-        <div className="flex min-h-7 items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                <h2 className="sr-only">{t("study.evalGraph.heading")}</h2>
-                {selected.length > 1 ? (
-                    <>
-                        {selected.map((ai) => (
-                            <span
-                                key={ai.key}
-                                className="flex min-w-0 max-w-full items-center gap-1 text-xs"
-                            >
+        <div className="@container">
+            <div
+                className={cn(
+                    "grid items-center gap-x-2 gap-y-1 @min-[26rem]:gap-x-3",
+                    "@max-[26rem]:grid-rows-[1.75rem_1.75rem]",
+                    twoRows ? "grid-rows-[1.75rem_1.75rem]" : "min-h-7",
+                    twoRows || comparing
+                        ? "grid-cols-[minmax(0,1fr)_auto]"
+                        : "grid-cols-[minmax(0,1fr)_auto_auto] @max-[26rem]:grid-cols-[minmax(0,1fr)_auto]",
+                )}
+            >
+                <div
+                    className={cn(
+                        "flex min-w-0 items-center gap-x-3",
+                        (comparing || !showRun) && "@max-[26rem]:col-span-2",
+                    )}
+                >
+                    <h2 className="sr-only">{t("study.evalGraph.heading")}</h2>
+                    {selected.length > 1 ? (
+                        selected.map((ai) => (
+                            <span key={ai.key} className="flex min-w-0 items-center gap-1 text-xs">
                                 <span
                                     aria-hidden="true"
                                     className={cn(
@@ -278,67 +304,93 @@ function DesktopGraphHeader({
                                     {ai.name}
                                 </span>
                             </span>
-                        ))}
-                        {graph.secondaryHistory && (
-                            <span className="flex items-center gap-1 text-xs">
-                                <span className="w-4 border-t border-dashed border-wafuu-sumi-light" />
-                                {t("study.evalGraph.importedLabel")}
+                        ))
+                    ) : graph.secondaryHistory ? (
+                        // 押した側を主の線（手番で色分けした実線）にし、もう一方は破線で重ねる。
+                        // ボタンの線の見本が、そのまま凡例になる。
+                        <fieldset className="m-0 flex min-w-0 items-center gap-1 border-0 p-0">
+                            <legend className="sr-only">{t("study.evalGraph.seriesLegend")}</legend>
+                            {(
+                                [
+                                    { series: "analysis", label: analysisLabel },
+                                    { series: "source", label: t("study.evalGraph.importedLabel") },
+                                ] as const
+                            ).map(({ series, label }) => {
+                                const isPrimary = graph.primary === series;
+                                return (
+                                    <button
+                                        key={series}
+                                        type="button"
+                                        aria-pressed={isPrimary}
+                                        title={label}
+                                        onClick={() => onPrimaryChange(series)}
+                                        className={cn(
+                                            "flex min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                            isPrimary
+                                                ? "bg-muted font-medium text-wafuu-sumi"
+                                                : "text-wafuu-sumi-light hover:bg-muted/60",
+                                        )}
+                                    >
+                                        {isPrimary ? (
+                                            <PrimaryLineSwatch />
+                                        ) : (
+                                            <span
+                                                aria-hidden="true"
+                                                className="w-4 shrink-0 border-t-[1.5px] border-dashed border-wafuu-sumi-light"
+                                            />
+                                        )}
+                                        <span className="truncate">{label}</span>
+                                    </button>
+                                );
+                            })}
+                        </fieldset>
+                    ) : (
+                        // 線が 1 本だけのときも、2 本のときの切り替えと同じ見本で、何の線かを示す。
+                        <span className="flex min-w-0 items-center gap-1.5 text-xs text-wafuu-sumi-light">
+                            {(graph.hasSourceGraph || hasResults) && <PrimaryLineSwatch />}
+                            <span className="truncate">
+                                {graph.hasSourceGraph
+                                    ? t("study.evalGraph.importedLabel")
+                                    : hasResults
+                                      ? analysisLabel
+                                      : t("study.evalGraph.emptyLabel")}
                             </span>
-                        )}
-                    </>
-                ) : graph.secondaryHistory ? (
-                    // 押した側を主の線（手番で色分けした実線）にし、もう一方は破線で重ねる。
-                    // ボタンの線の見本が、そのまま凡例になる。
-                    <fieldset className="m-0 flex min-w-0 items-center gap-1 border-0 p-0">
-                        <legend className="sr-only">{t("study.evalGraph.seriesLegend")}</legend>
-                        {(
-                            [
-                                { series: "analysis", label: analysisLabel },
-                                { series: "source", label: t("study.evalGraph.importedLabel") },
-                            ] as const
-                        ).map(({ series, label }) => {
-                            const isPrimary = graph.primary === series;
-                            return (
-                                <button
-                                    key={series}
-                                    type="button"
-                                    aria-pressed={isPrimary}
-                                    onClick={() => onPrimaryChange(series)}
-                                    className={cn(
-                                        "flex min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                        isPrimary
-                                            ? "bg-muted font-medium text-wafuu-sumi"
-                                            : "text-wafuu-sumi-light hover:bg-muted/60",
-                                    )}
-                                >
-                                    {isPrimary ? (
-                                        <PrimaryLineSwatch />
-                                    ) : (
-                                        <span
-                                            aria-hidden="true"
-                                            className="w-4 shrink-0 border-t-[1.5px] border-dashed border-wafuu-sumi-light"
-                                        />
-                                    )}
-                                    <span className="truncate">{label}</span>
-                                </button>
-                            );
-                        })}
-                    </fieldset>
-                ) : (
-                    // 線が 1 本だけのときも、2 本のときの切り替えと同じ見本で、何の線かを示す。
-                    <span className="flex min-w-0 items-center gap-1.5 text-xs text-wafuu-sumi-light">
-                        {(graph.hasSourceGraph || hasResults) && <PrimaryLineSwatch />}
-                        <span className="truncate">
-                            {graph.hasSourceGraph
-                                ? t("study.evalGraph.importedLabel")
-                                : hasResults
-                                  ? analysisLabel
-                                  : t("study.evalGraph.emptyLabel")}
                         </span>
-                    </span>
+                    )}
+                </div>
+                {comparing && (
+                    <div
+                        className={cn(
+                            "flex min-w-0 items-center gap-1 whitespace-nowrap text-xs",
+                            twoRows
+                                ? "@min-[26rem]:order-last @min-[26rem]:col-span-2"
+                                : "@min-[26rem]:hidden",
+                        )}
+                    >
+                        {graph.secondaryHistory && (
+                            <>
+                                <span
+                                    aria-hidden="true"
+                                    className="w-4 border-t border-dashed border-wafuu-sumi-light"
+                                />
+                                {t("study.evalGraph.importedLabel")}
+                            </>
+                        )}
+                    </div>
                 )}
+                {counts && (
+                    <div
+                        className={cn(
+                            "flex items-center justify-between gap-1.5 @min-[26rem]:gap-3",
+                            "@max-[26rem]:order-last @max-[26rem]:col-span-2",
+                            twoRows && "order-last col-span-2 justify-start",
+                        )}
+                    >
+                        {counts}
+                    </div>
+                )}
+                {showRun && <StudyDesktopAnalysisAction run={run} />}
             </div>
-            {showRun && <StudyDesktopAnalysisAction run={run} />}
         </div>
     );
 }
@@ -358,6 +410,8 @@ export function StudyEvalGraphPanel({
     isWide,
     mobileSlotHeight,
     compactDesktop = false,
+    counts,
+    mobileRetryButton,
     onPlySelect,
 }: {
     doc: StudyDocument;
@@ -375,6 +429,10 @@ export function StudyEvalGraphPanel({
     /** スマートフォンでグラフに使える場所の高さ。 */
     mobileSlotHeight: number | null;
     compactDesktop?: boolean;
+    /** PC の見出しに出す、先手・後手ごとの悪手・疑問手の件数。 */
+    counts?: ReactNode;
+    /** スマートフォンの見出しに出す「解き直す」。PC では件数の欄に含める。 */
+    mobileRetryButton?: ReactNode;
     onPlySelect: (ply: number) => void;
 }): ReactElement {
     const [graphOpen, setGraphOpen] = useState(false);
@@ -398,6 +456,8 @@ export function StudyEvalGraphPanel({
             }
             onPrimaryChange={onPrimaryChange}
             run={run}
+            counts={selected.length > 1 ? undefined : counts}
+            isWide={isWide}
             showRun={!compactDesktop}
         />
     );
@@ -432,14 +492,7 @@ export function StudyEvalGraphPanel({
                           : (displayLayerLabel ?? t("study.evalGraph.analysisLabel"))
                 }
                 currentPly={currentPly}
-                // PC の広い画面では右の 2 列にまたがって横長に置くので、低くして列の高さを空ける。
-                height={
-                    isMobile
-                        ? Math.max(40, Math.floor((mobileSlotHeight ?? 102) - 62))
-                        : isWide
-                          ? 56
-                          : 72
-                }
+                height={isMobile ? Math.max(40, Math.floor((mobileSlotHeight ?? 102) - 62)) : 96}
                 onPlySelect={selectPly}
                 markers={graph.markers}
                 onMarkerSelect={(marker) => selectPly(marker.ply)}
@@ -458,7 +511,10 @@ export function StudyEvalGraphPanel({
                 )}
             >
                 <Popover open={graphOpen} onOpenChange={setGraphOpen}>
-                    <PopoverTrigger className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <PopoverTrigger
+                        data-study-graph-trigger
+                        className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
                         <EvalChartIcon className="h-4 w-4 shrink-0" />
                         <span className="truncate">{heading}</span>
                         <ChevronIcon expanded={graphOpen} />
@@ -492,6 +548,7 @@ export function StudyEvalGraphPanel({
                     graph={graph}
                     analysisLabel={displayLayerLabel ?? t("study.evalGraph.analysisLabel")}
                     run={run}
+                    retryButton={mobileRetryButton}
                 />
             ) : (
                 desktopHeader

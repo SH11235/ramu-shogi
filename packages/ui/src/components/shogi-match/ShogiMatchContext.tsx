@@ -3,6 +3,8 @@ import type { EngineInfoEvent } from "@shogi/engine-client";
 import type { ReactNode } from "react";
 import { createContext, useContext } from "react";
 import type { SoundVoice } from "../../hooks/useShogiSound";
+import type { PlayRecord } from "../../record/playRecord";
+import type { PieceBoxConfig } from "./hooks/usePieceBox";
 import type { PlayHintSearchStatus } from "./hooks/usePlayHintSearch";
 
 /**
@@ -17,6 +19,11 @@ export type PlayPhase = "setup" | "editing" | "playing" | "paused" | "finished";
 /** 対局画面（`screen="play"`）のレイアウトが使う状態と操作。 */
 export interface PlayScreenConfig {
     phase: PlayPhase;
+    /**
+     * 「もう一局」を押してから、次の対局が動き出すまでの間か。この間の `phase` は "playing" で、盤を
+     * 残したまま初形に戻す（設定の画面を挟まない）。
+     */
+    preparingRematch: boolean;
     /** 対局の AI がいま考えている探索の途中経過（考えていなければ null） */
     liveSearch: { side: Player; event: EngineInfoEvent } | null;
     /** 平手の開始局面以外（編集した局面・引き継いだ局面）から始めるか */
@@ -36,6 +43,10 @@ export interface PlayScreenConfig {
     closePositionEditor: () => void;
     /** 平手の開始局面に戻す */
     resetToStartpos: () => void;
+    /** 開始局面の編集で使う駒箱 */
+    pieceBox: PieceBoxConfig;
+    /** 開始局面の編集を 1 つ元に戻す。戻す編集が無ければ null */
+    undoEdit: (() => void) | null;
     /** いまの開始局面（SFEN。平手は "startpos" のこともある） */
     startSfen: string;
     /** 開始局面を、指定の局面（駒落ちなど）に替える */
@@ -53,8 +64,16 @@ export interface PlayScreenConfig {
     /** 「対局をやめる」の確認を開いている間は、評価関数のダウンロードの確認を出さずに待たせる */
     quitConfirmOpen: boolean;
     setQuitConfirmOpen: (open: boolean) => void;
+    /** この対局が端末に残っているか（やめても・離れても、あとから続きを指せるか） */
+    saved: boolean;
+    /** 続きから指せる、指しかけの対局。無ければ null */
+    resumable: PlayRecord | null;
+    /** 指しかけの対局を読み込んで、続きから始める */
+    resumeSaved: () => void;
     /** 終局後に、同じ設定・同じ開始局面ですぐもう一局始める */
     rematch: () => void;
+    /** 「もう一局」の準備をやめて、設定に戻る */
+    cancelRematch: () => void;
     /** いまの棋譜（指し手が無ければ局面）を研究ノートにする。できないときは null */
     openStudy: (() => void) | null;
     /** いまの局面のヒント（候補手）を求める。上限の時間まで読み、候補と読み筋を更新し続ける */
@@ -78,6 +97,9 @@ export interface PlayScreenConfig {
     gameResult: GameResult | null;
     /** 終局のダイアログを出しているか（終局で開き、閉じたあとは結果の欄だけを出す） */
     resultDialogOpen: boolean;
+    /** 閉じたあとに利用者が開き直したダイアログか（終局の知らせの判子は出さない） */
+    resultReopened: boolean;
+    openResultDialog: () => void;
     closeResultDialog: () => void;
 }
 

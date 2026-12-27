@@ -23,5 +23,11 @@
         "noFallthroughCasesInSwitch": true,
         "noUncheckedSideEffectImports": true
     },
-    "include": ["vite.config.ts", "shogi-board-chunk.ts", "shogi-board-chunk.test.ts"]
+    "include": [
+        "vite.config.ts",
+        "route-preload.ts",
+        "route-preload.test.ts",
+        "shogi-board-chunk.ts",
+        "shogi-board-chunk.test.ts"
+    ]
 }

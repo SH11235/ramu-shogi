@@ -7,6 +7,7 @@ import { useMatchState } from "../contexts/MatchStateContext";
 import type { PlayPhase } from "../ShogiMatchContext";
 import { PlayKifuReading } from "./PlayEngineReading";
 import { PlayMoveList } from "./PlayMoveList";
+import { useTurningPoint } from "./PlayTurningPoint";
 
 interface PlayPCRecordProps {
     phase: Extract<PlayPhase, "playing" | "paused" | "finished">;
@@ -15,11 +16,12 @@ interface PlayPCRecordProps {
 
 export function PlayPCRecord({ phase, hasEngine }: PlayPCRecordProps): ReactElement {
     const { displaySettings, onDisplaySettingsChange } = useMatchState();
+    const turningPoint = useTurningPoint();
     return (
         <section
             aria-label={t("match.playLayout.recordLabel")}
             // 欄の下端を盤の列の下端に揃える。338px は、この欄より上に積む欄（手番・ヒントなど）と
-            // 下の余白の分。終局後は、ヒントの代わりに出す結果の欄が約 45px 高いので引く
+            // 下の余白の分。終局後は、ヒントの代わりに出す結果の欄が約 45px（分かれ目の行があればさらに 48px）高いので引く
             // （それらの欄の高さを変えたら、この値も見直す）。AI の読みの欄を足しても、
             // 縮むのは棋譜の一覧だけにする。
             className={cn(
@@ -27,7 +29,9 @@ export function PlayPCRecord({ phase, hasEngine }: PlayPCRecordProps): ReactElem
                 cardVariants({ variant: "washi" }),
                 "p-4",
                 phase === "finished"
-                    ? "max-h-[max(182px,calc(100dvh-383px))]"
+                    ? turningPoint
+                        ? "max-h-[max(182px,calc(100dvh-431px))]"
+                        : "max-h-[max(182px,calc(100dvh-383px))]"
                     : "max-h-[max(182px,calc(100dvh-338px))]",
             )}
         >

@@ -104,6 +104,13 @@ pub fn require_yo_routing(
     crate::yo_sfnn::validate_routing(header, &options.bucket_mode, options.progress_buckets)
 }
 
+pub const EMBEDDED_ROUTING_CONFLICT: &str = "NNUE_EMBEDDED_ROUTING_CONFLICT";
+pub const NNUE_HEADER_SIZE: u64 = 12 + 4096;
+
+pub fn has_embedded_routing(arch: &str) -> bool {
+    arch.split(',').any(|field| field.starts_with("ls_bucket="))
+}
+
 /// 重みを公開する前にモデルの格納数とユーザー設定を検証する。
 pub fn prepare_routing<R: Read + Seek>(
     reader: &mut R,
@@ -111,13 +118,23 @@ pub fn prepare_routing<R: Read + Seek>(
 ) -> Result<Option<PreparedRouting>, String> {
     let file_size = reader.seek(SeekFrom::End(0)).map_err(|e| e.to_string())?;
     reader.rewind().map_err(|e| e.to_string())?;
-    let mut header = vec![0; file_size.min(1024) as usize];
+    let mut header = vec![0; file_size.min(NNUE_HEADER_SIZE) as usize];
     reader.read_exact(&mut header).map_err(|e| e.to_string())?;
     let info = detect_format(&header, file_size).map_err(|e| e.to_string())?;
     reader.rewind().map_err(|e| e.to_string())?;
-    if info.architecture != "LayerStacks" {
+    if !matches!(
+        info.architecture.as_str(),
+        "LayerStacks" | "LayerStacks-DenseConcat"
+    ) {
         if options.is_some() {
             return Err("LayerStacks settings cannot be used with this model".to_string());
+        }
+        return Ok(None);
+    }
+    // ls_bucket の構文と格納数はネットの読み込み時に rshogi-core が検証する。
+    if has_embedded_routing(&info.arch_string) {
+        if options.is_some() {
+            return Err(EMBEDDED_ROUTING_CONFLICT.into());
         }
         return Ok(None);
     }

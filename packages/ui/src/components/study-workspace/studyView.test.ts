@@ -2,6 +2,7 @@ import {
     applyStudyOps,
     buildStudyLayerSpec,
     buildStudyLayerSpecV2,
+    type StudyScore,
     studyChildNodeId,
     studyLayerId,
     toStudyLayerV2,
@@ -23,6 +24,7 @@ import {
     formatStudyScore,
     isSameStudyAi,
     resolveStudyLine,
+    studyArrowsOverlap,
     studyCandidateArrowPlan,
     studyComparisonLayers,
     studyDeletableBranchHead,
@@ -30,6 +32,7 @@ import {
     studyLineEvalHistory,
     studyMainLineIds,
     studyMetaEntries,
+    studyMoveArrow,
     studyMoveLabel,
     studyOpeningLabel,
     studyOriginLabel,
@@ -445,7 +448,15 @@ describe("studyCandidateArrowPlan", () => {
                 2,
             ),
         ).toEqual([
-            { rank: 3, arrow: { from: "8c", to: "8d", side: "gote", emphasis: "primary" } },
+            {
+                rank: 3,
+                arrow: {
+                    from: "8c",
+                    to: "8d",
+                    side: "gote",
+                    emphasis: "primary",
+                },
+            },
             {
                 rank: 1,
                 arrow: {
@@ -454,9 +465,69 @@ describe("studyCandidateArrowPlan", () => {
                     side: "gote",
                     emphasis: "secondary",
                     dropPiece: "B",
+                    label: "最善",
                 },
             },
         ]);
+    });
+
+    it("第一候補との評価値の差を札にし、差の大きい候補と詰みの候補はさらに弱く描く", () => {
+        const scored = (rank: number, move: string, score: StudyScore) => ({
+            ...candidate(rank, move),
+            score,
+        });
+        const mate = { kind: "mate", winner: "sente", plies: 9 } as const;
+        const summary = (candidates: Parameters<typeof studyCandidateArrowPlan>[1]) =>
+            studyCandidateArrowPlan(node, candidates, 3).map(({ arrow }) => [
+                arrow.emphasis,
+                arrow.label,
+            ]);
+        expect(
+            summary([
+                scored(1, "2c2d", { kind: "cp", value: -120 }),
+                scored(2, "4c4d", { kind: "cp", value: -85 }),
+                scored(3, "6c6d", { kind: "cp", value: 180 }),
+            ]),
+        ).toEqual([
+            ["primary", "最善"],
+            ["secondary", "+35"],
+            ["faint", "+300"],
+        ]);
+        expect(
+            summary([
+                scored(1, "2c2d", { kind: "cp", value: 0 }),
+                scored(2, "4c4d", { kind: "cp", value: 0 }),
+                scored(3, "6c6d", mate),
+            ]),
+        ).toEqual([
+            ["primary", "最善"],
+            ["secondary", "±0"],
+            ["faint", undefined],
+        ]);
+        expect(
+            summary([
+                { ...scored(1, "2c2d", { kind: "cp", value: 100 }), depth: 20 },
+                { ...scored(2, "4c4d", { kind: "cp", value: 150 }), depth: 19 },
+            ]),
+        ).toEqual([
+            ["primary", "最善"],
+            ["secondary", undefined],
+        ]);
+        expect(summary([scored(1, "2c2d", mate), scored(2, "4c4d", mate)])).toEqual([
+            ["primary", "最善"],
+            ["secondary", undefined],
+        ]);
+    });
+
+    it("同じマスから同じマスへの成と不成、同じマスへの別の駒打ちは、上の候補だけを描く", () => {
+        const ranks = (moves: string[]) =>
+            studyCandidateArrowPlan(
+                node,
+                moves.map((move, index) => candidate(index + 1, move)),
+                3,
+            ).map(({ rank }) => rank);
+        expect(ranks(["2c2g+", "2c2g", "3c3d"])).toEqual([1, 3]);
+        expect(ranks(["B*5e", "G*5e", "5d5e"])).toEqual([1, 3]);
     });
 
     it("表示数が 1 なら 1 つ目だけ。パスの候補は描かず、次の候補を太くもしない", () => {
@@ -469,6 +540,23 @@ describe("studyCandidateArrowPlan", () => {
         ).toEqual([
             { rank: 2, arrow: { from: "4c", to: "4d", side: "gote", emphasis: "secondary" } },
         ]);
+    });
+});
+
+describe("studyArrowsOverlap", () => {
+    const overlap = (a: string, b: string) => {
+        const arrows = [a, b].map((usi) => studyMoveArrow(usi, "sente", "primary"));
+        return arrows[0] && arrows[1] ? studyArrowsOverlap(arrows[0], arrows[1]) : null;
+    };
+
+    it("同じ線の上の手だけを重なるとみなし、交わる手・同じマスへの別の向きの手は重ならない", () => {
+        expect(overlap("6f3c", "3c6f")).toBe(true);
+        expect(overlap("2h2d", "2f2e")).toBe(true);
+        expect(overlap("2h2g", "2f2e")).toBe(false);
+        expect(overlap("2h2d", "3e1e")).toBe(false);
+        expect(overlap("8h2b", "2h2b")).toBe(false);
+        expect(overlap("P*5e", "5f5e")).toBe(true);
+        expect(overlap("P*5e", "B*4e")).toBe(false);
     });
 });
 

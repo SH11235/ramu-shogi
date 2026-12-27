@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MATE_WITHOUT_PLY } from "./kifFormat";
-import { getEvalClassName } from "./kifuEvalClassName";
+import { evalTextColor, getEvalClassName } from "./kifuEvalClassName";
 
 describe("観戦の棋譜の色", () => {
     it.each([
@@ -21,5 +21,15 @@ describe("観戦の棋譜の色", () => {
                 `text-wafuu-${tone}`,
             );
         }
+    });
+});
+
+describe("evalTextColor", () => {
+    it("プラスは朱、マイナスは藍、0 は墨、詰みは勝つ側の色にする", () => {
+        expect(evalTextColor(8)).toBe("text-wafuu-shu");
+        expect(evalTextColor(-8)).toBe("text-wafuu-ai");
+        expect(evalTextColor(0)).toBe("text-wafuu-sumi");
+        expect(evalTextColor(undefined, 5)).toBe("text-wafuu-shu");
+        expect(evalTextColor(undefined, -5)).toBe("text-wafuu-ai");
     });
 });

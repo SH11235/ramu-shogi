@@ -29,13 +29,19 @@ pnpm --filter @shogi/engine-wasm build
 
 内部的には以下のステップが実行されます：
 
-1. `build:wasm`: RustコードをWASMにコンパイル（single + threaded の2系統）
+1. `build:wasm`: RustコードをWASMにコンパイル（既定版と DenseConcat 512 / 256 版にそれぞれ single と threaded）
 2. `tsc`: TypeScriptのビルド
 
 生成物：
 
 - `packages/engine-wasm/pkg`: single-threaded 用 wasm
 - `packages/engine-wasm/pkg-threaded`: threaded 用 wasm（`engine_wasm_worker.js` を含む）
+- `packages/engine-wasm/pkg-dense` と `pkg-dense-threaded` は DenseConcat 1536-16-64 + Threat 512 専用。
+- `packages/engine-wasm/pkg-dense-mini` と `pkg-dense-mini-threaded` は DenseConcat 768-16-64 + Threat 256 専用。
+
+Web ではモデルを使うときに IndexedDB から見出しを読み、`Head=DenseConcat` と FT / Threat 幅に応じた専用 Worker を動的に読み込みます。通常の評価関数ではどちらの専用 Wasm も取得しません。
+`ls_bucket=` を含むモデルは見出しの振り分けを使います。別の方式や進行度係数は指定できません。
+ファイルから追加するときは `fv_scale=` の値を初期値にします。
 
 WASM だけ再生成したい場合は次を実行します：
 
@@ -56,9 +62,7 @@ threaded ビルドは制約が多く、以下の前提で構成しています�
 - **shared memory/TLS export**: threaded ビルドは `--shared-memory` などの link-arg を追加（`build-wasm.mjs` 内）。
 - **worker スクリプトの自前生成**: `wasm-bindgen --target web` は worker を出力しないため、
   `build-wasm.mjs` が `engine_wasm_worker.js` を生成します。
-- **ThreadPool 初期化は JS 側**: `engine.worker.threaded.ts` で Wasm module/memory を保持し、
-  `engine_wasm_worker.js` を複数起動して `{ module, memory, thread_stack_size }` を配布します
-  （`DEFAULT_THREAD_STACK_SIZE=2MB`）。
+- **スレッドの初期化**: `workerBindings.ts` を通して wasm-bindgen-rayon の `initThreadPool` を呼びます。補助スレッドのスタックも 8 MiB です。
 - **出力検証**: `pkg-threaded/engine_wasm_worker.js` と `initThreadPool` export の存在をビルド時に検証しています。
 
 ## ベンチマーク
@@ -119,14 +123,62 @@ WASM をビルドした後、単一スレッド WASM でフォーマット検出
 node scripts/smoke-nnue.mjs /path/to/kingrank9.bin kingrank9
 node scripts/smoke-nnue.mjs /path/to/progress.bin progresskpabs 8 /path/to/coeff.bin
 node scripts/smoke-nnue.mjs /path/to/halfkp.bin
+node scripts/smoke-nnue.mjs --dense-concat /path/to/nn.bin
+node scripts/smoke-nnue.mjs --dense-concat-mini /path/to/mini-threat/nn.bin
+# BOOTH の非Threat 1536 / 2304 / 3072 の各モデルで実行
+node scripts/smoke-nnue.mjs /path/to/nn.bin progresskpabsq16 8 /path/to/progress.bin 14
 node scripts/smoke-nnue.mjs /path/to/yo-progress-nn.bin progresskpabsq16 8 /path/to/progress.bin
 ```
+
+通常モデルで専用 Worker と Wasm を取得しないことを確認するには、パッケージをビルドした後、
+振り分け方式の手動設定が不要な通常モデルのパスを `NNUE_NORMAL_FILE` に指定し、
+リポジトリのルートで `node apps/web/test-nnue-network.mjs` を実行します。
+Playwright の Chromium で single と threaded の両方を起動し、モデルの読み込みから探索結果が届くまでの通信を検査します。
+同じテストを BOOTH の5モデルすべてで実行できます。非Threat 3種はそれぞれの nn.bin と progress.bin、
+Threat 2種はそれぞれの nn.bin を指定します。single / threaded で最善手が返り、他の専用 Wasm が取得されないことを確認します。
+
+```sh
+# 1536 / 2304 / 3072 の各フォルダについて
+NNUE_TEST_FILE=/path/to/nn.bin NNUE_TEST_PROGRESS_FILE=/path/to/progress.bin node apps/web/test-nnue-network.mjs
+NNUE_TEST_FILE=/path/to/threat/nn.bin NNUE_TEST_EDITION=dense node apps/web/test-nnue-network.mjs
+NNUE_TEST_FILE=/path/to/mini-threat/nn.bin NNUE_TEST_EDITION=dense-mini node apps/web/test-nnue-network.mjs
+```
+
+公開 RAMU の計測済みモデル（SHA-256 固定）・Threads=1 の場合だけ、ブラウザが実際の
+Relaxed SIMD 命令を検証できれば universal の専用 Wasm を使用します。single/threaded
+の Worker および通常 SIMD の Wasm は従来通りです。DenseConcat、未計測モデル、
+Threads>1、明示的な wasmModule は通常版を維持します。最初のモデル読み込みで
+通常版から切り替えるため、初回は双方の Wasm の取得が発生します。
+Threads>1 から 1 に変更した直後は、次の RAMU モデル読み込み時に選び直します。
+Relaxed Wasm の初期化失敗時は新しい Worker で通常版へ戻します。
+
+```sh
+NNUE_TEST_RELAXED=1 NNUE_TEST_FILE=/path/to/ramu/nn.bin NNUE_TEST_PROGRESS_FILE=/path/to/progress.bin node apps/web/test-nnue-network.mjs
+```
+
+この試験では実 Chromium の対応時、非対応相当（機能検証 false）、Relaxed Wasm の
+取得失敗（HTTP 503）を single/threaded 双方で確認します。実際の対応ブラウザで
+検索が完了し、想定する Wasm の取得履歴になることを確かめます。
+
+インストール済みの Edge を使う場合は `PLAYWRIGHT_CHANNEL=msedge` を指定します。
 
 Rust 側にも外部モデルを使う ignored test があります。`NNUE_TEST_FILE`、必要なら
 `NNUE_TEST_ROUTING`（例: `{"bucketMode":"progresskpabs","progressBuckets":8}`）と
 `NNUE_TEST_PROGRESS_FILE` を設定し、`cargo test real_model_load_and_search -- --ignored --nocapture` で実行します。
 `NNUE_TEST_LAYER_STACK_IMPLEMENTATION` に `static` か `dynamic` を設定すると、LayerStacks のモデルが
 静的な実装と汎用の実装のどちらで読まれたかも検証します。
+
+DenseConcat + Threat 512 の配布モデルで静的評価と探索を確かめるには、`NNUE_TEST_FILE` にモデルのパスだけを設定し、`packages/rust-core` で次を実行します。
+
+```bash
+cargo test -p engine-wasm --no-default-features --features dense-concat -- --ignored --test-threads=1
+```
+
+DenseConcat + Threat 256 の mini 配布モデルで検証する場合は、`NNUE_TEST_FILE` に mini のモデルを指定して次を実行します。
+
+```bash
+cargo test -p engine-wasm --no-default-features --features dense-concat-mini real_model_load_and_search -- --ignored --nocapture
+```
 
 ## 局面解析の協調停止・再開
 

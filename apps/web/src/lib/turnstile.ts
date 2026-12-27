@@ -3,6 +3,8 @@ const SCRIPT_TIMEOUT_MS = 10_000;
 // 利用者の操作が要らない判定はふつう数秒で終わる。操作を求められたら Turnstile 自身の
 // timeout-callback に任せ、この期限は止める
 const NON_INTERACTIVE_DEADLINE_MS = 15_000;
+// トークンの期限は 5 分。送る間に切れないよう少し手前で取り直す
+const TOKEN_USABLE_MS = 290_000;
 
 interface TurnstileRenderOptions {
     sitekey: string;
@@ -10,13 +12,16 @@ interface TurnstileRenderOptions {
     appearance?: "always" | "execute" | "interaction-only";
     callback?: (token: string) => void;
     "error-callback"?: (code: string) => void;
+    "expired-callback"?: () => void;
     "timeout-callback"?: () => void;
     "unsupported-callback"?: () => void;
     "before-interactive-callback"?: () => void;
+    "after-interactive-callback"?: () => void;
 }
 
 export interface TurnstileApi {
     render(container: HTMLElement, options: TurnstileRenderOptions): string | undefined;
+    reset(widgetId: string): void;
     remove(widgetId: string): void;
 }
 
@@ -61,51 +66,147 @@ export function loadTurnstile(timeoutMs = SCRIPT_TIMEOUT_MS): Promise<TurnstileA
 }
 
 /**
- * ウィジェットを描画してトークンを 1 つ取り、取り終えたら外す。トークンは 1 回しか使えず
- * 5 分で切れるので、送信のたびに取り直す。取れなかったとき、期限を過ぎたとき、
- * signal が中断されたときは undefined を返し、通すかどうかはサーバーに任せる。
+ * - `pending`: 判定中
+ * - `interactive`: 利用者がチェックを入れるのを待っている
+ * - `passed`: 判定が済んだ
+ * - `failed`: 判定できなかった。通すかどうかはサーバーに任せる
  */
-export function requestTurnstileToken(
-    api: TurnstileApi,
+export type TurnstileStatus = "pending" | "interactive" | "passed" | "failed";
+
+export interface TurnstileCheck {
+    /** トークンを 1 つ取り出す。判定中なら待ち、取れなければ undefined を返す。 */
+    take(): Promise<string | undefined>;
+    /** 使ったトークンの代わりを取り直す。使っていないトークンがあれば残す。 */
+    renew(): void;
+    dispose(): void;
+}
+
+/**
+ * ウィジェットを描画して判定を始める。トークンは 1 回しか使えず 5 分で切れるので、
+ * 切れたら Turnstile の自動更新に任せ、使った後は `renew` で取り直す。
+ */
+export function startTurnstileCheck(
     container: HTMLElement,
     sitekey: string,
-    signal?: AbortSignal,
-    onInteractive?: () => void,
-): Promise<string | undefined> {
-    if (signal?.aborted) return Promise.resolve(undefined);
-    return new Promise((resolve) => {
-        let widgetId: string | undefined;
-        let settled = false;
-        const deadline = setTimeout(() => finish(undefined), NON_INTERACTIVE_DEADLINE_MS);
-        const onAbort = () => finish(undefined);
-        function finish(token: string | undefined): void {
-            if (settled) return;
-            settled = true;
-            clearTimeout(deadline);
-            signal?.removeEventListener("abort", onAbort);
-            resolve(token);
-            // 呼び出し元の callback が戻ってから外す
-            setTimeout(() => {
-                if (widgetId !== undefined) api.remove(widgetId);
-            }, 0);
+    onStatusChange: (status: TurnstileStatus) => void,
+    load: () => Promise<TurnstileApi> = loadTurnstile,
+): TurnstileCheck {
+    let api: TurnstileApi | undefined;
+    let widgetId: string | undefined;
+    let status: TurnstileStatus = "pending";
+    let token: { value: string; issuedAt: number } | undefined;
+    let waiter: ((token: string | undefined) => void) | undefined;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    let supported = true;
+    let disposed = false;
+
+    function setStatus(next: TurnstileStatus): void {
+        if (status === next) return;
+        status = next;
+        onStatusChange(next);
+    }
+
+    function settle(value: string | undefined): void {
+        clearTimeout(deadline);
+        const resolve = waiter;
+        waiter = undefined;
+        resolve?.(value);
+    }
+
+    function startDeadline(): void {
+        clearTimeout(deadline);
+        if (waiter && status !== "interactive") {
+            deadline = setTimeout(fail, NON_INTERACTIVE_DEADLINE_MS);
         }
-        signal?.addEventListener("abort", onAbort);
+    }
+
+    function pass(value: string): void {
+        if (disposed) return;
+        if (waiter) settle(value);
+        else token = { value, issuedAt: Date.now() };
+        setStatus("passed");
+    }
+
+    function fail(): void {
+        if (disposed) return;
+        token = undefined;
+        setStatus("failed");
+        settle(undefined);
+    }
+
+    async function start(): Promise<void> {
         try {
+            api = await load();
+            if (disposed) return;
             widgetId = api.render(container, {
                 sitekey,
                 action: "create-room",
                 appearance: "interaction-only",
-                callback: (token) => finish(token),
-                "error-callback": () => finish(undefined),
-                "timeout-callback": () => finish(undefined),
-                "unsupported-callback": () => finish(undefined),
+                callback: pass,
+                "error-callback": fail,
+                "timeout-callback": fail,
+                "unsupported-callback": () => {
+                    supported = false;
+                    fail();
+                },
+                "expired-callback": () => {
+                    if (disposed) return;
+                    token = undefined;
+                    setStatus("pending");
+                },
                 "before-interactive-callback": () => {
+                    if (disposed) return;
                     clearTimeout(deadline);
-                    onInteractive?.();
+                    setStatus("interactive");
+                },
+                "after-interactive-callback": () => {
+                    if (disposed || status !== "interactive") return;
+                    setStatus("pending");
+                    startDeadline();
                 },
             });
         } catch {
-            finish(undefined);
+            fail();
         }
-    });
+    }
+
+    function renew(): void {
+        if (disposed || !supported || token) return;
+        // 読み込みか判定の途中なら、その結果をそのまま使う
+        if (status === "pending" || status === "interactive") return;
+        setStatus("pending");
+        if (!api || widgetId === undefined) {
+            void start();
+            return;
+        }
+        try {
+            api.reset(widgetId);
+        } catch {
+            fail();
+        }
+    }
+
+    function take(): Promise<string | undefined> {
+        // 端末が眠っていた間は expired-callback が遅れるので、発行からの時間でも確かめる
+        const usable = token && Date.now() - token.issuedAt < TOKEN_USABLE_MS ? token : undefined;
+        token = undefined;
+        if (usable) return Promise.resolve(usable.value);
+        if (disposed || !supported) return Promise.resolve(undefined);
+        return new Promise((resolve) => {
+            // reset の中で結果が届いても取りこぼさないよう、待ち受けてから取り直す
+            waiter = resolve;
+            renew();
+            startDeadline();
+        });
+    }
+
+    function dispose(): void {
+        disposed = true;
+        token = undefined;
+        settle(undefined);
+        if (widgetId !== undefined) api?.remove(widgetId);
+    }
+
+    void start();
+    return { take, renew, dispose };
 }

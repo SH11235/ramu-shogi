@@ -27,8 +27,7 @@
     "live.unsavedRecordMessage": "This game has ended ({resultText}). The game record data for this game was not saved.",
     "live.evaluationLabel": "Eval {score}",
     "live.byoyomiLabel": "Byoyomi",
-    "live.senteTurnLabel": "☗ Sente turn",
-    "live.goteTurnLabel": "☖ Gote turn",
+    "live.thinkingLabel": "Thinking",
     "live.scoreboardLabel": "Game scoreboard",
     "live.activeTurnLabel": "Turn: ",
     "live.byoyomiClockLabel": "Byoyomi {time}",
@@ -146,7 +145,7 @@
     "live.goteWinnerLabel": "Gote wins",
     "live.resultLabel": "{winnerLabel} ({reason})",
     "live.moveCountLabel": "{count, plural, one {# <unit>move</unit>} other {# <unit>moves</unit>}}",
-    "live.lastMoveTimeLabel": "Last move {seconds, plural, one {# sec} other {# sec}}",
+    "live.moveTimeLabel": "{seconds, plural, one {# sec} other {# sec}}",
     "live.errorLabel": "Error: {detail}",
     "event.floodgateLabel": "Floodgate {time}"
 }

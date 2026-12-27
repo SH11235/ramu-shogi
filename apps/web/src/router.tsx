@@ -27,6 +27,7 @@ import { PageLoading } from "./components/PageLoading";
 import { startupLocale } from "./platform/locale";
 import { handleLoaderResponse } from "./router-loader-utils";
 import { parseSearch, stringifySearch } from "./router-search";
+import { TSUME_LENGTHS, type TsumeLength } from "./tsume/tsumeLengths";
 
 const rootRoute = createRootRoute({
     component: AppProviders,
@@ -70,6 +71,19 @@ interface GamesRouteLoaderData {
     needsAuth: boolean;
     games: GameRecordSummary[];
     nextCursor: string | null;
+    /** アカウントの棋譜を取得できず、端末の対局だけを出すか */
+    accountFailed?: boolean;
+}
+
+/** アカウントの棋譜を取得できなくても、端末に対局があれば一覧を出す。 */
+async function loadGamesPage(): Promise<GamesRouteLoaderData> {
+    try {
+        return await fetchGamesLoaderData();
+    } catch (error) {
+        const { listLocalGames } = await import("./lib/localGames");
+        if (listLocalGames().length === 0) throw error;
+        return { needsAuth: false, games: [], nextCursor: null, accountFailed: true };
+    }
 }
 
 async function fetchGamesLoaderData(): Promise<GamesRouteLoaderData> {
@@ -102,13 +116,19 @@ const gamesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/games",
     component: lazyRouteComponent(() => import("./pages/games/GamesPage")),
-    loader: fetchGamesLoaderData,
+    loader: loadGamesPage,
     pendingComponent: () => (
         <PageLoading
             items={[{ label: t("seo.siteName"), to: "/" }, { label: t("seo.record.games.label") }]}
             heading={t("seo.record.games.label")}
         />
     ),
+});
+
+const localGameRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/games/local/$localId",
+    component: lazyRouteComponent(() => import("./pages/games/LocalGamePage")),
 });
 
 // UUID 形式 = auth 必須の `/api/games/<id>` (online_room / local_app / import)。
@@ -228,6 +248,16 @@ const nnueFilesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/nnue",
     component: lazyRouteComponent(() => import("./pages/nnue/NnueFilesPage")),
+});
+
+const tsumeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/tsume",
+    validateSearch: (search: Record<string, unknown>): { date?: string; moves?: TsumeLength } => ({
+        date: typeof search.date === "string" ? search.date : undefined,
+        moves: TSUME_LENGTHS.find((length) => length === Number(search.moves)),
+    }),
+    component: lazyRouteComponent(() => import("./pages/tsume/TsumePage")),
 });
 
 const privacyRoute = createRoute({
@@ -489,9 +519,11 @@ const routeTree = rootRoute.addChildren([
     playRoute,
     onlineRoute,
     authRoute,
+    tsumeRoute,
     privacyRoute,
     dogSoundsRoute,
     gamesRoute,
+    localGameRoute,
     gameDetailRoute,
     gameReviewRoute,
     publicGamesRoute,

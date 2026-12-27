@@ -1,8 +1,9 @@
-import type { BoardState, GameResult, LastMove, PositionState } from "@shogi/app-core";
+import type { BoardState, GameResult, KifuTree, LastMove, PositionState } from "@shogi/app-core";
 import {
     applyMoveAllowingStudyPass,
     cloneBoard,
     deriveLastMove,
+    getCurrentNode,
     getPositionService,
     validatePositionLine,
 } from "@shogi/app-core";
@@ -128,6 +129,8 @@ interface UseKifuImportExportReturn {
     ) => Promise<void>;
     /** KIF形式をインポート */
     importKif: ImportKifHandler;
+    /** 作ってある棋譜の木（評価値・読み・消費時間つき）を、その木が開いている手のまま読み込む */
+    importTree: (tree: KifuTree) => void;
 }
 
 /**
@@ -383,12 +386,18 @@ export function useKifuImportExport({
             }
         }
 
-        setBasePosition(startPosition);
-        setStartSfen(startSfenToLoad);
-        setInitialBoard(cloneBoard(startPosition.board));
+        importTree(tree);
+    };
+
+    const importTree = (tree: KifuTree) => {
+        const root = tree.nodes.get(tree.rootId);
+        if (!root) return;
+        setBasePosition(root.positionAfter);
+        setStartSfen(tree.startSfen);
+        setInitialBoard(cloneBoard(root.positionAfter.board));
         navigation.loadTree(tree);
         setLastAddedBranchInfo(null);
-        setLastMove(deriveLastMove(moves.at(-1)));
+        setLastMove(deriveLastMove(getCurrentNode(tree).usiMove ?? undefined));
         setSelection(null);
         setMessage(null);
         resetClocks(false);
@@ -404,5 +413,6 @@ export function useKifuImportExport({
         handleCopyKif,
         importSfen,
         importKif,
+        importTree,
     };
 }

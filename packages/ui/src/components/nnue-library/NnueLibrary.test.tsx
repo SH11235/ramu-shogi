@@ -136,6 +136,20 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+describe("NnueLibrary: 配布 AI の一覧の読み込み", () => {
+    it("一覧が決まるまで読み込み中の欄を出し、その下で動く注記は高さだけ取る", () => {
+        presetState.hasFetched = false;
+        const { rerender } = render(<NnueLibrary />);
+        expect(screen.getByRole("heading", { name: "配布 AI" })).toBeTruthy();
+        expect(screen.getByText(/に保存している AI/).className).toContain("invisible");
+
+        presetState.hasFetched = true;
+        rerender(<NnueLibrary />);
+        expect(screen.queryByRole("heading", { name: "配布 AI" })).toBeNull();
+        expect(screen.getByText(/に保存している AI/).className).not.toContain("invisible");
+    });
+});
+
 describe("NnueLibrary: ファイルから追加", () => {
     beforeEach(() => {
         storage.nnueList = [meta({})];
@@ -163,7 +177,7 @@ describe("NnueLibrary: ファイルから追加", () => {
         fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, {
             target: { files: [file] },
         });
-        const dialog = screen.getByRole("alertdialog");
+        const dialog = await screen.findByRole("alertdialog");
         fireEvent.change(within(dialog).getByRole("spinbutton"), { target: { value: "24" } });
         fireEvent.change(within(dialog).getByRole("textbox", { name: "表示名" }), {
             target: { value: "名前を変更" },
@@ -211,7 +225,7 @@ describe("NnueLibrary: ファイルから追加", () => {
         fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, {
             target: { files: [new File([], "rs495-cancel.bin")] },
         });
-        const dialog = screen.getByRole("alertdialog");
+        const dialog = await screen.findByRole("alertdialog");
         fireEvent.change(within(dialog).getByRole("spinbutton"), { target: { value: "24" } });
         fireEvent.click(within(dialog).getByRole("button", { name: "追加" }));
         await within(dialog).findByRole("alert");
@@ -277,7 +291,25 @@ describe("NnueLibrary: ファイルから追加", () => {
         expect(storage.importFromPath).not.toHaveBeenCalled();
     });
 
-    it("ブラウザではネイティブの選択画面を使わない", () => {
+    it("見出しに振り分けがあれば方式を尋ねず FV_SCALE を埋める", async () => {
+        const { container } = render(<NnueLibrary />);
+        const arch = "Head=DenseConcat,fv_scale=14,ls_bucket=ownking:2/3/7+oppking:2/3/7";
+        const header = new Uint8Array(12 + arch.length);
+        header.set([0x21, 0x2f, 0xf3, 0x7a]);
+        header[8] = arch.length;
+        header.set(new TextEncoder().encode(arch), 12);
+        const file = new File([header], "threat.bin");
+        fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, {
+            target: { files: [file] },
+        });
+        const dialog = within(await screen.findByRole("alertdialog"));
+        expect(dialog.queryByLabelText("LayerStacks の振り分け方式")).toBeNull();
+        expect(dialog.getByRole("spinbutton")).toHaveProperty("value", "14");
+        fireEvent.click(dialog.getByRole("button", { name: "追加" }));
+        expect(storage.importFromFile).toHaveBeenCalledWith(file, 14, "threat", undefined);
+    });
+
+    it("ブラウザではネイティブの選択画面を使わない", async () => {
         const pick = vi.fn(async () => null);
         const { container } = render(<NnueLibrary onRequestFilePath={pick} />);
         const input = container.querySelector<HTMLInputElement>('input[type="file"]');
@@ -287,7 +319,7 @@ describe("NnueLibrary: ファイルから追加", () => {
         expect(click).toHaveBeenCalledOnce();
         expect(pick).not.toHaveBeenCalled();
         fireEvent.change(input, { target: { files: [new File(["data"], "web.bin")] } });
-        expect(screen.getByText("AI を追加")).toBeDefined();
+        expect(await screen.findByText("AI を追加")).toBeDefined();
     });
 });
 
@@ -375,6 +407,18 @@ describe("NnueLibrary: 配布 AI のダウンロードの取り消しと通信�
         expect(stop.tabIndex).toBe(-1);
         fireEvent.click(stop);
         expect(presetState.download).not.toHaveBeenCalled();
+    });
+
+    it("狭い幅で削除の枠を外すのは取得を始める前だけで、取得中は残す", () => {
+        const slot = () =>
+            screen.getByTestId("preset-row-status").querySelector("button")?.classList;
+        presetState.presets = [preset({ status: "not-downloaded" })];
+        const { rerender } = render(<NnueLibrary />);
+        expect(slot()?.contains("max-sm:hidden")).toBe(true);
+        presetState.downloadingKey = "coco";
+        rerender(<NnueLibrary />);
+        expect(slot()?.contains("max-sm:hidden")).toBe(false);
+        expect(slot()?.contains("invisible")).toBe(true);
     });
 
     it("開いた時点で保存済みの行は、保存の完了を読み上げない", () => {
@@ -598,13 +642,13 @@ describe("NnueLibrary", () => {
         expect(screen.queryByText("AI を追加")).toBeNull();
     });
 
-    it("ページの中へのドロップは、AI の追加として受け取る", () => {
+    it("ページの中へのドロップは、AI の追加として受け取る", async () => {
         render(<NnueLibrary />);
         const file = new File([new Uint8Array([1])], "my-net.bin");
         const area = screen.getByRole("region", { name: "AI の一覧" });
         fireEvent.dragOver(area, { dataTransfer: { files: [file] } });
         fireEvent.drop(area, { dataTransfer: { files: [file] } });
-        expect(screen.getByText("AI を追加")).toBeDefined();
+        expect(await screen.findByText("AI を追加")).toBeDefined();
     });
 
     it("配布 AI と同じ中身のアカウントのファイルも隠さない", () => {

@@ -305,25 +305,25 @@ export function RshogiCsaGameList({
                                     <RshogiGameRowTitle game={game} />
                                 </button>
                             )}
-                            <span className="flex min-w-0 items-baseline gap-2 overflow-hidden text-xs text-wafuu-sumi-light sm:gap-3">
-                                <span className="flex max-w-full shrink-0 items-baseline gap-2">
-                                    <span className="min-w-0 truncate tabular-nums sm:hidden">
-                                        {formatStartedAt(game.startedAtMs)}
-                                    </span>
-                                    <span className="shrink-0 whitespace-nowrap">
-                                        <RshogiResultSummary game={game} />
-                                    </span>
+                            {/* 名前が長くて入りきらないときは、勝敗を省かず次の行へ送る。 */}
+                            <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 overflow-hidden text-xs text-wafuu-sumi-light sm:flex-nowrap sm:gap-x-3">
+                                <span className="shrink-0 tabular-nums sm:hidden">
+                                    {formatStartedAt(game.startedAtMs)}
                                 </span>
-                                <span className="min-w-0 truncate *:mr-3 *:last:mr-0">
+                                <span className="min-w-0 max-w-full truncate sm:shrink-0">
+                                    <RshogiResultSummary game={game} />
+                                </span>
+                                {game.movesCount !== undefined && (
+                                    <span className="shrink-0">
+                                        {t("viewer.recordList.moveCountLabel", {
+                                            count: game.movesCount,
+                                        })}
+                                    </span>
+                                )}
+                                {/* 狭い幅では日時・結果・手数で埋まるので、対局場所と持ち時間は行の先の画面に任せる。 */}
+                                <span className="min-w-0 truncate *:mr-3 *:last:mr-0 max-sm:hidden">
                                     <RshogiVenueBadge source={game.source} />
                                     <span>{formatClockSummary(game.timeControl)}</span>
-                                    {game.movesCount !== undefined && (
-                                        <span>
-                                            {t("viewer.recordList.moveCountLabel", {
-                                                count: game.movesCount,
-                                            })}
-                                        </span>
-                                    )}
                                 </span>
                                 {game.event &&
                                     (onSelectEvent ||

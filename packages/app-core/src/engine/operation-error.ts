@@ -1,6 +1,9 @@
 type EngineOperationCode =
     | "analysisBusy"
     | "mateBusy"
+    | "searchBeforeNnue"
+    | "nnueLoadCancelled"
+    | "embeddedRoutingConflict"
     | "searchBeforeAnalysis"
     | "mateBeforeAnalysis"
     | "searchBeforeMate"

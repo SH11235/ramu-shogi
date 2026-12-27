@@ -36,6 +36,9 @@ describe("findNnueMetaProblem", () => {
             },
         });
         expect(findNnueMetaProblem(layerStacks)?.message).toContain("振り分け方式");
+        if (!layerStacks.format) throw new Error("形式が未設定です");
+        layerStacks.format.embeddedRouting = true;
+        expect(findNnueMetaProblem(layerStacks)).toBeNull();
     });
 });
 

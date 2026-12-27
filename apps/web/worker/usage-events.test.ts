@@ -59,6 +59,27 @@ describe("parseUsageEvent", () => {
         ]);
     });
 
+    it("詰将棋の始まりと解けたことを、項目の順に並べる", () => {
+        const problem = { length: "5", place: "home", day: "today" };
+        expect(
+            parse({ ...base, event: "tsume_start", props: { ...problem, by: "move" } })?.texts,
+        ).toEqual(["5", "home", "today", "move"]);
+        const solved = parse({
+            ...base,
+            event: "tsume_solved",
+            props: { ...problem, answer: "unseen", misses: 2 },
+        });
+        expect(solved?.texts).toEqual(["5", "home", "today", "unseen"]);
+        expect(solved?.numbers).toEqual([2]);
+        expect(
+            parse({
+                ...base,
+                event: "tsume_start",
+                props: { ...problem, length: "9", by: "move" },
+            }),
+        ).toBeNull();
+    });
+
     it("失敗の種類だけを受け付ける", () => {
         expect(parse({ ...base, event: "failure", props: { kind: "study_save" } })?.texts).toEqual([
             "study_save",

@@ -31,4 +31,4 @@ export const NNUE_DB_VERSION = 1;
 /**
  * NNUE フォーマット検出に必要なヘッダサイズ（バイト）
  */
-export const NNUE_HEADER_SIZE = 1024;
+export const NNUE_HEADER_SIZE = 12 + 4096;

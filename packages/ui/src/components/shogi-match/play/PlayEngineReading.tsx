@@ -14,6 +14,7 @@ import type { EngineInfoEvent } from "@shogi/engine-client";
 import { formatNumber, t, tRich } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Fragment, useRef, useState } from "react";
+import { pvMoveText } from "../../../notation/moveDisplay";
 import { Popover, PopoverContent, PopoverTrigger } from "../../popover";
 import { BottomSheet } from "../components/BottomSheet";
 import { EvalGraph } from "../components/EvalGraph";
@@ -21,6 +22,8 @@ import { MobileKifuBar } from "../components/MobileKifuBar";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useNavigation } from "../contexts/NavigationContext";
 import { useIsMobile } from "../hooks/useMediaQuery";
+import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
+import type { MoveDisplayNotation } from "../moveDisplayNotation";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import type { EngineSearchSummary, EvalHistory, KifMove } from "../utils/kifFormat";
 import {
@@ -29,26 +32,31 @@ import {
     getEvalTooltipInfo,
     toEngineSearchSummary,
 } from "../utils/kifFormat";
+import { evalTextColor } from "../utils/kifuEvalClassName";
 import { formatNodeCount } from "../utils/searchLimits";
 import { KifuCopyButtons } from "./PlayKifuCopy";
 
 /** 1 回の探索の読み。評価値は先手視点。 */
-interface Reading extends EngineSearchSummary {
+export interface Reading extends EngineSearchSummary {
     /** 指した（考えている）側 */
     side: Player;
     /** 読み筋を始める局面 */
     pvStart?: PositionState;
+    /** 読み筋の直前の手（USI） */
+    pvPreviousMove?: string;
 }
 
 /** 考えている途中の探索を、手ごとの記録と同じ形に直す（評価値は考えている側の視点で届く）。 */
 function liveReadingOf(
     live: { side: Player; event: EngineInfoEvent },
     position: PositionState,
+    previousMove: string | undefined,
 ): Reading {
     return {
         ...toEngineSearchSummary(live.event, live.side),
         side: live.side,
         pvStart: position,
+        pvPreviousMove: previousMove,
     };
 }
 
@@ -57,7 +65,33 @@ function recordedReadingOf(move: KifMove, positionAfter: PositionState | undefin
     const search = move.engineSearch ?? {};
     const mover = move.mover ?? (move.ply % 2 === 1 ? "sente" : "gote");
     const pv = search.pv?.[0] === move.usiMove ? search.pv.slice(1) : undefined;
-    return { ...search, side: mover, pv, pvStart: positionAfter };
+    return {
+        ...search,
+        side: mover,
+        pv,
+        pvStart: positionAfter,
+        pvPreviousMove: move.usiMove,
+    };
+}
+
+/**
+ * 1 手の見出しと、AI が指した手ならその読み。人が指した手では、前の手の値と取り違えないよう読みを付けない。
+ */
+export function moveReading(
+    move: KifMove | undefined,
+    positionAfter: PositionState | undefined,
+): { heading: string; reading: Reading | null } {
+    if (!move) return { heading: t("match.engineReading.startPositionLabel"), reading: null };
+    if (!move.engineSearch) {
+        return {
+            heading: t("match.engineReading.moveLabel", {
+                ply: move.ply,
+                move: pvMoveText(move.displayText),
+            }),
+            reading: null,
+        };
+    }
+    return { heading: readingTitle(move), reading: recordedReadingOf(move, positionAfter) };
 }
 
 /**
@@ -107,18 +141,13 @@ export function StatsText({ reading }: { reading: EngineSearchSummary }): ReactE
     );
 }
 
-/**
- * 読み筋・読みの見出しの 1 手の書き方。移動元の「(77)」を省き（2 行に多くの手を入れる）、「同　歩」の
- * 全角の空きを詰める（読み筋は 1 手ずつ折り返さずに並べるので、空きがあると 1 手が間延びする）。
- */
-export function pvMoveText(displayText: string): string {
-    return displayText.replace(/\(\d+\)$/, "").replace("同　", "同");
-}
-
 /** 読み筋の手（`step` は読み筋の何手目か。同じ手が 2 度出ても区別する）。 */
-function pvMoves(reading: Reading): { step: number; text: string }[] {
-    if (!reading.pv || reading.pv.length === 0 || !reading.pvStart) return [];
-    return convertPvToDisplay(reading.pv, reading.pvStart).map((move, step) => ({
+function pvMoves(
+    { pv, pvStart, pvPreviousMove }: Reading,
+    notation: MoveDisplayNotation,
+): { step: number; text: string }[] {
+    if (!pv || pv.length === 0 || !pvStart) return [];
+    return convertPvToDisplay(pv, pvStart, notation, pvPreviousMove).map((move, step) => ({
         step,
         text: pvMoveText(move.displayText),
     }));
@@ -128,10 +157,11 @@ function pvMoves(reading: Reading): { step: number; text: string }[] {
  * 読み筋。折り返すのは手と手の間だけにして、「☗」と指し手を別の行に分けない。
  * 1 手が欄より広いとき（大きな文字の狭い幅）だけ、はみ出さずに手の中で折り返す。
  */
-function PvLine({ moves }: { moves: { step: number; text: string }[] }): ReactElement {
+function PvLine({ reading }: { reading: Reading }): ReactElement {
+    const notation = useMoveDisplayNotation();
     return (
         <>
-            {moves.map((move) => (
+            {pvMoves(reading, notation).map((move) => (
                 <Fragment key={move.step}>
                     {move.step > 0 && " "}
                     <span className="inline-block max-w-full">{move.text}</span>
@@ -147,8 +177,6 @@ const readingTitle = (move: KifMove): string =>
         ply: move.ply,
         move: pvMoveText(move.displayText),
     });
-
-const evalColor = (side: Player) => (side === "sente" ? "text-wafuu-shu" : "text-wafuu-ai");
 
 /** 評価値と読み筋を見せてよいか（人が指している対局の途中は、棋譜の評価値を出す設定のときだけ）。 */
 function useRevealEval(): boolean {
@@ -182,7 +210,6 @@ function ReadingDetail({
 }): ReactElement {
     const evalText = formatEval(reading.scoreCp, reading.scoreMate);
     const evalDescription = getEvalTooltipInfo(reading.scoreCp, reading.scoreMate).description;
-    const pv = reveal ? pvMoves(reading) : [];
     const label = "w-14 shrink-0 text-xs text-wafuu-sumi-light";
     return (
         <div className="flex flex-col gap-2.5 text-sm text-wafuu-sumi">
@@ -193,7 +220,7 @@ function ReadingDetail({
                     <span
                         className={cn(
                             "text-lg font-semibold tabular-nums",
-                            evalColor(reading.side),
+                            evalTextColor(reading.scoreCp, reading.scoreMate),
                         )}
                     >
                         {evalText}
@@ -203,20 +230,14 @@ function ReadingDetail({
                     )}
                 </div>
             )}
-            {reveal && (
+            {reveal && reading.pvStart && Boolean(reading.pv?.length) && (
                 <div className="flex items-baseline gap-3">
                     <span className={label}>
                         {t("match.engineReading.principalVariationLabel")}
                     </span>
-                    {pv.length > 0 ? (
-                        <span className="leading-relaxed">
-                            <PvLine moves={pv} />
-                        </span>
-                    ) : (
-                        <span className="text-xs text-wafuu-sumi-light">
-                            {t("match.engineReading.noContinuationMessage")}
-                        </span>
-                    )}
+                    <span className="leading-relaxed">
+                        <PvLine reading={reading} />
+                    </span>
                 </div>
             )}
             <div className="flex items-baseline gap-3">
@@ -248,14 +269,20 @@ export function PlayBarReading({
 }): ReactElement | null {
     const { play } = useShogiMatchConfig();
     const { position } = useMatchState();
-    const { positionHistory } = useNavigation();
+    const { kifMoves, navigationState, positionHistory } = useNavigation();
+    const { currentPly } = navigationState;
     const isMobile = useIsMobile();
     const reveal = useRevealEval();
     const [open, setOpen] = useState(false);
-    const lastMove = useLastEngineMove(owner);
+    const lastEngineMove = useLastEngineMove(owner);
+    // 終局後に見返している間は、いまの手でない AI の手の値を出さない。
+    const lastMove =
+        play?.phase === "finished" && lastEngineMove?.ply !== currentPly
+            ? undefined
+            : lastEngineMove;
     const live = play?.liveSearch?.side === owner ? play.liveSearch : null;
     const reading = live
-        ? liveReadingOf(live, position)
+        ? liveReadingOf(live, position, kifMoves.find((move) => move.ply === currentPly)?.usiMove)
         : lastMove
           ? recordedReadingOf(lastMove, positionHistory[lastMove.ply - 1])
           : null;
@@ -342,26 +369,70 @@ export function PlayBarReading({
  * スマホの終局後の棋譜の帯。いまの手が AI の手なら評価値を添え、もう一度押すとその手の読みを
  * 下から出すシートで詳しく出す（ほかの手を押すと、その局面へ移る）。
  */
-export function PlayKifuStrip(props: { showReading: boolean; className?: string }): ReactElement {
-    const [readingOpen, setReadingOpen] = useState(false);
-    return <KifuStrip {...props} readingOpen={readingOpen} onReadingOpenChange={setReadingOpen} />;
-}
-
-function KifuStrip({
+export function PlayKifuStrip({
     showReading,
     className,
-    readingOpen,
-    onReadingOpenChange,
 }: {
     showReading: boolean;
     className?: string;
+}): ReactElement {
+    const props = useStripProps();
+    return <KifuStrip {...props} showReading={showReading} className={className} />;
+}
+
+function useStripProps() {
+    const { kifMoves, navigationState, positionHistory, handlePlySelect } = useNavigation();
+    const reveal = useRevealEval();
+    return {
+        kifMoves,
+        positionHistory,
+        currentPly: navigationState.currentPly,
+        onPlySelect: handlePlySelect,
+        reveal,
+    };
+}
+
+interface KifuStripProps {
+    kifMoves: readonly KifMove[];
+    /** 各手を指した後の局面 */
+    positionHistory: readonly PositionState[];
+    currentPly: number;
+    onPlySelect: (ply: number) => void;
+    /** AI の手の読みを開けるか */
+    showReading: boolean;
+    /** 評価値と読み筋を見せるか */
+    reveal: boolean;
+    className?: string;
+}
+
+/** 1 行の棋譜の帯。いまの手が AI の手なら評価値を添え、もう一度押すと読みを下から出す。 */
+export function KifuStrip(props: KifuStripProps): ReactElement {
+    const [readingOpen, setReadingOpen] = useState(false);
+    return (
+        <ControlledKifuStrip
+            {...props}
+            readingOpen={readingOpen}
+            onReadingOpenChange={setReadingOpen}
+        />
+    );
+}
+
+function ControlledKifuStrip({
+    kifMoves,
+    positionHistory,
+    currentPly,
+    onPlySelect,
+    showReading,
+    reveal,
+    className,
+    readingOpen,
+    onReadingOpenChange,
+}: KifuStripProps & {
     readingOpen: boolean;
     onReadingOpenChange: (open: boolean) => void;
 }): ReactElement {
-    const { kifMoves, navigationState, positionHistory, handlePlySelect } = useNavigation();
-    const reveal = useRevealEval();
     const readingTriggerRef = useRef<HTMLButtonElement>(null);
-    const move = kifMoves.find((candidate) => candidate.ply === navigationState.currentPly);
+    const move = kifMoves.find((candidate) => candidate.ply === currentPly);
     const reading =
         showReading && move?.engineSearch
             ? recordedReadingOf(move, positionHistory[move.ply - 1])
@@ -374,15 +445,20 @@ function KifuStrip({
                     ply: kifMove.ply,
                     displayText: kifMove.displayText,
                 }))}
-                currentPly={navigationState.currentPly}
-                onPlySelect={handlePlySelect}
+                currentPly={currentPly}
+                onPlySelect={onPlySelect}
                 tone="wafuu"
                 className={className}
                 currentExtra={
                     reading ? (
                         <span className="ml-1 text-xs tabular-nums">
                             {reveal && hasEval && (
-                                <span className={cn("font-semibold", evalColor(reading.side))}>
+                                <span
+                                    className={cn(
+                                        "font-semibold",
+                                        evalTextColor(reading.scoreCp, reading.scoreMate),
+                                    )}
+                                >
                                     {formatEval(reading.scoreCp, reading.scoreMate)}
                                 </span>
                             )}
@@ -429,6 +505,7 @@ export function PlayKifuSheetButton({
     showReading: boolean;
     withCopy?: boolean;
 }): ReactElement {
+    const stripProps = useStripProps();
     const { navigationState } = useNavigation();
     const [sheet, setSheet] = useState<"closed" | "moves" | "reading">("closed");
     const count = `${navigationState.currentPly}/${navigationState.totalPly}`;
@@ -460,7 +537,8 @@ export function PlayKifuSheetButton({
                 </button>
             }
         >
-            <KifuStrip
+            <ControlledKifuStrip
+                {...stripProps}
                 showReading={showReading}
                 readingOpen={sheet === "reading"}
                 onReadingOpenChange={(open) => setSheet(open ? "reading" : "moves")}
@@ -471,22 +549,59 @@ export function PlayKifuSheetButton({
 }
 
 /**
- * 棋譜の欄の上に置く、盤に出している局面までで最後の AI の手の読み。高さは固定して、手が進んでも
- * 下の棋譜を動かさない（読み筋は 2 行で切る）。
+ * 棋譜の欄の上に置く AI の読み。対局中は、盤に出している局面までで最後の AI の手のもの。終局後は、
+ * 1 手ずつ見返すので、いま見ている手のものだけ（人が指した手では値を空ける）。
  */
 export function PlayKifuReading({ className }: { className?: string }): ReactElement {
-    const { positionHistory } = useNavigation();
+    const { play } = useShogiMatchConfig();
+    const { kifMoves, navigationState, positionHistory } = useNavigation();
     const reveal = useRevealEval();
     const move = useLastEngineMove();
-    const reading = move ? recordedReadingOf(move, positionHistory[move.ply - 1]) : null;
-    const heading = move ? readingTitle(move) : t("match.engineReading.heading");
+    if (play?.phase === "finished") {
+        const { currentPly } = navigationState;
+        const shown = kifMoves.find((candidate) => candidate.ply === currentPly);
+        return (
+            <KifuReading
+                {...moveReading(shown, positionHistory[currentPly - 1])}
+                reveal={reveal}
+                className={className}
+            />
+        );
+    }
+    return (
+        <KifuReading
+            {...(move
+                ? moveReading(move, positionHistory[move.ply - 1])
+                : { heading: t("match.engineReading.heading"), reading: null })}
+            emptyMessage={move ? undefined : t("match.engineReading.emptyMessage")}
+            reveal={reveal}
+            className={className}
+        />
+    );
+}
+
+/** 1 手の読み。高さは固定して、手が進んでも下を動かさない（読み筋は 2 行で切る）。 */
+export function KifuReading({
+    heading,
+    reading,
+    emptyMessage,
+    reveal,
+    className,
+}: {
+    heading: string;
+    reading: Reading | null;
+    /** 読みが無いときに書く文 */
+    emptyMessage?: string;
+    reveal: boolean;
+    className?: string;
+}): ReactElement {
     const hasEval = reading && (reading.scoreCp !== undefined || reading.scoreMate !== undefined);
     const body = reading ? (
         <p className="text-xs tabular-nums text-wafuu-sumi-light">
             <StatsText reading={reading} />
         </p>
     ) : (
-        <p className="text-xs text-wafuu-sumi-light">{t("match.engineReading.emptyMessage")}</p>
+        <p className="min-h-4 text-xs text-wafuu-sumi-light">{emptyMessage}</p>
     );
     return (
         <section
@@ -504,7 +619,7 @@ export function PlayKifuReading({ className }: { className?: string }): ReactEle
                             className={cn(
                                 "text-2xl font-semibold leading-none tabular-nums",
                                 reading && hasEval
-                                    ? evalColor(reading.side)
+                                    ? evalTextColor(reading.scoreCp, reading.scoreMate)
                                     : "text-wafuu-sumi-light",
                             )}
                         >
@@ -525,14 +640,7 @@ export function PlayKifuReading({ className }: { className?: string }): ReactEle
             {reveal && (
                 // 読み筋は 2 行分の高さを常に取り、長さが変わっても下を動かさない。
                 <p className="line-clamp-2 min-h-[2.75rem] leading-relaxed">
-                    {reading &&
-                        (pvMoves(reading).length > 0 ? (
-                            <PvLine moves={pvMoves(reading)} />
-                        ) : (
-                            <span className="text-xs text-wafuu-sumi-light">
-                                {t("match.engineReading.noContinuationMessage")}
-                            </span>
-                        ))}
+                    {reading && <PvLine reading={reading} />}
                 </p>
             )}
         </section>
@@ -541,6 +649,27 @@ export function PlayKifuReading({ className }: { className?: string }): ReactEle
 
 /** 終局のまとめのグラフの高さ（px）。 */
 const GRAPH_HEIGHT = 56;
+
+const moverOf = (move: KifMove): Player => move.mover ?? (move.ply % 2 === 1 ? "sente" : "gote");
+
+/**
+ * AI が指した手の評価値だけを、手数の位置に置く（人が指した手と、始めた局面より前は空ける）。
+ * 指した側は空けた手にも入れる（後手番から始まる棋譜で、手数の偶奇と食い違わないように）。
+ */
+export function engineEvalHistory(kifMoves: readonly KifMove[], startPly: number): EvalHistory[] {
+    return [
+        { ply: 0, evalCp: null, evalMate: null },
+        ...kifMoves.map((move) => {
+            const search = move.ply > startPly ? move.engineSearch : undefined;
+            return {
+                ply: move.ply,
+                mover: moverOf(move),
+                evalCp: search?.scoreCp ?? null,
+                evalMate: search?.scoreMate ?? null,
+            };
+        }),
+    ];
+}
 
 /** その側の AI が指した手の、読みの平均（深さ・速さ）。 */
 export function averageReading(moves: KifMove[]): {
@@ -571,8 +700,6 @@ export function PlayGameReadingSummary({ className }: { className?: string }): R
     const { sides, displaySettings } = useMatchState();
     const hasEngine = sides.sente.role === "engine" || sides.gote.role === "engine";
     if (!hasEngine || !displaySettings.showEngineReading) return null;
-    const moverOf = (move: KifMove): Player =>
-        move.mover ?? (move.ply % 2 === 1 ? "sente" : "gote");
     // この対局で指した手だけ（棋譜の途中から始めたときの、それより前の手は数えない）。
     const startPly = play?.startPly ?? 0;
     const engineMoves = kifMoves.filter((move) => move.ply > startPly && move.engineSearch);
@@ -582,18 +709,6 @@ export function PlayGameReadingSummary({ className }: { className?: string }): R
     );
     if (points.length === 0) return null;
 
-    // AI が指した手の評価値だけを、手数の位置に置く（人が指した手と、始めた局面より前は空ける）。
-    // 指した側は空けた手にも入れる（後手番から始まる棋譜で、手数の偶奇と食い違わないように）。
-    const evaluated = new Set(points);
-    const evalHistory: EvalHistory[] = [
-        { ply: 0, evalCp: null, evalMate: null },
-        ...kifMoves.map((move) => ({
-            ply: move.ply,
-            mover: moverOf(move),
-            evalCp: evaluated.has(move) ? (move.engineSearch?.scoreCp ?? null) : null,
-            evalMate: evaluated.has(move) ? (move.engineSearch?.scoreMate ?? null) : null,
-        })),
-    ];
     const last = points[points.length - 1];
     const lastSearch = last.engineSearch;
     const engineSides = (["sente", "gote"] as const).filter(
@@ -618,7 +733,7 @@ export function PlayGameReadingSummary({ className }: { className?: string }): R
                                 key="score"
                                 className={cn(
                                     "font-semibold tabular-nums",
-                                    evalColor(moverOf(last)),
+                                    evalTextColor(lastSearch?.scoreCp, lastSearch?.scoreMate),
                                 )}
                             >
                                 {chunks}
@@ -636,7 +751,7 @@ export function PlayGameReadingSummary({ className }: { className?: string }): R
             >
                 <EvalGraph
                     compact
-                    evalHistory={evalHistory}
+                    evalHistory={engineEvalHistory(kifMoves, startPly)}
                     currentPly={-1}
                     height={GRAPH_HEIGHT}
                     // 線は AI の手の評価値だけなので、凡例は先手・後手でなく対局者の名前で示す。

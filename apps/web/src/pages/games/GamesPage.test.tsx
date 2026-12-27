@@ -22,6 +22,7 @@ vi.mock("../../components/PageContainer", () => ({
 }));
 vi.mock("../../components/PageHeading", () => ({
     PageHeading: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+    SECTION_TITLE_CLASS: "",
 }));
 vi.mock("../../components/Section", () => ({
     Section: ({ children }: { children: ReactNode }) => <section>{children}</section>,

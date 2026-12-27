@@ -23,8 +23,9 @@ export function useMatchSounds({
         cpuLosing?: boolean,
     ) => void;
     playMatchEndSound: () => void;
+    playCountdownSound: (cue: "notice" | "final") => void;
 } {
-    const { playSound, playEndSound } = useShogiSound({ dogSoundBaseUrl });
+    const { playSound, playEndSound, playCountdown } = useShogiSound({ dogSoundBaseUrl });
     // 人の手は合法手の確認を待ってから適用されるので、鳴らすかどうか・鳴らし方はその時点の設定で決める。
     const moveSoundRef = useRef<{ enabled: boolean; voice: SoundVoice }>({
         enabled: false,
@@ -62,5 +63,8 @@ export function useMatchSounds({
     const playMatchEndSound = () => {
         if (moveSoundRef.current.enabled) playEndSound(moveSoundRef.current.voice);
     };
-    return { playSound, playMoveSound, playMatchEndSound };
+    const playCountdownSound = (cue: "notice" | "final") => {
+        if (moveSoundRef.current.enabled) playCountdown(cue);
+    };
+    return { playSound, playMoveSound, playMatchEndSound, playCountdownSound };
 }

@@ -17,6 +17,7 @@ import type {
 } from "@shogi/app-core";
 import type { ReactElement } from "react";
 import { FloatingWindow } from "../../floating-window";
+import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import {
     comparePvWithMainLine,
     findExistingBranchForPv,
@@ -80,6 +81,7 @@ const MIN_HEIGHT = 200;
 function PvCandidateItem({
     pv,
     position,
+    previousMove,
     ply,
     onAddBranch,
     onPreview,
@@ -88,18 +90,21 @@ function PvCandidateItem({
 }: {
     pv: PvEvalInfo;
     position: PositionState;
+    /** `position` の直前の手（USI）。最初の手を「同」と書くのに使う */
+    previousMove: string;
     ply: number;
     onAddBranch?: (ply: number, pvMoves: string[]) => void;
     onPreview?: (ply: number, pvMoves: string[], evalCp?: number, evalMate?: number) => void;
     isOnMainLine: boolean;
     kifuTree?: KifuTree;
 }): ReactElement {
+    const notation = useMoveDisplayNotation();
     // PVをKIF形式に変換
     const pvDisplay: PvDisplayMove[] | null = (() => {
         if (!pv.pv || pv.pv.length === 0) {
             return null;
         }
-        return convertPvToDisplay(pv.pv, position);
+        return convertPvToDisplay(pv.pv, position, notation, previousMove);
     })();
 
     // 評価値の詳細情報
@@ -507,6 +512,7 @@ export function MoveDetailWindow({
                             key={pv.multipv}
                             pv={pv}
                             position={position}
+                            previousMove={move.usiMove}
                             ply={move.ply}
                             onAddBranch={onAddBranch}
                             onPreview={onPreview}

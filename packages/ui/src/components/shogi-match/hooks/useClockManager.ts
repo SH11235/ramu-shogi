@@ -73,6 +73,8 @@ interface UseClockManagerReturn {
     clocksRef: { readonly current: TickState };
     /** 時計をリセットする */
     resetClocks: (startTick: boolean) => void;
+    /** 保存してあった残り時間に戻す（時計は止めたまま） */
+    restoreClocks: (left: Record<Player, { mainMs: number; byoyomiMs: number }>) => void;
     /** 次の手番に時計を更新する（秒読み時間をリセット） */
     updateClocksForNextTurn: (nextTurn: Player, options?: ClockTurnOptions) => void;
     /** いま指した手が、指す前に時間切れになっていたか */
@@ -191,6 +193,21 @@ export function useClockManager({
             sente: clockStateOf(timeSettings.sente),
             gote: clockStateOf(timeSettings.gote),
             ticking: startTick ? "sente" : null,
+            lastUpdatedAt: Date.now(),
+        });
+    };
+
+    const restoreClocks = (left: Record<Player, { mainMs: number; byoyomiMs: number }>) => {
+        moveTimeRef.current = null;
+        const restored = (side: Player): ClockState => ({
+            ...clockStateOf(timeSettings[side]),
+            mainMs: left[side].mainMs,
+            byoyomiMs: Math.min(left[side].byoyomiMs, timeSettings[side].byoyomiMs),
+        });
+        writeClocks({
+            sente: restored("sente"),
+            gote: restored("gote"),
+            ticking: null,
             lastUpdatedAt: Date.now(),
         });
     };
@@ -315,6 +332,7 @@ export function useClockManager({
         clocks,
         clocksRef,
         resetClocks,
+        restoreClocks,
         updateClocksForNextTurn,
         hasExpiredAtMove,
         stopTicking,

@@ -7,7 +7,8 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { visualizer } from "rollup-plugin-visualizer";
 import { defineConfig, loadEnv } from "vite";
 import { workspaceAliases } from "../../tooling/workspace-aliases.ts";
-import { SHOGI_BOARD_MODULES } from "./shogi-board-chunk.ts";
+import { routePreloadPlugin } from "./route-preload.ts";
+import { MATCH_SHARED_MODULES, SHOGI_BOARD_MODULES } from "./shogi-board-chunk.ts";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -70,7 +71,7 @@ const UI_PRIMITIVES = [
     "tooltip",
 ];
 
-const BOARD_AND_WORKSPACE_CHUNKS = new Set(["shogi-board", "shogi-match", "study-workspace"]);
+const BOARD_AND_MATCH_CHUNKS = new Set(["shogi-board", "match-shared", "shogi-match"]);
 
 function chunkName(id: string): string | undefined {
     const normalizedId = id.split(path.sep).join("/");
@@ -95,9 +96,9 @@ function chunkName(id: string): string | undefined {
     // useLocalStorage は cross-tab 同期 util(react のみ依存の leaf)で、物理的には
     // shogi-match/hooks 配下にあるが app-shell の useUserSettingsSync(eager)からも
     // 使われる。shogi-match chunk に含めると eager path が重い shogi-match を丸ごと
-    // 引くため、小さな専用 chunk に切り出す(shogi-match ルールより前に判定する)。
+    // 引くため、起動時に必ず読む ui-base に入れる(shogi-match ルールより前に判定する)。
     if (normalizedId.endsWith("/packages/ui/src/components/shogi-match/hooks/useLocalStorage.ts")) {
-        return "ui-storage";
+        return "ui-base";
     }
 
     // ボタン・入力欄・ダイアログなどの小さな部品。どの画面も使うが、放置すると rollup が先に参照した
@@ -116,17 +117,25 @@ function chunkName(id: string): string | undefined {
         return "ui-base";
     }
 
-    // 盤（ShogiBoard）と、盤が使う駒・座標・局面変換の小さな util。トップページの装飾の盤（HeroBoard）が
+    // 盤（ShogiBoard）と、盤が使う駒・座標・局面変換の小さな util。トップページの詰将棋が
     // 使う。shogi-match/ 配下にあるものも、下の shogi-match ルールより前に分けないと、盤を出すだけで
     // shogi-match（~530KB）を丸ごと読み込む。一覧と、そのファイルが import してよいものは shogi-board-chunk.ts。
     // shogi-match/ のほかのファイルを import すると、2 つの chunk が互いを読み込む（ビルドは通り、初期化の順に
     // よっては本番だけ落ちうる）ので、shogi-board-chunk.test.ts で確かめる。
     if (
         SHOGI_BOARD_MODULES.some((file) =>
-            normalizedId.endsWith(`/packages/ui/src/components/${file}`),
+            normalizedId.endsWith(path.posix.join("/packages/ui/src/components", file)),
         )
     ) {
         return "shogi-board";
+    }
+
+    if (
+        MATCH_SHARED_MODULES.some((file) =>
+            normalizedId.endsWith(`/packages/ui/src/components/${file}`),
+        )
+    ) {
+        return "match-shared";
     }
 
     // ShogiMatch は本体ファイル `shogi-match.tsx` と `shogi-match/` 配下(hooks/utils
@@ -135,10 +144,10 @@ function chunkName(id: string): string | undefined {
     if (
         normalizedId.includes("/packages/ui/src/components/shogi-match/") ||
         normalizedId.endsWith("/packages/ui/src/components/shogi-match.tsx") ||
-        // 棋譜の表記とメタデータは app-shell に先読みさせず、対局の chunk に含める。
-        normalizedId.endsWith("/packages/ui/src/notation/moveDisplay.ts") ||
+        // 棋譜のメタデータは app-shell に先読みさせず、対局の chunk に含める。
         normalizedId.endsWith("/packages/ui/src/record/kifEnding.ts") ||
-        normalizedId.endsWith("/packages/ui/src/record/kifDates.ts")
+        normalizedId.endsWith("/packages/ui/src/record/kifDates.ts") ||
+        normalizedId.endsWith("/packages/ui/src/record/playRecord.ts")
     ) {
         return "shogi-match";
     }
@@ -163,10 +172,10 @@ function chunkName(id: string): string | undefined {
     // NnueProvider(providers/) と engine-wasm の軽量 nnue glue は、アプリ全体を
     // 包む AppProviders(eager)が使うため eager path に載る。放置すると rollup 既定が
     // これらを重い shogi-match chunk に同梱し、全ルートで shogi-match(~440KB) が
-    // modulepreload されてしまう。小さな専用 chunk に分離して eager path を軽く保つ。
+    // modulepreload されてしまう。起動時に必ず読む chunk に入れて eager path を軽く保つ。
     // (重い wasm/worker は `new Worker(new URL())` で別アセット化され static には載らない)
     if (normalizedId.includes("/packages/ui/src/providers/")) {
-        return "ui-providers";
+        return "ui-base";
     }
 
     if (normalizedId.includes("/packages/engine-wasm/src/")) {
@@ -238,10 +247,22 @@ export default defineConfig(({ command, mode }) => {
                         // 合計 24 KiB 未満の自動生成の共有 chunk は利用先に含め、ルート遷移時のリクエスト数を抑える。
                         experimentalInlineCommonChunks: { maxSize: 24 * 1024 },
                         groups: [
+                            // 棋譜の日時の表記や棋譜の読み取りだけを使う一覧の画面に、対局画面や研究ノートの
+                            // 部品一式を読み込ませない。閾値を下げるとファイル数、上げると余分な読み込みが増える。
                             {
-                                debugName: "board-and-workspaces",
+                                debugName: "board-and-match",
                                 name: chunkName,
-                                test: (id) => BOARD_AND_WORKSPACE_CHUNKS.has(chunkName(id) ?? ""),
+                                test: (id) => BOARD_AND_MATCH_CHUNKS.has(chunkName(id) ?? ""),
+                                entriesAware: true,
+                                entriesAwareMergeThreshold: 48 * 1024,
+                            },
+                            {
+                                debugName: "study-workspace",
+                                name: chunkName,
+                                test: (id) => chunkName(id) === "study-workspace",
+                                entriesAware: true,
+                                // 大きくすると、一覧の画面まで研究ノートの画面一式（~350KB）を読み込む。
+                                entriesAwareMergeThreshold: 20 * 1024,
                             },
                             {
                                 debugName: "startup",
@@ -261,6 +282,7 @@ export default defineConfig(({ command, mode }) => {
             tailwindcss(),
             react(),
             babel({ presets: [reactCompilerPreset()] }),
+            routePreloadPlugin(),
             ...(isAnalyze
                 ? [
                       visualizer({

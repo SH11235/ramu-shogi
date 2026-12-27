@@ -1708,6 +1708,7 @@ async fn abort_nnue_save(app: AppHandle, id: String) -> Result<(), String> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct NnueFormatInfo {
+    embedded_routing: bool,
     architecture: String,
     l1_dimension: u32,
     l2_dimension: u32,
@@ -1719,6 +1720,7 @@ struct NnueFormatInfo {
 impl From<rshogi_core::nnue::NnueFormatInfo> for NnueFormatInfo {
     fn from(info: rshogi_core::nnue::NnueFormatInfo) -> Self {
         Self {
+            embedded_routing: nnue_settings::has_embedded_routing(&info.arch_string),
             architecture: info.architecture,
             l1_dimension: info.l1_dimension,
             l2_dimension: info.l2_dimension,
@@ -1734,11 +1736,15 @@ async fn read_nnue_format(path: &Path) -> Result<NnueFormatInfo, String> {
         .await
         .map_err(|e| e.to_string())?;
     let size = file.metadata().await.map_err(|e| e.to_string())?.len();
-    let mut header = vec![0; size.min(1024) as usize];
+    let mut header = vec![0; size.min(nnue_settings::NNUE_HEADER_SIZE) as usize];
     file.read_exact(&mut header)
         .await
         .map_err(|e| e.to_string())?;
-    detect_format(&header, size).map(Into::into)
+    let info = detect_format(&header, size)?;
+    if info.architecture == "LayerStacks-DenseConcat" {
+        return Err("NNUE_INCOMPATIBLE".into());
+    }
+    Ok(info.into())
 }
 
 /// NNUE フォーマット検出コマンドの引数
@@ -1762,14 +1768,7 @@ fn detect_nnue_format_cmd(args: DetectNnueFormatArgs) -> Result<NnueFormatInfo, 
     let info = detect_format(&header, args.file_size)
         .map_err(|e| format!("Failed to detect NNUE format: {e}"))?;
 
-    Ok(NnueFormatInfo {
-        architecture: info.architecture,
-        l1_dimension: info.l1_dimension,
-        l2_dimension: info.l2_dimension,
-        l3_dimension: info.l3_dimension,
-        activation: info.activation,
-        version_header: format!("0x{:08X}", info.version),
-    })
+    Ok(info.into())
 }
 
 /// NNUE ファイルが互換性があるか確認
@@ -1780,9 +1779,13 @@ fn is_nnue_compatible_cmd(args: DetectNnueFormatArgs) -> Result<bool, String> {
         .decode(&args.header)
         .map_err(|e| format!("Invalid base64: {e}"))?;
 
-    let Ok(_format) = detect_format(&header, args.file_size) else {
+    let Ok(format) = detect_format(&header, args.file_size) else {
         return Ok(false);
     };
+
+    if format.architecture == "LayerStacks-DenseConcat" {
+        return Ok(false);
+    }
 
     #[cfg(all(
         feature = "edition-layerstacks-halfka_hm_merged-1536x15x64-none",
@@ -1794,8 +1797,8 @@ fn is_nnue_compatible_cmd(args: DetectNnueFormatArgs) -> Result<bool, String> {
         // The fixed build has no HalfKX evaluator. For classic NNUE headers the
         // loader selects the feature family from the architecture string, not the file size.
         if !yo_sfnn::is_yo_sfnn(&header)
-            && matches!(_format.version, NNUE_VERSION | NNUE_VERSION_HALFKA)
-            && spec::parse_architecture(&_format.arch_string)
+            && matches!(format.version, NNUE_VERSION | NNUE_VERSION_HALFKA)
+            && spec::parse_architecture(&format.arch_string)
                 .is_ok_and(|arch| arch.feature_set == SpecFeatureSet::HalfKP)
         {
             return Ok(false);

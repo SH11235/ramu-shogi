@@ -32,6 +32,7 @@ import {
     useMatchSnapshotReports,
 } from "./shogi-match/hooks/useAnalysisSnapshot";
 import { useBoardState } from "./shogi-match/hooks/useBoardState";
+import { useCountdownSound } from "./shogi-match/hooks/useCountdownSound";
 import { useDialogs } from "./shogi-match/hooks/useDialogs";
 import { useEditModeActions } from "./shogi-match/hooks/useEditModeActions";
 import { useEngineManager } from "./shogi-match/hooks/useEngineManager";
@@ -58,9 +59,12 @@ import { useMoveExecution } from "./shogi-match/hooks/useMoveExecution";
 import { useMoveShadow } from "./shogi-match/hooks/useMoveShadow";
 import { useNnueManager } from "./shogi-match/hooks/useNnueManager";
 import { usePassRights } from "./shogi-match/hooks/usePassRights";
+import { usePieceBox } from "./shogi-match/hooks/usePieceBox";
 import { usePlayHintNnueSelection } from "./shogi-match/hooks/usePlayHintNnueSelection";
+import type { PlaySaves } from "./shogi-match/hooks/usePlayRecording";
 import { usePlayScreen } from "./shogi-match/hooks/usePlayScreen";
 import { usePositionEditDnd } from "./shogi-match/hooks/usePositionEditDnd";
+import { usePositionEditHistory } from "./shogi-match/hooks/usePositionEditHistory";
 import { useUIState } from "./shogi-match/hooks/useUIState";
 import { ShogiMatchLayout } from "./shogi-match/layouts/ShogiMatchLayout";
 import { type PlayPhase, ShogiMatchProvider } from "./shogi-match/ShogiMatchContext";
@@ -89,6 +93,7 @@ import {
     resolveMoveDetail,
     shouldFlipBoardForSides,
 } from "./shogi-match/utils/matchView";
+import { isSameNnueSelection } from "./shogi-match/utils/nnueSelectionUtils";
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
 import { TooltipProvider } from "./tooltip";
 
@@ -160,6 +165,8 @@ interface ShogiMatchProps {
     screen?: "play";
     /** 対局の進み具合（設定・対局中・終局後など）が変わったときに呼ぶ。 */
     onPlayPhaseChange?: (phase: PlayPhase) => void;
+    /** 対局画面の対局を残し、続きから指せるようにする口。省略時は残さない。 */
+    playSaves?: PlaySaves;
     /** 対局画面（`screen="play"`）の設定の欄の下に出す、ほかのページへの案内（研究ノートなど）。 */
     playSetupFooter?: React.ReactNode;
     /**
@@ -237,6 +244,7 @@ export function ShogiMatch({
     screen,
     playSetupFooter,
     onPlayPhaseChange,
+    playSaves,
     boardTopContent,
     mobileHeaderContent,
     mobileReviewActions,
@@ -359,7 +367,7 @@ export function ShogiMatch({
     // 自由に棋譜を閲覧し、分岐を作成できる
     const isReviewMode = !isEditMode && !isMatchRunning && !isPaused;
     const isCpuGame = sides.sente.role === "engine" || sides.gote.role === "engine";
-    const { playSound, playMoveSound, playMatchEndSound } = useMatchSounds({
+    const { playSound, playMoveSound, playMatchEndSound, playCountdownSound } = useMatchSounds({
         displaySettings,
         isCpuGame,
         dogSoundBaseUrl,
@@ -578,6 +586,7 @@ export function ShogiMatch({
         clocks,
         clocksRef,
         resetClocks,
+        restoreClocks,
         updateClocksForNextTurn,
         stopTicking,
         startTicking,
@@ -594,6 +603,21 @@ export function ShogiMatch({
         matchEndedRef,
         endMatchRef,
         setMessage,
+    });
+    const countdownSide =
+        isPlayScreen &&
+        isMatchRunning &&
+        clocks.ticking !== null &&
+        sides[clocks.ticking].role === "human" &&
+        timeSettings[clocks.ticking].enabled
+            ? clocks.ticking
+            : null;
+    useCountdownSound({
+        side: countdownSide,
+        remainingMs: countdownSide
+            ? clocks[countdownSide].mainMs + clocks[countdownSide].byoyomiMs
+            : 0,
+        onCue: playCountdownSound,
     });
 
     // パス権管理フック
@@ -1009,6 +1033,29 @@ export function ShogiMatch({
         setPiecePromotion,
     });
 
+    const pieceBox = usePieceBox({
+        editAllowed,
+        position,
+        positionRef,
+        owner: editOwner,
+        setOwner: setEditOwner,
+        picked: editPieceType,
+        setPicked: setEditPieceType,
+        fromSquare: editFromSquare,
+        setFromSquare: setEditFromSquare,
+        applyEditedPosition,
+        setPiecePromotion,
+    });
+    const undoEdit = usePositionEditHistory({
+        editing: playPhase === "editing",
+        position,
+        applyEditedPosition: (next) => {
+            // ドラッグ中 (動かし始める前も含む) の駒は戻した局面には無いことがあり、落とすと駒が増える。
+            dndController.cleanup();
+            return applyEditedPosition(next);
+        },
+    });
+
     // 指し手実行管理フック
     const {
         handleSquareSelect,
@@ -1044,7 +1091,8 @@ export function ShogiMatch({
         editFromSquare,
         setEditFromSquare,
         editTool,
-        editPieceType,
+        editPieceType: pieceBox.picked,
+        setEditPieceType,
         editOwner,
         editPromoted,
         placePieceAt,
@@ -1064,7 +1112,7 @@ export function ShogiMatch({
     });
 
     // 棋譜インポート・エクスポート管理フック
-    const { handleCopyKif, importSfen, importKif } = useKifuImportExport({
+    const { handleCopyKif, importSfen, importKif, importTree } = useKifuImportExport({
         record: viewerMode ? (initialReview?.record ?? {}) : undefined,
         localResult: gameResult,
         navigation,
@@ -1464,7 +1512,10 @@ export function ShogiMatch({
         setIsPaused,
         isEditMode,
         editAllowed,
-        setPositionEditOpen,
+        setPositionEditOpen: (open) => {
+            pieceBox.release();
+            setPositionEditOpen(open);
+        },
         playStartPly,
         setPlayStartPly,
         gameResult,
@@ -1491,13 +1542,38 @@ export function ShogiMatch({
         handleStartReview,
         applyEditedPosition,
         importSfen,
+        recorder: {
+            saves: playSaves,
+            // 残りのパス権は棋譜から戻せないので、パス権ありの対局は記録しない。
+            records: !passRightsSettings.enabled,
+            searchLimits: engineSearchLimits,
+            engineThreads,
+            clocksRef,
+            restoreClocks,
+            applySettings: (record) => {
+                if (passRightsSettings.enabled) {
+                    handlePassRightsSettingsChange({ ...passRightsSettings, enabled: false });
+                }
+                handleSidesChange(record.sides);
+                setTimeSettings(record.timeSettings);
+                setEngineSearchLimits(record.searchLimits);
+                setEngineThreads(record.engineThreads);
+                if (!isSameNnueSelection(record.nnue.sente, senteNnueSelection)) {
+                    handleSenteNnueSelectionChange(record.nnue.sente);
+                }
+                if (!isSameNnueSelection(record.nnue.gote, goteNnueSelection)) {
+                    handleGoteNnueSelectionChange(record.nnue.gote);
+                }
+            },
+            importTree,
+        },
         onOpenAsStudy,
     });
 
     return (
         <ShogiMatchProvider
             config={{
-                play: playConfig,
+                play: playConfig && { ...playConfig, pieceBox, undoEdit },
                 kifuImportExtra,
                 viewerMode,
                 spectateMode,

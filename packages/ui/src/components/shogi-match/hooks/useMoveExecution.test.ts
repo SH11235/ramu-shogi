@@ -92,6 +92,7 @@ function setup(mode: Mode, options: SetupOptions = {}) {
                 setEditFromSquare: () => {},
                 editTool: "place",
                 editPieceType: null,
+                setEditPieceType: () => {},
                 editOwner: "sente",
                 editPromoted: false,
                 placePieceAt: () => false,

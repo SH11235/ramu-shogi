@@ -7,14 +7,17 @@ import {
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t, tRich } from "@shogi/i18n";
-import type { ReactElement, ReactNode } from "react";
-import { useId, useState } from "react";
+import type { FocusEvent, ReactElement, ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { convertPvToDisplay } from "../../notation/moveDisplay";
 import { Button } from "../button";
 import { cardVariants } from "../card";
 import { SECTION_TITLE_CLASS } from "../heading-styles";
 import { RamRunningIcon } from "../ram-running-icon";
+import type { ShogiBoardArrowEmphasis } from "../shogi-board-arrows";
+import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip";
+import { StudyArrowSwatch } from "./StudyArrowSwatch";
 import { StudyIconButton } from "./StudyIconButton";
 import { AddBranchIcon, PlayIcon } from "./StudyIcons";
 import {
@@ -23,6 +26,7 @@ import {
     studyMateProgressText,
     studyShortestProgressText,
 } from "./StudyMateSection";
+import { StudyRetryButton } from "./StudyVerdictCounts";
 import { visibleStudyPv } from "./studyPassVisibility";
 import {
     formatStudyElapsed,
@@ -43,6 +47,7 @@ import {
     studyCandidateArrowPlan,
     studyFirstMoveLabel,
     studyScoreSide,
+    unbrokenMoveText,
 } from "./studyView";
 import {
     hasStudyLiveStarted,
@@ -96,6 +101,8 @@ export type StudyElsewhereActivity =
           what: "deep" | "mate" | "shortest" | "full";
           /** 全体の解析では null。 */
           position: { positionLabel: string; positionTitle: string; onGo: () => void } | null;
+          /** 全体の解析で見つかった悪手・疑問手を解き直す。解ける手が無ければ渡さない。 */
+          retry?: { retrying: boolean; onRetry: () => void };
           onDismiss: () => void;
       };
 
@@ -144,6 +151,8 @@ interface StudyCandidatesPanelProps {
     onDisabledReason: (reason: string) => void;
     onPreviewPv: (request: StudyPvRequest) => void;
     onAddPvAsVariation?: (request: StudyPvRequest) => void;
+    /** フォーカスのある候補手の行が、代わりの行も無く消えたとき。 */
+    onRowFocusLost?: () => void;
     /** 詰み探索。使えないエンジンでは渡さない。 */
     mate?: {
         /** この局面の結果（調べていなければ undefined）。 */
@@ -308,7 +317,7 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
                     title={position?.positionTitle}
                 >
                     {activity.what === "full" ? (
-                        <span className="shrink-0">
+                        <span className="truncate">
                             {t("study.candidates.fullRunFinishedNotice")}
                         </span>
                     ) : (
@@ -321,6 +330,7 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
                         )
                     )}
                 </output>
+                {activity.retry && <StudyRetryButton {...activity.retry} fullLabel />}
                 {position && (
                     <Button
                         type="button"
@@ -422,36 +432,7 @@ function ElsewhereActivityLine({ activity }: { activity: StudyElsewhereActivity 
     );
 }
 
-/** 盤の矢印と同じ色・太さ・濃さの小さな矢印。どの矢印がどの候補かを示す。 */
-function ArrowSwatch({
-    emphasis,
-    side,
-}: {
-    emphasis: "primary" | "secondary";
-    side: "sente" | "gote";
-}): ReactElement {
-    const primary = emphasis === "primary";
-    return (
-        <svg
-            aria-hidden="true"
-            data-arrow-swatch={emphasis}
-            viewBox="0 0 20 10"
-            className={cn(
-                "h-2.5 w-5 shrink-0 self-center",
-                side === "sente" ? "fill-wafuu-shu" : "fill-wafuu-ai",
-            )}
-            fillOpacity={primary ? 0.8 : 0.45}
-        >
-            <path
-                d={
-                    primary
-                        ? "M0 3.4 L13 3.4 L13 0.5 L20 5 L13 9.5 L13 6.6 L0 6.6 Z"
-                        : "M0 4 L14 4 L14 1.6 L20 5 L14 8.4 L14 6 L0 6 Z"
-                }
-            />
-        </svg>
-    );
-}
+const PV_WALK_ACTION = { usageAction: "study.pv_walk" };
 
 function StudyPvAction({
     label,
@@ -459,17 +440,20 @@ function StudyPvAction({
     hiddenPass,
     onDisabledReason,
     onClick,
+    "data-usage-action": usageAction,
 }: {
     label: string;
     icon?: ReactElement;
     hiddenPass: boolean;
     onDisabledReason: (reason: string) => void;
     onClick: () => void;
+    "data-usage-action": string | undefined;
 }): ReactElement {
     const reasonId = useId();
     const description = hiddenPass ? reasonId : undefined;
     const button = icon ? (
         <StudyIconButton
+            data-usage-action={usageAction}
             label={label}
             disabled={hiddenPass}
             aria-describedby={description}
@@ -479,6 +463,7 @@ function StudyPvAction({
         </StudyIconButton>
     ) : (
         <button
+            data-usage-action={usageAction}
             type="button"
             disabled={hiddenPass}
             aria-describedby={description}
@@ -530,7 +515,7 @@ function CandidateRow({
     /** 前の段の値のまま残っている候補（薄く出し、深さに「（前の段）」を添える）。 */
     stale?: boolean;
     /** 盤に矢印を出している候補なら、その太さ・濃さ（行に同じ見た目の小さな矢印を添える）。 */
-    arrowEmphasis?: "primary" | "secondary";
+    arrowEmphasis?: ShogiBoardArrowEmphasis;
     /** ボタンの読み上げで、どの局面の候補かを区別するための言葉。 */
     inProgress?: boolean;
     onDisabledReason: (reason: string) => void;
@@ -541,12 +526,14 @@ function CandidateRow({
 }): ReactElement {
     const pv = visibleStudyPv(node.id, candidate.pv, visibleMainLine);
     const hiddenPass = candidate.pv.length > 0 && pv.length === 0;
-    const display = convertPvToDisplay(pv, node.positionAfter);
+    const notation = useMoveDisplayNotation();
+    const display = convertPvToDisplay(pv, node.positionAfter, notation);
     const [, ...rest] = display;
     const hasPv = display.length > 0;
     // 最初の手は、棋譜と同じ表記にする（直前の手と同じマスなら「同」）。
-    const firstLabel = studyFirstMoveLabel(node, pv);
+    const firstLabel = studyFirstMoveLabel(node, pv, notation);
     const request: StudyPvRequest = { nodeId: node.id, pv, score: candidate.score };
+    const restText = rest.map(unbrokenMoveText).join(" ");
     // 途中で止めた読みでは候補ごとに深さが違うことがあるので、どの候補にも添える。
     const depthEl = (
         <span className="shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light">
@@ -557,6 +544,7 @@ function CandidateRow({
     );
     return (
         <li
+            data-candidate-rank={candidate.rank}
             className={cn(
                 "flex items-baseline gap-2 rounded-md px-1 transition-opacity motion-reduce:transition-none",
                 compact ? "py-0.5" : "py-1",
@@ -574,7 +562,7 @@ function CandidateRow({
                     )}
                 >
                     {arrowEmphasis && (
-                        <ArrowSwatch emphasis={arrowEmphasis} side={node.positionAfter.turn} />
+                        <StudyArrowSwatch emphasis={arrowEmphasis} side={node.positionAfter.turn} />
                     )}
                     <span
                         className="truncate text-sm font-medium text-wafuu-sumi"
@@ -597,13 +585,14 @@ function CandidateRow({
                     <p className="line-clamp-2 text-xs text-wafuu-sumi-light">
                         {compact && depthEl}
                         {compact && rest.length > 0 && " "}
-                        {rest.map((move) => move.displayText).join(" ")}
+                        {restText}
                     </p>
                 )}
             </div>
             {(hasPv || hiddenPass) && (
                 <div className="flex shrink-0 items-center self-start">
                     <StudyPvAction
+                        data-usage-action={PV_WALK_ACTION.usageAction}
                         label={t("study.candidates.previewCandidateButton", {
                             stage: inProgress ? "live" : "recorded",
                             rank: candidate.rank,
@@ -615,6 +604,8 @@ function CandidateRow({
                     />
                     {onAddPvAsVariation && (
                         <StudyPvAction
+                            // 足したことは、確認のダイアログで決めたときに記録する。
+                            data-usage-action={undefined}
                             label={t("study.candidates.addCandidateButton", {
                                 stage: inProgress ? "live" : "recorded",
                                 rank: candidate.rank,
@@ -629,6 +620,44 @@ function CandidateRow({
             )}
         </li>
     );
+}
+
+/** 途中の候補と記録の候補が入れ替わってフォーカスのある行が消えたら、同じ順位の行へ移す。 */
+function useCandidateFocus(nodeId: string, onLost: (() => void) | undefined) {
+    const panelRef = useRef<HTMLElement>(null);
+    const focused = useRef<{
+        button: HTMLElement;
+        nodeId: string;
+        rank: string;
+        index: number;
+    } | null>(null);
+    useLayoutEffect(() => {
+        const lost = focused.current;
+        if (!lost || lost.button.isConnected) return;
+        focused.current = null;
+        const active = document.activeElement;
+        if (lost.nodeId !== nodeId || (active && active !== document.body)) return;
+        const next = panelRef.current?.querySelectorAll<HTMLElement>(
+            `[data-candidate-rank="${lost.rank}"] button`,
+        )[lost.index];
+        next?.focus({ preventScroll: true });
+        if (!next || document.activeElement !== next) onLost?.();
+    });
+    const onFocus = ({ target: button }: FocusEvent<HTMLElement>): void => {
+        const row = button.closest<HTMLElement>("[data-candidate-rank]");
+        focused.current = row
+            ? {
+                  button,
+                  nodeId,
+                  rank: row.dataset.candidateRank ?? "",
+                  index: Array.from<HTMLElement>(row.querySelectorAll("button")).indexOf(button),
+              }
+            : null;
+    };
+    const onBlur = (): void => {
+        focused.current = null;
+    };
+    return { ref: panelRef, onFocus, onBlur };
 }
 
 export function StudyCandidatesPanel({
@@ -652,6 +681,7 @@ export function StudyCandidatesPanel({
     onDisabledReason,
     onPreviewPv,
     onAddPvAsVariation,
+    onRowFocusLost,
     mate,
     elsewhere,
     controlsLast = false,
@@ -659,6 +689,7 @@ export function StudyCandidatesPanel({
     scrollable = false,
     className,
 }: StudyCandidatesPanelProps): ReactElement | null {
+    const candidateFocus = useCandidateFocus(node.id, onRowFocusLost);
     const autoOn = autoAnalyze?.enabled ?? false;
     const isDeepHere = live !== undefined;
     /**
@@ -722,7 +753,7 @@ export function StudyCandidatesPanel({
         arrows?.enabled === true
             ? studyCandidateArrowPlan(node, shownCandidates, arrows.count)
             : [];
-    const arrowEmphasisOf = (rank: number): "primary" | "secondary" | undefined =>
+    const arrowEmphasisOf = (rank: number): ShogiBoardArrowEmphasis | undefined =>
         arrowPlan.find((entry) => entry.rank === rank)?.arrow.emphasis;
     const resultHeader = (meta: ReactNode, action?: ReactNode) => (
         <div className="flex min-h-7 items-center gap-2 px-1">
@@ -795,6 +826,7 @@ export function StudyCandidatesPanel({
     }
     return (
         <section
+            {...candidateFocus}
             aria-label={t("study.candidates.groupLabel")}
             // キーボードでも欄の中を送って読み筋まで見られるようにする。
             tabIndex={scrollable ? 0 : undefined}
@@ -922,6 +954,7 @@ export function StudyCandidatesPanel({
                     )}
                     {source.pv && source.pv.length > 0 && (
                         <StudyPvAction
+                            data-usage-action={PV_WALK_ACTION.usageAction}
                             label={t("study.candidates.viewImportedPvButton")}
                             onDisabledReason={onDisabledReason}
                             hiddenPass={sourcePv.length === 0}

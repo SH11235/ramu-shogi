@@ -3,7 +3,7 @@ import { cn } from "@shogi/design-system";
 import type { ReactElement, ReactNode } from "react";
 import type { ShogiBoardCell, ShogiBoardMoveShadow, ShogiBoardPiece } from "../../shogi-board";
 import { ShogiBoard } from "../../shogi-board";
-import type { ShogiBoardArrow } from "../../shogi-board-arrows";
+import type { ShogiBoardMark } from "../../shogi-board-arrows";
 import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import type { DisplaySettings, PassRightsSettings, PromotionSelection } from "../types";
 import { type HandFrame, HandPiecesDisplay } from "./HandPiecesDisplay";
@@ -82,7 +82,7 @@ interface PCBoardContentProps {
     /** ヒントとして盤に示す手（対局画面） */
     hintMove?: { from?: string | null; to: string; side?: Player } | null;
     /** マス目の上に重ねる矢印（研究ノートの候補手）。 */
-    arrows?: readonly ShogiBoardArrow[];
+    arrows?: readonly ShogiBoardMark[];
     /** 盤の上に重ねて出すもの（終局の判子など） */
     boardOverlay?: ReactNode;
 }

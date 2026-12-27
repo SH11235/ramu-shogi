@@ -39,8 +39,8 @@ import {
 import type { EngineInfoEvent } from "@shogi/engine-client";
 import { useRef, useState } from "react";
 import { normalizeEvalToSentePerspective } from "../utils/branchTreeUtils";
-import type { EvalHistory, KifMove, MultiPvNodeData, NodeData } from "../utils/kifFormat";
-import { convertMovesToKif, toEngineSearchSummary } from "../utils/kifFormat";
+import type { EvalHistory, KifMove } from "../utils/kifFormat";
+import { kifMovesOfLine } from "../utils/lineKifMoves";
 import { useMoveDisplayNotation } from "./useMoveNotation";
 
 export type RecordedEvalInfoEvent = EngineInfoEvent & Pick<KifuEval, "normalized">;
@@ -877,75 +877,7 @@ export function useKifuNavigation(options: UseKifuNavigationOptions): UseKifuNav
     })();
 
     // KIF形式の棋譜を生成（フルラインに対応、未来の手も含む）
-    const kifMoves = ((): KifMove[] => {
-        // フルラインから指し手を抽出
-        const moves: string[] = [];
-        const nodeDataMap = new Map<number, NodeData>();
-
-        for (const node of fullLinePath) {
-            if (node.usiMove !== null) {
-                moves.push(node.usiMove);
-            }
-            // 評価値と消費時間をまとめてマップに格納
-            const hasEval = node.eval != null;
-            const hasElapsed = node.elapsedMs != null;
-            const hasMultiPv = node.multiPvEvals != null && node.multiPvEvals.length > 0;
-            const stats = node.searchStats;
-            const engineSearch =
-                stats && (stats.depth !== undefined || stats.nodes !== undefined)
-                    ? toEngineSearchSummary(
-                          stats,
-                          node.positionAfter.turn === "sente" ? "gote" : "sente",
-                      )
-                    : undefined;
-
-            if (hasEval || hasElapsed || hasMultiPv || engineSearch) {
-                const normalizedEval = normalizeEvalToSentePerspective(
-                    node.eval,
-                    node.ply,
-                    node.positionAfter.turn,
-                );
-
-                // multiPvEvalsを正規化
-                let normalizedMultiPvEvals: (MultiPvNodeData | undefined)[] | undefined;
-                if (hasMultiPv && node.multiPvEvals) {
-                    normalizedMultiPvEvals = node.multiPvEvals.map((eval_) => {
-                        if (!eval_) return undefined;
-                        const normalized = normalizeEvalToSentePerspective(
-                            eval_,
-                            node.ply,
-                            node.positionAfter.turn,
-                        );
-                        return {
-                            scoreCp: normalized.evalCp,
-                            scoreMate: normalized.evalMate,
-                            depth: eval_.depth,
-                            pv: eval_.pv,
-                        };
-                    });
-                }
-
-                nodeDataMap.set(node.ply, {
-                    scoreCp: normalizedEval.evalCp,
-                    scoreMate: normalizedEval.evalMate,
-                    depth: node.eval?.depth,
-                    elapsedMs: node.elapsedMs,
-                    pv: node.eval?.pv,
-                    multiPvEvals: normalizedMultiPvEvals,
-                    engineSearch,
-                });
-            }
-        }
-
-        if (moves.length === 0 || boardHistory.length === 0) {
-            return [];
-        }
-
-        const validMoves = moves.slice(0, boardHistory.length);
-        // 開始局面の手番 (ルートの局面の手番)。後手番から始まる棋譜では 1 手目が後手になる。
-        const startTurn = fullLinePath[0]?.positionAfter.turn ?? "sente";
-        return convertMovesToKif(validMoves, boardHistory, nodeDataMap, startTurn, moveNotation);
-    })();
+    const kifMoves = kifMovesOfLine(fullLinePath, moveNotation);
 
     // 評価値履歴を生成（グラフ用、フルラインに対応、未来の手も含む）
     const evalHistory = ((): EvalHistory[] => {

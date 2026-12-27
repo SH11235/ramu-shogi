@@ -3,7 +3,12 @@ import { seoCatalog } from "@shogi/i18n/seo";
 import { describe, expect, it } from "vitest";
 import SHELL from "../../index.html?raw";
 import { renderPublicPageHtml } from "./prerender-html";
-import { PUBLIC_PATHS, type PublicRouteMeta, resolvePublicRouteMeta } from "./route-meta";
+import {
+    isLocalizedPublicPath,
+    PUBLIC_PATHS,
+    type PublicRouteMeta,
+    resolvePublicRouteMeta,
+} from "./route-meta";
 
 function translator(locale: Locale): Translator {
     return createTranslator(locale, seoCatalog(locale));
@@ -30,7 +35,9 @@ describe("renderPublicPageHtml", () => {
         expect(count(html ?? "", '<link rel="canonical"')).toBe(1);
         expect(count(html ?? "", 'property="og:url"')).toBe(1);
         expect(count(html ?? "", "<title>")).toBe(1);
-        expect(count(html ?? "", 'rel="alternate" hreflang=')).toBe(path === "/" ? 5 : 0);
+        expect(count(html ?? "", 'rel="alternate" hreflang=')).toBe(
+            isLocalizedPublicPath(path) ? 5 : 0,
+        );
         expect(html).toContain(
             `<h1 class="font-display text-3xl leading-tight text-wafuu-sumi">${meta.heading}</h1>`,
         );

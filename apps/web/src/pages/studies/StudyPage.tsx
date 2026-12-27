@@ -18,6 +18,7 @@ import type {
 import {
     applyOptimisticStudyOps,
     createStudyWriteProgress,
+    downloadBlobFile,
     downloadTextFile,
     findStudyEntryNodeId,
     NnueLibraryDialog,
@@ -865,6 +866,7 @@ export default function StudyPage(): ReactElement {
                         onPlayFromPosition={playFromPosition}
                         bookStore={sync.bookStore}
                         onSaveKifuFile={downloadTextFile}
+                        onSaveImageFile={downloadBlobFile}
                         mobileLeading={studyMenu}
                         titleDialog={{
                             open: isTitleDialogOpen,

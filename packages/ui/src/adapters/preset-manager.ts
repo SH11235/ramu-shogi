@@ -13,6 +13,7 @@ import {
     type PresetManifest,
     type PresetStatus,
     type PresetWithStatus,
+    requiresLayerStacks,
     validateLayerStacks,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
@@ -206,7 +207,7 @@ async function downloadPresetGuarded(
         );
     }
 
-    if (preset.format?.architecture?.includes("LayerStacks") && !preset.layerStacks) {
+    if (requiresLayerStacks(preset.format) && !preset.layerStacks) {
         throw new NnueError("NNUE_INVALID_FORMAT", t("preset.download.missingLayerStacksError"));
     }
 

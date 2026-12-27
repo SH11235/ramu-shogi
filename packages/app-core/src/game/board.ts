@@ -122,12 +122,12 @@ const clonePosition = (position: PositionState): PositionState => ({
 });
 
 export function cloneBoard(board: BoardState): BoardState {
-    const clone: BoardState = Object.fromEntries(ALL_SQUARES.map((sq) => [sq, null])) as BoardState;
-    ALL_SQUARES.forEach((square) => {
-        const piece = board[square];
-        clone[square] = piece ? { ...piece } : null;
-    });
-    return clone;
+    return Object.fromEntries(
+        ALL_SQUARES.map((square) => {
+            const piece = board[square];
+            return [square, piece ? { ...piece } : null];
+        }),
+    ) as BoardState;
 }
 
 const STARTPOS_BOARD_SFEN = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL";

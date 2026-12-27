@@ -1,5 +1,6 @@
 import type { BookTree, Player, StudyScore } from "@shogi/app-core";
 import { type SimpleMessageId, t } from "@shogi/i18n";
+import type { MoveDisplayNotation } from "../../notation/moveDisplay";
 import { moveLabel } from "../book-tree-viewer/bookLabels";
 
 export const exitColumns = {
@@ -21,6 +22,7 @@ export interface ExitRow {
 export function studyExits(
     tree: BookTree,
     scores: (id: number) => Pick<ExitRow, "id" | "analysis" | "source">,
+    notation: MoveDisplayNotation,
 ): ExitRow[] {
     const rows: ExitRow[] = [];
     for (const node of tree.nodes) {
@@ -32,7 +34,7 @@ export function studyExits(
                 siblings[0] !== node.id ||
                 siblings.some((id) => tree.nodes[id].children.length > 0),
             ply: (node.position.ply ?? 1) - 1,
-            label: moveLabel(tree, node),
+            label: moveLabel(tree, node, notation),
             mover: tree.nodes[node.parent].position.turn,
             ...scores(node.id),
         });

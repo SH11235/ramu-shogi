@@ -49,5 +49,6 @@
     "router.reenterRoomIdButton": "Re-enter ID",
     "router.createRoomButton": "Create room",
     "router.savedGameNote": "Games you join while signed in can be reviewed in <gamesLink>My Records</gamesLink>.",
-    "play.studySuggestion": "<intro>To review and analyze game records, go to</intro> <destination><studyLink>Study Notes</studyLink></destination>"
+    "play.studySuggestion": "<intro>To review and analyze game records, go to</intro> <destination><studyLink>Study Notes</studyLink></destination>",
+    "play.leaveSavedDescription": "The game so far stays on this device, and you can resume it later. Stop playing and leave?"
 }
