@@ -33,6 +33,7 @@ import type { ToolFormRequest } from "./JobDetailView";
 import { childPath, isBundledEngine, parentPath } from "./matchModel";
 import { NumberField } from "./NumberField";
 import { nnueNamesOf } from "./nnueNames";
+import { previousOutDir } from "./previousOutDir";
 import { ToolForm } from "./ToolForm";
 import { ToolFormView } from "./ToolFormView";
 import { argUnitLabel, toolDisplayName } from "./toolCatalog";
@@ -160,13 +161,12 @@ export function GensfenFormView({
     const { toolId, values: initialValues } = request;
     useEffect(() => {
         let current = true;
-        Promise.all([client.describeTool(toolId), client.listJobs(50, null)]).then(
-            async ([description, page]) => {
-                // 出力先は、前の生成の出力先と同じ置き場の中に、生成ごとのフォルダを作る形で提案する。
-                const previous = page.jobs.find((job) => job.tool_name === TOOL_NAME);
-                const previousOut = previous
-                    ? (await client.getJob(previous.job_id)).request.values.out_dir
-                    : undefined;
+        Promise.all([
+            client.describeTool(toolId),
+            // 出力先は、前の生成の出力先と同じ置き場の中に、生成ごとのフォルダを作る形で提案する。
+            previousOutDir(client, TOOL_NAME),
+        ]).then(
+            ([description, previousOut]) => {
                 if (!current) return;
                 const draft = gensfenDraftFromValues(initialValues, {
                     extraArgs: gensfenRestorableArgs(description),

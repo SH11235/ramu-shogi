@@ -170,6 +170,7 @@ mod tests {
             plan: Value::Null,
             resources: Resources::default(),
             parent_job_id: None,
+            saved_engine_options: None,
         }
     }
 

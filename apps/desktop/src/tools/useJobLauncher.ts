@@ -46,6 +46,8 @@ export function useJobLauncher(options: {
     title: string;
     nnueIds: readonly string[];
     parentJobId: string | null;
+    /** `values` に足した保存済みのオプション。ジョブの記録に残す。 */
+    savedEngineOptions?: Record<string, string[]>;
     onStarted: (jobId: string) => void;
 }): JobLauncher {
     const { client } = useToolsRuntime();
@@ -88,7 +90,12 @@ export function useJobLauncher(options: {
                 values,
                 title: options.title,
                 confirmedOverwrites,
-                uses: { nnueIds: [...options.nnueIds] },
+                uses: {
+                    nnueIds: [...options.nnueIds],
+                    ...(options.savedEngineOptions && {
+                        savedEngineOptions: options.savedEngineOptions,
+                    }),
+                },
                 parentJobId: options.parentJobId,
             })
             .then(

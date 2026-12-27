@@ -91,7 +91,8 @@ fn run(host: &ToolsHost, command: Command) -> Result<Value, ToolsError> {
                 values,
                 parent_job_id: parent,
                 confirmed_overwrites: overwrites,
-                nnue_ids
+                nnue_ids,
+                saved_engine_options: None,
             },
             None,
             &resolve

@@ -15,7 +15,11 @@ import {
 import { groupIssues, type IssueView, warningViews } from "./issueText";
 import type { ToolFormRequest } from "./JobDetailView";
 import { nnueNamesOf } from "./nnueNames";
-import { registeredEngineIds, withSavedEngineOptions } from "./savedEngineArgs";
+import {
+    registeredEngineIds,
+    withoutAddedEngineOptions,
+    withSavedEngineOptions,
+} from "./savedEngineArgs";
 import { ToolForm } from "./ToolForm";
 import { toolDisplayName } from "./toolCatalog";
 import { useEngineChoices } from "./useEngineChoices";
@@ -46,14 +50,15 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
     const [loadError, setLoadError] = useState<string | null>(null);
     const [title, setTitle] = useState<string | null>(request.title);
 
-    const { toolId, values: initialValues } = request;
+    const { toolId, values: initialValues, savedEngineOptions: recorded } = request;
     useEffect(() => {
         let current = true;
         client.describeTool(toolId).then(
             (description) => {
                 if (!current) return;
                 const restored = restoreDraft(
-                    initialValues,
+                    // 足した分を欄に残すと、送るときに重ねて足され、後から変えた保存済みの値より古い値が優先される。
+                    withoutAddedEngineOptions(initialValues, recorded ?? {}),
                     activeArgs(description),
                     description.capabilities.resume.args,
                 );
@@ -66,7 +71,7 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
         return () => {
             current = false;
         };
-    }, [client, toolId, initialValues]);
+    }, [client, toolId, initialValues, recorded]);
 
     const args = loaded ? activeArgs(loaded.description) : [];
     const typed: ToolValues = loaded ? draftToValues(loaded.draft, args) : {};
@@ -109,6 +114,7 @@ export function ToolFormView({ request, onBack, onStarted }: ToolFormViewProps):
         title: title?.trim() || defaultTitle,
         nnueIds: [],
         parentJobId: request.parentJobId,
+        savedEngineOptions: expanded.added,
         onStarted,
     });
     const { validation } = launcher;

@@ -3,7 +3,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToolDescribe, ToolValues } from "./api";
 import { ToolsRuntimeProvider } from "./client";
-import { fakeRequest } from "./fakeClient";
+import { type FakeToolsOptions, fakeRequest } from "./fakeClient";
 import { MatchFormView } from "./MatchFormView";
 import fixtures from "./preview/describeFixtures.json";
 import { createTestRuntime, testJob, testNnue } from "./testSupport";
@@ -24,11 +24,13 @@ function setup(
         nnues?: typeof nnues;
         inputs?: string[];
         conflict?: boolean;
+        failures?: FakeToolsOptions["failures"];
     } = {},
 ) {
     const test = createTestRuntime({
         descriptions: { tournament: descriptions.tournament },
         nnues: options.nnues ?? nnues,
+        failures: options.failures,
         adjustValidation: (report) => {
             if (options.conflict) {
                 report.validation.ok = false;
@@ -110,6 +112,15 @@ const runButton = () =>
 describe("MatchFormView", () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());
+
+    it("前の対局評価の記録を読めなくても、出力先の提案なしで設定画面を開く", async () => {
+        setup({
+            failures: { getJob: { code: "jobRecordUnreadable", message: "broken", detail: null } },
+        });
+        await settle();
+        expect(screen.getByLabelText<HTMLInputElement>("対局者 1 の呼び名").value).toBe("new-net");
+        expect(screen.getByLabelText<HTMLInputElement>("出力先のフォルダ").value).toBe("");
+    });
 
     it("出力先が重なると画面の項目名を示し、ツールの原文は閉じておく", async () => {
         setup({ conflict: true });

@@ -362,3 +362,88 @@ describe("ToolFormView", () => {
         expect(runButton().disabled).toBe(true);
     });
 });
+
+describe("ToolFormView のもう一度実行", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    /** 前の実行のあとで、エンジンの EvalDir を変え、BookFile を保存した。 */
+    const setupRerun = (savedEngineOptions?: Record<string, string[]>) => {
+        const test = createTestRuntime({
+            descriptions: {
+                tournament: testDescription("tournament", [
+                    testArg("engines", {
+                        value: { repeatable: true },
+                        ui: { role: "engine_executable", section: "basic" },
+                    }),
+                    testArg("engine_usi_options", {
+                        value: { repeatable: true },
+                        ui: { role: "indexed_usi_option", section: "basic" },
+                    }),
+                ]),
+            },
+            engineOptions: {
+                "reg-suisho": {
+                    engineDir: "/engines/suisho",
+                    options: [
+                        { name: "EvalDir", value: "eval2", isPath: true },
+                        { name: "BookFile", value: "no_book", isPath: false },
+                    ],
+                },
+            },
+        });
+        const request: ToolFormRequest = {
+            toolId: "bundled:tournament",
+            values: {
+                engines: ["engine:bundled", "engine:reg-suisho"],
+                engine_usi_options: ["1:EvalDir=/engines/suisho/eval", "1:BookFile=custom.db"],
+            },
+            title: null,
+            parentJobId: "previous",
+            resume: false,
+            savedEngineOptions,
+        };
+        render(
+            <ToolsRuntimeProvider value={test.runtime}>
+                <ToolFormView request={request} onBack={() => {}} onStarted={() => {}} />
+            </ToolsRuntimeProvider>,
+        );
+        return test.fake;
+    };
+
+    it("記録にある足した分だけを外し、利用者が書いた分は今の保存値の後ろに残して送る", async () => {
+        const fake = setupRerun({ engine_usi_options: ["1:EvalDir=/engines/suisho/eval"] });
+        await settle();
+        fireEvent.click(runButton());
+        await settle(0);
+        expect(fake.calls.find((call) => call.name === "startJob")?.args).toMatchObject({
+            values: {
+                engine_usi_options: [
+                    "1:EvalDir=/engines/suisho/eval2",
+                    "1:BookFile=no_book",
+                    "1:BookFile=custom.db",
+                ],
+            },
+            uses: {
+                savedEngineOptions: {
+                    engine_usi_options: ["1:EvalDir=/engines/suisho/eval2", "1:BookFile=no_book"],
+                },
+            },
+        });
+    });
+
+    it("足した分の記録がなければ、前の値をそのまま欄に戻す", async () => {
+        const fake = setupRerun();
+        await settle();
+        expect(validateCalls(fake.calls).at(-1)).toMatchObject({
+            values: {
+                engine_usi_options: [
+                    "1:EvalDir=/engines/suisho/eval2",
+                    "1:BookFile=no_book",
+                    "1:EvalDir=/engines/suisho/eval",
+                    "1:BookFile=custom.db",
+                ],
+            },
+        });
+    });
+});

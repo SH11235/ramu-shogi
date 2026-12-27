@@ -97,7 +97,8 @@ pub fn acquire_lock(job_dir: &Path) -> Result<Option<File>, String> {
     Ok(None)
 }
 
-fn pump(mut pipe: impl Read + Send + 'static, mut log: RotatingLog) -> Receiver<()> {
+/// 読み切ったら、ログに書けずに捨てた量を知らせる。
+fn pump(mut pipe: impl Read + Send + 'static, mut log: RotatingLog) -> Receiver<u64> {
     let (done, finished) = mpsc::channel();
     std::thread::spawn(move || {
         let mut buffer = vec![0u8; 64 * 1024];
@@ -110,22 +111,25 @@ fn pump(mut pipe: impl Read + Send + 'static, mut log: RotatingLog) -> Receiver<
                 Err(_) => return,
             }
         }
-        let _ = done.send(());
+        let _ = done.send(log.lost_bytes());
     });
     finished
 }
 
 /// パイプを読み切ったかを、流れごとに覚える (待ち直すときに、済んだ流れをもう一度待たない)。
 struct Drain {
-    pending: Vec<Receiver<()>>,
+    pending: Vec<Receiver<u64>>,
     broken: bool,
+    /// 読み切った流れのうち、ログに書けずに捨てた量の合計。
+    lost: u64,
 }
 
 impl Drain {
-    fn new(streams: impl IntoIterator<Item = Receiver<()>>) -> Self {
+    fn new(streams: impl IntoIterator<Item = Receiver<u64>>) -> Self {
         Self {
             pending: streams.into_iter().collect(),
             broken: false,
+            lost: 0,
         }
     }
 
@@ -133,9 +137,13 @@ impl Drain {
     fn wait(&mut self, limit: Duration) -> bool {
         let deadline = Instant::now() + limit;
         let mut broken = self.broken;
+        let mut lost = self.lost;
         self.pending.retain(|stream| {
             match stream.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-                Ok(()) => false,
+                Ok(bytes) => {
+                    lost = lost.saturating_add(bytes);
+                    false
+                }
                 Err(RecvTimeoutError::Timeout) => true,
                 Err(RecvTimeoutError::Disconnected) => {
                     broken = true;
@@ -144,6 +152,7 @@ impl Drain {
             }
         });
         self.broken = broken;
+        self.lost = lost;
         self.pending.is_empty() && !self.broken
     }
 }
@@ -484,6 +493,12 @@ pub fn run_job_locked(job_dir: &Path, options: &RunnerOptions, lock: File) -> Ru
                     .notes
                     .push("Part of the tool's output could not be read into the logs".to_owned());
             }
+            if drain.lost > 0 {
+                finish.notes.push(format!(
+                    "{} bytes of the tool's output could not be written to the logs",
+                    drain.lost
+                ));
+            }
         }
         Err(error) => finish.start_error = Some(error),
     }
@@ -557,19 +572,20 @@ mod tests {
     #[test]
     fn drain_waits_again_only_for_the_streams_that_are_still_open() {
         let (done, finished) = mpsc::channel();
-        let (held, open) = mpsc::channel::<()>();
-        done.send(()).unwrap();
+        let (held, open) = mpsc::channel::<u64>();
+        done.send(3).unwrap();
         let short = Duration::from_millis(30);
 
         let mut drain = Drain::new([finished, open]);
         assert!(!drain.wait(short));
         assert!(!drain.wait(short), "the finished stream is not asked twice");
-        held.send(()).unwrap();
+        held.send(4).unwrap();
         assert!(drain.wait(short));
+        assert_eq!(drain.lost, 7, "the bytes each stream could not log add up");
 
         let (done, finished) = mpsc::channel();
-        let (held, open) = mpsc::channel::<()>();
-        done.send(()).unwrap();
+        let (held, open) = mpsc::channel::<u64>();
+        done.send(0).unwrap();
         let mut drain = Drain::new([open, finished]);
         assert!(!drain.wait(short));
         drop(held);
