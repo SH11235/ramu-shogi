@@ -24,8 +24,13 @@ const marginLabel = (margin: number | null) =>
 const pliesLabel = (plies: number | null) =>
     plies === null ? t("bookPage.cut.toEnd") : t("bookPage.cut.ahead", { n: plies });
 
+/** legend は、float を付けると枠の見出しでなくなり、ほかの子と並べられる。 */
+const LEGEND = "float-left";
+
 interface QuestionProps<T extends number | null> {
     title: string;
+    /** 見出しの下に並ぶ問い。狭い幅でも、名前を左に置く。 */
+    nested?: boolean;
     choices: readonly T[];
     labelOf: (choice: T) => string;
     value: T;
@@ -35,6 +40,7 @@ interface QuestionProps<T extends number | null> {
 
 function Question<T extends number | null>({
     title,
+    nested = false,
     choices,
     labelOf,
     value,
@@ -42,11 +48,18 @@ function Question<T extends number | null>({
     onChange,
 }: QuestionProps<T>) {
     return (
-        <fieldset className="flex flex-col gap-1.5 md:flex-row md:items-center">
-            {/* legend は、float を付けると枠の見出しでなくなり、ほかの子と横に並べられる。 */}
-            <legend className="float-left font-medium md:w-48 md:shrink-0">{title}</legend>
+        <fieldset
+            className={cn(
+                "flex gap-1.5 md:flex-row md:items-center",
+                nested ? "items-center" : "flex-col",
+            )}
+        >
+            <legend className={cn(LEGEND, "shrink-0 md:w-24", nested ? "w-11" : "font-medium")}>
+                {title}
+            </legend>
             <BookChoice
-                className="h-11 shrink-0 md:flex-1 md:shrink"
+                className={cn("h-11 md:flex-1 md:shrink", nested ? "flex-1" : "shrink-0")}
+                optionClassName="px-1.5"
                 disabled={disabled}
                 options={choices.map((choice, i) => ({ value: i, label: labelOf(choice) }))}
                 value={choices.indexOf(value)}
@@ -122,24 +135,34 @@ export function CutPanel() {
 
     return (
         <Panel title={t("bookPage.cut.title")} onClose={() => actions.setPanel("moves")}>
-            <div className="flex flex-col gap-4 py-3 md:gap-3">
+            <div className="flex flex-col gap-4 py-3">
                 <Origin target={target} />
-                <Question
-                    title={t("bookPage.cut.sente")}
-                    choices={MARGINS}
-                    labelOf={marginLabel}
-                    value={margins.sente}
-                    disabled={running}
-                    onChange={(sente) => change({ margins: { ...margins, sente } })}
-                />
-                <Question
-                    title={t("bookPage.cut.gote")}
-                    choices={MARGINS}
-                    labelOf={marginLabel}
-                    value={margins.gote}
-                    disabled={running}
-                    onChange={(gote) => change({ margins: { ...margins, gote } })}
-                />
+                <fieldset className="flex flex-col gap-2">
+                    <legend className={cn(LEGEND, "flex flex-wrap items-baseline gap-x-3")}>
+                        <span className="font-medium">{t("bookPage.cut.follow")}</span>
+                        <span className="text-xs text-wafuu-sumi-light">
+                            {t("bookPage.cut.rest")}
+                        </span>
+                    </legend>
+                    <Question
+                        title={t("bookPage.cut.sente")}
+                        nested
+                        choices={MARGINS}
+                        labelOf={marginLabel}
+                        value={margins.sente}
+                        disabled={running}
+                        onChange={(sente) => change({ margins: { ...margins, sente } })}
+                    />
+                    <Question
+                        title={t("bookPage.cut.gote")}
+                        nested
+                        choices={MARGINS}
+                        labelOf={marginLabel}
+                        value={margins.gote}
+                        disabled={running}
+                        onChange={(gote) => change({ margins: { ...margins, gote } })}
+                    />
+                </fieldset>
                 <Question
                     title={t("bookPage.cut.plies")}
                     choices={PLIES}

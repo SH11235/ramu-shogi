@@ -1146,20 +1146,25 @@ test("数えている間に押して盤を進めても、押した局面から�
     // 続く手数は、評価値より後から届く。
     await expect(candidates(page).first()).toContainText(/… \d+手$/);
     const best = (await candidates(page).first().textContent()) ?? "";
+    /** 出ている手の、名前と評価値。 */
+    const moves = async () =>
+        (await candidates(page).allTextContents()).map((text) => /^.+?[+-]\d+/.exec(text)?.[0]);
+    const before = await moves();
+    // 最善との差が 10 を超え、見本では先が続く手。
+    const far = candidates(page).filter({ hasText: "3六歩" });
+    await expect(far).toContainText(/… \d+手$/);
     await openMenuItem(page, "ここから切り出す");
-    await page.getByRole("button", { name: "10以内" }).first().click();
+    await page
+        .getByRole("group", { name: "先手", exact: true })
+        .getByRole("button", { name: "差10以内" })
+        .click();
     await page.getByRole("button", { name: "切り出して開く" }).click();
     await page.keyboard.press("ArrowLeft");
     await expect(page).not.toHaveURL(/book=sample/);
     await at(page, 12);
     await expect(candidates(page).first()).toHaveText(best);
-    // 最善から 10 より離れた先手の手は、値だけを残すこともしない。
-    await expect(candidates(page).filter({ hasText: /^ほか/ })).toHaveCount(0);
-    const values = (await candidates(page).allTextContents()).map((text) =>
-        Number(/[+-]\d+/.exec(text)?.[0]),
-    );
-    expect(values.length).toBeGreaterThan(1);
-    expect(Math.min(...values)).toBeGreaterThanOrEqual(values[0] - 10);
+    expect(await moves()).toEqual(before);
+    await expect(far).toContainText(/ここまで$/);
 });
 
 test("入口の札の手と評価値は、開いた定跡の 1 位と同じ", async ({ page }) => {
