@@ -142,6 +142,7 @@ export function HelpDialog({ open, onClose }: HelpDialogProps) {
                         <Rows
                             rows={[
                                 [<Keys key="k" keys={["←", "→"]} />, t("bookPage.help.step")],
+                                [<Keys key="k" keys={["↑", "↓"]} />, t("bookPage.help.sibling")],
                                 [
                                     <Keys key="k" keys={["Shift", "←", "→"]} />,
                                     t("bookPage.help.leap"),

@@ -17,6 +17,9 @@ import type { AfterOpen } from "../open/afterOpen";
 import { openFailure as describeFailure } from "../open/failure";
 import { OpenNotices } from "../open/OpenNotices";
 import { bookName } from "../open/text";
+import { useShowsTree } from "../tree/TreeArea";
+import { useTreeView } from "../tree/useTreeView";
+import { ViewSwitch } from "../tree/ViewSwitch";
 import { covers, useBookLine } from "../useBookLine";
 import { useBookView } from "../useBookView";
 import {
@@ -85,7 +88,10 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
     const cameFrom = useCameFrom();
     const exporting = useBookExport(viewer);
     const analysis = useAnalysisSwitch(viewer, exporting.running);
+    const tree = useTreeView(viewer.line[0].sfen);
+    const showsTree = useShowsTree(tree);
     useBookKeys(viewer, {
+        tree: showsTree,
         disabled: override !== null,
         onAnalysis: analysis.toggle,
         onHelp: () => setDialog("help"),
@@ -157,6 +163,7 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                         // 左の端の、メニューの入口の分は残す。
                         <div className="flex max-w-[calc(100%-2.5rem)] shrink-0 items-center gap-1">
                             <ReturnButtons />
+                            <ViewSwitch tree={tree} />
                             <FindSheet entries={entries} />
                             {menu}
                         </div>
@@ -177,6 +184,7 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                                 onOpen={() => actions.setPanel("export")}
                             />
                         }
+                        views={<ViewSwitch tree={tree} />}
                         menu={menu}
                     />
                 </div>
@@ -192,10 +200,10 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                     preview={preview}
                 />
                 {phone ? (
-                    <PanelArea analysis={analysis} exporting={exporting} />
+                    <PanelArea analysis={analysis} exporting={exporting} tree={tree} />
                 ) : (
                     <div className="relative">
-                        <PanelArea analysis={analysis} exporting={exporting} />
+                        <PanelArea analysis={analysis} exporting={exporting} tree={tree} />
                         {notices}
                     </div>
                 )}
@@ -260,9 +268,9 @@ export function BookViewer({
 
     const actions: Viewer["actions"] = {
         goTo: (ply) => update((now) => goTo(now, ply, shownIn(now))),
-        choose(usi, at) {
+        choose(usi, at, then) {
             setPreview(null);
-            update((now) => choose(now, usi, shownIn(now), at));
+            update((now) => choose(now, usi, shownIn(now), at, then));
         },
         open: (line, from, options) => update((now) => openLine(now, line, from, options)),
         openSimilar: (found, index) => update((now) => openSimilar(now, found, index)),

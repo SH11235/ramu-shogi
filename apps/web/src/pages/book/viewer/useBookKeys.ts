@@ -7,13 +7,15 @@ import { hasOpenDialog, isTyping } from "./keys";
 const PLIES_WITH_SHIFT = 10;
 
 interface Options {
+    /** 木を出している。上下のキーで、同じ局面の別の手へ移る。 */
+    tree?: boolean;
     /** 盤を差し替えている間は、手を送らない。 */
     disabled: boolean;
     onAnalysis: () => void;
     onHelp: () => void;
 }
 
-export function useBookKeys(viewer: BookViewer, { disabled, onAnalysis, onHelp }: Options) {
+export function useBookKeys(viewer: BookViewer, { tree, disabled, onAnalysis, onHelp }: Options) {
     const { view, line, current, actions, loading } = viewer;
     const first = line[0].ply;
     const last = line[line.length - 1].ply;
@@ -39,6 +41,12 @@ export function useBookKeys(viewer: BookViewer, { disabled, onAnalysis, onHelp }
         if (arrow && event.shiftKey) {
             const step = arrow === "Left" || arrow === "Up" ? -PLIES_WITH_SHIFT : PLIES_WITH_SHIFT;
             return act(() => actions.goTo(view.ply + step));
+        }
+        if (tree && (arrow === "Up" || arrow === "Down")) {
+            const from = line[current.ply - first - 1];
+            const rank = from?.moves.findIndex(({ usi }) => usi === current.move) ?? -1;
+            const other = from?.moves[arrow === "Up" ? rank - 1 : rank + 1];
+            return act(() => other && actions.choose(other.usi, from.ply));
         }
         if (/^[1-9]$/.test(key) && view.panel === "moves") {
             const move = loading ? undefined : current.moves[Number(key) - 1];

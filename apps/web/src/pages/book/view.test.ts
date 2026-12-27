@@ -107,6 +107,15 @@ describe("choose", () => {
         ]);
     });
 
+    it("続けて指す手も、1 回の分岐で入る", () => {
+        const { view, history } = choose(reading(2), "other", shown, 1, ["next"]);
+        expect(view.line.moves).toEqual(["a", "other", "next"]);
+        expect([view.ply, view.before?.ply, history]).toEqual([3, 2, "push"]);
+        // 全部が手順の上にあれば、分岐しない。
+        const along = choose(reading(1), "b", shown, 1, ["c"]);
+        expect([along.view.ply, along.view.before, along.history]).toEqual([3, null, "replace"]);
+    });
+
     it("検討の欄は開いたまま、画像の確認は閉じる", () => {
         const analyzing = { ...reading(), panel: "analyze" as const };
         expect(choose(analyzing, "other", shown).view.panel).toBe("analyze");

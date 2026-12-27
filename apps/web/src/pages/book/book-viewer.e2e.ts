@@ -437,6 +437,44 @@ test("別の手を試して戻ると、その先も元の手順に戻る", async
     await expect(played).toHaveText(before);
 });
 
+for (const size of [
+    [1280, 800],
+    [820, 1180],
+    [390, 664],
+] as const) {
+    test(`${size.join("×")} のツリーで手を押すと、盤も木も跳ねずにその局面へ移る`, async ({
+        page,
+    }) => {
+        await openSample(page, size);
+        const before = await boxOf(board(page));
+        await page.getByRole("button", { name: "ツリー", exact: true }).click();
+        const tree = page.getByRole("region", { name: "定跡の木" });
+        const move = tree.locator('[data-tree-move][aria-label^="13手目 4八銀"]');
+        await expect(move).toBeInViewport({ ratio: 1 });
+        // 手順の外の手の先も届いてから押す。
+        await expect(tree.getByRole("button", { name: "13手目 4八銀 の先を開く" })).toBeVisible();
+        const pressed = await boxOf(move);
+        await move.click();
+        await expect(page).toHaveURL(/ply=13/);
+        await expect(move).toHaveAttribute("aria-current", "step");
+        const reply = tree.locator('[data-tree-move][aria-label^="14手目"]').first();
+        await expect(reply).toBeInViewport({ ratio: 1 });
+        await expect
+            .poll(async () => (await boxOf(move)).x)
+            .toBeLessThanOrEqual(pressed.x - pressed.width);
+        // 縦には、候補手の終わりが入る分だけ送る。
+        const after = await boxOf(move);
+        expect(Math.abs(after.y - pressed.y)).toBeLessThanOrEqual(2 * 40 + 8);
+        expect(await boxOf(board(page))).toEqual(before);
+
+        await page.goBack();
+        await expect(page).toHaveURL(/ply=12/);
+        await expect(move).not.toHaveAttribute("aria-current", "step");
+        await page.reload();
+        await expect(tree.locator("[aria-current]")).toHaveAttribute("aria-label", /^12手目/);
+    });
+}
+
 test("ほかの手数の候補を開いている間の戻るは、欄だけを閉じる", async ({ page }) => {
     await openSample(page, [390, 664], "&ply=9");
     await candidates(page).nth(1).click();

@@ -92,8 +92,8 @@ export interface BookViewer {
     failure: BookErrorCode | null;
     actions: {
         goTo(ply: number): void;
-        /** `at` を省くと、いまの局面から。 */
-        choose(usi: string, at?: number): void;
+        /** `at` を省くと、いまの局面から。`then` は、続けて指す手。 */
+        choose(usi: string, at?: number, then?: readonly string[]): void;
         open(line: BookLine, from: LineOrigin, options?: OpenLineOptions): void;
         openSimilar(found: SimilarPosition[], index: number): void;
         previousLine(): void;

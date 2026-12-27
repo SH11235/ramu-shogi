@@ -15,11 +15,13 @@ interface TitleRowProps {
     entries: readonly BookEntry[];
     /** 進んでいる書き出し。 */
     badge: ReactNode;
+    /** 候補手と手順の見せ方の切り替え。 */
+    views: ReactNode;
     menu: ReactNode;
 }
 
 /** 帯の下の行。幅 768px 以上だけ。 */
-export function TitleRow({ entries, badge, menu }: TitleRowProps) {
+export function TitleRow({ entries, badge, views, menu }: TitleRowProps) {
     const { book, state, view, layout, actions } = useBookViewer();
     const wide = layout.kind === "wide";
     const { moves } = state.additions;
@@ -65,6 +67,7 @@ export function TitleRow({ entries, badge, menu }: TitleRowProps) {
             )}
             {badge}
             <span className="flex-1" />
+            {views}
             {entries.map(({ id, label, usageAction, onSelect }) =>
                 id === "paste" ? (
                     <PasteButton key={id} />

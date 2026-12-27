@@ -1,0 +1,238 @@
+import { applyMoveWithState, type PositionState, positionToBookKey } from "@shogi/app-core";
+import type { BookMove, BookPosition } from "@shogi/book-client";
+import type { BookTreeNode } from "@shogi/ui/components/book/BookMoveTree";
+import type { ViewerPosition } from "../viewer/context";
+
+/** 手で開け閉めした所。何もしていない所は、初めに見せる形になる。 */
+export interface TreeFolds {
+    opened: ReadonlySet<string>;
+    closed: ReadonlySet<string>;
+    /** 「ほか n」を押して、候補手を全部出した所。 */
+    full: ReadonlySet<string>;
+}
+
+export const NO_FOLDS: TreeFolds = { opened: new Set(), closed: new Set(), full: new Set() };
+
+export interface TreeNode extends BookTreeNode {
+    ply: number;
+    parent: number;
+    /** この手を指す前の局面。根は、その局面。 */
+    before: PositionState;
+    /** 根と、手でない箱では null。 */
+    usi: string | null;
+    /** 候補手に載っている値。載っていない手は null。 */
+    move: BookMove | null;
+    /** この手を指した局面。まだ読んでいなければ、先の手は分からない。 */
+    unread: string | null;
+    /** `more` の箱に隠れている手の数。 */
+    hidden: number;
+    /** `note` の箱: 同じ局面が、いまの手順かこの枝の手前にある。`back` は、手前へ戻って千日手になる。 */
+    same: { ply: number; back: boolean } | null;
+}
+
+interface Place {
+    position: PositionState;
+    sfen: string;
+}
+
+const CACHE_LIMIT = 5000;
+
+/** 1 手指した局面。同じ木を何度も組み立てるので、覚えておく。 */
+export function createFollow() {
+    const cache = new Map<string, Place>();
+    return ({ position, sfen }: Place, usi: string): Place => {
+        const key = `${sfen} ${usi}`;
+        const known = cache.get(key);
+        if (known) return known;
+        if (cache.size >= CACHE_LIMIT) cache.clear();
+        const { next } = applyMoveWithState(position, usi);
+        const place = { position: next, sfen: positionToBookKey(next) };
+        cache.set(key, place);
+        return place;
+    };
+}
+
+interface TreeOptions {
+    line: readonly ViewerPosition[];
+    /** いまの局面の手数。 */
+    ply: number;
+    /** 手順の外の局面。 */
+    reads: ReadonlyMap<string, BookPosition>;
+    folds: TreeFolds;
+    /** 開いた所に、まず出す手の数。 */
+    limit: number;
+    /** 手数ごとの、上位でなくても出しておく候補手。 */
+    keep?: (ply: number) => string | null;
+    follow: ReturnType<typeof createFollow>;
+}
+
+/** 組み立てている途中の手。 */
+interface Open {
+    id: number;
+    place: Place;
+    moves: readonly BookMove[];
+    /** 手順の上なら、その添字。 */
+    index: number | null;
+    /** 初めの形。`all` は分かれた手を並べ、`one` は 1 手だけ続け、`none` は先を出さない。 */
+    rest: "all" | "one" | "none";
+    /** 手順を離れてからの局面。 */
+    trail: { sfen: string; ply: number; before: Open["trail"] } | null;
+}
+
+/**
+ * いまの手順を幹にした木。いまの局面までは分かれた手も並べ、その先と候補手は 1 本ずつ続ける。
+ * 手順の外の局面は `reads` にある分だけ続くので、読むほど伸びる。
+ */
+export function buildTree({ line, ply, reads, folds, limit, keep, follow }: TreeOptions) {
+    const nodes: TreeNode[] = [];
+    const start = line[0].ply;
+    const now = ply - start;
+    const pliesInLine = new Map<string, number>();
+    for (const at of line) if (!pliesInLine.has(at.sfen)) pliesInLine.set(at.sfen, at.ply);
+
+    const add = (parent: number, node: Partial<TreeNode> & Pick<TreeNode, "key" | "before">) => {
+        const id = nodes.length;
+        nodes.push({
+            children: [],
+            onPath: false,
+            kind: "move",
+            fan: null,
+            ply: id === 0 ? start : nodes[parent].ply + 1,
+            parent,
+            usi: null,
+            move: null,
+            unread: null,
+            hidden: 0,
+            same: null,
+            ...node,
+        });
+        return id;
+    };
+    const movesAt = (index: number) => {
+        const at = line[index];
+        return at.known === null ? (reads.get(at.sfen)?.moves ?? at.moves) : at.moves;
+    };
+    const restAt = (index: number) => (index <= now ? "all" : "one");
+    /** 同じ局面が前にあれば、その手数。 */
+    const sameAs = (sfen: string, at: number, trail: Open["trail"]) => {
+        const inLine = pliesInLine.get(sfen);
+        if (inLine !== undefined) return { ply: inLine, back: inLine < at };
+        for (let step = trail; step; step = step.before) {
+            if (step.sfen === sfen) return { ply: step.ply, back: true };
+        }
+        return null;
+    };
+
+    const root = add(0, { key: "/", before: line[0].position, onPath: true });
+    const stack: Open[] = [
+        { id: root, place: line[0], moves: movesAt(0), index: 0, rest: restAt(0), trail: null },
+    ];
+    let current = root;
+    for (let open = stack.pop(); open; open = stack.pop()) {
+        const { id, place, moves, index, rest, trail } = open;
+        const { key } = nodes[id];
+        const next = index === null ? null : (line[index + 1]?.move ?? null);
+        const passed = next === null ? undefined : moves.find(({ usi }) => usi === next);
+        const count = moves.length + (next !== null && !passed ? 1 : 0);
+        const fanned = folds.opened.has(key) || (rest === "all" && !folds.closed.has(key));
+
+        let shown: (BookMove | null)[];
+        if (fanned) {
+            const all = folds.full.has(key) || moves.length <= limit + 1;
+            const kept = index === null ? null : keep?.(nodes[id].ply);
+            shown = moves.filter(
+                (move, rank) => all || rank < limit || move === passed || move.usi === kept,
+            );
+            if (next !== null && !passed) shown.push(null);
+        } else if (next !== null) shown = [passed ?? null];
+        else shown = rest === "none" ? [] : moves.slice(0, 1);
+
+        const children: number[] = [];
+        const { same } = nodes[id];
+        const opens = same ? rest === "none" : rest === "none" ? count > 0 : count > 1;
+        nodes[id].fan = opens ? fanned : null;
+        nodes[id].children = children;
+        if (same) {
+            if (rest === "none" && !fanned) continue;
+            children.push(add(id, { key: `${key}=`, kind: "note", before: place.position, same }));
+            continue;
+        }
+
+        // 1 つの先を開いたら、並びのほかの手は続けない。開いた分だけ下へ押し出されずに済む。
+        const keepsShort =
+            (index !== null && index < now) ||
+            shown.some((move) => folds.opened.has(`${key}${move?.usi ?? next}/`));
+        const branches: Open[] = [];
+        for (const move of shown) {
+            const usi = move?.usi ?? next;
+            if (usi === null) continue;
+            const childKey = `${key}${usi}/`;
+            const onPath = index !== null && usi === next;
+            const child = add(id, { key: childKey, before: place.position, usi, move, onPath });
+            children.push(child);
+            if (onPath) {
+                const at = index + 1;
+                if (at === now) current = child;
+                branches.push({
+                    id: child,
+                    place: line[at],
+                    moves: movesAt(at),
+                    index: at,
+                    rest: restAt(at),
+                    trail: null,
+                });
+                continue;
+            }
+            const after = follow(place, usi);
+            const read = reads.get(after.sfen);
+            nodes[child].same = sameAs(after.sfen, nodes[child].ply, trail);
+            nodes[child].unread = read || nodes[child].same ? null : after.sfen;
+            branches.push({
+                id: child,
+                place: after,
+                moves: read?.moves ?? [],
+                index: null,
+                rest: keepsShort ? "none" : "one",
+                trail: { sfen: after.sfen, ply: nodes[child].ply, before: trail },
+            });
+        }
+        const hidden = count - shown.length;
+        if (fanned && hidden > 0) {
+            children.push(
+                add(id, { key: `${key}+`, kind: "more", before: place.position, hidden }),
+            );
+        }
+        stack.push(...branches.reverse());
+    }
+    return { nodes, current };
+}
+
+const withKey = (keys: ReadonlySet<string>, key: string, on: boolean) => {
+    const next = new Set(keys);
+    if (on) next.add(key);
+    else next.delete(key);
+    return next;
+};
+
+/** 分かれた手を出しているか (`fan`) を、逆にする。たたむと、次に開くときはまた上位の手だけにする。 */
+export const toggleFold = ({ opened, closed, full }: TreeFolds, key: string, fan: boolean) => ({
+    opened: withKey(opened, key, !fan),
+    closed: withKey(closed, key, fan),
+    full: fan ? withKey(full, key, false) : full,
+});
+
+export const showAll = (folds: TreeFolds, key: string): TreeFolds => ({
+    ...folds,
+    full: withKey(folds.full, key, true),
+});
+
+/** 手順のどこから、どの手を続けて指すと `id` に着くか。 */
+export function routeTo(nodes: readonly TreeNode[], id: number) {
+    const moves: string[] = [];
+    let at = id;
+    while (!nodes[at].onPath) {
+        moves.unshift(nodes[at].usi as string);
+        at = nodes[at].parent;
+    }
+    return { ply: nodes[at].ply, moves };
+}
