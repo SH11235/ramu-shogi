@@ -87,7 +87,7 @@ export interface BookTreeBox {
     read?: Pick<BookRead, "score" | "past"> & { mate: string };
     /** いまの局面の 1 位の手。手番の印を、同じ色の丸の「1」に替える。 */
     best?: boolean;
-    /** 手の名前の後に添える言葉。 */
+    /** 手の名前の後に添える言葉。値のある手では、`ahead` の代わりに出す。 */
     tag?: string;
     /** 足した手か、足した手で値が替わった手。 */
     added?: boolean;
@@ -714,7 +714,7 @@ function TreeBox({
                     <FitText align="start">{text}</FitText>
                 </span>
                 {kind === "more" && <ChevronIcon className="opacity-100" />}
-                {tag && <span className="shrink-0">{tag}</span>}
+                {tag && value === undefined && <span className="shrink-0">{tag}</span>}
                 {value !== undefined && (
                     <span className={VALUE_COLUMN}>
                         {value === null ? (
@@ -733,7 +733,7 @@ function TreeBox({
                                 past={read.past !== null}
                             />
                         ) : (
-                            ahead && <FitText>{ahead}</FitText>
+                            (tag ?? ahead) && <FitText>{tag ?? ahead}</FitText>
                         )}
                     </span>
                 )}

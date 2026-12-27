@@ -231,7 +231,7 @@ export function MatchNnueDownloadDialog({
                                                 aria-label={t("match.nnueDownload.progressLabel")}
                                                 value={loaded}
                                                 max={total || 1}
-                                                className="h-2 w-full accent-wafuu-shu"
+                                                className="h-2 w-full overflow-hidden rounded-full bg-muted [&::-moz-progress-bar]:bg-wafuu-shu [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-wafuu-shu"
                                             />
                                             <p className="tabular-nums">
                                                 {progress?.phase === "validating"

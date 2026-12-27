@@ -131,7 +131,8 @@ export function TreePanel({ table, tree, height }: TreePanelProps) {
         }
         const name = formatBookMove(before, usi, notation);
         const then = nodes[parent].onPath ? ahead(ply - 1, usi) : undefined;
-        const played = !onPath && kifuMoveAt(view, ply - 1) === usi;
+        // 途中から棋譜と違う手順でも、同じ手数に同じ手が出てくる。
+        const played = !onPath && nodes[parent].onPath && kifuMoveAt(view, ply - 1) === usi;
         const isCandidate = parent === now && isShown;
         const read = isCandidate ? reading?.placed.find((at) => at.usi === usi) : undefined;
         const labels = candidateLabels();
@@ -141,7 +142,8 @@ export function TreePanel({ table, tree, height }: TreePanelProps) {
             detail: [
                 move?.value != null && t("bookPage.moves.value", { value: signed(move.value) }),
                 move && move.origin !== "book" && t("bookPage.moves.added"),
-                read && move === null && labels.outside,
+                move === null && labels.outside,
+                played && t("bookPage.moves.record"),
                 read && bookReadText(read.score, labels),
                 read && pastDepth(read, reading),
             ]
