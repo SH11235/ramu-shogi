@@ -235,6 +235,8 @@ describe("検討", () => {
             expect(pressed.added).toBeGreaterThan(20);
             expect(pressed.undone).toBeGreaterThan(20);
         },
+        // 120 回描き直すので、ほかの試験と並んで走ると既定の 5 秒に収まらない。
+        20_000,
     );
 
     it("値を替えた知らせと、取り消した手を元に戻すボタンを出す", async () => {

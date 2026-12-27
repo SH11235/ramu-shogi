@@ -18,6 +18,8 @@ function labelOf(action: RowAction, groups: readonly AddedGroup[]): string {
     return length > 1 ? t("bookPage.analyze.addMany", { n: length }) : t("bookPage.analyze.add");
 }
 
+const ADD = { usageAction: "book.add" };
+
 interface RowButtonProps {
     action: RowAction;
     /** 行の手。 */
@@ -37,7 +39,7 @@ export function RowButton({ action, move, busy, onPress, onLook }: RowButtonProp
             variant="outline"
             className={ROW_BUTTON_CLASS}
             aria-label={`${move} ${label}`}
-            data-usage-action={action.kind === "undo" ? undefined : "book.add"}
+            data-usage-action={action.kind === "undo" ? undefined : ADD.usageAction}
             // 足している間に使えなくすると、キーで押したときにフォーカスを失う。
             aria-busy={busy}
             disabled={same}
