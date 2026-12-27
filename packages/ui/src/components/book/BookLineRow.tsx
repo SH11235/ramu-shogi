@@ -75,7 +75,11 @@ export function BookLineRow({
                 aria-current={current ? "step" : undefined}
                 onMouseDown={keepFocus}
                 onClick={onSelect}
-                className="flex h-full min-w-0 flex-1 cursor-pointer items-center rounded-md ps-1 pe-15 text-left text-sm whitespace-nowrap focus-visible:focus-ring-inset"
+                className={cn(
+                    "flex h-full min-w-0 flex-1 cursor-pointer items-center rounded-md ps-1 text-left text-sm whitespace-nowrap focus-visible:focus-ring-inset",
+                    // 「ほか n」が出ている行では、2 つのボタンを重ねない。
+                    more > 0 && current ? "me-15" : "pe-15",
+                )}
             >
                 <span
                     className={cn(

@@ -1,3 +1,4 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
 import { SECTION_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
@@ -136,7 +137,13 @@ export function SimilarPanel({ at, height }: SimilarPanelProps) {
         </Button>
     );
     return (
-        <section className="flex h-full min-w-0 flex-col md:pb-2">
+        // 欄の高さは中身で決まる幅もあるので、入らない分は縮めて札を送れるようにする。
+        <section
+            className={cn(
+                "flex h-full min-w-0 flex-col md:pb-2",
+                height !== undefined && "min-h-0",
+            )}
+        >
             {reason && (
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-border px-2 py-2 md:px-0">
                     <p className="text-base leading-6 font-medium text-wafuu-sumi">{reason}</p>
