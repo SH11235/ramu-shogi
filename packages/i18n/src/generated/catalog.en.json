@@ -284,7 +284,7 @@
     "bookPage.image.fitHint": "Drag the four dots to the corners of the board",
     "bookPage.image.gote": "Gote to move",
     "bookPage.image.hands": "In hand",
-    "bookPage.image.hint": "Press a square on the board that was read to fix it",
+    "bookPage.image.hint": "If a piece is wrong, press its square to fix it",
     "bookPage.image.inCheck": "{turn, select, sente {Gote is in check on Sente''s turn} other {Sente is in check on Gote''s turn}}",
     "bookPage.image.known": "This position is in the book",
     "bookPage.image.missing": "Missing pieces",

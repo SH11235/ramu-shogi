@@ -33,7 +33,7 @@
     "image.doublePawn": "Two pawns on file {file}",
     "image.deadPiece": "A piece has no moves",
     "image.inCheck": "{turn, select, sente {Gote is in check on Sente''s turn} other {Sente is in check on Gote''s turn}}",
-    "image.hint": "Press a square on the board that was read to fix it",
+    "image.hint": "If a piece is wrong, press its square to fix it",
     "image.undo": "Restore {square} as read",
     "image.source": "Your image",
     "image.fitHint": "Drag the four dots to the corners of the board",
