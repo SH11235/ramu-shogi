@@ -15,11 +15,11 @@ import { useBookViewer } from "./context";
 import { useNoticeRoom } from "./useBookLayout";
 
 /** 横長は盤の右、ほかは盤の下に、欄の全部を 1 つの枠で出す。 */
-function areaStyle({ layout, view }: ReturnType<typeof useBookViewer>): CSSProperties {
+function areaStyle({ layout, view, image }: ReturnType<typeof useBookViewer>): CSSProperties {
     const { kind, cell, pageHeight, panelHeight, movesWidth, lineWidth } = layout;
     if (kind === "phone") {
         const height =
-            view.panel === "image" ? pageHeight - APP_HEADER_HEIGHT - 9 * cell - 20 : null;
+            view.panel === "image" && image ? pageHeight - APP_HEADER_HEIGHT - 9 * cell - 20 : null;
         return { width: rem(movesWidth), height: rem(height ?? panelHeight) };
     }
     const width = kind === "middle" ? movesWidth : movesWidth + BOOK_GAP + lineWidth;

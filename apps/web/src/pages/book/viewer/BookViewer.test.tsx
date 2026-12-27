@@ -1,0 +1,217 @@
+import type { BookClient } from "@shogi/book-client";
+import {
+    createMemoryHistory,
+    createRootRoute,
+    createRoute,
+    createRouter,
+    RouterProvider,
+} from "@tanstack/react-router";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestBook, HIRATE } from "../book-test-support";
+import type { AfterOpen } from "../open/afterOpen";
+import { sampleLine } from "../sample";
+import { type BookView, setPanel, startView } from "../view";
+import { BookViewer } from "./BookViewer";
+import { useBookViewer } from "./context";
+
+vi.mock("../../../components/PageHeader", () => ({
+    PageHeader: ({ right }: { right: React.ReactNode }) => right,
+}));
+vi.mock("../../../components/HeaderNav", () => ({ HeaderNav: () => null }));
+
+/** 画像の中の局面。先手が 2六歩と指した後の、後手番。 */
+const PICTURED = "lnsgkgsnl/1r5b1/ppppppppp/9/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL w -";
+vi.mock("../image/ImagePanel", () => ({
+    ImagePanel: () => {
+        const { actions } = useBookViewer();
+        const line = { start: PICTURED, startPly: 1, moves: [] };
+        return (
+            <button type="button" onClick={() => actions.open(line, "image")}>
+                この局面を開く
+            </button>
+        );
+    },
+}));
+
+const NOTHING: AfterOpen = {
+    different: false,
+    inherit: null,
+    left: null,
+    unstored: null,
+    offersStore: false,
+    given: null,
+};
+const YAGURA = sampleLine("yagura");
+const { book: base } = createTestBook({
+    [YAGURA.moves.slice(0, 2).join(" ")]: `${YAGURA.moves[2]}:40 2g2f:30`,
+    "": "2g2f:44 7g7f:40",
+    "2g2f": "8c8d:38",
+    "2g2f 8c8d": "2f2e:40",
+    "2g2f 8c8d 2f2e": "8d8e:41",
+});
+const book = { ...base, similar: async () => undefined };
+
+let width = 1280;
+let height = 800;
+beforeEach(() => {
+    width = 1280;
+    height = 800;
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => width);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => height);
+});
+afterEach(() => vi.restoreAllMocks());
+
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+
+async function show(initial: BookView) {
+    const rootRoute = createRootRoute();
+    const page = () => (
+        <BookViewer
+            client={{ recent: async () => [] } as unknown as BookClient}
+            book={book}
+            after={NOTHING}
+            initial={initial}
+            openFailure={null}
+            onOpen={async () => undefined}
+            onClose={() => undefined}
+        />
+    );
+    const history = createMemoryHistory({ initialEntries: ["/book"] });
+    history.replace("/book", { book: { id: book.id, view: initial } } as never);
+    history.flush();
+    const router = createRouter({
+        routeTree: rootRoute.addChildren([
+            createRoute({ getParentRoute: () => rootRoute, path: "/book", component: page }),
+            createRoute({ getParentRoute: () => rootRoute, path: "/studies" }),
+        ]),
+        history,
+    });
+    await act(async () => {
+        render(<RouterProvider router={router as never} />);
+        await router.load();
+    });
+    await settle();
+    return {
+        router,
+        async go(step: "back" | "forward") {
+            router.history[step]();
+            await settle();
+        },
+        async paste(text: string) {
+            fireEvent.paste(document.body, { clipboardData: { getData: () => text, files: [] } });
+            await settle();
+        },
+        async press(name: string | RegExp) {
+            fireEvent.click(screen.getByRole("button", { name }));
+            await settle();
+        },
+    };
+}
+
+const title = () => screen.getByRole("heading", { level: 1 }).textContent;
+/** いまの局面の読み上げ。 */
+const place = () => screen.getAllByRole("status")[0].textContent;
+const lineRows = () => {
+    const list = screen.getByRole("heading", { name: "棋譜" }).closest("section") as HTMLElement;
+    return within(list)
+        .getAllByRole("listitem")
+        .map(({ textContent }) => textContent?.replace(/ほか \d+/, ""));
+};
+const kifu = (sente: string, moves: string) => `先手：${sente}\n後手：乙\n手合割：平手\n${moves}`;
+const FIRST = kifu("甲", "1 ２六歩(27)\n2 ８四歩(83)\n3 ９六歩(97)\n4 ３四歩(33)");
+const SECOND = kifu("丙", "1 ７六歩(77)\n2 ３四歩(33)");
+
+describe("戻る道", () => {
+    it("分かれている間だけ 1 つ出し、押すと手順を残したまま分かれた所へ戻る", async () => {
+        const { press } = await show(startView(YAGURA, 2, { opening: "yagura" }));
+        const whole = lineRows();
+        expect(whole).toHaveLength(YAGURA.moves.length + 1);
+        expect(screen.queryByRole("button", { name: /へ戻る$/ })).toBeNull();
+        await press(/^2六歩/);
+        expect([title(), place()]).toEqual(["矢倉", "3手目 ☗2六歩"]);
+        expect(lineRows()).toHaveLength(4);
+        await press("矢倉の手順へ戻る");
+        expect(place()).toBe("2手目 ☖8四歩");
+        expect(lineRows()).toEqual(whole);
+        expect(screen.queryByRole("button", { name: "矢倉の手順へ戻る" })).toBeNull();
+    });
+
+    it("表題は手順を分かれても変わらず、棋譜から分かれたら棋譜へ戻れる", async () => {
+        const { paste, press } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
+        await paste(FIRST);
+        expect([title(), place()]).toEqual(["甲 対 乙", "2手目 ☖8四歩"]);
+        await press(/^2五歩/);
+        await press("棋譜へ戻る");
+        expect(place()).toBe("2手目 ☖8四歩");
+        expect(lineRows()).toHaveLength(5);
+        expect(screen.queryByRole("button", { name: "棋譜へ戻る" })).toBeNull();
+    });
+});
+
+describe("渡された棋譜", () => {
+    it("定跡にない手の前で開き、消えない 1 行で言う。棋譜の手の行はその名前で並ぶ", async () => {
+        const { paste } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
+        await paste(FIRST);
+        expect(screen.getByText("3手目 ☗9六歩 から定跡にない手です")).toBeTruthy();
+        const played = screen.getByRole("button", { name: /^9六歩/ });
+        expect(played.textContent).toContain("棋譜の手");
+        expect(played.textContent).toContain("定跡にない");
+    });
+
+    it("反則の手の前で開き、止めた所と、その先が定跡の続きだと分かる", async () => {
+        const { paste, press } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
+        await paste(kifu("甲", "1 ２六歩(27)\n2 ８四歩(83)\n3 ２五歩打\n4 ３四歩(33)"));
+        const told = "3手目 ☗2五歩打 は反則なので、2手目までを開きました";
+        expect(screen.getByText(told)).toBeTruthy();
+        expect(lineRows()).toEqual([
+            "0開始局面",
+            "1☗2六歩+44",
+            "2☖8四歩+38",
+            "3手目 ☗2五歩打 は反則です",
+            "定跡の続き",
+            "3☗2五歩+40",
+            "4☖8五歩+41",
+        ]);
+        await press("1 手進む（→）");
+        expect(screen.getByText(told)).toBeTruthy();
+    });
+
+    it("2 局目から戻ると、表題も 1 局目に戻る", async () => {
+        const { paste, go } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
+        await paste(FIRST);
+        await paste(SECOND);
+        expect(title()).toBe("丙 対 乙");
+        await go("back");
+        expect([title(), place()]).toEqual(["甲 対 乙", "2手目 ☖8四歩"]);
+        await go("forward");
+        expect(title()).toBe("丙 対 乙");
+        await go("back");
+        await go("back");
+        expect(title()).toBe("平手");
+    });
+});
+
+describe("画像の局面", () => {
+    const hirate = startView({ start: HIRATE, startPly: 0, moves: [] });
+
+    it("定跡にある局面なら、定跡の手順の中の手数と名前で開く", async () => {
+        const { router, press } = await show(hirate);
+        const image = new File([], "board.png", { type: "image/png" });
+        fireEvent.paste(document.body, { clipboardData: { getData: () => "", files: [image] } });
+        await settle();
+        await press("この局面を開く");
+        expect(place()).toBe("1手目 ☗2六歩");
+        expect(lineRows()?.slice(0, 2)).toEqual(["0開始局面", "1☗2六歩+44"]);
+        // 端末の外に残る URL には、渡された局面を書かない。
+        expect(Object.keys(router.state.location.search)).toEqual(["book", "given"]);
+    });
+
+    it("画像が残っていなければ、スマホでも手送りと検討のボタンを出す", async () => {
+        width = 390;
+        height = 664;
+        await show(setPanel(hirate, "image").view);
+        expect(screen.getByRole("button", { name: "1 手進む（→）" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "検討" })).toBeTruthy();
+    });
+});

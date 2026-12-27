@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createTestBook, HIRATE, testReading } from "../book-test-support";
 import { walkLine } from "../positions";
-import { type HeldOrder, holdOrder } from "./useMoveTable";
+import { type HeldOrder, holdOrder, withPlayed } from "./useMoveTable";
 
 const START = walkLine({ start: HIRATE, startPly: 0, moves: [] })[0];
 const KNOWN = createTestBook({ "": "2g2f:44 7g7f:40 1g1f:0" }).book;
@@ -59,5 +59,23 @@ describe("holdOrder", () => {
         const added = createTestBook({ "": "3g3f:20" }).book;
         const at = { ...START, ...(await added.position(HIRATE)), passed: true };
         expect(holdOrder(first, { ...options, at })).toBe(first);
+    });
+});
+
+describe("withPlayed", () => {
+    const listed = ["2g2f", "7g7f", "1g1f", "5g5f", "9g9f"];
+
+    it("定跡に無い棋譜の手も行にする。広い画面では下に足し、スマホでは 4 行目に置く", () => {
+        expect(withPlayed(listed, "3g3f", false)).toEqual([...listed, "3g3f"]);
+        const raised = ["2g2f", "7g7f", "1g1f", "3g3f", "5g5f", "9g9f"];
+        expect(withPlayed(listed, "3g3f", true)).toEqual(raised);
+        expect(withPlayed(["2g2f"], "3g3f", true)).toEqual(["2g2f", "3g3f"]);
+    });
+
+    it("定跡にある棋譜の手は、見える所にあれば動かさず、スマホで下に隠れるときだけ上げる", () => {
+        expect(withPlayed(listed, "5g5f", true)).toBe(listed);
+        expect(withPlayed(listed, "9g9f", false)).toBe(listed);
+        expect(withPlayed(listed, "9g9f", true)).toEqual(["2g2f", "7g7f", "1g1f", "9g9f", "5g5f"]);
+        expect(withPlayed(listed, null, true)).toBe(listed);
     });
 });

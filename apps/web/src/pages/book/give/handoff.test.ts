@@ -11,7 +11,7 @@ describe("handedRecord", () => {
         expect(handedRecord({ sfen: `${HIRATE} 1`, moves, ply: 1, names })).toEqual({
             line: { start: HIRATE, startPly: 0, moves },
             names,
-            cut: false,
+            cut: null,
             ply: 1,
         });
     });

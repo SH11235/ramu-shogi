@@ -18,15 +18,17 @@ import {
 } from "@shogi/ui/components/shogi-match/utils/boardUtils";
 import { parseKif } from "@shogi/ui/components/shogi-match/utils/kifParser";
 import { detectKifuTextFormat } from "@shogi/ui/components/shogi-match/utils/kifuImport";
-import { isStartPly, plyForTurn } from "../view";
+import { walkLine } from "../positions";
+import { type CutMove, isStartPly, plyForTurn } from "../view";
+import { cutCsaMove, cutKifMove } from "./cutMove";
 
 /** 渡された棋譜か局面。手が無ければ局面 1 つ。 */
 export interface GivenRecord {
     line: BookLine;
     /** 先手・後手の名前。どちらも書かれていなければ null。 */
     names: [string, string] | null;
-    /** 読めない手か指せない手があり、その手前で止めた。 */
-    cut: boolean;
+    /** 読めないか指せないので、その手前で止めた手。 */
+    cut: CutMove | null;
     /** 開く局面の手数。無ければ、定跡に候補手がある最後の局面。 */
     ply?: number;
 }
@@ -34,7 +36,7 @@ export interface GivenRecord {
 interface Draft {
     start: PositionState;
     moves: string[];
-    cut: boolean;
+    cut: CutMove | null;
     names?: [string, string] | null;
 }
 
@@ -89,27 +91,33 @@ function playUsi(start: PositionState, moves: readonly string[]) {
     return played;
 }
 
+/** 指せる手だけの `moves` を、最後まで指した局面。 */
+const endOf = (start: PositionState, moves: string[]) =>
+    walkLine(lineOf(start, moves)).at(-1)?.position ?? start;
+
 function readCsa(text: string): Draft | null {
     // 1 行に手が並ぶものは、指せない手の手前の手まで捨てないように 1 手ずつの行にする。
     let lines = text.replace(/,(?=[+-]\d{4}[A-Z]{2})/g, "\n").split("\n");
-    let cut = false;
+    let cutLine: string | null = null;
     for (;;) {
         try {
             const record = parseCsaGameRecord(lines.join("\n"));
             const { senteName, goteName } = record;
             const placed = lines.some((line) => /^P[I1-9+-]/.test(line));
             if (!placed && record.moves.length === 0) return null;
+            const start = parseStudySfen(normalizeStudyStartSfen(record.startSfen));
+            const { moves } = record;
             return {
-                start: parseStudySfen(normalizeStudyStartSfen(record.startSfen)),
-                moves: record.moves,
+                start,
+                moves,
                 names: senteName || goteName ? [senteName ?? "", goteName ?? ""] : null,
-                cut,
+                cut: cutLine === null ? null : cutCsaMove(endOf(start, moves), cutLine),
             };
         } catch (error) {
             const issue = error instanceof CsaParseError ? error.issue : null;
-            if (cut || issue?.code !== "illegalMove" || !issue.line) return null;
+            if (cutLine !== null || issue?.code !== "illegalMove" || !issue.line) return null;
+            cutLine = lines[issue.line - 1];
             lines = lines.slice(0, issue.line - 1);
-            cut = true;
         }
     }
 }
@@ -234,7 +242,16 @@ function readKif(text: string): Draft | null {
         start,
         moves,
         names: sente || gote ? [sente, gote] : null,
-        cut: moves.length < found.length,
+        cut:
+            moves.length === found.length
+                ? null
+                : readable.length === moves.length
+                  ? { usi: null }
+                  : cutKifMove(
+                        endOf(start, moves),
+                        readable[moves.length].text ?? "",
+                        moves.at(-1),
+                    ),
     };
 }
 
@@ -273,7 +290,8 @@ function readUsi(text: string): Draft | null {
     const moves = playUsi(start, found);
     if (isMove && moves.length === 0) return null;
     const broken = found.length > 0 && BROKEN_USI_MOVE.test(rest.slice(end));
-    return { start, moves, cut: moves.length < found.length || broken };
+    const illegal = found.at(moves.length);
+    return { start, moves, cut: illegal || broken ? { usi: illegal ?? null } : null };
 }
 
 /** 玉が 1 枚ずつあり、駒が足りすぎず、手番の側が玉を取れる局面でないか。 */

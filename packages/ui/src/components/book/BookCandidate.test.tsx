@@ -100,6 +100,14 @@ it("検討の間は、続きの代わりに読んだ値と読み筋を並べ、�
     expect(row.contains(v.getByRole("button", { name: "足す" }))).toBe(false);
 });
 
+it("定跡に無い棋譜の手は、順位と値の代わりに、言葉で書く", () => {
+    const outside = { usi: "2g2f", value: null, origin: null };
+    const v = render(<BookCandidateRow {...props} move={outside} rank={null} played />);
+    const row = v.getByRole("button");
+    expect(row.textContent).toBe("–2六歩定跡にない棋譜");
+    expect(row.getAttribute("aria-label")).toBe("2六歩, 定跡にない, 棋譜");
+});
+
 it("上位から外れた手の値は色を外し、読み筋の代わりに、それを読んだ深さを書く", () => {
     const score = { kind: "cp", value: 82 } as const;
     const read = { score, pv: ["3c3d"], past: "深さ 10" };

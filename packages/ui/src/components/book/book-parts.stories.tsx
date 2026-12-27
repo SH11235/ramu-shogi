@@ -32,16 +32,18 @@ const labels = {
     move: (ply: number, rank: number | null, name: string) =>
         `${ply}手目 ${rank === null ? "" : `${rank}位 `}${name}`,
     moreAt: (ply: number, n: number) => `${ply}手目 ほか${n}`,
-    score: "評価値",
-    hand: "持ち駒",
-    places: (n: number) => `違い ${n}か所`,
-    turn: (s: string) => (s === "sente" ? "手番が先手" : "手番が後手"),
-    difference: (text: string) => `違い ${text}`,
-    present: (piece: string) => `${piece}がある`,
-    absent: (piece: string) => `${piece}が無い`,
-    pawnsTraded: (traded: boolean, file: string) => `${file}筋 歩交換${traded ? "" : "なし"}`,
 };
-const similarLabels = { ...labels, first: "最善" };
+const similarLabels = {
+    changes: (n: number) => `${n}か所違い`,
+    turn: (side: "sente" | "gote") => (side === "sente" ? "先手番" : "後手番"),
+    hands: "持ち駒",
+    noHands: "なし",
+    present: (piece: string) => `${piece} あり`,
+    absent: (piece: string) => `${piece} なし`,
+    pawnsTraded: (traded: boolean, file: string) => `${file}筋 歩交換${traded ? "" : "なし"}`,
+    best: "最善",
+    noValue: "値なし",
+};
 const start = createInitialPositionState();
 const differences: SimilarPosition["differences"] = [
     { kind: "moved", piece: "K", foundPiece: "K", from: "6h", to: "5i" },
@@ -59,7 +61,7 @@ function example(changes: number): SimilarPosition {
         changes,
         places: changes + 1,
         squares: ["6h", "5i", "4f", "7g", "8c", "9c"].slice(0, Math.max(2, changes)),
-        best: { usi: "7g7f", value: 33, playable: changes !== 5 },
+        best: { usi: "7g7f", value: 33 },
     };
 }
 function Candidates() {
@@ -215,16 +217,14 @@ function Parts() {
                     <LineRows />
                 </div>
                 {[1, 5, 6].map((n) => (
-                    <BookSimilarCard key={n} {...cards} layout="landscape" position={example(n)} />
+                    <BookSimilarCard key={n} {...cards} position={example(n)} />
                 ))}
             </div>
-            {(["portrait", "mobile"] as const).map((layout) => (
-                <div key={layout} className="grid w-full max-w-[390px] grid-cols-3 gap-1.5">
-                    {[3, 5, 6].map((n) => (
-                        <BookSimilarCard key={n} {...cards} layout={layout} position={example(n)} />
-                    ))}
-                </div>
-            ))}
+            <div className="grid w-full max-w-[390px] grid-cols-2">
+                {[3, 6].map((n) => (
+                    <BookSimilarCard key={n} {...cards} stacked showsHands position={example(n)} />
+                ))}
+            </div>
             <div className="flex gap-2">
                 <BookMiniBoard
                     sfen={STUDY_HIRATE_SFEN}

@@ -69,8 +69,26 @@ export function holdOrder(
     return { ...base, found, sorted: stopped && (sorts || base.sorted) };
 }
 
+/** スマホで送らずに見える所に置く、棋譜の手の行の位置。 */
+const PLAYED_AT = 3;
+
+/** 棋譜で指した手を、定跡に無くても必ず出す。行の少ない画面では、送らずに見える所まで上げる。 */
+export function withPlayed(
+    listed: readonly string[],
+    played: string | null,
+    raises: boolean,
+): readonly string[] {
+    if (played === null) return listed;
+    const at = listed.indexOf(played);
+    if (at !== -1 && (!raises || at <= PLAYED_AT)) return listed;
+    const others = listed.filter((usi) => usi !== played);
+    return raises
+        ? [...others.slice(0, PLAYED_AT), played, ...others.slice(PLAYED_AT)]
+        : [...others, played];
+}
+
 export interface MoveTable extends ShownPosition {
-    /** 定跡の手の行。 */
+    /** 定跡の手と、棋譜で指した手の行。 */
     rows: readonly MoveRow[];
     /** 「ほか n」にまとめた手の数。 */
     hidden: number;
@@ -95,7 +113,7 @@ export function useMoveTable(
     analysis: AnalysisSwitch,
     readings: ReadonlyMap<string, Reading>,
 ): MoveTable {
-    const { view } = useBookViewer();
+    const { view, layout } = useBookViewer();
     const shown = useShownPosition();
     const { at, next, played } = shown;
     const [opened, setOpened] = useState<OpenedMoves | null>(null);
@@ -116,7 +134,8 @@ export function useMoveTable(
     if (keeps !== held) setHeld(keeps);
 
     const full = opened?.sfen === at.sfen;
-    const listed = full ? order.book : order.brief;
+    const known = full ? order.book : order.brief;
+    const listed = withPlayed(known, played, layout.kind === "phone");
     const rowOf = (usi: string): MoveRow => {
         const index = at.moves.findIndex((move) => move.usi === usi);
         return {
@@ -130,7 +149,7 @@ export function useMoveTable(
     return {
         ...shown,
         rows: listed.map(rowOf),
-        hidden: order.book.length - listed.length,
+        hidden: order.book.length - known.length,
         found: order.found.filter((usi) => !listed.includes(usi)).map(rowOf),
         reads,
         reading,

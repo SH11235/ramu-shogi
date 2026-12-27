@@ -22,10 +22,31 @@ const KIF = `#KIF version=2.0 encoding=UTF-8
    7 ５六歩(57)   ( 0:01/00:00:04)
    8 ５四歩(53)   ( 0:01/00:01:05)`;
 
+describe("止めた手", () => {
+    const cut = (text: string) => readRecord(text)?.cut?.usi;
+
+    it("二歩・動けない所への手・成った手の名前を残す", () => {
+        expect(cut(`${KIF}\n   9 １五歩打`)).toBe("P*1e");
+        expect(cut(`${KIF}\n   9 １五歩(17)`)).toBe("1g1e");
+        expect(cut(`${KIF}\n   9 同　歩成(56)`)).toBe("5f5d+");
+        expect(cut("+7776FU\n-3334FU\n+8855UM")).toBe("8h5e+");
+        expect(cut("+7776FU\n-3334FU\n+0022FU")).toBe("P*2b");
+        expect(cut("startpos moves 7g7f 3c3d P*2b 8c8d")).toBe("P*2b");
+    });
+
+    it("動かした駒が書かれていなければ、盤と持ち駒から決め、決まらなければ残さない", () => {
+        expect(cut("▲７六歩 △３四歩 ▲５五角 △５五飛")).toBe("8b5e");
+        expect(cut("▲７六歩 △３四歩 ▲２二角成 △同銀 ▲５一角 ")).toBe("B*5a");
+        expect(cut("▲７六歩 △３四歩 ▲５五金")).toBeNull();
+        expect(cut("▲７六歩 △３四歩 ▲２?歩 △３二金")).toBeNull();
+        expect(cut("startpos moves 7g7f 7g7x")).toBeNull();
+    });
+});
+
 describe("KIF", () => {
     it("消費時間・コメント・対局者名つきの棋譜を読む", () => {
         const text = `${KIF}\n   9 投了\nまで8手で後手の勝ち\n`;
-        expect(readRecord(text)).toEqual({ line: yagura, names: ["山田", "鈴木"], cut: false });
+        expect(readRecord(text)).toEqual({ line: yagura, names: ["山田", "鈴木"], cut: null });
     });
 
     it("手番しか書いていない名前は、名前が無いものとして読む", () => {
@@ -42,19 +63,19 @@ describe("KIF", () => {
 
     it("変化は捨てて本譜だけを読む", () => {
         const text = `${KIF}\n\n変化：6手\n   6 ４二玉(51)\n   7 ２六歩(27)`;
-        expect(readRecord(text)).toMatchObject({ line: yagura, cut: false });
+        expect(readRecord(text)).toMatchObject({ line: yagura, cut: null });
     });
 
     it("いくつも並んだ棋譜は最初の 1 つだけを読む", () => {
         const second = "   1 ２六歩(27)\n   2 ３四歩(33)";
-        expect(readRecord(`${KIF}\n${KIF}`)).toMatchObject({ line: yagura, cut: false });
-        expect(readRecord(`${KIF}\n${second}`)).toMatchObject({ line: yagura, cut: false });
+        expect(readRecord(`${KIF}\n${KIF}`)).toMatchObject({ line: yagura, cut: null });
+        expect(readRecord(`${KIF}\n${second}`)).toMatchObject({ line: yagura, cut: null });
     });
 
     it("読めない手・指せない手・抜けた手の手前で止める", () => {
         const until = (line: string) => readRecord(`${KIF}\n${line}`);
         for (const line of ["   9 ２六？(27)", "   9 １五歩(17)", "  10 ２六歩(27)", "   9 パス"]) {
-            expect(until(line)).toMatchObject({ line: yagura, cut: true });
+            expect(until(line)).toMatchObject({ line: yagura, cut: expect.anything() });
         }
     });
 
@@ -64,7 +85,10 @@ describe("KIF", () => {
     ])(
         "手に見えないほど化けた%sも、後ろに次の手数が続けば、その手前で止めたことにする",
         (_, rest) => {
-            expect(readRecord(`${KIF}\n${rest}`)).toMatchObject({ line: yagura, cut: true });
+            expect(readRecord(`${KIF}\n${rest}`)).toMatchObject({
+                line: yagura,
+                cut: expect.anything(),
+            });
         },
     );
 
@@ -74,7 +98,7 @@ describe("KIF", () => {
         "反則勝ち\nまで8手で後手の勝ち\n\n変化：9手\n   9 ２六歩(27)\n  10 ３二金(41)",
         "中断\n   1 ２六歩(27)\n   2 ３四歩(33)",
     ])("終局の言葉は決めず、手が続かなければ終わりまで読めたとみなす: %j", (end) => {
-        expect(readRecord(`${KIF}\n   9 ${end}`)).toMatchObject({ line: yagura, cut: false });
+        expect(readRecord(`${KIF}\n   9 ${end}`)).toMatchObject({ line: yagura, cut: null });
     });
 
     it("「同」・成り・打つ手を読む", () => {
@@ -108,7 +132,7 @@ describe("KIF", () => {
                 moves: ["5a4b", "7g7f"],
             },
             names: ["山田", "鈴木"],
-            cut: false,
+            cut: null,
         });
         expect(readRecord(text.replace("六枚落ち", "香落ち"))?.line.start).toBe(
             "lnsgkgsn1/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w -",
@@ -145,7 +169,7 @@ describe("局面図と途中図", () => {
         expect(readRecord(DIAGRAM)).toEqual({
             line: { start: diagram, startPly: 4, moves: [] },
             names: null,
-            cut: false,
+            cut: null,
         });
     });
 
@@ -169,7 +193,7 @@ describe("KI2", () => {
 ▲２六歩`;
 
     it("移動元の無い書き方を読み、変化を捨てる", () => {
-        expect(readRecord(KI2)).toEqual({ line: yagura, names: ["山田", "鈴木"], cut: false });
+        expect(readRecord(KI2)).toEqual({ line: yagura, names: ["山田", "鈴木"], cut: null });
     });
 
     it("☗☖・半角の数字・文の中に書かれた手も読む", () => {
@@ -190,21 +214,21 @@ describe("KI2", () => {
             "8g8f",
             "8b8f",
         ]);
-        expect(read).toMatchObject({ cut: true });
+        expect(read).toMatchObject({ cut: expect.anything() });
         expect(read?.line.moves).toHaveLength(16);
     });
 
     it("化けた手の後に手が続けば、その手前で止める", () => {
         const until = (rest: string) => readRecord(`${KI2.split("\nまで")[0]}\n${rest}`);
-        expect(until("▲２?歩 △３二金")).toMatchObject({ line: yagura, cut: true });
-        expect(until("▲２?歩\n△３二金")).toMatchObject({ line: yagura, cut: true });
-        expect(until("▲投了")).toMatchObject({ line: yagura, cut: false });
+        expect(until("▲２?歩 △３二金")).toMatchObject({ line: yagura, cut: expect.anything() });
+        expect(until("▲２?歩\n△３二金")).toMatchObject({ line: yagura, cut: expect.anything() });
+        expect(until("▲投了")).toMatchObject({ line: yagura, cut: null });
     });
 
     it("手番の印が合わない手の手前で止める", () => {
         expect(readRecord("▲７六歩 △３四歩 △８四歩")).toMatchObject({
             line: { moves: ["7g7f", "3c3d"] },
-            cut: true,
+            cut: expect.anything(),
         });
         expect(readRecord("△３四歩 ▲７六歩")).toBeNull();
     });
@@ -230,20 +254,23 @@ T12
         expect(readRecord(`${CSA}\n%TORYO\n`)).toEqual({
             line: yagura,
             names: ["山田", "鈴木"],
-            cut: false,
+            cut: null,
         });
     });
 
     it("指せない手の手前で止める", () => {
-        expect(readRecord(`${CSA}\n+9999FU\n-3435FU`)).toMatchObject({ line: yagura, cut: true });
+        expect(readRecord(`${CSA}\n+9999FU\n-3435FU`)).toMatchObject({
+            line: yagura,
+            cut: expect.anything(),
+        });
         expect(readRecord("V2.2\nPI\n+\n+7776FU,-8384FU,+7979GI")).toMatchObject({
             line: { moves: ["7g7f", "8c8d"] },
-            cut: true,
+            cut: expect.anything(),
         });
     });
 
     it("いくつも並んだ棋譜は最初の 1 つだけを読む", () => {
-        expect(readRecord(`${CSA}\n%TORYO\n/\n${CSA}`)).toMatchObject({ line: yagura, cut: false });
+        expect(readRecord(`${CSA}\n%TORYO\n/\n${CSA}`)).toMatchObject({ line: yagura, cut: null });
     });
 
     it("局面だけの記述を 1 局面として読む", () => {
@@ -268,7 +295,7 @@ describe("USI の手順と SFEN", () => {
             `先手の定跡: "${usi}" です`,
             `position startpos moves ${usi}\nposition startpos moves 2g2f`,
         ]) {
-            expect(readRecord(text)).toEqual({ line: yagura, names: null, cut: false });
+            expect(readRecord(text)).toEqual({ line: yagura, names: null, cut: null });
         }
     });
 
@@ -276,7 +303,7 @@ describe("USI の手順と SFEN", () => {
         for (const next of ["7g7f", "7g7x"]) {
             expect(readRecord(`startpos moves ${usi} ${next} 8d8e`)).toMatchObject({
                 line: yagura,
-                cut: true,
+                cut: expect.anything(),
             });
         }
         expect(readRecord("startpos moves 7g7e")).toBeNull();

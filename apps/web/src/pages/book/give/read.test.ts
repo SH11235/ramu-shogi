@@ -19,7 +19,7 @@ describe("渡されたファイルの見分け", () => {
         ]) {
             expect(await readGivenFile(file)).toMatchObject({
                 kind: "record",
-                record: { line: { moves: ["7g7f", "3c3d"] }, names: ["山田", ""], cut: false },
+                record: { line: { moves: ["7g7f", "3c3d"] }, names: ["山田", ""], cut: null },
             });
         }
     });

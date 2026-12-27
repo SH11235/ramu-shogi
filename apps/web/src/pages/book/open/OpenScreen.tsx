@@ -10,7 +10,9 @@ import { PAGE_TITLE_CLASS } from "../../../components/PageHeading";
 import { LoadingIndicator } from "../../../components/PageLoading";
 import type { Asking, OpenFailure, Opening, OpenOptions } from "../BookPage";
 import { GiveProvider } from "../give/GiveProvider";
+import { seenPlace } from "../link";
 import { SAMPLE_ID, sampleUrl } from "../sample";
+import { EarlierPlaces } from "./EarlierPlaces";
 import { openFailure } from "./failure";
 import { GiveRow } from "./GiveRow";
 import { pickBookFile } from "./pickFile";
@@ -27,8 +29,8 @@ interface OpenScreenProps {
     failure: OpenFailure | null;
     /** 開くのに、ファイルを読む許可が要る定跡。 */
     asking: Asking | null;
-    /** URL の印の定跡がこの端末に無い、または渡された棋譜を開けない。 */
-    trouble: "missing" | "unreadable" | null;
+    /** URL の印の定跡か棋譜がこの端末に無い、または渡された棋譜を開けない。 */
+    trouble: "missing" | "forgotten" | "unreadable" | null;
     onOpen: (source: BookSource, options?: OpenOptions) => void;
 }
 
@@ -48,11 +50,12 @@ export function OpenScreen({
     const [removal, setRemoval] = useState<Removal | null>(null);
     const [pressed, setPressed] = useState(false);
     const [refusal, setRefusal] = useState<string | null>(null);
-    const alert =
-        refusal ??
-        (trouble === "missing"
-            ? t("bookPage.open.missing")
-            : trouble && t("bookPage.give.unreadable"));
+    const troubles = {
+        missing: t("bookPage.open.missing"),
+        forgotten: t("bookPage.open.forgotten"),
+        unreadable: t("bookPage.give.unreadable"),
+    };
+    const alert = refusal ?? (trouble && troubles[trouble]);
     /** 渡されて、まだ開けていない棋譜か画像。どの定跡を選んでも、それで開く。 */
     const given = opening?.given ?? failure?.given ?? asking?.given;
     const handed: RecentBook["last"] =
@@ -93,13 +96,15 @@ export function OpenScreen({
     /** 開いたときに見える局面。 */
     function lastIn(book: RecentBook): RecentBook["last"] {
         const { view, link } = waitingPlace(book);
-        if (view) return { line: view.line, ply: view.ply };
+        if (view) return seenPlace(view);
         return book.last && { ...book.last, ply: link?.ply ?? book.last.ply };
     }
 
     async function openRecent(book: RecentBook, fromStart = false, choose = false) {
-        const { id, access } = book;
-        const options = fromStart ? { fromStart } : waitingPlace(book);
+        await openIn(book, fromStart ? { fromStart } : waitingPlace(book), choose);
+    }
+
+    async function openIn({ id, access }: RecentBook, options: OpenOptions, choose = false) {
         if (access !== "choose" && !choose) return open({ kind: "recent", id }, options);
         const picked = await pickBookFile();
         if (picked) open({ kind: "recent", id, ...picked }, options);
@@ -177,7 +182,6 @@ export function OpenScreen({
                 openImage: openGiven,
                 openBook: open,
                 refuse: setRefusal,
-                isOpen: () => false,
             }}
             surface={phone ? "sheet" : "popover"}
         >
@@ -246,6 +250,10 @@ export function OpenScreen({
                                 })}
                             />
                         )}
+                        <EarlierPlaces
+                            books={listed}
+                            onOpen={(book, view) => void openIn(book, { view })}
+                        />
                         <SampleBook
                             downloaded={sample?.stored ?? false}
                             handed={handed}

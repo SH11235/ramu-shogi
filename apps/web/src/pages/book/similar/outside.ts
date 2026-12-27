@@ -1,4 +1,4 @@
-interface Reached {
+export interface Reached {
     ply: number;
     /** この局面へ進んだ手。開始局面は null。 */
     move: string | null;
@@ -10,8 +10,8 @@ interface Reached {
 export type OutsideReason =
     /** 候補手にある手を指したが、その先が無い。`ply` はその手。 */
     | { kind: "bookUntil"; ply: number }
-    /** 候補手に無い手を指した。`ply` はその手。 */
-    | { kind: "notCandidate"; ply: number }
+    /** 候補手に無い手を指した。`ply` はその手。`returns` は、後でまた定跡の局面に戻ること。 */
+    | { kind: "notCandidate"; ply: number; returns: boolean }
     | { kind: "unknownPosition" }
     | { kind: "unknownRecord" };
 
@@ -48,10 +48,11 @@ export function outsideOf(
     }
     const { ply: lastPly, moves } = line[last];
     const played = line[last + 1];
-    const inBook = moves.some(({ usi }) => usi === played.move);
-    return {
-        reason: { kind: inBook ? "bookUntil" : "notCandidate", ply: played.ply },
-        lastPly,
-        distance: ply - (inBook ? played.ply : lastPly),
-    };
+    if (moves.some(({ usi }) => usi === played.move)) {
+        const reason = { kind: "bookUntil", ply: played.ply } as const;
+        return { reason, lastPly, distance: ply - played.ply };
+    }
+    const returns = line.slice(index + 1).some((at) => at.moves.length > 0);
+    const reason = { kind: "notCandidate", ply: played.ply, returns } as const;
+    return { reason, lastPly, distance: ply - lastPly };
 }

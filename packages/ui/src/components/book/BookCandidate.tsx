@@ -209,7 +209,8 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                     aria-label={describe(name, props)}
                     data-usage-action={next ? undefined : BRANCH.usageAction}
                     className={cn(
-                        "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 ps-3 text-left whitespace-nowrap focus-visible:focus-ring-inset active:bg-wafuu-washi-warm",
+                        // 押せる高さに、行の区切りの線も入れる。
+                        "-mb-px flex min-w-0 flex-1 cursor-pointer items-center gap-2 self-stretch ps-3 text-left whitespace-nowrap focus-visible:focus-ring-inset active:bg-wafuu-washi-warm",
                         !action && "pe-3",
                     )}
                     onClick={() => onSelect(usi)}
@@ -226,20 +227,24 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                                     : "bg-wafuu-ai text-wafuu-ai-fg"),
                         )}
                     >
-                        {rank}
+                        {rank ?? (best ? null : "–")}
                     </span>
                     <span className={cn(NAME_COLUMN, "text-base", best && "font-semibold")}>
                         <FitText align="start">{name}</FitText>
                     </span>
-                    <span className={cn(VALUE_COLUMN, "text-base")}>
-                        {value === null ? (
-                            <BookNoValue
-                                label={origin === null ? labels.outside : labels.noValue}
-                            />
-                        ) : (
-                            <BookScore value={value} />
-                        )}
-                    </span>
+                    {origin === null && !read ? (
+                        <span className="shrink-0 text-xs">{labels.outside}</span>
+                    ) : (
+                        <span className={cn(VALUE_COLUMN, "text-base")}>
+                            {value === null ? (
+                                <BookNoValue
+                                    label={origin === null ? labels.outside : labels.noValue}
+                                />
+                            ) : (
+                                <BookScore value={value} />
+                            )}
+                        </span>
+                    )}
                     {read ? (
                         <>
                             <span className={cn(READ_COLUMN, "text-base")}>

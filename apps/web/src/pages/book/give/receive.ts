@@ -1,49 +1,58 @@
-import type { OpenBook } from "@shogi/book-client";
-import { t } from "@shogi/i18n";
-import { type BookView, type LineOrigin, lineEnd, type OpenLineOptions, openLine } from "../view";
-import { landingOf } from "./landing";
+import type { BookLine, OpenBook } from "@shogi/book-client";
+import {
+    type BookView,
+    type LineOrigin,
+    lineEnd,
+    type OpenLineOptions,
+    onKifu,
+    openLine,
+} from "../view";
+import { landingOf } from "./conclusion";
 import type { GivenRecord } from "./record";
 
 export interface Received {
-    line: GivenRecord["line"];
+    line: BookLine;
     from: LineOrigin;
     options: OpenLineOptions;
-    /** 渡した直後の知らせ。見ていた局面をそのまま開くなら無い。 */
-    message: string | null;
+}
+
+/**
+ * 渡された局面 `start` が定跡にあれば、定跡の中の手順で開く形にする。無ければ、局面のままにする。
+ */
+export async function locate(
+    book: Pick<OpenBook, "position" | "route">,
+    line: BookLine,
+    from: LineOrigin,
+    signal?: AbortSignal,
+): Promise<Received> {
+    const asGiven: Received = { line, from, options: {} };
+    const { known } = await book.position(line.start, signal);
+    if (!known) return asGiven;
+    const { line: route, mirrored } = await book.route(line.start, signal);
+    // 先後が逆に載っている局面を開くと、渡されたのと違う盤になる。
+    if (mirrored || route.moves.length === 0) return asGiven;
+    return { line: route, from: "book", options: { ply: lineEnd(route), given: true } };
 }
 
 /** 渡された棋譜か局面を、開いている定跡のどこで開くか。 */
 export async function receiveRecord(
-    book: Pick<OpenBook, "line">,
-    { line, names, cut, ply: shown }: GivenRecord,
+    book: Pick<OpenBook, "line" | "position" | "route">,
+    { line, names, cut, ply }: GivenRecord,
     signal?: AbortSignal,
 ): Promise<Received> {
     if (line.moves.length === 0) {
-        const from = shown === undefined ? "pasted" : "book";
-        return { line, from, options: {}, message: null };
+        if (ply === undefined) return locate(book, line, "pasted", signal);
+        return { line, from: "book", options: { given: true } };
     }
-    if (shown !== undefined) {
-        return { line, from: "kifu", options: { ply: shown, names }, message: null };
-    }
+    const about = { names, cut };
+    if (ply !== undefined) return { line, from: "kifu", options: { ...about, ply } };
     const { positions } = await book.line(line, { signal });
-    const { ply, bookPly } = landingOf(positions);
-    const count = { n: line.moves.length };
-    const message = cut
-        ? t("bookPage.give.cut", { n: lineEnd(line) })
-        : bookPly !== null && bookPly > line.startPly
-          ? t("bookPage.give.recordUntil", { ...count, m: bookPly })
-          : t("bookPage.give.record", count);
-    return { line, from: "kifu", options: { ply, names }, message };
+    return { line, from: "kifu", options: { ...about, ply: landingOf(positions) } };
 }
 
-/** 定跡を開くと同時に棋譜を渡されたときの、最初の画面。 */
-export const receivedView = (view: BookView, { line, from, options }: Received): BookView => ({
-    ...openLine(view, line, from, options).view,
-    before: null,
-});
+/** 定跡を開くと同時に棋譜か局面を渡されたときの、最初の画面。 */
+export const receivedView = (view: BookView, { line, from, options }: Received): BookView =>
+    openLine(view, line, from, { ...options, opens: true }).view;
 
-/** その棋譜か局面を、もう渡されているか。 */
-export function isOpenRecord({ kifu, from, line }: BookView, { line: given }: GivenRecord) {
-    if (given.moves.length === 0) return from === "pasted" && line.start === given.start;
-    return kifu?.line.start === given.start && kifu.line.moves.join() === given.moves.join();
-}
+/** 見ている手順のうち、渡された棋譜の終わりの手数。棋譜の上にいなければ null。 */
+export const recordEnd = (view: BookView) => (onKifu(view) ? lineEnd(view.opened.line) : null);

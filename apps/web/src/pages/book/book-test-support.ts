@@ -3,11 +3,11 @@ import type {
     AddedGroup,
     AheadMove,
     AheadRequest,
-    BookLine,
     BookMove,
     BookPosition,
     BookState,
     OpenBook,
+    SeenPlace,
 } from "@shogi/book-client";
 import type { Reading } from "./analyze/reading";
 import { walkLine } from "./positions";
@@ -115,7 +115,7 @@ export function createTestBook(tree: Record<string, string>) {
     let state = EMPTY_STATE;
     const listeners = new Set<() => void>();
     const requests: string[] = [];
-    const remembered: { line: BookLine; ply: number }[] = [];
+    const remembered: SeenPlace[] = [];
     const later = async <T>(signal: AbortSignal | undefined, result: () => T): Promise<T> => {
         await Promise.resolve();
         signal?.throwIfAborted();
@@ -134,6 +134,17 @@ export function createTestBook(tree: Record<string, string>) {
             return () => listeners.delete(listener);
         },
         opening: async () => ({ start: HIRATE, startPly: 0, moves: [] }),
+        // 書いてある手順のうち、その局面に着くもの。
+        route: (sfen, signal) =>
+            later(signal, () => {
+                const paths = Object.keys(tree).map((path) => (path ? path.split(" ") : []));
+                const moves = paths.find(
+                    (path) =>
+                        walkLine({ start: HIRATE, startPly: 0, moves: path }).at(-1)?.sfen === sfen,
+                );
+                const line = { start: moves ? HIRATE : sfen, startPly: 0, moves: moves ?? [] };
+                return { line, mirrored: false };
+            }),
         position(sfen, signal) {
             requests.push("position");
             return later(signal, () => lookUp(sfen));
@@ -174,7 +185,7 @@ export function createTestBook(tree: Record<string, string>) {
                 }
             });
         },
-        remember: (line, ply) => void remembered.push({ line, ply }),
+        remember: (place) => void remembered.push(place),
         setShown: () => undefined,
         close: () => undefined,
     };

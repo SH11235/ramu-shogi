@@ -119,7 +119,6 @@ it("手順の外の先の手を押すと、間の手も入れて 1 回で移る"
     await press(/^1手目 7六歩.* の先を開く/);
     await press(/^2手目 3四歩 評価値/);
     expect(seen.view).toMatchObject({ ply: 2, line: { moves: ["7g7f", "3c3d"] } });
-    expect(seen.view?.before?.line.moves).toEqual([]);
 });
 
 it("「ほか」を押すと、残りの候補手が出る", async () => {

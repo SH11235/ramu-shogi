@@ -8,7 +8,7 @@ import { Button } from "@shogi/ui/primitives/button";
 import { ListRows, ListRowText, listRowTargetClassName } from "@shogi/ui/primitives/list-row";
 import { type BookWork, workText } from "./bookWorks";
 import { RowMenu } from "./RowMenu";
-import { bookName, lastPoint, positionsText } from "./text";
+import { bookName, lastPoint, placeName, positionsText } from "./text";
 import { FailureLine, Waiting } from "./Waiting";
 
 const NO_MARKS: ReadonlySet<string> = new Set();
@@ -50,7 +50,7 @@ function RecentRow({
     onForget,
 }: RecentRowProps) {
     const last = lastPoint(handed ?? book.last, useMoveDisplayNotation());
-    const name = bookName(book);
+    const name = placeName(book.last, book);
     const running = work?.state === "running" ? work : null;
     const waiting = opening ?? running;
     // 読んでいる途中のファイルを消すと、保存先に書きかけが残る。
@@ -74,10 +74,11 @@ function RecentRow({
                         meta={
                             <>
                                 {running && <span>{workText(running)}</span>}
+                                {last?.text && <span>{last.text}</span>}
+                                {name !== bookName(book) && <span>{bookName(book)}</span>}
                                 {book.positions !== null && (
                                     <span>{positionsText(book.positions)}</span>
                                 )}
-                                {last?.text && <span>{last.text}</span>}
                                 {book.addedMoves > 0 && (
                                     <span>
                                         {t("bookPage.export.added", { n: book.addedMoves })}
@@ -109,7 +110,7 @@ function RecentRow({
                         </Button>
                     )}
                     <RowMenu
-                        name={name}
+                        name={bookName(book)}
                         items={[
                             {
                                 label: t("bookPage.open.fromStart"),

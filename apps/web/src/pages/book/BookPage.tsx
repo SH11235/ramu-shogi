@@ -1,4 +1,11 @@
-import { type BookProgress, type BookSource, isBookError, type OpenBook } from "@shogi/book-client";
+import {
+    type BookProgress,
+    type BookSource,
+    isBookError,
+    type OpenBook,
+    type RecentBook,
+} from "@shogi/book-client";
+import { t } from "@shogi/i18n";
 import type { BookHandoff } from "@shogi/ui";
 import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -7,30 +14,15 @@ import { abandonExport, agreedOn, confirmLeave } from "./export/leave";
 import { handedRecord } from "./give/handoff";
 import { receivedView, receiveRecord } from "./give/receive";
 import type { GivenRecord } from "./give/record";
+import { linkedView, searchFor, seenPlace, seenView } from "./link";
 import { type AfterOpen, afterOpen } from "./open/afterOpen";
 import type { OpenFailureCode } from "./open/failure";
 import { OpenScreen } from "./open/OpenScreen";
 import { isOutdated } from "./outdated";
-import {
-    isSampleOpening,
-    SAMPLE_FILE_BYTES,
-    SAMPLE_ID,
-    type SampleOpening,
-    sampleLine,
-    sampleUrl,
-    searchFor,
-} from "./sample";
+import { SAMPLE_FILE_BYTES, SAMPLE_ID, type SampleOpening, sampleLine, sampleUrl } from "./sample";
+import type { BookSearch } from "./search";
 import { unsavedView } from "./unsaved";
-import {
-    type BookSearch,
-    type BookView,
-    goTo,
-    lastView,
-    lineEnd,
-    panelAfterReload,
-    restoreView,
-    startView,
-} from "./view";
+import { type BookView, panelAfterReload, restoreView, startView } from "./view";
 import { BookViewer } from "./viewer/BookViewer";
 
 export interface OpenOptions {
@@ -40,8 +32,8 @@ export interface OpenOptions {
     fromStart?: boolean;
     /** この手順と局面から始める。 */
     view?: BookView;
-    /** URL の手数と欄。`view` が無いとき、始める手順の中のその手数から始める。 */
-    link?: Pick<BookSearch, "ply" | "view">;
+    /** 開いた URL。見本の局面が書いてあれば、そこから始める。 */
+    link?: BookSearch;
     /** 開いた定跡で、渡された棋譜か画像を開く。 */
     given?: GivenRecord | File;
     /** いまの定跡に残したまま開く、足した手の数。 */
@@ -75,21 +67,9 @@ interface Opened {
 
 const routeApi = getRouteApi("/book");
 
-/** `start` の手順の、URL の手数と欄。手順より先の手数は、1 位の手で続けた先とみなす。 */
-async function linkedView(
-    book: OpenBook,
-    start: BookView,
-    { ply = start.ply, view }: NonNullable<OpenOptions["link"]> = {},
-    signal: AbortSignal,
-): Promise<BookView> {
-    const { line } = start;
-    const extend = ply - lineEnd(line);
-    const { positions } =
-        extend > 0 ? await book.line(line, { extend, signal }) : { positions: [] };
-    const moves = positions.flatMap(({ move }) => move ?? []);
-    const shown = moves.length > line.moves.length ? moves : line.moves;
-    return { ...goTo(start, ply, shown).view, panel: panelAfterReload(view) };
-}
+/** 手順か手数の書かれたリンク。定跡だけのリンクでは、最後に見ていた所から続ける。 */
+const pointsAt = ({ opening, start, moves, ply }: BookSearch) =>
+    [opening, start, moves, ply].some((written) => written !== undefined);
 
 /** 定跡ビューワー。開く前の画面と、開いた定跡の画面を切り替える。 */
 export default function BookPage() {
@@ -101,8 +81,8 @@ export default function BookPage() {
     const [opening, setOpening] = useState<Opening | null>(null);
     const [failure, setFailure] = useState<OpenFailure | null>(null);
     const [asking, setAsking] = useState<Asking | null>(null);
-    /** URL の印の定跡がこの端末に無い、または渡された棋譜を開けない。 */
-    const [trouble, setTrouble] = useState<"missing" | "unreadable" | null>(null);
+    /** URL の印の定跡か棋譜がこの端末に無い、または渡された棋譜を開けない。 */
+    const [trouble, setTrouble] = useState<"missing" | "forgotten" | "unreadable" | null>(null);
     const running = useRef<AbortController>(undefined);
     const shown = useRef<Opened>(undefined);
 
@@ -122,23 +102,29 @@ export default function BookPage() {
         };
         const book = await client.open(source, { signal, onProgress });
         try {
-            const last = fromStart ? null : lastView(recent.find(({ id }) => id === book.id)?.last);
+            const pointed = link && source.kind === "sample" && pointsAt(link);
+            const linked = pointed && !kept ? await linkedView(book, link, signal) : null;
+            const last = fromStart ? null : recent.find(({ id }) => id === book.id)?.last;
             const first = async () =>
-                name
-                    ? startView(sampleLine(name), Infinity)
-                    : (last ?? startView(await book.opening()));
-            const view = kept ?? (await linkedView(book, await first(), link, signal));
+                linked?.view ??
+                (name && startView(sampleLine(name), Infinity, { opening: name })) ??
+                (last && seenView(last, book.id)) ??
+                startView(await book.opening());
+            const view = kept ?? { ...(await first()), panel: panelAfterReload(link?.view) };
             const image = given instanceof File ? given : null;
             const record =
                 given && !(given instanceof File) ? await receiveRecord(book, given, signal) : null;
             signal.throwIfAborted();
+            const readUntil = linked?.readUntil ?? null;
+            const message =
+                readUntil === null ? null : t("bookPage.open.brokenLink", { n: readUntil });
             const current = shown.current;
             const serial = (current?.serial ?? 0) + 1;
             return {
                 book,
                 view: record ? receivedView(view, record) : view,
                 after: afterOpen(source, recent, book, {
-                    given: given ? { image, message: record?.message ?? null } : null,
+                    given: image || message ? { image, message } : null,
                     left: current && left ? { from: current.book.id, moves: left } : null,
                     made: kept !== undefined,
                 }),
@@ -186,7 +172,7 @@ export default function BookPage() {
             setOpened(next);
             const { book, view } = next;
             const { bookOrigin } = history.location.state;
-            book.remember(view.line, view.ply);
+            book.remember(seenPlace(view));
             void navigate({
                 to: "/book",
                 search: searchFor(view, book.id),
@@ -212,6 +198,14 @@ export default function BookPage() {
     function savedView(id: string) {
         const { state } = history.location;
         return state.book?.id === id ? (unsavedView(state) ?? restoreView(state.book.view)) : null;
+    }
+
+    /** URL の印が指す、前に渡された棋譜か局面。 */
+    function givenView(known: RecentBook | undefined) {
+        if (!search.given || !known) return null;
+        const places = [known.last, ...known.earlier];
+        const place = places.find((at) => at?.id === search.given);
+        return place ? seenView(place, known.id) : null;
     }
 
     /** 渡された棋譜を、最後に開いた定跡で開く。まだ無ければ見本で開く。 */
@@ -241,13 +235,11 @@ export default function BookPage() {
         const known = (await client.recent()).find((book) => book.id === id);
         if (isStale()) return;
         if (id !== SAMPLE_ID && !known) return setTrouble("missing");
-        const saved = savedView(id);
+        const saved = savedView(id) ?? givenView(known);
+        if (search.given && !saved) return setTrouble("forgotten");
         const place: OpenPlace = saved
             ? { view: { ...saved, panel: panelAfterReload(saved.panel) } }
-            : {
-                  opening: isSampleOpening(search.opening) ? search.opening : undefined,
-                  link: { ply: search.ply, view: search.view },
-              };
+            : { link: search };
         if (id !== SAMPLE_ID && known?.access === "ask") return setAsking({ id, ...place });
         const source: BookSource =
             id === SAMPLE_ID ? { kind: "sample", url: sampleUrl() } : { kind: "recent", id };

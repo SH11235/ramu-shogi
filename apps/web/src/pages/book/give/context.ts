@@ -11,9 +11,11 @@ export interface Give {
     editor: PasteEditorState | null;
     /** 貼り付け欄を、ボタンの下に重ねるか、画面の下から出すか。 */
     surface: "popover" | "sheet";
-    /** クリップボードを読む。まだ開いていない棋譜か局面が無ければ、貼り付け欄を開く。 */
+    /** 貼り付け欄を開く。クリップボードを読めて、棋譜か局面なら、欄に入れておく。 */
     paste(): Promise<void>;
     edit(text: string): void;
+    /** 貼り付け欄の字を読んで開く。 */
+    submit(): Promise<void>;
     closeEditor(): void;
     receiveText(text: string): Promise<void>;
     receiveFile(file: File, handle?: Promise<FileSystemFileHandle | undefined>): Promise<void>;

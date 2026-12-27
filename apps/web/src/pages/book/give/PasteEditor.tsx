@@ -3,28 +3,22 @@ import { Button } from "@shogi/ui/primitives/button";
 import { type ClipboardEvent, useEffect, useEffectEvent, useRef } from "react";
 import { useGive } from "./context";
 
-/** 手で直している途中の棋譜を、1 字ごとに読まない。 */
-const EDIT_DELAY = 800;
-
-/** 貼り付け欄の中身。貼った時点で読む。 */
+/** 貼り付け欄の中身。［開く］を押すまで、いまの画面を替えない。 */
 export function PasteEditor() {
-    const { editor, edit, receiveText, receiveFile, chooseFile } = useGive();
+    const { editor, edit, submit, receiveFile, chooseFile } = useGive();
     const text = editor?.text ?? "";
-    /** まだ読んでいない、手で直した字。貼った字は待たずに読む。 */
-    const pending = useRef<"typed" | "pasted" | null>(null);
+    const input = useRef<HTMLTextAreaElement>(null);
+    const typed = useRef(false);
 
-    const read = useEffectEvent(() => {
-        pending.current = null;
-        if (text.trim()) void receiveText(text);
+    // 前に写した棋譜が入っていても、続けて貼るだけで入れ替わるように選んでおく。
+    const select = useEffectEvent(() => {
+        if (!typed.current) input.current?.select();
     });
     useEffect(() => {
-        if (!text || pending.current === null) return;
-        const timer = setTimeout(read, pending.current === "pasted" ? 0 : EDIT_DELAY);
-        return () => clearTimeout(timer);
+        if (text) select();
     }, [text]);
 
     function onPaste(event: ClipboardEvent) {
-        pending.current = "pasted";
         const [file] = event.clipboardData.files;
         if (!file || event.clipboardData.getData("text/plain")) return;
         event.preventDefault();
@@ -32,9 +26,16 @@ export function PasteEditor() {
     }
 
     return (
-        <div className="flex flex-col gap-2">
+        <form
+            className="flex flex-col gap-2"
+            onSubmit={(event) => {
+                event.preventDefault();
+                void submit();
+            }}
+        >
             <textarea
-                rows={3}
+                ref={input}
+                rows={5}
                 value={text}
                 aria-label={t("bookPage.give.placeholder")}
                 placeholder={t("bookPage.give.placeholder")}
@@ -44,7 +45,7 @@ export function PasteEditor() {
                 autoCorrect="off"
                 onPaste={onPaste}
                 onChange={(event) => {
-                    pending.current ??= "typed";
+                    typed.current = true;
                     edit(event.currentTarget.value);
                 }}
                 className="w-full resize-none rounded-md border border-input bg-background p-2 text-base text-wafuu-sumi placeholder:text-wafuu-sumi-light focus-visible:focus-ring"
@@ -54,9 +55,14 @@ export function PasteEditor() {
                     {editor.failure}
                 </p>
             )}
-            <Button variant="outline" className="self-start" onClick={() => void chooseFile()}>
-                {t("bookPage.give.chooseFile")}
-            </Button>
-        </div>
+            <div className="flex items-center justify-between gap-2">
+                <Button type="button" variant="outline" onClick={() => void chooseFile()}>
+                    {t("bookPage.give.chooseFile")}
+                </Button>
+                <Button type="submit" disabled={!text.trim()}>
+                    {t("bookPage.open.open")}
+                </Button>
+            </div>
+        </form>
     );
 }

@@ -13,8 +13,6 @@ export interface GiveTarget {
     openBook(source: BookSource): void;
     /** 貼り付け欄の外で断るとき。 */
     refuse(message: string): void;
-    /** もう開いている棋譜か局面か。 */
-    isOpen(record: GivenRecord): boolean;
 }
 
 /** 読めなかった字を欄に出す長さ。切れ目の無い長い字は、並べるだけで画面が止まる。 */
@@ -27,7 +25,6 @@ export function useReceive({
     openImage,
     openBook,
     refuse,
-    isOpen,
 }: GiveTarget): Omit<Give, "surface"> {
     const [editor, setEditor] = useState<PasteEditorState | null>(null);
     const latest = useRef(0);
@@ -35,7 +32,7 @@ export function useReceive({
     function accept(given: Given) {
         switch (given.kind) {
             case "empty":
-                return setEditor(EMPTY);
+                return;
             case "unreadable":
                 return setEditor({
                     text: given.text.slice(0, SHOWN_LENGTH),
@@ -70,12 +67,16 @@ export function useReceive({
         }
     }
 
-    async function readClipboard(): Promise<Given> {
+    async function paste() {
+        latest.current += 1;
+        const mine = latest.current;
         // 許可されないときと、読む口が無いときは、手で貼ってもらう。
-        const text = await navigator.clipboard?.readText?.().catch(() => "");
-        const given = readGivenText(text ?? "");
-        // 前に渡した棋譜がクリップボードに残っているだけなら、別の棋譜を渡せるように欄を開く。
-        return given.kind === "record" && isOpen(given.record) ? { kind: "empty" } : given;
+        const reading = navigator.clipboard?.readText?.().catch(() => "");
+        setEditor(EMPTY);
+        const text = (await reading) ?? "";
+        const fits = text.length <= SHOWN_LENGTH && readGivenText(text).kind === "record";
+        if (!fits || mine !== latest.current) return;
+        setEditor((now) => (now === EMPTY ? { text, failure: null } : now));
     }
 
     const receiveText = (text: string) => receive(readGivenText(text));
@@ -86,7 +87,8 @@ export function useReceive({
         editor,
         receiveText,
         receiveFile,
-        paste: () => receive(readClipboard()),
+        paste,
+        submit: () => receiveText(editor?.text ?? ""),
         edit: (text) => setEditor({ text, failure: null }),
         closeEditor() {
             latest.current += 1;

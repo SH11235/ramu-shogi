@@ -114,7 +114,7 @@ it("検討が止まった理由とやり直すボタンを見出しの下に出�
 
 it("定跡に無い局面だけの手順では、始まりの局面を棋譜に出す", async () => {
     show(UNKNOWN);
-    await screen.findByText("近い局面は定跡に無い");
+    await screen.findByText("近い局面は定跡にありません");
     expect(screen.getByRole("button", { name: /開始局面/, current: "step" })).toBeTruthy();
 });
 

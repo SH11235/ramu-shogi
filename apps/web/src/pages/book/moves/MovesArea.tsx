@@ -15,6 +15,7 @@ import { useNoticeRoom } from "../viewer/useBookLayout";
 import { CandidateBody } from "./CandidatePanel";
 import { LinePanel, LineSheet } from "./LinePanel";
 import { MovesHeader } from "./MovesHeader";
+import { RecordConclusion, useConclusionHeight } from "./RecordConclusion";
 import { useKeepFocus } from "./useKeepFocus";
 import type { MoveTable } from "./useMoveTable";
 
@@ -46,6 +47,7 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
         height -
         (phone ? 0 : CARD_BORDER) -
         layout.headHeight -
+        useConclusionHeight() -
         (notes ? NOTE_HEIGHT : 0) -
         (isAtSimilar(view) ? SIMILAR_BAR_HEIGHT : 0);
     // 木とスマホの欄は、中身の量で高さを変えない。
@@ -70,7 +72,7 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
             />
         );
     } else if (similar) {
-        body = <SimilarPanel at={at} />;
+        body = <SimilarPanel at={at} height={bodyHeight} />;
     }
 
     return (
@@ -105,6 +107,7 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
                     reads={reads}
                     onLine={phone ? () => setShowsLine(true) : undefined}
                 />
+                <RecordConclusion />
                 {notes && (
                     <AnalysisNote analysis={analysis} exporting={exporting} trouble={trouble} />
                 )}

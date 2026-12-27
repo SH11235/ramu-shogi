@@ -31,5 +31,5 @@ export function handedRecord({ sfen, moves, ply, names }: BookHandoff): GivenRec
     }
     if (!isPlayable(start)) return null;
     const given = lineOf(start, line);
-    return { line: given, names, cut: false, ply: given.startPly + shown };
+    return { line: given, names, cut: null, ply: given.startPly + shown };
 }

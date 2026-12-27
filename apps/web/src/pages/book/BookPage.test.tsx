@@ -8,7 +8,7 @@ import {
     type RouterHistory,
     RouterProvider,
 } from "@tanstack/react-router";
-import { act, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { confirmDialog } from "../../components/AppDialogs";
@@ -16,10 +16,11 @@ import BookPage, { type Asking, type OpenFailure, type OpenOptions } from "./Boo
 import { createTestBook, HIRATE, testGroup } from "./book-test-support";
 import { exportStoreOf } from "./export/exportStore";
 import { useBookExport } from "./export/useBookExport";
+import { seenPlace } from "./link";
 import type { OpenScreen } from "./open/OpenScreen";
 import { sampleLine } from "./sample";
 import { keepUnsaved } from "./unsaved";
-import { type BookView, startView } from "./view";
+import { type BookView, openLine, startView } from "./view";
 
 type ViewerProps = Screen & { client: BookClient; book: OpenBook; initial: BookView };
 interface Screen {
@@ -79,7 +80,9 @@ let waiting: { id: string; signal?: AbortSignal; finish: () => void }[] = [];
 beforeEach(() => {
     waiting = [];
     page.client = {
-        recent: async () => [{ id: "mine", access: "ready", last: null } as unknown as RecentBook],
+        recent: async () => [
+            { id: "mine", access: "ready", last: null, earlier: [] } as unknown as RecentBook,
+        ],
         open: (source, { signal } = {}) =>
             new Promise((resolve, reject) => {
                 const id = source.kind === "sample" ? "sample" : "mine";
@@ -315,7 +318,7 @@ describe("残せていない足した手がある定跡から離れる", () => {
 it("読み込み直すと、離れる直前に送った所から始める", async () => {
     const line = { start: HIRATE, startPly: 0, moves: ["2g2f", "8c8d", "2f2e"] };
     const { finish } = await show((history) => {
-        history.replace("/book?book=mine&ply=3", {
+        history.replace("/book?book=mine", {
             book: { id: "mine", view: startView(line, 3) },
         } as never);
         history.flush();
@@ -329,7 +332,11 @@ describe("URL を直接開く", () => {
     const yagura = sampleLine("yagura").moves.join(" ");
 
     async function visit(search: string) {
-        const { book } = createTestBook({ "": "2g2f:44", [yagura]: "3i4h:20" });
+        const { book, remembered } = createTestBook({
+            "": "2g2f:44",
+            "2g2f": "8c8d:38",
+            [yagura]: "3i4h:20",
+        });
         page.client.open = async () => ({ ...book, id: "sample" });
         page.client.recent = async () => [];
         const { router } = await show((history) => {
@@ -337,27 +344,90 @@ describe("URL を直接開く", () => {
             history.flush();
         });
         await screen.findByText("sample を開いた");
-        return router.state.location.search;
+        return { search: router.state.location.search, seen: remembered.at(-1) };
     }
 
     it("初めての見本でも、欄と手数を保つ", async () => {
-        expect(await visit("view=cut&ply=0")).toEqual({ book: "sample", ply: 0, view: "cut" });
+        const { search } = await visit("view=cut&ply=0");
+        expect(search).toEqual({ book: "sample", ply: 0, view: "cut" });
         expect(page.panel).toBe("cut");
     });
 
-    it("戦型の手順より先の手数は、1 位の手で続けた先を開く", async () => {
-        const opening = { book: "sample", opening: "yagura" };
-        expect(await visit("opening=yagura&ply=11&view=cut")).toEqual({
-            ...opening,
+    it("戦型の手順より先の手数は、1 位の手で続けた先を開き、着いた手順を URL に書く", async () => {
+        const { search } = await visit("opening=yagura&ply=11&view=cut");
+        expect(search).toEqual({
+            book: "sample",
+            opening: "yagura",
+            moves: [...sampleLine("yagura").moves, "3i4h"].join("."),
             ply: 11,
             view: "cut",
         });
         screen.getByText("11 手目から");
+        // 書いた URL からも、同じ局面が開く。
+        const written = new URLSearchParams(search as Record<string, string>);
+        written.delete("book");
+        cleanup();
+        const again = await visit(written.toString());
+        expect(again.search).toEqual(search);
+        screen.getByText("11 手目から");
+    });
+
+    it("手順の途中の局面も、先の手を落とさずに開く", async () => {
+        const { seen } = await visit("moves=2g2f.8c8d&ply=1");
+        screen.getByText("1 手目から");
+        expect(seen).toMatchObject({ ply: 1, line: { moves: ["2g2f", "8c8d"] } });
     });
 
     it("続きが無ければ、手順の終わりを開く", async () => {
         await visit("ply=40");
-        screen.getByText("1 手目から");
+        screen.getByText("2 手目から");
+    });
+
+    it("読めない手があれば、読めた所までを開いて、そう知らせる", async () => {
+        await visit("moves=2g2f.8c8d.9z9z.2f2e&ply=4");
+        screen.getByText("2 手目から");
+        expect(page.screen).toMatchObject({
+            after: { given: { message: "リンクが壊れているので、2手目までを開きました" } },
+        });
+    });
+});
+
+describe("手元の定跡と、渡された棋譜", () => {
+    const line = { start: HIRATE, startPly: 0, moves: ["2g2f", "8c8d", "2f2e"] };
+    const kifu = { ...openLine(startView(line), line, "kifu", { ply: 2 }).view, given: "k1" };
+    const mine = (part: object = {}) =>
+        [
+            { id: "mine", access: "ready", last: null, earlier: [], ...part },
+        ] as unknown as RecentBook[];
+    const visit = (search: string) =>
+        show((history) => {
+            history.replace(`/book?${search}`);
+            history.flush();
+        });
+
+    it("手元の定跡の URL には、手順も手数も書かない", async () => {
+        const last = { line, ply: 3, view: startView(line, 3) };
+        page.client.recent = async () => mine({ last });
+        const { router, finish } = await visit("book=mine");
+        await finish();
+        screen.getByText("3 手目から");
+        expect(router.state.location.href).toBe("/book?book=mine");
+    });
+
+    it("別のタブで開いても、印の棋譜を、見ていた手数で開く", async () => {
+        const last = seenPlace(startView(line, 1));
+        page.client.recent = async () => mine({ last, earlier: [seenPlace(kifu)] });
+        const { router, finish } = await visit("book=mine&given=k1");
+        await finish();
+        screen.getByText("2 手目から");
+        expect(router.state.location.href).toBe("/book?book=mine&given=k1");
+    });
+
+    it("印の棋譜が残っていなければ、別の局面を開かない", async () => {
+        page.client.recent = async () => mine();
+        await visit("book=mine&given=k1");
+        screen.getByText("forgotten");
+        expect(waiting).toHaveLength(0);
     });
 });
 
@@ -405,7 +475,11 @@ it.each([
         await finish();
         expect(screen.getByText(`${last} を開いた`)).toBeTruthy();
         expect(screen.getByText("2 手目から")).toBeTruthy();
-        expect(router.state.location.href).toBe(`/book?book=${last}&ply=2`);
+        // 渡された棋譜の手順は、端末の外に残る URL に書かない。
+        expect(router.state.location.search).toEqual({
+            book: last,
+            given: expect.stringMatching(/^[0-9a-f]{16}$/),
+        });
         await go("back");
         expect(screen.getByText("研究ノート")).toBeTruthy();
     },
@@ -413,7 +487,7 @@ it.each([
 
 it("選び直しが要る定跡なら、選んだ後に渡された棋譜で開き、戻ると元の画面へ戻る", async () => {
     page.client.recent = async () => [
-        { id: "mine", access: "choose", last: null } as unknown as RecentBook,
+        { id: "mine", access: "choose", last: null, earlier: [] } as unknown as RecentBook,
     ];
     const { start, finish, go } = await handed();
     expect(waiting).toHaveLength(0);
@@ -439,7 +513,7 @@ it("別の定跡を開いた後も、来た画面へ 1 回で戻る", async () =
 
 it("ファイルを読む許可が要る定跡は、失敗にせず、押すまで待って渡された棋譜で開く", async () => {
     page.client.recent = async () => [
-        { id: "mine", access: "ask", last: null } as unknown as RecentBook,
+        { id: "mine", access: "ask", last: null, earlier: [] } as unknown as RecentBook,
     ];
     const { start, finish } = await handed();
     expect(waiting).toHaveLength(0);

@@ -1,5 +1,6 @@
 import { type PieceType, type Player, parseStudySfen } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
+import type { ReactNode } from "react";
 import {
     formatBookMove,
     type MoveDisplayNotation,
@@ -9,7 +10,7 @@ import {
 } from "../../notation/moveDisplay";
 import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { BookMiniBoard } from "./BookBoards";
-import { BookNoValue, BookScore, FitText } from "./BookText";
+import { BookNoValue, BookScore } from "./BookText";
 
 type Difference =
     | { kind: "moved"; from: string; to: string; piece: string; foundPiece: string }
@@ -18,137 +19,171 @@ type Difference =
     | { kind: "turn"; found: Player }
     | { kind: "pawnsTraded"; squares: readonly [string, string]; traded: boolean };
 
+const CELL = 20;
+const HAND_ORDER: readonly PieceType[] = ["R", "B", "G", "S", "N", "L", "P"];
+const SIDES: readonly Player[] = ["sente", "gote"];
+
 export interface BookSimilarCardProps {
     position: {
         sfen: string;
         turn: Player;
         differences: readonly Difference[];
+        /** 違いを言葉にしたときの数。 */
         changes: number;
-        places: number;
         squares: readonly string[];
-        best: { usi: string; value: number | null; playable: boolean } | null;
+        best: { usi: string; value: number | null } | null;
     };
-    layout: "landscape" | "portrait" | "mobile";
-    /** 言葉を下に置く配置での、小盤の 1 マス。省くと配置ごとの大きさ。幅が足りなければ縮める。 */
-    cellSize?: number;
+    /** 違いの無い局面の見出し。 */
+    title?: string;
+    /** 探した側の手番と持ち駒が分からないとき、見つかった局面の分を書く。 */
+    showsHands?: boolean;
+    /** 言葉を盤の下に置く。省くと、盤の横。 */
+    stacked?: boolean;
     flipBoard?: boolean;
     onSelect: () => void;
     labels: {
-        first: string;
-        score: string;
-        noValue: string;
-        hand: string;
-        more: (n: number) => string;
-        places: (n: number) => string;
+        changes: (n: number) => string;
         turn: (side: Player) => string;
-        /** 違いの並びの始め。続く行には付けない。 */
-        difference: (text: string) => string;
+        hands: string;
+        noHands: string;
         /** 見つかった局面だけにある駒と、無い駒。 */
         present: (piece: string) => string;
         absent: (piece: string) => string;
         pawnsTraded: (traded: boolean, file: string) => string;
+        best: string;
+        noValue: string;
     };
 }
 
-function describe(
-    diff: Difference,
-    labels: BookSimilarCardProps["labels"],
-    notation: MoveDisplayNotation,
-) {
+type Labels = BookSimilarCardProps["labels"];
+
+const sideOf = (code: string): Player => (code === code.toUpperCase() ? "sente" : "gote");
+
+function describe(diff: Difference, labels: Labels, notation: MoveDisplayNotation) {
     const name = (code: string) =>
         pieceLabel(notation, code.slice(-1).toUpperCase() as PieceType, code.startsWith("+"));
     const square = (at: string) => squareLabel(notation, at);
     // 英字の表記は、駒を升の前に書く。
     const placed = (at: string, code: string) =>
         notation === "western" ? `${name(code)} ${square(at)}` : `${square(at)}${name(code)}`;
-    if (diff.kind === "turn") return labels.turn(diff.found);
-    if (diff.kind === "pawnsTraded") return labels.pawnsTraded(diff.traded, diff.squares[0][0]);
-    if (diff.kind === "hand")
-        return withTurnMark(
-            diff.side,
-            `${labels.hand} ${name(diff.piece)}${notation === "western" ? " " : ""}${diff.count}→${diff.foundCount}`,
-        );
-    const side = diff.piece === diff.piece.toUpperCase() ? "sente" : "gote";
-    if (diff.kind === "moved") {
-        const to =
-            diff.foundPiece === diff.piece ? square(diff.to) : placed(diff.to, diff.foundPiece);
-        return withTurnMark(side, `${placed(diff.from, diff.piece)}→${to}`);
+    switch (diff.kind) {
+        case "turn":
+            return labels.turn(diff.found);
+        case "hand": {
+            const piece = withTurnMark(diff.side, name(diff.piece));
+            return `${labels.hands} ${piece} ${diff.count} → ${diff.foundCount}`;
+        }
+        case "pawnsTraded":
+            return labels.pawnsTraded(diff.traded, diff.squares[0][0]);
+        case "moved": {
+            const from = withTurnMark(sideOf(diff.piece), placed(diff.from, diff.piece));
+            return `${from} → ${placed(diff.to, diff.foundPiece)}`;
+        }
+        default: {
+            const piece = withTurnMark(sideOf(diff.piece), placed(diff.square, diff.piece));
+            return diff.kind === "added" ? labels.present(piece) : labels.absent(piece);
+        }
     }
-    const piece = withTurnMark(side, placed(diff.square, diff.piece));
-    return diff.kind === "added" ? labels.present(piece) : labels.absent(piece);
 }
 
-export function differenceLines({
-    position,
+/** 盤の枠では示せない違いを先に書く。 */
+const ORDER = { turn: 0, hand: 1, moved: 2, missing: 2, added: 2, pawnsTraded: 2 } as const;
+
+export function differenceLines(
+    differences: readonly Difference[],
+    labels: Labels,
+    notation: MoveDisplayNotation,
+) {
+    return [...differences]
+        .sort((a, b) => ORDER[a.kind] - ORDER[b.kind])
+        .map((diff) => describe(diff, labels, notation));
+}
+
+interface BookPositionTextProps
+    extends Pick<BookSimilarCardProps, "title" | "showsHands" | "labels"> {
+    position: Pick<BookSimilarCardProps["position"], "sfen" | "turn" | "best">;
+    /** 見出しと手番の間に書くこと。 */
+    children?: ReactNode;
+}
+
+/** 見つかった局面の言葉。盤を添えない所でも、札と同じ書き方にする。 */
+function BookPositionText({
+    position: { sfen, turn, best },
+    title,
+    showsHands = false,
     labels,
-    layout,
-    notation,
-}: Pick<BookSimilarCardProps, "position" | "labels" | "layout"> & {
-    notation: MoveDisplayNotation;
-}) {
-    if (position.changes > 5) return [labels.places(position.places)];
-    const lines = position.differences.map((d, i) => {
-        const text = describe(d, labels, notation);
-        return i === 0 ? labels.difference(text) : text;
+    children,
+}: BookPositionTextProps) {
+    const notation = useMoveDisplayNotation();
+    const position = parseStudySfen(sfen);
+    const hands = SIDES.flatMap((side) => {
+        const pieces = HAND_ORDER.flatMap((piece) => {
+            const count = position.hands[side][piece] ?? 0;
+            return count ? pieceLabel(notation, piece) + (count > 1 ? count : "") : [];
+        });
+        const separator = notation === "western" ? " " : "";
+        return pieces.length ? withTurnMark(side, pieces.join(separator)) : [];
     });
-    return layout !== "landscape" && lines.length > 3
-        ? [...lines.slice(0, 2), labels.more(lines.length - 2)]
-        : lines;
+    return (
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm text-wafuu-sumi">
+            <span className="font-medium">{title}</span>
+            {children}
+            {showsHands && (
+                <span className="text-xs text-wafuu-sumi-light">
+                    {`${labels.turn(turn)} ${labels.hands} ${hands.join(" ") || labels.noHands}`}
+                </span>
+            )}
+            {best && (
+                <span className="whitespace-nowrap">
+                    {labels.best} {withTurnMark(turn, formatBookMove(position, best.usi, notation))}{" "}
+                    {best.value === null ? (
+                        <BookNoValue label={labels.noValue} />
+                    ) : (
+                        <BookScore value={best.value} />
+                    )}
+                </span>
+            )}
+        </span>
+    );
 }
 
+/** 見つかった局面。違う升に枠を付け、違いを全部書く。押すとその局面を開く。 */
 export function BookSimilarCard({
     position,
-    layout,
-    cellSize,
-    labels,
+    title,
+    showsHands,
+    stacked = false,
     flipBoard,
     onSelect,
+    labels,
 }: BookSimilarCardProps) {
-    const wide = layout === "landscape";
-    const size = cellSize ?? { landscape: 15, portrait: 13, mobile: 12 }[layout];
-    const { best, sfen, turn } = position;
     const notation = useMoveDisplayNotation();
-    const lines = differenceLines({ position, labels, layout, notation });
+    const { sfen, squares, differences, changes } = position;
     return (
         <button
             type="button"
             onClick={onSelect}
             className={cn(
-                "flex w-full min-w-0 cursor-pointer items-center border-b border-border text-xs text-wafuu-sumi focus-visible:focus-ring-inset active:bg-wafuu-washi-warm [@media(hover:hover)]:hover:bg-wafuu-washi-warm",
-                wide ? "h-38.5 gap-3 text-sm" : "flex-col gap-1",
+                "flex w-full min-w-0 cursor-pointer rounded-md p-1 text-left focus-visible:focus-ring-inset active:bg-wafuu-washi-warm [@media(hover:hover)]:hover:bg-wafuu-washi-warm",
+                stacked ? "flex-col gap-1" : "gap-3",
             )}
-            // 言葉の少ない札も、違いを 3 行書いた札と同じ高さにする。
-            style={wide ? undefined : { height: `${(9 * size + 71) / 16}rem` }}
         >
             <BookMiniBoard
                 sfen={sfen}
-                cellSize={size}
-                marked={new Set(position.squares)}
+                cellSize={CELL}
+                marked={new Set(squares)}
                 flipBoard={flipBoard}
             />
-            <span className={cn("flex min-w-0 flex-col", wide ? "flex-1 gap-1" : "w-full")}>
-                {best && (
-                    <FitText align={wide ? "start" : "center"}>
-                        {best.playable && best.value !== null && `${labels.first} `}
-                        {best.playable
-                            ? withTurnMark(
-                                  turn,
-                                  formatBookMove(parseStudySfen(sfen), best.usi, notation),
-                              )
-                            : labels.score}{" "}
-                        {best.value === null ? (
-                            <BookNoValue label={labels.noValue} />
-                        ) : (
-                            <BookScore value={best.value} />
-                        )}
-                    </FitText>
-                )}
-                {lines.map((line) => (
-                    <FitText key={line} align={wide ? "start" : "center"}>
-                        {line}
-                    </FitText>
+            <BookPositionText
+                position={position}
+                title={changes > 0 ? labels.changes(changes) : title}
+                showsHands={showsHands}
+                labels={labels}
+            >
+                {differenceLines(differences, labels, notation).map((line) => (
+                    <span key={line}>{line}</span>
                 ))}
-            </span>
+            </BookPositionText>
         </button>
     );
 }

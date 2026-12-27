@@ -212,12 +212,15 @@ describe("開いた後の知らせ", () => {
     it("開く前に渡された棋譜と画像を、一度だけ知らせて開く", () => {
         const image = new File([], "a.png");
         const { notify, openImage, comeBack } = show({
-            given: { message: "24手の棋譜を読んだ", image },
+            given: { message: "2手目までを開きました", image },
             offersStore: true,
         });
         comeBack();
         expect(notify).toHaveBeenCalledTimes(1);
-        expect(notify).toHaveBeenCalledWith({ message: "24手の棋譜を読んだ" });
+        expect(notify).toHaveBeenCalledWith({
+            message: "2手目までを開きました",
+            persistent: true,
+        });
         expect(openImage).toHaveBeenCalledTimes(1);
         expect(openImage).toHaveBeenCalledWith(image);
         expect(screen.queryByRole("status")).toBeNull();

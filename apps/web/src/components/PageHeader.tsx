@@ -1,6 +1,5 @@
 import { cn } from "@shogi/design-system";
 import { activeTranslator, t } from "@shogi/i18n";
-import { PrevIcon } from "@shogi/ui/components/kifu-navigation-icons";
 import { Link } from "@tanstack/react-router";
 import type { ReactElement, ReactNode } from "react";
 import { useEffect } from "react";
@@ -13,8 +12,6 @@ export interface BreadcrumbItem {
     search?: Record<string, string | number>;
     /** 現在地を押したときの操作（研究ノートの表題を変える、など）。`hint` は押すと何が起きるか。 */
     action?: { onClick: () => void; hint?: string };
-    /** 現在地の代わりに、来た画面へ戻る操作を出す。 */
-    back?: boolean;
     /** スマホの幅では出さない。長い現在地を見出しに任せ、上の階層を切らずに出すときに使う。 */
     hideOnMobile?: boolean;
 }
@@ -131,7 +128,6 @@ export function PageHeader({
                                             onClick={item.action.onClick}
                                             className="group flex h-10 min-w-0 items-center px-1 font-medium text-wafuu-sumi transition-colors hover:text-wafuu-shu focus-visible:outline-none"
                                         >
-                                            {item.back && <PrevIcon className="size-4 shrink-0" />}
                                             <span className="min-w-0 truncate rounded-md px-1 py-1.5 group-focus-visible:focus-ring">
                                                 {item.label}
                                             </span>

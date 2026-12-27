@@ -1,4 +1,3 @@
-import { t } from "@shogi/i18n";
 import { BookLineRow } from "@shogi/ui/components/book/BookLineRow";
 import {
     formatBookMove,
@@ -20,6 +19,8 @@ interface LineRowsOptions {
     onSelect: (ply: number) => void;
     /** 手数 `ply` の、ほかの候補を全部見る。 */
     onMore: (ply: number) => void;
+    /** 渡された棋譜の終わりの手数。そこより先は、進んでも棋譜の手にはならない。 */
+    recordEnd?: number | null;
     keyPrefix?: string;
 }
 
@@ -32,6 +33,7 @@ export function lineRows({
     height,
     onSelect,
     onMore,
+    recordEnd = null,
     keyPrefix = "",
 }: LineRowsOptions): VirtualRow[] {
     const labels = lineLabels();
@@ -57,7 +59,7 @@ export function lineRows({
                     value={found?.value}
                     outside={!found && moves.length > 0}
                     added={found !== undefined && found.origin !== "book"}
-                    extended={!passed}
+                    extended={recordEnd === null ? !passed : ply > recordEnd}
                     more={moves.length - (found ? 1 : 0)}
                     onMore={() => onMore(ply)}
                 />
@@ -66,13 +68,13 @@ export function lineRows({
     }));
 }
 
-/** 途中に指せない手があったときの、最後の行。 */
-export const brokenRow = (brokenAt: number, height: number): VirtualRow => ({
-    key: "broken",
+/** 手の行の間に入る、1 行の言葉。 */
+export const noteRow = (key: string, text: string, height: number): VirtualRow => ({
+    key,
     height,
     node: () => (
-        <p className="flex h-full items-center px-3 text-xs text-wafuu-sumi-light">
-            {t("bookPage.line.readUntil", { n: brokenAt - 1 })}
+        <p className="flex h-full items-center border-b border-border px-3 text-xs text-wafuu-sumi">
+            {text}
         </p>
     ),
 });

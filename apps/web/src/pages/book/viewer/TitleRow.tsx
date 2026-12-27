@@ -1,12 +1,11 @@
 import { t } from "@shogi/i18n";
-import { PrevIcon } from "@shogi/ui/components/kifu-navigation-icons";
 import { Button } from "@shogi/ui/primitives/button";
 import type { ReactNode } from "react";
 import { BookTitle } from "./BookTitle";
 import { useBookViewer } from "./context";
 import { FindMenu } from "./FindMenu";
-import { ReturnButtons } from "./ReturnButtons";
-import { useCameFrom } from "./useCameFrom";
+import { ReturnButton } from "./ReturnButton";
+import { useWayBack } from "./useWayBack";
 
 interface TitleRowProps {
     /** 進んでいる書き出し。 */
@@ -18,21 +17,11 @@ interface TitleRowProps {
 export function TitleRow({ badge, menu }: TitleRowProps) {
     const { state, actions } = useBookViewer();
     const { moves } = state.additions;
-    const cameFrom = useCameFrom();
+    const way = useWayBack();
     return (
         <div className="flex h-13 items-center gap-2 whitespace-nowrap">
-            {cameFrom && (
-                <Button
-                    variant="ghost"
-                    className="shrink-0 gap-1 ps-1 pe-2"
-                    onClick={cameFrom.onClick}
-                >
-                    <PrevIcon className="size-4" />
-                    {cameFrom.label}
-                </Button>
-            )}
             <BookTitle />
-            <ReturnButtons />
+            {way && <ReturnButton {...way} />}
             {moves > 0 && (
                 <Button
                     variant="outline"

@@ -1,14 +1,17 @@
 import type { OpenBook } from "@shogi/book-client";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { searchFor } from "./sample";
+import { searchFor, seenPlace } from "./link";
 import { keepUnsaved } from "./unsaved";
-import { type BookView, restoreView, type ViewChange } from "./view";
+import { type BookView, isBrowsing, restoreView, type ViewChange } from "./view";
 
 declare module "@tanstack/react-router" {
     interface HistoryState {
-        /** 定跡ビューワーで見ていた手順。`id` は開いていた定跡。 */
-        book?: { id: string; view: BookView };
+        /**
+         * 定跡ビューワーで見ていた手順。`id` は開いていた定跡。`opensPanel` は、欄を開いて積んだ
+         * 履歴で、1 つ前が欄を開く前の同じ局面であること。
+         */
+        book?: { id: string; view: BookView; opensPanel?: boolean };
     }
 }
 
@@ -25,6 +28,8 @@ export function useBookView(book: OpenBook, initial: BookView) {
     const index = useRef(history.location.state.__TSR_index);
     /** 別の画面か別の定跡へ移っているところ。読み込みが終わるまで、この画面はまだ残っている。 */
     const left = useRef(false);
+    /** 閉じた欄の分の履歴を戻しているところ。 */
+    const closing = useRef(false);
 
     function show(next: BookView) {
         latest.current = next;
@@ -36,7 +41,7 @@ export function useBookView(book: OpenBook, initial: BookView) {
         pending.current = undefined;
     }
 
-    const remember = () => book.remember(latest.current.line, latest.current.ply);
+    const remember = () => book.remember(seenPlace(latest.current));
 
     /** 待っている書き込みをやめ、離れた手順は端末にだけ残す。 */
     function settle() {
@@ -45,7 +50,7 @@ export function useBookView(book: OpenBook, initial: BookView) {
         remember();
     }
 
-    function write(replace: boolean) {
+    function write(replace: boolean, opensPanel = history.location.state.book?.opensPanel) {
         const { current } = latest;
         remember();
         if (left.current) return;
@@ -53,7 +58,11 @@ export function useBookView(book: OpenBook, initial: BookView) {
             to: "/book",
             search: searchFor(current, book.id),
             state: {
-                book: { id: book.id, view: current },
+                book: {
+                    id: book.id,
+                    view: current,
+                    ...(opensPanel && !isBrowsing(current) && { opensPanel }),
+                },
                 bookOrigin: history.location.state.bookOrigin,
             },
             replace,
@@ -64,8 +73,10 @@ export function useBookView(book: OpenBook, initial: BookView) {
 
     /** 非同期の後から呼んでも、そのときの手順に対して進める。 */
     function update(step: (view: BookView) => ViewChange) {
-        const change = step(latest.current);
-        if (change.view === latest.current) return;
+        const before = latest.current;
+        const change = step(before);
+        if (change.view === before) return;
+        if (closing.current) return show(change.view);
         const waiting = pending.current !== undefined;
         cancelPending();
         if (change.history === "push") {
@@ -75,10 +86,17 @@ export function useBookView(book: OpenBook, initial: BookView) {
                 history.flush();
             }
             show(change.view);
-            write(false);
+            write(false, change.view.line === before.line);
             return;
         }
         show(change.view);
+        const closes = !isBrowsing(before) && isBrowsing(change.view);
+        if (closes && history.location.state.book?.opensPanel) {
+            // 残しておくと、次の「戻る」が、何も変わらない 1 回になる。
+            closing.current = true;
+            history.back();
+            return;
+        }
         pending.current = setTimeout(() => {
             pending.current = undefined;
             write(true);
@@ -93,12 +111,20 @@ export function useBookView(book: OpenBook, initial: BookView) {
             const saved = location.state.book;
             left.current = saved?.id !== book.id;
             if (left.current) return settle();
-            if (!moved || action.type === "PUSH" || action.type === "REPLACE") return;
+            if (action.type === "PUSH" || action.type === "REPLACE") return;
+            if (closing.current) {
+                closing.current = false;
+                return write(true);
+            }
+            if (!moved) return;
             cancelPending();
             const restored = restoreView(saved?.view);
             if (!restored) return;
-            show(restored);
-            book.remember(restored.line, restored.ply);
+            const { panel } = latest.current;
+            // 検討の開始と停止は履歴に積まないので、戻る・進むでも変えない。
+            const keeps = isBrowsing(restored) && isBrowsing(latest.current);
+            show(keeps ? { ...restored, panel } : restored);
+            remember();
         },
     );
     useEffect(() => history.subscribe((event) => follow(event)), [history]);

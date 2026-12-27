@@ -8,7 +8,6 @@ import { useBookViewer } from "./context";
 import { type MenuItem, MenuList } from "./MenuList";
 import { MoreIcon } from "./MoreIcon";
 import { useMenu } from "./useMenu";
-import { useWaysBack } from "./useWaysBack";
 
 interface ViewerMenuProps {
     exporting: Pick<BookExport, "unsaved" | "percent">;
@@ -20,7 +19,6 @@ interface ViewerMenuProps {
 export function ViewerMenu({ exporting, onAbout, onHelp }: ViewerMenuProps) {
     const { actions, layout } = useBookViewer();
     const { open, setOpen, trigger, pick, onCloseAutoFocus } = useMenu();
-    const ways = useWaysBack();
     const phone = layout.kind === "phone";
     const { unsaved, percent } = exporting;
     const exportLabel = unsaved
@@ -29,11 +27,7 @@ export function ViewerMenu({ exporting, onAbout, onHelp }: ViewerMenuProps) {
           ? t("bookPage.viewer.export")
           : t("bookPage.export.progress", { n: percent });
     const groups: MenuItem[][] = [
-        [
-            // 幅が足りないと、帰り道は 1 つしか表に出ない。
-            ...(layout.kind === "wide" ? [] : ways.slice(1)),
-            { label: t("bookPage.viewer.flip"), onSelect: actions.flip },
-        ],
+        [{ label: t("bookPage.viewer.flip"), onSelect: actions.flip }],
         [
             { label: t("bookPage.viewer.added"), onSelect: () => actions.setPanel("added") },
             { label: exportLabel, onSelect: () => actions.setPanel("export") },

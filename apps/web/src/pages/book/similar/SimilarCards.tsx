@@ -1,44 +1,17 @@
 import type { BookProgress } from "@shogi/book-client";
-import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import { BookSimilarCard } from "@shogi/ui/components/book/BookSimilarCard";
 import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
-import type { BookLayoutKind } from "../layout";
+import { PositionCards } from "./PositionCards";
 import type { SimilarSearch } from "./useSimilar";
-
-/** 札に書く言葉。 */
-const similarLabels = () => ({
-    first: t("bookPage.similar.first"),
-    score: t("bookPage.similar.score"),
-    noValue: t("bookPage.moves.noValue"),
-    hand: t("bookPage.similar.hand"),
-    more: (n: number) => t("bookPage.similar.more", { n }),
-    places: (n: number) => t("bookPage.similar.places", { n }),
-    turn: (side: "sente" | "gote") =>
-        side === "sente" ? t("bookPage.similar.senteTurn") : t("bookPage.similar.goteTurn"),
-    difference: (text: string) => t("bookPage.similar.difference", { text }),
-    present: (piece: string) => t("bookPage.similar.present", { piece }),
-    absent: (piece: string) => t("bookPage.similar.absent", { piece }),
-    pawnsTraded: (traded: boolean, file: string) =>
-        traded ? t("bookPage.similar.traded", { file }) : t("bookPage.similar.untraded", { file }),
-});
-
-const CARD_LAYOUT = {
-    phone: "mobile",
-    tall: "portrait",
-    wide: "landscape",
-    middle: "landscape",
-} as const satisfies Record<BookLayoutKind, string>;
 
 interface SimilarCardsProps {
     search: SimilarSearch;
     /** 定跡の索引を作っている間だけ。 */
     indexing: BookProgress | null;
-    kind: BookLayoutKind;
-    /** 欄の幅が余っているとき、横に並べて大きくする小盤の 1 マス。 */
-    largeCell?: number;
     flipped: boolean;
+    /** 探した側の手番と持ち駒が分からないとき、見つかった局面の分を書く。 */
+    showsHands?: boolean;
     onSelect: (index: number) => void;
 }
 
@@ -46,43 +19,30 @@ interface SimilarCardsProps {
 export function SimilarCards({
     search,
     indexing,
-    kind,
-    largeCell,
     flipped,
+    showsHands,
     onSelect,
 }: SimilarCardsProps) {
     const { found, status, slow, percent, stop, retry } = search;
-    const layout = largeCell ? "portrait" : CARD_LAYOUT[kind];
-    const inRow = layout !== "landscape";
-    const cell = cn(
-        "flex min-h-14 items-center gap-2 text-sm text-wafuu-sumi",
-        inRow &&
-            (found.length === 0 ? "col-span-3" : "flex-col justify-center text-center text-xs"),
-    );
     const searching = status === "searching";
     const none = status === "done" && found.length === 0;
     const prepared =
         indexing && indexing.total > 0 ? Math.floor((100 * indexing.done) / indexing.total) : null;
     return (
-        <div
-            className={cn(
-                "px-2 md:px-0",
-                inRow && "grid grid-cols-3 pt-1.5",
-                inRow && (largeCell ? "gap-3" : "gap-1.5"),
-            )}
-        >
-            {found.map((position, index) => (
-                <BookSimilarCard
-                    key={position.sfen}
-                    position={position}
-                    layout={layout}
-                    cellSize={largeCell}
-                    flipBoard={flipped}
-                    labels={similarLabels()}
-                    onSelect={() => onSelect(index)}
-                />
-            ))}
-            <div className={status === "done" && !none ? "sr-only" : cell}>
+        <div className="px-2 md:px-0">
+            <PositionCards
+                positions={found}
+                flipBoard={flipped}
+                showsHands={showsHands}
+                onSelect={onSelect}
+            />
+            <div
+                className={
+                    status === "done" && !none
+                        ? "sr-only"
+                        : "flex min-h-14 items-center gap-2 text-sm text-wafuu-sumi"
+                }
+            >
                 {searching && (
                     <Spinner size="sm" label="" aria-hidden="true" className="text-wafuu-sumi" />
                 )}

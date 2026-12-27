@@ -34,7 +34,7 @@ export function OpenNotices({ hidden }: { hidden: boolean }) {
     const tell = useEffectEvent(() => {
         // 引き継ぎを尋ねるときは、その知らせの中に書く。
         if (different && !inherit) actions.notify({ message: t("bookPage.open.differentFile") });
-        if (given?.message) actions.notify({ message: given.message });
+        if (given?.message) actions.notify({ message: given.message, persistent: true });
         if (given?.image) actions.openImage(given.image);
     });
     useEffect(() => {

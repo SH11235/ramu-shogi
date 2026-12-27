@@ -18,13 +18,13 @@ interface BoardColumnProps {
 
 /** 盤の塊と手送り。欄を切り替えても作り直さない。 */
 export function BoardColumn({ best, marks, override, preview }: BoardColumnProps) {
-    const { layout, view, line, current, actions } = useBookViewer();
+    const { layout, view, line, current, image, actions } = useBookViewer();
     const { kind, cell, boardWidth } = layout;
     const phone = kind === "phone";
     const first = line[0].ply;
     const last = line[line.length - 1].ply;
-    // スマホの画像の確認は、手送りの所も使う。
-    const boardOnly = phone && view.panel === "image";
+    // スマホの画像の確認は、手送りの所も使う。画像は履歴に残らないので、戻る・進むで欄だけが開くことがある。
+    const boardOnly = phone && view.panel === "image" && image !== null;
     const move = moveNameAt(line, current.ply - first, useMoveDisplayNotation());
     return (
         <div className="shrink-0" style={{ width: rem(boardWidth) }}>

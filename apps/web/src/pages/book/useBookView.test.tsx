@@ -88,6 +88,38 @@ it("欄は、開くと履歴に積み、戻ると閉じる", async () => {
     expect(shown.current.view.panel).toBe("moves");
 });
 
+it("欄を × で閉じると、開いたときに積んだ履歴も戻し、次の「戻る」を空振りさせない", async () => {
+    const { router, ply, wait, shown } = await show();
+    const index = () => router.history.location.state.__TSR_index;
+    const before = index();
+    act(() => shown.current.update((view) => setPanel(view, "added")));
+    await wait(0);
+    expect(index()).toBe(before + 1);
+    ply(2);
+    await wait(400);
+    act(() => shown.current.update((view) => setPanel(view, "moves")));
+    await wait(0);
+    expect([index(), shown.current.view.panel, shown.current.view.ply]).toEqual([
+        before,
+        "moves",
+        2,
+    ]);
+    expect(router.state.location.search).toMatchObject({ ply: 2 });
+});
+
+it("検討は履歴に積まず、戻る・進むで始まりも止まりもしない", async () => {
+    const { router, wait, shown } = await show();
+    const { length } = router.history;
+    act(() => shown.current.update((view) => setPanel(view, "analyze")));
+    await wait(400);
+    expect(router.history.length).toBe(length);
+    act(() => shown.current.update((view) => choose(view, "7g7f", LINE.moves, 0)));
+    await wait(0);
+    await act(async () => router.history.back());
+    await wait(0);
+    expect(shown.current.view).toMatchObject({ panel: "analyze", ply: 0, line: LINE });
+});
+
 it("手を送ってすぐ別の画面へ移っても、引き戻さず、送った所を端末に残す", async () => {
     const { router, ply, wait, remembered } = await show();
     ply(2);

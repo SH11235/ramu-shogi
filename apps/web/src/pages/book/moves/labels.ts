@@ -9,7 +9,7 @@ export const candidateLabels = () => ({
     merge: (n: number) => t("bookPage.moves.merge", { n }),
     limit: t("bookPage.moves.limit"),
     repetition: t("bookPage.moves.repetition"),
-    record: t("bookPage.moves.played"),
+    record: t("bookPage.moves.record"),
     added: t("bookPage.moves.added"),
     revised: t("bookPage.moves.revised"),
     noValue: t("bookPage.moves.noValue"),

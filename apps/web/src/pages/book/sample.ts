@@ -1,6 +1,5 @@
 import { createInitialPositionState, positionToBookKey } from "@shogi/app-core";
 import type { BookLine } from "@shogi/book-client";
-import { type BookSearch, type BookView, searchOf } from "./view";
 
 export const SAMPLE_ID = "sample";
 /** 取得する大きさ、展開した後の大きさ、開いた後の局面数。 */
@@ -51,7 +50,3 @@ export const openingOf = ({ start, moves }: BookLine) =>
         const line = sampleLine(opening);
         return line.start === start && line.moves.every((move, i) => move === moves[i]);
     });
-
-/** URL に出すもの。戦型の名前は見本にだけ付く。 */
-export const searchFor = (view: BookView, book: string): BookSearch =>
-    searchOf(view, book, book === SAMPLE_ID ? openingOf(view.line) : undefined);

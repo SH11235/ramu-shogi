@@ -14,7 +14,7 @@ import type { BookRoute } from "./view";
 import type { ViewerPosition } from "./viewer/context";
 
 /** 1 位の手で先へ延ばす手数。 */
-const EXTEND = 60;
+export const EXTEND = 60;
 
 const NO_MOVES: BookMove[] = [];
 

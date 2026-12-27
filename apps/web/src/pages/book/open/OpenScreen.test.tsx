@@ -3,8 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenFailure } from "../BookPage";
 import { deferred } from "../book-test-support";
+import { seenPlace } from "../link";
 import { sampleLine } from "../sample";
-import { startView } from "../view";
+import { openLine, startView } from "../view";
 
 const pickBookFile = vi.hoisted(() => vi.fn());
 vi.mock("./pickFile", () => ({ pickBookFile }));
@@ -21,6 +22,7 @@ const mine: RecentBook = {
     positions: 12_345_678,
     openedAt: 1,
     last: { line: sampleLine("yagura"), ply: 4 },
+    earlier: [],
     stored: false,
     addedMoves: 0,
     access: "ready",
@@ -96,7 +98,7 @@ describe("前に開いた定跡", () => {
     it("最後に見ていた手を出し、押すと続きから、最初からは初めの局面を開く", async () => {
         const onOpen = await show(createClient(mine));
         const row = screen.getByRole("button", { name: /^my-book.ybb.*局面/ });
-        expect(row.textContent).toContain("1,235万局面4手目 ☖3四歩");
+        expect(row.textContent).toContain("4手目 ☖3四歩1,235万局面");
         fireEvent.click(row);
         expect(onOpen).toHaveBeenLastCalledWith({ kind: "recent", id: "a1" }, {});
         await menu("最初から");
@@ -284,6 +286,39 @@ describe("前に開いた定跡", () => {
     });
 });
 
+describe("前に渡した棋譜と局面", () => {
+    const kifu = (id: string, sente: string) => {
+        const first = startView(sampleLine("yagura"));
+        const line = { ...first.line, moves: ["2g2f", "8c8d", "2f2e"] };
+        const names: [string, string] = [sente, "乙"];
+        return seenPlace({
+            ...openLine(first, line, "kifu", { ply: 2, names }).view,
+            given: id,
+        });
+    };
+
+    it("対局者と手数と手の名前で最大 3 つ並べ、押すとその局面から開く", async () => {
+        const earlier = ["甲", "丙", "丁", "戊"].map((name, i) => kifu(`${i}`, name));
+        const onOpen = await show(createClient({ ...mine, earlier }));
+        const section = screen.getByRole("heading", { name: "前に渡した棋譜・局面" }).parentElement;
+        const rows = within(section as HTMLElement).getAllByRole("button");
+        expect(rows.map(({ textContent }) => textContent)).toEqual([
+            "甲 対 乙2手目 ☖8四歩my-book.ybb",
+            "丙 対 乙2手目 ☖8四歩my-book.ybb",
+            "丁 対 乙2手目 ☖8四歩my-book.ybb",
+        ]);
+        fireEvent.click(rows[1]);
+        const [source, options] = onOpen.mock.calls[0];
+        expect(source).toEqual({ kind: "recent", id: "a1" });
+        expect(options.view).toMatchObject({ given: "1", ply: 2, from: "kifu" });
+    });
+
+    it("1 つも無ければ見出しごと出さない", async () => {
+        await show(createClient(mine));
+        expect(screen.queryByText("前に渡した棋譜・局面")).toBeNull();
+    });
+});
+
 describe("一覧を出した後に、別のタブで手を足した定跡", () => {
     it("一覧から消そうとすると、消さずに、いまの足した手の数で確かめる", async () => {
         const client = createClient(mine);
@@ -336,10 +371,11 @@ describe("見本の定跡", () => {
         expect(options).toEqual({ opening: "yagura" });
     });
 
-    it("取得済みなら、前に開いた定跡に見本の名前で並ぶ", async () => {
-        await show(createClient({ ...mine, id: "sample", name: "sample.ybb.gz", stored: true }));
+    it("取得済みなら、前に開いた定跡に、見ていた戦型の名前で並ぶ", async () => {
+        const sample = { ...mine, id: "sample", name: "sample.ybb.gz", stored: true };
+        await show(createClient({ ...sample, last: { line: sampleLine("yagura"), ply: 10 } }));
         expect(screen.queryByText(/取得/)).toBeNull();
-        screen.getByRole("button", { name: /^見本の定跡.*局面/ });
+        screen.getByRole("button", { name: /^矢倉.*10手目.*見本の定跡.*局面/ });
     });
 
     it("押した札の下に進みを出す", async () => {
@@ -382,6 +418,11 @@ describe("開く前に渡す", () => {
         vi.stubGlobal("navigator", { ...navigator, clipboard: { readText } });
         const onOpen = await show(createClient(mine));
         fireEvent.click(screen.getByRole("button", { name: "棋譜・局面を貼る" }));
+        const input = (await screen.findByRole("textbox")) as HTMLTextAreaElement;
+        await waitFor(() => expect(input.value).not.toBe(""));
+        expect(onOpen).not.toHaveBeenCalled();
+        const dialog = screen.getByRole("dialog", { name: "棋譜・局面を貼る" });
+        fireEvent.click(within(dialog).getByRole("button", { name: "開く" }));
         await waitFor(() => expect(onOpen).toHaveBeenCalled());
         expect(onOpen.mock.calls[0][1].given.line.moves).toEqual(["7g7f", "3c3d"]);
         vi.unstubAllGlobals();
@@ -390,7 +431,9 @@ describe("開く前に渡す", () => {
     it("落とした定跡はそのまま開き、読めない字は断る", async () => {
         const onOpen = await show(createClient(mine));
         paste("今日の天気");
-        expect((await screen.findByRole("alert")).textContent).toBe("棋譜か局面として読めなかった");
+        expect((await screen.findByRole("alert")).textContent).toBe(
+            "棋譜か局面として読めませんでした",
+        );
         const file = new File(["#YANEURAOU-DB2016 1.00\n"], "new.db");
         fireEvent.drop(document.body, {
             dataTransfer: { types: ["Files"], items: [{ kind: "file", getAsFile: () => file }] },
@@ -403,7 +446,7 @@ describe("開く前に渡す", () => {
 
 describe("ほかの画面から渡された棋譜", () => {
     const line = { ...sampleLine("yagura"), moves: ["2g2f", "8c8d", "2f2e"] };
-    const given = { line, names: null, cut: false, ply: 1 };
+    const given = { line, names: null, cut: null, ply: 1 };
     const source = { kind: "recent", id: "a1" } as const;
     const failure: OpenFailure = { source, given, code: "permission" };
 
@@ -441,7 +484,7 @@ describe("ほかの画面から渡された棋譜", () => {
 
     it("定跡で引けない局面は、読めなかったと出す", async () => {
         await show(createClient(mine), { trouble: "unreadable" });
-        expect(screen.getByRole("alert").textContent).toBe("棋譜か局面として読めなかった");
+        expect(screen.getByRole("alert").textContent).toBe("棋譜か局面として読めませんでした");
     });
 });
 
@@ -497,5 +540,10 @@ describe("開く失敗", () => {
     it("URL の定跡がこのブラウザに無ければ、そう書く", async () => {
         await show(createClient(), { trouble: "missing" });
         expect(screen.getByRole("alert").textContent).toContain("このブラウザに無い定跡");
+    });
+
+    it("URL の棋譜がこのブラウザに残っていなければ、別の局面を開かずにそう書く", async () => {
+        await show(createClient(mine), { trouble: "forgotten" });
+        expect(screen.getByRole("alert").textContent).toBe("このブラウザに残っていない棋譜です");
     });
 });

@@ -95,10 +95,10 @@ export interface BookViewer {
         choose(usi: string, at?: number, then?: readonly string[]): void;
         open(line: BookLine, from: LineOrigin, options?: OpenLineOptions): void;
         openSimilar(found: SimilarPosition[], index: number): void;
-        previousLine(): void;
-        backToKifu(): void;
-        /** 似た局面を探した元の手順へ。`ply` を省くと、探した局面。 */
-        backToOrigin(ply?: number): void;
+        /** 開いた手順の、分かれた所へ。 */
+        backToOpened(): void;
+        /** 似た局面を探した元の手順の、手数 `ply` の局面へ。 */
+        backToOrigin(ply: number): void;
         setPanel(panel: BookPanel): void;
         /** 画像の確認を開く。 */
         openImage(image: File): void;

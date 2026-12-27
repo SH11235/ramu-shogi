@@ -41,7 +41,7 @@ const treeLabels = () => ({
     tree: t("book.graph.graphLabel"),
     start: t("book.graph.startMarkerLabel"),
     ply: (n: number) => t("bookPage.viewer.ply", { n }),
-    value: t("bookPage.similar.score"),
+    value: t("bookPage.tree.value"),
     ahead: t("bookPage.tree.ahead"),
     noValue: t("bookPage.moves.noValue"),
     open: (move: string) => t("bookPage.tree.open", { move }),

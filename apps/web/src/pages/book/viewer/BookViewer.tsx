@@ -12,6 +12,7 @@ import { useAnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import type { OpenFailure, OpenOptions } from "../BookPage";
 import { ExportBadge } from "../export/ExportBadge";
 import { useBookExport } from "../export/useBookExport";
+import { locate, type Received } from "../give/receive";
 import { ViewerGive } from "../give/ViewerGive";
 import type { Draft, ImageReview } from "../image/reading";
 import { APP_HEADER_HEIGHT, BOOK_GAP, rem } from "../layout";
@@ -26,15 +27,15 @@ import { covers, useBookLine } from "../useBookLine";
 import { useBookView } from "../useBookView";
 import {
     type BookView,
-    backToKifu,
+    backToOpened,
     backToOrigin,
     choose,
     flip,
     goTo,
+    isAway,
     isBrowsing,
     openLine,
     openSimilar,
-    previousLine,
     setPanel,
 } from "../view";
 import { AboutDialog } from "./AboutDialog";
@@ -52,12 +53,11 @@ import { FindSheet } from "./FindSheet";
 import { HelpDialog } from "./HelpDialog";
 import { PANEL_TITLE_HEIGHT } from "./Panel";
 import { PanelArea } from "./PanelArea";
-import { ReturnButtons } from "./ReturnButtons";
+import { ReturnButton } from "./ReturnButton";
 import { TitleRow } from "./TitleRow";
 import { useBookKeys } from "./useBookKeys";
 import { useBookLayout, useNoticeRoom } from "./useBookLayout";
-import { useCameFrom } from "./useCameFrom";
-import { useWaysBack } from "./useWaysBack";
+import { useWayBack } from "./useWayBack";
 import { ViewerMenu } from "./ViewerMenu";
 
 interface BookViewerProps {
@@ -84,8 +84,7 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
     const viewer = useBookViewer();
     const { book, layout, view, actions } = viewer;
     const [dialog, setDialog] = useState<"about" | "help" | null>(null);
-    const cameFrom = useCameFrom();
-    const ways = useWaysBack();
+    const way = useWayBack();
     const exporting = useBookExport(viewer);
     const analysis = useAnalysisSwitch(viewer, exporting.running);
     const [reader, setReader] = useState(NOTHING_READ);
@@ -157,9 +156,6 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                 items={[
                     { label: t("seo.siteName"), to: "/", hideOnMobile: true },
                     { label: t("bookPage.open.title"), to: "/book", hideOnMobile: true },
-                    ...(phone && cameFrom
-                        ? [{ label: cameFrom.label, action: cameFrom, back: true }]
-                        : []),
                 ]}
                 // ファイルの名前を、タブとブラウザの履歴に残さない。
                 documentTitle={t("bookPage.open.title")}
@@ -167,11 +163,9 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                     phone ? (
                         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
                             {/* 帰り道があるときは、表題の代わりに出す。 */}
-                            {!cameFrom && (
-                                <div className="flex min-w-0 flex-1">
-                                    {ways.length > 0 ? <ReturnButtons /> : <BookTitle />}
-                                </div>
-                            )}
+                            <div className="flex min-w-0 flex-1">
+                                {way ? <ReturnButton {...way} /> : <BookTitle />}
+                            </div>
                             <FindSheet />
                             {menu}
                         </div>
@@ -180,9 +174,7 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                     )
                 }
             />
-            {phone && (cameFrom || ways.length > 0) && (
-                <h1 className="sr-only">{bookName(book)}</h1>
-            )}
+            {phone && way && <h1 className="sr-only">{bookName(book)}</h1>}
             {!phone && (
                 <div className="mx-auto" style={{ width: rem(layout.contentWidth) }}>
                     <TitleRow
@@ -279,10 +271,19 @@ export function BookViewer({
             setPreview(null);
             update((now) => choose(now, usi, shownIn(now), at, then));
         },
-        open: (line, from, options) => update((now) => openLine(now, line, from, options)),
+        open(line, from, options) {
+            // 画像を渡して開いた定跡では、後ろに出ているだけの手順へは戻らない。
+            const opens = after.given?.image != null && !isAway(view) ? true : undefined;
+            const show = (at: Received) =>
+                update((now) =>
+                    openLine(now, at.line, at.from, { opens, ...options, ...at.options }),
+                );
+            const asGiven: Received = { line, from, options: {} };
+            if (from !== "image" && from !== "placed") return show(asGiven);
+            locate(book, line, from).then(show, () => show(asGiven));
+        },
         openSimilar: (found, index) => update((now) => openSimilar(now, found, index)),
-        previousLine: () => update(previousLine),
-        backToKifu: () => update(backToKifu),
+        backToOpened: () => update(backToOpened),
         backToOrigin: (ply) => update((now) => backToOrigin(now, ply)),
         setPanel: (panel) => update((now) => setPanel(now, panel)),
         openImage(file) {

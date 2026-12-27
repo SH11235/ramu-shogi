@@ -24,7 +24,7 @@ import { NotFoundPage } from "./components/NotFoundPage";
 import { PageContainer } from "./components/PageContainer";
 import { PageHeader } from "./components/PageHeader";
 import { PageLoading } from "./components/PageLoading";
-import { BOOK_PANELS, type BookSearch } from "./pages/book/view";
+import { readBookSearch } from "./pages/book/search";
 import { startupLocale } from "./platform/locale";
 import { handleLoaderResponse } from "./router-loader-utils";
 import { parseSearch, stringifySearch } from "./router-search";
@@ -277,17 +277,7 @@ const dogSoundsRoute = createRoute({
 const bookRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/book",
-    validateSearch: (search: Record<string, unknown>): BookSearch => {
-        const { book, ply, view, opening } = search;
-        const plies = typeof ply === "string" || typeof ply === "number" ? Number(ply) : Number.NaN;
-        const panel = BOOK_PANELS.find((name) => name === view);
-        return {
-            ...(typeof book === "string" && { book }),
-            ...(typeof opening === "string" && { opening }),
-            ...(Number.isInteger(plies) && plies >= 0 && { ply: plies }),
-            ...(panel && panel !== "moves" && { view: panel }),
-        };
-    },
+    validateSearch: readBookSearch,
     component: lazyRouteComponent(() => import("./pages/book/BookPage")),
 });
 

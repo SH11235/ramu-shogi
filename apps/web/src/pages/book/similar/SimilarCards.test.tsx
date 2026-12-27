@@ -14,14 +14,13 @@ const searching: SimilarSearch = {
 
 describe("探している間", () => {
     it.each([
-        [null, "似た局面を探している"],
-        [{ done: 2, total: 5 }, "初めてなので準備している 40%"],
+        [null, "似た局面を探しています"],
+        [{ done: 2, total: 5 }, "初めてなので準備しています 40%"],
     ])("索引の進み %o なら、%s", (indexing, text) => {
         render(
             <SimilarCards
                 search={searching}
                 indexing={indexing}
-                kind="phone"
                 flipped={false}
                 onSelect={() => undefined}
             />,

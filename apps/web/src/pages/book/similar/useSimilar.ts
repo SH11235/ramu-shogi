@@ -2,7 +2,7 @@ import type { BookProgress, OpenBook, SimilarPosition, SimilarQuery } from "@sho
 import { useEffect, useRef, useState } from "react";
 
 /** 札の数。 */
-const SHOWN = 3;
+export const SHOWN = 3;
 /** これより長くかかる探しにだけ、進みと、やめるボタンを出す。短い探しで出すと、ちらつく。 */
 const SLOW_MS = 2000;
 const NONE: readonly string[] = [];

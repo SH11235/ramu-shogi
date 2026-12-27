@@ -158,7 +158,7 @@ function CandidatePanel({ table, analysis, ready, height }: CandidatePanelProps)
     if (reads) {
         // 初めの手が出そろったときに、下にあるものを動かさない。
         const expected =
-            rows.length === 0 && analysis.reading
+            rows.every(({ book }) => book === null) && analysis.reading
                 ? Math.min(MULTI_PV, listLegalMoves(at.position).length) - found.length
                 : 0;
         if (expected > 0) {

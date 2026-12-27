@@ -1,14 +1,16 @@
-import type { RecentBook } from "@shogi/book-client";
+import type { RecentBook, SeenPlace } from "@shogi/book-client";
 import { formatNumber, t } from "@shogi/i18n";
 import {
     formatBookMove,
     type MoveDisplayNotation,
     withTurnMark,
 } from "@shogi/ui/notation/moveDisplay";
+import { seenView } from "../link";
 import type { LinePoint } from "../positions";
 import { walkLine } from "../positions";
-import { SAMPLE_ID, type SampleOpening } from "../sample";
-import { isLine } from "../view";
+import { isSampleOpening, SAMPLE_ID, type SampleOpening } from "../sample";
+import { type BookView, isLine } from "../view";
+import { startName } from "../viewer/values";
 
 /** `12万局面`。 */
 export const positionsText = (positions: number) =>
@@ -33,6 +35,30 @@ export function openingName(opening?: SampleOpening): string {
         gangi: t("bookPage.open.opening.gangi"),
     };
     return names[opening];
+}
+
+type NamedBook = Pick<RecentBook, "id" | "name">;
+
+/** 見ているものの名前。渡された棋譜は対局者、見本は戦型、手元の定跡はファイルの名前で呼ぶ。 */
+export function viewName({ from, opened }: BookView, book: NamedBook): string {
+    if (from !== "book" && from !== "kifu") return startName(from);
+    const { names, opening } = opened;
+    if (opened.from === "kifu") {
+        return names
+            ? t("bookPage.viewer.versus", {
+                  sente: names[0] || t("common.senteLabel"),
+                  gote: names[1] || t("common.goteLabel"),
+              })
+            : t("bookPage.viewer.record");
+    }
+    if (book.id !== SAMPLE_ID) return bookName(book);
+    return openingName(isSampleOpening(opening) ? opening : undefined);
+}
+
+/** 前に見ていた所の名前。 */
+export function placeName(place: SeenPlace | null, book: NamedBook): string {
+    const view = place && seenView(place, book.id);
+    return view ? viewName(view, book) : bookName(book);
 }
 
 /** ブラウザに残した定跡を、ファイルに保存するときの名前。見本は、取得するときだけ圧縮されている。 */

@@ -25,7 +25,7 @@ describe("定跡からの外れ方", () => {
     it("候補手に無い手を指したら、その手を言う", () => {
         const played = [at(0, null, ["7g7f"]), at(1, "9g9f"), at(2, "3c3d")];
         expect(outsideOf(played, 2, true)).toEqual({
-            reason: { kind: "notCandidate", ply: 1 },
+            reason: { kind: "notCandidate", ply: 1, returns: false },
             lastPly: 0,
             distance: 2,
         });
@@ -33,6 +33,11 @@ describe("定跡からの外れ方", () => {
 
     it("一度外れて戻った後は、戻った所から数える", () => {
         const back = [at(0, null, ["7g7f"]), at(1, "9g9f"), at(2, "3c3d", ["2g2f"]), at(3, "2g2f")];
+        expect(outsideOf(back, 1, true)?.reason).toEqual({
+            kind: "notCandidate",
+            ply: 1,
+            returns: true,
+        });
         expect(outsideOf(back, 3, true)).toMatchObject({
             reason: { kind: "bookUntil", ply: 3 },
             lastPly: 2,
