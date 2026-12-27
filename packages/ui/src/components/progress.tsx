@@ -31,7 +31,7 @@ export const Progress = forwardRef<ComponentRef<typeof ProgressPrimitive.Root>, 
                     className={cn(
                         "h-full rounded-full bg-primary",
                         isIndeterminate
-                            ? "w-[40%] animate-[progress-indeterminate_1.5s_ease-in-out_infinite]"
+                            ? "w-[40%] animate-[progress-indeterminate_1.5s_ease-in-out_infinite] motion-reduce:animate-pulse"
                             : "transition-[width] duration-150 ease-out",
                         indicatorClassName,
                     )}
