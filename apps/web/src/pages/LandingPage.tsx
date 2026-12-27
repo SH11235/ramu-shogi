@@ -29,7 +29,7 @@ export default function LandingPage(): ReactElement {
                                     to={path}
                                     aria-label={label}
                                     aria-describedby={`home-${path.slice(1)}`}
-                                    className="flex min-h-12 min-w-0 flex-col justify-center gap-1 rounded-md border border-border bg-wafuu-washi-warm/60 px-3 py-2 transition-colors hover:bg-wafuu-washi-warm max-lg:last:odd:col-span-2 lg:min-h-24 lg:rounded-none lg:border-0 lg:border-b lg:bg-transparent"
+                                    className="flex min-h-12 min-w-0 flex-col justify-center gap-1 rounded-md border border-border bg-wafuu-washi-warm/60 px-3 py-2 transition-colors hover:bg-wafuu-washi-warm max-lg:last:odd:col-span-2 lg:min-h-19 lg:rounded-none lg:border-0 lg:border-b lg:bg-transparent"
                                 >
                                     <span className="font-display text-base font-semibold leading-snug text-wafuu-sumi lg:text-xl">
                                         {label}
