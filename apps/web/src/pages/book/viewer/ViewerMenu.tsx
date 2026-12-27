@@ -2,6 +2,7 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/primitives/popover";
 import { Spinner } from "@shogi/ui/primitives/spinner";
+import { cutBlock } from "../cut/block";
 import type { BookExport } from "../export/useBookExport";
 import { BAND_BUTTON_CLASS } from "./band";
 import { useBookViewer } from "./context";
@@ -18,21 +19,25 @@ interface ViewerMenuProps {
 
 /** ⋯ のメニュー。 */
 export function ViewerMenu({ exporting, onEvaluators, onAbout, onHelp }: ViewerMenuProps) {
-    const { actions, layout } = useBookViewer();
+    const viewer = useBookViewer();
+    const { actions, layout } = viewer;
     const { open, setOpen, trigger, pick, onCloseAutoFocus } = useMenu();
     const phone = layout.kind === "phone";
     const { unsaved, percent } = exporting;
     const exportLabel = unsaved
         ? t("bookPage.export.saveResult")
         : percent === null
-          ? t("bookPage.viewer.export")
+          ? t("bookPage.added.menuItem")
           : t("bookPage.export.progress", { n: percent });
     const groups: MenuItem[][] = [
         [{ label: t("bookPage.viewer.flip"), onSelect: actions.flip }],
         [
-            { label: t("bookPage.viewer.added"), onSelect: () => actions.setPanel("added") },
-            { label: exportLabel, onSelect: () => actions.setPanel("export") },
-            { label: t("bookPage.viewer.cut"), onSelect: () => actions.setPanel("cut") },
+            { label: exportLabel, onSelect: () => actions.setPanel("added") },
+            {
+                label: t("bookPage.viewer.cut"),
+                blocked: cutBlock(viewer),
+                onSelect: () => actions.setPanel("cut"),
+            },
         ],
         [{ label: t("bookPage.evaluator.title"), onSelect: onEvaluators }],
         [

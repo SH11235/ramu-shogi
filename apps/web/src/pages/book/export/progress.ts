@@ -1,12 +1,5 @@
 import type { ExportProgress } from "@shogi/book-client";
 
-export const EXPORT_STAGES = ["merge", "solve", "save"] as const;
-export type ExportStage = (typeof EXPORT_STAGES)[number];
-
-/** 画面に出す段。定跡を読むのとつなぐのは、どちらも足した手との合流。 */
-export const stageOf = (phase: ExportProgress["phase"]): ExportStage =>
-    phase === "read" || phase === "link" ? "merge" : phase;
-
 /** 終わりの割合。それぞれの時間を測って割り振った。 */
 const PHASE_ENDS = {
     partial: { read: 2, link: 4, solve: 8, save: 100 },

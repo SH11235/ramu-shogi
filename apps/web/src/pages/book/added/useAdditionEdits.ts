@@ -1,22 +1,19 @@
 import { type AddedGroup, type AddedStep, isBookError } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useBookViewer } from "../viewer/context";
-import { usedMovesOf } from "./entries";
+import { removedWith, usedMovesOf } from "./entries";
 import { stepName } from "./names";
-
-/** 取り消したまとまりと、そのことを知らせる文。 */
-export interface Removed {
-    message: string;
-    groups: AddedGroup[];
-}
+import { type Removal, removalsOf } from "./removals";
 
 /** 足した手を変える操作。できなければ理由を知らせ、null を返す。 */
 export function useAdditionEdits() {
     const { book, view, current, actions } = useBookViewer();
     const notation = useMoveDisplayNotation();
     const [busy, setBusy] = useState(false);
+    const store = removalsOf(book);
+    const removals = useSyncExternalStore(store.subscribe, store.get);
 
     /** `tooLarge` は、足せる数か読める大きさを超えたときの文。 */
     async function run<T>(
@@ -46,40 +43,42 @@ export function useAdditionEdits() {
         return null;
     }
 
+    /** 取り消したことを、元に戻せるように残す。 */
+    function keep(groups: AddedGroup[] | null): Removal | null {
+        if (!groups?.length) return null;
+        const used = groups.flatMap(usedMovesOf);
+        const message =
+            used.length === 1
+                ? t("bookPage.added.removed", { move: stepName(used[0].step, notation) })
+                : t("bookPage.added.cleared", { n: used.length });
+        const removal = { message, groups };
+        store.add(removal);
+        return removal;
+    }
+
     return {
         busy,
+        /** まだ元に戻していないもの。 */
+        removals,
         /** いまの局面で足す。 */
         add(steps: AddedStep[]) {
             const { line } = view;
             const moves = line.moves.slice(0, current.ply - line.startPly);
             return run(() => book.additions.add(steps, { ...line, moves }));
         },
-        /** 足した手の値だけを替える。先に足すので、途中で止まっても元の手は残る。 */
-        replace: ({ id, line }: AddedGroup, steps: AddedStep[]) =>
-            run(async () => {
-                const added = await book.additions.add(steps, line);
-                await book.additions.remove(id);
-                return added;
-            }),
-        async remove(id: string): Promise<Removed | null> {
-            const group = await run(() => book.additions.remove(id));
-            if (!group) return null;
-            const used = usedMovesOf(group);
-            const message =
-                used.length === 1
-                    ? t("bookPage.added.removed", { move: stepName(used[0].step, notation) })
-                    : t("bookPage.added.cleared", { n: used.length });
-            return { message, groups: [group] };
+        /** 取り消すと行き場の無くなる、先に続けて足した手も一緒に取り消す。 */
+        async remove(id: string): Promise<Removal | null> {
+            const { groups } = book.getState().additions;
+            const ids = removedWith(groups, id).map((group) => group.id);
+            return keep(await run(() => book.additions.remove(ids)));
         },
-        async clear(): Promise<Removed | null> {
-            const { moves } = book.getState().additions;
-            const groups = await run(() => book.additions.clear());
-            if (!groups?.length) return null;
-            return { message: t("bookPage.added.cleared", { n: moves }), groups };
-        },
+        clear: async (): Promise<Removal | null> => keep(await run(() => book.additions.clear())),
         /** 戻せたかを返す。 */
-        restore: async ({ groups }: Removed) =>
-            (await run(() => book.additions.restore(groups).then(() => true))) ?? false,
+        async restore(removal: Removal) {
+            const done = await run(() => book.additions.restore(removal.groups).then(() => true));
+            if (done) store.drop(removal);
+            return done ?? false;
+        },
         async importFile(file: File) {
             const moves = await run(
                 () => book.additions.importFile(file),

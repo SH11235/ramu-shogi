@@ -90,7 +90,7 @@ const press = (name: string, group?: string) => {
     return act(async () => void fireEvent.click(scope.getByRole("button", { name })));
 };
 const finish = (cutting: Cutting, positions: number) => act(async () => cutting.resolve(positions));
-const SAVE = "ファイルに保存";
+const SAVE = "切り出して保存する";
 const OPEN = "切り出して開く";
 const openedAt = (ply: number) => ({
     view: expect.objectContaining({ ply, panel: "moves" }),
@@ -117,14 +117,14 @@ it("条件を替えたら前の切り出しを止め、数え始めるまで前�
         maxPlies: null,
     });
     act(() => cuts[0].onProgress?.(12_340));
-    screen.getByText("12,340局面まで数えた");
+    screen.getByText("数えています 12,340局面");
     await finish(cuts[0], 123);
     screen.getByText(/123局面・/);
 
     await press(t("bookPage.cut.all"), t("bookPage.cut.gote"));
     await settle(300);
     expect(cuts[1].request.margins).toEqual({ sente: 30, gote: null });
-    await press("20");
+    await press("20手");
     expect(cuts[1].signal?.aborted).toBe(true);
     await settle(300);
     act(() => cuts[1].onProgress?.(999));
@@ -139,12 +139,12 @@ it("大きすぎれば理由を出し、選んだ条件は残す", async () => {
     await act(async () => cuts[0].reject("tooLarge"));
     expect(screen.getByRole("alert").textContent).toBe(t("bookPage.cut.tooLarge"));
     expect(screen.getByRole("button", { name: SAVE })).toHaveProperty("disabled", true);
-    await press("20");
+    await press("20手");
     expect(screen.queryByRole("alert")).toBeNull();
 });
 
 const expectUnknownPosition = () => {
-    expect(screen.getByRole("alert").textContent).toBe(t("bookPage.similar.unknownPosition"));
+    expect(screen.getByRole("alert").textContent).toBe(t("bookPage.cut.unknown"));
     for (const name of [OPEN, SAVE]) {
         expect(screen.getByRole("button", { name })).toHaveProperty("disabled", true);
     }
@@ -224,9 +224,9 @@ it("待つ間に保存先を尋ねられなくなったら、もう一度押し�
     await settle();
     expect(picker).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByRole("status").textContent).toBe(t("bookPage.cut.made"));
+    expect(screen.getByRole("status").textContent).toBe(t("bookPage.cut.pressAgain"));
 
-    await press("20");
+    await press("20手");
     await settle(300);
     await press(SAVE);
     unmount();
@@ -239,7 +239,7 @@ it("待つ間に保存先を尋ねられなくなったら、もう一度押し�
     action.onSelect();
     await settle();
     expect(picker).toHaveBeenCalledTimes(1);
-    expect(actions.notify.mock.calls[1][0].message).toBe("切り出し.ybb を保存した");
+    expect(actions.notify.mock.calls[1][0].message).toBe("切り出し.ybb を保存しました");
 });
 
 it("保存先を選んだ後は、書き終えるまでやめさせない", async () => {
@@ -256,7 +256,7 @@ it("保存先を選んだ後は、書き終えるまでやめさせない", asyn
     expect(leaving.defaultPrevented).toBe(true);
     await act(async () => opening.resolve(new WritableStream()));
     await settle();
-    expect(screen.getByRole("status").textContent).toBe("切り出し.ybb を保存した");
+    expect(screen.getByRole("status").textContent).toBe("切り出し.ybb を保存しました");
 });
 
 it("保存した定跡を読む間にやめたら、開かない", async () => {
@@ -337,7 +337,7 @@ it("保存した定跡は切り出し直さずに開き、条件を替えたら�
     await finish(cuts[0], 5);
     await press(SAVE);
     await settle();
-    expect(screen.getByRole("status").textContent).toBe("切り出し.ybb を保存した");
+    expect(screen.getByRole("status").textContent).toBe("切り出し.ybb を保存しました");
     await press(t("bookPage.export.open"));
     await settle();
     expect(actions.openBook).toHaveBeenCalledWith(
@@ -345,7 +345,7 @@ it("保存した定跡は切り出し直さずに開き、条件を替えたら�
         openedAt(1),
     );
     expect(cuts).toHaveLength(1);
-    await press("20");
+    await press("20手");
     expect(screen.queryByRole("button", { name: t("bookPage.export.open") })).toBeNull();
 });
 

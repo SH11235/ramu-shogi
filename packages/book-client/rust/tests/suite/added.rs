@@ -152,7 +152,7 @@ fn preview_is_skipped_when_the_book_cannot_be_solved_in_part() {
     let skipped = reader.preview(0).unwrap();
     assert_eq!(
         serde_json::to_string(&skipped).unwrap(),
-        r#"{"status":"skipped","changedPositions":null,"values":"","steps":[{"connected":true,"value":-200}]}"#
+        r#"{"status":"skipped","changedPositions":null,"values":"","steps":[{"connected":true,"value":-200,"known":true,"before":null}]}"#
     );
     // 値が伝わっていない定跡。
     let entries = [entry("", &[("7g7f", 0)]), entry("7g7f", &[("3c3d", -50)])];
@@ -189,6 +189,37 @@ fn connected_follows_added_moves_from_the_book() {
         connected(&preview),
         [true, true, true, true, false, false, true]
     );
+}
+
+/// 値の向きは、足した手と同じくプラスが先手良し。
+#[test]
+fn a_step_tells_what_the_book_had_before() {
+    for format in [DB, YBB] {
+        let mut reader = small(format);
+        let steps = [
+            step("", "2g2f", Some(80)),
+            step("", "1g1f", Some(10)),
+            step("7g7f", "3c3d", Some(90)),
+            step("2g2f", "8c8d", Some(70)),
+            // `2g2f` を反転した手。
+            step(LOSE_A_TEMPO, "8c8d", Some(-15)),
+        ];
+        reader.set_added(&steps).unwrap();
+        let preview = reader.preview(4000).unwrap();
+        let had: Vec<_> = preview
+            .steps
+            .iter()
+            .map(|step| (step.known, step.before.map(|mv| mv.value)))
+            .collect();
+        let expected = [
+            (true, Some(Some(30))),
+            (true, None),
+            (true, Some(Some(50))),
+            (false, None),
+            (true, Some(Some(-30))),
+        ];
+        assert_eq!(had, expected);
+    }
 }
 
 #[test]

@@ -1,7 +1,7 @@
 import { t } from "@shogi/i18n";
+import { Button } from "@shogi/ui/primitives/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/primitives/popover";
 import { useState } from "react";
-import { MoreIcon } from "../viewer/MoreIcon";
 
 interface AddedMenuProps {
     items: { label: string; disabled: boolean; onSelect: () => void }[];
@@ -12,11 +12,11 @@ export function AddedMenu({ items }: AddedMenuProps) {
     const label = t("bookPage.added.menu");
     return (
         <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger
-                aria-label={label}
-                className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-wafuu-sumi hover:bg-muted/60 focus-visible:focus-ring"
-            >
-                <MoreIcon />
+            {/* 画面の右上にも同じ形の ⋯ があるので、こちらは字にする。 */}
+            <PopoverTrigger asChild>
+                <Button variant="ghost" className="shrink-0 px-3 font-normal">
+                    {label}
+                </Button>
             </PopoverTrigger>
             <PopoverContent align="end" aria-label={label} className="w-60 p-1">
                 {items.map(({ label: name, disabled, onSelect }) => (

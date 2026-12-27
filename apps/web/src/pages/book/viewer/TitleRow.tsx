@@ -1,37 +1,23 @@
-import { t } from "@shogi/i18n";
-import { Button } from "@shogi/ui/primitives/button";
 import type { ReactNode } from "react";
 import { BookTitle } from "./BookTitle";
-import { useBookViewer } from "./context";
 import { FindMenu } from "./FindMenu";
 import { ReturnButton } from "./ReturnButton";
 import { useWayBack } from "./useWayBack";
 
 interface TitleRowProps {
-    /** 進んでいる書き出し。 */
-    badge: ReactNode;
+    /** 足した手と、進んでいる書き出し。 */
+    added: ReactNode;
     menu: ReactNode;
 }
 
 /** 帯の下の行。幅 768px 以上だけ。 */
-export function TitleRow({ badge, menu }: TitleRowProps) {
-    const { state, actions } = useBookViewer();
-    const { moves } = state.additions;
+export function TitleRow({ added, menu }: TitleRowProps) {
     const way = useWayBack();
     return (
         <div className="flex h-13 items-center gap-2 whitespace-nowrap">
             <BookTitle />
             {way && <ReturnButton {...way} />}
-            {moves > 0 && (
-                <Button
-                    variant="outline"
-                    className="px-3"
-                    onClick={() => actions.setPanel("added")}
-                >
-                    {t("bookPage.viewer.addedCount", { n: moves })}
-                </Button>
-            )}
-            {badge}
+            {added}
             <span className="flex-1" />
             <FindMenu />
             {menu}

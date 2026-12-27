@@ -1,27 +1,26 @@
 import type { ExportDone } from "./exportStore";
 
-export type ResultAction = "save" | "keep" | "open" | "again";
+export type ResultAction = "save" | "open" | "again";
 
-/**
- * 結果の下に並べる操作。先頭が主ボタン。
- * ダウンロードで渡したときは保存できたか分からないので、保存し直す道も残す。
- */
+interface ResultActions {
+    /** 並べる順。 */
+    actions: ResultAction[];
+    primary: ResultAction;
+}
+
+/** 結果の下に並べる操作。保存していないうちは保存を、した後は開くのを勧める。 */
 export function resultActions(
     { handle, downloaded, kept, problem }: Omit<ExportDone, "kind" | "result">,
     /** 書き出しを始めた後に、足した手が変わった。 */
     outdated: boolean,
-): ResultAction[] {
-    const placed = handle !== null || kept !== null;
-    const lost = problem?.failure === "lost";
-    const primary = lost && !placed ? "again" : placed || downloaded ? "open" : "save";
-    const others: [ResultAction, boolean][] = [
-        ["save", handle === null && !lost],
-        // 保存した場所が分からない定跡は、開くときにブラウザに残す。
-        ["keep", kept === null && !downloaded && !lost],
-        ["again", outdated || lost || problem?.failure === "other"],
-    ];
-    return [
-        primary,
-        ...others.flatMap(([action, shown]) => (shown && action !== primary ? action : [])),
-    ];
+): ResultActions {
+    const readable = handle !== null || kept !== null;
+    if (problem?.failure === "lost") {
+        return { actions: readable ? ["again", "open"] : ["again"], primary: "again" };
+    }
+    const placed = handle !== null || downloaded;
+    if (outdated) return { actions: ["again", placed ? "open" : "save"], primary: "again" };
+    if (handle) return { actions: ["open"], primary: "open" };
+    // ダウンロードは終わりが分からないので、続けて押しても開かないように、保存のボタンを動かさない。
+    return { actions: ["save", "open"], primary: downloaded ? "open" : "save" };
 }

@@ -47,8 +47,8 @@ export async function saveFailureOf(error: unknown, file: File | null): Promise<
 export const savesElsewhere = (failure: SaveFailure | null) =>
     failure === "full" || failure === "denied" || failure === "missing";
 
-export function saveFailureText(failure: SaveFailure, bytes?: number): string {
-    const text = t(TEXTS[failure]);
-    if (failure !== "full" || bytes === undefined) return text;
-    return `${text} ${t("bookPage.export.failure.needs", { size: formatFileSize(bytes) })}`;
-}
+/** `bytes` は、保存しようとした大きさ。空ける目安に添える。 */
+export const saveFailureText = (failure: SaveFailure, bytes?: number): string =>
+    failure === "full" && bytes !== undefined
+        ? t("bookPage.export.failure.fullNeeds", { size: formatFileSize(bytes) })
+        : t(TEXTS[failure]);

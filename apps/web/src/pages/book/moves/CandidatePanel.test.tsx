@@ -116,10 +116,10 @@ describe("検討", () => {
             setGroups([...groups, group]);
             return group;
         });
-        const remove = vi.fn(async (id: string) => {
-            const group = groups.find((found) => found.id === id) as AddedGroup;
-            setGroups(groups.filter((found) => found !== group));
-            return group;
+        const remove = vi.fn(async (ids: readonly string[]) => {
+            const removed = groups.filter(({ id }) => ids.includes(id));
+            setGroups(groups.filter((group) => !removed.includes(group)));
+            return removed;
         });
         const book = {
             ...base,

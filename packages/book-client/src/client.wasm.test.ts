@@ -479,16 +479,30 @@ describe("足した手", () => {
             moves: 1,
             values: "ready",
             saved: true,
-            groups: [{ id: group.id, used: [true], status: [{ connected: true, value: 42 }] }],
+            groups: [
+                {
+                    id: group.id,
+                    used: [true],
+                    status: [{ connected: true, value: 42, known: false, before: null }],
+                },
+            ],
         });
         await expect(lookUp(book, START, "7g7f")).resolves.toBe(42);
-        const removed = await book.additions.remove(group.id);
+        const other = await book.additions.add([step(P26, 1, "3c3d", 10)], null);
+        // 数え直している間も、前に決まった値を残す。
+        const { values, groups } = book.getState().additions;
+        expect([values, groups[0].status?.[0].value]).toEqual(["pending", 42]);
+        const removed = await book.additions.remove([group.id, other.id]);
+        expect(removed.map(({ id }) => id)).toEqual([group.id, other.id]);
         expect(book.getState().additions).toMatchObject({ moves: 0, values: "same" });
         await expect(lookUp(book, START, "7g7f")).resolves.toBe(30);
-        await book.additions.restore([removed]);
+        await book.additions.restore(removed);
         await valuesReady(book);
         await expect(lookUp(book, START, "7g7f")).resolves.toBe(42);
-        await expect(book.additions.clear()).resolves.toMatchObject([{ id: group.id }]);
+        await expect(book.additions.clear()).resolves.toMatchObject([
+            { id: group.id },
+            { id: other.id },
+        ]);
     });
 
     it("途中の手は次の手につながるものだけを受け取り、値を行き先から決める", async () => {
@@ -772,7 +786,7 @@ describe("足した手", () => {
         const { client, book } = await open();
         const first = await book.additions.add([DEEPER], null);
         const second = await book.additions.add([step(P26, 1, "3c3d", 10)], null);
-        await book.additions.remove(first.id);
+        await book.additions.remove([first.id]);
         await saveToFile(book);
         await book.additions.restore([first]);
         const marks = [
@@ -784,7 +798,7 @@ describe("足した手", () => {
             unfiledSince: first.addedAt,
             unkept: false,
         });
-        await book.additions.restore([await book.additions.remove(second.id)]);
+        await book.additions.restore(await book.additions.remove([second.id]));
         expect(filed(book)).toEqual(marks);
         const other = await client.open({ kind: "file", file: bookFile({ comment: "# x\n" }) });
         await other.additions.inherit(book.id);
@@ -803,12 +817,12 @@ describe("足した手", () => {
             unfiledSince: null,
             groups: [{ used: [false], filed: false }, { used: [true] }],
         });
-        await book.additions.remove(second.id);
+        await book.additions.remove([second.id]);
         expect(book.getState().additions.unfiledSince).toBe(first.addedAt);
         // 1 度ファイルに入れた手は、また替えられてから戻っても、入れたまま。
         await saveToFile(book);
         await book.additions.restore([second]);
-        await book.additions.remove(second.id);
+        await book.additions.remove([second.id]);
         expect(book.getState().additions).toMatchObject({
             unfiledSince: null,
             groups: [{ used: [true], filed: true }],
@@ -850,14 +864,14 @@ describe("足した手", () => {
         await other.additions.inherit(book.id);
         await expect(lookUp(other, P76_34_26, "8c8d")).resolves.toBe(42);
         const unrelated = await other.additions.add([step(P26, 1, "3c3d", 10)], null);
-        await other.additions.remove(unrelated.id);
+        await other.additions.remove([unrelated.id]);
         await other.additions.restore([unrelated]);
         await expect(lookUp(other, P76_34_26, "8c8d")).resolves.toBe(42);
         // 開き直した後に足しても、最後に重なる。
         other.close();
         const again = await client.open({ kind: "file", file: bookFile({ comment: "# x\n" }) });
         const latest = await again.additions.add([{ ...DEEPER, value: 70 }], null);
-        await again.additions.restore([await again.additions.remove(latest.id)]);
+        await again.additions.restore(await again.additions.remove([latest.id]));
         await expect(lookUp(again, P76_34_26, "8c8d")).resolves.toBe(70);
     });
 
@@ -955,7 +969,7 @@ describe("前に開いた定跡", () => {
         const added = await client.forget(other.id, empty);
         expect(added).toMatchObject({ id: other.id, addedMoves: 1, stored: false });
         // 足した手の数は同じでも、値を替えた後のものは見えていなかった。
-        await other.additions.remove(first);
+        await other.additions.remove([first]);
         await other.additions.add([{ ...DEEPER, value: 91 }], null);
         const revised = await client.forget(other.id, added as RecentBook);
         expect(revised).toMatchObject({ addedMoves: 1, stored: false });

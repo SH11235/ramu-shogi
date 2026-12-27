@@ -67,10 +67,7 @@ async function cutProblem(error: unknown): Promise<CutProblem> {
     return { text: t("bookPage.cut.failed") };
 }
 
-const unknownPosition = (): CutProblem => ({
-    text: t("bookPage.similar.unknownPosition"),
-    next: "narrow",
-});
+const unknownPosition = (): CutProblem => ({ text: t("bookPage.cut.unknown"), next: "narrow" });
 
 const stopped = (signal: AbortSignal) =>
     new Promise<null>((resolve) => {
@@ -92,8 +89,10 @@ export function useCut(now: CutTarget) {
     const isUnknown = target.at.known === false;
     const kept = settled.key === key ? settled : nothing(key);
     const cut = isUnknown ? { ...kept, problem: unknownPosition() } : kept;
+    const { startPly, moves } = view.line;
+    const from = { ...view.line, moves: moves.slice(0, view.ply - startPly) };
     // 先後は手数で分かるので、印は名前に入れない。
-    const name = cutName(book, view.ply, target.move.replace(/^[☗☖]/u, ""));
+    const name = cutName(book, from, target.move.replace(/^[☗☖]/u, ""));
 
     const making = useRef<{ made: Promise<CutResult | null>; stop(): void }>(undefined);
     const pressed = useRef(false);

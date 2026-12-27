@@ -1,4 +1,5 @@
 import type { BookClient, BookErrorCode, BookProgress, RecentBook } from "@shogi/book-client";
+import { t } from "@shogi/i18n";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenFailure } from "../BookPage";
@@ -232,7 +233,7 @@ describe("前に開いた定跡", () => {
             false,
         );
         resolve(new WritableStream());
-        await screen.findAllByText("保存した");
+        await screen.findAllByText(t("bookPage.export.saved"));
         expect(asksBeforeUnload()).toBe(false);
     });
 
@@ -243,7 +244,9 @@ describe("前に開いた定跡", () => {
         const picker = vi.fn();
         vi.stubGlobal("showSaveFilePicker", picker);
         await menu("ファイルに保存");
-        expect((await screen.findByRole("alert")).textContent).toContain("保存できなかった");
+        expect((await screen.findByRole("alert")).textContent).toContain(
+            t("bookPage.export.failure.notSaved"),
+        );
         expect(picker).not.toHaveBeenCalled();
     });
 
@@ -256,7 +259,7 @@ describe("前に開いた定跡", () => {
         await show(createClient({ ...mine, stored: true }));
         vi.stubGlobal("showSaveFilePicker", picker);
         await menu("ファイルに保存");
-        await screen.findAllByText("保存した");
+        await screen.findAllByText(t("bookPage.export.saved"));
         expect(picker).toHaveBeenCalledWith({ suggestedName: "my-book.ybb" });
         expect(new TextDecoder().decode(chunks[0])).toBe("book");
         vi.unstubAllGlobals();
@@ -265,7 +268,7 @@ describe("前に開いた定跡", () => {
     it("ファイルに保存するのをダウンロードで渡したら、保存したとは言わない", async () => {
         await show(createClient({ ...mine, stored: true }));
         await menu("ファイルに保存");
-        await screen.findAllByText("ダウンロードを始めた");
+        await screen.findAllByText(t("bookPage.export.downloadStarted"));
     });
 
     it("取り直せる見本は、確かめずにブラウザから消す", async () => {

@@ -22,7 +22,7 @@ const marginLabel = (margin: number | null) =>
           : t("bookPage.cut.within", { n: margin });
 
 const pliesLabel = (plies: number | null) =>
-    plies === null ? t("bookPage.cut.toEnd") : String(plies);
+    plies === null ? t("bookPage.cut.toEnd") : t("bookPage.cut.ahead", { n: plies });
 
 interface QuestionProps<T extends number | null> {
     title: string;
@@ -42,11 +42,13 @@ function Question<T extends number | null>({
     onChange,
 }: QuestionProps<T>) {
     return (
-        <fieldset>
-            <legend className="mb-1.5 font-medium">{title}</legend>
+        <fieldset className="flex flex-col gap-1.5 md:flex-row md:items-center">
+            {/* legend は、float を付けると枠の見出しでなくなり、ほかの子と横に並べられる。 */}
+            <legend className="float-left font-medium md:w-48 md:shrink-0">{title}</legend>
             <ChoiceGroup
                 size="lg"
                 layout="fill"
+                className="min-w-0 flex-1"
                 disabled={disabled}
                 options={choices.map((choice, i) => ({ value: i, label: labelOf(choice) }))}
                 value={choices.indexOf(value)}
@@ -58,21 +60,23 @@ function Question<T extends number | null>({
 
 /** 切り出しの起点。 */
 function Origin({ target }: { target: CutTarget }) {
-    const { view } = useBookViewer();
+    const { view, layout } = useBookViewer();
     const { ply, move, sfen } = target.at;
     return (
         <div className="flex items-center gap-3">
-            <BookMiniBoard
-                sfen={sfen}
-                cellSize={12}
-                marked={new Set(move === null ? [] : [move.slice(2, 4)])}
-                flipBoard={view.flipped}
-            />
-            <p className="flex flex-col gap-0.5">
-                <span className="text-xs text-wafuu-sumi-light">
-                    {t("bookPage.export.ply", { n: ply })}
-                </span>
-                <span className="text-base">{target.move}</span>
+            {/* スマホでは、この欄が盤を隠す。 */}
+            {layout.kind === "phone" && (
+                <BookMiniBoard
+                    sfen={sfen}
+                    cellSize={12}
+                    marked={new Set(move === null ? [] : [move.slice(2, 4)])}
+                    flipBoard={view.flipped}
+                />
+            )}
+            <p className="text-base font-medium">
+                {target.move === ""
+                    ? t("bookPage.cut.startPly", { n: ply })
+                    : t("bookPage.cut.startMove", { n: ply, move: target.move })}
             </p>
         </div>
     );
@@ -80,7 +84,7 @@ function Origin({ target }: { target: CutTarget }) {
 
 /** いまの局面から先だけの小さな定跡を作る欄。 */
 export function CutPanel() {
-    const { book, state, view, layout, line, current, actions } = useBookViewer();
+    const { book, state, view, line, current, actions } = useBookViewer();
     const notation = useMoveDisplayNotation();
     const [conditions, setConditions] = useState(() =>
         initialConditions(current.position.turn, {
@@ -97,8 +101,6 @@ export function CutPanel() {
         move: moveNameAt(line, line.indexOf(current), notation),
     });
     const { margins, maxPlies } = conditions;
-    // 盤の下に置く欄は低いので、起点を横に並べて問いを送らずに見せる。
-    const short = layout.kind === "tall";
 
     const change = (next: Partial<ChosenConditions>) => setConditions({ ...conditions, ...next });
 
@@ -108,11 +110,7 @@ export function CutPanel() {
             action: cut.open,
             variant: "default",
         },
-        {
-            label: t("bookPage.open.saveFile"),
-            action: cut.save,
-            variant: "outline",
-        },
+        { label: t("bookPage.cut.save"), action: cut.save, variant: "outline" },
     ] as const;
 
     // 数え始めたばかりなら、前の条件の大きさを残しておく。
@@ -122,25 +120,49 @@ export function CutPanel() {
         ? t("bookPage.export.savedAs", { name: cut.handle.name })
         : cut.downloaded
           ? t("bookPage.export.downloadStarted")
-          : cut.ready || (running && result)
-            ? t("bookPage.cut.made")
-            : t("bookPage.cut.sameValues");
+          : cut.ready && t("bookPage.cut.pressAgain");
 
     return (
-        <Panel
-            title={t("bookPage.cut.title")}
-            onClose={() => actions.setPanel("moves")}
-            footer={
-                <div className="flex flex-col gap-2">
+        <Panel title={t("bookPage.cut.title")} onClose={() => actions.setPanel("moves")}>
+            <div className="flex flex-col gap-4 py-3 md:gap-3">
+                <Origin target={target} />
+                <Question
+                    title={t("bookPage.cut.sente")}
+                    choices={MARGINS}
+                    labelOf={marginLabel}
+                    value={margins.sente}
+                    disabled={running}
+                    onChange={(sente) => change({ margins: { ...margins, sente } })}
+                />
+                <Question
+                    title={t("bookPage.cut.gote")}
+                    choices={MARGINS}
+                    labelOf={marginLabel}
+                    value={margins.gote}
+                    disabled={running}
+                    onChange={(gote) => change({ margins: { ...margins, gote } })}
+                />
+                <Question
+                    title={t("bookPage.cut.plies")}
+                    choices={PLIES}
+                    labelOf={pliesLabel}
+                    value={maxPlies}
+                    disabled={running}
+                    onChange={(chosen) => change({ maxPlies: chosen })}
+                />
+                <div className="flex flex-col gap-2 border-t border-border pt-3">
                     {problem ? (
-                        <p role="alert" className="flex min-h-6 items-center text-destructive">
+                        <p role="alert" className="flex min-h-7 items-center text-destructive">
                             {problem.text}
                         </p>
                     ) : (
-                        <div aria-busy={counting} className="flex min-h-6 items-center gap-2">
+                        <div
+                            aria-busy={counting}
+                            className="flex min-h-7 flex-wrap items-center gap-x-3"
+                        >
                             <span
                                 className={cn(
-                                    "shrink-0 text-base",
+                                    "text-base font-medium",
                                     size !== result && "text-wafuu-sumi-light",
                                 )}
                             >
@@ -154,10 +176,7 @@ export function CutPanel() {
                             {(counting || running) && (
                                 <Spinner size="sm" className="shrink-0 text-wafuu-sumi-light" />
                             )}
-                            <span
-                                role="status"
-                                className="ml-auto text-right text-xs text-balance wrap-anywhere text-wafuu-sumi-light [word-break:auto-phrase]"
-                            >
+                            <span role="status" className="wrap-anywhere text-wafuu-sumi-light">
                                 {status}
                             </span>
                         </div>
@@ -172,11 +191,12 @@ export function CutPanel() {
                             {t("bookPage.viewer.reload")}
                         </Button>
                     ) : (
-                        <div className="grid grid-cols-2 gap-2 md:flex">
+                        <div className="flex gap-2">
                             {steps.map(({ label, action, variant }) => (
                                 <Button
                                     key={variant}
                                     variant={variant}
+                                    className="max-md:flex-1"
                                     disabled={running || problem?.next === "narrow"}
                                     data-usage-action="book.cut"
                                     onClick={() => void action(label)}
@@ -186,36 +206,6 @@ export function CutPanel() {
                             ))}
                         </div>
                     )}
-                </div>
-            }
-        >
-            <div className={cn("flex", short ? "items-start gap-6 pt-2" : "flex-col gap-5 py-3")}>
-                <Origin target={target} />
-                <div className={cn("flex min-w-0 flex-1 flex-col", short ? "gap-2" : "gap-5")}>
-                    <Question
-                        title={t("bookPage.cut.sente")}
-                        choices={MARGINS}
-                        labelOf={marginLabel}
-                        value={margins.sente}
-                        disabled={running}
-                        onChange={(sente) => change({ margins: { ...margins, sente } })}
-                    />
-                    <Question
-                        title={t("bookPage.cut.gote")}
-                        choices={MARGINS}
-                        labelOf={marginLabel}
-                        value={margins.gote}
-                        disabled={running}
-                        onChange={(gote) => change({ margins: { ...margins, gote } })}
-                    />
-                    <Question
-                        title={t("bookPage.cut.plies")}
-                        choices={PLIES}
-                        labelOf={pliesLabel}
-                        value={maxPlies}
-                        disabled={running}
-                        onChange={(chosen) => change({ maxPlies: chosen })}
-                    />
                 </div>
             </div>
         </Panel>

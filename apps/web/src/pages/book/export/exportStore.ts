@@ -9,7 +9,7 @@ import type {
 } from "@shogi/book-client";
 import { outputNames } from "./command";
 import { type ExportFailure, failureOf } from "./failure";
-import { type ExportStage, exportPercent, stageOf } from "./progress";
+import { exportPercent } from "./progress";
 import { type SaveFailure, saveFailureOf } from "./saveFailure";
 import { chooseDestination } from "./saveFile";
 
@@ -19,15 +19,13 @@ type Included = ReadonlySet<string>;
 export interface ExportDone {
     kind: "done";
     result: ExportResult;
-    /** 書き出しに入れた、足した手の数。 */
-    moves: number;
     included: Included;
     /** 保存している途中の割合。 */
     saving: number | null;
     /** 選んだ保存先。 */
     handle: FileSystemFileHandle | null;
-    /** ブラウザのダウンロードで渡した。保存できたかは、利用者が確かめるまで分からない。 */
-    downloaded: "unsure" | "sure" | null;
+    /** ブラウザのダウンロードで渡した。どこに保存されたかは分からない。 */
+    downloaded: boolean;
     /** ブラウザに残した定跡。 */
     kept: RecentBook | null;
     /** 保存できなかった、またはブラウザに残せなかった理由。 */
@@ -36,7 +34,7 @@ export interface ExportDone {
 
 export type ExportPhase =
     | { kind: "idle" }
-    | { kind: "running"; stage: ExportStage; percent: number; moves: number }
+    | { kind: "running"; percent: number }
     /** `included` が null なら、前に開いたときの書き出し。 */
     | { kind: "failed"; failure: ExportFailure; included: Included | null }
     | ExportDone;
@@ -71,25 +69,26 @@ export function createExportStore(book: OpenBook, client: BookClient) {
         for (const listener of [...settledListeners]) listener(next);
     }
 
-    /** 残さなかった結果のファイルを、端末の中に置いたままにしない。保存の途中なら、書き終えてから消す。 */
+    /**
+     * 残さなかった結果のファイルを、端末の中に置いたままにしない。保存の途中なら、書き終えてから消す。
+     * ダウンロードはいつ終わるか分からないので消さない。次に開いたときに片付く。
+     */
     function discard() {
-        if (phase.kind === "done" && phase.saving === null) client.discardExport(phase.result);
+        if (phase.kind !== "done" || phase.saving !== null || phase.downloaded) return;
+        client.discardExport(phase.result);
     }
 
     async function start() {
         if (job) return;
         discard();
-        const { groups, moves } = book.getState().additions;
-        const included = includedIn(groups);
+        const included = includedIn(book.getState().additions.groups);
         const started = book.startExport();
         job = started;
-        set({ kind: "running", stage: "merge", percent: 0, moves });
+        set({ kind: "running", percent: 0 });
         started.onProgress((progress) => {
             if (job !== started || phase.kind !== "running") return;
-            const stage = stageOf(progress.phase);
             const percent = exportPercent(progress, phase.percent);
-            if (percent === phase.percent && stage === phase.stage) return;
-            set({ kind: "running", stage, percent, moves });
+            if (percent !== phase.percent) set({ kind: "running", percent });
         });
         try {
             const result = await started.result;
@@ -97,11 +96,10 @@ export function createExportStore(book: OpenBook, client: BookClient) {
             settle({
                 kind: "done",
                 result,
-                moves,
                 included,
                 saving: null,
                 handle: null,
-                downloaded: null,
+                downloaded: false,
                 kept: null,
                 problem: null,
             });
@@ -166,17 +164,9 @@ export function createExportStore(book: OpenBook, client: BookClient) {
                 await destination.discard();
                 throw error;
             }
-            if (!handle) return { downloaded: "unsure" };
             client.settleExport(result);
-            return { handle };
+            return handle ? { handle } : { downloaded: true };
         });
-
-    /** ダウンロードで渡したものが保存できていると、利用者が確かめた。 */
-    function confirmSaved() {
-        if (phase.kind !== "done") return;
-        client.settleExport(phase.result);
-        set({ ...phase, downloaded: "sure" });
-    }
 
     const keep = () =>
         place("keep", async (result) => ({
@@ -235,8 +225,6 @@ export function createExportStore(book: OpenBook, client: BookClient) {
         start,
         cancel,
         save,
-        confirmSaved,
-        keep,
         source,
         carry,
         /** 前に開いたときの書き出しが、終わらないまま閉じられていた。 */

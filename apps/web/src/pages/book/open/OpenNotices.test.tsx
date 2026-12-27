@@ -1,4 +1,5 @@
 import type { BookErrorCode, BookProgress } from "@shogi/book-client";
+import { t } from "@shogi/i18n";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { startView } from "../view";
@@ -161,7 +162,9 @@ describe("開いた後の知らせ", () => {
         expect(text()).toContain("ブラウザに残せませんでした");
         await press("ファイルに保存");
         await vi.waitFor(() =>
-            expect(notify).toHaveBeenCalledWith({ message: "切り出し.ybb を保存した" }),
+            expect(notify).toHaveBeenCalledWith({
+                message: t("bookPage.export.savedAs", { name: "切り出し.ybb" }),
+            }),
         );
         expect(written).toHaveBeenCalled();
         expect(screen.queryByRole("status")).toBeNull();

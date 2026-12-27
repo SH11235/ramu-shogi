@@ -1,14 +1,16 @@
+import type { AddedGroup } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
 import { FitText } from "@shogi/ui/components/book/BookText";
 import { lookHandlers } from "@shogi/ui/components/book/lookHandlers";
 import { Button } from "@shogi/ui/primitives/button";
-import { usedMovesOf } from "../added/entries";
+import { undoCount } from "../added/entries";
 import { undoLabel } from "../added/names";
+import { useBookViewer } from "../viewer/context";
 import { signed } from "../viewer/values";
 import type { RowAction } from "./adding";
 
-function labelOf(action: RowAction): string {
-    if (action.kind === "undo") return undoLabel(usedMovesOf(action.group).length);
+function labelOf(action: RowAction, groups: readonly AddedGroup[]): string {
+    if (action.kind === "undo") return undoLabel(undoCount(groups, action.group.id));
     if (action.kind === "revise")
         return t("bookPage.analyze.replace", { value: signed(action.value) });
     const { length } = action.steps;
@@ -27,7 +29,7 @@ interface RowButtonProps {
 
 /** 行の手を定跡に足す・値を替える・取り消すボタン。 */
 export function RowButton({ action, move, busy, onPress, onLook }: RowButtonProps) {
-    const label = labelOf(action);
+    const label = labelOf(action, useBookViewer().state.additions.groups);
     const same = action.kind === "revise" && action.same;
     return (
         <Button

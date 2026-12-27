@@ -18,10 +18,8 @@ export function StoredBooksButton() {
     }, [client]);
     if (!found) return null;
     return (
-        <div className="border-b border-border px-3 py-2">
-            <Button variant="outline" onClick={actions.closeBook}>
-                {t("bookPage.export.showStored")}
-            </Button>
-        </div>
+        <Button variant="outline" onClick={actions.closeBook}>
+            {t("bookPage.export.showStored")}
+        </Button>
     );
 }

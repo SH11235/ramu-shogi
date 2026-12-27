@@ -1,14 +1,6 @@
 import type { BookLine, SimilarPosition } from "@shogi/book-client";
 
-export const BOOK_PANELS = [
-    "moves",
-    "image",
-    "place",
-    "analyze",
-    "added",
-    "export",
-    "cut",
-] as const;
+export const BOOK_PANELS = ["moves", "image", "place", "analyze", "added", "cut"] as const;
 export type BookPanel = (typeof BOOK_PANELS)[number];
 
 const LINE_ORIGINS = ["book", "kifu", "similar", "image", "placed", "pasted"] as const;
@@ -267,7 +259,7 @@ export function kifuMoveAt({ opened, line }: BookView, ply: number): string | nu
     return shared ? (moves[index] ?? null) : null;
 }
 
-/** 途中の画像・並べかけの盤・書き出しは、読み込み直すと残らない。 */
+/** 途中の画像と並べかけの盤は、読み込み直すと残らない。 */
 export const panelAfterReload = (panel: BookPanel | undefined): BookPanel =>
     panel === "analyze" || panel === "added" || panel === "cut" ? panel : "moves";
 

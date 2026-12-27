@@ -77,6 +77,10 @@ const withFiled = (group: AddedGroup): AddedGroup => ({
     filed: group.inFile.includes(true) && !isUnfiled(group),
 });
 
+/** 調べてある状態を外す。定跡の中身が替わったか、調べられなかったときは、前のものを使えない。 */
+const unchecked = (groups: AddedGroup[]): AddedGroup[] =>
+    groups.map((group) => ({ ...group, status: null }));
+
 /** 書き出しに入れたまとまりの印。取り消して戻したまとまりも、入れたかどうかを正しく見分けられる。 */
 export const stampOf = (groups: AddedGroup[]) => groups.map(({ id }) => id).join(" ");
 
@@ -161,6 +165,7 @@ export function createAdditions(parts: AdditionsParts) {
             }
         } catch {
             if (signal.aborted) return;
+            groups = unchecked(groups);
             values = "skipped";
         }
         publish();
@@ -169,7 +174,7 @@ export function createAdditions(parts: AdditionsParts) {
     /** 手を替えた後の状態にして、値の伝え直しを始める。 */
     function replace(next: AddedGroup[]) {
         previewing?.abort();
-        groups = next.map((group) => ({ ...group, status: null }));
+        groups = next;
         overlay = { steps: stepsOf(groups), values: "" };
         values = groups.length > 0 ? "pending" : "same";
         changedPositions = null;
@@ -239,11 +244,11 @@ export function createAdditions(parts: AdditionsParts) {
 
     const api: Additions = {
         add: (steps, line) => change(async () => append(await check(steps), line)),
-        remove: (id) =>
+        remove: (ids) =>
             change(async () => {
-                const removed = groups.find((group) => group.id === id);
-                if (!removed) throw createBookError("badRequest");
-                await commit(groups.filter((group) => group !== removed));
+                const removed = groups.filter(({ id }) => ids.includes(id));
+                if (removed.length === 0) throw createBookError("badRequest");
+                await commit(groups.filter((group) => !removed.includes(group)));
                 return removed;
             }),
         restore: (restored) =>
@@ -300,9 +305,9 @@ export function createAdditions(parts: AdditionsParts) {
             change(async () => {
                 const skipped = new Set([...(after?.split(" ") ?? []), ...idsOf(groups)]);
                 const source = await parts.groupsOf(fromBookId);
-                const inherited = source
-                    .filter(({ id }) => !skipped.has(id))
-                    .map((group) => ({ ...group, order: nextOrder() }));
+                const inherited = unchecked(source.filter(({ id }) => !skipped.has(id))).map(
+                    (group) => ({ ...group, order: nextOrder() }),
+                );
                 if (inherited.length === 0) return 0;
                 await commit([...groups, ...inherited], true);
                 return countMoves(groups.slice(-inherited.length));
@@ -317,7 +322,7 @@ export function createAdditions(parts: AdditionsParts) {
         reload: () =>
             exclusive(async () => {
                 try {
-                    const kept = (await parts.load())?.groups ?? [];
+                    const kept = unchecked((await parts.load())?.groups ?? []);
                     loaded = true;
                     saved = true;
                     stored = idsOf(kept);

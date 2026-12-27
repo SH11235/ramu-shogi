@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exportPercent, stageOf } from "./progress";
+import { exportPercent } from "./progress";
 
 describe("exportPercent", () => {
     it("時間のかかる段に幅を多く割り振り、書き終えるまで 100% にしない", () => {
@@ -15,14 +15,5 @@ describe("exportPercent", () => {
         const at = { method: "full", done: 7, total: 0 } as const;
         expect(exportPercent({ ...at, phase: "link" }, 72)).toBe(72);
         expect(exportPercent({ ...at, phase: "read", done: 0, total: 100 }, 40)).toBe(40);
-    });
-
-    it("読むのとつなぐのは、どちらも合流として見せる", () => {
-        expect((["read", "link", "solve", "save"] as const).map(stageOf)).toEqual([
-            "merge",
-            "merge",
-            "solve",
-            "save",
-        ]);
     });
 });
