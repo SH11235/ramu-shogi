@@ -1,3 +1,4 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { FitText } from "@shogi/ui/components/book/BookText";
 import { moveArrow } from "@shogi/ui/components/shogi-board-arrows";
@@ -32,24 +33,29 @@ import {
     READ_ROW_HEIGHT,
 } from "./AnalysisRow";
 import { addAction, changeOf } from "./adding";
-import { EvaluatorDialog } from "./EvaluatorDialog";
 import { analysisRows, type ReadList, settleList } from "./reading";
 import type { AnalysisSwitch } from "./useAnalysisSwitch";
 import { useBookReader } from "./useBookReader";
+import { useEvaluatorDialog } from "./useEvaluatorDialog";
 
 const TITLE_HEIGHT = 44;
 const COLUMNS_HEIGHT = 24;
 const NOTE_HEIGHT = 48;
+/** ボタンが 2 つあると、理由と同じ行には並びきらない。 */
+const NO_EVALUATOR_HEIGHT = 80;
 /** 行を押した後、続けて足すか進むまでの間。 */
 const HOLD_MS = 3000;
 /** ボタンの中身がひとりでに替わったとき、前の中身を読んで押したとみなす間。 */
 const MISPRESS_MS = 400;
 
-function Note({ children }: { children: ReactNode }) {
+function Note({ children, tall = false }: { children: ReactNode; tall?: boolean }) {
     return (
         <div
             role="status"
-            className="flex h-12 shrink-0 items-center gap-3 border-b border-border px-2"
+            className={cn(
+                "flex shrink-0 items-center gap-x-3 border-b border-border px-2",
+                tall ? "h-20 flex-wrap content-center gap-y-1" : "h-12",
+            )}
         >
             {children}
         </div>
@@ -70,15 +76,13 @@ export function AnalyzePanel({ analysis, exporting, height }: AnalyzePanelProps)
     const { position, sfen } = current;
     const notation = useMoveDisplayNotation();
     const [engine] = useState(() => createWebEngineOptions()[0]);
-    const { readings, ready, trouble } = useBookReader({
+    const { readings, ready, trouble, dialog } = useBookReader({
         engine,
-        manifestUrl: import.meta.env.VITE_NNUE_MANIFEST_URL as string,
         target: { line: view.line, ply: current.ply, sfen },
-        reading: analysis.reading,
-        onTrouble: analysis.fail,
+        analysis,
     });
+    const { openEvaluators, evaluatorDialog } = useEvaluatorDialog(analysis.start);
     const edits = useAdditionEdits();
-    const [choosing, setChoosing] = useState(false);
 
     const [chosen, setChosen] = useState<{ sfen: string; usi: string } | null>(null);
     const picked = chosen?.sfen === sfen ? chosen.usi : null;
@@ -207,10 +211,17 @@ export function AnalyzePanel({ analysis, exporting, height }: AnalyzePanelProps)
     useEffect(() => markBest(best), [best, sfen]);
     useEffect(() => () => setBoardMarks(null), [setBoardMarks]);
 
+    const noEvaluator = !exporting && trouble === "noEvaluator";
     const note = exporting || trouble !== null;
+    const noteHeight = noEvaluator ? NO_EVALUATOR_HEIGHT : NOTE_HEIGHT;
     // 止めたまま定跡の外へ出ると、出す行が 1 つも無い。閲覧と同じ欄にして、行き先を残す。
     if (at.known !== null && at.moves.length === 0 && !reading && !analysis.reading && !note) {
-        return <SimilarPanel at={at} />;
+        return (
+            <>
+                {dialog}
+                <SimilarPanel at={at} />
+            </>
+        );
     }
 
     return (
@@ -271,37 +282,32 @@ export function AnalyzePanel({ analysis, exporting, height }: AnalyzePanelProps)
                             )}
                         </span>
                     </div>
+                    {dialog}
+                    {evaluatorDialog}
                     {exporting ? (
                         <Note>{t("bookPage.export.analysisPaused")}</Note>
-                    ) : trouble === "noEvaluator" ? (
-                        <Note>
-                            {t("bookPage.analyze.noEvaluator")}
-                            <Button
-                                className="px-3"
-                                onClick={({ currentTarget }) => {
-                                    // 閉じるころには、このボタンが無い。フォーカスの戻る先を見出しにする。
-                                    currentTarget.closest("section")?.querySelector("h2")?.focus();
-                                    setChoosing(true);
-                                }}
-                            >
-                                {t("bookPage.analyze.chooseEvaluator")}
-                            </Button>
-                            {choosing && (
-                                <EvaluatorDialog
-                                    onClose={() => {
-                                        setChoosing(false);
-                                        analysis.start();
-                                    }}
-                                />
-                            )}
-                        </Note>
                     ) : (
-                        trouble === "failed" && (
-                            <Note>
-                                {t("bookPage.analyze.failed")}
+                        trouble && (
+                            <Note tall={noEvaluator}>
+                                <span className={cn(noEvaluator && "w-full")}>
+                                    {t(
+                                        noEvaluator
+                                            ? "bookPage.analyze.noEvaluator"
+                                            : "bookPage.analyze.failed",
+                                    )}
+                                </span>
                                 <Button className="px-3" onClick={analysis.start}>
                                     {t("bookPage.analyze.retry")}
                                 </Button>
+                                {noEvaluator && (
+                                    <Button
+                                        variant="outline"
+                                        className="px-3"
+                                        onClick={openEvaluators}
+                                    >
+                                        {t("bookPage.analyze.chooseEvaluator")}
+                                    </Button>
+                                )}
                             </Note>
                         )
                     )}
@@ -326,7 +332,7 @@ export function AnalyzePanel({ analysis, exporting, height }: AnalyzePanelProps)
                         />
                     ),
                 }))}
-                height={height - TITLE_HEIGHT - COLUMNS_HEIGHT - (note ? NOTE_HEIGHT : 0)}
+                height={height - TITLE_HEIGHT - COLUMNS_HEIGHT - (note ? noteHeight : 0)}
                 top={0}
                 anchor={sfen}
                 contain={layout.pageHeight === layout.h}

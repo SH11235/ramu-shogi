@@ -18,6 +18,9 @@ const WINDOWS = [
 /** ページを縦に送る、低い窓。 */
 const LOW = new Set([430, 390]);
 
+// 検討を押したときに、配布の AI をダウンロードするかの確認が、環境によって出たり出なかったりしないようにする。
+test.beforeEach(({ page }) => page.route("**/nnue/manifest.json", (route) => route.abort()));
+
 const board = (page: Page) => page.locator("[data-book-board]");
 const next = (page: Page) => page.getByRole("button", { name: "次の手", exact: true });
 const candidates = (page: Page) => page.locator("[data-book-candidate]");
@@ -164,12 +167,12 @@ for (const size of WINDOWS) {
         // 入口のシートが重なる前に撮る。暗く写ると、盤として読めない。
         const buffer = await board(page).screenshot();
         const chooser = page.waitForEvent("filechooser");
-        await openEntry(page, "画像から探す");
+        await openEntry(page, "画像から");
         await (await chooser).setFiles({ name: "board.png", mimeType: "image/png", buffer });
-        await expect(page.getByRole("heading", { name: "画像から探す" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "画像から" })).toBeVisible();
         await same("画像");
         await page.keyboard.press("Escape");
-        await expect(page.getByRole("heading", { name: "画像から探す" })).toBeHidden();
+        await expect(page.getByRole("heading", { name: "画像から" })).toBeHidden();
         await same("画像から戻った後");
         await openEntry(page, "駒を並べる");
         await expect(page.getByRole("heading", { name: "駒を並べる" })).toBeVisible();
@@ -212,7 +215,7 @@ for (const size of WINDOWS) {
     }) => {
         await page.setViewportSize({ width, height });
         await page.goto("/book");
-        await page.getByRole("button", { name: "矢倉", exact: true }).click();
+        await page.getByRole("button", { name: /^矢倉/ }).click();
         await expect(board(page)).toBeVisible({ timeout: 20_000 });
         await expect(candidates(page).first()).toBeVisible();
         const start = await boxOf(board(page));
@@ -547,12 +550,12 @@ test("画像と並べかけの盤は、読み込み直すと閲覧に戻る", as
 
     const buffer = await board(page).screenshot();
     const chooser = page.waitForEvent("filechooser");
-    await openEntry(page, "画像から探す");
+    await openEntry(page, "画像から");
     await (await chooser).setFiles({ name: "board.png", mimeType: "image/png", buffer });
     await expect(page).toHaveURL(/view=image/);
     await page.reload();
     await expect(candidates(page).first()).toBeVisible();
-    await expect(panelTitle(page, "画像から探す")).toHaveCount(0);
+    await expect(panelTitle(page, "画像から")).toHaveCount(0);
 });
 
 test("キーボードで手を送り、候補手を選ぶ", async ({ page }) => {
@@ -724,7 +727,7 @@ test("候補手が 424 件ある局面へ進む時間を測る", async ({ page }
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/book");
     const chooser = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "定跡ファイルを選ぶ" }).click();
+    await page.getByRole("button", { name: "定跡ファイルを開く" }).click();
     await (await chooser).setFiles(upload("候補手が多い.db", text));
     const only = candidates(page).filter({ hasText: "5九玉" });
     const times: number[] = [];
@@ -767,7 +770,7 @@ test("書き出した定跡を開いても、元のファイルと元の定跡�
     }, text);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/book");
-    await page.getByRole("button", { name: "定跡ファイルを選ぶ" }).click();
+    await page.getByRole("button", { name: "定跡ファイルを開く" }).click();
     await expect(candidates(page).first()).toContainText("7六歩");
 
     await importMoves(page, ["9i9h", 500]);
@@ -868,7 +871,7 @@ test("保存していない新しい定跡があるときだけ、離れる前�
     await withoutPickers(page);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/book");
-    await page.getByRole("button", { name: "矢倉", exact: true }).click();
+    await page.getByRole("button", { name: /^矢倉/ }).click();
     await expect(candidates(page).first()).toBeVisible({ timeout: 20_000 });
     await importMoves(page, ["9i9h", 500]);
     await exportBook(page);
@@ -898,7 +901,7 @@ test("保存していない新しい定跡があるときだけ、離れる前�
 
     await openMenuItem(page, "別の定跡を開く");
     await question.getByRole("button", { name: "離れる" }).click();
-    await expect(page.getByRole("button", { name: "定跡ファイルを選ぶ" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "定跡ファイルを開く" })).toBeVisible();
     await expect(question).toHaveCount(0);
 });
 
@@ -941,6 +944,22 @@ test("数えている間に押して盤を進めても、押した局面から�
     await expect(candidates(page).first()).toHaveText(best);
 });
 
+test("入口の札の手と評価値は、開いた定跡の 1 位と同じ", async ({ page }) => {
+    await page.goto("/book");
+    const cards = page.locator('main li [data-usage-action="book.open"]');
+    await expect(cards).toHaveCount(8);
+    const best = (await cards.allTextContents()).map(
+        (text) => /^(.+)[☗☖](.+?)([+-]\d+)$/.exec(text)?.slice(1) ?? [text],
+    );
+    for (const [name, move, value] of best) {
+        await page.goto("/book");
+        // 一度開くと、同じ名前が「続きから」にも並ぶ。
+        await cards.filter({ hasText: value }).filter({ hasText: name }).last().click();
+        await expect(candidates(page).first(), name).toContainText(move, { timeout: 20_000 });
+        await expect(candidates(page).first(), name).toContainText(value);
+    }
+});
+
 test("定跡でないファイルは、理由と次の手を出し、選び直すと開く", async ({ page }) => {
     await withoutPickers(page);
     await page.goto("/book");
@@ -949,8 +968,10 @@ test("定跡でないファイルは、理由と次の手を出し、選び直�
         await page.getByRole("button", { name }).click();
         await (await chooser).setFiles(file);
     };
-    await choose("定跡ファイルを選ぶ", upload("メモ.txt", "定跡ではない"));
-    await expect(page.getByRole("alert")).toContainText("定跡ファイルとして読めない");
+    await choose("定跡ファイルを開く", upload("メモ.txt", "定跡ではない"));
+    await expect(page.getByRole("alert")).toContainText(
+        "定跡ファイル (.db・.ybb) として読めません",
+    );
     await choose(
         "別のファイルを選ぶ",
         upload("自作.db", bookText([[`${START} 1`, ["7g7f none 30 10 1"]]])),

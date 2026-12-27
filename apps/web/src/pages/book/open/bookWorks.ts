@@ -30,7 +30,7 @@ export interface BookWorkFailure {
     retryable: boolean;
 }
 
-/** `ブラウザに残している 25%`。 */
+/** `ブラウザに残しています 25%`。 */
 export function workText({ of, progress }: BookWork & RunningWork): string {
     const n = progress?.total ? Math.floor((100 * progress.done) / progress.total) : 0;
     return of === "store" ? t("bookPage.open.storing", { n }) : t("bookPage.open.saving", { n });
@@ -106,7 +106,8 @@ function createBookWorks(client: BookClient) {
                     const book = await client.open({ kind: "recent", id, ...picked });
                     try {
                         if (book.id !== id) return failed(t("bookPage.open.differentFile"));
-                        return await storeBook(book, report);
+                        const failure = await storeBook(book, report);
+                        return failure ?? { state: "done", text: t("bookPage.open.stored") };
                     } finally {
                         book.close();
                     }

@@ -180,6 +180,9 @@ export interface MessageArgs {
     "bookPage.cut.toEnd": undefined;
     "bookPage.cut.tooLarge": undefined;
     "bookPage.cut.within": { "n": string | number };
+    "bookPage.evaluator.manage": undefined;
+    "bookPage.evaluator.title": undefined;
+    "bookPage.evaluator.using": undefined;
     "bookPage.export.added": { "n": number };
     "bookPage.export.addedAfter": { "move": string | number; "n": string | number };
     "bookPage.export.addedNone": undefined;
@@ -375,7 +378,6 @@ export interface MessageArgs {
     "bookPage.open.chooseFile": undefined;
     "bookPage.open.chooseOther": undefined;
     "bookPage.open.differentFile": undefined;
-    "bookPage.open.download": { "size": string | number };
     "bookPage.open.failure.memory": undefined;
     "bookPage.open.failure.network": undefined;
     "bookPage.open.failure.notBook": undefined;
@@ -385,7 +387,6 @@ export interface MessageArgs {
     "bookPage.open.failure.truncated": undefined;
     "bookPage.open.failure.unreadable": undefined;
     "bookPage.open.failure.unsorted": undefined;
-    "bookPage.open.fileNote": undefined;
     "bookPage.open.forget": undefined;
     "bookPage.open.fromStart": undefined;
     "bookPage.open.inherit": { "n": number };
@@ -395,14 +396,18 @@ export interface MessageArgs {
     "bookPage.open.license": undefined;
     "bookPage.open.menu": { "name": string | number };
     "bookPage.open.missing": undefined;
+    "bookPage.open.more": { "n": string | number };
+    "bookPage.open.needsFile": undefined;
     "bookPage.open.open": undefined;
     "bookPage.open.opening.aigakari": undefined;
     "bookPage.open.opening.gangi": undefined;
+    "bookPage.open.opening.hirate": undefined;
     "bookPage.open.opening.kakugawari": undefined;
     "bookPage.open.opening.nakabisha": undefined;
     "bookPage.open.opening.shikenbisha": undefined;
     "bookPage.open.opening.yagura": undefined;
     "bookPage.open.opening.yokofudori": undefined;
+    "bookPage.open.own": undefined;
     "bookPage.open.positions": { "count": number; "n": string | number };
     "bookPage.open.recent": undefined;
     "bookPage.open.remove.added": { "n": number };
@@ -417,7 +422,7 @@ export interface MessageArgs {
     "bookPage.open.store": undefined;
     "bookPage.open.storeFailed": undefined;
     "bookPage.open.storeNow": { "size": string | number };
-    "bookPage.open.stored": { "size": string | number };
+    "bookPage.open.stored": undefined;
     "bookPage.open.storing": { "n": string | number };
     "bookPage.open.title": undefined;
     "bookPage.open.toOriginal": undefined;
@@ -2295,8 +2300,12 @@ export interface MessageArgs {
     "match.nnueDownload.cancelDownloadButton": undefined;
     "match.nnueDownload.checkingMessage": undefined;
     "match.nnueDownload.confirmTitle": { "names": string | number };
+    "match.nnueDownload.considerButton": undefined;
+    "match.nnueDownload.considerDownloadDescription": { "size": string | number };
+    "match.nnueDownload.considerReadyMessage": undefined;
     "match.nnueDownload.downloadAndAnalyzeButton": undefined;
     "match.nnueDownload.downloadAndBenchmarkButton": undefined;
+    "match.nnueDownload.downloadAndConsiderButton": undefined;
     "match.nnueDownload.downloadAndPlayButton": undefined;
     "match.nnueDownload.downloadDeclinedMessage": { "models": string | number; "reason": string | number };
     "match.nnueDownload.downloadError": undefined;

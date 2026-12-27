@@ -1,12 +1,10 @@
 import { createInitialPositionState, positionToBookKey } from "@shogi/app-core";
 import type { BookLine } from "@shogi/book-client";
-import { type BookSearch, type BookView, searchOf } from "./view";
+import { type BookSearch, type BookView, searchOf, startView } from "./view";
 
 export const SAMPLE_ID = "sample";
-/** 取得する大きさ、展開した後の大きさ、開いた後の局面数。 */
-export const SAMPLE_BYTES = 5_462_827;
+/** 展開した後の大きさ。 */
 export const SAMPLE_FILE_BYTES = 14_909_348;
-export const SAMPLE_POSITIONS = 121_626;
 /** 切り出す前の、公開されている定跡の局面数。 */
 export const SAMPLE_SOURCE_POSITIONS = 2_330_000;
 /** 出どころと利用条件。 */
@@ -33,18 +31,33 @@ export const SAMPLE_OPENINGS = Object.keys(MOVES) as SampleOpening[];
 export const isSampleOpening = (value: unknown): value is SampleOpening =>
     SAMPLE_OPENINGS.some((opening) => opening === value);
 
-export const sampleLine = (opening: SampleOpening): BookLine => ({
+/** 平手の開始局面。まだ 1 手も指していない。 */
+export const hirateLine = (): BookLine => ({
     start: positionToBookKey(createInitialPositionState()),
     startPly: 0,
+    moves: [],
+});
+
+export const sampleLine = (opening: SampleOpening): BookLine => ({
+    ...hirateLine(),
     moves: MOVES[opening].split(" "),
 });
 
 /** 手順が戦型の手順の続きなら、その戦型。 */
-const openingOf = ({ start, moves }: BookLine) =>
+export const openingOf = ({ start, moves }: BookLine) =>
     SAMPLE_OPENINGS.find((opening) => {
         const line = sampleLine(opening);
         return line.start === start && line.moves.every((move, i) => move === moves[i]);
     });
+
+/** 後手が組む戦型。 */
+const GOTE_OPENINGS: ReadonlySet<SampleOpening | undefined> = new Set(["nakabisha", "gangi"]);
+
+/** 見本の手順を見始める。後手の戦型は、後手を手前にする。 */
+export const sampleView = (line: BookLine, ply: number): BookView => ({
+    ...startView(line, ply),
+    flipped: GOTE_OPENINGS.has(openingOf(line)),
+});
 
 /** URL に出すもの。戦型の名前は見本にだけ付く。 */
 export const searchFor = (view: BookView, book: string): BookSearch =>

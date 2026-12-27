@@ -1,9 +1,9 @@
 {
-    "seo.book.description": "在浏览器中打开将棋开局库文件（.db、.ybb），查看候选着法与评估值。也可以用棋谱或图片查找局面。文件不会离开您的设备。",
-    "seo.book.paragraph1": "打开开局库文件（.db、.ybb），沿着变化查看候选着法与评估值。也提供示例开局库。",
+    "seo.book.description": "按战型查看将棋开局库的下一手与评估值。也可以从自己的棋谱、图片或开局库文件（.db、.ybb）开始。文件不会离开您的设备。",
+    "seo.book.paragraph1": "可以在棋盘上按角换、四间飞车等战型查看下一手与评估值。也可以从自己的棋谱、图片或开局库文件（.db、.ybb）开始。",
     "seo.csaClientDoc": "rshogi 的 CSA 客户端",
     "seo.documentTitle": "{label} | {siteName}",
-    "seo.feature.book.description": "打开开局库文件，查看候选着法与评估值",
+    "seo.feature.book.description": "按战型查看下一手与评估值",
     "seo.feature.book.label": "开局库",
     "seo.feature.nnue.description": "添加 NNUE 文件，用于对局和分析",
     "seo.feature.nnue.label": "AI（评估函数）",

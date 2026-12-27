@@ -7,7 +7,7 @@ import {
 } from "@shogi/ui/notation/moveDisplay";
 import type { LinePoint } from "../positions";
 import { walkLine } from "../positions";
-import { SAMPLE_ID } from "../sample";
+import { hirateLine, openingOf, SAMPLE_ID, type SampleOpening } from "../sample";
 import { isLine } from "../view";
 
 /** `12万局面`。 */
@@ -19,6 +19,30 @@ export const positionsText = (positions: number) =>
 
 export const bookName = ({ id, name }: Pick<RecentBook, "id" | "name">) =>
     id === SAMPLE_ID ? t("bookPage.open.sample") : name;
+
+/** 見本の札と、開いた見本の名前。戦型を決める前の局面は平手と呼ぶ。 */
+export function openingName(opening?: SampleOpening): string {
+    if (!opening) return t("bookPage.open.opening.hirate");
+    const names = {
+        kakugawari: t("bookPage.open.opening.kakugawari"),
+        aigakari: t("bookPage.open.opening.aigakari"),
+        yagura: t("bookPage.open.opening.yagura"),
+        yokofudori: t("bookPage.open.opening.yokofudori"),
+        shikenbisha: t("bookPage.open.opening.shikenbisha"),
+        nakabisha: t("bookPage.open.opening.nakabisha"),
+        gangi: t("bookPage.open.opening.gangi"),
+    };
+    return names[opening];
+}
+
+/** 前に開いたものの名前。見本は、見ていた戦型で呼ぶ。 */
+export function recentName({ id, name, last }: Pick<RecentBook, "id" | "name" | "last">): string {
+    if (id !== SAMPLE_ID) return name;
+    if (!last || !isLine(last.line) || last.line.start !== hirateLine().start) {
+        return bookName({ id, name });
+    }
+    return openingName(openingOf(last.line));
+}
 
 /** ブラウザに残した定跡を、ファイルに保存するときの名前。見本は、取得するときだけ圧縮されている。 */
 export const bookFileName = ({ id, name }: Pick<RecentBook, "id" | "name">) =>

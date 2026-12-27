@@ -18,6 +18,7 @@ import {
     type SampleOpening,
     sampleLine,
     sampleUrl,
+    sampleView,
     searchFor,
 } from "./sample";
 import { unsavedView } from "./unsaved";
@@ -122,12 +123,15 @@ export default function BookPage() {
         };
         const book = await client.open(source, { signal, onProgress });
         try {
-            const last = fromStart ? null : lastView(recent.find(({ id }) => id === book.id)?.last);
+            const seen = fromStart ? null : lastView(recent.find(({ id }) => id === book.id)?.last);
+            const last = seen && book.id === SAMPLE_ID ? sampleView(seen.line, seen.ply) : seen;
             const first = async () =>
                 name
-                    ? startView(sampleLine(name), Infinity)
+                    ? sampleView(sampleLine(name), Infinity)
                     : (last ?? startView(await book.opening()));
-            const view = kept ?? (await linkedView(book, await first(), link, signal));
+            const base = kept ?? (await linkedView(book, await first(), link, signal));
+            // 渡された棋譜や画像は、前に見ていた戦型の向きに合わせない。
+            const view = given ? { ...base, flipped: false } : base;
             const image = given instanceof File ? given : null;
             const record =
                 given && !(given instanceof File) ? await receiveRecord(book, given, signal) : null;

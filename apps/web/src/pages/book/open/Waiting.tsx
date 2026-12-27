@@ -1,4 +1,5 @@
 import type { BookProgress } from "@shogi/book-client";
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Progress } from "@shogi/ui/components/progress";
 import { Button } from "@shogi/ui/primitives/button";
@@ -17,18 +18,23 @@ export function Waiting({ progress }: { progress: BookProgress | null }) {
     );
 }
 
-interface FailureLineProps {
+export interface Failure {
     text: string;
+    /** 次の一手が無ければ省く。 */
     action?: { label: string; onSelect: () => void };
 }
 
-export function FailureLine({ text, action }: FailureLineProps) {
+/** `stacked` は、盤に重ねるときの縦の並び。 */
+export function FailureLine({ text, action, stacked = false }: Failure & { stacked?: boolean }) {
     return (
         <p
             role="alert"
-            className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-destructive"
+            className={cn(
+                "flex items-center gap-x-3 gap-y-2 text-sm",
+                stacked ? "flex-col text-center" : "flex-wrap",
+            )}
         >
-            {text}
+            <span className="text-destructive">{text}</span>
             {action && (
                 <Button variant="outline" size="sm" className="min-h-10" onClick={action.onSelect}>
                     {action.label}

@@ -24,7 +24,7 @@ function show(surface: Give["surface"] = "popover") {
     } satisfies GiveTarget;
     render(
         <GiveProvider target={target} surface={surface}>
-            <GiveRow />
+            <GiveRow waiting={null} failure={null} onPlace={() => undefined} />
             <button type="button">盤</button>
         </GiveProvider>,
     );
@@ -50,11 +50,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe("棋譜・局面を貼る", () => {
+describe("棋譜を貼る", () => {
     it("クリップボードに棋譜があれば、押すだけで開く", async () => {
         const target = show();
         clipboard = KIF;
-        fireEvent.click(screen.getByRole("button", { name: "棋譜・局面を貼る" }));
+        fireEvent.click(screen.getByRole("button", { name: "棋譜を貼る" }));
         await waitFor(() => expect(target.openRecord).toHaveBeenCalled());
         expect(target.openRecord.mock.calls[0][0].line.moves).toEqual(["7g7f", "3c3d"]);
         expect(screen.queryByRole("textbox")).toBeNull();
@@ -64,7 +64,7 @@ describe("棋譜・局面を貼る", () => {
         const target = show("sheet");
         target.isOpen.mockReturnValue(true);
         clipboard = KIF;
-        fireEvent.click(screen.getByRole("button", { name: "棋譜・局面を貼る" }));
+        fireEvent.click(screen.getByRole("button", { name: "棋譜を貼る" }));
         expect(((await field()) as HTMLTextAreaElement).value).toBe("");
         expect(screen.getByRole("button", { name: "ファイルを選ぶ" })).toBeTruthy();
         expect(target.openRecord).not.toHaveBeenCalled();
@@ -72,7 +72,7 @@ describe("棋譜・局面を貼る", () => {
 
     it.each([
         ["棋譜", () => paste(screen.getByText("盤"), "position startpos moves 2g2f")],
-        ["画像", () => fireEvent.click(screen.getByRole("button", { name: "画像から探す" }))],
+        ["画像", () => fireEvent.click(screen.getByRole("button", { name: "画像から" }))],
     ])("読んでいる間に%sを渡したら、後から届いた字で替えない", async (kind, giveOther) => {
         const target = show();
         let finishReading = (_text: string) => {};
@@ -83,7 +83,7 @@ describe("棋譜・局面を貼る", () => {
         );
         const image = new File([], "board.png");
         pickWithInput.mockResolvedValue(image);
-        fireEvent.click(screen.getByRole("button", { name: "棋譜・局面を貼る" }));
+        fireEvent.click(screen.getByRole("button", { name: "棋譜を貼る" }));
         await act(async () => giveOther());
         await act(async () => finishReading(KIF));
         const records = target.openRecord.mock.calls.map(([{ line }]) => line.moves);
@@ -94,7 +94,7 @@ describe("棋譜・局面を貼る", () => {
     it("クリップボードを読めなければ、貼り付け欄を開く", async () => {
         const target = show();
         readText.mockRejectedValueOnce(new Error("denied"));
-        fireEvent.click(screen.getByRole("button", { name: "棋譜・局面を貼る" }));
+        fireEvent.click(screen.getByRole("button", { name: "棋譜を貼る" }));
         const input = await field();
         expect(screen.queryByRole("alert")).toBeNull();
 
@@ -107,10 +107,10 @@ describe("棋譜・局面を貼る", () => {
     it("棋譜でない字は、貼り付け欄に残して理由を書く", async () => {
         const target = show("sheet");
         clipboard = "今日の天気";
-        fireEvent.click(screen.getByRole("button", { name: "棋譜・局面を貼る" }));
+        fireEvent.click(screen.getByRole("button", { name: "棋譜を貼る" }));
         const input = await field();
         expect((input as HTMLTextAreaElement).value).toBe("今日の天気");
-        expect(screen.getByRole("alert").textContent).toBe("棋譜か局面として読めなかった");
+        expect(screen.getByRole("alert").textContent).toBe("棋譜か局面として読めませんでした");
         expect(target.openRecord).not.toHaveBeenCalled();
     });
 });
@@ -176,7 +176,9 @@ describe("落とす", () => {
 
         fireEvent.drop(document.body, dropped(new File([new Uint8Array([0, 1, 2])], "a.bin")));
         await waitFor(() =>
-            expect(target.refuse).toHaveBeenCalledWith("棋譜・画像・定跡のどれでもないファイル"),
+            expect(target.refuse).toHaveBeenCalledWith(
+                "棋譜・画像・定跡のどれでもないファイルです",
+            ),
         );
         expect(screen.queryByText("ここに落とす")).toBeNull();
     });

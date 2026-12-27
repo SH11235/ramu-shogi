@@ -1,9 +1,9 @@
 {
-    "seo.book.description": "Open shogi opening book files (.db, .ybb) in the browser and explore candidate moves and scores. Find positions from a game or an image. Files never leave your device.",
-    "seo.book.paragraph1": "Open a book file (.db, .ybb) and walk through its lines with candidate moves and scores. A sample book is included.",
+    "seo.book.description": "Explore the next moves and scores of each shogi opening. You can also start from your own game, an image, or a book file (.db, .ybb). Files never leave your device.",
+    "seo.book.paragraph1": "Explore the next moves and scores of openings such as Bishop Exchange and Fourth File Rook on a board. You can also start from your own game, an image, or a book file (.db, .ybb).",
     "seo.csaClientDoc": "rshogi CSA client",
     "seo.documentTitle": "{label} | {siteName}",
-    "seo.feature.book.description": "Open a book file and explore its moves and scores",
+    "seo.feature.book.description": "Explore the next moves and scores of each opening",
     "seo.feature.book.label": "Opening book",
     "seo.feature.nnue.description": "Add NNUE files for games and analysis",
     "seo.feature.nnue.label": "AI (NNUE)",
