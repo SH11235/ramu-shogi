@@ -592,6 +592,7 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
                 HarnessProps,
                 | "readOnly"
                 | "onPlayFromPosition"
+                | "onOpenInBook"
                 | "analysis"
                 | "fetchLegalMoves"
                 | "mate"
@@ -708,6 +709,17 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
         expect(onPlayFromPosition).toHaveBeenCalledWith(
             expect.objectContaining({ moves: ["7g7f", "8c8d"] }),
         );
+    });
+
+    it("問題を開いている間は、答えが出る「定跡で見る」を押せない。答えた後も同じ", async () => {
+        renderRetry({ onOpenInBook: vi.fn() });
+        const book = () => screen.getByRole<HTMLButtonElement>("button", { name: "定跡で見る" });
+        expect(book().disabled).toBe(true);
+        await play("8c", "8d");
+        expect(answer().dataset.studyRetryAnswer).toBe("best");
+        expect(book().disabled).toBe(true);
+        fireEvent.click(screen.getAllByRole("button", { name: "解き直しを終える" })[0]);
+        expect(book().disabled).toBe(false);
     });
 
     it("スマートフォンでは、全体の解析が終わった知らせから解き直しを始められる", () => {
@@ -5770,7 +5782,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         );
     });
 
-    it("解き直しの問題を開いている間は、「メニュー」からパスを足せない", () => {
+    it("解き直しの問題を開いている間は、「メニュー」からパスを足せず、定跡でも見られない", () => {
         localStorage.setItem("shogi:studyPassEnabled", "true");
         const { doc, ids } = createTestStudy();
         render(
@@ -5781,21 +5793,22 @@ describe("StudyWorkspaceView: スマートフォン", () => {
                     putScoreOp(ids[1], cp(20), { pv: ["8c8d", "2g2f"] }),
                     putScoreOp(ids[2], cp(900), { pv: ["2g2f"] }),
                 ])}
+                onOpenInBook={vi.fn()}
             />,
         );
-        const pass = () => {
+        const disabled = () => {
             fireEvent.click(screen.getByRole("button", { name: "研究ノートの操作" }));
             const sheet = screen.getByRole("dialog", { name: "研究ノートの操作" });
-            const { disabled } = within(sheet).getByRole<HTMLButtonElement>("button", {
-                name: "パス",
-            });
+            const states = ["パス", "定跡で見る"].map(
+                (name) => within(sheet).getByRole<HTMLButtonElement>("button", { name }).disabled,
+            );
             fireEvent.click(within(sheet).getByRole("button", { name: "閉じる" }));
-            return disabled;
+            return states;
         };
-        expect(pass()).toBe(false);
+        expect(disabled()).toEqual([false, false]);
         fireEvent.click(screen.getByRole("tab", { name: "グラフ" }));
         fireEvent.click(screen.getByRole("button", { name: "悪手を解き直す" }));
-        expect(pass()).toBe(true);
+        expect(disabled()).toEqual([true, true]);
     });
 
     it("読んでいる間の段と局面数は、帯ではなく候補手の欄の見出しに 1 段で出す", () => {

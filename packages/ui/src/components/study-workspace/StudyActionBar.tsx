@@ -152,6 +152,7 @@ export function StudyActionBar({
     onOpenDiagram,
     diagramButtonId,
     onOpenInBook,
+    openInBookDisabled,
     onPlayFromPosition,
     playButtonRef,
 }: {
@@ -171,6 +172,7 @@ export function StudyActionBar({
     onOpenDiagram?: () => void;
     diagramButtonId: string;
     onOpenInBook?: () => void;
+    openInBookDisabled?: boolean;
     onPlayFromPosition?: () => void;
     playButtonRef?: Ref<HTMLButtonElement>;
 }): ReactElement {
@@ -296,6 +298,7 @@ export function StudyActionBar({
                     type="button"
                     variant="outline"
                     className={BUTTON_CLASS}
+                    disabled={openInBookDisabled}
                     onClick={onOpenInBook}
                 >
                     <BookIcon />

@@ -2695,7 +2695,7 @@ function StudyWorkspaceContent({
               });
           }
         : undefined;
-    // 玉の無い局面は、定跡で引けない。
+    // 玉の無い局面は、定跡で引けない。解き直しの問題の間は、答えの手と値が出るので押せないようにする。
     const openInBook =
         onOpenInBook && sidesWithoutKing(shown.position).length === 0
             ? () => {
@@ -2703,9 +2703,7 @@ function StudyWorkspaceContent({
                   onOpenInBook(
                       {
                           sfen: tree.startSfen,
-                          moves: boardIsAhead
-                              ? shown.moves
-                              : line.flatMap((nodeId) => tree.nodes.get(nodeId)?.usiMove ?? []),
+                          moves: line.flatMap((nodeId) => tree.nodes.get(nodeId)?.usiMove ?? []),
                           ply: shown.moves.length,
                           names: blackName || whiteName ? [blackName ?? "", whiteName ?? ""] : null,
                       },
@@ -2776,6 +2774,7 @@ function StudyWorkspaceContent({
                               label: t("study.workspace.openInBookButton"),
                               icon: <BookIcon />,
                               usageAction: "study.open_book",
+                              disabled: retrying,
                               run: openInBook,
                           },
                       ]
@@ -2844,6 +2843,7 @@ function StudyWorkspaceContent({
             onOpenDiagram={canExportDiagram ? openDiagram : undefined}
             diagramButtonId={diagramButtonId}
             onOpenInBook={openInBook}
+            openInBookDisabled={retrying}
             onPlayFromPosition={requestPlayFromPosition}
             playButtonRef={playButtonRef}
         />
