@@ -50,7 +50,14 @@ pub struct Request {
     pub resources: Resources,
     #[serde(default)]
     pub parent_job_id: Option<String>,
+    /// 画面が USI オプションの引数の先頭に足した、保存済みのオプション。もう一度実行でこの分だけを外す。
+    /// 記録の無いジョブは `None` (値に手を付けずに欄へ戻す)。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_engine_options: Option<SavedEngineOptions>,
 }
+
+/// USI オプションの引数の id ごとの、先頭に足した `Name=Value` (番号つきなら `0:Name=Value`) の並び。
+pub type SavedEngineOptions = BTreeMap<String, Vec<String>>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RequestTool {

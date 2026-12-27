@@ -105,12 +105,20 @@ export function ToolsArea({
                         request={view.request}
                         onBack={backToTools}
                         onStarted={started}
-                        onOpenGeneric={(values) =>
+                        onOpenGeneric={(values) => {
+                            // 記録した足した分は元の値の先頭の話なので、画面で組み直した値には持っていかない。
+                            const { savedEngineOptions, ...request } = view.request;
                             onNavigate({
                                 mode: "tool-form",
-                                request: { ...view.request, values, screen: "generic" },
-                            })
-                        }
+                                request: {
+                                    ...request,
+                                    ...(values === view.request.values &&
+                                        savedEngineOptions && { savedEngineOptions }),
+                                    values,
+                                    screen: "generic",
+                                },
+                            });
+                        }}
                     />
                 );
             }

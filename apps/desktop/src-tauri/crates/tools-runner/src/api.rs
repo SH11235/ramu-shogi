@@ -249,6 +249,7 @@ mod tests {
                 engine_ids: vec!["bundled".into()],
             },
             parent_job_id: None,
+            saved_engine_options: None,
         }
     }
 

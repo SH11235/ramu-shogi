@@ -7,7 +7,6 @@ on:
       - 'packages/rust-core/**'
       - 'packages/book-client/rust/**'
       - 'apps/desktop/src-tauri/**'
-      - 'packages/engine-tauri/fixtures/ipc-events.json'
       - 'rustfmt.toml'
       - '.github/workflows/rust-ci.yml'
   pull_request:
@@ -50,7 +49,7 @@ jobs:
               - '{rustfmt.toml,.github/workflows/rust-ci.yml,packages/book-client/rust/**}'
               - '!**/*.{md,mdx}'
             tauri_code:
-              - '{rustfmt.toml,.github/workflows/rust-ci.yml,packages/rust-core/shared/**,apps/desktop/src-tauri/**,packages/engine-tauri/fixtures/ipc-events.json}'
+              - '{rustfmt.toml,.github/workflows/rust-ci.yml,packages/rust-core/shared/**,apps/desktop/src-tauri/**}'
               - '!**/*.{md,mdx}'
             fixed_nnue_code:
               - '{.github/workflows/rust-ci.yml,packages/rust-core/shared/yo_sfnn.rs,apps/desktop/src-tauri/{Cargo.toml,Cargo.lock,build.rs,src/{lib,tests}.rs}}'

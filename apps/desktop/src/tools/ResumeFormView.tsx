@@ -102,6 +102,7 @@ export function ResumeFormView({
         title: title?.trim() || defaultTitle,
         nnueIds: loaded?.parent?.request.resources.nnue_ids ?? [],
         parentJobId,
+        savedEngineOptions: request.savedEngineOptions,
         onStarted,
     });
 
