@@ -1,7 +1,6 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
-import { SECTION_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import type { MoveDisplayNotation } from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
@@ -141,12 +140,12 @@ export function SimilarPanel({ at, height }: SimilarPanelProps) {
             )}
             <div
                 className={cn(
-                    "flex min-h-10 shrink-0 items-center justify-between gap-2 px-2 md:px-0",
+                    "flex min-h-10 shrink-0 items-center justify-between gap-2 border-b border-border px-2 md:px-0",
                     // 札の題にも書いてある。盤を見せる方に高さを使う。
                     phone && isOutside && "sr-only",
                 )}
             >
-                <h2 ref={heading} tabIndex={-1} className={`${SECTION_TITLE_CLASS} outline-none`}>
+                <h2 ref={heading} tabIndex={-1} className="text-base font-medium outline-none">
                     {t("bookPage.similar.title")}
                 </h2>
                 {!isOutside && <CloseIconButton className="size-10" onClick={close} />}
