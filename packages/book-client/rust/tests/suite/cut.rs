@@ -220,10 +220,7 @@ fn moves_without_a_value_are_weighed_by_what_follows() {
         entry("2g2f", &[("8c8d", 90)]),
     ];
     let after_added = ["9g9f", "9g9f 8c8d", "9g9f 8c8d 9f9e"];
-    for (format, last, expected) in [
-        (DB, -400, [false, false, false]),
-        (YBB, 300, [true, true, true]),
-    ] {
+    for (format, last, is_best) in [(DB, -400, false), (YBB, 300, true)] {
         let mut reader = open(bytes(format, &entries));
         let steps = [
             step("", "9g9f", None),
@@ -234,10 +231,39 @@ fn moves_without_a_value_are_weighed_by_what_follows() {
         reader.set_added(&steps).unwrap();
         assert_eq!(values(&reader, "")[2], ("9g9f".to_string(), None));
         let (_, part) = cut(&reader, &request("", 0, Some(0), Some(0)));
-        assert_eq!(known(&part, &after_added), expected);
-        assert_eq!(known(&part, &["7g7f"]), [!expected[0]]);
+        assert_eq!(known(&part, &after_added), [true; 3]);
+        assert_eq!(known(&part, &["7g7f"]), [!is_best]);
         let written = values(&part, "");
         assert!(written.contains(&("9g9f".to_string(), Some(last))));
+    }
+}
+
+#[test]
+fn added_moves_are_followed_whatever_the_margins_are() {
+    let entries = [
+        entry("", &[("7g7f", 50), ("2g2f", 40), ("1g1f", 30)]),
+        entry("7g7f", &[("3c3d", -50)]),
+        entry("2g2f", &[("8c8d", -40)]),
+        entry("1g1f", &[("8c8d", -30)]),
+        entry("7g7f 3c3d", &[("2g2f", 50)]),
+    ];
+    for format in [DB, YBB] {
+        let mut reader = open(propagated(format, &entries));
+        let steps = [
+            step("", "9g9f", None),
+            step("9g9f", "8c8d", Some(-300)),
+            step("9g9f", "3c3d", Some(-200)),
+            // 定跡にある手は、値を替えても足した手ではない。
+            step("1g1f", "8c8d", Some(-20)),
+        ];
+        reader.set_added(&steps).unwrap();
+        settle(&mut reader);
+        let (_, part) = cut(&reader, &request("", 0, Some(0), Some(0)));
+        let lines = ["7g7f 3c3d", "9g9f", "2g2f", "1g1f"];
+        assert_eq!(known(&part, &lines), [true, true, false, false]);
+        for line in ["", "7g7f", "9g9f"] {
+            assert_eq!(values(&part, line), values(&reader, line));
+        }
     }
 }
 

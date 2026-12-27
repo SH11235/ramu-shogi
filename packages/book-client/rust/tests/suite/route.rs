@@ -45,6 +45,25 @@ fn the_shortest_line_from_the_opening_is_found() {
 }
 
 #[test]
+fn a_capture_taken_back_at_once_is_shown_promoted() {
+    let trade = |promotes: &str| format!("7g7f 3c3d 2g2f 2b8h{promotes}");
+    let entries = [
+        entry("", &[("7g7f", 50)]),
+        entry("7g7f", &[("3c3d", -50)]),
+        entry("7g7f 3c3d", &[("2g2f", 40)]),
+        entry("7g7f 3c3d 2g2f", &[("2b8h+", -40), ("2b8h", -40)]),
+        entry(&trade("+"), &[("7i8h", 40)]),
+        entry(&trade(""), &[("7i8h", 40)]),
+    ];
+    let reader = open(bytes(YBB, &entries));
+    let played = format!("{} 7i8h", trade("+"));
+    assert_eq!(
+        Routes::default().find(&reader, &sfen(&played)).unwrap(),
+        found(&played, false)
+    );
+}
+
+#[test]
 fn a_turned_position_is_told_by_the_line_that_reaches_it() {
     let reader = open(bytes(
         YBB,

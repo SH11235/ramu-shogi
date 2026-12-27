@@ -8,7 +8,7 @@ use std::ops::ControlFlow;
 use rshogi_book_file::book::{Entry, Row};
 use rshogi_book_file::cut::{Conditions, Cutter};
 use rshogi_book_file::error::{Error, Progress};
-use rshogi_book_file::key::Key;
+use rshogi_book_file::key::{BookMove, Key};
 use rshogi_book_file::layer::{Layer, Overlay};
 use rshogi_book_file::source::ReadAt;
 use rshogi_book_file::write::write_entries;
@@ -16,11 +16,12 @@ use rshogi_book_file::write::write_entries;
 use crate::export::{BUFFER_BYTES, DRAW};
 use crate::failure::{BAD_REQUEST, Result};
 use crate::reader::Reader;
-use crate::wire::{CutRequest, Played};
+use crate::wire::{CutRequest, Played, is_same};
 
 impl<S: ReadAt> Reader<S> {
     /// 起点までの道と、起点から条件に合う手をたどった先を `out` に書く。起点が定跡に無ければ、何も書かない。
     ///
+    /// 足した手は、条件に合わなくても先をたどる。落とすと、足した続きが知らないうちに消える。
     /// 書く局面には、先をたどらなかった手も値つきで全部残す。落とすと、後で手を足して値を伝え直したときに、
     /// 手前の値が元の定跡で足したときと違ってしまう。
     /// 道の局面のうち定跡に無いものは入れない。手の無い局面として書くと、そこへ進む手の値が変わる。
@@ -72,8 +73,8 @@ impl<S: ReadAt> Reader<S> {
 
     /// `start` から条件に合う手をたどって着く局面。
     ///
-    /// [`Cutter`] は値の無い手を 0 として比べる。値のある手より後にするため、値の無い手の混じる局面が見つかれば、
-    /// いちばん低い値を重ねてやり直す。
+    /// [`Cutter`] は値だけで手を選び、値の無い手を 0 として比べる。足した手と値の無い手のある局面には、
+    /// [`weights`] の値を重ねてたどる。値の無い手の混じる局面は、着くまで分からないので、見つかればやり直す。
     async fn reached(
         &self,
         layer: &Layer,
@@ -83,7 +84,14 @@ impl<S: ReadAt> Reader<S> {
     ) -> Result<Vec<Entry>> {
         let mut values = Cow::Borrowed(&self.values);
         // 値を重ねた局面の、元の手。
-        let mut mixed: HashMap<Key, Vec<Row>> = HashMap::new();
+        let mut weighed: HashMap<Key, Vec<Row>> = HashMap::new();
+        let is_bounded = conditions.margins != [None, None];
+        if is_bounded {
+            for (entry, weights) in self.with_added_moves(layer)? {
+                values.to_mut().insert(entry.key, weights);
+                weighed.insert(entry.key, entry.rows);
+            }
+        }
         let mut most = 0;
         loop {
             let overlay = Overlay::new(&self.file, layer, DRAW).with_values(&values);
@@ -100,29 +108,72 @@ impl<S: ReadAt> Reader<S> {
                 }
             }
             let mut entries = cutter.finish().entries;
-            let known = mixed.len();
-            if conditions.margins != [None, None] {
+            let mut mixed = Vec::new();
+            if is_bounded {
                 for entry in &entries {
-                    if !mixed.contains_key(&entry.key) && is_mixed(entry)? {
-                        mixed.insert(entry.key, entry.rows.clone());
+                    if !weighed.contains_key(&entry.key) && is_mixed(entry)? {
+                        mixed.push((entry.key, weights(entry, |_| false)?));
+                        weighed.insert(entry.key, entry.rows.clone());
                     }
                 }
             }
-            if mixed.len() == known {
+            if mixed.is_empty() {
                 for entry in &mut entries {
-                    if let Some(rows) = mixed.remove(&entry.key) {
+                    if let Some(rows) = weighed.remove(&entry.key) {
                         entry.rows = rows;
                     }
                 }
                 return Ok(entries);
             }
-            let values = values.to_mut();
-            for (key, rows) in &mixed {
-                let value = |row: &Row| (if row.scored { row.value } else { i32::MIN }, row.scored);
-                values.insert(*key, rows.iter().map(value).collect());
-            }
+            values.to_mut().extend(mixed);
         }
     }
+
+    /// 元の定跡に無い手を足した局面と、その [`weights`]。
+    fn with_added_moves(&self, layer: &Layer) -> Result<Vec<(Entry, Weights)>> {
+        let overlay = Overlay::new(&self.file, layer, DRAW).with_values(&self.values);
+        let mut found = Vec::new();
+        for (key, _) in layer.iter() {
+            let Some(at) = overlay.find_either(key)? else {
+                continue;
+            };
+            // 値は、定跡に書かれた向きの局面に重ねる。
+            let entry = if at.flipped {
+                at.entry.flipped()?
+            } else {
+                at.entry
+            };
+            let original = self.file.find_either(&entry.key)?;
+            let original = original.map_or(Vec::new(), |found| found.entry.rows);
+            let is_added = |mv| !original.iter().any(|row| is_same(row.mv, mv));
+            if entry.rows.iter().any(|row| is_added(row.mv)) {
+                let weights = weights(&entry, is_added)?;
+                found.push((entry, weights));
+            }
+        }
+        Ok(found)
+    }
+}
+
+/// 先をたどる手を選ぶときだけ使う、手ごとの値と、値があるか。
+type Weights = Vec<(i32, bool)>;
+
+/// 足した手は、選んだ条件によらず先が残るように、最善の手と並べる。値の無い手は、ある手より後にする。
+fn weights(entry: &Entry, is_added: impl Fn(BookMove) -> bool) -> Result<Weights> {
+    let position = entry.key.board()?.position()?;
+    let scored = entry.rows.iter().filter(|row| row.scored);
+    let legal = scored.filter(|row| row.mv.legal(&position).is_some());
+    let best = legal.map(|row| row.value).max().unwrap_or(i32::MIN);
+    let weight = |row: &Row| match row {
+        row if is_added(row.mv) => best,
+        row if row.scored => row.value,
+        _ => i32::MIN,
+    };
+    Ok(entry
+        .rows
+        .iter()
+        .map(|row| (weight(row), row.scored))
+        .collect())
 }
 
 /// 指せる手に、値のある手と無い手があるか。

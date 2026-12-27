@@ -7,6 +7,7 @@ use rshogi_book_file::key::{BookMove, Key};
 use rshogi_book_file::parents::{Parent, parents};
 use rshogi_book_file::source::ReadAt;
 use rshogi_core::position::SFEN_HIRATE;
+use rshogi_core::types::Piece;
 
 use crate::failure::Result;
 use crate::reader::Reader;
@@ -123,10 +124,14 @@ fn climb<S: ReadAt>(
                 ply: entry.ply,
                 mv,
             };
-            next.push((entry.ply, better.count(), before));
+            let promoted = promoted_count(&entry.key)?;
+            next.push((entry.ply, better.count(), Reverse(promoted), before));
         }
         // 手数の小さい親を選ぶと、千日手の輪に入らない。同じなら、順位の高い手で来る親を先にする。
-        next.sort_by_key(|&(ply, better, before)| Reverse((ply, better, before.key)));
+        // すぐ取り返す手の前では、成っても成らなくても同じ局面へ来るので、成る方を選ぶ。
+        next.sort_by_key(|&(ply, better, promoted, before)| {
+            Reverse((ply, better, promoted, before.key))
+        });
         if next.is_empty() && dead_end.is_none() {
             dead_end = Some(path.clone());
         }
@@ -143,6 +148,11 @@ fn climb<S: ReadAt>(
         path.truncate(rest.len() - 1);
         path.push(before);
     }
+}
+
+fn promoted_count(key: &Key) -> Result<usize> {
+    let is_promoted = |piece: &&Piece| piece.is_some() && piece.piece_type().is_promoted();
+    Ok(key.board()?.squares.iter().filter(is_promoted).count())
 }
 
 /// まだ通っていない親を 1 つ選ぶ。無くなった所は `rest` から外す。
