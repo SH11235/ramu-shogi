@@ -52,7 +52,8 @@ use rshogi_core::types::json::{BoardStateJson, ReplayResultJson, ReplayValidatio
 use rshogi_core::types::{Color, Move, PieceType, Value};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, Emitter, Manager, State, Window};
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_store::StoreExt;
 use tokio::io::AsyncReadExt;
 use uuid::Uuid;
@@ -60,7 +61,6 @@ use yo_sfnn::detect_format;
 
 use command_error::{CommandError, ErrorCode};
 
-const ENGINE_EVENT: &str = "engine://event";
 const SEARCH_STACK_SIZE: usize = 64 * 1024 * 1024;
 
 #[derive(Serialize, Clone)]
@@ -366,8 +366,8 @@ impl Default for EngineState {
     }
 }
 
-fn emit_event(window: &Window, event: EngineEvent) {
-    if let Err(err) = window.emit(ENGINE_EVENT, event) {
+fn emit_event(events: &Channel<EngineEvent>, event: EngineEvent) {
+    if let Err(err) = events.send(event) {
         eprintln!("Failed to emit engine event: {err:?}");
     }
 }
@@ -956,7 +956,7 @@ fn engine_option(
 fn engine_search(
     evaluator: Option<SearchEvaluator>,
     lock: State<'_, Arc<engine_lock::EngineLock>>,
-    window: Window,
+    events: Channel<EngineEvent>,
     state: State<'_, Arc<EngineState>>,
     params: serde_json::Value,
 ) -> Result<(), CommandError> {
@@ -970,7 +970,7 @@ fn engine_search(
             eprintln!("engine_search: deserialization error: {}", err);
             let message = format!("Invalid search params: {err}");
             emit_event(
-                &window,
+                &events,
                 EngineEvent::Error {
                     message: message.clone(),
                 },
@@ -993,7 +993,7 @@ fn engine_search(
         )?;
         if let Err(message) = validate_search_position(&inner.position) {
             emit_event(
-                &window,
+                &events,
                 EngineEvent::Error {
                     message: message.clone(),
                 },
@@ -1011,7 +1011,7 @@ fn engine_search(
     let limits = build_limits(&search_params, &options);
     // Emit a starter info so the UI can confirm subscription before search results arrive.
     emit_event(
-        &window,
+        &events,
         EngineEvent::Info {
             depth: Some(0),
             seldepth: None,
@@ -1027,14 +1027,14 @@ fn engine_search(
             curr_move_number: None,
         },
     );
-    let event_window = window.clone();
+    let search_events = events.clone();
     let active_search = match spawn_search(search, position, limits, move |event| {
-        emit_event(&event_window, event);
+        emit_event(&search_events, event);
     }) {
         Ok(active) => active,
         Err(err) => {
             emit_event(
-                &window,
+                &events,
                 EngineEvent::Error {
                     message: err.clone(),
                 },

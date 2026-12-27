@@ -8,15 +8,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[test]
-fn engine_event_matches_the_desktop_listener_contract() {
-    let events: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../../packages/engine-tauri/fixtures/ipc-events.json"
-    ))
-    .unwrap();
-    assert_eq!(super::ENGINE_EVENT, events["engine"]);
-}
-
-#[test]
 fn parse_position_checks_each_move_and_preserves_study_rules() {
     use super::{PassRightsInput, parse_position};
 
