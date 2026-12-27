@@ -7,6 +7,7 @@ import {
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
+import { type ShogiBoardArrow, ShogiBoardArrows } from "../shogi-board-arrows";
 import { getPieceImagePath, PIECE_LABELS } from "../shogi-match/utils/constants";
 
 const handOrder: PieceType[] = ["R", "B", "G", "S", "N", "L", "P"];
@@ -87,26 +88,46 @@ export function BookHand({
 
 export interface BookMiniBoardProps {
     sfen: string;
-    /** 1 マスの大きさ。文字の大きさが既定のときの px。入らない所では、幅に合わせて縮む。 */
-    cellSize: number;
-    marked: ReadonlySet<string>;
+    /**
+     * 1 マスの大きさ。文字の大きさが既定のときの px。入らない所では、幅に合わせて縮む。
+     * 省くと、置いた所の幅いっぱいにする。
+     */
+    cellSize?: number;
+    marked?: ReadonlySet<string>;
     flipBoard?: boolean;
+    /** この局面へ進んだ手。動いた升に色を付ける。 */
+    lastMove?: { from: string | null; to: string };
+    arrow?: ShogiBoardArrow | null;
 }
 
-export function BookMiniBoard({ sfen, cellSize, marked, flipBoard = false }: BookMiniBoardProps) {
+export function BookMiniBoard({
+    sfen,
+    cellSize,
+    marked,
+    flipBoard = false,
+    lastMove,
+    arrow,
+}: BookMiniBoardProps) {
     const cells = boardToMatrix(parseStudySfen(sfen).board).flat();
     if (flipBoard) cells.reverse();
     return (
         <span
             aria-hidden="true"
-            className="grid aspect-square min-h-0 max-w-full shrink-0 grid-cols-9 grid-rows-9 border border-shogi-border bg-shogi-cell-light"
-            style={{ width: `${(cellSize * 9 + 2) / 16}rem` }}
+            className={cn(
+                "grid aspect-square min-h-0 max-w-full shrink-0 grid-cols-9 grid-rows-9 border border-shogi-border bg-shogi-cell-light",
+                arrow && "relative isolate",
+            )}
+            style={{ width: cellSize ? `${(cellSize * 9 + 2) / 16}rem` : "100%" }}
         >
             {cells.map(({ square, piece }) => (
                 <span
                     key={square}
                     data-cell={square}
-                    className="relative border-b border-r border-shogi-border/60"
+                    className={cn(
+                        "relative border-b border-r border-shogi-border/60",
+                        square === lastMove?.to && "bg-shogi-last-move-to",
+                        square === lastMove?.from && "bg-shogi-last-move-from",
+                    )}
                 >
                     {piece && (
                         <img
@@ -121,11 +142,12 @@ export function BookMiniBoard({ sfen, cellSize, marked, flipBoard = false }: Boo
                             className="size-full object-contain"
                         />
                     )}
-                    {marked.has(square) && (
+                    {marked?.has(square) && (
                         <span className="absolute inset-0 border-2 border-shogi-selected-ring" />
                     )}
                 </span>
             ))}
+            {arrow && <ShogiBoardArrows arrows={[arrow]} flipBoard={flipBoard} />}
         </span>
     );
 }

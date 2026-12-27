@@ -40,7 +40,7 @@
     "tsume.description": "Solve a new 3-, 5- and 7-move tsume shogi (checkmate) puzzle every day on an interactive board. No sign-in needed.",
     "tsume.paragraph1": "A new mate in 3, 5 and 7 every day. Move the pieces on the board to solve them, and go back to past problems.",
     "feature.book.label": "Opening book",
-    "feature.book.description": "Open a book file and explore its moves and scores",
-    "book.description": "Open shogi opening book files (.db, .ybb) in the browser and explore candidate moves and scores. Find positions from a game or an image. Files never leave your device.",
-    "book.paragraph1": "Open a book file (.db, .ybb) and walk through its lines with candidate moves and scores. A sample book is included."
+    "feature.book.description": "Explore the next moves and scores of each opening",
+    "book.description": "Explore the next moves and scores of each shogi opening. You can also start from your own game, an image, or a book file (.db, .ybb). Files never leave your device.",
+    "book.paragraph1": "Explore the next moves and scores of openings such as Bishop Exchange and Fourth File Rook on a board. You can also start from your own game, an image, or a book file (.db, .ybb)."
 }

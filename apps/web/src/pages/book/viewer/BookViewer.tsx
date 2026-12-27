@@ -9,6 +9,7 @@ import { NotStoredNotice } from "../added/NotStoredNotice";
 import { BookReading } from "../analyze/BookReading";
 import { NOTHING_READ } from "../analyze/reader";
 import { useAnalysisSwitch } from "../analyze/useAnalysisSwitch";
+import { useEvaluatorDialog } from "../analyze/useEvaluatorDialog";
 import type { OpenFailure, OpenOptions } from "../BookPage";
 import { ExportBadge } from "../export/ExportBadge";
 import { useBookExport } from "../export/useBookExport";
@@ -87,6 +88,10 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
     const way = useWayBack();
     const exporting = useBookExport(viewer);
     const analysis = useAnalysisSwitch(viewer, exporting.running);
+    // 取れなかったときに別のものを選んだら、そのまま検討を始める。
+    const { openEvaluators, evaluatorDialog } = useEvaluatorDialog(
+        () => analysis.failed && analysis.start(),
+    );
     const [reader, setReader] = useState(NOTHING_READ);
     const table = useMoveTable(analysis, reader.readings);
     const tree = useTreeView(viewer.line[0].sfen);
@@ -104,6 +109,7 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
     const menu = (
         <ViewerMenu
             exporting={exporting}
+            onEvaluators={openEvaluators}
             onAbout={() => setDialog("about")}
             onHelp={() => setDialog("help")}
         />
@@ -208,6 +214,7 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                 )}
             </main>
             {phone && notices}
+            {evaluatorDialog}
             <AboutDialog open={dialog === "about"} onClose={() => setDialog(null)} />
             <HelpDialog open={dialog === "help"} onClose={() => setDialog(null)} />
         </>

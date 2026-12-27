@@ -19,7 +19,7 @@ import { type AfterOpen, afterOpen } from "./open/afterOpen";
 import type { OpenFailureCode } from "./open/failure";
 import { OpenScreen } from "./open/OpenScreen";
 import { isOutdated } from "./outdated";
-import { SAMPLE_FILE_BYTES, SAMPLE_ID, type SampleOpening, sampleLine, sampleUrl } from "./sample";
+import { SAMPLE_FILE_BYTES, SAMPLE_ID, type SampleOpening, sampleUrl, sampleView } from "./sample";
 import type { BookSearch } from "./search";
 import { unsavedView } from "./unsaved";
 import { type BookView, panelAfterReload, restoreView, startView } from "./view";
@@ -107,10 +107,12 @@ export default function BookPage() {
             const last = fromStart ? null : recent.find(({ id }) => id === book.id)?.last;
             const first = async () =>
                 linked?.view ??
-                (name && startView(sampleLine(name), Infinity, { opening: name })) ??
+                (name && sampleView(name)) ??
                 (last && seenView(last, book.id)) ??
                 startView(await book.opening());
-            const view = kept ?? { ...(await first()), panel: panelAfterReload(link?.view) };
+            const base = kept ?? { ...(await first()), panel: panelAfterReload(link?.view) };
+            // 渡された棋譜や画像は、前に見ていた戦型の向きに合わせない。
+            const view = given ? { ...base, flipped: false } : base;
             const image = given instanceof File ? given : null;
             const record =
                 given && !(given instanceof File) ? await receiveRecord(book, given, signal) : null;

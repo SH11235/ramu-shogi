@@ -5,14 +5,12 @@ import { PAGE_TITLE_CLASS, SECTION_TITLE_CLASS } from "@shogi/ui/components/head
 import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/primitives/popover";
 import { openingName, viewName } from "../open/text";
 import {
-    hirateLine,
     isSampleOpening,
     SAMPLE_ID,
     SAMPLE_OPENINGS,
     type SampleOpening,
-    sampleLine,
+    sampleView,
 } from "../sample";
-import { lineEnd } from "../view";
 import { useBookViewer } from "./context";
 import { MenuList } from "./MenuList";
 import { useMenu } from "./useMenu";
@@ -32,8 +30,8 @@ export function BookTitle() {
 
     const opening = isSampleOpening(opened.opening) ? opened.opening : null;
     function openLine(chosen: SampleOpening | null) {
-        const line = chosen ? sampleLine(chosen) : hirateLine();
-        actions.open(line, "book", { ply: lineEnd(line), opening: chosen });
+        const { line, ply, flipped } = sampleView(chosen);
+        actions.open(line, "book", { ply, opening: chosen, flipped });
     }
     return (
         <h1 className="min-w-0">

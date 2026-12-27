@@ -185,6 +185,8 @@ export interface OpenLineOptions extends Partial<Pick<OpenedLine, "names" | "cut
     opens?: boolean;
     /** 渡された局面。端末の外に残る URL に、手順を書かない。 */
     given?: boolean;
+    /** 盤の向き。省くと、開いた手順は先手を手前にし、ほかはいまの向きのままにする。 */
+    flipped?: boolean;
 }
 
 const newMark = () =>
@@ -201,10 +203,11 @@ export function openLine(
     const { ply = line.startPly, opening, names, cut } = options;
     const { opens = from === "kifu" || opening !== undefined } = options;
     const { given = from !== "book" && from !== "similar" } = options;
+    const { flipped = !opens && view.flipped } = options;
     const mark = given ? newMark() : opens ? null : view.given;
     const route = { line, from, ply: clampPly(line, ply), similar: null };
     const opened = opens ? openedLine(route, { opening, names, cut, given: mark }) : view.opened;
-    return moveTo({ ...view, opened }, route, mark);
+    return moveTo({ ...view, opened, flipped }, route, mark);
 }
 
 /** 似た局面の札を開く。同じときに見つかった札へ移っても、探した元の局面は変わらない。 */

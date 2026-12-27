@@ -2,7 +2,14 @@ import { parseStudySfen, positionToBookKey } from "@shogi/app-core";
 import type { BookLine, OpenBook, SeenPlace } from "@shogi/book-client";
 import { isPlayable } from "./give/record";
 import { walkLine } from "./positions";
-import { hirateLine, isSampleOpening, openingOf, SAMPLE_ID, sampleLine } from "./sample";
+import {
+    hirateLine,
+    isSampleOpening,
+    openingOf,
+    SAMPLE_ID,
+    sampleLine,
+    sampleView,
+} from "./sample";
 import type { BookSearch } from "./search";
 import { EXTEND } from "./useBookLine";
 import {
@@ -63,9 +70,7 @@ export async function linkedView(
     { opening, start, moves = "", ply }: BookSearch,
     signal: AbortSignal,
 ): Promise<{ view: BookView; readUntil: number | null }> {
-    const first = isSampleOpening(opening)
-        ? startView(sampleLine(opening), Infinity, { opening })
-        : startView(hirateLine());
+    const first = sampleView(isSampleOpening(opening) ? opening : null);
     const { positions } = await book.line(first.line, { extend: EXTEND, signal });
     const shown = positions.flatMap(({ move }) => move ?? []);
     const from = start === undefined ? hirateLine() : readStart(start);

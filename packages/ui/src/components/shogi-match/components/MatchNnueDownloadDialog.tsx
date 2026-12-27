@@ -25,6 +25,11 @@ const PURPOSE_TEXT = {
         ready: "match.nnueDownload.analysisReadyMessage",
         readyAction: "match.batchAnalysis.startButton",
     },
+    consider: {
+        action: "match.nnueDownload.downloadAndConsiderButton",
+        ready: "match.nnueDownload.considerReadyMessage",
+        readyAction: "match.nnueDownload.considerButton",
+    },
     speed: {
         action: "match.nnueDownload.downloadAndBenchmarkButton",
         ready: "match.nnueDownload.benchmarkReadyMessage",
@@ -126,6 +131,8 @@ export function MatchNnueDownloadDialog({
                 return t("match.nnueDownload.playDownloadDescription", { size });
             case "analysis":
                 return t("match.nnueDownload.analysisDownloadDescription", { size });
+            case "consider":
+                return t("match.nnueDownload.considerDownloadDescription", { size });
             case "speed":
                 return t("match.nnueDownload.benchmarkDownloadDescription", { size });
         }

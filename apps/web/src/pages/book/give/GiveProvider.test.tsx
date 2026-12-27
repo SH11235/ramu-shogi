@@ -23,7 +23,7 @@ function show(surface: Give["surface"] = "popover") {
     } satisfies GiveTarget;
     render(
         <GiveProvider target={target} surface={surface}>
-            <GiveRow />
+            <GiveRow waiting={null} failure={null} onPlace={() => undefined} />
             <button type="button">盤</button>
         </GiveProvider>,
     );
@@ -49,8 +49,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe("棋譜・局面を貼る", () => {
-    const press = () => fireEvent.click(screen.getByRole("button", { name: "棋譜・局面を貼る" }));
+describe("棋譜を貼る", () => {
+    const press = () => fireEvent.click(screen.getByRole("button", { name: "棋譜を貼る" }));
     const open = () => fireEvent.click(screen.getByRole("button", { name: "開く" }));
 
     it("クリップボードに棋譜があっても、開くを押すまでいまの画面を替えない", async () => {
@@ -94,7 +94,7 @@ describe("棋譜・局面を貼る", () => {
 
     it.each([
         ["棋譜", () => paste(screen.getByText("盤"), "position startpos moves 2g2f")],
-        ["画像", () => fireEvent.click(screen.getByRole("button", { name: "画像から探す" }))],
+        ["画像", () => fireEvent.click(screen.getByRole("button", { name: "画像から" }))],
     ])("読んでいる間に%sを渡したら、後から届いた字で替えない", async (kind, giveOther) => {
         const target = show();
         let finishReading = (_text: string) => {};
@@ -199,7 +199,9 @@ describe("落とす", () => {
 
         fireEvent.drop(document.body, dropped(new File([new Uint8Array([0, 1, 2])], "a.bin")));
         await waitFor(() =>
-            expect(target.refuse).toHaveBeenCalledWith("棋譜・画像・定跡のどれでもないファイル"),
+            expect(target.refuse).toHaveBeenCalledWith(
+                "棋譜・画像・定跡のどれでもないファイルです",
+            ),
         );
         expect(screen.queryByText("ここに落とす")).toBeNull();
     });

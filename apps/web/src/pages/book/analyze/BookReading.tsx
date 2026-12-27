@@ -15,15 +15,13 @@ interface BookReadingProps {
 export function BookReading({ analysis, onState }: BookReadingProps) {
     const { view, current } = useBookViewer();
     const [engine] = useState(() => createWebEngineOptions()[0]);
-    const { readings, ready, trouble } = useBookReader({
+    const { readings, ready, trouble, dialog } = useBookReader({
         engine,
-        manifestUrl: import.meta.env.VITE_NNUE_MANIFEST_URL as string,
         target: { line: view.line, ply: current.ply, sfen: current.sfen },
-        reading: analysis.reading,
-        onTrouble: analysis.fail,
+        analysis,
     });
     const report = useEffectEvent(onState);
     useEffect(() => report({ readings, ready, trouble }), [readings, ready, trouble]);
     useEffect(() => () => report(NOTHING_READ), []);
-    return null;
+    return dialog;
 }

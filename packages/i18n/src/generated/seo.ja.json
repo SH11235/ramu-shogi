@@ -1,9 +1,9 @@
 {
-    "seo.book.description": "将棋の定跡ファイル (.db・.ybb) をブラウザで開き、候補手と評価値を調べる。棋譜や画像からも局面を探せます。ファイルは端末の外へ出ません。",
-    "seo.book.paragraph1": "定跡ファイル (.db・.ybb) を開き、手順をたどりながら候補手と評価値を調べられます。見本の定跡もあります。",
+    "seo.book.description": "将棋の戦型ごとに、定跡の次の手と評価値を調べられます。自分の棋譜や画像、定跡ファイル (.db・.ybb) からも始められます。ファイルは端末の外へ出ません。",
+    "seo.book.paragraph1": "角換わりや四間飛車などの戦型ごとに、次の手と評価値を盤で調べられます。自分の棋譜・画像・定跡ファイル (.db・.ybb) からも始められます。",
     "seo.csaClientDoc": "rshogi の CSA クライアント",
     "seo.documentTitle": "{label} | {siteName}",
-    "seo.feature.book.description": "定跡ファイルを開き、候補手と評価値を調べる",
+    "seo.feature.book.description": "戦型ごとの次の手と評価値を調べる",
     "seo.feature.book.label": "定跡",
     "seo.feature.nnue.description": "NNUEファイルを追加して、対局・解析に使う",
     "seo.feature.nnue.label": "AI（評価関数）",

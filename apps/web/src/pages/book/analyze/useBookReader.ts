@@ -1,16 +1,15 @@
 import { prepareEngine } from "@shogi/app-controller";
-import { createDefaultNnueSelection, DEFAULT_PRESET_KEY } from "@shogi/app-core";
+import type { NnueSelection } from "@shogi/app-core";
 import type { EngineClient } from "@shogi/engine-client";
 import { useLocalStorage } from "@shogi/ui/components/shogi-match/hooks/useLocalStorage";
-import { useNnueManager } from "@shogi/ui/components/shogi-match/hooks/useNnueManager";
 import {
     DEFAULT_ANALYSIS_SETTINGS,
     type EngineOption,
     normalizeAnalysisSettings,
 } from "@shogi/ui/components/shogi-match/types";
+import { isSameNnueSelection } from "@shogi/ui/components/shogi-match/utils/nnueSelectionUtils";
 import { resolveStudyThreads } from "@shogi/ui/components/shogi-match/utils/threadOptions";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { bookEvaluator } from "./evaluator";
 import {
     type BookReader,
     createBookReader,
@@ -19,39 +18,70 @@ import {
     type ReaderState,
     type ReadTarget,
 } from "./reader";
+import type { AnalysisSwitch } from "./useAnalysisSwitch";
+import { useEvaluator } from "./useEvaluator";
 
 interface Options {
     engine: EngineOption;
-    manifestUrl: string;
     target: ReadTarget;
-    /** true の間は、局面が替わるとその局面を続けて読む。 */
-    reading: boolean;
-    /** 読めずに止まった。 */
-    onTrouble: () => void;
+    /** `reading` の間は、局面が替わるとその局面を続けて読む。 */
+    analysis: Pick<AnalysisSwitch, "reading" | "start" | "stop" | "fail">;
 }
 
-/** いまの局面を読む。画面から外れるとエンジンを手放す。 */
-export function useBookReader({
-    engine,
-    manifestUrl,
-    target,
-    reading,
-    onTrouble,
-}: Options): ReaderState {
-    const [state, setState] = useState(NOTHING_READ);
-    const reader = useRef<BookReader>(undefined);
-
-    // 評価関数・スレッド数・置換表は、研究ノートの「読む」と同じ保存先を使う。
-    const { waitForNnueSelection, resolveNnue, nnueList, isNnueListLoading } = useNnueManager({
-        defaultNnueSelection: createDefaultNnueSelection(DEFAULT_PRESET_KEY),
-        manifestUrl,
-        restartEngineForNnue: () => Promise.resolve(),
+const untilVisible = () =>
+    new Promise<void>((resolve) => {
+        if (!document.hidden) return resolve();
+        document.addEventListener("visibilitychange", () => resolve(), { once: true });
     });
+
+/** いまの局面を読む。画面から外れるとエンジンを手放す。`dialog` は、評価関数が要るときに尋ねる。 */
+export function useBookReader({ engine, target, analysis }: Options) {
+    const { reading } = analysis;
+    const [state, setState] = useState<ReaderState>(NOTHING_READ);
+    const reader = useRef<BookReader>(undefined);
+    const { manager, listed, current, ensure, dialog } = useEvaluator();
+    /** 端末にそろい、いま読むのに使うもの。 */
+    const [evaluator, setEvaluator] = useState<NnueSelection | null>(null);
+    // 別のものを選んだか、端末から消したら、そろえ直す。
+    if (evaluator && !(current && isSameNnueSelection(current, evaluator))) setEvaluator(null);
+    const used = useRef<NnueSelection>(null);
+    // スレッド数と置換表も、研究ノートの「読む」と同じ設定を使う。
     const [settings] = useLocalStorage("shogi-analysis-settings", DEFAULT_ANALYSIS_SETTINGS);
 
+    const settle = useEffectEvent(async (signal: AbortSignal) => {
+        setState((before) => ({ ...before, trouble: null }));
+        const found = await ensure(signal);
+        if (signal.aborted) return;
+        if (found === "declined") return analysis.stop();
+        if (found === "failed") {
+            setState((before) => ({ ...before, trouble: "noEvaluator" }));
+            return analysis.fail();
+        }
+        if (used.current && !isSameNnueSelection(used.current, found)) {
+            // 前の評価関数で読んだ値と混ぜない。
+            void reader.current?.dispose();
+            reader.current = undefined;
+            setState(NOTHING_READ);
+        }
+        used.current = found;
+        setEvaluator(found);
+        // ダウンロードの間に画面を離れると、検討は止まっている。戻ってきたら始める。
+        await untilVisible();
+        if (!signal.aborted) analysis.start();
+    });
+    const settles = reading && listed && evaluator === null;
+    useEffect(() => {
+        if (!settles) return;
+        const controller = new AbortController();
+        void settle(controller.signal);
+        return () => {
+            // 画面を離れただけなら、ダウンロードは続ける。
+            if (!document.hidden) controller.abort();
+        };
+    }, [settles]);
+
     const prepare = useEffectEvent(async (client: EngineClient) => {
-        const { analysis } = await waitForNnueSelection(["analysis"]);
-        const nnue = await resolveNnue(bookEvaluator(analysis, nnueList));
+        const nnue = await manager.resolveNnue(evaluator as NnueSelection);
         const { studyThreads } = normalizeAnalysisSettings(settings);
         await prepareEngine(client, {
             init: { threads: resolveStudyThreads(studyThreads, engine.maxThreads) },
@@ -62,27 +92,24 @@ export function useBookReader({
     });
     const onState = useEffectEvent((next: ReaderState) => {
         setState(next);
-        if (next.trouble && !state.trouble) onTrouble();
+        if (!next.trouble || state.trouble) return;
+        setEvaluator(null);
+        analysis.fail();
     });
+    const reads = reading && evaluator !== null;
     const follow = useEffectEvent(() => {
-        if (!reading) {
+        if (!reads) {
             reader.current?.pause();
             return;
         }
-        const current =
-            reader.current ??
-            createBookReader({
-                createClient: engine.createClient,
-                prepare: (client) => prepare(client),
-                onState: (next) => onState(next),
-            });
-        reader.current = current;
-        current.read(target);
+        reader.current ??= createBookReader({
+            createClient: engine.createClient,
+            prepare: (client) => prepare(client),
+            onState: (next) => onState(next),
+        });
+        reader.current.read(target);
     });
-    useEffect(() => {
-        // 端末にある評価関数の一覧が届くまでは、どれを使うか決められない。
-        if (!isNnueListLoading) follow();
-    }, [reading, target.sfen, isNnueListLoading]);
+    useEffect(() => follow(), [reads, target.sfen]);
     useEffect(
         () => () => {
             void reader.current?.dispose();
@@ -90,5 +117,5 @@ export function useBookReader({
         },
         [],
     );
-    return state;
+    return { ...state, dialog };
 }

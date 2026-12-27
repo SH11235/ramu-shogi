@@ -74,7 +74,7 @@ describe("開いた後の知らせ", () => {
             inherit: { from: "a", moves: 5 },
             offersStore: true,
         });
-        expect(screen.getByRole("status").textContent).toContain("前と違うファイル");
+        expect(screen.getByRole("status").textContent).toContain("前と違うファイルです");
         expect(screen.queryByRole("button", { name: STORE })).toBeNull();
         expect(notify).not.toHaveBeenCalled();
 
@@ -100,7 +100,7 @@ describe("開いた後の知らせ", () => {
 
     it("引き継ぐ手が無ければ、違うファイルだったことは消える知らせで出す", () => {
         const { notify } = show({ different: true });
-        expect(notify).toHaveBeenCalledWith({ message: "前と違うファイル" });
+        expect(notify).toHaveBeenCalledWith({ message: "前と違うファイルです" });
         expect(screen.queryByRole("status")).toBeNull();
     });
 
@@ -115,12 +115,12 @@ describe("開いた後の知らせ", () => {
                 }),
         );
         await press(STORE);
-        expect(screen.getByRole("status").textContent).toContain("ブラウザに残している 25%");
+        expect(screen.getByRole("status").textContent).toContain("ブラウザに残しています 25%");
         await press("閉じる");
         expect(screen.queryByRole("status")).toBeNull();
         await act(async () => fail(new Error("closed")));
         const [{ message, action }] = notify.mock.calls[0];
-        expect(message).toBe("ブラウザに残せなかった");
+        expect(message).toBe("ブラウザに残せませんでした");
         await act(async () => action.onSelect());
         expect(store).toHaveBeenCalledTimes(2);
     });
@@ -132,7 +132,7 @@ describe("開いた後の知らせ", () => {
         );
         await press(STORE);
         expect(notify).toHaveBeenCalledWith({
-            message: "定跡ファイルが替わったので、ブラウザに残せない",
+            message: "定跡ファイルが替わったので、ブラウザに残せません",
             persistent: true,
         });
     });
@@ -154,11 +154,11 @@ describe("開いた後の知らせ", () => {
         vi.stubGlobal("showSaveFilePicker", picker);
         const { notify, step } = show({ unstored: new File(["cut"], "a 1手目から.ybb") });
         const text = () => screen.getByRole("status").textContent;
-        expect(text()).toContain("ブラウザに残せなかった");
+        expect(text()).toContain("ブラウザに残せませんでした");
         step();
         await press("ファイルに保存");
         expect(picker).toHaveBeenCalledWith({ suggestedName: "a 1手目から.ybb" });
-        expect(text()).toContain("ブラウザに残せなかった");
+        expect(text()).toContain("ブラウザに残せませんでした");
         await press("ファイルに保存");
         await vi.waitFor(() =>
             expect(notify).toHaveBeenCalledWith({ message: "切り出し.ybb を保存した" }),
@@ -189,7 +189,7 @@ describe("開いた後の知らせ", () => {
     it("元の定跡に手が残っていれば先に伝え、押すと戻る", async () => {
         const { returnTo } = show({ left: { from: "a", moves: 2 }, offersStore: true });
         expect(screen.getByRole("status").textContent).toContain(
-            "書き出した後に足した2手は、元の定跡に残っている",
+            "書き出した後に足した2手は、元の定跡に残っています",
         );
         await press("元の定跡へ戻る");
         expect(returnTo).toHaveBeenCalledWith("a");

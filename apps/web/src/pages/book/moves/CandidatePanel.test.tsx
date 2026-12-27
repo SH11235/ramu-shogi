@@ -296,7 +296,7 @@ describe("検討", () => {
 });
 
 it.each([
-    ["unsorted", "並べ替えていない大きな定跡は開けない", "別のファイルを選ぶ", { kind: "file" }],
+    ["unsorted", "並べ替えていない大きな定跡は開けません", "別のファイルを選ぶ", { kind: "file" }],
     ["gone", "定跡ファイルを読めなくなりました", "選び直す", { kind: "recent", id: "mine" }],
 ])("%s で読めなくなったら、理由に合うファイルの選び方を出す", async (code, text, label, source) => {
     const file = new File([], "b.db");

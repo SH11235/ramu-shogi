@@ -1,9 +1,9 @@
 {
-    "seo.book.description": "在瀏覽器中開啟將棋開局庫檔案（.db、.ybb），查看候選棋步與評估值。也可以用棋譜或圖片尋找局面。檔案不會離開您的裝置。",
-    "seo.book.paragraph1": "開啟開局庫檔案（.db、.ybb），沿著變化查看候選棋步與評估值。也提供範例開局庫。",
+    "seo.book.description": "按戰型查看將棋開局庫的下一手與評估值。也可以從自己的棋譜、圖片或開局庫檔案（.db、.ybb）開始。檔案不會離開您的裝置。",
+    "seo.book.paragraph1": "可以在棋盤上按角換、四間飛車等戰型查看下一手與評估值。也可以從自己的棋譜、圖片或開局庫檔案（.db、.ybb）開始。",
     "seo.csaClientDoc": "rshogi 的 CSA 用戶端",
     "seo.documentTitle": "{label} | {siteName}",
-    "seo.feature.book.description": "開啟開局庫檔案，查看候選棋步與評估值",
+    "seo.feature.book.description": "按戰型查看下一手與評估值",
     "seo.feature.book.label": "開局庫",
     "seo.feature.nnue.description": "新增 NNUE 檔案，用於對局與分析",
     "seo.feature.nnue.label": "AI（評估函數）",

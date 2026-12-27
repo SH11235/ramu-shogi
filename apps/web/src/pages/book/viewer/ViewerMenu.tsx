@@ -11,12 +11,13 @@ import { useMenu } from "./useMenu";
 
 interface ViewerMenuProps {
     exporting: Pick<BookExport, "unsaved" | "percent">;
+    onEvaluators: () => void;
     onAbout: () => void;
     onHelp: () => void;
 }
 
 /** ⋯ のメニュー。 */
-export function ViewerMenu({ exporting, onAbout, onHelp }: ViewerMenuProps) {
+export function ViewerMenu({ exporting, onEvaluators, onAbout, onHelp }: ViewerMenuProps) {
     const { actions, layout } = useBookViewer();
     const { open, setOpen, trigger, pick, onCloseAutoFocus } = useMenu();
     const phone = layout.kind === "phone";
@@ -33,6 +34,7 @@ export function ViewerMenu({ exporting, onAbout, onHelp }: ViewerMenuProps) {
             { label: exportLabel, onSelect: () => actions.setPanel("export") },
             { label: t("bookPage.viewer.cut"), onSelect: () => actions.setPanel("cut") },
         ],
+        [{ label: t("bookPage.evaluator.title"), onSelect: onEvaluators }],
         [
             { label: t("bookPage.viewer.openOther"), onSelect: actions.closeBook },
             { label: t("bookPage.viewer.about"), onSelect: onAbout },

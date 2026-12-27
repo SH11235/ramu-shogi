@@ -55,11 +55,15 @@ export function viewName({ from, opened }: BookView, book: NamedBook): string {
     return openingName(isSampleOpening(opening) ? opening : undefined);
 }
 
-/** 前に見ていた所の名前。 */
+/** 前に見ていた所の名前。手順の残っていない前の版の記録は、定跡の名前で呼ぶ。 */
 export function placeName(place: SeenPlace | null, book: NamedBook): string {
     const view = place && seenView(place, book.id);
     return view ? viewName(view, book) : bookName(book);
 }
+
+/** 前に開いた定跡の名前。見本はどれも同じなので、見ていた所で呼ぶ。 */
+export const recentName = (book: Pick<RecentBook, "id" | "name" | "last">) =>
+    book.id === SAMPLE_ID ? placeName(book.last, book) : bookName(book);
 
 /** ブラウザに残した定跡を、ファイルに保存するときの名前。見本は、取得するときだけ圧縮されている。 */
 export const bookFileName = ({ id, name }: Pick<RecentBook, "id" | "name">) =>

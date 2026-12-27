@@ -60,7 +60,7 @@ const keepOrigin =
 export interface DecidedNnueSelections {
     sente: NnueSelection;
     gote: NnueSelection;
-    analysis: NnueSelection;
+    analysis: StoredNnueSelection;
 }
 
 const getStorageFlag = (key: string): boolean => {
@@ -78,7 +78,7 @@ interface UseNnueManagerResult {
     handleGoteNnueSelectionChange: (selection: NnueSelection) => void;
 
     // 分析用NNUE選択
-    analysisNnueSelection: NnueSelection;
+    analysisNnueSelection: StoredNnueSelection;
     setAnalysisNnueSelection: (selection: NnueSelection) => void;
     analysisNnueId: string | null;
 

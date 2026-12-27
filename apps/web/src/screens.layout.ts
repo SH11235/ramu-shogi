@@ -432,8 +432,7 @@ const SCREENS: readonly Screen[] = [
         name: "bookOpen",
         path: "/book",
         public: true,
-        // 1 つ目は「定跡ファイルを選ぶ」で、見本の戦型は一覧を読み終えてから並ぶ
-        ready: (page) => page.locator('[data-usage-action="book.open"]').nth(1).waitFor(),
+        ready: (page) => page.locator('[data-usage-action="book.open"]').first().waitFor(),
         checkTextOverlaps: true,
         extraWidths: [{ name: "360", width: 360, height: 640 }],
     },

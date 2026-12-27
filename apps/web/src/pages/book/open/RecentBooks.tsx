@@ -1,32 +1,63 @@
-import { formatFileSize } from "@shogi/app-core";
 import type { BookProgress, RecentBook } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
-import { BookMiniBoard } from "@shogi/ui/components/book/BookBoards";
-import { SECTION_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { Button } from "@shogi/ui/primitives/button";
-import { ListRows, ListRowText, listRowTargetClassName } from "@shogi/ui/primitives/list-row";
+import { type ReactNode, useState } from "react";
+import { seenView } from "../link";
+import type { BookView } from "../view";
 import { type BookWork, workText } from "./bookWorks";
 import { RowMenu } from "./RowMenu";
-import { bookName, lastPoint, placeName, positionsText } from "./text";
-import { FailureLine, Waiting } from "./Waiting";
+import { bookName, lastPoint, placeName, recentName } from "./text";
+import { type Failure, FailureLine, Waiting } from "./Waiting";
 
-const NO_MARKS: ReadonlySet<string> = new Set();
+/** はじめに並べる数。 */
+const SHOWN = 3;
 
-export interface RowFailure {
-    text: string;
-    /** 次の一手が無ければ省く。 */
-    action?: { label: string; onSelect: () => void };
+interface PlaceCardProps {
+    name: string;
+    /** 名前に添える 1 行。 */
+    note: ReactNode;
+    onOpen: () => void;
+    /** 名前の右に置くもの。 */
+    children?: ReactNode;
 }
 
-interface RecentRowProps {
+/** 前に見ていた所 1 つ。 */
+function PlaceCard({ name, note, onOpen, children }: PlaceCardProps) {
+    return (
+        <li className="relative flex min-w-0 items-center rounded-md border border-input">
+            <button
+                type="button"
+                data-usage-action="book.open"
+                className="flex h-full min-h-11 min-w-0 flex-1 items-baseline gap-x-2 rounded-md px-3 py-2 text-left transition-colors hover:bg-muted/50 focus-visible:focus-ring-inset md:flex-col md:gap-y-0.5"
+                onClick={onOpen}
+            >
+                <span className="max-w-full truncate text-sm font-medium text-wafuu-sumi">
+                    {name}
+                </span>
+                <span className="max-w-full shrink-0 truncate text-xs text-wafuu-sumi-light tabular-nums">
+                    {note}
+                </span>
+            </button>
+            {children}
+        </li>
+    );
+}
+
+/** 見ていた局面。`13手目 ☗1六歩`。 */
+function usePlaceNote(place: RecentBook["last"]) {
+    const point = lastPoint(place, useMoveDisplayNotation());
+    return point && (point.text || t("bookPage.viewer.start"));
+}
+
+interface RecentItemProps {
     book: RecentBook;
     handed: RecentBook["last"];
     /** この定跡を開いている間だけ。 */
     opening: { progress: BookProgress | null } | null;
     /** ブラウザに残す・ファイルに保存する仕事。 */
     work: BookWork | null;
-    failure: RowFailure | null;
+    failure: Failure | null;
     /** 前の続きを開くのに、ファイルを読む許可が要る。 */
     asking: boolean;
     onOpen: (fromStart: boolean) => void;
@@ -36,138 +67,160 @@ interface RecentRowProps {
     onForget: (trigger: HTMLButtonElement | null) => void;
 }
 
-function RecentRow({
+function RecentItem({
     book,
     handed,
     opening,
     work,
-    failure,
     asking,
     onOpen,
     onStore,
     onSave,
     onRemoveStored,
     onForget,
-}: RecentRowProps) {
-    const last = lastPoint(handed ?? book.last, useMoveDisplayNotation());
-    const name = placeName(book.last, book);
+}: RecentItemProps) {
+    const place = usePlaceNote(handed ?? book.last);
+    // 渡された局面を開く定跡を選ぶときは、定跡の名前で並べる。
+    const name = handed ? bookName(book) : recentName(book);
     const running = work?.state === "running" ? work : null;
     const waiting = opening ?? running;
     // 読んでいる途中のファイルを消すと、保存先に書きかけが残る。
     const disabled = running !== null;
+    const done = work?.state === "done" && work.text;
+    const note = book.access === "choose" ? t("bookPage.open.needsFile") : place;
     return (
-        <li className="relative border-b border-border">
-            <div className="flex min-h-14 items-stretch gap-1 md:min-h-26">
-                <button
-                    type="button"
+        <PlaceCard
+            name={name}
+            note={running ? workText(running) : done || note}
+            onOpen={() => onOpen(false)}
+        >
+            <span role="status" className="sr-only">
+                {done}
+            </span>
+            {asking && (
+                <Button
+                    variant="outline"
+                    size="sm"
                     data-usage-action="book.open"
-                    className={listRowTargetClassName}
                     onClick={() => onOpen(false)}
                 >
-                    {last && (
-                        <span className="hidden md:block">
-                            <BookMiniBoard sfen={last.point.sfen} cellSize={10} marked={NO_MARKS} />
-                        </span>
-                    )}
-                    <ListRowText
-                        title={name}
-                        meta={
-                            <>
-                                {running && <span>{workText(running)}</span>}
-                                {last?.text && <span>{last.text}</span>}
-                                {name !== bookName(book) && <span>{bookName(book)}</span>}
-                                {book.positions !== null && (
-                                    <span>{positionsText(book.positions)}</span>
-                                )}
-                                {book.addedMoves > 0 && (
-                                    <span>
-                                        {t("bookPage.export.added", { n: book.addedMoves })}
-                                    </span>
-                                )}
-                                {book.stored && (
-                                    <span>
-                                        {t("bookPage.open.stored", {
-                                            size: formatFileSize(book.bytes),
-                                        })}
-                                    </span>
-                                )}
-                            </>
-                        }
-                    />
-                </button>
-                <div className="flex shrink-0 items-center gap-1 pr-1">
-                    <span role="status" className="text-xs text-wafuu-sumi-light">
-                        {work?.state === "done" && work.text}
-                    </span>
-                    {book.access === "choose" && !failure && (
-                        <Button variant="outline" onClick={() => onOpen(false)}>
-                            {t("bookPage.open.chooseAgain")}
-                        </Button>
-                    )}
-                    {asking && (
-                        <Button data-usage-action="book.open" onClick={() => onOpen(false)}>
-                            {t("bookPage.open.open")}
-                        </Button>
-                    )}
-                    <RowMenu
-                        name={bookName(book)}
-                        items={[
-                            {
-                                label: t("bookPage.open.fromStart"),
-                                onSelect: () => onOpen(true),
-                            },
-                            ...(book.stored
-                                ? [
-                                      {
-                                          label: t("bookPage.open.saveFile"),
-                                          disabled,
-                                          onSelect: onSave,
-                                      },
-                                      {
-                                          label: t("bookPage.open.removeStored"),
-                                          disabled,
-                                          onSelect: onRemoveStored,
-                                      },
-                                  ]
-                                : [
-                                      {
-                                          label: t("bookPage.open.store"),
-                                          disabled,
-                                          onSelect: onStore,
-                                      },
-                                  ]),
-                            { label: t("bookPage.open.forget"), disabled, onSelect: onForget },
-                        ]}
-                    />
-                </div>
-            </div>
-            {failure && (
-                <div className="px-2 pb-2">
-                    <FailureLine {...failure} />
-                </div>
+                    {t("bookPage.open.open")}
+                </Button>
             )}
+            <RowMenu
+                name={name}
+                items={[
+                    { label: t("bookPage.open.fromStart"), onSelect: () => onOpen(true) },
+                    ...(book.stored
+                        ? [
+                              {
+                                  label: t("bookPage.open.saveFile"),
+                                  disabled,
+                                  onSelect: onSave,
+                              },
+                              {
+                                  label: t("bookPage.open.removeStored"),
+                                  disabled,
+                                  onSelect: onRemoveStored,
+                              },
+                          ]
+                        : [{ label: t("bookPage.open.store"), disabled, onSelect: onStore }]),
+                    { label: t("bookPage.open.forget"), disabled, onSelect: onForget },
+                ]}
+            />
             {waiting && <Waiting progress={waiting.progress} />}
-        </li>
+        </PlaceCard>
     );
 }
 
-interface RecentBooksProps {
-    books: readonly RecentBook[];
-    /** 渡された局面。どの行も、最後に見ていた局面でなく、ここから開く。 */
-    handed: RecentBook["last"];
-    /** 行ごとの、進み・失敗・操作。 */
-    row: (book: RecentBook) => Omit<RecentRowProps, "book" | "handed">;
+interface EarlierItemProps {
+    book: RecentBook;
+    place: RecentBook["earlier"][number];
+    onOpen: (view: BookView) => void;
 }
 
-export function RecentBooks({ books, handed, row }: RecentBooksProps) {
+/** 前に渡した棋譜か局面。URL に局面を書かないので、後で開き直す道はここだけになる。 */
+function EarlierItem({ book, place, onOpen }: EarlierItemProps) {
+    const note = usePlaceNote(place);
     return (
-        <section className="flex flex-col gap-3">
-            <h2 className={SECTION_TITLE_CLASS}>{t("bookPage.open.recent")}</h2>
-            <ListRows>
-                {books.map((book) => (
-                    <RecentRow key={book.id} book={book} handed={handed} {...row(book)} />
-                ))}
-            </ListRows>
+        <PlaceCard
+            name={placeName(place, book)}
+            note={note}
+            onOpen={() => {
+                const view = seenView(place, book.id);
+                if (view) onOpen(view);
+            }}
+        />
+    );
+}
+
+type RecentItemState = Omit<RecentItemProps, "book" | "handed">;
+
+interface RecentBooksProps {
+    books: readonly RecentBook[];
+    /** 渡された局面。どの定跡も、最後に見ていた局面でなく、ここから開く。 */
+    handed: RecentBook["last"];
+    /** 定跡ごとの、進み・失敗・操作。 */
+    item: (book: RecentBook) => RecentItemState;
+    onOpenEarlier: (book: RecentBook, view: BookView) => void;
+}
+
+/** 前に開いた定跡と、前に渡した棋譜・局面。見ていた所から続ける。 */
+export function RecentBooks({ books, handed, item, onOpenEarlier }: RecentBooksProps) {
+    const [all, setAll] = useState(false);
+    const items = books.map((book) => ({ book, state: item(book) }));
+    const earlier = handed
+        ? []
+        : books.flatMap((book) =>
+              book.earlier
+                  .filter((place) => seenView(place, book.id) !== null)
+                  .map((place) => ({ book, place })),
+          );
+    // 進みや失敗を出している定跡は、数に入らなくても隠さない。
+    const shown = items.filter(
+        ({ state: { opening, work, failure } }, i) =>
+            all || i < SHOWN || opening || work || failure,
+    );
+    const shownEarlier = all ? earlier : earlier.slice(0, Math.max(0, SHOWN - shown.length));
+    const hidden = items.length + earlier.length - shown.length - shownEarlier.length;
+    const failures = shown.filter(({ state }) => state.failure !== null);
+    return (
+        <section className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 md:flex-nowrap">
+                <h2 className="shrink-0 text-sm font-medium text-wafuu-sumi">
+                    {t("bookPage.open.recent")}
+                </h2>
+                <ul className="order-last grid w-full min-w-0 gap-2 md:order-none md:flex-1 md:grid-cols-3">
+                    {shown.map(({ book, state }) => (
+                        <RecentItem key={book.id} book={book} handed={handed} {...state} />
+                    ))}
+                    {shownEarlier.map(({ book, place }) => (
+                        <EarlierItem
+                            key={`${book.id} ${place.id}`}
+                            book={book}
+                            place={place}
+                            onOpen={(view) => onOpenEarlier(book, view)}
+                        />
+                    ))}
+                </ul>
+                {hidden > 0 && (
+                    <button
+                        type="button"
+                        className="min-h-10 shrink-0 rounded-md text-sm text-wafuu-sumi underline underline-offset-4 transition-colors hover:text-wafuu-shu focus-visible:focus-ring"
+                        onClick={() => setAll(true)}
+                    >
+                        {t("bookPage.open.more", { n: hidden })}
+                    </button>
+                )}
+            </div>
+            {failures.map(({ book, state: { failure } }) => (
+                <div key={book.id} className="flex flex-wrap items-center gap-x-3 text-sm">
+                    <span className="min-w-0 truncate font-medium text-wafuu-sumi">
+                        {recentName(book)}
+                    </span>
+                    {failure && <FailureLine {...failure} />}
+                </div>
+            ))}
         </section>
     );
 }

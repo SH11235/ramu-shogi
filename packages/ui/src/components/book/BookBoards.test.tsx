@@ -49,3 +49,15 @@ it("小盤の反転で升と駒の向きが替わり、印は升と一緒に移�
     expect(v.container.querySelectorAll(".border-shogi-selected-ring")).toHaveLength(2);
     expect(v.container.textContent).toBe("");
 });
+
+it("小盤は、大きさを省くと幅いっぱいになり、最後の手の升と矢印を描く", () => {
+    const lastMove = { from: "2g", to: "2f" };
+    const arrow = { from: "8c", to: "8d", side: "gote", emphasis: "primary" } as const;
+    const v = render(<BookMiniBoard sfen={STUDY_HIRATE_SFEN} lastMove={lastMove} arrow={arrow} />);
+    const board = v.container.firstElementChild as HTMLElement;
+    expect(board.style.width).toBe("100%");
+    expect(v.container.querySelectorAll("[data-square]")).toHaveLength(81);
+    expect(v.container.querySelector("svg")).not.toBeNull();
+    v.rerender(<BookMiniBoard sfen={STUDY_HIRATE_SFEN} cellSize={12} />);
+    expect(v.container.querySelector("svg")).toBeNull();
+});

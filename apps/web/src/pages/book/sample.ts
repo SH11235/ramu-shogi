@@ -1,11 +1,10 @@
 import { createInitialPositionState, positionToBookKey } from "@shogi/app-core";
 import type { BookLine } from "@shogi/book-client";
+import { type BookView, startView } from "./view";
 
 export const SAMPLE_ID = "sample";
-/** 取得する大きさ、展開した後の大きさ、開いた後の局面数。 */
-export const SAMPLE_BYTES = 5_462_827;
+/** 展開した後の大きさ。 */
 export const SAMPLE_FILE_BYTES = 14_909_348;
-export const SAMPLE_POSITIONS = 121_626;
 /** 切り出す前の、公開されている定跡の局面数。 */
 export const SAMPLE_SOURCE_POSITIONS = 2_330_000;
 /** 出どころと利用条件。 */
@@ -50,3 +49,13 @@ export const openingOf = ({ start, moves }: BookLine) =>
         const line = sampleLine(opening);
         return line.start === start && line.moves.every((move, i) => move === moves[i]);
     });
+
+/** 後手が組む戦型。 */
+const GOTE_OPENINGS: readonly SampleOpening[] = ["nakabisha", "gangi"];
+
+/** 見本の戦型を見始める。後手の戦型は、後手を手前にする。null は、戦型を決める前の初めの局面。 */
+export function sampleView(opening: SampleOpening | null): BookView {
+    const line = opening ? sampleLine(opening) : hirateLine();
+    const flipped = opening !== null && GOTE_OPENINGS.includes(opening);
+    return { ...startView(line, Infinity, { opening }), flipped };
+}
