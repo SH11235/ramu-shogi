@@ -102,7 +102,12 @@ export function CandidateBody(props: CandidatePanelProps) {
             }}
         >
             {stacks && !reads && (
-                <OutsideHead at={at} analysis={props.analysis} className="md:px-3" />
+                <OutsideHead
+                    at={at}
+                    analysis={props.analysis}
+                    returns={!!table.landings.returning?.length}
+                    className="md:px-3"
+                />
             )}
             <CandidatePanel {...props} height={stacks ? undefined : height} />
             {stacks && (

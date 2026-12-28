@@ -419,6 +419,7 @@
     "record.range": "{n}手目 {move} 〜 {last}手目",
     "record.fromMove": "{n}手目 {move} から",
     "record.beyond": "この先の手は定跡にありません",
+    "record.returns": "ここから定跡に戻れます",
     "record.branched": "{n}手目 {move} から棋譜と別の手順です",
     "record.throughout": "最後まで定跡にある手です",
     "record.unknown": "この棋譜は定跡にありません"

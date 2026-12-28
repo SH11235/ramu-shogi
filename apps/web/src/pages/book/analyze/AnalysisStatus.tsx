@@ -57,7 +57,10 @@ export function AnalysisStatus({ table, analysis, ready, slim }: AnalysisStatusP
                 </>
             )}
             {depth ? (
-                <span>{depth}</span>
+                <span className={cn(slim && "flex h-7 min-w-0 flex-wrap overflow-hidden")}>
+                    {slim && <span className="h-7 w-px" />}
+                    <span className="flex h-7 items-center">{depth}</span>
+                </span>
             ) : (
                 <span role="status" className="min-w-0 truncate">
                     {analysis.reading &&

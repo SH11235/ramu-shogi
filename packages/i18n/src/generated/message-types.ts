@@ -462,6 +462,7 @@ export interface MessageArgs {
     "bookPage.record.fromMove": { "move": string | number; "n": string | number };
     "bookPage.record.left": { "move": string | number; "n": string | number };
     "bookPage.record.range": { "last": string | number; "move": string | number; "n": string | number };
+    "bookPage.record.returns": undefined;
     "bookPage.record.throughout": undefined;
     "bookPage.record.unknown": undefined;
     "bookPage.record.until": { "move": string | number; "n": string | number };

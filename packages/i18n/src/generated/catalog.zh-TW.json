@@ -460,6 +460,7 @@
     "bookPage.record.fromMove": "第{n}手 {move} 起",
     "bookPage.record.left": "從第{n}手 {move} 起不在開局庫中",
     "bookPage.record.range": "第{n}手 {move} 〜 第{last}手",
+    "bookPage.record.returns": "可以從這裡回到開局庫",
     "bookPage.record.throughout": "到最後都是開局庫中的棋步",
     "bookPage.record.unknown": "此棋譜不在開局庫中",
     "bookPage.record.until": "開局庫到第{n}手 {move} 為止",

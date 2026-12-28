@@ -460,6 +460,7 @@
     "bookPage.record.fromMove": "{n}手目 {move} から",
     "bookPage.record.left": "{n}手目 {move} からは定跡にありません",
     "bookPage.record.range": "{n}手目 {move} 〜 {last}手目",
+    "bookPage.record.returns": "ここから定跡に戻れます",
     "bookPage.record.throughout": "最後まで定跡にある手です",
     "bookPage.record.unknown": "この棋譜は定跡にありません",
     "bookPage.record.until": "定跡は{n}手目 {move} までです",

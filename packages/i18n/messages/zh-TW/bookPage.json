@@ -419,6 +419,7 @@
     "record.range": "第{n}手 {move} 〜 第{last}手",
     "record.fromMove": "第{n}手 {move} 起",
     "record.beyond": "開局庫中沒有之後的棋步",
+    "record.returns": "可以從這裡回到開局庫",
     "record.branched": "從第{n}手 {move} 起與棋譜不同",
     "record.throughout": "到最後都是開局庫中的棋步",
     "record.unknown": "此棋譜不在開局庫中"

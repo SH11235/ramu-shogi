@@ -42,8 +42,14 @@ export function useShowsSimilar(at: ViewerPosition): boolean {
     return asked || (at.known !== null && at.moves.length === 0);
 }
 
-/** `at` の外れ方。候補手がある局面なら null。次の局面が届くまでは、前の局面のまま。 */
-function useOutside(at: ViewerPosition): { text: string | null; outside: Outside } | null {
+/**
+ * `at` の外れ方。候補手がある局面なら null。次の局面が届くまでは、前の局面のまま。`returns` は、1 手で定跡に戻る手が
+ * ある。
+ */
+function useOutside(
+    at: ViewerPosition,
+    returns = false,
+): { text: string | null; outside: Outside } | null {
     const { line, loading, record } = useBookViewer();
     const notation = useMoveDisplayNotation();
     const conclusion = record?.away ? null : record?.conclusion;
@@ -53,9 +59,8 @@ function useOutside(at: ViewerPosition): { text: string | null; outside: Outside
         if (!conclusion && outside.kind === "left") return leaveText(outside.leave, line, notation);
         // 候補手にある手で着いた、定跡の最後の局面。
         const isLast = outside.kind === "left" && outside.distance === 0;
-        return at.known || isLast
-            ? t("bookPage.record.beyond")
-            : t("bookPage.similar.unknownPosition");
+        if (!at.known && !isLast) return t("bookPage.similar.unknownPosition");
+        return t(returns ? "bookPage.record.returns" : "bookPage.record.beyond");
     }
     const outside = loading || at.moves.length > 0 ? null : outsideOf(line, at.ply);
     const latest = outside && { outside, text: textOf(outside) };
@@ -66,12 +71,14 @@ function useOutside(at: ViewerPosition): { text: string | null; outside: Outside
 
 interface OutsideHeadProps extends Pick<ShownPosition, "at"> {
     analysis: AnalysisSwitch;
+    /** 1 手で定跡に戻る手を、下の表に並べている。 */
+    returns?: boolean;
     className?: string;
 }
 
 /** 候補手の無い局面の、欄のいちばん上。定跡からどう外れているかと、次にすること。 */
-export function OutsideHead({ at, analysis, className }: OutsideHeadProps) {
-    const outside = useOutside(at);
+export function OutsideHead({ at, analysis, returns, className }: OutsideHeadProps) {
+    const outside = useOutside(at, returns);
     if (!outside) return null;
     return (
         <div

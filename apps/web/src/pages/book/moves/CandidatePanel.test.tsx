@@ -5,11 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bookValueOf, type Reading } from "../analyze/reading";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { createTestBook, deferred, HIRATE, testGroup, testReading } from "../book-test-support";
+import { useRecordOutcome } from "../give/useConclusion";
 import { bookLayout, rem } from "../layout";
 import { walkLine } from "../positions";
 import { SimilarAskProvider } from "../similar/ask";
 import { useBookLine } from "../useBookLine";
-import { type BookView, startView } from "../view";
+import { type BookView, openLine, startView } from "../view";
 import { type BookViewer, BookViewerContext } from "../viewer/context";
 import { CandidateBody } from "./CandidatePanel";
 import { UnreadableBook } from "./UnreadableBook";
@@ -34,8 +35,10 @@ interface PageProps {
 
 function Page({ book, view = VIEW, loading = false, reading, actions = {}, height }: PageProps) {
     const state = useSyncExternalStore(book.subscribe, book.getState);
+    const shown = useBookLine(book, view, state.additions);
     const viewer = {
-        ...useBookLine(book, view, state.additions),
+        ...shown,
+        record: useRecordOutcome(view, shown.line),
         loading,
         book,
         state,
@@ -97,6 +100,20 @@ it("欄の高さは、出している行の分だけにする", async () => {
     await screen.findByRole("button", { name: /^2六歩/ });
     const scroller = screen.getByRole("list").parentElement;
     expect(scroller?.style.height).toBe(rem(bookLayout(1280, 800).moveRow));
+});
+
+it("棋譜が定跡の終わりまで来ても、1 手で定跡に戻れるなら、そう書いて手を並べる", async () => {
+    const line = { ...VIEW.line, moves: ["2g2f"] };
+    const { view } = openLine(VIEW, line, "kifu", { ply: 1 });
+    for (const [lines, text] of [
+        [{ "": "2g2f:44", "2g2f 3c3d": "7g7f:35" }, "ここから定跡に戻れます"],
+        [{ "": "2g2f:44" }, "この先の手は定跡にありません"],
+    ] as const) {
+        const book = { ...createTestBook(lines).book, similar: async () => undefined };
+        const { unmount } = render(<Page book={book} view={view} />);
+        expect(await screen.findByText(text)).toBeTruthy();
+        unmount();
+    }
 });
 
 describe("送った位置", () => {
