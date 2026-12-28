@@ -21,11 +21,10 @@ function putText(put: RowPut): string {
         : t("bookPage.analyze.addAs", { value: signed(lands), n });
 }
 
-const sourceShort = ({ ply }: Exclude<RowSource, string>) =>
-    ply === null ? t("bookPage.analyze.revise") : t("bookPage.viewer.ply", { n: ply });
+const sourceShort = () => t("bookPage.analyze.readAhead");
 
 const sourceText = ({ ply }: Exclude<RowSource, string>) =>
-    ply === null ? t("bookPage.analyze.reviseLater") : t("bookPage.analyze.reviseAt", { n: ply });
+    ply === null ? sourceShort() : t("bookPage.analyze.readAt", { n: ply });
 
 const undoText = ({ count: n }: RowUndo) => t("bookPage.added.undo", { n });
 
@@ -131,7 +130,7 @@ interface RowButtonsProps extends Pick<PressButtonProps<unknown>, "busy" | "onLo
 const FILLED_CLASS = "bg-wafuu-washi-warm/60";
 
 /**
- * 行の手を定跡に足す・値を替えるボタンと、取り消すボタン。値が先の手から決まる行では、その手の所へ移るボタン。
+ * 行の手を定跡に足す・値を替えるボタンと、取り消すボタン。値が先の手から決まる行では、その手を読む局面へ移るボタン。
  * 読みが進んでも取り消すボタンが動かないように、右端に置く。
  */
 export function RowButtons(props: RowButtonsProps) {

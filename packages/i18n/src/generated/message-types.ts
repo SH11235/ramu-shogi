@@ -154,6 +154,7 @@ export interface MessageArgs {
     "bookPage.analyze.ahead": undefined;
     "bookPage.analyze.book": undefined;
     "bookPage.analyze.depth": { "n": string | number };
+    "bookPage.analyze.depthRange": { "from": string | number; "to": string | number };
     "bookPage.analyze.failed": undefined;
     "bookPage.analyze.hide": undefined;
     "bookPage.analyze.hideShort": undefined;
@@ -162,14 +163,14 @@ export interface MessageArgs {
     "bookPage.analyze.noEvaluator": undefined;
     "bookPage.analyze.preparing": undefined;
     "bookPage.analyze.range": { "first": string | number; "last": string | number; "n": string | number };
+    "bookPage.analyze.readAhead": undefined;
+    "bookPage.analyze.readAt": { "n": string | number };
     "bookPage.analyze.readOnly": undefined;
     "bookPage.analyze.readValue": undefined;
     "bookPage.analyze.reading": undefined;
     "bookPage.analyze.replaced": { "move": string | number; "value": string | number };
     "bookPage.analyze.retry": undefined;
     "bookPage.analyze.revise": undefined;
-    "bookPage.analyze.reviseAt": { "n": string | number };
-    "bookPage.analyze.reviseLater": undefined;
     "bookPage.analyze.searching": undefined;
     "bookPage.analyze.together": { "moves": string | number };
     "bookPage.analyze.togetherDone": { "moves": string | number };
@@ -514,6 +515,8 @@ export interface MessageArgs {
     "bookPage.viewer.returnToFound": undefined;
     "bookPage.viewer.returnToFoundShort": undefined;
     "bookPage.viewer.returnToKifu": { "n": number };
+    "bookPage.viewer.returnToLine": undefined;
+    "bookPage.viewer.returnToLineShort": undefined;
     "bookPage.viewer.returnToPly": { "n": number };
     "bookPage.viewer.returnToPrevious": undefined;
     "bookPage.viewer.returnToPreviousShort": undefined;

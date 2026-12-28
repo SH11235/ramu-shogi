@@ -55,8 +55,11 @@ export interface BookView extends BookRoute {
     given: string | null;
     panel: BookPanel;
     flipped: boolean;
-    /** 続きの手を押して何手も進んだときの、進む前の手数。そこまで戻るか、手前で分かれたら無くなる。 */
-    leapt?: number;
+    /**
+     * 寄り道を始めた所。後のものほど新しい。続きの手を押して何手も進む前の局面と、自分で選んだ手順を捨てて、
+     * その手前から別の手を試す前の局面。
+     */
+    left?: readonly BookRoute[];
 }
 
 export interface ViewChange {
@@ -107,7 +110,7 @@ export const cutView = (view: BookView): BookView => ({
     opened: isAway(view) ? openedLine(view, { given: view.given }) : view.opened,
     before: null,
     panel: "moves",
-    leapt: undefined,
+    left: undefined,
 });
 
 /** 手順の、初めの `count` 手が、開いた手順と違うか。終わりの先へ延ばしただけなら、違わない。 */
@@ -120,6 +123,14 @@ const parts = ({ line, opened }: BookView, count: number) =>
 
 /** 開いた手順から分かれているか。 */
 export const isAway = (view: BookView) => parts(view, view.line.moves.length);
+
+/** 開いた手順と同じ、最後の局面の手数。初めの局面から違えば、どの手数でもない。 */
+function forkOf({ line, opened }: BookView): number {
+    if (line.start !== opened.line.start || line.startPly !== opened.line.startPly) return -1;
+    const { shown } = opened;
+    const index = line.moves.findIndex((move, i) => shown[i] !== undefined && shown[i] !== move);
+    return line.startPly + index;
+}
 
 /**
  * 開いた手順へ戻る道が要るか。いまの局面も、分かれる前に見ていた局面も、いまの手順の上にあれば要らない。
@@ -174,9 +185,32 @@ export const originOf = ({ from, before }: Pick<BookView, "from" | "before">) =>
 export const searchedFrom = (view: BookView): BookView =>
     view.opened.from === "similar" && view.before ? searchedFrom(view.before) : view;
 
+/** 片方が、もう片方の続きになっているか。 */
+const agrees = (a: BookLine, b: BookLine) =>
+    a.start === b.start &&
+    a.startPly === b.startPly &&
+    a.moves.every((move, i) => b.moves[i] === undefined || b.moves[i] === move);
+
+/** 覚えた所のうち、いまの手順の `ply` より手前か、いまの手順には無い先の手を持つもの。 */
+function stillLeft({ left = [], line }: BookView, ply: number): readonly BookRoute[] {
+    const isAhead = left.map((at) => at.ply < ply || !agrees(at.line, line));
+    return left.slice(0, isAhead.lastIndexOf(true) + 1);
+}
+
+/** 覚えた手順に合流したら、先の手も戻し、覚えておくのをやめる。 */
+function rejoin(view: BookView): BookView {
+    const last = view.left?.at(-1);
+    if (!last || last.line.moves.length <= view.line.moves.length || !agrees(last.line, view.line))
+        return view;
+    const { line, from } = last;
+    return rejoin({ ...view, line, from, left: view.left?.slice(0, -1) });
+}
+
 /** 開いた手順の上にいれば、見ている所を覚える。同じ手順に合流したときは、先の手も戻す。 */
-function track({ leapt, ...now }: BookView, shown = now.opened.shown): BookView {
-    const view = leapt !== undefined && leapt < now.ply ? { ...now, leapt } : now;
+function track(now: BookView, shown = now.opened.shown): BookView {
+    const { left: _, ...joined } = rejoin(now);
+    const left = stillLeft(rejoin(now), now.ply);
+    const view: BookView = left.length > 0 ? { ...joined, left } : joined;
     if (isAway(view)) return view;
     const { opened } = view;
     const line = view.line.moves.length < opened.line.moves.length ? opened.line : view.line;
@@ -217,6 +251,28 @@ export function goTo(view: BookView, ply: number, shown: readonly string[]): Vie
 }
 
 /**
+ * 手数 `at` の局面から寄り道を始めるなら、いま見ている所を加えた、覚えておく所。開いた手順から分かれる所なら、
+ * 開いた手順へ戻る道があるので加えない。
+ */
+function leftAt(
+    view: BookView,
+    shown: readonly string[],
+    at: number,
+    { leaps, parting }: { leaps: boolean; parting: boolean },
+): readonly BookRoute[] {
+    const left = stillLeft(view, at);
+    const fork = isAway(view) ? forkOf(view) : null;
+    if (fork === null ? parting : at === fork) return left;
+    const last = left.at(-1);
+    // 前に捨てた手順をまだ覚えていれば、その後に試した手は覚えない。
+    const drops = parting && fork !== null && at < fork && (!last || agrees(last.line, view.line));
+    if (!leaps && !drops) return left;
+    const { line, from, ply } = view;
+    const passed = shown.slice(0, Math.max(at - line.startPly, line.moves.length));
+    return [...left, { line: { ...line, moves: passed }, from, ply }].slice(-DEPTH);
+}
+
+/**
  * 手数 `at` の局面で `usi` を選ぶ。手順の続きならそのまま進み、違えば分岐する。
  * `then` は、続けて指す手。何手も進むので、手順の続きでも、ブラウザの「戻る」で元の手数へ戻れるようにする。
  * `rest` は、前に通ったことのある、その先の手。
@@ -232,14 +288,15 @@ export function choose(
     const index = at - view.line.startPly;
     const moves = [usi, ...then];
     const ply = at + moves.length;
-    const isOn = view.leapt !== undefined && view.leapt < at;
-    const leapt = then.length > 0 ? at : isOn ? view.leapt : undefined;
-    if (moves.every((move, i) => shown[index + i] === move)) {
-        const { view: next } = goTo({ ...view, leapt }, ply, shown);
-        return { view: next, history: then.length > 0 ? "push" : "replace" };
+    const leaps = then.length > 0;
+    const parting = moves.some((move, i) => shown[index + i] !== move);
+    const left = leftAt(view, shown, at, { leaps, parting });
+    if (!parting) {
+        const { view: next } = goTo({ ...view, left }, ply, shown);
+        return { view: next, history: leaps ? "push" : "replace" };
     }
     return moveTo(
-        { ...track(view, shown), leapt },
+        { ...track(view, shown), left },
         {
             line: { ...view.line, moves: [...shown.slice(0, index), ...moves, ...rest] },
             // 棋譜から分かれた手順は、もう棋譜ではない。
@@ -279,14 +336,14 @@ export function openLine(
     const route = { line, from, ply: clampPly(line, ply) };
     // 定跡の中の別の手順へ移っただけなら、開いたものは変わらない。
     if (!opens && from === "book" && !given) {
-        return moveTo({ ...view, flipped, leapt: undefined }, route);
+        return moveTo({ ...view, flipped, left: undefined }, route);
     }
     const mark = given ? newMark() : null;
     const opened = openedLine(route, { opening, names, cut, given: mark });
     const turned = !opens && flipped !== view.flipped;
     const next = {
         ...view,
-        leapt: undefined,
+        left: undefined,
         opened: turned ? { ...opened, turned } : opened,
         before: opens ? null : kept(view),
         flipped,
@@ -307,7 +364,7 @@ export function openSimilar(view: BookView, found: SimilarPosition[], index: num
     return moveTo(
         {
             ...view,
-            leapt: undefined,
+            left: undefined,
             opened: openedLine(route, { given: view.given, similar: { found, index } }),
             before: origin === view ? kept(view) : origin,
             // 検討の間に開いたら、その局面で検討を続ける。
@@ -336,12 +393,33 @@ export function backTo(view: BookView, ply = view.before?.ply): ViewChange {
     return { view: track(back), history: "push" };
 }
 
-/** 開いた手順の中で戻る先。開いた手順から分かれていれば、分かれる前に見ていた手数。 */
+/**
+ * 最後に寄り道を始めた所。そこが開いた手順の上で、いまは開いた手順から分かれていれば、開いた手順へ戻るので null。
+ */
+function detourStart(view: BookView): BookRoute | null {
+    const last = view.left?.at(-1);
+    if (!last) return null;
+    const isOff = isAway({ ...view, line: last.line });
+    if (needsReturn(view) && !isOff) return null;
+    const { line, from } = isAway(view) && !isOff ? view.opened : last;
+    // 寄り道が、前の手順の先へ延びただけなら、延びた先の手も残す。
+    const route = agrees(line, view.line) ? view : { line, from };
+    return { line: route.line, from: route.from, ply: last.ply };
+}
+
+/** この画面を開いてから、いまの局面の前に見ていた所。開いた手順の上を順に来ただけなら null。 */
 function placeOnOpened(view: BookView): BookRoute | null {
+    const start = detourStart(view);
+    if (start || !needsReturn(view)) return start;
     const { line, from, ply } = view.opened;
-    if (needsReturn(view)) return { line, from, ply };
-    if (view.leapt === undefined) return null;
-    return { ...(isAway(view) ? { line, from } : view), ply: view.leapt };
+    return { line, from, ply };
+}
+
+/** 寄り道を始めた所へ戻るか。`"line"` は、手数は同じで、手順だけが替わるとき。 */
+export function returnsToDetour(view: BookView): "ply" | "line" | null {
+    const start = detourStart(view);
+    if (!start) return null;
+    return start.ply === view.ply && start.line !== view.line ? "line" : "ply";
 }
 
 /** 戻った先の画面。無ければ null。 */
@@ -354,15 +432,12 @@ export function backTarget(view: BookView): BookView | null {
 export const isAtFork = (view: BookView) =>
     isAway(view) && view.ply === view.opened.ply && !parts(view, view.ply - view.line.startPly);
 
-/**
- * 開いた手順から分かれていれば、分かれる前に見ていた局面へ。分かれずに、続きを押して何手も進んでいれば、
- * 進む前の手数へ。どちらでもなければ前の画面へ。
- */
+/** 寄り道の途中なら始めた所へ、開いた手順から分かれていれば分かれる前に見ていた局面へ、ほかは前の画面へ。 */
 export function goBack(view: BookView): ViewChange {
     const place = placeOnOpened(view);
     if (!place) return backTo(view);
-    const { line, from, ply } = place;
-    return moveTo({ ...view, leapt: undefined }, { line, from, ply }, view.opened.given);
+    const left = detourStart(view) ? view.left?.slice(0, -1) : undefined;
+    return moveTo({ ...view, left }, place, view.opened.given);
 }
 
 /** 並べた駒から見つけた局面を開いていて、その手順の上にいるか。 */
@@ -449,9 +524,9 @@ const isOpened = (value: unknown): value is OpenedLine => {
 /** `history.state` か端末に残っていたもの。前の版が書いた形なら null。 */
 export function restoreView(value: unknown): BookView | null {
     if (!isRoute(value)) return null;
-    const { opened, before, given, panel, flipped, leapt } = value as Partial<BookView>;
+    const { opened, before, given, panel, flipped, left } = value as Partial<BookView>;
     if (!isOpened(opened) || !isOptional(given, "string")) return null;
-    if (leapt !== undefined && !isPlyOf(value.line, leapt)) return null;
+    if (left !== undefined && !(Array.isArray(left) && left.every(isRoute))) return null;
     if (!BOOK_PANELS.some((name) => name === panel) || typeof flipped !== "boolean") return null;
     if (before !== null && !restoreView(before)) return null;
     return value as BookView;

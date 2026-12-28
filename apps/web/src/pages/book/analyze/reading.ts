@@ -35,6 +35,14 @@ export function placeMoves(
     return [...kept, ...[...found.values()].filter(({ usi }) => isSettled(usi))];
 }
 
+/**
+ * 出している手の深さの、いちばん浅いものと深いもの。上位に入らない手は間を空けて読むので、上位の手より浅い。
+ */
+export function depthsOf({ placed }: Reading): [number, number] {
+    const depths = placed.map(({ depth }) => depth);
+    return [Math.min(...depths), Math.max(...depths)];
+}
+
 /** 詰みを評価値にしたときの、詰まされる手数 0 の値。 */
 const MATE_VALUE = 32000;
 

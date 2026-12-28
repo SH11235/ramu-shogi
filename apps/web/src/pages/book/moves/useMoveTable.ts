@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { MoveRow } from "../analyze/adding";
 import { type Reading, type ReadMove, rankMoves } from "../analyze/reading";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
@@ -43,7 +43,10 @@ interface OrderInput {
     still?: boolean;
 }
 
-/** マウスを載せているボタンの行と、載せたときに読んでいた値。 */
+/** 載せたままのマウスの下で、止めておいた値を新しくする間隔。深い値になるのを待っていることもある。 */
+const STILL_INTERVAL = 3000;
+
+/** マウスを載せているボタンの行と、止めている値。 */
 interface Still {
     sfen: string;
     usi: string | null;
@@ -147,8 +150,8 @@ export interface MoveTable extends ShownPosition {
     /** 「ほか n」に畳む。 */
     fold: () => void;
     /**
-     * 行 `usi` のボタンか、行の外のボタンにマウスを載せている間は、新しい行を足さず、その行の読んだ値も替えない。
-     * 見て決めた値と、押したときに入る値を同じにする。
+     * 行 `usi` のボタンか、行の外のボタンにマウスを載せている間は、新しい行を足さず、その行の読んだ値も
+     * `STILL_INTERVAL` の間は替えない。見て決めた値と、押したときに入る値を同じにする。
      */
     keepStill: (usi: string | null) => void;
     /** マウスが離れた。 */
@@ -187,6 +190,16 @@ export function useMoveTable(
     // 検討の上に足した手の欄を重ねている間も、盤の矢印は読みの最善のままにする。
     const found = analysis.open ? readings.get(at.sfen) : undefined;
     const reading = found && found.placed.length > 0 ? withStill(found, still) : null;
+    const readNow = (usi: string | null) => found?.placed.find((move) => move.usi === usi) ?? null;
+    const renew = useEffectEvent(() =>
+        setStill((now) => now && { ...now, read: now.sfen === at.sfen ? readNow(now.usi) : null }),
+    );
+    const stillKey = still && moveKey(still.sfen, still.usi ?? "");
+    useEffect(() => {
+        if (stillKey === null) return;
+        const timer = setInterval(() => renew(), STILL_INTERVAL);
+        return () => clearInterval(timer);
+    }, [stillKey]);
     const reads =
         view.panel === "analyze" && at.known !== null && (analysis.reading || reading !== null);
 
@@ -254,8 +267,7 @@ export function useMoveTable(
         fold: () => setOpened(new Set([...opened].filter((sfen) => sfen !== at.sfen))),
         keepStill(usi) {
             if (still?.sfen === at.sfen && still.usi === usi) return;
-            const read = reading?.placed.find((move) => move.usi === usi) ?? null;
-            setStill({ sfen: at.sfen, usi, read });
+            setStill({ sfen: at.sfen, usi, read: readNow(usi) });
         },
         release: () => setStill(null),
         unfolded: listed.filter((usi) => unfolded.has(moveKey(at.sfen, usi))),

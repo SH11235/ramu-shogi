@@ -32,7 +32,7 @@ export interface RowUndo {
 export interface RowActions {
     put: RowPut | null;
     undo: RowUndo | null;
-    /** 値を決めている先の手。ここでは替えられない。 */
+    /** 値を決めている先の手。この手の値は、そこを読んで替える。 */
     source: RowSource | null;
 }
 

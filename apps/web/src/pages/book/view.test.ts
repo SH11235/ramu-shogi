@@ -21,6 +21,7 @@ import {
     panelAfterReload,
     plyForTurn,
     restoreView,
+    returnsToDetour,
     setPanel,
     startsLoose,
     startView,
@@ -120,7 +121,7 @@ describe("分かれる前に見ていた局面へ戻る", () => {
     const names: [string, string] = ["甲", "乙"];
     const kifu = openLine(reading(), kifuLine, "kifu", { ply: 2, names }).view;
 
-    it("どの操作で何度分かれても、初めに分かれる前に見ていた局面へ、手順ごと戻る", () => {
+    it("どの操作で分かれても、分かれる前に見ていた局面へ、手順ごと戻る", () => {
         const at3 = goTo(reading(), 3, shown).view;
         const branches = {
             次の手: choose(at3, "other", shown).view,
@@ -129,13 +130,10 @@ describe("分かれる前に見ていた局面へ戻る", () => {
             続きの手: choose(at3, "other", shown, 3, ["p", "q"]).view,
         };
         for (const branched of Object.values(branches)) {
-            const again = choose(branched, "more", branched.line.moves, 1).view;
-            for (const away of [branched, again]) {
-                const { view, history } = goBack(away);
-                expect([view.line, view.ply, history]).toEqual([line("a", "b", "c"), 3, "push"]);
-                expect([isAway(view), backTarget(view)]).toEqual([false, null]);
-                expect(goBack(view).view).toBe(view);
-            }
+            const { view, history } = goBack(branched);
+            expect([view.line, view.ply, history]).toEqual([line("a", "b", "c"), 3, "push"]);
+            expect([isAway(view), backTarget(view)]).toEqual([false, null]);
+            expect(goBack(view).view).toBe(view);
         }
     });
 
@@ -272,54 +270,113 @@ describe("切り出した定跡を開く", () => {
     });
 });
 
-describe("続きの手を押す", () => {
+describe("寄り道を始めた所へ戻る", () => {
     const leap = () => choose(reading(), "c", shown, 2, ["d", "e"]).view;
-
-    it("何手も進んだら、進む前の手数へ戻れる。1 手だけなら覚えない", () => {
-        const { view } = choose(reading(), "x", shown, 2, ["y", "z"]);
-        expect([view.ply, view.line.moves.join("")]).toEqual([5, "abxyz"]);
+    const plies = (view: BookView) => (view.left ?? []).map(({ ply }) => ply);
+    const place = ({ line: { moves }, ply }: BookView) => [moves.join(""), ply];
+    /** 戻る物が無くなるまで戻ったときの、通った画面。 */
+    const backs = (view: BookView): ReturnType<typeof place>[] => {
         const back = goBack(view).view;
-        expect([back.ply, back.leapt]).toEqual([2, undefined]);
-        expect(leap()).toMatchObject({ ply: 5, leapt: 2 });
-        expect(choose(reading(), "x", shown).view.leapt).toBeUndefined();
+        return back === view ? [] : [place(back), ...backs(back)];
+    };
+
+    it("続きを押して何手も進んだら、進む前の手数へ戻れる。1 手だけなら覚えない", () => {
+        expect([leap().ply, plies(leap())]).toEqual([5, [2]]);
+        expect(place(goBack(leap()).view)).toEqual(["abcde", 2]);
+        expect(goBack(leap()).view.left).toBeUndefined();
+        expect(choose(reading(), "c", shown).view.left).toBeUndefined();
+        // 開いた手順から分かれる所で押したら、開いた手順へ戻る。
+        const { view } = choose(reading(), "x", shown, 2, ["y", "z"]);
+        expect([place(view), plies(view), backs(view)]).toEqual([["abxyz", 5], [], [["ab", 2]]]);
     });
 
     it("前後に動いても、進む前の手数まで戻るか、手前で分かれるまでは残す", () => {
         const { moves } = leap().line;
-        expect(goTo(leap(), 3, moves).view.leapt).toBe(2);
-        expect(goTo(leap(), 2, moves).view.leapt).toBeUndefined();
-        expect(choose(leap(), "x", moves, 4).view.leapt).toBe(2);
-        expect(choose(leap(), "x", moves, 1).view.leapt).toBeUndefined();
+        expect(plies(goTo(leap(), 3, moves).view)).toEqual([2]);
+        expect(plies(goTo(leap(), 2, moves).view)).toEqual([]);
+        expect(plies(choose(leap(), "x", moves, 4).view)).toEqual([2]);
+        expect(plies(choose(leap(), "x", moves, 1).view)).toEqual([]);
     });
 
-    it("開いた手順から分かれていれば、進む前の手数でなく、分かれる前に見ていた局面へ戻る", () => {
+    it("分かれた先で何手も進んだら、進む前の局面へ、次に開いた手順へ戻る", () => {
         const branched = choose(reading(), "x", shown).view;
         const { view } = choose(branched, "y", branched.line.moves, 3, ["z", "w"]);
-        expect([view.leapt, view.ply]).toEqual([3, 6]);
-        expect(goBack(view).view).toMatchObject({ line: line("a", "b"), ply: 2 });
-        // 分かれた所より手前にいれば、もう開いた手順の局面なので、進む前の手数へ、その手順のまま戻る。
+        expect([place(view), returnsToDetour(view)]).toEqual([["abxyzw", 6], "ply"]);
+        expect(backs(view)).toEqual([
+            ["abxyzw", 3],
+            ["ab", 2],
+        ]);
+        // 続けて押した分は、新しい順に戻る。
+        const twice = choose(view, "v", view.line.moves, 6, ["u"]).view;
+        expect(backs(twice).map(([, ply]) => ply)).toEqual([6, 3, 2]);
+    });
+
+    it("自分で選んだ手順より手前で別の手を試したら、手順ごと戻す", () => {
+        const own = choose(choose(reading(), "x", shown).view, "y", ["a", "b", "x"], 3).view;
+        const jumped = goTo(own, 1, own.line.moves).view;
+        const tried = choose(jumped, "p", own.line.moves).view;
+        expect([place(tried), returnsToDetour(tried)]).toEqual([["ap", 2], "ply"]);
+        expect(backs(tried)).toEqual([["abxy", 1]]);
+        // 手前の列の手を直に押したら、押す前に見ていた局面へ。次に、開いた手順へ戻る。
+        const far = choose(own, "p", own.line.moves, 1).view;
+        expect(backs(far)).toEqual([
+            ["abxy", 4],
+            ["ab", 2],
+        ]);
+        // 別の手をさらに試しても、残すのは初めに捨てた手順だけ。
+        const again = choose(goTo(tried, 1, ["a", "p"]).view, "q", ["a", "p"]).view;
+        expect(backs(again)[0]).toEqual(["abxy", 1]);
+        // 分かれた所まで自分で戻れば、替わるのは先の手だけ。
+        expect(returnsToDetour(goTo(again, 1, again.line.moves).view)).toBe("line");
+        // 捨てた手を選び直したら、先の手も出て、覚えておく物は無くなる。
+        const joined = choose(again, "b", again.line.moves, 1, []).view;
+        expect([place(joined), joined.left]).toEqual([["abxy", 2], undefined]);
+    });
+
+    it("分かれた所で替えた手や、その先の枝分かれは覚えず、棋譜へ 1 回で戻る", () => {
+        const moves = ["x", "y", "z"];
+        const kifu = openLine(reading(), line(...moves), "kifu", { ply: 1 }).view;
+        const first = choose(kifu, "p", moves).view;
+        const second = choose(first, "q", first.line.moves, 1).view;
+        const deeper = choose(choose(second, "r", ["x", "q"]).view, "s", ["x", "q", "r"], 2).view;
+        for (const view of [first, second, deeper]) {
+            expect([plies(view), backs(view)]).toEqual([[], [["xyz", 1]]]);
+        }
+    });
+
+    it("分かれた所より手前へ戻っていれば、進む前の手数へ、開いた手順のまま戻る", () => {
         const { moves } = leap().line;
         const away = choose(goTo(leap(), 4, moves).view, "x", moves).view;
-        const { view: back } = goBack(goTo(away, 4, away.line.moves).view);
-        expect([back.line.moves, back.ply, back.leapt]).toEqual([
-            ["a", "b", "c", "d", "e"],
-            2,
-            undefined,
-        ]);
+        expect(place(goBack(away).view)).toEqual(["abcde", 4]);
+        const { view } = goBack(goTo(away, 4, away.line.moves).view);
+        expect([place(view), view.left]).toEqual([["abcde", 2], undefined]);
+    });
+
+    it("覚えておく数は限り、古いものから忘れる", () => {
+        let view = choose(reading(), "x", shown).view;
+        for (const move of ["1", "2", "3", "4"]) {
+            view = choose(view, move, view.line.moves, view.ply, [`${move}+`]).view;
+        }
+        expect([view.ply, plies(view)]).toEqual([11, [5, 7, 9]]);
     });
 
     it("別の手順を開いたら忘れる", () => {
-        expect(openLine(leap(), line("p", "q"), "book").view.leapt).toBeUndefined();
-        expect(openLine(leap(), line("p", "q"), "kifu").view.leapt).toBeUndefined();
-        expect(openSimilar(leap(), [found("sente")], 0).view.leapt).toBeUndefined();
-        expect(cutView(leap()).leapt).toBeUndefined();
+        const others = [
+            openLine(leap(), line("p", "q"), "book"),
+            openLine(leap(), line("p", "q"), "kifu"),
+            openSimilar(leap(), [found("sente")], 0),
+        ].map(({ view }) => view.left);
+        expect([...others, cutView(leap()).left]).toEqual(
+            others.concat(undefined).map(() => undefined),
+        );
     });
 
-    it("読み込み直しても残し、手順に無い手数なら、前の画面を使わない", () => {
+    it("読み込み直しても残し、形の違うものなら、前の画面を使わない", () => {
         const saved = structuredClone(leap());
-        expect(restoreView(saved)?.leapt).toBe(2);
-        for (const leapt of [-1, 9, 1.5, "2", null]) {
-            expect(restoreView({ ...saved, leapt })).toBeNull();
+        expect(restoreView(saved)).toEqual(leap());
+        const [at] = saved.left ?? [];
+        for (const left of [null, 2, [2], [{ ...at, ply: 9 }], [{ ...at, from: "?" }]]) {
+            expect(restoreView({ ...saved, left })).toBeNull();
         }
     });
 });

@@ -2,7 +2,7 @@ import { t } from "@shogi/i18n";
 import { useRouter } from "@tanstack/react-router";
 import { viewName } from "../open/text";
 import { SAMPLE_ID } from "../sample";
-import { type BookView, backTarget, isAtFork, startsLoose } from "../view";
+import { type BookView, backTarget, isAtFork, returnsToDetour, startsLoose } from "../view";
 import { type BookViewer, useBookViewer } from "./context";
 
 export interface WayBack {
@@ -22,7 +22,14 @@ function targetText(
 ): Omit<WayBack, "onSelect"> {
     const { from, line, opened, ply: n } = target;
     const short = t("bookPage.viewer.returnShort", { n });
-    if (line === view.line) return { label: t("bookPage.viewer.returnToPly", { n }), short };
+    const detour = returnsToDetour(view);
+    if (detour === "line") {
+        return {
+            label: t("bookPage.viewer.returnToLine"),
+            short: t("bookPage.viewer.returnToLineShort"),
+        };
+    }
+    if (detour === "ply") return { label: t("bookPage.viewer.returnToPly", { n }), short };
     const isKifu = opened.from === "kifu" && (from === "kifu" || from === "book");
     const isBook = from === "book" && book.id !== SAMPLE_ID;
     if (isKifu && isAtFork(view)) {
@@ -59,9 +66,8 @@ function targetText(
 }
 
 /**
- * 戻る道。開いた手順から分かれていれば、分かれる前に見ていた局面へ。分かれずに、続きを押して何手も進んだ後は、
- * 進む前の手数へ。どちらでもなければ、これを開く前の画面へ。どれも無ければ、研究ノートか対局から来たときだけ、
- * そこへ。2 つを並べると、どちらが何を戻すのか分からなくなる。
+ * 戻る道。最後に寄り道を始めた所へ。寄り道をしていなければ、これを開く前の画面へ。どちらも無ければ、研究ノートか
+ * 対局から来たときだけ、そこへ。2 つを並べると、どちらが何を戻すのか分からなくなる。
  */
 export function useWayBack(): WayBack | null {
     const { book, view, returnsToPlaced, actions } = useBookViewer();

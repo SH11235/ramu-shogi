@@ -38,7 +38,7 @@ describe("RowButtons", () => {
 
     it("値が先の手から決まる行では、その手の手数を書いたボタンを出し、押すとそこへ移る", () => {
         const { onSource } = show({ ...NONE, source: { ply: 31 } });
-        fireEvent.click(screen.getByRole("button", { name: "☗2四歩 31手目で替える" }));
+        fireEvent.click(screen.getByRole("button", { name: "☗2四歩 31手目を読む" }));
         expect(onSource).toHaveBeenCalledOnce();
     });
 });

@@ -450,6 +450,41 @@ describe("検討", () => {
         expect(readAt("2六歩")).toBe("+55");
     });
 
+    it("マウスを載せたまま待っていれば、止めた値も 3 秒ごとに新しくする", async () => {
+        const { read, add } = setUp(IN_BOOK);
+        await read(testReading(HIRATE, 9, "2g2f:50 7g7f:60"));
+        const button = screen.getByRole("button", { name: "2六歩 替える" });
+        vi.useFakeTimers();
+        try {
+            fireEvent.pointerOver(button, { pointerType: "mouse" });
+            await read(testReading(HIRATE, 10, "2g2f:55 7g7f:60"));
+            const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+            await wait(2900);
+            expect(readAt("2六歩")).toBe("+50");
+            await wait(200);
+            expect(readAt("2六歩")).toBe("+55");
+            await read(testReading(HIRATE, 11, "2g2f:70 7g7f:60"));
+            expect(readAt("2六歩")).toBe("+55");
+            await wait(3000);
+            await act(async () => void fireEvent.click(button, { detail: 1 }));
+            expect(add.mock.lastCall?.[0]).toMatchObject([{ usi: "2g2f", value: 70, depth: 11 }]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("深さは、並んでいる値のいちばん浅い所から深い所までを書く", async () => {
+        const { read } = setUp(IN_BOOK);
+        const [deep, late] = testReading(HIRATE, 24, "2g2f:50 7g7f:40").moves;
+        await read({
+            ...testReading(HIRATE, 24, "2g2f:50"),
+            placed: [deep, { ...late, depth: 20 }],
+        });
+        expect(screen.getByText("深さ 20〜24")).toBeTruthy();
+        await read(testReading(HIRATE, 24, "2g2f:50 7g7f:40"));
+        expect(screen.getByText("深さ 24")).toBeTruthy();
+    });
+
     it("値を止めている間も、最善の印は、見えている値がいちばん良い手に付ける", async () => {
         const { read } = setUp(IN_BOOK);
         await read(testReading(HIRATE, 9, "2g2f:50 7g7f:40"));
@@ -488,7 +523,7 @@ describe("検討", () => {
         const { read, add, choose } = setUp(tree);
         await read(testReading(HIRATE, 9, "2g2f:50 7g7f:70"));
         await screen.findByRole("button", { name: "7六歩 替える" });
-        fireEvent.click(screen.getByRole("button", { name: "2六歩 3手目で替える" }));
+        fireEvent.click(screen.getByRole("button", { name: "2六歩 3手目を読む" }));
         await waitFor(() => expect(choose.mock.calls).toEqual([["2g2f", 0, ["8c8d"]]]));
         expect(add).not.toHaveBeenCalled();
     });
@@ -505,7 +540,7 @@ describe("検討", () => {
         const actions = { choose: vi.fn() };
         const reading = testReading(HIRATE, 9, "2g2f:50");
         const { rerender } = render(<Page book={book} reading={reading} actions={actions} />);
-        fireEvent.click(await screen.findByRole("button", { name: "2六歩 先の手で替える" }));
+        fireEvent.click(await screen.findByRole("button", { name: "2六歩 先を読む" }));
         expect(continuation).toHaveBeenCalledOnce();
         const view = startView({ ...VIEW.line, moves: ["7g7f"] }, 1);
         rerender(<Page book={book} view={view} reading={reading} actions={actions} />);

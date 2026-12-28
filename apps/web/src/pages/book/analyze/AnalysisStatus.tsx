@@ -4,6 +4,7 @@ import { RamRunningIcon } from "@shogi/ui/components/ram-running-icon";
 import { Button } from "@shogi/ui/primitives/button";
 import type { MoveTable } from "../moves/useMoveTable";
 import { useBookViewer } from "../viewer/context";
+import { depthsOf } from "./reading";
 import type { AnalysisSwitch } from "./useAnalysisSwitch";
 
 interface AnalysisStatusProps {
@@ -19,7 +20,13 @@ interface AnalysisStatusProps {
 export function AnalysisStatus({ table, analysis, ready, slim }: AnalysisStatusProps) {
     const { reading } = table;
     const { actions } = useBookViewer();
-    const depth = reading && t("bookPage.analyze.depth", { n: reading.depth });
+    const [from, to] = reading ? depthsOf(reading) : [0, 0];
+    // 狭い列では、どの行も届いている深さだけを書く。
+    const depth =
+        reading &&
+        (from === to || slim
+            ? t("bookPage.analyze.depth", { n: from })
+            : t("bookPage.analyze.depthRange", { from, to }));
     if (slim && depth && analysis.reading) {
         return (
             // 字の長い言語で幅が足りなければ、絵の方が次の段へ折り返して隠れる。深さの数は途中で切らない。
