@@ -265,9 +265,10 @@ export interface TreeColumns {
 
 /** 検討の値とボタンまで入る、次の候補の列の幅。 */
 const SLIMMEST_TABLE = 248;
-/** いままでの手の列の、手の名前だけなら入る幅と、評価値も並べられる幅。 */
-const NARROWEST_COLUMN = 76;
-export const VALUED_COLUMN = 108;
+/** いままでの手の列の、手の名前だけなら入る幅、評価値も並べられる幅、順位も並べられる幅。 */
+const NARROWEST_COLUMN = 72;
+export const VALUED_COLUMN = 80;
+export const RANKED_COLUMN = 108;
 
 /** 棋譜を隣に置ける幅では、次の候補の列を表と同じ幅にし、棋譜の場所に、いままでの手を 2 列並べる。 */
 export function treeColumns(layout: BookLayout): TreeColumns {
@@ -277,7 +278,7 @@ export function treeColumns(layout: BookLayout): TreeColumns {
         return { count: 2, width: (BOOK_GAP + lineWidth) / 2, next: inner };
     }
     const count = w >= 560 && w < 768 ? 2 : 1;
-    const width = clamp(NARROWEST_COLUMN, inner - count * SLIMMEST_TABLE, 120);
+    const width = clamp(NARROWEST_COLUMN, (inner - SLIMMEST_TABLE) / count, 120);
     return { count, width, next: inner - count * width };
 }
 

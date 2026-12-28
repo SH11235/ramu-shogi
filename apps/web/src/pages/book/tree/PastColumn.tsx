@@ -4,7 +4,7 @@ import { BOOK_COLUMNS_HEIGHT, BookMoreRow } from "@shogi/ui/components/book/Book
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { formatBookMove, withTurnMark } from "@shogi/ui/notation/moveDisplay";
 import { type ReactNode, useState } from "react";
-import { fittingMoves, moreHeight, rem, unitPx } from "../layout";
+import { fittingMoves, moreHeight, RANKED_COLUMN, rem, unitPx } from "../layout";
 import { shortlist } from "../moves/shortlist";
 import { TurnMark } from "../moves/TurnMark";
 import { useAhead } from "../moves/useAhead";
@@ -196,7 +196,12 @@ interface ColumnProps extends ColumnSize {
 function Column({ width, height, head, covered = 0, hidden = 0, onScroll, children }: ColumnProps) {
     return (
         <div className="h-full shrink-0 border-e border-border" style={{ width: rem(width) }}>
-            <p className="h-7 border-b border-border ps-2 text-xs leading-7 whitespace-nowrap">
+            <p
+                className={cn(
+                    "h-7 border-b border-border text-xs leading-7 whitespace-nowrap",
+                    width < RANKED_COLUMN ? "ps-1" : "ps-2",
+                )}
+            >
                 {head}
             </p>
             <div className="relative">

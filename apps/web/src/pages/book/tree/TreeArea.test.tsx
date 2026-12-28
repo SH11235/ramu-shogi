@@ -8,6 +8,7 @@ import { SimilarAskProvider } from "../similar/ask";
 import { useBookLine } from "../useBookLine";
 import { type BookView, startView } from "../view";
 import { type BookViewer, BookViewerContext, useBookViewer } from "../viewer/context";
+import { PastRow } from "./PastRow";
 import { TreeArea } from "./TreeArea";
 import { useTreeView } from "./useTreeView";
 
@@ -137,13 +138,39 @@ it("選ばなかった手の先が定跡に無ければ、移る前に「ここ�
 });
 
 it.each([
-    [360, "+44"],
-    [340, ""],
+    [360, 640, "12六歩+44"],
+    [340, 640, "2六歩+44"],
+    [320, 568, "2六歩"],
+    [600, 960, "12六歩+44"],
+    [900, 700, "2六歩+44"],
 ])(
-    "幅 %i のスマホの、いままでの手の列に出す値は「%s」で、読み上げる名前にはいつも入れる",
-    async (w, value) => {
-        show(["2g2f"], [w, 640]);
-        const chosen = await past().findByRole("button", { name: /2六歩.*\+44/ });
-        expect(chosen.textContent).toBe(`12六歩${value}`);
+    "%i×%i の、いままでの手の列の行は「%s」で、読み上げる名前には順位と評価値をいつも入れる",
+    async (w, h, text) => {
+        show(["2g2f"], [w, h]);
+        const chosen = await past().findByRole("button", { name: "1手目 ☗2六歩 1位 評価値 +44" });
+        expect(chosen.textContent).toBe(text);
     },
 );
+
+it.each([360, 320])("幅 %i のスマホでも、定跡に無い長い手の、名前と補足を出す", async (w) => {
+    show(["7g7f", "3c3d", "8h2b"], [w, 568]);
+    const chosen = await past().findByRole("button", { name: "3手目 ☗2二角不成 定跡にない" });
+    expect(chosen.textContent).toBe("2二角不成定跡にない");
+});
+
+it("名前だけで 2 段になる手では、補足を読み上げる名前にだけ入れる", () => {
+    const move = { usi: "4e3c", book: null, rank: null, played: false };
+    const rest = { chosen: true, current: true, landed: null, outside: true, end: null };
+    render(
+        <PastRow
+            move={move}
+            name="3三桂右不成"
+            title="51手目 ☗3三桂右不成"
+            width={72}
+            {...rest}
+            onSelect={() => undefined}
+        />,
+    );
+    const row = screen.getByRole("button", { name: "51手目 ☗3三桂右不成 定跡にない" });
+    expect(row.textContent).toBe("3三桂右不成");
+});

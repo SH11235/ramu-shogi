@@ -173,6 +173,11 @@ const ROOMY = 460;
 const columnsOf = (width: number) => (isSlim(width) ? SLIM : width < ROOMY ? TIGHT : WIDE);
 /** 続きと、その列の名前を出すか。検討の間の狭い行では、名前の所に読みの深さを置くので、どちらも出さない。 */
 export const showsAhead = (width: number, reads: boolean) => !reads || columnsOf(width) === WIDE;
+/** 列の名前の行の、検討の値の列の右に残る幅。 */
+export function roomBesideRead(width: number) {
+    const { used, wider } = columnsOf(width);
+    return width - used - wider - 2;
+}
 /** 行の右端のボタンの、左右の間。 */
 const ACTION_GAP = 6;
 

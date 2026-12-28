@@ -9,6 +9,7 @@ import {
     shownRule,
     tableWidth,
     treeColumns,
+    VALUED_COLUMN,
 } from "./layout";
 
 describe("bookLayout", () => {
@@ -121,16 +122,29 @@ describe("treeColumns", () => {
     });
 
     it.each([
-        [390, 664, 120],
-        [360, 640, 112],
-        [340, 640, 92],
-        [1024, 768, 110],
-    ])("%i×%i では 1 列にし、検討のボタンまで入る幅を次の候補に残す", (w, h, width) => {
+        [390, 664, 1, 120],
+        [360, 640, 1, 112],
+        [340, 640, 1, 92],
+        [320, 568, 1, 72],
+        [560, 960, 2, 120],
+        [600, 960, 2, 120],
+        [900, 700, 1, 81],
+        [1024, 768, 1, 110],
+    ])("%i×%i では、検討のボタンまで入る幅を次の候補に残し、%i 列置く", (w, h, count, width) => {
         const layout = bookLayout(w, h);
         const columns = treeColumns(layout);
-        expect([columns.count, Math.floor(columns.width)]).toEqual([1, width]);
+        expect([columns.count, Math.floor(columns.width)]).toEqual([count, width]);
         expect(columns.next).toBeGreaterThanOrEqual(248);
-        expect(columns.width + columns.next).toBe(tableWidth(layout));
+        expect(count * columns.width + columns.next).toBe(tableWidth(layout));
+    });
+
+    it("幅 328px からは、どの窓でも、いままでの手の評価値が入る", () => {
+        for (let w = 328; w <= 1400; w += 3) {
+            for (let h = 360; h <= 1200; h += 40) {
+                const { width } = treeColumns(bookLayout(w, h));
+                expect(width, `${w}×${h}`).toBeGreaterThanOrEqual(VALUED_COLUMN);
+            }
+        }
     });
 });
 

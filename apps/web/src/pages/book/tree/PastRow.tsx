@@ -3,13 +3,15 @@ import { t } from "@shogi/i18n";
 import { BookNoValue, BookScore } from "@shogi/ui/components/book/BookText";
 import { textWidth } from "@shogi/ui/components/book/textWidth";
 import type { ReactNode } from "react";
-import { VALUED_COLUMN } from "../layout";
+import { RANKED_COLUMN, VALUED_COLUMN } from "../layout";
 import { signed } from "../viewer/values";
 import type { PastMove } from "./past";
 
-/** 順位と値と、その間と左右の余白のうち、手の名前と値の字を除いた幅。 */
-const AROUND_NAME = 32;
-/** この幅からは、順位の数字と、手の名前の頭の数字を、もっと離す。 */
+/** 左右の余白と、手の名前と値の間。 */
+const AROUND_NAME = 10;
+/** 順位と、手の名前との間。 */
+const RANK = 22;
+/** この幅からは、順位の数字と手の名前の頭の数字をもっと離し、名前の下の補足を値の左に収める。 */
 const ROOMY = 128;
 
 /** 評価値の 1 字の幅。 */
@@ -78,10 +80,24 @@ export function PastRow({
         ...tags,
     ];
     const showsValue = width >= VALUED_COLUMN;
-    const room = width - AROUND_NAME - (showsValue ? digits.length * DIGIT : 0);
+    const showsRank = width >= RANKED_COLUMN;
+    const roomy = width >= ROOMY;
+    const room =
+        width - AROUND_NAME - (showsRank ? RANK : 0) - (showsValue ? digits.length * DIGIT : 0);
     const small = textWidth(name, 14) > room;
-    const [tag] = tags;
-    const wraps = !tag && textWidth(name, 12) > room;
+    // 行の高さに入るのは 2 段まで。
+    const wraps = textWidth(name, 12) > room;
+    const tag = !wraps && tags[0] && (
+        <span
+            className={cn(
+                "block text-xs leading-4 font-normal whitespace-nowrap",
+                !roomy && "basis-full",
+                !roomy && showsRank && "ps-5.5",
+            )}
+        >
+            {tags[0]}
+        </span>
+    );
     return (
         <button
             type="button"
@@ -92,7 +108,7 @@ export function PastRow({
             // 前の手数へは左右、別の手へは上下のキーで行けるので、Tab で止まるのはいまの手だけにする。
             tabIndex={current ? undefined : -1}
             className={cn(
-                "relative isolate flex size-full cursor-pointer items-center px-1 text-left text-sm focus-visible:focus-ring-inset",
+                "relative isolate flex size-full cursor-pointer flex-wrap content-center items-center px-1 text-left text-sm focus-visible:focus-ring-inset",
                 chosen
                     ? "font-semibold text-wafuu-sumi"
                     : "text-wafuu-sumi-light active:bg-wafuu-washi-warm [@media(hover:hover)]:hover:bg-muted/60 [@media(hover:hover)]:hover:text-wafuu-sumi",
@@ -101,14 +117,16 @@ export function PastRow({
             onClick={onSelect}
         >
             {chosen && <PathFace current={current} />}
-            <span
-                className={cn(
-                    "w-4 shrink-0 text-right font-mono text-xs font-normal",
-                    width < ROOMY ? "me-1.5" : "me-2",
-                )}
-            >
-                {rank}
-            </span>
+            {showsRank && (
+                <span
+                    className={cn(
+                        "w-4 shrink-0 text-right font-mono text-xs font-normal",
+                        roomy ? "me-2" : "me-1.5",
+                    )}
+                >
+                    {rank}
+                </span>
+            )}
             <span className="me-0.5 min-w-0 flex-1">
                 <span
                     className={cn(
@@ -120,11 +138,7 @@ export function PastRow({
                 >
                     {name}
                 </span>
-                {tag && (
-                    <span className="block text-xs leading-4 font-normal whitespace-nowrap">
-                        {tag}
-                    </span>
-                )}
+                {roomy && tag}
             </span>
             {showsValue && (
                 <span className="shrink-0 text-xs">
@@ -135,6 +149,7 @@ export function PastRow({
                     )}
                 </span>
             )}
+            {!roomy && tag}
         </button>
     );
 }
