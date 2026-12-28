@@ -4,8 +4,8 @@ import { getLocale, LOCALE_NAMES, LOCALES, t } from "@shogi/i18n";
 import {
     ChevronDownIcon,
     CloseIcon,
+    FolderIcon,
     GlobeIcon,
-    ModelFolderIcon,
     NavAccountIcon,
     NavBookIcon,
     NavOnlineIcon,
@@ -125,7 +125,7 @@ function buildNavSections(pathname: string): NavSection[] {
                 // 配布 AI のダウンロードと、評価関数の追加。未ログインでも使える（ブラウザ内に保存）。
                 {
                     to: "/nnue",
-                    icon: ModelFolderIcon,
+                    icon: FolderIcon,
                     label: t("seo.feature.nnue.label"),
                     active: pathname === "/nnue",
                 },

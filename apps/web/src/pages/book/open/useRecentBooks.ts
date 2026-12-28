@@ -1,6 +1,7 @@
-import type { BookClient, RecentBook } from "@shogi/book-client";
+import type { BookClient, RecentBook, SeenPlace } from "@shogi/book-client";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { bookWorksOf } from "./bookWorks";
+import { isSamePlace, listedView } from "./text";
 
 /** 前に開いた定跡の一覧と、開かずにできる操作。`revision` が変わったら読み直す。 */
 export function useRecentBooks(client: BookClient, revision: unknown) {
@@ -34,5 +35,24 @@ export function useRecentBooks(client: BookClient, revision: unknown) {
         return left;
     }
 
-    return { books, works, store: storeRecent, save, clearResults, removeStored, forget };
+    /** 見ていた所 1 つだけを消す。その後に別のタブで見直していたら、消さない。 */
+    async function forgetPlace(book: RecentBook, place: SeenPlace) {
+        // 最後の所を消すと、前の所が代わりに出てくる。並べていない所は、出さずに一緒に消す。
+        const hidden = isSamePlace(book.last, place)
+            ? book.earlier.filter((earlier) => !listedView(earlier, book))
+            : [];
+        await client.forgetPlaces(book.id, [place, ...hidden]).catch(() => undefined);
+        setBooks(await client.recent());
+    }
+
+    return {
+        books,
+        works,
+        store: storeRecent,
+        save,
+        clearResults,
+        removeStored,
+        forget,
+        forgetPlace,
+    };
 }

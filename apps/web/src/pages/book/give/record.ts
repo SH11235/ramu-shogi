@@ -265,8 +265,14 @@ function readKif(text: string): Draft | null {
 }
 
 // 1 段は 9 升で、成駒が 2 字。長さを限らないと、区切りの無い長い字の並びを読むのに時間がかかる。
-const SFEN =
-    /((?<![1-9+a-z])[1-9+a-z]{1,18}(?:\/[1-9+a-z]{1,18}){8}) ([bw]) (-|[0-9a-z]{1,40})(?: (\d+))?/i;
+// 段が 9 つより多いものは、端の段を落として読まないように、当てはめない。
+const SFEN_BOARD = /(?<![1-9+a-z/])[1-9+a-z]{1,18}(?:\/[1-9+a-z]{1,18}){8}(?![1-9+a-z/])/i;
+const SFEN = new RegExp(`(${SFEN_BOARD.source}) ([bw]) (-|[0-9a-z]{1,40})(?: (\\d+))?`, "i");
+/** 盤だけを書いた SFEN。手番まではあってもよいが、その先を読めないものは、盤だけにして読まない。 */
+const BOARD_ONLY = new RegExp(
+    `(${SFEN_BOARD.source})(?! +(?![bw](?: -)?(?: \\d+)? *(?:$|[^ -~]))[!-~])`,
+    "i",
+);
 const USI_MOVE = "(?:[1-9][a-i][1-9][a-i]\\+?|[PLNSGBR]\\*[1-9][a-i])";
 const NEXT_USI_MOVE = new RegExp(`[\\s\\p{P}]*(${USI_MOVE})(?![0-9a-z*+])`, "uy");
 /** 手に見えるのに読めないもの。手の後ろに続く文は、これに当たらない。 */
@@ -325,12 +331,8 @@ export function lineOf(start: PositionState, moves: string[]): BookLine {
     };
 }
 
-/**
- * 棋譜 (KIF・KI2・CSA・USI の手順) か局面 (SFEN・局面図) を読む。前後の余計な字は捨てる。
- * 変化は捨てて本譜だけ、いくつも並んでいれば最初の 1 つだけ。どれとしても読めなければ null。
- */
-export function readRecord(source: string): GivenRecord | null {
-    const text = normalize(source);
+/** 書き方ごとの読み方で読めたもの。手が書いてあるのに 1 手も読めないものは除く。 */
+function* readDrafts(text: string): Generator<Draft> {
     const format = detectKifuTextFormat(text);
     const readers = [
         ...(format === "csa" ? [readCsa] : []),
@@ -344,11 +346,50 @@ export function readRecord(source: string): GivenRecord | null {
         } catch {
             continue;
         }
-        if (!draft || !isPlayable(draft.start)) continue;
-        const { start, moves, cut, names = null } = draft;
-        // 手が書いてあるのに 1 手も読めなければ、開始局面だけを棋譜として見せない。
-        if (cut && moves.length === 0) continue;
-        return { line: lineOf(start, moves), names, cut };
+        if (draft && !(draft.cut && draft.moves.length === 0)) yield draft;
+    }
+}
+
+/**
+ * 棋譜 (KIF・KI2・CSA・USI の手順) か局面 (SFEN・局面図) を読む。前後の余計な字は捨てる。
+ * 変化は捨てて本譜だけ、いくつも並んでいれば最初の 1 つだけ。どれとしても読めなければ null。
+ */
+export function readRecord(source: string): GivenRecord | null {
+    for (const { start, moves, cut, names = null } of readDrafts(normalize(source))) {
+        if (isPlayable(start)) return { line: lineOf(start, moves), names, cut };
     }
     return null;
+}
+
+/** 盤に並べる局面。 */
+export interface GivenPosition {
+    position: PositionState;
+    /** 読めないか指せない手の手前の局面にしたときの、その手前までの棋譜。 */
+    stopped: Pick<GivenRecord, "line" | "cut"> | null;
+}
+
+/**
+ * 盤に並べる局面を読む。棋譜なら最後の局面。指し始めるわけではないので、玉の無い局面も、
+ * SFEN の盤の部分だけでもよい。
+ */
+export function readPosition(source: string): GivenPosition | null {
+    const text = normalize(source);
+    const fits = (position: PositionState) => validateEditedPosition(position) === null;
+    for (const { start, moves, cut } of readDrafts(text)) {
+        if (!fits(start)) continue;
+        return {
+            position: moves.length > 0 ? endOf(start, moves) : start,
+            stopped: cut && { line: lineOf(start, moves), cut },
+        };
+    }
+    // 持ち駒や手が合わずに断った SFEN の、盤だけを読み直さない。
+    const board = SFEN.test(text.replace(/\s+/g, " "))
+        ? null
+        : BOARD_ONLY.exec(text.replace(/[^\S\n]+/g, " "))?.[1];
+    try {
+        const position = board ? parseStudySfen(`${board} b -`) : null;
+        return position && fits(position) ? { position, stopped: null } : null;
+    } catch {
+        return null;
+    }
 }

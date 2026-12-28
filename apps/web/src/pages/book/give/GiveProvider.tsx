@@ -1,10 +1,9 @@
-import { t } from "@shogi/i18n";
 import { Sheet, SheetContent, SheetTitle } from "@shogi/ui/primitives/sheet";
 import { type ReactNode, useEffect, useEffectEvent } from "react";
 import { useCloseOnBack } from "../viewer/useOverlay";
 import { type Give, GiveContext } from "./context";
 import { DropLayer } from "./DropLayer";
-import { PasteEditor } from "./PasteEditor";
+import { PasteEditor, pasteLabel } from "./PasteEditor";
 import { type GiveTarget, useReceive } from "./useReceive";
 
 const TAKES_PASTE = 'input, textarea, select, [contenteditable], [role="dialog"]';
@@ -55,7 +54,7 @@ export function GiveProvider({ target, surface, children }: GiveProviderProps) {
                         event.currentTarget.querySelector("textarea")?.focus();
                     }}
                 >
-                    <PasteEditor title={<SheetTitle>{t("bookPage.give.paste")}</SheetTitle>} />
+                    <PasteEditor title={<SheetTitle>{pasteLabel(give.places)}</SheetTitle>} />
                 </SheetContent>
             </Sheet>
         </GiveContext>

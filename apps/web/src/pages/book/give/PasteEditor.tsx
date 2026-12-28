@@ -11,10 +11,17 @@ interface PasteEditorProps {
     focuses?: boolean;
 }
 
-/** 貼り付け欄の中身。［開く］を押すまで、いまの画面を替えない。貼ったら［開く］へ移り、Enter で開ける。 */
+/** 貼り付け欄を開くボタンと、欄の題。 */
+export const pasteLabel = (places: boolean) =>
+    places ? t("bookPage.place.paste") : t("bookPage.give.paste");
+
+/** 貼り付け欄の中身。［開く］か［並べる］を押すまで、いまの画面を替えない。貼ったらそのボタンへ移り、Enter で進める。 */
 export function PasteEditor({ title, focuses = false }: PasteEditorProps) {
-    const { editor, edit, submit, receiveFile, chooseFile, closeEditor } = useGive();
+    const { editor, places, edit, submit, receiveFile, chooseFile, closeEditor } = useGive();
     const text = editor?.text ?? "";
+    const placeholder = places
+        ? t("bookPage.place.pastePlaceholder")
+        : t("bookPage.give.placeholder");
     const input = useRef<HTMLTextAreaElement>(null);
     const open = useRef<HTMLButtonElement>(null);
     const typed = useRef(false);
@@ -59,8 +66,8 @@ export function PasteEditor({ title, focuses = false }: PasteEditorProps) {
                 ref={input}
                 rows={5}
                 value={text}
-                aria-label={t("bookPage.give.placeholder")}
-                placeholder={t("bookPage.give.placeholder")}
+                aria-label={placeholder}
+                placeholder={placeholder}
                 aria-invalid={editor?.failure != null}
                 spellCheck={false}
                 autoCapitalize="off"
@@ -77,11 +84,13 @@ export function PasteEditor({ title, focuses = false }: PasteEditorProps) {
                 </p>
             )}
             <div className="flex items-center justify-between gap-2">
-                <Button type="button" variant="outline" onClick={() => void chooseFile()}>
-                    {t("bookPage.give.chooseFile")}
-                </Button>
-                <Button ref={open} type="submit" disabled={!text.trim()}>
-                    {t("bookPage.open.open")}
+                {!places && (
+                    <Button type="button" variant="outline" onClick={() => void chooseFile()}>
+                        {t("bookPage.give.chooseFile")}
+                    </Button>
+                )}
+                <Button ref={open} type="submit" className="ms-auto" disabled={!text.trim()}>
+                    {places ? t("bookPage.place.pasteSubmit") : t("bookPage.open.open")}
                 </Button>
             </div>
         </form>
@@ -89,9 +98,12 @@ export function PasteEditor({ title, focuses = false }: PasteEditorProps) {
 }
 
 /** ボタンの下に重ねる貼り付け欄の中身。 */
-export const PastePopover = () => (
-    <PasteEditor
-        focuses
-        title={<h2 className={SECTION_TITLE_CLASS}>{t("bookPage.give.paste")}</h2>}
-    />
-);
+export function PastePopover() {
+    const { places } = useGive();
+    return (
+        <PasteEditor
+            focuses
+            title={<h2 className={SECTION_TITLE_CLASS}>{pasteLabel(places)}</h2>}
+        />
+    );
+}

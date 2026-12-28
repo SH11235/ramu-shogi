@@ -349,10 +349,10 @@ describe("画像の局面", () => {
         expect(screen.queryByRole("button", { name: /へ戻る$/ })).toBeNull();
     });
 
-    it("入口で渡したら、題は「画像から」で、開いた後も戻る道を出さない", async () => {
+    it("入口で渡したら、題は定跡の名前で、開いた後も戻る道を出さない", async () => {
         const { view } = setPanel(hirate, "image");
         const { press } = await show(view, { ...NOTHING, given: { message: null, image: IMAGE } });
-        expect(title()).toBe("画像から");
+        expect(title()).toBe("付属の定跡");
         await press("この局面を開く");
         expect(title()).toBe("画像の局面");
         expect(place()).toBe("1手目 ☗2六歩");
@@ -381,6 +381,14 @@ describe("入口から始めた駒並べ", () => {
         const { press, onClose } = await show(setPanel(hirate, "place").view);
         await press("閉じる");
         expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it("欄を開いたまま戻ってきたら、見ていた局面の駒から始める", async () => {
+        await show(setPanel(startView(YAGURA, 2), "place").view);
+        const pieces = (square: string) =>
+            document.querySelectorAll(`[data-square="${square}"] img`);
+        expect(pieces("7f")).toHaveLength(1);
+        expect(pieces("7g")).toHaveLength(0);
     });
 
     it("手順を見ている途中で開いた欄は、閉じると、見ていた局面へ戻る", async () => {

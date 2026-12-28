@@ -14,6 +14,8 @@ import { bookFileName } from "./text";
 interface RunningWork {
     state: "running";
     progress: BookProgress | null;
+    /** やり直しているなら、その前の失敗。 */
+    failed: BookWorkFailure | null;
 }
 
 /** 定跡をブラウザに残す・ファイルに保存する仕事の、進みと結果。 */
@@ -80,9 +82,11 @@ function createBookWorks(client: BookClient) {
         of: BookWork["of"],
         task: (report: Report) => Promise<T>,
     ): Promise<T | null> {
-        if (works.get(id)?.state === "running") return null;
+        const before = works.get(id);
+        if (before?.state === "running") return null;
+        const failed = before?.state === "failed" ? before : null;
         const report = (progress: BookProgress | null) =>
-            set(id, { of, state: "running", progress });
+            set(id, { of, state: "running", progress, failed });
         report(null);
         const outcome = await task(report);
         set(id, outcome && { of, ...outcome });

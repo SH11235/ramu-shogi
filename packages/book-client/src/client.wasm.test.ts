@@ -14,6 +14,7 @@ import type {
     ExportResult,
     OpenBook,
     RecentBook,
+    SeenPlace,
     SimilarPosition,
 } from "./types";
 import type { BookWasm, WasmBook } from "./wasm";
@@ -994,6 +995,35 @@ describe("前に開いた定跡", () => {
         book.close();
     });
 
+    it("見ていた所だけを消すと、次に新しい所が最後になり、その後に見始めた所は消さない", async () => {
+        const client = createBrowser().tab();
+        const book = await client.open({ kind: "file", file: bookFile() });
+        const see = async (id: string, moves: string[]) => {
+            book.remember({ line: line(...moves), ply: 1, id });
+            await vi.waitFor(async () => {
+                const [{ last }] = await client.recent();
+                expect(last).toMatchObject({ id, line: { moves } });
+            });
+        };
+        const seen = async () => {
+            const [{ last, earlier }] = await client.recent();
+            return [last?.id, ...earlier.map(({ id }) => id)];
+        };
+        await see("a", ["7g7f"]);
+        await see("b", ["2g2f"]);
+        await see("c", ["5g5f"]);
+        const [{ last, earlier }] = await client.recent();
+        await client.forgetPlaces(book.id, [earlier[0]]);
+        expect(await seen()).toEqual(["c", "a"]);
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        await see("c", ["5g5f", "3c3d"]);
+        await client.forgetPlaces(book.id, [last as SeenPlace]);
+        expect(await seen()).toEqual(["c", "a"]);
+        await client.forgetPlaces(book.id, [(await client.recent())[0].last as SeenPlace]);
+        expect(await seen()).toEqual(["a"]);
+        book.close();
+    });
+
     it("消すと決めたときから中身が変わっていれば、消さずに今の記録を返す", async () => {
         const { tab, device } = createBrowser();
         const client = tab();
@@ -1015,6 +1045,31 @@ describe("前に開いた定跡", () => {
         await expect(client.forget(other.id, stored as RecentBook)).resolves.toBeNull();
         await expect(client.recent()).resolves.toEqual([]);
         await vi.waitFor(() => expect(device.files.size).toBe(0));
+    });
+
+    it("消すと決めた後に、同じ棋譜を見直したか別の棋譜を見始めていれば、消さずに今の記録を返す", async () => {
+        const { tab } = createBrowser();
+        const client = tab();
+        const other = await tab().open({ kind: "file", file: bookFile() });
+        const see = async (id: string, moves: string[]) => {
+            // 見た時刻の違いは 1 ミリ秒から分かる。
+            await new Promise((resolve) => setTimeout(resolve, 2));
+            other.remember({ line: line(...moves), ply: 1, id });
+            await vi.waitFor(async () => {
+                const [{ last }] = await client.recent();
+                expect(last).toMatchObject({ id, line: { moves } });
+            });
+        };
+        await see("a", ["7g7f"]);
+        const [first] = await client.recent();
+        await see("a", ["7g7f", "3c3d"]);
+        const again = await client.forget(other.id, first);
+        expect(again?.last).toMatchObject({ id: "a", line: { moves: ["7g7f", "3c3d"] } });
+        await see("b", ["2g2f"]);
+        const more = await client.forget(other.id, again as RecentBook);
+        expect(more?.earlier).toMatchObject([{ id: "a" }]);
+        other.close();
+        await expect(client.forget(other.id, more as RecentBook)).resolves.toBeNull();
     });
 
     it("ブラウザから消すと決めた写しが替わっていれば、消さずに今の記録を返す", async () => {

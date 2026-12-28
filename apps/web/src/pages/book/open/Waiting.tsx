@@ -22,18 +22,28 @@ export interface Failure {
     text: string;
     /** 次の一手が無ければ省く。 */
     action?: { label: string; onSelect: () => void };
+    /** やり直している間。場所を詰めると、続けて押したときに別のものを押す。 */
+    isRetrying?: boolean;
 }
 
-/** `stacked` は、盤に重ねるときの縦の並び。 */
-export function FailureLine({ text, action, stacked = false }: Failure & { stacked?: boolean }) {
+interface FailureLineProps extends Failure {
+    /** 開けなかったものの名前。読み上げに使う。 */
+    name?: string;
+    className?: string;
+}
+
+export function FailureLine({ name, className, text, action, isRetrying }: FailureLineProps) {
     return (
         <p
             role="alert"
+            aria-hidden={isRetrying}
             className={cn(
-                "flex items-center gap-x-3 gap-y-2 text-sm",
-                stacked ? "flex-col text-center" : "flex-wrap",
+                "flex flex-wrap items-center gap-x-3 gap-y-2 text-sm",
+                isRetrying && "invisible",
+                className,
             )}
         >
+            {name && <span className="sr-only">{name}</span>}
             <span className="text-destructive">{text}</span>
             {action && (
                 <Button variant="outline" size="sm" className="min-h-10" onClick={action.onSelect}>

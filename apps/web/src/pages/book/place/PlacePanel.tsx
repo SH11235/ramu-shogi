@@ -13,7 +13,8 @@ import { useUndoKey } from "@shogi/ui/components/shogi-match/hooks/useUndoKey";
 import { pieceLabel, withTurnMark } from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
-import { type PointerEvent, type RefObject, useRef, useState } from "react";
+import { type PointerEvent, type RefObject, useRef } from "react";
+import { PasteButton } from "../give/PasteButton";
 import { PieceImage, SideMark } from "../image/Pieces";
 import { pieceCode, sides, squares } from "../image/reading";
 import { useEditorBoard } from "../image/useEditorBoard";
@@ -26,15 +27,17 @@ import { useBookViewer } from "../viewer/context";
 import { Panel, PanelBody } from "../viewer/Panel";
 import { PanelSheet } from "../viewer/PanelSheet";
 import {
+    boardOf,
     canPromote,
     changeSide,
     EMPTY_PLACEMENT,
+    type Held,
     HIRATE_PLACEMENT,
     type Placement,
-    placementOf,
     promote,
     put,
     typeOf,
+    withBoard,
 } from "./placement";
 import { type PlacedSearch, usePlaced } from "./usePlaced";
 
@@ -43,9 +46,6 @@ const STACKED_WIDTH = 380;
 /** 盤の下に左右 2 つに分けるときの、駒箱の側の幅。左右の余白も含む。 */
 const EDITOR_WIDTH = 390;
 const BOX_ORDER = ["P", "L", "N", "S", "G", "B", "R", "K"] as const;
-
-/** 次に押した升に働くもの。駒箱の駒か、盤で選んだ駒。 */
-type Held = { piece: string } | { square: Square } | null;
 
 type StartDrag = (origin: DragOrigin, payload: DragPayload, event: PointerEvent) => void;
 
@@ -249,33 +249,29 @@ function FoundPositions({ search, empty, stacked, placed, onSelect }: FoundPosit
 
 export function PlacePanel() {
     const viewer = useBookViewer();
-    const { view, current, actions, layout, placing, setPlacing } = viewer;
-    const [held, hold] = useState<Held>(null);
+    const { view, actions, layout, placing, setPlacing } = viewer;
+    const { boards, held, listed } = placing;
+    const placement = boardOf(placing);
+    const at = (square: Square) => placement[squares.indexOf(square)];
     const picked = held && "piece" in held ? held.piece : null;
     const selected = held && "square" in held ? held.square : null;
-    const { boards, listed } = placing;
-    const placement = boards.at(-1) ?? EMPTY_PLACEMENT;
-    const at = (square: Square) => placement[squares.indexOf(square)];
     const empty = placement.every((piece) => piece === "");
     const board = toSfen(placement);
     const search = usePlaced(empty ? null : board);
     const phone = layout.kind === "phone";
 
-    const setBoards = (next: readonly Placement[]) =>
-        setPlacing((now) => ({ ...now, boards: next }));
-    function edit(next: Placement) {
-        if (next !== placement) setBoards([...boards, next]);
-    }
+    const hold = (next: Held) => setPlacing((now) => ({ ...now, held: next }));
+    const edit = (next: Placement) => setPlacing((now) => withBoard(now, next));
     function start(from: Placement) {
         hold(null);
-        if (toSfen(from) !== board) edit(from);
+        edit(from);
     }
     const undo =
         boards.length === 0
             ? null
             : () => {
                   hold(null);
-                  setBoards(boards.slice(0, -1));
+                  setPlacing((now) => ({ ...now, boards: now.boards.slice(0, -1) }));
               };
     useUndoKey(undo);
 
@@ -338,8 +334,8 @@ export function PlacePanel() {
         <div className="shrink-0">
             <div className="flex h-12 items-center gap-1 md:h-14 md:gap-2">
                 {preset(t("bookPage.place.hirate"), HIRATE_PLACEMENT)}
-                {preset(t("bookPage.place.current"), placementOf(current.position))}
                 {preset(t("bookPage.place.clear"), EMPTY_PLACEMENT)}
+                <PasteButton places align="start" className="px-2 md:px-3" />
                 <Button
                     variant="outline"
                     size="icon"

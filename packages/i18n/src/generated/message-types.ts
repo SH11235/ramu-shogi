@@ -409,7 +409,6 @@ export interface MessageArgs {
     "bookPage.open.opening.shikenbisha": undefined;
     "bookPage.open.opening.yagura": undefined;
     "bookPage.open.opening.yokofudori": undefined;
-    "bookPage.open.own": undefined;
     "bookPage.open.positions": { "count": number; "n": string | number };
     "bookPage.open.recent": undefined;
     "bookPage.open.record": { "n": number };
@@ -417,11 +416,13 @@ export interface MessageArgs {
     "bookPage.open.remove.file": { "size": string | number };
     "bookPage.open.remove.fileAndAdded": { "n": number; "size": string | number };
     "bookPage.open.remove.keepsAdded": { "n": number; "size": string | number };
+    "bookPage.open.remove.places": { "n": number };
     "bookPage.open.removeStored": undefined;
     "bookPage.open.retry": undefined;
     "bookPage.open.sample": undefined;
     "bookPage.open.saveFile": undefined;
     "bookPage.open.saving": { "n": string | number };
+    "bookPage.open.source": undefined;
     "bookPage.open.store": undefined;
     "bookPage.open.storeFailed": undefined;
     "bookPage.open.storeNow": { "size": string | number };
@@ -430,7 +431,6 @@ export interface MessageArgs {
     "bookPage.open.title": undefined;
     "bookPage.place.anyHands": undefined;
     "bookPage.place.clear": undefined;
-    "bookPage.place.current": undefined;
     "bookPage.place.editHint": undefined;
     "bookPage.place.failed": undefined;
     "bookPage.place.found": undefined;
@@ -439,6 +439,9 @@ export interface MessageArgs {
     "bookPage.place.near": undefined;
     "bookPage.place.none": undefined;
     "bookPage.place.nothing": undefined;
+    "bookPage.place.paste": undefined;
+    "bookPage.place.pastePlaceholder": undefined;
+    "bookPage.place.pasteSubmit": undefined;
     "bookPage.place.promote": undefined;
     "bookPage.place.putHint": { "piece": string | number };
     "bookPage.place.startHint": undefined;

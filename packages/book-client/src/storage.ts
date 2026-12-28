@@ -132,6 +132,17 @@ export function createStorage() {
                 now ? { ...now, last, earlier: earlierOf(now, place) } : null,
             );
         },
+        async forgetPlaces(id: string, gone: readonly SeenPlace[]) {
+            // 時刻まで比べる。消すと決めた後に見始めた所は残す。
+            const isGone = (place: SeenPlace) =>
+                gone.some(({ id, seenAt }) => id === place.id && seenAt === place.seenAt);
+            await rewriteBook(id, (now) => {
+                if (!now) return null;
+                const seen = [...(now.last ? [now.last] : []), ...(now.earlier ?? [])];
+                const [last = null, ...earlier] = seen.filter((place) => !isGone(place));
+                return { ...now, last, earlier };
+            });
+        },
         /** 定跡の記録を全部消し、端末に写してあったファイルの名前を返す。`agrees` が断れば、消さずに null。 */
         async removeBook(id: string, agrees: (row: BookRow, groups: AddedGroup[]) => boolean) {
             const tx = (await database()).transaction(

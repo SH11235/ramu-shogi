@@ -38,6 +38,10 @@ export const besideLine = ({ view, layout }: Pick<BookViewer, "view" | "layout">
     (view.panel === "added" || view.panel === "cut") &&
     (layout.kind === "wide" || layout.kind === "tall");
 
+/** スマホで、帯の下の全部を覆う欄を開いているか。 */
+export const coversPage = ({ view, layout }: Pick<BookViewer, "view" | "layout">) =>
+    layout.kind === "phone" && (view.panel === "added" || view.panel === "cut");
+
 interface PanelAreaProps {
     analysis: AnalysisSwitch;
     reader: ReaderState;
@@ -72,7 +76,6 @@ export function PanelArea({ analysis, reader, table, exporting, tree }: PanelAre
         added: <AddedPanel key="added" analysis={analysis} exporting={exporting} />,
         cut: <CutPanel key="cut" />,
     }[panel];
-    const page = layout.kind === "phone" && panel !== "image" && panel !== "place";
     if (besideLine(viewer)) {
         // 手を押すと盤と一緒に棋譜も動くので、どこの手かが分かる。切り出しは、棋譜で起点を選べる。
         return (
@@ -87,7 +90,7 @@ export function PanelArea({ analysis, reader, table, exporting, tree }: PanelAre
             </div>
         );
     }
-    if (!page) {
+    if (!coversPage(viewer)) {
         return (
             <div style={{ ...areaStyle(viewer), paddingBottom: rem(room.panel) }}>{content}</div>
         );

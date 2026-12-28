@@ -17,9 +17,9 @@ export function FindMenu() {
     const phone = useBookViewer().layout.kind === "phone";
     const menu = useMenu();
     const { open, setOpen, trigger, pick, onCloseAutoFocus } = menu;
-    const { editor, closeEditor } = useGive();
+    const { editor, places, closeEditor } = useGive();
     const entries = useBookEntries();
-    const editing = editor !== null;
+    const editing = editor !== null && !places;
     if (phone) {
         return (
             <BookMenu

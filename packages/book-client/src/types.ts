@@ -240,7 +240,7 @@ export interface RecentBook {
     access: "ready" | "ask" | "choose";
     /** 書き出しの途中か、できたファイルの行き先が決まる前に閉じた。 */
     unfinishedExport: boolean;
-    /** 足した手と、端末に写したファイルの中身の印。消してよいと確かめたものから、変わっていないかを見る。 */
+    /** 足した手と、端末に写したファイルと、見ていた所の印。消してよいと確かめたものから、変わっていないかを見る。 */
     stamp: string;
 }
 
@@ -498,6 +498,8 @@ export interface BookClient {
      * `seen` は、消すと決めたときに見えていた記録。中身が変わっていれば、消さずに今の記録を返す。
      */
     forget(id: string, seen: Pick<RecentBook, "stamp">): Promise<RecentBook | null>;
+    /** 見ていた所だけを消す。`last` を消すと、次に新しい所が `last` になる。定跡と足した手は残る。 */
+    forgetPlaces(id: string, places: readonly SeenPlace[]): Promise<void>;
     /** 端末に写したファイルだけを消す。`seen` のときと違うファイルなら、消さずに今の記録を返す。 */
     removeStored(id: string, seen: Pick<RecentBook, "stamp">): Promise<RecentBook | null>;
     /** 端末に写したファイルの中身。 */

@@ -1,3 +1,4 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/primitives/popover";
 import { useRef, useState } from "react";
@@ -12,9 +13,10 @@ interface RowMenuProps {
         disabled?: boolean;
         onSelect: (trigger: HTMLButtonElement | null) => void;
     }[];
+    className?: string;
 }
 
-export function RowMenu({ name, items }: RowMenuProps) {
+export function RowMenu({ name, items, className }: RowMenuProps) {
     const [open, setOpen] = useState(false);
     const trigger = useRef<HTMLButtonElement>(null);
     const label = t("bookPage.open.menu", { name });
@@ -23,7 +25,10 @@ export function RowMenu({ name, items }: RowMenuProps) {
             <PopoverTrigger
                 ref={trigger}
                 aria-label={label}
-                className="flex size-10 shrink-0 items-center justify-center rounded-md text-wafuu-sumi-light transition-colors hover:bg-muted/60 hover:text-wafuu-sumi focus-visible:focus-ring"
+                className={cn(
+                    "flex size-10 shrink-0 items-center justify-center rounded-md text-wafuu-sumi-light transition-colors hover:bg-muted/60 hover:text-wafuu-sumi focus-visible:focus-ring",
+                    className,
+                )}
             >
                 <MoreIcon />
             </PopoverTrigger>

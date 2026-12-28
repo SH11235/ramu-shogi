@@ -109,11 +109,42 @@ export function SettingsGearIcon({ className }: { className?: string }): ReactEl
     );
 }
 
-/** AI (評価関数) のファイル。 */
-export function ModelFolderIcon({ className }: { className?: string }): ReactElement {
+/** 手元のファイル。 */
+export function FolderIcon({ className }: { className?: string }): ReactElement {
     return (
         <LineIcon className={className}>
             <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+        </LineIcon>
+    );
+}
+
+/** クリップボードの棋譜を貼る。 */
+export function PasteIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <path d="M8 4.5H6.5a1.5 1.5 0 0 0-1.5 1.5v13.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H16" />
+            <rect x="8" y="3" width="8" height="4" rx="1" />
+            <path d="M9 12h6M9 16h4" />
+        </LineIcon>
+    );
+}
+
+/** 盤の写真や画面の画像。 */
+export function PictureIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <circle cx="8.5" cy="9.5" r="1.5" />
+            <path d="m4 18 5.5-5 3.5 3 3-2.5 4.5 4" />
+        </LineIcon>
+    );
+}
+
+/** 将棋の駒。盤に駒を並べる操作に使う。 */
+export function ShogiPieceIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <path d="M12 3 6.8 6 4.5 21h15L17.2 6z" />
         </LineIcon>
     );
 }

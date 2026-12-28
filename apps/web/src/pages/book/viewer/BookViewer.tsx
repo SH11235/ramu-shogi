@@ -23,7 +23,7 @@ import type { AfterOpen } from "../open/afterOpen";
 import { openFailure as describeFailure } from "../open/failure";
 import { OpenNotices } from "../open/OpenNotices";
 import { viewName } from "../open/text";
-import { NOT_PLACED } from "../place/placement";
+import { NOT_PLACED, startPlacing } from "../place/placement";
 import { SAMPLE_ID } from "../sample";
 import { useSimilarAsk } from "../similar/ask";
 import { useShowsTree } from "../tree/TreeArea";
@@ -59,7 +59,7 @@ import {
 import { FindMenu } from "./FindMenu";
 import { HelpDialog } from "./HelpDialog";
 import { PANEL_TITLE_HEIGHT } from "./Panel";
-import { besideLine, PanelArea } from "./PanelArea";
+import { besideLine, coversPage, PanelArea } from "./PanelArea";
 import { ReturnButton } from "./ReturnButton";
 import { TitleRow } from "./TitleRow";
 import { useBookKeys } from "./useBookKeys";
@@ -144,7 +144,7 @@ function BookScreen({ override, notice, onDismiss }: ScreenProps) {
     // スマホで押す物のある知らせは、盤を隠さないように下端に出し、欄をその分低くする。
     const lowers = phone && (notice ? notice.notice.persistent || notice.notice.action : notStored);
     // 下端にボタンを持つ欄では、知らせで覆わない。スマホでは題の下に、ほかでは題の右の空きに出す。
-    const onTop = !browsing && !lowers && !besideLine(viewer);
+    const onTop = !browsing && !lowers && (phone ? coversPage(viewer) : !besideLine(viewer));
     // スマホで見ている間の、すぐ消える知らせは、次の手の行も帯のボタンも隠さないように、盤の上端に重ねる。
     const onBoard = phone && browsing && notice !== null && !lowers;
     const notices = (
@@ -167,8 +167,8 @@ function BookScreen({ override, notice, onDismiss }: ScreenProps) {
                                     layout.kind === "wide" ? "top-full mt-2" : "bottom-0",
                                 ),
                       ],
-                // 押す物の無い知らせは、下の盤を押せるままにする。
-                onBoard && "pointer-events-none",
+                // 押す物の無い知らせは、下を押せるままにする。
+                phone && notice !== null && !lowers && "pointer-events-none",
             )}
             style={
                 phone && (onTop || onBoard)
@@ -279,7 +279,10 @@ export function BookViewer({
     const [image, setImage] = useState<ImageReview | null>(
         after.given?.image ? { file: after.given.image, unread: true } : null,
     );
-    const [placing, setPlacing] = useState(NOT_PLACED);
+    // 履歴から戻ってきたときは、欄を開いた状態で始まる。
+    const [placing, setPlacing] = useState(() =>
+        initial.panel === "place" ? startPlacing(NOT_PLACED, shown.current.position) : NOT_PLACED,
+    );
     const [preview, setPreview] = useState<{ at: string; usi: string } | null>(null);
     const [override, setBoardOverride] = useState<BoardOverride | null>(null);
     const [notice, setNotice] = useState<{ id: number; notice: Notice } | null>(null);
@@ -344,7 +347,10 @@ export function BookViewer({
         goBack: () =>
             update((now) => (placing.found && isOnPlaced(now) ? backToPlaced(now) : goBack(now))),
         backToOrigin: (ply) => update((now) => backTo(now, ply)),
-        setPanel: (panel) => update((now) => setPanel(now, panel)),
+        setPanel(panel) {
+            if (panel === "place") setPlacing((now) => startPlacing(now, shown.current.position));
+            update((now) => setPanel(now, panel));
+        },
         closePanel: () => (entering ? onClose() : update((now) => setPanel(now, "moves"))),
         openImage(file) {
             setImage({ file, unread: true });
@@ -354,8 +360,11 @@ export function BookViewer({
         notify,
         settleNotice: () => setNotice((now) => (now?.notice.persistent ? now : null)),
         markChanged: (keys) => setChanged(new Set(keys)),
-        openBook: (source, { keepView, view: chosen } = {}) =>
-            onOpen(source, { view: keepView ? latestView() : chosen }),
+        openBook(source, { keepView, view: chosen } = {}) {
+            // いまの手順で開くファイルは、この画面で作ったものだけ。
+            const kept = keepView ? latestView() : chosen;
+            return onOpen(source, { view: kept, made: source.kind === "file" && !!kept });
+        },
         closeBook: onClose,
     };
 

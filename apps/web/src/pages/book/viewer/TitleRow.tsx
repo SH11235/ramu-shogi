@@ -21,7 +21,7 @@ export function TitleRow({ added, menu }: TitleRowProps) {
         <div className="flex h-13 items-center gap-2 whitespace-nowrap">
             <BookTitle />
             {/* 棋譜や戦型の名前だけでは、どの定跡で調べているのか分からない。 */}
-            {(entering || viewName(view, book) !== name) && (
+            {!entering && viewName(view, book) !== name && (
                 <span className="min-w-0 shrink-99 truncate px-1 text-sm text-wafuu-sumi-light">
                     {name}
                 </span>

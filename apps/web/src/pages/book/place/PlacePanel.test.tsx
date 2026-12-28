@@ -1,20 +1,22 @@
 import { type PieceType, parseStudySfen } from "@shogi/app-core";
 import type { PlacedPosition, PlacedResult } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type PointerEvent, useState } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestBook, deferred, HIRATE } from "../book-test-support";
+import { ViewerGive } from "../give/ViewerGive";
 import { bookLayout } from "../layout";
 import { walkLine } from "../positions";
 import { type BoardOverride, type BookViewer, BookViewerContext } from "../viewer/context";
 import { PlacePanel } from "./PlacePanel";
-import { NOT_PLACED } from "./placement";
+import { NOT_PLACED, startPlacing } from "./placement";
 
 vi.mock("@tanstack/react-router", () => ({ useBlocker: vi.fn() }));
 
 const { book } = createTestBook({});
-const actions = { open: vi.fn(), setPanel: vi.fn() };
+const actions = { open: vi.fn(), setPanel: vi.fn(), notify: vi.fn() };
+const readText = vi.fn(async () => "");
 let board: BoardOverride | null = null;
 const setBoardOverride = (value: BoardOverride | null) => {
     board = value;
@@ -23,26 +25,32 @@ const NOTHING: PlacedResult = { matched: 0, positions: [] };
 beforeEach(() => {
     board = null;
     book.placed = vi.fn(async () => NOTHING);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { readText } });
 });
 afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    vi.unstubAllGlobals();
 });
 
-function Screen({ shown = true, layout = bookLayout(1280, 800) }) {
-    const [placing, setPlacing] = useState(NOT_PLACED);
+function Screen({ shown = true, layout = bookLayout(1280, 800), from = HIRATE }) {
+    const [placing, setPlacing] = useState(() => startPlacing(NOT_PLACED, parseStudySfen(from)));
     const viewer = {
         book,
         state: book.getState(),
-        current: { position: parseStudySfen(HIRATE), sfen: HIRATE },
-        view: { flipped: false },
+        current: { position: parseStudySfen(from), sfen: from },
+        view: { flipped: false, panel: shown ? "place" : "moves" },
         layout,
         actions,
         placing,
         setPlacing,
         setBoardOverride,
     } as unknown as BookViewer;
-    return <BookViewerContext value={viewer}>{shown && <PlacePanel />}</BookViewerContext>;
+    return (
+        <BookViewerContext value={viewer}>
+            <ViewerGive>{shown && <PlacePanel />}</ViewerGive>
+        </BookViewerContext>
+    );
 }
 const at = (moves: string[], part: Partial<PlacedPosition> = {}): PlacedPosition => {
     const line = { start: HIRATE, startPly: 0, moves };
@@ -290,6 +298,111 @@ it("どの操作も 1 つずつ元に戻せる", async () => {
     fireEvent.click(undo());
     expect(count("P")).toBe(0);
     expect(undo().disabled).toBe(true);
+});
+
+/** ☗７六歩まで。 */
+const OPENED = "lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w - 2";
+
+it("途中の局面から開いたら、見ていた駒から始め、元に戻すでもそこより前へは戻らない", async () => {
+    render(<Screen from={OPENED} />);
+    await act(async () => undefined);
+    expect(searched()).toEqual([OPENED.split(" ")[0]]);
+    expect(undo().disabled).toBe(true);
+    await act(async () => void fireEvent.click(button(t("bookPage.place.clear"))));
+    expect(count("P")).toBe(0);
+    fireEvent.click(undo());
+    expect(board?.position.board["7f"]).toMatchObject({ type: "P" });
+    expect(undo().disabled).toBe(true);
+});
+
+describe("局面を貼る", () => {
+    const paste = () => act(async () => void fireEvent.click(button(t("bookPage.place.paste"))));
+    const key = (text: string) =>
+        act(async () => {
+            fireEvent.paste(document.body, { clipboardData: { getData: () => text, files: [] } });
+        });
+
+    it("写しに局面があれば、押すだけで盤に並び、元に戻せる", async () => {
+        readText.mockResolvedValueOnce(OPENED);
+        render(<Screen />);
+        await paste();
+        expect(board?.position.board["7f"]).toMatchObject({ type: "P", owner: "sente" });
+        expect(searched()).toEqual([OPENED.split(" ")[0]]);
+        expect(screen.queryByRole("textbox")).toBeNull();
+        fireEvent.click(undo());
+        expect(count("P")).toBe(0);
+        expect(actions.open).not.toHaveBeenCalled();
+    });
+
+    it("Ctrl+V でも並び、選んでいた駒を放す", async () => {
+        render(<Screen />);
+        await hirate();
+        await press("2h");
+        expect(board?.selectedSquare).toBe("2h");
+        await key("position startpos moves 7g7f");
+        expect(board?.position.board["7f"]).toMatchObject({ type: "P" });
+        expect(board?.selectedSquare).toBeNull();
+        expect(actions.open).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["幅のある画面", bookLayout(1280, 800)],
+        ["スマホ", bookLayout(390, 664)],
+    ])("%sで写しを読めなければ、貼る欄を出す", async (_, layout) => {
+        readText.mockRejectedValueOnce(new Error("denied"));
+        render(<Screen layout={layout} />);
+        await paste();
+        screen.getByRole("dialog", { name: t("bookPage.place.paste") });
+        const input = screen.getByRole("textbox", { name: t("bookPage.place.pastePlaceholder") });
+        fireEvent.change(input, { target: { value: OPENED } });
+        await act(async () => void fireEvent.click(button(t("bookPage.place.pasteSubmit"))));
+        expect(board?.position.board["7f"]).toMatchObject({ type: "P" });
+        expect(actions.open).not.toHaveBeenCalled();
+    });
+
+    it("途中に指せない手のある棋譜は、その手前の局面を並べて、止まった手を知らせる", async () => {
+        readText.mockResolvedValueOnce("position startpos moves 7g7f 3c3e 2g2f");
+        render(<Screen />);
+        await paste();
+        expect(board?.position.board["7f"]).toMatchObject({ type: "P" });
+        expect(board?.position.board["2g"]).toMatchObject({ type: "P" });
+        expect(actions.notify).toHaveBeenCalledWith({
+            message: t("bookPage.line.illegal", { n: 2, move: "☖3五歩" }),
+        });
+    });
+
+    it("写しを読んでいる間に欄を離れたら、戻った盤を替えず、貼る欄も出さない", async () => {
+        for (const text of [OPENED, ""]) {
+            const { promise, resolve } = deferred<string>();
+            readText.mockReturnValueOnce(promise);
+            const { rerender, unmount } = render(<Screen />);
+            await paste();
+            rerender(<Screen shown={false} />);
+            await act(async () => resolve(text));
+            expect(screen.queryByRole("textbox")).toBeNull();
+            rerender(<Screen />);
+            expect(count("P")).toBe(0);
+            unmount();
+        }
+    });
+
+    it("貼る欄を出したまま欄を離れたら、貼る欄も閉じる", async () => {
+        const layout = bookLayout(390, 664);
+        const { rerender } = render(<Screen layout={layout} />);
+        await key("今日の天気");
+        screen.getByRole("textbox");
+        rerender(<Screen layout={layout} shown={false} />);
+        await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+    });
+
+    it("読めない字を貼ったら、並べた駒を残して、欄に理由を書く", async () => {
+        render(<Screen />);
+        await hirate();
+        await key("今日の天気");
+        screen.getByRole("dialog", { name: t("bookPage.place.paste") });
+        expect(screen.getByRole("alert").textContent).toBe(t("bookPage.give.unreadable"));
+        expect(count("P")).toBe(18);
+    });
 });
 
 it("欄を閉じても、並べた駒と見つかった局面が残り、探し直さない", async () => {
