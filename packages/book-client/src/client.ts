@@ -411,6 +411,8 @@ export function createBookClient(env: Partial<BookEnv> = {}): BookClient {
             return null;
         },
 
+        forgetPlaces: (id, places) => storage.forgetPlaces(id, places).catch(rethrow),
+
         async removeStored(id, seen) {
             const path = storedIn(seen);
             const removed =

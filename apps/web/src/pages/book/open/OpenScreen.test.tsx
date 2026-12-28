@@ -66,6 +66,14 @@ function createClient(...books: RecentBook[]) {
         }),
         open: vi.fn(async () => ({ id: "a1", store, close })),
         storedFile: vi.fn(async () => new File(["book"], "x")),
+        forgetPlaces: vi.fn(async (id: string, gone: readonly unknown[]) => {
+            rows = rows.map((row) => {
+                if (row.id !== id) return row;
+                const seen = [row.last, ...row.earlier].filter((place) => place !== null);
+                const [last = null, ...earlier] = seen.filter((place) => !gone.includes(place));
+                return { ...row, last, earlier };
+            });
+        }),
     };
     return { ...client, store, close };
 }
@@ -361,12 +369,41 @@ describe("前に渡した棋譜と局面", () => {
             "甲 対 乙2手目 ☖8四歩",
             "丙 対 乙2手目 ☖8四歩",
         ]);
-        fireEvent.click(within(places()[2]).getByRole("button"));
+        fireEvent.click(within(places()[2]).getByRole("button", { name: /手目/ }));
         const [source, options] = onOpen.mock.calls[0];
         expect(source).toEqual({ kind: "recent", id: "a1" });
         expect(options.view).toMatchObject({ given: "1", ply: 2, from: "kifu" });
         fireEvent.click(screen.getByRole("button", { name: "ほか 2" }));
         expect(places()).toHaveLength(5);
+    });
+
+    it("どの札も 1 枚ずつ消せ、見本の最後の所を消しても、前の所と足した手は残る", async () => {
+        const opened = seenPlace(sampleView("yagura"));
+        const book = { ...mine, id: "sample", name: "sample.ybb.gz", addedMoves: 2 };
+        const client = createClient({
+            ...book,
+            last: kifu("0", "甲"),
+            earlier: [opened, kifu("1", "丙"), kifu("2", "丁")],
+        });
+        await show(client);
+        const names = () =>
+            screen
+                .getAllByRole("button", { name: / の操作$/ })
+                .map((button) => button.getAttribute("aria-label"));
+        const forget = async (name: string) => {
+            fireEvent.click(screen.getByRole("button", { name: `${name} の操作` }));
+            fireEvent.click(await screen.findByRole("button", { name: "一覧から消す" }));
+        };
+        await forget("丙 対 乙");
+        await waitFor(() => expect(names()).toEqual(["甲 対 乙 の操作", "丁 対 乙 の操作"]));
+        expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+        await forget("甲 対 乙");
+        await waitFor(() => expect(names()).toEqual(["丁 対 乙 の操作"]));
+        expect(client.forget).not.toHaveBeenCalled();
+        await forget("丁 対 乙");
+        expect((await screen.findByRole("alertdialog")).textContent).toContain(
+            "足した手と替えた値 2 も消えます",
+        );
     });
 });
 
@@ -608,23 +645,21 @@ describe("開く失敗", () => {
 });
 
 it.each([
-    [
-        "パソコンでは戦型の次に、棋譜・画像・局面・ファイルを 1 つの並びにする",
-        false,
-        "矢倉 棋譜を貼る 画像から 駒を並べる 定跡ファイルを開く",
-    ],
-    [
-        "スマホでは、戦型を送る前に押せるように、4 つとも上に置く",
-        true,
-        "棋譜を貼る 画像から 駒を並べる 定跡ファイルを開く 矢倉",
-    ],
-])("%s", async (_, isPhone, order) => {
-    phone.current = isPhone;
-    await show(createClient());
-    phone.current = false;
-    const names = screen.getAllByRole("button").map(({ textContent }) => textContent ?? "");
-    const shown = names.flatMap(
-        (name) => order.split(" ").find((label) => name.startsWith(label)) ?? [],
-    );
-    expect(shown.join(" ")).toBe(order);
-});
+    ["パソコン", false],
+    ["スマホ", true],
+])(
+    "%s でも、自分の棋譜・画像・局面・ファイルの入口を、前に開いた定跡と戦型より先に置く",
+    async (_, isPhone) => {
+        phone.current = isPhone;
+        await show(createClient(mine));
+        phone.current = false;
+        const names = screen.getAllByRole("button").map(({ textContent }) => textContent ?? "");
+        expect(names.slice(0, 4)).toEqual([
+            "棋譜を貼る",
+            "画像から",
+            "駒を並べる",
+            "定跡ファイルを開く",
+        ]);
+        expect(names[4]).toMatch(ROW);
+    },
+);

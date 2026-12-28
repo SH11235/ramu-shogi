@@ -14,6 +14,7 @@ import type {
     ExportResult,
     OpenBook,
     RecentBook,
+    SeenPlace,
     SimilarPosition,
 } from "./types";
 import type { BookWasm, WasmBook } from "./wasm";
@@ -991,6 +992,35 @@ describe("前に開いた定跡", () => {
         await see([]);
         const kept = await earlier();
         expect([kept.length, kept[0], kept.at(-1)]).toEqual([20, "n24", "n5"]);
+        book.close();
+    });
+
+    it("見ていた所だけを消すと、次に新しい所が最後になり、その後に見始めた所は消さない", async () => {
+        const client = createBrowser().tab();
+        const book = await client.open({ kind: "file", file: bookFile() });
+        const see = async (id: string, moves: string[]) => {
+            book.remember({ line: line(...moves), ply: 1, id });
+            await vi.waitFor(async () => {
+                const [{ last }] = await client.recent();
+                expect(last).toMatchObject({ id, line: { moves } });
+            });
+        };
+        const seen = async () => {
+            const [{ last, earlier }] = await client.recent();
+            return [last?.id, ...earlier.map(({ id }) => id)];
+        };
+        await see("a", ["7g7f"]);
+        await see("b", ["2g2f"]);
+        await see("c", ["5g5f"]);
+        const [{ last, earlier }] = await client.recent();
+        await client.forgetPlaces(book.id, [earlier[0]]);
+        expect(await seen()).toEqual(["c", "a"]);
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        await see("c", ["5g5f", "3c3d"]);
+        await client.forgetPlaces(book.id, [last as SeenPlace]);
+        expect(await seen()).toEqual(["c", "a"]);
+        await client.forgetPlaces(book.id, [(await client.recent())[0].last as SeenPlace]);
+        expect(await seen()).toEqual(["a"]);
         book.close();
     });
 

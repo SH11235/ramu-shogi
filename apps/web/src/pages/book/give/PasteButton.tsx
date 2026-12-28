@@ -2,16 +2,18 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/primitives/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/primitives/popover";
+import type { ReactNode } from "react";
 import { useGive } from "./context";
 import { PastePopover } from "./PasteEditor";
 
 interface PasteButtonProps {
     align?: "start" | "end";
     className?: string;
+    icon?: ReactNode;
 }
 
 /** `棋譜を貼る`。貼り付け欄を、すぐ下に重ねるか、画面の下から出す。 */
-export function PasteButton({ align = "end", className }: PasteButtonProps) {
+export function PasteButton({ align = "end", className, icon }: PasteButtonProps) {
     const { editor, surface, paste, closeEditor } = useGive();
     return (
         <Popover
@@ -24,6 +26,7 @@ export function PasteButton({ align = "end", className }: PasteButtonProps) {
                     className={cn("px-3", className)}
                     data-usage-action="book.give_kifu"
                 >
+                    {icon}
                     {t("bookPage.give.paste")}
                 </Button>
             </PopoverTrigger>

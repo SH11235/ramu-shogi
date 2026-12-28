@@ -449,9 +449,12 @@ const SCREENS: readonly Screen[] = [
         name: "bookOpen",
         path: "/book",
         public: true,
-        ready: (page) => page.locator('[data-usage-action="book.open"]').first().waitFor(),
+        ready: (page) => page.locator('main li [data-usage-action="book.open"]').first().waitFor(),
         checkTextOverlaps: true,
-        extraWidths: [{ name: "360", width: 360, height: 640 }],
+        extraWidths: [
+            { name: "768", width: 768, height: 950 },
+            { name: "360", width: 360, height: 640 },
+        ],
     },
     {
         name: "book",

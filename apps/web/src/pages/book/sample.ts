@@ -7,6 +7,9 @@ export const SAMPLE_ID = "sample";
 export const SAMPLE_FILE_BYTES = 14_909_348;
 /** 切り出す前の、公開されている定跡の局面数。 */
 export const SAMPLE_SOURCE_POSITIONS = 2_330_000;
+/** 切り出す前の定跡の公開元。 */
+export const SAMPLE_SOURCE_URL =
+    "https://github.com/yaneurao/YaneuraOu/releases/tag/new_petabook233";
 /** 出どころと利用条件。 */
 export const SAMPLE_LICENSE_URL = `${import.meta.env.BASE_URL}book/sample-LICENSE.txt`;
 

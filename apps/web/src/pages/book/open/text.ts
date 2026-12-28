@@ -8,7 +8,7 @@ import {
 import { seenView } from "../link";
 import type { LinePoint } from "../positions";
 import { walkLine } from "../positions";
-import { isSampleOpening, SAMPLE_ID, type SampleOpening } from "../sample";
+import { isJustOpened, isSampleOpening, SAMPLE_ID, type SampleOpening } from "../sample";
 import { type BookView, isLine, searchedFrom, startsLoose } from "../view";
 import { originName } from "../viewer/values";
 
@@ -86,6 +86,12 @@ export const recentName = (book: Pick<RecentBook, "id" | "name" | "last">) =>
 /** ブラウザに残した定跡を、ファイルに保存するときの名前。見本は、取得するときだけ圧縮されている。 */
 export const bookFileName = ({ id, name }: Pick<RecentBook, "id" | "name">) =>
     id === SAMPLE_ID ? name.replace(/\.gz$/, "") : name;
+
+/** 「続きから」に並べる所なら、そこから続ける画面。 */
+export function listedView(place: SeenPlace, book: Pick<RecentBook, "id">): BookView | null {
+    const view = seenView(place, book.id);
+    return view && !isJustOpened(view) ? view : null;
+}
 
 /** 最後に見ていた局面。 */
 export function lastPoint(

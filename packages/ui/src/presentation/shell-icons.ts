@@ -1,8 +1,8 @@
 export {
     ChevronDownIcon,
     CloseIcon,
+    FolderIcon,
     GlobeIcon,
-    ModelFolderIcon,
     NavAccountIcon,
     NavBookIcon,
     NavOnlineIcon,

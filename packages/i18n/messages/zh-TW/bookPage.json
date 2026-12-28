@@ -160,7 +160,7 @@
     "open.open": "開啟",
     "open.recent": "繼續",
     "open.more": "其他 {n} 個",
-    "open.own": "用自己的棋譜或局面",
+    "open.source": "來源：新ペタショック定跡 233万局面（YaneuraOu 團隊）",
     "open.sample": "內建開局庫",
     "open.positions": "{count, plural, other {{n}個局面}}",
     "open.lastMove": "第{n}手 {move}",

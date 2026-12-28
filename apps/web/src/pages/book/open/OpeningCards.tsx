@@ -1,4 +1,5 @@
 import type { BookProgress, RecentBook } from "@shogi/book-client";
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { BookMiniBoard } from "@shogi/ui/components/book/BookBoards";
 import { BookScore } from "@shogi/ui/components/book/BookText";
@@ -40,11 +41,13 @@ interface CardProps extends CardState {
     point: LinePoint;
     name: string;
     arrow?: ReturnType<typeof moveArrow>;
-    /** 名前の右に添えるもの。 */
-    children: ReactNode;
+    /** 次の手か、見ていた局面。 */
+    move: ReactNode;
+    /** 手が矢印で見えている札の、評価値。狭い札では、手の字を省いて名前の右に入れる。 */
+    value?: number;
 }
 
-function Card({ point, name, arrow, children, waiting, failure, onOpen }: CardProps) {
+function Card({ point, name, arrow, move, value, waiting, failure, onOpen }: CardProps) {
     return (
         <li className="@container relative">
             <button
@@ -55,12 +58,17 @@ function Card({ point, name, arrow, children, waiting, failure, onOpen }: CardPr
                 onClick={onOpen}
             >
                 {/* 盤はどれも似ているので、選ぶ手がかりになる名前を先に読ませる。 */}
-                <span className="flex w-full flex-1 flex-wrap content-start items-baseline justify-between gap-x-1 px-2 py-1.5 max-md:flex-col">
-                    <span className="text-base font-semibold text-wafuu-sumi md:text-lg @xs:text-xl">
+                <span className="flex w-full flex-1 items-baseline justify-between gap-x-2 px-2 py-1">
+                    <span className="text-base font-semibold text-wafuu-sumi @[13.5rem]:text-lg @xs:text-xl">
                         {name}
                     </span>
-                    <span className="flex items-baseline gap-1 text-xs text-wafuu-sumi-light tabular-nums md:text-sm @xs:text-base">
-                        {children}
+                    <span className="flex shrink-0 items-baseline gap-1 text-sm text-wafuu-sumi-light tabular-nums @xs:text-base">
+                        <span
+                            className={cn(value !== undefined && "sr-only @[12.5rem]:not-sr-only")}
+                        >
+                            {move}
+                        </span>
+                        {value !== undefined && <BookScore value={value} />}
                     </span>
                 </span>
                 <span className="relative block w-full">
@@ -95,10 +103,9 @@ export function OpeningCard({ opening, ...state }: OpeningCardProps) {
             point={point}
             name={openingName(opening)}
             arrow={moveArrow(move, turn, "primary")}
-        >
-            {withTurnMark(turn, formatBookMove(point.position, move, notation))}
-            <BookScore value={value} />
-        </Card>
+            move={withTurnMark(turn, formatBookMove(point.position, move, notation))}
+            value={value}
+        />
     );
 }
 
@@ -112,8 +119,6 @@ export function HandedCard({ handed, ...state }: HandedCardProps) {
     const place = lastPoint(handed, useMoveDisplayNotation());
     if (!place) return null;
     return (
-        <Card {...state} point={place.point} name={t("bookPage.open.sample")}>
-            {place.text}
-        </Card>
+        <Card {...state} point={place.point} name={t("bookPage.open.sample")} move={place.text} />
     );
 }

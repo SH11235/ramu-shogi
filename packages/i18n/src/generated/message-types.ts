@@ -407,7 +407,6 @@ export interface MessageArgs {
     "bookPage.open.opening.shikenbisha": undefined;
     "bookPage.open.opening.yagura": undefined;
     "bookPage.open.opening.yokofudori": undefined;
-    "bookPage.open.own": undefined;
     "bookPage.open.positions": { "count": number; "n": string | number };
     "bookPage.open.recent": undefined;
     "bookPage.open.record": { "n": number };
@@ -420,6 +419,7 @@ export interface MessageArgs {
     "bookPage.open.sample": undefined;
     "bookPage.open.saveFile": undefined;
     "bookPage.open.saving": { "n": string | number };
+    "bookPage.open.source": undefined;
     "bookPage.open.store": undefined;
     "bookPage.open.storeFailed": undefined;
     "bookPage.open.storeNow": { "size": string | number };

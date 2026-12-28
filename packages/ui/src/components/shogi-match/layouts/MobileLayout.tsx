@@ -17,8 +17,8 @@ import { KifuKeyboardHelpButton } from "../../KifuKeyboardHelp";
 import {
     EvalChartIcon,
     FlipBoardIcon,
+    FolderIcon,
     HintIcon,
-    ModelFolderIcon,
     SettingsGearIcon,
 } from "../../line-icons";
 import { MobileReviewActionButton } from "../../mobile-review-action";
@@ -492,7 +492,7 @@ export function MobileLayout({
                                     <MobileReviewActionButton
                                         onClick={onOpenNnueManager}
                                         aria-label={t("match.mobileSettingsActions.openModelLabel")}
-                                        icon={<ModelFolderIcon className="h-5 w-5" />}
+                                        icon={<FolderIcon className="h-5 w-5" />}
                                         label={t("match.mobileLayout.modelLabel")}
                                     />
                                 )}

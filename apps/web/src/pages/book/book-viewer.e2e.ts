@@ -1397,6 +1397,32 @@ test("入口の札の手と評価値は、開いた定跡の 1 位と同じ", as
     }
 });
 
+test("自分の棋譜やファイルの入口は、低い窓でも送らずに押せ、前に開いた定跡があっても動かない", async ({
+    page,
+}) => {
+    const names = ["棋譜を貼る", "画像から", "駒を並べる", "定跡ファイルを開く"];
+    const boxes = async () => {
+        await expect(page.locator('main li [data-usage-action="book.open"]').first()).toBeVisible();
+        return Promise.all(names.map((name) => boxOf(page.getByRole("button", { name }))));
+    };
+    for (const [width, height] of [
+        [1280, 640],
+        [768, 1024],
+        [390, 664],
+        [844, 390],
+    ]) {
+        await page.setViewportSize({ width, height });
+        await page.goto("/book");
+        const first = await boxes();
+        for (const box of first) expect(box.y + box.height).toBeLessThan(height / 2);
+        await page.getByRole("button", { name: /^矢倉/ }).last().click();
+        await expect(candidates(page).first()).toBeVisible();
+        await page.goto("/book");
+        await expect(page.getByRole("heading", { name: "続きから" })).toBeVisible();
+        expect(await boxes()).toEqual(first);
+    }
+});
+
 test("定跡でないファイルは、理由と次の手を出し、選び直すと開く", async ({ page }) => {
     await withoutPickers(page);
     await page.goto("/book");

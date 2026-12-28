@@ -160,7 +160,7 @@
     "open.open": "開く",
     "open.recent": "続きから",
     "open.more": "ほか {n}",
-    "open.own": "自分の棋譜・局面で",
+    "open.source": "出典: 新ペタショック定跡 233万局面（やねうら王チーム）",
     "open.sample": "付属の定跡",
     "open.positions": "{count, plural, other {{n}局面}}",
     "open.lastMove": "{n}手目 {move}",

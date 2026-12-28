@@ -1,46 +1,67 @@
 import type { BookProgress } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
+import {
+    FolderIcon,
+    PasteIcon,
+    PictureIcon,
+    ShogiPieceIcon,
+} from "@shogi/ui/components/line-icons";
 import { Button } from "@shogi/ui/primitives/button";
-import type { ReactNode } from "react";
 import { useGive } from "../give/context";
 import { PasteButton } from "../give/PasteButton";
 import { type Failure, FailureLine, Waiting } from "./Waiting";
 
+type Progress = { progress: BookProgress | null } | null;
+
 interface GiveRowProps {
     /** 渡されたものを、見本の定跡で開いている間だけ。 */
-    waiting: { progress: BookProgress | null } | null;
+    waiting: Progress;
+    /** 選んだ定跡ファイルを開いている間だけ。 */
+    fileWaiting: Progress;
     failure: Failure | null;
     onPlace: () => void;
-    /** 並びの終わりに置く、定跡ファイルの入口。 */
-    children: ReactNode;
+    onChooseFile: () => void;
 }
 
-/** 2 つ並べても、英語の名前が狭いスマホに入る余白。 */
-const BUTTON_CLASS = "px-1 md:px-3 md:landscape:flex-1";
+const BUTTON_CLASS =
+    "relative h-12 gap-2 overflow-hidden border-wafuu-sumi-light/50 px-1 shadow-sm @[54rem]:text-base [&>svg]:size-5";
 
-/** 自分の棋譜・画像・盤の局面から始める入口。 */
-export function GiveRow({ waiting, failure, onPlace, children }: GiveRowProps) {
+/** 自分の棋譜・画像・盤の局面・定跡ファイルから始める入口。 */
+export function GiveRow({ waiting, fileWaiting, failure, onPlace, onChooseFile }: GiveRowProps) {
     const { chooseImage } = useGive();
     return (
-        <div className="flex flex-col gap-2 md:landscape:flex-row md:landscape:flex-wrap md:landscape:items-center md:landscape:gap-x-4">
-            <p className="text-sm font-medium text-wafuu-sumi max-md:sr-only md:landscape:min-w-32">
-                {t("bookPage.open.own")}
-            </p>
-            <div className="relative grid grid-cols-2 gap-2 md:portrait:grid-cols-1 md:landscape:flex md:landscape:flex-1">
-                <PasteButton align="start" className={BUTTON_CLASS} />
+        <div className="@container flex flex-col gap-2">
+            {/* 2 列に等分して名前が入らない幅では、名前の長さに合わせて分ける。 */}
+            <div className="relative grid grid-cols-[auto_auto] gap-2 max-md:@[21rem]:grid-cols-2 md:grid-cols-4 md:landscape:gap-4">
+                <PasteButton align="start" className={BUTTON_CLASS} icon={<PasteIcon />} />
                 <Button
                     variant="outline"
                     className={BUTTON_CLASS}
                     data-usage-action="book.give_image"
                     onClick={() => void chooseImage()}
                 >
+                    <PictureIcon />
                     {t("bookPage.give.image")}
                 </Button>
                 <Button variant="outline" className={BUTTON_CLASS} onClick={onPlace}>
+                    <ShogiPieceIcon />
                     {t("bookPage.give.place")}
                 </Button>
-                {children}
-                {waiting && <Waiting progress={waiting.progress} />}
+                <Button
+                    variant="outline"
+                    className={BUTTON_CLASS}
+                    data-usage-action="book.open"
+                    onClick={onChooseFile}
+                >
+                    <FolderIcon />
+                    {t("bookPage.open.chooseFile")}
+                    {fileWaiting && <Waiting progress={fileWaiting.progress} />}
+                </Button>
+                {waiting && (
+                    <div className="absolute inset-x-0 -bottom-2 h-1">
+                        <Waiting progress={waiting.progress} />
+                    </div>
+                )}
             </div>
             {failure && <FailureLine {...failure} />}
         </div>

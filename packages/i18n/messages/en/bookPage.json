@@ -160,7 +160,7 @@
     "open.open": "Open",
     "open.recent": "Continue",
     "open.more": "{n} more",
-    "open.own": "Your own game or position",
+    "open.source": "Source: 新ペタショック定跡 233万局面 (YaneuraOu team)",
     "open.sample": "Built-in book",
     "open.positions": "{count, plural, one {{n} position} other {{n} positions}}",
     "open.lastMove": "Move {n} {move}",
