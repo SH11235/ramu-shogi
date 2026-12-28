@@ -40,7 +40,7 @@ export function ExportResult({ done, exporting }: { done: ExportDone; exporting:
         (problem.of === "keep" && problem.failure !== "lost"
             ? t("bookPage.export.failure.notKept")
             : saveFailureText(problem.failure, result.file.size));
-    // どの段でも 1 行にして、下のボタンを動かさない。
+    // 始める前と行の数をそろえ、下のボタンを動かさない。
     const text = (
         <>
             <span>
@@ -54,7 +54,9 @@ export function ExportResult({ done, exporting }: { done: ExportDone; exporting:
             </span>
             {/* 影響する所だけを解いたときは、その中の数。0 でも、定跡に無いとは限らない。 */}
             {result.unscored > 0 && (
-                <span>{t("bookPage.export.unscored", { n: result.unscored })}</span>
+                <span className="basis-full">
+                    {t("bookPage.export.unscored", { n: result.unscored })}
+                </span>
             )}
         </>
     );

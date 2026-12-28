@@ -9,11 +9,13 @@ import {
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { OpenFailure } from "../BookPage";
 import { createTestBook, deferred, HIRATE } from "../book-test-support";
 import type { AfterOpen } from "../open/afterOpen";
+import { openFailure as describeFailure } from "../open/failure";
 import { walkLine } from "../positions";
 import { SAMPLE_ID, sampleLine } from "../sample";
-import { type BookView, setPanel, startView } from "../view";
+import { type BookView, fromEntrance, setPanel, startView } from "../view";
 import { BookViewer } from "./BookViewer";
 import { useBookViewer } from "./context";
 
@@ -85,12 +87,13 @@ async function show(
     reopened = opened,
     /** 開き直すのにかかる時間。 */
     waits: Promise<void> = Promise.resolve(),
-    /** この画面で開いた欄か。 */
-    opensPanel?: boolean,
 ) {
     const rootRoute = createRootRoute();
     const onClose = vi.fn();
+    let failOpening: (failure: OpenFailure | null) => void = () => undefined;
     function Page() {
+        const [openFailure, setOpenFailure] = useState<OpenFailure | null>(null);
+        failOpening = setOpenFailure;
         const [{ serial, ...shown }, setShown] = useState<
             { serial: number } & Pick<
                 ComponentProps<typeof BookViewer>,
@@ -104,7 +107,7 @@ async function show(
                 {...shown}
                 after={after}
                 opening={null}
-                openFailure={null}
+                openFailure={openFailure}
                 onOpen={async (_, { view = initial, carry } = {}) => {
                     await waits;
                     const work = carry?.();
@@ -116,7 +119,7 @@ async function show(
         );
     }
     const history = createMemoryHistory({ initialEntries: ["/book"] });
-    const state = { book: { id: book.id, view: initial, opensPanel }, bookOrigin: origin };
+    const state = { book: { id: book.id, view: initial }, bookOrigin: origin };
     history.replace("/book", state as never);
     history.flush();
     const router = createRouter({
@@ -134,6 +137,7 @@ async function show(
     return {
         router,
         onClose,
+        failOpening: (failure: OpenFailure | null) => act(async () => failOpening(failure)),
         async go(step: "back" | "forward") {
             router.history[step]();
             await settle();
@@ -501,7 +505,8 @@ describe("並べた駒から見つかった局面", () => {
 
     it("入口から並べ始めたら、一覧へ戻って欄を閉じると、入口へ戻る", async () => {
         const placed = vi.fn(async () => found(["2g2f"]));
-        const start = setPanel(startView({ start: HIRATE, startPly: 0, moves: [] }), "place").view;
+        const hirate = startView({ start: HIRATE, startPly: 0, moves: [] });
+        const start = fromEntrance(setPanel(hirate, "place").view);
         const { press, onClose } = await show(start, NOTHING, { ...book, placed });
         await press("初期配置");
         const list = foundRows();
@@ -544,10 +549,8 @@ describe("並べた駒から見つかった局面", () => {
                 matched: 1,
                 positions: positions.map((at) => ({ ...at, mirrored })),
             }));
-            const start = setPanel(
-                startView({ start: HIRATE, startPly: 0, moves: [] }),
-                "place",
-            ).view;
+            const hirate = startView({ start: HIRATE, startPly: 0, moves: [] });
+            const start = fromEntrance(setPanel(hirate, "place").view);
             const { press } = await show(start, NOTHING, { ...book, placed });
             await press("初期配置");
             /** 盤の左上が 1九。 */
@@ -642,7 +645,7 @@ describe("画像の局面", () => {
     });
 
     it("入口で渡したら、題は定跡の名前で、開いた後も戻る道を出さない", async () => {
-        const { view } = setPanel(hirate, "image");
+        const view = fromEntrance(setPanel(hirate, "image").view);
         const { press } = await show(view, { ...NOTHING, given: { message: null, image: IMAGE } });
         expect(title()).toBe("付属の定跡");
         await press("この局面を開く");
@@ -670,17 +673,16 @@ describe("入口から始めた駒並べ", () => {
     const hirate = startView({ start: HIRATE, startPly: 0, moves: [] });
 
     it("何も開かずに閉じたら、選んでいない平手の盤を出さずに、入口へ戻る", async () => {
-        const { press, onClose } = await show(setPanel(hirate, "place").view);
+        const { press, onClose } = await show(fromEntrance(setPanel(hirate, "place").view));
         await press("閉じる");
         expect(onClose).toHaveBeenCalledOnce();
     });
 
     it("候補手から開いた欄は、離れて戻ってきた後に閉じても、入口へ移らない", async () => {
-        const { view } = setPanel(hirate, "place");
-        const opened = [NOTHING, undefined, undefined, undefined, undefined, true] as const;
-        const { press, onClose } = await show(view, ...opened);
+        const { press, onClose } = await show(setPanel(hirate, "place").view);
         await press("閉じる");
         expect(onClose).not.toHaveBeenCalled();
+        expect(screen.queryByRole("heading", { name: "駒を並べる" })).toBeNull();
     });
 
     it("欄を開いたまま戻ってきたら、見ていた局面の駒から始める", async () => {
@@ -699,6 +701,16 @@ describe("入口から始めた駒並べ", () => {
         expect(onClose).not.toHaveBeenCalled();
         expect(place()).toBe("2手目 ☖8四歩");
     });
+});
+
+it("もう一度開き始めたら、前に開けなかった知らせをしまう", async () => {
+    const { failOpening } = await show(startView(YAGURA, 2, { opening: "yagura" }));
+    const source = { kind: "sample", url: "" } as const;
+    await failOpening({ source, code: "network" });
+    const failed = describeFailure("network", "sample").text;
+    screen.getByText(failed);
+    await failOpening(null);
+    expect(screen.queryByText(failed)).toBeNull();
 });
 
 describe("矢印キーで手を送ったとき", () => {

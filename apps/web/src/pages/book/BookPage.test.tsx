@@ -177,7 +177,7 @@ it("同じ画面のまま開き直したら、引き継ぐ物を渡し、別の�
     await finish();
     const start0 = startView(hirateLine());
     const { view: placing } = setPanel(start0, "place");
-    const work = { view: placing, image: null, startsInPanel: false } as ViewerWork;
+    const work = { view: placing, image: null } as ViewerWork;
     const carry = vi.fn(() => work);
     await start(MINE, { view: start0, carry });
     // 開き直す間も、前の画面で動かせる。
@@ -195,7 +195,7 @@ it("開き直しで引き継いだ物は、一覧へ離れてから戻ったと�
     await start(MINE);
     await finish();
     const view = startView(hirateLine());
-    const work = { view, image: null, startsInPanel: false } as ViewerWork;
+    const work = { view, image: null } as ViewerWork;
     await start(MINE, { view, carry: () => work });
     await finish();
     expect(page.work).toBe(work);
@@ -205,6 +205,24 @@ it("開き直しで引き継いだ物は、一覧へ離れてから戻ったと�
     expect(page.work).toBeUndefined();
 });
 
+it("一覧から欄を開いて始めたら、その印を見方に付け、開き直しで引き継いだ見方には付けない", async () => {
+    const { router, start, finish, close } = await show();
+    const { view } = setPanel(startView(hirateLine()), "place");
+    const seen = () => router.history.location.state.book?.view.startsInPanel;
+    await start(MINE, { view });
+    await finish();
+    expect(seen()).toBe(true);
+    await close();
+    await start(MINE);
+    await finish();
+    expect(seen()).toBe(false);
+    const work = { view, image: null } as ViewerWork;
+    await start(MINE, { view, carry: () => work });
+    await finish();
+    expect(page.panel).toBe("place");
+    expect(seen()).toBeUndefined();
+});
+
 it("欄を開いたまま同じ定跡を開き直しても、その欄を開いて積んだ履歴の印を残す", async () => {
     const { router, start, finish } = await show();
     await start(MINE);
@@ -212,7 +230,7 @@ it("欄を開いたまま同じ定跡を開き直しても、その欄を開い�
     const { view } = setPanel(startView(hirateLine()), "place");
     const seen = () => router.history.location.state.book;
     const reopen = async (next: BookView) => {
-        const work = { view: next, image: null, startsInPanel: false } as ViewerWork;
+        const work = { view: next, image: null } as ViewerWork;
         await start(MINE, { view: next, carry: () => work });
         await finish();
     };

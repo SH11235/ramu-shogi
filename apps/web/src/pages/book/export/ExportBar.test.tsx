@@ -221,10 +221,18 @@ it("書き出す・保存する・開くを同じ所で替え、保存したフ�
     await press(START);
     await finish();
     expect(screen.queryByRole("button", { name: START })).toBeNull();
+    // 状態の言葉は、ボタンの上の 1 つの文だけに書く。下に行を足すと、一覧が長いときにボタンが動く。
+    const onlyButtons = (name: string) =>
+        [...(button(name).parentElement?.children ?? [])].every(
+            ({ tagName }) => tagName === "BUTTON",
+        );
     screen.getByText(t("bookPage.export.notSaved"));
+    expect(onlyButtons(SAVE)).toBe(true);
     await press(SAVE);
     await screen.findByText(t("bookPage.export.saved"));
     expect(screen.queryByText(t("bookPage.export.notSaved"))).toBeNull();
+    expect(screen.queryByText(/保存先\.ybb/)).toBeNull();
+    expect(onlyButtons(OPEN)).toBe(true);
     expect(screen.queryByRole("button", { name: SAVE })).toBeNull();
     await press(OPEN);
     expect(client.keep).not.toHaveBeenCalled();

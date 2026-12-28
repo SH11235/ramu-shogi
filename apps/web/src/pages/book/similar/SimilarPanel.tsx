@@ -161,7 +161,8 @@ export function SimilarPanel({
     const above = (isTitled ? 0 : HEADING_HEIGHT) + (isOutside ? REASON_HEIGHT : 0);
     const rest = isBelow ? null : height - above - AROUND_CARDS;
     // スマホなどで札が 1 枚も入らなければ、札だけでなく、上の言葉ごと送る。
-    const low = rest !== null && rest < 9 * LOWEST_CELL + CARD_PAD;
+    const lowestCard = OTHER_HEADING + 9 * (phone ? LOW_CELL : LOWEST_CELL) + CARD_PAD;
+    const low = rest !== null && rest < lowestCard;
     useLayoutEffect(() => {
         if (low && at.sfen && panel.current) panel.current.scrollTop = 0;
     }, [low, at.sfen, panel]);
@@ -197,9 +198,10 @@ export function SimilarPanel({
             tabIndex={-1}
             aria-label={t("bookPage.similar.title")}
             className={cn(
-                "flex h-full min-w-0 flex-col outline-none md:pb-2",
+                "flex h-full min-w-0 flex-col outline-none",
                 height !== undefined && "min-h-0",
-                low && scrolls,
+                // 下の余白を欄に付けると、続きがある印が、その分だけ上に出る。
+                low ? scrolls : "md:pb-2",
             )}
             onScroll={low ? (event) => setHides(hidesMore(event.currentTarget)) : undefined}
         >
@@ -214,7 +216,11 @@ export function SimilarPanel({
             )}
             <div
                 ref={body}
-                className={cn(!flows && !low && "min-h-0 flex-1", !flows && !low && scrolls)}
+                className={cn(
+                    !flows && !low && "min-h-0 flex-1",
+                    !flows && !low && scrolls,
+                    low && "md:pb-2",
+                )}
             >
                 {searches ? (
                     <SimilarCards

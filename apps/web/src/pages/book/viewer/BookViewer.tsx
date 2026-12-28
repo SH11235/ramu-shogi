@@ -2,7 +2,6 @@ import type { BookClient, BookSource, OpenBook } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { BookNotice } from "@shogi/ui/components/book/BookNotice";
-import { useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HeaderNav } from "../../../components/HeaderNav";
 import { PageHeader } from "../../../components/PageHeader";
@@ -41,10 +40,10 @@ import {
     goBack,
     goTo,
     isBrowsing,
+    isEntering,
     isUntouched,
     openLine,
     openSimilar,
-    replacesBoard,
     setPanel,
 } from "../view";
 import { AboutDialog } from "./AboutDialog";
@@ -74,8 +73,6 @@ export interface ViewerWork {
     boards: Boards;
     image: ImageReview | null;
     similarAt: string | null;
-    /** 欄を開いた状態で始まり、閉じると定跡の一覧へ戻る。 */
-    startsInPanel: boolean;
 }
 
 interface BookViewerProps {
@@ -92,6 +89,13 @@ interface BookViewerProps {
     onOpen: (source: BookSource, options?: OpenOptions) => Promise<void>;
     /** 開く前の画面へ。 */
     onClose: () => void;
+}
+
+interface ShownNotice {
+    id: number;
+    notice: Notice;
+    /** 開き直そうとして、開けなかった知らせ。 */
+    ofOpening: boolean;
 }
 
 /** タブの題。付属の定跡の局面なら、いくつも開いたときに見分けられるようにする。ファイルと棋譜の名前は残さない。 */
@@ -316,17 +320,10 @@ export function BookViewer({
     }, [boards, image, similarAt]);
     const [preview, setPreview] = useState<{ at: string; usi: string } | null>(null);
     const [override, setBoardOverride] = useState<BoardOverride | null>(null);
-    const [notice, setNotice] = useState<{ id: number; notice: Notice } | null>(null);
+    const [notice, setNotice] = useState<ShownNotice | null>(null);
     const [changed, setChanged] = useState<ReadonlySet<string>>(new Set());
     const [reported, setReported] = useState(openFailure);
-    const { history } = useRouter();
-    const [startsInPanel] = useState(() => {
-        const at = history.location.state.book;
-        // この画面で開いた欄。離れて戻ってきても、閉じれば候補手に戻る。
-        if (at?.id === book.id && at.opensPanel) return false;
-        return work?.startsInPanel ?? replacesBoard(initial.panel);
-    });
-    const entering = startsInPanel && replacesBoard(view.panel) && isUntouched(view);
+    const entering = isEntering(view);
 
     const { sfen } = shown.current;
     // 行ごと替わると、マウスが離れた知らせは来ない。
@@ -342,7 +339,8 @@ export function BookViewer({
         return () => clearTimeout(timer);
     }, [changed]);
 
-    const notify = (next: Notice) => setNotice((old) => ({ id: (old?.id ?? 0) + 1, notice: next }));
+    const notify = (next: Notice, ofOpening = false) =>
+        setNotice((old) => ({ id: (old?.id ?? 0) + 1, notice: next, ofOpening }));
     if (reported !== openFailure) {
         setReported(openFailure);
         if (openFailure) {
@@ -352,11 +350,11 @@ export function BookViewer({
                 label: t("bookPage.viewer.reload"),
                 onSelect: () => window.location.reload(),
             };
-            notify({
-                message: text,
-                action: recovery === "reload" ? reload : undefined,
-                persistent: true,
-            });
+            const action = recovery === "reload" ? reload : undefined;
+            notify({ message: text, action, persistent: true }, true);
+        } else {
+            // もう一度開き始めた。前の失敗を、開き直しの進みと並べない。
+            setNotice((now) => (now?.ofOpening ? null : now));
         }
     }
 
@@ -401,7 +399,7 @@ export function BookViewer({
             update((now) => setPanel(now, "image"));
         },
         flip: () => update(flip),
-        notify,
+        notify: (next) => notify(next),
         settleNotice: () => setNotice((now) => (now?.notice.persistent ? now : null)),
         markChanged: (keys) => setChanged(new Set(keys)),
         openBook(source, { keepView, view: chosen } = {}) {
@@ -411,7 +409,6 @@ export function BookViewer({
                 ...latest.current,
                 view: latestView(),
                 boards: carryOver(latest.current.boards),
-                startsInPanel,
             });
             return onOpen(source, {
                 view: kept,

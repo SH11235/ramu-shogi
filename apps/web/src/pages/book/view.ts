@@ -60,6 +60,8 @@ export interface BookView extends BookRoute {
      * その手前から別の手を試す前の局面。
      */
     left?: readonly BookRoute[];
+    /** 入口から、欄を開いた状態で始めた。 */
+    startsInPanel?: boolean;
 }
 
 export interface ViewChange {
@@ -227,6 +229,16 @@ function track(now: BookView, shown = now.opened.shown): BookView {
 
 /** 盤に、いまの手順と違う局面を出す欄か。 */
 export const replacesBoard = (panel: BookPanel) => panel === "image" || panel === "place";
+
+/** 入口から開く画面。 */
+export const fromEntrance = (view: BookView): BookView => ({
+    ...view,
+    startsInPanel: replacesBoard(view.panel),
+});
+
+/** 入口から欄で始めて、まだ何も開いていない。欄を閉じると、選んでいない盤でなく、入口へ戻る。 */
+export const isEntering = (view: BookView) =>
+    view.startsInPanel === true && replacesBoard(view.panel) && isUntouched(view);
 
 /** 盤を差し替えて使う欄は、別の手順へ移ったら閉じる。 */
 const panelAfterMove = (panel: BookPanel): BookPanel => (replacesBoard(panel) ? "moves" : panel);
@@ -531,8 +543,10 @@ const isOpened = (value: unknown): value is OpenedLine => {
 /** `history.state` か端末に残っていたもの。前の版が書いた形なら null。 */
 export function restoreView(value: unknown): BookView | null {
     if (!isRoute(value)) return null;
-    const { opened, before, given, panel, flipped, left } = value as Partial<BookView>;
+    const { opened, before, given, panel, flipped, left, startsInPanel } =
+        value as Partial<BookView>;
     if (!isOpened(opened) || !isOptional(given, "string")) return null;
+    if (startsInPanel !== undefined && typeof startsInPanel !== "boolean") return null;
     if (left !== undefined && !(Array.isArray(left) && left.every(isRoute))) return null;
     if (!BOOK_PANELS.some((name) => name === panel) || typeof flipped !== "boolean") return null;
     if (before !== null && !restoreView(before)) return null;

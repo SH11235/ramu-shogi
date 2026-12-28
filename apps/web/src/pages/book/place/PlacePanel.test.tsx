@@ -485,7 +485,9 @@ it("スマホで一覧を開いたまま探せなくなったら、一覧を引�
     await act(async () => rerender(<Screen layout={layout} failure="gone" />));
     const list = () => screen.queryByRole("dialog", { name: t("bookPage.place.found") });
     expect(list()).toBeNull();
-    expect(screen.getByRole("alert").textContent).toContain(t("bookPage.moves.unreadable"));
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain(t("bookPage.moves.unreadable"));
+    expect(document.activeElement).toBe(alert.parentElement);
     vi.mocked(book.placed).mockResolvedValue({ matched: 77, positions: [at(["2g2f"])] });
     changed.mockReturnValue({ ...book.getState(), additions: { ...additions } });
     await act(async () => rerender(<Screen layout={layout} />));

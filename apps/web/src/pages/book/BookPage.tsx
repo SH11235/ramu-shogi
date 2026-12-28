@@ -32,6 +32,7 @@ import type { BookSearch } from "./search";
 import { unsavedView } from "./unsaved";
 import {
     type BookView,
+    fromEntrance,
     isBrowsing,
     lineEnd,
     panelAfterReload,
@@ -199,7 +200,9 @@ export default function BookPage() {
                 return;
             }
             const work = carry?.();
-            const next: Opened = work ? { ...found, work, view: work.view } : found;
+            const next: Opened = work
+                ? { ...found, work, view: work.view }
+                : { ...found, view: fromEntrance(found.view) };
             shown.current = next;
             setOpened(next);
             const { book, view } = next;

@@ -5,14 +5,17 @@ import {
     type BookView,
     backTarget,
     backTo,
+    backToPlaced,
     branchPly,
     choose,
     cutView,
     flip,
+    fromEntrance,
     goBack,
     goTo,
     isAtFork,
     isAway,
+    isEntering,
     isStartPly,
     kifuMoveAt,
     onKifu,
@@ -516,5 +519,27 @@ describe("欄と履歴", () => {
         ]);
         const far = { ...line("a"), startPly: 1e30 };
         expect(restoreView(startView(far))).toBeNull();
+    });
+});
+
+describe("入口から欄で始めた画面", () => {
+    const start = startView(line());
+    const image = fromEntrance(setPanel(start, "image").view);
+
+    it("別の欄に替えても、並べて開いた局面から戻っても、入口から始めたままにする", () => {
+        const place = setPanel(image, "place").view;
+        const opened = openLine(place, line("p"), "placed", {}).view;
+        expect([image, place].map(isEntering)).toEqual([true, true]);
+        expect(isEntering(opened)).toBe(false);
+        expect(isEntering(backToPlaced({ ...opened, before: null }, place).view)).toBe(true);
+    });
+
+    it("候補手から開いた欄は、入口から始めた画面にしない", () => {
+        expect(isEntering(setPanel(fromEntrance(start), "place").view)).toBe(false);
+    });
+
+    it("履歴に書いて読み戻しても残し、形の違う印は読まない", () => {
+        expect(restoreView(structuredClone(image))).toEqual(image);
+        expect(restoreView({ ...image, startsInPanel: "yes" })).toBeNull();
     });
 });

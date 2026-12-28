@@ -37,7 +37,9 @@ export function ExportStart({ failure, onStart }: ExportStartProps) {
     const note = (
         <>
             <span>{t(spreads ? "bookPage.export.notSpread" : "bookPage.export.originalKept")}</span>
-            {state.unscored && <span>{t("bookPage.export.unscoredNote")}</span>}
+            {state.unscored && (
+                <span className="basis-full">{t("bookPage.export.unscoredNote")}</span>
+            )}
         </>
     );
     return (

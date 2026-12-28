@@ -27,6 +27,7 @@ import { lineEnd } from "../view";
 import { useBookViewer } from "../viewer/context";
 import { Panel, PanelBody } from "../viewer/Panel";
 import { PanelSheet } from "../viewer/PanelSheet";
+import { usePanelFocus } from "../viewer/usePanelFocus";
 import {
     boardOf,
     canPromote,
@@ -274,6 +275,8 @@ export function PlacePanel() {
     const phone = layout.kind === "phone";
     // 読めなくなった定跡では、次の盤を探す間も、一覧のボタンに戻さない。
     const troubled = search.failed || (failure !== null && !empty && !search.result);
+    // 引っ込めた一覧の中にあったフォーカスを、代わりに出す知らせへ移す。
+    const trouble = usePanelFocus<HTMLDivElement>(phone && troubled && listed);
 
     const hold = (next: Held) => setPlacing((now) => ({ ...now, held: next }));
     const edit = (next: Placement) => setPlacing((now) => withBoard(now, next));
@@ -412,7 +415,9 @@ export function PlacePanel() {
                     {editor}
                     {/* 開いている一覧も引っ込める。開き直せなかった理由が、一覧の後ろに隠れる。 */}
                     {troubled ? (
-                        positions
+                        <div ref={trouble} tabIndex={-1} className="outline-none">
+                            {positions}
+                        </div>
                     ) : (
                         <PanelSheet
                             title={listTitle}

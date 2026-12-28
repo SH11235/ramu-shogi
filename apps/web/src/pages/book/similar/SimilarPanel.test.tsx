@@ -194,19 +194,20 @@ describe("定跡に無い局面", () => {
     });
 
     it.each([
-        ["横向きのスマホ", bookLayout(844, 390)],
-        ["縦向きのスマホ", bookLayout(390, 664)],
+        ["横向きのスマホ", bookLayout(844, 390), 190],
+        ["縦向きのスマホ", bookLayout(390, 664), 215],
+        ["札にわずかに足りない縦向きのスマホ", bookLayout(390, 750), 292],
     ])(
         "札が 1 枚も入らない%sでは、上の言葉ごと送り、局面が替わったら上から見せる",
-        async (_, layout) => {
+        async (_, layout, room) => {
             vi.stubGlobal("ResizeObserver", function ResizeObserver(measure: () => void) {
                 return { observe: measure, disconnect: () => undefined };
             });
-            vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(190);
+            vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(room);
             vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(600);
             const more = () => document.querySelector("[data-more-below]");
             const Low = () => (
-                <SimilarPanel at={useBookViewer().current} height={190} returning={returning} />
+                <SimilarPanel at={useBookViewer().current} height={room} returning={returning} />
             );
             const findAll: Similar = async (_, onFound) => {
                 for (const position of variants) onFound(position);
@@ -223,7 +224,7 @@ describe("定跡に無い局面", () => {
             expect(between.some(scrolls)).toBe(false);
             expect(scrolls(panel)).toBe(true);
             expect(more()).toBeTruthy();
-            panel.scrollTop = 410;
+            panel.scrollTop = 600 - room;
             fireEvent.scroll(panel);
             expect(more()).toBeNull();
             await setView(startView({ ...outside, moves: [...outside.moves, "3c3d"] }, 4));
