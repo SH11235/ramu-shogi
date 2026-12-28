@@ -40,7 +40,7 @@ export function ExportResult({ done, exporting }: { done: ExportDone; exporting:
         (problem.of === "keep" && problem.failure !== "lost"
             ? t("bookPage.export.failure.notKept")
             : saveFailureText(problem.failure, result.file.size));
-    // 始める前と行の数をそろえ、下のボタンを動かさない。
+    // 注記は別の行にして、保存する前と後で行の数を変えない。変わると、下のボタンが動く。
     const text = (
         <>
             <span>

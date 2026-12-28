@@ -42,6 +42,10 @@ export const besideLine = ({ view, layout }: Pick<BookViewer, "view" | "layout">
 export const coversPage = ({ view, layout }: Pick<BookViewer, "view" | "layout">) =>
     layout.kind === "phone" && (view.panel === "added" || view.panel === "cut");
 
+/** 渡された画像は履歴に残らない。戻る・進むで画像の欄だけが開いたら、代わりに次の手を出す。 */
+export const lacksImage = ({ view, image }: Pick<BookViewer, "view" | "image">) =>
+    view.panel === "image" && !image;
+
 interface PanelAreaProps {
     analysis: AnalysisSwitch;
     reader: ReaderState;
@@ -53,11 +57,10 @@ interface PanelAreaProps {
 /** 盤の塊のほかの所。 */
 export function PanelArea({ analysis, reader, table, exporting, tree }: PanelAreaProps) {
     const viewer = useBookViewer();
-    const { view, layout, image } = viewer;
+    const { view, layout } = viewer;
     const { panel } = view;
     const room = useNoticeRoom(layout);
-    // 画像は履歴に残らないので、戻る・進むで欄だけが開くことがある。
-    if (panel === "moves" || panel === "analyze" || (panel === "image" && !image)) {
+    if (panel === "moves" || panel === "analyze" || lacksImage(viewer)) {
         return (
             <div style={areaStyle(viewer)}>
                 <MovesArea

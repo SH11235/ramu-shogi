@@ -160,25 +160,25 @@ export function SimilarPanel({
     const isTitled = !flows && !tree && !isOutside;
     const above = (isTitled ? 0 : HEADING_HEIGHT) + (isOutside ? REASON_HEIGHT : 0);
     const rest = isBelow ? null : height - above - AROUND_CARDS;
-    // スマホなどで札が 1 枚も入らなければ、札だけでなく、上の言葉ごと送る。
-    const lowestCard = OTHER_HEADING + 9 * (phone ? LOW_CELL : LOWEST_CELL) + CARD_PAD;
-    const low = rest !== null && rest < lowestCard;
+    // 札が 1 枚も入らない低い欄とスマホでは、札だけでなく、上の言葉ごと送る。
+    const lowestCard = OTHER_HEADING + 9 * LOWEST_CELL + CARD_PAD;
+    const whole = rest !== null && (phone || rest < lowestCard);
     useLayoutEffect(() => {
-        if (low && at.sfen && panel.current) panel.current.scrollTop = 0;
-    }, [low, at.sfen, panel]);
+        if (whole && at.sfen && panel.current) panel.current.scrollTop = 0;
+    }, [whole, at.sfen, panel]);
     const body = useRef<HTMLDivElement>(null);
     const [hides, setHides] = useState(false);
     useLayoutEffect(() => {
         const element = panel.current;
-        if (!low || !element || !body.current) return;
+        if (!whole || !element || !body.current) return;
         const observer = new ResizeObserver(() => setHides(hidesMore(element)));
         observer.observe(element);
         observer.observe(body.current);
         return () => observer.disconnect();
-    }, [low, panel]);
-    // 途中で切れた札を出さない。スマホでは送って見る。
-    const room = low || phone ? null : rest;
-    const roomy = phone || low ? LOW_CELL : isNarrow(layout) ? SMALL_CELL : SIMILAR_CELL;
+    }, [whole, panel]);
+    // 途中で切れた札を出さない。欄ごと送るときは、送って見る。
+    const room = whole ? null : rest;
+    const roomy = phone || whole ? LOW_CELL : isNarrow(layout) ? SMALL_CELL : SIMILAR_CELL;
     // 低い欄では、2 枚が入るまで盤を小さくする。
     const cellFor = (cards: number) =>
         Math.floor((((room ?? 0) - OTHER_HEADING) / cards - CARD_PAD) / 9);
@@ -201,9 +201,9 @@ export function SimilarPanel({
                 "flex h-full min-w-0 flex-col outline-none",
                 height !== undefined && "min-h-0",
                 // 下の余白を欄に付けると、続きがある印が、その分だけ上に出る。
-                low ? scrolls : "md:pb-2",
+                whole ? scrolls : "md:pb-2",
             )}
-            onScroll={low ? (event) => setHides(hidesMore(event.currentTarget)) : undefined}
+            onScroll={whole ? (event) => setHides(hidesMore(event.currentTarget)) : undefined}
         >
             {isOutside && analysis && (
                 <OutsideHead at={at} analysis={analysis} className="md:px-0" />
@@ -217,9 +217,9 @@ export function SimilarPanel({
             <div
                 ref={body}
                 className={cn(
-                    !flows && !low && "min-h-0 flex-1",
-                    !flows && !low && scrolls,
-                    low && "md:pb-2",
+                    !flows && !whole && "min-h-0 flex-1",
+                    !flows && !whole && scrolls,
+                    whole && "md:pb-2",
                 )}
             >
                 {searches ? (
@@ -245,7 +245,7 @@ export function SimilarPanel({
                     )
                 )}
             </div>
-            {low && hides && (
+            {whole && hides && (
                 <div className="sticky bottom-0 shrink-0">
                     <MoreBelow />
                 </div>

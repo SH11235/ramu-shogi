@@ -60,7 +60,7 @@ export interface BookView extends BookRoute {
      * その手前から別の手を試す前の局面。
      */
     left?: readonly BookRoute[];
-    /** 入口から、欄を開いた状態で始めた。 */
+    /** 入口から欄で始めて、まだ何も開いていない。欄を閉じると、選んでいない盤でなく、入口へ戻る。 */
     startsInPanel?: boolean;
 }
 
@@ -101,7 +101,9 @@ export function startView(line: BookLine, ply = line.startPly, about?: Opening):
 const DEPTH = 3;
 
 const kept = (view: BookView | null, depth = DEPTH): BookView | null =>
-    view && depth > 0 ? { ...view, panel: "moves", before: kept(view.before, depth - 1) } : null;
+    view && depth > 0
+        ? { ...withPanel(view, "moves"), before: kept(view.before, depth - 1) }
+        : null;
 
 /**
  * `view` から切り出した定跡を開く画面。開いた手順の、分かれた所から先は切り出しに入らないので、
@@ -233,18 +235,19 @@ export const replacesBoard = (panel: BookPanel) => panel === "image" || panel ==
 /** 入口から開く画面。 */
 export const fromEntrance = (view: BookView): BookView => ({
     ...view,
-    startsInPanel: replacesBoard(view.panel),
+    startsInPanel: replacesBoard(view.panel) && isUntouched(view),
 });
 
-/** 入口から欄で始めて、まだ何も開いていない。欄を閉じると、選んでいない盤でなく、入口へ戻る。 */
-export const isEntering = (view: BookView) =>
-    view.startsInPanel === true && replacesBoard(view.panel) && isUntouched(view);
+/** 入口から始めた印は、盤を差し替える欄の間だけ残す。 */
+function withPanel(view: BookView, panel: BookPanel): BookView {
+    return { ...view, panel, startsInPanel: replacesBoard(panel) ? view.startsInPanel : undefined };
+}
 
 /** 盤を差し替えて使う欄は、別の手順へ移ったら閉じる。 */
 const panelAfterMove = (panel: BookPanel): BookPanel => (replacesBoard(panel) ? "moves" : panel);
 
 const moveTo = (view: BookView, route: BookRoute, given = view.given): ViewChange => ({
-    view: track({ ...view, ...route, given, panel: panelAfterMove(view.panel) }),
+    view: track(withPanel({ ...view, ...route, given }, panelAfterMove(view.panel))),
     history: "push",
 });
 
@@ -472,7 +475,7 @@ export const isBrowsing = ({ panel }: BookView) => panel === "moves" || panel ==
 
 /** 検討は次の手の欄の中で始まるので、「戻る」で止めるものにしない。 */
 export function setPanel(view: BookView, panel: BookPanel): ViewChange {
-    const next = { ...view, panel };
+    const next = withPanel(view, panel);
     return { view: next, history: isBrowsing(next) || panel === view.panel ? "replace" : "push" };
 }
 

@@ -404,19 +404,27 @@ it("似た局面を探すところで定跡を読めなくなっても、開き�
     expect(failed.textContent).toContain(t("bookPage.moves.unreadable"));
 });
 
-it.each([
-    ["定跡にある盤", HIRATE],
-    ["似た局面だけがある盤", KINGS],
-])("%sを見つけた後に定跡を読めなくなっても、開き直させる", async (_, sfen) => {
-    reader.read.mockResolvedValue(readAs(cellsOf(sfen)));
-    const { book } = setup(WIDE, sfen === HIRATE ? [route(["2g2f"])] : [], null, "gone");
-    await waitFor(() => expect(book.withBoard).toHaveBeenCalled());
-    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
-    const failed = screen.getByRole("alert");
+it("見つけた後に定跡を読めなくなったら、見つけた局面でなく、開き直すボタンを出す", async () => {
+    reader.read.mockResolvedValue(readAs(cellsOf(HIRATE)));
+    setup(WIDE, [route(["2g2f"])], null, "gone");
+    const failed = await screen.findByRole("alert");
     expect(failed.textContent).toContain(t("bookPage.moves.unreadable"));
-    expect(screen.getAllByRole("alert")).toHaveLength(1);
-    expect(screen.queryByRole("heading", { name: t("bookPage.similar.title") })).toBeNull();
     expect(screen.queryByRole("button", { name: t("bookPage.image.open") })).toBeNull();
+});
+
+it.each([
+    ["スマホ", PHONE],
+    ["広い画面", WIDE],
+])("%sで定跡を読めなくなっても、定跡に無い盤は、手番と持ち駒を入れて開ける", async (_, layout) => {
+    reader.read.mockResolvedValue(readAs(cellsOf(KINGS)));
+    const { open } = setup(layout, [], null, "gone");
+    const failed = await screen.findByRole("alert");
+    expect(failed.textContent).toContain(t("bookPage.moves.unreadable"));
+    expect(screen.queryByRole("heading", { name: t("bookPage.similar.title") })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: t("bookPage.image.openAsIs") }));
+    expect(screen.getAllByRole("alert")).toEqual([failed]);
+    fireEvent.click(named(t("bookPage.image.openMissing")));
+    expect(open).toHaveBeenCalledOnce();
 });
 
 it("定跡に無い盤を、手番と持ち駒を入れて開く", async () => {

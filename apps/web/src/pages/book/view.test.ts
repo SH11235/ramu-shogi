@@ -15,7 +15,6 @@ import {
     goTo,
     isAtFork,
     isAway,
-    isEntering,
     isStartPly,
     kifuMoveAt,
     onKifu,
@@ -523,19 +522,30 @@ describe("欄と履歴", () => {
 });
 
 describe("入口から欄で始めた画面", () => {
+    const isEntering = ({ startsInPanel }: BookView) => startsInPanel === true;
     const start = startView(line());
     const image = fromEntrance(setPanel(start, "image").view);
 
+    const place = setPanel(image, "place").view;
+    const opened = openLine(place, line("p"), "placed", {}).view;
+
     it("別の欄に替えても、並べて開いた局面から戻っても、入口から始めたままにする", () => {
-        const place = setPanel(image, "place").view;
-        const opened = openLine(place, line("p"), "placed", {}).view;
-        expect([image, place].map(isEntering)).toEqual([true, true]);
-        expect(isEntering(opened)).toBe(false);
-        expect(isEntering(backToPlaced({ ...opened, before: null }, place).view)).toBe(true);
+        const back = backToPlaced({ ...opened, before: null }, place).view;
+        expect([image, place, back].map(isEntering)).toEqual([true, true, true]);
     });
 
     it("候補手から開いた欄は、入口から始めた画面にしない", () => {
         expect(isEntering(setPanel(fromEntrance(start), "place").view)).toBe(false);
+        expect(isEntering(fromEntrance(setPanel(reading(), "place").view))).toBe(false);
+    });
+
+    it("局面を開くか候補手へ移ったら、平手を選び直して欄を開いても、入口から始めた画面にしない", () => {
+        const hirate = openLine(opened, line(), "book", { opening: null }).view;
+        const moves = setPanel(place, "moves").view;
+        expect([opened, hirate, moves].some(isEntering)).toBe(false);
+        expect(isEntering(setPanel(hirate, "place").view)).toBe(false);
+        expect(isEntering(setPanel(moves, "place").view)).toBe(false);
+        expect(openLine(place, line("p"), "placed", {}).view.before?.startsInPanel).toBeFalsy();
     });
 
     it("履歴に書いて読み戻しても残し、形の違う印は読まない", () => {

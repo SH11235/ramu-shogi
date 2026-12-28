@@ -678,6 +678,14 @@ describe("入口から始めた駒並べ", () => {
         expect(onClose).toHaveBeenCalledOnce();
     });
 
+    it("画像が残っていなければ、候補手を出し、題の横から別の定跡へ移れるようにする", async () => {
+        const { onClose } = await show(fromEntrance(setPanel(hirate, "image").view));
+        screen.getByRole("button", { name: "検討" });
+        expect(title()).not.toBe("付属の定跡");
+        await pressKey("Escape");
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
     it("候補手から開いた欄は、離れて戻ってきた後に閉じても、入口へ移らない", async () => {
         const { press, onClose } = await show(setPanel(hirate, "place").view);
         await press("閉じる");

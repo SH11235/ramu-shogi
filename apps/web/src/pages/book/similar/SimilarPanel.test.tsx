@@ -196,42 +196,36 @@ describe("定跡に無い局面", () => {
     it.each([
         ["横向きのスマホ", bookLayout(844, 390), 190],
         ["縦向きのスマホ", bookLayout(390, 664), 215],
-        ["札にわずかに足りない縦向きのスマホ", bookLayout(390, 750), 292],
-    ])(
-        "札が 1 枚も入らない%sでは、上の言葉ごと送り、局面が替わったら上から見せる",
-        async (_, layout, room) => {
-            vi.stubGlobal("ResizeObserver", function ResizeObserver(measure: () => void) {
-                return { observe: measure, disconnect: () => undefined };
-            });
-            vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(room);
-            vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(600);
-            const more = () => document.querySelector("[data-more-below]");
-            const Low = () => (
-                <SimilarPanel at={useBookViewer().current} height={room} returning={returning} />
-            );
-            const findAll: Similar = async (_, onFound) => {
-                for (const position of variants) onFound(position);
-            };
-            const { setView } = show(startView(outside, 3), findAll, { layout, children: <Low /> });
-            const panel = await screen.findByRole("region", { name: "似た局面" });
-            const cards = await screen.findAllByRole("button", { name: /最善/ });
-            expect(cards).toHaveLength(3);
-            const scrolls = (element: Element | null) =>
-                element?.className.includes("overflow-y-auto");
-            const between = [...panel.querySelectorAll("*")].filter((box) =>
-                box.contains(cards[0]),
-            );
-            expect(between.some(scrolls)).toBe(false);
-            expect(scrolls(panel)).toBe(true);
-            expect(more()).toBeTruthy();
-            panel.scrollTop = 600 - room;
-            fireEvent.scroll(panel);
-            expect(more()).toBeNull();
-            await setView(startView({ ...outside, moves: [...outside.moves, "3c3d"] }, 4));
-            expect(screen.getByRole("region", { name: "似た局面" })).toBe(panel);
-            expect(panel.scrollTop).toBe(0);
-        },
-    );
+        ["縦に長いスマホ", bookLayout(390, 844), 386],
+    ])("%sでは、上の言葉ごと送り、局面が替わったら上から見せる", async (_, layout, room) => {
+        vi.stubGlobal("ResizeObserver", function ResizeObserver(measure: () => void) {
+            return { observe: measure, disconnect: () => undefined };
+        });
+        vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(room);
+        vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(600);
+        const more = () => document.querySelector("[data-more-below]");
+        const Low = () => (
+            <SimilarPanel at={useBookViewer().current} height={room} returning={returning} />
+        );
+        const findAll: Similar = async (_, onFound) => {
+            for (const position of variants) onFound(position);
+        };
+        const { setView } = show(startView(outside, 3), findAll, { layout, children: <Low /> });
+        const panel = await screen.findByRole("region", { name: "似た局面" });
+        const cards = await screen.findAllByRole("button", { name: /最善/ });
+        expect(cards).toHaveLength(3);
+        const scrolls = (element: Element | null) => element?.className.includes("overflow-y-auto");
+        const between = [...panel.querySelectorAll("*")].filter((box) => box.contains(cards[0]));
+        expect(between.some(scrolls)).toBe(false);
+        expect(scrolls(panel)).toBe(true);
+        expect(more()).toBeTruthy();
+        panel.scrollTop = 600 - room;
+        fireEvent.scroll(panel);
+        expect(more()).toBeNull();
+        await setView(startView({ ...outside, moves: [...outside.moves, "3c3d"] }, 4));
+        expect(screen.getByRole("region", { name: "似た局面" })).toBe(panel);
+        expect(panel.scrollTop).toBe(0);
+    });
 
     it("手番の違う局面は、題を付けて後ろにまとめる", async () => {
         const [near, other] = variants;

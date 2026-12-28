@@ -40,7 +40,6 @@ import {
     goBack,
     goTo,
     isBrowsing,
-    isEntering,
     isUntouched,
     openLine,
     openSimilar,
@@ -59,7 +58,7 @@ import {
 import { FindMenu } from "./FindMenu";
 import { HelpDialog } from "./HelpDialog";
 import { PANEL_TITLE_HEIGHT } from "./Panel";
-import { besideLine, coversPage, PanelArea } from "./PanelArea";
+import { besideLine, coversPage, lacksImage, PanelArea } from "./PanelArea";
 import { ReturnButton } from "./ReturnButton";
 import { TitleRow } from "./TitleRow";
 import { useBookKeys } from "./useBookKeys";
@@ -323,7 +322,7 @@ export function BookViewer({
     const [notice, setNotice] = useState<ShownNotice | null>(null);
     const [changed, setChanged] = useState<ReadonlySet<string>>(new Set());
     const [reported, setReported] = useState(openFailure);
-    const entering = isEntering(view);
+    const entering = view.startsInPanel === true && !lacksImage({ view, image });
 
     const { sfen } = shown.current;
     // 行ごと替わると、マウスが離れた知らせは来ない。

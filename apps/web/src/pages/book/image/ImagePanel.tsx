@@ -264,8 +264,8 @@ interface FoundProps {
 function Found({ matches, near, settled, onOpen, failed, retry, opening, onOpening }: FoundProps) {
     const { failure, state } = useBookViewer();
     const notation = useMoveDisplayNotation();
-    // 見つけた後に読めなくなっても、もうどの局面も開けない。
-    if (state.failure || (failed && failure)) return <UnreadableBook />;
+    // 見つけてあった局面も、読めなくなった後に開くと、その先の手が出ない。
+    if ((failed && failure) || (state.failure && matches?.length)) return <UnreadableBook />;
     if (failed) {
         return (
             <div className="flex flex-col items-start gap-2">
@@ -445,6 +445,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
                 />
             )}
             {!(reviewsFirst && (phone || allBeside)) && review}
+            {none && state.failure && <UnreadableBook />}
             {none && !state.failure && (
                 <section>
                     <h3 className="border-b border-border py-2 text-base font-medium">
