@@ -1,4 +1,5 @@
 import type { AddedGroup, AddedStep, AheadMove, SimilarPosition } from "@shogi/book-client";
+import { t } from "@shogi/i18n";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -102,18 +103,36 @@ it("欄の高さは、出している行の分だけにする", async () => {
     expect(scroller?.style.height).toBe(rem(bookLayout(1280, 800).moveRow));
 });
 
-it("棋譜が定跡の終わりまで来ても、1 手で定跡に戻れるなら、そう書いて手を並べる", async () => {
+describe("定跡の終わり", () => {
     const line = { ...VIEW.line, moves: ["2g2f"] };
-    const { view } = openLine(VIEW, line, "kifu", { ply: 1 });
-    for (const [lines, text] of [
-        [{ "": "2g2f:44", "2g2f 3c3d": "7g7f:35" }, "ここから定跡に戻れます"],
-        [{ "": "2g2f:44" }, "この先の手は定跡にありません"],
-    ] as const) {
+    const views = {
+        棋譜: openLine(VIEW, line, "kifu", { ply: 1 }).view,
+        自分で選んだ手順: startView(line, 1),
+    };
+    const setUp = (lines: Record<string, string>, view: BookView) => {
         const book = { ...createTestBook(lines).book, similar: async () => undefined };
-        const { unmount } = render(<Page book={book} view={view} />);
-        expect(await screen.findByText(text)).toBeTruthy();
-        unmount();
-    }
+        const choose = vi.fn();
+        render(<Page book={book} view={view} actions={{ choose }} />);
+        return choose;
+    };
+
+    it.each(Object.entries(views))(
+        "%sで来ても、1 手で定跡に戻れるなら、そう書いて手を並べる",
+        async (_, view) => {
+            const choose = setUp({ "": "2g2f:44", "2g2f 3c3d": "7g7f:35" }, view);
+            await screen.findByText("ここから定跡に戻れます");
+            fireEvent.click(await screen.findByRole("button", { name: /^3四歩/ }));
+            expect(choose.mock.lastCall?.[0]).toBe("3c3d");
+        },
+    );
+
+    it.each([
+        ["棋譜", "この先の手は定跡にありません"],
+        ["自分で選んだ手順", "定跡は1手目 ☗2六歩 までです"],
+    ] as const)("%sで来て、戻れる手が無ければ、終わりだと書く", async (from, text) => {
+        setUp({ "": "2g2f:44" }, views[from]);
+        await screen.findByText(text);
+    });
 });
 
 describe("送った位置", () => {
@@ -580,7 +599,9 @@ describe("検討", () => {
         const actions = { choose: vi.fn() };
         const reading = testReading(HIRATE, 9, "2g2f:50");
         const { rerender } = render(<Page book={book} reading={reading} actions={actions} />);
-        fireEvent.click(await screen.findByRole("button", { name: "2六歩 先を読む" }));
+        fireEvent.click(
+            await screen.findByRole("button", { name: `2六歩 ${t("bookPage.analyze.readAhead")}` }),
+        );
         expect(continuation).toHaveBeenCalledOnce();
         const view = startView({ ...VIEW.line, moves: ["7g7f"] }, 1);
         rerender(<Page book={book} view={view} reading={reading} actions={actions} />);

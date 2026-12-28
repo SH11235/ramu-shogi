@@ -263,9 +263,11 @@ export interface TreeColumns {
     next: number;
 }
 
-/** 検討の値とボタンまで入る、次の候補の列の幅と、手の名前が 1 段に入る、いままでの手の列の幅。 */
+/** 検討の値とボタンまで入る、次の候補の列の幅。 */
 const SLIMMEST_TABLE = 248;
-const NARROWEST_COLUMN = 108;
+/** いままでの手の列の、手の名前だけなら入る幅と、評価値も並べられる幅。 */
+const NARROWEST_COLUMN = 76;
+export const VALUED_COLUMN = 108;
 
 /** 棋譜を隣に置ける幅では、次の候補の列を表と同じ幅にし、棋譜の場所に、いままでの手を 2 列並べる。 */
 export function treeColumns(layout: BookLayout): TreeColumns {

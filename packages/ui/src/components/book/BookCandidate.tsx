@@ -625,7 +625,7 @@ export function BookMoreRow({ label, name, open = false, onPress }: BookMoreRowP
             data-book-candidate=""
             aria-label={name}
             aria-expanded={open}
-            className="flex h-full w-full cursor-pointer items-center justify-center gap-1 bg-wafuu-washi px-3 text-sm text-wafuu-sumi hover:bg-wafuu-washi-warm focus-visible:focus-ring-inset"
+            className="flex h-full w-full cursor-pointer items-center justify-center gap-1 bg-wafuu-washi px-1 text-sm text-wafuu-sumi hover:bg-wafuu-washi-warm focus-visible:focus-ring-inset"
             onClick={onPress}
         >
             {label}

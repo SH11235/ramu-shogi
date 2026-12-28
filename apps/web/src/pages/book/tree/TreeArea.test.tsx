@@ -135,3 +135,15 @@ it("選ばなかった手の先が定跡に無ければ、移る前に「ここ�
     await screen.findByRole("button", { name: "1手目 ☗1六歩 3位 評価値 +30 ここまで" });
     expect(past().getByRole("button", { name: "1手目 ☗7六歩 1位 評価値 +44" })).toBeTruthy();
 });
+
+it.each([
+    [360, "+44"],
+    [340, ""],
+])(
+    "幅 %i のスマホの、いままでの手の列に出す値は「%s」で、読み上げる名前にはいつも入れる",
+    async (w, value) => {
+        show(["2g2f"], [w, 640]);
+        const chosen = await past().findByRole("button", { name: /2六歩.*\+44/ });
+        expect(chosen.textContent).toBe(`12六歩${value}`);
+    },
+);

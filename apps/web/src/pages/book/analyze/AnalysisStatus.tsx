@@ -27,11 +27,18 @@ export function AnalysisStatus({ table, analysis, ready, slim }: AnalysisStatusP
         (from === to || slim
             ? t("bookPage.analyze.depth", { n: from })
             : t("bookPage.analyze.depthRange", { from, to }));
-    if (slim && depth && analysis.reading) {
+    const waiting = t(ready ? "bookPage.analyze.searching" : "bookPage.analyze.preparing");
+    if (slim && analysis.reading) {
         return (
-            // 字の長い言語で幅が足りなければ、絵の方が次の段へ折り返して隠れる。深さの数は途中で切らない。
+            // 字の長い言語で幅が足りなければ、絵の方が次の段へ折り返して隠れる。字は途中で切らない。
             <span className="flex h-7 min-w-0 flex-row-reverse flex-wrap content-start gap-x-1 overflow-hidden">
-                <span className="flex h-7 items-center">{depth}</span>
+                {depth ? (
+                    <span className="flex h-7 items-center">{depth}</span>
+                ) : (
+                    <span role="status" className="max-w-full truncate leading-7">
+                        {waiting}
+                    </span>
+                )}
                 <span className="flex h-7 items-center">
                     <RamRunningIcon dotSize={1} />
                 </span>
@@ -43,15 +50,10 @@ export function AnalysisStatus({ table, analysis, ready, slim }: AnalysisStatusP
             {analysis.reading && (
                 <>
                     {/* 絵の上の 2 ドットは空いている。上げて、足を下の線から離す。 */}
-                    <span
-                        className={cn(
-                            "flex -translate-y-1",
-                            slim ? "hidden" : "max-[359px]:hidden",
-                        )}
-                    >
+                    <span className="flex -translate-y-1 max-[359px]:hidden">
                         <RamRunningIcon />
                     </span>
-                    <span className={cn("hidden", slim ? "flex" : "max-[359px]:flex")}>
+                    <span className="hidden max-[359px]:flex">
                         <RamRunningIcon dotSize={1} />
                     </span>
                 </>
@@ -63,8 +65,7 @@ export function AnalysisStatus({ table, analysis, ready, slim }: AnalysisStatusP
                 </span>
             ) : (
                 <span role="status" className="min-w-0 truncate">
-                    {analysis.reading &&
-                        t(ready ? "bookPage.analyze.searching" : "bookPage.analyze.preparing")}
+                    {analysis.reading && waiting}
                 </span>
             )}
             {!analysis.reading && (

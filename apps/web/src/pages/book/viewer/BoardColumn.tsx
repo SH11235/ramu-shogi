@@ -52,8 +52,8 @@ export function BoardColumn({ moves, override }: BoardColumnProps) {
                 <div
                     className={
                         phone
-                            ? // 40px のボタンを保ったまま、幅 345px まで入れる。
-                              "flex justify-center px-1 py-1 max-[374px]:[&>nav]:gap-1"
+                            ? // 40px のボタンを保ったまま、幅 320px まで入れる。
+                              "flex justify-center px-1 py-1 max-[344px]:px-0 max-[374px]:[&>nav]:gap-1 max-[344px]:[&>nav]:gap-0"
                             : "flex justify-center pt-3"
                     }
                 >

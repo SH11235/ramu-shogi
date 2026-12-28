@@ -3,6 +3,7 @@ import { t } from "@shogi/i18n";
 import { BookNoValue, BookScore } from "@shogi/ui/components/book/BookText";
 import { textWidth } from "@shogi/ui/components/book/textWidth";
 import type { ReactNode } from "react";
+import { VALUED_COLUMN } from "../layout";
 import { signed } from "../viewer/values";
 import type { PastMove } from "./past";
 
@@ -76,7 +77,8 @@ export function PastRow({
         book && value === null && t("bookPage.moves.noValue"),
         ...tags,
     ];
-    const room = width - AROUND_NAME - digits.length * DIGIT;
+    const showsValue = width >= VALUED_COLUMN;
+    const room = width - AROUND_NAME - (showsValue ? digits.length * DIGIT : 0);
     const small = textWidth(name, 14) > room;
     const [tag] = tags;
     const wraps = !tag && textWidth(name, 12) > room;
@@ -124,13 +126,15 @@ export function PastRow({
                     </span>
                 )}
             </span>
-            <span className="shrink-0 text-xs">
-                {value !== null ? (
-                    <BookScore value={value} faint={!chosen} />
-                ) : (
-                    book && <BookNoValue label={t("bookPage.moves.noValue")} />
-                )}
-            </span>
+            {showsValue && (
+                <span className="shrink-0 text-xs">
+                    {value !== null ? (
+                        <BookScore value={value} faint={!chosen} />
+                    ) : (
+                        book && <BookNoValue label={t("bookPage.moves.noValue")} />
+                    )}
+                </span>
+            )}
         </button>
     );
 }

@@ -56,9 +56,11 @@ function useOutside(
     /** 棋譜がどこで定跡から外れたかは、欄の上の帯が言っている。その下では、いまの局面のことだけを言う。 */
     function textOf(outside: Outside): string | null {
         if (conclusion?.kind === "unknown") return null;
-        if (!conclusion && outside.kind === "left") return leaveText(outside.leave, line, notation);
         // 候補手にある手で着いた、定跡の最後の局面。
         const isLast = outside.kind === "left" && outside.distance === 0;
+        if (!conclusion && outside.kind === "left" && !(isLast && returns)) {
+            return leaveText(outside.leave, line, notation);
+        }
         if (!at.known && !isLast) return t("bookPage.similar.unknownPosition");
         return t(returns ? "bookPage.record.returns" : "bookPage.record.beyond");
     }
