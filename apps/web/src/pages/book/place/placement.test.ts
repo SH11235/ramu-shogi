@@ -1,12 +1,18 @@
+import { createInitialPositionState, parseStudySfen } from "@shogi/app-core";
 import { expect, it } from "vitest";
 import {
+    boardOf,
     canPromote,
     changeSide,
     EMPTY_PLACEMENT,
     HIRATE_PLACEMENT,
+    NOT_PLACED,
     type Placement,
+    placementOf,
     promote,
     put,
+    startPlacing,
+    withBoard,
 } from "./placement";
 
 const pieces = (placement: Placement) => placement.filter(Boolean);
@@ -37,4 +43,25 @@ it("成りと先後は、それぞれだけが替わる", () => {
     expect(["P", "+p"].map(promote)).toEqual(["+P", "p"]);
     expect(["+P", "p"].map(changeSide)).toEqual(["+p", "P"]);
     expect(["P", "+r", "G", "k"].map(canPromote)).toEqual([true, true, false, false]);
+});
+
+const OPENED = parseStudySfen("lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w - 2");
+
+it("見ていた駒から始め、初めの形を見ていたら空の盤から始める", () => {
+    expect(boardOf(startPlacing(NOT_PLACED, OPENED))).toEqual(placementOf(OPENED));
+    expect(boardOf(startPlacing(NOT_PLACED, createInitialPositionState()))).toEqual(
+        EMPTY_PLACEMENT,
+    );
+});
+
+it("前と同じ局面から開けば並べかけの盤の続き、違えば見ていた駒を重ねる", () => {
+    const start = createInitialPositionState();
+    const gold = put(EMPTY_PLACEMENT, "7h", "G");
+    const placed = { ...withBoard(startPlacing(NOT_PLACED, start), gold), listed: true, scroll: 9 };
+    expect(startPlacing(placed, start)).toEqual(placed);
+
+    const moved = startPlacing(placed, OPENED);
+    expect(moved.boards).toEqual([gold, placementOf(OPENED)]);
+    expect(moved).toMatchObject({ listed: false, scroll: 0 });
+    expect(boardOf(startPlacing(moved, start))).toEqual(EMPTY_PLACEMENT);
 });

@@ -268,7 +268,10 @@ export function BookViewer({
     const [image, setImage] = useState<ImageReview | null>(
         after.given?.image ? { file: after.given.image, unread: true } : null,
     );
-    const [placing, setPlacing] = useState(NOT_PLACED);
+    // 履歴から戻ってきたときは、欄を開いた状態で始まる。
+    const [placing, setPlacing] = useState(() =>
+        initial.panel === "place" ? startPlacing(NOT_PLACED, shown.current.position) : NOT_PLACED,
+    );
     const [preview, setPreview] = useState<{ at: string; usi: string } | null>(null);
     const [override, setBoardOverride] = useState<BoardOverride | null>(null);
     const [notice, setNotice] = useState<{ id: number; notice: Notice } | null>(null);

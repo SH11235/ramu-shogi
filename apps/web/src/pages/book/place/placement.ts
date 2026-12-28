@@ -7,12 +7,18 @@ export type Placement = readonly string[];
 
 export const EMPTY_PLACEMENT: Placement = squares.map(() => "");
 
+/** 次に押した升に働くもの。駒箱の駒か、盤で選んだ駒。 */
+export type Held = { piece: string } | { square: Square } | null;
+
 /** 並べている盤と、その盤から見つかった局面。 */
 export interface Placing {
-    /** 欄を開いたときの盤。 */
+    /** 最後に欄を開いたときに見ていた局面から始めた盤。 */
+    seen: Placement;
+    /** 並べ始めの盤。 */
     first: Placement;
     /** その後に並べてきた盤。最後がいまの盤。 */
     boards: readonly Placement[];
+    held: Held;
     /** 最後に探し終えた結果。`result` が null なら、探せなかった。 */
     found: { board: string; additions: AdditionsState; result: PlacedResult | null } | null;
     /** 見つかった局面を、上からどこまで送って見ていたか。 */
@@ -22,8 +28,10 @@ export interface Placing {
 }
 
 export const NOT_PLACED: Placing = {
+    seen: EMPTY_PLACEMENT,
     first: EMPTY_PLACEMENT,
     boards: [],
+    held: null,
     found: null,
     scroll: 0,
     listed: false,
@@ -47,13 +55,16 @@ export const withBoard = (placing: Placing, next: Placement): Placing =>
     isSame(boardOf(placing), next) ? placing : { ...placing, boards: [...placing.boards, next] };
 
 /**
- * `position` を見ていて、並べる欄を開いた。並べかけの盤が無ければ、見ていた駒から始める。
- * 初めの形からは、並べ直すところが無いので、空の盤から始める。
+ * `position` を見ていて、並べる欄を開いた。見ていた駒から始める。並べかけの盤は「元に戻す」で戻せ、
+ * 前と同じ局面から開いたなら、その続きから始める。
  */
 export function startPlacing(placing: Placing, position: Pick<PositionState, "board">): Placing {
-    if (placing.boards.length > 0) return placing;
-    const seen = placementOf(position);
-    return { ...placing, first: isSame(seen, HIRATE_PLACEMENT) ? EMPTY_PLACEMENT : seen };
+    const shown = placementOf(position);
+    // 初めの形からは、並べ直すところが無い。
+    const seen = isSame(shown, HIRATE_PLACEMENT) ? EMPTY_PLACEMENT : shown;
+    if (placing.boards.length === 0) return { ...placing, seen, first: seen, held: null };
+    if (isSame(placing.seen, seen)) return { ...placing, held: null };
+    return { ...withBoard(placing, seen), seen, held: null, scroll: 0, listed: false };
 }
 
 /** 升の駒を `piece` にする。`from` があれば、その升から動かす。`""` なら消す。 */

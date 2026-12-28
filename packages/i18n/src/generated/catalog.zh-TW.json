@@ -395,7 +395,7 @@
     "bookPage.open.menu": "{name} 的操作",
     "bookPage.open.missing": "此瀏覽器中沒有這個開局庫",
     "bookPage.open.more": "其他 {n} 個",
-    "bookPage.open.needsFile": "重新選擇檔案後開啟",
+    "bookPage.open.needsFile": "重新選擇檔案",
     "bookPage.open.open": "開啟",
     "bookPage.open.opening.aigakari": "相掛",
     "bookPage.open.opening.gangi": "後手雁木",

@@ -168,7 +168,7 @@
     "open.lastMove": "第{n}手 {move}",
     "open.record": "{n, plural, other {#}}手棋谱",
     "open.chooseAgain": "重新选择",
-    "open.needsFile": "重新选择文件后打开",
+    "open.needsFile": "重新选择文件",
     "open.differentFile": "与之前的文件不同",
     "open.menu": "{name} 的操作",
     "open.fromStart": "从头开始",

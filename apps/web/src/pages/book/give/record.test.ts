@@ -413,11 +413,14 @@ describe("盤に並べる局面", () => {
         }
     });
 
-    it("途中の手を読めなければ、その手前の局面と、読めなかった手の手数を返す", () => {
+    it("途中の手を読めなければ、その手前の局面と、そこまでの棋譜を返す", () => {
         const cut = readPosition("startpos moves 7g7f 3c3e 2g2f");
         expect(cut && positionToBookKey(cut.position)).toBe(OPENED);
-        expect(cut?.unreadable).toBe(2);
-        expect(readPosition(`${OPENED} 2 moves 3c3d 2g2e`)?.unreadable).toBe(3);
-        expect(readPosition("startpos moves 7g7f")?.unreadable).toBeNull();
+        expect(cut?.stopped).toMatchObject({ line: { moves: ["7g7f"] }, cut: { usi: "3c3e" } });
+        expect(readPosition(`${OPENED} 2 moves 3c3d 2g2e`)?.stopped).toMatchObject({
+            line: { startPly: 1, moves: ["3c3d"] },
+            cut: { usi: "2g2e" },
+        });
+        expect(readPosition("startpos moves 7g7f")?.stopped).toBeNull();
     });
 });

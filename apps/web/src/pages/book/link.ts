@@ -87,7 +87,8 @@ export async function sharedSearch({ book, view, line, current }: SharedView): P
     return searchFor({ ...view, line: { ...view.line, moves: known }, panel: "moves" }, book.id);
 }
 
-function readStart(start: string): BookLine | null {
+/** URL に書いた、手順の始まりの局面と手数。読めなければ null。 */
+export function readStart(start: string): BookLine | null {
     const written = /^(.+) (\d+)$/.exec(start);
     if (!written) return null;
     const startPly = Number(written[2]);

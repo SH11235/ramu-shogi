@@ -168,7 +168,7 @@
     "open.lastMove": "Move {n} {move}",
     "open.record": "{n, plural, one {#-move game} other {#-move game}}",
     "open.chooseAgain": "Choose again",
-    "open.needsFile": "Choose the file again to open",
+    "open.needsFile": "Choose file again",
     "open.differentFile": "Not the same file as before",
     "open.menu": "Actions for {name}",
     "open.fromStart": "From the start",

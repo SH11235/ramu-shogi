@@ -395,7 +395,7 @@
     "bookPage.open.menu": "{name} 的操作",
     "bookPage.open.missing": "此浏览器中没有这个开局库",
     "bookPage.open.more": "其他 {n} 个",
-    "bookPage.open.needsFile": "重新选择文件后打开",
+    "bookPage.open.needsFile": "重新选择文件",
     "bookPage.open.open": "打开",
     "bookPage.open.opening.aigakari": "相挂",
     "bookPage.open.opening.gangi": "后手雁木",

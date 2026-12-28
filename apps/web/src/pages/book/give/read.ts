@@ -2,6 +2,12 @@ import {
     decodeKifuFileBytes,
     MAX_KIFU_FILE_BYTES,
 } from "@shogi/ui/components/shogi-match/utils/kifuImport";
+import { parseSearch } from "../../../router-search";
+import { readStart } from "../link";
+import { walkLine } from "../positions";
+import { hirateLine, isSampleOpening, SAMPLE_ID, sampleLine } from "../sample";
+import { type BookSearch, readBookSearch } from "../search";
+import { lineEnd } from "../view";
 import { type GivenPosition, type GivenRecord, readPosition, readRecord } from "./record";
 
 /** 渡されたものが何だったか。 */
@@ -25,16 +31,52 @@ const RECORD_NAME = /\.(?:kifu?|ki2u?|csa|sfen|usi|txt)$/i;
 /** 見出しの無い `.db` は、`sfen` の行の次に、手・応手・評価値・深さの行が来る。 */
 const DB_POSITION = /^sfen .+\r?\n\S{4,5} \S+ -?\d+ \d+/m;
 
+/** 付属の定跡を指すこのアプリのリンクなら、書いてある手順と手数。 */
+function bookLink(text: string): BookSearch | null {
+    const written = text.trim();
+    if (!URL.canParse(written)) return null;
+    const { pathname, search } = new URL(written);
+    if (!/\/book\/?$/.test(pathname)) return null;
+    const link = readBookSearch(parseSearch(search));
+    const { opening, start, moves, ply } = link;
+    const points = [opening, start, moves, ply].some((part) => part !== undefined);
+    return link.book === SAMPLE_ID && points ? link : null;
+}
+
+/** 成る手の `+` は符号になっていて、手数も別に書いてあるので、字のまま読むと違う局面になる。 */
+function readLink({ opening, start, moves, ply }: BookSearch): GivenRecord | null {
+    const from = start === undefined ? hirateLine() : readStart(start);
+    if (!from) return null;
+    const isOpening = isSampleOpening(opening) && start === undefined && moves === undefined;
+    // `+` は、URL を写す途中で空白に変わることがある。
+    const usi = isOpening ? sampleLine(opening).moves : moves?.replaceAll(" ", "+").split(".");
+    // 手順の手数は指し終えた手の数で、SFEN の手数は次に指す手の番号。
+    const sfen = `sfen ${from.start} ${from.startPly + 1}`;
+    const record = readRecord(`${sfen} moves ${(usi ?? []).join(" ")}`);
+    if (!record || ply === undefined) return record;
+    const { line } = record;
+    return { ...record, ply: Math.min(Math.max(ply, line.startPly), lineEnd(line)) };
+}
+
 export function readGivenText(text: string): Given {
     if (!text.trim()) return { kind: "empty" };
-    const record = readRecord(text);
+    const link = bookLink(text);
+    const record = link ? readLink(link) : readRecord(text);
     return record ? { kind: "record", record } : { kind: "unreadable", text };
+}
+
+/** 棋譜の、開く手数の局面。 */
+function positionOf({ line, cut, ply = lineEnd(line) }: GivenRecord): GivenPosition {
+    const { position } = walkLine(line)[ply - line.startPly];
+    return { position, stopped: ply === lineEnd(line) && cut ? { line, cut } : null };
 }
 
 /** 並べている盤に写すものとして読む。 */
 export function readGivenPosition(text: string): Given {
     if (!text.trim()) return { kind: "empty" };
-    const position = readPosition(text);
+    const link = bookLink(text);
+    const linked = link && readLink(link);
+    const position = link ? linked && positionOf(linked) : readPosition(text);
     return position ? { kind: "position", position } : { kind: "unreadable", text };
 }
 

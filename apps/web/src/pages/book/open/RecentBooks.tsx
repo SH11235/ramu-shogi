@@ -5,6 +5,7 @@ import { useIsMobile, useMediaQuery } from "@shogi/ui/components/shogi-match/hoo
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { Button } from "@shogi/ui/primitives/button";
 import { type ComponentProps, Fragment, type ReactElement, type ReactNode, useState } from "react";
+import { SECTION_TITLE_CLASS } from "../../../components/PageHeading";
 import { SAMPLE_ID } from "../sample";
 import { TEXT_LINK_CLASS } from "../textLink";
 import type { BookView } from "../view";
@@ -34,6 +35,7 @@ interface PlaceCardProps {
     menu: ComponentProps<typeof RowMenu>["items"];
     /** 名前の右に置くもの。 */
     children?: ReactNode;
+    /** 2 枚分の幅にする。 */
     wide?: boolean;
 }
 
@@ -56,17 +58,22 @@ function PlaceCard({
         <li
             className={cn(
                 "relative flex min-w-0 items-center rounded-md border border-input bg-background",
-                wide && "max-md:col-span-full",
+                wide && "col-span-2",
             )}
         >
             <button
                 type="button"
                 data-usage-action="book.open"
-                className="flex h-full min-w-0 flex-1 flex-col justify-center rounded-md py-0.5 ps-3 text-left text-sm text-wafuu-sumi transition-colors hover:bg-muted/50 focus-visible:focus-ring-inset"
+                className="flex h-full min-w-0 flex-1 flex-col justify-between rounded-md px-3 py-0.5 text-left text-sm text-wafuu-sumi transition-colors hover:bg-muted/50 focus-visible:focus-ring-inset"
                 onClick={onOpen}
             >
                 {/* 2 人の名前に幅を等しく配り、短いほうが余らせた分を長いほうに回す。スマホは 1 人 1 行。 */}
-                <span className="flex w-full flex-wrap gap-x-1 font-medium md:grid md:grid-cols-[fit-content(100%)_fit-content(100%)]">
+                <span
+                    className={cn(
+                        "flex w-full flex-wrap gap-x-1 font-medium md:grid md:grid-cols-[fit-content(100%)_fit-content(100%)]",
+                        !wide && "pe-6",
+                    )}
+                >
                     {name.map((part) => (
                         <span
                             key={part}
@@ -80,27 +87,24 @@ function PlaceCard({
                         </span>
                     ))}
                 </span>
-                <span className="flex w-full items-baseline gap-x-2 tabular-nums">
-                    {status ? (
-                        <span className="truncate">{status}</span>
-                    ) : (
-                        <>
-                            {/* 手の名前は、入らない幅では折り返して隠れる。 */}
-                            <span className="flex h-5 min-w-0 flex-1 flex-wrap gap-x-1 overflow-hidden">
-                                {note?.map((part) => (
-                                    <span key={part} className="max-w-full truncate">
-                                        {part}
-                                    </span>
-                                ))}
-                            </span>
-                            {/* 同じ名前の所を見分ける。 */}
-                            <span className="shrink-0 text-xs text-wafuu-sumi-light">{time}</span>
-                        </>
-                    )}
+                {/* 入らない幅では、後ろのものから折り返して隠れる。 */}
+                <span className="flex h-5 w-full flex-wrap items-baseline gap-x-1 overflow-hidden tabular-nums">
+                    {(status ? [status] : note)?.map((part) => (
+                        <span key={part} className="max-w-full truncate">
+                            {part}
+                        </span>
+                    ))}
+                    {/* 同じ名前の所を見分ける。 */}
+                    <span className="ms-auto ps-1 text-xs text-wafuu-sumi-light">{time}</span>
                 </span>
             </button>
             {children}
-            <RowMenu name={`${name.join("")} ${time}`} items={menu} />
+            <RowMenu
+                name={`${name.join("")} ${time}`}
+                items={menu}
+                // 名前の行の角に寄せ、下の行は札の幅いっぱいに使う。
+                className={cn(!wide && "absolute end-0 -top-1.5 hover:bg-transparent")}
+            />
             {opening && <Waiting progress={opening.progress} />}
         </li>
     );
@@ -218,8 +222,12 @@ interface Entry extends Failing {
     key: string;
     name: readonly string[];
     isBusy: boolean;
+    wide: boolean;
     card: ReactElement;
 }
+
+/** 札の列ごとの、理由の寄せ方。札の真下に出す。 */
+const FAILURE_SIDE = { start: "justify-start", center: "justify-center", end: "justify-end" };
 
 /** 前に開いた定跡と、前に渡した棋譜・局面。見ていた所から続ける。 */
 export function RecentBooks<T extends Listed>({
@@ -231,8 +239,8 @@ export function RecentBooks<T extends Listed>({
     const [all, setAll] = useState(false);
     const phone = useIsMobile();
     const landscape = useMediaQuery("(orientation: landscape)");
-    // 数が増えても、下の盤の場所を変えないように 1 段に収める。横長は見出しの右に 3 枚。
-    const limit = landscape && !phone ? 3 : 2;
+    // 横長は見出しの右に 3 枚。
+    const columns = landscape && !phone ? 3 : 2;
 
     function bookEntry(row: T): Entry {
         const { failure, ...state } = item(row);
@@ -241,6 +249,7 @@ export function RecentBooks<T extends Listed>({
             key: book.id,
             name: itemName(book, handed),
             isBusy: Boolean(state.opening || state.work),
+            wide: state.asking,
             failure,
             card: <RecentItem book={book} shown={shown} handed={handed} {...state} />,
         };
@@ -259,6 +268,7 @@ export function RecentBooks<T extends Listed>({
                 key: `${book.id} ${place.id}`,
                 name,
                 isBusy: opening !== null,
+                wide: false,
                 failure,
                 card: <PlaceCard {...{ name, book, place, opening, onOpen, menu }} />,
             },
@@ -269,13 +279,22 @@ export function RecentBooks<T extends Listed>({
         ...listed.map(bookEntry),
         ...listed.flatMap((row) => row.others.flatMap((place) => otherEntry(row, place))),
     ];
+    /** 2 枚分の幅の札は先頭にあり、後ろの札の列を 1 つずらす。 */
+    const shift = entries.some(({ wide }) => wide) ? 1 : 0;
+    // 数が増えても、下の盤の場所を変えないように 1 段に収める。
+    const limit = columns - shift;
     // 進みや失敗を出している札は、数に入らなくても隠さない。
     const shown = entries.filter(({ isBusy, failure }, i) => all || i < limit || isBusy || failure);
     const hidden = entries.length - shown.length;
+    function sideOf(index: number): keyof typeof FAILURE_SIDE {
+        const column = index === 0 ? 0 : (index + shift) % columns;
+        if (column === 0) return "start";
+        return column === columns - 1 ? "end" : "center";
+    }
     return (
         <section className="grid gap-x-4 gap-y-1.5 md:landscape:grid-cols-4 md:portrait:grid-cols-3">
             <div className="flex items-center justify-between gap-x-4 md:h-11">
-                <h2 className="text-sm font-medium text-wafuu-sumi">{t("bookPage.open.recent")}</h2>
+                <h2 className={SECTION_TITLE_CLASS}>{t("bookPage.open.recent")}</h2>
                 {hidden > 0 && (
                     <button
                         type="button"
@@ -286,25 +305,19 @@ export function RecentBooks<T extends Listed>({
                     </button>
                 )}
             </div>
-            <ul className="grid grid-cols-2 gap-x-3 gap-y-2 md:gap-x-4 md:landscape:col-span-3 md:landscape:grid-cols-3 md:portrait:col-span-2">
-                {shown.map(({ key, card }) => (
-                    <Fragment key={key}>{card}</Fragment>
+            {/* 理由の行の後ろの札は、押した札の段の空きへ詰める。 */}
+            <ul className="grid grid-flow-row-dense grid-cols-2 gap-x-3 gap-y-2 md:gap-x-4 md:landscape:col-span-3 md:landscape:grid-cols-3 md:portrait:col-span-2">
+                {shown.map(({ key, name, card, failure }, i) => (
+                    <Fragment key={key}>
+                        {card}
+                        {failure && (
+                            <li className={cn("col-span-full flex", FAILURE_SIDE[sideOf(i)])}>
+                                <FailureLine name={name.join("")} {...failure} />
+                            </li>
+                        )}
+                    </Fragment>
                 ))}
             </ul>
-            {shown.map(
-                ({ key, name, failure }) =>
-                    failure && (
-                        <div
-                            key={key}
-                            className="flex min-w-0 flex-wrap items-center gap-x-3 text-sm md:col-start-2 md:-col-end-1"
-                        >
-                            <span className="min-w-0 truncate font-medium text-wafuu-sumi">
-                                {name.join("")}
-                            </span>
-                            <FailureLine {...failure} />
-                        </div>
-                    ),
-            )}
         </section>
     );
 }

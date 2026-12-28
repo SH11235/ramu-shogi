@@ -10,6 +10,7 @@ import type { Asking, OpenFailure, Opening, OpenOptions } from "../BookPage";
 import { GiveProvider } from "../give/GiveProvider";
 import { seenPlace } from "../link";
 import {
+    isSampleOpening,
     openingOf,
     SAMPLE_ID,
     SAMPLE_OPENINGS,
@@ -54,8 +55,21 @@ const GRID_CLASS =
 const placeAt = (places: readonly SeenPlace[], view: BookView | undefined): SeenPlace | null =>
     (view && places.find(({ id }) => id === seenPlace(view).id)) ?? null;
 
-const isIn = (book: RecentBook, what: Opening | OpenFailure | null) =>
-    what?.source.kind === "recent" && what.source.id === book.id;
+/** 「続きから」のこの定跡の札で開くものか。付属の定跡は、URL の印から開き直した棋譜か局面だけ。 */
+function isIn(book: RecentBook, what: Opening | OpenFailure | null): boolean {
+    if (what?.source.kind === "recent") return what.source.id === book.id;
+    if (what?.source.kind !== "sample" || book.id !== SAMPLE_ID) return false;
+    const given = what.view?.given;
+    return given !== undefined && [book.last, ...book.earlier].some((at) => at?.id === given);
+}
+
+/** 開いている間は、前の `value` を返す。 */
+function useKept<T>(value: T | null, isOpening: boolean): T | null {
+    const [kept, keep] = useState(value);
+    const next = value ?? (isOpening ? kept : null);
+    if (next !== kept) keep(next);
+    return next;
+}
 
 /** 定跡を開く前の画面。 */
 export function OpenScreen({
@@ -70,7 +84,10 @@ export function OpenScreen({
     const recent = useRecentBooks(client, failed);
     /** 開けなかった札を消した後の、その失敗。 */
     const [settled, setSettled] = useState<OpenFailure | null>(null);
-    const failure = failed === settled ? null : failed;
+    const isOpening = opening !== null;
+    // 開き直している間に消すと、札の並びと、札に出している所が動く。
+    const kept = useKept(failed, isOpening);
+    const failure = kept === settled ? null : kept;
     const { books, works } = recent;
     const phone = useIsMobile();
     const [removal, setRemoval] = useState<Removal | null>(null);
@@ -83,10 +100,10 @@ export function OpenScreen({
         forgotten: t("bookPage.open.forgotten"),
         unreadable: t("bookPage.give.unreadable"),
     };
-    /** 渡されて、まだ開けていない棋譜か画像。どの定跡を選んでも、それで開く。 */
-    const given = opening?.given ?? failure?.given ?? asking?.given;
+    /** ほかの画面から渡されて、まだ開けていない棋譜。どの定跡を選んでも、それで開く。 */
+    const given = gave ? undefined : (opening ?? failure ?? asking)?.given;
     const handed: RecentBook["last"] =
-        !gave && given && !(given instanceof File) && given.ply !== undefined
+        given && !(given instanceof File) && given.ply !== undefined
             ? { line: given.line, ply: given.ply }
             : null;
     const heading = useRef<HTMLHeadingElement>(null);
@@ -111,9 +128,9 @@ export function OpenScreen({
     const openCard = (name?: SampleOpening) =>
         open(sampleSource(), name ? { opening: name } : { view: sampleView(null) });
 
-    async function chooseFile() {
+    async function chooseFile(options?: OpenOptions) {
         const picked = await pickBookFile();
-        if (picked) open({ kind: "file", ...picked });
+        if (picked) open({ kind: "file", ...picked }, options);
     }
 
     /**
@@ -180,16 +197,19 @@ export function OpenScreen({
 
     function workFailure(book: RecentBook): Failure | null {
         const work = works.get(book.id);
-        if (work?.state !== "failed") return null;
-        if (!work.retryable) return { text: work.text };
+        const isRetrying = work?.state === "running";
+        const failed = isRetrying ? work.failed : work?.state === "failed" ? work : null;
+        if (!work || !failed) return null;
+        const { text, retryable } = failed;
         const retry = () => void (work.of === "store" ? store(book) : recent.save(book));
-        return { text: work.text, action: { label: t("bookPage.open.retry"), onSelect: retry } };
+        const action = { label: t("bookPage.open.retry"), onSelect: retry };
+        return { text, isRetrying, ...(retryable && { action }) };
     }
 
     /** 一番上のボタンから渡して、見本の定跡で開こうとしているなら、そのボタン。 */
     function buttonOf(what: Opening | OpenFailure | null): GiveButton | null {
         if (what?.source.kind === "file") return "file";
-        if (what?.source.kind !== "sample") return null;
+        if (what?.source.kind !== "sample" || books?.some((book) => isIn(book, what))) return null;
         if (what.view?.panel === "place") return "place";
         if (!what.given || !gave) return null;
         return what.given instanceof File ? "image" : "paste";
@@ -198,42 +218,44 @@ export function OpenScreen({
     /** 見本を開く進みか失敗を出す札。戦型の名前で指す。 */
     function cardOf(what: Opening | OpenFailure | null) {
         if (what?.source.kind !== "sample" || buttonOf(what)) return null;
-        return what.opening ?? (what.view && openingOf(what.view.line)) ?? "hirate";
+        if (books?.some((book) => isIn(book, what))) return null;
+        const { view, link, opening: name = link?.opening } = what;
+        return isSampleOpening(name) ? name : ((view && openingOf(view.line)) ?? "hirate");
     }
 
     function failureLine(book?: RecentBook): Failure | null {
         if (!failure) return null;
-        const { source, opening: name, view, link, fromStart, code } = failure;
+        const { source, opening: name, view, link, fromStart, given, code } = failure;
         const { text, recovery } = openFailure(code, source.kind);
         const actions = {
             retry: {
                 label: t("bookPage.open.retry"),
-                onSelect: () => open(source, { opening: name, view, link, fromStart }),
+                onSelect: () => open(source, { opening: name, view, link, fromStart, given }),
             },
             chooseOther: {
                 label: t("bookPage.open.chooseOther"),
-                onSelect: () => void chooseFile(),
+                onSelect: () => void chooseFile({ view, link, given }),
             },
             chooseAgain: {
                 label: t("bookPage.open.chooseAgain"),
-                onSelect: () => book && void openIn(book, { view, link, fromStart }, true),
+                onSelect: () => book && void openIn(book, { view, link, fromStart, given }, true),
             },
             reload: {
                 label: t("bookPage.viewer.reload"),
                 onSelect: () => window.location.reload(),
             },
         };
-        return { text, action: actions[recovery] };
+        return { text, action: actions[recovery], isRetrying: isOpening };
     }
 
     const waitingAt = (here: boolean) => (here ? opening : null);
-    const failureAt = (here: boolean) => (here ? failureLine() : null);
+    const failureAt = (here: boolean) => (here && !isOpening ? failureLine() : null);
 
     function giveFailure() {
-        if (refusal !== null) return { of: "paste" as const, text: refusal };
+        if (refusal !== null) return { of: "paste" as const, line: { text: refusal } };
         const of = buttonOf(failure);
         const line = failureLine();
-        return of && line && { ...line, of };
+        return of && line && { of, line };
     }
     const waitingButton = buttonOf(opening);
 

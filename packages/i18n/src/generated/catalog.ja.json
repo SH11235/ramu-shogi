@@ -395,7 +395,7 @@
     "bookPage.open.menu": "{name} の操作",
     "bookPage.open.missing": "このブラウザにない定跡です",
     "bookPage.open.more": "ほか {n}",
-    "bookPage.open.needsFile": "ファイルを選び直して開く",
+    "bookPage.open.needsFile": "選び直して開く",
     "bookPage.open.open": "開く",
     "bookPage.open.opening.aigakari": "相掛かり",
     "bookPage.open.opening.gangi": "後手雁木",

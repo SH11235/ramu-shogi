@@ -1,5 +1,11 @@
+import { positionToBookKey } from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
-import { readGivenFile, readGivenText } from "./read";
+import { stringifySearch } from "../../../router-search";
+import { searchFor } from "../link";
+import { walkLine } from "../positions";
+import { SAMPLE_ID, sampleLine, sampleView } from "../sample";
+import { type BookView, startView } from "../view";
+import { readGivenFile, readGivenPosition, readGivenText } from "./read";
 
 /** `手合割：平手 / 先手：山田 / 1 ７六歩(77) / 2 ３四歩(33)` を Shift_JIS で書いた `.kif`。 */
 const SHIFT_JIS_KIF =
@@ -65,6 +71,62 @@ describe("渡されたファイルの見分け", () => {
             new File([], "folder"),
         ]) {
             expect(await readGivenFile(file)).toEqual({ kind: "unknownFile" });
+        }
+    });
+});
+
+describe("このアプリの付属の定跡のリンク", () => {
+    const line = {
+        ...sampleLine("yagura"),
+        moves: ["7g7f", "3c3d", "8h2b+", "3a2b", "B*4e", "7a7b", "4e6c+"],
+    };
+    const link = (view: BookView, base = "https://ramu-shogi.sh11235.com/book") =>
+        `${base}${stringifySearch({ ...searchFor(view, SAMPLE_ID) })}`;
+    const boardAt = (text: string) => {
+        const given = readGivenPosition(text);
+        return given.kind === "position" ? positionToBookKey(given.position.position) : given.kind;
+    };
+
+    it("手順と、見ていた手数を読む。成る手も、途中で空白に変わった成る手も成る", () => {
+        const written = link(startView(line, 4));
+        for (const text of [written, ` ${written}\n`, written.replaceAll("%2B", "+")]) {
+            expect(readGivenText(text)).toMatchObject({
+                kind: "record",
+                record: { line, cut: null, ply: 4 },
+            });
+            expect(boardAt(text)).toBe(walkLine(line)[4].sfen);
+        }
+        const english = "https://ramu-shogi.sh11235.com/en/book";
+        expect(boardAt(link(startView(line, 7), english))).toBe(walkLine(line)[7].sfen);
+    });
+
+    it("戦型だけのリンクも、局面から始まるリンクも、指している局面を読む", () => {
+        const gangi = sampleView("gangi");
+        const moves = walkLine(gangi.line);
+        expect(boardAt(link({ ...gangi, ply: 3 }))).toBe(moves[3].sfen);
+        const from = { start: walkLine(line)[4].sfen, startPly: 4, moves: ["B*4e", "7a7b"] };
+        const view = startView(from, 5);
+        expect(readGivenText(link(view))).toMatchObject({ record: { line: from, ply: 5 } });
+        expect(boardAt(link(view))).toBe(walkLine(line)[5].sfen);
+        expect(boardAt(link(startView(line, 0)))).toBe(walkLine(line)[0].sfen);
+    });
+
+    it("途中に指せない手があれば、その手前で止める", () => {
+        const broken = link(startView({ ...line, moves: ["7g7f", "3c3e", "2g2f"] }, 3));
+        expect(readGivenPosition(broken)).toMatchObject({
+            position: { stopped: { line: { moves: ["7g7f"] }, cut: { usi: "3c3e" } } },
+        });
+    });
+
+    it("端末の中だけで通じるリンクと、読めない局面のリンクは、別の局面にせずに断る", () => {
+        const base = "https://ramu-shogi.sh11235.com/book";
+        for (const text of [
+            `${base}?book=sample&given=k3f9`,
+            `${base}?book=a1`,
+            `${base}?book=sample&start=9%2F9%20b%20-%203&moves=7g7f`,
+        ]) {
+            expect(readGivenText(text).kind).toBe("unreadable");
+            expect(readGivenPosition(text).kind).toBe("unreadable");
         }
     });
 });

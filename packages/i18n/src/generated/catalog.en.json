@@ -395,7 +395,7 @@
     "bookPage.open.menu": "Actions for {name}",
     "bookPage.open.missing": "This book is not in this browser",
     "bookPage.open.more": "{n} more",
-    "bookPage.open.needsFile": "Choose the file again to open",
+    "bookPage.open.needsFile": "Choose file again",
     "bookPage.open.open": "Open",
     "bookPage.open.opening.aigakari": "Double Wing",
     "bookPage.open.opening.gangi": "Gote Gangi",

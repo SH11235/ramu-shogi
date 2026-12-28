@@ -168,7 +168,7 @@
     "open.lastMove": "{n}手目 {move}",
     "open.record": "{n, plural, other {#}}手の棋譜",
     "open.chooseAgain": "選び直す",
-    "open.needsFile": "ファイルを選び直して開く",
+    "open.needsFile": "選び直して開く",
     "open.differentFile": "前と違うファイルです",
     "open.menu": "{name} の操作",
     "open.fromStart": "最初から",

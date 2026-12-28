@@ -17,7 +17,7 @@ interface GiveRowProps {
     /** `of` のボタンから渡されたものを開いている間だけ。 */
     waiting: { of: GiveButton; progress: BookProgress | null } | null;
     /** 開けなかった理由。`of` のボタンの下に出す。 */
-    failure: (Failure & { of: GiveButton }) | null;
+    failure: { of: GiveButton; line: Failure } | null;
     onPlace: () => void;
     onChooseFile: () => void;
 }
@@ -72,7 +72,7 @@ export function GiveRow({ waiting, failure, onPlace, onChooseFile }: GiveRowProp
                 </Button>
                 {failure && (
                     <div className={FAILURE_CLASS[failure.of]}>
-                        <FailureLine text={failure.text} action={failure.action} />
+                        <FailureLine {...failure.line} />
                     </div>
                 )}
             </div>

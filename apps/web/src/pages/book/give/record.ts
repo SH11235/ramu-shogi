@@ -359,8 +359,8 @@ export function readRecord(source: string): GivenRecord | null {
 /** 盤に並べる局面。 */
 export interface GivenPosition {
     position: PositionState;
-    /** 棋譜の途中の手を読めず、その手前の局面にしたとき、読めなかった手の手数。 */
-    unreadable: number | null;
+    /** 読めないか指せない手の手前の局面にしたときの、その手前までの棋譜。 */
+    stopped: Pick<GivenRecord, "line" | "cut"> | null;
 }
 
 /**
@@ -372,14 +372,16 @@ export function readPosition(source: string): GivenPosition | null {
     const fits = (position: PositionState) => validateEditedPosition(position) === null;
     for (const { start, moves, cut } of readDrafts(text)) {
         if (!fits(start)) continue;
-        const unreadable = cut ? lineOf(start, moves).startPly + moves.length + 1 : null;
-        return { position: moves.length > 0 ? endOf(start, moves) : start, unreadable };
+        return {
+            position: moves.length > 0 ? endOf(start, moves) : start,
+            stopped: cut && { line: lineOf(start, moves), cut },
+        };
     }
     // 持ち駒や手が合わずに断った SFEN の、盤だけを読み直さない。
     const board = SFEN.test(text.replace(/\s+/g, " ")) ? null : SFEN_BOARD.exec(text)?.[0];
     try {
         const position = board ? parseStudySfen(`${board} b -`) : null;
-        return position && fits(position) ? { position, unreadable: null } : null;
+        return position && fits(position) ? { position, stopped: null } : null;
     } catch {
         return null;
     }

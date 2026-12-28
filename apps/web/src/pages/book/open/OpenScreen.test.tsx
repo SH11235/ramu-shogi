@@ -6,7 +6,7 @@ import type {
     SeenPlace,
 } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenFailure } from "../BookPage";
 import { deferred } from "../book-test-support";
@@ -237,8 +237,15 @@ describe("前に開いた定跡", () => {
         await menu("ブラウザに残す");
         const alert = await screen.findByRole("alert");
         expect(alert.textContent).toContain("ブラウザに残せませんでした");
+        const { promise, resolve } = deferred<undefined>();
+        client.store.mockReturnValueOnce(promise);
         fireEvent.click(within(alert).getByRole("button", { name: "もう一度" }));
+        await screen.findByRole("progressbar");
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(alert.isConnected).toBe(true);
+        await act(async () => resolve(undefined));
         await screen.findAllByText("ブラウザに残しました");
+        expect(alert.isConnected).toBe(false);
     });
 
     it("やり直しても残せない失敗には、理由だけを出す", async () => {
@@ -249,7 +256,7 @@ describe("前に開いた定跡", () => {
         await show(client);
         await menu("ブラウザに残す");
         const alert = await screen.findByRole("alert");
-        expect(alert.textContent).toBe("定跡ファイルが替わったので、ブラウザに残せません");
+        expect(alert.textContent).toBe("my-book定跡ファイルが替わったので、ブラウザに残せません");
     });
 
     it("残している間に別の画面へ移っても続け、戻ると行に進みと結果を出す", async () => {
@@ -441,7 +448,8 @@ describe("前に渡した棋譜と局面", () => {
         const onOpen = await show(client, { failure });
         expect(names()).toEqual(["甲 対 乙", "丙 対 乙", "丁 対 乙"]);
         const alert = screen.getByRole("alert");
-        expect(alert.parentElement?.textContent).toContain("丙 対 乙取得できませんでした");
+        expect(alert.textContent).toContain("丙 対 乙取得できませんでした");
+        expect(alert.closest("li")?.previousElementSibling?.textContent).toContain("丙 対 乙");
         fireEvent.click(within(alert).getByRole("button", { name: "もう一度" }));
         expect(onOpen).toHaveBeenLastCalledWith(failure.source, { view });
         fireEvent.click(screen.getByRole("button", { name: /^甲 .*2手目/ }));
@@ -449,6 +457,44 @@ describe("前に渡した棋譜と局面", () => {
         await forget("甲 対 乙");
         await waitFor(() => expect(names()).toEqual(["丙 対 乙", "丁 対 乙"]));
         expect(client.forgetPlaces).toHaveBeenCalledWith("sample", [last]);
+    });
+
+    it("付属の定跡の棋譜を URL から開き直せなければ、戦型でなく、その棋譜の札に出す", async () => {
+        const [last, earlier] = [kifu("0", "甲"), kifu("1", "丙")];
+        const client = createClient({ ...sample, last, earlier: [earlier] });
+        for (const place of [last, earlier]) {
+            const source = { kind: "sample", url: "/s" } as const;
+            const view = { ...(place.view as BookView), panel: "place" } as BookView;
+            const onOpen = await show(client, { failure: { source, view, code: "network" } });
+            const alert = screen.getByRole("alert");
+            const name = place === last ? "甲 対 乙" : "丙 対 乙";
+            expect(alert.textContent).toBe(`${name}取得できませんでしたもう一度`);
+            fireEvent.click(within(alert).getByRole("button"));
+            expect(onOpen).toHaveBeenCalledWith(source, { view });
+            cleanup();
+        }
+    });
+
+    it("やり直している間は、理由の行の場所を空けておき、札の局面も替えない", async () => {
+        const view = startView({ ...sampleLine("yagura"), moves: ["2g2f", "8c8d"] }, 1);
+        const source = { kind: "recent", id: "a1" } as const;
+        const props = { asking: null, trouble: null, onOpen: vi.fn() };
+        const client = createClient(mine) as unknown as BookClient;
+        const failure: OpenFailure = { source, view, code: "network" };
+        const { rerender } = render(
+            <OpenScreen {...props} {...{ client, failure, opening: null }} />,
+        );
+        const alert = await screen.findByRole("alert");
+        const row = screen.getByRole("button", { name: ROW });
+        expect(row.textContent).toContain("1手目 ☗2六歩");
+        const opening = { source, view, progress: { done: 1, total: 4 } };
+        rerender(<OpenScreen {...props} {...{ client, failure: null, opening }} />);
+        expect(alert.isConnected).toBe(true);
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.queryByRole("button", { name: "もう一度" })).toBeNull();
+        expect(row.textContent).toContain("1手目 ☗2六歩");
+        rerender(<OpenScreen {...props} {...{ client, failure: null, opening: null }} />);
+        expect(alert.isConnected).toBe(false);
     });
 
     it("前の棋譜を開いている進みは、押した札に出す", async () => {
@@ -716,6 +762,34 @@ describe("開く前に渡す", () => {
     });
 });
 
+it("ここで渡した棋譜を開けなければ、やり直しとファイルの選び直しにだけ付け、ほかの札には付けない", async () => {
+    const given = { line: sampleLine("yagura"), names: null, cut: null };
+    const source = { kind: "sample", url: "/s" } as const;
+    const client = createClient(mine) as unknown as BookClient;
+    const onOpen = vi.fn();
+    const screenOf = (failure: OpenFailure | null) => (
+        <OpenScreen {...{ client, failure, onOpen }} opening={null} asking={null} trouble={null} />
+    );
+    const { rerender } = render(screenOf(null));
+    await screen.findByRole("button", { name: ROW });
+    fireEvent.paste(document.body, {
+        clipboardData: { getData: () => "position startpos moves 7g7f 3c3d", files: [] },
+    });
+    await waitFor(() => expect(onOpen).toHaveBeenCalled());
+    rerender(screenOf({ source, given, code: "network" }));
+    fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
+    expect(onOpen).toHaveBeenLastCalledWith(source, { given });
+    fireEvent.click(screen.getByRole("button", { name: ROW }));
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: "recent", id: "a1" }, {});
+    rerender(screenOf({ source, given, code: "tooLittleMemory" }));
+    const file = new File([], "b.db");
+    pickBookFile.mockResolvedValue({ file });
+    fireEvent.click(screen.getByRole("button", { name: "別のファイルを選ぶ" }));
+    await waitFor(() => expect(onOpen).toHaveBeenLastCalledWith({ kind: "file", file }, { given }));
+    fireEvent.click(screen.getByRole("button", { name: "定跡ファイルを開く" }));
+    await waitFor(() => expect(onOpen).toHaveBeenLastCalledWith({ kind: "file", file }, undefined));
+});
+
 describe("ほかの画面から渡された棋譜", () => {
     const line = { ...sampleLine("yagura"), moves: ["2g2f", "8c8d", "2f2e"] };
     const given = { line, names: null, cut: null, ply: 1 };
@@ -790,9 +864,7 @@ describe("開く失敗", () => {
         const next = { file: new File([], "b.db") };
         pickBookFile.mockResolvedValueOnce(next);
         fireEvent.click(within(alert).getByRole("button", { name: "別のファイルを選ぶ" }));
-        await waitFor(() =>
-            expect(onOpen).toHaveBeenCalledWith({ kind: "file", ...next }, undefined),
-        );
+        await waitFor(() => expect(onOpen).toHaveBeenCalledWith({ kind: "file", ...next }, {}));
     });
 
     it("最初から開けなかった定跡は、もう一度でも選び直しても最初から開く", async () => {
@@ -816,8 +888,7 @@ describe("開く失敗", () => {
             failure: failed({ kind: "recent", id: "a1" }, code),
         });
         const alert = screen.getByRole("alert");
-        expect(alert.textContent).toBe("前に開いたファイルを読めません選び直す");
-        expect(alert.parentElement?.textContent).toContain("my-book");
+        expect(alert.textContent).toBe("my-book前に開いたファイルを読めません選び直す");
     });
 
     it("見本を取得できなければ、同じ札をもう一度開く", async () => {
@@ -830,12 +901,19 @@ describe("開く失敗", () => {
         expect(onOpen).toHaveBeenCalledWith(source, { opening: "gangi" });
     });
 
+    it("見本の戦型のリンクを開けなければ、その戦型の札に出す", async () => {
+        const source = { kind: "sample", url: "/s" } as const;
+        const link = { book: "sample", opening: "gangi", ply: 3 };
+        await show(createClient(), { failure: { source, link, code: "network" } });
+        expect(screen.getByRole("alert").closest("li")?.textContent).toContain("雁木");
+    });
+
     it.each([{ kind: "sample", url: "/s" } as const, file, { kind: "recent", id: "a1" } as const])(
         "版が替わっていれば、$kind のどれでも読み込み直す操作を出す",
         async (source) => {
             await show(createClient(mine), { failure: { source, code: "outdated" } });
             const alert = screen.getByRole("alert");
-            expect(alert.textContent).toBe("新しい版が出ました読み込み直す");
+            expect(alert.textContent).toMatch(/^(my-book)?新しい版が出ました読み込み直す$/);
         },
     );
 

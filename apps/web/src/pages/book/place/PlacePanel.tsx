@@ -13,7 +13,7 @@ import { useUndoKey } from "@shogi/ui/components/shogi-match/hooks/useUndoKey";
 import { pieceLabel, withTurnMark } from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
-import { type PointerEvent, type RefObject, useRef, useState } from "react";
+import { type PointerEvent, type RefObject, useRef } from "react";
 import { PasteButton } from "../give/PasteButton";
 import { PieceImage, SideMark } from "../image/Pieces";
 import { pieceCode, sides, squares } from "../image/reading";
@@ -31,6 +31,7 @@ import {
     canPromote,
     changeSide,
     EMPTY_PLACEMENT,
+    type Held,
     HIRATE_PLACEMENT,
     type Placement,
     promote,
@@ -45,9 +46,6 @@ const STACKED_WIDTH = 380;
 /** 盤の下に左右 2 つに分けるときの、駒箱の側の幅。左右の余白も含む。 */
 const EDITOR_WIDTH = 390;
 const BOX_ORDER = ["P", "L", "N", "S", "G", "B", "R", "K"] as const;
-
-/** 次に押した升に働くもの。駒箱の駒か、盤で選んだ駒。 */
-type Held = { piece: string } | { square: Square } | null;
 
 type StartDrag = (origin: DragOrigin, payload: DragPayload, event: PointerEvent) => void;
 
@@ -252,18 +250,17 @@ function FoundPositions({ search, empty, stacked, placed, onSelect }: FoundPosit
 export function PlacePanel() {
     const viewer = useBookViewer();
     const { view, actions, layout, placing, setPlacing } = viewer;
-    const [held, hold] = useState<Held>(null);
-    const { boards, listed } = placing;
+    const { boards, held, listed } = placing;
     const placement = boardOf(placing);
     const at = (square: Square) => placement[squares.indexOf(square)];
     const picked = held && "piece" in held ? held.piece : null;
-    // 貼った局面では、選んでいた升に駒が無いことがある。
-    const selected = held && "square" in held && at(held.square) ? held.square : null;
+    const selected = held && "square" in held ? held.square : null;
     const empty = placement.every((piece) => piece === "");
     const board = toSfen(placement);
     const search = usePlaced(empty ? null : board);
     const phone = layout.kind === "phone";
 
+    const hold = (next: Held) => setPlacing((now) => ({ ...now, held: next }));
     const edit = (next: Placement) => setPlacing((now) => withBoard(now, next));
     function start(from: Placement) {
         hold(null);

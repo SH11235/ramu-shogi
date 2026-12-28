@@ -1,16 +1,20 @@
-import { t } from "@shogi/i18n";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { type ReactNode, useEffect, useRef } from "react";
 import { focusMoves } from "../moves/focusMoves";
 import { placementOf, withBoard } from "../place/placement";
+import { walkLine } from "../positions";
 import { SimilarAskProvider } from "../similar/ask";
+import { lineEnd } from "../view";
 import { useBookViewer } from "../viewer/context";
 import { GiveProvider } from "./GiveProvider";
 import { receiveRecord } from "./receive";
 import type { GivenPosition, GivenRecord } from "./record";
+import { cutText } from "./useConclusion";
 
 /** 開いた定跡の画面の全体を包み、渡されたものをその定跡で開く。 */
 export function ViewerGive({ children }: { children: ReactNode }) {
     const { book, view, layout, actions, setPlacing } = useBookViewer();
+    const notation = useMoveDisplayNotation();
 
     const receiving = useRef<AbortController>(undefined);
     const cancel = () => receiving.current?.abort();
@@ -31,9 +35,12 @@ export function ViewerGive({ children }: { children: ReactNode }) {
         actions.open(received.line, received.from, received.options);
     }
 
-    function place({ position, unreadable: n }: GivenPosition) {
-        setPlacing((now) => withBoard(now, placementOf(position)));
-        if (n !== null) actions.notify({ message: t("bookPage.line.unreadable", { n }) });
+    function place({ position, stopped }: GivenPosition) {
+        setPlacing((now) => ({ ...withBoard(now, placementOf(position)), held: null }));
+        if (!stopped) return;
+        const { line } = stopped;
+        const record = { view: { opened: stopped }, line: walkLine(line) };
+        actions.notify({ message: cutText(record, lineEnd(line) + 1, notation) });
     }
 
     return (

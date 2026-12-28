@@ -46,11 +46,14 @@ export function useRecordOutcome(
     return outcome;
 }
 
-/** 途中で止めた手の名前。`line` は、その手前までの棋譜。書き方を読めなければ空。 */
-function cutMoveName(
-    { view, line }: Pick<BookViewer, "view" | "line">,
-    notation: MoveDisplayNotation,
-): string {
+/** 途中で止めた棋譜。`line` は、その手前までの各局面。 */
+interface CutRecord {
+    view: { opened: Pick<BookViewer["view"]["opened"], "line" | "cut"> };
+    line: readonly Pick<ViewerPosition, "position">[];
+}
+
+/** 途中で止めた手の名前。書き方を読めなければ空。 */
+function cutMoveName({ view, line }: CutRecord, notation: MoveDisplayNotation): string {
     const { cut, line: record } = view.opened;
     const last = line.at(record.moves.length);
     if (!cut?.usi || !last) return "";
@@ -64,12 +67,8 @@ function cutMoveName(
     return withTurnMark(turn, move);
 }
 
-/** 途中で止めた手。`line` は、その手前までの棋譜。 */
-export const cutText = (
-    viewer: Pick<BookViewer, "view" | "line">,
-    n: number,
-    notation: MoveDisplayNotation,
-) => {
+/** 途中で止めた手。 */
+export const cutText = (viewer: CutRecord, n: number, notation: MoveDisplayNotation) => {
     const move = cutMoveName(viewer, notation);
     if (move) return t("bookPage.line.illegal", { n, move });
     const text = viewer.view.opened.cut?.written;

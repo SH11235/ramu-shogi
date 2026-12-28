@@ -334,11 +334,11 @@ describe("局面を貼る", () => {
         expect(actions.open).not.toHaveBeenCalled();
     });
 
-    it("Ctrl+V でも並び、選んでいた升に駒が無くなれば放す", async () => {
+    it("Ctrl+V でも並び、選んでいた駒を放す", async () => {
         render(<Screen />);
         await hirate();
-        await press("7g");
-        expect(board?.selectedSquare).toBe("7g");
+        await press("2h");
+        expect(board?.selectedSquare).toBe("2h");
         await key("position startpos moves 7g7f");
         expect(board?.position.board["7f"]).toMatchObject({ type: "P" });
         expect(board?.selectedSquare).toBeNull();
@@ -360,14 +360,14 @@ describe("局面を貼る", () => {
         expect(actions.open).not.toHaveBeenCalled();
     });
 
-    it("途中の手を読めない棋譜は、その手前の局面を並べて、読めなかった手を知らせる", async () => {
+    it("途中に指せない手のある棋譜は、その手前の局面を並べて、止まった手を知らせる", async () => {
         readText.mockResolvedValueOnce("position startpos moves 7g7f 3c3e 2g2f");
         render(<Screen />);
         await paste();
         expect(board?.position.board["7f"]).toMatchObject({ type: "P" });
         expect(board?.position.board["2g"]).toMatchObject({ type: "P" });
         expect(actions.notify).toHaveBeenCalledWith({
-            message: t("bookPage.line.unreadable", { n: 2 }),
+            message: t("bookPage.line.illegal", { n: 2, move: "☖3五歩" }),
         });
     });
 
@@ -387,10 +387,11 @@ describe("局面を貼る", () => {
     });
 
     it("貼る欄を出したまま欄を離れたら、貼る欄も閉じる", async () => {
-        const { rerender } = render(<Screen />);
+        const layout = bookLayout(390, 664);
+        const { rerender } = render(<Screen layout={layout} />);
         await key("今日の天気");
         screen.getByRole("textbox");
-        rerender(<Screen shown={false} />);
+        rerender(<Screen layout={layout} shown={false} />);
         await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
     });
 
