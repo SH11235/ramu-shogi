@@ -18,21 +18,29 @@ interface GiveRowProps {
     waiting: Progress;
     /** 選んだ定跡ファイルを開いている間だけ。 */
     fileWaiting: Progress;
-    failure: Failure | null;
+    /** 開けなかった理由。`of` のボタンの下に出す。 */
+    failure: (Failure & { of: keyof typeof FAILURE_CLASS }) | null;
     onPlace: () => void;
     onChooseFile: () => void;
 }
 
 const BUTTON_CLASS =
-    "relative h-12 gap-1.5 overflow-hidden border-wafuu-sumi-light/50 px-1 shadow-sm md:gap-2 @[54rem]:text-base [&>svg]:size-5";
+    "relative h-12 gap-1.5 overflow-hidden border-wafuu-sumi-light/50 px-1 shadow-sm md:gap-2 md:landscape:@max-[47rem]:gap-1.5 @[54rem]:text-base [&>svg]:size-5 md:landscape:@max-[47rem]:[&>svg]:size-4";
+
+/** 開けなかった理由を置く列。 */
+const FAILURE_CLASS = {
+    give: "col-span-full",
+    place: "col-span-full md:col-start-3",
+    file: "col-span-full md:justify-self-end",
+};
 
 /** 自分の棋譜・画像・盤の局面・定跡ファイルから始める入口。 */
 export function GiveRow({ waiting, fileWaiting, failure, onPlace, onChooseFile }: GiveRowProps) {
     const { chooseImage } = useGive();
     return (
-        <div className="@container flex flex-col gap-2">
+        <div className="@container">
             {/* 等分すると名前が入らない幅では、名前の長さに合わせて分ける。 */}
-            <div className="relative grid grid-cols-[auto_auto] gap-2 max-md:@[21rem]:grid-cols-2 md:grid-cols-[repeat(4,auto)] md:@[43rem]:grid-cols-4 md:landscape:gap-4">
+            <div className="relative grid grid-cols-[auto_auto] gap-2 max-md:@[21rem]:grid-cols-2 md:grid-cols-[repeat(4,auto)] md:@[43rem]:grid-cols-4 md:landscape:gap-x-4">
                 <PasteButton align="start" className={BUTTON_CLASS} icon={<PasteIcon />} />
                 <Button
                     variant="outline"
@@ -62,8 +70,12 @@ export function GiveRow({ waiting, fileWaiting, failure, onPlace, onChooseFile }
                         <Waiting progress={waiting.progress} />
                     </div>
                 )}
+                {failure && (
+                    <div className={FAILURE_CLASS[failure.of]}>
+                        <FailureLine text={failure.text} action={failure.action} />
+                    </div>
+                )}
             </div>
-            {failure && <FailureLine {...failure} />}
         </div>
     );
 }

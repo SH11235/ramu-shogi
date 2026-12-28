@@ -412,6 +412,7 @@
     "bookPage.open.remove.file": "The file kept in this browser ({size}) will be deleted. It cannot be restored unless you saved it elsewhere",
     "bookPage.open.remove.fileAndAdded": "The file kept in this browser ({size}) and {n, plural, one {# added move or changed score} other {# added moves and changed scores}} will be deleted. They cannot be restored unless you saved them elsewhere",
     "bookPage.open.remove.keepsAdded": "The file kept in this browser ({size}) will be deleted. It cannot be restored unless you saved it elsewhere. Your {n, plural, one {# added move or changed score stays} other {# added moves and changed scores stay}}",
+    "bookPage.open.remove.places": "{n, plural, one {# game or position you viewed} other {# games and positions you viewed}} with this book will also be removed from the list",
     "bookPage.open.removeStored": "Stop keeping in this browser",
     "bookPage.open.retry": "Try again",
     "bookPage.open.sample": "Built-in book",

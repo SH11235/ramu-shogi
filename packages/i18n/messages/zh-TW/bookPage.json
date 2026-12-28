@@ -208,6 +208,7 @@
     "open.remove.keepsAdded": "保留在瀏覽器中的檔案 ({size}) 將被刪除。如果沒有另行儲存，將無法復原。加入的棋步和變更的評估值共{n, plural, other {#}}處會保留",
     "open.remove.added": "加入的棋步和變更的評估值共{n, plural, other {#}}處也會被刪除，無法復原",
     "open.remove.fileAndAdded": "保留在瀏覽器中的檔案 ({size})，以及加入的棋步和變更的評估值共{n, plural, other {#}}處將被刪除。如果沒有另行儲存，將無法復原",
+    "open.remove.places": "用此開局庫查看過的棋譜和局面共{n, plural, other {#}}個也會從清單中刪除",
     "open.license": "來源與使用條件",
     "open.forgotten": "此瀏覽器中已沒有這份棋譜",
     "open.brokenLink": "連結已損壞，開啟到第{n}手",

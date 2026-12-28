@@ -64,7 +64,11 @@ function Card({ point, name, arrow, move, value, waiting, failure, onOpen }: Car
                     </span>
                     <span className="flex shrink-0 items-baseline gap-1 text-sm text-wafuu-sumi-light tabular-nums @xs:text-base">
                         <span
-                            className={cn(value !== undefined && "sr-only @[12.5rem]:not-sr-only")}
+                            className={cn(
+                                // 英語の戦型の名前は長く、同じ幅では手の字の分だけ 2 行に折れる。
+                                value !== undefined &&
+                                    "sr-only @[17rem]:not-sr-only [&:not(:lang(en))]:@[12.5rem]:not-sr-only",
+                            )}
                         >
                             {move}
                         </span>
@@ -119,6 +123,11 @@ export function HandedCard({ handed, ...state }: HandedCardProps) {
     const place = lastPoint(handed, useMoveDisplayNotation());
     if (!place) return null;
     return (
-        <Card {...state} point={place.point} name={t("bookPage.open.sample")} move={place.text} />
+        <Card
+            {...state}
+            point={place.point}
+            name={t("bookPage.open.sample")}
+            move={place.text.join("")}
+        />
     );
 }

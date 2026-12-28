@@ -412,6 +412,7 @@
     "bookPage.open.remove.file": "保留在瀏覽器中的檔案 ({size}) 將被刪除。如果沒有另行儲存，將無法復原",
     "bookPage.open.remove.fileAndAdded": "保留在瀏覽器中的檔案 ({size})，以及加入的棋步和變更的評估值共{n, plural, other {#}}處將被刪除。如果沒有另行儲存，將無法復原",
     "bookPage.open.remove.keepsAdded": "保留在瀏覽器中的檔案 ({size}) 將被刪除。如果沒有另行儲存，將無法復原。加入的棋步和變更的評估值共{n, plural, other {#}}處會保留",
+    "bookPage.open.remove.places": "用此開局庫查看過的棋譜和局面共{n, plural, other {#}}個也會從清單中刪除",
     "bookPage.open.removeStored": "不再保留在瀏覽器中",
     "bookPage.open.retry": "重試",
     "bookPage.open.sample": "內建開局庫",

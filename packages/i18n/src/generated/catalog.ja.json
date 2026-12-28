@@ -412,6 +412,7 @@
     "bookPage.open.remove.file": "ブラウザに残したファイル ({size}) が消えます。ほかに保存していなければ取り戻せません",
     "bookPage.open.remove.fileAndAdded": "ブラウザに残したファイル ({size}) と、足した手と替えた値 {n, plural, other {#}} が消えます。ほかに保存していなければ取り戻せません",
     "bookPage.open.remove.keepsAdded": "ブラウザに残したファイル ({size}) が消えます。ほかに保存していなければ取り戻せません。足した手と替えた値 {n, plural, other {#}} は残ります",
+    "bookPage.open.remove.places": "この定跡で見ていた棋譜や局面 {n, plural, other {#}} も一覧から消えます",
     "bookPage.open.removeStored": "ブラウザに残すのをやめる",
     "bookPage.open.retry": "もう一度",
     "bookPage.open.sample": "付属の定跡",

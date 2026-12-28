@@ -208,6 +208,7 @@
     "open.remove.keepsAdded": "The file kept in this browser ({size}) will be deleted. It cannot be restored unless you saved it elsewhere. Your {n, plural, one {# added move or changed score stays} other {# added moves and changed scores stay}}",
     "open.remove.added": "{n, plural, one {# added move or changed score} other {# added moves and changed scores}} will be deleted too. This cannot be undone",
     "open.remove.fileAndAdded": "The file kept in this browser ({size}) and {n, plural, one {# added move or changed score} other {# added moves and changed scores}} will be deleted. They cannot be restored unless you saved them elsewhere",
+    "open.remove.places": "{n, plural, one {# game or position you viewed} other {# games and positions you viewed}} with this book will also be removed from the list",
     "open.license": "Source and license",
     "open.forgotten": "This game is no longer in this browser",
     "open.brokenLink": "The link is broken. Opened up to move {n}",

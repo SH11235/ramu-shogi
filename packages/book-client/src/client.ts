@@ -62,9 +62,11 @@ const browserEnv = (): BookEnv => ({
     storage: globalThis.navigator?.storage,
 });
 
-/** 端末に写したファイルの名前と、足した手のまとまりの印。 */
-const seenStamp = ({ stored }: BookRow, groups: AddedGroup[]) =>
-    `${stored ?? ""} ${stampOf(groups)}`;
+/** 端末に写したファイルの名前と、足した手のまとまりと、見ていた所の印。 */
+function seenStamp({ stored, last, earlier = [] }: BookRow, groups: AddedGroup[]) {
+    const places = [last, ...earlier].flatMap((place) => place?.id ?? []).sort();
+    return [stored ?? "", stampOf(groups), ...places].join(" ");
+}
 const storedIn = ({ stamp }: Pick<RecentBook, "stamp">) => stamp.split(" ", 1)[0] || null;
 
 const summaryOf = (row: BookRow, groups: AddedGroup[]) => ({

@@ -14,7 +14,8 @@ it("似た局面は、それを探した棋譜の名前で呼び、始まりを�
     const names: [string, string] = ["甲", "乙"];
     const kifu = openLine(first, sampleLine("yagura"), "kifu", { ply: 4, names }).view;
     const similar = place(openLine(kifu, LOOSE, "similar").view);
-    expect([placeName(similar, BOOK), startText(similar, BOOK)]).toEqual(["甲 対 乙", "似た局面"]);
+    expect(placeName(similar, BOOK).join("")).toBe("甲 対 乙");
+    expect(startText(similar, BOOK)).toBe("似た局面");
 });
 
 it("局面から始めた手順の始まりは、手番で言う", () => {
@@ -27,5 +28,5 @@ it("局面から始めた手順の始まりは、手番で言う", () => {
 it("名前の無い棋譜は、長さで呼ぶ", () => {
     const line = sampleLine("yagura");
     const kifu = place(openLine(first, line, "kifu", { ply: 4 }).view);
-    expect(placeName(kifu, BOOK)).toBe(`${line.moves.length}手の棋譜`);
+    expect(placeName(kifu, BOOK)).toEqual([`${line.moves.length}手の棋譜`]);
 });

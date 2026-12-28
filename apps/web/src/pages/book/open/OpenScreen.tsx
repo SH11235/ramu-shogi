@@ -1,4 +1,4 @@
-import type { BookClient, BookSource, RecentBook } from "@shogi/book-client";
+import type { BookClient, BookSource, RecentBook, SeenPlace } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
 import { useIsMobile } from "@shogi/ui/components/shogi-match/hooks/useMediaQuery";
 import { type ReactElement, useRef, useState } from "react";
@@ -19,14 +19,14 @@ import {
     sampleView,
 } from "../sample";
 import { TEXT_LINK_CLASS } from "../textLink";
-import { setPanel } from "../view";
+import { type BookView, setPanel } from "../view";
 import { openFailure } from "./failure";
 import { GiveRow } from "./GiveRow";
 import { HandedCard, OpeningCard } from "./OpeningCards";
 import { pickBookFile } from "./pickFile";
 import { RecentBooks } from "./RecentBooks";
 import { isLasting, type Removal, RemoveDialog } from "./RemoveDialog";
-import { listedView } from "./text";
+import { otherPlaces } from "./text";
 import { useRecentBooks } from "./useRecentBooks";
 import type { Failure } from "./Waiting";
 
@@ -50,6 +50,10 @@ const FRAME_CLASS =
     "gap-3 py-3 md:landscape:max-w-[calc(4*min(max(10.5rem,(100svh-19.25rem)/2),32rem)+5rem)] md:portrait:max-w-[calc(3*min(max(12rem,(100svh-22.75rem)/3),32rem)+4rem)]";
 const GRID_CLASS =
     "grid grid-cols-2 gap-3 md:gap-4 md:landscape:grid-cols-4 md:portrait:grid-cols-3";
+
+/** `view` を見ていたのが、最後より前なら、その所。 */
+const earlierAt = ({ earlier }: RecentBook, view: BookView | undefined): SeenPlace | null =>
+    (view && earlier.find(({ id }) => id === seenPlace(view).id)) ?? null;
 
 /** 定跡を開く前の画面。 */
 export function OpenScreen({
@@ -107,9 +111,13 @@ export function OpenScreen({
         if (picked) open({ kind: "file", ...picked });
     }
 
-    /** 許可を待っているか、開けなかった定跡で、開こうとしていた所。 */
+    /**
+     * 許可を待っているか、開けなかった定跡で、開こうとしていた所。前に見ていた所は、その札で開き直す。
+     * 見本の札は、消す所も指すので、最後に見ていた所から替えない。
+     */
     function waitingPlace(book: RecentBook): Pick<OpenOptions, "view" | "link"> {
-        const place = asking?.id === book.id ? asking : isAt(failure?.source, book) && failure;
+        if (book.id === SAMPLE_ID) return {};
+        const place = asking?.id === book.id ? asking : isAt(failure, book, null) && failure;
         return place ? { view: place.view, link: place.link } : {};
     }
 
@@ -117,7 +125,7 @@ export function OpenScreen({
     function lastIn(book: RecentBook): RecentBook["last"] {
         const { view, link } = waitingPlace(book);
         if (view) return seenPlace(view);
-        return book.last && { ...book.last, ply: link?.ply ?? book.last.ply };
+        return link?.ply !== undefined && book.last ? { ...book.last, ply: link.ply } : book.last;
     }
 
     async function openRecent(book: RecentBook, fromStart = false, choose = false) {
@@ -136,10 +144,11 @@ export function OpenScreen({
     }
 
     /** 見本の札は、見ていた所 1 つを指す。ほかの札が残るあいだは、見本ごと消さない。 */
-    function forget(book: RecentBook) {
-        const others = book.earlier.some((place) => listedView(place, book));
-        if (book.id === SAMPLE_ID && others) return void forgetPlace(book);
-        askRemoval({ book, of: "row" });
+    function forget(book: RecentBook, shown: SeenPlace | null) {
+        if (book.id === SAMPLE_ID && shown && otherPlaces(book, shown).length > 0) {
+            return void forgetPlace(book, shown);
+        }
+        askRemoval({ book, of: "row", shown });
     }
 
     async function store(book: RecentBook) {
@@ -147,10 +156,10 @@ export function OpenScreen({
         if (picked !== null) await recent.store(book, picked);
     }
 
-    async function remove({ book, of }: Removal) {
+    async function remove({ book, of, shown }: Removal) {
         setRemoval(null);
         const left = await (of === "stored" ? recent.removeStored(book) : recent.forget(book));
-        if (left) return askRemoval({ book: left, of });
+        if (left) return of === "row" ? forget(left, shown) : askRemoval({ book: left, of, shown });
         // 行ごと消えるボタンに、フォーカスを残さない。
         if (of === "row") heading.current?.focus();
     }
@@ -168,14 +177,22 @@ export function OpenScreen({
         return { text: work.text, action: { label: t("bookPage.open.retry"), onSelect: retry } };
     }
 
-    const isAt = (source: BookSource | undefined, book: RecentBook) =>
-        source?.kind === "recent" && source.id === book.id;
+    /** `book` の、`place` の札で開こうとしているか。前に見ていた所のほかは、定跡の札 (null)。 */
+    function isAt(
+        what: Opening | OpenFailure | null,
+        book: RecentBook,
+        place: SeenPlace | null,
+    ): boolean {
+        if (what?.source.kind !== "recent" || what.source.id !== book.id) return false;
+        return earlierAt(book, what.view) === place;
+    }
 
     /** 見本を開く進みか失敗を出す所。戦型の名前は、その札。 */
     function samplePlace(what: Opening | OpenFailure | null) {
         if (what?.source.kind !== "sample") return null;
         const { opening: name, view } = what;
-        if ((what.given && gave) || view?.panel === "place") return "give";
+        if (view?.panel === "place") return "place";
+        if (what.given && gave) return "give";
         return name ?? (view && openingOf(view.line)) ?? "hirate";
     }
     const openingPlace = samplePlace(opening);
@@ -196,7 +213,7 @@ export function OpenScreen({
             },
             chooseAgain: {
                 label: t("bookPage.open.chooseAgain"),
-                onSelect: () => book && void openRecent(book, false, true),
+                onSelect: () => book && void openIn(book, { view, link }, true),
             },
             reload: {
                 label: t("bookPage.viewer.reload"),
@@ -208,6 +225,15 @@ export function OpenScreen({
 
     const waitingAt = (here: boolean) => (here ? opening : null);
     const failureAt = (here: boolean) => (here ? failureLine() : null);
+
+    /** 一番上のボタンから開けなかったなら、その理由とボタン。 */
+    function giveFailure() {
+        if (refusal !== null) return { of: "give" as const, text: refusal };
+        const at = failure?.source.kind === "file" ? "file" : failurePlace;
+        const of = (["give", "place", "file"] as const).find((button) => button === at);
+        const line = failureLine();
+        return of && line ? { ...line, of } : null;
+    }
 
     /** 許可を待つ定跡を先頭に出し、開いたときの局面を添える。 */
     const listed = books
@@ -249,16 +275,9 @@ export function OpenScreen({
                     <>
                         {/* 前に開いた定跡の有無で場所を変えない。見ずに押すと、別のものが開く。 */}
                         <GiveRow
-                            waiting={waitingAt(openingPlace === "give")}
+                            waiting={waitingAt(openingPlace === "give" || openingPlace === "place")}
                             fileWaiting={waitingAt(opening?.source.kind === "file")}
-                            failure={
-                                refusal === null
-                                    ? failureAt(
-                                          failurePlace === "give" ||
-                                              failure?.source.kind === "file",
-                                      )
-                                    : { text: refusal }
-                            }
+                            failure={giveFailure()}
                             onPlace={() =>
                                 open(sampleSource(), {
                                     view: setPanel(sampleView(null), "place").view,
@@ -270,13 +289,17 @@ export function OpenScreen({
                             <RecentBooks
                                 books={listed}
                                 handed={handed}
-                                onOpenEarlier={(book, view) => void openIn(book, { view })}
-                                onForgetEarlier={(book, place) => void forgetPlace(book, place)}
+                                earlier={(book, place, view) => ({
+                                    opening: waitingAt(isAt(opening, book, place)),
+                                    failure: isAt(failure, book, place) ? failureLine(book) : null,
+                                    onOpen: () => void openIn(book, { view }),
+                                    onForget: () => void forgetPlace(book, place),
+                                })}
                                 item={(book) => ({
-                                    opening: waitingAt(isAt(opening?.source, book)),
+                                    opening: waitingAt(isAt(opening, book, null)),
                                     work: works.get(book.id) ?? null,
                                     failure:
-                                        (isAt(failure?.source, book) ? failureLine(book) : null) ??
+                                        (isAt(failure, book, null) ? failureLine(book) : null) ??
                                         workFailure(book),
                                     asking: asking?.id === book.id,
                                     onOpen: (fromStart) => void openRecent(book, fromStart),
@@ -284,11 +307,11 @@ export function OpenScreen({
                                     onSave: () => void recent.save(book),
                                     onRemoveStored: (trigger) => {
                                         returnFocus.current = trigger;
-                                        askRemoval({ book, of: "stored" });
+                                        askRemoval({ book, of: "stored", shown: null });
                                     },
                                     onForget: (trigger) => {
                                         returnFocus.current = trigger;
-                                        forget(book);
+                                        forget(book, handed ? null : book.last);
                                     },
                                 })}
                             />

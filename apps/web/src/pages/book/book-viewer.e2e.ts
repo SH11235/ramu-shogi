@@ -902,11 +902,14 @@ for (const size of [
         if (await list.isVisible()) await list.click();
         await expect(cards.first()).toBeVisible();
         const third = cards.nth(2);
-        await third.scrollIntoViewIfNeeded();
-        const [name, ply] = /^(\d+)手目 [☗☖]/.exec((await third.textContent()) ?? "") ?? [];
-        await third.click();
-        await at(page, Number(ply));
-        expect(name).toBeTruthy();
+        let ply = 0;
+        // 1 枚目の駒だけで見つけた一覧が、2 枚目で探し直すまで残る。替わる間に当たったら読み直す。
+        await expect(async () => {
+            const text = (await third.textContent({ timeout: 1000 })) ?? "";
+            ply = Number(/^(\d+)手目 [☗☖]/.exec(text)?.[1]);
+            await third.click({ timeout: 1000 });
+        }).toPass();
+        await at(page, ply);
 
         await page.goBack();
         await expect(panelTitle(page, "見つかった局面")).toBeVisible();
@@ -1388,7 +1391,7 @@ test("ブラウザに残した定跡を、一覧からファイルに取り出�
     await expect(page).not.toHaveURL(/book=sample/);
 
     await openAnotherBook(page);
-    await buttonOf("足した手入り 付属の定跡 の操作").click();
+    await page.getByRole("button", { name: /^足した手入り 付属の定跡 .*の操作$/ }).click();
     const kept = await contentOf(buttonOf("ファイルに保存"));
     expect(kept.equals(exported)).toBe(true);
 });
@@ -1440,31 +1443,34 @@ test("入口の札の手と評価値は、開いた定跡の 1 位と同じ", as
     }
 });
 
-test("自分の棋譜やファイルの入口は、低い窓でも送らずに押せ、前に開いた定跡があっても動かない", async ({
-    page,
-}) => {
-    const names = ["棋譜を貼る", "画像から", "駒を並べる", "定跡ファイルを開く"];
-    const boxes = async () => {
-        await expect(page.locator('main li [data-usage-action="book.open"]').first()).toBeVisible();
-        return Promise.all(names.map((name) => boxOf(page.getByRole("button", { name }))));
-    };
-    for (const [width, height] of [
-        [1280, 640],
-        [768, 1024],
-        [390, 664],
-        [844, 390],
-    ]) {
+for (const [width, height] of [
+    [1280, 640],
+    [768, 1024],
+    [390, 664],
+    [844, 390],
+]) {
+    test(`${width}×${height} でも、自分の棋譜やファイルの入口は送らずに押せ、前に開いた定跡があっても動かない`, async ({
+        page,
+    }) => {
+        const names = ["棋譜を貼る", "画像から", "駒を並べる", "定跡ファイルを開く"];
+        const boxes = async () => {
+            await expect(
+                page.locator('main li [data-usage-action="book.open"]').first(),
+            ).toBeVisible();
+            return Promise.all(names.map((name) => boxOf(page.getByRole("button", { name }))));
+        };
         await page.setViewportSize({ width, height });
         await page.goto("/book");
+        await expect(page.getByRole("heading", { name: "続きから" })).toBeHidden();
         const first = await boxes();
         for (const box of first) expect(box.y + box.height).toBeLessThan(height / 2);
-        await page.getByRole("button", { name: /^矢倉/ }).last().click();
+        await page.getByRole("button", { name: /^矢倉/ }).click();
         await expect(candidates(page).first()).toBeVisible();
         await page.goto("/book");
         await expect(page.getByRole("heading", { name: "続きから" })).toBeVisible();
         expect(await boxes()).toEqual(first);
-    }
-});
+    });
+}
 
 test("定跡でないファイルは、理由と次の手を出し、選び直すと開く", async ({ page }) => {
     await withoutPickers(page);

@@ -240,7 +240,7 @@ export interface RecentBook {
     access: "ready" | "ask" | "choose";
     /** 書き出しの途中か、できたファイルの行き先が決まる前に閉じた。 */
     unfinishedExport: boolean;
-    /** 足した手と、端末に写したファイルの中身の印。消してよいと確かめたものから、変わっていないかを見る。 */
+    /** 足した手と、端末に写したファイルと、見ていた所の印。消してよいと確かめたものから、変わっていないかを見る。 */
     stamp: string;
 }
 

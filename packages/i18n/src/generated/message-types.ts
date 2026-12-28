@@ -414,6 +414,7 @@ export interface MessageArgs {
     "bookPage.open.remove.file": { "size": string | number };
     "bookPage.open.remove.fileAndAdded": { "n": number; "size": string | number };
     "bookPage.open.remove.keepsAdded": { "n": number; "size": string | number };
+    "bookPage.open.remove.places": { "n": number };
     "bookPage.open.removeStored": undefined;
     "bookPage.open.retry": undefined;
     "bookPage.open.sample": undefined;
