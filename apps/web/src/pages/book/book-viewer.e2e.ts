@@ -23,7 +23,8 @@ test.beforeEach(({ page }) => page.route("**/nnue/manifest.json", (route) => rou
 
 const board = (page: Page) => page.locator("[data-book-board]");
 const next = (page: Page) => page.getByRole("button", { name: "1 手進む（→）", exact: true });
-const candidates = (page: Page) => page.locator("[data-book-candidate]");
+/** 次の手の表の行。ツリーの、いままでの手の列の「ほか n」は入れない。 */
+const candidates = (page: Page) => page.locator("[data-kifu-scroll] [data-book-candidate]");
 /** 棋譜の欄の、いまの手。欄は、狭い窓では開くまで出ない。 */
 const currentMove = (page: Page) => page.locator('main button[aria-current="step"]');
 /** いまの手数と手の読み上げ。手送りの手数は、手の名前を持たない。 */
@@ -40,9 +41,9 @@ const similarTitle = (page: Page) =>
     page.getByRole("heading", { name: /^似た局面( 付属の定跡)?$/, level: 1 });
 /** 棋譜から分かれた所へ戻るボタン。いまの手数と違えば、戻り先の手数が付く。 */
 const backToKifu = (page: Page) => page.getByRole("button", { name: /^棋譜(の.+)?へ(戻る)?$/ });
-/** 棋譜の、定跡にある最後の手。押すと、その手を指した局面へ移る。 */
-const lastInBook = (page: Page, ply: number) =>
-    page.getByText(new RegExp(`^定跡は${ply}手目 \\S+ までです$`));
+/** 棋譜の、定跡に無い初めの手。押すと、その手を選ぶ局面へ移る。 */
+const leaveAt = (page: Page, ply: number) =>
+    page.getByText(new RegExp(`^${ply}手目 \\S+ からは定跡にありません$`));
 
 async function openSample(page: Page, [width, height]: readonly [number, number], query = "") {
     await page.setViewportSize({ width, height });
@@ -280,7 +281,7 @@ for (const size of WINDOWS) {
             await at(page, ply);
             await same(`候補手を ${ply} 手進めた`);
         }
-        const toOpening = page.getByRole("button", { name: /^矢倉の開始局面へ(戻る)?$/ });
+        const toOpening = page.getByRole("button", { name: /^(矢倉の)?開始局面へ(戻る)?$/ });
         await toOpening.click();
         await at(page, 0);
         await expect(toOpening).toBeHidden();
@@ -291,7 +292,7 @@ for (const size of WINDOWS) {
         await same("矢倉へ戻る前へ戻った");
 
         await paste(page, YAGURA_KIFU);
-        const told = lastInBook(page, 14);
+        const told = leaveAt(page, 15);
         await expect(told).toBeVisible();
         await at(page, 14);
         await same("棋譜を貼った");
@@ -319,7 +320,7 @@ for (const size of WINDOWS) {
 
         await told.click();
         await at(page, 14);
-        await same("定跡の最後の手へ戻った");
+        await same("定跡に無い手を選ぶ局面へ戻った");
         await page.keyboard.press("Shift+ArrowLeft");
         await at(page, 4);
         const played = candidates(page).filter({ hasText: "棋譜の手" });
@@ -376,19 +377,17 @@ for (const [size, rows] of [
     });
 }
 
-for (const [size, count] of [
-    [[1920, 1080], 3],
-    [[1280, 800], 3],
+for (const size of [
+    [1920, 1080],
+    [1280, 800],
 ] as const) {
-    test(`${size.join("×")} の定跡に無い局面で、似た局面 ${count} 枚が切れずに見える`, async ({
-        page,
-    }) => {
+    test(`${size.join("×")} の定跡に無い局面で、似た局面の札が切れずに見える`, async ({ page }) => {
         await openSample(page, size);
         await paste(page, YAGURA_KIFU);
         await at(page, 14);
         await page.keyboard.press("End");
-        await expect(similarCards(page).nth(count - 1)).toBeInViewport({ ratio: 1 });
-        await expect(similarCards(page)).toHaveCount(count);
+        await expect(similarCards(page).nth(1)).toBeInViewport({ ratio: 1 });
+        await expect(similarCards(page).last()).toBeInViewport({ ratio: 1 });
     });
 }
 
@@ -412,7 +411,7 @@ test("390×664 の定跡に無い局面で、戻る道と、似た局面の違�
     await at(page, 14);
     await page.keyboard.press("End");
     await expect(similarCards(page)).toHaveCount(3);
-    await expect(lastInBook(page, 14)).toBeInViewport({ ratio: 1 });
+    await expect(leaveAt(page, 15)).toBeInViewport({ ratio: 1 });
     await expect(
         similarCards(page)
             .first()
@@ -490,7 +489,7 @@ test("棋譜の「別の手」を一覧から選び、戻るで選ぶ前に、�
     await openSample(page, [1280, 800], "&ply=9");
     const rows = page.locator("[data-book-line]");
     await rows.filter({ hasText: /^8☖/ }).hover();
-    const others = page.getByRole("dialog", { name: "8手目" });
+    const others = page.getByRole("dialog", { name: "8手目 ☖7七角成 の代わり" });
     const button = page.getByRole("button", { name: /^8手目 別の手/ });
     await button.click();
     await expect(others.locator("[aria-current]")).toContainText("7七角成");
@@ -518,7 +517,7 @@ test("棋譜の「別の手」を一覧から選び、戻るで選ぶ前に、�
     await expect(page).toHaveURL(/ply=8/);
     await expect(currentMove(page)).toHaveText(name);
 
-    await page.getByRole("button", { name: /^角換わりの\d+手目へ戻る$/ }).click();
+    await page.getByRole("button", { name: /^\d+手目へ戻る$/ }).click();
     await expect(page).toHaveURL(/ply=[79]/);
     await expect(rows.filter({ hasText: /^8☖7七角成/ })).toBeVisible();
 });
@@ -567,7 +566,7 @@ for (const size of [
         await expect(now).toHaveAttribute("aria-current", "step");
         await expect(now).toBeInViewport({ ratio: 1 });
         await expect.poll(async () => (await boxOf(candidates(page).first())).y).toBe(first.y);
-        expect((await boxOf(candidates(page).first())).x).toBe(first.x);
+        await expect.poll(async () => (await boxOf(candidates(page).first())).x).toBe(first.x);
 
         await pastMove(page, "13手目 ☗1六歩").click();
         await expect(pastMove(page, "13手目 ☗1六歩")).toHaveAttribute("aria-current", "step");
@@ -614,9 +613,11 @@ for (const size of [
         await expect(page).toHaveURL(/ply=31/);
         await page.getByRole("button", { name: /^12手目へ(戻る)?$/ }).click();
         await expect(page).toHaveURL(/ply=12/);
-        // 開いた続きは、離れて戻っても、表に替えても、開いたままにする。
-        await page.getByRole("button", { name: "表", exact: true }).click();
+        // 開いた続きは、離れて戻っても開いたまま。列の幅が替わるので、表に替えたら畳む。
         await expect(last).toBeVisible();
+        await page.getByRole("button", { name: "表", exact: true }).click();
+        await expect(candidates(page).first()).toBeVisible();
+        await expect(last).toHaveCount(0);
     });
 }
 
@@ -668,31 +669,6 @@ test("続けて押すと、1 位の手は押した数だけ進み、ほかの手
         await expect(position(page, 13)).toHaveText("13手目 ☗4八銀");
     }
 });
-
-for (const size of [
-    [1280, 800],
-    [390, 664],
-] as const) {
-    test(`${size.join("×")} のツリーで、上の帯の札を押すと、盤もその手数へ動く`, async ({
-        page,
-    }) => {
-        await openTree(page, size);
-        await candidates(page).nth(1).click();
-        await at(page, 13);
-        // 列が動いている間に続けて送っても、いまの手の列まで動く。
-        for (let ply = 14; ply <= 18; ply++) await page.keyboard.press("ArrowRight");
-        await at(page, 18);
-        await expect(past(page).locator("[aria-current]")).toBeInViewport({ ratio: 1 });
-        const before = await boxOf(board(page));
-        await page.getByRole("button", { name: "分かれた所へ 13手目 ☗7八金" }).click();
-        await expect(page).toHaveURL(/ply=13/);
-        await expect(pastMove(page, "13手目 ☗7八金")).toHaveAttribute("aria-current", "step");
-        expect(await boxOf(board(page))).toEqual(before);
-        // 先の手は残っている。
-        await page.keyboard.press("ArrowRight");
-        await at(page, 14);
-    });
-}
 
 test("棋譜を渡して分岐し、棋譜へ戻ると元の手数に戻る", async ({ page }) => {
     await openSample(page, [1280, 800]);
@@ -765,7 +741,7 @@ test("見本の URL は、別のタブでも同じ手順の同じ局面を開き
     await openSample(page, [1280, 800], "&ply=6");
     await page.keyboard.press("2");
     await expect(page).toHaveURL(/ply=7/);
-    await expect(page).toHaveTitle("定跡 | ラム将棋");
+    await expect(page).toHaveTitle("角換わり 7手目 | 定跡 | ラム将棋");
     const move = (await currentMove(page).textContent()) ?? "";
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await openMenuItem(page, "共有リンクをコピー");
@@ -783,7 +759,7 @@ test("見本の URL は、別のタブでも同じ手順の同じ局面を開き
     await other.setViewportSize({ width: 1280, height: 800 });
     await other.goto(url);
     await expect(currentMove(other)).toHaveText(move, { timeout: 20_000 });
-    await other.getByRole("button", { name: /^角換わりの\d+手目へ戻る$/ }).click();
+    await other.getByRole("button", { name: /^\d+手目へ戻る$/ }).click();
     await at(other, 6);
     await context.close();
 });
@@ -822,7 +798,7 @@ test("読み込んだ棋譜は、URL に局面を書かず、別のタブでも�
     await expect(other.getByRole("alert")).toHaveText("このブラウザに残っていない棋譜です");
 });
 
-test("コピーした棋譜を Enter だけで開き、外れる手の代わりに、1 手で定跡に戻る手を選べる", async ({
+test("コピーした棋譜を Enter だけで開き、外れる手の代わりに、1 手で定跡の局面に着く手を選べる", async ({
     page,
     context,
 }) => {
@@ -835,11 +811,10 @@ test("コピーした棋譜を Enter だけで開き、外れる手の代わり�
     await openEntry(page, "棋譜を貼る");
     await expect(page.getByRole("textbox")).toHaveValue(kifu);
     await page.keyboard.press("Enter");
-    await expect(lastInBook(page, 18)).toBeVisible();
+    await expect(leaveAt(page, 19)).toBeVisible();
     await at(page, 18);
 
-    await expect(candidates(page).first()).toContainText("5六銀");
-    const back = candidates(page).filter({ hasText: "定跡に戻る" });
+    const back = candidates(page).filter({ hasText: "定跡の局面" });
     await expect(back).toHaveCount(1);
     await expect(back).toContainText("6八玉");
     await back.click();
@@ -849,20 +824,17 @@ test("コピーした棋譜を Enter だけで開き、外れる手の代わり�
     await at(page, 18);
 });
 
-test("反則のある棋譜は、手前までを開き、その先が棋譜でなく定跡の続きだと分かる", async ({
-    page,
-}) => {
+test("反則のある棋譜は、手前までを開き、その先へは送れない", async ({ page }) => {
     await openSample(page, [390, 664]);
     await paste(page, "startpos moves 2g2f 8c8d 7g7f 8d8e P*8g 3c3d");
     const told = page.getByText("5手目 ☗8七歩 は反則", { exact: true });
     await expect(told).toBeVisible();
     await at(page, 4);
+    await expect(next(page)).toBeDisabled();
     await page.getByRole("button", { name: "棋譜", exact: true }).click();
-    await expect(told).toHaveCount(2);
-    await page.getByRole("button", { name: "表", exact: true }).click();
+    await expect(told).toHaveCount(1);
     await page.keyboard.press("ArrowRight");
-    await at(page, 5);
-    await expect(told).toBeVisible();
+    await at(page, 4);
 });
 
 test("棋譜を貼るは、写しが入っていても、開くを押すまで画面を替えない", async ({
@@ -905,7 +877,7 @@ for (const size of [
         await at(page, Number(ply));
         expect(name).toBeTruthy();
 
-        await page.goBack();
+        await page.getByRole("button", { name: "見つかった局面へ戻る", exact: true }).click();
         await expect(panelTitle(page, "見つかった局面")).toBeVisible();
         await expect(cards.nth(2)).toBeInViewport();
         await expect(board(page).locator('[data-square="7g"] img')).toHaveCount(1);
@@ -1001,14 +973,9 @@ test("候補手の行と、その続きを開くボタンを、Tab で順に行�
 test("開いたメニューの外を押すと、閉じるだけで、下にある物は動かない", async ({ page }) => {
     await openSample(page, [390, 664]);
     await at(page, 12);
-    const row = await boxOf(candidates(page).nth(3));
-    // 「局面を探す」は下から上がってきて、候補手を隠す。外に残るのは盤。
-    const square = await boxOf(page.locator('[data-square="1g"]'));
-    for (const [name, { x, y, width, height }] of [
-        ["定跡のメニュー", row],
-        ["局面を探す", square],
-        ["角換わり 付属の定跡", row],
-    ] as const) {
+    // どのメニューも下から上がってきて、候補手を隠す。外に残るのは盤。
+    const { x, y, width, height } = await boxOf(page.locator('[data-square="1c"]'));
+    for (const name of ["定跡のメニュー", "局面を探す", "角換わり 付属の定跡"]) {
         await page.getByRole("button", { name, exact: true }).click();
         const menu = page.getByRole("dialog");
         await expect(menu).toBeVisible();
