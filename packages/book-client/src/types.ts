@@ -296,7 +296,10 @@ export interface AdditionsState {
     groups: AddedGroup[];
     /** 使われている手の数。途中の手を含む。 */
     moves: number;
-    /** 評価値の伝え直し。`skipped` のとき、値は足した時点のまま。 */
+    /**
+     * 評価値の伝え直し。`skipped` のとき、値は足した時点のまま。`pending` の間は、替わった手のほかは、前に伝え直した
+     * 値のまま。
+     */
     values: "same" | "pending" | "ready" | "skipped";
     /** 伝え直すと値が変わる局面の数。`ready` でなければ null。 */
     changedPositions: number | null;

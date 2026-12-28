@@ -377,7 +377,8 @@ fn edges(entry: &Entry, from: usize) -> Result<Vec<Edge>> {
     Ok(edges)
 }
 
-fn best_value(entry: &Entry) -> Result<i32> {
+/// 使える手の、いちばん高い値。
+pub(crate) fn best_value(entry: &Entry) -> Result<i32> {
     let position = entry.key.board()?.position()?;
     let legal = |row: &&Row| row.mv.legal(&position).is_some();
     let best = entry.rows.iter().filter(legal).map(|row| row.value).max();

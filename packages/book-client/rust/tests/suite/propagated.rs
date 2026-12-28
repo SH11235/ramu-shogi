@@ -267,7 +267,7 @@ fn an_unsolved_ring_is_solved_as_a_whole_when_exported() {
         let out = export(bytes(format, &ring(500, None)), added(), Scope::Full);
         assert_eq!(
             values(&open(bytes(DB, &out)), ""),
-            pairs(&[("2g2f", Some(100)), ("5i5h", Some(99))])
+            pairs(&[("2g2f", Some(100)), ("5i5h", Some(100))])
         );
         let nearly = ring(500, Some(("5i5h 5a5b", "2g2f", 499)));
         export(bytes(format, &nearly), added(), Scope::Full);

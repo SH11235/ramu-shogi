@@ -166,15 +166,14 @@ export function createAdditions(parts: AdditionsParts) {
             groups = groups.map((group, i) => ({ ...group, status: statuses[i] ?? null }));
             values = result.status;
             changedPositions = result.status === "ready" ? result.changedPositions : null;
-            if (result.status === "ready") {
-                overlay = { ...overlay, values: result.values };
-                parts.broadcast(overlay, { steps: false });
-            }
+            if (result.status === "ready") overlay = { ...overlay, values: result.values };
         } catch {
             if (signal.aborted) return;
             groups = unchecked(groups);
             values = "skipped";
         }
+        // 伝え直せなくても送って、Worker に残っている前の値を外す。
+        parts.broadcast(overlay, { steps: false });
         publish();
     }
 

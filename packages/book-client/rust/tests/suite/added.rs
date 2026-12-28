@@ -130,9 +130,127 @@ fn previewed_values_reach_the_opening() {
 
         reader.set_values("").unwrap();
         assert_eq!(values(&reader, "7g7f"), pairs(&before));
-        reader.set_values(&preview.values).unwrap();
+    }
+}
+
+/// 取り消した手が、値を替えたままに見えたり、替えていない手の値まで元へ戻って見えたりしない。
+#[test]
+fn values_stay_until_they_are_solved_again() {
+    for format in [DB, YBB] {
+        let entries = [
+            entry("", &[("7g7f", 0), ("2g2f", 30)]),
+            entry("7g7f", &[("3c3d", 0), ("8c8d", -45)]),
+            entry("7g7f 3c3d", &[("2g2f", 50), ("6g6f", 20)]),
+        ];
+        let mut reader = open(propagated(format, &entries));
+        let solve = |reader: &mut Memory| {
+            let preview = reader.preview(4000).unwrap();
+            reader.set_values(&preview.values).unwrap();
+        };
+        let steps = [
+            step("7g7f 3c3d", "2g2f", Some(-10)),
+            step("7g7f 3c3d", "1g1f", Some(-40)),
+            step("7g7f", "9c9d", Some(70)),
+        ];
         reader.set_added(&steps).unwrap();
-        assert_eq!(values(&reader, "7g7f"), pairs(&before));
+        solve(&mut reader);
+        let first = pairs(&[("2g2f", Some(30)), ("7g7f", Some(20))]);
+        assert_eq!(values(&reader, ""), first);
+
+        // 値を替え直した局面では、替えた手の値だけが、替えたものになる。
+        let mut revised = steps.to_vec();
+        revised.push(step("7g7f 3c3d", "6g6f", Some(5)));
+        reader.set_added(&revised).unwrap();
+        assert_eq!(values(&reader, ""), first);
+        assert_eq!(
+            values(&reader, "7g7f 3c3d"),
+            pairs(&[("6g6f", Some(5)), ("2g2f", Some(-10)), ("1g1f", Some(-40))])
+        );
+        solve(&mut reader);
+        assert_eq!(
+            values(&reader, ""),
+            pairs(&[("2g2f", Some(30)), ("7g7f", Some(5))])
+        );
+
+        // 手が減っても、残った手の値を取り違えない。
+        reader.set_added(&revised[2..]).unwrap();
+        assert_eq!(
+            values(&reader, "7g7f 3c3d"),
+            pairs(&[("2g2f", Some(50)), ("6g6f", Some(5))])
+        );
+        assert_eq!(
+            values(&reader, "7g7f"),
+            pairs(&[("3c3d", Some(5)), ("8c8d", Some(45)), ("9c9d", Some(70))])
+        );
+        reader.set_added(&[]).unwrap();
+        assert_eq!(
+            values(&reader, ""),
+            pairs(&[("7g7f", Some(45)), ("2g2f", Some(30))])
+        );
+    }
+}
+
+/// 値の並んだ手は、書き出しで 1 低く書かれる。見せる値は、行き先の値と合わせる。
+#[test]
+fn moves_of_the_same_value_are_shown_with_the_same_value() {
+    for format in [DB, YBB] {
+        let entries = [
+            entry("", &[("7g7f", 0), ("2g2f", 0), ("5g5f", 20)]),
+            entry("7g7f", &[("3c3d", -50)]),
+            entry("2g2f", &[("8c8d", -40)]),
+        ];
+        let mut reader = open(propagated(format, &entries));
+        let steps = [
+            step("2g2f", "8c8d", Some(30)),
+            step("7g7f", "3c3d", Some(30)),
+            step("", "1g1f", Some(30)),
+            step("", "9g9f", Some(29)),
+        ];
+        reader.set_added(&steps).unwrap();
+        let preview = reader.preview(4000).unwrap();
+        assert_eq!(
+            step_values(&preview),
+            [Some(30), Some(30), Some(30), Some(29)]
+        );
+        reader.set_values(&preview.values).unwrap();
+        let mut shown = values(&reader, "");
+        shown.sort();
+        let expected = [
+            ("1g1f", Some(30)),
+            ("2g2f", Some(30)),
+            ("5g5f", Some(20)),
+            ("7g7f", Some(30)),
+            ("9g9f", Some(29)),
+        ];
+        assert_eq!(shown, pairs(&expected));
+
+        // 元の値へ戻った手に、替わった印を残さない。
+        let back = [step("2g2f", "8c8d", Some(50))];
+        reader.set_added(&back).unwrap();
+        let preview = reader.preview(4000).unwrap();
+        reader.set_values(&preview.values).unwrap();
+        let moves = reader.position(&sfen("")).unwrap().moves;
+        let before: Vec<_> = moves
+            .iter()
+            .map(|mv| (&*mv.usi, mv.value, mv.before))
+            .collect();
+        assert_eq!(
+            before,
+            [
+                ("7g7f", Some(50), None),
+                ("2g2f", Some(50), Some(40)),
+                ("5g5f", Some(20), None),
+            ]
+        );
+
+        // 書き出した定跡を開いても、同じに見える。
+        let mut out = Vec::new();
+        let go_on = &mut |_, _, _| ControlFlow::Continue(());
+        reader
+            .export(Scope::Partial, &mut out, go_on)
+            .unwrap()
+            .unwrap();
+        assert_eq!(values(&open(out), ""), values(&reader, ""));
     }
 }
 

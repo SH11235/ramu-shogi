@@ -6,10 +6,10 @@ use std::collections::{BTreeMap, HashSet};
 use std::ops::ControlFlow;
 use std::rc::Rc;
 
-use rshogi_book_file::book::{BookFile, Format, Layout, Options};
+use rshogi_book_file::book::{BookFile, Format, Layout, Options, Row};
 use rshogi_book_file::error::Error;
 use rshogi_book_file::key::{Board, BookMove, Key};
-use rshogi_book_file::layer::Overlay;
+use rshogi_book_file::layer::{Layer, Overlay};
 use rshogi_book_file::merge::{Outcome, preview};
 use rshogi_book_file::parents::{Parent, parents};
 use rshogi_book_file::similar::{Outline, find_board};
@@ -18,14 +18,14 @@ use rshogi_core::position::SFEN_HIRATE;
 use rshogi_core::types::Color;
 use serde::Serialize;
 
-use crate::added::{Added, OriginalMove};
+use crate::added::{Added, OriginalMove, level_value};
 use crate::export::DRAW;
 use crate::failure::{BAD_REQUEST, Code, Result};
-use crate::propagated::{Checked, Checking};
+use crate::propagated::{Checked, Checking, best_value};
 use crate::walk::Fan;
 use crate::wire::{
-    AddedStep, BookLine, Move, Origin, ParentPosition, Position, Progress, board_of, ply_of,
-    turned, unified,
+    AddedStep, BookLine, Move, Origin, ParentPosition, Position, Progress, board_of, is_same,
+    ply_of, turned, unified,
 };
 
 pub(crate) const DB_HEADER: &[u8] = b"#YANEURAOU-DB2016";
@@ -176,6 +176,8 @@ impl<S: ReadAt> Reader<S> {
     }
 
     /// 足した手の全部を置き換える。手ごとに、後の同じ手に替えられず使われるかを返す。
+    ///
+    /// 伝え直した値は、[`Reader::set_values`] で替えるまで、替わった手のほかは前のものを残す。
     pub fn set_added(&mut self, steps: &[AddedStep]) -> Result<Vec<bool>> {
         let added = Added::new(&self.file, steps)?;
         // `.ybb` に入らない値は書き出すときに丸められ、順位が替わる。
@@ -184,10 +186,48 @@ impl<S: ReadAt> Reader<S> {
             return Err(Code::OutOfRange.into());
         }
         let used = added.used(steps);
+        self.values = self.kept_values(&added)?;
         self.added = added;
-        self.values.clear();
         *self.fan.get_mut() = None;
         Ok(used)
+    }
+
+    /// 足した手を `added` に替えても使える、前に伝え直した値。
+    fn kept_values(&self, added: &Added) -> Result<BTreeMap<Key, Vec<(i32, bool)>>> {
+        let mut kept = BTreeMap::new();
+        if added.layer.is_empty() {
+            return Ok(kept);
+        }
+        for (key, values) in &self.values {
+            let rows_in = |layer: &Layer| -> Result<Vec<Row>> {
+                let found = layer.find_either(&self.file, key)?;
+                Ok(found.map_or(Vec::new(), |found| found.entry.rows))
+            };
+            let (before, after) = (rows_in(&self.added.layer)?, rows_in(&added.layer)?);
+            if before == after {
+                kept.insert(*key, values.clone());
+                continue;
+            }
+            // 値は行の順に並ぶので、手が増えたり減ったりした局面では、手ごとに移す。
+            let overlay = Overlay::new(&self.file, &added.layer, DRAW);
+            let (Some(old), Some(new)) =
+                (self.overlay().find_either(key)?, overlay.find_either(key)?)
+            else {
+                continue;
+            };
+            let board = key.board()?;
+            let row_of = |rows: &[Row], mv| rows.iter().find(|row| is_same(row.mv, mv)).copied();
+            let mut values = Vec::with_capacity(new.entry.rows.len());
+            for row in &new.entry.rows {
+                let is_kept = row_of(&before, row.mv) == row_of(&after, row.mv)
+                    || overlay.is_inside(&board, row.mv)?;
+                let old = row_of(&old.entry.rows, row.mv).filter(|_| is_kept);
+                let row = old.as_ref().unwrap_or(row);
+                values.push((row.value, row.scored));
+            }
+            kept.insert(*key, values);
+        }
+        Ok(kept)
     }
 
     /// 足した手を伝え直した値を重ねる。空なら外す。
@@ -267,10 +307,38 @@ impl<S: ReadAt> Reader<S> {
         Ok(self.values.contains_key(key) || self.values.contains_key(&key.flipped()?))
     }
 
+    /// 並んだ値のために下げて書かれた手を、下げる前の値に直す。並びの順は変えない。
+    fn level(&self, board: &Board, key: &Key, candidates: &mut [Candidate]) -> Result<()> {
+        let Some(best) = candidates.first().and_then(|candidate| candidate.value) else {
+            return Ok(());
+        };
+        let overlay = self.overlay();
+        let nothing = Layer::new();
+        let original = Overlay::new(&self.file, &nothing, DRAW);
+        for Candidate {
+            mv, value, before, ..
+        } in candidates
+        {
+            if let Some(value) = value {
+                let layer = &self.added.layer;
+                *value = level_value(&overlay, layer, &self.file, board, (*mv, *value), best)?;
+            }
+            if let Some(from) = *before {
+                let entry = self.file.find_either(key)?.map(|found| found.entry);
+                let best = entry.as_ref().map_or(Ok(DRAW), best_value)?;
+                let from = level_value(&original, &nothing, &self.file, board, (*mv, from), best)?;
+                *before = (*value != Some(from)).then_some(from);
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn position_at(&self, board: &Board) -> Result<Position> {
-        let candidates = self.candidates(board, &board.key()?)?;
+        let key = board.key()?;
+        let candidates = self.candidates(board, &key)?;
         let known = candidates.is_some();
-        let candidates = candidates.unwrap_or_default();
+        let mut candidates = candidates.unwrap_or_default();
+        self.level(board, &key, &mut candidates)?;
         let best = candidates.first().and_then(|candidate| candidate.value);
         let moves = candidates.into_iter().map(|candidate| {
             let value = candidate.value.map(i64::from);

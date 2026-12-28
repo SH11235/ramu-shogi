@@ -298,9 +298,7 @@ export function createSession<Book extends WasmBook>(
             return null;
         },
         added({ steps }) {
-            const used = JSON.parse(book().set_added(JSON.stringify(steps)));
-            book().set_values("");
-            return { used };
+            return { used: JSON.parse(book().set_added(JSON.stringify(steps))) };
         },
         values({ values }) {
             book().set_values(values);

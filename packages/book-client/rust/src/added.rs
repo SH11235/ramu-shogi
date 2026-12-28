@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::ops::ControlFlow;
 
-use rshogi_book_file::book::{BookFile, DbStyle, Entry, Format, Row};
+use rshogi_book_file::book::{BookFile, DbStyle, Entry, Format, Found, Row};
 use rshogi_book_file::key::{Board, BookMove, Key};
 use rshogi_book_file::layer::{Layer, Overlay, read_db};
 use rshogi_book_file::parents::parents_of_all;
@@ -14,6 +14,7 @@ use serde::Serialize;
 
 use crate::export::DRAW;
 use crate::failure::{BAD_REQUEST, Code, Result};
+use crate::propagated::best_value;
 use crate::reader::DB_HEADER;
 use crate::wire::{
     AddedStep, board_of, is_same, legal_move, ply_of, recorded_ply, turned, unified,
@@ -310,7 +311,8 @@ impl Added {
         self.places.iter().map(original).collect()
     }
 
-    /// 足した手ごとの、書き出したときに使われる評価値。足した順。`solved` は伝え直した値。
+    /// 足した手ごとの、書き出したときに使われる評価値。並んだ値は、下げずに返す。足した順。`solved` は
+    /// 伝え直した値。
     ///
     /// 伝え直していなければ、行き先が定跡にある手の値は分からない。
     pub fn values<S: ReadAt>(
@@ -324,16 +326,52 @@ impl Added {
                          at: (key, mv),
                          turn,
                      }: &Place| {
-            if solved.is_none() && overlay.is_inside(&key.board()?, *mv)? {
+            let board = key.board()?;
+            if solved.is_none() && overlay.is_inside(&board, *mv)? {
                 return Ok(None);
             }
-            let rows = overlay.find_either(key)?.map(|found| found.entry.rows);
-            let mut rows = rows.into_iter().flatten();
-            let row = rows.find(|row| is_same(row.mv, *mv) && row.scored);
-            Ok(row.map(|row| turned(row.value.into(), *turn)))
+            let Some(Found { entry, .. }) = overlay.find_either(key)? else {
+                return Ok(None);
+            };
+            let mut rows = entry.rows.iter();
+            let Some(row) = rows.find(|row| is_same(row.mv, *mv) && row.scored) else {
+                return Ok(None);
+            };
+            let best = best_value(&entry)?;
+            let value = level_value(&overlay, &self.layer, book, &board, (*mv, row.value), best)?;
+            Ok(Some(turned(value.into(), *turn)))
         };
         self.places.iter().map(value).collect()
     }
+}
+
+/// 局面 `board` の手の、下げる前の値。`best` は、その局面のいちばん高い値。
+///
+/// 値の並んだ手は、選ばれた 1 つのほかを 1 低く書く決まりになっている。書かれた値のまま見せると、行き先の値と
+/// 1 だけ合わない。
+pub(crate) fn level_value<S: ReadAt>(
+    overlay: &Overlay<'_, S>,
+    layer: &Layer,
+    book: &BookFile<S>,
+    board: &Board,
+    (mv, value): (BookMove, i32),
+    best: i32,
+) -> Result<i32> {
+    if value.checked_add(1) != Some(best) {
+        return Ok(value);
+    }
+    let next = board.play(mv).ok_or(BAD_REQUEST)?.key()?;
+    let own = if let Some(next) = overlay.find_either(&next)? {
+        Some(best_value(&next.entry)?.saturating_neg())
+    } else {
+        // 行き先が定跡の外なら、足したときの値がその手の値になる。
+        let added = layer.find_either(book, &board.key()?)?;
+        let rows = added.into_iter().flat_map(|found| found.entry.rows);
+        rows.filter(|row| row.scored && is_same(row.mv, mv))
+            .map(|row| row.value)
+            .next()
+    };
+    Ok(if own == Some(best) { best } else { value })
 }
 
 /// 手を指した局面の 1 位の値。値の無い手は除く。
