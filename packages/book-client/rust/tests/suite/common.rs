@@ -154,7 +154,11 @@ pub fn pairs(expected: &[(&str, Option<i64>)]) -> Vec<(String, Option<i64>)> {
 
 /// 平手から広げた `count` 局面。
 pub fn spread(count: usize) -> Vec<Entry> {
-    let mut boards = vec![hirate()];
+    spread_from(hirate(), count)
+}
+
+pub fn spread_from(start: Board, count: usize) -> Vec<Entry> {
+    let mut boards = vec![start];
     let mut seen = HashSet::from([boards[0].key().unwrap()]);
     let mut entries = Vec::new();
     for i in 0..count {

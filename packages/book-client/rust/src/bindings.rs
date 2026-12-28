@@ -183,9 +183,15 @@ impl Book {
         json(parse(line).and_then(|line| self.0.line(&line, extend)))
     }
 
-    /// 1 手ぶんの `AheadMove`。`request` は `AheadRequest` から `moves` を除いたもの。
+    /// 1 手ぶんの `AheadMove`。上に並ぶ手の先が残っていれば、1 つだけたどって `null`。`request` は `AheadRequest`
+    /// から `moves` を除いたもの。
     pub fn ahead(&self, request: &str, usi: &str) -> Result<String, JsValue> {
         json(parse(request).and_then(|request| self.0.ahead(&request, usi)))
+    }
+
+    /// `ahead` と同じで、`replies` が続きの全部。
+    pub fn continuation(&self, request: &str, usi: &str) -> Result<String, JsValue> {
+        json(parse(request).and_then(|request| self.0.continuation(&request, usi)))
     }
 
     /// `ParentPosition[]`

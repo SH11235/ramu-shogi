@@ -11,7 +11,13 @@ import type {
     Reply,
     Request,
 } from "./protocol";
-import type { BookErrorCode, BookProgress, PlacedPosition, SimilarPosition } from "./types";
+import type {
+    AheadMove,
+    BookErrorCode,
+    BookProgress,
+    PlacedPosition,
+    SimilarPosition,
+} from "./types";
 import { type BookWasm, type ByteSource, WASM_BYTES, type WasmBook, type WasmSearch } from "./wasm";
 
 export interface SessionEnv {
@@ -65,6 +71,7 @@ const RANKS: Record<Kind, number> = {
     parents: 7,
     withBoard: 7,
     route: 7,
+    continuation: 7,
     ahead: 6,
     similar: 5,
     placed: 5,
@@ -232,6 +239,15 @@ export function createSession<Book extends WasmBook>(
         return cost;
     }
 
+    /** `null` でないものが返るまで、少しずつ進める。 */
+    function* settled<T>(step: () => string): Generator<void, T> {
+        for (;;) {
+            const found: T | null = JSON.parse(step());
+            if (found) return found;
+            yield;
+        }
+    }
+
     /** 探しものを終わりまで進める。 */
     function* steps<Step>(search: WasmSearch, progress: (progress: BookProgress) => void) {
         const pace = createPace();
@@ -297,10 +313,14 @@ export function createSession<Book extends WasmBook>(
         *ahead({ moves, ...request }, emit) {
             const query = JSON.stringify(request);
             for (const usi of moves) {
-                emit.item(JSON.parse(book().ahead(query, usi)));
+                emit.item(yield* settled<AheadMove>(() => book().ahead(query, usi)));
                 yield;
             }
             return null;
+        },
+        continuation({ move, ...request }) {
+            const query = JSON.stringify(request);
+            return settled<AheadMove>(() => book().continuation(query, move));
         },
         parents: ({ sfen }) => JSON.parse(book().parents(sfen)),
         withBoard: ({ board }) => JSON.parse(book().with_board(board)),

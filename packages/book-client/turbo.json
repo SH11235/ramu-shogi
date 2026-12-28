@@ -5,6 +5,9 @@
         "build": {
             "env": ["RUST_STABLE_CACHEKEY", "RUSTUP_TOOLCHAIN", "RUSTFLAGS"],
             "passThroughEnv": ["CARGO_NET_OFFLINE", "CARGO_TARGET_DIR"]
+        },
+        "test": {
+            "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/web/public/book/sample.ybb.gz"]
         }
     }
 }

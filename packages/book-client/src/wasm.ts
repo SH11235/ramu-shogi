@@ -25,7 +25,10 @@ export interface WasmBook {
     opening(): string;
     position(sfen: string): string;
     line(line: string, extend: number): string;
+    /** 1 つの手の先をたどるだけ進める。上に並ぶ手の先が残っていれば `null`。 */
     ahead(request: string, usi: string): string;
+    /** `ahead` と同じように進める。 */
+    continuation(request: string, usi: string): string;
     parents(sfen: string): string;
     route(sfen: string): string;
     with_board(board: string): string;

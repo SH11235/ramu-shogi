@@ -8,6 +8,7 @@ import type {
     BookPosition,
     BookProgress,
     BookRoute,
+    ContinuationRequest,
     CutRequest,
     CutResult,
     ExportEstimate,
@@ -79,6 +80,7 @@ export interface Operations {
     position: Operation<{ sfen: PositionSfen }, BookPosition>;
     line: Operation<{ line: BookLine; extend: number }, LineResult>;
     ahead: Operation<AheadRequest, null, AheadMove>;
+    continuation: Operation<ContinuationRequest, AheadMove>;
     parents: Operation<{ sfen: PositionSfen }, ParentPosition[]>;
     withBoard: Operation<{ board: string }, PositionSfen[]>;
     similar: Operation<

@@ -22,6 +22,7 @@ use crate::added::{Added, OriginalMove};
 use crate::export::DRAW;
 use crate::failure::{BAD_REQUEST, Code, Result};
 use crate::propagated::{Checked, Checking};
+use crate::walk::Fan;
 use crate::wire::{
     AddedStep, BookLine, Move, Origin, ParentPosition, Position, Progress, board_of, ply_of,
     turned, unified,
@@ -93,6 +94,8 @@ pub struct Reader<S> {
     outline: RefCell<Option<Rc<Outline>>>,
     pub(crate) checked: Cell<Option<Checked>>,
     pub(crate) checking: RefCell<Option<Checking>>,
+    /// 最後に先をたどった局面。足した手か値が替わったら捨てる。
+    pub(crate) fan: RefCell<Option<Fan>>,
 }
 
 impl<S: ReadAt> Reader<S> {
@@ -121,6 +124,7 @@ impl<S: ReadAt> Reader<S> {
             outline: RefCell::default(),
             checked: Cell::default(),
             checking: RefCell::default(),
+            fan: RefCell::default(),
         })
     }
 
@@ -182,6 +186,7 @@ impl<S: ReadAt> Reader<S> {
         let used = added.used(steps);
         self.added = added;
         self.values.clear();
+        *self.fan.get_mut() = None;
         Ok(used)
     }
 
@@ -196,6 +201,7 @@ impl<S: ReadAt> Reader<S> {
             }
         }
         self.values = read;
+        *self.fan.get_mut() = None;
         Ok(())
     }
 

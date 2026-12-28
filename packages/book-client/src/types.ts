@@ -64,18 +64,34 @@ export interface AheadMove {
     count: number;
     /** 行き先は定跡に載っているが、そこで使える手が無い。`count` は 0 になる。 */
     empty?: true;
-    /** 先の手。最大 3。 */
+    /** 先の手。`ahead` では最大 3、`continuation` では `count` 手の全部。 */
     replies: string[];
     end: "stop" | "limit" | "repetition";
+    /** 無ければ合流しない。`count` と `replies` は、合流した後も数える。 */
+    merge?: AheadMerge;
+}
+
+/** 候補手の先が、上に並ぶ手かその先と、盤・持ち駒・手番まで同じ局面になる所。 */
+export interface AheadMerge {
+    /** 上に並ぶ手。いくつもと合流するなら、いちばん上の手。 */
+    usi: string;
+    /** 同じ局面になる手数。 */
+    ply: number;
+    /** そこまでに続く手の数。`replies` をここまでで切ると、合流する手で終わる。0 なら、候補手を指した局面で合流する。 */
+    count: number;
 }
 
 export interface AheadRequest {
     /** 調べる局面までの手順。その途中の局面へ戻る手は、千日手になる。 */
     line: BookLine;
-    /** いま見えている行の手。この順に返る。 */
+    /** いま見えている行の手。この順に返る。合流を見つけるために、定跡で上に並ぶ手の先も読む。 */
     moves: string[];
-    /** 数えるのを止める手数。省くと 60。 */
+    /** 数えるのと、合流を探すのを止める手数。省くと 60。 */
     limit?: number;
+}
+
+export interface ContinuationRequest extends Pick<AheadRequest, "line"> {
+    move: string;
 }
 
 export interface ParentPosition {
@@ -424,6 +440,8 @@ export interface OpenBook {
         onMove: (move: AheadMove) => void,
         signal?: AbortSignal,
     ): Promise<void>;
+    /** 候補手 1 つの、最善の続きの全部。`ahead` で `limit` になった手は、その先も終わりまで数える。 */
+    continuation(request: ContinuationRequest, signal?: AbortSignal): Promise<AheadMove>;
     parents(sfen: PositionSfen, signal?: AbortSignal): Promise<ParentPosition[]>;
     /** 似た局面を近い順に探し、決まった順に渡す。渡したものは後から変わらない。 */
     similar(

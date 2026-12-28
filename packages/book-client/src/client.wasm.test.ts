@@ -6,6 +6,7 @@ import { type BookEnv, createBookClient } from "./client";
 import { createDevice, createLocks, createWorkers } from "./test-support";
 import type {
     AddedStep,
+    AheadMove,
     BookClient,
     BookLine,
     BookState,
@@ -20,12 +21,14 @@ import type { BookWasm, WasmBook } from "./wasm";
 declare module "vitest" {
     interface ProvidedContext {
         wasm: string;
+        sample: string;
     }
 }
 
-wasm.initSync({
-    module: Uint8Array.from(atob(inject("wasm")), (char) => char.charCodeAt(0)),
-});
+const decoded = (name: "wasm" | "sample") =>
+    Uint8Array.from(atob(inject(name)), (char) => char.charCodeAt(0));
+
+wasm.initSync({ module: decoded("wasm") });
 
 const START = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b -";
 const P76 = "lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w -";
@@ -240,6 +243,15 @@ describe("開く", () => {
             { usi: "7g7f", replies: ["3c3d", "2g2f"] },
             { usi: "9g9f", count: 0 },
         ]);
+        const opened = await book.continuation({ line: line(), move: "7g7f" });
+        expect(opened).toEqual({
+            usi: "7g7f",
+            count: 2,
+            replies: ["3c3d", "2g2f"],
+            end: "stop",
+        });
+        const illegal = book.continuation({ line: line(), move: "7g7e" });
+        await expect(illegal).rejects.toMatchObject({ code: "badRequest" });
         await expect(book.parents(P76)).resolves.toMatchObject([
             { move: "7g7f", position: { sfen: START } },
         ]);
@@ -1406,6 +1418,34 @@ describe("見本の定跡", () => {
             code: "network",
         });
         await vi.waitFor(() => expect(device.files.size).toBe(0));
+    });
+
+    it("角換わりの 12 手目から ☗7八金 の続きをたどると、20 手目で ☗1六歩 の続きと同じ局面になる", async () => {
+        const { tab } = createBrowser({
+            fetch: async () => new Response(decoded("sample")),
+            // 端末の中の代わりは、大きなファイルを書くのが遅い。
+            opfs: false,
+        });
+        const book = await tab().open({ kind: "sample", url });
+        const moves = "2g2f 8c8d 7g7f 8d8e 8h7g 3c3d 7i8h 2b7g+ 8h7g 3a2b 2f2e 4a3b".split(" ");
+        const [edge, gold] = ["1g1f", "6i7h"];
+        const found: AheadMove[] = [];
+        // 上に並ぶ ☗1六歩 を頼まなくても、合流が分かる。
+        const request = { line: line(...moves), moves: [gold, edge] };
+        await book.ahead(request, (move) => found.push(move));
+        expect(found.map(({ usi, merge }) => [usi, merge])).toEqual([
+            [gold, { usi: edge, ply: 20, count: 7 }],
+            [edge, undefined],
+        ]);
+        const reached = async (move: string) => {
+            const { replies } = await book.continuation({ line: line(...moves), move });
+            const { positions } = await book.line(line(...moves, move, ...replies));
+            return positions.map(({ sfen }) => sfen);
+        };
+        const [edges, golds] = [await reached(edge), await reached(gold)];
+        const at = golds.findIndex((sfen, ply) => ply > moves.length && edges.includes(sfen));
+        expect(at).toBe(20);
+        expect(golds.slice(at)).toEqual(edges.slice(at));
     });
 });
 

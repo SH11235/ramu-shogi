@@ -98,6 +98,16 @@ pub struct AheadMove {
     pub empty: bool,
     pub replies: Vec<String>,
     pub end: End,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub merge: Option<AheadMerge>,
+}
+
+/// 上に並ぶ手の先と、同じ局面になる所。
+#[derive(Clone, PartialEq, Eq, Debug, Serialize)]
+pub struct AheadMerge {
+    pub usi: String,
+    pub ply: u32,
+    pub count: u32,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize)]

@@ -5,6 +5,7 @@ use std::rc::Rc;
 use book_wasm::added::write_added;
 use book_wasm::failure::{Code, Failure, Thrown};
 use book_wasm::reader::Reader;
+use book_wasm::wire::AheadRequest;
 use rshogi_book_file::book::BookFile;
 use rshogi_book_file::source::ReadAt;
 use rshogi_book_file::write::sort_db;
@@ -129,6 +130,73 @@ fn what_the_source_throws_is_passed_on() {
     assert_eq!(Failure::Thrown.to_json(), None);
     is_gone.set(false);
     assert!(reader.position(&sfen("")).unwrap().known);
+}
+
+/// 決めた回数だけ読むと読めなくなる読み取り口。
+struct RunningOut {
+    bytes: Vec<u8>,
+    left: Rc<Cell<u32>>,
+}
+
+impl ReadAt for RunningOut {
+    fn size(&self) -> u64 {
+        self.bytes.size()
+    }
+
+    fn read_at(&self, offset: u64, target: &mut [u8]) -> io::Result<()> {
+        let left = self.left.get().checked_sub(1).ok_or(Thrown)?;
+        self.left.set(left);
+        self.bytes.read_at(offset, target)
+    }
+}
+
+#[test]
+fn looking_ahead_starts_over_after_a_reading_stops_halfway() {
+    let mut entries = vec![
+        entry("", &[("7g7f", 50), ("2g2f", 40)]),
+        entry("7g7f", &[("3c3d", -50)]),
+        entry("7g7f 3c3d", &[("2g2f", 50)]),
+        entry("2g2f", &[("3c3d", -40)]),
+        entry("2g2f 3c3d", &[("7g7f", 40)]),
+    ];
+    // 1 回の読み取りに全部が入らない大きさにする。
+    let wide = spread(400).into_iter();
+    let wide = wide.filter(|wide| entries.iter().all(|entry| entry.key != wide.key));
+    entries.extend(wide.collect::<Vec<_>>());
+    let request = AheadRequest {
+        line: line(""),
+        limit: None,
+    };
+    for format in [DB, YBB] {
+        let bytes = bytes(format, &entries);
+        let left = Rc::new(Cell::new(u32::MAX));
+        let look = |reader: &Reader<RunningOut>| loop {
+            if let Some(found) = reader.continuation(&request, "2g2f").transpose() {
+                return found;
+            }
+        };
+        let open = || {
+            left.set(u32::MAX);
+            let (bytes, left) = (bytes.clone(), Rc::clone(&left));
+            Reader::open(RunningOut { bytes, left }, 0).unwrap()
+        };
+        let expected = look(&open()).unwrap();
+        assert_eq!(expected.replies, ["3c3d", "7g7f"]);
+        assert_eq!(expected.merge.as_ref().unwrap().count, 2);
+        let mut stopped = 0;
+        for reads in 0.. {
+            let reader = open();
+            left.set(reads);
+            let Err(failure) = look(&reader) else {
+                break;
+            };
+            assert_eq!(failure, Failure::Thrown);
+            stopped += 1;
+            left.set(u32::MAX);
+            assert_eq!(look(&reader).as_ref(), Ok(&expected));
+        }
+        assert!(stopped > 0);
+    }
 }
 
 /// 定跡のファイルが動かされた後でも、足した手は保存できる。

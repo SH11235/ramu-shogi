@@ -555,6 +555,7 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         ahead: async (request, onMove, signal) => {
             await ask(front, "ahead", request, { signal, onItem: onMove });
         },
+        continuation: (request, signal) => ask(front, "continuation", request, { signal }),
         parents: (sfen, signal) => ask(back, "parents", { sfen }, { signal }),
         similar: async (query, onFound, { signal, onProgress, ...options } = {}) => {
             const input = { query, ...DEFAULT_SIMILAR, ...options };

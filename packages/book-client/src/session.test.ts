@@ -37,6 +37,7 @@ function createStub(calls: string[], overrides: Partial<WasmBook> = {}): BookWas
             position: (sfen) => log(`position ${sfen}`, sfen),
             line: () => log("line", null),
             ahead: (_, usi) => log(`ahead ${usi}`, { usi }),
+            continuation: (_, usi) => log(`continuation ${usi}`, { usi }),
             parents: () => log("parents", []),
             route: () => log("route", { line: LINE, mirrored: false }),
             with_board: () => log("withBoard", []),
@@ -157,6 +158,33 @@ describe("Worker の中の順番", () => {
         await expect(result).rejects.toMatchObject({ name: "AbortError" });
         await host.request("position", { sfen: "next" });
         expect(calls).not.toContain("ahead f");
+    });
+
+    it("上に並ぶ手の先を読んでいる間も、次の局面を先に引ける", async () => {
+        let above = 0;
+        const { host, calls } = start({
+            ahead(_, usi) {
+                calls.push(`ahead ${usi}`);
+                return JSON.stringify(++above < 5 ? null : { usi });
+            },
+            continuation(_, usi) {
+                calls.push(`continuation ${usi}`);
+                return JSON.stringify(++above < 8 ? null : { usi });
+            },
+        });
+        const found: AheadMove[] = [];
+        const asking = host.request("ahead", aheadRequest(["last"]), {
+            onItem: (move) => found.push(move),
+        });
+        await vi.waitFor(() => expect(above).toBeGreaterThan(0), { interval: 0 });
+        await host.request("position", { sfen: "next" });
+        expect(found).toEqual([]);
+        await asking;
+        expect(found).toEqual([{ usi: "last" }]);
+        expect(calls.filter((name) => name === "ahead last")).toHaveLength(5);
+        const opened = await host.request("continuation", { line: LINE, move: "last" });
+        expect(opened).toEqual({ usi: "last" });
+        expect(calls.filter((name) => name === "continuation last")).toHaveLength(3);
     });
 
     it("索引・伝播済みかの判定・似た局面・親探しの順に、後のものほど先になる", async () => {
