@@ -25,7 +25,7 @@ import { OpenNotices } from "../open/OpenNotices";
 import { viewName } from "../open/text";
 import { NOT_PLACED, startPlacing } from "../place/placement";
 import { usePlacing } from "../place/usePlacing";
-import { SAMPLE_ID } from "../sample";
+import { hirateLine, SAMPLE_ID } from "../sample";
 import { useSimilarAsk } from "../similar/ask";
 import { useShowsTree } from "../tree/TreeArea";
 import { markOf, useTreeView } from "../tree/useTreeView";
@@ -45,6 +45,7 @@ import {
     openSimilar,
     replacesBoard,
     setPanel,
+    startView,
 } from "../view";
 import { AboutDialog } from "./AboutDialog";
 import { BoardColumn } from "./BoardColumn";
@@ -348,7 +349,7 @@ export function BookViewer({
         goBack() {
             const source = placed.sourceOf(latestView());
             if (source) placed.goBackTo(source);
-            update(source ? backToPlaced : goBack);
+            update((now) => (source ? backToPlaced(now, startView(hirateLine())) : goBack(now)));
         },
         backToOrigin: (ply) => update((now) => backTo(now, ply)),
         setPanel(panel) {

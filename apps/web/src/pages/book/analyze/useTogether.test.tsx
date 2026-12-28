@@ -48,3 +48,28 @@ it("同じ局面でも、別の手順で開き直したら、前の手順の手�
     rerender();
     expect(result.current).toEqual([]);
 });
+
+it("離れている間に手前の手だけを足したら、戻ったときには、前に見た手を一緒に入るとは言わない", async () => {
+    const moves = ["9g9f", "3c3d"];
+    const before = await lineIn({ "": "2g2f:40" }, moves);
+    let line = before;
+    let at = 2;
+    let reads = true;
+    const wrapper = ({ children }: { children: ReactNode }) => (
+        <BookViewerContext value={{ line, loading: false } as unknown as BookViewer}>
+            {children}
+        </BookViewerContext>
+    );
+    const { result, rerender } = renderHook(() => useTogether(line[at], reads), { wrapper });
+    const added = await lineIn({ "": "2g2f:40 9g9f:50", "9g9f": "3c3d:50" }, moves);
+    for (const isReading of [true, false]) {
+        [line, at, reads] = [before, 2, true];
+        rerender();
+        expect(result.current).toHaveLength(2);
+        [at, reads] = [0, isReading];
+        rerender();
+        [line, at, reads] = [added, 2, true];
+        rerender();
+        expect(result.current).toEqual([]);
+    }
+});

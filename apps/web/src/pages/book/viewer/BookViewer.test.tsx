@@ -339,6 +339,23 @@ describe("並べた駒から見つかった局面", () => {
         await press("元に戻す");
         expect(foundRows()).not.toEqual(list);
     });
+
+    it("入口から並べ始めたら、一覧へ戻って欄を閉じると、入口へ戻る", async () => {
+        const placed = vi.fn(async () => found(["2g2f"]));
+        const start = setPanel(startView({ start: HIRATE, startPly: 0, moves: [] }), "place").view;
+        const { press, onClose } = await show(start, NOTHING, { ...book, placed });
+        await press("初期配置");
+        const list = foundRows();
+        expect(list).toHaveLength(1);
+        await press(/^1手目 ☗2六歩/);
+        expect(screen.queryByRole("heading", { name: "駒を並べる" })).toBeNull();
+        await press("見つかった局面へ戻る");
+        expect(foundRows()).toEqual(list);
+        expect(screen.queryByRole("button", { name: "見つかった局面へ戻る" })).toBeNull();
+        expect(onClose).not.toHaveBeenCalled();
+        await press("閉じる");
+        expect(onClose).toHaveBeenCalledOnce();
+    });
 });
 
 describe("スマホの帯", () => {

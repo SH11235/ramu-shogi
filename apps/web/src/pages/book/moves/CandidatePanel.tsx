@@ -106,7 +106,14 @@ export function CandidateBody(props: CandidatePanelProps) {
             )}
             <CandidatePanel {...props} height={stacks ? undefined : height} />
             {stacks && (
-                <div className="border-t border-border pt-1 md:px-3">
+                <div
+                    className="border-t border-border pt-1 md:px-3"
+                    // 札にマウスが載っていても、読んだ手は上の表に足していく。
+                    onPointerOver={(event) => {
+                        event.stopPropagation();
+                        table.release();
+                    }}
+                >
                     <SimilarPanel
                         at={at}
                         flows

@@ -1,4 +1,4 @@
-import type { AddedGroup, AddedStep, AheadMove } from "@shogi/book-client";
+import type { AddedGroup, AddedStep, AheadMove, SimilarPosition } from "@shogi/book-client";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -152,7 +152,7 @@ describe("検討", () => {
     const POOL = ["2g2f", "7g7f", "9g9f", "4g4f", "3g3f", "6g6f", "6i7h"];
 
     /** 足す・取り消すが効く定跡と、読みを進められる画面。 */
-    function setUp(tree: Record<string, string>) {
+    function setUp(tree: Record<string, string>, similar: SimilarPosition[] = []) {
         const { book: base, setState } = createTestBook(tree);
         let groups: AddedGroup[] = [];
         const setGroups = (next: AddedGroup[]) => {
@@ -172,7 +172,8 @@ describe("検討", () => {
         const book = {
             ...base,
             additions: { add, remove, settle: async () => undefined },
-            similar: async () => undefined,
+            similar: async (_: unknown, onFound: (found: SimilarPosition) => void) =>
+                similar.forEach(onFound),
         } as unknown as typeof base;
         const actions = {
             choose: vi.fn(),
@@ -448,6 +449,28 @@ describe("検討", () => {
         expect(add.mock.lastCall?.[0]).toMatchObject([{ usi: "2g2f", value: 50, depth: 9 }]);
         fireEvent.pointerOver(document.querySelectorAll("[data-book-candidate]")[0]);
         expect(readAt("2六歩")).toBe("+55");
+    });
+
+    it("下に続く似た局面の札にマウスが載っていても、読んだ手の行を足す", async () => {
+        const similar = {
+            sfen: "lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w -",
+            turn: "gote",
+            differences: [{ kind: "added", square: "7f", piece: "P" }],
+            changes: 1,
+            places: 1,
+            squares: ["7f"],
+            best: { usi: "8c8d", value: 38 },
+        } as const;
+        const { read } = setUp({}, [similar as unknown as SimilarPosition]);
+        await read(testReading(HIRATE, 9, "2g2f:50"));
+        const card = await screen.findByRole("button", { name: /か所違いの局面/ });
+        fireEvent.pointerOver(screen.getByRole("button", { name: "2六歩 足す" }));
+        await read(testReading(HIRATE, 10, "2g2f:50 7g7f:40"));
+        expect(rows()).toEqual(["2六歩"]);
+        fireEvent.pointerOver(card, { pointerType: "mouse" });
+        expect(rows()).toEqual(["2六歩", "7六歩"]);
+        await read(testReading(HIRATE, 11, "2g2f:50 7g7f:40 1g1f:30"));
+        expect(rows()).toEqual(["2六歩", "7六歩", "1六歩"]);
     });
 
     it("マウスを載せたまま待っていれば、止めた値も 3 秒ごとに新しくする", async () => {

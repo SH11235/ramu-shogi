@@ -10,19 +10,25 @@ interface Together {
     steps: readonly AddedStep[];
 }
 
-/** 局面 `at` で手を足すと、一緒に入る手前の手。足した後も、下の行を動かさないように、同じ局面にいる間は返す。 */
+const NONE: Together = { route: "", key: "", steps: [] };
+
+/**
+ * 局面 `at` で手を足すと、一緒に入る手前の手。足した後も、下の行を動かさないように、その局面にいる間は返す。
+ * 離れたら忘れる。戻るまでに、手前の手だけを足してあることがある。
+ */
 export function useTogether(at: ViewerPosition, reads: boolean): readonly AddedStep[] {
     const { line, loading } = useBookViewer();
-    const [kept, setKept] = useState<Together | null>(null);
-    if (!reads) return [];
+    const [kept, setKept] = useState(NONE);
     const index = at.ply - line[0].ply;
-    const steps = loading ? [] : (stepsBefore(line, index) ?? []);
+    const steps = (reads && !loading && stepsBefore(line, index)) || [];
     const route = line
         .slice(0, index + 1)
         .map(({ ply, sfen, move }) => `${ply} ${move ?? sfen}`)
         .join("\n");
     const key = steps.map(({ sfen, usi }) => `${sfen} ${usi}`).join("\n");
-    if (key !== "" && (kept?.route !== route || kept.key !== key)) setKept({ route, key, steps });
+    const isHere = kept.route === route;
+    if (key !== "" && !(isHere && kept.key === key)) setKept({ route, key, steps });
+    else if (!loading && !isHere && kept !== NONE) setKept(NONE);
     if (steps.length > 0) return steps;
-    return kept?.route === route ? kept.steps : [];
+    return reads && isHere ? kept.steps : [];
 }
