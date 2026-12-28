@@ -367,6 +367,22 @@ async function openSimilarPositions(page: Page): Promise<void> {
     await page.locator(`${PANEL} button:has([data-cell])`).nth(1).waitFor();
 }
 
+/** ツリーにして、2 つの手の、最善の続きの全部を開く */
+async function openBookTree(page: Page): Promise<void> {
+    // 棋譜 (スマホだけ)・表・ツリーの順に並ぶ
+    await page.locator(`${PANEL}:has([data-book-candidate]) [aria-pressed]`).last().click();
+    // 上の行を先に開くと、低い画面では下の行が見える所の外へ出る
+    for (const row of [1, 0]) {
+        const opened = page.locator("[data-book-row]").nth(row);
+        await opened.locator("[data-book-ahead]").click();
+        await opened.locator(".grid").waitFor();
+    }
+    // 下の行が、空いた所へ動き終わるまで待つ
+    await page.evaluate(() =>
+        Promise.all(document.getAnimations().map((animation) => animation.finished)),
+    );
+}
+
 /** 足した手の欄で、平手の初手 3 つを `.db` から読み込む */
 async function addBookMoves(page: Page): Promise<void> {
     const chooserOpened = page.waitForEvent("filechooser");
@@ -443,6 +459,18 @@ const SCREENS: readonly Screen[] = [
         public: true,
         ready: bookReady,
         checkTextOverlaps: true,
+        extraWidths: [
+            { name: "768", width: 768, height: 950 },
+            { name: "360", width: 360, height: 640 },
+        ],
+    },
+    {
+        name: "bookTree",
+        path: SAMPLE_BOOK,
+        public: true,
+        ready: bookReady,
+        act: openBookTree,
+        checkTextOverlaps: { within: PANEL },
         extraWidths: [
             { name: "768", width: 768, height: 950 },
             { name: "360", width: 360, height: 640 },

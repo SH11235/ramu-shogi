@@ -357,9 +357,9 @@ for (const [size, rows] of [
     [[360, 640], 4],
     [[590, 746], 4],
     [[768, 950], 4],
-    [[1180, 820], 8],
-    [[1280, 800], 8],
-    [[1920, 950], 8],
+    [[1180, 820], 12],
+    [[1280, 800], 12],
+    [[1920, 950], 12],
 ] as const) {
     test(`${size.join("×")} で候補手 ${rows} 行が送らずに見える`, async ({ page }) => {
         await openSample(page, size);
@@ -538,41 +538,120 @@ test("別の手を試して戻ると、その先も元の手順に戻る", async
     await expect(played).toHaveText(before);
 });
 
+/** ツリーの、いままでの手の列。 */
+const past = (page: Page) => page.getByRole("region", { name: "いままでの手" });
+const pastMove = (page: Page, name: string) =>
+    past(page).locator(`[data-tree-move][aria-label^="${name}"]`);
+const rowOf = (page: Page, usi: string) => page.locator(`[data-book-row="${usi}"]`);
+const reply = (row: Locator, name: string) => row.getByRole("button", { name, exact: true });
+
+async function openTree(page: Page, size: readonly [number, number]) {
+    await openSample(page, size);
+    await page.getByRole("button", { name: "ツリー", exact: true }).click();
+    await expect(pastMove(page, "12手目 ☖3二金")).toHaveAttribute("aria-current", "step");
+}
+
 for (const size of [
     [1280, 800],
     [820, 1180],
     [390, 664],
 ] as const) {
-    test(`${size.join("×")} のツリーで手を押すと、盤も木も跳ねずにその局面へ移る`, async ({
+    test(`${size.join("×")} のツリーで手を押しても、盤と次の候補の列は動かず、別の手には 1 回で替わる`, async ({
         page,
     }) => {
-        await openSample(page, size);
+        await openTree(page, size);
         const before = await boxOf(board(page));
-        await page.getByRole("button", { name: "ツリー", exact: true }).click();
-        const tree = page.getByRole("region", { name: "定跡の木" });
-        const move = tree.locator('[data-tree-move][aria-label^="13手目 4八銀"]');
-        await expect(move).toBeInViewport({ ratio: 1 });
-        // 手順の外の手の先も届いてから押す。
-        await expect(tree.getByRole("button", { name: "13手目 4八銀 の先を開く" })).toBeVisible();
-        const pressed = await boxOf(move);
-        await move.click();
+        const first = await boxOf(candidates(page).first());
+        await candidates(page).nth(2).click();
         await expect(page).toHaveURL(/ply=13/);
-        await expect(move).toHaveAttribute("aria-current", "step");
-        const reply = tree.locator('[data-tree-move][aria-label^="14手目"]').first();
-        await expect(reply).toBeInViewport({ ratio: 1 });
-        await expect
-            .poll(async () => (await boxOf(move)).x)
-            .toBeLessThanOrEqual(pressed.x - pressed.width);
-        // 縦には、候補手の終わりが入る分だけ送る。
-        const after = await boxOf(move);
-        expect(Math.abs(after.y - pressed.y)).toBeLessThanOrEqual(2 * 40 + 8);
+        const now = pastMove(page, "13手目 ☗4八銀");
+        await expect(now).toHaveAttribute("aria-current", "step");
+        await expect(now).toBeInViewport({ ratio: 1 });
+        await expect.poll(async () => (await boxOf(candidates(page).first())).y).toBe(first.y);
+        expect((await boxOf(candidates(page).first())).x).toBe(first.x);
+
+        await pastMove(page, "13手目 ☗1六歩").click();
+        await expect(pastMove(page, "13手目 ☗1六歩")).toHaveAttribute("aria-current", "step");
+        await expect(page).toHaveURL(/ply=13/);
         expect(await boxOf(board(page))).toEqual(before);
 
-        await page.goBack();
+        await page.keyboard.press("ArrowLeft");
         await expect(page).toHaveURL(/ply=12/);
-        await expect(move).not.toHaveAttribute("aria-current", "step");
         await page.reload();
-        await expect(tree.locator("[aria-current]")).toHaveAttribute("aria-label", /^12手目/);
+        await expect(past(page).locator("[aria-current]")).toHaveAttribute(
+            "aria-label",
+            /^12手目 ☖3二金/,
+        );
+    });
+
+    test(`${size.join("×")} で最善の続きを並べて開き、終わりの手まで進んで、元の手数へ戻る`, async ({
+        page,
+    }) => {
+        await openTree(page, size);
+        const before = await boxOf(board(page));
+        const [first, second] = [rowOf(page, "1g1f"), rowOf(page, "6i7h")];
+        // 下の行から開くと、上の行が送られて隠れない。
+        await second.getByRole("button", { name: "7八金 の続き 20手目で ☗1六歩 に合流" }).click();
+        await expect(reply(second, "20手目 ☖7二銀")).toBeVisible();
+        await first.getByRole("button", { name: "1六歩 の続き 31手目まで" }).click();
+        const last = reply(first, "31手目 ☗7九玉");
+        await expect(last).toBeVisible();
+        await last.hover();
+        await page.mouse.wheel(0, 200);
+        await expect(reply(second, "20手目 ☖7二銀")).toBeVisible();
+        // 合流した先は、上の行に同じ手が並んでいる。
+        await expect(second.getByRole("button", { name: /^21手目/ })).toHaveCount(0);
+        await page.mouse.wheel(0, -200);
+        await expect(page).toHaveURL(/ply=12/);
+        expect(await boxOf(board(page))).toEqual(before);
+
+        await last.click();
+        await expect(page).toHaveURL(/ply=31/);
+        await expect(page.getByText("定跡は31手目 ☗7九玉 までです")).toBeVisible();
+        await page.getByRole("button", { name: /^12手目へ(戻る)?$/ }).click();
+        await expect(page).toHaveURL(/ply=12/);
+        // 開いた続きは、離れて戻っても、表に替えても、開いたままにする。
+        await page.getByRole("button", { name: "表", exact: true }).click();
+        await expect(last).toBeVisible();
+    });
+}
+
+test("続けて押すと、1 位の手は押した数だけ進み、ほかの手は 1 手だけ進む", async ({ page }) => {
+    await openTree(page, [1280, 800]);
+    const rows = await Promise.all([0, 2].map((i) => boxOf(candidates(page).nth(i))));
+    const press = async ({ x, y, height }: { x: number; y: number; height: number }) => {
+        for (let i = 0; i < 3; i++) await page.mouse.click(x + 40, y + height / 2, { delay: 40 });
+    };
+    await press(rows[0]);
+    await expect(page).toHaveURL(/ply=15/);
+    await page.goto("/book?book=sample&opening=kakugawari&ply=12");
+    await at(page, 12);
+    await press(rows[1]);
+    await expect(page).toHaveURL(/ply=13/);
+    await expect(position(page, 13)).toHaveText("13手目 ☗4八銀");
+});
+
+for (const size of [
+    [1280, 800],
+    [390, 664],
+] as const) {
+    test(`${size.join("×")} のツリーで、分かれた所を押すと、盤を動かさずにその列へ移る`, async ({
+        page,
+    }) => {
+        await openTree(page, size);
+        await candidates(page).nth(1).click();
+        await at(page, 13);
+        // 列が動いている間に続けて送っても、いまの手の列まで動く。
+        for (let ply = 14; ply <= 18; ply++) await page.keyboard.press("ArrowRight");
+        await at(page, 18);
+        await expect(past(page).locator("[aria-current]")).toBeInViewport({ ratio: 0.9 });
+        const before = await boxOf(board(page));
+        await page.getByRole("button", { name: "分かれた所を見る 13手目 ☗7八金" }).click();
+        await expect(pastMove(page, "13手目 ☗7八金")).toBeInViewport({ ratio: 0.9 });
+        await expect(page).toHaveURL(/ply=18/);
+        expect(await boxOf(board(page))).toEqual(before);
+        await page.getByRole("button", { name: "いまの手を見る 18手目" }).click();
+        await expect(past(page).locator("[aria-current]")).toBeInViewport({ ratio: 0.9 });
     });
 }
 
@@ -1189,17 +1268,17 @@ test("数えている間に押して盤を進めても、押した局面から�
     page,
 }) => {
     await openSample(page, [390, 664], "&ply=12");
-    // 続く手数は、評価値より後から届く。
-    await expect(candidates(page).first()).toContainText(/\d手$/);
+    // 続きの終わる手数は、評価値より後から届く。
+    await expect(page.locator("[data-book-row]").first()).toContainText(/\d手目まで$/);
     const best = (await candidates(page).first().textContent()) ?? "";
     /** 出ている手の、名前と評価値。 */
     const moves = async () =>
         (await candidates(page).allTextContents()).map((text) => /^.+?[+-]\d+/.exec(text)?.[0]);
     const before = await moves();
     // 最善との差が 10 を超え、見本では先が続く手。
-    const far = candidates(page).filter({ hasText: "3六歩" });
+    const far = page.locator('[data-book-row="3g3f"]');
     await far.scrollIntoViewIfNeeded();
-    await expect(far).toContainText(/\d手$/);
+    await expect(far).toContainText(/\d手目まで$/);
     await openMenuItem(page, "ここから切り出す");
     await page
         .getByRole("group", { name: "先手", exact: true })
@@ -1212,7 +1291,7 @@ test("数えている間に押して盤を進めても、押した局面から�
     await expect(candidates(page).first()).toHaveText(best);
     expect(await moves()).toEqual(before);
     await far.scrollIntoViewIfNeeded();
-    await expect(far).toContainText(/なし$/);
+    await expect(far).toContainText(/ここまで$/);
 });
 
 test("入口の札の手と評価値は、開いた定跡の 1 位と同じ", async ({ page }) => {
@@ -1292,8 +1371,12 @@ test("研究ノートの変化の途中から定跡へ移り、見て回った�
     await next(page).click();
     await expect(currentMove(page)).toContainText("6二銀");
 
-    for (const ply of [7, 8]) {
-        await candidates(page).nth(1).click();
+    // 同じ所を続けて押しても次の手を選ばないので、別の行を押す。
+    for (const [ply, row] of [
+        [7, 1],
+        [8, 2],
+    ]) {
+        await candidates(page).nth(row).click();
         await at(page, ply);
     }
     await page.getByRole("button", { name: "研究ノートへ" }).click();
