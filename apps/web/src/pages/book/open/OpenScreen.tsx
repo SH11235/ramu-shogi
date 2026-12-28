@@ -164,17 +164,20 @@ export function OpenScreen({
     }
 
     async function forgetPlace(book: RecentBook, place: SeenPlace) {
-        if (isIn(book, failure) && placeAt([place], failure?.view)) setSettled(failure);
         await recent.forgetPlace(book, place);
         heading.current?.focus();
     }
 
     /** 見本の札は、見ていた所 1 つを指す。ほかの札が残るあいだは、見本ごと消さない。 */
     function forget(book: RecentBook, shown: SeenPlace | null) {
-        if (book.id === SAMPLE_ID && shown && otherPlaces(book, shown).length > 0) {
+        const others = otherPlaces(book, shown);
+        if (book.id === SAMPLE_ID && shown && others.length > 0) {
+            if (isIn(book, failure) && !placeAt(others, failure?.view)) setSettled(failure);
             return void forgetPlace(book, shown);
         }
-        askRemoval({ book, of: "row", shown });
+        // 済んだことを出している札には、見ていた所が出ていない。
+        const isDone = works.get(book.id)?.state === "done";
+        askRemoval({ book, of: "row", shown: isDone ? null : shown });
     }
 
     async function store(book: RecentBook) {
@@ -184,6 +187,7 @@ export function OpenScreen({
 
     async function remove({ book, of, shown }: Removal) {
         setRemoval(null);
+        if (of === "row" && isIn(book, failure)) setSettled(failure);
         const left = await (of === "stored" ? recent.removeStored(book) : recent.forget(book));
         if (left) return of === "row" ? forget(left, shown) : askRemoval({ book: left, of, shown });
         // 行ごと消えるボタンに、フォーカスを残さない。
@@ -225,20 +229,20 @@ export function OpenScreen({
 
     function failureLine(book?: RecentBook): Failure | null {
         if (!failure) return null;
-        const { source, opening: name, view, link, fromStart, given, code } = failure;
+        const { source, opening: name, code, ...place } = failure;
         const { text, recovery } = openFailure(code, source.kind);
         const actions = {
             retry: {
                 label: t("bookPage.open.retry"),
-                onSelect: () => open(source, { opening: name, view, link, fromStart, given }),
+                onSelect: () => open(source, { opening: name, ...place }),
             },
             chooseOther: {
                 label: t("bookPage.open.chooseOther"),
-                onSelect: () => void chooseFile({ view, link, given }),
+                onSelect: () => void chooseFile(place),
             },
             chooseAgain: {
                 label: t("bookPage.open.chooseAgain"),
-                onSelect: () => book && void openIn(book, { view, link, fromStart, given }, true),
+                onSelect: () => book && void openIn(book, place, true),
             },
             reload: {
                 label: t("bookPage.viewer.reload"),
@@ -321,12 +325,17 @@ export function OpenScreen({
                                 handed={handed}
                                 other={({ book, isAt }, place, view) => ({
                                     opening: waitingAt(isAt(opening, place)),
+                                    isLocked: isIn(book, opening),
                                     failure: isAt(failure, place) ? failureLine(book) : null,
                                     onOpen: () => void openIn(book, { view }),
-                                    onForget: () => void forgetPlace(book, place),
+                                    onForget: () => {
+                                        if (isAt(failure, place)) setSettled(failure);
+                                        void forgetPlace(book, place);
+                                    },
                                 })}
                                 item={({ book, shown, isAt }) => ({
                                     opening: waitingAt(isAt(opening, null)),
+                                    isLocked: isIn(book, opening),
                                     work: works.get(book.id) ?? null,
                                     failure:
                                         (isAt(failure, null) ? failureLine(book) : null) ??

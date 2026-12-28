@@ -65,3 +65,10 @@ it("前と同じ局面から開けば並べかけの盤の続き、違えば見�
     expect(moved).toMatchObject({ listed: false, scroll: 0 });
     expect(boardOf(startPlacing(moved, start))).toEqual(EMPTY_PLACEMENT);
 });
+
+it("駒を動かさずに別の局面から開き直したら、見ていた駒から始め、一覧は閉じておく", () => {
+    const start = startPlacing(NOT_PLACED, createInitialPositionState());
+    const moved = startPlacing({ ...start, listed: true, scroll: 9 }, OPENED);
+    expect(moved).toMatchObject({ boards: [], listed: false, scroll: 0 });
+    expect(boardOf(moved)).toEqual(placementOf(OPENED));
+});

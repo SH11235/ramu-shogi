@@ -386,7 +386,15 @@ describe("盤に並べる局面", () => {
     it("玉の無い局面も、SFEN の盤の部分だけでも読む", () => {
         const half = "9/9/9/9/9/9/PPPPPPPPP/1B5R1/LNSG1GSNL";
         expect(read(`${half} b - 1`)).toBe(`${half} b -`);
-        for (const text of [half, `sfen ${half}`, `${half} w`, `この局面 ${half}`]) {
+        for (const text of [
+            half,
+            `sfen ${half}`,
+            `${half} w`,
+            `${half} b -`,
+            `この局面 ${half} です`,
+            `"${half}"`,
+            `${half}\nmemo`,
+        ]) {
             expect(read(text)).toBe(`${half} b -`);
         }
         const kingless = DIAGRAM.replace("v玉", " ・").replace(" 玉", " ・");
@@ -407,6 +415,8 @@ describe("盤に並べる局面", () => {
             `${OPENED} 2 moves 3c3e`,
             "4k4/9/9/9/9/9/9/4R4/4K4 b 2R 1",
             "9/9/9/9/9/9/9/9/9/4K4",
+            "9/9/9/9/9/9/9/9/9 b ? 1",
+            "9/9/9/9/9/9/9/9/9 x 3R 1",
             "4k4/9/9/9/9/9/9/9/9/4K4 b - 1",
         ]) {
             expect(readPosition(text)).toBeNull();

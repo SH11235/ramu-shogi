@@ -55,7 +55,7 @@ import {
 import { FindSheet } from "./FindSheet";
 import { HelpDialog } from "./HelpDialog";
 import { PANEL_TITLE_HEIGHT } from "./Panel";
-import { besideLine, PanelArea } from "./PanelArea";
+import { besideLine, coversPage, PanelArea } from "./PanelArea";
 import { ReturnButton } from "./ReturnButton";
 import { TitleRow } from "./TitleRow";
 import { useBookKeys } from "./useBookKeys";
@@ -131,7 +131,7 @@ function BookScreen({ override, notice, onDismiss }: ScreenProps) {
     // スマホで押す物のある知らせは、盤を隠さないように下端に出し、欄をその分低くする。
     const lowers = phone && (notice ? notice.notice.persistent || notice.notice.action : notStored);
     // 下端にボタンを持つ欄では、知らせで覆わない。スマホでは題の下に、ほかでは題の右の空きに出す。
-    const onTop = !browsing && !lowers && !besideLine(viewer);
+    const onTop = !browsing && !lowers && (phone ? coversPage(viewer) : !besideLine(viewer));
     // スマホで見ている間の、すぐ消える知らせは、次の手の行も帯のボタンも隠さないように、盤の上端に重ねる。
     const onBoard = phone && browsing && notice !== null && !lowers;
     const notices = (
@@ -154,8 +154,8 @@ function BookScreen({ override, notice, onDismiss }: ScreenProps) {
                                     layout.kind === "wide" ? "top-full mt-2" : "bottom-0",
                                 ),
                       ],
-                // 押す物の無い知らせは、下の盤を押せるままにする。
-                onBoard && "pointer-events-none",
+                // 押す物の無い知らせは、下を押せるままにする。
+                phone && notice !== null && !lowers && "pointer-events-none",
             )}
             style={
                 phone && (onTop || onBoard)

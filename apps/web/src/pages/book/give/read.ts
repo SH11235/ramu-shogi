@@ -1,3 +1,4 @@
+import { splitLocalePrefix } from "@shogi/i18n";
 import {
     decodeKifuFileBytes,
     MAX_KIFU_FILE_BYTES,
@@ -36,7 +37,7 @@ function bookLink(text: string): BookSearch | null {
     const written = text.trim();
     if (!URL.canParse(written)) return null;
     const { pathname, search } = new URL(written);
-    if (!/\/book\/?$/.test(pathname)) return null;
+    if (splitLocalePrefix(pathname).path.replace(/\/$/, "") !== "/book") return null;
     const link = readBookSearch(parseSearch(search));
     const { opening, start, moves, ply } = link;
     const points = [opening, start, moves, ply].some((part) => part !== undefined);
@@ -49,13 +50,18 @@ function readLink({ opening, start, moves, ply }: BookSearch): GivenRecord | nul
     if (!from) return null;
     const isOpening = isSampleOpening(opening) && start === undefined && moves === undefined;
     // `+` は、URL を写す途中で空白に変わることがある。
-    const usi = isOpening ? sampleLine(opening).moves : moves?.replaceAll(" ", "+").split(".");
+    const shared = (moves ?? "").replaceAll(" ", "+").split(".").filter(Boolean);
+    const usi = isOpening ? sampleLine(opening).moves : shared;
     // 手順の手数は指し終えた手の数で、SFEN の手数は次に指す手の番号。
     const sfen = `sfen ${from.start} ${from.startPly + 1}`;
-    const record = readRecord(`${sfen} moves ${(usi ?? []).join(" ")}`);
-    if (!record || ply === undefined) return record;
+    const record = readRecord(`${sfen} moves ${usi.join(" ")}`);
+    if (!record) return null;
     const { line } = record;
-    return { ...record, ply: Math.min(Math.max(ply, line.startPly), lineEnd(line)) };
+    const stopped = usi.at(line.moves.length);
+    if (stopped !== undefined && line.moves.length === 0) return null;
+    const cut = record.cut ?? (stopped === undefined ? null : { usi: null, written: stopped });
+    const at = ply !== undefined && Math.min(Math.max(ply, line.startPly), lineEnd(line));
+    return { ...record, cut, ...(at !== false && { ply: at }) };
 }
 
 export function readGivenText(text: string): Given {

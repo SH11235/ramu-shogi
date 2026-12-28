@@ -118,12 +118,21 @@ describe("このアプリの付属の定跡のリンク", () => {
         });
     });
 
+    it("途中が欠けた手でも、そこで止まったことを残す", () => {
+        const broken = "https://ramu-shogi.sh11235.com/book?book=sample&moves=7g7f.3c3.2g2f&ply=3";
+        const stopped = { line: { moves: ["7g7f"] }, cut: { usi: null, written: "3c3" } };
+        expect(readGivenPosition(broken)).toMatchObject({ position: { stopped } });
+        expect(readGivenText(broken)).toMatchObject({ record: { ...stopped, ply: 1 } });
+    });
+
     it("端末の中だけで通じるリンクと、読めない局面のリンクは、別の局面にせずに断る", () => {
         const base = "https://ramu-shogi.sh11235.com/book";
         for (const text of [
             `${base}?book=sample&given=k3f9`,
             `${base}?book=a1`,
             `${base}?book=sample&start=9%2F9%20b%20-%203&moves=7g7f`,
+            `${base}?book=sample&moves=7g7.3c3d`,
+            "https://example.org/else/book?book=sample&opening=kakugawari",
         ]) {
             expect(readGivenText(text).kind).toBe("unreadable");
             expect(readGivenPosition(text).kind).toBe("unreadable");

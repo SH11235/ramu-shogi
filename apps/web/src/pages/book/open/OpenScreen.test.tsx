@@ -588,6 +588,61 @@ describe("前に渡した棋譜と局面", () => {
         expect(onOpen).toHaveBeenLastCalledWith({ kind: "recent", id: "a1" }, {});
     });
 
+    it("付属の定跡の先頭の札を消しても、最後の 1 枚を消しても、その失敗をほかの札へ移さない", async () => {
+        const [last, earlier] = [kifu("0", "甲"), kifu("1", "丙")];
+        const recent = { kind: "recent", id: "sample" } as const;
+        await show(createClient({ ...sample, last, earlier: [earlier] }), {
+            failure: failed(recent, "network"),
+        });
+        screen.getByRole("alert");
+        await forget("甲 対 乙");
+        await waitFor(() => expect(names()).toEqual(["丙 対 乙"]));
+        expect(screen.queryByRole("alert")).toBeNull();
+        cleanup();
+
+        const source = { kind: "sample", url: "/s" } as const;
+        await show(createClient({ ...sample, last }), {
+            failure: { source, view: last.view as BookView, code: "network" },
+        });
+        screen.getByRole("alert");
+        await forget("甲 対 乙");
+        await waitFor(() => expect(screen.queryByText("続きから")).toBeNull());
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("開いている間は、その定跡のどの札も消せない", async () => {
+        const [last, earlier] = [kifu("0", "甲"), kifu("1", "丙")];
+        const other = { ...mine, id: "b2", name: "other.db" };
+        await show(createClient({ ...sample, last, earlier: [earlier] }, other), {
+            opening: {
+                source: { kind: "recent", id: "sample" },
+                view: earlier.view as BookView,
+                progress: { done: 1, total: 4 },
+            },
+        });
+        for (const [name, isLocked] of [
+            ["甲 対 乙", true],
+            ["丙 対 乙", true],
+            ["other", false],
+        ] as const) {
+            fireEvent.click(screen.getByRole("button", { name: `${name} 1/1 の操作` }));
+            const items = await screen.findByRole("dialog");
+            const item = within(items).getByRole("button", { name: "一覧から消す" });
+            expect(item).toHaveProperty("disabled", isLocked);
+            fireEvent.keyDown(items, { key: "Escape" });
+            await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        }
+    });
+
+    it("ブラウザに残したと出している札は、見ていた棋譜が出ていないので、消す前に数える", async () => {
+        await show(createClient({ ...mine, last: kifu("0", "甲") }));
+        await menu("ブラウザに残す");
+        await screen.findAllByText("ブラウザに残しました");
+        await menu("一覧から消す");
+        const dialog = await screen.findByRole("alertdialog", { name: "my-book" });
+        expect(dialog.textContent).toContain("棋譜や局面 1 も一覧から消えます");
+    });
+
     it("自分の定跡を一覧から消すと一緒に消える棋譜があれば、数を出して確かめる", async () => {
         const client = createClient({ ...mine, earlier: [kifu("0", "甲"), kifu("1", "丙")] });
         await show(client);
@@ -880,6 +935,13 @@ describe("開く失敗", () => {
         fireEvent.click(screen.getByRole("button", { name: "選び直す" }));
         await waitFor(() =>
             expect(chosen).toHaveBeenCalledWith({ ...source, file }, { fromStart: true }),
+        );
+        cleanup();
+        const other = await show(createClient(mine), { failure: { ...again, code: "notBook" } });
+        pickBookFile.mockResolvedValueOnce({ file });
+        fireEvent.click(screen.getByRole("button", { name: "別のファイルを選ぶ" }));
+        await waitFor(() =>
+            expect(other).toHaveBeenCalledWith({ kind: "file", file }, { fromStart: true }),
         );
     });
 

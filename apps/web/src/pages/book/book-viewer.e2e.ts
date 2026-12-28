@@ -85,7 +85,7 @@ async function openEntry(page: Page, name: string) {
 const SHORT_KIFU = "startpos moves 2g2f 8c8d 7g7f 8d8e 8h7g 3c3d 7i8h 2b7g+";
 /** その最後の局面で、動いた駒。 */
 const SHORT_KIFU_END = [
-    ["7g", "後手の馬"],
+    ["7g", "後手の角成"],
     ["8h", "先手の銀"],
     ["8e", "後手の歩"],
     ["2f", "先手の歩"],
@@ -941,16 +941,19 @@ for (const size of [
         await expect(panelTitle(page, "駒を並べる")).toBeVisible();
         await expect(pieces).toHaveCount(0);
 
+        const expectKifuEnd = async () => {
+            await expect(pieces).toHaveCount(39);
+            for (const [square, piece] of SHORT_KIFU_END) {
+                await expect(board(page).locator(`[data-square="${square}"] img`)).toHaveAttribute(
+                    "alt",
+                    piece,
+                );
+            }
+        };
         const put = page.getByRole("button", { name: "局面を貼る" });
         await page.evaluate((text) => navigator.clipboard.writeText(text), SHORT_KIFU);
         await put.click();
-        await expect(pieces).toHaveCount(39);
-        for (const [square, piece] of SHORT_KIFU_END) {
-            await expect(board(page).locator(`[data-square="${square}"] img`)).toHaveAttribute(
-                "alt",
-                piece,
-            );
-        }
+        await expectKifuEnd();
         await expect(page.getByRole("textbox")).toHaveCount(0);
 
         // 盤の部分だけの SFEN を、読めない写しの代わりに書く。
@@ -968,7 +971,7 @@ for (const size of [
         await expect(field).toHaveCount(0);
 
         await page.getByRole("button", { name: "元に戻す" }).click();
-        await expect(pieces).toHaveCount(39);
+        await expectKifuEnd();
         await paste(page, START);
         await expect(pieces).toHaveCount(40);
         await expect(page).toHaveURL(/view=place/);

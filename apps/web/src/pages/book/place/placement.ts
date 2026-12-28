@@ -62,9 +62,9 @@ export function startPlacing(placing: Placing, position: Pick<PositionState, "bo
     const shown = placementOf(position);
     // 初めの形からは、並べ直すところが無い。
     const seen = isSame(shown, HIRATE_PLACEMENT) ? EMPTY_PLACEMENT : shown;
-    if (placing.boards.length === 0) return { ...placing, seen, first: seen, held: null };
     if (isSame(placing.seen, seen)) return { ...placing, held: null };
-    return { ...withBoard(placing, seen), seen, held: null, scroll: 0, listed: false };
+    const opened = { ...placing, seen, held: null, scroll: 0, listed: false };
+    return placing.boards.length > 0 ? withBoard(opened, seen) : { ...opened, first: seen };
 }
 
 /** 升の駒を `piece` にする。`from` があれば、その升から動かす。`""` なら消す。 */

@@ -95,15 +95,19 @@ function PlaceCard({
                         </span>
                     ))}
                     {/* 同じ名前の所を見分ける。 */}
-                    <span className="ms-auto ps-1 text-xs text-wafuu-sumi-light">{time}</span>
+                    <span className="ms-auto ps-1 font-mono text-xs text-wafuu-sumi-light">
+                        {time}
+                    </span>
                 </span>
             </button>
             {children}
             <RowMenu
                 name={`${name.join("")} ${time}`}
                 items={menu}
-                // 名前の行の角に寄せ、下の行は札の幅いっぱいに使う。
-                className={cn(!wide && "absolute end-0 -top-1.5 hover:bg-transparent")}
+                // 名前の行の角に寄せ、札の幅いっぱいに使う下の行には、押せる所を重ねない。
+                className={cn(
+                    !wide && "absolute end-0 -top-1.5 h-8 items-end pb-0.5 hover:bg-transparent",
+                )}
             />
             {opening && <Waiting progress={opening.progress} />}
         </li>
@@ -123,6 +127,8 @@ interface RecentItemProps extends Pick<Listed, "book" | "shown"> {
     handed: RecentBook["last"];
     /** この定跡を開いている間だけ。 */
     opening: { progress: BookProgress | null } | null;
+    /** この定跡のどれかの札を開いている間。消すと、開けなかったときに戻る札が無い。 */
+    isLocked: boolean;
     /** ブラウザに残す・ファイルに保存する仕事。 */
     work: BookWork | null;
     /** 前の続きを開くのに、ファイルを読む許可が要る。 */
@@ -143,6 +149,7 @@ function RecentItem({
     shown,
     handed,
     opening,
+    isLocked,
     work,
     asking,
     onOpen,
@@ -180,7 +187,11 @@ function RecentItem({
                           },
                       ]
                     : []),
-                { label: t("bookPage.open.forget"), disabled, onSelect: onForget },
+                {
+                    label: t("bookPage.open.forget"),
+                    disabled: disabled || isLocked,
+                    onSelect: onForget,
+                },
             ]}
         >
             <span role="status" className="sr-only">
@@ -214,7 +225,8 @@ interface RecentBooksProps<T extends Listed> {
         listed: T,
         place: SeenPlace,
         view: BookView,
-    ) => Pick<RecentItemProps, "opening"> & Failing & { onOpen: () => void; onForget: () => void };
+    ) => Pick<RecentItemProps, "opening" | "isLocked"> &
+        Failing & { onOpen: () => void; onForget: () => void };
 }
 
 /** 並べる札 1 つ。 */
@@ -260,9 +272,9 @@ export function RecentBooks<T extends Listed>({
         const { book } = row;
         const view = listedView(place, book);
         if (!view) return [];
-        const { opening, failure, onOpen, onForget } = other(row, place, view);
+        const { opening, isLocked, failure, onOpen, onForget } = other(row, place, view);
         const name = placeName(place, book);
-        const menu = [{ label: t("bookPage.open.forget"), onSelect: onForget }];
+        const menu = [{ label: t("bookPage.open.forget"), disabled: isLocked, onSelect: onForget }];
         return [
             {
                 key: `${book.id} ${place.id}`,

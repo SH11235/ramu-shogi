@@ -268,6 +268,11 @@ function readKif(text: string): Draft | null {
 // 段が 9 つより多いものは、端の段を落として読まないように、当てはめない。
 const SFEN_BOARD = /(?<![1-9+a-z/])[1-9+a-z]{1,18}(?:\/[1-9+a-z]{1,18}){8}(?![1-9+a-z/])/i;
 const SFEN = new RegExp(`(${SFEN_BOARD.source}) ([bw]) (-|[0-9a-z]{1,40})(?: (\\d+))?`, "i");
+/** 盤だけを書いた SFEN。手番まではあってもよいが、その先を読めないものは、盤だけにして読まない。 */
+const BOARD_ONLY = new RegExp(
+    `(${SFEN_BOARD.source})(?! +(?![bw](?: -)?(?: \\d+)? *(?:$|[^ -~]))[!-~])`,
+    "i",
+);
 const USI_MOVE = "(?:[1-9][a-i][1-9][a-i]\\+?|[PLNSGBR]\\*[1-9][a-i])";
 const NEXT_USI_MOVE = new RegExp(`[\\s\\p{P}]*(${USI_MOVE})(?![0-9a-z*+])`, "uy");
 /** 手に見えるのに読めないもの。手の後ろに続く文は、これに当たらない。 */
@@ -378,7 +383,7 @@ export function readPosition(source: string): GivenPosition | null {
         };
     }
     // 持ち駒や手が合わずに断った SFEN の、盤だけを読み直さない。
-    const board = SFEN.test(text.replace(/\s+/g, " ")) ? null : SFEN_BOARD.exec(text)?.[0];
+    const board = SFEN.test(text.replace(/\s+/g, " ")) ? null : BOARD_ONLY.exec(text)?.[1];
     try {
         const position = board ? parseStudySfen(`${board} b -`) : null;
         return position && fits(position) ? { position, stopped: null } : null;
