@@ -15,7 +15,5 @@
     "about.nnueHeading": "关于 NNUE 文件",
     "about.nnueDescription": "上传的 NNUE 文件属于用户提供的内容。本应用不管理也不验证其许可证。请确认 NNUE 文件的使用权限后再使用。",
     "about.pieceImagesHeading": "棋子图像",
-    "about.pieceImagesCredit": "棋子图像使用 sunfish-shogi 以 CC0 1.0 Universal（公有领域）发布的素材。",
-    "about.boardReaderHeading": "棋盘图像识别",
-    "about.boardReaderCredit": "识别模型使用了经过加工的棋子图像进行训练：nexxogen 的 Ryoko 1-Kanji（CC BY-SA 4.0）和 Ka-hu 的 shogi-pieces（CC BY 4.0）。使用 Ryoko 1-Kanji 训练的模型以 CC BY-SA 4.0 发布。"
+    "about.pieceImagesCredit": "棋子图像使用 sunfish-shogi 以 CC0 1.0 Universal（公有领域）发布的素材。"
 }

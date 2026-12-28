@@ -66,11 +66,22 @@ it("空きと読んだ升は、ほかの空き升と同じく何も写ってい�
     set(30, 28, 4, 0.7);
     shifted(30, 28);
     expect(read(OTHER_STYLE)[30]).toMatchObject({ piece: "", doubtful: false });
-    for (let p = 0; p < 3072; p++) cells[30 * 3072 + p] = p % 2 ? 0.45 : 0.55;
+    for (let p = 0; p < 3072; p++) cells[30 * 3072 + p] = p % 2 ? 0 : 0.1;
     expect(read(OTHER_STYLE)[30]).toMatchObject({ piece: "", doubtful: true });
     // 一様でも、ほかの空き升と明るさが違えば、何かに覆われている。
     cells.fill(0.5, 30 * 3072, 31 * 3072);
     expect(read(OTHER_STYLE)[30]).toMatchObject({ piece: "", doubtful: true });
+});
+
+it("比べられる空き升が無ければ、空きと読んだ升の印を残す", () => {
+    const { cells, prob, set, shifted, shift } = fixture();
+    set(30, 28, 4, 0.7);
+    shifted(30, 28);
+    const old = decode(prob);
+    const read = () => confirmCells(cells, prob, old, () => shift, OTHER_STYLE)[30].doubtful;
+    expect(read()).toBe(false);
+    for (const s of old) if (!s.piece) s.doubtful = true;
+    expect(read()).toBe(true);
 });
 
 it("低信頼の升は同じ駒の反復から見直す。二歩は許さない", () => {

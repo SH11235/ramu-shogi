@@ -14,7 +14,6 @@ describe("AboutDialog", () => {
                 ["ライセンス全文 (GPL-3.0)", "https://www.gnu.org/licenses/gpl-3.0.html"],
                 ["Shogi Images", "https://sunfish-shogi.github.io/shogi-images"],
                 ["sunfish-shogi (GitHub)", "https://github.com/sunfish-shogi"],
-                ["CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/"],
             ]) {
                 const link = dialog.getByRole("link", { name });
                 expect(link.getAttribute("href")).toBe(href);

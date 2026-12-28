@@ -187,7 +187,7 @@ export function confirmCells(
     const vacant = tones.flatMap(({ mean }, i) => (old[i].piece || old[i].doubtful ? [] : [mean]));
     const usual = vacant.sort((a, b) => a - b)[vacant.length >> 1];
     const isBlank = (i: number) =>
-        contrast[i] < BLANK && !(Math.abs(tones[i].mean - usual) > COVERED);
+        contrast[i] < BLANK && usual !== undefined && Math.abs(tones[i].mean - usual) <= COVERED;
     const visible = old.filter((s, i) => s.piece && contrast[i] > 0.12).length;
     for (const [i, s] of old.entries()) {
         if (!s.doubtful) continue;

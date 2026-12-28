@@ -21,16 +21,6 @@ const GITHUB_URL = "https://github.com/SH11235/ramu-shogi";
 const GPL_URL = "https://www.gnu.org/licenses/gpl-3.0.html";
 const SHOGI_IMAGES_URL = "https://sunfish-shogi.github.io/shogi-images";
 const SHOGI_IMAGES_AUTHOR_URL = "https://github.com/sunfish-shogi";
-/** 盤の画像の読み取りに使うモデルの、素材と利用条件。 */
-const BOARD_READER_LINKS = [
-    [
-        "Ryoko 1-Kanji",
-        "https://github.com/WandererXII/lishogi/tree/845d48358bc7be19703ccd461c6233e2fcf53d26/ui/%40build/pieces/assets/standard/ryoko_1kanji",
-    ],
-    ["shogi-pieces", "https://github.com/Ka-hu/shogi-pieces/tree/3a7643b"],
-    ["CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/"],
-    ["CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"],
-] as const;
 
 /**
  * このアプリについて / ライセンス情報ダイアログ
@@ -117,29 +107,6 @@ export function AboutDialog({ open, onOpenChange }: AboutDialogProps): ReactElem
                             >
                                 sunfish-shogi (GitHub)
                             </a>
-                        </div>
-                    </section>
-
-                    {/* 盤の画像の読み取りのクレジット */}
-                    <section className="space-y-2">
-                        <h3 className="font-semibold text-wafuu-sumi">
-                            {t("uiMisc.about.boardReaderHeading")}
-                        </h3>
-                        <p className="text-sm text-wafuu-sumi-light">
-                            {t("uiMisc.about.boardReaderCredit")}
-                        </p>
-                        <div className="flex flex-col gap-1 text-sm">
-                            {BOARD_READER_LINKS.map(([name, href]) => (
-                                <a
-                                    key={href}
-                                    href={href}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-primary hover:underline"
-                                >
-                                    {name}
-                                </a>
-                            ))}
                         </div>
                     </section>
 

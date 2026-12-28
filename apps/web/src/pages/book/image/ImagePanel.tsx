@@ -1,5 +1,10 @@
 import { type Player, parseStudySfen, type Square } from "@shogi/app-core";
-import { type BoardCorners, canReview, createBoardReader } from "@shogi/board-reader";
+import {
+    type BoardCorners,
+    type BoardReading,
+    canReview,
+    createBoardReader,
+} from "@shogi/board-reader";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { BookChoice } from "@shogi/ui/components/book/BookChoice";
@@ -23,6 +28,7 @@ import { positionLabels } from "../similar/PositionCards";
 import { openInBook, openRoute, routeTitle } from "../similar/route";
 import { SimilarCards } from "../similar/SimilarCards";
 import { useSimilar } from "../similar/useSimilar";
+import { TEXT_LINK_CLASS } from "../textLink";
 import { BookBoard } from "../viewer/BookBoard";
 import { useBookViewer } from "../viewer/context";
 import { Panel, PanelBody } from "../viewer/Panel";
@@ -64,10 +70,17 @@ const isUnsure = ({ reading, draft }: NonNullable<ImageReview["scan"]>) =>
 
 type Reader = RefObject<ReturnType<typeof createBoardReader> | null>;
 
+/** 読んだ盤。前に読んでいれば、入れた手番と持ち駒、盤の向きを引き継ぐ。 */
+function scanned(reading: BoardReading, before: ImageReview["scan"]) {
+    const draft = { ...readDraft(reading.squares), manual: before?.draft.manual ?? {} };
+    return { reading, draft: before?.draft.reversed ? reverseDraft(draft) : draft };
+}
+
 /** 画像を読む。読んだ結果と直した分は、欄の外に置いて残す。 */
 function useReading({ file, corners, scan, failure, unread }: ImageReview, reader: Reader) {
     const { setImage } = useBookViewer();
-    const requested = useRef<File | null>(null);
+    /** サーバーの読み直しを待っている。途中で欄を閉じたら、読めていた盤のままにして、頼み直さない。 */
+    const [rechecking, setRechecking] = useState(false);
     /** 別の画像に替わった後に届いた結果は入れない。 */
     const update = (change: (now: ImageReview) => Partial<ImageReview>) =>
         setImage((now) => (now?.file === file ? { ...now, ...change(now) } : now));
@@ -76,34 +89,17 @@ function useReading({ file, corners, scan, failure, unread }: ImageReview, reade
         if (!unread) return;
         const controller = new AbortController();
         const { signal } = controller;
-        const remote = requested.current === file;
-        reader.current?.read(file, { corners, signal, remote }).then(
+        reader.current?.read(file, { corners, signal }).then(
             async (result) => {
                 const outdated =
                     !result.ok && result.reason === "unavailable" && (await isOutdated());
                 if (signal.aborted) return;
-                requested.current = null;
-                if (!result.ok && remote) {
-                    // 端末で読めていた盤は、読み直しに失敗しても残す。
-                    return settle(({ scan }) => ({
-                        unread: false,
-                        scan: scan && { ...scan, reading: { ...scan.reading, review: "failed" } },
-                    }));
-                }
-                if (!result.ok) {
-                    const reason = outdated ? "outdated" : result.reason;
-                    return settle(() => ({ unread: false, failure: reason }));
-                }
-                const { reading } = result;
-                settle(({ scan: before }) => {
-                    const draft = readDraft(reading.squares);
-                    draft.manual = before?.draft.manual ?? {};
-                    const turned = before?.draft.reversed ? reverseDraft(draft) : draft;
-                    return {
-                        unread: false,
-                        scan: { reading, draft: turned },
-                    };
-                });
+                settle((now) => ({
+                    unread: false,
+                    ...(result.ok
+                        ? { scan: scanned(result.reading, now.scan) }
+                        : { failure: outdated ? "outdated" : result.reason }),
+                }));
             },
             // 断られるのは、中止したときだけ。
             () => {},
@@ -113,15 +109,30 @@ function useReading({ file, corners, scan, failure, unread }: ImageReview, reade
     return {
         scan,
         failure,
-        busy: unread,
+        busy: unread || rechecking,
         corners: corners ?? scan?.reading.corners,
-        read: (next = corners) => {
-            requested.current = null;
-            update(() => ({ corners: next, unread: true, failure: undefined }));
-        },
+        read: (next = corners) =>
+            update(() => ({ corners: next, unread: true, failure: undefined })),
         recheck: () => {
-            requested.current = file;
-            update(() => ({ unread: true }));
+            setRechecking(true);
+            reader.current
+                ?.read(file, { corners, remote: true })
+                .then(
+                    (result) =>
+                        update(({ scan }) => ({
+                            scan:
+                                result.ok && result.reading.review !== "failed"
+                                    ? scanned(result.reading, scan)
+                                    : // 端末で読めていた盤は、読み直せなくても残す。
+                                      scan && {
+                                          ...scan,
+                                          reading: { ...scan.reading, review: "failed" },
+                                      },
+                        })),
+                    // 断られるのは、中止したときだけ。
+                    () => {},
+                )
+                .finally(() => setRechecking(false));
         },
         fit: (next: BoardCorners) => update(() => ({ corners: next })),
         setDraft: (draft: Draft) =>
@@ -217,7 +228,9 @@ function ImageSlot({ children }: { children: ReactNode }) {
     return (
         slot &&
         createPortal(
-            <div className={cn("size-full rounded-md", !children && "bg-wafuu-washi-warm")}>
+            <div
+                className={cn("relative size-full rounded-md", !children && "bg-wafuu-washi-warm")}
+            >
                 {children}
             </div>,
             slot,
@@ -456,6 +469,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
                 {reviewsFirst && review}
                 <div className="py-2">{found}</div>
                 {rest}
+                <Credits />
             </PanelBody>
         );
     }
@@ -479,7 +493,22 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
             {beside === 0 && covering}
             {beside === 0 && found}
             {!allBeside && rest}
+            <Credits />
         </PanelBody>
+    );
+}
+
+/** 読み取りの学習に使った素材の作者と条件。条件が表示を求めるので、読み取りを使う所から開けるようにする。 */
+function Credits() {
+    return (
+        <a
+            className={cn("inline-flex min-h-11 items-center text-xs", TEXT_LINK_CLASS)}
+            href={`${import.meta.env.BASE_URL}board-reader-LICENSE.txt`}
+            target="_blank"
+            rel="noreferrer"
+        >
+            {t("bookPage.image.credits")}
+        </a>
     );
 }
 
@@ -527,7 +556,12 @@ function ImageSession({ review, src, reader, replace }: ImageSessionProps) {
         </Button>
     );
     const change = (
-        <Button variant="outline" onClick={replace}>
+        // 題の長い言語で幅が足りなければ、2 段に書く。
+        <Button
+            variant="outline"
+            className="shrink leading-tight whitespace-normal"
+            onClick={replace}
+        >
             {t("bookPage.image.replace")}
         </Button>
     );
@@ -560,7 +594,11 @@ function ImageSession({ review, src, reader, replace }: ImageSessionProps) {
             className="text-wafuu-sumi"
         >
             {(!phone || (source && (failure || (readable && covered)))) && (
-                <ImageSlot>{source}</ImageSlot>
+                <ImageSlot>
+                    {source}
+                    {/* 続けて四隅を動かせるように、押しても下の画像に届かせる。 */}
+                    {covered && busy && <div className="pointer-events-none">{readingOverlay}</div>}
+                </ImageSlot>
             )}
             {readable && phone && (
                 <BookChoice
@@ -602,6 +640,7 @@ function ImageSession({ review, src, reader, replace }: ImageSessionProps) {
                             <ReadBoard sfen={EMPTY_SFEN} busy={busy} />
                         </div>
                     )}
+                    <Credits />
                 </PanelBody>
             )}
         </Panel>

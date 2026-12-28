@@ -10,29 +10,40 @@ let wood: Model | undefined;
 let kernel: WebAssembly.Module | undefined;
 const accelerated = new WeakSet<Model>();
 
-function parsed(parse: (data: ArrayBuffer) => Model, data: ArrayBuffer) {
-    try {
-        return parse(data);
-    } catch {
-        return undefined;
-    }
-}
-
-/** 届いたファイルを使えるようにする。`model` のほかは、読めなければ無いまま続ける。 */
+/** 届いたファイルを使えるようにして、使えなかったものを返す。 */
 async function install(assets: Partial<Assets>) {
-    if (assets.model) model = parsed(parseModel, assets.model);
-    if (assets.ryoko) ryoko = parsed(parseRyoko, assets.ryoko);
-    if (assets.wood) wood = parsed(parseModel, assets.wood);
+    const broken: (keyof Assets)[] = [];
+    async function use(name: keyof Assets, accept: (data: ArrayBuffer) => unknown) {
+        const data = assets[name];
+        try {
+            if (data) await accept(data);
+        } catch {
+            broken.push(name);
+        }
+    }
+    await use("model", (data) => {
+        model = parseModel(data);
+    });
+    await use("ryoko", (data) => {
+        ryoko = parseRyoko(data);
+    });
+    await use("wood", (data) => {
+        wood = parseModel(data);
+    });
+    // SIMD の無い端末でもここで断られるが、小さいので、毎回取り直しても困らない。
+    await use("kernel", async (data) => {
+        kernel = await WebAssembly.compile(data);
+    });
     try {
-        if (assets.kernel) kernel = await WebAssembly.compile(assets.kernel);
         for (const layers of [model, wood]) {
             if (!kernel || !layers || accelerated.has(layers)) continue;
             accelerate(layers, kernel);
             accelerated.add(layers);
         }
     } catch {
-        // SIMD の無い端末では、TypeScript の実装で読む。
+        // TypeScript の実装で読む。
     }
+    return broken;
 }
 
 function workerCanvas() {
@@ -50,13 +61,14 @@ let pending: { reading: BoardReading; task: ReviewTask } | undefined;
 async function read({ reuse, remote, image, corners, assets }: Request): Promise<Reply> {
     const cached = pending;
     pending = undefined;
+    const broken = assets ? await install(assets) : [];
+    if (broken.length) self.postMessage({ broken } satisfies Reply);
     // `canReview` を呼ぶと、設定の無いビルドにも送る処理が残る。直接書けば、束ねるときに落ちる。
     if (import.meta.env.VITE_BOARD_REVIEW === "true" && reuse && remote && cached) {
         await runReview(cached.reading, cached.task, true);
         return { ok: true, reading: cached.reading };
     }
-    if (assets) await install(assets);
-    if (!model) return "invalidModel";
+    if (!model) return { ok: false, reason: "unavailable" };
     if (image instanceof Blob) {
         const canvas = workerCanvas();
         if (!canvas) return "canvas";

@@ -60,6 +60,24 @@ it("requires opt-in and sends only the requested crop", async () => {
         expect(options.credentials).toBe("omit");
     }
 });
+it.each([
+    [16, false, false],
+    [17, false, true],
+    [16, true, true],
+])("印が %i 個残り、囲みの警告が前に %s なら、%s にする", async (count, before, after) => {
+    const { reading, task } = setup();
+    reading.needsCheck = before;
+    task.steps = function* () {
+        yield { indices: [1], shifted: false };
+        return Array.from({ length: 81 }, (_, i) => ({
+            piece: "G",
+            choices: ["G"],
+            doubtful: i < count,
+        }));
+    };
+    await runReview(reading, task, true);
+    expect(reading).toMatchObject({ review: "completed", needsCheck: after });
+});
 it("discards the whole review on an invalid follow-up", async () => {
     const { reading, task, send } = setup();
     const valid = send.getMockImplementation();

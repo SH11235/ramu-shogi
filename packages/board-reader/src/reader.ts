@@ -12,40 +12,90 @@ const FILES: Record<AssetName, URL> = {
     kernel: new URL("./conv.wasm", import.meta.url),
 };
 const NAMES = Object.keys(FILES) as AssetName[];
-/** `model` が届いてから、ほかのファイルを待つ長さ。過ぎたら無しで読み、届いた後の読み取りから使う。 */
+/** 追加のファイルを待つ長さ。取り始めと `model` の到着の、遅い方から数える。過ぎたら無しで読む。 */
 const EXTRA_WAIT = 5000;
+/** 途中でデータがこれより長く届かなければ、取れなかったことにして、次の読み取りで取り直す。 */
+const STALLED = 15_000;
 
-/** 取れなかったファイルは次に頼まれたときに取り直し、取れたファイルは持っておく。 */
-function createAssets(signal: AbortSignal) {
-    const loaded: Partial<Assets> = {};
-    const coming = new Map<AssetName, Promise<void>>();
-    async function fetchFile(name: AssetName) {
-        const response = await fetch(FILES[name], { signal });
+/** `done` が終わるか、`ms` が過ぎるまで待つ。 */
+const within = (done: Promise<unknown>, ms: number) =>
+    new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, ms);
+        const finish = () => {
+            clearTimeout(timer);
+            resolve();
+        };
+        done.then(finish, finish);
+    });
+
+/** データが届き続ける限り、終わりまで受け取る。 */
+async function download(url: URL, controller: AbortController) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const wait = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => controller.abort(), STALLED);
+    };
+    wait();
+    try {
+        const response = await fetch(url, { signal: controller.signal });
         // 無いファイルの代わりに、アプリのページが 200 で届くことがある。
         const isPage = response.headers.get("content-type")?.includes("text/html");
-        if (!response.ok || isPage) throw new Error(`Cannot load ${name}`);
-        loaded[name] = await response.arrayBuffer();
+        if (!response.ok || isPage || !response.body) throw new Error(`Cannot load ${url}`);
+        const watched = new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk, output) {
+                wait();
+                output.enqueue(chunk);
+            },
+        });
+        return await new Response(response.body.pipeThrough(watched)).arrayBuffer();
+    } finally {
+        clearTimeout(timer);
     }
+}
+
+/** 取れなかったファイルと壊れていたファイルは次に頼まれたときに取り直し、使えるファイルは持っておく。 */
+function createAssets() {
+    const loaded: Partial<Assets> = {};
+    const coming = new Map<
+        AssetName,
+        { done: Promise<void>; since: number; controller: AbortController }
+    >();
+    let modelAt = 0;
     function get(name: AssetName) {
-        if (loaded[name]) return Promise.resolve();
-        const going = coming.get(name) ?? fetchFile(name).finally(() => coming.delete(name));
-        coming.set(name, going);
-        return going;
+        const going = coming.get(name);
+        if (going) return going;
+        const controller = new AbortController();
+        const done = download(FILES[name], controller)
+            .then((data) => {
+                loaded[name] = data;
+                if (name === "model") modelAt = Date.now();
+            })
+            .finally(() => coming.delete(name));
+        const started = { done, since: Date.now(), controller };
+        coming.set(name, started);
+        return started;
     }
     return {
         loaded,
         /** `model` が取れなければ断る。 */
         async load() {
-            const [model, ...extras] = NAMES.map(get);
-            const settled = Promise.allSettled(extras);
-            await model;
-            await new Promise<void>((resolve) => {
-                const timer = setTimeout(resolve, EXTRA_WAIT);
-                void settled.then(() => {
-                    clearTimeout(timer);
-                    resolve();
-                });
-            });
+            const [model, ...extras] = NAMES.map((name) => (loaded[name] ? null : get(name)));
+            // 先に終わる追加のファイルの失敗を、受け取り手の無いままにしない。
+            for (const extra of extras) extra?.done.catch(() => {});
+            await model?.done;
+            await Promise.all(
+                extras.map(
+                    (extra) =>
+                        extra &&
+                        within(
+                            extra.done,
+                            Math.max(extra.since, modelAt) + EXTRA_WAIT - Date.now(),
+                        ),
+                ),
+            );
+        },
+        dispose() {
+            for (const { controller } of coming.values()) controller.abort();
         },
     };
 }
@@ -74,8 +124,7 @@ export function createBoardReader({
 }: {
     workerFactory?: () => Worker;
 } = {}) {
-    const closing = new AbortController();
-    const assets = createAssets(closing.signal);
+    const assets = createAssets();
     let worker: Worker | undefined;
     /** いまの Worker に渡したファイル。 */
     let sent = new Set<AssetName>();
@@ -157,9 +206,11 @@ export function createBoardReader({
                                 );
                             })
                             .catch(fail);
-                    } else if (data === "invalidModel") {
-                        delete assets.loaded.model;
-                        failWith("unavailable");
+                    } else if ("broken" in data) {
+                        for (const name of data.broken) {
+                            delete assets.loaded[name];
+                            sent.delete(name);
+                        }
                     } else if (finish()) {
                         if (data.ok && data.reading.review === "available")
                             last = { image, corners: frame };
@@ -181,7 +232,7 @@ export function createBoardReader({
     }
     function dispose() {
         disposed = true;
-        closing.abort();
+        assets.dispose();
         cancel?.();
         stop();
     }

@@ -299,6 +299,7 @@ export interface MessageArgs {
     "bookPage.image.bottomLeft": undefined;
     "bookPage.image.bottomRight": undefined;
     "bookPage.image.check": { "n": number };
+    "bookPage.image.credits": undefined;
     "bookPage.image.deadPiece": undefined;
     "bookPage.image.doublePawn": { "file": string | number };
     "bookPage.image.duplicateKing": { "n": string | number };
@@ -3986,8 +3987,6 @@ export interface MessageArgs {
     "tsume.takeBack": undefined;
     "tsume.triedLength": { "count": string | number };
     "tsume.triedTotal": { "count": number };
-    "uiMisc.about.boardReaderCredit": undefined;
-    "uiMisc.about.boardReaderHeading": undefined;
     "uiMisc.about.dialogTitle": undefined;
     "uiMisc.about.fullLicenseLink": undefined;
     "uiMisc.about.licenseDescription": undefined;

@@ -20,7 +20,11 @@ export type Request = {
     /** この Worker にまだ渡していなかった分。 */
     assets?: Partial<Assets>;
 };
-export type Reply = BoardReadResult | "canvas" | "invalidModel";
+export type Reply =
+    | BoardReadResult
+    | "canvas"
+    /** 渡されたうち、壊れていて使えないファイル。読み取りの返事は、この後に別に届く。 */
+    | { broken: (keyof Assets)[] };
 
 export function scaleCorners(corners: BoardCorners, x: number, y: number): BoardCorners {
     const scale = ([a, b]: readonly [number, number]): [number, number] => [a * x, b * y];

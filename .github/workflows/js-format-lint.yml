@@ -223,6 +223,11 @@ jobs:
         run: pnpm build
       - name: Check web bundle file counts
         run: pnpm check:bundle-count
+      # 盤の画像を端末の外へ送るのは、VITE_BOARD_REVIEW を有効にしたビルドだけにする。
+      - name: Check that the build does not send board images
+        run: |
+          grep -q '"/api/board-review/' packages/board-reader/src/remote.ts
+          if grep -rl '/api/board-review/' apps/web/dist; then exit 1; fi
       # engine-wasm は Wasm ビルド成果物 (pkg/) を参照するため、ビルド後に typecheck を実行。
       # pkg/ は typecheck の inputs に入らずキャッシュの一致判定に効かないので、キャッシュを使わない
       - run: pnpm turbo typecheck --filter="@shogi/engine-wasm" --force

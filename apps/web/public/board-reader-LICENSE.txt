@@ -1,4 +1,4 @@
-Board reader — optional Ryoko classifier (ryoko-*.bin)
+Board reader - optional Ryoko classifier (ryoko-*.bin)
 CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
 
 Ryoko 1-Kanji by nexxogen https://github.com/nexxogen (CC BY-SA 4.0)
