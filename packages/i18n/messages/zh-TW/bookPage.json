@@ -19,7 +19,7 @@
     "image.extra": "多餘的棋子",
     "image.turn": "行棋方",
     "image.open": "開啟此局面",
-    "image.obstructed": "提示訊息或特效可能遮住棋盤。請在其消失後重新截圖，或確認被遮住的棋子。",
+    "image.obstructed": "棋盤上似乎有提示或特效遮擋。請在其消失後重新截圖，或修正被遮住的棋子",
     "image.openMissing": "缺棋子也開啟",
     "image.warning": "辨識錯誤可能較多，請確認圖片中的邊框是否對準棋盤",
     "image.noBoard": "無法辨識棋盤",

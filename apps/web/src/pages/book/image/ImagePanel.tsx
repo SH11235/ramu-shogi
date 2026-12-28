@@ -30,6 +30,7 @@ import { ReviewRows } from "./ReviewRows";
 import {
     assess,
     boardPart,
+    canReview,
     type Draft,
     type ImageReview,
     inspect,
@@ -351,40 +352,37 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
             requestAnimationFrame(() => rows.current?.scrollIntoView?.({ block: "nearest" }));
         },
     };
+    const covering = reading.obstructed && (
+        <p role="alert" className="pb-2 text-destructive">
+            {t("bookPage.image.obstructed")}
+        </p>
+    );
     const found = (
-        <>
-            {reading.obstructed && (
-                <p role="alert" className="mb-2 text-destructive">
-                    {t("bookPage.image.obstructed")}
-                </p>
-            )}
-            <Found
-                matches={matches}
-                near={
-                    hasBoth
-                        ? {
-                              side: draft.reversed ? "gote" : "sente",
-                              onChange: (side) => {
-                                  if ((side === "gote") !== draft.reversed)
-                                      save(reverseDraft(draft));
-                              },
-                          }
-                        : undefined
-                }
-                settled={!reading.obstructed && doubtful.length === 0}
-                onOpen={(match) =>
-                    openRoute(
-                        { ...viewer, view: { ...viewer.view, flipped: scan.draft.reversed } },
-                        match,
-                        "image",
-                    )
-                }
-                failed={failed}
-                retry={retry}
-                opening={opening}
-                onOpening={() => setOpening(true)}
-            />
-        </>
+        <Found
+            matches={matches}
+            near={
+                hasBoth
+                    ? {
+                          side: draft.reversed ? "gote" : "sente",
+                          onChange: (side) => {
+                              if ((side === "gote") !== draft.reversed) save(reverseDraft(draft));
+                          },
+                      }
+                    : undefined
+            }
+            settled={!reading.obstructed && doubtful.length === 0}
+            onOpen={(match) =>
+                openRoute(
+                    { ...viewer, view: { ...viewer.view, flipped: scan.draft.reversed } },
+                    match,
+                    "image",
+                )
+            }
+            failed={failed}
+            retry={retry}
+            opening={opening}
+            onOpening={() => setOpening(true)}
+        />
     );
     const hint = (
         <p className="py-1 text-wafuu-sumi-light">
@@ -450,6 +448,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
         return (
             <PanelBody>
                 {!covered && <PhoneReadBoard {...readBoard} />}
+                {covering && <div className="pt-2">{covering}</div>}
                 {reviewsFirst && review}
                 <div className="py-2">{found}</div>
                 {rest}
@@ -465,6 +464,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
                 </div>
                 {beside > 0 && (
                     <div className="min-w-0 flex-1 pt-3">
+                        {covering}
                         {allBeside && reviewsFirst && review}
                         {found}
                         {hintsBeside && hint}
@@ -472,6 +472,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
                     </div>
                 )}
             </div>
+            {beside === 0 && covering}
             {beside === 0 && found}
             {!allBeside && rest}
         </PanelBody>
@@ -567,26 +568,23 @@ function ImageSession({ review, src, replace }: ImageSessionProps) {
                     ]}
                 />
             )}
-            {import.meta.env.VITE_BOARD_REVIEW === "true" &&
-                readable &&
-                !covered &&
-                scan.reading.review && (
-                    <div className="mx-2 mt-1 shrink-0 text-center text-xs" role="status">
-                        {scan.reading.review === "available" ? (
-                            <Button
-                                className="h-auto min-h-9 whitespace-normal text-xs"
-                                disabled={busy}
-                                onClick={recheck}
-                            >
-                                {t("bookPage.image.sendCells")}
-                            </Button>
-                        ) : scan.reading.review === "completed" ? (
-                            t("bookPage.image.remoteDone")
-                        ) : (
-                            t("bookPage.image.remoteFailed")
-                        )}
-                    </div>
-                )}
+            {canReview() && readable && !covered && scan.reading.review && (
+                <div className="mx-2 mt-1 shrink-0 text-center text-xs" role="status">
+                    {scan.reading.review === "available" ? (
+                        <Button
+                            className="h-auto min-h-9 whitespace-normal text-xs"
+                            disabled={busy}
+                            onClick={recheck}
+                        >
+                            {t("bookPage.image.sendCells")}
+                        </Button>
+                    ) : scan.reading.review === "completed" ? (
+                        t("bookPage.image.remoteDone")
+                    ) : (
+                        t("bookPage.image.remoteFailed")
+                    )}
+                </div>
+            )}
             {readable ? (
                 <Review busy={busy} scan={scan} setDraft={setDraft} src={src} covered={covered} />
             ) : (

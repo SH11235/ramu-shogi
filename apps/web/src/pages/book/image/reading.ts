@@ -39,6 +39,9 @@ export interface Draft {
     manual: Partial<Settings>;
 }
 
+/** 読み取りに自信の無い升だけを、利用者が選んだときにサーバーへ送って読み直せるか。ビルドの設定が無い限り送らない。 */
+export const canReview = () => import.meta.env.VITE_BOARD_REVIEW === "true";
+
 /** 渡された画像と、読み取って直した分。 */
 export interface ImageReview {
     file: File;

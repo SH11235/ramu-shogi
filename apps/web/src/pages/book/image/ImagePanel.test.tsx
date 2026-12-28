@@ -423,14 +423,34 @@ it("盤が見つからない画像で合わせた四隅も、欄を行き来し�
     expect(reader.read).toHaveBeenCalledTimes(1);
 });
 
-it("盤に案内が重なる場合は囲み直しではなく別の画像を案内する", async () => {
+it("盤に案内が重なっていれば、囲み直しでなく撮り直しを、直す升より先に勧める", async () => {
+    const squares = cellsOf(KINGS);
+    squares[40] = { piece: "P", choices: ["P", ""], doubtful: true };
     reader.read.mockResolvedValue({
         ok: true,
-        reading: { squares: cellsOf(KINGS), needsCheck: true, obstructed: true, corners: CORNERS },
+        reading: { squares, needsCheck: true, obstructed: true, corners: CORNERS },
     });
     setup();
-    expect((await screen.findByRole("alert")).textContent).toBe(t("bookPage.image.obstructed"));
+    const told = await screen.findByRole("alert");
+    expect(told.textContent).toBe(t("bookPage.image.obstructed"));
     expect(screen.queryByText(t("bookPage.image.warning"))).toBeNull();
+    const asked = screen.getByText(t("bookPage.image.check", { n: 1 }));
+    expect(told.compareDocumentPosition(asked)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
+it("ビルドで有効にしていなければ、読み直せる升があっても、送るボタンを出さない", async () => {
+    const squares = cellsOf(KINGS);
+    squares[40] = { piece: "P", choices: ["P", ""], doubtful: true };
+    reader.read.mockResolvedValue({
+        ok: true,
+        reading: { squares, needsCheck: false, corners: CORNERS, review: "available" },
+    });
+    setup();
+    await screen.findByText(t("bookPage.image.check", { n: 1 }));
+    expect(screen.queryByRole("button", { name: t("bookPage.image.sendCells") })).toBeNull();
+    expect(reader.read.mock.calls).toEqual([
+        [expect.any(File), expect.objectContaining({ remote: false })],
+    ]);
 });
 
 it("再判定を選んだ回だけ送信し、失敗時は端末の結果を表示する", async () => {
@@ -460,6 +480,7 @@ it("再判定を選んだ回だけ送信し、失敗時は端末の結果を表�
         vi.unstubAllEnvs();
     }
 });
+
 it("利用者が直した後は再判定で上書きしない", async () => {
     vi.stubEnv("VITE_BOARD_REVIEW", "true");
     try {

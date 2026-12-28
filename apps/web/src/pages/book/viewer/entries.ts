@@ -1,5 +1,6 @@
 import { t } from "@shogi/i18n";
 import { useGive } from "../give/context";
+import { canReview } from "../image/reading";
 import { useSimilarAsk } from "../similar/ask";
 import { useBookViewer } from "./context";
 import type { MenuItem } from "./MenuList";
@@ -17,10 +18,7 @@ export function useBookEntries(): MenuItem[] {
         },
         {
             label: t("bookPage.give.image"),
-            note:
-                import.meta.env.VITE_BOARD_REVIEW === "true"
-                    ? t("bookPage.give.reviewNote")
-                    : t("bookPage.give.imageNote"),
+            note: canReview() ? t("bookPage.give.reviewNote") : t("bookPage.give.imageNote"),
             usageAction: "book.give_image",
             onSelect: () => void give.chooseImage(),
         },

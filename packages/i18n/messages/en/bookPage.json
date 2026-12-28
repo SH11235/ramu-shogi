@@ -19,7 +19,7 @@
     "image.extra": "Extra pieces",
     "image.turn": "Turn",
     "image.open": "Open position",
-    "image.obstructed": "A message or visual effect may be covering the board. Retake the screenshot after it disappears, or check the hidden pieces.",
+    "image.obstructed": "Something seems to be covering the board. Retake the screenshot without it, or fix the hidden pieces.",
     "image.openMissing": "Open with pieces missing",
     "image.warning": "Many squares look misread. Check that the frame fits the board.",
     "image.noBoard": "Could not read the board",

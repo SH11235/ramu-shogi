@@ -316,7 +316,7 @@
     "bookPage.image.nearGote": "手前が後手",
     "bookPage.image.nearSente": "手前が先手",
     "bookPage.image.noBoard": "盤を読み取れませんでした",
-    "bookPage.image.obstructed": "盤に案内や演出が重なっているようです。表示が消えてから撮り直すか、隠れた駒を確認してください。",
+    "bookPage.image.obstructed": "盤に案内や演出が重なっているようです。消えてから撮り直すか、隠れた駒を直してください",
     "bookPage.image.open": "この局面を開く",
     "bookPage.image.openAsIs": "手番と持ち駒を入れて開く",
     "bookPage.image.openMissing": "足りないまま開く",
