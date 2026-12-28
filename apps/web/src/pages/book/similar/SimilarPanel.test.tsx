@@ -258,7 +258,8 @@ describe("定跡に無い局面", () => {
         const { actions } = show(startView(outside, 3), async (_, onFound) => {
             for (const position of [turned, other]) onFound(position);
         });
-        const heading = await screen.findByRole("heading", { name: "手番が違う局面" });
+        const heading = await screen.findByRole("heading", { name: "手番が違う局面", level: 4 });
+        screen.getByRole("heading", { name: "似た局面", level: 3 });
         const cards = screen.getAllByRole("button", { name: /最善/ });
         const isAfter = (card: Element) =>
             Boolean(heading.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING);

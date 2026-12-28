@@ -259,7 +259,10 @@ export function goTo(view: BookView, ply: number, shown: readonly string[]): Vie
         target > startPly + moves.length
             ? { ...view.line, moves: shown.slice(0, target - startPly) }
             : view.line;
-    return { view: track({ ...view, line, ply: target }, shown), history: "replace" };
+    const next = track({ ...view, line, ply: target }, shown);
+    // 端からは送れない。盤が動いていなければ、入口から始めた画面のままにする。
+    const { startsInPanel } = target === view.ply ? view : next;
+    return { view: { ...next, startsInPanel }, history: "replace" };
 }
 
 /**

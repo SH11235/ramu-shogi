@@ -232,6 +232,7 @@ export function SimilarPanel({
                         cell={cell}
                         stacked={slim}
                         unreadable={failure !== null}
+                        titled={isTitled}
                         onSelect={(index) => actions.openSimilar(cards, index)}
                     />
                 ) : (

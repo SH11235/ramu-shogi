@@ -157,10 +157,12 @@ interface OpenAsIsProps {
     draft: Draft;
     setDraft: (draft: Draft) => void;
     reverse: () => void;
+    /** 画像を読み直している。読み終えるまで、前に読んだ盤は開かせない。 */
+    busy: boolean;
 }
 
 /** 定跡に無い盤を、手番と持ち駒を入れて開く。 */
-export function OpenAsIs({ draft, setDraft, reverse }: OpenAsIsProps) {
+export function OpenAsIs({ draft, setDraft, reverse, busy }: OpenAsIsProps) {
     const { actions } = useBookViewer();
     const notation = useMoveDisplayNotation();
     const position = positionOf(draft);
@@ -185,6 +187,7 @@ export function OpenAsIs({ draft, setDraft, reverse }: OpenAsIsProps) {
         <fieldset
             ref={form}
             tabIndex={-1}
+            inert={busy}
             aria-label={t("bookPage.image.openAsIs")}
             className="flex max-w-md flex-col gap-2 py-2 outline-none"
         >
@@ -198,7 +201,7 @@ export function OpenAsIs({ draft, setDraft, reverse }: OpenAsIsProps) {
                     // 駒が足りなければ、別の局面を開いて検討してしまう。
                     variant={missing ? "outline" : "default"}
                     className="flex-1"
-                    disabled={!line}
+                    disabled={busy || !line}
                     onClick={() =>
                         line &&
                         actions.open(line, "image", { ply: line.startPly, flipped: draft.reversed })

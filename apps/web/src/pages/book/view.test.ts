@@ -555,6 +555,11 @@ describe("入口から欄で始めた画面", () => {
         expect(isEntering(goTo(next, 0, shown).view)).toBe(false);
     });
 
+    it("初めの局面で手を戻そうとしても盤は動かないので、入口から始めたままにする", () => {
+        expect(isEntering(goTo(image, -1, shown).view)).toBe(true);
+        expect(isEntering(goTo(image, 1, shown).view)).toBe(false);
+    });
+
     it("履歴に書いて読み戻しても残し、形の違う印は読まない", () => {
         expect(restoreView(structuredClone(image))).toEqual(image);
         expect(restoreView({ ...image, startsInPanel: "yes" })).toBeNull();

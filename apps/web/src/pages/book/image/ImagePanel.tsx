@@ -457,6 +457,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
                     draft={draft}
                     setDraft={setDraft}
                     reverse={() => setDraft(reverseDraft(draft))}
+                    busy={busy}
                 />
             )}
             {!(reviewsFirst && (phone || allBeside)) && review}
@@ -470,6 +471,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
                         indexing={state.indexing}
                         flipped={flipped}
                         showsHands
+                        titled={false}
                         stacked={!allBeside}
                         unreadable={viewer.failure !== null}
                         cell={

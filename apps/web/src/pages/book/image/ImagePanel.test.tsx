@@ -419,13 +419,35 @@ it("定跡を読めなくなった後に先後を入れ替えて、盤を探し�
     reader.read.mockResolvedValue(readAs(cells));
     const { book, open } = setup(WIDE, [], null, "gone");
     fireEvent.click(await screen.findByRole("button", { name: t("bookPage.image.openAsIs") }));
+    fireEvent.click(named("後手の香 ＋"));
     vi.mocked(book.withBoard).mockRejectedValue(new Error("gone"));
     fireEvent.click(named(t("bookPage.image.reverse")));
-    await waitFor(() => expect(book.withBoard).toHaveBeenCalledTimes(2));
-    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
-    expect(screen.getAllByRole("alert")).toHaveLength(1);
-    fireEvent.click(named(t("bookPage.image.openMissing")));
-    expect(open).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await screen.findByRole("alert");
+    expect(book.withBoard).toHaveBeenCalledTimes(2);
+    fireEvent.click(named(t("bookPage.image.open")));
+    // 入れた持ち駒は、書いてある側のまま残る。
+    const start = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/1NSGKGSNL b l";
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ start }),
+        "image",
+        expect.anything(),
+    );
+});
+
+it("定跡を読めなくなった後に画像を読み直す間は、入れた持ち駒を残し、前に読んだ盤を開かせない", async () => {
+    const cells = cellsOf(HIRATE);
+    cells[8] = { piece: "", choices: ["", "l"], doubtful: false };
+    reader.read.mockResolvedValueOnce(readAs(cells)).mockReturnValueOnce(new Promise(() => {}));
+    setup(WIDE, [], null, "gone");
+    fireEvent.click(await screen.findByRole("button", { name: t("bookPage.image.openAsIs") }));
+    fireEvent.click(named("後手の香 ＋"));
+    expect(opens()[0].hasAttribute("disabled")).toBe(false);
+    load(90);
+    fireEvent.keyDown(named(t("bookPage.image.topLeft")), { key: "ArrowDown" });
+    screen.getByText(t("bookPage.image.reading"));
+    expect(opens()[0].hasAttribute("disabled")).toBe(true);
+    expect(opens()[0].closest("[inert]")).not.toBeNull();
 });
 
 it.each([

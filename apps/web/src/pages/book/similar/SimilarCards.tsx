@@ -19,6 +19,8 @@ interface SimilarCardsProps {
     stacked?: boolean;
     /** 定跡を読めなくなっている。探し直しても直らない。 */
     unreadable?: boolean;
+    /** 「似た局面」が欄の題になっている。欄の中の見出しなら、まとまりの見出しをもう 1 段下げる。 */
+    titled?: boolean;
     onSelect: (index: number) => void;
 }
 
@@ -34,10 +36,12 @@ export function SimilarCards({
     cell,
     stacked,
     unreadable = false,
+    titled = true,
     onSelect,
 }: SimilarCardsProps) {
     const { found, status, slow, percent, stop, retry } = search;
     const cards = { flipBoard: flipped, showsHands, cell, stacked };
+    const GroupTitle = titled ? "h3" : "h4";
     // 手番が違う局面の最善は、いまの局面では指せない側の手。混ぜて並べない。
     const [same, other] = [found.filter((at) => !isOtherTurn(at)), found.filter(isOtherTurn)];
     const select = (group: readonly SimilarPosition[]) => (index: number) =>
@@ -53,9 +57,9 @@ export function SimilarCards({
             <PositionCards {...cards} positions={same} onSelect={select(same)} />
             {other.length > 0 && (
                 <>
-                    <h3 className="py-2 text-sm font-medium text-wafuu-sumi first:pt-0">
+                    <GroupTitle className="py-2 text-sm font-medium text-wafuu-sumi first:pt-0">
                         {t("bookPage.similar.otherTurn")}
-                    </h3>
+                    </GroupTitle>
                     <PositionCards
                         {...cards}
                         positions={other}
