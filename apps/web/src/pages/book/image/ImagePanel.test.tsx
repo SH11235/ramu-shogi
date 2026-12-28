@@ -132,12 +132,15 @@ it.each(["noBoard", "tooLarge", "undecodable", "unavailable"] as const)(
     "reports %s and offers recovery",
     async (reason) => {
         reader.read.mockResolvedValue({ ok: false, reason });
-        const { unmount } = setup(WIDE);
+        const { container, unmount } = setup(WIDE);
         screen.getByText(t("bookPage.image.reading"));
         expect((await screen.findByRole("alert")).textContent).toBe(t(`bookPage.image.${reason}`));
         // 版を確かめるのは、道具を取れなかったときだけ。
         expect(isOutdated).toHaveBeenCalledTimes(reason === "unavailable" ? 1 : 0);
         named(t("bookPage.image.replace"));
+        // 出せる画像が無ければ、置き場所が分かるように面を付ける。
+        const empty = container.querySelector(".bg-wafuu-washi-warm") !== null;
+        expect(empty).toBe(reason === "tooLarge" || reason === "undecodable");
         if (reason === "unavailable") {
             fireEvent.click(named(t("bookPage.image.retry")));
             await waitFor(() => expect(reader.read).toHaveBeenCalledTimes(2));
@@ -527,6 +530,10 @@ it.each<[string, BoardReadResult]>([
         "端末で読み直した別の盤が付いてくる",
         { ok: true, reading: { ...reviewable(), squares: cellsOf(HIRATE), review: "failed" } },
     ],
+    [
+        "送る升の決まらなかった盤が届く",
+        { ok: true, reading: { ...reviewable(), squares: cellsOf(HIRATE), review: undefined } },
+    ],
 ])("サーバーの読み直しに失敗して、%s ときも、前に読めていた盤を残す", async (_, result) => {
     vi.stubEnv("VITE_BOARD_REVIEW", "true");
     reader.read
@@ -556,6 +563,29 @@ it("サーバーの読み直しの途中で離れたら、戻っても読めて�
     expect(reader.read).toHaveBeenCalledTimes(2);
     fireEvent.click(named(SEND()));
     expect(reader.read).toHaveBeenCalledTimes(3);
+});
+
+it("サーバーの読み直しの途中で画像を替えたら、前の画像の結果を入れず、待つのもやめる", async () => {
+    vi.stubEnv("VITE_BOARD_REVIEW", "true");
+    let answer = (_: BoardReadResult) => {};
+    reader.read
+        .mockResolvedValueOnce({ ok: true, reading: reviewable() })
+        .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+        .mockResolvedValue(readAs(cellsOf(KINGS)));
+    const { board, give } = setup();
+    fireEvent.click(await screen.findByRole("button", { name: SEND() }));
+    expect(named(SEND()).disabled).toBe(true);
+    give(new File(["next"], "next.png", { type: "image/png" }));
+    await act(async () =>
+        answer({
+            ok: true,
+            reading: { ...reviewable(), squares: cellsOf(HIRATE), review: "completed" },
+        }),
+    );
+    await waitFor(() => expect(board()?.dimmed).toBe(false));
+    expect(board()?.position.board["1a"]).toBeNull();
+    expect(board()?.squares).toEqual([]);
+    expect(screen.queryByText(t("bookPage.image.remoteDone"))).toBeNull();
 });
 
 it("利用者が直した後は再判定で上書きしない", async () => {

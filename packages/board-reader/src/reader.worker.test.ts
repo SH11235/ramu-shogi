@@ -124,6 +124,19 @@ it("有効なビルドでも、頼まれた回だけ送る", async () => {
     expect(recognize).toHaveBeenCalledTimes(read);
 });
 
+it("作り直した Worker で送る升が決まらなければ、頼まれても、読み直したとは返さない", async () => {
+    vi.stubEnv("VITE_BOARD_REVIEW", "true");
+    const { ask } = await createWorker();
+    vi.mocked(recognize).mockImplementation(() => ({
+        ok: true,
+        reading: { squares: [], needsCheck: false, corners },
+    }));
+    const reply = await ask({ image, assets, remote: true, reuse: true });
+    expect(reply).toMatchObject({ ok: true });
+    expect(reply).not.toHaveProperty("reading.review");
+    expect(send).not.toHaveBeenCalled();
+});
+
 it("サーバーの読み直しと一緒に届いた重みを、次の画像から使う", async () => {
     vi.stubEnv("VITE_BOARD_REVIEW", "true");
     const { ask } = await createWorker();

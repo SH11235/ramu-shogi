@@ -121,9 +121,9 @@ function useReading({ file, corners, scan, failure, unread }: ImageReview, reade
                     (result) =>
                         update(({ scan }) => ({
                             scan:
-                                result.ok && result.reading.review !== "failed"
+                                result.ok && result.reading.review === "completed"
                                     ? scanned(result.reading, scan)
-                                    : // 端末で読めていた盤は、読み直せなくても残す。
+                                    : // 送れる升が無いか、届かなければ、端末で読めていた盤を残す。
                                       scan && {
                                           ...scan,
                                           reading: { ...scan.reading, review: "failed" },
@@ -217,8 +217,15 @@ function InlineReadBoard({ sfen, flipped = false, marked = [], busy, onSquare }:
     );
 }
 
+interface ImageSlotProps {
+    /** 渡された画像。無ければ、場所だけを薄い面で示す。 */
+    children: ReactNode;
+    /** 画像の上に重ねる物。 */
+    overlay?: ReactNode;
+}
+
 /** いつもの盤の場所に、渡された画像を置く。 */
-function ImageSlot({ children }: { children: ReactNode }) {
+function ImageSlot({ children, overlay }: ImageSlotProps) {
     const { setBoardOverride } = useBookViewer();
     const [slot, setSlot] = useState<HTMLElement | null>(null);
     useLayoutEffect(() => {
@@ -232,6 +239,7 @@ function ImageSlot({ children }: { children: ReactNode }) {
                 className={cn("relative size-full rounded-md", !children && "bg-wafuu-washi-warm")}
             >
                 {children}
+                {overlay}
             </div>,
             slot,
         )
@@ -594,10 +602,14 @@ function ImageSession({ review, src, reader, replace }: ImageSessionProps) {
             className="text-wafuu-sumi"
         >
             {(!phone || (source && (failure || (readable && covered)))) && (
-                <ImageSlot>
+                <ImageSlot
+                    overlay={
+                        // 続けて四隅を動かせるように、押しても下の画像に届かせる。
+                        covered &&
+                        busy && <div className="pointer-events-none">{readingOverlay}</div>
+                    }
+                >
                     {source}
-                    {/* 続けて四隅を動かせるように、押しても下の画像に届かせる。 */}
-                    {covered && busy && <div className="pointer-events-none">{readingOverlay}</div>}
                 </ImageSlot>
             )}
             {readable && phone && (
