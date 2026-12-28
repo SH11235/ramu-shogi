@@ -39,6 +39,7 @@ import {
     put,
     typeOf,
     withBoard,
+    withBoards,
 } from "./placement";
 import { type PlacedSearch, usePlaced } from "./usePlaced";
 
@@ -285,7 +286,7 @@ export function PlacePanel() {
             ? null
             : () => {
                   hold(null);
-                  setPlacing((now) => ({ ...now, boards: now.boards.slice(0, -1) }));
+                  setPlacing((now) => withBoards(now, now.boards.slice(0, -1)));
               };
     useUndoKey(undo);
 
@@ -409,8 +410,8 @@ export function PlacePanel() {
             {phone ? (
                 <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
                     {editor}
-                    {/* 開いている一覧は、探せなくても開いたままにして、その中で知らせる。 */}
-                    {troubled && !listed ? (
+                    {/* 開いている一覧も引っ込める。開き直せなかった理由が、一覧の後ろに隠れる。 */}
+                    {troubled ? (
                         positions
                     ) : (
                         <PanelSheet

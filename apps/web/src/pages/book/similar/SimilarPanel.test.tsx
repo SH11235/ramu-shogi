@@ -82,14 +82,21 @@ function show(
     {
         extend,
         failure = null,
+        layout = bookLayout(1280, 800),
         children = <Candidates />,
-    }: { extend?: number; failure?: BookViewer["failure"]; children?: ReactNode } = {},
+    }: {
+        extend?: number;
+        failure?: BookViewer["failure"];
+        layout?: BookViewer["layout"];
+        children?: ReactNode;
+    } = {},
 ) {
     const actions = {
         goTo: vi.fn(),
         openSimilar: vi.fn(),
         setPanel: vi.fn(),
     };
+    let setFailure: (failure: BookViewer["failure"]) => void = () => undefined;
     const search = vi.fn(similar);
     const client: typeof book = {
         ...book,
@@ -103,6 +110,8 @@ function show(
         setView = set;
         const state = book.getState();
         const [similarAt, setSimilarAt] = useState<string | null>(null);
+        const [failed, fail] = useState(failure);
+        setFailure = fail;
         const shown = useBookLine(client, view, state.additions);
         const viewer = {
             ...shown,
@@ -110,10 +119,10 @@ function show(
             book: client,
             state,
             view,
-            layout: bookLayout(1280, 800),
+            layout,
             similarAt,
             setSimilarAt,
-            failure,
+            failure: failed,
             actions,
         } as unknown as BookViewer;
         return <BookViewerContext value={viewer} {...props} />;
@@ -127,6 +136,7 @@ function show(
         actions,
         search,
         setView: (view: BookView) => act(async () => setView(view)),
+        fail: () => act(async () => setFailure("gone")),
     };
 }
 
@@ -174,35 +184,53 @@ describe("定跡に無い局面", () => {
         expect(actions.openSimilar).toHaveBeenCalledWith(variants.slice(0, 2), 1);
     });
 
-    it("札が 1 枚も入らない低い欄では、上の言葉ごと送り、局面が替わったら上から見せる", async () => {
-        vi.stubGlobal("ResizeObserver", function ResizeObserver(measure: () => void) {
-            return { observe: measure, disconnect: () => undefined };
-        });
-        vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(190);
-        vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(600);
-        const more = () => document.querySelector("[data-more-below]");
-        const Low = () => (
-            <SimilarPanel at={useBookViewer().current} height={190} returning={returning} />
-        );
+    it("スマホでは、欄ごと送れるので、札を減らさない", async () => {
+        height = 300;
         const findAll: Similar = async (_, onFound) => {
             for (const position of variants) onFound(position);
         };
-        const { setView } = show(startView(outside, 3), findAll, { children: <Low /> });
-        const panel = await screen.findByRole("region", { name: "似た局面" });
-        const cards = await screen.findAllByRole("button", { name: /最善/ });
-        expect(cards).toHaveLength(3);
-        const scrolls = (element: Element | null) => element?.className.includes("overflow-y-auto");
-        const between = [...panel.querySelectorAll("*")].filter((box) => box.contains(cards[0]));
-        expect(between.some(scrolls)).toBe(false);
-        expect(scrolls(panel)).toBe(true);
-        expect(more()).toBeTruthy();
-        panel.scrollTop = 410;
-        fireEvent.scroll(panel);
-        expect(more()).toBeNull();
-        await setView(startView({ ...outside, moves: [...outside.moves, "3c3d"] }, 4));
-        expect(screen.getByRole("region", { name: "似た局面" })).toBe(panel);
-        expect(panel.scrollTop).toBe(0);
+        show(startView(outside, 3), findAll, { layout: bookLayout(390, 664) });
+        expect(await screen.findAllByRole("button", { name: /最善/ })).toHaveLength(3);
     });
+
+    it.each([
+        ["横向きのスマホ", bookLayout(844, 390)],
+        ["縦向きのスマホ", bookLayout(390, 664)],
+    ])(
+        "札が 1 枚も入らない%sでは、上の言葉ごと送り、局面が替わったら上から見せる",
+        async (_, layout) => {
+            vi.stubGlobal("ResizeObserver", function ResizeObserver(measure: () => void) {
+                return { observe: measure, disconnect: () => undefined };
+            });
+            vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(190);
+            vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(600);
+            const more = () => document.querySelector("[data-more-below]");
+            const Low = () => (
+                <SimilarPanel at={useBookViewer().current} height={190} returning={returning} />
+            );
+            const findAll: Similar = async (_, onFound) => {
+                for (const position of variants) onFound(position);
+            };
+            const { setView } = show(startView(outside, 3), findAll, { layout, children: <Low /> });
+            const panel = await screen.findByRole("region", { name: "似た局面" });
+            const cards = await screen.findAllByRole("button", { name: /最善/ });
+            expect(cards).toHaveLength(3);
+            const scrolls = (element: Element | null) =>
+                element?.className.includes("overflow-y-auto");
+            const between = [...panel.querySelectorAll("*")].filter((box) =>
+                box.contains(cards[0]),
+            );
+            expect(between.some(scrolls)).toBe(false);
+            expect(scrolls(panel)).toBe(true);
+            expect(more()).toBeTruthy();
+            panel.scrollTop = 410;
+            fireEvent.scroll(panel);
+            expect(more()).toBeNull();
+            await setView(startView({ ...outside, moves: [...outside.moves, "3c3d"] }, 4));
+            expect(screen.getByRole("region", { name: "似た局面" })).toBe(panel);
+            expect(panel.scrollTop).toBe(0);
+        },
+    );
 
     it("手番の違う局面は、題を付けて後ろにまとめる", async () => {
         const [near, other] = variants;
@@ -360,6 +388,16 @@ describe("定跡にある局面", () => {
         expect(screen.getByRole("button", { name: "候補手 2" })).toBeTruthy();
         await dismiss();
         expect(screen.getByRole("button", { name: "候補手 2" })).toBeTruthy();
+    });
+
+    it("定跡を読めなくなって欄が引っ込んでいる間は、「戻る」を欄のために使わない", async () => {
+        const { fail } = show(startView(TREE_LINE, 0));
+        fireEvent.click(await screen.findByRole("button", { name: "候補手 2" }));
+        await screen.findByRole("region", { name: "似た局面" });
+        expect(useBlocker.mock.lastCall?.[0].disabled).toBe(false);
+        await fail();
+        expect(screen.queryByRole("region", { name: "似た局面" })).toBeNull();
+        expect(useBlocker.mock.lastCall?.[0].disabled).toBe(true);
     });
 
     it("千日手で手順が終わる局面でも開ける", async () => {

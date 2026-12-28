@@ -252,7 +252,7 @@
     "bookPage.export.leave.unsaved": "新開局庫尚未儲存",
     "bookPage.export.made": "已產生 {name}",
     "bookPage.export.mergedName": "含加入的棋步{n, plural, =1 {} other {#}} {name}",
-    "bookPage.export.notSaved": "尚未儲存",
+    "bookPage.export.notSaved": "已匯出，但尚未儲存",
     "bookPage.export.notSpread": "此開局庫中，後續棋步的評估值沒有反映到前面的棋步",
     "bookPage.export.open": "開啟此開局庫",
     "bookPage.export.originalKept": "原檔案不會改變",

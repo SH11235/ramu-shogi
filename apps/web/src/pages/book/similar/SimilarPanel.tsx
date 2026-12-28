@@ -4,7 +4,7 @@ import { SIMILAR_CELL } from "@shogi/ui/components/book/BookSimilarCard";
 import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { Button } from "@shogi/ui/primitives/button";
-import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ANALYZE, type AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { leaveText } from "../give/useConclusion";
 import { isNarrow } from "../layout";
@@ -34,6 +34,10 @@ const SMALL_CELL = 18;
 const LOW_CELL = 16;
 /** 駒の字が読める限り。 */
 const LOWEST_CELL = 14;
+
+/** 送れる欄の下に、まだ続きがあるか。 */
+const hidesMore = ({ scrollHeight, scrollTop, clientHeight }: HTMLElement) =>
+    scrollHeight - scrollTop - clientHeight > 4;
 
 /** 候補手の欄を、似た局面に替えるか。`at` は、欄に出している局面。 */
 export function useShowsSimilar(at: ViewerPosition): boolean {
@@ -155,28 +159,24 @@ export function SimilarPanel({
     // 頼まれて開いたときは、欄の見出しが、題と閉じるボタンを持つ。
     const isTitled = !flows && !tree && !isOutside;
     const above = (isTitled ? 0 : HEADING_HEIGHT) + (isOutside ? REASON_HEIGHT : 0);
-    const rest = isBelow || phone ? null : height - above - AROUND_CARDS;
-    // 横向きのスマホなどで札が 1 枚も入らなければ、札だけでなく、上の言葉ごと送る。
+    const rest = isBelow ? null : height - above - AROUND_CARDS;
+    // スマホなどで札が 1 枚も入らなければ、札だけでなく、上の言葉ごと送る。
     const low = rest !== null && rest < 9 * LOWEST_CELL + CARD_PAD;
     useLayoutEffect(() => {
         if (low && at.sfen && panel.current) panel.current.scrollTop = 0;
     }, [low, at.sfen, panel]);
     const body = useRef<HTMLDivElement>(null);
     const [hides, setHides] = useState(false);
-    const measure = useEffectEvent(() => {
-        if (!panel.current) return;
-        const { scrollHeight, scrollTop, clientHeight } = panel.current;
-        setHides(scrollHeight - scrollTop - clientHeight > 4);
-    });
     useLayoutEffect(() => {
-        if (!low || !panel.current || !body.current) return;
-        const observer = new ResizeObserver(() => measure());
-        observer.observe(panel.current);
+        const element = panel.current;
+        if (!low || !element || !body.current) return;
+        const observer = new ResizeObserver(() => setHides(hidesMore(element)));
+        observer.observe(element);
         observer.observe(body.current);
         return () => observer.disconnect();
     }, [low, panel]);
     // 途中で切れた札を出さない。スマホでは送って見る。
-    const room = low ? null : rest;
+    const room = low || phone ? null : rest;
     const roomy = phone || low ? LOW_CELL : isNarrow(layout) ? SMALL_CELL : SIMILAR_CELL;
     // 低い欄では、2 枚が入るまで盤を小さくする。
     const cellFor = (cards: number) =>
@@ -201,7 +201,7 @@ export function SimilarPanel({
                 height !== undefined && "min-h-0",
                 low && scrolls,
             )}
-            onScroll={low ? () => measure() : undefined}
+            onScroll={low ? (event) => setHides(hidesMore(event.currentTarget)) : undefined}
         >
             {isOutside && analysis && (
                 <OutsideHead at={at} analysis={analysis} className="md:px-0" />

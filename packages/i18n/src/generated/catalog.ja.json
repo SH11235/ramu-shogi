@@ -252,7 +252,7 @@
     "bookPage.export.leave.unsaved": "新しい定跡を保存していません",
     "bookPage.export.made": "{name} ができました",
     "bookPage.export.mergedName": "足した手入り{n, plural, =1 {} other {#}} {name}",
-    "bookPage.export.notSaved": "まだ保存していません",
+    "bookPage.export.notSaved": "書き出しました。まだ保存していません",
     "bookPage.export.notSpread": "先の手の評価値が、手前の手に反映されていない定跡です",
     "bookPage.export.open": "この定跡を開く",
     "bookPage.export.originalKept": "元のファイルは変わりません",

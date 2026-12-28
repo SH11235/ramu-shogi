@@ -457,6 +457,8 @@ it("スマホでは見つかった数だけを出し、押すと一覧を開く"
     fireEvent.click(found());
     screen.getByRole("dialog", { name: t("bookPage.place.found") });
     button(/^1手目/);
+    await act(async () => void fireEvent.keyDown(window, { key: "z", ctrlKey: true }));
+    expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 it("スマホで探せなかったら、一覧を開かせずに、その場で知らせる", async () => {
@@ -470,7 +472,7 @@ it("スマホで探せなかったら、一覧を開かせずに、その場で�
     expect(button(new RegExp(`^${t("bookPage.place.found")}`)).textContent).toContain("77");
 });
 
-it("スマホで一覧を開いたまま探せなくなったら、一覧を閉じずに、その中で知らせる", async () => {
+it("スマホで一覧を開いたまま探せなくなったら、一覧を引っ込めて知らせ、読めたら一覧に戻す", async () => {
     vi.mocked(book.placed).mockResolvedValueOnce({ matched: 77, positions: [at(["2g2f"])] });
     const layout = bookLayout(390, 664);
     const { rerender } = render(<Screen layout={layout} />);
@@ -481,8 +483,13 @@ it("スマホで一覧を開いたまま探せなくなったら、一覧を閉�
     const changed = vi.spyOn(book, "getState");
     changed.mockReturnValue({ ...book.getState(), additions: { ...additions } });
     await act(async () => rerender(<Screen layout={layout} failure="gone" />));
-    const list = screen.getByRole("dialog", { name: t("bookPage.place.found") });
-    expect(within(list).getByRole("alert").textContent).toContain(t("bookPage.moves.unreadable"));
+    const list = () => screen.queryByRole("dialog", { name: t("bookPage.place.found") });
+    expect(list()).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain(t("bookPage.moves.unreadable"));
+    vi.mocked(book.placed).mockResolvedValue({ matched: 77, positions: [at(["2g2f"])] });
+    changed.mockReturnValue({ ...book.getState(), additions: { ...additions } });
+    await act(async () => rerender(<Screen layout={layout} />));
+    expect(list()).toBeTruthy();
     changed.mockRestore();
 });
 

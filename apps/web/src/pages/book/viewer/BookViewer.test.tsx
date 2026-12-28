@@ -85,6 +85,8 @@ async function show(
     reopened = opened,
     /** 開き直すのにかかる時間。 */
     waits: Promise<void> = Promise.resolve(),
+    /** この画面で開いた欄か。 */
+    opensPanel?: boolean,
 ) {
     const rootRoute = createRootRoute();
     const onClose = vi.fn();
@@ -114,7 +116,7 @@ async function show(
         );
     }
     const history = createMemoryHistory({ initialEntries: ["/book"] });
-    const state = { book: { id: book.id, view: initial }, bookOrigin: origin };
+    const state = { book: { id: book.id, view: initial, opensPanel }, bookOrigin: origin };
     history.replace("/book", state as never);
     history.flush();
     const router = createRouter({
@@ -671,6 +673,14 @@ describe("入口から始めた駒並べ", () => {
         const { press, onClose } = await show(setPanel(hirate, "place").view);
         await press("閉じる");
         expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it("候補手から開いた欄は、離れて戻ってきた後に閉じても、入口へ移らない", async () => {
+        const { view } = setPanel(hirate, "place");
+        const opened = [NOTHING, undefined, undefined, undefined, undefined, true] as const;
+        const { press, onClose } = await show(view, ...opened);
+        await press("閉じる");
+        expect(onClose).not.toHaveBeenCalled();
     });
 
     it("欄を開いたまま戻ってきたら、見ていた局面の駒から始める", async () => {

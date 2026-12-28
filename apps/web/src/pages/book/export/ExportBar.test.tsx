@@ -204,7 +204,6 @@ it("書き出しは欄を閉じても続き、終わったら知らせて、押�
     stubPicker();
     await act(async () => action?.onSelect());
     await screen.findByText(t("bookPage.export.saved"));
-    screen.getByText(t("bookPage.export.made", { name: "保存先.ybb" }));
 });
 
 it("中止すると始める前に戻り、もう一度始められる", async () => {
@@ -225,7 +224,6 @@ it("書き出す・保存する・開くを同じ所で替え、保存したフ�
     screen.getByText(t("bookPage.export.notSaved"));
     await press(SAVE);
     await screen.findByText(t("bookPage.export.saved"));
-    screen.getByText(t("bookPage.export.made", { name: "保存先.ybb" }));
     expect(screen.queryByText(t("bookPage.export.notSaved"))).toBeNull();
     expect(screen.queryByRole("button", { name: SAVE })).toBeNull();
     await press(OPEN);
@@ -396,7 +394,6 @@ it("保存先の空きが足りなければ、理由と必要な量を出し、�
     write.mockResolvedValue(undefined as never);
     await press(t("bookPage.export.saveElsewhere"));
     await screen.findByText(t("bookPage.export.saved"));
-    screen.getByText(t("bookPage.export.made", { name: "保存先.ybb" }));
     expect(screen.queryByRole("alert")).toBeNull();
 });
 

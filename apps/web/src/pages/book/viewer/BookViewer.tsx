@@ -2,6 +2,7 @@ import type { BookClient, BookSource, OpenBook } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { BookNotice } from "@shogi/ui/components/book/BookNotice";
+import { useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HeaderNav } from "../../../components/HeaderNav";
 import { PageHeader } from "../../../components/PageHeader";
@@ -318,7 +319,13 @@ export function BookViewer({
     const [notice, setNotice] = useState<{ id: number; notice: Notice } | null>(null);
     const [changed, setChanged] = useState<ReadonlySet<string>>(new Set());
     const [reported, setReported] = useState(openFailure);
-    const [startsInPanel] = useState(work?.startsInPanel ?? replacesBoard(initial.panel));
+    const { history } = useRouter();
+    const [startsInPanel] = useState(() => {
+        const at = history.location.state.book;
+        // この画面で開いた欄。離れて戻ってきても、閉じれば候補手に戻る。
+        if (at?.id === book.id && at.opensPanel) return false;
+        return work?.startsInPanel ?? replacesBoard(initial.panel);
+    });
     const entering = startsInPanel && replacesBoard(view.panel) && isUntouched(view);
 
     const { sfen } = shown.current;

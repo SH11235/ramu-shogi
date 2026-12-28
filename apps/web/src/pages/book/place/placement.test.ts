@@ -14,6 +14,7 @@ import {
     returnTo,
     startPlacing,
     withBoard,
+    withBoards,
 } from "./placement";
 
 const pieces = (placement: Placement) => placement.filter(Boolean);
@@ -72,6 +73,14 @@ it("駒を動かさずに別の局面から開き直したら、見ていた駒�
     const moved = startPlacing({ ...start, listed: true, scroll: 9 }, OPENED);
     expect(moved).toMatchObject({ boards: [], listed: false, scroll: 0 });
     expect(boardOf(moved)).toEqual(placementOf(OPENED));
+});
+
+it("盤を替えたら、前の盤で見つけた局面の一覧を閉じる", () => {
+    const start = startPlacing(NOT_PLACED, createInitialPositionState());
+    const listed = { ...withBoard(start, put(EMPTY_PLACEMENT, "7h", "G")), listed: true };
+    expect(withBoard(listed, boardOf(listed)).listed).toBe(true);
+    expect(withBoard(listed, EMPTY_PLACEMENT).listed).toBe(false);
+    expect(withBoards(listed, [])).toEqual(start);
 });
 
 it("見つけた盤へ戻っても、その後に並べた盤を、元に戻すで取り戻せる", () => {

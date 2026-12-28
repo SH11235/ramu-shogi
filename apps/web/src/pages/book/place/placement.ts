@@ -50,9 +50,16 @@ const isSame = (a: Placement, b: Placement) => a.every((piece, i) => piece === b
 
 export const boardOf = ({ first, boards }: Placing): Placement => boards.at(-1) ?? first;
 
+/** 並べてきた盤を `boards` に替える。前の盤で見つけた局面の一覧は閉じる。 */
+export const withBoards = (placing: Placing, boards: Placing["boards"]): Placing => ({
+    ...placing,
+    boards,
+    listed: false,
+});
+
 /** 盤を `next` に替える。「元に戻す」で、替える前に戻せる。 */
 export const withBoard = (placing: Placing, next: Placement): Placing =>
-    isSame(boardOf(placing), next) ? placing : { ...placing, boards: [...placing.boards, next] };
+    isSame(boardOf(placing), next) ? placing : withBoards(placing, [...placing.boards, next]);
 
 /**
  * `position` を見ていて、並べる欄を開いた。見ていた駒から始める。並べかけの盤は「元に戻す」で戻せ、
