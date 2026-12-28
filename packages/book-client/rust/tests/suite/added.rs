@@ -166,6 +166,12 @@ fn values_stay_until_they_are_solved_again() {
             values(&reader, "7g7f 3c3d"),
             pairs(&[("6g6f", Some(5)), ("2g2f", Some(-10)), ("1g1f", Some(-40))])
         );
+        // 行き先が定跡にある手の値は、行き先から決まる。値を替えても、伝え直した値のままにする。
+        let mut inside = steps.to_vec();
+        inside.push(step("", "7g7f", Some(99)));
+        reader.set_added(&inside).unwrap();
+        assert_eq!(values(&reader, ""), first);
+        reader.set_added(&revised).unwrap();
         solve(&mut reader);
         assert_eq!(
             values(&reader, ""),
@@ -182,11 +188,14 @@ fn values_stay_until_they_are_solved_again() {
             values(&reader, "7g7f"),
             pairs(&[("3c3d", Some(5)), ("8c8d", Some(45)), ("9c9d", Some(70))])
         );
-        reader.set_added(&[]).unwrap();
-        assert_eq!(
-            values(&reader, ""),
-            pairs(&[("7g7f", Some(45)), ("2g2f", Some(30))])
-        );
+        // 全部を取り消した後に足した手へ、取り消す前の値を持ち越さない。
+        for steps in [&[][..], &[step("2g2f", "3c3d", Some(0))]] {
+            reader.set_added(steps).unwrap();
+            assert_eq!(
+                values(&reader, ""),
+                pairs(&[("7g7f", Some(45)), ("2g2f", Some(30))])
+            );
+        }
     }
 }
 
@@ -251,6 +260,30 @@ fn moves_of_the_same_value_are_shown_with_the_same_value() {
             .unwrap()
             .unwrap();
         assert_eq!(values(&open(out), ""), values(&reader, ""));
+    }
+}
+
+/// 値の並んだ手を両方とも替えたら、替える前の値も、並んだ同じ値で見せる。
+#[test]
+fn replaced_values_of_the_same_value_are_shown_with_the_same_value() {
+    for format in [DB, YBB] {
+        let entries = [
+            entry("", &[("7g7f", 0), ("2g2f", 0)]),
+            entry("7g7f", &[("3c3d", -50)]),
+            entry("2g2f", &[("8c8d", -50)]),
+        ];
+        let mut reader = open(propagated(format, &entries));
+        reader
+            .set_added(&[
+                step("7g7f", "3c3d", Some(30)),
+                step("2g2f", "8c8d", Some(20)),
+            ])
+            .unwrap();
+        let preview = reader.preview(4000).unwrap();
+        reader.set_values(&preview.values).unwrap();
+        let moves = reader.position(&sfen("")).unwrap().moves;
+        let shown: Vec<_> = moves.iter().map(|mv| (mv.value, mv.before)).collect();
+        assert_eq!(shown, [(Some(30), Some(50)), (Some(20), Some(50))]);
     }
 }
 

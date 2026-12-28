@@ -518,6 +518,19 @@ describe("足した手", () => {
         ]);
     });
 
+    it("数え直せなくなったら、前に伝え直した値を残さない", async () => {
+        const { book } = await open(
+            createBrowser({ wasm: sabotage("preview", (total) => total > 1) }),
+        );
+        await book.additions.add([DEEPER], null);
+        await valuesReady(book);
+        await expect(lookUp(book, START, "7g7f")).resolves.toBe(42);
+        await book.additions.add([step(P26, 1, "3c3d", 10)], null);
+        await valuesReady(book);
+        expect(book.getState().additions.values).toBe("skipped");
+        await expect(lookUp(book, START, "7g7f")).resolves.toBe(30);
+    });
+
     it("途中の手は次の手につながるものだけを受け取り、値を行き先から決める", async () => {
         const { book } = await open();
         const middle = step(P76_34_26, 3, "8c8d", null);

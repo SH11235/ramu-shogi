@@ -326,6 +326,8 @@ describe("寄り道を始めた所へ戻る", () => {
         // 別の手をさらに試しても、残すのは初めに捨てた手順だけ。
         const again = choose(goTo(tried, 1, ["a", "p"]).view, "q", ["a", "p"]).view;
         expect(backs(again)[0]).toEqual(["abxy", 1]);
+        const earlier = choose(again, "z", again.line.moves, 0).view;
+        expect(backs(earlier)[0]).toEqual(["abxy", 1]);
         // 分かれた所まで自分で戻れば、替わるのは先の手だけ。
         expect(returnsToDetour(goTo(again, 1, again.line.moves).view)).toBe("line");
         // 捨てた手を選び直したら、先の手も出て、覚えておく物は無くなる。
