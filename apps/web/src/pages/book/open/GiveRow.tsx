@@ -24,15 +24,15 @@ interface GiveRowProps {
 }
 
 const BUTTON_CLASS =
-    "relative h-12 gap-2 overflow-hidden border-wafuu-sumi-light/50 px-1 shadow-sm @[54rem]:text-base [&>svg]:size-5";
+    "relative h-12 gap-1.5 overflow-hidden border-wafuu-sumi-light/50 px-1 shadow-sm md:gap-2 @[54rem]:text-base [&>svg]:size-5";
 
 /** 自分の棋譜・画像・盤の局面・定跡ファイルから始める入口。 */
 export function GiveRow({ waiting, fileWaiting, failure, onPlace, onChooseFile }: GiveRowProps) {
     const { chooseImage } = useGive();
     return (
         <div className="@container flex flex-col gap-2">
-            {/* 2 列に等分して名前が入らない幅では、名前の長さに合わせて分ける。 */}
-            <div className="relative grid grid-cols-[auto_auto] gap-2 max-md:@[21rem]:grid-cols-2 md:grid-cols-4 md:landscape:gap-4">
+            {/* 等分すると名前が入らない幅では、名前の長さに合わせて分ける。 */}
+            <div className="relative grid grid-cols-[auto_auto] gap-2 max-md:@[21rem]:grid-cols-2 md:grid-cols-[repeat(4,auto)] md:@[43rem]:grid-cols-4 md:landscape:gap-4">
                 <PasteButton align="start" className={BUTTON_CLASS} icon={<PasteIcon />} />
                 <Button
                     variant="outline"

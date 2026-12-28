@@ -47,7 +47,7 @@ interface OpenScreenProps {
  * 横長では 4 枚 2 段、縦長では 3 枚 3 段。
  */
 const FRAME_CLASS =
-    "gap-3 py-3 md:landscape:max-w-[calc(4*min(max(10.5rem,(100svh-19.25rem)/2),32rem)+5rem)] md:portrait:max-w-[calc(3*min(max(10.5rem,(100svh-22.75rem)/3),32rem)+4rem)]";
+    "gap-3 py-3 md:landscape:max-w-[calc(4*min(max(10.5rem,(100svh-19.25rem)/2),32rem)+5rem)] md:portrait:max-w-[calc(3*min(max(12rem,(100svh-22.75rem)/3),32rem)+4rem)]";
 const GRID_CLASS =
     "grid grid-cols-2 gap-3 md:gap-4 md:landscape:grid-cols-4 md:portrait:grid-cols-3";
 
