@@ -1,11 +1,12 @@
 import { createInitialPositionState, parseStudySfen, STUDY_HIRATE_SFEN } from "@shogi/app-core";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type CSSProperties, useState } from "react";
-import type { AheadMove, SimilarPosition } from "../../../../book-client/src/types";
+import type { SimilarPosition } from "../../../../book-client/src/types";
 import { ShogiBoard } from "../shogi-board";
 import { boardToGrid } from "../shogi-match/utils/positionUtils";
+import { type BookAhead, placeWhole, replyNames } from "./BookAhead";
 import { BookHand, BookMiniBoard } from "./BookBoards";
-import { BookCandidateRow, BookMoreRow } from "./BookCandidate";
+import { BookCandidateColumns, BookCandidateRow, BookMoreRow } from "./BookCandidate";
 import { BookLineRow } from "./BookLineRow";
 import { BookNotice } from "./BookNotice";
 import { BookSimilarCard } from "./BookSimilarCard";
@@ -15,16 +16,13 @@ export default meta;
 const fullHand = { R: 1, B: 1, G: 2, S: 2, N: 2, L: 2, P: 12 };
 const labels = {
     value: (value: string) => `評価値 ${value}`,
-    count: (n: number) => `${n}手続く`,
+    until: (n: number) => `${n}手目まで`,
     none: "ここまで",
-    limit: "60手以上続く",
+    beyond: (n: number) => `${n}手目より先`,
     repetition: "千日手",
-    short: {
-        count: (n: number) => `${n}手`,
-        none: "ここまで",
-        limit: "60手以上",
-        repetition: "千日手",
-    },
+    merge: (n: number, move: string) => `${n}手目で\n${move} に合流`,
+    open: (move: string, until: string) => `${move} の続き ${until}`,
+    ply: (n: number) => `${n}手目`,
     record: "棋譜",
     outside: "定跡にない",
     added: "足した手",
@@ -72,23 +70,46 @@ function example(changes: number): SimilarPosition {
         best: { usi: "7g7f", value: 33 },
     };
 }
-function Candidates() {
+const ahead: BookAhead[] = [
+    { usi: "7g7f", end: "stop", count: 7, replies: ["3c3d", "2g2f", "8c8d", "2f2e", "8d8e"] },
+    {
+        usi: "2g2f",
+        end: "stop",
+        count: 24,
+        replies: ["3c3d", "7g7f", "8c8d"],
+        merge: { usi: "7g7f", ply: 4, count: 2 },
+    },
+    { usi: "6i7h", end: "stop", count: 0, replies: [] },
+    { usi: "9g9f", end: "repetition", count: 8, replies: ["9c9d", "2g2f", "8c8d"] },
+    { usi: "5g5f", end: "limit", count: 60, replies: ["5c5d", "2h5h", "8b5b"] },
+    { usi: "3g3f", end: "stop", count: 1, replies: ["3c3d"] },
+];
+const wholeLine = ["3c3d", "2g2f", "8c8d", "2f2e", "8d8e", "6i7h", "4a3b"];
+interface CandidatesProps {
+    width: number;
+    touch?: boolean;
+}
+
+function Candidates({ width, touch = false }: CandidatesProps) {
     const [selected, select] = useState("7g7f");
-    const ahead: AheadMove[] = [
-        { usi: "7g7f", end: "stop", count: 4, replies: ["3c3d", "2g2f", "8c8d"] },
-        { usi: "2g2f", end: "stop", count: 24, replies: ["8c8d", "2f2e", "8d8e"] },
-        { usi: "6i7h", end: "stop", count: 0, replies: [] },
-        { usi: "9g9f", end: "repetition", count: 8, replies: ["9c9d", "2g2f", "8c8d"] },
-        { usi: "5g5f", end: "limit", count: 60, replies: ["5c5d", "2h5h", "8b5b"] },
-        { usi: "3g3f", end: "stop", count: 1, replies: ["3c3d"] },
-    ];
+    const [opened, setOpened] = useState<string | null>("7g7f");
+    const size = { width, row: 48, line: 40, touch };
+    const row = {
+        size,
+        labels,
+        ply: 1,
+        onSelect: select,
+        onOpen: (usi: string) => setOpened(opened === usi ? null : usi),
+    };
+    const names = replyNames(start, "7g7f", wholeLine, "japanese");
     return (
-        <>
+        <div style={{ width }}>
+            <BookCandidateColumns width={width} value="評価値" ahead="最善の続き" />
             {ahead.map((a, i) => (
                 <BookCandidateRow
                     key={a.usi}
+                    {...row}
                     position={start}
-                    labels={labels}
                     move={{
                         usi: a.usi,
                         value: [38, 33, 8, 0, -62, -32000][i],
@@ -99,19 +120,30 @@ function Candidates() {
                     next={selected === a.usi}
                     played={i === 1 || i === 5}
                     ahead={a}
-                    onSelect={select}
+                    open={opened === a.usi}
+                    whole={
+                        i === 0
+                            ? placeWhole(
+                                  wholeLine,
+                                  names,
+                                  { ply: 1, width, line: size.line },
+                                  labels,
+                              )
+                            : undefined
+                    }
                 />
             ))}
             <BookCandidateRow
+                {...row}
                 position={parseStudySfen("4k4/9/9/6S1S/9/9/9/9/4K4 b -")}
-                labels={labels}
                 move={{ usi: "1d2c", value: null, origin: "added" }}
                 rank={7}
                 next={selected === "1d2c"}
-                onSelect={select}
             />
-            <BookMoreRow label="ほか 16" name="25手目 ほか16" onPress={() => select("7g7f")} />
-        </>
+            <div className="h-10">
+                <BookMoreRow label="ほか 16" name="25手目 ほか16" onPress={() => select("7g7f")} />
+            </div>
+        </div>
     );
 }
 
@@ -208,16 +240,10 @@ function Parts() {
                     />
                 </div>
             </div>
-            <div className="flex w-full max-w-[390px] flex-col gap-3">
-                <div className="w-full max-w-[330px]">
-                    <Candidates />
-                </div>
-                <div className="w-full max-w-[300px]">
-                    <Candidates />
-                </div>
-                <div>
-                    <Candidates />
-                </div>
+            <div className="flex flex-col gap-3">
+                <Candidates width={480} />
+                <Candidates width={390} touch />
+                <Candidates width={270} touch />
             </div>
             <div className="flex w-full max-w-[312px] flex-col">
                 <LineRows />

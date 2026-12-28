@@ -3,6 +3,7 @@ import type {
     AddedGroup,
     AheadMove,
     AheadRequest,
+    BookLine,
     BookMove,
     BookPosition,
     BookState,
@@ -112,6 +113,17 @@ export function createTestBook(tree: Record<string, string>) {
     const follow = (sfen: string, usi: string) =>
         positionToBookKey(applyMoveWithState(parseStudySfen(sfen), usi).next);
 
+    /** `line` の後の `usi` から、最善の手をたどる。 */
+    const continuation = (line: BookLine, usi: string): AheadMove => {
+        const replies: string[] = [];
+        let next = lookUp(follow(walkLine(line)[line.moves.length].sfen, usi));
+        while (next.moves.length > 0) {
+            replies.push(next.moves[0].usi);
+            next = lookUp(follow(next.sfen, next.moves[0].usi));
+        }
+        return { usi, count: replies.length, replies, end: "stop" };
+    };
+
     let state = EMPTY_STATE;
     const listeners = new Set<() => void>();
     const requests: string[] = [];
@@ -173,18 +185,15 @@ export function createTestBook(tree: Record<string, string>) {
         ahead({ line, moves }: AheadRequest, onMove: (move: AheadMove) => void, signal) {
             requests.push(`ahead ${moves.join(" ")}`);
             return later(signal, () => {
-                const { sfen } = walkLine(line)[line.moves.length];
                 for (const usi of moves) {
-                    const replies: string[] = [];
-                    let next = lookUp(follow(sfen, usi));
-                    while (next.moves.length > 0) {
-                        replies.push(next.moves[0].usi);
-                        next = lookUp(follow(next.sfen, next.moves[0].usi));
-                    }
-                    const count = replies.length;
-                    onMove({ usi, count, replies: replies.slice(0, 3), end: "stop" });
+                    const { replies, ...move } = continuation(line, usi);
+                    onMove({ ...move, replies: replies.slice(0, 3) });
                 }
             });
+        },
+        continuation({ line, move }, signal) {
+            requests.push(`continuation ${move}`);
+            return later(signal, () => continuation(line, move));
         },
         remember: (place) => void remembered.push(place),
         setShown: () => undefined,

@@ -1,7 +1,6 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { BookChoice } from "@shogi/ui/components/book/BookChoice";
-import { BookTreeZoom } from "@shogi/ui/components/book/BookMoveTree";
 import { EitherText } from "@shogi/ui/components/book/BookText";
 import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
 import { SECTION_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
@@ -10,7 +9,6 @@ import { Spinner } from "@shogi/ui/primitives/spinner";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { CARD_BORDER, isNarrow, rem } from "../layout";
 import { useSimilarAsk } from "../similar/ask";
-import type { TreeView } from "../tree/useTreeView";
 import { startsLoose } from "../view";
 import { useBookViewer, type ViewerPosition } from "../viewer/context";
 import { MOVES_TITLE } from "./focusMoves";
@@ -27,22 +25,13 @@ interface MovesHeaderProps {
     onShow: (shown: MovesShown) => void;
     /** 表の代わりに、似た局面を出している。 */
     similar: boolean;
-    tree: TreeView;
     analysis: AnalysisSwitch;
     /** 検討の値を並べている。 */
     reads: boolean;
 }
 
-/** 次の手の欄の見出し。表と木、検討の開始と停止、手数の桁で、ボタンの位置を変えない。 */
-export function MovesHeader({
-    at,
-    shown,
-    onShow,
-    similar,
-    tree,
-    analysis,
-    reads,
-}: MovesHeaderProps) {
+/** 次の手の欄の見出し。表とツリー、検討の開始と停止、手数の桁で、ボタンの位置を変えない。 */
+export function MovesHeader({ at, shown, onShow, similar, analysis, reads }: MovesHeaderProps) {
     const { layout, loading, view } = useBookViewer();
     const slow = useSlow(loading);
     const phone = layout.kind === "phone";
@@ -54,7 +43,7 @@ export function MovesHeader({
     const uncounted = startsLoose(view) && view.line.startPly <= 1;
     const isSimilar = shown === "table" && similar;
     const isEmpty = at.known !== null && at.moves.length === 0 && !reads;
-    /** 手を選ぶ欄か。棋譜・似た局面と、枝の無い木は、どの手を選ぶ欄でもない。 */
+    /** 手を選ぶ欄か。棋譜・似た局面と、候補の無い局面は、どの手を選ぶ欄でもない。 */
     const chooses = shown !== "line" && !isSimilar && !isEmpty;
     let title = t("bookPage.moves.titleAt", { n });
     let short = t("bookPage.viewer.ply", { n });
@@ -151,19 +140,6 @@ export function MovesHeader({
                     {reading ? labels.stop : labels.start}
                 </Button>
             </div>
-            {/* 見出しの幅は表と同じにして、木に替えてもボタンを動かさない。右に空きの残る幅でだけ出す。 */}
-            {shown === "tree" && !phone && layout.kind !== "middle" && (
-                <span className="ms-auto pe-2">
-                    <BookTreeZoom
-                        zoom={tree.zoom}
-                        onZoom={tree.setZoom}
-                        labels={{
-                            zoomIn: t("book.graph.zoomInButton"),
-                            zoomOut: t("book.graph.zoomOutButton"),
-                        }}
-                    />
-                </span>
-            )}
         </div>
     );
 }

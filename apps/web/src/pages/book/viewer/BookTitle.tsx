@@ -1,9 +1,9 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
+import { textWidth } from "@shogi/ui/components/book/textWidth";
 import { ChevronIcon } from "@shogi/ui/components/chevron-icon";
 import { PAGE_TITLE_CLASS, SECTION_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
 import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/primitives/popover";
-import { textWidth } from "../layout";
 import { bookName, openingName, viewName } from "../open/text";
 import { isSampleOpening, SAMPLE_ID, type SampleOpening, sampleView } from "../sample";
 import { useBookViewer } from "./context";

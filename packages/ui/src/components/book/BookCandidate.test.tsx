@@ -1,12 +1,8 @@
 import { createInitialPositionState } from "@shogi/app-core";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import {
-    type BookAhead,
-    BookCandidateRow,
-    type BookCandidateRowProps,
-    BookMoreRow,
-} from "./BookCandidate";
+import { type BookAhead, placeWhole } from "./BookAhead";
+import { BookCandidateRow, type BookCandidateRowProps, BookMoreRow } from "./BookCandidate";
 import { movePointer, stubHover } from "./look-test-support";
 
 afterEach(() => {
@@ -16,16 +12,14 @@ afterEach(() => {
 const labels = {
     rank: (n: number) => `${n}位`,
     value: (text: string) => `評価値 ${text}`,
-    count: (n: number) => `${n}手続く`,
-    none: "続きなし",
-    limit: "60手以上続く",
+    until: (n: number) => `${n}手目まで`,
+    none: "ここまで",
+    beyond: (n: number) => `${n}手目より先`,
     repetition: "千日手",
-    short: {
-        count: (n: number) => `${n}手`,
-        none: "なし",
-        limit: "60手以上",
-        repetition: "千日手",
-    },
+    merge: (n: number, move: string) => `${n}手目で\n${move} に合流`,
+    open: (move: string, until: string) => `${move} の続き ${until}`,
+    ply: (n: number) => `${n}手目`,
+    move: (n: number, move: string) => `${n}手目 ${move}`,
     record: "棋譜の手",
     added: "足した手",
     revised: "替えた値",
@@ -36,12 +30,16 @@ const labels = {
     waiting: "読んでいます",
     mate: "詰み",
 };
+const SIZE = { width: 478, row: 52, line: 32, touch: false };
 const props: BookCandidateRowProps = {
+    size: SIZE,
+    ply: 1,
     move: { usi: "7g7f", origin: "revised", value: -32000 },
     rank: 2,
     labels,
     position: createInitialPositionState(),
     onSelect: vi.fn(),
+    onOpen: vi.fn(),
 };
 const ahead = (part: Partial<BookAhead> = {}): BookAhead => ({
     usi: "7g7f",
@@ -51,47 +49,121 @@ const ahead = (part: Partial<BookAhead> = {}): BookAhead => ({
     ...part,
 });
 
-it("届く前と後で列を保ち、続きの手は「…」を付けずに並べる。別の手の先は使わない", () => {
+const rowOf = (v: ReturnType<typeof render>) =>
+    v.container.querySelector<HTMLElement>("[data-book-candidate]") as HTMLElement;
+/** 行の、続きと終わりの言葉の所。 */
+const aheadOf = (v: ReturnType<typeof render>) => rowOf(v).nextElementSibling?.textContent ?? "";
+
+it("届く前と後で行の高さと列を保ち、別の手の先は使わない", () => {
     const v = render(<BookCandidateRow {...props} next played />);
-    const row = v.getByRole("button");
+    const row = rowOf(v);
+    const { height } = row.parentElement?.style ?? {};
     const layout = row.className;
     expect(row.textContent).toBe("27六歩替えた値-32000");
     v.rerender(<BookCandidateRow {...props} ahead={ahead()} next played />);
-    expect(row.className).toBe(layout);
-    expect(row.textContent).toBe("27六歩替えた値-32000☖3四歩☗2六歩☖8四歩4手");
+    expect([row.className, row.parentElement?.style.height]).toEqual([layout, height]);
+    expect(aheadOf(v)).toBe("☖3四歩☗2六歩☖8四歩…5手目まで");
     expect(row.getAttribute("aria-label")).toBe(
-        "7六歩, 2位, 評価値 -32000, 棋譜の手, 替えた値, 4手続く",
+        "7六歩, 2位, 評価値 -32000, 棋譜の手, 替えた値, 5手目まで",
     );
     fireEvent.click(row);
     expect(props.onSelect).toHaveBeenCalledWith("7g7f");
     const unscored = { ...props.move, usi: "2g2f", value: null };
     v.rerender(<BookCandidateRow {...props} move={unscored} ahead={ahead()} />);
     expect(row.getAttribute("aria-label")).toBe("2六歩, 値なし, 替えた値");
+    expect(aheadOf(v)).toBe("");
 });
 
 it.each([
-    [{ end: "repetition" }, "☖3四歩千日手"],
-    [{ end: "limit", count: 60 }, "☖3四歩60手以上"],
-    [{ end: "stop", count: 9 }, "☖3四歩9手"],
-    [{ end: "stop", count: 1 }, "☖3四歩1手"],
-    [{ end: "stop", count: 0, replies: [] }, "なし"],
-    [{ end: "repetition", count: 0, replies: [] }, "千日手"],
-] as const)("%o は、応手と、行の右に続く長さで「%s」と書き、押せば進むと示す", (part, text) => {
-    const one = ahead({ replies: ["3c3d"], ...part });
-    const v = render(<BookCandidateRow {...props} ahead={one} />);
-    const row = v.getByRole("button");
-    expect(row.textContent).toBe(`27六歩替えた値-32000${text}`);
-    // 先の無い手には、先があるように見せない。
-    expect(row.querySelector("svg")?.classList.contains("invisible")).toBe(text === "なし");
+    [{ end: "repetition" }, "☖3四歩☗2六歩☖8四歩…千日手", true],
+    [{ end: "limit", count: 60 }, "☖3四歩☗2六歩☖8四歩…61手目より先", true],
+    [{ end: "stop", count: 9 }, "☖3四歩☗2六歩☖8四歩…10手目まで", true],
+    // 続きが全部見えていれば、開く物は無い。
+    [{ end: "stop", count: 1, replies: ["3c3d"] }, "☖3四歩2手目まで", false],
+    [{ end: "stop", count: 0, replies: [] }, "ここまで", false],
+    [{ end: "repetition", count: 0, replies: [] }, "千日手", false],
+] as const)("%o は、続きの手と終わりの言葉を「%s」と書く", (part, text, opens) => {
+    const v = render(<BookCandidateRow {...props} ahead={ahead(part)} />);
+    expect(aheadOf(v)).toBe(text);
+    expect(v.container.querySelector("[data-book-ahead]") !== null).toBe(opens);
 });
 
-it("検討の間も、続きの手と長さは定跡のものにし、読んだ値は定跡の値の横に、ボタンは行の右端に置く", () => {
+it("上の手と合流するなら、その手の名前と手数を書き、続きも合流する手で止める", () => {
+    const merge = { usi: "2g2f", ply: 3, count: 2 };
+    const v = render(<BookCandidateRow {...props} ahead={ahead({ count: 20, merge })} />);
+    expect(aheadOf(v)).toBe("☖3四歩☗2六歩3手目で ☗2六歩 に合流");
+    expect(rowOf(v).getAttribute("aria-label")).toContain("3手目で ☗2六歩 に合流");
+    // 狭い行では、2 段に分ける。
+    const narrow = { ...SIZE, width: 270 };
+    const far = ahead({ count: 20, merge: { ...merge, ply: 12, count: 11 } });
+    v.rerender(<BookCandidateRow {...props} size={narrow} ahead={far} />);
+    expect(
+        [...v.container.querySelectorAll("[data-book-ahead] .block")].map(
+            (line) => line.textContent,
+        ),
+    ).toEqual(["12手目で", "☗2六歩 に合流"]);
+});
+
+it("続きの手を押すとその手まで進み、「…」から右を押すと続きを開くだけにする", () => {
+    const [onSelect, onOpen, onPreview] = [vi.fn(), vi.fn(), vi.fn()];
+    const calls = { onSelect, onOpen, onPreview };
+    const v = render(<BookCandidateRow {...props} {...calls} ahead={ahead()} />);
+    stubHover();
+    const reply = v.getByRole("button", { name: "3手目 ☗2六歩" });
+    movePointer(reply);
+    // 続きの手を見ても、盤には何も出さない。
+    expect(onPreview).not.toHaveBeenCalled();
+    fireEvent.click(reply);
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith("7g7f", ["3c3d", "2g2f"]);
+    const open = v.getByRole("button", { name: "7六歩 の続き 5手目まで", expanded: false });
+    fireEvent.click(open, { detail: 1 });
+    // 2 度続けて押しても、開いてすぐ畳まない。
+    fireEvent.click(open, { detail: 2 });
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("7g7f");
+    expect(onSelect).toHaveBeenCalledOnce();
+});
+
+it("スマホの行では、続きの手も開くボタンに含める", () => {
+    const size = { width: 390, row: 42, line: 40, touch: true };
+    const v = render(<BookCandidateRow {...props} size={size} ahead={ahead()} />);
+    expect(v.container.querySelectorAll("[data-book-reply]")).toHaveLength(0);
+    expect(v.getByRole("button", { name: /の続き/ }).textContent).toContain("☖3四歩");
+});
+
+it("開いた行の下に、続きの全部を手数と並べ、どの段も同じ側の手で始める", () => {
+    const replies = ["3c3d", "2g2f", "8c8d", "2f2e", "8d8e"];
+    const names = ["☖3四歩", "☗2六歩", "☖8四歩", "☗2五歩", "☖8五歩"];
+    const narrow = { ...SIZE, width: 300 };
+    const whole = placeWhole(replies, names, { ply: 1, ...narrow }, labels);
+    expect(whole.per).toBe(4);
+    expect(whole.height).toBeGreaterThan(2 * narrow.line);
+    const onSelect = vi.fn();
+    const v = render(
+        <BookCandidateRow
+            {...props}
+            size={narrow}
+            onSelect={onSelect}
+            ahead={ahead({ count: 5 })}
+            open
+            whole={whole}
+        />,
+    );
+    // 続きは下に全部あるので、行には終わりの言葉だけを残す。
+    expect(aheadOf(v)).toBe("6手目まで");
+    const below = v.container.querySelector(".grid");
+    expect(below?.textContent).toBe("2手目☖3四歩☗2六歩☖8四歩☗2五歩6手目☖8五歩");
+    fireEvent.click(v.getByRole("button", { name: "5手目 ☗2五歩" }));
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith("7g7f", replies.slice(0, 4));
+});
+
+it("検討の間も、続きの手と終わりの言葉は定跡のものにし、読んだ値は定跡の値の横に、ボタンは行の右端に置く", () => {
     const read = { score: { kind: "cp", value: 82 }, waits: false } as const;
     const v = render(<BookCandidateRow {...props} ahead={ahead()} read={read} best />);
-    const row = v.getByRole("button");
-    expect(row.textContent).toBe("7六歩替えた値-32000+82☖3四歩☗2六歩☖8四歩4手");
+    const row = rowOf(v);
+    expect(row.textContent).toBe("7六歩替えた値-32000+82");
+    expect(aheadOf(v)).toBe("☖3四歩☗2六歩…5手目まで");
     expect(row.getAttribute("aria-label")).toBe(
-        "7六歩, 評価値 -32000, 替えた値, 今の読み +82, 1位, 4手続く",
+        "7六歩, 評価値 -32000, 替えた値, 今の読み +82, 1位, 5手目まで",
     );
     const outside = { usi: "2g2f", value: null, origin: null };
     const mate = {
@@ -111,12 +183,11 @@ it("検討の間も、続きの手と長さは定跡のものにし、読んだ�
     expect(row.contains(v.getByRole("button", { name: "足す" }))).toBe(false);
 });
 
-it("検討をしていない行にボタンがあっても、札を手の名前の下に書き、長さを残す", () => {
+it("検討をしていない行にボタンがあっても、札を手の名前の下に書き、終わりの言葉を残す", () => {
     const action = <button type="button">取り消す</button>;
     const v = render(<BookCandidateRow {...props} ahead={ahead()} action={action} />);
-    const [row] = v.getAllByRole("button");
-    expect(row.textContent).toBe("27六歩替えた値-32000☖3四歩☗2六歩☖8四歩4手");
-    expect(row.querySelector("svg")).toBeNull();
+    expect(rowOf(v).textContent).toBe("27六歩替えた値-32000");
+    expect(aheadOf(v)).toContain("5手目まで");
 });
 
 it("いま替わった定跡の値だけを光らせる", () => {

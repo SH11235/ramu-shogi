@@ -1,4 +1,5 @@
 import type { BookMove } from "@shogi/book-client";
+import type { ShownRule } from "../layout";
 
 /** 最善との差がこれを超える手は、初めは出さない。 */
 const NEAR = 30;
@@ -21,27 +22,37 @@ function fillGaps(ranked: readonly string[], shown: ReadonlySet<string>) {
     return filled;
 }
 
-/**
- * 初めに見せる手。最善に近い手を `limit` 手までと、利用者が足した手と、`kept` の手。残りは「ほか n」に
- * まとめる。
- */
-export function shortlist(
-    moves: readonly BookMove[],
-    limit: number,
-    kept: readonly (string | null)[] = [],
-): readonly BookMove[] {
+/** 最善に近い手を、上から `limit` 手まで。 */
+function pickNear(moves: readonly BookMove[], limit: number, isKept: (move: BookMove) => boolean) {
     // 値の無い定跡では、差で選べない。
     const scored = moves.at(0)?.value != null;
     const picked = moves.filter(
-        ({ usi, loss, origin }, i) =>
+        (move, i) =>
             i < Math.min(limit, LEAST) ||
-            origin !== "book" ||
-            kept.includes(usi) ||
-            (i < limit && (scored ? loss !== null && loss <= NEAR : true)),
+            isKept(move) ||
+            (i < limit && (scored ? move.loss !== null && move.loss <= NEAR : true)),
     );
     const names = (list: readonly BookMove[]) => list.map(({ usi }) => usi);
     const filled = fillGaps(names(moves), new Set(names(picked)));
-    const shown = moves.filter(({ usi }) => filled.has(usi));
+    return moves.filter(({ usi }) => filled.has(usi));
+}
+
+/** 合わせて `limit` 手になるまで、上から。 */
+function pickTop(moves: readonly BookMove[], limit: number, isKept: (move: BookMove) => boolean) {
+    let room = limit - moves.filter(isKept).length;
+    return moves.filter((move) => isKept(move) || room-- > 0);
+}
+
+/**
+ * 初めに見せる手。利用者が足した手と `kept` の手は、いつも入れる。残りは「ほか n」にまとめる。
+ */
+export function shortlist(
+    moves: readonly BookMove[],
+    { limit, near }: ShownRule,
+    kept: readonly (string | null)[] = [],
+): readonly BookMove[] {
+    const isKept = ({ usi, origin }: BookMove) => origin !== "book" || kept.includes(usi);
+    const shown = (near ? pickNear : pickTop)(moves, limit, isKept);
     // 残りが 1 手なら、「ほか 1」と書く行にその手を出せる。
     return moves.length - shown.length <= 1 ? moves : shown;
 }

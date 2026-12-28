@@ -1,18 +1,26 @@
 import type { PositionState } from "@shogi/app-core";
+import type { AheadMove } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
-import { type BookAhead, BookCandidateRow } from "@shogi/ui/components/book/BookCandidate";
+import { aheadCount, placeWhole, replyNames } from "@shogi/ui/components/book/BookAhead";
+import { BookCandidateRow, type BookRowSize } from "@shogi/ui/components/book/BookCandidate";
+import type { MoveDisplayNotation } from "@shogi/ui/notation/moveDisplay";
 import type { ReactNode } from "react";
 import type { MoveRow } from "../analyze/adding";
 import { candidateLabels } from "./labels";
 import type { MoveTable } from "./useMoveTable";
 import type { VirtualRow } from "./VirtualRows";
 
-interface CandidateRowsOptions extends Pick<MoveTable, "best" | "next" | "played"> {
+interface CandidateRowsOptions extends Pick<MoveTable, "best" | "next" | "played" | "unfolded"> {
     rows: readonly MoveRow[];
     position: PositionState;
+    /** 行の手の手数。 */
+    ply: number;
     previousMove: string | null;
-    height: number;
-    ahead: (usi: string) => BookAhead | undefined;
+    notation: MoveDisplayNotation;
+    size: BookRowSize;
+    ahead: (usi: string) => AheadMove | undefined;
+    /** 開いた続きの全部。 */
+    whole: (usi: string) => AheadMove | undefined;
     /** 検討の間だけ渡す。 */
     reads?: {
         /** これから値が入る手。 */
@@ -26,7 +34,8 @@ interface CandidateRowsOptions extends Pick<MoveTable, "best" | "next" | "played
     action: (row: MoveRow) => ReactNode;
     /** 評価値がいま替わった手か。 */
     isChanged: (usi: string) => boolean;
-    onSelect: (usi: string) => void;
+    onSelect: (usi: string, then?: readonly string[]) => void;
+    onOpen: (usi: string) => void;
     onPreview: (usi: string | null) => void;
 }
 
@@ -34,34 +43,56 @@ interface CandidateRowsOptions extends Pick<MoveTable, "best" | "next" | "played
 export function candidateRows({
     rows,
     position,
+    ply,
     previousMove,
-    height,
+    notation,
+    size,
     best,
     next,
     played,
-    ahead,
+    unfolded,
+    ahead: aheadOf,
+    whole: wholeOf,
     reads,
     looked,
     action,
     isChanged,
     onSelect,
+    onOpen,
     onPreview,
 }: CandidateRowsOptions): VirtualRow[] {
     const labels = candidateLabels();
     return rows.map((row) => {
         const { usi, book, rank, read } = row;
         const isBest = usi === best;
+        const found = book && unfolded.includes(usi) ? wholeOf(usi) : undefined;
+        // 全部を読んだ後は、数えるのをやめた所から先の、本当の終わりが分かる。
+        const ahead = found ?? aheadOf(usi);
+        const replies = found?.replies.slice(0, aheadCount(found)) ?? [];
+        const whole =
+            replies.length > 0
+                ? placeWhole(
+                      replies,
+                      replyNames(position, usi, replies, notation),
+                      { ply, ...size },
+                      labels,
+                  )
+                : undefined;
         return {
             key: usi,
-            height,
+            height: size.row + (whole?.height ?? 0),
             node: () => (
                 <BookCandidateRow
+                    size={size}
                     position={position}
+                    ply={ply}
                     previousMove={previousMove}
                     move={book ?? { usi, value: reads?.lands(usi) ?? null, origin: null }}
                     rank={rank}
                     best={isBest}
-                    ahead={ahead(usi)}
+                    ahead={ahead}
+                    open={unfolded.includes(usi)}
+                    whole={whole}
                     next={usi === next}
                     played={usi === played}
                     looked={usi === looked}
@@ -74,6 +105,7 @@ export function candidateRows({
                     action={action(row)}
                     changed={isChanged(usi)}
                     onSelect={onSelect}
+                    onOpen={onOpen}
                     onPreview={onPreview}
                     labels={labels}
                 />

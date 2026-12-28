@@ -1,6 +1,14 @@
 import { BOOK_COLUMNS_HEIGHT } from "@shogi/ui/components/book/BookCandidate";
 import { describe, expect, it } from "vitest";
-import { bookLayout, CARD_BORDER, SHOWN_MOVES } from "./layout";
+import {
+    BOOK_GAP,
+    bookLayout,
+    CARD_BORDER,
+    SHOWN_MOVES,
+    shownRule,
+    tableWidth,
+    treeColumns,
+} from "./layout";
 
 describe("bookLayout", () => {
     it.each([
@@ -70,4 +78,41 @@ describe("bookLayout", () => {
             }
         }
     });
+});
+
+describe("treeColumns", () => {
+    it.each([
+        [1920, 1080, 2],
+        [1280, 800, 2],
+        [820, 1180, 2],
+    ])("%i×%i では、次の候補を表と同じ幅にし、棋譜の場所に %i 列置く", (w, h, count) => {
+        const layout = bookLayout(w, h);
+        const columns = treeColumns(layout);
+        expect(columns).toMatchObject({ count, next: tableWidth(layout) });
+        expect(columns.count * columns.width).toBe(BOOK_GAP + layout.lineWidth);
+    });
+
+    it.each([
+        [390, 664, 120],
+        [360, 640, 112],
+        [1024, 768, 110],
+    ])("%i×%i では 1 列にし、検討のボタンまで入る幅を次の候補に残す", (w, h, width) => {
+        const layout = bookLayout(w, h);
+        const columns = treeColumns(layout);
+        expect([columns.count, Math.floor(columns.width)]).toEqual([1, width]);
+        expect(columns.next).toBeGreaterThanOrEqual(248);
+        expect(columns.width + columns.next).toBe(tableWidth(layout));
+    });
+});
+
+it("初めに出す手は、スマホでは最善に近いものを、ほかでは「ほか n」と一緒に欄の高さに入る数にする", () => {
+    expect(shownRule(bookLayout(390, 664), 400)).toEqual({ limit: SHOWN_MOVES, near: true });
+    const layout = bookLayout(1280, 800);
+    const { limit, near } = shownRule(layout, layout.movesHeight);
+    expect(near).toBe(false);
+    const above = CARD_BORDER + layout.headHeight + BOOK_COLUMNS_HEIGHT;
+    expect(above + (limit + 1) * layout.moveRow).toBeLessThanOrEqual(layout.movesHeight);
+    expect(above + (limit + 2) * layout.moveRow).toBeGreaterThan(layout.movesHeight);
+    // 上に帯を置くと、その分だけ減る。
+    expect(shownRule(layout, layout.movesHeight, layout.moveRow).limit).toBe(limit - 1);
 });

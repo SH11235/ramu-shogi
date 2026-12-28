@@ -1,9 +1,10 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { BookNoValue, BookScore } from "@shogi/ui/components/book/BookText";
+import { textWidth } from "@shogi/ui/components/book/textWidth";
 import { Button } from "@shogi/ui/primitives/button";
 import type { ReactNode } from "react";
-import { rem, textWidth } from "../layout";
+import { rem } from "../layout";
 import { ROW_BUTTON_CLASS } from "../viewer/rowButton";
 import { signed } from "../viewer/values";
 import type { AddedMove } from "./entries";

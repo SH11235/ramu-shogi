@@ -15,7 +15,7 @@ interface BookReadingProps {
     onUndecided: () => void;
 }
 
-/** 検討の間だけ置いて、いまの局面を読ませる。表と木のどちらで見ていても、読みを続ける。 */
+/** 検討の間だけ置いて、いまの局面を読ませる。表とツリーのどちらで見ていても、読みを続ける。 */
 export function BookReading({ analysis, wants, onState, onUndecided }: BookReadingProps) {
     const { view, current } = useBookViewer();
     const [engine] = useState(() => createWebEngineOptions()[0]);

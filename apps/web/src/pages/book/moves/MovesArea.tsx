@@ -4,7 +4,7 @@ import { useState } from "react";
 import { AnalysisNote, NOTE_HEIGHT } from "../analyze/AnalysisNote";
 import type { ReaderState } from "../analyze/reader";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
-import { BOOK_GAP, BOOK_STACK_GAP, CARD_BORDER, rem } from "../layout";
+import { BOOK_GAP, BOOK_STACK_GAP, CARD_BORDER, rem, tableWidth } from "../layout";
 import { SimilarPanel, useShowsSimilar } from "../similar/SimilarPanel";
 import { TreeArea, useShowsTree } from "../tree/TreeArea";
 import type { TreeView } from "../tree/useTreeView";
@@ -17,6 +17,7 @@ import { MovesHeader, type MovesShown } from "./MovesHeader";
 import { RecordConclusion, useConclusionPlace } from "./RecordConclusion";
 import { useKeepFocus } from "./useKeepFocus";
 import type { MoveTable } from "./useMoveTable";
+import { useRepeatGuard } from "./useRepeatGuard";
 
 interface MovesAreaProps {
     analysis: AnalysisSwitch;
@@ -27,11 +28,12 @@ interface MovesAreaProps {
     tree: TreeView;
 }
 
-/** 閲覧と検討の、盤のほかの所。次の手の欄と棋譜の欄を並べるか、2 つ分の幅に木を出す。 */
+/** 閲覧と検討の、盤のほかの所。次の手の横に、棋譜か、いままでの手の列を並べる。 */
 export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAreaProps) {
     const { layout, view } = useBookViewer();
     const [asksLine, setAsksLine] = useState(false);
     const box = useKeepFocus();
+    const guard = useRepeatGuard();
     const { at, reads } = table;
     const similar = useShowsSimilar(at) && !reads;
     const phone = layout.kind === "phone";
@@ -40,7 +42,7 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
     const showsTree = useShowsTree(tree) && !showsLine;
     const stacked = layout.kind === "middle";
     const { trouble, ready } = reader;
-    const conclusion = useConclusionPlace(table, showsTree);
+    const conclusion = useConclusionPlace(table);
     const notes = view.panel === "analyze" && (exporting || trouble !== null);
 
     const height =
@@ -51,7 +53,7 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
         layout.headHeight -
         conclusion.height -
         (notes ? NOTE_HEIGHT : 0);
-    // 木とスマホの欄は、中身の量で高さを変えない。
+    // ツリーとスマホの欄は、中身の量で高さを変えない。
     const fixed = phone || showsTree;
 
     function show(shown: MovesShown) {
@@ -60,27 +62,13 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
     }
     const shown = showsLine ? "line" : showsTree ? "tree" : "table";
 
-    let body = (
-        <CandidateBody
-            table={table}
-            analysis={analysis}
-            ready={ready}
-            height={bodyHeight}
-            told={conclusion.leavesHere}
-        />
-    );
+    const told = conclusion.leavesHere;
+    const candidates = { table, analysis, ready, height: bodyHeight, told };
+    let body = <CandidateBody {...candidates} width={tableWidth(layout)} />;
     if (showsLine) {
         body = <LineList height={bodyHeight} />;
     } else if (showsTree) {
-        body = (
-            <TreeArea
-                table={table}
-                analysis={analysis}
-                ready={ready}
-                tree={tree}
-                height={bodyHeight}
-            />
-        );
+        body = <TreeArea {...candidates} tree={tree} similar={similar} />;
     } else if (similar) {
         body = <SimilarPanel at={at} height={bodyHeight} />;
     }
@@ -92,6 +80,7 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
                 gap: rem(stacked ? BOOK_STACK_GAP : BOOK_GAP),
                 height: stacked ? rem(layout.panelHeight) : undefined,
             }}
+            onClickCapture={guard}
         >
             <section
                 ref={box}
@@ -114,7 +103,6 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
                     shown={shown}
                     onShow={show}
                     similar={similar}
-                    tree={tree}
                     analysis={analysis}
                     reads={reads}
                 />

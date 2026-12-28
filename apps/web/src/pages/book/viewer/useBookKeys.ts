@@ -1,5 +1,6 @@
 import { useKifuKeyboardNavigation } from "@shogi/ui/components/shogi-match/hooks/useKifuKeyboardNavigation";
 import { useEffect, useEffectEvent } from "react";
+import type { TreeView } from "../tree/useTreeView";
 import { backTarget, isBrowsing } from "../view";
 import type { BookViewer } from "./context";
 import { hasOpenDialog, isTyping } from "./keys";
@@ -9,8 +10,8 @@ import { usePointed } from "./usePointed";
 interface Options {
     /** 次の手の欄の、行の順の手。 */
     rows: readonly string[];
-    /** 木を出している。上下のキーで、同じ局面の別の手へ移る。 */
-    tree?: boolean;
+    /** ツリーを出している間だけ渡す。上下のキーで、同じ局面の別の手へ移る。 */
+    restOf?: TreeView["restOf"];
     /** 盤を差し替えている間は、手を送らない。 */
     disabled: boolean;
     onAnalysis: () => void;
@@ -19,7 +20,7 @@ interface Options {
 
 export function useBookKeys(
     viewer: BookViewer,
-    { rows, tree, disabled, onAnalysis, onHelp }: Options,
+    { rows, restOf, disabled, onAnalysis, onHelp }: Options,
 ) {
     const { view, line, current, actions, loading } = viewer;
     const first = line[0].ply;
@@ -48,11 +49,15 @@ export function useBookKeys(
             const back = arrow === "Left" || arrow === "Up";
             return act(() => steps.by(back ? -PLIES_AT_ONCE : PLIES_AT_ONCE));
         }
-        if (tree && (arrow === "Up" || arrow === "Down")) {
+        if (restOf && (arrow === "Up" || arrow === "Down")) {
             const from = line[current.ply - first - 1];
             const rank = from?.moves.findIndex(({ usi }) => usi === current.move) ?? -1;
             const other = from?.moves[arrow === "Up" ? rank - 1 : rank + 1];
-            return act(() => other && actions.choose(other.usi, from.ply));
+            return act(
+                () =>
+                    other &&
+                    actions.choose(other.usi, from.ply, [], restOf(line, from.ply, other.usi)),
+            );
         }
         if (/^[1-9]$/.test(key) && isBrowsing(view)) {
             const usi = loading ? undefined : rows[Number(key) - 1];

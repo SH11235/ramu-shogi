@@ -1,4 +1,4 @@
-import { BOOK_COLUMNS_HEIGHT } from "@shogi/ui/components/book/BookCandidate";
+import { BOOK_COLUMNS_HEIGHT, type BookRowSize } from "@shogi/ui/components/book/BookCandidate";
 
 /**
  * `/book` の配置。窓の幅と高さだけから決め、画面の状態や中身を式に入れない (盤を動かさないため)。
@@ -60,7 +60,7 @@ const NOTICE = 56;
 const HEAD = 52;
 const ROW = 44;
 const PHONE_HEAD = 44;
-/** 次の手の欄に、送らずに出す手の数。残りは「ほか n」の 1 行にまとめる。 */
+/** スマホで初めに出す手の数の上限。ほかでは、欄の高さに入るだけ出す。 */
 export const SHOWN_MOVES = 8;
 const PHONE_ROWS = 5;
 /** 押せる高さを保って、行を詰める限り。 */
@@ -85,10 +85,6 @@ export const isNarrow = ({ movesWidth }: Pick<BookLayout, "movesWidth">) => move
 
 /** 配置の長さを style に渡す形。 */
 export const rem = (length: number) => `${length / 16}rem`;
-
-/** 描かずに見積もる字の幅。漢字は字の大きさのまま、英数字はその 6 割の幅で数える。 */
-export const textWidth = (text: string, size = 14) =>
-    [...text].reduce((sum, letter) => sum + (letter > "\u00ff" ? size : size * 0.65), 0);
 
 /** 配置の長さ 1 の px。測った px を、配置の単位に直すのに使う。 */
 export const unitPx = () =>
@@ -224,4 +220,57 @@ export function bookLayout(w: number, h: number): BookLayout {
         moveRow: ROW,
         lineRow: LINE_ROW,
     };
+}
+
+/** ツリーで、列の上に置く帯の高さ。 */
+export const TREE_BAR = 40;
+
+/** 「次の手」の欄の、枠を除いた幅。 */
+export const tableWidth = ({ kind, movesWidth }: Pick<BookLayout, "kind" | "movesWidth">) =>
+    movesWidth - (kind === "phone" ? 0 : CARD_BORDER);
+
+export const rowSize = ({ kind, moveRow }: BookLayout, width: number): BookRowSize => ({
+    width,
+    row: moveRow,
+    line: kind === "phone" || kind === "tall" ? 40 : 32,
+    touch: kind === "phone",
+});
+
+export interface TreeColumns {
+    /** いままでの手の列の数と、1 列の幅。 */
+    count: number;
+    width: number;
+    /** 右端の、次の候補の列の幅。 */
+    next: number;
+}
+
+/** 検討の値とボタンまで入る、次の候補の列の幅と、手の名前が 1 段に入る、いままでの手の列の幅。 */
+const SLIMMEST_TABLE = 248;
+const NARROWEST_COLUMN = 108;
+
+/** 棋譜を隣に置ける幅では、次の候補の列を表と同じ幅にし、棋譜の場所に、いままでの手を 2 列並べる。 */
+export function treeColumns(layout: BookLayout): TreeColumns {
+    const { kind, w, lineWidth } = layout;
+    const inner = tableWidth(layout);
+    if (kind === "wide" || kind === "tall") {
+        return { count: 2, width: (BOOK_GAP + lineWidth) / 2, next: inner };
+    }
+    const count = w >= 560 && w < 768 ? 2 : 1;
+    const width = clamp(NARROWEST_COLUMN, inner - count * SLIMMEST_TABLE, 120);
+    return { count, width, next: inner - count * width };
+}
+
+/** 初めに出す候補の選び方。 */
+export interface ShownRule {
+    limit: number;
+    /** 最善に近い手だけにする。 */
+    near: boolean;
+}
+
+/** 欄の高さに入る手の数。最後の 1 行は「ほか n」に使う。`above` は、見出しと列の名前のほかに上に出す物の高さ。 */
+export function shownRule(layout: BookLayout, height: number, above = 0): ShownRule {
+    const { kind, headHeight, moveRow } = layout;
+    if (kind === "phone") return { limit: SHOWN_MOVES, near: true };
+    const room = height - CARD_BORDER - headHeight - BOOK_COLUMNS_HEIGHT - above;
+    return { limit: Math.max(3, Math.floor(room / moveRow) - 1), near: false };
 }

@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
 import type { BookView } from "../view";
-import { NO_FOLDS, type TreeFolds } from "./model";
+import type { ViewerPosition } from "../viewer/context";
+import { useTrail } from "./useTrail";
 
 export type MovesView = "table" | "tree";
 
 export interface TreeView {
-    /** 候補手と手順を、表で見るか、木で見るか。 */
+    /** 次の手の横に、棋譜を並べるか、いままでの手を列で並べるか。 */
     shown: MovesView;
     show(view: MovesView): void;
-    folds: TreeFolds;
-    setFolds(change: (folds: TreeFolds) => TreeFolds): void;
-    zoom: number;
-    setZoom(zoom: number): void;
+    /**
+     * 手順 `line` の手数 `ply` の局面から `usi` へ進んだことがあれば、その先で通った手。別の手に替えた後で元の手を
+     * 押すと、その先も戻る。
+     */
+    restOf(line: readonly ViewerPosition[], ply: number, usi: string): readonly string[];
 }
 
 /** 開いたものの見分け。手を進めても変わらない。 */
@@ -24,7 +26,7 @@ const marksOf = (view: BookView | null): string[] =>
 
 const KEY = "shogi-book-trees";
 
-/** 読み込み直す前に、木で見ていたもの。 */
+/** 読み込み直す前に、ツリーで見ていたもの。 */
 function readTrees(): readonly string[] {
     try {
         const kept: unknown = JSON.parse(window.sessionStorage.getItem(KEY) ?? "[]");
@@ -52,19 +54,15 @@ function useKeptTrees() {
     return [trees, setTrees] as const;
 }
 
-/**
- * 木の見せ方。新しく開いたものは表から始め、戻ったときは、そこで選んでいた方を出す。表に替えて戻っても、
- * 開いた所と拡大率を保つ。`start` が替わると、別の木になる。
- */
-export function useTreeView(start: string, view: BookView): TreeView {
+/** ツリーの見せ方。新しく開いたものは表から始め、戻ったときは、そこで選んでいた方を出す。 */
+export function useTreeView(view: BookView): TreeView {
     const marks = marksOf(view);
-    /** 木で見ているもの。戻れなくなったものは忘れる。 */
+    /** ツリーで見ているもの。戻れなくなったものは忘れる。 */
     const [trees, setTrees] = useKeptTrees();
     if (trees.some((mark) => !marks.includes(mark))) {
         setTrees(trees.filter((mark) => marks.includes(mark)));
     }
-    const [kept, setKept] = useState({ start, folds: NO_FOLDS });
-    const [zoom, setZoom] = useState(1);
+    const trail = useTrail(view.line);
     const [mark] = marks;
     return {
         shown: trees.includes(mark) ? "tree" : "table",
@@ -73,13 +71,9 @@ export function useTreeView(start: string, view: BookView): TreeView {
                 ...trees.filter((other) => other !== mark),
                 ...(shown === "tree" ? [mark] : []),
             ]),
-        folds: kept.start === start ? kept.folds : NO_FOLDS,
-        setFolds: (change) =>
-            setKept((old) => ({
-                start,
-                folds: change(old.start === start ? old.folds : NO_FOLDS),
-            })),
-        zoom,
-        setZoom,
+        restOf(line, ply, usi) {
+            const before = line.slice(0, ply - line[0].ply + 1).flatMap(({ move }) => move ?? []);
+            return trail([...before, usi]);
+        },
     };
 }

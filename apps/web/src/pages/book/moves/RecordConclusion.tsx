@@ -19,10 +19,11 @@ interface ConclusionPlace {
 }
 
 /** 棋譜の結論の置き方。検討の表では、定跡に無い棋譜の手が値の付いた行になるので、結論は出さない。 */
-export function useConclusionPlace(
-    { at, leaves, reads }: Pick<MoveTable, "at" | "leaves" | "reads">,
-    showsTree: boolean,
-): ConclusionPlace {
+export function useConclusionPlace({
+    at,
+    leaves,
+    reads,
+}: Pick<MoveTable, "at" | "leaves" | "reads">): ConclusionPlace {
     const { layout, record, view } = useBookViewer();
     if (!record) return { height: 0, leavesHere: false };
     const { conclusion, away } = record;
@@ -35,7 +36,7 @@ export function useConclusionPlace(
         !conclusion.ends &&
         conclusion.ply === at.ply + 1;
     // その手を足して結論が先の手に替わっても、足した行をマウスの下から動かさない。
-    const hides = !away && leaves && reads && !showsTree;
+    const hides = !away && leaves && reads;
     return { height: hides ? 0 : layout.moveRow, leavesHere };
 }
 

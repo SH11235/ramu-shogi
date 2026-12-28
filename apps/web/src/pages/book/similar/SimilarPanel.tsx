@@ -29,7 +29,7 @@ const REASON_HEIGHT = 41;
 const AROUND_CARDS = 16;
 /** 狭い欄の盤の 1 マス。盤の横の違いが折り返さない。 */
 const SMALL_CELL = 18;
-/** 低い窓で木の下に開くときと、スマホの盤の 1 マス。言葉まで、送らずに見える。 */
+/** スマホの盤の 1 マス。言葉まで、送らずに見える。 */
 const LOW_CELL = 16;
 
 /** 候補手の欄を、似た局面に替えるか。`at` は、欄に出している局面。 */
@@ -86,12 +86,20 @@ interface SimilarPanelProps extends Pick<ShownPosition, "at"> {
     height?: number;
     /** 検討の表と続けて、外の欄に送らせる。 */
     flows?: boolean;
-    /** 木と一緒に出す所。右は狭く、下は横に長くて低い。 */
-    tree?: "right" | "below";
+    /** ツリーの次の候補の所に出す。欄の見出しは、題と閉じるボタンを持たない。 */
+    tree?: boolean;
+    /** 盤の横に言葉を置く幅が無い。 */
+    slim?: boolean;
 }
 
 /** 候補手の欄の場所に出す、似た局面。定跡に無い局面なら、外れ方も出す。 */
-export function SimilarPanel({ at, height, flows = false, tree }: SimilarPanelProps) {
+export function SimilarPanel({
+    at,
+    height,
+    flows = false,
+    tree = false,
+    slim = false,
+}: SimilarPanelProps) {
     const { book, state, view, layout, line, origin, settled, actions } = useBookViewer();
     const { asked, ask, close } = useSimilarAsk();
     const isOutside = at.moves.length === 0;
@@ -111,8 +119,7 @@ export function SimilarPanel({ at, height, flows = false, tree }: SimilarPanelPr
         ready ? reachable() : undefined,
     );
     const phone = layout.kind === "phone";
-    const small = tree === "below" || phone ? LOW_CELL : SMALL_CELL;
-    const cell = isNarrow(layout) || tree === "right" ? small : SIMILAR_CELL;
+    const cell = phone ? LOW_CELL : isNarrow(layout) ? SMALL_CELL : SIMILAR_CELL;
     const isBelow = height === undefined;
     const reason = isBelow ? null : (found?.text ?? null);
     // 欄の見出しが、題と閉じるボタンを持つ。
@@ -137,7 +144,7 @@ export function SimilarPanel({ at, height, flows = false, tree }: SimilarPanelPr
             )}
         >
             {reason && (
-                <p className="shrink-0 border-b border-border px-2 py-2 text-base leading-6 font-medium text-wafuu-sumi md:px-0">
+                <p className="shrink-0 border-b border-border px-2 py-2 text-base leading-6 font-medium text-balance text-wafuu-sumi md:px-0">
                     {reason}
                 </p>
             )}
@@ -159,7 +166,7 @@ export function SimilarPanel({ at, height, flows = false, tree }: SimilarPanelPr
                         indexing={state.indexing}
                         flipped={view.flipped}
                         cell={cell}
-                        stacked={tree === "below"}
+                        stacked={slim}
                         onSelect={(index) => actions.openSimilar(cards, index)}
                     />
                 ) : (

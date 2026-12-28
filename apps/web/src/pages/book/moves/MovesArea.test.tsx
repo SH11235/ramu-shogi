@@ -43,9 +43,9 @@ function Area({ trouble = null }: Pick<Shown, "trouble">) {
         <MovesArea
             analysis={analysis}
             reader={{ ...reader, trouble }}
-            table={useMoveTable(analysis, reader.readings)}
+            table={useMoveTable(analysis, reader.readings, { limit: 8, near: true })}
             exporting={false}
-            tree={useTreeView(HIRATE, useBookViewer().view)}
+            tree={useTreeView(useBookViewer().view)}
         />
     );
 }
@@ -127,14 +127,16 @@ it("棋譜の「別の手」を押すと、その手数で指せる手をそば�
     expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-it("ツリーにすると、同じ見出しの下に木を出し、棋譜の欄は出さない", async () => {
+it("ツリーにすると、次の手の行を残したまま、棋譜の代わりに、いままでの手を並べる", async () => {
     show(HIRATE);
     await screen.findByRole("button", { name: /^2六歩/ });
     fireEvent.click(screen.getByRole("button", { name: "ツリー" }));
     expect(headings()).toEqual(["1手目の候補 ☗先手"]);
     expect(screen.getByRole("button", { name: "表" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "検討" })).toBeTruthy();
-    expect(await screen.findByRole("button", { name: /^1手目 2六歩/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^2六歩, 1位, 評価値 \+44/ })).toBeTruthy();
+    const past = within(screen.getByRole("region", { name: "いままでの手" }));
+    expect(past.getByRole("button", { name: "開始局面", current: "step" })).toBeTruthy();
 });
 
 it("検討が止まった理由とやり直すボタンを見出しの下に出し、次の手は残す", async () => {

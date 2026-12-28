@@ -8,10 +8,10 @@ import { useConclusionPlace } from "./RecordConclusion";
 const layout = bookLayout(1280, 800);
 
 /** 13 手目の局面で、次の棋譜の手が定跡に無いときの、結論の置き方。 */
-function placeOf(conclusion: Conclusion | null, { reads = false, leaves = true, tree = false }) {
+function placeOf(conclusion: Conclusion | null, { reads = false, leaves = true }) {
     const viewer = { layout, record: { conclusion, away: false, line: [] } };
     const table = { at: { ply: 13 }, leaves, reads } as Parameters<typeof useConclusionPlace>[0];
-    return renderHook(() => useConclusionPlace(table, tree), {
+    return renderHook(() => useConclusionPlace(table), {
         wrapper: ({ children }) => (
             <BookViewerContext value={viewer as unknown as BookViewer}>
                 {children}
@@ -35,5 +35,4 @@ it("検討の表に棋譜の手の行がある間は、その手を足して結�
     expect(placeOf(null, { reads: true })).toEqual({ height: 0, leavesHere: false });
     expect(placeOf(left(15), { reads: true })).toEqual({ height: 0, leavesHere: false });
     expect(placeOf(left(15), { reads: true, leaves: false }).height).toBe(layout.moveRow);
-    expect(placeOf(left(15), { reads: true, tree: true }).height).toBe(layout.moveRow);
 });

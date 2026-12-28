@@ -16,6 +16,11 @@ export interface WayBack {
 
 /** 戻る先の名前と手数。 */
 function targetText(view: BookView, book: BookViewer["book"]): Omit<WayBack, "onSelect"> {
+    if (view.leapt !== undefined) {
+        const n = view.leapt;
+        const short = t("bookPage.viewer.returnShort", { n });
+        return { label: t("bookPage.viewer.returnToPly", { n }), short };
+    }
     const target = isAway(view) ? { ...view, ...view.opened } : (view.before ?? view);
     const { from, line, opened, ply: n } = target;
     const isKifu = opened.from === "kifu" && (from === "kifu" || from === "book");
@@ -37,13 +42,14 @@ function targetText(view: BookView, book: BookViewer["book"]): Omit<WayBack, "on
 }
 
 /**
- * 戻る道。開いた手順から分かれていれば、分かれた所へ。分かれていなければ、これを開く前の画面へ。どちらも
- * 無ければ、研究ノートか対局から来たときだけ、そこへ。2 つを並べると、どちらが何を戻すのか分からなくなる。
+ * 戻る道。続きを押して何手も進んだ後は、進む前の手数へ。開いた手順から分かれていれば、分かれた所へ。どちらでも
+ * なければ、これを開く前の画面へ。どれも無ければ、研究ノートか対局から来たときだけ、そこへ。2 つを並べると、
+ * どちらが何を戻すのか分からなくなる。
  */
 export function useWayBack(): WayBack | null {
     const { book, view, actions } = useBookViewer();
     const { history } = useRouter();
-    if (isAway(view) || view.before) {
+    if (view.leapt !== undefined || isAway(view) || view.before) {
         return { ...targetText(view, book), onSelect: actions.goBack };
     }
     const from = history.location.state.bookOrigin;

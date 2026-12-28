@@ -222,6 +222,39 @@ describe("切り出した定跡を開く", () => {
     });
 });
 
+describe("続きの手を押す", () => {
+    const leap = () => choose(reading(), "c", shown, 2, ["d", "e"]).view;
+
+    it("何手も進んだら、進む前の手数へ戻れる。1 手だけなら覚えない", () => {
+        const { view } = choose(reading(), "x", shown, 2, ["y", "z"]);
+        expect([view.ply, view.line.moves.join("")]).toEqual([5, "abxyz"]);
+        const back = goBack(view).view;
+        expect([back.ply, back.leapt]).toEqual([2, undefined]);
+        expect(leap()).toMatchObject({ ply: 5, leapt: 2 });
+        expect(choose(reading(), "x", shown).view.leapt).toBeUndefined();
+    });
+
+    it("前後に動いても、進む前の手数まで戻るか、手前で分かれるまでは残す", () => {
+        const { moves } = leap().line;
+        expect(goTo(leap(), 3, moves).view.leapt).toBe(2);
+        expect(goTo(leap(), 2, moves).view.leapt).toBeUndefined();
+        expect(choose(leap(), "x", moves, 4).view.leapt).toBe(2);
+        expect(choose(leap(), "x", moves, 1).view.leapt).toBeUndefined();
+    });
+
+    it("別の手順を開いたら忘れる", () => {
+        expect(openLine(leap(), line("p", "q"), "book").view.leapt).toBeUndefined();
+        expect(openLine(leap(), line("p", "q"), "kifu").view.leapt).toBeUndefined();
+    });
+});
+
+it("前に通った手へ替え直すと、その先の手も戻す", () => {
+    const { view } = choose(reading(), "b", shown, 1);
+    const other = choose(view, "x", shown, 1).view;
+    const back = choose(other, "b", other.line.moves, 1, [], ["c", "d"]).view;
+    expect([back.ply, back.line.moves.join("")]).toEqual([2, "abcd"]);
+});
+
 describe("似た局面", () => {
     it("元の局面の手数に、手番に合わせた手数を付ける", () => {
         const cards = [found("sente"), found("gote")];

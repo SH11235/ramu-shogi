@@ -2,8 +2,10 @@ import { useState } from "react";
 import type { MoveRow } from "../analyze/adding";
 import { type Reading, rankMoves } from "../analyze/reading";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
-import { SHOWN_MOVES } from "../layout";
+import type { ShownRule } from "../layout";
 import { useBookViewer } from "../viewer/context";
+import { moveKey } from "../viewer/values";
+import { rankOf } from "./rankOf";
 import { shortlist } from "./shortlist";
 import { type ShownPosition, useShownPosition } from "./useShownPosition";
 
@@ -81,14 +83,6 @@ export function holdOrder(
     };
 }
 
-/** 定跡の順位。評価値の同じ手は、同じ順位にする。 */
-function rankOf(moves: ShownPosition["at"]["moves"], usi: string): number | null {
-    const move = moves.find((move) => move.usi === usi);
-    if (!move) return null;
-    const first = move.value === null ? move : moves.find(({ value }) => value === move.value);
-    return moves.indexOf(first ?? move) + 1;
-}
-
 /** 定跡に無い棋譜の手は、いつも先頭に出す。 */
 export const listRows = (
     { book, rows }: Pick<HeldOrder, "book" | "rows">,
@@ -122,14 +116,19 @@ export interface MoveTable extends ShownPosition {
     fold: () => void;
     /** 押そうとしている間は、新しい行を足さない。値は替え続ける。 */
     keepStill: (on: boolean) => void;
+    /** 続きの全部を開いている手。 */
+    unfolded: readonly string[];
+    /** 続きを開くか、畳む。離れて戻っても、表とツリーを替えても、開いたままにする。 */
+    toggle: (usi: string) => void;
 }
 
 /**
- * 次の手の欄に出す行と、最善の手。表・木・盤の矢印・数字のキーが同じものを使うので、1 つだけ置く。
+ * 次の手の欄に出す行と、最善の手。表・ツリー・盤の矢印・数字のキーが同じものを使うので、1 つだけ置く。
  */
 export function useMoveTable(
     analysis: AnalysisSwitch,
     readings: ReadonlyMap<string, Reading>,
+    rule: ShownRule,
 ): MoveTable {
     const { view, current } = useBookViewer();
     const shown = useShownPosition();
@@ -139,6 +138,7 @@ export function useMoveTable(
     /** 局面ごとの順。離れて戻っても、足した手の行を動かさない。 */
     const [held, setHeld] = useState<ReadonlyMap<string, HeldOrder>>(new Map());
     const [still, setStill] = useState(false);
+    const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
     // 離れて戻ったら、また近い手だけにする。
     if (opened !== null && opened !== current.sfen) setOpened(null);
 
@@ -150,7 +150,7 @@ export function useMoveTable(
     const full = opened === at.sfen;
     const order = holdOrder(reads ? held.get(at.sfen) : undefined, {
         at,
-        brief: shortlist(at.moves, SHOWN_MOVES, [next, played]).map(({ usi }) => usi),
+        brief: shortlist(at.moves, rule, [next, played]).map(({ usi }) => usi),
         next,
         reading,
         stopped: !analysis.reading && reading !== null && !reading.running,
@@ -195,5 +195,12 @@ export function useMoveTable(
         open: () => setOpened(at.sfen),
         fold: () => setOpened(null),
         keepStill: setStill,
+        unfolded: listed.filter((usi) => unfolded.has(moveKey(at.sfen, usi))),
+        toggle(usi) {
+            const key = moveKey(at.sfen, usi);
+            const next = new Set(unfolded);
+            if (!next.delete(key)) next.add(key);
+            setUnfolded(next);
+        },
     };
 }

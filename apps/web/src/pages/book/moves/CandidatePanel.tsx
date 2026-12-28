@@ -6,11 +6,12 @@ import {
     BOOK_COLUMNS_HEIGHT,
     BookCandidateColumns,
     BookMoreRow,
+    BookToFirst,
     BookWaitingRow,
 } from "@shogi/ui/components/book/BookCandidate";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { formatBookMove, withTurnMark } from "@shogi/ui/notation/moveDisplay";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAdditionEdits } from "../added/useAdditionEdits";
 import { AddingNote, type BetterMove } from "../analyze/AddingNote";
 import { AnalysisStatus } from "../analyze/AnalysisStatus";
@@ -20,7 +21,7 @@ import { RowButton } from "../analyze/RowButton";
 import { MULTI_PV } from "../analyze/reader";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { useLandings } from "../analyze/useLandings";
-import { type BookLayout, rem } from "../layout";
+import { type BookLayout, rem, rowSize } from "../layout";
 import { SimilarPanel } from "../similar/SimilarPanel";
 import { useBookViewer } from "../viewer/context";
 import { moveKey, signed } from "../viewer/values";
@@ -28,7 +29,9 @@ import { candidateRows, columnNames } from "./candidateRows";
 import { moveRowFocus } from "./moveRowFocus";
 import { UnreadableBook } from "./UnreadableBook";
 import { useAhead } from "./useAhead";
+import { useLookOnWheel } from "./useLookOnWheel";
 import type { MoveTable } from "./useMoveTable";
+import { useWholes } from "./useWholes";
 import { cutHeight, rowsHeight, SHIFT_MS, type VirtualRow, VirtualRows } from "./VirtualRows";
 
 /** 「ほか n」を押した所から下に、少なくとも見せる行の数。 */
@@ -58,10 +61,12 @@ function useSettling(): [boolean, () => void] {
 function seenHeight(
     rows: readonly VirtualRow[],
     room: number,
+    fills: boolean,
     { kind, moveRow }: Pick<BookLayout, "kind" | "moveRow">,
 ): number {
     const cut = cutHeight(rows, room);
-    return cut < rowsHeight(rows) && (kind === "phone" || cut < 2 * moveRow) ? room : cut;
+    if (cut === rowsHeight(rows)) return cut;
+    return fills || kind === "phone" || cut < 2 * moveRow ? room : cut;
 }
 
 interface CandidatePanelProps {
@@ -71,8 +76,13 @@ interface CandidatePanelProps {
     ready: boolean;
     /** 使える高さ。行が少なければ、欄はこれより低くなる。 */
     height: number;
+    width: number;
     /** 定跡に無い棋譜の手を、欄の上の結論が言っている。 */
     told: boolean;
+    /** 横に、欄の下端まで続く列がある。 */
+    fills?: boolean;
+    /** 検討の深さと最善の手を、欄の上に出してある。 */
+    slim?: boolean;
 }
 
 /**
@@ -80,8 +90,9 @@ interface CandidatePanelProps {
  * 手を足して定跡にある局面になっても、表を作り直さない。
  */
 export function CandidateBody(props: CandidatePanelProps) {
-    const { layout } = useBookViewer();
+    const { layout, setPreview } = useBookViewer();
     const { table, height } = props;
+    const wheel = useLookOnWheel(setPreview);
     const { at, reads } = table;
     const stacks = reads && at.known !== null && at.moves.length === 0;
     const scroller = useRef<HTMLDivElement>(null);
@@ -101,11 +112,12 @@ export function CandidateBody(props: CandidatePanelProps) {
                 table.keepStill((target as Element).closest(PRESSED_BUTTON) !== null)
             }
             onPointerLeave={() => table.keepStill(false)}
+            {...wheel}
         >
             <CandidatePanel {...props} height={stacks ? undefined : height} />
             {stacks && (
                 <div className="border-t border-border pt-1 md:px-3">
-                    <SimilarPanel at={at} flows />
+                    <SimilarPanel at={at} flows slim={props.slim} />
                 </div>
             )}
         </div>
@@ -125,14 +137,27 @@ interface CandidateTableProps extends Omit<CandidatePanelProps, "height"> {
 }
 
 /** 次の手の表。検討の間は、同じ行に「今の読み」の列が増える。 */
-function CandidatePanel({ table, analysis, ready, height, told: isTold }: CandidateTableProps) {
+function CandidatePanel({
+    table,
+    analysis,
+    ready,
+    height,
+    width,
+    told: isTold,
+    fills = false,
+    slim = false,
+}: CandidateTableProps) {
     const viewer = useBookViewer();
     const { state, line, layout, loading, failure, changed, preview, actions, setPreview } = viewer;
-    const { at, hidden, full, reading, reads, revealed, played, leaves, best } = table;
+    const { at, hidden, full, reading, reads, revealed, played, leaves, best, unfolded } = table;
     const notation = useMoveDisplayNotation();
     const edits = useAdditionEdits();
     const [visible, setVisible] = useState<string[]>([]);
     const [seesBest, setSeesBest] = useState(true);
+    /** 最後に続きを開いた行。 */
+    const [grown, setGrown] = useState<{ sfen: string; usi: string } | null>(null);
+    /** 「1位へ」を押した回数。押した後は、「ほか n」の所でなく、いちばん上を見せる。 */
+    const [homed, setHomed] = useState({ sfen: at.sfen, times: 0 });
     const [together, setTogether] = useState<Together | null>(null);
     const [settling, startSettling] = useSettling();
     /** 読み上げにだけ使う。目では、行の値が光って替わるのが見える。 */
@@ -141,6 +166,10 @@ function CandidatePanel({ table, analysis, ready, height, told: isTold }: Candid
         at,
         at.moves.map(({ usi }) => usi).filter((usi) => visible.includes(usi)),
     );
+    const whole = useWholes(at, unfolded);
+    // 離れて戻ったら、また 1 位から見せる。
+    if (grown && grown.sfen !== at.sfen) setGrown(null);
+    if (homed.sfen !== at.sfen) setHomed({ sfen: at.sfen, times: 0 });
     // 見ているだけの間は、欄の上の結論が、定跡に無い棋譜の手の行を兼ねる。
     const rows = leaves && !reads && isTold ? table.rows.slice(1) : table.rows;
     const outside = rows.filter(({ book, read }) => !book && read).map(({ usi }) => usi);
@@ -189,6 +218,7 @@ function CandidatePanel({ table, analysis, ready, height, told: isTold }: Candid
                 <RowButton
                     action={action}
                     move={nameOf(row.usi)}
+                    slim={slim}
                     busy={edits.busy}
                     locked={settling}
                     onPress={(pressed: RowAction) =>
@@ -218,17 +248,26 @@ function CandidatePanel({ table, analysis, ready, height, told: isTold }: Candid
         ...table,
         rows,
         position: at.position,
+        ply: at.ply + 1,
         previousMove: at.move,
-        height: layout.moveRow,
+        notation,
+        size: rowSize(layout, width),
         ahead,
+        whole,
         reads: reads ? { waits: analysis.reading ? table.wants : [], lands: landing } : undefined,
         looked: preview,
         action: buttonOf,
         isChanged: (usi) => changed.has(moveKey(at.sfen, usi)),
         // 読み込んでいる間は、前の局面の行が残っている。
-        onSelect: (usi) => !loading && actions.choose(usi),
+        onSelect: (usi, then) => !loading && actions.choose(usi, undefined, then),
+        onOpen(usi) {
+            setGrown(unfolded.includes(usi) ? null : { sfen: at.sfen, usi });
+            table.toggle(usi);
+        },
         onPreview: setPreview,
     });
+    const [first] = all;
+    const isDown = first && visible.length > 0 && !visible.includes(first.key);
     if (hidden > 0 || full) {
         all.push({
             key: "more",
@@ -246,7 +285,11 @@ function CandidatePanel({ table, analysis, ready, height, told: isTold }: Candid
                             : t("bookPage.line.moreAt", { n: at.ply + 1, more: hidden })
                     }
                     open={full}
-                    onPress={() => (full ? table.fold() : table.open())}
+                    onPress={() => {
+                        setHomed({ sfen: at.sfen, times: 0 });
+                        if (full) table.fold();
+                        else table.open();
+                    }}
                 />
             ),
         });
@@ -256,7 +299,11 @@ function CandidatePanel({ table, analysis, ready, height, told: isTold }: Candid
         const extra = leaves && !reading?.moves.some(({ usi }) => usi === played) ? 1 : 0;
         const lines = Math.min(MULTI_PV, listLegalMoves(at.position).length);
         for (let n = rows.length; n < lines + extra; n++) {
-            all.push({ key: `wait ${n}`, height: layout.moveRow, node: () => <BookWaitingRow /> });
+            all.push({
+                key: `wait ${n}`,
+                height: layout.moveRow,
+                node: () => <BookWaitingRow width={width} />,
+            });
         }
     }
     const earlier = reads && at.known !== null ? (stepsBefore(line, index) ?? []) : [];
@@ -269,15 +316,29 @@ function CandidatePanel({ table, analysis, ready, height, told: isTold }: Candid
     const onlyAdded = at.known !== null && at.moves.every(({ origin }) => origin === "added");
     const notes = reads && (blocked || onlyAdded);
     const above = BOOK_COLUMNS_HEIGHT + (notes ? NOTE_HEIGHT : 0);
-    const seen = height === undefined ? undefined : seenHeight(all, height - above, layout);
+    const seen = height === undefined ? undefined : seenHeight(all, height - above, fills, layout);
+    const revealTop =
+        revealed === null || seen === undefined || homed.times > 0
+            ? 0
+            : Math.max(0, rowsHeight(all.slice(0, revealed + REVEALED)) - seen);
+    let lead: ReactNode = null;
+    if (reads && !seesBest && !slim) {
+        lead = <BestRead table={table} />;
+    } else if (isDown) {
+        lead = (
+            <BookToFirst
+                label={t("bookPage.moves.toFirst")}
+                onPress={() => setHomed(({ sfen, times }) => ({ sfen, times: times + 1 }))}
+            />
+        );
+    }
     return (
         <>
             <div className={cn("bg-background", height === undefined && "sticky top-0 z-2")}>
-                <BookCandidateColumns
-                    {...columnNames(reads)}
-                    best={reads && !seesBest && <BestRead table={table} />}
-                >
-                    {reads && <AnalysisStatus table={table} analysis={analysis} ready={ready} />}
+                <BookCandidateColumns {...columnNames(reads)} width={width} lead={lead}>
+                    {reads && !slim && (
+                        <AnalysisStatus table={table} analysis={analysis} ready={ready} />
+                    )}
                 </BookCandidateColumns>
                 {notes && (
                     <div style={{ height: rem(NOTE_HEIGHT) }}>
@@ -298,14 +359,10 @@ function CandidatePanel({ table, analysis, ready, height, told: isTold }: Candid
             <VirtualRows
                 rows={all}
                 height={seen}
-                top={
-                    revealed === null || seen === undefined
-                        ? 0
-                        : Math.max(0, Math.ceil(revealed + REVEALED - seen / layout.moveRow)) *
-                          layout.moveRow
-                }
+                top={revealTop}
                 // 検討を始めたら、送ってあった表を上へ戻して、読んだ値を見せる。
-                anchor={`${at.sfen}${reads ? " reads" : ""}`}
+                anchor={`${at.sfen}${reads ? " reads" : ""} ${homed.times}`}
+                grown={grown?.usi}
                 contain={layout.pageHeight === layout.h}
                 // すぐ届くときは、薄くしてちらつかせない。
                 className={cn(

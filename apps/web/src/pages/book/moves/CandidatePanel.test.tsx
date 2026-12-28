@@ -55,8 +55,9 @@ function Page({ book, view = VIEW, loading = false, reading, actions = {} }: Pag
 function Body({ reading }: Pick<PageProps, "reading">) {
     const analysis = { reading: reading?.running === true } as AnalysisSwitch;
     const readings = new Map(reading ? [[reading.sfen, reading]] : []);
-    const table = useMoveTable(analysis, readings);
-    return <CandidateBody table={table} analysis={analysis} ready height={2000} told={false} />;
+    const table = useMoveTable(analysis, readings, { limit: 3, near: false });
+    const size = { width: 478, height: 2000 };
+    return <CandidateBody table={table} analysis={analysis} ready {...size} told={false} />;
 }
 
 it("読み込んでいる間は、前の局面の手をキーで選べない", async () => {
@@ -69,14 +70,14 @@ it("読み込んでいる間は、前の局面の手をキーで選べない", a
     expect(choose).not.toHaveBeenCalled();
     rerender(<Page book={book} actions={{ choose }} />);
     fireEvent.click(screen.getByRole("button", { name: /^2六歩/ }));
-    expect(choose).toHaveBeenCalledWith("2g2f");
+    expect(choose.mock.lastCall?.[0]).toBe("2g2f");
 });
 
 const NAMES = ["2六歩", "7六歩", "1六歩", "9六歩", "5六歩"];
 const names = () =>
     screen.getAllByRole("button").map((row) => row.getAttribute("aria-label")?.split(",")[0]);
 
-it("最善に近い手だけを出し、「ほか n」を押すと残りがその下に続き、また畳める", async () => {
+it("欄に入る手だけを出し、「ほか n」を押すと残りがその下に続き、また畳める", async () => {
     const { book } = createTestBook({ "": "2g2f:44 7g7f:40 1g1f:14 9g9f:13 5g5f:0" });
     render(<Page book={book} />);
     fireEvent.click(await screen.findByRole("button", { name: "1手目 ほか2" }));

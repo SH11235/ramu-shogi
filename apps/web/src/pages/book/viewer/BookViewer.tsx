@@ -17,7 +17,7 @@ import { asOpened, locate, type Received } from "../give/receive";
 import { useRecordOutcome } from "../give/useConclusion";
 import { ViewerGive } from "../give/ViewerGive";
 import type { ImageReview } from "../image/reading";
-import { APP_HEADER_HEIGHT, BOOK_GAP, rem } from "../layout";
+import { APP_HEADER_HEIGHT, BOOK_GAP, rem, shownRule, TREE_BAR } from "../layout";
 import { useMoveTable } from "../moves/useMoveTable";
 import type { AfterOpen } from "../open/afterOpen";
 import { openFailure as describeFailure } from "../open/failure";
@@ -96,13 +96,18 @@ function BookScreen({ override, notice, onDismiss }: ScreenProps) {
         (first) => (first || analysis.failed) && analysis.start(),
     );
     const [reader, setReader] = useState(NOTHING_READ);
-    const table = useMoveTable(analysis, reader.readings);
-    const tree = useTreeView(viewer.line[0].sfen, viewer.view);
+    const tree = useTreeView(viewer.view);
     const showsTree = useShowsTree(tree);
+    const above = (showsTree ? TREE_BAR : 0) + (viewer.record ? layout.moveRow : 0);
+    const table = useMoveTable(
+        analysis,
+        reader.readings,
+        shownRule(layout, showsTree ? layout.panelHeight : layout.movesHeight, above),
+    );
     useBookKeys(viewer, {
         // 数字は順位と同じにする。先頭に出る、定跡に無い棋譜の手は数えない。
         rows: table.rows.slice(table.leaves ? 1 : 0).map(({ usi }) => usi),
-        tree: showsTree,
+        restOf: showsTree ? tree.restOf : undefined,
         disabled: override !== null,
         onAnalysis: analysis.toggle,
         onHelp: () => setDialog("help"),
@@ -161,8 +166,8 @@ function BookScreen({ override, notice, onDismiss }: ScreenProps) {
     const area = { analysis, reader, table, exporting, tree };
     // 候補手が届くまでは、前の局面の手が残っている。
     const { asked } = useSimilarAsk();
-    // 似た局面を見比べている間は、矢印の手の並ぶ表も木も出ていない。
-    const compares = asked && !showsTree && !table.reads;
+    // 似た局面を見比べている間は、矢印の手の行が出ていない。
+    const compares = asked && !table.reads;
     const drawsArrows = !viewer.loading && !compares;
     return (
         <>
@@ -300,9 +305,9 @@ export function BookViewer({
 
     const actions: Viewer["actions"] = {
         goTo: (ply) => update((now) => goTo(now, ply, shownIn(now))),
-        choose(usi, at, then) {
+        choose(usi, at, then, rest) {
             setPreview(null);
-            update((now) => choose(now, usi, shownIn(now), at, then));
+            update((now) => choose(now, usi, shownIn(now), at, then, rest));
         },
         open(line, from, options) {
             const show = (found: Received) => {

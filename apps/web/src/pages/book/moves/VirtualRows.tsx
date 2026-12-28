@@ -25,6 +25,8 @@ interface VirtualRowsProps {
     anchor: string;
     /** `anchor` が替わっても、ここが見えていれば送らない。押した行を、マウスの下から動かさないため。 */
     keeps?: { top: number; height: number };
+    /** 高さが替わったときに、下端まで見えるように送る行。入りきらなければ、行の上端に合わせる。 */
+    grown?: string | null;
     /** 端まで送ったとき、外のページを送らない。 */
     contain: boolean;
     className?: string;
@@ -36,7 +38,7 @@ interface VirtualRowsProps {
     /** 外の欄に送らせるとき、その欄の上端に貼り付いて行を隠している見出しの高さ。 */
     covered?: number;
     onKeyDown?(event: KeyboardEvent<HTMLElement>): void;
-    /** 同じ `anchor` のまま、描いてある行 `keys` の位置が替わった。 */
+    /** 同じ `anchor` のまま、描いてある行 `keys` の順が替わった。 */
     onShift?: (keys: string[]) => void;
 }
 
@@ -123,6 +125,7 @@ export function VirtualRows({
     top,
     anchor,
     keeps,
+    grown = null,
     contain,
     className,
     onVisible,
@@ -141,7 +144,7 @@ export function VirtualRows({
     // 行が足りずに合わせきれなかったときは、後から行が増えたところで合わせ直す。
     const end = lastTop(rows, height);
     const reach = Math.min(top, end);
-    const alignment = `${anchor} ${reach} ${height}`;
+    const alignment = `${anchor} ${reach}`;
     const align = useEffectEvent(() => {
         const element = scroller.current;
         if (!element) return;
@@ -159,6 +162,20 @@ export function VirtualRows({
     useLayoutEffect(() => {
         if (aligned?.key !== alignment) align();
     }, [aligned, alignment]);
+
+    const grownHeight = rows.find(({ key }) => key === grown)?.height;
+    const bringIn = useEffectEvent((key: string, tall: number) => {
+        const element = scroller.current;
+        const rowTop = topsOf(rows).get(key);
+        if (!element || rowTop === undefined) return;
+        const seenFrom = element.scrollTop / unitPx();
+        const under = rowTop + tall - (seenFrom + height);
+        if (under > 0) element.scrollTop = Math.min(seenFrom + under, rowTop) * unitPx();
+        setFrom(stepOf(element));
+    });
+    useLayoutEffect(() => {
+        if (grown !== null && grownHeight !== undefined) bringIn(grown, grownHeight);
+    }, [grown, grownHeight]);
 
     const { first, last, offset, total } = rowsBetween(
         rows,
@@ -195,19 +212,27 @@ export function VirtualRows({
     }, [watch, isDrawn, covered]);
 
     const list = useRef<HTMLUListElement>(null);
-    const placed = useRef<{ anchor: string; tops: ReadonlyMap<string, number> }>(null);
+    const placed = useRef<{
+        anchor: string;
+        keys: readonly string[];
+        tops: ReadonlyMap<string, number>;
+    }>(null);
     const place = useEffectEvent(() => {
         const before = placed.current;
         const tops = topsOf(rows);
-        placed.current = { anchor, tops };
+        const keys = rows.map(({ key }) => key);
+        placed.current = { anchor, keys, tops };
         if (before?.anchor !== anchor) return;
         const shifts = drawn.map(({ key }) => {
             const top = tops.get(key) ?? 0;
             return (before.tops.get(key) ?? top) - top;
         });
-        const moved = drawn.filter((_, i) => shifts[i] !== 0);
-        if (moved.length === 0) return;
-        onShift?.(moved.map(({ key }) => key));
+        if (shifts.every((shift) => shift === 0)) return;
+        const moved = drawn.filter(
+            ({ key }) =>
+                before.keys.includes(key) && before.keys.indexOf(key) !== keys.indexOf(key),
+        );
+        if (moved.length > 0) onShift?.(moved.map(({ key }) => key));
         if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
         shifts.forEach((shift, i) => {
             if (shift === 0) return;
