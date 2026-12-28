@@ -340,7 +340,7 @@ export function openLine(
     }
     const mark = given ? newMark() : null;
     const opened = openedLine(route, { opening, names, cut, given: mark });
-    const turned = !opens && flipped !== view.flipped;
+    const turned = flipped !== view.flipped;
     const next = {
         ...view,
         left: undefined,
@@ -446,10 +446,14 @@ export const isOnPlaced = (view: BookView) =>
 
 /**
  * 見つけた局面を続けて見られるように、駒を並べる欄へ戻る。その欄を閉じると、並べる前の画面に着く。
- * `first` は、まだ何も見ずに並べ始めていたときの、初めの画面。
+ * `opener` は、見つけた局面を開く直前の画面。まだ何も見ずに並べ始めていたときは、`before` に残らない。盤の向きは、
+ * 開くときに回した分だけ戻す。
  */
-export const backToPlaced = (view: BookView, first: BookView): ViewChange =>
-    setPanel(view.before ? backTo(view).view : first, "place");
+export function backToPlaced(view: BookView, opener: BookView): ViewChange {
+    if (view.before) return setPanel(backTo(view).view, "place");
+    const flipped = view.opened.turned ? !view.flipped : view.flipped;
+    return setPanel({ ...opener, flipped, panel: "moves" }, "place");
+}
 
 /** 次の手の欄を出している。検討も、同じ欄の中で行う。 */
 export const isBrowsing = ({ panel }: BookView) => panel === "moves" || panel === "analyze";

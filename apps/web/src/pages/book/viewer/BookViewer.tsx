@@ -25,7 +25,7 @@ import { OpenNotices } from "../open/OpenNotices";
 import { viewName } from "../open/text";
 import { NOT_PLACED, startPlacing } from "../place/placement";
 import { usePlacing } from "../place/usePlacing";
-import { hirateLine, SAMPLE_ID } from "../sample";
+import { SAMPLE_ID } from "../sample";
 import { useSimilarAsk } from "../similar/ask";
 import { useShowsTree } from "../tree/TreeArea";
 import { markOf, useTreeView } from "../tree/useTreeView";
@@ -45,7 +45,6 @@ import {
     openSimilar,
     replacesBoard,
     setPanel,
-    startView,
 } from "../view";
 import { AboutDialog } from "./AboutDialog";
 import { BoardColumn } from "./BoardColumn";
@@ -337,8 +336,9 @@ export function BookViewer({
                 const received = { ...found, options: { ...options, ...found.options } };
                 // まだ何も見ていなければ、後ろに出ているだけの初めの局面へは戻らない。
                 const at = isUntouched(view) ? asOpened(received) : received;
+                const before = latestView();
                 update((now) => openLine(now, at.line, at.from, at.options));
-                if (at.from === "placed") placed.opened(latestView());
+                if (at.from === "placed") placed.opened(latestView(), before);
             };
             const asGiven: Received = { line, from, options: {} };
             const isPosition = line.moves.length === 0 && (from === "image" || from === "placed");
@@ -349,7 +349,7 @@ export function BookViewer({
         goBack() {
             const source = placed.sourceOf(latestView());
             if (source) placed.goBackTo(source);
-            update((now) => (source ? backToPlaced(now, startView(hirateLine())) : goBack(now)));
+            update((now) => (source ? backToPlaced(now, source.before) : goBack(now)));
         },
         backToOrigin: (ply) => update((now) => backTo(now, ply)),
         setPanel(panel) {

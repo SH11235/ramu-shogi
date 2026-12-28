@@ -356,6 +356,54 @@ describe("並べた駒から見つかった局面", () => {
         await press("閉じる");
         expect(onClose).toHaveBeenCalledOnce();
     });
+
+    it("平手の局面が無い定跡でも、何も見ずに並べて開いた局面から戻ると、定跡の初めの局面に着く", async () => {
+        const line = { start: HIRATE, startPly: 0, moves: ["2g2f", "8c8d"] };
+        const { sfen } = walkLine(line)[2];
+        const placed = vi.fn(async () => found(["2g2f", "8c8d", "2f2e"]));
+        const start = startView({ start: sfen, startPly: 2, moves: [] });
+        const { press } = await show(start, NOTHING, { ...book, placed });
+        const first = place();
+        await press("局面を探す");
+        await press("駒を並べる");
+        await press("初期配置");
+        await press(/^3手目 ☗2五歩/);
+        await press("見つかった局面へ戻る");
+        await press("閉じる");
+        expect(place()).toBe(first);
+        screen.getByRole("button", { name: /^2五歩,/ });
+    });
+
+    it.each([
+        ["同じ向き", false],
+        ["先後を入れ替えた", true],
+    ])(
+        "入口から並べて開いた、%sの局面から戻ると、自分で回した向きだけを残す",
+        async (_, mirrored) => {
+            const { positions } = found(["2g2f"]);
+            const placed = vi.fn(async () => ({
+                matched: 1,
+                positions: positions.map((at) => ({ ...at, mirrored })),
+            }));
+            const start = setPanel(
+                startView({ start: HIRATE, startPly: 0, moves: [] }),
+                "place",
+            ).view;
+            const { press } = await show(start, NOTHING, { ...book, placed });
+            await press("初期配置");
+            /** 盤の左上が 1九。 */
+            const flipped = () =>
+                document.querySelector<HTMLElement>("[data-square]")?.dataset.square === "1i";
+            for (const turns of [false, true]) {
+                const before = flipped();
+                await press(/手目 [☗☖]/);
+                expect(flipped()).toBe(before !== mirrored);
+                if (turns) await pressKey("f");
+                await press("見つかった局面へ戻る");
+                expect(flipped()).toBe(turns ? before === mirrored : before);
+            }
+        },
+    );
 });
 
 describe("スマホの帯", () => {
