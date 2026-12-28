@@ -3,10 +3,11 @@ import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/u
 import { StudyNavBar } from "@shogi/ui/components/study-workspace/StudyNavBar";
 import { TooltipProvider } from "@shogi/ui/components/tooltip";
 import { rem } from "../layout";
+import { replacesBoard } from "../view";
 import { type BoardMoves, BookBoard } from "./BookBoard";
 import { type BoardOverride, useBookViewer } from "./context";
 import { PLIES_AT_ONCE, stepsOf } from "./steps";
-import { editsBoard, moveNameAt, startName } from "./values";
+import { moveNameAt, startName } from "./values";
 
 interface BoardColumnProps {
     moves: BoardMoves | null;
@@ -22,7 +23,7 @@ export function BoardColumn({ moves, override }: BoardColumnProps) {
     const first = line[0].ply;
     const steps = stepsOf(viewer);
     // スマホで盤を差し替える欄は、手送りの所も使う。
-    const boardOnly = phone && editsBoard(viewer);
+    const boardOnly = phone && replacesBoard(view.panel);
     const move = moveNameAt(line, current.ply - first, useMoveDisplayNotation());
     return (
         <div className="shrink-0" style={{ width: rem(boardWidth) }}>

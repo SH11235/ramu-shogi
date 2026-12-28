@@ -10,19 +10,19 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createTestBook, HIRATE } from "./book-test-support";
 import { unsavedView } from "./unsaved";
 import { useBookView } from "./useBookView";
-import { choose, goTo, setPanel, startView } from "./view";
+import { choose, fromEntrance, goTo, setPanel, startView } from "./view";
 
 const LINE = { start: HIRATE, startPly: 0, moves: ["2g2f", "8c8d", "2f2e"] };
 
 beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
 afterEach(() => vi.useRealTimers());
 
-async function show() {
+async function show(initial = startView(LINE)) {
     const test = createTestBook({ "": "2g2f:44 7g7f:40" });
     const shown: { current: ReturnType<typeof useBookView> } = { current: undefined as never };
-    const initial = startView(LINE);
+    const image = { held: false };
     function Page() {
-        shown.current = useBookView(test.book, initial);
+        shown.current = useBookView(test.book, initial, image.held);
         return null;
     }
     const rootRoute = createRootRoute();
@@ -33,20 +33,15 @@ async function show() {
         ]),
         history: createMemoryHistory({ initialEntries: ["/book"] }),
     });
+    router.history.replace("/book", { book: { id: test.book.id, view: initial } } as never);
     await act(async () => {
         render(<RouterProvider router={router as never} />);
         await router.load();
     });
-    await act(() =>
-        router.navigate({
-            to: "/book",
-            replace: true,
-            state: { book: { id: test.book.id, view: initial } },
-        } as never),
-    );
     const ply = (n: number) => act(() => shown.current.update((view) => goTo(view, n, LINE.moves)));
     const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-    return { ...test, router, shown, ply, wait };
+    const saved = () => router.history.location.state.book?.view;
+    return { ...test, router, shown, ply, wait, image, saved };
 }
 
 it("手送りは止まってから 1 回だけ履歴を置き換える", async () => {
@@ -140,4 +135,33 @@ it("手を送ってすぐ読み込み直しても、送った所が残る", asyn
     await wait(400);
     expect(router.history.location.state.book?.view.ply).toBe(2);
     expect(unsavedView(router.history.location.state)).toBeNull();
+});
+
+it("渡された画像が残っていなければ、画像の欄を開いていた履歴へ戻っても、欄を閉じた画面にする", async () => {
+    const start = fromEntrance(setPanel(startView({ ...LINE, moves: [] }), "image").view);
+    const { router, wait, shown, image, saved } = await show();
+    const book = { id: "sample", view: start };
+    await act(() => router.navigate({ to: "/book", state: { book } } as never));
+    act(() => shown.current.update((view) => choose(view, "7g7f", LINE.moves, 0)));
+    await wait(0);
+    await act(async () => router.history.back());
+    await wait(0);
+    expect(shown.current.view.panel).toBe("moves");
+    expect(saved()?.panel).toBe("moves");
+    // 後から別の画像を渡しても、前の画像の欄だった所には出さない。
+    image.held = true;
+    await act(async () => router.history.forward());
+    await wait(0);
+    await act(async () => router.history.back());
+    await wait(0);
+    expect(shown.current.view.panel).toBe("moves");
+    act(() => shown.current.update((view) => setPanel(view, "place")));
+    expect(shown.current.view.startsInPanel).toBeUndefined();
+});
+
+it("画像の欄の履歴から描き始めたときも、画像が無ければ、欄を閉じた画面にして履歴に書く", async () => {
+    const { shown, wait, saved } = await show(setPanel(startView(LINE), "image").view);
+    await wait(0);
+    expect(shown.current.view.panel).toBe("moves");
+    expect(saved()?.panel).toBe("moves");
 });

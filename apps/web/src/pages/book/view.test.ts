@@ -545,7 +545,14 @@ describe("入口から欄で始めた画面", () => {
         expect([opened, hirate, moves].some(isEntering)).toBe(false);
         expect(isEntering(setPanel(hirate, "place").view)).toBe(false);
         expect(isEntering(setPanel(moves, "place").view)).toBe(false);
-        expect(openLine(place, line("p"), "placed", {}).view.before?.startsInPanel).toBeFalsy();
+        expect(isEntering(backTo(opened).view)).toBe(false);
+    });
+
+    it("欄を開いたまま、後ろの盤で手を進めたら、もう入口から始めた画面にしない", () => {
+        const next = choose(image, "a", shown).view;
+        expect(next.panel).toBe("image");
+        expect(isEntering(next)).toBe(false);
+        expect(isEntering(goTo(next, 0, shown).view)).toBe(false);
     });
 
     it("履歴に書いて読み戻しても残し、形の違う印は読まない", () => {

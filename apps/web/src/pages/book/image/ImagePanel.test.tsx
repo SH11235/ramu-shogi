@@ -404,12 +404,28 @@ it("似た局面を探すところで定跡を読めなくなっても、開き�
     expect(failed.textContent).toContain(t("bookPage.moves.unreadable"));
 });
 
-it("見つけた後に定跡を読めなくなったら、見つけた局面でなく、開き直すボタンを出す", async () => {
+it("見つけた後に定跡を読めなくなったら、見つけた局面の下に、開き直すボタンも出す", async () => {
     reader.read.mockResolvedValue(readAs(cellsOf(HIRATE)));
     setup(WIDE, [route(["2g2f"])], null, "gone");
     const failed = await screen.findByRole("alert");
     expect(failed.textContent).toContain(t("bookPage.moves.unreadable"));
-    expect(screen.queryByRole("button", { name: t("bookPage.image.open") })).toBeNull();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    screen.getByRole("button", { name: t("bookPage.image.open") });
+});
+
+it("定跡を読めなくなった後に先後を入れ替えて、盤を探し直せなくても、入れかけた持ち駒で開ける", async () => {
+    const cells = cellsOf(HIRATE);
+    cells[8] = { piece: "", choices: ["", "l"], doubtful: false };
+    reader.read.mockResolvedValue(readAs(cells));
+    const { book, open } = setup(WIDE, [], null, "gone");
+    fireEvent.click(await screen.findByRole("button", { name: t("bookPage.image.openAsIs") }));
+    vi.mocked(book.withBoard).mockRejectedValue(new Error("gone"));
+    fireEvent.click(named(t("bookPage.image.reverse")));
+    await waitFor(() => expect(book.withBoard).toHaveBeenCalledTimes(2));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    fireEvent.click(named(t("bookPage.image.openMissing")));
+    expect(open).toHaveBeenCalledOnce();
 });
 
 it.each([

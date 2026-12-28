@@ -255,18 +255,27 @@ interface FoundProps {
     settled: boolean;
     onOpen: (match: Match) => void;
     failed: boolean;
+    /** 定跡を読めなくなっている。探し直しても直らない。 */
+    unreadable: boolean;
     retry: () => void;
     opening: boolean;
     onOpening: () => void;
 }
 
 /** 読み取った盤が、定跡のどこにあるか。 */
-function Found({ matches, near, settled, onOpen, failed, retry, opening, onOpening }: FoundProps) {
-    const { failure, state } = useBookViewer();
+function Found({
+    matches,
+    near,
+    settled,
+    onOpen,
+    failed,
+    unreadable,
+    retry,
+    opening,
+    onOpening,
+}: FoundProps) {
     const notation = useMoveDisplayNotation();
-    // 見つけてあった局面も、読めなくなった後に開くと、その先の手が出ない。
-    if ((failed && failure) || (state.failure && matches?.length)) return <UnreadableBook />;
-    if (failed) {
+    if (failed && !unreadable) {
         return (
             <div className="flex flex-col items-start gap-2">
                 <p role="alert" className="text-destructive">
@@ -278,19 +287,20 @@ function Found({ matches, near, settled, onOpen, failed, retry, opening, onOpeni
             </div>
         );
     }
-    if (!matches && !near) return <Spinner size="sm" className="text-wafuu-sumi" />;
-    if (matches?.length === 0) {
+    if (failed || matches?.length === 0) {
         return (
             <div className="flex flex-col items-start gap-2">
-                <p role="status">{t("bookPage.image.unknown")}</p>
+                {!failed && <p role="status">{t("bookPage.image.unknown")}</p>}
                 {!opening && (
                     <Button variant="outline" onClick={onOpening}>
                         {t("bookPage.image.openAsIs")}
                     </Button>
                 )}
+                {unreadable && <UnreadableBook />}
             </div>
         );
     }
+    if (!matches && !near) return <Spinner size="sm" className="text-wafuu-sumi" />;
     return (
         <div className="flex flex-col gap-3">
             <p role="status">{t("bookPage.image.known")}</p>
@@ -326,6 +336,7 @@ function Found({ matches, near, settled, onOpen, failed, retry, opening, onOpeni
                     </Button>
                 </div>
             ))}
+            {unreadable && <UnreadableBook />}
         </div>
     );
 }
@@ -364,10 +375,13 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
     const phone = layout.kind === "phone";
     const allBeside = !phone && beside >= ROWS_WIDTH;
     const none = matches?.length === 0;
+    const unreadable = Boolean(state.failure || (failed && viewer.failure));
     const search = useSimilar(book, none ? { board } : null);
     const [opening, setOpening] = useState(false);
+    // 読めない間に盤を直すと、定跡にあるかを確かめ直せない。入れかけた持ち駒は、そのまま使えるようにする。
+    const opensAsIs = opening && (none || (unreadable && !matches));
     const doubtful = unsettled(draft);
-    const problem = none && opening ? assess(draft, positionOf(draft)).problem : undefined;
+    const problem = opensAsIs ? assess(draft, positionOf(draft)).problem : undefined;
     const rows = useRef<HTMLDivElement>(null);
     const readBoard = {
         // 画像から読まない持ち駒も、勧める局面の分を出す。
@@ -408,6 +422,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
                 )
             }
             failed={failed}
+            unreadable={unreadable}
             retry={retry}
             opening={opening}
             onOpening={() => setOpening(true)}
@@ -437,7 +452,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
         : reading.squares.some(({ doubtful }) => doubtful);
     const rest = (
         <>
-            {none && opening && (
+            {opensAsIs && (
                 <OpenAsIs
                     draft={draft}
                     setDraft={setDraft}
@@ -445,8 +460,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
                 />
             )}
             {!(reviewsFirst && (phone || allBeside)) && review}
-            {none && state.failure && <UnreadableBook />}
-            {none && !state.failure && (
+            {none && !unreadable && (
                 <section>
                     <h3 className="border-b border-border py-2 text-base font-medium">
                         {t("bookPage.similar.title")}

@@ -3,7 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { searchFor, seenPlace } from "./link";
 import { keepUnsaved } from "./unsaved";
-import { type BookView, isBrowsing, restoreView, type ViewChange } from "./view";
+import { type BookView, isBrowsing, restoreView, setPanel, type ViewChange } from "./view";
 
 declare module "@tanstack/react-router" {
     interface HistoryState {
@@ -18,12 +18,17 @@ declare module "@tanstack/react-router" {
 /** Safari は短い間に履歴を何度も書き換えると例外を投げるので、手送りは止まってから 1 回だけ書く。 */
 const REPLACE_DELAY = 300;
 
-/** いまの手順と局面。ブラウザの履歴・URL・端末の「最後に見ていた手順」と合わせる。 */
-export function useBookView(book: OpenBook, initial: BookView) {
+/**
+ * いまの手順と局面。ブラウザの履歴・URL・端末の「最後に見ていた手順」と合わせる。`hasImage` は、渡された画像を
+ * 持っているか。画像は履歴に残らないので、無ければ、画像の欄を開いていた履歴も、欄を閉じた画面にする。
+ */
+export function useBookView(book: OpenBook, initial: BookView, hasImage: boolean) {
     const router = useRouter();
     const { history } = router;
-    const [view, setView] = useState(initial);
-    const latest = useRef(initial);
+    const withoutImage = (saved: BookView) =>
+        saved.panel === "image" && !hasImage ? setPanel(saved, "moves").view : saved;
+    const [view, setView] = useState(() => withoutImage(initial));
+    const latest = useRef(view);
     const pending = useRef<ReturnType<typeof setTimeout>>(undefined);
     const index = useRef(history.location.state.__TSR_index);
     /** 別の画面か別の定跡へ移っているところ。読み込みが終わるまで、この画面はまだ残っている。 */
@@ -118,16 +123,22 @@ export function useBookView(book: OpenBook, initial: BookView) {
             }
             if (!moved) return;
             cancelPending();
-            const restored = restoreView(saved?.view);
-            if (!restored) return;
+            const kept = restoreView(saved?.view);
+            if (!kept) return;
+            const restored = withoutImage(kept);
             const { panel } = latest.current;
             // 検討の開始と停止は履歴に積まないので、戻る・進むでも変えない。
             const keeps = isBrowsing(restored) && isBrowsing(latest.current);
             show(keeps ? { ...restored, panel } : restored);
-            remember();
+            // 書き直しておかないと、後で別の画像を渡したときに、その画像の欄が開く。
+            if (restored === kept) remember();
+            else write(true);
         },
     );
     useEffect(() => history.subscribe((event) => follow(event)), [history]);
+    const onMount = useEffectEvent(() => {
+        if (latest.current.panel !== initial.panel) write(true);
+    });
     const onUnmount = useEffectEvent(settle);
     const onPageHide = useEffectEvent(() => {
         if (pending.current === undefined) return;
@@ -135,6 +146,7 @@ export function useBookView(book: OpenBook, initial: BookView) {
         keepUnsaved(history.location.state, latest.current);
     });
     useEffect(() => {
+        onMount();
         const listener = () => onPageHide();
         window.addEventListener("pagehide", listener);
         return () => {

@@ -60,7 +60,9 @@ export interface BookView extends BookRoute {
      * その手前から別の手を試す前の局面。
      */
     left?: readonly BookRoute[];
-    /** 入口から欄で始めて、まだ何も開いていない。欄を閉じると、選んでいない盤でなく、入口へ戻る。 */
+    /**
+     * 入口から欄で始めて、後ろの盤をまだ見ても動かしてもいない。欄を閉じると、選んでいない盤でなく、入口へ戻る。
+     */
     startsInPanel?: boolean;
 }
 
@@ -101,9 +103,7 @@ export function startView(line: BookLine, ply = line.startPly, about?: Opening):
 const DEPTH = 3;
 
 const kept = (view: BookView | null, depth = DEPTH): BookView | null =>
-    view && depth > 0
-        ? { ...withPanel(view, "moves"), before: kept(view.before, depth - 1) }
-        : null;
+    view && depth > 0 ? { ...view, panel: "moves", before: kept(view.before, depth - 1) } : null;
 
 /**
  * `view` から切り出した定跡を開く画面。開いた手順の、分かれた所から先は切り出しに入らないので、
@@ -210,9 +210,11 @@ function rejoin(view: BookView): BookView {
     return rejoin({ ...view, line, from, left: view.left?.slice(0, -1) });
 }
 
-/** 開いた手順の上にいれば、見ている所を覚える。同じ手順に合流したときは、先の手も戻す。 */
+/**
+ * 盤が動いた後の画面。開いた手順の上にいれば、見ている所を覚える。同じ手順に合流したときは、先の手も戻す。
+ */
 function track(now: BookView, shown = now.opened.shown): BookView {
-    const { left: _, ...joined } = rejoin(now);
+    const { left: _, startsInPanel: __, ...joined } = rejoin(now);
     const left = stillLeft(rejoin(now), now.ply);
     const view: BookView = left.length > 0 ? { ...joined, left } : joined;
     if (isAway(view)) return view;
@@ -238,16 +240,11 @@ export const fromEntrance = (view: BookView): BookView => ({
     startsInPanel: replacesBoard(view.panel) && isUntouched(view),
 });
 
-/** 入口から始めた印は、盤を差し替える欄の間だけ残す。 */
-function withPanel(view: BookView, panel: BookPanel): BookView {
-    return { ...view, panel, startsInPanel: replacesBoard(panel) ? view.startsInPanel : undefined };
-}
-
 /** 盤を差し替えて使う欄は、別の手順へ移ったら閉じる。 */
 const panelAfterMove = (panel: BookPanel): BookPanel => (replacesBoard(panel) ? "moves" : panel);
 
 const moveTo = (view: BookView, route: BookRoute, given = view.given): ViewChange => ({
-    view: track(withPanel({ ...view, ...route, given }, panelAfterMove(view.panel))),
+    view: track({ ...view, ...route, given, panel: panelAfterMove(view.panel) }),
     history: "push",
 });
 
@@ -475,7 +472,8 @@ export const isBrowsing = ({ panel }: BookView) => panel === "moves" || panel ==
 
 /** 検討は次の手の欄の中で始まるので、「戻る」で止めるものにしない。 */
 export function setPanel(view: BookView, panel: BookPanel): ViewChange {
-    const next = withPanel(view, panel);
+    const startsInPanel = replacesBoard(panel) ? view.startsInPanel : undefined;
+    const next = { ...view, panel, startsInPanel };
     return { view: next, history: isBrowsing(next) || panel === view.panel ? "replace" : "push" };
 }
 

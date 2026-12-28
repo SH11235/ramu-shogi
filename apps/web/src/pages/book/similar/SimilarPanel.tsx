@@ -178,7 +178,9 @@ export function SimilarPanel({
     }, [whole, panel]);
     // 途中で切れた札を出さない。欄ごと送るときは、送って見る。
     const room = whole ? null : rest;
-    const roomy = phone || whole ? LOW_CELL : isNarrow(layout) ? SMALL_CELL : SIMILAR_CELL;
+    // 低い欄のツリーの横では、盤を広げると、盤の隣の言葉が折れる。
+    const lowCell = whole && tree && !slim ? LOWEST_CELL : LOW_CELL;
+    const roomy = phone || whole ? lowCell : isNarrow(layout) ? SMALL_CELL : SIMILAR_CELL;
     // 低い欄では、2 枚が入るまで盤を小さくする。
     const cellFor = (cards: number) =>
         Math.floor((((room ?? 0) - OTHER_HEADING) / cards - CARD_PAD) / 9);
@@ -210,7 +212,7 @@ export function SimilarPanel({
             )}
             {!isTitled && (
                 <div className="flex min-h-10 shrink-0 items-center justify-between gap-2 border-b border-border px-2 md:px-0">
-                    <h2 className="text-base font-medium">{t("bookPage.similar.title")}</h2>
+                    <h3 className="text-base font-medium">{t("bookPage.similar.title")}</h3>
                     {!isOutside && <CloseIconButton className="size-10" onClick={close} />}
                 </div>
             )}

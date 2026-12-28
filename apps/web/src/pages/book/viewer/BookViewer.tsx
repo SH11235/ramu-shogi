@@ -58,7 +58,7 @@ import {
 import { FindMenu } from "./FindMenu";
 import { HelpDialog } from "./HelpDialog";
 import { PANEL_TITLE_HEIGHT } from "./Panel";
-import { besideLine, coversPage, lacksImage, PanelArea } from "./PanelArea";
+import { besideLine, coversPage, PanelArea } from "./PanelArea";
 import { ReturnButton } from "./ReturnButton";
 import { TitleRow } from "./TitleRow";
 import { useBookKeys } from "./useBookKeys";
@@ -291,16 +291,16 @@ export function BookViewer({
     onClose,
 }: BookViewerProps) {
     const state = useSyncExternalStore(book.subscribe, book.getState);
-    const { view, latestView, update } = useBookView(book, initial);
+    const [image, setImage] = useState<ImageReview | null>(
+        work?.image ?? (after.given?.image ? { file: after.given.image, unread: true } : null),
+    );
+    const { view, latestView, update } = useBookView(book, initial, image !== null);
     const { probe, layout } = useBookLayout();
     const room = useNoticeRoom(layout);
     const { moves: shownMoves, failure, ...shown } = useBookLine(book, view, state.additions);
     const record = useRecordOutcome(view, shown.line);
     // 開き直すと、前の画面が片付くときに記録が消える。その前の、初めの描画で読む。
     const tree = useTreeView(book.id, view);
-    const [image, setImage] = useState<ImageReview | null>(
-        work?.image ?? (after.given?.image ? { file: after.given.image, unread: true } : null),
-    );
     // 履歴から戻ってきたときは、欄を開いた状態で始まる。
     const { placing, boards, setPlacing, ...placed } = usePlacing(
         () =>
@@ -322,7 +322,7 @@ export function BookViewer({
     const [notice, setNotice] = useState<ShownNotice | null>(null);
     const [changed, setChanged] = useState<ReadonlySet<string>>(new Set());
     const [reported, setReported] = useState(openFailure);
-    const entering = view.startsInPanel === true && !lacksImage({ view, image });
+    const entering = view.startsInPanel === true;
 
     const { sfen } = shown.current;
     // 行ごと替わると、マウスが離れた知らせは来ない。

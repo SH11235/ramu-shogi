@@ -1,5 +1,5 @@
 import type { BookLine, SimilarPosition } from "@shogi/book-client";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
@@ -191,6 +191,28 @@ describe("定跡に無い局面", () => {
         };
         show(startView(outside, 3), findAll, { layout: bookLayout(390, 664) });
         expect(await screen.findAllByRole("button", { name: /最善/ })).toHaveLength(3);
+    });
+
+    it("低い欄のツリーの横では、盤の隣の言葉が折れないように、札の盤を小さくする", async () => {
+        const Low = ({ tree }: { tree: boolean }) => (
+            <SimilarPanel
+                at={useBookViewer().current}
+                height={190}
+                returning={returning}
+                tree={tree}
+            />
+        );
+        const width = async (tree: boolean) => {
+            show(startView(outside, 3), undefined, {
+                layout: bookLayout(844, 390),
+                children: <Low tree={tree} />,
+            });
+            const board = (await card()).querySelector("[data-cell]")?.parentElement;
+            const shown = Number.parseFloat(board?.style.width ?? "");
+            cleanup();
+            return shown;
+        };
+        expect(await width(true)).toBeLessThan(await width(false));
     });
 
     it.each([

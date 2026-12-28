@@ -11,16 +11,15 @@ import { MovesArea } from "../moves/MovesArea";
 import type { MoveTable } from "../moves/useMoveTable";
 import { PlacePanel } from "../place/PlacePanel";
 import type { TreeView } from "../tree/useTreeView";
+import { replacesBoard } from "../view";
 import { type BookViewer, useBookViewer } from "./context";
 import { useNoticeRoom } from "./useBookLayout";
-import { editsBoard } from "./values";
 
 /** 横長は盤の右、ほかは盤の下に、欄の全部を 1 つの枠で出す。 */
-function areaStyle(viewer: ReturnType<typeof useBookViewer>): CSSProperties {
-    const { layout } = viewer;
+function areaStyle({ view, layout }: BookViewer): CSSProperties {
     const { kind, cell, pageHeight, panelHeight, movesWidth, lineWidth } = layout;
     if (kind === "phone") {
-        const height = editsBoard(viewer)
+        const height = replacesBoard(view.panel)
             ? pageHeight - APP_HEADER_HEIGHT - 9 * cell - 20
             : panelHeight;
         return { width: rem(movesWidth), height: rem(height) };
@@ -42,10 +41,6 @@ export const besideLine = ({ view, layout }: Pick<BookViewer, "view" | "layout">
 export const coversPage = ({ view, layout }: Pick<BookViewer, "view" | "layout">) =>
     layout.kind === "phone" && (view.panel === "added" || view.panel === "cut");
 
-/** 渡された画像は履歴に残らない。戻る・進むで画像の欄だけが開いたら、代わりに次の手を出す。 */
-export const lacksImage = ({ view, image }: Pick<BookViewer, "view" | "image">) =>
-    view.panel === "image" && !image;
-
 interface PanelAreaProps {
     analysis: AnalysisSwitch;
     reader: ReaderState;
@@ -60,7 +55,7 @@ export function PanelArea({ analysis, reader, table, exporting, tree }: PanelAre
     const { view, layout } = viewer;
     const { panel } = view;
     const room = useNoticeRoom(layout);
-    if (panel === "moves" || panel === "analyze" || lacksImage(viewer)) {
+    if (panel === "moves" || panel === "analyze") {
         return (
             <div style={areaStyle(viewer)}>
                 <MovesArea
