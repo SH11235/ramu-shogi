@@ -12,7 +12,7 @@ import type { OpenFailure } from "../BookPage";
 import { deferred } from "../book-test-support";
 import { seenPlace } from "../link";
 import { sampleLine, sampleView } from "../sample";
-import { type BookView, choose, openLine, startView } from "../view";
+import { type BookView, choose, openLine, setPanel, startView } from "../view";
 
 const pickBookFile = vi.hoisted(() => vi.fn());
 vi.mock("./pickFile", () => ({ pickBookFile }));
@@ -497,6 +497,19 @@ describe("前に渡した棋譜と局面", () => {
         expect(alert.isConnected).toBe(false);
     });
 
+    it("自分の定跡の札で違うファイルを選んでも、その札から、その所で開き直せる", async () => {
+        const [last, earlier] = [kifu("0", "甲"), kifu("1", "丙")];
+        const source = { kind: "recent", id: "a1" } as const;
+        const view = earlier.view as BookView;
+        const onOpen = await show(createClient({ ...mine, last, earlier: [earlier] }), {
+            failure: { source, view, code: "notBook" },
+        });
+        const file = new File([], "my-book.ybb");
+        pickBookFile.mockResolvedValueOnce({ file });
+        fireEvent.click(screen.getByRole("button", { name: "別のファイルを選ぶ" }));
+        await waitFor(() => expect(onOpen).toHaveBeenCalledWith({ ...source, file }, { view }));
+    });
+
     it("前の棋譜を開いている進みは、押した札に出す", async () => {
         const earlier = [kifu("1", "丙")];
         await show(createClient({ ...sample, last: kifu("0", "甲"), earlier }), {
@@ -675,6 +688,17 @@ describe("一覧を出した後に、別のタブで手を足した定跡", () =
             within(screen.getByRole("alertdialog")).getByRole("button", { name: "一覧から消す" }),
         );
         await waitFor(() => expect(screen.queryByText("my-book")).toBeNull());
+    });
+
+    it("消すのをやめたら、開けなかった理由と次の手を残す", async () => {
+        const client = createClient(mine);
+        await show(client, { failure: failed({ kind: "recent", id: "a1" }, "gone") });
+        client.addElsewhere(3);
+        await menu("一覧から消す");
+        const dialog = await screen.findByRole("alertdialog", { name: "my-book" });
+        fireEvent.click(within(dialog).getByRole("button", { name: "やめる" }));
+        await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+        within(screen.getByRole("alert")).getByRole("button", { name: "選び直す" });
     });
 
     it("ブラウザから消す前に残し直されていたら、もう一度確かめる", async () => {
@@ -889,6 +913,16 @@ describe("ほかの画面から渡された棋譜", () => {
         expect(client.forgetPlaces).not.toHaveBeenCalled();
     });
 
+    it("開けなかった定跡を一覧から消しても、渡された棋譜で別の定跡を開ける", async () => {
+        const other = { ...mine, id: "b2", name: "other.db" };
+        const onOpen = await show(createClient(mine, other), { failure });
+        await menu("一覧から消す");
+        await waitFor(() => expect(screen.queryByText("my-book")).toBeNull());
+        expect(screen.queryByRole("alert")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: /^other.*1手目/ }));
+        expect(onOpen).toHaveBeenLastCalledWith({ kind: "recent", id: "b2" }, { given });
+    });
+
     it("最初からを選ぶと、渡された棋譜を使わない", async () => {
         const onOpen = await show(createClient(mine), { failure });
         await menu("最初から");
@@ -922,6 +956,16 @@ describe("開く失敗", () => {
         await waitFor(() => expect(onOpen).toHaveBeenCalledWith({ kind: "file", ...next }, {}));
     });
 
+    it("見本で駒を並べられなければ、やり直しのボタンは、入口の並びを分けずに後ろへ置く", async () => {
+        const { view } = setPanel(sampleView(null), "place");
+        const source = { kind: "sample", url: "/s" } as const;
+        const onOpen = await show(createClient(), { failure: { source, view, code: "network" } });
+        const names = screen.getAllByRole("button").map(({ textContent }) => textContent);
+        expect(names.slice(2, 5)).toEqual(["駒を並べる", "定跡ファイルを開く", "もう一度"]);
+        fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
+        expect(onOpen).toHaveBeenCalledWith(source, { view });
+    });
+
     it("最初から開けなかった定跡は、もう一度でも選び直しても最初から開く", async () => {
         const source = { kind: "recent", id: "a1" } as const;
         const again = { ...failed(source, "network"), fromStart: true };
@@ -941,7 +985,7 @@ describe("開く失敗", () => {
         pickBookFile.mockResolvedValueOnce({ file });
         fireEvent.click(screen.getByRole("button", { name: "別のファイルを選ぶ" }));
         await waitFor(() =>
-            expect(other).toHaveBeenCalledWith({ kind: "file", file }, { fromStart: true }),
+            expect(other).toHaveBeenCalledWith({ ...source, file }, { fromStart: true }),
         );
     });
 

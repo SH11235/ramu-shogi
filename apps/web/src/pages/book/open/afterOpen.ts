@@ -1,4 +1,5 @@
 import type { BookSource, OpenBook, RecentBook } from "@shogi/book-client";
+import type { OpenOptions } from "../BookPage";
 import { SAMPLE_ID } from "../sample";
 
 /** 定跡を開いた後に知らせること。 */
@@ -15,10 +16,7 @@ export interface AfterOpen {
     given: { message: string | null; image: File | null } | null;
 }
 
-interface OpenedFrom extends Partial<Pick<AfterOpen, "given">> {
-    /** この画面で書き出したか切り出したファイル。 */
-    made?: boolean;
-}
+type OpenedFrom = Partial<Pick<AfterOpen, "given">> & Pick<OpenOptions, "made">;
 
 /** `recent` は、開く前の一覧。 */
 export function afterOpen(

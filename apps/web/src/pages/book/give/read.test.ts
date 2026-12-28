@@ -125,6 +125,34 @@ describe("このアプリの付属の定跡のリンク", () => {
         expect(readGivenText(broken)).toMatchObject({ record: { ...stopped, ply: 1 } });
     });
 
+    it("手の抜けた所より先へは進めない", () => {
+        const base = "https://ramu-shogi.sh11235.com/book?book=sample&ply=3&moves=";
+        for (const [moves, played] of [
+            ["7g7f..3c3d", ["7g7f"]],
+            ["7g7f.3c3d.", ["7g7f", "3c3d"]],
+        ] as const) {
+            expect(readGivenText(base + moves)).toMatchObject({
+                record: { line: { moves: played }, cut: { usi: null }, ply: played.length },
+            });
+        }
+    });
+
+    it("前後の言葉と一緒に写しても、リンクの局面を読む。棋譜に書き添えたものは読まない", () => {
+        const written = link(startView(line, 7));
+        const end = walkLine(line)[7].sfen;
+        for (const text of [
+            `▲７六歩からの矢倉です ${written}`,
+            `${written}\nここで 1 手`,
+            `見て (${written})`,
+            `これ→${written}。`,
+        ]) {
+            expect(boardAt(text)).toBe(end);
+            expect(readGivenText(text)).toMatchObject({ record: { line, cut: null, ply: 7 } });
+        }
+        const kifu = `手合割：平手\n*${written}\n   1 ２六歩(27)\n`;
+        expect(readGivenText(kifu)).toMatchObject({ record: { line: { moves: ["2g2f"] } } });
+    });
+
     it("端末の中だけで通じるリンクと、読めない局面のリンクは、別の局面にせずに断る", () => {
         const base = "https://ramu-shogi.sh11235.com/book";
         for (const text of [
@@ -132,7 +160,9 @@ describe("このアプリの付属の定跡のリンク", () => {
             `${base}?book=a1`,
             `${base}?book=sample&start=9%2F9%20b%20-%203&moves=7g7f`,
             `${base}?book=sample&moves=7g7.3c3d`,
-            "https://example.org/else/book?book=sample&opening=kakugawari",
+            `${base}?book=sample&opening=none`,
+            "https://ramu-shogi.sh11235.com/else/book?book=sample&opening=kakugawari",
+            "https://example.org/book?book=sample&opening=kakugawari",
         ]) {
             expect(readGivenText(text).kind).toBe("unreadable");
             expect(readGivenPosition(text).kind).toBe("unreadable");

@@ -44,6 +44,8 @@ export interface OpenOptions {
     link?: BookSearch;
     /** 開いた定跡で、渡された棋譜か画像を開く。 */
     given?: GivenRecord | File;
+    /** この画面で書き出したか切り出したファイル。 */
+    made?: boolean;
 }
 
 /** 開き直すときも変わらない、開く所。 */
@@ -97,7 +99,7 @@ export default function BookPage() {
 
     async function openAt(
         source: BookSource,
-        { fromStart, ...place }: OpenOptions,
+        { fromStart, made, ...place }: OpenOptions,
         signal: AbortSignal,
     ): Promise<Opened> {
         const { opening: name, view: kept, link, given } = place;
@@ -138,7 +140,7 @@ export default function BookPage() {
                 view: record ? receivedView(view, record) : view,
                 after: afterOpen(source, recent, book, {
                     given: image || message ? { image, message } : null,
-                    made: kept !== undefined,
+                    made,
                 }),
                 serial,
             };

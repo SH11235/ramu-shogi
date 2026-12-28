@@ -348,8 +348,11 @@ export function BookViewer({
         notify,
         settleNotice: () => setNotice((now) => (now?.notice.persistent ? now : null)),
         markChanged: (keys) => setChanged(new Set(keys)),
-        openBook: (source, { keepView, view: chosen } = {}) =>
-            onOpen(source, { view: keepView ? latestView() : chosen }),
+        openBook(source, { keepView, view: chosen } = {}) {
+            // いまの手順で開くファイルは、この画面で作ったものだけ。
+            const kept = keepView ? latestView() : chosen;
+            return onOpen(source, { view: kept, made: source.kind === "file" && !!kept });
+        },
         closeBook: onClose,
     };
 

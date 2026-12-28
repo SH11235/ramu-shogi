@@ -367,6 +367,14 @@ describe("入口から始めた駒並べ", () => {
         expect(onClose).toHaveBeenCalledOnce();
     });
 
+    it("欄を開いたまま戻ってきたら、見ていた局面の駒から始める", async () => {
+        await show(setPanel(startView(YAGURA, 2), "place").view);
+        const pieces = (square: string) =>
+            document.querySelectorAll(`[data-square="${square}"] img`);
+        expect(pieces("7f")).toHaveLength(1);
+        expect(pieces("7g")).toHaveLength(0);
+    });
+
     it("手順を見ている途中で開いた欄は、閉じると、見ていた局面へ戻る", async () => {
         const { press, onClose } = await show(startView(YAGURA, 2, { opening: "yagura" }));
         await press("局面を探す");

@@ -17,8 +17,9 @@ import { createTestBook, HIRATE, testGroup } from "./book-test-support";
 import { exportStoreOf } from "./export/exportStore";
 import { useBookExport } from "./export/useBookExport";
 import { seenPlace } from "./link";
+import type { AfterOpen } from "./open/afterOpen";
 import type { OpenScreen } from "./open/OpenScreen";
-import { sampleLine } from "./sample";
+import { hirateLine, sampleLine } from "./sample";
 import { keepUnsaved } from "./unsaved";
 import { type BookView, openLine, startView } from "./view";
 
@@ -26,6 +27,7 @@ type ViewerProps = Screen & { client: BookClient; book: OpenBook; initial: BookV
 interface Screen {
     onOpen: (source: BookSource, options?: OpenOptions) => void;
     onClose: () => void;
+    after: AfterOpen;
 }
 const page = vi.hoisted(() => ({
     client: {} as Partial<BookClient>,
@@ -446,6 +448,24 @@ it("初めて開く定跡は、一本道の間をとばして、手の分かれ�
     await start(MINE);
     screen.getByText("1 手目から");
 });
+
+it.each([
+    { made: undefined, unstored: null, offersStore: true },
+    { made: true, unstored: "選んだ.db", offersStore: false },
+])(
+    "見ていた続きを選んで開くファイルを、画面で作ったファイル ($made) と取り違えない",
+    async ({ made, unstored, offersStore }) => {
+        const { book } = createTestBook({ "": "2g2f:44" });
+        page.client.recent = async () => [];
+        page.client.open = async () => ({ ...book, id: "mine", reopenable: false });
+        const { start } = await show();
+        const file = new File([], "選んだ.db");
+        await start({ kind: "file", file }, { view: startView(hirateLine()), made });
+        const { after } = page.screen;
+        expect(after?.unstored?.name ?? null).toBe(unstored);
+        expect(after?.offersStore).toBe(offersStore);
+    },
+);
 
 it("取得できなかった見本を開き直しても、URL の欄と手数を保つ", async () => {
     const { book } = createTestBook({ "": "2g2f:44" });

@@ -82,7 +82,7 @@ export function OpenScreen({
 }: OpenScreenProps): ReactElement {
     // 開けなかった定跡は、選び直さないと開けなくなっていることがある。
     const recent = useRecentBooks(client, failed);
-    /** 開けなかった札を消した後の、その失敗。 */
+    /** 開けなかった札を消した後の、その失敗。理由だけを出さず、渡された棋譜は残す。 */
     const [settled, setSettled] = useState<OpenFailure | null>(null);
     const isOpening = opening !== null;
     // 開き直している間に消すと、札の並びと、札に出している所が動く。
@@ -101,7 +101,7 @@ export function OpenScreen({
         unreadable: t("bookPage.give.unreadable"),
     };
     /** ほかの画面から渡されて、まだ開けていない棋譜。どの定跡を選んでも、それで開く。 */
-    const given = gave ? undefined : (opening ?? failure ?? asking)?.given;
+    const given = gave ? undefined : (opening ?? kept ?? asking)?.given;
     const handed: RecentBook["last"] =
         given && !(given instanceof File) && given.ply !== undefined
             ? { line: given.line, ply: given.ply }
@@ -163,8 +163,10 @@ export function OpenScreen({
         if (picked) open({ kind: "recent", id, ...picked }, options);
     }
 
-    async function forgetPlace(book: RecentBook, place: SeenPlace) {
+    /** `isFailed` は、開けなかった理由を出している札か。 */
+    async function forgetPlace(book: RecentBook, place: SeenPlace, isFailed: boolean) {
         await recent.forgetPlace(book, place);
+        if (isFailed) setSettled(failure);
         heading.current?.focus();
     }
 
@@ -172,8 +174,8 @@ export function OpenScreen({
     function forget(book: RecentBook, shown: SeenPlace | null) {
         const others = otherPlaces(book, shown);
         if (book.id === SAMPLE_ID && shown && others.length > 0) {
-            if (isIn(book, failure) && !placeAt(others, failure?.view)) setSettled(failure);
-            return void forgetPlace(book, shown);
+            const isFailed = isIn(book, failure) && !placeAt(others, failure?.view);
+            return void forgetPlace(book, shown, isFailed);
         }
         // 済んだことを出している札には、見ていた所が出ていない。
         const isDone = works.get(book.id)?.state === "done";
@@ -187,11 +189,12 @@ export function OpenScreen({
 
     async function remove({ book, of, shown }: Removal) {
         setRemoval(null);
-        if (of === "row" && isIn(book, failure)) setSettled(failure);
         const left = await (of === "stored" ? recent.removeStored(book) : recent.forget(book));
         if (left) return of === "row" ? forget(left, shown) : askRemoval({ book: left, of, shown });
+        if (of !== "row") return;
+        if (isIn(book, failure)) setSettled(failure);
         // 行ごと消えるボタンに、フォーカスを残さない。
-        if (of === "row") heading.current?.focus();
+        heading.current?.focus();
     }
 
     function askRemoval(next: Removal) {
@@ -231,6 +234,7 @@ export function OpenScreen({
         if (!failure) return null;
         const { source, opening: name, code, ...place } = failure;
         const { text, recovery } = openFailure(code, source.kind);
+        const chooseAgain = () => book && void openIn(book, place, true);
         const actions = {
             retry: {
                 label: t("bookPage.open.retry"),
@@ -238,11 +242,12 @@ export function OpenScreen({
             },
             chooseOther: {
                 label: t("bookPage.open.chooseOther"),
-                onSelect: () => void chooseFile(place),
+                // 前の定跡の札で違うファイルを選んだだけなら、その定跡の選び直し。
+                onSelect: book ? chooseAgain : () => void chooseFile({ given: place.given }),
             },
             chooseAgain: {
                 label: t("bookPage.open.chooseAgain"),
-                onSelect: () => book && void openIn(book, place, true),
+                onSelect: chooseAgain,
             },
             reload: {
                 label: t("bookPage.viewer.reload"),
@@ -328,10 +333,8 @@ export function OpenScreen({
                                     isLocked: isIn(book, opening),
                                     failure: isAt(failure, place) ? failureLine(book) : null,
                                     onOpen: () => void openIn(book, { view }),
-                                    onForget: () => {
-                                        if (isAt(failure, place)) setSettled(failure);
-                                        void forgetPlace(book, place);
-                                    },
+                                    onForget: () =>
+                                        void forgetPlace(book, place, isAt(failure, place)),
                                 })}
                                 item={({ book, shown, isAt }) => ({
                                     opening: waitingAt(isAt(opening, null)),

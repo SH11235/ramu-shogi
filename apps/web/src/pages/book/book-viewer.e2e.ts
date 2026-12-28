@@ -1510,6 +1510,130 @@ test("定跡でないファイルは、理由と次の手を出し、選び直�
     await expect(candidates(page).first()).toContainText("7六歩");
 });
 
+/** 端末に残った付属の定跡を消し、取り直せないようにする。 */
+async function loseSample(page: Page) {
+    await page.route(/sample\.ybb/, (route) => route.abort());
+    await page.evaluate(async () => {
+        const root = await navigator.storage.getDirectory();
+        for await (const name of root.keys()) await root.removeEntry(name, { recursive: true });
+    });
+}
+
+/** 先手の名前と初手。 */
+const KIFUS = { 甲: "２六歩(27)", 丙: "７六歩(77)", 丁: "９六歩(97)" };
+
+/** 棋譜を、付属の定跡に 1 つずつ貼って入口へ戻る。後のものほど前に並ぶ。 */
+async function leaveKifus(page: Page) {
+    await page.goto("/book");
+    await expect(page.getByRole("button", { name: /^矢倉/ })).toBeVisible();
+    for (const [name, move] of Object.entries(KIFUS)) {
+        await paste(page, `先手：${name}\n後手：乙\n手数----指手---------消費時間--\n1 ${move}\n`);
+        await expect(position(page, 1)).toBeAttached({ timeout: 20_000 });
+        await page.goBack();
+        await expect(page.getByRole("button", { name: new RegExp(`^${name} 対 乙`) })).toHaveCount(
+            2,
+        );
+    }
+}
+
+for (const size of [
+    [1280, 800],
+    [820, 1180],
+    [390, 664],
+    [320, 568],
+] as const) {
+    test(`${size.join("×")} で、開けなかった理由は押したもののすぐ下に出て、ボタンの幅を変えない`, async ({
+        page,
+        context,
+    }) => {
+        await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+        await page.setViewportSize({ width: size[0], height: size[1] });
+        await withoutPickers(page);
+        await leaveKifus(page);
+        const more = page.getByRole("button", { name: /^ほか/ });
+        const reason = page.getByRole("alert");
+        const isBelow = async (pressed: Locator) => {
+            await expect(reason).toHaveCount(1);
+            await expect(reason).toBeVisible();
+            const from = await boxOf(pressed);
+            // 枠は段の幅いっぱいに広がるので、中の字で測る。
+            const to = await reason.evaluate((element) => {
+                const inside = document.createRange();
+                inside.selectNodeContents(element);
+                const { x, y, width } = inside.getBoundingClientRect();
+                return { x, y: y + window.scrollY, width };
+            });
+            const gap = to.y - (from.y + from.height);
+            expect(gap).toBeGreaterThanOrEqual(0);
+            expect(gap).toBeLessThan(from.height);
+            const shared = Math.min(from.x + from.width, to.x + to.width) - Math.max(from.x, to.x);
+            expect(shared).toBeGreaterThan(Math.min(from.width, to.width) / 2);
+        };
+
+        const names = ["棋譜を貼る", "画像から", "駒を並べる", "定跡ファイルを開く"];
+        const button = (name: string) => page.getByRole("button", { name, exact: true });
+        const widths = () =>
+            Promise.all(names.map(async (name) => (await boxOf(button(name))).width));
+        const before = await widths();
+        const chooser = page.waitForEvent("filechooser");
+        await button("定跡ファイルを開く").click();
+        await (await chooser).setFiles(upload("メモ.txt", "定跡ではない"));
+        await isBelow(button("定跡ファイルを開く"));
+        expect(await widths()).toEqual(before);
+
+        await loseSample(page);
+        await button("駒を並べる").click();
+        await expect(reason).toContainText("取得できませんでした");
+        await isBelow(button("駒を並べる"));
+        expect(await widths()).toEqual(before);
+
+        if (await more.isVisible()) await more.click();
+        for (const name of Object.keys(KIFUS)) {
+            const card = page.getByRole("button", { name: new RegExp(`^${name} 対 乙.*手目`) });
+            await card.click();
+            await expect(page.getByRole("progressbar")).toHaveCount(0);
+            await isBelow(card);
+        }
+    });
+}
+
+for (const size of [
+    [1280, 800],
+    [390, 664],
+] as const) {
+    test(`${size.join("×")} で「続きから」の札の右下を押しても、メニューでなく続きが開く`, async ({
+        page,
+    }) => {
+        await openSample(page, size);
+        await page.goto("/book");
+        const card = page.getByRole("button", { name: /^角換わり 12手目/ });
+        await expect(card).toBeVisible();
+        // 時刻のある所。上の角には「…」がある。
+        const { x, y, width, height } = await boxOf(card);
+        await page.mouse.click(x + width - 24, y + height - 10);
+        await expect(board(page)).toBeVisible({ timeout: 20_000 });
+        await at(page, 12);
+    });
+}
+
+test("390×664 で反則のある棋譜を盤に貼り、その知らせが出ている間も、盤の駒を選べる", async ({
+    page,
+    context,
+}) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await openSample(page, [390, 664]);
+    await openEntry(page, "駒を並べる");
+    await page.evaluate(() =>
+        navigator.clipboard.writeText("startpos moves 2g2f 8c8d 7g7f 8d8e P*8g 3c3d"),
+    );
+    await page.getByRole("button", { name: "局面を貼る" }).click();
+    const told = page.getByText("5手目 ☗8七歩 は反則");
+    await expect(told).toBeVisible();
+    await board(page).locator('[data-square="8b"]').click();
+    await expect(page.getByRole("button", { name: "消す", exact: true })).toBeVisible();
+    await expect(told).toBeVisible();
+});
+
 test("研究ノートの変化の途中から定跡へ移り、見て回った後でも 1 回で同じ局面に戻る", async ({
     page,
 }) => {

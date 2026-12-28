@@ -383,7 +383,9 @@ export function readPosition(source: string): GivenPosition | null {
         };
     }
     // 持ち駒や手が合わずに断った SFEN の、盤だけを読み直さない。
-    const board = SFEN.test(text.replace(/\s+/g, " ")) ? null : BOARD_ONLY.exec(text)?.[1];
+    const board = SFEN.test(text.replace(/\s+/g, " "))
+        ? null
+        : BOARD_ONLY.exec(text.replace(/[^\S\n]+/g, " "))?.[1];
     try {
         const position = board ? parseStudySfen(`${board} b -`) : null;
         return position && fits(position) ? { position, stopped: null } : null;
