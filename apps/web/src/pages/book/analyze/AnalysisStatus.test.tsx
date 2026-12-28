@@ -29,7 +29,7 @@ function show(room: number, running: boolean, from?: number, to = from ?? 0) {
 
 it.each([
     [160, "深さ 12〜14読みを隠す"],
-    [150, "深さ 12〜14隠す"],
+    [149, "深さ 12〜14隠す"],
     [130, "深さ 12〜14隠す"],
     [100, "深さ 12隠す"],
     [56, "隠す"],

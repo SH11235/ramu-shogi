@@ -33,7 +33,7 @@ it.each([
 it("どの幅でも、どの段の字も列に収まる", () => {
     const names = ["2六歩", "同歩成", "5八金左上", "2二角不成", "3三桂右不成"];
     const values = ["", null, "0", "+44", "-1234", "+31993"];
-    const tags = [undefined, "棋譜の手", "定跡の局面"];
+    const tags = [undefined, "棋譜の手", "定跡の局面", "In book", "Repetition"];
     for (let width = 72; width <= 160; width++) {
         for (const name of names) {
             for (const value of values) {

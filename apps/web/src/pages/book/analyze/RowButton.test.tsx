@@ -1,3 +1,4 @@
+import { isSlim } from "@shogi/ui/components/book/BookCandidate";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RowActions } from "./adding";
@@ -51,6 +52,14 @@ describe("actionsWidth", () => {
         );
         expect(actionsWidth(both, true)).toBe(actionsWidth({ ...NONE, undo }, true));
         expect(actionsWidth(both, true)).toBeLessThan(actionsWidth(both, false));
+    });
+
+    it("詰めない行では、100 手を過ぎた手数の付いたボタンも 1 段に入る", () => {
+        const width = [...Array(200).keys()].map((n) => 248 + n).find((width) => !isSlim(width));
+        expect(actionsWidth({ ...NONE, source: { ply: 101 } }, false)).toBeLessThanOrEqual(
+            // 手の名前・定跡の値・読んだ値と、ボタンの右の間。
+            (width ?? 0) - 172 - 60 - 6,
+        );
     });
 
     it("何も置かない行は 0", () => {

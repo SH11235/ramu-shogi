@@ -112,6 +112,8 @@ interface Columns {
     /** 続きの手より前にある物の幅。検討の値の列が増える分は `wider`。 */
     used: number;
     wider: number;
+    /** 検討の間の、列の名前の行で、右の空きのほかに使う幅。続きの手の列の名前は含まない。 */
+    names: number;
     /** 続きを開くボタンの幅。 */
     toggle: number;
     /** 手の名前が 1 行に入る、漢字の数。 */
@@ -133,6 +135,7 @@ const WIDE: Columns = {
     end: 8,
     used: 188,
     wider: 64,
+    names: 252,
     toggle: 40,
     letters: 4,
 };
@@ -148,6 +151,7 @@ const TIGHT: Columns = {
     end: 8,
     used: 172,
     wider: 60,
+    names: 234,
     toggle: 40,
     letters: 4,
 };
@@ -163,11 +167,12 @@ const SLIM: Columns = {
     end: 4,
     used: 136,
     wider: 54,
+    names: 192,
     toggle: 32,
     letters: 3,
 };
-/** 列を詰める、狭い行か。 */
-export const isSlim = (width: number) => width < 300;
+/** 列を詰める、狭い行か。この幅からは、詰めなくても「101手目を読む」のボタンが 1 段に入る。 */
+export const isSlim = (width: number) => width < 340;
 /** この幅からは、検討の間も、行の右端のボタンの左に続きの手が入る。 */
 const ROOMY = 460;
 const columnsOf = (width: number) => (isSlim(width) ? SLIM : width < ROOMY ? TIGHT : WIDE);
@@ -533,12 +538,7 @@ export function BookCandidateColumns({
 }: BookCandidateColumnsProps) {
     const columns = columnsOf(width);
     const hasAhead = ahead !== undefined && showsAhead(width, read !== undefined);
-    const room =
-        width -
-        columns.used -
-        columns.wider -
-        2 -
-        (hasAhead ? textWidth(ahead, 12) + AROUND_AHEAD : 0);
+    const room = width - columns.names - (hasAhead ? textWidth(ahead, 12) + AROUND_AHEAD : 0);
     return (
         <div
             className={cn(
