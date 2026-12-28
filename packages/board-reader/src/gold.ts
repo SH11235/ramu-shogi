@@ -244,8 +244,9 @@ function shiftedScores(
 ) {
     return meanScores(infer(model, shifts(pair), 8), k, normal, rotated);
 }
-function shifts(pair: Float32Array) {
-    const batch = new Float32Array(4 * 6144);
+export function shifts(pair: Float32Array) {
+    const stride = pair.length;
+    const batch = new Float32Array(4 * stride);
     const offsets = [
         [1, 0],
         [-1, 0],
@@ -253,12 +254,12 @@ function shifts(pair: Float32Array) {
         [0, -1],
     ];
     for (const [n, [dx, dy]] of offsets.entries()) {
-        for (let c = 0; c < 6; c++)
+        for (let c = 0; c < stride / 1024; c++)
             for (let y = 0; y < 32; y++)
                 for (let x = 0; x < 32; x++) {
                     const px = Math.max(0, Math.min(31, x + dx)),
                         py = Math.max(0, Math.min(31, y + dy));
-                    batch[n * 6144 + c * 1024 + y * 32 + x] = pair[c * 1024 + py * 32 + px];
+                    batch[n * stride + c * 1024 + y * 32 + x] = pair[c * 1024 + py * 32 + px];
                 }
     }
     return batch;

@@ -7,13 +7,13 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
     unreachable()
 }
 
-// Layout in floats: input/output, zero-padded input, temporary output.
+// Layout in floats: input/output, zero-padded input.
 // The JS caller allocates this workspace immediately after __heap_base.
 const N: usize = 16 * 32 * 32;
 const PAD: usize = 16 * 34 * 34;
 #[no_mangle]
 pub extern "C" fn workspace() -> usize {
-    2 * N + PAD
+    N + PAD
 }
 
 // Process two rows of eight adjacent pixels for each output channel. Padding is shared
@@ -24,7 +24,7 @@ unsafe fn layer<const S: usize, const I: usize, const O: usize, const POOL: bool
 ) -> *const f32 {
     let t = S + 2;
     let pad = x.add(N);
-    let tmp = pad.add(PAD);
+
     core::ptr::write_bytes(pad, 0, I * t * t);
     for c in 0..I {
         for y in 0..S {
@@ -67,21 +67,24 @@ unsafe fn layer<const S: usize, const I: usize, const O: usize, const POOL: bool
                     tap!(7, 2 * t + 1);
                     tap!(8, 2 * t + 2);
                 }
-                let out = tmp.add((o * S + y) * S + j * 8);
-                v128_store(out.add(S).cast(), f32x4_pmax(lo, f32x4_splat(0.)));
-                v128_store(out.add(S + 4).cast(), f32x4_pmax(hi, f32x4_splat(0.)));
-                v128_store(out.cast(), f32x4_pmax(a, f32x4_splat(0.)));
-                v128_store(out.add(4).cast(), f32x4_pmax(b, f32x4_splat(0.)));
+                let zero = f32x4_splat(0.);
+                if POOL {
+                    // Reduce two adjacent rows before interleaving even and odd columns.
+                    let left = f32x4_pmax(a, lo);
+                    let right = f32x4_pmax(b, hi);
+                    let even = i32x4_shuffle::<0, 2, 4, 6>(left, right);
+                    let odd = i32x4_shuffle::<1, 3, 5, 7>(left, right);
+                    let out = x.add((o * (S / 2) + row) * (S / 2) + j * 4);
+                    v128_store(out.cast(), f32x4_pmax(f32x4_pmax(even, odd), zero));
+                } else {
+                    let out = x.add((o * S + y) * S + j * 8);
+                    v128_store(out.cast(), f32x4_pmax(a, zero));
+                    v128_store(out.add(4).cast(), f32x4_pmax(b, zero));
+                    v128_store(out.add(S).cast(), f32x4_pmax(lo, zero));
+                    v128_store(out.add(S + 4).cast(), f32x4_pmax(hi, zero));
+                }
             }
         }
-    }
-    if POOL {
-        for i in 0..O * S * S / 4 {
-            let a = tmp.add((i / (S / 2)) * 2 * S + (i % (S / 2)) * 2);
-            *x.add(i) = (*a).max(*a.add(1)).max(*a.add(S)).max(*a.add(S + 1));
-        }
-    } else {
-        core::ptr::copy_nonoverlapping(tmp, x, O * S * S);
     }
     weights.add(O + O * I * 9)
 }

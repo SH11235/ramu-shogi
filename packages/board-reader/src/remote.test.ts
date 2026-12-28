@@ -37,7 +37,7 @@ function setup() {
         },
     };
     const send = vi.fn(async (_url: string, _options: RequestInit) => {
-        const out = new Float32Array(_url.endsWith("pair") ? 58 : 232);
+        const out = new Float32Array(58);
         for (let i = 0; i < out.length; i += 29) out[i] = 1;
         return new Response(out.buffer, {
             headers: { "Content-Type": "application/octet-stream" },
@@ -53,7 +53,7 @@ it("requires opt-in and sends only the requested crop", async () => {
     expect(reading.review).toBe("available");
     await runReview(reading, task, true);
     expect(reading.review).toBe("completed");
-    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledTimes(5);
     for (const [, options] of send.mock.calls) {
         expect(options.body).toEqual(new Uint8Array(3072).fill(255));
         expect(options.credentials).toBe("omit");
@@ -64,11 +64,49 @@ it("discards the whole review on an invalid follow-up", async () => {
     const valid = send.getMockImplementation();
     if (!valid) throw Error();
     send.mockImplementationOnce(valid).mockResolvedValueOnce(
-        new Response(new Uint8Array(928), {
+        new Response(new Uint8Array(232), {
             headers: { "Content-Type": "application/octet-stream" },
         }),
     );
     await runReview(reading, task, true);
     expect(reading.review).toBe("failed");
     expect(reading.squares).toEqual([]);
+});
+it("restores the original order for shifted and rotated rows", async () => {
+    const { reading, task, send } = setup();
+    let result: Float32Array | undefined;
+    task.steps = function* () {
+        yield { indices: [1], shifted: false };
+        result = yield { indices: [1], shifted: true };
+        return [];
+    };
+    let call = 0;
+    send.mockImplementation(async () => {
+        const n = call++;
+        const out = new Float32Array(58);
+        out[n] = 1;
+        out[29 + n] = 1;
+        return new Response(out.buffer, {
+            headers: { "Content-Type": "application/octet-stream" },
+        });
+    });
+    await runReview(reading, task, true);
+    expect(reading.review).toBe("completed");
+    expect(Array.from(result ?? []).flatMap((x, i) => (x ? [i % 29] : []))).toEqual([
+        1, 2, 2, 1, 3, 4, 4, 3,
+    ]);
+});
+it("splits three candidates into independent pairs and rolls back on any failure", async () => {
+    const { reading, task, send } = setup();
+    task.steps = function* () {
+        yield { indices: [0, 1, 2], shifted: false };
+        return [{ piece: "G", choices: ["G"], doubtful: true }];
+    };
+    send.mockRejectedValueOnce(new Error("offline"));
+    await runReview(reading, task, true);
+    expect(reading.review).toBe("failed");
+    expect(reading.squares).toEqual([]);
+    expect(send.mock.calls.map(([, options]) => (options.body as Uint8Array).length)).toEqual([
+        3072, 3072, 3072,
+    ]);
 });
