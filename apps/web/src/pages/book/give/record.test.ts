@@ -371,8 +371,8 @@ it("棋譜でも局面でもない文を読まない", () => {
 
 describe("盤に並べる局面", () => {
     const read = (text: string) => {
-        const position = readPosition(text);
-        return position && positionToBookKey(position);
+        const given = readPosition(text);
+        return given && positionToBookKey(given.position);
     };
     const OPENED = "lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w -";
 
@@ -386,7 +386,9 @@ describe("盤に並べる局面", () => {
     it("玉の無い局面も、SFEN の盤の部分だけでも読む", () => {
         const half = "9/9/9/9/9/9/PPPPPPPPP/1B5R1/LNSG1GSNL";
         expect(read(`${half} b - 1`)).toBe(`${half} b -`);
-        expect(read(half)).toBe(`${half} b -`);
+        for (const text of [half, `sfen ${half}`, `${half} w`, `この局面 ${half}`]) {
+            expect(read(text)).toBe(`${half} b -`);
+        }
         const kingless = DIAGRAM.replace("v玉", " ・").replace(" 玉", " ・");
         expect(read(kingless)).toBe(
             "lnsg1g1nl/1r5s1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/7R1/LNSG1GSNL b Bb",
@@ -402,8 +404,20 @@ describe("盤に並べる局面", () => {
             "k8/k8/9/9/9/9/9/9/9 b - 1",
             "RRR6/9/9/9/9/9/9/9/9 b - 1",
             "startpos moves 7g7e",
+            `${OPENED} 2 moves 3c3e`,
+            "4k4/9/9/9/9/9/9/4R4/4K4 b 2R 1",
+            "9/9/9/9/9/9/9/9/9/4K4",
+            "4k4/9/9/9/9/9/9/9/9/4K4 b - 1",
         ]) {
             expect(readPosition(text)).toBeNull();
         }
+    });
+
+    it("途中の手を読めなければ、その手前の局面と、読めなかった手の手数を返す", () => {
+        const cut = readPosition("startpos moves 7g7f 3c3e 2g2f");
+        expect(cut && positionToBookKey(cut.position)).toBe(OPENED);
+        expect(cut?.unreadable).toBe(2);
+        expect(readPosition(`${OPENED} 2 moves 3c3d 2g2e`)?.unreadable).toBe(3);
+        expect(readPosition("startpos moves 7g7f")?.unreadable).toBeNull();
     });
 });

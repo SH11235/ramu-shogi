@@ -11,10 +11,18 @@ interface PasteButtonProps {
     align?: "start" | "end";
     className?: string;
     icon?: ReactNode;
+    /** 名前の後に重ねるもの。 */
+    children?: ReactNode;
 }
 
 /** `棋譜を貼る`・`局面を貼る`。貼り付け欄を、すぐ下に重ねるか、画面の下から出す。 */
-export function PasteButton({ places = false, align = "end", className, icon }: PasteButtonProps) {
+export function PasteButton({
+    places = false,
+    align = "end",
+    className,
+    icon,
+    children,
+}: PasteButtonProps) {
     const { editor, surface, paste, pastePosition, closeEditor, ...give } = useGive();
     const label = pasteLabel(places);
     return (
@@ -32,6 +40,7 @@ export function PasteButton({ places = false, align = "end", className, icon }: 
                 >
                     {icon}
                     {label}
+                    {children}
                 </Button>
             </PopoverTrigger>
             <PopoverContent align={align} aria-label={label} className="w-[420px] pt-2">

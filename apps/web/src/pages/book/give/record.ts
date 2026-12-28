@@ -265,7 +265,8 @@ function readKif(text: string): Draft | null {
 }
 
 // 1 段は 9 升で、成駒が 2 字。長さを限らないと、区切りの無い長い字の並びを読むのに時間がかかる。
-const SFEN_BOARD = /(?<![1-9+a-z])[1-9+a-z]{1,18}(?:\/[1-9+a-z]{1,18}){8}/i;
+// 段が 9 つより多いものは、端の段を落として読まないように、当てはめない。
+const SFEN_BOARD = /(?<![1-9+a-z/])[1-9+a-z]{1,18}(?:\/[1-9+a-z]{1,18}){8}(?![1-9+a-z/])/i;
 const SFEN = new RegExp(`(${SFEN_BOARD.source}) ([bw]) (-|[0-9a-z]{1,40})(?: (\\d+))?`, "i");
 const USI_MOVE = "(?:[1-9][a-i][1-9][a-i]\\+?|[PLNSGBR]\\*[1-9][a-i])";
 const NEXT_USI_MOVE = new RegExp(`[\\s\\p{P}]*(${USI_MOVE})(?![0-9a-z*+])`, "uy");
@@ -355,20 +356,30 @@ export function readRecord(source: string): GivenRecord | null {
     return null;
 }
 
+/** 盤に並べる局面。 */
+export interface GivenPosition {
+    position: PositionState;
+    /** 棋譜の途中の手を読めず、その手前の局面にしたとき、読めなかった手の手数。 */
+    unreadable: number | null;
+}
+
 /**
  * 盤に並べる局面を読む。棋譜なら最後の局面。指し始めるわけではないので、玉の無い局面も、
  * SFEN の盤の部分だけでもよい。
  */
-export function readPosition(source: string): PositionState | null {
+export function readPosition(source: string): GivenPosition | null {
     const text = normalize(source);
     const fits = (position: PositionState) => validateEditedPosition(position) === null;
-    for (const { start, moves } of readDrafts(text)) {
-        if (fits(start)) return moves.length > 0 ? endOf(start, moves) : start;
+    for (const { start, moves, cut } of readDrafts(text)) {
+        if (!fits(start)) continue;
+        const unreadable = cut ? lineOf(start, moves).startPly + moves.length + 1 : null;
+        return { position: moves.length > 0 ? endOf(start, moves) : start, unreadable };
     }
-    const board = SFEN_BOARD.exec(text)?.[0];
+    // 持ち駒や手が合わずに断った SFEN の、盤だけを読み直さない。
+    const board = SFEN.test(text.replace(/\s+/g, " ")) ? null : SFEN_BOARD.exec(text)?.[0];
     try {
         const position = board ? parseStudySfen(`${board} b -`) : null;
-        return position && fits(position) ? position : null;
+        return position && fits(position) ? { position, unreadable: null } : null;
     } catch {
         return null;
     }

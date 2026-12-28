@@ -1,7 +1,7 @@
 import { type PieceType, parseStudySfen } from "@shogi/app-core";
 import type { PlacedPosition, PlacedResult } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type PointerEvent, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestBook, deferred, HIRATE } from "../book-test-support";
@@ -39,7 +39,7 @@ function Screen({ shown = true, layout = bookLayout(1280, 800), from = HIRATE })
         book,
         state: book.getState(),
         current: { position: parseStudySfen(from), sfen: from },
-        view: { flipped: false, panel: "place" },
+        view: { flipped: false, panel: shown ? "place" : "moves" },
         layout,
         actions,
         placing,
@@ -358,6 +358,40 @@ describe("局面を貼る", () => {
         await act(async () => void fireEvent.click(button(t("bookPage.place.pasteSubmit"))));
         expect(board?.position.board["7f"]).toMatchObject({ type: "P" });
         expect(actions.open).not.toHaveBeenCalled();
+    });
+
+    it("途中の手を読めない棋譜は、その手前の局面を並べて、読めなかった手を知らせる", async () => {
+        readText.mockResolvedValueOnce("position startpos moves 7g7f 3c3e 2g2f");
+        render(<Screen />);
+        await paste();
+        expect(board?.position.board["7f"]).toMatchObject({ type: "P" });
+        expect(board?.position.board["2g"]).toMatchObject({ type: "P" });
+        expect(actions.notify).toHaveBeenCalledWith({
+            message: t("bookPage.line.unreadable", { n: 2 }),
+        });
+    });
+
+    it("写しを読んでいる間に欄を離れたら、戻った盤を替えず、貼る欄も出さない", async () => {
+        for (const text of [OPENED, ""]) {
+            const { promise, resolve } = deferred<string>();
+            readText.mockReturnValueOnce(promise);
+            const { rerender, unmount } = render(<Screen />);
+            await paste();
+            rerender(<Screen shown={false} />);
+            await act(async () => resolve(text));
+            expect(screen.queryByRole("textbox")).toBeNull();
+            rerender(<Screen />);
+            expect(count("P")).toBe(0);
+            unmount();
+        }
+    });
+
+    it("貼る欄を出したまま欄を離れたら、貼る欄も閉じる", async () => {
+        const { rerender } = render(<Screen />);
+        await key("今日の天気");
+        screen.getByRole("textbox");
+        rerender(<Screen shown={false} />);
+        await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
     });
 
     it("読めない字を貼ったら、並べた駒を残して、欄に理由を書く", async () => {

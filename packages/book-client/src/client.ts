@@ -64,8 +64,8 @@ const browserEnv = (): BookEnv => ({
 
 /** 端末に写したファイルの名前と、足した手のまとまりと、見ていた所の印。 */
 function seenStamp({ stored, last, earlier = [] }: BookRow, groups: AddedGroup[]) {
-    const places = [last, ...earlier].flatMap((place) => place?.id ?? []).sort();
-    return [stored ?? "", stampOf(groups), ...places].join(" ");
+    const places = [last, ...earlier].flatMap((at) => (at?.id ? `${at.id}@${at.seenAt}` : []));
+    return [stored ?? "", stampOf(groups), ...places.sort()].join(" ");
 }
 const storedIn = ({ stamp }: Pick<RecentBook, "stamp">) => stamp.split(" ", 1)[0] || null;
 

@@ -1,4 +1,4 @@
-import type { BookProgress, RecentBook } from "@shogi/book-client";
+import type { BookProgress, RecentBook, SeenPlace } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
 import { formatDateTime, t } from "@shogi/i18n";
 import { useIsMobile, useMediaQuery } from "@shogi/ui/components/shogi-match/hooks/useMediaQuery";
@@ -106,8 +106,16 @@ function PlaceCard({
     );
 }
 
-interface RecentItemProps {
+/** 前に開いた定跡 1 冊と、一緒に並べる所。 */
+interface Listed {
     book: RecentBook;
+    /** 定跡の札に出す、見ていた所。出さなければ null。 */
+    shown: SeenPlace | null;
+    /** 1 つずつ札にする、ほかの所。 */
+    others: readonly SeenPlace[];
+}
+
+interface RecentItemProps extends Pick<Listed, "book" | "shown"> {
     handed: RecentBook["last"];
     /** この定跡を開いている間だけ。 */
     opening: { progress: BookProgress | null } | null;
@@ -128,6 +136,7 @@ const itemName = (book: RecentBook, handed: RecentBook["last"]) =>
 
 function RecentItem({
     book,
+    shown,
     handed,
     opening,
     work,
@@ -147,7 +156,7 @@ function RecentItem({
         <PlaceCard
             name={itemName(book, handed)}
             book={book}
-            place={handed ?? book.last}
+            place={handed ?? shown}
             status={running ? workText(running) : done || needsFile}
             opening={opening ?? running}
             onOpen={() => onOpen(false)}
@@ -187,21 +196,19 @@ function RecentItem({
     );
 }
 
-type EarlierPlace = RecentBook["earlier"][number];
-
 /** 開けなかったときの、理由と次の一手。 */
 type Failing = { failure: Failure | null };
 
-interface RecentBooksProps {
-    books: readonly RecentBook[];
+interface RecentBooksProps<T extends Listed> {
+    listed: readonly T[];
     /** 渡された局面。どの定跡も、最後に見ていた局面でなく、ここから開く。 */
     handed: RecentBook["last"];
-    /** 定跡ごとの、進み・失敗・操作。 */
-    item: (book: RecentBook) => Omit<RecentItemProps, "book" | "handed"> & Failing;
-    /** 前に渡した棋譜か局面の、進み・失敗・操作。 */
-    earlier: (
-        book: RecentBook,
-        place: EarlierPlace,
+    /** 定跡の札の、進み・失敗・操作。 */
+    item: (listed: T) => Omit<RecentItemProps, "book" | "shown" | "handed"> & Failing;
+    /** 前に渡した棋譜か局面の札の、進み・失敗・操作。 */
+    other: (
+        listed: T,
+        place: SeenPlace,
         view: BookView,
     ) => Pick<RecentItemProps, "opening"> & Failing & { onOpen: () => void; onForget: () => void };
 }
@@ -215,29 +222,36 @@ interface Entry extends Failing {
 }
 
 /** 前に開いた定跡と、前に渡した棋譜・局面。見ていた所から続ける。 */
-export function RecentBooks({ books, handed, item, earlier }: RecentBooksProps) {
+export function RecentBooks<T extends Listed>({
+    listed,
+    handed,
+    item,
+    other,
+}: RecentBooksProps<T>) {
     const [all, setAll] = useState(false);
     const phone = useIsMobile();
     const landscape = useMediaQuery("(orientation: landscape)");
     // 数が増えても、下の盤の場所を変えないように 1 段に収める。横長は見出しの右に 3 枚。
     const limit = landscape && !phone ? 3 : 2;
 
-    function bookEntry(book: RecentBook): Entry {
-        const { failure, ...state } = item(book);
+    function bookEntry(row: T): Entry {
+        const { failure, ...state } = item(row);
+        const { book, shown } = row;
         return {
             key: book.id,
             name: itemName(book, handed),
             isBusy: Boolean(state.opening || state.work),
             failure,
-            card: <RecentItem book={book} handed={handed} {...state} />,
+            card: <RecentItem book={book} shown={shown} handed={handed} {...state} />,
         };
     }
 
     /** URL に局面を書かないので、後で開き直す道はここだけになる。 */
-    function earlierEntry(book: RecentBook, place: EarlierPlace): Entry[] {
+    function otherEntry(row: T, place: SeenPlace): Entry[] {
+        const { book } = row;
         const view = listedView(place, book);
         if (!view) return [];
-        const { opening, failure, onOpen, onForget } = earlier(book, place, view);
+        const { opening, failure, onOpen, onForget } = other(row, place, view);
         const name = placeName(place, book);
         const menu = [{ label: t("bookPage.open.forget"), onSelect: onForget }];
         return [
@@ -251,10 +265,9 @@ export function RecentBooks({ books, handed, item, earlier }: RecentBooksProps) 
         ];
     }
 
-    const places = books.flatMap((book) => book.earlier.map((place) => ({ book, place })));
     const entries = [
-        ...books.map(bookEntry),
-        ...(handed ? [] : places.flatMap(({ book, place }) => earlierEntry(book, place))),
+        ...listed.map(bookEntry),
+        ...listed.flatMap((row) => row.others.flatMap((place) => otherEntry(row, place))),
     ];
     // 進みや失敗を出している札は、数に入らなくても隠さない。
     const shown = entries.filter(({ isBusy, failure }, i) => all || i < limit || isBusy || failure);

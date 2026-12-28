@@ -21,7 +21,7 @@ import {
 import { TEXT_LINK_CLASS } from "../textLink";
 import { type BookView, setPanel } from "../view";
 import { openFailure } from "./failure";
-import { GiveRow } from "./GiveRow";
+import { type GiveButton, GiveRow } from "./GiveRow";
 import { HandedCard, OpeningCard } from "./OpeningCards";
 import { pickBookFile } from "./pickFile";
 import { RecentBooks } from "./RecentBooks";
@@ -51,21 +51,26 @@ const FRAME_CLASS =
 const GRID_CLASS =
     "grid grid-cols-2 gap-3 md:gap-4 md:landscape:grid-cols-4 md:portrait:grid-cols-3";
 
-/** `view` を見ていたのが、最後より前なら、その所。 */
-const earlierAt = ({ earlier }: RecentBook, view: BookView | undefined): SeenPlace | null =>
-    (view && earlier.find(({ id }) => id === seenPlace(view).id)) ?? null;
+const placeAt = (places: readonly SeenPlace[], view: BookView | undefined): SeenPlace | null =>
+    (view && places.find(({ id }) => id === seenPlace(view).id)) ?? null;
+
+const isIn = (book: RecentBook, what: Opening | OpenFailure | null) =>
+    what?.source.kind === "recent" && what.source.id === book.id;
 
 /** 定跡を開く前の画面。 */
 export function OpenScreen({
     client,
     opening,
-    failure,
+    failure: failed,
     asking,
     trouble,
     onOpen,
 }: OpenScreenProps): ReactElement {
     // 開けなかった定跡は、選び直さないと開けなくなっていることがある。
-    const recent = useRecentBooks(client, failure);
+    const recent = useRecentBooks(client, failed);
+    /** 開けなかった札を消した後の、その失敗。 */
+    const [settled, setSettled] = useState<OpenFailure | null>(null);
+    const failure = failed === settled ? null : failed;
     const { books, works } = recent;
     const phone = useIsMobile();
     const [removal, setRemoval] = useState<Removal | null>(null);
@@ -117,19 +122,22 @@ export function OpenScreen({
      */
     function waitingPlace(book: RecentBook): Pick<OpenOptions, "view" | "link"> {
         if (book.id === SAMPLE_ID) return {};
-        const place = asking?.id === book.id ? asking : isAt(failure, book, null) && failure;
-        return place ? { view: place.view, link: place.link } : {};
+        if (asking?.id === book.id) return { view: asking.view, link: asking.link };
+        if (!failure || !isIn(book, failure) || placeAt(book.earlier, failure.view)) return {};
+        return { view: failure.view, link: failure.link };
     }
 
-    /** 開いたときに見える局面。 */
-    function lastIn(book: RecentBook): RecentBook["last"] {
+    /** 定跡の札に出す、開いたときに見える局面。記録にある所なら、見ていた時刻も付ける。 */
+    function lastIn(book: RecentBook): SeenPlace | null {
         const { view, link } = waitingPlace(book);
-        if (view) return seenPlace(view);
-        return link?.ply !== undefined && book.last ? { ...book.last, ply: link.ply } : book.last;
+        const { last, earlier } = book;
+        if (!view) return last && link?.ply !== undefined ? { ...last, ply: link.ply } : last;
+        const recorded = last ? [last, ...earlier] : earlier;
+        return { ...placeAt(recorded, view), ...seenPlace(view) };
     }
 
-    async function openRecent(book: RecentBook, fromStart = false, choose = false) {
-        await openIn(book, fromStart ? { fromStart } : waitingPlace(book), choose);
+    async function openRecent(book: RecentBook, fromStart: boolean) {
+        await openIn(book, fromStart ? { fromStart } : waitingPlace(book));
     }
 
     async function openIn({ id, access }: RecentBook, options: OpenOptions, choose = false) {
@@ -138,8 +146,9 @@ export function OpenScreen({
         if (picked) open({ kind: "recent", id, ...picked }, options);
     }
 
-    async function forgetPlace(...of: Parameters<typeof recent.forgetPlace>) {
-        await recent.forgetPlace(...of);
+    async function forgetPlace(book: RecentBook, place: SeenPlace) {
+        if (isIn(book, failure) && placeAt([place], failure?.view)) setSettled(failure);
+        await recent.forgetPlace(book, place);
         heading.current?.focus();
     }
 
@@ -177,35 +186,29 @@ export function OpenScreen({
         return { text: work.text, action: { label: t("bookPage.open.retry"), onSelect: retry } };
     }
 
-    /** `book` の、`place` の札で開こうとしているか。前に見ていた所のほかは、定跡の札 (null)。 */
-    function isAt(
-        what: Opening | OpenFailure | null,
-        book: RecentBook,
-        place: SeenPlace | null,
-    ): boolean {
-        if (what?.source.kind !== "recent" || what.source.id !== book.id) return false;
-        return earlierAt(book, what.view) === place;
+    /** 一番上のボタンから渡して、見本の定跡で開こうとしているなら、そのボタン。 */
+    function buttonOf(what: Opening | OpenFailure | null): GiveButton | null {
+        if (what?.source.kind === "file") return "file";
+        if (what?.source.kind !== "sample") return null;
+        if (what.view?.panel === "place") return "place";
+        if (!what.given || !gave) return null;
+        return what.given instanceof File ? "image" : "paste";
     }
 
-    /** 見本を開く進みか失敗を出す所。戦型の名前は、その札。 */
-    function samplePlace(what: Opening | OpenFailure | null) {
-        if (what?.source.kind !== "sample") return null;
-        const { opening: name, view } = what;
-        if (view?.panel === "place") return "place";
-        if (what.given && gave) return "give";
-        return name ?? (view && openingOf(view.line)) ?? "hirate";
+    /** 見本を開く進みか失敗を出す札。戦型の名前で指す。 */
+    function cardOf(what: Opening | OpenFailure | null) {
+        if (what?.source.kind !== "sample" || buttonOf(what)) return null;
+        return what.opening ?? (what.view && openingOf(what.view.line)) ?? "hirate";
     }
-    const openingPlace = samplePlace(opening);
-    const failurePlace = samplePlace(failure);
 
     function failureLine(book?: RecentBook): Failure | null {
         if (!failure) return null;
-        const { source, opening: name, view, link, code } = failure;
+        const { source, opening: name, view, link, fromStart, code } = failure;
         const { text, recovery } = openFailure(code, source.kind);
         const actions = {
             retry: {
                 label: t("bookPage.open.retry"),
-                onSelect: () => open(source, { opening: name, view, link }),
+                onSelect: () => open(source, { opening: name, view, link, fromStart }),
             },
             chooseOther: {
                 label: t("bookPage.open.chooseOther"),
@@ -213,7 +216,7 @@ export function OpenScreen({
             },
             chooseAgain: {
                 label: t("bookPage.open.chooseAgain"),
-                onSelect: () => book && void openIn(book, { view, link }, true),
+                onSelect: () => book && void openIn(book, { view, link, fromStart }, true),
             },
             reload: {
                 label: t("bookPage.viewer.reload"),
@@ -226,19 +229,25 @@ export function OpenScreen({
     const waitingAt = (here: boolean) => (here ? opening : null);
     const failureAt = (here: boolean) => (here ? failureLine() : null);
 
-    /** 一番上のボタンから開けなかったなら、その理由とボタン。 */
     function giveFailure() {
-        if (refusal !== null) return { of: "give" as const, text: refusal };
-        const at = failure?.source.kind === "file" ? "file" : failurePlace;
-        const of = (["give", "place", "file"] as const).find((button) => button === at);
+        if (refusal !== null) return { of: "paste" as const, text: refusal };
+        const of = buttonOf(failure);
         const line = failureLine();
-        return of && line ? { ...line, of } : null;
+        return of && line && { ...line, of };
     }
+    const waitingButton = buttonOf(opening);
 
     /** 許可を待つ定跡を先頭に出し、開いたときの局面を添える。 */
     const listed = books
-        ?.map((book) => ({ ...book, last: lastIn(book) }))
-        .sort((a, b) => Number(b.id === asking?.id) - Number(a.id === asking?.id));
+        ?.map((book) => {
+            // 渡された局面か、選び直しが要ることを出している札には、見ていた所が出ていない。
+            const shown = handed || book.access === "choose" ? null : lastIn(book);
+            const others = handed ? [] : otherPlaces(book, shown);
+            const isAt = (what: Opening | OpenFailure | null, place: SeenPlace | null) =>
+                isIn(book, what) && placeAt(others, what?.view) === place;
+            return { book, shown, others, isAt };
+        })
+        .sort((a, b) => Number(b.book.id === asking?.id) - Number(a.book.id === asking?.id));
     // URL の定跡がすぐに開くとき、一覧を一瞬だけ見せない。
     const resuming = !pressed && opening !== null && opening.progress === null;
 
@@ -275,8 +284,7 @@ export function OpenScreen({
                     <>
                         {/* 前に開いた定跡の有無で場所を変えない。見ずに押すと、別のものが開く。 */}
                         <GiveRow
-                            waiting={waitingAt(openingPlace === "give" || openingPlace === "place")}
-                            fileWaiting={waitingAt(opening?.source.kind === "file")}
+                            waiting={opening && waitingButton && { ...opening, of: waitingButton }}
                             failure={giveFailure()}
                             onPlace={() =>
                                 open(sampleSource(), {
@@ -287,19 +295,19 @@ export function OpenScreen({
                         />
                         {listed.length > 0 && (
                             <RecentBooks
-                                books={listed}
+                                listed={listed}
                                 handed={handed}
-                                earlier={(book, place, view) => ({
-                                    opening: waitingAt(isAt(opening, book, place)),
-                                    failure: isAt(failure, book, place) ? failureLine(book) : null,
+                                other={({ book, isAt }, place, view) => ({
+                                    opening: waitingAt(isAt(opening, place)),
+                                    failure: isAt(failure, place) ? failureLine(book) : null,
                                     onOpen: () => void openIn(book, { view }),
                                     onForget: () => void forgetPlace(book, place),
                                 })}
-                                item={(book) => ({
-                                    opening: waitingAt(isAt(opening, book, null)),
+                                item={({ book, shown, isAt }) => ({
+                                    opening: waitingAt(isAt(opening, null)),
                                     work: works.get(book.id) ?? null,
                                     failure:
-                                        (isAt(failure, book, null) ? failureLine(book) : null) ??
+                                        (isAt(failure, null) ? failureLine(book) : null) ??
                                         workFailure(book),
                                     asking: asking?.id === book.id,
                                     onOpen: (fromStart) => void openRecent(book, fromStart),
@@ -311,7 +319,7 @@ export function OpenScreen({
                                     },
                                     onForget: (trigger) => {
                                         returnFocus.current = trigger;
-                                        forget(book, handed ? null : book.last);
+                                        forget(book, shown);
                                     },
                                 })}
                             />
@@ -320,8 +328,8 @@ export function OpenScreen({
                             {handed ? (
                                 <HandedCard
                                     handed={handed}
-                                    waiting={waitingAt(openingPlace !== null)}
-                                    failure={failureAt(failurePlace !== null)}
+                                    waiting={waitingAt(cardOf(opening) !== null)}
+                                    failure={failureAt(cardOf(failure) !== null)}
                                     onOpen={() => open(sampleSource())}
                                 />
                             ) : (
@@ -331,8 +339,8 @@ export function OpenScreen({
                                         <OpeningCard
                                             key={place}
                                             opening={name}
-                                            waiting={waitingAt(openingPlace === place)}
-                                            failure={failureAt(failurePlace === place)}
+                                            waiting={waitingAt(cardOf(opening) === place)}
+                                            failure={failureAt(cardOf(failure) === place)}
                                             onOpen={() => openCard(name)}
                                         />
                                     );

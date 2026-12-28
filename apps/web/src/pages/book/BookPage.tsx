@@ -47,7 +47,7 @@ export interface OpenOptions {
 }
 
 /** 開き直すときも変わらない、開く所。 */
-type OpenPlace = Pick<OpenOptions, "opening" | "given" | "view" | "link">;
+type OpenPlace = Pick<OpenOptions, "opening" | "given" | "view" | "link" | "fromStart">;
 
 export interface Opening extends OpenPlace {
     source: BookSource;
@@ -165,8 +165,8 @@ export default function BookPage() {
         const controller = new AbortController();
         const { signal } = controller;
         running.current = controller;
-        const { opening: name, given, view: kept, link } = options;
-        const what = { source, opening: name, given, view: kept, link };
+        const { opening: name, given, view: kept, link, fromStart } = options;
+        const what = { source, opening: name, given, view: kept, link, fromStart };
         setFailure(null);
         setAsking(null);
         setTrouble(null);

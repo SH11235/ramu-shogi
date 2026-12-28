@@ -1,11 +1,10 @@
-import type { PositionState } from "@shogi/app-core";
 import type { BookSource } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { pickWithInput } from "../open/pickFile";
 import type { Give, PasteEditorState } from "./context";
 import { type Given, readGivenFile, readGivenPosition, readGivenText } from "./read";
-import type { GivenRecord } from "./record";
+import type { GivenPosition, GivenRecord } from "./record";
 
 /** 渡されたものの行き先。 */
 export interface GiveTarget {
@@ -13,7 +12,7 @@ export interface GiveTarget {
     openImage(image: File): void;
     openBook(source: BookSource): void;
     /** 貼られた字を写す先。駒を並べている間だけある。 */
-    place?: ((position: PositionState) => void) | undefined;
+    place?: ((position: GivenPosition) => void) | undefined;
     /** 貼り付け欄の外で断るとき。 */
     refuse(message: string): void;
 }
@@ -33,6 +32,17 @@ export function useReceive({
     const [editor, setEditor] = useState<PasteEditorState | null>(null);
     const [places, setPlaces] = useState(false);
     const latest = useRef(0);
+    const isPlacing = place !== undefined;
+
+    // 駒を並べる欄を離れたら、読みかけの写しも、開いた貼り付け欄も捨てる。後から届くと、
+    // 見ていない盤が替わるか、別の欄の上に貼り付け欄が出る。
+    useEffect(() => {
+        if (!isPlacing) return;
+        return () => {
+            latest.current += 1;
+            setEditor(null);
+        };
+    }, [isPlacing]);
 
     function openEditor(state: PasteEditorState, forPlacing: boolean) {
         setPlaces(forPlacing);
@@ -107,7 +117,7 @@ export function useReceive({
 
     const readText = (text: string, forPlacing: boolean) =>
         receive(forPlacing ? readGivenPosition(text) : readGivenText(text), forPlacing);
-    const receiveText = (text: string) => readText(text, place !== undefined);
+    const receiveText = (text: string) => readText(text, isPlacing);
     // ハンドルを待つ間も、渡した順は落とした時のままにする。
     const receiveFile: Give["receiveFile"] = (file, handle) => receive(readFile(file, handle));
 

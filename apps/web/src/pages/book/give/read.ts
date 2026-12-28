@@ -1,15 +1,14 @@
-import type { PositionState } from "@shogi/app-core";
 import {
     decodeKifuFileBytes,
     MAX_KIFU_FILE_BYTES,
 } from "@shogi/ui/components/shogi-match/utils/kifuImport";
-import { type GivenRecord, readPosition, readRecord } from "./record";
+import { type GivenPosition, type GivenRecord, readPosition, readRecord } from "./record";
 
 /** 渡されたものが何だったか。 */
 export type Given =
     | { kind: "record"; record: GivenRecord }
     /** 盤に並べる局面。 */
-    | { kind: "position"; position: PositionState }
+    | { kind: "position"; position: GivenPosition }
     | { kind: "book"; file: File; handle?: FileSystemFileHandle }
     | { kind: "image"; file: File }
     /** 文字ではあるが、棋譜としても局面としても読めない。 */

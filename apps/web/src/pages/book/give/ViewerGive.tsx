@@ -1,3 +1,4 @@
+import { t } from "@shogi/i18n";
 import { type ReactNode, useEffect, useRef } from "react";
 import { focusMoves } from "../moves/focusMoves";
 import { placementOf, withBoard } from "../place/placement";
@@ -5,7 +6,7 @@ import { SimilarAskProvider } from "../similar/ask";
 import { useBookViewer } from "../viewer/context";
 import { GiveProvider } from "./GiveProvider";
 import { receiveRecord } from "./receive";
-import type { GivenRecord } from "./record";
+import type { GivenPosition, GivenRecord } from "./record";
 
 /** 開いた定跡の画面の全体を包み、渡されたものをその定跡で開く。 */
 export function ViewerGive({ children }: { children: ReactNode }) {
@@ -30,6 +31,11 @@ export function ViewerGive({ children }: { children: ReactNode }) {
         actions.open(received.line, received.from, received.options);
     }
 
+    function place({ position, unreadable: n }: GivenPosition) {
+        setPlacing((now) => withBoard(now, placementOf(position)));
+        if (n !== null) actions.notify({ message: t("bookPage.line.unreadable", { n }) });
+    }
+
     return (
         <GiveProvider
             target={{
@@ -42,10 +48,7 @@ export function ViewerGive({ children }: { children: ReactNode }) {
                     cancel();
                     void actions.openBook(source);
                 },
-                place:
-                    view.panel === "place"
-                        ? (position) => setPlacing((now) => withBoard(now, placementOf(position)))
-                        : undefined,
+                place: view.panel === "place" ? place : undefined,
                 refuse: (message) => actions.notify({ message }),
             }}
             surface={layout.kind === "phone" ? "sheet" : "popover"}

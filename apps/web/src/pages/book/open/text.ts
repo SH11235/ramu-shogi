@@ -97,10 +97,14 @@ export function listedView(place: SeenPlace, book: Pick<RecentBook, "id">): Book
     return view && !isJustOpened(view) ? view : null;
 }
 
-/** 並べた `shown` のほかに、この定跡で見ていた棋譜や局面。定跡の記録を消すと、一緒に消える。 */
-export const otherPlaces = (book: RecentBook, shown: SeenPlace | null) =>
-    [book.last, ...book.earlier].filter(
-        (place) => place?.id && place.id !== shown?.id && listedView(place, book),
+/** 同じ所か。同じ棋譜でも、別のタブで見直した後なら違う。 */
+export const isSamePlace = (a: SeenPlace | null, b: SeenPlace | null) =>
+    a?.id === b?.id && a?.seenAt === b?.seenAt;
+
+/** 定跡の札に出した `shown` のほかに、この定跡で見ていた棋譜や局面。定跡の記録を消すと、一緒に消える。 */
+export const otherPlaces = (book: RecentBook, shown: SeenPlace | null): SeenPlace[] =>
+    [book.last, ...book.earlier].flatMap((place) =>
+        place?.id && !isSamePlace(place, shown) && listedView(place, book) ? place : [],
     );
 
 /** 最後に見ていた局面。`text` は、手数と手の名前に分ける。初めの局面なら空。 */

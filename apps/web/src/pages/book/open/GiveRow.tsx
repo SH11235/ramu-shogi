@@ -11,15 +11,13 @@ import { useGive } from "../give/context";
 import { PasteButton } from "../give/PasteButton";
 import { type Failure, FailureLine, Waiting } from "./Waiting";
 
-type Progress = { progress: BookProgress | null } | null;
+export type GiveButton = keyof typeof FAILURE_CLASS;
 
 interface GiveRowProps {
-    /** 渡されたものを、見本の定跡で開いている間だけ。 */
-    waiting: Progress;
-    /** 選んだ定跡ファイルを開いている間だけ。 */
-    fileWaiting: Progress;
+    /** `of` のボタンから渡されたものを開いている間だけ。 */
+    waiting: { of: GiveButton; progress: BookProgress | null } | null;
     /** 開けなかった理由。`of` のボタンの下に出す。 */
-    failure: (Failure & { of: keyof typeof FAILURE_CLASS }) | null;
+    failure: (Failure & { of: GiveButton }) | null;
     onPlace: () => void;
     onChooseFile: () => void;
 }
@@ -29,19 +27,24 @@ const BUTTON_CLASS =
 
 /** 開けなかった理由を置く列。 */
 const FAILURE_CLASS = {
-    give: "col-span-full",
+    paste: "col-span-full",
+    image: "col-span-full md:col-start-2",
     place: "col-span-full md:col-start-3",
     file: "col-span-full md:justify-self-end",
 };
 
 /** 自分の棋譜・画像・盤の局面・定跡ファイルから始める入口。 */
-export function GiveRow({ waiting, fileWaiting, failure, onPlace, onChooseFile }: GiveRowProps) {
+export function GiveRow({ waiting, failure, onPlace, onChooseFile }: GiveRowProps) {
     const { chooseImage } = useGive();
+    const waitingOn = (button: GiveButton) =>
+        waiting?.of === button && <Waiting progress={waiting.progress} />;
     return (
         <div className="@container">
             {/* 等分すると名前が入らない幅では、名前の長さに合わせて分ける。 */}
-            <div className="relative grid grid-cols-[auto_auto] gap-2 max-md:@[21rem]:grid-cols-2 md:grid-cols-[repeat(4,auto)] md:@[43rem]:grid-cols-4 md:landscape:gap-x-4">
-                <PasteButton align="start" className={BUTTON_CLASS} icon={<PasteIcon />} />
+            <div className="grid grid-cols-[auto_auto] gap-2 max-md:@[21rem]:grid-cols-2 md:grid-cols-[repeat(4,auto)] md:@[43rem]:grid-cols-4 md:landscape:gap-x-4">
+                <PasteButton align="start" className={BUTTON_CLASS} icon={<PasteIcon />}>
+                    {waitingOn("paste")}
+                </PasteButton>
                 <Button
                     variant="outline"
                     className={BUTTON_CLASS}
@@ -50,10 +53,12 @@ export function GiveRow({ waiting, fileWaiting, failure, onPlace, onChooseFile }
                 >
                     <PictureIcon />
                     {t("bookPage.give.image")}
+                    {waitingOn("image")}
                 </Button>
                 <Button variant="outline" className={BUTTON_CLASS} onClick={onPlace}>
                     <ShogiPieceIcon />
                     {t("bookPage.give.place")}
+                    {waitingOn("place")}
                 </Button>
                 <Button
                     variant="outline"
@@ -63,13 +68,8 @@ export function GiveRow({ waiting, fileWaiting, failure, onPlace, onChooseFile }
                 >
                     <FolderIcon />
                     {t("bookPage.open.chooseFile")}
-                    {fileWaiting && <Waiting progress={fileWaiting.progress} />}
+                    {waitingOn("file")}
                 </Button>
-                {waiting && (
-                    <div className="absolute inset-x-0 -bottom-2 h-1">
-                        <Waiting progress={waiting.progress} />
-                    </div>
-                )}
                 {failure && (
                     <div className={FAILURE_CLASS[failure.of]}>
                         <FailureLine text={failure.text} action={failure.action} />

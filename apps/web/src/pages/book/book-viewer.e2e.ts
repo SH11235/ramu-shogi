@@ -83,6 +83,13 @@ async function openEntry(page: Page, name: string) {
 
 /** 最後まで付属の定跡にある 8 手。 */
 const SHORT_KIFU = "startpos moves 2g2f 8c8d 7g7f 8d8e 8h7g 3c3d 7i8h 2b7g+";
+/** その最後の局面で、動いた駒。 */
+const SHORT_KIFU_END = [
+    ["7g", "後手の馬"],
+    ["8h", "先手の銀"],
+    ["8e", "後手の歩"],
+    ["2f", "先手の歩"],
+] as const;
 /** 14 手目までが付属の定跡にあり、その先の無い矢倉。 */
 const YAGURA_KIFU =
     "startpos moves 7g7f 8c8d 7i6h 3c3d 6h7g 7a6b 5g5f 5c5d 3i4h 3a4b 4i5h 4a3b 6g6f 5a4a 5h6g 7c7d 6i7h 6a5b 5i6i 4a3a";
@@ -895,20 +902,19 @@ for (const size of [
         await page.getByRole("button", { name: "空の盤" }).click();
         await page.getByRole("button", { name: "先手の銀" }).click();
         await board(page).locator('[data-square="7g"]').click();
+        const found = page.locator('main [aria-live="polite"]').filter({ hasText: /^[\d,]+$/ });
+        const one = await found.textContent();
         await page.getByRole("button", { name: "後手の銀" }).click();
         await board(page).locator('[data-square="2b"]').click();
+        // 1 枚目の駒だけで見つけた一覧が、2 枚目で探し直すまで残る。
+        await expect(found).not.toHaveText(one ?? "");
         const cards = page.getByRole("button", { name: /^\d+手目 .*持ち駒/ });
         const list = page.getByRole("button", { name: /^見つかった局面/ });
         if (await list.isVisible()) await list.click();
         await expect(cards.first()).toBeVisible();
         const third = cards.nth(2);
-        let ply = 0;
-        // 1 枚目の駒だけで見つけた一覧が、2 枚目で探し直すまで残る。替わる間に当たったら読み直す。
-        await expect(async () => {
-            const text = (await third.textContent({ timeout: 1000 })) ?? "";
-            ply = Number(/^(\d+)手目 [☗☖]/.exec(text)?.[1]);
-            await third.click({ timeout: 1000 });
-        }).toPass();
+        const ply = Number(/^(\d+)手目 [☗☖]/.exec((await third.textContent()) ?? "")?.[1]);
+        await third.click();
         await at(page, ply);
 
         await page.goBack();
@@ -939,6 +945,12 @@ for (const size of [
         await page.evaluate((text) => navigator.clipboard.writeText(text), SHORT_KIFU);
         await put.click();
         await expect(pieces).toHaveCount(39);
+        for (const [square, piece] of SHORT_KIFU_END) {
+            await expect(board(page).locator(`[data-square="${square}"] img`)).toHaveAttribute(
+                "alt",
+                piece,
+            );
+        }
         await expect(page.getByRole("textbox")).toHaveCount(0);
 
         // 盤の部分だけの SFEN を、読めない写しの代わりに書く。
@@ -949,6 +961,10 @@ for (const size of [
         await field.fill("9/9/9/9/9/9/9/1B5R1/9");
         await page.getByRole("dialog").getByRole("button", { name: "並べる" }).click();
         await expect(pieces).toHaveCount(2);
+        await expect(board(page).locator('[data-square="8h"] img')).toHaveAttribute(
+            "alt",
+            "先手の角",
+        );
         await expect(field).toHaveCount(0);
 
         await page.getByRole("button", { name: "元に戻す" }).click();

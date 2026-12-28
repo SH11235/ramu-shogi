@@ -25,7 +25,6 @@ function show(surface: Give["surface"] = "popover") {
         <GiveProvider target={target} surface={surface}>
             <GiveRow
                 waiting={null}
-                fileWaiting={null}
                 failure={null}
                 onPlace={() => undefined}
                 onChooseFile={() => undefined}
