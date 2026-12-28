@@ -75,7 +75,8 @@ export function actionsWidth(actions: RowActions, fit: RowFit): number {
     if (put) return Math.max(least, widthOf(putText(put)));
     if (source === null) return 0;
     if (source === "repetition") return least;
-    return Math.max(least, sourceWidth(fittingSource(source, fit)));
+    // 手数を省く行でも、書いたときの幅を取り、余りは行に詰めさせる。押している間に手数の桁が替わっても、指の下で縮まない。
+    return Math.max(least, sourceWidth(slim ? sourceShort() : sourceText(source)));
 }
 
 const ADD = { usageAction: "book.add" };

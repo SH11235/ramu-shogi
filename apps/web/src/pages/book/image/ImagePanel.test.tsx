@@ -2,7 +2,16 @@ import { parseStudySfen } from "@shogi/app-core";
 import type { BoardCorners, BoardReadResult, SquareReading } from "@shogi/board-reader";
 import type { BookRoute, SimilarPosition } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+    act,
+    cleanup,
+    configure,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+    within,
+} from "@testing-library/react";
 import { useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createTestBook, HIRATE } from "../book-test-support";
@@ -12,6 +21,9 @@ import { walkLine } from "../positions";
 import { type BoardOverride, type BookViewer, BookViewerContext } from "../viewer/context";
 import { ImagePanel } from "./ImagePanel";
 import type { ImageReview } from "./reading";
+
+// 81 升の盤から役割と名前で探すのは重く、ほかの試験と並ぶと、既定の 1 秒では 1 度しか探せない。
+configure({ asyncUtilTimeout: 4000 });
 
 vi.mock("@tanstack/react-router", () => ({ useBlocker: vi.fn() }));
 const reader = vi.hoisted(() => ({

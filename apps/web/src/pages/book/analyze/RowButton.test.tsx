@@ -82,6 +82,13 @@ describe("actionsWidth", () => {
         expect(actionsWidth(both, SLIM)).toBeLessThan(actionsWidth(both, WIDE));
     });
 
+    it("手数の桁が増えて手数を省くことになっても、ボタンを縮めない", () => {
+        const fit = fitAt(334);
+        expect(actionsWidth(readAt(100), fit)).toBeGreaterThanOrEqual(
+            actionsWidth(readAt(99), fit),
+        );
+    });
+
     it("何も置かない行は 0", () => {
         expect(actionsWidth(NONE, WIDE)).toBe(0);
     });
