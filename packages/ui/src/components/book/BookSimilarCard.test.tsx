@@ -57,6 +57,14 @@ it("違いを全部、見つかった局面の形で書き、探した局面の�
     ]);
 });
 
+it("手番が違う局面だけを並べる所では、ほかの違いだけを書く", () => {
+    const { container } = render(
+        <BookSimilarCard {...{ labels, position }} saysTurn={false} onSelect={() => undefined} />,
+    );
+    expect(container.textContent).toContain("8筋 歩交換なし");
+    expect(container.textContent).not.toContain("手番も違う");
+});
+
 it("手番だけが違うときは、盤を見比べさせずに、見出しで言う", () => {
     const only = { ...position, differences: [{ kind: "turn", found: "gote" }], changes: 1 };
     const { container } = render(

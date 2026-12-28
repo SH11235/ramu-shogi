@@ -19,6 +19,7 @@ import { PieceImage, SideMark } from "../image/Pieces";
 import { pieceCode, sides, squares } from "../image/reading";
 import { useEditorBoard } from "../image/useEditorBoard";
 import { BOOK_GAP, CARD_BORDER, CARD_PAD, rem } from "../layout";
+import { UnreadableBook } from "../moves/UnreadableBook";
 import { useSlow } from "../moves/useShownPosition";
 import { PositionCards } from "../similar/PositionCards";
 import { openRoute, routeTitle } from "../similar/route";
@@ -63,6 +64,10 @@ const hasLeft = (placement: Placement, code: string) => {
     return type === "K" || missingPieces(placement)[type] > 0;
 };
 
+/** 盤に置いた玉か。もう一度押すと移せるが、置き切った駒と同じ濃さにする。 */
+const isPlacedKing = (placement: Placement, code: string) =>
+    typeOf(code).toUpperCase() === "K" && placement.includes(code);
+
 /** 先後ごとに 1 段の駒箱。並びも駒の向きも、盤の手前と向こうに合わせる。 */
 function PieceBox({ placement, held, onHold, startDrag }: PieceBoxProps) {
     const { flipped } = useBookViewer().view;
@@ -81,7 +86,10 @@ function PieceBox({ placement, held, onHold, startDrag }: PieceBoxProps) {
                         aria-pressed={held === piece}
                         // 置き切った駒も、持っている間は無効にしない。フォーカスが外れる。
                         disabled={held !== piece && !hasLeft(placement, piece)}
-                        className="flex h-11 touch-none select-none items-center justify-center rounded-md enabled:cursor-pointer enabled:hover:bg-wafuu-washi-warm focus-visible:focus-ring-inset disabled:opacity-30 aria-pressed:bg-wafuu-washi-warm aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-shogi-selected-ring"
+                        className={cn(
+                            "flex h-11 touch-none select-none items-center justify-center rounded-md enabled:cursor-pointer enabled:hover:bg-wafuu-washi-warm focus-visible:focus-ring-inset disabled:opacity-30 aria-pressed:bg-wafuu-washi-warm aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-shogi-selected-ring",
+                            held !== piece && isPlacedKing(placement, piece) && "opacity-30",
+                        )}
                         onPointerDown={(event) =>
                             startDrag(
                                 { type: "stock", owner, pieceType },
@@ -198,7 +206,7 @@ interface FoundPositionsProps extends FoundProps {
 
 /** 見つかった局面の札か、札の出ない理由。 */
 function FoundPositions({ search, empty, stacked, placed, onSelect }: FoundPositionsProps) {
-    const { flipped } = useBookViewer().view;
+    const { view, failure } = useBookViewer();
     const notation = useMoveDisplayNotation();
     const { result, failed, searching, retry } = search;
     const positions = result && inOrder(result);
@@ -207,6 +215,7 @@ function FoundPositions({ search, empty, stacked, placed, onSelect }: FoundPosit
         title: routeTitle(position, notation),
     }));
     if (empty) return <p className="py-3 text-wafuu-sumi-light">{t("bookPage.place.none")}</p>;
+    if (failed && failure) return <UnreadableBook />;
     if (failed) {
         return (
             <div className="flex items-center gap-3 py-2">
@@ -230,14 +239,17 @@ function FoundPositions({ search, empty, stacked, placed, onSelect }: FoundPosit
                     {t(positions.length > 0 ? "bookPage.place.near" : "bookPage.place.nothing")}
                 </p>
             )}
-            <PositionCards
-                positions={cards}
-                stacked={stacked}
-                tinted={placed}
-                showsHands
-                flipBoard={flipped}
-                onSelect={(index) => onSelect(positions[index])}
-            />
+            {/* 言葉の無いときは、札の上の端が見出しの線に付く。 */}
+            <div className={cn(matched > 0 && "md:pt-2")}>
+                <PositionCards
+                    positions={cards}
+                    stacked={stacked}
+                    tinted={placed}
+                    showsHands
+                    flipBoard={view.flipped}
+                    onSelect={(index) => onSelect(positions[index])}
+                />
+            </div>
             {matched > positions.length && matched > 0 && (
                 <p className="py-3 text-wafuu-sumi-light">
                     {t("bookPage.place.more", { n: positions.length })}

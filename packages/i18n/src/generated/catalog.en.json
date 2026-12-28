@@ -252,6 +252,7 @@
     "bookPage.export.leave.unsaved": "The new book is not saved",
     "bookPage.export.made": "{name} is ready",
     "bookPage.export.mergedName": "With added moves{n, plural, =1 {} other { #}} - {name}",
+    "bookPage.export.notSaved": "Not saved yet",
     "bookPage.export.notSpread": "In this book, later scores are not carried back to earlier moves",
     "bookPage.export.open": "Open this book",
     "bookPage.export.originalKept": "The original file stays as it is",

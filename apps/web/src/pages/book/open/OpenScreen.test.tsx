@@ -414,6 +414,20 @@ describe("前に渡した棋譜と局面", () => {
         expect(places()).toHaveLength(5);
     });
 
+    it("調べただけの局面は、渡した棋譜の後に並べる", async () => {
+        const at = (from: "image" | "placed", id: string): SeenPlace => {
+            const line = { ...sampleLine("yagura"), moves: ["2g2f"] };
+            const { view } = openLine(startView(sampleLine("yagura")), line, from);
+            return { ...seenPlace({ ...view, given: id }), seenAt: 3000 };
+        };
+        const earlier = [at("placed", "p"), at("image", "i"), kifu("0", "甲")];
+        await show(createClient({ ...mine, earlier }));
+        fireEvent.click(screen.getByRole("button", { name: "ほか 1" }));
+        const found = names();
+        expect(found.indexOf("甲 対 乙")).toBe(1);
+        expect(found).toHaveLength(4);
+    });
+
     it("どの札も 1 枚ずつ消せ、見本の最後の所を消しても、前の所と足した手は残る", async () => {
         const opened = seenPlace(sampleView("yagura"));
         const client = createClient({

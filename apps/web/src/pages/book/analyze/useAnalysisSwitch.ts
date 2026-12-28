@@ -5,7 +5,7 @@ import type { BookViewer } from "../viewer/context";
 export const ANALYZE = { usageAction: "book.analyze" };
 
 export interface AnalysisSwitch {
-    /** 読んでいる。どの局面へ移っても、続けてその局面を読む。 */
+    /** 読んでいる。どの局面へ移っても、続けてその局面を読む。足した手の欄を重ねている間は休む。 */
     reading: boolean;
     /** 検討の表を出しているか、出したまま足した手の欄を重ねている。 */
     open: boolean;
@@ -20,7 +20,7 @@ export interface AnalysisSwitch {
 
 /**
  * 検討を読むか止めるか。次の手の欄とキーの両方が使うので、`BookViewer` に 1 つだけ置く。
- * 止まったものは、利用者がもう一度押すまで始めない。書き出しで休んだ分だけは、終わったら続ける。
+ * 止まったものは、利用者がもう一度押すまで始めない。書き出しや、止めるボタンを隠す欄で休んだ分だけは、終わったら続ける。
  */
 export function useAnalysisSwitch(
     { view, actions }: Pick<BookViewer, "view" | "actions">,
@@ -47,7 +47,7 @@ export function useAnalysisSwitch(
     useLayoutEffect(() => {
         if (returning) comesBack();
     }, [returning]);
-    const reading = wanted && !exporting && open;
+    const reading = wanted && !exporting && open && !covers;
 
     const stop = () => setWanted(false);
     const start = () => {

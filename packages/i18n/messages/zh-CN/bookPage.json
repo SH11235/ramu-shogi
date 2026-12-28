@@ -71,6 +71,7 @@
     "export.unscoredNote": "没有评估值的着法按 0 计算",
     "export.start": "导出新开局库",
     "export.made": "已生成 {name}",
+    "export.notSaved": "尚未保存",
     "export.again": "重新导出",
     "export.saveAdded": "将添加的着法保存为文件",
     "export.saved": "已保存",

@@ -3,6 +3,7 @@ import type { MouseEvent, ReactNode } from "react";
 import { ChevronIcon } from "../chevron-icon";
 import { CHANGED_CLASS } from "./BookCandidate";
 import { BookNoValue, BookScore } from "./BookText";
+import { textWidth } from "./textWidth";
 
 export interface BookLineRowProps {
     /** 省くと、手数を書かない。手順をたどって来たのでない局面に使う。 */
@@ -38,6 +39,9 @@ export interface BookLineRowProps {
         noValue: string;
     };
 }
+
+/** 「☗3三桂成」まで。これより長い手の名前は、値の言葉のある行で切れるので、小さい字にする。 */
+const LONG_NAME = 70;
 
 /** マウスで押した所にフォーカスが移ると、続けて押した Home・End・Space が、手送りでなくそのボタンに効く。 */
 const keepFocus = (event: MouseEvent) => event.preventDefault();
@@ -162,7 +166,9 @@ function BookLineText({ ply, name, tag, faint, current, children }: BookLineText
                     faint && "text-wafuu-sumi-light",
                 )}
             >
-                <span>{name}</span>
+                <span className={cn(textWidth(name) > LONG_NAME && "text-xs leading-5")}>
+                    {name}
+                </span>
                 {tag !== undefined && <span className="text-xs leading-5">{tag}</span>}
             </span>
             <span className="ps-1 text-right">{children}</span>

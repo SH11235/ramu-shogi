@@ -2,6 +2,7 @@ import type { BookProgress, SimilarPosition } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
+import { UnreadableBook } from "../moves/UnreadableBook";
 import { PositionCards } from "./PositionCards";
 import type { SimilarSearch } from "./useSimilar";
 
@@ -16,6 +17,8 @@ interface SimilarCardsProps {
     cell?: number;
     /** 題を盤の上に置いて、横に並べる。 */
     stacked?: boolean;
+    /** 定跡を読めなくなっている。探し直しても直らない。 */
+    unreadable?: boolean;
     onSelect: (index: number) => void;
 }
 
@@ -30,6 +33,7 @@ export function SimilarCards({
     showsHands,
     cell,
     stacked,
+    unreadable = false,
     onSelect,
 }: SimilarCardsProps) {
     const { found, status, slow, percent, stop, retry } = search;
@@ -40,22 +44,28 @@ export function SimilarCards({
         onSelect(found.indexOf(group[index]));
     const searching = status === "searching";
     const none = status === "done" && found.length === 0;
+    const lost = status === "failed" && unreadable;
     const prepared =
         indexing && indexing.total > 0 ? Math.floor((100 * indexing.done) / indexing.total) : null;
     return (
-        <div className="px-2 md:px-0">
+        <div className="px-2 pt-2 md:px-0">
             <PositionCards {...cards} positions={same} onSelect={select(same)} />
             {other.length > 0 && (
                 <>
                     <h3 className="py-2 text-sm font-medium text-wafuu-sumi first:pt-0">
                         {t("bookPage.similar.otherTurn")}
                     </h3>
-                    <PositionCards {...cards} positions={other} onSelect={select(other)} />
+                    <PositionCards
+                        {...cards}
+                        positions={other}
+                        saysTurn={false}
+                        onSelect={select(other)}
+                    />
                 </>
             )}
             <div
                 className={
-                    status === "done" && !none
+                    lost || (status === "done" && !none)
                         ? "sr-only"
                         : "flex min-h-14 items-center gap-2 text-sm text-wafuu-sumi"
                 }
@@ -75,13 +85,13 @@ export function SimilarCards({
                 {searching && slow && percent !== null && (
                     <span className="font-mono">{percent}%</span>
                 )}
-                {status === "failed" && (
+                {status === "failed" && !lost && (
                     <span role="alert" className="text-destructive">
                         {t("bookPage.similar.failed")}
                     </span>
                 )}
                 {/* 押した後もフォーカスが残るように、やめるのと探し直すのは同じボタンにする。 */}
-                {(searching ? slow : status !== "done") && (
+                {!lost && (searching ? slow : status !== "done") && (
                     <Button variant="outline" onClick={searching ? stop : retry}>
                         {searching
                             ? t("bookPage.similar.stop")
@@ -91,6 +101,7 @@ export function SimilarCards({
                     </Button>
                 )}
             </div>
+            {lost && <UnreadableBook />}
         </div>
     );
 }

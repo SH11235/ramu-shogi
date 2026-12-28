@@ -71,6 +71,7 @@
     "export.unscoredNote": "値の無い手は 0 として計算します",
     "export.start": "新しい定跡を書き出す",
     "export.made": "{name} ができました",
+    "export.notSaved": "まだ保存していません",
     "export.again": "もう一度書き出す",
     "export.saveAdded": "足した手をファイルに保存",
     "export.saved": "保存しました",

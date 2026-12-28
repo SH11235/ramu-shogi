@@ -53,11 +53,12 @@ it("始めたら、手を進めても別の手順を開いても読み続け、�
     expect(analysis.now().reading).toBe(false);
 });
 
-it("足した手の一覧を開いて閉じる間、どの描画でも閉じていると返さない", () => {
+it("足した手の一覧を開いている間は休み、どの描画でも閉じていると返さない", () => {
     const analysis = mount();
     analysis.run("start");
     analysis.opens.length = 0;
     analysis.show("added");
+    expect(analysis.now().reading).toBe(false);
     analysis.close();
     expect(analysis.now().reading).toBe(true);
     expect(analysis.opens).not.toContain(false);

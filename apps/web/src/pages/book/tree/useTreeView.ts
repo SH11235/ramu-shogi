@@ -21,8 +21,8 @@ export const markOf = ({ opened: { from, given, opening, similar, line } }: Book
     [from, given, opening, similar?.found[similar.index].sfen, line.start].join(" ");
 
 /** いま開いているものと、「戻る」で戻れるもの。 */
-const marksOf = (view: BookView | null): string[] =>
-    view ? [markOf(view), ...marksOf(view.before)] : [];
+const marksOf = (id: string, view: BookView | null): string[] =>
+    view ? [`${id} ${markOf(view)}`, ...marksOf(id, view.before)] : [];
 
 const KEY = "shogi-book-trees";
 
@@ -54,9 +54,9 @@ function useKeptTrees() {
     return [trees, setTrees] as const;
 }
 
-/** ツリーの見せ方。新しく開いたものは表から始め、戻ったときは、そこで選んでいた方を出す。 */
-export function useTreeView(view: BookView): TreeView {
-    const marks = marksOf(view);
+/** 定跡 `id` での、ツリーの見せ方。新しく開いたものは表から始め、戻ったときは、そこで選んでいた方を出す。 */
+export function useTreeView(id: string, view: BookView): TreeView {
+    const marks = marksOf(id, view);
     /** ツリーで見ているもの。戻れなくなったものは忘れる。 */
     const [trees, setTrees] = useKeptTrees();
     if (trees.some((mark) => !marks.includes(mark))) {

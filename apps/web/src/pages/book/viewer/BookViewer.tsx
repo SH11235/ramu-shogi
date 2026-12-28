@@ -24,11 +24,11 @@ import { openFailure as describeFailure } from "../open/failure";
 import { OpenNotices } from "../open/OpenNotices";
 import { viewName } from "../open/text";
 import { NOT_PLACED, startPlacing } from "../place/placement";
-import { usePlacing } from "../place/usePlacing";
+import { type Boards, carryOver, usePlacing } from "../place/usePlacing";
 import { SAMPLE_ID } from "../sample";
 import { useSimilarAsk } from "../similar/ask";
 import { useShowsTree } from "../tree/TreeArea";
-import { markOf, useTreeView } from "../tree/useTreeView";
+import { markOf, type TreeView, useTreeView } from "../tree/useTreeView";
 import { covers, useBookLine } from "../useBookLine";
 import { useBookView } from "../useBookView";
 import {
@@ -67,11 +67,21 @@ import { useBookLayout, useNoticeRoom } from "./useBookLayout";
 import { useWayBack } from "./useWayBack";
 import { ViewerMenu } from "./ViewerMenu";
 
+/** 定跡を開き直しても、引き継ぐもの。 */
+export interface ViewerWork {
+    boards: Boards;
+    image: ImageReview | null;
+    /** 欄を開いた状態で始まり、閉じると定跡の一覧へ戻る。 */
+    startsInPanel: boolean;
+}
+
 interface BookViewerProps {
     client: BookClient;
     book: OpenBook;
     after: AfterOpen;
     initial: BookView;
+    /** 同じ画面のまま開き直したとき。 */
+    work?: ViewerWork;
     /** 続けて別の定跡を開こうとして、開けなかった。 */
     openFailure: OpenFailure | null;
     onOpen: (source: BookSource, options?: OpenOptions) => Promise<void>;
@@ -91,12 +101,13 @@ function tabTitle({ book, view }: Pick<Viewer, "book" | "view">): string {
 const CHANGED_MS = 2000;
 
 interface ScreenProps {
+    tree: TreeView;
     override: BoardOverride | null;
     notice: { id: number; notice: Notice } | null;
     onDismiss: () => void;
 }
 
-function BookScreen({ override, notice, onDismiss }: ScreenProps) {
+function BookScreen({ tree, override, notice, onDismiss }: ScreenProps) {
     const viewer = useBookViewer();
     const { layout, view, preview } = viewer;
     const [dialog, setDialog] = useState<"about" | "help" | null>(null);
@@ -108,7 +119,6 @@ function BookScreen({ override, notice, onDismiss }: ScreenProps) {
         (first) => (first || analysis.failed) && analysis.start(),
     );
     const [reader, setReader] = useState(NOTHING_READ);
-    const tree = useTreeView(viewer.view);
     const showsTree = useShowsTree(tree);
     const above = viewer.record ? layout.moveRow : 0;
     const table = useMoveTable(
@@ -266,6 +276,7 @@ export function BookViewer({
     book,
     after,
     initial,
+    work,
     openFailure,
     onOpen,
     onClose,
@@ -276,19 +287,28 @@ export function BookViewer({
     const room = useNoticeRoom(layout);
     const { moves: shownMoves, failure, ...shown } = useBookLine(book, view, state.additions);
     const record = useRecordOutcome(view, shown.line);
+    // 開き直すと、前の画面が片付くときに記録が消える。その前の、初めの描画で読む。
+    const tree = useTreeView(book.id, view);
     const [image, setImage] = useState<ImageReview | null>(
-        after.given?.image ? { file: after.given.image, unread: true } : null,
+        work?.image ?? (after.given?.image ? { file: after.given.image, unread: true } : null),
     );
     // 履歴から戻ってきたときは、欄を開いた状態で始まる。
-    const { placing, setPlacing, ...placed } = usePlacing(() =>
-        initial.panel === "place" ? startPlacing(NOT_PLACED, shown.current.position) : NOT_PLACED,
+    const { placing, boards, setPlacing, ...placed } = usePlacing(
+        () =>
+            work?.boards ?? {
+                now:
+                    initial.panel === "place"
+                        ? startPlacing(NOT_PLACED, shown.current.position)
+                        : NOT_PLACED,
+                sources: new Map(),
+            },
     );
     const [preview, setPreview] = useState<{ at: string; usi: string } | null>(null);
     const [override, setBoardOverride] = useState<BoardOverride | null>(null);
     const [notice, setNotice] = useState<{ id: number; notice: Notice } | null>(null);
     const [changed, setChanged] = useState<ReadonlySet<string>>(new Set());
     const [reported, setReported] = useState(openFailure);
-    const [startsInPanel] = useState(replacesBoard(initial.panel));
+    const [startsInPanel] = useState(work?.startsInPanel ?? replacesBoard(initial.panel));
     const entering = startsInPanel && replacesBoard(view.panel) && isUntouched(view);
 
     const { sfen } = shown.current;
@@ -368,7 +388,11 @@ export function BookViewer({
         openBook(source, { keepView, view: chosen } = {}) {
             // いまの手順で開くファイルは、この画面で作ったものだけ。
             const kept = keepView ? latestView() : chosen;
-            return onOpen(source, { view: kept, made: source.kind === "file" && !!kept });
+            return onOpen(source, {
+                view: kept,
+                work: keepView ? { boards: carryOver(boards), image, startsInPanel } : undefined,
+                made: source.kind === "file" && !!kept,
+            });
         },
         closeBook: onClose,
     };
@@ -414,6 +438,7 @@ export function BookViewer({
                 <BookViewerContext value={viewer}>
                     <ViewerGive>
                         <BookScreen
+                            tree={tree}
                             override={override}
                             notice={notice}
                             onDismiss={() => setNotice(null)}

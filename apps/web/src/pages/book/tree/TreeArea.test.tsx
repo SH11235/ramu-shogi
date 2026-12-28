@@ -34,7 +34,8 @@ function show(moves: string[], size: readonly [number, number] = [1280, 800], tr
     const layout = bookLayout(size[0], size[1]);
     const height = layout.panelHeight;
     function Area() {
-        const shown = useTreeView(useBookViewer().view);
+        const { book, view } = useBookViewer();
+        const shown = useTreeView(book.id, view);
         const table = useMoveTable(analysis, new Map(), shownRule(layout, height));
         const props = { table, analysis, tree: shown, height };
         return <TreeArea {...props} ready told={false} similar={false} />;

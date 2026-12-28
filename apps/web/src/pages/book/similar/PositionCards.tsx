@@ -28,7 +28,10 @@ export const positionLabels = (): BookSimilarCardProps["labels"] => ({
 });
 
 interface PositionCardsProps
-    extends Pick<BookSimilarCardProps, "showsHands" | "stacked" | "flipBoard" | "cell"> {
+    extends Pick<
+        BookSimilarCardProps,
+        "showsHands" | "saysTurn" | "stacked" | "flipBoard" | "cell"
+    > {
     positions: readonly (BookSimilarCardProps["position"] & {
         title?: string;
         /** 探した盤と先後が逆に載っている局面。盤を回して、探した盤と同じ絵にする。 */

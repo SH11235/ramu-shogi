@@ -128,7 +128,7 @@ export function SimilarPanel({
     returning,
     analysis,
 }: SimilarPanelProps) {
-    const { book, state, view, layout, line, origin, settled, actions } = useBookViewer();
+    const { book, state, view, layout, line, origin, settled, failure, actions } = useBookViewer();
     const { asked, ask, close } = useSimilarAsk();
     const isOutside = at.moves.length === 0;
     const panel = usePanelFocus<HTMLElement>(asked && !isOutside);
@@ -189,7 +189,7 @@ export function SimilarPanel({
             )}
             <div
                 className={cn(
-                    !flows && "min-h-0 flex-1 overflow-y-auto pt-2",
+                    !flows && "min-h-0 flex-1 overflow-y-auto",
                     !flows && layout.pageHeight === layout.h && "overscroll-y-contain",
                 )}
             >
@@ -200,6 +200,7 @@ export function SimilarPanel({
                         flipped={view.flipped}
                         cell={cell}
                         stacked={slim}
+                        unreadable={failure !== null}
                         onSelect={(index) => actions.openSimilar(cards, index)}
                     />
                 ) : (
@@ -207,7 +208,7 @@ export function SimilarPanel({
                         <Button
                             variant="outline"
                             data-usage-action="book.similar"
-                            className="mx-2 mt-2 md:mx-0"
+                            className="mx-2 mt-4 md:mx-0"
                             onClick={ask}
                         >
                             {t("bookPage.similar.search")}

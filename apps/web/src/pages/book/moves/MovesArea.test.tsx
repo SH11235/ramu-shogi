@@ -45,7 +45,7 @@ function Area({ trouble = null }: Pick<Shown, "trouble">) {
             reader={{ ...reader, trouble }}
             table={useMoveTable(analysis, reader.readings, { fits: 3, near: 8 })}
             exporting={false}
-            tree={useTreeView(useBookViewer().view)}
+            tree={useTreeView("book", useBookViewer().view)}
         />
     );
 }

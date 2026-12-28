@@ -7,11 +7,12 @@ import {
     RouterProvider,
 } from "@tanstack/react-router";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { type ComponentProps, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestBook, HIRATE } from "../book-test-support";
 import type { AfterOpen } from "../open/afterOpen";
 import { walkLine } from "../positions";
-import { sampleLine } from "../sample";
+import { SAMPLE_ID, sampleLine } from "../sample";
 import { type BookView, setPanel, startView } from "../view";
 import { BookViewer } from "./BookViewer";
 import { useBookViewer } from "./context";
@@ -73,27 +74,39 @@ async function show(
     after = NOTHING,
     opened: OpenBook = book,
     origin?: { screen: "study" | "play"; index: number },
+    /** 開き直したときの定跡。 */
+    reopened = opened,
 ) {
     const rootRoute = createRootRoute();
     const onClose = vi.fn();
-    const page = () => (
-        <BookViewer
-            client={{ recent: async () => [] } as unknown as BookClient}
-            book={opened}
-            after={after}
-            initial={initial}
-            openFailure={null}
-            onOpen={async () => undefined}
-            onClose={onClose}
-        />
-    );
+    function Page() {
+        const [{ serial, ...shown }, setShown] = useState<
+            { serial: number } & Pick<
+                ComponentProps<typeof BookViewer>,
+                "book" | "initial" | "work"
+            >
+        >({ serial: 0, book: opened, initial });
+        return (
+            <BookViewer
+                key={serial}
+                client={{ recent: async () => [] } as unknown as BookClient}
+                {...shown}
+                after={after}
+                openFailure={null}
+                onOpen={async (_, { view = initial, work } = {}) =>
+                    setShown({ serial: serial + 1, book: reopened, initial: view, work })
+                }
+                onClose={onClose}
+            />
+        );
+    }
     const history = createMemoryHistory({ initialEntries: ["/book"] });
     const state = { book: { id: book.id, view: initial }, bookOrigin: origin };
     history.replace("/book", state as never);
     history.flush();
     const router = createRouter({
         routeTree: rootRoute.addChildren([
-            createRoute({ getParentRoute: () => rootRoute, path: "/book", component: page }),
+            createRoute({ getParentRoute: () => rootRoute, path: "/book", component: Page }),
             createRoute({ getParentRoute: () => rootRoute, path: "/studies" }),
         ]),
         history,
@@ -338,6 +351,33 @@ describe("並べた駒から見つかった局面", () => {
         // 並べ直した盤も、元に戻せる。
         await press("元に戻す");
         expect(foundRows()).not.toEqual(list);
+    });
+
+    it("読めなくなった定跡を欄の中から開き直すと、並べた盤のまま探し直し、ツリーも出したままにする", async () => {
+        const placed = vi.fn(async () => found(["2g2f"]));
+        const lost = { ...book.getState(), failure: "gone" as const };
+        const broken: OpenBook = {
+            ...book,
+            id: SAMPLE_ID,
+            getState: () => lost,
+            placed: async () => Promise.reject(new Error("gone")),
+        };
+        const start = startView({ start: HIRATE, startPly: 0, moves: ["2g2f"] }, 1);
+        const mended = { ...book, id: SAMPLE_ID, placed };
+        const { press } = await show(start, NOTHING, broken, undefined, mended);
+        const tree = () => screen.getByRole("button", { name: "ツリー" });
+        await press("ツリー");
+        expect(tree().getAttribute("aria-pressed")).toBe("true");
+        await press("局面を探す");
+        await press("駒を並べる");
+        await press("初期配置");
+        expect(foundRows()).toEqual([]);
+        await press("もう一度");
+        expect(placed.mock.calls).toEqual([[HIRATE.split(" ")[0], expect.anything()]]);
+        expect(foundRows()).toHaveLength(1);
+        screen.getByRole("button", { name: "元に戻す" });
+        await press("閉じる");
+        expect(tree().getAttribute("aria-pressed")).toBe("true");
     });
 
     it("入口から並べ始めたら、一覧へ戻って欄を閉じると、入口へ戻る", async () => {

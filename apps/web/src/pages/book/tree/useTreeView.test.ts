@@ -9,8 +9,10 @@ import { useTreeView } from "./useTreeView";
 const FIRST = startView(sampleLine("yagura"));
 const SIMILAR = openLine(FIRST, sampleLine("aigakari"), "similar").view;
 
-function setUp(view: BookView) {
-    const { result, rerender } = renderHook(useTreeView, { initialProps: view });
+function setUp(view: BookView, id = "sample") {
+    const { result, rerender } = renderHook((view: BookView) => useTreeView(id, view), {
+        initialProps: view,
+    });
     return { tree: result, rerender };
 }
 
@@ -42,6 +44,12 @@ it("読み込み直してもツリーのまま見せ、画面を離れてから�
     expect(setUp(FIRST).tree.current.shown).toBe("tree");
     cleanup();
     expect(setUp(FIRST).tree.current.shown).toBe("table");
+});
+
+it("別の定跡を開いたら、同じ局面でも表から始める", () => {
+    const { tree } = setUp(FIRST);
+    act(() => tree.current.show("tree"));
+    expect(setUp(FIRST, "mine").tree.current.shown).toBe("table");
 });
 
 it("別の手に替えた後も、元の手から先で通った手を覚えている", () => {

@@ -23,6 +23,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { BOOK_GAP, type BookLayout, CARD_BORDER, CARD_PAD } from "../layout";
+import { UnreadableBook } from "../moves/UnreadableBook";
 import { isOutdated } from "../outdated";
 import { positionLabels } from "../similar/PositionCards";
 import { openInBook, openRoute, routeTitle } from "../similar/route";
@@ -261,7 +262,9 @@ interface FoundProps {
 
 /** 読み取った盤が、定跡のどこにあるか。 */
 function Found({ matches, near, settled, onOpen, failed, retry, opening, onOpening }: FoundProps) {
+    const { failure } = useBookViewer();
     const notation = useMoveDisplayNotation();
+    if (failed && failure) return <UnreadableBook />;
     if (failed) {
         return (
             <div className="flex flex-col items-start gap-2">
@@ -452,6 +455,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
                         flipped={flipped}
                         showsHands
                         stacked={!allBeside}
+                        unreadable={viewer.failure !== null}
                         cell={
                             phone || (allBeside && beside < CARD_WIDTH)
                                 ? NARROW_CARD_CELL

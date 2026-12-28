@@ -1,7 +1,7 @@
 import { type PieceType, parseStudySfen } from "@shogi/app-core";
 import type { PlacedPosition, PlacedResult } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type PointerEvent, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestBook, deferred, HIRATE } from "../book-test-support";
@@ -15,7 +15,7 @@ import { NOT_PLACED, startPlacing } from "./placement";
 vi.mock("@tanstack/react-router", () => ({ useBlocker: vi.fn() }));
 
 const { book } = createTestBook({});
-const actions = { open: vi.fn(), setPanel: vi.fn(), notify: vi.fn() };
+const actions = { open: vi.fn(), openBook: vi.fn(), setPanel: vi.fn(), notify: vi.fn() };
 const readText = vi.fn(async () => "");
 let board: BoardOverride | null = null;
 const setBoardOverride = (value: BoardOverride | null) => {
@@ -33,7 +33,12 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-function Screen({ shown = true, layout = bookLayout(1280, 800), from = HIRATE }) {
+function Screen({
+    shown = true,
+    layout = bookLayout(1280, 800),
+    from = HIRATE,
+    failure = null as BookViewer["failure"],
+}) {
     const [placing, setPlacing] = useState(() => startPlacing(NOT_PLACED, parseStudySfen(from)));
     const viewer = {
         book,
@@ -41,6 +46,7 @@ function Screen({ shown = true, layout = bookLayout(1280, 800), from = HIRATE })
         current: { position: parseStudySfen(from), sfen: from },
         view: { flipped: false, panel: shown ? "place" : "moves" },
         layout,
+        failure,
         actions,
         placing,
         setPlacing,
@@ -179,6 +185,29 @@ it("探せなかったら、もう一度探せる", async () => {
     await act(async () => void fireEvent.click(button(t("bookPage.similar.retry"))));
     expect(screen.queryByRole("alert")).toBeNull();
     screen.getByText(t("bookPage.place.nothing"));
+});
+
+it("定跡を読めなくなって探せなければ、探し直すのでなく、開き直させる", async () => {
+    vi.mocked(book.placed).mockRejectedValue(new Error("gone"));
+    render(<Screen failure="gone" />);
+    pick("先手の飛");
+    await press("5e");
+    expect(screen.getByRole("alert").textContent).toContain(t("bookPage.moves.unreadable"));
+    fireEvent.click(within(screen.getByRole("alert")).getByRole("button"));
+    expect(actions.openBook).toHaveBeenCalledWith(expect.anything(), { keepView: true });
+    expect(book.placed).toHaveBeenCalledOnce();
+});
+
+it("置いた玉は、置き切った駒と同じに薄くし、押して移せるようにしておく", async () => {
+    render(<Screen />);
+    const king = () => boxPiece("先手の玉") as HTMLButtonElement;
+    expect(king().className).not.toMatch(/(^| )opacity-30/);
+    pick("先手の玉");
+    await press("5i");
+    expect(king().className).not.toMatch(/(^| )opacity-30/);
+    pick("先手の金");
+    expect(king().className).toMatch(/(^| )opacity-30/);
+    expect(king().disabled).toBe(false);
 });
 
 it("選んだ駒を、使い切っても別の駒を選ぶまで持ったままにする", async () => {

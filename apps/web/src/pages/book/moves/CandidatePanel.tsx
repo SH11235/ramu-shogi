@@ -205,7 +205,7 @@ function CandidatePanel({
     if (sent.sfen !== at.sfen) setSent({ sfen: at.sfen, usi: "", times: 0 });
     // 見ているだけの間は、欄の上の結論が、定跡に無い棋譜の手の行を兼ねる。
     const rows = leaves && !reads && isTold ? table.rows.slice(1) : table.rows;
-    if (failure && !reads) return <UnreadableBook />;
+    if (failure && !reads) return <UnreadableBook className="px-3" />;
 
     async function undo(id: string) {
         const removed = await edits.remove([id]);

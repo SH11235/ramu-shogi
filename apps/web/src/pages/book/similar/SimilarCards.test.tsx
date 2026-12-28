@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { type BookViewer, BookViewerContext } from "../viewer/context";
 import { SimilarCards } from "./SimilarCards";
 import type { SimilarSearch } from "./useSimilar";
 
@@ -27,4 +28,27 @@ describe("探している間", () => {
         );
         expect(screen.getByRole("status").textContent).toContain(text);
     });
+});
+
+it("定跡を読めなくなって探せなければ、探し直すのでなく、開き直させる", () => {
+    const viewer = { book: { id: "mine" }, failure: "gone", actions: {} };
+    const cards = (unreadable: boolean) => (
+        <BookViewerContext value={viewer as unknown as BookViewer}>
+            <SimilarCards
+                search={{ ...searching, status: "failed" }}
+                indexing={null}
+                flipped={false}
+                unreadable={unreadable}
+                onSelect={() => undefined}
+            />
+        </BookViewerContext>
+    );
+    const { rerender } = render(cards(false));
+    expect(screen.getByRole("alert").textContent).toBe("似た局面を探せませんでした");
+    rerender(cards(true));
+    expect(screen.getByRole("alert").textContent).toContain("定跡ファイルを読めなくなりました");
+    expect(screen.queryByText("似た局面を探せませんでした")).toBeNull();
+    expect(screen.getAllByRole("button").map(({ textContent }) => textContent)).toEqual([
+        "選び直す",
+    ]);
 });

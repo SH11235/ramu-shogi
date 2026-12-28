@@ -71,6 +71,7 @@
     "export.unscoredNote": "Moves without a score count as 0",
     "export.start": "Export the new book",
     "export.made": "{name} is ready",
+    "export.notSaved": "Not saved yet",
     "export.again": "Export again",
     "export.saveAdded": "Save added moves to a file",
     "export.saved": "Saved",

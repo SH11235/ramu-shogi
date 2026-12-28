@@ -51,12 +51,21 @@ const WIDE = bookLayout(1280, 800);
 const PHONE = bookLayout(390, 664);
 
 /** `routes` は、読み取った盤と駒がどれも同じ、定跡の局面。 */
-function setup(layout = PHONE, routes: readonly BookRoute[] = []) {
+function setup(
+    layout = PHONE,
+    routes: readonly BookRoute[] = [],
+    failure: BookViewer["failure"] = null,
+) {
     const { book } = createTestBook({ "": "2g2f:44", "2g2f": "8c8d:38" });
     book.withBoard = vi.fn().mockResolvedValue(routes.map((_, i) => String(i)));
     book.route = vi.fn(async (at) => routes[Number(at)]);
     book.similar = vi.fn().mockResolvedValue(undefined);
-    const actions = { open: vi.fn(), setPanel: vi.fn(), openImage: vi.fn() };
+    const actions = {
+        open: vi.fn(),
+        openBook: vi.fn(),
+        setPanel: vi.fn(),
+        openImage: vi.fn(),
+    };
     let override: BoardOverride | null = null;
     let give = (_: File) => {};
     const file = new File([""], "board.png", { type: "image/png" });
@@ -75,6 +84,7 @@ function setup(layout = PHONE, routes: readonly BookRoute[] = []) {
             state: book.getState(),
             view: { flipped: false },
             layout,
+            failure,
             actions,
             setBoardOverride,
         } as unknown as BookViewer;
@@ -371,6 +381,16 @@ it("定跡に無ければ似た局面を出し、押すと定跡の中の手順�
         }),
     );
     expect(book.route).toHaveBeenLastCalledWith(sfen);
+});
+
+it("定跡を読めなくなって引けなければ、探し直すのでなく、開き直させる", async () => {
+    reader.read.mockResolvedValue(readAs(cellsOf(HIRATE)));
+    const { book, openBook } = setup(WIDE, [], "gone");
+    vi.mocked(book.withBoard).mockRejectedValue(new Error("gone"));
+    const failed = await screen.findByRole("alert");
+    expect(failed.textContent).toContain(t("bookPage.moves.unreadable"));
+    fireEvent.click(within(failed).getByRole("button"));
+    expect(openBook).toHaveBeenCalledWith(expect.anything(), { keepView: true });
 });
 
 it("定跡に無い盤を、手番と持ち駒を入れて開く", async () => {

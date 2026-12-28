@@ -71,6 +71,7 @@
     "export.unscoredNote": "沒有評估值的棋步按 0 計算",
     "export.start": "匯出新開局庫",
     "export.made": "已產生 {name}",
+    "export.notSaved": "尚未儲存",
     "export.again": "重新匯出",
     "export.saveAdded": "將加入的棋步儲存為檔案",
     "export.saved": "已儲存",

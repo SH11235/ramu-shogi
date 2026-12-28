@@ -75,3 +75,10 @@ it("マウスで押しても、続けて押すキーを手送りから取らな�
         expect(fireEvent.mouseDown(button)).toBe(false);
     }
 });
+
+it("長い手の名前だけ、値の言葉があっても切れないように、小さい字にする", () => {
+    const v = render(<BookLineRow {...props} name="☗3三桂成" />);
+    expect(v.getByText("☗3三桂成").className).toBe("");
+    v.rerender(<BookLineRow {...props} name="☗3三桂不成" />);
+    expect(v.getByText("☗3三桂不成").className).toContain("text-xs");
+});

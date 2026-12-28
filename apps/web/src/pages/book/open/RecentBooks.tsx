@@ -8,7 +8,7 @@ import { type ComponentProps, Fragment, type ReactElement, type ReactNode, useSt
 import { SECTION_TITLE_CLASS } from "../../../components/PageHeading";
 import { SAMPLE_ID } from "../sample";
 import { TEXT_LINK_CLASS } from "../textLink";
-import type { BookView } from "../view";
+import { type BookView, searchedFrom } from "../view";
 import { type BookWork, workText } from "./bookWorks";
 import { RowMenu } from "./RowMenu";
 import { bookName, lastPoint, listedView, placeName, recentName, startText } from "./text";
@@ -235,6 +235,8 @@ interface Entry extends Failing {
     name: readonly string[];
     isBusy: boolean;
     wide: boolean;
+    /** 棋譜ではない、1 つの局面。 */
+    loose?: boolean;
     card: ReactElement;
 }
 
@@ -281,15 +283,19 @@ export function RecentBooks<T extends Listed>({
                 name,
                 isBusy: opening !== null,
                 wide: false,
+                loose: searchedFrom(view).opened.from !== "kifu",
                 failure,
                 card: <PlaceCard {...{ name, book, place, opening, onOpen, menu }} />,
             },
         ];
     }
 
+    const others = listed.flatMap((row) => row.others.flatMap((place) => otherEntry(row, place)));
+    // 局面をいくつか調べただけで、渡した棋譜が一覧の奥へ隠れないようにする。
     const entries = [
         ...listed.map(bookEntry),
-        ...listed.flatMap((row) => row.others.flatMap((place) => otherEntry(row, place))),
+        ...others.filter(({ loose }) => !loose),
+        ...others.filter(({ loose }) => loose),
     ];
     /** 2 枚分の幅の札は先頭にあり、後ろの札の列を 1 つずらす。 */
     const shift = entries.some(({ wide }) => wide) ? 1 : 0;

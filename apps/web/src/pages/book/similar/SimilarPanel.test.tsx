@@ -176,6 +176,8 @@ describe("定跡に無い局面", () => {
         const isAfter = (card: Element) =>
             Boolean(heading.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING);
         expect(cards.map(isAfter)).toEqual([false, true]);
+        // 題と同じことを、札ごとには書かない。
+        expect(screen.queryByText("手番も違う")).toBeNull();
         fireEvent.click(cards[1]);
         expect(actions.openSimilar).toHaveBeenCalledWith([turned, other], 0);
     });

@@ -1,7 +1,7 @@
 import type { PositionState, StudyScore } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { ReactNode } from "react";
-import { formatBookMove } from "../../notation/moveDisplay";
+import { formatBookMove, type MoveDisplayNotation } from "../../notation/moveDisplay";
 import { ChevronIcon } from "../chevron-icon";
 import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import {
@@ -118,6 +118,8 @@ interface Columns {
     toggle: number;
     /** 手の名前が 1 行に入る、漢字の数。 */
     letters: number;
+    /** 手の名前の左端から、評価値の右端まで。 */
+    pair: number;
 }
 
 /** 桁の多い数は、右端をそろえたまま、左へはみ出す。 */
@@ -138,6 +140,7 @@ const WIDE: Columns = {
     names: 252,
     toggle: 40,
     letters: 4,
+    pair: 120,
 };
 const TIGHT: Columns = {
     row: "ps-2",
@@ -154,6 +157,7 @@ const TIGHT: Columns = {
     names: 234,
     toggle: 40,
     letters: 4,
+    pair: 118,
 };
 const SLIM: Columns = {
     row: "ps-1",
@@ -170,6 +174,7 @@ const SLIM: Columns = {
     names: 192,
     toggle: 32,
     letters: 3,
+    pair: 96,
 };
 /** 列を詰める、狭い行か。 */
 export const isSlim = (width: number) => width < 300;
@@ -188,12 +193,24 @@ export function actionRoom(width: number): number {
     return width - columns.used - columns.wider - ACTION_GAP - after;
 }
 
+/** 大きい順の、字の大きさ。 */
+const SIZES = [
+    { px: 16, text: "text-base" },
+    { px: 14, text: "text-sm" },
+    { px: 12, text: "text-xs" },
+] as const;
+
 /** 手の名前の列に、縮めずに入る字の大きさ。「3二銀不成」のように長い名前だけ、小さい字にする。 */
-function nameSize(name: string, room: number): string {
+function nameSize(name: string, room: number) {
     const letters = [...name].reduce((sum, letter) => sum + (letter > "\u00ff" ? 1 : 0.6), 0);
-    if (letters <= room * 1.1) return "text-base";
-    return letters <= room * 1.25 ? "text-sm" : "text-xs";
+    if (letters <= room * 1.1) return SIZES[0];
+    return letters <= room * 1.25 ? SIZES[1] : SIZES[2];
 }
+
+/** 左へはみ出しても、手の名前に重ならない評価値の字の大きさ。 */
+const scoreSize = (value: number, room: number) =>
+    SIZES.find(({ px }) => textWidth(signed(value), px) <= room) ?? SIZES[2];
+
 /** いま替わった値を、短く光らせる。 */
 export const CHANGED_CLASS = "rounded-sm motion-safe:animate-value-changed";
 
@@ -290,21 +307,32 @@ interface RowAheadProps extends Pick<BookCandidateRowProps, "position" | "labels
     room: number;
 }
 
-/** 閉じた行の続き。 */
-function RowAhead({ ahead, position, room, labels }: RowAheadProps) {
-    const notation = useMoveDisplayNotation();
+/** 閉じた行に並べる続き。 */
+function rowAhead({ ahead, position, room, labels }: RowAheadProps, notation: MoveDisplayNotation) {
     const { usi, replies, end } = ahead;
-    const repeats = end === "repetition";
-    if (replies.length === 0) {
+    const names = replyNames(position, usi, replies, notation);
+    const ending = end === "repetition" ? labels.repetition : undefined;
+    return { names, ending, place: placeAhead(names, { room, ending, more: end === "limit" }) };
+}
+
+/** 続きが 1 手だけで、閉じた行に全部出ているか。開いても、同じ手がもう 1 つ出るだけになる。 */
+function showsWhole({ names, ending, place }: ReturnType<typeof rowAhead>) {
+    const isClosed = ending === undefined || place.closes;
+    return names.length === 1 && place.count === 1 && !place.dots && isClosed;
+}
+
+/** 閉じた行の続き。 */
+function RowAhead(props: RowAheadProps) {
+    const { ahead, room, labels } = props;
+    const notation = useMoveDisplayNotation();
+    const repeats = ahead.end === "repetition";
+    if (ahead.replies.length === 0) {
         const text = repeats ? labels.repetition : labels.none;
         // 右端のボタンに押されて途中で切れるくらいなら、書かない。
         if (textWidth(text, 12) > room) return null;
         return <span className="text-xs whitespace-nowrap">{text}</span>;
     }
-    const names = replyNames(position, usi, replies, notation);
-    const ending = repeats ? labels.repetition : undefined;
-    const place = placeAhead(names, { room, ending, more: end === "limit" });
-    return <BookAheadText names={names} place={place} ending={ending} />;
+    return <BookAheadText {...rowAhead(props, notation)} />;
 }
 
 /** 次の手の 1 行。続きを開いた行では、その下に続きの全部を並べる。 */
@@ -333,6 +361,7 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                 ? labels.record
                 : undefined;
     const columns = columnsOf(size.width);
+    const named = nameSize(name, columns.letters);
     const hasAhead = showsAhead(size.width, read !== undefined);
     const room =
         size.width -
@@ -341,6 +370,10 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
         (action ? action.width + ACTION_GAP : 0) -
         columns.end -
         columns.toggle;
+    const folds =
+        ahead !== undefined &&
+        ahead.replies.length > 0 &&
+        (open || !showsWhole(rowAhead({ ahead, position, room, labels }, notation)));
     return (
         // 上の行の続きを開くと、この行は、開いた字の上を動いて下がる。
         <div
@@ -402,7 +435,7 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                             <span
                                 className={cn(
                                     "block",
-                                    nameSize(name, columns.letters),
+                                    named.text,
                                     tag !== undefined && "leading-5",
                                 )}
                             >
@@ -423,7 +456,15 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                                         label={origin === null ? labels.outside : labels.noValue}
                                     />
                                 ) : (
-                                    <span className={cn(changed && CHANGED_CLASS)}>
+                                    <span
+                                        className={cn(
+                                            scoreSize(
+                                                value,
+                                                columns.pair - textWidth(name, named.px),
+                                            ).text,
+                                            changed && CHANGED_CLASS,
+                                        )}
+                                    >
                                         <BookScore value={value} />
                                     </span>
                                 )}
@@ -468,7 +509,7 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                 )}
                 {hasAhead && (
                     <div className="flex self-stretch" style={{ width: rem(columns.toggle) }}>
-                        {ahead && ahead.replies.length > 0 && (
+                        {folds && (
                             <BookAheadToggle
                                 open={open}
                                 label={labels.open(name)}

@@ -252,6 +252,7 @@
     "bookPage.export.leave.unsaved": "新开局库尚未保存",
     "bookPage.export.made": "已生成 {name}",
     "bookPage.export.mergedName": "含添加的着法{n, plural, =1 {} other {#}} {name}",
+    "bookPage.export.notSaved": "尚未保存",
     "bookPage.export.notSpread": "此开局库中，后续着法的评估值没有反映到前面的着法",
     "bookPage.export.open": "打开此开局库",
     "bookPage.export.originalKept": "原文件不会改变",

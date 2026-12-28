@@ -254,6 +254,7 @@ export interface MessageArgs {
     "bookPage.export.leave.unsaved": undefined;
     "bookPage.export.made": { "name": string | number };
     "bookPage.export.mergedName": { "n": number; "name": string | number };
+    "bookPage.export.notSaved": undefined;
     "bookPage.export.notSpread": undefined;
     "bookPage.export.open": undefined;
     "bookPage.export.originalKept": undefined;

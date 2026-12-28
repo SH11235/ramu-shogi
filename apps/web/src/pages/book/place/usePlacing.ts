@@ -8,22 +8,42 @@ interface Source {
     before: BookView;
 }
 
-interface Boards {
+export interface Boards {
     now: Placing;
     /** 開いた局面の印 (`given`) ごとに持つ。 */
     sources: ReadonlyMap<string, Source>;
 }
 
+/** 開き直した定跡へ引き継ぐ盤。見つかっていた局面は、その定跡で探し直す。 */
+export function carryOver({ now, sources }: Boards): Boards {
+    const again = (placing: Placing): Placing => ({
+        ...placing,
+        found: placing.found && {
+            ...placing.found,
+            // 同じ物でなければ、足した手が変わったときと同じに探し直す。
+            additions: { ...placing.found.additions },
+        },
+    });
+    return {
+        now: again(now),
+        sources: new Map(
+            [...sources].map(([given, { placing, before }]) => [
+                given,
+                { placing: again(placing), before },
+            ]),
+        ),
+    };
+}
+
 /** 並べている盤。見つかった局面を開いた後に並べ直しても、その局面を見つけた盤へ戻れるようにする。 */
-export function usePlacing(initial: () => Placing) {
-    const [{ now, sources }, setBoards] = useState<Boards>(() => ({
-        now: initial(),
-        sources: new Map(),
-    }));
+export function usePlacing(initial: () => Boards) {
+    const [boards, setBoards] = useState(initial);
+    const { now, sources } = boards;
     const setPlacing = (next: SetStateAction<Placing>) =>
         setBoards((old) => ({ ...old, now: typeof next === "function" ? next(old.now) : next }));
     return {
         placing: now,
+        boards,
         setPlacing,
         /** `before` の画面から、`view` を、いまの盤から見つかった局面として開いた。 */
         opened({ opened: { given } }: BookView, before: BookView) {

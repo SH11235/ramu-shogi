@@ -31,7 +31,7 @@ import {
 import type { BookSearch } from "./search";
 import { unsavedView } from "./unsaved";
 import { type BookView, lineEnd, panelAfterReload, restoreView, setPanel, startView } from "./view";
-import { BookViewer } from "./viewer/BookViewer";
+import { BookViewer, type ViewerWork } from "./viewer/BookViewer";
 
 export interface OpenOptions {
     /** 見本の戦型。その局面から始める。 */
@@ -46,6 +46,8 @@ export interface OpenOptions {
     given?: GivenRecord | File;
     /** この画面で書き出したか切り出したファイル。 */
     made?: boolean;
+    /** いまの画面から引き継ぐもの。 */
+    work?: ViewerWork;
 }
 
 /** 開き直すときも変わらない、開く所。 */
@@ -66,7 +68,7 @@ export interface Asking extends OpenPlace {
     id: string;
 }
 
-interface Opened {
+interface Opened extends Pick<OpenOptions, "work"> {
     book: OpenBook;
     view: BookView;
     after: AfterOpen;
@@ -99,7 +101,7 @@ export default function BookPage() {
 
     async function openAt(
         source: BookSource,
-        { fromStart, made, ...place }: OpenOptions,
+        { fromStart, made, work, ...place }: OpenOptions,
         signal: AbortSignal,
     ): Promise<Opened> {
         const { opening: name, view: kept, link, given } = place;
@@ -142,6 +144,7 @@ export default function BookPage() {
                     given: image || message ? { image, message } : null,
                     made,
                 }),
+                work,
                 serial,
             };
         } catch (error) {
@@ -290,6 +293,7 @@ export default function BookPage() {
                 after={opened.after}
                 // 開く前の画面から進むで戻ってきたときは、離れたときの手順から続ける。
                 initial={savedView(opened.book.id) ?? opened.view}
+                work={opened.work}
                 openFailure={failure}
                 onOpen={open}
                 onClose={() => {

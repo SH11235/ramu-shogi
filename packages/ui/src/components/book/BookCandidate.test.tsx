@@ -77,24 +77,58 @@ it("届く前と後で行の高さと列を保ち、別の手の先は使わな�
 });
 
 it.each([
-    [{ end: "repetition" }, 478, "☖3四歩☗2六歩☖8四歩…千日手"],
+    [{ end: "repetition" }, 478, "☖3四歩☗2六歩☖8四歩…千日手", true],
     // 数えるのをやめた先にも、まだ続く。
-    [{ end: "limit" }, 478, "☖3四歩☗2六歩☖8四歩☗2五歩…"],
-    [{ replies: ["3c3d"] }, 478, "☖3四歩"],
-    [{ end: "limit", replies: ["3c3d"] }, 478, "☖3四歩…"],
-    [{ replies: ["3c3d", "2g2f", "8c8d"] }, 478, "☖3四歩☗2六歩☖8四歩"],
-    [{ end: "repetition", replies: ["3c3d"] }, 478, "☖3四歩千日手"],
-    [{ replies: [] }, 478, "ここまで"],
-    [{ end: "repetition", replies: [] }, 478, "千日手"],
-    [{}, 270, "☖3四歩…"],
-    [{ end: "repetition" }, 270, "☖3四歩…"],
-] as const)("%o は、幅 %i の行で「%s」と書く", (part, width, text) => {
+    [{ end: "limit" }, 478, "☖3四歩☗2六歩☖8四歩☗2五歩…", true],
+    [{ end: "limit", replies: ["3c3d"] }, 478, "☖3四歩…", true],
+    [{ replies: ["3c3d", "2g2f", "8c8d"] }, 478, "☖3四歩☗2六歩☖8四歩", true],
+    [{}, 270, "☖3四歩…", true],
+    [{ end: "repetition" }, 270, "☖3四歩…", true],
+    [{ end: "repetition", replies: ["3c3d"] }, 250, "☖3四歩…", true],
+    // 開いても、同じ手がもう 1 つ出るだけになる。
+    [{ replies: ["3c3d"] }, 478, "☖3四歩", false],
+    [{ end: "repetition", replies: ["3c3d"] }, 478, "☖3四歩千日手", false],
+    [{ replies: [] }, 478, "ここまで", false],
+    [{ end: "repetition", replies: [] }, 478, "千日手", false],
+] as const)("%o は、幅 %i の行で「%s」と書き、続きを開けるのは %s", (part, width, text, opens) => {
     const size = { ...SIZE, width };
     const v = render(<BookCandidateRow {...props} size={size} ahead={ahead(part)} />);
     expect(aheadOf(v)).toBe(text);
-    const opens = v.container.querySelector("[data-book-ahead]") !== null;
-    expect(opens).toBe(ahead(part).replies.length > 0);
+    expect(v.container.querySelector("[data-book-ahead]") !== null).toBe(opens);
 });
+
+it("続きが 1 手だけの行も、開いているうちは畳める", () => {
+    const one = ahead({ replies: ["3c3d"] });
+    const v = render(<BookCandidateRow {...props} ahead={one} open />);
+    expect(v.container.querySelector("[data-book-ahead]")).not.toBeNull();
+});
+
+it.each([
+    // 手の名前と評価値の字の大きさ。左へはみ出した値が、名前に重ならない。
+    ["2g2f", "2六歩", 1234, 270, "text-base", "text-base"],
+    ["8h3c+", "3三角成", 44, 270, "text-sm", "text-base"],
+    ["8h3c+", "3三角成", 1234, 270, "text-sm", "text-sm"],
+    ["8h3c", "3三角不成", 123, 270, "text-xs", "text-base"],
+    ["8h3c", "3三角不成", -1095, 270, "text-xs", "text-xs"],
+    ["8h3c", "3三角不成", -1095, 340, "text-sm", "text-base"],
+] as const)(
+    "%s (%s) %i は、幅 %i で %s と %s の字にする",
+    (usi, name, value, width, named, scored) => {
+        const v = render(
+            <BookCandidateRow
+                {...props}
+                size={{ ...SIZE, width }}
+                move={{ usi, origin: "book", value }}
+            />,
+        );
+        const sizeOf = (text: string) =>
+            v.getByText(text).closest(".text-base, .text-sm, .text-xs")?.className ?? "";
+        expect([sizeOf(name), sizeOf(`${value > 0 ? "+" : ""}${value}`)]).toEqual([
+            expect.stringContaining(named),
+            expect.stringContaining(scored),
+        ]);
+    },
+);
 
 it("続きは頭から入るだけ並べ、入りきらなければ、終わりの言葉より 1 手目を先に残し、1 手も入らなければ点だけにする", () => {
     const names = LINE.map(() => "☗7六歩");

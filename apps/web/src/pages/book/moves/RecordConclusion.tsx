@@ -5,7 +5,7 @@ import { lookHandlers } from "@shogi/ui/components/book/lookHandlers";
 import { NextIcon } from "@shogi/ui/components/kifu-navigation-icons";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { Button } from "@shogi/ui/primitives/button";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { conclusionNote, conclusionText } from "../give/useConclusion";
 import { rem } from "../layout";
 import { branchPly } from "../view";
@@ -46,8 +46,14 @@ interface DepartureButtonProps {
 
 /** 定跡から出て、また戻る手前まで。押すと、出た手を選ぶ局面へ移る。 */
 function DepartureButton({ current, onPress, children }: DepartureButtonProps) {
+    const button = useRef<HTMLButtonElement>(null);
+    // 横に並びきらない分は端で切れているので、選んだ所は全部見せる。
+    useEffect(() => {
+        if (current) button.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }, [current]);
     return (
         <Button
+            ref={button}
             variant="outline"
             aria-current={current ? "step" : undefined}
             className={cn(

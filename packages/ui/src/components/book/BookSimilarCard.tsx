@@ -38,6 +38,8 @@ export interface BookSimilarCardProps {
     title?: string;
     /** 探した側の手番と持ち駒が分からないとき、見つかった局面の分を書く。 */
     showsHands?: boolean;
+    /** ほかの違いに続けて、手番も違うと書く。手番が違う局面だけを並べる所では、題が言っている。 */
+    saysTurn?: boolean;
     /** 題を盤の上、ほかの言葉を盤の下に置く。省くと、どれも盤の横。 */
     stacked?: boolean;
     flipBoard?: boolean;
@@ -192,6 +194,7 @@ export function BookSimilarCard({
     position,
     title,
     showsHands,
+    saysTurn = true,
     stacked = false,
     flipBoard,
     tinted,
@@ -205,6 +208,7 @@ export function BookSimilarCard({
     const isTurnOnly = turns && differences.length === 1;
     const difference = isTurnOnly ? labels.turnOnly : labels.changes(changes - (turns ? 1 : 0));
     const heading = changes > 0 ? difference : title;
+    const written = saysTurn ? differences : differences.filter(({ kind }) => kind !== "turn");
     // いま見ている局面の最善と読み違えないように、手と値は、その局面の盤のすぐ下に置く。
     const board = (
         <span
@@ -242,7 +246,7 @@ export function BookSimilarCard({
                 labels={labels}
             >
                 {!isTurnOnly &&
-                    differenceLines(differences, labels, notation).map((line) => (
+                    differenceLines(written, labels, notation).map((line) => (
                         <span key={line} className="break-keep">
                             {line}
                         </span>

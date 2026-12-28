@@ -16,6 +16,7 @@ function resultText({ handle, downloaded, result }: ExportDone, made: string, ou
     return (
         <>
             <span>{made}</span>
+            <span>{t("bookPage.export.notSaved")}</span>
             {/* 影響する所だけを解いたときは、その中の数。0 でも、定跡に無いとは限らない。 */}
             {result.unscored > 0 && (
                 <span>{t("bookPage.export.unscored", { n: result.unscored })}</span>

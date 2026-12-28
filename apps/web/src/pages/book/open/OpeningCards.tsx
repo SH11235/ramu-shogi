@@ -81,7 +81,7 @@ function Card({ point, name, arrow, move, value, waiting, failure, onOpen }: Car
                 </span>
             </button>
             {failure && (
-                <div className="absolute inset-x-0 bottom-0 flex aspect-square items-center justify-center bg-background/90 p-2">
+                <div className="absolute inset-x-px bottom-px flex aspect-square items-center justify-center rounded-b-md bg-background/90 p-2">
                     <FailureLine {...failure} className="flex-col flex-nowrap text-center" />
                 </div>
             )}
