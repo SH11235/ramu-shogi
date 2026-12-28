@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { focusMoves } from "../moves/focusMoves";
+import { placementOf, withBoard } from "../place/placement";
 import { SimilarAskProvider } from "../similar/ask";
 import { useBookViewer } from "../viewer/context";
 import { GiveProvider } from "./GiveProvider";
@@ -8,7 +9,7 @@ import type { GivenRecord } from "./record";
 
 /** 開いた定跡の画面の全体を包み、渡されたものをその定跡で開く。 */
 export function ViewerGive({ children }: { children: ReactNode }) {
-    const { book, layout, actions } = useBookViewer();
+    const { book, view, layout, actions, setPlacing } = useBookViewer();
 
     const receiving = useRef<AbortController>(undefined);
     const cancel = () => receiving.current?.abort();
@@ -41,6 +42,10 @@ export function ViewerGive({ children }: { children: ReactNode }) {
                     cancel();
                     void actions.openBook(source);
                 },
+                place:
+                    view.panel === "place"
+                        ? (position) => setPlacing((now) => withBoard(now, placementOf(position)))
+                        : undefined,
                 refuse: (message) => actions.notify({ message }),
             }}
             surface={layout.kind === "phone" ? "sheet" : "popover"}

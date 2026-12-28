@@ -428,7 +428,6 @@ export interface MessageArgs {
     "bookPage.open.title": undefined;
     "bookPage.place.anyHands": undefined;
     "bookPage.place.clear": undefined;
-    "bookPage.place.current": undefined;
     "bookPage.place.editHint": undefined;
     "bookPage.place.failed": undefined;
     "bookPage.place.found": undefined;
@@ -437,6 +436,9 @@ export interface MessageArgs {
     "bookPage.place.near": undefined;
     "bookPage.place.none": undefined;
     "bookPage.place.nothing": undefined;
+    "bookPage.place.paste": undefined;
+    "bookPage.place.pastePlaceholder": undefined;
+    "bookPage.place.pasteSubmit": undefined;
     "bookPage.place.promote": undefined;
     "bookPage.place.putHint": { "piece": string | number };
     "bookPage.place.startHint": undefined;

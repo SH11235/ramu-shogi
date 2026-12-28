@@ -1,6 +1,6 @@
-import { STUDY_HIRATE_SFEN } from "@shogi/app-core";
+import { positionToBookKey, STUDY_HIRATE_SFEN } from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
-import { readRecord } from "./record";
+import { readPosition, readRecord } from "./record";
 
 const hirate = STUDY_HIRATE_SFEN.split(" ").slice(0, 3).join(" ");
 const YAGURA = ["7g7f", "8c8d", "7i6h", "3c3d", "6h7g", "7a6b", "5g5f", "5c5d"];
@@ -367,4 +367,43 @@ it("棋譜でも局面でもない文を読まない", () => {
     for (const text of ["", "  \n", "明日は 7 時に集合", "https://example.com/", "▲先手 △後手"]) {
         expect(readRecord(text)).toBeNull();
     }
+});
+
+describe("盤に並べる局面", () => {
+    const read = (text: string) => {
+        const position = readPosition(text);
+        return position && positionToBookKey(position);
+    };
+    const OPENED = "lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w -";
+
+    it("SFEN と局面図はその局面、手順と棋譜は最後の局面として読む", () => {
+        expect(read(`${OPENED} 2`)).toBe(OPENED);
+        expect(read(DIAGRAM)).toBe(diagram);
+        expect(read("position startpos moves 7g7f")).toBe(OPENED);
+        expect(read(KIF)).toBe(read(`startpos moves ${YAGURA.join(" ")}`));
+    });
+
+    it("玉の無い局面も、SFEN の盤の部分だけでも読む", () => {
+        const half = "9/9/9/9/9/9/PPPPPPPPP/1B5R1/LNSG1GSNL";
+        expect(read(`${half} b - 1`)).toBe(`${half} b -`);
+        expect(read(half)).toBe(`${half} b -`);
+        const kingless = DIAGRAM.replace("v玉", " ・").replace(" 玉", " ・");
+        expect(read(kingless)).toBe(
+            "lnsg1g1nl/1r5s1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/7R1/LNSG1GSNL b Bb",
+        );
+    });
+
+    it("盤に収まらないもの、駒の多すぎるもの、1 手も指せない手順は読まない", () => {
+        for (const text of [
+            "",
+            "今日の天気",
+            "https://a/b/c/d/e/f/g/h/i",
+            "9/9/9/9/9/9/9/9/8 b - 1",
+            "k8/k8/9/9/9/9/9/9/9 b - 1",
+            "RRR6/9/9/9/9/9/9/9/9 b - 1",
+            "startpos moves 7g7e",
+        ]) {
+            expect(readPosition(text)).toBeNull();
+        }
+    });
 });

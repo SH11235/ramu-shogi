@@ -11,9 +11,9 @@ import { useMenu } from "./useMenu";
 /** 「局面を探す」。棋譜を貼る欄も、同じ所に開く。スマホは `FindSheet`。 */
 export function FindMenu() {
     const { open, setOpen, trigger, pick, onCloseAutoFocus } = useMenu();
-    const { editor, closeEditor } = useGive();
+    const { editor, places, closeEditor } = useGive();
     const entries = useBookEntries();
-    const editing = editor !== null;
+    const editing = editor !== null && !places;
     return (
         <Popover
             // 貼る欄を出したまま、盤と棋譜を見比べられるようにする。

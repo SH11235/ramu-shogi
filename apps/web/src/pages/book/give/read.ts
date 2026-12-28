@@ -1,12 +1,15 @@
+import type { PositionState } from "@shogi/app-core";
 import {
     decodeKifuFileBytes,
     MAX_KIFU_FILE_BYTES,
 } from "@shogi/ui/components/shogi-match/utils/kifuImport";
-import { type GivenRecord, readRecord } from "./record";
+import { type GivenRecord, readPosition, readRecord } from "./record";
 
 /** 渡されたものが何だったか。 */
 export type Given =
     | { kind: "record"; record: GivenRecord }
+    /** 盤に並べる局面。 */
+    | { kind: "position"; position: PositionState }
     | { kind: "book"; file: File; handle?: FileSystemFileHandle }
     | { kind: "image"; file: File }
     /** 文字ではあるが、棋譜としても局面としても読めない。 */
@@ -27,6 +30,13 @@ export function readGivenText(text: string): Given {
     if (!text.trim()) return { kind: "empty" };
     const record = readRecord(text);
     return record ? { kind: "record", record } : { kind: "unreadable", text };
+}
+
+/** 並べている盤に写すものとして読む。 */
+export function readGivenPosition(text: string): Given {
+    if (!text.trim()) return { kind: "empty" };
+    const position = readPosition(text);
+    return position ? { kind: "position", position } : { kind: "unreadable", text };
 }
 
 /** 名前だけでは決めない。`.txt` の棋譜も、名前を変えた定跡も、中身で見分ける。 */

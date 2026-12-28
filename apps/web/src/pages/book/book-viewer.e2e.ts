@@ -890,6 +890,9 @@ for (const size of [
     }) => {
         await openSample(page, size);
         await openEntry(page, "駒を並べる");
+        // 見ていた局面の駒から始まる。
+        await expect(board(page).locator('[data-square="7g"] img')).toHaveCount(1);
+        await page.getByRole("button", { name: "空の盤" }).click();
         await page.getByRole("button", { name: "先手の銀" }).click();
         await board(page).locator('[data-square="7g"]').click();
         await page.getByRole("button", { name: "後手の銀" }).click();
@@ -910,6 +913,46 @@ for (const size of [
         await expect(cards.nth(2)).toBeInViewport();
         await expect(board(page).locator('[data-square="7g"] img')).toHaveCount(1);
         await expect(board(page).locator('[data-square="7f"] img')).toHaveCount(0);
+    });
+}
+
+for (const size of [
+    [1280, 800],
+    [390, 664],
+] as const) {
+    test(`${size.join("×")} で駒を並べる盤に、写した局面を貼り、動かして、元に戻せる`, async ({
+        page,
+        context,
+    }) => {
+        await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+        await page.setViewportSize({ width: size[0], height: size[1] });
+        await page.goto("/book");
+        await page.getByRole("button", { name: "駒を並べる" }).click();
+        const pieces = board(page).locator("[data-square] img");
+        await expect(panelTitle(page, "駒を並べる")).toBeVisible();
+        await expect(pieces).toHaveCount(0);
+
+        const put = page.getByRole("button", { name: "局面を貼る" });
+        await page.evaluate((text) => navigator.clipboard.writeText(text), SHORT_KIFU);
+        await put.click();
+        await expect(pieces).toHaveCount(39);
+        await expect(page.getByRole("textbox")).toHaveCount(0);
+
+        // 盤の部分だけの SFEN を、読めない写しの代わりに書く。
+        await page.evaluate(() => navigator.clipboard.writeText("今日の天気"));
+        await put.click();
+        const field = page.getByRole("textbox", { name: "局面（SFEN・局面図）を貼り付ける" });
+        await expect(field).toHaveValue("");
+        await field.fill("9/9/9/9/9/9/9/1B5R1/9");
+        await page.getByRole("dialog").getByRole("button", { name: "並べる" }).click();
+        await expect(pieces).toHaveCount(2);
+        await expect(field).toHaveCount(0);
+
+        await page.getByRole("button", { name: "元に戻す" }).click();
+        await expect(pieces).toHaveCount(39);
+        await paste(page, START);
+        await expect(pieces).toHaveCount(40);
+        await expect(page).toHaveURL(/view=place/);
     });
 }
 

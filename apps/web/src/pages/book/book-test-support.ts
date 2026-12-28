@@ -157,6 +157,7 @@ export function createTestBook(tree: Record<string, string>) {
                 const line = { start: moves ? HIRATE : sfen, startPly: 0, moves: moves ?? [] };
                 return { line, mirrored: false };
             }),
+        placed: async () => ({ matched: 0, positions: [] }),
         position(sfen, signal) {
             requests.push("position");
             return later(signal, () => lookUp(sfen));

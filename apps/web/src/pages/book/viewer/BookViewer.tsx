@@ -22,7 +22,7 @@ import { useMoveTable } from "../moves/useMoveTable";
 import type { AfterOpen } from "../open/afterOpen";
 import { openFailure as describeFailure } from "../open/failure";
 import { OpenNotices } from "../open/OpenNotices";
-import { NOT_PLACED } from "../place/placement";
+import { NOT_PLACED, startPlacing } from "../place/placement";
 import { useSimilarAsk } from "../similar/ask";
 import { useShowsTree } from "../tree/TreeArea";
 import { useTreeView } from "../tree/useTreeView";
@@ -332,7 +332,10 @@ export function BookViewer({
         openSimilar: (found, index) => update((now) => openSimilar(now, found, index)),
         goBack: () => update(goBack),
         backToOrigin: (ply) => update((now) => backTo(now, ply)),
-        setPanel: (panel) => update((now) => setPanel(now, panel)),
+        setPanel(panel) {
+            if (panel === "place") setPlacing((now) => startPlacing(now, shown.current.position));
+            update((now) => setPanel(now, panel));
+        },
         closePanel: () => (entering ? onClose() : update((now) => setPanel(now, "moves"))),
         openImage(file) {
             setImage({ file, unread: true });

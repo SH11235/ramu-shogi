@@ -45,7 +45,7 @@ export function BookTitle({ way = null }: { way?: WayBack | null }) {
     const { book, view, layout, entering, actions } = useBookViewer();
     const { open, setOpen, trigger, pick, onCloseAutoFocus } = useMenu();
     const openings = useOpenings(book);
-    const { from, opened, panel } = view;
+    const { from, opened } = view;
     const phone = layout.kind === "phone";
     const room = layout.w - PHONE_REST - CHEVRON_WIDTH - (way ? returnWidth(way) : 0);
     const fits = (text: string, size: number) => textWidth(text, size) <= room;
@@ -65,13 +65,8 @@ export function BookTitle({ way = null }: { way?: WayBack | null }) {
         phone ? cn(SECTION_TITLE_CLASS, letter.className) : PAGE_TITLE_CLASS,
         "min-w-0 truncate text-nowrap",
     );
-    if (entering) {
-        return (
-            <h1 className={className}>
-                {panel === "place" ? t("bookPage.give.place") : t("bookPage.give.image")}
-            </h1>
-        );
-    }
+    // まだ何も開いていない。することの名前は、欄の題にある。
+    if (entering) return <h1 className={className}>{bookName(book)}</h1>;
 
     const isOpening = from === "book" && opened.from === "book";
     const opening = isSampleOpening(opened.opening) ? opened.opening : null;

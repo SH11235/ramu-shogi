@@ -14,6 +14,7 @@ import { pieceLabel, withTurnMark } from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
 import { type PointerEvent, type RefObject, useRef, useState } from "react";
+import { PasteButton } from "../give/PasteButton";
 import { PieceImage, SideMark } from "../image/Pieces";
 import { pieceCode, sides, squares } from "../image/reading";
 import { useEditorBoard } from "../image/useEditorBoard";
@@ -26,15 +27,16 @@ import { useBookViewer } from "../viewer/context";
 import { Panel, PanelBody } from "../viewer/Panel";
 import { PanelSheet } from "../viewer/PanelSheet";
 import {
+    boardOf,
     canPromote,
     changeSide,
     EMPTY_PLACEMENT,
     HIRATE_PLACEMENT,
     type Placement,
-    placementOf,
     promote,
     put,
     typeOf,
+    withBoard,
 } from "./placement";
 import { type PlacedSearch, usePlaced } from "./usePlaced";
 
@@ -249,33 +251,30 @@ function FoundPositions({ search, empty, stacked, placed, onSelect }: FoundPosit
 
 export function PlacePanel() {
     const viewer = useBookViewer();
-    const { view, current, actions, layout, placing, setPlacing } = viewer;
+    const { view, actions, layout, placing, setPlacing } = viewer;
     const [held, hold] = useState<Held>(null);
-    const picked = held && "piece" in held ? held.piece : null;
-    const selected = held && "square" in held ? held.square : null;
     const { boards, listed } = placing;
-    const placement = boards.at(-1) ?? EMPTY_PLACEMENT;
+    const placement = boardOf(placing);
     const at = (square: Square) => placement[squares.indexOf(square)];
+    const picked = held && "piece" in held ? held.piece : null;
+    // 貼った局面では、選んでいた升に駒が無いことがある。
+    const selected = held && "square" in held && at(held.square) ? held.square : null;
     const empty = placement.every((piece) => piece === "");
     const board = toSfen(placement);
     const search = usePlaced(empty ? null : board);
     const phone = layout.kind === "phone";
 
-    const setBoards = (next: readonly Placement[]) =>
-        setPlacing((now) => ({ ...now, boards: next }));
-    function edit(next: Placement) {
-        if (next !== placement) setBoards([...boards, next]);
-    }
+    const edit = (next: Placement) => setPlacing((now) => withBoard(now, next));
     function start(from: Placement) {
         hold(null);
-        if (toSfen(from) !== board) edit(from);
+        edit(from);
     }
     const undo =
         boards.length === 0
             ? null
             : () => {
                   hold(null);
-                  setBoards(boards.slice(0, -1));
+                  setPlacing((now) => ({ ...now, boards: now.boards.slice(0, -1) }));
               };
     useUndoKey(undo);
 
@@ -338,8 +337,8 @@ export function PlacePanel() {
         <div className="shrink-0">
             <div className="flex h-12 items-center gap-1 md:gap-2">
                 {preset(t("bookPage.place.hirate"), HIRATE_PLACEMENT)}
-                {preset(t("bookPage.place.current"), placementOf(current.position))}
                 {preset(t("bookPage.place.clear"), EMPTY_PLACEMENT)}
+                <PasteButton places align="start" className="px-2 md:px-3" />
                 <Button
                     variant="outline"
                     size="icon"

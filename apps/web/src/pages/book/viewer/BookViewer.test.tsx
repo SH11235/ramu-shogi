@@ -333,10 +333,10 @@ describe("画像の局面", () => {
         expect(screen.queryByRole("button", { name: /へ戻る$/ })).toBeNull();
     });
 
-    it("入口で渡したら、題は「画像から」で、開いた後も戻る道を出さない", async () => {
+    it("入口で渡したら、題は定跡の名前で、開いた後も戻る道を出さない", async () => {
         const { view } = setPanel(hirate, "image");
         const { press } = await show(view, { ...NOTHING, given: { message: null, image: IMAGE } });
-        expect(title()).toBe("画像から");
+        expect(title()).toBe("付属の定跡");
         await press("この局面を開く");
         expect(title()).toBe("画像の局面");
         expect(place()).toBe("1手目 ☗2六歩");
