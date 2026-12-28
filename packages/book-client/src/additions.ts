@@ -107,6 +107,8 @@ export function createAdditions(parts: AdditionsParts) {
     let lastOrder = 0;
     let queue: Promise<unknown> = Promise.resolve();
     let previewing: AbortController | undefined;
+    /** 進んでいる、手の置き換え。 */
+    let replacing: Promise<unknown> = Promise.resolve();
     let settled: Promise<void> = Promise.resolve();
 
     function publish() {
@@ -162,6 +164,9 @@ export function createAdditions(parts: AdditionsParts) {
     async function preview(signal: AbortSignal) {
         try {
             const result = await ask("back", "preview", { limit: PREVIEW_LIMIT }, { signal });
+            // 表の Worker には、もう次の手が重なっているかもしれない。替わる前の手の値を、そこへ重ねない。
+            await replacing;
+            signal.throwIfAborted();
             const statuses = divide(groups, result.steps);
             groups = groups.map((group, i) => ({ ...group, status: statuses[i] ?? null }));
             values = result.status;
@@ -190,8 +195,17 @@ export function createAdditions(parts: AdditionsParts) {
         publish();
     }
 
+    /** 手を置き換える。終わるまで、前の手の値は重ならない。 */
+    function duringReplace<T>(work: () => Promise<T>): Promise<T> {
+        const result = work();
+        replacing = result.catch(() => undefined);
+        return result;
+    }
+
     /** `mustSave` なら、端末に保存できないときは替えずに断る。 */
-    async function commit(next: AddedGroup[], mustSave = false) {
+    const commit = (next: AddedGroup[], mustSave = false) =>
+        duringReplace(() => commitNow(next, mustSave));
+    async function commitNow(next: AddedGroup[], mustSave: boolean) {
         const placed = await place(next);
         const moves = countMoves(placed);
         const isTooLarge = moves > MAX_MOVES && moves > countMoves(groups);
@@ -343,7 +357,7 @@ export function createAdditions(parts: AdditionsParts) {
                     stored = idsOf(kept);
                     lastOrder = Math.max(lastOrder, ...kept.map(({ order }) => order));
                     // 定跡の中身が替わると、同じ手とみなすものも替わる。
-                    replace(await place(kept).catch(() => kept));
+                    await duringReplace(async () => replace(await place(kept).catch(() => kept)));
                 } catch {
                     loaded = false;
                     saved = false;
