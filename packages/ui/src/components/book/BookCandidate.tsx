@@ -173,11 +173,6 @@ const ROOMY = 460;
 const columnsOf = (width: number) => (isSlim(width) ? SLIM : width < ROOMY ? TIGHT : WIDE);
 /** 続きと、その列の名前を出すか。検討の間の狭い行では、名前の所に読みの深さを置くので、どちらも出さない。 */
 export const showsAhead = (width: number, reads: boolean) => !reads || columnsOf(width) === WIDE;
-/** 列の名前の行の、検討の値の列の右に残る幅。 */
-export function roomBesideRead(width: number) {
-    const { used, wider } = columnsOf(width);
-    return width - used - wider - 2;
-}
 /** 行の右端のボタンの、左右の間。 */
 const ACTION_GAP = 6;
 
@@ -206,7 +201,7 @@ function describe(name: string, until: string | null, props: BookCandidateRowPro
     const { value, origin } = move;
     const parts = [
         name,
-        !read && rank !== null && value !== null && labels.rank(rank),
+        !read && rank !== null && labels.rank(rank),
         origin === null && (value === null ? labels.outside : labels.returns),
         value === null ? origin !== null && labels.noValue : labels.value(signed(value)),
         played && labels.record,
@@ -518,10 +513,14 @@ interface BookCandidateColumnsProps extends Pick<BookRowSize, "width"> {
     ahead?: string;
     /** 順位と手の名前の上に置くもの。 */
     lead?: ReactNode;
-    children?: ReactNode;
+    /** 検討の間、右の空きに置くもの。空きの幅を渡す。 */
+    children?: (room: number) => ReactNode;
 }
 
 export const BOOK_COLUMNS_HEIGHT = 28;
+
+/** 続きの列の名前の、左右の間。 */
+const AROUND_AHEAD = 16;
 
 /** 行の上に出す列の名前。検討の間は、右の空きに、読みの深さなどを置く。 */
 export function BookCandidateColumns({
@@ -533,6 +532,13 @@ export function BookCandidateColumns({
     children,
 }: BookCandidateColumnsProps) {
     const columns = columnsOf(width);
+    const hasAhead = ahead !== undefined && showsAhead(width, read !== undefined);
+    const room =
+        width -
+        columns.used -
+        columns.wider -
+        2 -
+        (hasAhead ? textWidth(ahead, 12) + AROUND_AHEAD : 0);
     return (
         <div
             className={cn(
@@ -546,16 +552,14 @@ export function BookCandidateColumns({
             {read !== undefined && (
                 <span className={cn("flex shrink-0 justify-end", columns.read)}>{read}</span>
             )}
-            {ahead !== undefined && showsAhead(width, read !== undefined) && (
-                <span className={columns.ahead[1]}>{ahead}</span>
-            )}
+            {hasAhead && <span className={columns.ahead[1]}>{ahead}</span>}
             <span
                 className={cn(
                     "flex min-w-0 flex-1 justify-end",
                     columns === SLIM ? "pe-1" : "pe-2",
                 )}
             >
-                {children}
+                {read !== undefined && children?.(room)}
             </span>
         </div>
     );

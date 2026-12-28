@@ -72,7 +72,7 @@ it("届く前と後で行の高さと列を保ち、別の手の先は使わな�
     expect(props.onSelect).toHaveBeenCalledWith("7g7f");
     const unscored = { ...props.move, usi: "2g2f", value: null };
     v.rerender(<BookCandidateRow {...props} move={unscored} ahead={ahead()} />);
-    expect(row.getAttribute("aria-label")).toBe("2六歩, 値なし, 替えた値");
+    expect(row.getAttribute("aria-label")).toBe("2六歩, 2位, 値なし, 替えた値");
     expect(aheadOf(v)).toBe("");
 });
 
@@ -147,7 +147,7 @@ it("検討の間の狭い行では、列の名前の所に読みの深さを置�
         );
         const columns = render(
             <BookCandidateColumns {...names} width={width} read={reads ? "今の読み" : undefined}>
-                深さ 14
+                {() => "深さ 14"}
             </BookCandidateColumns>,
         );
         const found = [aheadOf(row) !== "", columns.container.textContent?.includes("最善の続き")];
@@ -158,6 +158,28 @@ it("検討の間の狭い行では、列の名前の所に読みの深さを置�
     for (const width of [270, 365]) expect(texts(width, true)).toEqual([false, false]);
     expect(texts(478, true)).toEqual([true, true]);
 });
+
+it.each([
+    [248, "定跡の続き", 56],
+    [299, "定跡の続き", 107],
+    [300, "定跡の続き", 66],
+    [459, "定跡の続き", 225],
+    // この幅からは、続きの列の名前も並ぶ。
+    [460, undefined, 206],
+    [460, "定跡の続き", 130],
+    [460, "Book line", 119.8],
+])(
+    "検討の間、幅 %i で続きの列の名前が %s なら、右の空き %d に置くものを決めさせる",
+    (width, ahead, room) => {
+        const given = vi.fn(() => null);
+        render(
+            <BookCandidateColumns width={width} value="定跡" read="今の読み" ahead={ahead}>
+                {given}
+            </BookCandidateColumns>,
+        );
+        expect(given).toHaveBeenLastCalledWith(expect.closeTo(room));
+    },
+);
 
 it("開いた行の下に、続きの全部を手数と並べ、どの段も同じ側の手で始める", () => {
     const replies = LINE.slice(0, 5);

@@ -150,6 +150,17 @@ it.each(["noBoard", "tooLarge", "undecodable", "unavailable"] as const)(
     },
 );
 
+it.each(["tooLarge", "undecodable"] as const)(
+    "スマホで画像を出せないとき (%s) は、盤の場所を空けず、いまの局面の盤に戻す",
+    async (reason) => {
+        reader.read.mockResolvedValue({ ok: false, reason });
+        const { board } = setup();
+        expect(board()).not.toBeNull();
+        await screen.findByRole("alert");
+        expect(board()).toBeNull();
+    },
+);
+
 it("asks to reload when a newer version was deployed", async () => {
     isOutdated.mockResolvedValue(true);
     reader.read.mockResolvedValue({ ok: false, reason: "unavailable" });

@@ -1,3 +1,4 @@
+import type { BookMove } from "@shogi/book-client";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
@@ -173,4 +174,20 @@ it("名前だけで 2 段になる手では、補足を読み上げる名前に�
     );
     const row = screen.getByRole("button", { name: "51手目 ☗3三桂右不成 定跡にない" });
     expect(row.textContent).toBe("3三桂右不成");
+});
+
+it("値の無い定跡の手も、順位と値の無いことを読み上げる", () => {
+    const book: BookMove = { usi: "2g2f", value: null, loss: null, depth: 0, origin: "book" };
+    render(
+        <PastRow
+            move={{ usi: "2g2f", book, rank: 2, played: false }}
+            name="2六歩"
+            title="1手目 ☗2六歩"
+            width={80}
+            {...{ chosen: false, current: false, landed: null, outside: false, end: null }}
+            onSelect={() => undefined}
+        />,
+    );
+    const row = screen.getByRole("button", { name: "1手目 ☗2六歩 2位 値なし" });
+    expect(row.textContent).toBe("2六歩—値なし");
 });

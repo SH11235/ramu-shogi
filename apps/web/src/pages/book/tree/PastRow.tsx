@@ -1,21 +1,10 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { BookNoValue, BookScore } from "@shogi/ui/components/book/BookText";
-import { textWidth } from "@shogi/ui/components/book/textWidth";
 import type { ReactNode } from "react";
-import { RANKED_COLUMN, VALUED_COLUMN } from "../layout";
 import { signed } from "../viewer/values";
 import type { PastMove } from "./past";
-
-/** 左右の余白と、手の名前と値の間。 */
-const AROUND_NAME = 10;
-/** 順位と、手の名前との間。 */
-const RANK = 22;
-/** この幅からは、順位の数字と手の名前の頭の数字をもっと離し、名前の下の補足を値の左に収める。 */
-const ROOMY = 128;
-
-/** 評価値の 1 字の幅。 */
-const DIGIT = 7.2;
+import { placeRow } from "./placeRow";
 
 /** 指した手の面。縦に送ると、この下をほかの手が通るので、下が透けないようにする。 */
 function PathFace({ current }: { current: boolean }) {
@@ -74,25 +63,23 @@ export function PastRow({
     ].filter((tag) => tag !== false);
     const label = [
         title,
-        rank !== null && value !== null && t("bookPage.line.rank", { n: rank }),
+        rank !== null && t("bookPage.line.rank", { n: rank }),
         value !== null && t("bookPage.moves.value", { value: digits }),
         book && value === null && t("bookPage.moves.noValue"),
         ...tags,
     ];
-    const showsValue = width >= VALUED_COLUMN;
-    const showsRank = width >= RANKED_COLUMN;
-    const roomy = width >= ROOMY;
-    const room =
-        width - AROUND_NAME - (showsRank ? RANK : 0) - (showsValue ? digits.length * DIGIT : 0);
-    const small = textWidth(name, 14) > room;
-    // 行の高さに入るのは 2 段まで。
-    const wraps = textWidth(name, 12) > room;
-    const tag = !wraps && tags[0] && (
+    const place = placeRow({
+        ...{ width, name, tag: tags[0] },
+        value: book && value === null ? null : digits,
+    });
+    const tag = place.tag && (
         <span
             className={cn(
                 "block text-xs leading-4 font-normal whitespace-nowrap",
-                !roomy && "basis-full",
-                !roomy && showsRank && "ps-5.5",
+                place.tag === "row" && "basis-full",
+                // 手の名前と、左をそろえる。
+                place.tag === "row" && place.rank === "near" && "ps-5.5",
+                place.tag === "row" && place.rank === "apart" && "ps-6",
             )}
         >
             {tags[0]}
@@ -117,11 +104,11 @@ export function PastRow({
             onClick={onSelect}
         >
             {chosen && <PathFace current={current} />}
-            {showsRank && (
+            {place.rank && (
                 <span
                     className={cn(
                         "w-4 shrink-0 text-right font-mono text-xs font-normal",
-                        roomy ? "me-2" : "me-1.5",
+                        place.rank === "apart" ? "me-2" : "me-1.5",
                     )}
                 >
                     {rank}
@@ -131,25 +118,30 @@ export function PastRow({
                 <span
                     className={cn(
                         "block",
-                        wraps ? "leading-4 break-all" : "whitespace-nowrap",
-                        small && "text-xs",
-                        tag && "leading-4",
+                        place.wraps ? "break-all" : "whitespace-nowrap",
+                        place.small && "text-xs",
+                        (place.wraps || place.value === "below" || tag) && "leading-4",
                     )}
                 >
                     {name}
                 </span>
-                {roomy && tag}
+                {place.tag === "name" && tag}
             </span>
-            {showsValue && (
-                <span className="shrink-0 text-xs">
-                    {value !== null ? (
-                        <BookScore value={value} faint={!chosen} />
+            {place.value && (
+                <span
+                    className={cn(
+                        "shrink-0 text-xs",
+                        place.value === "below" && "basis-full text-right",
+                    )}
+                >
+                    {value === null ? (
+                        <BookNoValue label={t("bookPage.moves.noValue")} />
                     ) : (
-                        book && <BookNoValue label={t("bookPage.moves.noValue")} />
+                        <BookScore value={value} faint={!chosen} />
                     )}
                 </span>
             )}
-            {!roomy && tag}
+            {place.tag === "row" && tag}
         </button>
     );
 }

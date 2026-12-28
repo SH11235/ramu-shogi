@@ -9,7 +9,6 @@ import {
     BookToBestRead,
     BookToRow,
     BookWaitingRow,
-    roomBesideRead,
 } from "@shogi/ui/components/book/BookCandidate";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { formatBookMove, withTurnMark } from "@shogi/ui/notation/moveDisplay";
@@ -368,12 +367,12 @@ function CandidatePanel({
                     width={width}
                     lead={lead}
                 >
-                    {reads && (
+                    {(room) => (
                         <AnalysisStatus
                             table={table}
                             analysis={analysis}
                             ready={ready}
-                            room={roomBesideRead(width)}
+                            room={room}
                         />
                     )}
                 </BookCandidateColumns>
