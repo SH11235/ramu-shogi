@@ -29,7 +29,7 @@ export interface BookSimilarCardProps {
         sfen: string;
         turn: Player;
         differences: readonly Difference[];
-        /** 違いを言葉にしたときの数。 */
+        /** 違いを言葉にしたときの数。手番の違いも 1 つに数える。 */
         changes: number;
         squares: readonly string[];
         best: { usi: string; value: number | null } | null;
@@ -48,12 +48,10 @@ export interface BookSimilarCardProps {
     labels: {
         changes: (n: number) => string;
         turn: (side: Player) => string;
-        /** 手番が違うとき、見つかった局面の手番。 */
-        turnIs: (side: Player) => string;
+        /** ほかの違いに続けて、手番も違うこと。 */
+        turnToo: string;
         /** 手番だけが違う局面の見出し。盤には違いが出ない。 */
         turnOnly: string;
-        /** 違う升にある駒の、見つかった局面での升 `square` と、探した局面での升 `from`。 */
-        placed: (piece: string, square: string, from: string) => string;
         hands: string;
         noHands: string;
         /** 見つかった局面だけにある駒と、無い駒。 */
@@ -78,17 +76,18 @@ function describe(diff: Difference, labels: Labels, notation: MoveDisplayNotatio
         notation === "western" ? `${name(code)} ${square(at)}` : `${square(at)}${name(code)}`;
     switch (diff.kind) {
         case "turn":
-            return labels.turnIs(diff.found);
+            return labels.turnToo;
         case "hand": {
             const piece = withTurnMark(diff.side, name(diff.piece));
-            return `${labels.hands} ${piece} ${diff.foundCount || labels.noHands}`;
+            const [from, to] = [diff.count, diff.foundCount].map((n) => n || labels.noHands);
+            return `${labels.hands} ${piece} ${from} → ${to}`;
         }
         case "pawnsTraded":
             return labels.pawnsTraded(diff.traded, diff.squares[0][0]);
         case "moved": {
-            // 矢印でつなぐと、指せない向きに動く手に見える。
-            const piece = withTurnMark(sideOf(diff.piece), name(diff.foundPiece));
-            return labels.placed(piece, square(diff.to), square(diff.from));
+            const piece = withTurnMark(sideOf(diff.piece), name(diff.piece));
+            const turned = diff.piece === diff.foundPiece ? "" : `${name(diff.foundPiece)} `;
+            return `${piece} ${square(diff.from)} → ${turned}${square(diff.to)}`;
         }
         default: {
             const piece = withTurnMark(sideOf(diff.piece), placed(diff.square, diff.piece));
@@ -97,9 +96,10 @@ function describe(diff: Difference, labels: Labels, notation: MoveDisplayNotatio
     }
 }
 
-/** 盤の枠では示せない違いを先に書く。 */
-const ORDER = { turn: 0, hand: 1, moved: 2, missing: 2, added: 2, pawnsTraded: 2 } as const;
+/** 盤の枠では示せない持ち駒を先に書き、手番は終わりに添える。 */
+const ORDER = { hand: 0, moved: 1, missing: 1, added: 1, pawnsTraded: 1, turn: 2 } as const;
 
+/** 探した局面から見つかった局面への違いを、1 行に 1 つ。 */
 export function differenceLines(
     differences: readonly Difference[],
     labels: Labels,
@@ -181,8 +181,9 @@ export function BookSimilarCard({
 }: BookSimilarCardProps) {
     const notation = useMoveDisplayNotation();
     const { sfen, squares, differences, changes } = position;
-    const isTurnOnly = differences.length === 1 && differences[0].kind === "turn";
-    const difference = isTurnOnly ? labels.turnOnly : labels.changes(changes);
+    const turns = differences.some(({ kind }) => kind === "turn");
+    const isTurnOnly = turns && differences.length === 1;
+    const difference = isTurnOnly ? labels.turnOnly : labels.changes(changes - (turns ? 1 : 0));
     const heading = changes > 0 ? difference : title;
     return (
         <button
@@ -207,9 +208,10 @@ export function BookSimilarCard({
                 showsHands={showsHands}
                 labels={labels}
             >
-                {differenceLines(differences, labels, notation).map((line) => (
-                    <span key={line}>{line}</span>
-                ))}
+                {!isTurnOnly &&
+                    differenceLines(differences, labels, notation).map((line) => (
+                        <span key={line}>{line}</span>
+                    ))}
             </BookPositionText>
             <NextIcon className={cn("size-3.5 shrink-0", stacked ? "hidden" : "self-center")} />
         </button>

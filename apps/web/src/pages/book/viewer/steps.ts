@@ -1,5 +1,6 @@
 import { t } from "@shogi/i18n";
 import { recordEnd } from "../give/receive";
+import { originOf } from "../view";
 import type { BookViewer } from "./context";
 
 /** 手送りの「10 手」と、Shift を押したときに進む手数。 */
@@ -30,7 +31,7 @@ export function stepsOf({
     const onRecord = end !== null && ply <= end;
     const stop = onRecord && ply < end ? end : last;
     // 似た局面の前には、探した元の手順が続いている。
-    const origin = ply === first ? view.similar : null;
+    const origin = ply === first ? originOf(view) : null;
     return {
         canGoBack: ply > first || origin !== null,
         canGoForward: ply < last,

@@ -29,7 +29,7 @@ describe("棋譜の結論", () => {
 
     it("定跡にない手から先が全部外れたら、その手を言う", () => {
         const left = [...known, at(3, "1g1f"), at(4, "1c1d")];
-        const told = { kind: "left", ply: 3, strays: [], landing: 2 };
+        const told = { kind: "left", ply: 3, ends: false, strays: [], landing: 2 };
         expect(concludeRecord(left, null)).toEqual(told);
         // 反則の手より前に外れていれば、外れた手の方が先に知りたいこと。
         expect(concludeRecord(left, cut)).toEqual(told);
@@ -40,14 +40,20 @@ describe("棋譜の結論", () => {
         expect(concludeRecord(twice, null)).toEqual({
             kind: "left",
             ply: 3,
+            ends: false,
             strays: [1, 2],
             landing: 2,
         });
     });
 
-    it("定跡の終わりを越えて指していたら、終わりの次の手から外れたと言う", () => {
+    it("定跡の終わりを越えて指していたら、定跡の方が終わっていたと言う", () => {
         const beyond = [...known, at(3, "2g2f"), at(4, "8c8d")];
-        expect(concludeRecord(beyond, null)).toMatchObject({ kind: "left", ply: 4, landing: 2 });
+        expect(concludeRecord(beyond, null)).toMatchObject({
+            kind: "left",
+            ply: 4,
+            ends: true,
+            landing: 2,
+        });
     });
 
     it("最後まで定跡にあれば、そう言う", () => {

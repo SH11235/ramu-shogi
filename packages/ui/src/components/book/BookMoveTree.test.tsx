@@ -107,14 +107,14 @@ describe("BookMoveTree", () => {
         expect(onSelect).not.toHaveBeenCalled();
     });
 
-    it("手に添える言葉は、その先の長さの所に書く", () => {
+    it("手に添える言葉は手の名前の後に、先の長さはいつも「最善の続き」の列に書く", () => {
         const describe = (id: number) => ({
             text: NAMES[id],
             label: NAMES[id],
             ...(id === 3 && { value: 10, ahead: "6手", tag: "足した手" }),
         });
         show({ describe });
-        expect(button("8四歩").textContent).toBe("8四歩+10足した手");
+        expect(button("8四歩").textContent).toBe("8四歩足した手+106手");
     });
 
     it("続けて 2 回押しても、動いてきた別の手へは進まない", () => {
@@ -171,6 +171,31 @@ describe("BookMoveTree", () => {
         expect(onHover).toHaveBeenLastCalledWith(4);
         fireEvent.pointerLeave(button("3四歩"), { pointerType: "mouse" });
         expect(onHover).toHaveBeenLastCalledWith(null);
+    });
+
+    it("自分で送った先に手が 1 つも無ければ、いまの手順の手まで縦に送る", () => {
+        vi.useFakeTimers();
+        const size = (length: number) => ({ configurable: true, get: () => length });
+        const scrollTo = vi.fn();
+        const { container } = show();
+        const tree = container.querySelector("section") as HTMLElement;
+        Object.defineProperties(tree, {
+            clientWidth: size(400),
+            clientHeight: size(200),
+            scrollTo: { value: scrollTo },
+        });
+        const send = (top: number) => {
+            tree.scrollTop = top;
+            fireEvent.scroll(tree);
+            vi.advanceTimersByTime(300);
+        };
+        send(0);
+        expect(scrollTo).not.toHaveBeenCalled();
+        send(900);
+        expect(scrollTo).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ left: 0, top: 0 }),
+        );
+        vi.useRealTimers();
     });
 
     it("拡大・縮小は 1 段ずつ動かし、いちばん小さい所では縮小を押せない", () => {

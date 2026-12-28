@@ -3,14 +3,13 @@ import { describe, expect, it } from "vitest";
 import { sampleLine } from "./sample";
 import {
     type BookView,
-    backToOpened,
-    backToOrigin,
+    backTo,
     branchPly,
     choose,
     cutView,
     flip,
+    goBack,
     goTo,
-    isAtSimilar,
     isAway,
     isStartPly,
     kifuMoveAt,
@@ -122,30 +121,57 @@ describe("分かれた所へ戻る", () => {
     it("何度分かれても、開いた手順の、初めに分かれた手数へ戻る", () => {
         const branched = choose(reading(), "other", shown, 3).view;
         const again = choose(branched, "more", ["a", "b", "c", "other", "next"], 1).view;
-        const { view, history } = backToOpened(again);
+        const { view, history } = goBack(again);
         expect([view.line, view.ply, history]).toEqual([line("a", "b"), 3, "push"]);
         expect(isAway(view)).toBe(false);
-        expect(backToOpened(view).view).toBe(view);
+        expect(goBack(view).view).toBe(view);
     });
 
     it("棋譜へ戻ると、分かれた先の残りの手も出る", () => {
         const branched = choose(kifu, "other", kifuLine.moves, 1).view;
         expect([onKifu(kifu), onKifu(branched)]).toEqual([true, false]);
         expect([kifuMoveAt(branched, 1), kifuMoveAt(branched, 2)]).toEqual(["y", null]);
-        const { view } = backToOpened(branched);
+        const { view } = goBack(branched);
         expect([view.line, view.ply, view.from]).toEqual([kifuLine, 1, "kifu"]);
         // 棋譜の手を選び直して合流したときも、同じにする。
         const joined = choose(branched, "y", ["x", "other"], 1).view;
         expect([joined.line, joined.ply, onKifu(joined)]).toEqual([kifuLine, 2, true]);
     });
 
-    it("画像や似た局面を開いても、開いた手順は変わらない", () => {
-        const pictured = openLine(kifu, { ...line(), start: "pictured" }, "image").view;
-        expect([isAway(pictured), pictured.opened.names]).toEqual([true, names]);
-        expect(backToOpened(pictured).view).toMatchObject({ line: kifuLine, ply: 2 });
-        // 何も開いていないときに渡した局面は、それが開いた手順になる。
+    it("局面を開いた後は、分かれていれば分かれた所へ、分かれていなければ開く前の画面へ戻る", () => {
+        const branched = choose(kifu, "other", kifuLine.moves, 1).view;
+        const pictured = openLine(branched, line("p", "q"), "image", { ply: 2 }).view;
+        expect(isAway(pictured)).toBe(false);
+        const away = choose(pictured, "r", ["p", "q"], 1).view;
+        expect(goBack(away).view).toMatchObject({ line: line("p", "q"), ply: 1 });
+        // 開く前の画面は、棋譜から分かれた先。そこからは、棋譜の分かれた所へ戻れる。
+        const { view } = goBack(goBack(away).view);
+        expect([view.line, view.ply, isAway(view)]).toEqual([line("x", "other"), 2, true]);
+        expect(goBack(view).view).toMatchObject({ line: kifuLine, ply: 1 });
+        // 何も開いていないときに渡した局面には、戻る先が無い。
         const first = openLine(reading(), line("p"), "image", { opens: true }).view;
-        expect([isAway(first), isAway(choose(first, "q", ["p"], 0).view)]).toEqual([false, true]);
+        expect([isAway(first), first.before]).toEqual([false, null]);
+    });
+
+    it("定跡の中の別の手順へ移っても、開いていた手順へ戻れる", () => {
+        const { view } = openLine(kifu, line("p", "q"), "book", { ply: 2 });
+        const next = openLine(view, line("p", "r"), "book", { ply: 2 }).view;
+        expect([isAway(next), next.opened.names]).toEqual([true, names]);
+        expect(goBack(next).view).toMatchObject({ line: kifuLine, ply: 2, from: "kifu" });
+    });
+
+    it("続けて局面を開いても、たどって戻れる数は限る", () => {
+        let view = reading();
+        for (const start of ["1", "2", "3", "4", "5"]) {
+            view = openLine(view, { ...line(), start }, "image").view;
+        }
+        expect(restoreView(structuredClone(view))).toEqual(view);
+        const starts: string[] = [];
+        while (view.before) {
+            view = goBack(view).view;
+            starts.push(view.line.start);
+        }
+        expect(starts).toEqual(["4", "3", "2"]);
     });
 
     it("2 局目を渡しても、1 局目には 1 局目の名前が付いている", () => {
@@ -155,19 +181,19 @@ describe("分かれた所へ戻る", () => {
         expect(kifu.opened.names).toEqual(names);
     });
 
-    it("渡された局面が開いた手順の上に載っていても、合流させず、印を残す", () => {
-        const pictured = openLine(reading(), line("a"), "book", { ply: 1, given: true }).view;
-        expect([isAway(pictured), pictured.given]).toEqual([true, expect.any(String)]);
+    it("渡された局面が前の手順の上に載っていても、合流させず、印を残す", () => {
+        const pictured = openLine(reading(), line("a"), "image", { ply: 1 }).view;
+        expect([pictured.line, pictured.given]).toEqual([line("a"), expect.any(String)]);
         const ahead = choose(pictured, "b", shown).view;
-        expect([isAway(ahead), ahead.given]).toEqual([true, pictured.given]);
-        expect(backToOpened(ahead).view).toMatchObject({ line: line("a", "b"), given: null });
+        expect([ahead.line, ahead.given]).toEqual([line("a", "b"), pictured.given]);
+        expect(goBack(ahead).view).toMatchObject({ line: line("a", "b"), given: null });
     });
 
     it("渡されたものには印を付け、開いた手順へ戻ると外す", () => {
         const { view } = openLine(reading(), { ...line(), start: "pictured" }, "image");
         expect(view.given).toMatch(/^[0-9a-f]{16}$/);
         expect(openSimilar(view, [found("sente")], 0).view.given).toBe(view.given);
-        expect(backToOpened(view).view.given).toBeNull();
+        expect(goBack(view).view.given).toBeNull();
         const branched = choose(kifu, "other", kifuLine.moves, 1).view;
         expect(branched.given).toBe(kifu.given);
         expect(openLine(kifu, line(), "book", { opening: "yagura" }).view.given).toBeNull();
@@ -192,7 +218,7 @@ describe("切り出した定跡を開く", () => {
     it("似た局面から切り出したら、探した元の局面へは戻さない", () => {
         const similar = openSimilar(reading(), [found("sente")], 0).view;
         const cut = cutView(similar);
-        expect([cut.similar, isAway(cut), startsLoose(cut)]).toEqual([null, false, true]);
+        expect([cut.before, isAway(cut), startsLoose(cut)]).toEqual([null, false, true]);
     });
 });
 
@@ -203,9 +229,9 @@ describe("似た局面", () => {
         expect(first.line).toEqual({ start: "found-sente", startPly: 2, moves: [] });
         const second = openSimilar(first, cards, 1).view;
         expect(second.line.startPly).toBe(3);
-        expect(second.similar?.ply).toBe(2);
-        const back = backToOrigin(second, 2).view;
-        expect([back.line, back.ply, back.similar]).toEqual([line("a", "b"), 2, null]);
+        // 札を見比べた後も、探した元の局面へ 1 回で戻る。
+        const back = goBack(second).view;
+        expect([back.line, back.ply, back.before]).toEqual([line("a", "b"), 2, null]);
     });
 
     it("似た局面から進めた手順で探し直すと、探した局面へ戻り、さらに前の元へも戻れる", () => {
@@ -213,17 +239,16 @@ describe("似た局面", () => {
         const searched = choose(first, "p", []).view;
         const second = openSimilar(searched, [found("gote")], 0).view;
         expect(restoreView(structuredClone(second))).toEqual(second);
-        const back = backToOrigin(second, searched.ply).view;
+        const back = goBack(second).view;
         expect([back.line, back.ply]).toEqual([searched.line, searched.ply]);
-        const start = backToOrigin(back, 2).view;
-        expect([start.line, start.ply, start.similar]).toEqual([line("a", "b"), 2, null]);
+        const start = goBack(back).view;
+        expect([start.line, start.ply, start.before]).toEqual([line("a", "b"), 2, null]);
     });
 
     it("検討の間に開いたら、検討を続けたまま、似た局面を行き来できる", () => {
         const analyzing = setPanel(reading(2), "analyze").view;
         const view = openSimilar(analyzing, [found("sente")], 0).view;
         expect(view.panel).toBe("analyze");
-        expect(isAtSimilar(view)).toBe(true);
         const adding = setPanel(reading(2), "added").view;
         expect(openSimilar(adding, [found("sente")], 0).view.panel).toBe("moves");
     });
@@ -231,18 +256,9 @@ describe("似た局面", () => {
     it("探した元の棋譜の、途中の手へ戻れる", () => {
         const kifu = openLine(reading(), line("x", "y", "z"), "kifu", { ply: 2 }).view;
         const similar = openSimilar(kifu, [found("sente")], 0).view;
-        const { view, history } = backToOrigin(similar, 1);
+        const { view, history } = backTo(similar, 1);
         expect(view).toMatchObject({ line: line("x", "y", "z"), from: "kifu", ply: 1 });
-        expect([view.similar, onKifu(view), history]).toEqual([null, true, "push"]);
-    });
-
-    it("札を開いた所から手を進めると、探した局面との違いを出さない", () => {
-        const similar = openSimilar(reading(2), [found("sente")], 0).view;
-        expect(isAtSimilar(similar)).toBe(true);
-        expect(isAtSimilar(choose(similar, "p", ["p"]).view)).toBe(false);
-        expect(isAtSimilar({ ...similar, panel: "analyze" })).toBe(true);
-        expect(isAtSimilar({ ...similar, panel: "added" })).toBe(false);
-        expect(isAtSimilar(reading())).toBe(false);
+        expect([view.before, onKifu(view), history]).toEqual([null, true, "push"]);
     });
 
     it("手番と手数の偶奇をそろえる", () => {
@@ -262,7 +278,7 @@ describe("分かれた手", () => {
 
     it("局面だけを渡された手順は、自分で選んでいない手を、分かれた手とは言わない", () => {
         const placed = openLine(reading(), line("x", "y"), "placed", { ply: 2 }).view;
-        expect([isAway(placed), branchPly(placed)]).toEqual([true, null]);
+        expect(branchPly(choose(placed, "z", ["x", "y"], 1).view)).toBeNull();
     });
 });
 
@@ -282,16 +298,15 @@ describe("盤の向き", () => {
     it("盤を回して見せた局面から戻ると、元の向きに戻す", () => {
         expect(mirrored.flipped).toBe(true);
         const other = openLine(mirrored, line("y"), "image", { flipped: false }).view;
-        for (const away of [mirrored, other, choose(mirrored, "next", ["x"]).view]) {
-            const { view } = backToOpened(away);
-            expect([view.flipped, isAway(view)]).toEqual([false, false]);
-        }
+        expect(goBack(mirrored).view.flipped).toBe(false);
+        const back = goBack(other).view;
+        expect([back.flipped, goBack(back).view.flipped]).toEqual([true, false]);
         expect(restoreView(structuredClone(mirrored))).toEqual(mirrored);
     });
 
     it("途中で自分で回したら、その向きのまま戻る", () => {
         const { view } = flip(flip(mirrored).view);
-        expect(backToOpened(view).view.flipped).toBe(true);
+        expect(goBack(view).view.flipped).toBe(true);
     });
 });
 

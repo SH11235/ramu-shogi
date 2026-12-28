@@ -10,33 +10,46 @@ import {
 } from "@shogi/ui/components/book/BookCandidate";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { formatBookMove, withTurnMark } from "@shogi/ui/notation/moveDisplay";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAdditionEdits } from "../added/useAdditionEdits";
+import { AddingNote, type BetterMove } from "../analyze/AddingNote";
 import { AnalysisStatus } from "../analyze/AnalysisStatus";
 import { type MoveRow, type RowAction, rowAction, stepsBefore } from "../analyze/adding";
 import { BestRead } from "../analyze/BestRead";
 import { RowButton } from "../analyze/RowButton";
 import { MULTI_PV } from "../analyze/reader";
-import { EarlierSteps } from "../analyze/StepsNote";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { useLandings } from "../analyze/useLandings";
 import { type BookLayout, rem } from "../layout";
 import { SimilarPanel } from "../similar/SimilarPanel";
 import { useBookViewer } from "../viewer/context";
 import { moveKey, signed } from "../viewer/values";
-import { candidateRows, readColumns } from "./candidateRows";
+import { candidateRows, columnNames } from "./candidateRows";
 import { moveRowFocus } from "./moveRowFocus";
 import { UnreadableBook } from "./UnreadableBook";
 import { useAhead } from "./useAhead";
 import type { MoveTable } from "./useMoveTable";
-import { cutHeight, rowsHeight, type VirtualRow, VirtualRows } from "./VirtualRows";
+import { cutHeight, rowsHeight, SHIFT_MS, type VirtualRow, VirtualRows } from "./VirtualRows";
 
 /** 「ほか n」を押した所から下に、少なくとも見せる行の数。 */
 const REVEALED = 4;
 /** 行の右端のボタンと「ほか n」。行そのものは、下に行が増えても動かない。 */
 const PRESSED_BUTTON = "button:not([data-book-candidate]), button[aria-expanded]";
-/** 一緒に足す手の行の高さ。 */
-const STEPS_HEIGHT = 36;
+/** 足すと何が入るかを書く行の高さ。 */
+const NOTE_HEIGHT = 36;
+/** 行が動き終えてから、行のボタンを押せるようにするまで。押そうとしていた所に、別の手が来ている。 */
+const SETTLE_MS = 600;
+
+/** 行の位置が替わってから、少しの間だけ true。 */
+function useSettling(): [boolean, () => void] {
+    const [shifts, setShifts] = useState(0);
+    const [settled, setSettled] = useState(0);
+    useEffect(() => {
+        const timer = setTimeout(() => setSettled(shifts), SHIFT_MS + SETTLE_MS);
+        return () => clearTimeout(timer);
+    }, [shifts]);
+    return [shifts !== settled, () => setShifts((n) => n + 1)];
+}
 
 /**
  * 送る表の、見える高さ。スマホでは画面の下端まで使い、行が途中で切れて見えるように、行の高さの方を決めてある。
@@ -112,20 +125,24 @@ interface CandidateTableProps extends Omit<CandidatePanelProps, "height"> {
 }
 
 /** 次の手の表。検討の間は、同じ行に「今の読み」の列が増える。 */
-function CandidatePanel({ table, analysis, ready, height, told }: CandidateTableProps) {
-    const { state, line, layout, loading, failure, changed, actions, setPreview } = useBookViewer();
+function CandidatePanel({ table, analysis, ready, height, told: isTold }: CandidateTableProps) {
+    const viewer = useBookViewer();
+    const { state, line, layout, loading, failure, changed, preview, actions, setPreview } = viewer;
     const { at, hidden, full, reading, reads, revealed, played, leaves, best } = table;
     const notation = useMoveDisplayNotation();
     const edits = useAdditionEdits();
     const [visible, setVisible] = useState<string[]>([]);
     const [seesBest, setSeesBest] = useState(true);
     const [together, setTogether] = useState<Together | null>(null);
+    const [settling, startSettling] = useSettling();
+    /** 読み上げにだけ使う。目では、行の値が光って替わるのが見える。 */
+    const [told, setTold] = useState("");
     const ahead = useAhead(
         at,
         at.moves.map(({ usi }) => usi).filter((usi) => visible.includes(usi)),
     );
     // 見ているだけの間は、欄の上の結論が、定跡に無い棋譜の手の行を兼ねる。
-    const rows = leaves && !reads && told ? table.rows.slice(1) : table.rows;
+    const rows = leaves && !reads && isTold ? table.rows.slice(1) : table.rows;
     const outside = rows.filter(({ book, read }) => !book && read).map(({ usi }) => usi);
     const landing = useLandings(at, state.writable ? outside : []);
     if (failure && !reads) return <UnreadableBook />;
@@ -141,29 +158,21 @@ function CandidatePanel({ table, analysis, ready, height, told }: CandidateTable
             },
         });
     }
-    async function apply(usi: string, action: RowAction) {
-        if (action.kind === "undo") return undo(action.id);
-        // 押した行と同じ名前で知らせる。
-        const { position } = at;
-        const name = formatBookMove(position, usi, notation, at.move);
-        const move = withTurnMark(position.turn, name);
-        const done = await edits.add(action.steps);
+    const nameOf = (usi: string) => formatBookMove(at.position, usi, notation, at.move);
+    async function add(usi: string, steps: AddedStep[], revises = false) {
+        const move = withTurnMark(at.position.turn, nameOf(usi));
+        const done = await edits.add(steps);
         if (!done) return;
-        const { value: landed, withEarlier } = done;
-        const read = action.steps.at(-1)?.value ?? 0;
-        const said =
-            action.kind === "revise"
-                ? t("bookPage.analyze.replaced", { move, value: signed(read) })
-                : t("bookPage.analyze.added", { move, value: signed(landed ?? read) });
-        actions.notify({ message: withEarlier(said) });
+        const value = signed(done.value ?? steps.at(-1)?.value ?? 0);
+        const said = revises
+            ? t("bookPage.analyze.replaced", { move, value })
+            : t("bookPage.analyze.added", { move, value });
+        setTold(done.withEarlier(said));
     }
     const { groups } = state.additions;
     const index = at.ply - line[0].ply;
-    // 足した手だけで値の決まる局面に、それより良い読みの手がまだ入っていない。
-    const lacksBest = at.moves.length > 0 && at.moves.every(({ origin }) => origin === "added");
-    function buttonOf(row: MoveRow) {
-        if (loading) return null;
-        const action = rowAction({
+    const actionOf = (row: MoveRow) =>
+        rowAction({
             line,
             index,
             row,
@@ -173,18 +182,36 @@ function CandidatePanel({ table, analysis, ready, height, told }: CandidateTable
             writable: state.writable,
             reading: analysis.reading,
         });
+    function buttonOf(row: MoveRow) {
+        const action = loading ? null : actionOf(row);
         return (
             action && (
                 <RowButton
                     action={action}
-                    move={formatBookMove(at.position, row.usi, notation, at.move)}
+                    move={nameOf(row.usi)}
                     busy={edits.busy}
-                    urges={lacksBest && action.kind === "add" && row.usi === best}
-                    onPress={(pressed) => void apply(row.usi, pressed)}
+                    locked={settling}
+                    onPress={(pressed: RowAction) =>
+                        void (pressed.kind === "undo"
+                            ? undo(pressed.id)
+                            : add(row.usi, pressed.steps, pressed.kind === "revise"))
+                    }
                     onLook={(looking) => setPreview(looking ? row.usi : null)}
                 />
             )
         );
+    }
+    /** 足した手だけで値の決まる局面で、まだ入っていない、それより良い今の読みの最善。 */
+    function findBetter(): BetterMove | null {
+        const row = rows.find(({ usi, book }) => usi === best && !book);
+        const action = row && !loading ? actionOf(row) : null;
+        const now = at.moves.at(0)?.value;
+        if (!row || action?.kind !== "add" || now == null) return null;
+        const value = action.lands ?? action.steps.at(-1)?.value ?? 0;
+        const { turn } = at.position;
+        if (turn === "sente" ? value <= now : value >= now) return null;
+        const name = withTurnMark(turn, nameOf(row.usi));
+        return { usi: row.usi, name, value, steps: action.steps };
     }
 
     const all: VirtualRow[] = candidateRows({
@@ -194,7 +221,8 @@ function CandidatePanel({ table, analysis, ready, height, told }: CandidateTable
         previousMove: at.move,
         height: layout.moveRow,
         ahead,
-        reads: reads ? { waits: analysis.reading ? table.wants : [] } : undefined,
+        reads: reads ? { waits: analysis.reading ? table.wants : [], lands: landing } : undefined,
+        looked: preview,
         action: buttonOf,
         isChanged: (usi) => changed.has(moveKey(at.sfen, usi)),
         // 読み込んでいる間は、前の局面の行が残っている。
@@ -218,7 +246,7 @@ function CandidatePanel({ table, analysis, ready, height, told }: CandidateTable
                             : t("bookPage.line.moreAt", { n: at.ply + 1, more: hidden })
                     }
                     open={full}
-                    onPress={() => (full ? table.fold() : table.open(at.sfen, true))}
+                    onPress={() => (full ? table.fold() : table.open())}
                 />
             ),
         });
@@ -236,31 +264,37 @@ function CandidatePanel({ table, analysis, ready, height, told }: CandidateTable
     if (key !== "" && (together?.sfen !== at.sfen || together.key !== key)) {
         setTogether({ sfen: at.sfen, key, steps: earlier });
     }
-    const named = reads && together?.sfen === at.sfen ? together.steps : earlier;
     const blocked = reads && !state.writable;
-    const notes = blocked || named.length > 0;
-    const above = (reads ? BOOK_COLUMNS_HEIGHT : 0) + (notes ? STEPS_HEIGHT : 0);
+    // 初めの手を足しても行がずれないように、定跡の手がまだ無い局面から出しておく。
+    const onlyAdded = at.known !== null && at.moves.every(({ origin }) => origin === "added");
+    const notes = reads && (blocked || onlyAdded);
+    const above = BOOK_COLUMNS_HEIGHT + (notes ? NOTE_HEIGHT : 0);
     const seen = height === undefined ? undefined : seenHeight(all, height - above, layout);
     return (
         <>
-            {reads && (
-                <div className={cn("bg-background", height === undefined && "sticky top-0 z-2")}>
-                    <BookCandidateColumns
-                        {...readColumns()}
-                        best={!seesBest && <BestRead table={table} />}
-                    >
-                        <AnalysisStatus table={table} analysis={analysis} ready={ready} />
-                    </BookCandidateColumns>
-                    {notes && (
-                        <div style={{ height: rem(STEPS_HEIGHT) }}>
-                            <EarlierSteps
-                                steps={blocked ? null : named}
-                                done={earlier.length === 0}
-                            />
-                        </div>
-                    )}
-                </div>
-            )}
+            <div className={cn("bg-background", height === undefined && "sticky top-0 z-2")}>
+                <BookCandidateColumns
+                    {...columnNames(reads)}
+                    best={reads && !seesBest && <BestRead table={table} />}
+                >
+                    {reads && <AnalysisStatus table={table} analysis={analysis} ready={ready} />}
+                </BookCandidateColumns>
+                {notes && (
+                    <div style={{ height: rem(NOTE_HEIGHT) }}>
+                        <AddingNote
+                            blocked={blocked}
+                            steps={together?.sfen === at.sfen ? together.steps : earlier}
+                            done={at.moves.length > 0}
+                            better={onlyAdded ? findBetter() : null}
+                            busy={edits.busy}
+                            onAdd={({ usi, steps }) => void add(usi, steps)}
+                        />
+                    </div>
+                )}
+                <p role="status" className="sr-only">
+                    {told}
+                </p>
+            </div>
             <VirtualRows
                 rows={all}
                 height={seen}
@@ -283,6 +317,8 @@ function CandidatePanel({ table, analysis, ready, height, told }: CandidateTable
                 covered={height === undefined ? above : 0}
                 onWatch={setSeesBest}
                 onKeyDown={moveRowFocus}
+                // 「ほか n」が下へずれただけなら、手の行のボタンはそのまま押せる。
+                onShift={(keys) => rows.some(({ usi }) => keys.includes(usi)) && startSettling()}
             />
         </>
     );

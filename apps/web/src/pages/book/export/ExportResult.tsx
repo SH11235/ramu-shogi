@@ -3,7 +3,7 @@ import { Button } from "@shogi/ui/primitives/button";
 import { useBookViewer } from "../viewer/context";
 import { madeText } from "./command";
 import { ExportFrame } from "./ExportFrame";
-import { type ExportDone, sameMoves } from "./exportStore";
+import { type ExportDone, isOutdated } from "./exportStore";
 import { ProgressLine } from "./ProgressLine";
 import { type ResultAction, resultActions } from "./resultActions";
 import { saveFailureText, savesElsewhere } from "./saveFailure";
@@ -38,9 +38,7 @@ export function ExportResult({ done, exporting }: { done: ExportDone; exporting:
             </ExportFrame>
         );
     }
-    const { groups, moves } = state.additions;
-    const canRedo = moves > 0 || state.propagated === false;
-    const outdated = canRedo && !sameMoves(done.included, groups);
+    const outdated = isOutdated(done, state);
     const { actions, primary } = resultActions(done, outdated);
     const elsewhere = problem?.of === "save" && savesElsewhere(problem.failure);
     const saveLabel = elsewhere
@@ -67,7 +65,7 @@ export function ExportResult({ done, exporting }: { done: ExportDone; exporting:
                 <Button
                     key={action}
                     // 押した後に名前が替わっても、隣のボタンが動かない幅。
-                    className="max-md:flex-1 md:min-w-44"
+                    className="max-md:flex-1 md:min-w-40"
                     variant={action === primary ? "default" : "outline"}
                     onClick={buttons[action].onSelect}
                 >

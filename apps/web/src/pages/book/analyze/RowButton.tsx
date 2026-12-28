@@ -1,25 +1,22 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import { FitText } from "@shogi/ui/components/book/BookText";
 import { lookHandlers } from "@shogi/ui/components/book/lookHandlers";
 import { UndoIcon } from "@shogi/ui/components/line-icons";
 import { Button } from "@shogi/ui/primitives/button";
-import { useRef, useState } from "react";
 import { ROW_BUTTON_CLASS } from "../viewer/rowButton";
 import { signed } from "../viewer/values";
 import type { RowAction } from "./adding";
+import { usePressed } from "./usePressed";
 
-/** 何が入るか、消えるかを、押す前に言う。読んだ値がそのまま入る手では、隣に出ている値を繰り返さない。 */
+/** 何をするかを、押す前に言う。足したときに入る値は、同じ行の「定跡」か「今の読み」の列に出ている。 */
 function labelOf(action: RowAction): string {
     if (action.kind === "undo") {
         const { count: n } = action;
         return n > 1 ? t("bookPage.added.undoAll", { n }) : t("bookPage.added.undo");
     }
     const { steps } = action;
-    const read = steps.at(-1)?.value ?? 0;
-    if (action.kind === "revise") return t("bookPage.analyze.revise", { value: signed(read) });
-    const { lands } = action;
-    if (lands !== null && lands !== read) {
-        return t("bookPage.analyze.addAs", { value: signed(lands) });
+    if (action.kind === "revise") {
+        return t("bookPage.analyze.revise", { value: signed(steps.at(-1)?.value ?? 0) });
     }
     return steps.length > 1
         ? t("bookPage.analyze.addAll", { n: steps.length })
@@ -27,16 +24,14 @@ function labelOf(action: RowAction): string {
 }
 
 const ADD = { usageAction: "book.add" };
-/** 離してから click が届くまでの間。長く押したときなど、click が届かないこともある。 */
-const CLICK_WAIT = 400;
 
 interface RowButtonProps {
     action: RowAction;
     /** 行の手。 */
     move: string;
     busy: boolean;
-    /** 足した手より良い、まだ入っていない手。 */
-    urges: boolean;
+    /** 行が動いているか、動いたばかりなので、押しても受け付けない。 */
+    locked: boolean;
     /** 押し下げたときに出ていた内容を渡す。 */
     onPress: (action: RowAction) => void;
     /** 行と同じく、ボタンを見ている間も盤に細い矢印を足す。 */
@@ -44,54 +39,37 @@ interface RowButtonProps {
 }
 
 /** 行の手を定跡に足す・値を替える・取り消すボタン。 */
-export function RowButton({ action: now, move, busy, urges, onPress, onLook }: RowButtonProps) {
-    // 離すまでに読みが進むと、値が替わったり、定跡と同じになって押せなくなったりする。
-    const [pressed, setPressed] = useState<RowAction | null>(null);
-    const action = pressed ?? now;
+export function RowButton({ action: now, move, busy, locked, onPress, onLook }: RowButtonProps) {
+    const { shown: action, handlers } = usePressed(now, {
+        locked,
+        onPress(chosen, count) {
+            // 2 度続けて押したときに、足したばかりの手を取り消さない。
+            if (!busy && !(chosen.kind === "undo" && count > 1)) onPress(chosen);
+        },
+    });
     const label = labelOf(action);
     const undoes = action.kind === "undo";
-    const { onPointerLeave, ...look } = lookHandlers(onLook);
-    const wait = useRef(0);
-    const press = (held: RowAction | null) => {
-        window.clearTimeout(wait.current);
-        setPressed(held);
-    };
-    const letGo = () => press(null);
+    const look = lookHandlers(onLook);
     return (
         <Button
-            variant={urges && !undoes ? "default" : "outline"}
-            className={ROW_BUTTON_CLASS}
+            variant="outline"
+            className={cn(ROW_BUTTON_CLASS, locked && "opacity-50")}
             aria-label={`${move} ${label}`}
             data-usage-action={undoes ? undefined : ADD.usageAction}
             // 足している間に使えなくすると、キーで押したときにフォーカスを失う。
             aria-busy={busy}
+            aria-disabled={locked || undefined}
             disabled={action.kind === "revise" && action.same}
             {...look}
-            onPointerDown={({ button }) => press(button === 0 ? now : null)}
-            onPointerCancel={letGo}
-            onPointerUp={({ currentTarget, clientX, clientY }) => {
-                // 指は、ボタンの外で離しても、押したボタンに届く。
-                if (!currentTarget.contains(document.elementFromPoint(clientX, clientY))) letGo();
-                else wait.current = window.setTimeout(letGo, CLICK_WAIT);
-            }}
+            {...handlers}
             onPointerLeave={(event) => {
-                onPointerLeave(event);
-                // 指は、離してから押したことになるまでの間にも、ここを通る。
-                if (event.pointerType === "mouse") letGo();
-            }}
-            // マウスで押したボタンにフォーカスが移ると、続けて押した Space が、検討を止めずにもう一度押す。
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={({ detail }) => {
-                // キーで押したときは、いまの内容を使う。
-                const chosen = detail > 0 ? action : now;
-                letGo();
-                // 2 度続けて押したときに、足したばかりの手を取り消さない。
-                if (!busy && !(chosen.kind === "undo" && detail > 1)) onPress(chosen);
+                look.onPointerLeave(event);
+                handlers.onPointerLeave(event);
             }}
         >
-            {/* 手の数も書くと、印の分だけ字が小さくなる。 */}
+            {/* 手の数も書くと、印の入る幅が残らない。 */}
             {undoes && action.count === 1 && <UndoIcon className="size-3.5 shrink-0" />}
-            <FitText>{label}</FitText>
+            {label}
         </Button>
     );
 }

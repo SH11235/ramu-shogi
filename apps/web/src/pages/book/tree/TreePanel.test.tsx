@@ -75,7 +75,7 @@ function show({
             },
             setPreview: () => undefined,
         } as unknown as BookViewer;
-        const tree = useTreeView(HIRATE);
+        const tree = useTreeView(HIRATE, view);
         useBookKeys(viewer, {
             rows: [],
             tree: true,

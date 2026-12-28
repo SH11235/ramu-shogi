@@ -32,8 +32,10 @@ interface LineRowsOptions {
     /** 評価値がいま替わった手 (`moveKey`)。 */
     changed: ReadonlySet<string>;
     onSelect: (ply: number) => void;
-    /** 手数 `ply` の、ほかの候補を全部見る。 */
-    onMore: (ply: number) => void;
+    /** 手数 `ply` で指せる手の一覧を、`button` のそばに開く。省くと、開くボタンを出さない。 */
+    onMore?: (ply: number, button: HTMLElement) => void;
+    /** 一覧を開いている手数。 */
+    opened?: number | null;
     keyPrefix?: string;
 }
 
@@ -48,6 +50,7 @@ export function lineRows({
     changed,
     onSelect,
     onMore,
+    opened = null,
     keyPrefix = "",
 }: LineRowsOptions): VirtualRow[] {
     const labels = lineLabels();
@@ -79,7 +82,8 @@ export function lineRows({
                     added={found?.origin === "added"}
                     extended={!passed}
                     more={moves.length - (found ? 1 : 0)}
-                    onMore={() => onMore(ply)}
+                    opensMore={ply === opened}
+                    onMore={onMore && ((button) => onMore(ply, button))}
                 />
             );
         },

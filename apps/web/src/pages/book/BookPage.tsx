@@ -19,10 +19,17 @@ import { type AfterOpen, afterOpen } from "./open/afterOpen";
 import type { OpenFailureCode } from "./open/failure";
 import { OpenScreen } from "./open/OpenScreen";
 import { isOutdated } from "./outdated";
-import { SAMPLE_FILE_BYTES, SAMPLE_ID, type SampleOpening, sampleUrl, sampleView } from "./sample";
+import {
+    hirateLine,
+    SAMPLE_FILE_BYTES,
+    SAMPLE_ID,
+    type SampleOpening,
+    sampleUrl,
+    sampleView,
+} from "./sample";
 import type { BookSearch } from "./search";
 import { unsavedView } from "./unsaved";
-import { type BookView, panelAfterReload, restoreView, startView } from "./view";
+import { type BookView, panelAfterReload, restoreView, setPanel, startView } from "./view";
 import { BookViewer } from "./viewer/BookViewer";
 
 export interface OpenOptions {
@@ -36,8 +43,6 @@ export interface OpenOptions {
     link?: BookSearch;
     /** 開いた定跡で、渡された棋譜か画像を開く。 */
     given?: GivenRecord | File;
-    /** いまの定跡に残したまま開く、足した手の数。 */
-    left?: number;
 }
 
 /** 開き直すときも変わらない、開く所。 */
@@ -88,7 +93,7 @@ export default function BookPage() {
 
     async function openAt(
         source: BookSource,
-        { fromStart, left, ...place }: OpenOptions,
+        { fromStart, ...place }: OpenOptions,
         signal: AbortSignal,
     ): Promise<Opened> {
         const { opening: name, view: kept, link, given } = place;
@@ -110,24 +115,25 @@ export default function BookPage() {
                 (name && sampleView(name)) ??
                 (last && seenView(last, book.id)) ??
                 startView(await book.opening());
-            const base = kept ?? { ...(await first()), panel: panelAfterReload(link?.view) };
-            // 渡された棋譜や画像は、前に見ていた盤の向きに合わせない。
-            const view = given ? { ...base, flipped: false } : base;
             const image = given instanceof File ? given : null;
+            const seen = async () =>
+                kept ?? { ...(await first()), panel: panelAfterReload(link?.view) };
+            // 画像の後ろに、前に見ていた手順を置かない。画像の局面が、その続きに見える。
+            const base = image ? setPanel(startView(hirateLine()), "image").view : await seen();
+            // 渡された棋譜は、前に見ていた盤の向きに合わせない。
+            const view = given ? { ...base, flipped: false } : base;
             const record =
                 given && !(given instanceof File) ? await receiveRecord(book, given, signal) : null;
             signal.throwIfAborted();
             const readUntil = linked?.readUntil ?? null;
             const message =
                 readUntil === null ? null : t("bookPage.open.brokenLink", { n: readUntil });
-            const current = shown.current;
-            const serial = (current?.serial ?? 0) + 1;
+            const serial = (shown.current?.serial ?? 0) + 1;
             return {
                 book,
                 view: record ? receivedView(view, record) : view,
                 after: afterOpen(source, recent, book, {
                     given: image || message ? { image, message } : null,
-                    left: current && left ? { from: current.book.id, moves: left } : null,
                     made: kept !== undefined,
                 }),
                 serial,
@@ -280,10 +286,9 @@ export default function BookPage() {
                 initial={savedView(opened.book.id) ?? opened.view}
                 openFailure={failure}
                 onOpen={open}
-                onClose={(next) => {
+                onClose={() => {
                     const { bookOrigin } = history.location.state;
-                    const search = next ? { book: next } : {};
-                    void navigate({ to: "/book", search, state: { bookOrigin } });
+                    void navigate({ to: "/book", search: {}, state: { bookOrigin } });
                 }}
             />
         );

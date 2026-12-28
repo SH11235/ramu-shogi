@@ -14,7 +14,7 @@ import { boardToGrid } from "@shogi/ui/components/shogi-match/utils/positionUtil
 import { determinePromotion } from "@shogi/ui/components/shogi-match/utils/promotionLogic";
 import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from "react";
 import { rem } from "../layout";
-import type { BoardMarks, BoardOverride } from "./context";
+import type { BoardOverride } from "./context";
 import { hasOpenDialog } from "./keys";
 
 type Selection = { kind: "square"; square: string } | { kind: "hand"; piece: PieceType };
@@ -22,20 +22,18 @@ type Selection = { kind: "square"; square: string } | { kind: "hand"; piece: Pie
 export interface ArrowMoves {
     /** 塗った太い矢印を引く、最善の手。 */
     best: string | null;
-    /** 中を抜いた矢印を引く、棋譜で指した手。 */
-    played: string | null;
+    /** 中を抜いた矢印を引く手。渡された棋譜で指した手か、いまの手順の次の手。 */
+    next: string | null;
     /** マウスかキーで見ている行の手。ある間は、この手の矢印だけを引く。 */
     preview: string | null;
 }
 
 /** 手ごとに矢印は 1 本。成と不成は同じ矢印になる。 */
-function movesToDraw({ best, played, preview }: ArrowMoves) {
-    const [bestPath, playedPath, previewPath] = [best, played, preview].map((usi) =>
-        usi?.slice(0, 4),
-    );
-    const shown = previewPath ? [previewPath] : [...new Set([bestPath, playedPath])];
+function movesToDraw({ best, next, preview }: ArrowMoves) {
+    const [bestPath, nextPath, previewPath] = [best, next, preview].map((usi) => usi?.slice(0, 4));
+    const shown = previewPath ? [previewPath] : [...new Set([bestPath, nextPath])];
     return shown.flatMap((usi) =>
-        usi ? { usi, outline: usi === playedPath && usi !== bestPath } : [],
+        usi ? { usi, outline: usi === nextPath && usi !== bestPath } : [],
     );
 }
 
@@ -65,7 +63,6 @@ export interface BookBoardProps {
     lastMove: string | null;
     /** 引かないときは null。 */
     arrows: ArrowMoves | null;
-    marks: BoardMarks | null;
     /** 駒台との間を詰める、スマホの幅。 */
     narrow: boolean;
     override: BoardOverride | null;
@@ -80,7 +77,6 @@ export function BookBoard({
     sfen,
     lastMove,
     arrows,
-    marks,
     narrow,
     override,
     onMove,
@@ -195,7 +191,7 @@ export function BookBoard({
         });
     }
 
-    const squares = (override ?? marks)?.squares;
+    const squares = override?.squares;
     const last = !override && lastMove ? deriveLastMove(lastMove) : undefined;
     const [left, right] = flipped ? (["sente", "gote"] as const) : (["gote", "sente"] as const);
 

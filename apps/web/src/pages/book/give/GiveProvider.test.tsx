@@ -148,7 +148,7 @@ describe("棋譜を貼る", () => {
         fireEvent.change(input, { target: { value: "今日の天気" } });
         open();
         expect((await screen.findByRole("alert")).textContent).toBe(
-            "棋譜か局面として読めませんでした",
+            "KIF・KI2・CSA・SFEN の棋譜や局面として読めませんでした",
         );
         expect(input.value).toBe("今日の天気");
         expect(target.openRecord).not.toHaveBeenCalled();

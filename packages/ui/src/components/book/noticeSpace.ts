@@ -8,7 +8,7 @@ function subscribe(listener: () => void) {
     return () => void listeners.delete(listener);
 }
 
-/** 押すまで残る知らせが、画面の下端から隠している高さ (px)。出ていなければ 0。 */
+/** 押すボタンのある知らせと、押すまで残る知らせが、画面の下端から隠している高さ (px)。出ていなければ 0。 */
 export function setNoticeSpace(next: number) {
     if (next === space) return;
     space = next;

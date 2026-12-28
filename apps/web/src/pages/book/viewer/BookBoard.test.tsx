@@ -6,7 +6,7 @@ import type { BoardOverride } from "./context";
 
 const position = createInitialPositionState();
 
-const NO_ARROWS: ArrowMoves = { best: null, played: null, preview: null };
+const NO_ARROWS: ArrowMoves = { best: null, next: null, preview: null };
 
 function show(moves: Partial<ArrowMoves>, at = position, cell = 40) {
     const { container } = render(
@@ -17,7 +17,6 @@ function show(moves: Partial<ArrowMoves>, at = position, cell = 40) {
             sfen={positionToBookKey(at)}
             lastMove={null}
             arrows={{ ...NO_ARROWS, ...moves }}
-            marks={null}
             narrow={false}
             override={null}
             onMove={() => undefined}
@@ -29,14 +28,14 @@ function show(moves: Partial<ArrowMoves>, at = position, cell = 40) {
 it.each([
     ["最善の手に塗った矢印を 1 本だけ引く", { best: "7g7f" }, ["primary"]],
     [
-        "棋譜で指した手には、中を抜いた矢印を引く",
-        { best: "7g7f", played: "2g2f" },
+        "手順の次の手には、中を抜いた矢印を引く",
+        { best: "7g7f", next: "2g2f" },
         ["outline", "primary"],
     ],
-    ["棋譜の手が最善なら、塗った矢印だけにする", { best: "7g7f", played: "7g7f" }, ["primary"]],
+    ["次の手が最善なら、塗った矢印だけにする", { best: "7g7f", next: "7g7f" }, ["primary"]],
     [
         "行の手を見ている間は、その手の矢印だけにする",
-        { best: "7g7f", played: "3g3f", preview: "2g2f" },
+        { best: "7g7f", next: "3g3f", preview: "2g2f" },
         ["primary"],
     ],
     ["最善の手の行を見ても、矢印は増えない", { best: "7g7f", preview: "7g7f" }, ["primary"]],
@@ -67,7 +66,6 @@ it("マウスで押した後の矢印と Esc は、盤のフォーカスに取�
             sfen={positionToBookKey(position)}
             lastMove={null}
             arrows={null}
-            marks={null}
             narrow={false}
             override={null}
             onMove={onMove}
@@ -105,7 +103,6 @@ it("別の欄が選んだ駒は、盤にフォーカスが無くても Esc で�
             sfen={positionToBookKey(position)}
             lastMove={null}
             arrows={null}
-            marks={null}
             narrow={false}
             override={override}
             onMove={vi.fn()}

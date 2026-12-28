@@ -175,7 +175,6 @@ function InlineReadBoard({ sfen, flipped = false, marked = [], busy, onSquare }:
                 sfen={sfen}
                 lastMove={null}
                 arrows={null}
-                marks={null}
                 narrow={layout.kind === "phone"}
                 override={{
                     position,
@@ -512,7 +511,7 @@ function ImageSession({ review, src, replace }: ImageSessionProps) {
         <Panel
             title={t("bookPage.give.image")}
             actions={failure !== "outdated" && change}
-            onClose={() => actions.setPanel("moves")}
+            onClose={actions.closePanel}
             scroll={false}
             className="text-wafuu-sumi"
         >

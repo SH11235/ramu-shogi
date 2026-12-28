@@ -8,9 +8,8 @@ afterEach(cleanup);
 const labels = {
     changes: (n: number) => `${n}か所違い`,
     turn: (side: string) => (side === "sente" ? "先手番" : "後手番"),
-    turnIs: (side: string) => (side === "sente" ? "手番は先手" : "手番は後手"),
+    turnToo: "手番も違う",
     turnOnly: "手番だけ違う",
-    placed: (piece: string, square: string, from: string) => `${piece}が${from}でなく${square}`,
     hands: "持ち駒",
     noHands: "なし",
     present: (piece: string) => `${piece} あり`,
@@ -39,20 +38,20 @@ const position: SimilarPosition = {
     best: { usi: "7g7f", value: 33 },
 };
 
-it("違いを全部、手番と持ち駒を先に書く", () => {
+it("違いを全部、探した局面から見つかった局面への向きで書く", () => {
     expect(differenceLines(differences, labels, "japanese")).toEqual([
-        "手番は後手",
-        "持ち駒 ☗歩 2",
-        "☗歩が9五でなく9六",
-        "☖龍が8二でなく8六",
+        "持ち駒 ☗歩 1 → 2",
+        "☗歩 9五 → 9六",
+        "☖飛 8二 → 龍 8六",
         "☖4六歩 なし",
         "☗7七歩 あり",
         "2筋 歩交換",
         "8筋 歩交換なし",
+        "手番も違う",
     ]);
-    expect(differenceLines(differences, labels, "western").slice(2, 5)).toEqual([
-        "☗Pが95でなく96",
-        "☖+Rが82でなく86",
+    expect(differenceLines(differences, labels, "western").slice(1, 4)).toEqual([
+        "☗P 95 → 96",
+        "☖R 82 → +R 86",
         "☖P 46 なし",
     ]);
 });
@@ -66,14 +65,15 @@ it("手番だけが違うときは、盤を見比べさせずに、見出しで�
             position={only as SimilarPosition}
         />,
     );
-    expect(container.textContent).toContain("手番だけ違う手番は後手");
+    expect(container.textContent).toContain("手番だけ違う");
+    expect(container.textContent).not.toContain("手番も違う");
 });
 
 it("違いの数・見つかった局面の最善手と評価値を書き、押すと開く", () => {
     const onSelect = vi.fn();
     const props = { labels, onSelect, position };
     const { container, rerender } = render(<BookSimilarCard {...props} />);
-    expect(container.textContent).toContain("8か所違い");
+    expect(container.textContent).toContain("7か所違い");
     expect(container.textContent).toContain("最善 ☗7六歩 +33");
     fireEvent.click(screen.getByRole("button"));
     expect(onSelect).toHaveBeenCalledOnce();

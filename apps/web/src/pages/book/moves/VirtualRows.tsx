@@ -36,7 +36,12 @@ interface VirtualRowsProps {
     /** 外の欄に送らせるとき、その欄の上端に貼り付いて行を隠している見出しの高さ。 */
     covered?: number;
     onKeyDown?(event: KeyboardEvent<HTMLElement>): void;
+    /** 同じ `anchor` のまま、描いてある行 `keys` の位置が替わった。 */
+    onShift?: (keys: string[]) => void;
 }
+
+/** 行の位置が替わったとき、前の位置から動かして見せる時間。 */
+export const SHIFT_MS = 300;
 
 /** 送った端で空白が見えないように、余分に描く高さ。 */
 const OVERSCAN = 160;
@@ -82,6 +87,16 @@ function lastTop(rows: readonly VirtualRow[], height: number): number {
     return top;
 }
 
+function topsOf(rows: readonly VirtualRow[]): ReadonlyMap<string, number> {
+    let top = 0;
+    return new Map(
+        rows.map(({ key, height }) => {
+            top += height;
+            return [key, top - height];
+        }),
+    );
+}
+
 function rowsBetween(rows: readonly VirtualRow[], from: number, to: number) {
     let top = 0;
     let first = rows.length;
@@ -115,6 +130,7 @@ export function VirtualRows({
     onWatch,
     covered = 0,
     onKeyDown,
+    onShift,
 }: VirtualRowsProps) {
     const scroller = useRef<HTMLDivElement>(null);
     const scrolls = room !== undefined;
@@ -178,6 +194,32 @@ export function VirtualRows({
         return () => observer.disconnect();
     }, [watch, isDrawn, covered]);
 
+    const list = useRef<HTMLUListElement>(null);
+    const placed = useRef<{ anchor: string; tops: ReadonlyMap<string, number> }>(null);
+    const place = useEffectEvent(() => {
+        const before = placed.current;
+        const tops = topsOf(rows);
+        placed.current = { anchor, tops };
+        if (before?.anchor !== anchor) return;
+        const shifts = drawn.map(({ key }) => {
+            const top = tops.get(key) ?? 0;
+            return (before.tops.get(key) ?? top) - top;
+        });
+        const moved = drawn.filter((_, i) => shifts[i] !== 0);
+        if (moved.length === 0) return;
+        onShift?.(moved.map(({ key }) => key));
+        if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+        shifts.forEach((shift, i) => {
+            if (shift === 0) return;
+            list.current?.children[i]?.animate?.(
+                [{ transform: `translateY(${rem(shift)})` }, { transform: "none" }],
+                { duration: SHIFT_MS, easing: "ease-in-out" },
+            );
+        });
+    });
+    const order = rows.map(({ key, height }) => `${key} ${height}`).join("\n");
+    useLayoutEffect(() => place(), [order, anchor]);
+
     // フォーカスのある行が、送って描かれなくなったら、次の Tab がこの欄から続くように欄で受ける。
     const focused = useRef<string | null>(null);
     useLayoutEffect(() => {
@@ -203,6 +245,7 @@ export function VirtualRows({
             onScroll={(event) => setFrom(stepOf(event.currentTarget))}
         >
             <ul
+                ref={list}
                 style={{
                     height: rem(Math.max(total, end > 0 ? end + height : 0)),
                     paddingTop: rem(offset),

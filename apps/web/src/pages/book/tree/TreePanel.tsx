@@ -32,7 +32,7 @@ const shownIn = (height: number) =>
 
 const aheadLabels = () => ({
     count: (n: number) => t("bookPage.tree.plies", { n }),
-    none: t("bookPage.moves.noAhead"),
+    none: t("bookPage.moves.none"),
     limit: t("bookPage.tree.limit"),
     repetition: t("bookPage.moves.repetition"),
 });
@@ -42,7 +42,7 @@ const treeLabels = () => ({
     start: t("book.graph.startMarkerLabel"),
     ply: (n: number) => t("bookPage.viewer.ply", { n }),
     value: t("bookPage.tree.value"),
-    ahead: t("bookPage.tree.ahead"),
+    ahead: t("bookPage.moves.ahead"),
     noValue: t("bookPage.moves.noValue"),
     open: (move: string) => t("bookPage.tree.open", { move }),
     close: (move: string) => t("book.graph.collapseBranchButton", { move }),
@@ -160,7 +160,8 @@ export function TreePanel({ table, tree, height }: TreePanelProps) {
             label: t("bookPage.line.move", { n: ply, move: name }),
             detail: [
                 move?.value != null && t("bookPage.moves.value", { value: signed(move.value) }),
-                move && move.origin !== "book" && t("bookPage.moves.added"),
+                move?.origin === "added" && t("bookPage.moves.added"),
+                move?.origin === "revised" && t("bookPage.moves.revised"),
                 move === null && outside && t("bookPage.line.outside"),
                 played && t("bookPage.moves.record"),
                 read && bookReadText(read.score, labels),
@@ -173,7 +174,8 @@ export function TreePanel({ table, tree, height }: TreePanelProps) {
             read: read && { score: read.score, mate: labels.mate },
             best: isCandidate && usi === best,
             played,
-            tag: move || read || !outside ? tag : t("bookPage.line.outside"),
+            tag,
+            note: move || read || !outside ? undefined : t("bookPage.line.outside"),
         };
     }
 

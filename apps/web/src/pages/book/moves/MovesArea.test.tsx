@@ -1,5 +1,5 @@
 import { setNoticeSpace } from "@shogi/ui/components/book/noticeSpace";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NOTHING_READ, type ReaderState } from "../analyze/reader";
 import { createTestBook, HIRATE } from "../book-test-support";
@@ -9,7 +9,7 @@ import { SimilarAskProvider } from "../similar/ask";
 import { useTreeView } from "../tree/useTreeView";
 import { useBookLine } from "../useBookLine";
 import { type LineOrigin, startView } from "../view";
-import { type BookViewer, BookViewerContext } from "../viewer/context";
+import { type BookViewer, BookViewerContext, useBookViewer } from "../viewer/context";
 import { MovesArea } from "./MovesArea";
 import { useMoveTable } from "./useMoveTable";
 
@@ -45,7 +45,7 @@ function Area({ trouble = null }: Pick<Shown, "trouble">) {
             reader={{ ...reader, trouble }}
             table={useMoveTable(analysis, reader.readings)}
             exporting={false}
-            tree={useTreeView(HIRATE)}
+            tree={useTreeView(HIRATE, useBookViewer().view)}
         />
     );
 }
@@ -85,7 +85,6 @@ function show(
             layout,
             changed: new Set(),
             actions,
-            setBoardMarks: () => undefined,
             setPreview: () => undefined,
         } as unknown as BookViewer;
         return (
@@ -107,11 +106,25 @@ it("次の手の欄と棋譜の欄を並べる", async () => {
     expect(headings()).toEqual(["1手目の候補 ☗先手", "棋譜"]);
 });
 
-it("棋譜の「別の手 n」を押すと、1 手前の局面の候補を全部出す", async () => {
-    const goTo = vi.fn();
-    show(HIRATE, { moves: ["2g2f"], actions: { goTo } });
+it("棋譜の「別の手」を押すと、その手数で指せる手をそばに並べ、選ぶまでは盤も表も動かさない", async () => {
+    const actions = { goTo: vi.fn(), choose: vi.fn() };
+    show(HIRATE, { moves: ["2g2f"], actions });
     fireEvent.click(await screen.findByRole("button", { name: "1手目 別の手5" }));
-    expect(goTo).toHaveBeenCalledWith(0);
+    const list = within(screen.getByRole("dialog", { name: "1手目" }));
+    const moves = list.getAllByRole("button");
+    expect(moves.map(({ textContent }) => textContent)).toEqual([
+        "☗2六歩+44",
+        "☗7六歩+40",
+        "☗1六歩+30",
+        "☗9六歩+20",
+        "☗5六歩+10",
+        "☗3六歩0",
+    ]);
+    expect(list.getByRole("button", { current: true })).toBe(moves[0]);
+    expect(actions.goTo).not.toHaveBeenCalled();
+    fireEvent.click(moves[1]);
+    expect(actions.choose).toHaveBeenCalledExactlyOnceWith("7g7f", 0);
+    expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 it("ツリーにすると、同じ見出しの下に木を出し、棋譜の欄は出さない", async () => {
@@ -157,8 +170,9 @@ it("スマホでは、棋譜・表・ツリーを 1 組で切り替え、棋譜�
     fireEvent.click(await screen.findByRole("button", { name: /^0手目 開始局面/ }));
     expect(goTo).toHaveBeenCalledWith(0);
     fireEvent.click(await screen.findByRole("button", { name: "1手目 別の手5" }));
-    // その手の候補を見せるために、表へ戻る。
-    expect(screen.getByRole("button", { name: "表", pressed: true })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "閉じる" }));
+    expect(goTo).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "棋譜", pressed: true })).toBeTruthy();
 });
 
 describe("スマホでは、押すまで残る知らせが隠す分だけ、送れる所を低くする", () => {

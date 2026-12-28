@@ -1,5 +1,6 @@
 import { t } from "@shogi/i18n";
 import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
+import { SECTION_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
 import { Button } from "@shogi/ui/primitives/button";
 import { type ClipboardEvent, type ReactNode, useEffect, useEffectEvent, useRef } from "react";
 import { useGive } from "./context";
@@ -93,6 +94,6 @@ export function PasteEditor({ title, focuses = false }: PasteEditorProps) {
 export const PastePopover = () => (
     <PasteEditor
         focuses
-        title={<h2 className="text-sm font-medium">{t("bookPage.give.paste")}</h2>}
+        title={<h2 className={SECTION_TITLE_CLASS}>{t("bookPage.give.paste")}</h2>}
     />
 );

@@ -6,8 +6,8 @@ const LINE_ORIGINS = ["book", "kifu", "similar", "image", "placed", "pasted"] as
 /** どこから来た手順か。 */
 export type LineOrigin = (typeof LINE_ORIGINS)[number];
 
-/** 似た局面を探した元の局面と、出した札。 */
-export interface SimilarOrigin extends BookRoute {
+/** 似た局面を探して出した札と、開いたもの。探した元の局面は `BookView` の `before` にある。 */
+export interface SimilarChoice {
     found: SimilarPosition[];
     index: number;
 }
@@ -18,8 +18,6 @@ export interface BookRoute {
     line: BookLine;
     from: LineOrigin;
     ply: number;
-    /** 似た局面から来た手順なら、その元。 */
-    similar: SimilarOrigin | null;
 }
 
 /** 棋譜を途中で止めた手。読めない書き方なら `usi` は null。 */
@@ -27,7 +25,7 @@ export interface CutMove {
     usi: string | null;
 }
 
-/** 開いた手順。途中で分かれても残し、分かれた所へ戻れるようにする。 */
+/** いま開いている手順。途中で分かれても残し、分かれた所へ戻れるようにする。 */
 export interface OpenedLine {
     line: BookLine;
     /** 画面に出ていた、延ばした先も含む手。棋譜では、渡された手だけ。 */
@@ -40,12 +38,16 @@ export interface OpenedLine {
     names: [string, string] | null;
     cut: CutMove | null;
     given: string | null;
-    /** 盤を回して見せる局面へ分かれたときの、元の盤の向き。 */
-    flipped?: boolean;
+    /** 似た局面を開いたときの、出ていた札。 */
+    similar: SimilarChoice | null;
+    /** 開くときに、盤を回した。前の画面へ戻ったら、盤の向きも戻す。 */
+    turned?: boolean;
 }
 
 export interface BookView extends BookRoute {
     opened: OpenedLine;
+    /** `opened` を開く直前の画面。続けて見る物でないもの (棋譜・戦型) を開いたときは、残さない。 */
+    before: BookView | null;
     /** 渡された棋譜や局面なら、URL に手順の代わりに書く、無作為な印。 */
     given: string | null;
     panel: BookPanel;
@@ -72,18 +74,24 @@ const clampPly = (line: BookLine, ply: number) =>
 export const plyForTurn = (ply: number, turn: "sente" | "gote") =>
     (ply % 2 === 0) === (turn === "sente") ? ply : ply + 1;
 
-type Opening = Partial<Pick<OpenedLine, "opening" | "names" | "cut" | "given">>;
+type Opening = Partial<Pick<OpenedLine, "opening" | "names" | "cut" | "given" | "similar">>;
 
 const openedLine = (
-    { line, from, ply }: Pick<BookRoute, "line" | "from" | "ply">,
-    { opening = null, names = null, cut = null, given = null }: Opening = {},
-): OpenedLine => ({ line, shown: line.moves, from, ply, opening, names, cut, given });
+    { line, from, ply }: BookRoute,
+    { opening = null, names = null, cut = null, given = null, similar = null }: Opening = {},
+): OpenedLine => ({ line, shown: line.moves, from, ply, opening, names, cut, given, similar });
 
 export function startView(line: BookLine, ply = line.startPly, about?: Opening): BookView {
-    const route = { line, from: "book", ply: clampPly(line, ply), similar: null } as const;
+    const route = { line, from: "book", ply: clampPly(line, ply) } as const;
     const opened = openedLine(route, about);
-    return { ...route, opened, given: opened.given, panel: "moves", flipped: false };
+    return { ...route, opened, before: null, given: opened.given, panel: "moves", flipped: false };
 }
+
+/** 前の画面をたどれる数。履歴に書くので、際限なく重ねない。 */
+const DEPTH = 3;
+
+const kept = (view: BookView | null, depth = DEPTH): BookView | null =>
+    view && depth > 0 ? { ...view, panel: "moves", before: kept(view.before, depth - 1) } : null;
 
 /**
  * `view` から切り出した定跡を開く画面。開いた手順の、分かれた所から先は切り出しに入らないので、
@@ -92,16 +100,12 @@ export function startView(line: BookLine, ply = line.startPly, about?: Opening):
 export const cutView = (view: BookView): BookView => ({
     ...view,
     opened: isAway(view) ? openedLine(view, { given: view.given }) : view.opened,
-    similar: null,
+    before: null,
     panel: "moves",
 });
 
-/**
- * 開いた手順から分かれているか。終わりの先へ延ばしただけなら、分かれていない。渡された局面は、
- * 開いた手順の上に載っていても分かれたままにする。合流させると、URL に手順が出る。
- */
-export const isAway = ({ line, given, opened }: BookView) =>
-    given !== opened.given ||
+/** 開いた手順から分かれているか。終わりの先へ延ばしただけなら、分かれていない。 */
+export const isAway = ({ line, opened }: BookView) =>
     line.start !== opened.line.start ||
     line.startPly !== opened.line.startPly ||
     line.moves.some((move, i) => opened.shown[i] !== undefined && opened.shown[i] !== move);
@@ -135,12 +139,13 @@ export const isUntouched = ({ line, from, opened }: BookView) =>
 /** 渡された棋譜の手順の上にいるか。棋譜の終わりから先へ延ばしていてもよい。 */
 export const onKifu = (view: BookView) => view.opened.from === "kifu" && !isAway(view);
 
-const routeOf = ({ line, from, ply, similar }: BookRoute): BookRoute => ({
-    line,
-    from,
-    ply,
-    similar,
-});
+/** 似た局面を探した元の画面。似た局面から始まる手順を見ていなければ null。 */
+export const originOf = ({ from, before }: Pick<BookView, "from" | "before">) =>
+    from === "similar" ? before : null;
+
+/** 似た局面なら、それを探した元の画面。ほかはそのまま返す。 */
+export const searchedFrom = (view: BookView): BookView =>
+    view.opened.from === "similar" && view.before ? searchedFrom(view.before) : view;
 
 /** 開いた手順の上にいれば、見ている所を覚える。同じ手順に合流したときは、先の手も戻す。 */
 function track(view: BookView, shown = view.opened.shown): BookView {
@@ -152,8 +157,6 @@ function track(view: BookView, shown = view.opened.shown): BookView {
         ...view,
         line,
         from: opened.from,
-        similar: null,
-        given: opened.given,
         opened: isKifu
             ? { ...opened, ply: clampPly(opened.line, view.ply) }
             : { ...opened, line, shown, ply: view.ply },
@@ -205,7 +208,6 @@ export function choose(
         // 棋譜から分かれた手順は、もう棋譜ではない。
         from: view.from === "kifu" ? "book" : view.from,
         ply,
-        similar: view.similar,
     });
 }
 
@@ -213,11 +215,11 @@ export interface OpenLineOptions extends Partial<Pick<OpenedLine, "names" | "cut
     ply?: number;
     /** 見本の戦型を選んだ。戦型を決める前の局面は null。 */
     opening?: string | null;
-    /** これを開いた手順とし、前の手順へは戻らない。棋譜と戦型は、いつもそうする。 */
+    /** 前の画面へは戻らない。棋譜と戦型は、いつもそうする。 */
     opens?: boolean;
     /** 渡された局面。端末の外に残る URL に、手順を書かない。 */
     given?: boolean;
-    /** 盤の向き。省くと、開いた手順は先手を手前にし、ほかはいまの向きのままにする。 */
+    /** 盤の向き。省くと、前の画面へ戻らないものは先手を手前にし、ほかはいまの向きのままにする。 */
     flipped?: boolean;
 }
 
@@ -236,56 +238,75 @@ export function openLine(
     const { opens = from === "kifu" || opening !== undefined } = options;
     const { given = from !== "book" && from !== "similar" } = options;
     const { flipped = !opens && view.flipped } = options;
-    const mark = given ? newMark() : opens ? null : view.given;
-    const route = { line, from, ply: clampPly(line, ply), similar: null };
-    const opened = opens
-        ? openedLine(route, { opening, names, cut, given: mark })
-        : flipped === view.flipped
-          ? view.opened
-          : { ...view.opened, flipped: view.opened.flipped ?? view.flipped };
-    return moveTo({ ...view, opened, flipped }, route, mark);
+    const route = { line, from, ply: clampPly(line, ply) };
+    // 定跡の中の別の手順へ移っただけなら、開いたものは変わらない。
+    if (!opens && from === "book" && !given) return moveTo({ ...view, flipped }, route);
+    const mark = given ? newMark() : null;
+    const opened = openedLine(route, { opening, names, cut, given: mark });
+    const turned = !opens && flipped !== view.flipped;
+    const next = {
+        ...view,
+        opened: turned ? { ...opened, turned } : opened,
+        before: opens ? null : kept(view),
+        flipped,
+    };
+    return moveTo(next, route, mark);
 }
 
 /** 似た局面の札を開く。同じときに見つかった札へ移っても、探した元の局面は変わらない。 */
 export function openSimilar(view: BookView, found: SimilarPosition[], index: number): ViewChange {
-    const origin = routeOf(view.similar?.found === found ? view.similar : view);
+    const origin = (view.opened.similar?.found === found ? view.before : null) ?? view;
     const { sfen, turn } = found[index];
     const startPly = plyForTurn(origin.ply, turn);
+    const route: BookRoute = {
+        line: { start: sfen, startPly, moves: [] },
+        from: "similar",
+        ply: startPly,
+    };
     return moveTo(
-        // 検討の間に開いたら、その局面で検討を続ける。
-        isBrowsing(view) ? view : { ...view, panel: "moves" },
         {
-            line: { start: sfen, startPly, moves: [] },
-            from: "similar",
-            ply: startPly,
-            similar: { ...origin, found, index },
+            ...view,
+            opened: openedLine(route, { given: view.given, similar: { found, index } }),
+            before: origin === view ? kept(view) : origin,
+            // 検討の間に開いたら、その局面で検討を続ける。
+            panel: isBrowsing(view) ? view.panel : "moves",
         },
+        route,
     );
 }
 
 const same = (view: BookView): ViewChange => ({ view, history: "replace" });
 
-/** 開いた手順の、分かれた所へ。 */
-export function backToOpened(view: BookView): ViewChange {
-    if (!isAway(view)) return same(view);
-    const { flipped = view.flipped, ...opened } = view.opened;
-    const { line, from, ply, given } = opened;
-    return moveTo({ ...view, opened, flipped }, { line, from, ply, similar: null }, given);
+/** 前の画面の、手数 `ply` の局面へ。 */
+export function backTo(view: BookView, ply = view.before?.ply): ViewChange {
+    const { before, opened, panel } = view;
+    if (!before || ply === undefined) return same(view);
+    // 開いた後に自分で回していたら、その向きのままにする。
+    const flipped = opened.turned ? before.flipped : view.flipped;
+    const back = {
+        ...before,
+        opened:
+            flipped === before.flipped ? before.opened : { ...before.opened, turned: undefined },
+        flipped,
+        panel: panelAfterMove(panel),
+        ply: clampPly(before.line, ply),
+    };
+    return { view: track(back), history: "push" };
 }
 
-/** 似た局面を探した元の手順の、手数 `ply` の局面へ。 */
-export function backToOrigin(view: BookView, ply: number): ViewChange {
-    if (!view.similar) return same(view);
-    const origin = routeOf(view.similar);
-    return moveTo(view, { ...origin, ply: clampPly(origin.line, ply) });
+/** 戻る先。分かれていなければ、これを開く前の画面。無ければ null。 */
+export const backTarget = (view: BookView): BookRoute | null =>
+    isAway(view) ? view.opened : view.before;
+
+/** 開いた手順から分かれていれば分かれた所へ、分かれていなければ前の画面へ。 */
+export function goBack(view: BookView): ViewChange {
+    if (!isAway(view)) return backTo(view);
+    const { line, from, ply } = view.opened;
+    return moveTo(view, { line, from, ply }, view.opened.given);
 }
 
 /** 次の手の欄を出している。検討も、同じ欄の中で行う。 */
 export const isBrowsing = ({ panel }: BookView) => panel === "moves" || panel === "analyze";
-
-/** 似た局面の札を開いたところ。ここから手を進めると、探した局面との違いは意味を失う。 */
-export const isAtSimilar = (view: BookView) =>
-    view.similar !== null && view.ply === view.line.startPly && isBrowsing(view);
 
 /** 検討は次の手の欄の中で始まるので、「戻る」で止めるものにしない。 */
 export function setPanel(view: BookView, panel: BookPanel): ViewChange {
@@ -293,12 +314,12 @@ export function setPanel(view: BookView, panel: BookPanel): ViewChange {
     return { view: next, history: isBrowsing(next) || panel === view.panel ? "replace" : "push" };
 }
 
-/** 自分で回した向きは、分かれた手順から戻っても変えない。 */
+/** 自分で回した向きは、前の画面へ戻っても変えない。 */
 export const flip = (view: BookView): ViewChange =>
     same({
         ...view,
         flipped: !view.flipped,
-        opened: { ...view.opened, flipped: undefined },
+        opened: { ...view.opened, turned: undefined },
     });
 
 /** 棋譜で、手数 `ply` の局面から指した手。棋譜と違う手順の上なら null。 */
@@ -332,39 +353,37 @@ const isOrigin = (value: unknown) => LINE_ORIGINS.some((origin) => origin === va
 const isRoute = (value: unknown): value is BookRoute => {
     const route = value as Partial<BookRoute> | null | undefined;
     if (!isLine(route?.line) || !isOrigin(route.from)) return false;
-    if (!isPlyOf(route.line, route.ply)) return false;
-    const { similar } = route;
-    return (
-        similar === null ||
-        (isRoute(similar) &&
-            Array.isArray(similar.found) &&
-            similar.found[similar.index] !== undefined)
-    );
+    return isPlyOf(route.line, route.ply);
+};
+
+const isSimilarChoice = (value: unknown): value is SimilarChoice => {
+    const similar = value as Partial<SimilarChoice> | undefined;
+    return Array.isArray(similar?.found) && similar.found[similar.index ?? -1] !== undefined;
 };
 
 const isOptional = (value: unknown, type: "string" | "object") =>
     value === null || typeof value === type;
 
 const isOpened = (value: unknown): value is OpenedLine => {
-    const opened = value as Partial<OpenedLine> | null | undefined;
+    const opened = value as Partial<OpenedLine>;
     return (
-        isLine(opened?.line) &&
-        isPlyOf(opened.line, opened.ply) &&
-        isOrigin(opened.from) &&
+        isRoute(value) &&
         Array.isArray(opened.shown) &&
         isOptional(opened.opening, "string") &&
         isOptional(opened.given, "string") &&
         isOptional(opened.names, "object") &&
         isOptional(opened.cut, "object") &&
-        ["boolean", "undefined"].includes(typeof opened.flipped)
+        (opened.similar === null || isSimilarChoice(opened.similar)) &&
+        ["boolean", "undefined"].includes(typeof opened.turned)
     );
 };
 
 /** `history.state` か端末に残っていたもの。前の版が書いた形なら null。 */
 export function restoreView(value: unknown): BookView | null {
     if (!isRoute(value)) return null;
-    const { opened, given, panel, flipped } = value as Partial<BookView>;
+    const { opened, before, given, panel, flipped } = value as Partial<BookView>;
     if (!isOpened(opened) || !isOptional(given, "string")) return null;
     if (!BOOK_PANELS.some((name) => name === panel) || typeof flipped !== "boolean") return null;
+    if (before !== null && !restoreView(before)) return null;
     return value as BookView;
 }

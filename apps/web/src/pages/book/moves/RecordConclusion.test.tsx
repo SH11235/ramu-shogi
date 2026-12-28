@@ -19,11 +19,19 @@ function placeOf(conclusion: Conclusion | null, { reads = false, leaves = true, 
         ),
     }).result.current;
 }
-const left = (ply: number): Conclusion => ({ kind: "left", ply, strays: [], landing: ply - 1 });
+const left = (ply: number, ends = false): Conclusion => ({
+    kind: "left",
+    ply,
+    ends,
+    strays: [],
+    landing: ply - 1,
+});
 
 it("検討の表に棋譜の手の行がある間は、その手を足して結論が替わっても出さない", () => {
     expect(placeOf(left(14), {})).toEqual({ height: layout.moveRow, leavesHere: true });
     expect(placeOf(left(14), { reads: true })).toEqual({ height: 0, leavesHere: true });
+    // 定跡の方が終わっているなら、次の手のことは言っていない。
+    expect(placeOf(left(14, true), {}).leavesHere).toBe(false);
     expect(placeOf(null, { reads: true })).toEqual({ height: 0, leavesHere: false });
     expect(placeOf(left(15), { reads: true })).toEqual({ height: 0, leavesHere: false });
     expect(placeOf(left(15), { reads: true, leaves: false }).height).toBe(layout.moveRow);

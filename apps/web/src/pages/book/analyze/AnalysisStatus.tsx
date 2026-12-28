@@ -1,5 +1,4 @@
 import { t } from "@shogi/i18n";
-import { FitText } from "@shogi/ui/components/book/BookText";
 import { RamRunningIcon } from "@shogi/ui/components/ram-running-icon";
 import { Button } from "@shogi/ui/primitives/button";
 import type { MoveTable } from "../moves/useMoveTable";
@@ -29,19 +28,17 @@ export function AnalysisStatus({ table: { reading }, analysis, ready }: Analysis
                 </>
             )}
             {reading ? (
-                <FitText>{t("bookPage.analyze.depth", { n: reading.depth })}</FitText>
+                <span>{t("bookPage.analyze.depth", { n: reading.depth })}</span>
             ) : (
-                <span role="status" className="min-w-0">
-                    <FitText>
-                        {analysis.reading &&
-                            t(ready ? "bookPage.analyze.searching" : "bookPage.analyze.preparing")}
-                    </FitText>
+                <span role="status" className="min-w-0 truncate">
+                    {analysis.reading &&
+                        t(ready ? "bookPage.analyze.searching" : "bookPage.analyze.preparing")}
                 </span>
             )}
             {!analysis.reading && (
                 <Button
                     variant="outline"
-                    className="relative h-7 shrink-0 px-2 text-xs after:absolute after:inset-x-0 after:-inset-y-1.5"
+                    className="relative h-6 shrink-0 px-1.5 text-xs after:absolute after:inset-x-0 after:-inset-y-2"
                     onClick={() => actions.setPanel("moves")}
                 >
                     {t("bookPage.analyze.hide")}

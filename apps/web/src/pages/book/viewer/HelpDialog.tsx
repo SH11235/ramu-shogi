@@ -25,7 +25,7 @@ export function HelpDialog({ open, onClose }: HelpDialogProps) {
         [["↑", "↓"], t("bookPage.help.sibling")],
         [["1", "…", "9"], t("bookPage.help.rank")],
         [["Space"], t("bookPage.help.analyze")],
-        [["B"], t("bookPage.viewer.returnToLine")],
+        [["B"], t("bookPage.help.back")],
         [["F"], t("bookPage.viewer.flip")],
         [["Ctrl", "V"], t("bookPage.help.paste")],
         [["Esc"], t("bookPage.help.close")],

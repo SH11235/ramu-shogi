@@ -7,6 +7,7 @@ import type { MoveDisplayNotation } from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
 import { useState } from "react";
 import type { Conclusion } from "../give/conclusion";
+import { leaveText } from "../give/useConclusion";
 import { isNarrow } from "../layout";
 import type { ShownPosition } from "../moves/useShownPosition";
 import { sfenAfter } from "../positions";
@@ -21,11 +22,11 @@ import { SHOWN, useSimilar } from "./useSimilar";
 
 /** 定跡を外れてからこの手数までは、似た局面を頼まれなくても探す。 */
 const AUTO_DISTANCE = 10;
-/** 盤のまわりの線と余白、札の上に置く見出しと外れ方の高さ、札の下の余白。 */
+/** 盤のまわりの線と余白、札の上に置く見出しと外れ方の高さ、札の上下の余白。 */
 const CARD_PAD = 10;
 const HEADING_HEIGHT = 40;
 const REASON_HEIGHT = 41;
-const BOTTOM_PAD = 8;
+const AROUND_CARDS = 16;
 /** 狭い欄の盤の 1 マス。盤の横の違いが折り返さない。 */
 const SMALL_CELL = 18;
 /** 低い窓で木の下に開くときと、スマホの盤の 1 マス。言葉まで、送らずに見える。 */
@@ -49,13 +50,11 @@ function reasonText(
     if (reason.kind === "unknownPosition") return t("bookPage.similar.unknownPosition");
     if (reason.kind === "unknownRecord") return t("bookPage.record.unknown");
     const { ply: n, returns } = reason;
+    if (!returns) return leaveText({ ply: n, ends: reason.kind === "bookUntil" }, line, notation);
     // 後で定跡に戻るなら、ここで終わりとは言わない。
-    if (n > ply && !returns) return t("bookPage.similar.bookEnd");
-    const move = moveNameAt(line, n - line[0].ply, notation, true);
-    if (n === ply) return t("bookPage.similar.notCandidate", { move });
-    return returns
-        ? t("bookPage.similar.leftAt", { n, move })
-        : t("bookPage.record.left", { n, move });
+    const at = Math.min(n, ply);
+    const move = moveNameAt(line, at - line[0].ply, notation, true);
+    return t("bookPage.similar.leftAt", { n: at, move });
 }
 
 /** 欄の上に出ている棋譜の結論が、もう同じことを言っているか。 */
@@ -96,7 +95,7 @@ export function SimilarPanel({ at, height, flows = false, tree }: SimilarPanelPr
     const { book, state, view, layout, line, origin, settled, actions } = useBookViewer();
     const { asked, ask, close } = useSimilarAsk();
     const isOutside = at.moves.length === 0;
-    const heading = usePanelFocus(asked && !isOutside);
+    const panel = usePanelFocus<HTMLElement>(asked && !isOutside);
     const found = useOutside(at);
     const outside = found?.outside ?? null;
     const searches = asked || (outside !== null && outside.distance <= AUTO_DISTANCE);
@@ -116,20 +115,24 @@ export function SimilarPanel({ at, height, flows = false, tree }: SimilarPanelPr
     const cell = isNarrow(layout) || tree === "right" ? small : SIMILAR_CELL;
     const isBelow = height === undefined;
     const reason = isBelow ? null : (found?.text ?? null);
-    const isTitled = isOutside && !flows && !tree;
+    // 欄の見出しが、題と閉じるボタンを持つ。
+    const isTitled = !flows && !tree;
     const above = (isTitled ? 0 : HEADING_HEIGHT) + (reason ? REASON_HEIGHT : 0);
     // 途中で切れた札を出さない。スマホでは送って見る。
     const fits =
         isBelow || phone
             ? SHOWN
-            : Math.max(2, Math.floor((height - above - BOTTOM_PAD) / (9 * cell + CARD_PAD)));
+            : Math.max(2, Math.floor((height - above - AROUND_CARDS) / (9 * cell + CARD_PAD)));
     const cards = search.found.slice(0, fits);
 
     return (
         // 欄の高さは中身で決まる幅もあるので、入らない分は縮めて札を送れるようにする。
         <section
+            ref={panel}
+            tabIndex={-1}
+            aria-label={t("bookPage.similar.title")}
             className={cn(
-                "flex h-full min-w-0 flex-col md:pb-2",
+                "flex h-full min-w-0 flex-col outline-none md:pb-2",
                 height !== undefined && "min-h-0",
             )}
         >
@@ -138,21 +141,15 @@ export function SimilarPanel({ at, height, flows = false, tree }: SimilarPanelPr
                     {reason}
                 </p>
             )}
+            {!isTitled && (
+                <div className="flex min-h-10 shrink-0 items-center justify-between gap-2 border-b border-border px-2 md:px-0">
+                    <h2 className="text-base font-medium">{t("bookPage.similar.title")}</h2>
+                    {!isOutside && <CloseIconButton className="size-10" onClick={close} />}
+                </div>
+            )}
             <div
                 className={cn(
-                    "flex shrink-0 items-center justify-between gap-2 border-b border-border px-2 md:px-0",
-                    // 欄の見出しが、同じことを書いている。
-                    isTitled ? "sr-only" : "min-h-10",
-                )}
-            >
-                <h2 ref={heading} tabIndex={-1} className="text-base font-medium outline-none">
-                    {t("bookPage.similar.title")}
-                </h2>
-                {!isOutside && <CloseIconButton className="size-10" onClick={close} />}
-            </div>
-            <div
-                className={cn(
-                    !flows && "min-h-0 flex-1 overflow-y-auto",
+                    !flows && "min-h-0 flex-1 overflow-y-auto pt-2",
                     !flows && layout.pageHeight === layout.h && "overscroll-y-contain",
                 )}
             >

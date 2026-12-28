@@ -42,9 +42,8 @@ const labels = {
 const similarLabels = {
     changes: (n: number) => `${n}か所違い`,
     turn: (side: "sente" | "gote") => (side === "sente" ? "先手番" : "後手番"),
-    turnIs: (side: "sente" | "gote") => (side === "sente" ? "手番は先手" : "手番は後手"),
+    turnToo: "手番も違う",
     turnOnly: "手番だけ違う",
-    placed: (piece: string, square: string, from: string) => `${piece}が${from}でなく${square}`,
     hands: "持ち駒",
     noHands: "なし",
     present: (piece: string) => `${piece} あり`,

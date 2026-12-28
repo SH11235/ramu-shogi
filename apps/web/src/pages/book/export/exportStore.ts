@@ -2,6 +2,7 @@ import type {
     AddedGroup,
     BookClient,
     BookSource,
+    BookState,
     ExportJob,
     ExportResult,
     OpenBook,
@@ -48,6 +49,12 @@ const includedIn = (groups: AddedGroup[]): Included => new Set(groups.map(({ id 
 /** 書き出しを始めてから、足した手が変わっていないか。 */
 export const sameMoves = (included: Included, groups: AddedGroup[]) =>
     included.size === groups.length && groups.every(({ id }) => included.has(id));
+
+/** 書き出した後に足した手が変わり、もう一度書き出せるか。 */
+export const isOutdated = (
+    { included }: Pick<ExportDone, "included">,
+    { additions: { groups, moves }, propagated }: BookState,
+) => (moves > 0 || propagated === false) && !sameMoves(included, groups);
 
 const isAbort = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
 
@@ -185,32 +192,6 @@ export function createExportStore(book: OpenBook, client: BookClient) {
         return phase.kind === "done" && phase.kept ? { kind: "recent", id: phase.kept.id } : null;
     }
 
-    /**
-     * 書き出しを始めた後に足した手を、書き出した定跡へ写す。写せずに、元の定跡に残った手の数を返す。
-     * 足した手は定跡ごとに端末に残るので、画面で開く前に写しておける。
-     */
-    async function carry(to: BookSource): Promise<number> {
-        if (phase.kind !== "done") return 0;
-        const { included, result } = phase;
-        const { groups, saved } = book.getState().additions;
-        const later = groups.filter(({ id }) => !included.has(id));
-        if (later.length === 0) return 0;
-        try {
-            const next = await client.open(to);
-            try {
-                await next.additions.inherit(book.id, result.stamp);
-            } finally {
-                next.close();
-            }
-            return 0;
-        } catch {
-            // 端末に残っていない手は、離れるときに尋ねる。
-            if (!saved) return 0;
-            const steps = later.flatMap((group) => group.steps);
-            return new Set(steps.map(({ sfen, usi }) => `${sfen} ${usi}`)).size;
-        }
-    }
-
     return {
         get: () => phase,
         subscribe(listener: () => void) {
@@ -226,7 +207,6 @@ export function createExportStore(book: OpenBook, client: BookClient) {
         cancel,
         save,
         source,
-        carry,
         /** 前に開いたときの書き出しが、終わらないまま閉じられていた。 */
         markUnfinished() {
             if (phase.kind !== "idle") return;

@@ -2,7 +2,7 @@ import { cn } from "@shogi/design-system";
 import type { MouseEvent, ReactNode } from "react";
 import { ChevronIcon } from "../chevron-icon";
 import { CHANGED_CLASS } from "./BookCandidate";
-import { BookNoValue, BookScore, FitText } from "./BookText";
+import { BookNoValue, BookScore } from "./BookText";
 
 export interface BookLineRowProps {
     /** 省くと、手数を書かない。手順をたどって来たのでない局面に使う。 */
@@ -24,8 +24,11 @@ export interface BookLineRowProps {
     extended?: boolean;
     /** 同じ局面の、ほかの手の数。読み上げにだけ使う。並べて書くと、手数と読み違える。 */
     more?: number;
+    /** ほかの手の一覧を開いている。 */
+    opensMore?: boolean;
     onSelect: () => void;
-    onMore?: () => void;
+    /** `button` のそばに、ほかの手の一覧を開く。省くと、ボタンを出さない。 */
+    onMore?: (button: HTMLElement) => void;
     labels: {
         move: (ply: number, name: string) => string;
         value: (text: string) => string;
@@ -51,6 +54,7 @@ export function BookLineRow({
     current,
     extended = false,
     more = 0,
+    opensMore = false,
     onSelect,
     onMore,
     labels,
@@ -62,6 +66,7 @@ export function BookLineRow({
         note,
         added && labels.added,
     ];
+    const hasMore = more > 0 && ply !== undefined && onMore !== undefined;
     return (
         <div
             data-book-line=""
@@ -81,8 +86,8 @@ export function BookLineRow({
                 onClick={onSelect}
                 className={cn(
                     "flex h-full min-w-0 flex-1 cursor-pointer items-center rounded-md ps-1 text-left text-sm whitespace-nowrap focus-visible:focus-ring-inset",
-                    // 「別の手」が出ている行では、2 つのボタンを重ねない。
-                    more > 0 && current ? "me-15" : "pe-15",
+                    // 「別の手」が出ている行では、2 つのボタンを重ねず、値との間も空ける。
+                    hasMore && current ? "me-15" : "pe-15",
                 )}
             >
                 <BookLineText
@@ -109,19 +114,22 @@ export function BookLineRow({
                     )}
                 </BookLineText>
             </button>
-            {more > 0 && ply !== undefined && (
+            {hasMore && (
                 <button
                     type="button"
                     aria-label={labels.moreAt(ply, more)}
+                    aria-haspopup="dialog"
+                    aria-expanded={opensMore}
                     onMouseDown={keepFocus}
-                    onClick={onMore}
+                    onClick={(event) => onMore(event.currentTarget)}
                     className={cn(
-                        "absolute right-1.5 h-6 w-13 cursor-pointer rounded-md border border-border bg-background px-0.5 text-xs text-wafuu-sumi hover:bg-wafuu-washi-warm focus-visible:focus-ring after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']",
+                        "absolute right-1.5 h-6 w-11 cursor-pointer rounded-md border border-border bg-background px-0.5 text-xs text-wafuu-sumi hover:bg-wafuu-washi-warm focus-visible:focus-ring after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']",
                         !current &&
+                            !opensMore &&
                             "invisible group-has-[:focus-visible]:visible [@media(hover:hover)]:group-hover:visible",
                     )}
                 >
-                    <FitText>{labels.more}</FitText>
+                    {labels.more}
                 </button>
             )}
         </div>
@@ -147,11 +155,15 @@ function BookLineText({ ply, name, tag, faint, current, children }: BookLineText
             >
                 {ply}
             </span>
-            <span className={cn("min-w-0 flex-1", faint && "text-wafuu-sumi-light")}>
-                <FitText align="start">
-                    {name}
-                    {tag !== undefined && <span className="ps-1 text-xs">{tag}</span>}
-                </FitText>
+            {/* 印が入らなければ、折り返して隠す。手の名前と値は、いつも切らない。 */}
+            <span
+                className={cn(
+                    "flex h-5 min-w-0 flex-1 flex-wrap gap-x-1 overflow-hidden",
+                    faint && "text-wafuu-sumi-light",
+                )}
+            >
+                <span>{name}</span>
+                {tag !== undefined && <span className="text-xs leading-5">{tag}</span>}
             </span>
             <span className="ps-1 text-right">{children}</span>
         </>
@@ -163,12 +175,8 @@ export function BookLineStop({ title, why }: { title: string; why: string }) {
     return (
         <div className="h-full p-1">
             <div className="flex h-full flex-col justify-center rounded-md border border-border bg-wafuu-washi px-2 text-wafuu-sumi">
-                <p className="text-sm font-medium">
-                    <FitText align="start">{title}</FitText>
-                </p>
-                <p className="text-xs">
-                    <FitText align="start">{why}</FitText>
-                </p>
+                <p className="truncate text-sm font-medium">{title}</p>
+                <p className="line-clamp-2 text-xs leading-4 [word-break:auto-phrase]">{why}</p>
             </div>
         </div>
     );

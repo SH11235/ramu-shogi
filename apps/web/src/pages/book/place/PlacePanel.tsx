@@ -392,7 +392,7 @@ export function PlacePanel() {
     return (
         <Panel
             title={t("bookPage.give.place")}
-            onClose={() => actions.setPanel("moves")}
+            onClose={actions.closePanel}
             scroll={false}
             fills={!empty}
         >

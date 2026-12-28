@@ -10,7 +10,6 @@ import { OpenNotices } from "./OpenNotices";
 const NOTHING: AfterOpen = {
     different: false,
     inherit: null,
-    left: null,
     unstored: null,
     offersStore: false,
     given: null,
@@ -22,8 +21,6 @@ function show(after: Partial<AfterOpen>) {
     const inherit = vi.fn(async () => 5);
     const store = vi.fn(async (_onProgress: (progress: BookProgress) => void) => undefined);
     const notify = vi.fn();
-    const openImage = vi.fn();
-    const returnTo = vi.fn();
     let failure: BookErrorCode | null = null;
     const opened = { ...NOTHING, ...after };
     let view = startView({ start: "S", startPly: 0, moves: ["2g2f"] });
@@ -34,7 +31,7 @@ function show(after: Partial<AfterOpen>) {
             failure,
             book: { id: "b", bytes: 4 * 2 ** 30, additions: { inherit }, store },
             after: opened,
-            actions: { notify, openImage, returnTo },
+            actions: { notify },
         }) as unknown as BookViewer;
     const notices = (hidden: boolean) => (
         <BookViewerContext value={viewer()}>
@@ -50,8 +47,6 @@ function show(after: Partial<AfterOpen>) {
         inherit,
         store,
         notify,
-        openImage,
-        returnTo,
         comeBack,
         hide: (hidden: boolean) => rerender(notices(hidden)),
         breakDown(code: BookErrorCode) {
@@ -79,7 +74,7 @@ describe("開いた後の知らせ", () => {
         expect(screen.queryByRole("button", { name: STORE })).toBeNull();
         expect(notify).not.toHaveBeenCalled();
 
-        await press("前の足した手 5 を引き継ぐ");
+        await press("前の足した手と替えた値 5 を引き継ぐ");
         expect(inherit).toHaveBeenCalledWith("a");
         await press(STORE);
         expect(store).toHaveBeenCalled();
@@ -140,7 +135,7 @@ describe("開いた後の知らせ", () => {
 
     it("同じ名前の定跡の手を引き継ぐときは、違うファイルだとは言わない", () => {
         show({ inherit: { from: "a", moves: 5 } });
-        expect(screen.getByRole("status").textContent).toBe("前の足した手 5 を引き継ぐ");
+        expect(screen.getByRole("status").textContent).toBe("前の足した手と替えた値 5 を引き継ぐ");
     });
 
     it("残せずに開いた切り出しは、ファイルに保存でき、保存先を選ばなければまた出す", async () => {
@@ -178,7 +173,9 @@ describe("開いた後の知らせ", () => {
             offersStore: true,
         });
         step();
-        expect(screen.getByRole("button", { name: "前の足した手 5 を引き継ぐ" })).toBeTruthy();
+        expect(
+            screen.getByRole("button", { name: "前の足した手と替えた値 5 を引き継ぐ" }),
+        ).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
         expect(screen.queryByRole("status")).toBeNull();
     });
@@ -187,16 +184,6 @@ describe("開いた後の知らせ", () => {
         const { breakDown } = show({ offersStore: true });
         breakDown("unsorted");
         expect(screen.queryByRole("status")).toBeNull();
-    });
-
-    it("元の定跡に手が残っていれば先に伝え、押すと戻る", async () => {
-        const { returnTo } = show({ left: { from: "a", moves: 2 }, offersStore: true });
-        expect(screen.getByRole("status").textContent).toContain(
-            "書き出した後に足した2手は、元の定跡に残っています",
-        );
-        await press("元の定跡へ戻る");
-        expect(returnTo).toHaveBeenCalledWith("a");
-        expect(screen.getByRole("button", { name: STORE })).toBeTruthy();
     });
 
     it("ほかの知らせの間は隠れ、終わったら、まだ答えていないものから出す", async () => {
@@ -212,10 +199,9 @@ describe("開いた後の知らせ", () => {
         expect(screen.getByRole("button", { name: STORE })).toBeTruthy();
     });
 
-    it("開く前に渡された棋譜と画像を、一度だけ知らせて開く", () => {
-        const image = new File([], "a.png");
-        const { notify, openImage, comeBack } = show({
-            given: { message: "2手目までを開きました", image },
+    it("リンクを途中までしか読めなかったことを、一度だけ知らせる", () => {
+        const { notify, comeBack } = show({
+            given: { message: "2手目までを開きました", image: null },
             offersStore: true,
         });
         comeBack();
@@ -224,8 +210,6 @@ describe("開いた後の知らせ", () => {
             message: "2手目までを開きました",
             persistent: true,
         });
-        expect(openImage).toHaveBeenCalledTimes(1);
-        expect(openImage).toHaveBeenCalledWith(image);
         expect(screen.queryByRole("status")).toBeNull();
     });
 });

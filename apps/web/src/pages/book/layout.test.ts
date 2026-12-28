@@ -1,3 +1,4 @@
+import { BOOK_COLUMNS_HEIGHT } from "@shogi/ui/components/book/BookCandidate";
 import { describe, expect, it } from "vitest";
 import { bookLayout, CARD_BORDER, SHOWN_MOVES } from "./layout";
 
@@ -11,10 +12,10 @@ describe("bookLayout", () => {
         [1024, 768, "middle", 53, 360, 360, 44],
         [820, 1180, "tall", 60, 455, 317, 44],
         [768, 1024, "tall", 57, 425, 295, 44],
-        [767, 1024, "phone", 68, 767, 767, 40],
-        [390, 844, "phone", 33, 390, 390, 43],
-        [390, 664, "phone", 32, 390, 390, 40],
-        [360, 640, "phone", 29, 360, 360, 40],
+        [767, 1024, "phone", 68, 767, 767, 41],
+        [390, 844, "phone", 33, 390, 390, 40],
+        [390, 664, "phone", 32, 390, 390, 42],
+        [360, 640, "phone", 29, 360, 360, 43],
     ])("%i×%i は %s", (w, h, kind, cell, moves, line, row) => {
         const layout = bookLayout(w, h);
         expect(layout).toMatchObject({ kind, cell, moveRow: row });
@@ -35,23 +36,23 @@ describe("bookLayout", () => {
         [1024, 768],
         [820, 1180],
         [390, 844],
-    ])("%i×%i では、8 手と「ほか n」が送らずに入る", (w, h) => {
+    ])("%i×%i では、8 手が送らずに入る", (w, h) => {
         const { kind, movesHeight, headHeight, moveRow } = bookLayout(w, h);
         const border = kind === "phone" ? 0 : CARD_BORDER;
-        expect(movesHeight - border - headHeight).toBeGreaterThanOrEqual(
-            (SHOWN_MOVES + 1) * moveRow,
+        expect(movesHeight - border - headHeight - BOOK_COLUMNS_HEIGHT).toBeGreaterThanOrEqual(
+            SHOWN_MOVES * moveRow,
         );
     });
 
-    it("小さいスマホでは、5 手の下に次の行の途中が見える", () => {
+    it("小さいスマホでは、4 手の下に次の行の途中が見える", () => {
         for (const [w, h] of [
             [390, 664],
             [375, 667],
             [360, 640],
         ]) {
             const { movesHeight, headHeight, moveRow } = bookLayout(w, h);
-            const rows = (movesHeight - headHeight) / moveRow;
-            expect(rows).toBeGreaterThan(5.4);
+            const rows = (movesHeight - headHeight - BOOK_COLUMNS_HEIGHT) / moveRow;
+            expect(rows).toBeGreaterThan(4.3);
             expect(rows % 1).toBeLessThan(0.9);
         }
     });

@@ -37,15 +37,10 @@ export interface Notice {
     message: string;
     /** 押すと知らせを閉じて行う操作 (`元に戻す` など)。 */
     action?: { label: string; onSelect: () => void };
-    /** 3 秒で消さず、押すか × で閉じるまで出す。 */
+    /** 時間で消さず、押すか × で閉じるまで出す。 */
     persistent?: boolean;
     /** この欄を開いたら、用が済むのでしまう。 */
     until?: BookPanel;
-}
-
-export interface BoardMarks {
-    /** 枠を付ける升 (USI の升)。 */
-    squares: readonly string[];
 }
 
 /** 盤の代わりに出す盤。出ている間は、手送りと、いまの盤で指すことができない。 */
@@ -76,6 +71,8 @@ export interface BookViewer {
     after: AfterOpen;
     state: BookState;
     view: BookView;
+    /** 開く前の画面から画像か駒を並べる欄へ直に来て、まだ局面を開いていない。 */
+    entering: boolean;
     layout: BookLayout;
     /** 延ばした先も含む手順の各局面。 */
     line: readonly ViewerPosition[];
@@ -104,11 +101,13 @@ export interface BookViewer {
         choose(usi: string, at?: number, then?: readonly string[]): void;
         open(line: BookLine, from: LineOrigin, options?: OpenLineOptions): void;
         openSimilar(found: SimilarPosition[], index: number): void;
-        /** 開いた手順の、分かれた所へ。 */
-        backToOpened(): void;
+        /** 開いた手順から分かれていれば分かれた所へ、分かれていなければ、これを開く前の画面へ。 */
+        goBack(): void;
         /** 似た局面を探した元の手順の、手数 `ply` の局面へ。 */
         backToOrigin(ply: number): void;
         setPanel(panel: BookPanel): void;
+        /** 欄を閉じて、欄を開いた所へ戻る。 */
+        closePanel(): void;
         /** 画像の確認を開く。 */
         openImage(image: File): void;
         flip(): void;
@@ -118,19 +117,18 @@ export interface BookViewer {
         /** `view` で開くか、`keepView` でいまの手順のまま開く。`left` は、いまの定跡に残す足した手の数。 */
         openBook(
             source: BookSource,
-            options?: { keepView?: boolean; view?: BookView; left?: number },
+            options?: { keepView?: boolean; view?: BookView },
         ): Promise<void>;
-        /** 前に開いた定跡へ戻る。 */
-        returnTo(bookId: string): void;
         /** 開く前の画面へ。 */
         closeBook(): void;
     };
     setImage: Dispatch<SetStateAction<ImageReview | null>>;
     setPlacing: Dispatch<SetStateAction<Placing>>;
-    /** マウスを載せているか、キーで選んでいる行の手に、細い矢印を足す。 */
+    /** いまの局面で、マウスを載せているか、キーで選んでいる行の手。 */
+    preview: string | null;
+    /** `preview` を替える。盤に、その手の細い矢印を足す。 */
     setPreview(usi: string | null): void;
     /** 欄が出ている間だけ設定し、外れるときに null へ戻す。 */
-    setBoardMarks(marks: BoardMarks | null): void;
     setBoardOverride(override: BoardOverride | null): void;
 }
 

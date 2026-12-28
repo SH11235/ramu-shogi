@@ -1,6 +1,5 @@
 import { applyCsaMoveStrict, CsaParseError, formatCsaMove, type Square } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
-import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { moveReason } from "@shogi/ui/components/shogi-match/utils/csaParseErrorText";
 import {
     formatBookMove,
@@ -8,9 +7,9 @@ import {
     squareLabel,
     withTurnMark,
 } from "@shogi/ui/notation/moveDisplay";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useState } from "react";
 import { lineEnd } from "../view";
-import { type BookViewer, useBookViewer, type ViewerPosition } from "../viewer/context";
+import type { BookViewer, ViewerPosition } from "../viewer/context";
 import { moveNameAt } from "../viewer/values";
 import { type Conclusion, concludeRecord } from "./conclusion";
 import { recordEnd } from "./receive";
@@ -47,7 +46,7 @@ export function useRecordOutcome(
 }
 
 /** 途中で止めた手の名前。`line` は、その手前までの棋譜。書き方を読めなければ空。 */
-export function cutMoveName(
+function cutMoveName(
     { view, line }: Pick<BookViewer, "view" | "line">,
     notation: MoveDisplayNotation,
 ): string {
@@ -64,16 +63,14 @@ export function cutMoveName(
     return withTurnMark(turn, move);
 }
 
-const cutText = (
+/** 途中で止めた手。`line` は、その手前までの棋譜。 */
+export const cutText = (
     viewer: Pick<BookViewer, "view" | "line">,
     n: number,
     notation: MoveDisplayNotation,
 ) => {
     const move = cutMoveName(viewer, notation);
-    const m = n - 1;
-    return move
-        ? t("bookPage.record.illegal", { n, move, m })
-        : t("bookPage.record.unreadable", { n, m });
+    return move ? t("bookPage.line.illegal", { n, move }) : t("bookPage.line.unreadable", { n });
 };
 
 /** 途中で止めた手が反則になる理由。`二歩です` など。分からなければ空。 */
@@ -91,27 +88,6 @@ export function cutReason({ view, line }: Pick<BookViewer, "view" | "line">): st
     }
 }
 
-/** 途中で止めたことを知らせた棋譜の印。戻る・進むで同じ棋譜へ来ても、もう一度は出さない。 */
-const told = new Set<string>();
-
-/** 棋譜を途中で止めていて、欄の結論がほかのことを書いているとき、止めたことを 1 度だけ知らせる。 */
-export function useCutNotice() {
-    const viewer = useBookViewer();
-    const { view, actions } = viewer;
-    const notation = useMoveDisplayNotation();
-    const { cut, given, line } = view.opened;
-    const { conclusion } = viewer.record ?? {};
-    const mark = cut && conclusion && conclusion.kind !== "cut" ? given : null;
-    const tell = useEffectEvent((id: string) => {
-        if (told.has(id)) return;
-        told.add(id);
-        actions.notify({ message: cutText(viewer, lineEnd(line) + 1, notation) });
-    });
-    useEffect(() => {
-        if (mark) tell(mark);
-    }, [mark]);
-}
-
 /** 途中で外れた手を、手数で並べて書く数の上限。 */
 const NAMED_STRAYS = 3;
 
@@ -121,11 +97,34 @@ function straysText(strays: readonly number[]): string {
     return t("bookPage.record.strays", { n, plies: strays.join(t("bookPage.record.comma")) });
 }
 
-/** 途中で一度外れた手のこと。結論の下に、小さく添える。 */
-export const straysNote = (conclusion: Conclusion): string | null =>
-    conclusion.kind === "left" && conclusion.strays.length > 0
+/** 結論の下に、小さく添えること。途中で止めたことか、その前にも一度外れた手。 */
+export function conclusionNote(
+    conclusion: Conclusion,
+    viewer: Pick<BookViewer, "view" | "line">,
+    notation: MoveDisplayNotation,
+): string | null {
+    const { cut, line } = viewer.view.opened;
+    if (cut && conclusion.kind !== "cut") return cutText(viewer, lineEnd(line) + 1, notation);
+    return conclusion.kind === "left" && conclusion.strays.length > 0
         ? t("bookPage.record.alsoStrays", { strays: straysText(conclusion.strays) })
         : null;
+}
+
+type Leave = Pick<Extract<Conclusion, { kind: "left" }>, "ply" | "ends">;
+
+/**
+ * 定跡から外れた所。候補手に無い手を指したのか、定跡の方が終わっていたのかを言い分ける。終わっていた所で
+ * 次の手を名指しすると、その手が悪いと読まれる。
+ */
+export function leaveText(
+    { ply, ends }: Leave,
+    line: BookViewer["line"],
+    notation: MoveDisplayNotation,
+): string {
+    const n = ends ? ply - 1 : ply;
+    const move = moveNameAt(line, n - line[0].ply, notation, true);
+    return ends ? t("bookPage.record.until", { n, move }) : t("bookPage.record.left", { n, move });
+}
 
 export function conclusionText(
     conclusion: Conclusion,
@@ -133,11 +132,8 @@ export function conclusionText(
     notation: MoveDisplayNotation,
 ): string {
     switch (conclusion.kind) {
-        case "left": {
-            const { ply: n } = conclusion;
-            const move = moveNameAt(line, n - line[0].ply, notation, true);
-            return t("bookPage.record.left", { n, move });
-        }
+        case "left":
+            return leaveText(conclusion, line, notation);
         case "throughout":
             return t("bookPage.record.throughout");
         case "returned":

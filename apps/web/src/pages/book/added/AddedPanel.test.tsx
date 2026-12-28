@@ -82,7 +82,7 @@ async function setup(first: AddedGroup[], exporting: Partial<BookExport> = {}) {
             line,
             current: line[line.length - 1],
             layout: bookLayout(1280, 800),
-            actions: { ...actions, setPanel },
+            actions: { ...actions, setPanel, closePanel: () => setPanel("moves") },
         } as unknown as BookViewer;
         const exported: BookExport = {
             phase: { kind: "idle" },

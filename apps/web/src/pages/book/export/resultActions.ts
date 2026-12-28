@@ -18,7 +18,8 @@ export function resultActions(
     if (problem?.failure === "lost") {
         return { actions: readable ? ["again", "open"] : ["again"], primary: "again" };
     }
+    // 変えた後の定跡と違うものを、開かせも保存させもしない。
+    if (outdated) return { actions: ["again"], primary: "again" };
     const placed = handle !== null || downloaded;
-    if (outdated) return { actions: ["again", placed ? "open" : "save"], primary: "again" };
     return { actions: ["save", "open"], primary: placed ? "open" : "save" };
 }

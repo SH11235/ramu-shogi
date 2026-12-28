@@ -17,7 +17,7 @@ export interface AnalysisSwitch {
 
 /**
  * 検討を読むか止めるか。次の手の欄とキーの両方が使うので、`BookViewer` に 1 つだけ置く。
- * 止まったものは、利用者がもう一度押すまで始めない。
+ * 止まったものは、利用者がもう一度押すまで始めない。書き出しで休んだ分だけは、終わったら続ける。
  */
 export function useAnalysisSwitch(
     { view, actions }: Pick<BookViewer, "view" | "actions">,
@@ -43,7 +43,6 @@ export function useAnalysisSwitch(
     useLayoutEffect(() => {
         if (returning) comesBack();
     }, [returning]);
-    if (exporting && wanted) setWanted(false);
     const open = view.panel === "analyze" || covered;
     const reading = wanted && !exporting && open;
 

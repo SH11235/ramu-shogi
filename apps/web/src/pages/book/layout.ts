@@ -1,3 +1,5 @@
+import { BOOK_COLUMNS_HEIGHT } from "@shogi/ui/components/book/BookCandidate";
+
 /**
  * `/book` の配置。窓の幅と高さだけから決め、画面の状態や中身を式に入れない (盤を動かさないため)。
  * 長さの単位は rem の 1/16。文字を大きくしたブラウザでは、文字も行も盤も同じ割合で大きくなる。
@@ -52,6 +54,9 @@ const BOARD_EDGE = 20;
 const NAVIGATION_HEIGHT = 52;
 const PHONE_NAVIGATION_HEIGHT = 48;
 
+/** 右下に出る 1 行の知らせと、窓の端との間。棋譜の行に重ねない。 */
+const NOTICE = 56;
+
 const HEAD = 52;
 const ROW = 44;
 const PHONE_HEAD = 44;
@@ -61,11 +66,18 @@ const PHONE_ROWS = 5;
 /** 押せる高さを保って、行を詰める限り。 */
 const LOWEST_ROW = 40;
 
+const LINE_ROW = 32;
+/** 次の手の見出しと列の名前の下に、2 行と、次の行の途中が見える高さ。 */
+const LOWEST_MOVES = HEAD + BOOK_COLUMNS_HEIGHT + 2.5 * ROW + CARD_BORDER;
+/** 棋譜の見出しの下に、3 行が見える高さ。 */
+const LOWEST_LINE = HEAD + 3 * LINE_ROW + 10;
+
 const MIN_CELL = 28;
 const MAX_CELL = 85;
 /** 背が高く、行を広げても 8 手と「ほか n」が入る窓。 */
 const ROOMY_HEIGHT = 900;
 
+/** 見出しと 8 手と「ほか n」の高さ。列の名前の分だけ、最後の行が途中で切れて、続きがあると分かる。 */
 const fullMoves = (row: number) => HEAD + (SHOWN_MOVES + 1) * row + CARD_BORDER;
 
 /** 次の手の欄が、見出しの字や似た局面の盤を一段小さくしないと、中身が並ばない幅か。 */
@@ -105,7 +117,7 @@ function phoneLayout(w: number, h: number): BookLayout {
     const pageHeight = Math.max(h, boardHeightOf(cell) + around);
     const panelHeight =
         pageHeight - APP_HEADER_HEIGHT - boardHeightOf(cell) - PHONE_NAVIGATION_HEIGHT;
-    const room = panelHeight - PHONE_HEAD;
+    const room = panelHeight - PHONE_HEAD - BOOK_COLUMNS_HEIGHT;
     // 全部が入る高さまで詰める。入らない窓では、下の端に行の途中が見えて、続きがあると分かるようにする。
     const heights = Array.from({ length: ROW - LOWEST_ROW + 1 }, (_, i) => LOWEST_ROW + i);
     const moveRow =
@@ -176,7 +188,9 @@ export function bookLayout(w: number, h: number): BookLayout {
         : clamp(330, 352 + (w - 1024) * 0.25, 380);
     const around = top + NAVIGATION_HEIGHT + BOTTOM_MARGIN;
     const cell = cellIn(inner - BOOK_GAP - side, h - around);
-    const pageHeight = Math.max(h, boardHeightOf(cell) + around);
+    // ページを縦に送る低い窓では、縦に積む 2 つの欄の、次の手に 2 行を残す。
+    const lowest = wide ? 0 : top + BOTTOM_MARGIN + LOWEST_MOVES + BOOK_STACK_GAP + LOWEST_LINE;
+    const pageHeight = Math.max(h, boardHeightOf(cell) + around, lowest);
     const panelHeight = pageHeight - top - BOTTOM_MARGIN;
     const boardWidth = boardWidthOf(cell);
     const right = inner - boardWidth - BOOK_GAP;
@@ -192,17 +206,13 @@ export function bookLayout(w: number, h: number): BookLayout {
             movesWidth,
             lineWidth,
             movesHeight: panelHeight,
-            // 棋譜の欄の下端を、手送りの下端にそろえる。
-            lineHeight: boardHeightOf(cell) + NAVIGATION_HEIGHT,
+            lineHeight: Math.max(boardHeightOf(cell) + NAVIGATION_HEIGHT, panelHeight - NOTICE),
             moveRow: roomy ? 52 : ROW,
             lineRow: roomy ? 36 : 32,
         };
     }
 
-    const lineRow = 32;
-    /** 棋譜に、少なくとも 3 行を残す。 */
-    const lowestLine = HEAD + 3 * lineRow + 10;
-    const movesHeight = Math.min(fullMoves(ROW), panelHeight - BOOK_STACK_GAP - lowestLine);
+    const movesHeight = Math.min(fullMoves(ROW), panelHeight - BOOK_STACK_GAP - LOWEST_LINE);
     const width = Math.min(480, right);
     return {
         ...common,
@@ -212,6 +222,6 @@ export function bookLayout(w: number, h: number): BookLayout {
         movesHeight,
         lineHeight: panelHeight - BOOK_STACK_GAP - movesHeight,
         moveRow: ROW,
-        lineRow,
+        lineRow: LINE_ROW,
     };
 }

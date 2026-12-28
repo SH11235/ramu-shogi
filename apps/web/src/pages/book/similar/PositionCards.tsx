@@ -14,10 +14,8 @@ export const positionLabels = (): BookSimilarCardProps["labels"] => ({
     changes: (n) => t("bookPage.similar.changes", { n }),
     turn: (side) =>
         side === "sente" ? t("bookPage.similar.senteTurn") : t("bookPage.similar.goteTurn"),
-    turnIs: (side) =>
-        side === "sente" ? t("bookPage.similar.turnSente") : t("bookPage.similar.turnGote"),
+    turnToo: t("bookPage.similar.turnToo"),
     turnOnly: t("bookPage.similar.turnOnly"),
-    placed: (piece, square, from) => t("bookPage.similar.placed", { piece, square, from }),
     hands: t("bookPage.similar.hand"),
     noHands: t("bookPage.similar.noHand"),
     present: (piece) => t("bookPage.similar.present", { piece }),

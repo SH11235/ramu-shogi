@@ -33,8 +33,7 @@ it.each([
     expect(shown(change)).toBe(expected);
 });
 
-it("始めた後に手を足したら、書き出し直すほうを勧める", () => {
-    expect(shown({}, true)).toBe("again* save");
-    expect(shown({ handle }, true)).toBe("again* open");
-    expect(shown({ downloaded: true }, true)).toBe("again* open");
+it("始めた後に手を足したら、書き出し直すだけにする", () => {
+    expect(shown({}, true)).toBe("again*");
+    expect(shown({ handle }, true)).toBe("again*");
 });

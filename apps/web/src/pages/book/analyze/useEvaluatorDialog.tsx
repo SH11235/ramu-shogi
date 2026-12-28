@@ -1,7 +1,7 @@
 import { formatFileSize, type NnueSelection } from "@shogi/app-core";
-import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
+import { NextIcon } from "@shogi/ui/components/kifu-navigation-icons";
 import { NnueLibraryDialog } from "@shogi/ui/components/nnue-library/NnueLibraryDialog";
 import { presetText } from "@shogi/ui/components/nnue-library/presetText";
 import { presetDownloadSize } from "@shogi/ui/components/shogi-match/hooks/useMatchNnueDownload";
@@ -24,7 +24,6 @@ import {
 } from "@shogi/ui/primitives/list-row";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useAccountNnue } from "../../../hooks/useAccountNnue";
-import { TEXT_LINK_CLASS } from "../textLink";
 import { useCloseOnBack, useReturnFocus } from "../viewer/useOverlay";
 import { useEvaluator } from "./useEvaluator";
 
@@ -134,6 +133,7 @@ function EvaluatorDialog({ first, onClose, onChoose }: EvaluatorDialogProps) {
                                                 ? isCurrent && t("bookPage.evaluator.using")
                                                 : formatFileSize(size)}
                                         </span>
+                                        <NextIcon className="size-3.5 shrink-0 text-wafuu-sumi-light" />
                                     </button>
                                 </ListRow>
                             );
@@ -141,7 +141,8 @@ function EvaluatorDialog({ first, onClose, onChoose }: EvaluatorDialogProps) {
                     </ListRows>
                     <button
                         type="button"
-                        className={cn("mt-2 min-h-10 self-start text-sm", TEXT_LINK_CLASS)}
+                        // 選ぶのは上の行。青い字にすると、こちらだけが押せるように見える。
+                        className="mt-2 min-h-10 self-start rounded-sm text-sm text-wafuu-sumi-light underline underline-offset-2 hover:text-wafuu-sumi focus-visible:focus-ring"
                         onClick={() => setManaging(true)}
                     >
                         {t("bookPage.evaluator.manage")}

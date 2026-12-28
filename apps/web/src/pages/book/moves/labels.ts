@@ -9,7 +9,7 @@ export const candidateLabels = () => ({
     repetition: t("bookPage.moves.repetition"),
     short: {
         count: (n: number) => t("bookPage.moves.length", { n }),
-        none: t("bookPage.moves.noAhead"),
+        none: t("bookPage.moves.none"),
         limit: t("bookPage.moves.longest"),
         repetition: t("bookPage.moves.repetition"),
     },
@@ -29,6 +29,6 @@ export const lineLabels = () => ({
     value: (value: string) => t("bookPage.moves.value", { value }),
     more: t("bookPage.line.others"),
     moreAt: (n: number, more: number) => t("bookPage.line.othersAt", { n, more }),
-    added: t("bookPage.moves.added"),
+    added: t("bookPage.tree.added"),
     noValue: t("bookPage.moves.noValue"),
 });

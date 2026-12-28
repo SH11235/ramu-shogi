@@ -14,12 +14,14 @@ import { moveNameAt } from "../viewer/values";
 import { type ChosenConditions, cutKey, initialConditions, MARGINS, PLIES } from "./conditions";
 import { type CutTarget, useCut } from "./useCut";
 
-const marginLabel = (margin: number | null) =>
-    margin === null
-        ? t("bookPage.cut.all")
-        : margin === 0
-          ? t("bookPage.cut.best")
-          : t("bookPage.cut.within", { n: margin });
+/** `named` なら、何との差かも書く。書かないときは、見出しに書く。 */
+const marginLabel = (named: boolean) => (margin: number | null) => {
+    if (margin === null) return t("bookPage.cut.all");
+    if (margin === 0) return t("bookPage.cut.best");
+    return named
+        ? t("bookPage.cut.withinBest", { n: margin })
+        : t("bookPage.cut.within", { n: margin });
+};
 
 const pliesLabel = (plies: number | null) =>
     plies === null ? t("bookPage.cut.toEnd") : t("bookPage.cut.ahead", { n: plies });
@@ -59,7 +61,7 @@ function Question<T extends number | null>({
             </legend>
             <BookChoice
                 className={cn("h-11 md:flex-1 md:shrink", nested ? "flex-1" : "shrink-0")}
-                optionClassName="px-1.5"
+                optionClassName="flex-auto px-1.5"
                 disabled={disabled}
                 options={choices.map((choice, i) => ({ value: i, label: labelOf(choice) }))}
                 value={choices.indexOf(value)}
@@ -95,7 +97,7 @@ function Origin({ target }: { target: CutTarget }) {
 
 /** いまの局面から先だけの小さな定跡を作る欄。 */
 export function CutPanel() {
-    const { book, state, view, line, current, actions } = useBookViewer();
+    const { book, state, view, layout, line, current, actions } = useBookViewer();
     const notation = useMoveDisplayNotation();
     const [conditions, setConditions] = useState(() =>
         initialConditions({ positions: state.positions, bytes: book.bytes }),
@@ -109,6 +111,7 @@ export function CutPanel() {
         move: moveNameAt(line, line.indexOf(current), notation),
     });
     const { margins, maxPlies } = conditions;
+    const named = layout.kind === "middle";
 
     const change = (next: Partial<ChosenConditions>) => setConditions({ ...conditions, ...next });
 
@@ -131,21 +134,19 @@ export function CutPanel() {
           : cut.ready && t("bookPage.cut.pressAgain");
 
     return (
-        <Panel title={t("bookPage.cut.title")} onClose={() => actions.setPanel("moves")}>
+        <Panel title={t("bookPage.cut.title")} onClose={actions.closePanel}>
             <div className="flex flex-col gap-4 py-3 md:max-w-lg">
                 <Origin target={target} />
                 <fieldset className="flex flex-col gap-2">
                     <legend className={cn(LEGEND, "flex flex-wrap items-baseline gap-x-3")}>
                         <span className="font-medium">{t("bookPage.cut.follow")}</span>
-                        <span className="text-xs text-wafuu-sumi-light">
-                            {t("bookPage.cut.rest")}
-                        </span>
+                        {!named && <span className="text-xs">{t("bookPage.cut.difference")}</span>}
                     </legend>
                     <Question
                         title={t("bookPage.cut.sente")}
                         nested
                         choices={MARGINS}
-                        labelOf={marginLabel}
+                        labelOf={marginLabel(named)}
                         value={margins.sente}
                         disabled={running}
                         onChange={(sente) => change({ margins: { ...margins, sente } })}
@@ -154,11 +155,12 @@ export function CutPanel() {
                         title={t("bookPage.cut.gote")}
                         nested
                         choices={MARGINS}
-                        labelOf={marginLabel}
+                        labelOf={marginLabel(named)}
                         value={margins.gote}
                         disabled={running}
                         onChange={(gote) => change({ margins: { ...margins, gote } })}
                     />
+                    <p className="text-xs text-wafuu-sumi-light">{t("bookPage.cut.rest")}</p>
                 </fieldset>
                 <Question
                     title={t("bookPage.cut.plies")}
@@ -170,7 +172,10 @@ export function CutPanel() {
                 />
                 <div className="flex flex-col gap-2 border-t border-border pt-3">
                     {problem ? (
-                        <p role="alert" className="flex min-h-7 items-center text-destructive">
+                        <p
+                            role="alert"
+                            className="flex min-h-7 items-center text-destructive [word-break:auto-phrase]"
+                        >
                             {problem.text}
                         </p>
                     ) : (

@@ -235,7 +235,7 @@ export function AddedPanel({ analysis, exporting }: AddedPanelProps) {
                     />
                 )
             }
-            onClose={() => actions.setPanel("moves")}
+            onClose={actions.closePanel}
             scroll={false}
             fixed={
                 <>

@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { BookNotice } from "./BookNotice";
+import { BookNotice, type BookNoticeProps } from "./BookNotice";
 import { useNoticeSpace } from "./noticeSpace";
 
 const Space = () => <output>{useNoticeSpace()}</output>;
@@ -19,6 +19,24 @@ it("再描画で延ばさず3秒で閉じる", () => {
     expect(done).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(done).toHaveBeenCalledOnce();
+});
+it("ボタンのある知らせは10秒出し、マウスかフォーカスがある間は閉じない", () => {
+    vi.useFakeTimers();
+    const onDismiss = vi.fn();
+    const action = { label: "元に戻す", onSelect: () => undefined };
+    render(<BookNotice message="解除" onDismiss={onDismiss} action={action} />);
+    const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    const box = screen.getByRole("status");
+    wait(9999);
+    fireEvent.pointerEnter(box, { pointerType: "mouse" });
+    wait(20_000);
+    fireEvent.pointerLeave(box);
+    fireEvent.focus(screen.getByText("元に戻す"));
+    wait(20_000);
+    expect(onDismiss).not.toHaveBeenCalled();
+    fireEvent.blur(screen.getByText("元に戻す"));
+    wait(10_000);
+    expect(onDismiss).toHaveBeenCalledOnce();
 });
 it("取り消しと、閉じるまで残る知らせ", () => {
     vi.useFakeTimers();
@@ -40,19 +58,21 @@ it("取り消しと、閉じるまで残る知らせ", () => {
     fireEvent.click(v.getByLabelText("閉じる"));
     expect(onDismiss).toHaveBeenCalledTimes(2);
 });
-it("押すまで残る知らせだけ、画面の下端から隠している高さを伝える", () => {
+it("押すボタンのある知らせと、押すまで残る知らせだけ、画面の下端から隠している高さを伝える", () => {
     const top = window.innerHeight - 72;
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ top } as DOMRect);
-    const show = (persistent: boolean) => (
+    const show = (props: Partial<BookNoticeProps> = {}) => (
         <>
             <Space />
-            <BookNotice message="失敗" onDismiss={() => undefined} persistent={persistent} />
+            <BookNotice message="失敗" onDismiss={() => undefined} {...props} />
         </>
     );
     const space = () => document.querySelector("output")?.textContent;
-    const { rerender } = render(show(false));
+    const { rerender } = render(show());
     expect(space()).toBe("0");
-    rerender(show(true));
+    rerender(show({ persistent: true }));
+    expect(space()).toBe("72");
+    rerender(show({ action: { label: "元に戻す", onSelect: () => undefined } }));
     expect(space()).toBe("72");
     rerender(<Space />);
     expect(space()).toBe("0");

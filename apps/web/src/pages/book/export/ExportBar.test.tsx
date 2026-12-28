@@ -6,7 +6,6 @@ import type {
     ExportEstimate,
     ExportProgress,
     ExportResult,
-    OpenBook,
     RecentBook,
 } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
@@ -103,9 +102,6 @@ function setup({ added = ["first"], estimate = {}, recent = [] }: SetupOptions =
             cancel,
         };
     });
-    const opened: OpenBook = Object.assign(createTestBook({}).book, {
-        additions: { inherit: vi.fn(async (_from: string, _after?: string) => 1) },
-    });
     Object.assign(book, {
         id: "mine",
         name: "my book.ybb",
@@ -120,7 +116,7 @@ function setup({ added = ["first"], estimate = {}, recent = [] }: SetupOptions =
     const client = {
         recent: vi.fn(async () => recent as RecentBook[]),
         keep: vi.fn(async () => kept),
-        open: vi.fn(async () => opened),
+        open: vi.fn(),
         dismissUnfinishedExport: vi.fn(async () => undefined),
         settleExport: vi.fn(),
         discardExport: vi.fn(async () => undefined),
@@ -161,7 +157,6 @@ function setup({ added = ["first"], estimate = {}, recent = [] }: SetupOptions =
     return {
         book,
         client,
-        opened,
         actions,
         startExport,
         add: (...ids: string[]) => act(async () => setState(additions(...ids))),
@@ -232,7 +227,7 @@ it("書き出す・保存する・開くを同じ所で替え、保存したフ�
     await press(OPEN);
     expect(client.keep).not.toHaveBeenCalled();
     expect(client.open).not.toHaveBeenCalled();
-    expect(actions.openBook).toHaveBeenCalledWith(source, { keepView: true, left: 0 });
+    expect(actions.openBook).toHaveBeenCalledWith(source, { keepView: true });
 });
 
 it("保存しないで開くときは、ブラウザに残して開く", async () => {
@@ -243,12 +238,12 @@ it("保存しないで開くときは、ブラウザに残して開く", async (
     expect(client.keep).toHaveBeenCalled();
     expect(actions.openBook).toHaveBeenCalledWith(
         { kind: "recent", id: "kept" },
-        { keepView: true, left: 0 },
+        { keepView: true },
     );
 });
 
-it("始めた後に足した手は、入っていないと書き、開く前に写す", async () => {
-    const { finish, add, client, opened, actions } = setup();
+it("始めた後に手を足したら、入っていないと書き、書き出し直すだけにする", async () => {
+    const { finish, add } = setup();
     stubPicker();
     await press(START);
     await finish();
@@ -256,22 +251,7 @@ it("始めた後に足した手は、入っていないと書き、開く前に�
     await add("first", "second");
     screen.getByText(t("bookPage.export.outdated"));
     button(AGAIN);
-    await press(OPEN);
-    expect(client.open).toHaveBeenCalled();
-    expect(opened.additions.inherit).toHaveBeenCalledWith("mine", "stamp");
-    expect(actions.openBook).toHaveBeenCalledWith(expect.anything(), { keepView: true, left: 0 });
-});
-
-it("後から足した手を写せなければ、残した数を伝えて開く", async () => {
-    const { finish, add, opened, actions } = setup();
-    vi.mocked(opened.additions.inherit).mockRejectedValue(new Error("notSaved"));
-    stubPicker();
-    await press(START);
-    await finish();
-    await press(SAVE);
-    await add("first", "second");
-    await press(OPEN);
-    expect(actions.openBook).toHaveBeenCalledWith(expect.anything(), { keepView: true, left: 1 });
+    expect(screen.queryByRole("button", { name: OPEN })).toBeNull();
 });
 
 it("ブラウザに残せなければ、保存すれば開けることを書く", async () => {

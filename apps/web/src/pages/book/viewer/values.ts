@@ -47,14 +47,6 @@ export function originName(from: FoundOrigin): string {
     return names[from];
 }
 
-/** 手順の欄の題。局面だけを渡されて開いた手順は、定跡の中の一例で、利用者の棋譜ではない。 */
-export function lineTitle(route: Pick<BookRoute, "line" | "from">) {
-    const given = ["image", "placed", "pasted"].includes(route.from);
-    return given && !startsLoose(route)
-        ? { title: t("bookPage.line.bookTitle"), short: t("bookPage.line.bookShort") }
-        : { title: t("bookPage.line.title"), short: t("bookPage.line.title") };
-}
-
 /** 手順の始まりの局面。手の代わりに、どんな局面かを書く。 */
 export const startName = (route: Pick<BookRoute, "line" | "from">): string =>
     startsLoose(route) ? originName(route.from as FoundOrigin) : t("bookPage.viewer.start");

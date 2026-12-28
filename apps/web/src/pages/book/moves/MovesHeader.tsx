@@ -2,16 +2,17 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { BookChoice } from "@shogi/ui/components/book/BookChoice";
 import { BookTreeZoom } from "@shogi/ui/components/book/BookMoveTree";
-import { FitText } from "@shogi/ui/components/book/BookText";
+import { EitherText } from "@shogi/ui/components/book/BookText";
+import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
 import { SECTION_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
 import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { CARD_BORDER, isNarrow, rem } from "../layout";
+import { useSimilarAsk } from "../similar/ask";
 import type { TreeView } from "../tree/useTreeView";
 import { startsLoose } from "../view";
 import { useBookViewer, type ViewerPosition } from "../viewer/context";
-import { lineTitle } from "../viewer/values";
 import { MOVES_TITLE } from "./focusMoves";
 import { useSlow } from "./useShownPosition";
 
@@ -46,27 +47,41 @@ export function MovesHeader({
     const slow = useSlow(loading);
     const phone = layout.kind === "phone";
     const { turn } = at.position;
+    const { asked, close } = useSimilarAsk();
     // 棋譜の行を押すと、その手の次の手が並ぶ。どの手を選ぶ欄かを、手数で言う。
     const n = at.ply + 1;
-    const given = lineTitle(view);
     // 盤だけを渡されて手数が分からない。1 手目と書くと、初手に見える。
     const uncounted = startsLoose(view) && view.line.startPly <= 1;
-    const title =
-        shown === "line"
-            ? given.title
-            : similar && shown === "table"
-              ? t("bookPage.similar.title")
-              : uncounted
-                ? t("bookPage.moves.title")
-                : t("bookPage.moves.titleAt", { n });
-    const isCount = title === t("bookPage.moves.titleAt", { n });
-    const short = isCount ? t("bookPage.moves.titleShort", { n }) : title;
+    const isSimilar = shown === "table" && similar;
+    const isEmpty = at.known !== null && at.moves.length === 0 && !reads;
+    /** 手を選ぶ欄か。棋譜・似た局面と、枝の無い木は、どの手を選ぶ欄でもない。 */
+    const chooses = shown !== "line" && !isSimilar && !isEmpty;
+    let title = t("bookPage.moves.titleAt", { n });
+    let short = t("bookPage.viewer.ply", { n });
+    if (shown === "line") {
+        title = t("bookPage.line.title");
+        short = title;
+    } else if (isSimilar) {
+        title = t("bookPage.similar.title");
+        short = t("bookPage.similar.short");
+    } else if (uncounted) {
+        title = t("bookPage.moves.title");
+        short = title;
+    } else if (!chooses) {
+        title = t("bookPage.viewer.ply", { n: at.ply });
+        short = title;
+    }
     const mark = slow ? (
         <Spinner size="sm" className="text-wafuu-sumi-light" />
     ) : (
-        <span className={turn === "sente" ? "text-wafuu-shu" : "text-wafuu-ai"} aria-hidden="true">
-            {turn === "sente" ? "☗" : "☖"}
-        </span>
+        chooses && (
+            <span
+                className={turn === "sente" ? "text-wafuu-shu" : "text-wafuu-ai"}
+                aria-hidden="true"
+            >
+                {turn === "sente" ? "☗" : "☖"}
+            </span>
+        )
     );
     const { reading } = analysis;
     const narrow = isNarrow(layout);
@@ -93,24 +108,30 @@ export function MovesHeader({
                         narrow && "text-lg",
                     )}
                 >
-                    <FitText
-                        align="start"
+                    <EitherText
                         short={
-                            <>
+                            <span className="text-base">
                                 {short} {mark}
-                            </>
+                            </span>
                         }
                     >
                         {title} {mark}
-                    </FitText>
-                    <span className="sr-only">
-                        {t(turn === "sente" ? "common.senteLabel" : "common.goteLabel")}
-                    </span>
+                    </EitherText>
+                    {chooses && (
+                        <span className="sr-only">
+                            {t(turn === "sente" ? "common.senteLabel" : "common.goteLabel")}
+                        </span>
+                    )}
                 </h2>
+                {isSimilar && asked && at.moves.length > 0 && (
+                    <CloseIconButton className="size-10 shrink-0" onClick={close} />
+                )}
                 <BookChoice<MovesShown>
                     options={[
                         // 棋譜の欄が並ぶ画面では、選ぶ物に入れない。
-                        ...(phone ? [{ value: "line", label: given.short } as const] : []),
+                        ...(phone
+                            ? [{ value: "line", label: t("bookPage.line.title") } as const]
+                            : []),
                         { value: "table", label: t("bookPage.tree.table") },
                         { value: "tree", label: t("bookPage.tree.tree") },
                     ]}
@@ -123,11 +144,11 @@ export function MovesHeader({
                 <Button
                     variant={first ? "default" : "outline"}
                     // 押しても幅を変えない。隣のボタンが動くと、続けて押したときに違うものを押す。
-                    className={cn("shrink-0 px-2", phone ? "w-14" : narrow ? "w-16" : "w-28")}
+                    className={cn("shrink-0", narrow ? "w-16 px-0.5" : "w-28 px-2")}
                     data-usage-action={reading ? undefined : ANALYZE.usageAction}
                     onClick={analysis.toggle}
                 >
-                    <FitText>{reading ? labels.stop : labels.start}</FitText>
+                    {reading ? labels.stop : labels.start}
                 </Button>
             </div>
             {/* 見出しの幅は表と同じにして、木に替えてもボタンを動かさない。右に空きの残る幅でだけ出す。 */}

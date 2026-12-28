@@ -4,18 +4,17 @@ import { StudyNavBar } from "@shogi/ui/components/study-workspace/StudyNavBar";
 import { TooltipProvider } from "@shogi/ui/components/tooltip";
 import { rem } from "../layout";
 import { type ArrowMoves, BookBoard } from "./BookBoard";
-import { type BoardMarks, type BoardOverride, useBookViewer } from "./context";
+import { type BoardOverride, useBookViewer } from "./context";
 import { PLIES_AT_ONCE, stepsOf } from "./steps";
 import { editsBoard, moveNameAt, startName } from "./values";
 
 interface BoardColumnProps {
     arrows: ArrowMoves | null;
-    marks: BoardMarks | null;
     override: BoardOverride | null;
 }
 
 /** 盤の塊と手送り。欄を切り替えても作り直さない。 */
-export function BoardColumn({ arrows, marks, override }: BoardColumnProps) {
+export function BoardColumn({ arrows, override }: BoardColumnProps) {
     const viewer = useBookViewer();
     const { layout, view, line, current, actions } = viewer;
     const { kind, cell, boardWidth } = layout;
@@ -40,7 +39,6 @@ export function BoardColumn({ arrows, marks, override }: BoardColumnProps) {
                     sfen={current.sfen}
                     lastMove={current.move}
                     arrows={arrows}
-                    marks={marks}
                     narrow={phone}
                     override={override}
                     onMove={actions.choose}

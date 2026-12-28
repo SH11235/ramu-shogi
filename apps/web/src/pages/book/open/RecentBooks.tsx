@@ -6,7 +6,7 @@ import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/u
 import { Button } from "@shogi/ui/primitives/button";
 import { type ReactNode, useState } from "react";
 import { seenView } from "../link";
-import { isJustOpened } from "../sample";
+import { isJustOpened, SAMPLE_ID } from "../sample";
 import { TEXT_LINK_CLASS } from "../textLink";
 import type { BookView } from "../view";
 import { type BookWork, workText } from "./bookWorks";
@@ -24,6 +24,7 @@ interface PlaceCardProps {
     /** 見ていた時刻。同じ名前の所を見分ける。 */
     at: number | undefined;
     onOpen: () => void;
+    menu?: ReactNode;
     /** 名前の右に置くもの。 */
     children?: ReactNode;
     wide?: boolean;
@@ -38,7 +39,9 @@ function seenTime(at: number): string {
 }
 
 /** 前に見ていた所 1 つ。 */
-function PlaceCard({ name, note, at, onOpen, children, wide }: PlaceCardProps) {
+function PlaceCard({ name, note, at, onOpen, menu, children, wide }: PlaceCardProps) {
+    // 狭い札では、メニューを名前の行の角に置き、手と時刻の行に札の幅を渡す。
+    const corner = menu !== undefined && !wide;
     return (
         <li
             className={cn(
@@ -49,24 +52,35 @@ function PlaceCard({ name, note, at, onOpen, children, wide }: PlaceCardProps) {
             <button
                 type="button"
                 data-usage-action="book.open"
-                className="flex h-full min-w-0 flex-1 flex-col gap-y-0.5 rounded-md py-2 ps-3 pe-3 text-left max-md:pe-0 transition-colors hover:bg-muted/50 focus-visible:focus-ring-inset"
+                className={cn(
+                    "flex h-full min-w-0 flex-1 flex-col gap-y-0.5 rounded-md py-2 ps-3 text-left transition-colors hover:bg-muted/50 focus-visible:focus-ring-inset",
+                    corner ? "pe-3 md:pe-1" : menu ? "pe-1" : "pe-3",
+                )}
                 onClick={onOpen}
             >
-                <span className="flex w-full items-baseline justify-between gap-2">
-                    <span className="min-w-0 truncate text-sm font-medium text-wafuu-sumi">
-                        {name}
-                    </span>
+                <span
+                    className={cn(
+                        "line-clamp-2 max-w-full wrap-anywhere text-sm font-medium text-wafuu-sumi [word-break:auto-phrase]",
+                        corner && "max-md:pe-6",
+                    )}
+                >
+                    {name}
+                </span>
+                <span className="flex w-full flex-wrap items-baseline gap-x-2 text-sm text-wafuu-sumi tabular-nums">
+                    <span className="max-w-full truncate">{note}</span>
                     {at !== undefined && (
-                        <span className="shrink-0 text-xs text-wafuu-sumi-light tabular-nums">
+                        <span className="ms-auto text-xs text-wafuu-sumi-light">
                             {seenTime(at)}
                         </span>
                     )}
                 </span>
-                <span className="max-w-full shrink-0 truncate text-sm text-wafuu-sumi tabular-nums">
-                    {note}
-                </span>
             </button>
             {children}
+            {menu && (
+                <div className={cn(corner && "max-md:absolute max-md:end-0 max-md:top-0")}>
+                    {menu}
+                </div>
+            )}
         </li>
     );
 }
@@ -114,19 +128,7 @@ function RecentItem({
     // 読んでいる途中のファイルを消すと、保存先に書きかけが残る。
     const disabled = running !== null;
     const done = work?.state === "done" && work.text;
-    const note =
-        book.access === "choose" ? (
-            t("bookPage.open.needsFile")
-        ) : (
-            <>
-                {place}
-                {book.addedMoves > 0 && (
-                    <span className="ms-2 text-xs text-wafuu-sumi-light max-md:hidden">
-                        {t("bookPage.added.title", { n: book.addedMoves })}
-                    </span>
-                )}
-            </>
-        );
+    const note = book.access === "choose" ? t("bookPage.open.needsFile") : place;
     return (
         <PlaceCard
             name={name}
@@ -134,6 +136,28 @@ function RecentItem({
             at={book.last?.seenAt ?? book.openedAt}
             onOpen={() => onOpen(false)}
             wide={asking}
+            menu={
+                <RowMenu
+                    name={name}
+                    items={[
+                        { label: t("bookPage.open.fromStart"), onSelect: () => onOpen(true) },
+                        ...(book.stored
+                            ? [{ label: t("bookPage.open.saveFile"), disabled, onSelect: onSave }]
+                            : [{ label: t("bookPage.open.store"), disabled, onSelect: onStore }]),
+                        // 付属の定跡は、消しても次に開くときに取り直すだけ。
+                        ...(book.stored && book.id !== SAMPLE_ID
+                            ? [
+                                  {
+                                      label: t("bookPage.open.removeStored"),
+                                      disabled,
+                                      onSelect: onRemoveStored,
+                                  },
+                              ]
+                            : []),
+                        { label: t("bookPage.open.forget"), disabled, onSelect: onForget },
+                    ]}
+                />
+            }
         >
             <span role="status" className="sr-only">
                 {done}
@@ -148,27 +172,6 @@ function RecentItem({
                     {t("bookPage.open.open")}
                 </Button>
             )}
-            <RowMenu
-                name={name}
-                items={[
-                    { label: t("bookPage.open.fromStart"), onSelect: () => onOpen(true) },
-                    ...(book.stored
-                        ? [
-                              {
-                                  label: t("bookPage.open.saveFile"),
-                                  disabled,
-                                  onSelect: onSave,
-                              },
-                              {
-                                  label: t("bookPage.open.removeStored"),
-                                  disabled,
-                                  onSelect: onRemoveStored,
-                              },
-                          ]
-                        : [{ label: t("bookPage.open.store"), disabled, onSelect: onStore }]),
-                    { label: t("bookPage.open.forget"), disabled, onSelect: onForget },
-                ]}
-            />
             {waiting && <Waiting progress={waiting.progress} />}
         </PlaceCard>
     );
@@ -222,11 +225,26 @@ export function RecentBooks({ books, handed, item, onOpenEarlier }: RecentBooksP
     const failures = shown.filter(({ state }) => state.failure !== null);
     return (
         <section className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 md:flex-nowrap">
-                <h2 className="shrink-0 text-sm font-medium text-wafuu-sumi">
-                    {t("bookPage.open.recent")}
-                </h2>
-                <ul className="order-last grid w-full min-w-0 grid-cols-2 gap-2 md:order-none md:flex-1 md:grid-cols-3">
+            {/* 札の列を、下の盤の列にそろえる。 */}
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-3 md:gap-x-4 md:landscape:grid-cols-4">
+                <div className="flex items-center justify-between gap-x-4 max-md:col-span-full md:portrait:col-span-full md:landscape:flex-col md:landscape:items-start md:landscape:justify-center">
+                    <h2 className="text-sm font-medium text-wafuu-sumi">
+                        {t("bookPage.open.recent")}
+                    </h2>
+                    {hidden > 0 && (
+                        <button
+                            type="button"
+                            className={cn(
+                                "min-h-10 shrink-0 text-sm max-md:-my-2.5 md:portrait:-my-2.5 md:landscape:min-h-8",
+                                TEXT_LINK_CLASS,
+                            )}
+                            onClick={() => setAll(true)}
+                        >
+                            {t("bookPage.open.more", { n: hidden })}
+                        </button>
+                    )}
+                </div>
+                <ul className="col-span-full grid grid-cols-subgrid gap-y-2 md:landscape:col-span-3">
                     {shown.map(({ book, state }) => (
                         <RecentItem key={book.id} book={book} handed={handed} {...state} />
                     ))}
@@ -239,15 +257,6 @@ export function RecentBooks({ books, handed, item, onOpenEarlier }: RecentBooksP
                         />
                     ))}
                 </ul>
-                {hidden > 0 && (
-                    <button
-                        type="button"
-                        className={cn("min-h-10 shrink-0 text-sm max-md:-my-2.5", TEXT_LINK_CLASS)}
-                        onClick={() => setAll(true)}
-                    >
-                        {t("bookPage.open.more", { n: hidden })}
-                    </button>
-                )}
             </div>
             {failures.map(({ book, state: { failure } }) => (
                 <div key={book.id} className="flex flex-wrap items-center gap-x-3 text-sm">

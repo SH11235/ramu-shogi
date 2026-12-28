@@ -5,8 +5,7 @@ import { Spinner } from "@shogi/ui/primitives/spinner";
 import { useRouter } from "@tanstack/react-router";
 import { cutBlock } from "../cut/block";
 import type { BookExport } from "../export/useBookExport";
-import { sharedSearch } from "../link";
-import type { BookSearch } from "../search";
+import { isShared, sharedSearch } from "../link";
 import { BAND_BUTTON_CLASS } from "./band";
 import { useBookViewer } from "./context";
 import { type MenuItem, MenuList } from "./MenuList";
@@ -23,7 +22,7 @@ interface ViewerMenuProps {
 /** ⋯ のメニュー。 */
 export function ViewerMenu({ exporting, onEvaluators, onAbout, onHelp }: ViewerMenuProps) {
     const viewer = useBookViewer();
-    const { actions, book, layout, view } = viewer;
+    const { actions, layout, view } = viewer;
     const { buildLocation } = useRouter();
     const { open, setOpen, trigger, pick, onCloseAutoFocus } = useMenu();
     const phone = layout.kind === "phone";
@@ -33,10 +32,9 @@ export function ViewerMenu({ exporting, onEvaluators, onAbout, onHelp }: ViewerM
         : percent === null
           ? t("bookPage.added.menuItem")
           : t("bookPage.export.progress", { n: percent });
-    // URL への書き込みは手送りより遅れるので、いま見ている局面から作る。
-    const shared = sharedSearch(viewer, book.id);
-    async function share(search: BookSearch) {
-        const { searchStr } = buildLocation({ to: "/book", search });
+    async function share() {
+        // URL への書き込みは手送りより遅れるので、いま見ている局面から作る。
+        const { searchStr } = buildLocation({ to: "/book", search: await sharedSearch(viewer) });
         const url = new URL(`/book${searchStr}`, window.location.origin);
         const message = await navigator.clipboard.writeText(url.href).then(
             () => t("common.shareLinkCopied"),
@@ -47,28 +45,29 @@ export function ViewerMenu({ exporting, onEvaluators, onAbout, onHelp }: ViewerM
     const groups: MenuItem[][] = [
         [
             { label: t("bookPage.viewer.flip"), onSelect: actions.flip },
-            {
-                label: t("games.detail.copyShareLinkButton"),
-                blocked: shared ? null : t("bookPage.viewer.notShared"),
-                onSelect: () => shared && void share(shared),
-            },
-        ],
-        [
             { label: exportLabel, onSelect: () => actions.setPanel("added") },
-            {
-                label: t("bookPage.viewer.cut"),
-                blocked: cutBlock(viewer),
-                onSelect: () => actions.setPanel("cut"),
-            },
+            { label: t("bookPage.evaluator.title"), onSelect: onEvaluators },
         ],
-        [{ label: t("bookPage.evaluator.title"), onSelect: onEvaluators }],
         [
-            { label: t("bookPage.viewer.openOther"), onSelect: actions.closeBook },
             { label: t("bookPage.viewer.about"), onSelect: onAbout },
             // キーの無い端末には、書くことが無い。
             ...(phone ? [] : [{ label: t("bookPage.viewer.help"), onSelect: onHelp }]),
         ],
-    ];
+        // 局面によって出ないものは、ほかの項目を動かさないように下に置く。
+        [
+            ...(cutBlock(viewer) === null
+                ? [{ label: t("bookPage.viewer.cut"), onSelect: () => actions.setPanel("cut") }]
+                : []),
+            ...(isShared(viewer)
+                ? [
+                      {
+                          label: t("games.detail.copyShareLinkButton"),
+                          onSelect: () => void share(),
+                      },
+                  ]
+                : []),
+        ],
+    ].filter((items) => items.length > 0);
 
     return (
         <Popover modal open={open} onOpenChange={setOpen}>

@@ -1,9 +1,10 @@
 import { useKifuKeyboardNavigation } from "@shogi/ui/components/shogi-match/hooks/useKifuKeyboardNavigation";
 import { useEffect, useEffectEvent } from "react";
-import { isAway, isBrowsing } from "../view";
+import { backTarget, isBrowsing } from "../view";
 import type { BookViewer } from "./context";
 import { hasOpenDialog, isTyping } from "./keys";
 import { PLIES_AT_ONCE, stepsOf } from "./steps";
+import { usePointed } from "./usePointed";
 
 interface Options {
     /** 次の手の欄の、行の順の手。 */
@@ -23,6 +24,7 @@ export function useBookKeys(
     const { view, line, current, actions, loading } = viewer;
     const first = line[0].ply;
     const steps = stepsOf(viewer);
+    const pointed = usePointed();
 
     const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
         const { key } = event;
@@ -33,14 +35,14 @@ export function useBookKeys(
             return;
         }
         if (event.defaultPrevented || isTyping(event) || hasOpenDialog()) return;
+        // 押したボタンに残ったフォーカスは、キーを使うと枠が出て、選んであるように見える。
+        if (arrow && pointed.current) (document.activeElement as HTMLElement | null)?.blur();
         const act = (action: () => void) => {
             event.preventDefault();
             action();
         };
         if (key === "?") return act(onHelp);
-        if (key === "Escape" && view.panel !== "moves") {
-            return act(() => actions.setPanel("moves"));
-        }
+        if (key === "Escape" && view.panel !== "moves") return act(actions.closePanel);
         if (disabled) return;
         if (arrow && event.shiftKey) {
             const back = arrow === "Left" || arrow === "Up";
@@ -62,7 +64,7 @@ export function useBookKeys(
             return act(onAnalysis);
         }
         if (key === "f" || key === "F") return act(actions.flip);
-        if ((key === "b" || key === "B") && isAway(view)) return act(actions.backToOpened);
+        if ((key === "b" || key === "B") && backTarget(view)) return act(actions.goBack);
     });
     // 手送りのフックより先に登録し、Shift と修飾キーの分を取る。
     useEffect(() => {

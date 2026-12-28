@@ -58,11 +58,11 @@ it("ダウンロードで替えられる文字は、保存する名前で先に�
     expect(added).toBe("足した手だけ it's _a_ _ b.db");
 });
 
-it("見本のファイルの名前は、利用者の持っている名前ではないので使わない", () => {
+it("付属の定跡のファイルの名前は、利用者の持っている名前ではないので使わない", () => {
     const names = outputNames({ id: SAMPLE_ID, name: "sample.ybb.gz", format: "ybb" });
     expect([names.added, names.exported]).toEqual([
-        "足した手だけ 見本の定跡.db",
-        "足した手入り 見本の定跡.ybb",
+        "足した手だけ 付属の定跡.db",
+        "足した手入り 付属の定跡.ybb",
     ]);
 });
 

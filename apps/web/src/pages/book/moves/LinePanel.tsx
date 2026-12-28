@@ -1,18 +1,14 @@
 import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import { cardVariants } from "@shogi/ui/components/card";
 import { SECTION_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
 import { CARD_BORDER, rem } from "../layout";
 import { useBookViewer } from "../viewer/context";
-import { lineTitle } from "../viewer/values";
 import { LineList } from "./LineList";
 
-interface LinePanelProps {
-    onOpen: (sfen: string) => void;
-}
-
 /** 棋譜の欄。幅 768px 以上の画面で使う。 */
-export function LinePanel({ onOpen }: LinePanelProps) {
-    const { layout, view } = useBookViewer();
+export function LinePanel() {
+    const { layout } = useBookViewer();
     return (
         <section
             className={cn(
@@ -25,12 +21,9 @@ export function LinePanel({ onOpen }: LinePanelProps) {
                 className="flex items-center border-b border-border px-3"
                 style={{ height: rem(layout.headHeight) }}
             >
-                <h2 className={SECTION_TITLE_CLASS}>{lineTitle(view).title}</h2>
+                <h2 className={SECTION_TITLE_CLASS}>{t("bookPage.line.title")}</h2>
             </div>
-            <LineList
-                height={layout.lineHeight - CARD_BORDER - layout.headHeight}
-                onOpen={onOpen}
-            />
+            <LineList height={layout.lineHeight - CARD_BORDER - layout.headHeight} />
         </section>
     );
 }

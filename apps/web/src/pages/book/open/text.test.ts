@@ -23,3 +23,9 @@ it("局面から始めた手順の始まりは、手番で言う", () => {
     expect([pasted(6), pasted(7)]).toEqual(["先手番", "後手番"]);
     expect(startText(place(first), BOOK)).toBe("開始局面");
 });
+
+it("名前の無い棋譜は、長さで呼ぶ", () => {
+    const line = sampleLine("yagura");
+    const kifu = place(openLine(first, line, "kifu", { ply: 4 }).view);
+    expect(placeName(kifu, BOOK)).toBe(`${line.moves.length}手の棋譜`);
+});

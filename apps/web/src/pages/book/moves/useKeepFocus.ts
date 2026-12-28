@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { usePointed } from "../viewer/usePointed";
 
 /**
  * 手を選ぶと、押した行は無くなる。キーボードで続けて選べるように、新しい候補手の先頭
@@ -7,9 +8,11 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 export function useKeepFocus() {
     const box = useRef<HTMLDivElement>(null);
     const byKey = useRef(false);
+    const pointed = usePointed();
     useEffect(() => {
         const onKey = ({ target }: KeyboardEvent) => {
-            byKey.current = box.current?.contains(target as Node) ?? false;
+            const inside = box.current?.contains(target as Node) ?? false;
+            byKey.current = inside && !pointed.current;
         };
         const onPointer = () => {
             byKey.current = false;

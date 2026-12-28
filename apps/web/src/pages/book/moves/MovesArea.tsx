@@ -6,7 +6,6 @@ import type { ReaderState } from "../analyze/reader";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { BOOK_GAP, BOOK_STACK_GAP, CARD_BORDER, rem } from "../layout";
 import { SimilarPanel, useShowsSimilar } from "../similar/SimilarPanel";
-import { useSimilarMarks } from "../similar/useSimilarMarks";
 import { TreeArea, useShowsTree } from "../tree/TreeArea";
 import type { TreeView } from "../tree/useTreeView";
 import { useBookViewer } from "../viewer/context";
@@ -33,7 +32,6 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
     const { layout, view } = useBookViewer();
     const [asksLine, setAsksLine] = useState(false);
     const box = useKeepFocus();
-    useSimilarMarks();
     const { at, reads } = table;
     const similar = useShowsSimilar(at) && !reads;
     const phone = layout.kind === "phone";
@@ -56,10 +54,6 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
     // 木とスマホの欄は、中身の量で高さを変えない。
     const fixed = phone || showsTree;
 
-    function openAll(sfen: string) {
-        table.open(sfen, false);
-        setAsksLine(false);
-    }
     function show(shown: MovesShown) {
         setAsksLine(shown === "line");
         if (shown !== "line") tree.show(shown);
@@ -76,7 +70,7 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
         />
     );
     if (showsLine) {
-        body = <LineList height={bodyHeight} onOpen={openAll} />;
+        body = <LineList height={bodyHeight} />;
     } else if (showsTree) {
         body = (
             <TreeArea
@@ -119,15 +113,9 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
                     at={at}
                     shown={shown}
                     onShow={show}
-                    similar={similar && at.moves.length === 0}
+                    similar={similar}
                     tree={tree}
-                    analysis={{
-                        ...analysis,
-                        toggle() {
-                            setAsksLine(false);
-                            analysis.toggle();
-                        },
-                    }}
+                    analysis={analysis}
                     reads={reads}
                 />
                 <RecordConclusion place={conclusion} played={table.played} best={table.best} />
@@ -144,7 +132,7 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
                     {body}
                 </div>
             </section>
-            {!phone && !showsTree && <LinePanel onOpen={openAll} />}
+            {!phone && !showsTree && <LinePanel />}
         </div>
     );
 }

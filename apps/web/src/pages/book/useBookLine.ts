@@ -10,7 +10,7 @@ import type {
 import { isBookError } from "@shogi/book-client";
 import { useEffect, useState } from "react";
 import { type LinePoint, walkLine } from "./positions";
-import type { BookRoute } from "./view";
+import { type BookView, originOf } from "./view";
 import type { ViewerPosition } from "./viewer/context";
 
 /** 1 位の手で先へ延ばす手数。 */
@@ -56,9 +56,11 @@ export interface ShownLine {
  */
 export function useBookLine(
     book: OpenBook,
-    { line, ply, similar }: BookRoute,
+    view: Pick<BookView, "line" | "from" | "ply" | "before">,
     additions: AdditionsState,
 ): ShownLine {
+    const { line, ply } = view;
+    const originView = originOf(view);
     const [positions, setPositions] = useState<ReadonlyMap<string, BookPosition>>(new Map());
     const [fetched, setFetched] = useState<Fetched | null>(null);
     const [failure, setFailure] = useState<BookErrorCode | null>(null);
@@ -79,12 +81,12 @@ export function useBookLine(
         );
     const wanted = settled ? null : line;
     const [originRead, setOriginRead] = useState<{
-        similar: BookRoute["similar"];
+        view: BookView;
         additions: AdditionsState;
     } | null>(null);
     const originWanted =
-        settled && (originRead?.similar !== similar || originRead.additions !== additions)
-            ? similar
+        settled && (originRead?.view !== originView || originRead?.additions !== additions)
+            ? originView
             : null;
     const missing = positions.has(point.sfen) ? null : point.sfen;
 
@@ -135,7 +137,7 @@ export function useBookLine(
             (result) => {
                 if (signal.aborted) return;
                 setPositions(withFound(result.positions));
-                setOriginRead({ similar: originWanted, additions });
+                setOriginRead({ view: originWanted, additions });
             },
             // 読めなくなったことは、いまの手順の側が知らせる。
             () => undefined,
@@ -148,9 +150,9 @@ export function useBookLine(
         return { ...at, known: found?.known ?? null, moves: found?.moves ?? NO_MOVES, passed };
     };
     const shown = points.map((at) => show(at, at.ply <= line.startPly + line.moves.length));
-    const origin = similar
-        ? walkLine(similar.line)
-              .slice(0, similar.ply - similar.line.startPly + 1)
+    const origin = originView
+        ? walkLine(originView.line)
+              .slice(0, originView.ply - originView.line.startPly + 1)
               .map((at) => show(at, true))
         : [];
     const current = shown[point.ply - line.startPly];

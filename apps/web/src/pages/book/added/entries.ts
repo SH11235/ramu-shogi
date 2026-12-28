@@ -55,6 +55,8 @@ export const usedMovesOf = ({ steps, used, status, line }: AddedGroup): AddedMov
 type Move = Pick<AddedStep, "sfen" | "usi">;
 const keyOf = ({ sfen, usi }: Move) => `${sfen} ${usi}`;
 
+const keysOf = (groups: readonly AddedGroup[]) => groups.flatMap(({ steps }) => steps.map(keyOf));
+
 /** `steps[index]` の局面へ進んだ手。開始局面か、読み込んだ手なら null。 */
 function moveBefore({ steps, line }: AddedGroup, index: number): Move | null {
     if (index > 0) return steps[index - 1];
@@ -184,7 +186,14 @@ export function addedEntries(
 ): AddedEntry[] {
     const standing = supportsOf(present);
     const ids = new Set(present.map(({ id }) => id));
-    const gone = removals.filter(({ groups }) => groups.some(({ id }) => !ids.has(id)));
+    const held = new Set(present.flatMap(usedMovesOf).map(({ step }) => keyOf(step)));
+    const gone = removals.filter(({ groups }, i) => {
+        if (groups.every(({ id }) => ids.has(id))) return false;
+        // 同じ手をまた足したか、また取り消したら、前に取り消した行は残さない。
+        const keys = keysOf(groups);
+        const later = removals.slice(i + 1).map((other) => new Set(keysOf(other.groups)));
+        return ![held, ...later].some((other) => keys.every((key) => other.has(key)));
+    });
     const lost = gone.flatMap(({ groups }) => groups.filter(({ id }) => !ids.has(id)));
     const supports = supportsOf([...present, ...lost]);
     /** 続きになっている手がまだ取り消されていれば、先に戻しても行き場が無い。 */

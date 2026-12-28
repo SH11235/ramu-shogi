@@ -54,7 +54,7 @@ it("取り返す手は「同」と書く", () => {
     expect(textOf(line, 4)).toMatch(/^4☖同歩/);
 });
 
-it("行を押すとその手数へ、「別の手 n」を押すとその手の候補へ移る", () => {
+it("行を押すとその手数へ、「別の手」を押すとその手のほかの手を尋ねる", () => {
     const line = lineUntil(10);
     const [best] = line[1].moves;
     line[1] = { ...line[1], moves: [{ ...best, usi: "3c3d" }, best, { ...best, usi: "1c1d" }] };
@@ -62,8 +62,9 @@ it("行を押すとその手数へ、「別の手 n」を押すとその手の�
     render(lineRows(given)[2].node());
     fireEvent.click(screen.getByRole("button", { name: "2手目 ☖8四歩 評価値 +10" }));
     expect(given.onSelect).toHaveBeenCalledWith(2);
-    fireEvent.click(screen.getByRole("button", { name: "2手目 別の手2" }));
-    expect(given.onMore).toHaveBeenCalledWith(2);
+    const more = screen.getByRole("button", { name: "2手目 別の手2" });
+    fireEvent.click(more);
+    expect(given.onMore).toHaveBeenCalledWith(2, more);
 });
 
 it("値の無い手には、そう書く", () => {

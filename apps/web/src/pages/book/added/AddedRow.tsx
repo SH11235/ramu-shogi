@@ -1,6 +1,6 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import { BookNoValue, BookScore, FitText } from "@shogi/ui/components/book/BookText";
+import { BookNoValue, BookScore } from "@shogi/ui/components/book/BookText";
 import { Button } from "@shogi/ui/primitives/button";
 import type { ReactNode } from "react";
 import { rem, textWidth } from "../layout";
@@ -15,8 +15,8 @@ const TITLE_HEIGHT = 36;
 const LINE_HEIGHT = 36;
 const PADDING = 9;
 const SIDE_PADDING = 12;
-/** 手の升のうち、字のほか。手数・字の間・次の手への矢印・左右の余白。 */
-const CELL_EXTRA = 38;
+/** 手の升のうち、字のほか。字の間・次の手への矢印・左右の余白。 */
+const CELL_EXTRA = 26;
 const BRANCH_INDENT = 24;
 
 /** 評価値の前に、替える前の値も書くか。 */
@@ -44,7 +44,9 @@ function valueWidth(move: AddedMove): number {
 type NameOf = (move: AddedMove) => string;
 
 const cellWidths = (path: readonly AddedMove[], nameOf: NameOf) =>
-    path.map((move) => CELL_EXTRA + textWidth(nameOf(move)));
+    path.map(
+        (move) => CELL_EXTRA + textWidth(`${move.step.ply + 1}`, 12) + textWidth(nameOf(move)),
+    );
 
 /**
  * 分かれた手の並びを始める位置。初めの並びの、同じ手数の手の真下にそろえる。そこから右に手が入らなければ、
@@ -250,9 +252,7 @@ function MoveCell({ width, ply, name, current, leads, onOpen }: MoveCellProps) {
                 onClick={onOpen}
             >
                 <span className="shrink-0 font-mono text-xs text-wafuu-sumi-light">{ply}</span>
-                <FitText align="start">
-                    <span className="font-medium">{name}</span>
-                </FitText>
+                <span className="truncate font-medium">{name}</span>
             </button>
             <span aria-hidden="true" className="w-3 shrink-0 text-xs text-wafuu-sumi-light">
                 {leads && "→"}
@@ -272,14 +272,13 @@ interface UndoButtonProps {
 function UndoButton({ what, label, locked, onPress }: UndoButtonProps) {
     return (
         <Button
-            variant="ghost"
-            // 字の右端を、下の値とそろえる。
-            className={cn(ROW_BUTTON_CLASS, "-me-2 w-auto max-w-40 shrink-0 px-2")}
+            variant="outline"
+            className={cn(ROW_BUTTON_CLASS, "h-7 w-auto shrink-0 px-2 after:-inset-y-1.5")}
             aria-label={`${what} ${label}`}
             disabled={locked}
             onClick={onPress}
         >
-            <FitText>{label}</FitText>
+            {label}
         </Button>
     );
 }

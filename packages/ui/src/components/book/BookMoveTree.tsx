@@ -25,15 +25,15 @@ import {
 import { Button } from "../button";
 import { ChevronIcon } from "../chevron-icon";
 import { BEST_BAND, BookArrowMark, BookReadScore } from "./BookCandidate";
-import { BookNoValue, BookScore, FitText } from "./BookText";
+import { BookNoValue, BookScore } from "./BookText";
 import { BRANCH } from "./branch";
 import { lookHandlers } from "./lookHandlers";
 
-/** いちばん狭い形。長さの単位は rem の 1/16。文字を大きくしたブラウザでは、箱も同じ割合で大きくなる。 */
+/** 長さの単位は rem の 1/16。文字を大きくしたブラウザでは、箱も同じ割合で大きくなる。 */
 const GEOMETRY: GraphGeometry = {
-    // 幅 360px の枠に、いまの手と次の手の 2 列が切れずに入る大きさ。
-    colWidth: 188,
-    boxWidth: 166,
+    // 手の名前・評価値・最善の続きが、どれも縮めずに入る大きさ。
+    colWidth: 216,
+    boxWidth: 194,
     rowHeight: 40,
     boxHeight: 32,
     headerHeight: 28,
@@ -45,12 +45,20 @@ const { headerHeight: HEADER_HEIGHT, pad: PAD } = GEOMETRY;
 /** 箱と、次の列の箱の間。線だけを置く。 */
 const COL_GAP = GEOMETRY.colWidth - GEOMETRY.boxWidth;
 
+/** いまの手と次の手の 2 列が、`GEOMETRY` の大きさでは入らない枠の、いちばん狭い列。数は 1 つだけ書く。 */
+const NARROW_COL = 174;
+
+const isNarrowIn = (width: number) => width > 0 && width - PAD < 2 * GEOMETRY.colWidth;
+
 /** 枠の右端で箱を切らないように、入る列の数で幅を分ける。`width` は枠の幅。 */
 function geometryIn(width: number): GraphGeometry {
-    const cols = Math.floor((width - PAD) / GEOMETRY.colWidth);
-    if (cols < 1) return GEOMETRY;
-    // 箱の右の、次の列へ続く線も見せる。1 列しか入らない幅は、いちばん狭い形で 2 列にする。
-    const colWidth = cols < 2 ? GEOMETRY.colWidth : (width - PAD) / cols;
+    if (width === 0) return GEOMETRY;
+    const least = isNarrowIn(width) ? NARROW_COL : GEOMETRY.colWidth;
+    // 箱の右の、次の列へ続く線も見せる。
+    const colWidth = Math.max(
+        least,
+        (width - PAD) / Math.max(2, Math.floor((width - PAD) / least)),
+    );
     return { ...GEOMETRY, colWidth, boxWidth: colWidth - COL_GAP };
 }
 const BAND_INSET = 3;
@@ -64,6 +72,8 @@ const MIN_ZOOM = 1 / ZOOM_STEP ** 2;
 const MAX_ZOOM = ZOOM_STEP ** 2;
 /** これより遠くへ送るときは、滑らかに送らずに跳ぶ（枠の大きさに対する割合）。 */
 const SMOOTH_LIMIT = 1.5;
+/** 送り終えたとみなすまでの、動かない時間。 */
+const SETTLED_MS = 200;
 /** 押した手は左へ動く。続けて押した 2 回目で、動いてきた別の手を選ばないように、この間は受けない。 */
 const DOUBLE_PRESS_MS = 350;
 
@@ -96,14 +106,16 @@ export interface BookTreeBox {
     value?: number | null;
     /** その手の先に、定跡がどこまであるか。 */
     ahead?: string;
-    /** 検討の読み。`ahead` の代わりに出す。 */
+    /** 検討の読み。`ahead` の代わりに出す。狭い枠では、`value` の代わりに出す。 */
     read?: { score: StudyScore; mate: string };
     /** 盤の塗った矢印の手。手番の印か、検討の間は箱の全体を、矢印と同じ色で塗る。 */
     best?: boolean;
     /** 棋譜の手。手番の印を、盤の中を抜いた矢印と同じ形に替える。 */
     played?: boolean;
-    /** `ahead` の代わりに書く言葉。 */
+    /** 手の名前の後に、入るときだけ小さく書く言葉。 */
     tag?: string;
+    /** 値の代わりに書く言葉。 */
+    note?: string;
 }
 
 export interface BookMoveTreeProps {
@@ -131,7 +143,10 @@ export interface BookMoveTreeProps {
         tree: string;
         start: string;
         ply: (n: number) => string;
-        /** 値と、その右に書くものの列の名前。検討の間は `reads` を渡し、次の手の列だけ替える。 */
+        /**
+         * 値と、その右に書くものの列の名前。検討の間は `reads` を渡し、次の手の列だけ替える。狭い枠では、
+         * 値だけか、検討の間の次の手の列なら `reads` の `ahead` だけを出す。
+         */
         value: string;
         ahead: string;
         reads?: { value: string; ahead: string };
@@ -151,7 +166,9 @@ interface Reach {
 
 /** 値と続きの列。見出しの言葉を、数の真上にそろえる。続きの列には、開閉の丸も入る。 */
 const VALUE_COLUMN = "flex w-9 shrink-0 justify-end";
-const AHEAD_COLUMN = "flex w-14 shrink-0 justify-end";
+const AHEAD_COLUMN = "flex w-15 shrink-0 justify-end";
+/** 狭い枠の、ただ 1 つの列。右に開閉の丸が入る。 */
+const ONLY_COLUMN = "flex w-15 shrink-0 justify-end pe-5";
 
 /** 手数を列、分かれた手を行にした、定跡の木。研究ノートの変化の木と同じ見た目にする。 */
 export function BookMoveTree({
@@ -172,6 +189,7 @@ export function BookMoveTree({
     const frame = useRef<HTMLElement>(null);
     const [size, setSize] = useState({ width: 0, height: 0 });
     const geometry = geometryIn(size.width);
+    const narrow = isNarrowIn(size.width);
     const { colWidth, boxWidth } = geometry;
     const boxLeft = (col: number) => boxLeftIn(geometry, col);
     const layout = layoutGraph((id) => nodes[id].children);
@@ -442,6 +460,55 @@ export function BookMoveTree({
     const report = useEffectEvent((keys: string) => onReach?.(keys ? keys.split("\n") : []));
     useEffect(() => report(reached), [reached]);
 
+    /**
+     * 分かれた手の並びは、列ごとに高さが違う。利用者が横へ送った先が白いままなら、その列の、いまの手順の手まで
+     * 縦に送る。いまの手順が無い列では、いちばん近い手まで。
+     */
+    const bringNear = useEffectEvent(() => {
+        const element = frame.current;
+        if (!element?.clientWidth || panning || aimed.current) return;
+        const scale = zoom * unitPx();
+        const isWithin = (at: number, from: number, length: number) =>
+            at * scale >= from && at * scale <= from + length;
+        const across = layout.items.filter(
+            ({ id, col }) =>
+                nodes[id].kind === "move" &&
+                isWithin(boxLeft(col) + boxWidth / 2, element.scrollLeft, element.clientWidth),
+        );
+        const isSeen = across.some(({ row }) =>
+            isWithin(
+                boxTop(row) + BOX_HEIGHT / 2 - HEADER_HEIGHT,
+                element.scrollTop,
+                element.clientHeight - HEADER_HEIGHT * scale,
+            ),
+        );
+        if (isSeen) return;
+        const middle = (element.scrollTop + element.clientHeight / 2) / scale;
+        const [near] = across.sort(
+            (a, b) =>
+                Number(nodes[b.id].onPath) - Number(nodes[a.id].onPath) ||
+                Math.abs(boxTop(a.row) - middle) - Math.abs(boxTop(b.row) - middle),
+        );
+        if (!near) return follow(true);
+        const top = boxTop(near.row) * scale - element.clientHeight / 2;
+        scrollTo(element.scrollLeft, Math.max(0, top), true);
+        release();
+    });
+    const settling = useRef<ReturnType<typeof setTimeout>>(undefined);
+    const waitToSettle = () => {
+        clearTimeout(settling.current);
+        settling.current = setTimeout(() => bringNear(), SETTLED_MS);
+    };
+    // つかんで送ったときは、離してから数える。
+    useEffect(() => {
+        if (panning) return;
+        const timer = setTimeout(() => bringNear(), SETTLED_MS);
+        return () => {
+            clearTimeout(timer);
+            clearTimeout(settling.current);
+        };
+    }, [panning]);
+
     const namesAt = (col: number) =>
         labels.reads && col === placed.col + 1 ? labels.reads : labels;
 
@@ -502,7 +569,10 @@ export function BookMoveTree({
                 ref={frame}
                 aria-label={labels.tree}
                 tabIndex={-1}
-                onScroll={() => measure()}
+                onScroll={() => {
+                    measure();
+                    waitToSettle();
+                }}
                 {...handlers}
                 // 手を押したのでなければ、つかんだか、スクロールバーで送り始めた。
                 onPointerDownCapture={({ target }) => {
@@ -552,7 +622,13 @@ export function BookMoveTree({
                                         <span className="flex-1">
                                             {col === 0 ? labels.start : labels.ply(col + startPly)}
                                         </span>
-                                        {col > 0 && <ColumnNames {...namesAt(col)} />}
+                                        {col > 0 && (
+                                            <ColumnNames
+                                                {...namesAt(col)}
+                                                reads={labels.reads && col === placed.col + 1}
+                                                narrow={narrow}
+                                            />
+                                        )}
                                     </span>
                                 ))}
                         </div>
@@ -596,6 +672,7 @@ export function BookMoveTree({
                                 width={boxWidth}
                                 top={boxTop(row)}
                                 current={id === current}
+                                narrow={narrow}
                                 labels={labels}
                                 onPress={() =>
                                     nodes[id].kind === "move" ? select(id) : onMore(id)
@@ -620,8 +697,8 @@ export function BookMoveTree({
             {away && (
                 <Button
                     variant="outline"
-                    // 箱を隠さないように、手数の行に重ねる。
-                    className="absolute top-0.5 right-1 z-20 h-6 px-2 text-xs after:absolute after:inset-x-0 after:-inset-y-2"
+                    // 手数の行に重ねると、送っても見出しが読めない。
+                    className="absolute right-2 bottom-2 z-20 h-8 px-3 text-xs shadow-sm after:absolute after:inset-x-0 after:-inset-y-1"
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => follow(true)}
                 >
@@ -632,7 +709,16 @@ export function BookMoveTree({
     );
 }
 
-function ColumnNames({ value, ahead }: { value: string; ahead: string }) {
+interface ColumnNamesProps {
+    value: string;
+    ahead: string;
+    /** 検討の間の、次の手の列。 */
+    reads?: boolean;
+    narrow: boolean;
+}
+
+function ColumnNames({ value, ahead, reads, narrow }: ColumnNamesProps) {
+    if (narrow) return <span className={ONLY_COLUMN}>{reads ? ahead : value}</span>;
     return (
         <>
             <span className={VALUE_COLUMN}>{value}</span>
@@ -707,6 +793,7 @@ interface TreeBoxProps {
     top: number;
     width: number;
     current: boolean;
+    narrow: boolean;
     labels: BookMoveTreeProps["labels"];
     onPress: () => void;
     onToggle: () => void;
@@ -715,11 +802,12 @@ interface TreeBoxProps {
 
 function TreeBox({
     node: { kind, onPath, fan },
-    box: { text, label, detail, mark, value, ahead, read, best, played, tag },
+    box: { text, label, detail, mark, value, ahead, read, best, played, tag, note },
     left,
     top,
     width,
     current,
+    narrow,
     labels,
     onPress,
     onToggle,
@@ -732,6 +820,8 @@ function TreeBox({
         height: rem(BOX_HEIGHT),
     };
     const turn = mark === "☗" ? "sente" : "gote";
+    const score =
+        value == null ? <BookNoValue label={labels.noValue} /> : <BookScore value={value} />;
     if (kind === "note") {
         return (
             <span
@@ -790,33 +880,34 @@ function TreeBox({
                         </span>
                     )
                 )}
-                <span className="min-w-0 flex-1 text-sm">
-                    <FitText align="start">{text}</FitText>
+                {/* 印が入らなければ、折り返して隠す。 */}
+                <span className="flex h-5 min-w-0 flex-1 flex-wrap gap-x-1 overflow-hidden text-sm leading-5">
+                    <span className={cn([...text].length > 4 && "text-xs leading-5")}>{text}</span>
+                    {tag && <span className="text-xs leading-5 font-normal">{tag}</span>}
                 </span>
                 {kind !== "move" && (
                     <ChevronIcon className="opacity-100" expanded={kind === "fold"} />
                 )}
-                {tag && value === undefined && <span className="shrink-0">{tag}</span>}
-                {value !== undefined && (
-                    <span className={VALUE_COLUMN}>
-                        {value === null ? (
-                            <BookNoValue label={labels.noValue} />
-                        ) : (
-                            <BookScore value={value} />
-                        )}
-                    </span>
-                )}
-                {value !== undefined && (
-                    <span
-                        className={cn(
-                            AHEAD_COLUMN,
-                            "text-wafuu-sumi-light",
-                            fan !== null && "pe-5",
-                        )}
-                    >
-                        {read ? <BookReadScore {...read} /> : (tag ?? ahead)}
-                    </span>
-                )}
+                {note && <span className={cn("shrink-0", fan !== null && "pe-5")}>{note}</span>}
+                {value !== undefined &&
+                    (narrow ? (
+                        <span className={ONLY_COLUMN}>
+                            {read ? <BookReadScore {...read} /> : score}
+                        </span>
+                    ) : (
+                        <>
+                            <span className={VALUE_COLUMN}>{score}</span>
+                            <span
+                                className={cn(
+                                    AHEAD_COLUMN,
+                                    "text-wafuu-sumi-light",
+                                    fan !== null && "pe-5",
+                                )}
+                            >
+                                {read ? <BookReadScore {...read} /> : ahead}
+                            </span>
+                        </>
+                    ))}
             </button>
             {fan !== null && (
                 <button
@@ -834,7 +925,10 @@ function TreeBox({
                     }}
                 >
                     <span aria-hidden="true" className={cn(GRAPH_TOGGLE_CLASS, "size-5")}>
-                        {fan ? "−" : "＋"}
+                        {/* 枝は右へ開く。閉じるときは、左へ畳む。 */}
+                        <ChevronIcon
+                            className={cn("opacity-100", fan ? "rotate-90" : "-rotate-90")}
+                        />
                     </span>
                 </button>
             )}

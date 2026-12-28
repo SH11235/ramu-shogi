@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { createTestBook, HIRATE } from "../book-test-support";
 import { sampleLine } from "../sample";
-import { backToOpened, isAway, startView } from "../view";
+import { goBack, isAway, startView } from "../view";
 import { readGivenText } from "./read";
 import { receivedView, receiveRecord } from "./receive";
 
@@ -38,7 +38,7 @@ it("貼った局面が定跡にあれば、定跡の中の手順で開き、無�
 
 it("定跡を開くと同時に渡されたら、それを開いた手順にする", async () => {
     const view = receivedView(first, await receive(`${HIRATE.replace("1B5R1", "1B4R2")} 1`));
-    expect([isAway(view), backToOpened(view).view]).toEqual([false, view]);
+    expect([isAway(view), goBack(view).view]).toEqual([false, view]);
 });
 
 it("見本の戦型の途中の局面なら、開いた手順にその戦型の名前を付ける", () => {

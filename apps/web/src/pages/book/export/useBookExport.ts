@@ -3,7 +3,7 @@ import { useBlocker } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import type { BookViewer } from "../viewer/context";
 import { madeText } from "./command";
-import { type ExportPhase, exportStoreOf, sameMoves } from "./exportStore";
+import { type ExportPhase, exportStoreOf, isOutdated, sameMoves } from "./exportStore";
 import { failureView } from "./failure";
 import { abandonExport, confirmLeave, isUnsaved, losesExport } from "./leave";
 
@@ -126,17 +126,17 @@ export function useBookExport({
         phase,
         running,
         percent: running ? phase.percent : null,
-        unsaved: isUnsaved(phase),
+        // 変える前の定跡を、保存するように勧めない。
+        unsaved: isUnsaved(phase) && !(phase.kind === "done" && isOutdated(phase, state)),
         start: () => void store.start(),
         cancel: store.cancel,
         save: () => void store.save(),
         async open() {
             const source = await store.source();
             if (!source) return;
-            const left = await store.carry(source);
             // 新しい定跡を、前の定跡の足した手の欄のまま始めない。
             actions.setPanel("moves");
-            await actions.openBook(source, { keepView: true, left });
+            await actions.openBook(source, { keepView: true });
         },
     };
 }

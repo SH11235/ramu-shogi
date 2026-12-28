@@ -17,7 +17,11 @@ interface CandidateRowsOptions extends Pick<MoveTable, "best" | "next" | "played
     reads?: {
         /** これから値が入る手。 */
         waits: readonly string[];
+        /** 定跡に無い手を足すと入る、先の局面の値。定跡に戻らなければ null。 */
+        lands: (usi: string) => number | null;
     };
+    /** マウスかキーで見ている行の手。 */
+    looked: string | null;
     /** 行の右端のボタン。 */
     action: (row: MoveRow) => ReactNode;
     /** 評価値がいま替わった手か。 */
@@ -37,6 +41,7 @@ export function candidateRows({
     played,
     ahead,
     reads,
+    looked,
     action,
     isChanged,
     onSelect,
@@ -53,16 +58,16 @@ export function candidateRows({
                 <BookCandidateRow
                     position={position}
                     previousMove={previousMove}
-                    move={book ?? { usi, value: null, origin: null }}
+                    move={book ?? { usi, value: reads?.lands(usi) ?? null, origin: null }}
                     rank={rank}
                     best={isBest}
                     ahead={ahead(usi)}
                     next={usi === next}
                     played={usi === played}
+                    looked={usi === looked}
                     read={
                         reads && {
                             score: read?.score ?? null,
-                            pv: read?.pv ?? [],
                             waits: reads.waits.includes(usi),
                         }
                     }
@@ -77,8 +82,9 @@ export function candidateRows({
     });
 }
 
-/** 検討の値の列の名前。 */
-export const readColumns = () => ({
-    value: t("bookPage.analyze.book"),
-    read: t("bookPage.analyze.reading"),
+/** 列の名前。`reads` は、検討の値も並べている間。 */
+export const columnNames = (reads: boolean) => ({
+    value: reads ? t("bookPage.analyze.book") : t("bookPage.tree.value"),
+    read: reads ? t("bookPage.analyze.reading") : undefined,
+    ahead: t("bookPage.moves.ahead"),
 });

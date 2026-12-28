@@ -4,10 +4,16 @@ import type { CutMove } from "../view";
 /** 渡された棋譜が、定跡のどこまでに当たるか。 */
 export type Conclusion =
     /**
-     * `ply` の手から先が、全部定跡に無い。`strays` は、その前にも外れた手。`landing` は、候補手のある最後の
-     * 局面。
+     * `ply` の手から先が、全部定跡に無い。`ends` は、その手前で定跡の方が終わっていたこと。`strays` は、
+     * その前にも外れた手。`landing` は、候補手のある最後の局面。
      */
-    | { kind: "left"; ply: number; strays: readonly number[]; landing: number }
+    | {
+          kind: "left";
+          ply: number;
+          ends: boolean;
+          strays: readonly number[];
+          landing: number;
+      }
     | { kind: "throughout" }
     /** 途中で外れたが、最後の局面は定跡にある。 */
     | { kind: "returned"; strays: readonly number[] }
@@ -26,7 +32,8 @@ export function concludeRecord(record: readonly Reached[], cut: CutMove | null):
         const { ply } = reason;
         if (ply <= last.ply) {
             const strays = outside.filter((at) => at < ply);
-            return { kind: "left", ply, strays, landing: lastPly };
+            const ends = reason.kind === "bookUntil";
+            return { kind: "left", ply, ends, strays, landing: lastPly };
         }
     }
     if (cut) return { kind: "cut", ply: last.ply + 1 };

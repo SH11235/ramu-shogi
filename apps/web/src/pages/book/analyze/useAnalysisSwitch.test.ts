@@ -45,13 +45,15 @@ it("始めたら、手を進めても別の手順を開いても読み続け、�
     expect(analysis.now().reading).toBe(false);
 });
 
-it("書き出しの間は読まず、終わっても勝手には始めない", () => {
+it("書き出しの間は休み、終わったら続きを読む。間に止めたら始めない", () => {
     const analysis = mount();
     analysis.run("start");
     analysis.export(true);
     expect(analysis.now().reading).toBe(false);
-    analysis.run("start");
-    expect(analysis.now().reading).toBe(false);
+    analysis.export(false);
+    expect(analysis.now().reading).toBe(true);
+    analysis.export(true);
+    analysis.run("stop");
     analysis.export(false);
     expect(analysis.now().reading).toBe(false);
 });

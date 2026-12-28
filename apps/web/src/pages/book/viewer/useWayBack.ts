@@ -1,35 +1,50 @@
 import { t } from "@shogi/i18n";
 import { useRouter } from "@tanstack/react-router";
-import { openingName } from "../open/text";
-import { isSampleOpening, SAMPLE_ID } from "../sample";
-import { isAway } from "../view";
-import { useBookViewer } from "./context";
+import { viewName } from "../open/text";
+import { SAMPLE_ID } from "../sample";
+import { type BookView, isAway, startsLoose } from "../view";
+import { type BookViewer, useBookViewer } from "./context";
 
 export interface WayBack {
     label: string;
-    /** スマホの帯で、表題の右に収まる短い言い方。 */
+    /** スマホの帯で、2 段に書くときの上の段。1 段で足りれば省く。 */
+    name?: string;
+    /** スマホの帯に書く言い方。 */
     short: string;
     onSelect: () => void;
 }
 
+/** 戻る先の名前と手数。 */
+function targetText(view: BookView, book: BookViewer["book"]): Omit<WayBack, "onSelect"> {
+    const target = isAway(view) ? { ...view, ...view.opened } : (view.before ?? view);
+    const { from, line, opened, ply: n } = target;
+    const isKifu = opened.from === "kifu" && (from === "kifu" || from === "book");
+    const isBook = from === "book" && book.id !== SAMPLE_ID;
+    // ファイルの名前は、押す所に書くには長い。
+    const name = isKifu
+        ? t("bookPage.viewer.recordShort")
+        : isBook
+          ? t("bookPage.open.title")
+          : viewName(target, book);
+    if (startsLoose(target) && n === line.startPly) {
+        const label = t("bookPage.viewer.returnToStart", { name });
+        return { label, short: label };
+    }
+    const label = isKifu
+        ? t("bookPage.viewer.returnToKifu", { n })
+        : t("bookPage.viewer.returnTo", { name, n });
+    return { label, name, short: t("bookPage.viewer.returnShort", { n }) };
+}
+
 /**
- * 戻る道。開いた手順から分かれていれば、分かれた所へ。分かれていなければ、研究ノートか対局から
- * 来たときだけ、そこへ。2 つを並べると、どちらが何を戻すのか分からなくなる。
+ * 戻る道。開いた手順から分かれていれば、分かれた所へ。分かれていなければ、これを開く前の画面へ。どちらも
+ * 無ければ、研究ノートか対局から来たときだけ、そこへ。2 つを並べると、どちらが何を戻すのか分からなくなる。
  */
 export function useWayBack(): WayBack | null {
     const { book, view, actions } = useBookViewer();
     const { history } = useRouter();
-    if (isAway(view)) {
-        const { from, opening, ply: n } = view.opened;
-        let label = t("bookPage.viewer.returnToLine");
-        if (from === "kifu") {
-            label = t("bookPage.viewer.returnToKifu", { n });
-        } else if (from === "book" && book.id === SAMPLE_ID) {
-            const name = openingName(isSampleOpening(opening) ? opening : undefined);
-            label = t("bookPage.viewer.returnToOpening", { name, n });
-        }
-        const short = t("bookPage.viewer.returnShort", { n });
-        return { label, short, onSelect: actions.backToOpened };
+    if (isAway(view) || view.before) {
+        return { ...targetText(view, book), onSelect: actions.goBack };
     }
     const from = history.location.state.bookOrigin;
     if (!from) return null;

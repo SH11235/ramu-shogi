@@ -12,13 +12,12 @@ import { bookWorksOf, workText } from "./bookWorks";
 const told = new WeakSet<AfterOpen>();
 
 /**
- * 定跡を開いた後の、押すか × で閉じるまで残る知らせ。元の定跡に残った手、前の足した手の引き継ぎ、
- * 残せなかった切り出しの保存、ブラウザに残すかを 1 つずつ出す。`hidden` は、ほかの知らせか欄を出している間。
+ * 定跡を開いた後の、押すか × で閉じるまで残る知らせ。前の足した手の引き継ぎ、残せなかった切り出しの保存、
+ * ブラウザに残すかを 1 つずつ出す。`hidden` は、ほかの知らせか欄を出している間。
  */
 export function OpenNotices({ hidden }: { hidden: boolean }) {
     const { client, book, after, view, failure, actions } = useBookViewer();
-    const { different, inherit, left, unstored, offersStore, given } = after;
-    const [showsLeft, setShowsLeft] = useState(left !== null && !told.has(after));
+    const { different, inherit, unstored, offersStore, given } = after;
     const [asksInherit, setAsksInherit] = useState(inherit !== null && !told.has(after));
     const [asksSave, setAsksSave] = useState(unstored !== null && !told.has(after));
     const [asksStore, setAsksStore] = useState(offersStore && !told.has(after));
@@ -35,7 +34,6 @@ export function OpenNotices({ hidden }: { hidden: boolean }) {
         // 引き継ぎを尋ねるときは、その知らせの中に書く。
         if (different && !inherit) actions.notify({ message: t("bookPage.open.differentFile") });
         if (given?.message) actions.notify({ message: given.message, persistent: true });
-        if (given?.image) actions.openImage(given.image);
     });
     useEffect(() => {
         if (told.has(after)) return;
@@ -86,20 +84,6 @@ export function OpenNotices({ hidden }: { hidden: boolean }) {
     }
 
     if (hidden) return null;
-    if (left && showsLeft) {
-        return (
-            <BookNotice
-                key="left"
-                message={t("bookPage.open.leftBehind", { n: left.moves })}
-                action={{
-                    label: t("bookPage.open.toOriginal"),
-                    onSelect: () => actions.returnTo(left.from),
-                }}
-                persistent
-                onDismiss={() => setShowsLeft(false)}
-            />
-        );
-    }
     if (inherit && asksInherit) {
         return (
             <BookNotice

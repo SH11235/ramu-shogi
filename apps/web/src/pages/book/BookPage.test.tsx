@@ -25,7 +25,7 @@ import { type BookView, openLine, startView } from "./view";
 type ViewerProps = Screen & { client: BookClient; book: OpenBook; initial: BookView };
 interface Screen {
     onOpen: (source: BookSource, options?: OpenOptions) => void;
-    onClose: (next?: string) => void;
+    onClose: () => void;
 }
 const page = vi.hoisted(() => ({
     client: {} as Partial<BookClient>,
@@ -133,8 +133,12 @@ async function show(before?: (history: RouterHistory) => void) {
             router.history[step]();
             await settle();
         },
-        async close(next?: string) {
-            page.screen.onClose?.(next);
+        async visit(url: string) {
+            router.history.push(url);
+            await settle();
+        },
+        async close() {
+            page.screen.onClose?.();
             await settle();
         },
     };
@@ -204,19 +208,6 @@ it.each([
         isOutdated.mockReset().mockResolvedValue(false);
     },
 );
-
-it("手を残して別の定跡を開いたら、残した定跡を伝え、そこへ戻れる", async () => {
-    const { start, finish, close } = await show();
-    await start(MINE);
-    await finish();
-    await start(SAMPLE, { left: 2 });
-    await finish();
-    expect(page.screen).toMatchObject({ after: { left: { from: "mine", moves: 2 } } });
-    await close("mine");
-    await finish();
-    expect(screen.getByText("mine を開いた")).toBeTruthy();
-    expect(page.screen).toMatchObject({ after: { left: null } });
-});
 
 it("書き出しの途中で別の定跡を開くときは 1 度だけ尋ね、開けてから止める", async () => {
     const { start, finish } = await show();
@@ -294,8 +285,8 @@ describe("残せていない足した手がある定跡から離れる", () => {
     }
 
     it("離れてよいと答えたら、移った先の定跡を開くときに、もう尋ねない", async () => {
-        const { finish, close } = await leaving();
-        await close("sample");
+        const { finish, visit } = await leaving();
+        await visit("/book?book=sample");
         await finish();
         expect(screen.getByText("sample を開いた")).toBeTruthy();
         expect(confirmDialog).toHaveBeenCalledTimes(1);

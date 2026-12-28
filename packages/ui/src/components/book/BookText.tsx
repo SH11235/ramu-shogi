@@ -37,63 +37,36 @@ export function BookNoValue({ label }: { label: string }) {
     );
 }
 
-interface FitTextProps {
+interface EitherTextProps {
     children: ReactNode;
-    short?: ReactNode;
-    align?: "center" | "start";
+    /** `children` が 1 行に入らないときに、代わりに出すもの。 */
+    short: ReactNode;
 }
 
-export function FitText({ children, short, align = "center" }: FitTextProps) {
+/** 1 行に入る方を出す。字を横に縮めると、隣の行と書体が違って見える。 */
+export function EitherText({ children, short }: EitherTextProps) {
     const box = useRef<HTMLSpanElement>(null);
     const full = useRef<HTMLSpanElement>(null);
-    const compact = useRef<HTMLSpanElement>(null);
-    const [fit, setFit] = useState({ short: false, scale: 1 });
+    const [shortens, setShortens] = useState(false);
     useLayoutEffect(() => {
-        const outer = box.current,
-            normal = full.current,
-            reduced = compact.current;
-        if (!outer || !normal) return;
-        function measure() {
-            if (!outer || !normal || !outer.clientWidth) return;
-            const useShort = !!reduced && normal.offsetWidth > outer.clientWidth;
-            const width = useShort ? reduced.offsetWidth : normal.offsetWidth;
-            setFit({ short: useShort, scale: Math.min(1, outer.clientWidth / width) });
-        }
+        const outer = box.current;
+        const text = full.current;
+        if (!outer || !text) return;
+        const measure = () =>
+            setShortens(outer.clientWidth > 0 && text.offsetWidth > outer.clientWidth);
         measure();
         const observer = new ResizeObserver(measure);
         observer.observe(outer);
-        observer.observe(normal);
-        if (reduced) observer.observe(reduced);
+        observer.observe(text);
         return () => observer.disconnect();
     }, []);
     return (
-        <span
-            ref={box}
-            className={cn(
-                "grid min-w-0 w-full grid-cols-1 overflow-hidden whitespace-nowrap",
-                align === "center" ? "justify-items-center" : "justify-items-start",
-            )}
-        >
-            <span
-                ref={full}
-                className={cn(
-                    "col-start-1 row-start-1 w-max",
-                    align === "start" && "origin-left",
-                    fit.short && "invisible",
-                )}
-                style={{ transform: `scaleX(${fit.scale})` }}
-            >
+        <span ref={box} className="relative block min-w-0 overflow-hidden whitespace-nowrap">
+            {/* 隠した方が、親の幅を広げないようにする。 */}
+            <span ref={full} className={cn("block w-max", shortens && "invisible absolute")}>
                 {children}
             </span>
-            {short != null && (
-                <span
-                    ref={compact}
-                    className={cn("col-start-1 row-start-1 w-max", !fit.short && "invisible")}
-                    style={{ transform: `scaleX(${fit.scale})` }}
-                >
-                    {short}
-                </span>
-            )}
+            {shortens && <span className="block truncate">{short}</span>}
         </span>
     );
 }

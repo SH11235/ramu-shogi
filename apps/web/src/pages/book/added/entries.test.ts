@@ -148,6 +148,13 @@ describe("取り消した所", () => {
         expect(shown([first, second, third, other], [removed])).not.toContain("(3手)");
     });
 
+    it("同じ手をまた足したら消え、また取り消したら新しい方だけを残す", () => {
+        const again = { ...first, id: "もう一度" };
+        const old = removal("前", first);
+        expect(shown([again], [old])).toEqual(["3g3f"]);
+        expect(shown([other], [old, removal("後", again)])).toEqual(["(後)", "1g1f"]);
+    });
+
     it("続きだけを取り消した後に元の手も取り消したら、元の手を先に戻してもらう", () => {
         const tail = removal("続き", second);
         const head = removal("最初", first);

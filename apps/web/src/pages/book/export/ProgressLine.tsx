@@ -7,7 +7,8 @@ export function ProgressLine({ percent, label }: { percent: number; label: strin
             value={percent}
             aria-label={label}
             className="h-1"
-            indicatorClassName="bg-wafuu-sumi"
+            // 遅れて伸びると、横に書いた割合と合わない。
+            indicatorClassName="bg-wafuu-sumi transition-none"
         />
     );
 }

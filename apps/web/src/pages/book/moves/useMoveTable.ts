@@ -7,12 +7,6 @@ import { useBookViewer } from "../viewer/context";
 import { shortlist } from "./shortlist";
 import { type ShownPosition, useShownPosition } from "./useShownPosition";
 
-interface OpenedMoves {
-    sfen: string;
-    /** 表の「ほか n」を押した。棋譜から開いたときは、上から見せる。 */
-    reveals: boolean;
-}
-
 /** 行の順。検討の間は、読みが進んでも、足した手で定跡の順位が替わっても、出ている行を動かさない。 */
 export interface HeldOrder {
     /** 定跡の手を 1 位から。空なら、定跡に無い局面。 */
@@ -87,6 +81,14 @@ export function holdOrder(
     };
 }
 
+/** 定跡の順位。評価値の同じ手は、同じ順位にする。 */
+function rankOf(moves: ShownPosition["at"]["moves"], usi: string): number | null {
+    const move = moves.find((move) => move.usi === usi);
+    if (!move) return null;
+    const first = move.value === null ? move : moves.find(({ value }) => value === move.value);
+    return moves.indexOf(first ?? move) + 1;
+}
+
 /** 定跡に無い棋譜の手は、いつも先頭に出す。 */
 export const listRows = (
     { book, rows }: Pick<HeldOrder, "book" | "rows">,
@@ -114,8 +116,8 @@ export interface MoveTable extends ShownPosition {
     best: string | null;
     /** 「ほか n」を押して出した、初めの行の位置。押していなければ null。 */
     revealed: number | null;
-    /** 局面 `sfen` の手を全部出す。 */
-    open: (sfen: string, reveals: boolean) => void;
+    /** 「ほか n」の手も出す。 */
+    open: () => void;
     /** 「ほか n」に畳む。 */
     fold: () => void;
     /** 押そうとしている間は、新しい行を足さない。値は替え続ける。 */
@@ -132,19 +134,20 @@ export function useMoveTable(
     const { view, current } = useBookViewer();
     const shown = useShownPosition();
     const { at, next, played } = shown;
-    const [opened, setOpened] = useState<OpenedMoves | null>(null);
+    /** 「ほか n」を開いた局面。 */
+    const [opened, setOpened] = useState<string | null>(null);
     /** 局面ごとの順。離れて戻っても、足した手の行を動かさない。 */
     const [held, setHeld] = useState<ReadonlyMap<string, HeldOrder>>(new Map());
     const [still, setStill] = useState(false);
     // 離れて戻ったら、また近い手だけにする。
-    if (opened && opened.sfen !== current.sfen) setOpened(null);
+    if (opened !== null && opened !== current.sfen) setOpened(null);
 
     const found = view.panel === "analyze" ? readings.get(at.sfen) : undefined;
     const reading = found && found.placed.length > 0 ? found : null;
     const reads =
         view.panel === "analyze" && at.known !== null && (analysis.reading || reading !== null);
 
-    const full = opened?.sfen === at.sfen;
+    const full = opened === at.sfen;
     const order = holdOrder(reads ? held.get(at.sfen) : undefined, {
         at,
         brief: shortlist(at.moves, SHOWN_MOVES, [next, played]).map(({ usi }) => usi),
@@ -156,6 +159,8 @@ export function useMoveTable(
     });
     if (reads && held.get(at.sfen) !== order) setHeld(new Map(held).set(at.sfen, order));
     if (view.panel !== "analyze" && held.size > 0) setHeld(new Map());
+    // 「読みを隠す」を押すと、マウスの下のボタンごと欄が替わり、離れたことが届かない。
+    if (view.panel !== "analyze" && still) setStill(false);
 
     const { book, brief, rows, rest } = order;
     const listed = listRows(order, played);
@@ -165,7 +170,7 @@ export function useMoveTable(
             usi,
             book: at.moves.find((move) => move.usi === usi) ?? null,
             // 取り消した手は、行だけを残す。
-            rank: index === -1 || !at.moves.some((move) => move.usi === usi) ? null : index + 1,
+            rank: index === -1 ? null : rankOf(at.moves, usi),
             read: reading?.placed.find((move) => move.usi === usi) ?? null,
         };
     };
@@ -186,11 +191,8 @@ export function useMoveTable(
         reading,
         wants: at.sfen === current.sfen ? [...new Set(wants)] : [],
         best: (reading && rankMoves(reading)[0]) ?? (first?.value != null ? first.usi : null),
-        revealed:
-            full && opened.reveals && rest.length > 0
-                ? listed.findIndex((usi) => rest.includes(usi))
-                : null,
-        open: (sfen, reveals) => setOpened({ sfen, reveals }),
+        revealed: full && rest.length > 0 ? listed.findIndex((usi) => rest.includes(usi)) : null,
+        open: () => setOpened(at.sfen),
         fold: () => setOpened(null),
         keepStill: setStill,
     };

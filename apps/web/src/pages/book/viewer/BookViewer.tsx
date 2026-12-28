@@ -14,7 +14,7 @@ import { useEvaluatorDialog } from "../analyze/useEvaluatorDialog";
 import type { OpenFailure, OpenOptions } from "../BookPage";
 import { useBookExport } from "../export/useBookExport";
 import { asOpened, locate, type Received } from "../give/receive";
-import { useCutNotice, useRecordOutcome } from "../give/useConclusion";
+import { useRecordOutcome } from "../give/useConclusion";
 import { ViewerGive } from "../give/ViewerGive";
 import type { ImageReview } from "../image/reading";
 import { APP_HEADER_HEIGHT, BOOK_GAP, rem } from "../layout";
@@ -30,23 +30,22 @@ import { covers, useBookLine } from "../useBookLine";
 import { useBookView } from "../useBookView";
 import {
     type BookView,
-    backToOpened,
-    backToOrigin,
+    backTo,
     choose,
     flip,
+    goBack,
     goTo,
-    isAway,
     isBrowsing,
     isUntouched,
     openLine,
     openSimilar,
+    replacesBoard,
     setPanel,
 } from "../view";
 import { AboutDialog } from "./AboutDialog";
 import { BoardColumn } from "./BoardColumn";
 import { BookTitle } from "./BookTitle";
 import {
-    type BoardMarks,
     type BoardOverride,
     BookViewerContext,
     type Notice,
@@ -72,27 +71,24 @@ interface BookViewerProps {
     /** 続けて別の定跡を開こうとして、開けなかった。 */
     openFailure: OpenFailure | null;
     onOpen: (source: BookSource, options?: OpenOptions) => Promise<void>;
-    /** 開く前の画面へ。`next` があれば、前に開いたその定跡へ。 */
-    onClose: (next?: string) => void;
+    /** 開く前の画面へ。 */
+    onClose: () => void;
 }
 
 /** 評価値の替わった手を光らせておく時間。 */
 const CHANGED_MS = 2000;
 
 interface ScreenProps {
-    marks: BoardMarks | null;
     override: BoardOverride | null;
-    preview: string | null;
     notice: { id: number; notice: Notice } | null;
     onDismiss: () => void;
 }
 
-function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps) {
+function BookScreen({ override, notice, onDismiss }: ScreenProps) {
     const viewer = useBookViewer();
-    const { layout, view } = viewer;
+    const { layout, view, preview } = viewer;
     const [dialog, setDialog] = useState<"about" | "help" | null>(null);
     const way = useWayBack();
-    useCutNotice();
     const exporting = useBookExport(viewer);
     const analysis = useAnalysisSwitch(viewer, exporting.running);
     // 取れなかったときに別のものを選んだら、そのまま検討を始める。
@@ -101,7 +97,7 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
     );
     const [reader, setReader] = useState(NOTHING_READ);
     const table = useMoveTable(analysis, reader.readings);
-    const tree = useTreeView(viewer.line[0].sfen);
+    const tree = useTreeView(viewer.line[0].sfen, viewer.view);
     const showsTree = useShowsTree(tree);
     useBookKeys(viewer, {
         // 数字は順位と同じにする。先頭に出る、定跡に無い棋譜の手は数えない。
@@ -125,8 +121,8 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
     const browsing = isBrowsing(view);
     // 足した手の欄は、同じことを欄の中に出している。
     const notStored = viewer.state.additions.unkept && view.panel !== "added";
-    // スマホで押すまで残る知らせは下端に出し、欄をその分低くする。
-    const lowers = phone && (notice ? notice.notice.persistent : notStored);
+    // スマホで押す物のある知らせは、盤を隠さないように下端に出し、欄をその分低くする。
+    const lowers = phone && (notice ? notice.notice.persistent || notice.notice.action : notStored);
     // 下端にボタンを持つ欄では、知らせで覆わない。スマホでは題の下に、ほかでは題の右の空きに出す。
     const onTop = !browsing && !lowers && !besideLine(viewer);
     // スマホで見ている間の、すぐ消える知らせは、次の手の行も帯のボタンも隠さないように、盤の上端に重ねる。
@@ -146,7 +142,7 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                           onTop ? "top-0.5 right-12 max-w-96" : "right-0 bottom-0 max-w-full",
                       ],
                 // 押す物の無い知らせは、下の盤を押せるままにする。
-                onBoard && !notice.notice.action && "pointer-events-none",
+                onBoard && "pointer-events-none",
             )}
             style={
                 phone && (onTop || onBoard)
@@ -216,12 +212,11 @@ function BookScreen({ marks, override, preview, notice, onDismiss }: ScreenProps
                             ? {
                                   best: table.best,
                                   // 薦める手と見比べる印。1 本だけだと、薦める手に見える。
-                                  played: table.best && table.played,
+                                  next: table.best && (table.played ?? table.next),
                                   preview: table.reads ? null : preview,
                               }
                             : null
                     }
-                    marks={marks}
                     override={override}
                 />
                 {phone ? (
@@ -257,16 +252,17 @@ export function BookViewer({
     const room = useNoticeRoom(layout);
     const { moves: shownMoves, failure, ...shown } = useBookLine(book, view, state.additions);
     const record = useRecordOutcome(view, shown.line);
-    const [image, setImage] = useState<ImageReview | null>(null);
+    const [image, setImage] = useState<ImageReview | null>(
+        after.given?.image ? { file: after.given.image, unread: true } : null,
+    );
     const [placing, setPlacing] = useState(NOT_PLACED);
     const [preview, setPreview] = useState<{ at: string; usi: string } | null>(null);
-    const [marks, setBoardMarks] = useState<BoardMarks | null>(null);
     const [override, setBoardOverride] = useState<BoardOverride | null>(null);
     const [notice, setNotice] = useState<{ id: number; notice: Notice } | null>(null);
     const [changed, setChanged] = useState<ReadonlySet<string>>(new Set());
     const [reported, setReported] = useState(openFailure);
-    /** 開いたときに出ていた手順。 */
-    const [firstLine] = useState(initial.line);
+    const [startsInPanel] = useState(replacesBoard(initial.panel));
+    const entering = startsInPanel && replacesBoard(view.panel) && isUntouched(view);
 
     const { sfen } = shown.current;
     // 行ごと替わると、マウスが離れた知らせは来ない。
@@ -309,12 +305,10 @@ export function BookViewer({
             update((now) => choose(now, usi, shownIn(now), at, then));
         },
         open(line, from, options) {
-            // 入口で画像や駒を並べる欄を選んだら、後ろに出ているだけの手順へは戻らない。
-            const isBehind = !isAway(view) || view.line === firstLine;
-            const opens = (after.given?.image != null && isBehind) || isUntouched(view);
             const show = (found: Received) => {
                 const received = { ...found, options: { ...options, ...found.options } };
-                const at = opens ? asOpened(received) : received;
+                // まだ何も見ていなければ、後ろに出ているだけの初めの局面へは戻らない。
+                const at = isUntouched(view) ? asOpened(received) : received;
                 update((now) => openLine(now, at.line, at.from, at.options));
             };
             const asGiven: Received = { line, from, options: {} };
@@ -323,9 +317,10 @@ export function BookViewer({
             locate(book, line, from).then(show, () => show(asGiven));
         },
         openSimilar: (found, index) => update((now) => openSimilar(now, found, index)),
-        backToOpened: () => update(backToOpened),
-        backToOrigin: (ply) => update((now) => backToOrigin(now, ply)),
+        goBack: () => update(goBack),
+        backToOrigin: (ply) => update((now) => backTo(now, ply)),
         setPanel: (panel) => update((now) => setPanel(now, panel)),
+        closePanel: () => (entering ? onClose() : update((now) => setPanel(now, "moves"))),
         openImage(file) {
             setImage({ file, unread: true });
             update((now) => setPanel(now, "image"));
@@ -333,10 +328,9 @@ export function BookViewer({
         flip: () => update(flip),
         notify,
         markChanged: (keys) => setChanged(new Set(keys)),
-        openBook: (source, { keepView, view: chosen, left } = {}) =>
-            onOpen(source, { view: keepView ? latestView() : chosen, left }),
-        returnTo: onClose,
-        closeBook: () => onClose(),
+        openBook: (source, { keepView, view: chosen } = {}) =>
+            onOpen(source, { view: keepView ? latestView() : chosen }),
+        closeBook: onClose,
     };
 
     const viewer: Viewer | null = layout && {
@@ -346,6 +340,7 @@ export function BookViewer({
         after,
         state,
         view,
+        entering,
         layout,
         record,
         image,
@@ -355,12 +350,12 @@ export function BookViewer({
         actions,
         setImage,
         setPlacing,
+        preview: preview?.at === sfen ? preview.usi : null,
         setPreview: (usi) =>
             setPreview((old) => {
                 if (usi === null) return null;
                 return old?.at === sfen && old.usi === usi ? old : { at: sfen, usi };
             }),
-        setBoardMarks,
         setBoardOverride,
     };
     return (
@@ -378,9 +373,7 @@ export function BookViewer({
                 <BookViewerContext value={viewer}>
                     <ViewerGive>
                         <BookScreen
-                            marks={marks}
                             override={override}
-                            preview={preview?.usi ?? null}
                             notice={notice}
                             onDismiss={() => setNotice(null)}
                         />

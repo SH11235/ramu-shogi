@@ -7,8 +7,6 @@ export interface AfterOpen {
     different: boolean;
     /** 引き継げる、前の定跡か、同じ名前の定跡の足した手。 */
     inherit: { from: string; moves: number } | null;
-    /** 書き出した定跡へ写せずに、元の定跡 `from` に残った、足した手の数。 */
-    left: { from: string; moves: number } | null;
     /** ブラウザに残せずに開いた、切り出した定跡。ファイルに保存しなければ、閉じると無くなる。 */
     unstored: File | null;
     /** 次も開けるように、ブラウザに残すかを尋ねる。初めて開いたときと、残してあった写しが無くなったときだけ。 */
@@ -17,7 +15,7 @@ export interface AfterOpen {
     given: { message: string | null; image: File | null } | null;
 }
 
-interface OpenedFrom extends Partial<Pick<AfterOpen, "given" | "left">> {
+interface OpenedFrom extends Partial<Pick<AfterOpen, "given">> {
     /** この画面で書き出したか切り出したファイル。 */
     made?: boolean;
 }
@@ -27,7 +25,7 @@ export function afterOpen(
     source: BookSource,
     recent: readonly RecentBook[],
     book: Pick<OpenBook, "id" | "name" | "reopenable">,
-    { given = null, left = null, made = false }: OpenedFrom = {},
+    { given = null, made = false }: OpenedFrom = {},
 ): AfterOpen {
     const asked = source.kind === "recent" ? recent.find(({ id }) => id === source.id) : undefined;
     const different = asked !== undefined && asked.id !== book.id;
@@ -42,7 +40,6 @@ export function afterOpen(
     return {
         different,
         inherit: previous ? { from: previous.id, moves: previous.addedMoves } : null,
-        left,
         unstored,
         offersStore:
             !book.reopenable &&

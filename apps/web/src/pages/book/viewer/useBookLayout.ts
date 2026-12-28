@@ -29,7 +29,7 @@ export function useBookLayout(): {
 }
 
 /**
- * スマホで下端に重なる、押すまで残る知らせの分だけ、欄を低くする高さと、ページを伸ばす高さ。
+ * スマホで下端に重なる知らせの分だけ、欄を低くする高さと、ページを伸ばす高さ。
  * 縦に送る低い窓では、欄を低くすると中身を送る所が残らないので、代わりにページを伸ばす。
  */
 export function useNoticeRoom(layout: BookLayout | null): { panel: number; page: number } {

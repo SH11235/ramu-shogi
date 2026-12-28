@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestBook, HIRATE } from "../book-test-support";
 import type { AfterOpen } from "../open/afterOpen";
 import { sampleLine } from "../sample";
-import { type BookView, choose, setPanel, startView } from "../view";
+import { type BookView, setPanel, startView } from "../view";
 import { BookViewer } from "./BookViewer";
 import { useBookViewer } from "./context";
 
@@ -37,7 +37,6 @@ vi.mock("../image/ImagePanel", () => ({
 const NOTHING: AfterOpen = {
     different: false,
     inherit: null,
-    left: null,
     unstored: null,
     offersStore: false,
     given: null,
@@ -66,6 +65,7 @@ const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve
 
 async function show(initial: BookView, after = NOTHING) {
     const rootRoute = createRootRoute();
+    const onClose = vi.fn();
     const page = () => (
         <BookViewer
             client={{ recent: async () => [] } as unknown as BookClient}
@@ -74,7 +74,7 @@ async function show(initial: BookView, after = NOTHING) {
             initial={initial}
             openFailure={null}
             onOpen={async () => undefined}
-            onClose={() => undefined}
+            onClose={onClose}
         />
     );
     const history = createMemoryHistory({ initialEntries: ["/book"] });
@@ -94,6 +94,7 @@ async function show(initial: BookView, after = NOTHING) {
     await settle();
     return {
         router,
+        onClose,
         async go(step: "back" | "forward") {
             router.history[step]();
             await settle();
@@ -113,9 +114,7 @@ const title = () => screen.getByRole("heading", { level: 1 }).textContent;
 /** いまの局面の読み上げ。 */
 const place = () => screen.getAllByRole("status")[0].textContent;
 const lineRows = () => {
-    const list = screen
-        .getByRole("heading", { name: /^(棋譜|定跡の手順)$/ })
-        .closest("section") as HTMLElement;
+    const list = screen.getByRole("heading", { name: "棋譜" }).closest("section") as HTMLElement;
     return within(list)
         .getAllByRole("listitem")
         .map(({ textContent }) => textContent?.replace(/別の手$/, ""));
@@ -173,8 +172,9 @@ describe("渡された棋譜", () => {
     it("反則の手の前で開き、止めた所と、その先が定跡の続きだと分かる", async () => {
         const { paste, press } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
         await paste(kifu("甲", "1 ２六歩(27)\n2 ８四歩(83)\n3 ２五歩打\n4 ３四歩(33)"));
-        const told = "3手目 ☗2五歩打 は反則なので、2手目までを開きました";
-        expect(screen.getByText(told)).toBeTruthy();
+        const told = "3手目 ☗2五歩打 は反則";
+        // 候補の上の 1 行と、棋譜の止めた所で、同じ言葉を使う。
+        expect(screen.getAllByText(told)).toHaveLength(2);
         // 止めた所は、押せる手の行と違う形で、わけも書く。
         expect(lineRows()).toEqual([
             "0開始局面",
@@ -186,14 +186,13 @@ describe("渡された棋譜", () => {
             "4☖8五歩+41",
         ]);
         await press("1 手進む（→）");
-        expect(screen.getByText(told)).toBeTruthy();
+        expect(screen.getAllByText(told)).toHaveLength(2);
     });
 
     it("駒の無い升から動かした反則は、升の名前で書く", async () => {
         const { paste } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
         await paste("position startpos moves 2g2f 8c8d 2g2f");
-        const told = "3手目 ☗2七 → 2六 は反則なので、2手目までを開きました";
-        expect(screen.getByText(told)).toBeTruthy();
+        expect(screen.getAllByText("3手目 ☗2七 → 2六 は反則")).toHaveLength(2);
     });
 
     it("2 局目から戻ると、表題も 1 局目に戻る", async () => {
@@ -219,15 +218,15 @@ describe("スマホの帯", () => {
 
     it("戦型の名前の下に、どの定跡かを書く", async () => {
         await show(startView(YAGURA, 2, { opening: "yagura" }));
-        expect(title()).toBe("矢倉見本の定跡");
+        expect(title()).toBe("矢倉付属の定跡");
     });
 
-    it("分かれても題は残し、戻る先の手数だけのボタンを足す", async () => {
+    it("分かれても題は残し、戻る先の名前と手数のボタンを足す", async () => {
         const { press } = await show(startView(YAGURA, 2, { opening: "yagura" }));
         await press(/^2六歩/);
         expect(title()).toContain("矢倉");
         const back = screen.getByRole("button", { name: "矢倉の2手目へ戻る" });
-        expect(back.textContent).toBe("2手目へ");
+        expect(back.textContent).toBe("矢倉2手目へ");
         await press("矢倉の2手目へ戻る");
         expect(place()).toBe("2手目 ☖8四歩");
     });
@@ -251,8 +250,6 @@ describe("画像の局面", () => {
         const { router } = await openPictured(hirate);
         expect(place()).toBe("1手目 ☗2六歩");
         expect(lineRows()?.slice(0, 2)).toEqual(["0開始局面", "1☗2六歩+44"]);
-        // 局面だけを渡した人の棋譜ではない。
-        screen.getByRole("heading", { name: "定跡の手順" });
         // 端末の外に残る URL には、渡された局面を書かない。
         expect(Object.keys(router.state.location.search)).toEqual(["book", "given"]);
     });
@@ -261,7 +258,7 @@ describe("画像の局面", () => {
         width = 390;
         height = 664;
         await openPictured(startView(YAGURA, 2, { opening: "yagura" }));
-        expect(title()).toBe("画像の局面見本の定跡");
+        expect(title()).toBe("画像の局面付属の定跡");
         screen.getByRole("button", { name: "矢倉の2手目へ戻る" });
     });
 
@@ -271,11 +268,12 @@ describe("画像の局面", () => {
         expect(screen.queryByRole("button", { name: /へ戻る$/ })).toBeNull();
     });
 
-    it("入口で渡したら、前に見ていた手順へ戻る道を出さない", async () => {
-        const viewed = startView(YAGURA, 2, { opening: "yagura" });
-        const { view } = choose(viewed, "2g2f", YAGURA.moves);
+    it("入口で渡したら、題は「画像から」で、開いた後も戻る道を出さない", async () => {
+        const { view } = setPanel(hirate, "image");
         const { press } = await show(view, { ...NOTHING, given: { message: null, image: IMAGE } });
+        expect(title()).toBe("画像から");
         await press("この局面を開く");
+        expect(title()).toBe("画像の局面");
         expect(place()).toBe("1手目 ☗2六歩");
         expect(screen.queryByRole("button", { name: /へ戻る$/ })).toBeNull();
     });
@@ -292,6 +290,45 @@ describe("画像の局面", () => {
         await show(setPanel(hirate, "image").view);
         expect(screen.getByRole("button", { name: "1 手進む（→）" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "検討" })).toBeTruthy();
+    });
+});
+
+describe("入口から始めた駒並べ", () => {
+    const hirate = startView({ start: HIRATE, startPly: 0, moves: [] });
+
+    it("何も開かずに閉じたら、選んでいない平手の盤を出さずに、入口へ戻る", async () => {
+        const { press, onClose } = await show(setPanel(hirate, "place").view);
+        await press("閉じる");
+        expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it("手順を見ている途中で開いた欄は、閉じると、見ていた局面へ戻る", async () => {
+        const { press, onClose } = await show(startView(YAGURA, 2, { opening: "yagura" }));
+        await press("局面を探す");
+        await press(/^駒を並べる/);
+        await press("閉じる");
+        expect(onClose).not.toHaveBeenCalled();
+        expect(place()).toBe("2手目 ☖8四歩");
+    });
+});
+
+describe("矢印キーで手を送ったとき", () => {
+    it("マウスで押したボタンに残ったフォーカスは外し、Tab で移したフォーカスは残す", async () => {
+        await show(startView(YAGURA, 0, { opening: "yagura" }));
+        const button = screen.getByRole("button", { name: "検討" });
+        fireEvent.pointerDown(button);
+        button.focus();
+        fireEvent.keyDown(button, { key: "ArrowRight" });
+        await settle();
+        expect(place()).toMatch(/^1手目/);
+        expect(document.activeElement).toBe(document.body);
+
+        fireEvent.keyDown(document.body, { key: "Tab" });
+        button.focus();
+        fireEvent.keyDown(button, { key: "ArrowRight" });
+        await settle();
+        expect(place()).toMatch(/^2手目/);
+        expect(document.activeElement).toBe(button);
     });
 });
 
@@ -324,9 +361,18 @@ describe("共有リンク", () => {
         screen.getByText("共有リンクのコピーに失敗しました。");
     });
 
-    it("渡した棋譜を見ている間は、URL だけでは開けないので出さない", async () => {
+    it("渡した棋譜では、定跡にある局面だけを、棋譜を書かずに送れる", async () => {
         const { paste, press } = await show(startView(YAGURA, 2, { opening: "yagura" }));
         await paste(FIRST);
+        await press("定跡のメニュー");
+        await press(COPY);
+        const url = new URL(writeText.mock.lastCall?.[0] ?? "");
+        expect(Object.fromEntries(url.searchParams)).toEqual({
+            book: "sample",
+            moves: "2g2f.8c8d",
+            ply: "2",
+        });
+        await press("最後の局面へ");
         await press("定跡のメニュー");
         screen.getByRole("button", { name: "盤を反転" });
         expect(screen.queryByRole("button", { name: COPY })).toBeNull();

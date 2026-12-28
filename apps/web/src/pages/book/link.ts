@@ -21,6 +21,7 @@ import {
     openLine,
     replacesBoard,
     restoreView,
+    searchedFrom,
     startView,
 } from "./view";
 import type { BookViewer } from "./viewer/context";
@@ -50,23 +51,40 @@ export function searchFor(
     };
 }
 
-/**
- * 共有するリンクに書くもの。URL だけではほかの端末で同じ局面を開けなければ null。手元の定跡・渡した棋譜・
- * 足した手の先と、盤にほかの局面を出している間がそう。
- */
-export function sharedSearch(
-    { view, line }: Pick<BookViewer, "view" | "line">,
-    book: string,
-): BookSearch | null {
-    if (book !== SAMPLE_ID || view.given || replacesBoard(view.panel)) return null;
-    const added = line.findIndex(({ move }, i) =>
+type SharedView = Pick<BookViewer, "book" | "view" | "line" | "current">;
+
+/** 足した手を指した後の、初めの手数。いまの手順に足した手が無ければ null。 */
+function addedPly({ line }: Pick<BookViewer, "line">): number | null {
+    const index = line.findIndex(({ move }, i) =>
         line[i - 1]?.moves.some(({ usi, origin }) => usi === move && origin === "added"),
     );
+    return index < 0 ? null : line[index].ply;
+}
+
+/**
+ * いまの局面を、ほかの端末でも同じ定跡で開けるか。手元の定跡、足した手の先、定跡に無い渡された局面と、盤に
+ * ほかの局面を出している間は開けない。
+ */
+export function isShared({ book, view, line, current }: SharedView): boolean {
+    if (book.id !== SAMPLE_ID || replacesBoard(view.panel)) return false;
+    const added = addedPly({ line });
+    if (added !== null && added <= view.ply) return false;
+    if (!view.given) return true;
+    return current.known === true && current.moves.some(({ origin }) => origin !== "added");
+}
+
+/** 共有するリンクに書くもの。渡された棋譜や局面の先なら、そこまでの手順でなく、定跡の中の手順を書く。 */
+export async function sharedSearch({ book, view, line, current }: SharedView): Promise<BookSearch> {
+    if (view.given) {
+        const { line: route, mirrored } = await book.route(current.sfen);
+        const found = !mirrored && route.moves.length > 0;
+        const start = { start: current.sfen, startPly: current.ply, moves: [] };
+        return searchFor(startView(found ? route : start, Number.POSITIVE_INFINITY), book.id);
+    }
+    const added = addedPly({ line });
     const { startPly, moves } = view.line;
-    if (added < 0) return searchFor({ ...view, panel: "moves" }, book);
-    if (startPly + added <= view.ply) return null;
-    const known = { ...view.line, moves: moves.slice(0, added - 1) };
-    return searchFor({ ...view, line: known, panel: "moves" }, book);
+    const known = added === null ? moves : moves.slice(0, added - startPly - 1);
+    return searchFor({ ...view, line: { ...view.line, moves: known }, panel: "moves" }, book.id);
 }
 
 function readStart(start: string): BookLine | null {
@@ -105,20 +123,18 @@ export async function linkedView(
     const played = walkLine({ ...from, moves: written }).flatMap(({ move }) => move ?? []);
     const line = { ...from, moves: played };
     const apart = played.findIndex((move, i) => move !== shown[i]);
-    const shared = isHirate(from) ? (apart < 0 ? played.length : apart) : first.ply;
-    const { view } = openLine(
-        goTo(first, shared, shown).view,
-        line,
-        isHirate(from) ? "book" : "similar",
-        { ply: ply ?? lineEnd(line) },
-    );
+    const shared = apart < 0 ? played.length : apart;
+    const at = { ply: ply ?? lineEnd(line) };
+    const { view } = isHirate(from)
+        ? openLine(goTo(first, shared, shown).view, line, "book", at)
+        : openLine(first, line, "similar", { ...at, opens: true });
     return { view, readUntil: played.length < written.length ? lineEnd(line) : null };
 }
 
 /** 端末に残す、いま見ている所。見本の戦型は、戦型ごとに最後に見ていた所を 1 つ残す。 */
 export function seenPlace(view: BookView): SeenPlace {
-    const { line, ply, given, opened } = view;
-    const id = given ?? opened.opening;
+    const { line, ply, given } = view;
+    const id = given ?? searchedFrom(view).opened.opening;
     return { line, ply, ...(id && { id }), view };
 }
 

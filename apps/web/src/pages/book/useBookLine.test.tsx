@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { createTestBook, HIRATE } from "./book-test-support";
 import { useBookLine } from "./useBookLine";
-import { choose, goTo, type SimilarOrigin, startView } from "./view";
+import { choose, goTo, startView } from "./view";
 
 const TREE = {
     "": "2g2f:44 7g7f:40",
@@ -89,15 +89,12 @@ it("読めなくなったら、盤と手順を残して理由を返す", async (
 
 it("似た局面の手順から始めても、探した元の手順の候補手を引く", async () => {
     const { book } = createTestBook(TREE);
-    const similar: SimilarOrigin = {
-        line: { ...START, moves: ["2g2f", "8c8d"] },
-        from: "book",
-        ply: 2,
-        similar: null,
-        found: [],
-        index: 0,
+    const before = startView({ ...START, moves: ["2g2f", "8c8d"] }, 2);
+    const view = {
+        ...startView({ ...START, moves: ["7g7f"] }),
+        from: "similar" as const,
+        before,
     };
-    const view = { ...startView({ ...START, moves: ["7g7f"] }), similar };
     const { result } = renderHook(() => useBookLine(book, view, book.getState().additions));
     await waitFor(() =>
         expect(result.current.origin.map(({ moves }) => moves.length)).toEqual([2, 2, 1]),

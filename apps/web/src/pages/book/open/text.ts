@@ -9,7 +9,7 @@ import { seenView } from "../link";
 import type { LinePoint } from "../positions";
 import { walkLine } from "../positions";
 import { isSampleOpening, SAMPLE_ID, type SampleOpening } from "../sample";
-import { type BookView, isLine, startsLoose } from "../view";
+import { type BookView, isLine, searchedFrom, startsLoose } from "../view";
 import { originName } from "../viewer/values";
 
 /** `12万局面`。 */
@@ -52,8 +52,8 @@ export function viewName({ from, opened }: BookView, book: NamedBook): string {
               })
             : t("bookPage.viewer.record");
     }
-    if (book.id !== SAMPLE_ID) return bookName(book);
-    return openingName(isSampleOpening(opening) ? opening : undefined);
+    if (isSampleOpening(opening)) return openingName(opening);
+    return book.id === SAMPLE_ID ? openingName() : bookName(book);
 }
 
 /**
@@ -61,9 +61,14 @@ export function viewName({ from, opened }: BookView, book: NamedBook): string {
  * 定跡の名前で呼ぶ。
  */
 export function placeName(place: SeenPlace | null, book: NamedBook): string {
-    const view = place && seenView(place, book.id);
-    if (!view) return bookName(book);
-    return viewName(view.from === "similar" ? { ...view, from: view.opened.from } : view, book);
+    const seen = place && seenView(place, book.id);
+    if (!seen) return bookName(book);
+    const view = searchedFrom(seen);
+    const { from, names, line } = view.opened;
+    // 名前の無い棋譜は、同じ名前が並ぶと見分けられないので、長さで呼ぶ。
+    return from === "kifu" && !names
+        ? t("bookPage.open.record", { n: line.moves.length })
+        : viewName(view, book);
 }
 
 /** 手順の始まりにいた所の、手の代わりに書く言葉。局面から始めた手順の始まりは、平手の初めの形ではない。 */
