@@ -1,6 +1,6 @@
+import { canReview } from "@shogi/board-reader";
 import { t } from "@shogi/i18n";
 import { useGive } from "../give/context";
-import { canReview } from "../image/reading";
 import { useSimilarAsk } from "../similar/ask";
 import { useBookViewer } from "./context";
 import type { MenuItem } from "./MenuList";

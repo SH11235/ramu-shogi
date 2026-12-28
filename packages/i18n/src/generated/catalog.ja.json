@@ -3984,6 +3984,8 @@
     "tsume.takeBack": "1手戻す",
     "tsume.triedLength": "{count}手詰（挑戦中）",
     "tsume.triedTotal": "挑戦中 {count, plural, other {#問}}",
+    "uiMisc.about.boardReaderCredit": "nexxogen 氏の Ryoko 1-Kanji（CC BY-SA 4.0）と Ka-hu 氏の shogi-pieces（CC BY 4.0）の駒画像を加工し、読み取りのモデルの学習に使用しています。Ryoko 1-Kanji で学習したモデルは CC BY-SA 4.0 で配布します。",
+    "uiMisc.about.boardReaderHeading": "盤の画像の読み取り",
     "uiMisc.about.dialogTitle": "このアプリについて",
     "uiMisc.about.fullLicenseLink": "ライセンス全文 (GPL-3.0)",
     "uiMisc.about.licenseDescription": "このアプリケーションは GNU General Public License v3.0 の下でライセンスされています。",

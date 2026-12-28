@@ -15,5 +15,7 @@
     "about.nnueHeading": "About NNUE files",
     "about.nnueDescription": "Uploaded NNUE files are user-provided content. Their licenses are not managed or verified by this application. Please verify your rights to use an NNUE file before using it.",
     "about.pieceImagesHeading": "Piece art",
-    "about.pieceImagesCredit": "Piece images use assets published by sunfish-shogi under CC0 1.0 Universal (Public Domain)."
+    "about.pieceImagesCredit": "Piece images use assets published by sunfish-shogi under CC0 1.0 Universal (Public Domain).",
+    "about.boardReaderHeading": "Board image reading",
+    "about.boardReaderCredit": "The reading models were trained on adapted piece images from Ryoko 1-Kanji by nexxogen (CC BY-SA 4.0) and shogi-pieces by Ka-hu (CC BY 4.0). The model trained on Ryoko 1-Kanji is distributed under CC BY-SA 4.0."
 }

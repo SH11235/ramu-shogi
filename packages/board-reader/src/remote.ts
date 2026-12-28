@@ -1,6 +1,7 @@
 import { shifts } from "./gold";
 import type { ReviewTask } from "./recognize";
 import type { BoardReading } from "./types";
+import { hasManyDoubts } from "./verification";
 
 // Only send isolated candidate cells on explicit request. Commit changes atomically.
 export async function runReview(
@@ -39,6 +40,7 @@ export async function runReview(
             step = steps.next(scores);
         }
         reading.squares = step.value;
+        if (hasManyDoubts(reading.squares)) reading.needsCheck = true;
         reading.review = "completed";
     } catch {
         reading.review = "failed";

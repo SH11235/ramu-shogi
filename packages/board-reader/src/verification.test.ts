@@ -3,6 +3,8 @@ import { alignGrid } from "./align";
 import { decode, disputedCells, preservesKings } from "./recognize";
 import { confirmCells } from "./verification";
 
+/** どの駒も、補助分類器の知る書体と合わない。 */
+const OTHER_STYLE = new Float32Array(81 * 29);
 function fixture() {
     const prob = new Float32Array(81 * 29);
     const cells = new Float32Array(81 * 3072);
@@ -54,7 +56,21 @@ it("駒種と確率差の両方が再読で裏付けられたら印を外す", (
     set(57, 0, 3, 0.7);
     shifted(57, 0, 0.98);
     shifted(57, 3, 0.02);
-    expect(read()[57]).toMatchObject({ piece: "P", doubtful: false });
+    expect(read(OTHER_STYLE)[57]).toMatchObject({ piece: "P", doubtful: false });
+    // 書体の補助分類器を取れていなければ、似た駒の誤りを見分けられない。
+    expect(read()[57]).toMatchObject({ piece: "P", doubtful: true });
+});
+
+it("空きと読んだ升は、ほかの空き升と同じく何も写っていないときだけ印を外す", () => {
+    const { cells, set, shifted, read } = fixture();
+    set(30, 28, 4, 0.7);
+    shifted(30, 28);
+    expect(read(OTHER_STYLE)[30]).toMatchObject({ piece: "", doubtful: false });
+    for (let p = 0; p < 3072; p++) cells[30 * 3072 + p] = p % 2 ? 0.45 : 0.55;
+    expect(read(OTHER_STYLE)[30]).toMatchObject({ piece: "", doubtful: true });
+    // 一様でも、ほかの空き升と明るさが違えば、何かに覆われている。
+    cells.fill(0.5, 30 * 3072, 31 * 3072);
+    expect(read(OTHER_STYLE)[30]).toMatchObject({ piece: "", doubtful: true });
 });
 
 it("低信頼の升は同じ駒の反復から見直す。二歩は許さない", () => {

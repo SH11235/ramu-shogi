@@ -1,5 +1,5 @@
 import { type Player, parseStudySfen, type Square } from "@shogi/app-core";
-import { type BoardCorners, createBoardReader } from "@shogi/board-reader";
+import { type BoardCorners, canReview, createBoardReader } from "@shogi/board-reader";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { BookChoice } from "@shogi/ui/components/book/BookChoice";
@@ -9,6 +9,7 @@ import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
 import {
     type ReactNode,
+    type RefObject,
     useEffect,
     useEffectEvent,
     useLayoutEffect,
@@ -30,7 +31,6 @@ import { ReviewRows } from "./ReviewRows";
 import {
     assess,
     boardPart,
-    canReview,
     type Draft,
     type ImageReview,
     inspect,
@@ -62,30 +62,34 @@ const MIN_BOARD_WIDTH = 340;
 const isUnsure = ({ reading, draft }: NonNullable<ImageReview["scan"]>) =>
     reading.needsCheck || draft.rows.length > MANY_DOUBTS;
 
+type Reader = RefObject<ReturnType<typeof createBoardReader> | null>;
+
 /** 画像を読む。読んだ結果と直した分は、欄の外に置いて残す。 */
-function useReading({ file, corners, scan, failure, unread }: ImageReview) {
+function useReading({ file, corners, scan, failure, unread }: ImageReview, reader: Reader) {
     const { setImage } = useBookViewer();
     const requested = useRef<File | null>(null);
-    const reader = useRef<ReturnType<typeof createBoardReader> | null>(null);
     /** 別の画像に替わった後に届いた結果は入れない。 */
     const update = (change: (now: ImageReview) => Partial<ImageReview>) =>
         setImage((now) => (now?.file === file ? { ...now, ...change(now) } : now));
     const settle = useEffectEvent(update);
     useEffect(() => {
-        const local = createBoardReader();
-        reader.current = local;
-        return () => local.dispose();
-    }, []);
-    useEffect(() => {
         if (!unread) return;
         const controller = new AbortController();
         const { signal } = controller;
-        reader.current?.read(file, { corners, signal, remote: requested.current === file }).then(
+        const remote = requested.current === file;
+        reader.current?.read(file, { corners, signal, remote }).then(
             async (result) => {
                 const outdated =
                     !result.ok && result.reason === "unavailable" && (await isOutdated());
                 if (signal.aborted) return;
                 requested.current = null;
+                if (!result.ok && remote) {
+                    // 端末で読めていた盤は、読み直しに失敗しても残す。
+                    return settle(({ scan }) => ({
+                        unread: false,
+                        scan: scan && { ...scan, reading: { ...scan.reading, review: "failed" } },
+                    }));
+                }
                 if (!result.ok) {
                     const reason = outdated ? "outdated" : result.reason;
                     return settle(() => ({ unread: false, failure: reason }));
@@ -105,7 +109,7 @@ function useReading({ file, corners, scan, failure, unread }: ImageReview) {
             () => {},
         );
         return () => controller.abort();
-    }, [file, corners, unread]);
+    }, [file, corners, unread, reader]);
     return {
         scan,
         failure,
@@ -482,10 +486,11 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
 interface ImageSessionProps {
     review: ImageReview;
     src: string;
+    reader: Reader;
     replace: () => void;
 }
 
-function ImageSession({ review, src, replace }: ImageSessionProps) {
+function ImageSession({ review, src, reader, replace }: ImageSessionProps) {
     const { layout, actions } = useBookViewer();
     const {
         scan,
@@ -496,7 +501,7 @@ function ImageSession({ review, src, replace }: ImageSessionProps) {
         busy,
         failure,
         corners: known,
-    } = useReading(review);
+    } = useReading(review, reader);
     const [size, setSize] = useState<ImageSize>({ width: 0, height: 0 });
     /** スマホの盤の場所に、読み取った盤と渡された画像のどちらを出すか。 */
     const [seen, setSeen] = useState<"read" | "source">("read");
@@ -607,6 +612,13 @@ export function ImagePanel() {
     const { image, actions } = useBookViewer();
     const file = image?.file;
     const [source, setSource] = useState<{ file: File; url: string }>();
+    // 画像を替えても、取ってきた読み取りの道具を使い回す。画像を読む ImageSession は、この後に初めて描かれる。
+    const reader: Reader = useRef(null);
+    useEffect(() => {
+        const local = createBoardReader();
+        reader.current = local;
+        return () => local.dispose();
+    }, []);
     useEffect(() => {
         if (!file) return;
         const url = URL.createObjectURL(file);
@@ -632,6 +644,7 @@ export function ImagePanel() {
                 key={source.url}
                 src={source.url}
                 review={image}
+                reader={reader}
                 replace={() => input.current?.click()}
             />
         </>

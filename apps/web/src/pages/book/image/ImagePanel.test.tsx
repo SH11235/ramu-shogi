@@ -18,17 +18,20 @@ const reader = vi.hoisted(() => ({
     read: vi.fn<() => Promise<BoardReadResult>>(),
     dispose: vi.fn(),
 }));
+const createBoardReader = vi.hoisted(() => vi.fn());
 vi.mock("@shogi/board-reader", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@shogi/board-reader")>()),
-    createBoardReader: () => reader,
+    createBoardReader,
 }));
 const isOutdated = vi.hoisted(() => vi.fn<() => Promise<boolean>>());
 vi.mock("../outdated", () => ({ isOutdated }));
 beforeEach(() => {
+    createBoardReader.mockReturnValue(reader);
     isOutdated.mockResolvedValue(false);
 });
 afterEach(() => {
     cleanup();
+    vi.unstubAllEnvs();
     vi.resetAllMocks();
 });
 
@@ -43,11 +46,13 @@ function setup(layout = PHONE, routes: readonly BookRoute[] = []) {
     book.similar = vi.fn().mockResolvedValue(undefined);
     const actions = { open: vi.fn(), setPanel: vi.fn(), openImage: vi.fn() };
     let override: BoardOverride | null = null;
+    let give = (_: File) => {};
     const file = new File([""], "board.png", { type: "image/png" });
     function Screen({ shown = true }: { shown?: boolean }) {
         const [image, setImage] = useState<ImageReview | null>({ file, unread: true });
         const [shownOverride, setBoardOverride] = useState<BoardOverride | null>(null);
         const slot = shownOverride?.slot;
+        give = (next) => setImage({ file: next, unread: true });
         useLayoutEffect(() => {
             override = shownOverride;
         }, [shownOverride]);
@@ -74,6 +79,8 @@ function setup(layout = PHONE, routes: readonly BookRoute[] = []) {
         ...actions,
         book,
         board: () => override,
+        /** 別の画像を渡す。 */
+        give: (next: File) => act(() => give(next)),
         /** 別の欄へ移って戻る。 */
         leaveAndReturn() {
             rendered.rerender(<Screen shown={false} />);
@@ -438,7 +445,20 @@ it("盤に案内が重なっていれば、囲み直しでなく撮り直しを�
     expect(told.compareDocumentPosition(asked)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
+it("画像を替えても、読み取りの道具を取り直さない", async () => {
+    reader.read.mockResolvedValue(readAs(cellsOf(KINGS)));
+    const { give } = setup();
+    await screen.findByText(t("bookPage.image.unknown"));
+    const next = new File(["next"], "next.png", { type: "image/png" });
+    give(next);
+    await waitFor(() => expect(reader.read).toHaveBeenCalledTimes(2));
+    expect(reader.read).toHaveBeenLastCalledWith(next, expect.anything());
+    expect(createBoardReader).toHaveBeenCalledOnce();
+    expect(reader.dispose).not.toHaveBeenCalled();
+});
+
 it("ビルドで有効にしていなければ、読み直せる升があっても、送るボタンを出さない", async () => {
+    vi.stubEnv("VITE_BOARD_REVIEW", "");
     const squares = cellsOf(KINGS);
     squares[40] = { piece: "P", choices: ["P", ""], doubtful: true };
     reader.read.mockResolvedValue({
@@ -455,49 +475,58 @@ it("ビルドで有効にしていなければ、読み直せる升があって�
 
 it("再判定を選んだ回だけ送信し、失敗時は端末の結果を表示する", async () => {
     vi.stubEnv("VITE_BOARD_REVIEW", "true");
-    try {
-        const squares = cellsOf(KINGS);
-        squares[40] = { piece: "P", choices: ["P", ""], doubtful: true };
-        const reading = { squares, needsCheck: false, corners: CORNERS };
-        reader.read
-            .mockResolvedValueOnce({ ok: true, reading: { ...reading, review: "available" } })
-            .mockResolvedValueOnce({ ok: true, reading: { ...reading, review: "failed" } });
-        const { board } = setup();
-        const button = await screen.findByRole("button", { name: t("bookPage.image.sendCells") });
-        expect(reader.read).toHaveBeenCalledTimes(1);
-        expect(reader.read).toHaveBeenCalledWith(
-            expect.any(File),
-            expect.objectContaining({ remote: false }),
-        );
-        fireEvent.click(button);
-        await screen.findByText(t("bookPage.image.remoteFailed"));
-        expect(reader.read).toHaveBeenLastCalledWith(
-            expect.any(File),
-            expect.objectContaining({ remote: true }),
-        );
-        expect(board()?.squares).toEqual(["5e"]);
-    } finally {
-        vi.unstubAllEnvs();
-    }
+    const squares = cellsOf(KINGS);
+    squares[40] = { piece: "P", choices: ["P", ""], doubtful: true };
+    const reading = { squares, needsCheck: false, corners: CORNERS };
+    reader.read
+        .mockResolvedValueOnce({ ok: true, reading: { ...reading, review: "available" } })
+        .mockResolvedValueOnce({ ok: true, reading: { ...reading, review: "failed" } });
+    const { board } = setup();
+    const button = await screen.findByRole("button", { name: t("bookPage.image.sendCells") });
+    expect(reader.read).toHaveBeenCalledTimes(1);
+    expect(reader.read).toHaveBeenCalledWith(
+        expect.any(File),
+        expect.objectContaining({ remote: false }),
+    );
+    fireEvent.click(button);
+    await screen.findByText(t("bookPage.image.remoteFailed"));
+    expect(reader.read).toHaveBeenLastCalledWith(
+        expect.any(File),
+        expect.objectContaining({ remote: true }),
+    );
+    expect(board()?.squares).toEqual(["5e"]);
+});
+
+it("再判定の読み直しに失敗しても、端末で読めていた盤と直した分を残す", async () => {
+    vi.stubEnv("VITE_BOARD_REVIEW", "true");
+    const squares = cellsOf(KINGS);
+    squares[40] = { piece: "P", choices: ["P", ""], doubtful: true };
+    reader.read
+        .mockResolvedValueOnce({
+            ok: true,
+            reading: { squares, needsCheck: false, corners: CORNERS, review: "available" },
+        })
+        .mockResolvedValueOnce({ ok: false, reason: "unavailable" });
+    const { board } = setup();
+    fireEvent.click(await screen.findByRole("button", { name: t("bookPage.image.sendCells") }));
+    await screen.findByText(t("bookPage.image.remoteFailed"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(board()?.squares).toEqual(["5e"]);
 });
 
 it("利用者が直した後は再判定で上書きしない", async () => {
     vi.stubEnv("VITE_BOARD_REVIEW", "true");
-    try {
-        const squares = cellsOf(KINGS);
-        squares[40] = { piece: "P", choices: ["P", ""], doubtful: true };
-        reader.read.mockResolvedValue({
-            ok: true,
-            reading: { squares, needsCheck: false, corners: CORNERS, review: "available" },
-        });
-        const { leaveAndReturn } = setup();
-        const name = t("bookPage.image.sendCells");
-        await screen.findByRole("button", { name });
-        fireEvent.click(named(t("bookPage.image.erase")));
-        leaveAndReturn();
-        expect(screen.queryByRole("button", { name })).toBeNull();
-        expect(reader.read).toHaveBeenCalledTimes(1);
-    } finally {
-        vi.unstubAllEnvs();
-    }
+    const squares = cellsOf(KINGS);
+    squares[40] = { piece: "P", choices: ["P", ""], doubtful: true };
+    reader.read.mockResolvedValue({
+        ok: true,
+        reading: { squares, needsCheck: false, corners: CORNERS, review: "available" },
+    });
+    const { leaveAndReturn } = setup();
+    const name = t("bookPage.image.sendCells");
+    await screen.findByRole("button", { name });
+    fireEvent.click(named(t("bookPage.image.erase")));
+    leaveAndReturn();
+    expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(reader.read).toHaveBeenCalledTimes(1);
 });

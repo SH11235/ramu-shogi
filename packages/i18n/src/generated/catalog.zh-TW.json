@@ -3984,6 +3984,8 @@
     "tsume.takeBack": "悔一手",
     "tsume.triedLength": "{count}手詰（挑戰中）",
     "tsume.triedTotal": "挑戰中 {count, plural, other {#題}}",
+    "uiMisc.about.boardReaderCredit": "辨識模型使用了經過加工的棋子圖片進行訓練：nexxogen 的 Ryoko 1-Kanji（CC BY-SA 4.0）和 Ka-hu 的 shogi-pieces（CC BY 4.0）。使用 Ryoko 1-Kanji 訓練的模型以 CC BY-SA 4.0 發布。",
+    "uiMisc.about.boardReaderHeading": "棋盤圖片辨識",
     "uiMisc.about.dialogTitle": "關於此應用程式",
     "uiMisc.about.fullLicenseLink": "授權條款全文 (GPL-3.0)",
     "uiMisc.about.licenseDescription": "本應用程式採用 GNU General Public License v3.0 授權。",

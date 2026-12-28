@@ -3984,6 +3984,8 @@
     "tsume.takeBack": "悔一手",
     "tsume.triedLength": "{count}手诘（挑战中）",
     "tsume.triedTotal": "挑战中 {count, plural, other {#题}}",
+    "uiMisc.about.boardReaderCredit": "识别模型使用了经过加工的棋子图像进行训练：nexxogen 的 Ryoko 1-Kanji（CC BY-SA 4.0）和 Ka-hu 的 shogi-pieces（CC BY 4.0）。使用 Ryoko 1-Kanji 训练的模型以 CC BY-SA 4.0 发布。",
+    "uiMisc.about.boardReaderHeading": "棋盘图像识别",
     "uiMisc.about.dialogTitle": "关于本应用",
     "uiMisc.about.fullLicenseLink": "许可证全文 (GPL-3.0)",
     "uiMisc.about.licenseDescription": "本应用采用 GNU General Public License v3.0 许可证发布。",

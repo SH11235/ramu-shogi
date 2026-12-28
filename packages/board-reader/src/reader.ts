@@ -1,12 +1,53 @@
-import { type Reply, type Request, rasterize } from "./image";
+import { type Assets, type Reply, type Request, rasterize } from "./image";
 import type { BoardCorners, BoardReadResult } from "./types";
 
 type FailureReason = Extract<BoardReadResult, { ok: false }>["reason"];
 
-async function loadWeights() {
-    const response = await fetch(new URL("./model.bin", import.meta.url));
-    if (!response.ok) throw new Error("Cannot load board model");
-    return response.arrayBuffer();
+type AssetName = keyof Assets;
+
+const FILES: Record<AssetName, URL> = {
+    model: new URL("./model.bin", import.meta.url),
+    ryoko: new URL("./ryoko.bin", import.meta.url),
+    wood: new URL("./wood.bin", import.meta.url),
+    kernel: new URL("./conv.wasm", import.meta.url),
+};
+const NAMES = Object.keys(FILES) as AssetName[];
+/** `model` が届いてから、ほかのファイルを待つ長さ。過ぎたら無しで読み、届いた後の読み取りから使う。 */
+const EXTRA_WAIT = 5000;
+
+/** 取れなかったファイルは次に頼まれたときに取り直し、取れたファイルは持っておく。 */
+function createAssets(signal: AbortSignal) {
+    const loaded: Partial<Assets> = {};
+    const coming = new Map<AssetName, Promise<void>>();
+    async function fetchFile(name: AssetName) {
+        const response = await fetch(FILES[name], { signal });
+        // 無いファイルの代わりに、アプリのページが 200 で届くことがある。
+        const isPage = response.headers.get("content-type")?.includes("text/html");
+        if (!response.ok || isPage) throw new Error(`Cannot load ${name}`);
+        loaded[name] = await response.arrayBuffer();
+    }
+    function get(name: AssetName) {
+        if (loaded[name]) return Promise.resolve();
+        const going = coming.get(name) ?? fetchFile(name).finally(() => coming.delete(name));
+        coming.set(name, going);
+        return going;
+    }
+    return {
+        loaded,
+        /** `model` が取れなければ断る。 */
+        async load() {
+            const [model, ...extras] = NAMES.map(get);
+            const settled = Promise.allSettled(extras);
+            await model;
+            await new Promise<void>((resolve) => {
+                const timer = setTimeout(resolve, EXTRA_WAIT);
+                void settled.then(() => {
+                    clearTimeout(timer);
+                    resolve();
+                });
+            });
+        },
+    };
 }
 
 const createWorker = () =>
@@ -33,8 +74,11 @@ export function createBoardReader({
 }: {
     workerFactory?: () => Worker;
 } = {}) {
+    const closing = new AbortController();
+    const assets = createAssets(closing.signal);
     let worker: Worker | undefined;
-    let weights: Promise<ArrayBuffer> | undefined;
+    /** いまの Worker に渡したファイル。 */
+    let sent = new Set<AssetName>();
     let cancel: (() => void) | undefined;
     let last: { image: Blob; corners?: string } | undefined;
     let disposed = false;
@@ -43,6 +87,7 @@ export function createBoardReader({
         worker?.terminate();
         last = undefined;
         worker = undefined;
+        sent = new Set();
     }
     function read(
         image: Blob,
@@ -81,14 +126,12 @@ export function createBoardReader({
                 if (unreadable) return failWith(unreadable);
                 if (cancel !== abort) return;
                 // 中止で Worker を作り直しても取得済みの重みは再利用する。
-                weights ??= loadWeights().catch((error) => {
-                    weights = undefined;
-                    throw error;
-                });
-                const buffer = await weights.catch(() => undefined);
-                if (!buffer) return failWith("unavailable");
+                const isLoaded = await assets.load().then(
+                    () => true,
+                    () => false,
+                );
+                if (!isLoaded) return failWith("unavailable");
                 if (cancel !== abort) return;
-                const initial = !worker;
                 worker ??= workerFactory();
                 const target = worker;
                 const frame = JSON.stringify(corners);
@@ -115,7 +158,7 @@ export function createBoardReader({
                             })
                             .catch(fail);
                     } else if (data === "invalidModel") {
-                        weights = undefined;
+                        delete assets.loaded.model;
                         failWith("unavailable");
                     } else if (finish()) {
                         if (data.ok && data.reading.review === "available")
@@ -123,12 +166,14 @@ export function createBoardReader({
                         resolve(data);
                     }
                 };
+                const fresh = NAMES.filter((name) => assets.loaded[name] && !sent.has(name));
+                for (const name of fresh) sent.add(name);
                 target.postMessage({
                     image,
                     corners,
                     reuse,
                     remote,
-                    weights: initial ? buffer : undefined,
+                    assets: Object.fromEntries(fresh.map((name) => [name, assets.loaded[name]])),
                 } satisfies Request);
             }
             start().catch(fail);
@@ -136,9 +181,9 @@ export function createBoardReader({
     }
     function dispose() {
         disposed = true;
+        closing.abort();
         cancel?.();
         stop();
-        weights = undefined;
     }
     return { read, dispose };
 }

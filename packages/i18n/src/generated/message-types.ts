@@ -3986,6 +3986,8 @@ export interface MessageArgs {
     "tsume.takeBack": undefined;
     "tsume.triedLength": { "count": string | number };
     "tsume.triedTotal": { "count": number };
+    "uiMisc.about.boardReaderCredit": undefined;
+    "uiMisc.about.boardReaderHeading": undefined;
     "uiMisc.about.dialogTitle": undefined;
     "uiMisc.about.fullLicenseLink": undefined;
     "uiMisc.about.licenseDescription": undefined;

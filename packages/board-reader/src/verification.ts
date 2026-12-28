@@ -2,6 +2,13 @@ import { basePiece, issues } from "./board";
 import type { SquareReading } from "./types";
 export const LOW = 0.75,
     TOO_MANY = 16;
+/** 囲みが盤に合っていないことを疑うほど、確認の要る升が多い。 */
+export const hasManyDoubts = (squares: readonly SquareReading[]) =>
+    squares.filter(({ doubtful }) => doubtful).length > TOO_MANY;
+/** 升の中の明暗の差がこれより小さければ、駒の形は写っていない。 */
+const BLANK = 0.04;
+/** 空き升の明るさとの差がこれより大きければ、何かに覆われている。 */
+const COVERED = 0.1;
 const KIND = ["P", "L", "N", "S", "G", "B", "R", "K", "+P", "+L", "+N", "+S", "+B", "+R"];
 export const CLS = [...KIND, ...KIND.map((k) => k.toLowerCase()), ""];
 // 同じ盤に描かれた駒の中央22pxを比較する。位置ずれは各軸2pxまで許容する。
@@ -90,7 +97,8 @@ function verifyStyle(prob: Float32Array, extra: Float32Array, previous: SquareRe
     if (consistent(all.map((s) => s.piece))) return all;
 }
 
-function spread(cells: Float32Array, i: number) {
+/** 升の中央の、明るさの平均と明暗の差。 */
+function tone(cells: Float32Array, i: number) {
     let sum = 0,
         square = 0;
     for (let y = 5; y < 27; y++)
@@ -100,7 +108,8 @@ function spread(cells: Float32Array, i: number) {
             sum += g;
             square += g * g;
         }
-    return Math.sqrt(Math.max(0, square / 484 - (sum / 484) ** 2));
+    const mean = sum / 484;
+    return { mean, contrast: Math.sqrt(Math.max(0, square / 484 - mean ** 2)) };
 }
 
 export function confirmCells(
@@ -173,7 +182,12 @@ export function confirmCells(
     if (!ids.length || ids.length > 40) return old;
     const offset = readOffset(ids, false);
     const proposals = old.slice();
-    const contrast = old.map((_, i) => spread(cells, i));
+    const tones = old.map((_, i) => tone(cells, i));
+    const contrast = tones.map((t) => t.contrast);
+    const vacant = tones.flatMap(({ mean }, i) => (old[i].piece || old[i].doubtful ? [] : [mean]));
+    const usual = vacant.sort((a, b) => a - b)[vacant.length >> 1];
+    const isBlank = (i: number) =>
+        contrast[i] < BLANK && !(Math.abs(tones[i].mean - usual) > COVERED);
     const visible = old.filter((s, i) => s.piece && contrast[i] > 0.12).length;
     for (const [i, s] of old.entries()) {
         if (!s.doubtful) continue;
@@ -211,7 +225,7 @@ export function confirmCells(
             changeTo(second);
             continue;
         }
-        if (s.piece && contrast[i] < 0.04 && visible >= 8 && p[28] >= 0.2 && winner === 28) {
+        if (s.piece && contrast[i] < BLANK && visible >= 8 && p[28] >= 0.2 && winner === 28) {
             changeTo(28);
             continue;
         }
@@ -292,6 +306,9 @@ export function confirmCells(
             continue;
         }
 
+        // 案内に隠れた駒やぼけた駒は、ずらしても同じように空きと読む。追加の重みが無いときは、似た駒の誤りを
+        // ずらした画像だけでは見分けられない。
+        if (!extra || (!s.piece && !isBlank(i))) continue;
         if (
             winner === k &&
             peak === p[k] &&

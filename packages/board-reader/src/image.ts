@@ -5,12 +5,20 @@ export interface Raster extends Pixels {
     originalHeight: number;
 }
 export type Failure = Extract<BoardReadResult, { ok: false }>;
+/** 読み取りに使うファイルの中身。`model` のほかは、無くても読み取れる。 */
+export interface Assets {
+    model: ArrayBuffer;
+    ryoko: ArrayBuffer;
+    wood: ArrayBuffer;
+    kernel: ArrayBuffer;
+}
 export type Request = {
     reuse?: boolean;
     remote?: boolean;
     image: Blob | Raster;
     corners?: BoardCorners;
-    weights?: ArrayBuffer;
+    /** この Worker にまだ渡していなかった分。 */
+    assets?: Partial<Assets>;
 };
 export type Reply = BoardReadResult | "canvas" | "invalidModel";
 

@@ -6,7 +6,15 @@ import { detectGrid } from "./grid";
 import { hasEffect, hasNotice } from "./notice";
 import { reviewStacked } from "./stacked";
 import type { BoardCorners, BoardReadResult, Pixels, SquareReading } from "./types";
-import { CLS, confirmCells, consistent, LOW, sameGlyph, TOO_MANY } from "./verification";
+import {
+    CLS,
+    confirmCells,
+    consistent,
+    hasManyDoubts,
+    LOW,
+    sameGlyph,
+    TOO_MANY,
+} from "./verification";
 import { boxToQuad, cutCells } from "./warp";
 
 const GRID_MIN = 0.7,
@@ -251,6 +259,8 @@ export function recognize(
     const obstructed = notice || hasEffect(result.cells);
     if (wood && !prior && !notice)
         squares = rereadWood(squares, result.cells, result.prob, wood, result.conflicts, stacked);
+    // 案内に隠れた升は、ずらして読み直しても同じ誤りになる。読み直しで外した印を戻す。
+    if (obstructed) for (const i of result.doubts) squares[i].doubtful = true;
     if (prepare && wood && !prior && !notice && frame.edge)
         prepare({
             cells: result.cells,
@@ -270,8 +280,12 @@ export function recognize(
             corners: result.corners,
             squares,
             obstructed,
+            // 人が合わせた四隅がずれていると、駒の欠けた升も読み直しで空きに決まり、印だけでは気付けない。
             needsCheck:
-                obstructed || !frame.edge || squares.filter((s) => s.doubtful).length > TOO_MANY,
+                obstructed ||
+                !frame.edge ||
+                hasManyDoubts(squares) ||
+                (corners !== undefined && result.doubts.length > TOO_MANY),
         },
     };
 }
@@ -317,7 +331,8 @@ function readFrame(img: Pixels, corners: BoardCorners, model: Model, specialist?
         (v, s, i) => v + Math.log(Math.max(1e-9, prob[i * 29 + CLS.indexOf(s.piece)])),
         0,
     );
-    return { corners, squares, score, prob, cells, conflicts };
+    const doubts = original.flatMap(({ doubtful }, i) => (doubtful ? [i] : []));
+    return { corners, squares, score, prob, cells, conflicts, doubts };
 }
 
 // 確認対象のみ。上下に1pxずらし、一方は180度回して先後を戻す。端は最寄りの画素を複製する。
