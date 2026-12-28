@@ -342,12 +342,14 @@ async function openStudyWhileAnalyzing(page: Page): Promise<void> {
 const SAMPLE_BOOK = "/book?book=sample&opening=kakugawari";
 /** 定跡の画面の、盤の横か下 (スマホでは上に重なる) の欄。横長では 1180 の幅がいちばん狭い */
 const PANEL = "main section";
+/** 横に並ぶ棋譜の欄を除いた、開いた欄の見出し */
+const PANEL_TITLE = `${PANEL} h2[tabindex]`;
 const PANEL_WIDTHS = WIDTHS.filter(({ name }) => name !== "1280");
 /** 開いた定跡で、候補手が出るまで待つ */
 const bookReady = (page: Page) =>
     page.locator("[data-book-candidate]").first().waitFor({ timeout: 40_000 });
 
-/** 見本の定跡に無い局面で終わる棋譜を貼り、末端で似た局面の札を出す */
+/** 付属の定跡に無い局面で終わる棋譜を貼り、末端で似た局面の札を出す */
 async function openSimilarPositions(page: Page): Promise<void> {
     const moves =
         "7g7f 8c8d 7i6h 3c3d 6h7g 7a6b 5g5f 5c5d 3i4h 3a4b 4i5h 4a3b 6g6f 5a4a 5h6g 7c7d 6i7h 6a5b 5i6i 4a3a";
@@ -379,7 +381,7 @@ async function addBookMoves(page: Page): Promise<void> {
         buffer: Buffer.from(["#YANEURAOU-DB2016 1.00", `sfen ${start}`, ...rows, ""].join("\n")),
     });
     // 読み込んだ手の行が出る
-    await page.locator(`${PANEL} button`, { hasText: "9" }).first().waitFor();
+    await page.locator(`${PANEL}:has(h2[tabindex]) li button`).first().waitFor();
 }
 
 /** 手を足してから新しい定跡を書き出し、保存するか開くかを選ぶ所まで進める */
@@ -459,7 +461,7 @@ const SCREENS: readonly Screen[] = [
         name: "bookAdded",
         path: `${SAMPLE_BOOK}&view=added`,
         public: true,
-        ready: (page) => page.locator(`${PANEL} h2`).waitFor({ timeout: 40_000 }),
+        ready: (page) => page.locator(PANEL_TITLE).waitFor({ timeout: 40_000 }),
         act: addBookMoves,
         widths: PANEL_WIDTHS,
         checkTextOverlaps: { within: PANEL },
@@ -468,7 +470,7 @@ const SCREENS: readonly Screen[] = [
         name: "bookExport",
         path: `${SAMPLE_BOOK}&view=added`,
         public: true,
-        ready: (page) => page.locator(`${PANEL} h2`).waitFor({ timeout: 40_000 }),
+        ready: (page) => page.locator(PANEL_TITLE).waitFor({ timeout: 40_000 }),
         act: exportBook,
         widths: PANEL_WIDTHS,
         checkTextOverlaps: { within: PANEL },
