@@ -77,19 +77,19 @@ function lineMaps({ w, h, g }: Gray, thr: number) {
         const r = y * w;
         for (let x = 1; x < w - 1; x++) {
             const c = g[r + x];
+            // Only the threshold crossings matter, not the maximum contrast.
             let dk = 0,
                 lt = 0;
-            for (let d = 1; d <= 3; d++) {
-                if (x - d < 0 || x + d >= w) break;
+            const radius = Math.min(3, x, w - 1 - x);
+            for (let d = 1; d <= radius; d++) {
                 const a = c - g[r + x - d],
                     b = c - g[r + x + d];
-                if (a < 0 && b < 0) dk = Math.max(dk, Math.min(-a, -b));
-                else if (a > 0 && b > 0) lt = Math.max(lt, Math.min(a, b));
+                dk |= Number(a < -thr) & Number(b < -thr);
+                lt |= Number(a > thr) & Number(b > thr);
             }
-            if (dk > thr) dark[r + x] = 1;
-            if (lt > thr) light[r + x] = 1;
-            if (dk > thr || lt > thr || Math.abs(g[r + x + 1] - g[r + x - 1]) > thr * 1.5)
-                edge[r + x] = 1;
+            dark[r + x] = dk;
+            light[r + x] = lt;
+            edge[r + x] = dk | lt | Number(Math.abs(g[r + x + 1] - g[r + x - 1]) > thr * 1.5);
         }
     }
     const cum = (m: Uint8Array) => {
@@ -168,6 +168,9 @@ function hypotheses(segs: Segment[], w: number, minCell: number) {
                 }
             }
         }
+    // Each grid hypothesis queries ten small intervals of integer columns.
+    const longest = new Int32Array(w);
+    for (const s of segs) longest[s.x] = Math.max(longest[s.x], s.len);
     const out = [];
     for (const h of hyp.values()) {
         let sup = 0,
@@ -176,7 +179,9 @@ function hypotheses(segs: Segment[], w: number, minCell: number) {
         for (let k = 0; k <= 9; k++) {
             let best = 0;
             const x = h.x0 + k * h.p;
-            for (const s of segs) if (Math.abs(s.x - x) <= tol && s.len > best) best = s.len;
+            const end = Math.min(w - 1, Math.ceil(x + tol));
+            for (let j = Math.max(0, Math.floor(x - tol)); j <= end; j++)
+                if (longest[j] > best && Math.abs(j - x) <= tol) best = longest[j];
             if (best) {
                 cnt++;
                 sup += Math.min(best, 10 * h.p);
@@ -233,13 +238,24 @@ function axisScore(m: LineMaps, x0: number, p: number, y0: number, y1: number) {
         half += coverage(useDark ? m.cDark : m.cLight, m, x0 + (k + 0.5) * p, y0, y1);
     const o0 = coverage(m.cEdge, m, x0, y0, y1),
         o1 = coverage(m.cEdge, m, x0 + 9 * p, y0, y1);
-    const sorted = [...inner].sort((a, b) => a - b);
+    // Only eight entries. Sort in place to avoid copies in the refinement loop.
+    for (let i = 1; i < 8; i++) {
+        let j = i;
+        const value = inner[i];
+        while (j > 0 && value < inner[j - 1]) {
+            inner[j] = inner[j - 1];
+            j--;
+        }
+        inner[j] = value;
+    }
     // 矢印や駒で隠れた 2 本までは無視する
-    const mean = sorted.slice(2).reduce((a, b) => a + b, 0) / 6;
+    let total = 0;
+    for (let i = 2; i < 8; i++) total += inner[i];
+    const mean = total / 6;
     return {
         score: mean * 0.7 + 0.15 * (Math.min(1, o0) + Math.min(1, o1)) - 0.45 * (half / 9),
         mean,
-        worst: sorted[2],
+        worst: inner[2],
         o0,
         o1,
     };

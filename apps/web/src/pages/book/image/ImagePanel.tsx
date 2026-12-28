@@ -64,6 +64,7 @@ const isUnsure = ({ reading, draft }: NonNullable<ImageReview["scan"]>) =>
 /** 画像を読む。読んだ結果と直した分は、欄の外に置いて残す。 */
 function useReading({ file, corners, scan, failure, unread }: ImageReview) {
     const { setImage } = useBookViewer();
+    const requested = useRef<File | null>(null);
     const reader = useRef<ReturnType<typeof createBoardReader> | null>(null);
     /** 別の画像に替わった後に届いた結果は入れない。 */
     const update = (change: (now: ImageReview) => Partial<ImageReview>) =>
@@ -78,11 +79,12 @@ function useReading({ file, corners, scan, failure, unread }: ImageReview) {
         if (!unread) return;
         const controller = new AbortController();
         const { signal } = controller;
-        reader.current?.read(file, { corners, signal }).then(
+        reader.current?.read(file, { corners, signal, remote: requested.current === file }).then(
             async (result) => {
                 const outdated =
                     !result.ok && result.reason === "unavailable" && (await isOutdated());
                 if (signal.aborted) return;
+                requested.current = null;
                 if (!result.ok) {
                     const reason = outdated ? "outdated" : result.reason;
                     return settle(() => ({ unread: false, failure: reason }));
@@ -108,11 +110,21 @@ function useReading({ file, corners, scan, failure, unread }: ImageReview) {
         failure,
         busy: unread,
         corners: corners ?? scan?.reading.corners,
-        read: (next = corners) =>
-            update(() => ({ corners: next, unread: true, failure: undefined })),
+        read: (next = corners) => {
+            requested.current = null;
+            update(() => ({ corners: next, unread: true, failure: undefined }));
+        },
+        recheck: () => {
+            requested.current = file;
+            update(() => ({ unread: true }));
+        },
         fit: (next: BoardCorners) => update(() => ({ corners: next })),
         setDraft: (draft: Draft) =>
-            update((now) => (now.scan ? { scan: { ...now.scan, draft } } : {})),
+            update((now) =>
+                now.scan
+                    ? { scan: { reading: { ...now.scan.reading, review: undefined }, draft } }
+                    : {},
+            ),
     };
 }
 
@@ -337,36 +349,44 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
         },
     };
     const found = (
-        <Found
-            matches={matches}
-            near={
-                hasBoth
-                    ? {
-                          side: draft.reversed ? "gote" : "sente",
-                          onChange: (side) => {
-                              if ((side === "gote") !== draft.reversed) save(reverseDraft(draft));
-                          },
-                      }
-                    : undefined
-            }
-            settled={doubtful.length === 0}
-            onOpen={(match) =>
-                openRoute(
-                    { ...viewer, view: { ...viewer.view, flipped: scan.draft.reversed } },
-                    match,
-                    "image",
-                )
-            }
-            failed={failed}
-            retry={retry}
-            opening={opening}
-            onOpening={() => setOpening(true)}
-        />
+        <>
+            {reading.obstructed && (
+                <p role="alert" className="mb-2 text-destructive">
+                    {t("bookPage.image.obstructed")}
+                </p>
+            )}
+            <Found
+                matches={matches}
+                near={
+                    hasBoth
+                        ? {
+                              side: draft.reversed ? "gote" : "sente",
+                              onChange: (side) => {
+                                  if ((side === "gote") !== draft.reversed)
+                                      save(reverseDraft(draft));
+                              },
+                          }
+                        : undefined
+                }
+                settled={!reading.obstructed && doubtful.length === 0}
+                onOpen={(match) =>
+                    openRoute(
+                        { ...viewer, view: { ...viewer.view, flipped: scan.draft.reversed } },
+                        match,
+                        "image",
+                    )
+                }
+                failed={failed}
+                retry={retry}
+                opening={opening}
+                onOpening={() => setOpening(true)}
+            />
+        </>
     );
     const review = (
         <div ref={rows} inert={busy} className="py-1">
             <p className="py-1 text-wafuu-sumi-light">
-                {isUnsure(scan)
+                {!reading.obstructed && isUnsure(scan)
                     ? t("bookPage.image.warning")
                     : doubtful.length > 0
                       ? t("bookPage.image.check", { n: doubtful.length })
@@ -457,7 +477,16 @@ interface ImageSessionProps {
 
 function ImageSession({ review, src, replace }: ImageSessionProps) {
     const { layout, actions } = useBookViewer();
-    const { scan, setDraft, read, fit, busy, failure, corners: known } = useReading(review);
+    const {
+        scan,
+        setDraft,
+        read,
+        recheck,
+        fit,
+        busy,
+        failure,
+        corners: known,
+    } = useReading(review);
     const [size, setSize] = useState<ImageSize>({ width: 0, height: 0 });
     /** スマホの盤の場所に、読み取った盤と渡された画像のどちらを出すか。 */
     const [seen, setSeen] = useState<"read" | "source">("read");
@@ -529,6 +558,26 @@ function ImageSession({ review, src, replace }: ImageSessionProps) {
                     ]}
                 />
             )}
+            {import.meta.env.VITE_BOARD_REVIEW === "true" &&
+                readable &&
+                !covered &&
+                scan.reading.review && (
+                    <div className="mx-2 mt-1 shrink-0 text-center text-xs" role="status">
+                        {scan.reading.review === "available" ? (
+                            <Button
+                                className="h-auto min-h-9 whitespace-normal text-xs"
+                                disabled={busy}
+                                onClick={recheck}
+                            >
+                                {t("bookPage.image.sendCells")}
+                            </Button>
+                        ) : scan.reading.review === "completed" ? (
+                            t("bookPage.image.remoteDone")
+                        ) : (
+                            t("bookPage.image.remoteFailed")
+                        )}
+                    </div>
+                )}
             {readable ? (
                 <Review busy={busy} scan={scan} setDraft={setDraft} src={src} covered={covered} />
             ) : (

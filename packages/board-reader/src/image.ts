@@ -5,7 +5,13 @@ export interface Raster extends Pixels {
     originalHeight: number;
 }
 export type Failure = Extract<BoardReadResult, { ok: false }>;
-export type Request = { image: Blob | Raster; corners?: BoardCorners; weights?: ArrayBuffer };
+export type Request = {
+    reuse?: boolean;
+    remote?: boolean;
+    image: Blob | Raster;
+    corners?: BoardCorners;
+    weights?: ArrayBuffer;
+};
 export type Reply = BoardReadResult | "canvas" | "invalidModel";
 
 export function scaleCorners(corners: BoardCorners, x: number, y: number): BoardCorners {

@@ -51,7 +51,9 @@ export function FindSheet() {
                         {label}
                         {id === "image" && (
                             <span className="text-xs text-wafuu-sumi-light">
-                                {t("bookPage.give.imageNote")}
+                                {import.meta.env.VITE_BOARD_REVIEW === "true"
+                                    ? t("bookPage.give.reviewNote")
+                                    : t("bookPage.give.imageNote")}
                             </span>
                         )}
                     </button>

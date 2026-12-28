@@ -422,3 +422,61 @@ it("盤が見つからない画像で合わせた四隅も、欄を行き来し�
     expect(named(t("bookPage.image.topLeft")).style.left).toBe("10%");
     expect(reader.read).toHaveBeenCalledTimes(1);
 });
+
+it("盤に案内が重なる場合は囲み直しではなく別の画像を案内する", async () => {
+    reader.read.mockResolvedValue({
+        ok: true,
+        reading: { squares: cellsOf(KINGS), needsCheck: true, obstructed: true, corners: CORNERS },
+    });
+    setup();
+    expect((await screen.findByRole("alert")).textContent).toBe(t("bookPage.image.obstructed"));
+    expect(screen.queryByText(t("bookPage.image.warning"))).toBeNull();
+});
+
+it("再判定を選んだ回だけ送信し、失敗時は端末の結果を表示する", async () => {
+    vi.stubEnv("VITE_BOARD_REVIEW", "true");
+    try {
+        const squares = cellsOf(KINGS);
+        squares[40] = { piece: "P", choices: ["P", ""], doubtful: true };
+        const reading = { squares, needsCheck: false, corners: CORNERS };
+        reader.read
+            .mockResolvedValueOnce({ ok: true, reading: { ...reading, review: "available" } })
+            .mockResolvedValueOnce({ ok: true, reading: { ...reading, review: "failed" } });
+        const { board } = setup();
+        const button = await screen.findByRole("button", { name: t("bookPage.image.sendCells") });
+        expect(reader.read).toHaveBeenCalledTimes(1);
+        expect(reader.read).toHaveBeenCalledWith(
+            expect.any(File),
+            expect.objectContaining({ remote: false }),
+        );
+        fireEvent.click(button);
+        await screen.findByText(t("bookPage.image.remoteFailed"));
+        expect(reader.read).toHaveBeenLastCalledWith(
+            expect.any(File),
+            expect.objectContaining({ remote: true }),
+        );
+        expect(board()?.squares).toEqual(["5e"]);
+    } finally {
+        vi.unstubAllEnvs();
+    }
+});
+it("利用者が直した後は再判定で上書きしない", async () => {
+    vi.stubEnv("VITE_BOARD_REVIEW", "true");
+    try {
+        const squares = cellsOf(KINGS);
+        squares[40] = { piece: "P", choices: ["P", ""], doubtful: true };
+        reader.read.mockResolvedValue({
+            ok: true,
+            reading: { squares, needsCheck: false, corners: CORNERS, review: "available" },
+        });
+        const { leaveAndReturn } = setup();
+        const name = t("bookPage.image.sendCells");
+        await screen.findByRole("button", { name });
+        fireEvent.click(named(t("bookPage.image.erase")));
+        leaveAndReturn();
+        expect(screen.queryByRole("button", { name })).toBeNull();
+        expect(reader.read).toHaveBeenCalledTimes(1);
+    } finally {
+        vi.unstubAllEnvs();
+    }
+});

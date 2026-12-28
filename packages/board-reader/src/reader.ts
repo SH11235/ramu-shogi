@@ -36,15 +36,21 @@ export function createBoardReader({
     let worker: Worker | undefined;
     let weights: Promise<ArrayBuffer> | undefined;
     let cancel: (() => void) | undefined;
+    let last: { image: Blob; corners?: string } | undefined;
     let disposed = false;
 
     function stop() {
         worker?.terminate();
+        last = undefined;
         worker = undefined;
     }
     function read(
         image: Blob,
-        { corners, signal }: { corners?: BoardCorners; signal?: AbortSignal } = {},
+        {
+            corners,
+            signal,
+            remote,
+        }: { remote?: boolean; corners?: BoardCorners; signal?: AbortSignal } = {},
     ): Promise<BoardReadResult> {
         cancel?.();
         if (disposed || signal?.aborted) return Promise.reject(abortError());
@@ -85,6 +91,9 @@ export function createBoardReader({
                 const initial = !worker;
                 worker ??= workerFactory();
                 const target = worker;
+                const frame = JSON.stringify(corners);
+                const reuse = remote && last?.image === image && last.corners === frame;
+                last = undefined;
                 target.onmessageerror = fail;
                 // Worker のファイルを取れなかったときの error は、文を持たない。
                 target.onerror = (event) =>
@@ -99,19 +108,26 @@ export function createBoardReader({
                                     if (finish()) resolve(pixels);
                                     return;
                                 }
-                                target.postMessage({ image: pixels, corners } satisfies Request, [
-                                    pixels.data.buffer,
-                                ]);
+                                target.postMessage(
+                                    { image: pixels, corners, remote } satisfies Request,
+                                    [pixels.data.buffer],
+                                );
                             })
                             .catch(fail);
                     } else if (data === "invalidModel") {
                         weights = undefined;
                         failWith("unavailable");
-                    } else if (finish()) resolve(data);
+                    } else if (finish()) {
+                        if (data.ok && data.reading.review === "available")
+                            last = { image, corners: frame };
+                        resolve(data);
+                    }
                 };
                 target.postMessage({
                     image,
                     corners,
+                    reuse,
+                    remote,
                     weights: initial ? buffer : undefined,
                 } satisfies Request);
             }

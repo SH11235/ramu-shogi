@@ -2164,6 +2164,94 @@
         "parameters": {}
     },
     "paths": {
+        "/api/board-review/v1/pair": {
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "description": "1–3 RGB CHW cells, 3072 bytes each",
+                    "content": {
+                        "application/octet-stream": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Little-endian float32, 29 scores per orientation, normal then rotated. Shift returns four pairs.",
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid crop length"
+                    },
+                    "403": {
+                        "description": "Invalid origin"
+                    },
+                    "415": {
+                        "description": "Expected binary data"
+                    },
+                    "429": {
+                        "description": "Rate limited"
+                    },
+                    "503": {
+                        "description": "Review disabled or unavailable"
+                    }
+                }
+            }
+        },
+        "/api/board-review/v1/shift": {
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "description": "1 RGB CHW cell, 3072 bytes",
+                    "content": {
+                        "application/octet-stream": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Little-endian float32, 29 scores per orientation, normal then rotated. Shift returns four pairs.",
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid crop length"
+                    },
+                    "403": {
+                        "description": "Invalid origin"
+                    },
+                    "415": {
+                        "description": "Expected binary data"
+                    },
+                    "429": {
+                        "description": "Rate limited"
+                    },
+                    "503": {
+                        "description": "Review disabled or unavailable"
+                    }
+                }
+            }
+        },
         "/api/auth/session": {
             "get": {
                 "operationId": "getAuthSession",
