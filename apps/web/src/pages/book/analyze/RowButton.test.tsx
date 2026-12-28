@@ -1,3 +1,5 @@
+import { createTranslator, loadCatalog, setActiveTranslator } from "@shogi/i18n";
+import { installSourceTranslatorForTests } from "@shogi/i18n/testing";
 import { actionRoom, isSlim } from "@shogi/ui/components/book/BookCandidate";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -73,6 +75,8 @@ describe("RowButtons", () => {
 });
 
 describe("actionsWidth", () => {
+    afterEach(() => installSourceTranslatorForTests());
+
     it("並べる 2 つの字が入る幅を取り、狭い行の 1 つはその分だけ狭くする", () => {
         const both = { ...NONE, put: revise, undo };
         expect(actionsWidth(both, WIDE)).toBeGreaterThan(
@@ -87,6 +91,12 @@ describe("actionsWidth", () => {
         expect(actionsWidth(readAt(100), fit)).toBeGreaterThanOrEqual(
             actionsWidth(readAt(99), fit),
         );
+    });
+
+    it("英語でも、9 手目と 10 手目のボタンを同じ幅にする", async () => {
+        setActiveTranslator(createTranslator("en", await loadCatalog("en")));
+        expect(actionsWidth(readAt(9), WIDE)).toBe(actionsWidth(readAt(10), WIDE));
+        expect(actionsWidth(readAt(9), WIDE)).toBeGreaterThan(100);
     });
 
     it("何も置かない行は 0", () => {

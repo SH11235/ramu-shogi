@@ -49,15 +49,15 @@ export interface RowFit {
     room: number;
 }
 
-const sourceWidth = (text: string) => textWidth(text, LETTER) + SLIM_PAD + CHEVRON;
+/** 移るボタンの、手数まで書くときの幅。9 手目と 10 手目で、幅も書き方も分けないように、2 桁より短くは数えない。 */
+function sourceWidth({ ply }: Ahead, slim: boolean): number {
+    const text = slim || ply === null ? sourceShort() : sourceText({ ply: Math.max(ply, 10) });
+    return textWidth(text, LETTER) + SLIM_PAD + CHEVRON;
+}
 
 /** 移るボタンに書く字。手数を書くと 2 段になる行では、手数を省く。 */
-function fittingSource(source: Ahead, { slim, room }: RowFit): string {
-    if (slim || source.ply === null) return sourceShort();
-    // 同じ表の 9 手目と 10 手目で、書き方を分けない。
-    const widest = sourceText({ ply: Math.max(source.ply, 10) });
-    return sourceWidth(widest) > room ? sourceShort() : sourceText(source);
-}
+const fittingSource = (source: Ahead, { slim, room }: RowFit) =>
+    slim || sourceWidth(source, slim) > room ? sourceShort() : sourceText(source);
 
 /** 値を替えるのと取り消すのを、並べて出すか。狭い行では、取り消す方だけにする。 */
 const isPair = ({ put, undo }: RowActions, { slim }: RowFit) => !slim && !!put && !!undo;
@@ -75,8 +75,8 @@ export function actionsWidth(actions: RowActions, fit: RowFit): number {
     if (put) return Math.max(least, widthOf(putText(put)));
     if (source === null) return 0;
     if (source === "repetition") return least;
-    // 手数を省く行でも、書いたときの幅を取り、余りは行に詰めさせる。押している間に手数の桁が替わっても、指の下で縮まない。
-    return Math.max(least, sourceWidth(slim ? sourceShort() : sourceText(source)));
+    // 手数を省く行でも、書いたときの幅を返し、余りは行に詰めさせる。押している間に省くことになっても、指の下で縮まない。
+    return Math.max(least, sourceWidth(source, slim));
 }
 
 const ADD = { usageAction: "book.add" };
