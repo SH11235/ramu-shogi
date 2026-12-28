@@ -40,6 +40,7 @@ async function setUp(moves: string[], usis: string[] = []) {
     return {
         position,
         landings: () => result.current,
+        rerender,
         async again() {
             rerender();
             await settle();
@@ -67,13 +68,29 @@ it("戻る手が無ければ、調べ終えたことが分かる空の並びを�
 });
 
 it("足した手が変わったら調べ直し、届くまでは前の結果を出しておく", async () => {
-    const { landings, position, again } = await setUp(["7g7f", "3c3d"]);
+    const { landings, position, again, rerender } = await setUp(["7g7f", "3c3d"]);
     const before = position.mock.calls.length;
     await again();
     expect(position).toHaveBeenCalledTimes(before);
+    expect(landings().outdated).toBe(false);
     const { additions } = book.getState();
-    setState({ additions: { ...additions, moves: 1 } });
+    setState({ additions: { ...additions, moves: 1, values: "pending" } });
+    rerender();
+    expect([landings().of("2g2f"), landings().outdated]).toEqual([35, true]);
     await again();
     expect(position.mock.calls.length).toBeGreaterThan(before);
     expect(landings().returning).toEqual(["2g2f", "2h6h"]);
+    // 値を伝え直している間に調べた値は、まだ替わることがある。
+    expect(landings().outdated).toBe(true);
+    setState({ additions: { ...additions, moves: 1, values: "ready" } });
+    await again();
+    expect(landings().outdated).toBe(false);
+});
+
+it("調べ直せなかったら、前の結果を捨てる", async () => {
+    const { landings, position, again } = await setUp(["7g7f", "3c3d"]);
+    position.mockRejectedValue(new Error());
+    setState({ additions: { ...book.getState().additions, moves: 2 } });
+    await again();
+    expect([landings().of("2g2f"), landings().outdated]).toEqual([null, false]);
 });

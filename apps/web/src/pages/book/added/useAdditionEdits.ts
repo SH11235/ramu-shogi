@@ -105,8 +105,10 @@ export function useAdditionEdits() {
     function keep(
         groups: AddedGroup[] | null,
         describe = (used: AddedMove[]) => {
-            const move = moveName(used[0], notation);
-            const before = used[0].status?.before?.value ?? null;
+            // 値を替えた手は、その先の手より後に足している。
+            const first = used.reduce((a, b) => (b.step.ply < a.step.ply ? b : a));
+            const move = moveName(first, notation);
+            const before = first.status?.before?.value ?? null;
             if (used.length === 1 && before !== null) {
                 return t("bookPage.added.reverted", { move, value: signed(before) });
             }
@@ -137,13 +139,13 @@ export function useAdditionEdits() {
             return { value: row?.value ?? last?.value ?? null, withEarlier };
         },
         /** 取り消すと行き場の無くなる、先に続けて足した手も一緒に取り消す。 */
-        async remove(id: string): Promise<Removed | null> {
+        async remove(ids: readonly string[]): Promise<Removed | null> {
             const { groups } = book.getState().additions;
-            const removed = removedWith(groups, id);
-            const ids = removed.map((group) => group.id);
-            const loaded = removed.some((group) => group.id === id && isFile(group));
-            const tracked = await track(() => run(() => book.additions.remove(ids)));
-            const removal = tracked && keep(tracked.done, loaded ? countText : undefined);
+            const removed = removedWith(groups, ids);
+            const all = removed.map(({ id }) => id);
+            const tracked = await track(() => run(() => book.additions.remove(all)));
+            const describe = removed.some(isFile) ? countText : undefined;
+            const removal = tracked && keep(tracked.done, describe);
             return removal && { removal, said: tracked.withEarlier(removal.message) };
         },
         clear: async (): Promise<Removal | null> =>

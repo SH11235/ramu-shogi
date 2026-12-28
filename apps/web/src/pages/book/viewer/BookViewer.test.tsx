@@ -1,4 +1,4 @@
-import type { BookClient, OpenBook } from "@shogi/book-client";
+import type { BookClient, OpenBook, PlacedResult } from "@shogi/book-client";
 import {
     createMemoryHistory,
     createRootRoute,
@@ -10,6 +10,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestBook, HIRATE } from "../book-test-support";
 import type { AfterOpen } from "../open/afterOpen";
+import { walkLine } from "../positions";
 import { sampleLine } from "../sample";
 import { type BookView, setPanel, startView } from "../view";
 import { BookViewer } from "./BookViewer";
@@ -240,6 +241,27 @@ describe("渡された棋譜", () => {
         }
     });
 
+    it("止めた手の代わりに自分で指した手は、止めた手の下に分けて並べ、1 手ずつ戻れる", async () => {
+        const { paste, press } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
+        await paste("position startpos moves 2g2f 8c8d 2g2f");
+        await press(/^2五歩,/);
+        await press(/^8五歩,/);
+        const own = lineRows();
+        expect(own.slice(3)).toEqual([
+            "3☗2七 → 2六反則",
+            "ここから別の手順",
+            "3☗2五歩+40",
+            "4☖8五歩+41",
+        ]);
+        await press("1 手戻る（←）");
+        expect(place()).toBe("3手目 ☗2五歩");
+        await press("1 手戻る（←）");
+        expect(place()).toBe("2手目 ☖8四歩");
+        await press("1 手進む（→）");
+        expect(place()).toBe("3手目 ☗2五歩");
+        expect(lineRows()).toEqual(own);
+    });
+
     it("定跡から 2 度出たら、出てから戻る手前までを 1 つずつ並べ、押すとその手を選ぶ局面へ移る", async () => {
         const { paste, press } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
         await paste("position startpos moves 4i4h 4a4b 4h4i 4b4a 2g2f 3c3d");
@@ -277,6 +299,45 @@ describe("渡された棋譜", () => {
         await go("back");
         await go("back");
         expect(title()).toBe("平手");
+    });
+});
+
+describe("並べた駒から見つかった局面", () => {
+    const found = (moves: string[]): PlacedResult => {
+        const line = { start: HIRATE, startPly: 0, moves };
+        const { sfen, position } = walkLine(line)[moves.length];
+        const shared = { differences: [], changes: 0, places: 0, squares: [], best: null };
+        const at = { ...shared, sfen, turn: position.turn, line, mirrored: false };
+        return { matched: 1, positions: [at] };
+    };
+    const foundRows = () =>
+        screen
+            .queryAllByRole("button", { name: /手目 [☗☖]/ })
+            .map(({ textContent }) => textContent);
+
+    it("開いた後に駒を並べ直しても、その局面を見つけた一覧へ戻る", async () => {
+        const placed = vi.fn(async (board: string) =>
+            board.includes("7P1") ? found(["2g2f", "8c8d"]) : found(["2g2f"]),
+        );
+        const start = startView({ start: HIRATE, startPly: 0, moves: [] });
+        const { press } = await show(start, NOTHING, { ...book, placed });
+        const open = async () => {
+            await press("局面を探す");
+            await press("駒を並べる");
+        };
+        await open();
+        await press("初期配置");
+        const list = foundRows();
+        expect(list).toHaveLength(1);
+        await press(/^1手目 ☗2六歩/);
+        await open();
+        expect(foundRows()).not.toEqual(list);
+        await press("閉じる");
+        await press("見つかった局面へ戻る");
+        expect(foundRows()).toEqual(list);
+        // 並べ直した盤も、元に戻せる。
+        await press("元に戻す");
+        expect(foundRows()).not.toEqual(list);
     });
 });
 

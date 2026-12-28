@@ -2,7 +2,7 @@ import { t } from "@shogi/i18n";
 import { useRouter } from "@tanstack/react-router";
 import { viewName } from "../open/text";
 import { SAMPLE_ID } from "../sample";
-import { type BookView, backTarget, isAtFork, isOnPlaced, startsLoose } from "../view";
+import { type BookView, backTarget, isAtFork, startsLoose } from "../view";
 import { type BookViewer, useBookViewer } from "./context";
 
 export interface WayBack {
@@ -64,9 +64,9 @@ function targetText(
  * そこへ。2 つを並べると、どちらが何を戻すのか分からなくなる。
  */
 export function useWayBack(): WayBack | null {
-    const { book, view, placing, actions } = useBookViewer();
+    const { book, view, returnsToPlaced, actions } = useBookViewer();
     const { history } = useRouter();
-    if (placing.found && isOnPlaced(view)) {
+    if (returnsToPlaced) {
         return {
             label: t("bookPage.viewer.returnToFound"),
             short: t("bookPage.viewer.returnToFoundShort"),

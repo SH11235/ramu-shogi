@@ -133,6 +133,21 @@ it("元の手を取り消すと続きも一緒に取り消し、そのことを�
     expect(screen.queryByRole("button", { name: t("bookPage.export.start") })).toBeNull();
 });
 
+it("値を伝え直している間も、行に書いた数だけ取り消し、いちばん手前の手から取り消したと書く", async () => {
+    const [head, tail] = [added(0), added(1)];
+    const both = testGroup({
+        id: "2手",
+        steps: [...head.steps, ...tail.steps],
+        line: tail.line,
+        used: [false, true],
+    });
+    const { additions } = await setup([both, { ...head, id: "替えた", status: null }]);
+    await press("☗3六歩 ☖8六歩 2手取り消す");
+    expect(additions.remove).toHaveBeenCalledWith(["2手", "替えた"]);
+    const removed = t("bookPage.added.removedFrom", { move: "☗3六歩", n: 2 });
+    expect(screen.getAllByText(removed)).toHaveLength(2);
+});
+
 it("欄を閉じて開いた後でも、元に戻すと同じ並びに戻る", async () => {
     await setup([added(0), added(1), added(0, "1g1f")]);
     const before = rows();

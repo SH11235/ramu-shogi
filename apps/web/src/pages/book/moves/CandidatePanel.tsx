@@ -1,5 +1,5 @@
 import { listLegalMoves, type StudyScore } from "@shogi/app-core";
-import type { AddedStep } from "@shogi/book-client";
+import type { AddedStep, AheadMove } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import {
@@ -119,6 +119,35 @@ export function CandidateBody(props: CandidatePanelProps) {
     );
 }
 
+/**
+ * 手 `ahead` の値を決めている先の手がある局面へ、最善の続きをたどって移る。たどっている間に別の局面へ移ったら、
+ * やめる。
+ */
+function useGoToSource(at: MoveTable["at"]) {
+    const viewer = useBookViewer();
+    const { book, view, actions } = viewer;
+    const path = linePassing(viewer, at);
+    const place = JSON.stringify([path, view.ply]);
+    const tracing = useRef<AbortController>(undefined);
+    useEffect(() => {
+        const stop = () => tracing.current?.abort();
+        return place ? stop : undefined;
+    }, [place]);
+    return async (ahead: AheadMove | undefined) => {
+        if (!ahead || !path) return;
+        tracing.current?.abort();
+        const controller = new AbortController();
+        tracing.current = controller;
+        const { signal } = controller;
+        const { usi, end } = ahead;
+        const found =
+            end === "limit"
+                ? await book.continuation({ line: path, move: usi }, signal).catch(() => null)
+                : ahead;
+        if (found && !signal.aborted) actions.choose(usi, at.ply, found.replies.slice(0, -1));
+    };
+}
+
 interface CandidateTableProps extends Omit<CandidatePanelProps, "height"> {
     /** 使える高さ。省くと、全部の行を並べて、外の欄に送らせる。 */
     height?: number;
@@ -135,12 +164,12 @@ function CandidatePanel({
     slim = false,
     column = false,
 }: CandidateTableProps) {
-    const viewer = useBookViewer();
-    const { book, state, line, layout, loading, failure, changed, preview, actions, setPreview } =
-        viewer;
+    const { state, line, layout, loading, failure, changed, preview, actions, setPreview } =
+        useBookViewer();
     const { at, hidden, full, reading, reads, played, leaves, best, unfolded, landings } = table;
     const notation = useMoveDisplayNotation();
     const edits = useAdditionEdits();
+    const goToSource = useGoToSource(at);
     const [visible, setVisible] = useState<string[]>([]);
     const [seesBest, setSeesBest] = useState(true);
     /** 最後に続きを開いた行。 */
@@ -166,7 +195,7 @@ function CandidatePanel({
     if (failure && !reads) return <UnreadableBook />;
 
     async function undo(id: string) {
-        const removed = await edits.remove(id);
+        const removed = await edits.remove([id]);
         if (!removed) return;
         actions.notify({
             message: removed.said,
@@ -194,17 +223,6 @@ function CandidatePanel({
     }
     const { groups } = state.additions;
     const index = at.ply - line[0].ply;
-    /** 値を決めている先の手がある局面へ、最善の続きをたどって移る。 */
-    async function goToSource(usi: string) {
-        const known = ahead(usi);
-        const path = linePassing(viewer, at);
-        if (!known || !path) return;
-        const move =
-            known.end === "limit"
-                ? await book.continuation({ line: path, move: usi }).catch(() => null)
-                : known;
-        if (move) actions.choose(usi, at.ply, move.replies.slice(0, -1));
-    }
     function actionOf(row: MoveRow) {
         // 読み込んでいる間は、出ている局面が、いまの手順に無いことがある。
         if (loading) return null;
@@ -222,6 +240,8 @@ function CandidatePanel({
         const shown = reads ? actions : { ...actions, put: null, source: null };
         const width = actionsWidth(shown, slim);
         if (width === 0) return null;
+        // 書いてある値と違う値で足さない。
+        const waits = shown.put?.kind === "add" && shown.put.lands !== null && landings.outdated;
         const node = (
             <RowButtons
                 actions={shown}
@@ -229,10 +249,10 @@ function CandidatePanel({
                 slim={slim}
                 best={usi === best}
                 busy={edits.busy}
-                locked={settling}
+                locked={settling || waits}
                 onPut={({ kind, steps }) => void add(usi, steps, kind === "revise")}
                 onUndo={({ id }) => void undo(id)}
-                onSource={() => void goToSource(usi)}
+                onSource={() => void goToSource(ahead(usi))}
                 onLook={(looking) => setPreview(looking ? usi : null)}
             />
         );

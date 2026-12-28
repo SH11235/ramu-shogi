@@ -143,10 +143,10 @@ export function AddedPanel({ analysis, exporting }: AddedPanelProps) {
                 />
             );
         }
-        const undoOf = (id: string) => () =>
-            void undo(edits.remove(id).then((removed) => removed && { message: removed.said }));
+        const undoOf = (ids: readonly string[]) => () =>
+            void undo(edits.remove(ids).then((removed) => removed && { message: removed.said }));
         if (entry.kind === "file") {
-            return <FileRow count={entry.count} locked={locked} onUndo={undoOf(entry.id)} />;
+            return <FileRow count={entry.count} locked={locked} onUndo={undoOf(entry.undo)} />;
         }
         const [first] = entry.paths[0];
         return movesRow(

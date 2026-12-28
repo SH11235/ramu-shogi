@@ -334,14 +334,14 @@ export interface Additions {
 }
 
 export interface CutConditions {
-    /** 先手・後手の手を、1 位との差がいくつまで先へ広げるか。null なら全部。0 なら最善だけ。広げない手も値つきで残る。足した手とそこまでの手順は、これに合わなくても広げる。 */
+    /** 先手・後手の手を、1 位との差がいくつまで先へ広げるか。null なら全部。0 なら最善だけ。広げない手も値つきで残る。足した手とそこまでの手順は、手数の上限の中なら、これに合わなくても広げる。 */
     margins: { sente: number | null; gote: number | null };
     /** いまの局面からの手数の上限。null なら最後まで。 */
     maxPlies: number | null;
 }
 
 export interface CutRequest extends CutConditions {
-    /** 見ている手順と、起点の手数。起点より前の道は全部の手と、起点より先は `line` の手が、必ず入る。 */
+    /** 見ている手順と、起点の手数。起点より前の道は全部の手と、起点より先は、手数の上限までの `line` の手が、必ず入る。 */
     line: BookLine;
     ply: number;
 }

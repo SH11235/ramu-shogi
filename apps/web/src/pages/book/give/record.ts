@@ -277,8 +277,9 @@ const USI_MOVE = "(?:[1-9][a-i][1-9][a-i]\\+?|[PLNSGBR]\\*[1-9][a-i])";
 const NEXT_USI_MOVE = new RegExp(`[\\s\\p{P}]*(${USI_MOVE})(?![0-9a-z*+])`, "uy");
 /** 手に見えるのに読めないもの。手の後ろに続く文は、これに当たらない。 */
 const BROKEN_USI_MOVE = /^[\s\p{P}]*((?=[a-z*+]*\d)[0-9a-z*+]{4,5})(?![0-9a-z*+])/iu;
+/** 手だけのものは、リンクの中からは読まない。リンクに書いてある始まりの局面が、読めないまま平手になる。 */
 const USI_START = new RegExp(
-    `startpos|${SFEN.source}|(?<![0-9a-z*+/])${USI_MOVE}(?![0-9a-z])`,
+    `startpos|${SFEN.source}|(?<![0-9a-z*+/])${USI_MOVE}(?![0-9a-z])(?<!https?://[!-~]*)`,
     "i",
 );
 

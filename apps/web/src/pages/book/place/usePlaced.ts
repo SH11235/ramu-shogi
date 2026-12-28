@@ -1,5 +1,5 @@
 import type { PlacedResult } from "@shogi/book-client";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useBookViewer } from "../viewer/context";
 
 export interface PlacedSearch {
@@ -19,6 +19,10 @@ export function usePlaced(board: string | null): PlacedSearch {
     const [percent, setPercent] = useState<number | null>(null);
     const { found } = placing;
     const done = found !== null && found.board === board && found.additions === additions;
+    const keep = useEffectEvent((board: string, result: PlacedResult | null) =>
+        setPlacing((now) => ({ ...now, found: { board, additions, result }, scroll: 0 })),
+    );
+    // 足した手が変わったら、探し直す。
     useEffect(() => {
         if (board === null || done) return;
         const controller = new AbortController();
@@ -26,7 +30,7 @@ export function usePlaced(board: string | null): PlacedSearch {
         const settle = (result: PlacedResult | null) => {
             if (signal.aborted) return;
             setPercent(null);
-            setPlacing((now) => ({ ...now, found: { board, additions, result }, scroll: 0 }));
+            keep(board, result);
         };
         book.placed(board, {
             signal,
@@ -36,7 +40,7 @@ export function usePlaced(board: string | null): PlacedSearch {
             controller.abort();
             setPercent(null);
         };
-    }, [book, board, additions, done, setPlacing]);
+    }, [book, board, additions, done]);
     return {
         result: board === null ? null : (found?.result ?? null),
         searching: board !== null && !done,

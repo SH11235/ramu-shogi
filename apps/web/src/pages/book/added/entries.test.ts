@@ -1,8 +1,15 @@
 import type { AddedGroup, AddedStatus } from "@shogi/book-client";
 import { describe, expect, it } from "vitest";
 import { HIRATE, testGroup } from "../book-test-support";
-import { walkLine } from "../positions";
-import { addedEntries, countAdditions, needsBackup, removedWith, undoCount } from "./entries";
+import { asSenteMove, walkLine } from "../positions";
+import {
+    addedEntries,
+    countAdditions,
+    needsBackup,
+    removedWith,
+    undoCount,
+    usedMovesOf,
+} from "./entries";
 import type { Removal } from "./removals";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -47,7 +54,7 @@ const shown = (
     rank: Parameters<typeof addedEntries>[2] = () => 0,
 ) =>
     addedEntries(groups, removals, rank).map((entry) => {
-        if (entry.kind === "file") return `[${entry.id}] ${entry.count}`;
+        if (entry.kind === "file") return `[${entry.key}] ${entry.count}`;
         if (entry.kind === "removed") return `(${entry.removal.message})`;
         const paths = entry.paths.map((path) => path.map(({ step }) => step.usi).join(" "));
         return `${paths.join(" / ")}${entry.undo === null ? " *" : ""}`;
@@ -68,6 +75,23 @@ describe("一覧の並び", () => {
     it("続けて足した手が分かれたら、分かれた先を同じ項目の別の並びにする", () => {
         const branch = group("分かれ", `${BASE} 3g3f`, "4a3b", { known: false });
         expect(shown([first, second, branch, third])).toEqual(["3g3f 8d8e 2f2e / 4a3b"]);
+    });
+
+    it("値を伝え直している間も、値を替えた手と前に一緒に足した手を、1 つの項目にする", () => {
+        const both = group("2手", BASE, "3g3f 8d8e");
+        const again = group("替えた", BASE, "3g3f");
+        const groups = [{ ...both, used: [false, true] }, again, other].map((one) => ({
+            ...one,
+            status: null,
+        }));
+        expect(shown(groups)).toEqual(["3g3f 8d8e", "1g1f"]);
+        // 取り消すと消えるのは、項目に出ている手だけ。
+        for (const entry of addedEntries(groups, [], () => 0)) {
+            if (entry.kind !== "moves") throw new Error();
+            const gone = removedWith(groups, entry.undo ?? []).flatMap(usedMovesOf);
+            const names = (moves: typeof gone) => moves.map(({ step }) => step.usi).sort();
+            expect(names(gone)).toEqual(names(entry.paths.flat()));
+        }
     });
 
     it("値を替えただけの手は、続きの手と分けて並べる", () => {
@@ -105,7 +129,8 @@ describe("一覧の並び", () => {
 });
 
 describe("一緒に取り消す手", () => {
-    const idsWith = (groups: AddedGroup[], id: string) => removedWith(groups, id).map((g) => g.id);
+    const idsWith = (groups: AddedGroup[], id: string) =>
+        removedWith(groups, [id]).map((g) => g.id);
 
     it("続きは残さず、手前の手は残す", () => {
         const all = [first, second, third, other];
@@ -143,6 +168,19 @@ describe("一緒に取り消す手", () => {
         expect(idsWith(all, "最初")).toEqual(["最初", "続き", "その続き", "替えた"]);
         expect(undoCount(all, "最初")).toBe(3);
         expect(shown(all)).toEqual(["3g3f 8d8e 2f2e"]);
+    });
+
+    it("盤を回して先後を入れ替えた局面で値を替えた手も、同じ手として取り消す", () => {
+        const old = { ...group("前", "9g9f 1c1d 1g1f", "9c9d"), used: [false] };
+        const { sfen, usi } = asSenteMove(old.steps[0]);
+        const again = testGroup({
+            id: "替えた",
+            steps: [{ ...old.steps[0], sfen, usi, value: 2 }],
+            status: [status()],
+        });
+        expect([sfen.split(" ")[1], usi]).toEqual(["b", "1g1f"]);
+        expect(idsWith([old, again], "替えた")).toEqual(["前", "替えた"]);
+        expect(shown([old, again])).toEqual(["1g1f"]);
     });
 
     it("ファイルから読み込んだ手の値を替えたら、読み込んだ値へ戻し、ファイルを取り消しても自分の手は残す", () => {

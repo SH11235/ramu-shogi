@@ -70,3 +70,10 @@ export function receivedView(view: BookView, received: Received): BookView {
 
 /** 見ている手順のうち、渡された棋譜の終わりの手数。棋譜の上にいなければ null。 */
 export const recordEnd = (view: BookView) => (onKifu(view) ? lineEnd(view.opened.line) : null);
+
+/**
+ * 途中で止めた棋譜の、終わりまでしか無いか。その先へ定跡の手を続けると、止めた手を飛ばして読めたように見える。
+ * 終わりから自分で指した手があれば、続けてよい。
+ */
+export const stopsAtEnd = (view: BookView) =>
+    onKifu(view) && !!view.opened.cut && lineEnd(view.line) <= lineEnd(view.opened.line);

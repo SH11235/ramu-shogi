@@ -11,6 +11,7 @@ import {
     placementOf,
     promote,
     put,
+    returnTo,
     startPlacing,
     withBoard,
 } from "./placement";
@@ -71,4 +72,14 @@ it("駒を動かさずに別の局面から開き直したら、見ていた駒�
     const moved = startPlacing({ ...start, listed: true, scroll: 9 }, OPENED);
     expect(moved).toMatchObject({ boards: [], listed: false, scroll: 0 });
     expect(boardOf(moved)).toEqual(placementOf(OPENED));
+});
+
+it("見つけた盤へ戻っても、その後に並べた盤を、元に戻すで取り戻せる", () => {
+    const start = startPlacing(NOT_PLACED, createInitialPositionState());
+    const gold = put(EMPTY_PLACEMENT, "7h", "G");
+    const silver = put(EMPTY_PLACEMENT, "7h", "S");
+    const source = { ...withBoard(start, gold), scroll: 9 };
+    const later = withBoard({ ...source, scroll: 0 }, silver);
+    expect(returnTo(source, source)).toEqual(source);
+    expect(returnTo(later, source)).toMatchObject({ boards: [gold, silver, gold], scroll: 9 });
 });

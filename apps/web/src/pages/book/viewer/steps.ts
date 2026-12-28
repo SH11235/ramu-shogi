@@ -1,5 +1,5 @@
 import { t } from "@shogi/i18n";
-import { recordEnd } from "../give/receive";
+import { recordEnd, stopsAtEnd } from "../give/receive";
 import { isUncounted, originOf } from "../view";
 import type { BookViewer } from "./context";
 import { startName } from "./values";
@@ -27,8 +27,7 @@ export function stepsOf({
 }: Pick<BookViewer, "view" | "line" | "current" | "actions">): Steps {
     const first = line[0].ply;
     const end = recordEnd(view);
-    // 途中で止めた棋譜は、そこで終わる。先へ送ると、止めた手を飛ばして読めたように見える。
-    const last = view.opened.cut && end !== null ? end : line[line.length - 1].ply;
+    const last = end !== null && stopsAtEnd(view) ? end : line[line.length - 1].ply;
     // 棋譜の終わりで 1 度止める。その先は、棋譜の手ではない。
     const onRecord = end !== null && ply <= end;
     const stop = onRecord && ply < end ? end : last;

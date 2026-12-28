@@ -91,6 +91,8 @@ export interface BookViewer {
     image: ImageReview | null;
     /** 並べている盤と、見つかった局面。欄を閉じても、この定跡を開いている間は残す。 */
     placing: Placing;
+    /** 戻ると、並べた駒から見つかった局面の一覧に着く。 */
+    returnsToPlaced: boolean;
     /** いま評価値の替わった手 (`moveKey`)。少しの間だけ入れる。 */
     changed: ReadonlySet<string>;
     /** 定跡を読めなくなった理由。盤と手順は残す。 */

@@ -170,6 +170,36 @@ describe("このアプリの付属の定跡のリンク", () => {
     });
 });
 
+describe("ほかのサイトのリンク", () => {
+    const board = "lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL";
+
+    it("中に書いてある手を、平手からの手として読まない", () => {
+        for (const text of [
+            `https://example.org/board?sfen=${encodeURIComponent(`${board} w - 2`)}&moves=3c3d,2g2f`,
+            `https://example.org/board?sfen=${board}_w_-_2&moves=3c3d.2g2f`,
+            "見て https://example.org/?moves=7g7f.3c3d です",
+            "https://example.org/kifu#7g7f",
+            "https://ramu-shogi.sh11235.com/book?book=a1&moves=7g7f.3c3d",
+        ]) {
+            expect(readGivenText(text)).toEqual({ kind: "unreadable", text });
+        }
+    });
+
+    it("前後に書いてある棋譜と、始まりの局面まで読めるものは読む", () => {
+        const moves = ["7g7f", "3c3d"];
+        for (const text of [
+            "https://example.org/?moves=2g2f\n7g7f 3c3d",
+            "7g7f 3c3d https://example.org/?moves=2g2f",
+            "https://example.org/?moves=2g2f startpos moves 7g7f 3c3d",
+        ]) {
+            expect(readGivenText(text)).toMatchObject({ record: { line: { moves }, cut: null } });
+        }
+        expect(readGivenText(`https://example.org/?sfen=${board} w - 2 moves 3c3d`)).toMatchObject({
+            record: { line: { start: `${board} w -`, moves: ["3c3d"] } },
+        });
+    });
+});
+
 it("空の文字と、読めない文字を分ける", () => {
     expect(readGivenText(" \n ")).toEqual({ kind: "empty" });
     expect(readGivenText("こんにちは")).toEqual({ kind: "unreadable", text: "こんにちは" });

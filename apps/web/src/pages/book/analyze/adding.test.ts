@@ -1,7 +1,7 @@
 import type { AddedGroup, AheadMove, BookMove } from "@shogi/book-client";
 import { describe, expect, it } from "vitest";
 import { HIRATE, testGroup } from "../book-test-support";
-import { walkLine } from "../positions";
+import { asSenteMove, walkLine } from "../positions";
 import type { ViewerPosition } from "../viewer/context";
 import { type MoveRow, rowActions, stepsBefore } from "./adding";
 
@@ -223,6 +223,18 @@ describe("rowActions", () => {
         const before = { ...groupAt(1, ["3c3d"], via), used: [false] };
         const groups = [before, { ...groupAt(1, ["3c3d"], via), id: "後" }];
         expect(actionsOf({ row: inBook, groups }).undo).toMatchObject({ id: "後" });
+    });
+
+    it("盤を回した同じ局面で値を替えていたら、その値を取り消す", () => {
+        const { steps } = groupAt(1, ["3c3d"], via);
+        const turned = testGroup({
+            id: "回した局面",
+            steps: steps.map((step) => ({ ...step, ...asSenteMove(step), depth: 24 })),
+        });
+        const { put, undo } = actionsOf({ row: inBook, ahead: ahead({}), groups: [turned] });
+        expect(undo).toEqual({ kind: "undo", id: "回した局面", count: 1 });
+        // 深さも、回した局面で足したときのものと比べる。
+        expect(put).toBeNull();
     });
 
     it("後から読み込んだ同じ手に替わっていたら、前に足したまとまりは取り消さない", () => {

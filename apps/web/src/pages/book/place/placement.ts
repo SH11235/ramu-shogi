@@ -67,6 +67,14 @@ export function startPlacing(placing: Placing, position: Pick<PositionState, "bo
     return placing.boards.length > 0 ? withBoard(opened, seen) : { ...opened, first: seen };
 }
 
+/** 見つかった局面を開いたときの盤 `source` へ戻る。その後に並べた盤は「元に戻す」で戻せる。 */
+export const returnTo = (placing: Placing, source: Placing): Placing => ({
+    ...source,
+    first: placing.first,
+    boards: withBoard(placing, boardOf(source)).boards,
+    held: null,
+});
+
 /** 升の駒を `piece` にする。`from` があれば、その升から動かす。`""` なら消す。 */
 export function put(placement: Placement, square: Square, piece: string, from?: Square): Placement {
     const to = squares.indexOf(square);

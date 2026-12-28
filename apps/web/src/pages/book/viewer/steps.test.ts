@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { type BookView, goTo, openLine, openSimilar, startView } from "../view";
+import { type BookView, choose, goTo, openLine, openSimilar, startView } from "../view";
 import type { BookViewer } from "./context";
 import { stepsOf } from "./steps";
 
@@ -33,6 +33,31 @@ describe("棋譜の上", () => {
         expect([steps.position, steps.canGoForward]).toEqual(["3 / 3", true]);
         steps.toEnd();
         expect(goTo).toHaveBeenCalledWith(5);
+    });
+});
+
+describe("途中で止めた棋譜の上", () => {
+    const { view } = openLine(startView(line()), line("x", "y"), "kifu", {
+        ply: 2,
+        cut: { usi: "z" },
+    });
+
+    it("止めた手より先へは、延ばした先があっても送らない", () => {
+        const { steps, goTo } = at(view, ["x", "y", "book1"]);
+        expect(steps.canGoForward).toBe(false);
+        steps.by(1);
+        expect(goTo).toHaveBeenLastCalledWith(2);
+    });
+
+    it("終わりから自分で指した先では、1 手ずつ送れる", () => {
+        const first = choose(view, "p", ["x", "y"]).view;
+        const own = choose(first, "q", ["x", "y", "p"]).view;
+        const { steps, goTo } = at(own, ["x", "y", "p", "q", "book1"]);
+        expect([own.ply, steps.position, steps.canGoForward]).toEqual([4, "4手目", true]);
+        steps.by(-1);
+        expect(goTo).toHaveBeenLastCalledWith(3);
+        steps.by(1);
+        expect(goTo).toHaveBeenLastCalledWith(5);
     });
 });
 

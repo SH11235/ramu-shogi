@@ -32,3 +32,19 @@ it("手を足すと一緒に入る手前の手を返し、足した後も、同�
     rerender();
     expect(names()).toEqual([]);
 });
+
+it("同じ局面でも、別の手順で開き直したら、前の手順の手は残さない", async () => {
+    let line = await lineIn({ "": "2g2f:40" }, ["9g9f", "3c3d"]);
+    const wrapper = ({ children }: { children: ReactNode }) => (
+        <BookViewerContext value={{ line, loading: false } as unknown as BookViewer}>
+            {children}
+        </BookViewerContext>
+    );
+    const { result, rerender } = renderHook(() => useTogether(line[line.length - 1], true), {
+        wrapper,
+    });
+    expect(result.current).toHaveLength(2);
+    line = [{ ...line[2], move: null }];
+    rerender();
+    expect(result.current).toEqual([]);
+});

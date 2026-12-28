@@ -1,7 +1,7 @@
 import { t } from "@shogi/i18n";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { useState } from "react";
-import { recordEnd } from "../give/receive";
+import { recordEnd, stopsAtEnd } from "../give/receive";
 import { cutMoveName } from "../give/useConclusion";
 import { type BookView, branchPly, originOf, startsLoose } from "../view";
 import { useBookViewer } from "../viewer/context";
@@ -75,11 +75,11 @@ export function LineList({ height }: LineListProps) {
     });
 
     const end = recordEnd(view);
+    const passed = line.filter(({ passed }) => passed).length;
     // 棋譜の手か、通った手まで。その先は、まだ指していない定跡の手。
-    const played =
-        end === null ? line.filter(({ passed }) => passed).length : end - line[0].ply + 1;
-    const passed = played + (branchPly(view) === null ? 0 : 1);
-    const ends: VirtualRow[] = [];
+    const played = end === null ? passed : end - line[0].ply + 1;
+    let shown = played + (branchPly(view) === null ? 0 : 1);
+    const whole = moves.slice(0, shown);
     if (end !== null && view.opened.cut) {
         // 止めたわけの全部は、欄の上の帯が言っている。
         const move = cutMoveName({ view, line }, notation);
@@ -88,17 +88,22 @@ export function LineList({ height }: LineListProps) {
             name: move || (view.opened.cut.written ?? ""),
             note: move ? t("bookPage.line.illegalMove") : t("bookPage.line.unreadableNote"),
         };
-        ends.push(stopRow(stop, row));
+        whole.push(stopRow(stop, row));
+        if (passed > played) {
+            // 止めた手の代わりに、自分で指した手。
+            const heading = headingRow("branched", t("bookPage.line.branched"), row);
+            whole.push(heading, ...moves.slice(shown, passed));
+            shown = passed;
+        }
     }
-    // 途中で止めた棋譜の下には、定跡の続きを並べない。止めた手の先を読めたように見える。
-    if (ends.length === 0 && passed < moves.length) {
-        ends.push(...continuedRows(moves.slice(passed), row));
+    if (!stopsAtEnd(view) && shown < moves.length) {
+        whole.push(...continuedRows(moves.slice(shown), row));
     }
     if (brokenAt !== null) {
         const text = t("bookPage.line.readUntil", { n: brokenAt - 1 });
-        ends.push(headingRow("broken", text, row));
+        whole.push(headingRow("broken", text, row));
     }
-    const rows = [...before, ...moves.slice(0, passed), ...ends];
+    const rows = [...before, ...whole];
     const room = height - 2 * PADDING;
     const current = rowsHeight(
         rows.slice(

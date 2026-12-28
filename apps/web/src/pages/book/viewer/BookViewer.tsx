@@ -24,6 +24,7 @@ import { openFailure as describeFailure } from "../open/failure";
 import { OpenNotices } from "../open/OpenNotices";
 import { viewName } from "../open/text";
 import { NOT_PLACED, startPlacing } from "../place/placement";
+import { usePlacing } from "../place/usePlacing";
 import { SAMPLE_ID } from "../sample";
 import { useSimilarAsk } from "../similar/ask";
 import { useShowsTree } from "../tree/TreeArea";
@@ -39,7 +40,6 @@ import {
     goBack,
     goTo,
     isBrowsing,
-    isOnPlaced,
     isUntouched,
     openLine,
     openSimilar,
@@ -280,7 +280,7 @@ export function BookViewer({
         after.given?.image ? { file: after.given.image, unread: true } : null,
     );
     // 履歴から戻ってきたときは、欄を開いた状態で始まる。
-    const [placing, setPlacing] = useState(() =>
+    const { placing, setPlacing, ...placed } = usePlacing(() =>
         initial.panel === "place" ? startPlacing(NOT_PLACED, shown.current.position) : NOT_PLACED,
     );
     const [preview, setPreview] = useState<{ at: string; usi: string } | null>(null);
@@ -337,6 +337,7 @@ export function BookViewer({
                 // まだ何も見ていなければ、後ろに出ているだけの初めの局面へは戻らない。
                 const at = isUntouched(view) ? asOpened(received) : received;
                 update((now) => openLine(now, at.line, at.from, at.options));
+                if (at.from === "placed") placed.opened(latestView());
             };
             const asGiven: Received = { line, from, options: {} };
             const isPosition = line.moves.length === 0 && (from === "image" || from === "placed");
@@ -344,8 +345,11 @@ export function BookViewer({
             locate(book, line, from).then(show, () => show(asGiven));
         },
         openSimilar: (found, index) => update((now) => openSimilar(now, found, index)),
-        goBack: () =>
-            update((now) => (placing.found && isOnPlaced(now) ? backToPlaced(now) : goBack(now))),
+        goBack() {
+            const source = placed.sourceOf(latestView());
+            if (source) placed.goBackTo(source);
+            update(source ? backToPlaced : goBack);
+        },
         backToOrigin: (ply) => update((now) => backTo(now, ply)),
         setPanel(panel) {
             if (panel === "place") setPlacing((now) => startPlacing(now, shown.current.position));
@@ -380,6 +384,7 @@ export function BookViewer({
         record,
         image,
         placing,
+        returnsToPlaced: placed.sourceOf(view) !== null,
         changed,
         failure: failure ?? state.failure,
         actions,

@@ -523,7 +523,7 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         const added = state.additions.groups.flatMap(({ line, used, status }) =>
             line && used.some((is, i) => is && !status?.[i]?.before) ? [line] : [],
         );
-        // 書き出した定跡では、どれが足した手か分からない。見ている手順だけは、条件に合わなくても残す。
+        // 書き出した定跡では、どれが足した手か分からない。見ている手順だけは、手数の上限の中なら、1 位との差が条件に合わなくても残す。
         const through = [request.line, ...added];
         const input = { request, through, name: `${stemOf(name)}-cut.${info.format}` };
         return rested(

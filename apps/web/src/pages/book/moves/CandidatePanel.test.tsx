@@ -1,10 +1,10 @@
-import type { AddedGroup, AddedStep } from "@shogi/book-client";
+import type { AddedGroup, AddedStep, AheadMove } from "@shogi/book-client";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bookValueOf, type Reading } from "../analyze/reading";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
-import { createTestBook, HIRATE, testGroup, testReading } from "../book-test-support";
+import { createTestBook, deferred, HIRATE, testGroup, testReading } from "../book-test-support";
 import { bookLayout, rem } from "../layout";
 import { walkLine } from "../positions";
 import { SimilarAskProvider } from "../similar/ask";
@@ -491,6 +491,66 @@ describe("検討", () => {
         fireEvent.click(screen.getByRole("button", { name: "2六歩 3手目で替える" }));
         await waitFor(() => expect(choose.mock.calls).toEqual([["2g2f", 0, ["8c8d"]]]));
         expect(add).not.toHaveBeenCalled();
+    });
+
+    it("最善の続きをたどっている間に別の局面へ移ったら、移った先の手順を替えない", async () => {
+        const PATH = ["2g2f", "8c8d", "2f2e", "8d8e", "7g7f", "4a3b"];
+        const tree = Object.fromEntries(
+            PATH.map((usi, i) => [PATH.slice(0, i).join(" "), `${usi}:44`]),
+        );
+        const { book: base } = createTestBook(tree);
+        const traced = deferred<AheadMove>();
+        const continuation = vi.fn((..._: Parameters<typeof base.continuation>) => traced.promise);
+        const book: typeof base = { ...base, continuation, similar: async () => undefined };
+        const actions = { choose: vi.fn() };
+        const reading = testReading(HIRATE, 9, "2g2f:50");
+        const { rerender } = render(<Page book={book} reading={reading} actions={actions} />);
+        fireEvent.click(await screen.findByRole("button", { name: "2六歩 先の手で替える" }));
+        expect(continuation).toHaveBeenCalledOnce();
+        const view = startView({ ...VIEW.line, moves: ["7g7f"] }, 1);
+        rerender(<Page book={book} view={view} reading={reading} actions={actions} />);
+        expect(continuation.mock.calls[0][1]?.aborted).toBe(true);
+        const replies = PATH.slice(1);
+        await act(async () =>
+            traced.resolve({ usi: "2g2f", count: replies.length, replies, end: "stop" }),
+        );
+        expect(actions.choose).not.toHaveBeenCalled();
+    });
+
+    it("足した手が変わったら、着いた先の値を調べ直すまで、前の値を書いたボタンを受け付けない", async () => {
+        const moves = ["7g7f", "3c3d"];
+        const tree = { "": "2g2f:44", "2g2f 3c3d 7g7f": "8c8d:35" };
+        const { book: base, setState } = createTestBook(tree);
+        const { book: after } = createTestBook({ ...tree, "2g2f 3c3d 7g7f": "8c8d:55" });
+        const add = vi.fn(async (steps: AddedStep[]) => testGroup({ id: "1", steps }));
+        const again = deferred();
+        const book: typeof base = {
+            ...base,
+            additions: { ...base.additions, add, settle: async () => undefined },
+            async position(...asked) {
+                if (base.getState().additions.moves === 0) return base.position(...asked);
+                await again.promise;
+                return after.position(...asked);
+            },
+            similar: async () => undefined,
+        };
+        const view = startView({ start: HIRATE, startPly: 0, moves }, 2);
+        const reading = testReading(walkLine(view.line)[2].sfen, 12, "2g2f:50");
+        render(<Page book={book} view={view} reading={reading} actions={{ notify: vi.fn() }} />);
+        const press = async (name: string) => {
+            const button = await screen.findByRole("button", { name });
+            await act(async () => void fireEvent.click(button, { detail: 1 }));
+            return button;
+        };
+        await screen.findByRole("button", { name: "2六歩 +35で3手足す" });
+        const { additions } = base.getState();
+        await act(async () => setState({ additions: { ...additions, moves: 1 } }));
+        const old = await press("2六歩 +35で3手足す");
+        expect(old.getAttribute("aria-disabled")).toBe("true");
+        expect(add).not.toHaveBeenCalled();
+        await act(async () => again.resolve());
+        await press("2六歩 +55で3手足す");
+        expect(add).toHaveBeenCalledOnce();
     });
 
     it("定跡にない局面では、初めから良い順に並べ、止めるまで並べ替えない", async () => {

@@ -6,7 +6,7 @@ import type {
     AdditionsState,
     BookLine,
 } from "@shogi/book-client";
-import { sfenAfter, walkLine } from "../positions";
+import { asSenteMove, sfenAfter, walkLine } from "../positions";
 import type { Removal } from "./removals";
 
 export interface AddedMove {
@@ -30,10 +30,10 @@ export type AddedEntry = {
           /** 元の定跡にある手の、値だけを替えた。 */
           revised: boolean;
           /** 取り消すまとまり。読み込んだファイルの中の手は、見出しの所で取り消すので null。 */
-          undo: string | null;
+          undo: readonly string[] | null;
       }
     /** 読み込んだファイルの見出し。 */
-    | { kind: "file"; id: string; count: number }
+    | { kind: "file"; undo: readonly string[]; count: number }
     /** 取り消した手があった所。 */
     | { kind: "removed"; removal: Removal }
 );
@@ -53,9 +53,24 @@ export const usedMovesOf = ({ steps, used, status, line }: AddedGroup): AddedMov
     );
 
 type Move = Pick<AddedStep, "sfen" | "usi">;
-const keyOf = ({ sfen, usi }: Move) => `${sfen} ${usi}`;
+const knownKeys = new WeakMap<Move, string>();
 
-const keysOf = (groups: readonly AddedGroup[]) => groups.flatMap(({ steps }) => steps.map(keyOf));
+/** 定跡の中で同じ手なら、同じ文字列。盤を回して先後を入れ替えた手も、同じ手になる。 */
+export function bookMoveKey(move: Move): string {
+    // 読み込んだ手は 1 万手になることがあるので、回した局面を覚えておく。
+    const known = knownKeys.get(move);
+    if (known !== undefined) return known;
+    const { sfen, usi } = asSenteMove(move);
+    const key = `${sfen} ${usi}`;
+    knownKeys.set(move, key);
+    return key;
+}
+
+/** 定跡の中で同じ局面なら、同じ文字列。 */
+const positionKey = (sfen: string) => asSenteMove({ sfen, usi: "" }).sfen;
+
+const keysOf = (groups: readonly AddedGroup[]) =>
+    groups.flatMap(({ steps }) => steps.map(bookMoveKey));
 
 /** `steps[index]` の局面へ進んだ手。開始局面か、読み込んだ手なら null。 */
 function moveBefore({ steps, line }: AddedGroup, index: number): Move | null {
@@ -75,12 +90,12 @@ function supportsOf(groups: readonly AddedGroup[]) {
     const reaching = new Map<string, Set<AddedGroup>>();
     for (const group of groups) {
         group.steps.forEach((step, i) => {
-            const held = holders.get(keyOf(step)) ?? [];
+            const held = holders.get(bookMoveKey(step)) ?? [];
             held.push({ group, inBook: Boolean(group.status?.[i]?.before) });
-            holders.set(keyOf(step), held);
+            holders.set(bookMoveKey(step), held);
             // 読み込んだ手は 1 万手になることがあるので、指した先の局面は作らない。
             if (isFile(group)) return;
-            const next = sfenAfter(parseStudySfen(step.sfen), step.usi);
+            const next = positionKey(sfenAfter(parseStudySfen(step.sfen), step.usi));
             reaching.set(next, (reaching.get(next) ?? new Set()).add(group));
         });
     }
@@ -89,10 +104,10 @@ function supportsOf(groups: readonly AddedGroup[]) {
         const first = group.used.indexOf(true);
         if (first < 0 || isFile(group) || group.status?.[first]?.known !== false) continue;
         const before = moveBefore(group, first);
-        const held = before ? holders.get(keyOf(before)) : [];
+        const held = before ? holders.get(bookMoveKey(before)) : [];
         // 足した手でなければ、元の定跡の手。その先だけが載っていない。
         if (!held || held.some(({ inBook }) => inBook)) continue;
-        const reached = [...(reaching.get(group.steps[first].sfen) ?? [])];
+        const reached = [...(reaching.get(positionKey(group.steps[first].sfen)) ?? [])];
         const all = new Set([...held.map(({ group }) => group), ...reached]);
         all.delete(group);
         if (all.size > 0) supports.set(group, all);
@@ -106,19 +121,19 @@ function supportsOf(groups: readonly AddedGroup[]) {
  */
 function replacedBy(groups: readonly AddedGroup[], later: AddedGroup): AddedGroup[] {
     if (isFile(later)) return [];
-    const keys = new Set(later.steps.map(keyOf));
+    const keys = new Set(later.steps.map(bookMoveKey));
     return groups.slice(0, groups.indexOf(later)).filter(
         // ファイルから読み込んだ手は、値を替える前の、読み込んだ値へ戻す。
-        (group) => !isFile(group) && group.steps.some((step) => keys.has(keyOf(step))),
+        (group) => !isFile(group) && group.steps.some((step) => keys.has(bookMoveKey(step))),
     );
 }
 
 function withFollowers(
     groups: readonly AddedGroup[],
     supports: ReturnType<typeof supportsOf>,
-    removed: AddedGroup,
+    removed: Iterable<AddedGroup>,
 ): Set<AddedGroup> {
-    const all = new Set([removed]);
+    const all = new Set(removed);
     let size = 0;
     while (size < all.size) {
         size = all.size;
@@ -133,19 +148,37 @@ function withFollowers(
 }
 
 /**
- * `id` を取り消すと、一緒に取り消すまとまり。同じ手の前の値と、その先に続けて足した、ほかの道からは
+ * `ids` を取り消すと、一緒に取り消すまとまり。同じ手の前の値と、その先に続けて足した、ほかの道からは
  * 着けない手が入る。
  */
-export function removedWith(groups: readonly AddedGroup[], id: string): AddedGroup[] {
-    const removed = groups.find((group) => group.id === id);
-    if (!removed) return [];
+export function removedWith(groups: readonly AddedGroup[], ids: readonly string[]): AddedGroup[] {
+    const removed = groups.filter(({ id }) => ids.includes(id));
+    if (removed.length === 0) return [];
     const all = withFollowers(groups, supportsOf(groups), removed);
     return groups.filter((group) => all.has(group));
 }
 
 /** `id` を取り消すと消える手の数。 */
 export const undoCount = (groups: readonly AddedGroup[], id: string) =>
-    removedWith(groups, id).reduce((sum, group) => sum + usedMovesOf(group).length, 0);
+    removedWith(groups, [id]).reduce((sum, group) => sum + usedMovesOf(group).length, 0);
+
+/** 一覧の 1 項目に入れるまとまりを決める。どれを取り消してもほかの項目の手が消えないように、互いに分ける。 */
+function joiner(groups: readonly AddedGroup[], supports: ReturnType<typeof supportsOf>) {
+    const own = groups.map((group) => withFollowers(groups, supports, [group]));
+    return (head: AddedGroup): AddedGroup[] => {
+        let all = withFollowers(groups, supports, [head]);
+        for (;;) {
+            const near = own.find((some) => {
+                const shared = [...some].filter((group) => all.has(group)).length;
+                return shared > 0 && shared < some.size;
+            });
+            // 値を替えた手を、替えられた前の手より先に並べる。
+            if (near) all = withFollowers(groups, supports, [...near, ...all]);
+            else break;
+        }
+        return [...all].sort((a, b) => Number(supports.has(a)) - Number(supports.has(b)));
+    };
+}
 
 const isRevised = ({ status }: AddedMove) => Boolean(status?.before);
 
@@ -172,9 +205,9 @@ function pathsOf(members: readonly AddedGroup[]): AddedMove[][] {
             const line = group.line && lineTo(group.line, step.ply);
             const node: Node = { move: { step, status, line }, next: [] };
             const before = moveBefore(group, i);
-            const parent = before && nodes.get(keyOf(before));
+            const parent = before && nodes.get(bookMoveKey(before));
             (parent ? parent.next : roots).push(node);
-            nodes.set(keyOf(step), node);
+            nodes.set(bookMoveKey(step), node);
         });
     }
     const paths: AddedMove[][] = [];
@@ -206,7 +239,7 @@ export function addedEntries(
 ): AddedEntry[] {
     const standing = supportsOf(present);
     const ids = new Set(present.map(({ id }) => id));
-    const held = new Set(present.flatMap(usedMovesOf).map(({ step }) => keyOf(step)));
+    const held = new Set(present.flatMap(usedMovesOf).map(({ step }) => bookMoveKey(step)));
     const gone = removals.filter(({ groups }, i) => {
         if (groups.every(({ id }) => ids.has(id))) return false;
         // 同じ手をまた足したか、また取り消したら、前に取り消した行は残さない。
@@ -227,15 +260,16 @@ export function addedEntries(
 
     const placed: { head: AddedGroup; entries: AddedEntry[] }[] = [];
     const seen = new Set<AddedGroup>();
-    function place(head: AddedGroup) {
-        if (seen.has(head)) return;
-        const members = [...withFollowers(present, standing, head)].filter(
-            (group) => !seen.has(group),
-        );
+    const joined = joiner(present, standing);
+    function place(first: AddedGroup) {
+        if (seen.has(first)) return;
+        const members = joined(first);
         for (const group of members) seen.add(group);
         const used = members.filter((group) => group.used.includes(true));
         if (used.length === 0) return;
+        const head = members.find(isFile) ?? members[0];
         const { id } = head;
+        const undo = members.map((group) => group.id);
         if (!isFile(head)) {
             const paths = pathsOf(used);
             const revised = isRevised(paths[0][0]);
@@ -245,7 +279,7 @@ export function addedEntries(
                 kind: "moves",
                 paths,
                 revised,
-                undo: id,
+                undo,
             } as const;
             placed.push({ head, entries: [entry] });
             return;
@@ -263,7 +297,7 @@ export function addedEntries(
             }),
         );
         const count = all.reduce((sum, path) => sum + path.length, 0);
-        const heading: AddedEntry = { key: id, inFile: true, kind: "file", id, count };
+        const heading: AddedEntry = { key: id, inFile: true, kind: "file", undo, count };
         placed.push({ head, entries: [heading, ...entries] });
     }
     // 元の手より先に、続きの手から並べない。

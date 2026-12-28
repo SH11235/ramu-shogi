@@ -1,5 +1,5 @@
 import type { AddedGroup, AddedStep, AheadMove, BookMove } from "@shogi/book-client";
-import { isFile, undoCount } from "../added/entries";
+import { bookMoveKey, isFile, undoCount } from "../added/entries";
 import { sfenAfter } from "../positions";
 import type { ViewerPosition } from "../viewer/context";
 import { bookValueOf, type ReadMove } from "./reading";
@@ -58,12 +58,12 @@ export function stepsBefore(line: readonly ViewerPosition[], index: number): Add
     return steps;
 }
 
-/** 局面 `sfen` に `usi` を足した、いま使われているまとまり。読み込んだファイルの中の手は、1 手だけでは取り消せない。 */
-const groupOf = (groups: readonly AddedGroup[], sfen: string, usi: string) =>
+/** その手 (`bookMoveKey`) を足した、いま使われているまとまり。読み込んだファイルの中の手は、1 手だけでは取り消せない。 */
+const groupOf = (groups: readonly AddedGroup[], key: string) =>
     groups.find(
         (group) =>
             !isFile(group) &&
-            group.steps.some((step, i) => group.used[i] && step.sfen === sfen && step.usi === usi),
+            group.steps.some((step, i) => group.used[i] && bookMoveKey(step) === key),
     );
 
 /**
@@ -113,7 +113,8 @@ export function rowActions({
     if (!writable) return { put: null, undo: null, source: null };
     const from = line[index];
     const { sfen, ply, known } = from;
-    const group = groupOf(groups, sfen, usi);
+    const key = bookMoveKey({ sfen, usi });
+    const group = groupOf(groups, key);
     const undo: RowUndo | null = group
         ? { kind: "undo", id: group.id, count: undoCount(groups, group.id) }
         : null;
@@ -125,7 +126,7 @@ export function rowActions({
         const source = ahead && sourceOf(ahead, line, from);
         if (source === undefined || source === "empty") return actions;
         if (source) return { ...actions, source };
-        const added = group?.steps.find((at) => at.sfen === sfen && at.usi === usi);
+        const added = group?.steps.find((at) => bookMoveKey(at) === key);
         const same = value === book.value || read.depth <= (added?.depth ?? 0);
         return { ...actions, put: same ? null : { kind: "revise", steps: [step] } };
     }
