@@ -38,8 +38,8 @@ const similarCards = (page: Page) => page.locator("main button").filter({ hasTex
 /** 似た局面の札から開いた所。欄の見出しと違い、画面の題になる。 */
 const similarTitle = (page: Page) =>
     page.getByRole("heading", { name: /^似た局面( 付属の定跡)?$/, level: 1 });
-/** 棋譜から分かれた所へ戻るボタン。戻り先の手数が付く。 */
-const backToKifu = (page: Page) => page.getByRole("button", { name: /^棋譜の.+へ(戻る)?$/ });
+/** 棋譜から分かれた所へ戻るボタン。いまの手数と違えば、戻り先の手数が付く。 */
+const backToKifu = (page: Page) => page.getByRole("button", { name: /^棋譜(の.+)?へ(戻る)?$/ });
 /** 棋譜の、定跡にある最後の手。押すと、定跡を外れる手を選ぶ局面へ移る。 */
 const lastInBook = (page: Page, ply: number) =>
     page.getByText(new RegExp(`^定跡は${ply}手目 \\S+ までです$`));
@@ -608,6 +608,10 @@ for (const size of [
         await last.click();
         await expect(page).toHaveURL(/ply=31/);
         await expect(page.getByText("定跡は31手目 ☗7九玉 までです")).toBeVisible();
+        await page.goBack();
+        await expect(page).toHaveURL(/ply=12/);
+        await page.goForward();
+        await expect(page).toHaveURL(/ply=31/);
         await page.getByRole("button", { name: /^12手目へ(戻る)?$/ }).click();
         await expect(page).toHaveURL(/ply=12/);
         // 開いた続きは、離れて戻っても、表に替えても、開いたままにする。
@@ -616,19 +620,49 @@ for (const size of [
     });
 }
 
+for (const size of [
+    [1280, 800],
+    [390, 664],
+] as const) {
+    test(`${size.join("×")} で「ほか」を開いて上へ戻し、行の続きを開いても、一覧の位置が飛ばない`, async ({
+        page,
+    }) => {
+        await openTree(page, size);
+        const list = page.locator("[data-kifu-scroll]", {
+            has: page.locator("[data-book-row]"),
+        });
+        await page.getByRole("button", { name: /^13手目 ほか/ }).click();
+        const top = () => list.evaluate((element) => element.scrollTop);
+        await expect.poll(top).toBeGreaterThan(0);
+        await list.evaluate((element) => {
+            element.scrollTop = 0;
+        });
+        const first = rowOf(page, "1g1f");
+        await first.getByRole("button", { name: "1六歩 の続き 31手目まで" }).click();
+        await expect(reply(first, "31手目 ☗7九玉")).toBeVisible();
+        await expect(first.getByRole("button", { name: /^1六歩,/ })).toBeInViewport({ ratio: 1 });
+        expect(await top()).toBe(0);
+    });
+}
+
 test("続けて押すと、1 位の手は押した数だけ進み、ほかの手は 1 手だけ進む", async ({ page }) => {
     await openTree(page, [1280, 800]);
     const rows = await Promise.all([0, 2].map((i) => boxOf(candidates(page).nth(i))));
-    const press = async ({ x, y, height }: { x: number; y: number; height: number }) => {
-        for (let i = 0; i < 3; i++) await page.mouse.click(x + 40, y + height / 2, { delay: 40 });
+    const press = async (row: (typeof rows)[number], every = 40) => {
+        for (let i = 0; i < 4; i++) {
+            await page.mouse.click(row.x + 40, row.y + row.height / 2);
+            await page.waitForTimeout(every);
+        }
     };
     await press(rows[0]);
-    await expect(page).toHaveURL(/ply=15/);
-    await page.goto("/book?book=sample&opening=kakugawari&ply=12");
-    await at(page, 12);
-    await press(rows[1]);
-    await expect(page).toHaveURL(/ply=13/);
-    await expect(position(page, 13)).toHaveText("13手目 ☗4八銀");
+    await expect(page).toHaveURL(/ply=16/);
+    for (const every of [40, 300]) {
+        await page.goto("/book?book=sample&opening=kakugawari&ply=12");
+        await at(page, 12);
+        await press(rows[1], every);
+        await expect(page).toHaveURL(/ply=13/);
+        await expect(position(page, 13)).toHaveText("13手目 ☗4八銀");
+    }
 });
 
 for (const size of [
@@ -910,6 +944,32 @@ test("キーボードで手を送り、候補手を選ぶ", async ({ page }) => 
     await expect(page.getByRole("dialog", { name: "キー操作" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("候補手の行と、その続きを開くボタンを、Tab で順に行き来できる", async ({ page }) => {
+    await openTree(page, [1280, 800]);
+    const focused = () =>
+        page.evaluate(() => document.activeElement?.getAttribute("aria-label")?.split(",")[0]);
+    const order = [
+        "1六歩",
+        "1六歩 の続き 31手目まで",
+        "7八金",
+        "7八金 の続き 20手目で ☗1六歩 に合流",
+        "4八銀",
+    ];
+    await candidates(page).first().focus();
+    for (const [i, name] of order.entries()) {
+        if (i > 0) await page.keyboard.press("Tab");
+        await expect.poll(focused).toBe(name);
+    }
+    for (const name of order.slice(0, -1).reverse()) {
+        await page.keyboard.press("Shift+Tab");
+        await expect.poll(focused).toBe(name);
+    }
+    // 選んで行が替わったら、新しい先頭の手から続けられる。
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/ply=13/);
+    await expect(candidates(page).first()).toBeFocused();
 });
 
 test("開いたメニューの外を押すと、閉じるだけで、下にある物は動かない", async ({ page }) => {

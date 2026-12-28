@@ -39,13 +39,14 @@ async function setUp(first: BookView, visible: string[]) {
             </BookViewerContext>
         );
     };
-    const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+    const settle = (ms = 20) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
     const { result, rerender } = renderHook(() => useAhead(useBookViewer().current, visible), {
         wrapper: Viewer,
     });
     await settle();
     return {
         asked,
+        settle,
         ahead: (usi: string) => result.current(usi),
         async show(next: BookView) {
             view = next;
@@ -68,7 +69,19 @@ it("いまの局面までの手順だけで調べるので、先へ進んで戻�
 
 it("前の局面へ戻るかは来た道で変わるので、同じ局面でも手順ごとに調べる", async () => {
     const at = (moves: string[]) => startView({ start: HIRATE, startPly: 0, moves }, 3);
-    const { asked, show } = await setUp(at(["2g2f", "3c3d", "7g7f"]), ["8c8d"]);
+    const { asked, settle, show } = await setUp(at(["2g2f", "3c3d", "7g7f"]), ["8c8d"]);
+    await settle(200);
     await show(at(["7g7f", "3c3d", "2g2f"]));
     expect(asked.mock.calls.map(([line]) => line)).toEqual(["2g2f 3c3d 7g7f", "7g7f 3c3d 2g2f"]);
+});
+
+it("続けて送っている間は調べず、止まった局面でだけ調べる", async () => {
+    const { asked, settle, show } = await setUp(OPENING, ["2g2f", "3c3d", "7g7f"]);
+    const moves = ["2g2f", "3c3d", "7g7f"];
+    for (const ply of [1, 2, 3]) {
+        await show(startView({ start: HIRATE, startPly: 0, moves: moves.slice(0, ply) }, ply));
+    }
+    expect(asked.mock.calls.map(([line]) => line)).toEqual([""]);
+    await settle(200);
+    expect(asked.mock.calls.map(([line]) => line)).toEqual(["", "2g2f 3c3d 7g7f"]);
 });

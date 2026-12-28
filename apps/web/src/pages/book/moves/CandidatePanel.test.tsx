@@ -28,9 +28,11 @@ interface PageProps {
     /** 検討の間だけ渡す。 */
     reading?: Reading;
     actions?: Partial<BookViewer["actions"]>;
+    /** 使える高さ。省くと、全部の行が入る。 */
+    height?: number;
 }
 
-function Page({ book, view = VIEW, loading = false, reading, actions = {} }: PageProps) {
+function Page({ book, view = VIEW, loading = false, reading, actions = {}, height }: PageProps) {
     const state = useSyncExternalStore(book.subscribe, book.getState);
     const viewer = {
         ...useBookLine(book, view, state.additions),
@@ -46,17 +48,17 @@ function Page({ book, view = VIEW, loading = false, reading, actions = {} }: Pag
     return (
         <BookViewerContext value={viewer}>
             <SimilarAskProvider>
-                <Body reading={reading} />
+                <Body reading={reading} height={height} />
             </SimilarAskProvider>
         </BookViewerContext>
     );
 }
 
-function Body({ reading }: Pick<PageProps, "reading">) {
+function Body({ reading, height = 2000 }: Pick<PageProps, "reading" | "height">) {
     const analysis = { reading: reading?.running === true } as AnalysisSwitch;
     const readings = new Map(reading ? [[reading.sfen, reading]] : []);
     const table = useMoveTable(analysis, readings, { limit: 3, near: false });
-    const size = { width: 478, height: 2000 };
+    const size = { width: 478, height };
     return <CandidateBody table={table} analysis={analysis} ready {...size} told={false} />;
 }
 
@@ -92,6 +94,49 @@ it("欄の高さは、出している行の分だけにする", async () => {
     await screen.findByRole("button", { name: /^2六歩/ });
     const scroller = screen.getByRole("list").parentElement;
     expect(scroller?.style.height).toBe(rem(bookLayout(1280, 800).moveRow));
+});
+
+describe("送った位置", () => {
+    const { moveRow } = bookLayout(1280, 800);
+    const { book } = createTestBook({
+        "": "2g2f:44 7g7f:40 1g1f:14 9g9f:13 5g5f:0 4g4f:0 3g3f:0 6g6f:0 6i7h:0 4i5h:0",
+        "2g2f": "3c3d:44 8c8d:40 1c1d:30 9c9d:20 5c5d:10",
+        "2g2f 3c3d": "7g7f:44",
+        "2g2f 3c3d 7g7f": "4c4d:44",
+        "2g2f 3c3d 7g7f 4c4d": "3i4h:44",
+    });
+    const scroller = () => screen.getByRole("list").parentElement as HTMLElement;
+    const scrollTo = (top: number) => {
+        scroller().scrollTop = top;
+        fireEvent.scroll(scroller());
+    };
+    async function press(name: string | RegExp) {
+        const button = await screen.findByRole("button", { name });
+        await act(async () => void fireEvent.click(button));
+    }
+
+    it("「ほか n」を押すと続きの数手が見える所まで送り、上へ戻して行の続きを開いても、送り直さない", async () => {
+        render(<Page book={book} height={28 + 3 * moveRow} />);
+        await press("1手目 ほか7");
+        expect(scroller().scrollTop).toBeGreaterThan(3 * moveRow);
+        scrollTo(0);
+        await press(/^2六歩 の続き/);
+        await screen.findByRole("button", { name: "5手目 ☗4八銀" });
+        expect(scroller().scrollTop).toBe(0);
+    });
+
+    it("「1位へ」を押すか、別の局面へ移ると、いちばん上から見せる", async () => {
+        const page = (view: BookView) => <Page book={book} view={view} height={28 + 3 * moveRow} />;
+        const { rerender } = render(page(VIEW));
+        await press("1手目 ほか7");
+        await press("1位へ");
+        expect(scroller().scrollTop).toBe(0);
+        expect(screen.queryByRole("button", { name: "1位へ" })).toBeNull();
+        scrollTo(200);
+        rerender(page(startView({ ...VIEW.line, moves: ["2g2f"] }, 1)));
+        await screen.findByRole("button", { name: /^3四歩/ });
+        expect(scroller().scrollTop).toBe(0);
+    });
 });
 
 /** 読み上げる所に書いたこと。 */
@@ -235,7 +280,7 @@ describe("検討", () => {
             expect(pressed.undone).toBeGreaterThan(20);
         },
         // 120 回描き直すので、ほかの試験と並んで走ると既定の 5 秒に収まらない。
-        20_000,
+        60_000,
     );
 
     it("値を替えたことは読み上げでだけ伝え、取り消したら、元に戻すボタンを出す", async () => {

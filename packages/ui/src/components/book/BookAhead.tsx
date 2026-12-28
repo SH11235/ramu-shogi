@@ -170,20 +170,22 @@ interface BookReplyProps {
     ply: number;
     name: string;
     width: number;
-    /** 開いた続きには同じ手があるので、行の中の手には Tab で止まらない。 */
     inRow?: boolean;
+    /** 押すと開く続きに同じ手があるので、行の中の手には Tab で止まらない。 */
+    repeats?: boolean;
     onSelect: () => void;
     label: BookAheadLabels["move"];
 }
 
-export function BookReply({ ply, name, width, inRow, onSelect, label }: BookReplyProps) {
+export function BookReply(props: BookReplyProps) {
+    const { ply, name, width, inRow, repeats, onSelect, label } = props;
     return (
         <button
             type="button"
             data-book-reply=""
             data-press="other"
             aria-label={label(ply, name)}
-            tabIndex={inRow ? -1 : undefined}
+            tabIndex={repeats ? -1 : undefined}
             className={cn(REPLY, inRow && "relative self-stretch")}
             style={{ width: rem(width) }}
             onClick={onSelect}

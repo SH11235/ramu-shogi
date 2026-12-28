@@ -2,7 +2,11 @@ import type { PositionState } from "@shogi/app-core";
 import type { AheadMove } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
 import { aheadCount, placeWhole, replyNames } from "@shogi/ui/components/book/BookAhead";
-import { BookCandidateRow, type BookRowSize } from "@shogi/ui/components/book/BookCandidate";
+import {
+    BookCandidateRow,
+    type BookRowSize,
+    showsAhead,
+} from "@shogi/ui/components/book/BookCandidate";
 import type { MoveDisplayNotation } from "@shogi/ui/notation/moveDisplay";
 import type { ReactNode } from "react";
 import type { MoveRow } from "../analyze/adding";
@@ -62,10 +66,11 @@ export function candidateRows({
     onPreview,
 }: CandidateRowsOptions): VirtualRow[] {
     const labels = candidateLabels();
+    const opened = showsAhead(size.width, reads !== undefined) ? unfolded : [];
     return rows.map((row) => {
         const { usi, book, rank, read } = row;
         const isBest = usi === best;
-        const found = book && unfolded.includes(usi) ? wholeOf(usi) : undefined;
+        const found = book && opened.includes(usi) ? wholeOf(usi) : undefined;
         // 全部を読んだ後は、数えるのをやめた所から先の、本当の終わりが分かる。
         const ahead = found ?? aheadOf(usi);
         const replies = found?.replies.slice(0, aheadCount(found)) ?? [];
@@ -91,7 +96,7 @@ export function candidateRows({
                     rank={rank}
                     best={isBest}
                     ahead={ahead}
-                    open={unfolded.includes(usi)}
+                    open={opened.includes(usi)}
                     whole={whole}
                     next={usi === next}
                     played={usi === played}

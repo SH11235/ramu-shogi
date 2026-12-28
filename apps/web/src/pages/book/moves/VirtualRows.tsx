@@ -20,10 +20,12 @@ interface VirtualRowsProps {
     rows: readonly VirtualRow[];
     /** 見える高さ。省くと、送れる欄にせずに全部の行を描き、外の欄に送らせる。 */
     height?: number;
-    /** 上端に合わせる位置。`anchor` か位置が替わったときに合わせ直す。 */
-    top: number;
+    /** 並べている物。同じ間は、順の替わった行を動かして見せる。 */
     anchor: string;
-    /** `anchor` が替わっても、ここが見えていれば送らない。押した行を、マウスの下から動かさないため。 */
+    /** 上端に合わせる位置。`anchor` か `aim` が替わったときにだけ合わせる。 */
+    top: number;
+    aim?: string;
+    /** 合わせるときに、ここが見えていれば送らない。押した行を、マウスの下から動かさないため。 */
     keeps?: { top: number; height: number };
     /** 高さが替わったときに、下端まで見えるように送る行。入りきらなければ、行の上端に合わせる。 */
     grown?: string | null;
@@ -122,8 +124,9 @@ function rowsBetween(rows: readonly VirtualRow[], from: number, to: number) {
 export function VirtualRows({
     rows,
     height: room,
-    top,
     anchor,
+    top,
+    aim = "",
     keeps,
     grown = null,
     contain,
@@ -140,11 +143,8 @@ export function VirtualRows({
     const height = room ?? rowsHeight(rows);
     const [from, setFrom] = useState(() => floorToStep(top));
 
-    const [aligned, setAligned] = useState<{ anchor: string; key: string } | null>(null);
-    // 行が足りずに合わせきれなかったときは、後から行が増えたところで合わせ直す。
     const end = lastTop(rows, height);
-    const reach = Math.min(top, end);
-    const alignment = `${anchor} ${reach}`;
+    const [aligned, setAligned] = useState<{ anchor: string; aim: string } | null>(null);
     const align = useEffectEvent(() => {
         const element = scroller.current;
         if (!element) return;
@@ -155,13 +155,13 @@ export function VirtualRows({
             aligned.anchor !== anchor &&
             keeps.top >= seenFrom &&
             keeps.top + keeps.height <= seenFrom + height;
-        if (!stays) element.scrollTop = reach * unitPx();
+        if (!stays) element.scrollTop = Math.min(top, end) * unitPx();
         setFrom(stepOf(element));
-        setAligned({ anchor, key: alignment });
+        setAligned({ anchor, aim });
     });
     useLayoutEffect(() => {
-        if (aligned?.key !== alignment) align();
-    }, [aligned, alignment]);
+        if (aligned?.anchor !== anchor || aligned.aim !== aim) align();
+    }, [aligned, anchor, aim]);
 
     const grownHeight = rows.find(({ key }) => key === grown)?.height;
     const bringIn = useEffectEvent((key: string, tall: number) => {

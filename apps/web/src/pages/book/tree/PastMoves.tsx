@@ -147,7 +147,7 @@ export function PastMoves({ count, width, height, restOf }: PastMovesProps) {
             </div>
             {isAway && (
                 <span
-                    className="absolute right-0 bottom-0 flex justify-center bg-wafuu-washi-warm pt-2 text-xs leading-3 text-wafuu-sumi"
+                    className="pointer-events-none absolute right-0 bottom-0 flex justify-center bg-wafuu-washi-warm pt-2 text-xs leading-3 text-wafuu-sumi"
                     style={{ width: rem(POKE), top: rem(TREE_BAR) }}
                 >
                     <Upright>

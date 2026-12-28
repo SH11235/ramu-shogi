@@ -111,8 +111,11 @@ export function CandidateBody(props: CandidatePanelProps) {
             onPointerOver={({ target }) =>
                 table.keepStill((target as Element).closest(PRESSED_BUTTON) !== null)
             }
-            onPointerLeave={() => table.keepStill(false)}
             {...wheel}
+            onPointerLeave={() => {
+                wheel.onPointerLeave();
+                table.keepStill(false);
+            }}
         >
             <CandidatePanel {...props} height={stacks ? undefined : height} />
             {stacks && (
@@ -359,9 +362,10 @@ function CandidatePanel({
             <VirtualRows
                 rows={all}
                 height={seen}
-                top={revealTop}
                 // 検討を始めたら、送ってあった表を上へ戻して、読んだ値を見せる。
-                anchor={`${at.sfen}${reads ? " reads" : ""} ${homed.times}`}
+                anchor={`${at.sfen}${reads ? " reads" : ""}`}
+                top={revealTop}
+                aim={`${revealed === null ? "" : "revealed"} ${homed.times}`}
                 grown={grown?.usi}
                 contain={layout.pageHeight === layout.h}
                 // すぐ届くときは、薄くしてちらつかせない。

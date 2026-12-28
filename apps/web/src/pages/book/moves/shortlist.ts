@@ -37,14 +37,15 @@ function pickNear(moves: readonly BookMove[], limit: number, isKept: (move: Book
     return moves.filter(({ usi }) => filled.has(usi));
 }
 
-/** 合わせて `limit` 手になるまで、上から。 */
+/** 1 位の手と残す手に、合わせて `limit` 手になるまで上から足す。 */
 function pickTop(moves: readonly BookMove[], limit: number, isKept: (move: BookMove) => boolean) {
-    let room = limit - moves.filter(isKept).length;
-    return moves.filter((move) => isKept(move) || room-- > 0);
+    const [first, ...others] = moves;
+    let room = limit - 1 - others.filter(isKept).length;
+    return moves.filter((move) => move === first || isKept(move) || room-- > 0);
 }
 
 /**
- * 初めに見せる手。利用者が足した手と `kept` の手は、いつも入れる。残りは「ほか n」にまとめる。
+ * 初めに見せる手。1 位の手、利用者が足した手、`kept` の手は、いつも入れる。残りは「ほか n」にまとめる。
  */
 export function shortlist(
     moves: readonly BookMove[],

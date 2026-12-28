@@ -29,5 +29,7 @@ export function useLookOnWheel(onLook: (usi: string | null) => void) {
             clearTimeout(timer.current);
             timer.current = setTimeout(look, SETTLE_MS);
         },
+        // 離れた後に届くと、消した色と矢印がまた付いて残る。
+        onPointerLeave: () => clearTimeout(timer.current),
     };
 }

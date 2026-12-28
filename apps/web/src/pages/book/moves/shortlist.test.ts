@@ -56,3 +56,9 @@ it("高さで決めた数だけ、最善から離れた手も上から出し、�
     expect(names(many, fit(4), ["m6"])).toEqual(["m1", "m2", "m3", "m6"]);
     expect(names(many, fit(6))).toHaveLength(7);
 });
+
+it("足した手と手順の手だけで数が埋まっても、1 位の手は出す", () => {
+    const many = moves(0, 100, 200, 300, 400, 500, 600);
+    expect(names(many, fit(3), ["m4", "m5", "m6"])).toEqual(["m1", "m4", "m5", "m6"]);
+    expect(names(many, fit(3), ["m1", "m5"])).toEqual(["m1", "m2", "m5"]);
+});

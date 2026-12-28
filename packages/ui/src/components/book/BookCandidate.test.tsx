@@ -2,7 +2,12 @@ import { createInitialPositionState } from "@shogi/app-core";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { type BookAhead, placeWhole } from "./BookAhead";
-import { BookCandidateRow, type BookCandidateRowProps, BookMoreRow } from "./BookCandidate";
+import {
+    BookCandidateColumns,
+    BookCandidateRow,
+    type BookCandidateRowProps,
+    BookMoreRow,
+} from "./BookCandidate";
 import { movePointer, stubHover } from "./look-test-support";
 
 afterEach(() => {
@@ -121,6 +126,44 @@ it("続きの手を押すとその手まで進み、「…」から右を押す�
     fireEvent.click(open, { detail: 2 });
     expect(onOpen).toHaveBeenCalledExactlyOnceWith("7g7f");
     expect(onSelect).toHaveBeenCalledOnce();
+});
+
+it("行の中の続きの手には、開く続きが無いときだけ Tab で止まる", () => {
+    const v = render(<BookCandidateRow {...props} ahead={ahead()} />);
+    const stops = () =>
+        [...v.container.querySelectorAll<HTMLElement>("[data-book-reply]")].map(
+            ({ tabIndex }) => tabIndex,
+        );
+    expect(stops()).toEqual([-1, -1, -1]);
+    const short = ahead({ count: 2, replies: ["3c3d", "2g2f"] });
+    v.rerender(<BookCandidateRow {...props} ahead={short} />);
+    expect(stops()).toEqual([0, 0]);
+});
+
+it("検討の間の狭い行では、列の名前の所に読みの深さを置くので、続きも列の名前も出さない", () => {
+    const read = { score: { kind: "cp", value: 82 }, waits: false } as const;
+    const names = { value: "定跡", ahead: "最善の続き" };
+    const texts = (width: number, reads: boolean) => {
+        const row = render(
+            <BookCandidateRow
+                {...props}
+                size={{ ...SIZE, width }}
+                ahead={ahead()}
+                read={reads ? read : undefined}
+            />,
+        );
+        const columns = render(
+            <BookCandidateColumns {...names} width={width} read={reads ? "今の読み" : undefined}>
+                深さ 14
+            </BookCandidateColumns>,
+        );
+        const found = [aheadOf(row) !== "", columns.container.textContent?.includes("最善の続き")];
+        cleanup();
+        return found;
+    };
+    for (const width of [270, 365, 478]) expect(texts(width, false)).toEqual([true, true]);
+    for (const width of [270, 365]) expect(texts(width, true)).toEqual([false, false]);
+    expect(texts(478, true)).toEqual([true, true]);
 });
 
 it("スマホの行では、続きの手も開くボタンに含める", () => {

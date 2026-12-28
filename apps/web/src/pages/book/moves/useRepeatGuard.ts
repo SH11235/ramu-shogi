@@ -6,6 +6,7 @@ const NEAR = 24;
 
 /**
  * 手を選ぶと、押した所には次の局面の別の手が来る。続けて押したときに、見てもいないその手を選ばない。
+ * 受けなかった押しからも間を数えるので、押し続けている途中の 1 回だけを受けることも無い。
  * `data-press` が `follow` の行 (1 位の手と、通ってきた手) どうしは、手順の上を動くだけなので、押した数だけ進む。
  */
 export function useRepeatGuard() {
@@ -21,11 +22,11 @@ export function useRepeatGuard() {
             before !== null &&
             time - before.time < AGAIN_MS &&
             Math.hypot(x - before.x, y - before.y) < NEAR;
-        if (again && !(follows && before.follows)) {
+        const stops = again && !(follows && before.follows);
+        if (stops) {
             event.preventDefault();
             event.stopPropagation();
-            return;
         }
-        last.current = { time, x, y, follows };
+        last.current = { time, x, y, follows: follows && !stops };
     };
 }

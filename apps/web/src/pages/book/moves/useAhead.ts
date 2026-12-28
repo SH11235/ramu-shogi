@@ -1,5 +1,5 @@
 import type { AdditionsState, AheadMove, BookLine } from "@shogi/book-client";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { type BookViewer, useBookViewer, type ViewerPosition } from "../viewer/context";
 
 interface Result {
@@ -10,6 +10,10 @@ interface Result {
 
 /** 覚えておく手の数。戻って来たときに、すぐ出せるようにする。 */
 const KEPT = 2000;
+/** 前の局面にいたのがこれより短ければ、キーを押し続けるなどして通り過ぎている。 */
+const PASSING_MS = 150;
+/** 通り過ぎている間は、止まったとみなすまで先を調べない。大きい定跡では、通る局面ごとに何百回も読む。 */
+const STOPPED_MS = 120;
 /** 手順の前の局面へ戻るかは来た道で変わるので、局面でなく手順ごとに覚える。 */
 export const aheadKey = ({ start, moves }: BookLine, usi: string) =>
     [start, ...moves, usi].join(" ");
@@ -61,12 +65,24 @@ export function useAhead(
             }
         },
     );
+    const reached = useRef({ key: "", time: Number.NEGATIVE_INFINITY, passing: false });
     useEffect(() => {
         if (!asked) return;
         const controller = new AbortController();
         const { line, moves } = JSON.parse(asked);
-        void request(additions, line, moves, controller.signal);
-        return () => controller.abort();
+        const key = JSON.stringify(line);
+        const time = performance.now();
+        if (reached.current.key !== key) {
+            reached.current = { key, time, passing: time - reached.current.time < PASSING_MS };
+        }
+        const start = () => void request(additions, line, moves, controller.signal);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        if (reached.current.passing) timer = setTimeout(start, STOPPED_MS);
+        else start();
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
     }, [asked, additions]);
 
     return (usi) => (line ? results.get(aheadKey(line, usi))?.move : undefined);

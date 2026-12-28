@@ -12,18 +12,16 @@ import { moveNameAt } from "../viewer/values";
 import type { MoveTable } from "./useMoveTable";
 
 interface ConclusionPlace {
-    /** 棋譜を開いていなければ 0。引き終わる前と、棋譜から分かれた後も、下の行を動かさないように空けておく。 */
+    /** 棋譜を開いていなければ 0。引き終わる前、棋譜から分かれた後、検討の間も、下の行を動かさないように空けておく。 */
     height: number;
     /** 結論の手が、いまの局面の棋譜の手。押すとその手へ進む。 */
     leavesHere: boolean;
 }
 
-/** 棋譜の結論の置き方。検討の表では、定跡に無い棋譜の手が値の付いた行になるので、結論は出さない。 */
 export function useConclusionPlace({
     at,
     leaves,
-    reads,
-}: Pick<MoveTable, "at" | "leaves" | "reads">): ConclusionPlace {
+}: Pick<MoveTable, "at" | "leaves">): ConclusionPlace {
     const { layout, record, view } = useBookViewer();
     if (!record) return { height: 0, leavesHere: false };
     const { conclusion, away } = record;
@@ -35,9 +33,7 @@ export function useConclusionPlace({
         conclusion?.kind === "left" &&
         !conclusion.ends &&
         conclusion.ply === at.ply + 1;
-    // その手を足して結論が先の手に替わっても、足した行をマウスの下から動かさない。
-    const hides = !away && leaves && reads;
-    return { height: hides ? 0 : layout.moveRow, leavesHere };
+    return { height: layout.moveRow, leavesHere };
 }
 
 /**

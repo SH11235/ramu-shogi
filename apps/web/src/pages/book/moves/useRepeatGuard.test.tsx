@@ -52,3 +52,13 @@ it("ほかの行を選んだ直後に、同じ所へ来た別の手は、続け�
     press("none");
     expect(times()).toBe(5);
 });
+
+it("受けなかった押しからも間を数え、押し続けている間は、見ていない手を選ばない", () => {
+    const { press, times } = setUp();
+    press("other");
+    for (let i = 0; i < 6; i++) press(i % 2 ? "other" : "follow", { after: 400 });
+    expect(times()).toBe(1);
+    press("follow", { after: 800 });
+    press("follow");
+    expect(times()).toBe(3);
+});

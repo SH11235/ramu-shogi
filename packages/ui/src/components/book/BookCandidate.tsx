@@ -150,13 +150,15 @@ const SLIM: Columns = {
     value: "w-11",
     read: "w-11.5",
     lead: "w-18",
-    used: 128,
+    used: 132,
     wider: 50,
     letters: 3,
 };
-/** 続きを 1 行に並べる幅が無く、検討の間は続きを置く幅も無い行か。 */
+/** 続きを 1 行に並べる幅が無い行か。 */
 export const isSlim = (width: number) => width < 300;
 const columnsOf = (width: number) => (isSlim(width) ? SLIM : width < 420 ? TIGHT : WIDE);
+/** 続きと、その列の名前を出すか。検討の間の狭い行では、名前の所に読みの深さを置くので、どちらも出さない。 */
+export const showsAhead = (width: number, reads: boolean) => !reads || columnsOf(width) === WIDE;
 /** 行の右端のボタンと、その左の間。 */
 const ACTION_WIDTH = 98;
 /** 開く印だけを置くのに要る幅。 */
@@ -370,6 +372,7 @@ function RowAhead(props: RowAheadProps) {
                     <BookReply
                         key={at}
                         inRow
+                        repeats={shown < count}
                         ply={at}
                         name={reply}
                         width={replyWidth(reply)}
@@ -410,14 +413,9 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
     const outlined = !best && (played || next);
     const columns = columnsOf(size.width);
     const end = columns === WIDE ? 12 : columns === TIGHT ? 8 : 4;
-    const room =
-        columns === SLIM && read
-            ? 0
-            : size.width -
-              columns.used -
-              (read ? columns.wider : 0) -
-              (action ? ACTION_WIDTH : 0) -
-              end;
+    const room = showsAhead(size.width, read !== undefined)
+        ? size.width - columns.used - (read ? columns.wider : 0) - (action ? ACTION_WIDTH : 0) - end
+        : 0;
     return (
         // 上の行の続きを開くと、この行は、開いた字の上を動いて下がる。
         <div
@@ -527,7 +525,7 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                 <div
                     className={cn(
                         "flex min-w-0 flex-1 items-center self-stretch",
-                        columns === WIDE ? "ms-2" : columns === TIGHT ? "ms-1.5" : !read && "ms-1",
+                        columns === TIGHT ? "ms-1.5" : !(columns === SLIM && read) && "ms-2",
                     )}
                 >
                     {ahead && until !== null && room >= LEAST_ROOM && (
@@ -582,7 +580,7 @@ interface BookCandidateColumnsProps extends Pick<BookRowSize, "width"> {
     value: string;
     /** 検討の値の列の名前。検討の間だけ渡す。 */
     read?: string;
-    /** 続きの手と、終わる手数の列の名前。右の空きに `children` を置く間は、入る幅でだけ出す。 */
+    /** 続きの手と、終わる手数の列の名前。 */
     ahead: string;
     /** 順位と手の名前の上に置くもの。 */
     lead?: ReactNode;
@@ -614,9 +612,7 @@ export function BookCandidateColumns({
             {read !== undefined && (
                 <span className={cn("flex shrink-0 justify-end", columns.read)}>{read}</span>
             )}
-            {(columns === WIDE || !(children || (columns === SLIM && read))) && (
-                <span>{ahead}</span>
-            )}
+            {showsAhead(width, read !== undefined) && <span>{ahead}</span>}
             <span className="flex min-w-0 flex-1 justify-end">{children}</span>
         </div>
     );

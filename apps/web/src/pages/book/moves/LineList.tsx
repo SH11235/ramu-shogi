@@ -99,13 +99,17 @@ export function LineList({ height }: LineListProps) {
         ),
     );
     const above = Math.floor((room / row - 1) / 2) * row;
+    const seen = Math.min(room, rowsHeight(rows));
+    const top = Math.max(0, Math.min(current - above, rowsHeight(rows) - seen));
     return (
         <div className="px-1.5 py-1">
             <VirtualRows
                 rows={rows}
-                height={Math.min(room, rowsHeight(rows))}
-                top={Math.max(0, current - above)}
+                height={seen}
                 anchor={String(view.ply)}
+                top={top}
+                // 上に元の手順を開いても、先が 1 位の手で延びても、いまの手を見失わない。
+                aim={String(top)}
                 keeps={{ top: current, height: row }}
                 contain={layout.pageHeight === layout.h}
             />

@@ -33,15 +33,20 @@ it("高さを渡さなければ、全部の行を並べて、外の欄に送ら�
     expect(box.className).not.toContain("overflow-y-auto");
 });
 
-it("位置が替わると合わせ直す", () => {
+it("並べる物か狙いが替わると合わせ直し、位置だけが替わっても送らない", () => {
     const { rerender } = render(<VirtualRows {...shown} top={400} />);
     const scroller = screen.getByRole("list").parentElement as HTMLElement;
     expect(scroller.scrollTop).toBe(400);
     rerender(<VirtualRows {...shown} top={440} anchor="b" />);
     expect(scroller.scrollTop).toBe(440);
+    scroller.scrollTop = 200;
+    rerender(<VirtualRows {...shown} top={480} anchor="b" />);
+    expect(scroller.scrollTop).toBe(200);
+    rerender(<VirtualRows {...shown} top={480} anchor="b" aim="revealed" />);
+    expect(scroller.scrollTop).toBe(480);
 });
 
-it("残したい所が見えている間は送らず、見えなくなったら合わせ直す", () => {
+it("残したい所が見えている間は送らず、見えなくなるか狙いが替わったら合わせ直す", () => {
     const at = (row: number) => ({
         top: Math.max(0, row - 2) * 40,
         anchor: `${row}`,
@@ -54,14 +59,9 @@ it("残したい所が見えている間は送らず、見えなくなったら�
     expect(scroller.scrollTop).toBe(320);
     rerender(<VirtualRows {...shown} {...at(13)} />);
     expect(scroller.scrollTop).toBe(440);
-});
-
-it("行が足りずに合わせきれなかったときは、行が増えたところで合わせ直す", () => {
-    const { rerender } = render(<VirtualRows {...shown} rows={rows.slice(0, 8)} top={160} />);
-    const scroller = screen.getByRole("list").parentElement as HTMLElement;
-    expect(scroller.scrollTop).toBe(120);
-    rerender(<VirtualRows {...shown} rows={rows.slice(0, 9)} top={160} />);
-    expect(scroller.scrollTop).toBe(160);
+    rerender(<VirtualRows {...shown} {...at(14)} />);
+    rerender(<VirtualRows {...shown} {...at(14)} aim="longer" />);
+    expect(scroller.scrollTop).toBe(480);
 });
 
 it("端まで送ると行の途中が上端に来る高さでは、次の行の上端まで送れるだけ下を空ける", () => {
