@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use rshogi_book_file::key::{Board, Key};
 use rshogi_book_file::similar::{
-    Cell, Difference as Found, Measure, Metric, Nearest, Outline, Query,
+    Cell, Difference as Found, Measure, Metric, Nearest, Outline, Placed, Query,
 };
 use rshogi_book_file::source::ReadAt;
 use rshogi_core::types::{Color, Piece, PieceType};
@@ -184,8 +184,9 @@ impl Similar {
         }
         // 歩の交換で増えるはずの持ち駒がもう打ってあると、枚数の同じ持ち駒も違いとして届く。
         let differences: Vec<_> = differences
-            .iter()
-            .map(|difference| self.describe(difference, &board))
+            .into_iter()
+            .flat_map(|difference| split_trade(difference, &board))
+            .map(|difference| self.describe(&difference, &board))
             .filter(|difference| {
                 !matches!(difference, Difference::Hand { count, found_count, .. } if count == found_count)
             })
@@ -246,6 +247,26 @@ impl Similar {
             },
         }
     }
+}
+
+/// 置いた駒だけで探すと、比べない升に歩が残っていても、歩の交換として届く。そのときは、歩 1 枚ずつの違いに分ける。
+fn split_trade(difference: Found, found: &Board) -> Vec<Found> {
+    let Found::PawnsTraded {
+        squares,
+        traded: true,
+    } = difference
+    else {
+        return vec![difference];
+    };
+    let pawns = [Color::Black, Color::White].map(|color| Piece::new(color, PieceType::Pawn));
+    let file = usize::from(squares[0] / 9) * 9;
+    let remains = |piece: &Piece| pawns.contains(piece);
+    if !found.squares[file..file + 9].iter().any(remains) {
+        return vec![difference];
+    }
+    let gone = squares.into_iter().zip(pawns);
+    gone.map(|(square, piece)| Found::Missing(Placed { square, piece }))
+        .collect()
 }
 
 /// 局面の 1 位の手。

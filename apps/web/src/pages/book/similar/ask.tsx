@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, use, useState } from "react";
+import { createContext, type ReactNode, use } from "react";
 import { useBookViewer } from "../viewer/context";
 import { useOverlay } from "../viewer/useOverlay";
 
@@ -11,16 +11,14 @@ interface SimilarAsk {
 
 const SimilarAskContext = createContext<SimilarAsk | null>(null);
 
-/** 似た局面のボタンと、探した結果を出す欄をつなぐ。別の局面へ移ると、頼みは消える。 */
+/** 似た局面のボタンと、探した結果を出す欄をつなぐ。 */
 export function SimilarAskProvider({ children }: { children: ReactNode }) {
-    const { current, view, actions } = useBookViewer();
-    const [askedAt, setAskedAt] = useState<string | null>(null);
+    const { current, view, similarAt, setSimilarAt, actions } = useBookViewer();
     // 候補手の無い局面では、検討の表の下に続くので、検討を始めても閉じない。
     const stays =
         view.panel === "moves" || (view.panel === "analyze" && current.moves.length === 0);
-    const asked = askedAt === current.sfen && stays;
-    if (askedAt !== null && askedAt !== current.sfen) setAskedAt(null);
-    const close = () => setAskedAt(null);
+    const asked = similarAt === current.sfen && stays;
+    const close = () => setSimilarAt(null);
     // 定跡に無い局面では、閉じても候補手の欄にはならない。
     useOverlay(asked && current.moves.length > 0, close);
     return (
@@ -28,7 +26,7 @@ export function SimilarAskProvider({ children }: { children: ReactNode }) {
             value={{
                 asked,
                 ask() {
-                    setAskedAt(current.sfen);
+                    setSimilarAt(current.sfen);
                     if (!stays) actions.setPanel("moves");
                 },
                 close,

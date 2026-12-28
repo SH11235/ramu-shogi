@@ -302,36 +302,24 @@ function BookArrowMark({ turn }: BookMarkProps) {
     );
 }
 
-interface RowAheadProps extends Pick<BookCandidateRowProps, "position" | "labels"> {
-    ahead: BookAhead;
+interface FoldAheadOptions extends Pick<BookCandidateRowProps, "position" | "labels"> {
     room: number;
+    notation: MoveDisplayNotation;
 }
 
 /** 閉じた行に並べる続き。 */
-function rowAhead({ ahead, position, room, labels }: RowAheadProps, notation: MoveDisplayNotation) {
-    const { usi, replies, end } = ahead;
+function foldAhead(
+    { usi, replies, end }: BookAhead,
+    { position, room, labels, notation }: FoldAheadOptions,
+) {
     const names = replyNames(position, usi, replies, notation);
     const ending = end === "repetition" ? labels.repetition : undefined;
     return { names, ending, place: placeAhead(names, { room, ending, more: end === "limit" }) };
 }
 
 /** 続きが 1 手だけで、閉じた行に全部出ているか。開いても、同じ手がもう 1 つ出るだけになる。 */
-const showsWhole = ({ names, place }: ReturnType<typeof rowAhead>) =>
-    names.length === 1 && place.count === 1 && !place.dots;
-
-/** 閉じた行の続き。 */
-function RowAhead(props: RowAheadProps) {
-    const { ahead, room, labels } = props;
-    const notation = useMoveDisplayNotation();
-    const repeats = ahead.end === "repetition";
-    if (ahead.replies.length === 0) {
-        const text = repeats ? labels.repetition : labels.none;
-        // 右端のボタンに押されて途中で切れるくらいなら、書かない。
-        if (textWidth(text, 12) > room) return null;
-        return <span className="text-xs whitespace-nowrap">{text}</span>;
-    }
-    return <BookAheadText {...rowAhead(props, notation)} />;
-}
+const showsWhole = ({ merge }: BookAhead, { names, place }: ReturnType<typeof foldAhead>) =>
+    !merge && names.length === 1 && place.count === 1 && !place.dots;
 
 /** 次の手の 1 行。続きを開いた行では、その下に続きの全部を並べる。 */
 export function BookCandidateRow(props: BookCandidateRowProps) {
@@ -360,18 +348,24 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                 : undefined;
     const columns = columnsOf(size.width);
     const named = nameSize(name, columns.letters);
+    const valueRoom = columns.pair - textWidth(name, named.px);
+    const valued = value === null ? SIZES[0] : scoreSize(value, valueRoom);
+    // いちばん小さい字でも手の名前に重なる行だけ、評価値から右をずらす。
+    const push = value === null ? 0 : Math.max(0, textWidth(signed(value), valued.px) - valueRoom);
     const hasAhead = showsAhead(size.width, read !== undefined);
     const room =
         size.width -
         columns.used -
+        push -
         (read ? columns.wider : 0) -
         (action ? action.width + ACTION_GAP : 0) -
         columns.end -
         columns.toggle;
-    const folds =
-        ahead !== undefined &&
-        ahead.replies.length > 0 &&
-        (open || !showsWhole(rowAhead({ ahead, position, room, labels }, notation)));
+    const follows = ahead !== undefined && ahead.replies.length > 0;
+    const writesAhead = hasAhead && !(open && whole);
+    const folded =
+        follows && writesAhead ? foldAhead(ahead, { position, room, labels, notation }) : null;
+    const folds = follows && (open || !folded || !showsWhole(ahead, folded));
     return (
         // 上の行の続きを開くと、この行は、開いた字の上を動いて下がる。
         <div
@@ -448,21 +442,16 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                         {origin === null && value === null && !read ? (
                             <span className="shrink-0 text-xs">{labels.outside}</span>
                         ) : (
-                            <span className={cn(NUMBER_COLUMN, columns.value)}>
+                            <span
+                                className={cn(NUMBER_COLUMN, columns.value)}
+                                style={{ marginInlineStart: push > 0 ? rem(push) : undefined }}
+                            >
                                 {value === null ? (
                                     <BookNoValue
                                         label={origin === null ? labels.outside : labels.noValue}
                                     />
                                 ) : (
-                                    <span
-                                        className={cn(
-                                            scoreSize(
-                                                value,
-                                                columns.pair - textWidth(name, named.px),
-                                            ).text,
-                                            changed && CHANGED_CLASS,
-                                        )}
-                                    >
+                                    <span className={cn(valued.text, changed && CHANGED_CLASS)}>
                                         <BookScore value={value} />
                                     </span>
                                 )}
@@ -492,8 +481,10 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                     // 続きを出さない行では、右端のボタンに回す。
                     style={{ marginInlineEnd: rem(hasAhead || columns === SLIM ? columns.end : 0) }}
                 >
-                    {ahead && hasAhead && !(open && whole) && (
-                        <RowAhead {...{ ahead, position, room, labels }} />
+                    {folded && <BookAheadText {...folded} />}
+                    {/* 右端のボタンに押されて途中で切れるくらいなら、書かない。 */}
+                    {writesAhead && until !== null && textWidth(until, 12) <= room && (
+                        <span className="text-xs whitespace-nowrap">{until}</span>
                     )}
                 </div>
                 {action && (

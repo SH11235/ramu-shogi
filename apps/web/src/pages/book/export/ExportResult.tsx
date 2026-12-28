@@ -9,26 +9,10 @@ import { type ResultAction, resultActions } from "./resultActions";
 import { saveFailureText, savesElsewhere } from "./saveFailure";
 import type { BookExport } from "./useBookExport";
 
-function resultText({ handle, downloaded, result }: ExportDone, made: string, outdated: boolean) {
-    if (outdated) return t("bookPage.export.outdated");
-    if (handle) return t("bookPage.export.savedAs", { name: handle.name });
-    if (downloaded) return t("bookPage.export.downloadStarted");
-    return (
-        <>
-            <span>{made}</span>
-            <span>{t("bookPage.export.notSaved")}</span>
-            {/* 影響する所だけを解いたときは、その中の数。0 でも、定跡に無いとは限らない。 */}
-            {result.unscored > 0 && (
-                <span>{t("bookPage.export.unscored", { n: result.unscored })}</span>
-            )}
-        </>
-    );
-}
-
 /** できた定跡を、保存するか開く。 */
 export function ExportResult({ done, exporting }: { done: ExportDone; exporting: BookExport }) {
     const { book, state } = useBookViewer();
-    const { saving, problem, downloaded, handle } = done;
+    const { saving, problem, downloaded, handle, result } = done;
     if (saving !== null) {
         const text = t("bookPage.export.saving", { n: saving });
         return (
@@ -56,11 +40,23 @@ export function ExportResult({ done, exporting }: { done: ExportDone; exporting:
         problem &&
         (problem.of === "keep" && problem.failure !== "lost"
             ? t("bookPage.export.failure.notKept")
-            : saveFailureText(problem.failure, done.result.file.size));
+            : saveFailureText(problem.failure, result.file.size));
+    const made = (
+        <>
+            <span>
+                {handle ? t("bookPage.export.made", { name: handle.name }) : madeText(book)}
+            </span>
+            {/* 影響する所だけを解いたときは、その中の数。0 でも、定跡に無いとは限らない。 */}
+            {result.unscored > 0 && (
+                <span>{t("bookPage.export.unscored", { n: result.unscored })}</span>
+            )}
+        </>
+    );
+    const saved = downloaded ? "bookPage.export.downloadStarted" : "bookPage.export.notSaved";
     return (
         <ExportFrame
             alert={failed !== null}
-            text={failed ?? resultText(done, madeText(book), outdated)}
+            text={failed ?? (outdated ? t("bookPage.export.outdated") : made)}
         >
             {actions.map((action) => (
                 <Button
@@ -73,6 +69,12 @@ export function ExportResult({ done, exporting }: { done: ExportDone; exporting:
                     {buttons[action].label}
                 </Button>
             ))}
+            {/* 上の文に続けると、行が増えたり減ったりして、ボタンが動く。 */}
+            {!failed && !outdated && (
+                <span className="basis-full text-wafuu-sumi-light">
+                    {t(handle ? "bookPage.export.saved" : saved)}
+                </span>
+            )}
         </ExportFrame>
     );
 }

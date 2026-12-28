@@ -132,6 +132,30 @@ fn near_positions_are_in_the_order_of_the_number_of_differences() {
 }
 
 #[test]
+fn pawns_left_on_another_square_of_the_file_are_not_told_as_a_trade() {
+    let told = |entries: &[_], placement| {
+        let step = search(&open(bytes(YBB, entries)), placement);
+        serde_json::to_value(&step.found[0].position.differences).unwrap()
+    };
+    // 9四と 9六の歩。
+    let edge = "9/9/9/p8/9/P8/9/9/9";
+    assert_eq!(
+        told(&[entry("7g7f", &[("3c3d", 0)])], edge),
+        json!([
+            { "kind": "missing", "square": "9f", "piece": "P" },
+            { "kind": "missing", "square": "9d", "piece": "p" },
+        ])
+    );
+    let traded = "2g2f 8c8d 2f2e 8d8e 2e2d 2c2d 2h2d";
+    // 8筋の歩で、先後の向きを決める。
+    let second = "9/9/7p1/9/1p7/9/1P5P1/9/9";
+    assert_eq!(
+        told(&[entry(traded, &[("8e8f", 0)])], second),
+        json!([{ "kind": "pawnsTraded", "squares": ["2g", "2c"], "traded": true }])
+    );
+}
+
+#[test]
 fn added_positions_are_found_once() {
     let mut reader = open(bytes(YBB, &entries()));
     let steps = [

@@ -55,6 +55,8 @@ function setup(
     layout = PHONE,
     routes: readonly BookRoute[] = [],
     failure: BookViewer["failure"] = null,
+    /** 定跡のどこも読めなくなっている。 */
+    lost: BookViewer["failure"] = null,
 ) {
     const { book } = createTestBook({ "": "2g2f:44", "2g2f": "8c8d:38" });
     book.withBoard = vi.fn().mockResolvedValue(routes.map((_, i) => String(i)));
@@ -81,10 +83,11 @@ function setup(
             image,
             setImage,
             book,
-            state: book.getState(),
+            state: { ...book.getState(), failure: lost },
+            opening: null,
             view: { flipped: false },
             layout,
-            failure,
+            failure: failure ?? lost,
             actions,
             setBoardOverride,
         } as unknown as BookViewer;
@@ -399,6 +402,21 @@ it("似た局面を探すところで定跡を読めなくなっても、開き�
     vi.mocked(book.similar).mockRejectedValue(new Error("gone"));
     const failed = await screen.findByRole("alert");
     expect(failed.textContent).toContain(t("bookPage.moves.unreadable"));
+});
+
+it.each([
+    ["定跡にある盤", HIRATE],
+    ["似た局面だけがある盤", KINGS],
+])("%sを見つけた後に定跡を読めなくなっても、開き直させる", async (_, sfen) => {
+    reader.read.mockResolvedValue(readAs(cellsOf(sfen)));
+    const { book } = setup(WIDE, sfen === HIRATE ? [route(["2g2f"])] : [], null, "gone");
+    await waitFor(() => expect(book.withBoard).toHaveBeenCalled());
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+    const failed = screen.getByRole("alert");
+    expect(failed.textContent).toContain(t("bookPage.moves.unreadable"));
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByRole("heading", { name: t("bookPage.similar.title") })).toBeNull();
+    expect(screen.queryByRole("button", { name: t("bookPage.image.open") })).toBeNull();
 });
 
 it("定跡に無い盤を、手番と持ち駒を入れて開く", async () => {

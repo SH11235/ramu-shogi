@@ -40,7 +40,7 @@ export interface BookLineRowProps {
     };
 }
 
-/** 「☗3三桂成」まで。これより長い手の名前は、値の言葉のある行で切れるので、小さい字にする。 */
+/** 「☗3三桂成」まで。これより長い手の名前は、狭い欄の、値の言葉のある行で切れるので、小さい字にする。 */
 const LONG_NAME = 70;
 
 /** マウスで押した所にフォーカスが移ると、続けて押した Home・End・Space が、手送りでなくそのボタンに効く。 */
@@ -75,7 +75,7 @@ export function BookLineRow({
         <div
             data-book-line=""
             className={cn(
-                "group relative flex h-full items-center rounded-md text-wafuu-sumi",
+                "group @container relative flex h-full items-center rounded-md text-wafuu-sumi",
                 current
                     ? // 評価値の赤と青が読める濃さにする。
                       "bg-wafuu-kin/30 ring-1 ring-inset ring-wafuu-kin"
@@ -166,7 +166,7 @@ function BookLineText({ ply, name, tag, faint, current, children }: BookLineText
                     faint && "text-wafuu-sumi-light",
                 )}
             >
-                <span className={cn(textWidth(name) > LONG_NAME && "text-xs leading-5")}>
+                <span className={cn(textWidth(name) > LONG_NAME && "@max-[16rem]:text-xs/5")}>
                     {name}
                 </span>
                 {tag !== undefined && <span className="text-xs leading-5">{tag}</span>}
@@ -186,7 +186,7 @@ interface BookLineStopProps {
 /** 棋譜を止めた手。その手の局面は無いので、押せる行にしない。 */
 export function BookLineStop({ ply, name, note }: BookLineStopProps) {
     return (
-        <p className="flex h-full items-center border-t border-dashed border-border ps-1 pe-15 text-sm whitespace-nowrap text-wafuu-sumi">
+        <p className="@container flex h-full items-center border-t border-dashed border-border ps-1 pe-15 text-sm whitespace-nowrap text-wafuu-sumi">
             <BookLineText ply={ply} name={name}>
                 <span className="text-xs font-semibold">{note}</span>
             </BookLineText>

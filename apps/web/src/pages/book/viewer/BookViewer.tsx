@@ -2,7 +2,7 @@ import type { BookClient, BookSource, OpenBook } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { BookNotice } from "@shogi/ui/components/book/BookNotice";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HeaderNav } from "../../../components/HeaderNav";
 import { PageHeader } from "../../../components/PageHeader";
 import { AddedButton } from "../added/AddedButton";
@@ -69,8 +69,10 @@ import { ViewerMenu } from "./ViewerMenu";
 
 /** 定跡を開き直しても、引き継ぐもの。 */
 export interface ViewerWork {
+    view: BookView;
     boards: Boards;
     image: ImageReview | null;
+    similarAt: string | null;
     /** 欄を開いた状態で始まり、閉じると定跡の一覧へ戻る。 */
     startsInPanel: boolean;
 }
@@ -82,6 +84,8 @@ interface BookViewerProps {
     initial: BookView;
     /** 同じ画面のまま開き直したとき。 */
     work?: ViewerWork;
+    /** 開き直しているか、続けて別の定跡を開いている。 */
+    opening: Viewer["opening"];
     /** 続けて別の定跡を開こうとして、開けなかった。 */
     openFailure: OpenFailure | null;
     onOpen: (source: BookSource, options?: OpenOptions) => Promise<void>;
@@ -277,6 +281,7 @@ export function BookViewer({
     after,
     initial,
     work,
+    opening,
     openFailure,
     onOpen,
     onClose,
@@ -303,6 +308,11 @@ export function BookViewer({
                 sources: new Map(),
             },
     );
+    const [similarAt, setSimilarAt] = useState(work?.similarAt ?? null);
+    const latest = useRef({ boards, image, similarAt });
+    useLayoutEffect(() => {
+        latest.current = { boards, image, similarAt };
+    }, [boards, image, similarAt]);
     const [preview, setPreview] = useState<{ at: string; usi: string } | null>(null);
     const [override, setBoardOverride] = useState<BoardOverride | null>(null);
     const [notice, setNotice] = useState<{ id: number; notice: Notice } | null>(null);
@@ -314,6 +324,8 @@ export function BookViewer({
     const { sfen } = shown.current;
     // 行ごと替わると、マウスが離れた知らせは来ない。
     if (preview && preview.at !== sfen) setPreview(null);
+    // 別の局面へ移ると、似た局面の頼みは消える。
+    if (similarAt !== null && similarAt !== sfen) setSimilarAt(null);
 
     if (notice?.notice.until === view.panel) setNotice(null);
 
@@ -388,9 +400,15 @@ export function BookViewer({
         openBook(source, { keepView, view: chosen } = {}) {
             // いまの手順で開くファイルは、この画面で作ったものだけ。
             const kept = keepView ? latestView() : chosen;
+            const carry = (): ViewerWork => ({
+                ...latest.current,
+                view: latestView(),
+                boards: carryOver(latest.current.boards),
+                startsInPanel,
+            });
             return onOpen(source, {
                 view: kept,
-                work: keepView ? { boards: carryOver(boards), image, startsInPanel } : undefined,
+                carry: keepView ? carry : undefined,
                 made: source.kind === "file" && !!kept,
             });
         },
@@ -412,9 +430,12 @@ export function BookViewer({
         returnsToPlaced: placed.sourceOf(view) !== null,
         changed,
         failure: failure ?? state.failure,
+        opening,
         actions,
+        similarAt,
         setImage,
         setPlacing,
+        setSimilarAt,
         preview: preview?.at === sfen ? preview.usi : null,
         setPreview: (usi) =>
             setPreview((old) => {

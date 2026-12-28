@@ -35,6 +35,8 @@ export async function openInBook(
     from: LineOrigin,
 ): Promise<void> {
     const route = await viewer.book.route(sfen).catch(() => null);
-    if (route) openRoute(viewer, route, from);
-    else viewer.actions.notify({ message: t("bookPage.place.failed") });
+    if (route) return openRoute(viewer, route, from);
+    // 定跡を読めなくなったことは、欄の側が知らせる。
+    if (viewer.book.getState().failure) return;
+    viewer.actions.notify({ message: t("bookPage.place.failed") });
 }

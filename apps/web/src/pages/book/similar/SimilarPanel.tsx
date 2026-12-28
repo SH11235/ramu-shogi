@@ -4,11 +4,12 @@ import { SIMILAR_CELL } from "@shogi/ui/components/book/BookSimilarCard";
 import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { Button } from "@shogi/ui/primitives/button";
-import { useState } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { ANALYZE, type AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { leaveText } from "../give/useConclusion";
 import { isNarrow } from "../layout";
 import type { ShownPosition } from "../moves/useShownPosition";
+import { MoreBelow } from "../moves/VirtualRows";
 import { sfenAfter } from "../positions";
 import { isBrowsing } from "../view";
 import { useBookViewer, type ViewerPosition } from "../viewer/context";
@@ -154,9 +155,29 @@ export function SimilarPanel({
     // 頼まれて開いたときは、欄の見出しが、題と閉じるボタンを持つ。
     const isTitled = !flows && !tree && !isOutside;
     const above = (isTitled ? 0 : HEADING_HEIGHT) + (isOutside ? REASON_HEIGHT : 0);
+    const rest = isBelow || phone ? null : height - above - AROUND_CARDS;
+    // 横向きのスマホなどで札が 1 枚も入らなければ、札だけでなく、上の言葉ごと送る。
+    const low = rest !== null && rest < 9 * LOWEST_CELL + CARD_PAD;
+    useLayoutEffect(() => {
+        if (low && at.sfen && panel.current) panel.current.scrollTop = 0;
+    }, [low, at.sfen, panel]);
+    const body = useRef<HTMLDivElement>(null);
+    const [hides, setHides] = useState(false);
+    const measure = useEffectEvent(() => {
+        if (!panel.current) return;
+        const { scrollHeight, scrollTop, clientHeight } = panel.current;
+        setHides(scrollHeight - scrollTop - clientHeight > 4);
+    });
+    useLayoutEffect(() => {
+        if (!low || !panel.current || !body.current) return;
+        const observer = new ResizeObserver(() => measure());
+        observer.observe(panel.current);
+        observer.observe(body.current);
+        return () => observer.disconnect();
+    }, [low, panel]);
     // 途中で切れた札を出さない。スマホでは送って見る。
-    const room = isBelow || phone ? null : height - above - AROUND_CARDS;
-    const roomy = phone ? LOW_CELL : isNarrow(layout) ? SMALL_CELL : SIMILAR_CELL;
+    const room = low ? null : rest;
+    const roomy = phone || low ? LOW_CELL : isNarrow(layout) ? SMALL_CELL : SIMILAR_CELL;
     // 低い欄では、2 枚が入るまで盤を小さくする。
     const cellFor = (cards: number) =>
         Math.floor((((room ?? 0) - OTHER_HEADING) / cards - CARD_PAD) / 9);
@@ -167,6 +188,8 @@ export function SimilarPanel({
         return (i + 1) * (9 * cell + CARD_PAD) + heading <= room;
     });
 
+    const scrolls = cn("overflow-y-auto", layout.pageHeight === layout.h && "overscroll-y-contain");
+
     return (
         // 欄の高さは中身で決まる幅もあるので、入らない分は縮めて札を送れるようにする。
         <section
@@ -176,7 +199,9 @@ export function SimilarPanel({
             className={cn(
                 "flex h-full min-w-0 flex-col outline-none md:pb-2",
                 height !== undefined && "min-h-0",
+                low && scrolls,
             )}
+            onScroll={low ? () => measure() : undefined}
         >
             {isOutside && analysis && (
                 <OutsideHead at={at} analysis={analysis} className="md:px-0" />
@@ -188,10 +213,8 @@ export function SimilarPanel({
                 </div>
             )}
             <div
-                className={cn(
-                    !flows && "min-h-0 flex-1 overflow-y-auto",
-                    !flows && layout.pageHeight === layout.h && "overscroll-y-contain",
-                )}
+                ref={body}
+                className={cn(!flows && !low && "min-h-0 flex-1", !flows && !low && scrolls)}
             >
                 {searches ? (
                     <SimilarCards
@@ -216,6 +239,11 @@ export function SimilarPanel({
                     )
                 )}
             </div>
+            {low && hides && (
+                <div className="sticky bottom-0 shrink-0">
+                    <MoreBelow />
+                </div>
+            )}
         </section>
     );
 }

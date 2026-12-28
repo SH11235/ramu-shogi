@@ -470,6 +470,39 @@ it("スマホで探せなかったら、一覧を開かせずに、その場で�
     expect(button(new RegExp(`^${t("bookPage.place.found")}`)).textContent).toContain("77");
 });
 
+it("スマホで一覧を開いたまま探せなくなったら、一覧を閉じずに、その中で知らせる", async () => {
+    vi.mocked(book.placed).mockResolvedValueOnce({ matched: 77, positions: [at(["2g2f"])] });
+    const layout = bookLayout(390, 664);
+    const { rerender } = render(<Screen layout={layout} />);
+    await hirate();
+    fireEvent.click(button(new RegExp(`^${t("bookPage.place.found")}`)));
+    vi.mocked(book.placed).mockRejectedValue(new Error("gone"));
+    const { additions } = book.getState();
+    const changed = vi.spyOn(book, "getState");
+    changed.mockReturnValue({ ...book.getState(), additions: { ...additions } });
+    await act(async () => rerender(<Screen layout={layout} failure="gone" />));
+    const list = screen.getByRole("dialog", { name: t("bookPage.place.found") });
+    expect(within(list).getByRole("alert").textContent).toContain(t("bookPage.moves.unreadable"));
+    changed.mockRestore();
+});
+
+it("スマホで読めなくなった後は、次の盤を探す間も、知らせを一覧のボタンに戻さない", async () => {
+    const next = deferred<PlacedResult>();
+    vi.mocked(book.placed)
+        .mockRejectedValueOnce(new Error("gone"))
+        .mockReturnValueOnce(next.promise);
+    render(<Screen layout={bookLayout(390, 664)} failure="gone" />);
+    await hirate();
+    const alert = screen.getByRole("alert");
+    await press("7g");
+    await press("7f");
+    expect(book.placed).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("alert")).toBe(alert);
+    await act(async () => next.resolve({ matched: 77, positions: [at(["2g2f"])] }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    button(new RegExp(`^${t("bookPage.place.found")}`));
+});
+
 it("スマホで似た局面だけが見つかったら、0 とは書かずに、その数を出す", async () => {
     vi.mocked(book.placed).mockResolvedValue({ matched: 0, positions: [at(["2g2f"])] });
     render(<Screen layout={bookLayout(390, 664)} />);

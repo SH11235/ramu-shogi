@@ -262,9 +262,10 @@ interface FoundProps {
 
 /** 読み取った盤が、定跡のどこにあるか。 */
 function Found({ matches, near, settled, onOpen, failed, retry, opening, onOpening }: FoundProps) {
-    const { failure } = useBookViewer();
+    const { failure, state } = useBookViewer();
     const notation = useMoveDisplayNotation();
-    if (failed && failure) return <UnreadableBook />;
+    // 見つけた後に読めなくなっても、もうどの局面も開けない。
+    if (state.failure || (failed && failure)) return <UnreadableBook />;
     if (failed) {
         return (
             <div className="flex flex-col items-start gap-2">
@@ -444,7 +445,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
                 />
             )}
             {!(reviewsFirst && (phone || allBeside)) && review}
-            {none && (
+            {none && !state.failure && (
                 <section>
                     <h3 className="border-b border-border py-2 text-base font-medium">
                         {t("bookPage.similar.title")}

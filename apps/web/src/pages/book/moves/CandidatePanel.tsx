@@ -69,7 +69,7 @@ interface CandidatePanelProps {
 
 /** 表と、候補手の無い局面では、その下に続く似た局面。手を足して候補手ができても、表を作り直さない。 */
 export function CandidateBody(props: CandidatePanelProps) {
-    const { layout, setPreview } = useBookViewer();
+    const { layout, failure, setPreview } = useBookViewer();
     const { table, height } = props;
     const wheel = useLookOnWheel(setPreview);
     const { at, reads } = table;
@@ -111,7 +111,8 @@ export function CandidateBody(props: CandidatePanelProps) {
                 />
             )}
             <CandidatePanel {...props} height={stacks ? undefined : height} />
-            {stacks && (
+            {/* 見ているだけの間は、読めなくなったことを表の所で知らせる。 */}
+            {stacks && (reads || !failure) && (
                 <div
                     className="border-t border-border pt-1 md:px-3"
                     // 札にマウスが載っていても、読んだ手は上の表に足していく。
@@ -362,7 +363,8 @@ function CandidatePanel({
         lead = <BookToRow onPress={() => send(first.key)}>{t("bookPage.moves.toFirst")}</BookToRow>;
     }
     return (
-        <>
+        // 列の名前を、下に続く似た局面の上には残さない。
+        <div>
             <div className={cn("bg-background", height === undefined && "sticky top-0 z-2")}>
                 <BookCandidateColumns
                     {...columnNames(at.moves, reads, analysis.reading)}
@@ -405,7 +407,7 @@ function CandidatePanel({
                 // 「ほか n」が下へずれただけなら、手の行のボタンはそのまま押せる。
                 onShift={(keys) => rows.some(({ usi }) => keys.includes(usi)) && startSettling()}
             />
-        </>
+        </div>
     );
 }
 

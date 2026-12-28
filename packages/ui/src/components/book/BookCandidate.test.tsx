@@ -1,4 +1,4 @@
-import { createInitialPositionState } from "@shogi/app-core";
+import { createInitialPositionState, parseStudySfen } from "@shogi/app-core";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { type BookAhead, placeAhead, placeWhole } from "./BookAhead";
@@ -109,6 +109,50 @@ it("続きが 1 手だけでも、右端のボタンに押されて何も書け�
     );
     expect(aheadOf(v)).toBe("");
     expect(v.container.querySelector("[data-book-ahead]")).not.toBeNull();
+});
+
+it("続きが 1 手だけでも、その先が別の手の続きと同じだと伝える行は、開ける", () => {
+    const merge = { usi: "2g2f", count: 3 };
+    const one = ahead({ replies: ["3c3d"], merge });
+    const v = render(<BookCandidateRow {...props} ahead={one} />);
+    expect(v.container.querySelector("[data-book-ahead]")).not.toBeNull();
+});
+
+it.each([
+    ["5三角不成", "4k4/9/9/4B4/9/9/9/9/4K4 b -", "5d5c", 270, false],
+    // いちばん小さい字でも重なる。
+    ["5三銀右不成", "4k4/9/9/3S1S3/9/9/9/9/4K4 b -", "4d5c", 270, true],
+    ["5三銀右不成", "4k4/9/9/3S1S3/9/9/9/9/4K4 b -", "4d5c", 340, false],
+] as const)(
+    "%s (%s の %s) は、幅 %i で、評価値から右をずらす: %s",
+    (name, sfen, usi, width, pushes) => {
+        const v = render(
+            <BookCandidateRow
+                {...props}
+                position={parseStudySfen(sfen)}
+                size={{ ...SIZE, width }}
+                move={{ usi, origin: "book", value: -1095 }}
+            />,
+        );
+        v.getByText(name);
+        const column = v.getByText("-1095").closest<HTMLElement>(".justify-end");
+        expect(Boolean(column?.style.marginInlineStart)).toBe(pushes);
+    },
+);
+
+it("評価値から右をずらした分だけ、続きの手を減らす", () => {
+    const position = parseStudySfen("4k4/9/9/3S1S3/9/9/9/9/4K4 b -");
+    const next = ahead({ usi: "4d5c", replies: ["5a4a", "5i5h", "4a3a"] });
+    const textAt = (value: number) => {
+        const move = { usi: "4d5c", origin: "book" as const, value };
+        const size = { ...SIZE, width: 288 };
+        const text = aheadOf(
+            render(<BookCandidateRow {...props} {...{ position, size, move }} ahead={next} />),
+        );
+        cleanup();
+        return text;
+    };
+    expect([textAt(9), textAt(-1095)]).toEqual(["☖4一玉☗5八玉…", "☖4一玉…"]);
 });
 
 it("続きが 1 手だけの行も、開いているうちは畳める", () => {

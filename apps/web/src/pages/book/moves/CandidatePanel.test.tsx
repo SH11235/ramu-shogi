@@ -9,6 +9,7 @@ import { createTestBook, deferred, HIRATE, testGroup, testReading } from "../boo
 import { useRecordOutcome } from "../give/useConclusion";
 import { bookLayout, rem } from "../layout";
 import { walkLine } from "../positions";
+import { SAMPLE_ID } from "../sample";
 import { SimilarAskProvider } from "../similar/ask";
 import { useBookLine } from "../useBookLine";
 import { type BookView, openLine, startView } from "../view";
@@ -32,15 +33,19 @@ interface PageProps {
     actions?: Partial<BookViewer["actions"]>;
     /** 使える高さ。省くと、全部の行が入る。 */
     height?: number;
+    failure?: BookViewer["failure"];
 }
 
-function Page({ book, view = VIEW, loading = false, reading, actions = {}, height }: PageProps) {
+function Page({ book, view = VIEW, reading, actions = {}, height, ...given }: PageProps) {
+    const { loading = false, failure = null } = given;
     const state = useSyncExternalStore(book.subscribe, book.getState);
     const shown = useBookLine(book, view, state.additions);
     const viewer = {
         ...shown,
         record: useRecordOutcome(view, shown.line),
         loading,
+        failure,
+        opening: null,
         book,
         state,
         view: reading ? { ...view, panel: "analyze" } : view,
@@ -727,6 +732,56 @@ describe("検討", () => {
     });
 });
 
+it("候補手の無い局面で読めなくなっても、知らせは 1 つだけ出す", async () => {
+    const { book: base } = createTestBook({ "2g2f": "8c8d:38" });
+    const similar = async () => Promise.reject(new Error("gone"));
+    const book: typeof base = { ...base, similar };
+    const { rerender } = render(<Page book={book} />);
+    await screen.findByText("似た局面を探せませんでした");
+    rerender(<Page book={book} failure="gone" />);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    screen.getByText(/定跡ファイルを読めなくなりました/);
+    // 検討の間は、上に読みの表が残る。
+    const reading = testReading(HIRATE, 5, "4g4f:30 6i7h:20");
+    rerender(<Page book={book} failure="gone" reading={reading} />);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+});
+
+it("似た局面まで送ったら、表の列の名前を上に残さない", async () => {
+    const { book: base } = createTestBook({ "2g2f": "8c8d:38" });
+    const book: typeof base = { ...base, similar: async () => undefined };
+    render(<Page book={book} reading={testReading(HIRATE, 5, "4g4f:30 6i7h:20")} />);
+    const cards = await screen.findByRole("region", { name: "似た局面" });
+    const range = document.querySelector(".sticky")?.parentElement;
+    expect(range?.querySelector("[data-book-row]")).toBeTruthy();
+    expect(range?.contains(cards)).toBe(false);
+});
+
+it("開き直している間は、進みを出し、もう一度押しても初めからやり直さない", () => {
+    const openBook = vi.fn();
+    const at = (opening: BookViewer["opening"]) => {
+        const book = { id: SAMPLE_ID };
+        const viewer = { book, failure: "gone", opening, actions: { openBook } };
+        return (
+            <BookViewerContext value={viewer as unknown as BookViewer}>
+                <UnreadableBook />
+            </BookViewerContext>
+        );
+    };
+    const { rerender } = render(at(null));
+    const button = screen.getByRole("button", { name: "もう一度" });
+    fireEvent.click(button);
+    expect(openBook).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    rerender(at({ progress: { done: 25, total: 100 } }));
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("25");
+    fireEvent.click(button);
+    expect(openBook).toHaveBeenCalledOnce();
+    rerender(at(null));
+    fireEvent.click(button);
+    expect(openBook).toHaveBeenCalledTimes(2);
+});
+
 it.each([
     ["unsorted", "並べ替えていない大きな定跡は開けません", "別のファイルを選ぶ", { kind: "file" }],
     ["gone", "定跡ファイルを読めなくなりました", "選び直す", { kind: "recent", id: "mine" }],
@@ -735,7 +790,8 @@ it.each([
     const handle = { getFile: async () => file };
     vi.stubGlobal("showOpenFilePicker", async () => [handle]);
     const openBook = vi.fn();
-    const viewer = { book: { id: "mine" }, failure: code, actions: { openBook } };
+    const actions = { openBook };
+    const viewer = { book: { id: "mine" }, failure: code, opening: null, actions };
     render(
         <BookViewerContext value={viewer as unknown as BookViewer}>
             <UnreadableBook />

@@ -21,7 +21,7 @@ import type { AfterOpen } from "./open/afterOpen";
 import type { OpenScreen } from "./open/OpenScreen";
 import { hirateLine, sampleLine } from "./sample";
 import { keepUnsaved } from "./unsaved";
-import { type BookView, openLine, startView } from "./view";
+import { type BookView, openLine, setPanel, startView } from "./view";
 import type { ViewerWork } from "./viewer/BookViewer";
 
 type ViewerProps = Screen & {
@@ -175,13 +175,56 @@ it("同じ画面のまま開き直したら、引き継ぐ物を渡し、別の�
     const { start, finish } = await show();
     await start(MINE);
     await finish();
-    const work = { image: null, startsInPanel: false } as ViewerWork;
-    await start(MINE, { view: startView(hirateLine()), work });
+    const start0 = startView(hirateLine());
+    const { view: placing } = setPanel(start0, "place");
+    const work = { view: placing, image: null, startsInPanel: false } as ViewerWork;
+    const carry = vi.fn(() => work);
+    await start(MINE, { view: start0, carry });
+    // 開き直す間も、前の画面で動かせる。
+    expect(carry).not.toHaveBeenCalled();
     await finish();
     expect(page.work).toBe(work);
+    expect(page.panel).toBe("place");
     await start(SAMPLE);
     await finish();
     expect(page.work).toBeUndefined();
+});
+
+it("開き直しで引き継いだ物は、一覧へ離れてから戻ったときには、もう渡さない", async () => {
+    const { start, finish, close, go } = await show();
+    await start(MINE);
+    await finish();
+    const view = startView(hirateLine());
+    const work = { view, image: null, startsInPanel: false } as ViewerWork;
+    await start(MINE, { view, carry: () => work });
+    await finish();
+    expect(page.work).toBe(work);
+    await close();
+    await go("back");
+    expect(screen.getByText("mine を開いた")).toBeTruthy();
+    expect(page.work).toBeUndefined();
+});
+
+it("欄を開いたまま同じ定跡を開き直しても、その欄を開いて積んだ履歴の印を残す", async () => {
+    const { router, start, finish } = await show();
+    await start(MINE);
+    await finish();
+    const { view } = setPanel(startView(hirateLine()), "place");
+    const seen = () => router.history.location.state.book;
+    const reopen = async (next: BookView) => {
+        const work = { view: next, image: null, startsInPanel: false } as ViewerWork;
+        await start(MINE, { view: next, carry: () => work });
+        await finish();
+    };
+    await reopen(view);
+    expect(seen()?.opensPanel).toBeUndefined();
+    const book = { id: "mine", view, opensPanel: true };
+    router.history.replace("/book?book=mine", { book } as never);
+    await reopen(view);
+    expect(seen()?.opensPanel).toBe(true);
+    // 開き直す間に欄を閉じた。
+    await reopen(startView(hirateLine()));
+    expect(seen()?.opensPanel).toBeUndefined();
 });
 
 it("一覧へ戻って同じ定跡を開き直しても、戻ると一覧に戻る", async () => {

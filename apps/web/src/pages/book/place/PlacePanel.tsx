@@ -215,7 +215,7 @@ function FoundPositions({ search, empty, stacked, placed, onSelect }: FoundPosit
         title: routeTitle(position, notation),
     }));
     if (empty) return <p className="py-3 text-wafuu-sumi-light">{t("bookPage.place.none")}</p>;
-    if (failed && failure) return <UnreadableBook />;
+    if (failure && !result) return <UnreadableBook />;
     if (failed) {
         return (
             <div className="flex items-center gap-3 py-2">
@@ -261,7 +261,7 @@ function FoundPositions({ search, empty, stacked, placed, onSelect }: FoundPosit
 
 export function PlacePanel() {
     const viewer = useBookViewer();
-    const { view, actions, layout, placing, setPlacing } = viewer;
+    const { view, actions, layout, failure, placing, setPlacing } = viewer;
     const { boards, held, listed } = placing;
     const placement = boardOf(placing);
     const at = (square: Square) => placement[squares.indexOf(square)];
@@ -271,6 +271,8 @@ export function PlacePanel() {
     const board = toSfen(placement);
     const search = usePlaced(empty ? null : board);
     const phone = layout.kind === "phone";
+    // 読めなくなった定跡では、次の盤を探す間も、一覧のボタンに戻さない。
+    const troubled = search.failed || (failure !== null && !empty && !search.result);
 
     const hold = (next: Held) => setPlacing((now) => ({ ...now, held: next }));
     const edit = (next: Placement) => setPlacing((now) => withBoard(now, next));
@@ -407,7 +409,8 @@ export function PlacePanel() {
             {phone ? (
                 <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
                     {editor}
-                    {search.failed ? (
+                    {/* 開いている一覧は、探せなくても開いたままにして、その中で知らせる。 */}
+                    {troubled && !listed ? (
                         positions
                     ) : (
                         <PanelSheet

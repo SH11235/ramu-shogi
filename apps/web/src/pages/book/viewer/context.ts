@@ -4,6 +4,7 @@ import type {
     BookErrorCode,
     BookLine,
     BookMove,
+    BookProgress,
     BookSource,
     BookState,
     OpenBook,
@@ -91,12 +92,16 @@ export interface BookViewer {
     image: ImageReview | null;
     /** 並べている盤と、見つかった局面。欄を閉じても、この定跡を開いている間は残す。 */
     placing: Placing;
+    /** 似た局面を探すように頼まれた局面。 */
+    similarAt: string | null;
     /** 戻ると、並べた駒から見つかった局面の一覧に着く。 */
     returnsToPlaced: boolean;
     /** いま評価値の替わった手 (`moveKey`)。少しの間だけ入れる。 */
     changed: ReadonlySet<string>;
     /** 定跡を読めなくなった理由。盤と手順は残す。 */
     failure: BookErrorCode | null;
+    /** 開き直しているか、続けて別の定跡を開いている。 */
+    opening: { progress: BookProgress | null } | null;
     actions: {
         goTo(ply: number): void;
         /**
@@ -130,6 +135,7 @@ export interface BookViewer {
     };
     setImage: Dispatch<SetStateAction<ImageReview | null>>;
     setPlacing: Dispatch<SetStateAction<Placing>>;
+    setSimilarAt: Dispatch<SetStateAction<string | null>>;
     /** いまの局面で、マウスを載せているか、キーで選んでいる行の手。 */
     preview: string | null;
     /** `preview` を替える。盤に、その手の細い矢印を足す。 */

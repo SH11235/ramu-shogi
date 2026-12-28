@@ -9,7 +9,7 @@ import {
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createTestBook, HIRATE } from "../book-test-support";
+import { createTestBook, deferred, HIRATE } from "../book-test-support";
 import type { AfterOpen } from "../open/afterOpen";
 import { walkLine } from "../positions";
 import { SAMPLE_ID, sampleLine } from "../sample";
@@ -83,6 +83,8 @@ async function show(
     origin?: { screen: "study" | "play"; index: number },
     /** 開き直したときの定跡。 */
     reopened = opened,
+    /** 開き直すのにかかる時間。 */
+    waits: Promise<void> = Promise.resolve(),
 ) {
     const rootRoute = createRootRoute();
     const onClose = vi.fn();
@@ -99,10 +101,14 @@ async function show(
                 client={{ recent: async () => [] } as unknown as BookClient}
                 {...shown}
                 after={after}
+                opening={null}
                 openFailure={null}
-                onOpen={async (_, { view = initial, work } = {}) =>
-                    setShown({ serial: serial + 1, book: reopened, initial: view, work })
-                }
+                onOpen={async (_, { view = initial, carry } = {}) => {
+                    await waits;
+                    const work = carry?.();
+                    const initially = work?.view ?? view;
+                    setShown({ serial: serial + 1, book: reopened, initial: initially, work });
+                }}
                 onClose={onClose}
             />
         );
@@ -400,6 +406,95 @@ describe("並べた駒から見つかった局面", () => {
         await press("閉じる");
         expect(tree().getAttribute("aria-pressed")).toBe("true");
         expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["替えた盤", false],
+        ["閉じた欄と、進めた手", true],
+    ])("開き直す間に%sは、開き直した後もそのままにする", async (_, closes) => {
+        const waits = deferred();
+        const lost = { ...book.getState(), failure: "gone" as const };
+        const broken: OpenBook = {
+            ...book,
+            id: SAMPLE_ID,
+            getState: () => lost,
+            placed: async () => Promise.reject(new Error("gone")),
+        };
+        const mended = { ...book, id: SAMPLE_ID, placed: async () => found(["2g2f"]) };
+        const start = startView({ start: HIRATE, startPly: 0, moves: [] });
+        const { press } = await show(start, NOTHING, broken, undefined, mended, waits.promise);
+        await press("局面を探す");
+        await press("駒を並べる");
+        await press("初期配置");
+        await press("もう一度");
+        const text = "置いた駒を含む定跡の局面が、ここに出ます";
+        await press("空の盤");
+        if (closes) {
+            await press("閉じる");
+            await pressKey("ArrowRight");
+        }
+        waits.resolve();
+        await settle();
+        expect(screen.queryByText(text) !== null).toBe(!closes);
+        expect(place()).toBe(closes ? "1手目 ☗2六歩" : "0手目 開始局面");
+    });
+
+    it("似た局面を頼んで開き直したら、続けて似た局面を探す", async () => {
+        const lost = { ...book.getState(), failure: "gone" as const };
+        const broken: OpenBook = {
+            ...book,
+            id: SAMPLE_ID,
+            getState: () => lost,
+            similar: async () => Promise.reject(new Error("gone")),
+        };
+        const similar = vi.fn(async () => undefined);
+        const mended = { ...book, id: SAMPLE_ID, similar };
+        const start = startView({ start: HIRATE, startPly: 0, moves: [] });
+        const { press } = await show(start, NOTHING, broken, undefined, mended);
+        await press("局面を探す");
+        await press("似た局面");
+        await press("もう一度");
+        expect(similar).toHaveBeenCalledOnce();
+        screen.getByText("似た局面は定跡にありません");
+        await press("閉じる");
+        expect(screen.queryByText("似た局面は定跡にありません")).toBeNull();
+    });
+
+    it("似た局面を頼んだ後に別の局面へ移ったら、戻っても候補手を出す", async () => {
+        const { press } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
+        await press("局面を探す");
+        await press("似た局面");
+        screen.getByText("似た局面は定跡にありません");
+        await pressKey("ArrowRight");
+        await pressKey("ArrowLeft");
+        expect(screen.queryByText("似た局面は定跡にありません")).toBeNull();
+        screen.getByRole("button", { name: /^2六歩,/ });
+    });
+
+    it("別の定跡を選び直したら、前の定跡で見つかった局面は出さずに、探し直す", async () => {
+        const again = deferred<PlacedResult>();
+        const lost = { ...book.getState(), failure: "gone" as const };
+        const broken = {
+            ...book,
+            id: SAMPLE_ID,
+            getState: () => lost,
+            placed: async () => found(["2g2f"]),
+        };
+        const mended = { ...book, id: SAMPLE_ID, placed: () => again.promise };
+        const start = startView({ start: HIRATE, startPly: 0, moves: [] });
+        const { press } = await show(start, NOTHING, broken, undefined, mended);
+        await press("局面を探す");
+        await press("駒を並べる");
+        await press("初期配置");
+        expect(foundRows()).toHaveLength(1);
+        await press("閉じる");
+        await press("もう一度");
+        await press("局面を探す");
+        await press("駒を並べる");
+        expect(foundRows()).toEqual([]);
+        again.resolve(found(["2g2f", "8c8d"]));
+        await settle();
+        expect(foundRows()).toHaveLength(1);
     });
 
     it("入口から並べ始めたら、一覧へ戻って欄を閉じると、入口へ戻る", async () => {

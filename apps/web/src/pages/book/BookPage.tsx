@@ -30,7 +30,15 @@ import {
 } from "./sample";
 import type { BookSearch } from "./search";
 import { unsavedView } from "./unsaved";
-import { type BookView, lineEnd, panelAfterReload, restoreView, setPanel, startView } from "./view";
+import {
+    type BookView,
+    isBrowsing,
+    lineEnd,
+    panelAfterReload,
+    restoreView,
+    setPanel,
+    startView,
+} from "./view";
 import { BookViewer, type ViewerWork } from "./viewer/BookViewer";
 
 export interface OpenOptions {
@@ -46,8 +54,8 @@ export interface OpenOptions {
     given?: GivenRecord | File;
     /** この画面で書き出したか切り出したファイル。 */
     made?: boolean;
-    /** いまの画面から引き継ぐもの。 */
-    work?: ViewerWork;
+    /** いまの画面から引き継ぐもの。開き直す間も盤は動かせるので、開き終えてから取り出す。 */
+    carry?: () => ViewerWork;
 }
 
 /** 開き直すときも変わらない、開く所。 */
@@ -68,7 +76,9 @@ export interface Asking extends OpenPlace {
     id: string;
 }
 
-interface Opened extends Pick<OpenOptions, "work"> {
+interface Opened {
+    /** 開き直す前の画面から引き継いだもの。 */
+    work?: ViewerWork;
     book: OpenBook;
     view: BookView;
     after: AfterOpen;
@@ -101,7 +111,7 @@ export default function BookPage() {
 
     async function openAt(
         source: BookSource,
-        { fromStart, made, work, ...place }: OpenOptions,
+        { fromStart, made, ...place }: Omit<OpenOptions, "carry">,
         signal: AbortSignal,
     ): Promise<Opened> {
         const { opening: name, view: kept, link, given } = place;
@@ -144,7 +154,6 @@ export default function BookPage() {
                     given: image || message ? { image, message } : null,
                     made,
                 }),
-                work,
                 serial,
             };
         } catch (error) {
@@ -162,7 +171,11 @@ export default function BookPage() {
     }
 
     /** 別のものを開き始めたら、前のは止める。 */
-    async function open(source: BookSource, options: OpenOptions = {}, replace = false) {
+    async function open(
+        source: BookSource,
+        { carry, ...options }: OpenOptions = {},
+        replace = false,
+    ) {
         const current = shown.current?.book;
         const agreed = current ? await confirmLeave(current, showing ? [] : agreedOn(current)) : [];
         if (!agreed) return;
@@ -177,25 +190,33 @@ export default function BookPage() {
         setTrouble(null);
         setOpening({ ...what, progress: null });
         try {
-            const next = await openAt(source, options, signal);
+            const found = await openAt(source, options, signal);
             const previous = shown.current;
             const isLeaving = !previous || (await confirmLeave(previous.book, agreed)) !== null;
             if (!isLeaving || signal.aborted) {
-                next.book.close();
+                found.book.close();
                 if (running.current === controller) stop();
                 return;
             }
+            const work = carry?.();
+            const next: Opened = work ? { ...found, work, view: work.view } : found;
             shown.current = next;
             setOpened(next);
             const { book, view } = next;
-            const { bookOrigin } = history.location.state;
+            const { bookOrigin, book: at } = history.location.state;
+            // 開いたまま同じ定跡のファイルを選び直しただけなら、履歴は増やさない。
+            const stays = showing && previous?.book.id === book.id;
+            // 欄を閉じたときに、その欄を開いて積んだ履歴を戻せるようにする。
+            const opensPanel = stays && at?.opensPanel && !isBrowsing(view);
             book.remember(seenPlace(view));
             void navigate({
                 to: "/book",
                 search: searchFor(view, book.id),
-                state: { book: { id: book.id, view }, bookOrigin },
-                // 開いたまま同じ定跡のファイルを選び直しただけなら、履歴は増やさない。
-                replace: replace || (showing && previous?.book.id === book.id),
+                state: {
+                    book: { id: book.id, view, ...(opensPanel && { opensPanel }) },
+                    bookOrigin,
+                },
+                replace: replace || stays,
                 ignoreBlocker: true,
             });
             if (previous) {
@@ -246,9 +267,12 @@ export default function BookPage() {
         stop();
         setAsking(null);
         const id = search.book;
+        const isShown = id !== undefined && id === shown.current?.book.id;
+        // 引き継いだ盤と画像は、離れた後に戻ってくると古い。
+        if (!isShown) setOpened((now) => now && { ...now, work: undefined });
         const handoff = history.location.state.bookHandoff;
         if (!id && handoff) return openHanded(handoff, isStale);
-        if (!id || id === shown.current?.book.id) return;
+        if (!id || isShown) return;
         const known = (await client.recent()).find((book) => book.id === id);
         if (isStale()) return;
         if (id !== SAMPLE_ID && !known) return setTrouble("missing");
@@ -294,6 +318,7 @@ export default function BookPage() {
                 // 開く前の画面から進むで戻ってきたときは、離れたときの手順から続ける。
                 initial={savedView(opened.book.id) ?? opened.view}
                 work={opened.work}
+                opening={opening}
                 openFailure={failure}
                 onOpen={open}
                 onClose={() => {

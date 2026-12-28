@@ -14,7 +14,7 @@ export interface Boards {
     sources: ReadonlyMap<string, Source>;
 }
 
-/** 開き直した定跡へ引き継ぐ盤。見つかっていた局面は、その定跡で探し直す。 */
+/** 開き直した定跡へ引き継ぐ盤。選び直したのが別の定跡のこともあるので、見つかっていた局面は出さずに探し直す。 */
 export function carryOver({ now, sources }: Boards): Boards {
     const again = (placing: Placing): Placing => ({
         ...placing,
@@ -22,6 +22,7 @@ export function carryOver({ now, sources }: Boards): Boards {
             ...placing.found,
             // 同じ物でなければ、足した手が変わったときと同じに探し直す。
             additions: { ...placing.found.additions },
+            result: null,
         },
     });
     return {
