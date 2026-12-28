@@ -71,12 +71,17 @@ export const cutText = (
     notation: MoveDisplayNotation,
 ) => {
     const move = cutMoveName(viewer, notation);
-    return move ? t("bookPage.line.illegal", { n, move }) : t("bookPage.line.unreadable", { n });
+    if (move) return t("bookPage.line.illegal", { n, move });
+    const text = viewer.view.opened.cut?.written;
+    return text
+        ? t("bookPage.line.unreadableMove", { n, text })
+        : t("bookPage.line.unreadable", { n });
 };
 
-/** 途中で止めた手が反則になる理由。`二歩です` など。分からなければ空。 */
+/** 途中で止めた手で止まる理由。`二歩です` など。分からなければ空。 */
 export function cutReason({ view, line }: Pick<BookViewer, "view" | "line">): string {
     const { cut, line: record } = view.opened;
+    if (cut?.written) return t("bookPage.line.unreadableReason");
     const last = line.at(record.moves.length);
     if (!cut?.usi || !last) return "";
     const { board, turn } = last.position;

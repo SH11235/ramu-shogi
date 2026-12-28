@@ -126,13 +126,22 @@ interface WrittenMove {
     turn: PositionState["turn"] | null;
     /** 手として読めない書き方なら null。 */
     text: string | null;
+    /** 書かれていた字。手が抜けているか、手に見えなければ空。 */
+    written: string;
 }
+
+/** 手の名前にできない手を見せるときの、字数の上限。1 手はこれに収まる。 */
+const WRITTEN_MAX = 12;
+/** 消費時間の手前までの、1 手の字。 */
+const writtenMove = (text: string) => text.trim().split(/\s/)[0].slice(0, WRITTEN_MAX);
+/** 手の抜けた所。 */
+const MISSING: WrittenMove = { turn: null, text: null, written: "" };
 
 const written = (text: string, mark?: string): WrittenMove | "notMove" => {
     const move = MOVE_AT_START.exec(text)?.[0];
     if (!move && !LOOKS_LIKE_MOVE.test(text)) return "notMove";
     const turn = mark ? ("▲☗▼".includes(mark) ? "sente" : "gote") : null;
-    return { turn, text: move ?? null };
+    return { turn, text: move ?? null, written: move ?? writtenMove(text) };
 };
 
 /** 1 行に書かれた手。KIF は手数と 1 手、KI2 は印の付いた手がいくつも並ぶ。 */
@@ -177,7 +186,7 @@ function mainLine(lines: readonly string[]) {
         const { ply, moves: found } = movesIn(line);
         if (started && ply !== null && ply !== last + 1) {
             // 手数が 1 に戻れば次の棋譜。飛んでいれば、間の手が抜けている。
-            if (ply !== 1) moves.push({ turn: null, text: null });
+            if (ply !== 1) moves.push(MISSING);
             break;
         }
         const end = started ? found.indexOf("notMove") : -1;
@@ -186,7 +195,7 @@ function mainLine(lines: readonly string[]) {
         if (end >= 0) {
             const inLine = found.slice(end + 1).some((move) => move !== "notMove");
             if (inLine || continues(lines.slice(index + 1), ply)) {
-                moves.push({ turn: null, text: null });
+                moves.push(MISSING);
             }
             break;
         }
@@ -246,7 +255,7 @@ function readKif(text: string): Draft | null {
             moves.length === found.length
                 ? null
                 : readable.length === moves.length
-                  ? { usi: null }
+                  ? { usi: null, written: found[moves.length].written }
                   : cutKifMove(
                         endOf(start, moves),
                         readable[moves.length].text ?? "",
@@ -261,7 +270,7 @@ const SFEN =
 const USI_MOVE = "(?:[1-9][a-i][1-9][a-i]\\+?|[PLNSGBR]\\*[1-9][a-i])";
 const NEXT_USI_MOVE = new RegExp(`[\\s\\p{P}]*(${USI_MOVE})(?![0-9a-z*+])`, "uy");
 /** 手に見えるのに読めないもの。手の後ろに続く文は、これに当たらない。 */
-const BROKEN_USI_MOVE = /^[\s\p{P}]*(?=[a-z*+]*\d)[0-9a-z*+]{4,5}(?![0-9a-z*+])/iu;
+const BROKEN_USI_MOVE = /^[\s\p{P}]*((?=[a-z*+]*\d)[0-9a-z*+]{4,5})(?![0-9a-z*+])/iu;
 const USI_START = new RegExp(
     `startpos|${SFEN.source}|(?<![0-9a-z*+/])${USI_MOVE}(?![0-9a-z])`,
     "i",
@@ -289,9 +298,10 @@ function readUsi(text: string): Draft | null {
     const start = sfen ? parseStudySfen(sfen) : createInitialPositionState();
     const moves = playUsi(start, found);
     if (isMove && moves.length === 0) return null;
-    const broken = found.length > 0 && BROKEN_USI_MOVE.test(rest.slice(end));
     const illegal = found.at(moves.length);
-    return { start, moves, cut: illegal || broken ? { usi: illegal ?? null } : null };
+    if (illegal) return { start, moves, cut: { usi: illegal } };
+    const broken = found.length > 0 && BROKEN_USI_MOVE.exec(rest.slice(end))?.[1];
+    return { start, moves, cut: broken ? { usi: null, written: broken } : null };
 }
 
 /** 玉が 1 枚ずつあり、駒が足りすぎず、手番の側が玉を取れる局面でないか。 */

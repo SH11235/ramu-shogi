@@ -354,6 +354,9 @@ export interface MessageArgs {
     "bookPage.line.stoppedBy": { "reason": string | number };
     "bookPage.line.title": undefined;
     "bookPage.line.unreadable": { "n": string | number };
+    "bookPage.line.unreadableMove": { "n": string | number; "text": string | number };
+    "bookPage.line.unreadableReason": undefined;
+    "bookPage.line.written": { "n": string | number; "text": string | number };
     "bookPage.moves.added": undefined;
     "bookPage.moves.ahead": undefined;
     "bookPage.moves.ends": undefined;

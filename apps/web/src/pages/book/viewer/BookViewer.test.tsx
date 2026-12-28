@@ -240,6 +240,13 @@ describe("渡された棋譜", () => {
         expect(screen.getAllByText("3手目 ☗2七 → 2六 は反則")).toHaveLength(2);
     });
 
+    it("読めない手で止めたら、書かれていた字を見せる", async () => {
+        const { paste } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
+        await paste(kifu("甲", "1 ２六歩(27)\n2 ８四歩(83)\n3 ２四飛(36)\n4 ３四歩(33)"));
+        screen.getByText("3手目「2四飛(36)」は読めませんでした");
+        expect(lineRows()).toContain("3手目「2四飛(36)」読めない手です。ここから先は開けません");
+    });
+
     it("2 局目から戻ると、表題も 1 局目に戻る", async () => {
         const { paste, go } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
         await paste(FIRST);

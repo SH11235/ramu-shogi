@@ -80,6 +80,16 @@ describe("KIF", () => {
     });
 
     it.each([
+        ["読めない字", "   9 ２六？(27)   ( 0:01/00:00:01)", "2六?(27)"],
+        ["駒の無い升から動かす手", "   9 ２五歩(26)", "2五歩(26)"],
+        ["手の抜けた所", "  10 ２六歩(27)", ""],
+        ["USI の書き損じ", null, "2g2x"],
+    ])("%sで止めたら、書かれていた字を残す", (_, line, written) => {
+        const text = line === null ? "startpos moves 7g7f 3c3d 2g2x" : `${KIF}\n${line}`;
+        expect(readRecord(text)?.cut).toEqual({ usi: null, written });
+    });
+
+    it.each([
         ["途中の手", "   9 ７?歩(27)\n  10 ３二金(41)"],
         ["最後の手", "   9 ���\n  10 投了\nまで9手で先手の勝ち"],
     ])(

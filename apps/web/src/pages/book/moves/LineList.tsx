@@ -82,8 +82,12 @@ export function LineList({ height }: LineListProps) {
     const ends: VirtualRow[] = [];
     if (end !== null && view.opened.cut) {
         const n = end + 1;
+        const text = view.opened.cut.written;
         const reason = cutReason({ view, line });
-        const title = cutText({ view, line }, n, notation);
+        // 狭い欄で途中から切れないように、読めないことは下の理由に書く。
+        const title = text
+            ? t("bookPage.line.written", { n, text })
+            : cutText({ view, line }, n, notation);
         const why = reason ? t("bookPage.line.stoppedBy", { reason }) : t("bookPage.line.stopped");
         ends.push(stopRow({ title, why }, row));
     }

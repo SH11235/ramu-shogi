@@ -20,9 +20,12 @@ export interface BookRoute {
     ply: number;
 }
 
-/** 棋譜を途中で止めた手。読めない書き方なら `usi` は null。 */
+/** 棋譜を途中で止めた手。 */
 export interface CutMove {
+    /** 手の名前にできない書き方なら null。 */
     usi: string | null;
+    /** 手の名前にできないときの、書かれていた字。手が抜けていれば省く。 */
+    written?: string;
 }
 
 /** いま開いている手順。途中で分かれても残し、分かれる前に見ていた所へ戻れるようにする。 */
