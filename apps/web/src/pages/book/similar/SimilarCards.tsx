@@ -42,9 +42,10 @@ export function SimilarCards({
     const [same, other] = [found.filter((at) => !isOtherTurn(at)), found.filter(isOtherTurn)];
     const select = (group: readonly SimilarPosition[]) => (index: number) =>
         onSelect(found.indexOf(group[index]));
-    const searching = status === "searching";
+    // 探し始める前に読めなくなると、探しているままになる。
+    const lost = unreadable && status !== "done";
+    const searching = status === "searching" && !lost;
     const none = status === "done" && found.length === 0;
-    const lost = status === "failed" && unreadable;
     const prepared =
         indexing && indexing.total > 0 ? Math.floor((100 * indexing.done) / indexing.total) : null;
     return (

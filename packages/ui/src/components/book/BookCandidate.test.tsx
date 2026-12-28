@@ -97,6 +97,20 @@ it.each([
     expect(v.container.querySelector("[data-book-ahead]") !== null).toBe(opens);
 });
 
+it("続きが 1 手だけでも、右端のボタンに押されて何も書けなければ、開ける", () => {
+    const v = render(
+        <BookCandidateRow
+            {...props}
+            size={{ ...SIZE, width: 460 }}
+            ahead={ahead({ replies: ["3c3d"] })}
+            read={{ score: null, waits: true }}
+            action={{ width: 150, node: null }}
+        />,
+    );
+    expect(aheadOf(v)).toBe("");
+    expect(v.container.querySelector("[data-book-ahead]")).not.toBeNull();
+});
+
 it("続きが 1 手だけの行も、開いているうちは畳める", () => {
     const one = ahead({ replies: ["3c3d"] });
     const v = render(<BookCandidateRow {...props} ahead={one} open />);

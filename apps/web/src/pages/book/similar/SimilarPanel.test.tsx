@@ -75,7 +75,11 @@ type Similar = (...args: Parameters<typeof book.similar>) => Promise<void>;
 function show(
     start: BookView,
     similar: Similar = async (_, onFound) => onFound(found),
-    { extend, children = <Candidates /> }: { extend?: number; children?: ReactNode } = {},
+    {
+        extend,
+        failure = null,
+        children = <Candidates />,
+    }: { extend?: number; failure?: BookViewer["failure"]; children?: ReactNode } = {},
 ) {
     const actions = {
         goTo: vi.fn(),
@@ -102,6 +106,7 @@ function show(
             state,
             view,
             layout: bookLayout(1280, 800),
+            failure,
             actions,
         } as unknown as BookViewer;
         return <BookViewerContext value={viewer} {...props} />;
@@ -211,6 +216,16 @@ describe("定跡に無い局面", () => {
             fireEvent.click(within(failed.parentElement as HTMLElement).getByRole("button"));
         });
         expect(search).toHaveBeenCalledTimes(2);
+    });
+
+    it("検討の表の下で、定跡を読めなくなって探せなければ、開き直させる", async () => {
+        /** 検討の間は、候補手を読めなくなっても、表と一緒に残す。 */
+        const Below = () => <SimilarPanel at={useBookViewer().current} flows returning={null} />;
+        const similar = async () => Promise.reject(new Error("gone"));
+        const view: BookView = { ...startView(outside, 3), panel: "analyze" };
+        show(view, similar, { failure: "gone", children: <Below /> });
+        await screen.findByText(/定跡ファイルを読めなくなりました/);
+        expect(screen.queryByText("似た局面を探せませんでした")).toBeNull();
     });
 
     it("貼った局面には、外れた手が無いので、定跡に無いことだけを書く", async () => {

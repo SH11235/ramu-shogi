@@ -30,12 +30,12 @@ describe("探している間", () => {
     });
 });
 
-it("定跡を読めなくなって探せなければ、探し直すのでなく、開き直させる", () => {
+it("定跡を読めなくなって探せなければ、探し直すのでなく、開き直させる。探し終えた後なら何も言わない", () => {
     const viewer = { book: { id: "mine" }, failure: "gone", actions: {} };
-    const cards = (unreadable: boolean) => (
+    const cards = (unreadable: boolean, status: SimilarSearch["status"] = "failed") => (
         <BookViewerContext value={viewer as unknown as BookViewer}>
             <SimilarCards
-                search={{ ...searching, status: "failed" }}
+                search={{ ...searching, status }}
                 indexing={null}
                 flipped={false}
                 unreadable={unreadable}
@@ -51,4 +51,6 @@ it("定跡を読めなくなって探せなければ、探し直すのでなく�
     expect(screen.getAllByRole("button").map(({ textContent }) => textContent)).toEqual([
         "選び直す",
     ]);
+    rerender(cards(true, "done"));
+    expect(screen.queryByRole("alert")).toBeNull();
 });

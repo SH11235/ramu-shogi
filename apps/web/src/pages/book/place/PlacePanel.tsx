@@ -407,30 +407,34 @@ export function PlacePanel() {
             {phone ? (
                 <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
                     {editor}
-                    <PanelSheet
-                        title={listTitle}
-                        open={listed}
-                        onOpenChange={(open) => setPlacing((now) => ({ ...now, listed: open }))}
-                        ref={restore}
-                        trigger={
-                            <Button
-                                variant="outline"
-                                className="h-11 w-full shrink-0 justify-between px-3"
-                                disabled={empty}
-                            >
-                                {listTitle}
-                                <span className="flex items-center gap-2">
-                                    <FoundCount search={search} />
-                                    <NextIcon className="size-3.5" />
-                                </span>
-                            </Button>
-                        }
-                    >
-                        <p className="py-1 text-xs text-wafuu-sumi-light">
-                            {t("bookPage.place.anyHands")}
-                        </p>
-                        {positions}
-                    </PanelSheet>
+                    {search.failed ? (
+                        positions
+                    ) : (
+                        <PanelSheet
+                            title={listTitle}
+                            open={listed}
+                            onOpenChange={(open) => setPlacing((now) => ({ ...now, listed: open }))}
+                            ref={restore}
+                            trigger={
+                                <Button
+                                    variant="outline"
+                                    className="h-11 w-full shrink-0 justify-between px-3"
+                                    disabled={empty}
+                                >
+                                    {listTitle}
+                                    <span className="flex items-center gap-2">
+                                        <FoundCount search={search} />
+                                        <NextIcon className="size-3.5" />
+                                    </span>
+                                </Button>
+                            }
+                        >
+                            <p className="py-1 text-xs text-wafuu-sumi-light">
+                                {t("bookPage.place.anyHands")}
+                            </p>
+                            {positions}
+                        </PanelSheet>
+                    )}
                 </div>
             ) : (
                 <div className={cn("flex min-h-0 flex-1", layout.kind !== "tall" && "flex-col")}>

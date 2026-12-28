@@ -316,10 +316,8 @@ function rowAhead({ ahead, position, room, labels }: RowAheadProps, notation: Mo
 }
 
 /** 続きが 1 手だけで、閉じた行に全部出ているか。開いても、同じ手がもう 1 つ出るだけになる。 */
-function showsWhole({ names, ending, place }: ReturnType<typeof rowAhead>) {
-    const isClosed = ending === undefined || place.closes;
-    return names.length === 1 && place.count === 1 && !place.dots && isClosed;
-}
+const showsWhole = ({ names, place }: ReturnType<typeof rowAhead>) =>
+    names.length === 1 && place.count === 1 && !place.dots;
 
 /** 閉じた行の続き。 */
 function RowAhead(props: RowAheadProps) {

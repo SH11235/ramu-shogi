@@ -221,8 +221,10 @@ it("書き出す・保存する・開くを同じ所で替え、保存したフ�
     await press(START);
     await finish();
     expect(screen.queryByRole("button", { name: START })).toBeNull();
+    screen.getByText(t("bookPage.export.notSaved"));
     await press(SAVE);
     await screen.findByText(t("bookPage.export.savedAs", { name: "保存先.ybb" }));
+    expect(screen.queryByText(t("bookPage.export.notSaved"))).toBeNull();
     expect(screen.queryByRole("button", { name: SAVE })).toBeNull();
     await press(OPEN);
     expect(client.keep).not.toHaveBeenCalled();

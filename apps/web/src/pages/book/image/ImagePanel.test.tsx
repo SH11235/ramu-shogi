@@ -393,6 +393,14 @@ it("定跡を読めなくなって引けなければ、探し直すのでなく�
     expect(openBook).toHaveBeenCalledWith(expect.anything(), { keepView: true });
 });
 
+it("似た局面を探すところで定跡を読めなくなっても、開き直させる", async () => {
+    reader.read.mockResolvedValue(readAs(cellsOf(KINGS)));
+    const { book } = setup(WIDE, [], "gone");
+    vi.mocked(book.similar).mockRejectedValue(new Error("gone"));
+    const failed = await screen.findByRole("alert");
+    expect(failed.textContent).toContain(t("bookPage.moves.unreadable"));
+});
+
 it("定跡に無い盤を、手番と持ち駒を入れて開く", async () => {
     const cells = cellsOf(HIRATE);
     cells[40] = { piece: "K", choices: ["K", ""], doubtful: false };

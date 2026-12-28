@@ -459,6 +459,17 @@ it("スマホでは見つかった数だけを出し、押すと一覧を開く"
     button(/^1手目/);
 });
 
+it("スマホで探せなかったら、一覧を開かせずに、その場で知らせる", async () => {
+    vi.mocked(book.placed)
+        .mockRejectedValueOnce(new Error("read"))
+        .mockResolvedValue({ matched: 77, positions: [at(["2g2f"])] });
+    render(<Screen layout={bookLayout(390, 664)} />);
+    await hirate();
+    expect(screen.getByRole("alert").textContent).toBe(t("bookPage.place.failed"));
+    await act(async () => void fireEvent.click(button(t("bookPage.similar.retry"))));
+    expect(button(new RegExp(`^${t("bookPage.place.found")}`)).textContent).toContain("77");
+});
+
 it("スマホで似た局面だけが見つかったら、0 とは書かずに、その数を出す", async () => {
     vi.mocked(book.placed).mockResolvedValue({ matched: 0, positions: [at(["2g2f"])] });
     render(<Screen layout={bookLayout(390, 664)} />);

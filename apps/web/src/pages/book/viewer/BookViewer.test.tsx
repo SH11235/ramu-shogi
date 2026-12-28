@@ -26,12 +26,19 @@ vi.mock("../../../components/HeaderNav", () => ({ HeaderNav: () => null }));
 const PICTURED = "lnsgkgsnl/1r5b1/ppppppppp/9/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL w -";
 vi.mock("../image/ImagePanel", () => ({
     ImagePanel: () => {
-        const { actions } = useBookViewer();
+        const { actions, image } = useBookViewer();
         const line = { start: PICTURED, startPly: 1, moves: [] };
+        const again = () => actions.openBook({ kind: "recent", id: "" }, { keepView: true });
         return (
-            <button type="button" onClick={() => actions.open(line, "image")}>
-                この局面を開く
-            </button>
+            <>
+                <p>{image?.file.name}</p>
+                <button type="button" onClick={() => actions.open(line, "image")}>
+                    この局面を開く
+                </button>
+                <button type="button" onClick={again}>
+                    開き直す
+                </button>
+            </>
         );
     },
 }));
@@ -283,8 +290,22 @@ describe("渡された棋譜", () => {
             .getAllByRole("button")
             .map(({ textContent }) => textContent);
         expect(texts).toEqual(["1手目 ☗4八金 〜 3手目", "6手目 ☖3四歩"]);
-        await press("6手目 ☖3四歩");
+        // jsdom には無い。
+        const scrollIntoView = vi.fn<(this: Element) => void>();
+        Object.defineProperty(Element.prototype, "scrollIntoView", {
+            configurable: true,
+            value: scrollIntoView,
+        });
+        try {
+            await press("6手目 ☖3四歩");
+        } finally {
+            Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+        }
         expect(place()).toBe("5手目 ☗2六歩");
+        // 横に並びきらずに切れていても、選んだ札は全部見せる。
+        expect(scrollIntoView.mock.contexts.map((on) => (on as Element).textContent)).toContain(
+            "6手目 ☖3四歩",
+        );
     });
 
     it("駒の無い升から動かした反則は、升の名前で書く", async () => {
@@ -362,9 +383,9 @@ describe("並べた駒から見つかった局面", () => {
             getState: () => lost,
             placed: async () => Promise.reject(new Error("gone")),
         };
-        const start = startView({ start: HIRATE, startPly: 0, moves: ["2g2f"] }, 1);
+        const start = startView({ start: HIRATE, startPly: 0, moves: [] });
         const mended = { ...book, id: SAMPLE_ID, placed };
-        const { press } = await show(start, NOTHING, broken, undefined, mended);
+        const { press, onClose } = await show(start, NOTHING, broken, undefined, mended);
         const tree = () => screen.getByRole("button", { name: "ツリー" });
         await press("ツリー");
         expect(tree().getAttribute("aria-pressed")).toBe("true");
@@ -378,6 +399,7 @@ describe("並べた駒から見つかった局面", () => {
         screen.getByRole("button", { name: "元に戻す" });
         await press("閉じる");
         expect(tree().getAttribute("aria-pressed")).toBe("true");
+        expect(onClose).not.toHaveBeenCalled();
     });
 
     it("入口から並べ始めたら、一覧へ戻って欄を閉じると、入口へ戻る", async () => {
@@ -484,14 +506,21 @@ describe("画像の局面", () => {
 
     const IMAGE = new File([], "board.png", { type: "image/png" });
 
-    async function openPictured(initial: BookView) {
+    async function openPictured(initial: BookView, then = "この局面を開く") {
         const shown = await show(initial);
         const clipboardData = { getData: () => "", files: [IMAGE] };
         fireEvent.paste(document.body, { clipboardData });
         await settle();
-        await shown.press("この局面を開く");
+        await shown.press(then);
         return shown;
     }
+
+    it("定跡を開き直しても、渡した画像を残す", async () => {
+        const { press } = await openPictured(hirate, "開き直す");
+        screen.getByText(IMAGE.name);
+        await press("この局面を開く");
+        expect(place()).toBe("1手目 ☗2六歩");
+    });
 
     it("定跡にある局面なら、定跡の手順の中の手数と名前で開く", async () => {
         const { router } = await openPictured(hirate);

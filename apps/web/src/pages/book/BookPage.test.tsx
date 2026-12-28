@@ -22,8 +22,14 @@ import type { OpenScreen } from "./open/OpenScreen";
 import { hirateLine, sampleLine } from "./sample";
 import { keepUnsaved } from "./unsaved";
 import { type BookView, openLine, startView } from "./view";
+import type { ViewerWork } from "./viewer/BookViewer";
 
-type ViewerProps = Screen & { client: BookClient; book: OpenBook; initial: BookView };
+type ViewerProps = Screen & {
+    client: BookClient;
+    book: OpenBook;
+    initial: BookView;
+    work?: ViewerWork;
+};
 interface Screen {
     onOpen: (source: BookSource, options?: OpenOptions) => void;
     onClose: () => void;
@@ -33,6 +39,7 @@ const page = vi.hoisted(() => ({
     client: {} as Partial<BookClient>,
     book: null as OpenBook | null,
     panel: "" as string,
+    work: undefined as ViewerWork | undefined,
     screen: {} as Partial<Screen>,
     failure: null as OpenFailure | null,
     asking: null as Asking | null,
@@ -42,13 +49,14 @@ const isOutdated = vi.hoisted(() => vi.fn(async () => false));
 vi.mock("./outdated", () => ({ isOutdated }));
 vi.mock("../../components/AppDialogs", () => ({ confirmDialog: vi.fn(), dismissDialog: vi.fn() }));
 vi.mock("./viewer/BookViewer", () => ({
-    BookViewer: ({ client, book, initial, ...screen }: ViewerProps) => {
+    BookViewer: ({ client, book, initial, work, ...screen }: ViewerProps) => {
         const state = useSyncExternalStore(book.subscribe, book.getState);
         // 離れる前に尋ねるのは、本物と同じにする。
         useBookExport({ client, book, state, view: initial, actions: {} as never });
         page.screen = screen;
         page.book = book;
         page.panel = initial.panel;
+        page.work = work;
         return (
             <>
                 <p>{`${book.id} を開いた`}</p>
@@ -161,6 +169,19 @@ it("別の定跡を開いている途中で戻ると、後から替わらない"
     await finish();
     expect(screen.getByText("mine を開いた")).toBeTruthy();
     expect(router.state.location.search).toMatchObject({ book: "mine" });
+});
+
+it("同じ画面のまま開き直したら、引き継ぐ物を渡し、別の定跡を開いたら渡さない", async () => {
+    const { start, finish } = await show();
+    await start(MINE);
+    await finish();
+    const work = { image: null, startsInPanel: false } as ViewerWork;
+    await start(MINE, { view: startView(hirateLine()), work });
+    await finish();
+    expect(page.work).toBe(work);
+    await start(SAMPLE);
+    await finish();
+    expect(page.work).toBeUndefined();
 });
 
 it("一覧へ戻って同じ定跡を開き直しても、戻ると一覧に戻る", async () => {
