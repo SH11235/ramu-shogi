@@ -198,7 +198,7 @@ function BookScreen({ override, notice, onDismiss }: ScreenProps) {
                     phone ? (
                         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
                             <div className="flex min-w-0 flex-1">
-                                <BookTitle returns={way !== null} />
+                                <BookTitle way={way} />
                             </div>
                             {way && <ReturnButton {...way} />}
                             <FindSheet />

@@ -10,11 +10,15 @@ import { useBookViewer } from "./context";
 import { type MenuItem, MenuList } from "./MenuList";
 import { useMenu } from "./useMenu";
 import { useOpenings } from "./useOpenings";
+import type { WayBack } from "./useWayBack";
 
-/** スマホの帯で、名前と「⌄」のほかの物、「⌄」、戻るボタンが取る幅。 */
+/** スマホの帯で、名前と「⌄」のほかの物、「⌄」が取る幅。 */
 const PHONE_REST = 216;
 const CHEVRON_WIDTH = 16;
-const PHONE_RETURN = 96;
+/** 戻るボタンの字の大きさと幅の上限、字のほかの幅。 */
+const RETURN_LETTER = 12;
+const RETURN_TEXT_MAX = 96;
+const RETURN_REST = 36;
 /** 見出しに使う字の大きさ。1 行で入る大きい方を選ぶ。 */
 const LETTERS = [
     { size: 20, className: "" },
@@ -27,17 +31,23 @@ const SMALLEST = LETTERS[LETTERS.length - 1];
 const UNDER_LETTER = 12;
 const OVER_LETTER = 16;
 
+/** スマホの帯で、戻るボタンが取る幅。 */
+function returnWidth({ name = "", short }: WayBack): number {
+    const widths = [name, short].map((text) => textWidth(text, RETURN_LETTER));
+    return Math.min(RETURN_TEXT_MAX, Math.max(...widths)) + RETURN_REST;
+}
+
 /**
  * 見ているものの名前。棋譜や画像を開いた後でも、押すと、定跡にある戦型か別の定跡を選べる。
- * `returns` は、スマホの帯に戻るボタンもあること。
+ * `way` は、スマホの帯に並ぶ戻るボタン。
  */
-export function BookTitle({ returns = false }: { returns?: boolean }) {
+export function BookTitle({ way = null }: { way?: WayBack | null }) {
     const { book, view, layout, entering, actions } = useBookViewer();
     const { open, setOpen, trigger, pick, onCloseAutoFocus } = useMenu();
     const openings = useOpenings(book);
     const { from, opened, panel } = view;
     const phone = layout.kind === "phone";
-    const room = layout.w - PHONE_REST - CHEVRON_WIDTH - (returns ? PHONE_RETURN : 0);
+    const room = layout.w - PHONE_REST - CHEVRON_WIDTH - (way ? returnWidth(way) : 0);
     const fits = (text: string, size: number) => textWidth(text, size) <= room;
     const full = viewName(view, book);
     const isKifu = opened.from === "kifu" && (from === "kifu" || from === "book");

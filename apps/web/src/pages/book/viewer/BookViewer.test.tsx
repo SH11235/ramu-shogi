@@ -67,7 +67,12 @@ const pressKey = async (key: string) => {
     await settle();
 };
 
-async function show(initial: BookView, after = NOTHING, opened: OpenBook = book) {
+async function show(
+    initial: BookView,
+    after = NOTHING,
+    opened: OpenBook = book,
+    origin?: { screen: "study" | "play"; index: number },
+) {
     const rootRoute = createRootRoute();
     const onClose = vi.fn();
     const page = () => (
@@ -82,7 +87,8 @@ async function show(initial: BookView, after = NOTHING, opened: OpenBook = book)
         />
     );
     const history = createMemoryHistory({ initialEntries: ["/book"] });
-    history.replace("/book", { book: { id: book.id, view: initial } } as never);
+    const state = { book: { id: book.id, view: initial }, bookOrigin: origin };
+    history.replace("/book", state as never);
     history.flush();
     const router = createRouter({
         routeTree: rootRoute.addChildren([
@@ -269,6 +275,19 @@ describe("スマホの帯", () => {
         await press("矢倉の2手目へ戻る");
         expect(place()).toBe("2手目 ☖8四歩");
     });
+
+    it.each([
+        ["play", "対局へ", "平手付属の定跡"],
+        ["study", "研究ノートへ", "平手"],
+    ] as const)(
+        "%s から来たら、戻るボタンの横に入る分だけ題を書く",
+        async (from, back, expected) => {
+            const hirate = startView({ start: HIRATE, startPly: 0, moves: [] });
+            await show(hirate, NOTHING, book, { screen: from, index: 0 });
+            screen.getByRole("button", { name: back });
+            expect(title()).toBe(expected);
+        },
+    );
 });
 
 describe("画像の局面", () => {
