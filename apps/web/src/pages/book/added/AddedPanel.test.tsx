@@ -46,7 +46,11 @@ function added(index: number, usi = ADDED[index]): AddedGroup {
     });
 }
 
-async function setup(first: AddedGroup[], exporting: Partial<BookExport> = {}) {
+async function setup(
+    first: AddedGroup[],
+    exporting: Partial<BookExport> = {},
+    analysis = { open: false },
+) {
     const { book: opened, setState } = createTestBook({});
     const setGroups = (groups: AddedGroup[]) =>
         setState({
@@ -99,7 +103,10 @@ async function setup(first: AddedGroup[], exporting: Partial<BookExport> = {}) {
             <BookViewerContext value={viewer}>
                 <AddedButton exporting={exported} />
                 {panel === "added" && (
-                    <AddedPanel analysis={{ start: vi.fn() } as never} exporting={exported} />
+                    <AddedPanel
+                        analysis={{ start: vi.fn(), ...analysis } as never}
+                        exporting={exported}
+                    />
                 )}
             </BookViewerContext>
         );
@@ -116,7 +123,7 @@ const rows = () =>
 it("元の手を取り消すと続きも一緒に取り消し、そのことを一覧の中に残す", async () => {
     const { additions, actions } = await setup([added(0), added(1), added(2)]);
     expect(rows()).toEqual(["13手目 ☗3六歩", "14手目 ☖8六歩", "15手目 ☗同歩"]);
-    await press("☗3六歩 ☖8六歩 ☗同歩 3手を取り消す");
+    await press("☗3六歩 ☖8六歩 ☗同歩 3手取り消す");
     expect(additions.remove).toHaveBeenCalledWith(["0", "1", "2"]);
     expect(actions.notify).not.toHaveBeenCalled();
     const removed = t("bookPage.added.removedFrom", { move: "☗3六歩", n: 3 });
@@ -129,7 +136,7 @@ it("元の手を取り消すと続きも一緒に取り消し、そのことを�
 it("欄を閉じて開いた後でも、元に戻すと同じ並びに戻る", async () => {
     await setup([added(0), added(1), added(0, "1g1f")]);
     const before = rows();
-    await press("☗3六歩 ☖8六歩 2手を取り消す");
+    await press("☗3六歩 ☖8六歩 2手取り消す");
     await press("閉じる");
     await press("足した手 1");
     const removed = t("bookPage.added.removedFrom", { move: "☗3六歩", n: 2 });
@@ -168,8 +175,16 @@ it("ファイルの手は見出しの下にまとめ、足した手と替えた�
     ]);
     // 手順の分からない手は、手数を 2 度書かない。
     expect(screen.queryByText("13手目")).toBeNull();
-    await press("ファイルから読み込んだ 2手 取り消す");
+    await press("ファイルから読み込んだ 2手 2手取り消す");
     expect(screen.getAllByText("2手を取り消しました")).toHaveLength(2);
+});
+
+it("替えた値だけを取り消したら、元の値に戻したと書く", async () => {
+    const revised = added(0);
+    revised.status = [{ connected: true, known: true, value: 31, before: { value: 5 } }];
+    await setup([revised]);
+    await press("☗3六歩 取り消す");
+    expect(screen.getAllByText("☗3六歩 を +5 に戻しました")).toHaveLength(2);
 });
 
 it("行を押すと、その手を指した局面へ移る", async () => {
@@ -188,6 +203,12 @@ it("足した手が無ければ、検討と読み込みを勧め、表題の行�
     screen.getByRole("button", { name: t("bookPage.viewer.analyze") });
     screen.getByRole("button", { name: t("bookPage.added.import") });
     expect(screen.queryByRole("button", { name: /^足した手 \d/ })).toBeNull();
+});
+
+it("検討の上に重ねた欄では、閉じれば検討に戻るので、検討を始めるボタンを出さない", async () => {
+    await setup([], {}, { open: true });
+    screen.getByRole("button", { name: t("bookPage.added.import") });
+    expect(screen.queryByRole("button", { name: t("bookPage.viewer.analyze") })).toBeNull();
 });
 
 it.each([

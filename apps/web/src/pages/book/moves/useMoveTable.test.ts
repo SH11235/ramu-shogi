@@ -93,21 +93,23 @@ describe("holdOrder", () => {
         ]);
     });
 
-    it("定跡に無い局面では、止めたときに 1 回だけ良い順にし、続けて読んでも並べ替えない", async () => {
+    it("定跡に無い局面では、初めて読めたときと止めたときにだけ、良い順にする", async () => {
         const orders = await follow(
             UNKNOWN,
             [
                 "4g4f:10 3g3f:20",
-                "4g4f:10 3g3f:20!",
+                "4g4f:30 3g3f:20",
+                "4g4f:30 3g3f:20!",
                 "4g4f:30 3g3f:20 6g6f:50",
                 "4g4f:30 3g3f:20 6g6f:50!",
             ],
             [],
         );
         expect(rows(orders)).toEqual([
-            "4g4f 3g3f",
             "3g3f 4g4f",
-            "3g3f 4g4f 6g6f",
+            "3g3f 4g4f",
+            "4g4f 3g3f",
+            "4g4f 3g3f 6g6f",
             "6g6f 4g4f 3g3f",
         ]);
     });

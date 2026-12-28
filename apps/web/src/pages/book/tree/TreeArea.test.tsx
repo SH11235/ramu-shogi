@@ -15,7 +15,7 @@ vi.mock("@tanstack/react-router", () => ({ useBlocker: () => undefined }));
 beforeEach(() => localStorage.clear());
 
 /** 3 手目で、どちらの初手からも同じ局面になる。 */
-const TREE = {
+const TREE: Record<string, string> = {
     "": "2g2f:44 7g7f:44 1g1f:30",
     "2g2f": "3c3d:44 8c8d:50",
     "2g2f 3c3d": "7g7f:44",
@@ -26,15 +26,15 @@ const TREE = {
 };
 const analysis = { reading: false } as AnalysisSwitch;
 
-function show(moves: string[], size: readonly [number, number] = [1280, 800]) {
-    const { book, requests } = createTestBook(TREE);
+function show(moves: string[], size: readonly [number, number] = [1280, 800], tree = TREE) {
+    const { book, requests } = createTestBook(tree);
     const [choose, goTo] = [vi.fn(), vi.fn()];
     const layout = bookLayout(size[0], size[1]);
     const height = layout.panelHeight;
     function Area() {
-        const tree = useTreeView(useBookViewer().view);
+        const shown = useTreeView(useBookViewer().view);
         const table = useMoveTable(analysis, new Map(), shownRule(layout, height));
-        const props = { table, analysis, tree, height };
+        const props = { table, analysis, tree: shown, height };
         return <TreeArea {...props} ready told={false} similar={false} />;
     }
     function Page({ view }: { view: BookView }) {
@@ -72,11 +72,11 @@ it("どの手数でも、次の候補を、表と同じ幅で同じ所に並べ�
     }
 });
 
-it("いままでの手は、手数ごとに候補を全部並べ、どの手の続きかを見出しに書く。別の手を押すと 1 回で替わる", async () => {
+it("いままでの手は、手数ごとの列に候補を並べる。別の手を押すと 1 回で替わる", async () => {
     const { choose, goTo } = show(["2g2f", "3c3d"]);
     const now = await screen.findByRole("button", { name: /^2手目 ☖3四歩/, current: "step" });
     expect(now.getAttribute("aria-label")).toBe("2手目 ☖3四歩 1位 評価値 +44");
-    expect(past().getByText("☗2六歩")).toBeTruthy();
+    for (const head of ["1手目", "2手目"]) expect(past().getByText(head)).toBeTruthy();
     expect(past().getAllByRole("button", { name: /^1手目/ })).toHaveLength(3);
     fireEvent.click(past().getByRole("button", { name: /^1手目 ☗7六歩/ }));
     expect(choose).toHaveBeenCalledExactlyOnceWith("7g7f", 0, [], []);
@@ -105,23 +105,33 @@ it("続きを何行でも開き、中の手を押すとその手まで進む", a
     expect(read()).toHaveLength(2);
 });
 
-it("スマホでは 1 列にし、列に出ていない手数へは、上の札で盤ごと移る", async () => {
-    const { goTo } = show(["2g2f", "3c3d", "7g7f"], [390, 664]);
+it("スマホでは 1 列にし、どの列にも、どちらの手番の何手目かを書く", async () => {
+    show(["2g2f", "3c3d", "7g7f"], [390, 664]);
     await screen.findByRole("button", { name: /^3手目/, current: "step" });
-    const chip = past().getByRole("button", { name: "2手目へ" });
-    expect(chip.textContent).toBe("2手目");
-    fireEvent.click(chip);
-    expect(goTo).toHaveBeenCalledExactlyOnceWith(2);
+    const columns = [
+        ...screen.getByRole("region", { name: "いままでの手" }).querySelectorAll("ul"),
+    ];
+    expect(columns).toHaveLength(1);
+    expect(past().getByText("3手目").parentElement?.textContent).toMatch(/^3手目 ☗/);
+    expect(nextColumn()?.textContent).toMatch(/^4手目 ☖/);
 });
 
-it("1 列の狭い幅でも、分かれた所か 1 つ前の手数へ移る札を必ず出す", async () => {
-    for (const width of [360, 390, 844, 1024]) {
-        for (const moves of [["1g1f"], ["7g7f", "3c3d", "2g2f"]]) {
-            show(moves, [width, width === 844 ? 390 : 768]);
-            await screen.findByRole("button", { name: /手目/, current: "step" });
-            const chips = past().getAllByRole("button", { name: /へ$/ });
-            expect(chips.length).toBeGreaterThan(0);
-            cleanup();
-        }
-    }
+it("列に入りきらない手は「ほか n」で開き、また畳める", async () => {
+    const usis = ["2g2f", "7g7f", "1g1f", "9g9f", "5g5f", "4g4f", "3g3f", "6g6f", "8g8f", "6i7h"];
+    const many = { "": usis.map((usi, i) => `${usi}:${90 - i * 5}`).join(" "), "2g2f": "3c3d:44" };
+    show(["2g2f"], [390, 664], many);
+    await screen.findByRole("button", { name: /^1手目 ☗2六歩/, current: "step" });
+    const moves = () => past().getAllByRole("button", { name: /^1手目 ☗/ });
+    const before = moves().length;
+    expect(before).toBeLessThan(usis.length);
+    fireEvent.click(past().getByRole("button", { name: `1手目 ほか${usis.length - before}` }));
+    expect(moves()).toHaveLength(usis.length);
+    fireEvent.click(past().getByRole("button", { name: "たたむ" }));
+    expect(moves()).toHaveLength(before);
+});
+
+it("選ばなかった手の先が定跡に無ければ、移る前に「ここまで」と書く", async () => {
+    show(["2g2f"]);
+    await screen.findByRole("button", { name: "1手目 ☗1六歩 3位 評価値 +30 ここまで" });
+    expect(past().getByRole("button", { name: "1手目 ☗7六歩 1位 評価値 +44" })).toBeTruthy();
 });

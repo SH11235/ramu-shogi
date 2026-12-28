@@ -117,9 +117,33 @@ export function differenceLines(
 
 interface BookPositionTextProps
     extends Pick<BookSimilarCardProps, "title" | "showsHands" | "labels"> {
-    position: Pick<BookSimilarCardProps["position"], "sfen" | "turn" | "best">;
+    position: Pick<BookSimilarCardProps["position"], "sfen" | "turn"> &
+        Partial<Pick<BookSimilarCardProps["position"], "best">>;
     /** 見出しと手番の間に書くこと。 */
     children?: ReactNode;
+}
+
+/** その局面の最善の手と評価値。 */
+function BestText({
+    position: { sfen, turn, best },
+    labels,
+}: {
+    position: Pick<BookSimilarCardProps["position"], "sfen" | "turn"> & {
+        best: NonNullable<BookSimilarCardProps["position"]["best"]>;
+    };
+    labels: Labels;
+}) {
+    const name = formatBookMove(parseStudySfen(sfen), best.usi, useMoveDisplayNotation());
+    return (
+        <span className="text-sm whitespace-nowrap text-wafuu-sumi">
+            {labels.best} {withTurnMark(turn, name)}{" "}
+            {best.value === null ? (
+                <BookNoValue label={labels.noValue} />
+            ) : (
+                <BookScore value={best.value} />
+            )}
+        </span>
+    );
 }
 
 /** 折り返すときも、「（先後逆）」や「局面」の途中では切らない。 */
@@ -158,16 +182,7 @@ export function BookPositionText({
                     ))}
                 </span>
             )}
-            {best && (
-                <span className="whitespace-nowrap">
-                    {labels.best} {withTurnMark(turn, formatBookMove(position, best.usi, notation))}{" "}
-                    {best.value === null ? (
-                        <BookNoValue label={labels.noValue} />
-                    ) : (
-                        <BookScore value={best.value} />
-                    )}
-                </span>
-            )}
+            {best && <BestText position={{ sfen, turn, best }} labels={labels} />}
         </span>
     );
 }
@@ -185,21 +200,20 @@ export function BookSimilarCard({
     labels,
 }: BookSimilarCardProps) {
     const notation = useMoveDisplayNotation();
-    const { sfen, squares, differences, changes } = position;
+    const { sfen, turn, squares, differences, changes, best } = position;
     const turns = differences.some(({ kind }) => kind === "turn");
     const isTurnOnly = turns && differences.length === 1;
     const difference = isTurnOnly ? labels.turnOnly : labels.changes(changes - (turns ? 1 : 0));
     const heading = changes > 0 ? difference : title;
-    return (
-        <button
-            type="button"
-            onClick={onSelect}
+    // いま見ている局面の最善と読み違えないように、手と値は、その局面の盤のすぐ下に置く。
+    const board = (
+        <span
             className={cn(
-                "flex w-full min-w-0 cursor-pointer rounded-md p-1 text-left focus-visible:focus-ring-inset active:bg-wafuu-washi-warm [@media(hover:hover)]:hover:bg-wafuu-washi-warm",
-                stacked ? "flex-col gap-1" : "gap-3",
+                "flex max-w-full shrink-0 flex-col gap-1",
+                // 読み上げでは、どんな局面かを先に言う。
+                !stacked && "order-first",
             )}
         >
-            {stacked && <span className={TITLE_CLASS}>{heading}</span>}
             <BookMiniBoard
                 sfen={sfen}
                 cellSize={cell}
@@ -207,8 +221,22 @@ export function BookSimilarCard({
                 tinted={tinted}
                 flipBoard={flipBoard}
             />
+            {best && <BestText position={{ sfen, turn, best }} labels={labels} />}
+        </span>
+    );
+    return (
+        <button
+            type="button"
+            onClick={onSelect}
+            className={cn(
+                "flex w-full min-w-0 cursor-pointer rounded-md border border-border bg-background p-2 text-left focus-visible:focus-ring-inset active:bg-wafuu-washi-warm [@media(hover:hover)]:hover:bg-wafuu-washi-warm",
+                stacked ? "flex-col gap-1" : "items-start gap-3",
+            )}
+        >
+            {stacked && <span className={TITLE_CLASS}>{heading}</span>}
+            {stacked && board}
             <BookPositionText
-                position={position}
+                position={{ sfen, turn }}
                 title={stacked ? undefined : heading}
                 showsHands={showsHands}
                 labels={labels}
@@ -220,6 +248,7 @@ export function BookSimilarCard({
                         </span>
                     ))}
             </BookPositionText>
+            {!stacked && board}
             <NextIcon className={cn("size-3.5 shrink-0", stacked ? "hidden" : "self-center")} />
         </button>
     );

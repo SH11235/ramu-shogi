@@ -1,12 +1,11 @@
 import { isSlim } from "@shogi/ui/components/book/BookCandidate";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
-import { rem, TREE_BAR, treeColumns } from "../layout";
+import { rem, treeColumns } from "../layout";
 import { CandidateBody } from "../moves/CandidatePanel";
 import type { MoveTable } from "../moves/useMoveTable";
 import { useSimilarAsk } from "../similar/ask";
 import { SimilarPanel } from "../similar/SimilarPanel";
 import { useBookViewer } from "../viewer/context";
-import { NextHead } from "./NextHead";
 import { PastMoves } from "./PastMoves";
 import type { TreeView } from "./useTreeView";
 
@@ -28,24 +27,29 @@ export function TreeArea({ tree, height, similar, ...candidates }: TreeAreaProps
     const { table } = candidates;
     const { next, ...past } = treeColumns(layout);
     const slim = isSlim(next);
-    const bar = layout.kind === "phone" ? 0 : TREE_BAR;
     return (
         <div className="flex" style={{ height: rem(height) }}>
             <PastMoves {...past} height={height} restOf={tree.restOf} />
             <div className="min-w-0" style={{ width: rem(next) }}>
-                {bar > 0 && <NextHead at={table.at} height={bar} />}
                 {similar ? (
-                    <div className="px-2 md:px-3" style={{ height: rem(height - bar) }}>
+                    <div className="px-2 md:px-3" style={{ height: rem(height) }}>
                         <SimilarPanel
                             at={table.at}
-                            height={height - bar}
+                            height={height}
                             tree
+                            analysis={candidates.analysis}
                             slim={slim}
-                            prepared={table.landings.returning !== null}
+                            returning={table.landings.returning}
                         />
                     </div>
                 ) : (
-                    <CandidateBody {...candidates} width={next} height={height - bar} slim={slim} />
+                    <CandidateBody
+                        {...candidates}
+                        width={next}
+                        height={height}
+                        slim={slim}
+                        column
+                    />
                 )}
             </div>
         </div>

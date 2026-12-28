@@ -1,5 +1,5 @@
 import { setNoticeSpace } from "@shogi/ui/components/book/noticeSpace";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NOTHING_READ, type ReaderState } from "../analyze/reader";
 import { createTestBook, HIRATE } from "../book-test-support";
@@ -43,7 +43,7 @@ function Area({ trouble = null }: Pick<Shown, "trouble">) {
         <MovesArea
             analysis={analysis}
             reader={{ ...reader, trouble }}
-            table={useMoveTable(analysis, reader.readings, { limit: 8, near: true })}
+            table={useMoveTable(analysis, reader.readings, { fits: 3, near: 8 })}
             exporting={false}
             tree={useTreeView(useBookViewer().view)}
         />
@@ -110,9 +110,9 @@ it("棋譜の「別の手」を押すと、その手数で指せる手をそば�
     const actions = { goTo: vi.fn(), choose: vi.fn() };
     show(HIRATE, { moves: ["2g2f"], actions });
     fireEvent.click(await screen.findByRole("button", { name: "1手目 別の手5" }));
-    const list = within(screen.getByRole("dialog", { name: "1手目" }));
+    const list = within(screen.getByRole("dialog", { name: "1手目 ☗2六歩 の代わり" }));
     const moves = list.getAllByRole("button");
-    expect(moves.map(({ textContent }) => textContent)).toEqual([
+    expect(moves.map(({ textContent }) => textContent?.replace("ここまで", ""))).toEqual([
         "☗2六歩+44",
         "☗7六歩+40",
         "☗1六歩+30",
@@ -120,6 +120,9 @@ it("棋譜の「別の手」を押すと、その手数で指せる手をそば�
         "☗5六歩+10",
         "☗3六歩0",
     ]);
+    // 先の無い手は、選ぶ前にそうと分かる。
+    await waitFor(() => expect(moves[1].textContent).toBe("☗7六歩ここまで+40"));
+    expect(moves[0].textContent).toBe("☗2六歩+44");
     expect(list.getByRole("button", { current: true })).toBe(moves[0]);
     expect(actions.goTo).not.toHaveBeenCalled();
     fireEvent.click(moves[1]);
@@ -129,7 +132,7 @@ it("棋譜の「別の手」を押すと、その手数で指せる手をそば�
 
 it("ツリーにすると、次の手の行を残したまま、棋譜の代わりに、いままでの手を並べる", async () => {
     show(HIRATE);
-    await screen.findByRole("button", { name: /^2六歩/ });
+    await screen.findByRole("button", { name: "1手目 ☗2六歩 評価値 +44" });
     fireEvent.click(screen.getByRole("button", { name: "ツリー" }));
     expect(headings()).toEqual(["1手目の候補 ☗先手"]);
     expect(screen.getByRole("button", { name: "表" })).toBeTruthy();
@@ -141,7 +144,7 @@ it("ツリーにすると、次の手の行を残したまま、棋譜の代わ�
 
 it("検討が止まった理由とやり直すボタンを見出しの下に出し、次の手は残す", async () => {
     show(HIRATE, { panel: "analyze", trouble: "failed" });
-    await screen.findByRole("button", { name: /^2六歩/ });
+    await screen.findByRole("button", { name: "1手目 ☗2六歩 評価値 +44" });
     expect(screen.getByText("検討が止まりました")).toBeTruthy();
     expect(screen.getByRole("button", { name: "もう一度" })).toBeTruthy();
     expect(headings()).toEqual(["1手目の候補 ☗先手", "棋譜"]);

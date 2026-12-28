@@ -4,6 +4,7 @@ import {
     BOOK_GAP,
     bookLayout,
     CARD_BORDER,
+    moreHeight,
     SHOWN_MOVES,
     shownRule,
     tableWidth,
@@ -20,10 +21,10 @@ describe("bookLayout", () => {
         [1024, 768, "middle", 53, 360, 360, 44],
         [820, 1180, "tall", 60, 455, 317, 46],
         [768, 1024, "tall", 57, 425, 295, 48],
-        [767, 1024, "phone", 68, 767, 767, 41],
+        [767, 1024, "phone", 68, 767, 767, 40],
         [390, 844, "phone", 33, 390, 390, 40],
-        [390, 664, "phone", 32, 390, 390, 42],
-        [360, 640, "phone", 29, 360, 360, 43],
+        [390, 664, "phone", 32, 390, 390, 40],
+        [360, 640, "phone", 29, 360, 360, 41],
     ])("%i×%i は %s", (w, h, kind, cell, moves, line, row) => {
         const layout = bookLayout(w, h);
         expect(layout).toMatchObject({ kind, cell, moveRow: row });
@@ -78,6 +79,14 @@ describe("bookLayout", () => {
         }
     });
 
+    it("スマホでは、欄の下端を、ブラウザの帯やホームの線から離す", () => {
+        for (const h of [430, 640, 664, 844, 1024]) {
+            const { cell, pageHeight, panelHeight } = bookLayout(390, h);
+            const above = 41 + (9 * cell + 20) + 48;
+            expect(pageHeight - above - panelHeight).toBeGreaterThanOrEqual(8);
+        }
+    });
+
     it("どの窓でも、欄が横にはみ出さない", () => {
         for (let w = 320; w <= 2600; w += 13) {
             for (let h = 360; h <= 1500; h += 41) {
@@ -91,6 +100,12 @@ describe("bookLayout", () => {
             }
         }
     });
+});
+
+it("「ほか n」は、1 行に満たない余りを埋め、わずかに足りないときは低くして、欄の下端にそろえる", () => {
+    expect([12, 0, -2].map((left) => moreHeight(40, left))).toEqual([52, 40, 38]);
+    // 1 行より余るか、送って見る欄では、手の行と同じ高さ。
+    expect([90, -30].map((left) => moreHeight(40, left))).toEqual([40, 40]);
 });
 
 describe("treeColumns", () => {
@@ -118,14 +133,22 @@ describe("treeColumns", () => {
     });
 });
 
-it("初めに出す手は、スマホでは最善に近いものを、ほかでは「ほか n」と一緒に欄の高さに入る数にする", () => {
-    expect(shownRule(bookLayout(390, 664), 400)).toEqual({ limit: SHOWN_MOVES, near: true });
-    const layout = bookLayout(1280, 800);
-    const { limit, near } = shownRule(layout, layout.movesHeight);
-    expect(near).toBe(false);
-    const above = CARD_BORDER + layout.headHeight + BOOK_COLUMNS_HEIGHT;
-    expect(above + (limit + 1) * layout.moveRow).toBeLessThanOrEqual(layout.movesHeight);
-    expect(above + (limit + 2) * layout.moveRow).toBeGreaterThan(layout.movesHeight);
-    // 上に帯を置くと、その分だけ減る。
-    expect(shownRule(layout, layout.movesHeight, layout.moveRow).limit).toBe(limit - 1);
+describe("shownRule", () => {
+    it("「ほか n」と一緒に、欄の高さに入る数にする。上に帯を置くと、その分だけ減る", () => {
+        const layout = bookLayout(1280, 800);
+        const { fits, near } = shownRule(layout, layout.movesHeight);
+        expect(near).toBe(0);
+        const above = CARD_BORDER + layout.headHeight + BOOK_COLUMNS_HEIGHT;
+        expect(above + (fits + 1) * layout.moveRow).toBeLessThanOrEqual(layout.movesHeight);
+        expect(above + (fits + 2) * layout.moveRow).toBeGreaterThan(layout.movesHeight);
+        expect(shownRule(layout, layout.movesHeight, layout.moveRow).fits).toBe(fits - 1);
+    });
+
+    it.each([
+        [664, 3],
+        [844, 8],
+    ])("高さ %i のスマホでは %i 手が入り、最善に近い手はそれより多くても出す", (h, fits) => {
+        const layout = bookLayout(390, h);
+        expect(shownRule(layout, layout.movesHeight)).toEqual({ fits, near: SHOWN_MOVES });
+    });
 });

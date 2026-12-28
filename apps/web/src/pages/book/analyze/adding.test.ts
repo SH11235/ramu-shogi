@@ -95,7 +95,7 @@ describe("rowActions", () => {
     it("定跡に無い手は、検討の値と深さで足す", () => {
         const steps = [{ sfen: line[1].sfen, ply: 1, usi: "3c3d", value: 82, depth: 24 }];
         const put = { kind: "add", steps, lands: null };
-        expect(actionsOf({})).toEqual({ put, undo: null, isDerived: false });
+        expect(actionsOf({})).toEqual({ put, undo: null, source: null });
         // 指すと定跡の局面に戻る手には、読んだ値の代わりに入る値を添える。
         expect(actionsOf({ lands: 12 }).put).toEqual({ ...put, lands: 12 });
     });
@@ -110,27 +110,40 @@ describe("rowActions", () => {
     });
 
     it.each([
-        ["この先が届くまでは決めない", undefined, { put: null, isDerived: false }],
+        ["この先が届くまでは決めない", undefined, { put: null, source: null }],
         [
             "この先が無ければ替える",
             ahead({}),
-            { put: { kind: "revise", steps: [{ value: 82 }], same: false }, isDerived: false },
+            { put: { kind: "revise", steps: [{ value: 82 }] }, source: null },
         ],
-        ["先が続けば、値は先の手から決まる", ahead({ count: 3 }), { put: null, isDerived: true }],
         [
-            "行き先が載っていれば、使える手が無くても先の手から決まる",
+            "先が続けば、値を決めている手の手数を出す",
+            ahead({ count: 3 }),
+            { put: null, source: { ply: 5 } },
+        ],
+        [
+            "続きが長くて数え切れていなければ、手数は決めない",
+            ahead({ count: 3, end: "limit" }),
+            { put: null, source: { ply: null } },
+        ],
+        [
+            "千日手になる続きなら、替えられる手は無い",
+            ahead({ count: 3, end: "repetition" }),
+            { put: null, source: "repetition" },
+        ],
+        [
+            "行き先が載っていて使える手が無ければ、替えることも、行き先も出さない",
             ahead({ empty: true }),
-            { put: null, isDerived: true },
+            { put: null, source: null },
         ],
     ])("定跡にある手: %s", (_, result, expected) => {
         expect(actionsOf({ row: inBook, ahead: result })).toMatchObject(expected);
     });
 
-    it("値が定跡と同じ間も、替えるボタンの場所を残す", () => {
+    it("値が定跡と同じ間は、替えるボタンを出さない", () => {
         const score = { kind: "cp", value: 40 } as const;
         const row = { ...inBook, read: { ...read, pv: [], score } };
-        const { put } = actionsOf({ row, ahead: ahead({}) });
-        expect(put).toMatchObject({ kind: "revise", same: true });
+        expect(actionsOf({ row, ahead: ahead({}) }).put).toBeNull();
     });
 
     it.each([
@@ -150,7 +163,7 @@ describe("rowActions", () => {
 
     it("検討がまだ読んでいない手には、足す値が無い。足した手なら取り消せる", () => {
         const unread = { ...inBook, read: null };
-        const none = { put: null, undo: null, isDerived: false };
+        const none = { put: null, undo: null, source: null };
         expect(actionsOf({ row: unread, ahead: ahead({}) })).toEqual(none);
         const groups = [groupAt(1, ["3c3d"], via)];
         expect(actionsOf({ row: unread, groups })).toMatchObject({
@@ -171,7 +184,7 @@ describe("rowActions", () => {
         expect(actionsOf({ row, groups: [through], ahead: ahead({ count: 1 }) })).toEqual({
             put: null,
             undo: { kind: "undo", id: through.id, count: 2 },
-            isDerived: true,
+            source: { ply: 3 },
         });
     });
 
@@ -180,9 +193,9 @@ describe("rowActions", () => {
         const row = { ...inBook, book: candidate("3c3d", "added") };
         const part = { row, groups: [chosen], ahead: ahead({}) };
         const undo = { kind: "undo", id: chosen.id };
-        expect(actionsOf(part)).toMatchObject({ put: { kind: "revise", same: false }, undo });
+        expect(actionsOf(part)).toMatchObject({ put: { kind: "revise" }, undo });
         const shallow = { ...row, read: { ...read, pv: [], depth: 1 } };
-        expect(actionsOf({ ...part, row: shallow })).toMatchObject({ put: { same: true }, undo });
+        expect(actionsOf({ ...part, row: shallow })).toMatchObject({ put: null, undo });
     });
 
     it("続けて足した手があれば、一緒に消える数に入れる", () => {
@@ -226,7 +239,7 @@ describe("rowActions", () => {
     it("別のタブで足している間は、どの手にも出さない", () => {
         for (const row of [fresh, inBook]) {
             const actions = actionsOf({ row, ahead: ahead({ count: 1 }), writable: false });
-            expect(actions).toEqual({ put: null, undo: null, isDerived: false });
+            expect(actions).toEqual({ put: null, undo: null, source: null });
         }
     });
 });

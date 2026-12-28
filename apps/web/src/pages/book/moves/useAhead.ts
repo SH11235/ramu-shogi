@@ -1,6 +1,7 @@
 import type { AdditionsState, AheadMove, BookLine } from "@shogi/book-client";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { type BookViewer, useBookViewer, type ViewerPosition } from "../viewer/context";
+import { createShared } from "./createShared";
 
 interface Result {
     move: AheadMove;
@@ -10,6 +11,7 @@ interface Result {
 
 /** 覚えておく手の数。戻って来たときに、すぐ出せるようにする。 */
 const KEPT = 2000;
+const useResults = createShared<ReadonlyMap<string, Result>>(new Map());
 /** 前の局面にいたのがこれより短ければ、キーを押し続けるなどして通り過ぎている。 */
 const PASSING_MS = 150;
 /** 通り過ぎている間は、止まったとみなすまで先を調べない。大きい定跡では、通る局面ごとに何百回も読む。 */
@@ -30,15 +32,19 @@ export function linePassing(viewer: BookViewer, at: ViewerPosition): BookLine | 
     return line.at(at.ply - line[0].ply)?.sfen === at.sfen ? lineTo(viewer, at.ply) : null;
 }
 
-/** 1 つの局面の、見えている候補手の先。頼まれた順に調べ、頼むものが替わったら止める。 */
+/**
+ * 1 つの局面の、見えている候補手の先。頼まれた順に調べ、頼むものが替わったら止める。`late` なら、次の手の表が頼んだ
+ * 後に頼む。
+ */
 export function useAhead(
     at: ViewerPosition,
     visible: readonly string[],
+    late = false,
 ): (usi: string) => AheadMove | undefined {
     const viewer = useBookViewer();
     const { book, state, settled } = viewer;
     const { additions } = state;
-    const [results, setResults] = useState<ReadonlyMap<string, Result>>(new Map());
+    const [results, setResults] = useResults(book);
     const line = linePassing(viewer, at);
     const asked =
         settled && line && visible.length > 0 ? JSON.stringify({ line, moves: visible }) : "";
@@ -77,13 +83,13 @@ export function useAhead(
         }
         const start = () => void request(additions, line, moves, controller.signal);
         let timer: ReturnType<typeof setTimeout> | undefined;
-        if (reached.current.passing) timer = setTimeout(start, STOPPED_MS);
+        if (late || reached.current.passing) timer = setTimeout(start, STOPPED_MS);
         else start();
         return () => {
             clearTimeout(timer);
             controller.abort();
         };
-    }, [asked, additions]);
+    }, [asked, additions, late]);
 
     return (usi) => (line ? results.get(aheadKey(line, usi))?.move : undefined);
 }

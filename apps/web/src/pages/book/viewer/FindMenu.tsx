@@ -1,19 +1,45 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { ChevronIcon } from "@shogi/ui/components/chevron-icon";
 import { Button } from "@shogi/ui/primitives/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/primitives/popover";
 import { useGive } from "../give/context";
 import { PastePopover } from "../give/PasteEditor";
+import { BookMenu } from "./BookMenu";
+import { BAND_BUTTON_CLASS } from "./band";
+import { useBookViewer } from "./context";
 import { useBookEntries } from "./entries";
 import { MenuList } from "./MenuList";
 import { useMenu } from "./useMenu";
 
-/** 「局面を探す」。棋譜を貼る欄も、同じ所に開く。スマホは `FindSheet`。 */
+/** 「局面を探す」。幅のある画面では、棋譜を貼る欄も同じ所に開く。 */
 export function FindMenu() {
-    const { open, setOpen, trigger, pick, onCloseAutoFocus } = useMenu();
+    const phone = useBookViewer().layout.kind === "phone";
+    const menu = useMenu();
+    const { open, setOpen, trigger, pick, onCloseAutoFocus } = menu;
     const { editor, closeEditor } = useGive();
     const entries = useBookEntries();
     const editing = editor !== null;
+    if (phone) {
+        return (
+            <BookMenu
+                menu={menu}
+                groups={[entries]}
+                title={t("bookPage.give.find")}
+                align="end"
+                className="w-56"
+            >
+                <Button
+                    ref={trigger}
+                    variant="outline"
+                    size="sm"
+                    className={cn(BAND_BUTTON_CLASS, "px-2")}
+                >
+                    {t("bookPage.give.find")}
+                </Button>
+            </BookMenu>
+        );
+    }
     return (
         <Popover
             // 貼る欄を出したまま、盤と棋譜を見比べられるようにする。

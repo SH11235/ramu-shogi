@@ -336,7 +336,7 @@ export function PlacePanel() {
     const undoLabel = t("match.pieceBox.undoButton");
     const editor = (
         <div className="shrink-0">
-            <div className="flex h-12 items-center gap-1 md:gap-2">
+            <div className="flex h-12 items-center gap-1 md:h-14 md:gap-2">
                 {preset(t("bookPage.place.hirate"), HIRATE_PLACEMENT)}
                 {preset(t("bookPage.place.current"), placementOf(current.position))}
                 {preset(t("bookPage.place.clear"), EMPTY_PLACEMENT)}
@@ -427,7 +427,7 @@ export function PlacePanel() {
             ) : (
                 <div className={cn("flex min-h-0 flex-1", layout.kind !== "tall" && "flex-col")}>
                     <div
-                        className={cn("px-3", layout.kind === "tall" ? "shrink-0" : "max-w-lg")}
+                        className={cn("px-3", layout.kind === "tall" && "shrink-0")}
                         style={layout.kind === "tall" ? { width: rem(EDITOR_WIDTH) } : undefined}
                     >
                         {editor}

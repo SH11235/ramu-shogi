@@ -60,17 +60,6 @@ describe("ShogiBoardArrows", () => {
         expect(container.querySelector("image")).not.toBeNull();
     });
 
-    it("中を抜いた矢印は縁だけを描き、塗った矢印の上に重ねる", () => {
-        const container = renderArrows([
-            { from: "2g", to: "2f", side: "gote", emphasis: "primary", outline: true },
-            { from: "7g", to: "7f", side: "gote", emphasis: "primary" },
-        ]);
-        const paths = [...container.querySelectorAll("path")];
-        expect(paths.map((path) => path.dataset.arrow)).toEqual(["primary", "outline"]);
-        expect(paths[1].getAttribute("fill")).toBe("none");
-        expect(paths[1].classList).toContain("stroke-wafuu-ai");
-    });
-
     it("読めないマスの手は描かない", () => {
         const container = renderArrows([
             { from: "7x", to: "7f", side: "sente", emphasis: "primary" },

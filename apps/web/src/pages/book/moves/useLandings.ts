@@ -1,11 +1,11 @@
 import { listLegalMoves } from "@shogi/app-core";
 import type { AdditionsState } from "@shogi/book-client";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { sfenAfter } from "../positions";
 import { useBookViewer, type ViewerPosition } from "../viewer/context";
+import { createShared } from "./createShared";
 
 interface Found {
-    sfen: string;
     /** 足した手が変わったら調べ直すが、届くまでは前の結果を出しておく。 */
     additions: AdditionsState;
     values: ReadonlyMap<string, number | null>;
@@ -18,6 +18,10 @@ export interface Landings {
     returning: readonly string[] | null;
 }
 
+/** 覚えておく局面の数。 */
+const KEPT = 50;
+const useFound = createShared<ReadonlyMap<string, Found>>(new Map());
+
 /** 一度に頼む数。頼んだ分が終わるまで、ほかの読み出しは待つ。 */
 const AT_ONCE = 24;
 
@@ -25,8 +29,8 @@ const AT_ONCE = 24;
 export function useLandings(at: ViewerPosition, usis: readonly string[]): Landings {
     const { book, state, settled } = useBookViewer();
     const { additions } = state;
-    const [found, setFound] = useState<Found | null>(null);
-    const known = found?.sfen === at.sfen ? found : null;
+    const [found, setFound] = useFound(book);
+    const known = found.get(at.sfen) ?? null;
     const isEmpty = at.known !== null && at.moves.length === 0;
     const wanted = isEmpty ? listLegalMoves(at.position) : usis;
     const isMissing = (usi: string) => known?.additions !== additions || !known.values.has(usi);
@@ -43,8 +47,13 @@ export function useLandings(at: ViewerPosition, usis: readonly string[]): Landin
             values.push(...some);
         }
         setFound((old) => {
-            const kept = old?.sfen === at.sfen && old.additions === additions ? old.values : [];
-            return { sfen: at.sfen, additions, values: new Map([...kept, ...values]) };
+            const known = old.get(at.sfen);
+            const kept = known?.additions === additions ? known.values : [];
+            const next = new Map(old);
+            next.delete(at.sfen);
+            const [oldest] = next.keys();
+            if (next.size >= KEPT) next.delete(oldest);
+            return next.set(at.sfen, { additions, values: new Map([...kept, ...values]) });
         });
     });
     useEffect(() => {

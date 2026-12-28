@@ -1,6 +1,6 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import { BookArrowMark } from "@shogi/ui/components/book/BookCandidate";
+import { BookPlayedMark } from "@shogi/ui/components/book/BookCandidate";
 import { lookHandlers } from "@shogi/ui/components/book/lookHandlers";
 import { NextIcon } from "@shogi/ui/components/kifu-navigation-icons";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
@@ -12,6 +12,9 @@ import { branchPly } from "../view";
 import { useBookViewer } from "../viewer/context";
 import { moveNameAt } from "../viewer/values";
 import type { MoveTable } from "./useMoveTable";
+
+/** 定跡から出た所を並べるときに、上に書く題の 1 行の高さ。 */
+const CHIPS_LABEL = 14;
 
 interface ConclusionPlace {
     /** 棋譜を開いていなければ 0。引き終わる前、棋譜から分かれた後、検討の間も、下の行を動かさないように空けておく。 */
@@ -30,9 +33,8 @@ export function useConclusionPlace({
     // 棋譜の手から分かれたのでなければ、棋譜とは関係の無い局面を見ている。
     if (away && branchPly(view) === null) return { height: 0, leavesHere: false };
     const [first, second] = conclusion?.kind === "left" ? conclusion.departures : [];
-    const leavesHere =
-        !away && leaves && !!first && !second && !first.ends && first.ply === at.ply + 1;
-    return { height: layout.moveRow, leavesHere };
+    const leavesHere = !away && leaves && !!first && !second && first.ply === at.ply + 1;
+    return { height: layout.moveRow + (second && !away ? CHIPS_LABEL : 0), leavesHere };
 }
 
 interface DepartureButtonProps {
@@ -42,14 +44,14 @@ interface DepartureButtonProps {
     children: ReactNode;
 }
 
-/** 定跡から出た手の手数。押すと、その手を選ぶ局面へ移る。 */
+/** 定跡から出て、また戻る手前まで。押すと、出た手を選ぶ局面へ移る。 */
 function DepartureButton({ current, onPress, children }: DepartureButtonProps) {
     return (
         <Button
             variant="outline"
             aria-current={current ? "step" : undefined}
             className={cn(
-                "h-8 shrink-0 px-2 text-xs",
+                "relative h-7 shrink-0 px-2 text-xs after:absolute after:inset-x-0 after:-inset-y-1.5",
                 current && "bg-wafuu-kin/30 hover:bg-wafuu-kin/30",
             )}
             onClick={onPress}
@@ -61,14 +63,13 @@ function DepartureButton({ current, onPress, children }: DepartureButtonProps) {
 
 /**
  * 渡された棋譜が、定跡のどこまでに当たるか。棋譜の手順の上のどの手数からも、押すと 1 回で、候補手のある最後の
- * 局面へ移る。そこで表に無い手なら、その手の行を兼ねる。定跡から 2 度以上出た棋譜では、出た手を全部、
- * 1 つずつ押せる手数で並べる。棋譜から分かれた後は、どこで分かれたかを書く。
+ * 局面へ移る。そこで表に無い手なら、その手の行を兼ねる。定跡から 2 度以上出た棋譜では、出た所を全部、
+ * 1 つずつ押せるように並べる。棋譜から分かれた後は、どこで分かれたかを書く。
  */
 export function RecordConclusion({
     place: { height, leavesHere },
     played,
-    best,
-}: { place: ConclusionPlace } & Pick<MoveTable, "played" | "best">) {
+}: { place: ConclusionPlace } & Pick<MoveTable, "played">) {
     const viewer = useBookViewer();
     const { loading, record, view, line, current, actions, setPreview } = viewer;
     const notation = useMoveDisplayNotation();
@@ -107,31 +108,32 @@ export function RecordConclusion({
     );
     const leaves = conclusion?.kind === "left" ? conclusion.departures : [];
     if (leaves.length > 1) {
+        const [first] = record.line;
         const last = record.line[record.line.length - 1].ply;
+        const textOf = ({ ply: n, until }: (typeof leaves)[number]) => {
+            const move = moveNameAt(record.line, n - first.ply, notation, true);
+            if (until === null && n < last) return t("bookPage.record.fromMove", { n, move });
+            return until === null || until === n + 1
+                ? t("bookPage.line.move", { n, move })
+                : t("bookPage.record.range", { n, move, last: until - 1 });
+        };
         return (
             <section
                 aria-label={t("bookPage.record.departures")}
-                className={cn(className, "pe-0")}
+                className={cn(className, "flex-col items-stretch justify-center gap-1 pe-0")}
                 style={{ height: rem(height) }}
             >
-                <span className="shrink-0">{t("bookPage.record.departures")}</span>
-                <span className="flex min-w-0 flex-1 gap-1 overflow-x-auto py-1 ps-0.5 [scrollbar-width:none]">
-                    {leaves.map(({ ply, until }) => (
+                <span className="text-xs leading-4">{t("bookPage.record.departures")}</span>
+                <span className="-my-0.5 flex gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none]">
+                    {leaves.map((leave) => (
                         <DepartureButton
-                            key={ply}
-                            current={ply === current.ply + 1}
-                            onPress={() => actions.goTo(ply - 1)}
+                            key={leave.ply}
+                            current={leave.ply === current.ply + 1}
+                            onPress={() => actions.goTo(leave.ply - 1)}
                         >
-                            {until === null && ply < last
-                                ? t("bookPage.record.from", { n: ply })
-                                : t("bookPage.viewer.ply", { n: ply })}
+                            {textOf(leave)}
                         </DepartureButton>
                     ))}
-                    {note && (
-                        <span className="self-center px-2 text-xs font-normal whitespace-nowrap text-wafuu-sumi-light">
-                            {note}
-                        </span>
-                    )}
                 </span>
             </section>
         );
@@ -159,8 +161,7 @@ export function RecordConclusion({
             }}
             {...(leavesHere && looks)}
         >
-            {/* 薦める手が無い局面では、盤にも棋譜の手の矢印を引かない。 */}
-            {leavesHere && best && <BookArrowMark turn={current.position.turn} filled={false} />}
+            {leavesHere && <BookPlayedMark turn={current.position.turn} />}
             {text}
             <NextIcon className="size-3.5 shrink-0" />
         </button>

@@ -22,6 +22,8 @@ interface VirtualRowsProps {
     height?: number;
     /** 並べている物。同じ間は、順の替わった行を動かして見せる。 */
     anchor: string;
+    /** 並べている局面の手数。進めば右から、戻れば左から滑らせて、別の局面の行に替わったことを見せる。 */
+    ply?: number;
     /** 上端に合わせる位置。`anchor` か `aim` が替わったときにだけ合わせる。 */
     top: number;
     aim?: string;
@@ -46,6 +48,11 @@ interface VirtualRowsProps {
 
 /** 行の位置が替わったとき、前の位置から動かして見せる時間。 */
 export const SHIFT_MS = 300;
+/** 別の局面の行に替わったとき、滑らせて見せる時間と長さ。 */
+const STEP_MS = 200;
+const STEP_SHIFT = 32;
+/** これより短い間に続けて替わるのは、キーを押し続けて通り過ぎている所。 */
+const PASSING_MS = 250;
 
 /** 送った端で空白が見えないように、余分に描く高さ。 */
 const OVERSCAN = 160;
@@ -101,12 +108,12 @@ function rowsBetween(rows: readonly VirtualRow[], from: number, to: number) {
     return { first, last, offset, total: top };
 }
 
-/** 送れる欄の下端に重ねて、行の切れ目がどこに来ても、下に続きがあると分かるようにするぼかし。 */
+/** 送れる欄の下端に重ねて、行の切れ目がどこに来ても、下に続きがあると分かるようにする影。行の字は隠さない。 */
 export const MoreBelow = () => (
     <span
         aria-hidden="true"
         data-more-below=""
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-background"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-2.5 bg-gradient-to-t from-wafuu-sumi/20"
     />
 );
 
@@ -115,6 +122,7 @@ export function VirtualRows({
     rows,
     height: room,
     anchor,
+    ply,
     top,
     aim = "",
     keeps,
@@ -214,12 +222,30 @@ export function VirtualRows({
         anchor: string;
         keys: readonly string[];
         tops: ReadonlyMap<string, number>;
+        ply: number | undefined;
+        /** `ply` が替わった時刻。 */
+        time: number;
     }>(null);
+    const reducesMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    function step(by: number) {
+        if (reducesMotion()) return;
+        const from = `translateX(${rem(Math.sign(by) * STEP_SHIFT)})`;
+        list.current?.animate?.(
+            [
+                { transform: from, opacity: 0 },
+                { transform: "none", opacity: 1 },
+            ],
+            { duration: STEP_MS, easing: "ease-out" },
+        );
+    }
     const place = useEffectEvent(() => {
         const before = placed.current;
         const tops = topsOf(rows);
         const keys = rows.map(({ key }) => key);
-        placed.current = { anchor, keys, tops };
+        const by = (ply ?? 0) - (before?.ply ?? ply ?? 0);
+        const now = performance.now();
+        placed.current = { anchor, keys, tops, ply, time: by === 0 && before ? before.time : now };
+        if (before && by !== 0 && now - before.time > PASSING_MS) step(by);
         if (before?.anchor !== anchor) return;
         const shifts = drawn.map(({ key }) => {
             const top = tops.get(key) ?? 0;
@@ -231,7 +257,7 @@ export function VirtualRows({
                 before.keys.includes(key) && before.keys.indexOf(key) !== keys.indexOf(key),
         );
         if (moved.length > 0) onShift?.(moved.map(({ key }) => key));
-        if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+        if (reducesMotion()) return;
         shifts.forEach((shift, i) => {
             if (shift === 0) return;
             list.current?.children[i]?.animate?.(

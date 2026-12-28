@@ -17,7 +17,7 @@ export interface TreeView {
 }
 
 /** 開いたものの見分け。手を進めても変わらない。 */
-const markOf = ({ opened: { from, given, opening, similar, line } }: BookView) =>
+export const markOf = ({ opened: { from, given, opening, similar, line } }: BookView) =>
     [from, given, opening, similar?.found[similar.index].sfen, line.start].join(" ");
 
 /** いま開いているものと、「戻る」で戻れるもの。 */

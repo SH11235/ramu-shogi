@@ -4,10 +4,17 @@ import { initialConditions, largeShare } from "./conditions";
 describe("initialConditions", () => {
     const small = { positions: 2_000_000, bytes: 2 ** 40 };
 
-    it("どちらの手番も、最善に近い手を残して、最後までたどる", () => {
+    it("どちらの手番も全部の手を残して、最後までたどる", () => {
         expect(initialConditions(small)).toEqual({
-            margins: { sente: 30, gote: 30 },
+            margins: { sente: null, gote: null },
             maxPlies: null,
+        });
+    });
+
+    it("待てない大きさの定跡だけ、最善に近い手に絞る", () => {
+        expect(initialConditions({ ...small, positions: 2_000_001 }).margins).toEqual({
+            sente: 30,
+            gote: 30,
         });
     });
 

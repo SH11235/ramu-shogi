@@ -17,8 +17,6 @@ export interface ShogiBoardArrow {
     /** 指す側。矢印の色は指す側の色（先手 = 朱、後手 = 藍）。review だけは側によらず最善手の色。 */
     side: "sente" | "gote";
     emphasis: ShogiBoardArrowEmphasis;
-    /** 中を塗らずに縁だけを描く。薦める手と、棋譜で指した手のような、種類の違う手を見分ける。 */
-    outline?: boolean;
     /** 駒打ちのときの駒。行き先に薄く描く。 */
     dropPiece?: PieceType;
     /**
@@ -72,8 +70,6 @@ const STYLE = {
 
 /** 後に描くものほど上に重なる。 */
 const DRAW_ORDER: readonly ShogiBoardArrowEmphasis[] = ["faint", "secondary", "primary", "review"];
-/** 中を抜いた矢印の、縁の太さ。 */
-const OUTLINE_WIDTH = 0.045;
 
 function arrowPath(from: Point, to: Point, width: number): string {
     const dx = to[0] - from[0];
@@ -238,9 +234,7 @@ export function ShogiBoardArrows({
         return [{ mark, center }];
     });
     const ordered = [...arrows].sort(
-        (a, b) =>
-            Number(a.outline ?? false) - Number(b.outline ?? false) ||
-            DRAW_ORDER.indexOf(a.emphasis) - DRAW_ORDER.indexOf(b.emphasis),
+        (a, b) => DRAW_ORDER.indexOf(a.emphasis) - DRAW_ORDER.indexOf(b.emphasis),
     );
     const labels = placeLabels(
         arrows,
@@ -268,8 +262,7 @@ export function ShogiBoardArrows({
                     const { width, opacity } = STYLE[arrow.emphasis];
                     const review = arrow.emphasis === "review";
                     const sente = arrow.side === "sente";
-                    const { outline = false } = arrow;
-                    const key = `${arrow.from ?? arrow.dropPiece}-${arrow.to}-${arrow.emphasis}-${outline}`;
+                    const key = `${arrow.from ?? arrow.dropPiece}-${arrow.to}-${arrow.emphasis}`;
                     const stroke = review
                         ? "stroke-study-best"
                         : sente
@@ -287,16 +280,10 @@ export function ShogiBoardArrows({
                     const path = directed && (
                         <path
                             key={key}
-                            data-arrow={outline ? "outline" : arrow.emphasis}
+                            data-arrow={arrow.emphasis}
                             d={arrowPath(from, to, width)}
-                            {...(outline
-                                ? {
-                                      fill: "none",
-                                      strokeWidth: OUTLINE_WIDTH,
-                                      strokeLinejoin: "round" as const,
-                                      className: stroke,
-                                  }
-                                : { fillOpacity: opacity, className: fill })}
+                            fillOpacity={opacity}
+                            className={fill}
                         />
                     );
                     if (arrow.from !== null) return path || null;
@@ -305,7 +292,7 @@ export function ShogiBoardArrows({
                         ? getPieceImagePath(arrow.side, arrow.dropPiece, false, upsideDown)
                         : null;
                     return (
-                        <g key={key} data-arrow={outline ? "outline" : arrow.emphasis} data-drop="">
+                        <g key={key} data-arrow={arrow.emphasis} data-drop="">
                             {image && (
                                 <image
                                     href={image}
@@ -323,7 +310,7 @@ export function ShogiBoardArrows({
                                     cy={to[1]}
                                     r={0.42}
                                     fill="none"
-                                    strokeWidth={outline ? OUTLINE_WIDTH : width * 0.45}
+                                    strokeWidth={width * 0.45}
                                     strokeOpacity={opacity}
                                     className={stroke}
                                 />

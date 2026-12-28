@@ -11,10 +11,10 @@ const moves = (...losses: (number | null)[]): BookMove[] =>
         origin: "book",
     }));
 const names = (...args: Parameters<typeof shortlist>) => shortlist(...args).map(({ usi }) => usi);
-/** 最善に近い手だけを、`limit` 手まで。 */
-const near = (limit: number) => ({ limit, near: true });
-/** 欄の高さに入る `limit` 手。 */
-const fit = (limit: number) => ({ limit, near: false });
+/** 3 手しか入らない低い欄で、最善に近い手を `limit` 手まで。 */
+const near = (limit: number) => ({ fits: Math.min(3, limit), near: limit });
+/** 欄の高さに入る `fits` 手。 */
+const fit = (fits: number) => ({ fits, near: 0 });
 
 it("最善との差が 30 以内の手を、上から決まった数まで出す", () => {
     expect(names(moves(0, 5, 30, 31, 40), near(8))).toEqual(["m1", "m2", "m3"]);
@@ -57,8 +57,16 @@ it("高さで決めた数だけ、最善から離れた手も上から出し、�
     expect(names(many, fit(6))).toHaveLength(7);
 });
 
+it("最善に近い手が少なくても、欄に入る数までは、離れた手も出す", () => {
+    const many = moves(0, 5, 100, 200, 300, 400, 500, 600);
+    expect(names(many, { fits: 5, near: 8 })).toEqual(["m1", "m2", "m3", "m4", "m5"]);
+    const close = moves(0, 1, 2, 3, 4, 5, 200, 300);
+    expect(names(close, { fits: 5, near: 8 })).toEqual(["m1", "m2", "m3", "m4", "m5", "m6"]);
+});
+
 it("足した手と手順の手だけで数が埋まっても、1 位の手は出す", () => {
     const many = moves(0, 100, 200, 300, 400, 500, 600);
+    expect(names(many, fit(3), ["m3", "m4", "m5", "m6"])).toEqual(["m1", "m3", "m4", "m5", "m6"]);
     expect(names(many, fit(3), ["m4", "m5", "m6"])).toEqual(["m1", "m4", "m5", "m6"]);
     expect(names(many, fit(3), ["m1", "m5"])).toEqual(["m1", "m2", "m5"]);
 });

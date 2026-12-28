@@ -44,6 +44,7 @@ export function PanelBody({ footer, className, ref, children }: PanelBodyProps) 
                 data-kifu-scroll=""
                 className={cn(
                     "relative min-h-0 flex-1 overflow-y-auto px-2 md:px-3",
+                    !footer && "max-md:pb-2",
                     // 低い窓では、欄を端まで送ると続けてページが送られるようにする。
                     layout.pageHeight === layout.h && "overscroll-y-contain",
                 )}
@@ -51,7 +52,7 @@ export function PanelBody({ footer, className, ref, children }: PanelBodyProps) 
                 {children}
             </div>
             {footer && (
-                <div className="shrink-0 border-t border-border bg-background px-2 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:px-3">
+                <div className="shrink-0 border-t border-border bg-background p-2 md:px-3">
                     {footer}
                 </div>
             )}

@@ -1,6 +1,5 @@
 import { formatFileSize } from "@shogi/app-core";
-import { cn } from "@shogi/design-system";
-import { t } from "@shogi/i18n";
+import { formatDateTime, t } from "@shogi/i18n";
 import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
 import {
     Dialog,
@@ -10,7 +9,7 @@ import {
     DialogTitle,
 } from "@shogi/ui/primitives/dialog";
 import { bookName, positionsText } from "../open/text";
-import { SAMPLE_ID, SAMPLE_LICENSE_URL, SAMPLE_SOURCE_POSITIONS } from "../sample";
+import { SAMPLE_ID, SAMPLE_LICENSE_URL, SAMPLE_SOURCE } from "../sample";
 import { TEXT_LINK_CLASS } from "../textLink";
 import { useBookViewer } from "./context";
 import { useCloseOnBack, useReturnFocus } from "./useOverlay";
@@ -38,32 +37,48 @@ export function AboutDialog({ open, onClose }: AboutDialogProps) {
                 </DialogHeader>
                 <div className="mt-2 flex flex-col gap-1 text-sm">
                     <p className="flex gap-3">
-                        {state.positions !== null && <span>{positionsText(state.positions)}</span>}
+                        {book.id !== SAMPLE_ID && state.positions !== null && (
+                            <span>{positionsText(state.positions)}</span>
+                        )}
                         <span>{formatFileSize(book.bytes)}</span>
                     </p>
                     {state.propagated === false && <p>{t("bookPage.viewer.notPropagated")}</p>}
-                    {book.id === SAMPLE_ID && (
-                        <>
-                            <p>
-                                {t("bookPage.viewer.sampleSource", {
-                                    from: positionsText(SAMPLE_SOURCE_POSITIONS),
-                                })}
-                            </p>
-                            <a
-                                href={SAMPLE_LICENSE_URL}
-                                target="_blank"
-                                rel="noreferrer"
-                                className={cn(
-                                    "inline-flex min-h-10 items-center self-start",
-                                    TEXT_LINK_CLASS,
-                                )}
-                            >
-                                {t("bookPage.open.license")}
-                            </a>
-                        </>
-                    )}
+                    {book.id === SAMPLE_ID && <SampleSource positions={state.positions} />}
                 </div>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** 付属の定跡の、元の定跡と利用条件。 */
+function SampleSource({ positions }: { positions: number | null }) {
+    const { name, url, published, license } = SAMPLE_SOURCE;
+    const link = (href: string, text: string) => (
+        <a href={href} target="_blank" rel="noreferrer" className={TEXT_LINK_CLASS}>
+            {text}
+        </a>
+    );
+    const rows = [
+        [t("bookPage.viewer.sampleMade"), link(url, name)],
+        [
+            t("bookPage.viewer.samplePublished"),
+            `${t("bookPage.viewer.samplePublisher")} ${formatDateTime(published, { year: "numeric", month: "long" })}`,
+        ],
+        [t("bookPage.viewer.sampleTerms"), link(SAMPLE_LICENSE_URL, license)],
+    ] as const;
+    return (
+        <>
+            {positions !== null && (
+                <p>{t("bookPage.viewer.sampleSource", { n: positionsText(positions) })}</p>
+            )}
+            <dl className="mt-2 grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-3">
+                {rows.map(([label, text]) => (
+                    <div key={label} className="contents">
+                        <dt className="text-wafuu-sumi-light">{label}</dt>
+                        <dd>{text}</dd>
+                    </div>
+                ))}
+            </dl>
+        </>
     );
 }

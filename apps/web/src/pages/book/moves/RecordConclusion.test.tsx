@@ -29,9 +29,14 @@ it("結論の高さは、引き終わる前も、結論が先の手に替わっ�
     expect(placeOf(null)).toEqual({ height, leavesHere: false });
     expect(placeOf(left(14))).toEqual({ height, leavesHere: true });
     expect(placeOf(left(15), false)).toEqual({ height, leavesHere: false });
-    // 定跡の方が終わっているなら、次の手のことは言っていない。
+    // 定跡の方が終わっていても、次の棋譜の手の名前で言う。
     const ends: Conclusion = { kind: "left", departures: [{ ply: 14, ends: true, until: null }] };
-    expect(placeOf(ends).leavesHere).toBe(false);
-    // 外れた手が 2 つ以上なら、手数を並べるので、次の手の行は表に残す。
-    expect(placeOf(left(14, 20)).leavesHere).toBe(false);
+    expect(placeOf(ends)).toEqual({ height, leavesHere: true });
+});
+
+it("外れた所が 2 つ以上なら、並べる札の題の分だけ高くし、次の手の行は表に残す", () => {
+    const one = placeOf(left(14));
+    const two = placeOf(left(14, 20));
+    expect(two.height).toBeGreaterThan(one.height);
+    expect(two.leavesHere).toBe(false);
 });

@@ -1,78 +1,98 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import { BOOK_COLUMNS_HEIGHT } from "@shogi/ui/components/book/BookCandidate";
+import { BOOK_COLUMNS_HEIGHT, BookMoreRow } from "@shogi/ui/components/book/BookCandidate";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { formatBookMove, withTurnMark } from "@shogi/ui/notation/moveDisplay";
 import { type ReactNode, useState } from "react";
-import { rem, unitPx } from "../layout";
+import { fittingMoves, moreHeight, rem, unitPx } from "../layout";
+import { shortlist } from "../moves/shortlist";
+import { TurnMark } from "../moves/TurnMark";
+import { useAhead } from "../moves/useAhead";
+import { useLandings } from "../moves/useLandings";
 import { MoreBelow } from "../moves/VirtualRows";
-import { unlisted } from "../similar/outside";
 import { kifuMoveAt } from "../view";
 import { useBookViewer } from "../viewer/context";
-import { moveNameAt, startName } from "../viewer/values";
-import { ColumnHead } from "./ColumnHead";
+import { startName } from "../viewer/values";
 import { PastRow, StartRow } from "./PastRow";
 import { type PastMove, pastMoves } from "./past";
 import type { TreeView } from "./useTreeView";
 
 /** 見える所の上下に、余分に描く行の数。 */
 const OVERSCAN = 4;
-/** 端に残した指した手と、送って隠れた行の間に置く「…」の高さ。 */
-const SKIPPED = 12;
 
-interface PastColumnProps {
-    /** 列の手の手数。手順の始まりの局面なら、その手数。 */
-    ply: number;
+interface ColumnSize {
     width: number;
     /** 列の見出しも含めた高さ。 */
     height: number;
+}
+
+interface PastColumnProps extends ColumnSize {
+    /** 手順の何番目の局面へ進んだ手の列か。 */
+    index: number;
     restOf: TreeView["restOf"];
 }
 
-/** ある手数で指せる手を全部並べた列。指した手を面で示し、縦に送っても端に残す。 */
-export function PastColumn({ ply, width, height, restOf }: PastColumnProps) {
+/** ある手数で指せる手を並べた列。次の手の表と同じ手を初めに出し、残りは「ほか n」で開く。 */
+export function PastColumn({ index, width, height, restOf }: PastColumnProps) {
     const { line, view, layout, current, actions } = useBookViewer();
     // 右端の列の行と、横にそろえる。
     const row = layout.moveRow;
     const notation = useMoveDisplayNotation();
     const [top, setTop] = useState(0);
-    const index = ply - line[0].ply;
-    const isNow = ply === current.ply;
-    const room = height - BOOK_COLUMNS_HEIGHT;
-    if (index === 0) {
-        return (
-            <Column width={width} height={room} head={null}>
-                <li style={{ height: rem(row) }}>
-                    <StartRow current={isNow} onSelect={() => actions.goTo(ply)}>
-                        {startName(view)}
-                    </StartRow>
-                </li>
-            </Column>
-        );
-    }
+    const [full, setFull] = useState(false);
     const from = line[index - 1];
-    const { move: chosen } = line[index];
-    const moves = chosen === null ? [] : pastMoves(from, chosen, kifuMoveAt(view, from.ply));
+    const { ply, move } = line[index];
+    const chosen = move ?? "";
+    const isNow = ply === current.ply;
+    const played = kifuMoveAt(view, from.ply);
+    const isListed = (usi: string) => from.moves.some((listed) => listed.usi === usi);
+    const landings = useLandings(
+        from,
+        [chosen, played ?? ""].filter((usi) => usi !== "" && !isListed(usi)),
+    );
+    const all = pastMoves(from, chosen, played, landings.returning ?? []);
+    const outside = all.filter(({ book }) => book === null).length;
+
+    const room = height - BOOK_COLUMNS_HEIGHT;
+    const brief = shortlist(from.moves, fittingMoves(layout, room - outside * row), [
+        chosen,
+        played,
+    ]);
+    const hidden = from.moves.length - brief.length;
+    const opens = full && hidden > 0;
+    const moves = opens ? all : all.filter(({ book }) => book === null || brief.includes(book));
     const path = moves.findIndex(({ usi }) => usi === chosen);
     const first = Math.max(0, Math.floor(top / row) - OVERSCAN);
     const last = Math.min(moves.length - 1, Math.ceil((top + room) / row) + OVERSCAN);
     const drawn = moves.flatMap((_, i) => ((i >= first && i <= last) || i === path ? i : []));
-    const total = moves.length * row;
+    const more = hidden > 0 ? moreHeight(row, room - (moves.length + 1) * row) : 0;
+    const total = moves.length * row + more;
     const ending = total > room ? Math.ceil((total - room) / row) * row + room - total : 0;
     const pathTop = path * row;
     const isAbove = pathTop < top - 1;
     const isBelow = pathTop + row > top + room + 1;
+    const ahead = useAhead(
+        from,
+        drawn.map((i) => moves[i].usi).filter((usi) => usi !== chosen && isListed(usi)),
+        true,
+    );
 
     const rowOf = (move: PastMove, i: number) => {
         const isChosen = i === path;
         const name = formatBookMove(from.position, move.usi, notation, from.move);
+        const known = isChosen ? undefined : ahead(move.usi);
         return (
             <li
                 key={move.usi}
-                className={cn("snap-start", isChosen && "sticky top-0 bottom-0 z-2")}
+                className={cn(
+                    "snap-start",
+                    isChosen && "sticky top-0 bottom-0 z-2",
+                    // 端に残した行の先は、順位が飛んでいる。
+                    isChosen && isAbove && "border-b border-border",
+                    isChosen && isBelow && "border-t border-border",
+                )}
                 style={{ height: rem(row) }}
             >
-                {isChosen && isBelow && <Skipped className="bottom-full border-t" />}
                 <PastRow
                     move={move}
                     name={name}
@@ -83,19 +103,18 @@ export function PastColumn({ ply, width, height, restOf }: PastColumnProps) {
                     width={width}
                     chosen={isChosen}
                     current={isChosen && isNow}
-                    unlisted={
-                        isChosen
-                            ? unlisted(line, index)
-                            : move.book || from.known === null
-                              ? null
-                              : "outside"
+                    landed={landings.of(move.usi)}
+                    outside={
+                        move.book === null &&
+                        from.known !== null &&
+                        !(isChosen && line[index].moves.length > 0)
                     }
+                    end={known?.replies.length === 0 ? known.end : null}
                     onSelect={() => {
                         if (isChosen) return actions.goTo(ply);
                         actions.choose(move.usi, from.ply, [], restOf(line, from.ply, move.usi));
                     }}
                 />
-                {isChosen && isAbove && <Skipped className="top-full border-b" />}
             </li>
         );
     };
@@ -107,14 +126,15 @@ export function PastColumn({ ply, width, height, restOf }: PastColumnProps) {
             width={width}
             height={room}
             // 上の端に残した手の分だけ、送って止まる所を下げる。
-            skipped={isAbove ? row + SKIPPED : 0}
+            covered={isAbove ? row : 0}
             hidden={isBelow ? 0 : total - top - room}
             head={
-                <ColumnHead
-                    parent={index > 1 ? moveNameAt(line, index - 1, notation, true) : null}
-                    ply={ply}
-                    room={width}
-                />
+                <>
+                    <span className="font-semibold text-wafuu-sumi">
+                        {t("bookPage.viewer.ply", { n: ply })}
+                    </span>{" "}
+                    <TurnMark turn={from.position.turn} />
+                </>
             }
             onScroll={(scrolled) => setTop(Math.floor(scrolled / row) * row)}
         >
@@ -123,32 +143,49 @@ export function PastColumn({ ply, width, height, restOf }: PastColumnProps) {
                 rowOf(moves[i], i),
             ])}
             {gap("after", moves.length - 1 - (drawn.at(-1) ?? -1))}
+            {hidden > 0 && (
+                <li style={{ height: rem(more) }}>
+                    <BookMoreRow
+                        label={
+                            opens
+                                ? t("bookPage.moves.fold")
+                                : t("bookPage.line.moreCount", { n: hidden })
+                        }
+                        name={
+                            opens
+                                ? t("bookPage.moves.fold")
+                                : t("bookPage.line.moreAt", { n: ply, more: hidden })
+                        }
+                        open={opens}
+                        onPress={() => setFull(!full)}
+                    />
+                </li>
+            )}
             {/* 下端まで送っても、上端の行を途中から見せない。 */}
             <li aria-hidden style={{ height: rem(ending) }} />
         </Column>
     );
 }
 
-/** 端に残した行と、送って隠れた行の間。順位が飛んでいることを示す。 */
-const Skipped = ({ className }: { className: string }) => (
-    <span
-        aria-hidden="true"
-        className={cn(
-            "pointer-events-none absolute inset-x-0 border-border bg-background text-center text-xs leading-2 text-wafuu-sumi-light",
-            className,
-        )}
-        style={{ height: rem(SKIPPED) }}
-    >
-        …
-    </span>
-);
+/** 手順の始まりの局面の列。 */
+export function StartColumn({ width, height }: ColumnSize) {
+    const { line, view, layout, current, actions } = useBookViewer();
+    const [{ ply }] = line;
+    return (
+        <Column width={width} height={height - BOOK_COLUMNS_HEIGHT}>
+            <li style={{ height: rem(layout.moveRow) }}>
+                <StartRow current={ply === current.ply} onSelect={() => actions.goTo(ply)}>
+                    {startName(view)}
+                </StartRow>
+            </li>
+        </Column>
+    );
+}
 
-interface ColumnProps {
-    width: number;
-    height: number;
-    head: ReactNode;
+interface ColumnProps extends ColumnSize {
+    head?: ReactNode;
     /** 上の端に残した行の高さ。 */
-    skipped?: number;
+    covered?: number;
     /** 下に隠れている高さ。 */
     hidden?: number;
     /** 縦に送った長さを知らせる。 */
@@ -156,19 +193,21 @@ interface ColumnProps {
     children: ReactNode;
 }
 
-function Column({ width, height, head, skipped, hidden = 0, onScroll, children }: ColumnProps) {
+function Column({ width, height, head, covered = 0, hidden = 0, onScroll, children }: ColumnProps) {
     return (
-        <div className="shrink-0" style={{ width: rem(width) }}>
-            <div className="h-7">{head}</div>
+        <div className="h-full shrink-0 border-e border-border" style={{ width: rem(width) }}>
+            <p className="h-7 border-b border-border ps-2 text-xs leading-7 whitespace-nowrap">
+                {head}
+            </p>
             <div className="relative">
                 <ul
                     className="snap-y snap-mandatory overflow-x-hidden overflow-y-auto overscroll-y-contain [scrollbar-width:none]"
-                    style={{ height: rem(height), scrollPaddingTop: rem(skipped ?? 0) }}
+                    style={{ height: rem(height), scrollPaddingTop: rem(covered) }}
                     onScroll={({ currentTarget }) => onScroll?.(currentTarget.scrollTop / unitPx())}
                 >
                     {children}
                 </ul>
-                {hidden > SKIPPED && <MoreBelow />}
+                {hidden > 1 && <MoreBelow />}
             </div>
         </div>
     );

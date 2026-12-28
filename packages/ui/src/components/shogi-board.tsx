@@ -533,7 +533,8 @@ export function ShogiBoard({
                 <div
                     className={cn(
                         "flex flex-col justify-around px-0.5 text-[11px] font-semibold",
-                        !balanceLeftLabelSpace && "w-3 shrink-0 items-end px-0 md:w-4",
+                        !balanceLeftLabelSpace &&
+                            "w-3 shrink-0 items-end px-0 max-md:translate-x-0.5 md:w-4",
                         showBoardLabels ? "visible" : "invisible",
                         !hasLabelSpace && "hidden",
                     )}

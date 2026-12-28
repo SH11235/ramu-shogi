@@ -151,6 +151,14 @@ const HIRATE = positionToBookKey(createInitialPositionState());
 export const startsLoose = ({ line, from }: Pick<BookRoute, "line" | "from">) =>
     from !== "book" && from !== "kifu" && line.start !== HIRATE;
 
+/** 手数の分からない局面から始まる手順か。1 手目と書くと、初手に見える。 */
+export const isUncounted = (view: Pick<BookRoute, "line" | "from">) =>
+    startsLoose(view) && view.line.startPly <= 1;
+
+/** 渡された局面と同じ局面に着く、定跡の手順か。渡された棋譜ではない。 */
+export const isBookRoute = ({ line, from }: Pick<BookRoute, "line" | "from">) =>
+    (from === "image" || from === "placed" || from === "pasted") && line.start === HIRATE;
+
 /** 初めの局面を出しただけで、まだ何も見ていないか。 */
 export const isUntouched = ({ line, from, opened }: BookView) =>
     from === "book" && opened.opening === null && line.moves.length === 0;
@@ -356,6 +364,14 @@ export function goBack(view: BookView): ViewChange {
     const { line, from, ply } = place;
     return moveTo({ ...view, leapt: undefined }, { line, from, ply }, view.opened.given);
 }
+
+/** 並べた駒から見つけた局面を開いていて、その手順の上にいるか。 */
+export const isOnPlaced = (view: BookView) =>
+    view.opened.from === "placed" && placeOnOpened(view) === null;
+
+/** 見つけた局面を続けて見られるように、駒を並べる欄へ戻る。その欄を閉じると、並べる前の画面に着く。 */
+export const backToPlaced = (view: BookView): ViewChange =>
+    setPanel(view.before ? backTo(view).view : view, "place");
 
 /** 次の手の欄を出している。検討も、同じ欄の中で行う。 */
 export const isBrowsing = ({ panel }: BookView) => panel === "moves" || panel === "analyze";

@@ -5,9 +5,14 @@ import { type BookView, lineEnd, startView } from "./view";
 export const SAMPLE_ID = "sample";
 /** 展開した後の大きさ。 */
 export const SAMPLE_FILE_BYTES = 14_909_348;
-/** 切り出す前の、公開されている定跡の局面数。 */
-export const SAMPLE_SOURCE_POSITIONS = 2_330_000;
-/** 出どころと利用条件。 */
+/** 切り出す前の、公開されている定跡。名前は訳さない。 */
+export const SAMPLE_SOURCE = {
+    name: "新ペタショック定跡 233万局面",
+    url: "https://github.com/yaneurao/YaneuraOu/releases/tag/new_petabook233",
+    published: new Date(2025, 5, 22),
+    license: "MIT License",
+};
+/** 利用条件の全文。 */
 export const SAMPLE_LICENSE_URL = `${import.meta.env.BASE_URL}book/sample-LICENSE.txt`;
 
 export const sampleUrl = () => `${import.meta.env.BASE_URL}book/sample.ybb.gz`;

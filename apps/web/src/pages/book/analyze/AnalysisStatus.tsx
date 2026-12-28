@@ -19,11 +19,29 @@ interface AnalysisStatusProps {
 export function AnalysisStatus({ table, analysis, ready, slim }: AnalysisStatusProps) {
     const { reading } = table;
     const { actions } = useBookViewer();
+    const depth = reading && t("bookPage.analyze.depth", { n: reading.depth });
+    if (slim && depth && analysis.reading) {
+        return (
+            // 字の長い言語で幅が足りなければ、絵の方が次の段へ折り返して隠れる。深さの数は途中で切らない。
+            <span className="flex h-7 min-w-0 flex-row-reverse flex-wrap content-start gap-x-1 overflow-hidden">
+                <span className="flex h-7 items-center">{depth}</span>
+                <span className="flex h-7 items-center">
+                    <RamRunningIcon dotSize={1} />
+                </span>
+            </span>
+        );
+    }
     return (
         <span className={cn("flex min-w-0 items-center", slim ? "gap-1" : "gap-1.5")}>
             {analysis.reading && (
                 <>
-                    <span className={cn("flex", slim ? "hidden" : "max-[359px]:hidden")}>
+                    {/* 絵の上の 2 ドットは空いている。上げて、足を下の線から離す。 */}
+                    <span
+                        className={cn(
+                            "flex -translate-y-1",
+                            slim ? "hidden" : "max-[359px]:hidden",
+                        )}
+                    >
                         <RamRunningIcon />
                     </span>
                     <span className={cn("hidden", slim ? "flex" : "max-[359px]:flex")}>
@@ -31,8 +49,8 @@ export function AnalysisStatus({ table, analysis, ready, slim }: AnalysisStatusP
                     </span>
                 </>
             )}
-            {reading ? (
-                <span>{t("bookPage.analyze.depth", { n: reading.depth })}</span>
+            {depth ? (
+                <span>{depth}</span>
             ) : (
                 <span role="status" className="min-w-0 truncate">
                     {analysis.reading &&

@@ -35,8 +35,11 @@ it.each([
     expect(tell(book, { usi: "P*2e" })).toEqual([text, ILLEGAL]);
 });
 
-it("結論が反則のことを書いていれば、重ねて添えない", () => {
-    expect(tell(["2g2f", "9c9d", "2f2e"], { usi: "P*2e" })).toEqual([ILLEGAL, null]);
+it("結論が反則のことを書いていれば、止めたわけを添える", () => {
+    expect(tell(["2g2f", "9c9d", "2f2e"], { usi: "P*2e" })).toEqual([
+        ILLEGAL,
+        "持ち駒にありません。ここから先は開けません",
+    ]);
 });
 
 it("手の名前にできない手で止めたら、書かれていた字を見せる", () => {

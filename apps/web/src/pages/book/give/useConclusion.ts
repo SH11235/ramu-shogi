@@ -8,7 +8,7 @@ import {
     withTurnMark,
 } from "@shogi/ui/notation/moveDisplay";
 import { useState } from "react";
-import type { Departure } from "../similar/outside";
+import type { Leave } from "../similar/outside";
 import { lineEnd } from "../view";
 import type { BookViewer, ViewerPosition } from "../viewer/context";
 import { moveNameAt } from "../viewer/values";
@@ -47,7 +47,7 @@ export function useRecordOutcome(
 }
 
 /** 途中で止めた手の名前。`line` は、その手前までの棋譜。書き方を読めなければ空。 */
-function cutMoveName(
+export function cutMoveName(
     { view, line }: Pick<BookViewer, "view" | "line">,
     notation: MoveDisplayNotation,
 ): string {
@@ -65,7 +65,7 @@ function cutMoveName(
 }
 
 /** 途中で止めた手。`line` は、その手前までの棋譜。 */
-export const cutText = (
+const cutText = (
     viewer: Pick<BookViewer, "view" | "line">,
     n: number,
     notation: MoveDisplayNotation,
@@ -78,10 +78,9 @@ export const cutText = (
         : t("bookPage.line.unreadable", { n });
 };
 
-/** 途中で止めた手で止まる理由。`二歩です` など。分からなければ空。 */
-export function cutReason({ view, line }: Pick<BookViewer, "view" | "line">): string {
+/** 反則の手で止まる理由。`二歩です` など。読めない手か、分からなければ空。 */
+function cutReason({ view, line }: Pick<BookViewer, "view" | "line">): string {
     const { cut, line: record } = view.opened;
-    if (cut?.written) return t("bookPage.line.unreadableReason");
     const last = line.at(record.moves.length);
     if (!cut?.usi || !last) return "";
     const { board, turn } = last.position;
@@ -94,36 +93,36 @@ export function cutReason({ view, line }: Pick<BookViewer, "view" | "line">): st
     }
 }
 
-/** 結論の下に、小さく添えること。途中で止めたことか、また定跡の局面に戻ること。 */
+/** 結論の下に、小さく添えること。途中で止めた手か、止めたわけか、また定跡の局面に戻る手数。 */
 export function conclusionNote(
     conclusion: Conclusion,
     viewer: Pick<BookViewer, "view" | "line">,
     notation: MoveDisplayNotation,
 ): string | null {
     const { cut, line } = viewer.view.opened;
-    if (cut && conclusion.kind !== "cut") return cutText(viewer, lineEnd(line) + 1, notation);
+    if (conclusion.kind === "cut") {
+        const reason = cutReason(viewer);
+        return reason ? t("bookPage.line.stoppedBy", { reason }) : t("bookPage.line.stopped");
+    }
+    if (cut) return cutText(viewer, lineEnd(line) + 1, notation);
     if (conclusion.kind !== "left") return null;
     const [{ until: n }, second] = conclusion.departures;
-    // 2 度以上出た棋譜では、出た手を手数で並べるので、戻る所は棋譜の行に任せる。
+    // 2 度以上出た棋譜では、出た所を 1 つずつ、戻る手前の手数まで書いて並べる。
     return n === null || second ? null : t("bookPage.record.backAt", { n });
 }
 
-/**
- * 定跡から外れた所。候補手に無い手を指したのか、定跡の方が終わっていたのかを言い分ける。終わっていた所で
- * 次の手を名指しすると、その手が悪いと読まれる。
- */
+/** 定跡から外れた所。外れた手を指していれば、いつもその手の名前で言う。まだ指していなければ、定跡の最後の手で言う。 */
 export function leaveText(
-    { ply, ends, until }: Departure,
+    { ply, ends }: Leave,
     line: BookViewer["line"],
     notation: MoveDisplayNotation,
 ): string {
-    const n = ends ? ply - 1 : ply;
+    const isBefore = ends && !line.at(ply - line[0].ply)?.passed;
+    const n = isBefore ? ply - 1 : ply;
     const move = moveNameAt(line, n - line[0].ply, notation, true);
-    if (ends) return t("bookPage.record.until", { n, move });
-    // 後で定跡に戻るなら、ここから先が全部無いとは言わない。
-    return until === null
-        ? t("bookPage.record.left", { n, move })
-        : t("bookPage.record.leftOnce", { n, move });
+    return isBefore
+        ? t("bookPage.record.until", { n, move })
+        : t("bookPage.record.left", { n, move });
 }
 
 /** 結論の 1 行。定跡から 2 度以上出た棋譜では、初めに出た所。 */

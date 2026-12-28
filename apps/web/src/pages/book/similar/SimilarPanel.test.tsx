@@ -2,6 +2,7 @@ import type { BookLine, SimilarPosition } from "@shogi/book-client";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { createTestBook, HIRATE } from "../book-test-support";
 import { useRecordOutcome } from "../give/useConclusion";
 import { bookLayout } from "../layout";
@@ -27,6 +28,7 @@ const pressEscape = () => act(async () => void fireEvent.keyDown(document.body, 
 
 beforeEach(() => {
     height = 720;
+    returning = [];
 });
 
 const { book } = createTestBook({
@@ -49,11 +51,17 @@ const found: SimilarPosition = {
 /** 広い窓で、次の手の欄に使える高さ。 */
 let height: number | undefined;
 
+/** 1 手で定跡に戻る手。探し終えるまでは null。 */
+let returning: string[] | null = [];
+const analysis = { reading: false, toggle: () => undefined } as AnalysisSwitch;
+
 function Candidates() {
     const { current } = useBookViewer();
     const { ask } = useSimilarAsk();
     if (useShowsSimilar(current)) {
-        return <SimilarPanel at={current} height={height} prepared />;
+        return (
+            <SimilarPanel at={current} height={height} returning={returning} analysis={analysis} />
+        );
     }
     return (
         <button type="button" onClick={ask}>
@@ -152,6 +160,24 @@ describe("定跡に無い局面", () => {
         expect(cards).toHaveLength(2);
         fireEvent.click(cards[1]);
         expect(actions.openSimilar).toHaveBeenCalledWith(variants.slice(0, 2), 1);
+    });
+
+    it("手番の違う局面は、題を付けて後ろにまとめる", async () => {
+        const [near, other] = variants;
+        const turned = {
+            ...near,
+            differences: [...near.differences, { kind: "turn" as const, found: "sente" as const }],
+        };
+        const { actions } = show(startView(outside, 3), async (_, onFound) => {
+            for (const position of [turned, other]) onFound(position);
+        });
+        const heading = await screen.findByRole("heading", { name: "手番が違う局面" });
+        const cards = screen.getAllByRole("button", { name: /最善/ });
+        const isAfter = (card: Element) =>
+            Boolean(heading.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING);
+        expect(cards.map(isAfter)).toEqual([false, true]);
+        fireEvent.click(cards[1]);
+        expect(actions.openSimilar).toHaveBeenCalledWith([turned, other], 0);
     });
 
     it("検討の表の下では、外れ方を書かずに札を続ける", async () => {

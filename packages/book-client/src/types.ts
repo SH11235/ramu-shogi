@@ -341,7 +341,7 @@ export interface CutConditions {
 }
 
 export interface CutRequest extends CutConditions {
-    /** 起点までの手順と、起点の手数。起点より前の道は、全部の手と必ず入る。 */
+    /** 見ている手順と、起点の手数。起点より前の道は全部の手と、起点より先は `line` の手が、必ず入る。 */
     line: BookLine;
     ply: number;
 }

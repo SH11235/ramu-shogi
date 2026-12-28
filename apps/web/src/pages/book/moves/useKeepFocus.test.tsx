@@ -2,13 +2,16 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { useKeepFocus } from "./useKeepFocus";
 
-/** 手の行と、その行の続きのボタン。 */
+/** ツリーの左の列の手と、次の手の行と、その行の続きのボタン。 */
 function Rows({ moves }: { moves: readonly string[] }) {
     return (
         <div ref={useKeepFocus()}>
+            <button type="button" data-book-candidate="">
+                ほか 2
+            </button>
             <h2 tabIndex={-1}>次の手</h2>
             {moves.map((move) => (
-                <p key={move}>
+                <p key={move} data-book-row="">
                     <button type="button" data-book-candidate="">
                         {move}
                     </button>

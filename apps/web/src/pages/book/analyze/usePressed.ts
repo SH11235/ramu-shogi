@@ -1,7 +1,7 @@
 import { type MouseEvent, type PointerEvent, useRef, useState } from "react";
 
 /** 離してから click が届くまでの間。長く押したときなど、click が届かないこともある。 */
-const CLICK_WAIT = 400;
+export const CLICK_WAIT = 400;
 
 interface PressOptions<T> {
     /** 押しても受け付けない。行が動いている間に押すと、狙った行と違うものを押す。 */

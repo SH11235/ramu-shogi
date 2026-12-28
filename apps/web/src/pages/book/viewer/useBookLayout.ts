@@ -2,7 +2,7 @@ import { useNoticeSpace } from "@shogi/ui/components/book/noticeSpace";
 import { useLayoutEffect, useState } from "react";
 import { type BookLayout, bookLayout, unitPx } from "../layout";
 
-/** `probe` は、横幅いっぱいで高さ 100svh の見えない要素に付ける。 */
+/** `probe` は、横幅いっぱいで、使える高さの見えない要素に付ける。 */
 export function useBookLayout(): {
     probe: (element: HTMLElement | null) => void;
     layout: BookLayout | null;

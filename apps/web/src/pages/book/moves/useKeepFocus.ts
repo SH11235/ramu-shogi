@@ -36,7 +36,7 @@ export function useKeepFocus() {
         // Tab で離れる途中も、フォーカスはどこにも無い。そこで描き直しても、離れた行へ引き戻さない。
         if (!focused.current || focused.current.isConnected) return;
         const next =
-            box.current?.querySelector<HTMLElement>("[data-book-candidate]") ??
+            box.current?.querySelector<HTMLElement>("[data-book-row] [data-book-candidate]") ??
             box.current?.querySelector("h2");
         next?.focus({ preventScroll: true });
     });

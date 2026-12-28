@@ -1,4 +1,4 @@
-import type { AddedGroup, AddedStep, OpenBook } from "@shogi/book-client";
+import type { AddedGroup, AddedStep } from "@shogi/book-client";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -60,7 +60,7 @@ function Body({ reading, height = 2000 }: Pick<PageProps, "reading" | "height">)
         open: reading !== undefined,
     } as AnalysisSwitch;
     const readings = new Map(reading ? [[reading.sfen, reading]] : []);
-    const table = useMoveTable(analysis, readings, { limit: 3, near: false });
+    const table = useMoveTable(analysis, readings, { fits: 3, near: 0 });
     const size = { width: 478, height };
     return <CandidateBody table={table} analysis={analysis} ready {...size} told={false} />;
 }
@@ -297,7 +297,7 @@ describe("検討", () => {
         await read(testReading(HIRATE, 9, "7g7f:70 2g2f:60"));
         const press = (name: string, detail = 1) =>
             act(async () => void fireEvent.click(screen.getByRole("button", { name }), { detail }));
-        await press("7六歩 +70 に替える");
+        await press("7六歩 替える");
         expect(spoken().join()).toMatch(/☗7六歩 を .+ に替えました/);
         expect(notify).not.toHaveBeenCalled();
         await read(testReading(HIRATE, 10, "7g7f:72 2g2f:60"));
@@ -313,30 +313,15 @@ describe("検討", () => {
 
         // 足し直したら、出ている「元に戻す」は要らない。
         settleNotice.mockClear();
-        await press("7六歩 +72 に替える");
+        await press("7六歩 替える");
         expect(settleNotice).toHaveBeenCalledOnce();
     });
 
     it.each([
-        [
-            "手前の評価値も変わったら",
-            "3四歩 +50 で足す",
-            "8c8d:40",
-            "☖3四歩 を +50 で定跡に足しました",
-        ],
-        [
-            "値を替えて手前も変わったら",
-            "8四歩 +60 に替える",
-            "8c8d:60",
-            "☖8四歩 を +60 に替えました",
-        ],
-        [
-            "先の手から値が決まったら",
-            "3四歩 +50 で足す",
-            "3c3d:0",
-            "☖3四歩 を 0 で定跡に足しました",
-        ],
-    ])("%s、「%s」の読み上げに書く", async (_, name, added, told) => {
+        ["手前の評価値も変わったら", "3四歩 足す", "8c8d:40", "☖3四歩 を +50 で定跡に足しました"],
+        ["値を替えて手前も変わったら", "8四歩 替える", "8c8d:60", "☖8四歩 を +60 に替えました"],
+        ["先の手から値が決まったら", "3四歩 足す", "3c3d:0", "☖3四歩 を 0 で定跡に足しました"],
+    ])("%s、「%s」を押した知らせに書く", async (_, name, added, told) => {
         const message = `${told}。☗2六歩 は +40 → +60`;
         const view = startView({ start: HIRATE, startPly: 0, moves: ["2g2f"] }, 1);
         const { sfen } = walkLine(view.line)[1];
@@ -350,9 +335,10 @@ describe("検討", () => {
             similar: async () => undefined,
         };
         const reading = testReading(sfen, 12, "3c3d:50 8c8d:60");
-        render(<Page book={book} view={view} reading={reading} />);
+        const actions = { notify: vi.fn() };
+        render(<Page book={book} view={view} reading={reading} actions={actions} />);
         fireEvent.click(await screen.findByRole("button", { name }));
-        await waitFor(() => expect(spoken()).toContain(message));
+        await waitFor(() => expect(actions.notify).toHaveBeenCalledExactlyOnceWith({ message }));
     });
 
     it("押し下げてから離すまでに読みが進んでも、押したときに出ていた値を入れる", async () => {
@@ -403,80 +389,82 @@ describe("検討", () => {
         expect(values().at(-1)).toEqual([70, 20]);
     });
 
-    it("押している間に読みが定跡と同じ値になっても、押したことを無くさない", async () => {
+    it("指で押している間に読みが定跡と同じ値になっても、押したことを無くさない", async () => {
         const { read, add } = setUp(IN_BOOK);
         const at = (depth: number, value: number) =>
             read(testReading(HIRATE, depth, `7g7f:${value} 2g2f:60`));
-        const button = () =>
-            screen.getByRole<HTMLButtonElement>("button", { name: /^7六歩 .*替える/ });
+        const button = () => screen.queryByRole("button", { name: "7六歩 替える" });
+        const pressed = () => button() as HTMLElement;
         vi.spyOn(document, "elementFromPoint").mockImplementation(button);
         const touch = { pointerType: "touch" };
 
         await at(9, 57);
-        fireEvent.pointerDown(button(), touch);
+        fireEvent.pointerOver(pressed(), touch);
+        fireEvent.pointerDown(pressed(), touch);
         await at(10, 40);
-        expect(button().textContent).toBe("+57 に替える");
-        expect(button().disabled).toBe(false);
-
-        // 長く押して click が届かなければ、いまの読みに戻る。
-        fireEvent.pointerUp(button(), touch);
-        await waitFor(() => expect(button().disabled).toBe(true));
-
-        await at(11, 57);
-        fireEvent.pointerDown(button(), touch);
-        await at(12, 40);
-        fireEvent.pointerUp(button(), touch);
-        await act(async () => void fireEvent.click(button(), { detail: 1 }));
-        expect(add.mock.calls.map(([[step]]) => [step.value, step.depth])).toEqual([[57, 11]]);
+        const target = pressed();
+        fireEvent.pointerUp(target, touch);
+        fireEvent.pointerOut(target, touch);
+        await at(11, 40);
+        await act(async () => void fireEvent.click(target, { detail: 1 }));
+        expect(add.mock.calls.map(([[step]]) => [step.value, step.depth])).toEqual([[57, 9]]);
+        // 替えることが無くなったら、ボタンも消える。
+        await waitFor(() => expect(button()).toBeNull());
     });
 
-    it("「ほか n」と行のボタンにマウスが載っている間は、値だけを替えて、行を足さない", async () => {
+    /** 行の、今の読みの値。 */
+    const readAt = (name: string) =>
+        screen
+            .getByRole("button", { name: new RegExp(`^${name}, `) })
+            .getAttribute("aria-label")
+            ?.match(/今の読み ([+-]\d+)/)?.[1];
+
+    /** 最善の印の付いた行の手。 */
+    const filled = () =>
+        [...document.querySelectorAll("[data-book-candidate]")]
+            .filter((row) => row.querySelector("[class~='fill-wafuu-shu']"))
+            .map((row) => row.textContent?.slice(0, 3));
+
+    it("「ほか n」にマウスが載っている間は、値だけを替えて、行を足さない", async () => {
         const { read } = setUp(IN_BOOK);
         await read(testReading(HIRATE, 9, "2g2f:50 7g7f:40"));
         const before = rows();
         const more = screen.getByRole("button", { name: /^1手目 ほか/ });
         fireEvent.pointerOver(more, { pointerType: "mouse" });
         await read(testReading(HIRATE, 10, "4g4f:80 2g2f:55 7g7f:40"));
-        expect(rows()).toEqual(before);
-        expect(screen.getByRole("button", { name: "2六歩 +55 に替える" })).toBeTruthy();
+        expect([rows(), readAt("2六歩")]).toEqual([before, "+55"]);
         fireEvent.pointerOver(document.querySelectorAll("[data-book-candidate]")[0]);
         expect(rows()).toEqual([...before.slice(0, -1), "4六歩", "1手目"]);
     });
 
-    it("一緒に足す手の行は、足した後も同じ高さで残す", async () => {
-        const view = startView({ start: HIRATE, startPly: 0, moves: ["9g9f"] }, 1);
-        const reading = testReading(walkLine(view.line)[1].sfen, 9, "3c3d:50 8c8d:60");
-        /** 足した手が替わると、手順を引き直す。 */
-        const bookOf = (tree: Record<string, string>) => {
-            const { book, setState } = createTestBook(tree);
-            setState({ additions: { ...book.getState().additions } });
-            const line = async (...asked: Parameters<typeof book.line>) => {
-                const { positions, ...rest } = await book.line(...asked);
-                return { ...rest, positions: positions.map(asAdded) };
-            };
-            return { ...book, line, similar: async () => undefined } as unknown as typeof book;
-        };
-        type Point = Awaited<ReturnType<OpenBook["line"]>>["positions"][number];
-        const asAdded = (at: Point) => ({
-            ...at,
-            moves: at.moves.map((move) => ({ ...move, origin: "added" as const })),
-        });
-        const before = bookOf({ "": "2g2f:40" });
-        const after = bookOf({ "": "2g2f:40 9g9f:50", "9g9f": "3c3d:50" });
-        const { rerender } = render(<Page book={before} view={view} reading={reading} />);
-        await screen.findByText("足すと ☗9六歩 も入ります");
-        rerender(<Page book={after} view={view} reading={reading} />);
-        await screen.findByText("☗9六歩 も一緒に入りました");
+    it("行のボタンにマウスが載っている間は、その行の値を止め、見えている値を入れる", async () => {
+        const { read, add } = setUp(IN_BOOK);
+        await read(testReading(HIRATE, 9, "2g2f:50 7g7f:60"));
+        const button = screen.getByRole("button", { name: "2六歩 替える" });
+        fireEvent.pointerOver(button, { pointerType: "mouse" });
+        await read(testReading(HIRATE, 10, "2g2f:55 7g7f:65"));
+        expect([readAt("2六歩"), readAt("7六歩")]).toEqual(["+50", "+65"]);
+        await act(async () => void fireEvent.click(button, { detail: 1 }));
+        expect(add.mock.lastCall?.[0]).toMatchObject([{ usi: "2g2f", value: 50, depth: 9 }]);
+        fireEvent.pointerOver(document.querySelectorAll("[data-book-candidate]")[0]);
+        expect(readAt("2六歩")).toBe("+55");
+    });
+
+    it("値を止めている間も、最善の印は、見えている値がいちばん良い手に付ける", async () => {
+        const { read } = setUp(IN_BOOK);
+        await read(testReading(HIRATE, 9, "2g2f:50 7g7f:40"));
+        const button = screen.getByRole("button", { name: "2六歩 替える" });
+        fireEvent.pointerOver(button, { pointerType: "mouse" });
+        await read(testReading(HIRATE, 10, "2g2f:90 7g7f:70"));
+        expect([readAt("2六歩"), readAt("7六歩"), filled()]).toEqual(["+50", "+70", ["7六歩"]]);
+        fireEvent.pointerOver(document.querySelectorAll("[data-book-candidate]")[0]);
+        expect([readAt("2六歩"), filled()]).toEqual(["+90", ["2六歩"]]);
     });
 
     it("今の読みで最善の 1 手にだけ印を付け、行の順は変えず、順位の数字も出さない", async () => {
         const { read } = setUp(IN_BOOK);
         await read(testReading(HIRATE, 9, "2g2f:50 7g7f:40"));
         const before = rows();
-        const filled = () =>
-            [...document.querySelectorAll("[data-book-candidate]")]
-                .filter((row) => row.querySelector("[class~='fill-wafuu-shu']"))
-                .map((row) => row.textContent?.slice(0, 3));
         expect(filled()).toEqual(["2六歩"]);
         await read(testReading(HIRATE, 10, "7g7f:80 2g2f:50"));
         expect(filled()).toEqual(["7六歩"]);
@@ -495,37 +483,38 @@ describe("検討", () => {
         expect(setPanel).toHaveBeenCalledExactlyOnceWith("moves");
     });
 
-    it("先の手から値が決まる手には、替えるボタンを出さない", async () => {
-        const { read } = setUp({ "": "2g2f:44 7g7f:40", "2g2f": "8c8d:44" });
+    it("先の手から値が決まる手では、替えられる局面へ移るボタンを出す", async () => {
+        const tree = { "": "2g2f:44 7g7f:40", "2g2f": "8c8d:44", "2g2f 8c8d": "7g7f:44" };
+        const { read, add, choose } = setUp(tree);
         await read(testReading(HIRATE, 9, "2g2f:50 7g7f:70"));
-        await screen.findByRole("button", { name: "7六歩 +70 に替える" });
-        expect(screen.queryByRole("button", { name: /^2六歩 .*替える/ })).toBeNull();
+        await screen.findByRole("button", { name: "7六歩 替える" });
+        fireEvent.click(screen.getByRole("button", { name: "2六歩 3手目で替える" }));
+        await waitFor(() => expect(choose.mock.calls).toEqual([["2g2f", 0, ["8c8d"]]]));
+        expect(add).not.toHaveBeenCalled();
     });
 
-    it("定跡にない局面では、読めた手の順に並べ、止めたら良い順にする", async () => {
+    it("定跡にない局面では、初めから良い順に並べ、止めるまで並べ替えない", async () => {
         const { read } = setUp({});
-        const text = "4g4f:30 6i7h:20 3g3f:10";
-        const [best, second, third] = testReading(HIRATE, 5, text).moves;
-        const at = (running: boolean) =>
-            testReading(HIRATE, 5, text, { placed: [third, second, best], running });
-        await read(at(true));
-        await waitFor(() => expect(rows()).toEqual(["3六歩", "7八金", "4六歩"]));
-        await read(at(false));
+        const [best, second, third] = testReading(HIRATE, 5, "4g4f:30 6i7h:20 3g3f:10").moves;
+        await read(
+            testReading(HIRATE, 5, "4g4f:30 6i7h:20 3g3f:10", { placed: [third, second, best] }),
+        );
+        await waitFor(() => expect(rows()).toEqual(["4六歩", "7八金", "3六歩"]));
+        const turned = "3g3f:40 4g4f:30 6i7h:20";
+        await read(testReading(HIRATE, 6, turned));
         expect(rows()).toEqual(["4六歩", "7八金", "3六歩"]);
+        await read(testReading(HIRATE, 6, turned, { running: false }));
+        expect(rows()).toEqual(["3六歩", "4六歩", "7八金"]);
     });
 
     it("止めて並べ替えた直後は、行のボタンを押しても足さず、動き終えてから足す", async () => {
         const { read, add } = setUp({});
-        const text = "4g4f:30 6i7h:20 3g3f:10";
-        const [best, second, third] = testReading(HIRATE, 5, text).moves;
-        const at = (running: boolean) =>
-            testReading(HIRATE, 5, text, { placed: [third, second, best], running });
-        await read(at(true));
-        const button = await screen.findByRole("button", { name: "4六歩 +30 で足す" });
+        await read(testReading(HIRATE, 5, "4g4f:30 6i7h:20 3g3f:10"));
+        const button = await screen.findByRole("button", { name: "4六歩 足す" });
         await waitFor(() => expect(button.getAttribute("aria-disabled")).toBeNull());
         vi.useFakeTimers();
         try {
-            await read(at(false));
+            await read(testReading(HIRATE, 6, "3g3f:40 4g4f:30 6i7h:20", { running: false }));
             const press = () => act(async () => void fireEvent.click(button, { detail: 1 }));
             await press();
             await act(() => vi.advanceTimersByTimeAsync(800));
@@ -552,7 +541,7 @@ describe("検討", () => {
         await waitFor(() => expect(rows()).toEqual(["4六歩", "7八金"]));
     });
 
-    it("足した手だけの局面で、それより良い読みがあれば、その行のボタンを目立たせる", async () => {
+    it("今の読みで最善の行のボタンだけを目立たせる", async () => {
         const { book: base } = createTestBook({ "": "6i7h:20" });
         const add = vi.fn(async (steps: AddedStep[]) => testGroup({ id: "1", steps }));
         const book: typeof base = {
@@ -571,10 +560,10 @@ describe("検討", () => {
             <Page book={book} reading={testReading(HIRATE, 5, `4g4f:${value} 6i7h:20`)} />
         );
         const { rerender } = render(at(30));
-        const button = () => screen.findByRole("button", { name: /^4六歩 .* で足す$/ });
-        expect((await button()).className).toContain("border-wafuu-shu");
+        const button = () => screen.findByRole("button", { name: "4六歩 足す" });
+        expect((await button()).className).toContain("font-semibold");
         rerender(at(10));
-        expect((await button()).className).not.toContain("border-wafuu-shu");
+        expect((await button()).className).not.toContain("font-semibold");
         fireEvent.click(await button(), { detail: 1 });
         await waitFor(() => expect(add.mock.lastCall?.[0]).toMatchObject([{ usi: "4g4f" }]));
     });

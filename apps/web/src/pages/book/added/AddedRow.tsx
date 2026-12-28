@@ -180,11 +180,7 @@ export function MovesRow({
                     {onUndo && (
                         <UndoButton
                             what={paths.flatMap((path) => path.map(nameOf)).join(" ")}
-                            label={
-                                count > 1
-                                    ? t("bookPage.added.undoAll", { n: count })
-                                    : t("bookPage.added.undo")
-                            }
+                            label={t("bookPage.added.undo", { n: count })}
                             locked={locked}
                             onPress={onUndo}
                         />
@@ -304,7 +300,7 @@ export function FileRow({ count, locked, onUndo }: FileRowProps) {
             <h3 className="min-w-0 truncate font-semibold">{title}</h3>
             <UndoButton
                 what={title}
-                label={t("bookPage.added.undo")}
+                label={t("bookPage.added.undo", { n: count })}
                 locked={locked}
                 onPress={onUndo}
             />

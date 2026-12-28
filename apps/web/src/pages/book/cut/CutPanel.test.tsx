@@ -113,7 +113,7 @@ it("条件を替えたら前の切り出しを止め、数え始めるまで前�
     const { cuts } = await setup();
     expect(cuts[0].request).toMatchObject({
         ply: 1,
-        margins: { sente: 30, gote: 30 },
+        margins: { sente: null, gote: null },
         maxPlies: null,
     });
     act(() => cuts[0].onProgress?.(12_340));
@@ -121,9 +121,9 @@ it("条件を替えたら前の切り出しを止め、数え始めるまで前�
     await finish(cuts[0], 123);
     screen.getByText(/123局面・/);
 
-    await press(t("bookPage.cut.all"), t("bookPage.cut.gote"));
+    await press(t("bookPage.cut.within", { n: 30 }), t("bookPage.cut.gote"));
     await settle(300);
-    expect(cuts[1].request.margins).toEqual({ sente: 30, gote: null });
+    expect(cuts[1].request.margins).toEqual({ sente: null, gote: 30 });
     await press("20手");
     expect(cuts[1].signal?.aborted).toBe(true);
     await settle(300);

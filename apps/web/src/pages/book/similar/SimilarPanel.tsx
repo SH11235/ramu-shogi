@@ -5,30 +5,34 @@ import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { Button } from "@shogi/ui/primitives/button";
 import { useState } from "react";
-import type { Conclusion } from "../give/conclusion";
+import { ANALYZE, type AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { leaveText } from "../give/useConclusion";
 import { isNarrow } from "../layout";
 import type { ShownPosition } from "../moves/useShownPosition";
 import { sfenAfter } from "../positions";
-import { isBrowsing, onKifu } from "../view";
+import { isBrowsing } from "../view";
 import { useBookViewer, type ViewerPosition } from "../viewer/context";
 import { usePanelFocus } from "../viewer/usePanelFocus";
 import { useSimilarAsk } from "./ask";
 import { type Outside, outsideOf } from "./outside";
-import { SimilarCards } from "./SimilarCards";
+import { isOtherTurn, SimilarCards } from "./SimilarCards";
 import { SHOWN, useSimilar } from "./useSimilar";
 
 /** 定跡を外れてからこの手数までは、似た局面を頼まれなくても探す。 */
 const AUTO_DISTANCE = 10;
-/** 盤のまわりの線と余白、札の上に置く見出しと外れ方の高さ、札の上下の余白。 */
-const CARD_PAD = 10;
+/** 札の、盤のほかの高さと札の間、札の上に置く見出しと外れ方の高さ、札の上下の余白。 */
+const CARD_PAD = 52;
 const HEADING_HEIGHT = 40;
-const REASON_HEIGHT = 41;
+const REASON_HEIGHT = 57;
 const AROUND_CARDS = 16;
+/** 手番が違う局面の題。 */
+const OTHER_HEADING = 28;
 /** 狭い欄の盤の 1 マス。盤の横の違いが折り返さない。 */
 const SMALL_CELL = 18;
 /** スマホの盤の 1 マス。言葉まで、送らずに見える。 */
 const LOW_CELL = 16;
+/** 駒の字が読める限り。 */
+const LOWEST_CELL = 14;
 
 /** 候補手の欄を、似た局面に替えるか。`at` は、欄に出している局面。 */
 export function useShowsSimilar(at: ViewerPosition): boolean {
@@ -38,47 +42,55 @@ export function useShowsSimilar(at: ViewerPosition): boolean {
     return asked || (at.known !== null && at.moves.length === 0);
 }
 
-/** 欄の上に出ている棋譜の結論が、もう同じことを言っているか。 */
-function isTold(outside: Outside, conclusion: Conclusion | null | undefined): boolean {
-    if (outside.kind === "unknown") return conclusion?.kind === "unknown";
-    if (conclusion?.kind !== "left") return false;
-    const [first, second] = conclusion.departures;
-    return !second && first.ply === outside.leave.ply;
-}
-
 /** `at` の外れ方。候補手がある局面なら null。次の局面が届くまでは、前の局面のまま。 */
 function useOutside(at: ViewerPosition): { text: string | null; outside: Outside } | null {
-    const { line, view, loading, record } = useBookViewer();
+    const { line, loading, record } = useBookViewer();
     const notation = useMoveDisplayNotation();
     const conclusion = record?.away ? null : record?.conclusion;
-    function textOf(outside: Outside): string {
-        if (outside.kind === "left") return leaveText(outside.leave, line, notation);
-        const wholly = onKifu(view) && line.length > 1 && line.every(({ known }) => !known);
-        return wholly ? t("bookPage.record.unknown") : t("bookPage.similar.unknownPosition");
+    /** 棋譜がどこで定跡から外れたかは、欄の上の帯が言っている。その下では、いまの局面のことだけを言う。 */
+    function textOf(outside: Outside): string | null {
+        if (conclusion?.kind === "unknown") return null;
+        if (!conclusion && outside.kind === "left") return leaveText(outside.leave, line, notation);
+        // 候補手にある手で着いた、定跡の最後の局面。
+        const isLast = outside.kind === "left" && outside.distance === 0;
+        return at.known || isLast
+            ? t("bookPage.record.beyond")
+            : t("bookPage.similar.unknownPosition");
     }
     const outside = loading || at.moves.length > 0 ? null : outsideOf(line, at.ply);
-    const latest = outside && {
-        outside,
-        text: isTold(outside, conclusion) ? null : textOf(outside),
-    };
+    const latest = outside && { outside, text: textOf(outside) };
     const [kept, setKept] = useState(latest);
     if (!loading && JSON.stringify(kept) !== JSON.stringify(latest)) setKept(latest);
     return loading ? kept : latest;
 }
 
-/** 候補手の無い局面が、定跡からどう外れているか。棋譜の結論が同じことを言っていれば、何も出さない。 */
-export function LeaveText({ at, className }: Pick<ShownPosition, "at"> & { className?: string }) {
-    const text = useOutside(at)?.text;
-    if (!text) return null;
+interface OutsideHeadProps extends Pick<ShownPosition, "at"> {
+    analysis: AnalysisSwitch;
+    className?: string;
+}
+
+/** 候補手の無い局面の、欄のいちばん上。定跡からどう外れているかと、次にすること。 */
+export function OutsideHead({ at, analysis, className }: OutsideHeadProps) {
+    const outside = useOutside(at);
+    if (!outside) return null;
     return (
-        <p
+        <div
             className={cn(
-                "shrink-0 border-b border-border px-2 py-2 text-base leading-6 font-medium text-balance text-wafuu-sumi",
+                "flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-2 py-2",
                 className,
             )}
         >
-            {text}
-        </p>
+            {outside.text && (
+                <p className="min-w-40 flex-1 text-base leading-5 font-medium text-balance text-wafuu-sumi [word-break:auto-phrase]">
+                    {outside.text}
+                </p>
+            )}
+            {!analysis.reading && (
+                <Button data-usage-action={ANALYZE.usageAction} onClick={analysis.toggle}>
+                    {t("bookPage.viewer.analyze")}
+                </Button>
+            )}
+        </div>
     );
 }
 
@@ -91,18 +103,21 @@ interface SimilarPanelProps extends Pick<ShownPosition, "at"> {
     tree?: boolean;
     /** 盤の横に言葉を置く幅が無い。 */
     slim?: boolean;
-    /** 候補手の無い局面で、1 手で定跡に戻る手を探し終えた。 */
-    prepared: boolean;
+    /** 候補手の無い局面で、1 手で定跡に戻る手。まだ探し終えていなければ null。 */
+    returning: readonly string[] | null;
+    /** 定跡に無い局面では、外れ方と、検討を始めるボタンも出す。表の下に続けるときは省く。 */
+    analysis?: AnalysisSwitch;
 }
 
-/** 候補手の欄の場所に出す、似た局面。定跡に無い局面なら、外れ方も出す。 */
+/** 候補手の欄の場所に出す、似た局面。 */
 export function SimilarPanel({
     at,
     height,
     flows = false,
     tree = false,
     slim = false,
-    prepared,
+    returning,
+    analysis,
 }: SimilarPanelProps) {
     const { book, state, view, layout, line, origin, settled, actions } = useBookViewer();
     const { asked, ask, close } = useSimilarAsk();
@@ -111,31 +126,37 @@ export function SimilarPanel({
     const found = useOutside(at);
     const outside = found?.outside ?? null;
     const searches = asked || (outside !== null && outside.distance <= AUTO_DISTANCE);
-    // いまの手順の上の局面と、候補手を 1 手指した先は、札にしなくても行ける。
+    // いまの手順の上の局面と、表の手を 1 手指した先は、札にしなくても行ける。
     const reachable = () => [
         ...[...origin, ...line].map(({ sfen }) => sfen),
-        ...at.moves.map(({ usi }) => sfenAfter(at.position, usi)),
+        ...[...at.moves.map(({ usi }) => usi), ...(returning ?? [])].map((usi) =>
+            sfenAfter(at.position, usi),
+        ),
     ];
     // 1 手で定跡に戻る手を探し終えてから始める。先に始めると、そちらが待たされる。
-    const ready = searches && settled && (!isOutside || prepared);
+    const ready = searches && settled && (!isOutside || returning !== null);
     const search = useSimilar(
         book,
         ready ? { sfen: at.sfen } : null,
         ready ? reachable() : undefined,
     );
     const phone = layout.kind === "phone";
-    const cell = phone ? LOW_CELL : isNarrow(layout) ? SMALL_CELL : SIMILAR_CELL;
     const isBelow = height === undefined;
-    const reason = isBelow ? null : (found?.text ?? null);
-    // 欄の見出しが、題と閉じるボタンを持つ。
-    const isTitled = !flows && !tree;
-    const above = (isTitled ? 0 : HEADING_HEIGHT) + (reason ? REASON_HEIGHT : 0);
+    // 頼まれて開いたときは、欄の見出しが、題と閉じるボタンを持つ。
+    const isTitled = !flows && !tree && !isOutside;
+    const above = (isTitled ? 0 : HEADING_HEIGHT) + (isOutside ? REASON_HEIGHT : 0);
     // 途中で切れた札を出さない。スマホでは送って見る。
-    const fits =
-        isBelow || phone
-            ? SHOWN
-            : Math.max(2, Math.floor((height - above - AROUND_CARDS) / (9 * cell + CARD_PAD)));
-    const cards = search.found.slice(0, fits);
+    const room = isBelow || phone ? null : height - above - AROUND_CARDS;
+    const roomy = phone ? LOW_CELL : isNarrow(layout) ? SMALL_CELL : SIMILAR_CELL;
+    // 低い欄では、2 枚が入るまで盤を小さくする。
+    const cellFor = (cards: number) =>
+        Math.floor((((room ?? 0) - OTHER_HEADING) / cards - CARD_PAD) / 9);
+    const cell = room === null ? roomy : Math.max(LOWEST_CELL, Math.min(roomy, cellFor(2)));
+    const cards = search.found.slice(0, SHOWN).filter((_, i, found) => {
+        if (room === null || i < 2) return true;
+        const heading = found.slice(0, i + 1).some(isOtherTurn) ? OTHER_HEADING : 0;
+        return (i + 1) * (9 * cell + CARD_PAD) + heading <= room;
+    });
 
     return (
         // 欄の高さは中身で決まる幅もあるので、入らない分は縮めて札を送れるようにする。
@@ -148,7 +169,9 @@ export function SimilarPanel({
                 height !== undefined && "min-h-0",
             )}
         >
-            {!isBelow && <LeaveText at={at} className="md:px-0" />}
+            {isOutside && analysis && (
+                <OutsideHead at={at} analysis={analysis} className="md:px-0" />
+            )}
             {!isTitled && (
                 <div className="flex min-h-10 shrink-0 items-center justify-between gap-2 border-b border-border px-2 md:px-0">
                     <h2 className="text-base font-medium">{t("bookPage.similar.title")}</h2>

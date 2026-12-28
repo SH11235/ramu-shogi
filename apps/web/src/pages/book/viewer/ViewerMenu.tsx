@@ -1,14 +1,14 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/primitives/popover";
 import { Spinner } from "@shogi/ui/primitives/spinner";
 import { useRouter } from "@tanstack/react-router";
 import { cutBlock } from "../cut/block";
 import type { BookExport } from "../export/useBookExport";
 import { isShared, sharedSearch } from "../link";
+import { BookMenu } from "./BookMenu";
 import { BAND_BUTTON_CLASS } from "./band";
 import { useBookViewer } from "./context";
-import { type MenuItem, MenuList } from "./MenuList";
+import type { MenuItem } from "./MenuList";
 import { MoreIcon } from "./MoreIcon";
 import { useMenu } from "./useMenu";
 
@@ -24,7 +24,7 @@ export function ViewerMenu({ exporting, onEvaluators, onAbout, onHelp }: ViewerM
     const viewer = useBookViewer();
     const { actions, layout, view } = viewer;
     const { buildLocation } = useRouter();
-    const { open, setOpen, trigger, pick, onCloseAutoFocus } = useMenu();
+    const menu = useMenu();
     const phone = layout.kind === "phone";
     const { unsaved, percent } = exporting;
     // 幅のある画面では、題の横のボタンが書き出しの様子を言うので、項目の名前は替えない。
@@ -47,16 +47,14 @@ export function ViewerMenu({ exporting, onEvaluators, onAbout, onHelp }: ViewerM
     const groups: MenuItem[][] = [
         [
             { label: t("bookPage.viewer.flip"), onSelect: actions.flip },
-            { label: exportLabel, onSelect: () => actions.setPanel("added") },
             { label: t("bookPage.evaluator.title"), onSelect: onEvaluators },
-        ],
-        [
             { label: t("bookPage.viewer.about"), onSelect: onAbout },
             // キーの無い端末には、書くことが無い。
             ...(phone ? [] : [{ label: t("bookPage.viewer.help"), onSelect: onHelp }]),
         ],
-        // 局面によって出ないものは、ほかの項目を動かさないように下に置く。
+        // 外へ持ち出すもの。局面によって出ないものは、ほかの項目を動かさないように下に置く。
         [
+            { label: exportLabel, onSelect: () => actions.setPanel("added") },
             ...(cutBlock(viewer) === null
                 ? [{ label: t("bookPage.viewer.cut"), onSelect: () => actions.setPanel("cut") }]
                 : []),
@@ -69,12 +67,18 @@ export function ViewerMenu({ exporting, onEvaluators, onAbout, onHelp }: ViewerM
                   ]
                 : []),
         ],
-    ].filter((items) => items.length > 0);
+    ];
 
     return (
-        <Popover modal open={open} onOpenChange={setOpen}>
-            <PopoverTrigger
-                ref={trigger}
+        <BookMenu
+            {...{ menu, groups }}
+            title={t("bookPage.viewer.menu")}
+            align="end"
+            className="w-56"
+        >
+            <button
+                ref={menu.trigger}
+                type="button"
                 aria-label={
                     phone && unsaved
                         ? `${t("bookPage.viewer.menu")} ${exportLabel}`
@@ -95,10 +99,7 @@ export function ViewerMenu({ exporting, onEvaluators, onAbout, onHelp }: ViewerM
                 {unsaved && phone && view.panel !== "added" && (
                     <span className="absolute top-1 right-1 size-2 rounded-full bg-wafuu-shu" />
                 )}
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-56 p-1" onCloseAutoFocus={onCloseAutoFocus}>
-                <MenuList groups={groups} pick={pick} />
-            </PopoverContent>
-        </Popover>
+            </button>
+        </BookMenu>
     );
 }

@@ -106,6 +106,10 @@ export function useAdditionEdits() {
         groups: AddedGroup[] | null,
         describe = (used: AddedMove[]) => {
             const move = moveName(used[0], notation);
+            const before = used[0].status?.before?.value ?? null;
+            if (used.length === 1 && before !== null) {
+                return t("bookPage.added.reverted", { move, value: signed(before) });
+            }
             return used.length > 1
                 ? t("bookPage.added.removedFrom", { move, n: used.length })
                 : t("bookPage.added.removed", { move });

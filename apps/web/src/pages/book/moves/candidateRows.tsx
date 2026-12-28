@@ -83,7 +83,9 @@ export function candidateRows({
         const { usi, book, rank, read } = row;
         const isBest = usi === best;
         const open = book !== null && opened.includes(usi);
-        const ahead = (open ? wholeOf(usi) : undefined) ?? aheadOf(usi);
+        // 取り消した手は行だけが残り、先を調べた結果は、足してあったときの物。
+        const ahead =
+            book === null ? undefined : ((open ? wholeOf(usi) : undefined) ?? aheadOf(usi));
         const shows = open && ahead && ahead.end !== "limit" && ahead.replies.length > 0;
         const whole = shows ? placeOf(ahead) : undefined;
         return {
@@ -103,8 +105,6 @@ export function candidateRows({
                     whole={whole}
                     next={usi === next}
                     played={usi === played}
-                    // 薦める手の無い局面では、盤にどの手の矢印も引かない。
-                    arrows={best !== null}
                     looked={usi === looked}
                     read={waits && { score: read?.score ?? null, waits: waits.includes(usi) }}
                     action={action(row)}
@@ -119,10 +119,15 @@ export function candidateRows({
     });
 }
 
-/** 列の名前。`reads` は、検討の値も並べている間。候補手 `moves` が無ければ、どの行にも続きが無い。 */
-export const columnNames = (moves: readonly unknown[], reads: boolean) => ({
+/**
+ * 列の名前。`reads` は、検討の値も並べている間、`reading` は、まだ読んでいる間。候補手 `moves` が無ければ、どの行にも
+ * 続きが無い。
+ */
+export const columnNames = (moves: readonly unknown[], reads: boolean, reading: boolean) => ({
     value: reads ? t("bookPage.analyze.book") : t("bookPage.tree.value"),
-    read: reads ? t("bookPage.analyze.reading") : undefined,
+    read: reads
+        ? t(reading ? "bookPage.analyze.reading" : "bookPage.analyze.readValue")
+        : undefined,
     ahead:
         moves.length === 0
             ? undefined

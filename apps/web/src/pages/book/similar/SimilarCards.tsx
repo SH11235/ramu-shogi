@@ -1,4 +1,4 @@
-import type { BookProgress } from "@shogi/book-client";
+import type { BookProgress, SimilarPosition } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
@@ -19,6 +19,9 @@ interface SimilarCardsProps {
     onSelect: (index: number) => void;
 }
 
+export const isOtherTurn = ({ differences }: SimilarPosition) =>
+    differences.some(({ kind }) => kind === "turn");
+
 /** 似た局面の札。知らせは次の札が来る所に出し、札が届いても前の札を動かさない。 */
 export function SimilarCards({
     search,
@@ -30,20 +33,26 @@ export function SimilarCards({
     onSelect,
 }: SimilarCardsProps) {
     const { found, status, slow, percent, stop, retry } = search;
+    const cards = { flipBoard: flipped, showsHands, cell, stacked };
+    // 手番が違う局面の最善は、いまの局面では指せない側の手。混ぜて並べない。
+    const [same, other] = [found.filter((at) => !isOtherTurn(at)), found.filter(isOtherTurn)];
+    const select = (group: readonly SimilarPosition[]) => (index: number) =>
+        onSelect(found.indexOf(group[index]));
     const searching = status === "searching";
     const none = status === "done" && found.length === 0;
     const prepared =
         indexing && indexing.total > 0 ? Math.floor((100 * indexing.done) / indexing.total) : null;
     return (
         <div className="px-2 md:px-0">
-            <PositionCards
-                positions={found}
-                flipBoard={flipped}
-                showsHands={showsHands}
-                cell={cell}
-                stacked={stacked}
-                onSelect={onSelect}
-            />
+            <PositionCards {...cards} positions={same} onSelect={select(same)} />
+            {other.length > 0 && (
+                <>
+                    <h3 className="py-2 text-sm font-medium text-wafuu-sumi first:pt-0">
+                        {t("bookPage.similar.otherTurn")}
+                    </h3>
+                    <PositionCards {...cards} positions={other} onSelect={select(other)} />
+                </>
+            )}
             <div
                 className={
                     status === "done" && !none

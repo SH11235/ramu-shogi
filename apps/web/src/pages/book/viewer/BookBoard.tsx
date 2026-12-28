@@ -19,22 +19,20 @@ import { hasOpenDialog } from "./keys";
 
 type Selection = { kind: "square"; square: string } | { kind: "hand"; piece: PieceType };
 
-export interface ArrowMoves {
-    /** 塗った太い矢印を引く、最善の手。 */
+/** 盤に描く手。矢印は薦める手だけに使い、棋譜の手は、動く駒の升と着く升の枠で示す。 */
+export interface BoardMoves {
+    /** 最善の手。 */
     best: string | null;
-    /** 中を抜いた矢印を引く手。渡された棋譜で指した手か、いまの手順の次の手。 */
-    next: string | null;
-    /** マウスかキーで見ている行の手。ある間は、この手の矢印だけを引く。 */
+    /** 渡された棋譜で指した手。 */
+    played: string | null;
+    /** マウスかキーで見ている行の手。ある間は、`best` の代わりに、この手の矢印を引く。 */
     preview: string | null;
 }
 
-/** 手ごとに矢印は 1 本。成と不成は同じ矢印になる。 */
-function movesToDraw({ best, next, preview }: ArrowMoves) {
-    const [bestPath, nextPath, previewPath] = [best, next, preview].map((usi) => usi?.slice(0, 4));
-    const shown = previewPath ? [previewPath] : [...new Set([bestPath, nextPath])];
-    return shown.flatMap((usi) =>
-        usi ? { usi, outline: usi === nextPath && usi !== bestPath } : [],
-    );
+/** 枠で示す手の、動く駒の升と着く升。 */
+function framedMove(usi: string, side: PositionState["turn"]) {
+    const { from, to } = deriveLastMove(usi) ?? {};
+    return to ? { from, to, side } : null;
 }
 
 /** 盤と駒台の間の px。駒台は盤の下端 (反転したときの相手側は上端) にそろう。 */
@@ -61,8 +59,8 @@ export interface BookBoardProps {
     sfen: string;
     /** いまの局面へ進んだ手。 */
     lastMove: string | null;
-    /** 引かないときは null。 */
-    arrows: ArrowMoves | null;
+    /** 描かないときは null。 */
+    moves: BoardMoves | null;
     /** 駒台との間を詰める、スマホの幅。 */
     narrow: boolean;
     override: BoardOverride | null;
@@ -76,7 +74,7 @@ export function BookBoard({
     position,
     sfen,
     lastMove,
-    arrows,
+    moves,
     narrow,
     override,
     onMove,
@@ -181,15 +179,16 @@ export function BookBoard({
     );
     const pressable = new Set(override ? [] : [...own, ...(shadow?.targets ?? [])]);
 
-    function arrowMarks(moves: ArrowMoves): ShogiBoardMark[] {
-        return movesToDraw(moves).flatMap(({ usi, outline }) => {
-            const arrow = moveArrow(usi, position.turn, "primary");
-            if (!arrow) return [];
-            const { dropPiece } = arrow;
-            const dropFrom = dropPiece && handPoint(position, dropPiece, { cell, flipped, narrow });
-            return { ...arrow, outline, dropFrom };
-        });
+    function arrowOf(usi: string): ShogiBoardMark[] {
+        const arrow = moveArrow(usi, position.turn, "primary");
+        if (!arrow) return [];
+        const { dropPiece } = arrow;
+        const dropFrom = dropPiece && handPoint(position, dropPiece, { cell, flipped, narrow });
+        return [{ ...arrow, dropFrom }];
     }
+    const drawn = override ? null : moves;
+    const pointed = drawn?.preview ?? drawn?.best;
+    const played = drawn?.played;
 
     const squares = override?.squares;
     const last = !override && lastMove ? deriveLastMove(lastMove) : undefined;
@@ -235,7 +234,8 @@ export function BookBoard({
                         moveShadow={shadow}
                         markedSquares={squares && new Set(squares)}
                         pressableSquares={override?.onSquare ? undefined : pressable}
-                        arrows={override || !arrows ? undefined : arrowMarks(arrows)}
+                        arrows={pointed ? arrowOf(pointed) : undefined}
+                        hintMove={played ? framedMove(played, position.turn) : null}
                     />
                 </div>
                 {override?.overlay}

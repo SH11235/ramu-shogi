@@ -10,6 +10,8 @@ import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { PANEL_TOP, unitPx } from "../layout";
 import { useBookViewer, type ViewerPosition } from "../viewer/context";
 import { useCloseOnBack, useReturnFocus } from "../viewer/useOverlay";
+import { moveNameAt } from "../viewer/values";
+import { useAhead } from "./useAhead";
 import { MoreBelow } from "./VirtualRows";
 
 /** 一覧を開いている手と、押したボタン。 */
@@ -26,6 +28,7 @@ interface OtherMovesProps {
 /** 棋譜のある手数で指せる手の一覧。選ぶと、その手に替わった手順へ移る。閉じれば、盤も表も動かない。 */
 export function OtherMoves({ opened, onClose }: OtherMovesProps) {
     const { layout, line, actions } = useBookViewer();
+    const notation = useMoveDisplayNotation();
     const returnFocus = useReturnFocus();
     const index = opened ? opened.ply - line[0].ply : 0;
     const at = opened ? line.at(index) : undefined;
@@ -41,9 +44,16 @@ export function OtherMoves({ opened, onClose }: OtherMovesProps) {
             }}
         />
     );
-    const title = open ? t("bookPage.viewer.ply", { n: at.ply }) : "";
+    const title = open
+        ? t("bookPage.line.insteadOf", {
+              move: t("bookPage.line.move", {
+                  n: at.ply,
+                  move: moveNameAt(line, index, notation),
+              }),
+          })
+        : "";
     const value = (
-        <span className="text-xs font-normal text-wafuu-sumi-light">
+        <span className="shrink-0 text-xs font-normal text-wafuu-sumi-light">
             {t("bookPage.tree.value")}
         </span>
     );
@@ -52,11 +62,12 @@ export function OtherMoves({ opened, onClose }: OtherMovesProps) {
             <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
                 <SheetContent
                     side="bottom"
-                    className="flex max-h-[70svh] flex-col gap-0 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+                    // 見出しと閉じるボタンの位置を、手の数で変えない。
+                    className="flex h-[60svh] flex-col gap-0 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
                     {...returnFocus}
                 >
                     <div className="flex shrink-0 items-center gap-3 border-b border-border pl-2">
-                        <SheetTitle className="flex-1">{title}</SheetTitle>
+                        <SheetTitle className="min-w-0 flex-1 truncate">{title}</SheetTitle>
                         {value}
                         <SheetClose asChild>
                             <CloseIconButton className="size-10" />
@@ -75,11 +86,11 @@ export function OtherMoves({ opened, onClose }: OtherMovesProps) {
                 // 欄より上のボタンに重ねない。
                 collisionPadding={{ top: PANEL_TOP * unitPx(), bottom: 8 }}
                 aria-label={title}
-                className="flex max-h-[min(24rem,var(--radix-popover-content-available-height))] w-48 flex-col p-1"
+                className="flex max-h-[min(24rem,var(--radix-popover-content-available-height))] w-64 flex-col p-1"
                 {...returnFocus}
             >
-                <p className="flex shrink-0 items-center justify-between border-b border-border px-2 pb-1 text-xs text-wafuu-sumi">
-                    {title}
+                <p className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-2 pb-1 text-xs text-wafuu-sumi">
+                    <span className="min-w-0 truncate">{title}</span>
                     {value}
                 </p>
                 {list}
@@ -96,15 +107,24 @@ interface MoveListProps {
     onChoose: (usi: string) => void;
 }
 
-function MoveList({ from: { position, moves, move: before }, move, onChoose }: MoveListProps) {
+function MoveList({ from, move, onChoose }: MoveListProps) {
+    const { position, moves, move: before } = from;
     const notation = useMoveDisplayNotation();
     const [hides, setHides] = useState(false);
+    /** 上から何行目まで見えたか。 */
+    const [seen, setSeen] = useState(0);
+    const ahead = useAhead(
+        from,
+        moves.slice(0, seen).map(({ usi }) => usi),
+    );
     const list = useRef<HTMLUListElement>(null);
     const measure = useEffectEvent(() => {
         const element = list.current;
         if (!element) return;
         const { scrollHeight, scrollTop, clientHeight } = element;
         setHides(scrollHeight - scrollTop - clientHeight > 4);
+        const row = scrollHeight / moves.length;
+        setSeen((old) => Math.max(old, Math.ceil((scrollTop + clientHeight) / row)));
     });
     useLayoutEffect(() => {
         if (!list.current) return;
@@ -137,9 +157,16 @@ function MoveList({ from: { position, moves, move: before }, move, onChoose }: M
                         )}
                         onClick={() => onChoose(usi)}
                     >
-                        {withTurnMark(
-                            position.turn,
-                            formatBookMove(position, usi, notation, before),
+                        <span className="flex-1">
+                            {withTurnMark(
+                                position.turn,
+                                formatBookMove(position, usi, notation, before),
+                            )}
+                        </span>
+                        {ahead(usi)?.end === "stop" && ahead(usi)?.replies.length === 0 && (
+                            <span className="text-xs text-wafuu-sumi-light">
+                                {t("bookPage.moves.ends")}
+                            </span>
                         )}
                         {value === null ? (
                             <BookNoValue label={t("bookPage.moves.noValue")} />

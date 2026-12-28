@@ -100,7 +100,21 @@ function supportsOf(groups: readonly AddedGroup[]) {
     return supports;
 }
 
+/**
+ * `later` の手に値を替えられた、前のまとまり。残すと、`later` を取り消したときに、前の値の手が出てくる。
+ * ファイルを読み込む前から足してあった手は、そのファイルを取り消しても残す。
+ */
+function replacedBy(groups: readonly AddedGroup[], later: AddedGroup): AddedGroup[] {
+    if (isFile(later)) return [];
+    const keys = new Set(later.steps.map(keyOf));
+    return groups.slice(0, groups.indexOf(later)).filter(
+        // ファイルから読み込んだ手は、値を替える前の、読み込んだ値へ戻す。
+        (group) => !isFile(group) && group.steps.some((step) => keys.has(keyOf(step))),
+    );
+}
+
 function withFollowers(
+    groups: readonly AddedGroup[],
     supports: ReturnType<typeof supportsOf>,
     removed: AddedGroup,
 ): Set<AddedGroup> {
@@ -108,6 +122,9 @@ function withFollowers(
     let size = 0;
     while (size < all.size) {
         size = all.size;
+        for (const group of [...all]) {
+            for (const older of replacedBy(groups, group)) all.add(older);
+        }
         for (const [group, by] of supports) {
             if ([...by].every((support) => all.has(support))) all.add(group);
         }
@@ -115,11 +132,14 @@ function withFollowers(
     return all;
 }
 
-/** `id` を取り消すと、一緒に取り消すまとまり。その先に続けて足した、ほかの道からは着けない手が入る。 */
+/**
+ * `id` を取り消すと、一緒に取り消すまとまり。同じ手の前の値と、その先に続けて足した、ほかの道からは
+ * 着けない手が入る。
+ */
 export function removedWith(groups: readonly AddedGroup[], id: string): AddedGroup[] {
     const removed = groups.find((group) => group.id === id);
     if (!removed) return [];
-    const all = withFollowers(supportsOf(groups), removed);
+    const all = withFollowers(groups, supportsOf(groups), removed);
     return groups.filter((group) => all.has(group));
 }
 
@@ -209,7 +229,9 @@ export function addedEntries(
     const seen = new Set<AddedGroup>();
     function place(head: AddedGroup) {
         if (seen.has(head)) return;
-        const members = [...withFollowers(standing, head)].filter((group) => !seen.has(group));
+        const members = [...withFollowers(present, standing, head)].filter(
+            (group) => !seen.has(group),
+        );
         for (const group of members) seen.add(group);
         const used = members.filter((group) => group.used.includes(true));
         if (used.length === 0) return;

@@ -53,11 +53,11 @@ export function PositionCards({
 }: PositionCardsProps) {
     const labels = positionLabels();
     /** 盤と、そのまわりの線と余白。 */
-    const width = 9 * (card.cell ?? SIMILAR_CELL) + 10;
+    const width = 9 * (card.cell ?? SIMILAR_CELL) + 20;
     return (
         <div
             className={cn(
-                "grid",
+                "grid gap-2",
                 !stacked && "grid-cols-[repeat(auto-fill,minmax(min(21rem,100%),1fr))]",
             )}
             style={

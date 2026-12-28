@@ -46,14 +46,16 @@ function pickTop(moves: readonly BookMove[], limit: number, isKept: (move: BookM
 
 /**
  * 初めに見せる手。1 位の手、利用者が足した手、`kept` の手は、いつも入れる。残りは「ほか n」にまとめる。
+ * 数手しか入らない低い欄では、送れば見える所まで、最善に近い手を続ける。
  */
 export function shortlist(
     moves: readonly BookMove[],
-    { limit, near }: ShownRule,
+    { fits, near }: ShownRule,
     kept: readonly (string | null)[] = [],
 ): readonly BookMove[] {
     const isKept = ({ usi, origin }: BookMove) => origin !== "book" || kept.includes(usi);
-    const shown = (near ? pickNear : pickTop)(moves, limit, isKept);
+    const close = near > 0 ? pickNear(moves, near, isKept) : [];
+    const shown = close.length > fits ? close : pickTop(moves, fits, isKept);
     // 残りが 1 手なら、「ほか 1」と書く行にその手を出せる。
     return moves.length - shown.length <= 1 ? moves : shown;
 }

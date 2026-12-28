@@ -170,15 +170,21 @@ function BookLineText({ ply, name, tag, faint, current, children }: BookLineText
     );
 }
 
-/** 棋譜を止めた所。押せる手の行と見分けられるように、枠で囲む。`why` には、止めたわけを書く。 */
-export function BookLineStop({ title, why }: { title: string; why: string }) {
+interface BookLineStopProps {
+    ply: number;
+    name: string;
+    /** 止めたわけ。 */
+    note: string;
+}
+
+/** 棋譜を止めた手。その手の局面は無いので、押せる行にしない。 */
+export function BookLineStop({ ply, name, note }: BookLineStopProps) {
     return (
-        <div className="h-full p-1">
-            <div className="flex h-full flex-col justify-center rounded-md border border-border bg-wafuu-washi px-2 text-wafuu-sumi">
-                <p className="truncate text-sm font-medium">{title}</p>
-                <p className="line-clamp-2 text-xs leading-4 [word-break:auto-phrase]">{why}</p>
-            </div>
-        </div>
+        <p className="flex h-full items-center border-t border-dashed border-border ps-1 pe-15 text-sm whitespace-nowrap text-wafuu-sumi">
+            <BookLineText ply={ply} name={name}>
+                <span className="text-xs font-semibold">{note}</span>
+            </BookLineText>
+        </p>
     );
 }
 

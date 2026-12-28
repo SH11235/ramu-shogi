@@ -55,6 +55,8 @@ const BOARD_EDGE = 20;
 /** 手送り 40 と、盤との間 12。スマホは上下 4 ずつ。 */
 const NAVIGATION_HEIGHT = 52;
 const PHONE_NAVIGATION_HEIGHT = 48;
+/** スマホの欄の下端と、ブラウザの帯や端末のホームの線との間。 */
+const PHONE_BOTTOM = 8;
 
 /** 欄の高さに、行がちょうど入る高さまで広げた行。余りの分は、下端に行の途中を見せずに「ほか n」が埋める。 */
 function fittingRow(row: number, height: number): number {
@@ -68,13 +70,20 @@ const NOTICE = 56;
 const HEAD = 52;
 const ROW = 44;
 const PHONE_HEAD = 44;
-/** スマホで初めに出す手の数の上限。ほかでは、欄の高さに入るだけ出す。 */
+/** スマホの低い欄に、初めに出す手の数の上限。 */
 export const SHOWN_MOVES = 8;
 const PHONE_ROWS = 5;
 /** 押せる高さを保って、行を詰める限り。 */
 const LOWEST_ROW = 40;
 
 const LINE_ROW = 32;
+/** 「ほか n」の行を、手の行より低くしてよい分。 */
+const MORE_SQUEEZE = 4;
+
+/** 「ほか n」の高さ。`left` は、手の行と同じ高さにしたときの余り。1 行に満たなければ足して、欄の下端にそろえる。 */
+export const moreHeight = (row: number, left: number) =>
+    left >= -MORE_SQUEEZE && left < row ? row + left : row;
+
 /** 次の手の見出しと列の名前の下に、2 行と、次の行の途中が見える高さ。 */
 const LOWEST_MOVES = HEAD + BOOK_COLUMNS_HEIGHT + 2.5 * ROW + CARD_BORDER;
 /** 棋譜の見出しの下に、3 行が見える高さ。 */
@@ -120,12 +129,16 @@ function phoneLayout(w: number, h: number): BookLayout {
     const cell = cellIn(w + 16, h - around);
     const pageHeight = Math.max(h, boardHeightOf(cell) + around);
     const panelHeight =
-        pageHeight - APP_HEADER_HEIGHT - boardHeightOf(cell) - PHONE_NAVIGATION_HEIGHT;
+        pageHeight -
+        APP_HEADER_HEIGHT -
+        boardHeightOf(cell) -
+        PHONE_NAVIGATION_HEIGHT -
+        PHONE_BOTTOM;
     const room = panelHeight - PHONE_HEAD - BOOK_COLUMNS_HEIGHT;
     // 全部が入る高さまで詰める。入らない窓では、下の端に行の途中が見えて、続きがあると分かるようにする。
     const heights = Array.from({ length: ROW - LOWEST_ROW + 1 }, (_, i) => LOWEST_ROW + i);
     const moveRow =
-        heights.filter((row) => row * (SHOWN_MOVES + 1) <= room).at(-1) ??
+        heights.filter((row) => row * (SHOWN_MOVES + 1) <= room + MORE_SQUEEZE).at(-1) ??
         heights.find((row) => Math.abs(((room / row) % 1) - 0.5) < 0.2) ??
         LOWEST_ROW;
     return {
@@ -232,9 +245,6 @@ export function bookLayout(w: number, h: number): BookLayout {
     };
 }
 
-/** ツリーで、列の上に置く帯の高さ。 */
-export const TREE_BAR = 40;
-
 /** 「次の手」の欄の、枠を除いた幅。 */
 export const tableWidth = ({ kind, movesWidth }: Pick<BookLayout, "kind" | "movesWidth">) =>
     movesWidth - (kind === "phone" ? 0 : CARD_BORDER);
@@ -271,15 +281,20 @@ export function treeColumns(layout: BookLayout): TreeColumns {
 
 /** 初めに出す候補の選び方。 */
 export interface ShownRule {
-    limit: number;
-    /** 最善に近い手だけにする。 */
-    near: boolean;
+    /** 欄の高さに入る手の数。 */
+    fits: number;
+    /** 最善に近い手は、欄に入らなくても、この数まで出す。 */
+    near: number;
 }
 
-/** 欄の高さに入る手の数。最後の 1 行は「ほか n」に使う。`above` は、見出しと列の名前のほかに上に出す物の高さ。 */
+/** 高さ `room` に入る手の数。最後の 1 行は「ほか n」に使う。 */
+export const fittingMoves = ({ kind, moveRow }: BookLayout, room: number): ShownRule => ({
+    fits: Math.max(3, Math.floor((room + MORE_SQUEEZE) / moveRow) - 1),
+    near: kind === "phone" ? SHOWN_MOVES : 0,
+});
+
+/** `above` は、見出しと列の名前のほかに上に出す物の高さ。 */
 export function shownRule(layout: BookLayout, height: number, above = 0): ShownRule {
-    const { kind, headHeight, moveRow } = layout;
-    if (kind === "phone") return { limit: SHOWN_MOVES, near: true };
-    const room = height - CARD_BORDER - headHeight - BOOK_COLUMNS_HEIGHT - above;
-    return { limit: Math.max(3, Math.floor(room / moveRow) - 1), near: false };
+    const border = layout.kind === "phone" ? 0 : CARD_BORDER;
+    return fittingMoves(layout, height - border - layout.headHeight - BOOK_COLUMNS_HEIGHT - above);
 }

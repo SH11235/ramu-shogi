@@ -24,7 +24,7 @@ export function ExportBar({ exporting }: { exporting: BookExport }) {
     const { book } = useBookViewer();
     const { phase } = exporting;
     return (
-        <div className="min-h-0 overflow-y-auto px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:px-3 md:pb-3">
+        <div className="min-h-0 overflow-y-auto p-2 md:px-3 md:pb-3">
             {/* 中身は段ごとに替わる。読み上げる所は、替わる前から置いておく。 */}
             <p role="status" className="sr-only">
                 {phase.kind === "done" && madeText(book)}

@@ -19,8 +19,7 @@ export interface MoveRow {
 export type RowPut =
     /** `steps` は、途中の手も含む。`lands` は、指すと定跡の局面に戻る手の、読んだ値の代わりに入る値。 */
     | { kind: "add"; steps: AddedStep[]; lands: number | null }
-    /** 値が定跡と同じか、足したときより浅く読んだ間 (`same`) は、替えることが無い。 */
-    | { kind: "revise"; steps: AddedStep[]; same: boolean };
+    | { kind: "revise"; steps: AddedStep[] };
 
 /** `count` は、続けて足した手も含めて消える手の数。 */
 export interface RowUndo {
@@ -33,9 +32,13 @@ export interface RowUndo {
 export interface RowActions {
     put: RowPut | null;
     undo: RowUndo | null;
-    /** 値が先の手から決まるので、ここでは替えられない。 */
-    isDerived: boolean;
+    /** 値を決めている先の手。ここでは替えられない。 */
+    source: RowSource | null;
 }
+
+export type RowSource =
+    /** 最善の続きの最後の手。`ply` は手数で、長くて数え切れていなければ null。 */
+    { ply: number | null } | "repetition";
 
 /**
  * `index` の局面へ来るまでの、定跡に無い手。候補手がある局面まで手順をさかのぼる。
@@ -63,17 +66,23 @@ const groupOf = (groups: readonly AddedGroup[], sfen: string, usi: string) =>
             group.steps.some((step, i) => group.used[i] && step.sfen === sfen && step.usi === usi),
     );
 
-/** この手の値が、先の局面から決まるか。行き先が定跡に載っていれば、使える手が無くてもそうなる。 */
-function isDerived(
+/**
+ * この手の値を決めている所。行き先が定跡に載っていれば、使える手が無くても、値はこの手に付いていない (`"empty"`)。
+ * この手に付いていれば null。
+ */
+function sourceOf(
     { usi, count, empty, end }: AheadMove,
     line: readonly ViewerPosition[],
     from: ViewerPosition,
-): boolean {
-    if (count > 0 || empty) return true;
-    if (end !== "repetition") return false;
-    // 手順の前の局面へ戻る手。その局面が定跡に無ければ、値はこの手に付いている。
-    const to = sfenAfter(from.position, usi);
-    return !line.some(({ sfen, known }) => sfen === to && known === false);
+): RowSource | "empty" | null {
+    if (end === "repetition") {
+        if (count > 0) return "repetition";
+        // 手順の前の局面へ戻る手。その局面が定跡に無ければ、値はこの手に付いている。
+        const to = sfenAfter(from.position, usi);
+        return line.some(({ sfen, known }) => sfen === to && known === false) ? null : "repetition";
+    }
+    if (count > 0) return { ply: end === "limit" ? null : from.ply + 1 + count };
+    return empty ? "empty" : null;
 }
 
 interface Selection {
@@ -88,7 +97,10 @@ interface Selection {
     writable: boolean;
 }
 
-/** 行の手に対してできること。読んでいる間も、止めた後も同じにする。まだ読んでいない手には、入れる値が無い。 */
+/**
+ * 行の手に対してできること。読んでいる間も、止めた後も同じにする。まだ読んでいない手には、入れる値が無い。
+ * 値が定跡と同じか、足したときより浅く読んだ間は、替えることが無い。
+ */
 export function rowActions({
     line,
     index,
@@ -98,23 +110,24 @@ export function rowActions({
     groups,
     writable,
 }: Selection): RowActions {
-    if (!writable) return { put: null, undo: null, isDerived: false };
+    if (!writable) return { put: null, undo: null, source: null };
     const from = line[index];
     const { sfen, ply, known } = from;
     const group = groupOf(groups, sfen, usi);
     const undo: RowUndo | null = group
         ? { kind: "undo", id: group.id, count: undoCount(groups, group.id) }
         : null;
-    const derives = book !== null && ahead !== undefined && isDerived(ahead, line, from);
-    const actions = { put: null, undo, isDerived: derives };
-    if (!read || derives) return actions;
+    const actions = { put: null, undo, source: null };
+    if (!read) return actions;
     const value = bookValueOf(read.score);
     const step: AddedStep = { sfen, ply, usi, value, depth: read.depth };
     if (book) {
-        if (ahead === undefined) return actions;
+        const source = ahead && sourceOf(ahead, line, from);
+        if (source === undefined || source === "empty") return actions;
+        if (source) return { ...actions, source };
         const added = group?.steps.find((at) => at.sfen === sfen && at.usi === usi);
         const same = value === book.value || read.depth <= (added?.depth ?? 0);
-        return { ...actions, put: { kind: "revise", steps: [step], same } };
+        return { ...actions, put: same ? null : { kind: "revise", steps: [step] } };
     }
     if (group) return actions;
     const before = known === null ? null : stepsBefore(line, index);

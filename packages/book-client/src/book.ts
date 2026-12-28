@@ -520,9 +520,11 @@ export async function openBook(parts: BookParts, signal?: AbortSignal): Promise<
         });
         await Promise.race([additions.api.settle(), stopped]);
         // 値を替えただけの手は、先をたどらなくても、書く値に入っている。
-        const through = state.additions.groups.flatMap(({ line, used, status }) =>
+        const added = state.additions.groups.flatMap(({ line, used, status }) =>
             line && used.some((is, i) => is && !status?.[i]?.before) ? [line] : [],
         );
+        // 書き出した定跡では、どれが足した手か分からない。見ている手順だけは、条件に合わなくても残す。
+        const through = [request.line, ...added];
         const input = { request, through, name: `${stemOf(name)}-cut.${info.format}` };
         return rested(
             ask(job, "cut", input, {

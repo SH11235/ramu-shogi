@@ -115,14 +115,23 @@ export function CutPanel() {
 
     const change = (next: Partial<ChosenConditions>) => setConditions({ ...conditions, ...next });
 
+    // 書き出しと同じく、保存するまでは保存を、保存した後は開くのを主役にする。
+    const saved = cut.handle !== null || cut.downloaded;
     const steps = [
-        { label: t("bookPage.cut.save"), action: cut.save, variant: "outline" },
         {
-            label: t(cut.handle || cut.downloaded ? "bookPage.export.open" : "bookPage.cut.open"),
+            id: "save",
+            label: t("bookPage.cut.save"),
+            action: cut.save,
+            variant: saved ? "outline" : "default",
+        },
+        {
+            id: "open",
+            label: t(saved ? "bookPage.export.open" : "bookPage.cut.open"),
             action: cut.open,
-            variant: "default",
+            variant: saved ? "default" : "outline",
         },
     ] as const;
+    const prunes = margins.sente !== null || margins.gote !== null;
 
     // 数え始めたばかりなら、前の条件の大きさを残しておく。
     const size = result ?? (found === 0 ? last : null);
@@ -160,7 +169,9 @@ export function CutPanel() {
                         disabled={running}
                         onChange={(gote) => change({ margins: { ...margins, gote } })}
                     />
-                    <p className="text-xs text-wafuu-sumi-light">{t("bookPage.cut.rest")}</p>
+                    <p className={cn("text-xs text-wafuu-sumi-light", !prunes && "invisible")}>
+                        {t("bookPage.cut.rest")}
+                    </p>
                 </fieldset>
                 <Question
                     title={t("bookPage.cut.plies")}
@@ -185,8 +196,8 @@ export function CutPanel() {
                         >
                             <span
                                 className={cn(
-                                    "text-base font-medium",
-                                    size !== result && "text-wafuu-sumi-light",
+                                    "text-base",
+                                    result ? "font-medium" : "text-wafuu-sumi-light",
                                 )}
                             >
                                 {size
@@ -216,9 +227,9 @@ export function CutPanel() {
                         </Button>
                     ) : (
                         <div className="flex gap-2">
-                            {steps.map(({ label, action, variant }) => (
+                            {steps.map(({ id, label, action, variant }) => (
                                 <Button
-                                    key={variant}
+                                    key={id}
                                     variant={variant}
                                     className="max-md:flex-1"
                                     disabled={running || problem?.next === "narrow"}

@@ -64,8 +64,8 @@ it("続けて定跡に無い手では、言葉を線にして、読み上げに�
 });
 
 it("棋譜を止めた所は、手とわけを書いた、押せない箱にする", () => {
-    const v = render(<BookLineStop title="15手目 ☗4八飛 は反則" why="二歩です" />);
-    expect(v.container.textContent).toBe("15手目 ☗4八飛 は反則二歩です");
+    const v = render(<BookLineStop ply={15} name="☗4八飛" note="反則" />);
+    expect(v.container.textContent).toBe("15☗4八飛反則");
     expect(v.queryByRole("button")).toBeNull();
 });
 

@@ -1,6 +1,9 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import type { BookViewer } from "../viewer/context";
 
+/** 検討を始めるボタンに付ける、利用の記録の名前。止めるときは付けない。 */
+export const ANALYZE = { usageAction: "book.analyze" };
+
 export interface AnalysisSwitch {
     /** 読んでいる。どの局面へ移っても、続けてその局面を読む。 */
     reading: boolean;

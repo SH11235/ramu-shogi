@@ -1,5 +1,4 @@
 import type { PositionState } from "@shogi/app-core";
-import { cn } from "@shogi/design-system";
 import {
     convertPvToDisplay,
     type MoveDisplayNotation,
@@ -46,61 +45,50 @@ const widthOf = (text: string) => textWidth(text, LETTER);
 /** 続きの手の間。 */
 const REPLY_GAP = 6;
 const DOTS = 14;
-/** 棋譜の行と同じ書き方の、手数とその右の間。 */
-const plyWidth = (ply: number) => widthOf(`${ply}`) + 4;
 /** 開いた続きの、字の左右の余白。 */
 const CELL_PAD = 6;
 
-/** 行の右側に出すもの。 */
+/** 閉じた行に出すもの。 */
 interface AheadPlace {
     /** 頭から並べる数。 */
-    shown: number;
-    /** 頭の後に、省いた手がある。 */
+    count: number;
+    /** 並べた手の先にも、まだ続く。 */
     dots: boolean;
-    /** 最後の手か、最後の手の代わりの言葉も出す。 */
-    last: boolean;
+    /** 終わりの言葉も出す。 */
+    closes: boolean;
 }
 
 interface PlaceAheadOptions {
-    /** 初めの続きの手の手数。 */
-    ply: number;
+    /** 使える幅。 */
     room: number;
-    /** 最後の手の代わりに書く言葉。 */
+    /** 最後の手の後に書く言葉。 */
     ending?: string;
     /** 最後の手の先にも、まだ続く。 */
     more?: boolean;
-    /** 頭と最後の手を、2 段に分ける。 */
-    stacked?: boolean;
 }
 
-/** `room` に、字を切らずに入るだけの続きの頭と、最後の手を選ぶ。 */
+/** 1 段に、字を切らずに入るだけの続きの頭を選ぶ。 */
 export function placeAhead(
     names: readonly string[],
-    { ply, room, ending, more = false, stacked = false }: PlaceAheadOptions,
+    { room, ending, more = false }: PlaceAheadOptions,
 ): AheadPlace {
-    const total = names.length;
-    const wide = names.map((name) => widthOf(name) + REPLY_GAP);
-    const all = wide.reduce((sum, width) => sum + width, 0);
-    const after = more ? DOTS : 0;
     const closing = ending === undefined ? 0 : widthOf(ending);
-    if (all + closing + after <= room) return { shown: total, dots: false, last: closing > 0 };
-
-    const heads = (left: number) => {
-        let used = 0;
-        const over = wide.findIndex((width) => {
-            used += width;
-            return used > left;
+    /** 右に `reserved` を空けて、入る数。 */
+    function fill(reserved: number): number {
+        let left = room - reserved;
+        const next = names.findIndex((name) => {
+            left -= widthOf(name) + REPLY_GAP;
+            return left < 0;
         });
-        return over === -1 ? total : over;
-    };
-    const tail =
-        (closing || plyWidth(ply + total - 1) + widthOf(names[total - 1] ?? "")) + after + DOTS;
-    const shown = heads(stacked ? room : room - tail);
-    if (shown > 0 && tail <= room) {
-        return { shown, dots: shown < total - (closing > 0 ? 0 : 1), last: true };
+        return next < 0 ? names.length : next;
     }
-    const only = heads(room - DOTS);
-    return { shown: only, dots: only > 0, last: false };
+    if (fill(closing + (more ? DOTS : 0)) === names.length) {
+        return { count: names.length, dots: more, closes: closing > 0 };
+    }
+    const closed = fill(DOTS + closing);
+    if (closing > 0 && closed > 0) return { count: closed, dots: true, closes: true };
+    // 1 手も入らなくても、続きの無い手と見分けられるように、続くことは示す。
+    return { count: fill(DOTS), dots: room >= DOTS, closes: false };
 }
 
 /** 開いた続きの 1 段。手の並びか、手と手の間に書く言葉。 */
@@ -176,69 +164,30 @@ export const rem = (length: number) => `${length / 16}rem`;
 interface BookAheadTextProps {
     names: readonly string[];
     place: AheadPlace;
-    /** 初めの続きの手の手数。 */
-    ply: number;
     ending?: string;
-    more?: boolean;
-    stacked?: boolean;
 }
 
-/** 閉じた行の続き。入るだけの頭と、最後の手を棋譜の行と同じ書き方で出す。 */
-export function BookAheadText({ names, place, ply, ending, more, stacked }: BookAheadTextProps) {
-    const { shown, dots, last } = place;
-    const lastPly = ply + names.length - 1;
-    const mark = (
-        <span className="shrink-0 text-center text-wafuu-sumi-light" style={{ width: rem(DOTS) }}>
-            …
-        </span>
-    );
-    const plies = names.map((name, i) => ({ at: ply + i, name }));
-    const heads = plies.slice(0, shown).map(({ at, name }) => (
-        <span key={at} className="shrink-0" style={{ width: rem(widthOf(name) + REPLY_GAP) }}>
-            {name}
-        </span>
-    ));
-    const closing = last && (
-        <>
-            {ending ?? (
-                <>
-                    <span
-                        className="shrink-0 font-mono text-wafuu-sumi-light"
-                        style={{ width: rem(plyWidth(lastPly)) }}
-                    >
-                        {lastPly}
-                    </span>
-                    {names.at(-1)}
-                </>
-            )}
-            {more && mark}
-        </>
-    );
-    if (stacked) {
-        return (
-            <span className="min-w-0 text-xs leading-4 whitespace-nowrap">
-                <span className="flex">
-                    {heads}
-                    {!last && (dots || more) && mark}
-                </span>
-                {last && (
-                    <span className="flex">
-                        {dots && mark}
-                        {closing}
-                    </span>
-                )}
-            </span>
-        );
-    }
+/** 閉じた行の続き。入るだけの頭を並べ、その先にも続くなら「…」で終える。長さと残りの手は、続きを開いて見る。 */
+export function BookAheadText({ names, place, ending }: BookAheadTextProps) {
+    // 同じ名前の手が 2 度出ることがある。
+    const heads = names.slice(0, place.count).map((name, at) => ({ at, name }));
     return (
-        <span className="flex min-w-0 flex-1 items-center text-xs whitespace-nowrap">
-            {heads}
-            {dots && mark}
-            {last ? (
-                <span className={cn("flex items-center", dots && "ms-auto")}>{closing}</span>
-            ) : (
-                more && !dots && mark
+        <span className="flex min-w-0 items-center text-xs leading-4 whitespace-nowrap">
+            {heads.map(({ at, name }) => (
+                <span
+                    key={at}
+                    className="shrink-0"
+                    style={{ width: rem(widthOf(name) + REPLY_GAP) }}
+                >
+                    {name}
+                </span>
+            ))}
+            {place.dots && (
+                <span className="shrink-0 text-wafuu-sumi-light" style={{ width: rem(DOTS) }}>
+                    …
+                </span>
             )}
+            {place.closes && <span>{ending}</span>}
         </span>
     );
 }

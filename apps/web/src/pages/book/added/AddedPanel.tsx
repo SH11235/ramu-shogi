@@ -86,7 +86,7 @@ export function AddedPanel({ analysis, exporting }: AddedPanelProps) {
     async function clear() {
         const confirmed = await confirmDialog({
             title: t("bookPage.added.confirmClear", { n: moves }),
-            actionLabel: t("bookPage.added.undo"),
+            actionLabel: t("bookPage.added.undo", { n: moves }),
             cancelLabel: t("bookPage.open.cancel"),
         });
         if (confirmed) await undo(edits.clear());
@@ -172,6 +172,11 @@ export function AddedPanel({ analysis, exporting }: AddedPanelProps) {
             0,
         ),
     );
+    /** 同じ手がほかの手順にもあれば、どの局面の手かも書く。 */
+    const titleOfOther = (move: AddedMove) =>
+        others.some((other) => other !== move && nameOf(other) === nameOf(move))
+            ? placeName(move, openingOf(move.line), notation)
+            : null;
     const heading = (key: string, text: string): VirtualRow => ({
         key,
         height: HEADING_HEIGHT,
@@ -186,13 +191,14 @@ export function AddedPanel({ analysis, exporting }: AddedPanelProps) {
         ...(others.length > 0
             ? [heading("others", t("bookPage.added.others", { n: others.length }))]
             : []),
-        ...others.map(
-            (move): VirtualRow => ({
+        ...others.map((move): VirtualRow => {
+            const title = titleOfOther(move);
+            return {
                 key: `others ${move.step.sfen} ${move.step.usi}`,
-                height: movesHeight([[move]], nameOf, width, false),
-                node: () => movesRow([[move]], null),
-            }),
-        ),
+                height: movesHeight([[move]], nameOf, width, title !== null),
+                node: () => movesRow([[move]], title),
+            };
+        }),
         ...entries.filter(({ inFile }) => inFile).map(rowOf),
     ];
     const whole = rowsHeight(rows);
@@ -290,7 +296,10 @@ export function AddedPanel({ analysis, exporting }: AddedPanelProps) {
                 <div className="flex shrink-0 flex-col items-start gap-3 px-2 py-3 md:px-3">
                     <p className="[word-break:auto-phrase]">{t("bookPage.added.empty")}</p>
                     <div className="flex flex-wrap gap-2">
-                        <Button onClick={analysis.start}>{t("bookPage.viewer.analyze")}</Button>
+                        {/* 検討の上に重ねた欄なら、閉じれば検討に戻る。 */}
+                        {!analysis.open && (
+                            <Button onClick={analysis.start}>{t("bookPage.viewer.analyze")}</Button>
+                        )}
                         <Button variant="outline" disabled={locked} onClick={() => void load()}>
                             {t("bookPage.added.import")}
                         </Button>

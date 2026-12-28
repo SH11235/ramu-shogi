@@ -134,6 +134,26 @@ describe("一緒に取り消す手", () => {
         expect(idsWith([direct, after], "まっすぐ")).toEqual(["まっすぐ", "先"]);
     });
 
+    it("値を替えた手は、前に足した同じ手も一緒に取り消し、消える手を 1 度だけ数える", () => {
+        const old = { ...second, used: [false] };
+        const again = { ...second, id: "替えた" };
+        const all = [first, old, third, again];
+        expect(idsWith(all, "替えた")).toEqual(["続き", "その続き", "替えた"]);
+        expect(undoCount(all, "替えた")).toBe(2);
+        expect(idsWith(all, "最初")).toEqual(["最初", "続き", "その続き", "替えた"]);
+        expect(undoCount(all, "最初")).toBe(3);
+        expect(shown(all)).toEqual(["3g3f 8d8e 2f2e"]);
+    });
+
+    it("ファイルから読み込んだ手の値を替えたら、読み込んだ値へ戻し、ファイルを取り消しても自分の手は残す", () => {
+        const file = loaded("F", group("", BASE, "3g3f 8d8e 2f2e"));
+        const mine = { ...first, id: "替えた" };
+        expect(idsWith([{ ...file, used: [false, true, true] }, mine], "替えた")).toEqual([
+            "替えた",
+        ]);
+        expect(idsWith([{ ...first, used: [false] }, file], "F")).toEqual(["F"]);
+    });
+
     it("まだ調べていない手は、つながりが分からないので残す", () => {
         expect(idsWith([first, { ...second, status: null }], "最初")).toEqual(["最初"]);
     });

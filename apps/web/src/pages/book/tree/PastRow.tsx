@@ -19,10 +19,7 @@ function PathFace({ current }: { current: boolean }) {
     return (
         <span aria-hidden="true" className="absolute inset-0 -z-1 bg-background">
             <span
-                className={cn(
-                    "block size-full",
-                    current ? "bg-wafuu-kin/40" : "bg-wafuu-washi-warm",
-                )}
+                className={cn("block size-full", current ? "bg-wafuu-kin/45" : "bg-wafuu-kin/25")}
             />
         </span>
     );
@@ -39,8 +36,12 @@ interface PastRowProps {
     /** 指した手。 */
     chosen: boolean;
     current: boolean;
-    /** 候補手に無い手。まだ定跡を引き終えていなければ null。 */
-    unlisted: "outside" | "returns" | null;
+    /** 候補手に無い手が、指すと着く定跡の局面の値。着かないか、まだ調べていなければ null。 */
+    landed: number | null;
+    /** 候補手に無く、指しても定跡の局面に着かない手。 */
+    outside: boolean;
+    /** 定跡に、この手の先が無いときの終わり方。 */
+    end: "stop" | "repetition" | "limit" | null;
     onSelect: () => void;
 }
 
@@ -52,24 +53,27 @@ export function PastRow({
     width,
     chosen,
     current,
-    unlisted,
+    landed,
+    outside,
+    end,
     onSelect,
 }: PastRowProps) {
-    const digits = book?.value == null ? "" : signed(book.value);
+    const value = book ? book.value : landed;
+    const digits = value === null ? "" : signed(value);
     const tags = [
         book?.origin === "added" && t("bookPage.moves.added"),
         book?.origin === "revised" && t("bookPage.moves.revised"),
         played && t("bookPage.moves.record"),
-        unlisted === "outside" && t("bookPage.line.outside"),
-        unlisted === "returns" && t("bookPage.line.returns"),
+        landed !== null && t("bookPage.line.returns"),
+        landed === null && outside && t("bookPage.line.outside"),
+        end === "stop" && t("bookPage.moves.ends"),
+        end === "repetition" && t("bookPage.moves.repetition"),
     ].filter((tag) => tag !== false);
     const label = [
         title,
-        rank !== null && book?.value != null && t("bookPage.line.rank", { n: rank }),
-        book &&
-            (book.value === null
-                ? t("bookPage.moves.noValue")
-                : t("bookPage.moves.value", { value: digits })),
+        rank !== null && value !== null && t("bookPage.line.rank", { n: rank }),
+        value !== null && t("bookPage.moves.value", { value: digits }),
+        book && value === null && t("bookPage.moves.noValue"),
         ...tags,
     ];
     const room = width - AROUND_NAME - digits.length * DIGIT;
@@ -103,32 +107,28 @@ export function PastRow({
             >
                 {rank}
             </span>
-            <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-0.5">
-                    <span
-                        className={cn(
-                            "min-w-0 flex-1",
-                            wraps ? "leading-4 break-all" : "whitespace-nowrap",
-                            small && "text-xs",
-                            tag && "leading-4",
-                        )}
-                    >
-                        {name}
-                    </span>
-                    {book && (
-                        <span className="shrink-0 text-xs">
-                            {book.value === null ? (
-                                <BookNoValue label={t("bookPage.moves.noValue")} />
-                            ) : (
-                                <BookScore value={book.value} faint={!chosen} />
-                            )}
-                        </span>
+            <span className="me-0.5 min-w-0 flex-1">
+                <span
+                    className={cn(
+                        "block",
+                        wraps ? "leading-4 break-all" : "whitespace-nowrap",
+                        small && "text-xs",
+                        tag && "leading-4",
                     )}
+                >
+                    {name}
                 </span>
                 {tag && (
                     <span className="block text-xs leading-4 font-normal whitespace-nowrap">
                         {tag}
                     </span>
+                )}
+            </span>
+            <span className="shrink-0 text-xs">
+                {value !== null ? (
+                    <BookScore value={value} faint={!chosen} />
+                ) : (
+                    book && <BookNoValue label={t("bookPage.moves.noValue")} />
                 )}
             </span>
         </button>

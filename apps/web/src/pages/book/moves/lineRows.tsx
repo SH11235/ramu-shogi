@@ -54,10 +54,6 @@ export function lineRows({
     keyPrefix = "",
 }: LineRowsOptions): VirtualRow[] {
     const labels = lineLabels();
-    const notes = {
-        outside: t("bookPage.line.outside"),
-        returns: t("bookPage.line.returns"),
-    };
     return line.map(({ ply, move, passed }, i) => ({
         key: `${keyPrefix}${ply}`,
         height,
@@ -73,15 +69,17 @@ export function lineRows({
             const { sfen, position, moves, move: before } = line[i - 1];
             const name = formatBookMove(position, move, notation, before);
             const found = moves.find(({ usi }) => usi === move);
-            const note = unlisted(line, i);
+            const outside = unlisted(line, i);
+            /** 候補手に無い手でも、着いた局面が定跡にあれば、その局面の値を書く。 */
+            const landed = outside === "returns" ? line[i].moves[0].value : undefined;
             return (
                 <BookLineRow
                     {...shared}
                     ply={ply}
                     name={withTurnMark(position.turn, name)}
-                    value={found?.value}
-                    note={note ? notes[note] : undefined}
-                    repeats={note === "outside" && unlisted(line, i - 1) === "outside"}
+                    value={found ? found.value : landed}
+                    note={outside === "outside" ? t("bookPage.line.outside") : undefined}
+                    repeats={unlisted(line, i - 1) === "outside"}
                     changed={changed.has(moveKey(sfen, move))}
                     added={found?.origin === "added"}
                     extended={!passed}
@@ -108,10 +106,13 @@ export const foldRow = (
     height: number,
 ): VirtualRow => ({ key, height, node: () => <BookLineFold {...fold}>{text}</BookLineFold> });
 
-/** 棋譜を途中で止めた所。 */
-export const stopRow = (stop: { title: string; why: string }, height: number): VirtualRow => ({
+/** 棋譜を途中で止めた手。 */
+export const stopRow = (
+    stop: { ply: number; name: string; note: string },
+    height: number,
+): VirtualRow => ({
     key: "stop",
-    height: 2 * height,
+    height,
     node: () => <BookLineStop {...stop} />,
 });
 

@@ -174,7 +174,7 @@ function InlineReadBoard({ sfen, flipped = false, marked = [], busy, onSquare }:
                 position={position}
                 sfen={sfen}
                 lastMove={null}
-                arrows={null}
+                moves={null}
                 narrow={layout.kind === "phone"}
                 override={{
                     position,
@@ -200,7 +200,9 @@ function ImageSlot({ children }: { children: ReactNode }) {
     return (
         slot &&
         createPortal(
-            <div className="size-full rounded-md bg-wafuu-washi-warm">{children}</div>,
+            <div className={cn("size-full rounded-md", !children && "bg-wafuu-washi-warm")}>
+                {children}
+            </div>,
             slot,
         )
     );
@@ -333,7 +335,8 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
         busy,
         onSquare(square: Square) {
             setDraft(inspect(draft, square));
-            rows.current?.scrollIntoView?.({ block: "nearest" });
+            // 押した升の行が描かれてから送る。
+            requestAnimationFrame(() => rows.current?.scrollIntoView?.({ block: "nearest" }));
         },
     };
     const found = (
@@ -363,22 +366,28 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
             onOpening={() => setOpening(true)}
         />
     );
+    const hint = (
+        <p className="py-1 text-wafuu-sumi-light">
+            {isUnsure(scan)
+                ? t("bookPage.image.warning")
+                : doubtful.length > 0
+                  ? t("bookPage.image.check", { n: doubtful.length })
+                  : t("bookPage.image.hint")}
+        </p>
+    );
+    // 案内は、盤の右に置ければ、升を押して見直す升が増えても、そこから動かさない。
+    const hintsBeside = !phone && beside > 0 && !allBeside;
     const review = (
         <div ref={rows} inert={busy} className="py-1">
-            <p className="py-1 text-wafuu-sumi-light">
-                {isUnsure(scan)
-                    ? t("bookPage.image.warning")
-                    : doubtful.length > 0
-                      ? t("bookPage.image.check", { n: doubtful.length })
-                      : t("bookPage.image.hint")}
-            </p>
+            {!hintsBeside && hint}
             <ReviewRows draft={draft} setDraft={setDraft} corners={reading.corners} src={src} />
         </div>
     );
-    // 駒を見直すと見つかる局面が替わるので、見直す升があれば先に出す。
-    const reviewsFirst = draft.rows.length > 0;
-    // 直す駒が無い間は案内の 1 行だけなので、盤の右の空きに入れて、下の似た局面を見える所まで上げる。
-    const hintsBeside = !phone && beside > 0 && !reviewsFirst;
+    // 駒を見直すと見つかる局面が替わるので、読み取りに自信の無い升があれば先に出す。利用者が升を押して加えた分は、
+    // 欄の低いスマホでだけ、盤のすぐ下に出す。
+    const reviewsFirst = phone
+        ? draft.rows.length > 0
+        : reading.squares.some(({ doubtful }) => doubtful);
     const rest = (
         <>
             {none && opening && (
@@ -388,7 +397,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
                     reverse={() => setDraft(reverseDraft(draft))}
                 />
             )}
-            {!hintsBeside && !(reviewsFirst && (phone || allBeside)) && review}
+            {!(reviewsFirst && (phone || allBeside)) && review}
             {none && (
                 <section>
                     <h3 className="border-b border-border py-2 text-base font-medium">
@@ -438,7 +447,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
                     <div className="min-w-0 flex-1 pt-3">
                         {allBeside && reviewsFirst && review}
                         {found}
-                        {hintsBeside && review}
+                        {hintsBeside && hint}
                         {allBeside && rest}
                     </div>
                 )}

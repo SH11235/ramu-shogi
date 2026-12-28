@@ -98,7 +98,7 @@ export interface Operations {
     >;
     check: Operation<null, Checked>;
 
-    /** `through` は足した手までの手順。その手は、条件に合わなくても先をたどる。 */
+    /** `through` は、見ている手順と、足した手までの手順。その手は、条件に合わなくても先をたどる。 */
     cut: Operation<{ request: CutRequest; through: BookLine[]; name: string }, CutResult>;
     estimate: Operation<null, ExportCost>;
     export: Operation<

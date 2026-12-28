@@ -17,25 +17,29 @@ import { asOpened, locate, type Received } from "../give/receive";
 import { useRecordOutcome } from "../give/useConclusion";
 import { ViewerGive } from "../give/ViewerGive";
 import type { ImageReview } from "../image/reading";
-import { APP_HEADER_HEIGHT, BOOK_GAP, rem, shownRule, TREE_BAR } from "../layout";
+import { APP_HEADER_HEIGHT, BOOK_GAP, rem, shownRule } from "../layout";
 import { useMoveTable } from "../moves/useMoveTable";
 import type { AfterOpen } from "../open/afterOpen";
 import { openFailure as describeFailure } from "../open/failure";
 import { OpenNotices } from "../open/OpenNotices";
+import { viewName } from "../open/text";
 import { NOT_PLACED } from "../place/placement";
+import { SAMPLE_ID } from "../sample";
 import { useSimilarAsk } from "../similar/ask";
 import { useShowsTree } from "../tree/TreeArea";
-import { useTreeView } from "../tree/useTreeView";
+import { markOf, useTreeView } from "../tree/useTreeView";
 import { covers, useBookLine } from "../useBookLine";
 import { useBookView } from "../useBookView";
 import {
     type BookView,
     backTo,
+    backToPlaced,
     choose,
     flip,
     goBack,
     goTo,
     isBrowsing,
+    isOnPlaced,
     isUntouched,
     openLine,
     openSimilar,
@@ -52,7 +56,7 @@ import {
     useBookViewer,
     type BookViewer as Viewer,
 } from "./context";
-import { FindSheet } from "./FindSheet";
+import { FindMenu } from "./FindMenu";
 import { HelpDialog } from "./HelpDialog";
 import { PANEL_TITLE_HEIGHT } from "./Panel";
 import { besideLine, PanelArea } from "./PanelArea";
@@ -73,6 +77,14 @@ interface BookViewerProps {
     onOpen: (source: BookSource, options?: OpenOptions) => Promise<void>;
     /** 開く前の画面へ。 */
     onClose: () => void;
+}
+
+/** タブの題。付属の定跡の局面なら、いくつも開いたときに見分けられるようにする。ファイルと棋譜の名前は残さない。 */
+function tabTitle({ book, view }: Pick<Viewer, "book" | "view">): string {
+    if (book.id !== SAMPLE_ID || view.given || view.opened.from !== "book") {
+        return t("bookPage.open.title");
+    }
+    return t("bookPage.viewer.tabTitle", { name: viewName(view, book), n: view.ply });
 }
 
 /** 評価値の替わった手を光らせておく時間。 */
@@ -98,11 +110,12 @@ function BookScreen({ override, notice, onDismiss }: ScreenProps) {
     const [reader, setReader] = useState(NOTHING_READ);
     const tree = useTreeView(viewer.view);
     const showsTree = useShowsTree(tree);
-    const above = (showsTree ? TREE_BAR : 0) + (viewer.record ? layout.moveRow : 0);
+    const above = viewer.record ? layout.moveRow : 0;
     const table = useMoveTable(
         analysis,
         reader.readings,
         shownRule(layout, showsTree ? layout.panelHeight : layout.movesHeight, above),
+        `${markOf(view)} ${showsTree}`,
     );
     // 行の足した手を取り消すと、マウスが動くまで、無くなった行の手を見たままになる。
     const isListed = table.rows.some(({ usi }) => usi === preview) || preview === table.played;
@@ -176,7 +189,7 @@ function BookScreen({ override, notice, onDismiss }: ScreenProps) {
     const { asked } = useSimilarAsk();
     // 似た局面を見比べている間は、矢印の手の行が出ていない。
     const compares = asked && !table.reads;
-    const drawsArrows = !viewer.loading && !compares;
+    const drawsMoves = !viewer.loading && !compares;
     return (
         <>
             {analysis.open && (
@@ -192,8 +205,7 @@ function BookScreen({ override, notice, onDismiss }: ScreenProps) {
                     { label: t("seo.siteName"), to: "/", hideOnMobile: true },
                     { label: t("bookPage.open.title"), to: "/book", hideOnMobile: true },
                 ]}
-                // ファイルの名前を、タブとブラウザの履歴に残さない。
-                documentTitle={t("bookPage.open.title")}
+                documentTitle={tabTitle(viewer)}
                 right={
                     phone ? (
                         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
@@ -201,7 +213,7 @@ function BookScreen({ override, notice, onDismiss }: ScreenProps) {
                                 <BookTitle way={way} />
                             </div>
                             {way && <ReturnButton {...way} />}
-                            <FindSheet />
+                            <FindMenu />
                             {menu}
                         </div>
                     ) : (
@@ -219,13 +231,12 @@ function BookScreen({ override, notice, onDismiss }: ScreenProps) {
                 style={{ width: rem(layout.contentWidth), gap: beside ? rem(BOOK_GAP) : 0 }}
             >
                 <BoardColumn
-                    arrows={
-                        // 検討の間の塗った矢印は、いつも今の読みの最善を指す。
-                        drawsArrows
+                    moves={
+                        // 検討の間の矢印は、いつも今の読みの最善を指す。
+                        drawsMoves
                             ? {
                                   best: table.best,
-                                  // 薦める手と見比べる印。1 本だけだと、薦める手に見える。
-                                  next: table.best && (table.played ?? table.next),
+                                  played: table.played,
                                   preview: table.reads || !isListed ? null : preview,
                               }
                             : null
@@ -330,7 +341,8 @@ export function BookViewer({
             locate(book, line, from).then(show, () => show(asGiven));
         },
         openSimilar: (found, index) => update((now) => openSimilar(now, found, index)),
-        goBack: () => update(goBack),
+        goBack: () =>
+            update((now) => (placing.found && isOnPlaced(now) ? backToPlaced(now) : goBack(now))),
         backToOrigin: (ply) => update((now) => backTo(now, ply)),
         setPanel: (panel) => update((now) => setPanel(now, panel)),
         closePanel: () => (entering ? onClose() : update((now) => setPanel(now, "moves"))),
@@ -377,11 +389,11 @@ export function BookViewer({
             className="relative w-full overflow-hidden"
             style={{ height: layout ? rem(layout.pageHeight + room.page) : undefined }}
         >
-            {/* バーの出入りで変わらない窓の高さ (svh) を測る。 */}
+            {/* バーの出入りで変わらず、端末のホームの線にも重ならない高さを測る。 */}
             <div
                 ref={probe}
                 aria-hidden
-                className="pointer-events-none invisible absolute top-0 left-0 h-svh w-full"
+                className="pointer-events-none invisible absolute top-0 left-0 h-[min(100svh,calc(100dvh-env(safe-area-inset-bottom)))] w-full"
             />
             {viewer && (
                 <BookViewerContext value={viewer}>

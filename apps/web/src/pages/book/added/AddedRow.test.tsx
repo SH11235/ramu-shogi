@@ -82,7 +82,7 @@ it("続けて足した手を手数の順に並べ、手ごとに押せて、取�
     expect(container.textContent).toContain("13☗3六歩14☖8六歩深さ 16+3115☗8六歩深さ 16+31");
     fireEvent.click(screen.getByRole("button", { name: "14手目 ☖8六歩" }));
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ step: move(1).step }));
-    fireEvent.click(screen.getByRole("button", { name: `${NAMES.join(" ")} 3手を取り消す` }));
+    fireEvent.click(screen.getByRole("button", { name: `${NAMES.join(" ")} 3手取り消す` }));
     expect(onUndo).toHaveBeenCalledOnce();
 });
 

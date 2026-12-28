@@ -60,9 +60,9 @@ export interface BookCandidateRowProps {
     /** 続きを開いている。`whole` は、その全部で、届くまでは省く。 */
     open?: boolean;
     whole?: BookWhole;
-    /** 手送りの「›」で進む手。`best` と違えば、盤と同じ中を抜いた矢印の印を付け、棋譜の手だと書く。 */
+    /** 手送りの「›」で進む手。 */
     next?: boolean;
-    /** 渡された棋譜で指した手。`best` でも、棋譜の手だと書く。 */
+    /** 渡された棋譜で指した手。盤と同じ枠の印を付け、棋譜の手だと書く。`best` なら、印は矢印の方だけにする。 */
     played?: boolean;
     /** マウスかキーで見ている。盤に、この手の矢印を出している。 */
     looked?: boolean;
@@ -70,8 +70,6 @@ export interface BookCandidateRowProps {
     changed?: boolean;
     /** 検討の間だけ渡す。定跡の値の横に並べる。 */
     read?: BookRead;
-    /** 盤に `best` と `next` の矢印を引いている。引いていなければ、行にも印を付けない。 */
-    arrows?: boolean;
     /** 行の右端のボタンと、その幅。 */
     action?: { node: ReactNode; width: number } | null;
     /** `then` は、続けて進む手。 */
@@ -109,7 +107,7 @@ interface Columns {
     lead: string;
     /** 評価値と続きの手の間。行と、列の間のある列の名前。 */
     ahead: readonly [row: string, head: string];
-    /** 続きの最後の手と、続きを開くボタンの仕切りの間。 */
+    /** 続きと、続きを開くボタンの仕切りの間。 */
     end: number;
     /** 続きの手より前にある物の幅。検討の値の列が増える分は `wider`。 */
     used: number;
@@ -168,9 +166,11 @@ const SLIM: Columns = {
     toggle: 32,
     letters: 3,
 };
-/** 続きを 1 段に並べる幅が無い行か。 */
+/** 列を詰める、狭い行か。 */
 export const isSlim = (width: number) => width < 300;
-const columnsOf = (width: number) => (isSlim(width) ? SLIM : width < 420 ? TIGHT : WIDE);
+/** この幅からは、検討の間も、行の右端のボタンの左に続きの手が入る。 */
+const ROOMY = 460;
+const columnsOf = (width: number) => (isSlim(width) ? SLIM : width < ROOMY ? TIGHT : WIDE);
 /** 続きと、その列の名前を出すか。検討の間の狭い行では、名前の所に読みの深さを置くので、どちらも出さない。 */
 export const showsAhead = (width: number, reads: boolean) => !reads || columnsOf(width) === WIDE;
 /** 行の右端のボタンの、左右の間。 */
@@ -197,14 +197,14 @@ const bookReadText = (
 ) => read(score.kind === "cp" ? signed(score.value) : `${mate}${score.plies ?? ""}`);
 
 function describe(name: string, until: string | null, props: BookCandidateRowProps) {
-    const { move, rank, best, played, next, read, labels } = props;
+    const { move, rank, best, played, read, labels } = props;
     const { value, origin } = move;
     const parts = [
         name,
         !read && rank !== null && value !== null && labels.rank(rank),
         origin === null && (value === null ? labels.outside : labels.returns),
         value === null ? origin !== null && labels.noValue : labels.value(signed(value)),
-        (played || (next && !best)) && labels.record,
+        played && labels.record,
         origin !== null && origin !== "book" && labels[origin],
         read?.score && bookReadText(read.score, labels),
         read?.score && best && labels.rank(1),
@@ -234,16 +234,36 @@ function BookReadScore({ score, mate }: BookReadScoreProps) {
     );
 }
 
-/** 盤の矢印と同じ形の印。塗りは最善、中を抜いた方は棋譜の手。 */
-export function BookArrowMark({ turn, filled }: { turn: PositionState["turn"]; filled: boolean }) {
+interface BookMarkProps {
+    turn: PositionState["turn"];
+}
+
+/** 棋譜の手が盤で着く升と、同じ枠の印。 */
+export function BookPlayedMark({ turn }: BookMarkProps) {
+    return (
+        <span
+            aria-hidden="true"
+            className={cn(
+                "size-4 shrink-0 rounded-sm ring-2 ring-inset",
+                turn === "sente"
+                    ? "bg-wafuu-shu/20 ring-wafuu-shu"
+                    : "bg-wafuu-ai/25 ring-wafuu-ai",
+            )}
+        />
+    );
+}
+
+/** 盤の矢印と同じ形の印。薦める手だけに付ける。 */
+function BookArrowMark({ turn }: BookMarkProps) {
     return (
         <svg
             aria-hidden="true"
             viewBox="2 1 16 18"
             className={cn(
                 "size-4 shrink-0",
-                turn === "sente" ? "stroke-wafuu-shu" : "rotate-180 stroke-wafuu-ai",
-                filled ? (turn === "sente" ? "fill-wafuu-shu" : "fill-wafuu-ai") : "fill-none",
+                turn === "sente"
+                    ? "fill-wafuu-shu stroke-wafuu-shu"
+                    : "rotate-180 fill-wafuu-ai stroke-wafuu-ai",
             )}
             strokeWidth={1.5}
             strokeLinejoin="round"
@@ -253,14 +273,13 @@ export function BookArrowMark({ turn, filled }: { turn: PositionState["turn"]; f
     );
 }
 
-interface RowAheadProps extends Pick<BookCandidateRowProps, "position" | "ply" | "labels"> {
+interface RowAheadProps extends Pick<BookCandidateRowProps, "position" | "labels"> {
     ahead: BookAhead;
-    width: number;
     room: number;
 }
 
 /** 閉じた行の続き。 */
-function RowAhead({ ahead, position, ply, width, room, labels }: RowAheadProps) {
+function RowAhead({ ahead, position, room, labels }: RowAheadProps) {
     const notation = useMoveDisplayNotation();
     const { usi, replies, end } = ahead;
     const repeats = end === "repetition";
@@ -271,13 +290,9 @@ function RowAhead({ ahead, position, ply, width, room, labels }: RowAheadProps) 
         return <span className="text-xs whitespace-nowrap">{text}</span>;
     }
     const names = replyNames(position, usi, replies, notation);
-    const line = {
-        ply: ply + 1,
-        ending: repeats ? labels.repetition : undefined,
-        more: end === "limit",
-        stacked: isSlim(width),
-    };
-    return <BookAheadText names={names} place={placeAhead(names, { ...line, room })} {...line} />;
+    const ending = repeats ? labels.repetition : undefined;
+    const place = placeAhead(names, { room, ending, more: end === "limit" });
+    return <BookAheadText names={names} place={place} ending={ending} />;
 }
 
 /** 次の手の 1 行。続きを開いた行では、その下に続きの全部を並べる。 */
@@ -295,8 +310,6 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                 ? labels.repetition
                 : labels.none
             : null;
-    const { arrows = true } = props;
-    const outlined = !best && (played || next);
     /** 同じ順位の手は、矢印を引くのがどれでも、字の太さをそろえる。 */
     const strong = read ? best : best || rank === 1;
     const tag =
@@ -304,7 +317,7 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
             ? labels.returns
             : origin !== null && origin !== "book"
               ? labels[origin]
-              : played || outlined
+              : played
                 ? labels.record
                 : undefined;
     const columns = columnsOf(size.width);
@@ -348,8 +361,10 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                         className={cn("flex shrink-0 items-center justify-between", columns.mark)}
                     >
                         <span className="flex w-4">
-                            {arrows && (best || outlined) && (
-                                <BookArrowMark turn={position.turn} filled={best} />
+                            {best ? (
+                                <BookArrowMark turn={position.turn} />
+                            ) : (
+                                played && <BookPlayedMark turn={position.turn} />
                             )}
                         </span>
                         {!read && rank !== null && (
@@ -423,15 +438,17 @@ export function BookCandidateRow(props: BookCandidateRowProps) {
                         "flex min-w-0 flex-1 items-center self-stretch",
                         !(columns === SLIM && read) && columns.ahead[0],
                     )}
-                    style={{ marginInlineEnd: rem(columns.end) }}
+                    // 続きを出さない行では、右端のボタンに回す。
+                    style={{ marginInlineEnd: rem(hasAhead || columns === SLIM ? columns.end : 0) }}
                 >
                     {ahead && hasAhead && !(open && whole) && (
-                        <RowAhead {...{ ahead, position, ply, room, labels }} width={size.width} />
+                        <RowAhead {...{ ahead, position, room, labels }} />
                     )}
                 </div>
                 {action && (
+                    // 字の長い言語では、残りの幅に詰める。右端から切れない。
                     <div
-                        className="relative flex shrink-0 justify-end"
+                        className="relative flex min-w-0 justify-end"
                         style={{ width: rem(action.width), marginInlineEnd: rem(ACTION_GAP) }}
                     >
                         {action.node}
@@ -527,7 +544,14 @@ export function BookCandidateColumns({
             {ahead !== undefined && showsAhead(width, read !== undefined) && (
                 <span className={columns.ahead[1]}>{ahead}</span>
             )}
-            <span className="flex min-w-0 flex-1 justify-end pe-2">{children}</span>
+            <span
+                className={cn(
+                    "flex min-w-0 flex-1 justify-end",
+                    columns === SLIM ? "pe-1" : "pe-2",
+                )}
+            >
+                {children}
+            </span>
         </div>
     );
 }
@@ -553,8 +577,8 @@ export function BookToRow({ down = false, className, onPress, children }: BookTo
             onMouseDown={(event) => event.preventDefault()}
             onClick={onPress}
         >
-            <ChevronIcon expanded={!down} className="size-3.5" />
             {children}
+            <ChevronIcon expanded={!down} className="size-3.5" />
         </button>
     );
 }
@@ -576,6 +600,7 @@ export function BookToBestRead(props: BookToBestReadProps) {
     const { name, turn, label, down, onPress, score, mate } = props;
     return (
         <BookToRow down={down} className={BEST_BAND[turn]} onPress={onPress}>
+            <BookArrowMark turn={turn} />
             <span className="sr-only">{label}</span>
             <span className="font-semibold">{name}</span>
             {score && <BookReadScore score={score} mate={mate} />}

@@ -2,7 +2,7 @@ import { t } from "@shogi/i18n";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { useState } from "react";
 import { recordEnd } from "../give/receive";
-import { cutReason, cutText } from "../give/useConclusion";
+import { cutMoveName } from "../give/useConclusion";
 import { type BookView, branchPly, originOf, startsLoose } from "../view";
 import { useBookViewer } from "../viewer/context";
 import { startName } from "../viewer/values";
@@ -81,17 +81,19 @@ export function LineList({ height }: LineListProps) {
     const passed = played + (branchPly(view) === null ? 0 : 1);
     const ends: VirtualRow[] = [];
     if (end !== null && view.opened.cut) {
-        const n = end + 1;
-        const text = view.opened.cut.written;
-        const reason = cutReason({ view, line });
-        // 狭い欄で途中から切れないように、読めないことは下の理由に書く。
-        const title = text
-            ? t("bookPage.line.written", { n, text })
-            : cutText({ view, line }, n, notation);
-        const why = reason ? t("bookPage.line.stoppedBy", { reason }) : t("bookPage.line.stopped");
-        ends.push(stopRow({ title, why }, row));
+        // 止めたわけの全部は、欄の上の帯が言っている。
+        const move = cutMoveName({ view, line }, notation);
+        const stop = {
+            ply: end + 1,
+            name: move || (view.opened.cut.written ?? ""),
+            note: move ? t("bookPage.line.illegalMove") : t("bookPage.line.unreadableNote"),
+        };
+        ends.push(stopRow(stop, row));
     }
-    if (passed < moves.length) ends.push(...continuedRows(moves.slice(passed), row));
+    // 途中で止めた棋譜の下には、定跡の続きを並べない。止めた手の先を読めたように見える。
+    if (ends.length === 0 && passed < moves.length) {
+        ends.push(...continuedRows(moves.slice(passed), row));
+    }
     if (brokenAt !== null) {
         const text = t("bookPage.line.readUntil", { n: brokenAt - 1 });
         ends.push(headingRow("broken", text, row));

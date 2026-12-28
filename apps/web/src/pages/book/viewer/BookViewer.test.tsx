@@ -124,7 +124,9 @@ const title = () => screen.getByRole("heading", { level: 1 }).textContent;
 /** いまの局面の読み上げ。 */
 const place = () => screen.getAllByRole("status")[0].textContent;
 const lineRows = () => {
-    const list = screen.getByRole("heading", { name: "棋譜" }).closest("section") as HTMLElement;
+    const list = screen
+        .getByRole("heading", { name: /^(棋譜|定跡の手順)$/ })
+        .closest("section") as HTMLElement;
     return within(list)
         .getAllByRole("listitem")
         .map(({ textContent }) => textContent?.replace(/別の手$/, ""));
@@ -145,10 +147,11 @@ describe("戻る道", () => {
         expect(
             lineRows().map((row) => row?.replace(/([+-]\d+|定跡にない|定跡に戻る)$/, "")),
         ).toEqual(["0開始局面", "1☗7六歩", "2☖8四歩", "ここから別の手順", "3☗2六歩"]);
-        await press("矢倉の2手目へ戻る");
+        // 題と同じ名前は、もう一度は書かない。
+        await press("2手目へ戻る");
         expect(place()).toBe("2手目 ☖8四歩");
         expect(lineRows()).toEqual(whole);
-        expect(screen.queryByRole("button", { name: "矢倉の2手目へ戻る" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "2手目へ戻る" })).toBeNull();
     });
 
     it("表題は手順を分かれても変わらず、棋譜から分かれたら棋譜へ戻れる", async () => {
@@ -214,37 +217,52 @@ describe("渡された棋譜", () => {
         expect(place()).toBe("3手目 ☗9六歩");
     });
 
-    it("反則の手の前で開き、止めた所と、その先が定跡の続きだと分かる", async () => {
+    it("反則の手の前で開いて、わけを書き、その手を棋譜の終わりにする", async () => {
         const { paste, press } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
         await paste(kifu("甲", "1 ２六歩(27)\n2 ８四歩(83)\n3 ２五歩打\n4 ３四歩(33)"));
         const told = "3手目 ☗2五歩打 は反則";
-        // 候補の上の 1 行と、棋譜の止めた所で、同じ言葉を使う。
-        expect(screen.getAllByText(told)).toHaveLength(2);
-        // 止めた所は、押せる手の行と違う形で、わけも書く。
-        expect(lineRows()).toEqual([
-            "0開始局面",
-            "1☗2六歩+44",
-            "2☖8四歩+38",
-            "3手目 ☗2五歩打 は反則持ち駒にありません。ここから先は開けません",
-            "ここから定跡の続き",
-            "3☗2五歩+40",
-            "4☖8五歩+41",
-        ]);
+        // 止めた手とわけは、候補の上の 1 か所にだけ書く。
+        expect(screen.getAllByText(told)).toHaveLength(1);
+        expect(lineRows()).toEqual(["0開始局面", "1☗2六歩+44", "2☖8四歩+38", "3☗2五歩打反則"]);
+        screen.getByText("持ち駒にありません。ここから先は開けません");
         await press("1 手進む（→）");
-        expect(screen.getAllByText(told)).toHaveLength(2);
+        expect(screen.getAllByText(told)).toHaveLength(1);
+    });
+
+    it("止めた手より先へは送れない", async () => {
+        const { paste, press } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
+        await paste("position startpos moves 2g2f 8c8d 2g2f");
+        await press("最後の局面へ");
+        expect(place()).toBe("2手目 ☖8四歩");
+        for (const name of ["1 手進む（→）", "最後の局面へ"]) {
+            const button = screen.getByRole("button", { name });
+            expect(button.matches(":disabled, [aria-disabled=true]")).toBe(true);
+        }
+    });
+
+    it("定跡から 2 度出たら、出てから戻る手前までを 1 つずつ並べ、押すとその手を選ぶ局面へ移る", async () => {
+        const { paste, press } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
+        await paste("position startpos moves 4i4h 4a4b 4h4i 4b4a 2g2f 3c3d");
+        const list = screen.getByRole("region", { name: "定跡にない手" });
+        const texts = within(list)
+            .getAllByRole("button")
+            .map(({ textContent }) => textContent);
+        expect(texts).toEqual(["1手目 ☗4八金 〜 3手目", "6手目 ☖3四歩"]);
+        await press("6手目 ☖3四歩");
+        expect(place()).toBe("5手目 ☗2六歩");
     });
 
     it("駒の無い升から動かした反則は、升の名前で書く", async () => {
         const { paste } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
         await paste("position startpos moves 2g2f 8c8d 2g2f");
-        expect(screen.getAllByText("3手目 ☗2七 → 2六 は反則")).toHaveLength(2);
+        screen.getByText("3手目 ☗2七 → 2六 は反則");
     });
 
     it("読めない手で止めたら、書かれていた字を見せる", async () => {
         const { paste } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
         await paste(kifu("甲", "1 ２六歩(27)\n2 ８四歩(83)\n3 ２四飛(36)\n4 ３四歩(33)"));
         screen.getByText("3手目「2四飛(36)」は読めませんでした");
-        expect(lineRows()).toContain("3手目「2四飛(36)」読めない手です。ここから先は開けません");
+        expect(lineRows().at(-1)).toBe("32四飛(36)読めない");
     });
 
     it("2 局目から戻ると、表題も 1 局目に戻る", async () => {
@@ -273,13 +291,11 @@ describe("スマホの帯", () => {
         expect(title()).toBe("矢倉付属の定跡");
     });
 
-    it("分かれても題は残し、戻る先の名前と手数のボタンを足す", async () => {
+    it("分かれても題は残し、戻る先の手数のボタンを足す", async () => {
         const { press } = await show(startView(YAGURA, 2, { opening: "yagura" }));
         await press(/^2六歩/);
         expect(title()).toContain("矢倉");
-        const back = screen.getByRole("button", { name: "矢倉の2手目へ戻る" });
-        expect(back.textContent).toBe("矢倉2手目へ");
-        await press("矢倉の2手目へ戻る");
+        await press("2手目へ戻る");
         expect(place()).toBe("2手目 ☖8四歩");
     });
 

@@ -1,7 +1,7 @@
 import { useKifuKeyboardNavigation } from "@shogi/ui/components/shogi-match/hooks/useKifuKeyboardNavigation";
 import { useEffect, useEffectEvent } from "react";
 import type { TreeView } from "../tree/useTreeView";
-import { backTarget, isBrowsing } from "../view";
+import { backTarget, isBrowsing, isOnPlaced } from "../view";
 import type { BookViewer } from "./context";
 import { hasOpenDialog, isTyping } from "./keys";
 import { PLIES_AT_ONCE, stepsOf } from "./steps";
@@ -22,7 +22,7 @@ export function useBookKeys(
     viewer: BookViewer,
     { rows, restOf, disabled, onAnalysis, onHelp }: Options,
 ) {
-    const { view, line, current, actions, loading } = viewer;
+    const { view, line, current, placing, actions, loading } = viewer;
     const first = line[0].ply;
     const steps = stepsOf(viewer);
     const pointed = usePointed();
@@ -69,7 +69,8 @@ export function useBookKeys(
             return act(onAnalysis);
         }
         if (key === "f" || key === "F") return act(actions.flip);
-        if ((key === "b" || key === "B") && backTarget(view)) return act(actions.goBack);
+        const returns = backTarget(view) !== null || (placing.found && isOnPlaced(view));
+        if ((key === "b" || key === "B") && returns) return act(actions.goBack);
     });
     // 手送りのフックより先に登録し、Shift と修飾キーの分を取る。
     useEffect(() => {

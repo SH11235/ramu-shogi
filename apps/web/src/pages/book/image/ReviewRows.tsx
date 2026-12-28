@@ -25,7 +25,7 @@ function OtherPieces({ piece, flip, choose }: OtherPiecesProps) {
     const [open, setOpen] = useState(false);
     return (
         <Popover modal open={open} onOpenChange={setOpen}>
-            <PopoverTrigger className={cn(choice, "text-xs text-wafuu-ai")}>
+            <PopoverTrigger className={cn(choice, "border border-border text-sm")}>
                 {t("bookPage.image.more")}
             </PopoverTrigger>
             <PopoverContent
@@ -80,7 +80,7 @@ export function ReviewRows({ draft, setDraft, corners, src }: ReviewRowsProps) {
                 const name = squareLabel(notation, squares[i]);
                 const undo = t("bookPage.image.undo", { square: name });
                 return (
-                    <li key={i} className="flex h-13 items-center border-b border-border">
+                    <li key={i} className="flex h-13 items-center">
                         <span className={cn("w-10 whitespace-nowrap", doubtful && "font-bold")}>
                             {name}
                         </span>

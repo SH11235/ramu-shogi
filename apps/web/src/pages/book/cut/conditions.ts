@@ -26,10 +26,12 @@ interface BookSize {
 const isLarge = ({ positions, bytes }: BookSize) =>
     positions === null ? bytes > 200 * 2 ** 20 : positions > 2_000_000;
 
-export const initialConditions = (book: BookSize): ChosenConditions => ({
-    margins: { sente: 30, gote: 30 },
-    maxPlies: isLarge(book) ? 20 : null,
-});
+/** 初めは全部を残す。枝を落とすのは、待てない大きさの定跡だけにする。 */
+export function initialConditions(book: BookSize): ChosenConditions {
+    const large = isLarge(book);
+    const margin = large ? 30 : null;
+    return { margins: { sente: margin, gote: margin }, maxPlies: large ? 20 : null };
+}
 
 /** 切り出した定跡が元の半分を超えるなら、元に対する割合。 */
 export function largeShare({ file, positions }: CutResult, original: BookSize): number | null {

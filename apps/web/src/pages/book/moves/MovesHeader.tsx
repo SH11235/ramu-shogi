@@ -6,16 +6,14 @@ import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
 import { SECTION_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
 import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
-import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
+import { ANALYZE, type AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { CARD_BORDER, isNarrow, rem } from "../layout";
 import { useSimilarAsk } from "../similar/ask";
-import { startsLoose } from "../view";
+import { isBookRoute, isUncounted } from "../view";
 import { useBookViewer, type ViewerPosition } from "../viewer/context";
 import { MOVES_TITLE } from "./focusMoves";
+import { TurnMark } from "./TurnMark";
 import { useSlow } from "./useShownPosition";
-
-/** 検討を始めたことを数える。止めたときは数えない。 */
-const ANALYZE = { usageAction: "book.analyze" };
 
 export type MovesShown = "line" | "table" | "tree";
 
@@ -25,62 +23,42 @@ interface MovesHeaderProps {
     onShow: (shown: MovesShown) => void;
     /** 表の代わりに、似た局面を出している。 */
     similar: boolean;
+    /** 欄の中に、検討を始めるボタンを出している。 */
+    asks: boolean;
     analysis: AnalysisSwitch;
-    /** 選べる手を並べている。 */
-    chooses: boolean;
-    /** 検討の値を並べている。 */
-    reads: boolean;
 }
 
 /** 次の手の欄の見出し。表とツリー、検討の開始と停止、手数の桁で、ボタンの位置を変えない。 */
-export function MovesHeader(props: MovesHeaderProps) {
-    const { at, shown, onShow, similar, analysis, reads } = props;
+export function MovesHeader({ at, shown, onShow, similar, asks, analysis }: MovesHeaderProps) {
     const { layout, loading, view } = useBookViewer();
     const slow = useSlow(loading);
-    const phone = layout.kind === "phone";
-    const { turn } = at.position;
     const { asked, close } = useSimilarAsk();
+    const phone = layout.kind === "phone";
+    const narrow = isNarrow(layout);
+    const { turn } = at.position;
     // 棋譜の行を押すと、その手の次の手が並ぶ。どの手を選ぶ欄かを、手数で言う。
     const n = at.ply + 1;
-    // 盤だけを渡されて手数が分からない。1 手目と書くと、初手に見える。
-    const uncounted = startsLoose(view) && view.line.startPly <= 1;
-    const isSimilar = shown === "table" && similar;
-    /** 手を選ぶ欄か。棋譜・似た局面と、候補の無い局面は、どの手を選ぶ欄でもない。 */
-    const chooses = shown !== "line" && (props.chooses || at.known === null || reads);
+    const uncounted = isUncounted(view);
+    /** 候補手のある局面で頼まれた似た局面。ほかの欄と同じく、題と閉じるボタンだけにする。 */
+    const isAsked = shown === "table" && similar && asked && at.moves.length > 0;
+    const chooses = shown !== "line" && !isAsked;
     let title = t("bookPage.moves.titleAt", { n });
     let short = t("bookPage.viewer.ply", { n });
     if (shown === "line") {
-        title = t("bookPage.line.title");
-        short = title;
-    } else if (isSimilar) {
-        title = t("bookPage.similar.title");
-        short = t("bookPage.similar.short");
-    } else if (uncounted) {
-        title = t("bookPage.moves.title");
-        short = title;
-    } else if (!chooses) {
-        title = t("bookPage.viewer.ply", { n: at.ply });
-        short = title;
+        title = t(isBookRoute(view) ? "bookPage.line.route" : "bookPage.line.title");
     }
+    if (isAsked) title = t("bookPage.similar.title");
+    else if (chooses && uncounted) title = t("bookPage.moves.title");
+    if (!chooses || uncounted) short = title;
     const mark = slow ? (
         <Spinner size="sm" className="text-wafuu-sumi-light" />
     ) : (
-        chooses && (
-            <span
-                className={turn === "sente" ? "text-wafuu-shu" : "text-wafuu-ai"}
-                aria-hidden="true"
-            >
-                {turn === "sente" ? "☗" : "☖"}
-            </span>
-        )
+        chooses && <TurnMark turn={turn} />
     );
     const { reading } = analysis;
-    const narrow = isNarrow(layout);
     const labels = narrow
         ? { start: t("bookPage.viewer.analyzeShort"), stop: t("bookPage.viewer.stopShort") }
         : { start: t("bookPage.viewer.analyze"), stop: t("bookPage.viewer.stop") };
-    // 定跡に無い局面では、検討が次の一手になる。
-    const first = at.known === false && !reads && !analysis.failed;
     return (
         <div className="flex shrink-0 items-center border-b border-border">
             <div
@@ -114,33 +92,41 @@ export function MovesHeader(props: MovesHeaderProps) {
                         </span>
                     )}
                 </h2>
-                {isSimilar && asked && at.moves.length > 0 && (
-                    <CloseIconButton className="size-10 shrink-0" onClick={close} />
+                {isAsked ? (
+                    <CloseIconButton className="-me-1 size-10 shrink-0" onClick={close} />
+                ) : (
+                    <>
+                        <BookChoice<MovesShown>
+                            options={[
+                                // 棋譜の欄が並ぶ画面では、選ぶ物に入れない。
+                                ...(phone
+                                    ? [{ value: "line", label: t("bookPage.line.title") } as const]
+                                    : []),
+                                { value: "table", label: t("bookPage.tree.table") },
+                                { value: "tree", label: t("bookPage.tree.tree") },
+                            ]}
+                            value={shown}
+                            onChange={onShow}
+                            className="shrink-0"
+                            // 幅を等分すると、長い方の字の左右だけ余白が狭くなる。
+                            optionClassName="flex-auto px-3"
+                        />
+                        <Button
+                            variant="outline"
+                            // 押しても幅を変えない。隣のボタンが動くと、続けて押したときに違うものを押す。
+                            className={cn(
+                                "shrink-0",
+                                narrow ? "w-16 px-0.5" : "w-28 px-2",
+                                // 同じボタンを 2 つ並べない。隣の物を動かさないように、場所は空けておく。
+                                asks && "invisible",
+                            )}
+                            data-usage-action={reading ? undefined : ANALYZE.usageAction}
+                            onClick={analysis.toggle}
+                        >
+                            {reading ? labels.stop : labels.start}
+                        </Button>
+                    </>
                 )}
-                <BookChoice<MovesShown>
-                    options={[
-                        // 棋譜の欄が並ぶ画面では、選ぶ物に入れない。
-                        ...(phone
-                            ? [{ value: "line", label: t("bookPage.line.title") } as const]
-                            : []),
-                        { value: "table", label: t("bookPage.tree.table") },
-                        { value: "tree", label: t("bookPage.tree.tree") },
-                    ]}
-                    value={shown}
-                    onChange={onShow}
-                    className="shrink-0"
-                    // 幅を等分すると、長い方の字の左右だけ余白が狭くなる。
-                    optionClassName="flex-auto px-3"
-                />
-                <Button
-                    variant={first ? "default" : "outline"}
-                    // 押しても幅を変えない。隣のボタンが動くと、続けて押したときに違うものを押す。
-                    className={cn("shrink-0", narrow ? "w-16 px-0.5" : "w-28 px-2")}
-                    data-usage-action={reading ? undefined : ANALYZE.usageAction}
-                    onClick={analysis.toggle}
-                >
-                    {reading ? labels.stop : labels.start}
-                </Button>
             </div>
         </div>
     );
