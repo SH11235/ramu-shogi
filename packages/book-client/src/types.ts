@@ -60,11 +60,14 @@ export interface LineResult {
 /** 候補手の先。1 位の手だけをたどる。 */
 export interface AheadMove {
     usi: string;
-    /** この手の後、定跡の中で続く手の数。0 なら、行き先が定跡に無いか、載っていても使える手が無い。 */
+    /**
+     * この手の後、定跡の中で続く手の数。`ahead` では、`end` が `limit` なら、その先にもまだ続く。
+     * 0 なら、行き先が定跡に無いか、載っていても使える手が無い。
+     */
     count: number;
     /** 行き先は定跡に載っているが、そこで使える手が無い。`count` は 0 になる。 */
     empty?: true;
-    /** 先の手。`ahead` では最大 3、`continuation` では `count` 手の全部。 */
+    /** 先の手の全部。`count` 手ある。 */
     replies: string[];
     end: "stop" | "limit" | "repetition";
     /** 無ければ合流しない。`count` と `replies` は、合流した後も数える。 */
@@ -429,7 +432,10 @@ export interface OpenBook {
     getState(): BookState;
     subscribe(listener: () => void): () => void;
 
-    /** 開いた直後に出す手順。平手の初期局面が無ければ、最初の局面から親をさかのぼった局面。 */
+    /**
+     * 開いた直後に出す手順。平手の初期局面が無ければ、最初の局面から親をさかのぼった局面から始まり、
+     * 先のある手が 1 つだけの間はその手をたどって、分かれる局面で終わる。
+     */
     opening(): Promise<BookLine>;
     position(sfen: PositionSfen, signal?: AbortSignal): Promise<BookPosition>;
     /** 手順の各局面。`extend` を渡すと、最後の局面から 1 位の手でその手数まで延ばす。 */

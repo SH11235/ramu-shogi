@@ -115,14 +115,14 @@ fn ahead_counts_the_moves_the_book_has_after_the_candidate() {
     let reader = transposing();
     // ☖3四歩 ☗2六歩 ☖8四歩 ☗2五歩 で定跡を出る。
     let long = json!({
-        "usi": "7g7f", "count": 4, "replies": ["3c3d", "2g2f", "8c8d"], "end": "stop",
+        "usi": "7g7f", "count": 4, "replies": ["3c3d", "2g2f", "8c8d", "2f2e"], "end": "stop",
     });
     assert_eq!(ahead(&reader, "", "7g7f"), long);
     let outside = json!({ "usi": "1g1f", "count": 0, "replies": [], "end": "stop" });
     assert_eq!(ahead(&reader, "", "1g1f"), outside);
     // 1 位の手順と同じ局面を通っても、最後まで数える。
     let other = json!({
-        "usi": "2g2f", "count": 4, "replies": ["3c3d", "7g7f", "8c8d"], "end": "stop",
+        "usi": "2g2f", "count": 4, "replies": ["3c3d", "7g7f", "8c8d", "2f2e"], "end": "stop",
         "merge": { "usi": "7g7f", "ply": 3, "count": 2 },
     });
     assert_eq!(ahead(&reader, "", "2g2f"), other);
@@ -435,7 +435,7 @@ fn the_whole_continuation_goes_past_the_limit_but_merges_the_same() {
     let all = whole_of(&reader, &request, &path[0]);
     assert_eq!((all.count, all.end), (69, End::Stop));
     assert_eq!(
-        (&all.replies[..], &all.replies[..3]),
+        (&all.replies[..], &all.replies[..60]),
         (&path[1..], &short.replies[..])
     );
 }
@@ -452,15 +452,8 @@ fn check_rows(reader: &Memory, line: &BookLine) -> Vec<AheadMove> {
     for mv in last.position.moves {
         let all = whole_of(reader, &request, &mv.usi);
         let short = ahead_of(reader, &request, &mv.usi);
-        let first = all.replies.iter().take(3).cloned().collect();
         assert_eq!(all.replies.len() as u32, all.count);
-        assert_eq!(
-            short,
-            AheadMove {
-                replies: first,
-                ..all.clone()
-            }
-        );
+        assert_eq!(short, all);
 
         let mut longer = line.clone();
         longer.moves.push(mv.usi.clone());

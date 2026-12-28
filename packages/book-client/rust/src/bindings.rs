@@ -189,7 +189,7 @@ impl Book {
         json(parse(request).and_then(|request| self.0.ahead(&request, usi)))
     }
 
-    /// `ahead` と同じで、`replies` が続きの全部。
+    /// `ahead` と同じ先を、`limit` を超えた先まで。
     pub fn continuation(&self, request: &str, usi: &str) -> Result<String, JsValue> {
         json(parse(request).and_then(|request| self.0.continuation(&request, usi)))
     }

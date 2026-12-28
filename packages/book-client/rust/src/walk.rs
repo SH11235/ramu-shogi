@@ -14,8 +14,6 @@ use crate::wire::{
 
 /// 数えるのを止める手数。
 const AHEAD_LIMIT: u32 = 60;
-/// 先の手として返す数。
-const REPLIES: usize = 3;
 
 /// 1 手進んだ所。
 #[derive(Debug)]
@@ -105,6 +103,32 @@ impl<S: ReadAt> Reader<S> {
         }
     }
 
+    /// 先が定跡に載っている手が 1 つだけの間、その手をたどり、2 つ以上に分かれる局面までの手を返す。
+    /// 一部を切り出した定跡で、切り出した所に着く。分かれずに終わるか、同じ局面へ戻るなら空。
+    pub(crate) fn trunk(&self, mut board: Board) -> Result<Vec<BookMove>> {
+        let overlay = self.overlay();
+        let mut key = board.key()?;
+        let mut seen = HashSet::from([unified(&key)?.0]);
+        let mut moves = Vec::new();
+        loop {
+            let mut next = None;
+            for candidate in self.candidates(&board, &key)?.unwrap_or_default() {
+                let step = step(&board, candidate.mv)?;
+                if overlay.contains_either(&step.key)? && next.replace(step).is_some() {
+                    return Ok(moves);
+                }
+            }
+            let Some(only) = next else {
+                return Ok(Vec::new());
+            };
+            if !seen.insert(unified(&only.key)?.0) {
+                return Ok(Vec::new());
+            }
+            (board, key) = (only.board, only.key);
+            moves.push(only.mv);
+        }
+    }
+
     /// 手順の各局面。最後の局面から、1 位の手で `extend` 手まで延ばす。
     pub fn line(&self, line: &BookLine, extend: u32) -> Result<LineResult> {
         let played = Played::new(line)?;
@@ -148,7 +172,7 @@ impl<S: ReadAt> Reader<S> {
         self.look_ahead(request, usi, false)
     }
 
-    /// [`Reader::ahead`] と同じ先の、全部の手。`limit` は、同じ局面になるかを調べる手数だけを決める。
+    /// [`Reader::ahead`] と同じ先を、`limit` を超えた先まで。`limit` は、同じ局面になるかを調べる手数だけを決める。
     pub fn continuation(&self, request: &AheadRequest, usi: &str) -> Result<Option<AheadMove>> {
         self.look_ahead(request, usi, true)
     }
@@ -233,17 +257,12 @@ impl<S: ReadAt> Reader<S> {
             replies,
             end,
         } = walk;
-        let shown = if whole { replies.len() } else { REPLIES };
         let stops_at_once = replies.is_empty() && *end == End::Stop;
         Ok(AheadMove {
             usi: mv.usi(),
             count: replies.len() as u32,
             empty: stops_at_once && self.overlay().contains_either(&first.key)?,
-            replies: replies
-                .iter()
-                .take(shown)
-                .map(|step| step.mv.usi())
-                .collect(),
+            replies: replies.iter().map(|step| step.mv.usi()).collect(),
             end: *end,
             merge,
         })

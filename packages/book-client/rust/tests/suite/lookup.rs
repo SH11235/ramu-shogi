@@ -191,6 +191,24 @@ fn opening_is_hirate_or_the_root_of_the_first_position() {
 }
 
 #[test]
+fn opening_follows_the_only_way_to_where_the_book_branches() {
+    let opening = |entries: &[_]| open(bytes(YBB, entries)).opening().unwrap().moves;
+    let way = [
+        // 先の無い手は、枝に数えない。
+        entry("", &[("2g2f", 20), ("7g7f", 10)]),
+        entry("2g2f", &[("8c8d", -20)]),
+        entry("2g2f 8c8d", &[("7g7f", 20), ("2f2e", 10)]),
+        entry("2g2f 8c8d 7g7f", &[("8d8e", -20)]),
+    ];
+    assert!(opening(&way).is_empty());
+    let branch = entry("2g2f 8c8d 2f2e", &[("8d8e", -10)]);
+    let branched = [&way[..], &[branch]].concat();
+    assert_eq!(opening(&branched), ["2g2f", "8c8d"]);
+    let both = [&branched[..], &[entry("7g7f", &[("3c3d", -10)])]].concat();
+    assert!(opening(&both).is_empty());
+}
+
+#[test]
 fn opening_leaves_a_circle_of_moves_for_the_root() {
     let root = "4k4/9/9/9/9/9/9/9/4K4 b G";
     let mut board = Board::from_sfen(root).unwrap().0;

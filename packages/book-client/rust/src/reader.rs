@@ -304,10 +304,17 @@ impl<S: ReadAt> Reader<S> {
             start_ply,
             moves: Vec::new(),
         };
+        let lead = |board: &Board, start_ply| -> Result<BookLine> {
+            let moves = self.trunk(*board)?;
+            Ok(BookLine {
+                moves: moves.into_iter().map(BookMove::usi).collect(),
+                ..line(board, start_ply)
+            })
+        };
         let (hirate, key) = board_of(SFEN_HIRATE)?;
         let overlay = self.overlay();
         if overlay.contains_either(&key)? {
-            return Ok(line(&hirate, 0));
+            return lead(&hirate, 0);
         }
         let mut entries = self.file.entries();
         let (mut key, mut ply) = match (entries.next().transpose()?, self.added.layer.iter().next())
@@ -330,7 +337,7 @@ impl<S: ReadAt> Reader<S> {
             break;
         }
         let board = key.board()?;
-        Ok(line(&board, ply_of(ply, board.turn)))
+        lead(&board, ply_of(ply, board.turn))
     }
 
     /// 1 手でその局面になる局面。
