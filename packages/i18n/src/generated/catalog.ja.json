@@ -509,6 +509,8 @@
     "bookPage.viewer.returnTo": "{name}の{n, plural, =0 {開始局面} other {#手目}}へ戻る",
     "bookPage.viewer.returnToKifu": "棋譜の{n, plural, =0 {開始局面} other {#手目}}へ戻る",
     "bookPage.viewer.returnToPly": "{n, plural, =0 {開始局面} other {#手目}}へ戻る",
+    "bookPage.viewer.returnToRecord": "棋譜へ戻る",
+    "bookPage.viewer.returnToRecordShort": "棋譜へ",
     "bookPage.viewer.returnToStart": "{name}へ戻る",
     "bookPage.viewer.sampleSource": "公開されている{from}の定跡から切り出しました",
     "bookPage.viewer.start": "開始局面",

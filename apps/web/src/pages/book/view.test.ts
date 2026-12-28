@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { sampleLine } from "./sample";
 import {
     type BookView,
+    backTarget,
     backTo,
     branchPly,
     choose,
@@ -10,6 +11,7 @@ import {
     flip,
     goBack,
     goTo,
+    isAtFork,
     isAway,
     isStartPly,
     kifuMoveAt,
@@ -100,9 +102,9 @@ describe("choose", () => {
         const { view, history } = choose(reading(2), "other", shown, 1, ["next"]);
         expect(view.line.moves).toEqual(["a", "other", "next"]);
         expect([view.ply, history]).toEqual([3, "push"]);
-        // 全部が手順の上にあれば、分岐しない。
+        // 全部が手順の上にあれば、分岐しない。それでも、ブラウザの「戻る」では元の手数へ戻る。
         const along = choose(reading(1), "b", shown, 1, ["c"]);
-        expect([along.view.ply, along.history]).toEqual([3, "replace"]);
+        expect([along.view.ply, isAway(along.view), along.history]).toEqual([3, false, "push"]);
     });
 
     it("検討の欄は開いたまま、画像の確認は閉じる", () => {
@@ -125,6 +127,37 @@ describe("分かれた所へ戻る", () => {
         expect([view.line, view.ply, history]).toEqual([line("a", "b"), 3, "push"]);
         expect(isAway(view)).toBe(false);
         expect(goBack(view).view).toBe(view);
+    });
+
+    it("分かれた所より手前まで自分で戻れば、開いた手順へ戻る道は要らない", () => {
+        const { view } = choose(reading(), "other", shown, 2, ["next"]);
+        const back = goBack(view).view;
+        expect([back.ply, isAway(back), backTarget(back)]).toEqual([2, true, null]);
+        expect(goBack(back).view).toBe(back);
+        const { moves } = back.line;
+        expect(backTarget(goTo(back, 1, moves).view)).toBeNull();
+        expect(backTarget(goTo(back, 3, moves).view)).toMatchObject({
+            line: line("a", "b"),
+            ply: 2,
+        });
+        // 開く前の画面があれば、そこへ戻る。
+        const similar = openSimilar(reading(), [found("sente")], 0).view;
+        const walked = choose(choose(similar, "p", []).view, "q", ["p"], 2).view;
+        expect(backTarget(walked)).toMatchObject({ line: { start: "found-sente" }, ply: 2 });
+        expect(backTarget(goTo(walked, 2, ["q"]).view)).toMatchObject({ line: line("a", "b") });
+    });
+
+    it("棋譜から分かれたときは、分かれた所にいても、棋譜の残りの手へ戻れる", () => {
+        const { view } = choose(kifu, "other", kifuLine.moves, 1);
+        const at = (ply: number) => goTo(view, ply, view.line.moves).view;
+        expect([2, 1, 0].map((ply) => isAtFork(at(ply)))).toEqual([false, true, false]);
+        for (const ply of [2, 1, 0]) {
+            expect(backTarget(at(ply))).toMatchObject({ line: kifuLine, ply: 1, from: "kifu" });
+        }
+        expect(isAtFork(goBack(at(1)).view)).toBe(false);
+        // 同じ手数でも、別の局面なら、分かれた所ではない。
+        const other = openLine(kifu, line("p", "q"), "book", { ply: 2 }).view;
+        expect([other.ply, other.opened.ply, isAtFork(other)]).toEqual([2, 2, false]);
     });
 
     it("棋譜へ戻ると、分かれた先の残りの手も出る", () => {
@@ -245,6 +278,16 @@ describe("続きの手を押す", () => {
     it("別の手順を開いたら忘れる", () => {
         expect(openLine(leap(), line("p", "q"), "book").view.leapt).toBeUndefined();
         expect(openLine(leap(), line("p", "q"), "kifu").view.leapt).toBeUndefined();
+        expect(openSimilar(leap(), [found("sente")], 0).view.leapt).toBeUndefined();
+        expect(cutView(leap()).leapt).toBeUndefined();
+    });
+
+    it("読み込み直しても残し、手順に無い手数なら、前の画面を使わない", () => {
+        const saved = structuredClone(leap());
+        expect(restoreView(saved)?.leapt).toBe(2);
+        for (const leapt of [-1, 9, 1.5, "2", null]) {
+            expect(restoreView({ ...saved, leapt })).toBeNull();
+        }
     });
 });
 

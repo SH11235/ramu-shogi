@@ -46,7 +46,7 @@ const { book: base } = createTestBook({
     [YAGURA.moves.slice(0, 2).join(" ")]: `${YAGURA.moves[2]}:40 2g2f:30`,
     "": "2g2f:44 7g7f:40",
     "2g2f": "8c8d:38",
-    "2g2f 8c8d": "2f2e:40",
+    "2g2f 8c8d": "2f2e:40 1g1f:30",
     "2g2f 8c8d 2f2e": "8d8e:41",
 });
 const book = { ...base, similar: async () => undefined };
@@ -62,6 +62,10 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+const pressKey = async (key: string) => {
+    fireEvent.keyDown(document.body, { key });
+    await settle();
+};
 
 async function show(initial: BookView, after = NOTHING) {
     const rootRoute = createRootRoute();
@@ -153,9 +157,48 @@ describe("戻る道", () => {
         await press("棋譜の2手目へ戻る");
         expect(place()).toBe("2手目 ☖8四歩");
         expect(lineRows()).toHaveLength(5);
-        expect(screen.queryByRole("button", { name: "棋譜の2手目へ戻る" })).toBeNull();
+        expect(screen.queryByRole("button", { name: /へ戻る$/ })).toBeNull();
+    });
+
+    it("分かれた所まで自分で戻ったら、棋譜の残りの手へだけ、手数を付けずに戻れる", async () => {
+        const { paste, press } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
+        for (const name of [/^2六歩,/, /^8四歩,/]) await press(name);
+        await pressKey("ArrowLeft");
+        expect(screen.queryByRole("button", { name: /へ戻る$/ })).toBeNull();
+        await paste(FIRST);
+        await press(/^2五歩/);
+        await pressKey("ArrowLeft");
+        expect(place()).toBe("2手目 ☖8四歩");
+        await press("棋譜へ戻る");
+        expect(place()).toBe("2手目 ☖8四歩");
+        expect(lineRows()).toHaveLength(5);
+        expect(screen.queryByRole("button", { name: /へ戻る$/ })).toBeNull();
     });
 });
+
+type Press = Awaited<ReturnType<typeof show>>["press"];
+
+it.each([
+    ["列の行", (press: Press) => press(/^1手目 ☗7六歩/), (press: Press) => press(/^1手目 ☗2六歩/)],
+    ["キー", () => pressKey("ArrowDown"), () => pressKey("ArrowUp")],
+])(
+    "ツリーで別の手に替えた後、%sで元の手を選ぶと、その先で通った手も戻る",
+    async (_, change, restore) => {
+        const { press } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
+        await press("ツリー");
+        // 最後の手は 2 位。手順を忘れて 1 位の手で延ばすと、2五歩 になる。
+        for (const name of [/^2六歩,/, /^8四歩,/, /^1六歩,/]) await press(name);
+        await pressKey("ArrowLeft");
+        await pressKey("ArrowLeft");
+        await change(press);
+        expect(place()).toBe("1手目 ☗7六歩");
+        await restore(press);
+        expect(place()).toBe("1手目 ☗2六歩");
+        await pressKey("ArrowRight");
+        await pressKey("ArrowRight");
+        expect(place()).toBe("3手目 ☗1六歩");
+    },
+);
 
 describe("渡された棋譜", () => {
     it("定跡にない手の前で開き、消えない 1 行で言う。押すとその手へ進む", async () => {

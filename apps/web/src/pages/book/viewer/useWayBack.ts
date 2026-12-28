@@ -2,7 +2,7 @@ import { t } from "@shogi/i18n";
 import { useRouter } from "@tanstack/react-router";
 import { viewName } from "../open/text";
 import { SAMPLE_ID } from "../sample";
-import { type BookView, isAway, startsLoose } from "../view";
+import { type BookView, backTarget, isAtFork, startsLoose } from "../view";
 import { type BookViewer, useBookViewer } from "./context";
 
 export interface WayBack {
@@ -14,17 +14,26 @@ export interface WayBack {
     onSelect: () => void;
 }
 
-/** 戻る先の名前と手数。 */
-function targetText(view: BookView, book: BookViewer["book"]): Omit<WayBack, "onSelect"> {
+/** 戻る先 `target` の名前と手数。 */
+function targetText(
+    view: BookView,
+    target: BookView,
+    book: BookViewer["book"],
+): Omit<WayBack, "onSelect"> {
     if (view.leapt !== undefined) {
         const n = view.leapt;
         const short = t("bookPage.viewer.returnShort", { n });
         return { label: t("bookPage.viewer.returnToPly", { n }), short };
     }
-    const target = isAway(view) ? { ...view, ...view.opened } : (view.before ?? view);
     const { from, line, opened, ply: n } = target;
     const isKifu = opened.from === "kifu" && (from === "kifu" || from === "book");
     const isBook = from === "book" && book.id !== SAMPLE_ID;
+    if (isKifu && isAtFork(view)) {
+        return {
+            label: t("bookPage.viewer.returnToRecord"),
+            short: t("bookPage.viewer.returnToRecordShort"),
+        };
+    }
     // ファイルの名前は、押す所に書くには長い。
     const name = isKifu
         ? t("bookPage.viewer.recordShort")
@@ -49,9 +58,8 @@ function targetText(view: BookView, book: BookViewer["book"]): Omit<WayBack, "on
 export function useWayBack(): WayBack | null {
     const { book, view, actions } = useBookViewer();
     const { history } = useRouter();
-    if (view.leapt !== undefined || isAway(view) || view.before) {
-        return { ...targetText(view, book), onSelect: actions.goBack };
-    }
+    const target = backTarget(view);
+    if (target) return { ...targetText(view, target, book), onSelect: actions.goBack };
     const from = history.location.state.bookOrigin;
     if (!from) return null;
     const label = t(from.screen === "study" ? "bookPage.viewer.toStudy" : "bookPage.viewer.toGame");

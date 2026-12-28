@@ -308,6 +308,8 @@
     "added.both": "足した手と替えた値",
     "added.removedFrom": "{move} から{n}手を取り消しました",
     "viewer.returnToKifu": "棋譜の{n, plural, =0 {開始局面} other {#手目}}へ戻る",
+    "viewer.returnToRecord": "棋譜へ戻る",
+    "viewer.returnToRecordShort": "棋譜へ",
     "viewer.returnTo": "{name}の{n, plural, =0 {開始局面} other {#手目}}へ戻る",
     "viewer.returnToPly": "{n, plural, =0 {開始局面} other {#手目}}へ戻る",
     "viewer.returnToStart": "{name}へ戻る",

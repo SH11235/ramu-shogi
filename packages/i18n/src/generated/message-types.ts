@@ -511,6 +511,8 @@ export interface MessageArgs {
     "bookPage.viewer.returnTo": { "n": number; "name": string | number };
     "bookPage.viewer.returnToKifu": { "n": number };
     "bookPage.viewer.returnToPly": { "n": number };
+    "bookPage.viewer.returnToRecord": undefined;
+    "bookPage.viewer.returnToRecordShort": undefined;
     "bookPage.viewer.returnToStart": { "name": string | number };
     "bookPage.viewer.sampleSource": { "from": string | number };
     "bookPage.viewer.start": undefined;

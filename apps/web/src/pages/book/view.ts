@@ -104,13 +104,26 @@ export const cutView = (view: BookView): BookView => ({
     opened: isAway(view) ? openedLine(view, { given: view.given }) : view.opened,
     before: null,
     panel: "moves",
+    leapt: undefined,
 });
 
-/** 開いた手順から分かれているか。終わりの先へ延ばしただけなら、分かれていない。 */
-export const isAway = ({ line, opened }: BookView) =>
+/** 手順の、初めの `count` 手が、開いた手順と違うか。終わりの先へ延ばしただけなら、違わない。 */
+const parts = ({ line, opened }: BookView, count: number) =>
     line.start !== opened.line.start ||
     line.startPly !== opened.line.startPly ||
-    line.moves.some((move, i) => opened.shown[i] !== undefined && opened.shown[i] !== move);
+    line.moves
+        .slice(0, count)
+        .some((move, i) => opened.shown[i] !== undefined && opened.shown[i] !== move);
+
+/** 開いた手順から分かれているか。 */
+export const isAway = (view: BookView) => parts(view, view.line.moves.length);
+
+/**
+ * 開いた手順へ戻る道が要るか。分かれた所より手前では、もうその手順の局面を見ているので、先の手を取り戻す
+ * 棋譜でだけ要る。
+ */
+const needsReturn = (view: BookView) =>
+    parts(view, view.ply - view.line.startPly) || (view.opened.from === "kifu" && isAway(view));
 
 /**
  * 開いた手順から分かれた、最初の手の手数。同じ局面から始まっていないか、分かれていなければ null。
@@ -193,7 +206,8 @@ export function goTo(view: BookView, ply: number, shown: readonly string[]): Vie
 
 /**
  * 手数 `at` の局面で `usi` を選ぶ。手順の続きならそのまま進み、違えば分岐する。
- * `then` は、続けて指す手。`rest` は、前に通ったことのある、その先の手。
+ * `then` は、続けて指す手。何手も進むので、手順の続きでも、ブラウザの「戻る」で元の手数へ戻れるようにする。
+ * `rest` は、前に通ったことのある、その先の手。
  */
 export function choose(
     view: BookView,
@@ -209,7 +223,8 @@ export function choose(
     const isOn = view.leapt !== undefined && view.leapt < at;
     const leapt = then.length > 0 ? at : isOn ? view.leapt : undefined;
     if (moves.every((move, i) => shown[index + i] === move)) {
-        return goTo({ ...view, leapt }, ply, shown);
+        const { view: next } = goTo({ ...view, leapt }, ply, shown);
+        return { view: next, history: then.length > 0 ? "push" : "replace" };
     }
     const from = track({ ...view, ply: at }, shown);
     return moveTo(leapt === undefined ? from : { ...from, leapt }, {
@@ -307,11 +322,20 @@ export function backTo(view: BookView, ply = view.before?.ply): ViewChange {
     return { view: track(back), history: "push" };
 }
 
-/** 戻る先。無ければ null。 */
-export function backTarget(view: BookView): BookRoute | null {
+/** 戻った先の画面。無ければ null。 */
+export function backTarget(view: BookView): BookView | null {
     if (view.leapt !== undefined) return { ...view, ply: view.leapt };
-    return isAway(view) ? view.opened : view.before;
+    if (!needsReturn(view)) return view.before;
+    const { line, from, ply } = view.opened;
+    return { ...view, line, from, ply };
 }
+
+/** 分かれた所にいて、棋譜へ戻っても、盤は替わらずに先の手だけが替わるか。 */
+export const isAtFork = (view: BookView) =>
+    view.leapt === undefined &&
+    isAway(view) &&
+    view.ply === view.opened.ply &&
+    !parts(view, view.ply - view.line.startPly);
 
 /**
  * 続きを押して何手も進んでいれば、進む前の手数へ。開いた手順から分かれていれば分かれた所へ。どちらでもなければ
@@ -321,7 +345,7 @@ export function goBack(view: BookView): ViewChange {
     if (view.leapt !== undefined) {
         return { view: track({ ...view, ply: view.leapt }), history: "push" };
     }
-    if (!isAway(view)) return backTo(view);
+    if (!needsReturn(view)) return backTo(view);
     const { line, from, ply } = view.opened;
     return moveTo(view, { line, from, ply }, view.opened.given);
 }

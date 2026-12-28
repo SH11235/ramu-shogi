@@ -308,6 +308,8 @@
     "added.both": "Added and changed",
     "added.removedFrom": "{n} moves removed from {move}",
     "viewer.returnToKifu": "Back to {n, plural, =0 {the start of the game} other {move # of the game}}",
+    "viewer.returnToRecord": "Back to game",
+    "viewer.returnToRecordShort": "Game",
     "viewer.returnTo": "Back to {name}, {n, plural, =0 {start} other {move #}}",
     "viewer.returnToPly": "Back to {n, plural, =0 {the start} other {move #}}",
     "viewer.returnToStart": "Back to {name}",

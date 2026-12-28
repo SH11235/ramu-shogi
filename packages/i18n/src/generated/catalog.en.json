@@ -509,6 +509,8 @@
     "bookPage.viewer.returnTo": "Back to {name}, {n, plural, =0 {start} other {move #}}",
     "bookPage.viewer.returnToKifu": "Back to {n, plural, =0 {the start of the game} other {move # of the game}}",
     "bookPage.viewer.returnToPly": "Back to {n, plural, =0 {the start} other {move #}}",
+    "bookPage.viewer.returnToRecord": "Back to game",
+    "bookPage.viewer.returnToRecordShort": "Game",
     "bookPage.viewer.returnToStart": "Back to {name}",
     "bookPage.viewer.sampleSource": "Cut out from a published book of {from}",
     "bookPage.viewer.start": "Start",
