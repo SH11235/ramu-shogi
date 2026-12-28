@@ -582,7 +582,9 @@ describe("検討", () => {
         const { read, add, choose } = setUp(tree);
         await read(testReading(HIRATE, 9, "2g2f:50 7g7f:70"));
         await screen.findByRole("button", { name: "7六歩 替える" });
-        fireEvent.click(screen.getByRole("button", { name: "2六歩 3手目を読む" }));
+        const button = screen.getByRole("button", { name: "2六歩 3手目を読む" });
+        expect(button.textContent).toBe("3手目を読む");
+        fireEvent.click(button);
         await waitFor(() => expect(choose.mock.calls).toEqual([["2g2f", 0, ["8c8d"]]]));
         expect(add).not.toHaveBeenCalled();
     });

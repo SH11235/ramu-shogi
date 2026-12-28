@@ -171,8 +171,8 @@ const SLIM: Columns = {
     toggle: 32,
     letters: 3,
 };
-/** 列を詰める、狭い行か。この幅からは、詰めなくても「101手目を読む」のボタンが 1 段に入る。 */
-export const isSlim = (width: number) => width < 340;
+/** 列を詰める、狭い行か。 */
+export const isSlim = (width: number) => width < 300;
 /** この幅からは、検討の間も、行の右端のボタンの左に続きの手が入る。 */
 const ROOMY = 460;
 const columnsOf = (width: number) => (isSlim(width) ? SLIM : width < ROOMY ? TIGHT : WIDE);
@@ -180,6 +180,13 @@ const columnsOf = (width: number) => (isSlim(width) ? SLIM : width < ROOMY ? TIG
 export const showsAhead = (width: number, reads: boolean) => !reads || columnsOf(width) === WIDE;
 /** 行の右端のボタンの、左右の間。 */
 const ACTION_GAP = 6;
+
+/** 検討の間の、幅 `width` の行で、右端のボタンに使える幅。 */
+export function actionRoom(width: number): number {
+    const columns = columnsOf(width);
+    const after = showsAhead(width, true) ? columns.end + columns.toggle : 0;
+    return width - columns.used - columns.wider - ACTION_GAP - after;
+}
 
 /** 手の名前の列に、縮めずに入る字の大きさ。「3二銀不成」のように長い名前だけ、小さい字にする。 */
 function nameSize(name: string, room: number): string {

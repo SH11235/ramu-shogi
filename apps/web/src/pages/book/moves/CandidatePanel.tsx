@@ -3,6 +3,7 @@ import type { AddedStep, AheadMove } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import {
+    actionRoom,
     BOOK_COLUMNS_HEIGHT,
     BookCandidateColumns,
     BookMoreRow,
@@ -235,6 +236,7 @@ function CandidatePanel({
     }
     const { groups } = state.additions;
     const index = at.ply - line[0].ply;
+    const fit = { slim, room: actionRoom(width) };
     function actionOf(row: MoveRow) {
         // 読み込んでいる間は、出ている局面が、いまの手順に無いことがある。
         if (loading) return null;
@@ -250,7 +252,7 @@ function CandidatePanel({
         });
         // 検討していない間は、取り消すほかにできることが無い。
         const shown = reads ? actions : { ...actions, put: null, source: null };
-        const width = actionsWidth(shown, slim);
+        const width = actionsWidth(shown, fit);
         if (width === 0) return null;
         // 書いてある値と違う値で足さない。
         const waits = shown.put?.kind === "add" && shown.put.lands !== null && landings.outdated;
@@ -258,7 +260,7 @@ function CandidatePanel({
             <RowButtons
                 actions={shown}
                 move={nameOf(usi)}
-                slim={slim}
+                fit={fit}
                 best={usi === best}
                 busy={edits.busy}
                 locked={settling || waits}

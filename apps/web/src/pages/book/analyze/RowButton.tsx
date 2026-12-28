@@ -11,6 +11,8 @@ import { signed } from "../viewer/values";
 import type { RowActions, RowPut, RowSource, RowUndo } from "./adding";
 import { usePressed } from "./usePressed";
 
+type Ahead = Exclude<RowSource, string>;
+
 /** 入る値は、すぐ左の今の読みと同じなら書かない。 */
 function putText(put: RowPut): string {
     if (put.kind === "revise") return t("bookPage.analyze.revise");
@@ -23,7 +25,7 @@ function putText(put: RowPut): string {
 
 const sourceShort = () => t("bookPage.analyze.readAhead");
 
-const sourceText = ({ ply }: Exclude<RowSource, string>) =>
+const sourceText = ({ ply }: Ahead) =>
     ply === null ? sourceShort() : t("bookPage.analyze.readAt", { n: ply });
 
 const undoText = ({ count: n }: RowUndo) => t("bookPage.added.undo", { n });
@@ -39,23 +41,41 @@ const LETTER = 12;
 /** 移る先があることを示す印。絵の両脇の空きは、字と縁に重ねて詰める。 */
 const CHEVRON = 12;
 
+/** 行に、ボタンをどう収めるか。 */
+export interface RowFit {
+    /** 列を詰めた、狭い行。 */
+    slim: boolean;
+    /** ボタンに使える幅。 */
+    room: number;
+}
+
+const sourceWidth = (text: string) => textWidth(text, LETTER) + SLIM_PAD + CHEVRON;
+
+/** 移るボタンに書く字。手数を書くと 2 段になる行では、手数を省く。 */
+function fittingSource(source: Ahead, { slim, room }: RowFit): string {
+    if (slim || source.ply === null) return sourceShort();
+    // 同じ表の 9 手目と 10 手目で、書き方を分けない。
+    const widest = sourceText({ ply: Math.max(source.ply, 10) });
+    return sourceWidth(widest) > room ? sourceShort() : sourceText(source);
+}
+
 /** 値を替えるのと取り消すのを、並べて出すか。狭い行では、取り消す方だけにする。 */
-const isPair = ({ put, undo }: RowActions, slim: boolean) => !slim && !!put && !!undo;
+const isPair = ({ put, undo }: RowActions, { slim }: RowFit) => !slim && !!put && !!undo;
 
 /** 行の右端に置く物の幅。何も置かなければ 0。 */
-export function actionsWidth(actions: RowActions, slim: boolean): number {
+export function actionsWidth(actions: RowActions, fit: RowFit): number {
     const { put, undo, source } = actions;
+    const { slim } = fit;
     const widthOf = (text: string) => textWidth(text, LETTER) + (slim ? SLIM_PAD : PAD);
     const least = slim ? SLIM_WIDTH : WIDTH;
-    if (isPair(actions, slim) && put && undo) {
+    if (isPair(actions, fit) && put && undo) {
         return Math.max(least, widthOf(putText(put)) + GAP + widthOf(undoText(undo)));
     }
     if (undo) return Math.max(least, widthOf(undoText(undo)));
     if (put) return Math.max(least, widthOf(putText(put)));
     if (source === null) return 0;
     if (source === "repetition") return least;
-    const text = (slim ? sourceShort : sourceText)(source);
-    return Math.max(least, textWidth(text, LETTER) + SLIM_PAD + CHEVRON);
+    return Math.max(least, sourceWidth(fittingSource(source, fit)));
 }
 
 const ADD = { usageAction: "book.add" };
@@ -114,8 +134,7 @@ interface RowButtonsProps extends Pick<PressButtonProps<unknown>, "busy" | "onLo
     actions: RowActions;
     /** 行の手。 */
     move: string;
-    /** 狭い行。 */
-    slim?: boolean;
+    fit: RowFit;
     /** 今の読みで最善の手。 */
     best: boolean;
     /** 行が動いているか、動いたばかりなので、押しても受け付けない。 */
@@ -134,10 +153,10 @@ const FILLED_CLASS = "bg-wafuu-washi-warm/60";
  * 読みが進んでも取り消すボタンが動かないように、右端に置く。
  */
 export function RowButtons(props: RowButtonsProps) {
-    const { actions, move, slim = false, best, onPut, onUndo, onSource, ...shared } = props;
+    const { actions, move, fit, best, onPut, onUndo, onSource, ...shared } = props;
     const { put, undo, source } = actions;
-    const pair = isPair(actions, slim);
-    const pads = slim || pair ? "px-0.5" : "px-1.5";
+    const pair = isPair(actions, fit);
+    const pads = fit.slim || pair ? "px-0.5" : "px-1.5";
     return (
         <span className="flex w-full items-center" style={{ gap: rem(GAP) }}>
             {put && (!undo || pair) && (
@@ -179,7 +198,7 @@ export function RowButtons(props: RowButtonsProps) {
                 >
                     {(shown) => (
                         <>
-                            {(slim ? sourceShort : sourceText)(shown)}
+                            {fittingSource(shown, fit)}
                             <ChevronIcon className="-mx-0.5 -rotate-90" />
                         </>
                     )}

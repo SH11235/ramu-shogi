@@ -1,3 +1,5 @@
+import { createTranslator, loadCatalog, setActiveTranslator } from "@shogi/i18n";
+import { installSourceTranslatorForTests } from "@shogi/i18n/testing";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { HIRATE, testReading } from "../book-test-support";
@@ -6,7 +8,10 @@ import { type BookViewer, BookViewerContext } from "../viewer/context";
 import { AnalysisStatus } from "./AnalysisStatus";
 import type { AnalysisSwitch } from "./useAnalysisSwitch";
 
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    installSourceTranslatorForTests();
+});
 
 /** 深さ `from`〜`to` の読みを、幅 `room` に出す。`from` が無ければ、読みはまだ届いていない。 */
 function show(room: number, running: boolean, from?: number, to = from ?? 0) {
@@ -39,6 +44,11 @@ it.each([
 
 it("行の深さがそろっていれば、幅 130 でも「読みを隠す」と書く", () => {
     expect(show(130, false, 16).text).toBe("深さ 16読みを隠す");
+});
+
+it("英語でも、幅 106 なら、止めた後の深さを消さない", async () => {
+    setActiveTranslator(createTranslator("en", await loadCatalog("en")));
+    expect(show(106, false, 12).text).toBe("Depth 12Hide");
 });
 
 it.each([
