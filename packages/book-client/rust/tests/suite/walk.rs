@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 
 use book_wasm::wire::{AheadMove, AheadRequest, BookLine, End};
-use rshogi_book_file::book::Entry;
-use rshogi_book_file::key::{Board, BookMove};
+use rshogi_book_file::book::{Entry, Row};
+use rshogi_book_file::key::{Board, BookMove, MoveParts};
 use serde_json::json;
 
 use crate::common::*;
@@ -365,6 +365,36 @@ fn a_move_out_of_the_book_can_merge_into_any_row() {
     let merge = ahead_of(&reader, &request, "5i5h").merge.unwrap();
     assert_eq!((&*merge.usi, merge.ply, merge.count), ("5i4h", 1, 0));
     assert_eq!(ahead_of(&reader, &request, "5i4i").merge, None);
+}
+
+#[test]
+fn each_call_walks_one_row_and_yields() {
+    let reader = transposing();
+    let request = AheadRequest {
+        line: line(""),
+        limit: None,
+    };
+    // 上の 2 手をたどる間に、ほかの要求を受け取れる。
+    for _ in 0..2 {
+        assert!(reader.ahead(&request, "1g1f").unwrap().is_none());
+    }
+    assert!(reader.ahead(&request, "1g1f").unwrap().is_some());
+    assert!(reader.ahead(&request, "2g2f").unwrap().is_some());
+}
+
+#[test]
+fn a_dropped_piece_is_the_same_move_with_or_without_the_promotion_mark() {
+    let start = "4k4/9/9/9/9/9/9/9/4K4 b G 1";
+    let mut entries = book_of(start, &["5i5h", "G*5e 5a4a"]);
+    let rows = entries.iter_mut().flat_map(|entry| &mut entry.rows);
+    let marked = rows.filter(|row| matches!(row.mv.parts(), Some(MoveParts::Drop { .. })));
+    for Row { mv, .. } in marked {
+        *mv = BookMove::from_raw(mv.raw() | 1 << 15);
+    }
+    let reader = open(bytes(YBB, &entries));
+    // 別の手とみなすと、並んでいる自分自身に合流する。
+    let rows = [("5i5h", None), ("G*5e", None)];
+    assert_eq!(merges(&reader, &from(start)), expected(&rows));
 }
 
 #[test]
