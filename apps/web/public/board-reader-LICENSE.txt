@@ -1,0 +1,15 @@
+Board reader — optional Ryoko classifier (ryoko-*.bin)
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+
+Ryoko 1-Kanji by nexxogen https://github.com/nexxogen (CC BY-SA 4.0)
+https://github.com/WandererXII/lishogi/tree/845d48358bc7be19703ccd461c6233e2fcf53d26/ui/%40build/pieces/assets/standard/ryoko_1kanji
+Changes include rasterization, synthetic backgrounds and transformations,
+classifier training and int8 quantization. This notice applies to the
+supplemental weights separately from the main board model and software.
+
+Additional training materials for the board reader
+Ka-hu / shogi-pieces (four sets adapted for synthetic images)
+https://github.com/Ka-hu/shogi-pieces/tree/3a7643b
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+sunfish-shogi / shogi-images and tsugibayashi / MyShogiImages (CC0)
+Google Fonts and Noto CJK (SIL Open Font License)

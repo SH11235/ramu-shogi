@@ -17,7 +17,10 @@ export function useBookEntries(): MenuItem[] {
         },
         {
             label: t("bookPage.give.image"),
-            note: t("bookPage.give.imageNote"),
+            note:
+                import.meta.env.VITE_BOARD_REVIEW === "true"
+                    ? t("bookPage.give.reviewNote")
+                    : t("bookPage.give.imageNote"),
             usageAction: "book.give_image",
             onSelect: () => void give.chooseImage(),
         },

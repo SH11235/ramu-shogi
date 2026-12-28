@@ -283,6 +283,7 @@ export interface MessageArgs {
     "bookPage.give.paste": undefined;
     "bookPage.give.place": undefined;
     "bookPage.give.placeholder": undefined;
+    "bookPage.give.reviewNote": undefined;
     "bookPage.give.similar": undefined;
     "bookPage.give.unknownFile": undefined;
     "bookPage.give.unreadable": undefined;
@@ -317,15 +318,19 @@ export interface MessageArgs {
     "bookPage.image.nearGote": undefined;
     "bookPage.image.nearSente": undefined;
     "bookPage.image.noBoard": undefined;
+    "bookPage.image.obstructed": undefined;
     "bookPage.image.open": undefined;
     "bookPage.image.openAsIs": undefined;
     "bookPage.image.openMissing": undefined;
     "bookPage.image.readBoard": undefined;
     "bookPage.image.readFitted": undefined;
     "bookPage.image.reading": undefined;
+    "bookPage.image.remoteDone": undefined;
+    "bookPage.image.remoteFailed": undefined;
     "bookPage.image.replace": undefined;
     "bookPage.image.retry": undefined;
     "bookPage.image.reverse": undefined;
+    "bookPage.image.sendCells": undefined;
     "bookPage.image.sente": undefined;
     "bookPage.image.source": undefined;
     "bookPage.image.tooLarge": undefined;
