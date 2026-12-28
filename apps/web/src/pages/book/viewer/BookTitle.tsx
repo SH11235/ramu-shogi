@@ -41,9 +41,10 @@ export function BookTitle({ returns = false }: { returns?: boolean }) {
     const fits = (text: string, size: number) => textWidth(text, size) <= room;
     const full = viewName(view, book);
     const isKifu = opened.from === "kifu" && (from === "kifu" || from === "book");
-    // 対局者の名前は、入らなければ省く。途中で切ると、誰の棋譜か分からない。
-    const name =
-        phone && isKifu && !fits(full, SMALLEST.size) ? t("bookPage.viewer.recordShort") : full;
+    // 対局者の名前は、入らなければ省く。途中で切ると、誰の棋譜か分からない。名前の無い棋譜は、
+    // 戻るボタンが出ても呼び名が変わらないように、いつも短く書く。
+    const isShort = phone && isKifu && (!opened.names || !fits(full, SMALLEST.size));
+    const name = isShort ? t("bookPage.viewer.recordShort") : full;
     const wraps = phone && !fits(name, SMALLEST.size);
     // 棋譜や戦型の名前だけでは、どの定跡で調べているのか分からない。幅のある画面では、題の横に書く。
     const place = bookName(book);

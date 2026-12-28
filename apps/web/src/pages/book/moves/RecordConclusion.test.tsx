@@ -19,12 +19,9 @@ function placeOf(conclusion: Conclusion | null, leaves = true) {
         ),
     }).result.current;
 }
-const left = (ply: number, ends = false): Conclusion => ({
+const left = (...plies: number[]): Conclusion => ({
     kind: "left",
-    ply,
-    ends,
-    strays: [],
-    landing: ply - 1,
+    departures: plies.map((ply) => ({ ply, ends: false, until: null })),
 });
 
 it("結論の高さは、引き終わる前も、結論が先の手に替わっても同じにする", () => {
@@ -33,5 +30,8 @@ it("結論の高さは、引き終わる前も、結論が先の手に替わっ�
     expect(placeOf(left(14))).toEqual({ height, leavesHere: true });
     expect(placeOf(left(15), false)).toEqual({ height, leavesHere: false });
     // 定跡の方が終わっているなら、次の手のことは言っていない。
-    expect(placeOf(left(14, true)).leavesHere).toBe(false);
+    const ends: Conclusion = { kind: "left", departures: [{ ply: 14, ends: true, until: null }] };
+    expect(placeOf(ends).leavesHere).toBe(false);
+    // 外れた手が 2 つ以上なら、手数を並べるので、次の手の行は表に残す。
+    expect(placeOf(left(14, 20)).leavesHere).toBe(false);
 });

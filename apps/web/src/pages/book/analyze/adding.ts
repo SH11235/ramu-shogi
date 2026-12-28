@@ -15,14 +15,27 @@ export interface MoveRow {
     read: ReadMove | null;
 }
 
-/** 行の右端のボタンですること。 */
-export type RowAction =
+/** 定跡に入れること。 */
+export type RowPut =
     /** `steps` は、途中の手も含む。`lands` は、指すと定跡の局面に戻る手の、読んだ値の代わりに入る値。 */
     | { kind: "add"; steps: AddedStep[]; lands: number | null }
-    /** 値が定跡と同じ間 (`same`) は、替えることが無い。 */
-    | { kind: "revise"; steps: AddedStep[]; same: boolean }
-    /** `count` は、続けて足した手も含めて消える手の数。 */
-    | { kind: "undo"; id: string; count: number };
+    /** 値が定跡と同じか、足したときより浅く読んだ間 (`same`) は、替えることが無い。 */
+    | { kind: "revise"; steps: AddedStep[]; same: boolean };
+
+/** `count` は、続けて足した手も含めて消える手の数。 */
+export interface RowUndo {
+    kind: "undo";
+    id: string;
+    count: number;
+}
+
+/** 行の右端で、その手にできること。 */
+export interface RowActions {
+    put: RowPut | null;
+    undo: RowUndo | null;
+    /** 値が先の手から決まるので、ここでは替えられない。 */
+    isDerived: boolean;
+}
 
 /**
  * `index` の局面へ来るまでの、定跡に無い手。候補手がある局面まで手順をさかのぼる。
@@ -73,15 +86,10 @@ interface Selection {
     lands?: number | null;
     groups: readonly AddedGroup[];
     writable: boolean;
-    /** 検討が読み続けている。 */
-    reading: boolean;
 }
 
-/**
- * 行の手に対してできること。まだ読んでいない手と、値が先の手から決まる手には無い。
- * 足した手は、足したときより深く読んで止めたら、値を替えられる。
- */
-export function rowAction({
+/** 行の手に対してできること。読んでいる間も、止めた後も同じにする。まだ読んでいない手には、入れる値が無い。 */
+export function rowActions({
     line,
     index,
     row: { usi, book, read },
@@ -89,27 +97,26 @@ export function rowAction({
     lands = null,
     groups,
     writable,
-    reading,
-}: Selection): RowAction | null {
-    if (!writable) return null;
+}: Selection): RowActions {
+    if (!writable) return { put: null, undo: null, isDerived: false };
     const from = line[index];
     const { sfen, ply, known } = from;
     const group = groupOf(groups, sfen, usi);
-    const undo: RowAction | null = group
+    const undo: RowUndo | null = group
         ? { kind: "undo", id: group.id, count: undoCount(groups, group.id) }
         : null;
-    if (!read) return undo;
+    const derives = book !== null && ahead !== undefined && isDerived(ahead, line, from);
+    const actions = { put: null, undo, isDerived: derives };
+    if (!read || derives) return actions;
     const value = bookValueOf(read.score);
     const step: AddedStep = { sfen, ply, usi, value, depth: read.depth };
     if (book) {
-        const same = value === book.value;
+        if (ahead === undefined) return actions;
         const added = group?.steps.find((at) => at.sfen === sfen && at.usi === usi);
-        const deeper = !reading && !same && read.depth > (added?.depth ?? 0);
-        if (group && !deeper) return undo;
-        if (ahead === undefined || isDerived(ahead, line, from)) return undo;
-        return { kind: "revise", steps: [step], same };
+        const same = value === book.value || read.depth <= (added?.depth ?? 0);
+        return { ...actions, put: { kind: "revise", steps: [step], same } };
     }
-    if (group) return undo;
+    if (group) return actions;
     const before = known === null ? null : stepsBefore(line, index);
-    return before && { kind: "add", steps: [...before, step], lands };
+    return { ...actions, put: before && { kind: "add", steps: [...before, step], lands } };
 }

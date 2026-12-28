@@ -34,8 +34,10 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
     const [asksLine, setAsksLine] = useState(false);
     const box = useKeepFocus();
     const guard = useRepeatGuard();
-    const { at, reads } = table;
-    const similar = useShowsSimilar(at) && !reads;
+    const { at, reads, rows, landings } = table;
+    // 候補手の無い局面でも、1 手で定跡に戻る手があれば、似た局面の上に表を出す。
+    const offers = reads || (at.moves.length === 0 && !!landings.returning?.length);
+    const similar = useShowsSimilar(at) && !offers;
     const phone = layout.kind === "phone";
     // 窓を広げると、棋譜は隣の欄に出る。
     const showsLine = phone && asksLine;
@@ -63,6 +65,7 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
     const shown = showsLine ? "line" : showsTree ? "tree" : "table";
 
     const told = conclusion.leavesHere;
+    const prepared = landings.returning !== null;
     const candidates = { table, analysis, ready, height: bodyHeight, told };
     let body = <CandidateBody {...candidates} width={tableWidth(layout)} />;
     if (showsLine) {
@@ -70,7 +73,7 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
     } else if (showsTree) {
         body = <TreeArea {...candidates} tree={tree} similar={similar} />;
     } else if (similar) {
-        body = <SimilarPanel at={at} height={bodyHeight} />;
+        body = <SimilarPanel at={at} height={bodyHeight} prepared={prepared} />;
     }
 
     return (
@@ -104,6 +107,7 @@ export function MovesArea({ analysis, reader, table, exporting, tree }: MovesAre
                     onShow={show}
                     similar={similar}
                     analysis={analysis}
+                    chooses={rows.length > 0 && !similar}
                     reads={reads}
                 />
                 <RecordConclusion place={conclusion} played={table.played} best={table.best} />

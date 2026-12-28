@@ -57,6 +57,8 @@ export interface BookSimilarCardProps {
         /** 見つかった局面だけにある駒と、無い駒。 */
         present: (piece: string) => string;
         absent: (piece: string) => string;
+        /** 見つかった局面の `found` は、探した局面では `now`。 */
+        now: (found: string, now: string) => string;
         pawnsTraded: (traded: boolean, file: string) => string;
         best: string;
         noValue: string;
@@ -79,15 +81,15 @@ function describe(diff: Difference, labels: Labels, notation: MoveDisplayNotatio
             return labels.turnToo;
         case "hand": {
             const piece = withTurnMark(diff.side, name(diff.piece));
-            const [from, to] = [diff.count, diff.foundCount].map((n) => n || labels.noHands);
-            return `${labels.hands} ${piece} ${from} → ${to}`;
+            const [now, found] = [diff.count, diff.foundCount].map((n) => `${n || labels.noHands}`);
+            return labels.now(`${labels.hands} ${piece} ${found}`, now);
         }
         case "pawnsTraded":
             return labels.pawnsTraded(diff.traded, diff.squares[0][0]);
         case "moved": {
-            const piece = withTurnMark(sideOf(diff.piece), name(diff.piece));
-            const turned = diff.piece === diff.foundPiece ? "" : `${name(diff.foundPiece)} `;
-            return `${piece} ${square(diff.from)} → ${turned}${square(diff.to)}`;
+            const found = withTurnMark(sideOf(diff.piece), name(diff.foundPiece));
+            const turned = diff.piece === diff.foundPiece ? "" : `${name(diff.piece)} `;
+            return labels.now(`${found} ${square(diff.to)}`, `${turned}${square(diff.from)}`);
         }
         default: {
             const piece = withTurnMark(sideOf(diff.piece), placed(diff.square, diff.piece));
@@ -99,7 +101,10 @@ function describe(diff: Difference, labels: Labels, notation: MoveDisplayNotatio
 /** 盤の枠では示せない持ち駒を先に書き、手番は終わりに添える。 */
 const ORDER = { hand: 0, moved: 1, missing: 1, added: 1, pawnsTraded: 1, turn: 2 } as const;
 
-/** 探した局面から見つかった局面への違いを、1 行に 1 つ。 */
+/**
+ * 見つかった局面が、探した局面とどこが違うかを、1 行に 1 つ。どの行も見つかった局面のことを言い、
+ * 駒の動きに読める矢印は使わない。
+ */
 export function differenceLines(
     differences: readonly Difference[],
     labels: Labels,
@@ -210,7 +215,9 @@ export function BookSimilarCard({
             >
                 {!isTurnOnly &&
                     differenceLines(differences, labels, notation).map((line) => (
-                        <span key={line}>{line}</span>
+                        <span key={line} className="break-keep">
+                            {line}
+                        </span>
                     ))}
             </BookPositionText>
             <NextIcon className={cn("size-3.5 shrink-0", stacked ? "hidden" : "self-center")} />

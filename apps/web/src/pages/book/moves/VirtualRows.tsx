@@ -58,25 +58,6 @@ const stepOf = ({ scrollTop }: HTMLElement) => floorToStep(scrollTop / unitPx())
 export const rowsHeight = (rows: readonly VirtualRow[]) =>
     rows.reduce((sum, { height }) => sum + height, 0);
 
-/** 何段もある行の、最後の段の字の中ほどから、行の下端まで。 */
-const LAST_LINE = 27;
-
-/**
- * 全部は入らない欄の、見える高さ。下端で字が半分に切れて、続きがあると分かる所まで低くする。
- * 段の間で切ると、そこで終わる行に見える。
- */
-export function cutHeight(rows: readonly VirtualRow[], room: number): number {
-    let top = 0;
-    let cut = room;
-    for (const { height } of rows) {
-        const letters = top + height - Math.min(height / 2, LAST_LINE);
-        if (letters > room) return cut;
-        cut = letters;
-        top += height;
-    }
-    return top <= room ? top : cut;
-}
-
 /**
  * 下端まで送ったときの、見える所の上端。端に合わせると上の行が途中から見えるなら、下を空けて
  * 次の行の上端まで送れるようにする。
@@ -120,6 +101,15 @@ function rowsBetween(rows: readonly VirtualRow[], from: number, to: number) {
     return { first, last, offset, total: top };
 }
 
+/** 送れる欄の下端に重ねて、行の切れ目がどこに来ても、下に続きがあると分かるようにするぼかし。 */
+export const MoreBelow = () => (
+    <span
+        aria-hidden="true"
+        data-more-below=""
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-background"
+    />
+);
+
 /** 高さの決まった行を、見える分だけ描く送れる欄。候補手は 1 局面に 400 件を超えることがある。 */
 export function VirtualRows({
     rows,
@@ -139,6 +129,7 @@ export function VirtualRows({
     onShift,
 }: VirtualRowsProps) {
     const scroller = useRef<HTMLDivElement>(null);
+    const list = useRef<HTMLUListElement>(null);
     const scrolls = room !== undefined;
     const height = room ?? rowsHeight(rows);
     const [from, setFrom] = useState(() => floorToStep(top));
@@ -156,6 +147,14 @@ export function VirtualRows({
             keeps.top >= seenFrom &&
             keeps.top + keeps.height <= seenFrom + height;
         if (!stays) element.scrollTop = Math.min(top, end) * unitPx();
+        // 外の欄が送っているときは、その欄に送らせる。
+        if (!scrolls && aligned?.anchor === anchor) {
+            const at = [...topsOf(rows)].find(([, start]) => start === top)?.[0];
+            const row = [...(list.current?.children ?? [])].at(
+                rows.findIndex(({ key }) => key === at),
+            );
+            row?.scrollIntoView({ block: "nearest" });
+        }
         setFrom(stepOf(element));
         setAligned({ anchor, aim });
     });
@@ -211,7 +210,6 @@ export function VirtualRows({
         return () => observer.disconnect();
     }, [watch, isDrawn, covered]);
 
-    const list = useRef<HTMLUListElement>(null);
     const placed = useRef<{
         anchor: string;
         keys: readonly string[];
@@ -255,7 +253,9 @@ export function VirtualRows({
         focused.current = null;
     });
 
-    return (
+    /** 下に隠れている高さ。`from` は刻んであるので、下端の手前でも、その分だけ多く出る。 */
+    const under = total - height - from;
+    const rowList = (
         <div
             ref={scroller}
             tabIndex={-1}
@@ -284,7 +284,7 @@ export function VirtualRows({
                     <li
                         key={row.key}
                         ref={row.key === watch ? watched : undefined}
-                        style={{ height: rem(row.height) }}
+                        style={{ height: rem(row.height), scrollMarginTop: rem(covered) }}
                         onFocus={() => {
                             focused.current = row.key;
                         }}
@@ -293,6 +293,12 @@ export function VirtualRows({
                     </li>
                 ))}
             </ul>
+        </div>
+    );
+    return (
+        <div className="relative">
+            {rowList}
+            {scrolls && under > (from === 0 ? 1 : STEP) && <MoreBelow />}
         </div>
     );
 }

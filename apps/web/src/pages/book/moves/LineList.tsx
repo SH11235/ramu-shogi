@@ -75,7 +75,10 @@ export function LineList({ height }: LineListProps) {
     });
 
     const end = recordEnd(view);
-    const passed = end === null ? moves.length : end - line[0].ply + 1;
+    // 棋譜の手か、通った手まで。その先は、まだ指していない定跡の手。
+    const played =
+        end === null ? line.filter(({ passed }) => passed).length : end - line[0].ply + 1;
+    const passed = played + (branchPly(view) === null ? 0 : 1);
     const ends: VirtualRow[] = [];
     if (end !== null && view.opened.cut) {
         const n = end + 1;
@@ -90,17 +93,18 @@ export function LineList({ height }: LineListProps) {
         ends.push(headingRow("broken", text, row));
     }
     const rows = [...before, ...moves.slice(0, passed), ...ends];
-    // 下端の行を、字の途中で切らない。
-    const room = Math.floor((height - 2 * PADDING) / row) * row;
+    const room = height - 2 * PADDING;
     const current = rowsHeight(
         rows.slice(
             0,
             rows.findIndex(({ key }) => key === String(view.ply)),
         ),
     );
-    const above = Math.floor((room / row - 1) / 2) * row;
+    const above = Math.floor((Math.floor(room / row) - 1) / 2) * row;
     const seen = Math.min(room, rowsHeight(rows));
-    const top = Math.max(0, Math.min(current - above, rowsHeight(rows) - seen));
+    // 上端では、行を途中から見せない。
+    const last = Math.ceil((rowsHeight(rows) - seen) / row) * row;
+    const top = Math.max(0, Math.min(current - above, last));
     return (
         <div className="px-1.5 py-1">
             <VirtualRows

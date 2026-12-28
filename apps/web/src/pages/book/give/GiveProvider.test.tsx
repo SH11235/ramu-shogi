@@ -74,14 +74,30 @@ describe("棋譜を貼る", () => {
         clipboard = KIF;
         press();
         const input = (await field()) as HTMLTextAreaElement;
-        expect(document.activeElement).toBe(input);
         await waitFor(() => expect(input.value).toBe(KIF));
-        paste(input, "position startpos moves 2g2f");
+        // Enter で開けるように、「開く」へ移っている。そこで貼り直しても、欄に入る。
+        const submit = document.activeElement as HTMLButtonElement;
+        expect(submit.type).toBe("submit");
+        paste(submit, "position startpos moves 2g2f");
         expect(input.value).toBe("position startpos moves 2g2f");
         fireEvent.change(input, { target: { value: "position startpos" } });
         // カーソルの所に入れるのは、ブラウザに任せる。
         paste(input, KIF);
         expect(input.value).toBe("position startpos");
+    });
+
+    it("貼ると「開く」に移るので、続けて Enter で開ける。貼った字は消えない", async () => {
+        const target = show();
+        press();
+        const input = (await field()) as HTMLTextAreaElement;
+        await act(async () => undefined);
+        expect(document.activeElement).toBe(input);
+        paste(input, KIF);
+        expect(input.value).toBe(KIF);
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "開く" }));
+        // ボタンの上の Enter は、ブラウザが click にする。
+        fireEvent.click(document.activeElement as HTMLElement);
+        await waitFor(() => expect(target.openRecord).toHaveBeenCalled());
     });
 
     it("棋譜でない写しは欄に入れず、断りも出さない", async () => {

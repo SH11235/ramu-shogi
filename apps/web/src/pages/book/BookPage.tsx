@@ -1,4 +1,5 @@
 import {
+    type BookLine,
     type BookProgress,
     type BookSource,
     isBookError,
@@ -29,7 +30,7 @@ import {
 } from "./sample";
 import type { BookSearch } from "./search";
 import { unsavedView } from "./unsaved";
-import { type BookView, panelAfterReload, restoreView, setPanel, startView } from "./view";
+import { type BookView, lineEnd, panelAfterReload, restoreView, setPanel, startView } from "./view";
 import { BookViewer } from "./viewer/BookViewer";
 
 export interface OpenOptions {
@@ -76,6 +77,9 @@ const routeApi = getRouteApi("/book");
 const pointsAt = ({ opening, start, moves, ply }: BookSearch) =>
     [opening, start, moves, ply].some((written) => written !== undefined);
 
+/** 初めの手順の終わりの、定跡が分かれる局面から始める。 */
+const fromBranch = (line: BookLine) => startView(line, lineEnd(line));
+
 /** 定跡ビューワー。開く前の画面と、開いた定跡の画面を切り替える。 */
 export default function BookPage() {
     const client = bookClient();
@@ -114,7 +118,7 @@ export default function BookPage() {
                 linked?.view ??
                 (name && sampleView(name)) ??
                 (last && seenView(last, book.id)) ??
-                startView(await book.opening());
+                fromBranch(await book.opening());
             const image = given instanceof File ? given : null;
             const seen = async () =>
                 kept ?? { ...(await first()), panel: panelAfterReload(link?.view) };

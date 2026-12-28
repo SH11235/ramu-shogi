@@ -25,8 +25,8 @@ export function BookChoice<T extends string | number>({
     return (
         <div
             className={cn(
-                // 枠を border で引くと、押せる高さが枠の分だけ 40px より低くなる。
-                "flex h-10 min-w-0 overflow-hidden rounded-md bg-wafuu-washi text-sm outline-1 -outline-offset-1 outline-border",
+                // 枠を border で引くと、押せる高さが枠の分だけ 40px より低くなる。選んだ側の地の色に隠れない上に重ねる。
+                "relative flex h-10 min-w-0 overflow-hidden rounded-md bg-wafuu-washi text-sm after:pointer-events-none after:absolute after:inset-0 after:rounded-md after:border after:border-border",
                 className,
             )}
         >

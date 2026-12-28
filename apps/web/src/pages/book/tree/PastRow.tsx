@@ -3,12 +3,9 @@ import { t } from "@shogi/i18n";
 import { BookNoValue, BookScore } from "@shogi/ui/components/book/BookText";
 import { textWidth } from "@shogi/ui/components/book/textWidth";
 import type { ReactNode } from "react";
-import { rem } from "../layout";
 import { signed } from "../viewer/values";
 import type { PastMove } from "./past";
 
-/** 指した手の面が、次の列へ突き出る幅。横に送って間が抜けたときは、ここに抜けた手数を書く。 */
-export const POKE = 14;
 /** 順位と値と、その間と左右の余白のうち、手の名前と値の字を除いた幅。 */
 const AROUND_NAME = 32;
 /** この幅からは、順位の数字と、手の名前の頭の数字を、もっと離す。 */
@@ -17,30 +14,17 @@ const ROOMY = 128;
 /** 評価値の 1 字の幅。 */
 const DIGIT = 7.2;
 
-const POINTED = { clipPath: "polygon(0 0, 100% 50%, 0 100%)" };
-
-interface PathFaceProps {
-    /** いまの手。 */
-    current: boolean;
-}
-
-/** 指した手の面。右の端が、続きの列を指す。 */
-function PathFace({ current }: PathFaceProps) {
-    // 縦に送ると、この面の下をほかの手が通る。
-    const face = cn("block size-full", current ? "bg-wafuu-kin/40" : "bg-wafuu-washi-warm");
+/** 指した手の面。縦に送ると、この下をほかの手が通るので、下が透けないようにする。 */
+function PathFace({ current }: { current: boolean }) {
     return (
-        <>
-            <span aria-hidden="true" className="absolute inset-0 -z-1 bg-background">
-                <span className={face} />
-            </span>
+        <span aria-hidden="true" className="absolute inset-0 -z-1 bg-background">
             <span
-                aria-hidden="true"
-                className="absolute inset-y-0 left-full bg-background"
-                style={{ ...POINTED, width: rem(POKE) }}
-            >
-                <span className={face} />
-            </span>
-        </>
+                className={cn(
+                    "block size-full",
+                    current ? "bg-wafuu-kin/40" : "bg-wafuu-washi-warm",
+                )}
+            />
+        </span>
     );
 }
 
@@ -55,8 +39,8 @@ interface PastRowProps {
     /** 指した手。 */
     chosen: boolean;
     current: boolean;
-    /** まだ定跡を引き終えていない手を、定跡に無いとは書かない。 */
-    unknown: boolean;
+    /** 候補手に無い手。まだ定跡を引き終えていなければ null。 */
+    unlisted: "outside" | "returns" | null;
     onSelect: () => void;
 }
 
@@ -68,16 +52,16 @@ export function PastRow({
     width,
     chosen,
     current,
-    unknown,
+    unlisted,
     onSelect,
 }: PastRowProps) {
-    const isOutside = book === null && !unknown;
     const digits = book?.value == null ? "" : signed(book.value);
     const tags = [
         book?.origin === "added" && t("bookPage.moves.added"),
         book?.origin === "revised" && t("bookPage.moves.revised"),
         played && t("bookPage.moves.record"),
-        isOutside && t("bookPage.line.outside"),
+        unlisted === "outside" && t("bookPage.line.outside"),
+        unlisted === "returns" && t("bookPage.line.returns"),
     ].filter((tag) => tag !== false);
     const label = [
         title,
@@ -88,7 +72,7 @@ export function PastRow({
                 : t("bookPage.moves.value", { value: digits })),
         ...tags,
     ];
-    const room = width - POKE - AROUND_NAME - digits.length * DIGIT;
+    const room = width - AROUND_NAME - digits.length * DIGIT;
     const small = textWidth(name, 14) > room;
     const [tag] = tags;
     const wraps = !tag && textWidth(name, 12) > room;
@@ -151,7 +135,9 @@ export function PastRow({
     );
 }
 
-interface StartRowProps extends PathFaceProps {
+interface StartRowProps {
+    /** いまの局面。 */
+    current: boolean;
     children: ReactNode;
     onSelect: () => void;
 }

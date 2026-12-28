@@ -19,15 +19,11 @@ interface PastBarProps {
     width: number;
     /** いちばん左に見えている列の手数。 */
     left: number;
-    /** いまの手の列が見えていない。 */
-    isAway: boolean;
-    /** 手数 `ply` の列を見せる。盤は動かさない。 */
-    onShow: (ply: number) => void;
 }
 
-/** いままでの手の列の上の帯。前の列と、最善のほかの手を選んだ列と、いまの手の列へ送る。 */
-export function PastBar({ width, left, isAway, onShow }: PastBarProps) {
-    const { line, view, current } = useBookViewer();
+/** いままでの手の列の上の帯。列に出ていない 1 つ前の手数と、最善のほかの手を選んだ手数へ移る。 */
+export function PastBar({ width, left }: PastBarProps) {
+    const { line, view, current, actions } = useBookViewer();
     const notation = useMoveDisplayNotation();
     const [{ ply: first }] = line;
     const stacks = width < NARROW;
@@ -36,7 +32,6 @@ export function PastBar({ width, left, isAway, onShow }: PastBarProps) {
     const widthOf = (lines: readonly string[]) =>
         Math.max(...lines.map((text) => textWidth(text, 12))) + (stacks ? PAD.two : PAD.one) + GAP;
 
-    const now = isAway ? plyText(current.ply) : null;
     const earlier = left > first ? plyText(left - 1) : null;
     const forks = forkPlies(line, current.ply, view)
         .filter((ply) => ply < left)
@@ -52,16 +47,15 @@ export function PastBar({ width, left, isAway, onShow }: PastBarProps) {
     const nearest = forks.at(-1);
     const all = width - 1 - GAP;
     const fork = nearest ? widthOf(nearest.lines) : Number.POSITIVE_INFINITY;
-    const beside = now ? widthOf([now]) : nearest ? fork : 0;
+    const beside = nearest ? fork : 0;
     /** 前の列の札を、横の札と 1 段で並べられなければ、語の切れ目で 2 段に積む。 */
     const isTight = stacks && widthOf([earlier ?? ""]) + beside > all;
     const linesOf = (text: string) => (isTight ? text.split(" ") : [text]);
-    const inner = all - (now ? widthOf(linesOf(now)) : 0);
     const both = widthOf(linesOf(earlier ?? "")) + fork;
-    // 分かれた所の札が、1 つ前の列へ行くか、並べて置けなければ、そちらだけを出す。
-    const isCovered = fork <= inner && (nearest?.ply === left - 1 || (!isAway && both > inner));
+    // 分かれた所の札が、1 つ前の手数へ行くか、並べて置けなければ、そちらだけを出す。
+    const isCovered = fork <= all && (nearest?.ply === left - 1 || both > all);
     const before = isCovered ? null : earlier;
-    let room = inner - (before ? widthOf(linesOf(before)) : 0);
+    let room = all - (before ? widthOf(linesOf(before)) : 0);
     const fitting = [...forks]
         .reverse()
         .filter(({ lines }) => {
@@ -80,7 +74,7 @@ export function PastBar({ width, left, isAway, onShow }: PastBarProps) {
                 className,
             )}
             aria-label={label}
-            onClick={() => onShow(ply)}
+            onClick={() => actions.goTo(ply)}
         >
             <span className={cn("text-left", stacks && "leading-3.5")}>
                 {lines.map((text) => (
@@ -101,13 +95,6 @@ export function PastBar({ width, left, isAway, onShow }: PastBarProps) {
             {fitting.map(({ ply, lines, label }) =>
                 chip(ply, t("bookPage.tree.fork", { move: label }), "font-semibold", lines),
             )}
-            {now &&
-                chip(
-                    current.ply,
-                    t("bookPage.tree.toNow", { place: now }),
-                    "ms-auto bg-wafuu-kin/30 font-semibold",
-                    linesOf(now),
-                )}
         </div>
     );
 }

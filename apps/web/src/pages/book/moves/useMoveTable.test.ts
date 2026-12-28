@@ -146,10 +146,9 @@ describe("holdOrder", () => {
     });
 });
 
-it("定跡に無い棋譜の手は先頭に、定跡にある棋譜の手は順位の所に置く", () => {
-    const list = (rows: string[], played: string | null) =>
-        listRows({ book: ["2g2f", "7g7f"], rows }, played);
+it("先頭に出す棋譜の手があれば、ほかの行の順を変えずに先頭へ置く", () => {
+    const list = (rows: string[], leading: string | null) => listRows({ rows }, leading);
     expect(list(["2g2f", "7g7f", "4g4f"], "3g3f")).toEqual(["3g3f", "2g2f", "7g7f", "4g4f"]);
     expect(list(["2g2f", "7g7f", "3g3f"], "3g3f")).toEqual(["3g3f", "2g2f", "7g7f"]);
-    expect(list(["2g2f", "7g7f"], "7g7f")).toEqual(["2g2f", "7g7f"]);
+    expect(list(["2g2f", "7g7f"], null)).toEqual(["2g2f", "7g7f"]);
 });

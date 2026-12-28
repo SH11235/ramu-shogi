@@ -435,6 +435,18 @@ describe("手元の定跡と、渡された棋譜", () => {
     });
 });
 
+it("初めて開く定跡は、一本道の間をとばして、手の分かれる局面から始める", async () => {
+    const { book } = createTestBook({ "": "2g2f:44", "2g2f": "8c8d:38 3c3d:40" });
+    page.client.open = async () => ({
+        ...book,
+        id: "mine",
+        opening: async () => ({ start: HIRATE, startPly: 0, moves: ["2g2f"] }),
+    });
+    const { start } = await show();
+    await start(MINE);
+    screen.getByText("1 手目から");
+});
+
 it("取得できなかった見本を開き直しても、URL の欄と手数を保つ", async () => {
     const { book } = createTestBook({ "": "2g2f:44" });
     page.client.open = vi

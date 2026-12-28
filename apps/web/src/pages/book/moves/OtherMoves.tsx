@@ -6,8 +6,11 @@ import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/u
 import { formatBookMove, withTurnMark } from "@shogi/ui/notation/moveDisplay";
 import { Popover, PopoverAnchor, PopoverContent } from "@shogi/ui/primitives/popover";
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "@shogi/ui/primitives/sheet";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { PANEL_TOP, unitPx } from "../layout";
 import { useBookViewer, type ViewerPosition } from "../viewer/context";
 import { useCloseOnBack, useReturnFocus } from "../viewer/useOverlay";
+import { MoreBelow } from "./VirtualRows";
 
 /** 一覧を開いている手と、押したボタン。 */
 export interface OpenedMove {
@@ -69,7 +72,8 @@ export function OtherMoves({ opened, onClose }: OtherMovesProps) {
             <PopoverAnchor virtualRef={{ current: opened?.button ?? null }} />
             <PopoverContent
                 align="end"
-                collisionPadding={8}
+                // 欄より上のボタンに重ねない。
+                collisionPadding={{ top: PANEL_TOP * unitPx(), bottom: 8 }}
                 aria-label={title}
                 className="flex max-h-[min(24rem,var(--radix-popover-content-available-height))] w-48 flex-col p-1"
                 {...returnFocus}
@@ -94,8 +98,26 @@ interface MoveListProps {
 
 function MoveList({ from: { position, moves, move: before }, move, onChoose }: MoveListProps) {
     const notation = useMoveDisplayNotation();
-    return (
-        <ul className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+    const [hides, setHides] = useState(false);
+    const list = useRef<HTMLUListElement>(null);
+    const measure = useEffectEvent(() => {
+        const element = list.current;
+        if (!element) return;
+        const { scrollHeight, scrollTop, clientHeight } = element;
+        setHides(scrollHeight - scrollTop - clientHeight > 4);
+    });
+    useLayoutEffect(() => {
+        if (!list.current) return;
+        const observer = new ResizeObserver(() => measure());
+        observer.observe(list.current);
+        return () => observer.disconnect();
+    }, []);
+    const rows = (
+        <ul
+            ref={list}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
+            onScroll={() => measure()}
+        >
             {moves.map(({ usi, value }) => (
                 <li key={usi} className="py-px">
                     <button
@@ -128,5 +150,11 @@ function MoveList({ from: { position, moves, move: before }, move, onChoose }: M
                 </li>
             ))}
         </ul>
+    );
+    return (
+        <div className="relative flex min-h-0 flex-1 flex-col">
+            {rows}
+            {hides && <MoreBelow />}
+        </div>
     );
 }

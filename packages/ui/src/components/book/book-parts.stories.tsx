@@ -16,15 +16,14 @@ export default meta;
 const fullHand = { R: 1, B: 1, G: 2, S: 2, N: 2, L: 2, P: 12 };
 const labels = {
     value: (value: string) => `評価値 ${value}`,
-    until: (n: number) => `${n}手目まで`,
     none: "ここまで",
-    beyond: (n: number) => `${n}手目より先`,
     repetition: "千日手",
-    merge: (n: number, move: string) => `${n}手目で\n${move} に合流`,
-    open: (move: string, until: string) => `${move} の続き ${until}`,
+    same: (move: string) => `ここから先は ${move} の続きと同じ`,
+    open: (move: string) => `${move} の続き`,
     ply: (n: number) => `${n}手目`,
     record: "棋譜",
     outside: "定跡にない",
+    returns: "定跡に戻る",
     added: "足した手",
     revised: "値を更新",
     noValue: "値なし",
@@ -44,6 +43,7 @@ const similarLabels = {
     turnOnly: "手番だけ違う",
     hands: "持ち駒",
     noHands: "なし",
+    now: (found: string, now: string) => `${found}（今 ${now}）`,
     present: (piece: string) => `${piece} あり`,
     absent: (piece: string) => `${piece} なし`,
     pawnsTraded: (traded: boolean, file: string) => `${file}筋 歩交換${traded ? "" : "なし"}`,
@@ -70,30 +70,23 @@ function example(changes: number): SimilarPosition {
         best: { usi: "7g7f", value: 33 },
     };
 }
-const ahead: BookAhead[] = [
-    { usi: "7g7f", end: "stop", count: 7, replies: ["3c3d", "2g2f", "8c8d", "2f2e", "8d8e"] },
-    {
-        usi: "2g2f",
-        end: "stop",
-        count: 24,
-        replies: ["3c3d", "7g7f", "8c8d"],
-        merge: { usi: "7g7f", ply: 4, count: 2 },
-    },
-    { usi: "6i7h", end: "stop", count: 0, replies: [] },
-    { usi: "9g9f", end: "repetition", count: 8, replies: ["9c9d", "2g2f", "8c8d"] },
-    { usi: "5g5f", end: "limit", count: 60, replies: ["5c5d", "2h5h", "8b5b"] },
-    { usi: "3g3f", end: "stop", count: 1, replies: ["3c3d"] },
-];
 const wholeLine = ["3c3d", "2g2f", "8c8d", "2f2e", "8d8e", "6i7h", "4a3b"];
+const ahead: BookAhead[] = [
+    { usi: "7g7f", end: "stop", replies: wholeLine },
+    { usi: "2g2f", end: "stop", replies: ["3c3d", "7g7f", "8c8d"] },
+    { usi: "6i7h", end: "stop", replies: [] },
+    { usi: "9g9f", end: "repetition", replies: ["9c9d", "2g2f", "8c8d", "2f2e", "8d8e"] },
+    { usi: "5g5f", end: "limit", replies: ["5c5d", "2h5h", "8b5b", "7g7f", "3c3d"] },
+    { usi: "3g3f", end: "stop", replies: ["3c3d"] },
+];
 interface CandidatesProps {
     width: number;
-    touch?: boolean;
 }
 
-function Candidates({ width, touch = false }: CandidatesProps) {
+function Candidates({ width }: CandidatesProps) {
     const [selected, select] = useState("7g7f");
     const [opened, setOpened] = useState<string | null>("7g7f");
-    const size = { width, row: 48, line: 40, touch };
+    const size = { width, row: 48, line: 40 };
     const row = {
         size,
         labels,
@@ -126,7 +119,15 @@ function Candidates({ width, touch = false }: CandidatesProps) {
                             ? placeWhole(
                                   wholeLine,
                                   names,
-                                  { ply: 1, width, line: size.line },
+                                  {
+                                      ply: 1,
+                                      width,
+                                      line: size.line,
+                                      same: {
+                                          count: 3,
+                                          text: labels.same("☗2六歩"),
+                                      },
+                                  },
                                   labels,
                               )
                             : undefined
@@ -242,8 +243,8 @@ function Parts() {
             </div>
             <div className="flex flex-col gap-3">
                 <Candidates width={480} />
-                <Candidates width={390} touch />
-                <Candidates width={270} touch />
+                <Candidates width={390} />
+                <Candidates width={270} />
             </div>
             <div className="flex w-full max-w-[312px] flex-col">
                 <LineRows />

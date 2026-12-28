@@ -77,9 +77,9 @@ it("定跡からつながっていない手だけに、そう書く", () => {
     screen.getByText(/定跡からつながっていません$/);
 });
 
-it("続けて足した手を矢印でつなぎ、手ごとに押せて、取り消すのは全部まとめてにする", () => {
+it("続けて足した手を手数の順に並べ、手ごとに押せて、取り消すのは全部まとめてにする", () => {
     const { onOpen, onUndo, container } = show({ paths: [[move(0), move(1)], [move(2)]] });
-    expect(container.textContent).toContain("13☗3六歩→14☖8六歩深さ 16+3115☗8六歩深さ 16+31");
+    expect(container.textContent).toContain("13☗3六歩14☖8六歩深さ 16+3115☗8六歩深さ 16+31");
     fireEvent.click(screen.getByRole("button", { name: "14手目 ☖8六歩" }));
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ step: move(1).step }));
     fireEvent.click(screen.getByRole("button", { name: `${NAMES.join(" ")} 3手を取り消す` }));

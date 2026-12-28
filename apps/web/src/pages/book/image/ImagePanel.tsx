@@ -533,7 +533,14 @@ function ImageSession({ review, src, replace }: ImageSessionProps) {
                 <Review busy={busy} scan={scan} setDraft={setDraft} src={src} covered={covered} />
             ) : (
                 <PanelBody>
-                    {failure ? failed(failure) : <ReadBoard sfen={EMPTY_SFEN} busy={busy} />}
+                    {failure ? (
+                        failed(failure)
+                    ) : (
+                        // 読み終えた後と、盤の場所をそろえる。
+                        <div className="flex py-2">
+                            <ReadBoard sfen={EMPTY_SFEN} busy={busy} />
+                        </div>
+                    )}
                 </PanelBody>
             )}
         </Panel>

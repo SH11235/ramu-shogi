@@ -1,0 +1,70 @@
+import { listLegalMoves } from "@shogi/app-core";
+import type { AdditionsState } from "@shogi/book-client";
+import { useEffect, useEffectEvent, useState } from "react";
+import { sfenAfter } from "../positions";
+import { useBookViewer, type ViewerPosition } from "../viewer/context";
+
+interface Found {
+    sfen: string;
+    /** 足した手が変わったら調べ直すが、届くまでは前の結果を出しておく。 */
+    additions: AdditionsState;
+    values: ReadonlyMap<string, number | null>;
+}
+
+export interface Landings {
+    /** 手 `usi` を指すと着く定跡の局面の、評価値。足すと、読んだ値でなくこの値になる。着かないか、まだ調べていなければ null。 */
+    of: (usi: string) => number | null;
+    /** 候補手の無い局面で、1 手指すと定跡の局面に戻る手。良い順。まだ調べ終えていなければ null。 */
+    returning: readonly string[] | null;
+}
+
+/** 一度に頼む数。頼んだ分が終わるまで、ほかの読み出しは待つ。 */
+const AT_ONCE = 24;
+
+/** 局面 `at` の候補手に無い手が、指すと定跡の局面に着くか。候補手が無ければ全部の手を、あれば `usis` だけを調べる。 */
+export function useLandings(at: ViewerPosition, usis: readonly string[]): Landings {
+    const { book, state, settled } = useBookViewer();
+    const { additions } = state;
+    const [found, setFound] = useState<Found | null>(null);
+    const known = found?.sfen === at.sfen ? found : null;
+    const isEmpty = at.known !== null && at.moves.length === 0;
+    const wanted = isEmpty ? listLegalMoves(at.position) : usis;
+    const isMissing = (usi: string) => known?.additions !== additions || !known.values.has(usi);
+    const missing = settled ? wanted.filter(isMissing).join(" ") : "";
+    const look = useEffectEvent(async (moves: readonly string[], signal: AbortSignal) => {
+        const values: (readonly [string, number | null])[] = [];
+        for (let i = 0; i < moves.length; i += AT_ONCE) {
+            const asked = moves.slice(i, i + AT_ONCE).map(async (usi) => {
+                const next = await book.position(sfenAfter(at.position, usi), signal);
+                return [usi, next.moves.at(0)?.value ?? null] as const;
+            });
+            const some = await Promise.all(asked).catch(() => null);
+            if (!some || signal.aborted) return;
+            values.push(...some);
+        }
+        setFound((old) => {
+            const kept = old?.sfen === at.sfen && old.additions === additions ? old.values : [];
+            return { sfen: at.sfen, additions, values: new Map([...kept, ...values]) };
+        });
+    });
+    useEffect(() => {
+        if (!missing) return;
+        const controller = new AbortController();
+        void look(missing.split(" "), controller.signal);
+        return () => controller.abort();
+    }, [missing]);
+
+    const values = known?.values;
+    const of = (usi: string) => values?.get(usi) ?? null;
+    const sign = at.position.turn === "sente" ? 1 : -1;
+    const lands = (values ? [...values] : []).flatMap(([usi, value]) =>
+        value === null ? [] : { usi, worth: sign * value },
+    );
+    return {
+        of,
+        returning:
+            isEmpty && values
+                ? lands.sort((a, b) => b.worth - a.worth).map(({ usi }) => usi)
+                : null,
+    };
+}

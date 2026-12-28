@@ -3,7 +3,6 @@ import { t } from "@shogi/i18n";
 import { SIMILAR_CELL } from "@shogi/ui/components/book/BookSimilarCard";
 import { CloseIconButton } from "@shogi/ui/components/close-icon-button";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
-import type { MoveDisplayNotation } from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
 import { useState } from "react";
 import type { Conclusion } from "../give/conclusion";
@@ -14,9 +13,8 @@ import { sfenAfter } from "../positions";
 import { isBrowsing, onKifu } from "../view";
 import { useBookViewer, type ViewerPosition } from "../viewer/context";
 import { usePanelFocus } from "../viewer/usePanelFocus";
-import { moveNameAt } from "../viewer/values";
 import { useSimilarAsk } from "./ask";
-import { type Outside, type OutsideReason, outsideOf } from "./outside";
+import { type Outside, outsideOf } from "./outside";
 import { SimilarCards } from "./SimilarCards";
 import { SHOWN, useSimilar } from "./useSimilar";
 
@@ -40,28 +38,12 @@ export function useShowsSimilar(at: ViewerPosition): boolean {
     return asked || (at.known !== null && at.moves.length === 0);
 }
 
-/** `ply` は、見ている局面の手数。 */
-function reasonText(
-    ply: number,
-    line: readonly ViewerPosition[],
-    reason: OutsideReason,
-    notation: MoveDisplayNotation,
-): string {
-    if (reason.kind === "unknownPosition") return t("bookPage.similar.unknownPosition");
-    if (reason.kind === "unknownRecord") return t("bookPage.record.unknown");
-    const { ply: n, returns } = reason;
-    if (!returns) return leaveText({ ply: n, ends: reason.kind === "bookUntil" }, line, notation);
-    // 後で定跡に戻るなら、ここで終わりとは言わない。
-    const at = Math.min(n, ply);
-    const move = moveNameAt(line, at - line[0].ply, notation, true);
-    return t("bookPage.similar.leftAt", { n: at, move });
-}
-
 /** 欄の上に出ている棋譜の結論が、もう同じことを言っているか。 */
-function isTold(reason: OutsideReason, conclusion: Conclusion | null | undefined): boolean {
-    if (reason.kind === "unknownRecord") return conclusion?.kind === "unknown";
-    if (reason.kind === "unknownPosition") return false;
-    return conclusion?.kind === "left" && conclusion.ply === reason.ply;
+function isTold(outside: Outside, conclusion: Conclusion | null | undefined): boolean {
+    if (outside.kind === "unknown") return conclusion?.kind === "unknown";
+    if (conclusion?.kind !== "left") return false;
+    const [first, second] = conclusion.departures;
+    return !second && first.ply === outside.leave.ply;
 }
 
 /** `at` の外れ方。候補手がある局面なら null。次の局面が届くまでは、前の局面のまま。 */
@@ -69,27 +51,48 @@ function useOutside(at: ViewerPosition): { text: string | null; outside: Outside
     const { line, view, loading, record } = useBookViewer();
     const notation = useMoveDisplayNotation();
     const conclusion = record?.away ? null : record?.conclusion;
-    const outside = loading || at.moves.length > 0 ? null : outsideOf(line, at.ply, onKifu(view));
+    function textOf(outside: Outside): string {
+        if (outside.kind === "left") return leaveText(outside.leave, line, notation);
+        const wholly = onKifu(view) && line.length > 1 && line.every(({ known }) => !known);
+        return wholly ? t("bookPage.record.unknown") : t("bookPage.similar.unknownPosition");
+    }
+    const outside = loading || at.moves.length > 0 ? null : outsideOf(line, at.ply);
     const latest = outside && {
         outside,
-        text: isTold(outside.reason, conclusion)
-            ? null
-            : reasonText(at.ply, line, outside.reason, notation),
+        text: isTold(outside, conclusion) ? null : textOf(outside),
     };
     const [kept, setKept] = useState(latest);
     if (!loading && JSON.stringify(kept) !== JSON.stringify(latest)) setKept(latest);
     return loading ? kept : latest;
 }
 
+/** 候補手の無い局面が、定跡からどう外れているか。棋譜の結論が同じことを言っていれば、何も出さない。 */
+export function LeaveText({ at, className }: Pick<ShownPosition, "at"> & { className?: string }) {
+    const text = useOutside(at)?.text;
+    if (!text) return null;
+    return (
+        <p
+            className={cn(
+                "shrink-0 border-b border-border px-2 py-2 text-base leading-6 font-medium text-balance text-wafuu-sumi",
+                className,
+            )}
+        >
+            {text}
+        </p>
+    );
+}
+
 interface SimilarPanelProps extends Pick<ShownPosition, "at"> {
-    /** 欄に使える高さ。検討の表の下に続けるときは省く。 */
+    /** 欄に使える高さ。表の下に続けるときは省く。 */
     height?: number;
-    /** 検討の表と続けて、外の欄に送らせる。 */
+    /** 表と続けて、外の欄に送らせる。 */
     flows?: boolean;
     /** ツリーの次の候補の所に出す。欄の見出しは、題と閉じるボタンを持たない。 */
     tree?: boolean;
     /** 盤の横に言葉を置く幅が無い。 */
     slim?: boolean;
+    /** 候補手の無い局面で、1 手で定跡に戻る手を探し終えた。 */
+    prepared: boolean;
 }
 
 /** 候補手の欄の場所に出す、似た局面。定跡に無い局面なら、外れ方も出す。 */
@@ -99,6 +102,7 @@ export function SimilarPanel({
     flows = false,
     tree = false,
     slim = false,
+    prepared,
 }: SimilarPanelProps) {
     const { book, state, view, layout, line, origin, settled, actions } = useBookViewer();
     const { asked, ask, close } = useSimilarAsk();
@@ -112,7 +116,8 @@ export function SimilarPanel({
         ...[...origin, ...line].map(({ sfen }) => sfen),
         ...at.moves.map(({ usi }) => sfenAfter(at.position, usi)),
     ];
-    const ready = searches && settled;
+    // 1 手で定跡に戻る手を探し終えてから始める。先に始めると、そちらが待たされる。
+    const ready = searches && settled && (!isOutside || prepared);
     const search = useSimilar(
         book,
         ready ? { sfen: at.sfen } : null,
@@ -143,11 +148,7 @@ export function SimilarPanel({
                 height !== undefined && "min-h-0",
             )}
         >
-            {reason && (
-                <p className="shrink-0 border-b border-border px-2 py-2 text-base leading-6 font-medium text-balance text-wafuu-sumi md:px-0">
-                    {reason}
-                </p>
-            )}
+            {!isBelow && <LeaveText at={at} className="md:px-0" />}
             {!isTitled && (
                 <div className="flex min-h-10 shrink-0 items-center justify-between gap-2 border-b border-border px-2 md:px-0">
                     <h2 className="text-base font-medium">{t("bookPage.similar.title")}</h2>

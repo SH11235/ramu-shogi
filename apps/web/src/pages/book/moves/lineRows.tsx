@@ -11,7 +11,7 @@ import {
     withTurnMark,
 } from "@shogi/ui/notation/moveDisplay";
 import { rem } from "../layout";
-import { isOutside } from "../similar/outside";
+import { unlisted } from "../similar/outside";
 import type { ViewerPosition } from "../viewer/context";
 import { moveKey } from "../viewer/values";
 import { lineLabels } from "./labels";
@@ -54,7 +54,10 @@ export function lineRows({
     keyPrefix = "",
 }: LineRowsOptions): VirtualRow[] {
     const labels = lineLabels();
-    const outside = t("bookPage.line.outside");
+    const notes = {
+        outside: t("bookPage.line.outside"),
+        returns: t("bookPage.line.returns"),
+    };
     return line.map(({ ply, move, passed }, i) => ({
         key: `${keyPrefix}${ply}`,
         height,
@@ -70,14 +73,15 @@ export function lineRows({
             const { sfen, position, moves, move: before } = line[i - 1];
             const name = formatBookMove(position, move, notation, before);
             const found = moves.find(({ usi }) => usi === move);
+            const note = unlisted(line, i);
             return (
                 <BookLineRow
                     {...shared}
                     ply={ply}
                     name={withTurnMark(position.turn, name)}
                     value={found?.value}
-                    note={isOutside(line, i) ? outside : undefined}
-                    repeats={isOutside(line, i - 1)}
+                    note={note ? notes[note] : undefined}
+                    repeats={note === "outside" && unlisted(line, i - 1) === "outside"}
                     changed={changed.has(moveKey(sfen, move))}
                     added={found?.origin === "added"}
                     extended={!passed}
@@ -111,7 +115,7 @@ export const stopRow = (stop: { title: string; why: string }, height: number): V
     node: () => <BookLineStop {...stop} />,
 });
 
-/** 棋譜の後に続く定跡の手。棋譜の手と見分けられるように、間を空けて、別の地の色にまとめる。 */
+/** 棋譜か、通った手の後に続く定跡の手。まだ指していないと分かるように、間を空けて、別の地の色にまとめる。 */
 export function continuedRows(rows: readonly VirtualRow[], height: number): VirtualRow[] {
     const heading: VirtualRow = {
         key: "continued",

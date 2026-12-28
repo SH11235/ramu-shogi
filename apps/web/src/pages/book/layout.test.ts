@@ -13,13 +13,13 @@ import {
 describe("bookLayout", () => {
     it.each([
         [1920, 1080, "wide", 85, 480, 300, 52],
-        [1440, 900, "wide", 59, 418, 279, 52],
-        [1366, 650, "wide", 52, 418, 279, 44],
-        [1280, 800, "wide", 52, 366, 245, 44],
-        [1160, 700, "wide", 45, 339, 226, 44],
+        [1440, 900, "wide", 59, 418, 279, 54],
+        [1366, 650, "wide", 52, 418, 279, 45],
+        [1280, 800, "wide", 52, 366, 245, 46],
+        [1160, 700, "wide", 45, 339, 226, 45],
         [1024, 768, "middle", 53, 360, 360, 44],
-        [820, 1180, "tall", 60, 455, 317, 44],
-        [768, 1024, "tall", 57, 425, 295, 44],
+        [820, 1180, "tall", 60, 455, 317, 46],
+        [768, 1024, "tall", 57, 425, 295, 48],
         [767, 1024, "phone", 68, 767, 767, 41],
         [390, 844, "phone", 33, 390, 390, 40],
         [390, 664, "phone", 32, 390, 390, 42],
@@ -28,6 +28,19 @@ describe("bookLayout", () => {
         const layout = bookLayout(w, h);
         expect(layout).toMatchObject({ kind, cell, moveRow: row });
         expect([layout.movesWidth, layout.lineWidth].map(Math.round)).toEqual([moves, line]);
+    });
+
+    it("次の手と棋譜を並べる幅では、欄の下端をそろえ、余りが 1 行に満たないように行を並べる", () => {
+        for (const [w, h] of [
+            [1920, 1080],
+            [1280, 800],
+            [820, 1180],
+        ]) {
+            const { movesHeight, lineHeight, headHeight, moveRow } = bookLayout(w, h);
+            expect(lineHeight).toBe(movesHeight);
+            const room = movesHeight - CARD_BORDER - headHeight - BOOK_COLUMNS_HEIGHT;
+            expect(room % moveRow).toBeLessThan(Math.floor(room / moveRow));
+        }
     });
 
     it("低い窓でだけページを縦に送る", () => {

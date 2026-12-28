@@ -17,13 +17,21 @@ function mount() {
     const actions = {
         setPanel: (panel) => change(setPanel(view, panel).view),
     } as BookViewer["actions"];
-    const hook = renderHook(() => useAnalysisSwitch({ view, actions }, exporting));
+    const opens: boolean[] = [];
+    const hook = renderHook(() => {
+        const analysis = useAnalysisSwitch({ view, actions }, exporting);
+        opens.push(analysis.open);
+        return analysis;
+    });
     return {
+        /** 描画のたびに返した `open`。途中の描画も含む。 */
+        opens,
         now: () => hook.result.current,
         run: (action: "start" | "stop" | "fail") => act(() => hook.result.current[action]()),
         goTo: (ply: number) => act(() => change(goTo(view, ply, LINE.moves).view)),
         openOther: () =>
             act(() => change(openLine(view, { ...LINE, moves: ["7g7f"] }, "kifu").view)),
+        show: (panel: BookView["panel"]) => act(() => change(setPanel(view, panel).view)),
         close: () => act(() => change(setPanel(view, "moves").view)),
         export(running: boolean) {
             exporting = running;
@@ -43,6 +51,18 @@ it("始めたら、手を進めても別の手順を開いても読み続け、�
     analysis.run("stop");
     analysis.goTo(3);
     expect(analysis.now().reading).toBe(false);
+});
+
+it("足した手の一覧を開いて閉じる間、どの描画でも閉じていると返さない", () => {
+    const analysis = mount();
+    analysis.run("start");
+    analysis.opens.length = 0;
+    analysis.show("added");
+    analysis.close();
+    expect(analysis.now().reading).toBe(true);
+    expect(analysis.opens).not.toContain(false);
+    analysis.show("cut");
+    expect(analysis.now()).toMatchObject({ reading: false, open: false });
 });
 
 it("書き出しの間は休み、終わったら続きを読む。間に止めたら始めない", () => {

@@ -7,35 +7,33 @@ import { useGive } from "./context";
 
 interface PasteEditorProps {
     title: ReactNode;
-    /** 開いてすぐ、キーで貼れるようにする。タッチの画面では、キーボードが出て欄を覆うので省く。 */
+    /** 開いてすぐ、空の欄にキーで貼れるようにする。タッチの画面では、キーボードが出て欄を覆うので省く。 */
     focuses?: boolean;
 }
 
-/** 貼り付け欄の中身。［開く］を押すまで、いまの画面を替えない。 */
+/** 貼り付け欄の中身。［開く］を押すまで、いまの画面を替えない。貼ったら［開く］へ移り、Enter で開ける。 */
 export function PasteEditor({ title, focuses = false }: PasteEditorProps) {
     const { editor, edit, submit, receiveFile, chooseFile, closeEditor } = useGive();
     const text = editor?.text ?? "";
     const input = useRef<HTMLTextAreaElement>(null);
+    const open = useRef<HTMLButtonElement>(null);
     const typed = useRef(false);
 
-    // 前に写した棋譜が入っていることが、見て分かるように選んでおく。
-    const select = useEffectEvent(() => {
-        if (!typed.current) input.current?.select();
-    });
-    useEffect(() => {
-        if (text) select();
-    }, [text]);
     const focus = useEffectEvent(() => {
-        if (focuses) input.current?.focus();
+        if (text) {
+            if (!typed.current) open.current?.focus();
+        } else if (focuses) {
+            input.current?.focus();
+        }
     });
-    useEffect(() => focus(), []);
+    useEffect(() => focus(), [text]);
 
     function onPaste(event: ClipboardEvent) {
         const [file] = event.clipboardData.files;
         const pasted = event.clipboardData.getData("text/plain");
         if (pasted) {
             // 前に写した棋譜の途中に混ぜない。打ち始めた後は、カーソルの所に入れる。
-            if (typed.current) return;
+            if (typed.current && event.target === input.current) return;
             event.preventDefault();
             edit(pasted);
         } else if (file) {
@@ -47,6 +45,7 @@ export function PasteEditor({ title, focuses = false }: PasteEditorProps) {
     return (
         <form
             className="flex flex-col gap-2"
+            onPaste={onPaste}
             onSubmit={(event) => {
                 event.preventDefault();
                 void submit();
@@ -66,7 +65,6 @@ export function PasteEditor({ title, focuses = false }: PasteEditorProps) {
                 spellCheck={false}
                 autoCapitalize="off"
                 autoCorrect="off"
-                onPaste={onPaste}
                 onChange={(event) => {
                     typed.current = true;
                     edit(event.currentTarget.value);
@@ -82,7 +80,7 @@ export function PasteEditor({ title, focuses = false }: PasteEditorProps) {
                 <Button type="button" variant="outline" onClick={() => void chooseFile()}>
                     {t("bookPage.give.chooseFile")}
                 </Button>
-                <Button type="submit" disabled={!text.trim()}>
+                <Button ref={open} type="submit" disabled={!text.trim()}>
                     {t("bookPage.open.open")}
                 </Button>
             </div>

@@ -16,8 +16,8 @@ const TITLE_HEIGHT = 36;
 const LINE_HEIGHT = 36;
 const PADDING = 9;
 const SIDE_PADDING = 12;
-/** 手の升のうち、字のほか。字の間・次の手への矢印・左右の余白。 */
-const CELL_EXTRA = 26;
+/** 手の升のうち、字のほか。字の間・次の手との間・左右の余白。 */
+const CELL_EXTRA = 20;
 const BRANCH_INDENT = 24;
 
 /** 評価値の前に、替える前の値も書くか。 */
@@ -209,7 +209,6 @@ export function MovesRow({
                                     ply={move.step.ply + 1}
                                     name={nameOf(move)}
                                     current={isCurrent(move)}
-                                    leads={move !== last}
                                     onOpen={() => onOpen(move)}
                                 />
                             ))}
@@ -232,14 +231,15 @@ interface MoveCellProps {
     ply: number;
     name: string;
     current: boolean;
-    /** 次の手へ続く。 */
-    leads: boolean;
     onOpen: () => void;
 }
 
-function MoveCell({ width, ply, name, current, leads, onOpen }: MoveCellProps) {
+function MoveCell({ width, ply, name, current, onOpen }: MoveCellProps) {
     return (
-        <span className="flex items-center" style={{ width: rem(width), height: rem(LINE_HEIGHT) }}>
+        <span
+            className="flex items-center pe-1.5"
+            style={{ width: rem(width), height: rem(LINE_HEIGHT) }}
+        >
             <button
                 type="button"
                 aria-label={t("bookPage.line.move", { n: ply, move: name })}
@@ -255,9 +255,6 @@ function MoveCell({ width, ply, name, current, leads, onOpen }: MoveCellProps) {
                 <span className="shrink-0 font-mono text-xs text-wafuu-sumi-light">{ply}</span>
                 <span className="truncate font-medium">{name}</span>
             </button>
-            <span aria-hidden="true" className="w-3 shrink-0 text-xs text-wafuu-sumi-light">
-                {leads && "→"}
-            </span>
         </span>
     );
 }

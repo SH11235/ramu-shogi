@@ -60,7 +60,8 @@ function PlaceCard({ name, note, at, onOpen, menu, children, wide }: PlaceCardPr
             >
                 <span
                     className={cn(
-                        "line-clamp-2 max-w-full wrap-anywhere text-sm font-medium text-wafuu-sumi [word-break:auto-phrase]",
+                        // 横長では、この段が高くなると、下のボタンが画面の外へ出る。
+                        "line-clamp-2 max-w-full wrap-anywhere text-sm font-medium text-wafuu-sumi [word-break:auto-phrase] md:landscape:line-clamp-1",
                         corner && "max-md:pe-6",
                     )}
                 >
@@ -225,9 +226,9 @@ export function RecentBooks({ books, handed, item, onOpenEarlier }: RecentBooksP
     const failures = shown.filter(({ state }) => state.failure !== null);
     return (
         <section className="flex flex-col gap-2">
-            {/* 札の列を、下の盤の列にそろえる。 */}
-            <div className="grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-3 md:gap-x-4 md:landscape:grid-cols-4">
-                <div className="flex items-center justify-between gap-x-4 max-md:col-span-full md:portrait:col-span-full md:landscape:flex-col md:landscape:items-start md:landscape:justify-center">
+            {/* 横長では、下の「自分の棋譜・局面で」の行と同じに、見出しの右に並べる。 */}
+            <div className="flex flex-col gap-2 md:landscape:flex-row md:landscape:gap-x-4">
+                <div className="flex items-center justify-between gap-x-4 md:landscape:min-w-32 md:landscape:flex-col md:landscape:items-start md:landscape:justify-center">
                     <h2 className="text-sm font-medium text-wafuu-sumi">
                         {t("bookPage.open.recent")}
                     </h2>
@@ -244,7 +245,7 @@ export function RecentBooks({ books, handed, item, onOpenEarlier }: RecentBooksP
                         </button>
                     )}
                 </div>
-                <ul className="col-span-full grid grid-cols-subgrid gap-y-2 md:landscape:col-span-3">
+                <ul className="grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-3 md:gap-x-4 md:landscape:flex-1">
                     {shown.map(({ book, state }) => (
                         <RecentItem key={book.id} book={book} handed={handed} {...state} />
                     ))}

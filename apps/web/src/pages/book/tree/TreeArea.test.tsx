@@ -88,8 +88,8 @@ it("続きを何行でも開き、中の手を押すとその手まで進む", a
     const { choose, requests } = show([]);
     const opens = await screen.findAllByRole("button", { name: /の続き/ });
     expect(opens.map((button) => button.getAttribute("aria-label"))).toEqual([
-        "2六歩 の続き 5手目まで",
-        "7六歩 の続き 5手目まで",
+        "2六歩 の続き",
+        "7六歩 の続き",
     ]);
     for (const button of opens) await act(async () => void fireEvent.click(button, { detail: 1 }));
     expect(screen.getAllByRole("button", { name: /の続き/, expanded: true })).toHaveLength(2);
@@ -105,18 +105,21 @@ it("続きを何行でも開き、中の手を押すとその手まで進む", a
     expect(read()).toHaveLength(2);
 });
 
-it("スマホでは 1 列にし、初めの列の前は送るボタンで見せる", async () => {
-    show(["2g2f", "3c3d", "7g7f"], [390, 664]);
+it("スマホでは 1 列にし、列に出ていない手数へは、上の札で盤ごと移る", async () => {
+    const { goTo } = show(["2g2f", "3c3d", "7g7f"], [390, 664]);
     await screen.findByRole("button", { name: /^3手目/, current: "step" });
-    expect(past().getByRole("button", { name: "2手目を見る" }).textContent).toBe("2手目");
+    const chip = past().getByRole("button", { name: "2手目へ" });
+    expect(chip.textContent).toBe("2手目");
+    fireEvent.click(chip);
+    expect(goTo).toHaveBeenCalledExactlyOnceWith(2);
 });
 
-it("1 列の狭い幅でも、分かれた所か 1 つ前の列へ送るボタンを必ず出す", async () => {
+it("1 列の狭い幅でも、分かれた所か 1 つ前の手数へ移る札を必ず出す", async () => {
     for (const width of [360, 390, 844, 1024]) {
         for (const moves of [["1g1f"], ["7g7f", "3c3d", "2g2f"]]) {
             show(moves, [width, width === 844 ? 390 : 768]);
             await screen.findByRole("button", { name: /手目/, current: "step" });
-            const chips = past().getAllByRole("button", { name: /を見る/ });
+            const chips = past().getAllByRole("button", { name: /へ$/ });
             expect(chips.length).toBeGreaterThan(0);
             cleanup();
         }

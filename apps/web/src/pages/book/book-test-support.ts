@@ -186,8 +186,10 @@ export function createTestBook(tree: Record<string, string>) {
             requests.push(`ahead ${moves.join(" ")}`);
             return later(signal, () => {
                 for (const usi of moves) {
-                    const { replies, ...move } = continuation(line, usi);
-                    onMove({ ...move, replies: replies.slice(0, 3) });
+                    const move = continuation(line, usi);
+                    const replies = move.replies.slice(0, 3);
+                    const isCut = replies.length < move.replies.length;
+                    onMove({ ...move, replies, end: isCut ? "limit" : move.end });
                 }
             });
         },

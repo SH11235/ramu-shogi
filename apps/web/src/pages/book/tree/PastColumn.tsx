@@ -5,16 +5,20 @@ import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/u
 import { formatBookMove, withTurnMark } from "@shogi/ui/notation/moveDisplay";
 import { type ReactNode, useState } from "react";
 import { rem, unitPx } from "../layout";
+import { MoreBelow } from "../moves/VirtualRows";
+import { unlisted } from "../similar/outside";
 import { kifuMoveAt } from "../view";
 import { useBookViewer } from "../viewer/context";
 import { moveNameAt, startName } from "../viewer/values";
 import { ColumnHead } from "./ColumnHead";
-import { PastRow, POKE, StartRow } from "./PastRow";
+import { PastRow, StartRow } from "./PastRow";
 import { type PastMove, pastMoves } from "./past";
 import type { TreeView } from "./useTreeView";
 
 /** 見える所の上下に、余分に描く行の数。 */
 const OVERSCAN = 4;
+/** 端に残した指した手と、送って隠れた行の間に置く「…」の高さ。 */
+const SKIPPED = 12;
 
 interface PastColumnProps {
     /** 列の手の手数。手順の始まりの局面なら、その手数。 */
@@ -37,8 +41,8 @@ export function PastColumn({ ply, width, height, restOf }: PastColumnProps) {
     const room = height - BOOK_COLUMNS_HEIGHT;
     if (index === 0) {
         return (
-            <Column width={width} head={null}>
-                <li style={{ width: rem(width - POKE), height: rem(row) }}>
+            <Column width={width} height={room} head={null}>
+                <li style={{ height: rem(row) }}>
                     <StartRow current={isNow} onSelect={() => actions.goTo(ply)}>
                         {startName(view)}
                     </StartRow>
@@ -53,6 +57,8 @@ export function PastColumn({ ply, width, height, restOf }: PastColumnProps) {
     const first = Math.max(0, Math.floor(top / row) - OVERSCAN);
     const last = Math.min(moves.length - 1, Math.ceil((top + room) / row) + OVERSCAN);
     const drawn = moves.flatMap((_, i) => ((i >= first && i <= last) || i === path ? i : []));
+    const total = moves.length * row;
+    const ending = total > room ? Math.ceil((total - room) / row) * row + room - total : 0;
     const pathTop = path * row;
     const isAbove = pathTop < top - 1;
     const isBelow = pathTop + row > top + room + 1;
@@ -63,8 +69,8 @@ export function PastColumn({ ply, width, height, restOf }: PastColumnProps) {
         return (
             <li
                 key={move.usi}
-                className={cn("shrink-0", isChosen ? "sticky top-0 bottom-0 z-2" : "relative")}
-                style={{ width: rem(width - POKE), height: rem(row) }}
+                className={cn("snap-start", isChosen && "sticky top-0 bottom-0 z-2")}
+                style={{ height: rem(row) }}
             >
                 {isChosen && isBelow && <Skipped className="bottom-full border-t" />}
                 <PastRow
@@ -77,7 +83,13 @@ export function PastColumn({ ply, width, height, restOf }: PastColumnProps) {
                     width={width}
                     chosen={isChosen}
                     current={isChosen && isNow}
-                    unknown={from.known === null}
+                    unlisted={
+                        isChosen
+                            ? unlisted(line, index)
+                            : move.book || from.known === null
+                              ? null
+                              : "outside"
+                    }
                     onSelect={() => {
                         if (isChosen) return actions.goTo(ply);
                         actions.choose(move.usi, from.ply, [], restOf(line, from.ply, move.usi));
@@ -93,6 +105,10 @@ export function PastColumn({ ply, width, height, restOf }: PastColumnProps) {
     return (
         <Column
             width={width}
+            height={room}
+            // 上の端に残した手の分だけ、送って止まる所を下げる。
+            skipped={isAbove ? row + SKIPPED : 0}
+            hidden={isBelow ? 0 : total - top - room}
             head={
                 <ColumnHead
                     parent={index > 1 ? moveNameAt(line, index - 1, notation, true) : null}
@@ -107,6 +123,8 @@ export function PastColumn({ ply, width, height, restOf }: PastColumnProps) {
                 rowOf(moves[i], i),
             ])}
             {gap("after", moves.length - 1 - (drawn.at(-1) ?? -1))}
+            {/* 下端まで送っても、上端の行を途中から見せない。 */}
+            <li aria-hidden style={{ height: rem(ending) }} />
         </Column>
     );
 }
@@ -116,9 +134,10 @@ const Skipped = ({ className }: { className: string }) => (
     <span
         aria-hidden="true"
         className={cn(
-            "pointer-events-none absolute inset-x-0 h-3 border-border bg-background text-center text-xs leading-2 text-wafuu-sumi-light",
+            "pointer-events-none absolute inset-x-0 border-border bg-background text-center text-xs leading-2 text-wafuu-sumi-light",
             className,
         )}
+        style={{ height: rem(SKIPPED) }}
     >
         …
     </span>
@@ -126,22 +145,31 @@ const Skipped = ({ className }: { className: string }) => (
 
 interface ColumnProps {
     width: number;
+    height: number;
     head: ReactNode;
+    /** 上の端に残した行の高さ。 */
+    skipped?: number;
+    /** 下に隠れている高さ。 */
+    hidden?: number;
     /** 縦に送った長さを知らせる。 */
     onScroll?: (top: number) => void;
     children: ReactNode;
 }
 
-function Column({ width, head, onScroll, children }: ColumnProps) {
+function Column({ width, height, head, skipped, hidden = 0, onScroll, children }: ColumnProps) {
     return (
-        <div className="flex h-full flex-col" style={{ width: rem(width) }}>
-            <div className="h-7 shrink-0">{head}</div>
-            <ul
-                className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain [scrollbar-width:none]"
-                onScroll={({ currentTarget }) => onScroll?.(currentTarget.scrollTop / unitPx())}
-            >
-                {children}
-            </ul>
+        <div className="shrink-0" style={{ width: rem(width) }}>
+            <div className="h-7">{head}</div>
+            <div className="relative">
+                <ul
+                    className="snap-y snap-mandatory overflow-x-hidden overflow-y-auto overscroll-y-contain [scrollbar-width:none]"
+                    style={{ height: rem(height), scrollPaddingTop: rem(skipped ?? 0) }}
+                    onScroll={({ currentTarget }) => onScroll?.(currentTarget.scrollTop / unitPx())}
+                >
+                    {children}
+                </ul>
+                {hidden > SKIPPED && <MoreBelow />}
+            </div>
         </div>
     );
 }

@@ -104,6 +104,8 @@ function BookScreen({ override, notice, onDismiss }: ScreenProps) {
         reader.readings,
         shownRule(layout, showsTree ? layout.panelHeight : layout.movesHeight, above),
     );
+    // 行の足した手を取り消すと、マウスが動くまで、無くなった行の手を見たままになる。
+    const isListed = table.rows.some(({ usi }) => usi === preview) || preview === table.played;
     useBookKeys(viewer, {
         // 数字は順位と同じにする。先頭に出る、定跡に無い棋譜の手は数えない。
         rows: table.rows.slice(table.leaves ? 1 : 0).map(({ usi }) => usi),
@@ -144,7 +146,13 @@ function BookScreen({ override, notice, onDismiss }: ScreenProps) {
                           : "fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))]"
                     : [
                           "absolute w-max min-w-80",
-                          onTop ? "top-0.5 right-12 max-w-96" : "right-0 bottom-0 max-w-full",
+                          onTop
+                              ? "top-0.5 right-12 max-w-96"
+                              : // 欄の下を空けてある幅では、行に重ねない。
+                                cn(
+                                    "right-0 max-w-full",
+                                    layout.kind === "wide" ? "top-full mt-2" : "bottom-0",
+                                ),
                       ],
                 // 押す物の無い知らせは、下の盤を押せるままにする。
                 onBoard && "pointer-events-none",
@@ -218,7 +226,7 @@ function BookScreen({ override, notice, onDismiss }: ScreenProps) {
                                   best: table.best,
                                   // 薦める手と見比べる印。1 本だけだと、薦める手に見える。
                                   next: table.best && (table.played ?? table.next),
-                                  preview: table.reads ? null : preview,
+                                  preview: table.reads || !isListed ? null : preview,
                               }
                             : null
                     }
@@ -332,6 +340,7 @@ export function BookViewer({
         },
         flip: () => update(flip),
         notify,
+        settleNotice: () => setNotice((now) => (now?.notice.persistent ? now : null)),
         markChanged: (keys) => setChanged(new Set(keys)),
         openBook: (source, { keepView, view: chosen } = {}) =>
             onOpen(source, { view: keepView ? latestView() : chosen }),

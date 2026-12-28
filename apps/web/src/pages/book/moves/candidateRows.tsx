@@ -1,14 +1,18 @@
 import type { PositionState } from "@shogi/app-core";
 import type { AheadMove } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
-import { aheadCount, placeWhole, replyNames } from "@shogi/ui/components/book/BookAhead";
+import { type BookWhole, placeWhole, replyNames } from "@shogi/ui/components/book/BookAhead";
 import {
     BookCandidateRow,
+    type BookCandidateRowProps,
     type BookRowSize,
     showsAhead,
 } from "@shogi/ui/components/book/BookCandidate";
-import type { MoveDisplayNotation } from "@shogi/ui/notation/moveDisplay";
-import type { ReactNode } from "react";
+import {
+    formatBookMove,
+    type MoveDisplayNotation,
+    withTurnMark,
+} from "@shogi/ui/notation/moveDisplay";
 import type { MoveRow } from "../analyze/adding";
 import { candidateLabels } from "./labels";
 import type { MoveTable } from "./useMoveTable";
@@ -23,19 +27,16 @@ interface CandidateRowsOptions extends Pick<MoveTable, "best" | "next" | "played
     notation: MoveDisplayNotation;
     size: BookRowSize;
     ahead: (usi: string) => AheadMove | undefined;
-    /** 開いた続きの全部。 */
+    /** 続きを途中までしか調べていない手の、続きの全部。 */
     whole: (usi: string) => AheadMove | undefined;
-    /** 検討の間だけ渡す。 */
-    reads?: {
-        /** これから値が入る手。 */
-        waits: readonly string[];
-        /** 定跡に無い手を足すと入る、先の局面の値。定跡に戻らなければ null。 */
-        lands: (usi: string) => number | null;
-    };
+    /** 候補手に無い手を指すと着く、定跡の局面の値。着かなければ null。 */
+    lands: (usi: string) => number | null;
+    /** 検討の間だけ渡す。これから値が入る手。 */
+    waits?: readonly string[];
     /** マウスかキーで見ている行の手。 */
     looked: string | null;
     /** 行の右端のボタン。 */
-    action: (row: MoveRow) => ReactNode;
+    action: (row: MoveRow) => BookCandidateRowProps["action"];
     /** 評価値がいま替わった手か。 */
     isChanged: (usi: string) => boolean;
     onSelect: (usi: string, then?: readonly string[]) => void;
@@ -43,7 +44,7 @@ interface CandidateRowsOptions extends Pick<MoveTable, "best" | "next" | "played
     onPreview: (usi: string | null) => void;
 }
 
-/** 次の手の行。`reads` があれば、検討の値も並べる。 */
+/** 次の手の行。`waits` があれば、検討の値も並べる。 */
 export function candidateRows({
     rows,
     position,
@@ -57,7 +58,8 @@ export function candidateRows({
     unfolded,
     ahead: aheadOf,
     whole: wholeOf,
-    reads,
+    lands,
+    waits,
     looked,
     action,
     isChanged,
@@ -66,23 +68,24 @@ export function candidateRows({
     onPreview,
 }: CandidateRowsOptions): VirtualRow[] {
     const labels = candidateLabels();
-    const opened = showsAhead(size.width, reads !== undefined) ? unfolded : [];
+    const opened = showsAhead(size.width, waits !== undefined) ? unfolded : [];
+    const nameOf = (usi: string) =>
+        withTurnMark(position.turn, formatBookMove(position, usi, notation, previousMove));
+
+    function placeOf({ usi, replies, merge, end }: AheadMove): BookWhole {
+        const same = merge && { count: merge.count, text: labels.same(nameOf(merge.usi)) };
+        const ending = end === "repetition" ? labels.repetition : undefined;
+        const names = replyNames(position, usi, replies, notation);
+        return placeWhole(replies, names, { ply, same, ending, ...size }, labels);
+    }
+
     return rows.map((row) => {
         const { usi, book, rank, read } = row;
         const isBest = usi === best;
-        const found = book && opened.includes(usi) ? wholeOf(usi) : undefined;
-        // 全部を読んだ後は、数えるのをやめた所から先の、本当の終わりが分かる。
-        const ahead = found ?? aheadOf(usi);
-        const replies = found?.replies.slice(0, aheadCount(found)) ?? [];
-        const whole =
-            replies.length > 0
-                ? placeWhole(
-                      replies,
-                      replyNames(position, usi, replies, notation),
-                      { ply, ...size },
-                      labels,
-                  )
-                : undefined;
+        const open = book !== null && opened.includes(usi);
+        const ahead = (open ? wholeOf(usi) : undefined) ?? aheadOf(usi);
+        const shows = open && ahead && ahead.end !== "limit" && ahead.replies.length > 0;
+        const whole = shows ? placeOf(ahead) : undefined;
         return {
             key: usi,
             height: size.row + (whole?.height ?? 0),
@@ -92,21 +95,18 @@ export function candidateRows({
                     position={position}
                     ply={ply}
                     previousMove={previousMove}
-                    move={book ?? { usi, value: reads?.lands(usi) ?? null, origin: null }}
+                    move={book ?? { usi, value: lands(usi), origin: null }}
                     rank={rank}
                     best={isBest}
                     ahead={ahead}
-                    open={opened.includes(usi)}
+                    open={open}
                     whole={whole}
                     next={usi === next}
                     played={usi === played}
+                    // 薦める手の無い局面では、盤にどの手の矢印も引かない。
+                    arrows={best !== null}
                     looked={usi === looked}
-                    read={
-                        reads && {
-                            score: read?.score ?? null,
-                            waits: reads.waits.includes(usi),
-                        }
-                    }
+                    read={waits && { score: read?.score ?? null, waits: waits.includes(usi) }}
                     action={action(row)}
                     changed={isChanged(usi)}
                     onSelect={onSelect}
@@ -119,9 +119,14 @@ export function candidateRows({
     });
 }
 
-/** 列の名前。`reads` は、検討の値も並べている間。 */
-export const columnNames = (reads: boolean) => ({
+/** 列の名前。`reads` は、検討の値も並べている間。候補手 `moves` が無ければ、どの行にも続きが無い。 */
+export const columnNames = (moves: readonly unknown[], reads: boolean) => ({
     value: reads ? t("bookPage.analyze.book") : t("bookPage.tree.value"),
     read: reads ? t("bookPage.analyze.reading") : undefined,
-    ahead: t("bookPage.moves.ahead"),
+    ahead:
+        moves.length === 0
+            ? undefined
+            : reads
+              ? t("bookPage.analyze.ahead")
+              : t("bookPage.moves.ahead"),
 });

@@ -164,6 +164,9 @@ export function MatchNnueDownloadDialog({
                 status.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom,
             );
     }, [open, busy, error]);
+    /** ここで大きさを見せてから始めた。続けて 2 度押したときに、「やめる」が同じ所に来ないようにする。 */
+    const [confirmed, setConfirmed] = useState(false);
+    if (!open && confirmed) setConfirmed(false);
     const wasBusy = useRef(busy);
     useEffect(() => {
         if (!open || wasBusy.current === busy) return;
@@ -319,8 +322,17 @@ export function MatchNnueDownloadDialog({
                         )}
                         <Button
                             ref={primaryRef}
-                            className="h-auto min-h-10 whitespace-normal"
-                            onClick={() => void download()}
+                            className={cn(
+                                "h-auto min-h-10 whitespace-normal",
+                                // 題と進みの棒が同じことを言っている。
+                                purpose === "consider" &&
+                                    busy &&
+                                    (confirmed ? "invisible" : "hidden"),
+                            )}
+                            onClick={() => {
+                                setConfirmed(true);
+                                void download();
+                            }}
                             disabled={busy}
                         >
                             <StableText

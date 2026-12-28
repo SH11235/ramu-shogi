@@ -8,6 +8,7 @@ import {
     withTurnMark,
 } from "@shogi/ui/notation/moveDisplay";
 import { useState } from "react";
+import type { Departure } from "../similar/outside";
 import { lineEnd } from "../view";
 import type { BookViewer, ViewerPosition } from "../viewer/context";
 import { moveNameAt } from "../viewer/values";
@@ -88,16 +89,7 @@ export function cutReason({ view, line }: Pick<BookViewer, "view" | "line">): st
     }
 }
 
-/** 途中で外れた手を、手数で並べて書く数の上限。 */
-const NAMED_STRAYS = 3;
-
-function straysText(strays: readonly number[]): string {
-    const n = strays.length;
-    if (n > NAMED_STRAYS) return t("bookPage.record.straysMany", { n });
-    return t("bookPage.record.strays", { n, plies: strays.join(t("bookPage.record.comma")) });
-}
-
-/** 結論の下に、小さく添えること。途中で止めたことか、その前にも一度外れた手。 */
+/** 結論の下に、小さく添えること。途中で止めたことか、また定跡の局面に戻ること。 */
 export function conclusionNote(
     conclusion: Conclusion,
     viewer: Pick<BookViewer, "view" | "line">,
@@ -105,27 +97,31 @@ export function conclusionNote(
 ): string | null {
     const { cut, line } = viewer.view.opened;
     if (cut && conclusion.kind !== "cut") return cutText(viewer, lineEnd(line) + 1, notation);
-    return conclusion.kind === "left" && conclusion.strays.length > 0
-        ? t("bookPage.record.alsoStrays", { strays: straysText(conclusion.strays) })
-        : null;
+    if (conclusion.kind !== "left") return null;
+    const [{ until: n }, second] = conclusion.departures;
+    // 2 度以上出た棋譜では、出た手を手数で並べるので、戻る所は棋譜の行に任せる。
+    return n === null || second ? null : t("bookPage.record.backAt", { n });
 }
-
-type Leave = Pick<Extract<Conclusion, { kind: "left" }>, "ply" | "ends">;
 
 /**
  * 定跡から外れた所。候補手に無い手を指したのか、定跡の方が終わっていたのかを言い分ける。終わっていた所で
  * 次の手を名指しすると、その手が悪いと読まれる。
  */
 export function leaveText(
-    { ply, ends }: Leave,
+    { ply, ends, until }: Departure,
     line: BookViewer["line"],
     notation: MoveDisplayNotation,
 ): string {
     const n = ends ? ply - 1 : ply;
     const move = moveNameAt(line, n - line[0].ply, notation, true);
-    return ends ? t("bookPage.record.until", { n, move }) : t("bookPage.record.left", { n, move });
+    if (ends) return t("bookPage.record.until", { n, move });
+    // 後で定跡に戻るなら、ここから先が全部無いとは言わない。
+    return until === null
+        ? t("bookPage.record.left", { n, move })
+        : t("bookPage.record.leftOnce", { n, move });
 }
 
+/** 結論の 1 行。定跡から 2 度以上出た棋譜では、初めに出た所。 */
 export function conclusionText(
     conclusion: Conclusion,
     { view, line }: Pick<BookViewer, "view" | "line">,
@@ -133,11 +129,9 @@ export function conclusionText(
 ): string {
     switch (conclusion.kind) {
         case "left":
-            return leaveText(conclusion, line, notation);
+            return leaveText(conclusion.departures[0], line, notation);
         case "throughout":
             return t("bookPage.record.throughout");
-        case "returned":
-            return t("bookPage.record.returned", { strays: straysText(conclusion.strays) });
         case "unknown":
             return t("bookPage.record.unknown");
         case "cut":

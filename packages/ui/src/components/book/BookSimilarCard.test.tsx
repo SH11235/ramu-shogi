@@ -14,6 +14,7 @@ const labels = {
     noHands: "なし",
     present: (piece: string) => `${piece} あり`,
     absent: (piece: string) => `${piece} なし`,
+    now: (found: string, now: string) => `${found}（今 ${now}）`,
     pawnsTraded: (traded: boolean, file: string) => `${file}筋 歩交換${traded ? "" : "なし"}`,
     best: "最善",
     noValue: "値なし",
@@ -38,11 +39,11 @@ const position: SimilarPosition = {
     best: { usi: "7g7f", value: 33 },
 };
 
-it("違いを全部、探した局面から見つかった局面への向きで書く", () => {
+it("違いを全部、見つかった局面の形で書き、探した局面の形を添える", () => {
     expect(differenceLines(differences, labels, "japanese")).toEqual([
-        "持ち駒 ☗歩 1 → 2",
-        "☗歩 9五 → 9六",
-        "☖飛 8二 → 龍 8六",
+        "持ち駒 ☗歩 2（今 1）",
+        "☗歩 9六（今 9五）",
+        "☖龍 8六（今 飛 8二）",
         "☖4六歩 なし",
         "☗7七歩 あり",
         "2筋 歩交換",
@@ -50,8 +51,8 @@ it("違いを全部、探した局面から見つかった局面への向きで�
         "手番も違う",
     ]);
     expect(differenceLines(differences, labels, "western").slice(1, 4)).toEqual([
-        "☗P 95 → 96",
-        "☖R 82 → +R 86",
+        "☗P 96（今 95）",
+        "☖+R 86（今 R 82）",
         "☖P 46 なし",
     ]);
 });

@@ -18,6 +18,7 @@ export const positionLabels = (): BookSimilarCardProps["labels"] => ({
     turnOnly: t("bookPage.similar.turnOnly"),
     hands: t("bookPage.similar.hand"),
     noHands: t("bookPage.similar.noHand"),
+    now: (found: string, now: string) => t("bookPage.similar.now", { found, now }),
     present: (piece) => t("bookPage.similar.present", { piece }),
     absent: (piece) => t("bookPage.similar.absent", { piece }),
     pawnsTraded: (traded, file) =>

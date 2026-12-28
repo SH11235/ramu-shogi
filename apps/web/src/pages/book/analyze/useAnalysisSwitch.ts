@@ -28,22 +28,22 @@ export function useAnalysisSwitch(
     const [seen, setSeen] = useState(view);
     /** 検討の表から足した手の欄を開いた。閉じたら、検討の表へ戻す。 */
     const [covered, setCovered] = useState(false);
+    const covers = view.panel === "added" && (covered || seen.panel === "analyze");
+    const returning = covered && view.panel === "moves";
+    // 欄が替わった描画でも、閉じていると返さない。閉じると、検討の行の順を忘れる。
+    const open = view.panel === "analyze" || covers || returning;
     if (seen !== view) {
         setSeen(view);
-        const covers = view.panel === "added" && (covered || seen.panel === "analyze");
-        const returns = covered && view.panel === "moves";
-        setCovered(covers || returns);
-        if (view.panel !== "analyze" && !covers && !returns) {
+        setCovered(covers || returning);
+        if (!open) {
             setWanted(false);
             setFailed(false);
         }
     }
     const comesBack = useEffectEvent(() => actions.setPanel("analyze"));
-    const returning = covered && view.panel === "moves";
     useLayoutEffect(() => {
         if (returning) comesBack();
     }, [returning]);
-    const open = view.panel === "analyze" || covered;
     const reading = wanted && !exporting && open;
 
     const stop = () => setWanted(false);

@@ -27,11 +27,13 @@ export function ViewerMenu({ exporting, onEvaluators, onAbout, onHelp }: ViewerM
     const { open, setOpen, trigger, pick, onCloseAutoFocus } = useMenu();
     const phone = layout.kind === "phone";
     const { unsaved, percent } = exporting;
-    const exportLabel = unsaved
-        ? t("bookPage.export.saveResult")
-        : percent === null
-          ? t("bookPage.added.menuItem")
-          : t("bookPage.export.progress", { n: percent });
+    // 幅のある画面では、題の横のボタンが書き出しの様子を言うので、項目の名前は替えない。
+    const exportLabel =
+        phone && unsaved
+            ? t("bookPage.export.saveResult")
+            : phone && percent !== null
+              ? t("bookPage.export.progress", { n: percent })
+              : t("bookPage.added.menuItem");
     async function share() {
         // URL への書き込みは手送りより遅れるので、いま見ている局面から作る。
         const { searchStr } = buildLocation({ to: "/book", search: await sharedSearch(viewer) });
@@ -74,7 +76,7 @@ export function ViewerMenu({ exporting, onEvaluators, onAbout, onHelp }: ViewerM
             <PopoverTrigger
                 ref={trigger}
                 aria-label={
-                    unsaved
+                    phone && unsaved
                         ? `${t("bookPage.viewer.menu")} ${exportLabel}`
                         : t("bookPage.viewer.menu")
                 }

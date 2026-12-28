@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isOutside, outsideOf } from "./outside";
+import { departures, outsideOf, unlisted } from "./outside";
 
 const at = (
     ply: number,
@@ -13,60 +13,65 @@ const at = (
     moves: candidates.map((usi) => ({ usi })),
 });
 
-it("候補手に無い手だけを、定跡に無い手とする。引き終わるまでは決めない", () => {
+it("候補手に無い手を、指した先が定跡の局面かどうかで言い分ける。引き終わるまでは決めない", () => {
     const line = [at(0, null, ["7g7f"]), at(1, "9g9f", ["8c8d"]), at(2, "8c8d"), at(3, "1g1f")];
-    expect(line.map((_, i) => isOutside(line, i))).toEqual([false, true, false, true]);
-    expect(isOutside([at(0, null, [], null), at(1, "9g9f")], 1)).toBe(false);
+    expect(line.map((_, i) => unlisted(line, i))).toEqual([null, "returns", null, "outside"]);
+    expect(unlisted([at(0, null, [], null), at(1, "9g9f")], 1)).toBeNull();
+    expect(unlisted([at(0, null, ["7g7f"]), at(1, "9g9f", [], null)], 1)).toBeNull();
+});
+
+describe("定跡から出た所", () => {
+    it("出た手と、また候補手のある局面に着いた手数を、順に全部並べる", () => {
+        const line = [
+            at(0, null, ["7g7f"]),
+            at(1, "9g9f"),
+            at(2, "8c8d"),
+            at(3, "7g7f", ["3c3d"]),
+            at(4, "1c1d"),
+        ];
+        expect(departures(line)).toEqual([
+            { ply: 1, ends: false, until: 3 },
+            { ply: 4, ends: false, until: null },
+        ]);
+    });
+
+    it("候補手に無い手でも、着いた局面に候補手があれば、出たと数えない", () => {
+        const line = [at(0, null, ["7g7f"]), at(1, "9g9f", ["8c8d"]), at(2, "8c8d", ["7g7f"])];
+        expect(departures(line)).toEqual([]);
+    });
+
+    it("終わりの手が候補手にあれば、その先が無くても、出たと数えない", () => {
+        expect(departures([at(0, null, ["7g7f"]), at(1, "7g7f")])).toEqual([]);
+    });
 });
 
 describe("定跡からの外れ方", () => {
     const line = [at(0, null, ["7g7f"]), at(1, "7g7f", ["3c3d"]), at(2, "3c3d"), at(3, "1g1f")];
 
     it("候補手にある手の先が無ければ、その次の手から定跡に無い", () => {
-        const reason = { kind: "bookUntil", ply: 3, returns: false };
-        expect(outsideOf(line, 2, false)).toEqual({ reason, lastPly: 1, distance: 0 });
-        expect(outsideOf(line, 3, false)).toEqual({ reason, lastPly: 1, distance: 1 });
+        const leave = { ply: 3, ends: true, until: null };
+        expect(outsideOf(line, 2)).toEqual({ kind: "left", leave, distance: 0 });
+        expect(outsideOf(line, 3)).toEqual({ kind: "left", leave, distance: 1 });
     });
 
     it("候補手に無い手を指したら、その手を言う", () => {
         const played = [at(0, null, ["7g7f"]), at(1, "9g9f"), at(2, "3c3d")];
-        expect(outsideOf(played, 2, true)).toEqual({
-            reason: { kind: "notCandidate", ply: 1, returns: false },
-            lastPly: 0,
-            distance: 2,
-        });
+        const leave = { ply: 1, ends: false, until: null };
+        expect(outsideOf(played, 2)).toEqual({ kind: "left", leave, distance: 2 });
     });
 
     it("一度外れて戻った後は、戻った所から数える", () => {
         const back = [at(0, null, ["7g7f"]), at(1, "9g9f"), at(2, "3c3d", ["2g2f"]), at(3, "2g2f")];
-        expect(outsideOf(back, 1, true)?.reason).toEqual({
-            kind: "notCandidate",
-            ply: 1,
-            returns: true,
-        });
-        expect(outsideOf(back, 3, true)).toMatchObject({
-            reason: { kind: "bookUntil", ply: 4 },
-            lastPly: 2,
-        });
+        expect(outsideOf(back, 1)).toMatchObject({ leave: { ply: 1, ends: false, until: 2 } });
+        expect(outsideOf(back, 3)).toMatchObject({ leave: { ply: 4, ends: true, until: null } });
     });
 
-    it("つながらない局面と、1 局面も載っていない棋譜を分ける", () => {
+    it("候補手のある局面を 1 度も通っていなければ、外れた手を言わない", () => {
         const none = [at(4, null), at(5, "7i7h")];
-        const kind = (positions: typeof none, isRecord: boolean) =>
-            outsideOf(positions, 4, isRecord);
-        expect(kind(none, true)).toEqual({
-            reason: { kind: "unknownRecord" },
-            lastPly: null,
-            distance: 0,
-        });
-        expect(kind(none, false)?.reason.kind).toBe("unknownPosition");
-        expect(kind([none[0]], true)?.reason.kind).toBe("unknownPosition");
-        // 後で定跡に入る棋譜は、棋譜の全部が無いとは言えない。
-        expect(kind([none[0], at(5, "7i7h", ["3c3d"])], true)?.reason.kind).toBe("unknownPosition");
+        expect(outsideOf(none, 5)).toEqual({ kind: "unknown", distance: 1 });
     });
 
     it("手前をまだ引き終わっていなければ、決めない", () => {
-        const loading = [at(0, null, [], null), at(1, "7g7f")];
-        expect(outsideOf(loading, 1, false)).toBeNull();
+        expect(outsideOf([at(0, null, [], null), at(1, "7g7f")], 1)).toBeNull();
     });
 });

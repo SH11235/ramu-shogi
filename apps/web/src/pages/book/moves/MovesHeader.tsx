@@ -26,12 +26,15 @@ interface MovesHeaderProps {
     /** 表の代わりに、似た局面を出している。 */
     similar: boolean;
     analysis: AnalysisSwitch;
+    /** 選べる手を並べている。 */
+    chooses: boolean;
     /** 検討の値を並べている。 */
     reads: boolean;
 }
 
 /** 次の手の欄の見出し。表とツリー、検討の開始と停止、手数の桁で、ボタンの位置を変えない。 */
-export function MovesHeader({ at, shown, onShow, similar, analysis, reads }: MovesHeaderProps) {
+export function MovesHeader(props: MovesHeaderProps) {
+    const { at, shown, onShow, similar, analysis, reads } = props;
     const { layout, loading, view } = useBookViewer();
     const slow = useSlow(loading);
     const phone = layout.kind === "phone";
@@ -42,9 +45,8 @@ export function MovesHeader({ at, shown, onShow, similar, analysis, reads }: Mov
     // 盤だけを渡されて手数が分からない。1 手目と書くと、初手に見える。
     const uncounted = startsLoose(view) && view.line.startPly <= 1;
     const isSimilar = shown === "table" && similar;
-    const isEmpty = at.known !== null && at.moves.length === 0 && !reads;
     /** 手を選ぶ欄か。棋譜・似た局面と、候補の無い局面は、どの手を選ぶ欄でもない。 */
-    const chooses = shown !== "line" && !isSimilar && !isEmpty;
+    const chooses = shown !== "line" && (props.chooses || at.known === null || reads);
     let title = t("bookPage.moves.titleAt", { n });
     let short = t("bookPage.viewer.ply", { n });
     if (shown === "line") {

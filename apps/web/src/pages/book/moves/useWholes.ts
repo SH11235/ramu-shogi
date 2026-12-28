@@ -9,7 +9,7 @@ interface Whole {
     additions: AdditionsState;
 }
 
-/** 局面 `at` の手 `moves` の、続きの全部。まだ届いていない手は undefined。 */
+/** 局面 `at` の手 `moves` の、`ahead` が調べるのをやめた所から先も入れた続き。まだ届いていない手は undefined。 */
 export function useWholes(
     at: ViewerPosition,
     moves: readonly string[],

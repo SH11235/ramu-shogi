@@ -1,4 +1,4 @@
-import type { BookClient } from "@shogi/book-client";
+import type { BookClient, OpenBook } from "@shogi/book-client";
 import {
     createMemoryHistory,
     createRootRoute,
@@ -67,13 +67,13 @@ const pressKey = async (key: string) => {
     await settle();
 };
 
-async function show(initial: BookView, after = NOTHING) {
+async function show(initial: BookView, after = NOTHING, opened: OpenBook = book) {
     const rootRoute = createRootRoute();
     const onClose = vi.fn();
     const page = () => (
         <BookViewer
             client={{ recent: async () => [] } as unknown as BookClient}
-            book={book}
+            book={opened}
             after={after}
             initial={initial}
             openFailure={null}
@@ -136,13 +136,9 @@ describe("戻る道", () => {
         await press(/^2六歩/);
         expect([title(), place()]).toEqual(["矢倉", "3手目 ☗2六歩"]);
         // 分かれた手の上に見出しが入り、指していない先の手は出ない。
-        expect(lineRows().map((row) => row?.replace(/([+-]\d+|定跡にない)$/, ""))).toEqual([
-            "0開始局面",
-            "1☗7六歩",
-            "2☖8四歩",
-            "ここから別の手順",
-            "3☗2六歩",
-        ]);
+        expect(
+            lineRows().map((row) => row?.replace(/([+-]\d+|定跡にない|定跡に戻る)$/, "")),
+        ).toEqual(["0開始局面", "1☗7六歩", "2☖8四歩", "ここから別の手順", "3☗2六歩"]);
         await press("矢倉の2手目へ戻る");
         expect(place()).toBe("2手目 ☖8四歩");
         expect(lineRows()).toEqual(whole);
@@ -153,7 +149,7 @@ describe("戻る道", () => {
         const { paste, press } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
         await paste(FIRST);
         expect([title(), place()]).toEqual(["甲 対 乙", "2手目 ☖8四歩"]);
-        await press(/^2五歩/);
+        await press(/^2五歩,/);
         await press("棋譜の2手目へ戻る");
         expect(place()).toBe("2手目 ☖8四歩");
         expect(lineRows()).toHaveLength(5);
@@ -166,7 +162,7 @@ describe("戻る道", () => {
         await pressKey("ArrowLeft");
         expect(screen.queryByRole("button", { name: /へ戻る$/ })).toBeNull();
         await paste(FIRST);
-        await press(/^2五歩/);
+        await press(/^2五歩,/);
         await pressKey("ArrowLeft");
         expect(place()).toBe("2手目 ☖8四歩");
         await press("棋譜へ戻る");
@@ -373,6 +369,36 @@ describe("矢印キーで手を送ったとき", () => {
         expect(place()).toMatch(/^2手目/);
         expect(document.activeElement).toBe(button);
     });
+});
+
+it("マウスを載せた行の足した手を取り消したら、盤の矢印を、残った最善の手へ戻す", async () => {
+    const { book: added, setState } = createTestBook({ "": "7g7f:50 2g2f:44" });
+    const { book: rest } = createTestBook({ "": "2g2f:44" });
+    let isUndone = false;
+    const opened: OpenBook = {
+        ...added,
+        similar: async () => undefined,
+        line: (...asked) => (isUndone ? rest : added).line(...asked),
+    };
+    await show(startView({ start: HIRATE, startPly: 0, moves: [] }), NOTHING, opened);
+    const arrows = () =>
+        [...document.querySelectorAll("[data-arrow]")].map((arrow) => arrow.outerHTML);
+    const [toPawn] = arrows();
+    const row = document.querySelector("[data-book-candidate]") as HTMLElement;
+    expect(row.getAttribute("aria-label")).toMatch(/^7六歩/);
+    const { matchMedia } = window;
+    vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+        query === "(hover: hover)"
+            ? ({ matches: true } as MediaQueryList)
+            : matchMedia.call(window, query),
+    );
+    fireEvent.pointerMove(row, { pointerType: "mouse", movementX: 1 });
+    expect(arrows()).toEqual([toPawn]);
+    isUndone = true;
+    act(() => setState({ additions: { ...added.getState().additions, moves: 1 } }));
+    await settle();
+    expect(arrows()).toHaveLength(1);
+    expect(arrows()).not.toEqual([toPawn]);
 });
 
 describe("共有リンク", () => {

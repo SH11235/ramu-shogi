@@ -20,12 +20,9 @@ function targetText(
     target: BookView,
     book: BookViewer["book"],
 ): Omit<WayBack, "onSelect"> {
-    if (view.leapt !== undefined) {
-        const n = view.leapt;
-        const short = t("bookPage.viewer.returnShort", { n });
-        return { label: t("bookPage.viewer.returnToPly", { n }), short };
-    }
     const { from, line, opened, ply: n } = target;
+    const short = t("bookPage.viewer.returnShort", { n });
+    if (line === view.line) return { label: t("bookPage.viewer.returnToPly", { n }), short };
     const isKifu = opened.from === "kifu" && (from === "kifu" || from === "book");
     const isBook = from === "book" && book.id !== SAMPLE_ID;
     if (isKifu && isAtFork(view)) {
@@ -40,6 +37,13 @@ function targetText(
         : isBook
           ? t("bookPage.open.title")
           : viewName(target, book);
+    // 続けて貼った局面は、前のも今のも同じ名前になる。
+    if (target === view.before && viewName(target, book) === viewName(view, book)) {
+        return {
+            label: t("bookPage.viewer.returnToPrevious"),
+            short: t("bookPage.viewer.returnToPreviousShort"),
+        };
+    }
     if (startsLoose(target) && n === line.startPly) {
         const label = t("bookPage.viewer.returnToStart", { name });
         return { label, short: label };
@@ -47,13 +51,13 @@ function targetText(
     const label = isKifu
         ? t("bookPage.viewer.returnToKifu", { n })
         : t("bookPage.viewer.returnTo", { name, n });
-    return { label, name, short: t("bookPage.viewer.returnShort", { n }) };
+    return { label, name, short };
 }
 
 /**
- * 戻る道。続きを押して何手も進んだ後は、進む前の手数へ。開いた手順から分かれていれば、分かれた所へ。どちらでも
- * なければ、これを開く前の画面へ。どれも無ければ、研究ノートか対局から来たときだけ、そこへ。2 つを並べると、
- * どちらが何を戻すのか分からなくなる。
+ * 戻る道。開いた手順から分かれていれば、分かれる前に見ていた局面へ。分かれずに、続きを押して何手も進んだ後は、
+ * 進む前の手数へ。どちらでもなければ、これを開く前の画面へ。どれも無ければ、研究ノートか対局から来たときだけ、
+ * そこへ。2 つを並べると、どちらが何を戻すのか分からなくなる。
  */
 export function useWayBack(): WayBack | null {
     const { book, view, actions } = useBookViewer();

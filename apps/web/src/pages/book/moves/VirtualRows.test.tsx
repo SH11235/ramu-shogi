@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { rem } from "../layout";
-import { cutHeight, VirtualRows } from "./VirtualRows";
+import { VirtualRows } from "./VirtualRows";
 
 const rows = Array.from({ length: 424 }, (_, i) => ({
     key: `row${i}`,
@@ -130,14 +130,15 @@ it("外の欄に送らせるときは、上端の見出しに隠れた行を、�
     vi.unstubAllGlobals();
 });
 
-it("全部は入らない高さでは、下端の字が半分に切れて見える所まで低くする", () => {
-    const five = rows.slice(0, 5);
-    expect([300, 200, 199, 165, 141].map((room) => cutHeight(five, room))).toEqual([
-        200, 200, 180, 140, 140,
-    ]);
-    // 1 行の半分も入らなければ、入るだけ見せる。
-    expect(cutHeight(five, 15)).toBe(15);
-    // 2 段の行は、段の間でなく、下の段の字で切る。
-    const tall = [...rows.slice(0, 1), { ...rows[1], height: 81 }, rows[2]];
-    expect([160, 100, 93].map((room) => cutHeight(tall, room))).toEqual([141, 94, 20]);
+it("下に続きがある間だけ、下端をぼかす", () => {
+    const blurs = () => document.querySelector("[data-more-below]") !== null;
+    const { rerender } = render(<VirtualRows {...shown} top={0} />);
+    expect(blurs()).toBe(true);
+    rerender(<VirtualRows {...shown} top={9999 * 40} aim="end" />);
+    expect(blurs()).toBe(false);
+    rerender(<VirtualRows {...shown} rows={rows.slice(0, 5)} top={0} anchor="b" />);
+    expect(blurs()).toBe(false);
+    // 外の欄に送らせるときは、切れ目がここに無い。
+    rerender(<VirtualRows {...shown} height={undefined} top={0} anchor="c" />);
+    expect(blurs()).toBe(false);
 });

@@ -103,7 +103,7 @@ export interface BookViewer {
         choose(usi: string, at?: number, then?: readonly string[], rest?: readonly string[]): void;
         open(line: BookLine, from: LineOrigin, options?: OpenLineOptions): void;
         openSimilar(found: SimilarPosition[], index: number): void;
-        /** 続きを押して進む前の手数か、開いた手順から分かれた所か、これを開く前の画面へ。 */
+        /** 開いた手順から分かれる前の局面か、続きを押して進む前の手数か、これを開く前の画面へ。 */
         goBack(): void;
         /** 似た局面を探した元の手順の、手数 `ply` の局面へ。 */
         backToOrigin(ply: number): void;
@@ -114,6 +114,8 @@ export interface BookViewer {
         openImage(image: File): void;
         flip(): void;
         notify(notice: Notice): void;
+        /** 時間で消える知らせを、用が済んだので先にしまう。 */
+        settleNotice(): void;
         /** 評価値の替わった手 (`moveKey`) を、少しの間だけ光らせる。 */
         markChanged(keys: readonly string[]): void;
         /** `view` で開くか、`keepView` でいまの手順のまま開く。`left` は、いまの定跡に残す足した手の数。 */

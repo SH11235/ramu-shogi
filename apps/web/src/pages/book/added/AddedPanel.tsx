@@ -9,7 +9,7 @@ import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { ExportBar } from "../export/ExportBar";
 import type { BookExport } from "../export/useBookExport";
 import { CARD_BORDER, rem, unitPx } from "../layout";
-import { cutHeight, rowsHeight, type VirtualRow, VirtualRows } from "../moves/VirtualRows";
+import { rowsHeight, type VirtualRow, VirtualRows } from "../moves/VirtualRows";
 import { pickWithInput } from "../open/pickFile";
 import { openingAlong, SAMPLE_ID, SAMPLE_OPENINGS } from "../sample";
 import { lineEnd } from "../view";
@@ -278,7 +278,7 @@ export function AddedPanel({ analysis, exporting }: AddedPanelProps) {
                 >
                     <VirtualRows
                         rows={rows}
-                        height={isCut ? cutHeight(rows, height) : whole}
+                        height={isCut ? height : whole}
                         top={0}
                         anchor=""
                         contain={layout.pageHeight === layout.h}

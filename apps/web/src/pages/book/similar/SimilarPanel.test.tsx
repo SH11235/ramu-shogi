@@ -52,7 +52,9 @@ let height: number | undefined;
 function Candidates() {
     const { current } = useBookViewer();
     const { ask } = useSimilarAsk();
-    if (useShowsSimilar(current)) return <SimilarPanel at={current} height={height} />;
+    if (useShowsSimilar(current)) {
+        return <SimilarPanel at={current} height={height} prepared />;
+    }
     return (
         <button type="button" onClick={ask}>
             候補手 {current.moves.length}

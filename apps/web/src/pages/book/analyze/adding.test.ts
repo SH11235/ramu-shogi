@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { HIRATE, testGroup } from "../book-test-support";
 import { walkLine } from "../positions";
 import type { ViewerPosition } from "../viewer/context";
-import { type MoveRow, rowAction, stepsBefore } from "./adding";
+import { type MoveRow, rowActions, stepsBefore } from "./adding";
 
 const MOVES = ["2g2f", "8c8d", "2f2e", "8d8e", "6i7h", "4a3b"];
 
@@ -55,7 +55,7 @@ describe("stepsBefore", () => {
     });
 });
 
-describe("rowAction", () => {
+describe("rowActions", () => {
     const via = { start: HIRATE, startPly: 0, moves: MOVES.slice(0, 1) };
     const read = { usi: "3c3d", score: { kind: "cp", value: 82 }, depth: 24, pv: [] } as const;
     const ahead = (part: Partial<AheadMove>): AheadMove => ({
@@ -69,15 +69,14 @@ describe("rowAction", () => {
     const inBook: MoveRow = { ...fresh, book: candidate("3c3d"), rank: 1 };
     const line = lineOf([["2g2f"], ["8c8d", "3c3d"]]);
 
-    const actionOf = (part: Partial<Parameters<typeof rowAction>[0]>) =>
-        rowAction({
+    const actionsOf = (part: Partial<Parameters<typeof rowActions>[0]>) =>
+        rowActions({
             line,
             index: 1,
             row: fresh,
             ahead: undefined,
             groups: [],
             writable: true,
-            reading: true,
             ...part,
         });
     const groupAt = (index: number, usis: string[], from: AddedGroup["line"]) =>
@@ -94,47 +93,44 @@ describe("rowAction", () => {
         });
 
     it("定跡に無い手は、検討の値と深さで足す", () => {
-        expect(actionOf({})).toEqual({
-            kind: "add",
-            steps: [{ sfen: line[1].sfen, ply: 1, usi: "3c3d", value: 82, depth: 24 }],
-            lands: null,
-        });
+        const steps = [{ sfen: line[1].sfen, ply: 1, usi: "3c3d", value: 82, depth: 24 }];
+        const put = { kind: "add", steps, lands: null };
+        expect(actionsOf({})).toEqual({ put, undo: null, isDerived: false });
         // 指すと定跡の局面に戻る手には、読んだ値の代わりに入る値を添える。
-        expect(actionOf({ lands: 12 })).toMatchObject({ kind: "add", lands: 12 });
+        expect(actionsOf({ lands: 12 }).put).toEqual({ ...put, lands: 12 });
     });
 
     it("手順が定跡から出ていたら、途中の手も一緒に足す", () => {
-        const action = actionOf({ index: 4, row: { ...fresh, usi: "5g5f" } });
-        expect(action?.kind === "add" && played(action.steps)).toEqual([
-            "2:2f2e",
-            "3:8d8e",
-            "4:5g5f",
-        ]);
+        const { put } = actionsOf({ index: 4, row: { ...fresh, usi: "5g5f" } });
+        expect(played(put?.steps ?? null)).toEqual(["2:2f2e", "3:8d8e", "4:5g5f"]);
     });
 
     it("いまの局面を引き終えるまでは足せない", () => {
-        expect(actionOf({ line: lineOf([["2g2f"], null]) })).toBeNull();
+        expect(actionsOf({ line: lineOf([["2g2f"], null]) }).put).toBeNull();
     });
 
     it.each([
-        ["この先が届くまでは出さない", undefined, null],
+        ["この先が届くまでは決めない", undefined, { put: null, isDerived: false }],
         [
             "この先が無ければ替える",
             ahead({}),
-            { kind: "revise", steps: [{ value: 82 }], same: false },
+            { put: { kind: "revise", steps: [{ value: 82 }], same: false }, isDerived: false },
         ],
-        ["先が続けば出さない", ahead({ count: 3 }), null],
-        ["行き先が載っていれば、使える手が無くても出さない", ahead({ empty: true }), null],
+        ["先が続けば、値は先の手から決まる", ahead({ count: 3 }), { put: null, isDerived: true }],
+        [
+            "行き先が載っていれば、使える手が無くても先の手から決まる",
+            ahead({ empty: true }),
+            { put: null, isDerived: true },
+        ],
     ])("定跡にある手: %s", (_, result, expected) => {
-        const action = actionOf({ row: inBook, ahead: result });
-        if (expected) expect(action).toMatchObject(expected);
-        else expect(action).toBeNull();
+        expect(actionsOf({ row: inBook, ahead: result })).toMatchObject(expected);
     });
 
     it("値が定跡と同じ間も、替えるボタンの場所を残す", () => {
         const score = { kind: "cp", value: 40 } as const;
         const row = { ...inBook, read: { ...read, pv: [], score } };
-        expect(actionOf({ row, ahead: ahead({}) })).toMatchObject({ kind: "revise", same: true });
+        const { put } = actionsOf({ row, ahead: ahead({}) });
+        expect(put).toMatchObject({ kind: "revise", same: true });
     });
 
     it.each([
@@ -143,45 +139,50 @@ describe("rowAction", () => {
     ])("千日手: %s", (_, atStart, expected) => {
         const loop = lineOf([atStart, ["8b7b"], ["3h2h"], ["7b8b"]], ["2h3h", "8b7b", "3h2h"]);
         const back = { ...read, usi: "7b8b", pv: [] };
-        const action = actionOf({
+        const { put } = actionsOf({
             line: loop,
             index: 3,
             row: { usi: "7b8b", read: back, book: candidate("7b8b") },
             ahead: ahead({ usi: "7b8b", end: "repetition" }),
         });
-        expect(action?.kind).toBe(expected);
+        expect(put?.kind).toBe(expected);
     });
 
     it("検討がまだ読んでいない手には、足す値が無い。足した手なら取り消せる", () => {
         const unread = { ...inBook, read: null };
-        expect(actionOf({ row: unread, ahead: ahead({}) })).toBeNull();
+        const none = { put: null, undo: null, isDerived: false };
+        expect(actionsOf({ row: unread, ahead: ahead({}) })).toEqual(none);
         const groups = [groupAt(1, ["3c3d"], via)];
-        expect(actionOf({ row: unread, groups })).toMatchObject({ kind: "undo" });
+        expect(actionsOf({ row: unread, groups })).toMatchObject({
+            put: null,
+            undo: { kind: "undo" },
+        });
     });
 
-    it("足した手は取り消すだけにする。一緒に足した途中の手では、まとめて消える数を添える", () => {
+    it("足した手は取り消せる。一緒に足した途中の手では、まとめて消える数を添える", () => {
         const chosen = groupAt(1, ["3c3d"], via);
         const row = { ...inBook, book: candidate("3c3d", "added") };
-        expect(actionOf({ row, groups: [chosen], ahead: ahead({}) })).toEqual({
+        expect(actionsOf({ row, groups: [chosen], ahead: ahead({}) }).undo).toEqual({
             kind: "undo",
             id: chosen.id,
             count: 1,
         });
         const through = groupAt(1, ["3c3d", "2f2e"], via);
-        expect(actionOf({ row, groups: [through], ahead: ahead({ count: 1 }) })).toEqual({
-            kind: "undo",
-            id: through.id,
-            count: 2,
+        expect(actionsOf({ row, groups: [through], ahead: ahead({ count: 1 }) })).toEqual({
+            put: null,
+            undo: { kind: "undo", id: through.id, count: 2 },
+            isDerived: true,
         });
     });
 
-    it("足した手は、足したときより深く読んで止めたら、値を替えられる", () => {
+    it("足した手は、足したときより深く読めば、取り消すのと並べて値も替えられる", () => {
         const chosen = groupAt(1, ["3c3d"], via);
         const row = { ...inBook, book: candidate("3c3d", "added") };
         const part = { row, groups: [chosen], ahead: ahead({}) };
-        expect(actionOf({ ...part, reading: false })).toMatchObject({ kind: "revise" });
+        const undo = { kind: "undo", id: chosen.id };
+        expect(actionsOf(part)).toMatchObject({ put: { kind: "revise", same: false }, undo });
         const shallow = { ...row, read: { ...read, pv: [], depth: 1 } };
-        expect(actionOf({ ...part, row: shallow, reading: false })).toMatchObject({ kind: "undo" });
+        expect(actionsOf({ ...part, row: shallow })).toMatchObject({ put: { same: true }, undo });
     });
 
     it("続けて足した手があれば、一緒に消える数に入れる", () => {
@@ -192,25 +193,23 @@ describe("rowAction", () => {
         const follower = { ...next, steps: [{ ...next.steps[0], sfen: reached }], status };
         const row = { ...inBook, book: candidate("3c3d", "added") };
         const undo = { kind: "undo", id: chosen.id };
-        expect(actionOf({ row, groups: [chosen] })).toEqual({ ...undo, count: 1 });
-        expect(actionOf({ row, groups: [chosen, follower] })).toEqual({ ...undo, count: 2 });
+        expect(actionsOf({ row, groups: [chosen] }).undo).toEqual({ ...undo, count: 1 });
+        expect(actionsOf({ row, groups: [chosen, follower] }).undo).toEqual({ ...undo, count: 2 });
     });
 
     it("読み込んだファイルの 1 手からは、ファイルの全部を取り消さない", () => {
         const imported = groupAt(0, ["2g2f", "3c3d"], null);
         const row = { ...inBook, book: candidate("3c3d", "added") };
-        expect(actionOf({ row, groups: [imported], ahead: ahead({}) })).toMatchObject({
-            kind: "revise",
+        expect(actionsOf({ row, groups: [imported], ahead: ahead({}) })).toMatchObject({
+            put: { kind: "revise" },
+            undo: null,
         });
     });
 
     it("同じ手を 2 回足していたら、後の方を取り消す", () => {
         const before = { ...groupAt(1, ["3c3d"], via), used: [false] };
         const groups = [before, { ...groupAt(1, ["3c3d"], via), id: "後" }];
-        expect(actionOf({ row: inBook, groups })).toMatchObject({
-            kind: "undo",
-            id: "後",
-        });
+        expect(actionsOf({ row: inBook, groups }).undo).toMatchObject({ id: "後" });
     });
 
     it("後から読み込んだ同じ手に替わっていたら、前に足したまとまりは取り消さない", () => {
@@ -218,14 +217,16 @@ describe("rowAction", () => {
         const steps = before.steps.map((step) => ({ ...step, sfen: line[1].sfen }));
         const loaded = groupAt(1, ["3c3d", "2f2e"], null);
         const groups = [{ ...before, steps }, loaded];
-        expect(actionOf({ row: inBook, groups, ahead: ahead({}) })).toMatchObject({
-            kind: "revise",
+        expect(actionsOf({ row: inBook, groups, ahead: ahead({}) })).toMatchObject({
+            put: { kind: "revise" },
+            undo: null,
         });
     });
 
     it("別のタブで足している間は、どの手にも出さない", () => {
         for (const row of [fresh, inBook]) {
-            expect(actionOf({ row, ahead: ahead({}), writable: false })).toBeNull();
+            const actions = actionsOf({ row, ahead: ahead({ count: 1 }), writable: false });
+            expect(actions).toEqual({ put: null, undo: null, isDerived: false });
         }
     });
 });
