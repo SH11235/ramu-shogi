@@ -8,6 +8,7 @@ import type { BoardReading } from "./types";
 
 afterEach(() => {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
 });
 it("preserves the reference CNN probabilities across calls", async () => {
     const model = parseModel(await (await fetch(weights)).arrayBuffer());
@@ -109,4 +110,90 @@ it("splits three candidates into independent pairs and rolls back on any failure
     expect(send.mock.calls.map(([, options]) => (options.body as Uint8Array).length)).toEqual([
         3072, 3072, 3072,
     ]);
+});
+
+it("retries only the failed crop up to three times, preserving successful siblings", async () => {
+    vi.useFakeTimers();
+    const { reading, task, send } = setup();
+    task.steps = function* () {
+        yield { indices: [0, 1], shifted: false };
+        return [];
+    };
+    const valid = send.getMockImplementation();
+    if (!valid) throw Error();
+    send.mockImplementationOnce(valid)
+        .mockResolvedValueOnce(new Response(null, { status: 500 }))
+        .mockRejectedValueOnce(new TypeError("network"))
+        .mockResolvedValueOnce(new Response(null, { status: 502 }));
+    const done = runReview(reading, task, true);
+    await vi.runAllTimersAsync();
+    await done;
+    expect(send.mock.calls.map(([, o]) => (o.body as Uint8Array)[0])).toEqual([
+        0, 255, 255, 255, 255,
+    ]);
+    expect(reading.review).toBe("completed");
+    expect(vi.getTimerCount()).toBe(0);
+});
+
+it("shares three retries across parallel failures and keeps the local reading", async () => {
+    vi.useFakeTimers();
+    const { reading, task, send } = setup();
+    task.steps = function* () {
+        yield { indices: [0, 1, 2], shifted: false };
+        return [];
+    };
+    send.mockImplementation(async () => new Response(null, { status: 504 }));
+    const done = runReview(reading, task, true);
+    await vi.runAllTimersAsync();
+    await done;
+    expect(send.mock.calls.length).toBeLessThanOrEqual(6);
+    expect(reading.review).toBe("failed");
+    expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each([400, 403, 429, 503])(
+    "does not retry a permanent error or cooldown (%i)",
+    async (status) => {
+        const { reading, task, send } = setup();
+        send.mockResolvedValue(
+            new Response(null, { status, headers: status === 503 ? { "Retry-After": "60" } : {} }),
+        );
+        await runReview(reading, task, true);
+        expect(send).toHaveBeenCalledOnce();
+        expect(reading.review).toBe("failed");
+    },
+);
+
+it("aborts the remaining retries when another crop is refused", async () => {
+    vi.useFakeTimers();
+    const { reading, task, send } = setup();
+    task.steps = function* () {
+        yield { indices: [1, 2], shifted: false };
+        return [];
+    };
+    send.mockRejectedValueOnce(new TypeError("offline")).mockResolvedValueOnce(
+        new Response(null, { status: 429 }),
+    );
+    const done = runReview(reading, task, true);
+    await vi.runAllTimersAsync();
+    await done;
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(reading.review).toBe("failed");
+});
+it("the 1500ms deadline includes the first call and the retry", async () => {
+    vi.useFakeTimers();
+    const { reading, task, send } = setup();
+    send.mockRejectedValueOnce(new TypeError("offline")).mockImplementation(
+        async (_, options) =>
+            new Promise<Response>((_, reject) => {
+                options.signal?.addEventListener("abort", () => reject(new TypeError("aborted")));
+            }),
+    );
+    const done = runReview(reading, task, true);
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(reading.review).toBe("available");
+    await vi.advanceTimersByTimeAsync(1);
+    await done;
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(reading.review).toBe("failed");
 });
