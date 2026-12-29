@@ -126,13 +126,16 @@ it("見張る行が、送って描かれなくなったことを知らせる", (
 });
 
 it("外の欄に送らせるときは、上端の見出しに隠れた行を見えている行に数えず、上と下のどちらに隠れたかを知らせる", () => {
-    const options = vi.fn();
-    let notify = (_: { intersectionRatio: number; boundingClientRect: object }[]) => {};
+    /** 見張る所の上端から、どれだけ上までを含めるかと、そこに入る割合の知らせ方。 */
+    const frames: { above: number; root: unknown; notify: (ratio: number) => void }[] = [];
     vi.stubGlobal(
         "IntersectionObserver",
-        function IntersectionObserver(callback: typeof notify, init: unknown) {
-            notify = callback;
-            options(init);
+        function IntersectionObserver(
+            callback: (entries: { intersectionRatio: number }[]) => void,
+            { root, rootMargin = "" }: IntersectionObserverInit,
+        ) {
+            const notify = (intersectionRatio: number) => callback([{ intersectionRatio }]);
+            frames.push({ above: Number.parseInt(rootMargin, 10), root, notify });
             return { observe: () => undefined, disconnect: () => undefined };
         },
     );
@@ -143,22 +146,19 @@ it("外の欄に送らせるときは、上端の見出しに隠れた行を見�
             <VirtualRows {...few} height={undefined} covered={68} />
         </div>,
     );
-    expect(options).toHaveBeenCalledWith({
-        threshold: 0.5,
-        root: screen.getByTestId("outer"),
-        rootMargin: "-68px 0px 0px",
-    });
-    const hides = (top: number) => {
-        const entry = {
-            intersectionRatio: 0.2,
-            boundingClientRect: { top },
-            rootBounds: { top: 90 },
-        };
-        notify([entry]);
-        return onWatch.mock.lastCall;
-    };
-    expect(hides(200)).toEqual([false, true]);
-    expect(hides(60)).toEqual([false, false]);
+    const outer = screen.getByTestId("outer");
+    expect(frames.map(({ root }) => root)).toEqual([outer, outer]);
+    const [inside, aboveToo] = frames;
+    expect(inside.above).toBe(-68);
+    // どこまで送っても、上へ隠れた行が入る。
+    expect(aboveToo.above).toBeGreaterThan(400 * 40);
+    inside.notify(0.2);
+    aboveToo.notify(0.2);
+    expect(onWatch).toHaveBeenLastCalledWith(false, true);
+    aboveToo.notify(1);
+    expect(onWatch).toHaveBeenLastCalledWith(false, false);
+    inside.notify(1);
+    expect(onWatch).toHaveBeenLastCalledWith(true, false);
     vi.unstubAllGlobals();
 });
 

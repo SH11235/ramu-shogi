@@ -57,6 +57,8 @@ const PASSING_MS = 250;
 
 /** 送った端で空白が見えないように、余分に描く高さ。 */
 const OVERSCAN = 160;
+/** 欄の中のどこまで送っても届かない長さ (px)。 */
+const BEYOND = 1_000_000;
 /** 描き直す間隔。1px ごとには描き直さない。 */
 const STEP = 40;
 
@@ -209,23 +211,31 @@ export function VirtualRows({
     const tell = useEffectEvent((seen: boolean, below = false) => onWatch?.(seen, below));
     useEffect(() => {
         if (watch === null) return tell(true);
-        if (!isDrawn || !watched.current) return tell(false);
-        const observer = new IntersectionObserver(
-            ([{ intersectionRatio, boundingClientRect, rootBounds }]) =>
-                tell(
-                    intersectionRatio >= 0.5,
-                    covered > 0 && boundingClientRect.top > (rootBounds?.top ?? 0),
-                ),
-            {
-                threshold: 0.5,
-                ...(covered > 0 && {
-                    root: scroller.current?.closest("[data-kifu-scroll]"),
-                    rootMargin: `${-Math.round(covered * unitPx())}px 0px 0px`,
-                }),
-            },
-        );
-        observer.observe(watched.current);
-        return () => observer.disconnect();
+        const row = watched.current;
+        if (!isDrawn || !row) return tell(false);
+        const at = { seen: true, below: false };
+        function observe(name: keyof typeof at, when: boolean, frame?: IntersectionObserverInit) {
+            const observer = new IntersectionObserver(
+                ([{ intersectionRatio }]) => {
+                    at[name] = intersectionRatio >= 0.5 === when;
+                    tell(at.seen, at.below);
+                },
+                { threshold: 0.5, ...frame },
+            );
+            observer.observe(row as HTMLLIElement);
+            return () => observer.disconnect();
+        }
+        if (covered === 0) return observe("seen", true);
+        const root = scroller.current?.closest("[data-kifu-scroll]");
+        const within = (above: number) => ({ root, rootMargin: `${above}px 0px 0px` });
+        const stops = [
+            observe("seen", true, within(-Math.round(covered * unitPx()))),
+            // 見えないまま一気に通り過ぎても気づけるように、上へ広げた所からも外れているかで、下に隠れたと見る。
+            observe("below", false, within(BEYOND)),
+        ];
+        return () => {
+            for (const stop of stops) stop();
+        };
     }, [watch, isDrawn, covered]);
 
     const placed = useRef<{

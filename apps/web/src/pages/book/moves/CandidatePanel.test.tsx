@@ -799,27 +799,41 @@ it("候補手のある局面で検討中に読めなくなったら、行を残�
     expect(scroller()).not.toBeNull();
 });
 
-it("外の欄に送らせる間も、最善の手へ送る札の矢印は、その行のある側を向く", async () => {
-    let notify = (_: object[]) => {};
-    vi.stubGlobal("IntersectionObserver", function IntersectionObserver(callback: typeof notify) {
-        notify = callback;
-        return { observe: () => undefined, disconnect: () => undefined };
-    });
+it("外の欄に送らせる間も、最善の手へ送る札の矢印は、見えないまま通り過ぎた行のある側を向く", async () => {
+    const observers = new Map<object, (above: boolean) => void>();
+    vi.stubGlobal(
+        "IntersectionObserver",
+        function IntersectionObserver(
+            callback: (entries: { intersectionRatio: number }[]) => void,
+            { rootMargin = "" }: IntersectionObserverInit,
+        ) {
+            // 前と同じ割合なら、ブラウザは知らせない。
+            let last: number | null = null;
+            const observer = {
+                observe: () => {
+                    observers.set(observer, (above) => {
+                        const intersectionRatio = above && !rootMargin.startsWith("-") ? 1 : 0;
+                        if (intersectionRatio !== last) callback([{ intersectionRatio }]);
+                        last = intersectionRatio;
+                    });
+                },
+                disconnect: () => observers.delete(observer),
+            };
+            return observer;
+        },
+    );
     const { book: base } = createTestBook({ "2g2f": "8c8d:38" });
     const book: typeof base = { ...base, similar: async () => undefined };
     render(<Page book={book} reading={testReading(HIRATE, 5, "4g4f:30 6i7h:20")} />);
     await screen.findByText("似た局面は定跡にありません");
-    const pointsUp = (top: number) => {
-        act(() =>
-            notify([
-                { intersectionRatio: 0, boundingClientRect: { top }, rootBounds: { top: 90 } },
-            ]),
-        );
+    const pointsUp = (above: boolean) => {
+        act(() => {
+            for (const move of observers.values()) move(above);
+        });
         const icon = document.querySelector("[data-book-to-row] svg:last-child");
         return icon?.classList.contains("rotate-180");
     };
-    expect(pointsUp(200)).toBe(false);
-    expect(pointsUp(20)).toBe(true);
+    expect([false, true, false].map(pointsUp)).toEqual([false, true, false]);
     vi.unstubAllGlobals();
 });
 

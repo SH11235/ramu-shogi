@@ -378,13 +378,19 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
     const none = matches?.length === 0;
     const unreadable = Boolean(state.failure || (failed && viewer.failure));
     const search = useSimilar(book, none ? { board } : null);
-    const settled = none && (search.status !== "searching" || search.slow);
-    // 盤を直すたびに札を外すと、欄が縮んで、送った位置が先頭へ戻る。次の札がそろうまで、前の札を残す。
-    const [cards, setCards] = useState<SimilarPosition[] | null>(null);
-    let latestCards = none ? (cards ?? []) : cards;
-    if (settled) latestCards = search.found;
-    if (failed || matches?.length) latestCards = null;
-    if (latestCards !== cards) setCards(latestCards);
+    // 盤を直すたびに札を外すと、欄が縮んで、送った位置が先頭へ戻る。次の札がそろうまで、前の盤の札を残す。
+    const [cards, setCards] = useState<{
+        board: string;
+        flipped: boolean;
+        found: SimilarPosition[];
+    } | null>(null);
+    const replaces = cards !== null && cards.board !== board && cards.found.length > 0;
+    const settled = none && (search.status !== "searching" || (search.slow && !replaces));
+    if (failed || matches?.length) {
+        if (cards) setCards(null);
+    } else if (none && (settled ? cards?.found !== search.found : !cards)) {
+        setCards({ board, flipped, found: search.found });
+    }
     // 手番と持ち駒の欄は、定跡に見つかるまで出しておく。読み直す間や探し直す間に描き直すと、フォーカスを取る。
     const [opening, setOpening] = useState(false);
     if (opening && matches?.length) setOpening(false);
@@ -476,10 +482,15 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
                         {t("bookPage.similar.title")}
                     </h3>
                     <SimilarCards
-                        search={{ ...search, found: cards }}
+                        search={{
+                            ...search,
+                            found: cards.found,
+                            // 盤が決まるまでは、まだ探し始めていない。
+                            status: none || cards.found.length === 0 ? search.status : "done",
+                        }}
                         stale={!settled}
                         indexing={state.indexing}
-                        flipped={flipped}
+                        flipped={settled ? flipped : cards.flipped}
                         showsHands
                         titled={false}
                         stacked={!allBeside}
@@ -492,7 +503,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
                         onSelect={(index) =>
                             openInBook(
                                 { ...viewer, view: { ...viewer.view, flipped } },
-                                cards[index].sfen,
+                                cards.found[index].sfen,
                                 "image",
                             )
                         }

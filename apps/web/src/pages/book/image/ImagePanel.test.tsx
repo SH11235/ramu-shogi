@@ -1,6 +1,6 @@
 import { parseStudySfen } from "@shogi/app-core";
 import type { BoardCorners, BoardReadResult, SquareReading } from "@shogi/board-reader";
-import type { BookRoute, SimilarPosition } from "@shogi/book-client";
+import type { BookProgress, BookRoute, SimilarPosition } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
 import {
     act,
@@ -576,37 +576,87 @@ it("直した盤を探し直す間は、似た局面の前の札を押せない�
     const looked = deferred<string[]>();
     vi.mocked(book.withBoard).mockReturnValueOnce(looked.promise);
     const found = deferred<undefined>();
-    vi.mocked(book.similar).mockImplementationOnce(async (_, onFound) => {
+    let progress: (at: BookProgress) => void = () => {};
+    vi.mocked(book.similar).mockImplementationOnce(async (_, onFound, options) => {
+        progress = options?.onProgress ?? progress;
         onFound(near(`${KINGS} 1`));
         await found.promise;
     });
+    const searching = () => screen.queryByText(t("bookPage.similar.searching"));
     await press("5e");
     fireEvent.click(named(t("bookPage.image.erase")));
     await act(async () => undefined);
-    expect([cards().length, first.closest("[inert]") !== null]).toEqual([2, true]);
+    const kept = () => [cards().length, first.closest("[inert]") !== null];
+    expect([kept(), searching()]).toEqual([[2, true], null]);
     await act(async () => looked.resolve([]));
-    expect([cards().length, first.closest("[inert]") !== null]).toEqual([2, true]);
+    expect(kept()).toEqual([2, true]);
+    expect(searching()).not.toBeNull();
+    // 長くかかっても、途中までの札には替えない。
+    vi.spyOn(performance, "now").mockReturnValue(performance.now() + 3000);
+    act(() => progress({ done: 1, total: 2 }));
+    screen.getByText("50%");
+    expect(kept()).toEqual([2, true]);
     await act(async () => found.resolve(undefined));
     await waitFor(() => expect(cards()).toHaveLength(1));
     expect(cards()[0].closest("[inert]")).toBeNull();
 });
 
-it("直した盤が定跡に見つかったら、手番と持ち駒の欄は、もう一度押すまで出さない", async () => {
+it("探し直す間に先後を入れ替えても、残した前の札の盤は回さない", async () => {
+    const cells = cellsOf(HIRATE);
+    cells[40] = { piece: "K", choices: ["K", ""], doubtful: false };
+    reader.read.mockResolvedValue(readAs(cells));
+    const { book } = setup(WIDE);
+    vi.mocked(book.similar).mockImplementationOnce(async (_, onFound) => onFound(near(HIRATE)));
+    const card = await screen.findByRole("button", { name: /違い/ });
+    const before = card.innerHTML;
+    fireEvent.click(named(t("bookPage.image.openAsIs")));
+    const found = deferred<undefined>();
+    vi.mocked(book.similar).mockImplementationOnce(async (_, onFound) => {
+        await found.promise;
+        onFound(near(HIRATE));
+    });
+    fireEvent.click(named(t("bookPage.image.reverse")));
+    await screen.findByText(t("bookPage.similar.searching"));
+    expect(card.closest("[inert]")).not.toBeNull();
+    expect(card.innerHTML).toBe(before);
+    await act(async () => found.resolve(undefined));
+    await waitFor(() => expect(card.closest("[inert]")).toBeNull());
+    expect(screen.getByRole("button", { name: /違い/ }).innerHTML).not.toBe(before);
+});
+
+it("直した盤を引けなければ、前の盤の似た局面を残さない", async () => {
+    const cells = cellsOf(HIRATE);
+    cells[40] = { piece: "K", choices: ["K", ""], doubtful: false };
+    reader.read.mockResolvedValue(readAs(cells));
+    const { book } = setup(WIDE);
+    vi.mocked(book.similar).mockImplementationOnce(async (_, onFound) => onFound(near(HIRATE)));
+    await screen.findByRole("button", { name: /違い/ });
+    vi.mocked(book.withBoard).mockRejectedValueOnce(new Error("読めない"));
+    await press("5e");
+    fireEvent.click(named(t("bookPage.image.erase")));
+    await screen.findByText(t("bookPage.place.failed"));
+    expect(screen.queryByText(t("bookPage.similar.title"))).toBeNull();
+});
+
+it("直した盤が定跡に見つかったら、似た局面を片付け、手番と持ち駒の欄は、もう一度押すまで出さない", async () => {
     const cells = cellsOf(HIRATE);
     cells[40] = { piece: "K", choices: ["K", ""], doubtful: false };
     reader.read.mockResolvedValue(readAs(cells));
     const { book } = setup(WIDE, [route([])]);
     const opener = () => screen.findByRole("button", { name: t("bookPage.image.openAsIs") });
     const form = () => screen.queryByRole("group", { name: t("bookPage.image.openAsIs") });
+    const similar = () => screen.queryByText(t("bookPage.similar.title"));
     vi.mocked(book.withBoard).mockImplementation(async (board) =>
         board.includes("4K4/") ? [] : ["0"],
     );
+    vi.mocked(book.similar).mockImplementation(async (_, onFound) => onFound(near(HIRATE)));
     fireEvent.click(await opener());
-    expect(form()).not.toBeNull();
+    await screen.findByRole("button", { name: /違い/ });
+    expect([form(), similar()]).not.toContain(null);
     await press("5e");
     fireEvent.click(named(t("bookPage.image.erase")));
     await screen.findByText(t("bookPage.image.known"));
-    expect(form()).toBeNull();
+    expect([form(), similar()]).toEqual([null, null]);
     fireEvent.click(named(t("bookPage.image.undo", { square: "5五" })));
     await opener();
     expect(form()).toBeNull();
