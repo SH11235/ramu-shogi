@@ -76,7 +76,7 @@ export function OpenScreen({
     client,
     opening,
     failure: failed,
-    asking,
+    asking: asked,
     trouble,
     onOpen,
 }: OpenScreenProps): ReactElement {
@@ -87,6 +87,7 @@ export function OpenScreen({
     const isOpening = opening !== null;
     // 開き直している間に消すと、札の並びと、札に出している所が動く。
     const kept = useKept(failed, isOpening);
+    const asking = useKept(asked, isOpening);
     const failure = kept === settled ? null : kept;
     const { books, works } = recent;
     const phone = useIsMobile();

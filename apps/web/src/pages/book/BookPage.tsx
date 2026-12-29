@@ -117,6 +117,8 @@ export default function BookPage() {
     /** URL の印の定跡か棋譜がこの端末に無い、または渡された棋譜を開けない。 */
     const [trouble, setTrouble] = useState<"missing" | "forgotten" | "unreadable" | null>(null);
     const running = useRef<AbortController>(undefined);
+    /** 履歴から開き直すか、選んで開くたびに進める番号。先に始めた開き直しが、後から割り込まないようにする。 */
+    const turn = useRef(0);
     const shown = useRef<Opened>(undefined);
 
     async function openAt(
@@ -173,8 +175,11 @@ export default function BookPage() {
         }
     }
 
-    /** 定跡 `id` の画面を前に離れていたら、そこから引き継ぐもの。 */
-    const leftWork = (id: string) => (showing ? undefined : leftWorks.get(client)?.get(id));
+    /** 定跡 `id` の画面を前に離れていたら、そこから引き継ぐもの。いま見ている定跡には、離れたときの古いものを出さない。 */
+    function leftWork(id: string) {
+        const isShown = showing && shown.current?.book.id === id;
+        return isShown ? undefined : leftWorks.get(client)?.get(id);
+    }
 
     /**
      * いまの画面から引き継がずに開いたもの。離れた定跡へ戻ったなら、離れたときのまま出す。入口から同じ定跡を開いたときは、
@@ -222,6 +227,7 @@ export default function BookPage() {
         const current = shown.current?.book;
         const agreed = current ? await confirmLeave(current, showing ? [] : agreedOn(current)) : [];
         if (!agreed) return;
+        turn.current += 1;
         stop();
         const controller = new AbortController();
         const { signal } = controller;
@@ -308,8 +314,9 @@ export default function BookPage() {
     const reopen = useEffectEvent(async (isStale: () => boolean) => {
         // 開いている途中に戻る・進むで移ったら、後から勝手に替わらないように止める。
         stop();
+        setTrouble(null);
         const id = search.book;
-        // 同じ定跡の別の所へ移っただけなら、札の並びを動かさない。
+        // 同じ定跡の別の所へ移っただけなら、読み直す間、札の並びを動かさない。
         setAsking((now) => (now?.id === id ? now : null));
         const isShown = id !== undefined && id === shown.current?.book.id;
         const handoff = history.location.state.bookHandoff;
@@ -317,6 +324,7 @@ export default function BookPage() {
         if (!id || isShown) return;
         const known = (await client.recent()).find((book) => book.id === id);
         if (isStale()) return;
+        setAsking(null);
         if (id !== SAMPLE_ID && !known) return setTrouble("missing");
         const saved = savedView(id) ?? givenView(known);
         if (search.given && !saved) return setTrouble("forgotten");
@@ -331,17 +339,17 @@ export default function BookPage() {
         }
         await open(source, place, true);
     });
-    const isWaiting = useEffectEvent(
-        (id: string | undefined) =>
-            id !== undefined && id === search.book && id !== shown.current?.book.id,
-    );
+    /** 戻ってきて開いている間は、開き終えたときにいる所を出すので、やり直さない。 */
+    const isWaiting = useEffectEvent((id: string | undefined) => {
+        const isHere = id !== undefined && id === search.book;
+        return isHere && id !== shown.current?.book.id && !opening?.returns;
+    });
     useEffect(() => {
         let index = history.location.state.__TSR_index;
-        let latest = 0;
         const start = () => {
-            latest += 1;
-            const turn = latest;
-            void reopen(() => turn !== latest);
+            turn.current += 1;
+            const started = turn.current;
+            void reopen(() => turn.current !== started);
         };
         start();
         // まだ開いていない定跡の中で履歴を移っても、URL の定跡は替わらない。
@@ -351,7 +359,7 @@ export default function BookPage() {
             if (moved && isWaiting(state.book?.id)) start();
         });
         return () => {
-            latest += 1;
+            turn.current += 1;
             unsubscribe();
         };
     }, [search.book, history]);

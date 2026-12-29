@@ -469,7 +469,8 @@ function Review({ busy, review: kept, scan, setDraft: save, keep, src, covered }
         const stopIfMoved = () => {
             const { scrollTop, clientHeight, scrollHeight } = element;
             const isAtBottom = scrollTop + clientHeight >= scrollHeight - 1;
-            if (scrollTop !== reached.current && !isAtBottom) stop();
+            const isClamped = scrollTop < reached.current && isAtBottom;
+            if (scrollTop !== reached.current && !isClamped) stop();
         };
         element.addEventListener("scroll", stopIfMoved);
         for (const type of INPUTS) document.addEventListener(type, stop, true);

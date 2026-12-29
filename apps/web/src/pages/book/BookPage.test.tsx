@@ -198,6 +198,14 @@ it("別の定跡を開いている途中で、いまの定跡の手を進めて�
     expect(screen.getByText("sample を開いた")).toBeTruthy();
 });
 
+it("消した定跡の履歴に着いたと知らせた後、入口へ移ったら、知らせを残さない", async () => {
+    const { visit } = await show();
+    await visit("/book?book=gone");
+    expect(screen.getByText("missing")).toBeTruthy();
+    await visit("/book");
+    expect(screen.getByText("開く前")).toBeTruthy();
+});
+
 it("同じ画面のまま開き直したら、引き継ぐ物を渡し、別の定跡を開いたら渡さない", async () => {
     const { start, finish } = await show();
     await start(MINE);
@@ -274,6 +282,11 @@ it("一覧へ離れてから同じ定跡で何を開いても、並べかけの�
     const back = await next(SAMPLE, { view }, work);
     // 別の定跡を挟んでも、付属の定跡で離れたときの物を出す。
     expect(back?.image?.file).toBe(file);
+    // 別の定跡の画面の中から開いても同じ。
+    page.left = undefined;
+    await start(MINE);
+    await finish();
+    expect(page.work?.image).toBe(image);
 });
 
 it.each([
@@ -393,6 +406,35 @@ describe("駒を並べたまま、アプリの別の画面へ移る", () => {
         expect(screen.getByText("3 手目から")).toBeTruthy();
     });
 
+    it("履歴を移って読み直している間に別の定跡を選んだら、選んだ方を開く", async () => {
+        const { start, finish, go } = await leaveWhilePlacing();
+        const { recent } = page.client;
+        const reads: (() => void)[] = [];
+        page.client.recent = async () => {
+            await new Promise<void>((resolve) => reads.push(resolve));
+            return (await recent?.()) ?? [];
+        };
+        await go("back");
+        page.client.recent = recent;
+        await start(SAMPLE);
+        await act(async () => reads.forEach((read) => void read()));
+        await finish();
+        expect(screen.getByText("sample を開いた")).toBeTruthy();
+    });
+
+    it("許可を待つ間に選び直しが要る形へ替わったら、許可を待つ札を残さない", async () => {
+        const { go } = await leaveWhilePlacing();
+        const found = (access: string) => async () => [
+            { id: "mine", access, last: null, earlier: [] } as unknown as RecentBook,
+        ];
+        page.client.recent = found("ask");
+        await go("back");
+        expect(page.asking).not.toBeNull();
+        page.client.recent = found("choose");
+        await go("back");
+        expect([page.asking, page.failure?.code]).toEqual([null, "permission"]);
+    });
+
     it("許可を待つ札から別の所を開いている間に、もう一度戻ったら、開くのをやめ、履歴を書き替えない", async () => {
         const { router, start, finish, go } = await leaveWhilePlacing();
         page.client.recent = async () => [
@@ -471,6 +513,8 @@ describe("駒を並べたまま、アプリの別の画面へ移る", () => {
         const { router, finish, go } = await leaveWhilePlacing();
         await go("back");
         await go("back");
+        // やり直すと、その間に一覧が見える。
+        expect(waiting.map(({ signal }) => signal?.aborted)).toEqual([false]);
         await finish();
         expect(page.panel).toBe("moves");
         expect(router.history.location.state.book?.view.panel).toBe("moves");

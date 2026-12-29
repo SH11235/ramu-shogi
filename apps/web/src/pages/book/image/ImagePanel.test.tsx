@@ -1266,6 +1266,9 @@ it.each([
         lowest = next;
         scroll(next);
     };
+    scroll(500);
+    touchAdditions();
+    expect(top).toBe(500);
     scroll(120);
     const looked = deferred<string[]>();
     vi.mocked(book.withBoard).mockReturnValue(looked.promise);

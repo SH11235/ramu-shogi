@@ -173,6 +173,28 @@ describe("前に開いた定跡", () => {
         expect(onOpen).toHaveBeenCalledWith({ kind: "recent", id: "a1" }, { view, returns: true });
     });
 
+    it("許可の返事と読み込みを待つ間も、札の場所と局面を替えず、もう一度押しても同じ所を開く", async () => {
+        const view = startView({ ...sampleLine("yagura"), moves: ["2g2f", "8c8d"] }, 1);
+        const other: RecentBook = { ...mine, id: "b2", name: "other.db" };
+        const source = { kind: "recent", id: "a1" } as const;
+        const onOpen = vi.fn();
+        const client = createClient(other, { ...mine, access: "ask" }) as unknown as BookClient;
+        const props = { client, onOpen, failure: null, trouble: null };
+        const asking = { id: "a1", view, returns: true };
+        const { rerender } = render(<OpenScreen {...props} asking={asking} opening={null} />);
+        await screen.findAllByRole("button", { name: ROW });
+        const first = () => screen.getAllByRole("listitem")[0];
+        const before = [first().className, first().textContent];
+        const opening = { source, view, returns: true, progress: null };
+        fireEvent.click(screen.getAllByRole("button", { name: ROW })[0]);
+        rerender(<OpenScreen {...props} asking={null} opening={opening} />);
+        expect([first().className, first().textContent]).toEqual(before);
+        fireEvent.click(within(first()).getByRole("button", { name: ROW }));
+        expect(onOpen.mock.calls[1]).toEqual(onOpen.mock.calls[0]);
+        rerender(<OpenScreen {...props} asking={null} opening={null} />);
+        expect(first().textContent).toContain("other");
+    });
+
     it("戦型を開いただけの所は、戦型の札からいつでも開けるので並べない", async () => {
         const opened = seenPlace(sampleView("yagura"));
         const { view } = choose(sampleView("gangi"), "1g1f", sampleLine("gangi").moves);
