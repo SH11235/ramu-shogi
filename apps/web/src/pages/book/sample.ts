@@ -77,7 +77,8 @@ export const isJustOpened = ({ from, line, ply, opened: { opening } }: BookView)
     line.moves.join() === sampleLine(opening).moves.join();
 
 /**
- * 入口から付属の定跡で欄を開いただけで、まだどこも見ていないか。続ける所が無いので、前に開いた定跡としては扱わない。
+ * 見ていた所も足した手も残っていない、付属の定跡か。入口から欄を開いただけだと、こうなる。続ける所が無いので、
+ * 前に開いた定跡としては扱わない。
  */
 export const isUnseenSample = ({
     id,

@@ -152,7 +152,7 @@ beforeEach(() => {
         ],
         open: (source, { signal } = {}) =>
             new Promise((resolve, reject) => {
-                const id = source.kind === "sample" ? "sample" : "mine";
+                const id = source.kind === "recent" ? source.id : source.kind;
                 const { book } = createTestBook({ "": "2g2f:44" });
                 signal?.addEventListener("abort", () => reject(signal.reason));
                 const close = () => void closed.push(id);
