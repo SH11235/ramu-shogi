@@ -1,10 +1,4 @@
 import { NnueError, type NnueFormat } from "@shogi/app-core";
-import {
-    defaultWasmModuleUrl,
-    detect_nnue_format,
-    ensureWasmModule,
-    is_nnue_compatible,
-} from "@shogi/engine-wasm";
 import { t } from "@shogi/i18n";
 import { StoredBoardPatternProvider } from "@shogi/ui/components/shogi-match/hooks/useBoardPattern";
 import { NnueProvider } from "@shogi/ui/providers/NnueContext";
@@ -18,26 +12,17 @@ import { useStudySessionSync } from "./hooks/useStudySessionSync";
 import { useUsageTracking } from "./hooks/useUsageTracking";
 import { useUserSettingsSync } from "./hooks/useUserSettingsSync";
 import { nnueStorage } from "./platform/nnue-storage";
-import {
-    assetReturnsNotOk,
-    isStaleAssetError,
-    reloadForStaleDeploy,
-} from "./platform/stale-deploy-reload";
 import { usageClient } from "./platform/usage";
 import { createUsageTracker } from "./platform/usageTracker";
+import { loadWasmBindings } from "./platform/wasm-bindings";
 
 // エンジンをまだ起動していない画面（AI の一覧など）でも判定できるよう、wasm を先に読み込む。
 const validateNnueHeader = async (header: Uint8Array, fileSize: number) => {
-    try {
-        await ensureWasmModule();
-    } catch (error) {
-        // 旧デプロイの wasm が消えていれば新しいバンドルを取りに行く（wasm-position-service と同じ判定）。
-        // ファイルの形式違いと取り違えないよう、別のエラーとして返す。
-        if (isStaleAssetError(error) || (await assetReturnsNotOk(defaultWasmModuleUrl))) {
-            reloadForStaleDeploy();
-        }
-        throw new NnueError("NNUE_VALIDATOR_UNAVAILABLE", t("app.wasm.loadError"), error);
-    }
+    const { detect_nnue_format, is_nnue_compatible } = await loadWasmBindings().catch(
+        (error: unknown) => {
+            throw new NnueError("NNUE_VALIDATOR_UNAVAILABLE", t("app.wasm.loadError"), error);
+        },
+    );
     return {
         format: detect_nnue_format(header, BigInt(fileSize)) as NnueFormat,
         isCompatible: is_nnue_compatible(header, BigInt(fileSize)),

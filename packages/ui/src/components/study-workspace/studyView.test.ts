@@ -100,6 +100,23 @@ describe("resolveStudyLine", () => {
 });
 
 describe("表示の整形", () => {
+    it("同じ盤でも表記・指し手・直前の移動先が変われば表示を更新する", () => {
+        const { doc, ids } = createTestStudy();
+        const { tree } = buildStudyViewTree(doc, TEST_LAYER_ID);
+        const id = ids[1];
+        expect(studyMoveLabel(tree, id)).toBe("☗7六歩(77)");
+        expect(studyMoveLabel(tree, id, "western")).toBe("☗ P-76");
+        expect(studyMoveLabel(tree, id)).toBe("☗7六歩(77)");
+        const node = tree.nodes.get(id);
+        const root = tree.nodes.get(ids[0]);
+        if (!node || !root) throw new Error("node missing");
+        const nodes = new Map(tree.nodes);
+        nodes.set(id, { ...node, usiMove: "2g2f" });
+        expect(studyMoveLabel({ ...tree, nodes }, id)).toBe("☗2六歩(27)");
+        nodes.set(ids[0], { ...root, usiMove: "2e2f" });
+        expect(studyMoveLabel({ ...tree, nodes }, id)).toContain("同");
+    });
+
     it("指し手・評価値・対局者を画面の表記にする", () => {
         const { doc, ids } = createTestStudy([cp(30), cp(50), cp(-120), null, null]);
         const { tree } = buildStudyViewTree(doc, TEST_LAYER_ID);

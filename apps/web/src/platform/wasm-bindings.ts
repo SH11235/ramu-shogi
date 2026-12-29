@@ -1,0 +1,26 @@
+import { assetReturnsNotOk, isStaleAssetError, reloadForStaleDeploy } from "./stale-deploy-reload";
+
+// 初めて盤面を操作するか、評価関数を検査するときにだけ本体を読み込む。
+let ready: Promise<typeof import("@shogi/engine-wasm")> | undefined;
+
+export function loadWasmBindings() {
+    ready ??= initialize();
+    return ready;
+}
+
+async function initialize() {
+    let url: URL | undefined;
+    try {
+        const wasm = await import("@shogi/engine-wasm");
+        url = wasm.defaultWasmModuleUrl;
+        await wasm.ensureWasmModule();
+        return wasm;
+    } catch (error) {
+        // 旧デプロイの JS や Wasm が消えていれば一度だけ再読込する。Firefox / Safari
+        // では Wasm のコンパイル失敗の文言が異なるため、アセット自体の有無も確かめる。
+        if (isStaleAssetError(error) || (url && (await assetReturnsNotOk(url)))) {
+            reloadForStaleDeploy();
+        }
+        throw error;
+    }
+}
