@@ -771,6 +771,8 @@ it("候補手のある局面で検討中に読めなくなったら、行を残�
     rerender(<Page {...at} height={90} failure="gone" />);
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.queryByRole("list")).toBeNull();
+    // 知らせも入りきらなければ、ボタンまで送れる。
+    expect(screen.getByRole("alert").closest(".overflow-y-auto")).not.toBeNull();
     // 見ているだけの間は、表の代わりに知らせる。
     rerender(<Page {...at} reading={undefined} failure="gone" />);
     expect(screen.getAllByRole("alert")).toHaveLength(1);

@@ -102,6 +102,8 @@ export function useBookView(book: OpenBook, initial: BookView, image: string | n
             history.back();
             return;
         }
+        // 遅らせると、その間に戻ったとき、履歴に前の画像の印が残り、進んでもこの画像の欄が開かない。
+        if (change.view.image !== before.image) return write(true);
         pending.current = setTimeout(() => {
             pending.current = undefined;
             write(true);
@@ -130,7 +132,7 @@ export function useBookView(book: OpenBook, initial: BookView, image: string | n
             // 検討の開始と停止は履歴に積まないので、戻る・進むでも変えない。
             const keeps = isBrowsing(restored) && isBrowsing(latest.current);
             show(keeps ? { ...restored, panel } : restored);
-            // 書き直しておかないと、後で別の画像を渡したときに、その画像の欄が開く。
+            // 欄を閉じた画面にしたら、URL もそれに合わせる。
             if (restored === kept) remember();
             else write(true);
         },

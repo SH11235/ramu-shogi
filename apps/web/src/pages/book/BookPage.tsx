@@ -20,7 +20,7 @@ import { type AfterOpen, afterOpen } from "./open/afterOpen";
 import type { OpenFailureCode } from "./open/failure";
 import { OpenScreen } from "./open/OpenScreen";
 import { isOutdated } from "./outdated";
-import { placeAgain } from "./place/usePlacing";
+import { carryOver, placeAgain } from "./place/usePlacing";
 import {
     hirateLine,
     SAMPLE_FILE_BYTES,
@@ -166,17 +166,14 @@ export default function BookPage() {
         }
     }
 
-    /**
-     * 前の画面を引き継がずに開いたもの。入口から同じ定跡でもう一度並べるときだけは、並べかけの続きから始める。
-     */
+    /** 見ていた所を引き継がずに開いたもの。入口から同じ定跡を開いたときは、並べかけの盤と画像だけを残す。 */
     function opensAnew(found: Opened): Opened {
         const view = fromEntrance(found.view);
-        const again = view.panel === "place" && opened?.book.id === found.book.id;
-        const boards = again && opened.work?.boards;
-        const work = boards
-            ? { boards: placeAgain(boards), image: null, similarAt: null }
-            : undefined;
-        return { ...found, view, work };
+        const left = !showing && opened?.book.id === found.book.id && opened.work;
+        if (!left) return { ...found, view };
+        const boards = view.panel === "place" ? placeAgain(left.boards) : carryOver(left.boards);
+        const image = found.after.given?.image ?? left.image;
+        return { ...found, view, work: { boards, image, similarAt: null } };
     }
 
     /** 開いている途中のものを止める。 */

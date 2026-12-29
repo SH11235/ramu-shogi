@@ -17,15 +17,18 @@ export interface Boards {
 
 /** 開き直した定跡へ引き継ぐ盤。選び直したのが別の定跡のこともあるので、見つかっていた局面は出さずに探し直す。 */
 export function carryOver({ now, sources }: Boards): Boards {
-    const again = (placing: Placing): Placing => ({
-        ...placing,
-        found: placing.found && {
-            ...placing.found,
-            // 同じ物でなければ、足した手が変わったときと同じに探し直す。
-            additions: { ...placing.found.additions },
-            result: null,
-        },
-    });
+    // 同じ物でなければ、足した手が変わったときと同じに探し直す。
+    const again = (placing: Placing): Placing =>
+        placing.found
+            ? {
+                  ...placing,
+                  found: {
+                      ...placing.found,
+                      additions: { ...placing.found.additions },
+                      result: null,
+                  },
+              }
+            : placing;
     return {
         now: again(now),
         sources: new Map(

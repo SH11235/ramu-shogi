@@ -185,3 +185,20 @@ it("画像の欄を開いていた履歴へ戻ったら、いま持っている�
     await expect(back()).resolves.toBe("moves");
     await expect(back()).resolves.toBe("moves");
 });
+
+it("画像の欄で画像を差し替えてすぐ戻っても、進めば、差し替えた画像の欄を開く", async () => {
+    const { router, shown, wait, image } = await show();
+    const give = (id: string) => {
+        image.held = id;
+        act(() => shown.current.update((view) => openImage(view, id)));
+    };
+    give("first");
+    await wait(0);
+    give("second");
+    await act(async () => router.history.back());
+    await wait(0);
+    expect(shown.current.view.panel).toBe("moves");
+    await act(async () => router.history.forward());
+    await wait(0);
+    expect(shown.current.view.panel).toBe("image");
+});

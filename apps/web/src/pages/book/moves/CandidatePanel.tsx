@@ -89,7 +89,7 @@ export function CandidateBody(props: CandidatePanelProps) {
             ref={scroller}
             data-kifu-scroll={stacks ? "" : undefined}
             className={cn(
-                stacks && "overflow-y-auto",
+                (stacks || crowded) && "overflow-y-auto",
                 stacks && layout.pageHeight === layout.h && "overscroll-y-contain",
             )}
             style={{ maxHeight: rem(height) }}

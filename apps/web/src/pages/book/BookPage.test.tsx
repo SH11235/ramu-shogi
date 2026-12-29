@@ -217,33 +217,32 @@ it("一覧へ離れてから戻ったら、開き直しで引き継いだ物で�
     expect(page.work).toBe(page.left);
 });
 
-it("一覧へ離れてから、もう一度駒を並べ始めたら、並べかけの盤だけを渡す", async () => {
+it("一覧へ離れてから同じ定跡で何を開いても、並べかけの盤と画像を渡し、別の定跡には渡さない", async () => {
     const { start, finish, close } = await show();
     const { view } = setPanel(startView(hirateLine()), "place");
+    const again = async (...given: Parameters<typeof start>) => {
+        await close();
+        await start(...given);
+        await finish();
+        return page.work;
+    };
     await start(SAMPLE, { view });
     await finish();
     expect(page.work).toBeUndefined();
     const now = withBoard(NOT_PLACED, HIRATE_PLACEMENT);
     const image = { id: "board", file: new File([], "board.png"), unread: true };
     page.left = { boards: { now, sources: new Map() }, image, similarAt: HIRATE };
-    await close();
-    await start(SAMPLE, { view });
-    await finish();
-    expect(page.work).toMatchObject({ image: null, similarAt: null });
-    expect(boardOf(page.work?.boards.now ?? NOT_PLACED)).toBe(HIRATE_PLACEMENT);
-    await close();
-    await start(SAMPLE);
-    await finish();
-    expect(page.work).toBeUndefined();
+    const board = () => boardOf(page.work?.boards.now ?? NOT_PLACED);
+    await expect(again(SAMPLE, { view })).resolves.toMatchObject({ image, similarAt: null });
+    expect(board()).toBe(HIRATE_PLACEMENT);
+    await expect(again(SAMPLE)).resolves.toMatchObject({ image, similarAt: null });
+    expect(board()).toBe(HIRATE_PLACEMENT);
+    // 渡した画像より、前の画像を先に出さない。
+    const file = new File([], "next.png");
+    await expect(again(SAMPLE, { given: file })).resolves.toMatchObject({ image: { file } });
     // 手元の定跡で並べた盤は、付属の定跡で並べ始める盤にしない。
-    await close();
-    await start(MINE, { view });
-    await finish();
-    expect(page.work).toBeUndefined();
-    await close();
-    await start(SAMPLE, { view });
-    await finish();
-    expect(page.work).toBeUndefined();
+    await expect(again(MINE, { view })).resolves.toBeUndefined();
+    await expect(again(SAMPLE, { view })).resolves.toBeUndefined();
 });
 
 it("一覧から欄を開いて始めたら、その印を見方に付け、開き直しで引き継いだ見方には付けない", async () => {
