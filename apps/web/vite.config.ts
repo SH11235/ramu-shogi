@@ -169,20 +169,14 @@ function chunkName(id: string): string | undefined {
         return "match-client";
     }
 
-    // NnueProvider(providers/) と engine-wasm の軽量 nnue glue は、アプリ全体を
-    // 包む AppProviders(eager)が使うため eager path に載る。放置すると rollup 既定が
-    // これらを重い shogi-match chunk に同梱し、全ルートで shogi-match(~440KB) が
-    // modulepreload されてしまう。起動時に必ず読む chunk に入れて eager path を軽く保つ。
-    // (重い wasm/worker は `new Worker(new URL())` で別アセット化され static には載らない)
+    // 全画面で使う NnueProvider と保存処理は起動時の共有ファイルにまとめる。
+    // Wasm 本体は盤面操作や評価関数の検査を始めるまで読み込まない。
     if (normalizedId.includes("/packages/ui/src/providers/")) {
         return "ui-base";
     }
 
-    if (normalizedId.includes("/packages/engine-wasm/src/")) {
-        return "engine-wasm-glue";
-    }
-
     if (
+        normalizedId.endsWith("/packages/engine-wasm/src/nnue/indexed-db.ts") ||
         normalizedId.endsWith("/apps/web/src/components/HeaderNav.tsx") ||
         normalizedId.endsWith("/apps/web/src/components/PageHeader.tsx") ||
         normalizedId.endsWith("/apps/web/src/hooks/useAuthSession.tsx")

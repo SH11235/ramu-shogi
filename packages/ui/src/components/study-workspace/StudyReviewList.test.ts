@@ -3,11 +3,13 @@ import {
     buildStudyLayerSpec,
     createStudyDocumentFromMoves,
     STUDY_HIRATE_SFEN,
+    studyChildNodeId,
     studyLayerId,
 } from "@shogi/app-core";
 import { render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
+import { buildStudyEvalGraph } from "./StudyEvalGraphPanel";
 import { buildStudyReviewItems, StudyReviewList } from "./StudyReviewList";
 import { cp, createTestStudy, putScoreOp, TEST_LAYER_ID } from "./study-test-support";
 import { deriveStudyPositionInsights } from "./studyPositionInsights";
@@ -39,6 +41,41 @@ describe("buildStudyReviewItems", () => {
             }),
         });
         expect(items.find((item) => item.ply === 2)?.bestLabel).toContain("8四歩");
+    });
+
+    it("同じ手数に別の枝があっても表示中の手だけを一覧とグラフに載せる", () => {
+        const { doc: base, ids } = createTestStudy([cp(0), cp(50), cp(1500), cp(1500), cp(1500)]);
+        const branch = studyChildNodeId(ids[1], "8c8d");
+        const doc = applyStudyOps(base, [
+            { type: "addMoves", parentId: ids[1], moves: ["8c8d"] },
+            putScoreOp(branch, cp(1500)),
+        ]);
+        const tree = buildStudyStructureTree(doc).tree;
+        const insights = deriveStudyPositionInsights({
+            doc,
+            currentNodeId: branch,
+            results: studyDisplayResults(doc, TEST_LAYER_ID),
+        });
+        expect(insights.highlights.filter((h) => h.ply === 2 && h.kind)).toHaveLength(2);
+        for (const id of [ids[2], branch]) {
+            const options = {
+                doc,
+                tree,
+                line: id === branch ? [ids[0], ids[1], branch] : ids,
+                ...insights,
+            };
+            const items = buildStudyReviewItems({ ...options, visibleMainLine: null });
+            expect(items.map((item) => item.nodeId)).toEqual([id]);
+            const graph = buildStudyEvalGraph({
+                ...options,
+                primaryChoice: null,
+                liveRead: null,
+                currentResult: null,
+            });
+            expect(graph.markers).toHaveLength(1);
+            expect(graph.markers[0].ply).toBe(2);
+            expect(graph.markers[0].label).toContain(items[0].moveLabel);
+        }
     });
 
     it("悪手には 1 手前の局面の最善手を添え、コメントだけの手も手順の順に並べる", () => {

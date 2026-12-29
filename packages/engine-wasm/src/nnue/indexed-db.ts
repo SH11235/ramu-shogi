@@ -56,9 +56,25 @@ function getNnueDB(): Promise<IDBPDatabase<NnueDBSchema>> {
                     metaStore.createIndex("by-content-hash", "contentHashSha256");
                 }
             },
+        }).catch((error: unknown) => {
+            dbPromise = null;
+            throw error;
         });
     }
     return dbPromise;
+}
+
+/** Worker で読む本体と、再利用の判定に使うハッシュを同じ時点から取得する。 */
+export async function loadNnueSnapshot(id: string) {
+    const db = await getNnueDB();
+    const tx = db.transaction(["nnue-blobs", "nnue-meta"]);
+    const [blob, meta] = await Promise.all([
+        tx.objectStore("nnue-blobs").get(id),
+        tx.objectStore("nnue-meta").get(id),
+        tx.done,
+    ]);
+    if (!blob) throw new NnueError("NNUE_NOT_FOUND", `NNUE not found: ${id}`);
+    return { blob, hash: meta?.contentHashSha256 };
 }
 
 export async function loadNnueHeader(id: string): Promise<Uint8Array> {
