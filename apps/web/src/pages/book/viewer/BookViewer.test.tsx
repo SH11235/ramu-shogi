@@ -828,7 +828,7 @@ describe("矢印キーで手を送ったとき", () => {
         expect(document.activeElement).toBe(button);
     });
 
-    it("似た局面の探しをやめた後に別の局面へ移ったら、読み終える前に戻っても、また探す", async () => {
+    it("似た局面の探しをやめた後に、別の局面へ移ってすぐ戻ったら、また探す", async () => {
         const similar = vi.fn<OpenBook["similar"]>(() => new Promise(() => {}));
         const moves = ["2g2f", "8c8d", "9g9f"];
         const { press } = await show(startView({ start: HIRATE, startPly: 0, moves }, 3), NOTHING, {
