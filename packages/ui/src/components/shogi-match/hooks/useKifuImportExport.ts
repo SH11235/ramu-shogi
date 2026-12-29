@@ -1,10 +1,13 @@
 import type { BoardState, GameResult, KifuTree, LastMove, PositionState } from "@shogi/app-core";
 import {
+    addMoves,
     applyMoveAllowingStudyPass,
     cloneBoard,
+    createKifuTree,
     deriveLastMove,
     getCurrentNode,
     getPositionService,
+    goToPly,
     validatePositionLine,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
@@ -47,7 +50,7 @@ const validRecordDate = (epochMs: number | undefined): Date | undefined => {
  *
  * `initialReview.moves` と同じ index で対応する (undefined = その手の付随情報なし)。
  * 評価値は **先手視点** (`+` = 先手有利) 前提で、`importSfen` 内で
- * `navigation.addMove(..., { eval: { normalized: true } })` としてそのまま格納する
+ * `normalized: true` としてそのまま格納する
  * (KIF インポート経路と同じ扱い。符号反転しない)。
  */
 export interface ReviewMoveEval {
@@ -293,15 +296,13 @@ export function useKifuImportExport({
             setStartSfen(sfen);
             setInitialBoard(newPosition.board);
 
-            // 棋譜ナビゲーションをリセット
-            navigation.reset(newPosition, sfen);
-            setLastAddedBranchInfo(null); // 分岐状態をクリア
-
-            // 指し手がある場合は適用
-            if (movesToLoad.length > 0) {
-                for (const [i, { move, next }] of prepared.entries()) {
-                    const data = options?.moveData?.[i];
-                    navigation.addMove(move, next, {
+            // 観戦の再読み込みでも途中の局面を通知せず、選択中の手まで戻して一度だけ反映する。
+            const line = prepared.map(({ move, next }, i) => {
+                const data = options?.moveData?.[i];
+                return {
+                    move,
+                    next,
+                    options: {
                         elapsedMs: data?.elapsedMs,
                         eval:
                             data?.evalCp !== undefined || data?.evalMate !== undefined
@@ -312,20 +313,15 @@ export function useKifuImportExport({
                                       pv: data.pv,
                                   }
                                 : undefined,
-                    });
-                }
-                setLastMove(deriveLastMove(prepared.at(-1)?.move));
-                // 末尾以外の局面を検討中だった観戦者のカーソルを維持する。
-                // addMove 群と同じ同期ブロックで goToPly することで 1 レンダーに
-                // まとまり、末尾局面が一瞬見える描画を防ぐ。適用手数を上限にクランプ
-                // して、不正手などで適用手が短縮された場合も範囲外へ飛ばさない。
-                const { gotoPly } = options ?? {};
-                if (gotoPly !== undefined) {
-                    navigation.goToPly(Math.max(0, Math.min(gotoPly, prepared.length)));
-                }
-            } else {
-                setLastMove(undefined);
-            }
+                    },
+                };
+            });
+            const tree = addMoves(createKifuTree(newPosition, sfen), line);
+            const ply = Math.max(0, Math.min(options?.gotoPly ?? line.length, line.length));
+            const selected = goToPly(tree, ply);
+            navigation.loadTree(selected);
+            setLastAddedBranchInfo(null);
+            setLastMove(deriveLastMove(getCurrentNode(selected).usiMove ?? undefined));
 
             setSelection(null);
             resetClocks(false);

@@ -59,15 +59,17 @@ export class StudyCopyError extends Error {
 
 function pathTo(doc: StudyDocument, nodeId: string): string[] {
     const path: string[] = [];
+    const visited = new Set<string>();
     let id: string | null = nodeId;
     while (id !== null) {
         const node: StudyNode | undefined = doc.tree.nodes[id];
         // 親をたどって輪になる壊れた文書でも、止まらずに回り続けないようにする。
-        if (!node || path.includes(id)) throw new StudyCopyError("positionMissing");
-        path.unshift(id);
+        if (!node || visited.has(id)) throw new StudyCopyError("positionMissing");
+        visited.add(id);
+        path.push(id);
         id = node.parentId;
     }
-    return path;
+    return path.reverse();
 }
 
 function addSubtree(doc: StudyDocument, nodeId: string, keep: Set<string>): void {

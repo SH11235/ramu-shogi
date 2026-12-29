@@ -5,7 +5,8 @@
  * 対局中は無効化される
  */
 
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
+import { isPlainKifuInput, KIFU_NAVIGATION_KEYS } from "../utils/kifuNavigation";
 
 interface UseKifuKeyboardNavigationOptions {
     /** 1手進む */
@@ -47,7 +48,8 @@ export function useKifuKeyboardNavigation({
     const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
         if (
             disabled ||
-            event.defaultPrevented ||
+            !KIFU_NAVIGATION_KEYS.has(event.key) ||
+            !isPlainKifuInput(event) ||
             document.querySelector(
                 '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
             )
@@ -100,7 +102,7 @@ export function useKifuKeyboardNavigation({
 
     // ホイールイベントハンドラ
     const handleWheel = useEffectEvent((event: WheelEvent) => {
-        if (disabled) return;
+        if (disabled || !isPlainKifuInput(event) || event.deltaY === 0) return;
 
         // 縦スクロールのみ処理
         if (Math.abs(event.deltaY) < Math.abs(event.deltaX)) return;
@@ -124,17 +126,26 @@ export function useKifuKeyboardNavigation({
         };
     }, []);
 
-    // ホイールイベントの登録（コンテナ要素）
-    // passive: false を指定してpreventDefaultを有効化
-    // スクロール動作を棋譜ナビゲーションに置き換えるため
+    // 幅に応じて盤が入れ替わっても ref 自体は同じ。描画後に実際の要素が変わったときだけ購読を移す。
+    const wheelBinding = useRef<{ container: HTMLElement; unsubscribe: () => void } | null>(null);
     useEffect(() => {
-        if (!enableWheelNavigation) return;
-        const container = containerRef?.current;
+        const container = !disabled && enableWheelNavigation ? containerRef?.current : null;
+        if (wheelBinding.current?.container === container) return;
+        wheelBinding.current?.unsubscribe();
+        wheelBinding.current = null;
         if (!container) return;
 
-        container.addEventListener("wheel", handleWheel, { passive: false });
-        return () => {
-            container.removeEventListener("wheel", handleWheel);
+        const listener = (event: WheelEvent) => handleWheel(event);
+        container.addEventListener("wheel", listener, { passive: false });
+        wheelBinding.current = {
+            container,
+            unsubscribe: () => container.removeEventListener("wheel", listener),
         };
-    }, [containerRef, enableWheelNavigation]);
+    });
+    useEffect(() => {
+        return () => {
+            wheelBinding.current?.unsubscribe();
+            wheelBinding.current = null;
+        };
+    }, []);
 }

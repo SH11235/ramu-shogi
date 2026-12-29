@@ -26,13 +26,12 @@ export function buildLegalCacheKey(
  * キーは {@link buildLegalCacheKey} で作ること。合法手は「開始局面・指し手列・パス権」で決まるので、
  * 指し手列だけをキーにすると、開始局面を読み込み直した後に前の局面の合法手が当たってしまう。
  *
- * 取得中に {@link LegalMoveCache.clear} が呼ばれたら、その取得の結果は保存しない（世代で見分ける）。
+ * 取得中に {@link LegalMoveCache.clear} が呼ばれたら、その取得の結果は保存しない。
  * クリアは「局面が入れ替わった」合図なので、後から届いた古い局面の応答で上書きさせない。
  */
 export class LegalMoveCache {
     private cache: { movesKey: string; moves: Set<string> } | null = null;
-    /** clear() のたびに進む世代。取得を始めた時の世代と違えば、その結果は保存しない */
-    private generation = 0;
+    private pending: { movesKey: string; result: Promise<Set<string>> } | null = null;
 
     /**
      * 指定された指し手列のキャッシュが存在するかチェックする
@@ -60,6 +59,7 @@ export class LegalMoveCache {
      * @param moves - 合法手のセット
      */
     set(movesKey: string, moves: Set<string>): void {
+        this.pending = null;
         this.cache = { movesKey, moves };
     }
 
@@ -68,7 +68,7 @@ export class LegalMoveCache {
      */
     clear(): void {
         this.cache = null;
-        this.generation += 1;
+        this.pending = null;
     }
 
     /**
@@ -106,12 +106,18 @@ export class LegalMoveCache {
             return cached;
         }
 
-        const generation = this.generation;
-        const list = await resolver();
-        const set = new Set(list);
-        if (generation === this.generation) {
-            this.set(movesKey, set);
+        // 先読みと詰み判定は同じ描画で始まる。完了前も同じ局面の結果を共有する。
+        if (this.pending?.movesKey === movesKey) return this.pending.result;
+
+        const result = resolver().then((moves) => new Set(moves));
+        this.pending = { movesKey, result };
+        try {
+            const moves = await result;
+            if (this.pending?.result === result) this.set(movesKey, moves);
+            return moves;
+        } finally {
+            // 失敗後は再試行を許し、局面変更後の新しい取得には触らない。
+            if (this.pending?.result === result) this.pending = null;
         }
-        return set;
     }
 }

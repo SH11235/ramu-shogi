@@ -128,6 +128,8 @@ describe("読み筋の送り", () => {
             rerender(<PvPreviewDialog {...props} evalCp={80} />);
             expect(scroll.mock.contexts).toEqual([first]);
 
+            expect(fireEvent.keyDown(window, { key: "ArrowRight", altKey: true })).toBe(true);
+            expect(first.getAttribute("aria-current")).toBe("true");
             fireEvent.keyDown(window, { key: "ArrowRight" });
             expect(scroll.mock.contexts).toEqual([first, second]);
             expect(second.getAttribute("aria-current")).toBe("true");

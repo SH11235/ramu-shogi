@@ -16,6 +16,7 @@ import type { MoveDisplayNotation } from "../moveDisplayNotation";
 import type { SquareNotation } from "../types";
 import type { PvDisplayMove } from "../utils/kifFormat";
 import { convertPvToDisplay, formatEval } from "../utils/kifFormat";
+import { isPlainKifuInput } from "../utils/kifuNavigation";
 
 interface PvPreviewDialogProps {
     /** 閉じるコールバック */
@@ -167,6 +168,7 @@ export function PvPreviewDialog({
 
     // キーボード操作
     const handleKeyDown = useEffectEvent((e: KeyboardEvent) => {
+        if (!isPlainKifuInput(e)) return;
         if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
             e.preventDefault();
             setPreviewIndex((prev) => Math.max(0, prev - 1));

@@ -84,9 +84,7 @@ describe("useLegalMovePrefetch", () => {
         await act(async () => {
             first?.resolve(["pass"]);
         });
-        expect(setCanPassLegal).not.toHaveBeenCalled();
-
-        view.rerender({ ...base, sides: { ...humanSides } });
+        expect(base.fetchLegalMoves).toHaveBeenCalledTimes(1);
         expect(setCanPassLegal).toHaveBeenCalledExactlyOnceWith(true);
     });
 

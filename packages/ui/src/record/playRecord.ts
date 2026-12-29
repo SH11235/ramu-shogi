@@ -4,7 +4,7 @@
  */
 
 import {
-    addMove,
+    addMoves,
     applyMoveAllowingStudyPass,
     createKifuTree,
     type GameResult,
@@ -181,12 +181,13 @@ export async function playRecordTree(
         }
     }
     let position = await service.parseSfen(record.startSfen);
-    let tree = createKifuTree(position, record.startSfen);
+    const tree = createKifuTree(position, record.startSfen);
+    const moves = [];
     for (const { usi, elapsedMs, search } of record.moves) {
         const applied = applyMoveAllowingStudyPass(position, usi, { validateTurn: false });
         if (!applied.ok) throw new Error(`Cannot replay ${usi} in a saved game`);
         position = applied.next;
-        tree = addMove(tree, usi, position, { elapsedMs, searchStats: search });
+        moves.push({ move: usi, next: position, options: { elapsedMs, searchStats: search } });
     }
-    return tree;
+    return addMoves(tree, moves);
 }
