@@ -6,6 +6,7 @@ import { type ExportDone, isOutdated } from "./exportStore";
 import { ProgressLine } from "./ProgressLine";
 import { type ResultAction, resultActions } from "./resultActions";
 import { saveFailureText, savesElsewhere } from "./saveFailure";
+import { UnscoredNote } from "./UnscoredNote";
 import type { BookExport } from "./useBookExport";
 
 /** できた定跡を、保存するか開く。 */
@@ -15,7 +16,14 @@ export function ExportResult({ done, exporting }: { done: ExportDone; exporting:
     if (saving !== null) {
         const text = t("bookPage.export.saving", { n: saving });
         return (
-            <ExportFrame text={text}>
+            <ExportFrame
+                text={
+                    <>
+                        <span>{text}</span>
+                        <UnscoredNote count={result.unscored} />
+                    </>
+                }
+            >
                 <span className="flex-1">
                     <ProgressLine percent={saving} label={text} />
                 </span>
@@ -40,7 +48,6 @@ export function ExportResult({ done, exporting }: { done: ExportDone; exporting:
         (problem.of === "keep" && problem.failure !== "lost"
             ? t("bookPage.export.failure.notKept")
             : saveFailureText(problem.failure, result.file.size));
-    // 注記は別の行にして、保存する前と後で行の数を変えない。変わると、下のボタンが動く。
     const text = (
         <>
             <span>
@@ -52,12 +59,7 @@ export function ExportResult({ done, exporting }: { done: ExportDone; exporting:
                           : "bookPage.export.notSaved",
                 )}
             </span>
-            {/* 影響する所だけを解いたときは、その中の数。0 でも、定跡に無いとは限らない。 */}
-            {result.unscored > 0 && (
-                <span className="basis-full">
-                    {t("bookPage.export.unscored", { n: result.unscored })}
-                </span>
-            )}
+            <UnscoredNote count={result.unscored} />
         </>
     );
     return (

@@ -319,8 +319,19 @@ it("値の無い手があれば、0 として計算することと、計算し�
     await setState({ unscored: true });
     screen.getByText(note);
     await press(START);
+    // 段が替わっても行の数を変えず、下のボタンを動かさない。
+    screen.getByText(note);
     await finish({ unscored: 1234 });
     screen.getByText(t("bookPage.export.unscored", { n: 1234 }));
+});
+
+it("値の無い手のある定跡でも、計算した所に無ければ、数を書かずに扱いだけを残す", async () => {
+    const { setState, finish } = setup();
+    await setState({ unscored: true });
+    await press(START);
+    await finish({ unscored: 0 });
+    screen.getByText(t("bookPage.export.notSaved"));
+    screen.getByText(t("bookPage.export.unscoredNote"));
 });
 
 it("値の無い手が数えられなければ、結果には何も書かない", async () => {

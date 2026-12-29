@@ -5,6 +5,7 @@ import { ExportElsewhere } from "./ExportElsewhere";
 import { ExportFrame } from "./ExportFrame";
 import { ExportTrouble } from "./ExportTrouble";
 import { type ExportFailure, failureView } from "./failure";
+import { UnscoredNote } from "./UnscoredNote";
 import { useEstimate } from "./useEstimate";
 
 interface ExportStartProps {
@@ -37,9 +38,7 @@ export function ExportStart({ failure, onStart }: ExportStartProps) {
     const note = (
         <>
             <span>{t(spreads ? "bookPage.export.notSpread" : "bookPage.export.originalKept")}</span>
-            {state.unscored && (
-                <span className="basis-full">{t("bookPage.export.unscoredNote")}</span>
-            )}
+            <UnscoredNote />
         </>
     );
     return (
