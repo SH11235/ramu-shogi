@@ -74,11 +74,11 @@ export function CandidateBody(props: CandidatePanelProps) {
     const wheel = useLookOnWheel(setPreview);
     const { at, reads } = table;
     const stacks = at.known !== null && at.moves.length === 0;
-    // 検討の間は読めた手を残すので、読めなくなったことは表の下で知らせ、行を動かさない。
+    // 検討の間は読めた手を残すので、読めなくなったことは表の下で知らせ、行を動かさない。1 行も残らない低い窓
+    // (`crowded`) でだけ、知らせを先に出し、表と続けて送る。
     const lost = failure !== null && reads && !stacks;
     const [lostHeight, setLostHeight] = useState(0);
     const left = height - (lost ? lostHeight : 0);
-    /** 低い窓で、知らせの上に 1 行も残らない。知らせを上にして、表と続けて送る。 */
     const crowded = lost && left < BOOK_COLUMNS_HEIGHT + layout.moveRow;
     const flows = stacks || crowded;
     // 表の代わりに出す知らせも、低い窓では入りきらない。
@@ -87,13 +87,29 @@ export function CandidateBody(props: CandidatePanelProps) {
     useLayoutEffect(() => {
         if (at.sfen && scroller.current) scroller.current.scrollTop = 0;
     }, [at.sfen]);
+    const rows = <CandidatePanel key="rows" {...props} height={flows ? undefined : left} />;
+    const notice = lost && (
+        <div
+            key="notice"
+            ref={(element) => {
+                if (!element) return;
+                const observer = new ResizeObserver(() =>
+                    setLostHeight(element.offsetHeight / unitPx()),
+                );
+                observer.observe(element);
+                return () => observer.disconnect();
+            }}
+            className="px-3"
+        >
+            <UnreadableBook />
+        </div>
+    );
     return (
         <div
             ref={scroller}
             data-kifu-scroll={scrolls ? "" : undefined}
             className={cn(
                 scrolls && "overflow-y-auto",
-                crowded && "grid grid-cols-1",
                 stacks && layout.pageHeight === layout.h && "overscroll-y-contain",
             )}
             style={{ maxHeight: rem(height) }}
@@ -120,22 +136,7 @@ export function CandidateBody(props: CandidatePanelProps) {
                     className="md:px-3"
                 />
             )}
-            <CandidatePanel {...props} height={flows ? undefined : left} />
-            {lost && (
-                <div
-                    ref={(element) => {
-                        if (!element) return;
-                        const observer = new ResizeObserver(() =>
-                            setLostHeight(element.offsetHeight / unitPx()),
-                        );
-                        observer.observe(element);
-                        return () => observer.disconnect();
-                    }}
-                    className={cn("px-3", crowded && "order-first")}
-                >
-                    <UnreadableBook />
-                </div>
-            )}
+            {crowded ? [notice, rows] : [rows, notice]}
             {/* 見ているだけの間は、読めなくなったことを表の所で知らせる。 */}
             {stacks && (reads || !failure) && (
                 <div

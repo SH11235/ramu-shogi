@@ -461,6 +461,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
                     setDraft={setDraft}
                     reverse={() => setDraft(reverseDraft(draft))}
                     busy={busy}
+                    checking={!all && !failed && !unreadable}
                 />
             )}
             {!(reviewsFirst && (phone || allBeside)) && review}

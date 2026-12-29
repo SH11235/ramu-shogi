@@ -160,10 +160,12 @@ interface OpenAsIsProps {
     reverse: () => void;
     /** 画像を読み直している。読み終えるまで、前に読んだ盤は開かせない。 */
     busy: boolean;
+    /** 直した盤が定跡にあるかを、まだ確かめている。あれば、手番と持ち駒はその局面のものになる。 */
+    checking: boolean;
 }
 
 /** 定跡に無い盤を、手番と持ち駒を入れて開く。 */
-export function OpenAsIs({ draft, setDraft, reverse, busy }: OpenAsIsProps) {
+export function OpenAsIs({ draft, setDraft, reverse, busy, checking }: OpenAsIsProps) {
     const { actions } = useBookViewer();
     const notation = useMoveDisplayNotation();
     const position = positionOf(draft);
@@ -206,7 +208,7 @@ export function OpenAsIs({ draft, setDraft, reverse, busy }: OpenAsIsProps) {
                     // 駒が足りなければ、別の局面を開いて検討してしまう。
                     variant={missing ? "outline" : "default"}
                     className="flex-1"
-                    disabled={busy || !line}
+                    disabled={busy || checking || !line}
                     onClick={() =>
                         line &&
                         actions.open(line, "image", { ply: line.startPly, flipped: draft.reversed })

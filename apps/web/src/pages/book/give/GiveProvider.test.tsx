@@ -240,32 +240,26 @@ describe("落とす", () => {
 
     it("後から貼った棋譜を、先に落としたファイルで替えない", async () => {
         const target = show();
-        let giveHandle = (_handle: FileSystemHandle | null) => {};
-        const handle = new Promise<FileSystemHandle | null>((resolve) => {
-            giveHandle = resolve;
-        });
+        const handle = deferred<FileSystemHandle | null>();
         fireEvent.drop(
             document.body,
-            dropped(new File([KIF], "a.kif"), () => handle),
+            dropped(new File([KIF], "a.kif"), () => handle.promise),
         );
         await act(async () => paste(screen.getByText("盤"), "position startpos moves 2g2f"));
-        await act(async () => giveHandle(null));
+        await act(async () => handle.resolve(null));
         await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
         expect(target.openRecord.mock.calls.map(([{ line }]) => line.moves)).toEqual([["2g2f"]]);
     });
 
     it("画面を離れた後に読み終わった棋譜は、開かない", async () => {
         const target = show();
-        let giveHandle = (_handle: FileSystemHandle | null) => {};
-        const handle = new Promise<FileSystemHandle | null>((resolve) => {
-            giveHandle = resolve;
-        });
+        const handle = deferred<FileSystemHandle | null>();
         fireEvent.drop(
             document.body,
-            dropped(new File([KIF], "a.kif"), () => handle),
+            dropped(new File([KIF], "a.kif"), () => handle.promise),
         );
         target.unmount();
-        await act(async () => giveHandle(null));
+        await act(async () => handle.resolve(null));
         await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
         expect(target.openRecord).not.toHaveBeenCalled();
     });

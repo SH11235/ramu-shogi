@@ -516,6 +516,22 @@ it("画像を読み直す間と、直した盤を探し直す間も、手番と�
     expect(form.isConnected).toBe(true);
 });
 
+it("直した盤が定跡にあるか分かるまでは、手番と持ち駒を入れても開かせない", async () => {
+    const cells = cellsOf(HIRATE);
+    cells[40] = { piece: "K", choices: ["K", ""], doubtful: false };
+    reader.read.mockResolvedValue(readAs(cells));
+    const { book } = setup(WIDE);
+    fireEvent.click(await screen.findByRole("button", { name: t("bookPage.image.openAsIs") }));
+    const looked = deferred<string[]>();
+    vi.mocked(book.withBoard).mockReturnValueOnce(looked.promise);
+    await press("5e");
+    fireEvent.click(named(t("bookPage.image.erase")));
+    expect(opens()[0].hasAttribute("disabled")).toBe(true);
+    expect(opens()[0].closest("[inert]")).toBeNull();
+    await act(async () => looked.resolve([]));
+    expect(opens()[0].hasAttribute("disabled")).toBe(false);
+});
+
 it("足りない駒が残っていれば、開くボタンでもそう言い、入れると普通の言い方に戻る", async () => {
     const cells = cellsOf(HIRATE);
     cells[8] = { piece: "", choices: ["", "l"], doubtful: false };

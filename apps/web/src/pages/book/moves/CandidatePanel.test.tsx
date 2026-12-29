@@ -767,11 +767,12 @@ it("候補手のある局面で検討中に読めなくなったら、行を残�
     const rows = screen.getByRole("list");
     expect(rows.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(tableHeight()).toBe(rem(52));
-    // 1 行も残らない低い窓では、知らせを上に出し、表と続けて送る。上下のキーも、手でなく欄を送る。
+    // 1 行も残らない低い窓では、知らせを先に出し、表と続けて送る。上下のキーも、手でなく欄を送る。
     rerender(<Page {...at} height={90} failure="gone" />);
     expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toBe(notice);
     expect(screen.getByRole("list")).toBe(rows);
-    expect(screen.getByRole("alert").closest(".order-first")).not.toBeNull();
+    expect(rows.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     const scroller = () => screen.getByRole("alert").closest(".overflow-y-auto[data-kifu-scroll]");
     expect(rows.closest("[data-kifu-scroll]")).toBe(scroller());
     // 見ているだけの間は、表の代わりに知らせる。

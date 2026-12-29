@@ -140,7 +140,9 @@ export function VirtualRows({
     const list = useRef<HTMLUListElement>(null);
     const scrolls = room !== undefined;
     const height = room ?? rowsHeight(rows);
-    const [from, setFrom] = useState(() => floorToStep(top));
+    const [sent, setSent] = useState(() => floorToStep(top));
+    // 送っていた欄が、外の欄に送らせる形に替わっても、全部の行を描く。
+    const from = scrolls ? sent : 0;
 
     const end = lastTop(rows, height);
     const [aligned, setAligned] = useState<{ anchor: string; aim: string } | null>(null);
@@ -163,7 +165,7 @@ export function VirtualRows({
             );
             row?.scrollIntoView({ block: "nearest" });
         }
-        setFrom(stepOf(element));
+        setSent(stepOf(element));
         setAligned({ anchor, aim });
     });
     useLayoutEffect(() => {
@@ -178,7 +180,7 @@ export function VirtualRows({
         const seenFrom = element.scrollTop / unitPx();
         const under = rowTop + tall - (seenFrom + height);
         if (under > 0) element.scrollTop = Math.min(seenFrom + under, rowTop) * unitPx();
-        setFrom(stepOf(element));
+        setSent(stepOf(element));
     });
     useLayoutEffect(() => {
         if (grown !== null && grownHeight !== undefined) bringIn(grown, grownHeight);
@@ -293,7 +295,7 @@ export function VirtualRows({
                 className,
             )}
             style={{ height: rem(height) }}
-            onScroll={(event) => setFrom(stepOf(event.currentTarget))}
+            onScroll={(event) => setSent(stepOf(event.currentTarget))}
         >
             <ul
                 ref={list}
