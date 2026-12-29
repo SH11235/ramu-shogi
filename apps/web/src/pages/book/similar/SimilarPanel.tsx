@@ -152,8 +152,8 @@ export function SimilarPanel({
     const search = useSimilar(
         book,
         state.additions,
-        ready ? { sfen: at.sfen } : null,
-        ready ? reachable() : undefined,
+        { sfen: at.sfen },
+        { ready, exclude: ready ? reachable() : undefined },
     );
     const phone = layout.kind === "phone";
     const isBelow = height === undefined;

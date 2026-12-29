@@ -5,7 +5,7 @@ import type {
     SimilarPosition,
     SimilarQuery,
 } from "@shogi/book-client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 /** 札の数。 */
 export const SHOWN = 3;
@@ -36,7 +36,6 @@ interface Result extends Progress {
 }
 
 const STARTED: Progress = { found: [], status: "searching", slow: false, percent: null };
-const STOPPED: Progress = { ...STARTED, status: "stopped" };
 
 interface Request {
     query: SimilarQuery;
@@ -44,28 +43,32 @@ interface Request {
     exclude: readonly string[];
 }
 
-/** 似た局面を近い順に探す。`query` が null の間は探さない。足した手が替わったら、探し直す。 */
+interface SimilarOptions {
+    /** 始めてよいか。 */
+    ready: boolean;
+    exclude?: readonly string[];
+}
+
+/** `query` に似た局面を近い順に探す。足した手が替わったら、探し直す。 */
 export function useSimilar(
     book: Pick<OpenBook, "similar">,
     additions: AdditionsState,
-    query: SimilarQuery | null,
-    exclude = NONE,
+    query: SimilarQuery,
+    { ready, exclude = NONE }: SimilarOptions,
 ): SimilarSearch {
     const [attempt, setAttempt] = useState(0);
     const [result, setResult] = useState<Result | null>(null);
-    const running = useRef<AbortController>(null);
-    const text = query && JSON.stringify({ query, exclude } satisfies Request);
+    // やめたら、足した手が替わっても、別の局面へ移るか、もう一度頼まれるまで始めない。
+    const [stoppedAt, setStoppedAt] = useState<string | null>(null);
+    const at = JSON.stringify(query);
+    const isStopped = stoppedAt === at;
+    if (stoppedAt !== null && !isStopped) setStoppedAt(null);
+    const text = ready ? JSON.stringify({ query, exclude } satisfies Request) : null;
     const key = `${attempt} ${text}`;
-    // 前の局面の札を、次の局面のものとして見せない。
-    const last = result?.key === key ? result : null;
-    const current = last?.additions === additions ? last : null;
-    // やめた探しは、足した手が替わっても、もう一度頼まれるまで始めない。
-    const isStopped = last?.status === "stopped";
 
     useEffect(() => {
         if (!text || isStopped) return;
         const controller = new AbortController();
-        running.current = controller;
         const { signal } = controller;
         const { query, exclude }: Request = JSON.parse(text);
         const started = performance.now();
@@ -101,13 +104,16 @@ export function useSimilar(
         return () => controller.abort();
     }, [book, additions, text, key, isStopped]);
 
-    const progress = current ?? (isStopped ? STOPPED : STARTED);
+    // 前の局面の札を、次の局面のものとして見せない。
+    const isCurrent = result?.key === key && result.additions === additions;
+    const progress = isCurrent ? result : STARTED;
     return {
         ...progress,
-        stop() {
-            running.current?.abort();
-            setResult({ ...progress, key, additions, status: "stopped" });
+        ...(isStopped && { status: "stopped" }),
+        stop: () => setStoppedAt(at),
+        retry() {
+            setStoppedAt(null);
+            setAttempt((n) => n + 1);
         },
-        retry: () => setAttempt((n) => n + 1),
     };
 }
