@@ -116,6 +116,8 @@ export default function BookPage() {
     const [asking, setAsking] = useState<Asking | null>(null);
     /** URL の印の定跡か棋譜がこの端末に無い、または渡された棋譜を開けない。 */
     const [trouble, setTrouble] = useState<"missing" | "forgotten" | "unreadable" | null>(null);
+    /** 着いた所で何を出すかを、まだ決めていない。 */
+    const [isArriving, setIsArriving] = useState(true);
     const running = useRef<AbortController>(undefined);
     /** 履歴から開き直すか、選んで開くたびに進める番号。先に始めた開き直しが、後から割り込まないようにする。 */
     const turn = useRef(0);
@@ -188,7 +190,7 @@ export default function BookPage() {
     function opensAnew(found: Opened, returns = false): Opened {
         const { id } = found.book;
         const left = leftWork(id);
-        // 開いている間に履歴を移ったら、いまいる所の画面を出す。
+        // 渡した見方は、開けるまで欄を閉じてある。離れたときの欄は、履歴に残っている。
         const at = returns ? savedView(id) : null;
         if (at && left) {
             return { ...found, view: at, work: { ...left, boards: carryOver(left.boards) } };
@@ -211,11 +213,23 @@ export default function BookPage() {
     }
 
     /** 開いている途中のものを止める。 */
-    function stop() {
-        if (!running.current) return;
-        running.current.abort();
+    function abort() {
+        running.current?.abort();
         running.current = undefined;
+    }
+
+    /** 開いている途中のものを止め、その表示も消す。 */
+    function stop() {
+        abort();
         setOpening(null);
+    }
+
+    /** 前に開こうとしたものの表示を消す。 */
+    function clear() {
+        stop();
+        setFailure(null);
+        setTrouble(null);
+        setIsArriving(false);
     }
 
     /** 別のものを開き始めたら、前のは止める。 */
@@ -225,18 +239,17 @@ export default function BookPage() {
         replace = false,
     ) {
         const current = shown.current?.book;
+        const { __TSR_index: index } = history.location.state;
         const agreed = current ? await confirmLeave(current, showing ? [] : agreedOn(current)) : [];
-        if (!agreed) return;
+        // 尋ねている間に履歴を移ったら、着いた所を替えない。
+        if (!agreed || history.location.state.__TSR_index !== index) return;
         turn.current += 1;
-        stop();
+        clear();
         const controller = new AbortController();
         const { signal } = controller;
         running.current = controller;
         const { opening: name, given, view: kept, returns, link, fromStart } = options;
         const what = { source, opening: name, given, view: kept, returns, link, fromStart };
-        setFailure(null);
-        setAsking(null);
-        setTrouble(null);
         setOpening({ ...what, progress: null });
         try {
             const found = await openAt(source, options, signal);
@@ -277,6 +290,9 @@ export default function BookPage() {
             const outdated = code === "crashed" && (await isOutdated());
             if (signal.aborted) return;
             setFailure({ ...what, code: outdated ? "outdated" : code });
+            // ほかの定跡を開けなくても、許可を待つ札は、開こうとしていた所のまま残す。
+            const isOwn = (id: string) => source.kind === "recent" && source.id === id;
+            setAsking((now) => (now && isOwn(now.id) ? null : now));
         }
         if (running.current === controller) stop();
     }
@@ -296,11 +312,9 @@ export default function BookPage() {
     }
 
     /** 渡された棋譜を、最後に開いた定跡で開く。まだ無ければ見本で開く。 */
-    async function openHanded(handoff: BookHandoff, isStale: () => boolean) {
+    async function openHanded(handoff: BookHandoff, last: RecentBook | undefined) {
         const given = handedRecord(handoff);
         if (!given) return setTrouble("unreadable");
-        const last = (await client.recent()).at(0);
-        if (isStale()) return;
         const source: BookSource =
             !last || last.id === SAMPLE_ID
                 ? { kind: "sample", url: sampleUrl() }
@@ -313,18 +327,18 @@ export default function BookPage() {
     /** 読み込み直したとき、URL を直接開いたとき、別の定跡を見ていた所へ戻ったとき。 */
     const reopen = useEffectEvent(async (isStale: () => boolean) => {
         // 開いている途中に戻る・進むで移ったら、後から勝手に替わらないように止める。
-        stop();
-        setTrouble(null);
+        abort();
         const id = search.book;
-        // 同じ定跡の別の所へ移っただけなら、読み直す間、札の並びを動かさない。
-        setAsking((now) => (now?.id === id ? now : null));
         const isShown = id !== undefined && id === shown.current?.book.id;
-        const handoff = history.location.state.bookHandoff;
-        if (!id && handoff) return openHanded(handoff, isStale);
-        if (!id || isShown) return;
-        const known = (await client.recent()).find((book) => book.id === id);
+        const handoff = id ? undefined : history.location.state.bookHandoff;
+        const recent = handoff || (id && !isShown) ? await client.recent() : [];
         if (isStale()) return;
+        // 読み終えるまでは前の表示を残す。先に消すと、一覧や札の並びが一瞬だけ替わる。
+        clear();
         setAsking(null);
+        if (handoff) return openHanded(handoff, recent.at(0));
+        if (!id || isShown) return;
+        const known = recent.find((book) => book.id === id);
         if (id !== SAMPLE_ID && !known) return setTrouble("missing");
         const saved = savedView(id) ?? givenView(known);
         if (search.given && !saved) return setTrouble("forgotten");
@@ -339,11 +353,10 @@ export default function BookPage() {
         }
         await open(source, place, true);
     });
-    /** 戻ってきて開いている間は、開き終えたときにいる所を出すので、やり直さない。 */
-    const isWaiting = useEffectEvent((id: string | undefined) => {
-        const isHere = id !== undefined && id === search.book;
-        return isHere && id !== shown.current?.book.id && !opening?.returns;
-    });
+    const isWaiting = useEffectEvent(
+        (id: string | undefined) =>
+            id !== undefined && id === search.book && id !== shown.current?.book.id,
+    );
     useEffect(() => {
         let index = history.location.state.__TSR_index;
         const start = () => {
@@ -364,6 +377,7 @@ export default function BookPage() {
         };
     }, [search.book, history]);
     const showing = opened !== null && search.book === opened.book.id;
+    if (showing && !isArriving) setIsArriving(true);
     useEffect(() => opened?.book.setShown(showing), [opened, showing]);
     useEffect(
         () => () => {
@@ -405,6 +419,7 @@ export default function BookPage() {
             opening={opening}
             failure={failure}
             asking={asking}
+            isArriving={isArriving}
             trouble={trouble}
             onOpen={(source, options) => {
                 // 開けなかった履歴を残すと、戻ったときに開き直して、元の画面へ戻れない。

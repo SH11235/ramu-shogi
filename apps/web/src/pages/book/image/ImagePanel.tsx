@@ -451,6 +451,8 @@ function Review({ busy, review: kept, scan, setDraft: save, keep, src, covered }
     const restoring = useRef(true);
     /** 送り直して着いた位置。 */
     const reached = useRef(0);
+    /** 着いた位置から利用者が送った。その後で同じ位置へ戻しても、送ったことに替わりはない。 */
+    const moved = useRef(false);
     const restore = useEffectEvent((element: HTMLElement) => {
         element.scrollTop = kept.scroll ?? 0;
         reached.current = element.scrollTop;
@@ -470,7 +472,9 @@ function Review({ busy, review: kept, scan, setDraft: save, keep, src, covered }
             const { scrollTop, clientHeight, scrollHeight } = element;
             const isAtBottom = scrollTop + clientHeight >= scrollHeight - 1;
             const isClamped = scrollTop < reached.current && isAtBottom;
-            if (scrollTop !== reached.current && !isClamped) stop();
+            if (scrollTop === reached.current || isClamped) return;
+            stop();
+            moved.current = true;
         };
         element.addEventListener("scroll", stopIfMoved);
         for (const type of INPUTS) document.addEventListener(type, stop, true);
@@ -478,7 +482,8 @@ function Review({ busy, review: kept, scan, setDraft: save, keep, src, covered }
             element.removeEventListener("scroll", stopIfMoved);
             for (const type of INPUTS) document.removeEventListener(type, stop, true);
             // 欄が低くて前の所に着けなくても、送らずに離れたなら、前の所を覚えておく。
-            if (element.scrollTop !== reached.current) settle({ scroll: element.scrollTop });
+            const { scrollTop } = element;
+            if (moved.current || scrollTop !== reached.current) settle({ scroll: scrollTop });
         };
     }, []);
     /** 札を押してから局面が開くまでに替わったかを見分ける、いまの盤。 */

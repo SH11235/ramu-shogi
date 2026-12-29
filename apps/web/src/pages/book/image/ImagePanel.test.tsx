@@ -1300,4 +1300,14 @@ it.each([
     scroll(60);
     touchAdditions();
     expect(top).toBe(60);
+    // 着いた所へ送り直してから離れても、前の所へは戻さない。
+    leaveAndReturn(() => {
+        lowest = 0;
+    });
+    lowest = 500;
+    fireEvent.wheel(document.body);
+    scroll(300);
+    scroll(0);
+    leaveAndReturn(() => undefined);
+    expect(top).toBe(0);
 });

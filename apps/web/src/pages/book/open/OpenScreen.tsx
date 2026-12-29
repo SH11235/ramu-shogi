@@ -38,6 +38,8 @@ interface OpenScreenProps {
     failure: OpenFailure | null;
     /** 開くのに、ファイルを読む許可が要る定跡。 */
     asking: Asking | null;
+    /** 着いた所で何を出すかを、まだ決めていない。一覧を出すと、すぐに並びが替わるか、消える。 */
+    isArriving?: boolean;
     /** URL の印の定跡か棋譜がこの端末に無い、または渡された棋譜を開けない。 */
     trouble: "missing" | "forgotten" | "unreadable" | null;
     onOpen: (source: BookSource, options?: OpenOptions) => void;
@@ -76,7 +78,8 @@ export function OpenScreen({
     client,
     opening,
     failure: failed,
-    asking: asked,
+    asking,
+    isArriving = false,
     trouble,
     onOpen,
 }: OpenScreenProps): ReactElement {
@@ -87,7 +90,6 @@ export function OpenScreen({
     const isOpening = opening !== null;
     // 開き直している間に消すと、札の並びと、札に出している所が動く。
     const kept = useKept(failed, isOpening);
-    const asking = useKept(asked, isOpening);
     const failure = kept === settled ? null : kept;
     const { books, works } = recent;
     const phone = useIsMobile();
@@ -315,7 +317,7 @@ export function OpenScreen({
                         {troubles[trouble]}
                     </p>
                 )}
-                {!listed || resuming ? (
+                {!listed || isArriving || resuming ? (
                     <LoadingIndicator />
                 ) : (
                     <>

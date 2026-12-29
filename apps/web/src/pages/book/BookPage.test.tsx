@@ -82,16 +82,44 @@ vi.mock("./open/OpenScreen", () => ({
         opening,
         failure,
         asking,
+        isArriving,
         trouble,
         ...screen
-    }: Screen &
-        Pick<Parameters<typeof OpenScreen>[0], "opening" | "failure" | "asking" | "trouble">) => {
+    }: Screen & Omit<Parameters<typeof OpenScreen>[0], keyof Screen | "client">) => {
         page.screen = screen;
         page.failure = failure;
         page.asking = asking;
-        return <p>{trouble ?? failure?.code ?? (opening ? "開いている" : "開く前")}</p>;
+        const waits = opening ? "開いている" : isArriving && "着いたばかり";
+        return <p>{trouble ?? failure?.code ?? (waits || "開く前")}</p>;
     },
 }));
+
+/** 一覧の読み取りを待たせる。返すものを呼ぶと、待っていた分が届く。 */
+function holdRecent() {
+    const { recent } = page.client;
+    const reads: (() => void)[] = [];
+    page.client.recent = async () => {
+        await new Promise<void>((resolve) => reads.push(resolve));
+        return (await recent?.()) ?? [];
+    };
+    return async () => {
+        page.client.recent = recent;
+        await act(
+            () =>
+                new Promise<void>((resolve) => {
+                    for (const read of reads) read();
+                    setTimeout(resolve, 20);
+                }),
+        );
+    };
+}
+
+/** 開くのを、`code` で失敗させる。 */
+const failsWith =
+    (code: string): BookClient["open"] =>
+    async () => {
+        throw Object.assign(new Error(code), { name: "BookError", code });
+    };
 
 /** 開き直しで引き継ぐもの。 */
 type Carried = ReturnType<NonNullable<OpenOptions["carry"]>>;
@@ -196,6 +224,17 @@ it("別の定跡を開いている途中で、いまの定跡の手を進めて�
     await act(async () => router.history.push("/book?book=mine", { book } as never));
     await finish();
     expect(screen.getByText("sample を開いた")).toBeTruthy();
+});
+
+it("定跡の画面から別の定跡の履歴へ移ったら、開き始めるまで一覧を見せない", async () => {
+    const { start, finish, visit } = await show();
+    await start(MINE);
+    await finish();
+    const read = holdRecent();
+    await visit("/book?book=sample");
+    expect(screen.getByText("着いたばかり")).toBeTruthy();
+    await read();
+    expect(screen.getByText("開いている")).toBeTruthy();
 });
 
 it("消した定跡の履歴に着いたと知らせた後、入口へ移ったら、知らせを残さない", async () => {
@@ -387,20 +426,12 @@ describe("駒を並べたまま、アプリの別の画面へ移る", () => {
         ];
         await go("back");
         expect(page.asking?.view?.ply).toBe(0);
-        const { recent } = page.client;
-        const read = new Promise<void>((resolve) => {
-            page.client.recent = async () => {
-                await new Promise((done) => setTimeout(done, 40));
-                resolve();
-                return (await recent?.()) ?? [];
-            };
-        });
+        const read = holdRecent();
         await go("back");
         // 読み直す間も、この定跡の札を先頭に出しておく。
         expect(page.asking?.id).toBe("mine");
-        await act(() => read);
+        await read();
         expect(page.asking?.view?.ply).toBe(3);
-        page.client.recent = recent;
         await start(MINE, page.asking ?? {});
         await finish();
         expect(screen.getByText("3 手目から")).toBeTruthy();
@@ -409,17 +440,37 @@ describe("駒を並べたまま、アプリの別の画面へ移る", () => {
     it("履歴を移って読み直している間に別の定跡を選んだら、選んだ方を開く", async () => {
         const { start, finish, go } = await leaveWhilePlacing();
         const { recent } = page.client;
-        const reads: (() => void)[] = [];
-        page.client.recent = async () => {
-            await new Promise<void>((resolve) => reads.push(resolve));
-            return (await recent?.()) ?? [];
-        };
+        const read = holdRecent();
         await go("back");
         page.client.recent = recent;
         await start(SAMPLE);
-        await act(async () => reads.forEach((read) => void read()));
+        await read();
         await finish();
         expect(screen.getByText("sample を開いた")).toBeTruthy();
+    });
+
+    it("許可を待つ札は、ほかの定跡を開く間も、開けなかった後も残し、その定跡を開けなければ外す", async () => {
+        const { start, go } = await leaveWhilePlacing();
+        page.client.recent = async () => [
+            { id: "mine", access: "ask", last: null, earlier: [] } as unknown as RecentBook,
+        ];
+        await go("back");
+        const { asking } = page;
+        expect(asking?.id).toBe("mine");
+        await start(SAMPLE);
+        expect(screen.getByText("開いている")).toBeTruthy();
+        expect(page.asking).toBe(asking);
+        page.client.open = failsWith("notBook");
+        await start(SAMPLE);
+        expect(page.failure?.source).toEqual(SAMPLE);
+        expect(page.asking).toBe(asking);
+        page.client.open = failsWith("permission");
+        await start(MINE, asking ?? {});
+        expect(page.failure?.source).toEqual(MINE);
+        expect(page.asking).toBeNull();
+        // 着いた所の札を出したら、前の失敗は残さない。
+        await go("back");
+        expect([page.asking?.id, page.failure]).toEqual(["mine", null]);
     });
 
     it("許可を待つ間に選び直しが要る形へ替わったら、許可を待つ札を残さない", async () => {
@@ -511,15 +562,33 @@ describe("駒を並べたまま、アプリの別の画面へ移る", () => {
 
     it("戻って開いている間にもう一度戻ったら、着いた所の画面を出し、履歴も書き替えない", async () => {
         const { router, finish, go } = await leaveWhilePlacing();
+        const read = holdRecent();
         await go("back");
+        // 何を出すかが決まるまで、一覧を見せない。
+        expect(screen.getByText("着いたばかり")).toBeTruthy();
+        await read();
+        expect(screen.getByText("開いている")).toBeTruthy();
+        const readAgain = holdRecent();
         await go("back");
-        // やり直すと、その間に一覧が見える。
-        expect(waiting.map(({ signal }) => signal?.aborted)).toEqual([false]);
+        expect(waiting.map(({ signal }) => signal?.aborted)).toEqual([true]);
+        expect(screen.getByText("開いている")).toBeTruthy();
+        await readAgain();
         await finish();
         expect(page.panel).toBe("moves");
         expect(router.history.location.state.book?.view.panel).toBe("moves");
         await go("forward");
         expect(router.history.location.state.book?.view.panel).toBe("place");
+    });
+
+    it("戻って開いている間にもう一度戻り、開けなかったら、着いた所を指す", async () => {
+        const { go } = await leaveWhilePlacing((history) => {
+            const view = startView(sampleLine("yokofudori"), 3);
+            history.replace("/book?book=mine", { book: { id: "mine", view } } as never);
+        });
+        await go("back");
+        page.client.open = failsWith("permission");
+        await go("back");
+        expect(page.failure).toMatchObject({ code: "permission", view: { ply: 3 } });
     });
 });
 
@@ -710,6 +779,30 @@ describe("残せていない足した手がある定跡から離れる", () => {
         await start(SAMPLE);
         expect(confirmDialog).toHaveBeenCalledTimes(2);
     });
+
+    it.each([
+        { to: "アプリの別の画面", move: "visit", shown: "研究ノート" },
+        { to: "元の定跡", move: "back", shown: "mine を開いた" },
+    ] as const)(
+        "尋ねている間に $to へ移ったら、離れてよいと答えても、移った先のままにする",
+        async (row) => {
+            const { start, finish, close, change, visit, go } = await leaving();
+            await close();
+            change("b");
+            let answer = (_: boolean) => {};
+            vi.mocked(confirmDialog).mockImplementation(
+                () =>
+                    new Promise((resolve) => {
+                        answer = resolve;
+                    }),
+            );
+            await start(SAMPLE);
+            await (row.move === "visit" ? visit("/studies") : go("back"));
+            await act(async () => answer(true));
+            await finish();
+            expect(screen.getByText(row.shown)).toBeTruthy();
+        },
+    );
 
     it("戻って見直した後は、また尋ねる", async () => {
         const { start, close, go } = await leaving();
@@ -951,13 +1044,14 @@ it("ファイルを読む許可が要る定跡は、失敗にせず、押すま�
     page.client.recent = async () => [
         { id: "mine", access: "ask", last: null, earlier: [] } as unknown as RecentBook,
     ];
-    const { start, finish } = await handed();
+    const { start, finish, close } = await handed();
     expect(waiting).toHaveLength(0);
     expect(screen.getByText("開く前")).toBeTruthy();
     expect(page.asking).toMatchObject({ id: "mine", given: { ply: 2 } });
     await start(MINE, { given: page.asking?.given });
     await finish();
     expect(screen.getByText("2 手目から")).toBeTruthy();
+    await close();
     expect(page.asking).toBeNull();
 });
 

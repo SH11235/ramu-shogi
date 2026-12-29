@@ -187,12 +187,20 @@ describe("前に開いた定跡", () => {
         const before = [first().className, first().textContent];
         const opening = { source, view, returns: true, progress: null };
         fireEvent.click(screen.getAllByRole("button", { name: ROW })[0]);
-        rerender(<OpenScreen {...props} asking={null} opening={opening} />);
+        rerender(<OpenScreen {...props} asking={asking} opening={opening} />);
         expect([first().className, first().textContent]).toEqual(before);
         fireEvent.click(within(first()).getByRole("button", { name: ROW }));
         expect(onOpen.mock.calls[1]).toEqual(onOpen.mock.calls[0]);
-        rerender(<OpenScreen {...props} asking={null} opening={null} />);
-        expect(first().textContent).toContain("other");
+    });
+
+    it("着いた所で何を出すかが決まるまで、一覧を出さない", async () => {
+        const client = createClient(mine) as unknown as BookClient;
+        const props = { client, onOpen: vi.fn(), failure: null, trouble: null, opening: null };
+        const { rerender } = render(<OpenScreen {...props} asking={null} isArriving />);
+        await act(async () => void (await client.recent()));
+        expect(screen.queryByRole("list")).toBeNull();
+        rerender(<OpenScreen {...props} asking={null} />);
+        expect(screen.getAllByRole("button", { name: ROW })).toHaveLength(1);
     });
 
     it("戦型を開いただけの所は、戦型の札からいつでも開けるので並べない", async () => {
