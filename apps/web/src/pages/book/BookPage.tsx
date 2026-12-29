@@ -122,7 +122,7 @@ export default function BookPage() {
     const running = useRef<AbortController>(undefined);
     /** 履歴から開き直すか、選んで開くたびに進める番号。先に始めた開き直しが、後から割り込まないようにする。 */
     const turn = useRef(0);
-    /** 開くものを選ぶたびに進める番号。離れてよいかを尋ねている間に選び直したら、後の方を開く。 */
+    /** 利用者が開くものを選ぶたびに進める番号。離れてよいかを尋ねている間に選び直したら、後の方を開く。 */
     const choice = useRef(0);
     const shown = useRef<Opened>(undefined);
 
@@ -249,7 +249,6 @@ export default function BookPage() {
         replace = false,
     ) {
         const current = shown.current?.book;
-        choice.current += 1;
         const chosen = choice.current;
         const started = turn.current;
         const isAway = watchAway();
@@ -308,6 +307,12 @@ export default function BookPage() {
             setAsking((now) => (now && isOwn(now.id) ? null : now));
         }
         if (running.current === controller) stop();
+    }
+
+    /** 利用者が選んだものを開く。 */
+    function choose(...args: Parameters<typeof open>) {
+        choice.current += 1;
+        return open(...args);
     }
 
     /** 履歴に残っている、`id` の定跡で見ていた手順。 */
@@ -376,6 +381,10 @@ export default function BookPage() {
         const { book: id } = parseSearch(searched);
         return id === search.book && (id === undefined || id !== shown.current?.book.id);
     });
+    /** 別の画面へ移ったら、まだ何も開いていない画面では、開いている途中のものを止める。表示は、移り終えるまで替えない。 */
+    const leave = useEffectEvent(() => {
+        if (!showing) abort();
+    });
     useEffect(() => {
         let index = history.location.state.__TSR_index;
         const start = () => {
@@ -385,12 +394,13 @@ export default function BookPage() {
             void reopen(() => turn.current !== started || isAway());
         };
         start();
-        // 別の画面を読み込む間は、いまの表示のままにする。開いている途中のものは、開き終えても出さない。
         const isAway = watchAway();
         const unsubscribe = history.subscribe(({ location: { state, search: searched } }) => {
             const moved = state.__TSR_index !== index;
             index = state.__TSR_index;
-            if (moved && !isAway() && isWaiting(searched)) start();
+            if (!moved) return;
+            if (isAway()) leave();
+            else if (isWaiting(searched)) start();
         });
         return () => {
             turn.current += 1;
@@ -422,7 +432,7 @@ export default function BookPage() {
                 work={opened.work}
                 opening={opening}
                 openFailure={failure}
-                onOpen={open}
+                onOpen={choose}
                 onClose={() => {
                     const { bookOrigin } = history.location.state;
                     void navigate({ to: "/book", search: {}, state: { bookOrigin } });
@@ -446,7 +456,7 @@ export default function BookPage() {
                 // 開けなかった履歴を残すと、戻ったときに開き直して、元の画面へ戻れない。
                 const retried = source.kind === "recent" && source.id === search.book;
                 const handed = history.location.state.bookHandoff !== undefined;
-                void open(source, options, retried || handed);
+                void choose(source, options, retried || handed);
             }}
         />
     );

@@ -1418,6 +1418,7 @@ test("保存していない新しい定跡があっても、離れると答え�
     await page.getByRole("button", { name: "切り出して開く" }).click();
     await leave(page);
     await expect(page).not.toHaveURL(/book=sample/);
+    await expect(board(page)).toBeVisible();
     await expect(page.getByText(/^角換わり .*から$/)).toBeVisible();
 });
 
@@ -1431,6 +1432,7 @@ test("足した手を残せていなくても、離れると答えたら、書�
     await page.getByRole("button", { name: "この定跡を開く" }).click();
     await leave(page);
     await expect(page).not.toHaveURL(/book=sample/);
+    await expect(board(page)).toBeVisible();
     await expect(page.getByText("足した手入り 付属の定跡", { exact: true })).toBeVisible();
 });
 

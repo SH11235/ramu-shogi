@@ -235,24 +235,21 @@ it("別の定跡を開いている途中で、いまの定跡の手を進めて�
     expect(screen.getByText("sample を開いた")).toBeTruthy();
 });
 
-it("別の画面へ移って、その画面を読み込んでいる間に開き終えても、連れ戻さない", async () => {
+it("別の画面へ移って、その画面を読み込んでいる間は、開きかけのものを止め、表示は替えない", async () => {
     const { router, start, finish, visit, go } = await show();
     const path = () => router.history.location.pathname;
-    await start(MINE);
-    await visit("/slow");
-    expect(screen.getByText("開いている")).toBeTruthy();
-    await finish();
-    expect(path()).toBe("/slow");
-    expect(closed).toEqual(["mine"]);
-    await go("back");
-    expect(screen.getByText("開く前")).toBeTruthy();
-    await visit("/book?book=mine");
-    await visit("/slow");
-    await finish();
-    expect(path()).toBe("/slow");
-    expect(closed).toEqual(["mine", "mine"]);
+    for (const isLinked of [false, true]) {
+        if (isLinked) await visit("/book?book=mine");
+        else await start(MINE);
+        await visit("/slow");
+        expect(waiting.at(-1)?.signal?.aborted).toBe(true);
+        expect(screen.getByText("開いている")).toBeTruthy();
+        await go("back");
+        expect(screen.getByText(isLinked ? "開いている" : "開く前")).toBeTruthy();
+    }
     // 着いた所をまだ読んでいる間でも同じ。
     const read = holdRecent();
+    await go("forward");
     await go("back");
     await go("forward");
     await read();
@@ -260,6 +257,18 @@ it("別の画面へ移って、その画面を読み込んでいる間に開き�
     expect(path()).toBe("/slow");
     await go("back");
     await finish();
+    expect(screen.getByText("mine を開いた")).toBeTruthy();
+});
+
+it("定跡を出したまま別の画面へ移って、その画面を読み込んでいる間に次を開き終えても、連れ戻さない", async () => {
+    const { router, start, finish, visit } = await show();
+    await start(MINE);
+    await finish();
+    await start(SAMPLE);
+    await visit("/slow");
+    await finish();
+    expect(router.history.location.pathname).toBe("/slow");
+    expect(closed).toEqual(["sample"]);
     expect(screen.getByText("mine を開いた")).toBeTruthy();
 });
 
@@ -821,12 +830,13 @@ describe("残せていない足した手がある定跡から離れる", () => {
     async function answersAfter(
         { start, finish }: Awaited<ReturnType<typeof show>>,
         move: () => Promise<void>,
+        source = SAMPLE,
     ) {
         const answers: ((isLeaving: boolean) => void)[] = [];
         vi.mocked(confirmDialog).mockImplementation(
             () => new Promise((resolve) => answers.push(resolve)),
         );
-        await start(SAMPLE);
+        await start(source);
         await move();
         await act(async () => {
             for (const answer of answers) answer(true);
@@ -860,6 +870,18 @@ describe("残せていない足した手がある定跡から離れる", () => {
         const open = vi.spyOn(page.client, "open");
         const file: BookSource = { kind: "file", file: new File([], "b.db") };
         await answersAfter(screenOf, () => screenOf.start(file));
+        expect(open.mock.calls.map(([source]) => source)).toEqual([file]);
+    });
+
+    it("着いた所を読んでいる間に選んだら、離れてよいと答えた後に、選んだ方だけを開く", async () => {
+        const { change, ...screenOf } = await leaving();
+        await screenOf.close();
+        change("b");
+        const read = holdRecent();
+        await screenOf.visit("/book?book=sample");
+        const open = vi.spyOn(page.client, "open");
+        const file: BookSource = { kind: "file", file: new File([], "b.db") };
+        await answersAfter(screenOf, read, file);
         expect(open.mock.calls.map(([source]) => source)).toEqual([file]);
     });
 
