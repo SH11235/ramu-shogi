@@ -129,11 +129,7 @@ export const isDeadEnd = (type: PieceType, to: Square, owner: Player): boolean =
     return false;
 };
 
-export const hasUnpromotedPawnOnFile = (
-    board: BoardState,
-    file: number,
-    owner: Player,
-): boolean => {
+const hasUnpromotedPawnOnFile = (board: BoardState, file: number, owner: Player): boolean => {
     for (let rank = 1; rank <= 9; rank++) {
         const piece = board[toSquare(file, rank)];
         if (piece && piece.owner === owner && piece.type === "P" && !piece.promoted) return true;
