@@ -165,52 +165,43 @@ export function addMove(
     positionAfter: PositionState,
     options?: AddMoveOptions,
 ): KifuTree {
-    const currentNode = getCurrentNode(tree);
+    return addMoves(tree, [{ move: usiMove, next: positionAfter, options }]);
+}
 
-    // 既存の子ノードに同じ手がないか確認
-    const existingChild = currentNode.children
-        .map((childId) => tree.nodes.get(childId))
-        .find((child) => child?.usiMove === usiMove);
-
-    if (existingChild) {
-        // 既存のノードに移動
-        return {
-            ...tree,
-            currentNodeId: existingChild.id,
+/** 連続した指し手を追加する。既存の枝をたどり、新規の手があるときだけ一度マップを複製する。 */
+export function addMoves(
+    tree: KifuTree,
+    moves: readonly { move: string; next: PositionState; options?: AddMoveOptions }[],
+): KifuTree {
+    let parent = getCurrentNode(tree);
+    let nodes = tree.nodes;
+    for (const { move, next, options } of moves) {
+        const existing = parent.children.find((id) => nodes.get(id)?.usiMove === move);
+        if (existing !== undefined) {
+            const child = nodes.get(existing);
+            if (child) {
+                parent = child;
+                continue;
+            }
+        }
+        if (nodes === tree.nodes) nodes = new Map(nodes);
+        const node: KifuNode = {
+            id: generateId(),
+            usiMove: move,
+            parentId: parent.id,
+            children: [],
+            ply: parent.ply + 1,
+            positionAfter: next,
+            boardBefore: cloneBoard(parent.positionAfter.board),
+            elapsedMs: options?.elapsedMs,
+            eval: options?.eval,
+            searchStats: options?.searchStats,
         };
+        nodes.set(parent.id, { ...parent, children: [...parent.children, node.id] });
+        nodes.set(node.id, node);
+        parent = node;
     }
-
-    // 新しいノードを作成
-    const newNodeId = generateId();
-    const newNode: KifuNode = {
-        id: newNodeId,
-        usiMove,
-        parentId: currentNode.id,
-        children: [],
-        ply: currentNode.ply + 1,
-        positionAfter,
-        boardBefore: cloneBoard(currentNode.positionAfter.board),
-        elapsedMs: options?.elapsedMs,
-        eval: options?.eval,
-        searchStats: options?.searchStats,
-    };
-
-    // ノードマップを更新
-    const newNodes = new Map(tree.nodes);
-    newNodes.set(newNodeId, newNode);
-
-    // 親ノードの子リストを更新
-    const updatedParent: KifuNode = {
-        ...currentNode,
-        children: [...currentNode.children, newNodeId],
-    };
-    newNodes.set(currentNode.id, updatedParent);
-
-    return {
-        ...tree,
-        nodes: newNodes,
-        currentNodeId: newNodeId,
-    };
+    return { ...tree, nodes, currentNodeId: parent.id };
 }
 
 /**
@@ -532,22 +523,13 @@ export function getMovesToCurrent(tree: KifuTree): string[] {
     let nodeId: string | null = tree.currentNodeId;
 
     // 現在位置からルートまで遡る
-    const path: KifuNode[] = [];
     while (nodeId !== null) {
         const node = tree.nodes.get(nodeId);
         if (!node) break;
-        path.unshift(node);
+        if (node.usiMove !== null) moves.push(node.usiMove);
         nodeId = node.parentId;
     }
-
-    // ルートを除いて手を収集
-    for (const node of path) {
-        if (node.usiMove !== null) {
-            moves.push(node.usiMove);
-        }
-    }
-
-    return moves;
+    return moves.reverse();
 }
 
 /**
@@ -838,13 +820,13 @@ export function getPathToNode(tree: KifuTree, nodeId: string): string[] {
             break;
         }
         visited.add(currentId);
-        path.unshift(currentId);
+        path.push(currentId);
         const node = tree.nodes.get(currentId);
         if (!node) break;
         currentId = node.parentId;
     }
 
-    return path;
+    return path.reverse();
 }
 
 /**

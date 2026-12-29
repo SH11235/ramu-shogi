@@ -129,11 +129,7 @@ export const isDeadEnd = (type: PieceType, to: Square, owner: Player): boolean =
     return false;
 };
 
-export const hasUnpromotedPawnOnFile = (
-    board: BoardState,
-    file: number,
-    owner: Player,
-): boolean => {
+const hasUnpromotedPawnOnFile = (board: BoardState, file: number, owner: Player): boolean => {
     for (let rank = 1; rank <= 9; rank++) {
         const piece = board[toSquare(file, rank)];
         if (piece && piece.owner === owner && piece.type === "P" && !piece.promoted) return true;
@@ -211,6 +207,12 @@ export function isKingInCheck(position: PositionState): boolean {
     return isKingAttacked(position.board, position.turn);
 }
 
+/** 打った歩そのものが相手玉に王手をかけるか。 */
+export function pawnDropChecksKing(board: BoardState, to: Square, turn: Player): boolean {
+    const front = board[toSquare(fileOf(to), rankOf(to) + (turn === "sente" ? -1 : 1))];
+    return front?.type === "K" && front.owner !== turn;
+}
+
 /** 手番側が王手を受け、盤上の移動でも持ち駒の合駒でも逃れられないか。 */
 export function isCheckmate(position: PositionState): boolean {
     const { board, hands, turn } = position;
@@ -224,10 +226,12 @@ export function isCheckmate(position: PositionState): boolean {
             if (!applied.ok || isKingAttacked(applied.next.board, turn)) continue;
             // 打った歩そのものが相手玉への王手で、相手に応手が無ければ打ち歩詰め。
             // 歩の王手には合駒できないので、相手の応手は盤上の手だけを見れば足りる。
-            if (type === "P") {
-                const front = board[toSquare(fileOf(to), rankOf(to) + (turn === "sente" ? -1 : 1))];
-                const checksKing = front?.type === "K" && front.owner !== turn;
-                if (checksKing && !hasBoardEvasion(applied.next)) continue;
+            if (
+                type === "P" &&
+                pawnDropChecksKing(board, to, turn) &&
+                !hasBoardEvasion(applied.next)
+            ) {
+                continue;
             }
             return false;
         }

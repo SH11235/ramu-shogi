@@ -30,6 +30,21 @@ describe("listLegalMoves", () => {
         expect(moves).not.toContain("3b3a");
     });
 
+    it("王手中は利きを遮る合駒だけを許し、元の局面を変えない", () => {
+        const position = parseStudySfen("k3r4/9/9/9/9/9/9/9/4K4 b BGP 1");
+        const before = structuredClone(position);
+        const moves = listLegalMoves(position);
+        for (const piece of ["B", "G", "P"]) {
+            expect(moves).toContain(`${piece}*5h`);
+            expect(moves).not.toContain(`${piece}*4h`);
+        }
+        expect(position).toEqual(before);
+    });
+
+    it("後手の打ち歩詰めも除く", () => {
+        expect(legal("9/9/9/9/9/9/g8/1r7/K8 w p 1")).not.toContain("P*9h");
+    });
+
     it("王手を放置する手を除く", () => {
         expect(legal("k3r4/9/9/9/9/9/9/4G4/4K4 b - 1")).not.toContain("5h4h");
     });

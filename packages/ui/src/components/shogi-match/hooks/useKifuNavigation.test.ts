@@ -24,6 +24,22 @@ describe("useKifuNavigation", () => {
     };
     const plies = (n: number, move: string): string[] => Array.from({ length: n }, () => move);
 
+    it("分岐を巻き戻しても先の手を残し、本譜へ戻ると本譜の履歴を表示する", () => {
+        const { result } = setup();
+        addLine(result, ["7g7f", "3c3d"]);
+        act(() => result.current.goToStart());
+        addLine(result, ["2g2f", "8c8d", "2f2e"]);
+        act(() => result.current.goBack());
+        expect(result.current.state.isOnMainLine).toBe(false);
+        expect(result.current.state.totalPly).toBe(3);
+        expect(result.current.evalHistory).toHaveLength(4);
+        expect(result.current.mainLineEvalHistory).toHaveLength(3);
+        act(() => result.current.goToStart());
+        expect(result.current.state.isOnMainLine).toBe(true);
+        expect(result.current.state.totalPly).toBe(2);
+        expect(result.current.evalHistory).toEqual(result.current.mainLineEvalHistory);
+    });
+
     it("goForwardBy・goBackBy は指定の手数だけ動き、端で止まる", () => {
         const { result } = setup();
         addLine(result, plies(12, "7g7f"));

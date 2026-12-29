@@ -64,7 +64,10 @@ const openStudyPv = (flip: boolean) => async (page: Page) => {
     await page.getByRole("button", { name: "取り込んだ読み筋を見る" }).click();
     await page.getByRole("dialog").waitFor();
     // 読み筋の 1 手目まで送り、直前の手の印と持ち駒の両方を写す。
-    await page.getByRole("dialog").getByRole("button", { name: ">", exact: true }).click();
+    await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "読み筋を1手進む", exact: true })
+        .click();
 };
 
 /** 人どうしの対局を始め、マス（`7g` など）や成りの選択（`成る`）を順に押す。 */

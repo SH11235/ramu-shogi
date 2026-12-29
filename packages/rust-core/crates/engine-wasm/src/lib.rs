@@ -476,15 +476,25 @@ fn ensure_searchable(position: &Position) -> Result<(), String> {
     }
 }
 
-/// `do_move` は合法手だけを前提にしているので、局面の合法手にある手だけを指す。
-fn apply_move_to_position(position: &mut Position, mv: &str) -> Result<(), String> {
-    let parsed = Move::from_usi(mv).ok_or_else(|| format!("invalid move: {mv}"))?;
+/// 棋譜の再生中は、各局面の全合法手を列挙せず、入力された手だけを調べる。
+fn is_legal_input(position: &Position, mv: Move) -> bool {
+    if [Color::Black, Color::White]
+        .into_iter()
+        .all(|color| !position.pieces(color, PieceType::King).is_empty())
+    {
+        // is_legal は移動規則や駒台を検査済みの手を前提とする。
+        return position.pseudo_legal(mv) && position.is_legal(mv);
+    }
+
+    // 玉のない側の既定の升を玉とみなさないよう、専用の生成器で照合する。
     let mut legal = MoveList::new();
     generate_legal_allowing_missing_kings(position, &mut legal);
-    if !legal
-        .iter()
-        .any(|candidate| candidate.raw() == parsed.raw())
-    {
+    legal.iter().any(|candidate| candidate.raw() == mv.raw())
+}
+
+fn apply_move_to_position(position: &mut Position, mv: &str) -> Result<(), String> {
+    let parsed = Move::from_usi(mv).ok_or_else(|| format!("invalid move: {mv}"))?;
+    if !is_legal_input(position, parsed) {
         return Err(format!("illegal move: {mv}"));
     }
     position.do_move_allowing_missing_kings(parsed);
@@ -1683,6 +1693,53 @@ mod tests {
     fn positions_with_two_kings_on_one_side_are_refused() {
         assert!(build_position("9/9/9/9/9/9/9/9/4KK3 b - 1", &[], None).is_err());
         assert!(build_position("4k4/9/9/9/9/9/9/9/4KK3 b - 1", &[], None).is_err());
+    }
+
+    #[test]
+    fn single_move_checks_match_full_generation() {
+        use rshogi_core::types::Square;
+        use std::collections::HashSet;
+
+        // 平手、王手と合駒、両王手、ピン、打ち歩詰め、持ち駒・成り・不成を照合する。
+        for sfen in [
+            "startpos",
+            "k3r4/9/9/9/9/9/9/9/4K4 b BGP 1",
+            "k3r4/9/9/9/9/9/2b6/9/4K4 b G 1",
+            "k3r4/9/9/9/9/9/9/4G4/4K4 b - 1",
+            "8k/7R1/8G/9/9/9/9/9/K8 b P 1",
+            "l6nl/5+P1gk/2np1S3/p1p4Pp/3P2Sp1/1PPb2P1P/P5GS1/R8/LN4bKL w GR5pnsg 1",
+        ] {
+            let rights = Some(PassRightsInput { sente: 1, gote: 1 });
+            let position = build_position(sfen, &[], rights).unwrap();
+            let mut list = MoveList::new();
+            generate_legal_allowing_missing_kings(&position, &mut list);
+            let expected: HashSet<_> = list.iter().map(|m| m.raw()).collect();
+            let check = |mv: Move| {
+                assert_eq!(
+                    is_legal_input(&position, mv),
+                    expected.contains(&mv.raw()),
+                    "{sfen} {mv:?}"
+                );
+            };
+            check(Move::PASS);
+            for to in Square::all() {
+                for from in Square::all() {
+                    check(Move::new_move(from, to, false));
+                    check(Move::new_move(from, to, true));
+                }
+                for piece in [
+                    PieceType::Pawn,
+                    PieceType::Lance,
+                    PieceType::Knight,
+                    PieceType::Silver,
+                    PieceType::Gold,
+                    PieceType::Bishop,
+                    PieceType::Rook,
+                ] {
+                    check(Move::new_drop(piece, to));
+                }
+            }
+        }
     }
 
     #[test]

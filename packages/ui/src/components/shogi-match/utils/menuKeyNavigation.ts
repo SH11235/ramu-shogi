@@ -1,13 +1,5 @@
 import type { KeyboardEvent } from "react";
-
-const KIFU_NAVIGATION_KEYS = new Set([
-    "ArrowUp",
-    "ArrowDown",
-    "ArrowLeft",
-    "ArrowRight",
-    "Home",
-    "End",
-]);
+import { KIFU_NAVIGATION_KEYS } from "./kifuNavigation";
 
 /**
  * Popover の中のメニューのキー操作。項目は tabIndex=-1 にして上下・Home・End だけで移り、
