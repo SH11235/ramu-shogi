@@ -61,7 +61,7 @@ export function SimilarCards({
     const prepared =
         indexing && indexing.total > 0 ? Math.floor((100 * indexing.done) / indexing.total) : null;
     return (
-        <div className="px-2 pt-2 md:px-0">
+        <div className="flex flex-col px-2 pt-2 md:px-0">
             <div
                 inert={stale}
                 // すぐ替わるときは、薄くしてちらつかせない。
@@ -83,11 +83,13 @@ export function SimilarCards({
                 )}
             </div>
             <div
-                className={
+                className={cn(
                     lost || (status === "done" && !none)
                         ? "sr-only"
-                        : "flex min-h-14 items-center gap-2 text-sm text-wafuu-sumi"
-                }
+                        : "flex min-h-14 items-center gap-2 text-sm text-wafuu-sumi",
+                    // 前の札の下では、欄の外に出て、探していることも、やめ方も見えない。
+                    stale && slow && "order-first",
+                )}
             >
                 {searching && (
                     <Spinner size="sm" label="" aria-hidden="true" className="text-wafuu-sumi" />
