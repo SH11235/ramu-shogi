@@ -938,6 +938,8 @@ it("ここで渡した棋譜を開けなかった後に別の棋譜を渡して�
     const opening = { ...(await paste("position startpos moves 2g2f")), progress: null };
     rerender(<OpenScreen {...props} failure={null} opening={opening} />);
     expect(alert.isConnected).toBe(true);
+    expect(alert.className).toContain("invisible");
+    expect(screen.queryByRole("alert")).toBeNull();
     rerender(<OpenScreen {...props} failure={first} opening={null} />);
     fireEvent.click(screen.getByRole("button", { name: ROW }));
     expect(onOpen).toHaveBeenLastCalledWith({ kind: "recent", id: "a1" }, {});

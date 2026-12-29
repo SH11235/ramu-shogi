@@ -826,11 +826,12 @@ describe("残せていない足した手がある定跡から離れる", () => {
         expect(confirmDialog).toHaveBeenCalledTimes(2);
     });
 
-    /** 尋ねている間に `move` をしてから、離れてよいと答える。 */
+    /** 尋ねている間に `move` をしてから、離れてよいか (`isLeaving`) を答える。 */
     async function answersAfter(
         { start, finish }: Awaited<ReturnType<typeof show>>,
         move: () => Promise<void>,
         source = SAMPLE,
+        isLeaving = true,
     ) {
         const answers: ((isLeaving: boolean) => void)[] = [];
         vi.mocked(confirmDialog).mockImplementation(
@@ -839,7 +840,7 @@ describe("残せていない足した手がある定跡から離れる", () => {
         await start(source);
         await move();
         await act(async () => {
-            for (const answer of answers) answer(true);
+            for (const answer of answers) answer(isLeaving);
         });
         await finish();
     }
@@ -871,6 +872,15 @@ describe("残せていない足した手がある定跡から離れる", () => {
         const file: BookSource = { kind: "file", file: new File([], "b.db") };
         await answersAfter(screenOf, () => screenOf.start(file));
         expect(open.mock.calls.map(([source]) => source)).toEqual([file]);
+    });
+
+    it("尋ねている間に選び直しても、とどまると答えたら、どちらも開かない", async () => {
+        const screenOf = await leaving();
+        const open = vi.spyOn(page.client, "open");
+        const file: BookSource = { kind: "file", file: new File([], "b.db") };
+        await answersAfter(screenOf, () => screenOf.start(file), SAMPLE, false);
+        expect(open).not.toHaveBeenCalled();
+        expect(screen.getByText("mine を開いた")).toBeTruthy();
     });
 
     it("着いた所を読んでいる間に選んだら、離れてよいと答えた後に、選んだ方だけを開く", async () => {
