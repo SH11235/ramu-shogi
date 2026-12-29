@@ -3,6 +3,7 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
+import { useLayoutEffect, useRef } from "react";
 import { UnreadableBook } from "../moves/UnreadableBook";
 import { PositionCards } from "./PositionCards";
 import type { SimilarSearch } from "./useSimilar";
@@ -29,6 +30,9 @@ interface SimilarCardsProps {
     onSelect: (index: number) => void;
 }
 
+/** 押そうとした「やめる」の所へ札が来てから、この間は、押しても開かない。 */
+const SETTLE_MS = 400;
+
 export const isOtherTurn = ({ differences }: SimilarPosition) =>
     differences.some(({ kind }) => kind === "turn");
 
@@ -52,11 +56,22 @@ export function SimilarCards({
     const GroupTitle = titled ? "h3" : "h4";
     // 手番が違う局面の最善は、いまの局面では指せない側の手。混ぜて並べない。
     const [same, other] = [found.filter((at) => !isOtherTurn(at)), found.filter(isOtherTurn)];
-    const select = (group: readonly SimilarPosition[]) => (index: number) =>
-        onSelect(found.indexOf(group[index]));
     // 探し始める前に読めなくなると、探しているままになる。
     const lost = unreadable && status !== "done";
     const searching = status === "searching" && !lost;
+    const stoppable = searching && slow;
+    const openable = useRef(0);
+    const last = useRef({ stoppable, count: found.length });
+    useLayoutEffect(() => {
+        const before = last.current;
+        last.current = { stoppable, count: found.length };
+        if (before.stoppable && (!stoppable || before.count !== found.length)) {
+            openable.current = performance.now() + SETTLE_MS;
+        }
+    }, [stoppable, found.length]);
+    const select = (group: readonly SimilarPosition[]) => (index: number) => {
+        if (performance.now() >= openable.current) onSelect(found.indexOf(group[index]));
+    };
     const none = status === "done" && found.length === 0;
     const prepared =
         indexing && indexing.total > 0 ? Math.floor((100 * indexing.done) / indexing.total) : null;
@@ -88,7 +103,7 @@ export function SimilarCards({
                         ? "sr-only"
                         : "flex min-h-14 items-center gap-2 text-sm text-wafuu-sumi",
                     // 前の札の下では、欄の外に出て、探していることも、やめ方も見えない。
-                    searching && stale && slow && "order-first",
+                    stoppable && stale && "order-first",
                 )}
             >
                 {searching && (
@@ -103,9 +118,7 @@ export function SimilarCards({
                     {none && t("bookPage.similar.none")}
                     {status === "done" && !none && t("bookPage.similar.found", { n: found.length })}
                 </span>
-                {searching && slow && percent !== null && (
-                    <span className="font-mono">{percent}%</span>
-                )}
+                {stoppable && percent !== null && <span className="font-mono">{percent}%</span>}
                 {status === "failed" && !lost && (
                     <span role="alert" className="text-destructive">
                         {t("bookPage.similar.failed")}

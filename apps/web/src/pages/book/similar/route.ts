@@ -28,13 +28,15 @@ export function openRoute(
     });
 }
 
-/** 定跡の局面を、定跡の中の手順で開く。 */
+/** 定跡の局面を、定跡の中の手順で開く。`isWanted` は、手順が届いたときに、まだ開いてよいか。 */
 export async function openInBook(
     viewer: Pick<BookViewer, "actions" | "view" | "book">,
     sfen: string,
     from: LineOrigin,
+    isWanted: () => boolean,
 ): Promise<void> {
     const route = await viewer.book.route(sfen).catch(() => null);
+    if (!isWanted()) return;
     if (route) return openRoute(viewer, route, from);
     // 定跡を読めなくなったことは、欄の側が知らせる。
     if (viewer.book.getState().failure) return;

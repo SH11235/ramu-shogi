@@ -19,6 +19,7 @@ import {
 } from "@shogi/board-reader";
 import type { BookLine } from "@shogi/book-client";
 import { isPlayable } from "../give/record";
+import type { BookView } from "../view";
 
 export const squares = getAllSquares();
 export const handTypes = ["R", "B", "G", "S", "N", "L", "P"] as const;
@@ -51,6 +52,16 @@ export interface ImageReview {
     failure?: Extract<BoardReadResult, { ok: false }>["reason"] | "outdated";
     /** まだ読み終えていない。途中で欄を閉じたら、次に開いたときに読む。 */
     unread: boolean;
+    /** 後手が手前の画像。 */
+    turned?: boolean;
+    /** 定跡に無い盤の、手番と持ち駒を入れている。 */
+    filling?: boolean;
+    /** いまの盤に似た局面を探すのを、やめてある。 */
+    stopped?: boolean;
+    /** 欄を、上からどこまで送って見ていたか。 */
+    scroll?: number;
+    /** まだ何も見ずにこの画像を渡して局面を開いたときの、開く直前の画面。`BookView` の `before` には残らない。 */
+    opener?: BookView;
 }
 
 /** SFEN の駒の文字。 */
@@ -85,7 +96,11 @@ export function correct(draft: Draft, index: number, piece: string): Draft {
 export const unsettled = ({ cells }: Draft) =>
     cells.flatMap(({ doubtful }, i) => (doubtful ? [i] : []));
 
+const otherSide = { sente: "gote", gote: "sente" } as const;
+
+/** 先後を入れ替える。入れてある手番と持ち駒も、同じ側の駒に付いて動く。 */
 export function reverseDraft(draft: Draft): Draft {
+    const { turn, hands } = draft.manual;
     const pieces = rotate(draft.cells.map(({ piece }) => piece));
     const read = rotate(draft.cells.map((cell) => cell.read));
     return {
@@ -98,6 +113,10 @@ export function reverseDraft(draft: Draft): Draft {
             read: read[i],
             choices: rotate(cell.choices).reverse(),
         })),
+        manual: {
+            ...(turn && { turn: otherSide[turn] }),
+            ...(hands && { hands: { sente: hands.gote, gote: hands.sente } }),
+        },
     };
 }
 

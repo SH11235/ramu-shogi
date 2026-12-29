@@ -1,5 +1,5 @@
 import type { AdditionsState, OpenBook, SimilarPosition } from "@shogi/book-client";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { useSimilar } from "./useSimilar";
@@ -32,6 +32,7 @@ function setup() {
     return {
         similar,
         now: () => [result.current.status, result.current.found.length],
+        slow: () => result.current.slow,
         change: (next: Partial<typeof start>) => rerender({ ...start, ...next }),
         stop: () => act(() => result.current.stop()),
         retry: () => act(() => result.current.retry()),
@@ -62,5 +63,51 @@ it("やめた局面へ、ほかの局面から戻ったら、やめるまでの�
     forget();
     change({});
     expect(now()).toEqual(["searching", 0]);
+    expect(similar).toHaveBeenCalledTimes(2);
+});
+
+it("終える前に離れた探しは、戻ったときに、そのときの札を見せない", () => {
+    const { similar, now, change } = setup();
+    expect(now()).toEqual(["searching", 1]);
+    change({ sfen: "far" });
+    change({});
+    expect(now()).toEqual(["searching", 0]);
+    expect(similar).toHaveBeenCalledTimes(3);
+});
+
+it("進みが届かなくても、2 秒を過ぎたら、長くかかっていると言う", () => {
+    vi.useFakeTimers();
+    try {
+        const { slow, change } = setup();
+        act(() => vi.advanceTimersByTime(1900));
+        expect(slow()).toBe(false);
+        act(() => vi.advanceTimersByTime(200));
+        expect(slow()).toBe(true);
+        change({ sfen: "far" });
+        expect(slow()).toBe(false);
+    } finally {
+        vi.useRealTimers();
+    }
+});
+
+it("終えた探しは、欄を作り直しても探し直さず、足した手が替われば探し直す", async () => {
+    const similar = vi.fn<OpenBook["similar"]>(async (_, onFound) => onFound(position));
+    const book = { similar };
+    const start = (additions: AdditionsState) =>
+        renderHook(() =>
+            useSimilar(
+                book,
+                additions,
+                { sfen: "a" },
+                { ready: true, stopped: false, setStopped: () => undefined },
+            ),
+        );
+    const first = start(additions);
+    await waitFor(() => expect(first.result.current.status).toBe("done"));
+    first.unmount();
+    const { status, found } = start(additions).result.current;
+    expect([status, found]).toEqual(["done", [position]]);
+    expect(similar).toHaveBeenCalledOnce();
+    expect(start({ ...additions }).result.current.status).toBe("searching");
     expect(similar).toHaveBeenCalledTimes(2);
 });

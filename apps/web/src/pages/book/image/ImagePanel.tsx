@@ -25,6 +25,7 @@ import {
 import { createPortal } from "react-dom";
 import { BOOK_GAP, type BookLayout, CARD_BORDER, CARD_PAD } from "../layout";
 import { UnreadableBook } from "../moves/UnreadableBook";
+import { useSlow } from "../moves/useShownPosition";
 import { isOutdated } from "../outdated";
 import { positionLabels } from "../similar/PositionCards";
 import { openInBook, openRoute, routeTitle } from "../similar/route";
@@ -74,9 +75,20 @@ type Reader = RefObject<ReturnType<typeof createBoardReader> | null>;
 
 /** 読んだ盤。前に読んでいれば、入れた手番と持ち駒、盤の向きを引き継ぐ。 */
 function scanned(reading: BoardReading, before: ImageReview["scan"]) {
-    const draft = { ...readDraft(reading.squares), manual: before?.draft.manual ?? {} };
-    return { reading, draft: before?.draft.reversed ? reverseDraft(draft) : draft };
+    const read = readDraft(reading.squares);
+    if (!before) return { reading, draft: read };
+    const { reversed, manual } = before.draft;
+    return { reading, draft: { ...(reversed ? reverseDraft(read) : read), manual } };
 }
+
+/** 読んだか直した盤にする。盤が替われば、やめてあった探しも、また始める。 */
+const withScan = (
+    { scan: before, stopped }: ImageReview,
+    scan: NonNullable<ImageReview["scan"]>,
+) => ({
+    scan,
+    stopped: stopped && before && boardPart(before.draft) === boardPart(scan.draft),
+});
 
 /** 画像を読む。読んだ結果と直した分は、欄の外に置いて残す。 */
 function useReading({ file, corners, scan, failure, unread }: ImageReview, reader: Reader) {
@@ -99,7 +111,7 @@ function useReading({ file, corners, scan, failure, unread }: ImageReview, reade
                 settle((now) => ({
                     unread: false,
                     ...(result.ok
-                        ? { scan: scanned(result.reading, now.scan) }
+                        ? withScan(now, scanned(result.reading, now.scan))
                         : { failure: outdated ? "outdated" : result.reason }),
                 }));
             },
@@ -121,16 +133,21 @@ function useReading({ file, corners, scan, failure, unread }: ImageReview, reade
                 ?.read(file, { corners, remote: true })
                 .then(
                     (result) =>
-                        update(({ scan }) => ({
-                            scan:
-                                result.ok && result.reading.review === "completed"
-                                    ? scanned(result.reading, scan)
-                                    : // 送れる升が無いか、届かなければ、端末で読めていた盤を残す。
-                                      scan && {
+                        update((now) => {
+                            const { scan } = now;
+                            if (result.ok && result.reading.review === "completed") {
+                                return withScan(now, scanned(result.reading, scan));
+                            }
+                            // 送れる升が無いか、届かなければ、端末で読めていた盤を残す。
+                            return scan
+                                ? {
+                                      scan: {
                                           ...scan,
                                           reading: { ...scan.reading, review: "failed" },
                                       },
-                        })),
+                                  }
+                                : {};
+                        }),
                     // 断られるのは、中止したときだけ。
                     () => {},
                 )
@@ -140,9 +157,13 @@ function useReading({ file, corners, scan, failure, unread }: ImageReview, reade
         setDraft: (draft: Draft) =>
             update((now) =>
                 now.scan
-                    ? { scan: { reading: { ...now.scan.reading, review: undefined }, draft } }
+                    ? withScan(now, {
+                          reading: { ...now.scan.reading, review: undefined },
+                          draft,
+                      })
                     : {},
             ),
+        keep: (change: Partial<ImageReview>) => update(() => change),
     };
 }
 
@@ -250,6 +271,8 @@ function ImageSlot({ children, overlay }: ImageSlotProps) {
 
 interface FoundProps {
     matches: readonly Match[] | null;
+    /** `matches` は直す前の盤のもの。 */
+    checking: boolean;
     /** どちらの向きでも定跡にある盤の、手前の側。片方の向きにしか無ければ省く。 */
     near?: { side: Player; onChange: (side: Player) => void };
     /** 見直す升が残っていない。 */
@@ -259,21 +282,23 @@ interface FoundProps {
     /** 定跡を読めなくなっている。探し直しても直らない。 */
     unreadable: boolean;
     retry: () => void;
-    opening: boolean;
-    onOpening: () => void;
+    /** 手番と持ち駒の欄を、下に出している。 */
+    filling: boolean;
+    onFill: () => void;
 }
 
 /** 読み取った盤が、定跡のどこにあるか。 */
 function Found({
     matches,
+    checking,
     near,
     settled,
     onOpen,
     failed,
     unreadable,
     retry,
-    opening,
-    onOpening,
+    filling,
+    onFill,
 }: FoundProps) {
     const notation = useMoveDisplayNotation();
     if (failed && !unreadable) {
@@ -292,8 +317,8 @@ function Found({
         return (
             <div className="flex flex-col items-start gap-2">
                 {!failed && <p role="status">{t("bookPage.image.unknown")}</p>}
-                {!opening && (
-                    <Button variant="outline" onClick={onOpening}>
+                {!filling && (
+                    <Button variant="outline" onClick={onFill}>
                         {t("bookPage.image.openAsIs")}
                     </Button>
                 )}
@@ -320,23 +345,27 @@ function Found({
                     }))}
                 />
             )}
-            {matches?.map((match) => (
-                <div key={match.sfen} className="flex flex-col items-start gap-2">
-                    <BookPositionText
-                        position={match}
-                        title={routeTitle({ ...match, mirrored: false }, notation)}
-                        showsHands
-                        labels={positionLabels()}
-                    />
-                    <Button
-                        // 盤が同じで手番や持ち駒の違う局面が並ぶ間と、駒を見直す間は、どれも勧めない。
-                        variant={settled && matches.length === 1 ? "default" : "outline"}
-                        onClick={() => onOpen(match)}
-                    >
-                        {t("bookPage.image.open")}
-                    </Button>
+            {matches && (
+                <div inert={checking} className="flex flex-col gap-3">
+                    {matches.map((match) => (
+                        <div key={match.sfen} className="flex flex-col items-start gap-2">
+                            <BookPositionText
+                                position={match}
+                                title={routeTitle({ ...match, mirrored: false }, notation)}
+                                showsHands
+                                labels={positionLabels()}
+                            />
+                            <Button
+                                // 盤が同じで手番や持ち駒の違う局面が並ぶ間と、駒を見直す間は、どれも勧めない。
+                                variant={settled && matches.length === 1 ? "default" : "outline"}
+                                onClick={() => onOpen(match)}
+                            >
+                                {t("bookPage.image.open")}
+                            </Button>
+                        </div>
+                    ))}
                 </div>
-            ))}
+            )}
             {unreadable && <UnreadableBook />}
         </div>
     );
@@ -344,31 +373,37 @@ function Found({
 
 interface ReviewProps {
     busy: boolean;
+    review: ImageReview;
     scan: NonNullable<ImageReview["scan"]>;
     setDraft: (draft: Draft) => void;
+    /** 欄を閉じても残すものを替える。 */
+    keep: (change: Partial<ImageReview>) => void;
     src: string;
     /** 読み取った盤の代わりに、渡された画像を出している。 */
     covered: boolean;
 }
 
-function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
+function Review({ busy, review: kept, scan, setDraft: save, keep, src, covered }: ReviewProps) {
     const viewer = useBookViewer();
     const { book, state, layout } = viewer;
     const { reading } = scan;
+    const {
+        matches: known,
+        outdated,
+        checking,
+        failed: missed,
+        retry,
+    } = useMatches(boardPart(scan.draft), reading.squares);
+    // 駒を直すたびに外すと下の行が動くので、次が届くまで前の結果を残す。長引いたら、探していることを出す。
+    const late = useSlow(checking);
     // 画像を読み直す間は、前に読んだ盤の結果を出さない。同じ盤に読めたら使えるように、探すのはやめない。
-    const { matches: known, failed: missed, retry } = useMatches(boardPart(scan.draft));
-    const all = busy ? null : known;
+    const all = busy || outdated || late ? null : known;
     const failed = !busy && missed;
-    // 向きを替えると探し直すので、届くまで切り替えを残す。
-    const [both, setBoth] = useState(false);
-    const hasBoth = all ? new Set(all.map(({ mirrored }) => mirrored)).size > 1 : both;
-    if (hasBoth !== both) setBoth(hasBoth);
+    const hasBoth = new Set(known?.map(({ mirrored }) => mirrored)).size > 1;
     const matches = hasBoth ? (all?.filter(({ mirrored }) => !mirrored) ?? null) : all;
     // 定跡にあるのが先後を入れ替えた局面だけなら、後手が手前の画像。直している間に見つからなくなっても、
     // 盤の向きは替えない。
-    const [turned, setTurned] = useState(false);
-    const latest = matches?.length ? matches.every(({ mirrored }) => mirrored) : turned;
-    if (latest !== turned) setTurned(latest);
+    const turned = known?.length ? known.every(({ mirrored }) => mirrored) : kept.turned === true;
     const orient = turned ? reverseDraft : (draft: Draft) => draft;
     const draft = orient(scan.draft);
     const setDraft = (next: Draft) => save(orient(next));
@@ -378,18 +413,16 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
     const { beside } = boardPlan(layout);
     const phone = layout.kind === "phone";
     const allBeside = !phone && beside >= ROWS_WIDTH;
-    const none = matches?.length === 0;
+    const none = !checking && matches?.length === 0;
     const unreadable = Boolean(state.failure || (failed && viewer.failure));
-    const [stoppedAt, setStoppedAt] = useState<string | null>(null);
-    if (stoppedAt !== null && stoppedAt !== board) setStoppedAt(null);
     const search = useSimilar(
         book,
         state.additions,
         { board },
         {
-            ready: known?.length === 0,
-            stopped: stoppedAt === board,
-            setStopped: (stopped) => setStoppedAt(stopped ? board : null),
+            ready: !checking && known?.length === 0,
+            stopped: kept.stopped === true,
+            setStopped: (stopped) => keep({ stopped }),
         },
     );
     // 盤を直すたびに札を外すと、欄が縮んで、送った位置が先頭へ戻る。次の札がそろうまで、前の盤の札を残す。
@@ -402,15 +435,38 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
     } else if (none && (settled ? !isLatest : !cards)) {
         setCards({ found: search.found, flipped });
     }
-    // 手番と持ち駒の欄は、定跡に見つかるまで出しておく。読み直す間や探し直す間に描き直すと、フォーカスを取る。
-    const [opening, setOpening] = useState(false);
-    if (opening && matches?.length) setOpening(false);
+    // 手番と持ち駒の欄は、定跡に見つかるまで出しておく。
+    const isFound = Boolean(matches?.length);
+    const filling = kept.filling === true && !isFound;
+    const settle = useEffectEvent(keep);
+    useEffect(() => {
+        settle({ turned, ...(isFound && { filling: false }) });
+    }, [turned, isFound]);
+    const form = useRef<HTMLFieldSetElement>(null);
+    const panel = useRef<HTMLDivElement>(null);
+    const restore = useEffectEvent((element: HTMLElement) => {
+        element.scrollTop = kept.scroll ?? 0;
+    });
+    useLayoutEffect(() => {
+        const element = panel.current;
+        if (!element) return;
+        restore(element);
+        return () => settle({ scroll: element.scrollTop });
+    }, []);
+    /** 札を押してから局面が開くまでに替わったかを見分ける、いまの盤。 */
+    const latestBoard = useRef<string | null>(null);
+    useLayoutEffect(() => {
+        latestBoard.current = busy ? null : board;
+        return () => {
+            latestBoard.current = null;
+        };
+    }, [busy, board]);
     const doubtful = unsettled(draft);
-    const problem = opening ? assess(draft, positionOf(draft)).problem : undefined;
+    const problem = filling ? assess(draft, positionOf(draft)).problem : undefined;
     const rows = useRef<HTMLDivElement>(null);
     const readBoard = {
         // 画像から読まない持ち駒も、勧める局面の分を出す。
-        sfen: matches?.length === 1 ? matches[0].sfen : `${board} b -`,
+        sfen: !checking && matches?.length === 1 ? matches[0].sfen : `${board} b -`,
         flipped,
         marked: [...doubtful, ...(problem?.squares ?? [])],
         busy,
@@ -428,6 +484,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
     const found = (
         <Found
             matches={matches}
+            checking={checking}
             near={
                 hasBoth
                     ? {
@@ -449,8 +506,15 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
             failed={failed}
             unreadable={unreadable}
             retry={retry}
-            opening={opening}
-            onOpening={() => setOpening(true)}
+            filling={filling}
+            onFill={() => {
+                keep({ filling: true });
+                // 押したボタンは、この欄と入れ替わりに消える。
+                requestAnimationFrame(() => {
+                    form.current?.focus({ preventScroll: true });
+                    form.current?.scrollIntoView?.({ block: "nearest" });
+                });
+            }}
         />
     );
     const hint = (
@@ -477,13 +541,20 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
         : reading.squares.some(({ doubtful }) => doubtful);
     const rest = (
         <>
-            {opening && (
+            {filling && (
                 <OpenAsIs
+                    ref={form}
                     draft={draft}
                     setDraft={setDraft}
                     reverse={() => setDraft(reverseDraft(draft))}
                     busy={busy}
-                    checking={!busy && !all && !failed && !unreadable}
+                    checking={!busy && checking && !unreadable}
+                    onOpen={(line) =>
+                        viewer.actions.open(line, "image", {
+                            ply: line.startPly,
+                            flipped: draft.reversed,
+                        })
+                    }
                 />
             )}
             {!(reviewsFirst && (phone || allBeside)) && review}
@@ -512,6 +583,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
                                 { ...viewer, view: { ...viewer.view, flipped } },
                                 cards.found[index].sfen,
                                 "image",
+                                () => latestBoard.current === board,
                             )
                         }
                     />
@@ -521,7 +593,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
     );
     if (phone) {
         return (
-            <PanelBody>
+            <PanelBody ref={panel}>
                 {!covered && <PhoneReadBoard {...readBoard} />}
                 {covering && <div className="pt-2">{covering}</div>}
                 {reviewsFirst && review}
@@ -532,7 +604,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
         );
     }
     return (
-        <PanelBody>
+        <PanelBody ref={panel}>
             <div className="flex gap-4 py-2">
                 {/* 右の列だけが長いので、送っても読み取った盤と見比べられるようにする。 */}
                 <div className={cn("self-start", allBeside && "sticky top-2")}>
@@ -582,6 +654,7 @@ function ImageSession({ review, src, reader, replace }: ImageSessionProps) {
     const {
         scan,
         setDraft,
+        keep,
         read,
         recheck,
         fit,
@@ -691,7 +764,15 @@ function ImageSession({ review, src, reader, replace }: ImageSessionProps) {
                 </div>
             )}
             {readable ? (
-                <Review busy={busy} scan={scan} setDraft={setDraft} src={src} covered={covered} />
+                <Review
+                    busy={busy}
+                    review={review}
+                    scan={scan}
+                    setDraft={setDraft}
+                    keep={keep}
+                    src={src}
+                    covered={covered}
+                />
             ) : (
                 <PanelBody>
                     {failure ? (

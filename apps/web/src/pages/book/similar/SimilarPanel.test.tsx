@@ -328,6 +328,8 @@ describe("定跡に無い局面", () => {
 });
 
 describe("長くかかる探し", () => {
+    beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
+    afterEach(() => void vi.useRealTimers());
     const outside: BookLine = { ...TREE_LINE, moves: [...TREE_LINE.moves, "9g9f"] };
     let report: (done: number, total: number) => void = () => undefined;
     const never: Similar = (_, _onFound, options) => {
@@ -339,9 +341,8 @@ describe("長くかかる探し", () => {
         await waitFor(() => expect(search).toHaveBeenCalledOnce());
         report(1, 10);
         expect(screen.queryByRole("button", { name: "やめる" })).toBeNull();
-        const now = performance.now();
-        vi.spyOn(performance, "now").mockReturnValue(now + 2100);
         report(42, 100);
+        await act(() => vi.advanceTimersByTimeAsync(2100));
         expect(screen.getByText("42%")).toBeTruthy();
         expect(screen.getByRole("status").textContent).toBe("似た局面を探しています");
         const stop = screen.getByRole("button", { name: "やめる" });
@@ -368,9 +369,8 @@ describe("長くかかる探し", () => {
         const { search } = show(startView(TREE_LINE, 0), never, { children: <Rebuilt /> });
         fireEvent.click(await screen.findByRole("button", { name: "候補手 2" }));
         await waitFor(() => expect(search).toHaveBeenCalledOnce());
-        const now = performance.now();
-        vi.spyOn(performance, "now").mockReturnValue(now + 2100);
         report(42, 100);
+        await act(() => vi.advanceTimersByTimeAsync(2100));
         fireEvent.click(screen.getByRole("button", { name: "やめる" }));
         rebuild();
         const again = screen.getByRole("button", { name: "似た局面を探す" });
@@ -459,7 +459,7 @@ describe("定跡にある局面", () => {
         expect(document.activeElement).toBe(heading);
     });
 
-    it("頼むと候補手と替わり、閉じるか別の局面へ移ると候補手に戻る", async () => {
+    it("頼むと候補手と替わり、閉じるか別の局面へ移ると候補手に戻る。頼み直しても探し直さない", async () => {
         const { search, setView } = show(startView(TREE_LINE, 0), async (_, onFound) =>
             onFound(variants[0]),
         );
@@ -471,6 +471,6 @@ describe("定跡にある局面", () => {
         await card();
         await setView(startView(TREE_LINE, 1));
         expect(await screen.findByRole("button", { name: "候補手 1" })).toBeTruthy();
-        expect(search).toHaveBeenCalledTimes(2);
+        expect(search).toHaveBeenCalledOnce();
     });
 });

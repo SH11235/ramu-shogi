@@ -1,4 +1,5 @@
 import type { Player } from "@shogi/app-core";
+import type { BookLine } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { BookChoice } from "@shogi/ui/components/book/BookChoice";
@@ -6,9 +7,8 @@ import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/u
 import { sidesWithoutKing } from "@shogi/ui/components/shogi-match/utils/boardUtils";
 import { type MoveDisplayNotation, pieceLabel } from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
-import { useEffect, useRef } from "react";
+import type { Ref } from "react";
 import { useSlow } from "../moves/useShownPosition";
-import { useBookViewer } from "../viewer/context";
 import { PieceImage, SideMark, turnLabel } from "./Pieces";
 import {
     assess,
@@ -163,11 +163,12 @@ interface OpenAsIsProps {
     busy: boolean;
     /** 直した盤が定跡にあるかを、まだ確かめている。あれば、手番と持ち駒はその局面のものになる。 */
     checking: boolean;
+    onOpen: (line: BookLine) => void;
+    ref: Ref<HTMLFieldSetElement>;
 }
 
 /** 定跡に無い盤を、手番と持ち駒を入れて開く。 */
-export function OpenAsIs({ draft, setDraft, reverse, busy, checking }: OpenAsIsProps) {
-    const { actions } = useBookViewer();
+export function OpenAsIs({ draft, setDraft, reverse, busy, checking, onOpen, ref }: OpenAsIsProps) {
     const notation = useMoveDisplayNotation();
     const position = positionOf(draft);
     const assessed = assess(draft, position);
@@ -178,12 +179,6 @@ export function OpenAsIs({ draft, setDraft, reverse, busy, checking }: OpenAsIsP
         (missing && `${t("bookPage.image.missing")}: ${missing}`);
     const looking = useSlow(checking) && t("bookPage.image.looking");
     const waits = busy ? t("bookPage.image.reading") : !wrong && looking;
-    const form = useRef<HTMLFieldSetElement>(null);
-    useEffect(() => {
-        // 押したボタンは、この欄と入れ替わりに消える。
-        form.current?.focus({ preventScroll: true });
-        form.current?.scrollIntoView?.({ block: "nearest" });
-    }, []);
     const controls = {
         settings: position,
         change: (settings: Partial<Settings>) =>
@@ -191,7 +186,7 @@ export function OpenAsIs({ draft, setDraft, reverse, busy, checking }: OpenAsIsP
     };
     return (
         <fieldset
-            ref={form}
+            ref={ref}
             tabIndex={-1}
             inert={busy}
             aria-label={t("bookPage.image.openAsIs")}
@@ -211,10 +206,7 @@ export function OpenAsIs({ draft, setDraft, reverse, busy, checking }: OpenAsIsP
                     variant={missing ? "outline" : "default"}
                     className="flex-1"
                     disabled={busy || checking || !line}
-                    onClick={() =>
-                        line &&
-                        actions.open(line, "image", { ply: line.startPly, flipped: draft.reversed })
-                    }
+                    onClick={() => line && onOpen(line)}
                 >
                     {t(missing ? "bookPage.image.openMissing" : "bookPage.image.open")}
                 </Button>

@@ -1,5 +1,7 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import type { SimilarPosition } from "@shogi/book-client";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { HIRATE } from "../book-test-support";
 import { type BookViewer, BookViewerContext } from "../viewer/context";
 import { SimilarCards } from "./SimilarCards";
 import type { SimilarSearch } from "./useSimilar";
@@ -76,4 +78,45 @@ it("定跡を読めなくなって探せなければ、探し直すのでなく�
     ]);
     rerender(cards(true, "done"));
     expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("「やめる」の所へ札が来た直後は、押しても開かない", () => {
+    vi.useFakeTimers();
+    try {
+        const near = (sfen: string) =>
+            ({ sfen, turn: "sente", differences: [], squares: [] }) as unknown as SimilarPosition;
+        const onSelect = vi.fn();
+        const cards = (count: number, slow: boolean, status: SimilarSearch["status"]) => (
+            <SimilarCards
+                search={{
+                    ...searching,
+                    found: [near(HIRATE), near(`${HIRATE} 1`)].slice(0, count),
+                    slow,
+                    status,
+                }}
+                indexing={null}
+                flipped={false}
+                onSelect={onSelect}
+            />
+        );
+        const press = () => {
+            fireEvent.click(screen.getAllByRole("button")[0]);
+            return onSelect.mock.calls.length;
+        };
+        const { rerender } = render(cards(1, false, "searching"));
+        expect(press()).toBe(1);
+        // 「やめる」が出ても、札は動かない。
+        rerender(cards(1, true, "searching"));
+        expect(press()).toBe(2);
+        rerender(cards(2, true, "searching"));
+        expect(press()).toBe(2);
+        vi.advanceTimersByTime(500);
+        expect(press()).toBe(3);
+        rerender(cards(2, true, "done"));
+        expect(press()).toBe(3);
+        vi.advanceTimersByTime(500);
+        expect(press()).toBe(4);
+    } finally {
+        vi.useRealTimers();
+    }
 });

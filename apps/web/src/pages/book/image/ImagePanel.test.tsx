@@ -43,6 +43,7 @@ beforeEach(() => {
 });
 afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.unstubAllEnvs();
     vi.resetAllMocks();
 });
@@ -170,6 +171,9 @@ const press = (square: string) =>
         const cell = document.querySelector(`button[data-square="${square}"]`);
         if (cell) fireEvent.click(cell);
     });
+/** 探しを長引かせる。始まる前に、時計を差し替えておく。 */
+const fakeClock = () => vi.useFakeTimers({ shouldAdvanceTime: true });
+const waitLong = () => act(() => vi.advanceTimersByTimeAsync(2100));
 const opens = () => screen.getAllByRole("button", { name: t("bookPage.image.open") });
 
 it.each(["noBoard", "tooLarge", "undecodable", "unavailable"] as const)(
@@ -432,12 +436,12 @@ it("定跡を読めなくなった後に先後を入れ替えて、盤を探し�
     fireEvent.click(named("後手の香 ＋"));
     vi.mocked(book.withBoard).mockRejectedValue(new Error("gone"));
     fireEvent.click(named(t("bookPage.image.reverse")));
-    expect(screen.queryByRole("alert")).toBeNull();
-    await screen.findByRole("alert");
+    await waitFor(() => expect(screen.queryByText(t("bookPage.image.unknown"))).toBeNull());
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(book.withBoard).toHaveBeenCalledTimes(2);
     fireEvent.click(named(t("bookPage.image.open")));
-    // 入れた持ち駒は、書いてある側のまま残る。
-    const start = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/1NSGKGSNL b l";
+    // 入れた持ち駒も、盤の駒と一緒に先後が替わる。
+    const start = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/1NSGKGSNL b L";
     expect(open).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ start }),
         "image",
@@ -485,7 +489,8 @@ it("定跡に無い盤を、手番と持ち駒を入れて開く", async () => {
     fireEvent.click(await screen.findByRole("button", { name: t("bookPage.image.openAsIs") }));
     // 押したボタンと入れ替わりに、手番と持ち駒の欄へ移る。
     expect(screen.queryByRole("button", { name: t("bookPage.image.openAsIs") })).toBeNull();
-    expect(document.activeElement?.getAttribute("aria-label")).toBe(t("bookPage.image.openAsIs"));
+    const form = screen.getByRole("group", { name: t("bookPage.image.openAsIs") });
+    await waitFor(() => expect(document.activeElement).toBe(form));
     screen.getByText(t("bookPage.image.duplicateKing", { n: 2 }));
     expect(opens()[0].hasAttribute("disabled")).toBe(true);
     await press("5e");
@@ -506,8 +511,8 @@ it("画像を読み直す間と、直した盤を探し直す間も、手番と�
     reader.read.mockResolvedValueOnce(readAs(cells)).mockReturnValueOnce(again.promise);
     setup(WIDE);
     fireEvent.click(await screen.findByRole("button", { name: t("bookPage.image.openAsIs") }));
-    const form = document.activeElement as HTMLElement;
-    expect(form.getAttribute("aria-label")).toBe(t("bookPage.image.openAsIs"));
+    const form = screen.getByRole("group", { name: t("bookPage.image.openAsIs") });
+    await waitFor(() => expect(document.activeElement).toBe(form));
     load(90);
     const corner = named(t("bookPage.image.topLeft"));
     act(() => corner.focus());
@@ -566,6 +571,7 @@ it("画像を読み直すのに掛かった時間は、定跡にあるかを探�
 });
 
 it("直した盤を探し直す間は、似た局面の前の札を押せない形で残し、次の札がそろってから替える", async () => {
+    fakeClock();
     const cells = cellsOf(HIRATE);
     cells[40] = { piece: "K", choices: ["K", ""], doubtful: false };
     reader.read.mockResolvedValue(readAs(cells));
@@ -596,8 +602,8 @@ it("直した盤を探し直す間は、似た局面の前の札を押せない�
     await act(async () => looked.resolve([]));
     expect([kept(), says()]).toEqual([[2, true], t("bookPage.similar.searching")]);
     // 長くかかっても、途中までの札には替えない。
-    vi.spyOn(performance, "now").mockReturnValue(performance.now() + 3000);
     act(() => progress({ done: 1, total: 2 }));
+    await waitLong();
     screen.getByText("50%");
     expect(kept()).toEqual([2, true]);
     await act(async () => found.resolve(undefined));
@@ -606,6 +612,7 @@ it("直した盤を探し直す間は、似た局面の前の札を押せない�
 });
 
 it("初めの探しが長引いたら、届いた札から押せるように出す", async () => {
+    fakeClock();
     reader.read.mockResolvedValue(readAs(cellsOf(KINGS)));
     const { book } = setup(WIDE);
     let progress: (at: BookProgress) => void = () => {};
@@ -616,12 +623,13 @@ it("初めの探しが長引いたら、届いた札から押せるように出�
     });
     await waitFor(() => expect(book.similar).toHaveBeenCalledOnce());
     expect(screen.queryByRole("button", { name: /違い/, hidden: true })).toBeNull();
-    vi.spyOn(performance, "now").mockReturnValue(performance.now() + 3000);
     act(() => progress({ done: 1, total: 2 }));
+    await waitLong();
     expect(named(/違い/).closest("[inert]")).toBeNull();
 });
 
 it("探し直しが長引いても、前の札と同じ数がそろえば替える", async () => {
+    fakeClock();
     const cells = cellsOf(HIRATE);
     cells[40] = { piece: "K", choices: ["K", ""], doubtful: false };
     reader.read.mockResolvedValue(readAs(cells));
@@ -637,8 +645,8 @@ it("探し直しが長引いても、前の札と同じ数がそろえば替え�
     await press("5e");
     fireEvent.click(named(t("bookPage.image.erase")));
     await waitFor(() => expect(book.similar).toHaveBeenCalledTimes(2));
-    vi.spyOn(performance, "now").mockReturnValue(performance.now() + 3000);
     act(() => progress({ done: 1, total: 2 }));
+    await waitLong();
     expect(named(/違い/).closest("[inert]")).toBeNull();
     expect(named(/違い/).innerHTML).not.toBe(before);
 });
@@ -691,6 +699,7 @@ it("足した手が替わったら、同じ盤のまま引き直し、似た局�
 });
 
 it("やめた探しは、足した手が替わっても始めず、前の札を外して、頼まれるのを待つ", async () => {
+    fakeClock();
     reader.read.mockResolvedValue(readAs(cellsOf(KINGS)));
     const { book, touchAdditions } = setup(WIDE);
     let progress: (at: BookProgress) => void = () => {};
@@ -700,8 +709,8 @@ it("やめた探しは、足した手が替わっても始めず、前の札を�
         return new Promise(() => {});
     });
     await waitFor(() => expect(book.similar).toHaveBeenCalledOnce());
-    vi.spyOn(performance, "now").mockReturnValue(performance.now() + 3000);
     act(() => progress({ done: 1, total: 2 }));
+    await waitLong();
     fireEvent.click(named(t("bookPage.similar.stop")));
     expect(named(/違い/).closest("[inert]")).toBeNull();
     touchAdditions();
@@ -718,6 +727,7 @@ it("やめた探しは、足した手が替わっても始めず、前の札を�
 });
 
 it("やめた後に盤を替えたら、また探す。やめた盤に戻しても同じ", async () => {
+    fakeClock();
     const cells = cellsOf(HIRATE);
     cells[40] = { piece: "K", choices: ["K", ""], doubtful: false };
     reader.read.mockResolvedValue(readAs(cells));
@@ -728,8 +738,8 @@ it("やめた後に盤を替えたら、また探す。やめた盤に戻して�
         return new Promise(() => {});
     });
     await waitFor(() => expect(book.similar).toHaveBeenCalledOnce());
-    vi.spyOn(performance, "now").mockReturnValue(performance.now() + 3000);
     act(() => progress({ done: 1, total: 2 }));
+    await waitLong();
     fireEvent.click(named(t("bookPage.similar.stop")));
     fireEvent.click(named(t("bookPage.image.openAsIs")));
     fireEvent.click(named(t("bookPage.image.reverse")));
@@ -842,6 +852,22 @@ it("足りない駒が残っていれば、開くボタンでもそう言い、�
     expect(open).toHaveBeenCalledOnce();
     fireEvent.click(named("後手の香 ＋"));
     expect(opens()).toHaveLength(1);
+});
+
+it("先後を入れ替えてから画像を読み直しても、入れ替えた後の持ち駒を残す", async () => {
+    const cells = cellsOf(HIRATE);
+    cells[8] = { piece: "", choices: ["", "l"], doubtful: false };
+    reader.read.mockResolvedValue(readAs(cells));
+    const { open } = setup(WIDE);
+    fireEvent.click(await screen.findByRole("button", { name: t("bookPage.image.openAsIs") }));
+    fireEvent.click(named("後手の香 ＋"));
+    fireEvent.click(named(t("bookPage.image.reverse")));
+    load(90);
+    fireEvent.keyDown(named(t("bookPage.image.topLeft")), { key: "ArrowDown" });
+    await waitFor(() => expect(opens()[0].hasAttribute("disabled")).toBe(false));
+    expect(reader.read).toHaveBeenCalledTimes(2);
+    fireEvent.click(opens()[0]);
+    expect(open.mock.lastCall?.[0].start).toMatch(/ b L$/);
 });
 
 it("持ち駒の行は、盤に全部ある駒の分を出さない", async () => {
@@ -1055,3 +1081,105 @@ it("利用者が直した後は再判定で上書きしない", async () => {
     expect(screen.queryByRole("button", { name: SEND() })).toBeNull();
     expect(reader.read).toHaveBeenCalledTimes(1);
 });
+
+it("欄を離れて戻っても、似た局面を探し直さず、手番と持ち駒の欄と送った位置を残す", async () => {
+    reader.read.mockResolvedValue(readAs(cellsOf(KINGS)));
+    const { book, leaveAndReturn, container } = setup(WIDE);
+    vi.mocked(book.similar).mockImplementation(async (_, onFound) => onFound(near(HIRATE)));
+    await screen.findByRole("button", { name: /違い/ });
+    fireEvent.click(named(t("bookPage.image.openAsIs")));
+    const panel = () => container.querySelector("[data-kifu-scroll]") as HTMLElement;
+    panel().scrollTop = 120;
+    leaveAndReturn();
+    // 戻った初めの描画から、札がそろっている。
+    named(/違い/);
+    expect(panel().scrollTop).toBe(120);
+    const form = screen.getByRole("group", { name: t("bookPage.image.openAsIs") });
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(form.contains(document.activeElement)).toBe(false);
+    expect(book.withBoard).toHaveBeenCalledOnce();
+    expect(book.similar).toHaveBeenCalledOnce();
+});
+
+it("やめた探しは、欄を離れて戻っても始めず、やめるまでの札を残す", async () => {
+    fakeClock();
+    reader.read.mockResolvedValue(readAs(cellsOf(KINGS)));
+    const { book, leaveAndReturn } = setup(WIDE);
+    vi.mocked(book.similar).mockImplementation((_, onFound) => {
+        onFound(near(HIRATE));
+        return new Promise(() => {});
+    });
+    await waitFor(() => expect(book.similar).toHaveBeenCalledOnce());
+    await waitLong();
+    fireEvent.click(named(t("bookPage.similar.stop")));
+    leaveAndReturn();
+    named(/違い/);
+    fireEvent.click(named(t("bookPage.similar.retry")));
+    expect(book.similar).toHaveBeenCalledTimes(2);
+});
+
+it("後手が手前の画像だと分かった後は、定跡に無い盤に直して欄を離れても、盤の向きを替えない", async () => {
+    reader.read.mockResolvedValue(readAs(cellsOf(KINGS)));
+    const { book, board, leaveAndReturn } = setup(PHONE, [route(["2g2f"], true)]);
+    await screen.findByText(t("bookPage.image.known"));
+    vi.mocked(book.withBoard).mockResolvedValue([]);
+    act(() => board()?.onSquare?.("5a"));
+    fireEvent.click(named(t("bookPage.image.erase")));
+    await screen.findByText(t("bookPage.image.unknown"));
+    const shown = () => [board()?.flipped, board()?.position];
+    const before = shown();
+    expect(before[0]).toBe(true);
+    leaveAndReturn();
+    expect(shown()).toEqual(before);
+});
+
+it("駒を直すたびに「定跡にありません」を外さず、探し直しが長引いたら外す", async () => {
+    fakeClock();
+    reader.read.mockResolvedValue(readAs(cellsOf(KINGS)));
+    const { book } = setup(WIDE);
+    await screen.findByText(t("bookPage.image.unknown"));
+    vi.mocked(book.withBoard).mockReturnValue(new Promise(() => {}));
+    await press("5a");
+    fireEvent.click(named(t("bookPage.image.erase")));
+    screen.getByText(t("bookPage.image.unknown"));
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(screen.queryByText(t("bookPage.image.unknown"))).toBeNull();
+});
+
+it("直した盤を引き直す間は、前の盤で見つけた局面を開かせず、盤にも、その局面の持ち駒を出さない", async () => {
+    reader.read.mockResolvedValue(readAs(cellsOf(HIRATE)));
+    const { book, board, open } = setup(PHONE, [route([])]);
+    await screen.findByText(t("bookPage.image.known"));
+    expect(opens()[0].closest("[inert]")).toBeNull();
+    const looked = deferred<string[]>();
+    vi.mocked(book.withBoard).mockReturnValueOnce(looked.promise);
+    act(() => board()?.onSquare?.("5a"));
+    fireEvent.click(named(t("bookPage.image.erase")));
+    const kept = screen.getAllByRole("button", { name: t("bookPage.image.open"), hidden: true });
+    expect(kept[0].closest("[inert]")).not.toBeNull();
+    expect(board()?.position.board["5a"]).toBeNull();
+    await act(async () => looked.resolve([]));
+    await screen.findByText(t("bookPage.image.unknown"));
+    expect(open).not.toHaveBeenCalled();
+});
+
+it.each(["駒を直した", "別の画像を渡した", "欄を閉じた"])(
+    "札を押してから開くまでに%sら、前の札の局面を開かない",
+    async (change) => {
+        reader.read.mockResolvedValue(readAs(cellsOf(KINGS)));
+        const { book, open, give, rerender } = setup(WIDE);
+        vi.mocked(book.similar).mockImplementation(async (_, onFound) => onFound(near(HIRATE)));
+        const card = await screen.findByRole("button", { name: /違い/ });
+        const found = deferred<BookRoute>();
+        vi.mocked(book.route).mockReturnValueOnce(found.promise);
+        fireEvent.click(card);
+        if (change === "駒を直した") {
+            await press("5a");
+            fireEvent.click(named(t("bookPage.image.erase")));
+        } else if (change === "別の画像を渡した") {
+            await give(new File([""], "other.png", { type: "image/png" }));
+        } else rerender(<div />);
+        await act(async () => found.resolve(route(["2g2f"])));
+        expect(open).not.toHaveBeenCalled();
+    },
+);

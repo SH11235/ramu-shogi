@@ -9,6 +9,7 @@ import {
     positionOf,
     readDraft,
     reverseDraft,
+    type Settings,
     squares,
     unsettled,
 } from "./reading";
@@ -46,6 +47,15 @@ describe("reading", () => {
         expect(fixed.rows).toEqual(rotated.rows);
         expect(unsettled(fixed)).toEqual(unsettled(rotated).filter((i) => i !== 40 && i !== 80));
         expect(correct(fixed, 40, "+B").cells[40].piece).toBe("+B");
+    });
+    it("盤を回すと、入れた手番と持ち駒の先後も替わり、入れていない手番は先手番のまま", () => {
+        const { turn, hands } = parseStudySfen(start);
+        const turned = (manual: Partial<Settings>) =>
+            positionToBookKey(positionOf(reverseDraft({ ...draft, manual })));
+        const back = "4k4/9/9/9/4+B4/9/9/9/4K4";
+        expect(turned({ turn, hands })).toBe(`${back} b 2Pb3p`);
+        expect(turned({ hands })).toBe(`${back} b 2Pb3p`);
+        expect(turned({ turn: "sente" })).toBe(`${back} w -`);
     });
     it("81 升と、入れた手番と持ち駒を、局面にする", () => {
         expect([squares[0], squares[80]]).toEqual(["9a", "1i"]);
