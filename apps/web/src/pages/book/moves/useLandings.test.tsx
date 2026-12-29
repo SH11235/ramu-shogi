@@ -19,10 +19,10 @@ const { book, setState } = createTestBook({
     "7g7f 3c3d 2h6h": "8c8d:-20",
 });
 
-async function setUp(moves: string[], usis: string[] = []) {
+async function setUp(moves: string[], usis: string[] = [], start = HIRATE) {
     const position = vi.fn(book.position);
     const client = { ...book, position } as OpenBook;
-    const view: BookView = startView({ start: HIRATE, startPly: 0, moves }, moves.length);
+    const view: BookView = startView({ start, startPly: 0, moves }, moves.length);
     const Viewer = ({ children }: PropsWithChildren) => {
         const state = book.getState();
         const viewer = { ...useBookLine(client, view, state.additions), book: client, state, view };
@@ -64,6 +64,11 @@ it("候補手のある局面では、訊かれた手だけを調べる", async (
 
 it("戻る手が無ければ、調べ終えたことが分かる空の並びを返す", async () => {
     const { landings } = await setUp(["1g1f", "1c1d"]);
+    expect(landings().returning).toEqual([]);
+});
+
+it("詰んでいて指せる手が無ければ、調べ終えたことにする", async () => {
+    const { landings } = await setUp([], [], "4k4/4G4/4P4/9/9/9/9/9/4K4 w - 1");
     expect(landings().returning).toEqual([]);
 });
 

@@ -81,7 +81,7 @@ export function useLandings(at: ViewerPosition, usis: readonly string[]): Landin
         outdated:
             known !== null && (known.additions !== additions || additions.values === "pending"),
         returning:
-            isEmpty && values
+            isEmpty && (values || wanted.length === 0)
                 ? lands.sort((a, b) => b.worth - a.worth).map(({ usi }) => usi)
                 : null,
     };
