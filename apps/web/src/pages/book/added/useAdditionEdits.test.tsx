@@ -73,6 +73,32 @@ it("足した手の値が手前へ伝わったら、手順の手を全部光ら�
     });
 });
 
+it.each([
+    ["gone", "bookPage.moves.unreadable"],
+    ["permission", "bookPage.moves.unreadable"],
+    ["crashed", "bookPage.added.failed"],
+] as const)("定跡を読めずに足せなければ (%s)、その理由を知らせる", async (code, reason) => {
+    const notify = vi.fn();
+    const error = Object.assign(new Error(), { name: "BookError", code });
+    const add = async () => Promise.reject(error);
+    const points = walkLine(LINE);
+    const line = points.map((point) => ({ ...point, moves: [], passed: true }));
+    const viewer = {
+        book: { additions: { add } },
+        view: startView(LINE, 2),
+        line,
+        current: line[2],
+        actions: { notify },
+    } as unknown as BookViewer;
+    const { result } = renderHook(useAdditionEdits, {
+        wrapper: ({ children }: PropsWithChildren) => (
+            <BookViewerContext value={viewer}>{children}</BookViewerContext>
+        ),
+    });
+    await expect(act(() => result.current.add([]))).resolves.toBeNull();
+    expect(notify).toHaveBeenCalledExactlyOnceWith({ message: t(reason) });
+});
+
 it("手前の手の値が変わらなければ、変わったと言わない", async () => {
     // 手順の外の手だけが変わった。
     await expect(addTo({ "": "2g2f:44 7g7f:41", "2g2f": "8c8d:44" })).resolves.toEqual({

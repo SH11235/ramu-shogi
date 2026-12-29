@@ -61,7 +61,9 @@ export function useAdditionEdits() {
                       ? t("bookPage.added.outOfRange")
                       : code === "notBook"
                         ? t("bookPage.open.failure.notBook")
-                        : t("bookPage.added.failed");
+                        : code === "gone" || code === "permission"
+                          ? t("bookPage.moves.unreadable")
+                          : t("bookPage.added.failed");
             actions.notify({ message });
         }
         return null;

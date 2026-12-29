@@ -20,7 +20,10 @@ import { useMoveTable } from "./useMoveTable";
 
 vi.mock("@tanstack/react-router", () => ({ useBlocker: () => undefined }));
 beforeEach(() => localStorage.clear());
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
 
 const VIEW = startView({ start: HIRATE, startPly: 0, moves: [] });
 
@@ -745,6 +748,29 @@ it("候補手の無い局面で読めなくなっても、知らせは 1 つだ�
     const reading = testReading(HIRATE, 5, "4g4f:30 6i7h:20");
     rerender(<Page book={book} failure="gone" reading={reading} />);
     expect(screen.getAllByRole("alert")).toHaveLength(1);
+});
+
+it("候補手のある局面で検討中に読めなくなったら、行を残し、表をその分だけ低くして下で知らせる", async () => {
+    vi.stubGlobal("ResizeObserver", function ResizeObserver(measure: () => void) {
+        return { observe: () => measure(), disconnect: () => undefined };
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(48);
+    const { book } = createTestBook({ "": "2g2f:44 7g7f:40 1g1f:14" });
+    const at = { book, height: 128, reading: testReading(HIRATE, 5, "2g2f:30 7g7f:20") };
+    const { rerender } = render(<Page {...at} />);
+    await screen.findByRole("button", { name: /^2六歩/ });
+    const tableHeight = () => screen.getByRole("list").parentElement?.style.height;
+    expect(tableHeight()).toBe(rem(100));
+    rerender(<Page {...at} failure="gone" />);
+    const notice = screen.getByRole("alert");
+    expect(notice.textContent).toContain("定跡ファイルを読めなくなりました");
+    const rows = screen.getByRole("list");
+    expect(rows.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(tableHeight()).toBe(rem(52));
+    // 見ているだけの間は、表の代わりに知らせる。
+    rerender(<Page {...at} reading={undefined} failure="gone" />);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByRole("list")).toBeNull();
 });
 
 it("似た局面まで送ったら、表の列の名前を上に残さない", async () => {

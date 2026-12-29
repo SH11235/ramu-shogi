@@ -2,7 +2,14 @@ import type { BookClient, BookSource, OpenBook } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { BookNotice } from "@shogi/ui/components/book/BookNotice";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+    useEffect,
+    useEffectEvent,
+    useLayoutEffect,
+    useRef,
+    useState,
+    useSyncExternalStore,
+} from "react";
 import { HeaderNav } from "../../../components/HeaderNav";
 import { PageHeader } from "../../../components/PageHeader";
 import { AddedButton } from "../added/AddedButton";
@@ -66,7 +73,7 @@ import { useBookLayout, useNoticeRoom } from "./useBookLayout";
 import { useWayBack } from "./useWayBack";
 import { ViewerMenu } from "./ViewerMenu";
 
-/** 定跡を開き直しても、引き継ぐもの。 */
+/** 定跡を開き直しても、開く前の画面から戻ってきても、引き継ぐもの。 */
 export interface ViewerWork {
     view: BookView;
     boards: Boards;
@@ -79,7 +86,7 @@ interface BookViewerProps {
     book: OpenBook;
     after: AfterOpen;
     initial: BookView;
-    /** 同じ画面のまま開き直したとき。 */
+    /** 前の画面から引き継ぐもの。 */
     work?: ViewerWork;
     /** 開き直しているか、続けて別の定跡を開いている。 */
     opening: Viewer["opening"];
@@ -88,6 +95,8 @@ interface BookViewerProps {
     onOpen: (source: BookSource, options?: OpenOptions) => Promise<void>;
     /** 開く前の画面へ。 */
     onClose: () => void;
+    /** この画面が片付いた。 */
+    onLeave: (work: ViewerWork) => void;
 }
 
 interface ShownNotice {
@@ -289,6 +298,7 @@ export function BookViewer({
     openFailure,
     onOpen,
     onClose,
+    onLeave,
 }: BookViewerProps) {
     const state = useSyncExternalStore(book.subscribe, book.getState);
     const [image, setImage] = useState<ImageReview | null>(
@@ -301,22 +311,19 @@ export function BookViewer({
     const record = useRecordOutcome(view, shown.line);
     // 開き直すと、前の画面が片付くときに記録が消える。その前の、初めの描画で読む。
     const tree = useTreeView(book.id, view);
-    // 履歴から戻ってきたときは、欄を開いた状態で始まる。
-    const { placing, boards, setPlacing, ...placed } = usePlacing(
-        () =>
-            work?.boards ?? {
-                now:
-                    initial.panel === "place"
-                        ? startPlacing(NOT_PLACED, shown.current.position)
-                        : NOT_PLACED,
-                sources: new Map(),
-            },
-    );
+    const { placing, boards, setPlacing, ...placed } = usePlacing(() => {
+        const { now, sources } = work?.boards ?? { now: NOT_PLACED, sources: new Map() };
+        // 履歴から戻ってきたときは、欄を開いた状態で始まる。
+        const starts = initial.panel === "place" && now === NOT_PLACED;
+        return { now: starts ? startPlacing(now, shown.current.position) : now, sources };
+    });
     const [similarAt, setSimilarAt] = useState(work?.similarAt ?? null);
     const latest = useRef({ boards, image, similarAt });
     useLayoutEffect(() => {
         latest.current = { boards, image, similarAt };
     }, [boards, image, similarAt]);
+    const onUnmount = useEffectEvent(() => onLeave({ ...latest.current, view: latestView() }));
+    useEffect(() => () => onUnmount(), []);
     const [preview, setPreview] = useState<{ at: string; usi: string } | null>(null);
     const [override, setBoardOverride] = useState<BoardOverride | null>(null);
     const [notice, setNotice] = useState<ShownNotice | null>(null);

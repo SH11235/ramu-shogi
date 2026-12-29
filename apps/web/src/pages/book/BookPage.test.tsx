@@ -9,7 +9,7 @@ import {
     RouterProvider,
 } from "@tanstack/react-router";
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { confirmDialog } from "../../components/AppDialogs";
 import BookPage, { type Asking, type OpenFailure, type OpenOptions } from "./BookPage";
@@ -19,6 +19,7 @@ import { useBookExport } from "./export/useBookExport";
 import { seenPlace } from "./link";
 import type { AfterOpen } from "./open/afterOpen";
 import type { OpenScreen } from "./open/OpenScreen";
+import { boardOf, HIRATE_PLACEMENT, NOT_PLACED, withBoard } from "./place/placement";
 import { hirateLine, sampleLine } from "./sample";
 import { keepUnsaved } from "./unsaved";
 import { type BookView, openLine, setPanel, startView } from "./view";
@@ -29,6 +30,7 @@ type ViewerProps = Screen & {
     book: OpenBook;
     initial: BookView;
     work?: ViewerWork;
+    onLeave: (work?: ViewerWork) => void;
 };
 interface Screen {
     onOpen: (source: BookSource, options?: OpenOptions) => void;
@@ -40,6 +42,8 @@ const page = vi.hoisted(() => ({
     book: null as OpenBook | null,
     panel: "" as string,
     work: undefined as ViewerWork | undefined,
+    /** 定跡の画面が片付くときに渡すもの。 */
+    left: undefined as ViewerWork | undefined,
     screen: {} as Partial<Screen>,
     failure: null as OpenFailure | null,
     asking: null as Asking | null,
@@ -49,7 +53,9 @@ const isOutdated = vi.hoisted(() => vi.fn(async () => false));
 vi.mock("./outdated", () => ({ isOutdated }));
 vi.mock("../../components/AppDialogs", () => ({ confirmDialog: vi.fn(), dismissDialog: vi.fn() }));
 vi.mock("./viewer/BookViewer", () => ({
-    BookViewer: ({ client, book, initial, work, ...screen }: ViewerProps) => {
+    BookViewer: ({ client, book, initial, work, onLeave, ...screen }: ViewerProps) => {
+        const onUnmount = useEffectEvent(() => onLeave(page.left));
+        useEffect(() => () => onUnmount(), []);
         const state = useSyncExternalStore(book.subscribe, book.getState);
         // 離れる前に尋ねるのは、本物と同じにする。
         useBookExport({ client, book, state, view: initial, actions: {} as never });
@@ -89,6 +95,7 @@ let waiting: { id: string; signal?: AbortSignal; finish: () => void }[] = [];
 
 beforeEach(() => {
     waiting = [];
+    page.left = undefined;
     page.client = {
         recent: async () => [
             { id: "mine", access: "ready", last: null, earlier: [] } as unknown as RecentBook,
@@ -185,12 +192,13 @@ it("同じ画面のまま開き直したら、引き継ぐ物を渡し、別の�
     await finish();
     expect(page.work).toBe(work);
     expect(page.panel).toBe("place");
+    page.left = work;
     await start(SAMPLE);
     await finish();
     expect(page.work).toBeUndefined();
 });
 
-it("開き直しで引き継いだ物は、一覧へ離れてから戻ったときには、もう渡さない", async () => {
+it("一覧へ離れてから戻ったら、開き直しで引き継いだ物でなく、離れたときの物を渡す", async () => {
     const { start, finish, close, go } = await show();
     await start(MINE);
     await finish();
@@ -199,9 +207,30 @@ it("開き直しで引き継いだ物は、一覧へ離れてから戻ったと�
     await start(MINE, { view, carry: () => work });
     await finish();
     expect(page.work).toBe(work);
+    page.left = { ...work };
     await close();
     await go("back");
     expect(screen.getByText("mine を開いた")).toBeTruthy();
+    expect(page.work).toBe(page.left);
+});
+
+it("一覧へ離れてから、もう一度駒を並べ始めたら、並べかけの盤だけを渡す", async () => {
+    const { start, finish, close } = await show();
+    const { view } = setPanel(startView(hirateLine()), "place");
+    await start(SAMPLE, { view });
+    await finish();
+    expect(page.work).toBeUndefined();
+    const now = withBoard(NOT_PLACED, HIRATE_PLACEMENT);
+    const image = { file: new File([], "board.png"), unread: true } as const;
+    page.left = { view, boards: { now, sources: new Map() }, image, similarAt: HIRATE };
+    await close();
+    await start(SAMPLE, { view });
+    await finish();
+    expect(page.work).toMatchObject({ image: null, similarAt: null });
+    expect(boardOf(page.work?.boards.now ?? NOT_PLACED)).toBe(HIRATE_PLACEMENT);
+    await close();
+    await start(SAMPLE);
+    await finish();
     expect(page.work).toBeUndefined();
 });
 

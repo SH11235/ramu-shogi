@@ -20,6 +20,7 @@ import { type AfterOpen, afterOpen } from "./open/afterOpen";
 import type { OpenFailureCode } from "./open/failure";
 import { OpenScreen } from "./open/OpenScreen";
 import { isOutdated } from "./outdated";
+import { placeAgain } from "./place/usePlacing";
 import {
     hirateLine,
     SAMPLE_FILE_BYTES,
@@ -78,7 +79,7 @@ export interface Asking extends OpenPlace {
 }
 
 interface Opened {
-    /** 開き直す前の画面から引き継いだもの。 */
+    /** 開き直す前の画面か、開く前の画面へ離れたときの画面から、引き継ぐもの。 */
     work?: ViewerWork;
     book: OpenBook;
     view: BookView;
@@ -163,6 +164,16 @@ export default function BookPage() {
         }
     }
 
+    /** 前の画面を引き継がずに開いたもの。入口からもう一度並べるときだけは、並べかけの続きから始める。 */
+    function opensAnew(found: Opened): Opened {
+        const view = fromEntrance(found.view);
+        const boards = view.panel === "place" && opened?.work?.boards;
+        const work = boards
+            ? { view, boards: placeAgain(boards), image: null, similarAt: null }
+            : undefined;
+        return { ...found, view, work };
+    }
+
     /** 開いている途中のものを止める。 */
     function stop() {
         if (!running.current) return;
@@ -200,9 +211,7 @@ export default function BookPage() {
                 return;
             }
             const work = carry?.();
-            const next: Opened = work
-                ? { ...found, work, view: work.view }
-                : { ...found, view: fromEntrance(found.view) };
+            const next = work ? { ...found, work, view: work.view } : opensAnew(found);
             shown.current = next;
             setOpened(next);
             const { book, view } = next;
@@ -271,8 +280,6 @@ export default function BookPage() {
         setAsking(null);
         const id = search.book;
         const isShown = id !== undefined && id === shown.current?.book.id;
-        // 引き継いだ盤と画像は、離れた後に戻ってくると古い。
-        if (!isShown) setOpened((now) => now && { ...now, work: undefined });
         const handoff = history.location.state.bookHandoff;
         if (!id && handoff) return openHanded(handoff, isStale);
         if (!id || isShown) return;
@@ -328,6 +335,9 @@ export default function BookPage() {
                     const { bookOrigin } = history.location.state;
                     void navigate({ to: "/book", search: {}, state: { bookOrigin } });
                 }}
+                onLeave={(work) =>
+                    setOpened((now) => (now?.serial === opened.serial ? { ...now, work } : now))
+                }
             />
         );
     }

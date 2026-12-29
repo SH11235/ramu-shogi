@@ -947,6 +947,18 @@ for (const size of [
         await paste(page, START);
         await expect(pieces).toHaveCount(40);
         await expect(page).toHaveURL(/view=place/);
+
+        // 一覧へ離れても、戻るでも、入口からもう一度でも、並べかけの続きになる。
+        const leave = async () => {
+            await page.locator("main").getByRole("button", { name: "閉じる" }).last().click();
+            await expect(page).toHaveURL(/\/book$/);
+        };
+        await leave();
+        await page.goBack();
+        await expect(pieces).toHaveCount(40);
+        await leave();
+        await page.getByRole("button", { name: "駒を並べる" }).click();
+        await expect(pieces).toHaveCount(40);
     });
 }
 

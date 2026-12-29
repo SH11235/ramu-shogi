@@ -445,8 +445,9 @@ it("定跡を読めなくなった後に画像を読み直す間は、入れた�
     expect(opens()[0].hasAttribute("disabled")).toBe(false);
     load(90);
     fireEvent.keyDown(named(t("bookPage.image.topLeft")), { key: "ArrowDown" });
-    screen.getByText(t("bookPage.image.reading"));
     expect(opens()[0].hasAttribute("disabled")).toBe(true);
+    const form = screen.getByRole("group", { name: t("bookPage.image.openAsIs"), hidden: true });
+    within(form).getByText(t("bookPage.image.reading"));
     expect(opens()[0].closest("[inert]")).not.toBeNull();
 });
 

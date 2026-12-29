@@ -21,7 +21,7 @@ import { actionsWidth, RowButtons } from "../analyze/RowButton";
 import { MULTI_PV } from "../analyze/reader";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
 import { CLICK_WAIT } from "../analyze/usePressed";
-import { moreHeight, rem, rowSize } from "../layout";
+import { moreHeight, rem, rowSize, unitPx } from "../layout";
 import { OutsideHead, SimilarPanel } from "../similar/SimilarPanel";
 import { useBookViewer } from "../viewer/context";
 import { moveKey, signed } from "../viewer/values";
@@ -74,6 +74,9 @@ export function CandidateBody(props: CandidatePanelProps) {
     const wheel = useLookOnWheel(setPreview);
     const { at, reads } = table;
     const stacks = at.known !== null && at.moves.length === 0;
+    // 検討の間は読めた手を残すので、読めなくなったことは表の下で知らせ、行を動かさない。
+    const lost = failure !== null && reads && !stacks;
+    const [lostHeight, setLostHeight] = useState(0);
     const scroller = useRef<HTMLDivElement>(null);
     useLayoutEffect(() => {
         if (at.sfen && scroller.current) scroller.current.scrollTop = 0;
@@ -110,7 +113,25 @@ export function CandidateBody(props: CandidatePanelProps) {
                     className="md:px-3"
                 />
             )}
-            <CandidatePanel {...props} height={stacks ? undefined : height} />
+            <CandidatePanel
+                {...props}
+                height={stacks ? undefined : height - (lost ? lostHeight : 0)}
+            />
+            {lost && (
+                <div
+                    ref={(element) => {
+                        if (!element) return;
+                        const observer = new ResizeObserver(() =>
+                            setLostHeight(element.offsetHeight / unitPx()),
+                        );
+                        observer.observe(element);
+                        return () => observer.disconnect();
+                    }}
+                    className="px-3"
+                >
+                    <UnreadableBook />
+                </div>
+            )}
             {/* 見ているだけの間は、読めなくなったことを表の所で知らせる。 */}
             {stacks && (reads || !failure) && (
                 <div

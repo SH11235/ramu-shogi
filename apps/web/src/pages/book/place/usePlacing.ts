@@ -1,6 +1,7 @@
+import { createInitialPositionState } from "@shogi/app-core";
 import { type SetStateAction, useState } from "react";
 import { type BookView, isOnPlaced } from "../view";
-import { type Placing, returnTo } from "./placement";
+import { type Placing, returnTo, startPlacing } from "./placement";
 
 /** 見つかった局面を開いたときの盤と、開く直前の画面。 */
 interface Source {
@@ -34,6 +35,13 @@ export function carryOver({ now, sources }: Boards): Boards {
             ]),
         ),
     };
+}
+
+/** 入口からもう一度並べ始める盤。欄を閉じて開いたときと同じに、並べかけの続きから始める。 */
+export function placeAgain(boards: Boards): Boards {
+    const { now, sources } = carryOver(boards);
+    const again = startPlacing(now, createInitialPositionState());
+    return { now: { ...again, scroll: 0, listed: false }, sources };
 }
 
 /** 並べている盤。見つかった局面を開いた後に並べ直しても、その局面を見つけた盤へ戻れるようにする。 */

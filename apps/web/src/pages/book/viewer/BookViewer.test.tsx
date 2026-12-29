@@ -90,6 +90,7 @@ async function show(
 ) {
     const rootRoute = createRootRoute();
     const onClose = vi.fn();
+    let left: ComponentProps<typeof BookViewer>["work"];
     let failOpening: (failure: OpenFailure | null) => void = () => undefined;
     function Page() {
         const [openFailure, setOpenFailure] = useState<OpenFailure | null>(null);
@@ -99,7 +100,12 @@ async function show(
                 ComponentProps<typeof BookViewer>,
                 "book" | "initial" | "work"
             >
-        >({ serial: 0, book: opened, initial });
+        >(() => ({
+            serial: 0,
+            book: opened,
+            initial: history.location.state.book?.view ?? initial,
+            work: left,
+        }));
         return (
             <BookViewer
                 key={serial}
@@ -115,6 +121,9 @@ async function show(
                     setShown({ serial: serial + 1, book: reopened, initial: initially, work });
                 }}
                 onClose={onClose}
+                onLeave={(work) => {
+                    left = work;
+                }}
             />
         );
     }
@@ -140,6 +149,14 @@ async function show(
         failOpening: (failure: OpenFailure | null) => act(async () => failOpening(failure)),
         async go(step: "back" | "forward") {
             router.history[step]();
+            await settle();
+        },
+        /** 別の画面へ移って、戻ってくる。 */
+        async leaveAndReturn() {
+            router.history.push("/studies");
+            await settle();
+            expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+            router.history.back();
             await settle();
         },
         async paste(text: string) {
@@ -445,6 +462,39 @@ describe("並べた駒から見つかった局面", () => {
         expect(place()).toBe(closes ? "1手目 ☗2六歩" : "0手目 開始局面");
     });
 
+    it("離れて戻っても、並べかけの盤と、並べた盤へ戻る道を残す", async () => {
+        const hirate = startView({ start: HIRATE, startPly: 0, moves: [] });
+        const placing = { ...book, placed: async () => found(["2g2f"]) };
+        const { press, leaveAndReturn } = await show(hirate, NOTHING, placing);
+        await press("局面を探す");
+        await press("駒を並べる");
+        await press("初期配置");
+        await leaveAndReturn();
+        expect(foundRows()).toHaveLength(1);
+        await press("空の盤");
+        await press("元に戻す");
+        expect(foundRows()).toHaveLength(1);
+    });
+
+    it("別の局面から並べ直した後に離れて、前に並べていた画面へ戻っても、いまの盤を残す", async () => {
+        const hirate = startView({ start: HIRATE, startPly: 0, moves: [] });
+        const placing = { ...book, placed: async () => found(["2g2f"]) };
+        const { router, press } = await show(hirate, NOTHING, placing);
+        await press("局面を探す");
+        await press("駒を並べる");
+        await press("初期配置");
+        await press(/^1手目 ☗2六歩/);
+        await press("局面を探す");
+        await press("駒を並べる");
+        router.history.push("/studies");
+        await settle();
+        router.history.go(-3);
+        await settle();
+        expect(router.history.location.state.book?.view).toMatchObject({ panel: "place", ply: 0 });
+        expect(screen.queryByText("置いた駒を含む定跡の局面が、ここに出ます")).toBeNull();
+        expect(foundRows()).toHaveLength(1);
+    });
+
     it("似た局面を頼んで開き直したら、続けて似た局面を探す", async () => {
         const lost = { ...book.getState(), failure: "gone" as const };
         const broken: OpenBook = {
@@ -620,6 +670,12 @@ describe("画像の局面", () => {
         screen.getByText(IMAGE.name);
         await press("この局面を開く");
         expect(place()).toBe("1手目 ☗2六歩");
+    });
+
+    it("離れて戻っても、渡した画像を残す", async () => {
+        const { leaveAndReturn } = await openPictured(hirate, "開き直す");
+        await leaveAndReturn();
+        screen.getByText(IMAGE.name);
     });
 
     it("定跡にある局面なら、定跡の手順の中の手数と名前で開く", async () => {

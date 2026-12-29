@@ -169,9 +169,10 @@ export function OpenAsIs({ draft, setDraft, reverse, busy }: OpenAsIsProps) {
     const assessed = assess(draft, position);
     const { line } = assessed;
     const missing = missingText(assessed, notation);
-    const said =
-        refusal(assessed, position, notation) ||
-        (missing && `${t("bookPage.image.missing")}: ${missing}`);
+    const said = busy
+        ? t("bookPage.image.reading")
+        : refusal(assessed, position, notation) ||
+          (missing && `${t("bookPage.image.missing")}: ${missing}`);
     const form = useRef<HTMLFieldSetElement>(null);
     useEffect(() => {
         // 押したボタンは、この欄と入れ替わりに消える。
