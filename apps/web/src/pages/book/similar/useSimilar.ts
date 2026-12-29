@@ -1,4 +1,10 @@
-import type { BookProgress, OpenBook, SimilarPosition, SimilarQuery } from "@shogi/book-client";
+import type {
+    BookProgress,
+    BookState,
+    OpenBook,
+    SimilarPosition,
+    SimilarQuery,
+} from "@shogi/book-client";
 import { useEffect, useRef, useState } from "react";
 
 /** 札の数。 */
@@ -26,6 +32,7 @@ export interface SimilarSearch extends Progress {
 interface Result extends Progress {
     /** どの局面の、何度目の探しか。 */
     key: string;
+    additions: BookState["additions"];
 }
 
 const STARTED: Progress = { found: [], status: "searching", slow: false, percent: null };
@@ -36,9 +43,10 @@ interface Request {
     exclude: readonly string[];
 }
 
-/** 似た局面を近い順に探す。`query` が null の間は探さない。 */
+/** 似た局面を近い順に探す。`query` が null の間は探さない。足した手が替わったら、探し直す。 */
 export function useSimilar(
     book: Pick<OpenBook, "similar">,
+    additions: BookState["additions"],
     query: SimilarQuery | null,
     exclude = NONE,
 ): SimilarSearch {
@@ -59,7 +67,7 @@ export function useSimilar(
         const update = (change: Partial<Progress>) => {
             if (signal.aborted) return;
             latest = { ...latest, ...change };
-            setResult({ ...latest, key });
+            setResult({ ...latest, key, additions });
         };
         // 近さと、言葉にした違いの数は、順がずれることがある。長くかかって札を見せた後は、動かさない。
         const finish = (found = latest.found) =>
@@ -85,15 +93,16 @@ export function useSimilar(
             () => update({ status: "failed" }),
         );
         return () => controller.abort();
-    }, [book, text, key]);
+    }, [book, additions, text, key]);
 
     // 前の局面の札を、次の局面のものとして見せない。
-    const progress = result?.key === key ? result : STARTED;
+    const isCurrent = result?.key === key && result.additions === additions;
+    const progress = isCurrent ? result : STARTED;
     return {
         ...progress,
         stop() {
             running.current?.abort();
-            setResult({ ...progress, key, status: "stopped" });
+            setResult({ ...progress, key, additions, status: "stopped" });
         },
         retry: () => setAttempt((n) => n + 1),
     };

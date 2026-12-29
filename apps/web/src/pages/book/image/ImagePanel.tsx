@@ -380,7 +380,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
     const allBeside = !phone && beside >= ROWS_WIDTH;
     const none = matches?.length === 0;
     const unreadable = Boolean(state.failure || (failed && viewer.failure));
-    const search = useSimilar(book, known?.length === 0 ? { board } : null);
+    const search = useSimilar(book, state.additions, known?.length === 0 ? { board } : null);
     // 盤を直すたびに札を外すと、欄が縮んで、送った位置が先頭へ戻る。次の札がそろうまで、前の盤の札を残す。
     const [cards, setCards] = useState<{ found: SimilarPosition[]; flipped: boolean } | null>(null);
     const isEnough = search.slow && search.found.length >= (cards?.found.length ?? 0);

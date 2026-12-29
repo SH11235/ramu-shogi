@@ -70,6 +70,7 @@ function setup(
     };
     let override: BoardOverride | null = null;
     let give = (_: File) => {};
+    let touchAdditions = () => {};
     const file = new File([""], "board.png", { type: "image/png" });
     function Screen({ shown = true }: { shown?: boolean }) {
         const [image, setImage] = useState<ImageReview | null>({
@@ -78,6 +79,8 @@ function setup(
             unread: true,
         });
         const [shownOverride, setBoardOverride] = useState<BoardOverride | null>(null);
+        const [additions, setAdditions] = useState(book.getState().additions);
+        touchAdditions = () => setAdditions((now) => ({ ...now }));
         const slot = shownOverride?.slot;
         give = (next) => setImage({ id: next.name, file: next, unread: true });
         useLayoutEffect(() => {
@@ -87,7 +90,7 @@ function setup(
             image,
             setImage,
             book,
-            state: { ...book.getState(), failure: lost },
+            state: { ...book.getState(), additions, failure: lost },
             opening: null,
             view: { flipped: false },
             layout,
@@ -110,6 +113,8 @@ function setup(
         board: () => override,
         /** 別の画像を渡す。 */
         give: (next: File) => act(() => give(next)),
+        /** 足した手が替わる。 */
+        touchAdditions: () => act(() => touchAdditions()),
         /** 別の欄へ移って戻る。 */
         leaveAndReturn() {
             rendered.rerender(<Screen shown={false} />);
@@ -659,6 +664,30 @@ it("探し直す間に先後を入れ替えても、残した前の札の盤は�
     await act(async () => found.resolve(undefined));
     await waitFor(() => expect(card.closest("[inert]")).toBeNull());
     expect(screen.getByRole("button", { name: /違い/ }).innerHTML).not.toBe(before);
+});
+
+it("足した手が替わったら、同じ盤のまま引き直し、似た局面も探し直す", async () => {
+    reader.read.mockResolvedValue(readAs(cellsOf(KINGS)));
+    const { book, touchAdditions } = setup(WIDE);
+    vi.mocked(book.similar).mockImplementationOnce(async (_, onFound) => onFound(near(HIRATE)));
+    const card = await screen.findByRole("button", { name: /違い/ });
+    const before = card.innerHTML;
+    const found = deferred<undefined>();
+    vi.mocked(book.similar).mockImplementationOnce(async (_, onFound) => {
+        await found.promise;
+        onFound(near(KINGS));
+    });
+    touchAdditions();
+    await screen.findByText(t("bookPage.similar.searching"));
+    expect(card.closest("[inert]")).not.toBeNull();
+    await act(async () => found.resolve(undefined));
+    expect(named(/違い/).closest("[inert]")).toBeNull();
+    expect(named(/違い/).innerHTML).not.toBe(before);
+    vi.mocked(book.withBoard).mockResolvedValue(["0"]);
+    vi.mocked(book.route).mockResolvedValue(route([]));
+    touchAdditions();
+    await screen.findByText(t("bookPage.image.known"));
+    expect(screen.queryByText(t("bookPage.similar.title"))).toBeNull();
 });
 
 it("先後を入れ替えても同じ盤なら、札の盤をすぐ回し、次に駒を直しても戻さない", async () => {

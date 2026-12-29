@@ -151,6 +151,7 @@ export function SimilarPanel({
     const ready = searches && settled && (!isOutside || returning !== null);
     const search = useSimilar(
         book,
+        state.additions,
         ready ? { sfen: at.sfen } : null,
         ready ? reachable() : undefined,
     );

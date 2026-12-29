@@ -1,4 +1,4 @@
-import type { BookRoute, OpenBook, SimilarPosition } from "@shogi/book-client";
+import type { BookRoute, BookState, OpenBook, SimilarPosition } from "@shogi/book-client";
 import { useEffect, useState } from "react";
 import { walkLine } from "../positions";
 import { useBookViewer } from "../viewer/context";
@@ -11,6 +11,7 @@ export type Match = BookRoute & Pick<SimilarPosition, "sfen" | "turn" | "best">;
 
 interface Lookup {
     board: string;
+    additions: BookState["additions"];
     matches: Match[] | null;
 }
 
@@ -27,20 +28,21 @@ async function lookUp(book: OpenBook, board: string, signal: AbortSignal): Promi
     );
 }
 
-/** 定跡の中の、盤の駒がどれも同じ局面。画像に写らない手番と持ち駒は問わない。`board` が null の間は探さない。 */
-export function useMatches(board: string | null) {
-    const { book } = useBookViewer();
+/** 定跡の中の、盤の駒がどれも同じ局面。画像に写らない手番と持ち駒は問わない。 */
+export function useMatches(board: string) {
+    const { book, state } = useBookViewer();
+    const { additions } = state;
     const [lookup, setLookup] = useState<Lookup | null>(null);
-    const done = lookup !== null && lookup.board === board;
+    const done = lookup?.board === board && lookup.additions === additions;
     useEffect(() => {
-        if (board === null || done) return;
+        if (done) return;
         const controller = new AbortController();
         const settle = (matches: Match[] | null) => {
-            if (!controller.signal.aborted) setLookup({ board, matches });
+            if (!controller.signal.aborted) setLookup({ board, additions, matches });
         };
         lookUp(book, board, controller.signal).then(settle, () => settle(null));
         return () => controller.abort();
-    }, [book, board, done]);
+    }, [book, additions, board, done]);
     return {
         /** 探し終えるまでは null。 */
         matches: done ? lookup.matches : null,
