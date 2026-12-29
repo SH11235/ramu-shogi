@@ -11,7 +11,7 @@ import { createKept } from "./kept";
 /** 札の数。 */
 export const SHOWN = 3;
 /** これより長くかかる探しにだけ、進みと、やめるボタンを出す。短い探しで出すと、ちらつく。 */
-export const SLOW_MS = 2000;
+const SLOW_MS = 2000;
 const NONE: readonly string[] = [];
 
 interface Progress {

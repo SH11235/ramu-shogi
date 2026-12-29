@@ -797,6 +797,19 @@ it("四隅を動かしても同じ盤に読めたら、似た局面を探し直�
     expect(book.similar).toHaveBeenCalledTimes(1);
 });
 
+it("四隅を動かして別の盤に読めたら、引き終わるまで、前に読んだ盤で見つけた局面を出さない", async () => {
+    reader.read
+        .mockResolvedValueOnce(readAs(cellsOf(HIRATE)))
+        .mockResolvedValueOnce(readAs(cellsOf(KINGS)));
+    const { book } = setup(WIDE, [route([])]);
+    await screen.findByText(t("bookPage.image.known"));
+    vi.mocked(book.withBoard).mockReturnValue(new Promise(() => {}));
+    load(90);
+    fireEvent.keyDown(named(t("bookPage.image.topLeft")), { key: "ArrowDown" });
+    await waitFor(() => expect(book.withBoard).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(t("bookPage.image.known"))).toBeNull();
+});
+
 it("直した盤を引けなければ、前の盤の似た局面を残さず、画像を読み直す間は、引けなかったとも言わない", async () => {
     const cells = cellsOf(HIRATE);
     cells[40] = { piece: "K", choices: ["K", ""], doubtful: false };

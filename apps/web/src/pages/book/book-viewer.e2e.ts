@@ -962,6 +962,39 @@ for (const size of [
     });
 }
 
+for (const size of [
+    [1280, 800],
+    [390, 664],
+] as const) {
+    test(`${size.join("×")} で画像から開いた局面を見た後、戻るボタンでも、別の画面から戻っても、画像の欄に着く`, async ({
+        page,
+    }) => {
+        await openSample(page, size, "&ply=6");
+        const buffer = await board(page).screenshot();
+        const chooser = page.waitForEvent("filechooser");
+        await openEntry(page, "画像から");
+        await (await chooser).setFiles({ name: "board.png", mimeType: "image/png", buffer });
+        const open = page.locator("main").getByRole("button", { name: "この局面を開く" });
+        await expect(open.first()).toBeVisible({ timeout: 20_000 });
+        await open.first().click();
+        await at(page, 6);
+        await next(page).click();
+        await at(page, 7);
+        await page.getByRole("button", { name: /^画像へ(戻る)?$/ }).click();
+        await expect(panelTitle(page, "画像から")).toBeVisible();
+        await expect(open.first()).toBeVisible();
+
+        const studies = page.getByRole("link", { name: "研究ノート", exact: true }).first();
+        if (!(await studies.isVisible()))
+            await page.getByRole("button", { name: "メニュー" }).click();
+        await studies.click();
+        await expect(page).toHaveURL(/\/studies/);
+        await page.goBack();
+        await expect(panelTitle(page, "画像から")).toBeVisible({ timeout: 20_000 });
+        await expect(open.first()).toBeVisible();
+    });
+}
+
 test("画像と並べかけの盤は、読み込み直すと閲覧に戻る", async ({ page }) => {
     await openSample(page, [1280, 800], "&ply=6");
     await openEntry(page, "駒を並べる");

@@ -149,6 +149,8 @@ async function show(
     return {
         router,
         onClose,
+        /** 離れたときに渡したもの。 */
+        left: () => left,
         failOpening: (failure: OpenFailure | null) => act(async () => failOpening(failure)),
         async go(step: "back" | "forward") {
             router.history[step]();
@@ -517,6 +519,14 @@ describe("並べた駒から見つかった局面", () => {
         expect(foundRows()).toHaveLength(1);
     });
 
+    it("離れるときに、最後に替えた盤の向きを渡す", async () => {
+        const { router, left } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
+        await pressKey("f");
+        router.history.push("/studies");
+        await settle();
+        expect(left()?.flipped).toBe(true);
+    });
+
     it("別の局面から並べ直した後に離れて、前に並べていた画面へ戻っても、いまの盤を残す", async () => {
         const hirate = startView({ start: HIRATE, startPly: 0, moves: [] });
         const placing = { ...book, placed: async () => found(["2g2f"]) };
@@ -778,6 +788,17 @@ describe("画像の局面", () => {
         expect(place()).toBe("2手目 ☖8四歩");
         // 開いた手順の上に戻れば、手を進めていても、欄へ戻れる。
         await pressKey("b");
+        screen.getByText(IMAGE.name);
+    });
+
+    it("画像の欄へ戻ってもう一度開いた後、ブラウザの戻るで前に開いた局面へ移っても、画像の欄へ戻れる", async () => {
+        const { press, go } = await openPictured(startView(YAGURA, 2, { opening: "yagura" }));
+        await press("画像へ戻る");
+        await press("この局面を開く");
+        await go("back");
+        await go("back");
+        expect(title()).toBe("画像の局面");
+        await press("画像へ戻る");
         screen.getByText(IMAGE.name);
     });
 
