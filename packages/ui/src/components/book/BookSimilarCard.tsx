@@ -16,6 +16,7 @@ import { BookNoValue, BookScore } from "./BookText";
 type Difference =
     | { kind: "moved"; from: string; to: string; piece: string; foundPiece: string }
     | { kind: "missing" | "added"; square: string; piece: string }
+    | { kind: "replaced"; square: string; piece: string; foundPiece: string }
     | { kind: "hand"; side: Player; piece: string; count: number; foundCount: number }
     | { kind: "turn"; found: Player }
     | { kind: "pawnsTraded"; squares: readonly [string, string]; traded: boolean };
@@ -93,6 +94,13 @@ function describe(diff: Difference, labels: Labels, notation: MoveDisplayNotatio
             const turned = diff.piece === diff.foundPiece ? "" : `${name(diff.piece)} `;
             return labels.now(`${found} ${square(diff.to)}`, `${turned}${square(diff.from)}`);
         }
+        case "replaced": {
+            const [found, now] = [diff.foundPiece, diff.piece].map(sideOf);
+            return labels.now(
+                withTurnMark(found, placed(diff.square, diff.foundPiece)),
+                now === found ? name(diff.piece) : withTurnMark(now, name(diff.piece)),
+            );
+        }
         default: {
             const piece = withTurnMark(sideOf(diff.piece), placed(diff.square, diff.piece));
             return diff.kind === "added" ? labels.present(piece) : labels.absent(piece);
@@ -101,7 +109,15 @@ function describe(diff: Difference, labels: Labels, notation: MoveDisplayNotatio
 }
 
 /** 盤の枠では示せない持ち駒を先に書き、手番は終わりに添える。 */
-const ORDER = { hand: 0, moved: 1, missing: 1, added: 1, pawnsTraded: 1, turn: 2 } as const;
+const ORDER = {
+    hand: 0,
+    moved: 1,
+    missing: 1,
+    added: 1,
+    replaced: 1,
+    pawnsTraded: 1,
+    turn: 2,
+} as const;
 
 /**
  * 見つかった局面が、探した局面とどこが違うかを、1 行に 1 つ。どの行も見つかった局面のことを言い、

@@ -108,6 +108,8 @@ export type Difference =
     | { kind: "moved"; from: SquareCode; to: SquareCode; piece: PieceCode; foundPiece: PieceCode }
     | { kind: "missing"; square: SquareCode; piece: PieceCode }
     | { kind: "added"; square: SquareCode; piece: PieceCode }
+    /** 同じ升の駒が替わった。 */
+    | { kind: "replaced"; square: SquareCode; piece: PieceCode; foundPiece: PieceCode }
     | { kind: "pawnsTraded"; squares: [SquareCode, SquareCode]; traded: boolean }
     | { kind: "hand"; side: Side; piece: PieceCode; count: number; foundCount: number }
     | { kind: "turn"; found: Side };
@@ -118,7 +120,7 @@ export interface SimilarPosition {
     turn: Side;
     /** 違い。大きいものから順。 */
     differences: Difference[];
-    /** 違いを言葉にしたときの数。同じ駒の動きは 1 つ、持ち駒は駒の種類ごとに 1 つ。 */
+    /** 違いを言葉にしたときの数。同じ駒の動きと、同じ升の駒の替わりは 1 つ、持ち駒は駒の種類ごとに 1 つ。 */
     changes: number;
     /** 違う升の数と、持ち駒の違いの数の合計。 */
     places: number;

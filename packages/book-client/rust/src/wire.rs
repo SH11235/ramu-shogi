@@ -179,6 +179,11 @@ pub enum Difference {
         square: String,
         piece: String,
     },
+    Replaced {
+        square: String,
+        piece: String,
+        found_piece: String,
+    },
     PawnsTraded {
         squares: [String; 2],
         traded: bool,

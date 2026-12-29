@@ -148,6 +148,18 @@ fn a_bare_board_ignores_turn_and_hands_and_may_lack_kings() {
 }
 
 #[test]
+fn a_replaced_piece_is_one_difference() {
+    let reader = open(bytes(DB, &[entry("", &[("2g2f", 0)])]));
+    let board = "lnsgkgrnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL".to_string();
+    let found = search(&reader, &SimilarQuery::Board { board }, 1, 4);
+    assert_eq!(found[0].changes, 1);
+    assert_eq!(
+        serde_json::to_value(&found[0].differences).unwrap(),
+        json!([{ "kind": "replaced", "square": "3a", "piece": "r", "foundPiece": "s" }])
+    );
+}
+
+#[test]
 fn only_what_really_differs_is_counted() {
     // 3 筋の歩を交換した後で、手に入れた歩を後手だけが打ってある。
     let found = "lnsgkgsnl/1r5b1/pppppp1pp/9/8p/9/PPPPPP1P1/1B5R1/LNSGKGSNL b P";

@@ -183,14 +183,14 @@ impl Similar {
             return Ok(());
         }
         // 歩の交換で増えるはずの持ち駒がもう打ってあると、枚数の同じ持ち駒も違いとして届く。
-        let differences: Vec<_> = differences
+        let differences = differences
             .into_iter()
             .flat_map(|difference| split_trade(difference, &board))
             .map(|difference| self.describe(&difference, &board))
             .filter(|difference| {
                 !matches!(difference, Difference::Hand { count, found_count, .. } if count == found_count)
             })
-            .collect();
+            .fold(Vec::new(), join_replaced);
         found.push(SimilarPosition {
             sfen: board.sfen(),
             turn: board.turn.into(),
@@ -267,6 +267,46 @@ fn split_trade(difference: Found, found: &Board) -> Vec<Found> {
     let gone = squares.into_iter().zip(pawns);
     gone.map(|(square, piece)| Found::Missing(Placed { square, piece }))
         .collect()
+}
+
+/// 同じ升の駒が替わった違いは、無くなった駒と増えた駒に分かれて届くので、1 つにまとめる。
+fn join_replaced(mut joined: Vec<Difference>, difference: Difference) -> Vec<Difference> {
+    use Difference::{Added, Missing, Replaced};
+    let replaced = joined.iter().enumerate().find_map(|(i, kept)| {
+        let ((
+            Missing { square, piece },
+            Added {
+                square: at,
+                piece: found,
+            },
+        )
+        | (
+            Added {
+                square: at,
+                piece: found,
+            },
+            Missing { square, piece },
+        )) = (kept, &difference)
+        else {
+            return None;
+        };
+        (square == at).then(|| {
+            let (square, piece, found_piece) = (square.clone(), piece.clone(), found.clone());
+            (
+                i,
+                Replaced {
+                    square,
+                    piece,
+                    found_piece,
+                },
+            )
+        })
+    });
+    match replaced {
+        Some((i, replaced)) => joined[i] = replaced,
+        None => joined.push(difference),
+    }
+    joined
 }
 
 /// 局面の 1 位の手。

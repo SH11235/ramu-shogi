@@ -57,6 +57,14 @@ it("違いを全部、見つかった局面の形で書き、探した局面の�
     ]);
 });
 
+it("同じ升の駒が替わっていれば、見つかった局面の駒に、探した局面の駒を添える", () => {
+    const replaced = (piece: string, foundPiece: string) =>
+        [{ kind: "replaced", square: "7a", piece, foundPiece }] as const;
+    expect(differenceLines(replaced("r", "s"), labels, "japanese")).toEqual(["☖7一銀（今 飛）"]);
+    expect(differenceLines(replaced("R", "s"), labels, "japanese")).toEqual(["☖7一銀（今 ☗飛）"]);
+    expect(differenceLines(replaced("r", "s"), labels, "western")).toEqual(["☖S 71（今 R）"]);
+});
+
 it("手番が違う局面だけを並べる所では、ほかの違いだけを書く", () => {
     const { container } = render(
         <BookSimilarCard {...{ labels, position }} saysTurn={false} onSelect={() => undefined} />,
