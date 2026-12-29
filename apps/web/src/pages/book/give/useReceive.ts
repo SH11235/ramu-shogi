@@ -43,6 +43,13 @@ export function useReceive({
             setEditor(null);
         };
     }, [isPlacing]);
+    // 画面を離れた後に読み終わっても、そこで見ている別の定跡を替えない。
+    useEffect(
+        () => () => {
+            latest.current += 1;
+        },
+        [],
+    );
 
     function openEditor(state: PasteEditorState, forPlacing: boolean) {
         setPlaces(forPlacing);

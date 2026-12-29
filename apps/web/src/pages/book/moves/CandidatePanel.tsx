@@ -80,6 +80,8 @@ export function CandidateBody(props: CandidatePanelProps) {
     const left = height - (lost ? lostHeight : 0);
     /** 低い窓で、知らせの上に 1 行も残らない。 */
     const crowded = lost && left < BOOK_COLUMNS_HEIGHT + layout.moveRow;
+    /** 表の代わりに、読めなくなった知らせだけを出す。低い窓では、知らせも入りきらない。 */
+    const onlyTells = crowded || (failure !== null && !reads);
     const scroller = useRef<HTMLDivElement>(null);
     useLayoutEffect(() => {
         if (at.sfen && scroller.current) scroller.current.scrollTop = 0;
@@ -89,7 +91,7 @@ export function CandidateBody(props: CandidatePanelProps) {
             ref={scroller}
             data-kifu-scroll={stacks ? "" : undefined}
             className={cn(
-                (stacks || crowded) && "overflow-y-auto",
+                (stacks || onlyTells) && "overflow-y-auto",
                 stacks && layout.pageHeight === layout.h && "overscroll-y-contain",
             )}
             style={{ maxHeight: rem(height) }}

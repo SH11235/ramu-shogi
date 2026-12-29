@@ -21,7 +21,7 @@ function show(surface: Give["surface"] = "popover") {
         openBook: vi.fn(),
         refuse: vi.fn(),
     } satisfies GiveTarget;
-    render(
+    const { unmount } = render(
         <GiveProvider target={target} surface={surface}>
             <GiveRow
                 waiting={null}
@@ -32,7 +32,7 @@ function show(surface: Give["surface"] = "popover") {
             <button type="button">盤</button>
         </GiveProvider>,
     );
-    return target;
+    return { ...target, unmount };
 }
 
 function paste(element: Element, text: string) {
@@ -213,6 +213,22 @@ describe("落とす", () => {
         await act(async () => giveHandle(null));
         await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
         expect(target.openRecord.mock.calls.map(([{ line }]) => line.moves)).toEqual([["2g2f"]]);
+    });
+
+    it("画面を離れた後に読み終わった棋譜は、開かない", async () => {
+        const target = show();
+        let giveHandle = (_handle: FileSystemHandle | null) => {};
+        const handle = new Promise<FileSystemHandle | null>((resolve) => {
+            giveHandle = resolve;
+        });
+        fireEvent.drop(
+            document.body,
+            dropped(new File([KIF], "a.kif"), () => handle),
+        );
+        target.unmount();
+        await act(async () => giveHandle(null));
+        await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+        expect(target.openRecord).not.toHaveBeenCalled();
     });
 
     it("落とした定跡ファイルは、次も選び直さずに開けるハンドルと一緒に渡す", async () => {

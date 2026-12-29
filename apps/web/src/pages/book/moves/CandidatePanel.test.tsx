@@ -772,11 +772,13 @@ it("候補手のある局面で検討中に読めなくなったら、行を残�
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.queryByRole("list")).toBeNull();
     // 知らせも入りきらなければ、ボタンまで送れる。
-    expect(screen.getByRole("alert").closest(".overflow-y-auto")).not.toBeNull();
+    const scroller = () => screen.getByRole("alert").closest(".overflow-y-auto");
+    expect(scroller()).not.toBeNull();
     // 見ているだけの間は、表の代わりに知らせる。
     rerender(<Page {...at} reading={undefined} failure="gone" />);
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.queryByRole("list")).toBeNull();
+    expect(scroller()).not.toBeNull();
 });
 
 it("似た局面まで送ったら、表の列の名前を上に残さない", async () => {

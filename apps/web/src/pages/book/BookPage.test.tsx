@@ -220,7 +220,9 @@ it("一覧へ離れてから戻ったら、開き直しで引き継いだ物で�
 it("一覧へ離れてから同じ定跡で何を開いても、並べかけの盤と画像を渡し、別の定跡には渡さない", async () => {
     const { start, finish, close } = await show();
     const { view } = setPanel(startView(hirateLine()), "place");
-    const again = async (...given: Parameters<typeof start>) => {
+    /** 渡された物をそのまま持って一覧へ離れ、次を開く。 */
+    const next = async (...given: Parameters<typeof start>) => {
+        page.left = page.work ?? page.left;
         await close();
         await start(...given);
         await finish();
@@ -230,19 +232,22 @@ it("一覧へ離れてから同じ定跡で何を開いても、並べかけの�
     await finish();
     expect(page.work).toBeUndefined();
     const now = withBoard(NOT_PLACED, HIRATE_PLACEMENT);
+    const sources = new Map([["found", { placing: now, before: view }]]);
     const image = { id: "board", file: new File([], "board.png"), unread: true };
-    page.left = { boards: { now, sources: new Map() }, image, similarAt: HIRATE };
-    const board = () => boardOf(page.work?.boards.now ?? NOT_PLACED);
-    await expect(again(SAMPLE, { view })).resolves.toMatchObject({ image, similarAt: null });
-    expect(board()).toBe(HIRATE_PLACEMENT);
-    await expect(again(SAMPLE)).resolves.toMatchObject({ image, similarAt: null });
-    expect(board()).toBe(HIRATE_PLACEMENT);
-    // 渡した画像より、前の画像を先に出さない。
+    page.left = { boards: { now, sources }, image, similarAt: HIRATE };
+    const kept = () => [boardOf(page.work?.boards.now ?? NOT_PLACED), page.work?.boards.sources];
+    await expect(next(SAMPLE)).resolves.toMatchObject({ image, similarAt: null });
+    expect(kept()).toEqual([HIRATE_PLACEMENT, sources]);
+    await expect(next(SAMPLE, { view })).resolves.toMatchObject({ image, similarAt: null });
+    expect(kept()).toEqual([HIRATE_PLACEMENT, sources]);
+    // 前の画像より、渡した画像を先に出す。
     const file = new File([], "next.png");
-    await expect(again(SAMPLE, { given: file })).resolves.toMatchObject({ image: { file } });
+    await expect(next(SAMPLE, { given: file })).resolves.toMatchObject({ image: { file } });
+    await expect(next(SAMPLE)).resolves.toMatchObject({ image: { file } });
+    expect(kept()).toEqual([HIRATE_PLACEMENT, sources]);
     // 手元の定跡で並べた盤は、付属の定跡で並べ始める盤にしない。
-    await expect(again(MINE, { view })).resolves.toBeUndefined();
-    await expect(again(SAMPLE, { view })).resolves.toBeUndefined();
+    await expect(next(MINE, { view })).resolves.toBeUndefined();
+    await expect(next(SAMPLE, { view })).resolves.toBeUndefined();
 });
 
 it("一覧から欄を開いて始めたら、その印を見方に付け、開き直しで引き継いだ見方には付けない", async () => {
