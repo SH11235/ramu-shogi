@@ -39,10 +39,14 @@ export function useAdditionEdits() {
     const store = removalsOf(book);
     const removals = useSyncExternalStore(store.subscribe, store.get);
 
-    /** `tooLarge` は、足せる数か読める大きさを超えたときの文。 */
+    /**
+     * `tooLarge` は、足せる数か読める大きさを超えたときの文。`unreadable` は、`work` の読むファイルを読めなく
+     * なったときの文。
+     */
     async function run<T>(
         work: () => Promise<T>,
         tooLarge = t("bookPage.added.full"),
+        unreadable = t("bookPage.moves.unreadable"),
     ): Promise<T | null> {
         setBusy(true);
         const outcome = await work().then(
@@ -62,7 +66,7 @@ export function useAdditionEdits() {
                       : code === "notBook"
                         ? t("bookPage.open.failure.notBook")
                         : code === "gone" || code === "permission"
-                          ? t("bookPage.moves.unreadable")
+                          ? unreadable
                           : t("bookPage.added.failed");
             actions.notify({ message });
         }
@@ -164,6 +168,7 @@ export function useAdditionEdits() {
             const moves = await run(
                 () => book.additions.importFile(file),
                 t("bookPage.added.tooLarge"),
+                t("bookPage.added.failed"),
             );
             if (moves === null) return;
             actions.notify({

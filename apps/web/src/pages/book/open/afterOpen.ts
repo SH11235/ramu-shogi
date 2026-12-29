@@ -1,5 +1,6 @@
 import type { BookSource, OpenBook, RecentBook } from "@shogi/book-client";
 import type { OpenOptions } from "../BookPage";
+import type { ImageReview } from "../image/reading";
 import { SAMPLE_ID } from "../sample";
 
 /** 定跡を開いた後に知らせること。 */
@@ -13,7 +14,7 @@ export interface AfterOpen {
     /** 次も開けるように、ブラウザに残すかを尋ねる。初めて開いたときと、残してあった写しが無くなったときだけ。 */
     offersStore: boolean;
     /** 定跡を開く前に棋譜や画像を渡されていたとき。 */
-    given: { message: string | null; image: File | null } | null;
+    given: { message: string | null; image: ImageReview | null } | null;
 }
 
 type OpenedFrom = Partial<Pick<AfterOpen, "given">> & Pick<OpenOptions, "made">;

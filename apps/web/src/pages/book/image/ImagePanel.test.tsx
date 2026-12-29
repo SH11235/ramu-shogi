@@ -72,10 +72,14 @@ function setup(
     let give = (_: File) => {};
     const file = new File([""], "board.png", { type: "image/png" });
     function Screen({ shown = true }: { shown?: boolean }) {
-        const [image, setImage] = useState<ImageReview | null>({ file, unread: true });
+        const [image, setImage] = useState<ImageReview | null>({
+            id: file.name,
+            file,
+            unread: true,
+        });
         const [shownOverride, setBoardOverride] = useState<BoardOverride | null>(null);
         const slot = shownOverride?.slot;
-        give = (next) => setImage({ file: next, unread: true });
+        give = (next) => setImage({ id: next.name, file: next, unread: true });
         useLayoutEffect(() => {
             override = shownOverride;
         }, [shownOverride]);

@@ -80,11 +80,11 @@ it.each([
 ] as const)("定跡を読めずに足せなければ (%s)、その理由を知らせる", async (code, reason) => {
     const notify = vi.fn();
     const error = Object.assign(new Error(), { name: "BookError", code });
-    const add = async () => Promise.reject(error);
+    const fail = async () => Promise.reject(error);
     const points = walkLine(LINE);
     const line = points.map((point) => ({ ...point, moves: [], passed: true }));
     const viewer = {
-        book: { additions: { add } },
+        book: { additions: { add: fail, importFile: fail } },
         view: startView(LINE, 2),
         line,
         current: line[2],
@@ -97,6 +97,9 @@ it.each([
     });
     await expect(act(() => result.current.add([]))).resolves.toBeNull();
     expect(notify).toHaveBeenCalledExactlyOnceWith({ message: t(reason) });
+    // 読めなかったのが、読み込もうとしたファイルなら、開いている定跡のこととは言わない。
+    await act(() => result.current.importFile(new File([], "足した手.db")));
+    expect(notify).toHaveBeenLastCalledWith({ message: t("bookPage.added.failed") });
 });
 
 it("手前の手の値が変わらなければ、変わったと言わない", async () => {

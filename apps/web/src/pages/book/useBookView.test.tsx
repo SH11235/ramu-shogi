@@ -10,7 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createTestBook, HIRATE } from "./book-test-support";
 import { unsavedView } from "./unsaved";
 import { useBookView } from "./useBookView";
-import { choose, fromEntrance, goTo, setPanel, startView } from "./view";
+import { choose, fromEntrance, goTo, openImage, setPanel, startView } from "./view";
 
 const LINE = { start: HIRATE, startPly: 0, moves: ["2g2f", "8c8d", "2f2e"] };
 
@@ -20,7 +20,7 @@ afterEach(() => vi.useRealTimers());
 async function show(initial = startView(LINE)) {
     const test = createTestBook({ "": "2g2f:44 7g7f:40" });
     const shown: { current: ReturnType<typeof useBookView> } = { current: undefined as never };
-    const image = { held: false };
+    const image: { held: string | null } = { held: null };
     function Page() {
         shown.current = useBookView(test.book, initial, image.held);
         return null;
@@ -138,7 +138,7 @@ it("手を送ってすぐ読み込み直しても、送った所が残る", asyn
 });
 
 it("渡された画像が残っていなければ、画像の欄を開いていた履歴へ戻っても、欄を閉じた画面にする", async () => {
-    const start = fromEntrance(setPanel(startView({ ...LINE, moves: [] }), "image").view);
+    const start = fromEntrance(openImage(startView({ ...LINE, moves: [] }), "first").view);
     const { router, wait, shown, image, saved } = await show();
     const book = { id: "sample", view: start };
     await act(() => router.navigate({ to: "/book", state: { book } } as never));
@@ -149,7 +149,7 @@ it("渡された画像が残っていなければ、画像の欄を開いてい�
     expect(shown.current.view.panel).toBe("moves");
     expect(saved()?.panel).toBe("moves");
     // 後から別の画像を渡しても、前の画像の欄だった所には出さない。
-    image.held = true;
+    image.held = "second";
     await act(async () => router.history.forward());
     await wait(0);
     await act(async () => router.history.back());
@@ -160,8 +160,28 @@ it("渡された画像が残っていなければ、画像の欄を開いてい�
 });
 
 it("画像の欄の履歴から描き始めたときも、画像が無ければ、欄を閉じた画面にして履歴に書く", async () => {
-    const { shown, wait, saved } = await show(setPanel(startView(LINE), "image").view);
+    const { shown, wait, saved } = await show(openImage(startView(LINE), "first").view);
     await wait(0);
     expect(shown.current.view.panel).toBe("moves");
     expect(saved()?.panel).toBe("moves");
+});
+
+it("画像の欄を開いていた履歴へ戻ったら、いま持っている画像のものなら欄を開き、前の画像のものなら閉じる", async () => {
+    const { router, shown, wait, image } = await show();
+    const give = async (id: string, usi: string) => {
+        image.held = id;
+        act(() => shown.current.update((view) => openImage(view, id)));
+        act(() => shown.current.update((view) => choose(view, usi, LINE.moves, 0)));
+        await wait(0);
+    };
+    const back = async () => {
+        await act(async () => router.history.back());
+        await wait(0);
+        return shown.current.view.panel;
+    };
+    await give("first", "7g7f");
+    await give("second", "1g1f");
+    await expect(back()).resolves.toBe("image");
+    await expect(back()).resolves.toBe("moves");
+    await expect(back()).resolves.toBe("moves");
 });

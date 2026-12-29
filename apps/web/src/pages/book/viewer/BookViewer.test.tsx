@@ -15,7 +15,7 @@ import type { AfterOpen } from "../open/afterOpen";
 import { openFailure as describeFailure } from "../open/failure";
 import { walkLine } from "../positions";
 import { SAMPLE_ID, sampleLine } from "../sample";
-import { type BookView, fromEntrance, setPanel, startView } from "../view";
+import { type BookView, fromEntrance, openImage, setPanel, startView } from "../view";
 import { BookViewer } from "./BookViewer";
 import { useBookViewer } from "./context";
 
@@ -701,8 +701,9 @@ describe("画像の局面", () => {
     });
 
     it("入口で渡したら、題は定跡の名前で、開いた後も戻る道を出さない", async () => {
-        const view = fromEntrance(setPanel(hirate, "image").view);
-        const { press } = await show(view, { ...NOTHING, given: { message: null, image: IMAGE } });
+        const view = fromEntrance(openImage(hirate, "given").view);
+        const image = { id: "given", file: IMAGE, unread: true };
+        const { press } = await show(view, { ...NOTHING, given: { message: null, image } });
         expect(title()).toBe("付属の定跡");
         await press("この局面を開く");
         expect(title()).toBe("画像の局面");
@@ -719,7 +720,7 @@ describe("画像の局面", () => {
     it("画像が残っていなければ、スマホでも手送りと検討のボタンを出す", async () => {
         width = 390;
         height = 664;
-        await show(setPanel(hirate, "image").view);
+        await show(openImage(hirate, "lost").view);
         expect(screen.getByRole("button", { name: "1 手進む（→）" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "検討" })).toBeTruthy();
     });
@@ -735,7 +736,7 @@ describe("入口から始めた駒並べ", () => {
     });
 
     it("画像が残っていなければ、候補手を出し、題の横から別の定跡へ移れるようにする", async () => {
-        const { onClose } = await show(fromEntrance(setPanel(hirate, "image").view));
+        const { onClose } = await show(fromEntrance(openImage(hirate, "lost").view));
         screen.getByRole("button", { name: "検討" });
         expect(title()).not.toBe("付属の定跡");
         await pressKey("Escape");

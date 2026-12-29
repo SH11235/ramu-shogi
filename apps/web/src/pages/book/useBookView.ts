@@ -19,14 +19,14 @@ declare module "@tanstack/react-router" {
 const REPLACE_DELAY = 300;
 
 /**
- * いまの手順と局面。ブラウザの履歴・URL・端末の「最後に見ていた手順」と合わせる。`hasImage` は、渡された画像を
- * 持っているか。画像は履歴に残らないので、無ければ、画像の欄を開いていた履歴も、欄を閉じた画面にする。
+ * いまの手順と局面。ブラウザの履歴・URL・端末の「最後に見ていた手順」と合わせる。`image` は、いま持っている
+ * 画像の印。画像は履歴に残らないので、ほかの画像の欄を開いていた履歴は、欄を閉じた画面にする。
  */
-export function useBookView(book: OpenBook, initial: BookView, hasImage: boolean) {
+export function useBookView(book: OpenBook, initial: BookView, image: string | null) {
     const router = useRouter();
     const { history } = router;
     const withoutImage = (saved: BookView) =>
-        saved.panel === "image" && !hasImage ? setPanel(saved, "moves").view : saved;
+        saved.panel === "image" && saved.image !== image ? setPanel(saved, "moves").view : saved;
     const [view, setView] = useState(() => withoutImage(initial));
     const latest = useRef(view);
     const pending = useRef<ReturnType<typeof setTimeout>>(undefined);

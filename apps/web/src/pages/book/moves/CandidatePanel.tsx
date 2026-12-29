@@ -77,6 +77,9 @@ export function CandidateBody(props: CandidatePanelProps) {
     // 検討の間は読めた手を残すので、読めなくなったことは表の下で知らせ、行を動かさない。
     const lost = failure !== null && reads && !stacks;
     const [lostHeight, setLostHeight] = useState(0);
+    const left = height - (lost ? lostHeight : 0);
+    /** 低い窓で、知らせの上に 1 行も残らない。 */
+    const crowded = lost && left < BOOK_COLUMNS_HEIGHT + layout.moveRow;
     const scroller = useRef<HTMLDivElement>(null);
     useLayoutEffect(() => {
         if (at.sfen && scroller.current) scroller.current.scrollTop = 0;
@@ -113,10 +116,7 @@ export function CandidateBody(props: CandidatePanelProps) {
                     className="md:px-3"
                 />
             )}
-            <CandidatePanel
-                {...props}
-                height={stacks ? undefined : height - (lost ? lostHeight : 0)}
-            />
+            {!crowded && <CandidatePanel {...props} height={stacks ? undefined : left} />}
             {lost && (
                 <div
                     ref={(element) => {

@@ -48,6 +48,8 @@ import {
     goTo,
     isBrowsing,
     isUntouched,
+    newMark,
+    openImage,
     openLine,
     openSimilar,
     setPanel,
@@ -75,7 +77,6 @@ import { ViewerMenu } from "./ViewerMenu";
 
 /** 定跡を開き直しても、開く前の画面から戻ってきても、引き継ぐもの。 */
 export interface ViewerWork {
-    view: BookView;
     boards: Boards;
     image: ImageReview | null;
     similarAt: string | null;
@@ -302,9 +303,9 @@ export function BookViewer({
 }: BookViewerProps) {
     const state = useSyncExternalStore(book.subscribe, book.getState);
     const [image, setImage] = useState<ImageReview | null>(
-        work?.image ?? (after.given?.image ? { file: after.given.image, unread: true } : null),
+        work?.image ?? after.given?.image ?? null,
     );
-    const { view, latestView, update } = useBookView(book, initial, image !== null);
+    const { view, latestView, update } = useBookView(book, initial, image?.id ?? null);
     const { probe, layout } = useBookLayout();
     const room = useNoticeRoom(layout);
     const { moves: shownMoves, failure, ...shown } = useBookLine(book, view, state.additions);
@@ -322,7 +323,7 @@ export function BookViewer({
     useLayoutEffect(() => {
         latest.current = { boards, image, similarAt };
     }, [boards, image, similarAt]);
-    const onUnmount = useEffectEvent(() => onLeave({ ...latest.current, view: latestView() }));
+    const onUnmount = useEffectEvent(() => onLeave(latest.current));
     useEffect(() => () => onUnmount(), []);
     const [preview, setPreview] = useState<{ at: string; usi: string } | null>(null);
     const [override, setBoardOverride] = useState<BoardOverride | null>(null);
@@ -401,8 +402,9 @@ export function BookViewer({
         },
         closePanel: () => (entering ? onClose() : update((now) => setPanel(now, "moves"))),
         openImage(file) {
-            setImage({ file, unread: true });
-            update((now) => setPanel(now, "image"));
+            const id = newMark();
+            setImage({ id, file, unread: true });
+            update((now) => openImage(now, id));
         },
         flip: () => update(flip),
         notify: (next) => notify(next),
@@ -411,7 +413,7 @@ export function BookViewer({
         openBook(source, { keepView, view: chosen } = {}) {
             // いまの手順で開くファイルは、この画面で作ったものだけ。
             const kept = keepView ? latestView() : chosen;
-            const carry = (): ViewerWork => ({
+            const carry = () => ({
                 ...latest.current,
                 view: latestView(),
                 boards: carryOver(latest.current.boards),

@@ -1,4 +1,5 @@
 import type { Player } from "@shogi/app-core";
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { BookChoice } from "@shogi/ui/components/book/BookChoice";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
@@ -194,7 +195,10 @@ export function OpenAsIs({ draft, setDraft, reverse, busy }: OpenAsIsProps) {
         >
             <Turn {...controls} />
             <Hands {...controls} remaining={assessed.remaining} />
-            <p className="min-h-5 font-medium" role="status">
+            <p
+                className={cn("min-h-5", busy ? "text-xs text-wafuu-sumi-light" : "font-medium")}
+                role="status"
+            >
                 {said}
             </p>
             <div className="flex gap-2">

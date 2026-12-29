@@ -767,6 +767,10 @@ it("候補手のある局面で検討中に読めなくなったら、行を残�
     const rows = screen.getByRole("list");
     expect(rows.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(tableHeight()).toBe(rem(52));
+    // 1 行も残らない低い窓では、押せない行の切れ端を出さない。
+    rerender(<Page {...at} height={90} failure="gone" />);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByRole("list")).toBeNull();
     // 見ているだけの間は、表の代わりに知らせる。
     rerender(<Page {...at} reading={undefined} failure="gone" />);
     expect(screen.getAllByRole("alert")).toHaveLength(1);

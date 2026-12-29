@@ -64,6 +64,11 @@ export interface BookView extends BookRoute {
      * 入口から欄で始めて、後ろの盤をまだ見ても動かしてもいない。欄を閉じると、選んでいない盤でなく、入口へ戻る。
      */
     startsInPanel?: boolean;
+    /**
+     * 最後に渡された画像の印。画像は履歴に残らないので、画像の欄を開いていた履歴が、いま持っている画像のものかを
+     * 見分ける。
+     */
+    image?: string;
 }
 
 export interface ViewChange {
@@ -333,7 +338,7 @@ export interface OpenLineOptions extends Partial<Pick<OpenedLine, "names" | "cut
     flipped?: boolean;
 }
 
-const newMark = () =>
+export const newMark = () =>
     [...crypto.getRandomValues(new Uint8Array(8))]
         .map((byte) => byte.toString(16).padStart(2, "0"))
         .join("");
@@ -480,6 +485,10 @@ export function setPanel(view: BookView, panel: BookPanel): ViewChange {
     return { view: next, history: isBrowsing(next) || panel === view.panel ? "replace" : "push" };
 }
 
+/** 印 `image` の画像を渡されて、画像の欄を開く。 */
+export const openImage = (view: BookView, image: string): ViewChange =>
+    setPanel({ ...view, image }, "image");
+
 /** 自分で回した向きは、前の画面へ戻っても変えない。 */
 export const flip = (view: BookView): ViewChange =>
     same({
@@ -547,9 +556,10 @@ const isOpened = (value: unknown): value is OpenedLine => {
 /** `history.state` か端末に残っていたもの。前の版が書いた形なら null。 */
 export function restoreView(value: unknown): BookView | null {
     if (!isRoute(value)) return null;
-    const { opened, before, given, panel, flipped, left, startsInPanel } =
+    const { opened, before, given, panel, flipped, left, startsInPanel, image } =
         value as Partial<BookView>;
     if (!isOpened(opened) || !isOptional(given, "string")) return null;
+    if (image !== undefined && typeof image !== "string") return null;
     if (startsInPanel !== undefined && typeof startsInPanel !== "boolean") return null;
     if (left !== undefined && !(Array.isArray(left) && left.every(isRoute))) return null;
     if (!BOOK_PANELS.some((name) => name === panel) || typeof flipped !== "boolean") return null;

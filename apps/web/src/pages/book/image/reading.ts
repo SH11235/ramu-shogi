@@ -41,6 +41,8 @@ export interface Draft {
 
 /** 渡された画像と、読み取って直した分。 */
 export interface ImageReview {
+    /** `BookView` の `image` に書く印。 */
+    id: string;
     file: File;
     /** 利用者が合わせた四隅。 */
     corners?: BoardCorners;

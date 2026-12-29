@@ -36,9 +36,10 @@ import {
     fromEntrance,
     isBrowsing,
     lineEnd,
+    newMark,
+    openImage,
     panelAfterReload,
     restoreView,
-    setPanel,
     startView,
 } from "./view";
 import { BookViewer, type ViewerWork } from "./viewer/BookViewer";
@@ -57,7 +58,7 @@ export interface OpenOptions {
     /** この画面で書き出したか切り出したファイル。 */
     made?: boolean;
     /** いまの画面から引き継ぐもの。開き直す間も盤は動かせるので、開き終えてから取り出す。 */
-    carry?: () => ViewerWork;
+    carry?: () => ViewerWork & { view: BookView };
 }
 
 /** 開き直すときも変わらない、開く所。 */
@@ -135,11 +136,12 @@ export default function BookPage() {
                 (name && sampleView(name)) ??
                 (last && seenView(last, book.id)) ??
                 fromBranch(await book.opening());
-            const image = given instanceof File ? given : null;
+            const image =
+                given instanceof File ? { id: newMark(), file: given, unread: true } : null;
             const seen = async () =>
                 kept ?? { ...(await first()), panel: panelAfterReload(link?.view) };
             // 画像の後ろに、前に見ていた手順を置かない。画像の局面が、その続きに見える。
-            const base = image ? setPanel(startView(hirateLine()), "image").view : await seen();
+            const base = image ? openImage(startView(hirateLine()), image.id).view : await seen();
             // 渡された棋譜は、前に見ていた盤の向きに合わせない。
             const view = given ? { ...base, flipped: false } : base;
             const record =
@@ -164,12 +166,15 @@ export default function BookPage() {
         }
     }
 
-    /** 前の画面を引き継がずに開いたもの。入口からもう一度並べるときだけは、並べかけの続きから始める。 */
+    /**
+     * 前の画面を引き継がずに開いたもの。入口から同じ定跡でもう一度並べるときだけは、並べかけの続きから始める。
+     */
     function opensAnew(found: Opened): Opened {
         const view = fromEntrance(found.view);
-        const boards = view.panel === "place" && opened?.work?.boards;
+        const again = view.panel === "place" && opened?.book.id === found.book.id;
+        const boards = again && opened.work?.boards;
         const work = boards
-            ? { view, boards: placeAgain(boards), image: null, similarAt: null }
+            ? { boards: placeAgain(boards), image: null, similarAt: null }
             : undefined;
         return { ...found, view, work };
     }
