@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { deferred } from "../book-test-support";
 import type { Give } from "./context";
 import type { GiveTarget } from "./useReceive";
 
@@ -175,29 +176,42 @@ describe("棋譜を貼る", () => {
     });
 });
 
-it("ファイルを選んでいる間に画面を離れたら、選んだものは開かない", async () => {
-    let choose = (_file: File) => {};
-    const startChoosing = async (name: string) => {
-        pickWithInput.mockReturnValueOnce(
-            new Promise((resolve) => {
-                choose = resolve;
-            }),
-        );
+describe("ファイルを選ぶ", () => {
+    /** 押して、選び終わるのを待たせる。 */
+    async function startChoosing(name: string) {
+        const { promise, resolve } = deferred<File | null>();
+        pickWithInput.mockReturnValueOnce(promise);
         fireEvent.click(await screen.findByRole("button", { name }));
-    };
-    const kifu = show();
-    fireEvent.click(screen.getByRole("button", { name: "棋譜を貼る" }));
-    await startChoosing("ファイルを選ぶ");
-    kifu.unmount();
-    await act(async () => choose(new File([KIF], "a.kif")));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(kifu.openRecord).not.toHaveBeenCalled();
+        return async (file: File | null) => {
+            await act(async () => resolve(file));
+            await act(() => new Promise((done) => setTimeout(done, 20)));
+        };
+    }
 
-    const image = show();
-    await startChoosing("画像から");
-    image.unmount();
-    await act(async () => choose(new File([], "board.png")));
-    expect(image.openImage).not.toHaveBeenCalled();
+    it("選んでいる間に画面を離れたら、選んだものは開かない", async () => {
+        const kifu = show();
+        fireEvent.click(screen.getByRole("button", { name: "棋譜を貼る" }));
+        const chooseKifu = await startChoosing("ファイルを選ぶ");
+        kifu.unmount();
+        await chooseKifu(new File([KIF], "a.kif"));
+        expect(kifu.openRecord).not.toHaveBeenCalled();
+
+        const board = show();
+        const chooseImage = await startChoosing("画像から");
+        board.unmount();
+        await chooseImage(new File([], "board.png"));
+        expect(board.openImage).not.toHaveBeenCalled();
+    });
+
+    it("続けて 2 回押して、2 つ目をブラウザが取り消しても、1 つ目で選んだものを開く", async () => {
+        const target = show();
+        const image = new File([], "board.png");
+        const chooseFirst = await startChoosing("画像から");
+        const chooseSecond = await startChoosing("画像から");
+        await chooseSecond(null);
+        await chooseFirst(image);
+        expect(target.openImage.mock.calls).toEqual([[image]]);
+    });
 });
 
 describe("Ctrl+V", () => {

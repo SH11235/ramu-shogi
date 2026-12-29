@@ -99,7 +99,10 @@ export function useReceive({
         }
     }
 
-    /** 選んでいる間に画面を離れたら、選んだものは捨てる。 */
+    /**
+     * 選んでいる間に画面を離れたら、選んだものは捨てる。続けて押すと、2 つ目はブラウザがすぐ取り消すので、
+     * 押しただけでは番号を進めず、1 つ目で選んだものを受ける。
+     */
     async function choose(accept?: string) {
         const asked = latest.current;
         const file = await pickWithInput(accept);

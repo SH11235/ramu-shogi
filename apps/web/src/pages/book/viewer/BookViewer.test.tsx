@@ -255,6 +255,25 @@ it.each([
     },
 );
 
+it("ツリーの上下キーは、キーで移った先が送れる欄ならその欄に任せ、マウスで押した後は別の手を選ぶ", async () => {
+    const { press } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
+    await press("ツリー");
+    await press(/^2六歩,/);
+    const button = screen.getAllByRole("button", { name: / の続き/ })[0];
+    const pressDown = async () => {
+        fireEvent.keyDown(button, { key: "ArrowDown" });
+        await settle();
+    };
+    act(() => button.focus());
+    await pressDown();
+    expect([place(), document.activeElement]).toEqual(["1手目 ☗2六歩", button]);
+    act(() => button.blur());
+    fireEvent.pointerDown(button);
+    act(() => button.focus());
+    await pressDown();
+    expect(place()).toBe("1手目 ☗7六歩");
+});
+
 describe("渡された棋譜", () => {
     it("定跡にない手の前で開き、消えない 1 行で言う。押すとその手へ進む", async () => {
         const { paste, press } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));

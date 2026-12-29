@@ -49,7 +49,10 @@ export function useBookKeys(
             const back = arrow === "Left" || arrow === "Up";
             return act(() => steps.by(back ? -PLIES_AT_ONCE : PLIES_AT_ONCE));
         }
-        if (restOf && (arrow === "Up" || arrow === "Down")) {
+        // キーで縦に送る欄へ入っていれば、上下はその欄を送る。
+        const scrolls = () =>
+            !pointed.current && (event.target as HTMLElement).closest("[data-kifu-scroll]");
+        if (restOf && (arrow === "Up" || arrow === "Down") && !scrolls()) {
             const from = line[current.ply - first - 1];
             const rank = from?.moves.findIndex(({ usi }) => usi === current.move) ?? -1;
             const other = from?.moves[arrow === "Up" ? rank - 1 : rank + 1];
