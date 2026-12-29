@@ -139,6 +139,14 @@ export function seenPlace(view: BookView): SeenPlace {
     return { line, ply, ...(id && { id }), view };
 }
 
+/**
+ * いま見ている所を、「続きから」で開けるように端末に残す。入口から欄で始めて、後ろの盤をまだ見ていない間は、
+ * 前に見ていた所を残しておく。
+ */
+export function rememberPlace(book: Pick<OpenBook, "remember">, view: BookView) {
+    if (!view.startsInPanel) book.remember(seenPlace(view));
+}
+
 /** 端末に残っていた所から続ける画面。読めない形なら null。 */
 export function seenView({ line, ply, view }: SeenPlace, book: string): BookView | null {
     const kept = restoreView(view);

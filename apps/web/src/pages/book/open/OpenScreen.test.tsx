@@ -221,6 +221,18 @@ describe("前に開いた定跡", () => {
         expect(screen.queryByText("続きから")).toBeNull();
     });
 
+    it("付属の定跡で駒を並べる欄を開いただけなら出さず、足した手があれば出す", async () => {
+        const sample = { ...mine, id: "sample", name: "sample.ybb.gz", last: null };
+        await show(createClient(sample));
+        expect(screen.queryByText("続きから")).toBeNull();
+        cleanup();
+        await show(createClient({ ...sample, addedMoves: 1 }));
+        screen.getByRole("button", { name: /^付属の定跡.*の操作$/ });
+        cleanup();
+        await show(createClient({ ...mine, last: null }));
+        screen.getByRole("button", { name: /^my-book.*の操作$/ });
+    });
+
     it("選び直しが要る定跡は、選んだファイルを前の定跡として渡す。やめたら何もしない", async () => {
         const onOpen = await show(createClient({ ...mine, access: "choose" }));
         pickBookFile.mockResolvedValueOnce(null);

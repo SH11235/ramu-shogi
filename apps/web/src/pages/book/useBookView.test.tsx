@@ -10,7 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createTestBook, HIRATE } from "./book-test-support";
 import { unsavedView } from "./unsaved";
 import { useBookView } from "./useBookView";
-import { choose, fromEntrance, goTo, openImage, setPanel, startView } from "./view";
+import { choose, flip, fromEntrance, goTo, openImage, setPanel, startView } from "./view";
 
 const LINE = { start: HIRATE, startPly: 0, moves: ["2g2f", "8c8d", "2f2e"] };
 
@@ -135,6 +135,18 @@ it("手を送ってすぐ読み込み直しても、送った所が残る", asyn
     await wait(400);
     expect(router.history.location.state.book?.view.ply).toBe(2);
     expect(unsavedView(router.history.location.state)).toBeNull();
+});
+
+it("入口から欄で始めたら、後ろの盤を見るまで、端末に残した所を替えない", async () => {
+    const start = fromEntrance(setPanel(startView({ ...LINE, moves: [] }), "place").view);
+    const { shown, wait, saved, remembered } = await show(start);
+    act(() => shown.current.update(flip));
+    await wait(400);
+    expect(saved()).toMatchObject({ panel: "place", flipped: true });
+    expect(remembered).toEqual([]);
+    act(() => shown.current.update((view) => choose(view, "7g7f", LINE.moves, 0)));
+    await wait(400);
+    expect(remembered.at(-1)?.line.moves).toEqual(["7g7f"]);
 });
 
 it("渡された画像が残っていなければ、画像の欄を開いていた履歴へ戻っても、欄を閉じた画面にする", async () => {

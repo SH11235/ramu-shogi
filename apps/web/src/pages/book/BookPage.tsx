@@ -17,7 +17,7 @@ import { abandonExport, agreedOn, confirmLeave } from "./export/leave";
 import { handedRecord } from "./give/handoff";
 import { receivedView, receiveRecord } from "./give/receive";
 import type { GivenRecord } from "./give/record";
-import { linkedView, searchFor, seenPlace, seenView } from "./link";
+import { linkedView, rememberPlace, searchFor, seenView } from "./link";
 import { type AfterOpen, afterOpen } from "./open/afterOpen";
 import type { OpenFailureCode } from "./open/failure";
 import { OpenScreen } from "./open/OpenScreen";
@@ -282,7 +282,7 @@ export default function BookPage() {
             const stays = showing && previous?.book.id === book.id;
             // 欄を閉じたときに、その欄を開いて積んだ履歴を戻せるようにする。
             const opensPanel = at?.id === book.id && at.opensPanel && !isBrowsing(view);
-            book.remember(seenPlace(view));
+            rememberPlace(book, view);
             void navigate({
                 to: "/book",
                 search: searchFor(view, book.id),

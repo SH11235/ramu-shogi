@@ -1,7 +1,7 @@
 import type { OpenBook } from "@shogi/book-client";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { searchFor, seenPlace } from "./link";
+import { rememberPlace, searchFor } from "./link";
 import { keepUnsaved } from "./unsaved";
 import { type BookView, isBrowsing, restoreView, setPanel, type ViewChange } from "./view";
 
@@ -46,7 +46,7 @@ export function useBookView(book: OpenBook, initial: BookView, image: string | n
         pending.current = undefined;
     }
 
-    const remember = () => book.remember(seenPlace(latest.current));
+    const remember = () => rememberPlace(book, latest.current);
 
     /** 待っている書き込みをやめ、離れた手順は端末にだけ残す。 */
     function settle() {

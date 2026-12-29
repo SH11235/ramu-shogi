@@ -1013,6 +1013,33 @@ test("画像と並べかけの盤は、読み込み直すと閲覧に戻る", as
     await expect(panelTitle(page, "画像から")).toHaveCount(0);
 });
 
+test("入口から駒を並べる欄を開いて閉じただけなら、「続きから」は前に見ていた所のまま", async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const place = async () => {
+        await page.getByRole("button", { name: "駒を並べる", exact: true }).click();
+        await expect(panelTitle(page, "駒を並べる")).toBeVisible({ timeout: 20_000 });
+    };
+    const heading = page.getByRole("heading", { name: "続きから" });
+    const opening = page.getByRole("button", { name: /^矢倉/ });
+    await page.goto("/book");
+    await place();
+    await page.goBack();
+    await expect(opening).toBeVisible();
+    await expect(heading).toBeHidden();
+
+    await opening.click();
+    await expect(candidates(page).first()).toBeVisible();
+    await page.goBack();
+    const card = page.getByRole("button", { name: /^矢倉 10手目/ });
+    await expect(card).toBeVisible();
+    await place();
+    await page.getByRole("button", { name: "閉じる", exact: true }).click();
+    await expect(card).toBeVisible();
+    await expect(page.getByRole("button", { name: /開始局面/ })).toHaveCount(0);
+});
+
 test("スマホで画像を開いて読み込み直し、戻る・進むで移っても、手送りと検討のボタンが残る", async ({
     page,
 }) => {

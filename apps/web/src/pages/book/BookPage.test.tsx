@@ -1,4 +1,11 @@
-import type { BookClient, BookSource, ExportJob, OpenBook, RecentBook } from "@shogi/book-client";
+import type {
+    BookClient,
+    BookSource,
+    ExportJob,
+    OpenBook,
+    RecentBook,
+    SeenPlace,
+} from "@shogi/book-client";
 import type { BookHandoff } from "@shogi/ui";
 import {
     createMemoryHistory,
@@ -131,10 +138,13 @@ const MINE: BookSource = { kind: "recent", id: "mine" };
 let waiting: { id: string; signal?: AbortSignal; finish: () => void }[] = [];
 /** 閉じた定跡。 */
 let closed: string[] = [];
+/** 「続きから」に残した所。 */
+let remembered: SeenPlace[] = [];
 
 beforeEach(() => {
     waiting = [];
     closed = [];
+    remembered = [];
     page.left = undefined;
     page.client = {
         recent: async () => [
@@ -146,7 +156,9 @@ beforeEach(() => {
                 const { book } = createTestBook({ "": "2g2f:44" });
                 signal?.addEventListener("abort", () => reject(signal.reason));
                 const close = () => void closed.push(id);
-                waiting.push({ id, signal, finish: () => resolve({ ...book, id, close }) });
+                const remember = (place: SeenPlace) => void remembered.push(place);
+                const found = { ...book, id, close, remember };
+                waiting.push({ id, signal, finish: () => resolve(found) });
             }),
     };
 });
@@ -654,6 +666,23 @@ it("一覧から欄を開いて始めたら、その印を見方に付け、開�
     await finish();
     expect(page.panel).toBe("place");
     expect(seen()).toBeUndefined();
+});
+
+it("一覧から欄を開いただけでは、前に見ていた所を「続きから」に残したままにする", async () => {
+    const { start, finish, close } = await show();
+    await start(SAMPLE, { view: startView(sampleLine("yagura"), 4) });
+    await finish();
+    expect(remembered.map(({ ply }) => ply)).toEqual([4]);
+    await close();
+    const { view } = setPanel(startView(hirateLine()), "place");
+    await start(SAMPLE, { view });
+    await finish();
+    expect(page.panel).toBe("place");
+    await close();
+    await start(SAMPLE, { given: new File(["png"], "board.png") });
+    await finish();
+    expect(page.panel).toBe("image");
+    expect(remembered).toHaveLength(1);
 });
 
 it("欄を開いたまま同じ定跡を開き直しても、その欄を開いて積んだ履歴の印を残す", async () => {
