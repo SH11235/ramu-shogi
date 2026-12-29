@@ -310,6 +310,7 @@
     "bookPage.image.hint": "違う駒は、読み取った盤の升を押すと直せます",
     "bookPage.image.inCheck": "{turn, select, sente {先手番なのに後手の玉に王手がかかっています} other {後手番なのに先手の玉に王手がかかっています}}",
     "bookPage.image.known": "定跡にある局面です",
+    "bookPage.image.looking": "同じ局面が定跡にあるか探しています",
     "bookPage.image.missing": "足りない駒",
     "bookPage.image.missingBoth": "両方の玉がありません",
     "bookPage.image.missingGote": "後手の玉がありません",

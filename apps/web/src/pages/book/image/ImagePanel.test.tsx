@@ -528,8 +528,12 @@ it("直した盤が定跡にあるか分かるまでは、手番と持ち駒を�
     fireEvent.click(named(t("bookPage.image.erase")));
     expect(opens()[0].hasAttribute("disabled")).toBe(true);
     expect(opens()[0].closest("[inert]")).toBeNull();
+    // 押せないわけを、すぐに終わらないときだけ書く。
+    expect(screen.queryByText(t("bookPage.image.looking"))).toBeNull();
+    await screen.findByText(t("bookPage.image.looking"));
     await act(async () => looked.resolve([]));
     expect(opens()[0].hasAttribute("disabled")).toBe(false);
+    expect(screen.queryByText(t("bookPage.image.looking"))).toBeNull();
 });
 
 it("足りない駒が残っていれば、開くボタンでもそう言い、入れると普通の言い方に戻る", async () => {

@@ -10,6 +10,7 @@
     "image.gote": "輪到後手",
     "image.hands": "持駒",
     "image.missing": "缺少的棋子",
+    "image.looking": "正在開局庫中尋找相同的局面",
     "image.known": "開局庫中有此局面",
     "image.unknown": "開局庫中沒有相同的局面",
     "image.duplicateKing": "一方有{n}枚玉",

@@ -10,6 +10,7 @@
     "image.gote": "轮到后手",
     "image.hands": "持驹",
     "image.missing": "缺少的棋子",
+    "image.looking": "正在开局库中查找相同的局面",
     "image.known": "开局库中有此局面",
     "image.unknown": "开局库中没有相同的局面",
     "image.duplicateKing": "一方有{n}枚玉",

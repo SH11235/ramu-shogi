@@ -312,6 +312,7 @@ export interface MessageArgs {
     "bookPage.image.hint": undefined;
     "bookPage.image.inCheck": { "turn": string };
     "bookPage.image.known": undefined;
+    "bookPage.image.looking": undefined;
     "bookPage.image.missing": undefined;
     "bookPage.image.missingBoth": undefined;
     "bookPage.image.missingGote": undefined;

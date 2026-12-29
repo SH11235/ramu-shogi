@@ -33,7 +33,7 @@ it("高さを渡さなければ、全部の行を並べて、外の欄に送ら�
     expect(box.className).not.toContain("overflow-y-auto");
 });
 
-it("送った後に外の欄に送らせる形へ替わっても、先頭から全部の行を描く", () => {
+it("送った後に外の欄に送らせる形へ替わっても全部の行を描き、戻ったら、送ってある所の行を描く", () => {
     const { rerender } = render(<VirtualRows {...shown} top={0} />);
     const box = screen.getByRole("list").parentElement as HTMLElement;
     box.scrollTop = 4000;
@@ -42,6 +42,10 @@ it("送った後に外の欄に送らせる形へ替わっても、先頭から�
     rerender(<VirtualRows {...shown} height={undefined} top={0} />);
     expect(screen.getAllByRole("listitem")).toHaveLength(rows.length);
     expect(screen.getByRole("list").style.paddingTop).toBe(rem(0));
+    box.scrollTop = 2000;
+    rerender(<VirtualRows {...shown} top={0} />);
+    screen.getByRole("button", { name: "50" });
+    expect(screen.queryByRole("button", { name: "0" })).toBeNull();
 });
 
 it("並べる物か狙いが替わると合わせ直し、位置だけが替わっても送らない", () => {

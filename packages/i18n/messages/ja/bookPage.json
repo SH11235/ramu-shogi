@@ -10,6 +10,7 @@
     "image.gote": "後手番",
     "image.hands": "持ち駒",
     "image.missing": "足りない駒",
+    "image.looking": "同じ局面が定跡にあるか探しています",
     "image.known": "定跡にある局面です",
     "image.unknown": "同じ局面は定跡にありません",
     "image.duplicateKing": "玉が {n} 枚あります",

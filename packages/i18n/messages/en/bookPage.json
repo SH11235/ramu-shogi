@@ -10,6 +10,7 @@
     "image.gote": "Gote to move",
     "image.hands": "In hand",
     "image.missing": "Missing pieces",
+    "image.looking": "Looking for this position in the book",
     "image.known": "This position is in the book",
     "image.unknown": "This position is not in the book",
     "image.duplicateKing": "{n} kings on one side",

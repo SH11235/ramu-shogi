@@ -310,6 +310,7 @@
     "bookPage.image.hint": "If a piece is wrong, press its square to fix it",
     "bookPage.image.inCheck": "{turn, select, sente {Gote is in check on Sente''s turn} other {Sente is in check on Gote''s turn}}",
     "bookPage.image.known": "This position is in the book",
+    "bookPage.image.looking": "Looking for this position in the book",
     "bookPage.image.missing": "Missing pieces",
     "bookPage.image.missingBoth": "Both kings missing",
     "bookPage.image.missingGote": "Gote king missing",

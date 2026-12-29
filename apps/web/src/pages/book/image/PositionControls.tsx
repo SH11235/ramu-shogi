@@ -7,6 +7,7 @@ import { sidesWithoutKing } from "@shogi/ui/components/shogi-match/utils/boardUt
 import { type MoveDisplayNotation, pieceLabel } from "@shogi/ui/notation/moveDisplay";
 import { Button } from "@shogi/ui/primitives/button";
 import { useEffect, useRef } from "react";
+import { useSlow } from "../moves/useShownPosition";
 import { useBookViewer } from "../viewer/context";
 import { PieceImage, SideMark, turnLabel } from "./Pieces";
 import {
@@ -172,10 +173,11 @@ export function OpenAsIs({ draft, setDraft, reverse, busy, checking }: OpenAsIsP
     const assessed = assess(draft, position);
     const { line } = assessed;
     const missing = missingText(assessed, notation);
-    const said = busy
-        ? t("bookPage.image.reading")
-        : refusal(assessed, position, notation) ||
-          (missing && `${t("bookPage.image.missing")}: ${missing}`);
+    const wrong =
+        refusal(assessed, position, notation) ||
+        (missing && `${t("bookPage.image.missing")}: ${missing}`);
+    const looking = useSlow(checking) && t("bookPage.image.looking");
+    const waits = busy ? t("bookPage.image.reading") : !wrong && looking;
     const form = useRef<HTMLFieldSetElement>(null);
     useEffect(() => {
         // 押したボタンは、この欄と入れ替わりに消える。
@@ -198,10 +200,10 @@ export function OpenAsIs({ draft, setDraft, reverse, busy, checking }: OpenAsIsP
             <Turn {...controls} />
             <Hands {...controls} remaining={assessed.remaining} />
             <p
-                className={cn("min-h-5", busy ? "text-xs text-wafuu-sumi-light" : "font-medium")}
+                className={cn("min-h-5", waits ? "text-xs text-wafuu-sumi-light" : "font-medium")}
                 role="status"
             >
-                {said}
+                {waits || wrong}
             </p>
             <div className="flex gap-2">
                 <Button

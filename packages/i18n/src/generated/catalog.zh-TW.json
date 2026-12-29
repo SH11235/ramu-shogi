@@ -310,6 +310,7 @@
     "bookPage.image.hint": "如有錯誤，點選辨識出的棋盤上的格子即可修正",
     "bookPage.image.inCheck": "{turn, select, sente {輪到先手，後手的玉卻被將軍} other {輪到後手，先手的玉卻被將軍}}",
     "bookPage.image.known": "開局庫中有此局面",
+    "bookPage.image.looking": "正在開局庫中尋找相同的局面",
     "bookPage.image.missing": "缺少的棋子",
     "bookPage.image.missingBoth": "雙方的玉都缺少",
     "bookPage.image.missingGote": "缺少後手的玉",

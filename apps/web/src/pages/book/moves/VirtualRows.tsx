@@ -140,9 +140,7 @@ export function VirtualRows({
     const list = useRef<HTMLUListElement>(null);
     const scrolls = room !== undefined;
     const height = room ?? rowsHeight(rows);
-    const [sent, setSent] = useState(() => floorToStep(top));
-    // 送っていた欄が、外の欄に送らせる形に替わっても、全部の行を描く。
-    const from = scrolls ? sent : 0;
+    const [from, setFrom] = useState(() => floorToStep(top));
 
     const end = lastTop(rows, height);
     const [aligned, setAligned] = useState<{ anchor: string; aim: string } | null>(null);
@@ -165,12 +163,17 @@ export function VirtualRows({
             );
             row?.scrollIntoView({ block: "nearest" });
         }
-        setSent(stepOf(element));
+        setFrom(stepOf(element));
         setAligned({ anchor, aim });
     });
     useLayoutEffect(() => {
         if (aligned?.anchor !== anchor || aligned.aim !== aim) align();
     }, [aligned, anchor, aim]);
+
+    // 外の欄に送らせる形と行き来すると、この欄の送った位置は、知らせの来ないまま替わる。
+    useLayoutEffect(() => {
+        if (scroller.current) setFrom(scrolls ? stepOf(scroller.current) : 0);
+    }, [scrolls]);
 
     const grownHeight = rows.find(({ key }) => key === grown)?.height;
     const bringIn = useEffectEvent((key: string, tall: number) => {
@@ -180,7 +183,7 @@ export function VirtualRows({
         const seenFrom = element.scrollTop / unitPx();
         const under = rowTop + tall - (seenFrom + height);
         if (under > 0) element.scrollTop = Math.min(seenFrom + under, rowTop) * unitPx();
-        setSent(stepOf(element));
+        setFrom(stepOf(element));
     });
     useLayoutEffect(() => {
         if (grown !== null && grownHeight !== undefined) bringIn(grown, grownHeight);
@@ -295,7 +298,7 @@ export function VirtualRows({
                 className,
             )}
             style={{ height: rem(height) }}
-            onScroll={(event) => setSent(stepOf(event.currentTarget))}
+            onScroll={(event) => setFrom(stepOf(event.currentTarget))}
         >
             <ul
                 ref={list}
