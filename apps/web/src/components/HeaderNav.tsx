@@ -52,7 +52,7 @@ function PrimaryLinks(): ReactElement {
         {
             to: "/nnue",
             label: t("seo.feature.nnue.label"),
-            // 幅 768px で 5 つの名前を全部書くと、パンくずが読めなくなる。
+            // 5 つの名前を全部書くと、狭いヘッダーではパンくずが読めなくなる。
             short: t("nav.section.ai"),
             active: pathname === "/nnue",
         },
@@ -70,8 +70,10 @@ function PrimaryLinks(): ReactElement {
                 >
                     {"short" in item ? (
                         <>
-                            <span className="max-lg:hidden">{item.label}</span>
-                            <span className="lg:hidden">{item.short}</span>
+                            <span className="hidden @min-[70.5rem]/header:inline">
+                                {item.label}
+                            </span>
+                            <span className="@min-[70.5rem]/header:hidden">{item.short}</span>
                         </>
                     ) : (
                         item.label
