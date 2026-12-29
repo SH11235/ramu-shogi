@@ -61,14 +61,15 @@ export function SimilarCards({
     const searching = status === "searching" && !lost;
     const stoppable = searching && slow;
     const openable = useRef(0);
-    const last = useRef({ stoppable, count: found.length });
+    /** 「やめる」の場所。札の数が同じでも、前の札の上から次の札の下へ移ることがある。 */
+    const stopAt = stoppable ? `${stale} ${found.length}` : null;
+    const last = useRef(stopAt);
     useLayoutEffect(() => {
-        const before = last.current;
-        last.current = { stoppable, count: found.length };
-        if (before.stoppable && (!stoppable || before.count !== found.length)) {
+        if (last.current !== null && last.current !== stopAt) {
             openable.current = performance.now() + SETTLE_MS;
         }
-    }, [stoppable, found.length]);
+        last.current = stopAt;
+    }, [stopAt]);
     const select = (group: readonly SimilarPosition[]) => (index: number) => {
         if (performance.now() >= openable.current) onSelect(found.indexOf(group[index]));
     };

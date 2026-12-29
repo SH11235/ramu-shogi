@@ -82,7 +82,7 @@ export interface ViewerWork {
     boards: Boards;
     image: ImageReview | null;
     similar: SimilarRequest | null;
-    /** 盤の向き。 */
+    /** 駒を並べる欄を、最後に出していたときの盤の向き。 */
     flipped: boolean;
 }
 
@@ -306,7 +306,7 @@ export function BookViewer({
     onLeave,
 }: BookViewerProps) {
     const state = useSyncExternalStore(book.subscribe, book.getState);
-    const [image, setImage] = useState<ImageReview | null>(
+    const [image, saveImage] = useState<ImageReview | null>(
         work?.image ?? after.given?.image ?? null,
     );
     const { view, latestView, update } = useBookView(book, initial, image?.id ?? null);
@@ -324,11 +324,23 @@ export function BookViewer({
         setPlacing(startPlacing(placing, shown.current.position));
     }
     const [similar, setSimilar] = useState(work?.similar ?? null);
-    const { flipped } = view;
-    const latest = useRef<ViewerWork>({ boards, image, similar, flipped });
+    const latest = useRef<ViewerWork>({
+        boards,
+        image,
+        similar,
+        flipped: work?.flipped ?? false,
+    });
+    const places = view.panel === "place";
     useLayoutEffect(() => {
+        const flipped = places ? view.flipped : latest.current.flipped;
         latest.current = { boards, image, similar, flipped };
-    }, [boards, image, similar, flipped]);
+    }, [boards, image, similar, places, view.flipped]);
+    const setImage: typeof saveImage = (change) => {
+        saveImage(change);
+        // 画面ごと片付くときに欄が残す分は、描き直しが来ないので、引き継ぐものへも直に入れる。
+        const now = typeof change === "function" ? change(latest.current.image) : change;
+        latest.current = { ...latest.current, image: now };
+    };
     const onUnmount = useEffectEvent(() => onLeave(latest.current));
     useEffect(() => () => onUnmount(), []);
     const [preview, setPreview] = useState<{ at: string; usi: string } | null>(null);
@@ -407,7 +419,8 @@ export function BookViewer({
             };
             const asGiven: Received = { line, from, options: {} };
             const isPosition = line.moves.length === 0 && (from === "image" || from === "placed");
-            if (!isPosition) return show(asGiven);
+            // 定跡から引いた手順なら、もう一度は引かない。待つ間に、別の操作が入る。
+            if (!isPosition || options?.given) return show(asGiven);
             locate(book, line, from).then(show, () => show(asGiven));
         },
         openSimilar: (found, index) => update((now) => openSimilar(now, found, index)),

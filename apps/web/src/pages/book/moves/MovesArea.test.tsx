@@ -120,7 +120,12 @@ it("棋譜の「別の手」を押すと、その手数で指せる手をそば�
         "☗5六歩+10",
         "☗3六歩0",
     ]);
-    // 先の無い手は、選ぶ前にそうと分かる。
+    // 先の無い手は、見えた行から、選ぶ前にそうと分かる。
+    const rows = list.getByRole("list");
+    for (const size of ["scrollHeight", "clientHeight"]) {
+        Object.defineProperty(rows, size, { value: 240 });
+    }
+    fireEvent.scroll(rows);
     await waitFor(() => expect(moves[1].textContent).toBe("☗7六歩ここまで+40"));
     expect(moves[0].textContent).toBe("☗2六歩+44");
     expect(list.getByRole("button", { current: true })).toBe(moves[0]);

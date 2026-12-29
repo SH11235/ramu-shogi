@@ -785,7 +785,7 @@ it("似た局面が無かった盤を直しても、定跡にあるか分かる�
 });
 
 it("四隅を動かしても同じ盤に読めたら、似た局面を探し直さない", async () => {
-    reader.read.mockResolvedValue(readAs(cellsOf(KINGS)));
+    reader.read.mockImplementation(async () => readAs(cellsOf(KINGS)));
     const { book } = setup(WIDE);
     vi.mocked(book.similar).mockImplementationOnce(async (_, onFound) => onFound(near(HIRATE)));
     const card = await screen.findByRole("button", { name: /違い/ });
@@ -794,7 +794,22 @@ it("四隅を動かしても同じ盤に読めたら、似た局面を探し直�
     expect(card.closest("[inert]")).not.toBeNull();
     await waitFor(() => expect(card.closest("[inert]")).toBeNull());
     expect(reader.read).toHaveBeenCalledTimes(2);
+    expect(book.withBoard).toHaveBeenCalledTimes(1);
     expect(book.similar).toHaveBeenCalledTimes(1);
+});
+
+it("似た局面を探している間に四隅を動かしても、同じ盤に読めたら、その探しを続ける", async () => {
+    reader.read.mockImplementation(async () => readAs(cellsOf(KINGS)));
+    const { book } = setup(WIDE);
+    vi.mocked(book.similar).mockReturnValue(new Promise(() => {}));
+    await waitFor(() => expect(book.similar).toHaveBeenCalledOnce());
+    load(90);
+    fireEvent.keyDown(named(t("bookPage.image.topLeft")), { key: "ArrowDown" });
+    await waitFor(() => expect(reader.read).toHaveBeenCalledTimes(2));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    expect(book.withBoard).toHaveBeenCalledOnce();
+    expect(book.similar).toHaveBeenCalledOnce();
+    expect(vi.mocked(book.similar).mock.calls[0][2]?.signal?.aborted).toBe(false);
 });
 
 it("四隅を動かして別の盤に読めたら、引き終わるまで、前に読んだ盤で見つけた局面を出さない", async () => {

@@ -53,6 +53,8 @@ export interface OpenOptions {
     fromStart?: boolean;
     /** この手順と局面から始める。 */
     view?: BookView;
+    /** 履歴に残っていた画面。`view` は、その欄を閉じたもの。離れただけの定跡なら、欄も開いたまま戻す。 */
+    saved?: BookView;
     /** 開いた URL。見本の局面が書いてあれば、そこから始める。 */
     link?: BookSearch;
     /** 開いた定跡で、渡された棋譜か画像を開く。 */
@@ -64,7 +66,7 @@ export interface OpenOptions {
 }
 
 /** 開き直すときも変わらない、開く所。 */
-type OpenPlace = Pick<OpenOptions, "opening" | "given" | "view" | "link" | "fromStart">;
+type OpenPlace = Pick<OpenOptions, "opening" | "given" | "view" | "saved" | "link" | "fromStart">;
 
 export interface Opening extends OpenPlace {
     source: BookSource;
@@ -177,10 +179,18 @@ export default function BookPage() {
         return !showing && left?.id === id ? left.work : null;
     }
 
-    /** 見ていた所を引き継がずに開いたもの。入口から同じ定跡を開いたときは、並べかけの盤と画像だけを残す。 */
-    function opensAnew(found: Opened): Opened {
-        const view = fromEntrance(found.view);
+    /**
+     * いまの画面から引き継がずに開いたもの。離れた定跡の `saved` へ戻ったなら、離れたときのまま出す。入口から同じ定跡を
+     * 開いたときは、並べかけの盤と画像だけを残す。
+     */
+    function opensAnew(found: Opened, saved?: BookView): Opened {
         const left = leftWork(found.book.id);
+        // 開いている間に履歴を移ったら、いまいる所の画面を出す。
+        const at = saved && (savedView(found.book.id) ?? saved);
+        if (at && left) {
+            return { ...found, view: at, work: { ...left, boards: carryOver(left.boards) } };
+        }
+        const view = fromEntrance(at ? { ...at, panel: panelAfterReload(at.panel) } : found.view);
         if (!left) return { ...found, view };
         const places = view.panel === "place";
         const boards = places ? placeAgain(left.boards) : carryOver(left.boards);
@@ -190,7 +200,7 @@ export default function BookPage() {
         return {
             ...found,
             view: { ...view, flipped },
-            work: { boards, image, similar: null, flipped },
+            work: { ...left, boards, image, similar: null },
         };
     }
 
@@ -215,8 +225,8 @@ export default function BookPage() {
         const controller = new AbortController();
         const { signal } = controller;
         running.current = controller;
-        const { opening: name, given, view: kept, link, fromStart } = options;
-        const what = { source, opening: name, given, view: kept, link, fromStart };
+        const { opening: name, given, view: kept, saved, link, fromStart } = options;
+        const what = { source, opening: name, given, view: kept, saved, link, fromStart };
         setFailure(null);
         setAsking(null);
         setTrouble(null);
@@ -231,7 +241,7 @@ export default function BookPage() {
                 return;
             }
             const work = carry?.();
-            const next = work ? { ...found, work, view: work.view } : opensAnew(found);
+            const next = work ? { ...found, work, view: work.view } : opensAnew(found, saved);
             shown.current = next;
             setOpened(next);
             const { book, view } = next;
@@ -309,7 +319,7 @@ export default function BookPage() {
         const saved = savedView(id) ?? givenView(known);
         if (search.given && !saved) return setTrouble("forgotten");
         const place: OpenPlace = saved
-            ? { view: { ...saved, panel: panelAfterReload(saved.panel) } }
+            ? { view: { ...saved, panel: panelAfterReload(saved.panel) }, saved }
             : { link: search };
         if (id !== SAMPLE_ID && known?.access === "ask") return setAsking({ id, ...place });
         const source: BookSource =
@@ -317,10 +327,7 @@ export default function BookPage() {
         if (id !== SAMPLE_ID && known?.access === "choose") {
             return setFailure({ source, ...place, code: "permission" });
         }
-        // 読み込み直したのでなく、アプリの別の画面から戻ってきたなら、並べかけの盤も画像も残っている。
-        const left = saved && leftWork(id);
-        const carry = left && (() => ({ ...left, boards: carryOver(left.boards), view: saved }));
-        await open(source, { ...place, ...(carry && { carry }) }, true);
+        await open(source, place, true);
     });
     useEffect(() => {
         let stale = false;

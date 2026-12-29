@@ -137,11 +137,12 @@ export function OpenScreen({
      * 許可を待っているか、開けなかった定跡で、開こうとしていた所。前に見ていた所は、その札で開き直す。
      * 見本の札は、消す所も指すので、最後に見ていた所から替えない。
      */
-    function waitingPlace(book: RecentBook): Pick<OpenOptions, "view" | "link"> {
+    function waitingPlace(book: RecentBook): Pick<OpenOptions, "view" | "saved" | "link"> {
         if (book.id === SAMPLE_ID) return {};
-        if (asking?.id === book.id) return { view: asking.view, link: asking.link };
+        const placeOf = ({ view, saved, link }: Asking | OpenFailure) => ({ view, saved, link });
+        if (asking?.id === book.id) return placeOf(asking);
         if (!failure || !isIn(book, failure) || placeAt(book.earlier, failure.view)) return {};
-        return { view: failure.view, link: failure.link };
+        return placeOf(failure);
     }
 
     /** 定跡の札に出す、開いたときに見える局面。記録にある所なら、見ていた時刻も付ける。 */

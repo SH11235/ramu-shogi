@@ -316,6 +316,61 @@ it("アプリの別の画面から戻ったら、並べかけの盤と画像と�
     expect(page.panel).not.toBe("place");
 });
 
+describe("駒を並べたまま、アプリの別の画面へ移る", () => {
+    const placing = setPanel(startView(hirateLine()), "place").view;
+    const boards = { now: withBoard(NOT_PLACED, HIRATE_PLACEMENT), sources: new Map() };
+
+    async function leaveWhilePlacing() {
+        const shown = await show();
+        const { router, start, finish, visit } = shown;
+        await start(MINE);
+        await finish();
+        const book = { id: "mine", view: placing };
+        router.history.push("/book?book=mine", { book } as never);
+        page.left = { boards, image: null, similar: null, flipped: false };
+        await visit("/studies");
+        return shown;
+    }
+
+    it.each(["ask", "choose"])(
+        "戻るのに押す操作が要る定跡 (%s) でも、開いた後は離れたときのまま出す",
+        async (access) => {
+            const { start, finish, go } = await leaveWhilePlacing();
+            page.client.recent = async () => [
+                { id: "mine", access, last: null, earlier: [] } as unknown as RecentBook,
+            ];
+            await go("back");
+            const { view, saved } = page.asking ?? page.failure ?? {};
+            expect(view?.panel).not.toBe("place");
+            await start(MINE, { view, saved });
+            await finish();
+            expect(page.panel).toBe("place");
+            expect(boardOf(page.work?.boards.now ?? NOT_PLACED)).toEqual(HIRATE_PLACEMENT);
+        },
+    );
+
+    it("離れている間に中身の替わったファイルには、前の盤を渡さない", async () => {
+        const { go } = await leaveWhilePlacing();
+        const { book } = createTestBook({ "": "2g2f:44" });
+        page.client.open = async () => ({ ...book, id: "replaced" });
+        await go("back");
+        expect(screen.getByText("replaced を開いた")).toBeTruthy();
+        expect(page.work).toBeUndefined();
+        expect(page.panel).not.toBe("place");
+    });
+
+    it("戻って開いている間にもう一度戻ったら、着いた所の画面を出し、履歴も書き替えない", async () => {
+        const { router, finish, go } = await leaveWhilePlacing();
+        await go("back");
+        await go("back");
+        await finish();
+        expect(page.panel).toBe("moves");
+        expect(router.history.location.state.book?.view.panel).toBe("moves");
+        await go("forward");
+        expect(router.history.location.state.book?.view.panel).toBe("place");
+    });
+});
+
 it("一覧から欄を開いて始めたら、その印を見方に付け、開き直しで引き継いだ見方には付けない", async () => {
     const { router, start, finish, close } = await show();
     const { view } = setPanel(startView(hirateLine()), "place");

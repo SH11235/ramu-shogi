@@ -86,7 +86,12 @@ it("「やめる」の所へ札が来た直後は、押しても開かない", (
         const near = (sfen: string) =>
             ({ sfen, turn: "sente", differences: [], squares: [] }) as unknown as SimilarPosition;
         const onSelect = vi.fn();
-        const cards = (count: number, slow: boolean, status: SimilarSearch["status"]) => (
+        const cards = (
+            count: number,
+            slow: boolean,
+            status: SimilarSearch["status"],
+            stale = false,
+        ) => (
             <SimilarCards
                 search={{
                     ...searching,
@@ -96,6 +101,7 @@ it("「やめる」の所へ札が来た直後は、押しても開かない", (
                 }}
                 indexing={null}
                 flipped={false}
+                stale={stale}
                 onSelect={onSelect}
             />
         );
@@ -116,6 +122,13 @@ it("「やめる」の所へ札が来た直後は、押しても開かない", (
         expect(press()).toBe(3);
         vi.advanceTimersByTime(500);
         expect(press()).toBe(4);
+        // 同じ枚数でも、前の札の上の「やめる」が、次の札の下へ移る。
+        rerender(cards(2, true, "searching", true));
+        vi.advanceTimersByTime(500);
+        rerender(cards(2, true, "searching"));
+        expect(press()).toBe(4);
+        vi.advanceTimersByTime(500);
+        expect(press()).toBe(5);
     } finally {
         vi.useRealTimers();
     }

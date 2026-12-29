@@ -986,7 +986,7 @@ for (const size of [
 
         const studies = page.getByRole("link", { name: "研究ノート", exact: true }).first();
         if (!(await studies.isVisible()))
-            await page.getByRole("button", { name: "メニュー" }).click();
+            await page.getByRole("button", { name: "メニュー", exact: true }).click();
         await studies.click();
         await expect(page).toHaveURL(/\/studies/);
         await page.goBack();

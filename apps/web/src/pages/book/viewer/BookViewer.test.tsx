@@ -7,7 +7,7 @@ import {
     RouterProvider,
 } from "@tanstack/react-router";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, useEffectEvent, useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenFailure } from "../BookPage";
 import { createTestBook, deferred, HIRATE } from "../book-test-support";
@@ -28,9 +28,11 @@ vi.mock("../../../components/HeaderNav", () => ({ HeaderNav: () => null }));
 const PICTURED = "lnsgkgsnl/1r5b1/ppppppppp/9/9/7P1/PPPPPPP1P/1B5R1/LNSGKGSNL w -";
 vi.mock("../image/ImagePanel", () => ({
     ImagePanel: () => {
-        const { actions, image } = useBookViewer();
+        const { actions, image, setImage } = useBookViewer();
         const line = { start: PICTURED, startPly: 1, moves: [] };
         const again = () => actions.openBook({ kind: "recent", id: "" }, { keepView: true });
+        const keepScroll = useEffectEvent(() => setImage((now) => now && { ...now, scroll: 120 }));
+        useLayoutEffect(() => () => keepScroll(), []);
         return (
             <>
                 <p>{image?.file.name}</p>
@@ -519,12 +521,36 @@ describe("並べた駒から見つかった局面", () => {
         expect(foundRows()).toHaveLength(1);
     });
 
-    it("離れるときに、最後に替えた盤の向きを渡す", async () => {
-        const { router, left } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
+    it("離れるときに、駒を並べていたときの盤の向きを渡す", async () => {
+        const hirate = startView({ start: HIRATE, startPly: 0, moves: [] });
+        const { router, press, left } = await show(hirate);
+        await pressKey("f");
+        await press("局面を探す");
+        await press("駒を並べる");
+        await press("閉じる");
         await pressKey("f");
         router.history.push("/studies");
         await settle();
+        expect(router.history.location.state.book).toBeUndefined();
         expect(left()?.flipped).toBe(true);
+    });
+
+    it("途中の局面から始まる手順でも、押したらすぐに開く", async () => {
+        const line = { start: PICTURED, startPly: 1, moves: [] };
+        const [at] = found([]).positions;
+        const never = new Promise<never>(() => undefined);
+        const slow: OpenBook = {
+            ...book,
+            placed: async () => ({ matched: 1, positions: [{ ...at, sfen: PICTURED, line }] }),
+            position: (sfen, signal) => (sfen === PICTURED ? never : book.position(sfen, signal)),
+        };
+        const hirate = startView({ start: HIRATE, startPly: 0, moves: [] });
+        const { press } = await show(hirate, NOTHING, slow);
+        await press("局面を探す");
+        await press("駒を並べる");
+        await press("初期配置");
+        await press(/^1手目/);
+        screen.getByRole("button", { name: "見つかった局面へ戻る" });
     });
 
     it("別の局面から並べ直した後に離れて、前に並べていた画面へ戻っても、いまの盤を残す", async () => {
@@ -727,6 +753,13 @@ describe("画像の局面", () => {
         const { leaveAndReturn } = await openPictured(hirate, "開き直す");
         await leaveAndReturn();
         screen.getByText(IMAGE.name);
+    });
+
+    it("欄を開いたまま離れても、送った位置を渡す", async () => {
+        const { router, left } = await openPictured(hirate, "開き直す");
+        router.history.push("/studies");
+        await settle();
+        expect(left()?.image).toMatchObject({ file: IMAGE, scroll: 120 });
     });
 
     it("定跡にある局面なら、定跡の手順の中の手数と名前で開く", async () => {
