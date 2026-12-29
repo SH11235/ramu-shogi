@@ -184,9 +184,10 @@ export default function BookPage() {
      * 開いたときは、並べかけの盤と画像だけを残す。
      */
     function opensAnew(found: Opened, saved?: BookView): Opened {
-        const left = leftWork(found.book.id);
-        // 開いている間に履歴を移ったら、いまいる所の画面を出す。
-        const at = saved && (savedView(found.book.id) ?? saved);
+        const { id } = found.book;
+        const left = leftWork(id);
+        // 開いている間に履歴を移ったら、いまいる所の画面を出す。選び直したファイルが別の定跡なら、欄は開かない。
+        const at = saved && (savedView(id) ?? (id === search.book ? saved : null));
         if (at && left) {
             return { ...found, view: at, work: { ...left, boards: carryOver(left.boards) } };
         }

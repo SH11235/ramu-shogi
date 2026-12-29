@@ -359,6 +359,25 @@ describe("駒を並べたまま、アプリの別の画面へ移る", () => {
         expect(page.panel).not.toBe("place");
     });
 
+    it("戻って別の定跡のファイルを選び直したら、その定跡で並べていた盤を残し、前の定跡の欄は開かない", async () => {
+        const { router, start, finish, go } = await leaveWhilePlacing();
+        const { book } = createTestBook({ "": "2g2f:44" });
+        router.history.push("/book?book=other", { book: { id: "other", view: placing } } as never);
+        page.client.recent = async () => [
+            { id: "other", access: "choose", last: null, earlier: [] } as unknown as RecentBook,
+        ];
+        await go("back");
+        await go("forward");
+        const { view, saved } = page.failure ?? {};
+        expect(saved?.panel).toBe("place");
+        page.client.open = async () => ({ ...book, id: "mine" });
+        await start({ kind: "recent", id: "other" }, { view, saved });
+        await finish();
+        expect(screen.getByText("mine を開いた")).toBeTruthy();
+        expect(page.panel).not.toBe("place");
+        expect(boardOf(page.work?.boards.now ?? NOT_PLACED)).toEqual(HIRATE_PLACEMENT);
+    });
+
     it("戻って開いている間にもう一度戻ったら、着いた所の画面を出し、履歴も書き替えない", async () => {
         const { router, finish, go } = await leaveWhilePlacing();
         await go("back");

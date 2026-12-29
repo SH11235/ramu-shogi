@@ -444,14 +444,22 @@ function Review({ busy, review: kept, scan, setDraft: save, keep, src, covered }
     }, [turned, isFound]);
     const form = useRef<HTMLFieldSetElement>(null);
     const panel = useRef<HTMLDivElement>(null);
+    /** 前の所へ戻そうとして、着いた位置。いまの位置と違えば、利用者が送っている。 */
+    const restored = useRef<number | null>(null);
     const restore = useEffectEvent((element: HTMLElement) => {
+        if (restored.current !== null && restored.current !== element.scrollTop) return;
         element.scrollTop = kept.scroll ?? 0;
+        restored.current = element.scrollTop;
+    });
+    // 開き直した定跡では、見つかった局面が届くまで欄が低く、前の所まで送れない。届くまで、描くたびに送り直す。
+    useLayoutEffect(() => {
+        if (panel.current) restore(panel.current);
     });
     useLayoutEffect(() => {
         const element = panel.current;
-        if (!element) return;
-        restore(element);
-        return () => settle({ scroll: element.scrollTop });
+        return () => {
+            if (element) settle({ scroll: element.scrollTop });
+        };
     }, []);
     /** 札を押してから局面が開くまでに替わったかを見分ける、いまの盤。 */
     const latestBoard = useRef<string | null>(null);
