@@ -25,6 +25,43 @@ describe("buildLegalCacheKey", () => {
 });
 
 describe("LegalMoveCache", () => {
+    it("先読みと詰み判定の同時取得は一度だけ計算する", async () => {
+        const cache = new LegalMoveCache();
+        const response = deferred<string[]>();
+        const resolve = vi.fn(() => response.promise);
+        const first = cache.getOrResolve("a", resolve);
+        const second = cache.getOrResolve("a", resolve);
+        expect(resolve).toHaveBeenCalledTimes(1);
+        response.resolve(["7g7f"]);
+        expect(await first).toBe(await second);
+    });
+
+    it("別の局面の結果が後着しても新しいキャッシュを上書きしない", async () => {
+        const cache = new LegalMoveCache();
+        const old = deferred<string[]>();
+        const first = cache.getOrResolve("a", () => old.promise);
+        await cache.getOrResolve("b", async () => ["3c3d"]);
+        old.resolve(["7g7f"]);
+        expect(await first).toEqual(new Set(["7g7f"]));
+        expect(cache.isCached("b")).toBe(true);
+    });
+
+    it("clear 後は同じキーでも再取得し、失敗したら再試行できる", async () => {
+        const cache = new LegalMoveCache();
+        const old = deferred<string[]>();
+        const first = cache.getOrResolve("a", () => old.promise);
+        cache.clear();
+        await expect(
+            cache.getOrResolve("a", async () => {
+                throw new Error("offline");
+            }),
+        ).rejects.toThrow("offline");
+        const latest = await cache.getOrResolve("a", async () => ["2g2f"]);
+        old.resolve(["7g7f"]);
+        await first;
+        expect(cache.getCached()).toBe(latest);
+    });
+
     it("同じキーの 2 回目は resolver を呼ばない", async () => {
         const cache = new LegalMoveCache();
         const resolver = vi.fn(async () => ["7g7f"]);

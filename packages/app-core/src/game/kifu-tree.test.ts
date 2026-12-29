@@ -3,6 +3,7 @@ import type { PositionState } from "./board";
 import { createEmptyHands, createInitialBoard } from "./board";
 import {
     addMove,
+    addMoves,
     createKifuTree,
     getBranchInfo,
     getCurrentNode,
@@ -34,6 +35,21 @@ function createTestPosition(ply: number = 0): PositionState {
 }
 
 describe("kifu-tree", () => {
+    it("連続追加は既存の枝をたどり、追加前の木と注釈を保つ", () => {
+        const root = createKifuTree(createTestPosition(), "startpos");
+        const original = addMove(root, "7g7f", createTestPosition(1), { elapsedMs: 100 });
+        const tree = addMoves(goToStart(original), [
+            { move: "7g7f", next: createTestPosition(1) },
+            { move: "3c3d", next: createTestPosition(2) },
+            { move: "2g2f", next: createTestPosition(3) },
+        ]);
+        expect(getMovesToCurrent(tree)).toEqual(["7g7f", "3c3d", "2g2f"]);
+        expect(tree.nodes.size).toBe(4);
+        expect(tree.nodes.get(original.currentNodeId)?.elapsedMs).toBe(100);
+        expect(original.nodes.size).toBe(2);
+        expect(getCurrentNode(original).children).toEqual([]);
+    });
+
     it("searchStats をノードと JSON スナップショットで保持する", () => {
         const position = createTestPosition(0);
         const stats = { depth: 20, nodes: 1234, pv: ["7g7f"], engineId: "test" };

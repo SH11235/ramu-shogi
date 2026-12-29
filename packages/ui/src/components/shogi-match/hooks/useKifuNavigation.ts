@@ -7,6 +7,7 @@
 
 import type { AddMoveOptions, BoardState, PositionState } from "@shogi/app-core";
 import {
+    addMoves,
     addMove as addMoveToTree,
     applyMoveWithState,
     createKifuTree,
@@ -191,6 +192,48 @@ export interface UseKifuNavigationResult {
     goToNodeById: (nodeId: string) => void;
     /** 指定親ノードで分岐を切り替え */
     switchBranchAtNode: (parentNodeId: string, branchIndex: number) => void;
+}
+
+/** 指定ノードを通る全手順。巻き戻し中は先頭の子をたどって未来の手も含める。 */
+function lineThrough(nodes: KifuTree["nodes"], id: string): KifuNode[] {
+    const path: KifuNode[] = [];
+    const current = nodes.get(id);
+    let node = current;
+    while (node) {
+        path.push(node);
+        node = node.parentId === null ? undefined : nodes.get(node.parentId);
+    }
+    path.reverse();
+    node = current;
+    while (node && node.children.length > 0) {
+        node = nodes.get(node.children[0]);
+        if (node) path.push(node);
+    }
+    return path;
+}
+
+function lineEvalHistory(path: readonly KifuNode[]): EvalHistory[] {
+    const history: EvalHistory[] = [{ ply: 0, evalCp: 0, evalMate: null }];
+
+    for (const node of path) {
+        // ルートはスキップ（ply: 0はすでに追加済み）
+        if (node.ply === 0) continue;
+
+        const normalizedEval = normalizeEvalToSentePerspective(
+            node.eval,
+            node.ply,
+            node.positionAfter.turn,
+        );
+
+        history.push({
+            ply: node.ply,
+            mover: node.positionAfter.turn === "sente" ? "gote" : "sente",
+            evalCp: normalizedEval.evalCp ?? null,
+            evalMate: normalizedEval.evalMate ?? null,
+        });
+    }
+
+    return history;
 }
 
 /**
@@ -682,9 +725,9 @@ export function useKifuNavigation(options: UseKifuNavigationOptions): UseKifuNav
             const hadExistingChildren = node.children.length > 0;
 
             // 新しい分岐を追加
-            let currentTree = goToNode(prev, nodeId);
+            const branch = goToNode(prev, nodeId);
             let currentPosition = node.positionAfter;
-            let addedMoves = 0;
+            const addedMoves = [];
 
             for (const move of pv) {
                 const moveResult = applyMoveWithState(currentPosition, move, {
@@ -694,17 +737,16 @@ export function useKifuNavigation(options: UseKifuNavigationOptions): UseKifuNav
                     // 無効な手があれば終了
                     break;
                 }
-                currentTree = addMoveToTree(currentTree, move, moveResult.next);
+                addedMoves.push({ move, next: moveResult.next });
                 currentPosition = moveResult.next;
-                addedMoves++;
             }
 
             // 元の位置に戻る
-            const result = goToNode(currentTree, nodeId);
+            const result = goToNode(addMoves(branch, addedMoves), nodeId);
 
             // 分岐が成立したかどうかを記録
             // （既存の子があり、かつ新しい手が追加された場合のみ）
-            if (addedMoves > 0 && hadExistingChildren) {
+            if (addedMoves.length > 0 && hadExistingChildren) {
                 branchAdded = true;
             }
 
@@ -747,40 +789,19 @@ export function useKifuNavigation(options: UseKifuNavigationOptions): UseKifuNav
         return getMainLineMoves(tree);
     };
 
-    // ナビゲーション状態を計算
+    // 本譜はカーソル位置に依存しない。分岐に入ったときだけ別のラインを組み立てる。
+    const mainLinePath = lineThrough(tree.nodes, tree.rootId);
+    const currentNode = getCurrentNode(tree);
+    const isOnMainLine = mainLinePath[currentNode.ply]?.id === currentNode.id;
+    const fullLinePath = isOnMainLine ? mainLinePath : lineThrough(tree.nodes, currentNode.id);
+
     const state = ((): KifuNavigationState => {
-        const currentNode = getCurrentNode(tree);
         const branchInfo = getBranchInfo(tree);
-
-        // 現在ラインの終端plyを計算（children[0]を辿る）
-        let endNode = currentNode;
-        while (endNode.children.length > 0) {
-            const nextNode = tree.nodes.get(endNode.children[0]);
-            if (!nextNode) break;
-            endNode = nextNode;
-        }
-
-        // 現在位置がメインライン上にあるかを判定
-        // ルートから現在位置まで、各ノードが親の最初の子（children[0]）であればメインライン上
-        let isOnMainLine = true;
-        let checkNodeId: string | null = tree.currentNodeId;
-        while (checkNodeId !== null && isOnMainLine) {
-            const checkNode = tree.nodes.get(checkNodeId);
-            if (!checkNode) break;
-            if (checkNode.parentId !== null) {
-                const parent = tree.nodes.get(checkNode.parentId);
-                if (parent && parent.children[0] !== checkNodeId) {
-                    isOnMainLine = false;
-                }
-            }
-            checkNodeId = checkNode.parentId;
-        }
-
         return {
             currentPly: currentNode.ply,
             currentNodeId: tree.currentNodeId,
             displayPosition: currentNode.positionAfter,
-            totalPly: endNode.ply,
+            totalPly: fullLinePath.at(-1)?.ply ?? currentNode.ply,
             hasBranches: branchInfo.hasBranches,
             currentBranchIndex: branchInfo.currentIndex,
             branchCount: branchInfo.count,
@@ -788,64 +809,6 @@ export function useKifuNavigation(options: UseKifuNavigationOptions): UseKifuNav
             canGoForward: currentNode.children.length > 0,
             isOnMainLine,
         };
-    })();
-
-    // 現在位置までのノードパスを計算
-    const currentLinePath = (() => {
-        const path: typeof tree.nodes extends Map<string, infer N> ? N[] : never[] = [];
-        let nodeId: string | null = tree.currentNodeId;
-
-        // 現在位置からルートまで遡る
-        while (nodeId !== null) {
-            const node = tree.nodes.get(nodeId);
-            if (!node) break;
-            path.unshift(node);
-            nodeId = node.parentId;
-        }
-
-        return path;
-    })();
-
-    // 現在位置からライン終端までのフルパスを計算（巻き戻し時の未来の手も含む）
-    const fullLinePath = (() => {
-        // まず現在位置までのパスを取得
-        const path = [...currentLinePath];
-
-        // 現在位置から先（children[0]を辿る）を追加
-        const currentNode = tree.nodes.get(tree.currentNodeId);
-        if (currentNode && currentNode.children.length > 0) {
-            let nodeId: string | null = currentNode.children[0];
-            while (nodeId !== null) {
-                const node = tree.nodes.get(nodeId);
-                if (!node) break;
-                path.push(node);
-                nodeId = node.children.length > 0 ? node.children[0] : null;
-            }
-        }
-
-        return path;
-    })();
-
-    // 本譜（メインライン）のフルパスを計算（ルートから children[0] を辿る）
-    const mainLinePath = (() => {
-        const path: typeof tree.nodes extends Map<string, infer N> ? N[] : never[] = [];
-
-        // ルートノードから開始
-        const rootNode = tree.nodes.get(tree.rootId);
-        if (!rootNode) return path;
-
-        path.push(rootNode);
-
-        // children[0] を辿る
-        let nodeId: string | null = rootNode.children.length > 0 ? rootNode.children[0] : null;
-        while (nodeId !== null) {
-            const node = tree.nodes.get(nodeId);
-            if (!node) break;
-            path.push(node);
-            nodeId = node.children.length > 0 ? node.children[0] : null;
-        }
-
-        return path;
     })();
 
     // 盤面履歴を計算（フルラインから抽出、未来の手も含む）
@@ -879,55 +842,8 @@ export function useKifuNavigation(options: UseKifuNavigationOptions): UseKifuNav
     // KIF形式の棋譜を生成（フルラインに対応、未来の手も含む）
     const kifMoves = kifMovesOfLine(fullLinePath, moveNotation);
 
-    // 評価値履歴を生成（グラフ用、フルラインに対応、未来の手も含む）
-    const evalHistory = ((): EvalHistory[] => {
-        const history: EvalHistory[] = [{ ply: 0, evalCp: 0, evalMate: null }];
-
-        for (const node of fullLinePath) {
-            // ルートはスキップ（ply: 0はすでに追加済み）
-            if (node.ply === 0) continue;
-
-            const normalizedEval = normalizeEvalToSentePerspective(
-                node.eval,
-                node.ply,
-                node.positionAfter.turn,
-            );
-
-            history.push({
-                ply: node.ply,
-                mover: node.positionAfter.turn === "sente" ? "gote" : "sente",
-                evalCp: normalizedEval.evalCp ?? null,
-                evalMate: normalizedEval.evalMate ?? null,
-            });
-        }
-
-        return history;
-    })();
-
-    // 本譜（メインライン）の評価値履歴を生成（グラフ用）
-    const mainLineEvalHistory = ((): EvalHistory[] => {
-        const history: EvalHistory[] = [{ ply: 0, evalCp: 0, evalMate: null }];
-
-        for (const node of mainLinePath) {
-            // ルートはスキップ（ply: 0はすでに追加済み）
-            if (node.ply === 0) continue;
-
-            const normalizedEval = normalizeEvalToSentePerspective(
-                node.eval,
-                node.ply,
-                node.positionAfter.turn,
-            );
-
-            history.push({
-                ply: node.ply,
-                mover: node.positionAfter.turn === "sente" ? "gote" : "sente",
-                evalCp: normalizedEval.evalCp ?? null,
-                evalMate: normalizedEval.evalMate ?? null,
-            });
-        }
-
-        return history;
-    })();
+    const mainLineEvalHistory = lineEvalHistory(mainLinePath);
+    const evalHistory = isOnMainLine ? mainLineEvalHistory : lineEvalHistory(fullLinePath);
 
     // 分岐マーカーを計算（フルラインで分岐がある手数とその分岐数）
     const branchMarkers = ((): Map<number, number> => {

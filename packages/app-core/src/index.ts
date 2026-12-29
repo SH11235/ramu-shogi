@@ -83,6 +83,7 @@ export type {
 } from "./game/kifu-tree";
 export {
     addMove,
+    addMoves,
     createKifuTree,
     createPreferredPathCache,
     findNodeByPlyInCurrentPath,
