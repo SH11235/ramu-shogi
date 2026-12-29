@@ -330,6 +330,8 @@
     "viewer.returnToPreviousShort": "上一个局面",
     "viewer.returnToFound": "返回找到的局面",
     "viewer.returnToFoundShort": "列表",
+    "viewer.returnToImage": "返回图片",
+    "viewer.returnToImageShort": "图片",
     "viewer.toStudy": "回到研究笔记",
     "viewer.toGame": "回到对局",
     "viewer.menu": "开局库菜单",

@@ -70,9 +70,16 @@ function targetText(
  * 対局から来たときだけ、そこへ。2 つを並べると、どちらが何を戻すのか分からなくなる。
  */
 export function useWayBack(): WayBack | null {
-    const { book, view, returnsToPlaced, actions } = useBookViewer();
+    const { book, view, returnsTo, actions } = useBookViewer();
     const { history } = useRouter();
-    if (returnsToPlaced) {
+    if (returnsTo === "image") {
+        return {
+            label: t("bookPage.viewer.returnToImage"),
+            short: t("bookPage.viewer.returnToImageShort"),
+            onSelect: actions.goBack,
+        };
+    }
+    if (returnsTo === "place") {
         return {
             label: t("bookPage.viewer.returnToFound"),
             short: t("bookPage.viewer.returnToFoundShort"),

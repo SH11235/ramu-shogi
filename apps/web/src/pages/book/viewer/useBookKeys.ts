@@ -22,7 +22,7 @@ export function useBookKeys(
     viewer: BookViewer,
     { rows, restOf, disabled, onAnalysis, onHelp }: Options,
 ) {
-    const { view, line, current, returnsToPlaced, actions, loading } = viewer;
+    const { view, line, current, returnsTo, actions, loading } = viewer;
     const first = line[0].ply;
     const steps = stepsOf(viewer);
     const pointed = usePointed();
@@ -72,7 +72,7 @@ export function useBookKeys(
             return act(onAnalysis);
         }
         if (key === "f" || key === "F") return act(actions.flip);
-        const returns = returnsToPlaced || backTarget(view) !== null;
+        const returns = returnsTo !== null || backTarget(view) !== null;
         if ((key === "b" || key === "B") && returns) return act(actions.goBack);
     });
     // 手送りのフックより先に登録し、Shift と修飾キーの分を取る。

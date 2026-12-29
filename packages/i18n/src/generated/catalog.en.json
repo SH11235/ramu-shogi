@@ -521,6 +521,8 @@
     "bookPage.viewer.returnTo": "Back to {name}, {n, plural, =0 {start} other {move #}}",
     "bookPage.viewer.returnToFound": "Back to positions found",
     "bookPage.viewer.returnToFoundShort": "Results",
+    "bookPage.viewer.returnToImage": "Back to image",
+    "bookPage.viewer.returnToImageShort": "Image",
     "bookPage.viewer.returnToKifu": "Back to {n, plural, =0 {the start of the game} other {move # of the game}}",
     "bookPage.viewer.returnToLine": "Back to the previous line",
     "bookPage.viewer.returnToLineShort": "Previous line",

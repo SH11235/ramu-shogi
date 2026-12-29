@@ -70,7 +70,10 @@ beforeEach(() => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => width);
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => height);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+});
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
 const pressKey = async (key: string) => {
@@ -710,28 +713,64 @@ describe("画像の局面", () => {
         height = 664;
         await openPictured(startView(YAGURA, 2, { opening: "yagura" }));
         expect(title()).toBe("画像の局面付属の定跡");
-        screen.getByRole("button", { name: "矢倉の2手目へ戻る" });
+        screen.getByRole("button", { name: "画像へ戻る" });
     });
 
-    it("戦型を見る前に開いたら、選んでいない平手へ戻る道を出さない", async () => {
-        await openPictured(hirate);
+    it("戦型を見る前に開いたら、画像の欄へだけ戻れて、選んでいない平手へ戻る道は出さない", async () => {
+        const { press } = await openPictured(hirate);
         expect(place()).toBe("1手目 ☗2六歩");
+        await press("画像へ戻る");
+        screen.getByText(IMAGE.name);
+        expect(screen.queryByRole("button", { name: /へ戻る$/ })).toBeNull();
+        await pressKey("Escape");
+        expect(place()).toBe("0手目 開始局面");
         expect(screen.queryByRole("button", { name: /へ戻る$/ })).toBeNull();
     });
 
-    it("入口で渡したら、題は定跡の名前で、開いた後も戻る道を出さない", async () => {
+    it("入口で渡したら、題は定跡の名前で、開いた後に画像の欄へ戻って閉じると、入口へ戻る", async () => {
         const view = fromEntrance(openImage(hirate, "given").view);
         const image = { id: "given", file: IMAGE, unread: true };
-        const { press } = await show(view, { ...NOTHING, given: { message: null, image } });
+        const given = { ...NOTHING, given: { message: null, image } };
+        const { press, onClose } = await show(view, given);
         expect(title()).toBe("付属の定跡");
         await press("この局面を開く");
         expect(title()).toBe("画像の局面");
         expect(place()).toBe("1手目 ☗2六歩");
-        expect(screen.queryByRole("button", { name: /へ戻る$/ })).toBeNull();
+        await press("画像へ戻る");
+        screen.getByText(IMAGE.name);
+        expect(onClose).not.toHaveBeenCalled();
+        await pressKey("Escape");
+        expect(onClose).toHaveBeenCalledOnce();
     });
 
-    it("戦型を見ていたら、その手順へ戻れる", async () => {
+    it("戦型を見ていたら、画像の欄へ戻って閉じると、その手順に着く", async () => {
         const { press } = await openPictured(startView(YAGURA, 2, { opening: "yagura" }));
+        await press("画像へ戻る");
+        screen.getByText(IMAGE.name);
+        await pressKey("Escape");
+        expect([title(), place()]).toEqual(["矢倉", "2手目 ☖8四歩"]);
+    });
+
+    it("寄り道をしていれば、画像の欄より先に、分かれた所へ戻る", async () => {
+        const { press } = await openPictured(hirate);
+        await pressKey("ArrowRight");
+        await press(/^1六歩/);
+        await press(/^2手目へ戻る|の2手目へ戻る/);
+        expect(place()).toBe("2手目 ☖8四歩");
+        // 開いた手順の上に戻れば、手を進めていても、欄へ戻れる。
+        await pressKey("b");
+        screen.getByText(IMAGE.name);
+    });
+
+    it("開いた後に別の画像を渡したら、前の画像の局面から、その画像へは戻さない", async () => {
+        const { press } = await openPictured(startView(YAGURA, 2, { opening: "yagura" }));
+        const other = new File([], "other.png", { type: "image/png" });
+        const clipboardData = { getData: () => "", files: [other] };
+        fireEvent.paste(document.body, { clipboardData });
+        await settle();
+        screen.getByText(other.name);
+        await pressKey("Escape");
+        expect(title()).toBe("画像の局面");
         await press("矢倉の2手目へ戻る");
         expect(title()).toBe("矢倉");
     });
@@ -829,15 +868,14 @@ describe("矢印キーで手を送ったとき", () => {
     });
 
     it("似た局面の探しをやめた後に、別の局面へ移ってすぐ戻ったら、また探す", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
         const similar = vi.fn<OpenBook["similar"]>(() => new Promise(() => {}));
         const moves = ["2g2f", "8c8d", "9g9f"];
         const { press } = await show(startView({ start: HIRATE, startPly: 0, moves }, 3), NOTHING, {
             ...book,
             similar,
         });
-        const now = performance.now();
-        vi.spyOn(performance, "now").mockReturnValue(now + 2100);
-        act(() => similar.mock.lastCall?.[2]?.onProgress?.({ done: 42, total: 100 }));
+        await act(() => vi.advanceTimersByTimeAsync(2100));
         await press("やめる");
         await settle();
         expect(similar).toHaveBeenCalledOnce();

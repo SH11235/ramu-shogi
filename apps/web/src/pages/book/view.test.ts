@@ -5,7 +5,7 @@ import {
     type BookView,
     backTarget,
     backTo,
-    backToPlaced,
+    behindFound,
     branchPly,
     choose,
     cutView,
@@ -530,7 +530,7 @@ describe("入口から欄で始めた画面", () => {
     const opened = openLine(place, line("p"), "placed", {}).view;
 
     it("別の欄に替えても、並べて開いた局面から戻っても、入口から始めたままにする", () => {
-        const back = backToPlaced({ ...opened, before: null }, place).view;
+        const back = setPanel(behindFound({ ...opened, before: null }, place), "place").view;
         expect([image, place, back].map(isEntering)).toEqual([true, true, true]);
     });
 

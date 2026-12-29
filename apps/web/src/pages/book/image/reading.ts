@@ -60,8 +60,8 @@ export interface ImageReview {
     stopped?: boolean;
     /** 欄を、上からどこまで送って見ていたか。 */
     scroll?: number;
-    /** まだ何も見ずにこの画像を渡して局面を開いたときの、開く直前の画面。`BookView` の `before` には残らない。 */
-    opener?: BookView;
+    /** この画像から開いた局面の印 (`given`) ごとの、開く直前の画面。 */
+    openers?: ReadonlyMap<string, BookView>;
 }
 
 /** SFEN の駒の文字。 */

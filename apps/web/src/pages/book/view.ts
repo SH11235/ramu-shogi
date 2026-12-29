@@ -460,19 +460,19 @@ export function goBack(view: BookView): ViewChange {
     return moveTo({ ...view, left }, place, view.opened.given);
 }
 
-/** 並べた駒から見つけた局面を開いていて、その手順の上にいるか。 */
-export const isOnPlaced = (view: BookView) =>
-    view.opened.from === "placed" && placeOnOpened(view) === null;
+/** 渡された画像か、並べた駒から見つけた局面を開いていて、その手順の上にいるか。 */
+export const isOnFound = (view: BookView, from: "image" | "placed") =>
+    view.opened.from === from && placeOnOpened(view) === null;
 
 /**
- * 見つけた局面を続けて見られるように、駒を並べる欄へ戻る。その欄を閉じると、並べる前の画面に着く。
- * `opener` は、見つけた局面を開く直前の画面。まだ何も見ずに並べ始めていたときは、`before` に残らない。盤の向きは、
+ * 見つけた局面から、見つけた欄へ戻るときの、欄の後ろの画面。欄を閉じると、ここに着く。
+ * `opener` は、見つけた局面を開く直前の画面。まだ何も見ずに探し始めていたときは、`before` に残らない。盤の向きは、
  * 開くときに回した分だけ戻す。
  */
-export function backToPlaced(view: BookView, opener: BookView): ViewChange {
-    if (view.before) return setPanel(backTo(view).view, "place");
+export function behindFound(view: BookView, opener: BookView): BookView {
+    if (view.before) return backTo(view).view;
     const flipped = view.opened.turned ? !view.flipped : view.flipped;
-    return setPanel({ ...opener, flipped, panel: "moves" }, "place");
+    return { ...opener, flipped, panel: "moves" };
 }
 
 /** 次の手の欄を出している。検討も、同じ欄の中で行う。 */

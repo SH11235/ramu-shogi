@@ -330,6 +330,8 @@
     "viewer.returnToPreviousShort": "Previous position",
     "viewer.returnToFound": "Back to positions found",
     "viewer.returnToFoundShort": "Results",
+    "viewer.returnToImage": "Back to image",
+    "viewer.returnToImageShort": "Image",
     "viewer.toStudy": "Back to note",
     "viewer.toGame": "Back to game",
     "viewer.menu": "Book menu",

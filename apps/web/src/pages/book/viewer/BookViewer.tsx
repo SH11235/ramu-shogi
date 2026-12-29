@@ -41,12 +41,13 @@ import { useBookView } from "../useBookView";
 import {
     type BookView,
     backTo,
-    backToPlaced,
+    behindFound,
     choose,
     flip,
     goBack,
     goTo,
     isBrowsing,
+    isOnFound,
     isUntouched,
     newMark,
     openImage,
@@ -370,6 +371,21 @@ export function BookViewer({
     const shownIn = ({ line }: BookView) =>
         covers({ request: view.line, moves: shownMoves }, line) ? shownMoves : line.moves;
 
+    /** いまの画像から、`before` の画面で、印 `given` の局面を開いた。 */
+    function keepOpener(given: string | null, before: BookView) {
+        const id = image?.id;
+        if (!given) return;
+        setImage((now) =>
+            now?.id === id && now
+                ? { ...now, openers: new Map(now.openers).set(given, before) }
+                : now,
+        );
+    }
+
+    /** いまの画像から開いた局面の手順の上にいれば、開く直前の画面。 */
+    const openerOf = (at: BookView) =>
+        isOnFound(at, "image") ? image?.openers?.get(at.opened.given ?? "") : undefined;
+
     const actions: Viewer["actions"] = {
         goTo: (ply) => update((now) => goTo(now, ply, shownIn(now))),
         choose(usi, at, then, rest) {
@@ -384,6 +400,7 @@ export function BookViewer({
                 const before = latestView();
                 update((now) => openLine(now, at.line, at.from, at.options));
                 if (at.from === "placed") placed.opened(latestView(), before);
+                if (at.from === "image") keepOpener(latestView().opened.given, before);
             };
             const asGiven: Received = { line, from, options: {} };
             const isPosition = line.moves.length === 0 && (from === "image" || from === "placed");
@@ -393,8 +410,14 @@ export function BookViewer({
         openSimilar: (found, index) => update((now) => openSimilar(now, found, index)),
         goBack() {
             const source = placed.sourceOf(latestView());
-            if (source) placed.goBackTo(source);
-            update((now) => (source ? backToPlaced(now, source.before) : goBack(now)));
+            if (source) {
+                placed.goBackTo(source);
+                return update((now) => setPanel(behindFound(now, source.before), "place"));
+            }
+            const opener = openerOf(latestView());
+            update((now) =>
+                image && opener ? openImage(behindFound(now, opener), image.id) : goBack(now),
+            );
         },
         backToOrigin: (ply) => update((now) => backTo(now, ply)),
         setPanel(panel) {
@@ -440,7 +463,7 @@ export function BookViewer({
         record,
         image,
         placing,
-        returnsToPlaced: placed.sourceOf(view) !== null,
+        returnsTo: placed.sourceOf(view) ? "place" : openerOf(view) ? "image" : null,
         changed,
         failure: failure ?? state.failure,
         opening,

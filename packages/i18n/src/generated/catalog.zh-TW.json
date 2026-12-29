@@ -521,6 +521,8 @@
     "bookPage.viewer.returnTo": "回到{name}的{n, plural, =0 {起始局面} other {第#手}}",
     "bookPage.viewer.returnToFound": "返回找到的局面",
     "bookPage.viewer.returnToFoundShort": "列表",
+    "bookPage.viewer.returnToImage": "返回圖片",
+    "bookPage.viewer.returnToImageShort": "圖片",
     "bookPage.viewer.returnToKifu": "回到棋譜的{n, plural, =0 {起始局面} other {第#手}}",
     "bookPage.viewer.returnToLine": "回到先前的變化",
     "bookPage.viewer.returnToLineShort": "先前的變化",

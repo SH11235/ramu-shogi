@@ -1,6 +1,6 @@
 import { createInitialPositionState } from "@shogi/app-core";
 import { type SetStateAction, useState } from "react";
-import { type BookView, isOnPlaced } from "../view";
+import { type BookView, isOnFound } from "../view";
 import { type Placing, returnTo, startPlacing } from "./placement";
 
 /** 見つかった局面を開いたときの盤と、開く直前の画面。 */
@@ -68,7 +68,7 @@ export function usePlacing(initial: () => Boards) {
         /** `view` の局面を見つけた所。見つかった局面の手順の上にいなければ null。 */
         sourceOf(view: BookView): Source | null {
             const { given } = view.opened;
-            const source = given && isOnPlaced(view) ? sources.get(given) : undefined;
+            const source = given && isOnFound(view, "placed") ? sources.get(given) : undefined;
             return source?.placing.found ? source : null;
         },
         goBackTo: ({ placing }: Source) => setPlacing((now) => returnTo(now, placing)),

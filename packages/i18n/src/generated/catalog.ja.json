@@ -521,6 +521,8 @@
     "bookPage.viewer.returnTo": "{name}の{n, plural, =0 {開始局面} other {#手目}}へ戻る",
     "bookPage.viewer.returnToFound": "見つかった局面へ戻る",
     "bookPage.viewer.returnToFoundShort": "一覧へ",
+    "bookPage.viewer.returnToImage": "画像へ戻る",
+    "bookPage.viewer.returnToImageShort": "画像へ",
     "bookPage.viewer.returnToKifu": "棋譜の{n, plural, =0 {開始局面} other {#手目}}へ戻る",
     "bookPage.viewer.returnToLine": "前の手順へ戻る",
     "bookPage.viewer.returnToLineShort": "前の手順へ",

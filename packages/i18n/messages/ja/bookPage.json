@@ -330,6 +330,8 @@
     "viewer.returnToPreviousShort": "前の局面へ",
     "viewer.returnToFound": "見つかった局面へ戻る",
     "viewer.returnToFoundShort": "一覧へ",
+    "viewer.returnToImage": "画像へ戻る",
+    "viewer.returnToImageShort": "画像へ",
     "viewer.toStudy": "研究ノートへ",
     "viewer.toGame": "対局へ",
     "viewer.menu": "定跡のメニュー",

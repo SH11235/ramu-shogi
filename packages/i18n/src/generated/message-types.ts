@@ -523,6 +523,8 @@ export interface MessageArgs {
     "bookPage.viewer.returnTo": { "n": number; "name": string | number };
     "bookPage.viewer.returnToFound": undefined;
     "bookPage.viewer.returnToFoundShort": undefined;
+    "bookPage.viewer.returnToImage": undefined;
+    "bookPage.viewer.returnToImageShort": undefined;
     "bookPage.viewer.returnToKifu": { "n": number };
     "bookPage.viewer.returnToLine": undefined;
     "bookPage.viewer.returnToLineShort": undefined;
