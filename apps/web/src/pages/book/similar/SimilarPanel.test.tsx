@@ -1,5 +1,5 @@
 import type { BookLine, SimilarPosition } from "@shogi/book-client";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnalysisSwitch } from "../analyze/useAnalysisSwitch";
@@ -331,7 +331,7 @@ describe("長くかかる探し", () => {
     };
     it("2 秒を過ぎたら進みとやめるを出し、やめた後は初めから探せる", async () => {
         const { search } = show(startView(outside, 3), never);
-        await screen.findByText("似た局面を探しています");
+        await waitFor(() => expect(search).toHaveBeenCalledOnce());
         report(1, 10);
         expect(screen.queryByRole("button", { name: "やめる" })).toBeNull();
         const now = performance.now();

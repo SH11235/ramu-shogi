@@ -1,6 +1,6 @@
 import type {
+    AdditionsState,
     BookProgress,
-    BookState,
     OpenBook,
     SimilarPosition,
     SimilarQuery,
@@ -32,10 +32,11 @@ export interface SimilarSearch extends Progress {
 interface Result extends Progress {
     /** どの局面の、何度目の探しか。 */
     key: string;
-    additions: BookState["additions"];
+    additions: AdditionsState;
 }
 
 const STARTED: Progress = { found: [], status: "searching", slow: false, percent: null };
+const STOPPED: Progress = { ...STARTED, status: "stopped" };
 
 interface Request {
     query: SimilarQuery;
@@ -46,7 +47,7 @@ interface Request {
 /** 似た局面を近い順に探す。`query` が null の間は探さない。足した手が替わったら、探し直す。 */
 export function useSimilar(
     book: Pick<OpenBook, "similar">,
-    additions: BookState["additions"],
+    additions: AdditionsState,
     query: SimilarQuery | null,
     exclude = NONE,
 ): SimilarSearch {
@@ -55,9 +56,14 @@ export function useSimilar(
     const running = useRef<AbortController>(null);
     const text = query && JSON.stringify({ query, exclude } satisfies Request);
     const key = `${attempt} ${text}`;
+    // 前の局面の札を、次の局面のものとして見せない。
+    const last = result?.key === key ? result : null;
+    const current = last?.additions === additions ? last : null;
+    // やめた探しは、足した手が替わっても、もう一度頼まれるまで始めない。
+    const isStopped = last?.status === "stopped";
 
     useEffect(() => {
-        if (!text) return;
+        if (!text || isStopped) return;
         const controller = new AbortController();
         running.current = controller;
         const { signal } = controller;
@@ -93,11 +99,9 @@ export function useSimilar(
             () => update({ status: "failed" }),
         );
         return () => controller.abort();
-    }, [book, additions, text, key]);
+    }, [book, additions, text, key, isStopped]);
 
-    // 前の局面の札を、次の局面のものとして見せない。
-    const isCurrent = result?.key === key && result.additions === additions;
-    const progress = isCurrent ? result : STARTED;
+    const progress = current ?? (isStopped ? STOPPED : STARTED);
     return {
         ...progress,
         stop() {

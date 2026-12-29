@@ -614,7 +614,7 @@ it("初めの探しが長引いたら、届いた札から押せるように出�
         onFound(near(HIRATE));
         return new Promise(() => {});
     });
-    await screen.findByText(t("bookPage.similar.searching"));
+    await waitFor(() => expect(book.similar).toHaveBeenCalledOnce());
     expect(screen.queryByRole("button", { name: /違い/, hidden: true })).toBeNull();
     vi.spyOn(performance, "now").mockReturnValue(performance.now() + 3000);
     act(() => progress({ done: 1, total: 2 }));
@@ -636,7 +636,7 @@ it("探し直しが長引いても、前の札と同じ数がそろえば替え�
     });
     await press("5e");
     fireEvent.click(named(t("bookPage.image.erase")));
-    await screen.findByText(t("bookPage.similar.searching"));
+    await waitFor(() => expect(book.similar).toHaveBeenCalledTimes(2));
     vi.spyOn(performance, "now").mockReturnValue(performance.now() + 3000);
     act(() => progress({ done: 1, total: 2 }));
     expect(named(/違い/).closest("[inert]")).toBeNull();
@@ -688,6 +688,33 @@ it("足した手が替わったら、同じ盤のまま引き直し、似た局�
     touchAdditions();
     await screen.findByText(t("bookPage.image.known"));
     expect(screen.queryByText(t("bookPage.similar.title"))).toBeNull();
+});
+
+it("やめた探しは、足した手が替わっても始めず、前の札を外して、頼まれるのを待つ", async () => {
+    reader.read.mockResolvedValue(readAs(cellsOf(KINGS)));
+    const { book, touchAdditions } = setup(WIDE);
+    let progress: (at: BookProgress) => void = () => {};
+    vi.mocked(book.similar).mockImplementationOnce((_, onFound, options) => {
+        progress = options?.onProgress ?? progress;
+        onFound(near(HIRATE));
+        return new Promise(() => {});
+    });
+    await waitFor(() => expect(book.similar).toHaveBeenCalledOnce());
+    vi.spyOn(performance, "now").mockReturnValue(performance.now() + 3000);
+    act(() => progress({ done: 1, total: 2 }));
+    fireEvent.click(named(t("bookPage.similar.stop")));
+    expect(named(/違い/).closest("[inert]")).toBeNull();
+    touchAdditions();
+    const again = () => screen.findByRole("button", { name: t("bookPage.similar.search") });
+    await again();
+    expect(screen.queryByRole("button", { name: /違い/, hidden: true })).toBeNull();
+    touchAdditions();
+    expect(screen.queryByRole("button", { name: t("bookPage.similar.search") })).toBeNull();
+    const button = await again();
+    expect(book.similar).toHaveBeenCalledOnce();
+    vi.mocked(book.similar).mockImplementationOnce(async (_, onFound) => onFound(near(KINGS)));
+    fireEvent.click(button);
+    expect((await screen.findByRole("button", { name: /違い/ })).closest("[inert]")).toBeNull();
 });
 
 it("先後を入れ替えても同じ盤なら、札の盤をすぐ回し、次に駒を直しても戻さない", async () => {

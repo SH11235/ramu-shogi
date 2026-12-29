@@ -1,4 +1,4 @@
-import type { BookRoute, BookState, OpenBook, SimilarPosition } from "@shogi/book-client";
+import type { AdditionsState, BookRoute, OpenBook, SimilarPosition } from "@shogi/book-client";
 import { useEffect, useState } from "react";
 import { walkLine } from "../positions";
 import { useBookViewer } from "../viewer/context";
@@ -11,7 +11,7 @@ export type Match = BookRoute & Pick<SimilarPosition, "sfen" | "turn" | "best">;
 
 interface Lookup {
     board: string;
-    additions: BookState["additions"];
+    additions: AdditionsState;
     matches: Match[] | null;
 }
 
