@@ -129,9 +129,12 @@ const MINE: BookSource = { kind: "recent", id: "mine" };
 
 /** 開き終わるのを待っているもの。順に終わらせる。 */
 let waiting: { id: string; signal?: AbortSignal; finish: () => void }[] = [];
+/** 閉じた定跡。 */
+let closed: string[] = [];
 
 beforeEach(() => {
     waiting = [];
+    closed = [];
     page.left = undefined;
     page.client = {
         recent: async () => [
@@ -142,7 +145,8 @@ beforeEach(() => {
                 const id = source.kind === "sample" ? "sample" : "mine";
                 const { book } = createTestBook({ "": "2g2f:44" });
                 signal?.addEventListener("abort", () => reject(signal.reason));
-                waiting.push({ id, signal, finish: () => resolve({ ...book, id }) });
+                const close = () => void closed.push(id);
+                waiting.push({ id, signal, finish: () => resolve({ ...book, id, close }) });
             }),
     };
 });
@@ -244,6 +248,7 @@ it("別の画面へ移って、その画面を読み込んでいる間に開き�
     await visit("/slow");
     await finish();
     expect(path()).toBe("/slow");
+    expect(closed).toEqual(["mine"]);
     // 着いた所をまだ読んでいる間でも同じ。
     const read = holdRecent();
     await go("back");

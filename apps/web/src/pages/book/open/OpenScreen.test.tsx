@@ -831,11 +831,11 @@ describe("開く前に渡す", () => {
     });
 
     it.each([
-        ["棋譜を貼る", { given: { line: sampleLine("yagura"), names: null, cut: null } }],
-        ["画像から", { given: new File([], "board.png") }],
-        ["駒を並べる", { view: { ...startView(sampleLine("yagura")), panel: "place" } }],
-        ["定跡ファイルを開く", {}],
-    ] as const)("%s から開いている進みは、そのボタンに出す", async (name, part) => {
+        ["棋譜を貼る", []],
+        ["画像から", [new File([], "board.png", { type: "image/png" })]],
+        ["駒を並べる", [], { view: { ...startView(sampleLine("yagura")), panel: "place" } }],
+        ["定跡ファイルを開く", [], {}],
+    ] as const)("%s から開いている進みは、そのボタンに出す", async (name, files, part?) => {
         const progress = { done: 1, total: 4 };
         const file = { kind: "file", file: new File([], "a.db") } as const;
         const source =
@@ -854,9 +854,10 @@ describe("開く前に渡す", () => {
         );
         const { rerender } = render(screenOf(null));
         await screen.findAllByRole("button", { name: /矢倉/ });
-        paste("position startpos moves 7g7f 3c3d");
+        const text = files.length > 0 ? "" : "position startpos moves 7g7f 3c3d";
+        fireEvent.paste(document.body, { clipboardData: { getData: () => text, files } });
         await waitFor(() => expect(onOpen).toHaveBeenCalled());
-        rerender(screenOf({ source, ...part, progress }));
+        rerender(screenOf({ source, ...(part ?? onOpen.mock.calls[0][1]), progress }));
         const bar = await screen.findByRole("progressbar");
         expect(bar.closest("button")?.textContent).toContain(name);
     });
@@ -886,7 +887,6 @@ describe("開く前に渡す", () => {
 });
 
 it("ここで渡した棋譜を開けなければ、やり直しとファイルの選び直しにだけ付け、ほかの札には付けない", async () => {
-    const given = { line: sampleLine("yagura"), names: null, cut: null };
     const source = { kind: "sample", url: "/s" } as const;
     const client = createClient(mine) as unknown as BookClient;
     const onOpen = vi.fn();
@@ -899,6 +899,7 @@ it("ここで渡した棋譜を開けなければ、やり直しとファイル�
         clipboardData: { getData: () => "position startpos moves 7g7f 3c3d", files: [] },
     });
     await waitFor(() => expect(onOpen).toHaveBeenCalled());
+    const { given } = onOpen.mock.calls[0][1];
     rerender(screenOf({ source, given, code: "network" }));
     fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
     expect(onOpen).toHaveBeenLastCalledWith(source, { given });
@@ -936,6 +937,26 @@ describe("ほかの画面から渡された棋譜", () => {
         expect(sample.kind).toBe("sample");
         expect(options.given).toBe(given);
         expect(options.opening).toBeUndefined();
+    });
+
+    it("ここで別の棋譜を貼ってから戻っても、渡された局面を出し、渡された棋譜で開く", async () => {
+        const client = createClient({ ...mine, access: "ask" }) as unknown as BookClient;
+        const onOpen = vi.fn();
+        const props = { client, onOpen, failure: null, trouble: null };
+        const { rerender } = render(<OpenScreen {...props} asking={null} opening={null} />);
+        await screen.findByRole("button", { name: ROW });
+        fireEvent.paste(document.body, {
+            clipboardData: { getData: () => "position startpos moves 7g7f 3c3d", files: [] },
+        });
+        await waitFor(() => expect(onOpen).toHaveBeenCalled());
+        const [pasted, options] = onOpen.mock.calls[0];
+        const opening = { source: pasted, ...options, progress: null };
+        rerender(<OpenScreen {...props} asking={null} opening={opening} />);
+        rerender(<OpenScreen {...props} asking={{ id: "a1", given }} opening={null} />);
+        const row = screen.getByRole("button", { name: ROW });
+        expect(row.textContent).toContain("1手目 ☗2六歩");
+        fireEvent.click(row);
+        expect(onOpen).toHaveBeenLastCalledWith(source, { given });
     });
 
     it("定跡の行と見本に、渡された局面を出す", async () => {
