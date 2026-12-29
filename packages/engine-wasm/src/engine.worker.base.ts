@@ -1,10 +1,4 @@
-import {
-    NNUE_DB_NAME,
-    NNUE_DB_VERSION,
-    NNUE_MAX_SIZE_BYTES,
-    NNUE_PROGRESS_THROTTLE_MS,
-    sha256Hex,
-} from "@shogi/app-core";
+import { NNUE_MAX_SIZE_BYTES, NNUE_PROGRESS_THROTTLE_MS, sha256Hex } from "@shogi/app-core";
 import type {
     AnalysisBudget,
     AnalysisFinished,
@@ -19,6 +13,7 @@ import type {
 } from "@shogi/engine-client";
 import type { AnalysisCommand } from "./analysisProtocol";
 import type { MateCommand, MateMessage } from "./mateProtocol";
+import { loadNnueSnapshot } from "./nnue/indexed-db";
 
 type WasmModuleSource = WebAssembly.Module | ArrayBuffer | Uint8Array | string | URL;
 type WasmInitInput =
@@ -225,59 +220,15 @@ function loadNnueBytesWithDirectWrite(bytes: Uint8Array, directWrite: DirectWrit
     }
 }
 
-async function fetchNnueBlobFromIndexedDB(id: string): Promise<Blob> {
-    return new Promise((resolve, reject) => {
-        const request = indexedDB.open(NNUE_DB_NAME, NNUE_DB_VERSION);
-
-        request.onerror = () => reject(new Error(`IndexedDB open failed: ${request.error}`));
-
-        request.onsuccess = () => {
-            const db = request.result;
-            const tx = db.transaction("nnue-blobs", "readonly");
-            const store = tx.objectStore("nnue-blobs");
-            const getRequest = store.get(id);
-
-            getRequest.onerror = () => reject(new Error(`Failed to get NNUE: ${getRequest.error}`));
-
-            getRequest.onsuccess = () => {
-                const blob = getRequest.result as Blob | undefined;
-                if (!blob) {
-                    reject(new Error(`NNUE not found: ${id}`));
-                    return;
-                }
-                resolve(blob);
-            };
-        };
-
-        request.onupgradeneeded = (event) => {
-            // Worker から開く場合でも DB が存在しない可能性があるため、
-            // indexed-db.ts と同じスキーマでストアを作成する
-            const db = (event.target as IDBOpenDBRequest).result;
-            if (!db.objectStoreNames.contains("nnue-blobs")) {
-                db.createObjectStore("nnue-blobs");
-            }
-            if (!db.objectStoreNames.contains("nnue-meta")) {
-                const metaStore = db.createObjectStore("nnue-meta", { keyPath: "id" });
-                metaStore.createIndex("by-source", "source");
-                metaStore.createIndex("by-created", "createdAt");
-                metaStore.createIndex("by-preset-key", "presetKey");
-                metaStore.createIndex("by-content-hash", "contentHashSha256");
-            }
-        };
-    });
-}
-
 /**
  * Worker 内で IndexedDB から NNUE バイナリを読み込む
  * メモリ効率のため、事前確保方式で stream 読み込み
  */
-async function loadNnueFromIndexedDB(
-    id: string,
+async function loadNnueBlob(
+    blob: Blob,
     onProgress: (loaded: number, total: number) => void,
     directWrite?: DirectWriteBindings | null,
 ): Promise<NnueLoadResult> {
-    const blob = await fetchNnueBlobFromIndexedDB(id);
-
     if (directWrite && fitsDirectWrite(blob.size)) {
         const size = await loadNnueWithDirectWrite(
             blob.size,
@@ -382,6 +333,9 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
     let analysisRun: { sessionId: string; runId: number } | null = null;
     let analysisSession: string | null = null;
     let engineInitialized = false;
+    // init の設定復元と、その直後の明示ロードが同じときだけ再利用する。
+    // 本体は保持せず、探索や評価方式の変更を挟んだら通常どおり読み直す。
+    let previousNnue: string | undefined;
     let cachedModel: ModelCache | null = null;
     let lastInit: InitCommand | null = null;
     let moduleReady: Promise<void> | null = null;
@@ -609,14 +563,25 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
         source: NnueLoadSource,
         layerStacks?: LayerStacksOptions,
     ): Promise<void> {
+        const previous = previousNnue;
+        previousNnue = undefined;
+        let key: string | undefined;
         await bindings.configureLayerStacks(layerStacks);
         const directWrite = getDirectWriteBindings();
         let result: NnueLoadResult;
 
         switch (source.type) {
-            case "idb":
-                result = await loadNnueFromIndexedDB(source.id, postNnueProgress, directWrite);
+            case "idb": {
+                const { blob, hash } = await loadNnueSnapshot(source.id);
+                if (hash) key = JSON.stringify([source.id, hash, blob.size, layerStacks]);
+                if (key && key === previous) {
+                    postNnueProgress(blob.size, blob.size);
+                    result = { kind: "direct", size: blob.size };
+                } else {
+                    result = await loadNnueBlob(blob, postNnueProgress, directWrite);
+                }
                 break;
+            }
             case "url":
                 result = await loadNnueFromUrl(source.url, postNnueProgress, directWrite);
                 break;
@@ -640,6 +605,7 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
             size = result.size;
         }
 
+        previousNnue = key;
         // 成功通知
         ctx.postMessage({
             type: "nnueLoaded",
@@ -650,6 +616,13 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
     let commandQueue: Promise<void> = Promise.resolve();
 
     async function handleCommand(command: WorkerCommand) {
+        // prepareEngine が NNUE の後に復元する設定はモデルを切り替えない。
+        // MaterialLevel は駒得評価に戻すため、同じ NNUE でも再適用が必要。
+        const keepsModel =
+            command.type === "setOption" &&
+            engineInitialized &&
+            ["MultiPV", "USI_Hash", "FV_SCALE"].includes(command.name);
+        if (command.type !== "loadNnue" && !keepsModel) previousNnue = undefined;
         const requestId = "requestId" in command ? command.requestId : undefined;
 
         try {
@@ -811,6 +784,7 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
                     break;
             }
         } catch (error) {
+            previousNnue = undefined;
             if (command.type === "prepareAnalysis" || command.type === "runAnalysis") {
                 analysisSession = null;
                 ctx.postMessage({ type: "analysisError", requestId, message: String(error) });

@@ -49,8 +49,9 @@ export function buildStudyReviewItems({
 }): StudyReviewItem[] {
     const items: StudyReviewItem[] = [];
     for (const highlight of highlights) {
-        const ply = line.indexOf(highlight.nodeId);
-        if (ply < 0 || (highlight.kind === null && !highlight.hasComment)) continue;
+        const ply = highlight.ply;
+        if (line[ply] !== highlight.nodeId || (highlight.kind === null && !highlight.hasComment))
+            continue;
         const parent = highlight.parentId === null ? undefined : tree.nodes.get(highlight.parentId);
         const parentResult = highlight.kind !== null && parent ? shownResults.get(parent.id) : null;
         const best = parentResult?.result.candidates.find((candidate) => candidate.rank === 1);

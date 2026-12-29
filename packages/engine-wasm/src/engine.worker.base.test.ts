@@ -1,6 +1,9 @@
 import { NNUE_MAX_SIZE_BYTES } from "@shogi/app-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEngineWorker } from "./engine.worker.base";
+import { loadNnueSnapshot } from "./nnue/indexed-db";
+
+vi.mock("./nnue/indexed-db", () => ({ loadNnueSnapshot: vi.fn() }));
 
 function setup(useDirectWrite = true) {
     const postMessage = vi.fn();
@@ -36,11 +39,15 @@ function setup(useDirectWrite = true) {
 
     let nextLoadId = 0;
     async function load(
-        source: { type: "bytes"; bytes: Uint8Array } | { type: "url"; url: string },
+        source:
+            | { type: "bytes"; bytes: Uint8Array }
+            | { type: "url"; url: string }
+            | { type: "idb"; id: string },
+        layerStacks?: { bucketMode: "kingrank9" },
     ) {
         if (!scope.onmessage) throw new Error("Expected worker message handler");
         const requestId = `model-${++nextLoadId}`;
-        scope.onmessage({ data: { type: "loadNnue", requestId, source } });
+        scope.onmessage({ data: { type: "loadNnue", requestId, source, layerStacks } });
         const ack = await vi.waitFor(() => {
             const message = postMessage.mock.calls.find(
                 ([event]) => event.type === "ack" && event.requestId === requestId,
@@ -430,4 +437,57 @@ describe("worker info throttling", () => {
             indexOf((event) => event.nodes === 12_000_000),
         );
     });
+});
+
+it("設定復元直後の同一 NNUE は転送を省き、変更や別のコマンドを挟めば再ロードする", async () => {
+    const worker = setup();
+    const source = { type: "idb", id: "model" } as const;
+    const blob = new Blob([bytes]);
+    const snapshot = vi.mocked(loadNnueSnapshot);
+    snapshot.mockResolvedValue({ blob, hash: "first" });
+    await worker.load(source);
+    expect(await worker.load(source)).toEqual({ type: "ack", requestId: "model-2" });
+    expect(worker.loadModelFromPtr).toHaveBeenCalledTimes(1);
+    expect(
+        worker.postMessage.mock.calls.filter(([event]) => event.type === "nnueLoaded"),
+    ).toHaveLength(2);
+    snapshot.mockResolvedValue({ blob, hash: "second" });
+    await worker.load(source);
+    await worker.load(source, { bucketMode: "kingrank9" });
+    expect(worker.loadModelFromPtr).toHaveBeenCalledTimes(3);
+    worker.scope.onmessage?.({ data: { type: "init", opts: { threads: 1 } } });
+    await worker.load(source, { bucketMode: "kingrank9" });
+    expect(worker.loadModelFromPtr).toHaveBeenCalledTimes(4);
+    snapshot.mockResolvedValue({ blob, hash: undefined });
+    await worker.load(source);
+    await worker.load(source);
+    expect(worker.loadModelFromPtr).toHaveBeenCalledTimes(6);
+});
+
+it("再読込に失敗した場合、直前に成功したモデルも再検証する", async () => {
+    const worker = setup();
+    const source = { type: "idb", id: "model" } as const;
+    const snapshot = vi.mocked(loadNnueSnapshot);
+    snapshot.mockResolvedValue({ blob: new Blob([bytes]), hash: "first" });
+    await worker.load(source);
+    snapshot.mockRejectedValueOnce(new Error("missing"));
+    expect((await worker.load(source)).error).toContain("missing");
+    await worker.load(source);
+    expect(worker.loadModelFromPtr).toHaveBeenCalledTimes(2);
+});
+
+it("候補手数などの復元では NNUE を保ち、駒得評価の後は読み直す", async () => {
+    const worker = setup();
+    const send = (data: object) => worker.scope.onmessage?.({ data });
+    const source = { type: "idb", id: "model" } as const;
+    vi.mocked(loadNnueSnapshot).mockResolvedValue({ blob: new Blob([bytes]), hash: "first" });
+    send({ type: "init", opts: { threads: 1 } });
+    await worker.load(source);
+    for (const name of ["MultiPV", "USI_Hash", "FV_SCALE"])
+        send({ type: "setOption", name, value: 2 });
+    await worker.load(source);
+    expect(worker.loadModelFromPtr).toHaveBeenCalledTimes(1);
+    send({ type: "setOption", name: "MaterialLevel", value: 9 });
+    await worker.load(source);
+    expect(worker.loadModelFromPtr).toHaveBeenCalledTimes(2);
 });

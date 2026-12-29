@@ -782,13 +782,16 @@ function StudyWorkspaceContent({
             live,
             isSelectedAi: (layer) => isSelectedStudyAi(layer, analysis.form),
         });
-    const insights = deriveStudyPositionInsights({
-        doc,
-        visibleNodes: tree.nodes,
-        currentNodeId,
-        results,
-        live: liveRead,
-    });
+    const savedInsights = useSavedInsights(doc, tree.nodes, currentNodeId, results);
+    const insights = liveRead
+        ? deriveStudyPositionInsights({
+              doc,
+              visibleNodes: tree.nodes,
+              currentNodeId,
+              results,
+              live: liveRead,
+          })
+        : savedInsights;
     const { highlightKinds, positionResult: savedPicked, hasResults } = insights;
     const reviewItemsOf = ({
         highlights,
@@ -803,19 +806,13 @@ function StudyWorkspaceContent({
             shownResults,
             notation: moveNotation,
         });
-    const reviewItems = reviewItemsOf(insights);
+    const savedReviewItems = reviewItemsOf(savedInsights);
+    const reviewItems = liveRead ? reviewItemsOf(insights) : savedReviewItems;
 
     const retry = useStudyRetry({
         tree,
         // 読んでいる途中の値で出題や入口が変わらないよう、保存済みの結果だけから作る。
-        reviewItems: reviewItemsOf(
-            deriveStudyPositionInsights({
-                doc,
-                visibleNodes: tree.nodes,
-                currentNodeId,
-                results,
-            }),
-        ),
+        reviewItems: savedReviewItems,
         results,
         visibleMainLine,
         currentNodeId,
@@ -3332,6 +3329,17 @@ function useVisibleStudyTree(
         passEnabled,
         setPassEnabled,
     };
+}
+
+// 解析の途中経過だけが変わったとき、解き直し用の保存済みの評価を全局面から集計し直さない。
+function useSavedInsights(
+    doc: StudyDocument,
+    visibleNodes: KifuTree["nodes"],
+    currentNodeId: string,
+    results: ReturnType<typeof studyDisplayResults>,
+) {
+    "use memo";
+    return deriveStudyPositionInsights({ doc, visibleNodes, currentNodeId, results });
 }
 
 // 描画中に ref を更新する StudyWorkspace は Compiler の最適化対象外なので、木の写しをこのフックで再利用する。

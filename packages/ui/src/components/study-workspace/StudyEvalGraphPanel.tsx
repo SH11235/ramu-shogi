@@ -123,8 +123,9 @@ export function buildStudyEvalGraph({
             : undefined;
     const markers: EvalGraphMarker[] = [];
     for (const highlight of highlights) {
-        const index = line.indexOf(highlight.nodeId);
-        if (index < 0 || highlight.kind === null) continue;
+        // 手数は開始局面を 0 とする手順の添字。同じ手数の別の枝には印を出さない。
+        const index = highlight.ply;
+        if (highlight.kind === null || line[index] !== highlight.nodeId) continue;
         const position = studyHighlightTitle(tree, highlight, notation);
         markers.push({
             ply: index,
