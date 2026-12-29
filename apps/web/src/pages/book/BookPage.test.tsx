@@ -42,6 +42,8 @@ const page = vi.hoisted(() => ({
     book: null as OpenBook | null,
     panel: "" as string,
     work: undefined as ViewerWork | undefined,
+    /** 初めの見方が開いている画像の印。 */
+    image: undefined as string | undefined,
     /** 定跡の画面が片付くときに渡すもの。 */
     left: undefined as ViewerWork | undefined,
     screen: {} as Partial<Screen>,
@@ -63,6 +65,7 @@ vi.mock("./viewer/BookViewer", () => ({
         page.book = book;
         page.panel = initial.panel;
         page.work = work;
+        page.image = initial.image;
         return (
             <>
                 <p>{`${book.id} を開いた`}</p>
@@ -215,6 +218,10 @@ it("一覧へ離れてから戻ったら、開き直しで引き継いだ物で�
     await go("back");
     expect(screen.getByText("mine を開いた")).toBeTruthy();
     expect(page.work).toBe(page.left);
+    // 画面の中から開いたときは、前に離れたときの古い盤を出さない。
+    await start(MINE);
+    await finish();
+    expect(page.work).toBeUndefined();
 });
 
 it("一覧へ離れてから同じ定跡で何を開いても、並べかけの盤と画像を渡し、別の定跡には渡さない", async () => {
@@ -244,6 +251,7 @@ it("一覧へ離れてから同じ定跡で何を開いても、並べかけの�
     // 前の画像より、渡した画像を先に出す。
     const file = new File([], "next.png");
     await expect(next(SAMPLE, { given: file })).resolves.toMatchObject({ image: { file } });
+    expect(page.image).toBe(page.work?.image?.id);
     await expect(next(SAMPLE)).resolves.toMatchObject({ image: { file } });
     expect(kept()).toEqual([HIRATE_PLACEMENT, sources]);
     // 付属の定跡で並べた盤は手元の定跡に、手元の定跡で並べた盤は付属の定跡に渡さない。

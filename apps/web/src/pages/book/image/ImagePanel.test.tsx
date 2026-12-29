@@ -14,7 +14,7 @@ import {
 } from "@testing-library/react";
 import { useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createTestBook, HIRATE } from "../book-test-support";
+import { createTestBook, deferred, HIRATE } from "../book-test-support";
 import { bookLayout } from "../layout";
 import { placementOf } from "../place/placement";
 import { walkLine } from "../positions";
@@ -491,6 +491,29 @@ it("定跡に無い盤を、手番と持ち駒を入れて開く", async () => {
         "image",
         { ply: 1, flipped: false },
     );
+});
+
+it("画像を読み直す間と、直した盤を探し直す間も、手番と持ち駒の欄を描き直さず、フォーカスを取らない", async () => {
+    const cells = cellsOf(HIRATE);
+    cells[40] = { piece: "K", choices: ["K", ""], doubtful: false };
+    const again = deferred<BoardReadResult>();
+    reader.read.mockResolvedValueOnce(readAs(cells)).mockReturnValueOnce(again.promise);
+    setup(WIDE);
+    fireEvent.click(await screen.findByRole("button", { name: t("bookPage.image.openAsIs") }));
+    const form = document.activeElement as HTMLElement;
+    expect(form.getAttribute("aria-label")).toBe(t("bookPage.image.openAsIs"));
+    load(90);
+    const corner = named(t("bookPage.image.topLeft"));
+    act(() => corner.focus());
+    fireEvent.keyDown(corner, { key: "ArrowDown" });
+    within(form).getByText(t("bookPage.image.reading"));
+    await act(async () => again.resolve(readAs(cells)));
+    await waitFor(() => expect(form.closest("[inert]")).toBeNull());
+    expect([form.isConnected, document.activeElement]).toEqual([true, corner]);
+    await press("5e");
+    fireEvent.click(named(t("bookPage.image.erase")));
+    await act(async () => undefined);
+    expect(form.isConnected).toBe(true);
 });
 
 it("足りない駒が残っていれば、開くボタンでもそう言い、入れると普通の言い方に戻る", async () => {

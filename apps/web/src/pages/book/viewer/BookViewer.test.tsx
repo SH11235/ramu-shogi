@@ -777,6 +777,18 @@ describe("入口から始めた駒並べ", () => {
         expect(pieces("7g")).toHaveLength(0);
     });
 
+    it("まだ何も並べていない画面で欄の履歴へ戻っても、見ていた局面の駒から始める", async () => {
+        const seen = startView(YAGURA, 2);
+        const { router, go } = await show(seen);
+        for (const view of [setPanel(seen, "place").view, seen]) {
+            router.history.push("/book", { book: { id: book.id, view } } as never);
+        }
+        await settle();
+        await go("back");
+        screen.getByRole("heading", { name: "駒を並べる" });
+        expect(document.querySelectorAll(`[data-square="7f"] img`)).toHaveLength(1);
+    });
+
     it("手順を見ている途中で開いた欄は、閉じると、見ていた局面へ戻る", async () => {
         const { press, onClose } = await show(startView(YAGURA, 2, { opening: "yagura" }));
         await press("局面を探す");

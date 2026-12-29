@@ -379,7 +379,10 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
     const search = useSimilar(book, none ? { board } : null);
     const [opening, setOpening] = useState(false);
     // 読めない間に盤を直すと、定跡にあるかを確かめ直せない。入れかけた持ち駒は、そのまま使えるようにする。
-    const opensAsIs = opening && (none || (unreadable && !matches));
+    // 読み直す間と探し直す間も、出ている欄は残す。描き直すと、フォーカスと送った位置を取る。
+    const [stays, setStays] = useState(false);
+    const opensAsIs = opening && (none || (!matches && (unreadable || stays)));
+    if (opensAsIs !== stays) setStays(opensAsIs);
     const doubtful = unsettled(draft);
     const problem = opensAsIs ? assess(draft, positionOf(draft)).problem : undefined;
     const rows = useRef<HTMLDivElement>(null);

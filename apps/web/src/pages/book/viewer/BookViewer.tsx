@@ -312,12 +312,13 @@ export function BookViewer({
     const record = useRecordOutcome(view, shown.line);
     // 開き直すと、前の画面が片付くときに記録が消える。その前の、初めの描画で読む。
     const tree = useTreeView(book.id, view);
-    const { placing, boards, setPlacing, ...placed } = usePlacing(() => {
-        const { now, sources } = work?.boards ?? { now: NOT_PLACED, sources: new Map() };
-        // 履歴から戻ってきたときは、欄を開いた状態で始まる。
-        const starts = initial.panel === "place" && now === NOT_PLACED;
-        return { now: starts ? startPlacing(now, shown.current.position) : now, sources };
-    });
+    const { placing, boards, setPlacing, ...placed } = usePlacing(
+        () => work?.boards ?? { now: NOT_PLACED, sources: new Map() },
+    );
+    // 履歴から欄が出たときも、開いたときと同じに、見ていた局面から始める。
+    if (view.panel === "place" && placing === NOT_PLACED) {
+        setPlacing(startPlacing(placing, shown.current.position));
+    }
     const [similarAt, setSimilarAt] = useState(work?.similarAt ?? null);
     const latest = useRef({ boards, image, similarAt });
     useLayoutEffect(() => {

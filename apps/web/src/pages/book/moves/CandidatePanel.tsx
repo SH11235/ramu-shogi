@@ -78,11 +78,11 @@ export function CandidateBody(props: CandidatePanelProps) {
     const lost = failure !== null && reads && !stacks;
     const [lostHeight, setLostHeight] = useState(0);
     const left = height - (lost ? lostHeight : 0);
-    /** 低い窓で、知らせの上に 1 行も残らない。 */
+    /** 低い窓で、知らせの上に 1 行も残らない。知らせを上にして、表と続けて送る。 */
     const crowded = lost && left < BOOK_COLUMNS_HEIGHT + layout.moveRow;
-    /** 表の代わりに、読めなくなった知らせだけを出す。低い窓では、知らせも入りきらない。 */
-    const onlyTells = crowded || (failure !== null && !reads);
-    const scrolls = stacks || onlyTells;
+    const flows = stacks || crowded;
+    // 表の代わりに出す知らせも、低い窓では入りきらない。
+    const scrolls = flows || (failure !== null && !reads);
     const scroller = useRef<HTMLDivElement>(null);
     useLayoutEffect(() => {
         if (at.sfen && scroller.current) scroller.current.scrollTop = 0;
@@ -93,6 +93,7 @@ export function CandidateBody(props: CandidatePanelProps) {
             data-kifu-scroll={scrolls ? "" : undefined}
             className={cn(
                 scrolls && "overflow-y-auto",
+                crowded && "grid grid-cols-1",
                 stacks && layout.pageHeight === layout.h && "overscroll-y-contain",
             )}
             style={{ maxHeight: rem(height) }}
@@ -119,7 +120,7 @@ export function CandidateBody(props: CandidatePanelProps) {
                     className="md:px-3"
                 />
             )}
-            {!crowded && <CandidatePanel {...props} height={stacks ? undefined : left} />}
+            <CandidatePanel {...props} height={flows ? undefined : left} />
             {lost && (
                 <div
                     ref={(element) => {
@@ -130,7 +131,7 @@ export function CandidateBody(props: CandidatePanelProps) {
                         observer.observe(element);
                         return () => observer.disconnect();
                     }}
-                    className="px-3"
+                    className={cn("px-3", crowded && "order-first")}
                 >
                     <UnreadableBook />
                 </div>
