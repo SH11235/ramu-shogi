@@ -1,5 +1,5 @@
 import { createInitialPositionState, positionToBookKey } from "@shogi/app-core";
-import type { BookLine } from "@shogi/book-client";
+import type { BookLine, RecentBook } from "@shogi/book-client";
 import { type BookView, lineEnd, startView } from "./view";
 
 export const SAMPLE_ID = "sample";
@@ -75,3 +75,12 @@ export const isJustOpened = ({ from, line, ply, opened: { opening } }: BookView)
     isSampleOpening(opening) &&
     ply === lineEnd(line) &&
     line.moves.join() === sampleLine(opening).moves.join();
+
+/**
+ * 入口から付属の定跡で欄を開いただけで、まだどこも見ていないか。続ける所が無いので、前に開いた定跡としては扱わない。
+ */
+export const isUnseenSample = ({
+    id,
+    last,
+    addedMoves,
+}: Pick<RecentBook, "id" | "last" | "addedMoves">) => id === SAMPLE_ID && !last && addedMoves === 0;

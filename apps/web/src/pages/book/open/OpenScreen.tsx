@@ -11,6 +11,7 @@ import { GiveProvider } from "../give/GiveProvider";
 import { seenPlace } from "../link";
 import {
     isSampleOpening,
+    isUnseenSample,
     openingOf,
     SAMPLE_ID,
     SAMPLE_OPENINGS,
@@ -56,10 +57,6 @@ const GRID_CLASS =
 
 const placeAt = (places: readonly SeenPlace[], view: BookView | undefined): SeenPlace | null =>
     (view && places.find(({ id }) => id === seenPlace(view).id)) ?? null;
-
-/** 付属の定跡を、入口から欄で開いただけで、まだどこも見ていないか。続ける所が無いので、札にしない。 */
-const isUnseen = ({ id, last, addedMoves }: RecentBook) =>
-    id === SAMPLE_ID && !last && addedMoves === 0;
 
 /** 「続きから」のこの定跡の札で開くものか。付属の定跡は、URL の印から開き直した棋譜か局面だけ。 */
 function isIn(book: RecentBook, what: Opening | OpenFailure | null): boolean {
@@ -283,7 +280,7 @@ export function OpenScreen({
 
     /** 許可を待つ定跡を先頭に出し、開いたときの局面を添える。 */
     const listed = books
-        ?.filter((book) => !isUnseen(book))
+        ?.filter((book) => !isUnseenSample(book))
         .map((book) => {
             // 渡された局面か、選び直しが要ることを出している札には、見ていた所が出ていない。
             const shown = handed || book.access === "choose" ? null : lastIn(book);

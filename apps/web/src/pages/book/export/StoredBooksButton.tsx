@@ -1,6 +1,7 @@
 import { t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/primitives/button";
 import { useEffect, useState } from "react";
+import { isUnseenSample } from "../sample";
 import { useBookViewer } from "../viewer/context";
 
 /** ブラウザに残した定跡があれば、消して空きを作れる一覧へ案内する。 */
@@ -10,7 +11,7 @@ export function StoredBooksButton() {
     useEffect(() => {
         let current = true;
         void client.recent().then((books) => {
-            if (current) setFound(books.some(({ stored }) => stored));
+            if (current) setFound(books.some((book) => book.stored && !isUnseenSample(book)));
         });
         return () => {
             current = false;

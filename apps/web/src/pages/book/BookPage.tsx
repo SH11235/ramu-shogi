@@ -26,6 +26,7 @@ import { boardOf } from "./place/placement";
 import { carryOver, placeAgain } from "./place/usePlacing";
 import {
     hirateLine,
+    isUnseenSample,
     SAMPLE_FILE_BYTES,
     SAMPLE_ID,
     type SampleOpening,
@@ -361,7 +362,11 @@ export default function BookPage() {
         // 読み終えるまでは前の表示を残す。先に消すと、一覧や札の並びが一瞬だけ替わる。
         clear();
         setAsking(null);
-        if (handoff) return openHanded(handoff, recent.at(0));
+        if (handoff)
+            return openHanded(
+                handoff,
+                recent.find((book) => !isUnseenSample(book)),
+            );
         if (!id || isShown) return;
         const known = recent.find((book) => book.id === id);
         if (id !== SAMPLE_ID && !known) return setTrouble("missing");

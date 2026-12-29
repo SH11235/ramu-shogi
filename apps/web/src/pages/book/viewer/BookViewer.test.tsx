@@ -634,10 +634,12 @@ describe("並べた駒から見つかった局面", () => {
         const placed = vi.fn(async () => found(["2g2f"]));
         const hirate = startView({ start: HIRATE, startPly: 0, moves: [] });
         const start = fromEntrance(setPanel(hirate, "place").view);
-        const { press, onClose } = await show(start, NOTHING, { ...book, placed });
+        const remember = vi.fn();
+        const { press, onClose } = await show(start, NOTHING, { ...book, placed, remember });
         await press("初期配置");
         const list = foundRows();
         expect(list).toHaveLength(1);
+        expect(remember).not.toHaveBeenCalled();
         await press(/^1手目 ☗2六歩/);
         expect(screen.queryByRole("heading", { name: "駒を並べる" })).toBeNull();
         await press("見つかった局面へ戻る");
@@ -646,6 +648,8 @@ describe("並べた駒から見つかった局面", () => {
         expect(onClose).not.toHaveBeenCalled();
         await press("閉じる");
         expect(onClose).toHaveBeenCalledOnce();
+        // 「続きから」に残るのは、見つけて開いた局面。
+        expect(remember.mock.lastCall?.[0]).toMatchObject({ line: { moves: ["2g2f"] }, ply: 1 });
     });
 
     it("平手の局面が無い定跡でも、何も見ずに並べて開いた局面から戻ると、定跡の初めの局面に着く", async () => {

@@ -1134,6 +1134,14 @@ it.each([
     },
 );
 
+it("付属の定跡で欄を開いただけなら、渡された棋譜は、その前に見ていた定跡で開く", async () => {
+    const unseen = { id: "sample", access: "ready", last: null, earlier: [], addedMoves: 0 };
+    const mine = { ...unseen, id: "mine" };
+    page.client.recent = async () => [unseen, mine] as unknown as RecentBook[];
+    await handed();
+    expect(waiting.map(({ id }) => id)).toEqual(["mine"]);
+});
+
 it("選び直しが要る定跡なら、選んだ後に渡された棋譜で開き、戻ると元の画面へ戻る", async () => {
     page.client.recent = async () => [
         { id: "mine", access: "choose", last: null, earlier: [] } as unknown as RecentBook,

@@ -14,6 +14,7 @@ import { useState, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createTestBook, HIRATE, testGroup } from "../book-test-support";
 import { bookLayout } from "../layout";
+import { SAMPLE_ID } from "../sample";
 import type { BookPanel } from "../search";
 import { startView } from "../view";
 import { type BookViewer, BookViewerContext, type Notice } from "../viewer/context";
@@ -388,6 +389,16 @@ it("空きが足りなければ必要な量を出し、ブラウザに残した�
     expect(actions.closeBook).toHaveBeenCalled();
     expect(alertText()).toBe("端末の空きが足りません（約2.3 GB 必要）");
     expect(screen.queryByRole("button", { name: START })).toBeNull();
+});
+
+it("残した定跡が、一覧に出ない付属の定跡だけなら、一覧へ案内しない", async () => {
+    setup({
+        estimate: { blocked: "tooLittleStorage" },
+        recent: [{ id: SAMPLE_ID, stored: true, last: null, addedMoves: 0 }],
+    });
+    await screen.findByRole("alert");
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: t("bookPage.export.showStored") })).toBeNull();
 });
 
 it("大きすぎれば始める前に伝え、コマンドの手順を出す", async () => {
