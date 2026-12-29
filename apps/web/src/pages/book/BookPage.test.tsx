@@ -340,9 +340,9 @@ describe("駒を並べたまま、アプリの別の画面へ移る", () => {
                 { id: "mine", access, last: null, earlier: [] } as unknown as RecentBook,
             ];
             await go("back");
-            const { view, saved } = page.asking ?? page.failure ?? {};
+            const { view, returns } = page.asking ?? page.failure ?? {};
             expect(view?.panel).not.toBe("place");
-            await start(MINE, { view, saved });
+            await start(MINE, { view, returns });
             await finish();
             expect(page.panel).toBe("place");
             expect(boardOf(page.work?.boards.now ?? NOT_PLACED)).toEqual(HIRATE_PLACEMENT);
@@ -368,10 +368,10 @@ describe("駒を並べたまま、アプリの別の画面へ移る", () => {
         ];
         await go("back");
         await go("forward");
-        const { view, saved } = page.failure ?? {};
-        expect(saved?.panel).toBe("place");
+        const { view, returns } = page.failure ?? {};
+        expect(returns).toBe(true);
         page.client.open = async () => ({ ...book, id: "mine" });
-        await start({ kind: "recent", id: "other" }, { view, saved });
+        await start({ kind: "recent", id: "other" }, { view, returns });
         await finish();
         expect(screen.getByText("mine を開いた")).toBeTruthy();
         expect(page.panel).not.toBe("place");

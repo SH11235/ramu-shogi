@@ -163,15 +163,14 @@ describe("前に開いた定跡", () => {
     it("許可を待つ定跡を先頭に出し、押すと、開こうとしていた局面から開く", async () => {
         const view = startView({ ...sampleLine("yagura"), moves: ["2g2f", "8c8d"] }, 1);
         const other: RecentBook = { ...mine, id: "b2", name: "other.db" };
-        const { view: saved } = setPanel(view, "place");
         const onOpen = await show(createClient(other, { ...mine, access: "ask" }), {
-            asking: { id: "a1", view, saved },
+            asking: { id: "a1", view, returns: true },
         });
         const [row] = screen.getAllByRole("listitem");
         expect(row.textContent).toContain("my-book");
         expect(row.textContent).toContain("1手目 ☗2六歩");
         fireEvent.click(within(row).getByRole("button", { name: "開く" }));
-        expect(onOpen).toHaveBeenCalledWith({ kind: "recent", id: "a1" }, { view, saved });
+        expect(onOpen).toHaveBeenCalledWith({ kind: "recent", id: "a1" }, { view, returns: true });
     });
 
     it("戦型を開いただけの所は、戦型の札からいつでも開けるので並べない", async () => {

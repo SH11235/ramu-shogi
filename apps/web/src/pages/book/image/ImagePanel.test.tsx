@@ -1215,29 +1215,42 @@ it.each(["駒を直した", "別の画像を渡した", "欄を閉じた"])(
 );
 
 it.each([
-    { does: "何もしていなければ、前の所まで送る", scrolls: null, to: 120 },
-    { does: "利用者が送っていれば、そこから動かさない", scrolls: 30, to: 30 },
-])("開き直した定跡で見つかった局面が届いたとき、$does", async ({ scrolls, to }) => {
+    { does: "何もしていなければ、前の所まで送る", touch: () => undefined, to: 120 },
+    { does: "升を押していれば、動かさない", touch: () => press("5e"), to: 40 },
+    {
+        does: "利用者が送っていれば、動かさない",
+        touch: () => fireEvent.wheel(document.body),
+        to: 40,
+    },
+])("開き直した定跡で見つかった局面が届いたとき、$does", async ({ touch, to }) => {
     reader.read.mockResolvedValue(readAs(cellsOf(KINGS)));
     const { book, leaveAndReturn, touchAdditions } = setup(WIDE);
     vi.mocked(book.similar).mockImplementation(async (_, onFound) => onFound(near(HIRATE)));
     await screen.findByRole("button", { name: /違い/ });
     // 欄が低い間は、下まで送れない。
-    let [top, lowest] = [120, 120];
+    let [top, lowest] = [0, 500];
     vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(() => top);
     vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation((next) => {
         top = Math.min(next, lowest);
     });
+    fireEvent.wheel(document.body);
+    top = 120;
     const looked = deferred<string[]>();
-    vi.mocked(book.withBoard).mockReturnValueOnce(looked.promise);
+    vi.mocked(book.withBoard).mockReturnValue(looked.promise);
     leaveAndReturn(() => {
         touchAdditions();
         lowest = 40;
     });
     expect(top).toBe(40);
-    if (scrolls !== null) top = scrolls;
+    // 着く前に離れても、前の所を忘れない。
+    leaveAndReturn();
+    await touch();
     lowest = 500;
     await act(async () => looked.resolve([]));
     await screen.findByRole("button", { name: /違い/ });
     expect(top).toBe(to);
+    // 着いた後は、読み上げソフトなどで送っても戻さない。
+    top = 60;
+    touchAdditions();
+    expect(top).toBe(60);
 });

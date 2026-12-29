@@ -137,9 +137,13 @@ export function OpenScreen({
      * 許可を待っているか、開けなかった定跡で、開こうとしていた所。前に見ていた所は、その札で開き直す。
      * 見本の札は、消す所も指すので、最後に見ていた所から替えない。
      */
-    function waitingPlace(book: RecentBook): Pick<OpenOptions, "view" | "saved" | "link"> {
+    function waitingPlace(book: RecentBook): Pick<OpenOptions, "view" | "returns" | "link"> {
         if (book.id === SAMPLE_ID) return {};
-        const placeOf = ({ view, saved, link }: Asking | OpenFailure) => ({ view, saved, link });
+        const placeOf = ({ view, returns, link }: Asking | OpenFailure) => ({
+            view,
+            returns,
+            link,
+        });
         if (asking?.id === book.id) return placeOf(asking);
         if (!failure || !isIn(book, failure) || placeAt(book.earlier, failure.view)) return {};
         return placeOf(failure);

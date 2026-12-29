@@ -43,7 +43,7 @@ export function useMatches(board: string, source: object) {
     const { book, state } = useBookViewer();
     const { additions } = state;
     const [lookup, setLookup] = useState<Lookup | null>(null);
-    const before = kept.useKept(book, additions, board);
+    const before = kept.useResult(book, additions, board);
     const isCurrent =
         lookup?.board === board && lookup.additions === additions && lookup.source === source;
     const latest: Lookup | null =

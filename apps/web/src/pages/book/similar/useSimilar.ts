@@ -121,7 +121,7 @@ export function useSimilar(
 
     // 前の局面の札を、次の局面のものとして見せない。
     const isCurrent = result?.key === key && result.additions === additions;
-    const before = kept.useKept(book, additions, text ?? "");
+    const before = kept.useResult(book, additions, text ?? "");
     const progress = isCurrent
         ? result
         : before && (stopped || before.status === "done")

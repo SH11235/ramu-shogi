@@ -1,7 +1,7 @@
 import type { AdditionsState } from "@shogi/book-client";
 import { useSyncExternalStore } from "react";
 
-/** 結果を残した側が、続けて描き直す。 */
+/** 知らせは要らない。結果を残した側が state を替えて描き直すので、そのときに読み直す。 */
 const unwatched = () => () => undefined;
 
 /**
@@ -19,7 +19,7 @@ export function createKept<T>() {
     return {
         get,
         /** 描く間に読む。`get` を呼ぶと、React Compiler が初めの答えを覚えて、後から残した結果が見えない。 */
-        useKept: (book: object, additions: AdditionsState, key: string) =>
+        useResult: (book: object, additions: AdditionsState, key: string) =>
             useSyncExternalStore(unwatched, () => get(book, additions, key)),
         set(book: object, additions: AdditionsState, key: string, result: T) {
             const results = resultsOf(book, additions) ?? new Map<string, T>();

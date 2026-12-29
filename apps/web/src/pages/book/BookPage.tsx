@@ -53,8 +53,8 @@ export interface OpenOptions {
     fromStart?: boolean;
     /** この手順と局面から始める。 */
     view?: BookView;
-    /** 履歴に残っていた画面。`view` は、その欄を閉じたもの。離れただけの定跡なら、欄も開いたまま戻す。 */
-    saved?: BookView;
+    /** 履歴で戻ってきた。離れただけの定跡なら、`view` で閉じてある欄も、開いたまま戻す。 */
+    returns?: boolean;
     /** 開いた URL。見本の局面が書いてあれば、そこから始める。 */
     link?: BookSearch;
     /** 開いた定跡で、渡された棋譜か画像を開く。 */
@@ -66,7 +66,7 @@ export interface OpenOptions {
 }
 
 /** 開き直すときも変わらない、開く所。 */
-type OpenPlace = Pick<OpenOptions, "opening" | "given" | "view" | "saved" | "link" | "fromStart">;
+type OpenPlace = Pick<OpenOptions, "opening" | "given" | "view" | "returns" | "link" | "fromStart">;
 
 export interface Opening extends OpenPlace {
     source: BookSource;
@@ -180,14 +180,14 @@ export default function BookPage() {
     }
 
     /**
-     * いまの画面から引き継がずに開いたもの。離れた定跡の `saved` へ戻ったなら、離れたときのまま出す。入口から同じ定跡を
-     * 開いたときは、並べかけの盤と画像だけを残す。
+     * いまの画面から引き継がずに開いたもの。離れた定跡へ戻ったなら、離れたときのまま出す。入口から同じ定跡を開いたときは、
+     * 並べかけの盤と画像だけを残す。
      */
-    function opensAnew(found: Opened, saved?: BookView): Opened {
+    function opensAnew(found: Opened, returns = false): Opened {
         const { id } = found.book;
         const left = leftWork(id);
-        // 開いている間に履歴を移ったら、いまいる所の画面を出す。選び直したファイルが別の定跡なら、欄は開かない。
-        const at = saved && (savedView(id) ?? (id === search.book ? saved : null));
+        // 開いている間に履歴を移ったら、いまいる所の画面を出す。選び直したファイルが別の定跡なら、無い。
+        const at = returns ? savedView(id) : null;
         if (at && left) {
             return { ...found, view: at, work: { ...left, boards: carryOver(left.boards) } };
         }
@@ -226,8 +226,8 @@ export default function BookPage() {
         const controller = new AbortController();
         const { signal } = controller;
         running.current = controller;
-        const { opening: name, given, view: kept, saved, link, fromStart } = options;
-        const what = { source, opening: name, given, view: kept, saved, link, fromStart };
+        const { opening: name, given, view: kept, returns, link, fromStart } = options;
+        const what = { source, opening: name, given, view: kept, returns, link, fromStart };
         setFailure(null);
         setAsking(null);
         setTrouble(null);
@@ -242,7 +242,7 @@ export default function BookPage() {
                 return;
             }
             const work = carry?.();
-            const next = work ? { ...found, work, view: work.view } : opensAnew(found, saved);
+            const next = work ? { ...found, work, view: work.view } : opensAnew(found, returns);
             shown.current = next;
             setOpened(next);
             const { book, view } = next;
@@ -320,7 +320,7 @@ export default function BookPage() {
         const saved = savedView(id) ?? givenView(known);
         if (search.given && !saved) return setTrouble("forgotten");
         const place: OpenPlace = saved
-            ? { view: { ...saved, panel: panelAfterReload(saved.panel) }, saved }
+            ? { view: { ...saved, panel: panelAfterReload(saved.panel) }, returns: true }
             : { link: search };
         if (id !== SAMPLE_ID && known?.access === "ask") return setAsking({ id, ...place });
         const source: BookSource =

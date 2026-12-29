@@ -383,6 +383,9 @@ interface ReviewProps {
     covered: boolean;
 }
 
+/** 利用者が欄を送ったか、何かを押したと分かる出来事。 */
+const INPUTS = ["wheel", "pointerdown", "keydown", "click"] as const;
+
 function Review({ busy, review: kept, scan, setDraft: save, keep, src, covered }: ReviewProps) {
     const viewer = useBookViewer();
     const { book, state, layout } = viewer;
@@ -444,21 +447,26 @@ function Review({ busy, review: kept, scan, setDraft: save, keep, src, covered }
     }, [turned, isFound]);
     const form = useRef<HTMLFieldSetElement>(null);
     const panel = useRef<HTMLDivElement>(null);
-    /** 前の所へ戻そうとして、着いた位置。いまの位置と違えば、利用者が送っている。 */
-    const restored = useRef<number | null>(null);
+    /** 前の所まで送り直している。着くか、利用者が何かしたら終える。 */
+    const restoring = useRef(true);
     const restore = useEffectEvent((element: HTMLElement) => {
-        if (restored.current !== null && restored.current !== element.scrollTop) return;
-        element.scrollTop = kept.scroll ?? 0;
-        restored.current = element.scrollTop;
+        const { scroll = 0 } = kept;
+        element.scrollTop = scroll;
+        if (element.scrollTop >= scroll - 1) restoring.current = false;
     });
-    // 開き直した定跡では、見つかった局面が届くまで欄が低く、前の所まで送れない。届くまで、描くたびに送り直す。
+    // 開き直した定跡では、見つかった局面が届くまで欄が低く、前の所まで送れない。
     useLayoutEffect(() => {
-        if (panel.current) restore(panel.current);
+        if (restoring.current && panel.current) restore(panel.current);
     });
     useLayoutEffect(() => {
         const element = panel.current;
+        const stop = () => {
+            restoring.current = false;
+        };
+        for (const type of INPUTS) document.addEventListener(type, stop, true);
         return () => {
-            if (element) settle({ scroll: element.scrollTop });
+            for (const type of INPUTS) document.removeEventListener(type, stop, true);
+            if (element && !restoring.current) settle({ scroll: element.scrollTop });
         };
     }, []);
     /** 札を押してから局面が開くまでに替わったかを見分ける、いまの盤。 */
