@@ -176,6 +176,19 @@ function studyNodeMover(tree: KifuTree, node: KifuNode): Player | null {
     return parent.positionAfter.turn;
 }
 
+// 評価値だけが更新されても、棋譜・グラフ・振り返りで「右」「引」などの
+// 判定に同じ盤を何度も走査しない。盤を手放せば表記も回収できる。
+const moveLabels = new WeakMap<
+    KifuNode["boardBefore"],
+    {
+        notation: MoveDisplayNotation;
+        move: string;
+        turn: Player;
+        prevTo: Square | undefined;
+        label: string;
+    }
+>();
+
 /** ノードの手の表記（例: `☗7六歩(77)`）。ルートは「開始局面」。 */
 export function studyMoveLabel(
     tree: KifuTree,
@@ -188,13 +201,20 @@ export function studyMoveLabel(
     const parent = tree.nodes.get(node.parentId);
     if (!parent) return node.usiMove;
     const prevTo: Square | undefined = parent.usiMove ? parseToSquare(parent.usiMove) : undefined;
-    return formatRecordMove(
-        notation,
-        node.usiMove,
-        parent.positionAfter.turn,
-        node.boardBefore,
-        prevTo,
-    );
+    const turn = parent.positionAfter.turn;
+    const { boardBefore, usiMove: move } = node;
+    const cached = moveLabels.get(boardBefore);
+    if (
+        cached?.notation === notation &&
+        cached.move === move &&
+        cached.turn === turn &&
+        cached.prevTo === prevTo
+    ) {
+        return cached.label;
+    }
+    const label = formatRecordMove(notation, move, turn, boardBefore, prevTo);
+    moveLabels.set(boardBefore, { notation, move, turn, prevTo, label });
+    return label;
 }
 
 /** ルートからノードまでの ID の列（ルートを含む）。ノードが無ければルートだけ。 */
