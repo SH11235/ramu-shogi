@@ -187,6 +187,17 @@ it("別の定跡を開いている途中で戻ると、後から替わらない"
     expect(router.state.location.search).toMatchObject({ book: "mine" });
 });
 
+it("別の定跡を開いている途中で、いまの定跡の手を進めても、開くのをやめない", async () => {
+    const { router, start, finish } = await show();
+    await start(MINE);
+    await finish();
+    await start(SAMPLE);
+    const book = { id: "mine", view: startView(sampleLine("yokofudori"), 3) };
+    await act(async () => router.history.push("/book?book=mine", { book } as never));
+    await finish();
+    expect(screen.getByText("sample を開いた")).toBeTruthy();
+});
+
 it("同じ画面のまま開き直したら、引き継ぐ物を渡し、別の定跡を開いたら渡さない", async () => {
     const { start, finish } = await show();
     await start(MINE);
@@ -260,7 +271,9 @@ it("一覧へ離れてから同じ定跡で何を開いても、並べかけの�
     expect(kept()).toEqual([HIRATE_PLACEMENT, sources]);
     // 付属の定跡で並べた盤は手元の定跡に、手元の定跡で並べた盤は付属の定跡に渡さない。
     await expect(next(MINE, { view })).resolves.toBeUndefined();
-    await expect(next(SAMPLE, { view }, work)).resolves.toBeUndefined();
+    const back = await next(SAMPLE, { view }, work);
+    // 別の定跡を挟んでも、付属の定跡で離れたときの物を出す。
+    expect(back?.image?.file).toBe(file);
 });
 
 it.each([
@@ -319,15 +332,17 @@ it("アプリの別の画面から戻ったら、並べかけの盤と画像と�
 describe("駒を並べたまま、アプリの別の画面へ移る", () => {
     const placing = setPanel(startView(hirateLine()), "place").view;
     const boards = { now: withBoard(NOT_PLACED, HIRATE_PLACEMENT), sources: new Map() };
+    const boardsOnly: ViewerWork = { boards, image: null, similar: null, flipped: false };
 
-    async function leaveWhilePlacing() {
+    async function leaveWhilePlacing(before?: (history: RouterHistory) => void) {
         const shown = await show();
         const { router, start, finish, visit } = shown;
         await start(MINE);
         await finish();
+        before?.(router.history);
         const book = { id: "mine", view: placing };
         router.history.push("/book?book=mine", { book } as never);
-        page.left = { boards, image: null, similar: null, flipped: false };
+        page.left = boardsOnly;
         await visit("/studies");
         return shown;
     }
@@ -349,6 +364,55 @@ describe("駒を並べたまま、アプリの別の画面へ移る", () => {
         },
     );
 
+    it("許可を待つ間にもう一度戻ったら、札の指す所も移り、開いた所と食い違わない", async () => {
+        const { start, finish, go } = await leaveWhilePlacing((history) => {
+            const view = startView(sampleLine("yokofudori"), 3);
+            history.replace("/book?book=mine", { book: { id: "mine", view } } as never);
+        });
+        page.client.recent = async () => [
+            { id: "mine", access: "ask", last: null, earlier: [] } as unknown as RecentBook,
+        ];
+        await go("back");
+        expect(page.asking?.view?.ply).toBe(0);
+        const { recent } = page.client;
+        const read = new Promise<void>((resolve) => {
+            page.client.recent = async () => {
+                await new Promise((done) => setTimeout(done, 40));
+                resolve();
+                return (await recent?.()) ?? [];
+            };
+        });
+        await go("back");
+        // 読み直す間も、この定跡の札を先頭に出しておく。
+        expect(page.asking?.id).toBe("mine");
+        await act(() => read);
+        expect(page.asking?.view?.ply).toBe(3);
+        page.client.recent = recent;
+        await start(MINE, page.asking ?? {});
+        await finish();
+        expect(screen.getByText("3 手目から")).toBeTruthy();
+    });
+
+    it("許可を待つ札から別の所を開いている間に、もう一度戻ったら、開くのをやめ、履歴を書き替えない", async () => {
+        const { router, start, finish, go } = await leaveWhilePlacing();
+        page.client.recent = async () => [
+            { id: "mine", access: "ask", last: null, earlier: [] } as unknown as RecentBook,
+        ];
+        await go("back");
+        await start(MINE, { fromStart: true });
+        const { state } = router.history.location;
+        const before = state.__TSR_index;
+        // 重ねた欄が戻るを止めたときのように、知らせだけが来た。
+        await act(async () => router.history.replace("/book?book=mine", state));
+        expect(waiting.at(-1)?.signal?.aborted).toBe(false);
+        await go("back");
+        expect(router.history.location.state.__TSR_index).toBe(before - 1);
+        expect(waiting.at(-1)?.signal?.aborted).toBe(true);
+        await finish();
+        expect(screen.getByText("開く前")).toBeTruthy();
+        expect(page.asking).toMatchObject({ id: "mine", returns: true });
+    });
+
     it("離れている間に中身の替わったファイルには、前の盤を渡さない", async () => {
         const { go } = await leaveWhilePlacing();
         const { book } = createTestBook({ "": "2g2f:44" });
@@ -359,22 +423,47 @@ describe("駒を並べたまま、アプリの別の画面へ移る", () => {
         expect(page.panel).not.toBe("place");
     });
 
-    it("戻って別の定跡のファイルを選び直したら、その定跡で並べていた盤を残し、前の定跡の欄は開かない", async () => {
-        const { router, start, finish, go } = await leaveWhilePlacing();
+    it.each(["place", "cut", "added", "analyze"] as const)(
+        "戻って別の定跡のファイルを選び直したら、その定跡で並べていた盤を残し、前の定跡の欄 (%s) は開かない",
+        async (panel) => {
+            const { router, start, finish, go } = await leaveWhilePlacing();
+            const { book } = createTestBook({ "": "2g2f:44" });
+            const { view: seen } = setPanel(startView(hirateLine()), panel);
+            router.history.push("/book?book=other", { book: { id: "other", view: seen } } as never);
+            page.client.recent = async () => [
+                { id: "other", access: "choose", last: null, earlier: [] } as unknown as RecentBook,
+            ];
+            await go("back");
+            await go("forward");
+            const { view, returns } = page.failure ?? {};
+            expect(returns).toBe(true);
+            page.client.open = async () => ({ ...book, id: "mine" });
+            await start({ kind: "recent", id: "other" }, { view, returns });
+            await finish();
+            expect(screen.getByText("mine を開いた")).toBeTruthy();
+            expect(page.panel).toBe("moves");
+            expect(boardOf(page.work?.boards.now ?? NOT_PLACED)).toEqual(HIRATE_PLACEMENT);
+        },
+    );
+
+    it("違うファイルを選んだ後に戻って選び直しても、並べかけの盤が残る", async () => {
+        const { start, finish, go } = await leaveWhilePlacing();
         const { book } = createTestBook({ "": "2g2f:44" });
-        router.history.push("/book?book=other", { book: { id: "other", view: placing } } as never);
+        const { open } = page.client;
         page.client.recent = async () => [
-            { id: "other", access: "choose", last: null, earlier: [] } as unknown as RecentBook,
+            { id: "mine", access: "choose", last: null, earlier: [] } as unknown as RecentBook,
         ];
         await go("back");
-        await go("forward");
-        const { view, returns } = page.failure ?? {};
-        expect(returns).toBe(true);
-        page.client.open = async () => ({ ...book, id: "mine" });
-        await start({ kind: "recent", id: "other" }, { view, returns });
+        page.client.open = async () => ({ ...book, id: "wrong" });
+        await start(MINE, page.failure ?? {});
+        expect(screen.getByText("wrong を開いた")).toBeTruthy();
+        expect(page.work).toBeUndefined();
+        page.left = { ...boardsOnly, boards: { now: NOT_PLACED, sources: new Map() } };
+        await go("back");
+        page.client.open = open;
+        await start(MINE, page.failure ?? {});
         await finish();
         expect(screen.getByText("mine を開いた")).toBeTruthy();
-        expect(page.panel).not.toBe("place");
         expect(boardOf(page.work?.boards.now ?? NOT_PLACED)).toEqual(HIRATE_PLACEMENT);
     });
 

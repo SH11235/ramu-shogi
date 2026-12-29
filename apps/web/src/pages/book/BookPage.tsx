@@ -92,8 +92,8 @@ interface Opened {
     serial: number;
 }
 
-/** 最後に離れた定跡と、その画面から引き継ぐもの。/book の外の画面へ移っても残す。 */
-const lastLeft = new WeakMap<BookClient, { id: string; work: ViewerWork }>();
+/** 離れた定跡ごとの、その画面から引き継ぐもの。/book の外の画面へ移っても残す。 */
+const leftWorks = new WeakMap<BookClient, ReadonlyMap<string, ViewerWork>>();
 
 const routeApi = getRouteApi("/book");
 
@@ -173,11 +173,8 @@ export default function BookPage() {
         }
     }
 
-    /** 定跡 `id` の画面を離れたところなら、そこから引き継ぐもの。 */
-    function leftWork(id: string): ViewerWork | null {
-        const left = lastLeft.get(client);
-        return !showing && left?.id === id ? left.work : null;
-    }
+    /** 定跡 `id` の画面を前に離れていたら、そこから引き継ぐもの。 */
+    const leftWork = (id: string) => (showing ? undefined : leftWorks.get(client)?.get(id));
 
     /**
      * いまの画面から引き継がずに開いたもの。離れた定跡へ戻ったなら、離れたときのまま出す。入口から同じ定跡を開いたときは、
@@ -186,12 +183,15 @@ export default function BookPage() {
     function opensAnew(found: Opened, returns = false): Opened {
         const { id } = found.book;
         const left = leftWork(id);
-        // 開いている間に履歴を移ったら、いまいる所の画面を出す。選び直したファイルが別の定跡なら、無い。
+        // 開いている間に履歴を移ったら、いまいる所の画面を出す。
         const at = returns ? savedView(id) : null;
         if (at && left) {
             return { ...found, view: at, work: { ...left, boards: carryOver(left.boards) } };
         }
-        const view = fromEntrance(at ? { ...at, panel: panelAfterReload(at.panel) } : found.view);
+        const kept = at ?? found.view;
+        // 選び直したファイルが別の定跡なら、前の定跡で開いていた欄は開かない。
+        const panel = returns ? panelAfterReload(at?.panel) : kept.panel;
+        const view = fromEntrance({ ...kept, panel });
         if (!left) return { ...found, view };
         const places = view.panel === "place";
         const boards = places ? placeAgain(left.boards) : carryOver(left.boards);
@@ -308,8 +308,9 @@ export default function BookPage() {
     const reopen = useEffectEvent(async (isStale: () => boolean) => {
         // 開いている途中に戻る・進むで移ったら、後から勝手に替わらないように止める。
         stop();
-        setAsking(null);
         const id = search.book;
+        // 同じ定跡の別の所へ移っただけなら、札の並びを動かさない。
+        setAsking((now) => (now?.id === id ? now : null));
         const isShown = id !== undefined && id === shown.current?.book.id;
         const handoff = history.location.state.bookHandoff;
         if (!id && handoff) return openHanded(handoff, isStale);
@@ -330,13 +331,30 @@ export default function BookPage() {
         }
         await open(source, place, true);
     });
+    const isWaiting = useEffectEvent(
+        (id: string | undefined) =>
+            id !== undefined && id === search.book && id !== shown.current?.book.id,
+    );
     useEffect(() => {
-        let stale = false;
-        void reopen(() => stale);
-        return () => {
-            stale = true;
+        let index = history.location.state.__TSR_index;
+        let latest = 0;
+        const start = () => {
+            latest += 1;
+            const turn = latest;
+            void reopen(() => turn !== latest);
         };
-    }, [search.book]);
+        start();
+        // まだ開いていない定跡の中で履歴を移っても、URL の定跡は替わらない。
+        const unsubscribe = history.subscribe(({ location: { state } }) => {
+            const moved = state.__TSR_index !== index;
+            index = state.__TSR_index;
+            if (moved && isWaiting(state.book?.id)) start();
+        });
+        return () => {
+            latest += 1;
+            unsubscribe();
+        };
+    }, [search.book, history]);
     const showing = opened !== null && search.book === opened.book.id;
     useEffect(() => opened?.book.setShown(showing), [opened, showing]);
     useEffect(
@@ -367,7 +385,7 @@ export default function BookPage() {
                     void navigate({ to: "/book", search: {}, state: { bookOrigin } });
                 }}
                 onLeave={(work) => {
-                    lastLeft.set(client, { id: opened.book.id, work });
+                    leftWorks.set(client, new Map(leftWorks.get(client)).set(opened.book.id, work));
                     setOpened((now) => (now?.serial === opened.serial ? { ...now, work } : now));
                 }}
             />
