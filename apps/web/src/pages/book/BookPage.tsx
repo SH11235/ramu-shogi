@@ -1,4 +1,5 @@
 import {
+    type BookClient,
     type BookLine,
     type BookProgress,
     type BookSource,
@@ -20,6 +21,7 @@ import { type AfterOpen, afterOpen } from "./open/afterOpen";
 import type { OpenFailureCode } from "./open/failure";
 import { OpenScreen } from "./open/OpenScreen";
 import { isOutdated } from "./outdated";
+import { boardOf } from "./place/placement";
 import { carryOver, placeAgain } from "./place/usePlacing";
 import {
     hirateLine,
@@ -87,6 +89,9 @@ interface Opened {
     after: AfterOpen;
     serial: number;
 }
+
+/** 最後に離れた定跡と、その画面から引き継ぐもの。/book の外の画面へ移っても残す。 */
+const lastLeft = new WeakMap<BookClient, { id: string; work: ViewerWork }>();
 
 const routeApi = getRouteApi("/book");
 
@@ -166,14 +171,27 @@ export default function BookPage() {
         }
     }
 
+    /** 定跡 `id` の画面を離れたところなら、そこから引き継ぐもの。 */
+    function leftWork(id: string): ViewerWork | null {
+        const left = lastLeft.get(client);
+        return !showing && left?.id === id ? left.work : null;
+    }
+
     /** 見ていた所を引き継がずに開いたもの。入口から同じ定跡を開いたときは、並べかけの盤と画像だけを残す。 */
     function opensAnew(found: Opened): Opened {
         const view = fromEntrance(found.view);
-        const left = !showing && opened?.book.id === found.book.id && opened.work;
+        const left = leftWork(found.book.id);
         if (!left) return { ...found, view };
-        const boards = view.panel === "place" ? placeAgain(left.boards) : carryOver(left.boards);
+        const places = view.panel === "place";
+        const boards = places ? placeAgain(left.boards) : carryOver(left.boards);
         const image = found.after.given?.image ?? left.image;
-        return { ...found, view, work: { boards, image, similar: null } };
+        // 並べかけの盤の続きから始めるなら、並べていたときの向きで出す。
+        const { flipped } = places && boardOf(boards.now).some(Boolean) ? left : view;
+        return {
+            ...found,
+            view: { ...view, flipped },
+            work: { boards, image, similar: null, flipped },
+        };
     }
 
     /** 開いている途中のものを止める。 */
@@ -221,7 +239,7 @@ export default function BookPage() {
             // 開いたまま同じ定跡のファイルを選び直しただけなら、履歴は増やさない。
             const stays = showing && previous?.book.id === book.id;
             // 欄を閉じたときに、その欄を開いて積んだ履歴を戻せるようにする。
-            const opensPanel = stays && at?.opensPanel && !isBrowsing(view);
+            const opensPanel = at?.id === book.id && at.opensPanel && !isBrowsing(view);
             book.remember(seenPlace(view));
             void navigate({
                 to: "/book",
@@ -299,7 +317,10 @@ export default function BookPage() {
         if (id !== SAMPLE_ID && known?.access === "choose") {
             return setFailure({ source, ...place, code: "permission" });
         }
-        await open(source, place, true);
+        // 読み込み直したのでなく、アプリの別の画面から戻ってきたなら、並べかけの盤も画像も残っている。
+        const left = saved && leftWork(id);
+        const carry = left && (() => ({ ...left, boards: carryOver(left.boards), view: saved }));
+        await open(source, { ...place, ...(carry && { carry }) }, true);
     });
     useEffect(() => {
         let stale = false;
@@ -337,9 +358,10 @@ export default function BookPage() {
                     const { bookOrigin } = history.location.state;
                     void navigate({ to: "/book", search: {}, state: { bookOrigin } });
                 }}
-                onLeave={(work) =>
-                    setOpened((now) => (now?.serial === opened.serial ? { ...now, work } : now))
-                }
+                onLeave={(work) => {
+                    lastLeft.set(client, { id: opened.book.id, work });
+                    setOpened((now) => (now?.serial === opened.serial ? { ...now, work } : now));
+                }}
             />
         );
     }

@@ -82,6 +82,8 @@ export interface ViewerWork {
     boards: Boards;
     image: ImageReview | null;
     similar: SimilarRequest | null;
+    /** 盤の向き。 */
+    flipped: boolean;
 }
 
 interface BookViewerProps {
@@ -322,10 +324,11 @@ export function BookViewer({
         setPlacing(startPlacing(placing, shown.current.position));
     }
     const [similar, setSimilar] = useState(work?.similar ?? null);
-    const latest = useRef({ boards, image, similar });
+    const { flipped } = view;
+    const latest = useRef<ViewerWork>({ boards, image, similar, flipped });
     useLayoutEffect(() => {
-        latest.current = { boards, image, similar };
-    }, [boards, image, similar]);
+        latest.current = { boards, image, similar, flipped };
+    }, [boards, image, similar, flipped]);
     const onUnmount = useEffectEvent(() => onLeave(latest.current));
     useEffect(() => () => onUnmount(), []);
     const [preview, setPreview] = useState<{ at: string; usi: string } | null>(null);

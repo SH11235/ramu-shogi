@@ -44,6 +44,8 @@ const page = vi.hoisted(() => ({
     work: undefined as ViewerWork | undefined,
     /** 初めの見方が開いている画像の印。 */
     image: undefined as string | undefined,
+    /** 初めの見方の盤の向き。 */
+    flipped: false,
     /** 定跡の画面が片付くときに渡すもの。 */
     left: undefined as ViewerWork | undefined,
     screen: {} as Partial<Screen>,
@@ -66,6 +68,7 @@ vi.mock("./viewer/BookViewer", () => ({
         page.panel = initial.panel;
         page.work = work;
         page.image = initial.image;
+        page.flipped = initial.flipped;
         return (
             <>
                 <p>{`${book.id} を開いた`}</p>
@@ -242,7 +245,7 @@ it("一覧へ離れてから同じ定跡で何を開いても、並べかけの�
     const sources = new Map([["found", { placing: now, before: view }]]);
     const image = { id: "board", file: new File([], "board.png"), unread: true };
     const similar = { at: HIRATE, asked: true, stopped: false };
-    const work: typeof page.left = { boards: { now, sources }, image, similar };
+    const work: typeof page.left = { boards: { now, sources }, image, similar, flipped: true };
     const kept = () => [boardOf(page.work?.boards.now ?? NOT_PLACED), page.work?.boards.sources];
     const first = await next(SAMPLE, undefined, work);
     expect(first).toMatchObject({ image, similar: null });
@@ -258,6 +261,59 @@ it("一覧へ離れてから同じ定跡で何を開いても、並べかけの�
     // 付属の定跡で並べた盤は手元の定跡に、手元の定跡で並べた盤は付属の定跡に渡さない。
     await expect(next(MINE, { view })).resolves.toBeUndefined();
     await expect(next(SAMPLE, { view }, work)).resolves.toBeUndefined();
+});
+
+it.each([
+    { board: "駒のある盤", placement: HIRATE_PLACEMENT, flipped: true },
+    { board: "空の盤", placement: null, flipped: false },
+])("一覧から $board の続きを並べると、盤の向きは $flipped", async ({ placement, flipped }) => {
+    const { start, finish, close } = await show();
+    const { view } = setPanel(startView(hirateLine()), "place");
+    await start(MINE, { view });
+    await finish();
+    const now = placement ? withBoard(NOT_PLACED, placement) : NOT_PLACED;
+    const boards = { now, sources: new Map() };
+    page.left = { boards, image: null, similar: null, flipped: true };
+    await close();
+    await start(MINE, { view });
+    await finish();
+    expect(page.panel).toBe("place");
+    expect(page.flipped).toBe(flipped);
+    // 並べる欄で始めないなら、並べていたときの向きにしない。
+    await close();
+    await start(MINE);
+    await finish();
+    expect(page.flipped).toBe(false);
+});
+
+it("アプリの別の画面から戻ったら、並べかけの盤と画像と見ていた欄を残し、読み込み直したら残さない", async () => {
+    const { router, start, finish, go, visit } = await show();
+    await start(MINE);
+    await finish();
+    const { view } = setPanel(startView(hirateLine()), "place");
+    const book = { id: "mine", view, opensPanel: true };
+    const seen = () => router.history.location.state.book;
+    router.history.replace("/book?book=mine", { book } as never);
+    const boards = { now: withBoard(NOT_PLACED, HIRATE_PLACEMENT), sources: new Map() };
+    const image = { id: "board", file: new File([], "board.png"), unread: true };
+    page.left = { boards, image, similar: null, flipped: false };
+    await visit("/studies");
+    expect(screen.getByText("研究ノート")).toBeTruthy();
+    await go("back");
+    await finish();
+    expect(screen.getByText("mine を開いた")).toBeTruthy();
+    expect(page.panel).toBe("place");
+    expect(boardOf(page.work?.boards.now ?? NOT_PLACED)).toEqual(HIRATE_PLACEMENT);
+    expect(page.work?.image).toBe(image);
+    // 欄を閉じると、欄を開く前へ戻れる。
+    expect(seen()?.opensPanel).toBe(true);
+
+    await visit("/studies");
+    page.client = { ...page.client };
+    await go("back");
+    await finish();
+    expect(page.work).toBeUndefined();
+    expect(page.panel).not.toBe("place");
 });
 
 it("一覧から欄を開いて始めたら、その印を見方に付け、開き直しで引き継いだ見方には付けない", async () => {
