@@ -61,6 +61,7 @@ import {
     type BoardOverride,
     BookViewerContext,
     type Notice,
+    type SimilarRequest,
     useBookViewer,
     type BookViewer as Viewer,
 } from "./context";
@@ -79,7 +80,7 @@ import { ViewerMenu } from "./ViewerMenu";
 export interface ViewerWork {
     boards: Boards;
     image: ImageReview | null;
-    similarAt: string | null;
+    similar: SimilarRequest | null;
 }
 
 interface BookViewerProps {
@@ -319,11 +320,11 @@ export function BookViewer({
     if (view.panel === "place" && placing === NOT_PLACED) {
         setPlacing(startPlacing(placing, shown.current.position));
     }
-    const [similarAt, setSimilarAt] = useState(work?.similarAt ?? null);
-    const latest = useRef({ boards, image, similarAt });
+    const [similar, setSimilar] = useState(work?.similar ?? null);
+    const latest = useRef({ boards, image, similar });
     useLayoutEffect(() => {
-        latest.current = { boards, image, similarAt };
-    }, [boards, image, similarAt]);
+        latest.current = { boards, image, similar };
+    }, [boards, image, similar]);
     const onUnmount = useEffectEvent(() => onLeave(latest.current));
     useEffect(() => () => onUnmount(), []);
     const [preview, setPreview] = useState<{ at: string; usi: string } | null>(null);
@@ -336,8 +337,7 @@ export function BookViewer({
     const { sfen } = shown.current;
     // 行ごと替わると、マウスが離れた知らせは来ない。
     if (preview && preview.at !== sfen) setPreview(null);
-    // 別の局面へ移ると、似た局面の頼みは消える。
-    if (similarAt !== null && similarAt !== sfen) setSimilarAt(null);
+    if (similar && similar.at !== sfen) setSimilar(null);
 
     if (notice?.notice.until === view.panel) setNotice(null);
 
@@ -445,10 +445,10 @@ export function BookViewer({
         failure: failure ?? state.failure,
         opening,
         actions,
-        similarAt,
+        similar,
         setImage,
         setPlacing,
-        setSimilarAt,
+        setSimilar,
         preview: preview?.at === sfen ? preview.usi : null,
         setPreview: (usi) =>
             setPreview((old) => {

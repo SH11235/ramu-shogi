@@ -88,7 +88,7 @@ export function SimilarCards({
                         ? "sr-only"
                         : "flex min-h-14 items-center gap-2 text-sm text-wafuu-sumi",
                     // 前の札の下では、欄の外に出て、探していることも、やめ方も見えない。
-                    stale && slow && "order-first",
+                    searching && stale && slow && "order-first",
                 )}
             >
                 {searching && (

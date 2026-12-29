@@ -34,6 +34,15 @@ export interface ViewerPosition {
     passed: boolean;
 }
 
+/** 局面 `at` の、似た局面の探しについて頼まれたこと。別の局面へ移ると消える。 */
+export interface SimilarRequest {
+    at: string;
+    /** 探すように頼まれた。 */
+    asked: boolean;
+    /** やめるように頼まれた。もう一度頼まれるまで始めない。 */
+    stopped: boolean;
+}
+
 export interface Notice {
     message: string;
     /** 押すと知らせを閉じて行う操作 (`元に戻す` など)。 */
@@ -92,8 +101,7 @@ export interface BookViewer {
     image: ImageReview | null;
     /** 並べている盤と、見つかった局面。欄を閉じても、この定跡を開いている間は残す。 */
     placing: Placing;
-    /** 似た局面を探すように頼まれた局面。 */
-    similarAt: string | null;
+    similar: SimilarRequest | null;
     /** 戻ると、並べた駒から見つかった局面の一覧に着く。 */
     returnsToPlaced: boolean;
     /** いま評価値の替わった手 (`moveKey`)。少しの間だけ入れる。 */
@@ -135,7 +143,7 @@ export interface BookViewer {
     };
     setImage: Dispatch<SetStateAction<ImageReview | null>>;
     setPlacing: Dispatch<SetStateAction<Placing>>;
-    setSimilarAt: Dispatch<SetStateAction<string | null>>;
+    setSimilar: Dispatch<SetStateAction<SimilarRequest | null>>;
     /** いまの局面で、マウスを載せているか、キーで選んでいる行の手。 */
     preview: string | null;
     /** `preview` を替える。盤に、その手の細い矢印を足す。 */

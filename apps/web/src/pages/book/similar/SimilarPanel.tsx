@@ -134,7 +134,7 @@ export function SimilarPanel({
     analysis,
 }: SimilarPanelProps) {
     const { book, state, view, layout, line, origin, settled, failure, actions } = useBookViewer();
-    const { asked, ask, close } = useSimilarAsk();
+    const { asked, ask, close, stopped, setStopped } = useSimilarAsk();
     const isOutside = at.moves.length === 0;
     const panel = usePanelFocus<HTMLElement>(asked && !isOutside);
     const found = useOutside(at);
@@ -153,7 +153,7 @@ export function SimilarPanel({
         book,
         state.additions,
         { sfen: at.sfen },
-        { ready, exclude: ready ? reachable() : undefined },
+        { ready, exclude: ready ? reachable() : undefined, stopped, setStopped },
     );
     const phone = layout.kind === "phone";
     const isBelow = height === undefined;

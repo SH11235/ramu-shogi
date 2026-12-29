@@ -28,6 +28,29 @@ describe("探している間", () => {
         );
         expect(screen.getByRole("status").textContent).toContain(text);
     });
+
+    it("前の札を残して長引いたら、知らせを札の上に出し、読み直しを待つ間は空の段を上に出さない", () => {
+        const cards = (state: { slow: boolean; stale?: boolean; waiting?: boolean }) => (
+            <SimilarCards
+                search={{ ...searching, slow: state.slow }}
+                indexing={null}
+                flipped={false}
+                stale={state.stale}
+                waiting={state.waiting}
+                onSelect={() => undefined}
+            />
+        );
+        const { rerender } = render(cards({ slow: true, stale: true }));
+        const isFirst = () =>
+            screen.getByRole("status").parentElement?.className.includes("order-first");
+        expect(isFirst()).toBe(true);
+        rerender(cards({ slow: true }));
+        expect(isFirst()).toBe(false);
+        rerender(cards({ slow: false, stale: true }));
+        expect(isFirst()).toBe(false);
+        rerender(cards({ slow: true, stale: true, waiting: true }));
+        expect(isFirst()).toBe(false);
+    });
 });
 
 it("定跡を読めなくなって探せなければ、探し直すのでなく、開き直させる。探し終えた後なら何も言わない", () => {

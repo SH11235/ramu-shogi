@@ -717,6 +717,30 @@ it("やめた探しは、足した手が替わっても始めず、前の札を�
     expect((await screen.findByRole("button", { name: /違い/ })).closest("[inert]")).toBeNull();
 });
 
+it("やめた後に盤を替えたら、また探す。やめた盤に戻しても同じ", async () => {
+    const cells = cellsOf(HIRATE);
+    cells[40] = { piece: "K", choices: ["K", ""], doubtful: false };
+    reader.read.mockResolvedValue(readAs(cells));
+    const { book } = setup(WIDE);
+    let progress: (at: BookProgress) => void = () => {};
+    vi.mocked(book.similar).mockImplementation((_, _onFound, options) => {
+        progress = options?.onProgress ?? progress;
+        return new Promise(() => {});
+    });
+    await waitFor(() => expect(book.similar).toHaveBeenCalledOnce());
+    vi.spyOn(performance, "now").mockReturnValue(performance.now() + 3000);
+    act(() => progress({ done: 1, total: 2 }));
+    fireEvent.click(named(t("bookPage.similar.stop")));
+    fireEvent.click(named(t("bookPage.image.openAsIs")));
+    fireEvent.click(named(t("bookPage.image.reverse")));
+    await waitFor(() => expect(book.similar).toHaveBeenCalledTimes(2));
+    fireEvent.click(named(t("bookPage.image.reverse")));
+    await waitFor(() => expect(book.similar).toHaveBeenCalledTimes(3));
+    const boards = vi.mocked(book.similar).mock.calls.map(([query]) => query);
+    expect(boards[2]).toEqual(boards[0]);
+    expect(boards[1]).not.toEqual(boards[0]);
+});
+
 it("先後を入れ替えても同じ盤なら、札の盤をすぐ回し、次に駒を直しても戻さない", async () => {
     reader.read.mockResolvedValue(readAs(cellsOf(KINGS)));
     const { book } = setup(WIDE);

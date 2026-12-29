@@ -827,6 +827,27 @@ describe("矢印キーで手を送ったとき", () => {
         expect(place()).toMatch(/^2手目/);
         expect(document.activeElement).toBe(button);
     });
+
+    it("似た局面の探しをやめた後に別の局面へ移ったら、読み終える前に戻っても、また探す", async () => {
+        const similar = vi.fn<OpenBook["similar"]>(() => new Promise(() => {}));
+        const moves = ["2g2f", "8c8d", "9g9f"];
+        const { press } = await show(startView({ start: HIRATE, startPly: 0, moves }, 3), NOTHING, {
+            ...book,
+            similar,
+        });
+        const now = performance.now();
+        vi.spyOn(performance, "now").mockReturnValue(now + 2100);
+        act(() => similar.mock.lastCall?.[2]?.onProgress?.({ done: 42, total: 100 }));
+        await press("やめる");
+        await settle();
+        expect(similar).toHaveBeenCalledOnce();
+        fireEvent.keyDown(document.body, { key: "ArrowLeft" });
+        fireEvent.keyDown(document.body, { key: "ArrowRight" });
+        await settle();
+        expect(place()).toMatch(/^3手目/);
+        expect(similar).toHaveBeenCalledTimes(2);
+        expect(screen.queryByRole("button", { name: "やめる" })).toBeNull();
+    });
 });
 
 it("マウスを載せた行の足した手を取り消したら、盤の矢印を、残った最善の手へ戻す", async () => {

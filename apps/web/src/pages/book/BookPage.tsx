@@ -173,7 +173,7 @@ export default function BookPage() {
         if (!left) return { ...found, view };
         const boards = view.panel === "place" ? placeAgain(left.boards) : carryOver(left.boards);
         const image = found.after.given?.image ?? left.image;
-        return { ...found, view, work: { boards, image, similarAt: null } };
+        return { ...found, view, work: { boards, image, similar: null } };
     }
 
     /** 開いている途中のものを止める。 */

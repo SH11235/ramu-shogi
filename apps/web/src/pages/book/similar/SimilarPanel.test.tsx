@@ -8,7 +8,12 @@ import { useRecordOutcome } from "../give/useConclusion";
 import { bookLayout } from "../layout";
 import { useBookLine } from "../useBookLine";
 import { type BookView, openLine, startView } from "../view";
-import { type BookViewer, BookViewerContext, useBookViewer } from "../viewer/context";
+import {
+    type BookViewer,
+    BookViewerContext,
+    type SimilarRequest,
+    useBookViewer,
+} from "../viewer/context";
 import { SimilarAskProvider, useSimilarAsk } from "./ask";
 import { SimilarPanel, useShowsSimilar } from "./SimilarPanel";
 
@@ -109,7 +114,7 @@ function show(
         const [view, set] = useState(start);
         setView = set;
         const state = book.getState();
-        const [similarAt, setSimilarAt] = useState<string | null>(null);
+        const [request, setSimilar] = useState<SimilarRequest | null>(null);
         const [failed, fail] = useState(failure);
         setFailure = fail;
         const shown = useBookLine(client, view, state.additions);
@@ -120,8 +125,8 @@ function show(
             state,
             view,
             layout,
-            similarAt,
-            setSimilarAt,
+            similar: request,
+            setSimilar,
             failure: failed,
             actions,
         } as unknown as BookViewer;
@@ -351,6 +356,27 @@ describe("長くかかる探し", () => {
         );
         expect(search).toHaveBeenCalledTimes(2);
         expect(screen.getByText("似た局面を探しています")).toBeTruthy();
+    });
+
+    it("やめた探しは、表とツリーの切り替えで欄を作り直しても、頼まれるまで始めない", async () => {
+        let rebuild: () => void = () => undefined;
+        function Rebuilt() {
+            const [count, setCount] = useState(0);
+            rebuild = () => act(() => setCount((n) => n + 1));
+            return <Candidates key={count} />;
+        }
+        const { search } = show(startView(TREE_LINE, 0), never, { children: <Rebuilt /> });
+        fireEvent.click(await screen.findByRole("button", { name: "候補手 2" }));
+        await waitFor(() => expect(search).toHaveBeenCalledOnce());
+        const now = performance.now();
+        vi.spyOn(performance, "now").mockReturnValue(now + 2100);
+        report(42, 100);
+        fireEvent.click(screen.getByRole("button", { name: "やめる" }));
+        rebuild();
+        const again = screen.getByRole("button", { name: "似た局面を探す" });
+        expect(search).toHaveBeenCalledOnce();
+        fireEvent.click(again);
+        expect(search).toHaveBeenCalledTimes(2);
     });
 });
 

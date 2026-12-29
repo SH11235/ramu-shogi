@@ -241,12 +241,13 @@ it("一覧へ離れてから同じ定跡で何を開いても、並べかけの�
     const now = withBoard(NOT_PLACED, HIRATE_PLACEMENT);
     const sources = new Map([["found", { placing: now, before: view }]]);
     const image = { id: "board", file: new File([], "board.png"), unread: true };
-    const work: typeof page.left = { boards: { now, sources }, image, similarAt: HIRATE };
+    const similar = { at: HIRATE, asked: true, stopped: false };
+    const work: typeof page.left = { boards: { now, sources }, image, similar };
     const kept = () => [boardOf(page.work?.boards.now ?? NOT_PLACED), page.work?.boards.sources];
     const first = await next(SAMPLE, undefined, work);
-    expect(first).toMatchObject({ image, similarAt: null });
+    expect(first).toMatchObject({ image, similar: null });
     expect(kept()).toEqual([HIRATE_PLACEMENT, sources]);
-    await expect(next(SAMPLE, { view })).resolves.toMatchObject({ image, similarAt: null });
+    await expect(next(SAMPLE, { view })).resolves.toMatchObject({ image, similar: null });
     expect(kept()).toEqual([HIRATE_PLACEMENT, sources]);
     // 前の画像より、渡した画像を先に出す。
     const file = new File([], "next.png");

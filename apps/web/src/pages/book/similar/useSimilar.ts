@@ -47,6 +47,9 @@ interface SimilarOptions {
     /** 始めてよいか。 */
     ready: boolean;
     exclude?: readonly string[];
+    /** やめてあるか。足した手が替わっても、もう一度頼まれるまで始めない。 */
+    stopped: boolean;
+    setStopped(stopped: boolean): void;
 }
 
 /** `query` に似た局面を近い順に探す。足した手が替わったら、探し直す。 */
@@ -54,20 +57,21 @@ export function useSimilar(
     book: Pick<OpenBook, "similar">,
     additions: AdditionsState,
     query: SimilarQuery,
-    { ready, exclude = NONE }: SimilarOptions,
+    { ready, exclude = NONE, stopped, setStopped }: SimilarOptions,
 ): SimilarSearch {
     const [attempt, setAttempt] = useState(0);
     const [result, setResult] = useState<Result | null>(null);
-    // やめたら、足した手が替わっても、別の局面へ移るか、もう一度頼まれるまで始めない。
-    const [stoppedAt, setStoppedAt] = useState<string | null>(null);
-    const at = JSON.stringify(query);
-    const isStopped = stoppedAt === at;
-    if (stoppedAt !== null && !isStopped) setStoppedAt(null);
+    // もう一度始めるときは、やめるまでの札と進みを見せない。
+    const [wasStopped, setWasStopped] = useState(stopped);
+    if (stopped !== wasStopped) {
+        setWasStopped(stopped);
+        if (!stopped) setResult(null);
+    }
     const text = ready ? JSON.stringify({ query, exclude } satisfies Request) : null;
     const key = `${attempt} ${text}`;
 
     useEffect(() => {
-        if (!text || isStopped) return;
+        if (!text || stopped) return;
         const controller = new AbortController();
         const { signal } = controller;
         const { query, exclude }: Request = JSON.parse(text);
@@ -102,17 +106,17 @@ export function useSimilar(
             () => update({ status: "failed" }),
         );
         return () => controller.abort();
-    }, [book, additions, text, key, isStopped]);
+    }, [book, additions, text, key, stopped]);
 
     // 前の局面の札を、次の局面のものとして見せない。
     const isCurrent = result?.key === key && result.additions === additions;
     const progress = isCurrent ? result : STARTED;
     return {
         ...progress,
-        ...(isStopped && { status: "stopped" }),
-        stop: () => setStoppedAt(at),
+        ...(stopped && { status: "stopped" }),
+        stop: () => setStopped(true),
         retry() {
-            setStoppedAt(null);
+            setStopped(false);
             setAttempt((n) => n + 1);
         },
     };
