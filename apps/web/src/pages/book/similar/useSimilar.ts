@@ -1,5 +1,5 @@
 import type { BookProgress, OpenBook, SimilarPosition, SimilarQuery } from "@shogi/book-client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 /** 札の数。 */
 export const SHOWN = 3;
@@ -47,9 +47,13 @@ export function useSimilar(
     const running = useRef<AbortController>(null);
     const text = query && JSON.stringify({ query, exclude } satisfies Request);
     const key = `${attempt} ${text}`;
+    /** 探し終えたか、やめた。同じ局面に戻っても、初めから探し直さない。 */
+    const isOver = useEffectEvent(
+        () => result?.key === key && (result.status === "done" || result.status === "stopped"),
+    );
 
     useEffect(() => {
-        if (!text) return;
+        if (!text || isOver()) return;
         const controller = new AbortController();
         running.current = controller;
         const { signal } = controller;

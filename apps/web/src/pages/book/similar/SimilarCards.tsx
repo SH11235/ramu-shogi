@@ -22,6 +22,8 @@ interface SimilarCardsProps {
     unreadable?: boolean;
     /** 札は、直す前の盤のもの。 */
     stale?: boolean;
+    /** 盤が決まるのを待っていて、まだ探し始めていない。 */
+    waiting?: boolean;
     /** 「似た局面」が欄の題になっている。欄の中の見出しなら、まとまりの見出しをもう 1 段下げる。 */
     titled?: boolean;
     onSelect: (index: number) => void;
@@ -40,6 +42,7 @@ export function SimilarCards({
     stacked,
     unreadable = false,
     stale = false,
+    waiting = false,
     titled = true,
     onSelect,
 }: SimilarCardsProps) {
@@ -52,7 +55,7 @@ export function SimilarCards({
         onSelect(found.indexOf(group[index]));
     // 探し始める前に読めなくなると、探しているままになる。
     const lost = unreadable && status !== "done";
-    const searching = status === "searching" && !lost;
+    const searching = status === "searching" && !lost && !waiting;
     const none = status === "done" && found.length === 0;
     const prepared =
         indexing && indexing.total > 0 ? Math.floor((100 * indexing.done) / indexing.total) : null;
@@ -106,7 +109,7 @@ export function SimilarCards({
                     </span>
                 )}
                 {/* 押した後もフォーカスが残るように、やめるのと探し直すのは同じボタンにする。 */}
-                {!lost && (searching ? slow : status !== "done") && (
+                {!lost && !waiting && (searching ? slow : status !== "done") && (
                     <Button variant="outline" onClick={searching ? stop : retry}>
                         {searching
                             ? t("bookPage.similar.stop")

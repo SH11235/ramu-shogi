@@ -216,7 +216,9 @@ export function VirtualRows({
         const at = { seen: true, below: false };
         function observe(name: keyof typeof at, when: boolean, frame?: IntersectionObserverInit) {
             const observer = new IntersectionObserver(
-                ([{ intersectionRatio }]) => {
+                (entries) => {
+                    // すぐ行って戻ると、出たのと入ったのが一度に届く。
+                    const { intersectionRatio } = entries[entries.length - 1];
                     at[name] = intersectionRatio >= 0.5 === when;
                     tell(at.seen, at.below);
                 },
