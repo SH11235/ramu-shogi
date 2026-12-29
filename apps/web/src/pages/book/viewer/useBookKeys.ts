@@ -30,11 +30,7 @@ export function useBookKeys(
     const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
         const { key } = event;
         const arrow = /^Arrow(Left|Right|Up|Down)$/.exec(key)?.[1];
-        if (event.ctrlKey || event.altKey || event.metaKey) {
-            // Alt + ← はブラウザの戻る。手送りに取らせない。
-            if (arrow) event.stopImmediatePropagation();
-            return;
-        }
+        if (event.ctrlKey || event.altKey || event.metaKey) return;
         if (event.defaultPrevented || isTyping(event) || hasOpenDialog()) return;
         // 押したボタンに残ったフォーカスは、キーを使うと枠が出て、選んであるように見える。
         if (arrow && pointed.current) (document.activeElement as HTMLElement | null)?.blur();
@@ -75,7 +71,7 @@ export function useBookKeys(
         const returns = returnsTo !== null || backTarget(view) !== null;
         if ((key === "b" || key === "B") && returns) return act(actions.goBack);
     });
-    // 手送りのフックより先に登録し、Shift と修飾キーの分を取る。
+    // 手送りのフックより先に登録し、ツリーの上下のキーを取る。
     useEffect(() => {
         const listener = (event: KeyboardEvent) => onKeyDown(event);
         document.addEventListener("keydown", listener);

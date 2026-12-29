@@ -277,6 +277,25 @@ it("ツリーの上下キーは、キーで移った先が送れる欄ならそ�
     expect(place()).toBe("1手目 ☗7六歩");
 });
 
+it.each(["次の手", "ツリー"])(
+    "修飾キーと組み合わせた矢印では、%s の画面で手を送らない",
+    async (tab) => {
+        const { press } = await show(
+            startView({ start: HIRATE, startPly: 0, moves: ["2g2f", "8c8d"] }),
+        );
+        if (tab === "ツリー") await press(tab);
+        await pressKey("ArrowRight");
+        expect(place()).toBe("1手目 ☗2六歩");
+        for (const key of ["ArrowRight", "ArrowLeft", "ArrowDown"]) {
+            for (const held of ["altKey", "ctrlKey", "metaKey"]) {
+                expect(fireEvent.keyDown(document.body, { key, [held]: true })).toBe(true);
+            }
+        }
+        await settle();
+        expect(place()).toBe("1手目 ☗2六歩");
+    },
+);
+
 describe("渡された棋譜", () => {
     it("定跡にない手の前で開き、消えない 1 行で言う。押すとその手へ進む", async () => {
         const { paste, press } = await show(startView({ start: HIRATE, startPly: 0, moves: [] }));
