@@ -11,6 +11,7 @@ import { t } from "@shogi/i18n";
 import type { BookHandoff } from "@shogi/ui";
 import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { parseSearch } from "../../router-search";
 import { bookClient } from "./client";
 import { abandonExport, agreedOn, confirmLeave } from "./export/leave";
 import { handedRecord } from "./give/handoff";
@@ -190,7 +191,7 @@ export default function BookPage() {
     function opensAnew(found: Opened, returns = false): Opened {
         const { id } = found.book;
         const left = leftWork(id);
-        // 渡した見方は、開けるまで欄を閉じてある。離れたときの欄は、履歴に残っている。
+        // 渡した見方では、画像と駒を並べる欄を閉じてある。離れたときの欄は、履歴に残っている。
         const at = returns ? savedView(id) : null;
         if (at && left) {
             return { ...found, view: at, work: { ...left, boards: carryOver(left.boards) } };
@@ -232,6 +233,12 @@ export default function BookPage() {
         setIsArriving(false);
     }
 
+    /** アプリの別の画面へ移ったかを、後で見分けるもの。移った先を読み込む間は、この画面が残る。 */
+    function watchAway() {
+        const { pathname } = history.location;
+        return () => history.location.pathname !== pathname;
+    }
+
     /** 別のものを開き始めたら、前のは止める。 */
     async function open(
         source: BookSource,
@@ -239,10 +246,11 @@ export default function BookPage() {
         replace = false,
     ) {
         const current = shown.current?.book;
-        const { __TSR_index: index } = history.location.state;
+        const started = turn.current;
+        const isAway = watchAway();
         const agreed = current ? await confirmLeave(current, showing ? [] : agreedOn(current)) : [];
-        // 尋ねている間に履歴を移ったら、着いた所を替えない。
-        if (!agreed || history.location.state.__TSR_index !== index) return;
+        // 尋ねている間に別の所へ移ったら、着いた所を替えない。欄を閉じて履歴が戻っただけなら、続ける。
+        if (!agreed || turn.current !== started || isAway()) return;
         turn.current += 1;
         clear();
         const controller = new AbortController();
@@ -255,7 +263,7 @@ export default function BookPage() {
             const found = await openAt(source, options, signal);
             const previous = shown.current;
             const isLeaving = !previous || (await confirmLeave(previous.book, agreed)) !== null;
-            if (!isLeaving || signal.aborted) {
+            if (!isLeaving || signal.aborted || isAway()) {
                 found.book.close();
                 if (running.current === controller) stop();
                 return;
@@ -329,6 +337,13 @@ export default function BookPage() {
         // 開いている途中に戻る・進むで移ったら、後から勝手に替わらないように止める。
         abort();
         const id = search.book;
+        const placeOf = (at: BookView): OpenPlace => ({
+            view: { ...at, panel: panelAfterReload(at.panel) },
+            returns: true,
+        });
+        const here = id ? savedView(id) : null;
+        // 読み終える前に札を押しても、書いてある所が開くようにする。
+        if (id && here) setAsking((now) => (now?.id === id ? { id, ...placeOf(here) } : now));
         const isShown = id !== undefined && id === shown.current?.book.id;
         const handoff = id ? undefined : history.location.state.bookHandoff;
         const recent = handoff || (id && !isShown) ? await client.recent() : [];
@@ -342,9 +357,7 @@ export default function BookPage() {
         if (id !== SAMPLE_ID && !known) return setTrouble("missing");
         const saved = savedView(id) ?? givenView(known);
         if (search.given && !saved) return setTrouble("forgotten");
-        const place: OpenPlace = saved
-            ? { view: { ...saved, panel: panelAfterReload(saved.panel) }, returns: true }
-            : { link: search };
+        const place = saved ? placeOf(saved) : { link: search };
         if (id !== SAMPLE_ID && known?.access === "ask") return setAsking({ id, ...place });
         const source: BookSource =
             id === SAMPLE_ID ? { kind: "sample", url: sampleUrl() } : { kind: "recent", id };
@@ -353,23 +366,24 @@ export default function BookPage() {
         }
         await open(source, place, true);
     });
-    const isWaiting = useEffectEvent(
-        (id: string | undefined) =>
-            id !== undefined && id === search.book && id !== shown.current?.book.id,
-    );
+    /** URL の定跡は替わらないまま、入口か、まだ開いていない定跡の、別の所へ移ったか。 */
+    const isWaiting = useEffectEvent((searched: string) => {
+        const { book: id } = parseSearch(searched);
+        return id === search.book && (id === undefined || id !== shown.current?.book.id);
+    });
     useEffect(() => {
         let index = history.location.state.__TSR_index;
         const start = () => {
             turn.current += 1;
             const started = turn.current;
-            void reopen(() => turn.current !== started);
+            const isAway = watchAway();
+            void reopen(() => turn.current !== started || isAway());
         };
         start();
-        // まだ開いていない定跡の中で履歴を移っても、URL の定跡は替わらない。
-        const unsubscribe = history.subscribe(({ location: { state } }) => {
+        const unsubscribe = history.subscribe(({ location: { state, search: searched } }) => {
             const moved = state.__TSR_index !== index;
             index = state.__TSR_index;
-            if (moved && isWaiting(state.book?.id)) start();
+            if (moved && isWaiting(searched)) start();
         });
         return () => {
             turn.current += 1;

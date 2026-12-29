@@ -159,6 +159,11 @@ async function show(before?: (history: RouterHistory) => void) {
                 path: "/studies",
                 component: () => <p>研究ノート</p>,
             }),
+            createRoute({
+                getParentRoute: () => rootRoute,
+                path: "/slow",
+                loader: () => new Promise(() => {}),
+            }),
         ]),
         history,
     });
@@ -224,6 +229,31 @@ it("別の定跡を開いている途中で、いまの定跡の手を進めて�
     await act(async () => router.history.push("/book?book=mine", { book } as never));
     await finish();
     expect(screen.getByText("sample を開いた")).toBeTruthy();
+});
+
+it("別の画面へ移って、その画面を読み込んでいる間に開き終えても、連れ戻さない", async () => {
+    const { router, start, finish, visit, go } = await show();
+    const path = () => router.history.location.pathname;
+    await start(MINE);
+    await visit("/slow");
+    await finish();
+    expect(path()).toBe("/slow");
+    await go("back");
+    expect(screen.getByText("開く前")).toBeTruthy();
+    await visit("/book?book=mine");
+    await visit("/slow");
+    await finish();
+    expect(path()).toBe("/slow");
+    // 着いた所をまだ読んでいる間でも同じ。
+    const read = holdRecent();
+    await go("back");
+    await go("forward");
+    await read();
+    await finish();
+    expect(path()).toBe("/slow");
+    await go("back");
+    await finish();
+    expect(screen.getByText("mine を開いた")).toBeTruthy();
 });
 
 it("定跡の画面から別の定跡の履歴へ移ったら、開き始めるまで一覧を見せない", async () => {
@@ -429,7 +459,7 @@ describe("駒を並べたまま、アプリの別の画面へ移る", () => {
         const read = holdRecent();
         await go("back");
         // 読み直す間も、この定跡の札を先頭に出しておく。
-        expect(page.asking?.id).toBe("mine");
+        expect(page.asking).toMatchObject({ id: "mine", view: { ply: 3 } });
         await read();
         expect(page.asking?.view?.ply).toBe(3);
         await start(MINE, page.asking ?? {});
@@ -780,29 +810,44 @@ describe("残せていない足した手がある定跡から離れる", () => {
         expect(confirmDialog).toHaveBeenCalledTimes(2);
     });
 
+    /** 尋ねている間に `move` をしてから、離れてよいと答える。 */
+    async function answersAfter(
+        { start, finish }: Awaited<ReturnType<typeof show>>,
+        move: () => Promise<void>,
+    ) {
+        let answer = (_: boolean) => {};
+        vi.mocked(confirmDialog).mockImplementation(
+            () =>
+                new Promise((resolve) => {
+                    answer = resolve;
+                }),
+        );
+        await start(SAMPLE);
+        await move();
+        await act(async () => answer(true));
+        await finish();
+    }
+
     it.each([
-        { to: "アプリの別の画面", move: "visit", shown: "研究ノート" },
-        { to: "元の定跡", move: "back", shown: "mine を開いた" },
-    ] as const)(
-        "尋ねている間に $to へ移ったら、離れてよいと答えても、移った先のままにする",
-        async (row) => {
-            const { start, finish, close, change, visit, go } = await leaving();
-            await close();
-            change("b");
-            let answer = (_: boolean) => {};
-            vi.mocked(confirmDialog).mockImplementation(
-                () =>
-                    new Promise((resolve) => {
-                        answer = resolve;
-                    }),
-            );
-            await start(SAMPLE);
-            await (row.move === "visit" ? visit("/studies") : go("back"));
-            await act(async () => answer(true));
-            await finish();
-            expect(screen.getByText(row.shown)).toBeTruthy();
-        },
-    );
+        { to: "アプリの別の画面", at: "studies", shown: "研究ノート" },
+        { to: "元の定跡", at: "back", shown: "mine を開いた" },
+    ])("尋ねている間に $to へ移ったら、離れてよいと答えても、移った先のままにする", async (row) => {
+        const { change, ...page } = await leaving();
+        await page.close();
+        change("b");
+        await answersAfter(page, () =>
+            row.at === "back" ? page.go("back") : page.visit("/studies"),
+        );
+        expect(screen.getByText(row.shown)).toBeTruthy();
+    });
+
+    it("尋ねている間に、欄を閉じて履歴が戻っただけなら、離れてよいと答えた後に開く", async () => {
+        const page = await leaving();
+        const book = { id: "mine", view: setPanel(startView(hirateLine()), "cut").view };
+        await act(async () => page.router.history.push("/book?book=mine", { book } as never));
+        await answersAfter(page, () => page.go("back"));
+        expect(screen.getByText("sample を開いた")).toBeTruthy();
+    });
 
     it("戻って見直した後は、また尋ねる", async () => {
         const { start, close, go } = await leaving();
@@ -1044,11 +1089,17 @@ it("ファイルを読む許可が要る定跡は、失敗にせず、押すま�
     page.client.recent = async () => [
         { id: "mine", access: "ask", last: null, earlier: [] } as unknown as RecentBook,
     ];
-    const { start, finish, close } = await handed();
+    const { start, finish, close, visit, go } = await handed();
     expect(waiting).toHaveLength(0);
     expect(screen.getByText("開く前")).toBeTruthy();
     expect(page.asking).toMatchObject({ id: "mine", given: { ply: 2 } });
-    await start(MINE, { given: page.asking?.given });
+    const { given } = page.asking ?? {};
+    // 棋譜の無い入口へ移ったら、渡された棋譜で待つ札を残さない。
+    await visit("/book");
+    expect(page.asking).toBeNull();
+    await go("back");
+    expect(page.asking?.given).toEqual(given);
+    await start(MINE, { given });
     await finish();
     expect(screen.getByText("2 手目から")).toBeTruthy();
     await close();
