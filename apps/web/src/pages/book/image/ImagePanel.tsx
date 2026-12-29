@@ -447,26 +447,37 @@ function Review({ busy, review: kept, scan, setDraft: save, keep, src, covered }
     }, [turned, isFound]);
     const form = useRef<HTMLFieldSetElement>(null);
     const panel = useRef<HTMLDivElement>(null);
-    /** 前の所まで送り直している。着くか、利用者が何かしたら終える。 */
+    /** 前の所まで送り直している。利用者が何かしたら終える。 */
     const restoring = useRef(true);
+    /** 送り直して着いた位置。 */
+    const reached = useRef(0);
     const restore = useEffectEvent((element: HTMLElement) => {
-        const { scroll = 0 } = kept;
-        element.scrollTop = scroll;
-        if (element.scrollTop >= scroll - 1) restoring.current = false;
+        element.scrollTop = kept.scroll ?? 0;
+        reached.current = element.scrollTop;
     });
-    // 開き直した定跡では、見つかった局面が届くまで欄が低く、前の所まで送れない。
+    // 開き直した定跡では、見つかった局面が後から届く。それまでは欄が低く、届くと上の物が伸びて、いまの位置もずれる。
     useLayoutEffect(() => {
         if (restoring.current && panel.current) restore(panel.current);
     });
     useLayoutEffect(() => {
         const element = panel.current;
+        if (!element) return;
         const stop = () => {
             restoring.current = false;
         };
+        // 読み上げソフトなどは、入力の合図なしに送る。欄が縮んで下の端に詰まっただけなら、続ける。
+        const stopIfMoved = () => {
+            const { scrollTop, clientHeight, scrollHeight } = element;
+            const isAtBottom = scrollTop + clientHeight >= scrollHeight - 1;
+            if (scrollTop !== reached.current && !isAtBottom) stop();
+        };
+        element.addEventListener("scroll", stopIfMoved);
         for (const type of INPUTS) document.addEventListener(type, stop, true);
         return () => {
+            element.removeEventListener("scroll", stopIfMoved);
             for (const type of INPUTS) document.removeEventListener(type, stop, true);
-            if (element && !restoring.current) settle({ scroll: element.scrollTop });
+            // 欄が低くて前の所に着けなくても、送らずに離れたなら、前の所を覚えておく。
+            if (element.scrollTop !== reached.current) settle({ scroll: element.scrollTop });
         };
     }, []);
     /** 札を押してから局面が開くまでに替わったかを見分ける、いまの盤。 */

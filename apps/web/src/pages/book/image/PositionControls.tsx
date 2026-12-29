@@ -173,10 +173,9 @@ export function OpenAsIs({ draft, setDraft, reverse, busy, checking, onOpen, ref
     const position = positionOf(draft);
     const assessed = assess(draft, position);
     const { line } = assessed;
-    const missing = missingText(assessed, notation);
-    const wrong =
-        refusal(assessed, position, notation) ||
-        (missing && `${t("bookPage.image.missing")}: ${missing}`);
+    const refused = refusal(assessed, position, notation);
+    const missing = refused ? "" : missingText(assessed, notation);
+    const wrong = refused || (missing && `${t("bookPage.image.missing")}: ${missing}`);
     const looking = useSlow(checking) && t("bookPage.image.looking");
     const waits = busy ? t("bookPage.image.reading") : !wrong && looking;
     const controls = {

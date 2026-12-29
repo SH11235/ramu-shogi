@@ -482,6 +482,19 @@ it.each([
     expect(open).toHaveBeenCalledOnce();
 });
 
+it("足りない駒があっても、ほかの理由で開けない盤のボタンは、足りないまま開くと言わない", async () => {
+    const cells = cellsOf(KINGS);
+    cells[40] = { piece: "K", choices: ["K", ""], doubtful: false };
+    reader.read.mockResolvedValue(readAs(cells));
+    setup(WIDE);
+    fireEvent.click(await screen.findByRole("button", { name: t("bookPage.image.openAsIs") }));
+    screen.getByText(t("bookPage.image.duplicateKing", { n: 2 }));
+    expect(named(t("bookPage.image.open")).hasAttribute("disabled")).toBe(true);
+    await press("5e");
+    fireEvent.click(named(t("bookPage.image.erase")));
+    await screen.findByRole("button", { name: t("bookPage.image.openMissing") });
+});
+
 it("定跡に無い盤を、手番と持ち駒を入れて開く", async () => {
     const cells = cellsOf(HIRATE);
     cells[40] = { piece: "K", choices: ["K", ""], doubtful: false };
@@ -1214,6 +1227,7 @@ it.each(["駒を直した", "別の画像を渡した", "欄を閉じた"])(
     },
 );
 
+type Moves = Record<"scroll" | "shrink", (to: number) => void>;
 it.each([
     { does: "何もしていなければ、前の所まで送る", touch: () => undefined, to: 120 },
     { does: "升を押していれば、動かさない", touch: () => press("5e"), to: 40 },
@@ -1221,6 +1235,16 @@ it.each([
         does: "利用者が送っていれば、動かさない",
         touch: () => fireEvent.wheel(document.body),
         to: 40,
+    },
+    {
+        does: "読み上げソフトなどが送っていれば、そこから動かさない",
+        touch: ({ scroll }: Moves) => scroll(30),
+        to: 30,
+    },
+    {
+        does: "欄が縮んで詰まっただけなら、前の所まで送る",
+        touch: ({ shrink }: Moves) => shrink(20),
+        to: 120,
     },
 ])("開き直した定跡で見つかった局面が届いたとき、$does", async ({ touch, to }) => {
     reader.read.mockResolvedValue(readAs(cellsOf(KINGS)));
@@ -1233,8 +1257,16 @@ it.each([
     vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation((next) => {
         top = Math.min(next, lowest);
     });
-    fireEvent.wheel(document.body);
-    top = 120;
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => lowest);
+    const scroll = (next: number) => {
+        top = next;
+        fireEvent.scroll(document.querySelector("[data-kifu-scroll]") as Element);
+    };
+    const shrink = (next: number) => {
+        lowest = next;
+        scroll(next);
+    };
+    scroll(120);
     const looked = deferred<string[]>();
     vi.mocked(book.withBoard).mockReturnValue(looked.promise);
     leaveAndReturn(() => {
@@ -1242,15 +1274,27 @@ it.each([
         lowest = 40;
     });
     expect(top).toBe(40);
-    // 着く前に離れても、前の所を忘れない。
-    leaveAndReturn();
-    await touch();
+    // メニューを押し、出している間に局面が届いてから離れても、前の所を忘れない。
+    fireEvent.pointerDown(document.body);
+    lowest = 500;
+    touchAdditions();
+    expect(top).toBe(40);
+    leaveAndReturn(() => {
+        lowest = 40;
+    });
+    expect(top).toBe(40);
+    await touch({ scroll, shrink });
     lowest = 500;
     await act(async () => looked.resolve([]));
     await screen.findByRole("button", { name: /違い/ });
     expect(top).toBe(to);
-    // 着いた後は、読み上げソフトなどで送っても戻さない。
-    top = 60;
+    // 着いた後に欄の上の物が伸びたら、いまの所に留め、利用者が送った後は戻さない。
+    if (to === 120) {
+        top = 200;
+        touchAdditions();
+        expect(top).toBe(120);
+    }
+    scroll(60);
     touchAdditions();
     expect(top).toBe(60);
 });
