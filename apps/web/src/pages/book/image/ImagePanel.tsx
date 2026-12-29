@@ -5,6 +5,7 @@ import {
     canReview,
     createBoardReader,
 } from "@shogi/board-reader";
+import type { SimilarPosition } from "@shogi/book-client";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { BookChoice } from "@shogi/ui/components/book/BookChoice";
@@ -377,14 +378,18 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
     const none = matches?.length === 0;
     const unreadable = Boolean(state.failure || (failed && viewer.failure));
     const search = useSimilar(book, none ? { board } : null);
+    const settled = none && (search.status !== "searching" || search.slow);
+    // 盤を直すたびに札を外すと、欄が縮んで、送った位置が先頭へ戻る。次の札がそろうまで、前の札を残す。
+    const [cards, setCards] = useState<SimilarPosition[] | null>(null);
+    let latestCards = none ? (cards ?? []) : cards;
+    if (settled) latestCards = search.found;
+    if (failed || matches?.length) latestCards = null;
+    if (latestCards !== cards) setCards(latestCards);
+    // 手番と持ち駒の欄は、定跡に見つかるまで出しておく。読み直す間や探し直す間に描き直すと、フォーカスを取る。
     const [opening, setOpening] = useState(false);
-    // 読めない間に盤を直すと、定跡にあるかを確かめ直せない。入れかけた持ち駒は、そのまま使えるようにする。
-    // 読み直す間と探し直す間も、出ている欄は残す。描き直すと、フォーカスと送った位置を取る。
-    const [stays, setStays] = useState(false);
-    const opensAsIs = opening && (none || (!matches && (unreadable || stays)));
-    if (opensAsIs !== stays) setStays(opensAsIs);
+    if (opening && matches?.length) setOpening(false);
     const doubtful = unsettled(draft);
-    const problem = opensAsIs ? assess(draft, positionOf(draft)).problem : undefined;
+    const problem = opening ? assess(draft, positionOf(draft)).problem : undefined;
     const rows = useRef<HTMLDivElement>(null);
     const readBoard = {
         // 画像から読まない持ち駒も、勧める局面の分を出す。
@@ -455,23 +460,24 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
         : reading.squares.some(({ doubtful }) => doubtful);
     const rest = (
         <>
-            {opensAsIs && (
+            {opening && (
                 <OpenAsIs
                     draft={draft}
                     setDraft={setDraft}
                     reverse={() => setDraft(reverseDraft(draft))}
                     busy={busy}
-                    checking={!all && !failed && !unreadable}
+                    checking={!busy && !all && !failed && !unreadable}
                 />
             )}
             {!(reviewsFirst && (phone || allBeside)) && review}
-            {none && !unreadable && (
+            {cards && !unreadable && (
                 <section>
                     <h3 className="border-b border-border py-2 text-base font-medium">
                         {t("bookPage.similar.title")}
                     </h3>
                     <SimilarCards
-                        search={search}
+                        search={{ ...search, found: cards }}
+                        stale={!settled}
                         indexing={state.indexing}
                         flipped={flipped}
                         showsHands
@@ -486,7 +492,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
                         onSelect={(index) =>
                             openInBook(
                                 { ...viewer, view: { ...viewer.view, flipped } },
-                                search.found[index].sfen,
+                                cards[index].sfen,
                                 "image",
                             )
                         }

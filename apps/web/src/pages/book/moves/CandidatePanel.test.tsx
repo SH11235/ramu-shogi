@@ -750,6 +750,20 @@ it("候補手の無い局面で読めなくなっても、知らせは 1 つだ�
     expect(screen.getAllByRole("alert")).toHaveLength(1);
 });
 
+it("候補手の無い局面で検討中に、似た局面を出し終えてから読めなくなっても、読めた手を残して知らせる", async () => {
+    const { book: base } = createTestBook({ "2g2f": "8c8d:38" });
+    const book: typeof base = { ...base, similar: async () => undefined };
+    const at = { book, reading: testReading(HIRATE, 5, "4g4f:30 6i7h:20") };
+    const { rerender } = render(<Page {...at} />);
+    await screen.findByText("似た局面は定跡にありません");
+    const rows = screen.getByRole("list");
+    rerender(<Page {...at} failure="gone" />);
+    expect(screen.getByRole("alert").textContent).toContain("定跡ファイルを読めなくなりました");
+    expect(screen.getByRole("list")).toBe(rows);
+    expect(rows.textContent).toContain("4六歩");
+    expect(screen.queryByRole("region", { name: "似た局面" })).toBeNull();
+});
+
 it("候補手のある局面で検討中に読めなくなったら、行を残し、表をその分だけ低くして下で知らせる", async () => {
     vi.stubGlobal("ResizeObserver", function ResizeObserver(measure: () => void) {
         return { observe: () => measure(), disconnect: () => undefined };
@@ -767,11 +781,14 @@ it("候補手のある局面で検討中に読めなくなったら、行を残�
     const rows = screen.getByRole("list");
     expect(rows.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(tableHeight()).toBe(rem(52));
-    // 1 行も残らない低い窓では、知らせを先に出し、表と続けて送る。上下のキーも、手でなく欄を送る。
+    // 1 行も残らない低い窓では、知らせを先に出し、表と続けて送る。上下のキーも、手でなく欄を送る。前に送った位置は残さない。
+    const outer = notice.closest('[style*="max-height"]') as HTMLElement;
+    outer.scrollTop = 40;
     rerender(<Page {...at} height={90} failure="gone" />);
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.getByRole("alert")).toBe(notice);
     expect(screen.getByRole("list")).toBe(rows);
+    expect(outer.scrollTop).toBe(0);
     expect(rows.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     const scroller = () => screen.getByRole("alert").closest(".overflow-y-auto[data-kifu-scroll]");
     expect(rows.closest("[data-kifu-scroll]")).toBe(scroller());
@@ -780,6 +797,30 @@ it("候補手のある局面で検討中に読めなくなったら、行を残�
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.queryByRole("list")).toBeNull();
     expect(scroller()).not.toBeNull();
+});
+
+it("外の欄に送らせる間も、最善の手へ送る札の矢印は、その行のある側を向く", async () => {
+    let notify = (_: object[]) => {};
+    vi.stubGlobal("IntersectionObserver", function IntersectionObserver(callback: typeof notify) {
+        notify = callback;
+        return { observe: () => undefined, disconnect: () => undefined };
+    });
+    const { book: base } = createTestBook({ "2g2f": "8c8d:38" });
+    const book: typeof base = { ...base, similar: async () => undefined };
+    render(<Page book={book} reading={testReading(HIRATE, 5, "4g4f:30 6i7h:20")} />);
+    await screen.findByText("似た局面は定跡にありません");
+    const pointsUp = (top: number) => {
+        act(() =>
+            notify([
+                { intersectionRatio: 0, boundingClientRect: { top }, rootBounds: { top: 90 } },
+            ]),
+        );
+        const icon = document.querySelector("[data-book-to-row] svg:last-child");
+        return icon?.classList.contains("rotate-180");
+    };
+    expect(pointsUp(200)).toBe(false);
+    expect(pointsUp(20)).toBe(true);
+    vi.unstubAllGlobals();
 });
 
 it("似た局面まで送ったら、表の列の名前を上に残さない", async () => {

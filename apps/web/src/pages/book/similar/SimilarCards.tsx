@@ -1,4 +1,5 @@
 import type { BookProgress, SimilarPosition } from "@shogi/book-client";
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
@@ -19,6 +20,8 @@ interface SimilarCardsProps {
     stacked?: boolean;
     /** 定跡を読めなくなっている。探し直しても直らない。 */
     unreadable?: boolean;
+    /** 札は、直す前の盤のもの。 */
+    stale?: boolean;
     /** 「似た局面」が欄の題になっている。欄の中の見出しなら、まとまりの見出しをもう 1 段下げる。 */
     titled?: boolean;
     onSelect: (index: number) => void;
@@ -36,6 +39,7 @@ export function SimilarCards({
     cell,
     stacked,
     unreadable = false,
+    stale = false,
     titled = true,
     onSelect,
 }: SimilarCardsProps) {
@@ -54,20 +58,26 @@ export function SimilarCards({
         indexing && indexing.total > 0 ? Math.floor((100 * indexing.done) / indexing.total) : null;
     return (
         <div className="px-2 pt-2 md:px-0">
-            <PositionCards {...cards} positions={same} onSelect={select(same)} />
-            {other.length > 0 && (
-                <>
-                    <GroupTitle className="py-2 text-sm font-medium text-wafuu-sumi first:pt-0">
-                        {t("bookPage.similar.otherTurn")}
-                    </GroupTitle>
-                    <PositionCards
-                        {...cards}
-                        positions={other}
-                        saysTurn={false}
-                        onSelect={select(other)}
-                    />
-                </>
-            )}
+            <div
+                inert={stale}
+                // すぐ替わるときは、薄くしてちらつかせない。
+                className={cn(stale && "opacity-60 transition-opacity duration-0 delay-100")}
+            >
+                <PositionCards {...cards} positions={same} onSelect={select(same)} />
+                {other.length > 0 && (
+                    <>
+                        <GroupTitle className="py-2 text-sm font-medium text-wafuu-sumi first:pt-0">
+                            {t("bookPage.similar.otherTurn")}
+                        </GroupTitle>
+                        <PositionCards
+                            {...cards}
+                            positions={other}
+                            saysTurn={false}
+                            onSelect={select(other)}
+                        />
+                    </>
+                )}
+            </div>
             <div
                 className={
                     lost || (status === "done" && !none)

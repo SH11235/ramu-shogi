@@ -118,20 +118,26 @@ it("見張る行が、送って描かれなくなったことを知らせる", (
     const onWatch = vi.fn();
     const watching = { ...shown, watch: "row2", onWatch };
     const { rerender } = render(<VirtualRows {...watching} top={0} />);
-    expect(onWatch).not.toHaveBeenCalledWith(false);
+    expect(onWatch).not.toHaveBeenCalledWith(false, false);
     rerender(<VirtualRows {...watching} top={4000} anchor="b" />);
-    expect(onWatch).toHaveBeenLastCalledWith(false);
+    expect(onWatch).toHaveBeenLastCalledWith(false, false);
     rerender(<VirtualRows {...watching} watch={null} top={4000} anchor="b" />);
-    expect(onWatch).toHaveBeenLastCalledWith(true);
+    expect(onWatch).toHaveBeenLastCalledWith(true, false);
 });
 
-it("外の欄に送らせるときは、上端の見出しに隠れた行を、見えている行に数えない", () => {
+it("外の欄に送らせるときは、上端の見出しに隠れた行を見えている行に数えず、上と下のどちらに隠れたかを知らせる", () => {
     const options = vi.fn();
-    vi.stubGlobal("IntersectionObserver", function IntersectionObserver(_: unknown, init: unknown) {
-        options(init);
-        return { observe: () => undefined, disconnect: () => undefined };
-    });
-    const few = { ...shown, rows: rows.slice(0, 5), top: 0, watch: "row1", onWatch: vi.fn() };
+    let notify = (_: { intersectionRatio: number; boundingClientRect: object }[]) => {};
+    vi.stubGlobal(
+        "IntersectionObserver",
+        function IntersectionObserver(callback: typeof notify, init: unknown) {
+            notify = callback;
+            options(init);
+            return { observe: () => undefined, disconnect: () => undefined };
+        },
+    );
+    const onWatch = vi.fn();
+    const few = { ...shown, rows: rows.slice(0, 5), top: 0, watch: "row1", onWatch };
     render(
         <div data-kifu-scroll="" data-testid="outer">
             <VirtualRows {...few} height={undefined} covered={68} />
@@ -142,6 +148,17 @@ it("外の欄に送らせるときは、上端の見出しに隠れた行を、�
         root: screen.getByTestId("outer"),
         rootMargin: "-68px 0px 0px",
     });
+    const hides = (top: number) => {
+        const entry = {
+            intersectionRatio: 0.2,
+            boundingClientRect: { top },
+            rootBounds: { top: 90 },
+        };
+        notify([entry]);
+        return onWatch.mock.lastCall;
+    };
+    expect(hides(200)).toEqual([false, true]);
+    expect(hides(60)).toEqual([false, false]);
     vi.unstubAllGlobals();
 });
 

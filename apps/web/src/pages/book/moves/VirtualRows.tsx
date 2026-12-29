@@ -38,7 +38,8 @@ interface VirtualRowsProps {
     onVisible?: (keys: string[]) => void;
     /** 見えているかを `onWatch` で知らせる行。半分から先が見えなければ、見えていないとする。 */
     watch?: string | null;
-    onWatch?: (seen: boolean) => void;
+    /** `below` は、外の欄に送らせていて、見えない行がまだ下にある。 */
+    onWatch?: (seen: boolean, below: boolean) => void;
     /** 外の欄に送らせるとき、その欄の上端に貼り付いて行を隠している見出しの高さ。 */
     covered?: number;
     onKeyDown?(event: KeyboardEvent<HTMLElement>): void;
@@ -205,12 +206,16 @@ export function VirtualRows({
 
     const watched = useRef<HTMLLIElement>(null);
     const isDrawn = drawn.some(({ key }) => key === watch);
-    const tell = useEffectEvent((seen: boolean) => onWatch?.(seen));
+    const tell = useEffectEvent((seen: boolean, below = false) => onWatch?.(seen, below));
     useEffect(() => {
         if (watch === null) return tell(true);
         if (!isDrawn || !watched.current) return tell(false);
         const observer = new IntersectionObserver(
-            ([{ intersectionRatio }]) => tell(intersectionRatio >= 0.5),
+            ([{ intersectionRatio, boundingClientRect, rootBounds }]) =>
+                tell(
+                    intersectionRatio >= 0.5,
+                    covered > 0 && boundingClientRect.top > (rootBounds?.top ?? 0),
+                ),
             {
                 threshold: 0.5,
                 ...(covered > 0 && {

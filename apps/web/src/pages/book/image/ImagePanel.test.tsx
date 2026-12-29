@@ -148,6 +148,16 @@ const load = (size: number) => {
     });
     fireEvent.load(image);
 };
+/** 似た局面として見つかった `sfen`。 */
+const near = (sfen: string): SimilarPosition => ({
+    sfen,
+    turn: "sente",
+    differences: [{ kind: "missing", square: "5e", piece: "P" }],
+    changes: 1,
+    places: 1,
+    squares: ["5e"],
+    best: null,
+});
 const named = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
 /** 欄の中の読み取った盤の升を押す。 */
 const press = (square: string) =>
@@ -367,16 +377,7 @@ it("定跡に無ければ似た局面を出し、押すと定跡の中の手順�
     reader.read.mockResolvedValue(readAs(cellsOf(KINGS)));
     const { open, book } = setup(WIDE);
     const [{ sfen }] = walkLine(route([]).line);
-    const similar: SimilarPosition = {
-        sfen,
-        turn: "sente",
-        differences: [{ kind: "missing", square: "5e", piece: "P" }],
-        changes: 1,
-        places: 1,
-        squares: ["5e"],
-        best: null,
-    };
-    vi.mocked(book.similar).mockImplementation(async (_, onFound) => onFound(similar));
+    vi.mocked(book.similar).mockImplementation(async (_, onFound) => onFound(near(sfen)));
     vi.mocked(book.route).mockResolvedValue(route([]));
     await screen.findByText(t("bookPage.image.unknown"));
     fireEvent.click(await screen.findByRole("button", { name: /^1か所違い/ }));
@@ -534,6 +535,81 @@ it("直した盤が定跡にあるか分かるまでは、手番と持ち駒を�
     await act(async () => looked.resolve([]));
     expect(opens()[0].hasAttribute("disabled")).toBe(false);
     expect(screen.queryByText(t("bookPage.image.looking"))).toBeNull();
+});
+
+it("画像を読み直すのに掛かった時間は、定跡にあるかを探している時間に入れない", async () => {
+    const cells = cellsOf(HIRATE);
+    cells[40] = { piece: "K", choices: ["K", ""], doubtful: false };
+    const again = deferred<BoardReadResult>();
+    reader.read.mockResolvedValueOnce(readAs(cells)).mockReturnValueOnce(again.promise);
+    const { book } = setup(WIDE);
+    fireEvent.click(await screen.findByRole("button", { name: t("bookPage.image.openAsIs") }));
+    load(90);
+    vi.useFakeTimers();
+    try {
+        fireEvent.keyDown(named(t("bookPage.image.topLeft")), { key: "ArrowDown" });
+        await act(() => vi.advanceTimersByTimeAsync(1000));
+        vi.mocked(book.withBoard).mockReturnValueOnce(new Promise(() => undefined));
+        await act(async () => again.resolve(readAs(cellsOf(HIRATE))));
+        expect(screen.queryByText(t("bookPage.image.reading"))).toBeNull();
+        expect(screen.queryByText(t("bookPage.image.looking"))).toBeNull();
+        await act(() => vi.advanceTimersByTimeAsync(300));
+        screen.getByText(t("bookPage.image.looking"));
+    } finally {
+        vi.useRealTimers();
+    }
+});
+
+it("直した盤を探し直す間は、似た局面の前の札を押せない形で残し、次の札がそろってから替える", async () => {
+    const cells = cellsOf(HIRATE);
+    cells[40] = { piece: "K", choices: ["K", ""], doubtful: false };
+    reader.read.mockResolvedValue(readAs(cells));
+    const { book } = setup(WIDE);
+    vi.mocked(book.similar).mockImplementationOnce(async (_, onFound) => {
+        onFound(near(HIRATE));
+        onFound(near(`${KINGS} 1`));
+    });
+    const cards = () => screen.queryAllByRole("button", { name: /違い/, hidden: true });
+    await waitFor(() => expect(cards()).toHaveLength(2));
+    const [first] = cards();
+    expect(first.closest("[inert]")).toBeNull();
+    const looked = deferred<string[]>();
+    vi.mocked(book.withBoard).mockReturnValueOnce(looked.promise);
+    const found = deferred<undefined>();
+    vi.mocked(book.similar).mockImplementationOnce(async (_, onFound) => {
+        onFound(near(`${KINGS} 1`));
+        await found.promise;
+    });
+    await press("5e");
+    fireEvent.click(named(t("bookPage.image.erase")));
+    await act(async () => undefined);
+    expect([cards().length, first.closest("[inert]") !== null]).toEqual([2, true]);
+    await act(async () => looked.resolve([]));
+    expect([cards().length, first.closest("[inert]") !== null]).toEqual([2, true]);
+    await act(async () => found.resolve(undefined));
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    expect(cards()[0].closest("[inert]")).toBeNull();
+});
+
+it("直した盤が定跡に見つかったら、手番と持ち駒の欄は、もう一度押すまで出さない", async () => {
+    const cells = cellsOf(HIRATE);
+    cells[40] = { piece: "K", choices: ["K", ""], doubtful: false };
+    reader.read.mockResolvedValue(readAs(cells));
+    const { book } = setup(WIDE, [route([])]);
+    const opener = () => screen.findByRole("button", { name: t("bookPage.image.openAsIs") });
+    const form = () => screen.queryByRole("group", { name: t("bookPage.image.openAsIs") });
+    vi.mocked(book.withBoard).mockImplementation(async (board) =>
+        board.includes("4K4/") ? [] : ["0"],
+    );
+    fireEvent.click(await opener());
+    expect(form()).not.toBeNull();
+    await press("5e");
+    fireEvent.click(named(t("bookPage.image.erase")));
+    await screen.findByText(t("bookPage.image.known"));
+    expect(form()).toBeNull();
+    fireEvent.click(named(t("bookPage.image.undo", { square: "5五" })));
+    await opener();
+    expect(form()).toBeNull();
 });
 
 it("足りない駒が残っていれば、開くボタンでもそう言い、入れると普通の言い方に戻る", async () => {

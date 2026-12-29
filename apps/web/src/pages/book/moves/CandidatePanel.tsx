@@ -73,10 +73,12 @@ export function CandidateBody(props: CandidatePanelProps) {
     const { table, height } = props;
     const wheel = useLookOnWheel(setPreview);
     const { at, reads } = table;
-    const stacks = at.known !== null && at.moves.length === 0;
+    const outside = at.known !== null && at.moves.length === 0;
+    // 似た局面も定跡から読む。読めなくなったら、札を並べずに、読めなくなったことだけを知らせる。
+    const stacks = outside && failure === null;
     // 検討の間は読めた手を残すので、読めなくなったことは表の下で知らせ、行を動かさない。1 行も残らない低い窓
     // (`crowded`) でだけ、知らせを先に出し、表と続けて送る。
-    const lost = failure !== null && reads && !stacks;
+    const lost = failure !== null && reads;
     const [lostHeight, setLostHeight] = useState(0);
     const left = height - (lost ? lostHeight : 0);
     const crowded = lost && left < BOOK_COLUMNS_HEIGHT + layout.moveRow;
@@ -84,9 +86,11 @@ export function CandidateBody(props: CandidatePanelProps) {
     // 表の代わりに出す知らせも、低い窓では入りきらない。
     const scrolls = flows || (failure !== null && !reads);
     const scroller = useRef<HTMLDivElement>(null);
+    // 送れない形の間に戻した位置は効かず、送れる形になると、前に送った位置が戻る。
+    const shown = scrolls && `${at.sfen} ${crowded}`;
     useLayoutEffect(() => {
-        if (at.sfen && scroller.current) scroller.current.scrollTop = 0;
-    }, [at.sfen]);
+        if (shown && scroller.current) scroller.current.scrollTop = 0;
+    }, [shown]);
     const rows = <CandidatePanel key="rows" {...props} height={flows ? undefined : left} />;
     const notice = lost && (
         <div
@@ -110,7 +114,7 @@ export function CandidateBody(props: CandidatePanelProps) {
             data-kifu-scroll={scrolls ? "" : undefined}
             className={cn(
                 scrolls && "overflow-y-auto",
-                stacks && layout.pageHeight === layout.h && "overscroll-y-contain",
+                scrolls && layout.pageHeight === layout.h && "overscroll-y-contain",
             )}
             style={{ maxHeight: rem(height) }}
             onPointerOver={({ target }) => {
@@ -128,7 +132,7 @@ export function CandidateBody(props: CandidatePanelProps) {
                 else setTimeout(table.release, CLICK_WAIT);
             }}
         >
-            {stacks && !reads && (
+            {outside && !reads && (
                 <OutsideHead
                     at={at}
                     analysis={props.analysis}
@@ -137,8 +141,7 @@ export function CandidateBody(props: CandidatePanelProps) {
                 />
             )}
             {crowded ? [notice, rows] : [rows, notice]}
-            {/* 見ているだけの間は、読めなくなったことを表の所で知らせる。 */}
-            {stacks && (reads || !failure) && (
+            {stacks && (
                 <div
                     className="border-t border-border pt-1 md:px-3"
                     // 札にマウスが載っていても、読んだ手は上の表に足していく。
@@ -211,7 +214,7 @@ function CandidatePanel({
     const edits = useAdditionEdits();
     const goToSource = useGoToSource(at);
     const [visible, setVisible] = useState<string[]>([]);
-    const [seesBest, setSeesBest] = useState(true);
+    const [bestRow, setBestRow] = useState({ seen: true, below: false });
     /** 最後に続きを開いた行。 */
     const [grown, setGrown] = useState<{ sfen: string; usi: string } | null>(null);
     /** 列の名前の行の札で送った行と、押した回数。同じ行へ、もう一度送れる。 */
@@ -377,11 +380,14 @@ function CandidatePanel({
         </>
     );
     const bestRead = reading?.placed.find(({ usi }) => usi === best);
-    if (reads && bestRead && !seesBest) {
+    if (reads && bestRead && !bestRow.seen) {
         const to = {
+            // 外の欄に送らせる間は、隠れている行も `visible` に入る。
             down:
-                all.findIndex(({ key }) => key === best) >
-                all.findIndex(({ key }) => key === visible[0]),
+                height === undefined
+                    ? bestRow.below
+                    : all.findIndex(({ key }) => key === best) >
+                      all.findIndex(({ key }) => key === visible[0]),
             onPress: () => send(bestRead.usi),
         };
         lead = <ToBest {...to} table={table} score={bestRead.score} slim={slim} />;
@@ -428,7 +434,7 @@ function CandidatePanel({
                 onVisible={setVisible}
                 watch={reads ? best : null}
                 covered={height === undefined ? BOOK_COLUMNS_HEIGHT : 0}
-                onWatch={setSeesBest}
+                onWatch={(seen, below) => setBestRow({ seen, below })}
                 onKeyDown={moveRowFocus}
                 // 「ほか n」が下へずれただけなら、手の行のボタンはそのまま押せる。
                 onShift={(keys) => rows.some(({ usi }) => keys.includes(usi)) && startSettling()}
