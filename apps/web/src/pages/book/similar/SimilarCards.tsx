@@ -22,7 +22,7 @@ interface SimilarCardsProps {
     unreadable?: boolean;
     /** 札は、直す前の盤のもの。 */
     stale?: boolean;
-    /** 盤が決まるのを待っていて、まだ探し始めていない。 */
+    /** 次に探す盤が決まるのを待っている。前の盤の探しのことは言わない。 */
     waiting?: boolean;
     /** 「似た局面」が欄の題になっている。欄の中の見出しなら、まとまりの見出しをもう 1 段下げる。 */
     titled?: boolean;
@@ -46,7 +46,8 @@ export function SimilarCards({
     titled = true,
     onSelect,
 }: SimilarCardsProps) {
-    const { found, status, slow, percent, stop, retry } = search;
+    const { found, slow, percent, stop, retry } = search;
+    const status = waiting ? null : search.status;
     const cards = { flipBoard: flipped, showsHands, cell, stacked };
     const GroupTitle = titled ? "h3" : "h4";
     // 手番が違う局面の最善は、いまの局面では指せない側の手。混ぜて並べない。
@@ -55,7 +56,7 @@ export function SimilarCards({
         onSelect(found.indexOf(group[index]));
     // 探し始める前に読めなくなると、探しているままになる。
     const lost = unreadable && status !== "done";
-    const searching = status === "searching" && !lost && !waiting;
+    const searching = status === "searching" && !lost;
     const none = status === "done" && found.length === 0;
     const prepared =
         indexing && indexing.total > 0 ? Math.floor((100 * indexing.done) / indexing.total) : null;
@@ -109,7 +110,7 @@ export function SimilarCards({
                     </span>
                 )}
                 {/* 押した後もフォーカスが残るように、やめるのと探し直すのは同じボタンにする。 */}
-                {!lost && !waiting && (searching ? slow : status !== "done") && (
+                {!lost && (searching ? slow : status && status !== "done") && (
                     <Button variant="outline" onClick={searching ? stop : retry}>
                         {searching
                             ? t("bookPage.similar.stop")

@@ -355,7 +355,10 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
     const viewer = useBookViewer();
     const { book, state, layout } = viewer;
     const { reading } = scan;
-    const { matches: all, failed, retry } = useMatches(busy ? null : boardPart(scan.draft));
+    // 画像を読み直す間は、前に読んだ盤の結果を出さない。同じ盤に読めたら使えるように、探すのはやめない。
+    const { matches: known, failed: missed, retry } = useMatches(boardPart(scan.draft));
+    const all = busy ? null : known;
+    const failed = !busy && missed;
     // 向きを替えると探し直すので、届くまで切り替えを残す。
     const [both, setBoth] = useState(false);
     const hasBoth = all ? new Set(all.map(({ mirrored }) => mirrored)).size > 1 : both;
@@ -377,7 +380,7 @@ function Review({ busy, scan, setDraft: save, src, covered }: ReviewProps) {
     const allBeside = !phone && beside >= ROWS_WIDTH;
     const none = matches?.length === 0;
     const unreadable = Boolean(state.failure || (failed && viewer.failure));
-    const search = useSimilar(book, none ? { board } : null);
+    const search = useSimilar(book, known?.length === 0 ? { board } : null);
     // 盤を直すたびに札を外すと、欄が縮んで、送った位置が先頭へ戻る。次の札がそろうまで、前の盤の札を残す。
     const [cards, setCards] = useState<{ found: SimilarPosition[]; flipped: boolean } | null>(null);
     const isEnough = search.slow && search.found.length >= (cards?.found.length ?? 0);

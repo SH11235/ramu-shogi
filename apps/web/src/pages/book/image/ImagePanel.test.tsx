@@ -616,6 +616,28 @@ it("初めの探しが長引いたら、届いた札から押せるように出�
     expect(named(/違い/).closest("[inert]")).toBeNull();
 });
 
+it("探し直しが長引いても、前の札と同じ数がそろえば替える", async () => {
+    const cells = cellsOf(HIRATE);
+    cells[40] = { piece: "K", choices: ["K", ""], doubtful: false };
+    reader.read.mockResolvedValue(readAs(cells));
+    const { book } = setup(WIDE);
+    vi.mocked(book.similar).mockImplementationOnce(async (_, onFound) => onFound(near(HIRATE)));
+    const before = (await screen.findByRole("button", { name: /違い/ })).innerHTML;
+    let progress: (at: BookProgress) => void = () => {};
+    vi.mocked(book.similar).mockImplementationOnce((_, onFound, options) => {
+        progress = options?.onProgress ?? progress;
+        onFound(near(KINGS));
+        return new Promise(() => {});
+    });
+    await press("5e");
+    fireEvent.click(named(t("bookPage.image.erase")));
+    await screen.findByText(t("bookPage.similar.searching"));
+    vi.spyOn(performance, "now").mockReturnValue(performance.now() + 3000);
+    act(() => progress({ done: 1, total: 2 }));
+    expect(named(/違い/).closest("[inert]")).toBeNull();
+    expect(named(/違い/).innerHTML).not.toBe(before);
+});
+
 it("探し直す間に先後を入れ替えても、残した前の札の盤は回さない", async () => {
     const cells = cellsOf(HIRATE);
     cells[40] = { piece: "K", choices: ["K", ""], doubtful: false };
@@ -685,7 +707,7 @@ it("四隅を動かしても同じ盤に読めたら、似た局面を探し直�
     expect(book.similar).toHaveBeenCalledTimes(1);
 });
 
-it("直した盤を引けなければ、前の盤の似た局面を残さない", async () => {
+it("直した盤を引けなければ、前の盤の似た局面を残さず、画像を読み直す間は、引けなかったとも言わない", async () => {
     const cells = cellsOf(HIRATE);
     cells[40] = { piece: "K", choices: ["K", ""], doubtful: false };
     reader.read.mockResolvedValue(readAs(cells));
@@ -697,6 +719,11 @@ it("直した盤を引けなければ、前の盤の似た局面を残さない"
     fireEvent.click(named(t("bookPage.image.erase")));
     await screen.findByText(t("bookPage.place.failed"));
     expect(screen.queryByText(t("bookPage.similar.title"))).toBeNull();
+    // 画像を読み直す間は、前に読んだ盤を引き直させない。
+    reader.read.mockReturnValueOnce(new Promise(() => {}));
+    load(90);
+    fireEvent.keyDown(named(t("bookPage.image.topLeft")), { key: "ArrowDown" });
+    expect(screen.queryByText(t("bookPage.place.failed"))).toBeNull();
 });
 
 it("直した盤が定跡に見つかったら、似た局面を片付け、手番と持ち駒の欄は、もう一度押すまで出さない", async () => {
