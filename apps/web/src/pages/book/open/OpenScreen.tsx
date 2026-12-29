@@ -96,7 +96,7 @@ export function OpenScreen({
     const [removal, setRemoval] = useState<Removal | null>(null);
     const [pressed, setPressed] = useState(false);
     /** この画面で渡した棋譜か画像。ほかの画面から渡されたものは入れない。 */
-    const [gave, setGave] = useState<OpenOptions["given"]>();
+    const [gave, setGave] = useState<readonly OpenOptions["given"][]>([]);
     const [refusal, setRefusal] = useState<string | null>(null);
     const troubles = {
         missing: t("bookPage.open.missing"),
@@ -105,7 +105,7 @@ export function OpenScreen({
     };
     const unopened = (opening ?? kept ?? asking)?.given;
     /** ほかの画面から渡されて、まだ開けていない棋譜。どの定跡を選んでも、それで開く。 */
-    const given = unopened === gave ? undefined : unopened;
+    const given = gave.includes(unopened) ? undefined : unopened;
     const handed: RecentBook["last"] =
         given && !(given instanceof File) && given.ply !== undefined
             ? { line: given.line, ply: given.ply }
@@ -124,7 +124,7 @@ export function OpenScreen({
     const sampleSource = (): BookSource => ({ kind: "sample", url: sampleUrl() });
 
     function openGiven(record: OpenOptions["given"]) {
-        setGave(record);
+        setGave((now) => [...now, record]);
         // 見えているのは見本の盤。前に開いた定跡で開くと、どの定跡で調べたのか分からなくなる。
         open(sampleSource(), { given: record });
     }
@@ -227,7 +227,7 @@ export function OpenScreen({
         if (what?.source.kind === "file") return "file";
         if (what?.source.kind !== "sample" || books?.some((book) => isIn(book, what))) return null;
         if (what.view?.panel === "place") return "place";
-        if (!what.given || what.given !== gave) return null;
+        if (!what.given || !gave.includes(what.given)) return null;
         return what.given instanceof File ? "image" : "paste";
     }
 

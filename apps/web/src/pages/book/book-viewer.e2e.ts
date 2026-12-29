@@ -1403,29 +1403,35 @@ test("保存していない新しい定跡があるときだけ、離れる前�
     await expect(question).toHaveCount(0);
 });
 
-test("切り出し・書き出しの欄から別の定跡を開くとき、離れると答えたら、その定跡が開く", async ({
+/** 失うものがあるので、離れるかを尋ねる。 */
+const leave = (page: Page) =>
+    page.getByRole("alertdialog").getByRole("button", { name: "離れる" }).click();
+
+test("保存していない新しい定跡があっても、離れると答えたら、切り出した定跡が開く", async ({
     page,
 }) => {
     await withoutPickers(page);
-    const leave = page.getByRole("alertdialog").getByRole("button", { name: "離れる" });
     await openSample(page, [1280, 800]);
     await importMoves(page, ["9i9h", 500]);
     await exportBook(page);
     await openMenuItem(page, "ここから先を切り出す");
     await page.getByRole("button", { name: "切り出して開く" }).click();
-    await leave.click();
+    await leave(page);
     await expect(page).not.toHaveURL(/book=sample/);
-    await expect(board(page)).toBeVisible();
+    await expect(page.getByText(/^角換わり .*から$/)).toBeVisible();
+});
 
+test("足した手を残せていなくても、離れると答えたら、書き出した定跡が開く", async ({ page }) => {
+    await withoutPickers(page);
     await openSample(page, [1280, 800]);
     await refuseAdditions(page);
-    await importMoves(page, ["1i1h", 400]);
+    await importMoves(page, ["9i9h", 500]);
     await exportBook(page);
     await page.getByRole("button", { name: "保存する", exact: true }).click();
     await page.getByRole("button", { name: "この定跡を開く" }).click();
-    await leave.click();
+    await leave(page);
     await expect(page).not.toHaveURL(/book=sample/);
-    await expect(board(page)).toBeVisible();
+    await expect(page.getByText("足した手入り 付属の定跡", { exact: true })).toBeVisible();
 });
 
 test("ブラウザに残した定跡を、一覧からファイルに取り出せる", async ({ page }) => {

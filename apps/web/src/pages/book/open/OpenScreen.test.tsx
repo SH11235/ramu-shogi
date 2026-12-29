@@ -903,6 +903,7 @@ it("ここで渡した棋譜を開けなければ、やり直しとファイル�
     rerender(screenOf({ source, given, code: "network" }));
     fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
     expect(onOpen).toHaveBeenLastCalledWith(source, { given });
+    expect(onOpen.mock.lastCall?.[1].given).toBe(given);
     fireEvent.click(screen.getByRole("button", { name: ROW }));
     expect(onOpen).toHaveBeenLastCalledWith({ kind: "recent", id: "a1" }, {});
     rerender(screenOf({ source, given, code: "tooLittleMemory" }));
@@ -910,8 +911,36 @@ it("ここで渡した棋譜を開けなければ、やり直しとファイル�
     pickBookFile.mockResolvedValue({ file });
     fireEvent.click(screen.getByRole("button", { name: "別のファイルを選ぶ" }));
     await waitFor(() => expect(onOpen).toHaveBeenLastCalledWith({ kind: "file", file }, { given }));
+    expect(onOpen.mock.lastCall?.[1].given).toBe(given);
     fireEvent.click(screen.getByRole("button", { name: "定跡ファイルを開く" }));
     await waitFor(() => expect(onOpen).toHaveBeenLastCalledWith({ kind: "file", file }, undefined));
+});
+
+it("ここで渡した棋譜を開けなかった後に別の棋譜を渡しても、理由の行の場所を空けておき、ほかの札に付けない", async () => {
+    const client = createClient(mine) as unknown as BookClient;
+    const onOpen = vi.fn();
+    const props = { client, onOpen, asking: null, trouble: null };
+    const { rerender } = render(<OpenScreen {...props} failure={null} opening={null} />);
+    await screen.findByRole("button", { name: ROW });
+    const paste = async (text: string) => {
+        onOpen.mockClear();
+        fireEvent.paste(document.body, { clipboardData: { getData: () => text, files: [] } });
+        await waitFor(() => expect(onOpen).toHaveBeenCalled());
+        const [source, options] = onOpen.mock.calls[0];
+        return { source, ...options };
+    };
+    const first: OpenFailure = {
+        ...(await paste("position startpos moves 7g7f 3c3d")),
+        code: "network",
+    };
+    rerender(<OpenScreen {...props} failure={first} opening={null} />);
+    const alert = screen.getByRole("alert");
+    const opening = { ...(await paste("position startpos moves 2g2f")), progress: null };
+    rerender(<OpenScreen {...props} failure={null} opening={opening} />);
+    expect(alert.isConnected).toBe(true);
+    rerender(<OpenScreen {...props} failure={first} opening={null} />);
+    fireEvent.click(screen.getByRole("button", { name: ROW }));
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: "recent", id: "a1" }, {});
 });
 
 describe("ほかの画面から渡された棋譜", () => {
