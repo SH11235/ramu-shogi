@@ -240,15 +240,17 @@ it("別の画面へ移って、その画面を読み込んでいる間に開き�
     const path = () => router.history.location.pathname;
     await start(MINE);
     await visit("/slow");
+    expect(screen.getByText("開いている")).toBeTruthy();
     await finish();
     expect(path()).toBe("/slow");
+    expect(closed).toEqual(["mine"]);
     await go("back");
     expect(screen.getByText("開く前")).toBeTruthy();
     await visit("/book?book=mine");
     await visit("/slow");
     await finish();
     expect(path()).toBe("/slow");
-    expect(closed).toEqual(["mine"]);
+    expect(closed).toEqual(["mine", "mine"]);
     // 着いた所をまだ読んでいる間でも同じ。
     const read = holdRecent();
     await go("back");
@@ -820,16 +822,15 @@ describe("残せていない足した手がある定跡から離れる", () => {
         { start, finish }: Awaited<ReturnType<typeof show>>,
         move: () => Promise<void>,
     ) {
-        let answer = (_: boolean) => {};
+        const answers: ((isLeaving: boolean) => void)[] = [];
         vi.mocked(confirmDialog).mockImplementation(
-            () =>
-                new Promise((resolve) => {
-                    answer = resolve;
-                }),
+            () => new Promise((resolve) => answers.push(resolve)),
         );
         await start(SAMPLE);
         await move();
-        await act(async () => answer(true));
+        await act(async () => {
+            for (const answer of answers) answer(true);
+        });
         await finish();
     }
 
@@ -852,6 +853,14 @@ describe("残せていない足した手がある定跡から離れる", () => {
         await act(async () => page.router.history.push("/book?book=mine", { book } as never));
         await answersAfter(page, () => page.go("back"));
         expect(screen.getByText("sample を開いた")).toBeTruthy();
+    });
+
+    it("尋ねている間に選び直したら、後から選んだ方だけを開く", async () => {
+        const screenOf = await leaving();
+        const open = vi.spyOn(page.client, "open");
+        const file: BookSource = { kind: "file", file: new File([], "b.db") };
+        await answersAfter(screenOf, () => screenOf.start(file));
+        expect(open.mock.calls.map(([source]) => source)).toEqual([file]);
     });
 
     it("戻って見直した後は、また尋ねる", async () => {

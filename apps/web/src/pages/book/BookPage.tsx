@@ -9,7 +9,7 @@ import {
 } from "@shogi/book-client";
 import { t } from "@shogi/i18n";
 import type { BookHandoff } from "@shogi/ui";
-import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
+import { getRouteApi, trimPathRight, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { parseSearch } from "../../router-search";
 import { bookClient } from "./client";
@@ -122,6 +122,8 @@ export default function BookPage() {
     const running = useRef<AbortController>(undefined);
     /** 履歴から開き直すか、選んで開くたびに進める番号。先に始めた開き直しが、後から割り込まないようにする。 */
     const turn = useRef(0);
+    /** 開くものを選ぶたびに進める番号。離れてよいかを尋ねている間に選び直したら、後の方を開く。 */
+    const choice = useRef(0);
     const shown = useRef<Opened>(undefined);
 
     async function openAt(
@@ -235,8 +237,9 @@ export default function BookPage() {
 
     /** アプリの別の画面へ移ったかを、後で見分けるもの。移った先を読み込む間は、この画面が残る。 */
     function watchAway() {
-        const { pathname } = history.location;
-        return () => history.location.pathname !== pathname;
+        const path = () => trimPathRight(history.location.pathname);
+        const from = path();
+        return () => path() !== from;
     }
 
     /** 別のものを開き始めたら、前のは止める。 */
@@ -246,11 +249,13 @@ export default function BookPage() {
         replace = false,
     ) {
         const current = shown.current?.book;
+        choice.current += 1;
+        const chosen = choice.current;
         const started = turn.current;
         const isAway = watchAway();
         const agreed = current ? await confirmLeave(current, showing ? [] : agreedOn(current)) : [];
         // 尋ねている間に別の所へ移ったら、着いた所を替えない。欄を閉じて履歴が戻っただけなら、続ける。
-        if (!agreed || turn.current !== started || isAway()) return;
+        if (!agreed || choice.current !== chosen || turn.current !== started || isAway()) return;
         turn.current += 1;
         clear();
         const controller = new AbortController();
@@ -380,10 +385,12 @@ export default function BookPage() {
             void reopen(() => turn.current !== started || isAway());
         };
         start();
+        // 別の画面を読み込む間は、いまの表示のままにする。開いている途中のものは、開き終えても出さない。
+        const isAway = watchAway();
         const unsubscribe = history.subscribe(({ location: { state, search: searched } }) => {
             const moved = state.__TSR_index !== index;
             index = state.__TSR_index;
-            if (moved && isWaiting(searched)) start();
+            if (moved && !isAway() && isWaiting(searched)) start();
         });
         return () => {
             turn.current += 1;
