@@ -99,6 +99,13 @@ export function useReceive({
         }
     }
 
+    /** 選んでいる間に画面を離れたら、選んだものは捨てる。 */
+    async function choose(accept?: string) {
+        const asked = latest.current;
+        const file = await pickWithInput(accept);
+        return asked === latest.current ? file : null;
+    }
+
     async function paste() {
         latest.current += 1;
         const mine = latest.current;
@@ -142,11 +149,11 @@ export function useReceive({
             setEditor(null);
         },
         async chooseFile() {
-            const file = await pickWithInput();
+            const file = await choose();
             if (file) await receiveFile(file);
         },
         async chooseImage() {
-            const image = await pickWithInput("image/*");
+            const image = await choose("image/*");
             if (image) await receive({ kind: "image", file: image });
         },
     };

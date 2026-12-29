@@ -175,6 +175,31 @@ describe("棋譜を貼る", () => {
     });
 });
 
+it("ファイルを選んでいる間に画面を離れたら、選んだものは開かない", async () => {
+    let choose = (_file: File) => {};
+    const startChoosing = async (name: string) => {
+        pickWithInput.mockReturnValueOnce(
+            new Promise((resolve) => {
+                choose = resolve;
+            }),
+        );
+        fireEvent.click(await screen.findByRole("button", { name }));
+    };
+    const kifu = show();
+    fireEvent.click(screen.getByRole("button", { name: "棋譜を貼る" }));
+    await startChoosing("ファイルを選ぶ");
+    kifu.unmount();
+    await act(async () => choose(new File([KIF], "a.kif")));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(kifu.openRecord).not.toHaveBeenCalled();
+
+    const image = show();
+    await startChoosing("画像から");
+    image.unmount();
+    await act(async () => choose(new File([], "board.png")));
+    expect(image.openImage).not.toHaveBeenCalled();
+});
+
 describe("Ctrl+V", () => {
     it("画面のどこでも受け、字を入れる欄では受けない", async () => {
         const target = show();
