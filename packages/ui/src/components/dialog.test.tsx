@@ -41,6 +41,8 @@ describe("中の段を持つダイアログ", () => {
         );
         const body = scrollerOf(screen.getByText("中身"));
         expect(body?.matches("[data-dialog-body].min-h-0.flex-1.px-2")).toBe(true);
+        expect(body?.className).not.toMatch(/(^|\s)-?m[xytrbl]?-/);
+        expect(screen.getByRole("dialog").className).toContain("[&_[data-dialog-body]]:-m-1");
         // 絶対配置の要素（sr-only の入力欄など）の基準が中の段に無いと、外側の箱まで送れてしまう。
         expect(screen.getByText("中身").closest(".relative")).toBe(body);
         expect(scrollerOf(screen.getByRole("button", { name: "決定" }))).toBeNull();
@@ -71,5 +73,6 @@ describe("中の段を持つダイアログ", () => {
         expect(scrollerOf(screen.getByText("中身"))?.parentElement).toBe(dialog);
         expect(scrollerOf(screen.getByRole("button", { name: "決定" }))).toBeNull();
         expect(dialog.className).toContain("has-[[data-dialog-body]]:max-h-[calc(100dvh-32px)]");
+        expect(dialog.className).toContain("[&_[data-dialog-body]]:-m-1");
     });
 });
