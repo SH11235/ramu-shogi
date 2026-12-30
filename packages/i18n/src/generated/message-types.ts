@@ -54,7 +54,6 @@ export interface MessageArgs {
     "app.wasm.loadError": undefined;
     "app.wasm.recheckButton": undefined;
     "auth.page.accountHeading": undefined;
-    "auth.page.breadcrumbLabel": undefined;
     "auth.page.callbackError": undefined;
     "auth.page.canceledError": undefined;
     "auth.page.displayNameDescription": undefined;

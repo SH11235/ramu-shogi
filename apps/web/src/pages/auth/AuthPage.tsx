@@ -226,24 +226,21 @@ export default function AuthPage(): ReactElement {
         window.location.assign(`/api/auth/google/start?${query.toString()}`);
     }
 
+    const heading = session?.authenticated
+        ? requiresUsernameSetup && !session.user.displayName.trim()
+            ? t("auth.page.displayNameHeading")
+            : t("auth.page.accountHeading")
+        : t("auth.page.loginHeading");
+
     return (
         <>
             <PageHeader
-                items={[
-                    { label: t("seo.siteName"), to: "/" },
-                    { label: t("auth.page.breadcrumbLabel") },
-                ]}
+                items={[{ label: t("seo.siteName"), to: "/" }, { label: heading }]}
                 right={<HeaderNav />}
             />
             <PageContainer>
                 <PageHeading
-                    title={
-                        session?.authenticated
-                            ? requiresUsernameSetup && !session.user.displayName.trim()
-                                ? t("auth.page.displayNameHeading")
-                                : t("auth.page.accountHeading")
-                            : t("auth.page.loginHeading")
-                    }
+                    title={heading}
                     description={
                         session?.authenticated
                             ? requiresUsernameSetup && !session.user.displayName.trim()

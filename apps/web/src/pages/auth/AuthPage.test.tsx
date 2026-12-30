@@ -17,7 +17,11 @@ vi.mock("@tanstack/react-router", () => ({
     useRouter: () => ({ history: { push: historyPush }, invalidate }),
 }));
 vi.mock("../../components/HeaderNav", () => ({ HeaderNav: () => null }));
-vi.mock("../../components/PageHeader", () => ({ PageHeader: () => null }));
+vi.mock("../../components/PageHeader", () => ({
+    PageHeader: ({ items }: { items: { label: string }[] }) => (
+        <nav aria-label="現在地">{items.at(-1)?.label}</nav>
+    ),
+}));
 vi.mock("../../hooks/useAuthSession", () => ({
     useAuthSession: () => ({
         session,
@@ -74,10 +78,28 @@ describe("AuthPage", () => {
         expect(screen.getByText(/元のページに戻ります/)).toBeTruthy();
     });
 
-    it("戻り先が無ければ、これまでどおりトップへ戻す", () => {
+    it("戻り先が無ければトップへ戻す。元のページに戻るとは書かない", () => {
         expect(startLoginAndReadNext()).toBe("/");
-        expect(screen.getByText(/トップページに移動します/)).toBeTruthy();
+        expect(screen.getByText(/オンライン対局の棋譜がマイ棋譜に残ります/)).toBeTruthy();
+        expect(screen.queryByText(/元のページ/)).toBeNull();
     });
+
+    it.each([
+        ["未ログイン", { authenticated: false, user: null }, "ログイン"],
+        [
+            "ログイン後",
+            { authenticated: true, user: { id: "user-1", displayName: "ラム" } },
+            "アカウント設定",
+        ],
+    ] satisfies [string, TestSession, string][])(
+        "%sは、パンくず（タブの名前）と見出しを同じ言葉にする",
+        (_state, nextSession, label) => {
+            session = nextSession;
+            render(<AuthPage />);
+            expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(label);
+            expect(screen.getByRole("navigation", { name: "現在地" }).textContent).toBe(label);
+        },
+    );
 
     it("ログインに失敗して戻されたら、理由を出して、同じ戻り先でやり直せる", () => {
         window.history.replaceState(null, "", "/auth?login_error=failed&next=%2Fgames");
