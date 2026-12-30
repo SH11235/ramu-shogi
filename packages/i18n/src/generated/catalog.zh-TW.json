@@ -1323,6 +1323,7 @@
     "dogSounds.page.playbackError": "無法播放，請重新嘗試。",
     "dogSounds.page.promotionLabel": "升變",
     "dogSounds.page.recordingHeading": "錄音 {recording, number}",
+    "dogSounds.page.recordingsLabel": "錄音",
     "engine.commandError.analysisSessionUnavailable": "繼續分析所需的狀態已不存在。請重新開始分析。",
     "engine.commandError.batchAnalysisRunning": "批次分析期間無法使用內建引擎。",
     "engine.commandError.batchConcurrencyLimit": "批次分析的同時執行數量已達上限。",

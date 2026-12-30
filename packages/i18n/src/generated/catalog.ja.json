@@ -1323,6 +1323,7 @@
     "dogSounds.page.playbackError": "再生できませんでした。再試行できます。",
     "dogSounds.page.promotionLabel": "成り",
     "dogSounds.page.recordingHeading": "録音{recording, number}",
+    "dogSounds.page.recordingsLabel": "録音",
     "engine.commandError.analysisSessionUnavailable": "解析の続きに使う状態が残っていません。解析をやり直してください",
     "engine.commandError.batchAnalysisRunning": "一括解析中のため内蔵エンジンは使用できません",
     "engine.commandError.batchConcurrencyLimit": "一括解析の同時実行数が上限に達しました",

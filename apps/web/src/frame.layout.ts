@@ -42,6 +42,19 @@ async function visibleControls(root: Locator): Promise<Record<string, Locator>> 
     return targets;
 }
 
+/** 枠からはみ出して切れている文字を返す。 */
+const clippedText = (texts: Locator): Promise<(string | null)[]> =>
+    texts.evaluateAll((elements) =>
+        elements
+            .filter(
+                (element) =>
+                    element.checkVisibility() &&
+                    getComputedStyle(element).overflowX !== "visible" &&
+                    element.scrollWidth > element.clientWidth + 1,
+            )
+            .map((element) => element.textContent),
+    );
+
 const menuButton = (page: Page) => page.locator("header button").first();
 
 async function openMenu(page: Page): Promise<Locator> {
@@ -127,7 +140,7 @@ for (const [size, viewport] of Object.entries(ALL_SIZES)) {
             page,
         }) => {
             await page.goto("/auth?login_error=failed");
-            await page.getByRole("alert").filter({ hasText: /./ }).first().waitFor();
+            await page.getByRole("alert").waitFor();
             await expectReachable({
                 ログイン: page.locator("main").getByRole("button"),
             });
@@ -141,6 +154,17 @@ for (const [size, viewport] of Object.entries(ALL_SIZES)) {
             const controls = await visibleControls(page.locator("main"));
             await expectReachable(controls);
             await expectNoPageScroll(page);
+            const [saveBox, logoutBox, inputBox] = await Promise.all(
+                [
+                    save,
+                    page.getByRole("button", { name: "ログアウト" }),
+                    page.getByRole("textbox", { name: "ユーザー名" }),
+                ].map((control) => control.boundingBox()),
+            );
+            expect([saveBox?.height, logoutBox?.height]).toEqual([
+                inputBox?.height,
+                inputBox?.height,
+            ]);
             const saved = page.getByRole("status").filter({ hasText: "ユーザー名を更新しました" });
             await expectStill(controls, async () => {
                 await save.click();
@@ -167,12 +191,28 @@ for (const [size, viewport] of Object.entries(ALL_SIZES)) {
             });
             await expectReachable({ 再確認: retry });
             await expectNoPageScroll(page);
+
+            let respond = () => {};
+            const waiting = new Promise<void>((resolve) => {
+                respond = resolve;
+            });
+            await page.route("**/api/user/settings**", async (route) => {
+                await waiting;
+                await route.fulfill({ status: 500, json: { error: "INTERNAL_ERROR" } });
+            });
+            await retry.click();
+            await expect(page.getByRole("button", { name: "確認中..." })).toBeFocused();
+            await expect(notice).toBeVisible();
+            respond();
+            await expect(retry).toBeFocused();
+            await expect(page.getByRole("dialog")).toContainText("設定を同期できませんでした");
         });
 
         test(`犬の鳴き声は一覧の中だけを送り、録音を替えても切り替えが動かない ${size}`, async ({
             page,
         }) => {
             await page.goto("/dog-sounds");
+            await expect(page.getByRole("alert")).toHaveCount(0);
             const tabs = page.getByRole("tab");
             await expect(tabs).toHaveCount(4);
             const targets = Object.fromEntries(
@@ -238,17 +278,52 @@ for (const [size, viewport] of Object.entries({
             await page.locator("main h1").waitFor();
             const crumbs = page.locator("header nav").first();
             await expect(crumbs.locator('a[href$="/online"]')).toBeVisible();
-            const clipped = await crumbs.locator("a, span").evaluateAll((elements) =>
-                elements
-                    .filter(
-                        (element) =>
-                            element.checkVisibility() &&
-                            element.scrollWidth > element.clientWidth + 1,
-                    )
-                    .filter((element) => getComputedStyle(element).overflowX !== "visible")
-                    .map((element) => element.textContent),
-            );
-            expect(clipped).toEqual([]);
+            expect(await clippedText(crumbs.locator("a, span"))).toEqual([]);
+        });
+    }
+}
+
+for (const [size, viewport] of Object.entries({
+    "360": SIZES.android,
+    "375": SIZES.sp,
+    "landscape-812": LANDSCAPE_SIZES["landscape-812"],
+})) {
+    for (const locale of LOCALES) {
+        test(`設定の同期が止まっても、帯の現在地が切れない ${locale} ${size}`, async ({ page }) => {
+            await page.setViewportSize(viewport);
+            await signIn(page, 401);
+            for (const path of ["/online", "/studies"]) {
+                await page.goto(localizePath(path, locale));
+                await page
+                    .locator("header")
+                    .getByRole("button", { name: /同期エラー|Sync error|同步错误|同步錯誤/ })
+                    .waitFor();
+                const crumbs = page.locator("header nav").first();
+                await expect(crumbs.locator("[title]").last()).toBeVisible();
+                expect(await clippedText(crumbs.locator("a, span"))).toEqual([]);
+            }
+        });
+    }
+}
+
+for (const [size, viewport] of Object.entries({
+    "360": SIZES.android,
+    laptop: SIZES.laptop,
+    "landscape-812": LANDSCAPE_SIZES["landscape-812"],
+})) {
+    for (const locale of LOCALES) {
+        test(`犬の鳴き声の録音の番号と声の名前が切れない ${locale} ${size}`, async ({ page }) => {
+            await page.setViewportSize(viewport);
+            await page.goto(localizePath("/dog-sounds", locale));
+            const tabs = page.getByRole("tab");
+            await expect(tabs).toHaveText(["1", "2", "3", "4"]);
+            for (const tab of await tabs.all()) {
+                await tab.click();
+                expect(await clippedText(page.locator("[data-sound] *"))).toEqual([]);
+                if (size === "laptop") {
+                    await expectReachable(await visibleControls(page.getByRole("tabpanel")));
+                }
+            }
         });
     }
 }

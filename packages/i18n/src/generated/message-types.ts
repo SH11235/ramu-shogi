@@ -1325,6 +1325,7 @@ export interface MessageArgs {
     "dogSounds.page.playbackError": undefined;
     "dogSounds.page.promotionLabel": undefined;
     "dogSounds.page.recordingHeading": { "recording": number };
+    "dogSounds.page.recordingsLabel": undefined;
     "engine.commandError.analysisSessionUnavailable": undefined;
     "engine.commandError.batchAnalysisRunning": undefined;
     "engine.commandError.batchConcurrencyLimit": undefined;

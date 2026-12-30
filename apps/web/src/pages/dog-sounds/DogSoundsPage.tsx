@@ -88,6 +88,7 @@ export default function DogSoundsPage(): ReactElement {
     const [failedSound, setFailedSound] = useState<string | null>(null);
     const [playing, setPlaying] = useState<string | null>(null);
     const [recording, setRecording] = useState(RECORDINGS[0]);
+    const sounds = SOUNDS.filter((sound) => sound.recording === recording);
     const listRef = useRef<HTMLDivElement>(null);
     useEffect(
         () => () => {
@@ -174,32 +175,44 @@ export default function DogSoundsPage(): ReactElement {
                         </li>
                     ))}
                 </ul>
-                <div
-                    role="tablist"
-                    aria-label={t("dogSounds.page.heading")}
-                    className="grid shrink-0 grid-cols-4 gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1 sm:max-w-md"
-                >
-                    {RECORDINGS.map((item) => (
-                        <button
-                            key={item}
-                            id={`dog-sounds-tab-${item}`}
-                            type="button"
-                            role="tab"
-                            aria-selected={recording === item}
-                            aria-controls="dog-sounds-tabpanel"
-                            tabIndex={recording === item ? 0 : -1}
-                            onClick={() => selectRecording(item)}
-                            onKeyDown={handleTabKeyDown}
-                            className={cn(
-                                "h-9 truncate rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                recording === item
-                                    ? "bg-card text-wafuu-shu shadow-sm"
-                                    : "text-wafuu-sumi-light hover:text-wafuu-sumi",
-                            )}
-                        >
-                            {t("dogSounds.page.recordingHeading", { recording: item })}
-                        </button>
-                    ))}
+                {/* 番号の前に「録音」を 1 度だけ書き、どの言語でも狭い幅で切れないようにする */}
+                <div className="flex shrink-0 items-center gap-2">
+                    <span
+                        id="dog-sounds-tablist-label"
+                        className="text-sm font-medium whitespace-nowrap text-wafuu-sumi"
+                    >
+                        {t("dogSounds.page.recordingsLabel")}
+                    </span>
+                    <div
+                        role="tablist"
+                        aria-labelledby="dog-sounds-tablist-label"
+                        className="grid flex-1 grid-cols-4 gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1 sm:max-w-sm"
+                    >
+                        {RECORDINGS.map((item) => (
+                            <button
+                                key={item}
+                                id={`dog-sounds-tab-${item}`}
+                                type="button"
+                                role="tab"
+                                aria-selected={recording === item}
+                                aria-controls="dog-sounds-tabpanel"
+                                aria-label={t("dogSounds.page.recordingHeading", {
+                                    recording: item,
+                                })}
+                                tabIndex={recording === item ? 0 : -1}
+                                onClick={() => selectRecording(item)}
+                                onKeyDown={handleTabKeyDown}
+                                className={cn(
+                                    "h-9 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:portrait:h-10",
+                                    recording === item
+                                        ? "bg-card text-wafuu-shu shadow-sm"
+                                        : "text-wafuu-sumi-light hover:text-wafuu-sumi",
+                                )}
+                            >
+                                {formatNumber(item)}
+                            </button>
+                        ))}
+                    </div>
                 </div>
                 <div
                     ref={listRef}
@@ -208,8 +221,14 @@ export default function DogSoundsPage(): ReactElement {
                     aria-labelledby={`dog-sounds-tab-${recording}`}
                     className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4"
                 >
-                    <ul className="grid gap-x-4 border-t border-border sm:grid-cols-2 lg:grid-cols-4">
-                        {SOUNDS.filter((sound) => sound.recording === recording).map((sound) => {
+                    <ul
+                        className={cn(
+                            "grid gap-x-4 border-t border-border sm:grid-cols-2",
+                            // 2 列で 1 画面に入らない数の録音だけ、列を増やす
+                            sounds.length > 16 && "lg:grid-cols-4",
+                        )}
+                    >
+                        {sounds.map((sound) => {
                             const used = usages.get(sound.id) ?? [];
                             const first = used[0];
                             return (
@@ -239,11 +258,8 @@ export default function DogSoundsPage(): ReactElement {
                                         <span aria-hidden>▶</span>
                                     </button>
                                     <div className="relative flex min-w-0 flex-1 flex-col">
-                                        <div className="flex items-center gap-1 text-sm leading-5">
-                                            <span
-                                                title={t(sound.voiceId)}
-                                                className="truncate font-medium text-wafuu-sumi"
-                                            >
+                                        <div className="flex flex-wrap items-center gap-x-1 text-sm leading-5">
+                                            <span className="font-medium text-wafuu-sumi">
                                                 {t(sound.voiceId)}
                                             </span>
                                             {used.map((usage) => (
