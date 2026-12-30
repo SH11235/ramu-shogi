@@ -8,7 +8,11 @@ import {
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import { useState } from "react";
+import { checkNnueHeader } from "../adapters/nnue-header-check";
 import { useNnueContextOptional } from "../providers/NnueContext";
+
+/** 取り込んだ AI。同じ中身のファイルが既にあれば、何も変えずにその AI を返し、印を付ける。 */
+type NnueImportResult = NnueMeta & { alreadyExists?: true };
 
 interface UseNnueStorageReturn {
     /** NNUE メタデータ一覧 */
@@ -25,7 +29,7 @@ interface UseNnueStorageReturn {
         fvScale: number,
         displayName?: string,
         layerStacks?: LayerStacksConfig,
-    ) => Promise<NnueMeta>;
+    ) => Promise<NnueImportResult>;
     /** Blob から NNUE をインポート */
     importFromBlob: (
         blob: Blob,
@@ -33,14 +37,14 @@ interface UseNnueStorageReturn {
         fvScale: number,
         displayName?: string,
         layerStacks?: LayerStacksConfig,
-    ) => Promise<NnueMeta>;
+    ) => Promise<NnueImportResult>;
     /** パスから NNUE をインポート（capabilities.supportsPathImport === true の場合） */
     importFromPath: (
         srcPath: string,
         fvScale: number,
         displayName?: string,
         layerStacks?: LayerStacksConfig,
-    ) => Promise<NnueMeta>;
+    ) => Promise<NnueImportResult>;
     /** NNUE を削除 */
     deleteNnue: (id: string) => Promise<void>;
     /** NNUE の表示名を更新 */
@@ -104,7 +108,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
         fvScale: number,
         displayName?: string,
         layerStacks?: LayerStacksConfig,
-    ): Promise<NnueMeta> => {
+    ): Promise<NnueImportResult> => {
         if (!storage) {
             throw new NnueError(
                 "NNUE_STORAGE_FAILED",
@@ -114,27 +118,8 @@ export function useNnueStorage(): UseNnueStorageReturn {
         }
         let format: NnueMeta["format"] | undefined;
         if (validateNnueHeader) {
-            try {
-                const header = data.subarray(0, Math.min(NNUE_HEADER_SIZE, data.byteLength));
-                const result = await validateNnueHeader(header, data.byteLength);
-                if (!result.isCompatible) {
-                    throw new NnueError(
-                        "NNUE_INCOMPATIBLE",
-                        t("nnue.storage.unsupportedFormatError"),
-                    );
-                }
-                format = result.format;
-            } catch (e) {
-                const err =
-                    e instanceof NnueError
-                        ? e
-                        : new NnueError(
-                              "NNUE_INVALID_FORMAT",
-                              t("nnue.storage.invalidFormatError"),
-                              e,
-                          );
-                throw err;
-            }
+            const header = data.subarray(0, Math.min(NNUE_HEADER_SIZE, data.byteLength));
+            format = await checkNnueHeader(validateNnueHeader, header, data.byteLength);
         }
 
         // SHA-256 ハッシュを計算（data を直接渡してコピーを省略）
@@ -147,27 +132,20 @@ export function useNnueStorage(): UseNnueStorageReturn {
         const existing = await storage.listByContentHash(hash);
         if (existing.length > 0) {
             const existingMeta = existing[0];
-            // format や fvScale が更新される場合は更新
-            const updates: Partial<NnueMeta> = layerStacks ? { layerStacks } : {};
-            if (format && (!existingMeta.format || format.embeddedRouting)) {
-                updates.format = format;
-                if (format.embeddedRouting) updates.layerStacks = undefined;
-            }
-            if (existingMeta.fvScale !== fvScale) {
-                updates.fvScale = fvScale;
-            }
-            if (Object.keys(updates).length > 0) {
-                console.info(
-                    `既存の評価関数「${existingMeta.displayName}」の情報を更新しました`,
-                    updates,
-                );
+            // 利用者が決めた値（FV_SCALE・振り分け方式・名前）は変えず、分かっていなかった形式だけを補う。
+            if (
+                format &&
+                (!existingMeta.format ||
+                    (format.embeddedRouting && !existingMeta.format.embeddedRouting))
+            ) {
+                const updates: Partial<NnueMeta> = format.embeddedRouting
+                    ? { format, layerStacks: undefined }
+                    : { format };
                 await storage.updateMeta(existingMeta.id, updates);
                 await refreshList();
-                return { ...existingMeta, ...updates };
+                return { ...existingMeta, ...updates, alreadyExists: true };
             }
-            // 既存のものを返す（重複保存しない）
-            console.info(`この評価関数は既にインポート済みです:「${existingMeta.displayName}」`);
-            return existingMeta;
+            return { ...existingMeta, alreadyExists: true };
         }
 
         // ID を生成
@@ -199,7 +177,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
         fvScale: number,
         displayName?: string,
         layerStacks?: LayerStacksConfig,
-    ): Promise<NnueMeta> => {
+    ): Promise<NnueImportResult> => {
         if (!storage) {
             throw new NnueError(
                 "NNUE_STORAGE_FAILED",
@@ -243,7 +221,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
         fvScale: number,
         displayName?: string,
         layerStacks?: LayerStacksConfig,
-    ): Promise<NnueMeta> => {
+    ): Promise<NnueImportResult> => {
         if (!storage) {
             throw new NnueError(
                 "NNUE_STORAGE_FAILED",
@@ -279,7 +257,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
         fvScale: number,
         displayName?: string,
         layerStacks?: LayerStacksConfig,
-    ): Promise<NnueMeta> => {
+    ): Promise<NnueImportResult> => {
         if (!storage) {
             throw new NnueError(
                 "NNUE_STORAGE_FAILED",
@@ -297,7 +275,19 @@ export function useNnueStorage(): UseNnueStorageReturn {
         setIsOperating(true);
         setLocalError(null);
         try {
+            const known = new Set((await storage.listMeta()).map((meta) => meta.id));
             const meta = await storage.importFromPath(srcPath, displayName);
+            // 同じ中身のファイルがあると、保存先はその AI をそのまま返す。
+            if (known.has(meta.id)) {
+                const existing = { ...meta };
+                // 振り分けが中に入っている形式では、手で決めた方式は使わない。
+                if (meta.format?.embeddedRouting && meta.layerStacks) {
+                    await storage.updateMeta(meta.id, { layerStacks: undefined });
+                    existing.layerStacks = undefined;
+                }
+                await refreshList();
+                return { ...existing, alreadyExists: true };
+            }
             const updates = meta.format?.embeddedRouting
                 ? { fvScale, layerStacks: undefined }
                 : layerStacks

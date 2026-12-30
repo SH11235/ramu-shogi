@@ -1,9 +1,4 @@
-import {
-    findNnueMetaProblem,
-    type LayerStacksConfig,
-    type NnueMeta,
-    type NnueStorage,
-} from "@shogi/app-core";
+import { findNnueMetaProblem, type NnueMeta, type NnueStorage } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -118,6 +113,31 @@ describe("useNnueStorage", () => {
             expect(hashes).toHaveLength(3);
             expect(new Set(hashes).size).toBe(1);
         });
+
+        it("同じ中身のファイルを追加しても、設定を変えずに既にある印を付ける", async () => {
+            const storage = createWebMockStorage();
+            const saved: NnueMeta[] = [];
+            storage.save = vi.fn(async (_id: string, _bytes: Blob | Uint8Array, meta: NnueMeta) => {
+                saved.push(meta);
+            });
+            storage.listByContentHash = vi.fn(async (hash: string) =>
+                saved.filter((meta) => meta.contentHashSha256 === hash),
+            );
+            const { result } = renderHook(() => useNnueStorage(), {
+                wrapper: createWrapper(storage),
+            });
+            const file = new File([new Uint8Array([1, 2, 3])], "net.bin");
+            await act(async () => {
+                const first = await result.current.importFromFile(file, 30, "最初の名前");
+                expect(first.alreadyExists).toBeUndefined();
+                const second = await result.current.importFromFile(file, 24, "別の名前", {
+                    bucketMode: "kingrank9",
+                });
+                expect(second).toEqual({ ...first, alreadyExists: true });
+            });
+            expect(storage.save).toHaveBeenCalledOnce();
+            expect(storage.updateMeta).not.toHaveBeenCalled();
+        });
     });
 
     describe("Desktop storage (supportsPathImport=true, supportsLoad=false)", () => {
@@ -166,13 +186,8 @@ describe("useNnueStorage", () => {
             });
         });
 
-        it("再インポートで省略された routing と係数を保持する", async () => {
+        it("同じ中身のファイルをパスから追加しても、設定を変えずに既にある印を付ける", async () => {
             const storage = createDesktopMockStorage();
-            const layerStacks: LayerStacksConfig = {
-                bucketMode: "progresskpabsq16",
-                progressBuckets: 8,
-                progressCoeffBase64: "saved-coefficients",
-            };
             const existing: NnueMeta = {
                 id: "existing",
                 displayName: "Progress model",
@@ -183,33 +198,25 @@ describe("useNnueStorage", () => {
                 createdAt: 1,
                 verified: true,
                 fvScale: 28,
-                layerStacks,
+                layerStacks: {
+                    bucketMode: "progresskpabsq16",
+                    progressBuckets: 8,
+                    progressCoeffBase64: "saved-coefficients",
+                },
             };
+            storage.listMeta = vi.fn(async () => [existing]);
             storage.importFromPath = vi.fn().mockResolvedValue(existing);
             const { result } = renderHook(() => useNnueStorage(), {
                 wrapper: createWrapper(storage),
             });
 
             await act(async () => {
-                const imported = await result.current.importFromPath("/models/nn.bin", 28);
-                expect(imported.layerStacks).toEqual(layerStacks);
+                const imported = await result.current.importFromPath("/models/nn.bin", 16, "別名", {
+                    bucketMode: "kingrank9",
+                });
+                expect(imported).toEqual({ ...existing, alreadyExists: true });
             });
-            expect(storage.updateMeta).toHaveBeenLastCalledWith("existing", { fvScale: 28 });
-
-            const replacement: LayerStacksConfig = { bucketMode: "kingrank9" };
-            await act(async () => {
-                const imported = await result.current.importFromPath(
-                    "/models/nn.bin",
-                    28,
-                    undefined,
-                    replacement,
-                );
-                expect(imported.layerStacks).toEqual(replacement);
-            });
-            expect(storage.updateMeta).toHaveBeenLastCalledWith("existing", {
-                fvScale: 28,
-                layerStacks: replacement,
-            });
+            expect(storage.updateMeta).not.toHaveBeenCalled();
         });
 
         it("capabilities が正しく返される", () => {
