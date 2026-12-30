@@ -40,11 +40,11 @@ export default defineConfig({
     projects: [
         { name: "desktop", use: { ...devices["Desktop Chrome"] } },
         // 指で操作する端末では (pointer: coarse) で入力欄の文字が 16px になり、同じ幅でも切れ方が
-        // 変わる。スマホの幅だけを、タッチの端末として描き直して確かめる
+        // 変わる。スマホの大きさだけを、タッチの端末として描き直して確かめる
         {
             name: "touch",
             use: { ...devices["Desktop Chrome"], hasTouch: true, isMobile: true },
-            grep: / (390|375|360)$/,
+            grep: / (390|375|360|sp|short|se|android|small|landscape-\d+)$/,
         },
     ],
     webServer: REMOTE_BASE_URL
