@@ -1,7 +1,9 @@
 import { createTranslator, type Locale, type Translator } from "@shogi/i18n";
 import { seoCatalog } from "@shogi/i18n/seo";
+import { PAGE_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
 import { describe, expect, it } from "vitest";
 import SHELL from "../../index.html?raw";
+import { pageFrameClass } from "../components/pageFrame";
 import { renderPublicPageHtml } from "./prerender-html";
 import {
     isLocalizedPublicPath,
@@ -38,9 +40,8 @@ describe("renderPublicPageHtml", () => {
         expect(count(html ?? "", 'rel="alternate" hreflang=')).toBe(
             isLocalizedPublicPath(path) ? 5 : 0,
         );
-        expect(html).toContain(
-            `<h1 class="font-display text-3xl leading-tight text-wafuu-sumi">${meta.heading}</h1>`,
-        );
+        expect(html).toContain(`<h1 class="${PAGE_TITLE_CLASS}">${meta.heading}</h1>`);
+        expect(html).toContain(`<main class="${pageFrameClass(meta.frame)}">`);
         expect(html).toContain('<script type="module" src="/src/main.tsx"></script>');
     });
 

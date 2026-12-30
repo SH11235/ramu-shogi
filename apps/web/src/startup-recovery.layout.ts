@@ -1,4 +1,13 @@
-import { expect, type Page, test } from "@playwright/test";
+import { fileURLToPath } from "node:url";
+import { expect, type Page, type Route, test } from "@playwright/test";
+import type * as I18n from "@shogi/i18n";
+import type * as SeoCatalogs from "@shogi/i18n/seo";
+import { createServer } from "vite";
+import { workspaceAliases } from "../../../tooling/workspace-aliases";
+import { SIZES } from "./layout-fit";
+import { routeApi } from "./layout-setup";
+import type * as PrerenderHtml from "./seo/prerender-html";
+import type * as RouteMeta from "./seo/route-meta";
 
 // 開発サーバーは /assets/ を配らず、index.html にも回復のスクリプトを入れないので、ビルドした画面で確かめる
 test.skip(
@@ -219,4 +228,122 @@ test("起動用の JS がずっと 404 なら、読み直しを止めて伝え�
     expect(loads()).toBe(7);
     await page.clock.runFor(60_000);
     expect(loads()).toBe(7);
+});
+
+/** Worker と同じく、公開ページの本文を HTML の #root に書き込む関数を作る */
+async function loadWorkerBody(): Promise<(shell: string, path: string) => string | null> {
+    // Playwright は訳文の JSON を読めないので、Vite で読む
+    const vite = await createServer({
+        configFile: false,
+        appType: "custom",
+        logLevel: "error",
+        optimizeDeps: { noDiscovery: true },
+        resolve: { alias: workspaceAliases },
+        server: { middlewareMode: true, ws: false, watch: null },
+    });
+    const load = <T>(path: string) =>
+        vite.ssrLoadModule(fileURLToPath(new URL(path, import.meta.url))) as Promise<T>;
+    try {
+        const i18n = "../../../packages/i18n/src";
+        const { createTranslator } = await load<typeof I18n>(`${i18n}/index.ts`);
+        const { seoCatalog } = await load<typeof SeoCatalogs>(`${i18n}/seo-catalogs.ts`);
+        const { resolvePublicRouteMeta } = await load<typeof RouteMeta>("./seo/route-meta.ts");
+        const { renderPublicPageHtml } =
+            await load<typeof PrerenderHtml>("./seo/prerender-html.ts");
+        const translator = createTranslator("ja", seoCatalog("ja"));
+        return (shell, path) => {
+            const meta = resolvePublicRouteMeta(path, translator);
+            return meta && renderPublicPageHtml(shell, meta, translator);
+        };
+    } finally {
+        await vite.close();
+    }
+}
+
+let withWorkerBody: Awaited<ReturnType<typeof loadWorkerBody>>;
+test.beforeAll(async () => {
+    withWorkerBody = await loadWorkerBody();
+});
+
+async function serveWorkerBody(page: Page, path: string): Promise<void> {
+    await page.route(
+        (url) => url.pathname === path,
+        async (route) => {
+            const body = withWorkerBody(await (await route.fetch()).text(), path);
+            if (!body) throw new Error(`公開ページではない: ${path}`);
+            await route.fulfill({ body, contentType: "text/html" });
+        },
+    );
+}
+
+const headingBox = (page: Page) =>
+    page.locator("h1").evaluate((heading) => {
+        const { x, y } = heading.getBoundingClientRect();
+        return { x, y };
+    });
+
+for (const [path, file] of [
+    ["/privacy", "PrivacyPage"],
+    ["/nnue", "NnueFilesPage"],
+    ["/public/games", "PublicGamesPage"],
+    ["/rshogi-viewer/players", "RshogiPlayerRankingPage"],
+    ["/play", "App"],
+] as const) {
+    for (const size of ["pc", "sp"] as const) {
+        test(`遅い通信でも、公開の本文から画面へ 1 回で替わる ${path} ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(SIZES[size]);
+            await routeApi(page, baseURL ?? "");
+            await serveWorkerBody(page, path);
+            const slow = async (route: Route) => {
+                await new Promise((resolve) => setTimeout(resolve, 1500));
+                await route.fallback();
+            };
+            await page.route(new RegExp(`/${file}(-[^/]+\\.js|\\.tsx)(\\?|$)`), slow);
+            await page.route(/\/api\/public\/games/, slow);
+            await page.addInitScript(() => {
+                const seen = { empty: 0, loading: 0 };
+                Object.assign(window, { seen });
+                new MutationObserver(() => {
+                    const root = document.getElementById("root");
+                    if (!root) return;
+                    if (!root.hasChildNodes()) seen.empty += 1;
+                    if (document.querySelector("main > [role=status]")) seen.loading += 1;
+                }).observe(document, { childList: true, subtree: true });
+            });
+
+            await page.goto(path, { waitUntil: "commit" });
+            await page.getByRole("heading", { level: 1 }).waitFor();
+            // 開発サーバーは CSS を JS で入れるので、当たるまで待つ
+            await page.waitForFunction(() => getComputedStyle(document.body).marginLeft === "0px");
+            const before = await headingBox(page);
+            // 帯の「メニュー」は画面の側だけにある
+            await page.getByRole("banner").getByRole("button", { name: "メニュー" }).waitFor();
+            expect(
+                await page.evaluate(() => (window as unknown as { seen: unknown }).seen),
+            ).toEqual({ empty: 0, loading: 0 });
+
+            // 対局の設定は見出しが盤の横にあり、スマートフォンでは読み上げだけになる
+            if (path === "/play") return;
+            const after = await headingBox(page);
+            expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(2);
+            expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(2);
+        });
+    }
+}
+
+test("画面の JS が無くて読み直しを待つ間も、公開の本文を残す", async ({ page }) => {
+    await serveWorkerBody(page, "/privacy");
+    const loads = await missAssets(page, /\/assets\/PrivacyPage-[^/]+\.js$/, 3);
+    await page.goto("/privacy");
+    // 3 回目の失敗のあとは次の読み直しまで 2 秒ある
+    await expect.poll(loads).toBe(3);
+    await page.waitForFunction(() => document.documentElement.dataset.staleReload);
+    await expect(page.getByRole("button", { name: "メニュー" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "ラム将棋のトップ" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "1. はじめに" })).toBeVisible({
+        timeout: 15_000,
+    });
 });
