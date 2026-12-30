@@ -27,7 +27,8 @@ export function ListFrame({
             <div
                 ref={scrollRef}
                 data-list-scroll
-                className="flex-1 page-fill:min-h-0 page-fill:overflow-y-auto page-fill:overscroll-contain"
+                // relative が無いと、行の中の sr-only などの絶対配置の要素が欄の外へ抜け、ページまで送れてしまう。
+                className="relative flex-1 page-fill:min-h-0 page-fill:overflow-y-auto page-fill:overscroll-contain"
             >
                 {children}
             </div>

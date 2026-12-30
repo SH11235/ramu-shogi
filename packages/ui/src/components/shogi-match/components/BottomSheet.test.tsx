@@ -20,6 +20,10 @@ describe("BottomSheet", () => {
         const close = screen.getByRole("button", { name: "閉じる" });
         expect(start.parentElement).toBe(close.parentElement);
         expect(screen.getByText("中身").closest(".overflow-y-auto")).toBeTruthy();
+        // 絶対配置の要素（sr-only の見出しなど）の基準が送る箱に無いと、シートの枠まで送れてしまう。
+        expect(screen.getByText("中身").closest(".relative")?.matches(".overflow-y-auto")).toBe(
+            true,
+        );
         for (const fixed of [start, screen.getByText("いまの読みは止まります")]) {
             expect(fixed.closest(".overflow-y-auto")).toBeNull();
         }

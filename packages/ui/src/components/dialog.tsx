@@ -85,8 +85,9 @@ export function DialogBody({
         <div
             data-dialog-body=""
             className={cn(
+                // relative が無いと、中の sr-only などの絶対配置の要素が箱の外へ抜け、外側の箱まで送れてしまう。
                 // 送る箱は端で切れるので、入力欄のフォーカスの枠の分を内側に取り、外側の余白で打ち消す。
-                "-m-1 min-h-0 flex-1 overflow-y-auto overscroll-contain p-1",
+                "relative -m-1 min-h-0 flex-1 overflow-y-auto overscroll-contain p-1",
                 className,
             )}
             {...props}
