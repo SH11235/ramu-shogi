@@ -53,6 +53,9 @@ export const ONLINE_THREE_COLUMNS_QUERY = "(min-width: 1160px)";
 export const ONLINE_TWO_COLUMNS_QUERY =
     "(min-width: 768px) and (max-width: 1159px), (max-height: 480px) and (orientation: landscape) and (min-width: 560px) and (max-width: 1159px)";
 
+/** ルームを作る画面で、設定の全部を 2 列に並べて送らずに入る大きさ。 */
+export const ROOM_FORM_TWO_COLUMNS_QUERY = "(min-width: 960px) and (min-height: 481px)";
+
 /** スマートフォンの並びにするか。横に倒したスマートフォンも含む。 */
 export function useIsMobile(): boolean {
     return useMediaQuery(MOBILE_QUERY);

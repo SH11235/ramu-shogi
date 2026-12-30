@@ -3,6 +3,11 @@ import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import { onlineStartSfenProblem, PositionPresetSelector } from "@shogi/ui";
 import { ChoiceInput, choiceButtonVariants } from "@shogi/ui/components/choice-group";
+import { BottomSheet } from "@shogi/ui/components/shogi-match/components/BottomSheet";
+import {
+    ROOM_FORM_TWO_COLUMNS_QUERY,
+    useMediaQuery,
+} from "@shogi/ui/components/shogi-match/hooks/useMediaQuery";
 import { useNavigate } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -21,6 +26,8 @@ import {
     turnstileSiteKey,
 } from "../../lib/turnstile";
 import { usageClient } from "../../platform/usage";
+import { MessageSizers } from "./MessageSizers";
+import { passRightsText, supportText } from "./RoomSettingsSummary";
 import { formatRoomTimeControl } from "./roomTimeControl";
 
 type SubmitPhase = "idle" | "savingName" | "verifying" | "sending";
@@ -339,31 +346,17 @@ function describeCreateRoomError(res: Response, settings: RoomFormState): string
     return t("online.create.createError");
 }
 
-// 確認欄はチェックボックスが描かれるまで高さが 0 のままなので、高さが付いてから、
-// ボタンと理由の文も見えるようにまとめて寄せる
-function scrollIntoViewOnceSized(element: HTMLElement, area: HTMLElement): () => void {
-    const scroll = () => area.scrollIntoView?.({ block: "nearest" });
-    if (element.getBoundingClientRect().height > 0 || typeof ResizeObserver === "undefined") {
-        scroll();
-        return () => {};
-    }
-    const observer = new ResizeObserver(() => {
-        if (element.getBoundingClientRect().height === 0) return;
-        observer.disconnect();
-        scroll();
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-}
-
 export default function CreateRoomPage(): ReactElement {
+    const passRightsHint = t("online.create.passRightsHint", { maximum: MAX_PASS_RIGHTS });
     const aiSupportHint = t("online.create.supportHint", { maximum: MAX_AI_SEARCH_SECONDS });
     const navigate = useNavigate();
     const blockingReasonId = useId();
     const { session } = useAuthSession();
     const [settings, setSettings] = useState<RoomFormState>(DEFAULT_SETTINGS);
-    const [timeDetailsOpen, setTimeDetailsOpen] = useState(false);
-    const timeDetailsId = useId();
+    // 「無制限」のあいだも、直前の方式の欄を無効にして残す
+    const [timedType, setTimedType] = useState<Exclude<TimeType, "unlimited">>("byoyomi");
+    const [detailsOpen, setDetailsOpen] = useState(false);
+    const twoColumns = useMediaQuery(ROOM_FORM_TWO_COLUMNS_QUERY);
     const [sfenInputError, setSfenInputError] = useState<string | null>(null);
     const [submitPhase, setSubmitPhase] = useState<SubmitPhase>("idle");
     const isCreating = submitPhase !== "idle";
@@ -373,7 +366,6 @@ export default function CreateRoomPage(): ReactElement {
     const verificationHintId = useId();
     const didAutofillNameRef = useRef(false);
     const turnstileContainerRef = useRef<HTMLDivElement>(null);
-    const submitAreaRef = useRef<HTMLDivElement>(null);
     // 確認を待つあいだに画面を離れたら、確認を打ち切って部屋を作らない
     const submitAbortRef = useRef<AbortController | null>(null);
     const turnstileCheckRef = useRef<TurnstileCheck | null>(null);
@@ -384,6 +376,12 @@ export default function CreateRoomPage(): ReactElement {
         // 断られた理由は、設定を変えたあとには当てはまらないかもしれない
         setError(null);
         setSettings((prev) => ({ ...prev, [key]: value }));
+    }
+
+    function setClock(clock: Partial<RoomClockFields> & Pick<RoomClockFields, "timeType">): void {
+        setError(null);
+        setSettings((prev) => ({ ...prev, ...clock }));
+        if (clock.timeType !== "unlimited") setTimedType(clock.timeType);
     }
 
     useEffect(() => {
@@ -421,15 +419,6 @@ export default function CreateRoomPage(): ReactElement {
         };
     }, []);
 
-    // 押した後にチェックを求められたときだけ寄せる。押す前に寄せると、入力中の欄が画面から外れる
-    const shouldRevealCheckbox = isCreating && verificationNeeded;
-    useEffect(() => {
-        const container = turnstileContainerRef.current;
-        const area = submitAreaRef.current;
-        if (!shouldRevealCheckbox || !container || !area) return;
-        return scrollIntoViewOnceSized(container, area);
-    }, [shouldRevealCheckbox]);
-
     async function takeTurnstileToken(): Promise<string | undefined> {
         const check = turnstileCheckRef.current;
         if (!check) return undefined;
@@ -453,10 +442,6 @@ export default function CreateRoomPage(): ReactElement {
         .filter((entry): entry is readonly [string, string] => entry[1] !== null);
     const currentTimeProblem = timeProblemList.length > 0;
     const selectedPreset = TIME_PRESETS.find((preset) => matchesTimePreset(settings, preset));
-    const customTimeLabel =
-        !currentTimeProblem && !selectedPreset
-            ? formatRoomTimeControl(roomTimeControl(settings), settings.timeType === "unlimited")
-            : null;
 
     // 欄の誤りを先に、組み合わせの誤りを次に結び、どちらも無ければ方式の説明に結ぶ
     const timeFieldDescription = (field: "initialMinutes" | "perMove") =>
@@ -480,9 +465,14 @@ export default function CreateRoomPage(): ReactElement {
         aiBMode: "limited",
         aiWMode: "limited",
     });
-    const potentialAiProblemList = (Object.keys(AI_ERROR_IDS) as (keyof AiSupportProblems)[])
-        .map((key) => [AI_ERROR_IDS[key], potentialAiProblems[key]] as const)
-        .filter((entry): entry is readonly [string, string] => entry[1] !== null);
+    // スマートフォンで「詳細設定」の中に入る欄の理由。入口の行と作成ボタンの横の両方に出す
+    const detailsReason = currentTimeProblem
+        ? t("online.create.clockRequiredHint")
+        : currentPassRightsProblem
+          ? t("online.create.passRightsRequiredHint")
+          : currentAiProblem
+            ? t("online.create.supportRequiredHint")
+            : null;
     const trimmedName = settings.name.trim();
     // SFEN の欄が誤りのあいだも、親には直前の正しい局面が残っているので、その局面では作らない
     const blockingReason = !trimmedName
@@ -491,23 +481,10 @@ export default function CreateRoomPage(): ReactElement {
           ? t("online.create.sfenRequiredHint")
           : startSfenProblem
             ? t("online.create.startPositionRequiredHint")
-            : currentTimeProblem
-              ? t("online.create.clockRequiredHint")
-              : currentPassRightsProblem
-                ? t("online.create.passRightsRequiredHint")
-                : currentAiProblem
-                  ? t("online.create.supportRequiredHint")
-                  : null;
+            : detailsReason;
 
     // 押せない理由が出ているあいだは、前に断られた理由より今直すべきことを出す
     const shownError = blockingReason ? null : error;
-
-    // 断られた文と、続けて出る確認の案内が、画面の下端で切れないよう寄せる
-    const refusalNoticeCount = shownError ? (verificationNeeded ? 2 : 1) : 0;
-    useEffect(() => {
-        if (refusalNoticeCount === 0) return;
-        submitAreaRef.current?.scrollIntoView?.({ block: "nearest" });
-    }, [refusalNoticeCount]);
 
     async function handleSubmit(): Promise<void> {
         if (blockingReason) return;
@@ -569,14 +546,541 @@ export default function CreateRoomPage(): ReactElement {
     const labelClass = "text-sm font-medium text-wafuu-sumi";
     const toggleLabelClass = `${labelClass} flex min-h-8 cursor-pointer items-center gap-1.5`;
     const hintClass = "text-xs text-wafuu-sumi-light";
-    const fieldLabelClass = "min-w-0 text-sm text-wafuu-sumi";
+    const fieldLabelClass = "text-sm text-wafuu-sumi";
     const inputClass =
         "flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
     const numberInputClass =
-        "h-10 rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-[invalid=true]:border-destructive";
+        "h-10 rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50 aria-[invalid=true]:border-destructive";
     const numberValue = (value: number) => (Number.isNaN(value) ? "" : value);
-    const problemClass = (problem: string | null) =>
-        `text-xs ${problem ? "text-destructive" : "text-wafuu-sumi-light"}`;
+    const columnClass = "flex min-w-0 flex-col gap-3 [@media(max-height:700px)]:gap-2";
+    const messageCellClass = "col-start-1 row-start-1";
+
+    const nameField = (
+        <div
+            className={cn(
+                "grid items-center gap-x-3 gap-y-1",
+                twoColumns ? "grid-cols-[7rem_minmax(0,1fr)]" : "grid-cols-[auto_minmax(0,1fr)]",
+            )}
+        >
+            <label htmlFor="player-name" className={labelClass}>
+                {t("online.create.nameLabel")}
+                <span className="text-destructive">*</span>
+            </label>
+            <input
+                id="player-name"
+                type="text"
+                value={settings.name}
+                onChange={(e) => set("name", e.target.value)}
+                placeholder={t("online.create.playerNameLabel")}
+                maxLength={20}
+                required
+                aria-describedby="player-name-hint"
+                className={inputClass}
+            />
+            <div className={cn("grid", hintClass, twoColumns ? "col-start-2" : "col-span-full")}>
+                <MessageSizers messages={[t(NAME_REQUIRED_HINT)]} />
+                <p id="player-name-hint" className={messageCellClass}>
+                    {t(trimmedName ? NAME_HINT : NAME_REQUIRED_HINT)}
+                </p>
+            </div>
+        </div>
+    );
+
+    const startPositionField = (
+        <div
+            className={
+                twoColumns ? "grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3" : "flex flex-col gap-0.5"
+            }
+        >
+            <span className={cn(labelClass, twoColumns && "flex h-10 items-center")}>
+                {t("online.create.startPositionLabel")}
+            </span>
+            <PositionPresetSelector
+                value={settings.startSfen}
+                onChange={(v) => set("startSfen", v)}
+                problem={startSfenProblem}
+                onInputErrorChange={(inputError) => {
+                    setSfenInputError(inputError);
+                    if (inputError) setError(null);
+                }}
+            />
+        </div>
+    );
+
+    const clockPresets = (
+        <div className={cn("grid", twoColumns ? "grid-cols-4 gap-1.5" : "grid-cols-2 gap-2")}>
+            {TIME_PRESETS.map((preset) => {
+                const { key, ...clock } = preset;
+                const checked = selectedPreset?.key === key;
+                const text = formatRoomTimeControl(
+                    roomTimeControl({ ...DEFAULT_SETTINGS, ...clock }),
+                    clock.timeType === "unlimited",
+                );
+                return (
+                    <label key={key} className="relative flex min-w-0">
+                        <input
+                            type="radio"
+                            name="clock-preset"
+                            checked={checked}
+                            className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
+                            onChange={() => setClock(clock)}
+                        />
+                        <span
+                            className={cn(
+                                choiceButtonVariants({ size: "card", selected: checked }),
+                                "grid w-full items-center text-center text-sm leading-snug wrap-break-word break-keep peer-focus-visible:focus-ring peer-disabled:opacity-50",
+                                twoColumns
+                                    ? "min-h-12 px-2 py-1"
+                                    : "min-h-11 [@media(max-height:700px)]:py-1",
+                            )}
+                        >
+                            <MessageSizers messages={[text]} className="font-semibold" />
+                            <span className={messageCellClass}>{text}</span>
+                        </span>
+                    </label>
+                );
+            })}
+        </div>
+    );
+
+    const untimed = settings.timeType === "unlimited";
+    const perMoveField =
+        timedType === "byoyomi"
+            ? {
+                  id: "byoyomi-seconds",
+                  key: "byoyomiSeconds" as const,
+                  label: t("online.create.byoyomiInputLabel"),
+                  // 方式のラジオ「秒読み」と名前が重ならないよう、欄の名前だけ「秒読みの秒数」にする
+                  name: t("online.create.byoyomiSecondsLabel"),
+              }
+            : {
+                  id: "fischer-increment",
+                  key: "fischerIncrementSeconds" as const,
+                  label: t("online.create.incrementLabel"),
+                  name: undefined,
+              };
+    // 欄を両方とも空にしたときの 2 つの理由までを、枠の高さに取る
+    const clockMessageSizers = [
+        ...Object.values(TIME_TYPE_HINTS).map((hint) => t(hint)),
+        t("online.create.zeroByoyomiError"),
+        t("online.create.zeroFischerError"),
+        ...(["byoyomi", "fischer"] as const).map((timeType) => {
+            const { initialMinutes, perMove } = timeProblems({
+                ...settings,
+                timeType,
+                initialMinutes: Number.NaN,
+                byoyomiSeconds: Number.NaN,
+                fischerIncrementSeconds: Number.NaN,
+            });
+            return [initialMinutes, perMove].join("\n");
+        }),
+    ];
+    // 縦に並ぶ 1 列では、欄の左端をそろえる
+    const clockFieldClass = twoColumns
+        ? "flex items-center gap-2"
+        : "col-span-full grid grid-cols-subgrid items-center";
+    const clockDetails = (
+        <div className="flex flex-col gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
+                {TIME_TYPE_OPTIONS.map((option) => (
+                    <ChoiceInput
+                        key={option.value}
+                        type="radio"
+                        name="time-type"
+                        value={option.value}
+                        checked={settings.timeType === option.value}
+                        onChange={() => setClock({ timeType: option.value })}
+                    >
+                        {t(option.label)}
+                    </ChoiceInput>
+                ))}
+            </div>
+            <div
+                className={
+                    twoColumns
+                        ? "flex flex-wrap items-center gap-x-5 gap-y-1.5"
+                        : "grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5"
+                }
+            >
+                <div className={clockFieldClass}>
+                    <label htmlFor="initial-minutes" className={fieldLabelClass}>
+                        {t("online.create.mainTimeLabel")}
+                    </label>
+                    <input
+                        id="initial-minutes"
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        max={SPINNER_MAX_INITIAL_MINUTES}
+                        step="any"
+                        disabled={untimed}
+                        value={numberValue(settings.initialMinutes)}
+                        onChange={(e) => set("initialMinutes", parseNumberField(e.target.value))}
+                        aria-invalid={timeFieldInvalid("initialMinutes")}
+                        aria-describedby={`${timeFieldDescription("initialMinutes")} time-initial-unit`}
+                        className={`w-18 ${numberInputClass}`}
+                    />
+                    <span id="time-initial-unit" className="text-sm text-wafuu-sumi-light">
+                        {t("online.create.minuteUnit")}
+                    </span>
+                </div>
+                <div className={clockFieldClass}>
+                    <label
+                        htmlFor={perMoveField.id}
+                        className={cn("grid", twoColumns && "justify-items-end", fieldLabelClass)}
+                    >
+                        {/* 方式を替えても欄を動かさないよう、長いほうの幅を取る */}
+                        <MessageSizers
+                            messages={[
+                                t("online.create.byoyomiInputLabel"),
+                                t("online.create.incrementLabel"),
+                            ]}
+                        />
+                        <span className={messageCellClass}>{perMoveField.label}</span>
+                    </label>
+                    <input
+                        id={perMoveField.id}
+                        aria-label={perMoveField.name}
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        max={SPINNER_MAX_PER_MOVE_SECONDS}
+                        step="any"
+                        disabled={untimed}
+                        value={numberValue(settings[perMoveField.key])}
+                        onChange={(e) => set(perMoveField.key, parseNumberField(e.target.value))}
+                        aria-invalid={timeFieldInvalid("perMove")}
+                        aria-describedby={`${timeFieldDescription("perMove")} time-per-move-unit`}
+                        className={`w-18 ${numberInputClass}`}
+                    />
+                    <span id="time-per-move-unit" className="text-sm text-wafuu-sumi-light">
+                        {t("online.create.secondUnit")}
+                    </span>
+                </div>
+            </div>
+            <div className="grid text-xs">
+                <MessageSizers messages={clockMessageSizers} />
+                <p
+                    id="time-hint"
+                    className={
+                        currentTimeProblem
+                            ? "sr-only"
+                            : cn(messageCellClass, "text-wafuu-sumi-light")
+                    }
+                >
+                    {t(TIME_TYPE_HINTS[settings.timeType])}
+                </p>
+                <div aria-live="polite" className={messageCellClass}>
+                    {timeProblemList.map(([id, message]) => (
+                        <p key={id} id={id} className="text-destructive">
+                            {message}
+                        </p>
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+
+    const passRightsField = (
+        <div className="flex flex-col gap-1.5">
+            <span className={labelClass}>{t("online.create.passRightsLabel")}</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+                <ChoiceInput
+                    type="radio"
+                    name="pass-rights"
+                    checked={settings.passRightsCount === null}
+                    onChange={() => set("passRightsCount", null)}
+                >
+                    {t("online.create.noPassRightsLabel")}
+                </ChoiceInput>
+                <ChoiceInput
+                    type="radio"
+                    name="pass-rights"
+                    checked={settings.passRightsCount !== null}
+                    onChange={() => set("passRightsCount", 1)}
+                >
+                    {t("online.create.allowPassRightsLabel")}
+                </ChoiceInput>
+                {/* 「なし」でも回数の欄を見えないまま置き、選び直しで下の欄を動かさない */}
+                <div
+                    aria-hidden={settings.passRightsCount === null || undefined}
+                    className={`flex items-center gap-2 ${
+                        settings.passRightsCount === null ? "invisible" : ""
+                    }`}
+                >
+                    <input
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={MAX_PASS_RIGHTS}
+                        id="pass-rights-count"
+                        disabled={settings.passRightsCount === null}
+                        aria-label={t("online.create.passRightsCountLabel")}
+                        value={
+                            settings.passRightsCount === null
+                                ? ""
+                                : numberValue(settings.passRightsCount)
+                        }
+                        onChange={(e) => set("passRightsCount", parseNumberField(e.target.value))}
+                        aria-invalid={currentPassRightsProblem !== null}
+                        aria-describedby="pass-rights-hint"
+                        className={`w-16 ${numberInputClass}`}
+                    />
+                    <span className="text-sm text-wafuu-sumi-light">
+                        {t("online.create.countUnit")}
+                    </span>
+                </div>
+            </div>
+            <div className="grid text-xs">
+                <MessageSizers
+                    messages={[
+                        passRightsHint,
+                        t("online.create.passRightsError", { maximum: MAX_PASS_RIGHTS }),
+                    ]}
+                />
+                <p
+                    id="pass-rights-hint"
+                    aria-live="polite"
+                    className={cn(
+                        messageCellClass,
+                        currentPassRightsProblem ? "text-destructive" : "text-wafuu-sumi-light",
+                    )}
+                >
+                    {currentPassRightsProblem ?? passRightsHint}
+                </p>
+            </div>
+        </div>
+    );
+
+    const takebackField = (
+        <div className="flex flex-col gap-0.5">
+            <label className={toggleLabelClass}>
+                <input
+                    id="takeback"
+                    type="checkbox"
+                    checked={settings.takeback}
+                    onChange={(e) => set("takeback", e.target.checked)}
+                    aria-describedby="takeback-hint"
+                    className="h-4 w-4 accent-wafuu-shu"
+                />
+                {t("online.create.takebackLabel")}
+            </label>
+            <p id="takeback-hint" className={hintClass}>
+                {t("online.create.takebackHint")}
+            </p>
+        </div>
+    );
+
+    const aiSupportField = (
+        <div className="flex flex-col gap-0.5">
+            <label className={toggleLabelClass}>
+                <input
+                    id="ai-support"
+                    type="checkbox"
+                    checked={settings.aiSupportEnabled}
+                    onChange={(e) => set("aiSupportEnabled", e.target.checked)}
+                    aria-describedby="ai-support-description"
+                    className="h-4 w-4 accent-wafuu-shu"
+                />
+                {t("online.create.supportLabel")}
+            </label>
+            <p id="ai-support-description" className={hintClass}>
+                {t("online.create.supportDescription")}
+            </p>
+            {/* 子の設定は使わないときも出したまま無効にし、切り替えで下の欄を動かさない。
+                枠では囲まず、左の線と字下げでチェックボックスの下に入っていることを示す */}
+            <fieldset
+                disabled={!settings.aiSupportEnabled}
+                aria-label={t("online.create.supportSettingsLabel")}
+                className="group mt-1.5 ml-1.5 flex flex-col gap-1.5 border-l-2 border-border pl-4"
+            >
+                {(
+                    [
+                        [t("online.create.senteSupportLabel"), "aiBMode", "aiBLimitCount"],
+                        [t("online.create.goteSupportLabel"), "aiWMode", "aiWLimitCount"],
+                    ] as const
+                ).map(([label, modeKey, countKey]) => {
+                    const name = t("online.create.supportCountLabel", { side: label });
+                    const limited = settings[modeKey] === "limited";
+                    return (
+                        <fieldset
+                            key={modeKey}
+                            aria-label={name}
+                            className="flex flex-wrap items-center gap-1.5"
+                        >
+                            <span
+                                aria-hidden="true"
+                                className={cn(
+                                    "w-20 shrink-0 text-sm text-wafuu-sumi group-disabled:opacity-50",
+                                    !twoColumns && "max-sm:w-full landscape-phone:w-full",
+                                )}
+                            >
+                                {label}
+                            </span>
+                            {(["unlimited", "limited"] as const).map((mode) => (
+                                <ChoiceInput
+                                    key={mode}
+                                    type="radio"
+                                    name={modeKey}
+                                    checked={settings[modeKey] === mode}
+                                    onChange={() => set(modeKey, mode)}
+                                >
+                                    {mode === "unlimited"
+                                        ? t("online.create.unlimitedSupportLabel")
+                                        : t("online.create.limitedSupportLabel")}
+                                </ChoiceInput>
+                            ))}
+                            {/* 「何回でも」でも回数の欄を見えないまま置き、選び直しで行の高さを変えない */}
+                            <div
+                                aria-hidden={!limited || undefined}
+                                className={cn(
+                                    "flex items-center gap-2 group-disabled:opacity-50",
+                                    !limited && "invisible",
+                                )}
+                            >
+                                <input
+                                    type="number"
+                                    inputMode="numeric"
+                                    min={0}
+                                    max={SPINNER_MAX_AI_LIMIT_COUNT}
+                                    aria-label={name}
+                                    value={numberValue(settings[countKey])}
+                                    onChange={(e) =>
+                                        set(countKey, parseNumberField(e.target.value))
+                                    }
+                                    aria-invalid={aiProblems[countKey] !== null}
+                                    aria-describedby={
+                                        aiProblems[countKey]
+                                            ? AI_ERROR_IDS[countKey]
+                                            : "ai-support-hint"
+                                    }
+                                    className={`w-16 ${numberInputClass} disabled:opacity-100`}
+                                />
+                                <span className="text-sm text-wafuu-sumi-light">
+                                    {t("online.create.countUnit")}
+                                </span>
+                            </div>
+                        </fieldset>
+                    );
+                })}
+                <div className="flex items-center gap-2 group-disabled:opacity-50">
+                    <label htmlFor="ai-search-time" className="text-sm text-wafuu-sumi">
+                        {t("online.create.supportTimeLabel")}
+                    </label>
+                    <input
+                        id="ai-search-time"
+                        type="number"
+                        inputMode="decimal"
+                        min={1}
+                        max={MAX_AI_SEARCH_SECONDS}
+                        step="any"
+                        value={numberValue(settings.aiSearchSeconds)}
+                        onChange={(e) => set("aiSearchSeconds", parseNumberField(e.target.value))}
+                        aria-invalid={aiProblems.aiSearchSeconds !== null}
+                        aria-describedby={`${
+                            aiProblems.aiSearchSeconds
+                                ? AI_ERROR_IDS.aiSearchSeconds
+                                : "ai-support-hint"
+                        } ai-search-time-unit`}
+                        className={`w-16 ${numberInputClass} disabled:opacity-100`}
+                    />
+                    <span id="ai-search-time-unit" className="text-sm text-wafuu-sumi-light">
+                        {t("online.create.secondUnit")}
+                    </span>
+                </div>
+                {/* 説明と欄ごとの理由を同じ枠で入れ替える。理由は欄ごとに結び、正しい欄が結ぶ説明は読み上げ用に残す。
+                    入れてある値で出うる理由の分まで高さを取り、AI サポートや回数の決め方を切り替えても動かさない */}
+                <div className="grid min-h-8 text-xs">
+                    <MessageSizers
+                        messages={[
+                            aiSupportHint,
+                            Object.values(potentialAiProblems)
+                                .filter((problem) => problem !== null)
+                                .join("\n"),
+                        ]}
+                    />
+                    <div aria-live="polite" className={messageCellClass}>
+                        <p
+                            id="ai-support-hint"
+                            className={currentAiProblem ? "sr-only" : "text-wafuu-sumi-light"}
+                        >
+                            {aiSupportHint}
+                        </p>
+                        {aiProblemList.map(([id, message]) => (
+                            <p key={id} id={id} className="text-destructive">
+                                {message}
+                            </p>
+                        ))}
+                    </div>
+                </div>
+            </fieldset>
+        </div>
+    );
+
+    const detailsTitle = t("match.playLayout.advancedSettingsButton");
+    const requestSettings = buildCreateRoomRequest(settings).settings;
+    const detailsSummary = [
+        selectedPreset ? null : formatRoomTimeControl(requestSettings.timeControl, untimed),
+        requestSettings.passRights
+            ? passRightsText(requestSettings.passRights)
+            : t("online.room.passRightsOffLabel"),
+        settings.takeback ? t("online.room.takebacksOnLabel") : t("online.room.takebacksOffLabel"),
+        requestSettings.aiSupport
+            ? supportText(requestSettings.aiSupport)
+            : t("online.create.noAiShortLabel"),
+    ].filter((text) => text !== null);
+    const detailsEntry = (
+        <BottomSheet
+            open={detailsOpen}
+            onOpenChange={setDetailsOpen}
+            title={detailsTitle}
+            trigger={
+                <button
+                    type="button"
+                    aria-labelledby="room-details-title"
+                    aria-describedby="room-details-summary"
+                    className="grid h-12 w-full grid-cols-[auto_minmax(0,1fr)] [@media(max-height:700px)]:h-11 items-center gap-3 rounded-md border border-border bg-background px-3 text-left hover:bg-wafuu-washi-warm focus-visible:focus-ring"
+                >
+                    <span id="room-details-title" className="text-sm font-medium text-wafuu-sumi">
+                        {detailsTitle}
+                    </span>
+                    <span
+                        id="room-details-summary"
+                        className={cn(
+                            "line-clamp-2 text-right text-xs",
+                            detailsReason ? "text-destructive" : "text-wafuu-sumi-light",
+                        )}
+                    >
+                        {detailsReason ??
+                            detailsSummary.map((text, index) => (
+                                <span key={text} className="inline-block">
+                                    {index > 0 && <span className="mx-1">·</span>}
+                                    {text}
+                                </span>
+                            ))}
+                    </span>
+                </button>
+            }
+        >
+            <div className="grid gap-x-8 gap-y-4 landscape-phone:grid-cols-2">
+                <div className="flex min-w-0 flex-col gap-4">
+                    <fieldset className="min-w-0">
+                        <legend className={`${labelClass} mb-1.5`}>
+                            {t("online.create.clockLabel")}
+                        </legend>
+                        {clockDetails}
+                    </fieldset>
+                    {passRightsField}
+                    {takebackField}
+                </div>
+                {aiSupportField}
+            </div>
+        </BottomSheet>
+    );
+
+    const clockLegend = (
+        <legend className={`${labelClass} mb-1.5`}>{t("online.create.clockLabel")}</legend>
+    );
 
     return (
         <>
@@ -588,513 +1092,82 @@ export default function CreateRoomPage(): ReactElement {
                 ]}
                 right={<HeaderNav />}
             />
-            <PageContainer width="form">
+            {/* 41px は上の帯（PageHeader）の高さ。下の帯を、中身が短くても画面の下端に置く */}
+            <PageContainer
+                width={twoColumns ? "wide" : "form"}
+                className="min-h-[calc(100svh-41px)] gap-3 pt-3 pb-0 [@media(max-height:700px)]:gap-2 [@media(max-height:700px)]:pt-2 landscape-phone:max-w-[960px]"
+            >
+                {/* 高さの無い画面では、上の帯と同じ表題を重ねて出さない */}
                 <PageHeading
                     title={t("online.create.heading")}
                     description={t("online.create.description")}
+                    className={
+                        twoColumns
+                            ? "flex-row items-baseline gap-4"
+                            : "gap-1 [@media(max-height:600px)]:sr-only"
+                    }
                 />
 
                 {/* 確認や応答を待つ間に変えた設定は送られないので、送り終えるまで設定を触れなくする。
-                    disabled だと全体が薄くなって止まったように見えるので inert にする。
-                    contents にして並びは外側の縦並びのまま */}
-                <fieldset inert={isCreating} className="contents">
-                    <div className="flex flex-col gap-2">
-                        <label htmlFor="player-name" className={labelClass}>
-                            {t("online.create.nameLabel")}
-                            <span className="text-destructive">*</span>
-                        </label>
-                        <input
-                            id="player-name"
-                            type="text"
-                            value={settings.name}
-                            onChange={(e) => set("name", e.target.value)}
-                            placeholder={t("online.create.playerNameLabel")}
-                            maxLength={20}
-                            required
-                            aria-describedby="player-name-hint"
-                            className={inputClass}
-                        />
-                        {/* 長いほうの文を見えないまま重ねて枠の高さにし、名前を入れて文が短くなっても下の欄を動かさない */}
-                        <div className={`grid ${hintClass}`}>
-                            <p aria-hidden="true" className="invisible col-start-1 row-start-1">
-                                {t(NAME_REQUIRED_HINT)}
-                            </p>
-                            <p id="player-name-hint" className="col-start-1 row-start-1">
-                                {t(trimmedName ? NAME_HINT : NAME_REQUIRED_HINT)}
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="flex flex-col gap-2">
-                        <span className={labelClass}>{t("online.create.startPositionLabel")}</span>
-                        <PositionPresetSelector
-                            value={settings.startSfen}
-                            onChange={(v) => set("startSfen", v)}
-                            problem={startSfenProblem}
-                            onInputErrorChange={(inputError) => {
-                                setSfenInputError(inputError);
-                                if (inputError) setError(null);
-                            }}
-                        />
-                    </div>
-
-                    <fieldset className="min-w-0 space-y-2">
-                        <legend className={`${labelClass} mb-2`}>
-                            {t("online.create.clockLabel")}
-                        </legend>
-                        <div className="grid grid-cols-2 gap-2">
-                            {TIME_PRESETS.map((preset) => {
-                                const { key, ...clock } = preset;
-                                const checked = selectedPreset?.key === key;
-                                return (
-                                    <label key={key} className="relative flex min-w-0">
-                                        <input
-                                            type="radio"
-                                            name="clock-preset"
-                                            checked={checked}
-                                            className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
-                                            onChange={() => {
-                                                setError(null);
-                                                setSettings((previous) => ({
-                                                    ...previous,
-                                                    ...clock,
-                                                }));
-                                            }}
-                                        />
-                                        <span
-                                            className={cn(
-                                                choiceButtonVariants({
-                                                    size: "card",
-                                                    selected: checked,
-                                                }),
-                                                "min-h-11 w-full justify-center text-sm leading-snug wrap-break-word peer-focus-visible:focus-ring peer-disabled:opacity-50",
-                                            )}
-                                        >
-                                            {formatRoomTimeControl(
-                                                roomTimeControl({ ...DEFAULT_SETTINGS, ...clock }),
-                                                clock.timeType === "unlimited",
-                                            )}
-                                        </span>
-                                    </label>
-                                );
-                            })}
-                        </div>
-                        <button
-                            type="button"
-                            aria-expanded={timeDetailsOpen}
-                            aria-controls={timeDetailsId}
-                            onClick={() => setTimeDetailsOpen((open) => !open)}
-                            className="grid min-h-10 w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 rounded text-left text-sm text-wafuu-sumi-light focus-visible:focus-ring disabled:opacity-50"
-                        >
-                            <span className="inline-flex items-center gap-1">
-                                <span
-                                    aria-hidden
-                                    className={cn(
-                                        "mx-1 h-2 w-2 shrink-0 border-r border-b border-current",
-                                        timeDetailsOpen ? "-rotate-135" : "rotate-45",
-                                    )}
-                                />
-                                {t("match.playLayout.advancedSettingsButton")}
-                            </span>
-                            {customTimeLabel && (
-                                <span className="min-w-0 wrap-break-word text-right text-xs leading-snug tabular-nums text-wafuu-sumi">
-                                    {customTimeLabel}
-                                </span>
+                    disabled だと全体が薄くなって止まったように見えるので inert にする */}
+                <fieldset
+                    inert={isCreating}
+                    className={cn(
+                        "min-w-0",
+                        twoColumns
+                            ? "grid grid-cols-2 gap-x-10"
+                            : "flex flex-col gap-3 landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:gap-x-6 [@media(max-height:700px)]:gap-y-2",
+                    )}
+                >
+                    <div className={columnClass}>
+                        {nameField}
+                        <fieldset className="min-w-0">
+                            {clockLegend}
+                            {twoColumns ? (
+                                <div className="flex flex-col gap-1.5">
+                                    {clockPresets}
+                                    {clockDetails}
+                                </div>
+                            ) : (
+                                clockPresets
                             )}
-                        </button>
-                        <div id={timeDetailsId} hidden={!timeDetailsOpen}>
-                            <div className="flex flex-col gap-2">
-                                <div className="flex flex-wrap gap-1.5">
-                                    {TIME_TYPE_OPTIONS.map((option) => (
-                                        <ChoiceInput
-                                            key={option.value}
-                                            type="radio"
-                                            name="time-type"
-                                            value={option.value}
-                                            checked={settings.timeType === option.value}
-                                            onChange={() => set("timeType", option.value)}
-                                        >
-                                            {t(option.label)}
-                                        </ChoiceInput>
-                                    ))}
-                                </div>
-                                {settings.timeType !== "unlimited" && (
-                                    // ラベル列をいちばん長いラベルの幅にして入力欄の左端をそろえる。幅が足りなければ
-                                    // ラベル列だけが縮んで折り返し、入力欄と単位は同じ行に残る
-                                    <div className="grid w-fit max-w-full grid-cols-[minmax(0,max-content)_auto_auto] items-center gap-x-2 gap-y-2">
-                                        <label
-                                            htmlFor="initial-minutes"
-                                            className={fieldLabelClass}
-                                        >
-                                            {t("online.create.mainTimeLabel")}
-                                        </label>
-                                        <input
-                                            id="initial-minutes"
-                                            type="number"
-                                            inputMode="decimal"
-                                            min={0}
-                                            max={SPINNER_MAX_INITIAL_MINUTES}
-                                            step="any"
-                                            value={numberValue(settings.initialMinutes)}
-                                            onChange={(e) =>
-                                                set(
-                                                    "initialMinutes",
-                                                    parseNumberField(e.target.value),
-                                                )
-                                            }
-                                            aria-invalid={timeFieldInvalid("initialMinutes")}
-                                            aria-describedby={`${timeFieldDescription("initialMinutes")} time-initial-unit`}
-                                            className={`w-20 ${numberInputClass}`}
-                                        />
-                                        <span
-                                            id="time-initial-unit"
-                                            className="text-sm text-wafuu-sumi-light"
-                                        >
-                                            {t("online.create.minuteUnit")}
-                                        </span>
-                                        {settings.timeType === "byoyomi" ? (
-                                            <>
-                                                <label
-                                                    htmlFor="byoyomi-seconds"
-                                                    className={fieldLabelClass}
-                                                >
-                                                    {t("online.create.byoyomiInputLabel")}
-                                                </label>
-                                                <input
-                                                    id="byoyomi-seconds"
-                                                    // 方式のラジオ「秒読み」と名前が重ならないよう、欄の名前だけ「秒読みの秒数」にする
-                                                    aria-label={t(
-                                                        "online.create.byoyomiSecondsLabel",
-                                                    )}
-                                                    type="number"
-                                                    inputMode="decimal"
-                                                    min={0}
-                                                    max={SPINNER_MAX_PER_MOVE_SECONDS}
-                                                    step="any"
-                                                    value={numberValue(settings.byoyomiSeconds)}
-                                                    onChange={(e) =>
-                                                        set(
-                                                            "byoyomiSeconds",
-                                                            parseNumberField(e.target.value),
-                                                        )
-                                                    }
-                                                    aria-invalid={timeFieldInvalid("perMove")}
-                                                    aria-describedby={`${timeFieldDescription("perMove")} time-per-move-unit`}
-                                                    className={`w-20 ${numberInputClass}`}
-                                                />
-                                                <span
-                                                    id="time-per-move-unit"
-                                                    className="text-sm text-wafuu-sumi-light"
-                                                >
-                                                    {t("online.create.secondUnit")}
-                                                </span>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <label
-                                                    htmlFor="fischer-increment"
-                                                    className={fieldLabelClass}
-                                                >
-                                                    {t("online.create.incrementLabel")}
-                                                </label>
-                                                <input
-                                                    id="fischer-increment"
-                                                    type="number"
-                                                    inputMode="decimal"
-                                                    min={0}
-                                                    max={SPINNER_MAX_PER_MOVE_SECONDS}
-                                                    step="any"
-                                                    value={numberValue(
-                                                        settings.fischerIncrementSeconds,
-                                                    )}
-                                                    onChange={(e) =>
-                                                        set(
-                                                            "fischerIncrementSeconds",
-                                                            parseNumberField(e.target.value),
-                                                        )
-                                                    }
-                                                    aria-invalid={timeFieldInvalid("perMove")}
-                                                    aria-describedby={`${timeFieldDescription("perMove")} time-per-move-unit`}
-                                                    className={`w-20 ${numberInputClass}`}
-                                                />
-                                                <span
-                                                    id="time-per-move-unit"
-                                                    className="text-sm text-wafuu-sumi-light"
-                                                >
-                                                    {t("online.create.secondUnit")}
-                                                </span>
-                                            </>
-                                        )}
-                                    </div>
-                                )}
-
-                                <p
-                                    id="time-hint"
-                                    className={
-                                        currentTimeProblem
-                                            ? "sr-only"
-                                            : "min-h-8 text-xs text-wafuu-sumi-light"
-                                    }
-                                >
-                                    {t(TIME_TYPE_HINTS[settings.timeType])}
-                                </p>
-                            </div>
-                        </div>
-                        <div aria-live="polite" className="text-xs empty:absolute">
-                            {timeProblemList.map(([id, message]) => (
-                                <p key={id} id={id} className="text-destructive">
-                                    {message}
-                                </p>
-                            ))}
-                        </div>
-                    </fieldset>
-
-                    <div className="flex flex-col gap-2">
-                        <span className={labelClass}>{t("online.create.passRightsLabel")}</span>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            <ChoiceInput
-                                type="radio"
-                                name="pass-rights"
-                                checked={settings.passRightsCount === null}
-                                onChange={() => set("passRightsCount", null)}
-                            >
-                                {t("online.create.noPassRightsLabel")}
-                            </ChoiceInput>
-                            <ChoiceInput
-                                type="radio"
-                                name="pass-rights"
-                                checked={settings.passRightsCount !== null}
-                                onChange={() => set("passRightsCount", 1)}
-                            >
-                                {t("online.create.allowPassRightsLabel")}
-                            </ChoiceInput>
-                            {/* 「なし」でも回数の欄を見えないまま置き、選び直しで下の欄を動かさない */}
-                            <div
-                                aria-hidden={settings.passRightsCount === null || undefined}
-                                className={`flex items-center gap-2 ${
-                                    settings.passRightsCount === null ? "invisible" : ""
-                                }`}
-                            >
-                                <input
-                                    type="number"
-                                    inputMode="numeric"
-                                    min={1}
-                                    max={MAX_PASS_RIGHTS}
-                                    id="pass-rights-count"
-                                    disabled={settings.passRightsCount === null}
-                                    aria-label={t("online.create.passRightsCountLabel")}
-                                    value={
-                                        settings.passRightsCount === null
-                                            ? ""
-                                            : numberValue(settings.passRightsCount)
-                                    }
-                                    onChange={(e) =>
-                                        set("passRightsCount", parseNumberField(e.target.value))
-                                    }
-                                    aria-invalid={currentPassRightsProblem !== null}
-                                    aria-describedby="pass-rights-hint"
-                                    className={`w-16 ${numberInputClass}`}
-                                />
-                                <span className="text-sm text-wafuu-sumi-light">
-                                    {t("online.create.countUnit")}
-                                </span>
-                            </div>
-                        </div>
-                        <p
-                            id="pass-rights-hint"
-                            aria-live="polite"
-                            className={`min-h-8 ${problemClass(currentPassRightsProblem)}`}
-                        >
-                            {currentPassRightsProblem ??
-                                t("online.create.passRightsHint", { maximum: MAX_PASS_RIGHTS })}
-                        </p>
-                    </div>
-
-                    <div className="flex flex-col gap-2">
-                        <label className={toggleLabelClass}>
-                            <input
-                                id="takeback"
-                                type="checkbox"
-                                checked={settings.takeback}
-                                onChange={(e) => set("takeback", e.target.checked)}
-                                aria-describedby="takeback-hint"
-                                className="h-4 w-4 accent-wafuu-shu"
-                            />
-                            {t("online.create.takebackLabel")}
-                        </label>
-                        <p id="takeback-hint" className={hintClass}>
-                            {t("online.create.takebackHint")}
-                        </p>
-                    </div>
-
-                    <div className="flex flex-col gap-2">
-                        <label className={toggleLabelClass}>
-                            <input
-                                id="ai-support"
-                                type="checkbox"
-                                checked={settings.aiSupportEnabled}
-                                onChange={(e) => set("aiSupportEnabled", e.target.checked)}
-                                aria-describedby="ai-support-description"
-                                className="h-4 w-4 accent-wafuu-shu"
-                            />
-                            {t("online.create.supportLabel")}
-                        </label>
-                        <p id="ai-support-description" className={hintClass}>
-                            {t("online.create.supportDescription")}
-                        </p>
-                        {/* 子の設定は使わないときも出したまま無効にし、切り替えで下の欄を動かさない。
-                            枠では囲まず、左の線と字下げでチェックボックスの下に入っていることを示す */}
-                        <fieldset
-                            disabled={!settings.aiSupportEnabled}
-                            aria-label={t("online.create.supportSettingsLabel")}
-                            className="group ml-1.5 flex flex-col gap-3 border-l-2 border-border pl-4"
-                        >
-                            {(
-                                [
-                                    [
-                                        t("online.create.senteSupportLabel"),
-                                        "aiBMode",
-                                        "aiBLimitCount",
-                                    ],
-                                    [
-                                        t("online.create.goteSupportLabel"),
-                                        "aiWMode",
-                                        "aiWLimitCount",
-                                    ],
-                                ] as const
-                            ).map(([label, modeKey, countKey]) => (
-                                <fieldset key={modeKey} className="flex flex-col gap-1">
-                                    <legend className="text-xs font-medium text-wafuu-sumi-light group-disabled:opacity-50">
-                                        {t("online.create.supportCountLabel", { side: label })}
-                                    </legend>
-                                    <div className="flex flex-wrap items-center gap-1.5">
-                                        {(["unlimited", "limited"] as const).map((mode) => (
-                                            <ChoiceInput
-                                                key={mode}
-                                                type="radio"
-                                                name={modeKey}
-                                                checked={settings[modeKey] === mode}
-                                                onChange={() => set(modeKey, mode)}
-                                            >
-                                                {mode === "unlimited"
-                                                    ? t("online.create.unlimitedSupportLabel")
-                                                    : t("online.create.limitedSupportLabel")}
-                                            </ChoiceInput>
-                                        ))}
-                                        {/* 「何回でも」でも回数の欄を見えないまま置き、選び直しで行の高さを変えない */}
-                                        <div
-                                            aria-hidden={
-                                                settings[modeKey] !== "limited" || undefined
-                                            }
-                                            className={`flex items-center gap-2 group-disabled:opacity-50 ${
-                                                settings[modeKey] === "limited" ? "" : "invisible"
-                                            }`}
-                                        >
-                                            <input
-                                                type="number"
-                                                inputMode="numeric"
-                                                min={0}
-                                                max={SPINNER_MAX_AI_LIMIT_COUNT}
-                                                aria-label={t("online.create.supportCountLabel", {
-                                                    side: label,
-                                                })}
-                                                value={numberValue(settings[countKey])}
-                                                onChange={(e) =>
-                                                    set(countKey, parseNumberField(e.target.value))
-                                                }
-                                                aria-invalid={aiProblems[countKey] !== null}
-                                                aria-describedby={
-                                                    aiProblems[countKey]
-                                                        ? AI_ERROR_IDS[countKey]
-                                                        : "ai-support-hint"
-                                                }
-                                                className={`w-16 ${numberInputClass}`}
-                                            />
-                                            <span className="text-sm text-wafuu-sumi-light">
-                                                {t("online.create.countUnit")}
-                                            </span>
-                                        </div>
-                                    </div>
-                                </fieldset>
-                            ))}
-                            <div className="flex items-center gap-2 group-disabled:opacity-50">
-                                <label htmlFor="ai-search-time" className="text-sm text-wafuu-sumi">
-                                    {t("online.create.supportTimeLabel")}
-                                </label>
-                                <input
-                                    id="ai-search-time"
-                                    type="number"
-                                    inputMode="decimal"
-                                    min={1}
-                                    max={MAX_AI_SEARCH_SECONDS}
-                                    step="any"
-                                    value={numberValue(settings.aiSearchSeconds)}
-                                    onChange={(e) =>
-                                        set("aiSearchSeconds", parseNumberField(e.target.value))
-                                    }
-                                    aria-invalid={aiProblems.aiSearchSeconds !== null}
-                                    aria-describedby={`${
-                                        aiProblems.aiSearchSeconds
-                                            ? AI_ERROR_IDS.aiSearchSeconds
-                                            : "ai-support-hint"
-                                    } ai-search-time-unit`}
-                                    className={`w-16 ${numberInputClass}`}
-                                />
-                                <span
-                                    id="ai-search-time-unit"
-                                    className="text-sm text-wafuu-sumi-light"
-                                >
-                                    {t("online.create.secondUnit")}
-                                </span>
-                            </div>
-                            {/* 説明と欄ごとの理由を同じ枠で入れ替える。理由は欄ごとに結び、正しい欄が結ぶ説明は読み上げ用に残す。
-                                説明と、入れてある値で出うる理由をすべて見えないまま重ねて高いほうを枠の高さにし、
-                                AI サポートや回数の決め方を切り替えても下のボタンを動かさない。
-                                重ねる理由は疑似要素の文字にし、本文の理由と同じ文が二重に読み取られないようにする */}
-                            <div className="grid min-h-8 text-xs">
-                                <p aria-hidden="true" className="invisible col-start-1 row-start-1">
-                                    {aiSupportHint}
-                                </p>
-                                <div
-                                    aria-hidden="true"
-                                    className="invisible col-start-1 row-start-1"
-                                >
-                                    {potentialAiProblemList.map(([id, message]) => (
-                                        <p
-                                            key={id}
-                                            data-text={message}
-                                            className="before:content-[attr(data-text)]"
-                                        />
-                                    ))}
-                                </div>
-                                <div aria-live="polite" className="col-start-1 row-start-1">
-                                    <p
-                                        id="ai-support-hint"
-                                        className={
-                                            currentAiProblem ? "sr-only" : "text-wafuu-sumi-light"
-                                        }
-                                    >
-                                        {aiSupportHint}
-                                    </p>
-                                    {aiProblemList.map(([id, message]) => (
-                                        <p key={id} id={id} className="text-destructive">
-                                            {message}
-                                        </p>
-                                    ))}
-                                </div>
-                            </div>
                         </fieldset>
+                        {/* 選ぶ局面と入力の誤りで高さが変わるので、列の最後に置く */}
+                        {twoColumns && startPositionField}
+                    </div>
+                    <div className={columnClass}>
+                        {twoColumns ? (
+                            <>
+                                {passRightsField}
+                                {takebackField}
+                                {aiSupportField}
+                            </>
+                        ) : (
+                            <>
+                                {detailsEntry}
+                                {startPositionField}
+                            </>
+                        )}
                     </div>
                 </fieldset>
 
-                <div ref={submitAreaRef} className="flex scroll-mb-4 flex-col">
-                    {/* チェックが要ると判定されたときだけ Turnstile が枠を出す。一度出たら高さを残し、
-                        済ませた後や取り直しの間にボタンを動かさない */}
+                <div
+                    className={cn(
+                        "sticky bottom-0 z-10 -mx-4 mt-auto flex border-t border-border bg-background px-4 pb-[env(safe-area-inset-bottom)]",
+                        twoColumns ? "flex-row-reverse justify-between gap-6" : "flex-col",
+                    )}
+                >
+                    {/* チェックが要ると判定されたときだけ Turnstile が枠を出す。1 列では出るとボタンの上へ帯が伸び、
+                        2 列では初めから横に場所を取るので、どちらもボタンは動かない */}
                     <div
                         ref={turnstileContainerRef}
-                        className={checkboxShown ? "mb-2 min-h-[65px]" : undefined}
+                        className={cn(
+                            twoColumns
+                                ? turnstileSiteKey() && "my-2 h-[65px] w-[300px] shrink-0"
+                                : checkboxShown && "mt-2 min-h-[65px]",
+                        )}
                     />
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-3">
+                    <div className="flex min-w-0 items-end gap-3 self-stretch py-2.5 [@media(max-height:700px)]:py-2">
                         <button
                             type="button"
                             onClick={() => void handleSubmit()}
@@ -1109,6 +1182,7 @@ export default function CreateRoomPage(): ReactElement {
                             }
                             className={cn(
                                 "shrink-0 rounded-md bg-primary px-3 py-3 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                                twoColumns && "self-center",
                                 !isCreating && "disabled:opacity-50",
                             )}
                         >
@@ -1134,7 +1208,8 @@ export default function CreateRoomPage(): ReactElement {
                                         />
                                     )}
                                     {t(
-                                        submitPhase === "verifying" || shouldRevealCheckbox
+                                        submitPhase === "verifying" ||
+                                            (isCreating && verificationNeeded)
                                             ? VERIFYING_LABEL
                                             : isCreating
                                               ? CREATING_LABEL
@@ -1143,15 +1218,16 @@ export default function CreateRoomPage(): ReactElement {
                                 </span>
                             </span>
                         </button>
-                        {/* 文が何行になってもボタンを動かさないよう、ボタンの高さの中で中央に置き、あふれる分は下へ伸ばす */}
-                        <div className="sm:flex sm:min-h-11 sm:flex-col sm:justify-center">
+                        <div className="flex min-h-11 min-w-0 flex-col justify-center self-center">
                             <p
                                 id={blockingReasonId}
                                 role={shownError ? "alert" : undefined}
                                 aria-live={shownError ? undefined : "polite"}
                                 className={cn(
-                                    "min-h-4 text-balance [word-break:auto-phrase]",
-                                    shownError ? "text-sm text-destructive" : hintClass,
+                                    "min-h-4 text-balance text-xs [word-break:auto-phrase]",
+                                    shownError
+                                        ? "text-destructive sm:text-sm"
+                                        : "text-wafuu-sumi-light",
                                     !shownError &&
                                         !blockingReason &&
                                         (verificationNeeded ? "sr-only" : "invisible"),

@@ -85,8 +85,19 @@ function describedText(name: string): string | undefined {
         .join(" ");
 }
 
-function timeDetails(): HTMLButtonElement {
-    return screen.getByRole("button", { name: /^詳細設定/ }) as HTMLButtonElement;
+/** 縦向きのスマートフォンの並びで開く */
+function stubPhone(): void {
+    vi.stubGlobal("matchMedia", (media: string) =>
+        Object.assign(new EventTarget(), { matches: false, media }),
+    );
+}
+
+function openDetails(): void {
+    fireEvent.click(screen.getByRole("button", { name: "詳細設定" }));
+}
+
+function closeDetails(): void {
+    fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
 }
 
 function submitButton(): HTMLButtonElement {
@@ -102,7 +113,7 @@ afterEach(() => {
 
 // 枠の高さを取るために見えないまま重ねた AI サポートの理由（疑似要素の文字として持つ）
 function reservedAiMessages(container: HTMLElement): string[] {
-    return [...container.querySelectorAll<HTMLElement>("[aria-hidden='true'] [data-text]")].map(
+    return [...container.querySelectorAll<HTMLElement>("[aria-hidden='true'][data-text]")].map(
         (el) => el.dataset.text ?? "",
     );
 }
@@ -402,7 +413,6 @@ describe("CreateRoomPage", () => {
         );
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(timeDetails());
         fireEvent.click(submitButton());
         expect((await screen.findByRole("alert")).textContent).toMatch(RATE_LIMITED_MESSAGE);
 
@@ -418,8 +428,15 @@ describe("CreateRoomPage", () => {
         vi.stubGlobal("fetch", fetchMock);
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(screen.getByRole("radio", { name: "無制限" }));
-        expect(screen.queryByRole("spinbutton", { name: "持ち時間" })).toBeNull();
+        fireEvent.click(screen.getAllByRole("radio", { name: "無制限" })[0]);
+        for (const [name, value] of [
+            ["持ち時間", "10"],
+            ["秒読みの秒数", "30"],
+        ]) {
+            const field = screen.getByRole<HTMLInputElement>("spinbutton", { name });
+            expect(field.disabled).toBe(true);
+            expect(field.value).toBe(value);
+        }
         fireEvent.click(submitButton());
 
         await waitFor(() => expect(fetchMock).toHaveBeenCalled());
@@ -431,71 +448,100 @@ describe("CreateRoomPage", () => {
         ["10分 + 秒読み30秒", { type: "byoyomi", initialMs: 600_000, byoyomiMs: 30_000 }],
         ["5分 + 秒読み30秒", { type: "byoyomi", initialMs: 300_000, byoyomiMs: 30_000 }],
         ["3分 + 1手2秒加算", { type: "fischer", initialMs: 180_000, fischerIncrementMs: 2_000 }],
-    ] as const)("詳細を開かずに %s を選んで送れる", async (label, expected) => {
-        const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
-            Response.json({ error: "RATE_LIMITED" }, { status: 429 }),
-        );
-        vi.stubGlobal("fetch", fetchMock);
-        render(<CreateRoomPage />);
-        enterName();
-        const clocks = within(screen.getByRole("group", { name: "持ち時間（先手・後手で同じ）" }));
-        expect(
-            clocks.getByRole("radio", { name: "10分 + 秒読み30秒", checked: true }),
-        ).toBeTruthy();
-        expect(timeDetails().getAttribute("aria-expanded")).toBe("false");
-        expect(clocks.queryByRole("spinbutton")).toBeNull();
-        fireEvent.click(clocks.getByRole("radio", { name: label }));
-        expect(clocks.getByRole("radio", { name: label, checked: true })).toBeTruthy();
-        expect(timeDetails().getAttribute("aria-expanded")).toBe("false");
-        fireEvent.click(submitButton());
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-        expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).settings.timeControl).toEqual(
-            expected,
-        );
-    });
+    ] as const)(
+        "スマートフォンでも、詳細設定を開かずに %s を選んで送れる",
+        async (label, expected) => {
+            const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+                Response.json({ error: "RATE_LIMITED" }, { status: 429 }),
+            );
+            vi.stubGlobal("fetch", fetchMock);
+            stubPhone();
+            render(<CreateRoomPage />);
+            enterName();
+            const clocks = within(
+                screen.getByRole("group", { name: "持ち時間（先手・後手で同じ）" }),
+            );
+            expect(
+                clocks.getByRole("radio", { name: "10分 + 秒読み30秒", checked: true }),
+            ).toBeTruthy();
+            expect(screen.queryByRole("spinbutton")).toBeNull();
+            fireEvent.click(clocks.getByRole("radio", { name: label }));
+            expect(clocks.getByRole("radio", { name: label, checked: true })).toBeTruthy();
+            fireEvent.click(submitButton());
+            await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+            expect(
+                JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).settings.timeControl,
+            ).toEqual(expected);
+        },
+    );
 
-    it("詳細を閉じても手入力の時間を示し、その値をミリ秒で送る", async () => {
+    it("詳細設定を閉じると、手入力の時間とほかの設定を入口に出し、その値を送る", async () => {
         const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
             Response.json({ error: "RATE_LIMITED" }, { status: 429 }),
         );
         vi.stubGlobal("fetch", fetchMock);
+        stubPhone();
         render(<CreateRoomPage />);
         enterName();
+        const summary = () =>
+            document.getElementById(
+                screen.getByRole("button", { name: "詳細設定" }).getAttribute("aria-describedby") ??
+                    "",
+            )?.textContent;
+        expect(summary()).toBe("パス権なし·待ったなし·AI なし");
+
         fireEvent.click(screen.getByRole("radio", { name: "3分 + 1手2秒加算" }));
-        fireEvent.click(timeDetails());
-        const minutes = screen.getByRole("spinbutton", { name: "持ち時間" }) as HTMLInputElement;
-        const increment = screen.getByRole("spinbutton", {
+        openDetails();
+        const minutes = screen.getByRole<HTMLInputElement>("spinbutton", { name: "持ち時間" });
+        const increment = screen.getByRole<HTMLInputElement>("spinbutton", {
             name: "1 手ごとに加算",
-        }) as HTMLInputElement;
+        });
         expect([minutes.value, increment.value]).toEqual(["3", "2"]);
         fireEvent.change(minutes, { target: { value: "180" } });
         fireEvent.change(increment, { target: { value: "300" } });
-        fireEvent.click(timeDetails());
-        expect(timeDetails().getAttribute("aria-expanded")).toBe("false");
-        expect(timeDetails().textContent).toContain("180分 + 1手300秒加算");
-        expect(screen.queryByRole("spinbutton", { name: "持ち時間" })).toBeNull();
+        fireEvent.click(screen.getByRole("radio", { name: "あり" }));
+        fireEvent.click(screen.getByRole("checkbox", { name: "待った" }));
+        fireEvent.click(screen.getByRole("checkbox", { name: "AI サポート" }));
+        closeDetails();
+
+        expect(summary()).toBe(
+            "180分 + 1手300秒加算·パス権 各 1 回·待ったあり·AI サポート ▲ 無制限 / △ 無制限",
+        );
         expect(screen.queryByRole("radio", { checked: true, name: /分 \+|^無制限$/ })).toBeNull();
         fireEvent.click(submitButton());
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-        expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).settings.timeControl).toEqual({
-            type: "fischer",
-            initialMs: 10_800_000,
-            fischerIncrementMs: 300_000,
+        expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).settings).toMatchObject({
+            timeControl: { type: "fischer", initialMs: 10_800_000, fischerIncrementMs: 300_000 },
+            passRights: { initialCount: 1 },
+            takeback: true,
+            aiSupport: { b: { mode: "unlimited" }, w: { mode: "unlimited" } },
         });
     });
 
-    it("詳細を閉じても不正な時計を送らず、理由が残る", () => {
+    it("詳細設定の中の誤りは、閉じても入口と作成ボタンの横に理由を出し、送らない", () => {
         const fetchMock = vi.fn();
         vi.stubGlobal("fetch", fetchMock);
+        stubPhone();
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(timeDetails());
+        openDetails();
         fireEvent.change(screen.getByRole("spinbutton", { name: "持ち時間" }), {
             target: { value: "" },
         });
-        fireEvent.click(timeDetails());
-        expect(timeDetails().getAttribute("aria-expanded")).toBe("false");
         expect(screen.getByText(/^持ち時間は 0 以上の数で入れてください/)).toBeTruthy();
+        closeDetails();
+        expect(
+            screen.getByRole("button", {
+                name: "詳細設定",
+                description: "持ち時間を直すと作れます",
+            }),
+        ).toBeTruthy();
+        expect(
+            screen.getByRole("button", {
+                name: "ルームを作る",
+                description: "持ち時間を直すと作れます",
+            }),
+        ).toBe(submitButton());
         expect(submitButton().disabled).toBe(true);
         fireEvent.click(submitButton());
         expect(fetchMock).not.toHaveBeenCalled();
@@ -513,7 +559,6 @@ describe("CreateRoomPage", () => {
         vi.stubGlobal("fetch", fetchMock);
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(timeDetails());
         fireEvent.click(
             screen.getByRole("radio", { name: type === "fischer" ? "フィッシャー" : "秒読み" }),
         );
@@ -620,7 +665,6 @@ describe("CreateRoomPage", () => {
     ] as const)("%s は、止める欄に誤りの印を付ける", (_case, type, inputs, invalid) => {
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(timeDetails());
         fireEvent.click(screen.getByRole("radio", { name: type }));
         for (const [name, value] of inputs) {
             fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value } });
@@ -636,7 +680,6 @@ describe("CreateRoomPage", () => {
     it("持ち時間と秒読みが同時に誤りなら、それぞれの欄にその欄の理由を結ぶ", () => {
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(timeDetails());
         fireEvent.change(screen.getByRole("spinbutton", { name: "持ち時間" }), {
             target: { value: "-1" },
         });
@@ -652,7 +695,6 @@ describe("CreateRoomPage", () => {
     it("持ち時間だけが誤りなら、秒読みの欄は誤りにせず方式の説明に結ぶ", () => {
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(timeDetails());
         fireEvent.change(screen.getByRole("spinbutton", { name: "持ち時間" }), {
             target: { value: "-1" },
         });
@@ -665,7 +707,6 @@ describe("CreateRoomPage", () => {
     it("秒読みで両方 0 は、共通の理由を両方の欄に結ぶ", () => {
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(timeDetails());
         for (const name of ["持ち時間", "秒読みの秒数"]) {
             fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value: "0" } });
         }
@@ -692,25 +733,7 @@ describe("CreateRoomPage", () => {
         expect(describedText("1 回に考える時間")).toMatch(/考える時間は 1〜10 秒/);
     });
 
-    it("Turnstile が操作を求めたら、確認欄に高さが付いてから見える位置に寄せ、確認が必要と伝える", async () => {
-        vi.stubEnv("VITE_TURNSTILE_SITE_KEY", "sitekey-1");
-        const scrollIntoView = vi.fn();
-        Element.prototype.scrollIntoView = scrollIntoView;
-        let height = 0;
-        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
-            () => ({ height }) as DOMRect,
-        );
-        let resized: (() => void) | undefined;
-        vi.stubGlobal(
-            "ResizeObserver",
-            class {
-                constructor(callback: () => void) {
-                    resized = callback;
-                }
-                observe() {}
-                disconnect() {}
-            },
-        );
+    it("Turnstile が操作を求めたら、確認が必要と伝える", async () => {
         const turnstile = stubWaitingTurnstile();
         vi.stubGlobal("fetch", vi.fn());
         render(<CreateRoomPage />);
@@ -720,44 +743,11 @@ describe("CreateRoomPage", () => {
 
         turnstile.ask();
 
-        expect(screen.getByText("上の確認を済ませてください")).toBeTruthy();
+        expect(screen.getByText("チェックボックスの確認を済ませてください")).toBeTruthy();
         expect(screen.getByRole("status").textContent).toMatch(/確認が必要です/);
-        expect(scrollIntoView).not.toHaveBeenCalled();
-
-        height = 65;
-        resized?.();
-
-        expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
     });
 
-    it("押す前に操作を求められたら、画面を動かさずに理由を出し、済むまで押せない", async () => {
-        const scrollIntoView = vi.fn();
-        Element.prototype.scrollIntoView = scrollIntoView;
-        const turnstile = stubWaitingTurnstile();
-        render(<CreateRoomPage />);
-        enterName();
-        await act(async () => undefined);
-
-        turnstile.ask();
-
-        expect(submitButton().disabled).toBe(true);
-        expect(screen.getByRole("button", { description: "上の確認を済ませてください" })).toBe(
-            submitButton(),
-        );
-        expect(scrollIntoView).not.toHaveBeenCalled();
-
-        turnstile.pass("token-1");
-
-        expect(submitButton().disabled).toBe(false);
-        expect(screen.queryByText("上の確認を済ませてください")).toBeNull();
-    });
-
-    it("名前を保存している間に操作を求められても、確認欄へ寄せる", async () => {
-        const scrollIntoView = vi.fn();
-        Element.prototype.scrollIntoView = scrollIntoView;
-        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
-            () => ({ height: 65 }) as DOMRect,
-        );
+    it("名前を保存している間に操作を求められても、確認を待っていると出す", async () => {
         vi.mocked(syncProfileDisplayNameIfNeeded).mockReturnValueOnce(new Promise(() => undefined));
         const turnstile = stubWaitingTurnstile();
         render(<CreateRoomPage />);
@@ -768,12 +758,9 @@ describe("CreateRoomPage", () => {
         turnstile.ask();
 
         expect(screen.getByRole("button", { name: "確認しています" })).toBeTruthy();
-        expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
     });
 
     it("送った後に操作を求められても案内せず、済んだ分は次の送信に使う", async () => {
-        const scrollIntoView = vi.fn();
-        Element.prototype.scrollIntoView = scrollIntoView;
         const turnstile = stubWaitingTurnstile();
         const responses: ((response: Response) => void)[] = [];
         const fetchMock = vi.fn(
@@ -793,8 +780,7 @@ describe("CreateRoomPage", () => {
         turnstile.ask();
 
         expect(screen.getByRole("button", { name: "作成中..." })).toBeTruthy();
-        expect(screen.queryByText("上の確認を済ませてください")).toBeNull();
-        expect(scrollIntoView).not.toHaveBeenCalled();
+        expect(screen.queryByText("チェックボックスの確認を済ませてください")).toBeNull();
 
         turnstile.pass("late-token");
         responses[0]?.(Response.json({ error: "TURNSTILE_REQUIRED" }, { status: 403 }));
@@ -842,7 +828,6 @@ describe("CreateRoomPage", () => {
         vi.stubGlobal("fetch", fetchMock);
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(timeDetails());
         fireEvent.click(screen.getByRole("radio", { name: "フィッシャー" }));
         fireEvent.change(screen.getByRole("spinbutton", { name: "持ち時間" }), {
             target: { value: "0.5" },
@@ -868,7 +853,6 @@ describe("CreateRoomPage", () => {
         vi.stubGlobal("fetch", fetchMock);
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(timeDetails());
         fireEvent.change(screen.getByRole("spinbutton", { name: "持ち時間" }), {
             target: { value: "240" },
         });
@@ -928,7 +912,6 @@ describe("CreateRoomPage", () => {
     ])("秒読み %s 秒はミリ秒にした値で上限を調べる", (value, expected) => {
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(timeDetails());
         const field = screen.getByRole("spinbutton", { name: "秒読みの秒数" });
         fireEvent.change(field, { target: { value } });
 
@@ -948,7 +931,6 @@ describe("CreateRoomPage", () => {
     ])("%s に %s のようにミリ秒で端数が出る値は、桁の理由を出す", (name, value, expected) => {
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(timeDetails());
         if (name === "1 回に考える時間") enableLimitedAi("先手（▲）");
         fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value } });
 
@@ -996,7 +978,6 @@ describe("CreateRoomPage", () => {
     ])("%s の欄は、誤りがあっても単位「%s」を説明に結ぶ", (name, unit) => {
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(timeDetails());
         if (name === "1 回に考える時間") {
             fireEvent.click(screen.getByRole("checkbox", { name: "AI サポート" }));
         }
@@ -1016,7 +997,6 @@ describe("CreateRoomPage", () => {
         vi.stubGlobal("fetch", fetchMock);
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(timeDetails());
         const minutes = screen.getByRole("spinbutton", { name: "持ち時間" }) as HTMLInputElement;
         fireEvent.change(minutes, { target: { value: "15" } });
         fireEvent.click(submitButton());
@@ -1038,7 +1018,6 @@ describe("CreateRoomPage", () => {
         vi.stubGlobal("fetch", fetchMock);
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(timeDetails());
         fireEvent.click(screen.getByRole("radio", { name: "フィッシャー" }));
         fireEvent.change(screen.getByRole("spinbutton", { name: "持ち時間" }), {
             target: { value: "0.5" },
@@ -1067,7 +1046,6 @@ describe("CreateRoomPage", () => {
         vi.stubGlobal("fetch", fetchMock);
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(timeDetails());
         fireEvent.click(screen.getByRole("radio", { name: type }));
         fireEvent.change(screen.getByRole("spinbutton", { name: "持ち時間" }), {
             target: { value: minutes },
@@ -1123,7 +1101,6 @@ describe("CreateRoomPage", () => {
         );
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(timeDetails());
         fireEvent.click(submitButton());
         await screen.findByRole("button", { name: "確認しています" });
 
@@ -1148,7 +1125,6 @@ describe("CreateRoomPage", () => {
         vi.stubGlobal("fetch", fetchMock);
         render(<CreateRoomPage />);
         enterName();
-        fireEvent.click(timeDetails());
         const minutes = screen.getByRole("spinbutton", { name: "持ち時間" }) as HTMLInputElement;
         fireEvent.change(minutes, { target: { value: "15" } });
         fireEvent.click(submitButton());
