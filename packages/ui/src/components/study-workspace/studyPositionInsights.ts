@@ -32,6 +32,8 @@ export function deriveStudyVisibleReading({
     const livePreview =
         displayLive?.preview &&
         (!storedLiveResult ||
+            // 読みの途中も数秒おきに保存されるので、比べると今の読みと記録が行き来する。
+            storedLiveResult.runId === displayLive.preview.runId ||
             compareStudyAnalysisPriority(displayLive.preview, storedLiveResult) >= 0)
             ? displayLive.preview
             : null;

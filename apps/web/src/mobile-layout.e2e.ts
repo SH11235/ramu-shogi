@@ -173,7 +173,7 @@ test.describe("背の低い PC の取り込み棋譜", () => {
 
         await page.getByRole("button", { name: "評価値グラフ", exact: true }).click();
         const graph = page.getByRole("dialog", { name: "評価値グラフ" });
-        await expect(graph.getByText("取込値", { exact: true })).toBeVisible();
+        await expect(graph.getByText("棋譜の値", { exact: true })).toBeVisible();
         await expectFullyReadableMove(row(24));
         await page.keyboard.press("Escape");
         await expect(graph).toBeHidden();

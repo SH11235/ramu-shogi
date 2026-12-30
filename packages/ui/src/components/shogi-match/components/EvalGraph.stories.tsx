@@ -117,7 +117,7 @@ function StudyGraph({
                 compact
                 evalHistory={toHistory(values)}
                 secondaryHistory={toHistory(importedOf(values))}
-                secondaryLabel={isMobile ? t("study.evalGraph.importedLabel") : undefined}
+                secondaryLabel={isMobile ? t("study.moveList.recordedValueLabel") : undefined}
                 currentPly={current}
                 height={height}
                 markers={markers}

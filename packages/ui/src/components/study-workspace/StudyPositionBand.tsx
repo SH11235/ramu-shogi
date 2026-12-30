@@ -6,7 +6,7 @@ import { useId } from "react";
 import { RamRunningIcon } from "../ram-running-icon";
 import { PlayIcon } from "./StudyIcons";
 import { StudyReadModeGroup } from "./StudyReadModeGroup";
-import { formatStudyScore, studyScoreSide } from "./studyView";
+import { formatStudyScore, isStudySolved, studyScoreSide } from "./studyView";
 
 export interface StudyBandLine {
     bestMove: string | null;
@@ -36,8 +36,7 @@ export function StudyPositionBand({
     notice = null,
     noticeShort,
     awaitingFirstReading = false,
-    mateReading = false,
-    mateNotice = null,
+    mate = null,
     readMode,
     onPlayRecord,
     played,
@@ -50,8 +49,8 @@ export function StudyPositionBand({
     notice?: string | null;
     noticeShort?: string;
     awaitingFirstReading?: boolean;
-    mateReading?: boolean;
-    mateNotice?: string | null;
+    /** 「詰み」で読んでいる間の、この局面の答え。最善手の記録の代わりに出す。 */
+    mate?: { text: string; running: boolean } | null;
     readMode?: Omit<ComponentProps<typeof StudyReadModeGroup>, "describedBy"> & {
         status: string | null;
     };
@@ -61,22 +60,24 @@ export function StudyPositionBand({
     compact?: boolean;
 }): ReactElement {
     const statusId = useId();
-    const liveSelected = reading && hasValue(live);
-    const recordSelected = !liveSelected && hasValue(record);
+    const liveSelected = !mate && reading && hasValue(live);
+    const recordSelected = !mate && !liveSelected && hasValue(record);
     const primary = liveSelected ? live : recordSelected ? record : null;
     const secondary = reading && recordSelected && hasValue(secondaryLive) ? secondaryLive : null;
     // 使わない段を空けない。帯の高さだけを固定し、本当に二つの値を並べるときだけ等分する。
     const split = secondary !== null;
-    const status = mateReading
-        ? t("study.mate.matePendingLabel", { width: "short", phase: "mate" })
+    const status = mate
+        ? mate.text
         : reading
           ? awaitingFirstReading
               ? t("study.positionBand.preparingLabel")
               : t("study.positionBand.readingLabel")
-          : (mateNotice ?? (notice !== null ? (noticeShort ?? notice) : null));
-    const running = reading || mateReading;
+          : notice !== null
+            ? (noticeShort ?? notice)
+            : null;
+    const running = mate ? mate.running : reading;
     const showsRam = running || !!status;
-    const showsPlayed = played !== undefined && !running && mateNotice === null;
+    const showsPlayed = played !== undefined && !running && !mate;
     const controls = readMode && (
         <div className="shrink-0" data-study-analysis-controls="">
             <StudyReadModeGroup
@@ -129,14 +130,29 @@ export function StudyPositionBand({
                             // 読み始めても文字が動かないよう、読んでいない間も場所を取っておく。
                             <span
                                 aria-hidden="true"
-                                className="me-1 flex w-11 shrink-0 @max-[11rem]:w-[22px]"
+                                className={cn(
+                                    "me-1 flex w-11 shrink-0",
+                                    compact ? "@max-[11rem]:w-[22px]" : "@max-[15rem]:w-[22px]",
+                                )}
                             >
                                 {showsRam && (
                                     <>
-                                        <span className="flex @max-[11rem]:hidden">
+                                        <span
+                                            className={cn(
+                                                "flex",
+                                                compact
+                                                    ? "@max-[11rem]:hidden"
+                                                    : "@max-[15rem]:hidden",
+                                            )}
+                                        >
                                             <RamRunningIcon running={running} />
                                         </span>
-                                        <span className="hidden @max-[11rem]:flex">
+                                        <span
+                                            className={cn(
+                                                "hidden",
+                                                compact ? "@max-[11rem]:flex" : "@max-[15rem]:flex",
+                                            )}
+                                        >
                                             <RamRunningIcon dotSize={1} running={running} />
                                         </span>
                                     </>
@@ -164,6 +180,7 @@ export function StudyPositionBand({
                                     status ??
                                     (primary ? null : t("study.positionBand.unanalyzedLabel"))
                                 }
+                                answered={mate !== null && !mate.running}
                                 onPlay={recordSelected ? onPlayRecord : undefined}
                             />
                             {split && (
@@ -178,7 +195,7 @@ export function StudyPositionBand({
                     </>
                 )}
                 <span className="sr-only" role="status">
-                    {running ? "" : (mateNotice ?? notice ?? "")}
+                    {running ? "" : (mate?.text ?? notice ?? "")}
                 </span>
             </div>
             {compact && controls}
@@ -192,6 +209,7 @@ function BandRow({
     status,
     compact = false,
     single = false,
+    answered = false,
     onPlay,
 }: {
     label: string | null;
@@ -199,6 +217,8 @@ function BandRow({
     status: string | null;
     compact?: boolean;
     single?: boolean;
+    /** `status` が、読み終えた答え（詰みの有無）である。 */
+    answered?: boolean;
     onPlay?: () => void;
 }): ReactElement {
     const grid = cn(
@@ -221,6 +241,11 @@ function BandRow({
         : label && label.length > 2
           ? "@max-[7rem]/move:sr-only"
           : "@max-[5.875rem]/move:sr-only";
+    const depth = isStudySolved(line)
+        ? t("study.candidates.solvedLabel")
+        : line?.depth != null
+          ? t("study.positionBand.depthLabel", { depth: line.depth })
+          : null;
     const fields = (
         <>
             <span
@@ -230,7 +255,7 @@ function BandRow({
                     !compact && !single && "truncate",
                     (!line || (compact && line.score === null)) &&
                         (compact ? "col-span-2" : "col-span-4"),
-                    !line && "text-wafuu-sumi-light",
+                    !line && (answered ? "font-medium text-wafuu-sumi" : "text-wafuu-sumi-light"),
                 )}
             >
                 {label && (
@@ -238,7 +263,7 @@ function BandRow({
                         className={cn(
                             "pe-1 text-wafuu-sumi-light",
                             single && "text-xs",
-                            compact && move && hideLabelBelow,
+                            move && (compact ? hideLabelBelow : "@max-[17rem]:sr-only"),
                         )}
                     >
                         {label}
@@ -287,11 +312,7 @@ function BandRow({
                 )}
                 {status && (!line ? status : <span className="sr-only">{status}</span>)}
             </span>
-            {compact && line?.depth != null && (
-                <span className="sr-only">
-                    {t("study.positionBand.depthLabel", { depth: line.depth })}
-                </span>
-            )}
+            {compact && depth !== null && <span className="sr-only">{depth}</span>}
             {line && (!compact || line.score !== null) && (
                 <>
                     <span
@@ -319,8 +340,7 @@ function BandRow({
                     {!compact && (
                         <>
                             <span className="whitespace-nowrap text-right tabular-nums text-wafuu-sumi-light">
-                                {line.depth !== null &&
-                                    t("study.positionBand.depthLabel", { depth: line.depth })}
+                                {depth}
                             </span>
                             <span aria-hidden="true">
                                 {onPlay && <PlayIcon className="size-3.5 text-wafuu-sumi-light" />}

@@ -3076,7 +3076,6 @@ export interface MessageArgs {
     "study.candidates.goToPositionButton": undefined;
     "study.candidates.groupLabel": undefined;
     "study.candidates.hiddenPassReason": { "label": string | number };
-    "study.candidates.importedEvaluationLabel": undefined;
     "study.candidates.liveReadingLabel": undefined;
     "study.candidates.markForTreeButton": undefined;
     "study.candidates.markedForTreeButton": undefined;
@@ -3098,7 +3097,6 @@ export interface MessageArgs {
     "study.candidates.stopButton": undefined;
     "study.candidates.stoppedAtDepthLabel": { "depth": string | number };
     "study.candidates.stoppedLabel": undefined;
-    "study.candidates.viewImportedPvButton": undefined;
     "study.comment.unsavedLabel": undefined;
     "study.commentBox.autosaveLabel": undefined;
     "study.commentBox.changedDraftMessage": undefined;
@@ -3156,14 +3154,12 @@ export interface MessageArgs {
     "study.evalGraph.dubiousMarkerLabel": { "position": string | number };
     "study.evalGraph.emptyLabel": undefined;
     "study.evalGraph.heading": undefined;
-    "study.evalGraph.importedLabel": undefined;
     "study.evalGraph.seriesLegend": undefined;
     "study.exitTable.analysisColumn": undefined;
     "study.exitTable.bothMoversOption": undefined;
     "study.exitTable.excludeCandidatesLabel": undefined;
     "study.exitTable.goteMoverOption": undefined;
     "study.exitTable.highestFirstLabel": undefined;
-    "study.exitTable.importedColumn": undefined;
     "study.exitTable.lastMoverLabel": undefined;
     "study.exitTable.longestFirstLabel": undefined;
     "study.exitTable.lowestFirstLabel": undefined;
@@ -3343,8 +3339,6 @@ export interface MessageArgs {
     "study.moveList.evaluationLabel": undefined;
     "study.moveList.hasCommentLabel": undefined;
     "study.moveList.heading": undefined;
-    "study.moveList.importedColumn": undefined;
-    "study.moveList.importedEvaluationLabel": undefined;
     "study.moveList.mainLineBadge": undefined;
     "study.moveList.mistakeBadge": undefined;
     "study.moveList.mistakeLabel": undefined;
@@ -3446,7 +3440,6 @@ export interface MessageArgs {
     "study.positionBand.liveAccessibleLabel": undefined;
     "study.positionBand.liveLabel": undefined;
     "study.positionBand.mateAbsentLabel": undefined;
-    "study.positionBand.mateFinishedLabel": undefined;
     "study.positionBand.mateFoundLabel": { "count": string | number };
     "study.positionBand.mateUnknownLabel": undefined;
     "study.positionBand.preparingLabel": undefined;

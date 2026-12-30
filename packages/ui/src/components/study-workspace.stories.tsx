@@ -1017,8 +1017,8 @@ export const パスを使う_PC = exitStory(passExits, "desktop", true);
 export const パスを隠す_PC = exitStory(passExits, "desktop");
 export const パスを使う_スマホ = exitStory(passExits, "phone", true);
 export const パスを隠す_スマホ = exitStory(passExits, "phone");
-export const 取込値のない出口_PC = exitStory(analysisExits, "desktop");
-export const 取込値のない出口_スマホ = exitStory(analysisExits, "phone");
+export const 棋譜の値のない出口_PC = exitStory(analysisExits, "desktop");
+export const 棋譜の値のない出口_スマホ = exitStory(analysisExits, "phone");
 
 function resetTreePanels() {
     const keys = ["shogi:studyTreeList", "shogi:studyTreePosition"];

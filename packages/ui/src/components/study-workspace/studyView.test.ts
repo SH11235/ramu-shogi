@@ -507,8 +507,8 @@ describe("studyCandidateArrowPlan", () => {
             ]),
         ).toEqual([
             ["primary", "最善"],
-            ["secondary", "+35"],
-            ["faint", "+300"],
+            ["secondary", "差+35"],
+            ["faint", "差+300"],
         ]);
         expect(
             summary([
@@ -518,7 +518,7 @@ describe("studyCandidateArrowPlan", () => {
             ]),
         ).toEqual([
             ["primary", "最善"],
-            ["secondary", "±0"],
+            ["secondary", "差±0"],
             ["faint", undefined],
         ]);
         expect(

@@ -93,7 +93,7 @@ function formatMateSeconds(elapsedMs: number): string {
 }
 
 /** 候補手の欄の操作のボタン。1 行に並べて候補手の場所を空けるため、小さめにする。 */
-export const COMPACT_BUTTON_CLASS = "h-8 gap-1 whitespace-nowrap px-2 text-xs";
+const COMPACT_BUTTON_CLASS = "h-8 gap-1 whitespace-nowrap px-2 text-xs";
 
 function MateLine({
     label,
@@ -215,10 +215,7 @@ export function StudyMateResult({
         shortestState.line?.stage === "proven" &&
         sameMoves(shortestState.line.pv, done.mate.pv);
     return (
-        <section
-            aria-label={t("study.mate.heading")}
-            className="@container flex flex-col rounded-lg border border-border px-1 py-1"
-        >
+        <section aria-label={t("study.mate.heading")} className="@container flex flex-col">
             {/* ラムが出入りしても下が動かないよう、高さを取っておく。 */}
             <div className="flex min-h-7 flex-wrap items-center gap-x-1.5 px-1 text-xs text-wafuu-sumi-light">
                 <h3 className="shrink-0 font-medium text-wafuu-sumi">{t("study.mate.heading")}</h3>

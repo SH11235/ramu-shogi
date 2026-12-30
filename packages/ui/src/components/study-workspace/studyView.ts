@@ -421,7 +421,9 @@ export function studyCandidateArrowPlan(
         }
         const gap = candidateGap(best, candidate.score);
         if (gap === null) return { rank, arrow };
-        const label = gap === 0 ? "±0" : formatEval(gap);
+        const label = t("study.boardArrow.gapLabel", {
+            gap: gap === 0 ? "±0" : formatEval(gap),
+        });
         return { rank, arrow: { ...arrow, label } };
     });
 }
@@ -576,6 +578,11 @@ export function studyBestCandidate(result: StudyAnalysisResult): StudyCandidate 
     return (
         result.candidates.find((candidate) => candidate.rank === 1) ?? result.candidates[0] ?? null
     );
+}
+
+/** 詰みまで読み切った値か。そのあとは同じ結果のまま深さだけが上限まで進むので、深さの代わりに読み切りと出す。 */
+export function isStudySolved(line: { score: StudyScore | null } | null | undefined): boolean {
+    return line?.score?.kind === "mate";
 }
 
 /** 注目局面の見出し（例: `42手目 ☖8六歩(87)`）。グラフの印の説明に使う。 */
