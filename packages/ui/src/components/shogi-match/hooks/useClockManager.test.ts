@@ -324,6 +324,24 @@ describe("useClockManager", () => {
     });
 
     describe("clock time calculation", () => {
+        it("表示秒が同じ間も実際の残り時間は更新する", () => {
+            const side = { mainMs: 10000, byoyomiMs: 5000, incrementMs: 0, enabled: true };
+            const { result } = renderHook(() =>
+                useClockManager({
+                    timeSettings: { sente: side, gote: side },
+                    isMatchRunning: true,
+                    onTimeExpired,
+                    matchEndedRef,
+                }),
+            );
+            act(() => result.current.startTicking("sente"));
+            act(() => vi.advanceTimersByTime(200));
+            const shown = result.current.clocks;
+            act(() => vi.advanceTimersByTime(400));
+            expect(result.current.clocks).toBe(shown);
+            expect(result.current.clocksRef.current.sente.mainMs).toBe(9400);
+        });
+
         it("持ち時間が正常に減少する", () => {
             const timeSettings: ClockSettings = {
                 sente: { mainMs: 10000, byoyomiMs: 5000, incrementMs: 0, enabled: true },

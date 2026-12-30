@@ -291,7 +291,7 @@ export function useClockManager({
 
     // 時計の定期更新（200ms間隔）
     useEffect(() => {
-        if (!isMatchRunning || !clocks.ticking) return;
+        if (!isMatchRunning || !clocks.ticking || !timeSettings[clocks.ticking].enabled) return;
 
         const timer = setInterval(() => {
             const prev = clocksRef.current;
@@ -302,14 +302,6 @@ export function useClockManager({
             const side = prev.ticking;
             const current = prev[side];
 
-            // 時間制限が無効な場合は時計を進めない
-            if (!timeSettings[side].enabled) {
-                const nextState: TickState = { ...prev, lastUpdatedAt: now };
-                clocksRef.current = nextState;
-                setClocks(nextState);
-                return;
-            }
-
             const spent = spendTime(current, delta);
             const nextState: TickState = {
                 ...prev,
@@ -317,7 +309,15 @@ export function useClockManager({
                 lastUpdatedAt: now,
             };
             clocksRef.current = nextState;
-            setClocks(nextState);
+            // 指し手の精算は常に上の ref を使う。画面は切り上げ・切り捨ての表示と
+            // 秒読み音のいずれかが変わる境目でだけ更新する。
+            if (
+                changedSeconds(current.mainMs, spent.mainMs) ||
+                changedSeconds(current.byoyomiMs, spent.byoyomiMs) ||
+                Math.ceil((current.mainMs + current.byoyomiMs) / 1000) !==
+                    Math.ceil((spent.mainMs + spent.byoyomiMs) / 1000)
+            )
+                setClocks(nextState);
 
             // 注: matchEndedRef.current は endMatch 内で設定されるため、ここでは設定しない
             if (spent.expired && isMatchRunning && !matchEndedRef.current) {
@@ -338,4 +338,11 @@ export function useClockManager({
         stopTicking,
         startTicking,
     };
+}
+
+function changedSeconds(before: number, after: number): boolean {
+    return (
+        Math.ceil(before / 1000) !== Math.ceil(after / 1000) ||
+        Math.floor(before / 1000) !== Math.floor(after / 1000)
+    );
 }

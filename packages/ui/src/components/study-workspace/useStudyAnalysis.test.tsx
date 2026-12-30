@@ -17,6 +17,7 @@ import type {
     EngineClient,
     EngineEventHandler,
     EngineInfoEvent,
+    EngineInitOptions,
     SearchLimits,
 } from "@shogi/engine-client";
 import { toEngineCommandError } from "@shogi/engine-client";
@@ -166,14 +167,14 @@ function createResumableEngineOption(
     crashRun: (message: string) => void;
     /** 作ったエンジンの数。 */
     clients: () => number;
-    /** エンジンの初期化で渡されたスレッド数（作った順）。 */
-    initThreads: () => Array<number | undefined>;
+    /** 初期化時の設定（作った順）。 */
+    initOptions: () => EngineInitOptions[];
     /** 読み始めたエンジンを初期化したときのスレッド数（読み始めた順）。 */
     startThreads: () => Array<number | undefined>;
     /** エンジンに渡した設定（名前と値）。 */
     optionCalls: () => Array<[string, unknown]>;
 } {
-    const initThreads: Array<number | undefined> = [];
+    const initOptions: EngineInitOptions[] = [];
     const startThreads: Array<number | undefined> = [];
     const optionCalls: Array<[string, unknown]> = [];
     let starts = 0;
@@ -238,9 +239,9 @@ function createResumableEngineOption(
                     DrawValueWhite: "-2",
                 },
             }),
-            init: vi.fn(async (options?: { threads?: number }) => {
+            init: vi.fn(async (options?: EngineInitOptions) => {
                 threads = options?.threads;
-                initThreads.push(options?.threads);
+                initOptions.push(options ?? {});
             }),
             loadPosition: vi.fn().mockResolvedValue(undefined),
             setOption: vi.fn(async (name: string, value: unknown) => {
@@ -284,7 +285,7 @@ function createResumableEngineOption(
         emitInfo: (info) => emit?.({ type: "info", ...info }),
         crashRun: (message) => crash?.(new Error(message)),
         clients: () => clients,
-        initThreads: () => initThreads,
+        initOptions: () => initOptions,
         startThreads: () => startThreads,
         optionCalls: () => optionCalls,
     };
@@ -1318,7 +1319,13 @@ describe("useStudyAnalysis", () => {
             await result.current.controller.startDeep(ids[2]);
         });
         await waitFor(() => expect(result.current.controller.mode).toBe("deep"));
-        expect(engine.optionCalls()).toContainEqual(["USI_Hash", 256]);
+        expect(engine.initOptions()).toEqual([
+            expect.objectContaining({
+                ttSizeMb: 256,
+                multiPv: result.current.controller.form.settings.deepMultiPv,
+            }),
+        ]);
+        expect(engine.optionCalls()).not.toContainEqual(["USI_Hash", 256]);
     });
 
     it("深く解析の途中でエンジンが落ちても、もう一度始めると新しいエンジンで読み直す", async () => {

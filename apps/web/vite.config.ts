@@ -102,7 +102,7 @@ function chunkName(id: string): string | undefined {
     }
 
     // ボタン・入力欄・ダイアログなどの小さな部品。どの画面も使うが、放置すると rollup が先に参照した
-    // 重い chunk（shogi-match）へ同梱する。起動時に読む棋譜一覧の検索欄（rshogi-csa-game-browser）が
+    // 重い chunk（shogi-match）へ同梱する。以前は起動時に読む棋譜一覧の検索欄が
     // 入力欄を使うため、どの画面でも shogi-match（~400KB）を丸ごと読み込んでいた。
     // design-system（cn・テーマ）は ui-base の部品が使う。ui-base に入れないと rollup が app-shell に
     // 入れ、ui-base と app-shell が互いを読み込む（初期化の順によっては本番だけ落ちうる）。
