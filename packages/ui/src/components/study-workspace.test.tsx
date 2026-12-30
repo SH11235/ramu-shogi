@@ -4846,6 +4846,39 @@ describe("StudyWorkspaceView の読み方と局面の移動", () => {
         expect(screen.getByText("開いている局面を読み続けます。1手目を読んでいます")).toBeTruthy();
     });
 
+    it("キーの長押しでは途中の局面を読まず、止まった局面だけを読む", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        const { doc, ids } = createTestStudy();
+        const analysis = createAnalysis({
+            mode: "deep",
+            live: {
+                nodeId: doc.tree.rootId,
+                depth: 12,
+                startedAt: Date.now(),
+                preview: null,
+            },
+        });
+        render(<Harness initialDoc={doc} analysis={analysis} />);
+        await runReadingDecision();
+        fireEvent.keyDown(document.body, { key: "ArrowRight" });
+        await runReadingDecision();
+        expect(analysis.startDeep).toHaveBeenCalledWith(ids[1]);
+        for (let i = 0; i < 2; i++) {
+            fireEvent.keyDown(document.body, { key: "ArrowRight", repeat: true });
+            await act(() => vi.advanceTimersByTimeAsync(90));
+        }
+        expect(analysis.startDeep).toHaveBeenCalledTimes(1);
+        await act(() => vi.advanceTimersByTimeAsync(70));
+        expect(analysis.startDeep).toHaveBeenCalledTimes(2);
+        expect(analysis.startDeep).toHaveBeenLastCalledWith(ids[3]);
+
+        fireEvent.keyDown(document.body, { key: "ArrowLeft", repeat: true });
+        fireEvent.click(readModeButton("停止"));
+        await act(() => vi.advanceTimersByTimeAsync(200));
+        expect(analysis.startDeep).toHaveBeenCalledTimes(2);
+    });
+
     it("自動で読む間に局面を移り、前の読みが止まる前に戻ったら、戻った局面を読み直す", async () => {
         useReadingTimers();
         localStorage.setItem("shogi:studyReadMode", '"read"');

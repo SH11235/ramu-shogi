@@ -10,7 +10,13 @@
  * 入れ替えられ、入れ替えられた元の本譜は変化として残る（ほかの変化と同じく消せる）。
  */
 
-import type { KifuTree, StudyDocument, StudyHighlightKind, StudyScore } from "@shogi/app-core";
+import type {
+    KifuNode,
+    KifuTree,
+    StudyDocument,
+    StudyHighlightKind,
+    StudyScore,
+} from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement, Ref } from "react";
@@ -433,29 +439,11 @@ export function StudyMoveList({
                             : undefined;
                         const isCurrent = nodeId === currentNodeId;
                         const parent = node.parentId ? tree.nodes.get(node.parentId) : undefined;
-                        const siblings = parent
-                            ? parent.children.filter((childId) => childId !== nodeId)
-                            : [];
+                        const siblings =
+                            parent && parent.children.length > 1
+                                ? parent.children.filter((childId) => childId !== nodeId)
+                                : [];
                         const kind = highlightKinds.get(nodeId);
-                        const liveHere = live?.nodeId === nodeId ? live : null;
-                        const analysisText = liveHere
-                            ? formatStudyScore(liveHere.score)
-                            : formatEval(node.eval?.scoreCp, node.eval?.scoreMate);
-                        const analysisSide = !analysisText
-                            ? null
-                            : liveHere
-                              ? displayScoreSide(liveHere.score)
-                              : kifuEvalAdvantage(node.eval?.scoreCp, node.eval?.scoreMate);
-                        const scores = comparing
-                            ? comparison.selected.map((ai) => {
-                                  if (ai.number === 1 && live?.nodeId === nodeId) return live.score;
-                                  const result = ai.results.get(nodeId)?.result;
-                                  return result ? studyBestCandidate(result)?.score : null;
-                              })
-                            : [];
-                        const primarySide = studyScoreSide(scores[0]);
-                        const sourceScore = stored?.source?.score ?? null;
-                        const sourceText = formatStudyScore(sourceScore);
                         return (
                             <li key={nodeId} ref={isCurrent ? currentRowRef : undefined}>
                                 <button
@@ -481,61 +469,14 @@ export function StudyMoveList({
                                         unsaved={unsavedComments?.get(nodeId)}
                                         hasComment={!!stored && stored.comment !== ""}
                                     />
-                                    {comparing ? (
-                                        comparison.selected.map((ai, i) => {
-                                            const side = studyScoreSide(scores[i]);
-                                            return (
-                                                <span
-                                                    key={ai.key}
-                                                    className={cn(
-                                                        "whitespace-nowrap text-right font-mono text-xs tabular-nums",
-                                                        primarySide &&
-                                                            side &&
-                                                            primarySide !== side &&
-                                                            "font-bold",
-                                                    )}
-                                                >
-                                                    <span className="sr-only">
-                                                        {t("study.moveList.aiEvaluationLabel", {
-                                                            name: ai.name,
-                                                        })}
-                                                    </span>
-                                                    {formatStudyScore(scores[i]) || (
-                                                        <MissingScore />
-                                                    )}
-                                                </span>
-                                            );
-                                        })
-                                    ) : (
-                                        <span
-                                            className={cn(
-                                                "whitespace-nowrap text-right font-mono text-xs tabular-nums",
-                                                sideClass(analysisSide),
-                                            )}
-                                        >
-                                            <span className="sr-only">
-                                                {t("study.moveList.evaluationLabel")}{" "}
-                                            </span>
-                                            {analysisText || <MissingScore />}
-                                        </span>
-                                    )}
-                                    {hasSource && (
-                                        <span
-                                            className={cn(
-                                                "whitespace-nowrap text-right font-mono text-xs tabular-nums opacity-70",
-                                                sideClass(
-                                                    sourceText
-                                                        ? displayScoreSide(sourceScore)
-                                                        : null,
-                                                ),
-                                            )}
-                                        >
-                                            <span className="sr-only">
-                                                {t("study.moveList.importedEvaluationLabel")}{" "}
-                                            </span>
-                                            {sourceText || <MissingScore />}
-                                        </span>
-                                    )}
+                                    <StudyMoveScores
+                                        nodeId={nodeId}
+                                        evaluation={node.eval}
+                                        liveHere={live?.nodeId === nodeId ? live : undefined}
+                                        selected={comparing ? comparison.selected : undefined}
+                                        hasSource={hasSource}
+                                        sourceScore={stored?.source?.score ?? null}
+                                    />
                                 </button>
                                 {siblings.length > 0 && (
                                     // 分岐は同じ手数の別の手なので、親子に見える線は引かず、同じ手数を薄く添えて並べる。
@@ -726,6 +667,89 @@ function StudyMoveName({
                     </span>
                 )}
             </span>
+        </>
+    );
+}
+
+// 読みの更新や手送りで、変化のない行の評価値まで整形し直さない。
+function StudyMoveScores({
+    nodeId,
+    evaluation,
+    liveHere,
+    selected,
+    hasSource,
+    sourceScore,
+}: {
+    nodeId: string;
+    evaluation: KifuNode["eval"];
+    liveHere: StudyMoveListProps["live"];
+    selected: StudyAiComparison["selected"] | undefined;
+    hasSource: boolean;
+    sourceScore: StudyScore | null;
+}) {
+    const comparing = selected !== undefined;
+    const analysisText = liveHere
+        ? formatStudyScore(liveHere.score)
+        : formatEval(evaluation?.scoreCp, evaluation?.scoreMate);
+    const analysisSide = !analysisText
+        ? null
+        : liveHere
+          ? displayScoreSide(liveHere.score)
+          : kifuEvalAdvantage(evaluation?.scoreCp, evaluation?.scoreMate);
+    const scores = comparing
+        ? selected.map((ai) => {
+              if (ai.number === 1 && liveHere) return liveHere.score;
+              const result = ai.results.get(nodeId)?.result;
+              return result ? studyBestCandidate(result)?.score : null;
+          })
+        : [];
+    const primarySide = studyScoreSide(scores[0]);
+
+    const sourceText = formatStudyScore(sourceScore);
+    return (
+        <>
+            {comparing ? (
+                selected.map((ai, i) => {
+                    const side = studyScoreSide(scores[i]);
+                    return (
+                        <span
+                            key={ai.key}
+                            className={cn(
+                                "whitespace-nowrap text-right font-mono text-xs tabular-nums",
+                                primarySide && side && primarySide !== side && "font-bold",
+                            )}
+                        >
+                            <span className="sr-only">
+                                {t("study.moveList.aiEvaluationLabel", {
+                                    name: ai.name,
+                                })}
+                            </span>
+                            {formatStudyScore(scores[i]) || <MissingScore />}
+                        </span>
+                    );
+                })
+            ) : (
+                <span
+                    className={cn(
+                        "whitespace-nowrap text-right font-mono text-xs tabular-nums",
+                        sideClass(analysisSide),
+                    )}
+                >
+                    <span className="sr-only">{t("study.moveList.evaluationLabel")} </span>
+                    {analysisText || <MissingScore />}
+                </span>
+            )}
+            {hasSource && (
+                <span
+                    className={cn(
+                        "whitespace-nowrap text-right font-mono text-xs tabular-nums opacity-70",
+                        sideClass(sourceText ? displayScoreSide(sourceScore) : null),
+                    )}
+                >
+                    <span className="sr-only">{t("study.moveList.importedEvaluationLabel")} </span>
+                    {sourceText || <MissingScore />}
+                </span>
+            )}
         </>
     );
 }

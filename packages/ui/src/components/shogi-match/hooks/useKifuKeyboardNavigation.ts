@@ -9,6 +9,8 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import { isPlainKifuInput, KIFU_NAVIGATION_KEYS } from "../utils/kifuNavigation";
 
 interface UseKifuKeyboardNavigationOptions {
+    /** 有効なキー・ホイール操作で手を送る直前に呼ぶ。 */
+    onNavigateInput?: (repeat: boolean) => void;
     /** 1手進む */
     onForward: () => void;
     /** 1手戻る */
@@ -36,6 +38,7 @@ interface UseKifuKeyboardNavigationOptions {
  * - マウスホイール下: 1手進む
  */
 export function useKifuKeyboardNavigation({
+    onNavigateInput,
     onForward,
     onBack,
     onToStart,
@@ -78,6 +81,7 @@ export function useKifuKeyboardNavigation({
             return;
         }
 
+        onNavigateInput?.(event.repeat);
         switch (event.key) {
             case "ArrowLeft":
             case "ArrowUp":
@@ -109,6 +113,7 @@ export function useKifuKeyboardNavigation({
 
         event.preventDefault();
 
+        onNavigateInput?.(false);
         if (event.deltaY > 0) {
             // 下にスクロール = 1手進む
             onForward();
