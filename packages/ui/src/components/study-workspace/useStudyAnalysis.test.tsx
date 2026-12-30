@@ -2121,6 +2121,37 @@ describe("useStudyAnalysis", () => {
         },
     );
 
+    it("読み終えた深さの無い保存済みの結果は、解析済みに数えない", async () => {
+        const { doc, ids } = createTestStudy();
+        const engine = createEngineOption();
+        const { result } = renderHook(() => useHarness(doc, [engine.option]));
+        await act(async () => {
+            await result.current.controller.startFull();
+        });
+        await waitFor(() => expect(result.current.controller.fullTargetCount).toBe(0));
+        const analyzed = result.current.doc;
+        const broken = {
+            ...analyzed,
+            layers: analyzed.layers.map((layer) => {
+                const saved = layer.results[ids[2]];
+                const [best] = saved.candidates;
+                return {
+                    ...layer,
+                    results: {
+                        ...layer.results,
+                        [ids[2]]: {
+                            ...saved,
+                            depth: 0,
+                            candidates: [{ ...best, score: cp(32_001), depth: 0 }],
+                        },
+                    },
+                };
+            }),
+        };
+        const reopened = renderHook(() => useHarness(broken, [engine.option]));
+        expect(reopened.result.current.controller.fullTargetCount).toBe(1);
+    });
+
     it("再現できない変化の局面は解析件数にもジョブにも含めない", async () => {
         const { doc, ids } = createTestStudy();
         const withIllegalBranch = applyStudyOps(doc, [

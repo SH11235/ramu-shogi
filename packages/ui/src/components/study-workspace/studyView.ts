@@ -8,6 +8,7 @@
 
 import {
     compareStudyAnalysisPriority,
+    isStudyResultUnset,
     type KifuNode,
     type KifuTree,
     legacyStudyMode,
@@ -556,6 +557,7 @@ export function studyDisplayResults(
                 ? studyLegacyRequest(layer.spec, legacyStudyMode(layer))
                 : null;
         for (const [nodeId, result] of Object.entries(layer.results)) {
+            if (isStudyResultUnset(result)) continue;
             const priority = request ? { ...result, request } : result;
             const current = priorities.get(nodeId);
             if (!current || compareStudyAnalysisPriority(priority, current) > 0) {

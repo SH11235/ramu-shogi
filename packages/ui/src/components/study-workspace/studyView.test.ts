@@ -596,6 +596,11 @@ it("結果の少ない AI を選んでも 1 番にし、同じ AI の設定の�
     expect(studyDisplayResults(compared, TEST_LAYER_ID).get(ids[1])?.layer.id).toBe(DEEP_LAYER_ID);
 });
 
+it("読み終えた深さの無い保存済みの結果は、表示に使わない", () => {
+    const { doc, ids } = createTestStudy([cp(30), cp(32_001), cp(-32_001), cp(32_000)]);
+    expect([...studyDisplayResults(doc, TEST_LAYER_ID).keys()]).toEqual([ids[0], ids[3]]);
+});
+
 it("結果の数が逆転しても AI の番号はノートのレイヤー順に保つ", () => {
     const { doc, ids } = createTestStudy([cp(5)]);
     const first = doc.layers[0];

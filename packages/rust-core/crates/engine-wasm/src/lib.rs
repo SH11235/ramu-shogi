@@ -599,8 +599,11 @@ fn emit_bestmove(result: SearchResult) {
 fn score_fields(value: Value) -> (Option<i32>, Option<i32>) {
     // Match the logic in SearchInfo::to_usi_string:
     // Only treat as mate score if it's a true mate score AND within valid range
-    // Boundary values like ±INFINITE should be treated as CP scores
-    if value.is_mate_score() && value.raw().abs() < Value::INFINITE.raw() {
+    if value.raw().abs() >= Value::INFINITE.raw() {
+        // The search returns this initial value when it stops before finishing the first depth.
+        // The best move is still valid, but there is no score to report.
+        (None, None)
+    } else if value.is_mate_score() {
         let mate_ply = value.mate_ply();
         let signed = if value.is_loss() { -mate_ply } else { mate_ply };
         (None, Some(signed))
@@ -1417,6 +1420,16 @@ mod tests {
     use rshogi_core::eval::{MaterialLevel, get_material_level, is_material_enabled};
     use rshogi_core::nnue::get_fv_scale_override;
     use rshogi_core::position::SFEN_HIRATE;
+
+    #[test]
+    fn score_fields_omits_the_initial_value_and_keeps_real_scores() {
+        for unset in [Value::INFINITE, -Value::INFINITE] {
+            assert_eq!(score_fields(unset), (None, None));
+        }
+        assert_eq!(score_fields(Value::new(-120)), (Some(-120), None));
+        assert_eq!(score_fields(Value::mate_in(3)), (None, Some(3)));
+        assert_eq!(score_fields(Value::mated_in(4)), (None, Some(-4)));
+    }
 
     #[test]
     fn nnue_buffer_reclaim_only_releases_idle_mate_and_next_request_rebuilds_it() {

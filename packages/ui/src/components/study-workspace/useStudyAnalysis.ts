@@ -15,6 +15,7 @@ import {
     createStudyAnalysisCollector,
     DEFAULT_PRESET_KEY,
     isStudyPassMove,
+    isStudyResultUnset,
     type KifuTree,
     legacyStudyMode,
     type NnueMeta,
@@ -455,6 +456,7 @@ function studyAnalysisTargets(
         if (
             !layers.some((layer) => {
                 const result = layer.results[id];
+                if (result && isStudyResultUnset(result)) return false;
                 return layer.spec.version === 1
                     ? result?.completion === "completed"
                     : result?.coverage?.read || (result?.coverage?.fullTimeMs ?? -1) >= timeMs;
