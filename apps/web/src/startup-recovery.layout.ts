@@ -186,21 +186,26 @@ test("盤の準備の前に URL で別のページを開いたら、選んだ対
     await expect(pauseButton(page)).toHaveCount(0);
 });
 
-test("読み直しを待つ間に別の画面へ移りかけて戻っても、読み直して開く", async ({ page }) => {
-    const loads = await missAssets(page, WASM, 4);
-    // 移った先の JS が届かず、元の画面が残ったままにする
-    await page.route(/\/assets\/RshogiViewerListPage-[^/]+\.js$/, () => {});
-    await page.goto("/privacy");
-    await openPlay(page);
-    // 4 回目の失敗のあとは次の読み直しまで 4 秒ある
-    await expect.poll(loads, { timeout: 15_000 }).toBe(4);
-    await page.waitForFunction(() => document.documentElement.dataset.staleReload);
-    await page.getByRole("link", { name: "観戦", exact: true }).first().click();
-    await page.waitForFunction(() => !document.documentElement.dataset.staleReload);
-    await page.goBack();
-    await expect.poll(loads, { timeout: 15_000 }).toBe(5);
-    await expect(startButton(page)).toBeEnabled({ timeout: 15_000 });
-});
+// 移った先の待ち画面が出ても、元の画面は隠れて残り、戻るとそのまま出てくる
+for (const pending of [false, true]) {
+    test(`読み直しを待つ間に別の画面へ移りかけて、待ち画面が${pending ? "出た後" : "出る前"}に戻っても、読み直して開く`, async ({
+        page,
+    }) => {
+        const loads = await missAssets(page, WASM, 4);
+        await page.route(/\/assets\/RshogiViewerListPage-[^/]+\.js$/, () => {});
+        await page.goto("/privacy");
+        await openPlay(page);
+        // 4 回目の失敗のあとは次の読み直しまで 4 秒ある
+        await expect.poll(loads, { timeout: 15_000 }).toBe(4);
+        await page.waitForFunction(() => document.documentElement.dataset.staleReload);
+        await page.getByRole("link", { name: "観戦", exact: true }).first().click();
+        await page.waitForFunction(() => !document.documentElement.dataset.staleReload);
+        if (pending) await expect(page.getByText("読み込み中...", { exact: true })).toBeVisible();
+        await page.goBack();
+        await expect.poll(loads, { timeout: 15_000 }).toBe(5);
+        await expect(startButton(page)).toBeEnabled({ timeout: 15_000 });
+    });
+}
 
 test("起動用の JS がずっと 404 なら、読み直しを止めて伝える", async ({ page }) => {
     await page.clock.install();

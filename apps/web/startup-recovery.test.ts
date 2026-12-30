@@ -39,7 +39,6 @@ function nextPage() {
     window.clearTimeout(Number(dataset.staleReload));
     delete dataset.staleReload;
     delete dataset.leftAt;
-    delete dataset.openedAt;
 }
 
 const ENTRY = { type: "module", src: "/assets/index-a.js" };

@@ -84,9 +84,7 @@ export function reloadForStaleDeploy(canWait = false): boolean {
     try {
         const now = Date.now();
         const [count, at] = (sessionStorage.getItem(storageKey) ?? "").split(":").map(Number);
-        // 画面を出せないまま失敗したページは、失敗が分かるまでの長さによらず、直前の読み直しの続きと数える
-        const since = canWait ? Number(dataset.openedAt ?? now) : now;
-        const used = since - at < resetAfterMs ? count : 0;
+        const used = now - at < resetAfterMs ? count : 0;
         const delay = delays[used];
         if (delay === undefined || ((delay > 0 || isLeaving()) && !canWait)) return false;
         // 予約の時点では数えない。期限の切れた回数をここで消し、書き込めることも確かめる
@@ -128,7 +126,6 @@ export function recoverStartup(
     reload: (canWait: boolean) => boolean,
     showFailure: () => void,
 ): void {
-    document.documentElement.dataset.openedAt = String(Date.now());
     // Firefox は別のページへ移り始めると取得中の JS を中断し、404 と同じ失敗にするので、見分けるために記録する
     window.addEventListener("beforeunload", () => {
         document.documentElement.dataset.leftAt = String(Date.now());

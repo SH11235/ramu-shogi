@@ -15,7 +15,6 @@ const openNextPage = () => {
     window.clearTimeout(Number(dataset.staleReload));
     delete dataset.staleReload;
     delete dataset.leftAt;
-    delete dataset.openedAt;
 };
 
 afterEach(openNextPage);
@@ -193,20 +192,6 @@ describe("reloadForStaleDeploy / reloadOnStaleAsset", () => {
         reloadSpy.mockClear();
         expect(reloadForStaleDeploy()).toBe(true);
         expect(reloadSpy).toHaveBeenCalledTimes(1);
-    });
-
-    it("失敗が分かるまで毎回 1 分以上かかっても、使い切ったら止める", () => {
-        for (let i = 0; i < 6; i++) {
-            dataset.openedAt = String(Date.now());
-            vi.advanceTimersByTime(90_000);
-            expect(reloadForStaleDeploy(true)).toBe(true);
-            vi.advanceTimersByTime(16_000);
-            expect(reloadSpy).toHaveBeenCalledTimes(i + 1);
-            openNextPage();
-        }
-        dataset.openedAt = String(Date.now());
-        vi.advanceTimersByTime(90_000);
-        expect(reloadForStaleDeploy(true)).toBe(false);
     });
 
     it("予約の後で回数を書き込めなくなっても、待ったまま止まらずに読み直す", () => {

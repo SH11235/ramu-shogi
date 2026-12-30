@@ -566,7 +566,7 @@ router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation, pathChanged })
         // 失敗した画面の読み直しを待つ間に別の画面へ移ったら、移った先を読み直さない
         if (cancelStaleReload()) reloadCancelled = true;
     } else if (reloadCancelled) {
-        // 移った先が出る前に戻ると、失敗した画面が外れずに残っているので、予約し直す
+        // 移った先を読み終える前に戻ると、待ったままの元の画面がまた出てくるので、予約し直す
         reloadCancelled = false;
         reloadForStaleDeploy(true);
     }
