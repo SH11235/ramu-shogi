@@ -39,6 +39,7 @@ export {
 export { EngineControlPanel } from "./components/engine-control-panel";
 export { PAGE_TITLE_CLASS, SECTION_TITLE_CLASS } from "./components/heading-styles";
 export { Input } from "./components/input";
+export { ListFrame } from "./components/list-frame";
 export {
     ListRow,
     ListRows,
