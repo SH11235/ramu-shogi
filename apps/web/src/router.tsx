@@ -7,8 +7,10 @@ import type {
     ListPublicGamesResponse,
     RoomInfo,
 } from "@shogi/api-contract";
+import { cn } from "@shogi/design-system";
 import { t, tRich } from "@shogi/i18n";
 import { normalizeRshogiGameBrowserSearch } from "@shogi/ui/game-viewer/search";
+import { Button } from "@shogi/ui/primitives/button";
 import { createRootRoute, createRoute, createRouter, Link, redirect } from "@tanstack/react-router";
 import { useLayoutEffect, useState } from "react";
 import { AppProviders } from "./AppProviders";
@@ -17,7 +19,9 @@ import { LanguageMenu } from "./components/LanguageMenu";
 import { NotFoundPage } from "./components/NotFoundPage";
 import { PageContainer } from "./components/PageContainer";
 import { PageHeader } from "./components/PageHeader";
+import { PAGE_TITLE_CLASS } from "./components/PageHeading";
 import { PageLoading } from "./components/PageLoading";
+import { useIsOnline } from "./hooks/useIsOnline";
 import { clearPlayHandoff } from "./lib/playHandoff";
 import { lazyRouteComponent } from "./platform/lazy-route-component";
 import { startupLocale } from "./platform/locale";
@@ -47,6 +51,12 @@ const playRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/play",
     component: lazyRouteComponent(() => import("./App")),
+    // 見出しは画面の並びによって場所が変わるので付けない
+    pendingComponent: () => (
+        <PageLoading
+            items={[{ label: t("seo.siteName"), to: "/" }, { label: t("seo.feature.play.label") }]}
+        />
+    ),
 });
 
 const onlineRoute = createRoute({
@@ -410,26 +420,27 @@ function ErrorContent({
     error: unknown;
     showOnlineLink?: boolean;
 }) {
+    const isOnline = useIsOnline();
     const message = error instanceof Error ? error.message : String(error);
     return (
         <>
-            <p className="text-destructive">{t("app.router.routeLoadError")}</p>
-            <p className="text-xs text-wafuu-sumi-light">{message}</p>
-            <button
-                type="button"
-                onClick={() => window.location.reload()}
-                className="inline-flex min-h-10 items-center self-start text-sm text-wafuu-sumi-light hover:text-wafuu-sumi"
-            >
-                {t("common.reloadButton")}
-            </button>
-            {showOnlineLink && (
-                <Link
-                    to="/online"
-                    className="inline-flex min-h-10 items-center self-start text-sm text-wafuu-sumi-light hover:text-wafuu-sumi"
-                >
-                    {t("seo.feature.online.label")}
-                </Link>
-            )}
+            <h1 className={PAGE_TITLE_CLASS}>{t("app.router.errorBreadcrumbLabel")}</h1>
+            {/* 2 つの文を同じ場所に重ね、通信が切れたり戻ったりしても下のボタンを動かさない */}
+            <div className="grid *:col-start-1 *:row-start-1">
+                <p className={cn(!isOnline && "invisible")}>{t("app.router.routeLoadError")}</p>
+                <p className={cn(isOnline && "invisible")}>{t("app.offlineReloadMessage")}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+                <Button disabled={!isOnline} onClick={() => window.location.reload()}>
+                    {t("common.reloadButton")}
+                </Button>
+                {showOnlineLink && (
+                    <Button asChild variant="outline">
+                        <Link to="/online">{t("seo.feature.online.label")}</Link>
+                    </Button>
+                )}
+            </div>
+            {isOnline && <p className="wrap-anywhere text-xs text-wafuu-sumi-light">{message}</p>}
         </>
     );
 }
@@ -463,8 +474,9 @@ function DefaultErrorComponent({
             <PageHeader
                 items={[
                     { label: t("seo.siteName"), to: "/" },
-                    { label: t("app.router.errorBreadcrumbLabel") },
+                    { label: t("app.router.errorBreadcrumbLabel"), hideOnMobile: true },
                 ]}
+                right={<HeaderNav />}
             />
             <PageContainer width="form">
                 <ErrorContent error={error} showOnlineLink={showOnlineLink} />
@@ -509,7 +521,6 @@ const roomRoute = createRoute({
             }
             destination={{ to: "/online", label: t("app.router.reenterRoomIdButton") }}
             secondaryDestination={{ to: "/online/create", label: t("app.router.createRoomButton") }}
-            headerRight={<HeaderNav />}
         />
     ),
     validateSearch: (search: Record<string, unknown>) => ({

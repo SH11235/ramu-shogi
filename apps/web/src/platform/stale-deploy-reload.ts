@@ -50,6 +50,7 @@ export const isStaleAssetError = (error: unknown): boolean => {
  *
  * 別のページへ移り始めた直後 (`recoverStartup` が時刻を記録する) は、読み直すと移動を取り消してしまうので先へ延ばす。
  * 移動が済めば予約はページごと消え、離脱の確認で留まるか「戻る」で復元されれば、その後に読み直す。
+ * 待つ間に圏外になったときも、通信が戻るまで先へ延ばす。
  */
 export function reloadForStaleDeploy(canWait = false): boolean {
     const storageKey = "ramu-shogi:stale-asset-reloads";
@@ -59,11 +60,13 @@ export function reloadForStaleDeploy(canWait = false): boolean {
     const resetAfterMs = 60_000;
     const leavingMs = 10_000;
     const { dataset } = document.documentElement;
+    // 圏外で読み直すと、アプリごと消えてブラウザのエラー画面になる
+    if (navigator.onLine === false) return false;
     if (dataset.staleReload) return true;
 
     const isLeaving = () => Date.now() - Number(dataset.leftAt ?? 0) < leavingMs;
     const reload = () => {
-        if (isLeaving()) {
+        if (isLeaving() || navigator.onLine === false) {
             dataset.staleReload = String(window.setTimeout(reload, leavingMs));
             return;
         }
