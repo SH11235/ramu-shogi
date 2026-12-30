@@ -16,10 +16,10 @@ type PlayerSeat = "b" | "w";
 
 const useDevLogin = process.env.E2E_DEV_LOGIN === "true";
 
-const SEAT_LABEL: Record<PlayerSeat | "s", string> = {
-    b: "先手として参加する",
-    w: "後手として参加する",
-    s: "観戦者として参加する",
+const SEAT_LABEL: Record<PlayerSeat | "s", RegExp> = {
+    b: /^先手で参加/,
+    w: /^後手で参加/,
+    s: /^観戦する$/,
 };
 const NAMES: Record<PlayerSeat, string> = { b: "先手テスト", w: "後手テスト" };
 
@@ -350,6 +350,8 @@ test.describe("オンライン対局", () => {
         await expect(b.getByPlaceholder(/^例: lnsgkgsnl/)).toBeVisible();
         await expect(b.getByText("接続しました。対局開始を待っています...")).toBeVisible();
 
+        // 一覧は閉じ終えてから欄へ焦点を戻すので、その前に打ち始めると途中から入らない
+        await expect(b.getByRole("combobox", { name: "開始局面を選択" })).toBeFocused();
         // 入力途中の不正な SFEN は無視されて接続は保たれ、入力し終えた局面で始まる
         await b
             .getByPlaceholder(/^例: lnsgkgsnl/)
@@ -486,6 +488,81 @@ test.describe("オンライン対局", () => {
         await closeAll(contextB, contextW);
     });
 
+    test("先手が画面を閉じている間に後手が参加しても時計は進まず、先手が戻ると始まる", async ({
+        browser,
+        request,
+    }) => {
+        const roomId = await createRoom(request);
+        const contextB = await newContext(browser, 1);
+        const contextW = await newContext(browser, 2);
+        const b = await contextB.newPage();
+        const w = await contextW.newPage();
+
+        await joinRoom(b, roomId, "b", NAMES.b);
+        await expect(b.getByText("接続しました。対局開始を待っています...")).toBeVisible();
+        await b.goto("about:blank");
+
+        await joinRoom(w, roomId, "w", NAMES.w);
+        const waiting = w.getByText("相手が戻るのを待っています。戻ると始まります");
+        await expectUnchangedFor(w, 2_000, () => expect(waiting).toBeVisible());
+
+        await b.goto(`/online/${roomId}`);
+        await expectBoard(b);
+        await expectBoard(w);
+        await expect(w.getByText(/^残り (10:00|9:5\d)$/).filter({ visible: true })).toHaveCount(2);
+
+        await closeAll(contextB, contextW);
+    });
+
+    test("待機中に席を離れると、反対の席で参加し直して対局できる", async ({ browser, request }) => {
+        const roomId = await createRoom(request);
+        const contextB = await newContext(browser, 1);
+        const contextW = await newContext(browser, 2);
+        const b = await contextB.newPage();
+        const w = await contextW.newPage();
+
+        await joinRoom(w, roomId, "b", NAMES.w);
+        await w.getByRole("button", { name: "席を離れる" }).click();
+        await w.getByRole("button", { name: SEAT_LABEL.w }).click();
+        await expect(w.getByText("接続しました。対局開始を待っています...")).toBeVisible();
+
+        await joinRoom(b, roomId, "b", NAMES.b);
+        await expectBoard(b);
+        await expectBoard(w);
+        const match: Match = { roomId, b, w, contexts: { b: contextB, w: contextW } };
+        await playMoveOnBoth(match, "b", "7g", "7f", "先手の歩");
+        await playMoveOnBoth(match, "w", "3c", "3d", "後手の歩");
+
+        await closeAll(contextB, contextW);
+    });
+
+    test("別のタブで席を離れると、残ったタブは席を取り返さずに参加前へ戻る", async ({
+        browser,
+        request,
+    }) => {
+        const roomId = await createRoom(request);
+        const contextB = await newContext(browser, 1);
+        const first = await contextB.newPage();
+        const second = await contextB.newPage();
+
+        await joinRoom(first, roomId, "b", NAMES.b);
+        await expect(first.getByText("接続しました。対局開始を待っています...")).toBeVisible();
+        await second.goto(`/online/${roomId}`);
+        await second.getByRole("button", { name: "席を離れる" }).click();
+        await expect(second.getByRole("button", { name: SEAT_LABEL.b })).toBeEnabled();
+
+        await expect(
+            first.getByText("別のタブで席を離れたため、参加前の画面に戻りました"),
+        ).toBeVisible();
+        await expectUnchangedFor(first, 2_000, async () => {
+            const response = await request.get(`/api/rooms/${roomId}`);
+            const room = (await response.json()) as { players: { b: unknown } };
+            expect(room.players.b).toBeNull();
+        });
+
+        await closeAll(contextB);
+    });
+
     test("待機中にサーバーがエラーを返して接続が切れても、再読み込みすると元の席に戻れる", async ({
         browser,
         request,
@@ -513,7 +590,7 @@ test.describe("オンライン対局", () => {
         await expect(b.getByRole("alert")).toHaveText(LOST_CONNECTION_NOTICE);
         await expect(b.getByText("接続しました。対局開始を待っています...")).toHaveCount(0);
         // 席は残っているので、参加し直す入口は出さない（相手の席に入れてしまう）
-        await expect(b.getByRole("button", { name: /参加する|満席です|接続中/ })).toHaveCount(0);
+        await expect(b.getByRole("button", { name: /で参加|観戦する|接続中/ })).toHaveCount(0);
 
         await b.getByRole("button", { name: "再読み込み" }).click();
         await expect(b.getByText("接続しました。対局開始を待っています...")).toBeVisible();
@@ -788,6 +865,25 @@ test.describe("オンライン対局", () => {
         await expectSquare(s, "3c", "後手の歩");
 
         await playMoveOnBoth(match, "b", "2g", "2f", "先手の歩");
+        await closeAll(match.contexts.b, match.contexts.w, contextS);
+    });
+
+    test("観戦者が入ると人数が対局者に見え、観戦をやめると画面から出て人数が減る", async ({
+        browser,
+        request,
+    }) => {
+        const match = await startMatch(browser, request);
+        const contextS = await newContext(browser);
+        const s = await contextS.newPage();
+        await joinRoom(s, match.roomId, "s", "観戦者テスト");
+        await expectBoard(s);
+        const count = match.b.getByText("観戦者: 1 人").filter({ visible: true });
+        await expect(count).toHaveCount(1);
+
+        await s.getByRole("button", { name: "観戦をやめる" }).click();
+        await expect(s).toHaveURL(/\/$/);
+        await expect(count).toHaveCount(0);
+
         await closeAll(match.contexts.b, match.contexts.w, contextS);
     });
 

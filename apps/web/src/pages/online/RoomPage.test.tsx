@@ -31,12 +31,14 @@ vi.mock("@shogi/engine-wasm", () => ({
 
 // @tanstack/react-router のモック
 const mockNavigate = vi.fn();
+const mockInvalidate = vi.fn();
 let currentRoomId = "test-room";
 vi.mock("@tanstack/react-router", () => ({
     Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
     useNavigate: () => mockNavigate,
     useLocation: () => ({ pathname: "/online/test-room" }),
     useParams: () => ({ roomId: currentRoomId }),
+    useRouter: () => ({ invalidate: mockInvalidate }),
     // loader data は routeApi.useLoaderData() 経由で提供される
     getRouteApi: (_path: string) => ({
         useLoaderData: () => ROOM_INFO,
@@ -214,6 +216,7 @@ const { AppDialogHost } = await import("../../components/AppDialogs");
 describe("RoomPage", () => {
     beforeEach(() => {
         mockNavigate.mockClear();
+        mockInvalidate.mockClear();
         vi.mocked(openStudyFromGameRecord)
             .mockReset()
             .mockResolvedValue({ studyId: "note-1", existing: false });
@@ -231,19 +234,13 @@ describe("RoomPage", () => {
     // ローディング中・エラー表示は TanStack Router の pendingComponent / errorComponent に移動済み
     // → router.tsx レベルでテスト対象
 
-    it("招待リンクのコピーボタンは、成功の文言の幅を初めから取る", async () => {
-        render(<RoomPage />);
-        const button = await screen.findByRole("button", { name: "コピー" });
-        expect(button.textContent).toContain("コピー済み");
-    });
-
     it("部屋の情報の読み込み後、参加フォームを表示する", async () => {
         render(<RoomPage />);
         await waitFor(() => {
             expect(screen.getByRole("heading", { name: "対局ルーム" })).toBeTruthy();
             expect(screen.getByRole("heading", { name: "参加する" })).toBeTruthy();
-            expect(screen.getByText("招待リンク")).toBeTruthy();
         });
+        expect(screen.queryByText("招待リンク")).toBeNull();
     });
 
     it.each([
@@ -283,24 +280,55 @@ describe("RoomPage", () => {
         }
     });
 
-    it("招待リンクのコピーに失敗したら手動でコピーでき、再試行の成功を表示する", async () => {
-        const writeText = vi
-            .fn()
-            .mockRejectedValueOnce(new Error("denied"))
-            .mockResolvedValue(undefined);
-        vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    it("参加前の席のボタンに、空席か、着いている人の名前と在席の状態を出す", () => {
+        const previous = ROOM_INFO.players;
+        ROOM_INFO.players = { b: { name: "Carol", online: false }, w: null } as never;
+        try {
+            render(<RoomPage />);
+            fireEvent.change(screen.getByLabelText(/名前/), { target: { value: "Alice" } });
+            const taken = screen.getByRole<HTMLButtonElement>("button", { name: /Carol/ });
+            expect(taken.textContent).toBe("先手Carol離席中");
+            expect(taken.disabled).toBe(true);
+            const open = screen.getByRole<HTMLButtonElement>("button", { name: /空席/ });
+            expect(open.textContent).toBe("後手で参加空席");
+            expect(open.disabled).toBe(false);
+            expect(screen.queryByText(/席を選ぶと参加できます/)).toBeNull();
+        } finally {
+            ROOM_INFO.players = previous;
+        }
+    });
+
+    it("設定の要約に、待ったの有無と、使わない設定も「なし」と出す", () => {
         render(<RoomPage />);
-        const link = await screen.findByRole<HTMLInputElement>("textbox", { name: "招待リンク" });
-        const button = screen.getByRole("button", { name: "コピー" });
-        button.focus();
-        fireEvent.click(button);
-        expect((await screen.findByRole("alert")).textContent).toContain("手動でコピー");
-        expect(document.activeElement).toBe(link);
-        expect([link.selectionStart, link.selectionEnd]).toEqual([0, link.value.length]);
-        fireEvent.click(button);
-        await screen.findByRole("button", { name: "コピー済み" });
-        expect(writeText).toHaveBeenLastCalledWith(link.value);
-        expect(screen.queryByRole("alert")).toBeNull();
+        const items = [...screen.getByRole("list", { name: "対局設定" }).children].map((item) =>
+            item.textContent?.replace(/·$/, ""),
+        );
+        expect(items).toEqual([
+            "10分 + 秒読み30秒",
+            "平手",
+            "パス権なし",
+            "待ったなし",
+            "AI サポートなし",
+        ]);
+    });
+
+    it("名前が空なら参加できない理由を 3 つのボタンに結び、入れたら名前の説明に戻す", () => {
+        render(<RoomPage />);
+        const buttons = [/^先手で参加/, /^後手で参加/, "観戦する"].map((name) =>
+            screen.getByRole<HTMLButtonElement>("button", { name }),
+        );
+        for (const button of buttons) {
+            expect(button.disabled).toBe(true);
+            expect(describedTexts(button)).toEqual(["名前を入れると参加できます"]);
+        }
+
+        const nameField = screen.getByLabelText(/名前/);
+        fireEvent.change(nameField, { target: { value: "Alice" } });
+        for (const button of buttons) {
+            expect(button.disabled).toBe(false);
+            expect(button.getAttribute("aria-describedby")).toBeNull();
+        }
+        expect(describedTexts(nameField)).toEqual(["相手と観戦する人に表示されます"]);
     });
 
     function describedTexts(field: HTMLElement): (string | null | undefined)[] {
@@ -317,7 +345,7 @@ describe("RoomPage", () => {
             render(<RoomPage />);
             fireEvent.change(screen.getByLabelText(/名前/), { target: { value: "Alice" } });
             await act(async () => {
-                fireEvent.click(screen.getByRole("button", { name: "先手として参加する" }));
+                fireEvent.click(screen.getByRole("button", { name: /^先手で参加/ }));
             });
 
             const nameField = screen.getByLabelText(/名前/);
@@ -345,7 +373,7 @@ describe("RoomPage", () => {
         render(<RoomPage />);
         fireEvent.change(screen.getByLabelText(/名前/), { target: { value: "Bob" } });
         await act(async () => {
-            fireEvent.click(screen.getByRole("button", { name: "先手として参加する" }));
+            fireEvent.click(screen.getByRole("button", { name: /^先手で参加/ }));
         });
 
         expect(describedTexts(screen.getByLabelText(/名前/))[1]).toBe(
@@ -510,7 +538,7 @@ describe("RoomPage", () => {
             render(<RoomPage />);
             fireEvent.change(screen.getByLabelText(/名前/), { target: { value: "Carol" } });
             await act(async () => {
-                fireEvent.click(screen.getByRole("button", { name: "観戦者として参加する" }));
+                fireEvent.click(screen.getByRole("button", { name: "観戦する" }));
             });
             await deliverOnOpen("test-room", [
                 {
@@ -741,7 +769,7 @@ describe("RoomPage", () => {
                 render(<RoomPage />);
                 fireEvent.change(screen.getByLabelText(/名前/), { target: { value: "Carol" } });
                 await act(async () => {
-                    fireEvent.click(screen.getByRole("button", { name: "観戦者として参加する" }));
+                    fireEvent.click(screen.getByRole("button", { name: "観戦する" }));
                 });
                 await deliverOnOpen("test-room", [
                     {
@@ -1407,7 +1435,7 @@ describe("RoomPage", () => {
             await act(async () => {
                 fireEvent.click(
                     screen.getByRole("button", {
-                        name: seat === "b" ? "先手として参加する" : "後手として参加する",
+                        name: seat === "b" ? /^先手で参加/ : /^後手で参加/,
                     }),
                 );
             });
@@ -1447,11 +1475,99 @@ describe("RoomPage", () => {
                 .getAttribute("aria-label") as string;
         }
 
-        it("SFEN 直接入力に切り替えただけでは、対局設定の開始局面は送った局面のまま入力待ちと出す", async () => {
+        it("参加すると招待リンクを出し、コピーボタンは成功の文言の幅を初めから取る", async () => {
+            await joinAndWait("b");
+            const button = await screen.findByRole("button", { name: "コピー" });
+            expect(button.textContent).toContain("コピー済み");
+        });
+
+        it("招待リンクのコピーに失敗したら手動でコピーでき、再試行の成功を表示する", async () => {
+            const writeText = vi
+                .fn()
+                .mockRejectedValueOnce(new Error("denied"))
+                .mockResolvedValue(undefined);
+            vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+            await joinAndWait("b");
+            const link = await screen.findByRole<HTMLInputElement>("textbox", {
+                name: "招待リンク",
+            });
+            const button = screen.getByRole("button", { name: "コピー" });
+            button.focus();
+            fireEvent.click(button);
+            expect((await screen.findByRole("alert")).textContent).toContain("手動でコピー");
+            expect(document.activeElement).toBe(link);
+            expect([link.selectionStart, link.selectionEnd]).toEqual([0, link.value.length]);
+            fireEvent.click(button);
+            await screen.findByRole("button", { name: "コピー済み" });
+            expect(writeText).toHaveBeenLastCalledWith(link.value);
+            expect(screen.queryByRole("alert")).toBeNull();
+        });
+
+        it("席を離れると、保存した席を消し、部屋の情報を取り直して参加前の画面に戻る", async () => {
             const socket = await joinAndWait("b");
-            const settingsRow = (): string =>
-                screen.getByText("開始局面", { selector: "span" }).parentElement
-                    ?.textContent as string;
+            fireEvent.click(screen.getByRole("button", { name: "席を離れる" }));
+            expect(socket.sent.at(-1)).toMatchObject({ t: "leave" });
+            expect(screen.getByRole("status").textContent).toBe("席を離れています");
+            expect(
+                screen.getByRole<HTMLButtonElement>("button", { name: "席を離れる" }).disabled,
+            ).toBe(true);
+
+            await receive(socket, [{ v: 1, t: "left" }]);
+            expect(screen.getByRole("heading", { name: "参加する" })).toBeTruthy();
+            expect(localStorage.getItem("ramu_resume_token_test-room")).toBeNull();
+            expect(localStorage.getItem("ramu_seat_test-room")).toBeNull();
+            expect(mockInvalidate).toHaveBeenCalledOnce();
+        });
+
+        it("席を離れる返事が 5 秒来なければ、席に着いたまま失敗を知らせ、押し直せる", async () => {
+            await joinAndWait("b");
+            vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+            try {
+                fireEvent.click(screen.getByRole("button", { name: "席を離れる" }));
+                await act(async () => vi.advanceTimersByTime(5_000));
+            } finally {
+                vi.useRealTimers();
+            }
+            expect(screen.getByRole("status").textContent).toBe(
+                "席を離れられませんでした。もう一度お試しください",
+            );
+            expect(
+                screen.getByRole<HTMLButtonElement>("button", { name: "席を離れる" }).disabled,
+            ).toBe(false);
+        });
+
+        it("相手が離席中のまま席が埋まったら、在席の状態と、戻るのを待つことを出す", async () => {
+            const socket = await joinAndWait("w");
+            const players = (online: boolean) => ({
+                b: { name: "Carol", online },
+                w: { name: "Alice", online: true },
+            });
+            const waiting = (online: boolean): ServerMessage => ({
+                v: 1,
+                t: "snapshot",
+                payload: makeSnapshot({ status: "waiting", moves: [], players: players(online) }),
+            });
+            await receive(socket, [waiting(false)]);
+            expect(screen.getByText("Carol").nextSibling?.textContent).toBe("離席中");
+            expect(screen.getByText("Alice").nextSibling?.textContent).toBe("在席中");
+            expect(screen.getByRole("status").textContent).toBe(
+                "相手が戻るのを待っています。戻ると始まります",
+            );
+
+            await receive(socket, [waiting(true)]);
+            expect(screen.getByRole("status").textContent).toBe(
+                "接続しました。対局開始を待っています...",
+            );
+        });
+
+        /** まだ送っていない入力があるあいだだけ出る、対局に使う開始局面 */
+        const currentStart = (): string | undefined =>
+            screen.queryByText(/^今の開始局面/)?.textContent;
+        const startSelect = () =>
+            screen.getByRole("combobox", { name: "開始局面を選択" }).textContent;
+
+        it("SFEN 直接入力に切り替えただけでは、今の開始局面は送った局面のままと出し、送ったら消す", async () => {
+            const socket = await joinAndWait("b");
             const chooseStart = (label: string): void => {
                 fireEvent.keyDown(screen.getByRole("combobox", { name: "開始局面を選択" }), {
                     key: "ArrowDown",
@@ -1461,12 +1577,12 @@ describe("RoomPage", () => {
 
             chooseStart("角落ち");
             chooseStart("SFEN 直接入力");
-            expect(settingsRow()).toBe("開始局面角落ち（SFEN 入力待ち）");
+            expect(currentStart()).toBe("今の開始局面: 角落ち");
 
             fireEvent.change(screen.getByPlaceholderText(/^例: lnsgkgsnl/), {
                 target: { value: "4k4/9/9/9/9/9/9/9/4K4 b - 1" },
             });
-            expect(settingsRow()).toBe("開始局面カスタム局面");
+            expect(currentStart()).toBeUndefined();
             expect(
                 socket.sent
                     .filter((message) => message.t === "update_settings")
@@ -1479,9 +1595,6 @@ describe("RoomPage", () => {
 
         it("オンライン対局で使えない局面を入力したら、送らずにそのわけを出す", async () => {
             const socket = await joinAndWait("b");
-            const settingsRow = (): string =>
-                screen.getByText("開始局面", { selector: "span" }).parentElement
-                    ?.textContent as string;
             fireEvent.keyDown(screen.getByRole("combobox", { name: "開始局面を選択" }), {
                 key: "ArrowDown",
             });
@@ -1498,7 +1611,7 @@ describe("RoomPage", () => {
                     "オンライン対局では、先手と後手の玉が 1 枚ずつある局面だけ使えます。この局面は相手に送っていません。",
                 ),
             ).toBeTruthy();
-            expect(settingsRow()).toBe("開始局面平手");
+            expect(currentStart()).toBe("今の開始局面: 平手");
             expect(socket.sent.filter((message) => message.t === "update_settings")).toEqual([]);
 
             fireEvent.change(screen.getByPlaceholderText(/^例: lnsgkgsnl/), {
@@ -1513,34 +1626,29 @@ describe("RoomPage", () => {
             expect(socket.sent.filter((message) => message.t === "update_settings")).toEqual([]);
         });
 
-        it("SFEN 入力待ちの間に相手が開始局面を変更したら、その局面を出して入力待ちを外す", async () => {
+        it("SFEN 入力待ちの間に相手が開始局面を変更したら、その局面を選んだ状態にする", async () => {
             const socket = await joinAndWait("b");
-            const settingsRow = (): string =>
-                screen.getByText("開始局面", { selector: "span" }).parentElement
-                    ?.textContent as string;
             fireEvent.keyDown(screen.getByRole("combobox", { name: "開始局面を選択" }), {
                 key: "ArrowDown",
             });
             fireEvent.keyDown(screen.getByRole("option", { name: "SFEN 直接入力" }), {
                 key: "Enter",
             });
-            expect(settingsRow()).toBe("開始局面平手（SFEN 入力待ち）");
+            expect(currentStart()).toBe("今の開始局面: 平手");
 
             await receive(socket, [settingsUpdated(1, "handicap:rook")]);
 
-            expect(settingsRow()).toBe("開始局面飛車落ち");
+            expect(currentStart()).toBeUndefined();
+            expect(startSelect()).toBe("飛車落ち");
         });
 
-        it("開始局面を変更した後に届いた待機中の snapshot の開始局面を、対局設定に出す", async () => {
+        it("開始局面を変更した後に届いた待機中の snapshot の開始局面を、選んだ状態にする", async () => {
             const socket = await joinAndWait("b");
-            const settingsRow = (): string =>
-                screen.getByText("開始局面", { selector: "span" }).parentElement
-                    ?.textContent as string;
             fireEvent.keyDown(screen.getByRole("combobox", { name: "開始局面を選択" }), {
                 key: "ArrowDown",
             });
             fireEvent.keyDown(screen.getByRole("option", { name: "角落ち" }), { key: "Enter" });
-            expect(settingsRow()).toBe("開始局面角落ち");
+            expect(startSelect()).toBe("角落ち");
 
             const waiting = makeSnapshot({
                 eventId: 2,
@@ -1561,10 +1669,8 @@ describe("RoomPage", () => {
                 },
             ]);
 
-            expect(settingsRow()).toBe("開始局面飛車落ち");
-            expect(screen.getByRole("combobox", { name: "開始局面を選択" }).textContent).toBe(
-                "飛車落ち",
-            );
+            expect(startSelect()).toBe("飛車落ち");
+            expect(currentStart()).toBeUndefined();
         });
 
         it("待機中に再読み込みした先手は、対局開始で角落ちの盤面を開き、後手の初手を待つ", async () => {
@@ -1729,11 +1835,9 @@ describe("RoomPage", () => {
                 expect(screen.getByRole("alert").textContent).toContain(LOST_TEXT);
                 expect(screen.getByRole("button", { name: "再読み込み" })).toBeTruthy();
                 expect(screen.queryByText(WAITING_TEXT)).toBeNull();
-                expect(
-                    screen.queryByRole("button", { name: /参加する|満席です|接続中/ }),
-                ).toBeNull();
+                expect(screen.queryByRole("button", { name: /で参加|観戦する|接続中/ })).toBeNull();
                 expect(screen.queryByLabelText(/名前/)).toBeNull();
-                expect(screen.queryByText("● オンライン")).toBeNull();
+                expect(screen.queryByText("在席中")).toBeNull();
                 expect(screen.queryByRole("button", { name: /^5e / })).toBeNull();
             }
 
@@ -1833,7 +1937,7 @@ describe("RoomPage", () => {
                 render(<RoomPage />);
                 fireEvent.change(screen.getByLabelText(/名前/), { target: { value: "Alice" } });
                 await act(async () => {
-                    fireEvent.click(screen.getByRole("button", { name: "先手として参加する" }));
+                    fireEvent.click(screen.getByRole("button", { name: /^先手で参加/ }));
                 });
                 await deliverOnOpen("test-room", [
                     { v: 1, t: "error", payload: { code: "ROOM_FULL", message: "" } },
@@ -1850,11 +1954,7 @@ describe("RoomPage", () => {
                 ).toBe("相手と観戦する人に表示されます");
                 expect(screen.queryByText(LOST_TEXT)).toBeNull();
                 expect((screen.getByLabelText(/名前/) as HTMLInputElement).disabled).toBe(false);
-                for (const name of [
-                    "先手として参加する",
-                    "後手として参加する",
-                    "観戦者として参加する",
-                ]) {
+                for (const name of [/^先手で参加/, /^後手で参加/, "観戦する"]) {
                     const button = screen.getByRole("button", { name }) as HTMLButtonElement;
                     expect(button.disabled).toBe(false);
                 }
