@@ -139,6 +139,7 @@ vi.mock("./shogi-match/hooks/useMediaQuery", () => ({
 function makeMockClient(overrides: Partial<RoomClient> = {}): RoomClient {
     return {
         join: vi.fn(),
+        leave: vi.fn(),
         resume: vi.fn(),
         move: vi.fn(),
         resign: vi.fn(),
@@ -148,6 +149,7 @@ function makeMockClient(overrides: Partial<RoomClient> = {}): RoomClient {
         ack: vi.fn(),
         sync: vi.fn(),
         ping: vi.fn(),
+        wake: vi.fn(),
         takebackRequest: vi.fn(),
         takebackResponse: vi.fn(),
         takebackCancel: vi.fn(),
@@ -647,12 +649,14 @@ describe("OnlineGameView", () => {
         async function renderPlaying(
             overrides: Partial<SnapshotPayload> = {},
             seat: "b" | "s" = "b",
+            onExit?: () => void,
         ) {
             const subscribable = makeSubscribableClient();
             await act(async () => {
                 render(
                     <OnlineGameView
                         client={subscribable.client}
+                        onExit={onExit}
                         snapshot={makeSnapshot({
                             moves: FINAL_MOVES.slice(0, 2),
                             passRights: { b: 2, w: 2 },
@@ -702,6 +706,34 @@ describe("OnlineGameView", () => {
         it("観戦者には対局中から手送りがある", async () => {
             await renderPlaying({}, "s");
             expect(screen.getByRole("navigation")).toBeTruthy();
+        });
+
+        it("観戦者は対局中に観戦をやめられ、終局後はその場所で結果を開き直せる", async () => {
+            mockLayout.mockReturnValue("stacked");
+            const onExit = vi.fn();
+            const { emit } = await renderPlaying({}, "s", onExit);
+            expect(actionNames()).toEqual(["観戦をやめる", "棋譜"]);
+            fireEvent.click(screen.getByRole("button", { name: "観戦をやめる" }));
+            expect(onExit).toHaveBeenCalledOnce();
+
+            await emit(gameEndMessage(1));
+            fireEvent.click(screen.getByRole("button", { name: "盤面を見る" }));
+            expect(actionNames()).toEqual(["結果を表示", "棋譜"]);
+        });
+
+        it("対局者には観戦をやめるボタンを出さない", async () => {
+            await renderPlaying({}, "b", vi.fn());
+            expect(screen.queryByRole("button", { name: "観戦をやめる" })).toBeNull();
+        });
+
+        it("対局中に観戦者が出入りしたら、人数を今の値にする", async () => {
+            mockLayout.mockReturnValue("stacked");
+            const { emit } = await renderPlaying({ spectators: 1 });
+            expect(screen.getByText("観戦者: 1 人")).toBeTruthy();
+            await emit({ v: 1, t: "spectators", payload: { count: 3 } });
+            expect(screen.getByText("観戦者: 3 人")).toBeTruthy();
+            await emit({ v: 1, t: "spectators", payload: { count: 0 } });
+            expect(screen.queryByText(/観戦者: \d 人/)).toBeNull();
         });
     });
 

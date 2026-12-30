@@ -245,6 +245,7 @@ export function OnlineGameView({
         clockState,
         gameResult,
         offlineSeats,
+        spectators,
         passRights,
         myAnalysisRemaining,
         analysisLog,
@@ -803,7 +804,7 @@ export function OnlineGameView({
                           : undefined
                     : undefined
             }
-            spectators={!threeColumns && side === bottomSeat ? snapshot.spectators : undefined}
+            spectators={!threeColumns && side === bottomSeat ? spectators : undefined}
         />
     );
     const topHeader = playerHeader(flipBoard ? "b" : "w");
@@ -888,7 +889,7 @@ export function OnlineGameView({
     const hasAnalysis = Boolean(aiSupport || analysis);
     const sheetButtonCount = (withAnalysis: boolean) => (threeColumns ? 0 : withAnalysis ? 2 : 1);
     const inPlayCount = isSpectator
-        ? sheetButtonCount(hasAnalysis)
+        ? 1 + sheetButtonCount(hasAnalysis)
         : 1 +
           (takebackAllowed ? 1 : 0) +
           (passRights ? 1 : 0) +
@@ -938,6 +939,7 @@ export function OnlineGameView({
                                   : undefined,
                           }
                 }
+                onStopWatching={isSpectator && !gameResult ? onExit : undefined}
                 result={
                     gameResult
                         ? {
@@ -1064,7 +1066,7 @@ export function OnlineGameView({
                                         activeTab={rightTab}
                                         onChange={setRightTab}
                                     />
-                                    <SpectatorCount count={snapshot.spectators} />
+                                    <SpectatorCount count={spectators} />
                                 </div>
                                 <div
                                     className={cn(

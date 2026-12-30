@@ -23,6 +23,8 @@ interface OnlineGameActionsProps {
         /** パス権のある部屋だけ */
         pass?: { disabled: boolean; onPass: () => void };
     };
+    /** 観戦者の対局中だけ */
+    onStopWatching?: () => void;
     /** 終局後。結果のダイアログを閉じたら、このボタンがフォーカスを受け取る */
     result?: { dialogClosed: boolean; onReopen: () => void };
     /** 棋譜と解析を右の列に出している間は省く */
@@ -42,12 +44,14 @@ interface OnlineGameActionsProps {
 export function OnlineGameActions({
     layout,
     play,
+    onStopWatching,
     result,
     onOpenKifu,
     analysis,
     className,
 }: OnlineGameActionsProps): ReactElement {
     const button = cn(ACTION_BUTTON, layout === "row" ? "flex-1 text-xs" : "text-sm");
+    const fillsRow = !onOpenKifu && !analysis;
     return (
         <div
             data-game-actions=""
@@ -84,11 +88,17 @@ export function OnlineGameActions({
                     )}
                 </>
             )}
+            {onStopWatching && (
+                <button
+                    type="button"
+                    onClick={onStopWatching}
+                    className={cn(button, fillsRow && "col-span-2")}
+                >
+                    {t("onlineGame.actions.stopWatchingButton")}
+                </button>
+            )}
             {result && (
-                <ShowResultButton
-                    {...result}
-                    className={cn(button, !onOpenKifu && !analysis && "col-span-2")}
-                />
+                <ShowResultButton {...result} className={cn(button, fillsRow && "col-span-2")} />
             )}
             {onOpenKifu && (
                 <button type="button" onClick={onOpenKifu} className={button}>

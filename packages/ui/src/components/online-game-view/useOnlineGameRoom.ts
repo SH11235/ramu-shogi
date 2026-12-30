@@ -72,7 +72,8 @@ export type GameConnection =
  */
 type Incoming =
     | { t: "snapshot"; payload: SnapshotPayload; initial: boolean; resync?: number }
-    | { t: "event"; payload: RoomEvent };
+    | { t: "event"; payload: RoomEvent }
+    | { t: "spectators"; count: number };
 
 interface UseOnlineGameRoomOptions {
     client: RoomClient;
@@ -309,6 +310,12 @@ export function useOnlineGameRoom({
             );
         }
 
+        // 古い snapshot の復元が終わる前に反映すると、その snapshot の人数で上書きされるので、列に並べる
+        if (incoming.t === "spectators") {
+            dispatch({ type: "spectators", count: incoming.count });
+            return;
+        }
+
         const e = incoming.payload;
         // 終局済みルームへ再接続すると、snapshot に反映済みのイベントが後から届く。
         // 二重に適用しないよう、終局の通知以外は読み飛ばす
@@ -412,6 +419,8 @@ export function useOnlineGameRoom({
                     initial: false,
                     resync: resyncRef.current ?? undefined,
                 });
+            } else if (msg.t === "spectators") {
+                incoming.push({ t: "spectators", count: msg.payload.count });
             } else if (msg.t === "error") {
                 if (resyncRef.current !== null && SEAT_LOST_CODES.has(msg.payload.code)) {
                     rejectResync(msg.payload.code);

@@ -21,6 +21,8 @@ export interface GameState {
     clockState: ClockState;
     gameResult: GameResult | null;
     offlineSeats: Set<string>;
+    /** 今つながっている観戦者の人数 */
+    spectators: number;
     passRights: PassRightsState | null;
     myAnalysisRemaining: number | null;
     analysisLog: Array<{ seat: "b" | "w"; ply: number }>;
@@ -56,6 +58,7 @@ type GameAction =
       }
     /** serverTs は終局した時刻。終局後の時計を運ぶ snapshot から復元するときは省く */
     | { type: "result"; result: GameResult; serverTs?: number }
+    | { type: "spectators"; count: number }
     | { type: "player_offline"; seat: string }
     | { type: "player_online"; seat: string }
     | {
@@ -67,7 +70,7 @@ type GameAction =
       }
     | ({
           type: "resync";
-          presence: Pick<SnapshotPayload, "status" | "players">;
+          presence: Pick<SnapshotPayload, "status" | "players" | "spectators">;
           turn: "b" | "w";
           clock: ClockState;
           passRights: PassRightsState | null;
@@ -110,6 +113,7 @@ export function makeInitialGameState(
         clockState: snapshot.clock,
         gameResult: snapshot.result ?? null,
         offlineSeats: snapshotOfflineSeats(snapshot),
+        spectators: snapshot.spectators,
         passRights: snapshot.passRights,
         myAnalysisRemaining:
             remaining !== undefined
@@ -220,6 +224,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
                       clockState: stopClock(state.clockState, action.serverTs),
                       takebackOutcome: null,
                   };
+        case "spectators":
+            return { ...state, spectators: action.count };
         case "player_offline":
             return {
                 ...state,
@@ -245,6 +251,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
                 turn: action.turn,
                 clockState: action.clock,
                 offlineSeats: snapshotOfflineSeats(action.presence),
+                spectators: action.presence.spectators,
                 passRights: action.passRights,
                 pendingTakeback:
                     action.pendingTakeback === undefined
