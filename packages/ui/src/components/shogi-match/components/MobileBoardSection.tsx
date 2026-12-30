@@ -7,6 +7,7 @@ import { useMobileCellSize } from "../hooks/useMobileCellSize";
 import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import type { DisplaySettings, PassRightsSettings, PromotionSelection } from "../types";
 import { remainingInBox } from "../utils/pieceBox";
+import { BoardNote } from "./BoardNote";
 import { type HandFrame, HandPiecesDisplay } from "./HandPiecesDisplay";
 import { PassRightsDisplay } from "./PassRightsDisplay";
 
@@ -249,12 +250,13 @@ export function MobileBoardSection({
                 showMoveTargets={displaySettings.showMoveTargets}
                 hintMove={hintMove}
                 arrows={arrows}
-                overlay={boardOverlay}
+                overlay={
+                    <>
+                        {boardOverlay}
+                        <BoardNote text={candidateNote} />
+                    </>
+                }
             />
-
-            {candidateNote ? (
-                <div className="text-xs text-wafuu-sumi-light text-center">{candidateNote}</div>
-            ) : null}
 
             {/* 下側の持ち駒 */}
             <div data-zone={`hand-${bottomHand.owner}`}>

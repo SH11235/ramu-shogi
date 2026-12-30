@@ -6,6 +6,7 @@ import { ShogiBoard } from "../../shogi-board";
 import type { ShogiBoardMark } from "../../shogi-board-arrows";
 import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import type { DisplaySettings, PassRightsSettings, PromotionSelection } from "../types";
+import { BoardNote } from "./BoardNote";
 import { type HandFrame, HandPiecesDisplay } from "./HandPiecesDisplay";
 import type { HandInfo } from "./MobileBoardSection";
 import { PassRightsDisplay } from "./PassRightsDisplay";
@@ -235,12 +236,14 @@ export function PCBoardContent({
             showMoveTargets={displaySettings.showMoveTargets}
             hintMove={hintMove}
             arrows={arrows}
-            overlay={boardOverlay}
+            overlay={
+                <>
+                    {boardOverlay}
+                    <BoardNote text={candidateNote} />
+                </>
+            }
         />
     );
-    const note = candidateNote ? (
-        <div className="text-xs text-wafuu-sumi-light text-center">{candidateNote}</div>
-    ) : null;
 
     const bottomHandBlock = (
         <div
@@ -302,14 +305,12 @@ export function PCBoardContent({
 
     if (sides) {
         return (
-            // 駒台の高さは盤だけに合わせる（盤の下の注記が出ても、駒台が伸び縮みしないように注記は行の外に置く）。
-            <div className="flex flex-col items-center gap-1">
+            <div className="flex flex-col items-center">
                 <div className="flex items-stretch gap-2">
                     {topHandBlock}
                     {board}
                     {bottomHandBlock}
                 </div>
-                {note}
             </div>
         );
     }
@@ -317,7 +318,6 @@ export function PCBoardContent({
         <>
             {topHandBlock}
             {board}
-            {note}
             {bottomHandBlock}
         </>
     );
