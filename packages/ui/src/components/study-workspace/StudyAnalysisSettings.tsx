@@ -4,6 +4,7 @@
  * 検討モードと共通（研究ノートだけで使う項目もある）。
  */
 
+import { cn } from "@shogi/design-system";
 import { sentenceSeparator, t } from "@shogi/i18n";
 import { type ReactElement, useId, useState } from "react";
 import {
@@ -19,6 +20,7 @@ import { Button } from "../button";
 import { ChoiceGroup } from "../choice-group";
 import {
     Dialog,
+    DialogBody,
     DialogContent,
     DialogDescription,
     DialogFooter,
@@ -407,7 +409,7 @@ function SettingsBody({
                               })}
                     </AlertDialogDescription>
                     <AlertDialogFooter>
-                        <AlertDialogCancel>{t("common.cancelButton")}</AlertDialogCancel>
+                        <AlertDialogCancel>{t("common.dismissButton")}</AlertDialogCancel>
                         <AlertDialogAction
                             onClick={() => {
                                 if (!validPending) return;
@@ -424,47 +426,28 @@ function SettingsBody({
     );
 }
 
-function StartFooter({
-    start,
-    onCancel,
-}: {
-    start: StudyFullAnalysisStart;
-    /** 渡さなければ「やめる」を出さない（スマートフォンのシートには「閉じる」がある）。 */
-    onCancel?: () => void;
-}): ReactElement {
+/** 始められない理由か、始めると読みが止まることの注意。どちらも無ければ null。 */
+function startNote({ reason, stopsReading, count }: StudyFullAnalysisStart): ReactElement | null {
+    if (!reason && !(stopsReading && count)) return null;
     return (
-        <div className="flex flex-col gap-3">
-            {start.reason && (
-                <p role="note" className="text-xs text-wafuu-sumi-light">
-                    {start.reason}
-                </p>
-            )}
-            {!start.reason && start.stopsReading && start.count !== null && start.count > 0 && (
-                <p role="note" className="text-xs text-destructive">
-                    {t("study.analysisSettings.fullRunDescription")}
-                </p>
-            )}
-            <DialogFooter>
-                {onCancel && (
-                    <Button type="button" variant="outline" onClick={onCancel}>
-                        {t("common.cancelButton")}
-                    </Button>
-                )}
-                <Button
-                    type="button"
-                    onClick={start.onStart}
-                    disabled={start.disabled || !start.count}
-                >
-                    {start.count === null
-                        ? t("study.analysisSettings.countingPositionsLabel")
-                        : start.count === 0
-                          ? t("study.analysisSettings.noPositionsLabel")
-                          : t("study.analysisSettings.analyzePositionsButton", {
-                                count: start.count,
-                            })}
-                </Button>
-            </DialogFooter>
-        </div>
+        <p
+            role="note"
+            className={cn("text-xs", reason ? "text-wafuu-sumi-light" : "text-destructive")}
+        >
+            {reason || t("study.analysisSettings.fullRunDescription")}
+        </p>
+    );
+}
+
+function StartButton({ start }: { start: StudyFullAnalysisStart }): ReactElement {
+    return (
+        <Button type="button" onClick={start.onStart} disabled={start.disabled || !start.count}>
+            {start.count === null
+                ? t("study.analysisSettings.countingPositionsLabel")
+                : start.count === 0
+                  ? t("study.analysisSettings.noPositionsLabel")
+                  : t("study.analysisSettings.analyzePositionsButton", { count: start.count })}
+        </Button>
     );
 }
 
@@ -475,18 +458,13 @@ export function StudyAnalysisSettings({
     returnFocusId,
     ...props
 }: StudyAnalysisSettingsProps): ReactElement {
-    const title = props.start
+    const { start } = props;
+    const title = start
         ? t("study.analysisSettings.startTitle")
         : t("study.analysisSettings.title");
-    const description = props.start
+    const description = start
         ? t("study.analysisSettings.startDescription")
         : t("study.analysisSettings.description");
-    const footer = props.start && (
-        <StartFooter
-            start={props.start}
-            onCancel={isMobile ? undefined : () => onOpenChange(false)}
-        />
-    );
     if (isMobile) {
         return (
             <BottomSheet
@@ -495,6 +473,8 @@ export function StudyAnalysisSettings({
                 title={title}
                 description={description}
                 height="auto"
+                footer={start && <StartButton start={start} />}
+                footerNote={start && startNote(start)}
                 // 「メニュー」の一覧を閉じた直後に開くので、中へフォーカスを移さないと、閉じた一覧の
                 // 「メニュー」のボタン（幕の後ろ）に残る。
                 autoFocus
@@ -505,10 +485,7 @@ export function StudyAnalysisSettings({
                     target.focus();
                 }}
             >
-                <div className="flex flex-col gap-4">
-                    <SettingsBody {...props} />
-                    {footer}
-                </div>
+                <SettingsBody {...props} />
             </BottomSheet>
         );
     }
@@ -525,16 +502,30 @@ export function StudyAnalysisSettings({
                     target.focus();
                 }}
             >
-                <div className="flex flex-col gap-4">
-                    <DialogHeader>
-                        <DialogTitle>{title}</DialogTitle>
-                        <DialogDescription className={props.start ? undefined : "sr-only"}>
-                            {description}
-                        </DialogDescription>
-                    </DialogHeader>
+                <DialogHeader>
+                    <DialogTitle>{title}</DialogTitle>
+                    <DialogDescription className={start ? undefined : "sr-only"}>
+                        {description}
+                    </DialogDescription>
+                </DialogHeader>
+                <DialogBody>
                     <SettingsBody {...props} />
-                    {footer}
-                </div>
+                </DialogBody>
+                {start && (
+                    <div className="flex flex-col gap-3">
+                        {startNote(start)}
+                        <DialogFooter>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => onOpenChange(false)}
+                            >
+                                {t("common.dismissButton")}
+                            </Button>
+                            <StartButton start={start} />
+                        </DialogFooter>
+                    </div>
+                )}
             </DialogContent>
         </Dialog>
     );

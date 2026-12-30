@@ -30,8 +30,18 @@ interface BottomSheetProps {
     description?: string;
     /** コンテンツ */
     children: ReactNode;
+    /**
+     * 「閉じる」と同じ段に並べる主な操作（ボタン。2 つ以上は Fragment で渡す）。送る箱の外に固定するので、
+     * 中身の長さによらず見える。「閉じる」を含めて 2 列に
+     * 並ぶ（3 つ渡すと 2 列 2 段）。
+     */
+    footer?: ReactNode;
+    /** 主な操作の理由や注意。ボタンの段の上に出す（2 行まで）。 */
+    footerNote?: ReactNode;
     /** 高さ: 'half' | 'full' | 'auto' */
     height?: "half" | "full" | "auto";
+    /** シートの箱に足すクラス（高さの上限など）。 */
+    className?: string;
     /** オーバーレイ表示 */
     overlay?: "dim" | "transparent";
     /** シートの見た目 */
@@ -49,12 +59,11 @@ const heightClassName: Record<NonNullable<BottomSheetProps["height"]>, string> =
     // 高さは dvh で決める。vh はアドレスバーを畳んだときの高さなので、アドレスバーが出ている間は
     // シートの上端（見出し）が画面の外へ出る。dvh の無いブラウザ（Safari 15.3 以前）では vh のまま。
     half: "h-[50vh] supports-[height:1dvh]:h-[50dvh]",
-    full: "h-[85vh] supports-[height:1dvh]:h-[85dvh]",
+    // 高さ 600px 以下の画面では、見出しと下端の段で中身の欄が狭くなるので、画面いっぱいまで使う。
+    full: "h-[85vh] supports-[height:1dvh]:h-[85dvh] [@media(max-height:600px)]:h-[100vh] supports-[height:1dvh]:[@media(max-height:600px)]:h-[100dvh]",
     // auto の場合も height を設定し、内部の flex レイアウトを機能させる
-    // コンテンツが少ない場合は min-content で縮み、多い場合は 85dvh でスクロール。
-    // 高さ 480px 以下の画面（スマホの横向き。667x375 など）では、見出しと「閉じる」で中身の欄が
-    // ほとんど残らないので、画面いっぱいまで使う。
-    auto: "h-auto max-h-[85vh] supports-[height:1dvh]:max-h-[85dvh] [@media(max-height:480px)]:max-h-[100vh] supports-[height:1dvh]:[@media(max-height:480px)]:max-h-[100dvh]",
+    // コンテンツが少ない場合は min-content で縮み、多い場合は 85dvh（高さ 600px 以下では画面いっぱい）でスクロール。
+    auto: "h-auto max-h-[85vh] supports-[height:1dvh]:max-h-[85dvh] [@media(max-height:600px)]:max-h-[100vh] supports-[height:1dvh]:[@media(max-height:600px)]:max-h-[100dvh]",
 };
 /**
  * スマホ向けボトムシートコンポーネント
@@ -66,7 +75,10 @@ export function BottomSheet({
     title,
     description,
     children,
+    footer,
+    footerNote,
     height = "auto",
+    className,
     overlay = "dim",
     surface = "solid",
     trigger,
@@ -106,6 +118,7 @@ export function BottomSheet({
                     "duration-200 data-[state=open]:animate-in data-[state=open]:motion-reduce:animate-none data-[state=closed]:animate-out data-[state=closed]:motion-reduce:animate-none motion-reduce:transition-none",
                     "data-[state=closed]:fade-out data-[state=open]:fade-in",
                     "data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
+                    className,
                 )}
             >
                 {/* ドラッグハンドル（装飾）。高さの無い画面では、中身の欄を広く取るために出さない。 */}
@@ -142,18 +155,31 @@ export function BottomSheet({
                     {children}
                 </div>
 
-                {/* 閉じるボタン */}
+                {/* 下端の固定の段 */}
                 <div
                     className={cn(
-                        "px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-border [@media(max-height:480px)]:pt-2 [@media(max-height:480px)]:pb-[calc(0.5rem+env(safe-area-inset-bottom))]",
+                        "shrink-0 px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] border-t border-border",
                         surfaceClassName,
                     )}
                 >
-                    <DialogClose asChild>
-                        <Button type="button" variant="secondary" className="w-full">
-                            {t("common.closeButton")}
-                        </Button>
-                    </DialogClose>
+                    {footerNote && (
+                        <div className="pb-2 text-xs text-wafuu-sumi-light">{footerNote}</div>
+                    )}
+                    <div
+                        className={cn(
+                            "grid gap-2 [&>*]:h-10 [&>*]:min-w-0 [&>*]:px-2",
+                            // 主な操作が 1 つなら文言が長くても入るよう広く取り、2 つ以上なら等分にする。
+                            footer &&
+                                "grid-cols-[minmax(0,1fr)_minmax(0,2fr)] has-[>:nth-child(3)]:grid-cols-2",
+                        )}
+                    >
+                        <DialogClose asChild>
+                            <Button type="button" variant="secondary">
+                                {t("common.closeButton")}
+                            </Button>
+                        </DialogClose>
+                        {footer}
+                    </div>
                 </div>
             </DialogContent>
         </Dialog>
