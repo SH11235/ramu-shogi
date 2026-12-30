@@ -280,7 +280,7 @@ export function PlayMatchActions({
                             ? "match.playControls.quitSavedDescription"
                             : "match.playControls.quitDescription",
                     )}
-                    actionLabel={t("common.cancelButton")}
+                    actionLabel={t("match.playControls.quitButton")}
                     onConfirm={play.newGame}
                     onOpenChange={play.setQuitConfirmOpen}
                     // 止めている間の選択肢はこの 2 つだけなので、離さずに並べる（投了のように右端へ寄せない）。

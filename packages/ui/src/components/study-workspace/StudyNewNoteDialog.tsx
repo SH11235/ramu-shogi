@@ -275,7 +275,7 @@ function NewNoteBody({
                 <div className="flex justify-end">
                     <DialogClose asChild>
                         <Button type="button" variant="outline">
-                            {t("common.cancelButton")}
+                            {t("common.dismissButton")}
                         </Button>
                     </DialogClose>
                 </div>
@@ -500,7 +500,7 @@ function FromNoteForm({
             <div className="flex justify-end gap-2">
                 <DialogClose asChild>
                     <Button type="button" variant="outline">
-                        {t("common.cancelButton")}
+                        {t("common.dismissButton")}
                     </Button>
                 </DialogClose>
                 <Button type="submit" disabled={busy || title.trim() === ""}>

@@ -44,7 +44,7 @@ export function BatchAnalysisProgressBanner({
                         onClick={onCancel}
                         className="px-2 py-0.5 text-xs rounded border cursor-pointer transition-colors bg-background text-wafuu-sumi border-border hover:bg-muted"
                     >
-                        {t("common.dismissButton")}
+                        {t("common.cancelButton")}
                     </button>
                 )}
             </div>

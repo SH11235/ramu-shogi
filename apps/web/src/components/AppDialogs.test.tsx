@@ -40,7 +40,7 @@ describe("AppDialogs", () => {
             first = alertDialog({ title: "1 つめ" });
             second = alertDialog({ title: "2 つめ", description: "説明" });
         });
-        expect(screen.queryByRole("button", { name: "やめる" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "キャンセル" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "OK" }));
         await first;
         expect(screen.getByRole("alertdialog", { name: "2 つめ" })).toBeTruthy();
@@ -49,7 +49,7 @@ describe("AppDialogs", () => {
         await second;
     });
 
-    it("お知らせは OK に、確認はやめるにフォーカスし、閉じたら開く前の場所へ戻す", async () => {
+    it("お知らせは OK に、確認はキャンセルにフォーカスし、閉じたら開く前の場所へ戻す", async () => {
         render(
             <>
                 <button type="button">元の場所</button>
@@ -71,8 +71,8 @@ describe("AppDialogs", () => {
         act(() => {
             answer = confirmDialog({ title: "確認" });
         });
-        expect(document.activeElement).toBe(screen.getByRole("button", { name: "やめる" }));
-        fireEvent.click(screen.getByRole("button", { name: "やめる" }));
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "キャンセル" }));
+        fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
         await answer;
         await waitFor(() => expect(document.activeElement).toBe(origin));
     });

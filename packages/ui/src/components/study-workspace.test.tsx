@@ -1063,7 +1063,7 @@ describe("StudyWorkspaceView の読み筋", () => {
         expect(analysis.continueDeep).not.toHaveBeenCalled();
         expect(analysis.startDeep).not.toHaveBeenCalled();
 
-        fireEvent.click(screen.getByRole("button", { name: "やめる" }));
+        fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
         await runReadingDecision();
         expect(onOps).not.toHaveBeenCalled();
         expect(analysis.continueDeep).toHaveBeenCalled();
@@ -1107,7 +1107,7 @@ describe("StudyWorkspaceView の読み筋", () => {
         fireEvent.click(opener);
         expect(screen.getByText("分岐を作りますか？")).toBeTruthy();
         expect(onOps).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole("button", { name: "やめる" }));
+        fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
         expect(screen.queryByText("分岐を作りますか？")).toBeNull();
         expect(onOps).not.toHaveBeenCalled();
 
@@ -2095,7 +2095,9 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         const mate = createMate({ runningNodeId: ids[3] });
         render(<Harness initialDoc={doc} analysis={analysis} mate={mate} />);
         expect(fullAnalysisStartButton("5 局面を解析する").disabled).toBe(true);
-        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "やめる" }));
+        fireEvent.click(
+            within(screen.getByRole("dialog")).getByRole("button", { name: "キャンセル" }),
+        );
         selectAndStartReading("読む");
         await waitFor(() => expect(analysis.startDeep).toHaveBeenCalledWith(doc.tree.rootId));
         expect(mate.stop).toHaveBeenCalled();
@@ -3500,7 +3502,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
                             Object.assign(new Event("change"), { matches: to < 768 }),
                         );
                     });
-                    fireEvent.click(within(dialog).getByRole("button", { name: "やめる" }));
+                    fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
                     await waitFor(() =>
                         expect(document.activeElement).toBe(
                             screen.getByRole("button", {
@@ -3533,7 +3535,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             expect(within(confirm).getByText("1手目 ☗7六歩(77)")).toBeTruthy();
             fireEvent.keyDown(document, { key: "ArrowRight" });
             expect(within(confirm).getByText("1手目 ☗7六歩(77)")).toBeTruthy();
-            fireEvent.click(within(confirm).getByRole("button", { name: "やめる" }));
+            fireEvent.click(within(confirm).getByRole("button", { name: "キャンセル" }));
             expect(onPlayFromPosition).not.toHaveBeenCalled();
             await waitFor(() => expect(document.activeElement).toBe(playButton));
             fireEvent.click(screen.getByRole("button", { name: "ここから対局" }));
@@ -3693,7 +3695,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
             const { shouldOpen } = onImport.mock.calls[0][1];
             expect(shouldOpen()).toBe(true);
-            fireEvent.click(within(dialog).getByRole("button", { name: "やめる" }));
+            fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
             await waitFor(() =>
                 expect(screen.queryByRole("dialog", { name: "新しい研究ノート" })).toBeNull(),
             );
@@ -3939,7 +3941,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
 
         const opener = within(moveList()).getByRole("button", { name: "変化 ☗5六歩(57) を削除" });
         fireEvent.click(opener);
-        fireEvent.click(await screen.findByRole("button", { name: "やめる" }));
+        fireEvent.click(await screen.findByRole("button", { name: "キャンセル" }));
         await waitFor(() => expect(document.activeElement).toBe(opener));
         fireEvent.click(opener);
         expect(onOps).not.toHaveBeenCalled();
@@ -5093,7 +5095,7 @@ describe("StudyWorkspaceView の文書と局面の表示", () => {
         expect(dialog.getByRole("button", { name: "3 局面を解析する" })).toBeTruthy();
         fireEvent.click(dialog.getByRole("button", { name: "3秒" }));
         expect(dialog.getByRole("button", { name: "5 局面を解析する" })).toBeTruthy();
-        fireEvent.click(dialog.getByRole("button", { name: "やめる" }));
+        fireEvent.click(dialog.getByRole("button", { name: "キャンセル" }));
         expect(analysis.form.onSettingsChange).not.toHaveBeenCalled();
         dialog = within(openFullAnalysisDialog());
         expect(dialog.getByRole("button", { name: "3 局面を解析する" })).toBeTruthy();

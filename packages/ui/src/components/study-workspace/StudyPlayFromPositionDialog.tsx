@@ -67,7 +67,7 @@ export function StudyPlayFromPositionDialog({
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogCancel>{t("common.cancelButton")}</AlertDialogCancel>
+                    <AlertDialogCancel>{t("common.dismissButton")}</AlertDialogCancel>
                     <AlertDialogAction onClick={onConfirm}>
                         {t("study.playFromPosition.confirmButton")}
                     </AlertDialogAction>

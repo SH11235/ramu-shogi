@@ -815,7 +815,7 @@ export function NnueLibrary({
                             </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
-                            <AlertDialogCancel>{t("common.cancelButton")}</AlertDialogCancel>
+                            <AlertDialogCancel>{t("common.dismissButton")}</AlertDialogCancel>
                             <AlertDialogAction
                                 onClick={() => {
                                     void openFile(pendingUnknownFile);
@@ -1343,7 +1343,7 @@ function DeleteDialog({
                     <AlertDialogDescription>{description}</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogCancel>{t("common.cancelButton")}</AlertDialogCancel>
+                    <AlertDialogCancel>{t("common.dismissButton")}</AlertDialogCancel>
                     {hasAccountCopy && (
                         // 「削除」と書くとアカウントそのものを消すと読まれるので、この端末から「外す」と言う。
                         <AlertDialogAction

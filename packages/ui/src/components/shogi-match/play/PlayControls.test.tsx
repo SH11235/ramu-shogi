@@ -1,14 +1,15 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { KifMove } from "../utils/kifFormat";
-import { ConfirmButton, PlayTurnStatus } from "./PlayControls";
+import { ConfirmButton, PlayMatchActions, PlayTurnStatus } from "./PlayControls";
 
 const kifMoves: KifMove[] = [
     { ply: 1, kifText: "▲７六歩(77)", displayText: "☗7六歩(77)", usiMove: "7g7f" },
     { ply: 2, kifText: "△３四歩(33)", displayText: "☖3四歩(33)", usiMove: "3c3d" },
 ];
 let currentPly = 2;
-let phase: "playing" | "finished" = "playing";
+let phase: "playing" | "paused" | "finished" = "playing";
+const newGame = vi.fn();
 
 vi.mock("../contexts/NavigationContext", () => ({
     useNavigation: () => ({ kifMoves, navigationState: { currentPly } }),
@@ -20,8 +21,15 @@ vi.mock("../contexts/MatchStateContext", () => ({
         moves: kifMoves.slice(0, currentPly).map((move) => move.usiMove),
     }),
 }));
+vi.mock("../contexts/MatchSettingsContext", () => ({
+    useMatchSettings: () => ({
+        timeSettings: { sente: { enabled: false }, gote: { enabled: false } },
+    }),
+}));
 vi.mock("../ShogiMatchContext", () => ({
-    useShogiMatchConfig: () => ({ play: { phase, inCheck: false, startNotice: null } }),
+    useShogiMatchConfig: () => ({
+        play: { phase, inCheck: false, startNotice: null, startPly: 0, saved: true, newGame },
+    }),
 }));
 
 afterEach(() => {
@@ -71,5 +79,21 @@ describe("ConfirmButton", () => {
         expect(onOpenChange).toHaveBeenLastCalledWith(true);
         unmount();
         expect(onOpenChange).toHaveBeenLastCalledWith(false);
+    });
+});
+
+describe("PlayMatchActions", () => {
+    it("対局をやめる確認では、続ける方を「キャンセル」、終える方を「対局をやめる」と書く", () => {
+        phase = "paused";
+        render(<PlayMatchActions />);
+        fireEvent.click(screen.getByRole("button", { name: "対局をやめる" }));
+        const dialog = within(screen.getByRole("alertdialog"));
+        expect(dialog.getAllByRole("button").map(({ textContent }) => textContent)).toEqual([
+            "キャンセル",
+            "対局をやめる",
+        ]);
+        expect(newGame).not.toHaveBeenCalled();
+        fireEvent.click(dialog.getByRole("button", { name: "対局をやめる" }));
+        expect(newGame).toHaveBeenCalledTimes(1);
     });
 });
