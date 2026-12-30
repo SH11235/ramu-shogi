@@ -468,3 +468,21 @@ for (const size of ["se", "landscape-667"] as const) {
         });
     });
 }
+
+test.describe("対局者の名前", () => {
+    test.use({ viewport: GAME_SIZES["landscape-667"] });
+
+    test("いちばん狭い列でも、短い名前は勝ちの印が付いて切れない landscape-667", async ({
+        page,
+        baseURL,
+    }) => {
+        const game = await openGame(page, baseURL, { seat: "b", ply: 3, settings: FULL_SETTINGS });
+        game.resign("b");
+        await page.getByRole("button", { name: "盤面を見る" }).click();
+        await expect(page.getByText("勝ち", { exact: true })).toBeVisible();
+        const clipped = await page
+            .getByText("▲ せんて", { exact: true })
+            .evaluate((element) => element.scrollWidth > element.clientWidth);
+        expect(clipped).toBe(false);
+    });
+});

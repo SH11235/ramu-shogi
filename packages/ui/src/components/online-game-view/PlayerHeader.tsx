@@ -25,7 +25,7 @@ interface PlayerHeaderProps {
     passRightsCount?: number;
     /** 終局の結果。負けた側には出さない */
     outcome?: "won" | "draw";
-    /** 渡すと観戦者の人数を出す。0 人でも場所は取る */
+    /** 渡すと、1 人以上のときに観戦者の人数を出す */
     spectators?: number;
     /** row は 1 行（高さ 40px）、stacked は名前と時計を 2 行に分ける（盤の横の狭い列） */
     layout: "row" | "stacked";
@@ -84,7 +84,8 @@ export function PlayerHeader({
             {t("onlineGame.playerHeader.passRightsLabel", { count: passRightsCount })}
         </span>
     );
-    const spectatorCount = spectators !== undefined && <SpectatorCount count={spectators} />;
+    // 0 人の間に場所を取ると、狭い列では短い名前まで切れる。右端に寄せた印は人数が出ても動かない
+    const spectatorCount = !!spectators && <SpectatorCount count={spectators} />;
     const clockCell = (
         <span
             className={cn(
@@ -110,9 +111,11 @@ export function PlayerHeader({
                 {nameLabel}
                 {outcomeMark}
                 {offlineMark}
-                {passRights}
-                {spectatorCount}
-                <span className="ml-auto">{clockCell}</span>
+                <span className="ml-auto flex shrink-0 items-center gap-2">
+                    {spectatorCount}
+                    {passRights}
+                    {clockCell}
+                </span>
             </div>
         );
     }
@@ -122,8 +125,8 @@ export function PlayerHeader({
                 {nameLabel}
                 <span className="ml-auto flex shrink-0 gap-2">
                     {offlineMark}
-                    {outcomeMark}
                     {spectatorCount}
+                    {outcomeMark}
                 </span>
             </div>
             <div className="flex min-w-0 items-center gap-2">
