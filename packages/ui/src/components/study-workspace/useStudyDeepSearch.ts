@@ -428,7 +428,15 @@ export function useStudyDeepSearch(options: Options): {
                 startBook(client, target.nodeId, sessionId),
             prepare: async (client) => {
                 await prepareEngine(client, {
-                    init: { threads: setup.threads },
+                    // Web では既定サイズの置換表を作ってから再確保するのを避ける。
+                    init:
+                        setup.hashMb !== undefined
+                            ? {
+                                  threads: setup.threads,
+                                  ttSizeMb: setup.hashMb,
+                                  multiPv: setup.multiPv,
+                              }
+                            : { threads: setup.threads },
                     nnue: setup.nnueId
                         ? {
                               nnueId: setup.nnueId,
@@ -437,8 +445,7 @@ export function useStudyDeepSearch(options: Options): {
                           }
                         : null,
                     materialFallback: setup.materialFallback,
-                    multiPv: setup.multiPv,
-                    hashMb: setup.hashMb,
+                    multiPv: setup.hashMb === undefined ? setup.multiPv : undefined,
                 });
             },
             onState: (controllerState) => {

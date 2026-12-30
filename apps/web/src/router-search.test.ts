@@ -1,4 +1,4 @@
-import { normalizeRshogiGameBrowserSearch } from "@shogi/ui/game-viewer/browser";
+import { normalizeRshogiGameBrowserSearch } from "@shogi/ui/game-viewer/search";
 import { describe, expect, it } from "vitest";
 import { parseSearch, stringifySearch } from "./router-search";
 

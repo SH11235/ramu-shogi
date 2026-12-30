@@ -38,6 +38,15 @@ function setup(initial: Partial<Props> = {}) {
 }
 
 describe("useMoveShadow", () => {
+    it("先読み済みなら選択と同時に影を出す", () => {
+        const { view, getLegalSet } = setup({
+            selection: { kind: "square", square: "7g" },
+            cachedLegal: LEGAL,
+        });
+        expect([...(view.result.current?.targets ?? [])]).toEqual(["7f"]);
+        expect(getLegalSet).not.toHaveBeenCalled();
+    });
+
     it("選んでいない間は合法手を取りに行かない", () => {
         const { view, getLegalSet } = setup();
         expect(view.result.current).toBeNull();

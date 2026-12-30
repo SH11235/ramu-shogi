@@ -87,7 +87,7 @@ import type {
     PCSpecificProps,
 } from "./shogi-match/types/layoutProps";
 import type { KifMove } from "./shogi-match/utils/kifFormat";
-import { LegalMoveCache } from "./shogi-match/utils/legalMoveCache";
+import { buildLegalCacheKey, LegalMoveCache } from "./shogi-match/utils/legalMoveCache";
 import {
     canEditPosition,
     resolveMoveDetail,
@@ -1102,12 +1102,15 @@ export function ShogiMatch({
     });
 
     // 選んでいる駒の影（マウスを乗せた行き先に出す）。局面編集中は選択の意味が違うので出さない
+    // 手番の開始時に取得済みなら、駒の選択と同じ描画で合法手を示せる。
+    const shadowKey = buildLegalCacheKey(startSfen, moves, passRights.getPassRightsOption());
     const moveShadow = useMoveShadow({
         enabled: !isEditMode,
         selection,
         grid,
         turn: position.turn,
-        positionKey: `${startSfen}|${moves.join(" ")}`,
+        positionKey: shadowKey,
+        cachedLegal: selection && legalCache.isCached(shadowKey) ? legalCache.getCached() : null,
         getLegalSet,
     });
 

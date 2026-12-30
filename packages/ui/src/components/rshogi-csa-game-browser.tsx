@@ -1,4 +1,4 @@
-import { type SimpleMessageId, t } from "@shogi/i18n";
+import { t } from "@shogi/i18n";
 /**
  * rshogi viewer の一覧画面本体 (進行中の対局 + 検索フォーム + 終局済み一覧)。
  *
@@ -35,6 +35,12 @@ import { Input } from "./input";
 import { NativeSelect } from "./native-select";
 import { findRshogiEventMeta, RshogiEventMetaLine } from "./rshogi-csa-event-meta";
 import { RshogiCsaGameList, type RshogiGameRowFocus } from "./rshogi-csa-game-list";
+import {
+    MAX_TEXT_LENGTH,
+    normalizeRshogiGameBrowserSearch,
+    RESULT_OPTIONS,
+    type RshogiGameBrowserSearch,
+} from "./rshogi-csa-game-search";
 import { RshogiCsaLiveGamesSection } from "./rshogi-csa-live-games-section";
 import { formatRshogiEventLabel } from "./rshogi-csa-time-control";
 import {
@@ -43,89 +49,16 @@ import {
     rshogiVenueLabel,
 } from "./rshogi-csa-venue";
 
+export {
+    normalizeRshogiGameBrowserSearch,
+    type RshogiGameBrowserSearch,
+} from "./rshogi-csa-game-search";
+
 const PAGE_LIMIT = 50;
 /** 検索の欄に並ぶボタン（詳細条件・検索・クリア）。同じ並びなので、形と地の色をそろえる。 */
 const SEARCH_BUTTON_CLASS =
     "inline-flex h-9 items-center rounded-md border border-input bg-background px-3 text-sm text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-50";
 const SEARCH_PAGE_SIZE = 20;
-const MAX_TEXT_LENGTH = 200;
-
-const RESULT_OPTIONS: { value: RshogiGameResultKind; label: SimpleMessageId }[] = [
-    { value: "resignation", label: "viewer.result.resignationLabel" },
-    { value: "time_expired", label: "viewer.result.timeoutLabel" },
-    { value: "draw", label: "viewer.result.repetitionLabel" },
-    { value: "jishogi", label: "viewer.result.enteringKingLabel" },
-    { value: "oute_sennichite", label: "viewer.result.perpetualCheckLabel" },
-    { value: "abort", label: "viewer.search.combinedAbortFilterLabel" },
-    { value: "max_moves", label: "viewer.result.moveLimitLabel" },
-    { value: "abnormal", label: "viewer.result.abnormalLabel" },
-];
-
-/** 一覧の絞り込み条件。すべて省略可で、空なら新着順の一覧を出す。 */
-export interface RshogiGameBrowserSearch {
-    /** 対局場所。 */
-    venue?: RshogiVenueFilterKind;
-    /** イベント (完全一致)。 */
-    event?: string;
-    /** 対局者名 (部分一致)。 */
-    name?: string;
-    result?: RshogiGameResultKind;
-    /** 終了日の下限 (`YYYY-MM-DD`)。 */
-    from?: string;
-    /** 終了日の上限 (`YYYY-MM-DD`)。 */
-    to?: string;
-    /** 2 ページ目以降のページ番号。 */
-    page?: number;
-}
-
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-
-const normalizeText = (value: unknown): string | undefined => {
-    // URL のクエリは `?event=2026` のように数値として解釈されて届くことがある。
-    const text =
-        typeof value === "string" ? value : typeof value === "number" ? String(value) : undefined;
-    const trimmed = text?.trim();
-    if (!trimmed || trimmed.length > MAX_TEXT_LENGTH) return undefined;
-    return trimmed;
-};
-
-const normalizeDate = (value: unknown): string | undefined => {
-    if (typeof value !== "string" || !DATE_PATTERN.test(value)) return undefined;
-    return Number.isNaN(new Date(`${value}T00:00:00`).getTime()) ? undefined : value;
-};
-
-/**
- * 外から来た値 (URL のクエリなど) を絞り込み条件に直す。
- * 不正な値・未知のキーは捨て、有効な条件だけを持つオブジェクトを返す。
- */
-export function normalizeRshogiGameBrowserSearch(
-    raw: Record<string, unknown>,
-): RshogiGameBrowserSearch {
-    const search: RshogiGameBrowserSearch = {};
-    const venue = RSHOGI_VENUE_FILTERS.find((filter) => filter.kind === raw.venue)?.kind;
-    if (venue) search.venue = venue;
-    const event = normalizeText(raw.event);
-    if (event) search.event = event;
-    const name = normalizeText(raw.name);
-    if (name) search.name = name;
-    const result = RESULT_OPTIONS.find((option) => option.value === raw.result)?.value;
-    if (result) search.result = result;
-    const from = normalizeDate(raw.from);
-    if (from) search.from = from;
-    const to = normalizeDate(raw.to);
-    if (to) search.to = to;
-    const page =
-        typeof raw.page === "string" && /^\d+$/.test(raw.page) ? Number(raw.page) : raw.page;
-    if (
-        Object.keys(search).length > 0 &&
-        typeof page === "number" &&
-        Number.isSafeInteger(page) &&
-        page > 1
-    )
-        search.page = page;
-    return search;
-}
-
 interface SearchFormValues {
     name: string;
     result: "" | RshogiGameResultKind;
