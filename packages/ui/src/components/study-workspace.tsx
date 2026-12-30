@@ -872,8 +872,17 @@ function StudyWorkspaceContent({
         isNewNoteOpen ||
         (bookEnabled && bookOpen) ||
         diagramSource !== null;
+    // キー長押しやホイールの連続入力中は盤だけ先に送り、止まった局面で読み始める。
+    const lastInputAt = useRef(-Infinity);
+    const readAfter = useRef(0);
     useKifuKeyboardNavigation({
         ...steps,
+        onNavigateInput: (repeat) => {
+            const now = performance.now();
+            const interval = 150;
+            readAfter.current = repeat || now - lastInputAt.current < interval ? now + interval : 0;
+            lastInputAt.current = now;
+        },
         // ダイアログが開いている間は、そちらのキー操作を優先する。
         disabled: locked || isBoardCovered || isTreeOpen,
         containerRef: boardSectionRef,
@@ -1363,15 +1372,13 @@ function StudyWorkspaceContent({
     const onAutoAnalyzeTarget = useEffectEvent(
         (
             nodeId: string,
-            enabled: boolean,
-            isLocked: boolean,
             isPreparing: boolean,
             mode: StudyAnalysisController["mode"],
             pendingPassNodeId: string | null,
             shortestHere: boolean,
         ): void => {
             // 編集できない間は、準備中の解析も取りやめになる。戻ったら同じ局面から読み直す。
-            if (!enabled || isLocked) {
+            if (!autoAnalyze || locked || currentNodeId !== nodeId) {
                 autoStartedNodeRef.current = null;
                 return;
             }
@@ -1549,20 +1556,21 @@ function StudyWorkspaceContent({
         shortestStarting ||
         (mate?.runningKind === "shortest" && mate.runningNodeId === currentNodeId);
     useEffect(() => {
-        if (shortestRunningHere) autoStartedNodeRef.current = null;
-        if (readingPaused) return;
-        const timer = setTimeout(() => {
-            setAutoDecidedNodeId(currentNodeId);
-            onAutoAnalyzeTarget(
-                currentNodeId,
-                autoAnalyze,
-                locked,
-                analysis.isPreparing,
-                analysis.mode,
-                pendingPassDeepNodeId,
-                shortestRunningHere,
-            );
-        }, 0);
+        if (shortestRunningHere || !autoAnalyze || locked) autoStartedNodeRef.current = null;
+        if (readingPaused || !autoAnalyze || locked) return;
+        const timer = setTimeout(
+            () => {
+                setAutoDecidedNodeId(currentNodeId);
+                onAutoAnalyzeTarget(
+                    currentNodeId,
+                    analysis.isPreparing,
+                    analysis.mode,
+                    pendingPassDeepNodeId,
+                    shortestRunningHere,
+                );
+            },
+            Math.max(0, readAfter.current - performance.now()),
+        );
         return () => clearTimeout(timer);
     }, [
         currentNodeId,
@@ -1976,10 +1984,7 @@ function StudyWorkspaceContent({
                   ply: currentNode.ply,
                   label: studyMoveLabel(tree, currentNodeId, moveNotation),
               };
-    const grid = (() => {
-        const base = boardToGrid(shown.position.board);
-        return flipBoard ? [...base].reverse().map((row) => [...row].reverse()) : base;
-    })();
+    const grid = useStudyGrid(shown.position.board, flipBoard);
     const handInfo = (side: "top" | "bottom"): HandInfo => {
         const owner: Player =
             side === "top" ? (flipBoard ? "sente" : "gote") : flipBoard ? "gote" : "sente";
@@ -3329,6 +3334,12 @@ function useVisibleStudyTree(
         passEnabled,
         setPassEnabled,
     };
+}
+
+function useStudyGrid(board: Parameters<typeof boardToGrid>[0], flipBoard: boolean) {
+    "use memo";
+    const base = boardToGrid(board);
+    return flipBoard ? [...base].reverse().map((row) => [...row].reverse()) : base;
 }
 
 // 解析の途中経過だけが変わったとき、解き直し用の保存済みの評価を全局面から集計し直さない。
