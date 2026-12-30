@@ -25,8 +25,7 @@ const NAMES: Record<PlayerSeat, string> = { b: "先手テスト", w: "後手テ�
 
 const LOST_CONNECTION_NOTICE = /^接続が切れました。再読み込みすると元の席に戻れます/;
 
-const SECOND_TAB_NOTICE =
-    "この画面からは操作できません。別のタブやウィンドウで対局中の場合は、そちらで続けてください。";
+const SECOND_TAB_NOTICE = "この画面では操作できません。対局中のタブかウィンドウで続けてください";
 
 interface RoomSettings {
     startSfen: string;
@@ -174,8 +173,16 @@ async function expectSquare(page: Page, id: string, piece: string | null): Promi
     );
 }
 
+/** 見ている手と手数を棋譜の一覧で確かめる（対局中の対局者の画面に、手数の表示は無い） */
 async function expectPly(page: Page, current: number, total: number): Promise<void> {
-    await expect(page.getByText(`${current}/${total}手`, { exact: true })).toBeVisible();
+    const tab = page.getByRole("tab", { name: "棋譜", exact: true });
+    // 結果のダイアログが開いている間は押せないが、終局した対局者の欄は棋譜で開いている
+    if (await tab.isVisible()) await tab.click();
+    const rows = page.getByRole("button", { name: /^\d+\./, includeHidden: true });
+    await expect(rows).toHaveCount(total);
+    await expect(rows.and(page.locator("[aria-current]"))).toHaveText(
+        current === 0 ? [] : [new RegExp(`^${current}\\.`)],
+    );
 }
 
 /**
@@ -647,7 +654,7 @@ test.describe("オンライン対局", () => {
         await playMoveOnBoth(match, "b", "7g", "7f", "先手の歩");
 
         await match.b.getByRole("button", { name: "待った", exact: true }).click();
-        await expect(match.b.getByText("待った申請中... 相手の応答を待っています")).toBeVisible();
+        await expect(match.b.getByText("待った申請中。20 秒で取り下げます")).toBeVisible();
         await expect(match.w.getByText("待ったの申請", { exact: true })).toBeVisible();
         await match.w.getByRole("button", { name: "承認する" }).click();
 
@@ -657,7 +664,7 @@ test.describe("オンライン対局", () => {
             await expectPly(page, 0, 0);
             await expect(page.getByText("待ったの申請", { exact: true })).toHaveCount(0);
         }
-        await expect(match.b.getByText("待った申請中... 相手の応答を待っています")).toHaveCount(0);
+        await expect(match.b.getByText("待った申請中。20 秒で取り下げます")).toHaveCount(0);
 
         // 取り消した側の手番に戻り、別の手を指せる
         await playMoveOnBoth(match, "b", "2g", "2f", "先手の歩");
@@ -674,7 +681,7 @@ test.describe("オンライン対局", () => {
         await match.w.getByRole("button", { name: "拒否する" }).click();
 
         await expect(match.w.getByText("待ったの申請", { exact: true })).toHaveCount(0);
-        await expect(match.b.getByText("待った申請中... 相手の応答を待っています")).toHaveCount(0);
+        await expect(match.b.getByText("待った申請中。20 秒で取り下げます")).toHaveCount(0);
         for (const page of [match.b, match.w]) {
             await expectSquare(page, "7f", "先手の歩");
             await expectPly(page, 1, 1);

@@ -26,7 +26,12 @@ export interface GameState {
     analysisLog: Array<{ seat: "b" | "w"; ply: number }>;
     /** elapsedMs は対局中に受信した指し手と、消費時間を持つ snapshot から復元した指し手にだけ付く */
     usiMoveLog: Array<{ usi: string; elapsedMs?: number }>;
-    pendingTakeback: { seat: "b" | "w"; ply: number } | null;
+    pendingTakeback: { seat: "b" | "w"; ply: number; withdrawn?: boolean } | null;
+    /**
+     * 成立しなかった待ったの結末。noResponse は、申請した側が取り下げておらず、相手も指していないのに
+     * 消えた（期限切れ）
+     */
+    takebackOutcome: { kind: "declined" | "noResponse"; seat: "b" | "w" } | null;
 }
 
 /** snapshot から復元した局面。history は指し手を再生できた場合の全局面（開始局面〜現局面） */
@@ -49,7 +54,8 @@ type GameAction =
           /** サーバーが測ったこの手の消費時間。旧サーバーは送らない */
           elapsedMs?: number;
       }
-    | { type: "result"; result: GameResult }
+    /** serverTs は終局した時刻。終局後の時計を運ぶ snapshot から復元するときは省く */
+    | { type: "result"; result: GameResult; serverTs?: number }
     | { type: "player_offline"; seat: string }
     | { type: "player_online"; seat: string }
     | {
@@ -79,7 +85,9 @@ type GameAction =
           passRights: PassRightsState | null;
       }
     | { type: "takeback_rejected" }
-    | { type: "takeback_cancelled" };
+    | { type: "takeback_cancelled" }
+    /** 自分の申請の取り消しを送った。消えたことは takeback_cancelled で届く */
+    | { type: "takeback_withdrawn" };
 
 /** snapshot が自分の席の残り回数を持たなければ（旧サーバー・観戦者）undefined */
 export function snapshotAnalysisRemaining(
@@ -112,6 +120,7 @@ export function makeInitialGameState(
         analysisLog: snapshot.analysisLog ?? [],
         usiMoveLog: [],
         pendingTakeback: snapshot.pendingTakeback ?? null,
+        takebackOutcome: null,
     };
 }
 
@@ -122,6 +131,21 @@ function snapshotOfflineSeats({ status, players }: Pick<SnapshotPayload, "status
         if (players.w?.online === false) seats.add("w");
     }
     return seats;
+}
+
+/** 終局した時刻で時計を止める。終局のイベントは止めた後の時計を運ばない */
+function stopClock(clock: ClockState, serverTs: number | undefined): ClockState {
+    const { running } = clock;
+    if (!running) return clock;
+    const elapsedMs = serverTs === undefined ? 0 : Math.max(0, serverTs - clock.lastTickTs);
+    return {
+        ...clock,
+        [running]: {
+            ...clock[running],
+            remainMs: Math.max(0, clock[running].remainMs - elapsedMs),
+        },
+        running: null,
+    };
 }
 
 // パス手は局面変化なし（手番のみ交代）。
@@ -181,12 +205,21 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
                 clockState: action.clock,
                 passRights: action.passRights,
                 usiMoveLog: [...state.usiMoveLog, { usi: action.usi, elapsedMs }],
+                // サーバーは申請中に相手が指すと、着手の直前に申請の取り消しを知らせる
+                takebackOutcome: null,
             };
         }
         case "result":
             // 終局は終局イベント・game_end・棋譜 ID 付きの game_end・snapshot と複数回届く。
             // 最初の結果を保ち、gameResult に依存する処理が終局後に再実行されないようにする
-            return state.gameResult ? state : { ...state, gameResult: action.result };
+            return state.gameResult
+                ? state
+                : {
+                      ...state,
+                      gameResult: action.result,
+                      clockState: stopClock(state.clockState, action.serverTs),
+                      takebackOutcome: null,
+                  };
         case "player_offline":
             return {
                 ...state,
@@ -217,6 +250,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
                     action.pendingTakeback === undefined
                         ? state.pendingTakeback
                         : action.pendingTakeback,
+                takebackOutcome: null,
                 myAnalysisRemaining:
                     action.myAnalysisRemaining === undefined
                         ? state.myAnalysisRemaining
@@ -224,7 +258,11 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
                 analysisLog: action.analysisLog ?? state.analysisLog,
             };
         case "takeback_requested":
-            return { ...state, pendingTakeback: { seat: action.seat, ply: action.ply } };
+            return {
+                ...state,
+                pendingTakeback: { seat: action.seat, ply: action.ply },
+                takebackOutcome: null,
+            };
         case "takeback_accepted":
             return {
                 ...state,
@@ -238,9 +276,27 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
                 pendingTakeback: null,
             };
         case "takeback_rejected":
-            return { ...state, pendingTakeback: null };
+            return {
+                ...state,
+                pendingTakeback: null,
+                takebackOutcome: state.pendingTakeback && {
+                    kind: "declined",
+                    seat: state.pendingTakeback.seat,
+                },
+            };
         case "takeback_cancelled":
-            return { ...state, pendingTakeback: null };
+            return {
+                ...state,
+                pendingTakeback: null,
+                takebackOutcome:
+                    state.pendingTakeback && !state.pendingTakeback.withdrawn
+                        ? { kind: "noResponse", seat: state.pendingTakeback.seat }
+                        : null,
+            };
+        case "takeback_withdrawn":
+            return state.pendingTakeback
+                ? { ...state, pendingTakeback: { ...state.pendingTakeback, withdrawn: true } }
+                : state;
     }
 }
 

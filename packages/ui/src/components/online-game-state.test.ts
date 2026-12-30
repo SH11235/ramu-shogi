@@ -334,6 +334,70 @@ describe("gameReducer", () => {
         expect(pending.myAnalysisRemaining).toBeNull();
     });
 
+    it("終局した時刻で動いていた側の時計を止め、終局が重ねて届いても変えない", async () => {
+        const restored = await restoredState(makeSnapshot(MOVES));
+        const ended = gameReducer(restored, {
+            type: "result",
+            result: { winner: "w", reason: "resign" },
+            serverTs: 4_500,
+        });
+        const again = gameReducer(ended, {
+            type: "result",
+            result: { winner: "w", reason: "resign" },
+            serverTs: 90_000,
+        });
+
+        for (const state of [ended, again]) {
+            expect(state.clockState).toEqual({
+                b: { remainMs: 595_500 },
+                w: { remainMs: 600_000 },
+                running: null,
+                lastTickTs: 0,
+            });
+        }
+    });
+
+    describe("成立しなかった待ったの結末", () => {
+        async function requestedState(): Promise<GameState> {
+            return gameReducer(await restoredState(makeSnapshot(MOVES)), {
+                type: "takeback_requested",
+                seat: "b",
+                ply: 3,
+            });
+        }
+
+        it("断られたら、断られたことを残す", async () => {
+            const state = gameReducer(await requestedState(), { type: "takeback_rejected" });
+            expect(state.pendingTakeback).toBeNull();
+            expect(state.takebackOutcome).toEqual({ kind: "declined", seat: "b" });
+        });
+
+        it("期限が切れて消えたら、応答が無かったことを残し、次の申請で消す", async () => {
+            const expired = gameReducer(await requestedState(), { type: "takeback_cancelled" });
+            expect(expired.takebackOutcome).toEqual({ kind: "noResponse", seat: "b" });
+            expect(
+                gameReducer(expired, { type: "takeback_requested", seat: "b", ply: 3 })
+                    .takebackOutcome,
+            ).toBeNull();
+        });
+
+        it("自分で取り消したら、何も残さない", async () => {
+            const withdrawn = gameReducer(await requestedState(), { type: "takeback_withdrawn" });
+            expect(withdrawn.pendingTakeback).not.toBeNull();
+            expect(
+                gameReducer(withdrawn, { type: "takeback_cancelled" }).takebackOutcome,
+            ).toBeNull();
+        });
+
+        it("相手が指して消えたら、何も残さない", async () => {
+            const moved = gameReducer(
+                gameReducer(await requestedState(), { type: "takeback_cancelled" }),
+                { type: "move", usi: "3a2b", turn: "b", clock: CLOCK, passRights: null },
+            );
+            expect(moved.takebackOutcome).toBeNull();
+        });
+    });
+
     it("再同期の snapshot が持つ解析の使用記録で置き換え、持たなければ今の記録を保つ", async () => {
         const restored = await restoredState(makeSnapshot(MOVES));
         const used = gameReducer(restored, {

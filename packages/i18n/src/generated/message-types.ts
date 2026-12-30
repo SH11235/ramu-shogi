@@ -2610,9 +2610,7 @@ export interface MessageArgs {
     "onlineGame.analysis.moveHeading": { "ply": string | number };
     "onlineGame.analysis.panelTitle": undefined;
     "onlineGame.analysis.remainingUsesLabel": { "count": number };
-    "onlineGame.connection.goteOfflineMessage": undefined;
     "onlineGame.connection.reconnectingMessage": undefined;
-    "onlineGame.connection.senteOfflineMessage": undefined;
     "onlineGame.connectionLost.finishedMessage": undefined;
     "onlineGame.connectionLost.reloadMessage": undefined;
     "onlineGame.connectionLost.seatMessage": undefined;
@@ -2621,7 +2619,6 @@ export interface MessageArgs {
     "onlineGame.gameEnd.analysisUsesLabel": { "count": number };
     "onlineGame.gameEnd.copiedMessage": undefined;
     "onlineGame.gameEnd.copyKifuButton": undefined;
-    "onlineGame.gameEnd.copyKifuError": undefined;
     "onlineGame.gameEnd.downloadKifuButton": undefined;
     "onlineGame.gameEnd.openKifuButton": undefined;
     "onlineGame.gameEnd.openKifuHint": undefined;
@@ -2631,8 +2628,6 @@ export interface MessageArgs {
     "onlineGame.match.analysisOfflineHint": undefined;
     "onlineGame.match.analysisTab": undefined;
     "onlineGame.match.analysisWrongTurnHint": undefined;
-    "onlineGame.match.checkmateRejectedError": undefined;
-    "onlineGame.match.inactiveWindowError": undefined;
     "onlineGame.match.kifuPanelTitle": undefined;
     "onlineGame.match.kifuTab": undefined;
     "onlineGame.match.moveSendError": undefined;
@@ -2665,7 +2660,6 @@ export interface MessageArgs {
     "onlineGame.result.repetitionReason": undefined;
     "onlineGame.result.resignationReason": undefined;
     "onlineGame.result.showResultButton": undefined;
-    "onlineGame.result.summaryLabel": { "reason": string | number; "result": string | number };
     "onlineGame.result.timeoutReason": undefined;
     "onlineGame.result.winnerMessage": { "winnerName": string | number };
     "onlineGame.result.wonShortLabel": undefined;
@@ -2686,9 +2680,7 @@ export interface MessageArgs {
     "onlineGame.room.unknownError": undefined;
     "onlineGame.room.wrongTurnError": undefined;
     "onlineGame.takeback.acceptButton": undefined;
-    "onlineGame.takeback.dialogMessage": undefined;
     "onlineGame.takeback.dialogTitle": undefined;
-    "onlineGame.takeback.pendingMessage": undefined;
     "onlineGame.takeback.rejectButton": undefined;
     "onlineGame.takeback.requestedMoveDescription": { "move": string | number };
     "onlineGame.takeback.withdrawButton": undefined;

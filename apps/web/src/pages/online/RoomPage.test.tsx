@@ -770,7 +770,7 @@ describe("RoomPage", () => {
                     await act(async () => {
                         dropped.drop();
                     });
-                    expect(screen.getByRole("status").textContent).toBe(RECONNECTING_TEXT);
+                    expect(screen.getByText(RECONNECTING_TEXT)).toBeTruthy();
                     await act(async () => {
                         vi.advanceTimersByTime(1_000);
                     });
@@ -792,7 +792,7 @@ describe("RoomPage", () => {
                         await act(async () => {
                             dropped.drop();
                         });
-                        expect(screen.getByRole("status").textContent).toBe(RECONNECTING_TEXT);
+                        expect(screen.getByText(RECONNECTING_TEXT)).toBeTruthy();
                         await act(async () => {
                             vi.advanceTimersByTime(delayMs);
                         });
@@ -852,7 +852,7 @@ describe("RoomPage", () => {
                     await exhaustReconnects(await openGame());
 
                     expect(screen.getByRole("alert").textContent).toContain(PLAYER_LOST_TEXT);
-                    expect(screen.queryByRole("status")).toBeNull();
+                    expect(screen.queryByText(RECONNECTING_TEXT)).toBeNull();
                     expect(screen.getByRole("button", { name: /^7g 先手の歩/ })).toBeTruthy();
                     expect(resignButton().disabled).toBe(true);
 
@@ -879,7 +879,7 @@ describe("RoomPage", () => {
                         payload: { resumeToken: "token-test-room", lastEventId: 0 },
                     }),
                 ]);
-                expect(screen.getByRole("status").textContent).toBe(RECONNECTING_TEXT);
+                expect(screen.getByText(RECONNECTING_TEXT)).toBeTruthy();
                 expect(resignButton().disabled).toBe(true);
                 await tryToMove();
                 expect(sentMoves()).toEqual([]);
@@ -898,13 +898,13 @@ describe("RoomPage", () => {
                 await act(async () => {
                     socket.receive(snapshotMessage({ eventId: 6 }));
                 });
-                expect(screen.getByRole("status").textContent).toBe(RECONNECTING_TEXT);
+                expect(screen.getByText(RECONNECTING_TEXT)).toBeTruthy();
                 expect(resignButton().disabled).toBe(true);
 
                 await act(async () => {
                     finishParsing();
                 });
-                expect(screen.queryByRole("status")).toBeNull();
+                expect(screen.queryByText(RECONNECTING_TEXT)).toBeNull();
                 expect(screen.queryByRole("alert")).toBeNull();
                 await tryToMove();
                 expect(sentMoves()).toEqual([
@@ -926,7 +926,7 @@ describe("RoomPage", () => {
                 });
 
                 expect(screen.getByRole("alert").textContent).toContain(REJECTED_TEXT);
-                expect(screen.queryByRole("status")).toBeNull();
+                expect(screen.queryByText(RECONNECTING_TEXT)).toBeNull();
                 expect(resignButton().disabled).toBe(true);
                 await tryToMove();
                 expect(sentMoves()).toEqual([]);
@@ -948,7 +948,7 @@ describe("RoomPage", () => {
                 expect(screen.getByText("待ったの申請")).toBeTruthy();
             });
 
-            it("指し手の局面を変換している間に切断されたら、変換が終わっても送らない", async () => {
+            it("指し手の局面を変換している間に切断されたら、変換が終わっても送らず、つながり直してから伝える", async () => {
                 const first = await openGame();
                 let finishConverting: () => void = () => {};
                 boardToSfen.mockImplementationOnce(
@@ -959,24 +959,33 @@ describe("RoomPage", () => {
                 );
                 await tryToMove();
 
+                const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
                 await withFakeTimers(async () => {
                     await act(async () => {
                         first.drop();
                     });
-                });
-                const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-                try {
                     await act(async () => {
                         finishConverting();
                     });
-                    expect(
-                        warn.mock.calls.filter(([text]) =>
-                            String(text).startsWith("[RoomClient] Cannot send"),
-                        ),
-                    ).toEqual([]);
-                } finally {
-                    warn.mockRestore();
-                }
+                    // 再接続に知らせの表示時間より長くかかっても、伝える前に消さない
+                    await act(async () => {
+                        vi.advanceTimersByTime(8_000);
+                    });
+                    expect(screen.queryByRole("alert")).toBeNull();
+                    const socket = socketFor("test-room");
+                    await act(async () => {
+                        socket.open();
+                    });
+                    await act(async () => {
+                        socket.receive(snapshotMessage({ eventId: 6 }));
+                    });
+                });
+                expect(
+                    warn.mock.calls.filter(([text]) =>
+                        String(text).startsWith("[RoomClient] Cannot send"),
+                    ),
+                ).toEqual([]);
+                warn.mockRestore();
 
                 expect(sentMoves()).toEqual([]);
                 expect(screen.getByRole("alert").textContent).toBe(
@@ -999,7 +1008,7 @@ describe("RoomPage", () => {
                 await act(async () => {
                     socket.receive(snapshotMessage({ eventId: 9 }));
                 });
-                expect(screen.queryByRole("status")).toBeNull();
+                expect(screen.queryByText(RECONNECTING_TEXT)).toBeNull();
                 await act(async () => {
                     finishConverting();
                 });
@@ -1014,11 +1023,11 @@ describe("RoomPage", () => {
                 const socket = await reconnect(await watchGame());
 
                 expect(socket.sent.map((message) => message.t)).toEqual(["join"]);
-                expect(screen.getByRole("status").textContent).toBe(RECONNECTING_TEXT);
+                expect(screen.getByText(RECONNECTING_TEXT)).toBeTruthy();
                 await act(async () => {
                     socket.receive(snapshotMessage({ eventId: 6 }));
                 });
-                expect(screen.queryByRole("status")).toBeNull();
+                expect(screen.queryByText(RECONNECTING_TEXT)).toBeNull();
                 expect(screen.queryByRole("alert")).toBeNull();
             });
 
@@ -1043,12 +1052,12 @@ describe("RoomPage", () => {
                     error.mockRestore();
                 }
                 expect(fullSnapshotRequests(socket)).toHaveLength(2);
-                expect(screen.getByRole("status").textContent).toBe(RECONNECTING_TEXT);
+                expect(screen.getByText(RECONNECTING_TEXT)).toBeTruthy();
 
                 await act(async () => {
                     socket.receive(snapshotMessage({ eventId: 6 }));
                 });
-                expect(screen.queryByRole("status")).toBeNull();
+                expect(screen.queryByText(RECONNECTING_TEXT)).toBeNull();
                 expect(resignButton().disabled).toBe(false);
             });
 
@@ -1071,7 +1080,7 @@ describe("RoomPage", () => {
                             vi.advanceTimersByTime(15_000);
                         });
                         expect(fullSnapshotRequests(socket)).toHaveLength(requests);
-                        expect(screen.getByRole("status").textContent).toBe(RECONNECTING_TEXT);
+                        expect(screen.getByText(RECONNECTING_TEXT)).toBeTruthy();
                     }
                     await act(async () => {
                         vi.advanceTimersByTime(15_000);
@@ -1080,7 +1089,7 @@ describe("RoomPage", () => {
                 });
 
                 expect(screen.getByRole("alert").textContent).toContain(PLAYER_LOST_TEXT);
-                expect(screen.queryByRole("status")).toBeNull();
+                expect(screen.queryByText(RECONNECTING_TEXT)).toBeNull();
                 expect(resignButton().disabled).toBe(true);
             });
 
@@ -1095,12 +1104,12 @@ describe("RoomPage", () => {
                     });
                 });
                 expect(screen.queryByText(REJECTED_TEXT)).toBeNull();
-                expect(screen.getByRole("status").textContent).toBe(RECONNECTING_TEXT);
+                expect(screen.getByText(RECONNECTING_TEXT)).toBeTruthy();
 
                 await act(async () => {
                     socket.receive(snapshotMessage({ eventId: 6 }));
                 });
-                expect(screen.queryByRole("status")).toBeNull();
+                expect(screen.queryByText(RECONNECTING_TEXT)).toBeNull();
                 expect(resignButton().disabled).toBe(false);
             });
 
@@ -1121,13 +1130,13 @@ describe("RoomPage", () => {
                 await act(async () => {
                     finishParsing();
                 });
-                expect(screen.getByRole("status").textContent).toBe(RECONNECTING_TEXT);
+                expect(screen.getByText(RECONNECTING_TEXT)).toBeTruthy();
                 expect(resignButton().disabled).toBe(true);
 
                 await act(async () => {
                     socket.receive(snapshotMessage({ eventId: 7 }));
                 });
-                expect(screen.queryByRole("status")).toBeNull();
+                expect(screen.queryByText(RECONNECTING_TEXT)).toBeNull();
             });
 
             it("復帰を拒まれた後に切断・再接続しても、再度参加する案内のまま変えない", async () => {
@@ -1146,7 +1155,7 @@ describe("RoomPage", () => {
                         socket.drop();
                     });
                     expect(screen.getByRole("alert").textContent).toContain(REJECTED_TEXT);
-                    expect(screen.queryByRole("status")).toBeNull();
+                    expect(screen.queryByText(RECONNECTING_TEXT)).toBeNull();
                     await act(async () => {
                         vi.advanceTimersByTime(1_000);
                     });
@@ -1156,7 +1165,7 @@ describe("RoomPage", () => {
                 });
 
                 expect(screen.getByRole("alert").textContent).toContain(REJECTED_TEXT);
-                expect(screen.queryByRole("status")).toBeNull();
+                expect(screen.queryByText(RECONNECTING_TEXT)).toBeNull();
                 expect(resignButton().disabled).toBe(true);
             });
 
@@ -1176,7 +1185,7 @@ describe("RoomPage", () => {
                 await act(async () => {
                     socket.receive(snapshotMessage({ eventId: 6 }));
                 });
-                expect(screen.queryByRole("status")).toBeNull();
+                expect(screen.queryByText(RECONNECTING_TEXT)).toBeNull();
             });
 
             it("観戦者が参加し直そうとして、切断中に終局していたら、すぐに終局を知らせてトップへ戻る導線を出す", async () => {
@@ -1193,7 +1202,7 @@ describe("RoomPage", () => {
                 expect(screen.getByRole("alert").textContent).toContain(
                     "接続が切れている間に、この対局は終了しました",
                 );
-                expect(screen.queryByRole("status")).toBeNull();
+                expect(screen.queryByText(RECONNECTING_TEXT)).toBeNull();
                 expect(screen.queryByRole("button", { name: "再読み込み" })).toBeNull();
                 fireEvent.click(screen.getByRole("button", { name: "トップへ戻る" }));
                 expect(mockNavigate).toHaveBeenCalledWith({ to: "/" });
@@ -1219,7 +1228,7 @@ describe("RoomPage", () => {
                     await act(async () => {
                         firstReconnect.receive(snapshotMessage({ eventId: 6 }));
                     });
-                    expect(screen.queryByRole("status")).toBeNull();
+                    expect(screen.queryByText(RECONNECTING_TEXT)).toBeNull();
 
                     await act(async () => {
                         firstReconnect.drop();
@@ -1235,7 +1244,7 @@ describe("RoomPage", () => {
                         vi.advanceTimersByTime(30_000);
                     });
                     expect(fullSnapshotRequests(socket)).toHaveLength(3);
-                    expect(screen.getByRole("status").textContent).toBe(RECONNECTING_TEXT);
+                    expect(screen.getByText(RECONNECTING_TEXT)).toBeTruthy();
                 });
             });
 
@@ -1286,7 +1295,7 @@ describe("RoomPage", () => {
                     await act(async () => {
                         socket.drop();
                     });
-                    expect(screen.getByRole("status").textContent).toBe(RECONNECTING_TEXT);
+                    expect(screen.getByText(RECONNECTING_TEXT)).toBeTruthy();
                     await act(async () => {
                         vi.advanceTimersByTime(1_000);
                     });
@@ -1299,7 +1308,7 @@ describe("RoomPage", () => {
                 await act(async () => {
                     socket.receive(snapshotMessage({ eventId: 6 }));
                 });
-                expect(screen.queryByRole("status")).toBeNull();
+                expect(screen.queryByText(RECONNECTING_TEXT)).toBeNull();
                 expect(screen.queryByRole("alert")).toBeNull();
                 expect(resignButton().disabled).toBe(false);
             });

@@ -3,7 +3,7 @@ import type { GameResult } from "@shogi/match-client";
 import type { ReactElement } from "react";
 import { useId, useRef } from "react";
 import { useClipboardCopy } from "../../hooks/useClipboardCopy";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogTitle } from "../dialog";
 import { formatGameEndReason, formatGameResultTitle } from "./gameResultText";
 
 interface GameEndDialogProps {
@@ -39,11 +39,11 @@ export function GameEndDialog({
                     e.preventDefault();
                     contentRef.current?.focus();
                 }}
-                // 閉じたら盤の下の「結果を表示」がフォーカスを受け取るので、元の要素へ戻さない
+                // 閉じたら操作の行の「結果を表示」がフォーカスを受け取るので、元の要素へ戻さない
                 onCloseAutoFocus={(e) => e.preventDefault()}
                 // 終局の瞬間に指そうとして盤を押しても、結果を見ないまま閉じないようにする
                 onInteractOutside={(e) => e.preventDefault()}
-                className="w-fit min-w-[280px] max-w-[min(24rem,calc(100%-32px))] max-h-[calc(100%-32px)] overflow-y-auto focus-visible:outline-none"
+                className="max-h-[calc(100dvh-32px)] w-[min(22rem,calc(100%-32px))] gap-3 p-4 focus-visible:outline-none"
             >
                 <GameEndDialogBody {...contentProps} onDismiss={onDismiss} />
             </DialogContent>
@@ -64,104 +64,105 @@ function GameEndDialogBody({
     const reviewDescriptionId = useId();
     const { result: copyResult, copy } = useClipboardCopy();
 
-    const bAnalysisCount = analysisLog.filter((e) => e.seat === "b").length;
-    const wAnalysisCount = analysisLog.filter((e) => e.seat === "w").length;
+    const usage = [
+        { seat: "b", mark: "▲", name: playerNames.b, tone: "text-wafuu-shu" },
+        { seat: "w", mark: "△", name: playerNames.w, tone: "text-wafuu-ai" },
+    ] as const;
+    const secondaryButton =
+        "h-10 min-w-0 truncate rounded-lg bg-secondary px-2 text-sm font-semibold text-secondary-foreground hover:bg-secondary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
     return (
         <>
-            <DialogTitle className="mb-3 text-center">
-                {formatGameResultTitle(result, playerNames)}
-            </DialogTitle>
-            <DialogDescription className="mb-5 text-center">
-                {formatGameEndReason(result)}
-            </DialogDescription>
+            <DialogBody className="flex flex-col gap-3">
+                <DialogTitle className="text-center [overflow-wrap:anywhere]">
+                    {formatGameResultTitle(result, playerNames)}
+                </DialogTitle>
+                <DialogDescription className="text-center">
+                    {formatGameEndReason(result)}
+                </DialogDescription>
 
-            {/* 解析ログ開示 */}
-            {analysisLog.length > 0 && (
-                <div className="mb-4 rounded-md border border-border bg-muted/30 p-3">
-                    <p className="mb-2 text-xs font-semibold text-wafuu-sumi">
-                        {t("onlineGame.gameEnd.analysisUsageTitle")}
-                    </p>
-                    <div className="flex flex-col gap-1 text-xs text-wafuu-sumi-light">
-                        <div className="flex justify-between">
-                            <span className="text-wafuu-shu">▲ {playerNames.b}</span>
-                            <span>
-                                {t("onlineGame.gameEnd.analysisUsesLabel", {
-                                    count: bAnalysisCount,
-                                })}
-                            </span>
-                        </div>
-                        <div className="flex justify-between">
-                            <span className="text-wafuu-ai">△ {playerNames.w}</span>
-                            <span>
-                                {t("onlineGame.gameEnd.analysisUsesLabel", {
-                                    count: wAnalysisCount,
-                                })}
-                            </span>
-                        </div>
+                {/* 解析ログ開示 */}
+                {analysisLog.length > 0 && (
+                    <div className="flex flex-col gap-1 rounded-md border border-border bg-muted/30 p-3 text-xs text-wafuu-sumi-light">
+                        <p className="font-semibold text-wafuu-sumi">
+                            {t("onlineGame.gameEnd.analysisUsageTitle")}
+                        </p>
+                        {usage.map(({ seat, mark, name, tone }) => (
+                            <div key={seat} className="flex justify-between gap-2">
+                                <span title={name} className={`min-w-0 truncate ${tone}`}>
+                                    {mark} {name}
+                                </span>
+                                <span className="shrink-0 whitespace-nowrap">
+                                    {t("onlineGame.gameEnd.analysisUsesLabel", {
+                                        count: analysisLog.filter((entry) => entry.seat === seat)
+                                            .length,
+                                    })}
+                                </span>
+                            </div>
+                        ))}
                     </div>
-                </div>
-            )}
+                )}
 
-            <div className="flex flex-col gap-2">
                 {onStartReview && (
-                    <>
+                    <div className="flex flex-col gap-1">
                         <button
                             type="button"
                             onClick={onStartReview}
                             aria-describedby={reviewDescriptionId}
-                            className="w-full rounded-lg bg-primary py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+                            className="h-10 w-full rounded-lg bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                             {t("onlineGame.gameEnd.openKifuButton")}
                         </button>
                         <p id={reviewDescriptionId} className="text-xs text-wafuu-sumi-light">
                             {t("onlineGame.gameEnd.openKifuHint")}
                         </p>
-                    </>
+                    </div>
                 )}
                 {kifu && (
-                    <>
+                    <div className="grid grid-cols-2 gap-2">
                         <button
                             type="button"
                             onClick={() => void copy(kifu)}
-                            className="w-full rounded-lg bg-secondary py-2 text-sm font-semibold text-secondary-foreground hover:bg-secondary/80"
+                            aria-label={
+                                copyResult === "idle"
+                                    ? t("onlineGame.gameEnd.copyKifuButton")
+                                    : undefined
+                            }
+                            className={secondaryButton}
                         >
-                            {copyResult === "copied"
-                                ? t("onlineGame.gameEnd.copiedMessage")
-                                : t("onlineGame.gameEnd.copyKifuButton")}
+                            <span role="status">
+                                {copyResult === "copied"
+                                    ? t("onlineGame.gameEnd.copiedMessage")
+                                    : copyResult === "failed"
+                                      ? t("onlineGame.result.copyFailedLabel")
+                                      : t("common.copyButton")}
+                            </span>
                         </button>
                         <button
                             type="button"
                             onClick={onDownloadKifu}
-                            className="w-full rounded-lg bg-secondary py-2 text-sm font-semibold text-secondary-foreground hover:bg-secondary/80"
+                            aria-label={t("onlineGame.gameEnd.downloadKifuButton")}
+                            className={secondaryButton}
                         >
-                            {t("onlineGame.gameEnd.downloadKifuButton")}
+                            {t("nnue.library.downloadButton")}
                         </button>
-                        <p
-                            role={copyResult === "failed" ? "alert" : undefined}
-                            aria-hidden={copyResult !== "failed"}
-                            className={`text-xs text-destructive ${copyResult === "failed" ? "" : "invisible"}`}
-                        >
-                            {t("onlineGame.gameEnd.copyKifuError")}
-                        </p>
-                    </>
+                    </div>
                 )}
-                {onExit && (
-                    <button
-                        type="button"
-                        onClick={onExit}
-                        className="w-full rounded-lg bg-secondary py-2 text-sm font-semibold text-secondary-foreground hover:bg-secondary/80"
-                    >
-                        {t("onlineGame.navigation.homeButton")}
-                    </button>
-                )}
+            </DialogBody>
+
+            <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-2 border-t border-border pt-3">
                 <button
                     type="button"
                     onClick={onDismiss}
-                    className="w-full rounded-lg border border-border bg-card py-2 text-sm font-semibold text-wafuu-sumi hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-10 min-w-0 truncate rounded-lg border border-border bg-card px-2 text-sm font-semibold text-wafuu-sumi hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                     {t("onlineGame.gameEnd.viewBoardButton")}
                 </button>
+                {onExit && (
+                    <button type="button" onClick={onExit} className={secondaryButton}>
+                        {t("onlineGame.navigation.homeButton")}
+                    </button>
+                )}
             </div>
         </>
     );

@@ -1,6 +1,5 @@
 import type { BoardState, NnueSelection } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
-import type { AiSupportSettings, Seat } from "@shogi/match-client";
 import type { ReactElement } from "react";
 import {
     type AiHintMove,
@@ -11,14 +10,18 @@ import { formatEval, formatMoveSimple, mateScoreSide } from "../shogi-match/util
 import type { AnalysisMoveResult } from "./onlineAnalysis";
 
 interface OnlineAiPanelProps {
-    aiSupport?: AiSupportSettings;
-    seat: Seat;
-    myAnalysisRemaining: number | null;
+    /** 使える残りの回数。回数の決まりが無ければ null */
+    remaining: number | null;
     isAnalyzing: boolean;
     topMoves: AnalysisMoveResult[];
+    /** 残り回数を見出しに出すか。シートでは、シートの見出しに添えるので出さない */
+    showsRemaining: boolean;
     canAnalyze: boolean;
     analyzeHint: string;
-    onAnalyze: () => void;
+    /** 省くと「解析する」を出さない（シートでは、下端の固定の段に置く） */
+    onAnalyze?: () => void;
+    /** 候補が何手目の局面のものか。結果が無い間は null */
+    resultHeading: string | null;
     analysisBoard: BoardState | null;
     analysisTurn: "b" | "w";
     nnueSelection: NnueSelection;
@@ -29,14 +32,14 @@ interface OnlineAiPanelProps {
 }
 
 export function OnlineAiPanel({
-    aiSupport,
-    seat,
-    myAnalysisRemaining,
+    remaining,
+    showsRemaining,
     isAnalyzing,
     topMoves,
     canAnalyze,
     analyzeHint,
     onAnalyze,
+    resultHeading,
     analysisBoard,
     analysisTurn,
     nnueSelection,
@@ -45,13 +48,7 @@ export function OnlineAiPanel({
     onApplyMove,
     onPreviewPv,
 }: OnlineAiPanelProps): ReactElement {
-    const mySeatKey = seat === "b" ? "b" : seat === "w" ? "w" : null;
-    const myMode = mySeatKey && aiSupport ? aiSupport[mySeatKey].mode : null;
-    const isLimited = myMode === "limited";
-    const hasNoRemaining = isLimited && myAnalysisRemaining !== null && myAnalysisRemaining <= 0;
-
     const firstMove = topMoves[0];
-    const canClickAnalyze = canAnalyze && !isAnalyzing && !hasNoRemaining;
     const moves: AiHintMove[] = topMoves.slice(0, 3).map((mv) => {
         const cp = mv.cp ?? 0;
         return {
@@ -76,17 +73,16 @@ export function OnlineAiPanel({
 
     return (
         <AiHintPanel
-            title={t("onlineGame.analysis.panelTitle")}
+            title={null}
             remainingLabel={
-                isLimited
-                    ? t("onlineGame.analysis.remainingUsesLabel", {
-                          count: myAnalysisRemaining ?? 0,
-                      })
+                showsRemaining && remaining !== null
+                    ? t("onlineGame.analysis.remainingUsesLabel", { count: remaining })
                     : null
             }
+            resultHeading={resultHeading}
             isAnalyzing={isAnalyzing}
             moves={moves}
-            canAnalyze={canClickAnalyze}
+            canAnalyze={canAnalyze}
             analyzeHint={analyzeHint}
             summary={summarizeAiHintEval(firstMove?.cp, firstMove?.mate)}
             nnueSelection={nnueSelection}

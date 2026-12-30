@@ -102,6 +102,8 @@ interface OnlineGameRoom {
     appliedEventIdRef: RefObject<number>;
     connectionEpochRef: RefObject<number>;
     positionVersionRef: RefObject<number>;
+    /** 自分の待ったの申請を取り消す */
+    withdrawTakeback: () => void;
 }
 
 /**
@@ -323,7 +325,7 @@ export function useOnlineGameRoom({
             if (e.gameRecordId) {
                 gameRecordIdRef.current = e.gameRecordId;
             }
-            dispatch({ type: "result", result: e.result });
+            dispatch({ type: "result", result: e.result, serverTs: e.serverTs });
         } else if (
             e.kind === "resign" ||
             e.kind === "timeout" ||
@@ -332,7 +334,7 @@ export function useOnlineGameRoom({
             e.kind === "illegal_move" ||
             e.kind === "disconnect_loss"
         ) {
-            dispatch({ type: "result", result: e.result });
+            dispatch({ type: "result", result: e.result, serverTs: e.serverTs });
         } else if (alreadyApplied) {
             return;
         } else if (e.kind === "takeback_accepted") {
@@ -432,6 +434,11 @@ export function useOnlineGameRoom({
         };
     }, [client]);
 
+    const withdrawTakeback = (): void => {
+        client.takebackCancel({ eventId: appliedEventIdRef.current });
+        dispatch({ type: "takeback_withdrawn" });
+    };
+
     return {
         gameState,
         connection,
@@ -442,5 +449,6 @@ export function useOnlineGameRoom({
         appliedEventIdRef,
         connectionEpochRef,
         positionVersionRef,
+        withdrawTakeback,
     };
 }
