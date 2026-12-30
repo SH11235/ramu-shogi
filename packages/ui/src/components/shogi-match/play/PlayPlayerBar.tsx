@@ -10,17 +10,14 @@ import { cn } from "@shogi/design-system";
 import { SKILL_LEVEL_MAX } from "@shogi/engine-client";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
+import { ClockText, clockSeconds, describeRemaining, isClockUrgent } from "../components/ClockText";
 import { PlayerIcon } from "../components/PlayerIcon";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
-import { COUNTDOWN_SECONDS } from "../hooks/useCountdownSound";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { formatSearchLimit } from "../utils/searchLimits";
-import { formatTime } from "../utils/timeFormat";
 import { formatTimeRule } from "../utils/timeSettings";
 import { PlayBarReading } from "./PlayEngineReading";
-
-const seconds = (ms: number): number => Math.max(0, Math.ceil(ms / 1000));
 
 /** 対局者の時間の文言と、残りが少ない（人の手番で 10 秒以下）かどうか。 */
 function usePlayerTime(owner: Player): { text: string; urgent: boolean } {
@@ -36,7 +33,7 @@ function usePlayerTime(owner: Player): { text: string; urgent: boolean } {
         sides[owner].role === "human" &&
         rule.enabled &&
         position.turn === owner &&
-        clock.mainMs + clock.byoyomiMs <= COUNTDOWN_SECONDS * 1000;
+        isClockUrgent(clock.mainMs, clock.byoyomiMs);
     return { text, urgent };
 }
 
@@ -58,19 +55,8 @@ function usePlayerTimeTextOnly(owner: Player): string {
     }
     // AI の 1 手の考慮時間は、設定と同じ言い方で出す（刻々と減る秒は見せない）。
     if (isAI && rule.mainMs === 0)
-        return t("match.playerBar.perMoveTime", { seconds: seconds(rule.byoyomiMs) });
+        return t("match.playerBar.perMoveTime", { seconds: clockSeconds(rule.byoyomiMs) });
     return describeRemaining(clock.mainMs, clock.byoyomiMs);
-}
-
-/**
- * 残り時間を言葉にする（「残り 09:32」「残り 18秒」）。1 分を切ったら秒で出す
- * （秒読みに入ったときと書き方を揃える）。秒は切り上げに揃える（境目で表示が止まらないように）。
- */
-export function describeRemaining(mainMs: number, byoyomiMs: number): string {
-    const main = seconds(mainMs);
-    if (main >= 60) return t("match.playerBar.remainingTime", { time: formatTime(main * 1000) });
-    if (main > 0) return t("match.playerBar.remainingSeconds", { seconds: main });
-    return t("match.playerBar.remainingSeconds", { seconds: seconds(byoyomiMs) });
 }
 
 /**
@@ -81,7 +67,7 @@ export function describeTimeRule(
     clock: { mainMs: number; byoyomiMs: number; incrementMs: number },
     options?: { perMove?: boolean },
 ): string {
-    const ceilSeconds = (ms: number) => seconds(ms) * 1000;
+    const ceilSeconds = (ms: number) => clockSeconds(ms) * 1000;
     const text = formatTimeRule(
         {
             mainMs: ceilSeconds(clock.mainMs),
@@ -91,20 +77,6 @@ export function describeTimeRule(
         options,
     );
     return text || t("match.playerBar.perMoveTime", { seconds: 0 });
-}
-
-/** 時間の文言。残りが少なくなったら朱地に白で出す。地は文字の外へはみ出させ、右端と行の高さは変えない。 */
-function PlayTimeText({ text, urgent }: { text: string; urgent: boolean }): ReactElement {
-    return (
-        <span
-            className={cn(
-                urgent &&
-                    "relative isolate inline-block text-base font-bold leading-5 text-wafuu-shu-fg before:absolute before:-inset-x-1.5 before:-inset-y-0.5 before:-z-10 before:rounded-md before:bg-wafuu-shu before:content-['']",
-            )}
-        >
-            {text}
-        </span>
-    );
 }
 
 /** パス権（変則ルール）の残りの文言。対局が始まる前は、設定した初めの回数を出す。無効なら null。 */
@@ -242,7 +214,7 @@ export function PlayPlayerBar({
                         {passText} ・{" "}
                     </span>
                 )}
-                <PlayTimeText text={timeText} urgent={urgent} />
+                <ClockText text={timeText} urgent={urgent} />
             </span>
         </div>
     );
@@ -315,7 +287,7 @@ export function PlayMyStatus({
             {preparing && <PreparingStatus />}
             {passText}
             {passText && showTime ? " ・ " : ""}
-            {showTime && <PlayTimeText text={timeText} urgent={urgent} />}
+            {showTime && <ClockText text={timeText} urgent={urgent} />}
             {/* 盤の下が AI（AI 同士・盤を反転したとき）なら、盤の上の帯と同じく、その AI の読みを添える。 */}
             {showReading && <PlayBarReading owner={owner} />}
         </span>

@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { describeRemaining, describeTimeRule, PlayPlayerBar } from "./PlayPlayerBar";
+import { describeTimeRule, PlayPlayerBar } from "./PlayPlayerBar";
 
 let preparingRematch = false;
 
@@ -80,28 +80,6 @@ describe("describeTimeRule", () => {
 
     it("どれも 0 なら「1手0秒」", () => {
         expect(describeTimeRule(rule(0, 0))).toBe("1手0秒");
-    });
-});
-
-describe("describeRemaining", () => {
-    it("1 分以上は分:秒", () => {
-        expect(describeRemaining(572_000, 30_000)).toBe("残り 09:32");
-        expect(describeRemaining(60_000, 30_000)).toBe("残り 01:00");
-    });
-
-    it("1 分の境目で表示が止まらない（切り上げに揃える）", () => {
-        expect(describeRemaining(60_500, 0)).toBe("残り 01:01");
-        expect(describeRemaining(59_500, 0)).toBe("残り 01:00");
-        expect(describeRemaining(59_000, 0)).toBe("残り 59秒");
-    });
-
-    it("1 分を切ったら秒", () => {
-        expect(describeRemaining(17_200, 30_000)).toBe("残り 18秒");
-    });
-
-    it("持ち時間が尽きたら秒読みの残り", () => {
-        expect(describeRemaining(0, 4_100)).toBe("残り 5秒");
-        expect(describeRemaining(0, 0)).toBe("残り 0秒");
     });
 });
 
