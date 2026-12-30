@@ -8,23 +8,30 @@ import { HEADER_TOUCH_AREA_CLASS } from "./headerTouchArea";
 
 interface SettingsSync {
     syncError: string | null;
+    isRechecking: boolean;
     retrySync: () => void;
 }
 
-const SettingsSyncContext = createContext<SettingsSync>({ syncError: null, retrySync: () => {} });
+const SettingsSyncContext = createContext<SettingsSync>({
+    syncError: null,
+    isRechecking: false,
+    retrySync: () => {},
+});
 
 export function SettingsSyncProvider({
-    syncError,
-    retrySync,
     children,
+    ...sync
 }: SettingsSync & { children: ReactNode }): ReactElement {
     return (
-        <SettingsSyncContext value={{ syncError, retrySync }}>
+        <SettingsSyncContext value={sync}>
             {children}
-            {/* 印は見出しを省く画面では隠れるので、読み上げはどの画面でも同じここから知らせる */}
-            <div role="alert" className="sr-only">
-                {syncError}
-            </div>
+            {/* 印は見出しを省く画面では隠れるので、読み上げはどの画面でも同じここから知らせる。
+                確かめ直した結果が同じ文でも読み上げるよう、確かめている間は外す */}
+            {sync.syncError && !sync.isRechecking && (
+                <div role="alert" className="sr-only">
+                    {sync.syncError}
+                </div>
+            )}
         </SettingsSyncContext>
     );
 }
@@ -33,14 +40,14 @@ export const useSettingsSyncError = (): string | null => useContext(SettingsSync
 
 /**
  * 設定の同期が止まっていることを知らせる印。押すと理由と「再確認」を重ねて出す。どの画面も帯の高さを
- * 引いた残りで組んでいるので、帯の上下に行を足さない。`container` はシートの中に置くときに渡す。
+ * 引いた残りで組んでいるので、帯の上下に行を足さない。`container` はメニューの中に置くときに渡す。
  */
 export function SettingsSyncNotice({
     container,
 }: {
     container?: HTMLElement | null;
 }): ReactElement | null {
-    const { syncError, retrySync } = useContext(SettingsSyncContext);
+    const { syncError, isRechecking, retrySync } = useContext(SettingsSyncContext);
     if (!syncError) return null;
     const label = t("app.settingsSync.errorLabel");
     return (
@@ -54,7 +61,15 @@ export function SettingsSyncNotice({
                 )}
             >
                 <WarningIcon />
-                <span className="hidden whitespace-nowrap lg:inline">{label}</span>
+                <span
+                    className={cn(
+                        "hidden whitespace-nowrap",
+                        // メニューは横向きのスマホだけ幅が広い。帯は lg より狭いと文字まで入らない。
+                        container === undefined ? "lg:inline" : "landscape-phone:inline",
+                    )}
+                >
+                    {label}
+                </span>
             </PopoverTrigger>
             <PopoverContent
                 container={container}
@@ -64,8 +79,19 @@ export function SettingsSyncNotice({
                 className="flex flex-col items-start gap-3 text-sm leading-relaxed"
             >
                 <p>{syncError}</p>
-                <Button variant="outline" onClick={retrySync}>
-                    {t("app.wasm.recheckButton")}
+                {/* disabled にすると焦点が外れ、結果が出たときに続けて押せない */}
+                <Button
+                    type="button"
+                    variant="outline"
+                    aria-disabled={isRechecking}
+                    onClick={isRechecking ? undefined : retrySync}
+                    className="min-w-28 aria-disabled:cursor-default aria-disabled:opacity-50"
+                >
+                    {t(
+                        isRechecking
+                            ? "app.settingsSync.recheckingMessage"
+                            : "app.wasm.recheckButton",
+                    )}
                 </Button>
             </PopoverContent>
         </Popover>

@@ -43,6 +43,7 @@
     "app.settingsSync.displayLabel": "顯示設定",
     "app.settingsSync.errorLabel": "同步錯誤",
     "app.settingsSync.passRightsLabel": "跳過權設定",
+    "app.settingsSync.recheckingMessage": "確認中...",
     "app.settingsSync.sessionError": "無法確認登入狀態，已停止同步設定，並保留此裝置的設定。",
     "app.settingsSync.syncError": "無法同步設定，已保留此裝置的設定。",
     "app.studyImport.importError": "無法將此棋譜匯入研究筆記。",

@@ -76,7 +76,11 @@ describe("NavDrawer", () => {
 
     it("見出しを省く画面では、同期エラーをメニューの中に出す", () => {
         const menu = (login?: { href: string; onNavigate: () => void }) => (
-            <SettingsSyncProvider syncError="同期を停止しました" retrySync={() => {}}>
+            <SettingsSyncProvider
+                syncError="同期を停止しました"
+                isRechecking={false}
+                retrySync={() => {}}
+            >
                 <NavDrawer login={login} />
             </SettingsSyncProvider>
         );

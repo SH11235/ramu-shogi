@@ -5,7 +5,7 @@ import type { ReactElement, ReactNode } from "react";
 import { useEffect } from "react";
 import { formatDocumentTitle } from "../seo/route-meta";
 import { NavDrawer } from "./NavDrawer";
-import { SettingsSyncNotice } from "./SettingsSyncNotice";
+import { SettingsSyncNotice, useSettingsSyncError } from "./SettingsSyncNotice";
 
 export interface BreadcrumbItem {
     label: string;
@@ -44,12 +44,14 @@ function useDocumentTitle(current: string | undefined): void {
 
 export function PageHeader({ items, right, hidden = false }: PageHeaderProps): ReactElement {
     useDocumentTitle(items.at(-1)?.label);
+    const hasSyncError = useSettingsSyncError() !== null;
     // 幅 1024px 未満では、右の行き先やログインと並んで 3 段以上が全部「ラ…」のように切れるので、
-    // 最後の 2 段（現在地を見出しに任せるときは、直上の 1 段）だけを出す（それより上へはメニューから行ける）。
+    // 最後の 2 段（現在地を見出しに任せるときと、同期エラーの印が幅を取るときは 1 段）だけを出す
+    // （それより上へはメニューから行ける）。
     const mobileIndices = items
         .map((item, i) => (item.hideOnMobile ? -1 : i))
         .filter((i) => i >= 0)
-        .slice(items.some((item) => item.hideOnMobile) ? -1 : -2);
+        .slice(hasSyncError || items.some((item) => item.hideOnMobile) ? -1 : -2);
     return (
         // 横向きの iPhone では本文（#root）が左右のノッチを避けているので、帯の背景だけは画面の端まで伸ばす。
         <header

@@ -43,6 +43,7 @@
     "app.settingsSync.displayLabel": "Display",
     "app.settingsSync.errorLabel": "Sync error",
     "app.settingsSync.passRightsLabel": "Pass rights",
+    "app.settingsSync.recheckingMessage": "Checking...",
     "app.settingsSync.sessionError": "Settings sync has been paused because your sign-in status could not be verified. Settings on this device have been kept.",
     "app.settingsSync.syncError": "Could not sync settings. Settings on this device have been kept.",
     "app.studyImport.importError": "Could not import game record to Study Notes.",

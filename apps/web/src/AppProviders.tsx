@@ -30,13 +30,13 @@ const validateNnueHeader = async (header: Uint8Array, fileSize: number) => {
 };
 
 function AppProvidersInner(): ReactElement {
-    const { syncError, retrySync } = useUserSettingsSync();
+    const settingsSync = useUserSettingsSync();
     useStudySessionSync();
     useUsageTracking();
 
     return (
         <NnueProvider storage={nnueStorage} validateNnueHeader={validateNnueHeader}>
-            <SettingsSyncProvider syncError={syncError} retrySync={retrySync}>
+            <SettingsSyncProvider {...settingsSync}>
                 <Outlet />
             </SettingsSyncProvider>
             <AppDialogHost />

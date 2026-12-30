@@ -262,23 +262,25 @@ export function NavDrawer({ login }: { login?: NavDrawerLogin } = {}): ReactElem
             >
                 <SheetTitle className="sr-only">{t("nav.menu")}</SheetTitle>
                 <div className="flex shrink-0 items-center justify-between gap-2 p-4 [@media(max-height:640px)]:py-2">
-                    <Link
-                        to="/"
-                        aria-label={t("seo.homeLink")}
-                        aria-current={pathname === "/" ? "page" : undefined}
-                        onClick={() => setOpen(false)}
-                        className="flex min-h-10 items-center gap-2 rounded-md border border-transparent px-3 text-base font-semibold text-wafuu-sumi"
-                    >
-                        <img
-                            src={`${import.meta.env.BASE_URL}ramu.jpeg`}
-                            alt=""
-                            width={24}
-                            height={24}
-                            className="h-6 w-6 rounded-md object-cover"
-                        />
-                        {t("seo.siteName")}
-                    </Link>
-                    {showsSyncError && <SettingsSyncNotice container={sheet} />}
+                    <div className="flex min-w-0 items-center">
+                        <Link
+                            to="/"
+                            aria-label={t("seo.homeLink")}
+                            aria-current={pathname === "/" ? "page" : undefined}
+                            onClick={() => setOpen(false)}
+                            className="flex min-h-10 items-center gap-2 rounded-md border border-transparent px-3 text-base font-semibold text-wafuu-sumi"
+                        >
+                            <img
+                                src={`${import.meta.env.BASE_URL}ramu.jpeg`}
+                                alt=""
+                                width={24}
+                                height={24}
+                                className="h-6 w-6 rounded-md object-cover"
+                            />
+                            {t("seo.siteName")}
+                        </Link>
+                        {showsSyncError && <SettingsSyncNotice container={sheet} />}
+                    </div>
                     <SheetClose
                         aria-label={t("common.closeButton")}
                         className="flex h-10 w-10 items-center justify-center rounded-md text-wafuu-sumi-light transition-colors hover:bg-muted/50 hover:text-wafuu-sumi"

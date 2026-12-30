@@ -45,6 +45,7 @@ export interface MessageArgs {
     "app.settingsSync.displayLabel": undefined;
     "app.settingsSync.errorLabel": undefined;
     "app.settingsSync.passRightsLabel": undefined;
+    "app.settingsSync.recheckingMessage": undefined;
     "app.settingsSync.sessionError": undefined;
     "app.settingsSync.syncError": undefined;
     "app.studyImport.importError": undefined;
