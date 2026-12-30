@@ -2,7 +2,6 @@ import type { PlayRecord } from "@shogi/ui/record/play";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
     claimLocalGame,
-    clearResumeRequest,
     type LocalGame,
     latestUnfinishedGame,
     localGamesInPlay,
@@ -43,7 +42,6 @@ export function usePlaySaves() {
         setResumable(chosen ?? canResume(latestUnfinishedGame()));
     });
     useEffect(() => {
-        clearResumeRequest();
         void refresh();
         // 自分が指している間は続きの案内を出さないので、1 手ごとに残した対局を読み直さない。
         // 指し終えて印を外すと、改めて知らせが来る。

@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readResumeRequest, requestResume } from "./lib/localGames";
 import { savePlayHandoff } from "./lib/playHandoff";
 
 interface CapturedShogiMatchProps {
@@ -8,6 +9,7 @@ interface CapturedShogiMatchProps {
     reviewMode?: boolean;
     viewerMode?: boolean;
     onPlayPhaseChange?: (phase: string) => void;
+    onPlayReady?: () => void;
 }
 
 const capturedProps: CapturedShogiMatchProps[] = [];
@@ -97,6 +99,7 @@ describe("/play (App): 引き継がれた局面", () => {
 
         const first = render(<App />);
         await screen.findByTestId("shogi-match");
+        act(() => capturedProps.at(-1)?.onPlayReady?.());
         expect(window.sessionStorage.getItem(KEY)).toBeNull();
         first.unmount();
         capturedProps.length = 0;
@@ -104,6 +107,31 @@ describe("/play (App): 引き継がれた局面", () => {
         render(<App />);
         await screen.findByTestId("shogi-match");
         expect(capturedProps.at(-1)?.initialReview).toBeUndefined();
+    });
+
+    it("盤の準備が済む前にページを読み直しても、局面と選んだ対局の指定が残っている", async () => {
+        savePlayHandoff({ sfen: "startpos", moves: ["7g7f"] });
+        requestResume("game-a");
+
+        render(<App />);
+        await screen.findByTestId("shogi-match");
+        expect(window.sessionStorage.getItem(KEY)).not.toBeNull();
+        expect(readResumeRequest()).toBe("game-a");
+
+        act(() => capturedProps.at(-1)?.onPlayReady?.());
+        expect(window.sessionStorage.getItem(KEY)).toBeNull();
+        expect(readResumeRequest()).toBeNull();
+    });
+
+    it("盤の準備が済む前に別の画面へ移ったら、指定を消す", async () => {
+        savePlayHandoff({ sfen: "startpos", moves: ["7g7f"] });
+        requestResume("game-a");
+
+        const view = render(<App />);
+        await screen.findByTestId("shogi-match");
+        view.unmount();
+        expect(window.sessionStorage.getItem(KEY)).toBeNull();
+        expect(readResumeRequest()).toBeNull();
     });
 
     it("StrictMode の二重実行でも、引き継がれた局面を取りこぼさない", async () => {

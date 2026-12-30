@@ -88,6 +88,60 @@ test("裏で読む JS がずっと 404 でも、使えている画面は 1 回�
     expect(loads()).toBe(2);
 });
 
+/** `/play` を開く前に、別の画面で置いた引き継ぎを sessionStorage に用意する */
+async function handOffToPlay(page: Page, key: string, value: string): Promise<void> {
+    await page.goto("/privacy");
+    await page.evaluate(([k, v]) => sessionStorage.setItem(k, v), [key, value]);
+}
+
+test("Wasm が 2 回続けて 404 でも、一覧で選んだ対局を続きから始める", async ({ page }) => {
+    await handOffToPlay(page, "ramu-resume-game", "game-a");
+    await page.evaluate(() => {
+        const time = { mainMs: 600_000, byoyomiMs: 0, incrementMs: 0, enabled: true };
+        const both = <T>(value: T) => ({ sente: value, gote: value });
+        const record = {
+            id: "game-a",
+            startedAt: 1,
+            startSfen: "startpos",
+            moves: [{ usi: "7g7f" }, { usi: "3c3d" }],
+            startPly: 0,
+            sides: both({ role: "human" }),
+            players: both("あなた"),
+            nnue: both({ presetKey: null, nnueId: null }),
+            timeSettings: both(time),
+            searchLimits: both({ kind: "clock" }),
+            engineThreads: both(0),
+            clocks: both({ mainMs: 600_000, byoyomiMs: 0 }),
+            hintCount: 0,
+            result: null,
+        };
+        localStorage.setItem(
+            "ramu-local-game:game-a",
+            JSON.stringify({ v: 1, record, updatedAt: Date.now() }),
+        );
+    });
+    const loads = await missAssets(page, /\/assets\/engine_wasm_bg-[^/]+\.wasm$/, 2);
+    await page.goto("/play");
+    await expect.poll(loads).toBe(3);
+    await expect(page.getByRole("button", { name: "一時停止" }).first()).toBeVisible();
+    // 始めた後は指定を消し、次に開いたときに勝手に始めない
+    expect(await page.evaluate(() => sessionStorage.getItem("ramu-resume-game"))).toBeNull();
+});
+
+test("Wasm が 2 回続けて 404 でも、引き継いだ局面を読み込む", async ({ page }) => {
+    await handOffToPlay(
+        page,
+        "ramu_review_kifu",
+        JSON.stringify({ sfen: "startpos", moves: ["7g7f", "3c3d"] }),
+    );
+    const loads = await missAssets(page, /\/assets\/engine_wasm_bg-[^/]+\.wasm$/, 2);
+    await page.goto("/play");
+    await expect.poll(loads).toBe(3);
+    await expect(page.getByRole("combobox", { name: "開始局面" })).toHaveValue("custom");
+    // 読み込んだ後は消し、次に開いたときに前の局面を出さない
+    expect(await page.evaluate(() => sessionStorage.getItem("ramu_review_kifu"))).toBeNull();
+});
+
 test("起動用の JS がずっと 404 なら、読み直しを止めて伝える", async ({ page }) => {
     await page.clock.install();
     const loads = await missAssets(page, /\/assets\/index-[^/]+\.js$/, Number.POSITIVE_INFINITY);

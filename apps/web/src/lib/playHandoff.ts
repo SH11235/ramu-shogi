@@ -3,7 +3,7 @@
  *
  * 手順は長くなりうるので URL には載せず、同じタブの sessionStorage に置く。
  * 渡す側（棋譜ビューアの「この局面から対局」）が `savePlayHandoff` で置いてから `/play` へ移り、
- * `/play` が開くときに `readPlayHandoff` で読んで、読み終えたら `clearPlayHandoff` で消す
+ * `/play` が開くときに `readPlayHandoff` で読んで、盤に読み込み終えたら `clearPlayHandoff` で消す
  * （`/play` を開き直したときに、前の局面がまた出てこないようにする）。
  */
 

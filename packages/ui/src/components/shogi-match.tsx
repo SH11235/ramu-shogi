@@ -165,6 +165,8 @@ interface ShogiMatchProps {
     screen?: "play";
     /** 対局の進み具合（設定・対局中・終局後など）が変わったときに呼ぶ。 */
     onPlayPhaseChange?: (phase: PlayPhase) => void;
+    /** 対局画面の盤の準備ができ、`initialReview` があればその取り込みも終えたときに呼ぶ。 */
+    onPlayReady?: () => void;
     /** 対局画面の対局を残し、続きから指せるようにする口。省略時は残さない。 */
     playSaves?: PlaySaves;
     /** 対局画面（`screen="play"`）の設定の欄の下に出す、ほかのページへの案内（研究ノートなど）。 */
@@ -244,6 +246,7 @@ export function ShogiMatch({
     screen,
     playSetupFooter,
     onPlayPhaseChange,
+    onPlayReady,
     playSaves,
     boardTopContent,
     mobileHeaderContent,
@@ -1498,6 +1501,7 @@ export function ShogiMatch({
         isPlayScreen,
         playPhase,
         onPlayPhaseChange,
+        onPlayReady,
         playSetupFooter,
         liveSearch: visibleLiveSearch,
         message,

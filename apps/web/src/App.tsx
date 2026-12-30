@@ -8,6 +8,7 @@ import { HeaderNav } from "./components/HeaderNav";
 import { PageHeader } from "./components/PageHeader";
 import { useAccountNnue } from "./hooks/useAccountNnue";
 import { usePlaySaves } from "./hooks/usePlaySaves";
+import { clearResumeRequest } from "./lib/localGames";
 import { clearPlayHandoff, readPlayHandoff } from "./lib/playHandoff";
 import { createWebEngineOptions, createWebWasmEngineClient } from "./platform/wasm-engine-client";
 
@@ -17,6 +18,12 @@ const LEAVE_MATCH_DIALOG_KEY = "leave-match";
 
 // NNUE プリセット manifest.json の URL（環境変数で設定、必須）
 const nnueManifestUrl = import.meta.env.VITE_NNUE_MANIFEST_URL as string;
+
+/** 別のページから引き継いだ局面と、一覧で選んだ対局の指定を消す。 */
+const clearPlayRequests = () => {
+    clearPlayHandoff();
+    clearResumeRequest();
+};
 
 function App() {
     const [engineOptions] = useState(createWebEngineOptions);
@@ -30,12 +37,11 @@ function App() {
     }>({ label: t("app.play.currentPositionLabel"), sfen: "startpos", moves: [] });
     // 棋譜ビューアの「この局面から対局」などから引き継がれた局面。あれば、その局面を読み込んだ
     // 検討の状態で開く（対局は始めない。先後・相手・持ち時間を選んでから「対局開始」を押す）。
-    // 読むのは最初の描画の 1 回だけで、消すのは描画が確定してから（描画のやり直しや
-    // StrictMode の二重実行で、読む前に消えてしまわないようにする）。
+    // 読むのは最初の描画の 1 回だけ。
     const [initialReview] = useState(readPlayHandoff);
-    useEffect(() => {
-        clearPlayHandoff();
-    }, []);
+    // Wasm が 404 だとページごと読み直すので、引き継ぎは盤の準備が済むまで残す。
+    // 済む前に別の画面へ移ったときも消す（後で開いたときに、前の指定で始めない）。
+    useEffect(() => clearPlayRequests, []);
     // 対局中（一時停止を含む）にページを離れる前に確かめる（ヘッダーのリンクの押し間違いで対局を
     // 止めないようにする）。端末に残せていれば、再読み込みでは確かめない（続きから指せる）。
     const [isInMatch, setIsInMatch] = useState(false);
@@ -91,6 +97,7 @@ function App() {
                         setIsInMatch(phase === "playing" || phase === "paused");
                         if (phase === "setup") onLeaveMatch();
                     }}
+                    onPlayReady={clearPlayRequests}
                     playSaves={saves}
                     // はじめての人は「自分（先手）対 AI」から始める（保存済みの設定があればそれを使う）。
                     defaultSides={{
