@@ -5,7 +5,7 @@ const HTML = `<head><meta charset="UTF-8" /><script type="module" crossorigin sr
 <link rel="stylesheet" href="/assets/app-a.css"></head><body><div id="root"></div></body>`;
 
 let reload: ReturnType<typeof vi.spyOn>;
-const listeners = new AbortController();
+let listeners: AbortController;
 
 /** index.html に埋め込んだ文字列のまま動かし、外の変数を使っていないことも確かめる */
 function runInlineScript() {
@@ -36,6 +36,7 @@ function failToLoad(tag: "script" | "link", attributes: Record<string, string>) 
 const ENTRY = { type: "module", src: "/assets/index-a.js" };
 
 beforeEach(() => {
+    listeners = new AbortController();
     vi.useFakeTimers();
     sessionStorage.clear();
     document.body.innerHTML = '<div id="root"></div>';
@@ -43,6 +44,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    listeners.abort();
     delete document.documentElement.dataset.staleReload;
     vi.restoreAllMocks();
     vi.useRealTimers();
@@ -87,5 +89,22 @@ it("起動用の JS と CSS の失敗で読み直し、使い切ったら起動�
     vi.runAllTimers();
     expect(reload).toHaveBeenCalledTimes(6);
     expect(document.querySelector("#root > [role=alert]")?.textContent).toContain("Please reload");
-    listeners.abort();
+});
+
+it("別のページへ移り始めたら読み直さず、留まったときはまた読み直せる", () => {
+    runInlineScript();
+    window.dispatchEvent(new Event("beforeunload"));
+    failToLoad("script", ENTRY);
+    expect(reload).not.toHaveBeenCalled();
+    expect(document.querySelector("[role=alert]")).toBeNull();
+
+    vi.advanceTimersByTime(10_000);
+    failToLoad("script", ENTRY);
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    delete document.documentElement.dataset.staleReload;
+    failToLoad("script", ENTRY);
+    window.dispatchEvent(new Event("beforeunload"));
+    vi.runAllTimers();
+    expect(reload).toHaveBeenCalledTimes(1);
 });

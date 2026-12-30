@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     assetReturnsNotOk,
+    cancelStaleReload,
     installStaleDeployReloadHandlers,
     isStaleAssetError,
     isStaleReloadPending,
@@ -34,6 +35,7 @@ describe("isStaleAssetError", () => {
         ).toBe(true);
         expect(isStaleAssetError("error loading dynamically imported module")).toBe(true);
         expect(isStaleAssetError(new Error("Importing a module script failed."))).toBe(true);
+        expect(isStaleAssetError(new Error("Unable to preload CSS for /assets/x.css"))).toBe(true);
     });
 
     it("一般的なネットワークエラーやその他は stale 扱いしない (誤 reload 防止)", () => {
@@ -76,14 +78,14 @@ describe("reloadForStaleDeploy / reloadOnStaleAsset", () => {
         expect(isStaleReloadPending()).toBe(true);
         expect(reloadSpy).toHaveBeenCalledTimes(1);
         openNextPage();
-        expect(reloadForStaleDeploy()).toBe(true);
+        expect(reloadForStaleDeploy(true)).toBe(true);
         vi.advanceTimersByTime(1_000);
         expect(reloadSpy).toHaveBeenCalledTimes(2);
     });
 
     it("読み直した先でも失敗したら間を延ばして繰り返し、使い切ったら止める", () => {
         for (const [index, delay] of [0, 1_000, 2_000, 4_000, 8_000, 16_000].entries()) {
-            expect(reloadForStaleDeploy()).toBe(true);
+            expect(reloadForStaleDeploy(true)).toBe(true);
             if (delay > 0) {
                 vi.advanceTimersByTime(delay - 1);
                 expect(reloadSpy).toHaveBeenCalledTimes(index);
@@ -92,16 +94,43 @@ describe("reloadForStaleDeploy / reloadOnStaleAsset", () => {
             expect(reloadSpy).toHaveBeenCalledTimes(index + 1);
             openNextPage();
         }
-        expect(reloadForStaleDeploy()).toBe(false);
+        expect(reloadForStaleDeploy(true)).toBe(false);
         expect(isStaleReloadPending()).toBe(false);
         vi.runAllTimers();
         expect(reloadSpy).toHaveBeenCalledTimes(6);
     });
 
+    it("待つと伝えられていなければ、読み直した先の失敗では予約せず、回数も使わない", () => {
+        reloadForStaleDeploy();
+        openNextPage();
+        expect(reloadForStaleDeploy()).toBe(false);
+        expect(isStaleReloadPending()).toBe(false);
+        vi.runAllTimers();
+        expect(reloadSpy).toHaveBeenCalledTimes(1);
+
+        expect(reloadForStaleDeploy(true)).toBe(true);
+        vi.advanceTimersByTime(1_000);
+        expect(reloadSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it("予約をやめたら読み直さず、次の失敗でまた予約できる", () => {
+        reloadForStaleDeploy();
+        openNextPage();
+        reloadForStaleDeploy(true);
+        cancelStaleReload();
+        expect(isStaleReloadPending()).toBe(false);
+        vi.runAllTimers();
+        expect(reloadSpy).toHaveBeenCalledTimes(1);
+
+        expect(reloadForStaleDeploy(true)).toBe(true);
+        vi.runAllTimers();
+        expect(reloadSpy).toHaveBeenCalledTimes(2);
+    });
+
     it("最後の読み直しから 1 分経った失敗は、すぐ読み直すところから数え直す", () => {
         reloadForStaleDeploy();
         openNextPage();
-        reloadForStaleDeploy();
+        reloadForStaleDeploy(true);
         vi.advanceTimersByTime(1_000 + 60_000);
         openNextPage();
         reloadSpy.mockClear();

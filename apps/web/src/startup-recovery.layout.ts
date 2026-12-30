@@ -34,6 +34,42 @@ for (const [name, file] of [
     });
 }
 
+test("画面の JS がずっと 404 なら、読み直しを止めてエラーを出す", async ({ page }) => {
+    await page.clock.install();
+    const loads = await missAssets(
+        page,
+        /\/assets\/PrivacyPage-[^/]+\.js$/,
+        Number.POSITIVE_INFINITY,
+    );
+    await page.goto("/privacy");
+    const reloadButton = page.getByRole("button", { name: "再読み込み" });
+    await expect(async () => {
+        await page.clock.runFor(20_000);
+        await expect(reloadButton).toBeVisible({ timeout: 500 });
+    }).toPass();
+    // Router 自身の読み直しが 1 回加わる
+    expect(loads()).toBe(8);
+    await page.clock.runFor(60_000);
+    expect(loads()).toBe(8);
+});
+
+test("裏で読む JS がずっと 404 でも、使えている画面は 1 回しか読み直さない", async ({ page }) => {
+    await page.route("**/api/auth/session", (route) =>
+        route.fulfill({ json: { authenticated: false, user: null } }),
+    );
+    await page.clock.install();
+    const loads = await missAssets(
+        page,
+        /\/assets\/studySync-[^/]+\.js$/,
+        Number.POSITIVE_INFINITY,
+    );
+    await page.goto("/privacy");
+    await expect.poll(loads).toBe(2);
+    await expect(page.getByRole("heading", { name: "1. はじめに" })).toBeVisible();
+    await page.clock.runFor(60_000);
+    expect(loads()).toBe(2);
+});
+
 test("起動用の JS がずっと 404 なら、読み直しを止めて伝える", async ({ page }) => {
     await page.clock.install();
     const loads = await missAssets(page, /\/assets\/index-[^/]+\.js$/, Number.POSITIVE_INFINITY);

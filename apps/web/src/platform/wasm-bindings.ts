@@ -19,7 +19,8 @@ async function initialize() {
         // 別の版の JS や Wasm を要求していれば再読込する。Firefox / Safari
         // では Wasm のコンパイル失敗の文言が異なるため、アセット自体の有無も確かめる。
         if (isStaleAssetError(error) || (url && (await assetReturnsNotOk(url)))) {
-            reloadForStaleDeploy();
+            // 盤を使えない画面なので待ってでも読み直し、その間は失敗と伝えない
+            if (reloadForStaleDeploy(true)) return new Promise<never>(() => {});
         }
         throw error;
     }

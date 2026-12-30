@@ -41,7 +41,7 @@ initLocale().then(
         console.error(error);
         // デプロイで辞書のファイルが消えていれば新しい版を読み直す。preload の失敗で先に予約されていると、
         // ここに届くエラーは stale の文言を持たない
-        if (reloadOnStaleAsset(error) || isStaleReloadPending()) return;
+        if (reloadOnStaleAsset(error, true) || isStaleReloadPending()) return;
         showStartupFailure();
     },
 );

@@ -17,6 +17,7 @@ import {
     lazyRouteComponent,
     redirect,
 } from "@tanstack/react-router";
+import { useLayoutEffect, useState } from "react";
 import { AppProviders } from "./AppProviders";
 import { HeaderNav } from "./components/HeaderNav";
 import { LanguageMenu } from "./components/LanguageMenu";
@@ -25,7 +26,11 @@ import { PageContainer } from "./components/PageContainer";
 import { PageHeader } from "./components/PageHeader";
 import { PageLoading } from "./components/PageLoading";
 import { startupLocale } from "./platform/locale";
-import { isStaleReloadPending } from "./platform/stale-deploy-reload";
+import {
+    cancelStaleReload,
+    isStaleReloadPending,
+    reloadOnStaleAsset,
+} from "./platform/stale-deploy-reload";
 import { handleLoaderResponse } from "./router-loader-utils";
 import { parseSearch, stringifySearch } from "./router-search";
 import { TSUME_LENGTHS, type TsumeLength } from "./tsume/tsumeLengths";
@@ -455,7 +460,13 @@ function DefaultErrorComponent({
     showOnlineLink?: boolean;
 }) {
     // 新しい版を読み直すのを待つ間は、失敗と伝えない
-    if (isStaleReloadPending()) return <DefaultPendingComponent />;
+    const [isWaiting, setIsWaiting] = useState(isStaleReloadPending);
+    useLayoutEffect(() => {
+        if (isStaleReloadPending() || !reloadOnStaleAsset(error, true)) return;
+        setIsWaiting(true);
+        return cancelStaleReload;
+    }, [error]);
+    if (isWaiting) return <DefaultPendingComponent />;
     return (
         <>
             <PageHeader

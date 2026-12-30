@@ -19,6 +19,8 @@ const STALE_ERROR_SIGNATURES = [
     "failed to fetch dynamically imported module",
     "error loading dynamically imported module",
     "importing a module script failed",
+    // 画面の JS と一緒に読む CSS が消えたときの Vite の表現
+    "unable to preload css",
 ];
 
 const toMessage = (error: unknown): string => {
@@ -38,10 +40,13 @@ export const isStaleAssetError = (error: unknown): boolean => {
 /**
  * 回数と間隔に上限のある full reload。reload を始めるか予約したら (予約済みのときも) true。
  *
+ * `canWait` は、画面を出せていないときだけ true にする。false なら、待ってから読み直す回には入らず false を返す
+ * (裏の読み込みの失敗で、操作している画面を途中で読み直さない)。
+ *
  * 起動用の JS が 404 だとこのモジュールも動かないので、ビルド時に文字列にして index.html にも埋め込む。
- * そのため外の変数を使わない。二つの写しが二重に数えないよう、予約済みの印は html 要素に付ける。
+ * そのため外の変数を使わない。二つの写しが二重に数えないよう、予約のタイマーの ID は html 要素に持つ。
  */
-export function reloadForStaleDeploy(): boolean {
+export function reloadForStaleDeploy(canWait = false): boolean {
     const storageKey = "ramu-shogi:stale-asset-reloads";
     // 前の版の画面なら 1 回目で直る。2 回目からは切り替えが終わるのを待つ
     const delays = [0, 1_000, 2_000, 4_000, 8_000, 16_000];
@@ -56,21 +61,31 @@ export function reloadForStaleDeploy(): boolean {
         const [count, at] = (sessionStorage.getItem(storageKey) ?? "").split(":").map(Number);
         const used = now - at < resetAfterMs ? count : 0;
         delay = delays[used];
-        if (delay === undefined) return false;
+        if (delay === undefined || (delay > 0 && !canWait)) return false;
         sessionStorage.setItem(storageKey, `${used + 1}:${now + delay}`);
     } catch {
         // sessionStorage を読み書きできない環境 (private mode 等) では回数を数えられないため reload しない
         return false;
     }
-    dataset.staleReload = "pending";
-    if (delay === 0) window.location.reload();
-    else setTimeout(() => window.location.reload(), delay);
+    if (delay === 0) {
+        dataset.staleReload = "0";
+        window.location.reload();
+    } else {
+        dataset.staleReload = String(window.setTimeout(() => window.location.reload(), delay));
+    }
     return true;
 }
 
 /** reload を待っている間は true。失敗の表示の代わりに読み込み中を出すのに使う。 */
 export const isStaleReloadPending = (): boolean =>
     document.documentElement.dataset.staleReload !== undefined;
+
+/** 予約した reload をやめる。失敗した画面から利用者が別の画面へ移ったときに使う。 */
+export const cancelStaleReload = (): void => {
+    const { dataset } = document.documentElement;
+    window.clearTimeout(Number(dataset.staleReload));
+    delete dataset.staleReload;
+};
 
 /** 起動できなかったことを伝える。index.html にも埋め込むので外の変数を使わない。 */
 export function showStartupFailure(): void {
@@ -87,7 +102,17 @@ export function showStartupFailure(): void {
  * index.html が直接読む JS と CSS の取得の失敗を拾う。起動用の JS より先に登録する必要があるので、
  * index.html に埋め込んで使う。外の変数を使わない。
  */
-export function recoverStartup(reload: () => boolean, showFailure: () => void): void {
+export function recoverStartup(
+    reload: (canWait: boolean) => boolean,
+    showFailure: () => void,
+): void {
+    // Firefox は別のページへ移り始めると取得中の JS を中断し、404 と同じ失敗にする。そこで読み直すと移動が
+    // 取り消されるので、移り始めたら予約済みと同じ扱いにする。離脱の確認で留まることもあるので後で戻す
+    window.addEventListener("beforeunload", () => {
+        const { dataset } = document.documentElement;
+        window.clearTimeout(Number(dataset.staleReload));
+        dataset.staleReload = String(window.setTimeout(() => delete dataset.staleReload, 10_000));
+    });
     // 取得の失敗の error イベントは bubble しないので capture で受ける
     window.addEventListener(
         "error",
@@ -98,17 +123,17 @@ export function recoverStartup(reload: () => boolean, showFailure: () => void): 
                 url = target.href;
             else return;
             if (new URL(url, location.href).origin !== location.origin) return;
-            // CSS だけが欠けたときは、読み直しを使い切っても画面は操作できるので残す
-            if (!reload() && target instanceof HTMLScriptElement) showFailure();
+            // CSS だけが欠けたときは、読み直しを使い切っても本文と操作は残るので失敗の文に替えない
+            if (!reload(true) && target instanceof HTMLScriptElement) showFailure();
         },
         true,
     );
 }
 
-/** error が stale 署名のときだけ reload する。reload を始めるか予約したら true。 */
-export const reloadOnStaleAsset = (error: unknown): boolean => {
+/** error が stale 署名のときだけ `reloadForStaleDeploy` を呼ぶ。reload を始めるか予約したら true。 */
+export const reloadOnStaleAsset = (error: unknown, canWait = false): boolean => {
     if (!isStaleAssetError(error)) return false;
-    return reloadForStaleDeploy();
+    return reloadForStaleDeploy(canWait);
 };
 
 /**
