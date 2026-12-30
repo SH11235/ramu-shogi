@@ -317,6 +317,7 @@ for (const [size, viewport] of Object.entries({
             await page.goto(localizePath("/dog-sounds", locale));
             const tabs = page.getByRole("tab");
             await expect(tabs).toHaveText(["1", "2", "3", "4"]);
+            expect(await clippedText(page.locator("header nav a, header nav span"))).toEqual([]);
             for (const tab of await tabs.all()) {
                 await tab.click();
                 expect(await clippedText(page.locator("[data-sound] *"))).toEqual([]);

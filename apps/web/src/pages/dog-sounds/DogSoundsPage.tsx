@@ -151,7 +151,7 @@ export default function DogSoundsPage(): ReactElement {
             <PageHeader
                 items={[
                     { label: t("seo.siteName"), to: "/" },
-                    { label: t("dogSounds.page.heading") },
+                    { label: t("dogSounds.page.heading"), hideOnMobile: true },
                 ]}
                 right={<HeaderNav />}
             />
