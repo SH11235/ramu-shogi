@@ -299,17 +299,35 @@ export interface PongMessage {
     };
 }
 
+/** leave への応答。席は空き、その席の resumeToken は使えなくなっている */
+export interface LeftMessage {
+    v: 1;
+    t: "left";
+}
+
+/** 観戦者が出入りした後の人数。イベントではないので番号を持たず、再接続時にも再送しない */
+export interface SpectatorsMessage {
+    v: 1;
+    t: "spectators";
+    payload: {
+        count: number;
+    };
+}
+
 export type ServerMessage =
     | JoinedMessage
     | SnapshotMessage
     | EventMessage
     | ErrorMessage
-    | PongMessage;
+    | PongMessage
+    | LeftMessage
+    | SpectatorsMessage;
 
 // ─── クライアント → サーバ メッセージ ───────────────────────────────────────
 export type ClientMessageType =
     | "join"
     | "resume"
+    | "leave"
     | "move"
     | "resign"
     | "checkmate"

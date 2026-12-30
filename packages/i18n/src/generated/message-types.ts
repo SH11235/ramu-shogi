@@ -2673,6 +2673,7 @@ export interface MessageArgs {
     "onlineGame.room.playerNameRequiredError": undefined;
     "onlineGame.room.rejoinSessionLostError": undefined;
     "onlineGame.room.rejoinTimeoutError": undefined;
+    "onlineGame.room.seatLeftElsewhereMessage": undefined;
     "onlineGame.room.seatTakenError": undefined;
     "onlineGame.room.sessionLostError": undefined;
     "onlineGame.room.spectatorActionError": undefined;

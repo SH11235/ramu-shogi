@@ -79,5 +79,6 @@
     "result.wonShortLabel": "勝",
     "result.copyFailedLabel": "無法複製",
     "analysis.moveHeading": "第 {ply} 手的分析",
-    "analysis.currentPositionHeading": "目前局面的分析"
+    "analysis.currentPositionHeading": "目前局面的分析",
+    "room.seatLeftElsewhereMessage": "您已在其他分頁離開座位，已返回加入前的畫面"
 }

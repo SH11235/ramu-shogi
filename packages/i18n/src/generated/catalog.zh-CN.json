@@ -2671,6 +2671,7 @@
     "onlineGame.room.playerNameRequiredError": "请输入玩家名称",
     "onlineGame.room.rejoinSessionLostError": "会话已过期，请重新加入。",
     "onlineGame.room.rejoinTimeoutError": "连接超时。请重新加入。",
+    "onlineGame.room.seatLeftElsewhereMessage": "您已在其他标签页离开席位，已返回加入前的页面",
     "onlineGame.room.seatTakenError": "该席位已被占用",
     "onlineGame.room.sessionLostError": "会话已过期，请重新加入",
     "onlineGame.room.spectatorActionError": "观战者无法执行此操作",

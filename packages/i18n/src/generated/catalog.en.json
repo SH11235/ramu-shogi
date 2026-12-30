@@ -2671,6 +2671,7 @@
     "onlineGame.room.playerNameRequiredError": "Please enter a player name",
     "onlineGame.room.rejoinSessionLostError": "Session expired. Please rejoin.",
     "onlineGame.room.rejoinTimeoutError": "Connection timed out. Please rejoin.",
+    "onlineGame.room.seatLeftElsewhereMessage": "You left this seat in another tab. Choose a seat to join again.",
     "onlineGame.room.seatTakenError": "This seat is already taken",
     "onlineGame.room.sessionLostError": "Session expired. Please rejoin.",
     "onlineGame.room.spectatorActionError": "Not allowed for spectators",

@@ -79,5 +79,6 @@
     "result.wonShortLabel": "Won",
     "result.copyFailedLabel": "Can''t copy",
     "analysis.moveHeading": "Analysis at move {ply}",
-    "analysis.currentPositionHeading": "This position"
+    "analysis.currentPositionHeading": "This position",
+    "room.seatLeftElsewhereMessage": "You left this seat in another tab. Choose a seat to join again."
 }

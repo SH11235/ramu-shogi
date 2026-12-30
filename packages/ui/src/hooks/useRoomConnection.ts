@@ -101,7 +101,11 @@ interface RoomState {
     appliedStartSfen: string | null;
     gamePhase: "waiting" | "playing";
     client: RoomClient | null;
+    leaveState: LeaveState;
 }
+
+/** 待機中に席を離れる要求。failed は、応答が来ないまま待つのをやめた状態 */
+type LeaveState = "idle" | "leaving" | "failed";
 
 type RoomAction =
     | { type: "joined" }
@@ -111,6 +115,8 @@ type RoomAction =
     | { type: "connection_failed"; canResume: boolean; initialTimeout: boolean }
     | { type: "client_set"; client: RoomClient }
     | { type: "client_cleared" }
+    | { type: "leave"; state: LeaveState }
+    | { type: "seat_left" }
     | { type: "room_changed" };
 
 // 空は「SFEN 直接入力」へ切り替えただけで、まだ局面が入力されていない状態。空の開始局面を
@@ -128,6 +134,7 @@ const INITIAL_ROOM_STATE: RoomState = {
     appliedStartSfen: null,
     gamePhase: "waiting",
     client: null,
+    leaveState: "idle",
 };
 
 function roomReducer(state: RoomState, action: RoomAction): RoomState {
@@ -135,13 +142,15 @@ function roomReducer(state: RoomState, action: RoomAction): RoomState {
         case "joined":
             return { ...state, joined: true };
         case "snapshot_received":
-            // snapshot の開始局面がサーバーの今の設定。切れている間に届かなかった変更や、
-            // まだ送っていない「SFEN 直接入力」の空はここで捨てる。サーバーの設定がプリセットなら
-            // 打ちかけの文字列は局面選択が持ち続けるので、SFEN 直接入力を選び直せば戻る
+            // snapshot の開始局面がサーバーの今の設定で、切れている間に届かなかった変更もここで追いつく。
+            // 相手の出入りや自分の在席の戻りでも届くので、まだ送っていない入力は消さない
             return {
                 ...state,
                 snapshot: action.snapshot,
-                localStartSfen: action.snapshot.settings.startSfen,
+                localStartSfen:
+                    state.localStartSfen === state.appliedStartSfen
+                        ? action.snapshot.settings.startSfen
+                        : state.localStartSfen,
                 appliedStartSfen: action.snapshot.settings.startSfen,
             };
         case "settings_updated":
@@ -159,6 +168,7 @@ function roomReducer(state: RoomState, action: RoomAction): RoomState {
             return {
                 ...state,
                 gamePhase: "playing",
+                leaveState: "idle",
                 snapshot: { spectators: state.snapshot?.spectators ?? 0, ...action.snapshot },
             };
         case "connection_failed":
@@ -169,6 +179,7 @@ function roomReducer(state: RoomState, action: RoomAction): RoomState {
             return {
                 ...state,
                 joined: false,
+                leaveState: "idle",
                 snapshot: null,
                 connectionLost: (state.joined || action.initialTimeout) && action.canResume,
             };
@@ -176,6 +187,9 @@ function roomReducer(state: RoomState, action: RoomAction): RoomState {
             return { ...state, client: action.client };
         case "client_cleared":
             return { ...state, client: null };
+        case "leave":
+            return { ...state, leaveState: action.state };
+        case "seat_left":
         case "room_changed":
             return INITIAL_ROOM_STATE;
     }
@@ -183,14 +197,12 @@ function roomReducer(state: RoomState, action: RoomAction): RoomState {
 
 // ─── 待機中の参加者が受け取るメッセージの処理 ─────────────────────────────────
 
-function forgetRejectedResumeToken(roomId: string): (code: ErrorCode) => void {
-    return (code) => {
-        if (isResumeTokenRejected(code)) {
-            removeStoredResumeToken(roomId);
-            removeStoredSeat(roomId);
-        }
-    };
+function forgetSeat(roomId: string): void {
+    removeStoredResumeToken(roomId);
+    removeStoredSeat(roomId);
 }
+
+const LEAVE_TIMEOUT_MS = 5_000;
 
 const OPEN_TIMEOUT_MS = 5_000;
 /** WebSocket が開いてから、参加・復帰に必要な最初の局面が届くまでの上限 */
@@ -203,7 +215,9 @@ interface MessageContext {
     client: RoomClient;
     message: ServerMessage;
     stopListening: () => void;
-    fail: (message: string) => void;
+    fail: (message: string, options?: { code?: ErrorCode }) => void;
+    /** サーバーが席を空けた */
+    finishLeave: () => void;
     /** 指定した時間のうちに stopListening まで進まなければ fail する */
     failAfter: (delayMs: number, message: string) => void;
 }
@@ -224,7 +238,6 @@ function createWaitingRoomHandlers({
     dispatchJoin,
     requestFullSnapshot,
     errorMessage,
-    onError,
 }: {
     roomId: string;
     seat: "b" | "w" | "s";
@@ -232,17 +245,16 @@ function createWaitingRoomHandlers({
     dispatchJoin: (action: JoinFormAction) => void;
     requestFullSnapshot: (client: RoomClient) => boolean;
     errorMessage: (code: ErrorCode) => string;
-    /** fail より前に呼ぶ。fail は保存済みのトークンの有無で再読み込みの案内を決める */
-    onError?: (code: ErrorCode) => void;
 }): ConnectionHandlers {
     // snapshot を待つ間に切れても求め直さない。対局者は RoomClient が snapshot の返る resume で
     // 席へ戻り、観戦者は onOpen で参加し直すので、どちらも応答に snapshot が含まれる
     return {
         requestFullSnapshot,
-        onMessage: ({ client, message, stopListening, fail, failAfter }) => {
+        onMessage: ({ client, message, stopListening, fail, failAfter, finishLeave }) => {
             switch (message.t) {
                 case "joined": {
-                    storeSeat(roomId, seat);
+                    // 復帰に使うのは対局者の席だけ。別のタブが保存した席を、観戦で上書きしない
+                    if (seat !== "s") storeSeat(roomId, seat);
                     dispatchRoom({ type: "joined" });
                     dispatchJoin({ type: "joined" });
                     break;
@@ -254,7 +266,18 @@ function createWaitingRoomHandlers({
                     if (message.payload.status !== "waiting") {
                         stopListening();
                         dispatchRoom({ type: "game_start", snapshot: message.payload });
+                    } else if (
+                        seat !== "s" &&
+                        message.payload.players[seat]?.online === false &&
+                        !document.hidden
+                    ) {
+                        // 同じ席を開いた別のタブが閉じると、次の通信まで離席になる。定期の ping を待たない
+                        client.ping();
                     }
+                    break;
+                }
+                case "left": {
+                    finishLeave();
                     break;
                 }
                 case "event": {
@@ -282,8 +305,8 @@ function createWaitingRoomHandlers({
                     break;
                 }
                 case "error": {
-                    onError?.(message.payload.code);
-                    fail(errorMessage(message.payload.code));
+                    const { code } = message.payload;
+                    fail(errorMessage(code), { code });
                     break;
                 }
                 default:
@@ -305,6 +328,8 @@ interface UseRoomConnectionOptions {
     initialName?: string;
     /** WebSocket URL ファクトリ（デフォルト: window.location を使用） */
     buildWsUrl?: (roomId: string) => string;
+    /** 席が空いたか、選んだ席が埋まっていて、参加前の画面の席の情報が古くなった */
+    onSeatsChanged?: () => void;
 }
 
 interface UseRoomConnectionReturn {
@@ -326,12 +351,15 @@ interface UseRoomConnectionReturn {
     appliedStartSfen: string | null;
     gamePhase: "waiting" | "playing";
     client: RoomClient | null;
+    leaveState: LeaveState;
 
     // アクション
     handleJoin: (seatToJoin: "b" | "w" | "s") => void;
     /** 参加した席のまま、サーバーが必ず snapshot を返す要求を送る。送る手段が無ければ false */
     requestFullSnapshot: () => boolean;
     handleUpdateStartSfen: (startSfen: string) => void;
+    /** 待機中に席を離れ、参加前の画面へ戻る */
+    handleLeave: () => void;
 }
 
 // ─── フック本体 ───────────────────────────────────────────────────────────────
@@ -340,6 +368,7 @@ export function useRoomConnection({
     roomId,
     initialName = "",
     buildWsUrl = defaultBuildWsUrl,
+    onSeatsChanged,
 }: UseRoomConnectionOptions): UseRoomConnectionReturn {
     const [joinForm, dispatchJoin] = useReducer(joinFormReducer, {
         name: initialName,
@@ -354,16 +383,21 @@ export function useRoomConnection({
     const clientRef = useRef<RoomClient | null>(null);
     const disposeConnectionRef = useRef<(() => void) | null>(null);
     const requestFullSnapshotRef = useRef<(() => boolean) | null>(null);
+    const leaveRef = useRef<(() => void) | null>(null);
+    const wakeRef = useRef<(() => void) | null>(null);
 
     const connectClient = ({
         timeoutMessage,
-        freshPlayerSeat,
+        seat,
+        savedToken = null,
         onOpen,
         onMessage,
         requestFullSnapshot,
     }: {
         timeoutMessage: string;
-        freshPlayerSeat?: "b" | "w";
+        seat: "b" | "w" | "s";
+        /** 保存済みのトークンで席へ戻るとき、そのトークン。省くと初めての参加 */
+        savedToken?: string | null;
         onOpen: (client: RoomClient) => void;
     } & ConnectionHandlers): void => {
         disposeConnectionRef.current?.();
@@ -371,10 +405,26 @@ export function useRoomConnection({
         let isDisposed = false;
         let initialTimeoutId: ReturnType<typeof setTimeout> | null = null;
         let hasOpened = false;
-        let acknowledgedResumeToken: string | undefined;
+        const joinsPlayerSeat = seat !== "s" && savedToken === null;
+        // この接続の席として保存したトークン。保存領域はタブの間で共有なので、保存済みのものと
+        // 違ってきたら、別のタブで席を離れたか、着き直している
+        let seatToken = savedToken;
         let joinReplyDelayed = false;
         let failAfterId: ReturnType<typeof setTimeout> | null = null;
         let isListening = true;
+        let leaveTimerId: ReturnType<typeof setTimeout> | null = null;
+        let leaveRequested = false;
+
+        const isSeatStored = (token: string | null | undefined): boolean =>
+            !!token && getStoredResumeToken(roomId) === token && getStoredSeat(roomId) === seat;
+        const seatChangedElsewhere = (): boolean => seatToken !== null && !isSeatStored(seatToken);
+
+        const clearLeaveTimer = (): void => {
+            if (leaveTimerId !== null) {
+                clearTimeout(leaveTimerId);
+                leaveTimerId = null;
+            }
+        };
 
         const clearInitialTimeout = (): void => {
             if (initialTimeoutId !== null) {
@@ -395,8 +445,17 @@ export function useRoomConnection({
                     fail(timeoutMessage);
                 }
             },
+            getResumeToken: () =>
+                seat === "s" || (isListening && seatChangedElsewhere())
+                    ? null
+                    : getStoredResumeToken(roomId),
+            isIdle: () => isListening && seat !== "s" && document.hidden,
             onOpen: ({ reconnect }) => {
                 if (isDisposed) {
+                    return;
+                }
+                if (isListening && seatChangedElsewhere()) {
+                    returnToForm(t("onlineGame.room.seatLeftElsewhereMessage"));
                     return;
                 }
                 if (!hasOpened) {
@@ -413,11 +472,58 @@ export function useRoomConnection({
 
         clientRef.current = newClient;
         requestFullSnapshotRef.current = () => requestFullSnapshot(newClient);
+        wakeRef.current = () => {
+            if (isListening) newClient.wake();
+        };
+        leaveRef.current = () => {
+            if (!isListening) return;
+            leaveRequested = true;
+            dispatchRoom({ type: "leave", state: "leaving" });
+            newClient.leave();
+            clearLeaveTimer();
+            leaveTimerId = setTimeout(() => {
+                leaveTimerId = null;
+                dispatchRoom({ type: "leave", state: "failed" });
+            }, LEAVE_TIMEOUT_MS);
+        };
         dispatchRoom({ type: "client_set", client: newClient });
 
-        const fail = (messageText: string, initialTimeout = false): void => {
+        // 席を持たない状態に戻す。先に閉じるだけだと、RoomClient がつなぎ直して参加し直すことがある
+        const returnToForm = (messageText: string | null): void => {
+            cleanup();
+            dispatchRoom({ type: "seat_left" });
+            dispatchJoin(
+                messageText === null
+                    ? { type: "room_changed" }
+                    : { type: "error", message: messageText },
+            );
+            onSeatsChanged?.();
+        };
+
+        const finishLeave = (): void => {
+            if (!seatChangedElsewhere()) forgetSeat(roomId);
+            returnToForm(null);
+        };
+
+        const fail = (
+            messageText: string,
+            { initialTimeout = false, code }: { initialTimeout?: boolean; code?: ErrorCode } = {},
+        ): void => {
             if (isDisposed) {
                 return;
+            }
+            if (seatChangedElsewhere()) {
+                returnToForm(t("onlineGame.room.seatLeftElsewhereMessage"));
+                return;
+            }
+            if (code !== undefined && isResumeTokenRejected(code)) {
+                // 離れた後、left が届く前に切れていた
+                if (leaveRequested) {
+                    finishLeave();
+                    return;
+                }
+                // 保存済みのトークンの有無で再読み込みの案内を決めるので、先に捨てる
+                forgetSeat(roomId);
             }
             dispatchJoin({ type: "error", message: messageText });
             const storedSeat = getStoredSeat(roomId);
@@ -429,22 +535,18 @@ export function useRoomConnection({
                     (storedSeat === "b" || storedSeat === "w"),
             });
             cleanup();
+            if (code === "ROOM_FULL") onSeatsChanged?.();
         };
 
         const failInitialConnection = (): void => {
             track("failure", { kind: "online_connect" });
             // 保存済みの席に復帰中なら、応答がないだけで他の席を案内しない
-            fail(timeoutMessage, true);
+            fail(timeoutMessage, { initialTimeout: true });
         };
-
-        const canResumeFreshJoin = (): boolean =>
-            acknowledgedResumeToken !== undefined &&
-            getStoredResumeToken(roomId) === acknowledgedResumeToken &&
-            getStoredSeat(roomId) === freshPlayerSeat;
 
         const waitForInitialSnapshot = (): void => {
             initialTimeoutId = null;
-            if (freshPlayerSeat && !canResumeFreshJoin()) {
+            if (joinsPlayerSeat && !isSeatStored(seatToken)) {
                 // サーバーは席の確保後に復帰トークンを返す。受理されたか不明な間は
                 // 接続を閉じたり、プレイヤーに別の席を選ばせたりしない。
                 joinReplyDelayed = true;
@@ -469,6 +571,7 @@ export function useRoomConnection({
                 stopListening: () => {
                     isListening = false;
                     clearInitialTimeout();
+                    clearLeaveTimer();
                     if (failAfterId !== null) {
                         clearTimeout(failAfterId);
                         failAfterId = null;
@@ -476,15 +579,17 @@ export function useRoomConnection({
                     unsubscribe();
                 },
                 fail,
+                finishLeave,
                 failAfter: (delayMs, messageText) => {
                     // 切断して要求を送り直しても、待つ時間は最初の要求から数える
                     failAfterId ??= setTimeout(() => fail(messageText), delayMs);
                 },
             });
-            if (message.t === "joined" && message.payload.seat === freshPlayerSeat) {
+            if (joinsPlayerSeat && message.t === "joined" && message.payload.seat === seat) {
                 // RoomClient が復帰トークンを、onMessage が席を保存した後で確認する。
-                acknowledgedResumeToken = message.payload.resumeToken;
-                if (joinReplyDelayed && !canResumeFreshJoin()) {
+                const { resumeToken = null } = message.payload;
+                seatToken = isSeatStored(resumeToken) ? resumeToken : null;
+                if (joinReplyDelayed && seatToken === null) {
                     // 遅れて席だけ受理されても、局面が来ず復帰情報も残せない間は待機案内を保つ。
                     dispatchJoin({ type: "join_reply_delayed" });
                 } else if (joinReplyDelayed) {
@@ -503,6 +608,7 @@ export function useRoomConnection({
             }
             isDisposed = true;
             clearInitialTimeout();
+            clearLeaveTimer();
             if (failAfterId !== null) {
                 clearTimeout(failAfterId);
                 failAfterId = null;
@@ -512,6 +618,8 @@ export function useRoomConnection({
             if (clientRef.current === newClient) {
                 clientRef.current = null;
                 requestFullSnapshotRef.current = null;
+                leaveRef.current = null;
+                wakeRef.current = null;
                 dispatchRoom({ type: "client_cleared" });
             }
         };
@@ -535,7 +643,7 @@ export function useRoomConnection({
 
         connectClient({
             timeoutMessage: t("onlineGame.room.joinTimeoutError"),
-            freshPlayerSeat: seatToJoin === "s" ? undefined : seatToJoin,
+            seat: seatToJoin,
             onOpen: (client) => {
                 client.join({ seat: seatToJoin, name: trimmedName });
             },
@@ -557,7 +665,6 @@ export function useRoomConnection({
                     return true;
                 },
                 errorMessage: errorCodeToMessage,
-                onError: forgetRejectedResumeToken(roomId),
             }),
         });
     };
@@ -578,12 +685,14 @@ export function useRoomConnection({
 
         const token = getStoredResumeToken(roomId);
         const seat = getStoredSeat(roomId);
-        if (!token || !seat) return leaveRoom;
+        if (!token || (seat !== "b" && seat !== "w")) return leaveRoom;
 
         dispatchJoin({ type: "start_join", seat });
 
         connectClientEvent({
             timeoutMessage: t("onlineGame.room.rejoinTimeoutError"),
+            seat,
+            savedToken: token,
             onOpen: (client) => {
                 client.resume({ resumeToken: token, lastEventId: 0 });
             },
@@ -597,11 +706,37 @@ export function useRoomConnection({
                     return true;
                 },
                 errorMessage: () => t("onlineGame.room.rejoinSessionLostError"),
-                onError: forgetRejectedResumeToken(roomId),
             }),
         });
         return leaveRoom;
     }, [roomId]);
+
+    useEffect(() => {
+        const wake = (): void => {
+            if (!document.hidden) wakeRef.current?.();
+        };
+        document.addEventListener("visibilitychange", wake);
+        return () => document.removeEventListener("visibilitychange", wake);
+    }, []);
+
+    // 別のタブが席を離れると、この画面の接続は、保存済みの席が消えるより先に切られることがある
+    const seatsChanged = useEffectEvent(() => onSeatsChanged?.());
+    const { connectionLost } = roomState;
+    const { seat: joinSeat } = joinForm;
+    useEffect(() => {
+        if (!connectionLost) return;
+        const checkSeat = (): void => {
+            if (getStoredResumeToken(roomId) !== null && getStoredSeat(roomId) === joinSeat) return;
+            dispatchRoom({ type: "seat_left" });
+            dispatchJoin({
+                type: "error",
+                message: t("onlineGame.room.seatLeftElsewhereMessage"),
+            });
+            seatsChanged();
+        };
+        window.addEventListener("storage", checkSeat);
+        return () => window.removeEventListener("storage", checkSeat);
+    }, [connectionLost, joinSeat, roomId]);
 
     // ─── ヘルパー ─────────────────────────────────────────────────────────────
 
@@ -615,21 +750,23 @@ export function useRoomConnection({
     return {
         joinName: joinForm.name,
         setJoinName: (name) => dispatchJoin({ type: "set_name", name }),
-        joinSeat: joinForm.seat,
+        joinSeat,
         isJoining: joinForm.isJoining,
         joinError: joinForm.error,
         waitingForJoinReply: joinForm.waitingForJoinReply,
 
         snapshot: roomState.snapshot,
         joined: roomState.joined,
-        connectionLost: roomState.connectionLost,
+        connectionLost,
         localStartSfen: roomState.localStartSfen,
         appliedStartSfen: roomState.appliedStartSfen,
         gamePhase: roomState.gamePhase,
         client: roomState.client,
+        leaveState: roomState.leaveState,
 
         handleJoin,
         requestFullSnapshot: () => requestFullSnapshotRef.current?.() ?? false,
         handleUpdateStartSfen,
+        handleLeave: () => leaveRef.current?.(),
     };
 }

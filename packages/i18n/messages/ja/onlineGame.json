@@ -79,5 +79,6 @@
     "result.wonShortLabel": "勝ち",
     "result.copyFailedLabel": "コピーできません",
     "analysis.moveHeading": "{ply} 手目の解析",
-    "analysis.currentPositionHeading": "この局面の解析"
+    "analysis.currentPositionHeading": "この局面の解析",
+    "room.seatLeftElsewhereMessage": "別のタブで席を離れたため、参加前の画面に戻りました"
 }

@@ -34,6 +34,7 @@ function createMockClient() {
     return {
         client: {
             join: vi.fn(),
+            leave: vi.fn(),
             resume: vi.fn(),
             move: vi.fn(),
             resign: vi.fn(),
@@ -42,6 +43,7 @@ function createMockClient() {
             ack: vi.fn(),
             sync: vi.fn(),
             ping: vi.fn(),
+            wake: vi.fn(),
             disconnect: vi.fn(),
             getStatus: vi.fn().mockReturnValue("connecting"),
             subscribe: vi.fn((nextHandler: (message: unknown) => void) => {
@@ -556,7 +558,7 @@ describe("useRoomConnection", () => {
 
     describe("待機中の参加者が対局開始を迎える", () => {
         /** 平手のルームに参加し、相手を待っている状態にする */
-        function joinAndWait(seat: "b" | "w" | "s") {
+        function joinAndWait(seat: "b" | "w" | "s", { canStore = true } = {}) {
             const connection = createMockClient();
             let onOpen: ((event: { reconnect: boolean }) => void) | undefined;
             let onReconnect: (() => void) | undefined;
@@ -566,12 +568,18 @@ describe("useRoomConnection", () => {
                 return connection.client;
             });
             mockGetStoredResumeToken.mockReturnValue(null);
+            const onSeatsChanged = vi.fn();
             const { result } = renderHook(() =>
-                useRoomConnection({ roomId: "room-1", initialName: "Alice" }),
+                useRoomConnection({ roomId: "room-1", initialName: "Alice", onSeatsChanged }),
             );
             act(() => {
                 result.current.handleJoin(seat);
             });
+            if (seat !== "s" && canStore) {
+                // 席は RoomClient と useRoomConnection が joined で保存する
+                mockGetStoredResumeToken.mockReturnValue("token-1");
+                mockGetStoredSeat.mockReturnValue(seat);
+            }
             act(() => {
                 onOpen?.({ reconnect: false });
                 connection.emit({
@@ -588,6 +596,8 @@ describe("useRoomConnection", () => {
             return {
                 connection,
                 result,
+                onSeatsChanged,
+                options: () => mockCreateRoomClient.mock.lastCall?.[0],
                 /** RoomClient が接続し直した。resumed は RoomClient が resume を送ったかどうか */
                 reopen: (resumed: boolean) => act(() => onOpen?.({ reconnect: resumed })),
                 /** RoomClient が再接続を諦めた（状態を disconnected にして onReconnect を呼ぶ） */
@@ -830,6 +840,7 @@ describe("useRoomConnection", () => {
 
         it("観戦者がエラーを受けたら、参加フォームへ戻す", () => {
             const { connection, result } = joinAndWait("s");
+            expect(mockStoreSeat).not.toHaveBeenCalled();
             // 同じブラウザで以前に対局者として得たトークンが残っていても、観戦者の席には戻れない
             mockGetStoredResumeToken.mockReturnValue("token-1");
             mockGetStoredSeat.mockReturnValue("s");
@@ -891,28 +902,154 @@ describe("useRoomConnection", () => {
             });
         });
 
-        it("待機中の snapshot が届いたら、その開始局面を送った局面と選択中の局面の両方にする", () => {
-            const { connection, result } = joinAndWait("b");
-            const waiting = waitingSnapshot("b");
-            if (waiting.t !== "snapshot") throw new Error("unreachable");
+        it.each([
+            ["送った局面と同じなら、選択中の局面も合わせる", null, "handicap:rook"],
+            ["まだ送っていない入力なら残す", "9/9 b", "9/9 b"],
+        ])(
+            "待機中の snapshot の開始局面を送った局面にし、選択中の局面は、%s",
+            (_label, unsent, expected) => {
+                const { connection, result } = joinAndWait("b");
+                const waiting = waitingSnapshot("b");
+                if (waiting.t !== "snapshot") throw new Error("unreachable");
 
-            act(() => {
-                result.current.handleUpdateStartSfen("handicap:bishop");
-                result.current.handleUpdateStartSfen("");
-                connection.emit({
-                    ...waiting,
-                    payload: {
-                        ...waiting.payload,
-                        eventId: 2,
-                        settings: { ...SETTINGS, startSfen: "handicap:rook" },
-                    },
+                act(() => {
+                    result.current.handleUpdateStartSfen("handicap:bishop");
+                    if (unsent !== null) result.current.handleUpdateStartSfen(unsent);
+                    connection.emit({
+                        ...waiting,
+                        payload: {
+                            ...waiting.payload,
+                            eventId: 2,
+                            settings: { ...SETTINGS, startSfen: "handicap:rook" },
+                        },
+                    });
                 });
-            });
 
+                expect(result.current).toMatchObject({
+                    localStartSfen: expected,
+                    appliedStartSfen: "handicap:rook",
+                });
+            },
+        );
+
+        it("席を離れると、left が届いてから保存した席を消し、参加前の画面へ戻す", () => {
+            const { connection, result, onSeatsChanged } = joinAndWait("b");
+            act(() => result.current.handleLeave());
+            expect(connection.client.leave).toHaveBeenCalledOnce();
+            expect(result.current).toMatchObject({ joined: true, leaveState: "leaving" });
+            expect(mockRemoveStoredSeat).not.toHaveBeenCalled();
+
+            act(() => connection.emit({ v: 1, t: "left" }));
             expect(result.current).toMatchObject({
-                localStartSfen: "handicap:rook",
-                appliedStartSfen: "handicap:rook",
+                joined: false,
+                client: null,
+                joinError: null,
+                connectionLost: false,
+                leaveState: "idle",
             });
+            expect(connection.client.disconnect).toHaveBeenCalledOnce();
+            expect(mockRemoveStoredResumeToken).toHaveBeenCalledWith("room-1");
+            expect(mockRemoveStoredSeat).toHaveBeenCalledWith("room-1");
+            expect(onSeatsChanged).toHaveBeenCalledOnce();
+        });
+
+        it("席を離れる要求に 5 秒応答が無ければ、席を残したまま失敗にし、押し直せる", () => {
+            const { connection, result } = joinAndWait("b");
+            act(() => result.current.handleLeave());
+            act(() => vi.advanceTimersByTime(5_000));
+            expect(result.current).toMatchObject({ joined: true, leaveState: "failed" });
+            expect(mockRemoveStoredSeat).not.toHaveBeenCalled();
+
+            act(() => result.current.handleLeave());
+            expect(result.current.leaveState).toBe("leaving");
+            expect(connection.client.leave).toHaveBeenCalledTimes(2);
+        });
+
+        it("席を離れるのと行き違いに対局が始まったら、対局画面を開き、失敗にしない", () => {
+            const { connection, result } = joinAndWait("b");
+            act(() => result.current.handleLeave());
+            act(() => connection.emit(gameStart(1)));
+            act(() => vi.advanceTimersByTime(5_000));
+            expect(result.current).toMatchObject({ gamePhase: "playing", leaveState: "idle" });
+            expect(mockRemoveStoredSeat).not.toHaveBeenCalled();
+        });
+
+        it("left が届く前に切れ、席へ戻るのを拒まれたら、離れたものとして扱う", () => {
+            const { connection, result } = joinAndWait("b");
+            act(() => result.current.handleLeave());
+            act(() =>
+                connection.emit({
+                    v: 1,
+                    t: "error",
+                    payload: { code: "INVALID_TOKEN", message: "" },
+                }),
+            );
+            expect(result.current).toMatchObject({
+                joined: false,
+                joinError: null,
+                connectionLost: false,
+            });
+            expect(mockRemoveStoredSeat).toHaveBeenCalledWith("room-1");
+        });
+
+        it("別のタブで離れて着き直した席は、残った接続で奪わず、保存も消さない", () => {
+            const { connection, result, options, reopen, onSeatsChanged } = joinAndWait("b");
+            mockGetStoredResumeToken.mockReturnValue("token-2");
+            mockGetStoredSeat.mockReturnValue("w");
+            expect(options().getResumeToken()).toBeNull();
+
+            reopen(false);
+            expect(result.current).toMatchObject({
+                joined: false,
+                connectionLost: false,
+                joinError: "別のタブで席を離れたため、参加前の画面に戻りました",
+            });
+            expect(connection.client.join).toHaveBeenCalledOnce();
+            expect(mockRemoveStoredResumeToken).not.toHaveBeenCalled();
+            expect(mockRemoveStoredSeat).not.toHaveBeenCalled();
+            expect(onSeatsChanged).toHaveBeenCalledOnce();
+        });
+
+        it("画面を見ていない間は待機中の接続を休ませ、戻ったら起こす。対局が始まったら休ませない", () => {
+            const { connection, options } = joinAndWait("b");
+            const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+            expect(options().isIdle()).toBe(true);
+            document.dispatchEvent(new Event("visibilitychange"));
+            expect(connection.client.wake).not.toHaveBeenCalled();
+
+            hidden.mockReturnValue(false);
+            document.dispatchEvent(new Event("visibilitychange"));
+            expect(connection.client.wake).toHaveBeenCalledOnce();
+            expect(options().isIdle()).toBe(false);
+
+            hidden.mockReturnValue(true);
+            act(() => connection.emit(gameStart(1)));
+            expect(options().isIdle()).toBe(false);
+            hidden.mockRestore();
+        });
+
+        it("画面を見ているのに自分が離席と届いたら、すぐ在席を知らせる", () => {
+            const { connection } = joinAndWait("b");
+            const away = waitingSnapshot("b");
+            if (away.t !== "snapshot") throw new Error("unreachable");
+            act(() =>
+                connection.emit({
+                    ...away,
+                    payload: {
+                        ...away.payload,
+                        players: { b: { name: "Alice", online: false }, w: null },
+                    },
+                }),
+            );
+            expect(connection.client.ping).toHaveBeenCalledOnce();
+        });
+
+        it("選んだ席が先に埋まっていたら、参加前の画面で席の情報を取り直させる", () => {
+            const { connection, onSeatsChanged } = joinAndWait("s");
+            act(() =>
+                connection.emit({ v: 1, t: "error", payload: { code: "ROOM_FULL", message: "" } }),
+            );
+            expect(onSeatsChanged).toHaveBeenCalledOnce();
         });
 
         it("対局開始の後は購読をやめ、続くメッセージを対局画面に残す", () => {
@@ -1131,7 +1268,7 @@ describe("useRoomConnection", () => {
             });
 
             it("取り直す手段が無ければ、盤面を開かずに再読み込みを案内する", () => {
-                const { connection, result } = joinAndWait("b");
+                const { connection, result } = joinAndWait("b", { canStore: false });
 
                 act(() => {
                     connection.emit(gameStart(2, UNKNOWN_PRESET));
