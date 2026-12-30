@@ -25,7 +25,7 @@ import { KIFU_NAV_STEP_TEN, KifuNavigationToolbar } from "../components/KifuNavi
 import { PCBoardContent } from "../components/PCBoardContent";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useNavigation } from "../contexts/NavigationContext";
-import { useMediaQuery } from "../hooks/useMediaQuery";
+import { PLAY_STACKED_QUERY, useMediaQuery } from "../hooks/useMediaQuery";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { PlayAdvancedSettings } from "./PlayAdvancedSettings";
 import {
@@ -95,7 +95,7 @@ export function PlayPCLayout({
     const hasHumanPlayer = sides.sente.role === "human" || sides.gote.role === "human";
     const hasEngine = sides.sente.role === "engine" || sides.gote.role === "engine";
 
-    const stacked = useMediaQuery("(width < 1000px)");
+    const stacked = useMediaQuery(PLAY_STACKED_QUERY);
     const boardColumn = (
         <div key="board" className="flex shrink-0 flex-col items-center gap-2">
             <div ref={boardSectionRef} className="relative flex w-fit flex-col gap-2">

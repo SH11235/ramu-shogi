@@ -1,8 +1,18 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 import animate from "tailwindcss-animate";
 
 // 幕と本体を同じ高さに置くと、後から開いた portal の幕が先に開いた本体を覆う。
 const modalLevel = "51";
+
+// 画面の並びの境目。JS で並びを分ける側（packages/ui の useMediaQuery.ts）と値を揃える。
+const layoutVariants = plugin(({ addVariant }) => {
+    addVariant(
+        "landscape-phone",
+        "@media (max-height: 480px) and (orientation: landscape) and (max-width: 1023px)",
+    );
+    addVariant("page-fill", "@media (min-width: 768px) and (min-height: 600px)");
+});
 
 const preset = {
     content: [],
@@ -160,7 +170,7 @@ const preset = {
             },
         },
     },
-    plugins: [animate],
+    plugins: [animate, layoutVariants],
 } satisfies Config;
 
 export default preset;

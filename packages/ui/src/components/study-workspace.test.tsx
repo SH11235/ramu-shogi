@@ -14,7 +14,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { type ComponentProps, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NnueLibraryDialog } from "./nnue-library/NnueLibraryDialog";
-import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
+import { MOBILE_QUERY, useIsMobile } from "./shogi-match/hooks/useMediaQuery";
 import { DEFAULT_ANALYSIS_SETTINGS, type Message } from "./shogi-match/types";
 import { StudyWorkspace, type StudyWorkspaceProps, StudyWorkspaceView } from "./study-workspace";
 import type { StudyCommentDraftChange } from "./study-workspace/StudyCommentBox";
@@ -3472,7 +3472,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
                 const original = { width: window.innerWidth, height: window.innerHeight };
                 happyDOM.setViewport({ width: from, height: 830 });
                 const matchMedia = window.matchMedia.bind(window);
-                const mobile = matchMedia("(max-width: 767px)");
+                const mobile = matchMedia(MOBILE_QUERY);
                 const mediaQuery = vi
                     .spyOn(window, "matchMedia")
                     .mockImplementation((query) =>

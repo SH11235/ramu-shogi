@@ -25,7 +25,7 @@ import { MobileNavigation } from "../components/MobileNavigation";
 import { DISPLAY_SETTINGS_STORAGE_KEY, parseDisplaySettingsRecord } from "../hooks/useBoardPattern";
 import { useKifuKeyboardNavigation } from "../hooks/useKifuKeyboardNavigation";
 import { useStoredString } from "../hooks/useLocalStorage";
-import { useMediaQuery } from "../hooks/useMediaQuery";
+import { PLAY_STACKED_QUERY, useMediaQuery } from "../hooks/useMediaQuery";
 import { BOARD_CELLS, BOARD_DECORATION_WIDTH, MAX_CELL_SIZE } from "../hooks/useMobileCellSize";
 import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import { DEFAULT_DISPLAY_SETTINGS, type DisplaySettings } from "../types";
@@ -94,7 +94,7 @@ export function PlayRecordReview({
     const line = useRecordLine(record);
     const settings = useStoredDisplaySettings();
     const notation = useMoveDisplayNotation();
-    const stacked = useMediaQuery("(width < 1000px)");
+    const stacked = useMediaQuery(PLAY_STACKED_QUERY);
     const { maxWidth: boardMaxWidth } = useStableBoardMaxWidth(STACKED_RESERVED_PX);
     const boardRef = useRef<HTMLDivElement>(null);
     const [flipped, setFlipped] = useState(

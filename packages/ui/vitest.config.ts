@@ -13,7 +13,10 @@ export default defineConfig({
         pool: "threads",
         environment: "happy-dom",
         globals: true,
-        setupFiles: ["../../tooling/vitest-i18n-setup.ts"],
+        setupFiles: [
+            "../../tooling/vitest-i18n-setup.ts",
+            "../../tooling/vitest-match-media-setup.ts",
+        ],
     },
     resolve: { alias: [...wasmTestAliases, ...workspaceAliases] },
 });
