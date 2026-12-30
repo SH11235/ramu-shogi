@@ -318,39 +318,30 @@ describe("downloadPreset", () => {
 });
 
 describe("getPresetStatus", () => {
-    it("ローカルに存在しない場合は not-downloaded を返す", async () => {
+    it("ローカルに存在しない場合は not-downloaded を返す", () => {
         const preset = createTestPreset();
-        const storage = createMockStorage({
-            listByPresetKey: vi.fn().mockResolvedValue([]),
-        });
 
-        const result = await getPresetStatus(preset, storage);
+        const result = getPresetStatus(preset, [createTestMeta({ presetKey: "another" })]);
 
         expect(result.status).toBe("not-downloaded");
         expect(result.localMetas).toEqual([]);
     });
 
-    it("SHA-256 が一致する場合は latest を返す", async () => {
+    it("SHA-256 が一致する場合は latest を返す", () => {
         const preset = createTestPreset();
         const meta = createTestMeta({ contentHashSha256: preset.sha256 });
-        const storage = createMockStorage({
-            listByPresetKey: vi.fn().mockResolvedValue([meta]),
-        });
 
-        const result = await getPresetStatus(preset, storage);
+        const result = getPresetStatus(preset, [meta]);
 
         expect(result.status).toBe("latest");
         expect(result.localMetas).toEqual([meta]);
     });
 
-    it("SHA-256 が異なる場合は update-available を返す", async () => {
+    it("SHA-256 が異なる場合は update-available を返す", () => {
         const preset = createTestPreset();
         const meta = createTestMeta({ contentHashSha256: "different-hash" });
-        const storage = createMockStorage({
-            listByPresetKey: vi.fn().mockResolvedValue([meta]),
-        });
 
-        const result = await getPresetStatus(preset, storage);
+        const result = getPresetStatus(preset, [meta]);
 
         expect(result.status).toBe("update-available");
         expect(result.localMetas).toEqual([meta]);
@@ -358,21 +349,14 @@ describe("getPresetStatus", () => {
 });
 
 describe("getAllPresetStatuses", () => {
-    it("全プリセットの状態を取得できる", async () => {
+    it("全プリセットの状態を取得できる", () => {
         const preset1 = createTestPreset({ presetKey: "preset1" });
         const preset2 = createTestPreset({ presetKey: "preset2", sha256: "different-hash" });
         const manifest = createTestManifest([preset1, preset2]);
 
         const meta1 = createTestMeta({ presetKey: "preset1", contentHashSha256: preset1.sha256 });
 
-        const storage = createMockStorage({
-            listByPresetKey: vi.fn().mockImplementation((key: string) => {
-                if (key === "preset1") return Promise.resolve([meta1]);
-                return Promise.resolve([]);
-            }),
-        });
-
-        const results = await getAllPresetStatuses(manifest, storage);
+        const results = getAllPresetStatuses(manifest, [meta1]);
 
         expect(results).toHaveLength(2);
         expect(results[0].config.presetKey).toBe("preset1");
@@ -537,7 +521,7 @@ describe("LayerStacks preset coefficients", () => {
 });
 
 describe("LayerStacks preset updates", () => {
-    it("detects routing and companion-only changes with an unchanged NNUE hash", async () => {
+    it("detects routing and companion-only changes with an unchanged NNUE hash", () => {
         const meta = createTestMeta({
             layerStacks: {
                 bucketMode: "progresskpabs",
@@ -546,7 +530,6 @@ describe("LayerStacks preset updates", () => {
             },
             progressCoefficientsSha256: "old",
         });
-        const storage = createMockStorage({ listByPresetKey: vi.fn().mockResolvedValue([meta]) });
         const preset = createTestPreset({
             layerStacks: { bucketMode: "progresskpabs", progressBuckets: 9 },
             progressCoefficients: {
@@ -555,11 +538,11 @@ describe("LayerStacks preset updates", () => {
                 sha256: "new",
             },
         });
-        expect((await getPresetStatus(preset, storage)).status).toBe("update-available");
+        expect(getPresetStatus(preset, [meta]).status).toBe("update-available");
         if (preset.progressCoefficients) preset.progressCoefficients.sha256 = "old";
-        expect((await getPresetStatus(preset, storage)).status).toBe("latest");
+        expect(getPresetStatus(preset, [meta]).status).toBe("latest");
         preset.layerStacks = { bucketMode: "kingrank9" };
-        expect((await getPresetStatus(preset, storage)).status).toBe("update-available");
+        expect(getPresetStatus(preset, [meta]).status).toBe("update-available");
     });
 });
 

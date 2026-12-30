@@ -31,8 +31,6 @@ interface PresetManagerOptions {
     manifestUrl: string;
     /** NNUE ストレージ */
     storage: NnueStorage;
-    /** 進捗ハンドラー */
-    onProgress?: PresetProgressHandler;
 }
 
 /** manifest の取得をあきらめるまでの時間。応答が無いまま読み込み中の表示が続かないようにする。 */
@@ -469,9 +467,6 @@ async function downloadPresetGuarded(
     return meta;
 }
 
-/**
- * プリセットの状態を取得
- */
 function matchesPreset(meta: NnueMeta, preset: PresetConfig): boolean {
     if (
         (meta.layerStacks?.bucketMode === "progresskpabs" ||
@@ -490,42 +485,27 @@ function matchesPreset(meta: NnueMeta, preset: PresetConfig): boolean {
     );
 }
 
-export async function getPresetStatus(
+/** 端末にある評価関数の一覧から、配布 AI の状態を求める */
+export function getPresetStatus(
     preset: PresetConfig,
-    storage: NnueStorage,
-): Promise<{ status: PresetStatus; localMetas: NnueMeta[] }> {
-    // 同じ presetKey のローカル NNUE を検索
-    const localMetas = await storage.listByPresetKey(preset.presetKey);
-
-    if (localMetas.length === 0) {
-        return { status: "not-downloaded", localMetas: [] };
-    }
-
-    // SHA-256 が一致するものがあれば最新
-    const hasLatest = localMetas.some((m) => matchesPreset(m, preset));
-    if (hasLatest) {
-        return { status: "latest", localMetas };
-    }
-
-    // presetKey は存在するが SHA-256 が異なる = 更新あり
-    return { status: "update-available", localMetas };
+    metas: readonly NnueMeta[],
+): { status: PresetStatus; localMetas: NnueMeta[] } {
+    const localMetas = metas.filter((meta) => meta.presetKey === preset.presetKey);
+    if (localMetas.length === 0) return { status: "not-downloaded", localMetas };
+    // presetKey は同じでも、中身か設定が配布中のものと違えば更新がある
+    return {
+        status: localMetas.some((meta) => matchesPreset(meta, preset))
+            ? "latest"
+            : "update-available",
+        localMetas,
+    };
 }
 
-/**
- * 全プリセットの状態を取得
- */
-export async function getAllPresetStatuses(
+export function getAllPresetStatuses(
     manifest: PresetManifest,
-    storage: NnueStorage,
-): Promise<PresetWithStatus[]> {
-    const results: PresetWithStatus[] = [];
-
-    for (const config of manifest.presets) {
-        const { status, localMetas } = await getPresetStatus(config, storage);
-        results.push({ config, status, localMetas });
-    }
-
-    return results;
+    metas: readonly NnueMeta[],
+): PresetWithStatus[] {
+    return manifest.presets.map((config) => ({ config, ...getPresetStatus(config, metas) }));
 }
 
 /**
@@ -534,7 +514,7 @@ export async function getAllPresetStatuses(
  * manifest 取得、ダウンロード、状態管理をまとめたオブジェクトを返す
  */
 export function createPresetManager(options: PresetManagerOptions) {
-    const { manifestUrl, storage, onProgress } = options;
+    const { manifestUrl, storage } = options;
 
     let cachedManifest: PresetManifest | null = null;
 
@@ -550,17 +530,13 @@ export function createPresetManager(options: PresetManagerOptions) {
         },
 
         /**
-         * 全プリセットの状態を取得
-         */
-        async getPresetStatuses(): Promise<PresetWithStatus[]> {
-            const manifest = await this.getManifest();
-            return getAllPresetStatuses(manifest, storage);
-        },
-
-        /**
          * プリセットをダウンロード
          */
-        async download(presetKey: string, signal?: AbortSignal): Promise<NnueMeta> {
+        async download(
+            presetKey: string,
+            signal?: AbortSignal,
+            onProgress?: PresetProgressHandler,
+        ): Promise<NnueMeta> {
             const manifest = await this.getManifest();
             const preset = manifest.presets.find((p) => p.presetKey === presetKey);
             if (!preset) {

@@ -2,11 +2,13 @@ import {
     createEmptyHands,
     createInitialBoard,
     NnueError,
+    type NnueMeta,
     type PositionState,
     type PresetConfig,
 } from "@shogi/app-core";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PresetDownloadTask } from "../../../providers/usePresetDownloadTask";
 import { useGameControls } from "./useGameControls";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
 import { presetDownloadSize, useMatchNnueDownload } from "./useMatchNnueDownload";
@@ -16,6 +18,7 @@ const mocks = vi.hoisted(() => ({
     download: vi.fn(),
     refreshList: vi.fn(),
     signal: undefined as AbortSignal | undefined,
+    shared: undefined as PresetDownloadTask | undefined,
 }));
 vi.mock("../../../adapters/preset-manager", () => ({
     downloadPreset: (
@@ -29,9 +32,16 @@ vi.mock("../../../adapters/preset-manager", () => ({
     },
     createPresetManager: () => ({ getManifest: mocks.getManifest, download: mocks.download }),
 }));
-vi.mock("../../../providers/NnueContext", () => ({
-    useNnueContextOptional: () => ({ storage: {}, refreshList: mocks.refreshList }),
-}));
+vi.mock("../../../providers/NnueContext", async () => {
+    const { usePresetDownloadTask } = await import("../../../providers/usePresetDownloadTask");
+    return {
+        useNnueContextOptional: () => {
+            const presetDownload = usePresetDownloadTask(mocks.refreshList);
+            mocks.shared = presetDownload;
+            return { storage: {}, refreshList: mocks.refreshList, presetDownload };
+        },
+    };
+});
 const preset = (key: string): PresetConfig => ({
     presetKey: key,
     displayName: key,
@@ -360,6 +370,102 @@ describe("match download consent when the start is abandoned", () => {
         expect(result.current.presets).toEqual([]);
         expect(result.current.busy).toBe(false);
         expect(setMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
+    });
+
+    it.each([
+        ["同じ AI", "COCO", true],
+        ["この対局で使わない AI", "RAMU", false],
+    ])(
+        "別の画面で始めた%sのダウンロードを待ち、やめたときは対局で使う AI の分だけ止める",
+        async (_, runningKey, stops) => {
+            const resolveNnue = vi.fn().mockRejectedValue(missing());
+            const { result } = renderHook(() =>
+                useMatchNnueDownload({
+                    manifestUrl: "https://example.com/manifest",
+                    resolveNnue,
+                    setMessage: vi.fn(),
+                }),
+            );
+            let signal: AbortSignal | undefined;
+            let elsewhere: Promise<unknown> = Promise.resolve();
+            act(() => {
+                const started = mocks.shared?.start(
+                    runningKey,
+                    (running) =>
+                        new Promise((_, reject) => {
+                            signal = running;
+                            running.addEventListener("abort", () =>
+                                reject(new DOMException("aborted", "AbortError")),
+                            );
+                        }),
+                );
+                elsewhere = started?.catch(() => {}) ?? Promise.reject(new Error("始まらない"));
+            });
+            let pending: Promise<boolean> = Promise.resolve(true);
+            await act(async () => {
+                pending = result.current.ensureMatchNnue([selection("COCO")]);
+            });
+            let downloading: Promise<void> = Promise.resolve();
+            await act(async () => {
+                downloading = result.current.download();
+            });
+            expect(result.current.busy).toBe(true);
+            expect(mocks.download).not.toHaveBeenCalled();
+
+            await act(async () => {
+                result.current.stop();
+                await downloading;
+            });
+            expect(signal?.aborted).toBe(stops);
+            expect(result.current.presets).toHaveLength(1);
+            expect(result.current.error).toBeNull();
+            act(() => mocks.shared?.cancel());
+            await act(async () => elsewhere);
+            act(() => result.current.cancel());
+            expect(await pending).toBe(false);
+        },
+    );
+
+    it("別の画面で始めた同じ AI の保存が済んだら、取り直さずに対局を始める", async () => {
+        let available = false;
+        const resolveNnue = vi.fn(async () => {
+            if (!available) throw missing();
+            return null;
+        });
+        const { result } = renderHook(() =>
+            useMatchNnueDownload({
+                manifestUrl: "https://example.com/manifest",
+                resolveNnue,
+                setMessage: vi.fn(),
+            }),
+        );
+        let save: () => void = () => {};
+        act(() => {
+            void mocks.shared?.start(
+                "COCO",
+                () =>
+                    new Promise((resolve) => {
+                        save = () => {
+                            available = true;
+                            resolve({ id: "coco" } as NnueMeta);
+                        };
+                    }),
+            );
+        });
+        let pending: Promise<boolean> = Promise.resolve(false);
+        await act(async () => {
+            pending = result.current.ensureMatchNnue([selection("COCO")]);
+        });
+        let downloading: Promise<void> = Promise.resolve();
+        await act(async () => {
+            downloading = result.current.download();
+        });
+        await act(async () => {
+            save();
+            await downloading;
+        });
+        expect(await pending).toBe(true);
+        expect(mocks.download).not.toHaveBeenCalled();
     });
 
     it("lets quitting a paused game return at once, and no dialog or clock follows the late check", async () => {

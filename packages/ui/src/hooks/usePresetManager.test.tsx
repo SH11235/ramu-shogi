@@ -1,5 +1,5 @@
 import type { NnueMeta, NnueStorage, PresetManifest } from "@shogi/app-core";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, render, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NnueProvider } from "../providers/NnueContext";
@@ -75,6 +75,15 @@ const createWrapper =
     ({ children }: { children: ReactNode }) => (
         <NnueProvider storage={storage}>{children}</NnueProvider>
     );
+
+function Screen({
+    onRender,
+}: {
+    onRender: (manager: ReturnType<typeof usePresetManager>) => void;
+}) {
+    onRender(usePresetManager({ manifestUrl: "https://example.com/manifest.json" }));
+    return null;
+}
 
 describe("usePresetManager", () => {
     beforeEach(() => {
@@ -448,6 +457,97 @@ describe("usePresetManager", () => {
             expect(result.current.failedKey).toBe("test-nnue");
             act(() => result.current.clearError());
             expect(result.current.failedKey).toBeNull();
+        });
+    });
+
+    describe("画面をまたぐダウンロード", () => {
+        const url = "https://example.com/manifest.json";
+        /** 画面を外しても残る Provider の下で、管理の画面だけを付け外しする。 */
+        function setup(storage: NnueStorage, body: ReadableStream<Uint8Array>) {
+            mockFetch.mockImplementation(async (target: string) =>
+                target === url
+                    ? { ok: true, json: async () => createTestManifest() }
+                    : { ok: true, headers: new Headers(), body },
+            );
+            const screenRef: { current: ReturnType<typeof usePresetManager> | null } = {
+                current: null,
+            };
+            const tree = (shown: boolean) => (
+                <NnueProvider storage={storage}>
+                    {shown ? (
+                        <Screen
+                            onRender={(manager) => {
+                                screenRef.current = manager;
+                            }}
+                        />
+                    ) : null}
+                </NnueProvider>
+            );
+            const view = render(tree(true));
+            const current = () => {
+                if (!screenRef.current) throw new Error("画面が無い");
+                return screenRef.current;
+            };
+            return { current, show: (shown: boolean) => view.rerender(tree(shown)) };
+        }
+
+        it("画面を外して付け直しても進み具合が続き、二重には始められず、やめるが効く", async () => {
+            const storage = createMockStorage();
+            let push: (bytes: number) => void = () => {};
+            const body = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    push = (bytes) => controller.enqueue(new Uint8Array(bytes));
+                },
+            });
+            const { current, show } = setup(storage, body);
+            await waitFor(() => expect(current().hasLoadedPresets).toBe(true));
+
+            let pending: Promise<NnueMeta | undefined> = Promise.resolve(undefined);
+            act(() => {
+                pending = current().download("test-nnue");
+            });
+            await waitFor(() =>
+                expect(mockFetch).toHaveBeenCalledWith(
+                    "https://example.com/test.nnue",
+                    expect.anything(),
+                ),
+            );
+            await act(async () => push(256));
+            await waitFor(() => expect(current().downloadProgress?.loaded).toBe(256));
+
+            show(false);
+            show(true);
+            await waitFor(() => expect(current().hasLoadedPresets).toBe(true));
+            expect(current().downloadingKey).toBe("test-nnue");
+            expect(current().downloadProgress?.loaded).toBe(256);
+
+            await act(async () => {
+                expect(await current().download("test-nnue")).toBeUndefined();
+            });
+            expect(current().error?.code).toBe("NNUE_DOWNLOAD_IN_PROGRESS");
+            expect(current().downloadingKey).toBe("test-nnue");
+            act(() => current().clearError());
+
+            await act(async () => {
+                current().cancelDownload();
+                expect(await pending).toBeUndefined();
+            });
+            expect(current().downloadingKey).toBeNull();
+            expect(current().error).toBeNull();
+            expect(storage.save).not.toHaveBeenCalled();
+        });
+
+        it("画面を外している間に端末の一覧が増えたら、付け直した画面の状態も保存済みになる", async () => {
+            const saved: NnueMeta[] = [];
+            const storage = createMockStorage({ listMeta: vi.fn(async () => [...saved]) });
+            const { current, show } = setup(storage, new ReadableStream());
+            await waitFor(() => expect(current().presets[0]?.status).toBe("not-downloaded"));
+
+            show(false);
+            saved.push(createTestMeta());
+            show(true);
+
+            await waitFor(() => expect(current().presets[0]?.status).toBe("latest"));
         });
     });
 
