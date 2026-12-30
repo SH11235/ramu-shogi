@@ -311,10 +311,10 @@ test("持ち時間の「指定」は時間だけを聞き、決めた時間が�
 
 // 局面編集の下端に留める行（先に指す人・この局面に決める）が、開いた直後に何を覆うかを確かめる。
 // 押せるかは中心の点に何が描かれているかで見る（click は覆われていても画面を送って押してしまう）。
-for (const [width, height, fitsOneScreen] of [
-    [375, 812, true],
-    [390, 664, true],
-    [320, 568, false],
+for (const [width, height] of [
+    [375, 812],
+    [390, 664],
+    [320, 568],
 ] as const) {
     test(`${width}x${height} の開始局面の編集で、先に指す人を選べ、決めるボタンが画面に入る`, async ({
         page,
@@ -341,8 +341,10 @@ for (const [width, height, fitsOneScreen] of [
             });
             const pinnedTop = fieldset.closest("section")?.getBoundingClientRect().top ?? 0;
             const handButtons = [
-                ...document.querySelectorAll<HTMLElement>('button[aria-label$="を減らす"]'),
-            ].map((button) => button.getBoundingClientRect().bottom);
+                ...document.querySelectorAll<HTMLElement>('[data-zone^="hand-"] button'),
+            ]
+                .filter((button) => button.checkVisibility())
+                .map((button) => button.getBoundingClientRect().bottom);
             return {
                 options,
                 pinnedTop,
@@ -351,12 +353,10 @@ for (const [width, height, fitsOneScreen] of [
             };
         });
         expect(layout.options).toEqual([true, true]);
-        // 両方の持ち駒の「−」（7 種ずつ）
+        // 両方の持ち駒（7 種ずつ。押すと枚数を変えられる）
         expect(layout.handButtonCount).toBe(14);
-        if (fitsOneScreen) {
-            // 盤と両方の持ち駒の ± も、下端に留める行に覆われずに入る。
-            expect(layout.handBottom).toBeLessThanOrEqual(layout.pinnedTop);
-        }
+        // 盤と両方の持ち駒も、下端に留める行に覆われずに入る。
+        expect(layout.handBottom).toBeLessThanOrEqual(layout.pinnedTop);
         await ai.click();
         await expect(ai).toHaveAttribute("aria-pressed", "true");
     });

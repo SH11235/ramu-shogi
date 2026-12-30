@@ -49,7 +49,7 @@ for (const [width, height] of [
         await expect(square("5a")).toHaveAccessibleName(/後手.*玉/);
         expect(await boardAt()).toEqual(before);
 
-        await page.getByRole("button", { name: /研究ノートで調べる.*対局はできません/ }).click();
+        await page.getByRole("button", { name: "研究ノートで調べる", exact: true }).click();
         await page.waitForURL(/\/studies\//);
         await expect(square("5c")).toHaveAccessibleName(/先手.*金/);
         await expect(square("6c")).toHaveAccessibleName(/先手.*金/);

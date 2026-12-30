@@ -1,0 +1,346 @@
+import { expect, type Page, test } from "@playwright/test";
+import { LOCALES, type Locale, localizePath } from "@shogi/i18n";
+import {
+    expectNoPageScroll,
+    expectReachable,
+    expectStill,
+    LANDSCAPE_SIZES,
+    SIZES,
+} from "./layout-fit";
+import { installLayoutHooks, routeApi } from "./layout-setup";
+
+installLayoutHooks();
+
+const EDITED_START_KEY = "ramu-play-edited-start";
+const HANDOFF_KEY = "ramu_review_kifu";
+const TWO_KINGS = "4k4/9/9/9/9/9/9/9/4K4 b - 1";
+const NO_PIECES = "9/9/9/9/9/9/9/9/9 b - 1";
+const SENTE_KING_MISSING = "4k4/9/4P4/9/9/9/9/9/9 b G 1";
+/** 後手の玉に、先に指す先手の金の利きが当たっている */
+const GOTE_IN_CHECK = "4k4/4G4/9/9/9/9/9/9/4K4 b - 1";
+
+const TEXTS = {
+    ja: {
+        start: "対局開始",
+        position: "開始局面",
+        confirm: "この局面に決める",
+        study: "研究ノートで調べる",
+        cancel: "編集をやめる",
+        undo: "元に戻す",
+        box: "駒箱",
+        clear: "全部の駒を駒箱へ",
+        tsume: "詰将棋",
+        twoKings: "双玉",
+        sentePawn: /^先手の歩、残り/,
+        senteRook: /^先手の飛 /,
+        increaseRook: "先手の飛を増やす",
+        decreaseRook: "先手の飛を減らす",
+    },
+    en: {
+        start: "Start game",
+        position: "Position",
+        confirm: "Confirm position",
+        study: "Open in Study",
+        cancel: "Cancel editing",
+        undo: "Undo",
+        box: "Piece box",
+        clear: "All pieces to box",
+        tsume: "Tsume",
+        twoKings: "Two kings",
+        sentePawn: /^Sente 歩, /,
+        senteRook: /^Sente's 飛: /,
+        increaseRook: "Increase Sente's 飛",
+        decreaseRook: "Decrease Sente's 飛",
+    },
+} as const;
+type TextLocale = keyof typeof TEXTS;
+
+const square = (page: Page, name: string) =>
+    page.locator(`[data-square="${name}"]:visible`).first();
+
+const button = (page: Page, name: string | RegExp) =>
+    page
+        .getByRole("button", typeof name === "string" ? { name, exact: true } : { name })
+        .locator("visible=true")
+        .first();
+
+const parts = (page: Page, locale: TextLocale = "ja") => {
+    const text = TEXTS[locale];
+    return {
+        盤の左上: square(page, "9a"),
+        盤の右下: square(page, "1i"),
+        後手の駒台: page.locator('[data-zone="hand-gote"]:visible'),
+        先手の駒台: page.locator('[data-zone="hand-sente"]:visible'),
+        駒箱: button(page, text.box),
+        元に戻す: button(page, text.undo),
+        研究ノート: button(page, text.study),
+        決める: button(page, text.confirm),
+        編集をやめる: button(page, text.cancel),
+    };
+};
+
+interface OpenOptions {
+    locale?: Locale;
+    /** 開く前に、このタブの控えに置く値 */
+    stored?: Readonly<Record<string, unknown>>;
+}
+
+async function openPlay(
+    page: Page,
+    baseURL: string | undefined,
+    { locale = "ja", stored }: OpenOptions = {},
+): Promise<void> {
+    const url = baseURL ?? "";
+    await page.context().addCookies([{ name: "ramu_locale", value: locale, url }]);
+    await routeApi(page, url);
+    if (stored) {
+        // 読み直しでは置き直さない（控えが残ること・消えることを確かめるため）。
+        await page.addInitScript((entries) => {
+            if (window.sessionStorage.getItem("layout-stored")) return;
+            window.sessionStorage.setItem("layout-stored", "1");
+            for (const [key, value] of Object.entries(entries)) {
+                window.sessionStorage.setItem(key, JSON.stringify(value));
+            }
+        }, stored);
+    }
+    await page.goto(localizePath("/play", locale));
+}
+
+const waitForSetup = (page: Page, locale: TextLocale = "ja") =>
+    button(page, TEXTS[locale].start).waitFor({ timeout: 40_000 });
+
+async function openEditor(
+    page: Page,
+    baseURL: string | undefined,
+    locale: TextLocale = "ja",
+): Promise<void> {
+    await openPlay(page, baseURL, { locale });
+    await waitForSetup(page, locale);
+    await page.getByLabel(TEXTS[locale].position, { exact: true }).selectOption("edit");
+    await button(page, TEXTS[locale].confirm).waitFor();
+    await page.evaluate(() => document.fonts.ready);
+}
+
+const closePopover = async (page: Page) => {
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+};
+
+async function arrange(page: Page, name: string, locale: TextLocale = "ja"): Promise<void> {
+    await button(page, TEXTS[locale].box).click();
+    await page.getByRole("dialog").getByRole("button", { name, exact: true }).click();
+    await closePopover(page);
+}
+
+const editorSizes = { ...SIZES, ...LANDSCAPE_SIZES, narrowWindow: { width: 960, height: 650 } };
+
+for (const locale of ["ja", "en"] as const) {
+    for (const [size, viewport] of Object.entries(editorSizes)) {
+        test(`局面の編集で、何をしても盤と操作が動かず、送らずに届く ${locale} ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            const text = TEXTS[locale];
+            await page.setViewportSize(viewport);
+            await openEditor(page, baseURL, locale);
+            const targets = parts(page, locale);
+            const settled = async () => {
+                await expectNoPageScroll(page);
+                await expectReachable(targets);
+            };
+            await settled();
+            const [gote, board, sente] = await Promise.all([
+                targets.後手の駒台.boundingBox(),
+                targets.盤の左上.boundingBox(),
+                targets.先手の駒台.boundingBox(),
+            ]);
+            expect(gote?.width).toBeGreaterThan(0);
+            expect(sente?.width).toBeGreaterThan(0);
+            expect(board?.width ?? 0).toBeGreaterThanOrEqual(viewport.width < 360 ? 24 : 25.5);
+
+            await expectStill(targets, async () => {
+                await button(page, text.senteRook).click();
+                await button(page, text.increaseRook).waitFor();
+                await closePopover(page);
+            });
+            await expectStill(targets, async () => {
+                await arrange(page, text.tsume, locale);
+                await expect(square(page, "9i")).toHaveAccessibleName(/空|Empty/i);
+            });
+            await settled();
+            await expectStill(targets, async () => {
+                await arrange(page, text.clear, locale);
+                await expect(targets.研究ノート).toBeDisabled();
+            });
+            await expectStill(targets, async () => {
+                await arrange(page, text.twoKings, locale);
+                await expect(targets.決める).toBeEnabled();
+            });
+            await expectStill(targets, async () => {
+                await button(page, text.box).click();
+                await button(page, text.sentePawn).click();
+                await square(page, "5e").click();
+                await square(page, "5f").click();
+                await page.keyboard.press("Escape");
+                await expect(targets.決める).toBeDisabled();
+                await expect(targets.研究ノート).toBeEnabled();
+            });
+            await settled();
+            await expectStill(targets, async () => {
+                await square(page, "5i").click();
+                await square(page, "5a").click();
+                await expect(square(page, "5a")).toHaveAccessibleName(/後手|Gote/);
+            });
+            await settled();
+        });
+    }
+}
+
+for (const size of ["sp", "se", "pc"] as const) {
+    test(`編集をやめる確認を開いて閉じても盤が動かず、やめると元の局面に戻る ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(SIZES[size]);
+        await openEditor(page, baseURL);
+        await arrange(page, TEXTS.ja.twoKings);
+        const targets = parts(page);
+        const dialog = page.getByRole("alertdialog");
+        await expectStill(targets, async () => {
+            await targets.編集をやめる.click();
+            await dialog.waitFor();
+            await page.keyboard.press("Escape");
+            await expect(dialog).toHaveCount(0);
+        });
+        await targets.編集をやめる.click();
+        await dialog.getByRole("button", { name: TEXTS.ja.cancel, exact: true }).click();
+        await waitForSetup(page);
+        await expect(page.getByLabel(TEXTS.ja.position, { exact: true })).toHaveValue("hirate");
+    });
+}
+
+for (const width of [1024, 1100, 1280]) {
+    test(`${width} 幅で、編集を開いても盤の場所と大きさが変わらない`, async ({ page, baseURL }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await openPlay(page, baseURL);
+        await waitForSetup(page);
+        await expectStill(
+            { 盤の左上: square(page, "9a"), 盤の右下: square(page, "1i") },
+            async () => {
+                await page.getByLabel(TEXTS.ja.position, { exact: true }).selectOption("edit");
+                await button(page, TEXTS.ja.confirm).waitFor();
+            },
+        );
+    });
+}
+
+test.describe("並べた局面の控え", () => {
+    test.beforeEach(async ({ page }) => {
+        await page.setViewportSize(SIZES.pc);
+    });
+    const expectTwoKings = async (page: Page) => {
+        await expect(square(page, "5i")).toHaveAccessibleName(/先手.*玉/, { timeout: 40_000 });
+        await expect(square(page, "7g")).toHaveAccessibleName(/空/);
+    };
+
+    test("編集の途中で読み直すと、並べた駒のまま編集を続けられる", async ({ page, baseURL }) => {
+        await openEditor(page, baseURL);
+        await arrange(page, TEXTS.ja.twoKings);
+        await page.reload();
+        await button(page, TEXTS.ja.confirm).waitFor({ timeout: 40_000 });
+        await expectTwoKings(page);
+    });
+
+    test("決めてから読み直しても、研究ノートから戻っても、その局面で始められる", async ({
+        page,
+        baseURL,
+    }) => {
+        await openEditor(page, baseURL);
+        await arrange(page, TEXTS.ja.twoKings);
+        await button(page, TEXTS.ja.confirm).click();
+        await waitForSetup(page);
+        await page.reload();
+        await waitForSetup(page);
+        await expectTwoKings(page);
+        await page.goto("/studies");
+        await page.locator("main").first().waitFor();
+        await page.goto("/play");
+        await waitForSetup(page);
+        await expectTwoKings(page);
+    });
+
+    test("平手を選んでから読み直すと、平手から始まる", async ({ page, baseURL }) => {
+        await openPlay(page, baseURL, {
+            stored: { [EDITED_START_KEY]: { startSfen: TWO_KINGS, editing: false } },
+        });
+        await waitForSetup(page);
+        await expectTwoKings(page);
+        await page.getByLabel(TEXTS.ja.position, { exact: true }).selectOption("hirate");
+        await expect(square(page, "7g")).toHaveAccessibleName(/先手.*歩/);
+        await page.reload();
+        await waitForSetup(page);
+        await expect(square(page, "7g")).toHaveAccessibleName(/先手.*歩/);
+    });
+
+    test("駒が 1 枚も無い局面でも、編集に戻れる", async ({ page, baseURL }) => {
+        await openPlay(page, baseURL, {
+            stored: { [EDITED_START_KEY]: { startSfen: NO_PIECES, editing: true } },
+        });
+        await button(page, TEXTS.ja.confirm).waitFor({ timeout: 40_000 });
+        await expect(square(page, "5i")).toHaveAccessibleName(/空/);
+        await expect(button(page, TEXTS.ja.confirm)).toBeDisabled();
+    });
+});
+
+for (const locale of LOCALES) {
+    for (const [size, width] of [
+        ["320", 320],
+        ["375", 375],
+    ] as const) {
+        test(`王手で始められない理由が 1 行に収まる ${locale} ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize({ width, height: 640 });
+            await openPlay(page, baseURL, {
+                locale,
+                stored: { [EDITED_START_KEY]: { startSfen: GOTE_IN_CHECK, editing: true } },
+            });
+            const reason = page.locator("section [role=status] p:visible");
+            await reason.waitFor({ timeout: 40_000 });
+            await page.evaluate(() => document.fonts.ready);
+            const lines = await reason.evaluate((element) => {
+                const range = document.createRange();
+                range.selectNodeContents(element);
+                return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top)))
+                    .size;
+            });
+            expect(lines).toBe(1);
+        });
+    }
+}
+
+for (const [size, viewport] of Object.entries(SIZES)) {
+    test(`対局できない局面でも、開始ボタンの大きさと場所が変わらず、直す操作がある ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(viewport);
+        await openPlay(page, baseURL);
+        await waitForSetup(page);
+        const start = button(page, TEXTS.ja.start);
+        await expectStill({ 開始ボタン: start }, async () => {
+            await page.evaluate(
+                ([key, sfen]) =>
+                    window.sessionStorage.setItem(key, JSON.stringify({ sfen, moves: [] })),
+                [HANDOFF_KEY, SENTE_KING_MISSING] as const,
+            );
+            await page.reload();
+            await expect(start).toBeDisabled({ timeout: 40_000 });
+        });
+        expect((await start.boundingBox())?.height).toBe(48);
+        await expect(start).toHaveAccessibleDescription(/先手の玉がない/);
+        await button(page, "局面を直す").click();
+        await expect(button(page, TEXTS.ja.confirm)).toBeVisible();
+    });
+}
