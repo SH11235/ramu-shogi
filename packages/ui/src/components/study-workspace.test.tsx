@@ -36,6 +36,7 @@ import * as analysisHooks from "./study-workspace/useStudyAnalysis";
 import {
     countStudyAnalysisTargets,
     type StudyAnalysisController,
+    type StudyDeepStartOptions,
     type StudyFullStartOptions,
     studyWorkspaceDisplayLayer,
 } from "./study-workspace/useStudyAnalysis";
@@ -66,11 +67,8 @@ const createAnalysis = (
     live: null,
     settingsSummary: { aiName: "RAMU", threads: 4 },
     fullTargetCount: 5,
-    // 始められると分かったら `onCommit` を呼ぶ（画面はそこで自動で読むを切る）。
-    startFull: vi.fn(async (options?: StudyFullStartOptions) => {
-        options?.onCommit?.();
-    }),
-    startDeep: vi.fn(async () => {}),
+    startFull: vi.fn(async (_options?: StudyFullStartOptions) => {}),
+    startDeep: vi.fn(async (_nodeId: string, _options?: StudyDeepStartOptions) => {}),
     continuableDeepNodeId: null,
     continueDeep: vi.fn(async () => {}),
     cancel: vi.fn(async () => {}),
@@ -1338,9 +1336,11 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         expect(screen.queryByText("この局面はまだ解析していません。")).toBeNull();
     });
 
-    it("選んだ AI の局面がすべて解析済みなら開始ボタンを出さない", () => {
+    it("選んだ AI の局面がすべて解析済みでも、時間を変えて解析し直せるよう「全体を解析」を残す", () => {
         render(<Harness initialDoc={createTestStudy([cp(0), cp(1), cp(2), cp(3), cp(4)]).doc} />);
-        expect(within(graphRegion()).queryByRole("button", { name: "全体を解析" })).toBeNull();
+        expect(within(openFullAnalysisDialog()).getByRole("note").textContent).toContain(
+            "全部の局面を解析済みです",
+        );
     });
 
     it("解析中は進み具合と止めるを出し、全体を解析は出さない", () => {
@@ -1585,7 +1585,9 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         const { doc } = createTestStudy();
         const analysis = createAnalysis({ continuableDeepNodeId: null });
         const { rerender } = render(<Harness initialDoc={doc} analysis={analysis} />);
-        await waitFor(() => expect(analysis.startDeep).toHaveBeenCalledWith(doc.tree.rootId));
+        await waitFor(() =>
+            expect(analysis.startDeep).toHaveBeenCalledWith(doc.tree.rootId, expect.anything()),
+        );
         const paused = { ...analysis, continuableDeepNodeId: doc.tree.rootId };
         rerender(<Harness initialDoc={doc} analysis={paused} />);
         await waitFor(() => expect(analysis.continueDeep).toHaveBeenCalled());
@@ -1602,65 +1604,100 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         expect(options?.isWanted?.()).toBe(false);
     });
 
-    it("読む間も全体を解析を押せ、押すと読み方を「停止」にしてから始める", async () => {
+    it("読む間に全体を解析を始めても「読む」は入ったままで、終わったら同じ局面の続きを読む", async () => {
         useReadingTimers();
         localStorage.setItem("shogi:studyReadMode", '"read"');
         const { doc } = createTestStudy();
-        const analysis = createAnalysis({
-            mode: "deep",
-            live: {
-                nodeId: doc.tree.rootId,
-                depth: 18,
-                startedAt: null,
-                preview: null,
-            },
-        });
-        render(<Harness initialDoc={doc} analysis={analysis} />);
+        const startFull = vi.fn(async () => {});
+        const startDeep = vi.fn(async () => {});
+        const at = (overrides: Partial<StudyAnalysisController>) => (
+            <Harness
+                initialDoc={doc}
+                analysis={createAnalysis({ startFull, startDeep, ...overrides })}
+            />
+        );
+        const live = { nodeId: doc.tree.rootId, depth: 18, startedAt: null, preview: null };
+        const view = render(at({}));
+        await runReadingDecision();
+        expect(startDeep).toHaveBeenCalledTimes(1);
+        view.rerender(at({ mode: "deep", live }));
+
         const dialog = openFullAnalysisDialog();
         expect(within(dialog).getByRole("note").textContent).toBe(
-            "始めると、いまの局面の「読む」は止まります。",
+            "いまの局面の解析は休み、全体の解析が終わると続きを読みます。",
         );
-        const start = within(dialog).getByRole("button", {
-            name: "5 局面を解析する",
-        }) as HTMLButtonElement;
-        expect(start.disabled).toBe(false);
-        fireEvent.click(start);
-        // 読みを止めるのは全体の解析を始める側（止め終わるのを待ってから始める）。切った知らせも、
-        // 始めるときに消されないよう、始める側が出す。
-        expect(analysis.startFull).toHaveBeenCalledTimes(1);
-        expect(analysis.startFull).toHaveBeenCalledWith(
-            expect.objectContaining({
-                notice: expect.objectContaining({
-                    text: expect.stringMatching(/読み方を「停止」にしました/),
-                }),
-            }),
-        );
-        expect(isSelected(readModeButton("停止"))).toBe(true);
-        // このタブで切ったので、別のタブで切ったときのように読みを止めない（止めるのは全体の解析の側）。
+        fireEvent.click(within(dialog).getByRole("button", { name: "5 局面を解析する" }));
+        expect(startFull).toHaveBeenCalledTimes(1);
+        view.rerender(at({ mode: "full", progress: { completed: 1, total: 5 } }));
         await runReadingDecision();
-        expect(analysis.cancel).not.toHaveBeenCalled();
+        expect(isSelected(readModeButton("停止"))).toBe(false);
+        expect(localStorage.getItem("shogi:studyReadMode")).toBe('"read"');
+        expect(startDeep).toHaveBeenCalledTimes(1);
+
+        view.rerender(at({ completedRuns: 1 }));
+        await runReadingDecision();
+        expect(startDeep).toHaveBeenCalledTimes(2);
+        expect(startDeep).toHaveBeenLastCalledWith(doc.tree.rootId, expect.anything());
     });
 
-    it("自動で読む間に全体を解析を押し、始められずに終わったら、自動で読むを入れ直す", async () => {
+    it("全体の解析を始めている途中は読み直さず、始められずに終わったら続きを読む", async () => {
+        useReadingTimers();
         localStorage.setItem("shogi:studyReadMode", '"read"');
         const { doc } = createTestStudy();
+        let finishStart = (): void => {};
+        const startFull = vi.fn(
+            () =>
+                new Promise<void>((resolve) => {
+                    finishStart = resolve;
+                }),
+        );
+        const analysis = createAnalysis({ startFull });
+        const view = render(<Harness initialDoc={doc} analysis={analysis} />);
+        await runReadingDecision();
+        expect(analysis.startDeep).toHaveBeenCalledTimes(1);
+        confirmFullAnalysis();
+        view.rerender(<Harness initialDoc={doc} analysis={{ ...analysis }} />);
+        await runReadingDecision();
+        expect(analysis.startDeep).toHaveBeenCalledTimes(1);
+        await act(async () => finishStart());
+        await runReadingDecision();
+        expect(analysis.startDeep).toHaveBeenCalledTimes(2);
+        expect(isSelected(readModeButton("停止"))).toBe(false);
+    });
+
+    it("解析を切ってあれば、全体の解析が終わっても開いている局面を読み始めない", async () => {
+        useReadingTimers();
+        const { doc } = createTestStudy();
+        const analysis = createAnalysis();
+        const view = render(
+            <Harness initialDoc={doc} analysis={createAnalysis({ mode: "full" })} />,
+        );
+        view.rerender(<Harness initialDoc={doc} analysis={analysis} />);
+        await runReadingDecision();
+        expect(analysis.startDeep).not.toHaveBeenCalled();
+    });
+
+    it("AI のダウンロードを断ると解析のスイッチが切れ、手を進めても確認を開き直さない", async () => {
+        useReadingTimers();
+        const { doc } = createTestStudy();
         const analysis = createAnalysis({
-            mode: "deep",
-            live: {
-                nodeId: doc.tree.rootId,
-                depth: 18,
-                startedAt: null,
-                preview: null,
-            },
-            // AI のダウンロードを断った、など。
-            startFull: vi.fn(async (options?: StudyFullStartOptions) => {
-                options?.onCommit?.();
-                options?.onNotStarted?.();
+            startDeep: vi.fn(async (_id: string, options?: StudyDeepStartOptions) => {
+                options?.onDeclined?.();
             }),
         });
         render(<Harness initialDoc={doc} analysis={analysis} />);
-        confirmFullAnalysis();
-        await waitFor(() => expect(isSelected(readModeButton("読む"))).toBe(true));
+        selectAndStartReading("読む");
+        await runReadingDecision();
+        expect(analysis.startDeep).toHaveBeenCalledTimes(1);
+        expect(isSelected(readModeButton("停止"))).toBe(true);
+        expect(localStorage.getItem("shogi:studyReadMode")).toBe('"stop"');
+        fireEvent.click(navigation().getByRole("button", { name: "1 手進む（→）" }));
+        await runReadingDecision();
+        expect(analysis.startDeep).toHaveBeenCalledTimes(1);
+        // もう一度入れれば、1 回で確認へ進む。
+        selectAndStartReading("読む");
+        await runReadingDecision();
+        expect(analysis.startDeep).toHaveBeenCalledTimes(2);
     });
 
     it.each(["解析中", "準備中"])("別のタブで自動で読むを切ったら、%s の読みを止める", (phase) => {
@@ -1781,7 +1818,7 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         selectAndStartReading("読む");
         expect(screen.queryByText("この局面は読み終えました。局面を移ると読みます")).toBeNull();
         await runReadingDecision();
-        expect(reading.startDeep).toHaveBeenCalledWith(doc.tree.rootId);
+        expect(reading.startDeep).toHaveBeenCalledWith(doc.tree.rootId, expect.anything());
     });
 
     it("読み直しを確定すると、新しい候補手数で同じ局面を読み始める", async () => {
@@ -1925,7 +1962,7 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         const released = { ...switched, mode: null, live: null, continuableDeepNodeId: null };
         rerender(<Harness initialDoc={doc} analysis={released} />);
         await runReadingDecision();
-        expect(reading.startDeep).toHaveBeenCalledWith(doc.tree.rootId);
+        expect(reading.startDeep).toHaveBeenCalledWith(doc.tree.rootId, expect.anything());
         expect(screen.queryByText("この局面は読み終えました。局面を移ると読みます")).toBeNull();
     });
 
@@ -1951,7 +1988,7 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         const switched = { ...finished, form: { ...finished.form, engineId: "other" } };
         rerender(<Harness initialDoc={doc} analysis={switched} />);
         await runReadingDecision();
-        expect(reading.startDeep).toHaveBeenCalledWith(doc.tree.rootId);
+        expect(reading.startDeep).toHaveBeenCalledWith(doc.tree.rootId, expect.anything());
     });
 
     it("「停止」にして止め終わる前に「読む」に戻したら、止めた読みを読み終えたことにせず読み直す", async () => {
@@ -1986,7 +2023,7 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         const stopped = { ...reading, mode: null, live: null, continuableDeepNodeId: null };
         rerender(<Harness initialDoc={doc} analysis={stopped} />);
         await runReadingDecision();
-        expect(reading.startDeep).toHaveBeenCalledWith(doc.tree.rootId);
+        expect(reading.startDeep).toHaveBeenCalledWith(doc.tree.rootId, expect.anything());
         expect(screen.queryByText("この局面は読み終えました。局面を移ると読みます")).toBeNull();
     });
 
@@ -2032,9 +2069,8 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
                 })}
             />,
         );
-        expect(graph.queryByRole("button", { name: "全体を解析" })).toBeNull();
+        expect(document.activeElement).toBe(graph.getByRole("button", { name: "全体を解析" }));
         const result = graph.getByRole("button", { name: /全体の解析.*完了/ });
-        expect(document.activeElement).toBe(result);
         fireEvent.click(result);
         expect(screen.getByText("全体の解析が終わりました")).toBeTruthy();
     });
@@ -2098,7 +2134,9 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
             within(screen.getByRole("dialog")).getByRole("button", { name: "キャンセル" }),
         );
         selectAndStartReading("読む");
-        await waitFor(() => expect(analysis.startDeep).toHaveBeenCalledWith(doc.tree.rootId));
+        await waitFor(() =>
+            expect(analysis.startDeep).toHaveBeenCalledWith(doc.tree.rootId, expect.anything()),
+        );
         expect(mate.stop).toHaveBeenCalled();
     });
 
@@ -2244,12 +2282,14 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
 
         const group = within(candidates).getByRole("group", { name: "読み方" });
         const reason = document.getElementById(group.getAttribute("aria-describedby") ?? "");
-        expect(reason?.textContent).toBe("全体解析後に操作できます");
-        const trigger = within(group).getByRole("button", { name: "モードを切り替えられない理由" });
+        expect(reason?.textContent).toBe("全体の解析が終わるか、止めると操作できます");
+        const trigger = within(candidates).getByRole("button", {
+            name: "モードを切り替えられない理由",
+        });
         fireEvent.click(trigger);
         expect(
             screen.getByRole("dialog", { name: "モードを切り替えられない理由" }).textContent,
-        ).toBe("全体解析後に操作できます");
+        ).toBe("全体の解析が終わるか、止めると操作できます");
         expect(analysis.cancel).not.toHaveBeenCalled();
         expect(analysis.startDeep).not.toHaveBeenCalled();
         expect(analysis.startFull).not.toHaveBeenCalled();
@@ -2262,17 +2302,16 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         expect(analysis.cancel).toHaveBeenCalledTimes(1);
     });
 
-    it("全体解析中も解析スイッチは独立して使える", () => {
+    it("全体解析中は解析スイッチも押せず、押しても全体の解析は止まらない", () => {
         const analysis = createAnalysis({ mode: "full", progress: { completed: 1, total: 5 } });
         render(
             <Harness initialDoc={createTestStudy().doc} analysis={analysis} mate={createMate()} />,
         );
         const follow = readModeButton("停止");
-        expect(follow.disabled).toBe(false);
-        expect(follow.getAttribute("aria-checked")).toBe("false");
+        expect(follow.disabled).toBe(true);
         fireEvent.click(follow);
-        expect(follow.getAttribute("aria-checked")).toBe("true");
-        expect(analysis.cancel).toHaveBeenCalledTimes(1);
+        expect(follow.getAttribute("aria-checked")).toBe("false");
+        expect(analysis.cancel).not.toHaveBeenCalled();
     });
 
     it("全体解析が終わると選んでいたモードにフォーカスを戻して、切り替えられる", async () => {
@@ -3230,7 +3269,9 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         expect(dialog.getByText("5 回・3 局面")).toBeDefined();
         expect(readBookRecords).toHaveBeenCalledTimes(1);
         fireEvent.click(dialog.getByRole("button", { name: "読み足す" }));
-        await waitFor(() => expect(analysis.startDeep).toHaveBeenCalledWith(ids[0]));
+        await waitFor(() =>
+            expect(analysis.startDeep).toHaveBeenCalledWith(ids[0], expect.anything()),
+        );
         expect(analysis.startDeep).toHaveBeenCalledTimes(1);
         expect(localStorage.getItem("shogi:studyReadMode")).not.toBe('"read"');
     });
@@ -4035,7 +4076,9 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
 
         fireEvent.click(navigation().getByRole("button", { name: "1 手進む（→）" }));
         selectAndStartReading("読む");
-        await waitFor(() => expect(analysis.startDeep).toHaveBeenCalledWith(ids[1]));
+        await waitFor(() =>
+            expect(analysis.startDeep).toHaveBeenCalledWith(ids[1], expect.anything()),
+        );
     });
 
     it("保存した先頭の子を復元できなくても、表示上の本譜は削除できない", () => {
@@ -4195,7 +4238,10 @@ describe("StudyWorkspaceView の読み方と局面の移動", () => {
         const parent = currentMove();
         await act(async () => fireEvent.click(readModeButton("パス")));
         await runReadingDecision();
-        expect(analysis.startDeep).toHaveBeenCalledWith(studyChildNodeId(ids[1], "pass"));
+        expect(analysis.startDeep).toHaveBeenCalledWith(
+            studyChildNodeId(ids[1], "pass"),
+            expect.anything(),
+        );
         rerender(<Harness initialDoc={doc} analysis={{ ...analysis, mode: "deep" }} />);
         expect(currentMove()).toContain("パス");
         toggle();
@@ -4226,7 +4272,10 @@ describe("StudyWorkspaceView の読み方と局面の移動", () => {
         fireEvent.click(navigation().getByRole("button", { name: "1 手進む（→）" }));
         fireEvent.click(readModeButton("パス"));
         await waitFor(() =>
-            expect(analysis.startDeep).toHaveBeenCalledWith(studyChildNodeId(ids[1], "pass")),
+            expect(analysis.startDeep).toHaveBeenCalledWith(
+                studyChildNodeId(ids[1], "pass"),
+                expect.anything(),
+            ),
         );
         expect(onOps).toHaveBeenCalledWith([
             { type: "addMoves", parentId: ids[1], moves: ["pass"] },
@@ -4236,7 +4285,9 @@ describe("StudyWorkspaceView の読み方と局面の移動", () => {
         // パスの局面を離れたら「読む」になり、移った先を読む。
         fireEvent.click(navigation().getByRole("button", { name: "1 手戻る（←）" }));
         expect(isSelected(readModeButton("読む"))).toBe(true);
-        await waitFor(() => expect(analysis.startDeep).toHaveBeenLastCalledWith(ids[1]));
+        await waitFor(() =>
+            expect(analysis.startDeep).toHaveBeenLastCalledWith(ids[1], expect.anything()),
+        );
         view.unmount();
 
         render(<Harness initialDoc={doc} locked />);
@@ -4382,38 +4433,22 @@ describe("StudyWorkspaceView の読み方と局面の移動", () => {
         expect(isSelected(readModeButton("読む"))).toBe(true);
     });
 
-    it("全体の解析を始められずに戻すとき、知らせの届いていない別のタブの選択を書き戻さない", async () => {
-        let finishStart = (): void => {};
-        const startResult = new Promise<void>((resolve) => {
-            finishStart = resolve;
-        });
+    it("全体の解析を始めて終わるまで、別のタブが選んだ読み方を書き換えない", async () => {
         localStorage.setItem("shogi:studyReadMode", '"read"');
         const { doc } = createTestStudy();
         const analysis = createAnalysis({
-            mode: "deep",
-            live: {
-                nodeId: doc.tree.rootId,
-                depth: 18,
-                startedAt: null,
-                preview: null,
-            },
-            startFull: vi.fn(async (options?: StudyFullStartOptions) => {
-                options?.onCommit?.();
-                await startResult;
+            startFull: vi.fn(async () => {
                 // 別のタブが「詰み」を選んだ（storage の知らせは、まだこのタブに届いていない）。
                 localStorage.setItem("shogi:studyReadMode", '"mate"');
-                options?.onNotStarted?.();
             }),
         });
         render(<Harness initialDoc={doc} analysis={analysis} mate={createMate()} />);
         confirmFullAnalysis();
         await waitFor(() => expect(analysis.startFull).toHaveBeenCalled());
         await act(async () => {
-            finishStart();
             await vi.mocked(analysis.startFull).mock.results[0].value;
         });
         expect(localStorage.getItem("shogi:studyReadMode")).toBe('"mate"');
-        expect(isSelected(readModeButton("停止"))).toBe(true);
     });
 
     it("別のタブで「読む」から「停止」に戻した知らせが続けて届いても、確かめ中のパスを取りやめる", async () => {
@@ -4449,31 +4484,6 @@ describe("StudyWorkspaceView の読み方と局面の移動", () => {
         });
         expect(onOps).not.toHaveBeenCalled();
         expect(localStorage.getItem("shogi:studyReadMode")).toBe('"stop"');
-    });
-
-    it("全体を解析を押す前に別のタブが選んだ「詰み」を、知らせが届く前でも「停止」で上書きしない", async () => {
-        let finishStart = (): void => {};
-        const startResult = new Promise<void>((resolve) => {
-            finishStart = resolve;
-        });
-        localStorage.setItem("shogi:studyReadMode", '"read"');
-        const { doc } = createTestStudy();
-        const analysis = createAnalysis({
-            startFull: vi.fn(async (options?: StudyFullStartOptions) => {
-                options?.onCommit?.();
-                await startResult;
-                options?.onNotStarted?.();
-            }),
-        });
-        render(<Harness initialDoc={doc} analysis={analysis} mate={createMate()} />);
-        localStorage.setItem("shogi:studyReadMode", '"mate"');
-        confirmFullAnalysis();
-        await waitFor(() => expect(analysis.startFull).toHaveBeenCalled());
-        await act(async () => {
-            finishStart();
-            await vi.mocked(analysis.startFull).mock.results[0].value;
-        });
-        expect(localStorage.getItem("shogi:studyReadMode")).toBe('"mate"');
     });
 
     it("パスの保存を待つ間に利用者が局面を移ったら、保存できても読み方を変えない", async () => {
@@ -4541,7 +4551,10 @@ describe("StudyWorkspaceView の読み方と局面の移動", () => {
             rejectPass();
             await saved;
         });
-        expect(analysis.startDeep).not.toHaveBeenCalledWith(studyChildNodeId(ids[0], "pass"));
+        expect(analysis.startDeep).not.toHaveBeenCalledWith(
+            studyChildNodeId(ids[0], "pass"),
+            expect.anything(),
+        );
         expect(isSelected(readModeButton("停止"))).toBe(true);
     });
 
@@ -4684,7 +4697,10 @@ describe("StudyWorkspaceView の読み方と局面の移動", () => {
             answerLegalMoves(["3c3d", "pass"]);
         });
         await waitFor(() =>
-            expect(analysis.startDeep).toHaveBeenCalledWith(studyChildNodeId(ids[1], "pass")),
+            expect(analysis.startDeep).toHaveBeenCalledWith(
+                studyChildNodeId(ids[1], "pass"),
+                expect.anything(),
+            ),
         );
     });
 
@@ -4879,7 +4895,7 @@ describe("StudyWorkspaceView の読み方と局面の移動", () => {
         await runReadingDecision();
         fireEvent.keyDown(document.body, { key: "ArrowRight" });
         await runReadingDecision();
-        expect(analysis.startDeep).toHaveBeenCalledWith(ids[1]);
+        expect(analysis.startDeep).toHaveBeenCalledWith(ids[1], expect.anything());
         for (let i = 0; i < 2; i++) {
             fireEvent.keyDown(document.body, { key: "ArrowRight", repeat: true });
             await act(() => vi.advanceTimersByTimeAsync(90));
@@ -4887,7 +4903,7 @@ describe("StudyWorkspaceView の読み方と局面の移動", () => {
         expect(analysis.startDeep).toHaveBeenCalledTimes(1);
         await act(() => vi.advanceTimersByTimeAsync(70));
         expect(analysis.startDeep).toHaveBeenCalledTimes(2);
-        expect(analysis.startDeep).toHaveBeenLastCalledWith(ids[3]);
+        expect(analysis.startDeep).toHaveBeenLastCalledWith(ids[3], expect.anything());
 
         fireEvent.keyDown(document.body, { key: "ArrowLeft", repeat: true });
         fireEvent.click(readModeButton("停止"));
@@ -4912,11 +4928,11 @@ describe("StudyWorkspaceView の読み方と局面の移動", () => {
         await runReadingDecision();
         fireEvent.click(navigation().getByRole("button", { name: "1 手進む（→）" }));
         await runReadingDecision();
-        expect(analysis.startDeep).toHaveBeenCalledWith(ids[1]);
+        expect(analysis.startDeep).toHaveBeenCalledWith(ids[1], expect.anything());
         // 開始局面の読みはまだ止まっていない（live が残っている）うちに戻る。
         fireEvent.click(navigation().getByRole("button", { name: "1 手戻る（←）" }));
         await runReadingDecision();
-        expect(analysis.startDeep).toHaveBeenLastCalledWith(doc.tree.rootId);
+        expect(analysis.startDeep).toHaveBeenLastCalledWith(doc.tree.rootId, expect.anything());
     });
 
     it("別の局面を深く解析している間に別のタブで自動で読むを入れても、終わったと知らせない", () => {
@@ -6101,12 +6117,16 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         render(<Harness initialDoc={doc} analysis={analysis} />);
         const band = () =>
             screen.getByRole("status", { name: "この局面の最善手" }).parentElement as HTMLElement;
-        await waitFor(() => expect(analysis.startDeep).toHaveBeenCalledWith(doc.tree.rootId));
+        await waitFor(() =>
+            expect(analysis.startDeep).toHaveBeenCalledWith(doc.tree.rootId, expect.anything()),
+        );
 
         fireEvent.click(screen.getByRole("button", { name: "1手進む" }));
         expect(band().textContent).toContain("準備中…");
         expect(band().textContent).not.toContain("未解析");
-        await waitFor(() => expect(analysis.startDeep).toHaveBeenCalledWith(ids[1]));
+        await waitFor(() =>
+            expect(analysis.startDeep).toHaveBeenCalledWith(ids[1], expect.anything()),
+        );
     });
 
     it("自動で読むで読み終えたら、局面の帯に止まったラムと読み終えたことを出す", async () => {

@@ -10,14 +10,12 @@ export function StudyModeReason({
     label,
     reason,
     className,
-    groupLock,
     compact,
     restoreTo,
 }: {
     label: string;
     reason: string;
     className: string;
-    groupLock: boolean;
     compact: boolean;
     restoreTo: RefObject<HTMLButtonElement | null>;
 }): ReactElement {
@@ -71,10 +69,7 @@ export function StudyModeReason({
                                     strokeWidth="1.4"
                                     strokeLinecap="round"
                                     strokeLinejoin="round"
-                                    className={cn(
-                                        "pointer-events-none absolute top-0.5 size-3 text-wafuu-sumi-light",
-                                        groupLock ? "start-1/2 -translate-x-1/2" : "end-1",
-                                    )}
+                                    className="pointer-events-none absolute end-1 top-0.5 size-3 text-wafuu-sumi-light"
                                 >
                                     <rect x="3" y="7" width="10" height="7" rx="1.5" />
                                     <path d="M5 7V5a3 3 0 0 1 6 0v2m-3 3v1" />

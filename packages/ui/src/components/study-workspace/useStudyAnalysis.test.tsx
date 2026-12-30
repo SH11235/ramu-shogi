@@ -26,6 +26,7 @@ import { installSourceTranslatorForTests } from "@shogi/i18n/testing";
 import { act, fireEvent, render, renderHook, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as nnueDownload from "../shogi-match/hooks/useMatchNnueDownload";
 import type { EngineOption } from "../shogi-match/types";
 import { cp, createTestStudy, putScoreOp, TEST_LAYER_SPEC } from "./study-test-support";
 import { STUDY_BOOK_ENABLED } from "./studyBookRecording";
@@ -349,6 +350,21 @@ function useHarness(
     return { controller, doc, ops, flushCount, setDoc };
 }
 
+function useDownloadHarness(doc: StudyDocument, options: EngineOption[]) {
+    const [message, setMessage] = useState<{ text: string } | null>(null);
+    const { controller, download } = useStudyAnalysis({
+        doc,
+        tree: buildStudyViewTree(doc, null).tree,
+        engineOptions: options,
+        manifestUrl: "",
+        engine: { kind: "wasm", name: "rshogi", version: "0.8.1", appVersion: "1.2.3" },
+        onApplyOps: () => undefined,
+        onFlush: () => {},
+        setMessage,
+    });
+    return { controller, download, message };
+}
+
 function EngineSwitchWorkspace({
     doc,
     options,
@@ -528,7 +544,6 @@ describe("useStudyAnalysis", () => {
         const options = [engine.option, { ...engine.option, id: "other" }];
         const { result } = renderHook(() => useHarness(doc, options));
         const { form } = result.current.controller;
-        const onNotStarted = vi.fn();
         await act(async () => {
             await result.current.controller.startFull({
                 draft: {
@@ -537,10 +552,8 @@ describe("useStudyAnalysis", () => {
                     nnueChosen: true,
                     settings: { ...form.settings, batchAnalysisTimeMs: 3000 },
                 },
-                onNotStarted,
             });
         });
-        expect(onNotStarted).toHaveBeenCalledOnce();
         expect(engine.searches()).toBe(0);
         expect(result.current.controller.form).toMatchObject({
             settings: form.settings,
@@ -609,14 +622,11 @@ describe("useStudyAnalysis", () => {
         await waitFor(() => expect(result.current.flushCount).toBe(1));
         expect(result.current.controller.form.settings.batchAnalysisTimeMs).toBe(3000);
         expect(Object.values(result.current.doc.layers[0].results)[0].request?.timeMs).toBe(3000);
-        const onNotStarted = vi.fn();
         await act(async () => {
             await result.current.controller.startFull({
                 draft: { ...draft, settings: form.settings },
-                onNotStarted,
             });
         });
-        expect(onNotStarted).toHaveBeenCalledOnce();
         expect(result.current.controller.form.settings.batchAnalysisTimeMs).toBe(3000);
         expect(result.current.flushCount).toBe(1);
     });
@@ -1629,40 +1639,90 @@ describe("useStudyAnalysis", () => {
         expect(result.current.controller.mode).not.toBe("full");
     });
 
+    describe("AI のダウンロードの確認", () => {
+        /** 確認を開いたまま待つ `useMatchNnueDownload`。 */
+        const holdConfirmation = () => {
+            let answer = (_approved: boolean): void => {};
+            const spy = vi.spyOn(nnueDownload, "useMatchNnueDownload").mockImplementation(() => ({
+                ensureMatchNnue: () =>
+                    new Promise<boolean>((resolve) => {
+                        answer = resolve;
+                    }),
+                download: vi.fn(async () => {}),
+                cancel: () => answer(false),
+                stop: vi.fn(),
+                presets: [],
+                requested: [],
+                ready: false,
+                busy: false,
+                progress: null,
+                completedBytes: 0,
+                error: null,
+            }));
+            return { spy, fail: () => answer(false) };
+        };
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
+        it("利用者が断ったら 1 回だけ知らせ、エラーは出さない", async () => {
+            const { spy } = holdConfirmation();
+            const { doc } = createTestStudy();
+            const engine = createEngineOption();
+            const { result } = renderHook(() => useDownloadHarness(doc, [engine.option]));
+            expect(spy.mock.calls[0][0].silentOnDecline).toBe(true);
+            const onDeclined = vi.fn();
+            let started: Promise<void> = Promise.resolve();
+            act(() => {
+                started = result.current.controller.startDeep(doc.tree.rootId, { onDeclined });
+            });
+            await act(async () => {});
+            await act(async () => {
+                result.current.download.cancel();
+                await started;
+            });
+            expect(onDeclined).toHaveBeenCalledTimes(1);
+            expect(result.current.message).toBeNull();
+            expect(engine.searches()).toBe(0);
+        });
+
+        it.each(["準備に失敗した", "読みを止めた"])(
+            "%s だけなら、断ったことにしない",
+            async (reason) => {
+                const { fail } = holdConfirmation();
+                const { doc } = createTestStudy();
+                const { result } = renderHook(() =>
+                    useDownloadHarness(doc, [createEngineOption().option]),
+                );
+                const onDeclined = vi.fn();
+                let started: Promise<void> = Promise.resolve();
+                act(() => {
+                    started = result.current.controller.startDeep(doc.tree.rootId, { onDeclined });
+                });
+                await act(async () => {});
+                await act(async () => {
+                    if (reason === "読みを止めた") await result.current.controller.cancel();
+                    fail();
+                    await started;
+                });
+                expect(onDeclined).not.toHaveBeenCalled();
+            },
+        );
+    });
+
     it("準備を待つ間に画面で別の操作をしていたら、全体の解析は始めない", async () => {
         const { doc } = createTestStudy();
         const engine = createEngineOption();
         const { result } = renderHook(() => useHarness(doc, [engine.option]));
         let wanted = true;
         await act(async () => {
-            const starting = result.current.controller.startFull({
-                onCommit: () => {
-                    // 始めると決めたあと、準備を終える前に別の操作をした。
-                    wanted = false;
-                },
-                isWanted: () => wanted,
-            });
+            const starting = result.current.controller.startFull({ isWanted: () => wanted });
+            // 始めると決めたあと、準備を終える前に別の操作をした。
+            wanted = false;
             await starting;
         });
         expect(engine.searches()).toBe(0);
         expect(result.current.controller.isPreparing).toBe(false);
-    });
-
-    it("始めるときの通知は、前の通知を消したあとに出す", async () => {
-        const { doc, ids } = createTestStudy();
-        const engine = createResumableEngineOption();
-        const onMessage = vi.fn();
-        const { result } = renderHook(() => useHarness(doc, [engine.option], { onMessage }));
-        await act(async () => {
-            await result.current.controller.startDeep(ids[2]);
-        });
-        await waitFor(() => expect(result.current.controller.mode).toBe("deep"));
-        const notice = { text: "自動で読むを切りました", type: "warning" } as const;
-        await act(async () => {
-            await result.current.controller.startFull({ notice });
-        });
-        await waitFor(() => expect(result.current.controller.mode).toBe("full"));
-        expect(onMessage).toHaveBeenLastCalledWith(notice);
     });
 
     it("読みを止め終えるまでに解析エンジンが変わったら、全体の解析は始めない", async () => {
@@ -1682,9 +1742,8 @@ describe("useStudyAnalysis", () => {
         });
         await waitFor(() => expect(result.current.controller.mode).toBe("deep"));
         let starting: Promise<void> = Promise.resolve();
-        const onNotStarted = vi.fn();
         act(() => {
-            starting = result.current.controller.startFull({ onNotStarted });
+            starting = result.current.controller.startFull();
         });
         rerender({ engines: [{ ...other.option, id: "other" }] });
         await act(async () => {
@@ -1693,11 +1752,9 @@ describe("useStudyAnalysis", () => {
         });
         expect(result.current.controller.mode).not.toBe("full");
         expect(other.searches()).toBe(0);
-        // 自動で読むを切って始めようとしていたなら、画面が入れ直せるよう知らせる。
-        expect(onNotStarted).toHaveBeenCalledTimes(1);
     });
 
-    it("全体の解析の準備中に解析エンジンが変わったら、始めずに終わったと知らせる", async () => {
+    it("全体の解析の準備中に解析エンジンが変わったら、始めずに終わる", async () => {
         const { doc } = createTestStudy();
         const engine = createEngineOption();
         const other = createEngineOption();
@@ -1705,17 +1762,16 @@ describe("useStudyAnalysis", () => {
             ({ engines }: { engines: EngineOption[] }) => useHarness(doc, engines),
             { initialProps: { engines: [engine.option] } },
         );
-        const onNotStarted = vi.fn();
         let starting: Promise<void> = Promise.resolve();
         act(() => {
-            starting = result.current.controller.startFull({ onNotStarted });
+            starting = result.current.controller.startFull();
         });
         rerender({ engines: [{ ...other.option, id: "other" }] });
         await act(async () => {
             await starting;
         });
         expect(engine.searches() + other.searches()).toBe(0);
-        expect(onNotStarted).toHaveBeenCalledTimes(1);
+        expect(result.current.controller.isPreparing).toBe(false);
     });
 
     it("別の局面を深く解析している途中に深く解析すると、前の読みを結果に残して切り替える", async () => {
@@ -1949,7 +2005,7 @@ describe("useStudyAnalysis", () => {
         });
     });
 
-    it("解析する局面が無くて全体の解析を始めなかったときは、始めるときの通知を消し、始めなかったと知らせる", async () => {
+    it("解析する局面が無いときは、知らせを出さずに準備を終える", async () => {
         const { doc } = createTestStudy();
         const engine = createEngineOption();
         const onMessage = vi.fn();
@@ -1958,14 +2014,11 @@ describe("useStudyAnalysis", () => {
             await result.current.controller.startFull();
         });
         await waitFor(() => expect(result.current.flushCount).toBe(1));
-        const onNotStarted = vi.fn();
         await act(async () => {
-            await result.current.controller.startFull({
-                notice: { text: "自動で読むを切りました", type: "warning" },
-                onNotStarted,
-            });
+            await result.current.controller.startFull();
         });
-        expect(onNotStarted).toHaveBeenCalledTimes(1);
+        expect(result.current.controller.isPreparing).toBe(false);
+        expect(result.current.controller.mode).toBeNull();
         expect(onMessage).toHaveBeenLastCalledWith(null);
     });
 

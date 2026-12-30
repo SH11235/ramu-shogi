@@ -2985,6 +2985,7 @@ export interface MessageArgs {
     "study.analysisRun.startButton": undefined;
     "study.analysisRun.stopButton": undefined;
     "study.analysisSettings.addNnueButton": undefined;
+    "study.analysisSettings.addNnueShortButton": undefined;
     "study.analysisSettings.aiLabel": undefined;
     "study.analysisSettings.allAnalyzedNotice": undefined;
     "study.analysisSettings.analyzePositionsButton": { "count": number };
@@ -2993,12 +2994,10 @@ export interface MessageArgs {
     "study.analysisSettings.countingPositionsLabel": undefined;
     "study.analysisSettings.description": undefined;
     "study.analysisSettings.engineLabel": undefined;
-    "study.analysisSettings.fullRunDescription": undefined;
     "study.analysisSettings.fullRunLockedNotice": undefined;
     "study.analysisSettings.fullRunPausesDescription": undefined;
     "study.analysisSettings.hiddenPassNotice": { "count": number };
     "study.analysisSettings.noPositionsLabel": undefined;
-    "study.analysisSettings.recordForBookDescription": undefined;
     "study.analysisSettings.recordForBookLabel": undefined;
     "study.analysisSettings.recordForBookShortDescription": undefined;
     "study.analysisSettings.restartButton": undefined;
@@ -3459,7 +3458,6 @@ export interface MessageArgs {
     "study.readMode.mateUnavailablePreparing": undefined;
     "study.readMode.mateUnavailableReasonLabel": undefined;
     "study.readMode.mateUnavailableUnsupported": undefined;
-    "study.readMode.modeLockedFull": undefined;
     "study.readMode.modeLockedReasonLabel": undefined;
     "study.readMode.passButton": undefined;
     "study.readMode.passDescription": undefined;
@@ -3574,8 +3572,6 @@ export interface MessageArgs {
     "study.verdictCounts.jumpButton": { "count": number; "kind": string | number; "side": string | number };
     "study.verdictCounts.legend": undefined;
     "study.workspace.analysisSettingsLabel": undefined;
-    "study.workspace.analysisStoppedNotice": undefined;
-    "study.workspace.autoAnalyzeOffNotice": undefined;
     "study.workspace.autoReadingFinishedNotice": undefined;
     "study.workspace.autoReadingFinishedShortNotice": undefined;
     "study.workspace.bookSaveError": undefined;

@@ -44,11 +44,9 @@
     "analysisSettings.countingPositionsLabel": "Counting positions",
     "analysisSettings.description": "Choose the AI and analysis options.",
     "analysisSettings.engineLabel": "Engine",
-    "analysisSettings.fullRunDescription": "Starting this stops the current search.",
     "analysisSettings.fullRunLockedNotice": "AI, time, and thread count cannot be changed during full analysis. Stop the analysis to change them.",
     "analysisSettings.hiddenPassNotice": "Hiding {count, plural, one {# pass variation} other {# pass variations}} in this note.",
     "analysisSettings.noPositionsLabel": "No positions to analyze",
-    "analysisSettings.recordForBookDescription": "Saves search conditions (engine, evaluation function, threads, etc.) and results separately on this device for the rshogi opening book tool. Your study note analysis results remain unchanged. Records are never sent to the server.",
     "analysisSettings.recordForBookLabel": "Record for book",
     "analysisSettings.restartButton": "Restart",
     "analysisSettings.restartDepthSavedNotice": "Results up to depth {depth} are saved.",
@@ -460,7 +458,6 @@
     "readMode.followOn": "On",
     "readMode.legend": "Search mode",
     "readMode.modeLockedReasonLabel": "Why analysis modes are locked",
-    "readMode.modeLockedFull": "You can’t switch between Search and Mate while the whole game is being analyzed.",
     "readMode.mateUnavailableReasonLabel": "Why mate search is unavailable",
     "readMode.mateUnavailablePreparing": "You can choose Mate once analysis is ready.",
     "readMode.mateUnavailableUnsupported": "Mate search isn’t available in this setup.",
@@ -557,8 +554,6 @@
     "treeDialog.startMovesHint": "Play a move on the board to add it.",
     "treeDialog.title": "Move tree",
     "workspace.analysisSettingsLabel": "Analysis:",
-    "workspace.analysisStoppedNotice": "Stopped full analysis (results so far were kept).",
-    "workspace.autoAnalyzeOffNotice": "Analysis mode set to \"Off\" (results so far were kept).",
     "workspace.autoReadingFinishedNotice": "Done analyzing. Switch positions to analyze.",
     "workspace.autoReadingFinishedShortNotice": "Done. Switch positions to analyze.",
     "workspace.bookSaveError": "Failed to save opening book data",
@@ -677,5 +672,6 @@
     "analysisSettings.recordForBookShortDescription": "Saves each search’s conditions and results on this device for the rshogi book tool.",
     "analysisSettings.fullRunPausesDescription": "Analysis of the current position pauses and resumes when the full analysis finishes.",
     "readMode.lockedDuringFullRun": "Available after the full analysis finishes or is stopped.",
-    "moveList.returnToMainLinePlyButton": "Main line (move {ply} of {total})"
+    "moveList.returnToMainLinePlyButton": "Main line (move {ply} of {total})",
+    "analysisSettings.addNnueShortButton": "Add AI"
 }

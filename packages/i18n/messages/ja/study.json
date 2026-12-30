@@ -44,11 +44,9 @@
     "analysisSettings.countingPositionsLabel": "局面を数えています",
     "analysisSettings.description": "使う AI と、解析の読み方を決めます。",
     "analysisSettings.engineLabel": "解析エンジン",
-    "analysisSettings.fullRunDescription": "始めると、いまの局面の「読む」は止まります。",
     "analysisSettings.fullRunLockedNotice": "全体の解析の途中は、使う AI・時間・スレッド数を変えられません。解析を止めると変えられます。",
     "analysisSettings.hiddenPassNotice": "このノートのパスの変化 {count, plural, other {# 本}}を隠しています。",
     "analysisSettings.noPositionsLabel": "解析する局面はありません",
-    "analysisSettings.recordForBookDescription": "rshogi の定跡ツールに渡すため、読むたびに読みの条件 (エンジン・評価関数・スレッド数など) と結果を、この端末に別に残します。研究ノートの解析の結果は今までどおりです。記録はサーバーに送りません。",
     "analysisSettings.recordForBookLabel": "定跡に渡す記録をとる",
     "analysisSettings.restartButton": "読み直す",
     "analysisSettings.restartDepthSavedNotice": "深さ {depth} までの値は保存されています。",
@@ -460,7 +458,6 @@
     "readMode.followOn": "入",
     "readMode.legend": "読み方",
     "readMode.modeLockedReasonLabel": "モードを切り替えられない理由",
-    "readMode.modeLockedFull": "全体解析後に操作できます",
     "readMode.mateUnavailableReasonLabel": "詰み解析を使えない理由",
     "readMode.mateUnavailablePreparing": "解析の準備が終わると、詰み解析を選べます。",
     "readMode.mateUnavailableUnsupported": "この環境では詰み解析を利用できません。",
@@ -557,8 +554,6 @@
     "treeDialog.startMovesHint": "盤で指すと手を足せます。",
     "treeDialog.title": "変化の木",
     "workspace.analysisSettingsLabel": "解析の設定：",
-    "workspace.analysisStoppedNotice": "全体の解析を止めました（解析した分は残っています）。",
-    "workspace.autoAnalyzeOffNotice": "読み方を「停止」にしました（読んだ分は残っています）。",
     "workspace.autoReadingFinishedNotice": "この局面は読み終えました。局面を移ると読みます",
     "workspace.autoReadingFinishedShortNotice": "読み終えました。局面を移ると読みます",
     "workspace.bookSaveError": "定跡用の記録を保存できませんでした",
@@ -677,5 +672,6 @@
     "analysisSettings.recordForBookShortDescription": "読むたびに、条件と結果をこの端末に残します（rshogi の定跡ツール用）。",
     "analysisSettings.fullRunPausesDescription": "いまの局面の解析は休み、全体の解析が終わると続きを読みます。",
     "readMode.lockedDuringFullRun": "全体の解析が終わるか、止めると操作できます",
-    "moveList.returnToMainLinePlyButton": "本譜へ（{ply} / {total} 手目）"
+    "moveList.returnToMainLinePlyButton": "本譜へ（{ply} / {total} 手目）",
+    "analysisSettings.addNnueShortButton": "AI を追加"
 }

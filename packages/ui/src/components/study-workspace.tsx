@@ -1126,8 +1126,6 @@ function StudyWorkspaceContent({
         STUDY_READ_MODE_STORAGE_KEY,
         initialReadMode,
     );
-    /** 別のタブで読み方を選び直した回数。待っている操作が、その選択を上書きしないために見る。 */
-    const readModeChangedElsewhereRef = useRef(0);
     const autoAnalyze = !readOnly && storedReadMode === "read";
     /**
      * 読み方を変えずに読みを休む。解き直しの問題の局面では、読みの値を出さない。分岐を足すかを確かめる
@@ -1167,55 +1165,15 @@ function StudyWorkspaceContent({
         });
     };
     /**
-     * 全体の解析を始めるときの指定。「読む」は、始められる設定と分かってから切り、
-     * そのあと始められずに終わったら（AI のダウンロードを断った、など）入れ直す。読みを止め終わるのを
-     * 待つ間に別の操作（スイッチを入れ直すなど）をしたら始めない。切った知らせは、始めるときに出す。
+     * 全体の解析を始めるときの指定。読みを止め終わるのを待つ間に別の操作（スイッチを切り替えるなど）を
+     * したら始めない。別のタブで「読む」を入れたときは操作の番号が進まないので、入れた回数も見る。
      */
     const fullStartOptions = (): StudyFullStartOptions => {
-        // 別のタブで「読む」を入れたときは操作の番号が進まないので、入れた回数も見る。
-        if (!autoAnalyze) {
-            const request = ++actionSerialRef.current;
-            const enabledCount = autoEnabledCountRef.current;
-            return {
-                isWanted: () =>
-                    actionSerialRef.current === request &&
-                    autoEnabledCountRef.current === enabledCount,
-            };
-        }
-        let request = 0;
-        let enabledCount = 0;
-        let changedElsewhere = 0;
-        /** このタブが「読む」を切って「停止」を書いたか（別のタブが先に選び直していたら書かない）。 */
-        let wroteStop = false;
-        const isWanted = (): boolean =>
-            actionSerialRef.current === request && autoEnabledCountRef.current === enabledCount;
+        const request = ++actionSerialRef.current;
+        const enabledCount = autoEnabledCountRef.current;
         return {
-            onCommit: () => {
-                request = ++actionSerialRef.current;
-                enabledCount = autoEnabledCountRef.current;
-                changedElsewhere = readModeChangedElsewhereRef.current;
-                // 知らせの届いていない別のタブの選択（「詰み」など）を「停止」で上書きしない。その選択が
-                // 届けば「読む」は切れるので、このタブで切ったものとして扱う（待っている開始を取り消さない）。
-                wroteStop =
-                    readStoredValue<StoredReadMode | null>(STUDY_READ_MODE_STORAGE_KEY, null) ===
-                    "read";
-                if (wroteStop) setAutoAnalyzeHere(false);
-                else localAutoAnalyzeRef.current = false;
-            },
-            isWanted,
-            notice: { type: "warning", text: t("study.workspace.autoAnalyzeOffNotice") },
-            // 始められなかったら（AI のダウンロードを断った、など）、切った「読む」を戻して読み直す。
-            onNotStarted: () => {
-                if (!isWanted()) return;
-                // 待つ間に別のタブで読み方を選んでいたら、それを上書きしない。別のタブの書き込みの知らせは
-                // 遅れて届くことがあるので、保存してある値も見る（このタブが書いた「停止」か、それを書き出す
-                // 前の「読む」のままか）。
-                if (!wroteStop || readModeChangedElsewhereRef.current !== changedElsewhere) return;
-                const stored = readStoredValue(STUDY_READ_MODE_STORAGE_KEY, "stop");
-                if (stored !== "stop" && stored !== "read") return;
-                autoStartedNodeRef.current = null;
-                setAutoAnalyzeHere(true);
-            },
+            isWanted: () =>
+                actionSerialRef.current === request && autoEnabledCountRef.current === enabledCount,
         };
     };
     /** 「読む」が入った回数（別のタブでの切り替えも数える）。待っている解析の開始が見る。 */
@@ -1238,7 +1196,10 @@ function StudyWorkspaceContent({
         actionSerialRef.current += 1;
         stopMate();
         autoStartedNodeRef.current = currentNodeId;
-        void analysis.startDeep(currentNodeId);
+        void analysis.startDeep(currentNodeId, {
+            // 入れたままにすると、局面を移るたびに同じ確認を開く。
+            onDeclined: () => changeAutoAnalyze(false),
+        });
     };
     // パスの局面は、足した手が文書に入って画面のツリーに現れてから解析を始める（解析は画面のツリーから
     // 手順を読むので、足した直後に始めると局面が見つからずに何もしない）。
@@ -1305,7 +1266,7 @@ function StudyWorkspaceContent({
         setPendingPassDeepNodeId(null);
     });
     // パスの局面から移ったら、「パス」と出すのをやめる（「読む」になる）。読み方を外している間は
-    // 覚えたままにする（全体の解析を始められずに「読む」へ戻ったときに、「パス」のまま出すため）。
+    // 覚えたままにする。
     useEffect(() => {
         if (passNodeId === null) return;
         if (passNodeId !== currentNodeId && pendingPassDeepNodeId !== passNodeId) {
@@ -1352,7 +1313,6 @@ function StudyWorkspaceContent({
     }, [passEnabled]);
     // 別のタブで読み方を選び直したら、このタブの「パス」は取りやめ、「パス」と出すのもやめる。
     const onReadModeChangedElsewhere = useEffectEvent((): void => {
-        readModeChangedElsewhereRef.current += 1;
         cancelPendingPass();
         setPassNodeId(null);
     });
@@ -1369,8 +1329,10 @@ function StudyWorkspaceContent({
     }, []);
     /** 最短手順を求めるために読みを止めている途中。止め終わるまで、読み方の「読む」で読み直さない。 */
     const shortestStartingRef = useRef(false);
-    /** 全体の解析を頼んでから、それが終わるか取りやめになるまで。 */
+    /** 全体の解析を頼んでから、それが始まるか取りやめになるまで。この間は、開いている局面を読み直さない。 */
     const fullStartingRef = useRef(false);
+    /** `fullStartingRef` と同じ期間。始められずに終わると読みの状態は変わらないので、描き直して読みへ戻る。 */
+    const [fullStarting, setFullStarting] = useState(false);
     /** この局面で最短手順を求めている（求め終えるまで、読み方の「読む」は読まずに待つ）。 */
     const isShortestHere = (nodeId: string): boolean =>
         shortestStartingRef.current ||
@@ -1390,6 +1352,7 @@ function StudyWorkspaceContent({
             }
             // パスを足して解析するのを待っている間は、そちらに任せる。
             if (isPreparing || mode === "full" || pendingPassNodeId !== null) return;
+            if (fullStartingRef.current) return;
             if (shortestHere || shortestStartingRef.current) return;
             if (autoStartedNodeRef.current === nodeId) return;
             // 別の局面を読み始めた後に残っている live は、止め終わるのを待っている前の読みで、止め終わると
@@ -1413,7 +1376,7 @@ function StudyWorkspaceContent({
     // 入れている間に、続きから読める読みが止まったら（最短手順を求め終えた・詰み探索から戻った、
     // 保存できずに止めた、など）、同じ局面の続きを読む。
     const onAutoAnalyzePaused = useEffectEvent((nodeId: string | null): void => {
-        if (!autoAnalyze || locked || nodeId === null) return;
+        if (!autoAnalyze || locked || nodeId === null || fullStartingRef.current) return;
         if (nodeId !== currentNodeId || autoStartedNodeRef.current !== nodeId) return;
         if (analysis.mode !== null || analysis.isPreparing || isShortestHere(nodeId)) return;
         continueDeep();
@@ -1435,7 +1398,7 @@ function StudyWorkspaceContent({
         if (readingPaused) onReadingPaused();
     }, [readingPaused]);
     // 別のタブで「読む」を切ったときも、このタブの読みを止める（このタブで切ったときは、切った操作の
-    // ほうで止める。全体の解析を始めるために切ったときに止めると、待っている開始を取り消してしまう）。
+    // ほうで止める）。
     const onAutoAnalyzeChange = useEffectEvent((enabled: boolean): void => {
         const local = localAutoAnalyzeRef.current === enabled;
         localAutoAnalyzeRef.current = null;
@@ -1446,8 +1409,8 @@ function StudyWorkspaceContent({
         }
         // 入れ直したら同じ局面を読み直す（1 拍おいて覚えを消す判定は、すぐ入れ直すと走らない）。
         autoStartedNodeRef.current = null;
-        if (local) return;
-        // 準備中も止める（この間に全体の解析を始めるときは、このタブで切っているので local になる）。
+        // 全体の解析を始めている途中なら読みはもう止めているので、その開始を取り消さない。
+        if (local || fullStartingRef.current) return;
         if (analysis.mode === "deep" || analysis.isPreparing) stopAutoReading();
     });
     const previousAutoAnalyzeRef = useRef(autoAnalyze);
@@ -1541,15 +1504,6 @@ function StudyWorkspaceContent({
             autoStartedNodeRef.current = null;
             // 切ったら止める（そこまでの読みは残る）。
             if (analysis.mode === "deep" || analysis.isPreparing) stopAutoReading();
-            return;
-        }
-        // 入れたら、動いている全体の解析より「読む」を優先する（詰み探索は読み始めるときに止まる）。
-        if (analysis.mode === "full") {
-            cancelAnalysis();
-            onMessageChange({
-                text: t("study.workspace.analysisStoppedNotice"),
-                type: "warning",
-            });
         }
     };
     // 準備中・全体の解析中で始められなかった局面は、それが終わったときに始める。
@@ -1563,7 +1517,11 @@ function StudyWorkspaceContent({
         (mate?.runningKind === "shortest" && mate.runningNodeId === currentNodeId);
     useEffect(() => {
         if (shortestRunningHere || !autoAnalyze || locked) autoStartedNodeRef.current = null;
-        if (readingPaused || !autoAnalyze || locked) return;
+        // 全体の解析は読みを手放すので、終わったら開いている局面を読み直す。読み終えた局面は読み直さない。
+        if (analysis.mode === "full" && autoFinishedNodeId !== currentNodeId) {
+            autoStartedNodeRef.current = null;
+        }
+        if (readingPaused || !autoAnalyze || locked || fullStarting) return;
         const timer = setTimeout(
             () => {
                 setAutoDecidedNodeId(currentNodeId);
@@ -1587,6 +1545,8 @@ function StudyWorkspaceContent({
         analysis.mode,
         pendingPassDeepNodeId,
         shortestRunningHere,
+        autoFinishedNodeId,
+        fullStarting,
     ]);
     const continueDeep = (): void => {
         if (locked) return;
@@ -1969,8 +1929,12 @@ function StudyWorkspaceContent({
             }
             setDraft(null);
             fullStartingRef.current = true;
+            setFullStarting(true);
+            // 始められずに終わったら、止めた読みの続きへ戻る。
+            if (autoFinishedNodeId !== currentNodeId) autoStartedNodeRef.current = null;
             void analysis.startFull({ ...fullStartOptions(), draft }).finally(() => {
                 fullStartingRef.current = false;
+                setFullStarting(false);
             });
         },
     };
@@ -2389,7 +2353,7 @@ function StudyWorkspaceContent({
         !readingPaused &&
         (liveHere !== undefined ||
             (!locked &&
-                analysis.mode !== "full" &&
+                !fullAnalysisActive &&
                 (autoDecidedNodeId !== currentNodeId ||
                     analysis.mode === "deep" ||
                     analysis.isPreparing)));
@@ -2409,7 +2373,7 @@ function StudyWorkspaceContent({
     const readModeProps = {
         onPass: () => void startDeepAfterPass(),
         disabled: {
-            // パス・詰みは、準備中・全体の解析の途中には選べない（読むを選ぶと全体の解析を止める）。
+            // パス・詰みは、準備中・全体の解析の途中には選べない。
             // 解き直しの問題では、盤に出している局面と違う局面に足されるので、パスを選べない。
             pass:
                 retrying ||

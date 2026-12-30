@@ -76,16 +76,35 @@ export function StudyReadModeGroup({
     const readButton = useRef<HTMLButtonElement>(null);
     const mateButton = useRef<HTMLButtonElement>(null);
     const reason = modeLocked
-        ? t("study.readMode.modeLockedFull")
+        ? t("study.readMode.lockedDuringFullRun")
         : disabled.mate && mateUnavailableReason === "preparing"
           ? t("study.readMode.mateUnavailablePreparing")
           : disabled.mate && mateUnavailableReason === "unsupported"
             ? t("study.readMode.mateUnavailableUnsupported")
             : null;
+    const reasonOverlay = reason && (
+        <>
+            <span className="sr-only" id={reasonId}>
+                {reason}
+            </span>
+            <StudyModeReason
+                key={modeLocked ? "full" : mateUnavailableReason}
+                label={t(
+                    modeLocked
+                        ? "study.readMode.modeLockedReasonLabel"
+                        : "study.readMode.mateUnavailableReasonLabel",
+                )}
+                reason={reason}
+                compact={compact}
+                restoreTo={modeLocked && mode === "read" ? readButton : mateButton}
+                className={modeLocked ? "inset-x-0" : compact ? "end-0 w-11" : "end-0 w-1/2"}
+            />
+        </>
+    );
     return (
         <div
             className={cn(
-                "items-center",
+                "relative items-center",
                 compact ? "flex gap-1" : "grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-2",
             )}
         >
@@ -141,32 +160,7 @@ export function StudyReadModeGroup({
                             {t(option.label)}
                         </button>
                     ))}
-                    {reason && (
-                        <>
-                            <span className="sr-only" id={reasonId}>
-                                {reason}
-                            </span>
-                            <StudyModeReason
-                                key={modeLocked ? "full" : mateUnavailableReason}
-                                label={t(
-                                    modeLocked
-                                        ? "study.readMode.modeLockedReasonLabel"
-                                        : "study.readMode.mateUnavailableReasonLabel",
-                                )}
-                                reason={reason}
-                                groupLock={modeLocked}
-                                compact={compact}
-                                restoreTo={modeLocked && mode === "read" ? readButton : mateButton}
-                                className={
-                                    modeLocked
-                                        ? "inset-x-0"
-                                        : compact
-                                          ? "end-0 w-11"
-                                          : "end-0 w-1/2"
-                                }
-                            />
-                        </>
-                    )}
+                    {!modeLocked && reasonOverlay}
                 </fieldset>
                 {onPass && (
                     <button
@@ -188,13 +182,13 @@ export function StudyReadModeGroup({
                 type="button"
                 role="switch"
                 aria-checked={enabled}
-                aria-describedby={describedBy}
+                aria-describedby={modeLocked ? reasonId : describedBy}
                 data-usage-action={
                     enabled
                         ? STOP_ACTION.usageAction
                         : OPTIONS.find((option) => option.mode === mode)?.usageAction
                 }
-                disabled={!enabled && disabled[mode]}
+                disabled={modeLocked || (!enabled && disabled[mode])}
                 onClick={onToggle}
                 className={cn(
                     buttonClass,
@@ -221,6 +215,8 @@ export function StudyReadModeGroup({
                     />
                 </span>
             </button>
+            {/* 全体の解析の間はスイッチも使えないので、どこを押しても理由を出す。 */}
+            {modeLocked && reasonOverlay}
         </div>
     );
 }
