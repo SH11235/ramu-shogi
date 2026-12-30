@@ -33,6 +33,14 @@ function failToLoad(tag: "script" | "link", attributes: Record<string, string>) 
     element.dispatchEvent(new Event("error"));
 }
 
+/** 読み直した先のページでは、前のページのタイマーも html 要素の印も消えている */
+function nextPage() {
+    const { dataset } = document.documentElement;
+    window.clearTimeout(Number(dataset.staleReload));
+    delete dataset.staleReload;
+    delete dataset.leftAt;
+}
+
 const ENTRY = { type: "module", src: "/assets/index-a.js" };
 
 beforeEach(() => {
@@ -45,7 +53,7 @@ beforeEach(() => {
 
 afterEach(() => {
     listeners.abort();
-    delete document.documentElement.dataset.staleReload;
+    nextPage();
     vi.restoreAllMocks();
     vi.useRealTimers();
 });
@@ -62,10 +70,6 @@ it("起動用の JS が無い index.html はビルドを止める", () => {
 
 it("起動用の JS と CSS の失敗で読み直し、使い切ったら起動の失敗を伝える", () => {
     runInlineScript();
-    const nextPage = () => {
-        delete document.documentElement.dataset.staleReload;
-    };
-
     failToLoad("script", { type: "", src: "/assets/other.js" });
     failToLoad("script", { type: "module", src: "https://example.com/x.js" });
     failToLoad("link", { rel: "modulepreload", href: "/assets/a.js" });
@@ -91,20 +95,21 @@ it("起動用の JS と CSS の失敗で読み直し、使い切ったら起動�
     expect(document.querySelector("#root > [role=alert]")?.textContent).toContain("Please reload");
 });
 
-it("別のページへ移り始めたら読み直さず、留まったときはまた読み直せる", () => {
+it("別のページへ移り始めたら読み直さず、同じ画面が続いていれば後で読み直す", () => {
     runInlineScript();
     window.dispatchEvent(new Event("beforeunload"));
     failToLoad("script", ENTRY);
+    vi.advanceTimersByTime(9_999);
     expect(reload).not.toHaveBeenCalled();
     expect(document.querySelector("[role=alert]")).toBeNull();
-
-    vi.advanceTimersByTime(10_000);
-    failToLoad("script", ENTRY);
+    vi.advanceTimersByTime(1);
     expect(reload).toHaveBeenCalledTimes(1);
 
-    delete document.documentElement.dataset.staleReload;
+    nextPage();
     failToLoad("script", ENTRY);
     window.dispatchEvent(new Event("beforeunload"));
-    vi.runAllTimers();
+    vi.advanceTimersByTime(1_000);
     expect(reload).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(10_000);
+    expect(reload).toHaveBeenCalledTimes(2);
 });

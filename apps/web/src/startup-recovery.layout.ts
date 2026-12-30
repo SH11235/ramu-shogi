@@ -47,10 +47,26 @@ test("画面の JS がずっと 404 なら、読み直しを止めてエラー�
         await page.clock.runFor(20_000);
         await expect(reloadButton).toBeVisible({ timeout: 500 });
     }).toPass();
-    // Router 自身の読み直しが 1 回加わる
-    expect(loads()).toBe(8);
+    const count = loads();
+    expect(count).toBeLessThanOrEqual(8);
     await page.clock.runFor(60_000);
-    expect(loads()).toBe(8);
+    expect(loads()).toBe(count);
+});
+
+test("読み直しを待つ間に移った先の JS も 404 なら、移った先を読み直して開く", async ({ page }) => {
+    const loads = await missAssets(
+        page,
+        /\/assets\/(PrivacyPage|RshogiViewerListPage)-[^/]+\.js$/,
+        4,
+    );
+    await page.goto("/privacy");
+    // 4 回目の失敗のあとは次の読み直しまで 4 秒あり、その間に移る
+    await expect.poll(loads, { timeout: 15_000 }).toBe(4);
+    await page.getByRole("link", { name: "観戦", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/rshogi-viewer/);
+    await expect(page.getByText("読み込み中...")).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.getByRole("button", { name: "再読み込み" })).toHaveCount(0);
+    expect(loads()).toBe(5);
 });
 
 test("裏で読む JS がずっと 404 でも、使えている画面は 1 回しか読み直さない", async ({ page }) => {

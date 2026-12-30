@@ -4,14 +4,17 @@ import {
     cancelStaleReload,
     installStaleDeployReloadHandlers,
     isStaleAssetError,
-    isStaleReloadPending,
     reloadForStaleDeploy,
     reloadOnStaleAsset,
 } from "./stale-deploy-reload";
 
-/** 読み直した先のページでは、html 要素の印が消えている */
+const { dataset } = document.documentElement;
+
+/** 読み直した先のページでは、前のページのタイマーも html 要素の印も消えている */
 const openNextPage = () => {
-    delete document.documentElement.dataset.staleReload;
+    window.clearTimeout(Number(dataset.staleReload));
+    delete dataset.staleReload;
+    delete dataset.leftAt;
 };
 
 afterEach(openNextPage);
@@ -33,6 +36,10 @@ describe("isStaleAssetError", () => {
                 new Error("Failed to fetch dynamically imported module: /assets/x-abcd.js"),
             ),
         ).toBe(true);
+        expect(isStaleAssetError(new Error("failed to fetch Wasm: 404 Not Found fetching"))).toBe(
+            true,
+        );
+        expect(isStaleAssetError(new Error("failed to fetch Wasm: 503 fetching"))).toBe(false);
         expect(isStaleAssetError("error loading dynamically imported module")).toBe(true);
         expect(isStaleAssetError(new Error("Importing a module script failed."))).toBe(true);
         expect(isStaleAssetError(new Error("Unable to preload CSS for /assets/x.css"))).toBe(true);
@@ -75,7 +82,6 @@ describe("reloadForStaleDeploy / reloadOnStaleAsset", () => {
     it("同じ画面で失敗が重なっても、読み直しは 1 回分だけ数える", () => {
         expect(reloadForStaleDeploy()).toBe(true);
         expect(reloadForStaleDeploy()).toBe(true);
-        expect(isStaleReloadPending()).toBe(true);
         expect(reloadSpy).toHaveBeenCalledTimes(1);
         openNextPage();
         expect(reloadForStaleDeploy(true)).toBe(true);
@@ -95,7 +101,7 @@ describe("reloadForStaleDeploy / reloadOnStaleAsset", () => {
             openNextPage();
         }
         expect(reloadForStaleDeploy(true)).toBe(false);
-        expect(isStaleReloadPending()).toBe(false);
+        expect(dataset.staleReload).toBeUndefined();
         vi.runAllTimers();
         expect(reloadSpy).toHaveBeenCalledTimes(6);
     });
@@ -104,7 +110,7 @@ describe("reloadForStaleDeploy / reloadOnStaleAsset", () => {
         reloadForStaleDeploy();
         openNextPage();
         expect(reloadForStaleDeploy()).toBe(false);
-        expect(isStaleReloadPending()).toBe(false);
+        expect(dataset.staleReload).toBeUndefined();
         vi.runAllTimers();
         expect(reloadSpy).toHaveBeenCalledTimes(1);
 
@@ -118,13 +124,33 @@ describe("reloadForStaleDeploy / reloadOnStaleAsset", () => {
         openNextPage();
         reloadForStaleDeploy(true);
         cancelStaleReload();
-        expect(isStaleReloadPending()).toBe(false);
+        expect(dataset.staleReload).toBeUndefined();
         vi.runAllTimers();
         expect(reloadSpy).toHaveBeenCalledTimes(1);
 
         expect(reloadForStaleDeploy(true)).toBe(true);
         vi.runAllTimers();
         expect(reloadSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it("読み直しが取り消されて同じ画面が続いても、次の失敗からまた読み直せる", () => {
+        reloadForStaleDeploy();
+        expect(reloadSpy).toHaveBeenCalledTimes(1);
+        vi.advanceTimersByTime(10_000);
+        expect(reloadSpy).toHaveBeenCalledTimes(1);
+        expect(reloadForStaleDeploy(true)).toBe(true);
+        vi.advanceTimersByTime(1_000);
+        expect(reloadSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it("別のページへ移り始めた直後は読み直しを先へ延ばし、裏の読み込みでは予約しない", () => {
+        dataset.leftAt = String(Date.now());
+        expect(reloadForStaleDeploy()).toBe(false);
+        expect(reloadForStaleDeploy(true)).toBe(true);
+        vi.advanceTimersByTime(9_999);
+        expect(reloadSpy).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(reloadSpy).toHaveBeenCalledTimes(1);
     });
 
     it("最後の読み直しから 1 分経った失敗は、すぐ読み直すところから数え直す", () => {
@@ -173,11 +199,11 @@ describe("installStaleDeployReloadHandlers", () => {
         vi.restoreAllMocks();
     });
 
-    it("vite:preloadError で reload し、preventDefault する", () => {
+    it("vite:preloadError で reload し、呼び出し側には元のエラーを渡す", () => {
         const event = new Event("vite:preloadError", { cancelable: true });
         window.dispatchEvent(event);
         expect(reloadSpy).toHaveBeenCalledTimes(1);
-        expect(event.defaultPrevented).toBe(true);
+        expect(event.defaultPrevented).toBe(false);
     });
 
     it("stale な unhandledrejection で reload し、preventDefault する", () => {

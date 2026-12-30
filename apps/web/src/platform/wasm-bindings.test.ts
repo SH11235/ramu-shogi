@@ -57,4 +57,7 @@ it("アセットが消えていて読み直しを待つ間は、失敗を伝え�
     await vi.waitFor(() => expect(reload).toHaveBeenCalledWith(true));
     await new Promise((resolve) => setTimeout(resolve));
     expect(settled).not.toHaveBeenCalled();
+    // 画面を移って予約が消えたあとに盤を使うと、読み込みからやり直す
+    await loadWasmBindings();
+    expect(init).toHaveBeenCalledTimes(2);
 });

@@ -15,6 +15,8 @@
 const STALE_ERROR_SIGNATURES = [
     // wasm streaming compile が 404 Response を受けたときの V8 メッセージ
     "http status code is not ok",
+    // wasm-bindgen の読み込み処理が 404 で投げる文言
+    "failed to fetch wasm: 404",
     // Vite dynamic import chunk が消えたときの表現 (Chromium / Firefox / Safari)
     "failed to fetch dynamically imported module",
     "error loading dynamically imported module",
@@ -45,6 +47,9 @@ export const isStaleAssetError = (error: unknown): boolean => {
  *
  * 起動用の JS が 404 だとこのモジュールも動かないので、ビルド時に文字列にして index.html にも埋め込む。
  * そのため外の変数を使わない。二つの写しが二重に数えないよう、予約のタイマーの ID は html 要素に持つ。
+ *
+ * 別のページへ移り始めた直後 (`recoverStartup` が時刻を記録する) は、読み直すと移動を取り消してしまうので先へ延ばす。
+ * 移動が済めば予約はページごと消え、離脱の確認で留まるか「戻る」で復元されれば、その後に読み直す。
  */
 export function reloadForStaleDeploy(canWait = false): boolean {
     const storageKey = "ramu-shogi:stale-asset-reloads";
@@ -52,8 +57,22 @@ export function reloadForStaleDeploy(canWait = false): boolean {
     const delays = [0, 1_000, 2_000, 4_000, 8_000, 16_000];
     // 最後の reload からこれだけ経った失敗は、別のデプロイによるものとして数え直す
     const resetAfterMs = 60_000;
+    const leavingMs = 10_000;
     const { dataset } = document.documentElement;
     if (dataset.staleReload) return true;
+
+    const isLeaving = () => Date.now() - Number(dataset.leftAt ?? 0) < leavingMs;
+    const reload = () => {
+        if (isLeaving()) {
+            dataset.staleReload = String(window.setTimeout(reload, leavingMs));
+            return;
+        }
+        window.location.reload();
+        // 離脱の確認で留まると同じ画面が続くので、次の失敗から回復できるように印を外す
+        dataset.staleReload = String(
+            window.setTimeout(() => delete dataset.staleReload, leavingMs),
+        );
+    };
 
     let delay: number | undefined;
     try {
@@ -61,26 +80,18 @@ export function reloadForStaleDeploy(canWait = false): boolean {
         const [count, at] = (sessionStorage.getItem(storageKey) ?? "").split(":").map(Number);
         const used = now - at < resetAfterMs ? count : 0;
         delay = delays[used];
-        if (delay === undefined || (delay > 0 && !canWait)) return false;
+        if (delay === undefined || ((delay > 0 || isLeaving()) && !canWait)) return false;
         sessionStorage.setItem(storageKey, `${used + 1}:${now + delay}`);
     } catch {
         // sessionStorage を読み書きできない環境 (private mode 等) では回数を数えられないため reload しない
         return false;
     }
-    if (delay === 0) {
-        dataset.staleReload = "0";
-        window.location.reload();
-    } else {
-        dataset.staleReload = String(window.setTimeout(() => window.location.reload(), delay));
-    }
+    if (delay === 0) reload();
+    else dataset.staleReload = String(window.setTimeout(reload, delay));
     return true;
 }
 
-/** reload を待っている間は true。失敗の表示の代わりに読み込み中を出すのに使う。 */
-export const isStaleReloadPending = (): boolean =>
-    document.documentElement.dataset.staleReload !== undefined;
-
-/** 予約した reload をやめる。失敗した画面から利用者が別の画面へ移ったときに使う。 */
+/** 予約した reload をやめる。利用者がアプリの中で別の画面へ移り始めたときに使う。 */
 export const cancelStaleReload = (): void => {
     const { dataset } = document.documentElement;
     window.clearTimeout(Number(dataset.staleReload));
@@ -106,12 +117,9 @@ export function recoverStartup(
     reload: (canWait: boolean) => boolean,
     showFailure: () => void,
 ): void {
-    // Firefox は別のページへ移り始めると取得中の JS を中断し、404 と同じ失敗にする。そこで読み直すと移動が
-    // 取り消されるので、移り始めたら予約済みと同じ扱いにする。離脱の確認で留まることもあるので後で戻す
+    // Firefox は別のページへ移り始めると取得中の JS を中断し、404 と同じ失敗にするので、見分けるために記録する
     window.addEventListener("beforeunload", () => {
-        const { dataset } = document.documentElement;
-        window.clearTimeout(Number(dataset.staleReload));
-        dataset.staleReload = String(window.setTimeout(() => delete dataset.staleReload, 10_000));
+        document.documentElement.dataset.leftAt = String(Date.now());
     });
     // 取得の失敗の error イベントは bubble しないので capture で受ける
     window.addEventListener(
@@ -167,8 +175,9 @@ export const installStaleDeployReloadHandlers = (): void => {
     handlersInstalled = true;
 
     // Vite が dispatch する chunk preload 失敗イベント。発火時点で stale 確定なので署名チェック不要。
-    window.addEventListener("vite:preloadError", (event) => {
-        if (reloadForStaleDeploy()) event.preventDefault();
+    // preventDefault すると import が undefined で成功し、呼び出し側が stale と見分けられなくなるので呼ばない。
+    window.addEventListener("vite:preloadError", () => {
+        reloadForStaleDeploy();
     });
 
     window.addEventListener("unhandledrejection", (event) => {

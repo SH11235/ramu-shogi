@@ -6,7 +6,6 @@ import { initLocale } from "./platform/locale";
 import { initializePositionService } from "./platform/position-service-bootstrap";
 import {
     installStaleDeployReloadHandlers,
-    isStaleReloadPending,
     reloadOnStaleAsset,
     showStartupFailure,
 } from "./platform/stale-deploy-reload";
@@ -39,9 +38,7 @@ initLocale().then(
     },
     (error: unknown) => {
         console.error(error);
-        // デプロイで辞書のファイルが消えていれば新しい版を読み直す。preload の失敗で先に予約されていると、
-        // ここに届くエラーは stale の文言を持たない
-        if (reloadOnStaleAsset(error, true) || isStaleReloadPending()) return;
-        showStartupFailure();
+        // デプロイで辞書のファイルが消えていれば新しい版を読み直す
+        if (!reloadOnStaleAsset(error, true)) showStartupFailure();
     },
 );
