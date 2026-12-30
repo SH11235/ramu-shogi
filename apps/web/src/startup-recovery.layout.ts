@@ -6,6 +6,9 @@ test.skip(
     "ビルドした画面だけで動く",
 );
 
+// 配備した環境は、ブラウザの言語に合わせた表示を返す
+test.use({ locale: "ja-JP" });
+
 /** `misses` 回目までのページの読み込みで、`file` に当たるアセットを 404 にする */
 async function missAssets(page: Page, file: RegExp, misses: number): Promise<() => number> {
     let loads = 0;
