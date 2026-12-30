@@ -12,7 +12,9 @@ const FIXTURE = `
     <!doctype html>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <style>
-        body { margin: 0; height: 100vh; overflow: hidden; position: relative }
+        /* html にも付けないと、body の指定は画面全体のものになり、body の下に欠けたボタンの分だけページが伸びる */
+        html, body { overflow: hidden }
+        body { margin: 0; height: 100vh; position: relative }
         button { position: absolute; left: 10px; width: 100px; height: 40px }
         button:disabled { pointer-events: none }
     </style>
