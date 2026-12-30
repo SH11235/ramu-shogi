@@ -49,7 +49,7 @@ function AuthenticatedProfileSection({
                     type="button"
                     onClick={() => void onRefreshSession()}
                     disabled={isLoadingSession || isSubmitting}
-                    className="rounded-md border border-input px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
+                    className="shrink-0 rounded-md border border-input px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
                 >
                     {t("common.reloadButton")}
                 </button>
@@ -60,9 +60,9 @@ function AuthenticatedProfileSection({
                     event.preventDefault();
                     void onSaveDisplayName(profileDisplayName);
                 }}
-                className="flex flex-col gap-3"
+                className="flex flex-col gap-3 landscape-phone:flex-row landscape-phone:items-end"
             >
-                <label className="flex flex-col gap-1 text-sm">
+                <label className="flex flex-1 flex-col gap-1 text-sm">
                     <span className="font-medium text-wafuu-sumi">
                         {t("auth.page.displayNameLabel")}
                     </span>
@@ -76,11 +76,11 @@ function AuthenticatedProfileSection({
                         className="flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm ring-offset-background placeholder:text-wafuu-sumi-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                     />
                 </label>
-                <div className="flex flex-col gap-2 sm:flex-row">
+                <div className="flex gap-2 *:grow sm:*:grow-0">
                     <button
                         type="submit"
                         disabled={isSubmitting || !profileDisplayName.trim()}
-                        className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
+                        className="whitespace-nowrap rounded-md bg-primary px-3 py-2 sm:px-4 text-sm font-medium text-primary-foreground shadow transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
                     >
                         {t("auth.page.saveDisplayNameButton")}
                     </button>
@@ -88,7 +88,7 @@ function AuthenticatedProfileSection({
                         type="button"
                         onClick={() => void onLogout()}
                         disabled={isSubmitting}
-                        className="rounded-md bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground shadow-sm transition-colors hover:bg-destructive/90 disabled:pointer-events-none disabled:opacity-50"
+                        className="whitespace-nowrap rounded-md bg-destructive px-3 py-2 sm:px-4 text-sm font-medium text-destructive-foreground shadow-sm transition-colors hover:bg-destructive/90 disabled:pointer-events-none disabled:opacity-50"
                     >
                         {t("auth.page.logoutButton")}
                     </button>
@@ -235,10 +235,13 @@ export default function AuthPage(): ReactElement {
     return (
         <>
             <PageHeader
-                items={[{ label: t("seo.siteName"), to: "/" }, { label: heading }]}
+                items={[
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: heading, hideOnMobile: true },
+                ]}
                 right={<HeaderNav />}
             />
-            <PageContainer>
+            <PageContainer className="landscape-phone:gap-3 landscape-phone:py-2 [@media(max-height:640px)]:portrait:py-4">
                 <PageHeading
                     title={heading}
                     description={
@@ -251,9 +254,6 @@ export default function AuthPage(): ReactElement {
                               : t("auth.page.loginReturnDescription")
                     }
                 />
-
-                {status && <StatusBanner variant="success">{status}</StatusBanner>}
-                {displayedError && <StatusBanner variant="error">{displayedError}</StatusBanner>}
 
                 {!session?.authenticated && (
                     <Section className="gap-4">
@@ -304,6 +304,10 @@ export default function AuthPage(): ReactElement {
                         />
                     )
                 )}
+
+                {/* 結果は欄の下に出す。上に出すと、押したボタンが下へ動く */}
+                {status && <StatusBanner variant="success">{status}</StatusBanner>}
+                {displayedError && <StatusBanner variant="error">{displayedError}</StatusBanner>}
             </PageContainer>
         </>
     );
