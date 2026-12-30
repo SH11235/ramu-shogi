@@ -150,6 +150,8 @@ struct EngineState {
     analysis_run: Option<AnalysisRunHandle>,
     /// 探索の失敗や解析のセッションを作れなかったときに `Search` を作り直すための大きさとスレッド数。
     tt_size_mb: usize,
+    /// 通常探索または継続解析が置換表に書き込んだ可能性があるか。
+    tt_dirty: bool,
     threads: usize,
     position: Position,
     default_multi_pv: usize,
@@ -180,6 +182,7 @@ impl EngineState {
             analysis_stale: false,
             analysis_run: None,
             tt_size_mb,
+            tt_dirty: false,
             position,
             default_multi_pv: 1,
             update_min_nodes: SearchUpdateOptions::default().min_nodes,
@@ -793,8 +796,13 @@ fn clear_tt_after_eval_change(engine: &mut EngineState) {
 }
 
 fn clear_engine_tt(engine: &mut EngineState) {
+    // 初期化直後や評価設定を続けて変更するときは、空の表を何度もゼロで埋めない。
+    if !engine.tt_dirty {
+        return;
+    }
     if let Some(search) = engine.search.as_mut() {
         search.clear_tt();
+        engine.tt_dirty = false;
     }
 }
 
@@ -1014,6 +1022,7 @@ fn run_prepared_analysis(
         .filter(|handle| handle.run_id() == run_id)
         .ok_or("invalid analysis run")?;
     let session = engine.analysis.as_mut().ok_or("analysis session missing")?;
+    engine.tt_dirty = true;
     let finished = session
         .run_with_updates(
             handle,
@@ -1125,6 +1134,7 @@ pub fn search(params: Option<JsValue>) -> Result<(), JsValue> {
             }
         }
 
+        engine.tt_dirty = true;
         let result = search.go_with_updates(
             &mut engine.position,
             limits,
@@ -1311,6 +1321,7 @@ fn apply_engine_option(engine: &mut EngineState, option: EngineOption) -> Result
             let size_mb = tt_size_mb_for_wasm(size_mb);
             if size_mb == engine.tt_size_mb {
                 engine.search_mut()?.clear_tt();
+                engine.tt_dirty = false;
             } else {
                 rebuild_search_with_tt(engine, size_mb)?;
             }
@@ -1362,6 +1373,7 @@ fn rebuild_search_with_tt(engine: &mut EngineState, tt_size_mb: usize) -> Result
     search.set_max_moves_to_draw(max_moves_to_draw);
     engine.search = Some(search);
     engine.tt_size_mb = tt_size_mb;
+    engine.tt_dirty = false;
     Ok(())
 }
 
@@ -1648,6 +1660,27 @@ mod tests {
 
         assert_eq!(non_negative_usize(-1), None);
         assert_eq!(non_negative_usize(5), Some(5));
+    }
+
+    #[test]
+    fn changing_evaluation_clears_the_table_after_each_analysis() {
+        on_large_stack(|| {
+            let _evaluator = RestoreEvaluator::capture();
+            set_material_level(MaterialLevel::Lv1);
+            let mut engine = EngineState::new(1, 1);
+            assert!(!engine.tt_dirty);
+            for _ in 0..2 {
+                let (id, _) =
+                    prepare_analysis_run(&mut engine, false, AnalysisBudget::Nodes(2000)).unwrap();
+                run_prepared_analysis(&mut engine, id).unwrap();
+                assert!(engine.tt_dirty);
+                clear_tt_after_eval_change(&mut engine);
+                assert!(!engine.tt_dirty);
+                assert!(engine.search.is_some());
+                clear_engine_tt(&mut engine);
+                assert!(!engine.tt_dirty);
+            }
+        });
     }
 
     #[test]

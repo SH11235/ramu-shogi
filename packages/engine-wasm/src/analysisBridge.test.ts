@@ -70,6 +70,20 @@ describe("analysis bridge", () => {
         h.finish(4);
         await done;
     });
+    it("同じ実行番号を使い直しても古いハンドルから次の読みを止められない", async () => {
+        const h = setup();
+        const first = await h.start();
+        h.finish(2);
+        await first.finished;
+        await h.bridge.client.release();
+        const next = await h.start();
+        await first.pause();
+        expect(h.words[0]).toBe(2);
+        const paused = next.pause();
+        expect(h.words[0]).toBe(3);
+        h.finish(2);
+        await paused;
+    });
     it("ignores old finished events and rejects a lost session", async () => {
         const h = setup();
         const run = await h.start();

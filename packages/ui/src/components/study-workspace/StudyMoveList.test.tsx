@@ -1,9 +1,9 @@
-import type { StudyScore } from "@shogi/app-core";
+import { createStudyDocumentFromMoves, type StudyScore } from "@shogi/app-core";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { StudyMoveList } from "./StudyMoveList";
 import { cp, createTestStudy, TEST_LAYER_ID } from "./study-test-support";
-import { buildStudyViewTree } from "./studyView";
+import { buildStudyViewTree, resolveStudyLine } from "./studyView";
 
 afterEach(cleanup);
 
@@ -49,3 +49,41 @@ it.each<{ score: StudyScore; label: string; className: string }>([
             expect(empty.parentElement?.classList.contains("text-wafuu-sumi")).toBe(true);
     },
 );
+
+it("長い棋譜で選択と読みが別のまとまりに移っても、元の行に表示を残さない", () => {
+    const doc = createStudyDocumentFromMoves({
+        id: "11111111-1111-4111-8111-111111111111",
+        title: "手送り",
+        origin: { kind: "paste", ref: null },
+        startSfen: "startpos",
+        moves: Array.from({ length: 10 }, () => ["5i5h", "5a5b", "5h5i", "5b5a"]).flat(),
+    });
+    const { tree } = buildStudyViewTree(doc, null);
+    const line = resolveStudyLine(tree, tree.rootId);
+    expect(line).toHaveLength(41);
+    const props = {
+        doc,
+        tree,
+        line,
+        mainLineIds: new Set(line),
+        comparison: { ais: [], selected: [], setLimit: () => {}, toggle: () => {} },
+        highlightKinds: new Map(),
+        onSelect: () => {},
+        onBackToMainLine: () => {},
+    };
+    const row = (index: number, score: number) => (
+        <StudyMoveList
+            {...props}
+            currentNodeId={line[index]}
+            live={{ nodeId: line[index], score: cp(score) }}
+        />
+    );
+    const { container, rerender } = render(row(31, 123));
+    const buttons = container.querySelectorAll("ol > li > button");
+    expect(buttons[31].getAttribute("aria-current")).toBe("true");
+    rerender(row(32, 456));
+    expect(container.querySelectorAll('ol [aria-current="true"]')).toHaveLength(1);
+    expect(buttons[32].getAttribute("aria-current")).toBe("true");
+    expect(screen.queryByText("+123")).toBeNull();
+    expect(within(buttons[32] as HTMLElement).getByText("+456")).toBeTruthy();
+});

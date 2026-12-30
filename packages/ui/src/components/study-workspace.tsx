@@ -732,7 +732,7 @@ function StudyWorkspaceContent({
     /** 押したときから局面を移っていないか。 */
     const isSamePositionAs = (pressed: { nodeId: string; leaveCount: number }): boolean =>
         leaveCountRef.current === pressed.leaveCount && currentNodeIdRef.current === pressed.nodeId;
-    const mainLine = new Set(resolveStudyLine(tree, tree.rootId));
+    const mainLine = useMainLine(tree);
     const nav = useStudyNodeNavigation({
         hiddenAncestors: hidden.ancestors,
         mainLine,
@@ -3334,6 +3334,11 @@ function useVisibleStudyTree(
         passEnabled,
         setPassEnabled,
     };
+}
+
+function useMainLine(tree: KifuTree) {
+    "use memo";
+    return new Set(resolveStudyLine(tree, tree.rootId));
 }
 
 function useStudyGrid(board: Parameters<typeof boardToGrid>[0], flipBoard: boolean) {

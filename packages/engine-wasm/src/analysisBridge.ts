@@ -170,7 +170,10 @@ export function createAnalysisBridge(deps: {
                 runId: current.runId,
                 finished,
                 async pause() {
-                    if (active !== current) return finished;
+                    // 完了したハンドルが Worker の線形メモリ全体を保持しないよう、
+                    // この実行固有の Promise で照合してから停止用バッファを参照する。
+                    const current = active;
+                    if (!current || current.finished !== finished) return finished;
                     const view = new Uint32Array(current.buffer);
                     Atomics.compareExchange(
                         view,

@@ -77,6 +77,8 @@ type InitCommand = CommandBase & {
     type: "init";
     opts?: EngineInitOptions;
     wasmModule?: WasmModuleSource;
+    /** true は初回（コンパイル後に親へ返す）。 */
+    defaultModule?: WebAssembly.Module | true;
 };
 
 /**
@@ -454,14 +456,35 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
         };
     }
 
-    async function ensureModule(wasmModule?: WasmModuleSource) {
+    async function ensureModule(
+        wasmModule?: WasmModuleSource,
+        defaultModule?: WebAssembly.Module | true,
+    ) {
         if (!moduleReady) {
             const input = wasmModule ?? bindings.defaultWasmModule;
             const initialize = async () => {
                 if (typeof input === "string" || input instanceof URL) {
+                    // 定跡の記録ではコンパイル済みでも配布元のバイト列を照合する。
+                    hashSource = input.toString();
+                    if (wasmModule === undefined && defaultModule && defaultModule !== true)
+                        return bindings.initWasm({ module_or_path: defaultModule });
                     const response = await fetch(input);
                     if (!response.ok) throw new Error("エンジン本体を読み込めません");
-                    hashSource = input.toString();
+                    if (
+                        wasmModule === undefined &&
+                        defaultModule === true &&
+                        typeof WebAssembly.compileStreaming === "function" &&
+                        response.headers.get("content-type") === "application/wasm"
+                    ) {
+                        const module = await WebAssembly.compileStreaming(response);
+                        const exports = await bindings.initWasm({ module_or_path: module });
+                        try {
+                            ctx.postMessage({ type: "compiledDefault", module });
+                        } catch {
+                            // Module を複製できない環境でも今の Worker は利用できる。
+                        }
+                        return exports;
+                    }
                     return bindings.initWasm({ module_or_path: response });
                 }
                 if (input instanceof ArrayBuffer) hashSource = new Uint8Array(input);
@@ -518,7 +541,7 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
     }
 
     async function applyInit(command?: InitCommand) {
-        await ensureModule(command?.wasmModule ?? lastInit?.wasmModule);
+        await ensureModule(command?.wasmModule ?? lastInit?.wasmModule, command?.defaultModule);
 
         const opts = command?.opts ?? lastInit?.opts;
         await ensureThreadPool(opts);

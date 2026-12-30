@@ -5,7 +5,7 @@ import { loadNnueSnapshot } from "./nnue/indexed-db";
 
 vi.mock("./nnue/indexed-db", () => ({ loadNnueSnapshot: vi.fn() }));
 
-function setup(useDirectWrite = true) {
+function setup(useDirectWrite = true, defaultWasmModule: Uint8Array | string = new Uint8Array()) {
     const postMessage = vi.fn();
     const scope: { onmessage?: (msg: { data: unknown }) => void; postMessage: typeof postMessage } =
         { postMessage };
@@ -21,7 +21,7 @@ function setup(useDirectWrite = true) {
     const initWasm = vi.fn(async () => (useDirectWrite ? { memory } : undefined));
     createEngineWorker({
         initWasm,
-        defaultWasmModule: new Uint8Array(),
+        defaultWasmModule,
         applyMoves: vi.fn(),
         disposeEngine: vi.fn(),
         initEngine: vi.fn(),
@@ -82,6 +82,35 @@ function mockStream(contentLength: number, body: BodyInit = bytes) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("標準モジュールを次のWorkerに渡し、記録時だけ元のURLを読み直す", async () => {
+    const bytes = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
+    const source = "/engine.wasm";
+    const fetchBytes = vi.fn(
+        async () => new Response(bytes, { headers: { "Content-Type": "application/wasm" } }),
+    );
+    vi.stubGlobal("fetch", fetchBytes);
+    const first = setup(true, source);
+    first.scope.onmessage?.({ data: { type: "init", requestId: "first", defaultModule: true } });
+    await vi.waitFor(() =>
+        expect(first.postMessage).toHaveBeenCalledWith({ type: "ack", requestId: "first" }),
+    );
+    const module = first.postMessage.mock.calls.find(
+        ([event]) => event.type === "compiledDefault",
+    )?.[0].module;
+    expect(module).toBeInstanceOf(WebAssembly.Module);
+    const next = setup(true, source);
+    next.scope.onmessage?.({ data: { type: "init", requestId: "next", defaultModule: module } });
+    await vi.waitFor(() =>
+        expect(next.postMessage).toHaveBeenCalledWith({ type: "ack", requestId: "next" }),
+    );
+    expect(next.initWasm).toHaveBeenCalledWith({ module_or_path: module });
+    expect(fetchBytes).toHaveBeenCalledTimes(1);
+    next.scope.onmessage?.({ data: { type: "bookEngineInfo", requestId: "book" } });
+    await vi.waitFor(() =>
+        expect(fetchBytes).toHaveBeenCalledWith(source, { cache: "force-cache" }),
+    );
+});
 
 it("コンパイルした応答を最初の記録要求でだけハッシュ化し、適用した条件を返す", async () => {
     const response = new Response(new TextEncoder().encode("abc"));

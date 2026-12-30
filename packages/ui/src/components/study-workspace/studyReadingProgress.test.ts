@@ -1,6 +1,7 @@
 import type { StudyAnalysisResult } from "@shogi/app-core";
 import { createTranslator, loadCatalog, setActiveTranslator } from "@shogi/i18n";
 import { installSourceTranslatorForTests } from "@shogi/i18n/testing";
+import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     createStudyLiveThrottle,
@@ -13,6 +14,7 @@ import {
     studyReadingDepth,
     studyReadingNodes,
     studyReadingNps,
+    useStudyReadingClock,
 } from "./studyReadingProgress";
 
 const candidate = (rank: number, depth: number, move: string) => ({
@@ -149,6 +151,36 @@ describe("nextStudyClock", () => {
         expect(nextStudyClock(before, snapshot({ startedAt: null }), 99_000)).toBe(before);
         expect(nextStudyClock(before, snapshot({ startedAt: 90_000 }), 91_000)?.ms).toBe(1_000);
         expect(nextStudyClock(before, snapshot({ nodeId: "n2" }), 2_000)?.ms).toBe(1_000);
+    });
+});
+
+describe("useStudyReadingClock", () => {
+    it("非表示中は時計を描き直さず、復帰すると実際の経過時間を表示する", () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(1000);
+        const visibility = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+        const view = renderHook(() => useStudyReadingClock(snapshot(), true));
+        try {
+            act(() => vi.advanceTimersByTime(1000));
+            expect(view.result.current).toBe(1000);
+            visibility.mockReturnValue(true);
+            act(() => {
+                document.dispatchEvent(new Event("visibilitychange"));
+            });
+            act(() => vi.advanceTimersByTime(5000));
+            expect(view.result.current).toBe(1000);
+            visibility.mockReturnValue(false);
+            act(() => {
+                document.dispatchEvent(new Event("visibilitychange"));
+            });
+            expect(view.result.current).toBe(6000);
+            act(() => vi.advanceTimersByTime(1000));
+            expect(view.result.current).toBe(7000);
+        } finally {
+            view.unmount();
+            visibility.mockRestore();
+            vi.useRealTimers();
+        }
     });
 });
 
