@@ -1,7 +1,7 @@
 import { cn } from "@shogi/design-system";
 import { getLocale, type SimpleMessageId, t } from "@shogi/i18n";
 import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode, RefObject } from "react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { RamRunningIcon } from "../ram-running-icon";
 import { MobileNavigation } from "../shogi-match/components/MobileNavigation";
 import {
@@ -54,6 +54,22 @@ export function useStudyMobileMeasure(isMobile: boolean) {
     // 表示の場所と、グラフの表示でグラフに使える場所の大きさ（グラフの場所はグラフの表示のときだけ
     // あるので、付いた要素をそのつど測る）。
     const [panel, setPanel] = useState<{ width: number; height: number } | null>(null);
+    const panelRef = useRef<HTMLDivElement | null>(null);
+    const measurePanel = (element: HTMLDivElement) => {
+        const { clientWidth: width, clientHeight: height } = element;
+        if (width === 0 || height === 0) return;
+        setPanel((prev) =>
+            prev?.width === width && prev.height === height ? prev : { width, height },
+        );
+    };
+    const onRootPlaced = useEffectEvent(() => {
+        if (panelRef.current) measurePanel(panelRef.current);
+    });
+    // 画面の高さが決まると表示の場所の高さも変わる。大きさの監視は描いたあとに届くので、盤が一度小さく
+    // 出ないよう、描く前に測り直す。
+    useLayoutEffect(() => {
+        if (rootTop !== null) onRootPlaced();
+    }, [rootTop]);
     const [graphSlotHeight, setGraphSlotHeight] = useState<number | null>(null);
     // ブラウザの操作の帯が縮んで、いまの画面（dvh）が帯の出ている画面（svh）より高くなった分。
     // 全体はいまの画面いっぱいに広げ、増えた分は盤の下の欄に回す（盤の大きさは帯の出入りで変えない）。
@@ -64,12 +80,10 @@ export function useStudyMobileMeasure(isMobile: boolean) {
         panel,
         graphSlotHeight,
         boardFit: panel === null ? null : fitMobileBoard(panel.width, panel.height - barsSlack),
-        observePanel: observeSize((element) => {
-            const { clientWidth: width, clientHeight: height } = element;
-            setPanel((prev) =>
-                prev?.width === width && prev.height === height ? prev : { width, height },
-            );
-        }),
+        observePanel: (element: HTMLDivElement | null) => {
+            panelRef.current = element;
+            return observeSize(measurePanel)(element);
+        },
         observeBarsSlack: observeSize((element) => setBarsSlack(element.clientHeight)),
         observeGraphSlot: observeSize((element) => setGraphSlotHeight(element.clientHeight)),
     };
@@ -78,7 +92,7 @@ export function useStudyMobileMeasure(isMobile: boolean) {
 type StudyMobileMeasure = ReturnType<typeof useStudyMobileMeasure>;
 
 /**
- * スマートフォンの画面。盤・局面の移動・局面の帯は画面の高さに収め、その下の欄に入らない分は表示の場所を
+ * スマートフォンの画面。盤・局面の移動・局面の帯は画面の高さに収め、その下の欄に入らない分は欄の中を
  * 縦に送って見せる。欄の中身が変わっても盤の大きさと位置は変わらない。
  */
 export function StudyMobileLayout({
@@ -251,8 +265,8 @@ export function StudyMobileLayout({
                 role="tabpanel"
                 aria-labelledby={`study-tab-${tab}`}
                 inert={locked}
-                // 盤の下の欄（棋譜・グラフ）・コメント欄が下の場所より高いときと、盤が縮小の下限でも
-                // 入らない低い画面では、ここを縦に送る（切れて届かない操作を作らない）。
+                // 下の欄は中で送る。コメント欄が下の場所より高いときと、横向きなど盤が縮小の下限でも入らない
+                // 高さでは、ここを縦に送る（切れて届かない操作を作らない）。
                 // スクロールバーが幅を取る環境でも、その幅を常に空けておき、送りが出入りしても
                 // 盤の大きさを行き来させない。
                 className={cn(
@@ -261,7 +275,11 @@ export function StudyMobileLayout({
                 )}
             >
                 <div
-                    className="flex shrink-0 items-start justify-center overflow-hidden"
+                    // 測る前は、仮の大きさの盤を見せない（場所とフォーカスの順は保つ）。
+                    className={cn(
+                        "flex shrink-0 items-start justify-center overflow-hidden",
+                        boardFit === null && "invisible",
+                    )}
                     style={boardFit === null ? undefined : { height: boardFit.boardHeight }}
                 >
                     <div
@@ -289,7 +307,12 @@ export function StudyMobileLayout({
                 </div>
                 {/* 局面の移動。どの表示でも盤のすぐ下の同じ位置に置く。コメント欄は開いたときだけ、
                     この行の下に重ねる（開閉で画面が上下しない）。 */}
-                <div className="relative flex shrink-0 justify-center">
+                <div
+                    className={cn(
+                        "relative flex shrink-0 justify-center",
+                        boardFit === null && "invisible",
+                    )}
+                >
                     <MobileNavigation
                         className="min-w-0 max-w-full [&>button]:min-w-7 [&>button]:shrink"
                         currentPly={nav.index}
@@ -337,25 +360,22 @@ export function StudyMobileLayout({
                 </div>
                 <div className="shrink-0">{positionBand}</div>
                 {tab === "graph" ? (
-                    // グラフ（見出し・余白込みで描ける最低の高さ）と一覧の 1 行が入らない低い画面では、
-                    // 縮めて重ねずに表示の場所ごと縦に送る。
-                    <div className="flex min-h-[9.5rem] flex-1 flex-col gap-1.5">
+                    // 低い画面では、グラフの見出し（全体を解析）とグラフまでを見せ、一覧は欄の中を送る。
+                    <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain">
                         {/* グラフを優先し、一覧は件数と 1 行目が見える高さを残して中で送る。解析の
                             結果が届いてもグラフの高さが変わらないよう、一覧の高さは中身で変えない。 */}
-                        <div ref={measure.observeGraphSlot} className="min-h-[6.5rem] flex-1">
+                        <div
+                            ref={measure.observeGraphSlot}
+                            className="min-h-[min(6.5rem,100%)] shrink-0 grow"
+                        >
                             {graphPanel}
                         </div>
-                        <div className="h-[max(5.3125rem,calc(100%-10.5rem))] min-h-10 overflow-y-auto overscroll-contain">
+                        <div className="h-[max(5.3125rem,calc(100%-10.5rem))] shrink-0 overflow-y-auto overscroll-contain">
                             {reviewList}
                         </div>
                     </div>
                 ) : (
-                    <div
-                        className={cn(
-                            "flex flex-1 flex-col gap-2 overflow-y-auto overscroll-contain",
-                            tab === "moves" ? "min-h-48" : "min-h-0",
-                        )}
-                    >
+                    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain">
                         {tab === "moves" && moveList}
                         {tab === "candidates" && candidatesPanel}
                     </div>

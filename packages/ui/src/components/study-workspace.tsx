@@ -2926,7 +2926,7 @@ function StudyWorkspaceContent({
                     className={cn(
                         "flex flex-col gap-3",
                         isMobile && "min-h-0 flex-1",
-                        // 盤上の操作・座標・局面移動と行間に 146px を残し、書き出し行は実測する。
+                        // 盤上の操作・座標・局面移動と行間に 146px を残す（書き出しの行の分は別に引く）。
                         fitDesktop &&
                             "min-h-0 flex-1 [container-type:size] [--study-grid-height:100cqh] [--study-board-space:calc(100cqh-146px)] [--study-min-cell:28px]",
                         fitTablet && shortWindow && "[--study-min-cell:24px]",
@@ -2957,20 +2957,17 @@ function StudyWorkspaceContent({
                                     />
                                 )
                             }
-                            renderBoard={(handPlacement) =>
-                                handPlacement === "sides" ? (
-                                    sideHandBoard
-                                ) : (
-                                    <PCBoardContent
-                                        {...boardProps}
-                                        handSize="medium"
-                                        handPlacement="rows"
-                                        handFrame="outline"
-                                        markEmptyHandRows
-                                        balanceBottomLabelSpace={false}
-                                    />
-                                )
-                            }
+                            renderBoard={(handPlacement) => (
+                                <PCBoardContent
+                                    {...boardProps}
+                                    handSize="medium"
+                                    handPlacement={handPlacement}
+                                    tightSides
+                                    handFrame="outline"
+                                    markEmptyHandRows
+                                    balanceBottomLabelSpace={handPlacement === "sides"}
+                                />
+                            )}
                             boardSectionRef={boardSectionRef}
                             nav={navProps}
                             copyMenu={mobileCopyMenu}

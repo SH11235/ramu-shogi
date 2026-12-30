@@ -73,6 +73,8 @@ interface PCBoardContentProps {
      * （上側の持ち駒は盤の左上、下側の持ち駒は盤の右下。実物の駒台と同じ向き）。
      */
     handPlacement?: "rows" | "sides";
+    /** 盤の左右の駒台と間を、駒の枠が入る幅まで詰める（幅の足りないスマートフォンで、マスを大きく残す）。 */
+    tightSides?: boolean;
     /** 持ち駒の駒台の空の段で取る高さの基準（対局画面・研究ノートは "outline"）。見た目は同じ */
     handFrame?: HandFrame;
     /** 盤の上下の段で、持ち駒が無くても先後の印を出す（対局者の帯が無い画面で使う）。 */
@@ -130,6 +132,7 @@ export function PCBoardContent({
     arrowKeys,
     handSize = "normal",
     handPlacement = "rows",
+    tightSides = false,
     handFrame = "muted",
     markEmptyHandRows = false,
     balanceBottomLabelSpace = true,
@@ -142,7 +145,9 @@ export function PCBoardContent({
     // 間を足して 72px。
     const sideZoneClass = isEditModeActive
         ? "w-[calc(var(--shogi-cell-size,48px)*0.8+72px)]"
-        : "w-[calc(var(--shogi-cell-size,48px)*0.8+20px)]";
+        : tightSides
+          ? "w-[calc(var(--shogi-cell-size,48px)*0.8+17px)]"
+          : "w-[calc(var(--shogi-cell-size,48px)*0.8+20px)]";
     const topHandBlock = (
         <div
             data-zone={`hand-${topHand.owner}`}
@@ -298,7 +303,7 @@ export function PCBoardContent({
         return (
             // 駒台の高さは盤だけに合わせる（盤の下の注記が出ても、駒台が伸び縮みしないように注記は行の外に置く）。
             <div className="flex flex-col items-center gap-1">
-                <div className="flex items-stretch gap-2">
+                <div className={cn("flex items-stretch", tightSides ? "gap-1" : "gap-2")}>
                     {topHandBlock}
                     {board}
                     {bottomHandBlock}

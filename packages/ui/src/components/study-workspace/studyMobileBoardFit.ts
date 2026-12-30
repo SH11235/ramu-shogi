@@ -4,26 +4,29 @@
 // - 上下: 対局画面と同じく、盤の上下に横長の駒台（1 段 0.8c + 16px で下限 34px、盤との間 4px）。盤を
 //   横幅いっぱいに描ける。下の駒台が盤のすぐ下に来るので、盤の下の筋のラベルぶんの余白は空けない
 //   （盤は 9c + 24px。全体の高さはマスが 23px 以上で 10.6c + 64px）。
-// - 左右: 盤の左右に縦長の駒台（幅 0.8c + 20px、間 8px。全体の幅 10.6c + 89px）。縦長の駒台は 7 種類の駒
+// - 左右: 盤の左右に縦長の駒台（幅 0.8c + 17px、間 4px。全体の幅 10.6c + 75px）。縦長の駒台は 7 種類の駒
 //   （1 つ 0.8c + 8px、間 4px）と先後の印・余白（70px）で 5.6c + 126px あり、小さいマスでは盤より高い。
 //   盤の上下が詰まるので、低い画面ではこちらの方がマスを大きくできる。
 // どちらの駒台も、持ち駒が増えても移動の行が動かないよう、高さを常に確保する。
 const MOBILE_MAX_CELL_SIZE = 52;
 const MOBILE_MIN_CELL_SIZE = 20;
-// 盤の下に残す高さ。解析中に盤と候補手を送らずに同じ画面で見られるよう、局面の帯と読み方の 1 行
-// （42px）・間・候補手の欄の上端から 1 行目まで（35px）と、候補手 MOBILE_CANDIDATE_ROWS 行（読み筋 2 段で
-// 1 行 59px）の下端までを残してから盤の大きさを決める（欄の下の余白は送って見せてよい）。
-const MOBILE_CANDIDATE_ROWS = 3;
-const MOBILE_LOWER_HEIGHT = 42 + 6 + 35 + 59 * MOBILE_CANDIDATE_ROWS;
-// 低い画面で残す下限は、局面の帯と読み方の 1 行と間の分。候補手は表示の場所を縦に送って見せる。
+/** 隣のマスを押し間違えない大きさの下限。候補手 3 行を残すとこれを割る画面では、残す行を減らす。 */
+const MOBILE_COMFORTABLE_CELL_SIZE = 24;
+// 盤の下に残す高さ。局面の帯と読み方の 1 行（42px）・間・候補手の欄の上端から 1 行目まで（35px）と、
+// 候補手（読み筋 2 段で 1 行 59px）の下端まで。
+const lowerHeight = (candidateRows: number) => 42 + 6 + 35 + 59 * candidateRows;
+const MOBILE_LOWER_HEIGHT = lowerHeight(3);
+// 低い画面でも、候補手の 1 行と操作の行が送らずに見える高さは残す。
+const MOBILE_LOWER_ONE_ROW_HEIGHT = lowerHeight(1);
+// 横向きなど、それも入らない高さで残す下限は、局面の帯と読み方の 1 行と間の分。
 const MOBILE_LOWER_SHORT_HEIGHT = 48;
 // コメント欄の高さの下限（入力欄と、別の画面の変更との突き合わせの操作が収まる高さ）。
 const MOBILE_COMMENT_MIN_HEIGHT = 200;
 // 局面の移動の行の高さと、行どうしの間。
 const MOBILE_NAV_HEIGHT = 40;
 const MOBILE_ROW_GAP = 6;
-// 下の欄を残したまま下限のマスを少しだけ縮めれば入るなら、下の欄を削るより先にそうする縮小率の下限
-// （数 px 足りないだけでグラフを丸ごと押し出さない）。
+// 候補手の 1 行を残したまま下限のマスを少しだけ縮めれば入るなら、その行を削るより先にそうする縮小率の
+// 下限（数 px 足りないだけで下の欄を丸ごと押し出さない）。
 const MOBILE_SLIGHT_MIN_SCALE = 0.9;
 // 下限のマスでも入らないときの縮小の下限。これより縮めると駒が読めないので、下の欄を削って盤を残す。
 const MOBILE_MIN_SCALE = 0.6;
@@ -46,7 +49,7 @@ const LAYOUTS: Record<
         blockHeight: (cell) => cell * 9 + 32 + 2 * Math.max(34, Math.ceil(cell * 0.8 + 16)),
     },
     sides: {
-        widthCell: (width) => Math.floor((width - 89) / 10.6),
+        widthCell: (width) => Math.floor((width - 75) / 10.6),
         blockHeight: (cell) => Math.max(cell * 9 + 44, Math.ceil(cell * 5.6 + 126)),
     },
 };
@@ -76,16 +79,24 @@ const largestCell = (
  */
 export const fitMobileBoard = (width: number, height: number): MobileBoardFit => {
     const sidesMinHeight = LAYOUTS.sides.blockHeight(MOBILE_MIN_CELL_SIZE);
-    const sidesMinWidth = MOBILE_MIN_CELL_SIZE * 10.6 + 89;
-    // 低い画面では、盤を縮める前に下の欄を局面の帯 1 行ぶんまで削る。
-    for (const lower of [MOBILE_LOWER_HEIGHT, MOBILE_LOWER_SHORT_HEIGHT]) {
+    const sidesMinWidth = MOBILE_MIN_CELL_SIZE * 10.6 + 75;
+    for (const lower of [
+        MOBILE_LOWER_HEIGHT,
+        MOBILE_LOWER_ONE_ROW_HEIGHT,
+        MOBILE_LOWER_SHORT_HEIGHT,
+    ]) {
         const space = height - MOBILE_NAV_HEIGHT - 2 * MOBILE_ROW_GAP - lower;
         const rows = largestCell("rows", width, space);
         const sides = largestCell("sides", width, space);
-        if (rows !== null && (sides === null || rows.cellSize > sides.cellSize)) return rows;
-        if (sides !== null) return sides;
+        const fit =
+            rows !== null && (sides === null || rows.cellSize > sides.cellSize) ? rows : sides;
+        if (lower === MOBILE_LOWER_HEIGHT) {
+            if (fit !== null && fit.cellSize >= MOBILE_COMFORTABLE_CELL_SIZE) return fit;
+            continue;
+        }
+        if (fit !== null) return fit;
         const slightScale = Math.min(1, space / sidesMinHeight, width / sidesMinWidth);
-        if (lower === MOBILE_LOWER_HEIGHT && slightScale >= MOBILE_SLIGHT_MIN_SCALE) {
+        if (lower === MOBILE_LOWER_ONE_ROW_HEIGHT && slightScale >= MOBILE_SLIGHT_MIN_SCALE) {
             return {
                 cellSize: MOBILE_MIN_CELL_SIZE,
                 scale: slightScale,
