@@ -35,6 +35,7 @@
     "settingsSync.syncError": "无法同步设置。本设备的设置已保留。",
     "settingsSync.sessionError": "由于无法确认登录状态，已停止同步设置。本设备的设置已保留。",
     "settingsSync.conflictError": "{setting}的更新发生冲突。已保留本设备的设置，修改设置后将恢复同步。",
+    "settingsSync.errorLabel": "同步错误",
     "router.loginRequiredError": "需要登录",
     "router.loadMyGamesError": "获取我的棋谱失败",
     "router.gameNotFoundHeading": "找不到棋谱",

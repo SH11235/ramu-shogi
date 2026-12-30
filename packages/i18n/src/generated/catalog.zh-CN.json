@@ -41,6 +41,7 @@
     "app.settingsSync.clockLabel": "基本用时设置",
     "app.settingsSync.conflictError": "{setting}的更新发生冲突。已保留本设备的设置，修改设置后将恢复同步。",
     "app.settingsSync.displayLabel": "显示设置",
+    "app.settingsSync.errorLabel": "同步错误",
     "app.settingsSync.passRightsLabel": "跳过权设置",
     "app.settingsSync.sessionError": "由于无法确认登录状态，已停止同步设置。本设备的设置已保留。",
     "app.settingsSync.syncError": "无法同步设置。本设备的设置已保留。",

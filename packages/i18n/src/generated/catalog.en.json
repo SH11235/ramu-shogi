@@ -41,6 +41,7 @@
     "app.settingsSync.clockLabel": "Time control",
     "app.settingsSync.conflictError": "An update conflict occurred for {setting} settings. Settings on this device have been kept. Sync will resume when you change a setting.",
     "app.settingsSync.displayLabel": "Display",
+    "app.settingsSync.errorLabel": "Sync error",
     "app.settingsSync.passRightsLabel": "Pass rights",
     "app.settingsSync.sessionError": "Settings sync has been paused because your sign-in status could not be verified. Settings on this device have been kept.",
     "app.settingsSync.syncError": "Could not sync settings. Settings on this device have been kept.",

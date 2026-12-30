@@ -35,6 +35,7 @@
     "settingsSync.syncError": "設定を同期できませんでした。この端末の設定は保持しています。",
     "settingsSync.sessionError": "ログイン状態を確認できないため、設定の同期を停止しました。この端末の設定は保持しています。",
     "settingsSync.conflictError": "{setting}の更新が競合しました。この端末の設定は保持しています。設定を変更すると同期を再開します。",
+    "settingsSync.errorLabel": "同期エラー",
     "router.loginRequiredError": "ログインが必要です",
     "router.loadMyGamesError": "マイ棋譜の取得に失敗しました",
     "router.gameNotFoundHeading": "棋譜が見つかりません",

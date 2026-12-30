@@ -43,6 +43,7 @@ export interface MessageArgs {
     "app.settingsSync.clockLabel": undefined;
     "app.settingsSync.conflictError": { "setting": string | number };
     "app.settingsSync.displayLabel": undefined;
+    "app.settingsSync.errorLabel": undefined;
     "app.settingsSync.passRightsLabel": undefined;
     "app.settingsSync.sessionError": undefined;
     "app.settingsSync.syncError": undefined;

@@ -41,6 +41,7 @@
     "app.settingsSync.clockLabel": "持ち時間設定",
     "app.settingsSync.conflictError": "{setting}の更新が競合しました。この端末の設定は保持しています。設定を変更すると同期を再開します。",
     "app.settingsSync.displayLabel": "表示設定",
+    "app.settingsSync.errorLabel": "同期エラー",
     "app.settingsSync.passRightsLabel": "パス権設定",
     "app.settingsSync.sessionError": "ログイン状態を確認できないため、設定の同期を停止しました。この端末の設定は保持しています。",
     "app.settingsSync.syncError": "設定を同期できませんでした。この端末の設定は保持しています。",

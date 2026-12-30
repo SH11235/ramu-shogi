@@ -25,7 +25,10 @@ export default function PrivacyPage(): ReactElement {
     return (
         <>
             <PageHeader
-                items={[{ label: t("seo.siteName"), to: "/" }, { label: t("seo.privacy.label") }]}
+                items={[
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: t("seo.privacy.label"), hideOnMobile: true },
+                ]}
                 right={<HeaderNav />}
             />
             <PageContainer width="narrow">

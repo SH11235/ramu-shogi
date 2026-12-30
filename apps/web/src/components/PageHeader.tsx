@@ -5,6 +5,7 @@ import type { ReactElement, ReactNode } from "react";
 import { useEffect } from "react";
 import { formatDocumentTitle } from "../seo/route-meta";
 import { NavDrawer } from "./NavDrawer";
+import { SettingsSyncNotice } from "./SettingsSyncNotice";
 
 export interface BreadcrumbItem {
     label: string;
@@ -12,7 +13,7 @@ export interface BreadcrumbItem {
     search?: Record<string, string | number>;
     /** 現在地を押したときの操作（研究ノートの表題を変える、など）。`hint` は押すと何が起きるか。 */
     action?: { onClick: () => void; hint: string };
-    /** スマホの幅では出さない。長い現在地を見出しに任せ、上の階層を切らずに出すときに使う。 */
+    /** 幅 1024px 未満では出さない。長い現在地を見出しに任せ、直上の階層だけを切らずに出すときに使う。 */
     hideOnMobile?: boolean;
 }
 
@@ -43,12 +44,12 @@ function useDocumentTitle(current: string | undefined): void {
 
 export function PageHeader({ items, right, hidden = false }: PageHeaderProps): ReactElement {
     useDocumentTitle(items.at(-1)?.label);
-    // スマホの幅では 3 段以上を並べると全部が「ラ…」のように切れるので、
-    // 出せる段のうち最後の 2 つだけを出す（それより上へはメニューから行ける）。
+    // 幅 1024px 未満では、右の行き先やログインと並んで 3 段以上が全部「ラ…」のように切れるので、
+    // 最後の 2 段（現在地を見出しに任せるときは、直上の 1 段）だけを出す（それより上へはメニューから行ける）。
     const mobileIndices = items
         .map((item, i) => (item.hideOnMobile ? -1 : i))
         .filter((i) => i >= 0)
-        .slice(-2);
+        .slice(items.some((item) => item.hideOnMobile) ? -1 : -2);
     return (
         // 横向きの iPhone では本文（#root）が左右のノッチを避けているので、帯の背景だけは画面の端まで伸ばす。
         <header
@@ -67,22 +68,24 @@ export function PageHeader({ items, right, hidden = false }: PageHeaderProps): R
                         {items.map((item, i) => {
                             const hiddenOnMobile = !mobileIndices.includes(i);
                             const firstOnMobile = i === mobileIndices[0];
+                            const isLast = i === items.length - 1;
+                            // 幅が足りなければ「…」で切れるので、画面の名前になる段は全文を title に持つ。
+                            const fullText =
+                                isLast || mobileIndices.length === 1 ? item.label : undefined;
                             return (
                                 <span
                                     // 表示名は重なりうる（表題が上の階層と同じ名前のノートなど）ので、リンク先を鍵にする。
-                                    key={
-                                        item.to ?? (i === items.length - 1 ? "current" : item.label)
-                                    }
+                                    key={item.to ?? (isLast ? "current" : item.label)}
                                     className={cn(
                                         "items-center gap-1",
-                                        hiddenOnMobile ? "hidden sm:flex" : "flex",
+                                        hiddenOnMobile ? "hidden lg:flex" : "flex",
                                         // 文字を大きくしたスマホの幅では、上の階層が 1 文字も読めなくなる。
                                         i !== mobileIndices.at(-1) && "@max-[17rem]/header:hidden",
                                         // 幅が足りないときは現在地から切り詰め、上の階層は、現在地が区切りを含めて
                                         // 4 文字分まで縮んでから縮める（名前の長い利用者がログインしているときなど）。
                                         // 縮み方は flex-shrink の比で決まるので、現在地の比をずっと大きくしておく
                                         // （上の階層を 0 にすると、現在地が縮みきったあと誰も縮まず、右の欄に重なる）。
-                                        i === items.length - 1
+                                        isLast
                                             ? "min-w-[4em] shrink-[10000] @max-[17rem]/header:min-w-0"
                                             : "min-w-0",
                                     )}
@@ -91,7 +94,7 @@ export function PageHeader({ items, right, hidden = false }: PageHeaderProps): R
                                         <span
                                             className={cn(
                                                 "mx-0.5 shrink-0 select-none text-border",
-                                                firstOnMobile && "hidden sm:inline",
+                                                firstOnMobile && "hidden lg:inline",
                                                 "@max-[17rem]/header:hidden",
                                             )}
                                         >
@@ -102,6 +105,7 @@ export function PageHeader({ items, right, hidden = false }: PageHeaderProps): R
                                         <Link
                                             to={item.to}
                                             search={item.search}
+                                            title={fullText}
                                             // 行の高さをヘッダーの高さに合わせ、帯のどこを押しても届くようにする。
                                             // 焦点の印は帯いっぱいだと他の部品の印と大きさがそろわないので、文字を包む箱に描く。
                                             className="group flex h-10 min-w-0 items-center px-1 text-wafuu-sumi-light transition-colors hover:text-wafuu-sumi focus-visible:outline-none"
@@ -123,7 +127,10 @@ export function PageHeader({ items, right, hidden = false }: PageHeaderProps): R
                                             </span>
                                         </button>
                                     ) : (
-                                        <span className="truncate font-medium text-wafuu-sumi">
+                                        <span
+                                            title={fullText}
+                                            className="truncate font-medium text-wafuu-sumi"
+                                        >
                                             {item.label}
                                         </span>
                                     )}
@@ -131,6 +138,7 @@ export function PageHeader({ items, right, hidden = false }: PageHeaderProps): R
                             );
                         })}
                     </nav>
+                    <SettingsSyncNotice />
                 </div>
                 {right}
             </div>

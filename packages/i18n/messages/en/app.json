@@ -35,6 +35,7 @@
     "settingsSync.syncError": "Could not sync settings. Settings on this device have been kept.",
     "settingsSync.sessionError": "Settings sync has been paused because your sign-in status could not be verified. Settings on this device have been kept.",
     "settingsSync.conflictError": "An update conflict occurred for {setting} settings. Settings on this device have been kept. Sync will resume when you change a setting.",
+    "settingsSync.errorLabel": "Sync error",
     "router.loginRequiredError": "Sign-in required",
     "router.loadMyGamesError": "Failed to load My Records",
     "router.gameNotFoundHeading": "Game record not found",
