@@ -1,4 +1,5 @@
 import type {
+    AiSupportSettings,
     GameResult,
     RoomClient,
     RoomClientStatus,
@@ -11,7 +12,8 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockBoardToSfen = vi.fn<() => Promise<string>>().mockResolvedValue("startpos");
-const mockUseIsMobile = vi.fn(() => false);
+/** 並び。three は盤の左右に列、two は盤の横に 1 列、stacked は縦向きのスマートフォン */
+const mockLayout = vi.fn((): "three" | "two" | "stacked" => "three");
 const mockGetLegalMoves = vi.fn<(sfen: string, moves?: string[]) => Promise<string[]>>();
 
 const PARSED_POSITION = {
@@ -109,12 +111,27 @@ vi.mock("./shogi-match/components/HandPiecesDisplay", () => ({
     HandPiecesDisplay: () => null,
 }));
 vi.mock("./shogi-match/components/BottomSheet", () => ({
-    BottomSheet: ({ children, open }: { children: React.ReactNode; open: boolean }) =>
-        open ? <div data-testid="bottom-sheet">{children}</div> : null,
+    BottomSheet: ({
+        children,
+        footer,
+        open,
+    }: {
+        children: React.ReactNode;
+        footer?: React.ReactNode;
+        open: boolean;
+    }) =>
+        open ? (
+            <div data-testid="bottom-sheet">
+                {children}
+                {footer}
+            </div>
+        ) : null,
 }));
 vi.mock("./shogi-match/utils/positionUtils", () => ({ boardToGrid: vi.fn(() => []) }));
 vi.mock("./shogi-match/hooks/useMediaQuery", () => ({
-    useIsMobile: () => mockUseIsMobile(),
+    ONLINE_THREE_COLUMNS_QUERY: "three",
+    ONLINE_TWO_COLUMNS_QUERY: "two",
+    useMediaQuery: (query: string) => query === mockLayout(),
 }));
 
 // ─── ヘルパー ─────────────────────────────────────────────────────────────────
@@ -172,6 +189,11 @@ function makeSnapshot(overrides: Partial<SnapshotPayload> = {}): SnapshotPayload
     };
 }
 
+function aiSupport(mode: "limited" | "unlimited", limitCount = 5): AiSupportSettings {
+    const player = { mode, limitCount: mode === "limited" ? limitCount : null };
+    return { b: player, w: player, searchDepth: null, searchTimeMs: 1000 };
+}
+
 function makeSubscribableClient(): {
     client: RoomClient;
     emit: (message: ServerMessage) => Promise<void>;
@@ -212,7 +234,12 @@ function eventMessage(payload: Extract<ServerMessage, { t: "event" }>["payload"]
     return { v: 1, t: "event", payload };
 }
 
-function moveMessage(eventId: number, usi: string, turn: "b" | "w"): ServerMessage {
+function moveMessage(
+    eventId: number,
+    usi: string,
+    turn: "b" | "w",
+    passRights: SnapshotPayload["passRights"] = null,
+): ServerMessage {
     return eventMessage({
         kind: "move",
         eventId,
@@ -220,7 +247,7 @@ function moveMessage(eventId: number, usi: string, turn: "b" | "w"): ServerMessa
         usi,
         turn,
         clock: makeSnapshot().clock,
-        passRights: null,
+        passRights,
     });
 }
 
@@ -245,6 +272,13 @@ function gameEndMessage(eventId: number, gameRecordId?: string): ServerMessage {
     };
 }
 
+/** 対局者の名前と時計の行 */
+function headerOf(name: string): HTMLElement {
+    const header = screen.getByTitle(name).closest<HTMLElement>(".rounded-lg");
+    if (!header) throw new Error(`no header for ${name}`);
+    return header;
+}
+
 function startReview(onStartReview: ReturnType<typeof vi.fn>): {
     moves: string[];
     gameRecordId: string | null;
@@ -261,7 +295,7 @@ afterEach(() => vi.useRealTimers());
 describe("OnlineGameView", () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        mockUseIsMobile.mockReturnValue(false);
+        mockLayout.mockReturnValue("three");
         mockGetLegalMoves.mockResolvedValue([]);
         mockParseSfen.mockImplementation(async () => structuredClone(PARSED_POSITION));
     });
@@ -416,10 +450,12 @@ describe("OnlineGameView", () => {
 
     // 横に倒したスマートフォンは幅が 768px を超えるので、CSS の幅の境目で出し分けると両方の並びが混ざる。
     it.each([
-        [true, "シートを開くボタン"],
-        [false, "欄のタブ"],
-    ])("スマートフォンの並び=%s のとき、棋譜と AI 解析の入口は%sだけになる", (isMobile) => {
-        mockUseIsMobile.mockReturnValue(isMobile);
+        ["stacked", "シートを開くボタン"],
+        ["two", "シートを開くボタン"],
+        ["three", "欄のタブ"],
+    ] as const)("並び=%s のとき、棋譜と AI 解析の入口は%sだけになる", (layout, _entry) => {
+        mockLayout.mockReturnValue(layout);
+        const usesSheets = layout !== "three";
         const { container } = render(
             <OnlineGameView
                 client={makeMockClient()}
@@ -435,16 +471,379 @@ describe("OnlineGameView", () => {
             />,
         );
         for (const name of ["棋譜", "AI解析"]) {
-            expect(screen.queryAllByRole("button", { name })).toHaveLength(isMobile ? 1 : 0);
-            expect(screen.queryAllByRole("tab", { name })).toHaveLength(isMobile ? 0 : 1);
+            expect(screen.queryAllByRole("button", { name })).toHaveLength(usesSheets ? 1 : 0);
+            expect(screen.queryAllByRole("tab", { name })).toHaveLength(usesSheets ? 0 : 1);
         }
-        expect(screen.queryAllByRole("button", { name: /詳細/ })).toHaveLength(isMobile ? 1 : 0);
         expect(container.innerHTML).not.toMatch(/md:(hidden|flex)/);
+    });
+
+    describe("AI 解析を出す相手", () => {
+        function makeAnalysis() {
+            return {
+                isAnalyzing: false,
+                topMoves: [{ usi: "7g7f", cp: 50, pv: ["7g7f"] }],
+                startAnalysis: vi.fn().mockResolvedValue(undefined),
+                cancelAnalysis: vi.fn().mockResolvedValue(undefined),
+            };
+        }
+
+        it.each(["three", "stacked"] as const)(
+            "「AI サポート」なしの部屋の対局者には終局まで出さず、終局後は開いているタブを変えずに足す（並び %s）",
+            async (layout) => {
+                mockLayout.mockReturnValue(layout);
+                const role = layout === "three" ? "tab" : "button";
+                const analysis = makeAnalysis();
+                const { client, emit } = makeSubscribableClient();
+                await act(async () => {
+                    render(
+                        <OnlineGameView
+                            client={client}
+                            snapshot={makeSnapshot({ eventId: 5, moves: FINAL_MOVES, turn: "w" })}
+                            seat="b"
+                            roomId="test-room"
+                            analysis={analysis}
+                        />,
+                    );
+                });
+                expect(screen.queryByRole(role, { name: "AI解析" })).toBeNull();
+                expect(screen.queryByRole("button", { name: "解析する" })).toBeNull();
+                expect(screen.getByRole(role, { name: "棋譜" })).toBeTruthy();
+
+                await emit(gameEndMessage(6));
+                fireEvent.click(screen.getByRole("button", { name: "盤面を見る" }));
+                if (layout === "three") {
+                    expect(
+                        screen.getByRole("tab", { name: "棋譜" }).getAttribute("aria-selected"),
+                    ).toBe("true");
+                }
+
+                // 終局後は、戻して見ている局面を解析でき、使用は届け出ない
+                fireEvent.click(screen.getByRole("button", { name: /^1手戻る$/ }));
+                fireEvent.click(screen.getByRole(role, { name: "AI解析" }));
+                fireEvent.click(screen.getByRole("button", { name: "解析する" }));
+                expect(analysis.startAnalysis).toHaveBeenCalledWith(
+                    expect.any(String),
+                    FINAL_MOVES.slice(0, 2),
+                );
+                expect(client.consumeAnalysis).not.toHaveBeenCalled();
+            },
+        );
+
+        it("回数を決めた部屋で相手が指してもシートは開かず、ボタンに残り回数が出る", async () => {
+            mockLayout.mockReturnValue("stacked");
+            const { client, emit } = makeSubscribableClient();
+            await act(async () => {
+                render(
+                    <OnlineGameView
+                        client={client}
+                        snapshot={makeSnapshot({
+                            turn: "w",
+                            settings: {
+                                ...makeSnapshot().settings,
+                                aiSupport: aiSupport("limited", 3),
+                            },
+                        })}
+                        seat="b"
+                        roomId="test-room"
+                        analysis={makeAnalysis()}
+                    />,
+                );
+            });
+            await emit(moveMessage(1, "3c3d", "b"));
+
+            expect(screen.queryByTestId("bottom-sheet")).toBeNull();
+            const button = screen.getByRole("button", { name: "AI解析 残り 3 回" });
+            expect(button.textContent).toBe("AI解析3");
+        });
+
+        it("「何回でも」の部屋では使用を 1 回届け出て、記録できなくても案内を出さない", async () => {
+            const analysis = makeAnalysis();
+            const { client, emit } = makeSubscribableClient();
+            await act(async () => {
+                render(
+                    <OnlineGameView
+                        client={client}
+                        snapshot={makeSnapshot({
+                            settings: {
+                                ...makeSnapshot().settings,
+                                aiSupport: aiSupport("unlimited"),
+                            },
+                        })}
+                        seat="b"
+                        roomId="test-room"
+                        analysis={analysis}
+                    />,
+                );
+            });
+            fireEvent.click(screen.getByRole("button", { name: "解析する" }));
+
+            expect(client.consumeAnalysis).toHaveBeenCalledTimes(1);
+            expect(analysis.startAnalysis).toHaveBeenCalledTimes(1);
+
+            await emit(errorMessage("DESYNC"));
+            expect(screen.queryByRole("alert")).toBeNull();
+
+            // 届け出の答えの後に拒まれた操作は、これまでどおり案内する
+            await emit(errorMessage("DESYNC"));
+            expect(screen.getByRole("alert").textContent).toContain("局面が更新されました");
+        });
+
+        it("局面が進むか、待ったの後に別の手になったら、前の解析を古いものとして示す", async () => {
+            mockLayout.mockReturnValue("stacked");
+            mockGetLegalMoves.mockResolvedValue(["7g7f"]);
+            const { client, emit } = makeSubscribableClient();
+            await act(async () => {
+                render(
+                    <OnlineGameView
+                        client={client}
+                        snapshot={makeSnapshot({
+                            moves: ["2g2f", "3c3d"],
+                            settings: {
+                                ...makeSnapshot().settings,
+                                aiSupport: aiSupport("unlimited"),
+                                takeback: true,
+                            },
+                        })}
+                        seat="b"
+                        roomId="test-room"
+                        analysis={makeAnalysis()}
+                    />,
+                );
+            });
+            expect(screen.queryByRole("button", { name: /詳細/ })).toBeNull();
+            fireEvent.click(screen.getByRole("button", { name: "AI解析" }));
+            fireEvent.click(screen.getByRole("button", { name: "解析する" }));
+            expect(screen.getByRole("button", { name: /詳細/ })).toBeTruthy();
+            expect(screen.getByText("この局面の解析")).toBeTruthy();
+            expect(screen.getByRole("button", { name: "指す" })).toBeTruthy();
+
+            await emit(moveMessage(1, "7g7f", "w"));
+            await emit(moveMessage(2, "8c8d", "b"));
+            expect(screen.queryByRole("button", { name: /詳細/ })).toBeNull();
+            expect(screen.getByText("2 手目の解析")).toBeTruthy();
+            expect(screen.queryByRole("button", { name: "指す" })).toBeNull();
+
+            for (const eventId of [3, 5, 7]) {
+                await emit(
+                    eventMessage({
+                        kind: "takeback_accepted",
+                        eventId,
+                        serverTs: 0,
+                        sfen: "after takeback",
+                        turn: "w",
+                        clock: makeSnapshot().clock,
+                        passRights: null,
+                    }),
+                );
+            }
+            await emit(moveMessage(8, "8c8d", "b"));
+            // 手数は解析したときと同じ 2 手目でも、指した手が違う
+            expect(screen.queryByRole("button", { name: /詳細/ })).toBeNull();
+            expect(screen.getByText("2 手目の解析")).toBeTruthy();
+        });
+    });
+
+    describe("対局中の操作の行", () => {
+        async function renderPlaying(
+            overrides: Partial<SnapshotPayload> = {},
+            seat: "b" | "s" = "b",
+        ) {
+            const subscribable = makeSubscribableClient();
+            await act(async () => {
+                render(
+                    <OnlineGameView
+                        client={subscribable.client}
+                        snapshot={makeSnapshot({
+                            moves: FINAL_MOVES.slice(0, 2),
+                            passRights: { b: 2, w: 2 },
+                            settings: {
+                                ...makeSnapshot().settings,
+                                passRights: { initialCount: 2 },
+                                takeback: true,
+                            },
+                            ...overrides,
+                        })}
+                        seat={seat}
+                        roomId="test-room"
+                    />,
+                );
+            });
+            return subscribable;
+        }
+        const actionNames = () =>
+            [...document.querySelectorAll("[data-game-actions] button")].map(
+                (button) => button.textContent,
+            );
+
+        it("手番が替わっても並びは同じで、使えない操作は消さずに無効にする", async () => {
+            mockLayout.mockReturnValue("stacked");
+            const { emit } = await renderPlaying();
+            const names = ["投了", "待った", "パス", "棋譜"];
+            expect(actionNames()).toEqual(names);
+            expect(screen.getByRole<HTMLButtonElement>("button", { name: "待った" }).disabled).toBe(
+                true,
+            );
+
+            await emit(moveMessage(1, "8h2b+", "w", { b: 2, w: 2 }));
+            expect(actionNames()).toEqual(names);
+            expect(screen.getByRole<HTMLButtonElement>("button", { name: "待った" }).disabled).toBe(
+                false,
+            );
+        });
+
+        it("手送りは、対局中の対局者には出さず、観戦者と終局後に出す", async () => {
+            const { emit } = await renderPlaying();
+            expect(screen.queryByRole("navigation")).toBeNull();
+            await emit(gameEndMessage(1));
+            fireEvent.click(screen.getByRole("button", { name: "盤面を見る" }));
+            expect(screen.getByRole("navigation")).toBeTruthy();
+        });
+
+        it("観戦者には対局中から手送りがある", async () => {
+            await renderPlaying({}, "s");
+            expect(screen.getByRole("navigation")).toBeTruthy();
+        });
+    });
+
+    describe("知らせの枠", () => {
+        const TAKEBACK_ROOM = {
+            eventId: 5,
+            moves: FINAL_MOVES,
+            turn: "w" as const,
+            settings: { ...makeSnapshot().settings, takeback: true },
+        };
+        const requested = (eventId: number) =>
+            eventMessage({ kind: "takeback_requested", eventId, serverTs: 0, seat: "b", ply: 3 });
+
+        async function renderRequester() {
+            const subscribable = makeSubscribableClient();
+            await act(async () => {
+                render(
+                    <OnlineGameView
+                        client={subscribable.client}
+                        snapshot={makeSnapshot(TAKEBACK_ROOM)}
+                        seat="b"
+                        roomId="test-room"
+                    />,
+                );
+            });
+            await subscribable.emit(requested(6));
+            return subscribable;
+        }
+
+        it("重なったら、対処の要る方を 1 つだけ出し、消えたら次を出す", async () => {
+            const { emit } = await renderRequester();
+            expect(screen.getByText("待った申請中。20 秒で取り下げます")).toBeTruthy();
+
+            vi.useFakeTimers();
+            await emit(errorMessage("DESYNC"));
+            expect(screen.getByRole("alert").textContent).toContain("局面が更新されました");
+            expect(screen.queryByText("待った申請中。20 秒で取り下げます")).toBeNull();
+
+            await act(async () => {
+                vi.advanceTimersByTime(5_000);
+            });
+            expect(screen.queryByRole("alert")).toBeNull();
+            expect(screen.getByText("待った申請中。20 秒で取り下げます")).toBeTruthy();
+        });
+
+        it.each([
+            ["takeback_rejected", "待ったは断られました"],
+            ["takeback_cancelled", "待ったに応答がありませんでした"],
+        ] as const)("%s で終わった申請の結果を 5 秒だけ出す", async (kind, text) => {
+            const { emit } = await renderRequester();
+            vi.useFakeTimers();
+            await emit(eventMessage({ kind, eventId: 7, serverTs: 0 }));
+            await act(async () => {
+                vi.advanceTimersByTime(1_000);
+            });
+            expect(screen.getByText(text)).toBeTruthy();
+            await act(async () => {
+                vi.advanceTimersByTime(4_000);
+            });
+            expect(screen.queryByText(text)).toBeNull();
+        });
+
+        it("自分で取り消した申請は、応答が無かったとは言わない", async () => {
+            const { client, emit } = await renderRequester();
+            fireEvent.click(screen.getByRole("button", { name: "取り消す" }));
+            expect(client.takebackCancel).toHaveBeenCalledTimes(1);
+
+            vi.useFakeTimers();
+            await emit(eventMessage({ kind: "takeback_cancelled", eventId: 7, serverTs: 0 }));
+            await act(async () => {
+                vi.advanceTimersByTime(1_000);
+            });
+            expect(screen.queryByText("待ったに応答がありませんでした")).toBeNull();
+        });
+
+        it("申請された側には、どの手の取り消しかを書いて尋ね、Esc では閉じない", async () => {
+            const { client, emit } = makeSubscribableClient();
+            await act(async () => {
+                render(
+                    <OnlineGameView
+                        client={client}
+                        snapshot={makeSnapshot({ ...TAKEBACK_ROOM, moves: ["7g7f"] })}
+                        seat="w"
+                        roomId="test-room"
+                    />,
+                );
+            });
+            await emit(requested(6));
+
+            const dialog = screen.getByRole("alertdialog", { name: "待ったの申請" });
+            expect(dialog.textContent).toMatch(/相手が .*7六歩.* の取り消しを申請しています/);
+            fireEvent.keyDown(dialog, { key: "Escape" });
+            expect(screen.getByRole("alertdialog")).toBeTruthy();
+
+            fireEvent.click(screen.getByRole("button", { name: "拒否する" }));
+            expect(client.takebackResponse).toHaveBeenCalledWith({ eventId: 6, accept: false });
+        });
+    });
+
+    it("終局したら、時計を終局した時刻で止め、手番の強調も消す", async () => {
+        vi.useFakeTimers();
+        const start = Date.now();
+        const { client, emit } = makeSubscribableClient();
+        await act(async () => {
+            render(
+                <OnlineGameView
+                    client={client}
+                    snapshot={makeSnapshot({ eventId: 5 })}
+                    seat="b"
+                    roomId="test-room"
+                />,
+            );
+        });
+        expect(headerOf("Alice").className).toContain("border-primary");
+        await act(async () => {
+            vi.advanceTimersByTime(4_000);
+        });
+        expect(headerOf("Alice").textContent).toContain("残り 09:56");
+
+        await emit(
+            eventMessage({
+                kind: "resign",
+                eventId: 6,
+                serverTs: start + 4_000,
+                seat: "b",
+                result: { winner: "w", reason: "resign" },
+            }),
+        );
+        await act(async () => {
+            vi.advanceTimersByTime(30_000);
+        });
+        expect(headerOf("Alice").textContent).toContain("残り 09:56");
+        expect(headerOf("Alice").className).not.toContain("border-primary");
+        expect(headerOf("Bob").className).not.toContain("border-primary");
     });
 
     it("後手番の mate は候補手と読み筋プレビューで同じ符号になる", async () => {
         const client = makeMockClient();
-        const snapshot = makeSnapshot({ turn: "w" });
+        const snapshot = makeSnapshot({
+            turn: "w",
+            settings: { ...makeSnapshot().settings, aiSupport: aiSupport("unlimited") },
+        });
         const startAnalysis = vi.fn().mockResolvedValue(undefined);
         const cancelAnalysis = vi.fn().mockResolvedValue(undefined);
         const view = (topMoves: { usi: string; mate: number; pv: string[] }[]) => (
@@ -482,15 +881,7 @@ describe("OnlineGameView", () => {
                 <OnlineGameView
                     client={client}
                     snapshot={makeSnapshot({
-                        settings: {
-                            ...settings,
-                            aiSupport: {
-                                b: { mode, limitCount: mode === "limited" ? 5 : null },
-                                w: { mode, limitCount: mode === "limited" ? 5 : null },
-                                searchDepth: null,
-                                searchTimeMs: 1000,
-                            },
-                        },
+                        settings: { ...settings, aiSupport: aiSupport(mode) },
                     })}
                     seat="b"
                     roomId="test-room"
@@ -500,13 +891,14 @@ describe("OnlineGameView", () => {
             return { analysis, client };
         }
 
-        it("サーバーへ送らない無制限モードの解析は、再接続中も手元で使える", async () => {
-            const { analysis } = renderWhileReconnecting("unlimited");
+        it("無制限モードの解析は、再接続中も手元で使え、使用の届け出は送らない", async () => {
+            const { analysis, client } = renderWhileReconnecting("unlimited");
             await act(async () => {});
 
             fireEvent.click(screen.getByRole("button", { name: "解析する" }));
 
             expect(analysis.startAnalysis).toHaveBeenCalledTimes(1);
+            expect(client.consumeAnalysis).not.toHaveBeenCalled();
         });
 
         it("使用回数をサーバーへ送る制限モードの解析は、再接続中は理由を示して止める", async () => {
@@ -664,7 +1056,7 @@ describe("OnlineGameView", () => {
             });
         });
 
-        it("結果ダイアログを閉じると盤面下に結果を出し、「結果を表示」で開き直せる", () => {
+        it("結果ダイアログを閉じると勝った側の名前に「勝ち」があり、「結果を表示」で開き直せる", () => {
             render(
                 <OnlineGameView
                     client={makeMockClient()}
@@ -675,14 +1067,15 @@ describe("OnlineGameView", () => {
                 />,
             );
 
-            // 帯は高さだけ確保し、ダイアログを開いている間は操作できない
+            // ダイアログを開いている間は、背後のボタンを操作できない
             expect(screen.queryByRole("button", { name: "結果を表示" })).toBeNull();
 
             fireEvent.click(screen.getByRole("button", { name: "盤面を見る" }));
 
             expect(screen.queryByRole("heading", { name: "Alice の勝ち" })).toBeNull();
             expect(screen.queryByRole("button", { name: "棋譜を開く" })).toBeNull();
-            expect(screen.getByText("Alice の勝ち（投了）")).toBeTruthy();
+            expect(screen.getAllByText("勝ち")).toHaveLength(1);
+            expect(headerOf("Alice").textContent).toContain("勝ち");
             expect(screen.getByRole("button", { name: "結果を表示" })).toBeTruthy();
 
             expect(document.activeElement).toBe(screen.getByRole("button", { name: "結果を表示" }));
@@ -716,7 +1109,7 @@ describe("OnlineGameView", () => {
             });
 
             expect(screen.queryByRole("dialog")).toBeNull();
-            expect(screen.getByText("Alice の勝ち（投了）")).toBeTruthy();
+            expect(headerOf("Alice").textContent).toContain("勝ち");
             expect(screen.getByRole("button", { name: "結果を表示" })).toBeTruthy();
         });
 
@@ -758,7 +1151,7 @@ describe("OnlineGameView", () => {
             await emit(gameEndMessage(7, "record-1"));
 
             expect(screen.queryByRole("heading", { name: "Alice の勝ち" })).toBeNull();
-            expect(screen.getByText("Alice の勝ち（投了）")).toBeTruthy();
+            expect(headerOf("Alice").textContent).toContain("勝ち");
             expect(screen.getByRole("button", { name: "結果を表示" })).toBeTruthy();
         });
 
@@ -1037,7 +1430,7 @@ describe("OnlineGameView", () => {
             const board = screen.getByTestId("shogi-board");
             expect(board.dataset.lastMove).toBe("2b");
             fireEvent.click(screen.getByRole("button", { name: "1手戻る" }));
-            expect(screen.getByText("2/3手")).toBeTruthy();
+            expect(screen.getByText("2/3")).toBeTruthy();
             expect(board.dataset.lastMove).toBe("3d");
             fireEvent.click(screen.getByRole("button", { name: "最初へ戻る" }));
             expect(board.dataset.lastMove).toBe("");
@@ -1069,10 +1462,8 @@ describe("OnlineGameView", () => {
             expect(screen.queryByText("4.")).toBeNull();
 
             fireEvent.click(screen.getByRole("button", { name: "棋譜をコピー" }));
-            expect((await screen.findByRole("alert")).textContent).toContain("ダウンロード");
-            fireEvent.click(screen.getByRole("button", { name: "棋譜をコピー" }));
+            fireEvent.click(await screen.findByRole("button", { name: "コピーできません" }));
             await screen.findByRole("button", { name: "コピーしました！" });
-            expect(screen.queryByRole("alert")).toBeNull();
             const kif: string = writeText.mock.lastCall?.[0];
             const numberedLines = kif.split("\n").filter((line) => /^ +\d+ /.test(line));
             expect(numberedLines).toHaveLength(4);
@@ -1260,7 +1651,7 @@ describe("OnlineGameView", () => {
             await emit(errorMessage("SPECTATOR_FORBIDDEN"));
 
             expect(screen.getByRole("alert").textContent).toBe(
-                "この画面からは操作できません。別のタブやウィンドウで対局中の場合は、そちらで続けてください。",
+                "この画面では操作できません。対局中のタブかウィンドウで続けてください",
             );
             expect(client.sync).not.toHaveBeenCalled();
             expect(client.disconnect).not.toHaveBeenCalled();
@@ -1589,10 +1980,10 @@ describe("OnlineGameView", () => {
             });
         });
 
-        it.each([false, true])(
-            "成り選択を取り消すと指し手を送らない（狭幅 %s）",
-            async (mobile) => {
-                mockUseIsMobile.mockReturnValue(mobile);
+        it.each(["three", "stacked"] as const)(
+            "成り選択を取り消すと指し手を送らない（並び %s）",
+            async (layout) => {
+                mockLayout.mockReturnValue(layout);
                 mockGetLegalMoves.mockResolvedValue(["7g7f", "7g7f+"]);
                 const { client } = makeSubscribableClient();
                 await act(async () => {
@@ -1905,7 +2296,9 @@ describe("OnlineGameView", () => {
                 expect(requestFullSnapshot).not.toHaveBeenCalled();
 
                 await parsing.fail(snapshot.sfen);
-                expect(screen.getByText(LOAD_FAILED)).toBeTruthy();
+                // 枠は 1 つなので、待てば直りうる再接続のほうを知らせる
+                expect(screen.getByText("再接続中...")).toBeTruthy();
+                expect(screen.queryByText(LOAD_FAILED)).toBeNull();
                 expect(requestFullSnapshot).not.toHaveBeenCalled();
 
                 for (let i = 0; i < 4; i += 1) {
@@ -2078,7 +2471,9 @@ describe("OnlineGameView", () => {
             );
 
             expect(screen.getByRole("heading", { name: "Bob の勝ち" })).toBeTruthy();
-            expect(screen.getByText("Bob の勝ち（連続王手の千日手）")).toBeTruthy();
+            expect(screen.getByText("連続王手の千日手")).toBeTruthy();
+            expect(headerOf("Bob").textContent).toContain("勝ち");
+            expect(headerOf("Alice").textContent).not.toContain("勝ち");
         });
 
         it("送った指し手が反則と判定されたら、その手を記録せずに反則負けで終える", async () => {
@@ -2114,15 +2509,15 @@ describe("OnlineGameView", () => {
                 }),
             );
 
-            expect(screen.getByText("Bob の勝ち（反則）")).toBeTruthy();
+            expect(screen.getByRole("heading", { name: "Bob の勝ち" })).toBeTruthy();
+            expect(screen.getByText("反則")).toBeTruthy();
             expect(screen.getByText("まだ指し手がありません")).toBeTruthy();
             expect(startReview(onStartReview)).toMatchObject({ moves: [] });
         });
     });
 
     describe("詰みの申告が拒まれたとき", () => {
-        const NOTICE =
-            "サーバーではこの局面を詰みと判定しませんでした。指せる手が表示されないときは、投了で対局を終えてください。";
+        const NOTICE = "サーバーは詰みと判定しませんでした。指せる手が無ければ投了してください";
 
         async function renderDeclared(): Promise<{
             client: RoomClient;
