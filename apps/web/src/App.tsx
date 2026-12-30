@@ -8,7 +8,8 @@ import { HeaderNav } from "./components/HeaderNav";
 import { PageHeader } from "./components/PageHeader";
 import { useAccountNnue } from "./hooks/useAccountNnue";
 import { usePlaySaves } from "./hooks/usePlaySaves";
-import { clearPlayHandoff, readPlayHandoff } from "./lib/playHandoff";
+import { clearEditedStart, createEditedStartKeeper, readPlayOpening } from "./lib/editedStart";
+import { clearPlayHandoff } from "./lib/playHandoff";
 import { createWebEngineOptions, createWebWasmEngineClient } from "./platform/wasm-engine-client";
 
 const panelEngine = createWebWasmEngineClient();
@@ -30,8 +31,9 @@ function App() {
     }>({ label: t("app.play.currentPositionLabel"), sfen: "startpos", moves: [] });
     // 棋譜ビューアの「この局面から対局」などから引き継がれた局面。あれば、その局面を読み込んだ
     // 検討の状態で開く（対局は始めない。先後・相手・持ち時間を選んでから「対局開始」を押す）。
-    // 読むのは最初の描画の 1 回だけ。
-    const [initialReview] = useState(readPlayHandoff);
+    // 引き継ぎが無ければ、この画面で編集していた開始局面に戻す。読むのは最初の描画の 1 回だけ。
+    const [opening] = useState(readPlayOpening);
+    const [keepEditedStart] = useState(() => createEditedStartKeeper(opening.restored));
     // 対局中（一時停止を含む）にページを離れる前に確かめる（ヘッダーのリンクの押し間違いで対局を
     // 止めないようにする）。端末に残せていれば、再読み込みでは確かめない（続きから指せる）。
     const [isInMatch, setIsInMatch] = useState(false);
@@ -70,7 +72,7 @@ function App() {
                 挟むと中央寄せが効かず常時横スクロールになる。 */}
             <main className="flex w-full flex-col gap-3 pt-3">
                 <ShogiMatch
-                    key={initialReview ? "review" : "normal"}
+                    key={opening.review ? "review" : "normal"}
                     engineOptions={engineOptions}
                     isDevMode={isDevMode}
                     manifestUrl={nnueManifestUrl}
@@ -80,12 +82,15 @@ function App() {
                     aiIconUrl={`${import.meta.env.BASE_URL}ramu.jpeg`}
                     dogSoundBaseUrl={`${import.meta.env.BASE_URL}sounds/dog/v1/`}
                     onPositionSnapshot={(snapshot) => setPanelPosition(snapshot)}
-                    initialReview={initialReview}
+                    initialReview={opening.review}
+                    openEditorOnReady={opening.editing}
+                    onPlayStartEdited={keepEditedStart}
                     // 対局専用の画面。棋譜を調べる・検討するのは研究ノートで行う。
                     screen="play"
                     onPlayPhaseChange={(phase) => {
                         setIsInMatch(phase === "playing" || phase === "paused");
                         if (phase === "setup") onLeaveMatch();
+                        if (phase === "playing") clearEditedStart();
                     }}
                     onPlayReady={clearPlayHandoff}
                     playSaves={saves}
