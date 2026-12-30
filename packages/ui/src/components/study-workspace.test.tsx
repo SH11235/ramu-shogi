@@ -321,6 +321,12 @@ const selectAndStartReading = (mode: "読む" | "詰み"): void => {
 };
 const navigation = () => within(screen.getByRole("navigation", { name: "局面の移動" }));
 const moveList = () => screen.getByRole("region", { name: "棋譜と変化" });
+/** 棋譜の欄の上の、本譜と変化のどちらを見ているかの行。 */
+const lineStatus = () => {
+    const row = moveList().querySelector<HTMLElement>("[data-study-line-status]");
+    if (!row) throw new Error("本譜・変化の行がありません");
+    return within(row);
+};
 /** 棋譜の欄で、表記にその文字列を含む手を押す。 */
 const selectMove = (label: string): void => {
     const button = within(moveList())
@@ -2835,7 +2841,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         fireEvent.click(navigation().getByRole("button", { name: "1 手進む（→）" }));
         expect(currentMove()).toContain("☗7六歩");
         fireEvent.click(within(moveList()).getByRole("button", { name: /変化\s*☗5六歩/ }));
-        expect(within(moveList()).getByText("変化を表示中")).toBeTruthy();
+        expect(lineStatus().getByText("変化")).toBeTruthy();
         expect(within(moveList()).queryByRole("button", { name: "本譜と入れ替える" })).toBeNull();
         expect(within(moveList()).queryByRole("button", { name: /削除/ })).toBeNull();
 
@@ -2864,11 +2870,11 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             ]),
         );
         expect(currentMove()).toContain("☗5六歩(57)");
-        expect(within(moveList()).getByText("変化を表示中")).toBeTruthy();
+        expect(lineStatus().getByText("変化")).toBeTruthy();
 
         // 本譜に戻ると、足した変化が枝として見える。
         fireEvent.click(within(moveList()).getByRole("button", { name: "本譜に戻る" }));
-        expect(within(moveList()).queryByText("変化を表示中")).toBeNull();
+        expect(lineStatus().queryByText("変化")).toBeNull();
         expect(
             within(moveList()).getByRole("button", { name: /変化\s*☗5六歩\(57\)\s*1 手/ }),
         ).toBeTruthy();
@@ -2939,7 +2945,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         render(<Harness initialDoc={branched} />);
         const treeButton = within(moveList()).getByRole("button", { name: "木で見る" });
         const statusRow = treeButton.closest<HTMLElement>("[data-study-line-status]");
-        expect(statusRow?.textContent).toContain("本譜を表示中");
+        expect(statusRow?.textContent).toContain("本譜");
         // クリックでボタンにフォーカスが移らないブラウザと同じく、フォーカスは移さずに押す。
         fireEvent.click(treeButton);
         const dialog = screen.getByRole("dialog", { name: "変化の木" });
@@ -3171,7 +3177,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         await act(async () => {
             fireEvent.click(screen.getByLabelText(/^5f 空マス/, { selector: "button" }));
         });
-        await waitFor(() => expect(within(moveList()).getByText("変化を表示中")).toBeTruthy());
+        await waitFor(() => expect(lineStatus().getByText("変化")).toBeTruthy());
         onOps.mockClear();
 
         fireEvent.click(within(moveList()).getByRole("button", { name: "本譜と入れ替える" }));
@@ -3184,7 +3190,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             },
         ]);
         // 見ている手順が本譜になり、元の本譜（☗7六歩）が変化として並ぶ。
-        await waitFor(() => expect(within(moveList()).queryByText("変化を表示中")).toBeNull());
+        await waitFor(() => expect(lineStatus().queryByText("変化")).toBeNull());
         expect(currentMove()).toContain("☗5六歩(57)");
         expect(
             within(moveList()).getByRole("button", { name: /変化\s*☗7六歩\(77\)\s*\d+ 手/ }),
@@ -3249,10 +3255,10 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
                 analysis={analysis}
             />,
         );
-        const open = screen.getByRole("button", { name: "定跡用に書き出す" });
+        fireEvent.click(screen.getByRole("button", { name: "ファイル保存" }));
         expect(readBookRecords).not.toHaveBeenCalled();
-        fireEvent.click(open);
-        const dialog = within(await screen.findByRole("dialog"));
+        fireEvent.click(screen.getByRole("button", { name: "定跡用に書き出す" }));
+        const dialog = within(await screen.findByRole("dialog", { name: "定跡用に書き出す" }));
         expect(dialog.getByText("4 回・3 局面")).toBeDefined();
         expect(dialog.getByText("下限に届かない局面 1 (通す 0)")).toBeDefined();
         expect(dialog.getByText("1,234")).toBeDefined();
@@ -3309,6 +3315,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             ).toBe("true"),
         );
         expect(bookStore.readBookRecords).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "ファイル保存" }));
         fireEvent.click(screen.getByRole("button", { name: "定跡用に書き出す" }));
         const dialog = await screen.findByRole("dialog", { name: "定跡用に書き出す" });
         expect(within(dialog).getByText("木で読む印 1")).toBeDefined();
@@ -4094,7 +4101,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         render(<Harness initialDoc={branched} initialNodeId={ids[1]} />);
         expect(currentMove()).toContain("7六歩");
         const list = within(moveList());
-        expect(list.queryByText("変化を表示中")).toBeNull();
+        expect(lineStatus().queryByText("変化")).toBeNull();
         expect(list.queryByRole("button", { name: "本譜と入れ替える" })).toBeNull();
         expect(list.queryByRole("button", { name: "いま見ている変化を削除" })).toBeNull();
     });

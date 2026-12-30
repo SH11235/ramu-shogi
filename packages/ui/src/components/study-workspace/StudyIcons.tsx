@@ -138,6 +138,24 @@ export function AddBranchIcon({ className }: IconProps): ReactElement {
     );
 }
 
+/** 変化から本譜へ戻る。 */
+export function ReturnToMainLineIcon({ className }: IconProps): ReactElement {
+    return (
+        <StrokeIcon className={className}>
+            <path d="M9 5L4 10l5 5M4 10h10a6 6 0 0 1 6 6v3" />
+        </StrokeIcon>
+    );
+}
+
+/** 変化を一番上（本譜）に入れ替える。 */
+export function PromoteLineIcon({ className }: IconProps): ReactElement {
+    return (
+        <StrokeIcon className={className}>
+            <path d="M5 4h14M12 20V9M7 14l5-5 5 5" />
+        </StrokeIcon>
+    );
+}
+
 /** 削除。 */
 export function TrashIcon({ className }: IconProps): ReactElement {
     return (

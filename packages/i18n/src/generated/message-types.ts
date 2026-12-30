@@ -3084,7 +3084,6 @@ export interface MessageArgs {
     "study.candidates.previousDepthLabelWithDepth": { "depth": string | number };
     "study.candidates.readSourceLabel": undefined;
     "study.candidates.readingDepthLabel": { "depth": string | number };
-    "study.candidates.readingGroupLabel": undefined;
     "study.candidates.readingLabel": undefined;
     "study.candidates.readingSolvedLabel": undefined;
     "study.candidates.recordedListLabel": { "depth": string | number };
@@ -3096,6 +3095,7 @@ export interface MessageArgs {
     "study.candidates.stopButton": undefined;
     "study.candidates.stoppedAtDepthLabel": { "depth": string | number };
     "study.candidates.stoppedLabel": undefined;
+    "study.candidates.treeReadShortButton": undefined;
     "study.comment.unsavedLabel": undefined;
     "study.commentBox.autosaveLabel": undefined;
     "study.commentBox.changedDraftMessage": undefined;
@@ -3354,8 +3354,6 @@ export interface MessageArgs {
     "study.moveList.recordedValueLabel": undefined;
     "study.moveList.returnToMainLineButton": undefined;
     "study.moveList.returnToMainLinePlyButton": { "ply": string | number; "total": string | number };
-    "study.moveList.showingMainLineLabel": undefined;
-    "study.moveList.showingVariationLabel": undefined;
     "study.moveList.treeMarkBadge": undefined;
     "study.moveList.treeMarkLabel": undefined;
     "study.moveList.unsavedBadge": undefined;

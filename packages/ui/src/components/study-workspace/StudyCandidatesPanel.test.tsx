@@ -64,7 +64,7 @@ it("パスを隠した読み筋の各操作はフォーカスとクリックで�
     }
 });
 
-it("詰めた欄では、定跡の木への印を候補手の一覧の後ろに置く", () => {
+it("定跡の木への印は、送らずに押せるよう候補手の一覧より前の見出しの行に置く", () => {
     const { doc, ids } = createTestStudy([cp(1)]);
     const note = applyStudyOps(doc, [putScoreOp(ids[0], cp(2), { pv: ["7g7f"] })]);
     const node = buildStudyViewTree(note, TEST_LAYER_ID).tree.nodes.get(ids[0]);
@@ -89,15 +89,15 @@ it("詰めた欄では、定跡の木への印を候補手の一覧の後ろに�
             />
         </TooltipProvider>
     );
-    const treeFollowsList = () => {
+    const { rerender } = render(view(false));
+    for (const compact of [false, true]) {
+        rerender(view(compact));
         const tree = screen.getByRole("button", { name: "この先を木で読む" });
         const list = screen.getByRole("list");
-        return Boolean(list.compareDocumentPosition(tree) & Node.DOCUMENT_POSITION_FOLLOWING);
-    };
-    const { rerender } = render(view(false));
-    expect(treeFollowsList()).toBe(false);
-    rerender(view(true));
-    expect(treeFollowsList()).toBe(true);
+        expect(Boolean(tree.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(
+            true,
+        );
+    }
 });
 
 it("英語では、候補手と読み筋を棋譜の一覧と同じ表記にする", async () => {

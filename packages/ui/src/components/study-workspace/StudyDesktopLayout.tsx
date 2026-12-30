@@ -1,9 +1,6 @@
 import { cn } from "@shogi/design-system";
 import type { CSSProperties, ReactElement, ReactNode, RefObject } from "react";
-import { useState } from "react";
-
-/** 盤の下の操作の行の高さ（1 段のとき）。測るまでの値。 */
-const ACTION_BAR_HEIGHT_PX = 55;
+import { STUDY_ACTION_BAR_HEIGHT_PX } from "./StudyActionBar";
 
 /**
  * PC・タブレットの評価値グラフと、その上に重ねるコメント欄。
@@ -103,17 +100,6 @@ export function StudyDesktopLayout({
     candidatesPanel: ReactNode;
     moveList: ReactNode;
 }): ReactElement {
-    // 盤の下の行は、盤の幅が足りないと 2 段に折り返して高くなる。その高さを測って盤の高さの式に入れる
-    // （折り返すと盤は縮み、縮めば幅はさらに狭くなるので、折り返したままで落ち着く）。
-    const [actionBarHeight, setActionBarHeight] = useState(ACTION_BAR_HEIGHT_PX);
-    const observeActionBar = (element: HTMLDivElement | null) => {
-        if (!element) return;
-        const update = () => setActionBarHeight(Math.ceil(element.getBoundingClientRect().height));
-        update();
-        const observer = new ResizeObserver(update);
-        observer.observe(element);
-        return () => observer.disconnect();
-    };
     const graphWithComment = (
         <GraphWithComment
             graphPanel={graphPanel}
@@ -177,7 +163,9 @@ export function StudyDesktopLayout({
                     "h-[var(--study-grid-height,calc(100dvh-9.75rem))] grid-rows-[auto_minmax(0,1fr)]",
                 fitTablet && "h-[var(--study-grid-height)] grid-rows-[minmax(0,1fr)_auto]",
             )}
-            style={{ "--study-action-bar-height": `${actionBarHeight}px` } as CSSProperties}
+            style={
+                { "--study-action-bar-height": `${STUDY_ACTION_BAR_HEIGHT_PX}px` } as CSSProperties
+            }
         >
             <div
                 // 持ち駒は対局画面と同じく盤の左右に置く（盤の上下を詰めて 1 画面に収める）。
@@ -200,11 +188,7 @@ export function StudyDesktopLayout({
                     {navBar}
                 </Lockable>
                 {/* 盤の下の行は、局面の移動に寄せて置く（盤の高さを 1px でも多く残す）。 */}
-                {!fitTablet && (
-                    <div ref={observeActionBar} className="-mt-1.5 w-full">
-                        {actionBar}
-                    </div>
-                )}
+                {!fitTablet && <div className="-mt-1.5 w-full">{actionBar}</div>}
             </div>
             {isWide && (
                 <Lockable locked={locked} className="col-span-2 min-w-0">
@@ -245,11 +229,7 @@ export function StudyDesktopLayout({
                     {moveList}
                 </Lockable>
             )}
-            {fitTablet && (
-                <div ref={observeActionBar} className="col-span-2">
-                    {actionBar}
-                </div>
-            )}
+            {fitTablet && <div className="col-span-2">{actionBar}</div>}
         </div>
     );
 }

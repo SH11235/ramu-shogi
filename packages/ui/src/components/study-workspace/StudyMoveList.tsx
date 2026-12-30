@@ -26,7 +26,13 @@ import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { formatEval, kifuEvalAdvantage } from "../shogi-match/utils/kifFormat";
 import { StudyAiBadge, type StudyAiComparison } from "./StudyAiComparison";
 import { StudyIconButton } from "./StudyIconButton";
-import { BranchIcon, CommentIcon, TrashIcon } from "./StudyIcons";
+import {
+    BranchIcon,
+    CommentIcon,
+    PromoteLineIcon,
+    ReturnToMainLineIcon,
+    TrashIcon,
+} from "./StudyIcons";
 import {
     formatStudyScore,
     studyBestCandidate,
@@ -93,6 +99,18 @@ function MissingScore(): ReactElement {
             </span>
             <span className="sr-only">{t("study.moveList.noValueLabel")}</span>
         </>
+    );
+}
+
+/** 「木で読む」の印。印の無い行をずらさないよう、指し手の後ろに出す。 */
+function TreeMark(): ReactElement {
+    return (
+        <span
+            title={t("study.moveList.treeMarkLabel")}
+            className="shrink-0 text-xs text-wafuu-sumi-light"
+        >
+            {t("study.moveList.treeMarkBadge")}
+        </span>
     );
 }
 
@@ -276,6 +294,54 @@ export function StudyMoveList({
         return () => observer.disconnect();
     }, [currentNodeId]);
 
+    const iconClass = "border-border bg-background md:h-8 md:w-8";
+    // 使えないボタンも場所を残し、本譜と変化を行き来しても隣のボタンを動かさない。
+    const emptySlot = <span aria-hidden="true" className="h-10 w-10 shrink-0 md:h-8 md:w-8" />;
+    const lineActions = (
+        <>
+            {!compact &&
+                (onMainLine ? (
+                    emptySlot
+                ) : (
+                    <StudyIconButton
+                        data-usage-action="study.back_to_main"
+                        className={iconClass}
+                        label={t("study.moveList.returnToMainLineButton")}
+                        onClick={onBackToMainLine}
+                    >
+                        <ReturnToMainLineIcon />
+                    </StudyIconButton>
+                ))}
+            {onPromoteToMainLine &&
+                (onMainLine ? (
+                    emptySlot
+                ) : (
+                    <StudyIconButton
+                        data-usage-action="study.promote_variation"
+                        className={iconClass}
+                        label={t("study.moveList.promoteVariationButton")}
+                        onClick={onPromoteToMainLine}
+                    >
+                        <PromoteLineIcon />
+                    </StudyIconButton>
+                ))}
+            {onRequestDeleteVariation &&
+                (deletableHeadId ? (
+                    <StudyIconButton
+                        data-usage-action="study.delete_variation"
+                        className={iconClass}
+                        label={t("study.moveList.deleteCurrentVariationButton")}
+                        onClick={(event) =>
+                            onRequestDeleteVariation(deletableHeadId, event.currentTarget)
+                        }
+                    >
+                        <TrashIcon />
+                    </StudyIconButton>
+                ) : (
+                    emptySlot
+                ))}
+        </>
+    );
     const treeButton = onOpenTree && (
         <button
             data-usage-action="study.tree_view"
@@ -283,51 +349,17 @@ export function StudyMoveList({
             ref={treeButtonRef}
             onClick={onOpenTree}
             title={t("study.moveList.openTreeButtonLabel")}
-            className={actionClass}
+            // 文字が入りきらない言語では、折り返した文字を高さで切って絵だけを見せる。
+            className={cn(
+                actionClass,
+                "min-w-10 shrink flex-wrap content-start overflow-hidden md:min-w-8",
+            )}
         >
-            <BranchIcon className="h-3.5 w-3.5" />
-            {/* 狭い画面で変化の操作と並ぶときは絵だけにし、「変化を表示中」を切らさない。 */}
-            <span className={cn(compact && !onMainLine && "sr-only")}>
-                {t("study.moveList.openTreeButton")}
+            <span className="flex h-full shrink-0 items-center">
+                <BranchIcon className="h-3.5 w-3.5" />
             </span>
+            <span>{t("study.moveList.openTreeButton")}</span>
         </button>
-    );
-
-    const variationActions = !onMainLine && (
-        <>
-            {!compact && (
-                <button
-                    data-usage-action="study.back_to_main"
-                    type="button"
-                    onClick={onBackToMainLine}
-                    className={actionClass}
-                >
-                    {t("study.moveList.returnToMainLineButton")}
-                </button>
-            )}
-            {onPromoteToMainLine && (
-                <button
-                    data-usage-action="study.promote_variation"
-                    type="button"
-                    onClick={onPromoteToMainLine}
-                    className={actionClass}
-                >
-                    {t("study.moveList.promoteVariationButton")}
-                </button>
-            )}
-            {deletableHeadId && onRequestDeleteVariation && (
-                <StudyIconButton
-                    data-usage-action="study.delete_variation"
-                    className="border-border bg-background md:h-8 md:w-8"
-                    label={t("study.moveList.deleteCurrentVariationButton")}
-                    onClick={(event) =>
-                        onRequestDeleteVariation(deletableHeadId, event.currentTarget)
-                    }
-                >
-                    <TrashIcon />
-                </StudyIconButton>
-            )}
-        </>
     );
 
     return (
@@ -336,7 +368,8 @@ export function StudyMoveList({
             aria-label={t("study.moveList.heading")}
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
-                "flex min-h-0 flex-col gap-2 p-3",
+                "flex min-h-0 flex-col",
+                compact ? "gap-1 p-2" : "gap-2 p-3",
                 className,
             )}
         >
@@ -344,28 +377,22 @@ export function StudyMoveList({
             <div
                 data-study-line-status=""
                 className={cn(
-                    "flex h-11 shrink-0 items-center justify-between gap-1 rounded px-1 text-xs md:h-10 md:px-1.5",
+                    "flex h-10 shrink-0 items-center justify-between gap-1 rounded px-1 text-xs md:px-1.5",
                     onMainLine
                         ? "bg-wafuu-washi text-wafuu-sumi-light"
                         : "bg-wafuu-washi-warm text-wafuu-sumi",
                 )}
             >
-                <span className="flex min-w-0 items-center gap-1">
-                    {!onMainLine && <BranchIcon className="h-3.5 w-3.5 shrink-0" />}
-                    <span className="truncate">
-                        {onMainLine
-                            ? t("study.moveList.showingMainLineLabel")
-                            : t("study.moveList.showingVariationLabel")}
-                    </span>
+                <span className="shrink-0">
+                    {onMainLine
+                        ? t("study.moveList.mainLineBadge")
+                        : t("study.moveList.variationBadge")}
                 </span>
-                <div className="flex shrink-0 items-center gap-1">
-                    {compact && variationActions}
+                <div className="flex min-w-0 items-center justify-end gap-1">
+                    {lineActions}
                     {treeButton}
                 </div>
             </div>
-            {!compact && variationActions && (
-                <div className="flex shrink-0 flex-wrap items-center gap-1">{variationActions}</div>
-            )}
             {comparing && (
                 <div className="flex max-h-32 shrink-0 flex-wrap gap-1.5 overflow-y-auto p-0.5">
                     {comparison.ais.map((ai) =>
@@ -436,6 +463,9 @@ export function StudyMoveList({
                     className={cn(
                         rowGrid,
                         "sticky top-0 z-10 border border-transparent border-b-border bg-card px-1.5 pb-1 text-xs text-wafuu-sumi-light",
+                        // 低い画面では、見出しの代わりに棋譜を 1 行多く見せる。
+                        compact &&
+                            "[@media(max-height:600px)]:h-0 [@media(max-height:600px)]:overflow-hidden [@media(max-height:600px)]:border-0 [@media(max-height:600px)]:p-0",
                     )}
                     aria-hidden={comparing ? undefined : true}
                 >
@@ -648,17 +678,8 @@ function VariationButton({
                         ? t("study.moveList.mainLineBadge")
                         : t("study.moveList.variationBadge")}
                 </span>
-                <span className="shrink-0 whitespace-nowrap text-wafuu-sumi">
-                    {requested !== undefined && (
-                        <span
-                            title={requested ? t("study.moveList.treeMarkLabel") : undefined}
-                            className="inline-block w-5 text-center text-xs text-wafuu-sumi-light"
-                        >
-                            {requested ? t("study.moveList.treeMarkBadge") : ""}
-                        </span>
-                    )}
-                    {siblingLabel}
-                </span>
+                <span className="shrink-0 whitespace-nowrap text-wafuu-sumi">{siblingLabel}</span>
+                {requested && <TreeMark />}
                 {/* 欄が狭いときは手数を次の行へ送り、右の削除のボタンに文字を重ねない。 */}
                 <span className="whitespace-nowrap">
                     {t("study.moveList.variationLengthLabel", { count: length })}
@@ -734,14 +755,6 @@ function StudyMoveName({
             {/* 指し手は切らずに出す。狭いときは、折り返した移動元を高さで隠して先に省き、コメントなどの印は
                 入る分だけ出す。 */}
             <span className="flex min-w-0 items-center gap-1 overflow-hidden">
-                {requested !== undefined && (
-                    <span
-                        title={requested ? t("study.moveList.treeMarkLabel") : undefined}
-                        className="w-5 shrink-0 text-center text-xs text-wafuu-sumi-light"
-                    >
-                        {requested ? t("study.moveList.treeMarkBadge") : ""}
-                    </span>
-                )}
                 <span
                     title={label}
                     className="flex h-5 min-w-min flex-wrap overflow-hidden whitespace-nowrap text-wafuu-sumi"
@@ -749,6 +762,7 @@ function StudyMoveName({
                     <span>{origin ? label.slice(0, -origin.length) : label}</span>
                     {origin && <span>{origin}</span>}
                 </span>
+                {requested && <TreeMark />}
                 {unsaved && (
                     <span
                         role="img"

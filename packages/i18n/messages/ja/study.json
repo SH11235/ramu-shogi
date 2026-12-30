@@ -129,7 +129,6 @@
     "candidates.previousDepthLabelWithDepth": "深さ {depth}（前の段）",
     "candidates.readSourceLabel": "読む",
     "candidates.readingDepthLabel": "深さ {depth} を読んでいます",
-    "candidates.readingGroupLabel": "読み",
     "candidates.readingLabel": "読んでいます",
     "candidates.recordedListLabel": "記録（深さ {depth}）",
     "candidates.resultSourceLabel": "{source}（深さ {depth}）",
@@ -368,8 +367,6 @@
     "moveList.plyColumn": "手",
     "moveList.promoteVariationButton": "本譜と入れ替える",
     "moveList.returnToMainLineButton": "本譜に戻る",
-    "moveList.showingMainLineLabel": "本譜を表示中",
-    "moveList.showingVariationLabel": "変化を表示中",
     "moveList.treeMarkBadge": "木",
     "moveList.treeMarkLabel": "木で読む印",
     "moveList.unsavedBadge": "未保存",
@@ -673,5 +670,6 @@
     "analysisSettings.fullRunPausesDescription": "いまの局面の解析は休み、全体の解析が終わると続きを読みます。",
     "readMode.lockedDuringFullRun": "全体の解析が終わるか、止めると操作できます",
     "moveList.returnToMainLinePlyButton": "本譜へ（{ply} / {total} 手目）",
-    "analysisSettings.addNnueShortButton": "AI を追加"
+    "analysisSettings.addNnueShortButton": "AI を追加",
+    "candidates.treeReadShortButton": "木で読む"
 }

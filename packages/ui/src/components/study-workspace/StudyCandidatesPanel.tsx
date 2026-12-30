@@ -12,14 +12,13 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { convertPvToDisplay } from "../../notation/moveDisplay";
 import { Button } from "../button";
 import { cardVariants } from "../card";
-import { SECTION_TITLE_CLASS } from "../heading-styles";
 import { RamRunningIcon } from "../ram-running-icon";
 import type { ShogiBoardArrowEmphasis } from "../shogi-board-arrows";
 import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip";
 import { StudyArrowSwatch } from "./StudyArrowSwatch";
 import { StudyIconButton } from "./StudyIconButton";
-import { AddBranchIcon, AnalyzeIcon, PlayIcon } from "./StudyIcons";
+import { AddBranchIcon, AnalyzeIcon, BranchIcon, CheckIcon, PlayIcon } from "./StudyIcons";
 import {
     StudyMateResult,
     studyMateProgressText,
@@ -887,26 +886,66 @@ export function StudyCandidatesPanel({
             )}
         </div>
     );
+    // 一覧の後ろに置くと送らないと押せないので、いつも答えの右上に出す。
+    const treeToggle = treeRequest && (
+        <div className={cn("-my-2 flex h-10 shrink-0 items-center", !headerSource && "ml-auto")}>
+            <Button
+                data-usage-action="study.tree_read"
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-pressed={treeRequest.enabled}
+                aria-label={
+                    treeRequest.enabled
+                        ? t("study.candidates.markedForTreeButton")
+                        : t("study.candidates.markForTreeButton")
+                }
+                title={t("study.candidates.markForTreeButton")}
+                className={cn("h-7 gap-1 px-1.5 text-xs", treeRequest.enabled && "bg-secondary")}
+                onClick={treeRequest.toggle}
+            >
+                {treeRequest.enabled ? (
+                    <CheckIcon className="h-3.5 w-3.5" />
+                ) : (
+                    <BranchIcon className="h-3.5 w-3.5" />
+                )}
+                {!headerSource && t("study.candidates.treeReadShortButton")}
+            </Button>
+        </div>
+    );
+    /** 見出しの行の無い答え。印のボタンを、見出しがあるときと同じ右上に添える。 */
+    const withTreeToggle = (content: ReactNode): ReactNode =>
+        treeToggle ? (
+            <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">{content}</div>
+                {treeToggle}
+            </div>
+        ) : (
+            content
+        );
     const answer =
         readKind === "mate" ? (
-            mate?.state && onAddPvAsVariation ? (
-                <StudyMateResult
-                    node={node}
-                    moveLabel={mate.moveLabel}
-                    state={mate.state}
-                    allowThreatVariation={visibleMainLine === null}
-                    shortest={{ ...mate.shortest, disabled: startDisabled }}
-                    onPreviewPv={onPreviewPv}
-                    onAddPvAsVariation={onAddPvAsVariation}
-                />
-            ) : (
-                emptyView
+            withTreeToggle(
+                mate?.state && onAddPvAsVariation ? (
+                    <StudyMateResult
+                        node={node}
+                        moveLabel={mate.moveLabel}
+                        state={mate.state}
+                        allowThreatVariation={visibleMainLine === null}
+                        shortest={{ ...mate.shortest, disabled: startDisabled }}
+                        onPreviewPv={onPreviewPv}
+                        onAddPvAsVariation={onAddPvAsVariation}
+                    />
+                ) : (
+                    emptyView
+                ),
             )
         ) : header || headerSource ? (
             <>
                 <div className={headerClass}>
                     {header}
                     {headerSource}
+                    {treeToggle}
                 </div>
                 {!header && emptyView}
                 {shownResult && (
@@ -931,7 +970,7 @@ export function StudyCandidatesPanel({
                 )}
             </>
         ) : (
-            emptyView
+            withTreeToggle(emptyView)
         );
     // 見出しと行の場所。読み始め・手を送った直後・詰みの結果の間も、この高さは空けておく。
     const slots = (
@@ -940,32 +979,6 @@ export function StudyCandidatesPanel({
             {Array.from({ length: slotCount }, (_, index) => index + 1).map((rank) => (
                 <div key={rank} data-candidate-slot={rank} className={candidateRowClass(compact)} />
             ))}
-        </div>
-    );
-    const treeRequestRow = treeRequest && (
-        <div
-            className={cn(
-                "flex items-center justify-between gap-2",
-                compact && "border-t border-border pt-1.5",
-            )}
-        >
-            <h2 className={SECTION_TITLE_CLASS}>{t("study.candidates.readingGroupLabel")}</h2>
-            <Button
-                data-usage-action="study.tree_read"
-                type="button"
-                variant="outline"
-                size="sm"
-                aria-pressed={treeRequest.enabled}
-                aria-label={
-                    treeRequest.enabled
-                        ? t("study.candidates.markedForTreeButton")
-                        : t("study.candidates.markForTreeButton")
-                }
-                onClick={treeRequest.toggle}
-            >
-                <span className={treeRequest.enabled ? undefined : "invisible"}>✓</span>
-                {t("study.candidates.markForTreeButton")}
-            </Button>
         </div>
     );
     const sourceRow = !compact && !sourceInHeader && (hasSource || reservesSource) && (
@@ -1003,11 +1016,7 @@ export function StudyCandidatesPanel({
                 className,
             )}
         >
-            {treeRequest && !compact ? (
-                treeRequestRow
-            ) : (
-                <h2 className="sr-only">{t("study.candidates.groupLabel")}</h2>
-            )}
+            <h2 className="sr-only">{t("study.candidates.groupLabel")}</h2>
             {band && <div className="shrink-0">{band}</div>}
             {/* 置き場所より答えが長いときは、読み方と知らせを残して、答えだけを送る。 */}
             {fixedHeight ? (
@@ -1033,9 +1042,6 @@ export function StudyCandidatesPanel({
                         {slots}
                         <div>{answer}</div>
                     </div>
-                    {/* 詰めた欄では、候補手の行を盤と同じ画面に残すため、定跡の木への印は
-                        一覧の後ろに置いて一緒に送る。 */}
-                    {compact && treeRequestRow}
                 </div>
             )}
             {sourceRow}

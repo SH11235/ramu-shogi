@@ -129,7 +129,6 @@
     "candidates.previousDepthLabelWithDepth": "深度 {depth}（前一層）",
     "candidates.readSourceLabel": "搜尋",
     "candidates.readingDepthLabel": "正在搜尋深度 {depth}",
-    "candidates.readingGroupLabel": "搜尋",
     "candidates.readingLabel": "搜尋中",
     "candidates.recordedListLabel": "已記錄（深度 {depth}）",
     "candidates.resultSourceLabel": "{source}（深度 {depth}）",
@@ -368,8 +367,6 @@
     "moveList.plyColumn": "手",
     "moveList.promoteVariationButton": "與本譜互換",
     "moveList.returnToMainLineButton": "回到本譜",
-    "moveList.showingMainLineLabel": "目前顯示本譜",
-    "moveList.showingVariationLabel": "目前顯示變化",
     "moveList.treeMarkBadge": "樹",
     "moveList.treeMarkLabel": "樹狀閱讀標記",
     "moveList.unsavedBadge": "未儲存",
@@ -673,5 +670,6 @@
     "analysisSettings.fullRunPausesDescription": "目前局面的分析會暫停，整局分析結束後繼續。",
     "readMode.lockedDuringFullRun": "整局分析結束或停止後可操作。",
     "moveList.returnToMainLinePlyButton": "回本譜（第 {ply} / {total} 手）",
-    "analysisSettings.addNnueShortButton": "新增 AI"
+    "analysisSettings.addNnueShortButton": "新增 AI",
+    "candidates.treeReadShortButton": "樹狀"
 }

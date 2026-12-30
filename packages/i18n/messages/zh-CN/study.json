@@ -129,7 +129,6 @@
     "candidates.previousDepthLabelWithDepth": "深度 {depth}（上一层）",
     "candidates.readSourceLabel": "计算",
     "candidates.readingDepthLabel": "正在计算深度 {depth}",
-    "candidates.readingGroupLabel": "计算",
     "candidates.readingLabel": "正在计算",
     "candidates.recordedListLabel": "记录（深度 {depth}）",
     "candidates.resultSourceLabel": "{source}（深度 {depth}）",
@@ -368,8 +367,6 @@
     "moveList.plyColumn": "手",
     "moveList.promoteVariationButton": "与本谱互换",
     "moveList.returnToMainLineButton": "返回本谱",
-    "moveList.showingMainLineLabel": "正在显示本谱",
-    "moveList.showingVariationLabel": "正在显示变化",
     "moveList.treeMarkBadge": "树",
     "moveList.treeMarkLabel": "树形阅读标记",
     "moveList.unsavedBadge": "未保存",
@@ -673,5 +670,6 @@
     "analysisSettings.fullRunPausesDescription": "当前局面的分析将暂停，整局分析结束后继续。",
     "readMode.lockedDuringFullRun": "整局分析结束或停止后可操作。",
     "moveList.returnToMainLinePlyButton": "回本谱（第 {ply} / {total} 手）",
-    "analysisSettings.addNnueShortButton": "添加 AI"
+    "analysisSettings.addNnueShortButton": "添加 AI",
+    "candidates.treeReadShortButton": "树状"
 }

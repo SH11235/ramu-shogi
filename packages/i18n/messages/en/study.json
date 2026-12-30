@@ -129,7 +129,6 @@
     "candidates.previousDepthLabelWithDepth": "Depth {depth} (previous)",
     "candidates.readSourceLabel": "Search",
     "candidates.readingDepthLabel": "Searching depth {depth}",
-    "candidates.readingGroupLabel": "Search",
     "candidates.readingLabel": "Searching",
     "candidates.recordedListLabel": "Saved (depth {depth})",
     "candidates.resultSourceLabel": "{source} (depth {depth})",
@@ -368,8 +367,6 @@
     "moveList.plyColumn": "Ply",
     "moveList.promoteVariationButton": "Make main line",
     "moveList.returnToMainLineButton": "To main line",
-    "moveList.showingMainLineLabel": "On main line",
-    "moveList.showingVariationLabel": "On variation",
     "moveList.treeMarkBadge": "Tree",
     "moveList.treeMarkLabel": "Tree mark",
     "moveList.unsavedBadge": "Unsaved",
@@ -673,5 +670,6 @@
     "analysisSettings.fullRunPausesDescription": "Analysis of the current position pauses and resumes when the full analysis finishes.",
     "readMode.lockedDuringFullRun": "Available after the full analysis finishes or is stopped.",
     "moveList.returnToMainLinePlyButton": "Main line (move {ply} of {total})",
-    "analysisSettings.addNnueShortButton": "Add AI"
+    "analysisSettings.addNnueShortButton": "Add AI",
+    "candidates.treeReadShortButton": "Tree"
 }
