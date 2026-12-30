@@ -253,7 +253,7 @@ for (const { viewport, isMobile } of [
             await page.keyboard.press("Enter");
 
             const dialog = page.getByRole("dialog", { name: "詳細設定" });
-            await expect(dialog.getByRole("checkbox", { name: "時間制限あり" })).toBeFocused();
+            await expect(dialog.getByRole("tab", { name: "☗ 先手" })).toBeFocused();
             await page.keyboard.press("Shift+Tab");
             await expect(dialog.getByRole("button", { name: "閉じる", exact: true })).toBeFocused();
             await page.keyboard.press("Escape");

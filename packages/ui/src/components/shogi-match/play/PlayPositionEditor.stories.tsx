@@ -132,7 +132,7 @@ export const スマホ: Story = {
     render: () => (
         <Providers>
             <div className="h-[53px] border-b border-border bg-wafuu-washi-warm" />
-            <PlayMobileLayout candidateNote={null} />
+            <PlayMobileLayout onOpenAbout={() => undefined} />
         </Providers>
     ),
 };
@@ -143,7 +143,7 @@ export const スマホの知らせ: Story = {
     render: () => (
         <Providers message={{ text: "二歩になる位置には置けません", type: "warning" }}>
             <div className="h-[53px] border-b border-border bg-wafuu-washi-warm" />
-            <PlayMobileLayout candidateNote={null} />
+            <PlayMobileLayout onOpenAbout={() => undefined} />
         </Providers>
     ),
 };
@@ -154,7 +154,7 @@ export const スマホで駒を選んだ後: Story = {
     render: () => (
         <Providers pieceBox={{ picked: "P" }}>
             <div className="h-[53px] border-b border-border bg-wafuu-washi-warm" />
-            <PlayMobileLayout candidateNote={null} />
+            <PlayMobileLayout onOpenAbout={() => undefined} />
         </Providers>
     ),
 };

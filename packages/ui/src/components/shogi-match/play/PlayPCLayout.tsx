@@ -15,9 +15,11 @@ import type { ReactElement, ReactNode } from "react";
 import { Button } from "../../button";
 import {
     Dialog,
+    DialogBody,
     DialogClose,
     DialogContent,
     DialogDescription,
+    DialogFooter,
     DialogHeader,
     DialogTitle,
     DialogTrigger,
@@ -44,18 +46,18 @@ import { PlayPCRecord } from "./PlayPCRecord";
 import { PlayPlayerBar } from "./PlayPlayerBar";
 import { PlayResultCard } from "./PlayResult";
 import { PlayResultDialog } from "./PlayResultDialog";
-import { PlaySetupPanel } from "./PlaySetupPanel";
+import { PlayResumeRow, PlaySetupPanel } from "./PlaySetupPanel";
 import { PLAY_OUTLINE_BUTTON } from "./playStyles";
 
 interface PlayPCLayoutProps {
     matchLayoutClasses: string;
-    candidateNote: string | null;
+    onOpenAbout: () => void;
     devTools?: ReactNode;
 }
 
 export function PlayPCLayout({
     matchLayoutClasses,
-    candidateNote,
+    onOpenAbout,
     devTools,
 }: PlayPCLayoutProps): ReactElement {
     const { play } = useShogiMatchConfig();
@@ -99,6 +101,7 @@ export function PlayPCLayout({
 
     const stacked = useMediaQuery(PLAY_STACKED_QUERY);
     const isLandscape = useMediaQuery("(orientation: landscape)");
+    const isLowWindow = useMediaQuery("(max-height: 799px)");
     const editsBesideBoard = isEditing && stacked && isLandscape;
     const editsBelowBoard = isEditing && stacked && !isLandscape;
     const boardColumn = (
@@ -133,7 +136,7 @@ export function PlayPCLayout({
                             isMatchRunning={isMatchRunning}
                             hideEmptyHandPieces={hideEmptyHandPieces || !isEditing}
                             editFromSquare={editFromSquare}
-                            candidateNote={candidateNote}
+                            candidateNote={null}
                             onSquareSelect={(sq, shiftKey) => {
                                 void handleSquareSelect(sq, shiftKey);
                             }}
@@ -178,6 +181,10 @@ export function PlayPCLayout({
                     {/* 盤の下。操作の有無で列の高さが変わらないよう、高さを確保する。 */}
                     <div className="flex min-h-10 w-full flex-col items-center gap-2">
                         <PlayMatchActions />
+                        {/* 設定の欄に置くと、あとから出たときに設定の行が動く。 */}
+                        {phase === "setup" && !stacked && play?.resumable && (
+                            <PlayResumeRow record={play.resumable} className="w-full" />
+                        )}
                         {phase === "finished" && (
                             <KifuNavigationToolbar
                                 currentPly={navigationState.currentPly}
@@ -214,36 +221,42 @@ export function PlayPCLayout({
             {phase === "finished" && <PlayResultDialog variant="center" />}
             {phase === "setup" && (
                 <PlaySetupPanel
+                    // 盤を隣に置けない低い窓では、スマホと同じ詰めた並びにして 1 画面に収める。
+                    rows={stacked && isLowWindow}
+                    boardVisible={!stacked}
                     renderAdvancedSettings={(trigger) => (
                         <Dialog>
                             <DialogTrigger asChild>{trigger}</DialogTrigger>
                             <DialogContent
-                                className="max-h-[calc(100dvh-32px)] w-[min(440px,calc(100%-24px))] overflow-y-auto"
+                                className="max-h-[calc(100dvh-32px)] w-[min(460px,calc(100%-24px))]"
                                 hasDescription
                             >
-                                <div className="flex flex-col gap-4">
-                                    <DialogHeader>
-                                        <DialogTitle>
-                                            {t("match.playLayout.advancedSettingsButton")}
-                                        </DialogTitle>
-                                        <DialogDescription>
-                                            {t("match.playLayout.advancedSettingsDescription")}
-                                        </DialogDescription>
-                                    </DialogHeader>
+                                <DialogHeader>
+                                    <DialogTitle>
+                                        {t("match.playLayout.advancedSettingsButton")}
+                                    </DialogTitle>
+                                    <DialogDescription>
+                                        {t("match.playLayout.advancedSettingsDescription")}
+                                    </DialogDescription>
+                                </DialogHeader>
+                                <DialogBody>
                                     <PlayAdvancedSettings
                                         onDisplaySettingsChange={onDisplaySettingsChange}
+                                        onOpenAbout={onOpenAbout}
                                         devTools={devTools}
                                     />
+                                </DialogBody>
+                                <DialogFooter>
                                     <DialogClose asChild>
                                         <Button
                                             type="button"
                                             variant="outline"
-                                            className={`self-end ${PLAY_OUTLINE_BUTTON}`}
+                                            className={PLAY_OUTLINE_BUTTON}
                                         >
                                             {t("common.closeButton")}
                                         </Button>
                                     </DialogClose>
-                                </div>
+                                </DialogFooter>
                             </DialogContent>
                         </Dialog>
                     )}
@@ -307,7 +320,6 @@ export function PlayPCLayout({
                     <h1 data-play-heading tabIndex={-1} className="sr-only">
                         {t("match.playControls.editPositionButton")}
                     </h1>
-                    {/* 右下に固定した「このアプリについて」に重ねないよう、幅を抑えて中央に置く。 */}
                     <PlayPositionEditorPanel layout="bar" className="mx-auto w-full max-w-md" />
                 </>
             )}

@@ -15,16 +15,17 @@ import type { EngineSearchLimit, EngineSearchLimits, SideSetting } from "../type
 import { DEFAULT_DISPLAY_SETTINGS, DEFAULT_PASS_RIGHTS_SETTINGS } from "../types";
 import { PlaySetupPanel } from "./PlaySetupPanel";
 
-const matchState = vi.hoisted(() => ({ position: null as unknown }));
+const matchState = vi.hoisted(() => ({ position: null as unknown, message: null as unknown }));
 vi.mock("../contexts/MatchStateContext", () => ({
     useMatchState: () => ({
         displaySettings: DEFAULT_DISPLAY_SETTINGS,
-        message: null,
         ...matchState,
     }),
 }));
 beforeEach(() => {
+    localStorage.clear();
     matchState.position = createInitialPositionState();
+    matchState.message = null;
 });
 
 const HUMAN: SideSetting = { role: "human" };
@@ -52,6 +53,11 @@ const RAMU_PRESET = {
     status: "not-downloaded",
     localMetas: [],
 } as unknown as PresetWithStatus;
+
+const COCO_PRESET = {
+    ...RAMU_PRESET,
+    config: { ...RAMU_PRESET.config, presetKey: "coco", displayName: "COCO", size: 40_000_000 },
+} as PresetWithStatus;
 
 function Harness({
     play,
@@ -323,31 +329,10 @@ describe("PlaySetupPanel の開始ボタン", () => {
             );
         }
 
-        it("始めるのを待つ間は、消えずに高さを空けたままにする", async () => {
-            let settle: () => void = () => {};
-            const startMatch = vi.fn(
-                () =>
-                    new Promise<void>((resolve) => {
-                        settle = resolve;
-                    }),
-            );
-            renderPanel(null, undefined, { startMatch, gote: RAMU });
-            expect(downloadNote()?.getAttribute("aria-hidden")).toBeNull();
-            fireEvent.click(
-                screen.getByRole("button", { name: "ダウンロードせずに簡易 AI と指す" }),
-            );
-            await act(async () => {});
-            expect(startMatch).toHaveBeenCalledOnce();
-            expect(downloadNote()?.getAttribute("aria-hidden")).toBe("true");
-            expect(downloadNote()?.className).toContain("invisible");
-
-            await act(async () => settle());
-            expect(downloadNote()).toBeUndefined();
-        });
-
-        it("始められずにすぐ終わったときも、空けた高さを残さない", async () => {
+        it("押すと簡易 AI に替えて始め、相手が替わった注記は残さない", async () => {
             const startMatch = vi.fn(async () => {});
             renderPanel(null, undefined, { startMatch, gote: RAMU });
+            expect(downloadNote()?.textContent).toContain("113 MB");
             fireEvent.click(
                 screen.getByRole("button", { name: "ダウンロードせずに簡易 AI と指す" }),
             );
@@ -355,5 +340,48 @@ describe("PlaySetupPanel の開始ボタン", () => {
             expect(startMatch).toHaveBeenCalledOnce();
             expect(downloadNote()).toBeUndefined();
         });
+
+        it("AI 対 AI でも大きさを書き、同じ AI は 1 つに数え、違う AI は合わせて書く", () => {
+            const props = {
+                play: { phase: "setup", playerNames: {} } as unknown as PlayScreenConfig,
+                initialSides: { sente: AI, gote: AI },
+                presets: [RAMU_PRESET, COCO_PRESET],
+            };
+            render(<Harness {...props} initialGote={RAMU} />);
+            const select = (id: string) => document.getElementById(id) as HTMLSelectElement;
+            fireEvent.change(select("play-setup-ai-sente"), { target: { value: "preset:ramu" } });
+            expect(downloadNote()?.textContent).toBe(
+                "RAMU は、初回だけ 113 MB のダウンロードがあります。 ",
+            );
+            fireEvent.change(select("play-setup-ai-sente"), { target: { value: "preset:coco" } });
+            expect(downloadNote()?.textContent).toMatch(
+                /^COCO と RAMU は、初回だけ合わせて 1\d\d MB のダウンロードがあります。/,
+            );
+            expect(
+                screen.queryByRole("button", { name: "ダウンロードせずに簡易 AI と指す" }),
+            ).toBeNull();
+            fireEvent.change(select("play-setup-ai-sente"), { target: { value: "material" } });
+            fireEvent.change(select("play-setup-ai-gote"), { target: { value: "material" } });
+            expect(downloadNote()).toBeUndefined();
+        });
+    });
+
+    it("対局の組み合わせを替えて戻しても、振り駒を選んだまま", () => {
+        renderPanel(null);
+        const random = () => screen.getByRole("button", { name: "振り駒" });
+        fireEvent.click(random());
+        fireEvent.click(screen.getByRole("button", { name: "人 対 人" }));
+        fireEvent.click(screen.getByRole("button", { name: "自分 対 AI" }));
+        expect(random().getAttribute("aria-pressed")).toBe("true");
+        fireEvent.click(screen.getByRole("button", { name: "☗ 先手" }));
+        expect(random().getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it("知らせは、次に欄の中を操作するまで出す", () => {
+        matchState.message = { type: "error", text: "エンジンを起動できませんでした" };
+        renderPanel(null);
+        expect(screen.getByRole("alert").textContent).toBe("エンジンを起動できませんでした");
+        fireEvent.click(screen.getByRole("button", { name: "☖ 後手" }));
+        expect(screen.queryByRole("alert")).toBeNull();
     });
 });

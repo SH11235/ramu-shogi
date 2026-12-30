@@ -22,7 +22,6 @@ export interface MessageArgs {
     "app.play.leaveTitle": undefined;
     "app.play.returnButton": undefined;
     "app.play.studySuggestion": undefined;
-    "app.play.studySuggestionShort": undefined;
     "app.playHandoff.errorTitle": undefined;
     "app.playHandoff.storageError": undefined;
     "app.router.createRoomButton": undefined;
@@ -1524,13 +1523,11 @@ export interface MessageArgs {
     "match.advancedSettings.depthLimitLabel": undefined;
     "match.advancedSettings.depthLimitOption": undefined;
     "match.advancedSettings.developerHeading": undefined;
-    "match.advancedSettings.engineReadingHeading": undefined;
-    "match.advancedSettings.engineThreadsHeading": undefined;
+    "match.advancedSettings.engineAndRulesTab": undefined;
     "match.advancedSettings.evaluationModelLabel": undefined;
     "match.advancedSettings.exactTimeHeading": undefined;
     "match.advancedSettings.fixedSearchHelp": { "kind": string; "limit": string | number };
     "match.advancedSettings.hintCandidateCountLabel": undefined;
-    "match.advancedSettings.hintHeading": undefined;
     "match.advancedSettings.incrementLabel": undefined;
     "match.advancedSettings.mainTimeLabel": undefined;
     "match.advancedSettings.mainTimeMinutesLabel": undefined;
@@ -1545,7 +1542,6 @@ export interface MessageArgs {
     "match.advancedSettings.passRightsEnabledLabel": { "gote": number; "sente": number };
     "match.advancedSettings.passRightsLabel": undefined;
     "match.advancedSettings.replayWheelLabel": undefined;
-    "match.advancedSettings.rulesAndEngineHeading": undefined;
     "match.advancedSettings.searchModeLabel": undefined;
     "match.advancedSettings.secondUnit": undefined;
     "match.advancedSettings.showEngineReadingLabel": undefined;
@@ -1553,7 +1549,6 @@ export interface MessageArgs {
     "match.advancedSettings.sideTimeAndSearchLabel": { "side": string | number };
     "match.advancedSettings.sideTimeLabel": { "side": string | number };
     "match.advancedSettings.timeAndSearchHeading": undefined;
-    "match.advancedSettings.timeInSecondsHeading": undefined;
     "match.advancedSettings.timedLabel": undefined;
     "match.aiHint.analyzeButton": undefined;
     "match.aiHint.analyzingMessage": undefined;
@@ -2179,6 +2174,7 @@ export interface MessageArgs {
     "match.setup.editBoardOption": undefined;
     "match.setup.firstDownloadNote": { "model": string | number; "size": string | number };
     "match.setup.firstMoverMessage": { "player": string | number };
+    "match.setup.firstMoverShortLabel": { "mark": string | number };
     "match.setup.furigomaOpponentTurnResult": { "side": string | number };
     "match.setup.furigomaYourTurnResult": { "side": string | number };
     "match.setup.goteAiTimeDialogTitle": undefined;
@@ -2186,7 +2182,6 @@ export interface MessageArgs {
     "match.setup.hirateOption": undefined;
     "match.setup.humanVsAiOption": undefined;
     "match.setup.humanVsHumanOption": undefined;
-    "match.setup.initialDownloadSuffix": { "size": string | number };
     "match.setup.lightweightAiOption": undefined;
     "match.setup.loadingPositionMessage": undefined;
     "match.setup.localMultiplayerOption": undefined;
@@ -3866,7 +3861,6 @@ export interface MessageArgs {
 /** 文中にタグ (リンク・強調など) を持つ文と、そのタグの名前 */
 export interface MessageTags {
     "app.play.studySuggestion": "destination" | "intro" | "studyLink";
-    "app.play.studySuggestionShort": "studyLink";
     "app.router.savedGameNote": "gamesLink";
     "auth.page.privacyConsent": "privacyLink";
     "desktop.csaGame.depthValue": "strong";

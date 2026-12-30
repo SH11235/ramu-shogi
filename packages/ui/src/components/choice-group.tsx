@@ -57,7 +57,8 @@ export function ChoiceInput({ children, checked, ...props }: ChoiceInputProps): 
 
 const layoutClasses = {
     wrap: "flex flex-wrap gap-1.5",
-    fill: "flex flex-wrap gap-1.5",
+    // 文字の長さが変わっても、ほかの項目の場所と段の数を変えない。
+    fill: "grid grid-flow-col auto-cols-fr gap-1.5",
     stack: "flex flex-col gap-1.5",
 } as const;
 
@@ -103,7 +104,7 @@ export function ChoiceGroup<T extends string | number>({
                         onClick={() => onChange(option.value)}
                         className={cn(
                             choiceButtonVariants({ selected, size }),
-                            layout === "fill" && "flex-1",
+                            layout === "fill" && "min-w-0",
                             optionClassName,
                         )}
                     >

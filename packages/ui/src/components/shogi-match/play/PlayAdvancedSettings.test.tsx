@@ -20,6 +20,7 @@ const UNLIMITED = { mainMs: 0, byoyomiMs: 10_000, incrementMs: 0, enabled: false
 const AI_3S = { mainMs: 0, byoyomiMs: 3_000, incrementMs: 0, enabled: true };
 
 type SettingsSnapshot = {
+    time: ClockSettings;
     limits: EngineSearchLimits;
     setLimits: (next: EngineSearchLimits) => void;
 };
@@ -29,13 +30,16 @@ function Harness({
     play,
     sides,
     locked,
+    onOpenAbout,
 }: {
     snapshot: SettingsSnapshot;
     play: PlayScreenConfig;
     sides: { sente: SideSetting; gote: SideSetting };
     locked: boolean;
+    onOpenAbout: () => void;
 }): ReactElement {
-    const [time, setTime] = useState<ClockSettings>({ sente: UNLIMITED, gote: AI_3S });
+    const [time, setTime] = useState(snapshot.time);
+    snapshot.time = time;
     const [current, setLimits] = useState(snapshot.limits);
     snapshot.limits = current;
     snapshot.setLimits = setLimits;
@@ -75,7 +79,10 @@ function Harness({
                 onOpenDisplaySettings={() => {}}
                 onOpenPassRightsSettings={() => {}}
             >
-                <PlayAdvancedSettings onDisplaySettingsChange={() => {}} />
+                <PlayAdvancedSettings
+                    onDisplaySettingsChange={() => {}}
+                    onOpenAbout={onOpenAbout}
+                />
             </MatchSettingsProvider>
         </ShogiMatchProvider>
     );
@@ -87,18 +94,30 @@ function Harness({
  */
 function renderSettings({
     sides,
+    time = { sente: UNLIMITED, gote: AI_3S },
     limits = { sente: { kind: "clock" }, gote: { kind: "clock" } },
     locked = false,
     busy = false,
+    onOpenAbout = () => {},
 }: {
     sides: { sente: SideSetting; gote: SideSetting };
+    time?: ClockSettings;
     limits?: EngineSearchLimits;
     locked?: boolean;
     busy?: boolean;
+    onOpenAbout?: () => void;
 }) {
-    const snapshot: SettingsSnapshot = { limits, setLimits: () => {} };
+    const snapshot: SettingsSnapshot = { time, limits, setLimits: () => {} };
     const play = { busy, hintMultiPv: 1, setHintMultiPv: () => {} } as unknown as PlayScreenConfig;
-    render(<Harness snapshot={snapshot} play={play} sides={sides} locked={locked} />);
+    render(
+        <Harness
+            snapshot={snapshot}
+            play={play}
+            sides={sides}
+            locked={locked}
+            onOpenAbout={onOpenAbout}
+        />,
+    );
     return snapshot;
 }
 
@@ -108,12 +127,12 @@ describe("PlayAdvancedSettings（読む量）", () => {
     it("読み方は AI の側にだけ出し、ノード数にすると秒の欄の代わりに数の欄を出す", () => {
         const snapshot = renderSettings({ sides: { sente: HUMAN, gote: AI } });
         expect(readingSelects()).toHaveLength(1);
-        expect(screen.getAllByRole("spinbutton", { name: /持ち時間/ })).toHaveLength(2);
+        expect(screen.getAllByRole("spinbutton", { name: /持ち時間/ })).toHaveLength(4);
 
         fireEvent.change(readingSelects()[0], { target: { value: "nodes" } });
         expect(snapshot.limits.gote).toEqual({ kind: "nodes", nodes: 1_000_000 });
         expect(snapshot.limits.sente).toEqual({ kind: "clock" });
-        expect(screen.getAllByRole("spinbutton", { name: /持ち時間/ })).toHaveLength(1);
+        expect(screen.getAllByRole("spinbutton", { name: /持ち時間/ })).toHaveLength(2);
         expect(screen.getByRole("textbox", { name: /ノード数/ })).toHaveProperty(
             "value",
             "1000000",
@@ -192,7 +211,7 @@ describe("PlayAdvancedSettings（読む量）", () => {
 
         fireEvent.change(senteSelect, { target: { value: "clock" } });
         expect(snapshot.limits.sente).toEqual({ kind: "clock" });
-        expect(screen.getAllByRole("spinbutton", { name: /持ち時間/ })).toHaveLength(2);
+        expect(screen.getAllByRole("spinbutton", { name: /持ち時間/ })).toHaveLength(4);
     });
 
     it.each([
@@ -206,5 +225,59 @@ describe("PlayAdvancedSettings（読む量）", () => {
         });
         expect(readingSelects()[0]).toHaveProperty("disabled", true);
         expect(screen.getByRole("textbox", { name: /深さ/ })).toHaveProperty("disabled", true);
+    });
+});
+
+describe("PlayAdvancedSettings（持ち時間）", () => {
+    const [minutes, seconds] = ["持ち時間（分）", "持ち時間（秒）"].map(
+        (name) => () => screen.getAllByRole("spinbutton", { name })[0],
+    );
+    const clock = { ...UNLIMITED, enabled: true };
+
+    it("分と秒に分けて出し、片方だけを変えてももう片方が残る", () => {
+        const snapshot = renderSettings({
+            sides: { sente: HUMAN, gote: AI },
+            time: { sente: { ...clock, mainMs: 90_000 }, gote: AI_3S },
+        });
+        expect(minutes()).toHaveProperty("value", "1");
+        expect(seconds()).toHaveProperty("value", "30");
+
+        fireEvent.change(minutes(), { target: { value: "15" } });
+        expect(snapshot.time.sente.mainMs).toBe(930_000);
+        fireEvent.change(seconds(), { target: { value: "5" } });
+        expect(snapshot.time.sente.mainMs).toBe(905_000);
+        expect(snapshot.time.gote).toEqual(AI_3S);
+    });
+
+    it("秒は 59 まで、全体は 1 日までにとどめる", () => {
+        const snapshot = renderSettings({
+            sides: { sente: HUMAN, gote: AI },
+            time: { sente: { ...clock, mainMs: 90_000 }, gote: AI_3S },
+        });
+        fireEvent.change(seconds(), { target: { value: "75" } });
+        expect(snapshot.time.sente.mainMs).toBe(119_000);
+        fireEvent.change(minutes(), { target: { value: "9999" } });
+        expect(snapshot.time.sente.mainMs).toBe(86_400_000);
+    });
+});
+
+describe("PlayAdvancedSettings（タブ）", () => {
+    it("選んだタブだけを見せ、ほかのタブは高さのために見えないまま残す", () => {
+        renderSettings({ sides: { sente: HUMAN, gote: AI } });
+        const hidden = () =>
+            screen
+                .getAllByRole("tabpanel")
+                .filter((panel) => panel.classList.contains("invisible"))
+                .map((panel) => panel.getAttribute("aria-label"));
+        expect(hidden()).toEqual(["☖ 後手", "AI・ルール", "盤の表示"]);
+        fireEvent.click(screen.getByRole("tab", { name: "AI・ルール" }));
+        expect(hidden()).toEqual(["☗ 先手", "☖ 後手", "盤の表示"]);
+    });
+
+    it("「このアプリについて」を開ける", () => {
+        const onOpenAbout = vi.fn();
+        renderSettings({ sides: { sente: HUMAN, gote: AI }, onOpenAbout });
+        fireEvent.click(screen.getByRole("button", { name: "このアプリについて" }));
+        expect(onOpenAbout).toHaveBeenCalledOnce();
     });
 });

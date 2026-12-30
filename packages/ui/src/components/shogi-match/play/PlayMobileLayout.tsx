@@ -48,11 +48,11 @@ import {
 } from "./useStableBoardMaxWidth";
 
 interface PlayMobileLayoutProps {
-    candidateNote: string | null;
+    onOpenAbout: () => void;
     devTools?: ReactNode;
 }
 
-export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutProps): ReactElement {
+export function PlayMobileLayout({ onOpenAbout, devTools }: PlayMobileLayoutProps): ReactElement {
     const { play } = useShogiMatchConfig();
     const {
         grid,
@@ -133,7 +133,7 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                 isMatchRunning={isMatchRunning}
                 hideEmptyHandPieces={!isEditing}
                 editFromSquare={editFromSquare}
-                candidateNote={candidateNote}
+                candidateNote={null}
                 onSquareSelect={handleSquareSelect}
                 onPromotionChoice={handlePromotionChoice}
                 onHandSelect={handleHandSelect}
@@ -228,18 +228,19 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                             onOpenChange={setIsAdvancedOpen}
                             title={t("match.playLayout.advancedSettingsButton")}
                             height="full"
+                            // 高さの低い画面では、共通のダイアログの上限（85vh）を外して画面いっぱいまで使う。
+                            className="max-h-none"
                             trigger={trigger}
                             autoFocus
                         >
-                            <div className="px-1 pb-4">
-                                <PlayAdvancedSettings
-                                    onDisplaySettingsChange={onDisplaySettingsChange}
-                                    devTools={devTools}
-                                />
-                            </div>
+                            <PlayAdvancedSettings
+                                onDisplaySettingsChange={onDisplaySettingsChange}
+                                onOpenAbout={onOpenAbout}
+                                devTools={devTools}
+                            />
                         </BottomSheet>
                     )}
-                    className="flex-1 px-2 pt-3 [@media(max-height:600px)]:pt-1"
+                    className="flex-1 px-2 pt-3 [@media(max-height:640px)]:pt-1"
                 />
             )}
             {/* 局面編集では、盤と持ち駒を広く取るため見出しと盤の横の操作（盤の向き・着手音）を出さない。
