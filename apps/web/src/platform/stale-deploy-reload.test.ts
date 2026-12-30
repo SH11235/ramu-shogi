@@ -119,17 +119,19 @@ describe("reloadForStaleDeploy / reloadOnStaleAsset", () => {
         expect(reloadSpy).toHaveBeenCalledTimes(2);
     });
 
-    it("予約をやめたら読み直さず、次の失敗でまた予約できる", () => {
+    it("予約をやめたら読み直さず、回数も使わない", () => {
         reloadForStaleDeploy();
         openNextPage();
-        reloadForStaleDeploy(true);
-        cancelStaleReload();
+        for (let i = 0; i < 6; i++) {
+            expect(reloadForStaleDeploy(true)).toBe(true);
+            cancelStaleReload();
+        }
         expect(dataset.staleReload).toBeUndefined();
-        vi.runAllTimers();
+        vi.advanceTimersByTime(20_000);
         expect(reloadSpy).toHaveBeenCalledTimes(1);
 
         expect(reloadForStaleDeploy(true)).toBe(true);
-        vi.runAllTimers();
+        vi.advanceTimersByTime(1_000);
         expect(reloadSpy).toHaveBeenCalledTimes(2);
     });
 

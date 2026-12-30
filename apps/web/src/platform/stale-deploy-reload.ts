@@ -67,6 +67,8 @@ export function reloadForStaleDeploy(canWait = false): boolean {
             dataset.staleReload = String(window.setTimeout(reload, leavingMs));
             return;
         }
+        // 予約を取り消すと読み直さないので、実際に読み直すときに数える
+        sessionStorage.setItem(storageKey, `${used + 1}:${Date.now()}`);
         window.location.reload();
         // 離脱の確認で留まると同じ画面が続くので、次の失敗から回復できるように印を外す
         dataset.staleReload = String(
@@ -74,14 +76,16 @@ export function reloadForStaleDeploy(canWait = false): boolean {
         );
     };
 
+    let used: number;
     let delay: number | undefined;
     try {
-        const now = Date.now();
-        const [count, at] = (sessionStorage.getItem(storageKey) ?? "").split(":").map(Number);
-        const used = now - at < resetAfterMs ? count : 0;
+        const record = sessionStorage.getItem(storageKey) ?? "";
+        const [count, at] = record.split(":").map(Number);
+        used = Date.now() - at < resetAfterMs ? count : 0;
         delay = delays[used];
         if (delay === undefined || ((delay > 0 || isLeaving()) && !canWait)) return false;
-        sessionStorage.setItem(storageKey, `${used + 1}:${now + delay}`);
+        // 書き込めない環境では回数が残らず reload が止まらなくなるので、予約の前に確かめる
+        sessionStorage.setItem(storageKey, record);
     } catch {
         // sessionStorage を読み書きできない環境 (private mode 等) では回数を数えられないため reload しない
         return false;

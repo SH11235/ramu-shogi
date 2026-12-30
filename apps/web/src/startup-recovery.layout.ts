@@ -47,10 +47,9 @@ test("画面の JS がずっと 404 なら、読み直しを止めてエラー�
         await page.clock.runFor(20_000);
         await expect(reloadButton).toBeVisible({ timeout: 500 });
     }).toPass();
-    const count = loads();
-    expect(count).toBeLessThanOrEqual(8);
+    expect(loads()).toBe(7);
     await page.clock.runFor(60_000);
-    expect(loads()).toBe(count);
+    expect(loads()).toBe(7);
 });
 
 test("読み直しを待つ間に移った先の JS も 404 なら、移った先を読み直して開く", async ({ page }) => {
@@ -60,7 +59,7 @@ test("読み直しを待つ間に移った先の JS も 404 なら、移った�
         4,
     );
     await page.goto("/privacy");
-    // 4 回目の失敗のあとは次の読み直しまで 4 秒あり、その間に移る
+    // 4 回目の失敗のあとは次の読み直しまで 4 秒あり、その間に移る。移った先の失敗も 4 秒待つ
     await expect.poll(loads, { timeout: 15_000 }).toBe(4);
     await page.getByRole("link", { name: "観戦", exact: true }).first().click();
     await expect(page).toHaveURL(/\/rshogi-viewer/);

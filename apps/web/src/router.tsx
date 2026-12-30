@@ -9,14 +9,7 @@ import type {
 } from "@shogi/api-contract";
 import { t, tRich } from "@shogi/i18n";
 import { normalizeRshogiGameBrowserSearch } from "@shogi/ui/game-viewer/search";
-import {
-    createRootRoute,
-    createRoute,
-    createRouter,
-    Link,
-    lazyRouteComponent,
-    redirect,
-} from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, Link, redirect } from "@tanstack/react-router";
 import { useLayoutEffect, useState } from "react";
 import { AppProviders } from "./AppProviders";
 import { HeaderNav } from "./components/HeaderNav";
@@ -25,6 +18,7 @@ import { NotFoundPage } from "./components/NotFoundPage";
 import { PageContainer } from "./components/PageContainer";
 import { PageHeader } from "./components/PageHeader";
 import { PageLoading } from "./components/PageLoading";
+import { lazyRouteComponent } from "./platform/lazy-route-component";
 import { startupLocale } from "./platform/locale";
 import { cancelStaleReload, reloadOnStaleAsset } from "./platform/stale-deploy-reload";
 import { handleLoaderResponse } from "./router-loader-utils";
