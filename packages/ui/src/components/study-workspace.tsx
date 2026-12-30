@@ -133,6 +133,7 @@ import { StudyTreeDialog } from "./study-workspace/StudyTreeDialog";
 import { StudyRetryButton, StudyVerdictCounts } from "./study-workspace/StudyVerdictCounts";
 import { StudyWorkspaceHeader } from "./study-workspace/StudyWorkspaceHeader";
 import { STUDY_BOOK_ENABLED } from "./study-workspace/studyBookRecording";
+import { studyCandidatesEmptyText } from "./study-workspace/studyCandidatesEmpty";
 import { canCopyStudyDiagram } from "./study-workspace/studyDiagram";
 import { takeStudyImportNotice } from "./study-workspace/studyEntry";
 import { studyErrorText } from "./study-workspace/studyErrorText";
@@ -376,6 +377,7 @@ function lastMoveOf(usiMove: string | null): LastMove | undefined {
 }
 
 /** 棋譜の一覧や木で、いまの局面を指すボタン。 */
+const THREE_COLUMNS_QUERY = "(min-width: 73.75rem), (min-width: 64rem) and (max-height: 900px)";
 const CURRENT_MOVE_BUTTON = 'button[aria-current="true"], button[aria-current="step"]';
 const ACTIVE_READ_MODE_BUTTON = '[data-study-read-mode] button[aria-pressed="true"]:not(:disabled)';
 
@@ -624,6 +626,7 @@ function StudyWorkspaceContent({
     // Web のタブレット幅では、盤を小さくして 2 列にする。
     const tabletWidth = useMediaQuery("(min-width: 768px) and (max-width: 1023px)");
     const shortWindow = useMediaQuery("(max-height: 640px)");
+    const lowWindow = useMediaQuery("(max-height: 700px)");
     const shortTablet = fillDesktopHeight && tabletWidth && shortWindow;
     const fitDesktop =
         !isMobile &&
@@ -632,10 +635,10 @@ function StudyWorkspaceContent({
             (fillDesktopHeight === "wide-or-short-tablet" && !tabletWidth));
     const fitTablet = fitDesktop && tabletWidth;
     const isTablet = tabletWidth && !fitDesktop;
-    // 3 列で並ぶ幅。表題の行に余裕があるので、保存の状態なども同じ行に入れる（縦を取らない）。
-    // Tailwind の xl（80rem）と同じ単位で判定する（px だと、ブラウザの文字の大きさを変えたときに
-    // 棋譜の欄を置く列が CSS のグリッドと食い違う）。
-    const isWide = useMediaQuery("(min-width: 80rem)");
+    // 盤・グラフと候補手・棋譜の 3 列で並べる画面。幅が足りなくても、低い窓では 3 列にする（2 列に積むと
+    // 候補手と「解析」が窓の下に隠れる）。
+    const isWide = useMediaQuery(THREE_COLUMNS_QUERY) && !tabletWidth;
+    const isRoomy = useMediaQuery("(min-width: 80rem)");
     const compactDesktop = fitTablet && shortWindow && !isWide;
     const [storedDisplaySettings, setStoredDisplaySettings] = useLocalStorage<DisplaySettings>(
         DISPLAY_SETTINGS_STORAGE_KEY,
@@ -672,6 +675,9 @@ function StudyWorkspaceContent({
     const mobileCopyTriggerId = useId();
     const treeSettingsId = useId();
     const startButtonId = useId();
+    const emptyStartButtonId = useId();
+    /** 「全体を解析」の確認を閉じたあとに、フォーカスを戻す要素。 */
+    const [startReturnFocusId, setStartReturnFocusId] = useState(startButtonId);
     const retryButtonId = useId();
     const diagramButtonId = useId();
     // 開いたままスマートフォンの幅を離れると、メニューは閉じる知らせを出さずに外れる。
@@ -1924,19 +1930,21 @@ function StudyWorkspaceContent({
             setDraft((current) => current && { ...current, nnueSelection, nnueChosen: true }),
         onEngineIdChange: (engineId) => setDraft((current) => current && { ...current, engineId }),
     };
+    const openFullAnalysis = (openerId: string): void => {
+        setStartReturnFocusId(openerId);
+        setDraft({
+            settings: form.settings,
+            nnueSelection: form.nnueSelection,
+            engineId: form.engineId,
+        });
+    };
     const analysisRun: StudyAnalysisRunState = {
         mode: analysis.mode,
         fullOutcome: analysis.fullOutcome,
         progress: analysis.progress,
         fullTargetCount: analysis.fullTargetCount,
         locked: editingDisabled,
-        onOpenStart: () => {
-            setDraft({
-                settings: form.settings,
-                nnueSelection: form.nnueSelection,
-                engineId: form.engineId,
-            });
-        },
+        onOpenStart: () => openFullAnalysis(startButtonId),
         startButtonId,
         onCancel: cancelAnalysis,
     };
@@ -1955,6 +1963,10 @@ function StudyWorkspaceContent({
         onStart: () => {
             if (!draft || startDisabled) return;
             cancelPendingPass();
+            // 空の欄のボタンは、始めると消える。
+            if (startReturnFocusId === emptyStartButtonId) {
+                setStartReturnFocusId("study-tab-candidates");
+            }
             setDraft(null);
             fullStartingRef.current = true;
             void analysis.startFull({ ...fullStartOptions(), draft }).finally(() => {
@@ -2233,7 +2245,7 @@ function StudyWorkspaceContent({
     const verdictCountsView = hasResults ? (
         <StudyVerdictCounts
             counts={verdictCounts}
-            layout={isMobile ? "touch" : isWide ? "names" : "symbols"}
+            layout={isMobile ? "touch" : isRoomy ? "names" : "symbols"}
             onSelect={(side, kind) => {
                 const item = nextStudyVerdictItem(reviewItems, side, kind, currentIndex);
                 if (item) navigateTo(item.nodeId);
@@ -2342,7 +2354,7 @@ function StudyWorkspaceContent({
             compact={isMobile}
             allowScrollChaining={!isMobile && !tabletWidth && !isWide}
             // スマートフォンでは一覧の場所いっぱいに広げ、中で送る（手が少なくても下が空かないように）。
-            className={isMobile ? "min-h-0 flex-1" : isWide ? "max-h-full" : "max-h-[26rem]"}
+            className={isMobile ? "min-h-0 flex-1" : isTablet ? "max-h-[26rem]" : "max-h-full"}
         />
     );
     const recordResult = savedPicked?.result ?? null;
@@ -2433,17 +2445,39 @@ function StudyWorkspaceContent({
     const secondaryLive =
         !bandLive && displayLive?.nodeId === currentNodeId ? bandLineOf(displayLive.preview) : null;
     const mateHere = mate?.results.get(currentNodeId);
-    const mateSearchingHere = mateMode && mate?.runningNodeId === currentNodeId;
-    const mateNotice =
-        mateMode && mateHere?.status === "done" ? t("study.positionBand.mateFinishedLabel") : null;
+    /** 候補手の欄の本体と帯に出す答え。操作できない閲覧では選び直せないので、候補手を出す。 */
+    const answerKind: StudyReadKind = readOnly ? "read" : selectedReadKind;
+    const mateAnswer = ((): { text: string; running: boolean } | null => {
+        if (answerKind !== "mate") return null;
+        if (
+            mateHere?.status === "running" ||
+            (mate?.runningNodeId === currentNodeId && mate.runningKind !== "shortest")
+        ) {
+            return { text: t("study.candidates.checkingMateLabel"), running: true };
+        }
+        if (mateHere?.status !== "done") return null;
+        const result = mateHere.mate;
+        switch (result.kind) {
+            case "mate":
+                return {
+                    text: t("study.positionBand.mateFoundLabel", { count: result.pv.length }),
+                    running: false,
+                };
+            case "noMate":
+                return { text: t("study.positionBand.mateAbsentLabel"), running: false };
+            case "unknown":
+                return { text: t("study.positionBand.mateUnknownLabel"), running: false };
+            case "unsupported":
+                return null;
+        }
+    })();
     const bandRecord = bandLineOf(savedPicked?.result ?? null);
     const positionBand = (
         <StudyPositionBand
             live={bandLive}
             secondaryLive={secondaryLive}
             compact={isMobile}
-            mateReading={mateSearchingHere}
-            mateNotice={mateNotice}
+            mate={mateAnswer}
             record={bandRecord}
             // 指では帯に触れただけで盤が動かないようにする。読み筋は候補手の欄の ▶ から見る。
             onPlayRecord={isMobile ? undefined : playRecordPv}
@@ -2523,10 +2557,13 @@ function StudyWorkspaceContent({
             }}
         />
     );
+    const reservesSource = Object.values(doc.tree.nodes).some(
+        ({ source }) => source && (source.score !== null || (source.pv?.length ?? 0) > 0),
+    );
     // 問題の局面では候補手を伏せる。別の局面へ移っている間は、普段の欄を下に出す。
     // 解き直しの欄は、局面を移っても作り直さない（中のボタンのフォーカスを保つ）。
     const candidatesPanel = (
-        <div className={cn("flex min-w-0 flex-col", isMobile ? "gap-2" : "gap-3")}>
+        <div className={cn("flex min-h-0 min-w-0 flex-col", isMobile ? "gap-2" : "gap-3")}>
             {retryPanel}
             {!retrying && (
                 <>
@@ -2564,7 +2601,30 @@ function StudyWorkspaceContent({
                             readingStopped={readMode === "stop" || readingPaused}
                             lastLive={lastLive && belongsToDisplay(lastLive.live) ? lastLive : null}
                             rootMoveCount={rootMoveCount}
-                            controlsLast={isMobile}
+                            readKind={answerKind}
+                            rowCount={form.settings.deepMultiPv}
+                            reservesSource={reservesSource}
+                            sourceInHeader={isWide && lowWindow}
+                            empty={{
+                                text: studyCandidatesEmptyText({
+                                    readKind: answerKind,
+                                    following: followEnabled,
+                                    canRead: !editingDisabled && !modeLocked,
+                                }),
+                                // PC はグラフの見出しに同じボタンが見えている。
+                                start:
+                                    isMobile &&
+                                    answerKind === "read" &&
+                                    !editingDisabled &&
+                                    analysis.mode === null &&
+                                    analysis.fullTargetCount !== 0
+                                        ? {
+                                              id: emptyStartButtonId,
+                                              onOpen: () => openFullAnalysis(emptyStartButtonId),
+                                          }
+                                        : undefined,
+                            }}
+                            fixedHeight={!isMobile && !isWide && !compactDesktop}
                             compact={isMobile}
                             scrollable={compactDesktop}
                             band={isMobile ? undefined : positionBand}
@@ -2809,12 +2869,6 @@ function StudyWorkspaceContent({
     );
     const commitTitle = (value: string): void => void onApplyOps([{ type: "setTitle", value }]);
     const { rootTop } = mobileMeasure;
-    const browseLayout =
-        !insights.positionResult &&
-        !isReading &&
-        !(lastLive && belongsToDisplay(lastLive.live)) &&
-        !openBook &&
-        comparison.ais.length <= 1;
     return (
         <TooltipProvider delayDuration={TOOLTIP_DELAY_DURATION_MS}>
             {isMobile && navigation && <div className="shrink-0 px-3">{navigation}</div>}
@@ -2991,10 +3045,8 @@ function StudyWorkspaceContent({
                             actionBar={actionBar}
                             isTablet={isTablet}
                             fitTablet={fitTablet}
-                            compactDesktop={compactDesktop}
-                            browseLayout={browseLayout}
-                            candidatesFirst={retry.state !== null}
                             isWide={isWide}
+                            isRoomy={isRoomy}
                             boardStatus={boardStatus}
                             board={sideHandBoard}
                             fluidBoard={
@@ -3169,7 +3221,7 @@ function StudyWorkspaceContent({
                     !analysisBlocked
                 }
                 onOpenNnueLibrary={onOpenNnueLibrary}
-                returnFocusId={startButtonId}
+                returnFocusId={startReturnFocusId}
                 start={startAction}
             />
 

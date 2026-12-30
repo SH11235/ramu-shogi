@@ -6,6 +6,7 @@
 
 import type { PositionState, Square } from "@shogi/app-core";
 import { applyMoveAllowingStudyPass } from "@shogi/app-core";
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -62,7 +63,7 @@ const DIALOG_CHROME_WIDTH = 50;
  * 盤のほかに縦に要る高さ（題・持ち駒 2 段・送りのボタン・読み筋の 1 行・余白）と、ダイアログの外の余白。
  * 背の低いスマホ（375x553 など）では、幅でなく高さで盤の大きさが決まる。
  */
-const DIALOG_CHROME_HEIGHT = 250;
+const DIALOG_CHROME_HEIGHT = 270;
 const DIALOG_OUTER_MARGIN = 24;
 /** 盤の高さはマスの約 10.4 倍（9 マスと筋・段の見出し・枠）。 */
 const BOARD_HEIGHT_PER_CELL = 10.4;
@@ -113,6 +114,22 @@ export function PvPreviewDialog({
         if (current) current.scrollIntoView({ block: "nearest", inline: "nearest" });
         else pvList.scrollLeft = 0;
     }, [pvList, previewIndex]);
+
+    /** 読み筋の列に、まだ見えていない手が残っている側。 */
+    const [fades, setFades] = useState({ start: false, end: false });
+    const updateFades = (): void => {
+        if (!pvList) return;
+        const start = pvList.scrollLeft > 1;
+        const end = pvList.scrollLeft + pvList.clientWidth < pvList.scrollWidth - 1;
+        setFades((shown) => (shown.start === start && shown.end === end ? shown : { start, end }));
+    };
+    const onListResize = useEffectEvent(updateFades);
+    useEffect(() => {
+        if (!pvList) return;
+        const observer = new ResizeObserver(() => onListResize());
+        observer.observe(pvList);
+        return () => observer.disconnect();
+    }, [pvList]);
 
     // 各ステップの局面を事前計算（有効な手のみ）
     const { positions, validPv } = (() => {
@@ -199,6 +216,7 @@ export function PvPreviewDialog({
         if (positions.length > 0) {
             setPreviewIndex((prev) => Math.min(prev, positions.length - 1));
         }
+        onListResize();
     }, [positions.length]);
 
     const evalText = formatEval(evalCp, evalMate);
@@ -286,12 +304,10 @@ export function PvPreviewDialog({
                             &lt;
                         </button>
                         <span className="text-xs text-wafuu-sumi-light min-w-[80px] text-center">
-                            {previewIndex === 0
-                                ? t("match.kifuPanel.initialPositionLabel")
-                                : t("match.pvPreview.previewProgress", {
-                                      current: previewIndex,
-                                      count: validPv.length,
-                                  })}
+                            {t("match.pvPreview.previewProgress", {
+                                current: previewIndex,
+                                count: validPv.length,
+                            })}
                         </span>
                         <button
                             type="button"
@@ -324,7 +340,17 @@ export function PvPreviewDialog({
                         (選択中の地は濃く、内側に描く印は見分けにくい)。 */}
                     <div
                         ref={setPvList}
-                        className="-m-1 flex scroll-px-1 gap-0.5 overflow-x-auto p-1 overscroll-contain whitespace-nowrap scrollbar-hide text-xs font-mono tabular-nums [scrollbar-width:none] [-ms-overflow-style:none]"
+                        onScroll={updateFades}
+                        className={cn(
+                            "-m-1 flex scroll-px-6 gap-0.5 overflow-x-auto p-1 overscroll-contain whitespace-nowrap scrollbar-hide text-xs font-mono tabular-nums [scrollbar-width:none] [-ms-overflow-style:none]",
+                            // 送りの棒を出さないので、続きのある側の端を薄くして示す。
+                            fades.start && fades.end
+                                ? "[mask-image:linear-gradient(to_right,transparent,#000_24px,#000_calc(100%-24px),transparent)]"
+                                : fades.end
+                                  ? "[mask-image:linear-gradient(to_right,#000_calc(100%-24px),transparent)]"
+                                  : fades.start &&
+                                    "[mask-image:linear-gradient(to_left,#000_calc(100%-24px),transparent)]",
+                        )}
                     >
                         {pvDisplay.map((move, index) => {
                             const moveNumber = index + 1;
@@ -334,7 +360,7 @@ export function PvPreviewDialog({
                                     type="button"
                                     aria-current={moveNumber === previewIndex ? "true" : undefined}
                                     onClick={() => setPreviewIndex(moveNumber)}
-                                    className={`shrink-0 px-1 py-0.5 rounded cursor-pointer ${
+                                    className={`h-10 shrink-0 px-1.5 rounded cursor-pointer ${
                                         index + 1 === previewIndex ? "bg-accent" : "hover:bg-muted"
                                     } ${
                                         move.turn === "sente" ? "text-wafuu-shu" : "text-wafuu-ai"
