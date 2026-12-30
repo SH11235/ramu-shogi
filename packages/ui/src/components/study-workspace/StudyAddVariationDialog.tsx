@@ -34,8 +34,11 @@ export function StudyAddVariationDialog({
                     <AlertDialogTitle>{t("study.addVariation.title")}</AlertDialogTitle>
                     <AlertDialogDescription asChild>
                         <div className="flex flex-col gap-2">
-                            <span className="line-clamp-2 rounded-md border border-border bg-muted px-3 py-2 font-medium text-wafuu-sumi">
-                                {moves}
+                            {/* 送る箱に余白を持たせると、隠れた行が余白に透けて見える。 */}
+                            <span className="rounded-md border border-border bg-muted px-3 py-2 font-medium text-wafuu-sumi">
+                                <span className="block max-h-[7.5rem] overflow-y-auto overscroll-contain">
+                                    {moves}
+                                </span>
                             </span>
                             <span>{t("study.addVariation.description")}</span>
                         </div>

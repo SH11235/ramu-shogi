@@ -26,6 +26,7 @@ import {
 } from "./StudyAnalysisRunControls";
 import {
     formatStudyScore,
+    isStudySolved,
     studyBestCandidate,
     studyHighlightTitle,
     studyLineEvalHistory,
@@ -103,7 +104,7 @@ export function buildStudyEvalGraph({
         analysisHistory.some((entry) => entry.evalCp !== null || entry.evalMate !== null);
     const hasPoint = (entry: EvalHistory | undefined) =>
         entry !== undefined && (entry.evalCp !== null || entry.evalMate !== null);
-    // 読み途中の解析は点がまばらなので、取込値のある局面すべてに解析の値がそろうまでは取込値を主の線にする。
+    // 読み途中の解析は点がまばらなので、棋譜の値のある局面すべてに解析の値がそろうまでは棋譜の値を主の線にする。
     const automatic: StudyGraphSeries = sourceHistory.every(
         (entry, index) => !hasPoint(entry) || hasPoint(analysisHistory[index]),
     )
@@ -217,7 +218,9 @@ function MobileGraphHeader({
                     </span>
                     {current && (
                         <span className="max-w-full shrink-0 truncate">
-                            {t("study.evalGraph.depthLabel", { depth: current.depth })}
+                            {isStudySolved(current)
+                                ? t("study.candidates.solvedLabel")
+                                : t("study.evalGraph.depthLabel", { depth: current.depth })}
                         </span>
                     )}
                 </span>
@@ -231,7 +234,7 @@ function MobileGraphHeader({
                 </span>
                 {noteHasSource && (
                     <>
-                        <span className="truncate">{t("study.evalGraph.importedLabel")}</span>
+                        <span className="truncate">{t("study.moveList.recordedValueLabel")}</span>
                         <span
                             className={cn("text-right font-mono opacity-80", sideTextClass(mover))}
                         >
@@ -314,7 +317,10 @@ function DesktopGraphHeader({
                             {(
                                 [
                                     { series: "analysis", label: analysisLabel },
-                                    { series: "source", label: t("study.evalGraph.importedLabel") },
+                                    {
+                                        series: "source",
+                                        label: t("study.moveList.recordedValueLabel"),
+                                    },
                                 ] as const
                             ).map(({ series, label }) => {
                                 const isPrimary = graph.primary === series;
@@ -351,7 +357,7 @@ function DesktopGraphHeader({
                             {(graph.hasSourceGraph || hasResults) && <PrimaryLineSwatch />}
                             <span className="truncate">
                                 {graph.hasSourceGraph
-                                    ? t("study.evalGraph.importedLabel")
+                                    ? t("study.moveList.recordedValueLabel")
                                     : hasResults
                                       ? analysisLabel
                                       : t("study.evalGraph.emptyLabel")}
@@ -374,7 +380,7 @@ function DesktopGraphHeader({
                                     aria-hidden="true"
                                     className="w-4 border-t border-dashed border-wafuu-sumi-light"
                                 />
-                                {t("study.evalGraph.importedLabel")}
+                                {t("study.moveList.recordedValueLabel")}
                             </>
                         )}
                     </div>
@@ -489,7 +495,7 @@ export function StudyEvalGraphPanel({
                     !isMobile
                         ? undefined
                         : graph.primary === "analysis"
-                          ? t("study.evalGraph.importedLabel")
+                          ? t("study.moveList.recordedValueLabel")
                           : (displayLayerLabel ?? t("study.evalGraph.analysisLabel"))
                 }
                 currentPly={currentPly}
