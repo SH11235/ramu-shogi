@@ -2,8 +2,7 @@ import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useRef, useState } from "react";
 import { Button } from "../button";
-import { CloseIconButton } from "../close-icon-button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../dialog";
 import { NnueLibrary } from "./NnueLibrary";
 import type { NnueAccountStore, NnueSpeedSupport } from "./types";
 
@@ -40,8 +39,8 @@ export function NnueLibraryDialog({
     isMatchActive = false,
     ...libraryProps
 }: NnueLibraryDialogProps): ReactElement {
-    // 閉じると中身ごと作り直され、続いている処理を見失って同じ操作をやり直せてしまう（二重のダウンロード
-    // など）。処理が終わるまで閉じさせない。
+    // 閉じると中身ごと作り直され、続いている追加や削除を見失って同じ操作をやり直せてしまうので、終わるまで
+    // 閉じさせない。ダウンロードは NnueProvider が続けるので、途中でも閉じられる。
     const opener = useRef<HTMLElement | null>(null);
     const [isBusy, setIsBusy] = useState(false);
     const handleOpenChange = (next: boolean) => {
@@ -63,45 +62,31 @@ export function NnueLibraryDialog({
                         opener.current.focus();
                     }
                 }}
-                className="flex max-h-[90dvh] w-[min(760px,calc(100%-24px))] flex-col"
+                className="flex h-[min(560px,calc(100dvh-24px))] max-h-none w-[min(760px,calc(100%-24px))] flex-col gap-2 overflow-hidden p-4 sm:p-5"
             >
-                <DialogHeader>
+                <DialogHeader className="text-left">
                     <DialogTitle>{t("nnue.dialog.title")}</DialogTitle>
                 </DialogHeader>
-                <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
-                    {openReason && (
-                        <div className="flex items-start justify-between gap-3 rounded-md border border-status-warning/30 bg-status-warning/10 px-3 py-2 text-sm text-wafuu-sumi">
-                            <p>{reasonMessage(openReason)}</p>
-                            {onClearOpenReason && (
-                                <CloseIconButton
-                                    size="sm"
-                                    onClick={onClearOpenReason}
-                                    className="-my-1 -mr-1"
-                                    aria-label={t("nnue.dialog.dismissMessageButton")}
-                                />
-                            )}
-                        </div>
-                    )}
-                    <NnueLibrary
-                        {...libraryProps}
-                        lockedReason={isMatchActive ? t("nnue.dialog.lockedMessage") : undefined}
-                        onBusyChange={setIsBusy}
-                    />
-                </div>
-                <DialogFooter className="items-center gap-3">
-                    {isBusy && (
-                        <span className="text-xs text-wafuu-sumi-light">
-                            {t("nnue.dialog.busyCloseHint")}
-                        </span>
-                    )}
-                    <Button
-                        variant="secondary"
-                        disabled={isBusy}
-                        onClick={() => handleOpenChange(false)}
-                    >
-                        {t("common.closeButton")}
-                    </Button>
-                </DialogFooter>
+                <NnueLibrary
+                    {...libraryProps}
+                    lockedReason={isMatchActive ? t("nnue.dialog.lockedMessage") : undefined}
+                    onBusyChange={setIsBusy}
+                    openNotice={
+                        openReason
+                            ? { text: reasonMessage(openReason), onDismiss: onClearOpenReason }
+                            : undefined
+                    }
+                    footerAction={
+                        <Button
+                            variant="secondary"
+                            disabled={isBusy}
+                            title={isBusy ? t("nnue.dialog.busyCloseHint") : undefined}
+                            onClick={() => handleOpenChange(false)}
+                        >
+                            {t("common.closeButton")}
+                        </Button>
+                    }
+                />
             </DialogContent>
         </Dialog>
     );
