@@ -58,7 +58,13 @@ export {
 export type { CsaMoveIssue, CsaParseIssue, CsaStartPositionIssue } from "./game/csa-error";
 export { CsaParseError } from "./game/csa-error";
 // game/csa-move
-export { applyCsaMoveStrict, isCheckmate, isKingInCheck } from "./game/csa-move";
+export type { IllegalMoveReason } from "./game/csa-move";
+export {
+    applyCsaMoveStrict,
+    illegalMoveReason,
+    isCheckmate,
+    isKingInCheck,
+} from "./game/csa-move";
 // game/csa-position
 export { buildCsaStartPosition, parseCsaStartPosition } from "./game/csa-position";
 // game/csa-record
@@ -348,6 +354,8 @@ export {
 } from "./study/preview";
 // study/score
 export {
+    isStudyResultUnset,
+    isStudyScoreUnset,
     kifuEvalToStudyScore,
     legacyEvalToStudyScore,
     STUDY_LEGACY_MATE_WITHOUT_PLY,

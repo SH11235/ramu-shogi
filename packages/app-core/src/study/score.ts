@@ -8,13 +8,33 @@
 
 import type { Player } from "../game/board";
 import type { KifuEval } from "../game/kifu-tree";
-import type { StudyScore } from "./types";
+import type { StudyAnalysisResult, StudyScore } from "./types";
 
 /**
  * 既存 API（`analysis-snapshots` など）が「手数不明の詰み」を表すのに使う値。
  * `evalMate = ±100000`。符号は勝つ側（先手視点）。
  */
 export const STUDY_LEGACY_MATE_WITHOUT_PLY = 100_000;
+
+/** エンジンが、最初の深さを読み終える前の点数として置く値の大きさ。実際の評価値にはならない。 */
+const UNSET_SCORE_CP = 32_001;
+
+const isUnsetCp = (cp: number | null | undefined): boolean =>
+    typeof cp === "number" && Math.abs(cp) >= UNSET_SCORE_CP;
+
+/** エンジンの出力が、読み終えた深さの無い初期値か（評価値として扱わない）。 */
+export function isStudyScoreUnset(info: { scoreCp?: number | null }): boolean {
+    return isUnsetCp(info.scoreCp);
+}
+
+/**
+ * 保存した解析の最善候補が初期値のままか。保存の形式としては正しいので読み込みでは断らず、
+ * 表示と「解析済み」の判定でこれを使って飛ばす。
+ */
+export function isStudyResultUnset(result: Pick<StudyAnalysisResult, "candidates">): boolean {
+    const best = result.candidates.find((candidate) => candidate.rank === 1);
+    return best?.score?.kind === "cp" && isUnsetCp(best.score.value);
+}
 
 const opponentOf = (player: Player): Player => (player === "sente" ? "gote" : "sente");
 

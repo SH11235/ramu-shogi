@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCsaMoveStrict, isCheckmate } from "./csa-move";
+import { applyCsaMoveStrict, illegalMoveReason, isCheckmate } from "./csa-move";
 import { buildCsaStartPosition } from "./csa-position";
 
 describe("isCheckmate", () => {
@@ -90,5 +90,41 @@ describe("isCheckmate", () => {
         const state = position("42HI39OU45KA", "12OU11KY21KE13FU23KA29FU38KI37KI00FU");
         expect(isCheckmate(applyCsaMoveStrict("-0032FU", state).nextState)).toBe(true);
         expect(isCheckmate(state)).toBe(false);
+    });
+});
+
+describe("illegalMoveReason", () => {
+    const position = (sente: string, gote: string, turn: "sente" | "gote" = "sente") => {
+        const start = buildCsaStartPosition([`P+${sente}`, `P-${gote}`], turn);
+        return start.position;
+    };
+
+    it("同じ筋に自分の歩があると二歩、と金か相手の歩だけなら二歩ではない", () => {
+        expect(illegalMoveReason(position("59OU77FU00FU", "51OU"), "P*7e")).toBe("doublePawn");
+        expect(illegalMoveReason(position("59OU77TO00FU", "51OU73FU"), "P*7a")).toBe(
+            "unavailableDrop",
+        );
+        expect(illegalMoveReason(position("59OU77FU00KY", "51OU"), "L*7g")).toBe("unavailableDrop");
+    });
+
+    it("後手番では後手の歩だけを数える", () => {
+        expect(illegalMoveReason(position("59OU77FU", "51OU73FU00FU", "gote"), "P*7e")).toBe(
+            "doublePawn",
+        );
+        expect(illegalMoveReason(position("59OU77FU", "51OU00FU", "gote"), "P*7i")).toBe(
+            "unavailableDrop",
+        );
+    });
+
+    it("王手がかかっている間は、動かす手も打つ手も王手を受けていないと答える", () => {
+        const checked = position("59OU77FU88KA00KI00FU", "51OU52HI");
+        expect(illegalMoveReason(checked, "7g7f")).toBe("ignoresCheck");
+        expect(illegalMoveReason(checked, "G*1a")).toBe("ignoresCheck");
+        expect(illegalMoveReason(checked, "P*7e")).toBe("doublePawn");
+    });
+
+    it("王手でなければ、打つ手と動かす手を分けて答える", () => {
+        expect(illegalMoveReason(position("59OU00KE", "51OU"), "N*3a")).toBe("unavailableDrop");
+        expect(illegalMoveReason(position("59OU77FU", "51OU"), "7g7e")).toBe("unavailableMove");
     });
 });
