@@ -1,21 +1,24 @@
 /**
- * 別のページで見ていた局面を、対局ページ（`/play`）へ引き継ぐ。
+ * 別のページで選んだものを、対局ページ（`/play`）へ引き継ぐ。見ていた局面（棋譜ビューアの
+ * 「この局面から対局」など）か、一覧で選んだ指しかけの対局の、どちらか一つ。
  *
- * 手順は長くなりうるので URL には載せず、同じタブの sessionStorage に置く。
- * 渡す側（棋譜ビューアの「この局面から対局」）が `savePlayHandoff` で置いてから `/play` へ移り、
- * `/play` が開くときに `readPlayHandoff` で読んで、盤に読み込み終えたら `clearPlayHandoff` で消す
- * （`/play` を開き直したときに、前の局面がまた出てこないようにする）。
+ * 手順は長くなりうるので URL には載せず、同じタブの sessionStorage に置く。渡す側が置いてから
+ * `/play` へ移り、`/play` は開くときに読む。`/play` を開き直したときに前の引き継ぎがまた出てこないよう、
+ * 盤に読み込み終えたとき（`App`）と、`/play` 以外の画面へ移ったとき（`router`）に `clearPlayHandoff` で消す。
+ * 開いた時点で消さないのは、Wasm が 404 だと盤の準備ができる前にページごと読み直すため。
  */
 
 import type { PlayFromPosition } from "@shogi/ui";
 
-const PLAY_HANDOFF_KEY = "ramu_review_kifu";
+const POSITION_KEY = "ramu_review_kifu";
+const RESUME_KEY = "ramu-resume-game";
 
 /** 引き継ぐ局面を置く。置けなかったら（ストレージが使えない等）false。 */
 export function savePlayHandoff(position: PlayFromPosition): boolean {
+    clearPlayHandoff();
     try {
         window.sessionStorage.setItem(
-            PLAY_HANDOFF_KEY,
+            POSITION_KEY,
             JSON.stringify({ sfen: position.sfen, moves: position.moves }),
         );
         return true;
@@ -27,7 +30,7 @@ export function savePlayHandoff(position: PlayFromPosition): boolean {
 /** 引き継がれた局面を読む（消さない）。無い・壊れているときは undefined。 */
 export function readPlayHandoff(): PlayFromPosition | undefined {
     try {
-        const raw = window.sessionStorage.getItem(PLAY_HANDOFF_KEY);
+        const raw = window.sessionStorage.getItem(POSITION_KEY);
         if (!raw) return undefined;
         const parsed: unknown = JSON.parse(raw);
         if (parsed === null || typeof parsed !== "object") return undefined;
@@ -42,10 +45,29 @@ export function readPlayHandoff(): PlayFromPosition | undefined {
     }
 }
 
-/** 引き継がれた局面を消す。 */
+/** 一覧で選んだ対局の続きを、次に開く対局画面で始める。 */
+export function requestResume(id: string): void {
+    clearPlayHandoff();
+    try {
+        window.sessionStorage.setItem(RESUME_KEY, id);
+    } catch {
+        // 置けなければ、対局画面で最後の指しかけを選べる。
+    }
+}
+
+export function readResumeRequest(): string | null {
+    try {
+        return window.sessionStorage.getItem(RESUME_KEY);
+    } catch {
+        return null;
+    }
+}
+
+/** 引き継がれた局面と、選んだ対局の指定を消す。 */
 export function clearPlayHandoff(): void {
     try {
-        window.sessionStorage.removeItem(PLAY_HANDOFF_KEY);
+        window.sessionStorage.removeItem(POSITION_KEY);
+        window.sessionStorage.removeItem(RESUME_KEY);
     } catch {
         // ストレージが使えないなら、消すものも無い。
     }

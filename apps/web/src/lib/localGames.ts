@@ -237,30 +237,3 @@ export async function localGamesInPlay(): Promise<ReadonlySet<string>> {
         return new Set();
     }
 }
-
-const RESUME_KEY = "ramu-resume-game";
-
-/** 一覧で選んだ対局の続きを、次に開く対局画面で始める（同じタブだけ）。 */
-export function requestResume(id: string): void {
-    try {
-        window.sessionStorage.setItem(RESUME_KEY, id);
-    } catch {
-        // 置けなければ、対局画面で最後の指しかけを選べる。
-    }
-}
-
-export function readResumeRequest(): string | null {
-    try {
-        return window.sessionStorage.getItem(RESUME_KEY);
-    } catch {
-        return null;
-    }
-}
-
-export function clearResumeRequest(): void {
-    try {
-        window.sessionStorage.removeItem(RESUME_KEY);
-    } catch {
-        // 消せないなら、置けてもいない。
-    }
-}

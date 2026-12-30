@@ -136,6 +136,15 @@ describe("usePlayScreen phase transitions", () => {
     );
 });
 
+it("盤の準備と引き継いだ局面の取り込みが済んだら、1 度だけ知らせる", () => {
+    const onPlayReady = vi.fn();
+    const { hook, options } = renderPlayScreen({ onPlayReady, positionReady: false });
+    expect(onPlayReady).not.toHaveBeenCalled();
+    hook.rerender({ ...options, positionReady: true });
+    hook.rerender({ ...options, positionReady: true, playPhase: "paused" });
+    expect(onPlayReady).toHaveBeenCalledTimes(1);
+});
+
 describe("usePlayScreen の研究ノートで開く", () => {
     it("局面の確定に失敗したら、後で編集を抜けても研究ノートを開かない", async () => {
         const onOpenAsStudy = vi.fn();

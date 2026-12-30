@@ -67,9 +67,13 @@ export function reloadForStaleDeploy(canWait = false): boolean {
             dataset.staleReload = String(window.setTimeout(reload, leavingMs));
             return;
         }
-        // 待つ間にほかのページが数えた分に足すため、読み直す直前に読む
-        const [count] = (sessionStorage.getItem(storageKey) ?? "0").split(":");
-        sessionStorage.setItem(storageKey, `${Number(count) + 1}:${Date.now()}`);
+        try {
+            // 待つ間にほかのページが数えた分に足すため、読み直す直前に読む
+            const [count] = (sessionStorage.getItem(storageKey) ?? "0").split(":");
+            sessionStorage.setItem(storageKey, `${Number(count) + 1}:${Date.now()}`);
+        } catch {
+            // 予約の後で使えなくなっても、待っている画面を残さない。読み直した先では予約できずに止まる
+        }
         window.location.reload();
         // 離脱の確認で留まると同じ画面が続くので、次の失敗から回復できるように印を外す
         dataset.staleReload = String(
@@ -80,7 +84,9 @@ export function reloadForStaleDeploy(canWait = false): boolean {
     try {
         const now = Date.now();
         const [count, at] = (sessionStorage.getItem(storageKey) ?? "").split(":").map(Number);
-        const used = now - at < resetAfterMs ? count : 0;
+        // 画面を出せないまま失敗したページは、失敗が分かるまでの長さによらず、直前の読み直しの続きと数える
+        const since = canWait ? Number(dataset.openedAt ?? now) : now;
+        const used = since - at < resetAfterMs ? count : 0;
         const delay = delays[used];
         if (delay === undefined || ((delay > 0 || isLeaving()) && !canWait)) return false;
         // 予約の時点では数えない。期限の切れた回数をここで消し、書き込めることも確かめる
@@ -94,11 +100,13 @@ export function reloadForStaleDeploy(canWait = false): boolean {
     }
 }
 
-/** 予約した reload をやめる。利用者がアプリの中で別の画面へ移り始めたときに使う。 */
-export const cancelStaleReload = (): void => {
+/** 予約した reload をやめる。利用者がアプリの中で別の画面へ移り始めたときに使う。予約があれば true。 */
+export const cancelStaleReload = (): boolean => {
     const { dataset } = document.documentElement;
+    if (!dataset.staleReload) return false;
     window.clearTimeout(Number(dataset.staleReload));
     delete dataset.staleReload;
+    return true;
 };
 
 /** 起動できなかったことを伝える。index.html にも埋め込むので外の変数を使わない。 */
@@ -120,6 +128,7 @@ export function recoverStartup(
     reload: (canWait: boolean) => boolean,
     showFailure: () => void,
 ): void {
+    document.documentElement.dataset.openedAt = String(Date.now());
     // Firefox は別のページへ移り始めると取得中の JS を中断し、404 と同じ失敗にするので、見分けるために記録する
     window.addEventListener("beforeunload", () => {
         document.documentElement.dataset.leftAt = String(Date.now());

@@ -18,9 +18,14 @@ import { NotFoundPage } from "./components/NotFoundPage";
 import { PageContainer } from "./components/PageContainer";
 import { PageHeader } from "./components/PageHeader";
 import { PageLoading } from "./components/PageLoading";
+import { clearPlayHandoff } from "./lib/playHandoff";
 import { lazyRouteComponent } from "./platform/lazy-route-component";
 import { startupLocale } from "./platform/locale";
-import { cancelStaleReload, reloadOnStaleAsset } from "./platform/stale-deploy-reload";
+import {
+    cancelStaleReload,
+    reloadForStaleDeploy,
+    reloadOnStaleAsset,
+} from "./platform/stale-deploy-reload";
 import { handleLoaderResponse } from "./router-loader-utils";
 import { parseSearch, stringifySearch } from "./router-search";
 import { TSUME_LENGTHS, type TsumeLength } from "./tsume/tsumeLengths";
@@ -555,9 +560,27 @@ export const router = createRouter({
     defaultNotFoundComponent: () => <NotFoundPage />,
 });
 
-// 失敗した画面の読み直しを待つ間に別の画面へ移ったら、移った先を読み直さない
-router.subscribe("onBeforeNavigate", ({ fromLocation, pathChanged }) => {
-    if (fromLocation && pathChanged) cancelStaleReload();
+let reloadCancelled = false;
+router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation, pathChanged }) => {
+    if (fromLocation && pathChanged) {
+        // 失敗した画面の読み直しを待つ間に別の画面へ移ったら、移った先を読み直さない
+        if (cancelStaleReload()) reloadCancelled = true;
+    } else if (reloadCancelled) {
+        // 移った先が出る前に戻ると、失敗した画面が外れずに残っているので、予約し直す
+        reloadCancelled = false;
+        reloadForStaleDeploy(true);
+    }
+
+    // URL を開いて来た対局画面は、前のページで済まなかった引き継ぎを使わない
+    const arrived =
+        fromLocation !== undefined ||
+        performance
+            .getEntriesByType("navigation")
+            .some((entry) => (entry as PerformanceNavigationTiming).type === "reload");
+    if (toLocation.pathname !== "/play" || !arrived) clearPlayHandoff();
+});
+router.subscribe("onResolved", () => {
+    reloadCancelled = false;
 });
 
 declare module "@tanstack/react-router" {

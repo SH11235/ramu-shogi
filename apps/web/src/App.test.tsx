@@ -1,8 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readResumeRequest, requestResume } from "./lib/localGames";
-import { savePlayHandoff } from "./lib/playHandoff";
+import { readResumeRequest, requestResume, savePlayHandoff } from "./lib/playHandoff";
 
 interface CapturedShogiMatchProps {
     initialReview?: { sfen: string; moves: string[] };
@@ -109,28 +108,18 @@ describe("/play (App): 引き継がれた局面", () => {
         expect(capturedProps.at(-1)?.initialReview).toBeUndefined();
     });
 
-    it("盤の準備が済む前にページを読み直しても、局面と選んだ対局の指定が残っている", async () => {
-        savePlayHandoff({ sfen: "startpos", moves: ["7g7f"] });
+    it("盤の準備が済むまで、選んだ対局の指定を残す（ページの読み直しで失わない）", async () => {
         requestResume("game-a");
 
-        render(<App />);
+        render(
+            <StrictMode>
+                <App />
+            </StrictMode>,
+        );
         await screen.findByTestId("shogi-match");
-        expect(window.sessionStorage.getItem(KEY)).not.toBeNull();
         expect(readResumeRequest()).toBe("game-a");
 
         act(() => capturedProps.at(-1)?.onPlayReady?.());
-        expect(window.sessionStorage.getItem(KEY)).toBeNull();
-        expect(readResumeRequest()).toBeNull();
-    });
-
-    it("盤の準備が済む前に別の画面へ移ったら、指定を消す", async () => {
-        savePlayHandoff({ sfen: "startpos", moves: ["7g7f"] });
-        requestResume("game-a");
-
-        const view = render(<App />);
-        await screen.findByTestId("shogi-match");
-        view.unmount();
-        expect(window.sessionStorage.getItem(KEY)).toBeNull();
         expect(readResumeRequest()).toBeNull();
     });
 
@@ -145,6 +134,7 @@ describe("/play (App): 引き継がれた局面", () => {
         await screen.findByTestId("shogi-match");
 
         expect(capturedProps.at(-1)?.initialReview).toEqual({ sfen: "startpos", moves: ["7g7f"] });
+        expect(window.sessionStorage.getItem(KEY)).not.toBeNull();
     });
 
     it("引き継がれた局面が無ければ、何も読み込まずに開く", async () => {

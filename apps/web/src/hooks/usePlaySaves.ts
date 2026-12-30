@@ -8,12 +8,12 @@ import {
     notifyLocalGames,
     type ReleaseLocalGame,
     readLocalGame,
-    readResumeRequest,
     removeLocalGame,
     saveLocalGame,
     setLocalGameStudy,
     subscribeLocalGames,
 } from "../lib/localGames";
+import { readResumeRequest } from "../lib/playHandoff";
 
 /** 対局画面の対局を端末に残し、指しかけの対局を続きから始められるようにする。 */
 export function usePlaySaves() {

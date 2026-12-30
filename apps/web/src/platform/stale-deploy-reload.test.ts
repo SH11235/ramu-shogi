@@ -15,6 +15,7 @@ const openNextPage = () => {
     window.clearTimeout(Number(dataset.staleReload));
     delete dataset.staleReload;
     delete dataset.leftAt;
+    delete dataset.openedAt;
 };
 
 afterEach(openNextPage);
@@ -192,6 +193,31 @@ describe("reloadForStaleDeploy / reloadOnStaleAsset", () => {
         reloadSpy.mockClear();
         expect(reloadForStaleDeploy()).toBe(true);
         expect(reloadSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("失敗が分かるまで毎回 1 分以上かかっても、使い切ったら止める", () => {
+        for (let i = 0; i < 6; i++) {
+            dataset.openedAt = String(Date.now());
+            vi.advanceTimersByTime(90_000);
+            expect(reloadForStaleDeploy(true)).toBe(true);
+            vi.advanceTimersByTime(16_000);
+            expect(reloadSpy).toHaveBeenCalledTimes(i + 1);
+            openNextPage();
+        }
+        dataset.openedAt = String(Date.now());
+        vi.advanceTimersByTime(90_000);
+        expect(reloadForStaleDeploy(true)).toBe(false);
+    });
+
+    it("予約の後で回数を書き込めなくなっても、待ったまま止まらずに読み直す", () => {
+        reloadForStaleDeploy();
+        openNextPage();
+        expect(reloadForStaleDeploy(true)).toBe(true);
+        vi.spyOn(window.sessionStorage, "setItem").mockImplementationOnce(() => {
+            throw new Error("quota exceeded");
+        });
+        vi.advanceTimersByTime(1_000);
+        expect(reloadSpy).toHaveBeenCalledTimes(2);
     });
 
     it("sessionStorage の読み取りが不可なら reload しない", () => {
