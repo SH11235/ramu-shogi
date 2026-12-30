@@ -231,7 +231,7 @@ function BandRow({
     const shortMove = origin ? move?.slice(0, -origin.length) : move;
     // 狭幅では同じ局面の手番印・出発地点よりも、移動先と「成」「打」までを優先する。
     const side = compact ? shortMove?.match(/^[☗☖]/)?.[0] : null;
-    const mate = compact && line?.score?.kind === "mate" ? line.score : null;
+    const mate = line?.score?.kind === "mate" ? line.score : null;
     // 「左上不成」などが切れると別の手に見えるので、入らない最長の手に限り、一意な USI を出す。
     const notation = side ? shortMove?.slice(1).replace("　", "") : shortMove;
     const longMove = compact && notation && notation.length > 4;
@@ -323,10 +323,17 @@ function BandRow({
                     >
                         {mate ? (
                             <>
-                                <span className="@max-[12rem]:sr-only">
+                                <span
+                                    className={
+                                        compact ? "@max-[12rem]:sr-only" : "@max-[17rem]:sr-only"
+                                    }
+                                >
                                     {formatStudyScore(mate)}
                                 </span>
-                                <span aria-hidden="true" className="@[12rem]:hidden">
+                                <span
+                                    aria-hidden="true"
+                                    className={compact ? "@[12rem]:hidden" : "@[17rem]:hidden"}
+                                >
                                     {t("study.positionBand.shortMateScore", {
                                         winner: mate.winner,
                                         plies: String(mate.plies || ""),

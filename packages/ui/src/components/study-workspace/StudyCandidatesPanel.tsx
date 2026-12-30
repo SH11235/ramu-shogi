@@ -994,7 +994,7 @@ export function StudyCandidatesPanel({
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
                 "flex flex-col",
-                compact ? "gap-1 px-2 py-1" : "gap-3 p-3 [@media(max-height:700px)]:gap-2",
+                compact ? "gap-1 px-2 pt-2" : "gap-3 p-3 [@media(max-height:700px)]:gap-2",
                 scrollable
                     ? "h-32 overflow-y-auto overscroll-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&>*]:shrink-0"
                     : compact

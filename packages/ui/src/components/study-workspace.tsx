@@ -626,7 +626,7 @@ function StudyWorkspaceContent({
     // Web のタブレット幅では、盤を小さくして 2 列にする。
     const tabletWidth = useMediaQuery("(min-width: 768px) and (max-width: 1023px)");
     const shortWindow = useMediaQuery("(max-height: 640px)");
-    const lowWindow = useMediaQuery("(max-height: 700px)");
+    const lowWindow = useMediaQuery("(max-height: 760px)");
     const shortTablet = fillDesktopHeight && tabletWidth && shortWindow;
     const fitDesktop =
         !isMobile &&
