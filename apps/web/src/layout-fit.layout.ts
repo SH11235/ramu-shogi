@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import {
     expectNoPageScroll,
     expectReachable,
@@ -14,10 +14,13 @@ const FIXTURE = `
     <style>
         body { margin: 0; height: 100vh; overflow: hidden; position: relative }
         button { position: absolute; left: 10px; width: 100px; height: 40px }
+        button:disabled { pointer-events: none }
     </style>
     <button id="inside" style="top: 10px">中</button>
     <button id="below" style="top: calc(100vh - 20px)">下に欠ける</button>
+    <button id="disabled" style="top: 50px" disabled>押せない</button>
     <button id="covered" style="top: 100px">隠れる</button>
+    <button id="covered-disabled" style="top: 100px; left: 120px; width: 60px" disabled>押せずに隠れる</button>
     <div id="cover" style="position: absolute; inset: 90px auto auto 0; width: 200px; height: 60px"></div>
 `;
 
@@ -40,6 +43,19 @@ test("覆われた操作を見つける", async ({ page }) => {
     test.fail();
     await page.setContent(FIXTURE);
     await expectReachable({ 隠れる: page.locator("#covered") });
+});
+
+test("押せない操作も、見えていれば通し、元の状態に戻す", async ({ page }) => {
+    await page.setContent(FIXTURE);
+    const target = page.locator("#disabled");
+    await expectReachable({ 押せない: target });
+    await expect(target).toHaveCSS("pointer-events", "none");
+});
+
+test("覆われた、押せない操作を見つける", async ({ page }) => {
+    test.fail();
+    await page.setContent(FIXTURE);
+    await expectReachable({ 押せずに隠れる: page.locator("#covered-disabled") });
 });
 
 test("縦に送れるページを見つける", async ({ page }) => {
@@ -69,4 +85,22 @@ test("操作の後も動かない要素を通す", async ({ page }) => {
     await expectStill({ 中: page.locator("#inside") }, () =>
         page.locator("#covered").evaluate((button) => button.remove()),
     );
+});
+
+const widenInside = (page: Page) => () =>
+    page.locator("#inside").evaluate((button) => {
+        button.style.width = "140px";
+    });
+
+test("左上が同じでも、大きさの変わった要素を見つける", async ({ page }) => {
+    test.fail();
+    await page.setContent(FIXTURE);
+    await expectStill({ 中: page.locator("#inside") }, widenInside(page));
+});
+
+test("大きさが変わってよいとした要素は、場所だけを比べる", async ({ page }) => {
+    await page.setContent(FIXTURE);
+    await expectStill({ 中: page.locator("#inside") }, widenInside(page), {
+        sizeMayChange: ["中"],
+    });
 });

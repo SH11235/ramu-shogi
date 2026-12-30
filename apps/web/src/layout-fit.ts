@@ -26,14 +26,24 @@ export const LANDSCAPE_SIZES = {
 /** 失敗の理由に出す名前と、その要素。 */
 type Targets = Readonly<Record<string, Locator>>;
 
-/** 要素がどれも、送らなくても丸ごと画面の中にあり、ほかの要素に覆われていないことを確かめる。 */
+/**
+ * 要素がどれも、送らなくても丸ごと画面の中にあり、ほかの要素に覆われていないことを確かめる。
+ * 押せない状態の操作も、見えていれば通す。
+ */
 export async function expectReachable(targets: Targets): Promise<void> {
     for (const [name, target] of Object.entries(targets)) {
         // 位置が 1px 未満ずれた要素は、丸ごと見えていても比が 1 にならない。
         await expect.soft(target, `${name} が画面の中にある`).toBeInViewport({ ratio: 0.99 });
         const cover = await target.evaluate((element) => {
             const { left, top, width, height } = element.getBoundingClientRect();
+            const { style } = element as HTMLElement;
+            const pointerEvents = style.getPropertyValue("pointer-events");
+            const priority = style.getPropertyPriority("pointer-events");
+            // 共通の Button は、押せない間 pointer-events: none になり、見えていても elementFromPoint に当たらない。
+            const disabled = element.matches(":disabled, [aria-disabled='true']");
+            if (disabled) style.setProperty("pointer-events", "auto", "important");
             const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+            if (disabled) style.setProperty("pointer-events", pointerEvents, priority);
             if (hit && (element === hit || element.contains(hit))) return null;
             return hit ? hit.outerHTML.slice(0, 120) : "画面の外";
         });
@@ -51,24 +61,37 @@ export async function expectNoPageScroll(page: Page): Promise<void> {
         .toBeLessThanOrEqual(0);
 }
 
-const positionsOf = async (targets: Targets) => {
-    const positions: Record<string, { x: number; y: number } | null> = {};
+const boxesOf = async (targets: Targets, sizeMayChange: readonly string[]) => {
+    const boxes: Record<string, Record<string, number> | null> = {};
     for (const [name, target] of Object.entries(targets)) {
         const box = await target.boundingBox();
-        positions[name] = box && { x: Math.round(box.x), y: Math.round(box.y) };
+        boxes[name] = box && {
+            x: Math.round(box.x),
+            y: Math.round(box.y),
+            ...(sizeMayChange.includes(name)
+                ? {}
+                : { width: Math.round(box.width), height: Math.round(box.height) }),
+        };
     }
-    return positions;
+    return boxes;
 };
 
 /**
- * 操作の前後で、要素の左上が同じ場所にあることを確かめる。`act` は、操作の結果が画面に出るまで待つこと
- * （待たないと、動く前の場所を比べる）。
+ * 操作の前後で、要素の場所と大きさが同じことを確かめる。`act` は、操作の結果が画面に出るまで待つこと
+ * （待たないと、動く前の場所を比べる）。文字が入れ替わって大きさが変わってよい要素は、名前を `sizeMayChange` に
+ * 渡すと、左上の場所だけを比べる。
  */
-export async function expectStill(targets: Targets, act: () => Promise<unknown>): Promise<void> {
-    const before = await positionsOf(targets);
-    for (const [name, position] of Object.entries(before)) {
-        expect(position, `${name} が操作の前に画面にある`).not.toBeNull();
+export async function expectStill<Name extends string>(
+    targets: Readonly<Record<Name, Locator>>,
+    act: () => Promise<unknown>,
+    { sizeMayChange = [] }: { sizeMayChange?: readonly NoInfer<Name>[] } = {},
+): Promise<void> {
+    const before = await boxesOf(targets, sizeMayChange);
+    for (const [name, box] of Object.entries(before)) {
+        expect(box, `${name} が操作の前に画面にある`).not.toBeNull();
     }
     await act();
-    expect.soft(await positionsOf(targets), "操作の後も同じ場所にある").toEqual(before);
+    expect
+        .soft(await boxesOf(targets, sizeMayChange), "操作の後も場所と大きさが同じ")
+        .toEqual(before);
 }
