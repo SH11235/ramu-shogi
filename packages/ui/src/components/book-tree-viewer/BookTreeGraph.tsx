@@ -71,6 +71,11 @@ const DOCK_MAX_CELL = 48;
 const DOCK_WIDE_WIDTH = 0.4;
 const DOCK_WIDE_HEIGHT = 0.65;
 const DOCK_NARROW_HEIGHT = 0.45;
+/** 道筋の行（h-14 と下の罫線）。局面の欄と木は、この行の下に置く。 */
+const TOOLBAR_HEIGHT = 57;
+/** 局面の欄の高さのうち、盤（マス 10.8 個ぶん）と `boardFooter` を除いた分。 */
+const DOCK_CHROME_HEIGHT = 163;
+const DOCK_COLUMN_CHROME_HEIGHT = 150;
 
 // 一部が見えているボタンは Tab で送られないことがある。経路の欄だけを輪の分まで送る。
 function revealTrailStep({ currentTarget: nav, target }: FocusEvent<HTMLElement>) {
@@ -96,6 +101,28 @@ function dockCellSize(width: number, height: number, narrow: boolean) {
         DOCK_MIN_CELL,
         Math.min(DOCK_MAX_CELL, Math.floor(Math.min(byWidth, byHeight))),
     );
+}
+
+/**
+ * 広い画面で、局面の欄を木に重ねるか、木の左の列にするか。重ねた欄の上に手が 1 つも入らない低い枠では、
+ * 左の端の手をどう送っても欄の後ろから出せないので、列にする。列にすると木の幅が変わるので、木の幅では決めない。
+ */
+export function dockPlacement(
+    rootHeight: number,
+    frameWidth: number,
+    hasFooter: boolean,
+): { column: boolean; cellSize: number } {
+    const footer = hasFooter ? STUDY_FOOTER_HEIGHT : 0;
+    const tallest = dockCellSize(Number.POSITIVE_INFINITY, rootHeight - footer, false);
+    const above =
+        rootHeight - TOOLBAR_HEIGHT - DOCK_INSET - (tallest * 10.8 + DOCK_CHROME_HEIGHT + footer);
+    if (rootHeight === 0 || above >= HEADER_HEIGHT + BOX_HEIGHT + DOCK_INSET * 2)
+        return { column: false, cellSize: dockCellSize(frameWidth, rootHeight - footer, false) };
+    const room = rootHeight - TOOLBAR_HEIGHT - DOCK_COLUMN_CHROME_HEIGHT - footer;
+    return {
+        column: true,
+        cellSize: Math.max(DOCK_MIN_CELL, Math.min(DOCK_MAX_CELL, Math.floor(room / 10.8))),
+    };
 }
 
 /** 見えている範囲の外にも、この幅（px、拡大率を掛ける前）までは手を描いておく（送ったときに描き遅れが見えないように）。 */
@@ -539,7 +566,8 @@ function PositionSummary({
 }
 
 /**
- * 局面の盤。広い画面は木の左下に重ねる（木は右と上へ伸びるので、左下は空きやすい）。狭い画面は木の下に置く。
+ * 局面の盤。広い画面は木の左下に重ね（木は右と上へ伸びるので、左下は空きやすい）、低い画面では木の左の列に
+ * する。狭い画面は木の下に置く。
  */
 function DockedPosition({
     tree,
@@ -548,7 +576,7 @@ function DockedPosition({
     hovering,
     flipBoard,
     cellSize,
-    overlay,
+    placement,
     visible,
     onOpen,
     ref,
@@ -576,7 +604,7 @@ function DockedPosition({
     onCollapse?: (collapsed: boolean) => void;
     flipBoard: boolean;
     cellSize: number;
-    overlay: boolean;
+    placement: "overlay" | "column" | "below";
     visible: boolean;
     onOpen?: (id: number) => void;
     ref?: Ref<HTMLElement>;
@@ -584,6 +612,7 @@ function DockedPosition({
     onPointerLeave?: () => void;
 }) {
     const title = hovering ? undefined : boardTitle;
+    const beside = placement !== "below";
     return (
         <aside
             ref={ref}
@@ -592,7 +621,7 @@ function DockedPosition({
             hidden={!visible}
             aria-label={t("book.graph.positionLabel")}
             style={
-                boardFooter && overlay
+                boardFooter && beside
                     ? {
                           width: Math.max(
                               STUDY_DOCK_MIN_WIDTH,
@@ -602,12 +631,14 @@ function DockedPosition({
                     : undefined
             }
             className={cn(
-                "flex shrink-0 flex-col gap-1 bg-background p-2",
+                "flex shrink-0 flex-col gap-1 bg-background px-2",
                 !visible && "hidden",
-                boardFooter && overlay && "max-w-full",
-                overlay
-                    ? "absolute bottom-2 left-2 z-20 rounded-lg border border-border shadow-popover"
-                    : "items-center border-t border-border",
+                boardFooter && beside && "max-w-full",
+                placement === "overlay" &&
+                    "absolute bottom-2 left-2 z-20 rounded-lg border border-border py-2 shadow-popover",
+                placement === "column" &&
+                    "order-first overflow-y-auto overscroll-contain border-r border-border py-1",
+                placement === "below" && "items-center border-t border-border py-2",
             )}
         >
             <div className="flex items-center gap-2 self-stretch">
@@ -644,7 +675,7 @@ function DockedPosition({
                     id={id}
                     flipBoard={flipBoard}
                     cellSize={cellSize}
-                    handPlacement={overlay ? "rows" : "sides"}
+                    handPlacement={beside ? "rows" : "sides"}
                     renderBoard={hovering ? undefined : renderBoard}
                     title={title}
                 />
@@ -791,6 +822,9 @@ export function BookTreeGraph({
     const setJumpOpen = column ? studyJump.setListVisible : setOverlayOpen;
     const positionVisible = studyJump.positionVisible;
     const columnOpen = column && jumpOpen;
+    const dockPlace = dockPlacement(rootHeight, frameWidth, !!boardFooter);
+    const boardColumn = explore && !narrow && dockPlace.column;
+    const boardColumnOpen = boardColumn && positionVisible;
     const focusJump = useRef(false);
     function toggleJump() {
         focusJump.current = column && !jumpOpen;
@@ -1013,9 +1047,9 @@ export function BookTreeGraph({
     useLayoutEffect(() => {
         followSelection(
             layout,
-            `${selected}:${listSelection}:${explore}:${columnOpen}:${dockSize.width}x${dockSize.height}`,
+            `${selected}:${listSelection}:${explore}:${columnOpen}:${boardColumnOpen}:${dockSize.width}x${dockSize.height}`,
         );
-    }, [selected, listSelection, layout, explore, columnOpen, dockSize]);
+    }, [selected, listSelection, layout, explore, columnOpen, boardColumnOpen, dockSize]);
 
     // 描く範囲。AREA_STEP 刻みにそろえ、刻みをまたいだときだけ描き直す（少し送るたびに描き直さないように）。
     const [view, setView] = useState<GraphView>({ left: 0, top: 0, width: 0, height: 0 });
@@ -1235,11 +1269,9 @@ export function BookTreeGraph({
     const trail = forks.length > TRAIL_LIMIT ? forks.slice(-TRAIL_LIMIT) : forks;
     const previewIndex = typeof docked === "string" ? nodeIds?.indexOf(docked) : docked;
     const dockedId = previewIndex != null && tree.nodes[previewIndex] ? previewIndex : selected;
-    const dockCell = dockCellSize(
-        frameWidth,
-        rootHeight - (boardFooter ? STUDY_FOOTER_HEIGHT : 0),
-        narrow,
-    );
+    const dockCell = narrow
+        ? dockCellSize(frameWidth, rootHeight - (boardFooter ? STUDY_FOOTER_HEIGHT : 0), true)
+        : dockPlace.cellSize;
     const collapseForJump = narrow && jumpOpen;
     const jumpPanel = jumpOpen && (
         <BookTreeJump
@@ -1271,10 +1303,10 @@ export function BookTreeGraph({
             hovering={dockedId !== selected}
             flipBoard={flipBoard}
             cellSize={dockCell}
-            overlay={!narrow}
+            placement={narrow ? "below" : boardColumn ? "column" : "overlay"}
             visible={positionVisible}
             onOpen={onActivate}
-            ref={narrow || !positionVisible ? undefined : setDockBox}
+            ref={narrow || boardColumn || !positionVisible ? undefined : setDockBox}
             onPointerEnter={keepDocked}
             onPointerLeave={releaseDocked}
             collapsed={collapseForJump || (narrow && boardCollapsed)}
