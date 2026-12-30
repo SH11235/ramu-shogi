@@ -22,6 +22,12 @@ interface BoardSize {
     spareHeight: number;
 }
 
+interface ViewportSize {
+    width: number;
+    height: number;
+    bottomInset: number;
+}
+
 /**
  * 画面の高さ（svh）・下端の余白・画面の幅から、盤の幅の上限と、盤の下に残る高さを決める。
  */
@@ -59,11 +65,9 @@ export function boardSizeFor(
  * `spareHeight` は、盤が画面の幅で決まるとき（背の高い画面）に、盤の下に残る高さ（px）。測れない環境では 0。
  */
 export function useStableBoardMaxWidth(reserve?: BoardReserve): BoardSize {
-    const [size, setSize] = useState<BoardSize>({ maxWidth: undefined, spareHeight: 0 });
+    const [viewport, setViewport] = useState<ViewportSize | null>(null);
 
     useLayoutEffect(() => {
-        let measuredWidth = -1;
-        let measuredHeight = -1;
         const measure = () => {
             const probe = document.createElement("div");
             probe.style.cssText =
@@ -74,21 +78,20 @@ export function useStableBoardMaxWidth(reserve?: BoardReserve): BoardSize {
             const bottomInset = Number.parseFloat(style.paddingBottom);
             probe.remove();
             if (!Number.isFinite(height) || height <= 0 || !Number.isFinite(bottomInset)) return;
-            if (window.innerWidth === measuredWidth && height === measuredHeight) return;
-            measuredWidth = window.innerWidth;
-            measuredHeight = height;
-            const next = boardSizeFor(height, bottomInset, window.innerWidth, reserve);
-            // 式は描くたびに別の関数になりうるので、大きさが同じなら描き直さない。
-            setSize((size) =>
-                size.maxWidth === next.maxWidth && size.spareHeight === next.spareHeight
-                    ? size
-                    : next,
+            const width = window.innerWidth;
+            setViewport((current) =>
+                current?.width === width && current.height === height
+                    ? current
+                    : { width, height, bottomInset },
             );
         };
         measure();
         window.addEventListener("resize", measure);
         return () => window.removeEventListener("resize", measure);
-    }, [reserve]);
+    }, []);
 
-    return size;
+    // 式は描くたびに別の関数になりうる。測り直さず、測ってある大きさから計算だけをやり直す。
+    return viewport
+        ? boardSizeFor(viewport.height, viewport.bottomInset, viewport.width, reserve)
+        : { maxWidth: undefined, spareHeight: 0 };
 }

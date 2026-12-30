@@ -1,4 +1,4 @@
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     boardSizeFor,
@@ -60,13 +60,42 @@ describe("useStableBoardMaxWidth", () => {
         vi.restoreAllMocks();
     });
 
-    it("描くたびに新しい式を渡しても、大きさが同じなら描き直し続けない", () => {
+    /** 画面の測定値を決める。返した値を書き換えると、次に測ったときの値が変わる。 */
+    const mockViewport = () => {
+        const viewport = { height: "640px", paddingBottom: "8px" };
         const original = window.getComputedStyle.bind(window);
         vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) =>
             (element as HTMLElement).style.visibility === "hidden"
-                ? ({ height: "640px", paddingBottom: "8px" } as CSSStyleDeclaration)
+                ? ({ ...viewport } as CSSStyleDeclaration)
                 : original(element, pseudo),
         );
+        return viewport;
+    };
+
+    it("式が変わると、測り直さずに計算だけをやり直す", () => {
+        const viewport = mockViewport();
+        const { result, rerender } = renderHook(
+            ({ rest }) => useStableBoardMaxWidth((width) => width + rest),
+            { initialProps: { rest: 300 } },
+        );
+        expect(result.current.maxWidth).toBe(332);
+
+        // ブラウザのバーを畳む途中では、画面の高さ（svh）はそのままで下端の余白だけが変わる。
+        viewport.paddingBottom = "34px";
+        rerender({ rest: 300 });
+        expect(result.current.maxWidth).toBe(332);
+        rerender({ rest: 310 });
+        expect(result.current.maxWidth).toBe(322);
+        act(() => void window.dispatchEvent(new Event("resize")));
+        expect(result.current.maxWidth).toBe(322);
+
+        viewport.height = "700px";
+        act(() => void window.dispatchEvent(new Event("resize")));
+        expect(result.current.maxWidth).toBe(356);
+    });
+
+    it("描くたびに新しい式を渡しても、大きさが同じなら描き直し続けない", () => {
+        mockViewport();
         let renders = 0;
         const { result } = renderHook(() => {
             renders++;
