@@ -73,15 +73,12 @@ interface StudyMoveListProps {
 }
 
 /**
- * 行の列（手数・印・指し手・解析・対局時）。悪手・疑問手の印は指し手の欄に入れると、狭い列で
- * 指し手に押し出されて切れるので、印だけの列を持つ（印のある手が無ければ列を作らない）。
+ * 行の列（手数・印・指し手・解析・棋譜の値）。悪手・疑問手の印は指し手の欄に入れると、狭い列で
+ * 指し手に押し出されて切れるので、印だけの列を持つ。印は解析の途中で現れるので、列は常に取る。
  */
 const ROW_GRIDS = {
-    plain: "grid grid-cols-[1.75rem_minmax(0,1fr)_3.75rem] items-baseline gap-x-1",
-    source: "grid grid-cols-[1.75rem_minmax(0,1fr)_3.75rem_3.75rem] items-baseline gap-x-1",
-    marks: "grid grid-cols-[1.75rem_1.25rem_minmax(0,1fr)_3.75rem] items-baseline gap-x-1",
-    marksSource:
-        "grid grid-cols-[1.75rem_1.25rem_minmax(0,1fr)_3.75rem_3.75rem] items-baseline gap-x-1",
+    marks: "grid grid-cols-[1.5rem_1.125rem_minmax(0,1fr)_3rem] items-baseline gap-x-1",
+    marksSource: "grid grid-cols-[1.5rem_1.125rem_minmax(0,1fr)_3rem_3rem] items-baseline gap-x-1",
 } as const;
 
 const actionClass =
@@ -98,6 +95,31 @@ function MissingScore(): ReactElement {
         </>
     );
 }
+
+/** 数字の列に収めるため、詰みは「+詰15」と縮めて出し、読み上げとマウスを載せたときは全文にする。 */
+function CellScore({
+    text,
+    mate,
+}: {
+    text: string;
+    mate: { winner: "sente" | "gote"; plies: number | null } | null;
+}): ReactElement {
+    if (!text) return <MissingScore />;
+    if (!mate) return <>{text}</>;
+    return (
+        <span title={text}>
+            <span aria-hidden="true">
+                {t("study.positionBand.shortMateScore", {
+                    winner: mate.winner,
+                    plies: String(mate.plies || ""),
+                })}
+            </span>
+            <span className="sr-only">{text}</span>
+        </span>
+    );
+}
+
+const mateOf = (score: StudyScore | null | undefined) => (score?.kind === "mate" ? score : null);
 
 const sideClass = (side: "sente" | "gote" | null): string =>
     side === "sente" ? "text-wafuu-shu" : side === "gote" ? "text-wafuu-ai" : "text-wafuu-sumi";
@@ -151,11 +173,7 @@ export function StudyMoveList({
         deleteRef.current = onRequestDeleteVariation;
     }, [onSelect, onRequestDeleteVariation]);
     const hasSource = Object.values(doc.tree.nodes).some((node) => node.source?.score != null);
-    const hasMarks = highlightKinds.size > 0;
-    const rowGrid =
-        ROW_GRIDS[
-            hasMarks ? (hasSource ? "marksSource" : "marks") : hasSource ? "source" : "plain"
-        ];
+    const rowGrid = ROW_GRIDS[hasSource ? "marksSource" : "marks"];
     const comparing = comparison.ais.length > 1;
     const panelRef = useRef<HTMLElement>(null);
     const { setLimit } = comparison;
@@ -174,7 +192,7 @@ export function StudyMoveList({
     }, [comparing, setLimit]);
     const style = comparing
         ? {
-              gridTemplateColumns: `1.25rem ${hasMarks ? "1rem" : ""} minmax(0,1fr) repeat(${comparison.selected.length}, 3rem) ${hasSource ? "3rem" : ""}`,
+              gridTemplateColumns: `1.25rem 1rem minmax(0,1fr) repeat(${comparison.selected.length}, 3rem) ${hasSource ? "3rem" : ""}`,
           }
         : undefined;
     const onMainLine = line.every((nodeId) => mainLineIds.has(nodeId));
@@ -417,13 +435,12 @@ export function StudyMoveList({
                     style={style}
                     className={cn(
                         rowGrid,
-                        "sticky top-0 z-10 border border-transparent border-b-border bg-card px-2 pb-1 text-xs text-wafuu-sumi-light",
+                        "sticky top-0 z-10 border border-transparent border-b-border bg-card px-1.5 pb-1 text-xs text-wafuu-sumi-light",
                     )}
                     aria-hidden={comparing ? undefined : true}
                 >
                     <span className="text-right">{t("study.moveList.plyColumn")}</span>
-                    {hasMarks && <span />}
-                    <span>{t("study.moveList.moveColumn")}</span>
+                    <span className="col-start-3">{t("study.moveList.moveColumn")}</span>
                     {comparing ? (
                         comparison.selected.map((ai) => (
                             <span key={ai.key} className="flex justify-end">
@@ -434,11 +451,16 @@ export function StudyMoveList({
                         <span className="text-right">{t("study.moveList.analysisColumn")}</span>
                     )}
                     {hasSource && (
-                        <span className="text-right">{t("study.moveList.importedColumn")}</span>
+                        <span
+                            className="whitespace-nowrap text-right"
+                            title={t("study.moveList.recordedValueDescription")}
+                        >
+                            {t("study.moveList.recordedValueLabel")}
+                        </span>
                     )}
                 </div>
 
-                <ol>
+                <ol className="@container/list">
                     {Array.from({ length: Math.ceil(line.length / BLOCK_SIZE) }, (_, block) => (
                         <MoveRows
                             key={line[block * BLOCK_SIZE]}
@@ -458,7 +480,7 @@ export function StudyMoveList({
                             currentMoveButtonRef={currentMoveButtonRef}
                             selectRef={selectRef}
                             deleteRef={onRequestDeleteVariation ? deleteRef : undefined}
-                            highlightKinds={hasMarks ? highlightKinds : undefined}
+                            highlightKinds={highlightKinds.size > 0 ? highlightKinds : undefined}
                             treeRequests={treeRequests}
                             unsavedComments={unsavedComments?.size ? unsavedComments : undefined}
                             style={style}
@@ -521,7 +543,6 @@ function MoveRows({
     selected: StudyAiComparison["selected"] | undefined;
 }) {
     "use memo";
-    const hasMarks = highlightKinds !== undefined;
     const comparing = selected !== undefined;
     return line.slice(start, start + BLOCK_SIZE).map((nodeId, offset) => {
         const index = start + offset;
@@ -548,7 +569,6 @@ function MoveRows({
                     index={index}
                     notation={moveNotation}
                     kind={kind}
-                    hasMarks={hasMarks}
                     requested={treeRequests?.includes(nodeId)}
                     unsaved={unsavedComments?.get(nodeId)}
                     hasComment={!!stored && stored.comment !== ""}
@@ -608,12 +628,12 @@ function VariationButton({
 }) {
     "use memo";
     return (
-        <li className="flex items-center gap-1 border border-transparent pl-2 text-xs">
+        <li className="flex items-center gap-1 border border-transparent pl-1.5 text-xs">
             <span
                 aria-hidden="true"
                 className={cn(
                     "shrink-0 text-right font-mono text-xs tabular-nums text-wafuu-sumi-light/60",
-                    comparing ? "w-5" : "w-7",
+                    comparing ? "w-5" : "w-6",
                 )}
             >
                 {index}
@@ -663,56 +683,71 @@ function StudyMoveName({
     index,
     notation,
     kind,
-    hasMarks,
     requested,
     unsaved,
     hasComment,
+    tight,
 }: {
     tree: KifuTree;
     nodeId: string;
     index: number;
     notation: ReturnType<typeof useMoveDisplayNotation>;
     kind: StudyHighlightKind | undefined;
-    hasMarks: boolean;
     requested: boolean | undefined;
     unsaved: "over_limit" | "conflict" | undefined;
     hasComment: boolean;
+    /** 値の列が 2 つある。狭い一覧では、コメントの印を指し手の横でなく印の列に出す。 */
+    tight: boolean;
 }) {
     const label = studyMoveLabel(tree, nodeId, notation);
+    const origin = label.match(/\(\d\d\)$/)?.[0];
     return (
         <>
             <span className="text-right font-mono text-xs tabular-nums text-wafuu-sumi-light">
                 {index === 0 ? "" : index}
             </span>
-            {hasMarks && (
-                <span className="flex justify-center">
-                    {kind && (
-                        <span
-                            role="img"
-                            aria-label={t(KIND_MARK[kind].label)}
-                            title={t(KIND_MARK[kind].label)}
-                            className={cn(
-                                "flex h-4 w-4 items-center justify-center rounded border text-xs font-semibold leading-none",
-                                KIND_MARK[kind].className,
-                            )}
-                        >
-                            {t(KIND_MARK[kind].text)}
-                        </span>
-                    )}
-                </span>
-            )}
-            {/* 指し手は切らずに出し、コメントなどの印は入る分だけ出す。 */}
+            <span className="relative flex justify-center">
+                {hasComment && tight && (
+                    <CommentIcon
+                        className={cn(
+                            "hidden text-wafuu-sumi-light @max-[16rem]/list:block",
+                            kind
+                                ? "absolute -right-1 -top-1.5 h-3 w-3 rounded-full bg-wafuu-washi"
+                                : "h-3.5 w-3.5",
+                        )}
+                    />
+                )}
+                {kind && (
+                    <span
+                        role="img"
+                        aria-label={t(KIND_MARK[kind].label)}
+                        title={t(KIND_MARK[kind].label)}
+                        className={cn(
+                            "flex h-4 w-4 items-center justify-center rounded border text-xs font-semibold leading-none",
+                            KIND_MARK[kind].className,
+                        )}
+                    >
+                        {t(KIND_MARK[kind].text)}
+                    </span>
+                )}
+            </span>
+            {/* 指し手は切らずに出す。狭いときは、折り返した移動元を高さで隠して先に省き、コメントなどの印は
+                入る分だけ出す。 */}
             <span className="flex min-w-0 items-center gap-1 overflow-hidden">
-                <span className="shrink-0 whitespace-nowrap text-wafuu-sumi">
-                    {requested !== undefined && (
-                        <span
-                            title={requested ? t("study.moveList.treeMarkLabel") : undefined}
-                            className="inline-block w-5 text-center text-xs text-wafuu-sumi-light"
-                        >
-                            {requested ? t("study.moveList.treeMarkBadge") : ""}
-                        </span>
-                    )}
-                    {label}
+                {requested !== undefined && (
+                    <span
+                        title={requested ? t("study.moveList.treeMarkLabel") : undefined}
+                        className="w-5 shrink-0 text-center text-xs text-wafuu-sumi-light"
+                    >
+                        {requested ? t("study.moveList.treeMarkBadge") : ""}
+                    </span>
+                )}
+                <span
+                    title={label}
+                    className="flex h-5 min-w-min flex-wrap overflow-hidden whitespace-nowrap text-wafuu-sumi"
+                >
+                    <span>{origin ? label.slice(0, -origin.length) : label}</span>
+                    {origin && <span>{origin}</span>}
                 </span>
                 {unsaved && (
                     <span
@@ -733,7 +768,12 @@ function StudyMoveName({
                         aria-label={t("study.moveList.hasCommentLabel")}
                         className="shrink-0"
                     >
-                        <CommentIcon className="h-3.5 w-3.5 text-wafuu-sumi-light" />
+                        <CommentIcon
+                            className={cn(
+                                "h-3.5 w-3.5 text-wafuu-sumi-light",
+                                tight && "@max-[16rem]/list:hidden",
+                            )}
+                        />
                     </span>
                 )}
             </span>
@@ -774,6 +814,12 @@ function StudyMoveScores({
           })
         : [];
     const primarySide = studyScoreSide(scores[0]);
+    const evaluationWinner = evaluation?.scoreMate != null ? analysisSide : null;
+    const analysisMate = liveHere
+        ? mateOf(liveHere.score)
+        : evaluationWinner && evaluation?.scoreMate != null
+          ? { winner: evaluationWinner, plies: Math.abs(evaluation.scoreMate) }
+          : null;
 
     const sourceText = formatStudyScore(sourceScore);
     return (
@@ -794,7 +840,10 @@ function StudyMoveScores({
                                     name: ai.name,
                                 })}
                             </span>
-                            {formatStudyScore(scores[i]) || <MissingScore />}
+                            <CellScore
+                                text={formatStudyScore(scores[i])}
+                                mate={mateOf(scores[i])}
+                            />
                         </span>
                     );
                 })
@@ -806,7 +855,7 @@ function StudyMoveScores({
                     )}
                 >
                     <span className="sr-only">{t("study.moveList.evaluationLabel")} </span>
-                    {analysisText || <MissingScore />}
+                    <CellScore text={analysisText} mate={analysisMate} />
                 </span>
             )}
             {hasSource && (
@@ -816,8 +865,8 @@ function StudyMoveScores({
                         sideClass(sourceText ? displayScoreSide(sourceScore) : null),
                     )}
                 >
-                    <span className="sr-only">{t("study.moveList.importedEvaluationLabel")} </span>
-                    {sourceText || <MissingScore />}
+                    <span className="sr-only">{t("study.moveList.recordedValueLabel")} </span>
+                    <CellScore text={sourceText} mate={mateOf(sourceScore)} />
                 </span>
             )}
         </>
@@ -836,7 +885,6 @@ function MoveButton({
     index,
     notation,
     kind,
-    hasMarks,
     requested,
     unsaved,
     hasComment,
@@ -845,7 +893,7 @@ function MoveButton({
     selected,
     hasSource,
     sourceScore,
-}: React.ComponentProps<typeof StudyMoveName> &
+}: Omit<React.ComponentProps<typeof StudyMoveName>, "tight"> &
     React.ComponentProps<typeof StudyMoveScores> & {
         selectRef: React.RefObject<StudyMoveListProps["onSelect"]>;
         buttonRef: StudyMoveListProps["currentMoveButtonRef"];
@@ -863,7 +911,7 @@ function MoveButton({
             aria-current={isCurrent ? "true" : undefined}
             className={cn(
                 rowGrid,
-                "min-h-10 w-full content-center rounded-md border border-transparent px-2 py-1 text-left text-sm transition-colors md:min-h-0 hover:bg-muted/60 focus-visible:focus-ring-inset",
+                "min-h-10 w-full content-center rounded-md border border-transparent px-1.5 py-1 text-left text-sm transition-colors md:min-h-0 hover:bg-muted/60 focus-visible:focus-ring-inset",
                 isCurrent && "border-border bg-wafuu-kin/20",
             )}
         >
@@ -873,10 +921,10 @@ function MoveButton({
                 index={index}
                 notation={notation}
                 kind={kind}
-                hasMarks={hasMarks}
                 requested={requested}
                 unsaved={unsaved}
                 hasComment={hasComment}
+                tight={hasSource || selected !== undefined}
             />
             <StudyMoveScores
                 nodeId={nodeId}

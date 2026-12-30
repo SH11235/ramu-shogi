@@ -40,7 +40,8 @@ it.each<{ score: StudyScore; label: string; className: string }>([
         );
         const cells = screen.getAllByText(label, { exact: true });
         expect(cells).toHaveLength(4);
-        for (const cell of cells) expect(cell.classList.contains(className)).toBe(true);
+        for (const cell of cells)
+            expect(cell.closest(".text-right")?.classList.contains(className)).toBe(true);
         const rootRow = screen.getByText("開始局面", { exact: true }).closest("button");
         if (!rootRow) throw new Error("開始局面の行が見つかりません");
         const missing = within(rootRow).getAllByText("—");
@@ -49,6 +50,55 @@ it.each<{ score: StudyScore; label: string; className: string }>([
             expect(empty.parentElement?.classList.contains("text-wafuu-sumi")).toBe(true);
     },
 );
+
+it("最初の疑問手が見つかっても、指し手の列の位置を変えない", () => {
+    const { doc, ids } = createTestStudy([cp(0), cp(10), cp(20)]);
+    const { tree } = buildStudyViewTree(doc, TEST_LAYER_ID);
+    const view = (kinds: ReadonlyMap<string, "blunder" | "dubious">) => (
+        <StudyMoveList
+            doc={doc}
+            tree={tree}
+            line={ids}
+            currentNodeId={ids[0]}
+            mainLineIds={new Set(ids)}
+            comparison={{ ais: [], selected: [], setLimit: () => {}, toggle: () => {} }}
+            highlightKinds={kinds}
+            onSelect={() => {}}
+            onBackToMainLine={() => {}}
+        />
+    );
+    const { container, rerender } = render(view(new Map()));
+    const layout = () => {
+        const row = screen.getByText(/2六歩/).closest("button");
+        const cells = [...(row?.children ?? [])];
+        return [row?.className, cells.findIndex((cell) => cell.textContent?.includes("2六歩"))];
+    };
+    const before = layout();
+    rerender(view(new Map([[ids[3], "dubious"]])));
+    expect(container.querySelector('[role="img"]')).not.toBeNull();
+    expect(layout()).toEqual(before);
+});
+
+it("詰みは数字の列に収まる長さに縮め、全文を読み上げに残す", () => {
+    const { doc, ids } = createTestStudy([null, { kind: "mate", winner: "sente", plies: 15 }]);
+    const { tree } = buildStudyViewTree(doc, TEST_LAYER_ID);
+    render(
+        <StudyMoveList
+            doc={doc}
+            tree={tree}
+            line={ids}
+            currentNodeId={ids[0]}
+            mainLineIds={new Set(ids)}
+            comparison={{ ais: [], selected: [], setLimit: () => {}, toggle: () => {} }}
+            highlightKinds={new Map()}
+            onSelect={() => {}}
+            onBackToMainLine={() => {}}
+        />,
+    );
+    const short = screen.getByText("+詰15");
+    expect(short.getAttribute("aria-hidden")).toBe("true");
+    expect(short.parentElement?.textContent).toBe("+詰15☗詰み15手");
+});
 
 it("長い棋譜で選択と読みが別のまとまりに移っても、元の行に表示を残さない", () => {
     const doc = createStudyDocumentFromMoves({
