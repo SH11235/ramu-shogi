@@ -75,5 +75,17 @@
     "connection.goteOfflineMessage": "Gote disconnected",
     "playerHeader.passRightsLabel": "Pass rights: {count, plural, one {#} other {#}}",
     "gameEnd.analysisUsesLabel": "{count, plural, one {# time} other {# times}}",
-    "playerHeader.unlimitedTimeLabel": "Unlimited"
+    "playerHeader.unlimitedTimeLabel": "Unlimited",
+    "notice.checkmateNotConfirmed": "Not judged as checkmate. If you have no legal moves, resign.",
+    "notice.otherWindowMessage": "You can''t play from this window. Continue in the tab or window you are playing in.",
+    "notice.takebackRequestedMessage": "Takeback requested. Expires in 20s.",
+    "notice.takebackDeclinedMessage": "Takeback declined",
+    "notice.takebackNoResponseMessage": "No response to your takeback",
+    "takeback.requestedMoveDescription": "Your opponent wants to take back {move} (within 20s)",
+    "actions.analysisShortButton": "AI",
+    "actions.stopWatchingButton": "Stop watching",
+    "result.wonShortLabel": "Won",
+    "result.copyFailedLabel": "Can''t copy",
+    "analysis.moveHeading": "Analysis at move {ply}",
+    "analysis.currentPositionHeading": "This position"
 }

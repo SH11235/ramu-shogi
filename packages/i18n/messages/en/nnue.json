@@ -136,5 +136,7 @@
     "library.resourceSeparator": ", ",
     "library.freeResourceLink": "<link>{name}</link> (FV_SCALE {fvScale, number})",
     "library.deleteModelTitle": "Delete \"{name}\"?",
-    "library.removeFromDeviceButton": "Remove from {deviceLabel}"
+    "library.removeFromDeviceButton": "Remove from {deviceLabel}",
+    "library.duplicateFileMessage": "This file is already added as \"{name}\".",
+    "library.presetListError": "Couldn''t load the preset AI list."
 }

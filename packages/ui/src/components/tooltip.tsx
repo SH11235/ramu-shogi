@@ -5,7 +5,29 @@ import { forwardRef } from "react";
 
 export const TooltipProvider = TooltipPrimitive.Provider;
 export const Tooltip = TooltipPrimitive.Root;
-export const TooltipTrigger = TooltipPrimitive.Trigger;
+
+/**
+ * ツールチップを出す側の要素。キーボードで移ったときと、マウスを重ねたときに出す。
+ *
+ * ダイアログやシートを閉じると、開いたボタンへフォーカスが戻る。このフォーカスで出すと、指の端末では
+ * 消すきっかけが無いまま近くのボタンを覆う。
+ */
+export const TooltipTrigger = forwardRef<
+    ComponentRef<typeof TooltipPrimitive.Trigger>,
+    ComponentPropsWithoutRef<typeof TooltipPrimitive.Trigger>
+>(function TooltipTrigger({ onFocus, ...props }, ref): ReactElement {
+    return (
+        <TooltipPrimitive.Trigger
+            ref={ref}
+            {...props}
+            onFocus={(event) => {
+                onFocus?.(event);
+                // Radix は、止められたフォーカスでは開かない。
+                if (!event.currentTarget.matches(":focus-visible")) event.preventDefault();
+            }}
+        />
+    );
+});
 
 export const TooltipContent = forwardRef<
     ComponentRef<typeof TooltipPrimitive.Content>,

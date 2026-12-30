@@ -11,6 +11,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from "../../dialog";
+import { Progress } from "../../progress";
 import { presetDownloadSize, type useMatchNnueDownload } from "../hooks/useMatchNnueDownload";
 
 /** ダウンロードの目的ごとの文言。既定は対局の開始。 */
@@ -220,11 +221,10 @@ export function MatchNnueDownloadDialog({
                                 >
                                     {busy ? (
                                         <div className="flex flex-col gap-2 pt-1 text-left text-wafuu-sumi-light">
-                                            <progress
+                                            <Progress
                                                 aria-label={t("match.nnueDownload.progressLabel")}
-                                                value={loaded}
-                                                max={total || 1}
-                                                className="h-2 w-full accent-wafuu-shu"
+                                                value={total > 0 ? percent : undefined}
+                                                indicatorClassName="bg-wafuu-shu"
                                             />
                                             <p className="tabular-nums">
                                                 {progress?.phase === "validating"

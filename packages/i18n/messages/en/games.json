@@ -53,5 +53,7 @@
     "local.deleteTitle": "Delete this game?",
     "local.deleteDescription": "{title} ({date}) will be removed from this device. This cannot be undone.",
     "local.notFoundHeading": "This game is not on this device",
-    "result.declarationLabel": "entering-king declaration"
+    "result.declarationLabel": "entering-king declaration",
+    "detail.shareLinkHint": "Choose Unlisted or Public to get a share link",
+    "detail.showKifButton": "Show record"
 }

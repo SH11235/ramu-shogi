@@ -409,9 +409,37 @@ describe("OnlineGameView", () => {
             />,
         );
 
-        fireEvent.click(screen.getByLabelText("AI解析"));
+        fireEvent.click(screen.getByRole("tab", { name: "AI解析" }));
 
         expect(screen.queryByTestId("bottom-sheet")).toBeNull();
+    });
+
+    // 横に倒したスマートフォンは幅が 768px を超えるので、CSS の幅の境目で出し分けると両方の並びが混ざる。
+    it.each([
+        [true, "シートを開くボタン"],
+        [false, "欄のタブ"],
+    ])("スマートフォンの並び=%s のとき、棋譜と AI 解析の入口は%sだけになる", (isMobile) => {
+        mockUseIsMobile.mockReturnValue(isMobile);
+        const { container } = render(
+            <OnlineGameView
+                client={makeMockClient()}
+                snapshot={makeSnapshot()}
+                seat="s"
+                roomId="test-room"
+                analysis={{
+                    isAnalyzing: false,
+                    topMoves: [{ usi: "7g7f", cp: 50, pv: ["7g7f"] }],
+                    startAnalysis: vi.fn().mockResolvedValue(undefined),
+                    cancelAnalysis: vi.fn().mockResolvedValue(undefined),
+                }}
+            />,
+        );
+        for (const name of ["棋譜", "AI解析"]) {
+            expect(screen.queryAllByRole("button", { name })).toHaveLength(isMobile ? 1 : 0);
+            expect(screen.queryAllByRole("tab", { name })).toHaveLength(isMobile ? 0 : 1);
+        }
+        expect(screen.queryAllByRole("button", { name: /詳細/ })).toHaveLength(isMobile ? 1 : 0);
+        expect(container.innerHTML).not.toMatch(/md:(hidden|flex)/);
     });
 
     it("後手番の mate は候補手と読み筋プレビューで同じ符号になる", async () => {

@@ -136,7 +136,7 @@ describe("StudyAnalysisSettings", () => {
             (screen.getByRole("combobox", { name: "使う AI" }) as HTMLSelectElement).disabled,
         ).toBe(true);
     });
-    it("読む途中のスレッド変更は、やめると元の値に戻り、読み直すと保存する", () => {
+    it("読む途中のスレッド変更は、キャンセルすると元の値に戻り、読み直すと保存する", () => {
         vi.stubGlobal("navigator", { hardwareConcurrency: 8 });
         const form = createForm();
         render(
@@ -155,7 +155,7 @@ describe("StudyAnalysisSettings", () => {
         expect(screen.getByRole("alertdialog", { name: "読み直しますか？" }).textContent).toContain(
             "深さ 18 までの値は保存されています。",
         );
-        fireEvent.click(screen.getByRole("button", { name: "やめる" }));
+        fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
         expect(select.value).toBe("0");
         expect(form.onSettingsChange).not.toHaveBeenCalled();
         change();
@@ -298,6 +298,29 @@ describe("StudyAnalysisSettings", () => {
         rerender(<StudyAnalysisSettings {...props} open={false} />);
         rerender(<StudyAnalysisSettings {...props} />);
         expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it.each([
+        ["スマートフォン", true],
+        ["PC", false],
+    ])("%sでは、全体の解析を始めるボタンと注意を、送る箱の外に固定する", (_, isMobile) => {
+        render(
+            <StudyAnalysisSettings
+                open
+                onOpenChange={vi.fn()}
+                isMobile={isMobile}
+                form={createForm()}
+                canStart
+                start={{ count: 3, disabled: false, stopsReading: true, onStart: vi.fn() }}
+            />,
+        );
+        const start = screen.getByRole("button", { name: "3 局面を解析する" });
+        for (const fixed of [start, screen.getByRole("note")]) {
+            expect(fixed.closest(".overflow-y-auto")).toBeNull();
+        }
+        expect(
+            screen.getByRole("combobox", { name: "使う AI" }).closest(".overflow-y-auto"),
+        ).toBeTruthy();
     });
 
     it("解析が必要な局面があるときだけ開始できる", () => {

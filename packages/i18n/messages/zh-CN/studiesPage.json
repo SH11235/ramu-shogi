@@ -112,5 +112,7 @@
     "import.branchCount": "{count, plural, other {此后<number>#</number>种变化}}",
     "import.mainLineCount": "{count, plural, other {本谱<number>#</number>手}}",
     "import.scoresIncludedStatus": "含评估值",
-    "import.scoresMissingStatus": "无评估值"
+    "import.scoresMissingStatus": "无评估值",
+    "list.cloudUnavailableMessage": "无法加载云端笔记",
+    "list.openingMoves": "{count, plural, other {# 手}} {moves}"
 }

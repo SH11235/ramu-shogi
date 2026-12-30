@@ -83,7 +83,7 @@ export function StudyDeleteVariationDialog({
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogCancel>{t("common.cancelButton")}</AlertDialogCancel>
+                    <AlertDialogCancel>{t("common.dismissButton")}</AlertDialogCancel>
                     <AlertDialogAction onClick={onConfirm}>
                         {t("study.deleteVariation.confirmButton")}
                     </AlertDialogAction>

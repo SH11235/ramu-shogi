@@ -1,17 +1,10 @@
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { LOCALES, type Locale, localizePath, readLocaleCookie } from "@shogi/i18n";
+import { expectReachable, SIZES } from "./layout-fit";
 import { COCO_IMAGE, installLocalLayoutRoutes } from "./layout-local";
+import { installLayoutHooks, localOnly, routeApi } from "./layout-setup";
 
-const localOnly = process.env.LAYOUT_LOCAL_ONLY === "1";
-if (localOnly) {
-    const stopRoutes = new WeakMap<BrowserContext, () => Promise<void>>();
-    test.beforeEach(async ({ context, baseURL, offline }) => {
-        stopRoutes.set(context, await installLocalLayoutRoutes(context, baseURL ?? "", offline));
-    });
-    test.afterEach(async ({ context }) => {
-        await stopRoutes.get(context)?.();
-    });
-}
+installLayoutHooks();
 
 // スマホ・iPad 縦・iPad 横・PC
 const WIDTHS = [
@@ -43,64 +36,6 @@ const mainReady = async (page: Page) => {
     // 経路の読み込み中も main の中に見出しと読み込み中の印 (Spinner) が出るので、消えるまで待つ
     await page.locator('main [role="status"]:has(.animate-spin)').waitFor({ state: "detached" });
 };
-
-/** 対局の記録の一覧 (API の応答)。公開の一覧には公開の記録だけを返す */
-function gameListFixture(publicOnly: boolean) {
-    const participants = (b: string, w: string) => [
-        { seat: "b", userId: null, displayNameSnapshot: b },
-        { seat: "w", userId: null, displayNameSnapshot: w },
-    ];
-    return {
-        games: [
-            {
-                id: "00000000-0000-4000-8000-000000000001",
-                roomId: null,
-                source: "csa_relay",
-                visibility: "public",
-                publicId: "layout-room-1765000000000",
-                status: "finished",
-                result: { winner: "b", reason: "resign" },
-                participants: participants("RAMU", "Long Opponent Name For Layout"),
-                createdAt: "2026-12-01T09:00:00.000Z",
-                finishedAt: "2026-12-01T10:30:00.000Z",
-            },
-            {
-                id: "00000000-0000-4000-8000-000000000002",
-                roomId: null,
-                source: "online_room",
-                visibility: "unlisted",
-                publicId: null,
-                status: "aborted",
-                result: null,
-                participants: participants("guest", "RAMU"),
-                createdAt: "2026-12-02T09:00:00.000Z",
-                finishedAt: null,
-            },
-        ].filter((game) => !publicOnly || game.visibility === "public"),
-        nextCursor: null,
-    };
-}
-
-/**
- * API は開発サーバーとは別のプロセスで動くので、どの機械でも同じ画面になるよう試験の中で答える。
- * 一覧を描く画面は一覧を返し、ほかは 404 (アプリはバックエンドの無い未ログインとして扱う) にする
- */
-async function routeApi(page: Page, baseURL: string): Promise<void> {
-    const origin = new URL(baseURL).origin;
-    // 後から足した route が先に当たる
-    await page.route(
-        (url) => url.origin === origin && url.pathname.startsWith("/api/"),
-        (route) => route.fulfill({ status: 404, json: { error: "not_found" } }),
-    );
-    await page.route(
-        (url) =>
-            (!localOnly || url.origin === origin) && /\/api\/(public\/)?games$/.test(url.pathname),
-        (route) =>
-            route.fulfill({
-                json: gameListFixture(route.request().url().includes("/api/public/")),
-            }),
-    );
-}
 
 interface KnownProblem {
     screen: string;
@@ -293,6 +228,32 @@ async function openStudyWithTwoAis(page: Page): Promise<void> {
     ).toBeLessThanOrEqual(0);
 }
 
+/** 全体の解析を始めるボタン。局面の数を数え終えて、押せるようになるまで待つ */
+async function fullAnalysisStart(page: Page): Promise<Locator> {
+    const start = page.getByRole("dialog").locator("[data-full-analysis-start]");
+    await expect(start).toBeEnabled();
+    return start;
+}
+
+/** 全体の解析の確認を開き、始めるボタンが送らずに押せる所にあることを確かめる */
+async function openFullAnalysis(page: Page): Promise<void> {
+    await openLongStudy(page);
+    const graphTab = page.locator("#study-tab-graph");
+    if (await graphTab.isVisible()) await graphTab.click();
+    await page.locator('[data-usage-action="study.full_analysis_open"]:visible').click();
+    const start = await fullAnalysisStart(page);
+    // シートは下から出てくるので、止まってから測る
+    await page.evaluate(() =>
+        Promise.all(
+            document
+                .getAnimations()
+                .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+                .map((animation) => animation.finished.catch(() => null)),
+        ),
+    );
+    await expectReachable({ 解析を始めるボタン: start });
+}
+
 /** 疑問手と悪手のあるノートで全体の解析を始め、進み具合と「止める」が出ている状態にする */
 async function openStudyWhileAnalyzing(page: Page): Promise<void> {
     await openLongStudy(page);
@@ -314,11 +275,9 @@ async function openStudyWhileAnalyzing(page: Page): Promise<void> {
     const height = () => card.evaluate((section) => section.getBoundingClientRect().height);
     const before = await height();
     await start.click();
-    // 1 局面の時間を選ぶボタン (短い順) の後に、局面の数を書いた開始のボタンが並ぶ。いちばん長い時間で
-    // 100 局面を読ませ、測り終えるまで解析を続かせる
-    const buttons = page.getByRole("dialog").locator("button", { hasText: /\d/ });
-    await buttons.nth(-2).click();
-    await buttons.last().click();
+    // 1 局面の時間 (短い順) のいちばん長いもので 100 局面を読ませ、測り終えるまで解析を続かせる
+    await page.getByRole("dialog").locator("button[aria-pressed]").last().click();
+    await (await fullAnalysisStart(page)).click();
     await card.waitForSelector("output");
     // 一覧の読み上げ用の文字がスクロール枠を抜けると、画面の下に空白が続く
     expect(
@@ -435,6 +394,17 @@ const SCREENS: readonly Screen[] = [
             { name: "1024", width: 1024, height: 1000 },
             { name: "360", width: 360, height: 640 },
         ],
+    },
+    {
+        name: "studyFullAnalysis",
+        path: "/studies",
+        public: false,
+        ready: (page) => page.locator("main textarea").first().waitFor(),
+        act: openFullAnalysis,
+        widths: (["sp", "short", "se", "android"] as const).map((name) => ({
+            name,
+            ...SIZES[name],
+        })),
     },
     {
         name: "studyTwoAis",

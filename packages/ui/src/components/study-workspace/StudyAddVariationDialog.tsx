@@ -42,7 +42,7 @@ export function StudyAddVariationDialog({
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogCancel>{t("common.cancelButton")}</AlertDialogCancel>
+                    <AlertDialogCancel>{t("common.dismissButton")}</AlertDialogCancel>
                     <AlertDialogAction
                         data-usage-action="study.pv_add_variation"
                         onClick={onConfirm}

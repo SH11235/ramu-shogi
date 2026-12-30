@@ -7,6 +7,7 @@ import {
     type PositionState,
     type Square,
 } from "@shogi/app-core";
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type {
     AiSupportSettings,
@@ -680,9 +681,14 @@ export function OnlineGameView({
     );
 
     return (
-        <div className="flex flex-col md:flex-row gap-4 p-4 max-w-[1100px] mx-auto">
+        <div
+            className={cn(
+                "flex gap-4 p-4 max-w-[1100px] mx-auto",
+                isMobile ? "flex-col" : "flex-row",
+            )}
+        >
             {/* 左サイドバー: 対局後検討・NNUE設定など（PC のみ表示） */}
-            <div className="hidden md:flex w-64 flex-col gap-3" />
+            {!isMobile && <div className="w-64" />}
 
             <ConnectionNotices
                 offlineSeats={offlineSeats}
@@ -880,19 +886,21 @@ export function OnlineGameView({
                             onResign={handleResign}
                         />
                     )}
-                    <button
-                        type="button"
-                        onClick={() => dispatchUI({ type: "set_kifu_sheet_open", open: true })}
-                        className="md:hidden rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-wafuu-sumi hover:bg-muted"
-                        aria-label={t("onlineGame.match.kifuTab")}
-                    >
-                        {t("onlineGame.match.kifuTab")}
-                    </button>
-                    {(aiSupport || analysis) && (
+                    {isMobile && (
+                        <button
+                            type="button"
+                            onClick={() => dispatchUI({ type: "set_kifu_sheet_open", open: true })}
+                            className="rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-wafuu-sumi hover:bg-muted"
+                            aria-label={t("onlineGame.match.kifuTab")}
+                        >
+                            {t("onlineGame.match.kifuTab")}
+                        </button>
+                    )}
+                    {isMobile && (aiSupport || analysis) && (
                         <button
                             type="button"
                             onClick={() => dispatchUI({ type: "set_ai_sheet_open", open: true })}
-                            className="md:hidden rounded-md border border-wafuu-ai/40 bg-wafuu-ai/10 px-3 py-2 text-sm font-medium text-wafuu-ai hover:bg-wafuu-ai/20"
+                            className="rounded-md border border-wafuu-ai/40 bg-wafuu-ai/10 px-3 py-2 text-sm font-medium text-wafuu-ai hover:bg-wafuu-ai/20"
                             aria-label={t("onlineGame.match.analysisTab")}
                         >
                             {/* 絵文字と同じく文中に置き、狭い幅では絵の行と文字の行に分かれて折り返す */}
@@ -914,7 +922,7 @@ export function OnlineGameView({
                     </p>
                 )}
 
-                {(aiSupport || analysis) && topMoves.length > 0 && (
+                {isMobile && (aiSupport || analysis) && topMoves.length > 0 && (
                     <AnalysisSummaryBar
                         evalCp={topMoves[0]?.cp}
                         evalMate={topMoves[0]?.mate}
@@ -931,25 +939,27 @@ export function OnlineGameView({
             </div>
 
             {/* サイドバー: 棋譜 / AI 解析 タブ（PC のみ表示） */}
-            <div className="hidden md:flex w-64 flex-col">
-                <TabHeader
-                    className="mb-2"
-                    tabs={[
-                        { id: "kifu" as const, label: t("onlineGame.match.kifuTab") },
-                        ...(aiSupport || analysis
-                            ? [{ id: "ai" as const, label: t("onlineGame.match.analysisTab") }]
-                            : []),
-                    ]}
-                    activeTab={rightTab}
-                    onChange={setRightTab}
-                />
+            {!isMobile && (
+                <div className="flex w-64 flex-col">
+                    <TabHeader
+                        className="mb-2"
+                        tabs={[
+                            { id: "kifu" as const, label: t("onlineGame.match.kifuTab") },
+                            ...(aiSupport || analysis
+                                ? [{ id: "ai" as const, label: t("onlineGame.match.analysisTab") }]
+                                : []),
+                        ]}
+                        activeTab={rightTab}
+                        onChange={setRightTab}
+                    />
 
-                {/* 棋譜タブ */}
-                {rightTab === "kifu" && kifuPanelContent}
+                    {/* 棋譜タブ */}
+                    {rightTab === "kifu" && kifuPanelContent}
 
-                {/* AI解析タブ */}
-                {rightTab === "ai" && aiPanelContent}
-            </div>
+                    {/* AI解析タブ */}
+                    {rightTab === "ai" && aiPanelContent}
+                </div>
+            )}
 
             <TakebackApprovalDialog
                 open={showTakebackApproval}

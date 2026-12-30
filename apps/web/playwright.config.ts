@@ -23,6 +23,8 @@ export default defineConfig({
 
     use: {
         baseURL: BASE_URL,
+        // 画面の文を日本語で探す。省くとブラウザーの言語（英語）の画面が返る。
+        locale: "ja-JP",
         trace: "on-first-retry",
     },
 

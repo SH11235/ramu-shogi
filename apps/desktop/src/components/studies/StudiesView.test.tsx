@@ -117,7 +117,7 @@ describe("StudiesView（Desktop の研究ノートの一覧）", () => {
 
         fireEvent.click(await screen.findByRole("button", { name: "「消すノート」を削除" }));
         // やめれば残る。
-        fireEvent.click(screen.getByRole("button", { name: "やめる" }));
+        fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
         expect(screen.getByText("消すノート")).toBeTruthy();
 
         fireEvent.click(screen.getByRole("button", { name: "「消すノート」を削除" }));

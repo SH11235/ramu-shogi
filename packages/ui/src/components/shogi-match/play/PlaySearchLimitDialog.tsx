@@ -113,7 +113,7 @@ function PlaySearchLimitForm({
                     className={cn("flex-1", PLAY_OUTLINE_BUTTON)}
                     onClick={() => onOpenChange(false)}
                 >
-                    {t("common.cancelButton")}
+                    {t("common.dismissButton")}
                 </Button>
                 <Button
                     type="submit"

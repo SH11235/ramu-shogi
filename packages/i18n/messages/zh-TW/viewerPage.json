@@ -42,5 +42,7 @@
     "record.viewerListLink": "前往觀戰列表",
     "playerDetail.notFoundMessage": "找不到選手 ID「{playerId}」。",
     "playerDetail.gameCount": "{count, plural, other {共 # 局}}",
-    "ranking.playerActivity": "{count, plural, other {# 局}} · 最後 {date}"
+    "ranking.playerActivity": "{count, plural, other {# 局}} · 最後 {date}",
+    "ranking.listError": "取得排行榜失敗",
+    "playerDetail.playerError": "無法取得棋手資訊"
 }

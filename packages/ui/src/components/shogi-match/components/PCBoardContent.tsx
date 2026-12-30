@@ -85,6 +85,8 @@ interface PCBoardContentProps {
     arrows?: readonly ShogiBoardMark[];
     /** 盤の上に重ねて出すもの（終局の判子など） */
     boardOverlay?: ReactNode;
+    /** 盤の中の矢印キーの使い方。棋譜の手送りが矢印を受ける画面では "keyboardOnly" */
+    arrowKeys?: "always" | "keyboardOnly";
 }
 
 /**
@@ -125,6 +127,7 @@ export function PCBoardContent({
     hintMove,
     arrows,
     boardOverlay,
+    arrowKeys,
     handSize = "normal",
     handPlacement = "rows",
     handFrame = "muted",
@@ -220,6 +223,8 @@ export function PCBoardContent({
             onPiecePointerDown={isEditModeActive ? onPiecePointerDown : undefined}
             onPieceTogglePromote={isEditModeActive ? onPieceTogglePromote : undefined}
             isDraggable={isEditModeActive}
+            isEditing={isEditModeActive}
+            arrowKeys={arrowKeys}
             squareNotation={displaySettings.squareNotation}
             moveNotation={moveNotation}
             showBoardLabels={displaySettings.showBoardLabels}

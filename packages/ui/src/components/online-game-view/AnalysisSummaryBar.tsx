@@ -23,7 +23,7 @@ export function AnalysisSummaryBar({
         <button
             type="button"
             onClick={onOpen}
-            className="md:hidden flex items-center gap-2 rounded-md border border-border bg-card/80 px-3 py-1.5 text-xs w-full"
+            className="flex items-center gap-2 rounded-md border border-border bg-card/80 px-3 py-1.5 text-xs w-full"
         >
             <RamRunningIcon dotSize={AI_ICON_DOT_SIZE} dotUnit="em" running={false} />
             <div className="flex-1 h-1.5 rounded-full bg-wafuu-ai overflow-hidden">

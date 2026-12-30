@@ -19,5 +19,11 @@
     "hint": "駒を動かして、玉を詰ませてください",
     "triedLength": "{count}手詰（挑戦中）",
     "solvedTotal": "解いた {count, plural, other {#問}}",
-    "triedTotal": "挑戦中 {count, plural, other {#問}}"
+    "triedTotal": "挑戦中 {count, plural, other {#問}}",
+    "chooseDayLabel": "{date}、日を選ぶ",
+    "noMateResult": "この手では詰みません",
+    "notCheckResult": "王手ではありません。王手を続けて詰ませます",
+    "lengthShort": "{count}手詰",
+    "solvedLengthShort": "{count}手詰（解いた）",
+    "triedLengthShort": "{count}手詰（挑戦中）"
 }

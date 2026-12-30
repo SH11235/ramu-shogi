@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 /**
  * メディアクエリの状態を監視するフック
- * @param query - CSS メディアクエリ文字列 (例: '(max-width: 767px)')
+ * @param query - CSS メディアクエリ文字列 (例: '(max-height: 600px)')
  * @returns マッチしているかどうか
  */
 export function useMediaQuery(query: string): boolean {
@@ -30,15 +30,35 @@ export function useMediaQuery(query: string): boolean {
     return matches;
 }
 
-/**
- * モバイル判定用ブレークポイント (768px未満)
- */
-const MOBILE_BREAKPOINT = 768;
+// 並びの切り替わる境目。CSS の側で同じ境目を使う変種（tailwind.preset.ts の landscape-phone・page-fill）と
+// 値を揃える（useMediaQuery.test.ts が確かめる）。
 
-/**
- * モバイル表示かどうかを判定するフック
- * @returns モバイル表示の場合 true
- */
+/** 横に倒したスマートフォン。幅が 768px 以上でも、高さが足りないので PC の並びにしない。 */
+export const LANDSCAPE_PHONE_QUERY =
+    "(max-height: 480px) and (orientation: landscape) and (max-width: 1023px)";
+
+/** スマートフォンの並びにする画面（幅 768px 未満と、横に倒したスマートフォン）。 */
+export const MOBILE_QUERY = `(max-width: 767px), ${LANDSCAPE_PHONE_QUERY}`;
+
+/** 一覧だけを送り、見出しと足を画面に固定する枠が入る大きさ。 */
+export const PAGE_FILL_QUERY = "(min-width: 768px) and (min-height: 600px)";
+
+/** AI との対局で、盤の横に操作の列が入らない幅。 */
+export const PLAY_STACKED_QUERY = "(width < 1000px)";
+
+/** オンライン対局で、盤の左右に 2 つの列が入る幅。 */
+export const ONLINE_THREE_COLUMNS_QUERY = "(min-width: 1160px)";
+
+/** オンライン対局で、盤の横に 1 つの列が入る大きさ（横に倒したスマートフォンを含む）。 */
+export const ONLINE_TWO_COLUMNS_QUERY =
+    "(min-width: 768px) and (max-width: 1159px), (max-height: 480px) and (orientation: landscape) and (min-width: 560px) and (max-width: 1159px)";
+
+/** スマートフォンの並びにするか。横に倒したスマートフォンも含む。 */
 export function useIsMobile(): boolean {
-    return useMediaQuery(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);
+    return useMediaQuery(MOBILE_QUERY);
+}
+
+/** 横に倒したスマートフォンか。スマートフォンの並びの中で、盤を左・操作を右に置く分岐に使う。 */
+export function useIsLandscapePhone(): boolean {
+    return useMediaQuery(LANDSCAPE_PHONE_QUERY);
 }

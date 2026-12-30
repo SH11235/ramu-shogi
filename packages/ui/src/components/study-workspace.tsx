@@ -2254,6 +2254,7 @@ function StudyWorkspaceContent({
         displaySettings,
         isEditModeActive: false,
         isMatchRunning: false,
+        arrowKeys: "keyboardOnly" as const,
         // 研究ノートに局面編集は無いので、持っていない駒は出さない（駒台の高さは盤の部品が保つ）。
         hideEmptyHandPieces: true,
         editFromSquare: null,

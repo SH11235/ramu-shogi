@@ -469,7 +469,9 @@ describe("StudiesPage", () => {
         const opener = await screen.findByRole("button", { name: "「消すノート」を削除" });
         fireEvent.click(opener);
         fireEvent.click(
-            within(await screen.findByRole("alertdialog")).getByRole("button", { name: "やめる" }),
+            within(await screen.findByRole("alertdialog")).getByRole("button", {
+                name: "キャンセル",
+            }),
         );
         await waitFor(() => expect(document.activeElement).toBe(opener));
         fireEvent.click(opener);

@@ -657,7 +657,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogCancel>{t("common.cancelButton")}</AlertDialogCancel>
+                        <AlertDialogCancel>{t("common.dismissButton")}</AlertDialogCancel>
                         <AlertDialogAction onClick={() => void handleDelete()}>
                             {t("studiesPage.list.confirmDeleteButton")}
                         </AlertDialogAction>

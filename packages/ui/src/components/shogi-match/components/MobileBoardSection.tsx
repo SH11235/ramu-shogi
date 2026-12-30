@@ -86,6 +86,8 @@ interface MobileBoardSectionProps {
     arrows?: readonly ShogiBoardMark[];
     /** 盤の上に重ねて出すもの（終局の判子など） */
     boardOverlay?: ReactNode;
+    /** 盤の中の矢印キーの使い方。棋譜の手送りが矢印を受ける画面では "keyboardOnly" */
+    arrowKeys?: "always" | "keyboardOnly";
     /** 親の幅から決めるときのマスの下限（px）。親の幅がこれより狭いと盤ははみ出す。 */
     minCellSize?: number;
     /** 持ち駒の駒台の空の段で取る高さの基準（対局画面・研究ノートは "outline"）。見た目は同じ */
@@ -134,6 +136,7 @@ export function MobileBoardSection({
     hintMove,
     arrows,
     boardOverlay,
+    arrowKeys,
     minCellSize,
     handFrame = "muted",
     compactVertical = false,
@@ -231,6 +234,8 @@ export function MobileBoardSection({
                 onPiecePointerDown={isEditModeActive ? onPiecePointerDown : undefined}
                 onPieceTogglePromote={isEditModeActive ? onPieceTogglePromote : undefined}
                 isDraggable={isEditModeActive}
+                isEditing={isEditModeActive}
+                arrowKeys={arrowKeys}
                 squareNotation={displaySettings.squareNotation}
                 moveNotation={moveNotation}
                 showBoardLabels={displaySettings.showBoardLabels}
