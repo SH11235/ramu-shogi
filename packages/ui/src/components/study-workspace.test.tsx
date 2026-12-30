@@ -3915,6 +3915,19 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         expect(currentMove()).toContain("☖8四歩(83)");
     });
 
+    it("盤のマスを押してフォーカスが付いた後も、← で 1 手戻る", () => {
+        const { container } = render(<Harness initialDoc={createTestStudy().doc} />);
+        fireEvent.keyDown(document, { key: "ArrowRight" });
+        fireEvent.keyDown(document, { key: "ArrowRight" });
+        const square = container.querySelector<HTMLElement>('[data-square="3d"]');
+        if (!square) throw new Error("3四のマスがありません");
+        fireEvent.pointerDown(square, { pointerType: "mouse" });
+        square.focus();
+        fireEvent.keyDown(square, { key: "ArrowLeft" });
+        expect(currentMove()).toContain("☗7六歩(77)");
+        expect(document.activeElement).toBe(square);
+    });
+
     it("変化は確認してから削除する", async () => {
         const { doc, ids } = createTestStudy();
         const branchId = studyChildNodeId(ids[0], "5g5f");

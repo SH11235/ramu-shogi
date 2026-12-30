@@ -157,13 +157,14 @@ export function StudyDesktopLayout({
     // 条件を付けずに置く（lg の rem と isTablet の px が文字の大きさで食い違っても効くように）。
     // xl では評価値グラフを右の 2 列にまたがる横長の行に出し、その下に 2 列を並べる。2 列は解析の
     // 有無によらず常に並べる（手を送るたびに棋譜の欄が跳ばないように）。
+    // マスは、画面に合う大きさ（--study-cell-fit）を px の整数に切り下げる。端数だと罫線の太さが揃わない。
     // 2 列の高さは、画面の高さから表題の行・出典の行などの 9.75rem を引いた全体の残りで決める。
     return (
         <div
             className={cn(
-                "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 [--shogi-cell-size:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((100vw-440px)/11.2)),72px)] xl:grid-cols-[auto_minmax(300px,1fr)_minmax(260px,300px)] xl:[--shogi-cell-size:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((min(100vw,1600px)-720px)/11.2)),72px)]",
+                "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 [--shogi-cell-size:var(--study-cell-fit)] supports-[width:round(down,1px,1px)]:[--shogi-cell-size:round(down,var(--study-cell-fit),1px)] [--study-cell-fit:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((100vw-440px)/11.2)),72px)] xl:grid-cols-[auto_minmax(300px,1fr)_minmax(260px,300px)] xl:[--study-cell-fit:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((min(100vw,1600px)-720px)/11.2)),72px)]",
                 comparing &&
-                    "min-[1024px]:grid-cols-[minmax(0,1fr)_minmax(25rem,0.7fr)] [--shogi-cell-size:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((100vw-540px)/11.2)),72px)] xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_25rem] xl:[--shogi-cell-size:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((min(100vw,1600px)-800px)/11.2)),72px)]",
+                    "min-[1024px]:grid-cols-[minmax(0,1fr)_minmax(25rem,0.7fr)] [--study-cell-fit:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((100vw-540px)/11.2)),72px)] xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_25rem] xl:[--study-cell-fit:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc((min(100vw,1600px)-800px)/11.2)),72px)]",
                 isWide &&
                     "h-[var(--study-grid-height,calc(100dvh-9.75rem))] grid-rows-[auto_minmax(0,1fr)]",
                 fitTablet &&

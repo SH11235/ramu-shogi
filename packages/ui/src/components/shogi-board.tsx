@@ -92,6 +92,13 @@ interface ShogiBoardProps {
     ) => void;
     /** ドラッグ操作を有効にするか（trueの場合、タッチスクロールを防止） */
     isDraggable?: boolean;
+    /** 局面を並べている間か。指す手ではないので、駒の名前に「Shift で成る」の案内を付けない */
+    isEditing?: boolean;
+    /**
+     * 矢印キーで隣のマスへ移るとき。"keyboardOnly" は、マスを押した後の矢印を盤の外（棋譜の手送りなど）に
+     * 渡し、Tab で入ったときと Enter・Space を押した後だけ盤の中を移る。
+     */
+    arrowKeys?: "always" | "keyboardOnly";
     /** マス内座標表示形式 */
     squareNotation?: SquareNotation;
     moveNotation?: MoveDisplayNotation;
@@ -137,6 +144,8 @@ export function ShogiBoard({
     onPiecePointerDown,
     onPieceTogglePromote,
     isDraggable = false,
+    isEditing = false,
+    arrowKeys = "always",
     squareNotation = "none",
     moveNotation = "japanese",
     showBoardLabels = false,
@@ -180,6 +189,8 @@ export function ShogiBoard({
 
     function moveFocus(event: KeyboardEvent<HTMLButtonElement>, row: number, column: number) {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        // 成・不成を選んでいる間に手が送られると、選択が消える。
+        if (arrowKeys === "keyboardOnly" && lastPointerTypeRef.current && !promotionSquare) return;
         switch (event.key) {
             case "ArrowUp":
                 row--;
@@ -270,8 +281,9 @@ export function ShogiBoard({
                 </div>
                 {/* 角は直角にする。丸めると、隅のマスの駒が角で欠ける。外周は outline を足して内側の線より太く見せる。
                     列の幅は --shogi-cell-size を上限にし、置き場が狭ければ 9 列そろって縮める。マスは列の幅に合わせる
-                    （マスの幅を固定すると、縮んだ列より広いマスが隣の列に重なり、隣のマスの地が縦の線を隠す）。 */}
-                <div className="relative grid min-w-0 grid-cols-[repeat(9,minmax(0,var(--shogi-cell-size,48px)))] border-l border-t border-shogi-border outline outline-1 outline-shogi-border">
+                    （マスの幅を固定すると、縮んだ列より広いマスが隣の列に重なり、隣のマスの地が縦の線を隠す）。
+                    マスの幅が端数だと行の間に細いすき間ができるので、地も罫線と同じ色にする。 */}
+                <div className="relative grid min-w-0 grid-cols-[repeat(9,minmax(0,var(--shogi-cell-size,48px)))] border-l border-t border-shogi-border bg-shogi-border outline outline-1 outline-shogi-border">
                     {grid.map((row, rowIndex) =>
                         row.map((cell, columnIndex) => {
                             const isSelected = selectedSquare === cell.id;
@@ -327,10 +339,12 @@ export function ShogiBoard({
                                         isShadowTarget={isShadowTarget}
                                         readOnly={readOnly}
                                         isDraggable={isDraggable}
+                                        isEditing={isEditing}
                                         flipBoard={flipBoard}
                                         moveNotation={moveNotation}
                                         squareNotation={squareNotation}
                                         handlersRef={handlersRef}
+                                        boardRef={boardRef}
                                         lastPointerTypeRef={lastPointerTypeRef}
                                         setFocusedSquare={setFocusedSquare}
                                     />
@@ -461,10 +475,12 @@ function BoardButton({
     isShadowTarget,
     readOnly,
     isDraggable,
+    isEditing,
     flipBoard,
     moveNotation,
     squareNotation,
     handlersRef,
+    boardRef,
     lastPointerTypeRef,
     setFocusedSquare,
 }: {
@@ -482,17 +498,20 @@ function BoardButton({
     isShadowTarget: boolean;
     readOnly: boolean;
     isDraggable: boolean;
+    isEditing: boolean;
     flipBoard: boolean;
     moveNotation: MoveDisplayNotation;
     squareNotation: SquareNotation;
     handlersRef: React.RefObject<BoardHandlers>;
+    boardRef: React.RefObject<HTMLDivElement | null>;
     lastPointerTypeRef: React.RefObject<"mouse" | "touch" | "pen" | null>;
     setFocusedSquare: (square: string) => void;
 }): ReactElement {
     "use memo";
     const piece = pieceType && owner ? { type: pieceType, owner, promoted } : null;
     const isHighlighted = isLastMoveTo || isLastMoveFrom || isSelected;
-    const canPromoteHere = !readOnly && piece && !piece.promoted && isPromotable(piece.type);
+    const canPromoteHere =
+        !readOnly && !isEditing && piece && !piece.promoted && isPromotable(piece.type);
     return (
         <button
             type="button"
@@ -500,6 +519,16 @@ function BoardButton({
             data-square={id}
             tabIndex={isTabStop ? 0 : -1}
             onFocus={() => setFocusedSquare(id)}
+            onBlur={({ currentTarget, relatedTarget }) => {
+                // 盤を離れたら、次に Tab で戻ったときは矢印で盤の中を移る。窓を切り替えただけのときは
+                // フォーカスがマスに残るので、離れたとみなさない。
+                if (
+                    document.activeElement !== currentTarget &&
+                    !boardRef.current?.contains(relatedTarget)
+                ) {
+                    lastPointerTypeRef.current = null;
+                }
+            }}
             data-move-shadow={isShadowTarget ? "" : undefined}
             onPointerDown={(e) => {
                 lastPointerTypeRef.current = e.pointerType;
@@ -527,6 +556,7 @@ function BoardButton({
             }}
             onClick={(e) => handlersRef.current.onSelect?.(id, e.shiftKey)}
             onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") lastPointerTypeRef.current = null;
                 if (e.key === "Enter" && e.shiftKey) {
                     // Shift+Enter で即座に成る
                     e.preventDefault();
