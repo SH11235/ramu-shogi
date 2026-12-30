@@ -1,5 +1,6 @@
 import { cn } from "@shogi/design-system";
 import { splitLocalePrefix, t, tRich } from "@shogi/i18n";
+import { Button } from "@shogi/ui/primitives/button";
 import { Link, useRouter } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -45,14 +46,15 @@ function AuthenticatedProfileSection({
                         {t("auth.page.displayNameDescription")}
                     </p>
                 </div>
-                <button
+                <Button
                     type="button"
+                    variant="outline"
                     onClick={() => void onRefreshSession()}
                     disabled={isLoadingSession || isSubmitting}
-                    className="shrink-0 rounded-md border border-input px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
+                    className="shrink-0 px-3"
                 >
                     {t("common.reloadButton")}
-                </button>
+                </Button>
             </div>
 
             <form
@@ -77,21 +79,22 @@ function AuthenticatedProfileSection({
                     />
                 </label>
                 <div className="flex gap-2 *:grow sm:*:grow-0">
-                    <button
+                    <Button
                         type="submit"
                         disabled={isSubmitting || !profileDisplayName.trim()}
-                        className="whitespace-nowrap rounded-md bg-primary px-3 py-2 sm:px-4 text-sm font-medium text-primary-foreground shadow transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
+                        className="px-3 sm:px-4"
                     >
                         {t("auth.page.saveDisplayNameButton")}
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                         type="button"
+                        variant="outline"
                         onClick={() => void onLogout()}
                         disabled={isSubmitting}
-                        className="whitespace-nowrap rounded-md bg-destructive px-3 py-2 sm:px-4 text-sm font-medium text-destructive-foreground shadow-sm transition-colors hover:bg-destructive/90 disabled:pointer-events-none disabled:opacity-50"
+                        className="px-3 sm:px-4"
                     >
                         {t("auth.page.logoutButton")}
-                    </button>
+                    </Button>
                 </div>
             </form>
         </Section>
