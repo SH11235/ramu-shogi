@@ -16,7 +16,7 @@ async function initialize() {
         await wasm.ensureWasmModule();
         return wasm;
     } catch (error) {
-        // 旧デプロイの JS や Wasm が消えていれば一度だけ再読込する。Firefox / Safari
+        // 別の版の JS や Wasm を要求していれば再読込する。Firefox / Safari
         // では Wasm のコンパイル失敗の文言が異なるため、アセット自体の有無も確かめる。
         if (isStaleAssetError(error) || (url && (await assetReturnsNotOk(url)))) {
             reloadForStaleDeploy();

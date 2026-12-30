@@ -28,6 +28,8 @@
         "route-preload.ts",
         "route-preload.test.ts",
         "shogi-board-chunk.ts",
-        "shogi-board-chunk.test.ts"
+        "shogi-board-chunk.test.ts",
+        "startup-recovery.ts",
+        "startup-recovery.test.ts"
     ]
 }
