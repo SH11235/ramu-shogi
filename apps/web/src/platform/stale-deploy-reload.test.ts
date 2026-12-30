@@ -135,6 +135,34 @@ describe("reloadForStaleDeploy / reloadOnStaleAsset", () => {
         expect(reloadSpy).toHaveBeenCalledTimes(2);
     });
 
+    it("「戻る」で復元した画面から移っても、ほかのページで使った回数を減らさない", () => {
+        reloadForStaleDeploy();
+        openNextPage();
+        // この予約を残したまま別のページへ移り、そこで 3 回目まで読み直して戻ってきた
+        expect(reloadForStaleDeploy(true)).toBe(true);
+        const used = `3:${Date.now()}`;
+        window.sessionStorage.setItem("ramu-shogi:stale-asset-reloads", used);
+        cancelStaleReload();
+        expect(window.sessionStorage.getItem("ramu-shogi:stale-asset-reloads")).toBe(used);
+    });
+
+    it("「戻る」で復元した画面の読み直しは、ほかのページで使った回数に足す", () => {
+        reloadForStaleDeploy();
+        openNextPage();
+        expect(reloadForStaleDeploy(true)).toBe(true);
+        window.sessionStorage.setItem("ramu-shogi:stale-asset-reloads", `5:${Date.now()}`);
+        vi.advanceTimersByTime(1_000);
+        expect(reloadSpy).toHaveBeenCalledTimes(2);
+        openNextPage();
+        expect(reloadForStaleDeploy(true)).toBe(false);
+    });
+
+    it("読み直しを始めた直後に画面を移っても、使った回数を減らさない", () => {
+        reloadForStaleDeploy();
+        cancelStaleReload();
+        expect(reloadForStaleDeploy()).toBe(false);
+    });
+
     it("読み直しが取り消されて同じ画面が続いても、次の失敗からまた読み直せる", () => {
         reloadForStaleDeploy();
         expect(reloadSpy).toHaveBeenCalledTimes(1);
@@ -164,6 +192,17 @@ describe("reloadForStaleDeploy / reloadOnStaleAsset", () => {
         reloadSpy.mockClear();
         expect(reloadForStaleDeploy()).toBe(true);
         expect(reloadSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("予約の後で回数を書き込めなくなっても、待ったまま止まらずに読み直す", () => {
+        reloadForStaleDeploy();
+        openNextPage();
+        expect(reloadForStaleDeploy(true)).toBe(true);
+        vi.spyOn(window.sessionStorage, "setItem").mockImplementationOnce(() => {
+            throw new Error("quota exceeded");
+        });
+        vi.advanceTimersByTime(1_000);
+        expect(reloadSpy).toHaveBeenCalledTimes(2);
     });
 
     it("sessionStorage の読み取りが不可なら reload しない", () => {

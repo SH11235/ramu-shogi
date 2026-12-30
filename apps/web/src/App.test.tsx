@@ -1,13 +1,14 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { savePlayHandoff } from "./lib/playHandoff";
+import { readResumeRequest, requestResume, savePlayHandoff } from "./lib/playHandoff";
 
 interface CapturedShogiMatchProps {
     initialReview?: { sfen: string; moves: string[] };
     reviewMode?: boolean;
     viewerMode?: boolean;
     onPlayPhaseChange?: (phase: string) => void;
+    onPlayReady?: () => void;
 }
 
 const capturedProps: CapturedShogiMatchProps[] = [];
@@ -97,6 +98,7 @@ describe("/play (App): 引き継がれた局面", () => {
 
         const first = render(<App />);
         await screen.findByTestId("shogi-match");
+        act(() => capturedProps.at(-1)?.onPlayReady?.());
         expect(window.sessionStorage.getItem(KEY)).toBeNull();
         first.unmount();
         capturedProps.length = 0;
@@ -104,6 +106,21 @@ describe("/play (App): 引き継がれた局面", () => {
         render(<App />);
         await screen.findByTestId("shogi-match");
         expect(capturedProps.at(-1)?.initialReview).toBeUndefined();
+    });
+
+    it("盤の準備が済むまで、選んだ対局の指定を残す（ページの読み直しで失わない）", async () => {
+        requestResume("game-a");
+
+        render(
+            <StrictMode>
+                <App />
+            </StrictMode>,
+        );
+        await screen.findByTestId("shogi-match");
+        expect(readResumeRequest()).toBe("game-a");
+
+        act(() => capturedProps.at(-1)?.onPlayReady?.());
+        expect(readResumeRequest()).toBeNull();
     });
 
     it("StrictMode の二重実行でも、引き継がれた局面を取りこぼさない", async () => {
@@ -117,6 +134,7 @@ describe("/play (App): 引き継がれた局面", () => {
         await screen.findByTestId("shogi-match");
 
         expect(capturedProps.at(-1)?.initialReview).toEqual({ sfen: "startpos", moves: ["7g7f"] });
+        expect(window.sessionStorage.getItem(KEY)).not.toBeNull();
     });
 
     it("引き継がれた局面が無ければ、何も読み込まずに開く", async () => {

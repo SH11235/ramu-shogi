@@ -52,7 +52,6 @@ export const isStaleAssetError = (error: unknown): boolean => {
  * 移動が済めば予約はページごと消え、離脱の確認で留まるか「戻る」で復元されれば、その後に読み直す。
  */
 export function reloadForStaleDeploy(canWait = false): boolean {
-    // cancelStaleReload も同じキーを使う
     const storageKey = "ramu-shogi:stale-asset-reloads";
     // 前の版の画面なら 1 回目で直る。2 回目からは切り替えが終わるのを待つ
     const delays = [0, 1_000, 2_000, 4_000, 8_000, 16_000];
@@ -68,6 +67,13 @@ export function reloadForStaleDeploy(canWait = false): boolean {
             dataset.staleReload = String(window.setTimeout(reload, leavingMs));
             return;
         }
+        try {
+            // 待つ間にほかのページが数えた分に足すため、読み直す直前に読む
+            const [count] = (sessionStorage.getItem(storageKey) ?? "0").split(":");
+            sessionStorage.setItem(storageKey, `${Number(count) + 1}:${Date.now()}`);
+        } catch {
+            // 予約の後で使えなくなっても、待っている画面を残さない。読み直した先では予約できずに止まる
+        }
         window.location.reload();
         // 離脱の確認で留まると同じ画面が続くので、次の失敗から回復できるように印を外す
         dataset.staleReload = String(
@@ -75,38 +81,30 @@ export function reloadForStaleDeploy(canWait = false): boolean {
         );
     };
 
-    let delay: number | undefined;
     try {
         const now = Date.now();
         const [count, at] = (sessionStorage.getItem(storageKey) ?? "").split(":").map(Number);
         const used = now - at < resetAfterMs ? count : 0;
-        delay = delays[used];
+        const delay = delays[used];
         if (delay === undefined || ((delay > 0 || isLeaving()) && !canWait)) return false;
-        sessionStorage.setItem(storageKey, `${used + 1}:${now + delay}`);
+        // 予約の時点では数えない。期限の切れた回数をここで消し、書き込めることも確かめる
+        sessionStorage.setItem(storageKey, `${used}:${used ? at : now}`);
+        if (delay === 0) reload();
+        else dataset.staleReload = String(window.setTimeout(reload, delay));
+        return true;
     } catch {
         // sessionStorage を読み書きできない環境 (private mode 等) では回数を数えられないため reload しない
         return false;
     }
-    if (delay === 0) reload();
-    else dataset.staleReload = String(window.setTimeout(reload, delay));
-    return true;
 }
 
-/**
- * 予約した reload をやめ、使わなかった回数を戻す。利用者がアプリの中で別の画面へ移り始めたときに使う。
- */
-export const cancelStaleReload = (): void => {
-    const storageKey = "ramu-shogi:stale-asset-reloads";
+/** 予約した reload をやめる。利用者がアプリの中で別の画面へ移り始めたときに使う。予約があれば true。 */
+export const cancelStaleReload = (): boolean => {
     const { dataset } = document.documentElement;
-    if (!dataset.staleReload) return;
+    if (!dataset.staleReload) return false;
     window.clearTimeout(Number(dataset.staleReload));
     delete dataset.staleReload;
-    try {
-        const [count, at] = (sessionStorage.getItem(storageKey) ?? "").split(":").map(Number);
-        if (count > 0) sessionStorage.setItem(storageKey, `${count - 1}:${at}`);
-    } catch {
-        // 回数を戻せなくても、読み直せる回数が減るだけで済む
-    }
+    return true;
 };
 
 /** 起動できなかったことを伝える。index.html にも埋め込むので外の変数を使わない。 */

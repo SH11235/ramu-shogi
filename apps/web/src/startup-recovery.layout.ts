@@ -88,6 +88,125 @@ test("裏で読む JS がずっと 404 でも、使えている画面は 1 回�
     expect(loads()).toBe(2);
 });
 
+const WASM = /\/assets\/engine_wasm_bg-[^/]+\.wasm$/;
+
+/** 別の画面 (プライバシーポリシー) を開き、続きから指す対局を選んだ状態にする */
+async function chooseSavedGame(page: Page): Promise<void> {
+    await page.goto("/privacy");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.evaluate(() => {
+        const time = { mainMs: 600_000, byoyomiMs: 0, incrementMs: 0, enabled: true };
+        const both = <T>(value: T) => ({ sente: value, gote: value });
+        const record = {
+            id: "game-a",
+            startedAt: 1,
+            startSfen: "startpos",
+            moves: [{ usi: "7g7f" }, { usi: "3c3d" }],
+            startPly: 0,
+            sides: both({ role: "human" }),
+            players: both("あなた"),
+            nnue: both({ presetKey: null, nnueId: null }),
+            timeSettings: both(time),
+            searchLimits: both({ kind: "clock" }),
+            engineThreads: both(0),
+            clocks: both({ mainMs: 600_000, byoyomiMs: 0 }),
+            hintCount: 0,
+            result: null,
+        };
+        localStorage.setItem(
+            "ramu-local-game:game-a",
+            JSON.stringify({ v: 1, record, updatedAt: Date.now() }),
+        );
+        sessionStorage.setItem("ramu-resume-game", "game-a");
+    });
+}
+
+const openPlay = (page: Page) => page.locator('a[href$="/play"]').first().click();
+const pauseButton = (page: Page) => page.getByRole("button", { name: "一時停止" }).first();
+const startButton = (page: Page) => page.getByRole("button", { name: "対局開始" }).first();
+
+test("Wasm が続けて 404 でも、一覧で選んだ対局を続きから始める", async ({ page }) => {
+    await chooseSavedGame(page);
+    const loads = await missAssets(page, WASM, 1);
+    await openPlay(page);
+    await expect.poll(loads).toBe(2);
+    await expect(pauseButton(page)).toBeVisible();
+    // 始めた後は指定を消し、次に開いたときに勝手に始めない
+    expect(await page.evaluate(() => sessionStorage.getItem("ramu-resume-game"))).toBeNull();
+});
+
+for (const prefix of ["", "/en"]) {
+    test(`Wasm が続けて 404 でも、引き継いだ局面を読み込む (${prefix || "/"})`, async ({
+        page,
+    }) => {
+        await page.goto(`${prefix}/privacy`);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await page.evaluate(() =>
+            sessionStorage.setItem(
+                "ramu_review_kifu",
+                JSON.stringify({ sfen: "startpos", moves: ["7g7f", "3c3d"] }),
+            ),
+        );
+        const loads = await missAssets(page, WASM, 1);
+        await openPlay(page);
+        await expect.poll(loads).toBe(2);
+        await expect(page.locator("#play-setup-start-position")).toHaveValue("custom");
+        // 読み込んだ後は消し、次に開いたときに前の局面を出さない
+        expect(await page.evaluate(() => sessionStorage.getItem("ramu_review_kifu"))).toBeNull();
+    });
+}
+
+test("対局の画面が開く前に別の画面へ移ったら、選んだ対局を後で勝手に始めない", async ({ page }) => {
+    await chooseSavedGame(page);
+    const loads = await missAssets(page, /\/assets\/App-[^/]+\.js$/, 2);
+    await openPlay(page);
+    // 3 回目の失敗のあとは次の読み直しまで 2 秒あり、その間に移る
+    await expect.poll(loads).toBe(2);
+    await page.getByRole("link", { name: "観戦", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/rshogi-viewer/);
+    await page.unroute(/\/assets\/App-[^/]+\.js$/);
+    await page.reload();
+    await openPlay(page);
+    await expect(startButton(page)).toBeEnabled();
+    await expect(pauseButton(page)).toHaveCount(0);
+});
+
+test("盤の準備の前に URL で別のページを開いたら、選んだ対局を後で勝手に始めない", async ({
+    page,
+}) => {
+    await chooseSavedGame(page);
+    await page.route(WASM, () => {});
+    const waitingForWasm = page.waitForRequest(WASM);
+    await openPlay(page);
+    await waitingForWasm;
+    await page.goto("about:blank");
+    await page.unroute(WASM);
+    await page.goto("/play");
+    await expect(startButton(page)).toBeEnabled();
+    await expect(pauseButton(page)).toHaveCount(0);
+});
+
+// 移った先の待ち画面が出ても、元の画面は隠れて残り、戻るとそのまま出てくる
+for (const pending of [false, true]) {
+    test(`読み直しを待つ間に別の画面へ移りかけて、待ち画面が${pending ? "出た後" : "出る前"}に戻っても、読み直して開く`, async ({
+        page,
+    }) => {
+        const loads = await missAssets(page, WASM, 4);
+        await page.route(/\/assets\/RshogiViewerListPage-[^/]+\.js$/, () => {});
+        await page.goto("/privacy");
+        await openPlay(page);
+        // 4 回目の失敗のあとは次の読み直しまで 4 秒ある
+        await expect.poll(loads, { timeout: 15_000 }).toBe(4);
+        await page.waitForFunction(() => document.documentElement.dataset.staleReload);
+        await page.getByRole("link", { name: "観戦", exact: true }).first().click();
+        await page.waitForFunction(() => !document.documentElement.dataset.staleReload);
+        if (pending) await expect(page.getByText("読み込み中...", { exact: true })).toBeVisible();
+        await page.goBack();
+        await expect.poll(loads, { timeout: 15_000 }).toBe(5);
+        await expect(startButton(page)).toBeEnabled({ timeout: 15_000 });
+    });
+}
+
 test("起動用の JS がずっと 404 なら、読み直しを止めて伝える", async ({ page }) => {
     await page.clock.install();
     const loads = await missAssets(page, /\/assets\/index-[^/]+\.js$/, Number.POSITIVE_INFINITY);

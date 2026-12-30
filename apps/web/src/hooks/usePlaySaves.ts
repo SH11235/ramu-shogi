@@ -2,19 +2,18 @@ import type { PlayRecord } from "@shogi/ui/record/play";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
     claimLocalGame,
-    clearResumeRequest,
     type LocalGame,
     latestUnfinishedGame,
     localGamesInPlay,
     notifyLocalGames,
     type ReleaseLocalGame,
     readLocalGame,
-    readResumeRequest,
     removeLocalGame,
     saveLocalGame,
     setLocalGameStudy,
     subscribeLocalGames,
 } from "../lib/localGames";
+import { readResumeRequest } from "../lib/playHandoff";
 
 /** 対局画面の対局を端末に残し、指しかけの対局を続きから始められるようにする。 */
 export function usePlaySaves() {
@@ -43,7 +42,6 @@ export function usePlaySaves() {
         setResumable(chosen ?? canResume(latestUnfinishedGame()));
     });
     useEffect(() => {
-        clearResumeRequest();
         void refresh();
         // 自分が指している間は続きの案内を出さないので、1 手ごとに残した対局を読み直さない。
         // 指し終えて印を外すと、改めて知らせが来る。

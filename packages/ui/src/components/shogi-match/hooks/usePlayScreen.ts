@@ -40,6 +40,7 @@ interface UsePlayScreenOptions
     isPlayScreen: boolean;
     playPhase: PlayPhase;
     onPlayPhaseChange?: (phase: PlayPhase) => void;
+    onPlayReady?: () => void;
     playSetupFooter?: ReactNode;
     liveSearch: PlayScreenConfig["liveSearch"];
     positionRef: { current: PositionState };
@@ -86,6 +87,7 @@ export function usePlayScreen({
     isPlayScreen,
     playPhase,
     onPlayPhaseChange,
+    onPlayReady,
     playSetupFooter,
     liveSearch,
     message,
@@ -377,8 +379,13 @@ export function usePlayScreen({
         setPendingResume(null);
         continueResume(pendingResume);
     }, [pendingResume, isPlayResetting, playPhase]);
+    const notifyPlayReady = useEffectEvent(() => onPlayReady?.());
+    const isPlayReady = isPlayScreen && positionReady;
+    useEffect(() => {
+        if (isPlayReady) notifyPlayReady();
+    }, [isPlayReady]);
     const autoResume = useEffectEvent(() => void resumeSaved());
-    const shouldAutoResume = isPlayScreen && positionReady && recording.autoResume;
+    const shouldAutoResume = isPlayReady && recording.autoResume;
     useEffect(() => {
         if (shouldAutoResume) autoResume();
     }, [shouldAutoResume]);

@@ -14,7 +14,7 @@ vi.mock("@tanstack/react-router", () => ({
     useNavigate: () => navigate,
 }));
 vi.mock("../../hooks/useLocalGames", () => ({ useLocalGames: () => ({ games, inPlay }) }));
-vi.mock("../../lib/localGames", () => ({ requestResume: (id: string) => requestResume(id) }));
+vi.mock("../../lib/playHandoff", () => ({ requestResume: (id: string) => requestResume(id) }));
 vi.mock("../../lib/studyEntry", () => ({ openStudyFromLocalGame: vi.fn() }));
 vi.mock("../../components/HeaderNav", () => ({ HeaderNav: () => null }));
 vi.mock("../../components/PageHeader", () => ({ PageHeader: () => null }));

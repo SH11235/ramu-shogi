@@ -30,12 +30,8 @@ function App() {
     }>({ label: t("app.play.currentPositionLabel"), sfen: "startpos", moves: [] });
     // 棋譜ビューアの「この局面から対局」などから引き継がれた局面。あれば、その局面を読み込んだ
     // 検討の状態で開く（対局は始めない。先後・相手・持ち時間を選んでから「対局開始」を押す）。
-    // 読むのは最初の描画の 1 回だけで、消すのは描画が確定してから（描画のやり直しや
-    // StrictMode の二重実行で、読む前に消えてしまわないようにする）。
+    // 読むのは最初の描画の 1 回だけ。
     const [initialReview] = useState(readPlayHandoff);
-    useEffect(() => {
-        clearPlayHandoff();
-    }, []);
     // 対局中（一時停止を含む）にページを離れる前に確かめる（ヘッダーのリンクの押し間違いで対局を
     // 止めないようにする）。端末に残せていれば、再読み込みでは確かめない（続きから指せる）。
     const [isInMatch, setIsInMatch] = useState(false);
@@ -91,6 +87,7 @@ function App() {
                         setIsInMatch(phase === "playing" || phase === "paused");
                         if (phase === "setup") onLeaveMatch();
                     }}
+                    onPlayReady={clearPlayHandoff}
                     playSaves={saves}
                     // はじめての人は「自分（先手）対 AI」から始める（保存済みの設定があればそれを使う）。
                     defaultSides={{
