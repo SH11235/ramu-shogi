@@ -605,6 +605,7 @@ export function useStudyAnalysis({
         collector: StudyAnalysisCollector;
         /** 最初の info が届いた時刻。エンジンの用意にかかった時間を、読んだ時間に数えない。 */
         firstInfoAt: number | null;
+        lastDepth: number | null;
         tracker: ReturnType<typeof createStudyReadingTracker>;
         /** 途中の候補・進み具合を `PREVIEW_INTERVAL_MS` ごとに画面へ写す。 */
         throttle: ReturnType<typeof createStudyLiveThrottle>;
@@ -804,6 +805,8 @@ export function useStudyAnalysis({
                 const now = Date.now();
                 read.tracker.push(event, now);
                 read.firstInfoAt ??= now;
+                // 深さだけの通知でも読み始めを示し、以降は候補手と同時に表示する。
+                if (event.depth !== undefined) read.lastDepth = event.depth;
                 read.throttle.request(now);
                 if (now - read.progressAt >= PROGRESS_INTERVAL_MS) {
                     read.progressAt = now;
@@ -827,14 +830,6 @@ export function useStudyAnalysis({
                     }
                 }
             }
-            setLive((previous) => {
-                if (!previous || previous.nodeId !== nodeId) return previous;
-                // 深さの無い info もあるので、届いた深さは次の深さが届くまで残す（読み始めたかの判定にも使う）。
-                const depth = event.depth ?? previous.depth;
-                return previous.depth !== depth || previous.hasInfo !== true
-                    ? { ...previous, depth, hasInfo: true }
-                    : previous;
-            });
         },
         onComplete: () => {
             dropUnboundedRead();
@@ -1302,16 +1297,24 @@ export function useStudyAnalysis({
                         },
                     }),
                     firstInfoAt: null,
+                    lastDepth: null,
                     tracker: createStudyReadingTracker(),
                     // 最初の値は待たずに写す（読み始めの欄が空のままにならないように）。
                     throttle: createStudyLiveThrottle(() => {
                         if (unboundedReadRef.current !== read) return;
                         const preview = read.collector.finish("aborted");
                         const status = read.tracker.status(0);
+                        const depth = read.lastDepth;
                         setLive((previous) =>
                             !previous || previous.nodeId !== read.nodeId
                                 ? previous
-                                : { ...previous, preview: preview ?? previous.preview, status },
+                                : {
+                                      ...previous,
+                                      depth,
+                                      hasInfo: true,
+                                      preview: preview ?? previous.preview,
+                                      status,
+                                  },
                         );
                     }, PREVIEW_INTERVAL_MS),
                     progressAt: startedAt,

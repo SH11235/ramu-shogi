@@ -132,6 +132,48 @@ export function evalGraphTicks(scaleMax: number, halfHeight: number): number[] {
     return halfHeight / 2 >= EVAL_GRAPH_HALF_TICK_MIN_GAP ? [scaleMax / 2, scaleMax] : [scaleMax];
 }
 
+// 手送りや途中経過で配列が作り直されても、変化した点だけ座標を計算する。
+// グラフごとに直近の 1 系列だけ保持し、尺度や手数が変わったら全点を更新する。
+function createGraphPoints() {
+    let points: { cp: number | null; mate: number | null; value: string }[] = [];
+    let lastHeight = -1;
+    let lastScale = -1;
+    let lastLength = -1;
+    let lastTop = -1;
+    return (
+        history: readonly EvalHistory[],
+        length: number,
+        height: number,
+        scale: number,
+        top: number,
+    ) => {
+        if (
+            height !== lastHeight ||
+            scale !== lastScale ||
+            length !== lastLength ||
+            top !== lastTop
+        ) {
+            lastTop = top;
+            points = [];
+            lastHeight = height;
+            lastScale = scale;
+            lastLength = length;
+        }
+        points.length = history.length;
+        const maxPly = Math.max(length - 1, 1);
+        return (entry: EvalHistory, index: number) => {
+            const cached = points[index];
+            if (cached && cached.cp === entry.evalCp && cached.mate === entry.evalMate)
+                return cached.value;
+            const x = (index / maxPly) * 100;
+            const y = top + evalToY(entry.evalCp, entry.evalMate, height, scale);
+            const value = `${x},${y}`;
+            points[index] = { cp: entry.evalCp, mate: entry.evalMate, value };
+            return value;
+        };
+    };
+}
+
 /** 評価値を Y 座標に変換する。値の無い局面は中央。 */
 function evalToY(
     evalCp: number | null | undefined,
@@ -446,12 +488,19 @@ export function EvalGraph({
         </g>
     ));
 
+    const [primaryPoints] = useState(createGraphPoints);
+    const pointAt = primaryPoints(
+        evalHistory,
+        evalHistory.length,
+        graphHeight,
+        scaleMax,
+        padding.top,
+    );
     // ポイントの計算（先手・後手を分離して別々のセグメントを生成）
     // viewBox="0 0 100 height" なので x は 0-100 の数値、y はピクセル値
     const { senteSegments, goteSegments } = (() => {
         if (evalHistory.length === 0) return { senteSegments: [], goteSegments: [] };
 
-        const maxPly = Math.max(evalHistory.length - 1, 1);
         const sente: string[][] = [];
         const gote: string[][] = [];
         let currentSenteSegment: string[] = [];
@@ -464,10 +513,7 @@ export function EvalGraph({
                 entry.mover !== undefined ? entry.mover === "sente" : entry.ply % 2 === 1;
 
             if (hasValue) {
-                const x = (index / maxPly) * 100;
-                const y =
-                    padding.top + evalToY(entry.evalCp, entry.evalMate, graphHeight, scaleMax);
-                const point = `${x},${y}`;
+                const point = pointAt(entry, index);
 
                 if (index === 0) {
                     // 初期局面（ply=0）は両方に追加

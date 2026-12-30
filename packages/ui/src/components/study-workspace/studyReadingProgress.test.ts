@@ -153,6 +153,28 @@ describe("nextStudyClock", () => {
 });
 
 describe("createStudyLiveThrottle", () => {
+    it("非表示中に届いた更新は復帰時にまとめ、停止した読みは再表示しない", () => {
+        const write = vi.fn();
+        const throttle = createStudyLiveThrottle(write, 500);
+        const visibility = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+        try {
+            throttle.request(1000);
+            throttle.request(2000);
+            expect(write).not.toHaveBeenCalled();
+            visibility.mockReturnValue(false);
+            document.dispatchEvent(new Event("visibilitychange"));
+            expect(write).toHaveBeenCalledTimes(1);
+            visibility.mockReturnValue(true);
+            throttle.request(Date.now() + 1000);
+            throttle.cancel();
+            visibility.mockReturnValue(false);
+            document.dispatchEvent(new Event("visibilitychange"));
+            expect(write).toHaveBeenCalledTimes(1);
+        } finally {
+            throttle.cancel();
+            visibility.mockRestore();
+        }
+    });
     it("間隔より短く届いた分は、間隔が空いたときに 1 回だけ写す", () => {
         vi.useFakeTimers();
         try {

@@ -97,23 +97,42 @@ export function createStudyLiveThrottle(
 ): { request: (now: number) => void; cancel: () => void } {
     let writtenAt = Number.NEGATIVE_INFINITY;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    // 探索や途中保存は止めず、隠れている間の表示だけを復帰時の 1 回にまとめる。
+    let waitingForVisibility = false;
     const cancel = () => {
         if (timer !== null) clearTimeout(timer);
         timer = null;
+        if (waitingForVisibility) {
+            document.removeEventListener("visibilitychange", resume);
+            waitingForVisibility = false;
+        }
     };
+    const flush = (now: number) => {
+        if (typeof document !== "undefined" && document.hidden) {
+            if (!waitingForVisibility) {
+                waitingForVisibility = true;
+                document.addEventListener("visibilitychange", resume);
+            }
+            return;
+        }
+        cancel();
+        writtenAt = now;
+        write();
+    };
+    function resume() {
+        if (!document.hidden) flush(Date.now());
+    }
     return {
         request(now) {
+            if (waitingForVisibility) return;
             if (now - writtenAt >= intervalMs) {
-                cancel();
-                writtenAt = now;
-                write();
+                flush(now);
                 return;
             }
             timer ??= setTimeout(
                 () => {
                     timer = null;
-                    writtenAt = Date.now();
-                    write();
+                    flush(Date.now());
                 },
                 writtenAt + intervalMs - now,
             );

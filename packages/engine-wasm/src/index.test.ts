@@ -2309,3 +2309,76 @@ describe("詰み探索 (mate.solve)", () => {
         await expect(client.mate?.solve({})).rejects.toThrow();
     });
 });
+
+describe("研究ノートの簡易 AI の Worker", () => {
+    const workers: MockWorker[] = [];
+    const page = Object.assign(new EventTarget(), { hidden: false });
+    beforeEach(() => {
+        vi.useFakeTimers();
+        workers.length = 0;
+        vi.stubGlobal("document", page);
+        vi.stubGlobal("crossOriginIsolated", true);
+        vi.stubGlobal("navigator", { hardwareConcurrency: 8 });
+        vi.stubGlobal(
+            "Worker",
+            class {
+                postMessage = vi.fn();
+                terminate = vi.fn();
+                onmessage = null;
+                onerror = null;
+                constructor() {
+                    workers.push(this);
+                }
+            },
+        );
+    });
+    afterEach(() => {
+        page.dispatchEvent(new Event("visibilitychange"));
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+    });
+    function ack(worker: MockWorker, expected: string) {
+        const command = worker.postMessage.mock.calls.at(-1)?.[0];
+        expect(command.type).toBe(expected);
+        worker.onmessage?.({ data: { type: "ack", requestId: command.requestId } } as MessageEvent);
+    }
+    async function start(threads = 2) {
+        const client = createWasmEngineClient({ reuseStudyWorker: true });
+        const init = client.init({ threads });
+        const worker = workers[workers.length - 1];
+        ack(worker, "init");
+        await init;
+        return client;
+    }
+    it("破棄の完了後は同じスレッド数で初期化し直し、放置時は終了する", async () => {
+        const first = await start();
+        await first.dispose();
+        ack(workers[0], "dispose");
+        const second = await start();
+        expect(workers).toHaveLength(1);
+        await second.dispose();
+        ack(workers[0], "dispose");
+        vi.advanceTimersByTime(5000);
+        expect(workers[0].terminate).toHaveBeenCalledTimes(1);
+    });
+    it("破棄の応答待ちやスレッド数が異なる場合は引き継がない", async () => {
+        const first = await start();
+        await first.dispose();
+        const second = await start();
+        expect(workers).toHaveLength(2);
+        await second.dispose();
+        ack(workers[1], "dispose");
+        const third = await start(3);
+        expect(workers).toHaveLength(3);
+        await third.dispose();
+    });
+    it("評価の尺度を変更した Worker は直ちに終了する", async () => {
+        const first = await start();
+        const change = first.setOption("FV_SCALE", 16);
+        await vi.advanceTimersByTimeAsync(0);
+        ack(workers[0], "setOption");
+        await change;
+        await first.dispose();
+        expect(workers[0].terminate).toHaveBeenCalledTimes(1);
+    });
+});

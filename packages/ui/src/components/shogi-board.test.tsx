@@ -319,3 +319,22 @@ describe("ShogiBoard の盤の模様", () => {
         expect(darkCellCount(container)).toBe(0);
     });
 });
+
+it("盤面が同じでも選択と成りの操作は最新のハンドラに渡す", () => {
+    const old = vi.fn();
+    const select = vi.fn();
+    const promote = vi.fn();
+    const { container, rerender } = render(
+        <ShogiBoard grid={grid} onSelect={old} onPieceTogglePromote={old} />,
+    );
+    rerender(<ShogiBoard grid={grid} onSelect={select} onPieceTogglePromote={promote} />);
+    fireEvent.click(square(container, "5c"), { shiftKey: true });
+    fireEvent.doubleClick(square(container, "5c"));
+    expect(old).not.toHaveBeenCalled();
+    expect(select).toHaveBeenCalledWith("5c", true);
+    expect(promote).toHaveBeenCalledWith(
+        "5c",
+        expect.objectContaining({ type: "P", owner: "gote" }),
+        expect.anything(),
+    );
+});

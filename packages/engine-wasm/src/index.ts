@@ -51,6 +51,8 @@ interface WasmEngineInitOptions extends EngineInitOptions {
 }
 
 interface WasmEngineClientOptions {
+    /** 簡易 AI の研究画面を行き来するときだけ、破棄済みの Worker を短時間再利用する。 */
+    reuseStudyWorker?: boolean;
     stopMode?: EngineStopMode;
     /**
      * Optional Worker factory. Receives the desired worker kind.
@@ -234,6 +236,53 @@ type WorkerMessage =
     | { type: "searchFailed" }
     | { type: "nnueLoadProgress"; loaded: number; total: number }
     | { type: "nnueLoaded"; size: number };
+
+// 一度に 1 個だけ。dispose の応答までは貸さず、次の利用者も必ず init から始める。
+// Rust 側の局面・置換表は dispose で解放され、同じスレッド数のプールだけ再利用できる。
+let idleStudyWorker: { threads: number; take: () => Worker | null; discard: () => void } | null =
+    null;
+
+function retireStudyWorker(worker: Worker, threads: number, requestId: string) {
+    idleStudyWorker?.discard();
+    let ready = false;
+    let timer = setTimeout(discard, 500);
+    function detach() {
+        clearTimeout(timer);
+        document.removeEventListener("visibilitychange", discard);
+        worker.onmessage = null;
+        worker.onerror = null;
+        idleStudyWorker = null;
+    }
+    function discard() {
+        detach();
+        worker.terminate();
+    }
+    idleStudyWorker = {
+        threads,
+        discard,
+        take() {
+            if (!ready) return null;
+            detach();
+            return worker;
+        },
+    };
+    document.addEventListener("visibilitychange", discard);
+    worker.onerror = discard;
+    worker.onmessage = ({ data }) => {
+        if (data.type !== "ack" || data.requestId !== requestId || data.error) {
+            discard();
+            return;
+        }
+        ready = true;
+        clearTimeout(timer);
+        timer = setTimeout(discard, 5000);
+    };
+    try {
+        worker.postMessage({ type: "dispose", requestId });
+    } catch {
+        discard();
+    }
+}
 
 function defaultWorkerFactory(kind: WorkerKind): Worker {
     // IMPORTANT: Vite requires `new URL(..., import.meta.url)` to be used directly
@@ -474,6 +523,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
     let backend: BackendKind = options.useMock ? "mock" : "single";
     let worker: Worker | null = null;
     let workerGen = 0;
+    let reusableThreads: number | null = null;
     let acceptedFactory = defaultWorkerFactory;
     let relaxedDisabled = false;
     let activeRelaxed = false;
@@ -745,6 +795,18 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         if (!worker) {
             throw new Error("Wasm engine worker is not initialized");
         }
+        // モデルやグローバルな評価設定は init だけでは元に戻らない。失敗した場合も含めて対象外にする。
+        if (
+            command.type === "loadNnue" ||
+            (command.type === "setOption" &&
+                !["MaterialLevel", "MultiPV", "USI_Hash"].includes(command.name)) ||
+            (command.type === "init" &&
+                (command.opts?.modelUri ||
+                    command.opts?.nnuePath ||
+                    command.wasmModule ||
+                    command.opts?.threads !== reusableThreads))
+        )
+            reusableThreads = null;
         const requestId = createRequestId();
         return new Promise<void>((resolve, reject) => {
             const timeoutId =
@@ -780,6 +842,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
 
     const replaceWorker = (reason: string) => {
         normalSearches = 0;
+        reusableThreads = null;
         if (worker) {
             try {
                 worker.terminate();
@@ -812,6 +875,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         kind: WorkerKind,
         forceReplace: boolean,
         factory: typeof defaultWorkerFactory,
+        studyThreads: number | null,
     ) => {
         if (backend === "mock" || backend === "error") return;
         if (!forceReplace && worker && backend === kind) return;
@@ -824,7 +888,19 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         const gen = workerGen;
         // 生成失敗も初期化側で扱い、threaded から single への復旧を先に試す。
         bookInfo = undefined;
-        worker = (options.workerFactory ?? factory)(kind);
+        reusableThreads = studyThreads;
+        if (
+            options.reuseStudyWorker &&
+            idleStudyWorker &&
+            idleStudyWorker.threads !== studyThreads
+        ) {
+            idleStudyWorker.discard();
+        }
+        const idle =
+            studyThreads !== null && idleStudyWorker?.threads === studyThreads
+                ? idleStudyWorker.take()
+                : null;
+        worker = idle ?? (options.workerFactory ?? factory)(kind);
 
         worker.onmessage = (msg: MessageEvent) => {
             if (gen !== workerGen) return;
@@ -961,7 +1037,19 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
     ) => {
         const spawn = (replace: boolean) => {
             try {
-                spawnWorker(kind, replace, factory);
+                const studyThreads =
+                    options.reuseStudyWorker &&
+                    !options.workerFactory &&
+                    factory === defaultWorkerFactory &&
+                    kind === "threaded" &&
+                    wasmModule === undefined &&
+                    !opts.modelUri &&
+                    !opts.nnuePath &&
+                    typeof document !== "undefined" &&
+                    !document.hidden
+                        ? (opts.threads ?? null)
+                        : null;
+                spawnWorker(kind, replace, factory, studyThreads);
             } finally {
                 // A deliberate fallback replacement belongs to this same attempt.
                 generation.current = workerGen;
@@ -1450,7 +1538,19 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                 detachMock();
                 return;
             }
-            if (worker) {
+            if (
+                worker &&
+                reusableThreads !== null &&
+                initialized &&
+                !initInFlight &&
+                !normalSearches &&
+                !pendingAcks.size &&
+                !pendingMates.size &&
+                !document.hidden
+            ) {
+                retireStudyWorker(worker, reusableThreads, createRequestId());
+                worker = null;
+            } else if (worker) {
                 try {
                     postToWorker({ type: "dispose" });
                 } catch {

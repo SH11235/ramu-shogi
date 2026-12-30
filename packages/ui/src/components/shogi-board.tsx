@@ -2,7 +2,7 @@ import { numericSquare, type PieceType } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from "react";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { type BoardPattern, useBoardPatternContext } from "./board-appearance";
 import { PromotionButtons } from "./promotion-choice";
 import { ShogiBoardArrows, type ShogiBoardMark } from "./shogi-board-arrows";
@@ -221,6 +221,19 @@ export function ShogiBoard({
         }
     }
 
+    // 表示の変わらないマスでも、操作は最後に描画した局面のハンドラへ渡す。
+    const handlers = {
+        onSelect,
+        onPiecePointerDown,
+        onPieceTogglePromote,
+        moveFocus,
+        cancelOnEscape,
+    };
+    const handlersRef = useRef(handlers);
+    useLayoutEffect(() => {
+        handlersRef.current = handlers;
+    });
+
     return (
         <div
             ref={boardRef}
@@ -266,17 +279,12 @@ export function ShogiBoard({
                             const isLastMoveFrom =
                                 cell.id === lastMove?.from && lastMove?.from !== null;
                             const isPromotionSquare = promotionSquare === cell.id;
-                            const canPromoteHere =
-                                !readOnly &&
-                                cell.piece &&
-                                !cell.piece.promoted &&
-                                isPromotable(cell.piece.type);
                             const isShadowTarget = shadow?.targets.has(cell.id) ?? false;
                             const isHintTo = hintMove?.to === cell.id;
                             const isHintFrom = hintMove?.from === cell.id;
 
                             // 背景色: ハイライト時は上書き、通常時は設定の模様（市松 / 無地）
-                            const isHighlighted = isLastMoveTo || isLastMoveFrom || isSelected;
+
                             const baseTone =
                                 boardPattern === "plain" || (rowIndex + columnIndex) % 2 === 0
                                     ? "bg-shogi-cell-light"
@@ -304,142 +312,28 @@ export function ShogiBoard({
                                             )}
                                         />
                                     )}
-                                    <button
-                                        type="button"
-                                        disabled={readOnly}
-                                        data-square={cell.id}
-                                        tabIndex={cell.id === tabStop ? 0 : -1}
-                                        onFocus={() => setFocusedSquare(cell.id)}
-                                        data-move-shadow={isShadowTarget ? "" : undefined}
-                                        onPointerDown={(e) => {
-                                            lastPointerTypeRef.current = e.pointerType;
-                                            if (cell.piece && onPiecePointerDown) {
-                                                // タッチ操作時のみpreventDefault（マウスクリックのフォーカス処理は維持）
-                                                if (e.pointerType === "touch") {
-                                                    e.preventDefault();
-                                                }
-                                                onPiecePointerDown(cell.id, cell.piece, e);
-                                            }
-                                        }}
-                                        onDoubleClick={(e) => {
-                                            if (cell.piece && onPieceTogglePromote) {
-                                                e.preventDefault();
-                                                e.stopPropagation();
-                                                onPieceTogglePromote(cell.id, cell.piece, e);
-                                            }
-                                        }}
-                                        onContextMenu={(e) => {
-                                            if (!cell.piece || !onPieceTogglePromote) return;
-                                            e.preventDefault();
-                                            e.stopPropagation();
-                                            if (lastPointerTypeRef.current === "touch") return;
-                                            onPieceTogglePromote(cell.id, cell.piece, e);
-                                        }}
-                                        onClick={(e) => onSelect?.(cell.id, e.shiftKey)}
-                                        onKeyDown={(e) => {
-                                            if (e.key === "Enter" && e.shiftKey) {
-                                                // Shift+Enter で即座に成る
-                                                e.preventDefault();
-                                                onSelect?.(cell.id, true);
-                                            } else {
-                                                moveFocus(e, rowIndex, columnIndex);
-                                                cancelOnEscape(e);
-                                            }
-                                        }}
-                                        aria-label={
-                                            cell.piece
-                                                ? t("match.board.occupiedCellLabel", {
-                                                      square:
-                                                          moveNotation === "western"
-                                                              ? numericSquare(cell.id)
-                                                              : cell.id,
-                                                      side: t(
-                                                          cell.piece.owner === "sente"
-                                                              ? "common.senteLabel"
-                                                              : "common.goteLabel",
-                                                      ),
-                                                      piece:
-                                                          PIECE_LABELS[cell.piece.type] ??
-                                                          cell.piece.type,
-                                                      state: cell.piece.promoted
-                                                          ? "promoted"
-                                                          : "normal",
-                                                      promotion: canPromoteHere
-                                                          ? "available"
-                                                          : "unavailable",
-                                                  })
-                                                : t("match.board.emptyCellLabel", {
-                                                      square:
-                                                          moveNotation === "western"
-                                                              ? numericSquare(cell.id)
-                                                              : cell.id,
-                                                  })
-                                        }
-                                        className={cn(
-                                            "peer absolute inset-0 overflow-hidden text-base font-semibold transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wafuu-shu/70",
-                                            // 選んだマスの太い枠を、マウスが乗っている間も細い枠で上書きしない
-                                            !isSelected &&
-                                                "hover:ring-2 hover:ring-inset hover:ring-shogi-border",
-                                            // タッチ選択・長押しメニュー防止
-                                            "select-none [-webkit-touch-callout:none]",
-                                            // ドラッグ可能時はスクロールも防止
-                                            isDraggable ? "touch-none" : "touch-manipulation",
-                                            // 背景色: ハイライト時は専用色、通常時はチェッカーパターン
-                                            !isHighlighted && baseTone,
-                                            isLastMoveTo && !isSelected && "bg-shogi-last-move-to",
-                                            isLastMoveFrom &&
-                                                !isSelected &&
-                                                "bg-shogi-last-move-from",
-                                            // 金の地は榧とほぼ同じ明るさなので、選んだことは暗い金の太い枠で示す
-                                            isSelected &&
-                                                "bg-wafuu-kin ring-4 ring-inset ring-shogi-selected-ring",
-                                            // 選んでいる駒の影（行き先のマスだけ。ホバーできる端末のみ）
-                                            isShadowTarget && MOVE_SHADOW_CLASS,
-                                        )}
-                                    >
-                                        {cell.piece ? (
-                                            <span className="relative flex h-full w-full items-center justify-center">
-                                                <img
-                                                    src={
-                                                        getPieceImagePath(
-                                                            cell.piece.owner,
-                                                            cell.piece.type,
-                                                            cell.piece.promoted,
-                                                            isUpsideDown(cell.piece.owner),
-                                                        ) ?? ""
-                                                    }
-                                                    alt={t("match.board.pieceAlt", {
-                                                        side: t(
-                                                            cell.piece.owner === "sente"
-                                                                ? "common.senteLabel"
-                                                                : "common.goteLabel",
-                                                        ),
-                                                        piece:
-                                                            PIECE_LABELS[cell.piece.type] ??
-                                                            cell.piece.type,
-                                                        state: cell.piece.promoted
-                                                            ? "promoted"
-                                                            : "normal",
-                                                    })}
-                                                    className="h-[90%] w-[90%] object-contain drop-shadow-piece"
-                                                    draggable={false}
-                                                />
-                                            </span>
-                                        ) : null}
-                                        {squareNotation !== "none" && (
-                                            <span
-                                                className={cn(
-                                                    "pointer-events-none absolute left-1 top-1 text-[9px] font-medium",
-                                                    // 移動先の濃い金は座標の文字色と同じ明るさなので、墨で書く
-                                                    isLastMoveTo
-                                                        ? "text-wafuu-sumi"
-                                                        : "text-shogi-coord-text",
-                                                )}
-                                            >
-                                                {formatSquare(cell.id, squareNotation)}
-                                            </span>
-                                        )}
-                                    </button>
+                                    <BoardButton
+                                        id={cell.id}
+                                        pieceType={cell.piece?.type}
+                                        owner={cell.piece?.owner}
+                                        promoted={cell.piece?.promoted}
+                                        rowIndex={rowIndex}
+                                        columnIndex={columnIndex}
+                                        isTabStop={tabStop === cell.id}
+                                        baseTone={baseTone}
+                                        isSelected={isSelected}
+                                        isLastMoveTo={isLastMoveTo}
+                                        isLastMoveFrom={isLastMoveFrom}
+                                        isShadowTarget={isShadowTarget}
+                                        readOnly={readOnly}
+                                        isDraggable={isDraggable}
+                                        flipBoard={flipBoard}
+                                        moveNotation={moveNotation}
+                                        squareNotation={squareNotation}
+                                        handlersRef={handlersRef}
+                                        lastPointerTypeRef={lastPointerTypeRef}
+                                        setFocusedSquare={setFocusedSquare}
+                                    />
                                     {isShadowTarget && showMoveTargets && (
                                         <span
                                             aria-hidden
@@ -541,5 +435,174 @@ export function ShogiBoard({
             </div>
             {overlay}
         </div>
+    );
+}
+
+type BoardHandlers = Pick<
+    ShogiBoardProps,
+    "onSelect" | "onPiecePointerDown" | "onPieceTogglePromote"
+> & {
+    moveFocus: (event: KeyboardEvent<HTMLButtonElement>, row: number, column: number) => void;
+    cancelOnEscape: (event: KeyboardEvent<HTMLButtonElement>) => void;
+};
+
+function BoardButton({
+    id,
+    pieceType,
+    owner,
+    promoted,
+    rowIndex,
+    columnIndex,
+    isTabStop,
+    baseTone,
+    isSelected,
+    isLastMoveTo,
+    isLastMoveFrom,
+    isShadowTarget,
+    readOnly,
+    isDraggable,
+    flipBoard,
+    moveNotation,
+    squareNotation,
+    handlersRef,
+    lastPointerTypeRef,
+    setFocusedSquare,
+}: {
+    id: string;
+    pieceType: PieceType | undefined;
+    owner: ShogiBoardOwner | undefined;
+    promoted: boolean | undefined;
+    rowIndex: number;
+    columnIndex: number;
+    baseTone: string;
+    isTabStop: boolean;
+    isSelected: boolean;
+    isLastMoveTo: boolean;
+    isLastMoveFrom: boolean;
+    isShadowTarget: boolean;
+    readOnly: boolean;
+    isDraggable: boolean;
+    flipBoard: boolean;
+    moveNotation: MoveDisplayNotation;
+    squareNotation: SquareNotation;
+    handlersRef: React.RefObject<BoardHandlers>;
+    lastPointerTypeRef: React.RefObject<"mouse" | "touch" | "pen" | null>;
+    setFocusedSquare: (square: string) => void;
+}): ReactElement {
+    "use memo";
+    const piece = pieceType && owner ? { type: pieceType, owner, promoted } : null;
+    const isHighlighted = isLastMoveTo || isLastMoveFrom || isSelected;
+    const canPromoteHere = !readOnly && piece && !piece.promoted && isPromotable(piece.type);
+    return (
+        <button
+            type="button"
+            disabled={readOnly}
+            data-square={id}
+            tabIndex={isTabStop ? 0 : -1}
+            onFocus={() => setFocusedSquare(id)}
+            data-move-shadow={isShadowTarget ? "" : undefined}
+            onPointerDown={(e) => {
+                lastPointerTypeRef.current = e.pointerType;
+                if (piece && handlersRef.current.onPiecePointerDown) {
+                    // タッチ操作時のみpreventDefault（マウスクリックのフォーカス処理は維持）
+                    if (e.pointerType === "touch") {
+                        e.preventDefault();
+                    }
+                    handlersRef.current.onPiecePointerDown(id, piece, e);
+                }
+            }}
+            onDoubleClick={(e) => {
+                if (piece && handlersRef.current.onPieceTogglePromote) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handlersRef.current.onPieceTogglePromote(id, piece, e);
+                }
+            }}
+            onContextMenu={(e) => {
+                if (!piece || !handlersRef.current.onPieceTogglePromote) return;
+                e.preventDefault();
+                e.stopPropagation();
+                if (lastPointerTypeRef.current === "touch") return;
+                handlersRef.current.onPieceTogglePromote(id, piece, e);
+            }}
+            onClick={(e) => handlersRef.current.onSelect?.(id, e.shiftKey)}
+            onKeyDown={(e) => {
+                if (e.key === "Enter" && e.shiftKey) {
+                    // Shift+Enter で即座に成る
+                    e.preventDefault();
+                    handlersRef.current.onSelect?.(id, true);
+                } else {
+                    handlersRef.current.moveFocus(e, rowIndex, columnIndex);
+                    handlersRef.current.cancelOnEscape(e);
+                }
+            }}
+            aria-label={
+                piece
+                    ? t("match.board.occupiedCellLabel", {
+                          square: moveNotation === "western" ? numericSquare(id) : id,
+                          side: t(
+                              piece.owner === "sente" ? "common.senteLabel" : "common.goteLabel",
+                          ),
+                          piece: PIECE_LABELS[piece.type] ?? piece.type,
+                          state: piece.promoted ? "promoted" : "normal",
+                          promotion: canPromoteHere ? "available" : "unavailable",
+                      })
+                    : t("match.board.emptyCellLabel", {
+                          square: moveNotation === "western" ? numericSquare(id) : id,
+                      })
+            }
+            className={cn(
+                "peer absolute inset-0 overflow-hidden text-base font-semibold transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wafuu-shu/70",
+                // 選んだマスの太い枠を、マウスが乗っている間も細い枠で上書きしない
+                !isSelected && "hover:ring-2 hover:ring-inset hover:ring-shogi-border",
+                // タッチ選択・長押しメニュー防止
+                "select-none [-webkit-touch-callout:none]",
+                // ドラッグ可能時はスクロールも防止
+                isDraggable ? "touch-none" : "touch-manipulation",
+                // 背景色: ハイライト時は専用色、通常時はチェッカーパターン
+                !isHighlighted && baseTone,
+                isLastMoveTo && !isSelected && "bg-shogi-last-move-to",
+                isLastMoveFrom && !isSelected && "bg-shogi-last-move-from",
+                // 金の地は榧とほぼ同じ明るさなので、選んだことは暗い金の太い枠で示す
+                isSelected && "bg-wafuu-kin ring-4 ring-inset ring-shogi-selected-ring",
+                // 選んでいる駒の影（行き先のマスだけ。ホバーできる端末のみ）
+                isShadowTarget && MOVE_SHADOW_CLASS,
+            )}
+        >
+            {piece ? (
+                <span className="relative flex h-full w-full items-center justify-center">
+                    <img
+                        src={
+                            getPieceImagePath(
+                                piece.owner,
+                                piece.type,
+                                piece.promoted,
+                                (piece.owner === "sente") === flipBoard,
+                            ) ?? ""
+                        }
+                        alt={t("match.board.pieceAlt", {
+                            side: t(
+                                piece.owner === "sente" ? "common.senteLabel" : "common.goteLabel",
+                            ),
+                            piece: PIECE_LABELS[piece.type] ?? piece.type,
+                            state: piece.promoted ? "promoted" : "normal",
+                        })}
+                        className="h-[90%] w-[90%] object-contain drop-shadow-piece"
+                        draggable={false}
+                    />
+                </span>
+            ) : null}
+            {squareNotation !== "none" && (
+                <span
+                    className={cn(
+                        "pointer-events-none absolute left-1 top-1 text-[9px] font-medium",
+                        // 移動先の濃い金は座標の文字色と同じ明るさなので、墨で書く
+                        isLastMoveTo ? "text-wafuu-sumi" : "text-shogi-coord-text",
+                    )}
+                >
+                    {formatSquare(id, squareNotation)}
+                </span>
+            )}
+        </button>
     );
 }
