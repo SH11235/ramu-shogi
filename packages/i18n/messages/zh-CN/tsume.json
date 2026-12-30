@@ -19,5 +19,11 @@
     "hint": "请走动棋子，将死玉将",
     "triedLength": "{count}手诘（挑战中）",
     "solvedTotal": "已解开 {count, plural, other {#题}}",
-    "triedTotal": "挑战中 {count, plural, other {#题}}"
+    "triedTotal": "挑战中 {count, plural, other {#题}}",
+    "chooseDayLabel": "{date}，选择日期",
+    "noMateResult": "这一手无法将死",
+    "notCheckResult": "这一手不是将军，必须连续将军",
+    "lengthShort": "{count}手诘",
+    "solvedLengthShort": "{count}手诘（已解开）",
+    "triedLengthShort": "{count}手诘（挑战中）"
 }

@@ -147,5 +147,7 @@
     "live.moveCountLabel": "{count, plural, one {# <unit>move</unit>} other {# <unit>moves</unit>}}",
     "live.moveTimeLabel": "{seconds, plural, one {# sec} other {# sec}}",
     "live.errorLabel": "Error: {detail}",
-    "event.floodgateLabel": "Floodgate {time}"
+    "event.floodgateLabel": "Floodgate {time}",
+    "live.pvAtMoveHeading": "Line at move {ply}",
+    "live.notStartingHint": "If it doesn''t start, check the URL"
 }

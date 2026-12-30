@@ -147,5 +147,7 @@
     "live.moveCountLabel": "{count, plural, other {#<unit>手</unit>}}",
     "live.moveTimeLabel": "{seconds, plural, other {#秒}}",
     "live.errorLabel": "錯誤: {detail}",
-    "event.floodgateLabel": "Floodgate {time}"
+    "event.floodgateLabel": "Floodgate {time}",
+    "live.pvAtMoveHeading": "第{ply}手的變化",
+    "live.notStartingHint": "如果一直未開始，請檢查網址"
 }

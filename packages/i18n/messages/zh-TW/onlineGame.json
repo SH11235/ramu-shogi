@@ -75,5 +75,17 @@
     "connection.goteOfflineMessage": "後手已斷線",
     "playerHeader.passRightsLabel": "跳過權: {count, plural, other {#}}",
     "gameEnd.analysisUsesLabel": "{count, plural, other {# 次}}",
-    "playerHeader.unlimitedTimeLabel": "不限時"
+    "playerHeader.unlimitedTimeLabel": "不限時",
+    "notice.checkmateNotConfirmed": "伺服器未判定為將死。如果沒有可下的棋步，請認輸",
+    "notice.otherWindowMessage": "此畫面無法操作。請在正在對局的分頁或視窗中繼續",
+    "notice.takebackRequestedMessage": "已申請悔棋，20 秒後自動取消",
+    "notice.takebackDeclinedMessage": "對手拒絕了悔棋",
+    "notice.takebackNoResponseMessage": "對手未回應悔棋",
+    "takeback.requestedMoveDescription": "對手申請取消 {move}（20 秒內）",
+    "actions.analysisShortButton": "AI 分析",
+    "actions.stopWatchingButton": "離開觀戰",
+    "result.wonShortLabel": "勝",
+    "result.copyFailedLabel": "無法複製",
+    "analysis.moveHeading": "第 {ply} 手的分析",
+    "analysis.currentPositionHeading": "目前局面的分析"
 }

@@ -42,5 +42,7 @@
     "record.viewerListLink": "Spectate list",
     "playerDetail.notFoundMessage": "Player ID \"{playerId}\" was not found.",
     "playerDetail.gameCount": "{count, plural, one {# game total} other {# games total}}",
-    "ranking.playerActivity": "{count, plural, one {# game} other {# games}} · Last {date}"
+    "ranking.playerActivity": "{count, plural, one {# game} other {# games}} · Last {date}",
+    "ranking.listError": "Failed to load rankings",
+    "playerDetail.playerError": "Could not load the player"
 }

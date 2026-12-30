@@ -136,5 +136,7 @@
     "library.resourceSeparator": "、",
     "library.freeResourceLink": "<link>{name}</link>（FV_SCALE {fvScale, number}）",
     "library.deleteModelTitle": "要删除“{name}”吗？",
-    "library.removeFromDeviceButton": "从{deviceLabel}移除"
+    "library.removeFromDeviceButton": "从{deviceLabel}移除",
+    "library.duplicateFileMessage": "相同文件已作为“{name}”添加。",
+    "library.presetListError": "无法加载预设 AI 列表。"
 }

@@ -53,5 +53,7 @@
     "local.deleteTitle": "要删除这局对局吗？",
     "local.deleteDescription": "将从此设备中删除{title}（{date}）。此操作无法撤销。",
     "local.notFoundHeading": "此设备上没有这局对局",
-    "result.declarationLabel": "入玉宣言"
+    "result.declarationLabel": "入玉宣言",
+    "detail.shareLinkHint": "设为“凭链接可见”或“公开”后会显示分享链接",
+    "detail.showKifButton": "显示棋谱"
 }

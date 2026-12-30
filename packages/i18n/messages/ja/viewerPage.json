@@ -42,5 +42,7 @@
     "record.viewerListLink": "観戦の一覧へ",
     "playerDetail.notFoundMessage": "選手 ID「{playerId}」が見つかりませんでした。",
     "playerDetail.gameCount": "{count, plural, other {全 # 局}}",
-    "ranking.playerActivity": "{count, plural, other {#局}} · 最終 {date}"
+    "ranking.playerActivity": "{count, plural, other {#局}} · 最終 {date}",
+    "ranking.listError": "ランキングの取得に失敗しました",
+    "playerDetail.playerError": "対局者の情報を取得できませんでした"
 }

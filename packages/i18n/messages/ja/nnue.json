@@ -136,5 +136,7 @@
     "library.resourceSeparator": "、",
     "library.freeResourceLink": "<link>{name}</link>（FV_SCALE {fvScale, number}）",
     "library.deleteModelTitle": "「{name}」を削除しますか？",
-    "library.removeFromDeviceButton": "{deviceLabel}から外す"
+    "library.removeFromDeviceButton": "{deviceLabel}から外す",
+    "library.duplicateFileMessage": "同じファイルが「{name}」として追加済みです。",
+    "library.presetListError": "配布 AI の一覧を読み込めませんでした。"
 }

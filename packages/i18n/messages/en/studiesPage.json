@@ -112,5 +112,7 @@
     "import.branchCount": "{count, plural, one {<number>#</number> branch} other {<number>#</number> branches}}",
     "import.mainLineCount": "{count, plural, one {Main line: <number>#</number> move} other {Main line: <number>#</number> moves}}",
     "import.scoresIncludedStatus": "With evaluations",
-    "import.scoresMissingStatus": "No evaluations"
+    "import.scoresMissingStatus": "No evaluations",
+    "list.cloudUnavailableMessage": "Couldn''t load cloud notes",
+    "list.openingMoves": "{count, plural, one {# move} other {# moves}} {moves}"
 }
