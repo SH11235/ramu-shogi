@@ -83,7 +83,15 @@ interface UsePlayScreenOptions
     /** 対局の記録を残す・続きから始めるのに使うもの */
     recorder: PlayRecorder;
     onOpenAsStudy?: (tree: KifuTree, info: { players?: { sente?: string; gote?: string } }) => void;
+    /** 手番に「振り駒」を選んでいれば、先後を引いて設定に書き、自分の手番を返す。選んでいなければ null */
+    drawRandomSide?: () => Player | null;
 }
+
+/** 振り駒で決まった自分の手番を伝える文。 */
+export const randomSideNotice = (side: Player): string =>
+    t("match.setup.randomSideResult", {
+        side: t(side === "sente" ? "common.senteLabel" : "common.goteLabel"),
+    });
 
 /** 編集して決めた（決めている途中の）開始局面。 */
 export interface EditedStart {
@@ -150,6 +158,7 @@ export function usePlayScreen({
     importSfen,
     recorder,
     onOpenAsStudy,
+    drawRandomSide,
 }: UsePlayScreenOptions): Omit<PlayScreenConfig, "pieceBox" | "undoEdit"> | null {
     const [hintCount, setHintCount] = useState(0);
     // 閉じたあとに開き直した結果（判子は終局の知らせなので、開き直しでは押し直さない）。
@@ -180,9 +189,11 @@ export function usePlayScreen({
         });
     };
     const [pendingOpenStudy, setPendingOpenStudy] = useState(false);
-    // 「もう一局」の進み具合: 盤を戻している → 戻し終えた → 対局を始めている。
-    const [rematch, setRematch] = useState<"resetting" | "ready" | "starting" | null>(null);
-    const pendingRematch = rematch === "resetting" || rematch === "ready";
+    // 「もう一局」の進み具合: 盤を戻している → 戻し終えた → 先後を決めた → 対局を始めている。
+    const [rematch, setRematch] = useState<"resetting" | "ready" | "drawn" | "starting" | null>(
+        null,
+    );
+    const pendingRematch = rematch !== null && rematch !== "starting";
     // 終局後・一時停止から設定の画面へ戻している最中か（戻し終えるまで、対局を始めさせない）。
     const [isPlayResetting, setIsPlayResetting] = useState(false);
     // 戻している最中のうち、利用者が開始局面を選び直したもの（開始ボタンに「読み込んでいます」と出す）。
@@ -341,6 +352,10 @@ export function usePlayScreen({
     const startRematch = useEffectEvent(() => {
         void startPlayMatch();
     });
+    const drawRematchSide = useEffectEvent(() => {
+        const side = drawRandomSide?.() ?? null;
+        if (side !== null) setPlayStartNotice(randomSideNotice(side));
+    });
     useEffect(() => {
         if (rematch !== "ready" || isPlayResetting) return;
         // 設定の画面へ戻せなかった（開始局面の取得に失敗した）ときは、始めない。
@@ -348,11 +363,17 @@ export function usePlayScreen({
             setRematch(null);
             return;
         }
+        // 引いた先後が設定に行き渡ってから始める。
+        setRematch("drawn");
+        drawRematchSide();
+    }, [rematch, isPlayResetting, playPhase, moves.length]);
+    useEffect(() => {
+        if (rematch !== "drawn") return;
         setRematch("starting");
         // 「もう一局」も新しい対局の始まりとして控える（startMatch を通らないため）
         setPendingPlayStartCapture(true);
         startRematch();
-    }, [rematch, isPlayResetting, playPhase, moves.length]);
+    }, [rematch]);
     // 始まったら対局の画面を続け、始められなかった・取り消したら設定の画面へ戻す。
     useEffect(() => {
         if (rematch === "starting" && (isMatchRunning || !isPlayStarting)) setRematch(null);

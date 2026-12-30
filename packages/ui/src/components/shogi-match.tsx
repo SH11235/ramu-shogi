@@ -67,6 +67,7 @@ import { usePositionEditDnd } from "./shogi-match/hooks/usePositionEditDnd";
 import { usePositionEditHistory } from "./shogi-match/hooks/usePositionEditHistory";
 import { useUIState } from "./shogi-match/hooks/useUIState";
 import { ShogiMatchLayout } from "./shogi-match/layouts/ShogiMatchLayout";
+import { usePlaySetupFrom } from "./shogi-match/play/usePlaySetup";
 import { type PlayPhase, ShogiMatchProvider } from "./shogi-match/ShogiMatchContext";
 import type {
     AnalysisSnapshotDraft,
@@ -1501,6 +1502,26 @@ export function ShogiMatch({
         </div>
     ) : null;
 
+    const playSetup = usePlaySetupFrom({
+        sides,
+        onSidesChange: handleSidesChange,
+        timeSettings,
+        onTimeSettingsChange: setTimeSettings,
+        settingsLocked,
+        senteNnueSelection,
+        onSenteNnueSelectionChange: handleSenteNnueSelectionChange,
+        goteNnueSelection,
+        onGoteNnueSelectionChange: handleGoteNnueSelectionChange,
+        nnueList,
+        presets,
+        internalEngineId,
+        engineOptions,
+        engineThreads,
+        onEngineThreadsChange: setEngineThreads,
+        engineSearchLimits,
+        onEngineSearchLimitsChange: setEngineSearchLimits,
+    });
+
     // 対局画面（screen="play"）の進行と操作
     const playConfig = usePlayScreen({
         isPlayScreen,
@@ -1593,6 +1614,8 @@ export function ShogiMatch({
             importTree,
         },
         onOpenAsStudy,
+        drawRandomSide: () =>
+            playSetup.kind === "vs-ai" && playSetup.randomSide ? playSetup.drawSide() : null,
     });
 
     return (

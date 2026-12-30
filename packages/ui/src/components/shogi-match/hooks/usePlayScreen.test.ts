@@ -269,6 +269,35 @@ describe("usePlayScreen の「もう一局」", () => {
         expect(phaseOf(hook)).toEqual(["finished", false]);
     });
 
+    it.each([
+        { chosen: "振り駒", side: "gote" as const, notice: "振り駒の結果、あなたは後手です" },
+        { chosen: "先手・後手", side: null, notice: null },
+    ])(
+        "手番が $chosen なら、始める前に 1 度だけ先後を確かめて知らせる",
+        async ({ side, notice }) => {
+            const calls: string[] = [];
+            const { hook, reset, options } = renderPlayScreen({
+                ...finished,
+                drawRandomSide: vi.fn(() => {
+                    calls.push("draw");
+                    return side;
+                }),
+                resumeAutoPlay: vi.fn(async () => {
+                    calls.push("start");
+                }),
+            });
+            act(() => hook.result.current?.rematch());
+            await act(async () => hook.rerender({ ...options, playPhase: "setup" }));
+            expect(calls).toEqual([]);
+            await act(async () => reset.resolve());
+            expect(calls).toEqual(["draw", "start"]);
+            await act(async () =>
+                hook.rerender({ ...options, playPhase: "playing", isMatchRunning: true }),
+            );
+            expect(hook.result.current?.startNotice).toBe(notice);
+        },
+    );
+
     it("始められなかったら、設定の画面へ戻す", async () => {
         const { hook, reset, options } = renderPlayScreen(finished);
         act(() => hook.result.current?.rematch());
