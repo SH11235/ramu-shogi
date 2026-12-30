@@ -1,0 +1,282 @@
+// どの画面にも共通の部分 (上の帯・左のメニュー・見つからない画面・エラー画面) と、/auth・/dog-sounds の配置を確かめる。
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { LOCALES, localizePath } from "@shogi/i18n";
+import {
+    expectNoPageScroll,
+    expectReachable,
+    expectStill,
+    LANDSCAPE_SIZES,
+    SIZES,
+} from "./layout-fit";
+import { installLayoutHooks, routeApi } from "./layout-setup";
+
+installLayoutHooks();
+
+const ALL_SIZES = { ...SIZES, ...LANDSCAPE_SIZES };
+const PHONE_SIZES = {
+    sp: SIZES.sp,
+    short: SIZES.short,
+    se: SIZES.se,
+    android: SIZES.android,
+    small: SIZES.small,
+};
+const PC_SIZES = { pc: SIZES.pc, hd: SIZES.hd, laptop: SIZES.laptop };
+
+const NO_PAGE = "/no-such-page";
+const ROOM = "/online/zzzzzz";
+
+test.beforeEach(async ({ page, baseURL }) => {
+    await routeApi(page, baseURL ?? "");
+});
+
+/** 見えている操作を、名前つきで全部返す。 */
+async function visibleControls(root: Locator): Promise<Record<string, Locator>> {
+    const targets: Record<string, Locator> = {};
+    for (const control of await root.locator("a[href], button").all()) {
+        if (!(await control.isVisible())) continue;
+        const name =
+            (await control.getAttribute("aria-label")) ??
+            ((await control.textContent()) ?? "").replace(/\s+/g, " ").trim();
+        targets[name] = control;
+    }
+    return targets;
+}
+
+const menuButton = (page: Page) => page.locator("header button").first();
+
+async function openMenu(page: Page): Promise<Locator> {
+    await menuButton(page).click();
+    const menu = page.getByRole("dialog").first();
+    await menu.waitFor();
+    // 開く動きの途中では、項目がまだ画面の外にある
+    await expect.poll(() => menu.evaluate((element) => element.getAnimations().length)).toBe(0);
+    return menu;
+}
+
+async function signIn(page: Page, settingsStatus: number): Promise<void> {
+    await page.route("**/api/auth/session", (route) =>
+        route.fulfill({
+            json: { authenticated: true, user: { id: "u1", displayName: "layout-user" } },
+        }),
+    );
+    await page.route("**/api/user/settings**", (route) =>
+        route.fulfill({ status: settingsStatus, json: { documents: [] } }),
+    );
+}
+
+for (const [size, viewport] of Object.entries(ALL_SIZES)) {
+    test.describe(size, () => {
+        test.use({ viewport });
+
+        for (const locale of ["ja", "en"] as const) {
+            test(`メニューの項目が送らずに全部見え、言語を開いても動かない ${locale} ${size}`, async ({
+                page,
+            }) => {
+                await page.goto(localizePath(NO_PAGE, locale));
+                const menu = await openMenu(page);
+                const controls = await visibleControls(menu);
+                // 行き先 7 つと、閉じる・ログイン・言語・プライバシーポリシー
+                expect(Object.keys(controls).length).toBeGreaterThanOrEqual(11);
+                await expectReachable(controls);
+
+                const language = menu.getByRole("button", { name: /Language/ });
+                const url = page.url();
+                await expectStill(controls, async () => {
+                    await language.click();
+                    await expect(language).toHaveAttribute("aria-expanded", "true");
+                });
+                await expectReachable(
+                    await visibleControls(page.locator("[data-radix-popper-content-wrapper]")),
+                );
+                const box = await language.boundingBox();
+                if (!box) throw new Error("言語のボタンが無い");
+                await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+                await expect(language).toHaveAttribute("aria-expanded", "false");
+                expect(page.url()).toBe(url);
+            });
+        }
+
+        test(`見つからない画面とエラー画面が 1 画面に収まり、行き先が見える ${size}`, async ({
+            page,
+        }) => {
+            await page.goto(NO_PAGE);
+            await page.getByRole("heading", { name: "ページが見つかりません" }).waitFor();
+            await expectReachable(await visibleControls(page.locator("body")));
+            await expectNoPageScroll(page);
+
+            await page.goto(ROOM);
+            await page.getByRole("heading", { name: "ルームが見つかりません" }).waitFor();
+            await expectReachable(await visibleControls(page.locator("body")));
+            await expectNoPageScroll(page);
+
+            await page.route("**/api/rooms/**", (route) =>
+                route.fulfill({ status: 500, json: { error: "internal" } }),
+            );
+            await page.goto(ROOM);
+            await page.getByRole("heading", { name: "読み込みエラー" }).waitFor();
+            await expectReachable({
+                ...(await visibleControls(page.locator("body"))),
+                再読み込み: page.getByRole("button", { name: "再読み込み" }),
+                オンライン対局: page.locator("main").getByRole("link", { name: "オンライン対局" }),
+                言語: page.locator("header").getByRole("button", { name: /Language/ }),
+            });
+            await expectNoPageScroll(page);
+        });
+
+        test(`ログインの画面とアカウント設定が 1 画面に収まり、保存しても動かない ${size}`, async ({
+            page,
+        }) => {
+            await page.goto("/auth?login_error=failed");
+            await page.getByRole("alert").filter({ hasText: /./ }).first().waitFor();
+            await expectReachable({
+                ログイン: page.locator("main").getByRole("button"),
+            });
+            await expectNoPageScroll(page);
+
+            await signIn(page, 200);
+            await page.route("**/api/auth/profile", (route) => route.fulfill({ json: {} }));
+            await page.goto("/auth");
+            const save = page.getByRole("button", { name: "ユーザー名を保存" });
+            await save.waitFor();
+            const controls = await visibleControls(page.locator("main"));
+            await expectReachable(controls);
+            await expectNoPageScroll(page);
+            const saved = page.getByRole("status").filter({ hasText: "ユーザー名を更新しました" });
+            await expectStill(controls, async () => {
+                await save.click();
+                await saved.waitFor();
+            });
+            await expectReachable({ 保存の結果: saved });
+            await expectNoPageScroll(page);
+        });
+
+        test(`設定の同期が止まっても、画面が縦に伸びず、理由と再確認が見える ${size}`, async ({
+            page,
+        }) => {
+            await signIn(page, 401);
+            await page.goto(NO_PAGE);
+            const notice = page.locator("header").getByRole("button", { name: "同期エラー" });
+            await notice.waitFor();
+            await expectNoPageScroll(page);
+            const controls = await visibleControls(page.locator("body"));
+            await expectReachable(controls);
+            const retry = page.getByRole("button", { name: "再確認" });
+            await expectStill(controls, async () => {
+                await notice.click();
+                await retry.waitFor();
+            });
+            await expectReachable({ 再確認: retry });
+            await expectNoPageScroll(page);
+        });
+
+        test(`犬の鳴き声は一覧の中だけを送り、録音を替えても切り替えが動かない ${size}`, async ({
+            page,
+        }) => {
+            await page.goto("/dog-sounds");
+            const tabs = page.getByRole("tab");
+            await expect(tabs).toHaveCount(4);
+            const targets = Object.fromEntries(
+                (await tabs.all()).map((tab, index) => [`録音 ${index + 1}`, tab]),
+            );
+            await expectReachable(targets);
+            await expectNoPageScroll(page);
+            await expectStill(targets, async () => {
+                await tabs.last().click();
+                await expect(page.locator("[data-sound]")).toHaveCount(31);
+            });
+            await expectNoPageScroll(page);
+            const list = page.getByRole("tabpanel");
+            if (size in PC_SIZES) {
+                await expectReachable(await visibleControls(list));
+            } else {
+                const last = list.getByRole("button").last();
+                await last.scrollIntoViewIfNeeded();
+                await expectReachable({ ...targets, 最後の声: last });
+            }
+        });
+    });
+}
+
+for (const [size, viewport] of Object.entries(PHONE_SIZES)) {
+    test(`帯の部品は、中心から 19px 離れた所を押しても効く ${size}`, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        await page.goto(NO_PAGE);
+        const header = page.locator("header");
+        for (const target of [
+            menuButton(page),
+            header.getByRole("button", { name: /Language/ }),
+            header.getByRole("link", { name: "ログイン" }),
+        ]) {
+            const missed = await target.evaluate((element) => {
+                const { left, top, width, height } = element.getBoundingClientRect();
+                const [x, y] = [left + width / 2, top + height / 2];
+                return [
+                    [-19, 0],
+                    [19, 0],
+                    [0, -19],
+                    [0, 19],
+                ].filter(([dx, dy]) => {
+                    const hit = document.elementFromPoint(x + dx, y + dy);
+                    return !hit || !element.contains(hit);
+                });
+            });
+            expect
+                .soft(missed, `${await target.getAttribute("aria-label")} に当たらない所`)
+                .toEqual([]);
+        }
+    });
+}
+
+for (const [size, viewport] of Object.entries({
+    "390": SIZES.short,
+    "landscape-812": LANDSCAPE_SIZES["landscape-812"],
+})) {
+    for (const locale of LOCALES) {
+        test(`見つからないルームで、帯のパンくずが切れない ${locale} ${size}`, async ({ page }) => {
+            await page.setViewportSize(viewport);
+            await page.goto(localizePath(ROOM, locale));
+            await page.locator("main h1").waitFor();
+            const crumbs = page.locator("header nav").first();
+            await expect(crumbs.locator('a[href$="/online"]')).toBeVisible();
+            const clipped = await crumbs.locator("a, span").evaluateAll((elements) =>
+                elements
+                    .filter(
+                        (element) =>
+                            element.checkVisibility() &&
+                            element.scrollWidth > element.clientWidth + 1,
+                    )
+                    .filter((element) => getComputedStyle(element).overflowX !== "visible")
+                    .map((element) => element.textContent),
+            );
+            expect(clipped).toEqual([]);
+        });
+    }
+}
+
+for (const [size, viewport] of Object.entries({ laptop: SIZES.laptop, sp: SIZES.sp })) {
+    test(`圏外で開けなかった画面は、通信が戻ると動かずに再読み込みを押せるようになる ${size}`, async ({
+        page,
+        context,
+    }) => {
+        await page.setViewportSize(viewport);
+        await page.goto(NO_PAGE);
+        await page.getByRole("heading", { name: "ページが見つかりません" }).waitFor();
+        await page.route(/\/StudiesPage[^/]*$/, (route) => route.abort());
+        await context.setOffline(true);
+        const menu = await openMenu(page);
+        await menu.getByRole("link", { name: "研究ノート" }).click();
+        const heading = page.getByRole("heading", { name: "読み込みエラー" });
+        await heading.waitFor();
+        await expect(page.getByText("オフラインです")).toBeVisible();
+        const reload = page.getByRole("button", { name: "再読み込み" });
+        await expect(reload).toBeDisabled();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expectStill({ 見出し: heading, 再読み込み: reload }, async () => {
+            await context.setOffline(false);
+            await expect(reload).toBeEnabled();
+        });
+        await page.unroute(/\/StudiesPage[^/]*$/);
+        await reload.click();
+        await page.getByRole("heading", { name: "研究ノート", exact: true }).waitFor();
+    });
+}
