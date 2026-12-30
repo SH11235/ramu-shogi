@@ -12,7 +12,7 @@ serde_json  = "1.0"
 getrandom = { version = "0.3", default-features = false, features = ["wasm_js"] }
 # 将棋のルール実装は engine-wasm と shogi-rules-wasm で同じ rev を共有する
 # apps/desktop/src-tauri/Cargo.toml の rev と同じ値にする (engine-wasm の build-wasm.mjs が照合する)
-rshogi-core = { git = "https://github.com/SH11235/rshogi.git", rev = "bb6a57430b01801cd84bba16d6f8377a2a4c63cd", default-features = false }
+rshogi-core = { git = "https://github.com/SH11235/rshogi.git", rev = "2ec92147b3f701ed466305e42b81f1528420bcdf", default-features = false }
 
 
 # Debug build optimizations for reasonable test performance
