@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import {
     AlertDialog,
     AlertDialogAction,
+    AlertDialogBody,
     AlertDialogCancel,
     AlertDialogContent,
     AlertDialogDescription,
@@ -25,6 +26,10 @@ interface NnueFvScaleInputDialogProps {
     embeddedRouting?: boolean;
     requireLayerStacks?: boolean;
     retainDraftWhileSaving?: boolean;
+    /** 見出しの下に出す案内（同じファイルが追加済み、など） */
+    notice?: string;
+    /** 閉じた後のフォーカスの行き先を決める */
+    onCloseAutoFocus?: (event: Event) => void;
     /** 確定時のコールバック */
     onConfirm: (
         fvScale: number,
@@ -49,6 +54,8 @@ export function NnueFvScaleInputDialog({
     embeddedRouting = false,
     requireLayerStacks = false,
     retainDraftWhileSaving = false,
+    notice,
+    onCloseAutoFocus,
     onConfirm,
     onCancel,
 }: NnueFvScaleInputDialogProps): ReactElement {
@@ -141,9 +148,10 @@ export function NnueFvScaleInputDialog({
     return (
         <AlertDialog defaultOpen>
             <AlertDialogContent
-                className="max-h-[calc(100dvh-32px)] overflow-y-auto"
+                className="gap-3 p-5 sm:w-[min(600px,calc(100%-32px))] sm:p-6"
                 aria-busy={draftBusy || undefined}
                 onEscapeKeyDown={onCancel}
+                onCloseAutoFocus={onCloseAutoFocus}
             >
                 <AlertDialogHeader>
                     <AlertDialogTitle>
@@ -151,78 +159,84 @@ export function NnueFvScaleInputDialog({
                             ? t("nnue.modelSettings.editTitle")
                             : t("nnue.modelSettings.createTitle")}
                     </AlertDialogTitle>
-                    <AlertDialogDescription>
-                        {embeddedRouting
-                            ? fileName
-                            : t("nnue.modelSettings.description", { fileName })}
+                    <AlertDialogDescription className="truncate" title={fileName}>
+                        {fileName}
                     </AlertDialogDescription>
+                    {notice && (
+                        <p role="status" className="text-sm font-medium text-wafuu-sumi">
+                            {notice}
+                        </p>
+                    )}
                 </AlertDialogHeader>
-                <DraftFields
-                    disabled={retainDraftWhileSaving ? draftBusy : undefined}
-                    className={
-                        retainDraftWhileSaving
-                            ? "flex min-w-0 flex-col gap-4 py-2"
-                            : "flex flex-col gap-4 py-2"
-                    }
-                >
-                    {/* 表示名入力 */}
-                    <div>
-                        <label
-                            htmlFor="display-name-input"
-                            className="mb-1 block text-sm font-medium"
-                        >
-                            {t("nnue.modelSettings.displayNameLabel")}
-                        </label>
-                        <Input
-                            id="display-name-input"
-                            type="text"
-                            value={displayName}
-                            onChange={(e) => {
-                                setDisplayName(e.target.value);
-                                setError(null);
-                            }}
-                            placeholder={t("nnue.modelSettings.displayNamePlaceholder")}
-                        />
-                    </div>
+                <AlertDialogBody>
+                    <DraftFields
+                        disabled={retainDraftWhileSaving ? draftBusy : undefined}
+                        className="flex min-w-0 flex-col gap-4"
+                    >
+                        <div className="grid grid-cols-[minmax(0,1fr)_8.5rem] gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] sm:gap-x-4">
+                            {/* 表示名入力 */}
+                            <div>
+                                <label
+                                    htmlFor="display-name-input"
+                                    className="mb-1 block text-sm font-medium"
+                                >
+                                    {t("nnue.modelSettings.displayNameLabel")}
+                                </label>
+                                <Input
+                                    id="display-name-input"
+                                    type="text"
+                                    value={displayName}
+                                    onChange={(e) => {
+                                        setDisplayName(e.target.value);
+                                        setError(null);
+                                    }}
+                                    placeholder={t("nnue.modelSettings.displayNamePlaceholder")}
+                                />
+                            </div>
 
-                    {/* FV_SCALE入力 */}
-                    <div>
-                        <label htmlFor="fv-scale-input" className="mb-1 block text-sm font-medium">
-                            FV_SCALE (1〜100)
-                        </label>
-                        <Input
-                            id="fv-scale-input"
-                            type="number"
-                            min={1}
-                            max={100}
-                            step={1}
-                            value={value}
-                            onChange={handleValueChange}
-                            onKeyDown={handleKeyDown}
-                            placeholder={t("nnue.modelSettings.fvScalePlaceholder")}
-                        />
-                        <p className="mt-1 text-xs text-wafuu-sumi-light">
-                            {t("nnue.modelSettings.fvScaleHint")}
-                        </p>
-                    </div>
+                            {/* FV_SCALE入力 */}
+                            <div>
+                                <label
+                                    htmlFor="fv-scale-input"
+                                    className="mb-1 block text-sm font-medium"
+                                >
+                                    FV_SCALE (1〜100)
+                                </label>
+                                <Input
+                                    id="fv-scale-input"
+                                    type="number"
+                                    min={1}
+                                    max={100}
+                                    step={1}
+                                    value={value}
+                                    onChange={handleValueChange}
+                                    onKeyDown={handleKeyDown}
+                                    placeholder={t("nnue.modelSettings.fvScalePlaceholder")}
+                                />
+                            </div>
+                            <p className="col-span-2 -mt-3 text-xs text-wafuu-sumi-light">
+                                {t("nnue.modelSettings.fvScaleHint")}
+                            </p>
+                        </div>
 
-                    {!embeddedRouting && (
-                        <LayerStacksFields
-                            value={layerStacks}
-                            onChange={setLayerStacks}
-                            onLoadingChange={setUploading}
-                        />
-                    )}
-                    {error && (
-                        <p
-                            role={retainDraftWhileSaving ? "alert" : undefined}
-                            className="text-xs text-destructive"
-                        >
-                            {error}
-                        </p>
-                    )}
-                </DraftFields>
-                <AlertDialogFooter>
+                        {!embeddedRouting && (
+                            <LayerStacksFields
+                                value={layerStacks}
+                                onChange={(next) => {
+                                    setLayerStacks(next);
+                                    setError(null);
+                                }}
+                                onLoadingChange={setUploading}
+                                onError={setError}
+                            />
+                        )}
+                    </DraftFields>
+                </AlertDialogBody>
+                {/* 失敗の文は、出ても決定の行が動かないように 2 行分の場所を先に取る。 */}
+                <div className="min-h-8 text-xs leading-4 text-destructive">
+                    {error && <p role="alert">{error}</p>}
+                </div>
+                <AlertDialogFooter className="grid grid-cols-2 gap-3 sm:flex">
                     <AlertDialogCancel onClick={onCancel}>
                         {t(draftBusy ? "common.closeButton" : "common.dismissButton")}
                     </AlertDialogCancel>

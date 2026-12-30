@@ -152,4 +152,26 @@ describe("LayerStacks model settings", () => {
             false,
         );
     });
+    it("係数ファイルの失敗を、送らずに見える決定の行のすぐ上に出し、選び直すと消す", async () => {
+        render(
+            <NnueFvScaleInputDialog
+                fileName="model.nnue"
+                notice="すでに追加されています"
+                onConfirm={vi.fn()}
+                onCancel={() => {}}
+            />,
+        );
+        expect(screen.getByRole("status").textContent).toBe("すでに追加されています");
+        const mode = screen.getByLabelText("LayerStacks の振り分け方式");
+        fireEvent.change(mode, { target: { value: "progresskpabsq16" } });
+        fireEvent.change(
+            screen.getByLabelText("進行度係数ファイル（f64 LE、2 バケット以上では必須）"),
+            { target: { files: [new File(["x"], "bad.bin")] } },
+        );
+        const alert = await screen.findByRole("alert");
+        const footer = screen.getByRole("button", { name: "追加" }).parentElement;
+        expect(alert.parentElement?.nextElementSibling).toBe(footer);
+        fireEvent.change(mode, { target: { value: "kingrank9" } });
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
 });
