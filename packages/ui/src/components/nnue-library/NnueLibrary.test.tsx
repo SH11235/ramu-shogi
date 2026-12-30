@@ -1,6 +1,7 @@
-import { NnueError, type NnueMeta, type PresetWithStatus } from "@shogi/app-core";
+import { NnueError, type NnueMeta, type NnueStorage, type PresetWithStatus } from "@shogi/app-core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NnueProvider, type ValidateNnueHeader } from "../../providers/NnueContext";
 import { NnueLibrary } from "./NnueLibrary";
 import type { NnueAccountFile, NnueAccountStore } from "./types";
 
@@ -19,6 +20,7 @@ const presetState = {
     presets: [] as PresetWithStatus[],
     isLoading: false,
     hasFetched: true,
+    hasLoaded: true,
     downloadingKey: null as string | null,
     error: null as Error | null,
     failedKey: null as string | null,
@@ -63,6 +65,7 @@ vi.mock("../../hooks/usePresetManager", () => ({
         refresh: presetState.refresh,
         isConfigured: true,
         hasFetchedPresets: presetState.hasFetched,
+        hasLoadedPresets: presetState.hasLoaded,
     }),
 }));
 
@@ -129,6 +132,7 @@ beforeEach(() => {
     presetState.presets = [];
     presetState.isLoading = false;
     presetState.hasFetched = true;
+    presetState.hasLoaded = true;
     presetState.downloadingKey = null;
     presetState.error = null;
     presetState.failedKey = null;
@@ -409,16 +413,24 @@ describe("NnueLibrary: 配布 AI のダウンロードの取り消しと通信�
         expect(presetState.download).not.toHaveBeenCalled();
     });
 
-    it("狭い幅で削除の枠を外すのは取得を始める前だけで、取得中は残す", () => {
+    it("消せないときも、取得の前・途中・後で削除の枠を残し、ボタンを横へ動かさない", () => {
         const slot = () =>
-            screen.getByTestId("preset-row-status").querySelector("button")?.classList;
+            screen
+                .getByTestId("preset-row-status")
+                .querySelector<HTMLButtonElement>('[data-row-action="delete"]');
         presetState.presets = [preset({ status: "not-downloaded" })];
         const { rerender } = render(<NnueLibrary />);
-        expect(slot()?.contains("max-sm:hidden")).toBe(true);
+        expect(slot()?.classList.contains("invisible")).toBe(true);
+        expect(slot()?.disabled).toBe(true);
         presetState.downloadingKey = "coco";
         rerender(<NnueLibrary />);
-        expect(slot()?.contains("max-sm:hidden")).toBe(false);
-        expect(slot()?.contains("invisible")).toBe(true);
+        expect(slot()?.classList.contains("invisible")).toBe(true);
+        presetState.downloadingKey = null;
+        presetState.presets = [
+            preset({ localMetas: [meta({ source: "preset", presetKey: "coco" })] }),
+        ];
+        rerender(<NnueLibrary />);
+        expect(slot()?.classList.contains("invisible")).toBe(false);
     });
 
     it("開いた時点で保存済みの行は、保存の完了を読み上げない", () => {
@@ -428,7 +440,8 @@ describe("NnueLibrary: 配布 AI のダウンロードの取り消しと通信�
         render(<NnueLibrary />);
         const live = screen
             .getByTestId("preset-row-status")
-            .parentElement?.querySelector('[aria-live="polite"]');
+            .closest("li")
+            ?.querySelector('[aria-live="polite"]');
         expect(live).not.toBeNull();
         expect(live?.textContent).toBe("");
     });
@@ -446,7 +459,8 @@ describe("NnueLibrary: 配布 AI のダウンロードの取り消しと通信�
         elsewhere.focus();
         const live = screen
             .getByTestId("preset-row-status")
-            .parentElement?.querySelector('[aria-live="polite"]');
+            .closest("li")
+            ?.querySelector('[aria-live="polite"]');
         expect(live?.textContent).not.toContain("保存しました");
 
         const saved = meta({ id: "coco-1", source: "preset", presetKey: "coco" });
@@ -493,6 +507,222 @@ describe("NnueLibrary: 配布 AI のダウンロードの取り消しと通信�
         expect(screen.getByRole("button", { name: "再試行" })).toBe(primary);
         expect(document.activeElement).toBe(primary);
         expect(remove.className).not.toContain("invisible");
+    });
+});
+
+describe("NnueLibrary: 一覧の切り替えと下の知らせ", () => {
+    it("狭い欄では配布 AI から出し、AI を足すと追加した AI へ移って、知らせを下の行で消せる", async () => {
+        presetState.presets = [preset({ status: "not-downloaded" })];
+        storage.importFromFile.mockResolvedValueOnce(meta({ displayName: "足した AI" }));
+        const { container } = render(<NnueLibrary />);
+        const tab = (name: RegExp) => screen.getByRole("button", { name });
+        expect(tab(/^配布 AI/).getAttribute("aria-pressed")).toBe("true");
+        fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, {
+            target: { files: [new File([], "new.bin")] },
+        });
+        const dialog = await screen.findByRole("alertdialog");
+        fireEvent.change(within(dialog).getByRole("spinbutton"), { target: { value: "24" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "追加" }));
+        await screen.findByText("「足した AI」を追加しました。");
+        expect(tab(/^追加した AI/).getAttribute("aria-pressed")).toBe("true");
+
+        const usual = screen.getByText(/に保存している AI/);
+        expect(usual.className).toContain("invisible");
+        fireEvent.click(screen.getByRole("button", { name: "メッセージを閉じる" }));
+        expect(screen.queryByText("「足した AI」を追加しました。")).toBeNull();
+        expect(usual.className).not.toContain("invisible");
+    });
+
+    it("AI が無くても、追加のボタンは一覧の上に 1 つだけ出す", () => {
+        render(<NnueLibrary />);
+        expect(screen.getAllByRole("button", { name: "ファイルから追加" })).toHaveLength(1);
+    });
+
+    it("配布 AI の一覧を取れないと、欄を残して再試行を出し、ダウンロードの失敗とは言わない", () => {
+        storage.nnueList = [meta({ source: "preset", presetKey: "coco", displayName: "COCO" })];
+        presetState.hasLoaded = false;
+        presetState.error = new NnueError("NNUE_DOWNLOAD_FAILED", "manifest");
+        const { rerender } = render(<NnueLibrary />);
+        const alerts = screen.getAllByRole("alert");
+        expect(alerts.map((alert) => alert.textContent)).toEqual([
+            "配布 AI の一覧を読み込めませんでした。",
+        ]);
+        fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+        expect(presetState.refresh).toHaveBeenCalledOnce();
+
+        // 取り直す間も、保存済みの配布 AI は追加した AI から消えない。
+        presetState.isLoading = true;
+        presetState.error = null;
+        rerender(<NnueLibrary />);
+        expect(screen.getByText("読み込み中...")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "「COCO」を削除" })).toBeTruthy();
+    });
+});
+
+describe("NnueLibrary: 選んだファイルの確かめ", () => {
+    const emptyStorage = {
+        capabilities: { supportsFileImport: true, supportsPathImport: false, supportsLoad: true },
+        listMeta: async () => [],
+        getUsage: async () => ({ used: 0 }),
+    } as unknown as NnueStorage;
+    const pickWith = async (validate: ValidateNnueHeader) => {
+        const { container } = render(
+            <NnueProvider storage={emptyStorage} validateNnueHeader={validate}>
+                <NnueLibrary />
+            </NnueProvider>,
+        );
+        await act(async () => {
+            fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, {
+                target: { files: [new File(["not a net"], "picked.nnue")] },
+            });
+        });
+    };
+
+    it.each([
+        {
+            title: "対応していない形式",
+            validate: async () => ({ isCompatible: false }),
+            message: "このエンジンは指定された NNUE 形式に対応していません",
+        },
+        {
+            title: "評価関数でない中身",
+            validate: async () => {
+                throw "invalid header";
+            },
+            message: "このファイルは NNUE 形式ではありません",
+        },
+    ])("$title なら、入力を求めずに理由を 1 か所にだけ出す", async ({ validate, message }) => {
+        await pickWith(validate);
+        await waitFor(() =>
+            expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
+                message,
+            ]),
+        );
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+        expect(screen.getByRole("button", { name: "ファイルから追加" })).toHaveProperty(
+            "disabled",
+            false,
+        );
+        await waitFor(() =>
+            expect(document.activeElement).toBe(
+                screen.getByRole("button", { name: "ファイルから追加" }),
+            ),
+        );
+    });
+
+    it("確かめる部品が使えないときは、そのまま入力へ進む", async () => {
+        await pickWith(async () => {
+            throw new NnueError("NNUE_VALIDATOR_UNAVAILABLE", "offline");
+        });
+        expect(await screen.findByRole("alertdialog")).toBeTruthy();
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+});
+
+describe("NnueLibrary: 同じファイルの追加", () => {
+    const addFile = async () => {
+        const { container } = render(<NnueLibrary />);
+        fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, {
+            target: { files: [new File([], "again.bin")] },
+        });
+        const dialog = await screen.findByRole("alertdialog");
+        fireEvent.change(within(dialog).getByRole("spinbutton"), { target: { value: "24" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "追加" }));
+    };
+
+    it("追加したとは言わず、既にある AI の設定をいまの値で開く", async () => {
+        const existing = meta({ displayName: "前からの AI", fvScale: 30 });
+        storage.nnueList = [existing];
+        storage.importFromFile.mockResolvedValueOnce({ ...existing, alreadyExists: true });
+        await addFile();
+        await screen.findByText("同じファイルが「前からの AI」として追加済みです。");
+        const dialog = screen.getByRole("alertdialog", { name: "AI の設定" });
+        expect((within(dialog).getByRole("spinbutton") as HTMLInputElement).value).toBe("30");
+        expect(screen.queryByText(/を追加しました/)).toBeNull();
+    });
+
+    it("配布 AI と同じファイルなら、設定を開かずに知らせる", async () => {
+        const coco = meta({ source: "preset", presetKey: "coco", displayName: "COCO" });
+        storage.importFromFile.mockResolvedValueOnce({ ...coco, alreadyExists: true });
+        await addFile();
+        await screen.findByText("配布 AI「COCO」と同じファイルです");
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+});
+
+describe("NnueLibrary: ダイアログを閉じた後のフォーカス", () => {
+    const confirmDelete = async () => {
+        await act(async () => {
+            fireEvent.click(
+                within(screen.getByRole("alertdialog")).getByRole("button", { name: "削除" }),
+            );
+        });
+    };
+    const focused = (name: string) =>
+        waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name })));
+
+    it("配布 AI を消すと、同じ行の「ダウンロード」へ移す", async () => {
+        const saved = meta({ id: "coco-1", source: "preset", presetKey: "coco" });
+        storage.nnueList = [saved];
+        presetState.presets = [preset({ localMetas: [saved] })];
+        storage.deleteNnue.mockImplementationOnce(async () => {
+            storage.nnueList = [];
+            presetState.presets = [preset({ status: "not-downloaded" })];
+        });
+        render(<NnueLibrary />);
+        fireEvent.click(screen.getByRole("button", { name: "「COCO」を削除" }));
+        await confirmDelete();
+        await focused("ダウンロード");
+    });
+
+    it("追加した AI を消すと次の行の「設定」へ、最後の 1 つを消すと「ファイルから追加」へ移す", async () => {
+        const first = meta({ id: "a", displayName: "first", contentHashSha256: "a" });
+        const second = meta({ id: "b", displayName: "second", contentHashSha256: "b" });
+        storage.nnueList = [first, second];
+        render(<NnueLibrary />);
+        storage.deleteNnue.mockImplementationOnce(async () => {
+            storage.nnueList = [second];
+        });
+        fireEvent.click(screen.getByRole("button", { name: "「first」を削除" }));
+        await confirmDelete();
+        await focused("「second」の設定");
+
+        storage.deleteNnue.mockImplementationOnce(async () => {
+            storage.nnueList = [];
+        });
+        fireEvent.click(screen.getByRole("button", { name: "「second」を削除" }));
+        await confirmDelete();
+        await focused("ファイルから追加");
+    });
+
+    it("削除に失敗したときと取り消したときは、押した「削除」へ戻す", async () => {
+        storage.nnueList = [meta({})];
+        render(<NnueLibrary />);
+        const remove = screen.getByRole("button", { name: "「my-net」を削除" });
+        storage.deleteNnue.mockRejectedValueOnce(new Error("busy"));
+        fireEvent.click(remove);
+        await confirmDelete();
+        await focused("「my-net」を削除");
+
+        remove.blur();
+        fireEvent.click(remove);
+        fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
+        await focused("「my-net」を削除");
+    });
+
+    it("配布 AI の一覧を取り直せたら、消えた「再試行」から最初の行のボタンへ移す", async () => {
+        presetState.hasLoaded = false;
+        presetState.refresh.mockImplementationOnce(async () => {
+            presetState.hasLoaded = true;
+            presetState.presets = [preset({ status: "not-downloaded" })];
+        });
+        render(<NnueLibrary />);
+        const retry = screen.getByRole("button", { name: "再試行" });
+        retry.focus();
+        await act(async () => {
+            fireEvent.click(retry);
+        });
+        await focused("ダウンロード");
     });
 });
 
@@ -562,13 +792,13 @@ describe("NnueLibrary", () => {
         await waitFor(() => expect(presetState.download).toHaveBeenCalledWith("coco"));
     });
 
-    it("配布 AI の操作の列は、ダウンロード前・中・後で同じ高さを確保する", () => {
+    it("配布 AI の行は、ダウンロード前・中・後で同じ高さを確保する", () => {
         // 見えないまま重ねて高さを取る文が、状態によらず同じであることを確かめる。
         const statusClass = (): string => {
             const { unmount } = render(<NnueLibrary />);
-            const column = screen.getByTestId("preset-row-status").parentElement;
+            const row = screen.getByTestId("preset-row-status").closest("li");
             const reserved = [
-                ...(column?.querySelectorAll(":not(button)[aria-hidden].invisible") ?? []),
+                ...(row?.querySelectorAll(":not(button)[aria-hidden].invisible") ?? []),
             ]
                 .map((el) => el.textContent)
                 .join("|");

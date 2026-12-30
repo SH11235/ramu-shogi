@@ -96,6 +96,9 @@ function Downloading() {
     );
 }
 
+/** 値を押して、スレッド数ごとの表を開く */
+const openRecords = () => fireEvent.click(screen.getByRole("button", { name: /COCO の速さの表/ }));
+
 /** 表の 1 行を、セルの文字を「|」でつないだ形で読む */
 const rowTexts = () =>
     screen
@@ -134,7 +137,10 @@ describe("NnueSpeedTable", () => {
         fireEvent.change(select, { target: { value: "8" } });
         fireEvent.click(screen.getByRole("button", { name: "測る" }));
         expect(await screen.findByRole("button", { name: /あと約 9 秒|準備中/ })).toBeTruthy();
-        await waitFor(() => expect(rowTexts()).toEqual(["8 | 約 100万 | —"]));
+        expect(await screen.findByText("約 100万 NPS")).toBeTruthy();
+        expect(screen.queryByRole("table")).toBeNull();
+        openRecords();
+        expect(rowTexts()).toEqual(["8 | 約 100万 | —"]);
     });
 
     it("同じスレッド数を測り直すときは、完了まで前回の値を見せる", async () => {
@@ -148,15 +154,27 @@ describe("NnueSpeedTable", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "測る" }));
         expect(await screen.findByRole("button", { name: "準備中" })).toBeTruthy();
-        expect(rowTexts()).toEqual(["4 | 約 80万 | —"]);
+        expect(screen.getByText("約 80万 NPS")).toBeTruthy();
 
         finish({ ...meta, contentHashSha256: hash });
-        await waitFor(() => expect(rowTexts()).toEqual(["4 | 約 100万 | —"]));
+        expect(await screen.findByText("約 100万 NPS")).toBeTruthy();
+        openRecords();
+        expect(rowTexts()).toEqual(["4 | 約 100万 | —"]);
+    });
+
+    it("記録の無いスレッド数を選ぶと「未計測」にし、ほかの記録は表で見られる", () => {
+        nnueSpeedStore.setBenchmark({ ...key, contentHash: "other-threads", threads: 4 }, 8e5, 1);
+        render(<Harness hash="other-threads" />);
+        fireEvent.change(screen.getByRole("combobox"), { target: { value: "2" } });
+        expect(screen.getByText("未計測")).toBeTruthy();
+        openRecords();
+        expect(rowTexts()).toEqual(["4 | 約 80万 | —"]);
     });
 
     it("横に送る表の領域は、名前付きでキーボードのフォーカスに入る", () => {
         nnueSpeedStore.addObserved({ ...key, contentHash: "region", threads: 1 }, 1_000_000);
         render(<Harness hash="region" />);
+        openRecords();
         const region = screen.getByRole("region", { name: "COCO の速さの表" });
         expect(region.tabIndex).toBe(0);
         expect(region.querySelector("table")).not.toBeNull();
@@ -167,6 +185,7 @@ describe("NnueSpeedTable", () => {
             nnueSpeedStore.addObserved({ ...key, contentHash: "several", threads: 3 }, nps);
         }
         render(<Harness hash="several" />);
+        openRecords();
         expect(rowTexts()).toEqual(["3 | — | 約 120万・3 回"]);
     });
 
@@ -194,8 +213,10 @@ describe("NnueSpeedTable", () => {
         cleanup();
         nnueSpeedStore.addObserved({ ...key, contentHash: "desktop", threads: 6 }, 900_000);
         renderObserved("desktop");
+        expect(screen.getByText("6 スレッド 約 90万 NPS")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "測る" })).toBeNull();
+        openRecords();
         expect(rowTexts()).toEqual(["6 | — | 約 90万・1 回"]);
-        expect(screen.queryByRole("button")).toBeNull();
         expect(screen.queryByText(/ダウンロードします/)).toBeNull();
     });
 
@@ -218,10 +239,11 @@ describe("NnueSpeedTable", () => {
         };
         render(<Harness hash="fallback" benchmarkSupport={fallbackSupport} />);
         fireEvent.click(screen.getByRole("button", { name: "測る" }));
-        await waitFor(() => expect(rowTexts()).toContain("1 | 約 100万 | —"));
+        expect(await screen.findByText("1 スレッド 約 100万 NPS")).toBeTruthy();
         // 画面を開き直しても出す
         cleanup();
         render(<Harness hash="fallback" benchmarkSupport={fallbackSupport} />);
+        openRecords();
         expect(rowTexts()).toContain("1 | 約 100万 | —");
     });
 

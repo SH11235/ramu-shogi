@@ -11,8 +11,11 @@ import { formatNumber, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../button";
+import { ChevronIcon } from "../chevron-icon";
 import { NativeSelect } from "../native-select";
+import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { ENGINE_THREADS_STORAGE_KEY } from "../shogi-match/constants";
+import { StableText } from "../stable-text";
 import type { NnueSpeedSupport } from "./types";
 
 /**
@@ -181,10 +184,10 @@ export function useNnueSpeedBenchmark(support: NnueSpeedSupport | undefined) {
 type Benchmark = ReturnType<typeof useNnueSpeedBenchmark>;
 
 /**
- * AI の行に出す、この端末での NPS。スレッド数を選んで測る欄（測り直しも同じ操作）を上に置き、
- * 記録が増えても押しやすいようにする。その下に、スレッド数ごとの計測と対局での実測を並べる。
+ * AI の行に出す、この端末での NPS。スレッド数を選んで測る欄と、そのスレッド数の値を 1 行に並べる。値を押すと、
+ * スレッド数ごとの計測と対局での実測の表を重ねて出す（行の高さは、記録が増えても変わらない）。
  * 端末に無い AI も、測るときにダウンロードする（`downloadNote` で通信量を知らせる）。
- * 記録のないスレッド数は表に出さない。計測中も、前回測った値は完了までそのまま見せる。
+ * 計測中も、前回測った値は完了までそのまま見せる。
  */
 export function NnueSpeedTable({
     name,
@@ -251,130 +254,188 @@ export function NnueSpeedTable({
         );
         return () => clearInterval(timer);
     }, [runningIndex]);
-    const progressLabel = !running
-        ? null
-        : runningIndex === null
-          ? t("nnue.speed.preparingLabel")
-          : t("nnue.speed.remainingTimeLabel", {
-                seconds: benchmarkRemainingSeconds(runningIndex, clock.now - clock.indexStartedAt),
-            });
 
     const canMeasure = support.createBenchmarkClient !== undefined;
     if (!canMeasure && rows.length === 0) return null;
 
+    // 選んだスレッド数の記録。1 スレッド版でしか動かなかったときと、測る欄が無いときは、ある記録を出す。
+    const shownRow =
+        rows.find((row) => row.threads === selectedThreads) ??
+        (!canMeasure || preferred.length === 0 ? rows[0] : undefined);
+    const shownNps = shownRow?.benchmarkNps ?? shownRow?.observedNps ?? null;
+    const shownThreads =
+        shownRow && (!canMeasure || shownRow.threads !== selectedThreads)
+            ? `${t("nnue.speed.threadOptionLabel", { count: shownRow.threads })} `
+            : "";
+    const valueText =
+        message?.label ??
+        (shownNps === null
+            ? t("nnue.speed.unmeasuredLabel")
+            : `${shownThreads}${t("nnue.speed.estimatedNpsLabel", {
+                  nps: formatNodesPerSecond(shownNps, formatNumber),
+              })} NPS`);
+    const tableLabel = t("nnue.speed.tableLabel", { name });
+
     return (
-        <div className="flex flex-col items-start gap-2 text-xs text-wafuu-sumi-light">
-            {canMeasure && (
-                <div className="flex w-full min-w-0 items-center gap-2">
-                    <NativeSelect
-                        wrapperClassName="shrink-0"
-                        aria-label={t("nnue.speed.threadSelectLabel")}
-                        value={selectedThreads}
-                        onChange={(event) => setSelectedThreads(Number(event.target.value))}
-                        disabled={running !== null}
-                        // 表と同じ文字の大きさにする（指で操作する端末では、拡大を防ぐ共通の指定で 16px になる）
-                        className="h-8 py-0 pl-2 pr-8 text-xs"
-                    >
-                        {Array.from(
-                            { length: Math.max(1, threadCap) },
-                            (_, index) => index + 1,
-                        ).map((threads) => (
-                            <option key={threads} value={threads}>
-                                {t("nnue.speed.threadOptionLabel", { count: threads })}
-                            </option>
-                        ))}
-                    </NativeSelect>
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-8 shrink-0 px-3 text-xs [@media(pointer:coarse)]:text-base"
-                        disabled={running !== null || blockedReason !== undefined}
-                        title={
-                            blockedReason ?? t("nnue.speed.startHint", { seconds: totalSeconds })
-                        }
-                        onClick={() => {
-                            // 押したときに注記が出ていれば、測り終えるまで出したままにする
-                            setNoteDuringRun(Boolean(downloadNote));
-                            void benchmark.start({
-                                contentHash,
-                                threads: selectedThreads,
-                                prepare,
-                            });
-                        }}
-                    >
-                        {progressLabel ?? t("nnue.speed.startButton")}
-                    </Button>
-                    {/* 出たり消えたりしてもカードの高さが変わらないよう、操作の行に一言だけ置く */}
-                    {message && (
-                        <span
-                            aria-live="polite"
-                            title={message.detail ?? undefined}
-                            className="min-w-0 truncate"
+        <div className="flex flex-col items-start gap-1 text-xs text-wafuu-sumi-light">
+            <div className="flex w-full min-w-0 items-center gap-2">
+                {canMeasure && (
+                    <>
+                        <NativeSelect
+                            wrapperClassName="shrink-0"
+                            aria-label={t("nnue.speed.threadSelectLabel")}
+                            value={selectedThreads}
+                            onChange={(event) => setSelectedThreads(Number(event.target.value))}
+                            disabled={running !== null}
+                            // 表と同じ文字の大きさにする（指で操作する端末では、拡大を防ぐ共通の指定で 16px になる）
+                            className="h-9 py-0 pl-2 pr-8 text-xs [@media(pointer:coarse)]:h-10"
                         >
-                            {message.label}
-                        </span>
-                    )}
-                    {!message && !running && rows.length === 0 && (
-                        <span>{t("nnue.speed.unmeasuredLabel")}</span>
-                    )}
-                </div>
-            )}
-            {/* 狭い幅や大きな文字では、表だけを横に送る。キーボードでも送れるようにする。 */}
-            {rows.length > 0 && (
-                <section
-                    // biome-ignore lint/a11y/noNoninteractiveTabindex: 横に送る領域は、フォーカスできないとキーボードで送れない
-                    tabIndex={0}
-                    aria-label={t("nnue.speed.tableLabel", { name })}
-                    className="max-w-full overflow-x-auto rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                    <table className="w-fit border-collapse whitespace-nowrap text-left tabular-nums">
-                        <thead>
-                            <tr className="border-b border-border">
-                                <th className="py-1 pr-4 font-normal">
-                                    {t("nnue.speed.threadCountHeading")}
-                                </th>
-                                <th className="py-1 pr-4 font-normal">NPS</th>
-                                <th className="py-1 font-normal">
-                                    {t("nnue.speed.observedSpeedHeading")}
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {rows.map((row) => (
-                                <tr key={row.threads} className="text-wafuu-sumi">
-                                    <td className="py-1 pr-4">{row.threads}</td>
-                                    <td className="py-1 pr-4">
-                                        {row.benchmarkNps === null
-                                            ? "—"
-                                            : t("nnue.speed.estimatedNpsLabel", {
-                                                  nps: formatNodesPerSecond(
-                                                      row.benchmarkNps,
-                                                      formatNumber,
-                                                  ),
-                                              })}
-                                    </td>
-                                    <td className="py-1">
-                                        {row.observedNps === null
-                                            ? "—"
-                                            : t("nnue.speed.observedNpsLabel", {
-                                                  nps: formatNodesPerSecond(
-                                                      row.observedNps,
-                                                      formatNumber,
-                                                  ),
-                                                  count: row.observedCount,
-                                              })}
-                                    </td>
-                                </tr>
+                            {Array.from(
+                                { length: Math.max(1, threadCap) },
+                                (_, index) => index + 1,
+                            ).map((threads) => (
+                                <option key={threads} value={threads}>
+                                    {t("nnue.speed.threadOptionLabel", { count: threads })}
+                                </option>
                             ))}
-                        </tbody>
-                    </table>
-                </section>
-            )}
+                        </NativeSelect>
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            data-row-action="measure"
+                            className="shrink-0 px-2 text-xs tabular-nums [@media(pointer:coarse)]:h-10"
+                            disabled={running !== null || blockedReason !== undefined}
+                            title={
+                                blockedReason ??
+                                t("nnue.speed.startHint", { seconds: totalSeconds })
+                            }
+                            onClick={() => {
+                                // 押したときに注記が出ていれば、測り終えるまで出したままにする
+                                setNoteDuringRun(Boolean(downloadNote));
+                                void benchmark.start({
+                                    contentHash,
+                                    threads: selectedThreads,
+                                    prepare,
+                                });
+                            }}
+                        >
+                            <StableText
+                                className="place-items-center"
+                                shown={
+                                    !running
+                                        ? "start"
+                                        : runningIndex === null
+                                          ? "preparing"
+                                          : "remaining"
+                                }
+                                options={{
+                                    start: t("nnue.speed.startButton"),
+                                    preparing: t("nnue.speed.preparingLabel"),
+                                    remaining: t("nnue.speed.remainingTimeLabel", {
+                                        seconds:
+                                            runningIndex === null
+                                                ? totalSeconds
+                                                : benchmarkRemainingSeconds(
+                                                      runningIndex,
+                                                      clock.now - clock.indexStartedAt,
+                                                  ),
+                                    }),
+                                }}
+                            />
+                        </Button>
+                    </>
+                )}
+                {rows.length === 0 ? (
+                    <span
+                        aria-live="polite"
+                        title={message?.detail ?? undefined}
+                        className="min-w-0 truncate"
+                    >
+                        {valueText}
+                    </span>
+                ) : (
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                aria-label={`${valueText} ${tableLabel}`}
+                                title={message?.detail ?? undefined}
+                                className="-ml-1 min-w-0 shrink justify-start gap-0.5 px-1 text-xs font-normal tabular-nums max-[370px]:underline max-[370px]:decoration-dotted max-[370px]:underline-offset-4 [@media(pointer:coarse)]:h-10"
+                            >
+                                {/* 値の桁が変わっても、右の印を動かさない。 */}
+                                <span
+                                    aria-live="polite"
+                                    className={
+                                        message || shownThreads
+                                            ? "min-w-0 truncate"
+                                            : "w-20 min-w-0 truncate text-left"
+                                    }
+                                >
+                                    {valueText}
+                                </span>
+                                <ChevronIcon className="h-3 w-3 shrink-0 max-[370px]:hidden" />
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent
+                            align="end"
+                            collisionPadding={8}
+                            className="max-h-[var(--radix-popover-content-available-height)] w-auto max-w-[calc(100vw-16px)] overflow-y-auto"
+                        >
+                            {/* 狭い幅や大きな文字では、表だけを横に送る。キーボードでも送れるようにする。 */}
+                            <section
+                                // biome-ignore lint/a11y/noNoninteractiveTabindex: 横に送る領域は、フォーカスできないとキーボードで送れない
+                                tabIndex={0}
+                                aria-label={tableLabel}
+                                className="max-w-full overflow-x-auto rounded-sm text-xs text-wafuu-sumi-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                                <SpeedRecords rows={rows} />
+                            </section>
+                        </PopoverContent>
+                    </Popover>
+                )}
+            </div>
             {canMeasure && keptNote && (
                 <p className={noteVisible ? undefined : "invisible"} aria-hidden={!noteVisible}>
                     {keptNote}
                 </p>
             )}
         </div>
+    );
+}
+
+function SpeedRecords({ rows }: { rows: ReturnType<typeof nnueSpeedRows> }): ReactElement {
+    return (
+        <table className="w-fit border-collapse whitespace-nowrap text-left tabular-nums">
+            <thead>
+                <tr className="border-b border-border">
+                    <th className="py-1 pr-4 font-normal">{t("nnue.speed.threadCountHeading")}</th>
+                    <th className="py-1 pr-4 font-normal">NPS</th>
+                    <th className="py-1 font-normal">{t("nnue.speed.observedSpeedHeading")}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {rows.map((row) => (
+                    <tr key={row.threads} className="text-wafuu-sumi">
+                        <td className="py-1 pr-4">{row.threads}</td>
+                        <td className="py-1 pr-4">
+                            {row.benchmarkNps === null
+                                ? "—"
+                                : t("nnue.speed.estimatedNpsLabel", {
+                                      nps: formatNodesPerSecond(row.benchmarkNps, formatNumber),
+                                  })}
+                        </td>
+                        <td className="py-1">
+                            {row.observedNps === null
+                                ? "—"
+                                : t("nnue.speed.observedNpsLabel", {
+                                      nps: formatNodesPerSecond(row.observedNps, formatNumber),
+                                      count: row.observedCount,
+                                  })}
+                        </td>
+                    </tr>
+                ))}
+            </tbody>
+        </table>
     );
 }
