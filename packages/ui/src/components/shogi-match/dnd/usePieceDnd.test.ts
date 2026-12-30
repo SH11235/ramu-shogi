@@ -13,10 +13,19 @@ const ORIGIN: DragOrigin = { type: "board", square: "7g" };
 const PAYLOAD: DragPayload = { owner: "sente", pieceType: "P", isPromoted: false };
 const POINTER_ID = 1;
 
+/** 入力の時刻。event.timeStamp に入れる */
+let now = 0;
+
 const pointerEvent = (type: string, clientX: number, clientY: number): PointerEvent => {
     const event = new MouseEvent(type, { bubbles: true, clientX, clientY });
-    Object.defineProperty(event, "pointerId", { value: POINTER_ID });
+    Object.defineProperties(event, { pointerId: { value: POINTER_ID }, timeStamp: { value: now } });
     return event as PointerEvent;
+};
+
+const click = (element: Element) => {
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "timeStamp", { value: now });
+    element.dispatchEvent(event);
 };
 
 /** 盤のマスに見立てたボタン。click が届いた回数を数える。 */
@@ -30,11 +39,8 @@ const addButton = () => {
     return { button, piece, onClick };
 };
 
-let now = 0;
-
 beforeEach(() => {
     now = 1_000;
-    vi.spyOn(performance, "now").mockImplementation(() => now);
 });
 
 afterEach(() => {
@@ -77,11 +83,11 @@ describe("usePieceDnd: ドラッグ直後の click", () => {
         t.endDrag();
         expect(t.hook.result.current.state.isDragging).toBe(false);
 
-        t.source.button.click();
+        click(t.source.button);
         expect(t.source.onClick).not.toHaveBeenCalled();
 
         // 捨てるのは 1 回だけ。続けて押した click は届く。
-        t.source.button.click();
+        click(t.source.button);
         expect(t.source.onClick).toHaveBeenCalledTimes(1);
     });
 
@@ -96,7 +102,17 @@ describe("usePieceDnd: ドラッグ直後の click", () => {
         now += 50;
 
         // 駒（ボタンの中の要素）に届いた click も、ドラッグ元のボタンへの click として扱う。
-        t.source.piece.click();
+        click(t.source.piece);
+        expect(t.source.onClick).not.toHaveBeenCalled();
+    });
+
+    it("ドロップの描画に時間がかかって click の処理が遅れても捨てる", () => {
+        const t = setup();
+        t.startDrag();
+        t.endDrag();
+
+        vi.spyOn(performance, "now").mockReturnValue(performance.now() + 10_000);
+        click(t.source.button);
         expect(t.source.onClick).not.toHaveBeenCalled();
     });
 
@@ -106,7 +122,7 @@ describe("usePieceDnd: ドラッグ直後の click", () => {
         t.endDrag();
 
         now += 1_000;
-        t.source.button.click();
+        click(t.source.button);
 
         expect(t.source.onClick).toHaveBeenCalledTimes(1);
     });
@@ -116,11 +132,11 @@ describe("usePieceDnd: ドラッグ直後の click", () => {
         t.startDrag();
         t.endDrag();
 
-        t.other.button.click();
+        click(t.other.button);
         expect(t.other.onClick).toHaveBeenCalledTimes(1);
 
         // 別の要素を押した時点で「ドラッグ由来の click 待ち」は終わり。ドラッグ元も普通に押せる。
-        t.source.button.click();
+        click(t.source.button);
         expect(t.source.onClick).toHaveBeenCalledTimes(1);
     });
 
@@ -137,7 +153,7 @@ describe("usePieceDnd: ドラッグ直後の click", () => {
             document.dispatchEvent(pointerEvent("pointerup", 0, 0));
         });
 
-        t.source.button.click();
+        click(t.source.button);
 
         expect(t.source.onClick).toHaveBeenCalledTimes(1);
     });
@@ -168,7 +184,7 @@ describe("usePieceDnd: disabled", () => {
         expect(t.hook.result.current.state.isDragging).toBe(false);
 
         t.endDrag();
-        t.source.button.click();
+        click(t.source.button);
         expect(t.source.onClick).toHaveBeenCalledTimes(1);
     });
 });

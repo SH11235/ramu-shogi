@@ -244,9 +244,9 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
         cleanup();
 
         // このドラッグが引き起こす click を捨てられるよう、終えた時刻とドラッグ元を覚えておく
-        // （捨てる側は handleClickCapture）。
+        // （捨てる側は handleClickCapture）。処理が遅れても差が延びないよう、入力そのものの時刻を使う。
         dragEndRef.current = dragElementRef.current
-            ? { at: performance.now(), element: dragElementRef.current }
+            ? { at: e.timeStamp, element: dragElementRef.current }
             : null;
         dragElementRef.current = null;
 
@@ -268,7 +268,7 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
         // 当たっても外れても、覚えておくのは次の click 1 回まで
         dragEndRef.current = null;
 
-        if (performance.now() - dragEnd.at > DRAG_CLICK_SUPPRESS_MS) return;
+        if (clickEvent.timeStamp - dragEnd.at > DRAG_CLICK_SUPPRESS_MS) return;
         const target = clickEvent.target;
         if (!(target instanceof Node) || !dragEnd.element.contains(target)) return;
 
