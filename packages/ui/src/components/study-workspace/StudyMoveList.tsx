@@ -144,6 +144,10 @@ export function StudyMoveList({
     className,
 }: StudyMoveListProps): ReactElement {
     const moveNotation = useMoveDisplayNotation();
+    const selectRef = useRef(onSelect);
+    useLayoutEffect(() => {
+        selectRef.current = onSelect;
+    }, [onSelect]);
     const hasSource = Object.values(doc.tree.nodes).some((node) => node.source?.score != null);
     const hasMarks = highlightKinds.size > 0;
     const rowGrid =
@@ -446,38 +450,27 @@ export function StudyMoveList({
                         const kind = highlightKinds.get(nodeId);
                         return (
                             <li key={nodeId} ref={isCurrent ? currentRowRef : undefined}>
-                                <button
-                                    type="button"
+                                <MoveButton
+                                    nodeId={nodeId}
+                                    selectRef={selectRef}
+                                    buttonRef={isCurrent ? currentMoveButtonRef : undefined}
+                                    isCurrent={isCurrent}
                                     style={style}
-                                    onClick={() => onSelect(nodeId)}
-                                    ref={isCurrent ? currentMoveButtonRef : undefined}
-                                    aria-current={isCurrent ? "true" : undefined}
-                                    className={cn(
-                                        rowGrid,
-                                        "min-h-10 w-full content-center rounded-md border border-transparent px-2 py-1 text-left text-sm transition-colors md:min-h-0 hover:bg-muted/60 focus-visible:focus-ring-inset",
-                                        isCurrent && "border-border bg-wafuu-kin/20",
-                                    )}
-                                >
-                                    <StudyMoveName
-                                        tree={tree}
-                                        nodeId={nodeId}
-                                        index={index}
-                                        notation={moveNotation}
-                                        kind={kind}
-                                        hasMarks={hasMarks}
-                                        requested={treeRequests?.includes(nodeId)}
-                                        unsaved={unsavedComments?.get(nodeId)}
-                                        hasComment={!!stored && stored.comment !== ""}
-                                    />
-                                    <StudyMoveScores
-                                        nodeId={nodeId}
-                                        evaluation={node.eval}
-                                        liveHere={live?.nodeId === nodeId ? live : undefined}
-                                        selected={comparing ? comparison.selected : undefined}
-                                        hasSource={hasSource}
-                                        sourceScore={stored?.source?.score ?? null}
-                                    />
-                                </button>
+                                    rowGrid={rowGrid}
+                                    tree={tree}
+                                    index={index}
+                                    notation={moveNotation}
+                                    kind={kind}
+                                    hasMarks={hasMarks}
+                                    requested={treeRequests?.includes(nodeId)}
+                                    unsaved={unsavedComments?.get(nodeId)}
+                                    hasComment={!!stored && stored.comment !== ""}
+                                    evaluation={node.eval}
+                                    liveHere={live?.nodeId === nodeId ? live : undefined}
+                                    selected={comparing ? comparison.selected : undefined}
+                                    hasSource={hasSource}
+                                    sourceScore={stored?.source?.score ?? null}
+                                />
                                 {siblings.length > 0 && (
                                     // 分岐は同じ手数の別の手なので、親子に見える線は引かず、同じ手数を薄く添えて並べる。
                                     <div>
@@ -751,5 +744,71 @@ function StudyMoveScores({
                 </span>
             )}
         </>
+    );
+}
+
+// 選択行と更新された評価の行だけボタンを組み直す。分岐の高さやキーボード移動はそのまま保つ。
+function MoveButton({
+    nodeId,
+    selectRef,
+    buttonRef,
+    isCurrent,
+    style,
+    rowGrid,
+    tree,
+    index,
+    notation,
+    kind,
+    hasMarks,
+    requested,
+    unsaved,
+    hasComment,
+    evaluation,
+    liveHere,
+    selected,
+    hasSource,
+    sourceScore,
+}: React.ComponentProps<typeof StudyMoveName> &
+    React.ComponentProps<typeof StudyMoveScores> & {
+        selectRef: React.RefObject<StudyMoveListProps["onSelect"]>;
+        buttonRef: StudyMoveListProps["currentMoveButtonRef"];
+        isCurrent: boolean;
+        style: React.CSSProperties | undefined;
+        rowGrid: string;
+    }) {
+    "use memo";
+    return (
+        <button
+            type="button"
+            style={style}
+            onClick={() => selectRef.current(nodeId)}
+            ref={buttonRef}
+            aria-current={isCurrent ? "true" : undefined}
+            className={cn(
+                rowGrid,
+                "min-h-10 w-full content-center rounded-md border border-transparent px-2 py-1 text-left text-sm transition-colors md:min-h-0 hover:bg-muted/60 focus-visible:focus-ring-inset",
+                isCurrent && "border-border bg-wafuu-kin/20",
+            )}
+        >
+            <StudyMoveName
+                tree={tree}
+                nodeId={nodeId}
+                index={index}
+                notation={notation}
+                kind={kind}
+                hasMarks={hasMarks}
+                requested={requested}
+                unsaved={unsaved}
+                hasComment={hasComment}
+            />
+            <StudyMoveScores
+                nodeId={nodeId}
+                evaluation={evaluation}
+                liveHere={liveHere}
+                selected={selected}
+                hasSource={hasSource}
+                sourceScore={sourceScore}
+            />
+        </button>
     );
 }

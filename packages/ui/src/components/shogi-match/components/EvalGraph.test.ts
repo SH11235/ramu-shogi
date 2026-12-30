@@ -138,3 +138,23 @@ it("評価値だけの更新では凡例を測り直さず、目盛り・文言�
         observe.mockRestore();
     }
 });
+
+it("値・尺度・高さ・手数が変わった後も初めから描いた折れ線と一致する", () => {
+    const graph = (values: (number | null)[], height: number) =>
+        createElement(EvalGraph, { evalHistory: history(values), height, currentPly: 0 });
+    const view = render(graph([0, 50, -50, 100], 80));
+    const points = (container: HTMLElement) =>
+        Array.from(container.querySelectorAll("polyline"), (line) => line.getAttribute("points"));
+    expect(points(view.container).length).toBeGreaterThan(0);
+    for (const next of [
+        graph([0, 80, -50, 100], 80),
+        graph([0, 80, -50, 900], 80),
+        graph([0, 80, -50, 900], 60),
+        graph([0, 80, -50, 900, null, 30], 60),
+    ]) {
+        view.rerender(next);
+        const fresh = render(next);
+        expect(points(view.container)).toEqual(points(fresh.container));
+        fresh.unmount();
+    }
+});

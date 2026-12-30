@@ -209,7 +209,7 @@ export default function StudyPage(): ReactElement {
           : "known";
     const userId = session?.authenticated ? session.user.id : null;
     const sync = getStudySync();
-    const [engineOptions] = useState(createWebEngineOptions);
+    const [engineOptions] = useState(() => createWebEngineOptions(true));
     const [state, setState] = useState<LoadState>({ status: "loading" });
     const [reloadCount, setReloadCount] = useState(0);
     const [sharing, setSharing] = useState<{

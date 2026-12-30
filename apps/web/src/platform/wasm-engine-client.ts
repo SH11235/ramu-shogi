@@ -94,21 +94,24 @@ export function reportEngineInitFailures<C extends Pick<EngineClient, "subscribe
     return { ...client, init };
 }
 
-const createRawClient = () =>
+const createRawClient = (reuseStudyWorker = false) =>
     reportEngineInitFailures(
         createWasmEngineClient({
             stopMode: "terminate",
+            reuseStudyWorker,
             defaultInitOptions: { threads: wasmThreads },
             logWarningsToConsole: true,
         }),
         () => usageClient.track("failure", { kind: "engine_init" }),
     );
 
-export const createWebWasmEngineClient = () =>
-    withNpsRecording(createRawClient(), {
+const createRecordingClient = (reuseStudyWorker: boolean) =>
+    withNpsRecording(createRawClient(reuseStudyWorker), {
         environment: webEngineSpeedEnvironment,
         resolveContentHash,
     });
+
+export const createWebWasmEngineClient = () => createRecordingClient(false);
 
 /** 「速さを測る」用。動いているエンジンとしては数えるが、対局での実測には入れない。 */
 export const createWebSpeedBenchmarkClient = () =>
@@ -119,12 +122,14 @@ export const createWebSpeedBenchmarkClient = () =>
     });
 
 /** 画面に渡すエンジンの選択肢。`supportsMate`・`deepReadHashMb` は研究ノートの画面だけが読む。 */
-export function createWebEngineOptions(): EngineOption[] {
+export function createWebEngineOptions(reuseStudyWorker = false): EngineOption[] {
     return [
         {
             id: "wasm",
             label: t("common.internalEngineLabel"),
-            createClient: createWebWasmEngineClient,
+            createClient: reuseStudyWorker
+                ? () => createRecordingClient(true)
+                : createWebWasmEngineClient,
             kind: "internal",
             supportsMate: true,
             maxThreads: getWebWasmMaxThreads(),
