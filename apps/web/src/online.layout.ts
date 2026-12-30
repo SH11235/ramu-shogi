@@ -19,6 +19,13 @@ const GAME_SIZES = {
     tablet: { width: 820, height: 1180 },
     ...LANDSCAPE_SIZES,
 };
+/** 盤の無い画面は、タブレットの横向きと、ブラウザのバーが高さを取る横向きのスマートフォンでも使えるようにする */
+const FORM_SIZES = {
+    ...GAME_SIZES,
+    "tablet-landscape": { width: 1024, height: 768 },
+    "landscape-330": { width: 812, height: 330 },
+};
+const FORM_LOCALE_SIZES = ["laptop", "se", "android", "landscape-667"] as const;
 const LONG_NAMES = { b: "とても長い名前で参加した先手の人の二十文字", w: "Long Opponent Name20" };
 
 const LINE =
@@ -156,7 +163,7 @@ async function openGame(
     await page.goto(`/online/${ROOM_ID}`);
     if (seat === "s") {
         await page.locator("#join-name").fill("みるひと");
-        await page.getByRole("button", { name: "観戦者として参加する" }).click();
+        await page.getByRole("button", { name: "観戦する" }).click();
     }
     // 開発サーバーの初回は、変換を待つ
     await expect(square(page, "5e")).toBeVisible({ timeout: 30_000 });
@@ -213,8 +220,10 @@ async function expectTextFits(page: Page, area: Locator): Promise<void> {
         [element, ...element.querySelectorAll("*")]
             .filter(
                 (e) =>
-                    e.scrollWidth > e.clientWidth + 1 ||
-                    (e.tagName === "P" && e.scrollHeight > e.clientHeight + 1),
+                    // 幅 1px は、読み上げだけに出す文
+                    e.clientWidth !== 1 &&
+                    (e.scrollWidth > e.clientWidth + 1 ||
+                        (e.tagName === "P" && e.scrollHeight > e.clientHeight + 1)),
             )
             .map((e) => `${e.tagName} ${e.textContent}`),
     );
@@ -284,7 +293,9 @@ for (const [size, viewport] of Object.entries(GAME_SIZES)) {
                 最初へ戻る: page.getByRole("button", { name: /^最初/ }),
                 "1手戻る": page.getByRole("button", { name: "1手戻る" }),
                 時計: clocks(page).last(),
+                観戦をやめる: page.getByRole("button", { name: "観戦をやめる" }),
             });
+            await expectTextFits(page, actions(page));
         });
 
         test(`長い名前と使用回数のある終局の結果で、閉じる操作がいつも見える ${size}`, async ({
@@ -486,3 +497,282 @@ test.describe("対局者の名前", () => {
         expect(clipped).toBe(false);
     });
 });
+
+const createButton = (page: Page) =>
+    // 文言は送信中に替わるので、下の帯のボタンとして探す
+    page.locator("button[aria-busy]");
+const startPosition = (page: Page) => page.getByRole("combobox");
+const sfenInput = (page: Page) => page.locator("input.font-mono");
+
+async function chooseSfen(page: Page): Promise<void> {
+    await startPosition(page).click();
+    await page.getByRole("option").last().click();
+    await sfenInput(page).fill("abc");
+    await expect(sfenInput(page)).toHaveAttribute("aria-invalid", "true");
+}
+
+async function openCreate(page: Page, baseURL: string | undefined, locale: Locale = "ja") {
+    if (!baseURL) throw new Error("baseURL がありません");
+    await routeApi(page, baseURL);
+    await page.context().addCookies([{ name: "ramu_locale", value: locale, url: baseURL }]);
+    await page.goto("/online/create");
+    await expect(page.locator("#player-name")).toBeVisible({ timeout: 30_000 });
+}
+
+for (const [size, viewport] of Object.entries(FORM_SIZES)) {
+    test.describe(`ルームを作る ${size}`, () => {
+        test.use({ viewport });
+
+        test(`送らずに設定して作れ、設定を変えても誤りが出ても動かない ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await openCreate(page, baseURL);
+            const submit = createButton(page);
+            const presets = page.locator("input[name=clock-preset]");
+            const details = page.getByRole("button", { name: "詳細設定" });
+            const inline = (await details.count()) === 0;
+            await expectNoPageScroll(page);
+            await expectReachable({
+                名前: page.locator("#player-name"),
+                持ち時間の候補: presets.first(),
+                無制限: presets.last(),
+                開始局面: startPosition(page),
+                作る: submit,
+                ...(inline
+                    ? { 考える時間: page.locator("#ai-search-time") }
+                    : { 詳細設定: details }),
+            });
+
+            const parts = {
+                名前: page.locator("#player-name"),
+                "5 分の候補": presets.nth(1),
+                無制限: presets.last(),
+                開始局面: startPosition(page),
+                作る: submit,
+            };
+            const reason = submit.locator("xpath=..").getByText("持ち時間を直すと作れます");
+            await expectStill(parts, async () => {
+                await page.locator("#player-name").fill("やまだ");
+                await presets.nth(1).check();
+                if (!inline) await details.click();
+                await page.getByRole("radio", { name: "無制限" }).last().check();
+                await page.getByRole("radio", { name: "秒読み", exact: true }).check();
+                await page.locator("#initial-minutes").fill("");
+                await page.locator("#byoyomi-seconds").fill("");
+                await page.getByRole("radio", { name: "あり" }).check();
+                await page.locator("#pass-rights-count").fill("99");
+                await page.locator("#ai-support").check();
+                if (!inline) await page.keyboard.press("Escape");
+                await expect(reason).toBeVisible();
+            });
+            await expectStill(parts, () => chooseSfen(page));
+            await expectNoPageScroll(page);
+            await expectReachable({ SFEN: sfenInput(page), 作る: submit });
+        });
+    });
+}
+
+for (const size of ["sp", "short", "se", "android"] as const) {
+    test.describe(`人の確認の枠 ${size}`, () => {
+        test.use({ viewport: SIZES[size] });
+
+        test(`確認の枠が出ても、作るボタンは動かず画面に残る ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await openCreate(page, baseURL);
+            const submit = createButton(page);
+            await expectStill({ 作る: submit }, () =>
+                submit.evaluate((button) => {
+                    const slot = button.closest(".sticky")?.firstElementChild;
+                    if (!slot) throw new Error("確認の枠を置く場所がありません");
+                    const frame = document.createElement("div");
+                    frame.style.height = "65px";
+                    slot.append(frame);
+                }),
+            );
+            await expectReachable({ 作る: submit });
+        });
+    });
+}
+
+/** 参加前の部屋を開く。席に着く・離れるの応答は、サーバーの代わりに返す。 */
+async function openLobby(
+    page: Page,
+    baseURL: string | undefined,
+    {
+        players = {},
+        locale = "ja",
+    }: { players?: Partial<Record<"b" | "w", string>>; locale?: Locale },
+) {
+    if (!baseURL) throw new Error("baseURL がありません");
+    await routeApi(page, baseURL);
+    const seats = Object.fromEntries(
+        (["b", "w"] as const).map((seat) => {
+            const name = players[seat];
+            return [seat, name === undefined ? null : { name, online: false }];
+        }),
+    );
+    await page.route(/\/api\/rooms\/Layout$/, (route) =>
+        route.fulfill({
+            json: { roomId: ROOM_ID, settings: FULL_SETTINGS, status: "waiting", players: seats },
+        }),
+    );
+    await page.routeWebSocket(/\/api\/rooms\/Layout\/ws$/, (ws) => {
+        const send = (t: string, payload?: unknown) =>
+            ws.send(JSON.stringify({ v: 1, t, payload }));
+        ws.onMessage((data) => {
+            const { t, payload } = JSON.parse(String(data));
+            if (t === "leave") {
+                for (const seat of ["b", "w"]) if (seats[seat]?.online) seats[seat] = null;
+                send("left");
+            }
+            if (t !== "join") return;
+            seats[payload.seat] = { name: payload.name, online: true };
+            send("joined", {
+                roomId: ROOM_ID,
+                seat: payload.seat,
+                youAre: "player",
+                resumeToken: "layout-token",
+            });
+            const { initialMs } = FULL_SETTINGS.timeControl;
+            send("snapshot", {
+                eventId: 1,
+                status: "waiting",
+                sfen: SFENS[0],
+                moves: [],
+                turn: "b",
+                clock: {
+                    b: { remainMs: initialMs },
+                    w: { remainMs: initialMs },
+                    running: null,
+                    lastTickTs: Date.now(),
+                },
+                passRights: null,
+                players: seats,
+                spectators: 0,
+                settings: FULL_SETTINGS,
+            });
+        });
+    });
+    await page.context().addCookies([{ name: "ramu_locale", value: locale, url: baseURL }]);
+    // 前に着いた席へ自動で戻らないようにする
+    await page.addInitScript((roomId) => {
+        localStorage.removeItem(`ramu_resume_token_${roomId}`);
+        localStorage.removeItem(`ramu_seat_${roomId}`);
+    }, ROOM_ID);
+    await page.goto(`/online/${ROOM_ID}`);
+    await expect(page.locator("#join-name")).toBeVisible({ timeout: 30_000 });
+}
+
+/** 先手・後手・観戦の順に並ぶ、参加のボタン。 */
+const joinButtons = (page: Page) => page.locator("section:has(#join-name) button");
+
+for (const [size, viewport] of Object.entries(FORM_SIZES)) {
+    test.describe(`参加前と待機 ${size}`, () => {
+        test.use({ viewport });
+
+        test(`送らずに参加でき、名前を入れてもボタンは動かない ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await openLobby(page, baseURL, {});
+            const parts = {
+                名前: page.locator("#join-name"),
+                先手: joinButtons(page).nth(0),
+                後手: joinButtons(page).nth(1),
+                観戦: joinButtons(page).nth(2),
+            };
+            await expectNoPageScroll(page);
+            await expectReachable(parts);
+            await expectStill(parts, async () => {
+                await page.locator("#join-name").fill(LONG_NAMES.b);
+                await expect(joinButtons(page).first()).toBeEnabled();
+            });
+        });
+
+        test(`待機中に送らずに招待リンク・離席・開始局面を使える ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await openLobby(page, baseURL, { players: { b: LONG_NAMES.b } });
+            await page.locator("#join-name").fill(LONG_NAMES.w);
+            await joinButtons(page).last().click({ trial: true });
+            await page.getByRole("button", { name: /^後手で参加/ }).click();
+            const parts = {
+                招待リンク: page.locator("#room-invite-url"),
+                コピー: page.getByRole("button", { name: "コピー" }),
+                席を離れる: page.getByRole("button", { name: "席を離れる" }),
+                開始局面: startPosition(page),
+            };
+            await expect(parts.席を離れる).toBeVisible();
+            await expectNoPageScroll(page);
+            await expectReachable(parts);
+            await expectStill(parts, () => chooseSfen(page));
+            await expectNoPageScroll(page);
+            await parts.席を離れる.click();
+            await expect(page.locator("#join-name")).toBeVisible();
+            await expectReachable({ 先手: page.getByRole("button", { name: /^先手/ }) });
+        });
+    });
+}
+
+for (const size of FORM_LOCALE_SIZES) {
+    test.describe(`参加までの画面の言語 ${size}`, () => {
+        test.use({ viewport: GAME_SIZES[size] });
+
+        test(`どの言語でも、送らずに作れて参加でき、文があふれない ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            test.setTimeout(120_000);
+            for (const locale of LOCALES) {
+                await test.step(locale, async () => {
+                    await openCreate(page, baseURL, locale);
+                    const main = page.locator("main");
+                    await expectNoPageScroll(page);
+                    await expectTextFits(page, main);
+                    await chooseSfen(page);
+                    await expectNoPageScroll(page);
+                    await expectReachable({ 作る: createButton(page) });
+
+                    await openLobby(page, baseURL, { players: { b: LONG_NAMES.b }, locale });
+                    await expectNoPageScroll(page);
+                    await expectReachable({ 観戦: joinButtons(page).last() });
+                    await page.locator("#join-name").fill(LONG_NAMES.w);
+                    await joinButtons(page).filter({ visible: true }).nth(-2).click();
+                    await expect(page.locator("#room-invite-url")).toBeVisible();
+                    await expectNoPageScroll(page);
+                    await chooseSfen(page);
+                    await expectNoPageScroll(page);
+                });
+            }
+        });
+    });
+}
+
+for (const [size, viewport] of Object.entries(FORM_SIZES)) {
+    test.describe(`オンライン対局の入口 ${size}`, () => {
+        test.use({ viewport });
+
+        test(`送らずに、作る入口と招待リンクの欄を使える ${size}`, async ({ page, baseURL }) => {
+            if (!baseURL) throw new Error("baseURL がありません");
+            await routeApi(page, baseURL);
+            await page.goto("/online");
+            const input = page.locator("#join-room-id");
+            await expect(input).toBeVisible({ timeout: 30_000 });
+            await expectNoPageScroll(page);
+            const parts = {
+                作る: page.locator("[data-usage-action='online.create_open']"),
+                欄: input,
+                参加: page.locator("[data-usage-action='online.join_by_id']"),
+            };
+            await expectReachable(parts);
+            await expectStill(parts, async () => {
+                await input.fill("https://example.com/unknown");
+                await expect(input).toHaveAttribute("aria-invalid", "true");
+            });
+        });
+    });
+}
