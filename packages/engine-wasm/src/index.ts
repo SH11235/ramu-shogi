@@ -189,6 +189,7 @@ type WorkerCommand =
           type: "init";
           opts?: WasmEngineInitOptions;
           wasmModule?: WasmModuleSource;
+          defaultModule?: WebAssembly.Module | true;
           requestId?: string;
       }
     | {
@@ -213,7 +214,12 @@ type WorkerCommand =
 type WorkerCommandPayload =
     | { type: "bookEngineInfo" }
     | { type: "releaseAnalysis" }
-    | { type: "init"; opts?: WasmEngineInitOptions; wasmModule?: WasmModuleSource }
+    | {
+          type: "init";
+          opts?: WasmEngineInitOptions;
+          wasmModule?: WasmModuleSource;
+          defaultModule?: WebAssembly.Module | true;
+      }
     | {
           type: "loadPosition";
           sfen: string;
@@ -230,6 +236,7 @@ type WorkerCommandPayload =
 type WorkerAck = { type: "ack"; requestId: string; error?: string };
 
 type WorkerMessage =
+    | { type: "compiledDefault"; module: WebAssembly.Module }
     | { type: "bookEngineInfo"; sha256: string; options: Record<string, string> }
     | { type: "event"; payload: EngineEvent }
     | { type: "events"; payload: EngineEvent[] }
@@ -237,6 +244,9 @@ type WorkerMessage =
     | { type: "searchFailed" }
     | { type: "nnueLoadProgress"; loaded: number; total: number }
     | { type: "nnueLoaded"; size: number };
+
+// 標準版のコードだけを各 1 個保持する。局面・評価関数・線形メモリは共有しない。
+const compiledDefaults = new Map<WorkerKind, WebAssembly.Module>();
 
 // 一度に 1 個だけ。dispose の応答までは貸さず、次の利用者も必ず init から始める。
 // Rust 側の局面・置換表は dispose で解放され、同じスレッド数のプールだけ再利用できる。
@@ -914,6 +924,11 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                 return;
             }
             const data = msg.data as WorkerMessage;
+            if (data?.type === "compiledDefault") {
+                if (!options.workerFactory && factory === defaultWorkerFactory)
+                    compiledDefaults.set(kind, data.module);
+                return;
+            }
             if (data?.type === "bookEngineInfo") {
                 bookInfo = data;
                 return;
@@ -1070,10 +1085,17 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
             factory === defaultWorkerFactory || factory === relaxedWorkerFactory
                 ? wasmModule
                 : undefined;
+        const reuseDefault =
+            !options.workerFactory &&
+            factory === defaultWorkerFactory &&
+            normalModule === undefined;
         try {
             await postToWorkerAwait({
                 type: "init",
                 opts,
+                ...(reuseDefault
+                    ? { defaultModule: compiledDefaults.get(kind) ?? (true as const) }
+                    : {}),
                 wasmModule: useRelaxed ? selectedRelaxedUrl : normalModule,
             });
         } catch (error) {

@@ -301,10 +301,24 @@ export function useStudyReadingClock(
             },
         };
         const update = () => setClock((previous) => nextStudyClock(previous, snapshot, Date.now()));
-        update();
-        if (startedAt === null) return;
-        const timer = setInterval(update, CLOCK_TICK_MS);
-        return () => clearInterval(timer);
+        if (startedAt === null) {
+            update();
+            return;
+        }
+        // 経過時間は絶対時刻から求められるので、非表示中は時計の描画だけ止める。
+        let timer: ReturnType<typeof setInterval> | undefined;
+        const sync = () => {
+            clearInterval(timer);
+            if (document.hidden) return;
+            update();
+            timer = setInterval(update, CLOCK_TICK_MS);
+        };
+        sync();
+        document.addEventListener("visibilitychange", sync);
+        return () => {
+            clearInterval(timer);
+            document.removeEventListener("visibilitychange", sync);
+        };
     }, [running, nodeId, startedAt, elapsedBefore, engineMs, engineAt]);
     if (clock === null || clock.nodeId !== nodeId) return null;
     return clock.ms;

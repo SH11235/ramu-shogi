@@ -78,7 +78,12 @@ export function useStudyNodeNavigation({
     if (!currentNode) {
         throw new Error("研究ノートのツリーにルートがありません");
     }
-    const line = resolveStudyLine(tree, currentNodeId, lineState);
+    // 同じ枝を手送りするときは、棋譜やグラフに渡す手順の参照を維持する。
+    const resolved = resolveStudyLine(tree, currentNodeId, lineState);
+    const line =
+        resolved.length === lineState.length && resolved.every((id, i) => id === lineState[i])
+            ? lineState
+            : resolved;
     const currentIndex = line.indexOf(currentNodeId);
     const movesToCurrent: string[] = [];
     for (const nodeId of studyPathTo(tree, currentNodeId)) {

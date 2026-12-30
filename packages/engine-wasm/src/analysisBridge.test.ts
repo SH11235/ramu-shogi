@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createAnalysisBridge } from "./analysisBridge";
 import type { AnalysisCommand } from "./analysisProtocol";
 
-function setup() {
+function setup(memory?: WebAssembly.Memory) {
     const commands: AnalysisCommand[] = [];
     const fail = vi.fn();
     const bridge = createAnalysisBridge({
@@ -12,8 +12,8 @@ function setup() {
         release: async () => {},
         fail,
     });
-    const buffer = new SharedArrayBuffer(4);
-    const words = new Uint32Array(buffer);
+    const buffer = memory ?? new SharedArrayBuffer(4);
+    const words = new Uint32Array(buffer instanceof WebAssembly.Memory ? buffer.buffer : buffer);
     async function start(resume = false, id = 2) {
         const promise = (resume ? bridge.client.resume : bridge.client.start)(
             "session",
@@ -55,6 +55,16 @@ function setup() {
 }
 
 describe("analysis bridge", () => {
+    it("共有した Wasm メモリの停止ワードに実行番号を照合して書き込む", async () => {
+        const memory = new WebAssembly.Memory({ initial: 1, maximum: 2, shared: true });
+        const h = setup(memory);
+        const run = await h.start();
+        memory.grow(1);
+        const paused = run.pause();
+        expect(Atomics.load(new Uint32Array(memory.buffer), 0)).toBe(3);
+        h.finish(2);
+        await paused;
+    });
     it("uses atomic stop and ignores a stale cancellation after resume", async () => {
         const h = setup();
         const first = await h.start();
@@ -69,6 +79,20 @@ describe("analysis bridge", () => {
         expect(h.words[0]).toBe(5);
         h.finish(4);
         await done;
+    });
+    it("同じ実行番号を使い直しても古いハンドルから次の読みを止められない", async () => {
+        const h = setup();
+        const first = await h.start();
+        h.finish(2);
+        await first.finished;
+        await h.bridge.client.release();
+        const next = await h.start();
+        await first.pause();
+        expect(h.words[0]).toBe(2);
+        const paused = next.pause();
+        expect(h.words[0]).toBe(3);
+        h.finish(2);
+        await paused;
     });
     it("ignores old finished events and rejects a lost session", async () => {
         const h = setup();

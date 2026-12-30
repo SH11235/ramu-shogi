@@ -128,12 +128,16 @@ export function createAnalysisBridge(deps: {
                 clearTimeout(preparationTimer);
             }
             if (startedEpoch !== epoch) throw new Error("解析の準備中に状態が失われました");
+            const buffer =
+                prepared.buffer instanceof WebAssembly.Memory
+                    ? prepared.buffer.buffer
+                    : prepared.buffer;
             if (
-                !(prepared.buffer instanceof SharedArrayBuffer) ||
+                !(buffer instanceof SharedArrayBuffer) ||
                 !Number.isInteger(prepared.address) ||
                 prepared.address < 0 ||
                 prepared.address % 4 !== 0 ||
-                prepared.address + 4 > prepared.buffer.byteLength ||
+                prepared.address + 4 > buffer.byteLength ||
                 !Number.isInteger(prepared.runId) ||
                 prepared.runId <= 0 ||
                 prepared.runId % 2 !== 0
@@ -152,6 +156,7 @@ export function createAnalysisBridge(deps: {
             void finished.catch(() => {});
             const current = {
                 ...prepared,
+                buffer,
                 resolve: resolveFinished,
                 reject: rejectFinished,
                 info,
@@ -170,7 +175,10 @@ export function createAnalysisBridge(deps: {
                 runId: current.runId,
                 finished,
                 async pause() {
-                    if (active !== current) return finished;
+                    // 完了したハンドルが Worker の線形メモリ全体を保持しないよう、
+                    // この実行固有の Promise で照合してから停止用バッファを参照する。
+                    const current = active;
+                    if (!current || current.finished !== finished) return finished;
                     const view = new Uint32Array(current.buffer);
                     Atomics.compareExchange(
                         view,
