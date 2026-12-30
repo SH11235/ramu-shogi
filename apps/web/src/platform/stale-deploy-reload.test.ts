@@ -1,11 +1,23 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     assetReturnsNotOk,
+    cancelStaleReload,
     installStaleDeployReloadHandlers,
     isStaleAssetError,
     reloadForStaleDeploy,
     reloadOnStaleAsset,
 } from "./stale-deploy-reload";
+
+const { dataset } = document.documentElement;
+
+/** 読み直した先のページでは、前のページのタイマーも html 要素の印も消えている */
+const openNextPage = () => {
+    window.clearTimeout(Number(dataset.staleReload));
+    delete dataset.staleReload;
+    delete dataset.leftAt;
+};
+
+afterEach(openNextPage);
 
 describe("isStaleAssetError", () => {
     it("wasm streaming compile の 404 メッセージを stale と判定する", () => {
@@ -24,8 +36,13 @@ describe("isStaleAssetError", () => {
                 new Error("Failed to fetch dynamically imported module: /assets/x-abcd.js"),
             ),
         ).toBe(true);
+        expect(isStaleAssetError(new Error("failed to fetch Wasm: 404 Not Found fetching"))).toBe(
+            true,
+        );
+        expect(isStaleAssetError(new Error("failed to fetch Wasm: 503 fetching"))).toBe(false);
         expect(isStaleAssetError("error loading dynamically imported module")).toBe(true);
         expect(isStaleAssetError(new Error("Importing a module script failed."))).toBe(true);
+        expect(isStaleAssetError(new Error("Unable to preload CSS for /assets/x.css"))).toBe(true);
     });
 
     it("一般的なネットワークエラーやその他は stale 扱いしない (誤 reload 防止)", () => {
@@ -40,16 +57,16 @@ describe("isStaleAssetError", () => {
 
 describe("reloadForStaleDeploy / reloadOnStaleAsset", () => {
     let reloadSpy: ReturnType<typeof vi.spyOn>;
-    let nowSpy: ReturnType<typeof vi.spyOn>;
 
     beforeEach(() => {
         window.sessionStorage.clear();
         reloadSpy = vi.spyOn(window.location, "reload").mockImplementation(() => undefined);
-        nowSpy = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+        vi.useFakeTimers();
     });
 
     afterEach(() => {
         vi.restoreAllMocks();
+        vi.useRealTimers();
     });
 
     it("stale エラーで full reload を1回起動する", () => {
@@ -62,22 +79,90 @@ describe("reloadForStaleDeploy / reloadOnStaleAsset", () => {
         expect(reloadSpy).not.toHaveBeenCalled();
     });
 
-    it("クールダウン内の再失敗は reload しない (ループ防止)", () => {
+    it("同じ画面で失敗が重なっても、読み直しは 1 回分だけ数える", () => {
         expect(reloadForStaleDeploy()).toBe(true);
-        expect(reloadForStaleDeploy()).toBe(false);
+        expect(reloadForStaleDeploy()).toBe(true);
         expect(reloadSpy).toHaveBeenCalledTimes(1);
-    });
-
-    it("クールダウン経過後は再び reload する", () => {
-        expect(reloadForStaleDeploy()).toBe(true);
-        nowSpy.mockReturnValue(1_000_000 + 61_000);
-        expect(reloadForStaleDeploy()).toBe(true);
+        openNextPage();
+        expect(reloadForStaleDeploy(true)).toBe(true);
+        vi.advanceTimersByTime(1_000);
         expect(reloadSpy).toHaveBeenCalledTimes(2);
     });
 
-    it("クールダウン内は reloadOnStaleAsset でも reload しない", () => {
-        expect(reloadOnStaleAsset(new Error("HTTP status code is not ok"))).toBe(true);
-        expect(reloadOnStaleAsset(new Error("HTTP status code is not ok"))).toBe(false);
+    it("読み直した先でも失敗したら間を延ばして繰り返し、使い切ったら止める", () => {
+        for (const [index, delay] of [0, 1_000, 2_000, 4_000, 8_000, 16_000].entries()) {
+            expect(reloadForStaleDeploy(true)).toBe(true);
+            if (delay > 0) {
+                vi.advanceTimersByTime(delay - 1);
+                expect(reloadSpy).toHaveBeenCalledTimes(index);
+                vi.advanceTimersByTime(1);
+            }
+            expect(reloadSpy).toHaveBeenCalledTimes(index + 1);
+            openNextPage();
+        }
+        expect(reloadForStaleDeploy(true)).toBe(false);
+        expect(dataset.staleReload).toBeUndefined();
+        vi.runAllTimers();
+        expect(reloadSpy).toHaveBeenCalledTimes(6);
+    });
+
+    it("待つと伝えられていなければ、読み直した先の失敗では予約せず、回数も使わない", () => {
+        reloadForStaleDeploy();
+        openNextPage();
+        expect(reloadForStaleDeploy()).toBe(false);
+        expect(dataset.staleReload).toBeUndefined();
+        vi.runAllTimers();
+        expect(reloadSpy).toHaveBeenCalledTimes(1);
+
+        expect(reloadForStaleDeploy(true)).toBe(true);
+        vi.advanceTimersByTime(1_000);
+        expect(reloadSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it("予約をやめたら読み直さず、回数も使わない", () => {
+        reloadForStaleDeploy();
+        openNextPage();
+        for (let i = 0; i < 6; i++) {
+            expect(reloadForStaleDeploy(true)).toBe(true);
+            cancelStaleReload();
+        }
+        expect(dataset.staleReload).toBeUndefined();
+        vi.advanceTimersByTime(20_000);
+        expect(reloadSpy).toHaveBeenCalledTimes(1);
+
+        expect(reloadForStaleDeploy(true)).toBe(true);
+        vi.advanceTimersByTime(1_000);
+        expect(reloadSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it("読み直しが取り消されて同じ画面が続いても、次の失敗からまた読み直せる", () => {
+        reloadForStaleDeploy();
+        expect(reloadSpy).toHaveBeenCalledTimes(1);
+        vi.advanceTimersByTime(10_000);
+        expect(reloadSpy).toHaveBeenCalledTimes(1);
+        expect(reloadForStaleDeploy(true)).toBe(true);
+        vi.advanceTimersByTime(1_000);
+        expect(reloadSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it("別のページへ移り始めた直後は読み直しを先へ延ばし、裏の読み込みでは予約しない", () => {
+        dataset.leftAt = String(Date.now());
+        expect(reloadForStaleDeploy()).toBe(false);
+        expect(reloadForStaleDeploy(true)).toBe(true);
+        vi.advanceTimersByTime(9_999);
+        expect(reloadSpy).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(reloadSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("最後の読み直しから 1 分経った失敗は、すぐ読み直すところから数え直す", () => {
+        reloadForStaleDeploy();
+        openNextPage();
+        reloadForStaleDeploy(true);
+        vi.advanceTimersByTime(1_000 + 60_000);
+        openNextPage();
+        reloadSpy.mockClear();
+        expect(reloadForStaleDeploy()).toBe(true);
         expect(reloadSpy).toHaveBeenCalledTimes(1);
     });
 
@@ -90,7 +175,7 @@ describe("reloadForStaleDeploy / reloadOnStaleAsset", () => {
         expect(reloadSpy).not.toHaveBeenCalled();
     });
 
-    it("ガード時刻を書き込めないなら reload しない (ループ防止)", () => {
+    it("回数を書き込めないなら reload しない (ループ防止)", () => {
         vi.spyOn(window.sessionStorage, "setItem").mockImplementationOnce(() => {
             throw new Error("quota exceeded");
         });
@@ -116,11 +201,11 @@ describe("installStaleDeployReloadHandlers", () => {
         vi.restoreAllMocks();
     });
 
-    it("vite:preloadError で reload し、preventDefault する", () => {
+    it("vite:preloadError で reload し、呼び出し側には元のエラーを渡す", () => {
         const event = new Event("vite:preloadError", { cancelable: true });
         window.dispatchEvent(event);
         expect(reloadSpy).toHaveBeenCalledTimes(1);
-        expect(event.defaultPrevented).toBe(true);
+        expect(event.defaultPrevented).toBe(false);
     });
 
     it("stale な unhandledrejection で reload し、preventDefault する", () => {

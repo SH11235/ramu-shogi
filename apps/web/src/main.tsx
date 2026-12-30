@@ -7,6 +7,7 @@ import { initializePositionService } from "./platform/position-service-bootstrap
 import {
     installStaleDeployReloadHandlers,
     reloadOnStaleAsset,
+    showStartupFailure,
 } from "./platform/stale-deploy-reload";
 import { applyThemeColor } from "./platform/theme-color";
 import { router } from "./router";
@@ -38,13 +39,6 @@ initLocale().then(
     (error: unknown) => {
         console.error(error);
         // デプロイで辞書のファイルが消えていれば新しい版を読み直す
-        if (reloadOnStaleAsset(error)) return;
-        // 辞書が無いので文は引けない。どの言語の人にも読めるよう日本語と英語を並べる
-        const message = document.createElement("p");
-        message.setAttribute("role", "alert");
-        message.style.padding = "2rem 1rem";
-        message.textContent =
-            "画面を読み込めませんでした。ページを読み直してください。 / The page failed to load. Please reload.";
-        rootElement.replaceChildren(message);
+        if (!reloadOnStaleAsset(error, true)) showStartupFailure();
     },
 );

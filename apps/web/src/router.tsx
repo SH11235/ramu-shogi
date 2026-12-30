@@ -9,14 +9,8 @@ import type {
 } from "@shogi/api-contract";
 import { t, tRich } from "@shogi/i18n";
 import { normalizeRshogiGameBrowserSearch } from "@shogi/ui/game-viewer/search";
-import {
-    createRootRoute,
-    createRoute,
-    createRouter,
-    Link,
-    lazyRouteComponent,
-    redirect,
-} from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, Link, redirect } from "@tanstack/react-router";
+import { useLayoutEffect, useState } from "react";
 import { AppProviders } from "./AppProviders";
 import { HeaderNav } from "./components/HeaderNav";
 import { LanguageMenu } from "./components/LanguageMenu";
@@ -24,7 +18,9 @@ import { NotFoundPage } from "./components/NotFoundPage";
 import { PageContainer } from "./components/PageContainer";
 import { PageHeader } from "./components/PageHeader";
 import { PageLoading } from "./components/PageLoading";
+import { lazyRouteComponent } from "./platform/lazy-route-component";
 import { startupLocale } from "./platform/locale";
+import { cancelStaleReload, reloadOnStaleAsset } from "./platform/stale-deploy-reload";
 import { handleLoaderResponse } from "./router-loader-utils";
 import { parseSearch, stringifySearch } from "./router-search";
 import { TSUME_LENGTHS, type TsumeLength } from "./tsume/tsumeLengths";
@@ -453,6 +449,10 @@ function DefaultErrorComponent({
     error: unknown;
     showOnlineLink?: boolean;
 }) {
+    // 新しい版を読み直すのを待つ間は、失敗と伝えない
+    const [isWaiting, setIsWaiting] = useState(false);
+    useLayoutEffect(() => setIsWaiting(reloadOnStaleAsset(error, true)), [error]);
+    if (isWaiting) return <DefaultPendingComponent />;
     return (
         <>
             <PageHeader
@@ -553,6 +553,11 @@ export const router = createRouter({
     defaultPendingComponent: DefaultPendingComponent,
     defaultErrorComponent: DefaultErrorComponent,
     defaultNotFoundComponent: () => <NotFoundPage />,
+});
+
+// 失敗した画面の読み直しを待つ間に別の画面へ移ったら、移った先を読み直さない
+router.subscribe("onBeforeNavigate", ({ fromLocation, pathChanged }) => {
+    if (fromLocation && pathChanged) cancelStaleReload();
 });
 
 declare module "@tanstack/react-router" {

@@ -1,26 +1,28 @@
+/// <reference lib="dom" />
 /**
- * デプロイで content-hash 付きアセット (wasm / dynamic import chunk) が差し替わると、
- * 旧 index.html / 旧バンドルを掴んだままのクライアントは消えた旧 hash を要求して 404 になる。
+ * デプロイで content-hash 付きアセット (JS / CSS / wasm) が差し替わると、別の版の index.html を掴んだ
+ * クライアントは、応えた版に無い hash を要求して 404 になる。起きる場面は 2 つある。
+ *   - 前の版の画面を開いたままだった。新しい index.html を取り直せば直る。
+ *   - デプロイの切り替え中だった。反映が全拠点に届くまでの数十秒は、リクエストごとに新旧どちらの版が
+ *     応えるか決まらないので、取り直した直後にも同じ 404 になる。間を空けて繰り返せば直る。
  * 配信設定 (wrangler.toml の not_found_handling = "none") で欠損 /assets/* は index.html にならず 404 になるため、
  * wasm streaming compile は "HTTP status code is not ok" で失敗する。
  *
- * stale 署名のときだけ新しい index.html を取りに full reload して回復する。
- * 真に壊れたデプロイ (全員が同じ 404) では reload ループになり得るので、
- * クールダウン内の再失敗では reload せず通常のエラー表示へ委ねる。
+ * 真に壊れたデプロイ (全員が同じ 404) では reload が終わらなくなるので、回数を使い切ったら
+ * reload せず通常のエラー表示へ委ねる。
  */
-
-const RELOAD_GUARD_KEY = "ramu-shogi:stale-asset-reloaded-at";
-// reload 直後に再び失敗する場合は新 hash でも直っていない (= stale ではなく恒久障害) とみなし、
-// この窓内では再 reload しない。
-const RELOAD_COOLDOWN_MS = 60_000;
 
 const STALE_ERROR_SIGNATURES = [
     // wasm streaming compile が 404 Response を受けたときの V8 メッセージ
     "http status code is not ok",
+    // wasm-bindgen の読み込み処理が 404 で投げる文言
+    "failed to fetch wasm: 404",
     // Vite dynamic import chunk が消えたときの表現 (Chromium / Firefox / Safari)
     "failed to fetch dynamically imported module",
     "error loading dynamically imported module",
     "importing a module script failed",
+    // 画面の JS と一緒に読む CSS が消えたときの Vite の表現
+    "unable to preload css",
 ];
 
 const toMessage = (error: unknown): string => {
@@ -37,42 +39,120 @@ export const isStaleAssetError = (error: unknown): boolean => {
     return STALE_ERROR_SIGNATURES.some((signature) => message.includes(signature));
 };
 
-const canReloadNow = (): boolean => {
-    if (typeof window === "undefined") return false;
+/**
+ * 回数と間隔に上限のある full reload。reload を始めるか予約したら (予約済みのときも) true。
+ *
+ * `canWait` は、画面を出せていないときだけ true にする。false なら、待ってから読み直す回には入らず false を返す
+ * (裏の読み込みの失敗で、操作している画面を途中で読み直さない)。
+ *
+ * 起動用の JS が 404 だとこのモジュールも動かないので、ビルド時に文字列にして index.html にも埋め込む。
+ * そのため外の変数を使わない。二つの写しが二重に数えないよう、予約のタイマーの ID は html 要素に持つ。
+ *
+ * 別のページへ移り始めた直後 (`recoverStartup` が時刻を記録する) は、読み直すと移動を取り消してしまうので先へ延ばす。
+ * 移動が済めば予約はページごと消え、離脱の確認で留まるか「戻る」で復元されれば、その後に読み直す。
+ */
+export function reloadForStaleDeploy(canWait = false): boolean {
+    // cancelStaleReload も同じキーを使う
+    const storageKey = "ramu-shogi:stale-asset-reloads";
+    // 前の版の画面なら 1 回目で直る。2 回目からは切り替えが終わるのを待つ
+    const delays = [0, 1_000, 2_000, 4_000, 8_000, 16_000];
+    // 最後の reload からこれだけ経った失敗は、別のデプロイによるものとして数え直す
+    const resetAfterMs = 60_000;
+    const leavingMs = 10_000;
+    const { dataset } = document.documentElement;
+    if (dataset.staleReload) return true;
+
+    const isLeaving = () => Date.now() - Number(dataset.leftAt ?? 0) < leavingMs;
+    const reload = () => {
+        if (isLeaving()) {
+            dataset.staleReload = String(window.setTimeout(reload, leavingMs));
+            return;
+        }
+        window.location.reload();
+        // 離脱の確認で留まると同じ画面が続くので、次の失敗から回復できるように印を外す
+        dataset.staleReload = String(
+            window.setTimeout(() => delete dataset.staleReload, leavingMs),
+        );
+    };
+
+    let delay: number | undefined;
     try {
-        const raw = window.sessionStorage.getItem(RELOAD_GUARD_KEY);
-        const last = raw ? Number.parseInt(raw, 10) : 0;
-        return !Number.isFinite(last) || Date.now() - last > RELOAD_COOLDOWN_MS;
+        const now = Date.now();
+        const [count, at] = (sessionStorage.getItem(storageKey) ?? "").split(":").map(Number);
+        const used = now - at < resetAfterMs ? count : 0;
+        delay = delays[used];
+        if (delay === undefined || ((delay > 0 || isLeaving()) && !canWait)) return false;
+        sessionStorage.setItem(storageKey, `${used + 1}:${now + delay}`);
     } catch {
-        // sessionStorage 不可 (private mode 等) ではループ防止のガードが効かないため reload しない
+        // sessionStorage を読み書きできない環境 (private mode 等) では回数を数えられないため reload しない
         return false;
     }
-};
-
-// reload 前にガード時刻を永続化する。書けたら true。
-// 書けない環境ではループ防止が成立しないため、呼び出し側は reload を見送る。
-const markReloaded = (): boolean => {
-    try {
-        window.sessionStorage.setItem(RELOAD_GUARD_KEY, String(Date.now()));
-        return true;
-    } catch {
-        return false;
-    }
-};
-
-/** ガード付き full reload。実際に reload を開始したら true。 */
-export const reloadForStaleDeploy = (): boolean => {
-    // ガードを読めない / 書けない環境では loop 防止が効かないため reload しない
-    if (!canReloadNow()) return false;
-    if (!markReloaded()) return false;
-    window.location.reload();
+    if (delay === 0) reload();
+    else dataset.staleReload = String(window.setTimeout(reload, delay));
     return true;
+}
+
+/**
+ * 予約した reload をやめ、使わなかった回数を戻す。利用者がアプリの中で別の画面へ移り始めたときに使う。
+ */
+export const cancelStaleReload = (): void => {
+    const storageKey = "ramu-shogi:stale-asset-reloads";
+    const { dataset } = document.documentElement;
+    if (!dataset.staleReload) return;
+    window.clearTimeout(Number(dataset.staleReload));
+    delete dataset.staleReload;
+    try {
+        const [count, at] = (sessionStorage.getItem(storageKey) ?? "").split(":").map(Number);
+        if (count > 0) sessionStorage.setItem(storageKey, `${count - 1}:${at}`);
+    } catch {
+        // 回数を戻せなくても、読み直せる回数が減るだけで済む
+    }
 };
 
-/** error が stale 署名のときだけガード付き reload する。reload を開始したら true。 */
-export const reloadOnStaleAsset = (error: unknown): boolean => {
+/** 起動できなかったことを伝える。index.html にも埋め込むので外の変数を使わない。 */
+export function showStartupFailure(): void {
+    // 辞書を読めていないので文は引けない。どの言語の人にも読めるよう日本語と英語を並べる
+    const message = document.createElement("p");
+    message.setAttribute("role", "alert");
+    message.style.padding = "2rem 1rem";
+    message.textContent =
+        "画面を読み込めませんでした。ページを読み直してください。 / The page failed to load. Please reload.";
+    document.getElementById("root")?.replaceChildren(message);
+}
+
+/**
+ * index.html が直接読む JS と CSS の取得の失敗を拾う。起動用の JS より先に登録する必要があるので、
+ * index.html に埋め込んで使う。外の変数を使わない。
+ */
+export function recoverStartup(
+    reload: (canWait: boolean) => boolean,
+    showFailure: () => void,
+): void {
+    // Firefox は別のページへ移り始めると取得中の JS を中断し、404 と同じ失敗にするので、見分けるために記録する
+    window.addEventListener("beforeunload", () => {
+        document.documentElement.dataset.leftAt = String(Date.now());
+    });
+    // 取得の失敗の error イベントは bubble しないので capture で受ける
+    window.addEventListener(
+        "error",
+        ({ target }) => {
+            let url: string;
+            if (target instanceof HTMLScriptElement && target.type === "module") url = target.src;
+            else if (target instanceof HTMLLinkElement && target.rel === "stylesheet")
+                url = target.href;
+            else return;
+            if (new URL(url, location.href).origin !== location.origin) return;
+            // CSS だけが欠けたときは、読み直しを使い切っても本文と操作は残るので失敗の文に替えない
+            if (!reload(true) && target instanceof HTMLScriptElement) showFailure();
+        },
+        true,
+    );
+}
+
+/** error が stale 署名のときだけ `reloadForStaleDeploy` を呼ぶ。reload を始めるか予約したら true。 */
+export const reloadOnStaleAsset = (error: unknown, canWait = false): boolean => {
     if (!isStaleAssetError(error)) return false;
-    return reloadForStaleDeploy();
+    return reloadForStaleDeploy(canWait);
 };
 
 /**
@@ -106,8 +186,9 @@ export const installStaleDeployReloadHandlers = (): void => {
     handlersInstalled = true;
 
     // Vite が dispatch する chunk preload 失敗イベント。発火時点で stale 確定なので署名チェック不要。
-    window.addEventListener("vite:preloadError", (event) => {
-        if (reloadForStaleDeploy()) event.preventDefault();
+    // preventDefault すると import が undefined で成功し、呼び出し側が stale と見分けられなくなるので呼ばない。
+    window.addEventListener("vite:preloadError", () => {
+        reloadForStaleDeploy();
     });
 
     window.addEventListener("unhandledrejection", (event) => {

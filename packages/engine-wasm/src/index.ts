@@ -380,7 +380,14 @@ export const defaultWasmModuleUrl: URL = new URL("../pkg/engine_wasm_bg.wasm", i
 export const ensureWasmModule = (wasmModule?: WasmModuleSource): Promise<void> => {
     if (!wasmModuleReady) {
         const moduleOrPath = wasmModule ?? defaultWasmModuleUrl;
-        wasmModuleReady = initWasmModule({ module_or_path: moduleOrPath }).then(() => undefined);
+        wasmModuleReady = initWasmModule({ module_or_path: moduleOrPath }).then(
+            () => undefined,
+            (error: unknown) => {
+                // 取得の失敗は一時的なことがあるので、次に呼ばれたらやり直す
+                wasmModuleReady = null;
+                throw error;
+            },
+        );
     }
     return wasmModuleReady;
 };
