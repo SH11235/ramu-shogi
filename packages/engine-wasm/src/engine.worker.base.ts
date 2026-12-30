@@ -708,13 +708,21 @@ export function createEngineWorker(bindings: WasmWorkerBindings) {
                         throw new Error("解析セッションが一致しません");
                     const descriptor = bindings.prepareAnalysis(command.resume, command.budget);
                     analysisSession = command.sessionId;
-                    ctx.postMessage({
+                    const prepared = {
                         type: "analysisPrepared",
                         requestId,
                         sessionId: command.sessionId,
                         ...descriptor,
-                        buffer: wasmExports.memory.buffer,
-                    });
+                    };
+                    // buffer だけを渡すと Chromium で終了済みの大きな領域が回収されにくい。
+                    // Memory ごと共有しても線形メモリの内容はコピーされない。
+                    try {
+                        ctx.postMessage({ ...prepared, buffer: wasmExports.memory });
+                    } catch (error) {
+                        if (!(error instanceof DOMException && error.name === "DataCloneError"))
+                            throw error;
+                        ctx.postMessage({ ...prepared, buffer: wasmExports.memory.buffer });
+                    }
                     break;
                 }
                 case "runAnalysis": {

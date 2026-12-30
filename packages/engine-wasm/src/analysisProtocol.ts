@@ -16,7 +16,7 @@ export type AnalysisMessage =
           sessionId: string;
           runId: number;
           address: number;
-          buffer: SharedArrayBuffer;
+          buffer: WebAssembly.Memory | SharedArrayBuffer;
       }
     | { type: "analysisInfo"; sessionId: string; runId: number; info: EngineInfoEvent }
     | { type: "analysisFinished"; result: AnalysisFinished }
