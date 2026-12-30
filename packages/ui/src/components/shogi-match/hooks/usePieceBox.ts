@@ -36,6 +36,7 @@ export function usePieceBox({
     setFromSquare,
     applyEditedPosition,
     setPiecePromotion,
+    showSenteSide,
 }: {
     editAllowed: boolean;
     position: PositionState;
@@ -48,6 +49,8 @@ export function usePieceBox({
     setFromSquare: (square: Square | null) => void;
     applyEditedPosition: (next: PositionState) => unknown;
     setPiecePromotion: (square: Square, promoted: boolean) => void;
+    /** 先手が手前に来る向きにする */
+    showSenteSide: () => void;
 }): PieceBoxConfig {
     const movingPiece = fromSquare ? position.board[fromSquare] : null;
     const moving = fromSquare && movingPiece ? { square: fromSquare, piece: movingPiece } : null;
@@ -83,6 +86,8 @@ export function usePieceBox({
             if (!editAllowed) return;
             release();
             applyEditedPosition(arrangeFromBox(positionRef.current, arrangement));
+            // 詰将棋は攻め方の先手を手前にして読む。
+            if (arrangement === "tsume") showSenteSide();
         },
     };
 }

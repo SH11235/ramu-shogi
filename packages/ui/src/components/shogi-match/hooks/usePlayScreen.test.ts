@@ -78,6 +78,7 @@ function renderPlayScreen(overrides: Partial<PlayScreenOptions> = {}, reactStric
         handleEnterEditMode: vi.fn(async () => {}),
         handleStartReview: vi.fn(async () => true),
         applyEditedPosition: vi.fn(),
+        editOriginal: null,
         importSfen: vi.fn(() => imported.promise),
         ...overrides,
     } as unknown as PlayScreenOptions;
@@ -401,5 +402,51 @@ describe("usePlayScreen の対局の記録", () => {
             }),
         );
         expect(onChange).not.toHaveBeenCalled();
+    });
+});
+
+describe("usePlayScreen の開始局面の編集", () => {
+    const CUSTOM = "4k4/9/9/9/9/9/9/9/4K4 b - 1";
+
+    it("編集をやめると、始めたときの局面に戻してから閉じる", () => {
+        const { hook, options } = renderPlayScreen({ playPhase: "editing" });
+        hook.result.current?.cancelPositionEditor();
+        expect(hook.result.current?.hasEdits).toBe(false);
+        expect(options.applyEditedPosition).not.toHaveBeenCalled();
+        expect(options.setPositionEditOpen).toHaveBeenLastCalledWith(false);
+
+        const editOriginal = { ...options.position, turn: "gote" as const };
+        hook.rerender({ ...options, editOriginal });
+        expect(hook.result.current?.hasEdits).toBe(true);
+        hook.result.current?.cancelPositionEditor();
+        expect(options.applyEditedPosition).toHaveBeenCalledExactlyOnceWith(editOriginal);
+    });
+
+    it("編集した局面だけを、開いているかどうかと一緒に知らせる", () => {
+        const onPlayStartEdited = vi.fn();
+        const { hook, options } = renderPlayScreen({ onPlayStartEdited });
+        const show = (next: Partial<PlayScreenOptions>) => {
+            onPlayStartEdited.mockClear();
+            hook.rerender({ ...options, ...next });
+            return onPlayStartEdited.mock.calls;
+        };
+        expect(onPlayStartEdited).toHaveBeenLastCalledWith(null);
+        expect(show({ playPhase: "editing", startSfen: CUSTOM })).toEqual([
+            [{ sfen: CUSTOM, editing: true }],
+        ]);
+        expect(show({ startSfen: CUSTOM })).toEqual([[{ sfen: CUSTOM, editing: false }]]);
+        const rookHandicap = "lnsgkgsnl/7b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1";
+        expect(show({ startSfen: rookHandicap })).toEqual([[null]]);
+        expect(show({ startSfen: CUSTOM, playPhase: "playing" })).toEqual([]);
+    });
+
+    it("控えた局面を読み終えたら編集を開き、読めずに平手で始まったら開かない", () => {
+        const restored = renderPlayScreen({ openEditorOnReady: true, positionReady: false });
+        expect(restored.options.setPositionEditOpen).not.toHaveBeenCalled();
+        restored.hook.rerender({ ...restored.options, positionReady: true, startSfen: CUSTOM });
+        expect(restored.options.setPositionEditOpen).toHaveBeenCalledExactlyOnceWith(true);
+
+        const broken = renderPlayScreen({ openEditorOnReady: true });
+        expect(broken.options.setPositionEditOpen).not.toHaveBeenCalled();
     });
 });

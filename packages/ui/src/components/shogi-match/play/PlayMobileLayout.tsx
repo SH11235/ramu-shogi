@@ -3,7 +3,7 @@
  *
  * 進み具合ごとに縦に並べる:
  * - 設定: 設定の欄だけ（盤は出さない。設定と対局開始を 1 画面に収める）
- * - 局面編集: 盤 → 編集の欄
+ * - 局面編集: 盤 → 編集の欄（横に倒したスマホでは、盤の右に編集の欄）
  * - 対局中: 相手の帯 → 盤 → 自分の帯（入る画面だけ） → 操作
  * - 終局後: 盤 → 棋譜の送り → 結果の欄
  *
@@ -18,10 +18,12 @@ import { BottomSheet } from "../components/BottomSheet";
 import { KIFU_NAV_STEP_TEN } from "../components/KifuNavigationToolbar";
 import { MobileBoardSection } from "../components/MobileBoardSection";
 import { MobileNavigation } from "../components/MobileNavigation";
+import { PCBoardContent } from "../components/PCBoardContent";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useNavigation } from "../contexts/NavigationContext";
-import { useMediaQuery } from "../hooks/useMediaQuery";
+import { useIsLandscapePhone, useMediaQuery } from "../hooks/useMediaQuery";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
+import { remainingInBox } from "../utils/pieceBox";
 import { PlayAdvancedSettings } from "./PlayAdvancedSettings";
 import {
     PlayBoardTools,
@@ -39,7 +41,11 @@ import { PlayMyStatus, PlayPlayerBar, useHasMyStatus } from "./PlayPlayerBar";
 import { PlayResultCard, PlayResultHeadline } from "./PlayResult";
 import { PlayResultDialog } from "./PlayResultDialog";
 import { PlaySetupPanel } from "./PlaySetupPanel";
-import { fitsMyBarBelowBoard, useStableBoardMaxWidth } from "./useStableBoardMaxWidth";
+import {
+    editingScreenHeight,
+    fitsMyBarBelowBoard,
+    useStableBoardMaxWidth,
+} from "./useStableBoardMaxWidth";
 
 interface PlayMobileLayoutProps {
     candidateNote: string | null;
@@ -89,7 +95,10 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
     const hasEngine = sides.sente.role === "engine" || sides.gote.role === "engine";
     const showReading = hasEngine && displaySettings.showEngineReading;
 
-    const { maxWidth: boardMaxWidth, spareHeight } = useStableBoardMaxWidth();
+    const editsBesideBoard = useIsLandscapePhone() && isEditing;
+    const { maxWidth: boardMaxWidth, spareHeight } = useStableBoardMaxWidth(
+        isEditing ? editingScreenHeight : undefined,
+    );
     // 自分の帯は、盤を縮めずに盤の下へ入る背の高い画面だけ出す。入らない画面では、時間を操作の帯の右に出す。
     const hasMyStatus = useHasMyStatus(!isVsAi);
     const showMyBar =
@@ -108,8 +117,8 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
             // ブラウザのバー込みで高さ 553px の端末（iPhone SE など）でも縦にはみ出さない大きさ。
             // CSS の上限は、測れない環境での代わり。
             // 設定中は隠すだけにして、対局を始めたときに盤を作り直さない。
-            className={`relative mx-auto w-full ${isEditing ? "max-w-[max(260px,calc(100svh-430px))]" : "max-w-[max(267px,calc(100svh-339px))] [@media(max-height:600px)]:max-w-[max(267px,calc(100svh-307px))]"} justify-center ${phase === "setup" ? "hidden" : "flex"}`}
-            style={isEditing ? undefined : { maxWidth: boardMaxWidth }}
+            className={`relative mx-auto w-full ${isEditing ? "max-w-[max(267px,calc(100svh-283px))]" : "max-w-[max(267px,calc(100svh-339px))] [@media(max-height:600px)]:max-w-[max(267px,calc(100svh-307px))]"} justify-center ${phase === "setup" ? "hidden" : "flex"}`}
+            style={{ maxWidth: boardMaxWidth }}
         >
             <MobileBoardSection
                 grid={grid}
@@ -146,9 +155,59 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
                 passRights={position.passRights}
                 turn={position.turn}
                 minCellSize={26}
+                // 編集の帯の分、盤の下の見えない筋の行を詰めて盤を広く取る。
+                balanceBottomLabelSpace={!isEditing}
             />
         </div>
     );
+
+    if (editsBesideBoard) {
+        return (
+            <div
+                ref={rootRef}
+                // 盤は画面の高さに合わせ、狭い画面では右の欄に 270px を残す。盤の列の幅はマスの 10.6 倍 + 87px。
+                className="flex w-full min-w-0 items-start justify-center gap-3 bg-background pb-[max(env(safe-area-inset-bottom),8px)] pl-[max(env(safe-area-inset-left),8px)] pr-[max(env(safe-area-inset-right),8px)] text-wafuu-sumi [--shogi-cell-size:clamp(26px,min(calc((100svh-84px)/9),calc((100vw-385px)/10.6)),52px)]"
+            >
+                <h1 data-play-heading tabIndex={-1} className="sr-only">
+                    {t("match.playControls.editPositionButton")}
+                </h1>
+                <div
+                    ref={boardSectionRef}
+                    className={cn("relative w-fit shrink-0", isDraggingPiece && "touch-none")}
+                >
+                    <PCBoardContent
+                        grid={grid}
+                        flipBoard={flipBoard}
+                        lastMove={lastMove}
+                        selection={selection}
+                        promotionSelection={promotionSelection}
+                        displaySettings={displaySettings}
+                        isEditModeActive
+                        isMatchRunning={isMatchRunning}
+                        hideEmptyHandPieces={false}
+                        editFromSquare={editFromSquare}
+                        candidateNote={null}
+                        onSquareSelect={handleSquareSelect}
+                        onPromotionChoice={handlePromotionChoice}
+                        onHandSelect={handleHandSelect}
+                        onPiecePointerDown={handlePiecePointerDown}
+                        onPieceTogglePromote={handlePieceTogglePromote}
+                        onHandPiecePointerDown={handleHandPiecePointerDown}
+                        onIncrementHand={handleIncrementHand}
+                        onDecrementHand={handleDecrementHand}
+                        getBoxRemaining={(owner, piece) => remainingInBox(position, owner, piece)}
+                        topHand={{ ...getHandInfo("top"), isAI: false }}
+                        bottomHand={{ ...getHandInfo("bottom"), isAI: false }}
+                        handSize="medium"
+                        handPlacement="sides"
+                        handFrame="outline"
+                        balanceBottomLabelSpace={false}
+                    />
+                </div>
+                <PlayPositionEditorPanel layout="column" className="max-w-xs flex-1" />
+            </div>
+        );
+    }
 
     return (
         <div
@@ -161,30 +220,27 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
             {/* 盤の上: 段階ごとの内容。盤そのものは、どの段階でも下の 1 か所に置く
                 （段階が変わっても盤を作り直さない）。 */}
             {phase === "setup" && (
-                <>
-                    <PlayMessage />
-                    <PlaySetupPanel
-                        rows
-                        renderAdvancedSettings={(trigger) => (
-                            <BottomSheet
-                                open={isAdvancedOpen}
-                                onOpenChange={setIsAdvancedOpen}
-                                title={t("match.playLayout.advancedSettingsButton")}
-                                height="full"
-                                trigger={trigger}
-                                autoFocus
-                            >
-                                <div className="px-1 pb-4">
-                                    <PlayAdvancedSettings
-                                        onDisplaySettingsChange={onDisplaySettingsChange}
-                                        devTools={devTools}
-                                    />
-                                </div>
-                            </BottomSheet>
-                        )}
-                        className="flex-1 px-2 pt-3"
-                    />
-                </>
+                <PlaySetupPanel
+                    rows
+                    renderAdvancedSettings={(trigger) => (
+                        <BottomSheet
+                            open={isAdvancedOpen}
+                            onOpenChange={setIsAdvancedOpen}
+                            title={t("match.playLayout.advancedSettingsButton")}
+                            height="full"
+                            trigger={trigger}
+                            autoFocus
+                        >
+                            <div className="px-1 pb-4">
+                                <PlayAdvancedSettings
+                                    onDisplaySettingsChange={onDisplaySettingsChange}
+                                    devTools={devTools}
+                                />
+                            </div>
+                        </BottomSheet>
+                    )}
+                    className="flex-1 px-2 pt-3 [@media(max-height:600px)]:pt-1"
+                />
             )}
             {/* 局面編集では、盤と持ち駒を広く取るため見出しと盤の横の操作（盤の向き・着手音）を出さない。
                 見出しは段階が変わったときのフォーカスの行き先として、読み上げにだけ残す。 */}
@@ -229,8 +285,8 @@ export function PlayMobileLayout({ candidateNote, devTools }: PlayMobileLayoutPr
             )}
 
             {/* 盤の下: 段階ごとの内容。 */}
-            {/* 先に指す人と、編集を終える操作は、画面の下端に留める（編集の知らせもその中に出す）。 */}
-            {isEditing && <PlayPositionEditorPanel hideHeading stickyPrimary className="px-2" />}
+            {/* 編集の操作と知らせは、画面の下端に留める。 */}
+            {isEditing && <PlayPositionEditorPanel layout="bar" className="px-2" />}
             {phase === "finished" && (
                 <>
                     <div

@@ -1,8 +1,13 @@
-import type { NnueSelection, Player, PresetWithStatus } from "@shogi/app-core";
+import {
+    createInitialPositionState,
+    type NnueSelection,
+    type Player,
+    type PresetWithStatus,
+} from "@shogi/app-core";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MatchSettingsProvider } from "../contexts/MatchSettingsContext";
 import type { ClockSettings } from "../hooks/useClockManager";
 import { type PlayScreenConfig, ShogiMatchProvider } from "../ShogiMatchContext";
@@ -10,9 +15,17 @@ import type { EngineSearchLimit, EngineSearchLimits, SideSetting } from "../type
 import { DEFAULT_DISPLAY_SETTINGS, DEFAULT_PASS_RIGHTS_SETTINGS } from "../types";
 import { PlaySetupPanel } from "./PlaySetupPanel";
 
+const matchState = vi.hoisted(() => ({ position: null as unknown }));
 vi.mock("../contexts/MatchStateContext", () => ({
-    useMatchState: () => ({ displaySettings: DEFAULT_DISPLAY_SETTINGS }),
+    useMatchState: () => ({
+        displaySettings: DEFAULT_DISPLAY_SETTINGS,
+        message: null,
+        ...matchState,
+    }),
 }));
+beforeEach(() => {
+    matchState.position = createInitialPositionState();
+});
 
 const HUMAN: SideSetting = { role: "human" };
 const AI: SideSetting = { role: "engine", engineId: "wasm" };
@@ -132,7 +145,9 @@ function renderPanel(
         limit,
         aiClock,
         onStarted,
+        play: playOverrides,
     }: {
+        play?: Partial<PlayScreenConfig>;
         startMatch?: () => Promise<void>;
         gote?: NnueSelection;
         limit?: EngineSearchLimit;
@@ -149,6 +164,7 @@ function renderPanel(
         startMatch,
         playerNames: { sente: "あなた", gote: "AI" },
         editTurn: "sente",
+        ...playOverrides,
     } as unknown as PlayScreenConfig;
     render(
         <Harness
@@ -185,6 +201,31 @@ describe("PlaySetupPanel の開始ボタン", () => {
         expect(button.getAttribute("aria-busy")).toBe("true");
         // 押せないボタンからフォーカスが外れても読み上げられるよう、ボタンの外の領域にも出す。
         expect(screen.getByRole("status").textContent).toBe(text);
+    });
+
+    it("対局できない局面では押せず、名前は変えずに理由を中に出す", () => {
+        const position = createInitialPositionState();
+        position.board["5i"] = null;
+        matchState.position = position;
+        renderPanel(null);
+        const button = screen.getByRole<HTMLButtonElement>("button", { name: "対局開始" });
+        expect(button.disabled).toBe(true);
+        const reason = document.getElementById(button.getAttribute("aria-describedby") ?? "");
+        expect(reason?.textContent).toBe("先手の玉がないので対局はできません");
+        expect(button.contains(reason)).toBe(true);
+    });
+
+    it("指定の局面のときだけ、選択欄の隣から編集を開き直せる", () => {
+        const openPositionEditor = vi.fn();
+        renderPanel(null, undefined, {
+            play: {
+                isCustomStart: true,
+                startSfen: "4k4/9/9/9/9/9/9/9/4K4 b - 1",
+                openPositionEditor,
+            },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "局面を直す" }));
+        expect(openPositionEditor).toHaveBeenCalledOnce();
     });
 
     it("どの待ちの文言も見えないまま升に重ね、押す前から一番高い高さを取っておく", () => {

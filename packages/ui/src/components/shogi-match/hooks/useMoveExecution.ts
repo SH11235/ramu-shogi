@@ -77,8 +77,6 @@ interface UseMoveExecutionProps {
     editFromSquare: Square | null;
     /** 編集モードの移動元マスを設定する */
     setEditFromSquare: (square: Square | null) => void;
-    /** 編集ツール */
-    editTool: "place" | "erase";
     /** 編集する駒種 */
     editPieceType: PieceType | null;
     /** 編集する駒種を設定する */
@@ -90,7 +88,7 @@ interface UseMoveExecutionProps {
     /** 駒を配置する関数 */
     placePieceAt: (
         square: Square,
-        piece: { owner: Player; type: PieceType; promoted?: boolean } | null,
+        piece: { owner: Player; type: PieceType; promoted?: boolean },
         options?: { fromSquare?: Square; fromBox?: boolean },
     ) => boolean;
     /** 手の処理中フラグのref */
@@ -150,7 +148,6 @@ export function useMoveExecution({
     setLastAddedBranchInfo,
     editFromSquare,
     setEditFromSquare,
-    editTool,
     editPieceType,
     setEditPieceType,
     editOwner,
@@ -247,16 +244,16 @@ export function useMoveExecution({
                 setEditFromSquare(null);
                 return true;
             }
+            if (position.board[sq]?.owner === moving.owner) {
+                // 自分の駒があるマスへは動かせないので、その駒の選び直しとして扱う。
+                setMessage(null);
+                setEditFromSquare(sq);
+                return true;
+            }
             const ok = placePieceAt(sq, moving, { fromSquare: from });
             if (ok) {
                 setEditFromSquare(null);
             }
-            return true;
-        }
-
-        // 削除モード：駒を削除
-        if (editTool === "erase") {
-            placePieceAt(sq, null);
             return true;
         }
 
@@ -276,6 +273,7 @@ export function useMoveExecution({
 
         // 盤上の駒をクリックで移動元として選択
         if (current) {
+            setMessage(null);
             setEditPieceType(null);
             setEditFromSquare(sq);
             return true;

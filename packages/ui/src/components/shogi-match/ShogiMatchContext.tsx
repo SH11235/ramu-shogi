@@ -41,6 +41,10 @@ export interface PlayScreenConfig {
     /** 開始局面の編集を開く・閉じる */
     openPositionEditor: () => void;
     closePositionEditor: () => void;
+    /** 編集を始める前の局面に戻して、編集を閉じる */
+    cancelPositionEditor: () => void;
+    /** 開始局面の編集で、始めたときから局面が変わっているか */
+    hasEdits: boolean;
     /** 平手の開始局面に戻す */
     resetToStartpos: () => void;
     /** 開始局面の編集で使う駒箱 */

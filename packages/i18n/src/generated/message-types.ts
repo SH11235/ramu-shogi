@@ -1694,9 +1694,7 @@ export interface MessageArgs {
     "match.gameResultDialog.resignationReason": { "name": string | number };
     "match.gameResultDialog.timeoutReason": { "name": string | number };
     "match.gameResultDialog.title": undefined;
-    "match.handPieces.decreasePieceButton": { "piece": string | number };
     "match.handPieces.decreaseSidePieceButton": { "piece": string | number; "side": string | number };
-    "match.handPieces.increasePieceButton": { "piece": string | number };
     "match.handPieces.increaseSidePieceButton": { "piece": string | number; "side": string | number };
     "match.handPieces.ownedPieceLabel": { "piece": string | number; "side": string | number };
     "match.handPieces.pieceCountLabel": { "count": number; "piece": string | number; "side": string | number };
@@ -1995,7 +1993,6 @@ export interface MessageArgs {
     "match.pieceBox.pieceLabel": { "count": number; "piece": string | number; "side": string | number };
     "match.pieceBox.placeStatus": undefined;
     "match.pieceBox.promoteButton": undefined;
-    "match.pieceBox.releaseButton": undefined;
     "match.pieceBox.remainingLabel": undefined;
     "match.pieceBox.returnButton": undefined;
     "match.pieceBox.title": undefined;
@@ -2091,19 +2088,13 @@ export interface MessageArgs {
     "match.positionEditor.dropError": undefined;
     "match.positionEditor.finishPlacementButton": undefined;
     "match.positionEditor.fixPositionButton": undefined;
-    "match.positionEditor.inactiveKingInCheckError": undefined;
     "match.positionEditor.kingCountError": undefined;
-    "match.positionEditor.kingInHandError": undefined;
     "match.positionEditor.kingMissingError": { "side": string | number };
     "match.positionEditor.noKingsError": undefined;
     "match.positionEditor.promotionError": { "piece": string | number };
-    "match.positionEditor.removeKingError": undefined;
     "match.positionEditor.resetError": { "error": string | number };
-    "match.positionEditor.resetSuccess": undefined;
     "match.positionEditor.rolledBackError": { "error": string | number };
     "match.positionEditor.sideInCheckError": { "side": string | number };
-    "match.positionEditor.sidePieceLimitError": { "count": number; "piece": string | number; "side": string | number };
-    "match.positionEditor.stuckPieceError": { "side": string | number };
     "match.positionEditor.totalPieceLimitError": { "count": number; "piece": string | number };
     "match.positionEditor.unmovablePieceError": { "side": string | number };
     "match.positionSnapshot.currentPositionLabel": undefined;
@@ -2230,7 +2221,6 @@ export interface MessageArgs {
     "match.setup.sideAiTimeLabel": { "side": string | number };
     "match.setup.sideShortLabel": undefined;
     "match.setup.skillLevelValue": { "level": number };
-    "match.setup.specifiedPositionOption": undefined;
     "match.setup.startButton": undefined;
     "match.setup.startPositionLabel": undefined;
     "match.setup.startPositionTabLabel": undefined;

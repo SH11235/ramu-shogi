@@ -57,6 +57,8 @@ interface PCBoardContentProps {
     onHandPiecePointerDown?: (owner: Player, pieceType: PieceType, e: React.PointerEvent) => void;
     onIncrementHand?: (owner: Player, piece: PieceType) => void;
     onDecrementHand?: (owner: Player, piece: PieceType) => void;
+    /** 駒箱に残っている枚数（持ち駒をまだ増やせるか） */
+    getBoxRemaining?: (owner: Player, piece: PieceType) => number;
 
     // === 持ち駒情報（親で事前計算） ===
     topHand: HandInfo;
@@ -66,7 +68,7 @@ interface PCBoardContentProps {
     passRightsSettings?: PassRightsSettings;
     passRights?: { sente: number; gote: number };
     turn?: Player;
-    /** 持ち駒の欄の大きさ（省略時は、編集中は "edit"、それ以外は "normal"） */
+    /** 持ち駒の欄の大きさ（省略時は "normal"） */
     handSize?: "compact" | "medium" | "normal";
     /**
      * 持ち駒の置き場所。"rows" は盤の上下に横長で、"sides" は盤の左右に縦長で置く
@@ -119,6 +121,7 @@ export function PCBoardContent({
     onHandPiecePointerDown,
     onIncrementHand,
     onDecrementHand,
+    getBoxRemaining,
     topHand,
     bottomHand,
     passRightsSettings,
@@ -138,11 +141,8 @@ export function PCBoardContent({
     const sides = handPlacement === "sides";
     // 縦の駒台は盤と同じ高さの場所に固定する（駒の数で場所が伸び縮みしないように）。上側の駒は上に、
     // 下側の駒は下に（それぞれ持ち主の近くに）寄せる。幅も空のときから同じだけ取る（盤が横に動かないように）。
-    // 駒（マスの 0.8 倍）に、駒の枠と欄の余白・枠線でおよそ 20px。編集中は横に並べる ± の 2 つ（24px × 2）と
-    // 間を足して 72px。
-    const sideZoneClass = isEditModeActive
-        ? "w-[calc(var(--shogi-cell-size,48px)*0.8+72px)]"
-        : "w-[calc(var(--shogi-cell-size,48px)*0.8+20px)]";
+    // 駒（マスの 0.8 倍）に、駒の枠と欄の余白・枠線でおよそ 20px。編集中も同じ幅にして、編集の出入りで盤を動かさない。
+    const sideZoneClass = "w-[calc(var(--shogi-cell-size,48px)*0.8+20px)]";
     const topHandBlock = (
         <div
             data-zone={`hand-${topHand.owner}`}
@@ -164,8 +164,11 @@ export function PCBoardContent({
                 onDecrement={
                     onDecrementHand ? (piece) => onDecrementHand(topHand.owner, piece) : undefined
                 }
+                getBoxRemaining={
+                    getBoxRemaining && ((piece) => getBoxRemaining(topHand.owner, piece))
+                }
                 flipBoard={flipBoard}
-                size={isEditModeActive ? "edit" : handSize}
+                size={handSize}
                 isAI={topHand.isAI}
                 vertical={sides}
                 verticalAlign="start"
@@ -264,8 +267,11 @@ export function PCBoardContent({
                         ? (piece) => onDecrementHand(bottomHand.owner, piece)
                         : undefined
                 }
+                getBoxRemaining={
+                    getBoxRemaining && ((piece) => getBoxRemaining(bottomHand.owner, piece))
+                }
                 flipBoard={flipBoard}
-                size={isEditModeActive ? "edit" : handSize}
+                size={handSize}
                 isAI={bottomHand.isAI}
                 vertical={sides}
                 verticalAlign="end"

@@ -130,7 +130,6 @@ function renderControls({ isPaused = false, isEditMode = false } = {}) {
         setGameResult: vi.fn(),
         setShowResultDialog: vi.fn(),
         setEditFromSquare: vi.fn(),
-        setEditTool: vi.fn(),
         setEditPromoted: vi.fn(),
         setEditOwner: vi.fn(),
         setEditPieceType: vi.fn(),

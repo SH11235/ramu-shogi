@@ -133,8 +133,6 @@ interface UseGameControlsProps {
     setShowResultDialog: (show: boolean) => void;
     /** 編集モードの移動元マスを設定する */
     setEditFromSquare: (square: Square | null) => void;
-    /** 編集ツールを設定する */
-    setEditTool: (tool: "place" | "erase") => void;
     /** 編集駒の成り状態を設定する */
     setEditPromoted: (promoted: boolean) => void;
     /** 編集駒の所有者を設定する */
@@ -212,7 +210,6 @@ export function useGameControls({
     setGameResult,
     setShowResultDialog,
     setEditFromSquare,
-    setEditTool,
     setEditPromoted,
     setEditOwner,
     setEditPieceType,
@@ -486,7 +483,6 @@ export function useGameControls({
                 setIsMatchRunning(false);
                 setIsEditMode(true);
                 setEditFromSquare(null);
-                setEditTool("place");
                 setEditPromoted(false);
                 setEditOwner("sente");
                 setEditPieceType(null);

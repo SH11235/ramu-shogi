@@ -90,7 +90,6 @@ function setup(mode: Mode, options: SetupOptions = {}) {
                 setLastAddedBranchInfo: () => {},
                 editFromSquare: null,
                 setEditFromSquare: () => {},
-                editTool: "place",
                 editPieceType: null,
                 setEditPieceType: () => {},
                 editOwner: "sente",

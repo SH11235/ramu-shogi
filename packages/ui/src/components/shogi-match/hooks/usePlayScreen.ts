@@ -6,7 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useScreenWakeLock } from "../../../hooks/useScreenWakeLock";
 import { useUsageTracker } from "../../../providers/UsageContext";
 import type { PlayRecord } from "../../../record/playRecord";
-import { isHirateStart } from "../play/startPositions";
+import { findStartPosition, isHirateStart } from "../play/startPositions";
 import type { PlayPhase, PlayScreenConfig } from "../ShogiMatchContext";
 import type { EngineOption, SideSetting } from "../types";
 import { matchStartEvent } from "../usageEvents";
@@ -41,6 +41,10 @@ interface UsePlayScreenOptions
     playPhase: PlayPhase;
     onPlayPhaseChange?: (phase: PlayPhase) => void;
     onPlayReady?: () => void;
+    /** 盤の準備ができたら、読み込んだ指定の局面を開始局面の編集で開くか */
+    openEditorOnReady?: boolean;
+    /** 設定中・編集中の開始局面を知らせる。平手と選択肢にある駒落ちは null */
+    onPlayStartEdited?: (start: EditedStart | null) => void;
     playSetupFooter?: ReactNode;
     liveSearch: PlayScreenConfig["liveSearch"];
     positionRef: { current: PositionState };
@@ -73,10 +77,19 @@ interface UsePlayScreenOptions
     handleEnterEditMode: () => Promise<void>;
     handleStartReview: ReturnType<typeof useGameControls>["handleStartReview"];
     applyEditedPosition: (next: PositionState) => void;
+    /** 編集を始めたときの局面（変わっていなければ null） */
+    editOriginal: PositionState | null;
     importSfen: (sfen: string, moves: string[]) => Promise<void>;
     /** 対局の記録を残す・続きから始めるのに使うもの */
     recorder: PlayRecorder;
     onOpenAsStudy?: (tree: KifuTree, info: { players?: { sente?: string; gote?: string } }) => void;
+}
+
+/** 編集して決めた（決めている途中の）開始局面。 */
+export interface EditedStart {
+    sfen: string;
+    /** 編集の欄を開いているか */
+    editing: boolean;
 }
 
 /**
@@ -88,6 +101,8 @@ export function usePlayScreen({
     playPhase,
     onPlayPhaseChange,
     onPlayReady,
+    openEditorOnReady = false,
+    onPlayStartEdited,
     playSetupFooter,
     liveSearch,
     message,
@@ -131,6 +146,7 @@ export function usePlayScreen({
     handleEnterEditMode,
     handleStartReview,
     applyEditedPosition,
+    editOriginal,
     importSfen,
     recorder,
     onOpenAsStudy,
@@ -384,6 +400,37 @@ export function usePlayScreen({
     useEffect(() => {
         if (isPlayReady) notifyPlayReady();
     }, [isPlayReady]);
+    const openPositionEditor = () => {
+        setPositionEditOpen(true);
+        if (!isEditMode) void handleEnterEditMode();
+    };
+    const openEditorNow = useEffectEvent(() => {
+        // 控えた局面を読めずに平手で始まったときは、設定から始める。
+        if (openEditorOnReady && !isHirateStartPosition) openPositionEditor();
+    });
+    useEffect(() => {
+        if (isPlayReady) openEditorNow();
+    }, [isPlayReady]);
+    const isEditingStart = playPhase === "editing";
+    const editedStartSfen =
+        isHirateStartPosition ||
+        (!isEditingStart && (moves.length > 0 || findStartPosition(startSfen) !== undefined))
+            ? null
+            : startSfen;
+    const reportEditedStart = useEffectEvent((start: EditedStart | null) =>
+        onPlayStartEdited?.(start),
+    );
+    const canReportStart =
+        isPlayReady &&
+        !isPlayResetting &&
+        rematch === null &&
+        (isEditingStart || playPhase === "setup");
+    useEffect(() => {
+        if (!canReportStart) return;
+        reportEditedStart(
+            editedStartSfen === null ? null : { sfen: editedStartSfen, editing: isEditingStart },
+        );
+    }, [canReportStart, editedStartSfen, isEditingStart]);
     const autoResume = useEffectEvent(() => void resumeSaved());
     const shouldAutoResume = isPlayReady && recording.autoResume;
     useEffect(() => {
@@ -453,11 +500,13 @@ export function usePlayScreen({
                   }
                   await startPlayMatch();
               },
-              openPositionEditor: () => {
-                  setPositionEditOpen(true);
-                  if (!isEditMode) void handleEnterEditMode();
-              },
+              openPositionEditor,
               closePositionEditor: () => setPositionEditOpen(false),
+              cancelPositionEditor: () => {
+                  if (editOriginal) applyEditedPosition(editOriginal);
+                  setPositionEditOpen(false);
+              },
+              hasEdits: editOriginal !== null,
               resetToStartpos: () => {
                   if (!positionReady || isPlayResetting || isPlayStarting) return;
                   void (async () => {

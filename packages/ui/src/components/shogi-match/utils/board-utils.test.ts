@@ -253,12 +253,26 @@ describe("validateEditedPosition", () => {
         ["8i", "5b", "先手に動けない駒があるので対局はできません", true],
         ["8a", "5h", "後手に動けない駒があるので対局はできません", true],
         ["1i", "9a", "先手に動けない駒があるので対局はできません", true],
-        ["4i", "5b", "手番でない側の玉に王手がかかっています", false],
+        ["4i", "5b", "後手の玉に王手。先に指す人を替えてください", false],
     ] as const)("平手の %s の駒を %s に置いた局面では対局できない", (from, to, text, studyable) => {
         const position = createInitialPositionState();
         position.board[to] = position.board[from];
         position.board[from] = null;
         expect(matchStartProblem(position)).toEqual({ text, studyable });
+    });
+
+    it("両方の玉に王手がかかった局面では、先に指す人を替えるようには勧めない", () => {
+        const position = createInitialPositionState();
+        position.board["5b"] = position.board["4i"];
+        position.board["5h"] = position.board["4a"];
+        position.board["4i"] = null;
+        position.board["4a"] = null;
+        for (const turn of ["sente", "gote"] as const) {
+            expect(matchStartProblem({ ...position, turn })).toEqual({
+                text: "両方の玉に王手がかかっています",
+                studyable: false,
+            });
+        }
     });
 
     it("駒が一組より多い局面では、対局も研究もできない", () => {
@@ -284,7 +298,7 @@ describe("validateEditedPosition", () => {
         position.board["5i"] = null;
         position.hands.sente.K = 1;
 
-        expect(validateEditedPosition(position)).toBe("玉は持ち駒にできません。");
+        expect(validateEditedPosition(position)).toBe("玉は持ち駒にできません");
     });
 
     it("同じ側の玉が2枚ある局面は成り立たない", () => {

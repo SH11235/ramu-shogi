@@ -8,10 +8,11 @@ import {
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import { type MutableRefObject, useRef } from "react";
+import { applyDrop } from "../dnd/dropLogic";
+import type { DragOrigin } from "../dnd/types";
 import type { Message } from "../types";
 import {
     addToHand,
-    cloneHandsState,
     consumeFromHand,
     countTotalPieces,
     pieceCapMessage,
@@ -24,8 +25,6 @@ import type { UseKifuNavigationResult } from "./useKifuNavigation";
  * useEditModeActions の props
  */
 interface UseEditModeActionsProps {
-    /** 局面状態 */
-    position: PositionState;
     /** 局面状態の ref */
     positionRef: MutableRefObject<PositionState>;
     /** 編集バージョンの ref */
@@ -73,7 +72,7 @@ interface UseEditModeActionsReturn {
     /** 駒を配置する */
     placePieceAt: (
         square: Square,
-        piece: Piece | null,
+        piece: Piece,
         options?: { fromSquare?: Square; fromBox?: boolean },
     ) => boolean;
     /** 持ち駒を増やす */
@@ -91,7 +90,6 @@ interface UseEditModeActionsReturn {
  * - 持ち駒の増減
  */
 export function useEditModeActions({
-    position,
     positionRef,
     editVersionRef,
     navigation,
@@ -208,107 +206,55 @@ export function useEditModeActions({
     };
 
     /**
-     * 駒を配置する
+     * 盤の駒・駒箱の駒・持ち駒を、押して選んだマスへ置く。取った駒の行き先と断る条件は、ドラッグと同じ規則に従う。
      */
     const placePieceAt = (
         square: Square,
-        piece: Piece | null,
+        piece: Piece,
         options?: { fromSquare?: Square; fromBox?: boolean },
     ): boolean => {
-        const current = positionRef.current;
-        const nextBoard = cloneBoard(current.board);
-        let workingHands = cloneHandsState(current.hands);
-
-        if (options?.fromSquare) {
-            nextBoard[options.fromSquare] = null;
-        }
-
-        const existing = nextBoard[square];
-        if (existing) {
-            const base = existing.type;
-            workingHands = addToHand(workingHands, existing.owner, base);
-        }
-
-        if (!piece) {
-            nextBoard[square] = null;
-            const nextPosition: PositionState = {
-                ...current,
-                board: nextBoard,
-                hands: workingHands,
-            };
-            const invalidReason = validateEditedPosition(nextPosition);
-            if (invalidReason) {
-                setMessage({ text: invalidReason, type: "warning" });
-                return false;
-            }
-            void applyEditedPosition(nextPosition);
-            return true;
-        }
-
-        // 盤上の駒を動かすとき・駒箱から出すときは持ち駒を使わない
-        const consumedHands =
-            options?.fromSquare || options?.fromBox
-                ? null
-                : consumeFromHand(workingHands, piece.owner, piece.type);
-        nextBoard[square] = piece.promoted ? { ...piece, promoted: true } : { ...piece };
-        const nextPosition: PositionState = {
-            ...current,
-            board: nextBoard,
-            hands: consumedHands ?? workingHands,
-        };
-        // 置けない配置は盤へ反映する前に弾く（枚数の上限は先手・後手を合わせた数で比べる）
-        const invalidReason = validateEditedPosition(nextPosition);
-        if (invalidReason) {
-            setMessage({ text: invalidReason, type: "warning" });
+        const { owner, type: pieceType } = piece;
+        const origin: DragOrigin = options?.fromSquare
+            ? { type: "board", square: options.fromSquare }
+            : { type: options?.fromBox ? "stock" : "hand", owner, pieceType };
+        const result = applyDrop(
+            origin,
+            { owner, pieceType, isPromoted: piece.promoted === true },
+            { type: "board", square },
+            positionRef.current,
+        );
+        if (!result.ok) {
+            setMessage(result.error ? { text: result.error, type: "warning" } : null);
             return false;
         }
-        void applyEditedPosition(nextPosition);
+        void applyEditedPosition(result.next);
         return true;
     };
+
+    const applyHands = (hands: PositionState["hands"]) =>
+        void applyEditedPosition({ ...positionRef.current, hands });
 
     /**
      * 持ち駒を増やす
      */
     const handleIncrementHand = (owner: Player, pieceType: PieceType) => {
-        if (isMatchRunning || !position) return;
+        if (isMatchRunning) return;
+        const { current } = positionRef;
         // 上限は一組の駒の枚数なので、先手・後手の盤上と持ち駒を合わせた数で比べる
-        if (pieceType === "K" || countTotalPieces(position)[pieceType] >= PIECE_CAP[pieceType]) {
-            setMessage({
-                text:
-                    pieceType === "K"
-                        ? t("match.positionEditor.kingInHandError")
-                        : pieceCapMessage(pieceType),
-                type: "warning",
-            });
+        if (countTotalPieces(current)[pieceType] >= PIECE_CAP[pieceType]) {
+            setMessage({ text: pieceCapMessage(pieceType), type: "warning" });
             return;
         }
-
-        const nextHands = addToHand(cloneHandsState(position.hands), owner, pieceType);
-        const nextPosition = {
-            ...position,
-            hands: nextHands,
-        };
-        setPosition(nextPosition);
-        positionRef.current = nextPosition;
+        applyHands(addToHand(current.hands, owner, pieceType));
     };
 
     /**
      * 持ち駒を減らす
      */
     const handleDecrementHand = (owner: Player, pieceType: PieceType) => {
-        if (isMatchRunning || !position) return;
-        const count = position.hands[owner][pieceType] ?? 0;
-        if (count <= 0) return;
-
-        const nextHands = consumeFromHand(cloneHandsState(position.hands), owner, pieceType);
-        if (nextHands) {
-            const nextPosition = {
-                ...position,
-                hands: nextHands,
-            };
-            setPosition(nextPosition);
-            positionRef.current = nextPosition;
-        }
+        if (isMatchRunning) return;
+        const nextHands = consumeFromHand(positionRef.current.hands, owner, pieceType);
+        if (nextHands) applyHands(nextHands);
     };
 
     return {

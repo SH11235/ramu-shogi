@@ -10,19 +10,22 @@ import { cn } from "@shogi/design-system";
 import { SKILL_LEVEL_MAX } from "@shogi/engine-client";
 import { getLocale, type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 import { type PlayRecord, playRecordNames } from "../../../record/playRecord";
 import { Button } from "../../button";
 import { ChoiceGroup } from "../../choice-group";
 import { NativeSelect } from "../../native-select";
 import { SoundToggle } from "../components/SoundToggle";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
+import { useMatchState } from "../contexts/MatchStateContext";
 import type { ClockSettings } from "../hooks/useClockManager";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import type { EngineSearchLimit } from "../types";
+import { matchStartProblem } from "../utils/boardUtils";
 import { formatSearchLimit, type SearchLimitKind } from "../utils/searchLimits";
 import { buildThreadOptions } from "../utils/threadOptions";
 import { formatTimeRule, isSameClock } from "../utils/timeSettings";
+import { PlayMessage } from "./PlayControls";
 import { PlaySearchLimitDialog } from "./PlaySearchLimitDialog";
 import { isDialogRepresentable, PlayTimeDialog } from "./PlayTimeDialog";
 import { PlayTimeRulesHelp } from "./PlayTimeRulesHelp";
@@ -313,6 +316,8 @@ export function PlaySetupPanel({
     className,
 }: PlaySetupPanelProps): ReactElement {
     const { play } = useShogiMatchConfig();
+    const { position } = useMatchState();
+    const startProblemId = useId();
     const setup = usePlaySetup();
     const { passRightsSettings } = useMatchSettings();
     // 振り駒は、始めるときに先後を決める（設定としては保存しない）。
@@ -416,13 +421,23 @@ export function PlaySetupPanel({
               : play?.busyReason === "loading"
                 ? "match.setup.loadingPositionMessage"
                 : null;
+    // 対局できない局面では、始める前にボタンの中で理由を示す。
+    const problem = busyMessageId === null ? matchStartProblem(position) : null;
+    // 知らせは開始ボタンの上に重ね、欄のほかの部分を動かさない。
+    const message = (
+        <div className="pointer-events-none absolute inset-x-0 bottom-full bg-background">
+            <PlayMessage className="py-1" />
+        </div>
+    );
     const startButton = (
         <>
             <Button
                 type="button"
                 size="lg"
                 onClick={handleStart}
-                disabled={play?.busy}
+                disabled={play?.busy || problem !== null}
+                aria-label={problem ? t("match.setup.startButton") : undefined}
+                aria-describedby={problem ? startProblemId : undefined}
                 aria-busy={busyMessageId !== null}
                 className={cn(
                     "h-auto min-h-12 w-full whitespace-normal px-3 py-1.5 text-base font-semibold sm:px-8",
@@ -436,14 +451,22 @@ export function PlaySetupPanel({
                     文字を大きくして行数が文言ごとに違っても、押す前から同じ高さを取って並びを動かさない。 */}
                 <span className="grid w-full place-items-center">
                     <span
-                        aria-hidden={busyMessageId !== null || undefined}
+                        aria-hidden={busyMessageId !== null || problem !== null || undefined}
                         className={cn(
                             "col-start-1 row-start-1",
-                            busyMessageId !== null && "invisible",
+                            (busyMessageId !== null || problem) && "invisible",
                         )}
                     >
                         {t("match.setup.startButton")}
                     </span>
+                    {problem && (
+                        <span
+                            id={startProblemId}
+                            className="col-start-1 row-start-1 text-xs font-normal leading-tight"
+                        >
+                            {problem.text}
+                        </span>
+                    )}
                     {BUSY_TEXTS.map((id) => (
                         <span
                             key={id}
@@ -1070,32 +1093,46 @@ export function PlaySetupPanel({
                         </span>
                     )}
                 </div>
-                <NativeSelect
-                    id="play-setup-start-position"
-                    value={startValue}
-                    disabled={locked}
-                    onChange={(event) => handleStartPositionChange(event.target.value)}
-                    wrapperClassName={rows ? "min-w-0 flex-1" : undefined}
-                    className="min-h-10 text-sm"
-                >
-                    <option value="hirate">{t("match.setup.hirateOption")}</option>
-                    {START_POSITIONS.map((item) => (
-                        <option key={item.id} value={item.id}>
-                            {t(item.labelId)}
-                        </option>
-                    ))}
+                <div className={rows ? "contents" : "flex items-center gap-2"}>
+                    <NativeSelect
+                        id="play-setup-start-position"
+                        value={startValue}
+                        disabled={locked}
+                        onChange={(event) => handleStartPositionChange(event.target.value)}
+                        wrapperClassName="min-w-0 flex-1"
+                        className="min-h-10 text-sm"
+                    >
+                        <option value="hirate">{t("match.setup.hirateOption")}</option>
+                        {START_POSITIONS.map((item) => (
+                            <option key={item.id} value={item.id}>
+                                {t(item.labelId)}
+                            </option>
+                        ))}
+                        {startValue === "custom" && (
+                            <option value="custom">{t("match.startPosition.customLabel")}</option>
+                        )}
+                        <option value="edit">{t("match.setup.editBoardOption")}</option>
+                    </NativeSelect>
                     {startValue === "custom" && (
-                        <option value="custom">{t("match.setup.specifiedPositionOption")}</option>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className={cn("shrink-0 px-3 max-[359px]:px-1.5", PLAY_OUTLINE_BUTTON)}
+                            disabled={locked}
+                            onClick={() => play?.openPositionEditor()}
+                        >
+                            {t("match.positionEditor.fixPositionButton")}
+                        </Button>
                     )}
-                    <option value="edit">{t("match.setup.editBoardOption")}</option>
-                </NativeSelect>
+                </div>
             </div>
 
             {/* 行の形では、開始ボタンを欄の下端（親指の届く位置）に置き、注記はそのすぐ上に添える。
                 間の空きはマージンではなく伸びる要素で取る（欄の高さは呼び出し側が決める）。 */}
             {rows && <div aria-hidden className="flex-1" />}
             {rows ? (
-                <div className="sticky bottom-0 z-10 flex flex-col gap-1 bg-background pt-2">
+                <div className="sticky bottom-0 z-10 flex flex-col gap-1 bg-background pt-2 [@media(max-height:600px)]:pt-1">
+                    {message}
                     {passRightsNotice}
                     {downloadNote}
                     {startButton}
@@ -1103,6 +1140,7 @@ export function PlaySetupPanel({
             ) : (
                 <>
                     <div className="sticky bottom-0 z-10 bg-background pb-2 pt-1 md:p-0">
+                        {message}
                         {passRightsNotice}
                         {startButton}
                     </div>

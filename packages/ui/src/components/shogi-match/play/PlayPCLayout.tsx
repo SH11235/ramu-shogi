@@ -3,7 +3,8 @@
  *
  * 2 列: 盤 | 進み具合ごとの欄（設定 → 棋譜とヒント → 結果）。
  * 棋譜の読み込み・駒を動かす検討・棋譜の解析は置かない（研究ノートで行う）。
- * 盤の位置は、設定 → 対局 → 終局を通して動かさない。
+ * 盤の位置は、設定 → 対局 → 終局を通して動かさない。幅が足りない画面では、設定中は設定の欄だけを出し、
+ * ほかの段階では欄を盤の下に置く（編集中は、横長なら盤の横、縦長なら画面の下端に留める）。
  *
  * Context の前提: MatchSettings / Analysis / MatchState / Navigation を親で Provider 済み。
  */
@@ -27,6 +28,7 @@ import { useMatchState } from "../contexts/MatchStateContext";
 import { useNavigation } from "../contexts/NavigationContext";
 import { PLAY_STACKED_QUERY, useMediaQuery } from "../hooks/useMediaQuery";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
+import { remainingInBox } from "../utils/pieceBox";
 import { PlayAdvancedSettings } from "./PlayAdvancedSettings";
 import {
     PlayBoardTools,
@@ -96,8 +98,18 @@ export function PlayPCLayout({
     const hasEngine = sides.sente.role === "engine" || sides.gote.role === "engine";
 
     const stacked = useMediaQuery(PLAY_STACKED_QUERY);
+    const isLandscape = useMediaQuery("(orientation: landscape)");
+    const editsBesideBoard = isEditing && stacked && isLandscape;
+    const editsBelowBoard = isEditing && stacked && !isLandscape;
     const boardColumn = (
-        <div key="board" className="flex shrink-0 flex-col items-center gap-2">
+        <div
+            key="board"
+            // 隠すだけにして、対局や編集を始めたときに盤を作り直さない。
+            className={cn(
+                "shrink-0 flex-col items-center gap-2",
+                stacked && phase === "setup" ? "hidden" : "flex",
+            )}
+        >
             <div ref={boardSectionRef} className="relative flex w-fit flex-col gap-2">
                 <div
                     className={`flex flex-col items-center gap-2 ${isDraggingPiece ? "touch-none" : ""}`}
@@ -132,6 +144,9 @@ export function PlayPCLayout({
                             onHandPiecePointerDown={handleHandPiecePointerDown}
                             onIncrementHand={handleIncrementHand}
                             onDecrementHand={handleDecrementHand}
+                            getBoxRemaining={(owner, piece) =>
+                                remainingInBox(position, owner, piece)
+                            }
                             // 対局者は帯に出すので、駒台には AI のアイコンを出さない。
                             topHand={{ ...getHandInfo("top"), isAI: false }}
                             bottomHand={{ ...getHandInfo("bottom"), isAI: false }}
@@ -179,7 +194,8 @@ export function PlayPCLayout({
                                 size="large"
                             />
                         )}
-                        {phase !== "playing" && phase !== "paused" && <PlayMessage />}
+                        {/* 設定中と編集中の知らせは、右の欄の決める操作のそばに出す。 */}
+                        {phase === "finished" && <PlayMessage />}
                     </div>
                 </div>
             </div>
@@ -189,8 +205,10 @@ export function PlayPCLayout({
         <div
             key="panel"
             className={cn(
-                "flex w-full max-w-[var(--panel-width)] flex-col gap-4 pt-1 min-[1000px]:w-[var(--panel-width)]",
-                isEditing && !stacked ? "min-w-0" : "shrink-0",
+                "flex shrink-0 flex-col gap-4 pt-1",
+                editsBesideBoard
+                    ? "w-[300px]"
+                    : "w-full max-w-[var(--panel-width)] min-[1000px]:w-[var(--panel-width)]",
             )}
         >
             {phase === "finished" && <PlayResultDialog variant="center" />}
@@ -231,7 +249,7 @@ export function PlayPCLayout({
                     )}
                 />
             )}
-            {isEditing && <PlayPositionEditorPanel />}
+            {isEditing && !editsBelowBoard && <PlayPositionEditorPanel />}
             {/* 結果はダイアログを閉じてからこの欄に出す（同じ結果を 2 か所に並べない）。開いている間も
                 場所は取っておき、閉じたときに下の棋譜の欄を動かさない。 */}
             {phase === "finished" && (
@@ -260,22 +278,39 @@ export function PlayPCLayout({
             // 盤の列の幅はマスの 10.6 倍 + 87px（持ち駒・枠・座標もマスに比例して大きくなる）。欄を横に
             // 並べるときは、さらに列の間 56px・欄 400px（1700px 以上は 460px）・左右の余白 32px と、
             // 縦のスクロールバー 15px を引く。幅 1000px 未満では欄を横に置けないので、盤の下に回す。
-            className={`${matchLayoutClasses} [--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-250px)/9)),72px)] min-[1000px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-590px)/10.6)),72px)] min-[1700px]:[--panel-width:460px] min-[1700px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-650px)/10.6)),72px)]`}
+            // 編集中だけは幅 1000px 未満でも、横長なら欄 300px を盤の横に置き（列の間 24px）、縦長なら下端に留める帯の
+            // 分だけ盤を低くする。
+            className={`${matchLayoutClasses} ${
+                editsBesideBoard
+                    ? "[--shogi-cell-size:clamp(26px,min(calc((100dvh-300px)/9),calc((100vw-458px)/10.6)),72px)]"
+                    : editsBelowBoard
+                      ? "[--shogi-cell-size:clamp(34px,min(calc((100dvh-440px)/9),calc((100vw-250px)/9)),72px)]"
+                      : "[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-250px)/9)),72px)]"
+            } min-[1000px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-590px)/10.6)),72px)] min-[1700px]:[--panel-width:460px] min-[1700px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-650px)/10.6)),72px)]`}
         >
             {/* overflow を付けると、設定の開始ボタンを画面の下端に留める sticky が効かなくなる。 */}
             <div className={cn("w-full", phase !== "setup" && "overflow-x-auto")}>
-                {/* 編集中は駒台の ± で左右が広がる。盤の大きさを保ち、足りない幅だけ右の欄を縮める。 */}
                 <div
                     className={cn(
-                        "mx-auto flex w-full flex-col items-center gap-6 px-4 py-2 min-[1000px]:w-max min-[1000px]:flex-row min-[1000px]:items-start min-[1000px]:gap-14",
-                        isEditing && !stacked && "max-w-full",
+                        "mx-auto flex px-4 py-2",
+                        editsBesideBoard
+                            ? "w-max items-start gap-6"
+                            : "w-full flex-col items-center gap-6 min-[1000px]:w-max min-[1000px]:flex-row min-[1000px]:items-start min-[1000px]:gap-14",
                     )}
                 >
-                    {stacked && phase === "setup"
-                        ? [panelColumn, boardColumn]
-                        : [boardColumn, panelColumn]}
+                    {boardColumn}
+                    {panelColumn}
                 </div>
             </div>
+            {editsBelowBoard && (
+                <>
+                    <h1 data-play-heading tabIndex={-1} className="sr-only">
+                        {t("match.playControls.editPositionButton")}
+                    </h1>
+                    {/* 右下に固定した「このアプリについて」に重ねないよう、幅を抑えて中央に置く。 */}
+                    <PlayPositionEditorPanel layout="bar" className="mx-auto w-full max-w-md" />
+                </>
+            )}
         </section>
     );
 }

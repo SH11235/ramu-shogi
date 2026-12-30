@@ -62,7 +62,7 @@ import { usePassRights } from "./shogi-match/hooks/usePassRights";
 import { usePieceBox } from "./shogi-match/hooks/usePieceBox";
 import { usePlayHintNnueSelection } from "./shogi-match/hooks/usePlayHintNnueSelection";
 import type { PlaySaves } from "./shogi-match/hooks/usePlayRecording";
-import { usePlayScreen } from "./shogi-match/hooks/usePlayScreen";
+import { type EditedStart, usePlayScreen } from "./shogi-match/hooks/usePlayScreen";
 import { usePositionEditDnd } from "./shogi-match/hooks/usePositionEditDnd";
 import { usePositionEditHistory } from "./shogi-match/hooks/usePositionEditHistory";
 import { useUIState } from "./shogi-match/hooks/useUIState";
@@ -167,6 +167,13 @@ interface ShogiMatchProps {
     onPlayPhaseChange?: (phase: PlayPhase) => void;
     /** 対局画面の盤の準備ができ、`initialReview` があればその取り込みも終えたときに呼ぶ。 */
     onPlayReady?: () => void;
+    /** 対局画面で、`initialReview` の局面を読み込んだら開始局面の編集を開いて始める。 */
+    openEditorOnReady?: boolean;
+    /**
+     * 対局画面の設定中・編集中に、開始局面が変わったときに呼ぶ。平手と、選択肢にある駒落ちを選んだときは
+     * null。編集した局面を控えて、画面を開き直したときに `initialReview` で戻すのに使う。
+     */
+    onPlayStartEdited?: (start: EditedStart | null) => void;
     /** 対局画面の対局を残し、続きから指せるようにする口。省略時は残さない。 */
     playSaves?: PlaySaves;
     /** 対局画面（`screen="play"`）の設定の欄の下に出す、ほかのページへの案内（研究ノートなど）。 */
@@ -247,6 +254,8 @@ export function ShogiMatch({
     playSetupFooter,
     onPlayPhaseChange,
     onPlayReady,
+    openEditorOnReady,
+    onPlayStartEdited,
     playSaves,
     boardTopContent,
     mobileHeaderContent,
@@ -321,8 +330,6 @@ export function ShogiMatch({
         setEditPromoted,
         editFromSquare,
         setEditFromSquare,
-        editTool,
-        setEditTool,
         startSfen,
         setStartSfen,
         initializeBoard,
@@ -963,7 +970,6 @@ export function ShogiMatch({
         setGameResult,
         setShowResultDialog,
         setEditFromSquare,
-        setEditTool,
         setEditPromoted,
         setEditOwner,
         setEditPieceType,
@@ -1002,7 +1008,6 @@ export function ShogiMatch({
         handleIncrementHand,
         handleDecrementHand,
     } = useEditModeActions({
-        position,
         positionRef,
         editVersionRef,
         navigation,
@@ -1048,8 +1053,9 @@ export function ShogiMatch({
         setFromSquare: setEditFromSquare,
         applyEditedPosition,
         setPiecePromotion,
+        showSenteSide: () => setFlipBoard(false),
     });
-    const undoEdit = usePositionEditHistory({
+    const editHistory = usePositionEditHistory({
         editing: playPhase === "editing",
         position,
         applyEditedPosition: (next) => {
@@ -1093,7 +1099,6 @@ export function ShogiMatch({
         setLastAddedBranchInfo,
         editFromSquare,
         setEditFromSquare,
-        editTool,
         editPieceType: pieceBox.picked,
         setEditPieceType,
         editOwner,
@@ -1502,6 +1507,8 @@ export function ShogiMatch({
         playPhase,
         onPlayPhaseChange,
         onPlayReady,
+        openEditorOnReady,
+        onPlayStartEdited,
         playSetupFooter,
         liveSearch: visibleLiveSearch,
         message,
@@ -1522,6 +1529,16 @@ export function ShogiMatch({
         setPositionEditOpen: (open) => {
             pieceBox.release();
             setPositionEditOpen(open);
+            // 編集の間だけ先手を手前にしていることがあるので、対局の向きに戻す。
+            if (positionEditOpen && !open) {
+                setFlipBoard(
+                    shouldFlipBoardForSides({
+                        reviewMode: false,
+                        senteRole: sides.sente.role,
+                        goteRole: sides.gote.role,
+                    }),
+                );
+            }
         },
         playStartPly,
         setPlayStartPly,
@@ -1548,6 +1565,7 @@ export function ShogiMatch({
         handleEnterEditMode,
         handleStartReview,
         applyEditedPosition,
+        editOriginal: editHistory.original,
         importSfen,
         recorder: {
             saves: playSaves,
@@ -1580,7 +1598,7 @@ export function ShogiMatch({
     return (
         <ShogiMatchProvider
             config={{
-                play: playConfig && { ...playConfig, pieceBox, undoEdit },
+                play: playConfig && { ...playConfig, pieceBox, undoEdit: editHistory.undo },
                 kifuImportExtra,
                 viewerMode,
                 spectateMode,

@@ -15,7 +15,7 @@ import { boardToGrid } from "../utils/positionUtils";
 import { PlayPositionEditorPanel } from "./PlayControls";
 import { PlayMobileLayout } from "./PlayMobileLayout";
 
-// AI 対局の開始局面の編集。スマホは盤・持ち駒の下に「先に指す人」と「この局面に決める」を下端に留める。
+// AI 対局の開始局面の編集。スマホは盤・持ち駒の下に、編集の操作の帯を下端に留める。
 
 const position = createInitialPositionState();
 
@@ -38,6 +38,8 @@ function Providers({
         editTurn,
         setEditTurn,
         closePositionEditor: fn(),
+        cancelPositionEditor: fn(),
+        hasEdits: false,
         resetToStartpos: fn(),
         openStudy: fn(),
         playerNames: { sente: "あなた", gote: "簡易AI" },
@@ -124,7 +126,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** スマホ: アプリの帯 (53px) の下に編集の画面。画面の幅と高さを変えて、下端の行が選択肢を覆わないかを見る。 */
+/** スマホ: アプリの帯 (53px) の下に編集の画面。画面の幅と高さを変えて、下端の帯が駒台を覆わないかを見る。 */
 export const スマホ: Story = {
     globals: { viewport: { value: "phone", isRotated: false } },
     render: () => (
@@ -135,7 +137,7 @@ export const スマホ: Story = {
     ),
 };
 
-/** スマホ: 置けない駒の警告などの知らせは、下端に留める欄の先頭に出す (欄の外だと留めた欄に隠れる)。 */
+/** スマホ: 置けない駒の警告などの知らせは、下端に留める欄の先頭に出す (帯の高さは変えない)。 */
 export const スマホの知らせ: Story = {
     globals: { viewport: { value: "phone", isRotated: false } },
     render: () => (
@@ -165,6 +167,17 @@ export const PCの欄: Story = {
                 <div className="w-[400px]">
                     <PlayPositionEditorPanel />
                 </div>
+            </div>
+        </Providers>
+    ),
+};
+
+/** 横に倒したスマホ: 盤の右に置く、狭く低い欄。 */
+export const 横に倒したスマホの欄: Story = {
+    render: () => (
+        <Providers>
+            <div className="w-[280px] bg-background p-2">
+                <PlayPositionEditorPanel layout="column" />
             </div>
         </Providers>
     ),
