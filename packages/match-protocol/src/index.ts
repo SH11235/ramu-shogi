@@ -344,7 +344,7 @@ export interface JoinPayload {
     seat: Seat;
     name: string;
     /**
-     * 参加の操作ごとに作る 1〜128 文字の秘密の値。joined が届く前に切れた参加を同じ値で送り直すと、
+     * 参加する席ごとに作る 1〜128 文字の秘密の値。joined が届くまでは同じ値で送り直すと、
      * 埋まっている自分の席へ戻れる。旧サーバーは読まない
      */
     joinId?: string;
