@@ -187,22 +187,25 @@ for (const [size, viewport] of Object.entries(ALL_SIZES)) {
                 await expectNoPageScroll(page);
                 expect(await clipped(page)).toEqual([]);
 
-                // 手を戻さずに指し続けても、受け方が応じる間もその後も、操作の場所が変わらない
+                // 王手でないマスを押しても、手を戻さずに王手を続けても、操作の場所が変わらない
+                const notCheck = page.locator("main p", { hasText: t("tsume.notCheckResult") });
                 await expectStill(
                     { 盤: board(page), 答え: answer(page), "1手戻す": takeBack, ...entries },
                     async () => {
                         await hand(page).last().click();
                         await square(page, "5e").click();
-                        await expect(
-                            page.locator("main p", { hasText: t("tsume.notCheckResult") }),
-                        ).toBeVisible();
-                        await expect(square(page, "5e").locator("img")).toBeVisible();
+                        await expect(notCheck).toBeVisible();
+                        await expectReachable({ 理由: notCheck });
+                        await expect(square(page, "5e").locator("img")).toHaveCount(0);
+                        await square(page, "3b").click();
+                        await expect(notCheck).toHaveCount(0);
+                        await expect(square(page, "3b").locator("img")).toBeVisible();
                     },
                 );
                 expect(await clipped(page)).toEqual([]);
                 await expectNoPageScroll(page);
                 await takeBack.click();
-                await expect(square(page, "5e").locator("img")).toHaveCount(0);
+                await expect(hand(page)).toHaveCount(2);
 
                 await expectStill({ ...still, 答え: answer(page) }, async () => {
                     await takeBack.click();
@@ -263,16 +266,20 @@ for (const [size, viewport] of Object.entries(ALL_SIZES)) {
                     桂: hand(page).nth(2),
                     歩: hand(page).nth(3),
                 };
+                const notCheck = page.locator("main p", { hasText: t("tsume.notCheckResult") });
                 await expectStill(still, async () => {
                     await hand(page).first().click();
                     await square(page, "9i").click();
+                    await expect(notCheck).toBeVisible();
+                    await expectReachable({ ...always, 答え: answer(page), 理由: notCheck });
+                    await square(page, "2b").click();
                     await expect(takeBack).toBeVisible();
                 });
                 await expectReachable({
                     ...always,
                     "1手戻す": takeBack,
                     答え: answer(page),
-                    理由: page.locator("main p", { hasText: t("tsume.notCheckResult") }),
+                    理由: page.locator("main p", { hasText: t("tsume.noMateResult") }),
                 });
 
                 // 手を戻さなくても、そのまま答えを見られる
@@ -362,6 +369,53 @@ for (const [size, viewport] of Object.entries(ALL_SIZES)) {
             );
         });
     });
+}
+
+for (const locale of LOCALES) {
+    for (const size of ["pc", "small", "landscape-568"] as const) {
+        test.describe(size, () => {
+            test.use({ viewport: ALL_SIZES[size] });
+
+            test(`王手が尽きた知らせも、王手でない知らせも、決まった行に収まる ${locale} ${size}`, async ({
+                page,
+            }) => {
+                await page.route(PROBLEM_FILE, (route) =>
+                    route.fulfill({
+                        json: Array.from({ length: 30 }, () =>
+                            Array.from(
+                                { length: 3 },
+                                () => "8k/9/9/9/9/9/9/9/9 b Rr2b4g4s4n4l18p 1|R*1c 1a2a|R*1b:1a1b",
+                            ),
+                        ),
+                    }),
+                );
+                await open(page, "/tsume", locale);
+                await expectStill({ 盤: board(page), 答え: answer(page) }, async () => {
+                    const note = page.locator("main p");
+                    const expectFits = async () => {
+                        await expectReachable({ 知らせ: note });
+                        expect(
+                            await note.evaluate((p) => [
+                                p.scrollWidth - p.clientWidth,
+                                p.scrollHeight - p.clientHeight,
+                            ]),
+                        ).toEqual([0, 0]);
+                    };
+                    const hint = await note.textContent();
+                    await hand(page).first().click();
+                    await square(page, "9i").click();
+                    await expect(note).not.toHaveText(hint ?? "");
+                    await expectFits();
+                    const refused = await note.textContent();
+                    await square(page, "1b").click();
+                    await expect(square(page, "1a").locator("img")).toHaveCount(0);
+                    await expect(note).not.toHaveText(refused ?? "");
+                    await expectFits();
+                    await expect(hand(page)).toHaveCount(0);
+                });
+            });
+        });
+    }
 }
 
 for (const locale of ["ja", "en"] as const) {

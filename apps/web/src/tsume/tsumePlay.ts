@@ -26,9 +26,6 @@ export interface TsumeProblem {
  */
 type TsumePhase = "attack" | "defend" | "solved" | "strayMate";
 
-/** 正解手順を外れた理由。詰まない王手か、王手でない手か */
-type TsumeMiss = "noMate" | "notCheck";
-
 type TsumeSnapshot = Pick<TsumePlayState, "position" | "lastMove" | "missed">;
 
 export interface TsumePlayState {
@@ -37,8 +34,8 @@ export interface TsumePlayState {
     /** 正解手順を何手進んだか */
     ply: number;
     lastMove: LastMove | undefined;
-    /** 正解手順を外れていれば、直前の攻め方の手が外れている理由。外れた後も指し続けられる */
-    missed: TsumeMiss | null;
+    /** 正解手順を外れたか。外れた後も、王手が続く限り指し続けられる */
+    missed: boolean;
     /** 外れてから攻め方が指した手ごとの、指す前の局面 */
     past: readonly TsumeSnapshot[];
     /** 外れた王手に、問題のデータが決めている応手 */
@@ -82,7 +79,7 @@ export function startTsume(problem: TsumeProblem): TsumePlayState {
         position: parseStudySfen(problem.sfen),
         ply: 0,
         lastMove: undefined,
-        missed: null,
+        missed: false,
         past: [],
         reply: null,
     };
@@ -103,7 +100,12 @@ export function solutionStates(
     return states;
 }
 
-/** 攻め方の合法手 `move` を指す。攻め方の番でなければ何もしない */
+/** 攻め方の合法手 `move` が王手になるか */
+export function givesCheck(position: PositionState, move: string): boolean {
+    return isKingInCheck(advance(position, move).position);
+}
+
+/** 攻め方の王手 `move` を指す。攻め方の番でなければ何もしない */
 export function attack(problem: TsumeProblem, state: TsumePlayState, move: string): TsumePlayState {
     if (state.phase !== "attack") return state;
     const moved = { ...state, ...advance(state.position, move) };
@@ -114,7 +116,7 @@ export function attack(problem: TsumeProblem, state: TsumePlayState, move: strin
     const { position, lastMove, missed } = state;
     return {
         ...moved,
-        missed: isKingInCheck(moved.position) ? "noMate" : "notCheck",
+        missed: true,
         past: [...state.past, { position, lastMove, missed }],
         reply: missed ? null : (problem.escapes[state.ply / 2]?.get(move) ?? null),
         phase: isCheckmate(moved.position) ? "strayMate" : "defend",
