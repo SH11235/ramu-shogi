@@ -3692,7 +3692,7 @@ export interface MessageArgs {
     "viewer.search.loadingLatestMessage": undefined;
     "viewer.search.nextPageButton": undefined;
     "viewer.search.noFiltersHint": undefined;
-    "viewer.search.pageRangeLabel": { "from": number; "to": number; "total": number };
+    "viewer.search.pageRangeLabel": { "from": number; "to": number };
     "viewer.search.paginationLabel": undefined;
     "viewer.search.playerFilterLabel": { "name": string | number };
     "viewer.search.playerInputLabel": undefined;
@@ -3703,6 +3703,7 @@ export interface MessageArgs {
     "viewer.search.removeFilterButton": { "filter": string | number };
     "viewer.search.resultCountMessage": { "count": number };
     "viewer.search.resultFilterLabel": { "result": string | number };
+    "viewer.search.resultPartialMessage": { "count": number };
     "viewer.search.resultSelectLabel": undefined;
     "viewer.search.resultsLabel": undefined;
     "viewer.search.searchError": undefined;

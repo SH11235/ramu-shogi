@@ -541,7 +541,9 @@ export function RshogiCsaGameBrowser({
             settleStatusOperation(
                 statusOperationRef,
                 operation,
-                t("viewer.search.resultCountMessage", { count: result.totalCount }),
+                result.hasNext
+                    ? t("viewer.search.resultPartialMessage", { count: result.games.length })
+                    : t("viewer.search.resultCountMessage", { count: result.totalCount }),
                 setStatus,
                 setResultsMinHeight,
             );
@@ -998,7 +1000,6 @@ export function RshogiCsaGameBrowser({
                     >
                         <span className="text-sm text-wafuu-sumi-light" aria-live="polite">
                             {t("viewer.search.pageRangeLabel", {
-                                total: searchPage.totalCount,
                                 from: rangeStart,
                                 to: rangeEnd,
                             })}
@@ -1015,7 +1016,7 @@ export function RshogiCsaGameBrowser({
                             <button
                                 type="button"
                                 onClick={() => handleSearchPage(searchPage.page + 1)}
-                                disabled={rangeEnd >= searchPage.totalCount || isSearchLoading}
+                                disabled={!searchPage.hasNext || isSearchLoading}
                                 className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 {t("viewer.search.nextPageButton")}
