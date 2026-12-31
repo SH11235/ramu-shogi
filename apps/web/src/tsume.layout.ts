@@ -280,7 +280,7 @@ for (const [size, viewport] of Object.entries(ALL_SIZES)) {
                     await expect(notCheck).toBeVisible();
                     await expectReachable({ ...always, 答え: answer(page), 理由: notCheck });
                     await square(page, "2b").click();
-                    // 玉が金を取り、攻め方の番に戻るまで待つ
+                    // 玉が角を取り、攻め方の番に戻るまで待つ
                     await expect(square(page, "1a").locator("img")).toHaveCount(0);
                     await expect(takeBack).toBeVisible();
                 });
