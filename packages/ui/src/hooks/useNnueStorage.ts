@@ -14,6 +14,13 @@ import { useNnueContextOptional } from "../providers/NnueContext";
 /** 取り込んだ AI。同じ中身のファイルが既にあれば、何も変えずにその AI を返し、印を付ける。 */
 type NnueImportResult = NnueMeta & { alreadyExists?: true };
 
+/** 利用者が決める、AI の設定 */
+interface NnueSettings {
+    displayName: string;
+    fvScale: number;
+    layerStacks: LayerStacksConfig | undefined;
+}
+
 interface UseNnueStorageReturn {
     /** NNUE メタデータ一覧 */
     nnueList: NnueMeta[];
@@ -47,11 +54,8 @@ interface UseNnueStorageReturn {
     ) => Promise<NnueImportResult>;
     /** NNUE を削除 */
     deleteNnue: (id: string) => Promise<void>;
-    /** NNUE の表示名を更新 */
-    updateDisplayName: (id: string, displayName: string) => Promise<void>;
-    /** NNUE の FV_SCALE を更新 */
-    updateLayerStacks: (id: string, layerStacks: LayerStacksConfig | undefined) => Promise<void>;
-    updateFvScale: (id: string, fvScale: number | undefined) => Promise<void>;
+    /** 利用者が決める設定をまとめて保存する。失敗したら、どの項目も元のまま残る */
+    updateSettings: (id: string, settings: NnueSettings) => Promise<void>;
     /** エラーをクリア */
     clearError: () => void;
     /** ストレージ使用量 */
@@ -131,7 +135,8 @@ export function useNnueStorage(): UseNnueStorageReturn {
         // 重複チェック
         const existing = await storage.listByContentHash(hash);
         if (existing.length > 0) {
-            const existingMeta = existing[0];
+            // 配布 AI と利用者のファイルが同じ中身で並ぶときは、設定を変えられる利用者の方を返す。
+            const existingMeta = existing.find((meta) => meta.source !== "preset") ?? existing[0];
             // 利用者が決めた値（FV_SCALE・振り分け方式・名前）は変えず、分かっていなかった形式だけを補う。
             if (
                 format &&
@@ -293,7 +298,13 @@ export function useNnueStorage(): UseNnueStorageReturn {
                 : layerStacks
                   ? { fvScale, layerStacks }
                   : { fvScale };
-            await storage.updateMeta(meta.id, updates);
+            try {
+                await storage.updateMeta(meta.id, updates);
+            } catch (error) {
+                // 設定の無い AI だけを残さない。選んだ元のファイルは別にあるので、もう一度追加できる。
+                await storage.delete(meta.id).catch(() => {});
+                throw error;
+            }
             await refreshList();
             return { ...meta, ...updates };
         } catch (e) {
@@ -335,7 +346,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
         }
     };
 
-    const updateDisplayName = async (id: string, displayName: string) => {
+    const updateSettings = async (id: string, settings: NnueSettings) => {
         if (!storage) {
             throw new NnueError(
                 "NNUE_STORAGE_FAILED",
@@ -345,53 +356,14 @@ export function useNnueStorage(): UseNnueStorageReturn {
         }
         setLocalError(null);
         try {
-            await storage.updateMeta(id, { displayName });
+            const { displayName, fvScale, layerStacks } = settings;
+            await storage.updateMeta(id, { displayName, fvScale, layerStacks });
             await refreshList();
         } catch (e) {
             const err =
                 e instanceof NnueError
                     ? e
-                    : new NnueError("NNUE_STORAGE_FAILED", t("nnue.storage.renameError"), e);
-            setLocalError(err);
-            throw err;
-        }
-    };
-
-    const updateFvScale = async (id: string, fvScale: number | undefined) => {
-        if (!storage) {
-            throw new NnueError(
-                "NNUE_STORAGE_FAILED",
-                t("nnue.storage.providerMissingError"),
-                null,
-            );
-        }
-        setLocalError(null);
-        try {
-            await storage.updateMeta(id, { fvScale });
-            await refreshList();
-        } catch (e) {
-            const err =
-                e instanceof NnueError
-                    ? e
-                    : new NnueError("NNUE_STORAGE_FAILED", t("nnue.storage.fvScaleError"), e);
-            setLocalError(err);
-            throw err;
-        }
-    };
-
-    const updateLayerStacks = async (id: string, layerStacks: LayerStacksConfig | undefined) => {
-        if (!storage)
-            throw new NnueError("NNUE_STORAGE_FAILED", t("nnue.storage.storageUnavailableError"));
-        setLocalError(null);
-        try {
-            await storage.updateMeta(id, { layerStacks });
-            await refreshList();
-        } catch (error) {
-            const err = new NnueError(
-                "NNUE_STORAGE_FAILED",
-                t("nnue.storage.layerStacksSaveError"),
-                error,
-            );
+                    : new NnueError("NNUE_STORAGE_FAILED", t("nnue.storage.settingsSaveError"), e);
             setLocalError(err);
             throw err;
         }
@@ -411,9 +383,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
         importFromBlob,
         importFromPath,
         deleteNnue,
-        updateDisplayName,
-        updateFvScale,
-        updateLayerStacks,
+        updateSettings,
         clearError,
         storageUsage,
         capabilities,

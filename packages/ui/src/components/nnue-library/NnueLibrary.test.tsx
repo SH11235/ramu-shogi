@@ -12,6 +12,7 @@ const storage = {
     error: null as NnueError | null,
     nnueList: [] as NnueMeta[],
     deleteNnue: vi.fn(async () => {}),
+    updateSettings: vi.fn(async () => {}),
     loadBlob: vi.fn(async () => new Blob([new Uint8Array([1, 2, 3])])) as
         | ((id: string) => Promise<Blob>)
         | null,
@@ -37,9 +38,7 @@ vi.mock("../../hooks/useNnueStorage", () => ({
         importFromBlob: vi.fn(),
         importFromPath: storage.importFromPath,
         deleteNnue: storage.deleteNnue,
-        updateDisplayName: vi.fn(),
-        updateFvScale: vi.fn(),
-        updateLayerStacks: vi.fn(),
+        updateSettings: storage.updateSettings,
         clearError: vi.fn(),
         refreshList: vi.fn(async () => {}),
         storageUsage: null,
@@ -324,6 +323,34 @@ describe("NnueLibrary: ファイルから追加", () => {
         expect(pick).not.toHaveBeenCalled();
         fireEvent.change(input, { target: { files: [new File(["data"], "web.bin")] } });
         expect(await screen.findByText("AI を追加")).toBeDefined();
+    });
+});
+
+describe("NnueLibrary: AI の設定", () => {
+    it("全部の項目を 1 度に保存し、失敗したら理由をダイアログの中に出して入力を残す", async () => {
+        storage.nnueList = [meta({})];
+        storage.updateSettings.mockImplementationOnce(async () => {
+            storage.error = new NnueError("NNUE_STORAGE_FULL", "full");
+            throw storage.error;
+        });
+        render(<NnueLibrary />);
+        fireEvent.click(screen.getByRole("button", { name: "「my-net」の設定" }));
+        const dialog = within(await screen.findByRole("alertdialog"));
+        fireEvent.change(dialog.getByRole("textbox", { name: "表示名" }), {
+            target: { value: "新しい名前" },
+        });
+        fireEvent.change(dialog.getByRole("spinbutton"), { target: { value: "24" } });
+        fireEvent.click(dialog.getByRole("button", { name: "保存" }));
+
+        await dialog.findByRole("alert");
+        expect(screen.getAllByRole("alert", { hidden: true })).toHaveLength(1);
+        expect(storage.updateSettings.mock.calls).toEqual([
+            ["local-1", { displayName: "新しい名前", fvScale: 24, layerStacks: undefined }],
+        ]);
+        expect(dialog.getByRole("spinbutton")).toHaveProperty("value", "24");
+        fireEvent.click(dialog.getByRole("button", { name: "保存" }));
+        await screen.findByText(/^設定を保存しました/);
+        expect(screen.queryByRole("alertdialog")).toBeNull();
     });
 });
 

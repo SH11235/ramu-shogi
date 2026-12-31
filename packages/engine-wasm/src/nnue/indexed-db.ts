@@ -196,14 +196,21 @@ export function createIndexedDBNnueStorage(): NnueStorage {
 
         async updateMeta(id: string, partial: Partial<NnueMeta>): Promise<void> {
             const db = await getNnueDB();
-            const existing = await db.get("nnue-meta", id);
+            // 読むのと書くのを 1 つの取引で行う。分けると、間に消した AI の設定だけを書き戻したり、別のタブの
+            // 変更を古い値で上書きしたりする。
+            const tx = db.transaction("nnue-meta", "readwrite");
+            const existing = await tx.store.get(id);
 
             if (!existing) {
                 throw new NnueError("NNUE_NOT_FOUND", `NNUE not found: ${id}`);
             }
 
             const updated = { ...existing, ...partial, id }; // id は上書きさせない
-            await db.put("nnue-meta", updated);
+            try {
+                await Promise.all([tx.store.put(updated), tx.done]);
+            } catch (error) {
+                throw mapIdbError(error);
+            }
         },
 
         async getUsage(): Promise<{ used: number; quota?: number }> {

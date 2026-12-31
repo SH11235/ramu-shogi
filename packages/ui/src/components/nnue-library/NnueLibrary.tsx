@@ -136,9 +136,7 @@ export function NnueLibrary({
         importFromBlob,
         importFromPath,
         deleteNnue,
-        updateDisplayName,
-        updateFvScale,
-        updateLayerStacks,
+        updateSettings,
         clearError: clearStorageError,
         storageUsage,
         capabilities,
@@ -781,8 +779,8 @@ export function NnueLibrary({
         presets.some((preset) => preset.config.presetKey === failedPresetKey)
             ? failedPresetKey
             : null;
-    // 追加のダイアログが開いている間の失敗は、そのダイアログの中にだけ出す。
-    const visibleStorageError = pendingAdd?.kind === "file" ? null : storageError;
+    // 追加・設定のダイアログが開いている間の失敗は、そのダイアログの中にだけ出す。
+    const visibleStorageError = pendingAdd?.kind === "file" || editing ? null : storageError;
     const libraryErrors = [
         visibleStorageError,
         failedRowKey || presetListFailed ? null : presetError,
@@ -1161,12 +1159,17 @@ export function NnueLibrary({
                     fileName={editing.meta.displayName}
                     initialFvScale={editing.meta.fvScale}
                     initialLayerStacks={editing.meta.layerStacks}
-                    onCancel={() => setEditing(null)}
+                    onCancel={() => {
+                        setEditing(null);
+                        clearStorageError();
+                    }}
                     onCloseAutoFocus={handleCloseAutoFocus}
                     onConfirm={async (fvScale, displayName, layerStacks) => {
-                        await updateFvScale(editing.meta.id, fvScale);
-                        await updateDisplayName(editing.meta.id, displayName);
-                        await updateLayerStacks(editing.meta.id, layerStacks);
+                        await updateSettings(editing.meta.id, {
+                            displayName,
+                            fvScale,
+                            layerStacks,
+                        });
                         setEditing(null);
                         setNotice({
                             text: capabilities?.supportsPathImport

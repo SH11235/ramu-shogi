@@ -100,6 +100,18 @@ function withCommandErrors(invoke: InvokeFn): InvokeFn {
 export function createTauriNnueStorage(options: TauriNnueStorageOptions = {}): NnueStorage {
     const invoke = withCommandErrors(options.invoke ?? tauriInvoke);
     const metaCache = loadMetaFromStorage();
+    /** 保存先に書けたときだけ、手元の一覧も替える。 */
+    const commitMeta = (meta: StoredNnueMeta): void => {
+        saveMetaToStorage(new Map(metaCache).set(meta.id, meta));
+        metaCache.set(meta.id, meta);
+    };
+    let lastUpdate: Promise<unknown> = Promise.resolve();
+    /** 設定の変更を 1 つずつ行う。重なると、失敗して戻すときに後の変更まで戻してしまう。 */
+    const inOrder = <T>(work: () => Promise<T>): Promise<T> => {
+        const result = lastUpdate.then(work);
+        lastUpdate = result.catch(() => {});
+        return result;
+    };
     const hydrate = async (meta: StoredNnueMeta): Promise<StoredNnueMeta> => {
         if (
             meta.progressCoefficientsStored &&
@@ -114,25 +126,30 @@ export function createTauriNnueStorage(options: TauriNnueStorageOptions = {}): N
                 ...meta,
                 layerStacks: { ...meta.layerStacks, progressCoeffBase64: coefficients },
             };
-            metaCache.set(meta.id, hydrated);
+            // 読む間に設定が変わっていれば、古い設定で上書きしない。
+            if (metaCache.get(meta.id) === meta) metaCache.set(meta.id, hydrated);
             return hydrated;
         }
         return meta;
     };
-    const saveCoefficients = async (
+    /** 係数を書き換える必要があれば書き込む関数を、無ければ null を、保存する設定と組で返す。 */
+    const planCoefficients = (
         meta: StoredNnueMeta,
         existing?: StoredNnueMeta,
-    ): Promise<StoredNnueMeta> => {
+    ): { meta: StoredNnueMeta; write: (() => Promise<unknown>) | null } => {
         const base64 = meta.layerStacks?.progressCoeffBase64;
         if (
-            base64 ||
-            existing?.progressCoefficientsStored ||
-            existing?.layerStacks?.progressCoeffBase64
+            !base64 &&
+            !existing?.progressCoefficientsStored &&
+            !existing?.layerStacks?.progressCoeffBase64
         ) {
-            await invoke("save_nnue_progress", { args: { id: meta.id, base64: base64 ?? null } });
-            return { ...meta, progressCoefficientsStored: Boolean(base64) };
+            return { meta, write: null };
         }
-        return meta;
+        return {
+            meta: { ...meta, progressCoefficientsStored: Boolean(base64) },
+            write: () =>
+                invoke("save_nnue_progress", { args: { id: meta.id, base64: base64 ?? null } }),
+        };
     };
 
     return {
@@ -144,6 +161,7 @@ export function createTauriNnueStorage(options: TauriNnueStorageOptions = {}): N
 
         async save(id: string, data: Blob | Uint8Array, meta: NnueMeta): Promise<void> {
             const bytes = data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : data;
+            let finalized = false;
 
             try {
                 // チャンク単位で送信（1MB ずつ）
@@ -158,13 +176,15 @@ export function createTauriNnueStorage(options: TauriNnueStorageOptions = {}): N
 
                 // 保存を完了
                 await invoke("finalize_nnue_save", { id });
+                finalized = true;
 
                 // メタデータを保存
-                metaCache.set(id, await saveCoefficients(meta));
-                saveMetaToStorage(metaCache);
+                const plan = planCoefficients(meta);
+                await plan.write?.();
+                commitMeta(plan.meta);
             } catch (error) {
-                // エラー時は一時ファイルを削除
-                await invoke("abort_nnue_save", { id }).catch(() => {
+                // 一覧に載らないファイルを残さない。
+                await invoke(finalized ? "delete_nnue" : "abort_nnue_save", { id }).catch(() => {
                     // 中止処理のエラーは無視
                 });
                 throw error;
@@ -207,16 +227,30 @@ export function createTauriNnueStorage(options: TauriNnueStorageOptions = {}): N
             return meta ? hydrate(meta) : null;
         },
 
-        async updateMeta(id: string, partial: Partial<NnueMeta>): Promise<void> {
-            const existing = metaCache.get(id);
-            if (!existing) {
-                throw new Error(`NNUE not found: ${id}`);
-            }
-            let updated = { ...existing, ...partial };
-            if ("layerStacks" in partial) updated = await saveCoefficients(updated, existing);
-            metaCache.set(id, updated);
-            saveMetaToStorage(metaCache);
-        },
+        updateMeta: (id: string, partial: Partial<NnueMeta>): Promise<void> =>
+            inOrder(async () => {
+                const existing = metaCache.get(id);
+                if (!existing) {
+                    throw new Error(`NNUE not found: ${id}`);
+                }
+                const updated = { ...existing, ...partial, id };
+                const plan =
+                    "layerStacks" in partial
+                        ? planCoefficients(updated, existing)
+                        : { meta: updated, write: null };
+                // 設定を先に書く。係数のファイルは書けなければ元のまま残るので、設定だけを戻せば全部が元に戻る。
+                commitMeta(plan.meta);
+                try {
+                    await plan.write?.();
+                } catch (error) {
+                    // 待つ間に消された AI は、戻さない。
+                    if (metaCache.has(id)) {
+                        metaCache.set(id, existing);
+                        saveMetaToStorage(metaCache);
+                    }
+                    throw error;
+                }
+            }),
 
         async getUsage(): Promise<{ used: number; quota?: number }> {
             // ファイルシステムの使用量を計算
@@ -260,10 +294,10 @@ export function createTauriNnueStorage(options: TauriNnueStorageOptions = {}): N
             if (existing.length > 0) {
                 // 重複ファイルを削除して既存のメタを返す
                 await invoke("delete_nnue", { id });
-                const previous = existing[0];
+                // 配布 AI と利用者のファイルが同じ中身で並ぶときは、設定を変えられる利用者の方を返す。
+                const previous = existing.find((m) => m.source !== "preset") ?? existing[0];
                 const updated = { ...previous, format: result.format ?? previous.format };
-                metaCache.set(updated.id, updated);
-                saveMetaToStorage(metaCache);
+                commitMeta(updated);
                 return hydrate(updated);
             }
 
@@ -280,8 +314,7 @@ export function createTauriNnueStorage(options: TauriNnueStorageOptions = {}): N
             };
 
             // メタデータを保存
-            metaCache.set(id, meta);
-            saveMetaToStorage(metaCache);
+            commitMeta(meta);
 
             return meta;
         },

@@ -51,6 +51,7 @@
     },
     "devDependencies": {
         "@playwright/test": "catalog:",
+        "fake-indexeddb": "catalog:",
         "typescript": "catalog:",
         "vite": "catalog:",
         "vitest": "catalog:"

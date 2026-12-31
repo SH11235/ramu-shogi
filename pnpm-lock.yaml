@@ -683,6 +683,9 @@ importers:
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.65.1
+      fake-indexeddb:
+        specifier: 'catalog:'
+        version: 6.2.8
       typescript:
         specifier: 'catalog:'
         version: 7.0.2

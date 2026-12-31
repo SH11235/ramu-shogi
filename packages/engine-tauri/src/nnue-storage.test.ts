@@ -155,6 +155,161 @@ describe("nnue-storage", () => {
         );
     });
 
+    describe("設定の保存", () => {
+        const layerStacks = { bucketMode: "progresskpabs", progressBuckets: 9 } as const;
+        const before: NnueMeta = {
+            id: "net",
+            displayName: "前の名前",
+            originalFileName: "net.nnue",
+            size: 1,
+            contentHashSha256: "hash",
+            source: "user-uploaded",
+            createdAt: 0,
+            verified: false,
+            fvScale: 16,
+            layerStacks: { ...layerStacks, progressCoeffBase64: "old" },
+        };
+        const changes = {
+            displayName: "新しい名前",
+            fvScale: 24,
+            layerStacks: { ...layerStacks, progressCoeffBase64: "new" },
+        };
+
+        /** 係数のファイルを 1 つ持つ Desktop の代わり。 */
+        async function setup() {
+            const file = { coefficients: null as string | null, failWrite: false };
+            const invoke = vi.fn(
+                async (command: string, input?: { args?: { base64?: string | null } }) => {
+                    if (command === "save_nnue_progress") {
+                        if (file.failWrite) throw new Error("disk full");
+                        file.coefficients = input?.args?.base64 ?? null;
+                        return undefined;
+                    }
+                    if (command === "read_nnue_progress") return file.coefficients;
+                    return command === "list_nnue_files" ? [before.id] : undefined;
+                },
+            );
+            const open = () =>
+                createTauriNnueStorage({
+                    invoke: invoke as unknown as TauriNnueStorageOptions["invoke"],
+                });
+            const storage = open();
+            await storage.save(before.id, new Uint8Array([0]), before);
+            return { file, invoke, open, storage };
+        }
+
+        it("係数のファイルを書けなければ、名前と FV_SCALE も元のまま残る", async () => {
+            const { file, open, storage } = await setup();
+            file.failWrite = true;
+            await expect(storage.updateMeta(before.id, changes)).rejects.toThrow("disk full");
+            for (const reader of [storage, open()]) {
+                expect(await reader.getMeta(before.id)).toMatchObject(before);
+            }
+        });
+
+        it("設定を書けなければ、係数のファイルも元のまま残る", async () => {
+            const { file, open, storage } = await setup();
+            const write = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+                throw new DOMException("full", "QuotaExceededError");
+            });
+            await expect(storage.updateMeta(before.id, changes)).rejects.toThrow("full");
+            write.mockRestore();
+            expect(file.coefficients).toBe("old");
+            for (const reader of [storage, open()]) {
+                expect(await reader.getMeta(before.id)).toMatchObject(before);
+            }
+        });
+
+        it("書く間に消した AI は、失敗しても一覧に戻らない", async () => {
+            const { invoke, storage } = await setup();
+            let failWrite: () => void = () => {};
+            invoke.mockImplementationOnce(
+                () =>
+                    new Promise((_, reject) => {
+                        failWrite = () => reject(new Error("disk full"));
+                    }),
+            );
+            const updating = storage.updateMeta(before.id, changes);
+            await vi.waitFor(() =>
+                expect(invoke).toHaveBeenLastCalledWith("save_nnue_progress", expect.anything()),
+            );
+            await storage.delete(before.id);
+            failWrite();
+            await expect(updating).rejects.toThrow("disk full");
+            expect(await storage.getMeta(before.id)).toBeNull();
+            expect(localStorage.getItem("shogi-nnue-meta")).toBe("[]");
+        });
+
+        it("係数を読む間に変えた設定を、読み終えた古い設定で上書きしない", async () => {
+            const { invoke, open } = await setup();
+            const storage = open();
+            let finishRead: () => void = () => {};
+            invoke.mockImplementationOnce(
+                () =>
+                    new Promise<string>((resolve) => {
+                        finishRead = () => resolve("old");
+                    }),
+            );
+            const reading = storage.getMeta(before.id);
+            await storage.updateMeta(before.id, changes);
+            finishRead();
+            await reading;
+            expect(await storage.getMeta(before.id)).toMatchObject(changes);
+        });
+    });
+
+    it("保存を終えられなければ、一覧に載らないファイルを残さない", async () => {
+        const meta: NnueMeta = {
+            id: "ramu-1",
+            displayName: "RAMU",
+            originalFileName: "ramu.nnue",
+            size: 1,
+            contentHashSha256: "hash",
+            source: "preset",
+            presetKey: "ramu",
+            createdAt: 0,
+            verified: false,
+            layerStacks: {
+                bucketMode: "progresskpabs",
+                progressBuckets: 9,
+                progressCoeffBase64: "coefficients",
+            },
+        };
+        const invoke = vi.fn(async (command: string) => {
+            if (command === "save_nnue_progress") throw new Error("disk full");
+        });
+        const storage = createTauriNnueStorage({
+            invoke: invoke as unknown as TauriNnueStorageOptions["invoke"],
+        });
+        await expect(storage.save(meta.id, new Uint8Array([0]), meta)).rejects.toThrow("disk full");
+        expect(invoke).toHaveBeenCalledWith("delete_nnue", { id: meta.id });
+        expect(await storage.getMeta(meta.id)).toBeNull();
+    });
+
+    it("同じ中身の配布 AI と利用者のファイルがあれば、利用者のファイルを返す", async () => {
+        const saved = (id: string, source: NnueMeta["source"]): NnueMeta => ({
+            id,
+            displayName: id,
+            originalFileName: `${id}.nnue`,
+            size: 1,
+            contentHashSha256: "same",
+            source,
+            createdAt: 0,
+            verified: false,
+        });
+        localStorage.setItem(
+            "shogi-nnue-meta",
+            JSON.stringify([saved("coco", "preset"), saved("mine", "user-uploaded")]),
+        );
+        const invoke = vi.fn(async (command: string) =>
+            command === "calculate_nnue_hash" ? "same" : { id: "new", size: 1, path: "x" },
+        );
+        const storage = createTauriNnueStorage({
+            invoke: invoke as unknown as TauriNnueStorageOptions["invoke"],
+        });
+        expect((await storage.importFromPath?.("copy.nnue"))?.id).toBe("mine");
+    });
+
     it("一覧を取る間に保存した AI のメタデータは、保存前の一覧が後から返っても消さない", async () => {
         const meta: NnueMeta = {
             id: "saved-during-listing",

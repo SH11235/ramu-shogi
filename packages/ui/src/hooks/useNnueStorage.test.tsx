@@ -138,9 +138,55 @@ describe("useNnueStorage", () => {
             expect(storage.save).toHaveBeenCalledOnce();
             expect(storage.updateMeta).not.toHaveBeenCalled();
         });
+
+        it("同じ中身の配布 AI と利用者のファイルがあれば、設定を変えられる利用者のファイルを返す", async () => {
+            const storage = createWebMockStorage();
+            const saved = (id: string, source: NnueMeta["source"]) => ({ id, source }) as NnueMeta;
+            storage.listByContentHash = vi.fn(async () => [
+                saved("coco", "preset"),
+                saved("mine", "user-uploaded"),
+            ]);
+            const { result } = renderHook(() => useNnueStorage(), {
+                wrapper: createWrapper(storage),
+            });
+            await act(async () => {
+                const meta = await result.current.importFromFile(new File(["x"], "net.bin"), 24);
+                expect(meta).toMatchObject({ id: "mine", alreadyExists: true });
+            });
+        });
+    });
+
+    it("設定は 1 度にまとめて保存し、失敗したら理由を付けて投げる", async () => {
+        const storage = createWebMockStorage();
+        const { result } = renderHook(() => useNnueStorage(), { wrapper: createWrapper(storage) });
+        const settings = { displayName: "名前", fvScale: 24, layerStacks: undefined };
+        await act(async () => result.current.updateSettings("net", settings));
+        expect(vi.mocked(storage.updateMeta).mock.calls).toEqual([["net", settings]]);
+
+        vi.mocked(storage.updateMeta).mockRejectedValueOnce(new Error("disk full"));
+        await act(async () => {
+            await expect(result.current.updateSettings("net", settings)).rejects.toMatchObject({
+                code: "NNUE_STORAGE_FAILED",
+            });
+        });
+        expect(result.current.error?.code).toBe("NNUE_STORAGE_FAILED");
     });
 
     describe("Desktop storage (supportsPathImport=true, supportsLoad=false)", () => {
+        it("取り込んだ後に設定を保存できなければ、設定の無い AI を残さない", async () => {
+            const storage = createDesktopMockStorage();
+            storage.updateMeta = vi.fn().mockRejectedValue(new Error("disk full"));
+            const { result } = renderHook(() => useNnueStorage(), {
+                wrapper: createWrapper(storage),
+            });
+            await act(async () => {
+                await expect(
+                    result.current.importFromPath("/models/nn.bin", 28),
+                ).rejects.toMatchObject({ code: "NNUE_STORAGE_FAILED" });
+            });
+            expect(storage.delete).toHaveBeenCalledWith("test-id");
+        });
+
         it("非対応の DenseConcat をパスから追加すると互換性エラーを表示する", async () => {
             const storage = createDesktopMockStorage();
             storage.importFromPath = vi.fn().mockRejectedValue("NNUE_INCOMPATIBLE");

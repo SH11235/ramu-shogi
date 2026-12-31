@@ -2450,14 +2450,12 @@ export interface MessageArgs {
     "nnue.speed.unmeasuredLabel": undefined;
     "nnue.storage.deleteError": undefined;
     "nnue.storage.fileImportUnsupportedError": undefined;
-    "nnue.storage.fvScaleError": undefined;
     "nnue.storage.importError": undefined;
     "nnue.storage.invalidFormatError": undefined;
-    "nnue.storage.layerStacksSaveError": undefined;
     "nnue.storage.listError": undefined;
     "nnue.storage.pathImportUnsupportedError": undefined;
     "nnue.storage.providerMissingError": undefined;
-    "nnue.storage.renameError": undefined;
+    "nnue.storage.settingsSaveError": undefined;
     "nnue.storage.storageUnavailableError": undefined;
     "nnue.storage.unsupportedFormatError": undefined;
     "nnuePage.account.importError": undefined;
