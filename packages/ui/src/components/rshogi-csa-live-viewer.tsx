@@ -73,7 +73,7 @@ import type { ReviewMoveEval } from "./shogi-match/hooks/useKifuImportExport";
 import { useViewerColumns } from "./shogi-match/hooks/useMediaQuery";
 import { useMoveDisplayNotation } from "./shogi-match/hooks/useMoveNotation";
 import type { EngineOption } from "./shogi-match/types";
-import { csaParseErrorText } from "./shogi-match/utils/csaParseErrorText";
+import { csaParseIssueText } from "./shogi-match/utils/csaParseErrorText";
 import { MATE_WITHOUT_PLY } from "./shogi-match/utils/kifFormat";
 import { csaAnnotationsToMoveData } from "./shogi-match/utils/kifuImport";
 import { WinnerMark } from "./winner-mark";
@@ -954,6 +954,18 @@ export function RshogiLiveMobileHeader({
 
 const NOTICE_MS = 6000;
 
+/** 観戦のつなぎ先から届いた失敗を、表示言語の文にする。訳した文の無い失敗は、内容を console にだけ残す。 */
+function streamErrorText(error: unknown): string {
+    if (error instanceof RshogiLiveRoomFullError) return t("core.live.roomFullError");
+    if (error instanceof RshogiLiveReconnectLimitError) return t("core.live.reconnectLimitError");
+    if (error instanceof RshogiLiveGameNotFoundError) return t("core.live.gameNotFoundError");
+    console.error("ライブ観戦の受信に失敗", error);
+    const detail = csaParseIssueText(error);
+    return detail === null
+        ? t("viewer.live.receiveError")
+        : t("viewer.live.streamError", { detail });
+}
+
 /** ボタンの下に重ねて出し、盤を隠し続けないようしばらくで消える文。 */
 function PassingNotice({ text }: { text: string }): ReactElement | null {
     const [shown, setShown] = useState(true);
@@ -1240,6 +1252,12 @@ function LiveViewer({
                 moves = record.moves;
                 moveData = csaAnnotationsToMoveData(record.annotations);
             } catch (parseError) {
+                console.error("保存済みの棋譜の解析に失敗", parseError);
+                const detail = csaParseIssueText(parseError);
+                const errorMessage =
+                    detail === null
+                        ? t("viewer.live.recordLoadError")
+                        : t("viewer.live.recordParseError", { detail });
                 setState((prev) => ({
                     ...prev,
                     staticFallback:
@@ -1248,9 +1266,7 @@ function LiveViewer({
                             : {
                                   status: "error",
                                   reason,
-                                  errorMessage: t("viewer.live.recordParseError", {
-                                      detail: csaParseErrorText(parseError),
-                                  }),
+                                  errorMessage,
                               },
                 }));
                 return;
@@ -1301,6 +1317,7 @@ function LiveViewer({
                         }));
                         return;
                     }
+                    console.error("保存済みの棋譜の取得に失敗", error);
                     setState((prev) => ({
                         ...prev,
                         staticFallback:
@@ -1309,12 +1326,7 @@ function LiveViewer({
                                 : {
                                       status: "error",
                                       reason,
-                                      errorMessage:
-                                          error instanceof Error
-                                              ? error.message
-                                              : t("viewer.live.recordLoadError", {
-                                                    detail: String(error),
-                                                }),
+                                      errorMessage: t("viewer.live.recordLoadError"),
                                   },
                     }));
                 }
@@ -1440,22 +1452,14 @@ function LiveViewer({
                 setState((prev) => ({ ...prev, connectionState: connState }));
             },
             onError(err) {
+                const lastError = streamErrorText(err);
                 setState((prev) => ({
                     ...prev,
                     ...(prev.staticFallback?.status === "loading" &&
                     prev.staticFallback.reason === "terminal-snapshot"
                         ? {}
                         : {
-                              lastError:
-                                  err instanceof RshogiLiveRoomFullError
-                                      ? t("core.live.roomFullError")
-                                      : err instanceof RshogiLiveReconnectLimitError
-                                        ? t("core.live.reconnectLimitError")
-                                        : err instanceof RshogiLiveGameNotFoundError
-                                          ? t("core.live.gameNotFoundError")
-                                          : t("viewer.live.streamError", {
-                                                detail: csaParseErrorText(err),
-                                            }),
+                              lastError,
                           }),
                 }));
             },
@@ -1467,9 +1471,10 @@ function LiveViewer({
         try {
             session = subscribeRshogiLiveGame(gameId, { apiBaseUrl }, callbacks);
         } catch (err) {
+            const lastError = streamErrorText(err);
             setState((prev) => ({
                 ...prev,
-                lastError: err instanceof Error ? err.message : String(err),
+                lastError,
                 connectionState: "closed",
             }));
         }

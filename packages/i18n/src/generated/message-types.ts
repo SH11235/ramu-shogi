@@ -3653,9 +3653,10 @@ export interface MessageArgs {
     "viewer.live.playerClocksLabel": undefined;
     "viewer.live.principalVariationLabel": undefined;
     "viewer.live.pvAtMoveHeading": { "ply": string | number };
+    "viewer.live.receiveError": undefined;
     "viewer.live.reconnectButton": undefined;
     "viewer.live.reconnectingLabel": undefined;
-    "viewer.live.recordLoadError": { "detail": string | number };
+    "viewer.live.recordLoadError": undefined;
     "viewer.live.recordParseError": { "detail": string | number };
     "viewer.live.resultLabel": { "reason": string | number; "winnerLabel": string | number };
     "viewer.live.scoreboardLabel": undefined;

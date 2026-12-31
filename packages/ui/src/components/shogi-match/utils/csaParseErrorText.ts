@@ -100,12 +100,17 @@ function describeIssue(issue: CsaParseIssue): string {
 
 /**
  * CSA 棋譜を読めなかった理由を、表示言語の文にする。`cause` に `CsaParseError` を持つ例外 (観戦の
- * 警告など、診断の文で包み直したもの) もその理由で示す。それ以外の例外は `message` のまま返す。
+ * 警告など、診断の文で包み直したもの) もその理由で示す。それ以外の例外は、訳した文が無いので null を返す。
  */
-export function csaParseErrorText(error: unknown): string {
+export function csaParseIssueText(error: unknown): string | null {
     if (error instanceof CsaParseError) return describeIssue(error.issue);
     if (error instanceof Error && error.cause instanceof CsaParseError) {
         return describeIssue(error.cause.issue);
     }
-    return error instanceof Error ? error.message : String(error);
+    return null;
+}
+
+/** `csaParseIssueText` に、それ以外の例外では `message` をそのまま返す扱いを足したもの。 */
+export function csaParseErrorText(error: unknown): string {
+    return csaParseIssueText(error) ?? (error instanceof Error ? error.message : String(error));
 }
