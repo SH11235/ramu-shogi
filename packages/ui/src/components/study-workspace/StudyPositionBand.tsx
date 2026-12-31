@@ -6,7 +6,7 @@ import { useId } from "react";
 import { RamRunningIcon } from "../ram-running-icon";
 import { PlayIcon } from "./StudyIcons";
 import { StudyReadModeGroup } from "./StudyReadModeGroup";
-import { formatStudyScore, studyScoreSide } from "./studyView";
+import { formatStudyScore, isStudySolved, studyScoreSide } from "./studyView";
 
 export interface StudyBandLine {
     bestMove: string | null;
@@ -24,6 +24,10 @@ export function studyBandScoreColor(line?: StudyBandLine | null): string {
           : "text-wafuu-sumi";
 }
 
+// 半角の表記（R-38 など）は全角の約 6 割の幅で入る。
+const fullWidthCount = (text: string): number =>
+    [...text].reduce((sum, char) => sum + (char <= "~" ? 0.6 : 1), 0);
+
 const hasValue = (line: StudyBandLine | null): line is StudyBandLine =>
     line !== null && (line.score !== null || line.bestMove !== null);
 
@@ -36,8 +40,7 @@ export function StudyPositionBand({
     notice = null,
     noticeShort,
     awaitingFirstReading = false,
-    mateReading = false,
-    mateNotice = null,
+    mate = null,
     readMode,
     onPlayRecord,
     played,
@@ -50,8 +53,8 @@ export function StudyPositionBand({
     notice?: string | null;
     noticeShort?: string;
     awaitingFirstReading?: boolean;
-    mateReading?: boolean;
-    mateNotice?: string | null;
+    /** 「詰み」で読んでいる間の、この局面の答え。最善手の記録の代わりに出す。 */
+    mate?: { text: string; running: boolean } | null;
     readMode?: Omit<ComponentProps<typeof StudyReadModeGroup>, "describedBy"> & {
         status: string | null;
     };
@@ -61,22 +64,24 @@ export function StudyPositionBand({
     compact?: boolean;
 }): ReactElement {
     const statusId = useId();
-    const liveSelected = reading && hasValue(live);
-    const recordSelected = !liveSelected && hasValue(record);
+    const liveSelected = !mate && reading && hasValue(live);
+    const recordSelected = !mate && !liveSelected && hasValue(record);
     const primary = liveSelected ? live : recordSelected ? record : null;
     const secondary = reading && recordSelected && hasValue(secondaryLive) ? secondaryLive : null;
     // 使わない段を空けない。帯の高さだけを固定し、本当に二つの値を並べるときだけ等分する。
     const split = secondary !== null;
-    const status = mateReading
-        ? t("study.mate.matePendingLabel", { width: "short", phase: "mate" })
+    const status = mate
+        ? mate.text
         : reading
           ? awaitingFirstReading
               ? t("study.positionBand.preparingLabel")
               : t("study.positionBand.readingLabel")
-          : (mateNotice ?? (notice !== null ? (noticeShort ?? notice) : null));
-    const running = reading || mateReading;
+          : notice !== null
+            ? (noticeShort ?? notice)
+            : null;
+    const running = mate ? mate.running : reading;
     const showsRam = running || !!status;
-    const showsPlayed = played !== undefined && !running && mateNotice === null;
+    const showsPlayed = played !== undefined && !running && !mate;
     const controls = readMode && (
         <div className="shrink-0" data-study-analysis-controls="">
             <StudyReadModeGroup
@@ -129,14 +134,29 @@ export function StudyPositionBand({
                             // 読み始めても文字が動かないよう、読んでいない間も場所を取っておく。
                             <span
                                 aria-hidden="true"
-                                className="me-1 flex w-11 shrink-0 @max-[11rem]:w-[22px]"
+                                className={cn(
+                                    "me-1 flex w-11 shrink-0",
+                                    compact ? "@max-[11rem]:w-[22px]" : "@max-[17rem]:w-[22px]",
+                                )}
                             >
                                 {showsRam && (
                                     <>
-                                        <span className="flex @max-[11rem]:hidden">
+                                        <span
+                                            className={cn(
+                                                "flex",
+                                                compact
+                                                    ? "@max-[11rem]:hidden"
+                                                    : "@max-[17rem]:hidden",
+                                            )}
+                                        >
                                             <RamRunningIcon running={running} />
                                         </span>
-                                        <span className="hidden @max-[11rem]:flex">
+                                        <span
+                                            className={cn(
+                                                "hidden",
+                                                compact ? "@max-[11rem]:flex" : "@max-[17rem]:flex",
+                                            )}
+                                        >
                                             <RamRunningIcon dotSize={1} running={running} />
                                         </span>
                                     </>
@@ -164,6 +184,7 @@ export function StudyPositionBand({
                                     status ??
                                     (primary ? null : t("study.positionBand.unanalyzedLabel"))
                                 }
+                                answered={mate !== null && !mate.running}
                                 onPlay={recordSelected ? onPlayRecord : undefined}
                             />
                             {split && (
@@ -178,7 +199,7 @@ export function StudyPositionBand({
                     </>
                 )}
                 <span className="sr-only" role="status">
-                    {running ? "" : (mateNotice ?? notice ?? "")}
+                    {running ? "" : (mate?.text ?? notice ?? "")}
                 </span>
             </div>
             {compact && controls}
@@ -192,6 +213,7 @@ function BandRow({
     status,
     compact = false,
     single = false,
+    answered = false,
     onPlay,
 }: {
     label: string | null;
@@ -199,6 +221,8 @@ function BandRow({
     status: string | null;
     compact?: boolean;
     single?: boolean;
+    /** `status` が、読み終えた答え（詰みの有無）である。 */
+    answered?: boolean;
     onPlay?: () => void;
 }): ReactElement {
     const grid = cn(
@@ -210,17 +234,44 @@ function BandRow({
     const origin = move?.match(/\(\d\d\)$/)?.[0];
     const shortMove = origin ? move?.slice(0, -origin.length) : move;
     // 狭幅では同じ局面の手番印・出発地点よりも、移動先と「成」「打」までを優先する。
-    const side = compact ? shortMove?.match(/^[☗☖]/)?.[0] : null;
-    const mate = compact && line?.score?.kind === "mate" ? line.score : null;
+    const side = compact || !single ? shortMove?.match(/^[☗☖]/)?.[0] : null;
+    const mate = line?.score?.kind === "mate" ? line.score : null;
     // 「左上不成」などが切れると別の手に見えるので、入らない最長の手に限り、一意な USI を出す。
     const notation = side ? shortMove?.slice(1).replace("　", "") : shortMove;
-    const longMove = compact && notation && notation.length > 4;
+    const longNotation = !!notation && fullWidthCount(notation) > 4;
+    const longMove = compact && !!notation && notation.length > 4;
     const fallback = longMove && notation.length > 6 ? line?.usi : null;
+    // 2 段に並べるときは、どちらが記録でどちらが今の読みかを見分けられるよう、手番の印を先に省く。
+    // 詰めても名前と手が入らない幅でだけ、名前を省く。
+    const longLabel = !!label && label.length > 2;
+    const hideSideBelow = !single
+        ? compact
+            ? longNotation
+                ? "@max-[7.5rem]/move:sr-only"
+                : longLabel
+                  ? "@max-[7rem]/move:sr-only"
+                  : "@max-[5.25rem]/move:sr-only"
+            : "@max-[17rem]:sr-only"
+        : longMove
+          ? "@max-[7rem]/move:sr-only"
+          : "@max-[4.25rem]/move:sr-only";
+    const hideSplitLabelBelow = compact
+        ? longNotation
+            ? "@max-[6.75rem]/move:sr-only"
+            : longLabel
+              ? "@max-[5.5rem]/move:sr-only"
+              : "@max-[4.5rem]/move:sr-only"
+        : longNotation && "@max-[17rem]:sr-only";
     const hideLabelBelow = longMove
         ? "@max-[9rem]/move:sr-only"
-        : label && label.length > 2
+        : longLabel
           ? "@max-[7rem]/move:sr-only"
           : "@max-[5.875rem]/move:sr-only";
+    const depth = isStudySolved(line)
+        ? t("study.candidates.solvedLabel")
+        : line?.depth != null
+          ? t("study.positionBand.depthLabel", { depth: line.depth })
+          : null;
     const fields = (
         <>
             <span
@@ -230,7 +281,7 @@ function BandRow({
                     !compact && !single && "truncate",
                     (!line || (compact && line.score === null)) &&
                         (compact ? "col-span-2" : "col-span-4"),
-                    !line && "text-wafuu-sumi-light",
+                    !line && (answered ? "font-medium text-wafuu-sumi" : "text-wafuu-sumi-light"),
                 )}
             >
                 {label && (
@@ -238,7 +289,12 @@ function BandRow({
                         className={cn(
                             "pe-1 text-wafuu-sumi-light",
                             single && "text-xs",
-                            compact && move && hideLabelBelow,
+                            move &&
+                                (!single
+                                    ? hideSplitLabelBelow
+                                    : compact
+                                      ? hideLabelBelow
+                                      : "@max-[17rem]:sr-only"),
                         )}
                     >
                         {label}
@@ -253,17 +309,7 @@ function BandRow({
                         )}
                         title={move}
                     >
-                        {side && (
-                            <span
-                                className={
-                                    longMove
-                                        ? "@max-[7rem]/move:sr-only"
-                                        : "@max-[4.25rem]/move:sr-only"
-                                }
-                            >
-                                {side}
-                            </span>
-                        )}
+                        {side && <span className={hideSideBelow}>{side}</span>}
                         {fallback ? (
                             <>
                                 <span className="@max-[5.5rem]/move:sr-only">{notation}</span>
@@ -287,11 +333,7 @@ function BandRow({
                 )}
                 {status && (!line ? status : <span className="sr-only">{status}</span>)}
             </span>
-            {compact && line?.depth != null && (
-                <span className="sr-only">
-                    {t("study.positionBand.depthLabel", { depth: line.depth })}
-                </span>
-            )}
+            {compact && depth !== null && <span className="sr-only">{depth}</span>}
             {line && (!compact || line.score !== null) && (
                 <>
                     <span
@@ -302,10 +344,17 @@ function BandRow({
                     >
                         {mate ? (
                             <>
-                                <span className="@max-[12rem]:sr-only">
+                                <span
+                                    className={
+                                        compact ? "@max-[12rem]:sr-only" : "@max-[17rem]:sr-only"
+                                    }
+                                >
                                     {formatStudyScore(mate)}
                                 </span>
-                                <span aria-hidden="true" className="@[12rem]:hidden">
+                                <span
+                                    aria-hidden="true"
+                                    className={compact ? "@[12rem]:hidden" : "@[17rem]:hidden"}
+                                >
                                     {t("study.positionBand.shortMateScore", {
                                         winner: mate.winner,
                                         plies: String(mate.plies || ""),
@@ -319,8 +368,7 @@ function BandRow({
                     {!compact && (
                         <>
                             <span className="whitespace-nowrap text-right tabular-nums text-wafuu-sumi-light">
-                                {line.depth !== null &&
-                                    t("study.positionBand.depthLabel", { depth: line.depth })}
+                                {depth}
                             </span>
                             <span aria-hidden="true">
                                 {onPlay && <PlayIcon className="size-3.5 text-wafuu-sumi-light" />}

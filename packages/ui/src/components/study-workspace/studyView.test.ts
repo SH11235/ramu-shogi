@@ -264,7 +264,7 @@ describe("変化の削除の対象", () => {
         expect(remaining[fork].children).toEqual([pass]);
         expect(remaining[studyChildNodeId(pass, "2g2f")]).toBeDefined();
     });
-    it("いま見ている枝の、直近の分岐点から先を対象にする。本譜は対象にしない", () => {
+    it("いま見ている枝の、直近の分岐点から先を対象にする。本譜では、見ている手から先を対象にする", () => {
         const { doc, ids } = createTestStudy();
         const head = studyChildNodeId(ids[0], "5g5f");
         const first = studyChildNodeId(head, "3c3d");
@@ -275,8 +275,8 @@ describe("変化の削除の対象", () => {
             { type: "addMoves", parentId: head, moves: ["8c8d"] },
         ]);
         expect([...studyMainLineIds(nested.tree)]).toEqual(ids);
-        // 本譜の上では消せない。
-        expect(studyDeletableBranchHead(nested.tree, ids[2])).toBeNull();
+        expect(studyDeletableBranchHead(nested.tree, ids[2])).toBe(ids[2]);
+        // 開始局面は消せない。
         expect(studyDeletableBranchHead(nested.tree, ids[0])).toBeNull();
         // 変化の頭は、変化全体。
         expect(studyDeletableBranchHead(nested.tree, head)).toBe(head);
@@ -508,8 +508,8 @@ describe("studyCandidateArrowPlan", () => {
             ]),
         ).toEqual([
             ["primary", "最善"],
-            ["secondary", "+35"],
-            ["faint", "+300"],
+            ["secondary", "差+35"],
+            ["faint", "差+300"],
         ]);
         expect(
             summary([
@@ -519,7 +519,7 @@ describe("studyCandidateArrowPlan", () => {
             ]),
         ).toEqual([
             ["primary", "最善"],
-            ["secondary", "±0"],
+            ["secondary", "差±0"],
             ["faint", undefined],
         ]);
         expect(
@@ -595,6 +595,11 @@ it("結果の少ない AI を選んでも 1 番にし、同じ AI の設定の�
     ]);
     expect(layers.map((ai) => ai.count)).toEqual([1, 2]);
     expect(studyDisplayResults(compared, TEST_LAYER_ID).get(ids[1])?.layer.id).toBe(DEEP_LAYER_ID);
+});
+
+it("読み終えた深さの無い保存済みの結果は、表示に使わない", () => {
+    const { doc, ids } = createTestStudy([cp(30), cp(32_001), cp(-32_001), cp(32_000)]);
+    expect([...studyDisplayResults(doc, TEST_LAYER_ID).keys()]).toEqual([ids[0], ids[3]]);
 });
 
 it("結果の数が逆転しても AI の番号はノートのレイヤー順に保つ", () => {

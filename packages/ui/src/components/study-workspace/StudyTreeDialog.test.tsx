@@ -231,7 +231,7 @@ it("枝の増減で番号が変わっても解析順、絞り込み、フォー�
     expect(document.activeElement).toBe(screen.getByRole("complementary", { name: "局面へ移動" }));
 });
 
-it("取込値の降順で開き、後手の手順の末尾がない理由を表示する", () => {
+it("棋譜の値の降順で開き、後手の手順の末尾がない理由を表示する", () => {
     const { props, a, branched } = fixture();
     const next = applyStudyOps(branched, [
         {
@@ -242,7 +242,7 @@ it("取込値の降順で開き、後手の手順の末尾がない理由を表�
     ]);
     render(<StudyTreeDialog {...props} storedTree={next.tree} />);
     openExits();
-    expect(screen.getByRole("button", { name: "取込値 ▼" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "棋譜の値 ▼" })).toBeTruthy();
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "gote" } });
     expect(screen.getByText("後手の手で終わる手順はありません")).toBeTruthy();
 });

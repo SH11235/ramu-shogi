@@ -17,6 +17,7 @@ import { ChevronIcon } from "../chevron-icon";
 import { EvalChartIcon } from "../line-icons";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { EvalGraph, type EvalGraphMarker } from "../shogi-match/components/EvalGraph";
+import { useMediaQuery } from "../shogi-match/hooks/useMediaQuery";
 import type { EvalHistory } from "../shogi-match/utils/kifFormat";
 import { StudyAiBadge, type StudyAiComparison } from "./StudyAiComparison";
 import {
@@ -26,6 +27,7 @@ import {
 } from "./StudyAnalysisRunControls";
 import {
     formatStudyScore,
+    isStudySolved,
     studyBestCandidate,
     studyHighlightTitle,
     studyLineEvalHistory,
@@ -103,7 +105,7 @@ export function buildStudyEvalGraph({
         analysisHistory.some((entry) => entry.evalCp !== null || entry.evalMate !== null);
     const hasPoint = (entry: EvalHistory | undefined) =>
         entry !== undefined && (entry.evalCp !== null || entry.evalMate !== null);
-    // 読み途中の解析は点がまばらなので、取込値のある局面すべてに解析の値がそろうまでは取込値を主の線にする。
+    // 読み途中の解析は点がまばらなので、棋譜の値のある局面すべてに解析の値がそろうまでは棋譜の値を主の線にする。
     const automatic: StudyGraphSeries = sourceHistory.every(
         (entry, index) => !hasPoint(entry) || hasPoint(analysisHistory[index]),
     )
@@ -217,7 +219,9 @@ function MobileGraphHeader({
                     </span>
                     {current && (
                         <span className="max-w-full shrink-0 truncate">
-                            {t("study.evalGraph.depthLabel", { depth: current.depth })}
+                            {isStudySolved(current)
+                                ? t("study.candidates.solvedLabel")
+                                : t("study.evalGraph.depthLabel", { depth: current.depth })}
                         </span>
                     )}
                 </span>
@@ -231,7 +235,7 @@ function MobileGraphHeader({
                 </span>
                 {noteHasSource && (
                     <>
-                        <span className="truncate">{t("study.evalGraph.importedLabel")}</span>
+                        <span className="truncate">{t("study.moveList.recordedValueLabel")}</span>
                         <span
                             className={cn("text-right font-mono opacity-80", sideTextClass(mover))}
                         >
@@ -314,7 +318,10 @@ function DesktopGraphHeader({
                             {(
                                 [
                                     { series: "analysis", label: analysisLabel },
-                                    { series: "source", label: t("study.evalGraph.importedLabel") },
+                                    {
+                                        series: "source",
+                                        label: t("study.moveList.recordedValueLabel"),
+                                    },
                                 ] as const
                             ).map(({ series, label }) => {
                                 const isPrimary = graph.primary === series;
@@ -351,7 +358,7 @@ function DesktopGraphHeader({
                             {(graph.hasSourceGraph || hasResults) && <PrimaryLineSwatch />}
                             <span className="truncate">
                                 {graph.hasSourceGraph
-                                    ? t("study.evalGraph.importedLabel")
+                                    ? t("study.moveList.recordedValueLabel")
                                     : hasResults
                                       ? analysisLabel
                                       : t("study.evalGraph.emptyLabel")}
@@ -374,7 +381,7 @@ function DesktopGraphHeader({
                                     aria-hidden="true"
                                     className="w-4 border-t border-dashed border-wafuu-sumi-light"
                                 />
-                                {t("study.evalGraph.importedLabel")}
+                                {t("study.moveList.recordedValueLabel")}
                             </>
                         )}
                     </div>
@@ -390,11 +397,21 @@ function DesktopGraphHeader({
                         {counts}
                     </div>
                 )}
-                {showRun && <StudyDesktopAnalysisAction run={run} />}
+                {showRun && (
+                    <StudyDesktopAnalysisAction
+                        run={run}
+                        // 件数がまだ無い間も右端の列に置く（最初の結果が届いたときに、押すボタンが動かないように）。
+                        className={twoRows || comparing ? undefined : "@min-[26rem]:col-start-3"}
+                    />
+                )}
             </div>
         </div>
     );
 }
+
+/** スマートフォンのグラフの線の高さ。欄の高さから、見出し・手数の行・余白の分を引く。 */
+const mobilePlotHeight = (slotHeight: number | null, low: boolean): number =>
+    slotHeight === null ? 40 : Math.max(40, Math.floor(slotHeight - (low ? 54 : 62)));
 
 /** 評価値グラフの欄。グラフの手・悪手の印を押すと、その局面へ移る。 */
 export function StudyEvalGraphPanel({
@@ -437,6 +454,7 @@ export function StudyEvalGraphPanel({
     onPlySelect: (ply: number) => void;
 }): ReactElement {
     const [graphOpen, setGraphOpen] = useState(false);
+    const lowPhone = useMediaQuery("(max-height: 600px)") && isMobile;
     const selectPly = (ply: number) => {
         if (compactDesktop) setGraphOpen(false);
         onPlySelect(ply);
@@ -489,11 +507,11 @@ export function StudyEvalGraphPanel({
                     !isMobile
                         ? undefined
                         : graph.primary === "analysis"
-                          ? t("study.evalGraph.importedLabel")
+                          ? t("study.moveList.recordedValueLabel")
                           : (displayLayerLabel ?? t("study.evalGraph.analysisLabel"))
                 }
                 currentPly={currentPly}
-                height={isMobile ? Math.max(40, Math.floor((mobileSlotHeight ?? 102) - 62)) : 96}
+                height={isMobile ? mobilePlotHeight(mobileSlotHeight, lowPhone) : 96}
                 onPlySelect={selectPly}
                 markers={graph.markers}
                 onMarkerSelect={(marker) => selectPly(marker.ply)}
@@ -538,8 +556,8 @@ export function StudyEvalGraphPanel({
             aria-label={t("study.evalGraph.heading")}
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
-                "flex flex-col gap-1",
-                isMobile ? "px-2 py-1" : "px-3 py-2",
+                "flex flex-col",
+                lowPhone ? "px-2 py-0.5" : isMobile ? "gap-1 px-2 py-1" : "gap-1 px-3 py-2",
             )}
         >
             {isMobile && graph ? (

@@ -9,7 +9,7 @@ import type { Player } from "../game/board";
 import type { NnueMeta, ResolvedNnue } from "../nnue/types";
 import { studyLayerId } from "./ids";
 import { buildStudyLayerSpecV2, sanitizeStudyPv, studyLegacyRequest } from "./ops";
-import { kifuEvalToStudyScore } from "./score";
+import { isStudyScoreUnset, kifuEvalToStudyScore } from "./score";
 import {
     STANDARD_STUDY_RULES,
     STUDY_LIMITS,
@@ -158,6 +158,8 @@ export function createStudyAnalysisCollector(
             const infoTime = toCount(info.timeMs);
             if (infoTime !== null) timeMs = Math.max(timeMs ?? 0, infoTime);
 
+            // 最初の深さを読み終える前に止まった探索も最善手を返す。その点数は初期値で、評価値ではない。
+            if (isStudyScoreUnset(info)) return;
             const score = kifuEvalToStudyScore(
                 { scoreCp: info.scoreCp, scoreMate: info.scoreMate },
                 options.sideToMove,

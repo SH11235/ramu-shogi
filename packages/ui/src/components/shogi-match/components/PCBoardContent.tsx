@@ -78,6 +78,8 @@ interface PCBoardContentProps {
      * （上側の持ち駒は盤の左上、下側の持ち駒は盤の右下。実物の駒台と同じ向き）。
      */
     handPlacement?: "rows" | "sides";
+    /** 盤の左右の駒台と間を、駒の枠が入る大きさまで詰める（幅も高さも足りないスマートフォンで、マスを大きく残す）。 */
+    tightSides?: boolean;
     /** 持ち駒の駒台の空の段で取る高さの基準（対局画面・研究ノートは "outline"）。見た目は同じ */
     handFrame?: HandFrame;
     /** 盤の上下の段で、持ち駒が無くても先後の印を出す（対局者の帯が無い画面で使う）。 */
@@ -136,6 +138,7 @@ export function PCBoardContent({
     arrowKeys,
     handSize = "normal",
     handPlacement = "rows",
+    tightSides = false,
     handFrame = "muted",
     markEmptyHandRows = false,
     balanceBottomLabelSpace = true,
@@ -145,7 +148,9 @@ export function PCBoardContent({
     // 縦の駒台は盤と同じ高さの場所に固定する（駒の数で場所が伸び縮みしないように）。上側の駒は上に、
     // 下側の駒は下に（それぞれ持ち主の近くに）寄せる。幅も空のときから同じだけ取る（盤が横に動かないように）。
     // 駒（マスの 0.8 倍）に、駒の枠と欄の余白・枠線でおよそ 20px。編集中も同じ幅にして、編集の出入りで盤を動かさない。
-    const sideZoneClass = "w-[calc(var(--shogi-cell-size,48px)*0.8+20px)]";
+    const sideZoneClass = tightSides
+        ? "w-[calc(var(--shogi-cell-size,48px)*0.8+17px)]"
+        : "w-[calc(var(--shogi-cell-size,48px)*0.8+20px)]";
     const topHandBlock = (
         <div
             data-zone={`hand-${topHand.owner}`}
@@ -177,6 +182,7 @@ export function PCBoardContent({
                 isAI={topHand.isAI}
                 vertical={sides}
                 verticalAlign="start"
+                fitsBoardHeight={tightSides}
                 frame={handFrame}
                 // outline の画面（対局・研究ノート）では、駒を取ったときに盤や操作が動かないよう、空の段も高さを取る。
                 reserveHeight={handFrame === "outline"}
@@ -284,6 +290,7 @@ export function PCBoardContent({
                 isAI={bottomHand.isAI}
                 vertical={sides}
                 verticalAlign="end"
+                fitsBoardHeight={tightSides}
                 frame={handFrame}
                 reserveHeight={handFrame === "outline"}
                 markEmptyRow={markEmptyHandRows}
@@ -312,7 +319,7 @@ export function PCBoardContent({
     if (sides) {
         return (
             <div className="flex flex-col items-center">
-                <div className="flex items-stretch gap-2">
+                <div className={cn("flex items-stretch", tightSides ? "gap-1" : "gap-2")}>
                     {topHandBlock}
                     {board}
                     {bottomHandBlock}

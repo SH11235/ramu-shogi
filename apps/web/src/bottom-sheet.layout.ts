@@ -25,10 +25,10 @@ async function openFullAnalysisSettings(page: Page): Promise<void> {
     await page.locator('[data-usage-action="study.full_analysis_open"]:visible').click();
 }
 
-// 対局の詳細設定は、一番高いタブを送らずに見せるため、高さ 700px までを低い画面として扱う。
-for (const [height, open, lowHeight] of [
-    ["full", openPlaySettings, 700],
-    ["auto", openFullAnalysisSettings, 600],
+// どちらの設定も、中身を送らずに見せるため、高さ 700px までを低い画面として扱う。
+for (const [height, open] of [
+    ["full", openPlaySettings],
+    ["auto", openFullAnalysisSettings],
 ] as const) {
     for (const [name, size] of Object.entries(SHEET_SIZES)) {
         test(`中身の長い ${height} のシートは、低い画面では画面いっぱい、ほかは 85% まで ${name}`, async ({
@@ -44,7 +44,7 @@ for (const [height, open, lowHeight] of [
                 filler.style.height = "3000px";
                 body.append(filler);
             });
-            const expected = size.height <= lowHeight ? size.height : size.height * 0.85;
+            const expected = size.height <= 700 ? size.height : size.height * 0.85;
             await expect
                 .poll(() => sheet.evaluate((element) => element.getBoundingClientRect().height))
                 .toBeCloseTo(expected, 0);

@@ -61,6 +61,7 @@ export function StudyShareDialog({
     api,
     unavailableReason,
     guestActions,
+    returnFocusTo,
     onClose,
 }: {
     studyId: string;
@@ -68,6 +69,8 @@ export function StudyShareDialog({
     api: Pick<StudyApiClient, "get" | "setVisibility">;
     unavailableReason: string | null;
     guestActions?: GuestActions;
+    /** 閉じたあとにフォーカスを戻す、開いたボタン。 */
+    returnFocusTo?: () => HTMLElement | null;
     onClose: () => void;
 }): ReactElement {
     const [visibility, setVisibility] = useState<StudyVisibility | null>(null);
@@ -201,7 +204,16 @@ export function StudyShareDialog({
                 if (!open && !isSaving) onClose();
             }}
         >
-            <DialogContent className="flex w-[min(440px,calc(100%-24px))] flex-col" hasDescription>
+            <DialogContent
+                className="flex w-[min(440px,calc(100%-24px))] flex-col"
+                hasDescription
+                onCloseAutoFocus={(event) => {
+                    const target = returnFocusTo?.();
+                    if (!target) return;
+                    event.preventDefault();
+                    target.focus({ preventScroll: true });
+                }}
+            >
                 <DialogHeader>
                     <DialogTitle>{t("studiesPage.share.heading")}</DialogTitle>
                     <DialogDescription>
@@ -223,7 +235,10 @@ export function StudyShareDialog({
                             </Button>
                         )}
                         {visibility !== null && (
-                            <div className="grid gap-2">
+                            <fieldset className="grid gap-2">
+                                <legend className="mb-2 font-semibold text-wafuu-sumi">
+                                    {t("studiesPage.share.visibilityHeading")}
+                                </legend>
                                 {visibilityOptions.map(({ value, label }) => (
                                     <Button
                                         key={value}
@@ -236,7 +251,7 @@ export function StudyShareDialog({
                                         {t(label)}
                                     </Button>
                                 ))}
-                            </div>
+                            </fieldset>
                         )}
                         {visibility === "unlisted" && (
                             <div className="grid grid-cols-1 gap-2">

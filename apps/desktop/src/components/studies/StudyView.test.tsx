@@ -150,7 +150,7 @@ describe("StudyView（Desktop の研究ノートの画面）", () => {
         await sync.createStudy(doc);
         const root = doc.tree.rootId;
         const saved = doc.tree.nodes[root].children[0];
-        await sync.setViewState(STUDY_ID, { currentNodeId: saved });
+        await sync.setViewState(STUDY_ID, { currentNodeId: saved, flipBoard: true });
 
         const requested =
             kind === "valid" ? root : kind === "inherited" ? "toString" : "unknown-node";
@@ -159,8 +159,8 @@ describe("StudyView（Desktop の研究ノートの画面）", () => {
 
         expect(workspace.initialView).toEqual(
             kind === "valid"
-                ? { currentNodeId: root, rememberOnOpen: true }
-                : { currentNodeId: saved },
+                ? { currentNodeId: root, flipBoard: true, rememberOnOpen: true }
+                : { currentNodeId: saved, flipBoard: true },
         );
     });
 

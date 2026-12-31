@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { useAuthSession } from "../../hooks/useAuthSession";
 import { findSavedHashImport, saveHashImport } from "../../lib/studyEntry";
 import { prepareStudyHashImport } from "../../lib/studyHashImport";
-import StudyHashImportPage from "./StudyHashImportPage";
+import StudyHashImportPage, { hashImportCellSize } from "./StudyHashImportPage";
 
 vi.mock("../../components/HeaderNav", () => ({ HeaderNav: () => null }));
 vi.mock("../../components/NavDrawer", () => ({ NavDrawer: () => null }));
@@ -119,6 +119,27 @@ async function show({
     const view = render(page());
     return { router, history, rerender: () => view.rerender(page()) };
 }
+
+describe("hashImportCellSize（取り込みの盤のマス）", () => {
+    // 駒台の 2 段がマス 48px で取る高さ。
+    const hands = { handsHeight: 112, current: 48 };
+
+    it("低い PC の画面では、先手の駒台まで入る大きさに縮める", () => {
+        const cell = hashImportCellSize({ room: 512, width: 440, ...hands });
+        expect(cell).toBeGreaterThanOrEqual(42);
+        expect(cell).toBeLessThanOrEqual(44);
+        expect(cell * 9 + 3 + hands.handsHeight - (48 - cell) * 1.6).toBeLessThanOrEqual(512);
+    });
+
+    it("高さが足りても、上限と幅を超えない", () => {
+        expect(hashImportCellSize({ room: 900, width: 700, ...hands })).toBe(48);
+        expect(hashImportCellSize({ room: 900, width: 343, ...hands })).toBe(37);
+    });
+
+    it("入りきらない高さでも、駒の字が読める大きさを割らない", () => {
+        expect(hashImportCellSize({ room: 100, width: 343, ...hands })).toBe(26);
+    });
+});
 
 describe("StudyHashImportPage", () => {
     beforeEach(() => {

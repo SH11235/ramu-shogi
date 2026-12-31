@@ -15,6 +15,7 @@ import {
     studyPassRightsForLine,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
+import type { Dispatch, SetStateAction } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
     type UseMoveExecutionReturn,
@@ -33,6 +34,19 @@ export type StudyFetchLegalMoves = (
     moves: string[],
     options?: { passRights?: { sente: number; gote: number } },
 ) => Promise<string[]>;
+
+/** 手順の局面の合法手。`fetchLegalMoves` を渡さなければ共通の PositionService に聞く。 */
+export async function fetchStudyLegalMoves(
+    startSfen: string,
+    moves: string[],
+    fetchLegalMoves: StudyFetchLegalMoves | undefined,
+): Promise<string[]> {
+    const passRights = studyPassRightsForLine(startSfen, moves);
+    const options = passRights ? { passRights } : undefined;
+    return fetchLegalMoves
+        ? fetchLegalMoves(startSfen, moves, options)
+        : getPositionService().getLegalMoves(startSfen, moves, options);
+}
 
 const noop = (): void => {};
 
@@ -60,7 +74,7 @@ export function useStudyMoveEditing({
     readOnly: boolean;
     fetchLegalMoves: StudyFetchLegalMoves | undefined;
     onApplyOps: (ops: StudyOp[]) => StudyApplyOpsResult;
-    onMessageChange: (message: Message | null) => void;
+    onMessageChange: Dispatch<SetStateAction<Message | null>>;
     /**
      * 盤で答える問題を出している間の受け口。盤で指した手をノートに足さずに渡す。`accepting` が false の
      * 間は盤の操作を受け付けない。`key` は問題ごとに変える（問題が替わったら、前の問題で指した手を捨てる）。
@@ -79,6 +93,7 @@ export function useStudyMoveEditing({
         latestPassGuardRef.current = { nodeId: currentNodeId, locked };
     }, [currentNodeId, locked]);
     const moveProcessingRef = useRef(false);
+    const boardNoticeRef = useRef<Message | null>(null);
     // 合法手を調べている間に局面・手の受け口・編集できるかが替わったら、調べ終えた手と成りの選択は捨てる。
     // 元に戻っていても捨てられるよう、替わった回数を、指した時の描画と今とで比べる。
     const boardTarget = JSON.stringify([currentNodeId, locked, solving?.key, solving?.accepting]);
@@ -246,10 +261,18 @@ export function useStudyMoveEditing({
             if (isBoardUnchanged()) nav.setPromotionSelection(next);
         },
         setLastMove: noop,
-        // 既存のフックは手を指すたびにメッセージを消す。ここで出した通知（上限など）まで消さない
-        // よう、消す指示は受け流し、通知は時間で消す。
+        // 既存のフックは手を指すたびに消す指示を出す。消すのはこのフックが出した知らせ（指せない手）
+        // だけにし、ほかの通知（上限・保存など）は時間で消す。
         setMessage: (next) => {
-            if (next && isBoardUnchanged()) onMessageChange(next);
+            if (next) {
+                if (!isBoardUnchanged()) return;
+                boardNoticeRef.current = next;
+                onMessageChange(next);
+                return;
+            }
+            const shown = boardNoticeRef.current;
+            boardNoticeRef.current = null;
+            if (shown) onMessageChange((current) => (current === shown ? null : current));
         },
         setLastAddedBranchInfo: noop,
         editFromSquare: null,

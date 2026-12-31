@@ -134,6 +134,7 @@ vi.mock("./shogi-match/hooks/useMediaQuery", () => ({
     ONLINE_THREE_COLUMNS_QUERY: "three",
     ONLINE_TWO_COLUMNS_QUERY: "two",
     useMediaQuery: (query: string) => query === mockLayout(),
+    useIsLandscapePhone: () => false,
 }));
 
 // ─── ヘルパー ─────────────────────────────────────────────────────────────────

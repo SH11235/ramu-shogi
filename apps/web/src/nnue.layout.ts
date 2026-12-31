@@ -135,10 +135,12 @@ const routeSpeedWorker = (page: Page) =>
 async function expectNameTail(row: Locator, tail: string): Promise<void> {
     const shown = row.locator("h3 > span > span").first();
     await expect(shown).toHaveText(new RegExp(`${tail}$`));
-    expect(
-        await shown.evaluate((element) => element.scrollHeight - element.clientHeight),
-        "切れている高さ",
-    ).toBeLessThanOrEqual(1);
+    // 字形が後から届くと、名前を欄に合わせ直すまでの間だけ切れて見える。
+    await expect
+        .poll(() => shown.evaluate((element) => element.scrollHeight - element.clientHeight), {
+            message: "切れている高さ",
+        })
+        .toBeLessThanOrEqual(1);
 }
 
 /** 対局中の部屋の画面を開く。返り値を呼ぶと、相手が投了して終局する。 */

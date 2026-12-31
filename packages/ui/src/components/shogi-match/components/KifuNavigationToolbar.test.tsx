@@ -108,12 +108,15 @@ describe("KifuNavigationToolbar の 10 手の移動", () => {
     });
 
     it("最初の局面では 10 手戻るを押せない", () => {
-        renderWithTen({ currentPly: 0 });
-        expect(
-            (screen.getByRole("button", { name: "10手戻る" }) as HTMLButtonElement).disabled,
-        ).toBe(true);
-        expect(
-            (screen.getByRole("button", { name: "10手進む" }) as HTMLButtonElement).disabled,
-        ).toBe(false);
+        const { onBackTen } = renderWithTen({ currentPly: 0 });
+        const back = screen.getByRole("button", { name: "10手戻る" }) as HTMLButtonElement;
+        // disabled にすると、押したボタンがフォーカスを失う。
+        expect(back.disabled).toBe(false);
+        expect(back.getAttribute("aria-disabled")).toBe("true");
+        fireEvent.click(back);
+        expect(onBackTen).not.toHaveBeenCalled();
+        expect(screen.getByRole("button", { name: "10手進む" }).hasAttribute("aria-disabled")).toBe(
+            false,
+        );
     });
 });

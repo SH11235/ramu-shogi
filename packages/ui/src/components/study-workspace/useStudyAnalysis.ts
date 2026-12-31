@@ -15,6 +15,8 @@ import {
     createStudyAnalysisCollector,
     DEFAULT_PRESET_KEY,
     isStudyPassMove,
+    isStudyResultUnset,
+    isStudyUsiMove,
     type KifuTree,
     latestPresetMeta,
     legacyStudyMode,
@@ -42,7 +44,15 @@ import {
 import type { EngineInfoEvent } from "@shogi/engine-client";
 import { isEngineCommandError } from "@shogi/engine-client";
 import { t } from "@shogi/i18n";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+    type Dispatch,
+    type SetStateAction,
+    useEffect,
+    useEffectEvent,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { useNnueContextOptional } from "../../providers/NnueContext";
 import { useUsageTracker } from "../../providers/UsageContext";
@@ -73,6 +83,7 @@ import {
     progressKeyOf,
     useStudyDeepSearch,
 } from "./useStudyDeepSearch";
+import { fetchStudyLegalMoves, type StudyFetchLegalMoves } from "./useStudyMoveEditing";
 
 /**
  * 続きから読めないエンジンで「読む」ときの探索時間。止めるか局面を移るまで 1 回の探索で読み続けるが、
@@ -175,25 +186,24 @@ export interface StudyApplyOpsOptions {
     syncDelayMs?: number;
 }
 
-/** 全体の解析を始めるときの指定（「読む」を切って始めるときに使う）。 */
+/** 全体の解析を始めるときの指定。 */
 export interface StudyFullStartOptions {
     draft?: Pick<StudyAnalysisSettingsForm, "settings" | "nnueSelection" | "engineId"> & {
         /** 設定の画面で AI を選び直した（選び直していなければ、解析の AI の選択に従う） */
         nnueChosen?: boolean;
     };
-    /** 始められると分かった（設定を確かめ終えた）ときに、深く解析の読みを止める前に呼ぶ。 */
-    onCommit?: () => void;
     /**
      * 読みを止め終え、準備を終えたあとも始めてよいか。待つ間に別の操作があれば false を返す。
      */
     isWanted?: () => boolean;
-    /** 始めるときに出す通知。始めるときは前の通知を消すので、消したあとに出す。 */
-    notice?: Message;
-    /**
-     * `onCommit` のあと、別の操作に取って代わられたのではなく、始められずに終わったとき（AI の
-     * ダウンロードを断った・準備に失敗した・解析する局面が無かった）に呼ぶ。
-     */
-    onNotStarted?: () => void;
+    /** 止めた全体の解析の続きか。利用状況の記録では、新しく始めた解析として数えない。 */
+    resumed?: boolean;
+}
+
+/** 開いている局面を読み始めるときの指定。 */
+export interface StudyDeepStartOptions {
+    /** 利用者が AI のダウンロードを断って、始めずに終わったときに呼ぶ。 */
+    onDeclined?: () => void;
 }
 
 /**
@@ -307,13 +317,18 @@ export interface StudyAnalysisController {
      * 指定した局面を長い時間で解析する。別の局面を深く解析している途中なら、それを止めて
      * （そこまでの結果は残る）切り替える。
      */
-    startDeep: (nodeId: string) => Promise<void>;
+    startDeep: (nodeId: string, options?: StudyDeepStartOptions) => Promise<void>;
     /** 止めた「深く解析」を続きから読める局面。無ければ null。 */
     continuableDeepNodeId: string | null;
     /** 止めた「深く解析」を、その続きから読む。 */
     continueDeep: () => Promise<void>;
     cancel: () => Promise<void>;
     form: StudyAnalysisSettingsForm;
+}
+
+interface PrepareLayerOptions {
+    option?: EngineOption;
+    onDeclined?: () => void;
 }
 
 interface UseStudyAnalysisOptions {
@@ -328,9 +343,11 @@ interface UseStudyAnalysisOptions {
     engine: StudyEngineIdentity;
     defaultNnuePresetKey?: string;
     onApplyOps: (ops: StudyOp[], options?: StudyApplyOpsOptions) => StudyApplyOpsResult;
+    /** 合法手の取得の差し替え。省略時は共通の PositionService。 */
+    fetchLegalMoves?: StudyFetchLegalMoves;
     /** 解析の区切り（完了・中止）。送信待ちをすぐ流すのに使う。 */
     onFlush?: () => void;
-    setMessage: (message: Message | null) => void;
+    setMessage: Dispatch<SetStateAction<Message | null>>;
     /**
      * 編集できない状態（ログインが切れて、結果を保存できない）。この間は、どの入口からも解析を
      * 始めない。進行中・準備中の解析は止める。
@@ -449,6 +466,7 @@ function studyAnalysisTargets(
         if (
             !layers.some((layer) => {
                 const result = layer.results[id];
+                if (result && isStudyResultUnset(result)) return false;
                 return layer.spec.version === 1
                     ? result?.completion === "completed"
                     : result?.coverage?.read || (result?.coverage?.fullTimeMs ?? -1) >= timeMs;
@@ -459,6 +477,11 @@ function studyAnalysisTargets(
     }
     targetCache.set(tree, { doc, layerId, timeMs, targets });
     return targets;
+}
+
+function hasNodeOutside(tree: KifuTree, nodes: KifuTree["nodes"]): boolean {
+    for (const id of tree.nodes.keys()) if (!nodes.has(id)) return true;
+    return false;
 }
 
 export function studyFullAnalysisPlan(
@@ -503,8 +526,9 @@ export function useStudyAnalysis({
     engine,
     defaultNnuePresetKey,
     onApplyOps,
+    fetchLegalMoves,
     onFlush,
-    setMessage,
+    setMessage: showMessage,
     locked = false,
 }: UseStudyAnalysisOptions): {
     controller: StudyAnalysisController;
@@ -548,12 +572,23 @@ export function useStudyAnalysis({
         // 対局用のエンジンは持たないので、再起動するものは無い。
         restartEngineForNnue: () => Promise.resolve(),
     });
+    // 解析は利用者が押さなくても始まる（読み方の「読む」・全体の解析の再開）。始めるときに消すのは解析が出した
+    // 知らせだけにし、ほかの操作の知らせは時間で消えるまで残す。
+    const shownMessageRef = useRef<Message | null>(null);
+    const setMessage = (next: Message | null): void => {
+        const shown = shownMessageRef.current;
+        shownMessageRef.current = next;
+        showMessage((current) => next ?? (current === shown ? null : current));
+    };
     const download = useMatchNnueDownload({
         manifestUrl,
         resolveNnue,
         setMessage,
-        cancelReason: t("study.analysis.startError"),
+        // 断ったのは利用者なので、知らせは出さない。
+        silentOnDecline: true,
     });
+    /** 確認の画面で、利用者がダウンロードを断った（確かめられなかった・取りやめになったのと見分ける）。 */
+    const declinedRef = useRef(false);
 
     const [mode, setMode] = useState<"full" | "deep" | null>(null);
     const [preparing, setPreparing] = useState<StudyStartRequest | null>(null);
@@ -564,14 +599,30 @@ export function useStudyAnalysis({
     const [completedRuns, setCompletedRuns] = useState(0);
     /** いまの解析で、読めなかった局面があったか（あれば、最後まで進んでも読み終えたことにしない）。 */
     const runErrorRef = useRef<string | null>(null);
+    /** いまの解析で、評価値が 1 つも届かなかった局面の数。 */
+    const unscoredRef = useRef({ count: 0 });
     // 読み終えたあとに保存結果が届く。次の解析の通知には反映しない。
     const fullRunRef = useRef<symbol | null>(null);
     const [lastFull, setLastFull] = useState<{
         id: symbol;
         docId: string;
+        /** 最後に見た局面。 */
+        nodes: KifuTree["nodes"];
+        /** 解析を始めてから局面が足されたか。作り直した局面は ID が同じなので、後から集合を比べても分からない。 */
+        hasAddedNodes: boolean;
         saveFailed: boolean;
         outcome?: NonNullable<StudyAnalysisController["fullOutcome"]>;
     } | null>(null);
+    if (lastFull?.docId === doc.id && lastFull.nodes !== tree.nodes) {
+        const added = hasNodeOutside(tree, lastFull.nodes);
+        if (added || tree.nodes.size !== lastFull.nodes.size) {
+            setLastFull({
+                ...lastFull,
+                nodes: tree.nodes,
+                hasAddedNodes: lastFull.hasAddedNodes || added,
+            });
+        }
+    }
     const finishFull = (completed: boolean): void => {
         const id = fullRunRef.current;
         if (id === null) return;
@@ -583,7 +634,16 @@ export function useStudyAnalysis({
                 : completed
                   ? { kind: "completed", detail: t("study.candidates.fullRunFinishedNotice") }
                   : { kind: "interrupted", detail: t("study.analysisRun.interruptedNotice") };
-        setLastFull((previous) => (previous?.id === id ? { ...previous, outcome } : previous));
+        // 最後まで読めなかった解析は「全部読んだ」と誤解されないので、途中で足した局面があっても知らせる。
+        setLastFull((previous) =>
+            previous?.id === id
+                ? {
+                      ...previous,
+                      outcome,
+                      hasAddedNodes: outcome.kind === "completed" && previous.hasAddedNodes,
+                  }
+                : previous,
+        );
     };
     /** 続きから読める読みを始めたときのスレッド数（スレッド数を変えたら、続きではなく読み直す）。 */
     const [deepThreads, setDeepThreads] = useState<number | null>(null);
@@ -830,11 +890,39 @@ export function useStudyAnalysis({
             // 保存を待たずに終えるので、そのあとに始めた解析は、この保存の失敗で止めない。
             const generation = generationRef.current;
             flushResults(() => generationRef.current === generation);
+            if (runErrorRef.current === null && unscoredRef.current.count > 0) {
+                const text =
+                    fullRunRef.current === null
+                        ? t("study.analysis.positionFailedError")
+                        : t("study.analysis.unscoredPositionsError", {
+                              count: unscoredRef.current.count,
+                          });
+                runErrorRef.current = text;
+                setMessage({ text, type: "error" });
+            }
             finishFull(true);
             if (runErrorRef.current === null) setCompletedRuns((count) => count + 1);
             setMode(null);
             setLive(null);
             latestRef.current.onFlush?.();
+        },
+        onPositionUnscored: async (job, bestmove) => {
+            // 調べている間に始まった別の解析に数えない。
+            const run = unscoredRef.current;
+            // 指す手の無い局面と入玉の宣言は、評価値を返さないエンジンがある。投了は合法手があっても返せる。
+            if (bestmove === "win") return;
+            if (!isStudyUsiMove(bestmove)) {
+                const legal = await fetchStudyLegalMoves(
+                    job.sfen,
+                    job.moves,
+                    fetchLegalMoves,
+                ).catch((error: unknown) => {
+                    console.error("[study] 合法手を調べられませんでした:", error);
+                    return null;
+                });
+                if (legal?.length === 0) return;
+            }
+            run.count += 1;
         },
         onError: (ply, error) => {
             const text = isEngineCommandError(error, "evaluatorInUse")
@@ -929,8 +1017,9 @@ export function useStudyAnalysis({
         multiPv: number,
         mode: "full" | "read",
         isCurrent: () => boolean,
-        option = engineOption,
+        requested?: PrepareLayerOptions,
     ) => {
+        const option = requested?.option ?? engineOption;
         let resolved: ResolvedNnue | null = null;
         let meta: NnueMeta | null = null;
         try {
@@ -945,7 +1034,11 @@ export function useStudyAnalysis({
                     if (!isCurrent()) return null;
                     target = decided.analysis;
                 }
-                if (!(await download.ensureMatchNnue([target]))) return null;
+                declinedRef.current = false;
+                if (!(await download.ensureMatchNnue([target]))) {
+                    if (declinedRef.current && isCurrent()) requested?.onDeclined?.();
+                    return null;
+                }
                 resolved = await resolveNnue(target);
                 if (resolved) {
                     meta = (await nnueContext?.storage.getMeta(resolved.nnueId)) ?? null;
@@ -1007,6 +1100,7 @@ export function useStudyAnalysis({
         prepared: { layer: StudyLayerRef; resolved: ResolvedNnue | null },
         multiPv: number,
         nextMode: "full" | "deep",
+        resumed = false,
     ): void => {
         // 画面側の無効化だけに頼らず、ここでも確かめる（結果を保存できない解析は始めない）。
         if (lockedRef.current) return;
@@ -1019,11 +1113,21 @@ export function useStudyAnalysis({
         }
         setMode(nextMode);
         // 全体解析は一括、深い解析（続きから読めないときの、止めるまで読み続ける読み）は 1 局面として数える
-        track("analysis_start", { kind: nextMode === "full" ? "batch" : "single" });
+        if (!resumed) track("analysis_start", { kind: nextMode === "full" ? "batch" : "single" });
         runErrorRef.current = null;
+        unscoredRef.current = { count: 0 };
         const id = nextMode === "full" ? Symbol() : null;
         fullRunRef.current = id;
-        if (id !== null) setLastFull({ id, docId: latestRef.current.doc.id, saveFailed: false });
+        if (id !== null) {
+            const { doc: current, tree: currentTree } = latestRef.current;
+            setLastFull({
+                id,
+                docId: current.id,
+                nodes: currentTree.nodes,
+                hasAddedNodes: false,
+                saveFailed: false,
+            });
+        }
         pool.start(jobs, {
             nnueId: resolved?.nnueId ?? null,
             layerStacks: resolved?.layerStacks,
@@ -1061,7 +1165,6 @@ export function useStudyAnalysis({
         task: (isCurrent: () => boolean) => Promise<void>,
         /** 直前に `cancel` を待ち終えた（描画前なので、実行中かの state はまだ古い値のまま）。 */
         afterCancel = false,
-        notice: Message | null = null,
     ): Promise<void> => {
         if (!afterCancel && (pool.isRunning || isDeepSearching)) return;
         if (preparingRef.current || !mountedRef.current) return;
@@ -1073,7 +1176,7 @@ export function useStudyAnalysis({
         requestRef.current = request;
         setPreparing(request);
         try {
-            setMessage(notice);
+            setMessage(null);
             await task(() => mountedRef.current && generationRef.current === generation);
         } finally {
             if (generationRef.current === generation) {
@@ -1098,19 +1201,12 @@ export function useStudyAnalysis({
         withPreparation(
             { kind: "full", options },
             async (isCurrent) => {
-                // 別の操作に取って代わられたのではなく、始められずに終わったことを知らせる。
-                const notStarted = (): void => {
-                    if (isCurrent()) options?.onNotStarted?.();
-                };
                 const draft = options?.draft;
                 const batchSettings = draft?.settings ?? settings;
                 const option = draft
                     ? engineOptions.find((item) => item.id === draft.engineId)
                     : engineOption;
-                if (!option) {
-                    notStarted();
-                    return;
-                }
+                if (!option) return;
                 const limits = {
                     timeMs: batchSettings.batchAnalysisTimeMs,
                     depth: batchSettings.batchAnalysisDepth,
@@ -1121,19 +1217,13 @@ export function useStudyAnalysis({
                     fullMultiPv,
                     "full",
                     isCurrent,
-                    option,
+                    { option },
                 );
                 if (!isCurrent() || lockedRef.current) return;
                 // 準備（AI の読み込み）を待つ間に、「読む」を入れ直すなどの操作があれば始めない。
                 if (options?.isWanted && !options.isWanted()) return;
-                if (!prepared) {
-                    notStarted();
-                    return;
-                }
-                if (!canUseLayer(prepared.layer, prepared.fresh ?? latestRef.current.doc)) {
-                    notStarted();
-                    return;
-                }
+                if (!prepared) return;
+                if (!canUseLayer(prepared.layer, prepared.fresh ?? latestRef.current.doc)) return;
                 const current = latestRef.current;
                 const targets = studyAnalysisTargets(
                     current.doc,
@@ -1154,11 +1244,7 @@ export function useStudyAnalysis({
                     nodeId: job.nodeId,
                     sideToMove: job.sideToMove,
                 }));
-                if (jobs.length === 0) {
-                    if (options?.notice) setMessage(null);
-                    notStarted();
-                    return;
-                }
+                if (jobs.length === 0) return;
                 // 止めてある「深く解析」の読みは手放す（全体の解析と同時にエンジンを持ち続けない）。
                 await deep.release();
                 if (!isCurrent() || lockedRef.current) return;
@@ -1177,10 +1263,9 @@ export function useStudyAnalysis({
                             form.onEngineIdChange(option.id, true);
                     });
                 }
-                runRef.current(jobs, prepared, fullMultiPv, "full");
+                runRef.current(jobs, prepared, fullMultiPv, "full", options?.resumed);
             },
             afterCancel,
-            options?.notice ?? null,
         );
 
     /**
@@ -1191,22 +1276,15 @@ export function useStudyAnalysis({
         start: (afterCancel: boolean) => Promise<void>,
         options?: StudyFullStartOptions,
     ): Promise<void> => {
-        // 始められないと分かっている局面では、「読む」を切らない。
+        // 始められないと分かっている局面では、読みを止めない。
         if (rejectWithoutKing()) return;
-        options?.onCommit?.();
         const deepActive =
             activeMode === "deep" || (preparingRef.current && requestRef.current?.kind === "deep");
         const stopped = stoppingRef.current ?? (deepActive ? cancel() : null);
         if (!stopped) return start(false);
         const generation = generationRef.current;
         await stopped;
-        if (!mountedRef.current) return;
-        if (generationRef.current !== generation) {
-            // エンジンが変わった、などで取りやめた。画面の操作で取って代わられたかは、受け取る側が
-            // `isWanted` で見分ける。
-            options?.onNotStarted?.();
-            return;
-        }
+        if (!mountedRef.current || generationRef.current !== generation) return;
         if (options?.isWanted && !options.isWanted()) return;
         await start(true);
     };
@@ -1217,6 +1295,7 @@ export function useStudyAnalysis({
         nodeId: string,
         selection: NnueSelection | null,
         afterCancel = false,
+        options?: StudyDeepStartOptions,
     ): Promise<void> =>
         withPreparation(
             {
@@ -1234,6 +1313,7 @@ export function useStudyAnalysis({
                     deepMultiPv,
                     "read",
                     isCurrent,
+                    { onDeclined: options?.onDeclined },
                 );
                 if (!isCurrent() || !prepared || lockedRef.current) return;
                 if (!canUseLayer(prepared.layer, prepared.fresh ?? latestRef.current.doc)) return;
@@ -1344,9 +1424,9 @@ export function useStudyAnalysis({
             afterCancel,
         );
 
-    const startDeep = async (nodeId: string): Promise<void> => {
+    const startDeep = async (nodeId: string, options?: StudyDeepStartOptions): Promise<void> => {
         if (activeMode !== "deep" && requestRef.current?.kind !== "deep" && !stoppingRef.current) {
-            return startDeepWith(nodeId, null);
+            return startDeepWith(nodeId, null, false, options);
         }
         // 深く解析している読みは 1 つだけにする。止めた読みの結果は「途中まで」として残る。
         // `cancel` は世代を同期で進めるので、止め終わるまでに別の中止・開始があれば世代が変わる。
@@ -1354,7 +1434,7 @@ export function useStudyAnalysis({
         const generation = generationRef.current;
         await stopped;
         if (!mountedRef.current || generationRef.current !== generation) return;
-        await startDeepWith(nodeId, null, true);
+        await startDeepWith(nodeId, null, true, options);
     };
 
     /**
@@ -1400,6 +1480,9 @@ export function useStudyAnalysis({
     const engineOptionId = engineOption?.id;
     const fullStartEngineRef = useRef<string | null>(null);
     const startedEngineIdRef = useRef(engineOptionId);
+    const notifyEngineChanged = useEffectEvent(() =>
+        setMessage({ text: t("study.analysis.engineChangedNotice"), type: "error" }),
+    );
     useLayoutEffect(() => {
         if (startedEngineIdRef.current === engineOptionId) return;
         startedEngineIdRef.current = engineOptionId;
@@ -1409,19 +1492,14 @@ export function useStudyAnalysis({
         // 読みを止め終わるのを待って始めようとしている解析は、切り替える前のエンジンの条件で
         // 始めることになるので取りやめる。
         if (stoppingRef.current) generationRef.current += 1;
-        // 準備中の全体の解析は始めずに終わる。「読む」を切って始めようとしていたなら、画面が
-        // 入れ直せるよう知らせる（画面の操作で取って代わられたかは、受け取る側が見分ける）。
-        const request = requestRef.current;
-        if (preparingRef.current && request?.kind === "full") request.options?.onNotStarted?.();
         if (preparingRef.current || pool.isRunning || isDeepSearching) {
             void cancelRef.current();
-            setMessage({
-                text: t("study.analysis.engineChangedNotice"),
-                type: "error",
-            });
+            notifyEngineChanged();
         }
-    }, [engineOptionId, pool.isRunning, isDeepSearching, setMessage]);
+    }, [engineOptionId, pool.isRunning, isDeepSearching]);
 
+    /** 簡易 AI でのやり直し。頼んだ側は、やり直しが済むまでを 1 回の開始として待つ。 */
+    const simpleAiRestartRef = useRef<Promise<void> | null>(null);
     const switchToSimpleAi = (): void => {
         const request = requestRef.current;
         // 確認ダイアログを閉じる（待っていた準備は「ダウンロードしない」で終わる）。
@@ -1435,12 +1513,19 @@ export function useStudyAnalysis({
         if (!request || lockedRef.current) return;
         // 選択の保存を待たず、簡易 AI を指定して同じ依頼をやり直す。閉じたダイアログの後始末
         // （AI の確認の終了）が済んでから始めるよう、次のタスクに回す。
-        setTimeout(() => {
-            if (!mountedRef.current) return;
-            void (request.kind === "full"
-                ? startFullWith(MATERIAL_SELECTION, false, request.options)
-                : startDeepWith(request.nodeId, MATERIAL_SELECTION));
-        }, 0);
+        const restart = new Promise<void>((resolve) => {
+            setTimeout(() => {
+                if (!mountedRef.current) return resolve();
+                void (
+                    request.kind === "full"
+                        ? startFullWith(MATERIAL_SELECTION, false, request.options)
+                        : startDeepWith(request.nodeId, MATERIAL_SELECTION)
+                ).finally(resolve);
+            }, 0);
+        }).finally(() => {
+            if (simpleAiRestartRef.current === restart) simpleAiRestartRef.current = null;
+        });
+        simpleAiRestartRef.current = restart;
     };
 
     // 編集できなくなったら、進行中・準備中の解析を止める（結果を保存できないため）。AI の
@@ -1542,7 +1627,7 @@ export function useStudyAnalysis({
         controller: {
             mode: activeMode,
             fullOutcome:
-                lastFull?.docId === doc.id && lastFull.outcome
+                lastFull?.outcome && lastFull.docId === doc.id && !lastFull.hasAddedNodes
                     ? { ...lastFull.outcome, saveFailed: lastFull.saveFailed }
                     : undefined,
             isPreparing,
@@ -1556,8 +1641,8 @@ export function useStudyAnalysis({
             live: activeMode === "deep" ? (deepLive ?? live) : null,
             settingsSummary,
             fullTargetCount,
-            startFull: (options) =>
-                afterStoppingDeep(
+            startFull: async (options) => {
+                await afterStoppingDeep(
                     (afterCancel) =>
                         startFullWith(
                             options?.draft?.nnueChosen ? options.draft.nnueSelection : null,
@@ -1565,14 +1650,22 @@ export function useStudyAnalysis({
                             options,
                         ),
                     options,
-                ),
+                );
+                await simpleAiRestartRef.current;
+            },
             startDeep,
             continuableDeepNodeId: canContinueDeep ? deep.state.nodeId : null,
             continueDeep,
             cancel,
             form,
         },
-        download,
+        download: {
+            ...download,
+            cancel: () => {
+                declinedRef.current = true;
+                download.cancel();
+            },
+        },
         switchToSimpleAi,
     };
 }

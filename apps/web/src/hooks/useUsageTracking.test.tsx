@@ -156,7 +156,7 @@ describe("useUsageTracking", () => {
             [
                 "../**/*.{ts,tsx}",
                 "../../../../packages/ui/src/**/*.{ts,tsx}",
-                "!**/*.test.{ts,tsx}",
+                "!**/*.{test,layout}.{ts,tsx}",
             ],
             { query: "?raw", import: "default", eager: true },
         );

@@ -3,11 +3,12 @@ import { NativeSelect } from "../../native-select";
 import { useMoveNotationPreference } from "../hooks/useMoveNotation";
 import { normalizeMoveNotation } from "../moveDisplayNotation";
 
-export function MoveNotationSelect({ id }: { id?: string }) {
+export function MoveNotationSelect({ id, className }: { id?: string; className?: string }) {
     const [preference, setPreference] = useMoveNotationPreference();
     return (
         <NativeSelect
             id={id}
+            className={className}
             aria-label={t("match.displaySettings.moveNotationLabel")}
             value={preference}
             onChange={(event) => setPreference(normalizeMoveNotation(event.currentTarget.value))}

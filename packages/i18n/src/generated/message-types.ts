@@ -2913,6 +2913,7 @@ export interface MessageArgs {
     "studiesPage.share.saveError": undefined;
     "studiesPage.share.savedMessage": undefined;
     "studiesPage.share.startAtPosition": undefined;
+    "studiesPage.share.visibilityHeading": undefined;
     "study.actionBar.copiedLabel": undefined;
     "study.actionBar.copyKifuButton": undefined;
     "study.actionBar.copyKifuButtonLabel": { "format": string | number };
@@ -2944,6 +2945,7 @@ export interface MessageArgs {
     "study.analysis.prepareLayerError": undefined;
     "study.analysis.somePositionsFailedError": undefined;
     "study.analysis.startError": undefined;
+    "study.analysis.unscoredPositionsError": { "count": number };
     "study.analysis.waitingForAiLabel": undefined;
     "study.analysisRun.compactProgressLabel": { "completed": number; "total": number };
     "study.analysisRun.completed": undefined;
@@ -2954,6 +2956,7 @@ export interface MessageArgs {
     "study.analysisRun.startButton": undefined;
     "study.analysisRun.stopButton": undefined;
     "study.analysisSettings.addNnueButton": undefined;
+    "study.analysisSettings.addNnueShortButton": undefined;
     "study.analysisSettings.aiLabel": undefined;
     "study.analysisSettings.allAnalyzedNotice": undefined;
     "study.analysisSettings.analyzePositionsButton": { "count": number };
@@ -2962,12 +2965,10 @@ export interface MessageArgs {
     "study.analysisSettings.countingPositionsLabel": undefined;
     "study.analysisSettings.description": undefined;
     "study.analysisSettings.engineLabel": undefined;
-    "study.analysisSettings.fullRunDescription": undefined;
     "study.analysisSettings.fullRunLockedNotice": undefined;
     "study.analysisSettings.fullRunPausesDescription": undefined;
     "study.analysisSettings.hiddenPassNotice": { "count": number };
     "study.analysisSettings.noPositionsLabel": undefined;
-    "study.analysisSettings.recordForBookDescription": undefined;
     "study.analysisSettings.recordForBookLabel": undefined;
     "study.analysisSettings.recordForBookShortDescription": undefined;
     "study.analysisSettings.restartButton": undefined;
@@ -3010,6 +3011,8 @@ export interface MessageArgs {
     "study.bookExport.positionColumn": undefined;
     "study.bookExport.readMoreButton": undefined;
     "study.bookExport.readMoreColumn": undefined;
+    "study.bookExport.readMoreLockedNotice": undefined;
+    "study.bookExport.readMoreRetryNotice": undefined;
     "study.bookExport.readingsCount": { "count": number; "positions": number };
     "study.bookExport.readingsLabel": undefined;
     "study.bookExport.removeMarkButton": undefined;
@@ -3045,7 +3048,6 @@ export interface MessageArgs {
     "study.candidates.goToPositionButton": undefined;
     "study.candidates.groupLabel": undefined;
     "study.candidates.hiddenPassReason": { "label": string | number };
-    "study.candidates.importedEvaluationLabel": undefined;
     "study.candidates.liveReadingLabel": undefined;
     "study.candidates.markForTreeButton": undefined;
     "study.candidates.markedForTreeButton": undefined;
@@ -3055,7 +3057,6 @@ export interface MessageArgs {
     "study.candidates.previousDepthLabelWithDepth": { "depth": string | number };
     "study.candidates.readSourceLabel": undefined;
     "study.candidates.readingDepthLabel": { "depth": string | number };
-    "study.candidates.readingGroupLabel": undefined;
     "study.candidates.readingLabel": undefined;
     "study.candidates.readingSolvedLabel": undefined;
     "study.candidates.recordedListLabel": { "depth": string | number };
@@ -3067,7 +3068,7 @@ export interface MessageArgs {
     "study.candidates.stopButton": undefined;
     "study.candidates.stoppedAtDepthLabel": { "depth": string | number };
     "study.candidates.stoppedLabel": undefined;
-    "study.candidates.viewImportedPvButton": undefined;
+    "study.candidates.treeReadShortButton": undefined;
     "study.comment.unsavedLabel": undefined;
     "study.commentBox.autosaveLabel": undefined;
     "study.commentBox.changedDraftMessage": undefined;
@@ -3079,6 +3080,7 @@ export interface MessageArgs {
     "study.commentBox.emptyLabel": undefined;
     "study.commentBox.fieldLabel": undefined;
     "study.commentBox.noSavedCommentLabel": undefined;
+    "study.commentBox.overLimitLabel": undefined;
     "study.commentBox.overLimitNotice": { "count": number };
     "study.commentBox.placeholder": undefined;
     "study.commentBox.regionLabel": undefined;
@@ -3125,14 +3127,12 @@ export interface MessageArgs {
     "study.evalGraph.dubiousMarkerLabel": { "position": string | number };
     "study.evalGraph.emptyLabel": undefined;
     "study.evalGraph.heading": undefined;
-    "study.evalGraph.importedLabel": undefined;
     "study.evalGraph.seriesLegend": undefined;
     "study.exitTable.analysisColumn": undefined;
     "study.exitTable.bothMoversOption": undefined;
     "study.exitTable.excludeCandidatesLabel": undefined;
     "study.exitTable.goteMoverOption": undefined;
     "study.exitTable.highestFirstLabel": undefined;
-    "study.exitTable.importedColumn": undefined;
     "study.exitTable.lastMoverLabel": undefined;
     "study.exitTable.longestFirstLabel": undefined;
     "study.exitTable.lowestFirstLabel": undefined;
@@ -3276,7 +3276,6 @@ export interface MessageArgs {
     "study.mobileLayout.movesTab": undefined;
     "study.mobileLayout.readingTabStatus": undefined;
     "study.mobileLayout.returnToMainLineButton": undefined;
-    "study.mobileLayout.returnToMainLineButtonLabel": undefined;
     "study.mobileLayout.viewTabsLabel": undefined;
     "study.mobileMenu.actionsButton": undefined;
     "study.mobileMenu.actionsTitle": undefined;
@@ -3312,8 +3311,6 @@ export interface MessageArgs {
     "study.moveList.evaluationLabel": undefined;
     "study.moveList.hasCommentLabel": undefined;
     "study.moveList.heading": undefined;
-    "study.moveList.importedColumn": undefined;
-    "study.moveList.importedEvaluationLabel": undefined;
     "study.moveList.mainLineBadge": undefined;
     "study.moveList.mistakeBadge": undefined;
     "study.moveList.mistakeLabel": undefined;
@@ -3330,8 +3327,6 @@ export interface MessageArgs {
     "study.moveList.recordedValueLabel": undefined;
     "study.moveList.returnToMainLineButton": undefined;
     "study.moveList.returnToMainLinePlyButton": { "ply": string | number; "total": string | number };
-    "study.moveList.showingMainLineLabel": undefined;
-    "study.moveList.showingVariationLabel": undefined;
     "study.moveList.treeMarkBadge": undefined;
     "study.moveList.treeMarkLabel": undefined;
     "study.moveList.unsavedBadge": undefined;
@@ -3420,7 +3415,6 @@ export interface MessageArgs {
     "study.positionBand.liveAccessibleLabel": undefined;
     "study.positionBand.liveLabel": undefined;
     "study.positionBand.mateAbsentLabel": undefined;
-    "study.positionBand.mateFinishedLabel": undefined;
     "study.positionBand.mateFoundLabel": { "count": string | number };
     "study.positionBand.mateUnknownLabel": undefined;
     "study.positionBand.preparingLabel": undefined;
@@ -3440,7 +3434,6 @@ export interface MessageArgs {
     "study.readMode.mateUnavailablePreparing": undefined;
     "study.readMode.mateUnavailableReasonLabel": undefined;
     "study.readMode.mateUnavailableUnsupported": undefined;
-    "study.readMode.modeLockedFull": undefined;
     "study.readMode.modeLockedReasonLabel": undefined;
     "study.readMode.passButton": undefined;
     "study.readMode.passDescription": undefined;
@@ -3510,6 +3503,7 @@ export interface MessageArgs {
     "study.saveStatus.genericLimitLabel": undefined;
     "study.saveStatus.layersLimitLabel": undefined;
     "study.saveStatus.lineLimitLabel": undefined;
+    "study.saveStatus.needsAttentionLabel": undefined;
     "study.saveStatus.nodesLimitLabel": undefined;
     "study.saveStatus.resultSizeLimitLabel": undefined;
     "study.saveStatus.retryButton": undefined;
@@ -3555,13 +3549,10 @@ export interface MessageArgs {
     "study.verdictCounts.jumpButton": { "count": number; "kind": string | number; "side": string | number };
     "study.verdictCounts.legend": undefined;
     "study.workspace.analysisSettingsLabel": undefined;
-    "study.workspace.analysisStoppedNotice": undefined;
-    "study.workspace.autoAnalyzeOffNotice": undefined;
     "study.workspace.autoReadingFinishedNotice": undefined;
     "study.workspace.autoReadingFinishedShortNotice": undefined;
     "study.workspace.bookSaveError": undefined;
     "study.workspace.closeCommentButton": undefined;
-    "study.workspace.commentUnsavedButton": undefined;
     "study.workspace.copyError": undefined;
     "study.workspace.csaPassUnavailable": undefined;
     "study.workspace.draftLabel": undefined;
@@ -3592,9 +3583,9 @@ export interface MessageArgs {
     "study.workspace.rootSavedNotice": { "format": string | number };
     "study.workspace.senteTurnLabel": undefined;
     "study.workspace.sfenCopiedNotice": undefined;
-    "study.workspace.shareMenuLabel": undefined;
     "study.workspace.signInButton": undefined;
     "study.workspace.signedOutNotice": undefined;
+    "study.workspace.unrestoredVariationsLabel": { "count": number };
     "study.workspace.unrestoredVariationsNotice": { "count": number };
     "study.workspace.unsavedDraftLabel": undefined;
     "study.workspace.useMaterialAiButton": undefined;
