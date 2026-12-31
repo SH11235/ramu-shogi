@@ -3353,6 +3353,7 @@ function StudyWorkspaceContent({
                                       {...boardProps}
                                       handSize={handPlacement === "sides" ? "medium" : "compact"}
                                       handPlacement={handPlacement}
+                                      balanceBottomLabelSpace={handPlacement === "rows"}
                                       handFrame="outline"
                                   />
                               </div>
