@@ -314,7 +314,7 @@ export function StudyMobileLayout({
                     )}
                 >
                     <MobileNavigation
-                        className="min-w-0 max-w-full [&>button]:min-w-7 [&>button]:shrink"
+                        className="min-w-0 max-w-full flex-nowrap [&>button]:min-w-7 [&>button]:shrink"
                         currentPly={nav.index}
                         totalPly={nav.total}
                         onToStart={nav.onToStart}

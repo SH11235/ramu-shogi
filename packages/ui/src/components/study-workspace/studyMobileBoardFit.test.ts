@@ -60,6 +60,13 @@ describe("fitMobileBoard（スマートフォンの盤の寸法）", () => {
         }
     });
 
+    it("スクロールバーが幅を取って 24px のマスが入らない狭い画面でも、候補手 3 行を残す", () => {
+        const fit = fitMobileBoard(321, 576);
+        expect(fit.handPlacement).toBe("sides");
+        expect(fit.cellSize).toBe(23);
+        expect(belowBoard(576, fit.boardHeight)).toBeGreaterThanOrEqual(LOWER);
+    });
+
     it("候補手 3 行が入るかどうかの境目の高さで、マスを押し間違える大きさまで縮めない", () => {
         for (let height = 487; height <= 750; height++) {
             for (const width of [336, 351, 366]) {

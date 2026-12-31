@@ -349,16 +349,11 @@ export function StudyMoveList({
             ref={treeButtonRef}
             onClick={onOpenTree}
             title={t("study.moveList.openTreeButtonLabel")}
-            // 文字が入りきらない言語では、折り返した文字を高さで切って絵だけを見せる。
-            className={cn(
-                actionClass,
-                "min-w-10 shrink flex-wrap content-start overflow-hidden md:min-w-8",
-            )}
+            className={cn(actionClass, "min-w-10 justify-center md:min-w-8")}
         >
-            <span className="flex h-full shrink-0 items-center">
-                <BranchIcon className="h-3.5 w-3.5" />
-            </span>
-            <span>{t("study.moveList.openTreeButton")}</span>
+            <BranchIcon className="h-3.5 w-3.5" />
+            {/* 変化の操作 3 つと並べて、どの言語でも入る幅があるときだけ文字を出す。 */}
+            <span className="@max-[16rem]:sr-only">{t("study.moveList.openTreeButton")}</span>
         </button>
     );
 
@@ -377,7 +372,7 @@ export function StudyMoveList({
             <div
                 data-study-line-status=""
                 className={cn(
-                    "flex h-10 shrink-0 items-center justify-between gap-1 rounded px-1 text-xs md:px-1.5",
+                    "@container flex h-10 shrink-0 items-center justify-between gap-1 rounded px-1 text-xs md:px-1.5",
                     onMainLine
                         ? "bg-wafuu-washi text-wafuu-sumi-light"
                         : "bg-wafuu-washi-warm text-wafuu-sumi",

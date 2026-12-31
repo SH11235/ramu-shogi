@@ -80,6 +80,8 @@ const largestCell = (
 export const fitMobileBoard = (width: number, height: number): MobileBoardFit => {
     const sidesMinHeight = LAYOUTS.sides.blockHeight(MOBILE_MIN_CELL_SIZE);
     const sidesMinWidth = MOBILE_MIN_CELL_SIZE * 10.6 + 75;
+    // 幅で決まる大きさがこれより小さい狭い画面では、行を減らしてもマスは大きくならない。
+    const comfortable = Math.min(MOBILE_COMFORTABLE_CELL_SIZE, LAYOUTS.sides.widthCell(width));
     for (const lower of [
         MOBILE_LOWER_HEIGHT,
         MOBILE_LOWER_ONE_ROW_HEIGHT,
@@ -91,7 +93,7 @@ export const fitMobileBoard = (width: number, height: number): MobileBoardFit =>
         const fit =
             rows !== null && (sides === null || rows.cellSize > sides.cellSize) ? rows : sides;
         if (lower === MOBILE_LOWER_HEIGHT) {
-            if (fit !== null && fit.cellSize >= MOBILE_COMFORTABLE_CELL_SIZE) return fit;
+            if (fit !== null && fit.cellSize >= comfortable) return fit;
             continue;
         }
         if (fit !== null) return fit;
