@@ -38,6 +38,7 @@ vi.mock("../hooks/useAuthSession", () => ({
 }));
 
 const { NavDrawer, buildNavSections } = await import("./NavDrawer");
+const { SettingsSyncProvider } = await import("./SettingsSyncNotice");
 
 describe("NavDrawer", () => {
     beforeEach(() => {
@@ -59,6 +60,39 @@ describe("NavDrawer", () => {
         );
         fireEvent.click(screen.getByRole("button", { name: "繁體中文" }));
         expect(chooseLocale).toHaveBeenCalledWith("zh-TW");
+    });
+
+    it("言語の一覧を開いて Esc を押すと、一覧だけを閉じる", async () => {
+        render(<NavDrawer />);
+        const trigger = screen.getByRole("button", { name: "メニュー" });
+        fireEvent.click(trigger);
+        const toggle = screen.getByRole("button", { name: /言語 \/ Language/ });
+        fireEvent.click(toggle);
+
+        fireEvent.keyDown(screen.getByRole("button", { name: "English" }), { key: "Escape" });
+        await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("false"));
+        expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    });
+
+    it("見出しを省く画面では、同期エラーをメニューの中に出す", () => {
+        const menu = (login?: { href: string; onNavigate: () => void }) => (
+            <SettingsSyncProvider
+                syncError="同期を停止しました"
+                isRechecking={false}
+                retrySync={() => {}}
+            >
+                <NavDrawer login={login} />
+            </SettingsSyncProvider>
+        );
+        const view = render(menu());
+        fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+        expect(screen.queryByRole("button", { name: "同期エラー" })).toBeNull();
+
+        view.rerender(menu({ href: "/auth", onNavigate: () => {} }));
+        fireEvent.click(screen.getByRole("button", { name: "同期エラー" }));
+        expect(screen.getByRole("dialog", { name: "同期エラー" }).textContent).toContain(
+            "同期を停止しました",
+        );
     });
 
     it("メニューに公開棋譜へのリンクを出さない", () => {

@@ -1,4 +1,6 @@
 import { LOCALES, type Translator } from "@shogi/i18n";
+import { PAGE_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
+import { pageFrameClass } from "../components/pageFrame";
 import {
     canonicalUrl,
     formatDocumentTitle,
@@ -7,8 +9,8 @@ import {
 } from "./route-meta";
 
 // 共通の index.html を、公開ページごとの head と本文に書き換える。
-// 本文は #root に入れ、createRoot の初回描画で画面に置き換わる。JavaScript を実行しない
-// クローラーにも、起動前の利用者にも同じものを見せる（隠すとクローキングとみなされ得る）。
+// 本文は #root に入れ、画面の用意ができてからの createRoot の初回描画で画面に置き換わる。JavaScript を
+// 実行しないクローラーにも、起動前の利用者にも同じものを見せる（隠すとクローキングとみなされ得る）。
 // クラス名は Tailwind が src を走査して CSS に含めるので、ここに文字列で書く。
 
 function escapeHtml(text: string): string {
@@ -18,6 +20,11 @@ function escapeHtml(text: string): string {
         .replaceAll(">", "&gt;")
         .replaceAll('"', "&quot;");
 }
+
+// 画面の用意に時間がかかる間、帯の下の縁で読み込み中だと知らせる線。本文は読めて押せるので、場所を取らずに
+// 重ねる。すぐ開く通信では出さないよう 1 秒待って動かし、JavaScript を止めた環境では出さない。
+const PROGRESS_LINE =
+    '<div aria-hidden="true" class="absolute inset-x-0 -bottom-px h-0.5 overflow-hidden [@media(scripting:none)]:hidden"><div class="h-full w-1/4 animate-[startup-progress_1.6s_ease-in-out_1s_infinite_backwards] bg-wafuu-shu motion-reduce:w-full motion-reduce:animate-[startup-progress-fade_2s_ease-in-out_1s_infinite_backwards]"></div></div>';
 
 function renderBody(meta: PublicRouteMeta, tr: Translator): string {
     const paragraphs = meta.paragraphs
@@ -31,12 +38,12 @@ function renderBody(meta: PublicRouteMeta, tr: Translator): string {
         .join("");
     return [
         '<div class="min-h-dvh bg-background text-wafuu-sumi">',
-        '<header class="border-b border-border bg-wafuu-washi-warm px-4">',
+        '<header class="relative border-b border-border bg-wafuu-washi-warm px-4">',
         '<div class="flex h-10 items-center text-sm">',
         `<a class="font-semibold text-wafuu-sumi" href="${escapeHtml(homePath(tr))}">${escapeHtml(tr.t("seo.siteName"))}</a>`,
-        "</div></header>",
-        '<main class="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10">',
-        `<h1 class="font-display text-3xl leading-tight text-wafuu-sumi">${escapeHtml(meta.heading)}</h1>`,
+        `</div>${PROGRESS_LINE}</header>`,
+        `<main class="${pageFrameClass(meta.frame)}">`,
+        `<h1 class="${PAGE_TITLE_CLASS}">${escapeHtml(meta.heading)}</h1>`,
         paragraphs,
         `<nav aria-label="${escapeHtml(tr.t("seo.pageNav"))}"><ul class="flex flex-wrap gap-x-4 gap-y-2 text-sm">${links}</ul></nav>`,
         "</main></div>",

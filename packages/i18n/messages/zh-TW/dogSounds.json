@@ -11,6 +11,7 @@
     "page.playButton": "播放 {soundId}",
     "page.playbackError": "無法播放，請重新嘗試。",
     "page.recordingHeading": "錄音 {recording, number}",
+    "page.recordingsLabel": "錄音",
     "page.clipDetails": "{soundId} ・ 自 {start} 秒起 ・ {duration, number} ms",
     "page.clipDetailsWithNote": "{soundId} ・ 自 {start} 秒起 ・ {duration, number} ms ・ {note}",
     "clips.bark1.voice": "汪（尖銳）",

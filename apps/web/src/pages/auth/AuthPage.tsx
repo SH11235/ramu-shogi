@@ -1,5 +1,6 @@
 import { cn } from "@shogi/design-system";
 import { splitLocalePrefix, t, tRich } from "@shogi/i18n";
+import { Button } from "@shogi/ui/primitives/button";
 import { Link, useRouter } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -19,6 +20,7 @@ import { readReturnPathFromSearch } from "../../lib/loginReturn";
 
 function AuthenticatedProfileSection({
     sessionUser,
+    isSessionUnconfirmed,
     isLoadingSession,
     isSubmitting,
     onRefreshSession,
@@ -26,13 +28,27 @@ function AuthenticatedProfileSection({
     onLogout,
 }: {
     sessionUser: SessionUser;
+    /** 最後の取り直しに失敗していて、今ログインしているのが `sessionUser` か分からない */
+    isSessionUnconfirmed: boolean;
     isLoadingSession: boolean;
     isSubmitting: boolean;
     onRefreshSession: () => Promise<void>;
     onSaveDisplayName: (displayName: string) => Promise<void>;
     onLogout: () => Promise<void>;
 }): ReactElement {
-    const [profileDisplayName, setProfileDisplayName] = useState(sessionUser.displayName);
+    const { displayName } = sessionUser;
+    const [savedDisplayName, setSavedDisplayName] = useState(displayName);
+    const [profileDisplayName, setProfileDisplayName] = useState(displayName);
+    if (savedDisplayName !== displayName) {
+        // 書きかけの欄は残し、編集していない欄だけを新しい名前に合わせる
+        if (profileDisplayName === savedDisplayName) setProfileDisplayName(displayName);
+        setSavedDisplayName(displayName);
+    }
+    const isBusy = isLoadingSession || isSubmitting;
+    // 保存とログアウトは今の Cookie の利用者に効く。画面の利用者と同じと確かめられるまでは、別の利用者の
+    // 名前を書き換えかねない。disabled にすると焦点が外れるので、押せないことだけを伝える
+    const cannotChange = isBusy || isSessionUnconfirmed;
+    const busyClass = "aria-disabled:cursor-default aria-disabled:opacity-50";
 
     return (
         <Section>
@@ -45,24 +61,29 @@ function AuthenticatedProfileSection({
                         {t("auth.page.displayNameDescription")}
                     </p>
                 </div>
-                <button
+                <Button
                     type="button"
-                    onClick={() => void onRefreshSession()}
-                    disabled={isLoadingSession || isSubmitting}
-                    className="rounded-md border border-input px-3 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
+                    variant="outline"
+                    onClick={isBusy ? undefined : () => void onRefreshSession()}
+                    aria-disabled={isBusy}
+                    className={cn("shrink-0 px-3", busyClass)}
                 >
                     {t("common.reloadButton")}
-                </button>
+                </Button>
             </div>
 
             <form
                 onSubmit={(event) => {
                     event.preventDefault();
-                    void onSaveDisplayName(profileDisplayName);
+                    if (cannotChange) return;
+                    // サーバーは前後の空白を除いて保存する。欄も揃えないと、保存した後も編集中とみなされる
+                    const trimmedDisplayName = profileDisplayName.trim();
+                    setProfileDisplayName(trimmedDisplayName);
+                    void onSaveDisplayName(trimmedDisplayName);
                 }}
-                className="flex flex-col gap-3"
+                className="flex flex-col gap-3 landscape-phone:flex-row landscape-phone:items-end"
             >
-                <label className="flex flex-col gap-1 text-sm">
+                <label className="flex flex-1 flex-col gap-1 text-sm">
                     <span className="font-medium text-wafuu-sumi">
                         {t("auth.page.displayNameLabel")}
                     </span>
@@ -76,22 +97,24 @@ function AuthenticatedProfileSection({
                         className="flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm ring-offset-background placeholder:text-wafuu-sumi-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                     />
                 </label>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                    <button
+                <div className="flex gap-2 *:grow sm:*:grow-0">
+                    <Button
                         type="submit"
-                        disabled={isSubmitting || !profileDisplayName.trim()}
-                        className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
+                        disabled={!profileDisplayName.trim()}
+                        aria-disabled={cannotChange}
+                        className={cn("px-3 sm:px-4", busyClass)}
                     >
                         {t("auth.page.saveDisplayNameButton")}
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                         type="button"
-                        onClick={() => void onLogout()}
-                        disabled={isSubmitting}
-                        className="rounded-md bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground shadow-sm transition-colors hover:bg-destructive/90 disabled:pointer-events-none disabled:opacity-50"
+                        variant="outline"
+                        onClick={cannotChange ? undefined : () => void onLogout()}
+                        aria-disabled={cannotChange}
+                        className={cn("px-3 sm:px-4", busyClass)}
                     >
                         {t("auth.page.logoutButton")}
-                    </button>
+                    </Button>
                 </div>
             </form>
         </Section>
@@ -235,10 +258,13 @@ export default function AuthPage(): ReactElement {
     return (
         <>
             <PageHeader
-                items={[{ label: t("seo.siteName"), to: "/" }, { label: heading }]}
+                items={[
+                    { label: t("seo.siteName"), to: "/" },
+                    { label: heading, hideOnMobile: true },
+                ]}
                 right={<HeaderNav />}
             />
-            <PageContainer>
+            <PageContainer className="landscape-phone:gap-3 landscape-phone:py-2 [@media(max-height:640px)]:portrait:py-4">
                 <PageHeading
                     title={heading}
                     description={
@@ -251,9 +277,6 @@ export default function AuthPage(): ReactElement {
                               : t("auth.page.loginReturnDescription")
                     }
                 />
-
-                {status && <StatusBanner variant="success">{status}</StatusBanner>}
-                {displayedError && <StatusBanner variant="error">{displayedError}</StatusBanner>}
 
                 {!session?.authenticated && (
                     <Section className="gap-4">
@@ -285,25 +308,30 @@ export default function AuthPage(): ReactElement {
                     </Section>
                 )}
 
-                {isLoadingSession ? (
-                    <Section>
-                        <p className="text-sm text-wafuu-sumi-light">
-                            {t("common.loadingMessage")}
-                        </p>
-                    </Section>
+                {session?.authenticated ? (
+                    <AuthenticatedProfileSection
+                        key={session.user.id}
+                        sessionUser={session.user}
+                        isSessionUnconfirmed={sessionError !== null}
+                        isLoadingSession={isLoadingSession}
+                        isSubmitting={isSubmitting}
+                        onRefreshSession={refreshSession}
+                        onSaveDisplayName={handleUpdateProfile}
+                        onLogout={handleLogout}
+                    />
                 ) : (
-                    session?.authenticated && (
-                        <AuthenticatedProfileSection
-                            key={`${session.user.id}:${session.user.displayName}`}
-                            sessionUser={session.user}
-                            isLoadingSession={isLoadingSession}
-                            isSubmitting={isSubmitting}
-                            onRefreshSession={refreshSession}
-                            onSaveDisplayName={handleUpdateProfile}
-                            onLogout={handleLogout}
-                        />
+                    isLoadingSession && (
+                        <Section>
+                            <p className="text-sm text-wafuu-sumi-light">
+                                {t("common.loadingMessage")}
+                            </p>
+                        </Section>
                     )
                 )}
+
+                {/* 結果は欄の下に出す。上に出すと、押したボタンが下へ動く */}
+                {status && <StatusBanner variant="success">{status}</StatusBanner>}
+                {displayedError && <StatusBanner variant="error">{displayedError}</StatusBanner>}
             </PageContainer>
         </>
     );
