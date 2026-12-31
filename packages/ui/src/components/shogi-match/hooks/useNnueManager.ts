@@ -8,7 +8,14 @@
  * - マイグレーション・バリデーション
  */
 
-import type { NnueMeta, NnueSelection, Player, PresetConfig, ResolvedNnue } from "@shogi/app-core";
+import {
+    latestPresetMeta,
+    type NnueMeta,
+    type NnueSelection,
+    type Player,
+    type PresetConfig,
+    type ResolvedNnue,
+} from "@shogi/app-core";
 import { useEffect, useRef, useState } from "react";
 import { useLazyNnueLoader } from "../../../hooks/useLazyNnueLoader";
 import { useNnueStorage } from "../../../hooks/useNnueStorage";
@@ -329,11 +336,7 @@ export function useNnueManager({
             return analysisNnueSelection.nnueId;
         }
         if (analysisNnueSelection.presetKey) {
-            const presetNnue = nnueList.find(
-                (n: NnueMeta) =>
-                    n.source === "preset" && n.presetKey === analysisNnueSelection.presetKey,
-            );
-            return presetNnue?.id ?? null;
+            return latestPresetMeta(nnueList, analysisNnueSelection.presetKey)?.id ?? null;
         }
         return null;
     })();

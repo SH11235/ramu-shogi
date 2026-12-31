@@ -633,6 +633,7 @@ export default function RoomPage(): ReactElement {
                 analysis={analysis}
                 manifestUrl={nnueManifestUrl}
                 nnueAccount={nnueAccount}
+                aiIconUrl={`${import.meta.env.BASE_URL}ramu.jpeg`}
                 onStartReview={(data) => void handleStartReview(data)}
                 onExit={() => {
                     openingReviewRef.current?.controller.abort();

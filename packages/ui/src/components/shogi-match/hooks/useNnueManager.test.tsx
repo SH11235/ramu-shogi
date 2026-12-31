@@ -99,6 +99,25 @@ const ADDED_LOCAL: NnueMeta = {
     source: "user-uploaded",
     presetKey: undefined,
 };
+
+describe("useNnueManager: 配布 AI の版が 2 つあるとき", () => {
+    it("一覧の並び順に関わらず、新しい版で解析する", () => {
+        const older = { ...RAMU_LOCAL, id: "older", releasedAt: "2025-01-01", createdAt: 2 };
+        const newer = { ...RAMU_LOCAL, id: "newer", releasedAt: "2026-01-01", createdAt: 1 };
+        for (const list of [
+            [older, newer],
+            [newer, older],
+        ]) {
+            localStorage.clear();
+            storage.nnueList = list;
+            Object.assign(presetState, { presets: DEFAULT_PRESETS });
+            const { result, unmount } = renderManager();
+            expect(result.current.analysisNnueId).toBe("newer");
+            unmount();
+        }
+    });
+});
+
 const COCO = { presetKey: "coco", nnueId: null };
 const RAMU = { presetKey: "ramu", nnueId: null };
 const stored = (key: string) => JSON.parse(localStorage.getItem(key) ?? "null");

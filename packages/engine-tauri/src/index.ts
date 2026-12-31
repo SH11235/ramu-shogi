@@ -1,3 +1,4 @@
+import { createNnueHold } from "@shogi/app-core";
 import type {
     EngineClient,
     EngineEvent,
@@ -110,6 +111,8 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
     let selection: { kind: "nnue"; key: string } | { kind: "material"; level: number } | null =
         null;
     let fvScale = 0;
+    /** 使っている評価関数。探索のたびにファイルから読み直すことがあるので、使い終わるまで整理で消させない。 */
+    const nnueHold = createNnueHold(globalThis.navigator?.locks);
     let activeBatchSearch: string | null = null;
     let issuedBatchSearch = 0;
     let batchSearchWatermark = 0;
@@ -374,6 +377,7 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
             );
             detachMockSubscriptions();
             listeners.clear();
+            nnueHold.release();
             selection = null;
             fvScale = 0;
             cachedThreadInfo = null;
@@ -401,6 +405,7 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
             }
 
             // キャッシュをクリア
+            nnueHold.release();
             selection = null;
             fvScale = 0;
             cachedThreadInfo = null;
@@ -409,15 +414,16 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
         },
         async loadNnue(nnueId: string, layerStacks?: LayerStacksOptions): Promise<void> {
             return runOrMock(
-                async () => {
-                    const args = { nnueId, layerStacks };
-                    if (workerId === undefined) {
-                        const key = await invoke<string>("load_nnue", { args });
-                        selection = { kind: "nnue", key };
-                    } else {
-                        await invoke("load_nnue", { args });
-                    }
-                },
+                () =>
+                    nnueHold.during(nnueId, async () => {
+                        const args = { nnueId, layerStacks };
+                        if (workerId === undefined) {
+                            const key = await invoke<string>("load_nnue", { args });
+                            selection = { kind: "nnue", key };
+                        } else {
+                            await invoke("load_nnue", { args });
+                        }
+                    }),
                 async () => {
                     // モックではNNUEロードは no-op
                 },

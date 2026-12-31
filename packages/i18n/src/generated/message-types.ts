@@ -2329,7 +2329,6 @@ export interface MessageArgs {
     "nnue.dialog.missingGoteMessage": undefined;
     "nnue.dialog.missingSenteMessage": undefined;
     "nnue.dialog.title": undefined;
-    "nnue.error.dismissButton": undefined;
     "nnue.layerStacks.bucketCountLabel": undefined;
     "nnue.layerStacks.bucketCountPlaceholder": undefined;
     "nnue.layerStacks.coefficientFileLabel": undefined;
@@ -2347,13 +2346,13 @@ export interface MessageArgs {
     "nnue.library.accountLabel": undefined;
     "nnue.library.accountLoadingMessage": undefined;
     "nnue.library.accountUploadProgressMessage": { "percent": string | number };
+    "nnue.library.addFileShortButton": undefined;
     "nnue.library.addFromFileButton": undefined;
     "nnue.library.addedMessage": { "name": string | number };
     "nnue.library.browserDataWarning": undefined;
     "nnue.library.browserLabel": undefined;
     "nnue.library.busyMessage": undefined;
     "nnue.library.cancelDownloadButtonLabel": { "name": string | number };
-    "nnue.library.chooseFileButton": undefined;
     "nnue.library.compatibilityUnknownMessage": undefined;
     "nnue.library.confirmAddButton": undefined;
     "nnue.library.confirmUnknownFileMessage": { "name": string | number };
@@ -2367,6 +2366,7 @@ export interface MessageArgs {
     "nnue.library.deletePresetMessage": { "deviceLabel": string | number };
     "nnue.library.deletingMessage": undefined;
     "nnue.library.deviceLabel": undefined;
+    "nnue.library.downloadBusyMessage": undefined;
     "nnue.library.downloadButton": undefined;
     "nnue.library.downloadFailureLabel": undefined;
     "nnue.library.downloadProgressMessage": { "percent": string | number };
@@ -2421,7 +2421,6 @@ export interface MessageArgs {
     "nnue.loader.storageUnavailableError": undefined;
     "nnue.modelSettings.addButton": undefined;
     "nnue.modelSettings.createTitle": undefined;
-    "nnue.modelSettings.description": { "fileName": string | number };
     "nnue.modelSettings.displayNameLabel": undefined;
     "nnue.modelSettings.displayNamePlaceholder": undefined;
     "nnue.modelSettings.displayNameRequiredError": undefined;
@@ -2452,15 +2451,12 @@ export interface MessageArgs {
     "nnue.speed.unmeasuredLabel": undefined;
     "nnue.storage.deleteError": undefined;
     "nnue.storage.fileImportUnsupportedError": undefined;
-    "nnue.storage.fvScaleError": undefined;
     "nnue.storage.importError": undefined;
     "nnue.storage.invalidFormatError": undefined;
-    "nnue.storage.layerStacksSaveError": undefined;
     "nnue.storage.listError": undefined;
     "nnue.storage.pathImportUnsupportedError": undefined;
     "nnue.storage.providerMissingError": undefined;
-    "nnue.storage.renameError": undefined;
-    "nnue.storage.storageUnavailableError": undefined;
+    "nnue.storage.settingsSaveError": undefined;
     "nnue.storage.unsupportedFormatError": undefined;
     "nnuePage.account.importError": undefined;
     "nnuePage.account.loadError": undefined;
