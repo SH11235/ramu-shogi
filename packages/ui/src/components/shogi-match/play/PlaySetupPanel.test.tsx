@@ -190,7 +190,7 @@ function renderPanel(
 }
 
 const downloadNote = () =>
-    [...document.querySelectorAll("p")].find((node) => /初回だけ/.test(node.textContent ?? ""));
+    [...document.querySelectorAll("p")].find((node) => /初回に/.test(node.textContent ?? ""));
 
 describe("PlaySetupPanel の開始ボタン", () => {
     it("押せるときは「対局開始」", () => {
@@ -416,11 +416,11 @@ describe("PlaySetupPanel の開始ボタン", () => {
             const select = (id: string) => document.getElementById(id) as HTMLSelectElement;
             fireEvent.change(select("play-setup-ai-sente"), { target: { value: "preset:ramu" } });
             expect(downloadNote()?.textContent).toBe(
-                "RAMU は、初回だけ 113 MB のダウンロードがあります。 ",
+                "RAMU は初回に 113 MB をダウンロードします。 ",
             );
             fireEvent.change(select("play-setup-ai-sente"), { target: { value: "preset:coco" } });
             expect(downloadNote()?.textContent).toMatch(
-                /^COCO と RAMU は、初回だけ合わせて 1\d\d MB のダウンロードがあります。/,
+                /^COCO と RAMU は初回に合わせて 1\d\d MB をダウンロードします。/,
             );
             expect(
                 screen.queryByRole("button", { name: "ダウンロードせずに簡易 AI と指す" }),
