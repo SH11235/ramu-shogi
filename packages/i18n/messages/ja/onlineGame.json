@@ -22,6 +22,7 @@
     "navigation.homeButton": "トップへ戻る",
     "match.positionChangedError": "局面が更新されました。もう一度操作してください。",
     "match.moveSendError": "指し手を送れませんでした。もう一度操作してください。",
+    "match.analysisNotStartedError": "接続が切れたため、解析を始められませんでした",
     "match.analysisWrongTurnHint": "相手の手番中は解析できません。自分の手番になってから使用してください。",
     "match.analysisOfflineHint": "接続が戻るまで解析できません。",
     "match.analysisHint": "「解析する」を押すと現在の局面をAIが分析します",

@@ -86,6 +86,7 @@
     "room.connectingMessage": "连接中...",
     "room.changeStartPositionButton": "更改起始局面",
     "room.invalidStartPosition": "{problem}。此局面尚未发送给对手。",
+    "room.startPositionNotChangedError": "无法更改起始局面，请重新选择",
     "room.settingsHeading": "对局设置",
     "room.clockLabel": "基本用时",
     "room.passRightsLabel": "跳过权",

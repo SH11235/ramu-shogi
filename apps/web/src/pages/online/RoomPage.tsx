@@ -134,10 +134,13 @@ function presenceLabel(player: NonNullable<RoomPlayer>): string {
 function PlayersStatusSection({
     players,
     showsPresence,
+    presenceStale = false,
     children,
 }: {
     players: { b: RoomPlayer; w: RoomPlayer };
     showsPresence: boolean;
+    /** 接続が切れて、今の在席が分からない。場所は残し、名前の切れ方を変えない */
+    presenceStale?: boolean;
     children?: ReactNode;
 }): ReactElement {
     const row = (player: RoomPlayer, label: string, labelClass: string): ReactElement => (
@@ -153,6 +156,7 @@ function PlayersStatusSection({
                     className={cn(
                         "ml-auto shrink-0 text-xs",
                         player.online ? "text-status-success" : "text-wafuu-sumi-light",
+                        presenceStale && "invisible",
                     )}
                 >
                     {presenceLabel(player)}
@@ -173,6 +177,7 @@ function PlayersStatusSection({
 
 // 待機中の案内の枠に出る文。これが収まる高さを枠に取る
 const WAITING_MESSAGE_SIZERS = [
+    "onlineGame.connection.reconnectingMessage",
     "online.room.connectedMessage",
     "online.room.waitingForReturnMessage",
     "online.room.leavingSeatMessage",
@@ -182,23 +187,24 @@ const WAITING_MESSAGE_SIZERS = [
 function WaitingStatusRow({
     message,
     failed,
-    leaving,
+    canLeave,
     onLeave,
 }: {
     message: SimpleMessageId;
     failed: boolean;
-    leaving: boolean;
+    canLeave: boolean;
     /** 観戦者は席を持たないので省く */
     onLeave?: () => void;
 }): ReactElement {
     return (
         <div className="flex min-h-12 items-center gap-3 border-t border-border py-1.5">
-            <div className="grid min-w-0 flex-1 items-center text-xs">
+            {/* 折り返しの決まりを枠に付け、高さを決める文と見せる文を同じ行数にする */}
+            <div className="grid min-w-0 flex-1 items-center text-balance text-xs [word-break:auto-phrase]">
                 <MessageSizers messages={WAITING_MESSAGE_SIZERS.map((id) => t(id))} />
                 <p
                     role="status"
                     className={cn(
-                        "col-start-1 row-start-1 text-balance [word-break:auto-phrase]",
+                        "col-start-1 row-start-1",
                         failed ? "text-destructive" : "text-wafuu-sumi-light",
                     )}
                 >
@@ -211,7 +217,7 @@ function WaitingStatusRow({
                     variant="outline"
                     size="sm"
                     className="shrink-0"
-                    disabled={leaving}
+                    disabled={!canLeave}
                     onClick={onLeave}
                 >
                     {t("online.room.leaveSeatButton")}
@@ -424,6 +430,8 @@ export default function RoomPage(): ReactElement {
     const [nameSaveError, setNameSaveError] = useState<string | null>(null);
     const [isPreparingJoin, setIsPreparingJoin] = useState(false);
     const [pendingJoinSeat, setPendingJoinSeat] = useState<"b" | "w" | "s" | null>(null);
+    // 名前を保存している間だけ持つ参加の要求。部屋を離れると中止する
+    const joinRequestRef = useRef<AbortController | null>(null);
     // 参加のフォームから対局者として参加を求めた部屋。切れたあとの再接続や、別の部屋への自動の復帰は数えない
     const joinRequestedRef = useRef<string | null>(null);
 
@@ -441,12 +449,18 @@ export default function RoomPage(): ReactElement {
         appliedStartSfen,
         gamePhase,
         client,
+        reconnecting,
+        rejectedStartSfen,
         handleJoin,
         requestFullSnapshot,
         handleUpdateStartSfen,
         leaveState,
         handleLeave,
-    } = useRoomConnection({ roomId, onSeatsChanged: () => void router.invalidate() });
+    } = useRoomConnection({
+        roomId,
+        roomStatus: roomInfo.status,
+        onSeatsChanged: () => void router.invalidate(),
+    });
 
     useEffect(() => {
         if (didAutofillNameRef.current || joined) return;
@@ -478,10 +492,14 @@ export default function RoomPage(): ReactElement {
         setIsPreparingJoin(true);
         setPendingJoinSeat(seat);
 
+        const request = new AbortController();
+        joinRequestRef.current = request;
         const isNotAuthenticated = !session?.authenticated;
         try {
             if (isNotAuthenticated) saveLocalPlayerName(trimmedName);
             await syncProfileDisplayNameIfNeeded(session, trimmedName);
+            // 保存を待つ間に部屋を離れていたら、本人のいない席に着かない
+            if (request.signal.aborted) return;
             // 観戦（"s"）は対局への参加として数えない。参加はサーバーが受け付けた時点で数える
             joinRequestedRef.current = seat !== "s" ? roomId : null;
             handleJoin(seat);
@@ -490,6 +508,7 @@ export default function RoomPage(): ReactElement {
             setIsPreparingJoin(false);
             setPendingJoinSeat(null);
         } catch (saveError) {
+            if (request.signal.aborted) return;
             setNameSaveError(
                 isUnauthorizedError(saveError)
                     ? t("common.sessionExpiredError")
@@ -500,9 +519,13 @@ export default function RoomPage(): ReactElement {
         }
     }
 
-    // 確かめている間に画面を離れたら、応答が来ても遷移しない
     useEffect(() => {
         return () => {
+            joinRequestRef.current?.abort();
+            setIsPreparingJoin(false);
+            setPendingJoinSeat(null);
+            setNameSaveError(null);
+            // 確かめている間に画面を離れたら、応答が来ても遷移しない
             const opening = openingReviewRef.current;
             if (opening?.roomId === roomId) opening.controller.abort();
         };
@@ -648,13 +671,15 @@ export default function RoomPage(): ReactElement {
     const opponent = joinSeat === "s" ? null : players[joinSeat === "b" ? "w" : "b"];
     const waitingMessage: SimpleMessageId = waitingForJoinReply
         ? "online.room.waitingForJoinReplyMessage"
-        : leaveState === "failed"
-          ? "online.room.leaveSeatError"
-          : leaveState === "leaving"
-            ? "online.room.leavingSeatMessage"
-            : opponent?.online === false
-              ? "online.room.waitingForReturnMessage"
-              : "online.room.connectedMessage";
+        : reconnecting
+          ? "onlineGame.connection.reconnectingMessage"
+          : leaveState === "failed"
+            ? "online.room.leaveSeatError"
+            : leaveState === "leaving"
+              ? "online.room.leavingSeatMessage"
+              : opponent?.online === false
+                ? "online.room.waitingForReturnMessage"
+                : "online.room.connectedMessage";
 
     return (
         <>
@@ -676,11 +701,15 @@ export default function RoomPage(): ReactElement {
                     </h1>
                     <div className="flex min-w-0 flex-col gap-3 [@media(max-height:600px)]:gap-2">
                         <InviteLinkSection key={roomId} inviteUrl={inviteUrl} />
-                        <PlayersStatusSection players={players} showsPresence>
+                        <PlayersStatusSection
+                            players={players}
+                            showsPresence
+                            presenceStale={reconnecting}
+                        >
                             <WaitingStatusRow
                                 message={waitingMessage}
-                                failed={leaveState === "failed" && !waitingForJoinReply}
-                                leaving={leaveState === "leaving"}
+                                failed={waitingMessage === "online.room.leaveSeatError"}
+                                canLeave={!reconnecting && leaveState !== "leaving"}
                                 onLeave={joinSeat === "s" ? undefined : handleLeave}
                             />
                         </PlayersStatusSection>
@@ -697,9 +726,10 @@ export default function RoomPage(): ReactElement {
                                     <span className="shrink-0 text-sm font-medium text-wafuu-sumi">
                                         {t("online.room.changeStartPositionButton")}
                                     </span>
-                                    {/* まだ送っていない入力があるあいだ、対局に使う局面を示す */}
+                                    {/* 選んだ局面をサーバーが受理するまで、対局に使う局面を示す */}
                                     {displayStartSfen !== currentStartSfen && (
-                                        <span className="min-w-0 truncate text-xs text-wafuu-sumi-light">
+                                        // すぐ受理されるときに、一瞬だけ出て消えないよう遅らせる
+                                        <span className="min-w-0 truncate text-xs text-wafuu-sumi-light animate-in fade-in duration-150 delay-300 fill-mode-backwards motion-reduce:animate-none">
                                             {t("online.room.currentStartPosition", {
                                                 position: startSfenLabel,
                                             })}
@@ -709,11 +739,16 @@ export default function RoomPage(): ReactElement {
                                 <PositionPresetSelector
                                     value={displayStartSfen}
                                     onChange={handleUpdateStartSfen}
+                                    // 届かない変更を選ばせない。snapshot が届くまでは、今の開始局面も分からない
+                                    disabled={reconnecting || snapshot === null}
                                     problem={
-                                        startSfenProblem &&
-                                        t("online.room.invalidStartPosition", {
-                                            problem: startSfenProblem,
-                                        })
+                                        startSfenProblem
+                                            ? t("online.room.invalidStartPosition", {
+                                                  problem: startSfenProblem,
+                                              })
+                                            : rejectedStartSfen !== null
+                                              ? t("online.room.startPositionNotChangedError")
+                                              : null
                                     }
                                 />
                             </div>

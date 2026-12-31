@@ -29,9 +29,10 @@ export function createRoomClient(
     let status: RoomClientStatus = "connecting";
     let ws: WebSocket | null = null;
     let msgId = 0;
+    let lastPingTs = 0;
     let pingIntervalId: ReturnType<typeof setInterval> | null = null;
     let warnedInvalidMessage = false;
-    // isIdle の間に来た接続のし直し。wake() で行う
+    // isIdle の間に止めた接続。wake() で行う
     let connectOnWake = false;
     const handlers = new Set<(msg: ServerMessage) => void>();
     const statusHandlers = new Set<(status: RoomClientStatus) => void>();
@@ -66,20 +67,29 @@ export function createRoomClient(
         },
     });
 
-    function send<T>(t: ClientMessageType, payload: T): void {
+    /** 送った番号を返す。つながっていなければ送らずに null */
+    function send<T>(t: ClientMessageType, payload: T): number | null {
         if (!ws || ws.readyState !== WebSocket.OPEN) {
             console.warn(
                 `[RoomClient] Cannot send "${t}": WebSocket not open (state=${ws?.readyState})`,
             );
-            return;
+            return null;
         }
         const currentMsgId = ++msgId;
         try {
             const message: ClientMessage<T> = { v: 1, t, clientMsgId: currentMsgId, payload };
             ws.send(JSON.stringify(message));
+            return currentMsgId;
         } catch (err) {
             console.error(`[RoomClient] Failed to send "${t}":`, err);
+            return null;
         }
+    }
+
+    // pong はこの時刻だけを返すので、同じミリ秒に続けて送っても、どの ping への応答か見分けられるようにする
+    function sendPing(): number | null {
+        lastPingTs = Math.max(Date.now(), lastPingTs + 1);
+        return send("ping", { ts: lastPingTs }) === null ? null : lastPingTs;
     }
 
     function notifyHandlers(msg: ServerMessage): void {
@@ -100,7 +110,7 @@ export function createRoomClient(
         }
     }
 
-    function reconnect(): void {
+    function connectUnlessIdle(): void {
         if (options.isIdle?.()) {
             connectOnWake = true;
             return;
@@ -109,9 +119,18 @@ export function createRoomClient(
     }
 
     function connect(): void {
-        ws = wsFactory(options.wsUrl);
+        const socket = wsFactory(options.wsUrl);
+        ws = socket;
 
-        ws.addEventListener("open", () => {
+        socket.addEventListener("open", () => {
+            if (ws !== socket) return;
+            if (options.isIdle?.()) {
+                // 開いたまま待つと、席へ戻る前の接続にも対局のメッセージを送るサーバーがある
+                connectOnWake = true;
+                ws = null;
+                socket.close();
+                return;
+            }
             const isReconnect = status === "reconnecting";
             // 再接続の場合は resume を試みる
             let didResume = false;
@@ -143,14 +162,13 @@ export function createRoomClient(
             // サーバーは lastSeenTs が 60秒以上更新されないとオフライン判定するため
             if (pingIntervalId === null) {
                 pingIntervalId = setInterval(() => {
-                    if (status === "connected" && !options.isIdle?.()) {
-                        send("ping", { ts: Date.now() });
-                    }
+                    if (status === "connected" && !options.isIdle?.()) sendPing();
                 }, 30_000);
             }
         });
 
-        ws.addEventListener("message", (event: MessageEvent<unknown>) => {
+        socket.addEventListener("message", (event: MessageEvent<unknown>) => {
+            if (ws !== socket) return;
             let parsed: unknown;
             try {
                 parsed = typeof event.data === "string" ? JSON.parse(event.data) : undefined;
@@ -168,26 +186,27 @@ export function createRoomClient(
             notifyHandlers(message);
         });
 
-        ws.addEventListener("close", () => {
+        socket.addEventListener("close", () => {
+            if (ws !== socket) return;
             ws = null;
             if (pingIntervalId !== null) {
                 clearInterval(pingIntervalId);
                 pingIntervalId = null;
             }
             if (status !== "disconnected" && options.autoReconnect !== false) {
-                reconnectManager.schedule(reconnect);
+                reconnectManager.schedule(connectUnlessIdle);
             } else {
                 setStatus("disconnected");
             }
         });
 
-        ws.addEventListener("error", () => {
+        socket.addEventListener("error", () => {
             // エラーは必ず close イベントが続くため、ここでは何もしない
         });
     }
 
     // 接続を開始
-    connect();
+    connectUnlessIdle();
 
     return {
         join(params) {
@@ -215,7 +234,7 @@ export function createRoomClient(
         },
 
         consumeAnalysis(params) {
-            send("use_analysis", params);
+            return send("use_analysis", params);
         },
 
         updateSettings(params) {
@@ -231,7 +250,7 @@ export function createRoomClient(
         },
 
         ping() {
-            send("ping", { ts: Date.now() });
+            return sendPing();
         },
 
         wake() {
@@ -239,7 +258,7 @@ export function createRoomClient(
                 connectOnWake = false;
                 connect();
             } else if (status === "connected") {
-                send("ping", { ts: Date.now() });
+                sendPing();
             }
         },
 

@@ -1,5 +1,11 @@
 import { t } from "@shogi/i18n";
-import type { ErrorCode, RoomClient, ServerMessage, SnapshotPayload } from "@shogi/match-client";
+import type {
+    ErrorCode,
+    RoomClient,
+    RoomClientStatus,
+    ServerMessage,
+    SnapshotPayload,
+} from "@shogi/match-client";
 import {
     createRoomClient,
     getStoredResumeToken,
@@ -11,7 +17,7 @@ import {
 } from "@shogi/match-client";
 import { useEffect, useEffectEvent, useReducer, useRef } from "react";
 import { type GameStartSnapshot, snapshotAtGameStart } from "../components/online-game-state";
-import { onlineStartSfenProblem } from "../components/PositionPresetSelector";
+import { isPresetStartSfen, onlineStartSfenProblem } from "../components/PositionPresetSelector";
 import { useUsageTracker } from "../providers/UsageContext";
 
 function errorCodeToMessage(code: ErrorCode): string {
@@ -97,8 +103,14 @@ interface RoomState {
     snapshot: SnapshotPayload | null;
     joined: boolean;
     connectionLost: boolean;
+    reconnecting: boolean;
     localStartSfen: string | null;
+    /** サーバーが受理した開始局面 */
     appliedStartSfen: string | null;
+    /** 送って、まだ受理されたか分からない開始局面 */
+    pendingStartSfen: string | null;
+    /** 操作権のある接続から送っても、サーバーが受理しなかった開始局面 */
+    rejectedStartSfen: string | null;
     gamePhase: "waiting" | "playing";
     client: RoomClient | null;
     leaveState: LeaveState;
@@ -110,6 +122,11 @@ type LeaveState = "idle" | "leaving" | "failed";
 type RoomAction =
     | { type: "joined" }
     | { type: "snapshot_received"; snapshot: SnapshotPayload }
+    | { type: "reconnecting" }
+    /** 待機中の画面で開始局面を選んだ。sent は、サーバーへ送ったか */
+    | { type: "start_sfen_chosen"; startSfen: string; sent: boolean }
+    /** 送った開始局面の答えがそろった */
+    | { type: "start_sfen_settled"; rejected: boolean }
     | { type: "settings_updated"; startSfen: string }
     | { type: "game_start"; snapshot: SnapshotPayload | GameStartSnapshot }
     | { type: "connection_failed"; canResume: boolean; initialTimeout: boolean }
@@ -130,8 +147,11 @@ const INITIAL_ROOM_STATE: RoomState = {
     snapshot: null,
     joined: false,
     connectionLost: false,
+    reconnecting: false,
     localStartSfen: null,
     appliedStartSfen: null,
+    pendingStartSfen: null,
+    rejectedStartSfen: null,
     gamePhase: "waiting",
     client: null,
     leaveState: "idle",
@@ -147,20 +167,46 @@ function roomReducer(state: RoomState, action: RoomAction): RoomState {
             return {
                 ...state,
                 snapshot: action.snapshot,
+                reconnecting: false,
                 localStartSfen:
-                    state.localStartSfen === state.appliedStartSfen
+                    state.localStartSfen === state.appliedStartSfen &&
+                    state.pendingStartSfen === null
                         ? action.snapshot.settings.startSfen
                         : state.localStartSfen,
                 appliedStartSfen: action.snapshot.settings.startSfen,
             };
-        case "settings_updated":
+        case "reconnecting":
+            return { ...state, reconnecting: true };
+        case "start_sfen_chosen":
             return {
                 ...state,
                 localStartSfen: action.startSfen,
-                // 空とオンライン対局で使えない局面はサーバーへ送らないので、サーバーの開始局面は前のまま
-                appliedStartSfen: isSendableStartSfen(action.startSfen)
-                    ? action.startSfen
-                    : state.appliedStartSfen,
+                pendingStartSfen: action.sent ? action.startSfen : state.pendingStartSfen,
+                rejectedStartSfen: null,
+            };
+        case "start_sfen_settled": {
+            const { pendingStartSfen, localStartSfen, appliedStartSfen } = state;
+            // 打ち込んだ SFEN は、直して送り直せるように残す
+            const keepsInput = action.rejected && !isPresetStartSfen(pendingStartSfen);
+            return {
+                ...state,
+                pendingStartSfen: null,
+                rejectedStartSfen: action.rejected ? pendingStartSfen : null,
+                // 答えを待つ間に別の入力へ移っていたら、その入力を残す
+                localStartSfen:
+                    !keepsInput && localStartSfen === pendingStartSfen
+                        ? appliedStartSfen
+                        : localStartSfen,
+            };
+        }
+        case "settings_updated":
+            return {
+                ...state,
+                // 送った変更の答えがそろうまでは、前に送った局面や相手の変更が先に届いても、選んだ局面を保つ
+                localStartSfen:
+                    state.pendingStartSfen === null ? action.startSfen : state.localStartSfen,
+                rejectedStartSfen: null,
+                appliedStartSfen: action.startSfen,
             };
         case "game_start":
             // 待機中の snapshot から引き継ぐのは観戦者数だけ。局面・手番・時計・設定は、
@@ -180,6 +226,8 @@ function roomReducer(state: RoomState, action: RoomAction): RoomState {
                 ...state,
                 joined: false,
                 leaveState: "idle",
+                reconnecting: false,
+                pendingStartSfen: null,
                 snapshot: null,
                 connectionLost: (state.joined || action.initialTimeout) && action.canResume,
             };
@@ -335,6 +383,8 @@ interface UseRoomConnectionOptions {
     buildWsUrl?: (roomId: string) => string;
     /** 席が空いたか、選んだ席が埋まっていて、参加前の画面の席の情報が古くなった */
     onSeatsChanged?: () => void;
+    /** 画面を開いたときの部屋の状態。待機中でなければ、画面を見ていなくても席へ戻る */
+    roomStatus?: SnapshotPayload["status"];
 }
 
 interface UseRoomConnectionReturn {
@@ -351,9 +401,14 @@ interface UseRoomConnectionReturn {
     joined: boolean;
     /** 席を持ったまま接続に失敗した。再読み込みすると保存済みのトークンで席へ戻れる */
     connectionLost: boolean;
+    /** 待機中に接続が切れてから、つなぎ直して今の部屋の状態が届くまで。席の操作は届かない */
+    reconnecting: boolean;
+    /** 待機画面で選んでいる開始局面 */
     localStartSfen: string | null;
-    /** 待機中に変更された開始局面のうち、サーバーへ送ったか、サーバーから届いた最後のもの */
+    /** サーバーが受理している開始局面。対局はこの局面で始まる */
     appliedStartSfen: string | null;
+    /** サーバーが受理しなかった開始局面。別の局面を選ぶと null に戻る */
+    rejectedStartSfen: string | null;
     gamePhase: "waiting" | "playing";
     client: RoomClient | null;
     leaveState: LeaveState;
@@ -374,6 +429,7 @@ export function useRoomConnection({
     initialName = "",
     buildWsUrl = defaultBuildWsUrl,
     onSeatsChanged,
+    roomStatus = "waiting",
 }: UseRoomConnectionOptions): UseRoomConnectionReturn {
     const [joinForm, dispatchJoin] = useReducer(joinFormReducer, {
         name: initialName,
@@ -390,6 +446,9 @@ export function useRoomConnection({
     const requestFullSnapshotRef = useRef<(() => boolean) | null>(null);
     const leaveRef = useRef<(() => void) | null>(null);
     const wakeRef = useRef<(() => void) | null>(null);
+    const chooseStartSfenRef = useRef<((startSfen: string) => void) | null>(null);
+    // 表示中の部屋。画面を離れた後は null
+    const shownRoomIdRef = useRef<string | null>(null);
 
     const connectClient = ({
         timeoutMessage,
@@ -407,6 +466,7 @@ export function useRoomConnection({
         disposeConnectionRef.current?.();
 
         let isDisposed = false;
+        let initialTimeout: { run: () => void; delayMs: number } | null = null;
         let initialTimeoutId: ReturnType<typeof setTimeout> | null = null;
         let hasOpened = false;
         const joinsPlayerSeat = seat !== "s" && savedToken === null;
@@ -421,6 +481,23 @@ export function useRoomConnection({
         let isListening = true;
         let leaveTimerId: ReturnType<typeof setTimeout> | null = null;
         let leaveRequested = false;
+        // つないだ後、サーバーの今の状態を snapshot で受け取ったか
+        let isSynced = false;
+        let serverStartSfen: string | null = null;
+        let pendingStart: {
+            startSfen: string;
+            /** 送った時点のサーバーの開始局面 */
+            previous: string | null;
+            /** 変更の後に送った ping の時刻 */
+            pingTs: number | null;
+            accepted: boolean;
+            tookOver: boolean;
+        } | null = null;
+        // 押した直後に画面を隠しても参加は送る。その後は、画面を見ている間だけ在席を知らせる
+        const holdsWhileHidden = seat !== "s" && (savedToken === null || roomStatus === "waiting");
+        let hasRequestedSeat = savedToken !== null;
+        const isIdle = (): boolean =>
+            isListening && holdsWhileHidden && hasRequestedSeat && document.hidden;
 
         const isSeatStored = (token: string | null | undefined): boolean =>
             !!token && getStoredResumeToken(roomId) === token && getStoredSeat(roomId) === seat;
@@ -438,6 +515,24 @@ export function useRoomConnection({
                 clearTimeout(initialTimeoutId);
                 initialTimeoutId = null;
             }
+            initialTimeout = null;
+        };
+
+        // 画面を見ていない間は接続を止めるので、応答が無いとは数えない。戻ったら初めから待つ
+        const runInitialTimeout = (): void => {
+            if (!initialTimeout) return;
+            if (initialTimeoutId !== null) clearTimeout(initialTimeoutId);
+            initialTimeoutId = setTimeout(() => {
+                initialTimeoutId = null;
+                if (isIdle()) return;
+                const expired = initialTimeout;
+                initialTimeout = null;
+                expired?.run();
+            }, initialTimeout.delayMs);
+        };
+        const startInitialTimeout = (run: () => void, delayMs: number): void => {
+            initialTimeout = { run, delayMs };
+            runInitialTimeout();
         };
 
         const newClient = createRoomClient({
@@ -453,7 +548,7 @@ export function useRoomConnection({
                 }
             },
             getResumeToken: () => (isListening && seatChangedElsewhere() ? null : ownToken),
-            isIdle: () => isListening && seat !== "s" && document.hidden,
+            isIdle,
             onOpen: ({ reconnect }) => {
                 if (isDisposed) {
                     return;
@@ -464,13 +559,11 @@ export function useRoomConnection({
                 }
                 if (!hasOpened) {
                     hasOpened = true;
-                    clearInitialTimeout();
-                    initialTimeoutId = setTimeout(
-                        waitForInitialSnapshot,
-                        INITIAL_SNAPSHOT_TIMEOUT_MS,
-                    );
+                    startInitialTimeout(waitForInitialSnapshot, INITIAL_SNAPSHOT_TIMEOUT_MS);
                 }
-                if (!reconnect) onOpen(newClient);
+                if (reconnect) return;
+                hasRequestedSeat = true;
+                onOpen(newClient);
             },
         });
 
@@ -487,7 +580,60 @@ export function useRoomConnection({
         };
         requestFullSnapshotRef.current = requestFullSnapshot;
         wakeRef.current = () => {
-            if (isListening) newClient.wake();
+            if (!isListening) return;
+            runInitialTimeout();
+            newClient.wake();
+        };
+
+        const sendStartSfen = (startSfen: string, tookOver: boolean): void => {
+            newClient.updateSettings({ startSfen });
+            pendingStart = {
+                startSfen,
+                previous: serverStartSfen,
+                pingTs: newClient.ping(),
+                accepted: false,
+                tookOver,
+            };
+        };
+        chooseStartSfenRef.current = (startSfen) => {
+            if (!isListening || !isSynced) return;
+            const sent = isSendableStartSfen(startSfen);
+            if (sent) sendStartSfen(startSfen, false);
+            dispatchRoom({ type: "start_sfen_chosen", startSfen, sent });
+        };
+        // サーバーは、操作権の無い接続からの変更と、対局を始められない局面を、知らせずに捨てる。
+        // 変更の後に送った ping の応答が先に来たら、捨てられている
+        const settleStartSfen = (message: ServerMessage): void => {
+            if (message.t === "snapshot") {
+                serverStartSfen = message.payload.settings.startSfen;
+            } else if (message.t === "event" && message.payload.kind === "settings_updated") {
+                serverStartSfen = message.payload.settings.startSfen;
+            } else if (message.t !== "pong") {
+                return;
+            }
+            const reconnected = message.t === "snapshot" && !isSynced;
+            if (message.t === "snapshot") isSynced = true;
+            if (!pendingStart) return;
+            const { startSfen, previous, pingTs, tookOver } = pendingStart;
+            if (serverStartSfen === startSfen) pendingStart.accepted = true;
+            const { accepted } = pendingStart;
+
+            if (reconnected) {
+                // 切れた接続で送った変更が届いていなければ送り直す。その間に別の変更があれば、そちらに従う
+                if (!accepted && serverStartSfen === previous) {
+                    sendStartSfen(startSfen, false);
+                    return;
+                }
+            } else if (message.t !== "pong" || message.payload.ts !== pingTs) {
+                return;
+            } else if (!accepted && !tookOver && ownToken !== null) {
+                // 同じ席を開いた別のタブに操作権がある。いま操作しているこの画面へ移してから送り直す
+                newClient.resume({ resumeToken: ownToken, lastEventId: 0 });
+                sendStartSfen(startSfen, true);
+                return;
+            }
+            pendingStart = null;
+            dispatchRoom({ type: "start_sfen_settled", rejected: !reconnected && !accepted });
         };
         leaveRef.current = () => {
             if (!isListening) return;
@@ -562,7 +708,6 @@ export function useRoomConnection({
         };
 
         const waitForInitialSnapshot = (): void => {
-            initialTimeoutId = null;
             if (joinsPlayerSeat && !isSeatStored(seatToken)) {
                 // サーバーは席の確保後に復帰トークンを返す。受理されたか不明な間は
                 // 接続を閉じたり、プレイヤーに別の席を選ばせたりしない。
@@ -606,6 +751,7 @@ export function useRoomConnection({
                     failAfterId ??= setTimeout(() => fail(messageText), delayMs);
                 },
             });
+            if (isListening) settleStartSfen(message);
             if (joinsPlayerSeat && message.t === "joined" && message.payload.seat === seat) {
                 // RoomClient が復帰トークンを、onMessage が席を保存した後で確認する。
                 const { resumeToken = null } = message.payload;
@@ -615,12 +761,16 @@ export function useRoomConnection({
                     dispatchJoin({ type: "join_reply_delayed" });
                 } else if (joinReplyDelayed) {
                     joinReplyDelayed = false;
-                    initialTimeoutId ??= setTimeout(
-                        waitForInitialSnapshot,
-                        INITIAL_SNAPSHOT_TIMEOUT_MS,
-                    );
+                    if (!initialTimeout) {
+                        startInitialTimeout(waitForInitialSnapshot, INITIAL_SNAPSHOT_TIMEOUT_MS);
+                    }
                 }
             }
+        });
+        newClient.subscribeStatus((status: RoomClientStatus) => {
+            if (status !== "reconnecting" || !isListening) return;
+            isSynced = false;
+            dispatchRoom({ type: "reconnecting" });
         });
 
         const cleanup = (): void => {
@@ -641,11 +791,12 @@ export function useRoomConnection({
                 requestFullSnapshotRef.current = null;
                 leaveRef.current = null;
                 wakeRef.current = null;
+                chooseStartSfenRef.current = null;
                 dispatchRoom({ type: "client_cleared" });
             }
         };
 
-        initialTimeoutId = setTimeout(failInitialConnection, OPEN_TIMEOUT_MS);
+        startInitialTimeout(failInitialConnection, OPEN_TIMEOUT_MS);
 
         disposeConnectionRef.current = cleanup;
     };
@@ -653,7 +804,8 @@ export function useRoomConnection({
     // ─── WebSocket 接続 + join 送信 ──────────────────────────────────────────
 
     const handleJoin = (seatToJoin: "b" | "w" | "s"): void => {
-        if (joinForm.isJoining) return;
+        // 画面を離れた後に呼ばれて接続を作ると、本人のいない席が残る
+        if (joinForm.isJoining || shownRoomIdRef.current !== roomId) return;
         if (!joinForm.name.trim()) {
             dispatchJoin({ type: "error", message: t("onlineGame.room.playerNameRequiredError") });
             return;
@@ -661,20 +813,30 @@ export function useRoomConnection({
         dispatchJoin({ type: "start_join", seat: seatToJoin });
 
         const trimmedName = joinForm.name.trim();
+        // 対局者の席は、joined が届く前に切れても同じ値で送り直せば、確保済みの席に戻れる
+        let joinId = seatToJoin === "s" ? undefined : crypto.randomUUID();
+        const waitingRoom = createWaitingRoomHandlers({
+            roomId,
+            seat: seatToJoin,
+            dispatchRoom,
+            dispatchJoin,
+            errorMessage: errorCodeToMessage,
+        });
 
         connectClient({
             timeoutMessage: t("onlineGame.room.joinTimeoutError"),
             seat: seatToJoin,
             onOpen: (client) => {
-                client.join({ seat: seatToJoin, name: trimmedName });
+                client.join({
+                    seat: seatToJoin,
+                    name: trimmedName,
+                    ...(joinId && { joinId }),
+                });
             },
-            ...createWaitingRoomHandlers({
-                roomId,
-                seat: seatToJoin,
-                dispatchRoom,
-                dispatchJoin,
-                errorMessage: errorCodeToMessage,
-            }),
+            onMessage: (context) => {
+                if (context.message.t === "joined") joinId = undefined;
+                waitingRoom.onMessage(context);
+            },
         });
     };
 
@@ -685,7 +847,9 @@ export function useRoomConnection({
     useEffect(() => {
         // ルーターは roomId だけが変わる遷移でページを作り直さないので、
         // 前のルームの接続と状態が次のルームに残らないようにする
+        shownRoomIdRef.current = roomId;
         const leaveRoom = (): void => {
+            shownRoomIdRef.current = null;
             disposeConnectionRef.current?.();
             disposeConnectionRef.current = null;
             dispatchRoom({ type: "room_changed" });
@@ -743,15 +907,6 @@ export function useRoomConnection({
         return () => window.removeEventListener("storage", checkSeat);
     }, [connectionLost, joinSeat, roomId]);
 
-    // ─── ヘルパー ─────────────────────────────────────────────────────────────
-
-    const handleUpdateStartSfen = (startSfen: string): void => {
-        dispatchRoom({ type: "settings_updated", startSfen });
-        if (isSendableStartSfen(startSfen)) {
-            clientRef.current?.updateSettings({ startSfen });
-        }
-    };
-
     return {
         joinName: joinForm.name,
         setJoinName: (name) => dispatchJoin({ type: "set_name", name }),
@@ -763,15 +918,17 @@ export function useRoomConnection({
         snapshot: roomState.snapshot,
         joined: roomState.joined,
         connectionLost,
+        reconnecting: roomState.reconnecting,
         localStartSfen: roomState.localStartSfen,
         appliedStartSfen: roomState.appliedStartSfen,
+        rejectedStartSfen: roomState.rejectedStartSfen,
         gamePhase: roomState.gamePhase,
         client: roomState.client,
         leaveState: roomState.leaveState,
 
         handleJoin,
         requestFullSnapshot: () => requestFullSnapshotRef.current?.() ?? false,
-        handleUpdateStartSfen,
+        handleUpdateStartSfen: (startSfen) => chooseStartSfenRef.current?.(startSfen),
         handleLeave: () => leaveRef.current?.(),
     };
 }

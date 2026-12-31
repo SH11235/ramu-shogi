@@ -22,6 +22,7 @@
     "navigation.homeButton": "返回首页",
     "match.positionChangedError": "局面已更新，请重新操作。",
     "match.moveSendError": "无法发送着法。请重试。",
+    "match.analysisNotStartedError": "连接中断，未能开始分析",
     "match.analysisWrongTurnHint": "对手行棋时无法分析。请在轮到自己走时再使用。",
     "match.analysisOfflineHint": "连接恢复前无法进行分析。",
     "match.analysisHint": "点击“分析”即可由 AI 分析当前局面",

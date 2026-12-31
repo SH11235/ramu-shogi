@@ -1,10 +1,10 @@
 import type {
     EventMessage,
+    JoinPayload,
     GameResult as ProtocolGameResult,
     RoomEvent as ProtocolRoomEvent,
     ServerMessage as ProtocolServerMessage,
     SnapshotPayload as ProtocolSnapshotPayload,
-    Seat,
     SnapshotMessage,
 } from "@shogi/match-protocol";
 
@@ -25,19 +25,24 @@ export type ServerMessage =
 
 // ─── RoomClient インターフェース ──────────────────────────────────────────
 export interface RoomClient {
-    join(params: { seat: Seat; name: string }): void;
+    join(params: JoinPayload): void;
     /** 待機中に自分の席を空ける。空いたら left が届く */
     leave(): void;
     resume(params: { resumeToken: string; lastEventId: number }): void;
     move(params: { eventId: number; usi: string; sfen: string }): void;
     resign(params: { eventId: number }): void;
     checkmate(params: { eventId: number }): void;
-    consumeAnalysis(params: { eventId: number; ply: number }): void;
+    /** 送った番号を返し、拒まれたときの error の clientMsgId がこの番号になる。送れなければ null */
+    consumeAnalysis(params: { eventId: number; ply: number }): number | null;
     updateSettings(params: { startSfen: string }): void;
     ack(params: { lastEventId: number }): void;
     sync(params: { sinceEventId: number }): void;
-    ping(): void;
-    /** isIdle が終わったときに呼ぶ。止めていた接続のし直しをするか、すぐ ping を送る */
+    /**
+     * 送った時刻を返し、応答の pong の ts が同じ値になる。送れなければ null。サーバーは届いた順に
+     * 処理するので、pong が届いたら、それより前に送った操作の結果は届き終えている
+     */
+    ping(): number | null;
+    /** isIdle が終わったときに呼ぶ。止めていた接続をするか、すぐ ping を送る */
     wake(): void;
 
     takebackRequest(params: { eventId: number }): void;
@@ -67,8 +72,8 @@ export interface RoomClientOptions {
      */
     getResumeToken?: () => string | null;
     /**
-     * 真の間は定期の ping を送らず、切れてもつなぎ直さない。サーバーは最後の通信から在席を決めるので、
-     * 送り続けると、画面を見ていない人が在席になる
+     * 真の間は定期の ping を送らず、接続もしない。つなぐ途中で真になったら、開いても何も送らずに
+     * 閉じる。サーバーは最後の通信から在席を決めるので、送り続けると、画面を見ていない人が在席になる
      */
     isIdle?: () => boolean;
     autoReconnect?: boolean;

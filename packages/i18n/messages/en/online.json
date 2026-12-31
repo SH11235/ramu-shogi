@@ -86,6 +86,7 @@
     "room.connectingMessage": "Connecting...",
     "room.changeStartPositionButton": "Change position",
     "room.invalidStartPosition": "{problem}. This position was not sent to your opponent.",
+    "room.startPositionNotChangedError": "Couldn''t change the starting position. Please choose it again.",
     "room.settingsHeading": "Settings",
     "room.clockLabel": "Time control",
     "room.passRightsLabel": "Pass rights",

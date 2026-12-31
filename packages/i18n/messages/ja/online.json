@@ -86,6 +86,7 @@
     "room.connectingMessage": "接続中...",
     "room.changeStartPositionButton": "開始局面を変更",
     "room.invalidStartPosition": "{problem}。この局面は相手に送っていません。",
+    "room.startPositionNotChangedError": "変更できませんでした。もう一度選び直してください",
     "room.settingsHeading": "対局設定",
     "room.clockLabel": "持ち時間",
     "room.passRightsLabel": "パス権",

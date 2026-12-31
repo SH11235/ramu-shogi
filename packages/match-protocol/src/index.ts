@@ -340,6 +340,16 @@ export type ClientMessageType =
     | "takeback_response"
     | "takeback_cancel";
 
+export interface JoinPayload {
+    seat: Seat;
+    name: string;
+    /**
+     * 参加の操作ごとに作る 1〜128 文字の秘密の値。joined が届く前に切れた参加を同じ値で送り直すと、
+     * 埋まっている自分の席へ戻れる。旧サーバーは読まない
+     */
+    joinId?: string;
+}
+
 export interface ClientMessage<T = unknown> {
     v: 1;
     t: ClientMessageType;

@@ -2582,6 +2582,7 @@ export interface MessageArgs {
     "online.room.saveNameError": undefined;
     "online.room.senteSlotLabel": undefined;
     "online.room.settingsHeading": undefined;
+    "online.room.startPositionNotChangedError": undefined;
     "online.room.supportCount": { "count": number };
     "online.room.supportLabel": undefined;
     "online.room.supportLimits": { "gote": string | number; "sente": string | number };
@@ -2620,6 +2621,7 @@ export interface MessageArgs {
     "onlineGame.gameEnd.viewBoardButton": undefined;
     "onlineGame.kifu.emptyMessage": undefined;
     "onlineGame.match.analysisHint": undefined;
+    "onlineGame.match.analysisNotStartedError": undefined;
     "onlineGame.match.analysisOfflineHint": undefined;
     "onlineGame.match.analysisTab": undefined;
     "onlineGame.match.analysisWrongTurnHint": undefined;

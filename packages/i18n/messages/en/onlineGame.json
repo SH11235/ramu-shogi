@@ -22,6 +22,7 @@
     "navigation.homeButton": "Back to home",
     "match.positionChangedError": "The position has changed. Please try again.",
     "match.moveSendError": "Failed to send the move. Please try again.",
+    "match.analysisNotStartedError": "The connection dropped, so the analysis didn''t start.",
     "match.analysisWrongTurnHint": "You cannot analyze during your opponent''s turn. Please wait until it is your turn.",
     "match.analysisOfflineHint": "Cannot analyze while offline.",
     "match.analysisHint": "Press \"Analyze\" for AI to analyze this position",

@@ -381,6 +381,59 @@ describe("RoomPage", () => {
         );
     });
 
+    describe("名前の保存を待つ間に部屋を離れたとき", () => {
+        async function joinWhileSaving() {
+            sockets = [];
+            currentSession = { authenticated: true, user: { displayName: "Alice" } };
+            vi.stubGlobal(
+                "fetch",
+                vi.fn(async () => Response.json({ files: [] })),
+            );
+            const saving = Promise.withResolvers<void>();
+            vi.mocked(syncProfileDisplayNameIfNeeded).mockReturnValueOnce(saving.promise);
+            const rendered = render(<RoomPage />);
+            fireEvent.change(screen.getByLabelText(/名前/), { target: { value: "Bob" } });
+            await act(async () => {
+                fireEvent.click(screen.getByRole("button", { name: /^先手で参加/ }));
+            });
+            return { ...rendered, saving };
+        }
+
+        it("画面を閉じていたら、保存が済んでも接続を作らない", async () => {
+            const { unmount, saving } = await joinWhileSaving();
+            unmount();
+            await act(async () => saving.resolve());
+            expect(sockets).toEqual([]);
+        });
+
+        it("別の部屋を開いてから元の部屋へ戻っていても、前の参加で接続を作らない", async () => {
+            const { rerender, saving } = await joinWhileSaving();
+            for (const roomId of ["other-room", "test-room"]) {
+                currentRoomId = roomId;
+                rerender(<RoomPage />);
+            }
+            await act(async () => saving.resolve());
+            expect(sockets).toEqual([]);
+        });
+
+        it.each(["resolve", "reject"] as const)(
+            "別の部屋へ移っていたら、保存が %s で終わっても、移った先で参加も案内もしない",
+            async (outcome) => {
+                const { rerender, saving } = await joinWhileSaving();
+                currentRoomId = "other-room";
+                rerender(<RoomPage />);
+                const join = () =>
+                    screen.getByRole<HTMLButtonElement>("button", { name: /^先手で参加/ });
+                expect(join().disabled).toBe(false);
+
+                await act(async () => saving[outcome](new Error("failed") as never));
+                expect(sockets).toEqual([]);
+                expect(join().disabled).toBe(false);
+                expect(screen.queryByText(/名前を保存できませんでした/)).toBeNull();
+            },
+        );
+    });
+
     describe("対局画面への復帰", () => {
         beforeEach(() => {
             expect(realCreateRoomClient).toBeDefined();
@@ -1469,6 +1522,13 @@ describe("RoomPage", () => {
             });
         }
 
+        /** 最後に送った ping への応答 */
+        function pongFor(socket: FakeSocket): ServerMessage {
+            const pings = socket.sent.filter((message) => message.t === "ping");
+            const { ts } = pings[pings.length - 1].payload as { ts: number };
+            return { v: 1, t: "pong", payload: { ts, serverTs: 0 } };
+        }
+
         function squareLabel(id: string): string {
             return screen
                 .getByRole("button", { name: new RegExp(`^${id} `) })
@@ -1566,7 +1626,7 @@ describe("RoomPage", () => {
         const startSelect = () =>
             screen.getByRole("combobox", { name: "開始局面を選択" }).textContent;
 
-        it("SFEN 直接入力に切り替えただけでは、今の開始局面は送った局面のままと出し、送ったら消す", async () => {
+        it("SFEN 直接入力に切り替えただけでは、今の開始局面は受理された局面のままと出し、受理されたら消す", async () => {
             const socket = await joinAndWait("b");
             const chooseStart = (label: string): void => {
                 fireEvent.keyDown(screen.getByRole("combobox", { name: "開始局面を選択" }), {
@@ -1576,12 +1636,19 @@ describe("RoomPage", () => {
             };
 
             chooseStart("角落ち");
+            await receive(socket, [settingsUpdated(1, "handicap:bishop"), pongFor(socket)]);
             chooseStart("SFEN 直接入力");
             expect(currentStart()).toBe("今の開始局面: 角落ち");
 
             fireEvent.change(screen.getByPlaceholderText(/^例: lnsgkgsnl/), {
                 target: { value: "4k4/9/9/9/9/9/9/9/4K4 b - 1" },
             });
+            // サーバーが受理するまで、対局に使うのは前の局面
+            expect(currentStart()).toBe("今の開始局面: 角落ち");
+            await receive(socket, [
+                settingsUpdated(2, "4k4/9/9/9/9/9/9/9/4K4 b - 1"),
+                pongFor(socket),
+            ]);
             expect(currentStart()).toBeUndefined();
             expect(
                 socket.sent
@@ -1649,6 +1716,7 @@ describe("RoomPage", () => {
             });
             fireEvent.keyDown(screen.getByRole("option", { name: "角落ち" }), { key: "Enter" });
             expect(startSelect()).toBe("角落ち");
+            await receive(socket, [settingsUpdated(1, "handicap:bishop"), pongFor(socket)]);
 
             const waiting = makeSnapshot({
                 eventId: 2,
@@ -1671,6 +1739,58 @@ describe("RoomPage", () => {
 
             expect(startSelect()).toBe("飛車落ち");
             expect(currentStart()).toBeUndefined();
+        });
+
+        it("待機中に切れたら、つなぎ直して今の状態が届くまで、届かない操作を止めて再接続中と出す", async () => {
+            const socket = await joinAndWait("b");
+            const leave = () =>
+                screen.getByRole<HTMLButtonElement>("button", { name: "席を離れる" });
+            const select = () =>
+                screen.getByRole<HTMLButtonElement>("combobox", { name: "開始局面を選択" });
+            expect([leave().disabled, select().disabled]).toEqual([false, false]);
+
+            vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+            try {
+                await act(async () => socket.drop());
+                expect(screen.getByText("再接続中...")).toBeTruthy();
+                expect([leave().disabled, select().disabled]).toEqual([true, true]);
+                await act(async () => vi.advanceTimersByTime(1_000));
+            } finally {
+                vi.useRealTimers();
+            }
+            const reopened = socketFor("test-room");
+            await act(async () => reopened.open());
+            expect(select().disabled).toBe(true);
+            await receive(reopened, [
+                {
+                    v: 1,
+                    t: "snapshot",
+                    payload: makeSnapshot({
+                        eventId: 0,
+                        status: "waiting",
+                        moves: [],
+                        players: { b: { name: "Alice", online: true }, w: null },
+                    }),
+                },
+            ]);
+            expect(screen.queryByText("再接続中...")).toBeNull();
+            expect([leave().disabled, select().disabled]).toEqual([false, false]);
+        });
+
+        it("サーバーが受理しない開始局面は、今の開始局面へ戻し、変更できなかったと出す", async () => {
+            const socket = await joinAndWait("b");
+            fireEvent.keyDown(screen.getByRole("combobox", { name: "開始局面を選択" }), {
+                key: "ArrowDown",
+            });
+            fireEvent.keyDown(screen.getByRole("option", { name: "角落ち" }), { key: "Enter" });
+            await receive(socket, [pongFor(socket)]);
+            await receive(socket, [pongFor(socket)]);
+
+            expect(startSelect()).toBe("平手");
+            expect(currentStart()).toBeUndefined();
+            expect(
+                screen.getByText("変更できませんでした。もう一度選び直してください"),
+            ).toBeTruthy();
         });
 
         it("待機中に再読み込みした先手は、対局開始で角落ちの盤面を開き、後手の初手を待つ", async () => {
@@ -1914,7 +2034,7 @@ describe("RoomPage", () => {
                         await act(async () => {
                             dropped.drop();
                         });
-                        expect(screen.getByText(WAITING_TEXT)).toBeTruthy();
+                        expect(screen.getByText("再接続中...")).toBeTruthy();
                         await act(async () => {
                             vi.advanceTimersByTime(delayMs);
                         });
