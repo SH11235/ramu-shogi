@@ -767,6 +767,74 @@ for (const screen of SCREENS) {
     }
 }
 
+/** 表示中の手送りの行で、1 手送りがほかより大きく 10 手送りから離れ、行が 1 段に収まっていることを確かめる */
+async function expectStepsApart(page: Page): Promise<void> {
+    const boxes = await page
+        .locator("nav:visible", { has: page.locator("button", { hasText: /^10$/ }) })
+        .first()
+        .locator("button:has(svg)")
+        .evaluateAll((buttons) =>
+            buttons.map((button) => {
+                const { left, right, top, width } = button.getBoundingClientRect();
+                return { left, right, top, width };
+            }),
+        );
+    expect(boxes).toHaveLength(6);
+    const [first, backTen, back, forward, forwardTen, last] = boxes;
+    const shown = JSON.stringify(boxes);
+    expect(new Set(boxes.map(({ top }) => Math.round(top))).size, shown).toBe(1);
+    expect(last.right, shown).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+    expect(Math.min(back.width, forward.width), shown).toBeGreaterThan(
+        Math.max(first.width, backTen.width, forwardTen.width, last.width),
+    );
+    expect(
+        Math.min(back.left - backTen.right, forwardTen.left - forward.right),
+        shown,
+    ).toBeGreaterThan(Math.max(backTen.left - first.right, last.left - forwardTen.right));
+}
+
+test.describe("手送りの行", () => {
+    // PC のスクロールバーは幅を取り、スマホの実際の行より狭くなる
+    test.use({ hasTouch: true, isMobile: true });
+    for (const width of [320, 375, 430]) {
+        test(`棋譜の再生 ${width}`, async ({ page, baseURL }) => {
+            await page.setViewportSize({ width, height: 812 });
+            await routeApi(page, baseURL ?? "");
+            await page.route("**/api/public/games/layout-steps", (route) =>
+                route.fulfill({
+                    json: {
+                        game: {
+                            ...gameListFixture(true).games[0],
+                            publicId: "layout-steps",
+                            initialSfen: "startpos",
+                            metadata: null,
+                            moves: Array.from(
+                                { length: 143 },
+                                (_, index) => ["2h3h", "8b7b", "3h2h", "7b8b"][index % 4],
+                            ),
+                            kifuText: "",
+                            startedAt: null,
+                        },
+                    },
+                }),
+            );
+            await page.goto("/public/games/layout-steps");
+            await page.getByText("143/143").waitFor();
+            await expectStepsApart(page);
+        });
+
+        test(`研究ノートの変化 ${width}`, async ({ page, baseURL }) => {
+            await page.setViewportSize({ width, height: 812 });
+            await routeApi(page, baseURL ?? "");
+            await page.goto("/studies");
+            await page.locator("main textarea").first().waitFor();
+            await openStudyWithVariations(page);
+            await page.locator("ol ul li:has(> button ~ button) > button").first().click();
+            await expectStepsApart(page);
+        });
+    }
+});
+
 // 配備先や開発サーバーを使わず、最初のリクエストで言語が指定されることを確かめる。
 test.describe("検査の言語指定", () => {
     const origin = "http://localhost:5291";

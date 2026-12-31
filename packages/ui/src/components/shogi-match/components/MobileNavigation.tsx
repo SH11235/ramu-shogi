@@ -1,6 +1,7 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
+import { HIT_AREA_LEFT, HIT_AREA_RIGHT } from "../../kifu-navigation-hit-area";
 import {
     BackTenIcon,
     FirstIcon,
@@ -32,16 +33,27 @@ interface MobileNavigationProps {
     className?: string;
 }
 
+const buttonClass = {
+    // 幅の余りは、続けて押す 1 手送りだけに配る。10 手送りとの間は行の幅に合わせて 3〜20px 足す
+    // （余りの無い 320px の画面でも 1 行に収める）。
+    back: "min-w-9 max-w-[4.5rem] flex-1 ms-[clamp(3px,15%-40px,20px)]",
+    forward: "min-w-9 max-w-[4.5rem] flex-1 me-[clamp(3px,15%-40px,20px)]",
+    farExtendedLeft: cn("w-9", HIT_AREA_LEFT),
+    farExtendedRight: cn("w-9", HIT_AREA_RIGHT),
+} as const;
+
 // 見た目は研究ノートの手送り（StudyIconButton）と合わせている。変えるときは両方をそろえる。
 function MobileNavButton({
     title,
     onClick,
     disabled,
+    kind,
     children,
 }: {
     title: string;
     onClick: () => void;
     disabled: boolean;
+    kind: keyof typeof buttonClass;
     children: ReactNode;
 }): ReactElement {
     return (
@@ -52,9 +64,9 @@ function MobileNavButton({
             title={title}
             aria-label={title}
             className={cn(
-                // 375px 未満の画面では、左右の余白を含めて 1 行に収まるよう 36px に詰める。
-                "inline-flex h-10 w-9 shrink-0 items-center justify-center rounded-md border border-border bg-background text-wafuu-sumi transition-colors min-[375px]:w-10",
+                "inline-flex h-10 shrink-0 touch-manipulation items-center justify-center rounded-md border border-border bg-background text-wafuu-sumi transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                buttonClass[kind],
                 disabled ? "cursor-not-allowed opacity-40" : "hover:bg-muted/60 active:bg-muted",
             )}
         >
@@ -65,8 +77,8 @@ function MobileNavButton({
 
 /**
  * スマートフォンの手送りの行。どの画面でも同じ 7 つの操作だけを並べる（画面ごとのボタンはこの行に
- * 置かない）。375px 幅では 40px のボタンで約 324px、それより狭い画面では 36px に詰めて約 286px にし、
- * 左右の余白（12〜16px）を含めて 1 行に収める。文字を大きくする設定で入らないときだけ折り返す。
+ * 置かない）。続けて押す 1 手送りを大きくし、10 手送りから離して押し間違いを防ぐ。いちばん狭い 320px の
+ * 画面でも、左右の余白（16px）を除いた 288px の 1 行に収める。文字を大きくする設定で入らないときだけ折り返す。
  */
 export function MobileNavigation({
     currentPly,
@@ -90,11 +102,12 @@ export function MobileNavigation({
         <nav
             aria-label={t("match.mobileNavigation.navigationLabel")}
             className={cn(
-                "flex flex-wrap items-center justify-center gap-[3px] min-[375px]:gap-1",
+                "mx-auto flex w-full max-w-[26rem] flex-wrap items-center justify-center gap-0.5",
                 className,
             )}
         >
             <MobileNavButton
+                kind="farExtendedLeft"
                 title={t("match.mobileNavigation.firstButton")}
                 onClick={onToStart}
                 disabled={!canGoBack}
@@ -102,18 +115,20 @@ export function MobileNavigation({
                 <FirstIcon className="h-5 w-5" />
             </MobileNavButton>
             <MobileNavButton
+                kind="farExtendedRight"
                 title={t("match.kifuNavigation.backTenButton")}
                 onClick={onBackTen}
                 disabled={!canGoBack}
             >
-                <BackTenIcon className="h-5 w-5" />
+                <BackTenIcon />
             </MobileNavButton>
             <MobileNavButton
+                kind="back"
                 title={t("match.kifuNavigation.previousButton")}
                 onClick={onBack}
                 disabled={!canGoBack}
             >
-                <PrevIcon className="h-5 w-5" />
+                <PrevIcon className="h-6 w-6" />
             </MobileNavButton>
             {/* 3 桁の手数（143/143）でも幅が増えないよう、空白を入れず、狭い画面では文字を小さくする。 */}
             <div className="flex min-w-[3.25rem] justify-center min-[375px]:min-w-[3.75rem]">
@@ -129,20 +144,23 @@ export function MobileNavigation({
                 )}
             </div>
             <MobileNavButton
+                kind="forward"
                 title={t("match.kifuNavigation.nextButton")}
                 onClick={onForward}
                 disabled={!canGoForward}
             >
-                <NextIcon className="h-5 w-5" />
+                <NextIcon className="h-6 w-6" />
             </MobileNavButton>
             <MobileNavButton
+                kind="farExtendedLeft"
                 title={t("match.kifuNavigation.forwardTenButton")}
                 onClick={onForwardTen}
                 disabled={!canGoForward}
             >
-                <ForwardTenIcon className="h-5 w-5" />
+                <ForwardTenIcon />
             </MobileNavButton>
             <MobileNavButton
+                kind="farExtendedRight"
                 title={t("match.mobileNavigation.lastButton")}
                 onClick={onToEnd}
                 disabled={!canGoForward}

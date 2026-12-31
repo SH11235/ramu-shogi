@@ -1,5 +1,7 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
+import { HIT_AREA_LEFT, HIT_AREA_RIGHT } from "../kifu-navigation-hit-area";
 import {
     BackTenIcon,
     FirstIcon,
@@ -30,15 +32,18 @@ export function StudyNavBar({
     onBackTen: () => void;
     onForwardTen: () => void;
 }): ReactElement {
-    const buttonClass = "w-12 min-w-10 shrink border-border bg-background text-wafuu-sumi";
+    const base = "shrink touch-manipulation border-border bg-background text-wafuu-sumi";
+    // 続けて押す 1 手送りを大きくし、大きく動くボタンから離して押し間違いを防ぐ。
+    const farClass = cn(base, "w-11 min-w-9");
+    const stepClass = cn(base, "w-[4.5rem] min-w-11");
     return (
         <nav
             aria-label={t("study.navBar.regionLabel")}
-            className="flex w-full max-w-max items-center justify-center gap-1.5"
+            className="flex w-full items-center justify-center gap-1"
         >
             <StudyIconButton
                 label={t("study.navBar.firstButton")}
-                className={buttonClass}
+                className={cn(farClass, HIT_AREA_LEFT)}
                 onClick={onToStart}
                 disabled={index <= 0}
             >
@@ -46,7 +51,7 @@ export function StudyNavBar({
             </StudyIconButton>
             <StudyIconButton
                 label={t("study.navBar.backTenButton")}
-                className={buttonClass}
+                className={cn(farClass, HIT_AREA_RIGHT)}
                 onClick={onBackTen}
                 disabled={index <= 0}
             >
@@ -54,26 +59,26 @@ export function StudyNavBar({
             </StudyIconButton>
             <StudyIconButton
                 label={t("study.navBar.previousButton")}
-                className={buttonClass}
+                className={cn(stepClass, "ms-3")}
                 onClick={onBack}
                 disabled={index <= 0}
             >
-                <PrevIcon />
+                <PrevIcon className="h-5 w-5" />
             </StudyIconButton>
-            <output className="min-w-[4.5rem] text-center font-mono text-sm tabular-nums text-wafuu-sumi">
+            <output className="min-w-[4.5rem] shrink-0 whitespace-nowrap text-center font-mono text-sm tabular-nums text-wafuu-sumi">
                 {`${index} / ${total}`}
             </output>
             <StudyIconButton
                 label={t("study.navBar.nextButton")}
-                className={buttonClass}
+                className={cn(stepClass, "me-3")}
                 onClick={onForward}
                 disabled={index >= total}
             >
-                <NextIcon />
+                <NextIcon className="h-5 w-5" />
             </StudyIconButton>
             <StudyIconButton
                 label={t("study.navBar.forwardTenButton")}
-                className={buttonClass}
+                className={cn(farClass, HIT_AREA_LEFT)}
                 onClick={onForwardTen}
                 disabled={index >= total}
             >
@@ -81,7 +86,7 @@ export function StudyNavBar({
             </StudyIconButton>
             <StudyIconButton
                 label={t("study.navBar.lastButton")}
-                className={buttonClass}
+                className={cn(farClass, HIT_AREA_RIGHT)}
                 onClick={onToEnd}
                 disabled={index >= total}
             >

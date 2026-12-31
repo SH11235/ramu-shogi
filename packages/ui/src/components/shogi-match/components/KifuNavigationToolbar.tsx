@@ -71,12 +71,17 @@ function NavButton({
     disabled,
     title,
     large = false,
+    step = false,
+    className,
     children,
 }: {
     onClick: () => void;
     disabled?: boolean;
     title: string;
     large?: boolean;
+    /** 続けて押す 1 手送り。大きく動くボタンより大きくする。 */
+    step?: boolean;
+    className?: string;
     children: React.ReactNode;
 }) {
     return (
@@ -88,10 +93,13 @@ function NavButton({
             aria-label={title}
             // 見た目は研究ノートの手送り（StudyIconButton）と合わせている。変えるときは両方をそろえる。
             className={cn(
-                large ? "h-10 min-w-12 flex-1" : "h-8 w-8",
-                "inline-flex items-center justify-center rounded-md border border-border bg-background text-wafuu-sumi transition-colors",
+                large ? "h-10" : "h-8",
+                large && (step ? "min-w-[3.25rem] flex-[2]" : "min-w-10 flex-1"),
+                !large && (step ? "min-w-8 max-w-11 flex-[1_1_2rem]" : "w-8 shrink-0"),
+                "inline-flex touch-manipulation items-center justify-center rounded-md border border-border bg-background text-wafuu-sumi transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 disabled ? "cursor-not-allowed opacity-40" : "hover:bg-muted/60 active:bg-muted",
+                className,
             )}
         >
             {children}
@@ -131,7 +139,11 @@ export function KifuNavigationToolbar({
     return (
         <div
             className={cn(
-                large ? "flex w-full items-center gap-2" : "flex items-center gap-1.5",
+                "flex items-center",
+                // 棋譜の欄は 284px まで狭くなるので、間は欄の幅に合わせて 6px から 2px まで詰める。
+                large ? "w-full gap-2" : "gap-x-[clamp(2px,6%-15px,6px)] gap-y-1",
+                // 分岐の切り替えが 1 行に入らない幅では、切り替えだけを次の行へ送る。
+                branchInfo?.hasBranches && "flex-wrap gap-x-0.5",
                 className,
             )}
         >
@@ -151,7 +163,7 @@ export function KifuNavigationToolbar({
                     title={t("match.kifuNavigation.backTenButton")}
                     large={large}
                 >
-                    <BackTenIcon className={large ? "h-5 w-5" : undefined} />
+                    <BackTenIcon />
                 </NavButton>
             )}
             {/* 1手戻る */}
@@ -160,6 +172,8 @@ export function KifuNavigationToolbar({
                 disabled={disabled || !canGoBack}
                 title={t("match.kifuNavigation.previousButton")}
                 large={large}
+                step
+                className={onBackTen && (large ? "ms-3" : "ms-1.5")}
             >
                 <PrevIcon className={large ? "h-5 w-5" : undefined} />
             </NavButton>
@@ -167,7 +181,7 @@ export function KifuNavigationToolbar({
             {/* 手数表示 */}
             <div
                 className={`
-                    ${large ? "min-w-16 shrink-0 text-sm tabular-nums" : "flex-1 text-sm"} text-center font-medium
+                    ${large ? "min-w-16 shrink-0 text-sm tabular-nums" : "grow whitespace-nowrap text-sm"} text-center font-medium
                     ${isRewound ? "text-wafuu-shu" : "text-wafuu-sumi"}
                 `}
             >
@@ -180,6 +194,8 @@ export function KifuNavigationToolbar({
                 disabled={disabled || !canGoForward}
                 title={t("match.kifuNavigation.nextButton")}
                 large={large}
+                step
+                className={onForwardTen && (large ? "me-3" : "me-1.5")}
             >
                 <NextIcon className={large ? "h-5 w-5" : undefined} />
             </NavButton>
@@ -191,7 +207,7 @@ export function KifuNavigationToolbar({
                     title={t("match.kifuNavigation.forwardTenButton")}
                     large={large}
                 >
-                    <ForwardTenIcon className={large ? "h-5 w-5" : undefined} />
+                    <ForwardTenIcon />
                 </NavButton>
             )}
             {/* 最後へ */}
@@ -216,7 +232,7 @@ export function KifuNavigationToolbar({
                                 count: branchInfo.count,
                             })}
                             className={`
-                                px-2 h-8 flex items-center gap-1
+                                ms-auto px-2 h-8 flex shrink-0 items-center gap-1 whitespace-nowrap
                                 rounded border border-border bg-background
                                 text-wafuu-sumi text-xs
                                 transition-colors duration-150

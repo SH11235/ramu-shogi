@@ -19,21 +19,32 @@ export function PrevIcon({ className }: IconProps): ReactElement {
     );
 }
 
+// 山形の数だけでは 1 手の図と紛れるので、動く手数を添える。
+function TenLabel(): ReactElement {
+    return <span className="text-xs font-semibold leading-none tabular-nums">10</span>;
+}
+
 /** 10 手戻る。 */
-export function BackTenIcon({ className }: IconProps): ReactElement {
+export function BackTenIcon(): ReactElement {
     return (
-        <StrokeIcon className={className}>
-            <path d="m12 5-7 7 7 7M19 5l-7 7 7 7" />
-        </StrokeIcon>
+        <span aria-hidden="true" className="inline-flex items-center">
+            <StrokeIcon className="h-3.5 w-3.5">
+                <path d="m12 5-7 7 7 7M19 5l-7 7 7 7" />
+            </StrokeIcon>
+            <TenLabel />
+        </span>
     );
 }
 
 /** 10 手進む。 */
-export function ForwardTenIcon({ className }: IconProps): ReactElement {
+export function ForwardTenIcon(): ReactElement {
     return (
-        <StrokeIcon className={className}>
-            <path d="m5 5 7 7-7 7M12 5l7 7-7 7" />
-        </StrokeIcon>
+        <span aria-hidden="true" className="inline-flex items-center">
+            <TenLabel />
+            <StrokeIcon className="h-3.5 w-3.5">
+                <path d="m5 5 7 7-7 7M12 5l7 7-7 7" />
+            </StrokeIcon>
+        </span>
     );
 }
 
