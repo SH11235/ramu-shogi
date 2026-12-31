@@ -112,6 +112,8 @@ interface UseKifuImportExportProps {
     setIsMatchRunning: (value: boolean) => void;
     /** 一時停止中フラグを設定する */
     setIsPaused: (value: boolean) => void;
+    /** 準備中の対局の開始を打ち切る */
+    abortPendingStart: () => void;
 }
 
 /**
@@ -168,6 +170,7 @@ export function useKifuImportExport({
     setIsEditMode,
     setIsMatchRunning,
     setIsPaused,
+    abortPendingStart,
 }: UseKifuImportExportProps): UseKifuImportExportReturn {
     const assertLegalMoves = async (start: PositionState, sfen: string, moves: string[]) => {
         if (moves.length === 0) return;
@@ -297,6 +300,7 @@ export function useKifuImportExport({
             if (options?.isStale?.()) {
                 return;
             }
+            abortPendingStart();
             setBasePosition(newPosition);
             setStartSfen(sfen);
             setInitialBoard(newPosition.board);
@@ -397,6 +401,7 @@ export function useKifuImportExport({
     const importTree = (tree: KifuTree) => {
         const root = tree.nodes.get(tree.rootId);
         if (!root) return;
+        abortPendingStart();
         setBasePosition(root.positionAfter);
         setStartSfen(tree.startSfen);
         setInitialBoard(cloneBoard(root.positionAfter.board));

@@ -275,37 +275,12 @@ describe("pass rights of a match", () => {
         expect(props.setMatchStartPly).toHaveBeenCalledExactlyOnceWith(startPly);
     });
 
-    it("remembers where a record loaded after confirming the edited position began", async () => {
-        const c = renderControls({ passRightsSettings: off, isEditMode: true, currentPly: 10 });
-        const started = await c.start();
-        await c.settle(() => c.nnue.resolve(true));
-        c.props.isEditMode = false;
-        c.props.navigation = { ...c.props.navigation, state: { currentPly: 3 } } as never;
-        c.hook.rerender();
-        await c.settle(() => c.engines.resolve(true));
-        await started();
-        expect(c.props.setMatchStartPly).toHaveBeenCalledExactlyOnceWith(3);
-    });
-
     it("keeps where a paused match began unless it resumes from an earlier position", async () => {
         const { props } = await run({ currentPly: 4, isPaused: true });
         const update = vi.mocked(props.setMatchStartPly).mock.calls[0][0] as (
             ply: number,
         ) => number;
         expect([update(2), update(6)]).toEqual([2, 4]);
-    });
-
-    it("starts anew with the chosen counts when another record replaces the paused match", async () => {
-        const c = renderControls({ passRightsSettings: settings, isPaused: true });
-        const started = await c.start();
-        await c.settle(() => c.nnue.resolve(true));
-        c.props.isPaused = false;
-        c.hook.rerender();
-        await c.settle(() => c.engines.resolve(true));
-        await started();
-        expect(c.props.positionRef.current.passRights).toEqual(chosen);
-        expect(c.props.navigation.reset).toHaveBeenCalledOnce();
-        expect(c.setIsMatchRunning).toHaveBeenCalledWith(true);
     });
 
     it("leaves the position untouched when the engine cannot be prepared", async () => {
@@ -420,6 +395,30 @@ describe("starting a match", () => {
         expect(c.setIsMatchRunning).not.toHaveBeenCalledWith(true);
         expect(c.startTicking).not.toHaveBeenCalled();
     });
+
+    it.each([
+        ["the start is still waiting for the model", {}, false, 0],
+        ["the edited position is being confirmed", { isEditMode: true }, true, 0],
+        ["a paused match is waiting for the engine", { isPaused: true }, true, 1],
+    ])(
+        "leaves another record alone when it is loaded while %s",
+        async (_, options, nnueReady, prepared) => {
+            const c = renderControls(options);
+            const sfen = deferred<string>();
+            vi.mocked(c.props.refreshStartSfen).mockReturnValue(sfen.promise);
+            const started = await c.start();
+            if (nnueReady) await c.settle(() => c.nnue.resolve(true));
+            c.hook.result.current.abortPendingStart();
+            await c.settle(() => c.nnue.resolve(true));
+            await c.settle(() => sfen.resolve("startpos"));
+            await c.settle(() => c.engines.resolve(true));
+            await started();
+            expect(c.props.prepareEngines).toHaveBeenCalledTimes(prepared);
+            expect(c.props.navigation.reset).not.toHaveBeenCalled();
+            expect(c.setIsMatchRunning).not.toHaveBeenCalled();
+            expect(c.startTicking).not.toHaveBeenCalled();
+        },
+    );
 
     it("drops a pending resume when the position is opened for editing", async () => {
         const c = renderControls({ isPaused: true });

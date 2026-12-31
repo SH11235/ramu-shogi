@@ -55,6 +55,7 @@ function Harness(): ReactElement {
         setIsEditMode: noop,
         setIsMatchRunning: noop,
         setIsPaused: noop,
+        abortPendingStart: noop,
     });
     importFn = importSfen;
 

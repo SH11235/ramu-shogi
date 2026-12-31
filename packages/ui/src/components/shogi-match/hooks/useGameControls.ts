@@ -160,6 +160,8 @@ interface UseGameControlsReturn {
     enterEditModeFromPaused: () => void;
     /** 対局を開始/再開する */
     resumeAutoPlay: (waitForQuitConfirmation?: QuitConfirmationWait) => Promise<void>;
+    /** 進行中の開始を打ち切る。局面や棋譜を差し替えるときに呼ぶ */
+    abortPendingStart: () => void;
     /** 進行中の開始を打ち切り、それが局面や時計を書き換えなくなるまで待つ */
     cancelPendingStart: () => Promise<void>;
     /** 検討モードを開始する */
@@ -232,18 +234,20 @@ export function useGameControls({
         null,
     );
     useEffect(() => () => startAttemptRef.current?.controller.abort(), []);
-    // 準備を待つ間にも棋譜の読み込みやパス権の設定の変更ができるので、対局を動かす時点の値を見る。
+    /** 進行中の開始の試みを打ち切る（局面や棋譜を差し替える側が、待たずに呼ぶ）。 */
+    const abortPendingStart = () => startAttemptRef.current?.controller.abort();
+    // 準備を待つ間にも手送りやパス権の設定の変更ができるので、対局を動かす時点の値を見る。
     const { currentPly } = navigation.state;
     const rootRights = rootPassRights(navigation);
-    const latestRef = useRef({ currentPly, rootRights, startSfen, passRightsSettings, isPaused });
+    const latestRef = useRef({ currentPly, rootRights, startSfen, passRightsSettings });
     useEffect(() => {
-        latestRef.current = { currentPly, rootRights, startSfen, passRightsSettings, isPaused };
-    }, [currentPly, rootRights, startSfen, passRightsSettings, isPaused]);
+        latestRef.current = { currentPly, rootRights, startSfen, passRightsSettings };
+    }, [currentPly, rootRights, startSfen, passRightsSettings]);
 
     /**
      * 編集済み局面を確定する
      */
-    const finalizeEditedPosition = async () => {
+    const finalizeEditedPosition = async (signal?: AbortSignal) => {
         if (isMatchRunning) return false;
         const current = positionRef.current;
         setBasePosition(clonePositionState(current));
@@ -251,6 +255,7 @@ export function useGameControls({
         // SFENを取得して棋譜ツリーをリセット（編集した持ち駒情報を反映）
         try {
             const newSfen = await refreshStartSfen(current);
+            if (signal?.aborted) return false;
             navigation.reset(current, newSfen);
             // 続けて対局を始めるとき、画面への反映を待たずに新しい棋譜を見せる。
             latestRef.current = {
@@ -272,7 +277,7 @@ export function useGameControls({
      * 対局を一時停止する
      */
     const pauseAutoPlay = async () => {
-        startAttemptRef.current?.controller.abort();
+        abortPendingStart();
         setIsMatchRunning(false);
         setIsPaused(true);
         stopTicking();
@@ -283,7 +288,7 @@ export function useGameControls({
      * 一時停止中から編集モードに移行する
      */
     const enterEditModeFromPaused = () => {
-        startAttemptRef.current?.controller.abort();
+        abortPendingStart();
         setIsPaused(false);
         setIsEditMode(true);
     };
@@ -349,7 +354,7 @@ export function useGameControls({
             matchEndedRef.current = false;
 
             // 編集モードからの再開：棋譜をリセットして新しい対局を開始
-            if (isEditMode && !isPaused && !(await finalizeEditedPosition())) return;
+            if (isEditMode && !isPaused && !(await finalizeEditedPosition(signal))) return;
             if (signal.aborted) return;
 
             // 時計を動かす前にエンジンを初期化しておく（一時停止したときにエンジンは破棄されている）。
@@ -369,9 +374,8 @@ export function useGameControls({
             } while (confirmation);
             if (refuseUnplayable()) return;
 
-            // 準備を待つ間に別の棋譜を読み込むと、指しかけの対局は終わっている。
             const latest = latestRef.current;
-            if (latest.isPaused) {
+            if (isPaused) {
                 setIsPaused(false);
                 // 対局を始めた局面より前へ戻って再開したら、そこからの対局になる。
                 setMatchStartPly((startPly) => Math.min(startPly, latest.currentPly));
@@ -417,6 +421,7 @@ export function useGameControls({
      */
     const handleStartReview = async () => {
         if (!positionReady) return false;
+        abortPendingStart();
         return !isEditMode || (await finalizeEditedPosition());
     };
 
@@ -512,6 +517,7 @@ export function useGameControls({
         pauseAutoPlay,
         enterEditModeFromPaused,
         resumeAutoPlay,
+        abortPendingStart,
         cancelPendingStart,
         handleStartReview,
         finalizeEditedPosition,

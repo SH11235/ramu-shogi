@@ -947,6 +947,7 @@ export function ShogiMatch({
         pauseAutoPlay,
         enterEditModeFromPaused,
         resumeAutoPlay,
+        abortPendingStart,
         cancelPendingStart,
         handleStartReview,
         handleEnterEditMode,
@@ -1178,6 +1179,7 @@ export function ShogiMatch({
         setIsEditMode,
         setIsMatchRunning,
         setIsPaused,
+        abortPendingStart,
     });
 
     // 棋譜読込で読んだ棋譜の対局者名を覚えておく（研究ノートにするときの表題に使う）。
