@@ -82,7 +82,7 @@ interface PCLayoutProps {
     reviewLeftContent?: ReactNode;
     /** 棋譜検討モードの主な操作（「研究ノートで開く」） */
     reviewPrimaryAction?: ReactNode;
-    /** 棋譜検討モードのほかの操作（「この局面から対局」など）。対局情報の下に置く */
+    /** 棋譜検討モードのほかの操作（「この局面から対局」など）。主な操作の下、対局情報の上に置く */
     reviewSecondaryActions?: ReactNode;
     /** 棋譜検討モード時に 3 カラムの上部へ全幅で表示するコンテンツ（観戦スコアボード等） */
     reviewTopContent?: ReactNode;

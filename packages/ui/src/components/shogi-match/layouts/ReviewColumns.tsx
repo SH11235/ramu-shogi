@@ -69,12 +69,16 @@ export function ReviewColumns({
                     // 棋譜の一覧は手が増えると伸びるので、伸びきった高さ（292.5px は一覧の上下のグラフ・見出し・手送り）を
                     // 先に取り、下端のボタンを動かさない。
                     <div className="relative min-h-[calc(var(--kifu-panel-max-h)+292.5px)] self-stretch">
-                        <div ref={setInfoColumn} className="absolute inset-0 flex flex-col gap-2">
+                        <div className="absolute inset-0 flex flex-col gap-2">
                             <div className="flex shrink-0 flex-col gap-2">
                                 {primaryAction}
                                 {secondaryActions}
                             </div>
-                            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                            {/* 拡大したグラフと読み筋はここに重ねる。上の操作は開いている間も押せる。 */}
+                            <div
+                                ref={setInfoColumn}
+                                className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+                            >
                                 {leftContent}
                             </div>
                             {about}
