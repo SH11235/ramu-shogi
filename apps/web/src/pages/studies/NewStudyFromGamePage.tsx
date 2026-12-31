@@ -186,7 +186,11 @@ export default function NewStudyFromGamePage(): ReactElement {
             <PageHeader
                 items={[
                     { label: t("seo.siteName"), to: "/" },
-                    { label: t("seo.feature.studies.label"), to: "/studies" },
+                    {
+                        label: t("seo.feature.studies.label"),
+                        to: "/studies",
+                        yieldsToUserName: true,
+                    },
                     { label: t("studiesPage.fromGame.breadcrumbLabel") },
                 ]}
                 right={<HeaderNav />}

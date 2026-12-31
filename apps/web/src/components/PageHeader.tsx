@@ -15,7 +15,16 @@ export interface BreadcrumbItem {
     action?: { onClick: () => void; hint: string };
     /** 幅 1024px 未満では出さない。長い現在地を見出しに任せ、直上の階層だけを切らずに出すときに使う。 */
     hideOnMobile?: boolean;
+    /**
+     * 幅 1024px 未満で、右に利用者の名前が並ぶ間は出さない。見出しを出さない画面で、現在地を切らずに出すために
+     * 使う。サイトの名前は、渡さなくても同じに扱う（どちらもメニューから行ける）。
+     */
+    yieldsToUserName?: boolean;
 }
+
+const yieldsToUserName = (item: BreadcrumbItem | undefined): boolean =>
+    item?.yieldsToUserName === true || item?.to === "/";
+const YIELD_TO_USER_NAME_CLASS = "max-lg:group-has-[[data-user-name]]/header:hidden";
 
 interface PageHeaderProps {
     items: BreadcrumbItem[];
@@ -60,7 +69,7 @@ export function PageHeader({ items, right, hidden = false }: PageHeaderProps): R
                 hidden && "hidden",
             )}
         >
-            <div className="@container/header flex h-10 items-center justify-between gap-2 text-sm">
+            <div className="group/header @container/header flex h-10 items-center justify-between gap-2 text-sm">
                 <div className="flex min-w-0 items-center gap-2">
                     <NavDrawer />
                     <nav
@@ -81,6 +90,9 @@ export function PageHeader({ items, right, hidden = false }: PageHeaderProps): R
                                     className={cn(
                                         "items-center gap-1",
                                         hiddenOnMobile ? "hidden lg:flex" : "flex",
+                                        !isLast &&
+                                            yieldsToUserName(item) &&
+                                            YIELD_TO_USER_NAME_CLASS,
                                         // 文字を大きくしたスマホの幅では、上の階層が 1 文字も読めなくなる。
                                         i !== mobileIndices.at(-1) && "@max-[17rem]/header:hidden",
                                         // 幅が足りないときは現在地から切り詰め、上の階層は、現在地が区切りを含めて
@@ -97,6 +109,8 @@ export function PageHeader({ items, right, hidden = false }: PageHeaderProps): R
                                             className={cn(
                                                 "mx-0.5 shrink-0 select-none text-border",
                                                 firstOnMobile && "hidden lg:inline",
+                                                yieldsToUserName(items[i - 1]) &&
+                                                    YIELD_TO_USER_NAME_CLASS,
                                                 "@max-[17rem]/header:hidden",
                                             )}
                                         >
