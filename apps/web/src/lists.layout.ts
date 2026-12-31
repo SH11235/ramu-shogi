@@ -1,6 +1,12 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { GameRecordDetail, GameRecordSummary } from "@shogi/api-contract";
-import { expectNoPageScroll, expectReachable, expectStill, SIZES } from "./layout-fit";
+import {
+    expectNoPageScroll,
+    expectReachable,
+    expectStill,
+    LANDSCAPE_SIZES,
+    SIZES,
+} from "./layout-fit";
 import { installLayoutHooks, routeApi } from "./layout-setup";
 
 installLayoutHooks();
@@ -478,5 +484,268 @@ for (const name of ["sp", "se", "android"] as const) {
             expect(cut, "短い名前が省略される").toBe(false);
             expect((await firstRow(page).boundingBox())?.height).toBe(height);
         }
+    });
+}
+
+/** ログイン中の応答と、クラウドの研究ノート 80 件。`failing` に入れた取得だけを失敗させる。 */
+async function routeStudies(page: Page, failing: Set<"list" | "more">): Promise<void> {
+    const pageSize = 40;
+    await page.route("**/api/auth/session", (route) =>
+        route.fulfill({
+            json: {
+                authenticated: true,
+                user: { id: "layout-user", displayName: "RAMU", avatarUrl: null },
+            },
+        }),
+    );
+    await page.route(
+        (url) => url.pathname === "/api/studies",
+        (route) => {
+            const cursor = new URL(route.request().url()).searchParams.get("cursor");
+            if (failing.has(cursor ? "more" : "list"))
+                return route.fulfill({ status: 500, json: { error: "x" } });
+            const start = cursor ? pageSize : 0;
+            return route.fulfill({
+                json: {
+                    studies: Array.from({ length: pageSize }, (_, index) => ({
+                        id: `55555555-5555-4555-8555-${String(start + index).padStart(12, "0")}`,
+                        title: `角換わり腰掛け銀の研究 その${start + index + 1}`,
+                        origin: { kind: "rshogi_csa", ref: "layout" },
+                        meta: { blackName: "RAMU", whiteName: "Long Opponent Name For Layout" },
+                        visibility: "private",
+                        revision: 1,
+                        nodeCount: 120,
+                        layerCount: 1,
+                        resultCount: 40,
+                        updatedAt: new Date(1_766_400_000_000 - (start + index) * 1000),
+                    })),
+                    nextCursor: cursor ? null : "next",
+                },
+            });
+        },
+    );
+}
+
+const kifuText = (page: Page) => page.getByRole("textbox", { name: "棋譜のテキスト" });
+const createStudyButton = (page: Page) =>
+    page.locator("button[type=submit]", { hasText: "研究ノートを作る" });
+
+/** 棋譜を貼って研究ノートを作り、作業画面で「新しいノート」のダイアログを開く。 */
+async function openNewNoteDialog(page: Page): Promise<Locator> {
+    await page.goto("/studies");
+    await kifuText(page).fill("position startpos moves 7g7f 3c3d 2g2f 8c8d");
+    await createStudyButton(page).click();
+    await page.waitForURL(/\/studies\/[0-9a-f-]{36}$/);
+    const menu = button(page, "研究ノートの操作");
+    const opener = page.locator("[data-usage-action='study.new_note']");
+    await menu.or(opener).filter({ visible: true }).first().waitFor();
+    if (await opener.isVisible()) await opener.click();
+    else {
+        await menu.click();
+        await page.getByRole("dialog").getByText("新しいノート").click();
+    }
+    const dialog = page.getByRole("dialog", { name: "新しい研究ノート" });
+    await dialog.waitFor();
+    return dialog;
+}
+
+const studySizes: [string, { width: number; height: number }][] = [
+    ...sizeNames.map((name): [string, (typeof SIZES)[SizeName]] => [name, SIZES[name]]),
+    ...Object.entries(LANDSCAPE_SIZES),
+];
+
+for (const [name, size] of studySizes) {
+    const fill = size.width >= 768 && size.height >= 600;
+    const prepareStudies = async (page: Page, baseURL: string | undefined): Promise<void> => {
+        if (!baseURL) throw new Error("baseURL がありません");
+        await page.setViewportSize(size);
+        await routeApi(page, baseURL);
+    };
+
+    test(`研究ノートの一覧は、作る操作と続きの読み込みがいつも届き、取り込みと失敗で動かない ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await prepareStudies(page, baseURL);
+        const failing = new Set<"list" | "more">(["more"]);
+        await routeStudies(page, failing);
+        await page.goto("/studies");
+        await firstRow(page).waitFor();
+        const more = footerButtons(page);
+        const controls = {
+            平手から作る: button(page, "平手から研究ノートを作る"),
+            棋譜を取り込む: button(page, "棋譜を取り込む"),
+            もっと見る: more,
+        };
+        const stable = { ...controls, 一覧の1行目: firstRow(page) };
+        await expectReachable(stable);
+        if (fill) await expectNoPageScroll(page);
+
+        await expectStill(stable, async () => {
+            await more.click();
+            await page.getByText("続きを読み込めませんでした").waitFor();
+        });
+        await expect(more).toHaveText("再試行");
+        failing.clear();
+        await expectStill(stable, async () => {
+            await more.click();
+            await expect(page.locator("[data-list-scroll] li")).toHaveCount(80);
+        });
+
+        // 開いている間、下の画面は役割の名前では探せない。
+        const behind = {
+            棋譜を取り込む: page.locator("[data-usage-action='studies.import_toggle']"),
+            足: page.locator("[data-list-footer]"),
+            一覧の1行目: firstRow(page),
+        };
+        await expectStill(behind, async () => {
+            await controls.棋譜を取り込む.click();
+            await kifuText(page).waitFor();
+        });
+        const dialog = page.getByRole("dialog");
+        const entries = {
+            研究ノートを作る: createStudyButton(page),
+            ファイルを選ぶ: dialog.getByRole("button", { name: "ファイルを選ぶ" }),
+            観戦の棋譜から選ぶ: dialog.getByRole("link", { name: "観戦の棋譜から選ぶ" }),
+            マイ棋譜から選ぶ: dialog.getByRole("link", { name: "マイ棋譜から選ぶ" }),
+            棋譜の入力欄: kifuText(page),
+        };
+        await kifuText(page).fill("こんにちは");
+        await expectReachable(entries);
+        await expectStill(entries, async () => {
+            await entries.研究ノートを作る.click();
+            await dialog.getByRole("alert").waitFor();
+        });
+        await expectReachable({ ...entries, 理由: dialog.getByRole("alert") });
+        await page.keyboard.press("Escape");
+        await expect(controls.棋譜を取り込む).toBeFocused();
+    });
+
+    test(`続きから開いた研究ノートから戻ると、同じ行が同じ高さにある ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await prepareStudies(page, baseURL);
+        await routeStudies(page, new Set());
+        await page.goto("/studies");
+        await firstRow(page).waitFor();
+        await footerButtons(page).click();
+        const row = page.locator("[data-list-scroll] li").nth(59).getByRole("link");
+        await row.scrollIntoViewIfNeeded();
+        const top = (await row.boundingBox())?.y ?? Number.NaN;
+        await row.click();
+        await expect(page).toHaveURL(/\/studies\/5555/);
+        await page.goBack();
+        await expect(row).toBeFocused();
+        expect(Math.abs(((await row.boundingBox())?.y ?? Number.NaN) - top)).toBeLessThanOrEqual(1);
+    });
+
+    test(`ノートが無いときの取り込みは、クラウドを読めなくても、エラーが出ても送らずに使える ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await prepareStudies(page, baseURL);
+        await routeStudies(page, new Set(["list"]));
+        await page.goto("/studies");
+        const main = page.getByRole("main");
+        const controls = {
+            再試行: button(page, "再試行"),
+            平手から作る: button(page, "平手から研究ノートを作る"),
+            棋譜の入力欄: kifuText(page),
+            研究ノートを作る: createStudyButton(page),
+            ファイルを選ぶ: button(page, "ファイルを選ぶ"),
+            観戦の棋譜から選ぶ: main.getByRole("link", { name: "観戦の棋譜から選ぶ" }),
+            マイ棋譜から選ぶ: main.getByRole("link", { name: "マイ棋譜から選ぶ" }),
+        };
+        await controls.再試行.waitFor();
+        await expectReachable(controls);
+        await expectNoPageScroll(page);
+        await kifuText(page).fill("こんにちは");
+        await expectStill(controls, async () => {
+            await controls.研究ノートを作る.click();
+            await page.getByText("棋譜として読めません").waitFor();
+        });
+        await expectReachable(controls);
+        await expectNoPageScroll(page);
+    });
+
+    test(`新しい研究ノートは、範囲を選び直しても面を移っても、作る操作が動かず画面の中にある ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await prepareStudies(page, baseURL);
+        const dialog = await openNewNoteDialog(page);
+        const visible = (role: "button", name: string) =>
+            dialog.getByRole(role, { name }).filter({ visible: true });
+        const controls = {
+            いまのノートから: dialog.getByRole("tab", { name: "いまのノートから" }),
+            "棋譜・局面を読む": dialog.getByRole("tab", { name: "棋譜・局面を読む" }),
+            ノートを作る: visible("button", "ノートを作る"),
+            キャンセル: visible("button", "キャンセル"),
+        };
+        const title = dialog.getByRole("textbox", { name: "新しいノートの表題" });
+        const analysis = dialog.getByRole("checkbox", { name: /解析結果とコメントも入れる/ });
+        await expectReachable({ ...controls, 表題: title, 解析結果: analysis });
+        for (const range of [/ノートまるごと/, /この局面だけ/, /開始局面からこの局面まで/]) {
+            const radio = dialog.getByRole("radio", { name: range });
+            await expectStill({ ...controls, 表題: title, 解析結果: analysis }, async () => {
+                await radio.check();
+            });
+        }
+        await expectStill(controls, async () => {
+            await controls["棋譜・局面を読む"].click();
+            await kifuText(page).waitFor();
+        });
+        await expectReachable({
+            ...controls,
+            棋譜の入力欄: kifuText(page),
+            ファイルを選ぶ: visible("button", "ファイルを選ぶ"),
+        });
+        await kifuText(page).fill("こんにちは");
+        await expectStill(controls, async () => {
+            await controls.ノートを作る.click();
+            await dialog.getByText("棋譜として読めません").waitFor();
+        });
+    });
+
+    test(`マイ棋譜から選ぶ画面は、切り替えと続きの失敗で動かず、足まで届く ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await prepareStudies(page, baseURL);
+        await routeStudies(page, new Set());
+        await seedLocalGames(page);
+        await page.route(/\/api\/games(\?|$)/, (route) =>
+            route.request().url().includes("cursor=")
+                ? route.fulfill({ status: 500, json: {} })
+                : route.fulfill({
+                      json: {
+                          games: Array.from({ length: 20 }, (_, index) => summary(index)),
+                          nextCursor: "next",
+                      },
+                  }),
+        );
+        await page.goto("/studies/new?from=games");
+        await firstRow(page).waitFor();
+        const controls = {
+            観戦の棋譜: page.locator("#new-study-tab-rshogi"),
+            マイ棋譜: page.locator("#new-study-tab-games"),
+            アカウントの棋譜: button(page, "アカウントの棋譜"),
+            この端末の対局: button(page, "この端末の対局"),
+        };
+        const more = footerButtons(page);
+        await expectReachable({ ...controls, もっと見る: more, 一覧の1行目: firstRow(page) });
+        if (fill) await expectNoPageScroll(page);
+        await expectStill(
+            { ...controls, もっと見る: more, 一覧の1行目: firstRow(page) },
+            async () => {
+                await more.click();
+                await page.getByText("続きを読み込めませんでした").waitFor();
+            },
+        );
+        await expectStill(controls, async () => {
+            await controls.この端末の対局.click();
+            await expect(page.locator("[data-list-scroll] li")).toHaveCount(30);
+        });
     });
 }
