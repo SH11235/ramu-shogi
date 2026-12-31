@@ -108,13 +108,17 @@ function Segmented<T extends string>({
                 className={cn(
                     "min-w-0 flex-1",
                     rowLabel && "max-[399px]:gap-1 max-[359px]:gap-0.5 landscape-phone:gap-1",
+                    // 先頭の「無制限」は文が変わらず短いので、その幅だけ取り、残りの 3 つに幅を回す。
+                    rowLabel && wrapLabels && "grid-cols-[max-content_repeat(3,minmax(0,1fr))]",
                 )}
                 optionClassName={cn(
                     // 幅 320〜390px 級の端末でも、時間の 4〜5 個の選択肢を 1 行に収める。
                     rowLabel &&
                         "px-1.5 max-[399px]:px-1 max-[399px]:text-xs max-[359px]:px-0.5 landscape-phone:px-1",
+                    // 選んだときに太字にすると文字の幅が増えて枠に触れるので、枠と地の色だけで示す。
+                    rowLabel && wrapLabels && "font-medium",
                     wrapLabels
-                        ? "whitespace-normal break-keep px-1 py-0.5 leading-tight max-[399px]:px-0 max-[399px]:text-xs max-[399px]:leading-4 max-[399px]:tracking-tight max-[359px]:leading-[14px] max-[359px]:h-12 max-[359px]:tracking-tighter landscape-phone:h-10 landscape-phone:px-0 landscape-phone:text-xs landscape-phone:leading-4 landscape-phone:tracking-tight landscape-phone:max-[699px]:h-12 landscape-phone:max-[699px]:leading-[14px] landscape-phone:max-[699px]:tracking-tighter"
+                        ? "whitespace-normal break-keep px-1 py-0.5 leading-tight max-[399px]:text-xs max-[399px]:leading-4 max-[399px]:tracking-tight max-[389px]:tracking-tighter max-[359px]:leading-[14px] max-[359px]:h-12 landscape-phone:h-10 landscape-phone:text-xs landscape-phone:leading-4 landscape-phone:tracking-tight landscape-phone:max-[699px]:h-12 landscape-phone:max-[699px]:leading-[14px] landscape-phone:max-[699px]:tracking-tighter"
                         : "whitespace-nowrap",
                 )}
             />
@@ -288,7 +292,8 @@ const TEXT_LINK_CLASS = PLAY_TEXT_LINK;
  * 行の上下の余白を詰める（押せる高さは選択欄の min-h-10 のまま）。 */
 const ROW_CLASS =
     "items-center gap-x-2 max-[359px]:gap-x-1 gap-y-0.5 border-b border-border py-1 md:py-0.5 [@media(max-height:600px)]:py-0.5";
-const ROW_LABEL_CLASS = "w-14 shrink-0 text-xs font-medium text-wafuu-sumi-light max-[359px]:w-12";
+const ROW_LABEL_CLASS =
+    "w-14 shrink-0 text-xs font-medium text-wafuu-sumi-light max-[359px]:w-[3.25rem] max-[359px]:tracking-tighter";
 /** AI の行（AI・強さ・考慮時間を横に並べる）。スマホの幅でも 1 行に収まるよう、選択欄の余白を詰める。 */
 const AI_ROW_CONTROLS_CLASS = "flex min-w-0 flex-1 items-center gap-1.5 md:gap-2";
 const COMPACT_SELECT_CLASS = "min-h-10 pl-2 pr-7 text-sm";
@@ -559,8 +564,9 @@ export function PlaySetupPanel({
             className={cn(
                 TEXT_LINK_CLASS,
                 "font-medium text-wafuu-ai hover:text-wafuu-ai-light disabled:opacity-50",
+                // 押せる範囲だけを、上の文の高さまで広げる。
                 rows &&
-                    "min-h-9 max-w-[8.5rem] shrink-0 text-left max-[359px]:max-w-[7rem] md:min-h-9",
+                    "relative min-h-0 before:absolute before:inset-x-0 before:-top-4 before:-bottom-1",
             )}
         >
             {t("match.setup.useLightweightAiButton")}
@@ -572,8 +578,8 @@ export function PlaySetupPanel({
     const noteSlot = (
         <div className={cn("relative", rows ? "min-h-9" : "min-h-10")}>
             {rows ? (
-                <div className="flex min-h-9 items-center justify-between gap-2 text-xs leading-4 text-wafuu-sumi-light">
-                    <span className="min-w-0 break-keep">{note}</span>
+                <div className="flex min-h-9 flex-col items-center justify-end gap-0.5 text-center text-xs leading-4 text-wafuu-sumi-light max-[359px]:-mx-2 max-[359px]:tracking-tight">
+                    <span className="break-keep">{note}</span>
                     {quickStartButton}
                 </div>
             ) : (
@@ -1101,10 +1107,8 @@ export function PlaySetupPanel({
                                 className="flex min-w-0 flex-1 flex-col gap-1.5"
                             >
                                 <span
-                                    className={cn(
-                                        "flex items-baseline justify-between",
-                                        FIELD_LABEL_CLASS,
-                                    )}
+                                    // レベルは右端に寄せず「強さ」に続ける。寄せると右隣の「スレッド数」とつながって読める。
+                                    className={cn("flex items-baseline gap-2", FIELD_LABEL_CLASS)}
                                 >
                                     <span>{t("match.setup.strengthLabel")}</span>
                                     <span className="text-sm tabular-nums text-wafuu-sumi">

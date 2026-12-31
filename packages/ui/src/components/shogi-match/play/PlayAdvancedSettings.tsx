@@ -333,7 +333,7 @@ export function PlayAdvancedSettings({
 
     return (
         // 高さの低いスマホでは、シートの中の余白を詰めて、一番高いタブまで送らずに収める。
-        <div className="flex flex-col gap-3 text-wafuu-sumi [@media(max-height:600px)]:-my-3 [@media(max-height:600px)]:gap-2">
+        <div className="flex flex-col gap-3 text-wafuu-sumi max-md:[@media(max-height:700px)]:-my-3 [@media(max-height:600px)]:-my-3 [@media(max-height:600px)]:gap-2">
             <TabHeader
                 tabs={tabs}
                 activeTab={tab}
