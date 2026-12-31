@@ -168,7 +168,7 @@ export function KifuNavigationToolbar({
                         title={t("match.kifuNavigation.backTenButton")}
                         large={large}
                     >
-                        <BackTenIcon className={large ? undefined : "h-[12px] w-[12px]"} />
+                        <BackTenIcon className={large ? undefined : "h-[14px] w-[26px]"} />
                     </NavButton>
                 )}
                 {/* 1手戻る */}
@@ -219,7 +219,7 @@ export function KifuNavigationToolbar({
                         title={t("match.kifuNavigation.forwardTenButton")}
                         large={large}
                     >
-                        <ForwardTenIcon className={large ? undefined : "h-[12px] w-[12px]"} />
+                        <ForwardTenIcon className={large ? undefined : "h-[14px] w-[26px]"} />
                     </NavButton>
                 )}
                 {/* 最後へ */}

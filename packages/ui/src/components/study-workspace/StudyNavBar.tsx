@@ -61,7 +61,7 @@ export function StudyNavBar({
             </StudyIconButton>
             <StudyIconButton
                 label={t("study.navBar.previousButton")}
-                className={cn(stepClass, "ms-[12px]")}
+                className={cn(stepClass, "ms-[clamp(8px,10%-25px,12px)]")}
                 onClick={onBack}
                 disabled={index <= 0}
             >
@@ -72,7 +72,7 @@ export function StudyNavBar({
             </output>
             <StudyIconButton
                 label={t("study.navBar.nextButton")}
-                className={cn(stepClass, "me-[12px]")}
+                className={cn(stepClass, "me-[clamp(8px,10%-25px,12px)]")}
                 onClick={onForward}
                 disabled={index >= total}
             >

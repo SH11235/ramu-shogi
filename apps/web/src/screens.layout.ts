@@ -769,7 +769,7 @@ for (const screen of SCREENS) {
 
 /**
  * 表示中の手送りの行で、1 手送りがほかより大きく 10 手送りから離れ、行が 1 段に収まり、
- * ボタンの外側 reach px までがそのボタンに当たることを確かめる
+ * 大きく動くボタンの当たりが外側へ reach px だけ広がっていることを確かめる
  */
 async function expectStepsApart(page: Page, reach = 0): Promise<void> {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -791,11 +791,12 @@ async function expectStepsApart(page: Page, reach = 0): Promise<void> {
             right,
             top,
             width,
-            // 大きく動くボタンの当たりは、最初と 10 手進むが左、10 手戻ると最後が右へ広がる。
+            // 大きく動くボタンの当たりは、最初と 10 手進むが左、10 手戻ると最後が右へ、ちょうど
+            // outside だけ広がる（当たり判定は 1px 未満を丸めるので、外側は 1.5px 離して見る）。
             reaches: [0, 4].includes(index)
-                ? hits(index, left - outside + 0.5)
+                ? hits(index, left - outside + 0.5) && !hits(index, left - outside - 1.5)
                 : [1, 5].includes(index)
-                  ? hits(index, right + outside - 0.5)
+                  ? hits(index, right + outside - 0.5) && !hits(index, right + outside + 1.5)
                   : hits(index, left + 0.5) && hits(index, right - 0.5),
         }));
         return { row: { left: line?.left ?? 0, right: line?.right ?? 0 }, boxes: measured };
@@ -815,7 +816,7 @@ async function expectStepsApart(page: Page, reach = 0): Promise<void> {
     const smallestStep = Math.min(back.width, forward.width);
     const largestJump = Math.max(first.width, backTen.width, forwardTen.width, last.width);
     expect(smallestStep, shown).toBeGreaterThan(largestJump);
-    expect(smallestStep, shown).toBeGreaterThan(largestJump + reach - 1);
+    expect(smallestStep, shown).toBeGreaterThanOrEqual(largestJump + reach);
     expect(
         Math.min(back.left - backTen.right, forwardTen.left - forward.right),
         shown,
