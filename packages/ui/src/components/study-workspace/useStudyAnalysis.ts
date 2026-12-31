@@ -942,8 +942,9 @@ export function useStudyAnalysis({
         multiPv: number,
         mode: "full" | "read",
         isCurrent: () => boolean,
-        { option = engineOption, onDeclined }: PrepareLayerOptions = {},
+        requested?: PrepareLayerOptions,
     ) => {
+        const option = requested?.option ?? engineOption;
         let resolved: ResolvedNnue | null = null;
         let meta: NnueMeta | null = null;
         try {
@@ -960,7 +961,7 @@ export function useStudyAnalysis({
                 }
                 declinedRef.current = false;
                 if (!(await download.ensureMatchNnue([target]))) {
-                    if (declinedRef.current && isCurrent()) onDeclined?.();
+                    if (declinedRef.current && isCurrent()) requested?.onDeclined?.();
                     return null;
                 }
                 resolved = await resolveNnue(target);
