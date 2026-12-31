@@ -102,10 +102,7 @@ export function MobileNavigation({
     return (
         <nav
             aria-label={t("match.mobileNavigation.navigationLabel")}
-            className={cn(
-                "mx-auto flex w-full max-w-[26rem] flex-wrap items-center justify-center gap-[2px]",
-                className,
-            )}
+            className={cn("flex w-full flex-wrap items-center justify-center gap-[2px]", className)}
         >
             <MobileNavButton
                 kind="farExtendedLeft"
