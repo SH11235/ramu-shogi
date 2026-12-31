@@ -49,6 +49,8 @@ import type { ImportKifHandler, ImportSfenHandler } from "../utils/kifuImport";
 
 // 棋譜を見るだけの画面で、盤の下の行まで最初の画面に入れるために盤を絞るときのマスの下限。
 const VIEWER_MIN_CELL_SIZE = 20;
+// 低い画面でも、入るかぎり保つマス。罫線の 1px を除いて 26px になる。
+const VIEWER_PREFERRED_CELL_SIZE = 27;
 
 export function formatMobileCompactEval(evalCp?: number, evalMate?: number): string {
     return formatEval(evalCp, evalMate) || "-";
@@ -228,6 +230,7 @@ export function MobileLayout({
         board: mainElement,
         bottom: reviewControls,
         minCellSize: VIEWER_MIN_CELL_SIZE,
+        preferredCellSize: VIEWER_PREFERRED_CELL_SIZE,
     });
     // いま見ている手と、その手が指された後の局面（シートの読み筋用）。
     // ply は 1 始まり、positionHistory は「その手が指された後の局面」を 0 始まりで持つ。
@@ -520,7 +523,7 @@ export function MobileLayout({
     return (
         <div className="relative flex flex-col gap-1 w-full min-w-0 px-2 pb-[env(safe-area-inset-bottom)] bg-background text-wafuu-sumi">
             {/* === ヘッダー: クロック + 手数 + 反転ボタンを1行に統合 === */}
-            <header className="flex-shrink-0 pt-1">
+            <header className={cn("flex-shrink-0", viewerMode ? "pt-0.5" : "pt-1")}>
                 {viewerMode ? (
                     // 棋譜を見るだけの画面は対局しないので、時計（∞）は出さない。
                     // 左に対局者名などを小さく出し、上に別の行を取らない（盤を最初の画面に収める）。
@@ -541,14 +544,14 @@ export function MobileLayout({
 
             {/* === 盤面セクション: 固定サイズ、縮小しない === */}
             {/* 棋譜を見るだけの画面は、盤の下の行（評価値・主な操作・移動）まで最初の画面に収める。
-                盤の幅の上限は、測るまでは 85svh - 222px、測った後は盤の上端と下の行の高さから
+                盤の幅の上限は、測るまでは 85svh - 222px（低い画面ではマス 27px の幅）、測った後は盤の上端と下の行の高さから
                 useFitBoardWidth が決める（盤の上に案内や時計の行がある画面でも収まるように）。 */}
             <main
                 ref={setMainElement}
                 className={cn(
                     "flex-shrink-0 relative flex justify-center",
                     viewerMode &&
-                        "mx-auto w-full max-w-[calc(85vh-222px)] supports-[height:1svh]:max-w-[calc(85svh-222px)]",
+                        "mx-auto w-full max-w-[max(276px,calc(85vh-222px))] supports-[height:1svh]:max-w-[max(276px,calc(85svh-222px))]",
                 )}
                 style={fitBoardMaxWidth === null ? undefined : { maxWidth: fitBoardMaxWidth }}
             >
@@ -685,6 +688,7 @@ export function MobileLayout({
                                 onPlySelect={handlePlySelect}
                                 arrowNavigation
                                 emptyLabel={emptyRecordNote}
+                                className={viewerMode ? "h-8" : undefined}
                             />
                         )}
                         {/* 評価値と操作の行、手送りの行。操作の行は手送りの行と同じ幅に揃える
@@ -692,7 +696,10 @@ export function MobileLayout({
                             固定し、手を送って桁が変わっても操作のボタンが動かないようにする。 */}
                         <div
                             ref={setReviewControls}
-                            className="mx-auto flex w-fit flex-col gap-1.5"
+                            className={cn(
+                                "mx-auto flex w-fit flex-col",
+                                viewerMode ? "gap-1" : "gap-1.5",
+                            )}
                         >
                             <div className="flex h-11 w-0 min-w-full items-stretch gap-1">
                                 <div className="flex w-[4.5rem] shrink-0 flex-col justify-center leading-tight">

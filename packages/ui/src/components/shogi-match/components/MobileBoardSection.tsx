@@ -1,4 +1,5 @@
 import type { LastMove, PieceType, Player, PositionState, Square } from "@shogi/app-core";
+import { cn } from "@shogi/design-system";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import type { ShogiBoardCell, ShogiBoardMoveShadow, ShogiBoardPiece } from "../../shogi-board";
 import { ShogiBoard } from "../../shogi-board";
@@ -159,7 +160,11 @@ export function MobileBoardSection({
     return (
         <div
             ref={boardSectionRef}
-            className={`relative flex w-fit max-w-full flex-col gap-1 ${isDraggingPiece ? "touch-none" : ""}`}
+            className={cn(
+                "relative flex w-fit max-w-full flex-col",
+                !compactVertical && "gap-1",
+                isDraggingPiece && "touch-none",
+            )}
             style={
                 {
                     "--shogi-cell-size": `${cellSize}px`,

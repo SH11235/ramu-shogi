@@ -145,7 +145,7 @@ const RESERVED_ROW_HEIGHT: Record<HandFrame, string> = {
  * 駒のある段 (medium の駒 0.8c と駒の枠・段の線で 10px) とちょうど同じ高さ。縦を詰めたい画面で使う。
  * 手を送って持ち駒が増減しても、段の高さは変わらない。
  */
-const FIT_RESERVED_ROW_HEIGHT = "min-h-[max(34px,calc(var(--shogi-cell-size,48px)*0.8+10px))]";
+const FIT_RESERVED_ROW_HEIGHT = "min-h-[calc(var(--shogi-cell-size,48px)*0.8+10px)]";
 
 // コンテナ用のサイズ設定
 const CONTAINER_SIZE_CONFIG = {
@@ -309,7 +309,9 @@ export function HandPiecesDisplay({
                       )
                     : cn(
                           "flex items-center justify-start w-full px-1",
-                          containerConfig.rowMinHeight,
+                          reserveHeight === "fit"
+                              ? FIT_RESERVED_ROW_HEIGHT
+                              : containerConfig.rowMinHeight,
                       ),
             )}
         >
