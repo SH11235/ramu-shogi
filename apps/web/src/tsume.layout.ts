@@ -187,6 +187,23 @@ for (const [size, viewport] of Object.entries(ALL_SIZES)) {
                 await expectNoPageScroll(page);
                 expect(await clipped(page)).toEqual([]);
 
+                // 手を戻さずに指し続けても、受け方が応じる間もその後も、操作の場所が変わらない
+                await expectStill(
+                    { 盤: board(page), 答え: answer(page), "1手戻す": takeBack, ...entries },
+                    async () => {
+                        await hand(page).last().click();
+                        await square(page, "5e").click();
+                        await expect(
+                            page.locator("main p", { hasText: t("tsume.notCheckResult") }),
+                        ).toBeVisible();
+                        await expect(square(page, "5e").locator("img")).toBeVisible();
+                    },
+                );
+                expect(await clipped(page)).toEqual([]);
+                await expectNoPageScroll(page);
+                await takeBack.click();
+                await expect(square(page, "5e").locator("img")).toHaveCount(0);
+
                 await expectStill({ ...still, 答え: answer(page) }, async () => {
                     await takeBack.click();
                     await expect(takeBack).toHaveCount(0);

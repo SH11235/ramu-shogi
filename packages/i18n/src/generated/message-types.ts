@@ -3635,6 +3635,7 @@ export interface MessageArgs {
     "tsume.solvedLengthShort": { "count": string | number };
     "tsume.solvedTotal": { "count": number };
     "tsume.steps": undefined;
+    "tsume.strayMateResult": undefined;
     "tsume.takeBack": undefined;
     "tsume.triedLengthShort": { "count": string | number };
     "tsume.triedTotal": { "count": number };

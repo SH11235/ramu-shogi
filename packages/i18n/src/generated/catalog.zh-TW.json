@@ -3633,6 +3633,7 @@
     "tsume.solvedLengthShort": "{count}手詰（已解開）",
     "tsume.solvedTotal": "已解開 {count, plural, other {#題}}",
     "tsume.steps": "解答步驟",
+    "tsume.strayMateResult": "將死了，但與正確解法不同",
     "tsume.takeBack": "悔一手",
     "tsume.triedLengthShort": "{count}手詰（挑戰中）",
     "tsume.triedTotal": "挑戰中 {count, plural, other {#題}}",

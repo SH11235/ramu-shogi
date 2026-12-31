@@ -1,11 +1,13 @@
 import {
     applyMoveWithState,
     deriveLastMove,
+    isCheckmate,
     isKingInCheck,
     type LastMove,
     type PositionState,
     parseStudySfen,
 } from "@shogi/app-core";
+import { chooseDefense } from "./tsumeDefense";
 
 /** 詰将棋 1 問。`line` は攻め方と受け方が交互に並ぶ正解手順 (USI) */
 export interface TsumeProblem {
@@ -18,13 +20,16 @@ export interface TsumeProblem {
 /**
  * 手番と進み具合。
  * - attack: 攻め方が指す番
- * - defend: 正解の手に受け方が応じる前
- * - wrong: 詰まない王手を指した直後。このあと受け方が逃れる
- * - escaped: 受け方が逃れた。1 手戻して続ける
- * - noCheck: 王手でない手を指した。1 手戻して続ける
- * - solved: 詰んだ
+ * - defend: 受け方が応じる前
+ * - solved: 正解手順で詰んだ
+ * - strayMate: 正解手順を外れた後に詰んだ。受け方は最善の受けとは限らないので、正解にしない
  */
-type TsumePhase = "attack" | "defend" | "wrong" | "escaped" | "noCheck" | "solved";
+type TsumePhase = "attack" | "defend" | "solved" | "strayMate";
+
+/** 正解手順を外れた理由。詰まない王手か、王手でない手か */
+type TsumeMiss = "noMate" | "notCheck";
+
+type TsumeSnapshot = Pick<TsumePlayState, "position" | "lastMove" | "missed">;
 
 export interface TsumePlayState {
     phase: TsumePhase;
@@ -32,9 +37,11 @@ export interface TsumePlayState {
     /** 正解手順を何手進んだか */
     ply: number;
     lastMove: LastMove | undefined;
-    /** 誤った手の前の局面へ戻すための控え */
-    before: Pick<TsumePlayState, "position" | "lastMove"> | null;
-    /** 誤った王手への応手 */
+    /** 正解手順を外れていれば、直前の攻め方の手が外れている理由。外れた後も指し続けられる */
+    missed: TsumeMiss | null;
+    /** 外れてから攻め方が指した手ごとの、指す前の局面 */
+    past: readonly TsumeSnapshot[];
+    /** 外れた王手に、問題のデータが決めている応手 */
     reply: string | null;
 }
 
@@ -75,7 +82,8 @@ export function startTsume(problem: TsumeProblem): TsumePlayState {
         position: parseStudySfen(problem.sfen),
         ply: 0,
         lastMove: undefined,
-        before: null,
+        missed: null,
+        past: [],
         reply: null,
     };
 }
@@ -99,19 +107,24 @@ export function solutionStates(
 export function attack(problem: TsumeProblem, state: TsumePlayState, move: string): TsumePlayState {
     if (state.phase !== "attack") return state;
     const moved = { ...state, ...advance(state.position, move) };
-    if (move === problem.line[state.ply]) {
+    if (!state.missed && move === problem.line[state.ply]) {
         const ply = state.ply + 1;
         return { ...moved, ply, phase: ply === problem.line.length ? "solved" : "defend" };
     }
-    const before = { position: state.position, lastMove: state.lastMove };
-    if (!isKingInCheck(moved.position)) return { ...moved, before, phase: "noCheck" };
-    const reply = problem.escapes[state.ply / 2]?.get(move) ?? null;
-    return { ...moved, before, reply, phase: reply ? "wrong" : "escaped" };
+    const { position, lastMove, missed } = state;
+    return {
+        ...moved,
+        missed: isKingInCheck(moved.position) ? "noMate" : "notCheck",
+        past: [...state.past, { position, lastMove, missed }],
+        reply: missed ? null : (problem.escapes[state.ply / 2]?.get(move) ?? null),
+        phase: isCheckmate(moved.position) ? "strayMate" : "defend",
+    };
 }
 
 /** 受け方の番なら 1 手応じる */
 export function respond(problem: TsumeProblem, state: TsumePlayState): TsumePlayState {
-    if (state.phase === "defend") {
+    if (state.phase !== "defend") return state;
+    if (!state.missed) {
         return {
             ...state,
             ...advance(state.position, problem.line[state.ply]),
@@ -119,14 +132,14 @@ export function respond(problem: TsumeProblem, state: TsumePlayState): TsumePlay
             phase: "attack",
         };
     }
-    if (state.phase === "wrong" && state.reply) {
-        return { ...state, ...advance(state.position, state.reply), phase: "escaped" };
-    }
-    return state;
+    const reply = state.reply ?? chooseDefense(state.position);
+    if (!reply) return state;
+    return { ...state, ...advance(state.position, reply), reply: null, phase: "attack" };
 }
 
-/** 誤った手を指す前に戻す */
+/** 正解手順を外れてから指した手を、攻め方の 1 手分だけ戻す */
 export function takeBack(state: TsumePlayState): TsumePlayState {
-    if (!state.before) return state;
-    return { ...state, ...state.before, before: null, reply: null, phase: "attack" };
+    const before = state.past[state.past.length - 1];
+    if (!before) return state;
+    return { ...state, ...before, past: state.past.slice(0, -1), reply: null, phase: "attack" };
 }
