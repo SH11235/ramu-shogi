@@ -6112,17 +6112,15 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         const onOps = vi.fn();
         const fetchLegalMoves = vi.fn(async () => ["7g7f"]);
         render(<Harness initialDoc={doc} locked onOps={onOps} fetchLegalMoves={fetchLegalMoves} />);
-        const position = within(screen.getByRole("navigation", { name: "局面の移動" })).getByRole(
-            "status",
-        );
+        const navigation = within(screen.getByRole("navigation", { name: "局面の移動" }));
 
-        expect(position.textContent?.replace(/\s/g, "")).toMatch(/^0\//);
+        expect(navigation.getByText(/^0\//)).toBeTruthy();
 
         fireEvent.click(screen.getByLabelText(/^7g 先手の歩/, { selector: "button" }));
         await act(async () => {
             fireEvent.click(screen.getByLabelText(/^7f 空マス/, { selector: "button" }));
         });
-        expect(position.textContent?.replace(/\s/g, "")).toMatch(/^1\//);
+        expect(navigation.getByText(/^1\//)).toBeTruthy();
         expect(onOps).not.toHaveBeenCalled();
     });
 

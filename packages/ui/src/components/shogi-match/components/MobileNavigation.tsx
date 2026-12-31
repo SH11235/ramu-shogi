@@ -73,8 +73,8 @@ function MobileNavButton({
 }
 
 /**
- * スマートフォンの手送りの行。どの画面でも同じ 7 つの操作だけを並べる（画面ごとのボタンはこの行に
- * 置かない）。続けて押す 1 手送りを大きくし、10 手送りから離して押し間違いを防ぐ。いちばん狭い 320px の
+ * スマートフォンの手送りの行。どの画面でも同じ 6 つのボタンを並べ、画面ごとに替えるのは中央の手数の欄
+ * だけにする。続けて押す 1 手送りを大きくし、10 手送りから離して押し間違いを防ぐ。いちばん狭い 320px の
  * 画面でも、左右の余白（16px）を除いた 288px の 1 行に収める。文字を大きくする設定で入らないときだけ折り返す。
  */
 export function MobileNavigation({
@@ -128,14 +128,15 @@ export function MobileNavigation({
             {/* 3 桁の手数（143/143）でも幅が増えないよう、空白を入れず、狭い画面では文字を小さくする。 */}
             <div className="mx-[clamp(0px,15%-50px,2px)] flex min-w-[3.25rem] justify-center min-[375px]:min-w-[3.75rem]">
                 {center ?? (
-                    <output
+                    // 手が進むたびに読み上げて接続の知らせなどに割り込まないよう、output（role=status）にはしない。
+                    <div
                         className={cn(
                             "text-center font-mono text-xs tabular-nums min-[375px]:text-sm",
                             isRewound ? "text-wafuu-shu" : "text-wafuu-sumi",
                         )}
                     >
                         {currentPly}/{totalPly}
-                    </output>
+                    </div>
                 )}
             </div>
             <MobileNavButton
