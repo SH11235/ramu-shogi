@@ -392,6 +392,15 @@ export function ShogiBoard({
                                                       : "left-1/2 -translate-x-1/2",
                                                 rowIndex <= 4 ? "top-full" : "bottom-full",
                                             )}
+                                            // 選んだ後にフォーカスの戻るマスでは、最後に使ったのがキーか指かで矢印の行き先が決まる。
+                                            onKeyDownCapture={({ key }) => {
+                                                if (key === "Enter" || key === " ") {
+                                                    lastPointerTypeRef.current = null;
+                                                }
+                                            }}
+                                            onPointerDownCapture={({ pointerType }) => {
+                                                lastPointerTypeRef.current = pointerType;
+                                            }}
                                             role="dialog"
                                             aria-label={t("match.board.promotionDialogLabel")}
                                             aria-live="assertive"

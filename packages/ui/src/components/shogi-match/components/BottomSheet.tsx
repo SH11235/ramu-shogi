@@ -60,7 +60,8 @@ const heightClassName: Record<NonNullable<BottomSheetProps["height"]>, string> =
     // シートの上端（見出し）が画面の外へ出る。dvh の無いブラウザ（Safari 15.3 以前）では vh のまま。
     half: "h-[50vh] supports-[height:1dvh]:h-[50dvh]",
     // 高さ 600px 以下の画面では、見出しと下端の段で中身の欄が狭くなるので、画面いっぱいまで使う。
-    full: "h-[85vh] supports-[height:1dvh]:h-[85dvh] [@media(max-height:600px)]:h-[100vh] supports-[height:1dvh]:[@media(max-height:600px)]:h-[100dvh]",
+    // DialogContent の max-h-[85vh] が残ると 85% で止まるので、上限を外す。
+    full: "max-h-none h-[85vh] supports-[height:1dvh]:h-[85dvh] [@media(max-height:600px)]:h-[100vh] supports-[height:1dvh]:[@media(max-height:600px)]:h-[100dvh]",
     // auto の場合も height を設定し、内部の flex レイアウトを機能させる
     // コンテンツが少ない場合は min-content で縮み、多い場合は 85dvh（高さ 600px 以下では画面いっぱい）でスクロール。
     auto: "h-auto max-h-[85vh] supports-[height:1dvh]:max-h-[85dvh] [@media(max-height:600px)]:max-h-[100vh] supports-[height:1dvh]:[@media(max-height:600px)]:max-h-[100dvh]",
