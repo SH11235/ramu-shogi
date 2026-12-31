@@ -115,9 +115,25 @@ describe("useMatchClock", () => {
         expect(result.current.clocks.sente.mainMs).toBe(5_000);
     });
 
+    it("加算だけの AI は、1 回分を使い切っても負けず、指せば次の 1 回分がまるごと残る", () => {
+        const endMatch = vi.fn(async () => {});
+        const { result } = renderMatch({ ...ZERO, incrementMs: 1_000 }, endMatch);
+        for (let turn = 0; turn < 2; turn++) {
+            act(() => result.current.startTicking("gote"));
+            act(() => {
+                vi.advanceTimersByTime(1_700);
+            });
+            expect(result.current.endIfFlaggedBeforeMove("gote")).toBe(false);
+            act(() => result.current.updateClocksForNextTurn("sente", { moved: true }));
+            expect(result.current.clocks.gote.mainMs).toBe(1_000);
+        }
+        expect(endMatch).not.toHaveBeenCalled();
+    });
+
     it.each([
-        ["加算だけ", { incrementMs: 5_000 }, 1],
+        ["加算だけ", { incrementMs: 5_000 }, 0],
         ["1 手◯秒", { byoyomiMs: 5_000 }, 0],
+        ["持ち時間と加算", { mainMs: 5_000, incrementMs: 5_000 }, 1],
     ])("AI の%sの時間切れの数え方", (_, part, losses) => {
         const endMatch = vi.fn(async () => {});
         const { result } = renderMatch({ ...ZERO, ...part }, endMatch);
