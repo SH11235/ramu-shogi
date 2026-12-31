@@ -28,11 +28,17 @@ export function FittedName({
     useLayoutEffect(() => {
         const sample = sampleRef.current;
         if (!sample) return;
-        fit(sample, name);
-        if (typeof ResizeObserver === "undefined") return;
-        const observer = new ResizeObserver(() => fit(sample, name));
-        observer.observe(sample);
-        return () => observer.disconnect();
+        const refit = () => fit(sample, name);
+        refit();
+        const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(refit);
+        observer?.observe(sample);
+        // Web フォントが後から届くと、行の幅は同じまま字の幅が変わる
+        const fonts: FontFaceSet | undefined = document.fonts;
+        fonts?.addEventListener("loadingdone", refit);
+        return () => {
+            observer?.disconnect();
+            fonts?.removeEventListener("loadingdone", refit);
+        };
     }, [name]);
 
     const isShortened = shown !== name;

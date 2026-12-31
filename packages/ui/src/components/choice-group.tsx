@@ -36,16 +36,18 @@ interface ChoiceInputProps
 
 export function ChoiceInput({ children, checked, ...props }: ChoiceInputProps): ReactElement {
     return (
-        <label className="relative inline-flex self-start">
+        <label className="relative inline-flex self-center">
             <input
                 {...props}
                 checked={checked}
                 className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
             />
+            {/* 太字の文を見えないまま重ね、選び直しても隣のボタンが動かないようにする */}
             <span
+                data-text={typeof children === "string" ? children : undefined}
                 className={cn(
                     choiceButtonVariants({ selected: checked, size: "md" }),
-                    "inline-flex items-center whitespace-nowrap peer-focus-visible:focus-ring peer-disabled:opacity-50",
+                    "inline-flex flex-col items-center justify-center whitespace-nowrap after:invisible after:h-0 after:overflow-hidden after:font-semibold after:content-[attr(data-text)] peer-focus-visible:focus-ring peer-disabled:opacity-50",
                     !checked && "peer-enabled:peer-hover:bg-wafuu-washi-warm",
                 )}
             >

@@ -19,6 +19,7 @@ interface ResignButtonProps {
     isMyTurn: boolean;
     canResign: boolean;
     onResign: () => void;
+    className?: string;
 }
 
 /**
@@ -30,16 +31,13 @@ export function ResignButton({
     isMyTurn,
     canResign,
     onResign,
+    className,
 }: ResignButtonProps): ReactElement {
     const [isConfirmOpen, setIsConfirmOpen] = useState(false);
     return (
         <AlertDialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
             <AlertDialogTrigger asChild>
-                <button
-                    type="button"
-                    disabled={disabled}
-                    className="rounded-md bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
-                >
+                <button type="button" disabled={disabled} className={className}>
                     {t("onlineGame.resign.triggerButton")}
                 </button>
             </AlertDialogTrigger>
