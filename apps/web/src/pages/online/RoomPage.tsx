@@ -666,12 +666,12 @@ export default function RoomPage(): ReactElement {
             {waiting ? (
                 <PageContainer
                     width="standard"
-                    className="gap-x-8 gap-y-3 py-3 md:grid md:grid-cols-2 md:py-4 landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:gap-x-6 landscape-phone:gap-y-2 landscape-phone:py-3"
+                    className="gap-x-8 gap-y-3 py-3 [@media(max-height:600px)]:gap-y-2 md:grid md:grid-cols-2 md:py-4 landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:gap-x-6 landscape-phone:gap-y-2 landscape-phone:py-3"
                 >
                     <h1 className={cn(PAGE_TITLE_CLASS, "col-span-full")}>
                         {t("online.room.heading")}
                     </h1>
-                    <div className="flex min-w-0 flex-col gap-3">
+                    <div className="flex min-w-0 flex-col gap-3 [@media(max-height:600px)]:gap-2">
                         <InviteLinkSection key={roomId} inviteUrl={inviteUrl} />
                         <PlayersStatusSection players={players} showsPresence>
                             <WaitingStatusRow
@@ -682,7 +682,7 @@ export default function RoomPage(): ReactElement {
                             />
                         </PlayersStatusSection>
                     </div>
-                    <div className="flex min-w-0 flex-col gap-3">
+                    <div className="flex min-w-0 flex-col gap-3 [@media(max-height:600px)]:gap-2">
                         <RoomSettingsSummary
                             settings={roomInfo.settings}
                             startSfenLabel={joinSeat === "s" ? startSfenLabel : null}

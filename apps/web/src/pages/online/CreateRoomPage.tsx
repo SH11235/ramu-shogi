@@ -892,7 +892,10 @@ export default function CreateRoomPage(): ReactElement {
             <fieldset
                 disabled={!settings.aiSupportEnabled}
                 aria-label={t("online.create.supportSettingsLabel")}
-                className="group mt-1.5 ml-1.5 flex flex-col gap-1.5 border-l-2 border-border pl-4"
+                className={cn(
+                    "group mt-1.5 flex flex-col gap-1.5 border-l-2 border-border",
+                    twoColumns ? "ml-1.5 pl-4" : "ml-1 pl-3",
+                )}
             >
                 {(
                     [
@@ -1062,7 +1065,7 @@ export default function CreateRoomPage(): ReactElement {
                 </button>
             }
         >
-            <div className="grid gap-x-8 gap-y-4 landscape-phone:grid-cols-2">
+            <div className="grid gap-x-6 gap-y-4 landscape-phone:grid-cols-2">
                 <div className="flex min-w-0 flex-col gap-4">
                     <fieldset className="min-w-0">
                         <legend className={`${labelClass} mb-1.5`}>
