@@ -93,7 +93,7 @@ it("別の問題へ移って戻っても、1 問を 1 回だけ数え、答え�
     };
 
     fireEvent.click(await rook());
-    fireEvent.click(square("5e"));
+    fireEvent.click(square("1b"));
     await pause();
     fireEvent.click(button("1手戻す"));
     await pause();
