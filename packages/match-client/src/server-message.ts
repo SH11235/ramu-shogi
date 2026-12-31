@@ -38,7 +38,7 @@ function isNumber(value: unknown): boolean {
     return typeof value === "number" && Number.isFinite(value);
 }
 
-function isEventId(value: unknown): boolean {
+function isNonNegativeInteger(value: unknown): boolean {
     return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
@@ -143,7 +143,7 @@ function isAnalysisRemaining(value: unknown): boolean {
 
 function isSnapshot(payload: Record<string, unknown>): boolean {
     return (
-        isEventId(payload.eventId) &&
+        isNonNegativeInteger(payload.eventId) &&
         (payload.status === "waiting" ||
             payload.status === "playing" ||
             payload.status === "finished") &&
@@ -176,7 +176,7 @@ function isPositionUpdate(payload: Record<string, unknown>): boolean {
 
 function isEvent(payload: Record<string, unknown>): boolean {
     if (
-        !isEventId(payload.eventId) ||
+        !isNonNegativeInteger(payload.eventId) ||
         !isNumber(payload.serverTs) ||
         typeof payload.kind !== "string"
     ) {
@@ -233,7 +233,10 @@ function isEvent(payload: Record<string, unknown>): boolean {
 function isServerMessage(
     value: unknown,
 ): value is Exclude<ServerMessage, ErrorMessage> | ReceivedErrorMessage {
-    if (!isRecord(value) || value.v !== 1 || !isRecord(value.payload)) return false;
+    if (!isRecord(value) || value.v !== 1) return false;
+    // left は payload を持たない
+    if (value.t === "left") return true;
+    if (!isRecord(value.payload)) return false;
     const { payload } = value;
     switch (value.t) {
         case "joined":
@@ -253,6 +256,8 @@ function isServerMessage(
                 typeof payload.message === "string" &&
                 isOptionalNumber(payload.clientMsgId)
             );
+        case "spectators":
+            return isNonNegativeInteger(payload.count);
         case "pong":
             return isNumber(payload.ts) && isNumber(payload.serverTs);
         default:

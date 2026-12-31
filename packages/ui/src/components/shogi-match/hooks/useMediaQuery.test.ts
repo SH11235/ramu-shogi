@@ -3,6 +3,7 @@ import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
     LANDSCAPE_PHONE_QUERY,
+    ONLINE_TALL_QUERY,
     ONLINE_THREE_COLUMNS_QUERY,
     ONLINE_TWO_COLUMNS_QUERY,
     PAGE_FILL_QUERY,
@@ -39,17 +40,20 @@ describe("並びの境目", () => {
     });
 
     it.each([
-        [1366, 650, false, false, true],
-        [1159, 800, false, true, false],
-        [999, 800, true, true, false],
-        [812, 375, true, true, false],
-        [559, 360, true, false, false],
-        [375, 812, true, false, false],
-    ])("%i×%i: 列の数", (width, height, playStacked, onlineTwo, onlineThree) => {
+        [1366, 650, false, false, true, false],
+        [1159, 800, false, true, false, false],
+        [999, 800, true, true, false, false],
+        [820, 1180, true, false, false, true],
+        [767, 1024, true, false, false, false],
+        [812, 375, true, true, false, false],
+        [559, 360, true, false, false, false],
+        [375, 812, true, false, false, false],
+    ])("%i×%i: 列の数", (width, height, playStacked, onlineTwo, onlineThree, onlineTall) => {
         setViewport(width, height);
         expect(matches(PLAY_STACKED_QUERY)).toBe(playStacked);
         expect(matches(ONLINE_TWO_COLUMNS_QUERY)).toBe(onlineTwo);
         expect(matches(ONLINE_THREE_COLUMNS_QUERY)).toBe(onlineThree);
+        expect(matches(ONLINE_TALL_QUERY)).toBe(onlineTall);
     });
 
     it("CSS の変種は、JS と同じ境目を使う", () => {

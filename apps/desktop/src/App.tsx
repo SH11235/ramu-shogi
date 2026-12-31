@@ -74,6 +74,7 @@ const renderToolsNnueLibrary: NnueLibraryRenderer = ({ open, onOpenChange }) => 
         open={open}
         onOpenChange={onOpenChange}
         manifestUrl={nnueManifestUrl}
+        fallbackIconUrl="/ramu.jpeg"
         onRequestFilePath={requestNnueFilePath}
         speed={desktopSpeedSupport}
     />

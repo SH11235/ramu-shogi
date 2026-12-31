@@ -1,5 +1,4 @@
 import {
-    type NnueDownloadProgress,
     NnueError,
     type NnueSelection,
     type PresetConfig,
@@ -61,7 +60,6 @@ export function useMatchNnueDownload({
     /** 求めた AI がすべて端末にそろった（ダウンロードせずに始められる） */
     const [ready, setReady] = useState(false);
     const [busy, setBusy] = useState(false);
-    const [progress, setProgress] = useState<NnueDownloadProgress | null>(null);
     const [completedBytes, setCompletedBytes] = useState(0);
     const [error, setError] = useState<string | null>(null);
     const pending = useRef<((approved: boolean) => void) | null>(null);
@@ -134,6 +132,8 @@ export function useMatchNnueDownload({
                     else throw failure;
                 }
             }
+            // 端末を確かめる間に画面を離れたら、見えない所で通信や対局・解析を始めない。
+            if (!mounted.current) return false;
             if (missing.size === 0) return true;
             if (!context || !manifestUrl) throw new Error(t("match.nnueDownload.manifestError"));
             const manager = createPresetManager({ manifestUrl, storage: context.storage });
@@ -146,7 +146,6 @@ export function useMatchNnueDownload({
             });
             if (!mounted.current || signal?.aborted) return false;
             setError(null);
-            setProgress(null);
             setCompletedBytes(0);
             setMessage(null);
             setReady(false);
@@ -170,7 +169,7 @@ export function useMatchNnueDownload({
                 );
             });
         } catch (failure) {
-            if (signal?.aborted) return false;
+            if (signal?.aborted || !mounted.current) return false;
             setMessage({
                 text:
                     failure instanceof Error
@@ -192,22 +191,36 @@ export function useMatchNnueDownload({
         // 準備完了の確認から始め直しても、確認が通るまでは準備ができたとは出さない。
         setReady(false);
         setError(null);
-        setProgress(null);
         setCompletedBytes(0);
         const controller = new AbortController();
         abortRef.current = controller;
-        // 端末の読み取り・一覧の更新は、止めたら待たずに打ち切る（保存と旧版の削除は downloadPreset が
-        // 終えてから返るので、ここで打ち切っても書きかけは残らない）。
+        const shared = context.presetDownload;
+        // いま待っているダウンロード。この対局で使わない AI のものなら、やめても止めずに続けさせる。
+        let sharedKey: string | null = null;
+        controller.signal.addEventListener("abort", () => {
+            if (presets.some((preset) => preset.presetKey === sharedKey)) shared.cancel();
+        });
+        // 端末の読み取りは、止めたら待たずに打ち切る（保存と旧版の削除は downloadPreset が終えてから返るので、
+        // ここで打ち切っても書きかけは残らない）。
         const unlessStopped = async <T>(work: Promise<T>): Promise<T> => {
             const result = await unlessAborted(work, controller.signal);
             if (result === ABORTED) throw new DOMException("aborted", "AbortError");
             return result;
         };
+        // 読み取りの失敗などは取り直しても直らないので、未取得のときだけ取得へ進む。
+        const isDownloaded = async (preset: PresetConfig): Promise<boolean> => {
+            try {
+                await unlessStopped(resolveNnue({ presetKey: preset.presetKey, nnueId: null }));
+                return true;
+            } catch (failure) {
+                if (failure instanceof NnueError && failure.code === "NNUE_NOT_DOWNLOADED")
+                    return false;
+                throw failure;
+            }
+        };
         let verifying: Promise<void> | null = null;
-        // 端末にそろった AI（前から有ったもの・今回保存したもの）。止めた・失敗したときも一覧に反映し、
-        // 確認には残りだけを出す。
+        // 端末にそろった AI（前から有ったもの・今回保存したもの）。止めた・失敗したときも、確認には残りだけを出す。
         const saved = new Set<string>();
-        let savedAny = false;
         const keepOnlyRemaining = () => {
             const remaining = presets.filter((preset) => !saved.has(preset.presetKey));
             // 全部保存しても、最後の確認が済むまでは「準備ができた」とは出さない（同じ AI のまま再試行する）。
@@ -217,45 +230,45 @@ export function useMatchNnueDownload({
             let completed = 0;
             for (const preset of presets) {
                 // 再試行時は、前の試行で保存まで完了したAIを再取得しない。
-                try {
-                    await unlessStopped(resolveNnue({ presetKey: preset.presetKey, nnueId: null }));
-                } catch (failure) {
-                    // 読み取りの失敗などは取り直しても直らないので、未取得のときだけ取得する。
-                    if (!(failure instanceof NnueError && failure.code === "NNUE_NOT_DOWNLOADED"))
-                        throw failure;
+                while (!(await isDownloaded(preset))) {
+                    // 画面を離れたら開始は取り消し済みなので、見えない所で新しいダウンロードを始めない。
+                    if (!mounted.current) return;
+                    // 別の画面で始めたダウンロードは、終わるのを待って引き継ぐ。
+                    const running = shared.active();
+                    if (running) {
+                        sharedKey = running.presetKey;
+                        await unlessStopped(running.done);
+                        sharedKey = null;
+                        continue;
+                    }
                     // 承認したサイズ・ハッシュのファイルを取得する。
-                    await downloadPreset(
-                        preset,
-                        context.storage,
-                        (value) => {
-                            if (mounted.current) setProgress(value);
-                        },
-                        { signal: controller.signal },
+                    const started = shared.start(preset.presetKey, (signal, onProgress) =>
+                        downloadPreset(preset, context.storage, onProgress, { signal }),
                     );
-                    savedAny = true;
+                    if (!started) continue;
+                    sharedKey = preset.presetKey;
+                    await started;
+                    sharedKey = null;
                     track("nnue_download", { ai: preset.presetKey });
+                    break;
                 }
                 saved.add(preset.presetKey);
                 if (!mounted.current) return;
                 completed += presetDownloadSize(preset);
-                setProgress(null);
                 setCompletedBytes(completed);
             }
             verifying = (async () => {
-                await context.refreshList();
                 for (const preset of presets)
                     await resolveNnue({ presetKey: preset.presetKey, nnueId: null });
             })();
             await unlessStopped(verifying);
-            savedAny = false;
             if (mounted.current) finish(true);
         } catch (failure) {
-            if (savedAny) void context.refreshList().catch(() => {});
             if (!mounted.current) return;
             keepOnlyRemaining();
             // 取り消したときは、ダウンロードするかの確認に戻す（失敗としては出さない）。
             if (controller.signal.aborted) {
-                backToConfirm();
+                setCompletedBytes(0);
                 // 最後の確認の途中で止めたなら、確認が遅れて通った時点で、ダウンロードの要らない確認にする
                 // （始めはしない）。その間に別の試行や閉じる操作があれば反映しない。
                 void verifying?.then(
@@ -290,10 +303,12 @@ export function useMatchNnueDownload({
             }
         }
     };
-    const backToConfirm = () => {
-        setProgress(null);
-        setCompletedBytes(0);
-    };
+    // 求めた AI の進み具合だけを出す（別の画面で始めた、ほかの AI の終わりを待つ間は 0% のまま）。
+    const running = context?.presetDownload.current;
+    const progress =
+        busy && running && presets.some((preset) => preset.presetKey === running.presetKey)
+            ? running.progress
+            : null;
     /** 進めているダウンロードを取り消す。 */
     const stop = (): void => {
         abortRef.current?.abort();

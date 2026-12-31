@@ -10,11 +10,14 @@ export type {
 } from "@shogi/match-protocol";
 export { createRoomClient } from "./client";
 export {
+    getPendingJoinId,
     getStoredResumeToken,
     getStoredSeat,
     isResumeTokenRejected,
+    removePendingJoinId,
     removeStoredResumeToken,
     removeStoredSeat,
+    storePendingJoinId,
     storeSeat,
 } from "./reconnect";
 export type {

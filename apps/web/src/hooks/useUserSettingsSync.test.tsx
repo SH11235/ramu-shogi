@@ -1285,6 +1285,32 @@ describe("useUserSettingsSync", () => {
         expect(result.current).toMatchObject({ isRechecking: false, syncError: message });
     });
 
+    it("再確認でセッションを読めずに止まっている間の編集では、エラーを消さず、直ってから送る", async () => {
+        const { result, rerender } = renderHook(() => useUserSettingsSync());
+        await reply(0, { documents: [] });
+        changeLocal({ theme: "dark" });
+        await reply(1, { error: "INTERNAL_ERROR" }, 500);
+        const message = result.current.syncError;
+        expect(message).toContain("同期できません");
+
+        auth = { ...auth, isLoadingSession: true };
+        rerender();
+        changeLocal({ theme: "light" });
+        expect(result.current).toMatchObject({ isRechecking: true, syncError: message });
+        auth = { ...auth, isLoadingSession: false, sessionError: "offline" };
+        rerender();
+        changeLocal({ theme: "system" });
+        expect(result.current).toMatchObject({ isRechecking: false, syncError: message });
+        expect(requests).toHaveLength(2);
+
+        auth = { ...auth, sessionError: null };
+        rerender();
+        await reply(2, { documents: [] });
+        expectPut(3, { theme: "system" }, null);
+        await reply(3, { document: remote({ theme: "system" }) });
+        expect(result.current).toMatchObject({ isRechecking: false, syncError: null });
+    });
+
     it("別の利用者に替わったら、前の利用者のエラーを消す", async () => {
         const { result, rerender } = renderHook(() => useUserSettingsSync());
         await reply(0, { error: "INTERNAL_ERROR" }, 500);

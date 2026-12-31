@@ -481,6 +481,29 @@ describe("createWasmEngineClient", () => {
             ]);
         });
 
+        it("Worker を作り直しても、使っている NNUE を片付けるまで、整理で消させない", async () => {
+            answerLikeTheEngine();
+            const held = new Set<string>();
+            vi.stubGlobal("navigator", {
+                locks: {
+                    request: (name: string, _options: unknown, work: () => Promise<void>) => {
+                        held.add(name);
+                        return work().finally(() => held.delete(name));
+                    },
+                },
+            });
+            const client = createWasmEngineClient({ workerFactory: mockWorkerFactory });
+            await client.init();
+            await client.loadNnue?.("nnue-1");
+            await client.loadNnue?.("nnue-2");
+            await client.stop();
+            await client.reset?.();
+            await vi.waitFor(() => expect([...held]).toEqual(["shogi-nnue-in-use:nnue-2"]));
+
+            await client.dispose();
+            await vi.waitFor(() => expect([...held]).toEqual([]));
+        });
+
         it("Threads は整数でない値を断る", async () => {
             const client = createWasmEngineClient({ workerFactory: mockWorkerFactory });
             await expect(client.setOption("Threads", "abc")).rejects.toThrow("Threads");

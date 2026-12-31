@@ -44,6 +44,7 @@ export const isStaleAssetError = (error: unknown): boolean => {
  *
  * `canWait` は、画面を出せていないときだけ true にする。false なら、待ってから読み直す回には入らず false を返す
  * (裏の読み込みの失敗で、操作している画面を途中で読み直さない)。
+ * `evenOffline` は、取り消した予約を戻すときだけ true にする。圏外でも予約し、通信が戻ってから読み直す。
  *
  * 起動用の JS が 404 だとこのモジュールも動かないので、ビルド時に文字列にして index.html にも埋め込む。
  * そのため外の変数を使わない。二つの写しが二重に数えないよう、予約のタイマーの ID は html 要素に持つ。
@@ -52,7 +53,7 @@ export const isStaleAssetError = (error: unknown): boolean => {
  * 移動が済めば予約はページごと消え、離脱の確認で留まるか「戻る」で復元されれば、その後に読み直す。
  * 待つ間に圏外になったときも、通信が戻るまで先へ延ばす。
  */
-export function reloadForStaleDeploy(canWait = false): boolean {
+export function reloadForStaleDeploy(canWait = false, evenOffline = false): boolean {
     const storageKey = "ramu-shogi:stale-asset-reloads";
     // 前の版の画面なら 1 回目で直る。2 回目からは切り替えが終わるのを待つ
     const delays = [0, 1_000, 2_000, 4_000, 8_000, 16_000];
@@ -61,7 +62,7 @@ export function reloadForStaleDeploy(canWait = false): boolean {
     const leavingMs = 10_000;
     const { dataset } = document.documentElement;
     // 圏外で読み直すと、アプリごと消えてブラウザのエラー画面になる
-    if (navigator.onLine === false) return false;
+    if (navigator.onLine === false && !evenOffline) return false;
     if (dataset.staleReload) return true;
 
     const isLeaving = () => Date.now() - Number(dataset.leftAt ?? 0) < leavingMs;

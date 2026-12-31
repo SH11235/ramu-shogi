@@ -106,6 +106,45 @@ export function isResumeTokenRejected(code: ErrorCode): boolean {
     return RESUME_TOKEN_REJECTED_CODES.has(code);
 }
 
+// ─── 参加の返事を待つ joinId の管理 ───────────────────────────────────────────
+
+/** タブの保存領域に書けない環境でも、ページを開いている間は同じ値で参加し直せるようにする */
+const unsavedJoinIds = new Map<string, string>();
+
+function pendingJoinIdKey(roomId: string, seat: "b" | "w"): string {
+    return `ramu_pending_join_${roomId}_${seat}`;
+}
+
+/** 送ったまま joined を受け取っていない参加の joinId。サーバーが席を確保していれば、同じ値で戻れる */
+export function getPendingJoinId(roomId: string, seat: "b" | "w"): string | null {
+    const key = pendingJoinIdKey(roomId, seat);
+    try {
+        return unsavedJoinIds.get(key) ?? sessionStorage.getItem(key);
+    } catch {
+        return unsavedJoinIds.get(key) ?? null;
+    }
+}
+
+// 別のタブが同じ値で参加し直すと、先のタブに届いたばかりのトークンが無効になるので、タブごとに持つ
+export function storePendingJoinId(roomId: string, seat: "b" | "w", joinId: string): void {
+    const key = pendingJoinIdKey(roomId, seat);
+    try {
+        sessionStorage.setItem(key, joinId);
+    } catch {
+        unsavedJoinIds.set(key, joinId);
+    }
+}
+
+export function removePendingJoinId(roomId: string, seat: "b" | "w"): void {
+    const key = pendingJoinIdKey(roomId, seat);
+    unsavedJoinIds.delete(key);
+    try {
+        sessionStorage.removeItem(key);
+    } catch {
+        // 無視
+    }
+}
+
 // ─── seat の localStorage 管理 ────────────────────────────────────────────────
 
 function seatKey(roomId: string): string {

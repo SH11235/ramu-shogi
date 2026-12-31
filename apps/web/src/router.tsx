@@ -589,9 +589,9 @@ router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation, pathChanged })
         // 失敗した画面の読み直しを待つ間に別の画面へ移ったら、移った先を読み直さない
         if (cancelStaleReload()) reloadCancelled = true;
     } else if (reloadCancelled) {
-        // 移った先を読み終える前に戻ると、待ったままの元の画面がまた出てくるので、予約し直す
+        // 移った先を読み終える前に戻ると、待ったままの元の画面がまた出てくるので、圏外でも予約し直す
         reloadCancelled = false;
-        reloadForStaleDeploy(true);
+        reloadForStaleDeploy(true, true);
     }
 
     // URL を開いて来た対局画面は、前のページで済まなかった引き継ぎを使わない
