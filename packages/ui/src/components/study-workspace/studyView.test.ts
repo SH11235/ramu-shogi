@@ -263,7 +263,7 @@ describe("変化の削除の対象", () => {
         expect(remaining[fork].children).toEqual([pass]);
         expect(remaining[studyChildNodeId(pass, "2g2f")]).toBeDefined();
     });
-    it("いま見ている枝の、直近の分岐点から先を対象にする。本譜は対象にしない", () => {
+    it("いま見ている枝の、直近の分岐点から先を対象にする。本譜では、見ている手から先を対象にする", () => {
         const { doc, ids } = createTestStudy();
         const head = studyChildNodeId(ids[0], "5g5f");
         const first = studyChildNodeId(head, "3c3d");
@@ -274,8 +274,8 @@ describe("変化の削除の対象", () => {
             { type: "addMoves", parentId: head, moves: ["8c8d"] },
         ]);
         expect([...studyMainLineIds(nested.tree)]).toEqual(ids);
-        // 本譜の上では消せない。
-        expect(studyDeletableBranchHead(nested.tree, ids[2])).toBeNull();
+        expect(studyDeletableBranchHead(nested.tree, ids[2])).toBe(ids[2]);
+        // 開始局面は消せない。
         expect(studyDeletableBranchHead(nested.tree, ids[0])).toBeNull();
         // 変化の頭は、変化全体。
         expect(studyDeletableBranchHead(nested.tree, head)).toBe(head);

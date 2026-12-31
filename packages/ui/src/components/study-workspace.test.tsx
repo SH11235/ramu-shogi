@@ -883,6 +883,9 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
     it("グラフにコメント欄を重ねたまま終えても、使えるボタンへフォーカスを移す", async () => {
         renderRetry();
         fireEvent.click(screen.getByRole("button", { name: "コメントを開く" }));
+        await waitFor(() =>
+            expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "コメント" })),
+        );
         fireEvent.click(screen.getAllByRole("button", { name: "解き直しを終える" })[0]);
         await waitFor(() => {
             expect(document.activeElement?.closest("[data-study-read-mode]")).not.toBeNull();
@@ -3865,19 +3868,56 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         );
     });
 
-    it("長すぎて保存できないコメントでは、「完了」を押しても閉じない", () => {
+    it("長すぎて保存できないコメントは、「完了」で書きかけを残して閉じ、保存の状態から開き直して短くすると元の表示に戻る", async () => {
         const onOps = vi.fn();
         const { doc } = createTestStudy();
         render(<Harness initialDoc={doc} onOps={onOps} />);
-        fireEvent.change(commentTextbox(), { target: { value: "あ".repeat(2000) } });
+        const tooLong = "あ".repeat(2000);
+        fireEvent.change(commentTextbox(), { target: { value: tooLong } });
+        expect(screen.getByRole("alert").textContent).toContain("コメントが長すぎます");
+        expect(screen.queryByText("このブラウザに保存済み")).toBeNull();
 
         fireEvent.click(screen.getByRole("button", { name: "完了" }));
-        expect(screen.getByRole("textbox", { name: "コメント" })).toBeTruthy();
-        expect(screen.getByRole("alert").textContent).toContain("コメントが長すぎます");
+        expect(screen.queryByRole("textbox", { name: "コメント" })).toBeNull();
         expect(onOps).not.toHaveBeenCalledWith([expect.objectContaining({ type: "setComment" })]);
+        expect(
+            screen.getByRole("button", { name: "コメントを開く（保存していない書きかけあり）" }),
+        ).toBeTruthy();
+
+        fireEvent.click(navigation().getByRole("button", { name: "1 手進む（→）" }));
+        expect(screen.queryByRole("textbox", { name: "コメント" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "コメントが未保存" }));
+        expect(currentMove()).toContain("開始局面");
+        const comment = screen.getByRole("textbox", { name: "コメント" }) as HTMLTextAreaElement;
+        expect(comment.value).toBe(tooLong);
+        await waitFor(() => expect(document.activeElement).toBe(comment));
+
+        fireEvent.change(comment, { target: { value: "短くした" } });
+        expect(screen.queryByRole("button", { name: "コメントが未保存" })).toBeNull();
+        expect(screen.getByText("このブラウザに保存済み")).toBeTruthy();
     });
 
-    it("保存できていない書きかけがある手では、畳んでいてもコメント欄を開いて見せ、直している間も開いたままにする", () => {
+    it("「コメントを開く」で入力欄へ移り、Esc で閉じると開いたボタンへ戻る。手を送っても入力欄へは移らない", async () => {
+        const { doc } = createTestStudy();
+        render(<Harness initialDoc={doc} />);
+        const open = screen.getByRole("button", { name: "コメントを開く" });
+        fireEvent.click(open);
+        await waitFor(() =>
+            expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "コメント" })),
+        );
+
+        const forward = navigation().getByRole("button", { name: "1 手進む（→）" });
+        forward.focus();
+        fireEvent.click(forward);
+        await act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+        expect(document.activeElement).toBe(forward);
+
+        fireEvent.keyDown(screen.getByRole("textbox", { name: "コメント" }), { key: "Escape" });
+        expect(screen.queryByRole("textbox", { name: "コメント" })).toBeNull();
+        await waitFor(() => expect(document.activeElement).toBe(open));
+    });
+
+    it("保存できていない書きかけがある手へ移ると、畳んでいてもコメント欄を開いて見せ、直している間も開いたままにする", () => {
         const { doc, ids } = createTestStudy();
         const tooLong = "あ".repeat(2000);
         render(
@@ -3890,18 +3930,11 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         // 書きかけの無い手では、畳んだまま。
         expect(screen.queryByRole("textbox", { name: "コメント" })).toBeNull();
 
-        // 長すぎる書きかけのある手へ移ると、ボタンを押さなくても欄が開く（閉じることはできない）。
+        // 長すぎる書きかけのある手へ移ると、ボタンを押さなくても欄が開く。
         fireEvent.click(navigation().getByRole("button", { name: "1 手進む（→）" }));
         const comment = () =>
             screen.getByRole("textbox", { name: "コメント" }) as HTMLTextAreaElement;
         expect(comment().value).toBe(tooLong);
-        expect(
-            (
-                screen.getByRole("button", {
-                    name: "コメント（保存できていない書きかけがあります）",
-                }) as HTMLButtonElement
-            ).disabled,
-        ).toBe(true);
 
         // 短くして上限に収まっても、入力中の欄は閉じない。
         fireEvent.change(comment(), { target: { value: "短くした" } });
@@ -4013,6 +4046,46 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
                 within(moveList()).queryByRole("button", { name: /変化\s*☗5六歩\(57\)\s*1 手/ }),
             ).toBeNull(),
         );
+    });
+
+    it.each([
+        { name: "続きだけなら棋譜が短くなる", variation: [], line: ["☗7六歩", "☖3四歩"] },
+        {
+            name: "同じ局面の変化が残れば、それが本譜になる",
+            variation: ["6g6f", "8c8d"],
+            line: ["☗7六歩", "☖3四歩", "☗6六歩", "☖8四歩"],
+        },
+    ])("本譜の 3 手目から先を削除すると 2 手目に移り、$name", async ({ variation, line }) => {
+        const played = createStudyDocumentFromMoves({
+            id: "mistake",
+            title: "平手",
+            origin: { kind: "paste", ref: null },
+            startSfen: "startpos",
+            moves: ["7g7f", "3c3d", "2g2f"],
+        });
+        const second = studyChildNodeId(studyChildNodeId(played.tree.rootId, "7g7f"), "3c3d");
+        const doc = applyStudyOps(
+            played,
+            variation.length ? [{ type: "addMoves", parentId: second, moves: variation }] : [],
+        );
+        render(<Harness initialDoc={doc} />);
+        // 開始局面は消せない。
+        expect(within(moveList()).queryByRole("button", { name: "この手から先を削除" })).toBeNull();
+        selectMove("2六歩");
+        fireEvent.click(within(moveList()).getByRole("button", { name: "この手から先を削除" }));
+        const dialog = screen.getByRole("alertdialog", { name: "この手から先を削除しますか？" });
+        expect(dialog.textContent?.includes("残った変化が本譜になります。")).toBe(
+            variation.length > 0,
+        );
+        fireEvent.click(within(dialog).getByRole("button", { name: "削除する" }));
+
+        await waitFor(() => expect(currentMove()).toContain("☖3四歩"));
+        const rows = [...moveList().querySelectorAll("ol > li")].map((row) => row.textContent);
+        expect(rows).toHaveLength(line.length + 1);
+        line.forEach((move, index) => {
+            expect(rows[index + 1]).toContain(move);
+        });
+        expect(within(moveList()).getByText("本譜")).toBeTruthy();
     });
 
     it.each([
@@ -5431,7 +5504,11 @@ describe("StudyWorkspaceView の文書と局面の表示", () => {
                 } as StudyWorkspaceSaveStatus,
             };
             const view = render(<Harness {...props} />);
-            expect(screen.getByRole("button", { name: "もう一度保存する" })).toBeTruthy();
+            const saveProblem = () => screen.getByRole("button", { name: "クラウドの上限超過" });
+            fireEvent.click(saveProblem());
+            fireEvent.click(screen.getByRole("button", { name: "もう一度保存する" }));
+            expect(onRetrySave).toHaveBeenCalledTimes(1);
+            fireEvent.click(saveProblem());
             // 設定を開いた状態で、ログインが切れる。
             fireEvent.click(screen.getByRole("button", { name: /解析の設定/ }));
             expect(screen.getByRole("dialog", { name: "解析の設定" })).toBeTruthy();
@@ -5450,6 +5527,7 @@ describe("StudyWorkspaceView の文書と局面の表示", () => {
             fireEvent.change(title, { target: { value: "書き換え" } });
             fireEvent.blur(title);
             // 再送の操作も出さない。
+            fireEvent.click(saveProblem());
             expect(screen.queryByRole("button", { name: "もう一度保存する" })).toBeNull();
             expect(screen.queryByRole("button", { name: "全体を解析" })).toBeNull();
             // 読み方のグループは出さない。
@@ -5535,6 +5613,28 @@ describe("StudyWorkspaceView の文書と局面の表示", () => {
         expect(onViewChange).toHaveBeenLastCalledWith({ currentNodeId: ids[1] });
     });
 
+    it("前回の盤の向きで開き、反転したら向きだけを保存に渡す", () => {
+        const { doc, ids } = createTestStudy();
+        const onViewChange = vi.fn();
+        render(
+            <StudyWorkspace
+                doc={doc}
+                onApplyOps={vi.fn()}
+                onViewChange={onViewChange}
+                saveStatus={LOCAL_STATUS}
+                engineOptions={[]}
+                manifestUrl=""
+                engine={{ kind: "wasm", name: "rshogi", version: null, appVersion: "1" }}
+                initialView={{ currentNodeId: ids[1], flipBoard: true }}
+            />,
+        );
+        const flip = screen.getByRole("button", { name: "盤面を反転" });
+        expect(flip.getAttribute("aria-pressed")).toBe("true");
+        fireEvent.click(flip);
+        expect(flip.getAttribute("aria-pressed")).toBe("false");
+        expect(onViewChange.mock.calls).toEqual([[{ flipBoard: false }]]);
+    });
+
     describe("コメントの下書きと、あとから届く保存の結果・他の端末の変更", () => {
         const comment = () => commentTextbox() as HTMLTextAreaElement;
         const next = () =>
@@ -5568,7 +5668,9 @@ describe("StudyWorkspaceView の文書と局面の表示", () => {
                 { type: "setComment", nodeId, value: "コメント C" },
             ]);
             view.rerender(<StudyWorkspace {...props} doc={latest} commentBaseConfirmed />);
-            const prompt = screen.getByRole("group", { name: "書きかけの扱い" });
+            const prompt = screen
+                .getByRole("group", { name: "書きかけの扱い" })
+                .closest("section") as HTMLElement;
             expect(comment().value).toBe("書きかけ B");
             expect(prompt.textContent).toContain("コメント C");
             expect(within(prompt).getByRole("button", { name: "書きかけを使う" })).toBeTruthy();
@@ -5641,7 +5743,8 @@ describe("StudyWorkspaceView の文書と局面の表示", () => {
             expect(comment().value).toBe("入力 B");
         });
 
-        const prompt = () => screen.getByRole("group", { name: "書きかけの扱い" });
+        const prompt = () =>
+            screen.getByRole("group", { name: "書きかけの扱い" }).closest("section") as HTMLElement;
         const queryPrompt = () => screen.queryByRole("group", { name: "書きかけの扱い" });
         const unsavedMark = () =>
             within(moveList()).queryByRole("img", {
@@ -5773,6 +5876,28 @@ describe("StudyWorkspaceView: スマートフォン", () => {
     });
     afterEach(() => {
         vi.restoreAllMocks();
+    });
+
+    it("前回のタブで開き、タブを替えたら保存に渡す", () => {
+        const { doc, ids } = createTestStudy();
+        const onViewChange = vi.fn();
+        render(
+            <StudyWorkspace
+                doc={doc}
+                onApplyOps={vi.fn()}
+                onViewChange={onViewChange}
+                saveStatus={LOCAL_STATUS}
+                engineOptions={[]}
+                manifestUrl=""
+                engine={{ kind: "wasm", name: "rshogi", version: null, appVersion: "1" }}
+                initialView={{ currentNodeId: ids[1], mobileTab: "moves" }}
+            />,
+        );
+        expect(screen.getByRole("tab", { name: "棋譜" }).getAttribute("aria-selected")).toBe(
+            "true",
+        );
+        fireEvent.click(screen.getByRole("tab", { name: "グラフ" }));
+        expect(onViewChange.mock.calls).toEqual([[{ mobileTab: "graph" }]]);
     });
 
     it("候補手の空の欄から全体の解析の確認を開き、閉じると押したボタンに戻る", async () => {
@@ -6255,7 +6380,7 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         );
         const nav = () => screen.getByRole("navigation", { name: "局面の移動" });
         const backToMain = () =>
-            within(nav()).queryByRole("button", { name: "本譜に戻る" }) as HTMLButtonElement | null;
+            within(nav()).queryByRole("button", { name: /^本譜へ/ }) as HTMLButtonElement | null;
         expect(backToMain()).toBeNull();
 
         fireEvent.click(screen.getByLabelText(/^2g 先手の歩/, { selector: "button" }));
@@ -6263,8 +6388,8 @@ describe("StudyWorkspaceView: スマートフォン", () => {
             fireEvent.click(screen.getByLabelText(/^2f 空マス/, { selector: "button" }));
         });
         fireEvent.click(screen.getByRole("tab", { name: "候補手" }));
-        expect(backToMain()).not.toBeNull();
-        expect(screen.getAllByRole("button", { name: "本譜に戻る" })).toHaveLength(1);
+        expect(backToMain()?.getAttribute("aria-label")).toBe("本譜へ（1 / 1 手目）");
+        expect(within(nav()).getByText("1/1")).toBeTruthy();
 
         fireEvent.click(backToMain() as HTMLButtonElement);
         expect(backToMain()).toBeNull();
@@ -6335,12 +6460,8 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         const items = within(sheet)
             .getAllByRole("button")
             .map((button) => button.textContent);
-        expect(items.slice(0, 3)).toEqual([
-            "解析の設定RAMU・4 スレッド",
-            "コメントを開く",
-            "公開設定・共有リンク",
-        ]);
-        expect(items.filter((label) => label !== "閉じる").at(-1)).toBe("キーボード操作");
+        expect(items.slice(0, 3)).toEqual(["解析の設定RAMU・4 スレッド", "コメントを開く", "共有"]);
+        expect(within(sheet).queryByRole("button", { name: "キーボード操作" })).toBeNull();
         // 書き出しは「コピー・保存」に分け、パスを指す操作は置かない。
         expect(within(sheet).queryByRole("button", { name: /棋譜をコピー/ })).toBeNull();
         expect(within(sheet).queryByRole("button", { name: /パスを指す/ })).toBeNull();
@@ -6356,19 +6477,49 @@ describe("StudyWorkspaceView: スマートフォン", () => {
             expect(screen.queryByRole("dialog", { name: "解析の設定" })).toBeNull(),
         );
         await waitFor(() => expect(document.activeElement).toBe(menuButton));
+    });
 
-        fireEvent.click(menuButton);
-        fireEvent.click(screen.getByRole("button", { name: "キーボード操作" }));
-        const help = await screen.findByRole("dialog", { name: "キーボード操作" });
-        expect(screen.queryByRole("dialog", { name: "研究ノートの操作" })).toBeNull();
-        await waitFor(() => expect(help.contains(document.activeElement)).toBe(true));
-        fireEvent.keyDown(within(help).getByRole("button", { name: "閉じる" }), {
-            key: "Escape",
-        });
-        await waitFor(() =>
-            expect(screen.queryByRole("dialog", { name: "キーボード操作" })).toBeNull(),
+    it("保存に失敗したら、帯を足さずに知らせと「操作」の印で伝え、操作の先頭に理由と再送を出す", () => {
+        const doc = createTestStudy().doc;
+        const onRetrySave = vi.fn();
+        const view = render(<Harness initialDoc={doc} onRetrySave={onRetrySave} />);
+        const root = view.container.querySelector("[data-study-workspace]") as HTMLElement;
+        const rows = root.children.length;
+        view.rerender(
+            <Harness
+                initialDoc={doc}
+                onRetrySave={onRetrySave}
+                saveStatus={{ state: "error", reason: "rejected", limit: null, retrying: false }}
+            />,
         );
-        await waitFor(() => expect(document.activeElement).toBe(menuButton));
+        expect(root.children.length).toBe(rows);
+        expect(screen.getByRole("alert").textContent).toContain("クラウドへの保存に失敗しました");
+
+        fireEvent.click(
+            screen.getByRole("button", {
+                name: "研究ノートの操作（確認が必要なことがあります）",
+            }),
+        );
+        const sheet = screen.getByRole("dialog", { name: "研究ノートの操作" });
+        fireEvent.click(within(sheet).getByRole("button", { name: "もう一度保存する" }));
+        expect(onRetrySave).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole("dialog", { name: "研究ノートの操作" })).toBeNull();
+    });
+
+    it("手の無いノートでは、棋譜と候補手の空の欄で、盤で指すと記録されると案内する", () => {
+        const empty = createStudyDocumentFromMoves({
+            id: "empty",
+            title: "平手",
+            origin: { kind: "paste", ref: null },
+            startSfen: "startpos",
+            moves: [],
+        });
+        const text = "盤で指すと、手がここに記録されます";
+        render(<Harness initialDoc={empty} />);
+        expect(screen.getByText(text)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "全体を解析" })).toBeNull();
+        fireEvent.click(screen.getByRole("tab", { name: "棋譜" }));
+        expect(screen.getByText(text)).toBeTruthy();
     });
 
     it("「コピー・保存」は棋譜・局面を書き出し、通知で知らせて閉じる", async () => {

@@ -322,7 +322,6 @@
     "mobileLayout.movesTab": "棋譜",
     "mobileLayout.readingTabStatus": "（読んでいます）",
     "mobileLayout.returnToMainLineButton": "本譜へ",
-    "mobileLayout.returnToMainLineButtonLabel": "本譜に戻る",
     "mobileLayout.viewTabsLabel": "表示の切り替え",
     "mobileMenu.actionsButton": "操作",
     "mobileMenu.actionsTitle": "研究ノートの操作",
@@ -555,7 +554,6 @@
     "workspace.autoReadingFinishedShortNotice": "読み終えました。局面を移ると読みます",
     "workspace.bookSaveError": "定跡用の記録を保存できませんでした",
     "workspace.closeCommentButton": "コメントを閉じる",
-    "workspace.commentUnsavedButton": "コメント（保存できていない書きかけがあります）",
     "workspace.copyError": "コピーできませんでした。",
     "workspace.csaPassUnavailable": "パスを含む手順は CSA にできません",
     "workspace.draftLabel": "書きかけあり",
@@ -586,7 +584,6 @@
     "workspace.rootSavedNotice": "開始局面を {format} で保存しました。",
     "workspace.senteTurnLabel": "☗先手番",
     "workspace.sfenCopiedNotice": "いま見ている局面を SFEN でコピーしました。",
-    "workspace.shareMenuLabel": "公開設定・共有リンク",
     "workspace.signInButton": "ログインし直す",
     "workspace.signedOutNotice": "ログインが切れたため、このノートはいま編集できません。ログインし直すと、続きから編集できます（書きかけのコメントは残っています）。",
     "workspace.unrestoredVariationsNotice": "このノートには、盤面を再現できず表示していない変化が {count, plural, other {# 件}}あります（データは消していません）。",
@@ -671,5 +668,7 @@
     "readMode.lockedDuringFullRun": "全体の解析が終わるか、止めると操作できます",
     "moveList.returnToMainLinePlyButton": "本譜へ（{ply} / {total} 手目）",
     "analysisSettings.addNnueShortButton": "AI を追加",
-    "candidates.treeReadShortButton": "木で読む"
+    "candidates.treeReadShortButton": "木で読む",
+    "workspace.unrestoredVariationsLabel": "表示できない変化 {count, plural, other {# 件}}",
+    "saveStatus.needsAttentionLabel": "（確認が必要なことがあります）"
 }

@@ -2,7 +2,7 @@ import { STUDY_LIMITS } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { KifuKeyboardHelpButton } from "../KifuKeyboardHelp";
 import { PlusIcon, SettingsIcon, ShareIcon } from "./StudyIcons";
 import { StudySettingsSummary } from "./StudySettingsSummary";
@@ -21,6 +21,8 @@ function TitleInput({
     disabled: boolean;
 }): ReactElement {
     const [draft, setDraft] = useState(title);
+    // 欄を離れる処理は、やめた入力がまだ draft に残っている間に走る。
+    const cancelledRef = useRef(false);
     const commit = (): void => {
         const next = Array.from(draft.trim()).slice(0, STUDY_LIMITS.titleLength).join("");
         if (next === "") {
@@ -40,14 +42,18 @@ function TitleInput({
             onChange={(event) => setDraft(event.target.value)}
             onBlur={() => {
                 // 編集できない間は、保存を試みない（入力は元に戻す）。
-                if (disabled) setDraft(title);
+                if (disabled || cancelledRef.current) setDraft(title);
                 else commit();
+                cancelledRef.current = false;
             }}
             onKeyDown={(event) => {
+                // 変換の確定・取り消しに使ったキーは、欄の操作にしない。
+                if (event.nativeEvent.isComposing) return;
                 if (event.key === "Enter") {
                     event.currentTarget.blur();
                 } else if (event.key === "Escape") {
-                    setDraft(title);
+                    event.stopPropagation();
+                    cancelledRef.current = true;
                     event.currentTarget.blur();
                 }
             }}
@@ -64,6 +70,7 @@ export function StudyWorkspaceHeader({
     readOnly,
     onCommitTitle,
     onOpenShare,
+    shareButtonId,
     onOpenNewNote,
     settingsSummary,
     onOpenSettings,
@@ -76,6 +83,8 @@ export function StudyWorkspaceHeader({
     onCommitTitle: (title: string) => void;
     /** 公開設定・共有リンクを開く。渡さなければ出さない（閲覧のみのノートなど）。 */
     onOpenShare?: () => void;
+    /** 「共有」のボタンの id（ダイアログを閉じたとき、フォーカスを戻す先）。 */
+    shareButtonId?: string;
     /** 「新しいノート」のモーダルを開く。渡さなければ出さない。 */
     onOpenNewNote?: () => void;
     settingsSummary: StudyAnalysisSettingsSummary;
@@ -114,6 +123,7 @@ export function StudyWorkspaceHeader({
                 )}
                 {onOpenShare && (
                     <button
+                        id={shareButtonId}
                         data-usage-action="study.share"
                         type="button"
                         onClick={onOpenShare}

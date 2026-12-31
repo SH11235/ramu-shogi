@@ -279,10 +279,10 @@ export function studyMainLineIds(tree: StudyDocument["tree"]): Set<string> {
 }
 
 /**
- * いま見ている枝を消すときの対象（直近の分岐点から先の、最初の手のノード）。
+ * いま見ている手を消すときの対象（消える手順の、最初の手のノード）。
  *
- * いま見ているノードからルートへさかのぼり、兄弟のいる最初のノードを返す。それが本譜の上なら
- * 消せないので null（本譜は、ほかの手順と入れ替えて変化にしてからでないと消せない）。
+ * 変化を見ているときは、ルートへさかのぼって直近の分岐点から先（変化の全体）。本譜を見ているときは、
+ * 見ている手から先。開始局面は消せないので null。
  */
 export function studyDeletableBranchHead(
     tree: StudyDocument["tree"],
@@ -295,9 +295,7 @@ export function studyDeletableBranchHead(
         if (parentId == null) return null;
         const parent = tree.nodes[parentId];
         if (!parent) return null;
-        if (parent.children.length > 1 || mainLine.has(parentId)) {
-            return mainLine.has(id) ? null : id;
-        }
+        if (parent.children.length > 1 || mainLine.has(id) || mainLine.has(parentId)) return id;
         id = parentId;
     }
 }

@@ -322,7 +322,6 @@
     "mobileLayout.movesTab": "Moves",
     "mobileLayout.readingTabStatus": "(analyzing)",
     "mobileLayout.returnToMainLineButton": "Main line",
-    "mobileLayout.returnToMainLineButtonLabel": "To main line",
     "mobileLayout.viewTabsLabel": "Switch view",
     "mobileMenu.actionsButton": "Actions",
     "mobileMenu.actionsTitle": "Note actions",
@@ -555,7 +554,6 @@
     "workspace.autoReadingFinishedShortNotice": "Done. Switch positions to analyze.",
     "workspace.bookSaveError": "Failed to save opening book data",
     "workspace.closeCommentButton": "Close comment",
-    "workspace.commentUnsavedButton": "Comment (unsaved draft)",
     "workspace.copyError": "Failed to copy.",
     "workspace.csaPassUnavailable": "CSA does not support pass moves",
     "workspace.draftLabel": "Has draft",
@@ -586,7 +584,6 @@
     "workspace.rootSavedNotice": "Saved starting position as {format}.",
     "workspace.senteTurnLabel": "☗ Sente turn",
     "workspace.sfenCopiedNotice": "Copied current position as SFEN.",
-    "workspace.shareMenuLabel": "Share & visibility",
     "workspace.signInButton": "Sign in again",
     "workspace.signedOutNotice": "Your session has expired, so this note cannot be edited right now. Sign in again to continue editing (your draft comments are kept).",
     "workspace.unrestoredVariationsNotice": "This note has {count, plural, one {# variation} other {# variations}} hidden because the position could not be restored (no data was deleted).",
@@ -671,5 +668,7 @@
     "readMode.lockedDuringFullRun": "Available after the full analysis finishes or is stopped.",
     "moveList.returnToMainLinePlyButton": "Main line (move {ply} of {total})",
     "analysisSettings.addNnueShortButton": "Add AI",
-    "candidates.treeReadShortButton": "Tree"
+    "candidates.treeReadShortButton": "Tree",
+    "workspace.unrestoredVariationsLabel": "{count, plural, one {# variation} other {# variations}} not shown",
+    "saveStatus.needsAttentionLabel": " (needs your attention)"
 }

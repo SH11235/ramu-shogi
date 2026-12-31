@@ -322,7 +322,6 @@
     "mobileLayout.movesTab": "棋譜",
     "mobileLayout.readingTabStatus": "（分析中）",
     "mobileLayout.returnToMainLineButton": "回本譜",
-    "mobileLayout.returnToMainLineButtonLabel": "回到本譜",
     "mobileLayout.viewTabsLabel": "切換顯示分頁",
     "mobileMenu.actionsButton": "操作",
     "mobileMenu.actionsTitle": "研究筆記操作",
@@ -555,7 +554,6 @@
     "workspace.autoReadingFinishedShortNotice": "已分析完畢。切換局面後會繼續分析",
     "workspace.bookSaveError": "無法儲存開局庫紀錄",
     "workspace.closeCommentButton": "關閉註解",
-    "workspace.commentUnsavedButton": "註解（有尚未儲存的草稿）",
     "workspace.copyError": "無法複製。",
     "workspace.csaPassUnavailable": "包含跳過的走法無法轉為 CSA",
     "workspace.draftLabel": "有草稿",
@@ -586,7 +584,6 @@
     "workspace.rootSavedNotice": "已以 {format} 格式儲存開始局面。",
     "workspace.senteTurnLabel": "☗輪到先手",
     "workspace.sfenCopiedNotice": "已將目前局面複製為 SFEN。",
-    "workspace.shareMenuLabel": "公開設定・分享連結",
     "workspace.signInButton": "重新登入",
     "workspace.signedOutNotice": "由於登入階段已過期，目前無法編輯此筆記。重新登入後即可繼續編輯（未完成的註解草稿仍會保留）。",
     "workspace.unrestoredVariationsNotice": "此筆記中有 {count, plural, other {# 項}}無法重現棋盤而未顯示的變化（資料並未被刪除）。",
@@ -671,5 +668,7 @@
     "readMode.lockedDuringFullRun": "整局分析結束或停止後可操作。",
     "moveList.returnToMainLinePlyButton": "回本譜（第 {ply} / {total} 手）",
     "analysisSettings.addNnueShortButton": "新增 AI",
-    "candidates.treeReadShortButton": "樹狀"
+    "candidates.treeReadShortButton": "樹狀",
+    "workspace.unrestoredVariationsLabel": "{count, plural, other {# 項}}變化無法顯示",
+    "saveStatus.needsAttentionLabel": "（有需要確認的事項）"
 }

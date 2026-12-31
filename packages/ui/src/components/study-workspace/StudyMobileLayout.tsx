@@ -324,15 +324,23 @@ export function StudyMobileLayout({
                         onBackTen={nav.onBackTen}
                         onForwardTen={nav.onForwardTen}
                         center={
-                            // 変化を見ている間だけ、手数の場所を「本譜へ」にする（行の幅も並びも変えない）。
+                            // 変化を見ている間だけ、手数の場所を手数つきの「本譜へ」にする（行の幅も並びも変えない）。
                             onBackToMainLine !== null ? (
                                 <button
                                     type="button"
-                                    aria-label={t("study.mobileLayout.returnToMainLineButtonLabel")}
+                                    aria-label={t("study.moveList.returnToMainLinePlyButton", {
+                                        ply: nav.index,
+                                        total: nav.total,
+                                    })}
                                     onClick={onBackToMainLine}
-                                    className="flex h-10 w-[3.25rem] items-center justify-center rounded-md border border-border bg-card text-xs min-[375px]:w-[3.75rem] font-medium text-wafuu-ai transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    className="flex h-10 w-[3.25rem] flex-col items-center justify-center rounded-md border border-border bg-card text-xs leading-4 min-[375px]:w-[3.75rem] font-medium text-wafuu-ai transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 >
-                                    {t("study.mobileLayout.returnToMainLineButton")}
+                                    <span className="whitespace-nowrap font-mono tabular-nums tracking-tighter text-wafuu-sumi">
+                                        {nav.index}/{nav.total}
+                                    </span>
+                                    <span className="whitespace-nowrap">
+                                        {t("study.mobileLayout.returnToMainLineButton")}
+                                    </span>
                                 </button>
                             ) : undefined
                         }
@@ -343,7 +351,7 @@ export function StudyMobileLayout({
                         // 欄は下の場所の高さまでにして中で送る（別の画面の変更との突き合わせなどで
                         // 高くなる）。下の場所が低すぎるときは下限の高さで出し、表示の場所ごと送る
                         // （欄の端まで送ったら外側へ送りを渡し、上の操作へ戻れるようにする）。
-                        className="absolute inset-x-0 top-full z-20 mt-1.5 overflow-y-auto rounded-xl shadow-panel"
+                        className="absolute inset-x-0 top-full z-20 mt-1.5 flex flex-col overflow-y-auto rounded-xl shadow-panel [&[hidden]]:hidden"
                         style={
                             panel === null || boardFit === null
                                 ? undefined

@@ -3,7 +3,7 @@
  *
  * コメントには上限（UTF-8 で 4 KiB）がある。黙って切らず、上限に近づいたら残りを出し、
  * 超えたら保存を止めてその場で知らせる（入力した内容は残す）。上限を超えたまま別の手へ移っても、
- * 入力は呼び出し側が手ごとに持っておき、その手へ戻ると `initialDraft` で戻る。
+ * 欄を閉じても、入力は呼び出し側が手ごとに持っておき、その手へ戻ると `initialDraft` で戻る。
  *
  * まだ保存できていない入力（書きかけ）は `onDraftChange` で呼び出し側に知らせる。保存できない間
  * （セッションが切れた、など）も入力を失わないよう、呼び出し側が別の場所に残せるようにするため。
@@ -32,7 +32,7 @@ import { STUDY_LIMITS } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
-import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { cardVariants } from "../card";
 
 /** 書きかけの変化（呼び出し側が、手ごとの書きかけの置き場所に反映する）。 */
@@ -84,11 +84,50 @@ interface StudyCommentBoxProps {
      */
     baseConfirmed?: boolean;
     /**
-     * 「完了」で欄を閉じる。渡したときだけ「完了」を出す。押すと書きかけをすぐ保存し、保存できた
-     * （または書きかけが無い）ときだけ呼ぶ。保存できない状態（長すぎる・ぶつかった など）では呼ばない。
+     * 「完了」か Esc で欄を閉じる。渡したときだけ「完了」を出す。書きかけをすぐ保存してから呼ぶ。
+     * 保存できない書きかけ（長すぎる・ぶつかった など）は残したまま呼ぶ。保存に失敗したときは、一度は
+     * 欄に出して閉じず、もう一度閉じようとしたら呼ぶ。
      */
     onDone?: () => void;
+    /** 欄の高さを、置いた場所の高さまで縮める（スマートフォン）。 */
+    compact?: boolean;
     className?: string;
+}
+
+/** 中身の高さに合わせて伸び縮みする指定（`field-sizing`）が使えないブラウザか。 */
+const needsManualSizing = (): boolean =>
+    typeof CSS !== "undefined" &&
+    typeof CSS.supports === "function" &&
+    !CSS.supports("field-sizing", "content");
+
+/** 入力欄の高さを中身に合わせる。隠れている間は測れないので、出たときにも合わせる。 */
+function useTextareaAutoHeight(text: string) {
+    const ref = useRef<HTMLTextAreaElement | null>(null);
+    const fit = (): void => {
+        const element = ref.current;
+        if (!element || element.scrollHeight === 0) return;
+        element.style.height = "auto";
+        element.style.height = `${element.scrollHeight + element.offsetHeight - element.clientHeight}px`;
+    };
+    const onTextChange = useEffectEvent(fit);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: 中身が変わるたびに測り直す
+    useLayoutEffect(() => {
+        if (needsManualSizing()) onTextChange();
+    }, [text]);
+    const onWidthChange = useEffectEvent(fit);
+    useEffect(() => {
+        const element = ref.current;
+        if (!element || !needsManualSizing()) return;
+        let width = 0;
+        const observer = new ResizeObserver(() => {
+            if (element.clientWidth === width) return;
+            width = element.clientWidth;
+            onWidthChange();
+        });
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, []);
+    return ref;
 }
 
 /** この欄で保存を試みた結果（入力中かどうかは、保存済みのコメントとの比較で決める）。 */
@@ -148,9 +187,11 @@ export function StudyCommentBox({
     readOnly = false,
     baseConfirmed = true,
     onDone,
+    compact = false,
     className,
 }: StudyCommentBoxProps): ReactElement {
     const textareaId = useId();
+    const conflictNoticeId = useId();
     const [saveState, setSaveState] = useState<SaveState>("idle");
     /** 保存を試みるたびに増やす番号。前の保存の結果で、新しい保存の表示を上書きしないために使う。 */
     const saveSeqRef = useRef(0);
@@ -173,6 +214,7 @@ export function StudyCommentBox({
             : null,
     );
     const [draft, setDraft] = useState(restored?.text ?? value);
+    const textareaRef = useTextareaAutoHeight(draft);
     const lastSavedRef = useRef(value);
     const draftRef = useRef(restored?.text ?? value);
     /**
@@ -382,12 +424,12 @@ export function StudyCommentBox({
     };
 
     /**
-     * 完了: 書きかけをすぐ保存し、保存できたら閉じる。保存できない理由は欄に出したまま、閉じない。
-     * 保存の結果を待つ保存では、成功を確かめてから閉じる（失敗に気づけないまま閉じないように）。
+     * 完了: 書きかけをすぐ保存して閉じる。保存できない書きかけは残したまま閉じる（呼び出し側が印を出す）。
+     * 保存の結果を待つ保存では、結果を確かめてから閉じる（失敗に気づけないまま閉じないように）。
      */
     const finish = (): void => {
+        const failedBefore = saveState === "failed";
         save();
-        if (draftRef.current !== lastSavedRef.current) return;
         const pending = pendingSaveRef.current;
         if (pending === null) {
             onDone?.();
@@ -404,7 +446,7 @@ export function StudyCommentBox({
                     return;
                 }
                 setIsClosing(false);
-                if (saved && draftRef.current === lastSavedRef.current) onDone?.();
+                if (saved || failedBefore) onDone?.();
             });
         };
         waitFor(pending);
@@ -422,48 +464,17 @@ export function StudyCommentBox({
             aria-label={t("study.commentBox.regionLabel")}
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
-                "flex flex-col gap-1 p-3",
+                "flex flex-col gap-1",
+                compact ? "min-h-0 p-2" : "p-3",
                 className,
             )}
         >
-            {conflict !== null && (
-                <fieldset
-                    aria-label={t("study.commentBox.draftActionsLabel")}
-                    className="flex min-w-0 flex-col gap-1.5 rounded-md border border-status-warning-border bg-status-warning-bg px-2 py-2 text-xs text-status-warning"
+            {/* 押すものは見出しの行にまとめ、下の本文が長くても動かさない。 */}
+            <div className="flex min-h-10 shrink-0 items-center gap-2">
+                <label
+                    htmlFor={textareaId}
+                    className="min-w-0 truncate text-xs text-wafuu-sumi-light"
                 >
-                    <p>{t(CONFLICT_TEXT[conflict])}</p>
-                    <div className="flex flex-col gap-0.5">
-                        <span>{t("study.commentBox.savedCommentLabel")}</span>
-                        <p className="max-h-24 overflow-y-auto whitespace-pre-wrap rounded border border-status-warning-border bg-background px-2 py-1 text-wafuu-sumi">
-                            {value === "" ? t("study.commentBox.noSavedCommentLabel") : value}
-                        </p>
-                    </div>
-                    <p>{t("study.commentBox.draftInInputNotice")}</p>
-                    <div className="flex flex-wrap gap-2">
-                        <button
-                            type="button"
-                            onClick={keepDraft}
-                            disabled={disabled || isOver}
-                            className={cn(
-                                choiceButtonClass,
-                                "border border-current font-medium transition-colors hover:bg-background/60",
-                            )}
-                        >
-                            {t("study.commentBox.useDraftButton")}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={discardDraft}
-                            disabled={disabled}
-                            className={cn(choiceButtonClass, "underline underline-offset-2")}
-                        >
-                            {t("study.commentBox.discardDraftButton")}
-                        </button>
-                    </div>
-                </fieldset>
-            )}
-            <div className="flex min-h-10 items-center gap-2">
-                <label htmlFor={textareaId} className="text-xs text-wafuu-sumi-light">
                     {t("study.commentBox.fieldLabel")}
                 </label>
                 {/* 自動で保存されることを見せる（閉じてよいか分かるように）。保存できない理由は、別に出す。 */}
@@ -480,6 +491,35 @@ export function StudyCommentBox({
                             blocked: isOver || conflict !== null || isHeld,
                         })}
                 </span>
+                {(conflict !== null || (isHeld && !isOver)) && (
+                    <fieldset
+                        aria-label={t("study.commentBox.draftActionsLabel")}
+                        aria-describedby={conflict !== null ? conflictNoticeId : undefined}
+                        className="flex shrink-0 gap-1"
+                    >
+                        {conflict !== null && (
+                            <button
+                                type="button"
+                                onClick={discardDraft}
+                                disabled={disabled}
+                                className={cn(choiceButtonClass, "underline underline-offset-2")}
+                            >
+                                {t("study.commentBox.discardDraftButton")}
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={keepDraft}
+                            disabled={disabled || isOver}
+                            className={cn(
+                                choiceButtonClass,
+                                "border border-input bg-background font-medium text-wafuu-sumi transition-colors hover:bg-muted/60",
+                            )}
+                        >
+                            {t("study.commentBox.useDraftButton")}
+                        </button>
+                    </fieldset>
+                )}
                 {onDone && (
                     <button
                         type="button"
@@ -493,7 +533,29 @@ export function StudyCommentBox({
                     </button>
                 )}
             </div>
+            {conflict !== null && (
+                <div
+                    id={conflictNoticeId}
+                    className={cn(
+                        "flex min-w-0 flex-col gap-0.5 rounded-md border border-status-warning-border bg-status-warning-bg px-2 py-1.5 text-xs text-status-warning",
+                        compact && "min-h-10 overflow-y-auto overscroll-contain",
+                    )}
+                >
+                    <p>{t(CONFLICT_TEXT[conflict])}</p>
+                    <p>{t("study.commentBox.savedCommentLabel")}</p>
+                    <p
+                        className={cn(
+                            "whitespace-pre-wrap rounded border border-status-warning-border bg-background px-2 py-1 text-wafuu-sumi",
+                            !compact && "max-h-24 overflow-y-auto",
+                        )}
+                    >
+                        {value === "" ? t("study.commentBox.noSavedCommentLabel") : value}
+                    </p>
+                    <p>{t("study.commentBox.draftInInputNotice")}</p>
+                </div>
+            )}
             <textarea
+                ref={textareaRef}
                 id={textareaId}
                 value={draft}
                 onChange={(event) => {
@@ -516,6 +578,13 @@ export function StudyCommentBox({
                     reportDraft();
                 }}
                 onBlur={save}
+                onKeyDown={(event) => {
+                    // 変換の取り消しに使った Esc では閉じない。
+                    if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+                    if (!onDone || isClosing) return;
+                    event.stopPropagation();
+                    finish();
+                }}
                 readOnly={isClosing || readOnly}
                 rows={2}
                 aria-invalid={isOver}
@@ -523,34 +592,26 @@ export function StudyCommentBox({
                     readOnly ? t("study.commentBox.emptyLabel") : t("study.commentBox.placeholder")
                 }
                 className={cn(
-                    "w-full resize-y rounded-md border bg-background p-2 text-base text-wafuu-sumi placeholder:text-wafuu-sumi-light/70 focus:outline-none focus:ring-2 focus:ring-ring md:text-sm",
+                    "w-full resize-none overscroll-contain rounded-md border bg-background p-2 text-wafuu-sumi [field-sizing:content] placeholder:text-wafuu-sumi-light/70 focus:outline-none focus:ring-2 focus:ring-ring",
+                    // 中身に合わせて 2 行から伸ばし、上限（PC は 5 行、スマートフォンは置いた場所の
+                    // 高さ）を超えた分は欄の中で送る。スマートフォンの文字は、入力で画面が拡大しない 16px。
+                    compact ? "min-h-[4.125rem] text-base" : "max-h-[7.375rem] min-h-14 text-sm",
                     isOver ? "border-destructive" : "border-border",
                 )}
             />
             {isHeld && conflict === null && !isOver && (
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-wafuu-sumi-light">
-                    <p className="min-w-0 flex-1">{t("study.commentBox.checkingLatestNotice")}</p>
-                    <button
-                        type="button"
-                        onClick={keepDraft}
-                        disabled={disabled}
-                        className={cn(
-                            choiceButtonClass,
-                            "shrink-0 border border-input bg-background font-medium text-wafuu-sumi transition-colors hover:bg-muted/60",
-                        )}
-                    >
-                        {t("study.commentBox.useDraftButton")}
-                    </button>
-                </div>
+                <p className="shrink-0 text-xs text-wafuu-sumi-light">
+                    {t("study.commentBox.checkingLatestNotice")}
+                </p>
             )}
             {isOver ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p role="alert" className="shrink-0 text-xs text-destructive">
                     {t("study.commentBox.overLimitNotice", { count: approxChars })}
                 </p>
             ) : (
                 !readOnly &&
                 remaining < REMAINING_NOTICE_BYTES && (
-                    <p className="text-xs text-wafuu-sumi-light">
+                    <p className="shrink-0 text-xs text-wafuu-sumi-light">
                         {t("study.commentBox.remainingCharsNotice", { count: approxChars })}
                     </p>
                 )

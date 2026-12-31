@@ -2,8 +2,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
     StudySaveIndicator,
-    StudySaveNotice,
     type StudyWorkspaceSaveStatus,
+    studySaveProblem,
 } from "./StudySaveStatus";
 
 const LOCAL_STATUS: StudyWorkspaceSaveStatus = {
@@ -23,11 +23,18 @@ describe("保存の状態", () => {
         } = {},
     ) =>
         render(
-            <>
-                <StudySaveIndicator status={status} {...options} />
-                <StudySaveNotice status={status} {...options} />
-            </>,
+            <StudySaveIndicator
+                status={status}
+                onLogin={options.onLogin}
+                localOnly={options.localOnly}
+                problem={studySaveProblem(status, options)}
+            />,
         );
+    /** 注意の色の状態を押して、理由と操作を出す。 */
+    const openDetails = (name: string) => {
+        fireEvent.click(screen.getByRole("button", { name }));
+        return screen.getByRole("dialog");
+    };
     it("保存先がこの端末だけの環境（Desktop）では、端末と言い、ログインの案内を出さない", () => {
         const view = renderWith(LOCAL_STATUS, { onLogin: vi.fn(), localOnly: true });
         expect(screen.getByText("この端末に保存済み")).toBeTruthy();
@@ -38,7 +45,7 @@ describe("保存の状態", () => {
             { state: "error", reason: "storage_failed", limit: null, retrying: false },
             { localOnly: true },
         );
-        expect(screen.getByRole("alert").textContent).toContain("端末への保存に失敗しました");
+        expect(openDetails("保存に失敗").textContent).toContain("端末への保存に失敗しました");
     });
 
     it("未ログインでは「ログインするとクラウドにも保存できます」を出し、押すとログインへ進む", () => {
@@ -50,18 +57,17 @@ describe("保存の状態", () => {
             screen.getByRole("button", { name: "ログインするとクラウドにも保存できます" }),
         );
         expect(onLogin).toHaveBeenCalledTimes(1);
-
-        expect(screen.queryByRole("alert")).toBeNull();
     });
 
-    it("送信が断られ続けているときは、ブラウザに保存済みであることを帯で出し、再送できる", () => {
+    it("送信が断られ続けているときは、押すとブラウザに保存済みであることを出し、再送できる", () => {
         const onRetry = vi.fn();
         renderWith(
             { state: "pending", reason: null, limit: null, retrying: true, stalled: true },
             { onRetry },
         );
-        expect(screen.getByText("クラウドに保存できていません")).toBeTruthy();
-        expect(screen.getByText(/このブラウザには保存済み/)).toBeTruthy();
+        expect(openDetails("クラウドに保存できていません").textContent).toContain(
+            "このブラウザには保存済み",
+        );
         fireEvent.click(screen.getByRole("button", { name: "もう一度保存する" }));
         expect(onRetry).toHaveBeenCalledTimes(1);
     });
@@ -79,24 +85,26 @@ describe("保存の状態", () => {
 
         renderWith({ state: "pending", reason: null, limit: null, retrying: true });
         expect(screen.getByText("クラウドへ再送待ち")).toBeTruthy();
-        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.queryByRole("button")).toBeNull();
     });
 
-    it("上限超過は帯で知らせ、もう一度保存できる", () => {
+    it("上限超過は、押すと超えた上限を出し、もう一度保存できる", () => {
         const onRetry = vi.fn();
         renderWith(
             { state: "limit_exceeded", reason: null, limit: "nodesPerStudy", retrying: false },
             { onRetry },
         );
 
-        expect(screen.getByText(/局面の数がクラウドの上限を超えたため/)).toBeTruthy();
+        expect(openDetails("クラウドの上限超過").textContent).toContain(
+            "局面の数がクラウドの上限を超えたため",
+        );
         fireEvent.click(screen.getByRole("button", { name: "もう一度保存する" }));
         expect(onRetry).toHaveBeenCalledTimes(1);
     });
 
     it("保存に失敗したときは、黙って失わないよう警告する", () => {
         renderWith({ state: "error", reason: "storage_quota", limit: null, retrying: false });
-        expect(screen.getByRole("alert").textContent).toContain(
+        expect(openDetails("保存に失敗").textContent).toContain(
             "ブラウザの保存容量が足りず、変更を保存できませんでした",
         );
     });
@@ -108,10 +116,37 @@ describe("保存の状態", () => {
             { onDiscard },
         );
 
-        expect(screen.getByRole("alert").textContent).toContain(
+        expect(openDetails("削除済み").textContent).toContain(
             "このノートは他の端末で削除されました",
         );
         fireEvent.click(screen.getByRole("button", { name: "このブラウザからも消す" }));
         expect(onDiscard).toHaveBeenCalledTimes(1);
+    });
+
+    it("コメントの未保存は、ノートの保存の失敗が無いときだけ、状態の代わりに出す", () => {
+        const onOpen = vi.fn();
+        const view = render(
+            <StudySaveIndicator status={LOCAL_STATUS} onOpenUnsavedComment={onOpen} />,
+        );
+        expect(screen.queryByText("このブラウザに保存済み")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "コメントが未保存" }));
+        expect(onOpen).toHaveBeenCalledTimes(1);
+        view.unmount();
+
+        const failed: StudyWorkspaceSaveStatus = {
+            state: "error",
+            reason: "storage_failed",
+            limit: null,
+            retrying: false,
+        };
+        render(
+            <StudySaveIndicator
+                status={failed}
+                problem={studySaveProblem(failed)}
+                onOpenUnsavedComment={onOpen}
+            />,
+        );
+        expect(screen.queryByRole("button", { name: "コメントが未保存" })).toBeNull();
+        expect(screen.getByRole("button", { name: "保存に失敗" })).toBeTruthy();
     });
 });

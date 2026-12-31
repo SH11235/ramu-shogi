@@ -42,6 +42,36 @@ describe("StudyCommentBox の「完了」", () => {
         expect(screen.getByRole("button", { name: "完了" })).toBeTruthy();
     });
 
+    it("保存できなかった後にもう一度閉じようとしたら、書きかけを残して閉じる", async () => {
+        const { onDone, settle } = renderWithPendingSave();
+        fireEvent.click(screen.getByRole("button", { name: "完了" }));
+        await act(async () => settle(false));
+        fireEvent.click(screen.getByRole("button", { name: "完了" }));
+        await act(async () => settle(false));
+        expect(onDone).toHaveBeenCalledTimes(1);
+    });
+
+    it("長すぎて保存できない書きかけは、保存せずに閉じる", () => {
+        const { onChange, onDone } = renderWithPendingSave();
+        fireEvent.change(screen.getByRole("textbox", { name: "コメント" }), {
+            target: { value: "あ".repeat(2000) },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "完了" }));
+        expect(onDone).toHaveBeenCalledTimes(1);
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it("入力欄の Esc は「完了」と同じ。変換の取り消しに使った Esc では閉じない", async () => {
+        const { onChange, onDone, settle } = renderWithPendingSave();
+        const input = screen.getByRole("textbox", { name: "コメント" });
+        fireEvent.keyDown(input, { key: "Escape", isComposing: true });
+        expect(onChange).not.toHaveBeenCalled();
+        fireEvent.keyDown(input, { key: "Escape" });
+        expect(onChange).toHaveBeenCalledWith("ここが分岐点");
+        await act(async () => settle(true));
+        expect(onDone).toHaveBeenCalledTimes(1);
+    });
+
     it("保存を待っている間は書き換えられない", () => {
         renderWithPendingSave();
         fireEvent.click(screen.getByRole("button", { name: "完了" }));
@@ -66,7 +96,11 @@ describe("コメントの下書きと保存済みのコメント", () => {
         vi.useRealTimers();
     });
     const comment = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "コメント" });
-    const prompt = () => screen.getByRole("group", { name: "書きかけの扱い" });
+    /** 選択を待っている欄（選ぶボタンは見出しの行、保存されているコメントはその下にある）。 */
+    const prompt = () => {
+        const actions = screen.getByRole("group", { name: "書きかけの扱い" });
+        return actions.closest("section") as HTMLElement;
+    };
     const queryPrompt = () => screen.queryByRole("group", { name: "書きかけの扱い" });
     const advanceAutosave = () => act(() => vi.advanceTimersByTimeAsync(700));
     function renderComment(

@@ -216,6 +216,7 @@ export default function StudyPage(): ReactElement {
         studyId: string;
         nodeId: string;
         copyKif: () => Promise<boolean>;
+        returnFocusTo: () => HTMLElement | null;
     } | null>(null);
     const [isTitleDialogOpen, setIsTitleDialogOpen] = useState(false);
     const [notice, setNotice] = useState<{ id: number; text: string; type: "error" } | null>(null);
@@ -269,8 +270,7 @@ export default function StudyPage(): ReactElement {
         let view: StudyWorkspaceViewState | null = null;
         if (mode === "open") {
             try {
-                const stored = await sync.getViewState(targetId);
-                view = normalizeStoredStudyOpenView(stored.currentNodeId);
+                view = normalizeStoredStudyOpenView(await sync.getViewState(targetId));
             } catch {
                 view = null;
             }
@@ -859,7 +859,8 @@ export default function StudyPage(): ReactElement {
                         onDiscard={handleDiscard}
                         shareDialog={{
                             open: sharing?.studyId === studyId,
-                            onOpen: (nodeId, copyKif) => setSharing({ studyId, nodeId, copyKif }),
+                            onOpen: (nodeId, copyKif, returnFocusTo) =>
+                                setSharing({ studyId, nodeId, copyKif, returnFocusTo }),
                         }}
                         newNote={newNote}
                         originLink={renderOriginLink(state.doc.origin)}
@@ -913,6 +914,7 @@ export default function StudyPage(): ReactElement {
                                 ? { login: goToLogin, copyKif: sharing.copyKif }
                                 : undefined
                         }
+                        returnFocusTo={sharing.returnFocusTo}
                         onClose={() => setSharing(null)}
                     />
                 )}

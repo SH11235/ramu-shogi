@@ -6,8 +6,8 @@
  * 評価値（対局時の評価値）がある棋譜では、別の列として並べる。
  *
  * 「本譜」は開始局面から先頭の子をたどった手順（取り込んだ直後は、対局の手順）を指す。
- * 変化の中の枝分かれは、どの枝も「変化」として個別に消せる。見ている変化は本譜と
- * 入れ替えられ、入れ替えられた元の本譜は変化として残る（ほかの変化と同じく消せる）。
+ * 本譜は見ている手から先を消せる。変化の中の枝分かれは、どの枝も「変化」として個別に消せる。
+ * 見ている変化は本譜と入れ替えられ、入れ替えられた元の本譜は変化として残る。
  */
 
 import type {
@@ -64,11 +64,13 @@ interface StudyMoveListProps {
     onBackToMainLine: () => void;
     /** いま見ている手順を本譜にする（元の本譜は変化として残る）。 */
     onPromoteToMainLine?: () => void;
-    /** 変化（そのノードと配下）の削除を求める。確認は呼び出し側で行う。 */
+    /** 手（そのノードと配下）の削除を求める。確認は呼び出し側で行う。 */
     onRequestDeleteVariation?: (nodeId: string, opener: HTMLButtonElement) => void;
     currentMoveButtonRef?: Ref<HTMLButtonElement>;
     treeButtonRef?: Ref<HTMLButtonElement>;
     onOpenTree?: () => void;
+    /** 手が 1 つも無いノートで、1 手目が入る場所に出す案内。編集できないノートでは渡さない。 */
+    emptyHint?: string;
     /**
      * 見出しの行を省き、「木で見る」を本譜・変化の行の右端に置く（スマートフォン。表示を切り替える
      * タブが欄の名前を兼ね、盤の下の高さが足りないため）。本譜に戻る操作は局面の移動の行に任せる。
@@ -179,6 +181,7 @@ export function StudyMoveList({
     currentMoveButtonRef,
     treeButtonRef,
     onOpenTree,
+    emptyHint,
     compact = false,
     allowScrollChaining = false,
     className,
@@ -214,7 +217,6 @@ export function StudyMoveList({
           }
         : undefined;
     const onMainLine = line.every((nodeId) => mainLineIds.has(nodeId));
-    // いま見ている枝の、直近の分岐点から先（本譜は消せないので、本譜の上なら null）。
     const deletableHeadId = studyDeletableBranchHead(doc.tree, currentNodeId, mainLineIds);
 
     const selectedIndex = line.indexOf(currentNodeId);
@@ -330,7 +332,11 @@ export function StudyMoveList({
                     <StudyIconButton
                         data-usage-action="study.delete_variation"
                         className={iconClass}
-                        label={t("study.moveList.deleteCurrentVariationButton")}
+                        label={
+                            mainLineIds.has(deletableHeadId)
+                                ? t("study.moveList.deleteFromMoveButton")
+                                : t("study.moveList.deleteCurrentVariationButton")
+                        }
                         onClick={(event) =>
                             onRequestDeleteVariation(deletableHeadId, event.currentTarget)
                         }
@@ -514,6 +520,11 @@ export function StudyMoveList({
                             selected={comparing ? comparison.selected : undefined}
                         />
                     ))}
+                    {emptyHint && line.length === 1 && (
+                        <li className="flex min-h-8 items-center px-1.5 text-sm text-wafuu-sumi-light">
+                            {emptyHint}
+                        </li>
+                    )}
                 </ol>
             </div>
         </section>

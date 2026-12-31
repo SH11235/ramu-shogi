@@ -2,7 +2,10 @@
  * スマートフォンの表示の切り替えの行に置く、下から出す 2 つの一覧。
  *
  * - 「コピー ▾」: よく使う棋譜・局面の書き出しだけを集める。
- * - 「操作」: 解析の設定を一番上に置き（スクロールせずに届く）、この局面での操作とノートの操作を続ける。
+ * - 「操作」: 解析の設定を一番上に置き、この局面での操作とノートの操作を続ける。どの項目も、低い画面でも
+ *   送らずに見える数に収める（キーボードの操作の説明は、指で使う画面では出さない）。
+ *
+ * ノートの操作は 2 列に並べる。横に倒した画面では高さが無いので、一覧の全体を 2 列にする。
  *
  * まとまりは見出しではなく区切りの線で分け、項目の名前に対象を入れる（PC の盤の下の行と同じ言い方）。
  */
@@ -10,8 +13,7 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
-import { useId, useRef, useState } from "react";
-import { KifuKeyboardHelpDialog, KifuKeyboardIcon, useKifuKeyboardHelp } from "../KifuKeyboardHelp";
+import { useRef, useState } from "react";
 import { BottomSheet } from "../shogi-match/components/BottomSheet";
 import {
     ChevronDownIcon,
@@ -56,6 +58,11 @@ const TRIGGER_CLASS =
     "inline-flex h-10 shrink-0 items-center justify-center gap-0.5 whitespace-nowrap rounded-md border border-border bg-background text-sm text-wafuu-sumi transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const ICON_SLOT_CLASS = "flex w-4 shrink-0 justify-center text-wafuu-sumi-light";
 const DIVIDER_CLASS = "mt-1 border-t border-border pt-1";
+const LANDSCAPE_COLUMNS_CLASS =
+    "landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:items-start landscape-phone:gap-x-2";
+/** 横に倒した画面で隣の列に並ぶまとまり。上の線と余白を外して、隣の列と行をそろえる。 */
+const LANDSCAPE_INLINE_CLASS =
+    "landscape-phone:mt-0 landscape-phone:border-t-0 landscape-phone:pt-0";
 
 /**
  * 「操作」のボタンから開く一覧の器。項目を押したら閉じてから動かす。
@@ -68,6 +75,7 @@ function MobileSheet({
     triggerContent,
     triggerTrailingIcon,
     triggerId,
+    needsAttention = false,
     onOpenChange,
     children,
 }: {
@@ -82,6 +90,8 @@ function MobileSheet({
     /** ラベルの右に置く印。幅の狭い画面でも外さない。 */
     triggerTrailingIcon?: ReactNode;
     triggerId?: string;
+    /** 中に対応が要ることがある。ボタンに印を付ける。 */
+    needsAttention?: boolean;
     onOpenChange?: (open: boolean) => void;
     children: (close: CloseThen) => ReactNode;
 }): ReactElement {
@@ -92,7 +102,12 @@ function MobileSheet({
         if (!list || !focusOnMount.current) return;
         focusOnMount.current = false;
         setTimeout(
-            () => list.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus(),
+            () =>
+                list
+                    .querySelector<HTMLButtonElement>(
+                        "button:not(:disabled):not([data-menu-info] *)",
+                    )
+                    ?.focus(),
             0,
         );
     };
@@ -134,10 +149,15 @@ function MobileSheet({
                     <button
                         id={triggerId}
                         type="button"
-                        aria-label={triggerLabel}
+                        aria-label={
+                            needsAttention
+                                ? `${triggerLabel}${t("study.saveStatus.needsAttentionLabel")}`
+                                : triggerLabel
+                        }
                         title={triggerLabel}
                         className={cn(
                             TRIGGER_CLASS,
+                            "relative",
                             triggerTrailingIcon
                                 ? "pr-1.5 pl-2.5 max-[26.25em]:min-w-10 max-[26.25em]:px-1.5"
                                 : "min-w-10 px-1.5",
@@ -145,6 +165,12 @@ function MobileSheet({
                     >
                         {triggerContent}
                         {triggerTrailingIcon}
+                        {needsAttention && (
+                            <span
+                                aria-hidden="true"
+                                className="absolute top-1 right-1 h-2 w-2 rounded-full bg-status-warning ring-2 ring-background"
+                            />
+                        )}
                     </button>
                 ) : (
                     <button
@@ -158,7 +184,10 @@ function MobileSheet({
                 )
             }
         >
-            <div ref={focusFirstItem} className="-mx-1 flex flex-col">
+            <div
+                ref={focusFirstItem}
+                className="-mx-1 flex flex-col [@media(max-height:700px)]:-my-2"
+            >
                 {children(close)}
             </div>
         </BottomSheet>
@@ -279,7 +308,7 @@ export function StudyMobileCopyMenu({
                     },
                 ];
                 return (
-                    <>
+                    <div className={LANDSCAPE_COLUMNS_CLASS}>
                         {row(
                             t("study.mobileMenu.copyKifuGroupLabel"),
                             <CopyIcon />,
@@ -300,7 +329,7 @@ export function StudyMobileCopyMenu({
                                 close,
                             )}
                         {onSaveKifu && (
-                            <div className={DIVIDER_CLASS}>
+                            <div className={cn(DIVIDER_CLASS, LANDSCAPE_INLINE_CLASS)}>
                                 {row(
                                     t("study.mobileMenu.saveKifuGroupLabel"),
                                     <DownloadIcon />,
@@ -319,7 +348,7 @@ export function StudyMobileCopyMenu({
                             </button>
                         )}
                         {onPlayFromPosition && (
-                            <div className={DIVIDER_CLASS}>
+                            <div className={cn(DIVIDER_CLASS, LANDSCAPE_INLINE_CLASS)}>
                                 {renderItem(
                                     {
                                         label: t("study.mobileMenu.playFromPositionButton"),
@@ -335,7 +364,7 @@ export function StudyMobileCopyMenu({
                                 {csaUnavailableReason}
                             </p>
                         )}
-                    </>
+                    </div>
                 );
             }}
         </MobileSheet>
@@ -349,8 +378,12 @@ interface StudyMobileMenuProps {
     positionItems?: StudyMobileMenuItem[];
     /** ノートの操作（新しいノート・共有・表題の変更・盤の反転など）。 */
     noteItems?: StudyMobileMenuItem[];
-    /** 一覧の下に小さく出す、ノートの情報（対局者・保存先など）。 */
-    info?: ReactNode;
+    /** 一覧の先頭に小さく出す、ノートの情報（表題・対局者・保存先など）。 */
+    info?: (
+        closeThen: (run: () => void, focusAfterClose?: () => HTMLElement | null) => void,
+    ) => ReactNode;
+    /** 対応が要ること（保存の失敗など）が `info` にある。 */
+    needsAttention?: boolean;
     /** 開いているかどうかを知らせる（開いている間、画面側は矢印キーでの局面の移動を止める）。 */
     onOpenChange?: (open: boolean) => void;
     /** 「操作」のボタンの id（メニューから開いたダイアログを閉じたとき、フォーカスを戻す先）。 */
@@ -363,70 +396,69 @@ export function StudyMobileMenu({
     positionItems = [],
     noteItems = [],
     info,
+    needsAttention,
     onOpenChange,
     triggerId,
 }: StudyMobileMenuProps): ReactElement {
-    const fallbackTriggerId = useId();
-    const openerId = triggerId ?? fallbackTriggerId;
-    const keyboardHelp = useKifuKeyboardHelp();
-    const helpItem: StudyMobileMenuItem = {
-        label: t("uiMisc.kifuKeyboardHelp.title"),
-        icon: <KifuKeyboardIcon />,
-        runAfterClose: true,
-        run: () => {
-            const opener = document.getElementById(openerId);
-            if (opener) keyboardHelp.show(opener);
-        },
-    };
     return (
-        <>
-            <MobileSheet
-                title={t("study.mobileMenu.actionsTitle")}
-                triggerLabel={t("study.mobileMenu.actionsTriggerLabel")}
-                triggerContent={t("study.mobileMenu.actionsButton")}
-                triggerId={openerId}
-                onOpenChange={onOpenChange}
-            >
-                {(close) => {
-                    const groups = [
-                        {
-                            key: "analysis",
-                            items: analysisSettings
-                                ? [
-                                      {
-                                          label: t("study.mobileMenu.analysisSettingsMenuLabel"),
-                                          icon: <SettingsIcon />,
-                                          note: (
-                                              <StudySettingsSummary
-                                                  summary={analysisSettings.summary}
-                                              />
-                                          ),
-                                          run: analysisSettings.run,
-                                      },
-                                  ]
-                                : [],
-                        },
-                        { key: "position", items: positionItems },
-                        { key: "note", items: [...noteItems, helpItem] },
-                    ].filter((group) => group.items.length > 0);
-                    return (
-                        <>
+        <MobileSheet
+            title={t("study.mobileMenu.actionsTitle")}
+            triggerLabel={t("study.mobileMenu.actionsTriggerLabel")}
+            triggerContent={t("study.mobileMenu.actionsButton")}
+            triggerId={triggerId}
+            needsAttention={needsAttention}
+            onOpenChange={onOpenChange}
+        >
+            {(close) => {
+                const groups = [
+                    {
+                        key: "analysis",
+                        items: analysisSettings
+                            ? [
+                                  {
+                                      label: t("study.mobileMenu.analysisSettingsMenuLabel"),
+                                      icon: <SettingsIcon />,
+                                      note: (
+                                          <StudySettingsSummary
+                                              summary={analysisSettings.summary}
+                                          />
+                                      ),
+                                      run: analysisSettings.run,
+                                  },
+                              ]
+                            : [],
+                    },
+                    { key: "position", items: positionItems },
+                    { key: "note", items: noteItems },
+                ].filter((group) => group.items.length > 0);
+                return (
+                    <>
+                        {info && (
+                            <div
+                                data-menu-info=""
+                                className="mb-1 border-b border-border px-1 pb-2"
+                            >
+                                {info((run, focusAfterClose) => close(run, focusAfterClose)())}
+                            </div>
+                        )}
+                        <div className={LANDSCAPE_COLUMNS_CLASS}>
                             {groups.map((group, index) => (
                                 <div
                                     key={group.key}
-                                    className={index > 0 ? DIVIDER_CLASS : undefined}
+                                    className={cn(
+                                        index > 0 && DIVIDER_CLASS,
+                                        group.key === "note"
+                                            ? "grid grid-cols-2 gap-x-2 landscape-phone:col-span-2"
+                                            : LANDSCAPE_INLINE_CLASS,
+                                    )}
                                 >
                                     {group.items.map((item) => renderItem(item, close))}
                                 </div>
                             ))}
-                            {info && (
-                                <div className="mt-1 border-t border-border px-1 pt-2">{info}</div>
-                            )}
-                        </>
-                    );
-                }}
-            </MobileSheet>
-            <KifuKeyboardHelpDialog help={keyboardHelp} />
-        </>
+                        </div>
+                    </>
+                );
+            }}
+        </MobileSheet>
     );
 }

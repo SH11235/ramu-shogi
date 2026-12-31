@@ -2944,6 +2944,7 @@ export interface MessageArgs {
     "studiesPage.share.saveError": undefined;
     "studiesPage.share.savedMessage": undefined;
     "studiesPage.share.startAtPosition": undefined;
+    "studiesPage.share.visibilityHeading": undefined;
     "study.actionBar.copiedLabel": undefined;
     "study.actionBar.copyKifuButton": undefined;
     "study.actionBar.copyKifuButtonLabel": { "format": string | number };
@@ -3302,7 +3303,6 @@ export interface MessageArgs {
     "study.mobileLayout.movesTab": undefined;
     "study.mobileLayout.readingTabStatus": undefined;
     "study.mobileLayout.returnToMainLineButton": undefined;
-    "study.mobileLayout.returnToMainLineButtonLabel": undefined;
     "study.mobileLayout.viewTabsLabel": undefined;
     "study.mobileMenu.actionsButton": undefined;
     "study.mobileMenu.actionsTitle": undefined;
@@ -3525,6 +3525,7 @@ export interface MessageArgs {
     "study.saveStatus.genericLimitLabel": undefined;
     "study.saveStatus.layersLimitLabel": undefined;
     "study.saveStatus.lineLimitLabel": undefined;
+    "study.saveStatus.needsAttentionLabel": undefined;
     "study.saveStatus.nodesLimitLabel": undefined;
     "study.saveStatus.resultSizeLimitLabel": undefined;
     "study.saveStatus.retryButton": undefined;
@@ -3574,7 +3575,6 @@ export interface MessageArgs {
     "study.workspace.autoReadingFinishedShortNotice": undefined;
     "study.workspace.bookSaveError": undefined;
     "study.workspace.closeCommentButton": undefined;
-    "study.workspace.commentUnsavedButton": undefined;
     "study.workspace.copyError": undefined;
     "study.workspace.csaPassUnavailable": undefined;
     "study.workspace.draftLabel": undefined;
@@ -3605,9 +3605,9 @@ export interface MessageArgs {
     "study.workspace.rootSavedNotice": { "format": string | number };
     "study.workspace.senteTurnLabel": undefined;
     "study.workspace.sfenCopiedNotice": undefined;
-    "study.workspace.shareMenuLabel": undefined;
     "study.workspace.signInButton": undefined;
     "study.workspace.signedOutNotice": undefined;
+    "study.workspace.unrestoredVariationsLabel": { "count": number };
     "study.workspace.unrestoredVariationsNotice": { "count": number };
     "study.workspace.unsavedDraftLabel": undefined;
     "study.workspace.useMaterialAiButton": undefined;

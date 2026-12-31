@@ -1,6 +1,8 @@
 import { applyStudyOps, STUDY_LIMITS, type StudyDocument, studyChildNodeId } from "@shogi/app-core";
 import { act, renderHook } from "@testing-library/react";
+import { useState } from "react";
 import { expect, it, vi } from "vitest";
+import type { Message } from "../shogi-match/types";
 import { createTestStudy } from "./study-test-support";
 import { hiddenStudyPassBranches, visibleStudyTree } from "./studyPassVisibility";
 import { buildStudyViewTree } from "./studyView";
@@ -128,4 +130,54 @@ it("読み筋のうち足せる手は、ノートの手数の上限で切れる"
     };
     expect(added(doc)).toEqual(["5g5f", "8c8d"]);
     expect(added({ ...doc, tree: { ...doc.tree, nodes } })).toEqual(["5g5f"]);
+});
+
+function renderEditingWithMessage(legalMoves: string[]) {
+    const { doc } = createTestStudy();
+    const { tree } = buildStudyViewTree(doc, null);
+    const { mainLine } = hiddenStudyPassBranches(doc.tree, true);
+    return renderHook(() => {
+        const [message, onMessageChange] = useState<Message | null>(null);
+        const nav = useStudyNodeNavigation({
+            tree,
+            hiddenAncestors: new Map(),
+            mainLine,
+            initialNodeId: doc.tree.rootId,
+            onCurrentNodeChange: vi.fn(),
+            onLeave: vi.fn(),
+            onMessageChange,
+            locked: false,
+        });
+        const editing = useStudyMoveEditing({
+            doc,
+            tree,
+            visibleMainLine: null,
+            nav,
+            locked: false,
+            readOnly: false,
+            fetchLegalMoves: async () => legalMoves,
+            onApplyOps: vi.fn(),
+            onMessageChange,
+        });
+        return { editing, message, onMessageChange };
+    });
+}
+
+it("指せない手の知らせは、次に正しい手を指すと消える", async () => {
+    const { result } = renderEditingWithMessage(["5g5f"]);
+    await act(() => result.current.editing.board.handleSquareSelect("5g"));
+    await act(() => result.current.editing.board.handleSquareSelect("5e"));
+    expect(result.current.message?.text).toContain("合法手ではありません");
+    await act(() => result.current.editing.board.handleSquareSelect("5g"));
+    await act(() => result.current.editing.board.handleSquareSelect("5f"));
+    expect(result.current.message).toBeNull();
+});
+
+it("盤の外から出した知らせは、手を指しても残す", async () => {
+    const { result } = renderEditingWithMessage(["5g5f"]);
+    const notice: Message = { text: "上限に達しました", type: "warning" };
+    act(() => result.current.onMessageChange(notice));
+    await act(() => result.current.editing.board.handleSquareSelect("5g"));
+    await act(() => result.current.editing.board.handleSquareSelect("5f"));
+    expect(result.current.message).toBe(notice);
 });

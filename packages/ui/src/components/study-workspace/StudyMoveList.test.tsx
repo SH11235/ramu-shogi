@@ -137,3 +137,28 @@ it("長い棋譜で選択と読みが別のまとまりに移っても、元の�
     expect(screen.queryByText("+123")).toBeNull();
     expect(within(buttons[32] as HTMLElement).getByText("+456")).toBeTruthy();
 });
+
+it("手の無いノートでだけ、開始局面の下に案内を出す", () => {
+    const { doc, ids } = createTestStudy();
+    const { tree } = buildStudyViewTree(doc, null);
+    const list = (line: string[], emptyHint?: string) => (
+        <StudyMoveList
+            doc={doc}
+            tree={tree}
+            line={line}
+            currentNodeId={ids[0]}
+            mainLineIds={new Set(ids)}
+            comparison={{ ais: [], selected: [], setLimit: () => {}, toggle: () => {} }}
+            highlightKinds={new Map()}
+            emptyHint={emptyHint}
+            onSelect={() => {}}
+            onBackToMainLine={() => {}}
+        />
+    );
+    const { rerender } = render(list([ids[0]], "盤で指す"));
+    expect(screen.getByText("盤で指す")).toBeTruthy();
+    rerender(list(ids.slice(0, 2), "盤で指す"));
+    expect(screen.queryByText("盤で指す")).toBeNull();
+    rerender(list([ids[0]]));
+    expect(screen.queryByText("盤で指す")).toBeNull();
+});

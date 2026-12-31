@@ -124,8 +124,7 @@ function OpenStudyView({
         let view: StudyWorkspaceViewState | null = null;
         if (mode === "open") {
             try {
-                const stored = await sync.getViewState(studyId);
-                view = normalizeStoredStudyOpenView(stored.currentNodeId);
+                view = normalizeStoredStudyOpenView(await sync.getViewState(studyId));
             } catch {
                 view = null;
             }

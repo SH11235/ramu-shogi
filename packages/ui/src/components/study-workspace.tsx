@@ -123,9 +123,11 @@ import { STUDY_RETRY_HEADING_ID, StudyRetryPanel } from "./study-workspace/Study
 import { buildStudyReviewItems, StudyReviewList } from "./study-workspace/StudyReviewList";
 import {
     StudySaveIndicator,
-    StudySaveNotice,
+    StudySaveProblemBlock,
     StudySaveStrip,
+    StudyStatusDetails,
     type StudyWorkspaceSaveStatus,
+    studySaveProblem,
 } from "./study-workspace/StudySaveStatus";
 import { StudySettingsSummary } from "./study-workspace/StudySettingsSummary";
 import { StudyTitleDialog } from "./study-workspace/StudyTitleDialog";
@@ -302,7 +304,12 @@ interface StudyWorkspaceCommonProps {
     readOnly?: boolean;
     shareDialog?: {
         open: boolean;
-        onOpen: (nodeId: string, copyKif: () => Promise<boolean>) => void;
+        onOpen: (
+            nodeId: string,
+            copyKif: () => Promise<boolean>,
+            /** ダイアログを閉じたあとにフォーカスを戻す先。 */
+            returnFocusTo: () => HTMLElement | null,
+        ) => void;
     };
     /** 共有リンクが指定する局面。利用者が先に手送りした場合は移動しない。 */
     linkedNodeId?: string | null;
@@ -358,6 +365,10 @@ interface StudyWorkspaceViewProps extends StudyWorkspaceCommonProps {
     initialNodeId?: string | null;
     /** 見ている局面が変わった。 */
     onCurrentNodeChange?: (nodeId: string) => void;
+    /** 最初の盤の向きと、スマートフォンで最初に開くタブ（前回のもの）。 */
+    initialDisplay?: StudyDisplayView;
+    /** 盤の向きか、スマートフォンのタブを変えた。 */
+    onDisplayChange?: (changed: StudyDisplayView) => void;
     /** 詰み探索。渡さなければ出さない。 */
     mate?: StudyMateController;
 }
@@ -456,6 +467,8 @@ function StudyWorkspaceContent({
     onMessageChange,
     initialNodeId,
     onCurrentNodeChange,
+    initialDisplay,
+    onDisplayChange,
     mate,
 }: StudyWorkspaceViewProps & { visibility: ReturnType<typeof useVisibleStudyTree> }): ReactElement {
     const moveNotation = useMoveDisplayNotation();
@@ -650,12 +663,24 @@ function StudyWorkspaceContent({
         ...normalizeCandidateArrowSettings(storedDisplaySettings),
     };
 
-    const [flipBoard, setFlipBoard] = useState(false);
+    const [flipBoard, setFlipBoard] = useState(initialDisplay?.flipBoard ?? false);
+    const toggleFlipBoard = (): void => {
+        setFlipBoard(!flipBoard);
+        onDisplayChange?.({ flipBoard: !flipBoard });
+    };
     const [diagramSource, setDiagramSource] = useState<StudyDiagramSource | null>(null);
-    const [mobileTab, setMobileTab] = useState<StudyMobileTab>("candidates");
+    const [mobileTab, setMobileTab] = useState<StudyMobileTab>(
+        initialDisplay?.mobileTab ?? "candidates",
+    );
+    const selectMobileTab = (tab: StudyMobileTab): void => {
+        setMobileTab(tab);
+        if (tab !== mobileTab) onDisplayChange?.({ mobileTab: tab });
+    };
     const mobileMeasure = useStudyMobileMeasure(isMobile);
     // コメント欄は普段は畳んでおき、盤の上のボタンで開く（開いたままにすれば、手を送っても出続ける）。
     const [isCommentOpen, setIsCommentOpen] = useState(false);
+    /** 保存できていない書きかけを残したまま、コメント欄を閉じた局面（局面を移ると忘れる）。 */
+    const [closedUnsavedNodeId, setClosedUnsavedNodeId] = useState<string | null>(null);
     const commentToggleId = useId();
     // 対局時の評価値と解析の両方があるとき、評価値グラフでどちらを主の線にするか（null は自動）。
     const [graphPrimaryChoice, setGraphPrimaryChoice] = useState<StudyGraphSeries | null>(null);
@@ -673,6 +698,7 @@ function StudyWorkspaceContent({
     const [isNewNoteOpen, setIsNewNoteOpen] = useState(false);
     const mobileMenuTriggerId = useId();
     const mobileCopyTriggerId = useId();
+    const shareButtonId = useId();
     const treeSettingsId = useId();
     const startButtonId = useId();
     const emptyStartButtonId = useId();
@@ -753,6 +779,7 @@ function StudyWorkspaceContent({
             leaveCountRef.current += 1;
             setAutoFinishedNodeId(null);
             setFinishedElsewhere(null);
+            setClosedUnsavedNodeId(null);
             // 長すぎて保存できていないコメントを残して移るときは、黙って移らず知らせる。
             const draft = comments.drafts.get(leaving.id);
             if (draft !== undefined && isStudyCommentOverLimit(draft.text)) {
@@ -2038,12 +2065,46 @@ function StudyWorkspaceContent({
     })();
     const savedComment = storedNode?.comment ?? "";
     // 書きかけが保存できていない手（長すぎる・別の画面の変更とぶつかった）では、利用者の対応が
-    // 要るので、畳んでいても開いて見せる。
+    // 要るので、その手へ移ったら開いて見せる。その場で閉じたら、移るまで開き直さない。
     const commentNeedsAttention = comments.unsaved.has(currentNodeId);
-    // 開いて見せたら、開いたままにする（対応が済んだ瞬間に、入力中の欄が閉じてしまわないように）。
-    if (commentNeedsAttention && !isCommentOpen) setIsCommentOpen(true);
+    if (commentNeedsAttention && !isCommentOpen && closedUnsavedNodeId !== currentNodeId) {
+        setIsCommentOpen(true);
+    }
     // コメントは見ている手のものなので、盤にその先の局面を出している間はしまう。
-    const showsComment = !boardIsAhead && (isCommentOpen || commentNeedsAttention);
+    const showsComment = !boardIsAhead && isCommentOpen;
+    const closeComment = (): void => {
+        setIsCommentOpen(false);
+        setClosedUnsavedNodeId(currentNodeId);
+    };
+    const openComment = (): void => {
+        setIsCommentOpen(true);
+        setClosedUnsavedNodeId(null);
+    };
+    /** コメントの入力欄。続きを書けるよう、カーソルを末尾に置く。 */
+    const commentInput = (): HTMLTextAreaElement | null => {
+        const input = document.querySelector<HTMLTextAreaElement>(
+            "#study-comment:not([hidden]) textarea",
+        );
+        input?.setSelectionRange(input.value.length, input.value.length);
+        return input;
+    };
+    const focusCommentInput = (): void => {
+        requestAnimationFrame(() => commentInput()?.focus({ preventScroll: true }));
+    };
+    const unsavedCommentNodeId = commentNeedsAttention
+        ? currentNodeId
+        : [...comments.unsaved.keys()].find((id) => tree.nodes.has(id));
+    /** 保存できていないコメントの手へ移り、その欄を開く。 */
+    const openUnsavedComment =
+        unsavedCommentNodeId === undefined ||
+        locked ||
+        (boardIsAhead && unsavedCommentNodeId === currentNodeId)
+            ? undefined
+            : () => {
+                  if (unsavedCommentNodeId !== currentNodeId) navigateTo(unsavedCommentNodeId);
+                  openComment();
+                  focusCommentInput();
+              };
     // PC の右の列は列の中で送るので、送ったあとで開くと、列の先頭に重ねたコメント欄が見えないまま
     // になる。開いたときに、列の中だけを送って見せる（`scrollIntoView` はページ全体まで動かす）。
     useEffect(() => {
@@ -2060,22 +2121,26 @@ function StudyWorkspaceContent({
         <StudyIconButton
             data-usage-action="study.comment_toggle"
             label={
-                commentNeedsAttention
-                    ? t("study.workspace.commentUnsavedButton")
-                    : showsComment
-                      ? t("study.workspace.closeCommentButton")
-                      : hasCommentDraft
-                        ? t("study.workspace.openCommentWithDraftButton")
-                        : savedComment !== ""
-                          ? t("study.workspace.openCommentWithTextButton")
-                          : t("study.workspace.openCommentButton")
+                showsComment
+                    ? t("study.workspace.closeCommentButton")
+                    : hasCommentDraft
+                      ? t("study.workspace.openCommentWithDraftButton")
+                      : savedComment !== ""
+                        ? t("study.workspace.openCommentWithTextButton")
+                        : t("study.workspace.openCommentButton")
             }
             pressed={showsComment}
             aria-expanded={showsComment}
             aria-controls="study-comment"
-            // 対応が要る書きかけがある間は、閉じられない。
-            disabled={commentNeedsAttention || boardIsAhead}
-            onClick={() => setIsCommentOpen(!showsComment)}
+            disabled={boardIsAhead}
+            onClick={() => {
+                if (showsComment) {
+                    closeComment();
+                    return;
+                }
+                openComment();
+                focusCommentInput();
+            }}
             id={commentToggleId}
             className="relative"
         >
@@ -2158,7 +2223,7 @@ function StudyWorkspaceContent({
                     data-usage-action="study.flip_board"
                     label={t("study.workspace.flipBoardButton")}
                     pressed={flipBoard}
-                    onClick={() => setFlipBoard(!flipBoard)}
+                    onClick={toggleFlipBoard}
                 >
                     <FlipIcon />
                 </StudyIconButton>
@@ -2199,7 +2264,7 @@ function StudyWorkspaceContent({
     const verdictCounts = countStudyVerdicts(reviewItems);
     const startRetry = (): void => {
         // 盤の下に解き直しの欄を出す表示へ移る。
-        setMobileTab("candidates");
+        selectMobileTab("candidates");
         retry.start();
         focusRetryHeading();
     };
@@ -2313,6 +2378,7 @@ function StudyWorkspaceContent({
                           setDeleteTargetId(targetId);
                       }
             }
+            emptyHint={editingDisabled ? undefined : t("study.moveList.emptyBoardMessage")}
             treeButtonRef={treeOpener}
             onOpenTree={() => setIsTreeOpen(true)}
             compact={isMobile}
@@ -2574,10 +2640,14 @@ function StudyWorkspaceContent({
                                     readKind: answerKind,
                                     following: followEnabled,
                                     canRead: !editingDisabled && !modeLocked,
+                                    // PC は隣の棋譜の欄に同じ案内が見えている。
+                                    beforeFirstMove:
+                                        isMobile && line.length === 1 && !editingDisabled,
                                 }),
                                 // PC はグラフの見出しに同じボタンが見えている。
                                 start:
                                     isMobile &&
+                                    line.length > 1 &&
                                     answerKind === "read" &&
                                     !editingDisabled &&
                                     analysis.mode === null &&
@@ -2648,8 +2718,9 @@ function StudyWorkspaceContent({
             disabled={editingDisabled}
             readOnly={readOnly}
             baseConfirmed={commentBaseConfirmed}
+            compact={isMobile}
             onDone={() => {
-                setIsCommentOpen(false);
+                closeComment();
                 // 閉じると入力欄ごと消えるので、開いたボタンへ戻す（キーボード操作の続きのため）。
                 // スマートフォンにはコメントのボタンが無いので、開いた「操作」へ戻す。
                 requestAnimationFrame(() =>
@@ -2661,17 +2732,56 @@ function StudyWorkspaceContent({
             }}
         />
     );
+    const saveProblem = readOnly
+        ? null
+        : studySaveProblem(saveStatus, {
+              // 編集できない間は、再送とノートの破棄も止める（残すのは「ログインし直す」だけ）。
+              onRetry: locked ? undefined : onRetrySave,
+              onDiscard: locked ? undefined : onDiscard,
+              localOnly,
+          });
+    const unrestoredText =
+        unrestoredCount > 0
+            ? t("study.workspace.unrestoredVariationsNotice", { count: unrestoredCount })
+            : null;
+    // 起きたときに一度知らせ、あとは保存の状態の場所（スマートフォンは「操作」の中）に出し続ける。
+    const statusNotice: Message | null = saveProblem
+        ? { text: saveProblem.text, type: saveProblem.tone }
+        : unrestoredText !== null
+          ? { text: unrestoredText, type: "warning" }
+          : null;
+    const notifyStatus = useEffectEvent(() => {
+        if (statusNotice === null) return;
+        // 保存できなかった操作の理由が出ていれば、そちらを残す。
+        onMessageChange((current) => (current?.type === "error" ? current : statusNotice));
+    });
+    const statusNoticeText = statusNotice?.text ?? null;
+    useEffect(() => {
+        if (statusNoticeText !== null) notifyStatus();
+    }, [statusNoticeText]);
     const metaRow = (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-xs text-wafuu-sumi-light">
             {playersLabel && <span className="truncate">{playersLabel}</span>}
             <span className="truncate">{originLink ?? studyOriginLabel(doc.origin)}</span>
             <StudyGameInfo meta={doc.meta} originKind={doc.origin.kind} />
             {readOnly && <span>{t("study.workspace.readOnlyLabel")}</span>}
+            {unrestoredText !== null && (
+                <StudyStatusDetails
+                    label={t("study.workspace.unrestoredVariationsLabel", {
+                        count: unrestoredCount,
+                    })}
+                    tone="warning"
+                >
+                    <p>{unrestoredText}</p>
+                </StudyStatusDetails>
+            )}
             {!readOnly && (
                 <StudySaveIndicator
                     status={saveStatus}
                     onLogin={onLogin}
                     localOnly={localOnly}
+                    problem={saveProblem}
+                    onOpenUnsavedComment={openUnsavedComment}
                     className="md:ml-auto"
                 />
             )}
@@ -2680,6 +2790,8 @@ function StudyWorkspaceContent({
     // 取り込んだ経路の名前（「貼り付けた棋譜」など）は、狭いメニューでは何の情報か読み取れないので
     // 出さない。元の棋譜へのリンクがあるときだけ置く。
     const mobileMenuInfo = (
+        closeThen: (run: () => void, focusAfterClose?: () => HTMLElement | null) => void,
+    ) => (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-xs text-wafuu-sumi-light">
             {/* スマートフォンではページの見出しを省くので、開いているノートの表題はここで確かめる。 */}
             {/* メニューを開いたときだけ出るので、省略せずに折り返して全文を見せる。 */}
@@ -2690,9 +2802,23 @@ function StudyWorkspaceContent({
             {originLink && <span className="truncate">{originLink}</span>}
             <StudyGameInfo meta={doc.meta} originKind={doc.origin.kind} />
             {readOnly && <span>{t("study.workspace.readOnlyLabel")}</span>}
-            {/* 保存の状態の帯はメニューの幕の後ろに隠れるので、帯を出している間もここに出す。 */}
-            {!readOnly && (
-                <StudySaveIndicator status={saveStatus} onLogin={onLogin} localOnly={localOnly} />
+            {saveProblem ? (
+                <StudySaveProblemBlock problem={saveProblem} onAction={closeThen} />
+            ) : (
+                !readOnly && (
+                    <StudySaveIndicator
+                        status={saveStatus}
+                        onLogin={onLogin}
+                        localOnly={localOnly}
+                        onOpenUnsavedComment={
+                            openUnsavedComment &&
+                            (() => closeThen(openUnsavedComment, commentInput))
+                        }
+                    />
+                )
+            )}
+            {unrestoredText !== null && (
+                <p className="w-full text-status-warning">{unrestoredText}</p>
             )}
         </div>
     );
@@ -2710,7 +2836,12 @@ function StudyWorkspaceContent({
         : undefined;
     const openShare =
         shareDialog && !readOnly
-            ? () => shareDialog.onOpen(currentNodeId, () => copyKifu("kif", false))
+            ? () =>
+                  shareDialog.onOpen(
+                      currentNodeId,
+                      () => copyKifu("kif", false),
+                      () => document.getElementById(isMobile ? mobileMenuTriggerId : shareButtonId),
+                  )
             : undefined;
     // ログインが切れている間は出さない（持ち主を確かめられないノートを、このあとログインする別の
     // アカウントのノートとして写させない）。
@@ -2721,6 +2852,7 @@ function StudyWorkspaceContent({
             triggerId={mobileMenuTriggerId}
             // スマートフォンでは表題・解析の設定・盤の反転と、対局者・保存先の行を画面に出さず、ここに置く。
             info={mobileMenuInfo}
+            needsAttention={saveProblem !== null || comments.unsaved.size > 0}
             analysisSettings={
                 editingDisabled
                     ? undefined
@@ -2751,18 +2883,13 @@ function StudyWorkspaceContent({
                           : savedComment !== ""
                             ? t("study.workspace.hasCommentLabel")
                             : undefined,
-                    // 対応が要る書きかけがある間は、閉じられない。ログインが切れている間は、コメント欄の
-                    // ある表示の場所ごと操作を止めているので、開いても入れない。
-                    disabled: commentNeedsAttention || locked || boardIsAhead,
-                    run: () => setIsCommentOpen(!showsComment),
+                    // ログインが切れている間は、コメント欄のある表示の場所ごと操作を止めているので、
+                    // 開いても入れない。
+                    disabled: locked || boardIsAhead,
+                    run: showsComment ? closeComment : openComment,
                     // 開いたら、読み上げでも開いたことが分かるよう、コメント欄へ移す（一覧が閉じきる前に
                     // 「完了」で閉じていたら移さない）。
-                    focusAfterClose: showsComment
-                        ? undefined
-                        : () =>
-                              document.querySelector<HTMLElement>(
-                                  "#study-comment:not([hidden]) textarea",
-                              ),
+                    focusAfterClose: showsComment ? undefined : commentInput,
                 },
             ]}
             noteItems={[
@@ -2778,7 +2905,7 @@ function StudyWorkspaceContent({
                 ...(openShare
                     ? [
                           {
-                              label: t("study.workspace.shareMenuLabel"),
+                              label: t("study.workspaceHeader.shareButton"),
                               icon: <ShareIcon />,
                               run: openShare,
                           },
@@ -2798,7 +2925,7 @@ function StudyWorkspaceContent({
                         ? t("study.workspace.resetBoardButton")
                         : t("study.workspace.flipBoardButton"),
                     icon: <FlipIcon />,
-                    run: () => setFlipBoard(!flipBoard),
+                    run: toggleFlipBoard,
                 },
             ]}
         />
@@ -2874,29 +3001,12 @@ function StudyWorkspaceContent({
                         readOnly={readOnly}
                         onCommitTitle={commitTitle}
                         onOpenShare={openShare}
+                        shareButtonId={shareButtonId}
                         onOpenNewNote={openNewNote}
                         settingsSummary={analysis.settingsSummary}
                         onOpenSettings={() => setIsSettingsOpen(true)}
                         metaRow={metaRow}
                     />
-                )}
-
-                {/* 編集できない間は、再送とノートの破棄も止める（残すのは「ログインし直す」だけ）。 */}
-                {!readOnly && (
-                    <StudySaveNotice
-                        status={saveStatus}
-                        onRetry={locked ? undefined : onRetrySave}
-                        onDiscard={locked ? undefined : onDiscard}
-                        localOnly={localOnly}
-                    />
-                )}
-
-                {unrestoredCount > 0 && (
-                    <output className="block rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning">
-                        {t("study.workspace.unrestoredVariationsNotice", {
-                            count: unrestoredCount,
-                        })}
-                    </output>
                 )}
 
                 {locked && (
@@ -2935,7 +3045,7 @@ function StudyWorkspaceContent({
                     {isMobile ? (
                         <StudyMobileLayout
                             tab={mobileTab}
-                            onTabChange={setMobileTab}
+                            onTabChange={selectMobileTab}
                             leading={mobileLeading}
                             measure={mobileMeasure}
                             locked={locked}
@@ -3092,7 +3202,11 @@ function StudyWorkspaceContent({
                 onSaveImage={onSaveImageFile}
                 returnFocusId={isMobile ? mobileCopyTriggerId : diagramButtonId}
             />
-            <StudyNotice message={message} onDismiss={() => onMessageChange(null)} />
+            <StudyNotice
+                message={message}
+                isMobile={isMobile}
+                onDismiss={() => onMessageChange(null)}
+            />
 
             {newNote && !locked && (
                 <StudyNewNoteDialog
@@ -3189,7 +3303,7 @@ function StudyWorkspaceContent({
             <StudyTreeDialog
                 open={isTreeOpen}
                 onOpenChange={(open) => {
-                    if (!open && isMobile) setMobileTab("moves");
+                    if (!open && isMobile) selectMobileTab("moves");
                     setIsTreeOpen(open);
                 }}
                 tree={tree}
@@ -3261,6 +3375,7 @@ function StudyWorkspaceContent({
                 tree={fullTree}
                 open={deleteDialogTargetId !== null}
                 targetId={deleteTargetId}
+                onMainLine={deleteTargetId !== null && mainLine.has(deleteTargetId)}
                 onCancel={() => setDeleteTargetId(null)}
                 onConfirm={confirmDeleteVariation}
                 returnFocusTo={() =>
@@ -3300,8 +3415,16 @@ function StudyWorkspaceContent({
     );
 }
 
+/** 局面のほかに、ノートごとに覚えておく見せ方。 */
+interface StudyDisplayView {
+    /** 盤を反転しているか。 */
+    flipBoard?: boolean;
+    /** スマートフォンで開いているタブ。 */
+    mobileTab?: StudyMobileTab;
+}
+
 /** ノートごとに覚えておく表示の状態。 */
-export interface StudyWorkspaceViewState {
+export interface StudyWorkspaceViewState extends StudyDisplayView {
     /** 見ていた局面（保存用の `nodeId`）。 */
     currentNodeId: string | null;
     /** 観戦から指定された局面は、盤を表示してから通常の復帰先にする。 */
@@ -3320,12 +3443,12 @@ export interface StudyWorkspaceProps extends StudyWorkspaceCommonProps {
     /** 解析の区切り（完了・中止）。送信待ちをすぐ流すのに使う。 */
     onFlush?: () => void;
     /**
-     * 前回見ていた局面。最初の表示にだけ使う。
+     * 前回見ていた局面と見せ方。最初の表示にだけ使う。
      * 保存先は呼び出し側が持つ（Web は保存層の `getViewState` / `setViewState`）。
      */
     initialView?: StudyWorkspaceViewState | null;
-    /** 表示の状態が変わった。呼び出し側が保存する。 */
-    onViewChange?: (view: StudyWorkspaceViewState) => void;
+    /** 表示の状態のうち `changed` の項目が変わった。呼び出し側が、ほかの項目を残して保存する。 */
+    onViewChange?: (changed: Partial<StudyWorkspaceViewState>) => void;
     /**
      * 呼び出し側から出す通知（保存できなかった操作の理由など）。`id` が変わるたびに出す。
      */
@@ -3505,6 +3628,8 @@ export function StudyWorkspace({
                 onMessageChange={setMessage}
                 initialNodeId={initialView?.currentNodeId ?? null}
                 onCurrentNodeChange={(nodeId) => onViewChange?.({ currentNodeId: nodeId })}
+                initialDisplay={initialView ?? undefined}
+                onDisplayChange={onViewChange}
             />
             <MatchNnueDownloadDialog
                 state={download}

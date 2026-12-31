@@ -13,18 +13,22 @@ export function studyCandidatesEmptyText({
     readKind,
     following,
     canRead,
+    beforeFirstMove = false,
 }: {
     readKind: StudyReadKind;
     /** 「解析」が入っている。 */
     following: boolean;
     /** この局面を読み始められる。 */
     canRead: boolean;
+    /** 手が 1 つも無く、盤で指すと 1 手目が入る。同じ案内が棋譜の欄に見えている画面では渡さない。 */
+    beforeFirstMove?: boolean;
 }): string {
     if (readKind === "mate") {
         return following
             ? t("study.candidates.checkingMateLabel")
             : t("study.readMode.mateDescription");
     }
+    if (beforeFirstMove && !following) return t("study.moveList.emptyBoardMessage");
     return following || !canRead
         ? t("study.positionBand.unanalyzedLabel")
         : t("study.candidates.emptyLabel");

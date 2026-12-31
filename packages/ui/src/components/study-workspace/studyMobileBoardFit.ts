@@ -20,8 +20,8 @@ const MOBILE_LOWER_HEIGHT = lowerHeight(3);
 const MOBILE_LOWER_ONE_ROW_HEIGHT = lowerHeight(1);
 // 横向きなど、それも入らない高さで残す下限は、局面の帯と読み方の 1 行と間の分。
 const MOBILE_LOWER_SHORT_HEIGHT = 48;
-// コメント欄の高さの下限（入力欄と、別の画面の変更との突き合わせの操作が収まる高さ）。
-const MOBILE_COMMENT_MIN_HEIGHT = 200;
+// コメント欄の高さの下限（見出しの行と、2 行の入力欄が収まる高さ）。
+const MOBILE_COMMENT_MIN_HEIGHT = 130;
 // 局面の移動の行の高さと、行どうしの間。
 const MOBILE_NAV_HEIGHT = 40;
 const MOBILE_ROW_GAP = 6;
