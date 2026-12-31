@@ -5,7 +5,7 @@ import type * as SeoCatalogs from "@shogi/i18n/seo";
 import { createServer } from "vite";
 import { workspaceAliases } from "../../../tooling/workspace-aliases";
 import { SIZES } from "./layout-fit";
-import { routeApi } from "./layout-setup";
+import { answerOnline, routeApi, setOffline } from "./layout-setup";
 import type * as PrerenderHtml from "./seo/prerender-html";
 import type * as RouteMeta from "./seo/route-meta";
 
@@ -17,6 +17,7 @@ test.skip(
 
 // 配備した環境は、ブラウザの言語に合わせた表示を返す
 test.use({ locale: "ja-JP" });
+test.beforeEach(({ context }) => answerOnline(context));
 
 /** `misses` 回目までのページの読み込みで、`file` に当たるアセットを 404 にする */
 async function missAssets(page: Page, file: RegExp, misses: number): Promise<() => number> {
@@ -225,7 +226,6 @@ for (const pending of [false, true]) {
 
 test("読み直しを待つ間に別の画面へ移りかけて、圏外で戻っても、通信が戻ると読み直して開く", async ({
     page,
-    context,
 }) => {
     const loads = await missAssets(page, WASM, 4);
     await page.route(/\/assets\/RshogiViewerListPage-[^/]+\.js$/, () => {});
@@ -236,13 +236,13 @@ test("読み直しを待つ間に別の画面へ移りかけて、圏外で戻�
     await page.waitForFunction(() => document.documentElement.dataset.staleReload);
     await page.getByRole("link", { name: "観戦", exact: true }).first().click();
     await page.waitForFunction(() => !document.documentElement.dataset.staleReload);
-    await context.setOffline(true);
+    await setOffline(page, true);
     await page.goBack();
     await expect(page).toHaveURL(/\/play$/);
     // 圏外の間は、読み直してブラウザのエラー画面にしない
     await page.waitForTimeout(5_000);
     expect(loads()).toBe(4);
-    await context.setOffline(false);
+    await setOffline(page, false);
     await expect.poll(loads, { timeout: 15_000 }).toBe(5);
     await expect(startButton(page)).toBeEnabled({ timeout: 15_000 });
 });

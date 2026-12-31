@@ -8,7 +8,7 @@ import {
     LANDSCAPE_SIZES,
     SIZES,
 } from "./layout-fit";
-import { installLayoutHooks, routeApi } from "./layout-setup";
+import { installLayoutHooks, routeApi, setOffline } from "./layout-setup";
 
 installLayoutHooks();
 
@@ -405,13 +405,12 @@ for (const [size, viewport] of Object.entries({
 for (const [size, viewport] of Object.entries({ laptop: SIZES.laptop, sp: SIZES.sp })) {
     test(`圏外で開けなかった画面は、通信が戻ると動かずに再読み込みを押せるようになる ${size}`, async ({
         page,
-        context,
     }) => {
         await page.setViewportSize(viewport);
         await page.goto(NO_PAGE);
         await page.getByRole("heading", { name: "ページが見つかりません" }).waitFor();
         await page.route(/\/StudiesPage[^/]*$/, (route) => route.abort());
-        await context.setOffline(true);
+        await setOffline(page, true);
         const menu = await openMenu(page);
         await menu.getByRole("link", { name: "研究ノート" }).click();
         const heading = page.getByRole("heading", { name: "読み込みエラー" });
@@ -421,7 +420,7 @@ for (const [size, viewport] of Object.entries({ laptop: SIZES.laptop, sp: SIZES.
         await expect(reload).toBeDisabled();
         await expect(page.getByRole("dialog")).toHaveCount(0);
         await expectStill({ 見出し: heading, 再読み込み: reload }, async () => {
-            await context.setOffline(false);
+            await setOffline(page, false);
             await expect(reload).toBeEnabled();
         });
         await page.unroute(/\/StudiesPage[^/]*$/);
@@ -429,3 +428,21 @@ for (const [size, viewport] of Object.entries({ laptop: SIZES.laptop, sp: SIZES.
         await page.getByRole("heading", { name: "研究ノート", exact: true }).waitFor();
     });
 }
+
+test("つながっているのに圏外と答え続けるブラウザでも、エラー画面の再読み込みを押せる", async ({
+    page,
+}) => {
+    await page.addInitScript(() =>
+        Object.defineProperty(navigator, "onLine", { get: () => false }),
+    );
+    await page.goto(NO_PAGE);
+    await page.getByRole("heading", { name: "ページが見つかりません" }).waitFor();
+    await page.route(/\/StudiesPage[^/]*$/, (route) => route.abort());
+    const menu = await openMenu(page);
+    await menu.getByRole("link", { name: "研究ノート" }).click();
+    await page.getByRole("heading", { name: "読み込みエラー" }).waitFor();
+    await expect(page.getByText("オフラインです")).toBeHidden();
+    await page.unroute(/\/StudiesPage[^/]*$/);
+    await page.getByRole("button", { name: "再読み込み" }).click();
+    await page.getByRole("heading", { name: "研究ノート", exact: true }).waitFor();
+});
