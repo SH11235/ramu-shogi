@@ -516,6 +516,15 @@ describe("usePlayScreen の開始局面の編集", () => {
         expect(options.applyEditedPosition).toHaveBeenCalledExactlyOnceWith(editOriginal);
     });
 
+    it.each(["closePositionEditor", "cancelPositionEditor"] as const)(
+        "%s で編集を閉じたら、編集中の知らせを設定へ持ち越さない",
+        (close) => {
+            const { hook, options } = renderPlayScreen({ playPhase: "editing" });
+            hook.result.current?.[close]();
+            expect(options.setMessage).toHaveBeenLastCalledWith(null);
+        },
+    );
+
     it("編集した局面だけを、開いているかどうかと一緒に知らせる", () => {
         const onPlayStartEdited = vi.fn();
         const { hook, options } = renderPlayScreen({ onPlayStartEdited });

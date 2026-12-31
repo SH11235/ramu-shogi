@@ -558,9 +558,13 @@ export function usePlayScreen({
                   await startPlayMatch();
               },
               openPositionEditor,
-              closePositionEditor: () => setPositionEditOpen(false),
+              closePositionEditor: () => {
+                  setMessage(null);
+                  setPositionEditOpen(false);
+              },
               cancelPositionEditor: () => {
                   if (editOriginal) applyEditedPosition(editOriginal);
+                  setMessage(null);
                   setPositionEditOpen(false);
               },
               hasEdits: editOriginal !== null,
