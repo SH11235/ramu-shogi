@@ -134,6 +134,23 @@ afterEach(() => {
 });
 
 describe("CreateRoomPage", () => {
+    it("名前が空のまま作ろうとしたら、作らずに名前の欄へ移して理由を示す", async () => {
+        const fetchMock = stubRejectingFetch();
+        localStorage.clear();
+        render(<CreateRoomPage />);
+        const nameField = screen.getByPlaceholderText("プレイヤー名");
+        expect(nameField.getAttribute("aria-invalid")).toBeNull();
+        fireEvent.click(submitButton());
+        expect(document.activeElement).toBe(nameField);
+        expect(nameField.getAttribute("aria-invalid")).toBe("true");
+        await act(async () => {});
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        enterName();
+        expect(nameField.getAttribute("aria-invalid")).toBeNull();
+        await createAndReadSettings(fetchMock);
+    });
+
     it.each([
         ["SFEN 直接入力が空", "", "正しい SFEN なら使えます"],
         ["使えない局面", KINGLESS_SFEN, "開始局面を直すと使えます"],

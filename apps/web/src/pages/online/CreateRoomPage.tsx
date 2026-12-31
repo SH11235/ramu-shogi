@@ -322,6 +322,8 @@ export default function CreateRoomPage(): ReactElement {
     const [checkboxShown, setCheckboxShown] = useState(false);
     const verificationHintId = useId();
     const didAutofillNameRef = useRef(false);
+    const nameInputRef = useRef<HTMLInputElement>(null);
+    const [triedWithoutName, setTriedWithoutName] = useState(false);
     const turnstileContainerRef = useRef<HTMLDivElement>(null);
     // 確認を待つあいだに画面を離れたら、確認を打ち切って部屋を作らない
     const submitAbortRef = useRef<AbortController | null>(null);
@@ -439,7 +441,9 @@ export default function CreateRoomPage(): ReactElement {
     };
 
     const trimmedName = settings.name.trim();
-    const blockingReason = trimmedName ? null : t("online.create.nameRequiredHint");
+    const nameMissing = trimmedName === "";
+    // 開いた時点では誤りとして見せず、作ろうとしてから赤くする
+    const nameRefused = nameMissing && triedWithoutName;
     // "" は SFEN 直接入力の局面がまだ決まっていない印。欄が誤りのあいだも、親には直前の正しい局面が残る。
     // どちらも黙って別の局面で作らず、平手に戻すことをボタンに出す
     const startSfenProblem = onlineStartSfenProblem(settings.startSfen);
@@ -449,13 +453,17 @@ export default function CreateRoomPage(): ReactElement {
             : startSfenProblem
               ? t("online.create.startPositionRequiredHint")
               : null;
-    const submitHint = blockingReason ?? startSfenHint;
+    const submitHint = nameMissing ? t("online.create.nameRequiredHint") : startSfenHint;
 
     // 直すところがあるあいだは、前に断られた理由より今直すべきことを出す
     const shownError = submitHint ? null : error;
 
     async function handleSubmit(): Promise<void> {
-        if (blockingReason) return;
+        if (nameMissing) {
+            setTriedWithoutName(true);
+            nameInputRef.current?.focus();
+            return;
+        }
         setSubmitPhase("savingName");
         setError(null);
         if (!session?.authenticated) saveLocalPlayerName(trimmedName);
@@ -537,19 +545,27 @@ export default function CreateRoomPage(): ReactElement {
                 <span className="text-destructive">*</span>
             </label>
             <input
+                ref={nameInputRef}
                 id="player-name"
                 type="text"
                 value={settings.name}
-                onChange={(e) => set("name", e.target.value)}
+                onChange={(e) => {
+                    setTriedWithoutName(false);
+                    set("name", e.target.value);
+                }}
                 placeholder={t("online.create.playerNameLabel")}
                 maxLength={20}
                 required
+                aria-invalid={nameRefused || undefined}
                 aria-describedby="player-name-hint"
                 className={inputClass}
             />
             <div className={cn("grid", hintClass, twoColumns ? "col-start-2" : "col-span-full")}>
                 <MessageSizers messages={[t(NAME_REQUIRED_HINT)]} />
-                <p id="player-name-hint" className={messageCellClass}>
+                <p
+                    id="player-name-hint"
+                    className={cn(messageCellClass, nameRefused && "text-destructive")}
+                >
                     {t(trimmedName ? NAME_HINT : NAME_REQUIRED_HINT)}
                 </p>
             </div>
@@ -1158,7 +1174,8 @@ export default function CreateRoomPage(): ReactElement {
                         <button
                             type="button"
                             onClick={() => void handleSubmit()}
-                            disabled={isCreating || blockingReason !== null || verificationNeeded}
+                            // 名前が空なら、確認より先に名前を入れてもらう
+                            disabled={isCreating || (verificationNeeded && !nameMissing)}
                             aria-busy={isCreating}
                             aria-describedby={
                                 submitHint
