@@ -525,7 +525,7 @@ describe("usePlayScreen の開始局面の編集", () => {
         },
     );
 
-    it("編集した局面だけを、開いているかどうかと一緒に知らせる", () => {
+    it("選んだ始まりを、手順と編集中かどうかと一緒に知らせる", () => {
         const onPlayStartEdited = vi.fn();
         const { hook, options } = renderPlayScreen({ onPlayStartEdited });
         const show = (next: Partial<PlayScreenOptions>) => {
@@ -535,11 +535,16 @@ describe("usePlayScreen の開始局面の編集", () => {
         };
         expect(onPlayStartEdited).toHaveBeenLastCalledWith(null);
         expect(show({ playPhase: "editing", startSfen: CUSTOM })).toEqual([
-            [{ sfen: CUSTOM, editing: true }],
+            [{ sfen: CUSTOM, moves: [], editing: true }],
         ]);
-        expect(show({ startSfen: CUSTOM })).toEqual([[{ sfen: CUSTOM, editing: false }]]);
+        expect(show({ startSfen: CUSTOM })).toEqual([
+            [{ sfen: CUSTOM, moves: [], editing: false }],
+        ]);
         const rookHandicap = "lnsgkgsnl/7b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1";
         expect(show({ startSfen: rookHandicap })).toEqual([[null]]);
+        expect(show({ moves: ["7g7f"] })).toEqual([
+            [{ sfen: "startpos", moves: ["7g7f"], editing: false }],
+        ]);
         expect(show({ startSfen: CUSTOM, playPhase: "playing" })).toEqual([]);
     });
 
@@ -620,14 +625,44 @@ describe("usePlayScreen の開始局面の編集", () => {
             expect(t.importTree).not.toHaveBeenCalled();
         });
 
-        it("何も変えずに研究ノートで開くと、戻ったときの分も含めて手順ごと渡す", async () => {
+        const start = { sfen: "startpos", moves: ["7g7f", "3c3d"] };
+
+        it("何も変えずに研究ノートで開くと、棋譜を渡し、戻す始まりを手順ごと知らせる", async () => {
             const onOpenAsStudy = vi.fn();
-            const t = handedOver({ onOpenAsStudy });
-            await act(async () => t.hook.result.current?.openStudy?.());
-            expect(onOpenAsStudy).toHaveBeenCalledExactlyOnceWith(t.tree, {
-                unsavedStart: { sfen: "startpos", moves: ["7g7f", "3c3d"] },
+            const onPlayStartEdited = vi.fn();
+            const t = handedOver({
+                onOpenAsStudy,
+                onPlayStartEdited,
+                reportStartAfterChoice: true,
             });
+            expect(onPlayStartEdited).not.toHaveBeenCalled();
+            await act(async () => t.hook.result.current?.openStudy?.());
+            expect(onOpenAsStudy).toHaveBeenCalledExactlyOnceWith(t.tree, {});
+            expect(onPlayStartEdited).toHaveBeenCalledExactlyOnceWith({ ...start, editing: false });
             expect(t.options.handleStartReview).not.toHaveBeenCalled();
+        });
+
+        it("編集の途中も、変えるまでは元の手順ごと知らせ、変えたらその局面を知らせる", () => {
+            const onPlayStartEdited = vi.fn();
+            const t = handedOver({ onPlayStartEdited });
+            expect(onPlayStartEdited).toHaveBeenLastCalledWith({ ...start, editing: true });
+            t.show({ editOriginal: { ...t.options.position, turn: "gote" } });
+            expect(onPlayStartEdited).toHaveBeenLastCalledWith({
+                sfen: CUSTOM,
+                moves: [],
+                editing: true,
+            });
+        });
+
+        it("何も変えずに決めると、戻し終えてから手順ごと知らせる", async () => {
+            const onPlayStartEdited = vi.fn();
+            const t = handedOver({ onPlayStartEdited, reportStartAfterChoice: true });
+            act(() => t.hook.result.current?.closePositionEditor());
+            t.show({ playPhase: "setup" });
+            expect(onPlayStartEdited).not.toHaveBeenCalled();
+            t.hook.rerender(t.options);
+            await act(async () => t.entered.resolve());
+            expect(onPlayStartEdited).toHaveBeenCalledExactlyOnceWith({ ...start, editing: false });
         });
     });
 
@@ -679,30 +714,40 @@ describe("usePlayScreen の開始局面の編集", () => {
             const changed = "4k4/9/9/9/9/9/9/9/4K4 w - 1";
             const editOriginal = { ...options.position, turn: "gote" as const };
             show({ playPhase: "editing", editOriginal, startSfen: changed });
-            expect(onPlayStartEdited).toHaveBeenLastCalledWith({ sfen: changed, editing: true });
+            expect(onPlayStartEdited).toHaveBeenLastCalledWith({
+                sfen: changed,
+                moves: [],
+                editing: true,
+            });
         });
 
         it("何も変えずに決めたら、編集して決めた局面として知らせる", async () => {
             const { hook, onPlayStartEdited, show } = openEditor();
             await act(async () => hook.result.current?.closePositionEditor());
             show();
-            expect(onPlayStartEdited).toHaveBeenNthCalledWith(1, { sfen: CUSTOM, editing: true });
-            expect(onPlayStartEdited).toHaveBeenLastCalledWith({ sfen: CUSTOM, editing: false });
+            expect(onPlayStartEdited).toHaveBeenLastCalledWith({
+                sfen: CUSTOM,
+                moves: [],
+                editing: false,
+            });
         });
 
-        it.each([true, false])(
-            "手順の無い局面を変えずに研究ノートで開くと、まだ知らせていないときだけ戻す局面を渡す（知らせない %s）",
-            (reportStartAfterChoice) => {
+        it.each(["setup", "editing"] as const)(
+            "引き継いだ局面を変えずに研究ノートで開くと、戻す始まりとして知らせる（%s から）",
+            (playPhase) => {
                 const onOpenAsStudy = vi.fn();
-                const { hook, options } = openEditor({ onOpenAsStudy, reportStartAfterChoice });
+                const { hook, onPlayStartEdited, options, show } = openEditor({ onOpenAsStudy });
+                if (playPhase === "setup") {
+                    act(() => hook.result.current?.cancelPositionEditor());
+                    show();
+                }
                 act(() => hook.result.current?.openStudy?.());
-                const { tree } = options.navigation;
-                expect(onOpenAsStudy).toHaveBeenCalledExactlyOnceWith(
-                    tree,
-                    reportStartAfterChoice
-                        ? { unsavedStart: { sfen: tree.startSfen, moves: [] } }
-                        : {},
-                );
+                expect(onOpenAsStudy).toHaveBeenCalledExactlyOnceWith(options.navigation.tree, {});
+                expect(onPlayStartEdited).toHaveBeenCalledExactlyOnceWith({
+                    sfen: CUSTOM,
+                    moves: [],
+                    editing: false,
+                });
             },
         );
     });

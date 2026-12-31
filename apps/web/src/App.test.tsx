@@ -24,7 +24,6 @@ vi.mock("@shogi/ui", () => ({
 }));
 vi.mock("@tanstack/react-router", () => ({
     useNavigate: () => vi.fn(),
-    useRouter: () => ({ latestLocation: { pathname: "/studies/study-1" } }),
     useBlocker: (opts: { shouldBlockFn: () => Promise<boolean> }) => {
         shouldBlock = opts.shouldBlockFn;
     },

@@ -317,7 +317,7 @@ test.describe("並べた局面の控え", () => {
 
     test("平手を選んでから読み直すと、平手から始まる", async ({ page, baseURL }) => {
         await openPlay(page, baseURL, {
-            stored: { [EDITED_START_KEY]: { startSfen: TWO_KINGS, editing: false } },
+            stored: { [EDITED_START_KEY]: { startSfen: TWO_KINGS, moves: [], editing: false } },
         });
         await waitForSetup(page);
         await expectTwoKings(page);
@@ -337,7 +337,7 @@ test.describe("並べた局面の控え", () => {
                 const handoff = { sfen: "startpos", moves: ["7g7f", "3c3d"] };
                 window.sessionStorage.setItem(handoffKey, JSON.stringify(handoff));
                 if (startSfen) {
-                    const start = { startSfen, editing: false };
+                    const start = { startSfen, moves: [], editing: false };
                     window.sessionStorage.setItem(editedKey, JSON.stringify(start));
                 }
             },
@@ -402,6 +402,50 @@ test.describe("並べた局面の控え", () => {
         await expectTwoKings(page);
     });
 
+    /** 引き継いだ 2 手の続きから対局が始まる */
+    const expectHandedOverGame = async (page: Page) => {
+        await waitForSetup(page);
+        await expect(square(page, "7f")).toHaveAccessibleName(/先手の歩/, { timeout: 40_000 });
+        await page.getByRole("button", { name: "人 対 人", exact: true }).click();
+        await button(page, TEXTS.ja.start).click();
+        await expect(page.locator("ol > li").filter({ hasText: "3四歩" }).first()).toBeVisible({
+            timeout: 40_000,
+        });
+    };
+
+    test("手順のある棋譜を引き継ぎ、編集で変えずに決めて読み直すと、手順ごと始められる", async ({
+        page,
+        baseURL,
+    }) => {
+        await openHandedOver(page, baseURL);
+        await page.getByLabel(TEXTS.ja.position, { exact: true }).selectOption("edit");
+        await button(page, TEXTS.ja.confirm).click();
+        await expect(button(page, TEXTS.ja.start)).toBeEnabled();
+        await page.reload();
+        await expectHandedOverGame(page);
+    });
+
+    for (const from of ["setup", "editing"] as const) {
+        test(`引き継いだ棋譜を研究ノートで開き、そこで読み直してから戻っても、手順ごと始められる ${from}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await openHandedOver(page, baseURL);
+            if (from === "editing") {
+                await page.getByLabel(TEXTS.ja.position, { exact: true }).selectOption("edit");
+                await button(page, TEXTS.ja.confirm).waitFor();
+            }
+            await button(page, TEXTS.ja.study).click();
+            await page.waitForURL(/\/studies\/./, { timeout: 40_000 });
+            await expect(button(page, TEXTS.ja.study)).toHaveCount(0, { timeout: 40_000 });
+            await expect(square(page, "7f")).toHaveAccessibleName(/先手の歩/, { timeout: 40_000 });
+            await page.reload();
+            await expect(square(page, "7f")).toHaveAccessibleName(/先手の歩/, { timeout: 40_000 });
+            await page.goBack();
+            await expectHandedOverGame(page);
+        });
+    }
+
     for (const undone of [false, true]) {
         test(`引き継いだ棋譜を編集で変えずに研究ノートで開いて戻ると、そこまでの手順ごと始められる（変えて戻した ${undone}）`, async ({
             page,
@@ -422,16 +466,7 @@ test.describe("並べた局面の控え", () => {
             await expect(button(page, TEXTS.ja.study)).toHaveCount(0, { timeout: 40_000 });
             await expect(square(page, "7f")).toHaveAccessibleName(/先手の歩/, { timeout: 40_000 });
             await page.goBack();
-            const cancel = button(page, TEXTS.ja.cancel);
-            await cancel.or(button(page, TEXTS.ja.start)).first().waitFor({ timeout: 40_000 });
-            if (await cancel.isVisible()) await cancel.click();
-            await waitForSetup(page);
-            await expect(square(page, "7f")).toHaveAccessibleName(/先手の歩/, { timeout: 40_000 });
-            await page.getByRole("button", { name: "人 対 人", exact: true }).click();
-            await button(page, TEXTS.ja.start).click();
-            await expect(page.locator("ol > li").filter({ hasText: "3四歩" }).first()).toBeVisible({
-                timeout: 40_000,
-            });
+            await expectHandedOverGame(page);
         });
     }
 
@@ -479,19 +514,13 @@ test.describe("並べた局面の控え", () => {
                     .getByRole("button", { name: TEXTS.ja.cancel, exact: true })
                     .click();
             }
-            await waitForSetup(page);
-            await expect(square(page, "7f")).toHaveAccessibleName(/先手の歩/);
-            await page.getByRole("button", { name: "人 対 人", exact: true }).click();
-            await button(page, TEXTS.ja.start).click();
-            await expect(page.locator("ol > li").filter({ hasText: "3四歩" }).first()).toBeVisible({
-                timeout: 40_000,
-            });
+            await expectHandedOverGame(page);
         });
     }
 
     test("駒が 1 枚も無い局面でも、編集に戻れる", async ({ page, baseURL }) => {
         await openPlay(page, baseURL, {
-            stored: { [EDITED_START_KEY]: { startSfen: NO_PIECES, editing: true } },
+            stored: { [EDITED_START_KEY]: { startSfen: NO_PIECES, moves: [], editing: true } },
         });
         await button(page, TEXTS.ja.confirm).waitFor({ timeout: 40_000 });
         await expect(square(page, "5i")).toHaveAccessibleName(/空/);
@@ -511,7 +540,9 @@ for (const locale of LOCALES) {
             await page.setViewportSize({ width, height: 640 });
             await openPlay(page, baseURL, {
                 locale,
-                stored: { [EDITED_START_KEY]: { startSfen: GOTE_IN_CHECK, editing: true } },
+                stored: {
+                    [EDITED_START_KEY]: { startSfen: GOTE_IN_CHECK, moves: [], editing: true },
+                },
             });
             const reason = page.locator("section [role=status] p:visible");
             await reason.waitFor({ timeout: 40_000 });

@@ -1,15 +1,15 @@
 import { t, tRich } from "@shogi/i18n";
 import { EngineControlPanel, ShogiMatch, useDevMode } from "@shogi/ui";
 import { studyErrorText } from "@shogi/ui/study/errors";
-import { Link, useBlocker, useNavigate, useRouter } from "@tanstack/react-router";
+import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { alertDialog, confirmDialog, dismissDialog } from "./components/AppDialogs";
 import { HeaderNav } from "./components/HeaderNav";
 import { PageHeader } from "./components/PageHeader";
 import { useAccountNnue } from "./hooks/useAccountNnue";
 import { usePlaySaves } from "./hooks/usePlaySaves";
-import { clearEditedStart, createEditedStartKeeper, readPlayOpening } from "./lib/editedStart";
-import { clearPlayHandoff, savePlayHandoff } from "./lib/playHandoff";
+import { clearEditedStart, keepEditedStart, readPlayOpening } from "./lib/editedStart";
+import { clearPlayHandoff } from "./lib/playHandoff";
 import { createWebEngineOptions, createWebWasmEngineClient } from "./platform/wasm-engine-client";
 
 const panelEngine = createWebWasmEngineClient();
@@ -23,7 +23,6 @@ function App() {
     const [engineOptions] = useState(createWebEngineOptions);
     const isDevMode = useDevMode();
     const navigate = useNavigate();
-    const router = useRouter();
     const nnueAccount = useAccountNnue();
     const [panelPosition, setPanelPosition] = useState<{
         label?: string;
@@ -34,7 +33,6 @@ function App() {
     // 検討の状態で開く（対局は始めない。先後・相手・持ち時間を選んでから「対局開始」を押す）。
     // 引き継ぎが無ければ、この画面で編集していた開始局面に戻す。読むのは最初の描画の 1 回だけ。
     const [opening] = useState(readPlayOpening);
-    const [keepEditedStart] = useState(() => createEditedStartKeeper(opening.restored));
     // 対局中（一時停止を含む）にページを離れる前に確かめる（ヘッダーのリンクの押し間違いで対局を
     // 止めないようにする）。端末に残せていれば、再読み込みでは確かめない（続きから指せる）。
     const [isInMatch, setIsInMatch] = useState(false);
@@ -145,10 +143,6 @@ function App() {
                                     });
                                 }
                                 await navigate({ to: "/studies/$studyId", params: { studyId } });
-                                // 引き継ぎは別の画面へ移るときに消えるので、移り終えてから置く。研究ノートを
-                                // 読み込む間に戻ると、この画面は開いたままなので、使わない引き継ぎを残さない。
-                                if (info.unsavedStart && router.latestLocation.pathname !== "/play")
-                                    savePlayHandoff(info.unsavedStart);
                             })
                             .catch((error: unknown) => {
                                 console.error("[study] 研究ノートを作れませんでした", error);
