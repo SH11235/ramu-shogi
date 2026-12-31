@@ -555,6 +555,8 @@ export function ShogiMatch({
     // "branches" や "selectedBranch" モード時は現在の経路（分岐含む）の評価値を表示
     const displayEvalHistory = kifuViewMode === "main" ? mainLineEvalHistory : evalHistory;
 
+    // 読み筋のウィンドウは PC の並びの列に置く。スマホの並びでは置き場所が無く、盤に重なり、指では動かせない。
+    if (isMobile && selectedMoveDetailPly !== null) setSelectedMoveDetailPly(null);
     // 読み筋のウィンドウ（PC）に出す手。開いている間は、見ている手に追従する。
     const selectedMoveDetail = resolveMoveDetail({
         isOpen: selectedMoveDetailPly !== null,

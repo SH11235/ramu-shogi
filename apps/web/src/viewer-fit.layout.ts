@@ -443,6 +443,37 @@ for (const [size, viewport] of entriesOf(TWO_COLUMN_SIZES)) {
     });
 }
 
+for (const [from, viewport] of entriesOf({ pc: SIZES.pc, ...TWO_COLUMN_SIZES })) {
+    test(`読み筋や拡大したグラフを開いたまま窓を狭めても、盤と操作を覆わない ${from} → 820`, async ({
+        page,
+        baseURL,
+    }) => {
+        const panel = page.locator(".z-window, [data-docked-window]");
+        await page.setViewportSize(viewport);
+        await openViewer(page, baseURL, SCREENS.公開棋譜.path);
+        const parts = await waitForRecord(page);
+        const selected = page.getByRole("option", { selected: true });
+        for (const open of [
+            () => selected.locator("button[aria-expanded]").click(),
+            () => parts.graph.click(),
+        ]) {
+            await open();
+            await expect(panel).toHaveCount(1);
+            await page.setViewportSize(TABLET_SIZES["tablet-820"]);
+            await expect(visibleButton(page, NAMES.グラフ)).toBeVisible();
+            await expect(panel).toHaveCount(0);
+            await expectReachable({
+                盤の左上: parts.topLeft,
+                盤の右下: parts.bottomRight,
+                "1手戻る": visibleButton(page, "1手戻る"),
+            });
+            await page.setViewportSize(viewport);
+            await expect(parts.graph).toBeVisible();
+            await expect(panel).toHaveCount(0);
+        }
+    });
+}
+
 for (const name of ["再生", "公開棋譜"] as const) {
     test(`${name}の棋譜を取り込む前に離れても、取り込めなくても、見ていた手数が残る pc`, async ({
         page,
