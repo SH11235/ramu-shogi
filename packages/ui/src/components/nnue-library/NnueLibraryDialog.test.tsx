@@ -6,10 +6,12 @@ vi.mock("./NnueLibrary", () => ({
     NnueLibrary: ({
         onBusyChange,
         openNotice,
+        processingNotice,
         footerAction,
     }: {
         onBusyChange: (busy: boolean) => void;
         openNotice?: { text: string };
+        processingNotice?: string;
         footerAction: React.ReactNode;
     }) => {
         return (
@@ -18,6 +20,7 @@ vi.mock("./NnueLibrary", () => ({
                     追加を始める
                 </button>
                 <p>{openNotice?.text}</p>
+                <p>{processingNotice}</p>
                 {footerAction}
             </>
         );
@@ -33,6 +36,7 @@ describe("NnueLibraryDialog", () => {
             <NnueLibraryDialog open openReason="missing-analysis" onOpenChange={onOpenChange} />,
         );
         expect(screen.getByText("解析に使う AI がまだダウンロードされていません。")).toBeDefined();
+        expect(screen.getByText("処理が終わると閉じられます")).toBeDefined();
         const close = () =>
             screen
                 .getAllByRole("button", { name: "閉じる" })

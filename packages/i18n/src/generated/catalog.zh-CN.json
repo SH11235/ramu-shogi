@@ -2341,6 +2341,7 @@
     "nnue.library.accountLabel": "账号",
     "nnue.library.accountLoadingMessage": "正在加载账号中的 AI...",
     "nnue.library.accountUploadProgressMessage": "正在保存到账号... {percent}%",
+    "nnue.library.addFileShortButton": "添加文件",
     "nnue.library.addFromFileButton": "从文件添加",
     "nnue.library.addedMessage": "已添加“{name}”。",
     "nnue.library.browserDataWarning": "清除浏览器的网站数据后，此浏览器中的 AI 也会一并删除。",

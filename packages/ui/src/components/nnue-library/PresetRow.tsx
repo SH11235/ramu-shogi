@@ -224,7 +224,15 @@ export function PresetRow({
                                     {t(label)}
                                 </span>
                             ))}
-                            <span className="col-start-1 row-start-1">{t(primaryLabel)}</span>
+                            {/* 枠の見えない「保存済み」は、ボタンの内側の余白を打ち消して行の右端にそろえる。 */}
+                            <span
+                                className={cn(
+                                    "col-start-1 row-start-1",
+                                    done && "-mr-2 justify-self-end @min-[440px]/row:-mr-3",
+                                )}
+                            >
+                                {t(primaryLabel)}
+                            </span>
                         </span>
                     </Button>
                 </div>

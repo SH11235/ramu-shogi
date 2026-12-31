@@ -73,6 +73,7 @@
     "library.sectionLabel": "AI 清單",
     "library.importedHeading": "已新增的 AI",
     "library.addFromFileButton": "從檔案新增",
+    "library.addFileShortButton": "新增檔案",
     "library.unknownFormatLabel": "無法確認格式",
     "library.accountLabel": "帳號",
     "library.setupRequiredMessage": "使用前需先完成模型設定（分配方式）",

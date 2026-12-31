@@ -73,6 +73,7 @@
     "library.sectionLabel": "AI 列表",
     "library.importedHeading": "已添加的 AI",
     "library.addFromFileButton": "从文件添加",
+    "library.addFileShortButton": "添加文件",
     "library.unknownFormatLabel": "无法识别格式",
     "library.accountLabel": "账号",
     "library.setupRequiredMessage": "使用前需先进行模型设置（分配方式）",

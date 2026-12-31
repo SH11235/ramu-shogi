@@ -2343,6 +2343,7 @@ export interface MessageArgs {
     "nnue.library.accountLabel": undefined;
     "nnue.library.accountLoadingMessage": undefined;
     "nnue.library.accountUploadProgressMessage": { "percent": string | number };
+    "nnue.library.addFileShortButton": undefined;
     "nnue.library.addFromFileButton": undefined;
     "nnue.library.addedMessage": { "name": string | number };
     "nnue.library.browserDataWarning": undefined;

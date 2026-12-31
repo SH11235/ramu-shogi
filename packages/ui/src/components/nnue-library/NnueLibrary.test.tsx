@@ -918,15 +918,58 @@ describe("NnueLibrary", () => {
         expect(screen.getByRole("button", { name: "「OLD」を削除" })).toBeDefined();
     });
 
-    it("更新のある配布 AI も、旧版を消せる。消したら配布 AI の状態を取り直す", async () => {
+    it("更新のある配布 AI も、旧版を消せる", async () => {
         const local = meta({ id: "old-coco", source: "preset", presetKey: "coco" });
         storage.nnueList = [local];
         presetState.presets = [preset({ status: "update-available", localMetas: [local] })];
         render(<NnueLibrary />);
         fireEvent.click(screen.getByRole("button", { name: "「COCO」を削除" }));
         fireEvent.click(screen.getByRole("button", { name: "削除" }));
-        await waitFor(() => expect(presetState.refresh).toHaveBeenCalled());
-        expect(storage.deleteNnue).toHaveBeenCalledWith("old-coco");
+        await waitFor(() => expect(storage.deleteNnue).toHaveBeenCalledWith("old-coco"));
+    });
+
+    it("アカウントの一覧を取り直す間は、読み込み中の文を出さない", () => {
+        const store = account([accountFile({}), accountFile({ id: "p", status: "pending" })]);
+        const { rerender } = render(
+            <NnueLibrary account={{ ...store, files: [], isLoading: true }} />,
+        );
+        expect(screen.getByText("アカウントの AI を読み込み中...")).toBeDefined();
+        rerender(<NnueLibrary account={{ ...store, isLoading: true }} />);
+        expect(screen.queryByText("アカウントの AI を読み込み中...")).toBeNull();
+        expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    });
+
+    it("アカウントへの保存の途中は、閉じられない理由を下の行に出し、終わると消す", async () => {
+        storage.nnueList = [meta({})];
+        let finish: () => void = () => {};
+        const store = account([]);
+        store.upload = () =>
+            new Promise((resolve) => {
+                finish = resolve;
+            });
+        render(<NnueLibrary account={store} processingNotice="終わると閉じられます" />);
+        expect(screen.queryByText("終わると閉じられます")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "アカウントに保存" }));
+        expect(await screen.findByText("終わると閉じられます")).toBeDefined();
+        await act(async () => finish());
+        expect(screen.queryByText("終わると閉じられます")).toBeNull();
+    });
+
+    it("長い名前の知らせは、名前の末尾を残して縮め、全文を title と読み上げに残す", async () => {
+        const name = `${"a".repeat(40)}_epoch0800`;
+        storage.importFromFile.mockResolvedValueOnce(meta({ displayName: name }));
+        const { container } = render(<NnueLibrary />);
+        fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, {
+            target: { files: [new File([], "new.bin")] },
+        });
+        const dialog = await screen.findByRole("alertdialog");
+        fireEvent.change(within(dialog).getByRole("spinbutton"), { target: { value: "24" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "追加" }));
+        const full = `「${name}」を追加しました。`;
+        expect(await screen.findByText(full)).toBeDefined();
+        const short = screen.getByTitle(full);
+        expect(short.textContent).toMatch(/^「a+….*epoch0800」を追加しました。$/);
+        expect(short.getAttribute("aria-hidden")).toBe("true");
     });
 
     it("対局中は設定と削除を止める", () => {

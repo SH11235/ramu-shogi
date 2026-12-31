@@ -25,7 +25,8 @@ export default function NnueFilesPage(): ReactElement {
         <>
             <PageHeader
                 items={[
-                    { label: t("seo.siteName"), to: "/" },
+                    // スマホでは見出しを出さないので、画面の名前を帯で切らずに見せる。
+                    { label: t("seo.siteName"), to: "/", hideOnMobile: true },
                     { label: t("seo.feature.nnue.label") },
                 ]}
                 right={<HeaderNav />}

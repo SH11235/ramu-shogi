@@ -71,6 +71,7 @@ export function NnueLibraryDialog({
                     {...libraryProps}
                     lockedReason={isMatchActive ? t("nnue.dialog.lockedMessage") : undefined}
                     onBusyChange={setIsBusy}
+                    processingNotice={t("nnue.dialog.busyCloseHint")}
                     openNotice={
                         openReason
                             ? { text: reasonMessage(openReason), onDismiss: onClearOpenReason }
@@ -80,7 +81,6 @@ export function NnueLibraryDialog({
                         <Button
                             variant="secondary"
                             disabled={isBusy}
-                            title={isBusy ? t("nnue.dialog.busyCloseHint") : undefined}
                             onClick={() => handleOpenChange(false)}
                         >
                             {t("common.closeButton")}

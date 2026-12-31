@@ -37,9 +37,10 @@ import { StableText } from "../stable-text";
 import { AddedRow } from "./AddedRow";
 import { DeleteModelDialog, type DeleteScope, type PendingDelete } from "./DeleteModelDialog";
 import { formatLabel } from "./formatLabel";
-import { LibraryStatus } from "./LibraryStatus";
+import { LibraryStatus, type StatusText } from "./LibraryStatus";
 import { NnueSpeedTable, useNnueSpeedBenchmark } from "./NnueSpeed";
 import { PresetRow } from "./PresetRow";
+import { shortenName } from "./shortenName";
 import type { NnueAccountFile, NnueAccountStore, NnueSpeedSupport } from "./types";
 
 interface NnueLibraryProps {
@@ -59,7 +60,9 @@ interface NnueLibraryProps {
     speed?: NnueSpeedSupport;
     /** 開いた理由など、下の行に出しておく案内。`onDismiss` を渡すと消せる */
     openNotice?: { text: string; onDismiss?: () => void };
-    /** 下の行の右端に置く操作（ダイアログの「閉じる」） */
+    /** 追加・削除・アップロードの途中で、下の行に出しておく案内（ダイアログを閉じられない理由） */
+    processingNotice?: string;
+    /** 下の行の右端に置く操作（ダイアログの「閉じる」）。渡すと、この操作が動かないように行の高さを固定する */
     footerAction?: ReactNode;
     className?: string;
 }
@@ -94,6 +97,12 @@ function fileNameOf(pending: PendingAdd): string {
     return pending.file.originalFilename;
 }
 
+/** 名前の入る知らせ。狭い幅では名前を縮めた文を見せる。 */
+function namedText(name: string, format: (name: string) => string): StatusText {
+    const short = shortenName(name, 12, 11);
+    return { text: format(name), shortText: short === name ? undefined : format(short) };
+}
+
 /** 欄の幅が 960px 以上なら配布 AI と追加した AI を 2 列に並べ、未満なら切り替えて 1 つずつ出す。 */
 const WIDE_ONLY_CLASS = "hidden @min-[960px]/library:block";
 const HEADING_CLASS = cn("sr-only @min-[960px]/library:not-sr-only", SECTION_TITLE_CLASS);
@@ -116,6 +125,7 @@ export function NnueLibrary({
     onBusyChange,
     speed,
     openNotice,
+    processingNotice,
     footerAction,
     className,
 }: NnueLibraryProps): ReactElement {
@@ -169,8 +179,8 @@ export function NnueLibrary({
     /** `duplicate` は、追加しようとしたファイルが既にあったので設定を開いた */
     const [editing, setEditing] = useState<{ meta: NnueMeta; duplicate: boolean } | null>(null);
     const [busyId, setBusyId] = useState<string | null>(null);
-    const [notice, setNotice] = useState<{ text: string; tone: "success" | "info" } | null>(null);
-    const [localError, setLocalError] = useState<string | null>(null);
+    const [notice, setNotice] = useState<(StatusText & { tone: "success" | "info" }) | null>(null);
+    const [localError, setLocalError] = useState<StatusText | null>(null);
 
     // Desktop はファイルとして端末に置き、Web はブラウザの中（IndexedDB）に置く。
     const deviceLabel = capabilities?.supportsPathImport
@@ -342,7 +352,7 @@ export function NnueLibrary({
                         error instanceof NnueError &&
                         (error.code === "NNUE_INCOMPATIBLE" || error.code === "NNUE_INVALID_FORMAT")
                     ) {
-                        setLocalError(error.message);
+                        setLocalError({ text: error.message });
                         setPendingFocus(() => () => addButtonRef.current);
                         return;
                     }
@@ -384,7 +394,7 @@ export function NnueLibrary({
                 }
             } catch {
                 setNotice(null);
-                setLocalError(t("nnue.library.filePickerError"));
+                setLocalError({ text: t("nnue.library.filePickerError") });
             }
             return;
         }
@@ -439,7 +449,9 @@ export function NnueLibrary({
             if (!meta) return;
             if (meta.alreadyExists && meta.source === "preset") {
                 setNotice({
-                    text: t("nnue.library.duplicatePresetMessage", { name: meta.displayName }),
+                    ...namedText(meta.displayName, (name) =>
+                        t("nnue.library.duplicatePresetMessage", { name }),
+                    ),
                     tone: "info",
                 });
                 return;
@@ -448,12 +460,16 @@ export function NnueLibrary({
             if (!meta.alreadyExists) {
                 if (addedScrollRef.current) addedScrollRef.current.scrollTop = 0;
                 setNotice({
-                    text: t("nnue.library.addedMessage", { name: meta.displayName }),
+                    ...namedText(meta.displayName, (name) =>
+                        t("nnue.library.addedMessage", { name }),
+                    ),
                     tone: "success",
                 });
             } else if (dismissed || lockedReason) {
                 setNotice({
-                    text: t("nnue.library.duplicateFileMessage", { name: meta.displayName }),
+                    ...namedText(meta.displayName, (name) =>
+                        t("nnue.library.duplicateFileMessage", { name }),
+                    ),
                     tone: "info",
                 });
             } else {
@@ -485,13 +501,17 @@ export function NnueLibrary({
             try {
                 blob = await loadBlob(meta.id);
             } catch {
-                setLocalError(t("nnue.library.readError", { name: meta.displayName }));
+                setLocalError(
+                    namedText(meta.displayName, (name) => t("nnue.library.readError", { name })),
+                );
                 return;
             }
             const file = new File([blob], meta.originalFileName);
             await account.upload(file, meta.id, meta.contentHashSha256);
             setNotice({
-                text: t("nnue.library.savedToAccountMessage", { name: meta.displayName }),
+                ...namedText(meta.displayName, (name) =>
+                    t("nnue.library.savedToAccountMessage", { name }),
+                ),
                 tone: "success",
             });
         } catch {
@@ -538,12 +558,7 @@ export function NnueLibrary({
         try {
             if (target.kind === "preset") {
                 setBusyId(target.preset.config.presetKey);
-                try {
-                    for (const meta of target.preset.localMetas) await deleteNnue(meta.id);
-                } finally {
-                    // 配布 AI の状態は一覧の変化では更新されないので、消したら取り直す。
-                    await refreshPresets();
-                }
+                for (const meta of target.preset.localMetas) await deleteNnue(meta.id);
             } else if (target.kind === "account") {
                 await account?.remove(target.file.id);
             } else {
@@ -604,14 +619,14 @@ export function NnueLibrary({
                 accountLine={
                     hasAccountLine && (
                         // 押せる・途中・保存済みを同じ場所に重ね、保存しても並びを変えない。
-                        <div className="grid items-center tabular-nums">
+                        <div className="grid items-center tabular-nums @min-[440px]/row:justify-items-end">
                             <Button
                                 data-usage-action="nnue.upload_account"
                                 data-row-action="upload"
                                 size="sm"
                                 variant="outline"
                                 className={cn(
-                                    "col-start-1 row-start-1 justify-self-start [@media(pointer:coarse)]:h-10",
+                                    "col-start-1 row-start-1 justify-self-start @min-[440px]/row:justify-self-end [@media(pointer:coarse)]:h-10",
                                     (uploading || !canUpload) && "invisible",
                                 )}
                                 aria-hidden={!canUpload || undefined}
@@ -775,26 +790,33 @@ export function NnueLibrary({
         .filter((error) => error !== null)
         .map(getNnueErrorMessage);
     const errors = [
-        ...new Set([...libraryErrors, account?.error, localError].filter((text) => text != null)),
-    ];
-    const progressNotice =
+        ...new Set([...libraryErrors, account?.error].filter((text) => text != null)),
+    ].map((text): StatusText => ({ text }));
+    if (localError) errors.push(localError);
+    const progressLabel =
         busyId === "adding"
             ? t("nnue.library.importingMessage")
             : busyId === "checking"
               ? t("nnue.library.accountBusyMessage")
               : null;
+    const progressNotice =
+        [progressLabel, isProcessing && processingNotice]
+            .filter(Boolean)
+            .join(sentenceSeparator()) || null;
     const showsOpenNotice = !notice && !progressNotice && errors.length === 0;
-    const statusNotice =
-        notice ??
-        (progressNotice
-            ? { text: progressNotice, tone: "info" as const }
-            : showsOpenNotice && openNotice
+    const statusNotice = progressNotice
+        ? { text: progressNotice, tone: "info" as const }
+        : (notice ??
+          (showsOpenNotice && openNotice
               ? { text: openNotice.text, tone: "info" as const }
-              : null);
+              : null));
     const showPresets =
         isPresetConfigured && (presets.length > 0 || !presetsSettled || presetListFailed);
     const activeView = showPresets ? view : "added";
     const addedCount = addedMetas.length + accountOnlyFiles.length;
+    // 取り直しのたびに出すと行が動くので、最初の取得の間だけ知らせる。
+    const isAccountFirstLoading =
+        account?.isAuthenticated && account.isLoading && account.files.length === 0;
     const panelClass = (panel: LibraryView) =>
         cn(
             "min-h-0 min-w-0 flex-col gap-1 @min-[960px]/library:flex",
@@ -837,7 +859,7 @@ export function NnueLibrary({
                                     onClick={() => setView(panel)}
                                     className={cn(
                                         choiceButtonVariants({ selected: activeView === panel }),
-                                        "h-10 min-w-0 flex-1 truncate px-1 text-sm sm:flex-none sm:px-4",
+                                        "h-10 min-w-0 flex-auto truncate px-1 text-sm sm:flex-none sm:px-4",
                                     )}
                                 >
                                     {panel === "presets" ? (
@@ -876,6 +898,7 @@ export function NnueLibrary({
                         <Button
                             ref={addButtonRef}
                             data-usage-action="nnue.add_file"
+                            variant="outline"
                             className="ml-auto px-3"
                             aria-label={t("nnue.library.addFromFileButton")}
                             onClick={() => void startAdd()}
@@ -883,12 +906,12 @@ export function NnueLibrary({
                         >
                             <StableText
                                 className="place-items-center"
-                                shown={progressNotice ? "busy" : "add"}
+                                shown={progressLabel ? "busy" : "add"}
                                 options={{
                                     add: (
                                         <>
                                             <span className="@min-[400px]/library:hidden">
-                                                {t("nnue.modelSettings.addButton")}
+                                                {t("nnue.library.addFileShortButton")}
                                             </span>
                                             <span className="hidden @min-[400px]/library:inline">
                                                 {t("nnue.library.addFromFileButton")}
@@ -982,22 +1005,21 @@ export function NnueLibrary({
                     </div>
                 )}
                 <div className={panelClass("added")}>
-                    {account && !(account.isAuthenticated && !account.isLoading) ? (
-                        <PanelNote>
-                            {account.isAuthenticated
-                                ? t("nnue.library.accountLoadingMessage")
-                                : tRich("nnue.library.localOnlyMessage", {
-                                      deviceLabel,
-                                      login: (chunks) => (
-                                          <a
-                                              key="login"
-                                              href={account.loginHref}
-                                              className="text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
-                                          >
-                                              {chunks}
-                                          </a>
-                                      ),
-                                  })}
+                    {account && !account.isAuthenticated ? (
+                        // ログインしているかを確かめる間は、場所だけ取る。
+                        <PanelNote className={account.isLoading ? "invisible" : undefined}>
+                            {tRich("nnue.library.localOnlyMessage", {
+                                deviceLabel,
+                                login: (chunks) => (
+                                    <a
+                                        key="login"
+                                        href={account.loginHref}
+                                        className="text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
+                                    >
+                                        {chunks}
+                                    </a>
+                                ),
+                            })}
                         </PanelNote>
                     ) : (
                         // 2 列のとき、左右の一覧の上端を揃える。
@@ -1005,12 +1027,20 @@ export function NnueLibrary({
                     )}
                     <div ref={addedScrollRef} className={LIST_SCROLL_CLASS}>
                         {addedCount === 0 ? (
-                            canAdd && <EmptyAdded canDrop={canPickFile && !isCoarsePointer()} />
+                            canAdd &&
+                            !isAccountFirstLoading && (
+                                <EmptyAdded canDrop={canPickFile && !isCoarsePointer()} />
+                            )
                         ) : (
                             <ul className={LIST_CLASS}>
                                 {addedMetas.map(renderAddedMeta)}
                                 {accountOnlyFiles.map(renderAccountFile)}
                             </ul>
+                        )}
+                        {isAccountFirstLoading && (
+                            <p role="status" className="py-2 text-xs text-wafuu-sumi-light">
+                                {t("nnue.library.accountLoadingMessage")}
+                            </p>
                         )}
                     </div>
                 </div>
@@ -1018,11 +1048,12 @@ export function NnueLibrary({
 
             <div className="flex shrink-0 items-center gap-3">
                 <LibraryStatus
+                    className={footerAction ? "h-16 landscape-phone:h-12" : undefined}
                     errors={errors}
                     notice={statusNotice}
                     settled={presetsSettled}
                     onDismiss={
-                        errors.length > 0 || notice
+                        errors.length > 0 || (notice && !progressNotice)
                             ? () => {
                                   setNotice(null);
                                   clearErrors();
@@ -1042,33 +1073,38 @@ export function NnueLibrary({
                               deviceLabel,
                               size: formatFileSize(totalSize),
                           })}
-                    {sentenceSeparator()}
-                    {account && t("nnue.library.browserDataWarning")}
-                    {account && sentenceSeparator()}
-                    {tRich("nnue.library.supportMessage", {
-                        issues: (chunks) => (
-                            <a
-                                key="issues"
-                                href={SUPPORT_ISSUES_URL}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="underline underline-offset-2 hover:text-wafuu-sumi"
-                            >
-                                {chunks}
-                            </a>
-                        ),
-                        social: (chunks) => (
-                            <a
-                                key="social"
-                                href={SUPPORT_X_URL}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="underline underline-offset-2 hover:text-wafuu-sumi"
-                            >
-                                {chunks}
-                            </a>
-                        ),
-                    })}
+                    {/* 狭いダイアログでは、高さの決まった行に入る分だけにする。 */}
+                    <span
+                        className={footerAction ? "hidden @min-[600px]/library:inline" : undefined}
+                    >
+                        {sentenceSeparator()}
+                        {account && t("nnue.library.browserDataWarning")}
+                        {account && sentenceSeparator()}
+                        {tRich("nnue.library.supportMessage", {
+                            issues: (chunks) => (
+                                <a
+                                    key="issues"
+                                    href={SUPPORT_ISSUES_URL}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="underline underline-offset-2 hover:text-wafuu-sumi"
+                                >
+                                    {chunks}
+                                </a>
+                            ),
+                            social: (chunks) => (
+                                <a
+                                    key="social"
+                                    href={SUPPORT_X_URL}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="underline underline-offset-2 hover:text-wafuu-sumi"
+                                >
+                                    {chunks}
+                                </a>
+                            ),
+                        })}
+                    </span>
                 </LibraryStatus>
                 {footerAction}
             </div>
@@ -1115,9 +1151,9 @@ export function NnueLibrary({
                     editing
                     notice={
                         editing.duplicate
-                            ? t("nnue.library.duplicateFileMessage", {
-                                  name: editing.meta.displayName,
-                              })
+                            ? namedText(editing.meta.displayName, (name) =>
+                                  t("nnue.library.duplicateFileMessage", { name }),
+                              )
                             : undefined
                     }
                     requireLayerStacks={requiresLayerStacks(editing.meta.format)}

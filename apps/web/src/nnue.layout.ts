@@ -207,11 +207,19 @@ for (const [size, viewport] of ALL_SIZES) {
             await dialog.evaluate((element) =>
                 Promise.all(element.getAnimations().map((animation) => animation.finished)),
             );
-            await expectReachable({ ...buttons, FV_SCALE: dialog.getByLabel(/^FV_SCALE/) });
+            const mode = dialog.getByLabel("LayerStacks の振り分け方式");
+            const fields = {
+                ...buttons,
+                表示名: dialog.getByLabel("表示名"),
+                FV_SCALE: dialog.getByLabel(/^FV_SCALE/),
+                振り分け方式: mode,
+            };
+            await expectReachable({
+                ...fields,
+                足りない項目: dialog.getByText("FV_SCALE を入力してください"),
+            });
             await expectStill(buttons, async () => {
-                await dialog
-                    .getByLabel("LayerStacks の振り分け方式")
-                    .selectOption("progresskpabsq16");
+                await mode.selectOption("progresskpabsq16");
                 await expect(dialog.getByLabel(/^進行度バケット数/)).toBeVisible();
             });
             await expectStill(buttons, async () => {
@@ -222,26 +230,44 @@ for (const [size, viewport] of ALL_SIZES) {
                 });
                 await expect(dialog.getByRole("alert")).toBeVisible();
             });
-            await expectReachable({ ...buttons, 失敗の理由: dialog.getByRole("alert") });
+            await expectReachable({
+                ...fields,
+                バケット数: dialog.getByLabel(/^進行度バケット数/),
+                係数ファイル: dialog.getByLabel(/^進行度係数ファイル/),
+                失敗の理由: dialog.getByRole("alert"),
+            });
         });
 
         test(`対局の設定から開いた AI の一覧でも、配布 AI の操作は送らずに届く ${size}`, async ({
             page,
             baseURL,
         }) => {
-            await routeApi(page, baseURL ?? "");
-            await routePresets(page, baseURL ?? "");
+            const files = await openLibrary(page, baseURL);
+            await saveModels(page, [LONG_NAME]);
             await page.goto("/play");
             await page.getByRole("button", { name: /詳細設定/ }).click();
             await page.getByRole("button", { name: "AI（評価関数）" }).click();
             const dialog = page.getByRole("dialog", { name: "AI（評価関数）" });
             await expect(rowButton(dialog, "ramu", "primary")).toBeVisible();
-            await expectReachable({
-                ...primaries(dialog),
+            const close = {
                 閉じる: dialog
                     .getByRole("button", { name: "閉じる" })
                     .filter({ hasText: "閉じる" }),
+            };
+            await expectReachable({ ...primaries(dialog), ...close });
+            // 保存量の文が変わっても、長い知らせが出ても、隣の「閉じる」は動かない。
+            await expectStill(close, async () => {
+                await rowButton(dialog, "coco", "primary").click();
+                await (await files.next()).fulfill({ body: fileOf("coco") });
+                await expect(rowButton(dialog, "coco", "delete")).toBeEnabled();
             });
+            await dialog.getByRole("button", { name: /^追加した AI/ }).click();
+            await expectStill(close, async () => {
+                await rowButton(dialog, "saved-0", "settings").click();
+                await page.getByRole("alertdialog").getByRole("button", { name: "保存" }).click();
+                await expect(dialog.getByText(/^設定を保存しました/)).toBeVisible();
+            });
+            await expectReachable(close);
         });
     });
 }
@@ -285,6 +311,69 @@ test("保存した AI の一覧が遅れて届いても、見出しと追加の�
         },
     );
     await expectReachable(primaries(page));
+});
+
+test("アカウントの一覧を裏で取り直しても、行の操作は動かない se", async ({ page, baseURL }) => {
+    await page.setViewportSize(SIZES.se);
+    const url = baseURL ?? "";
+    await routeApi(page, url);
+    await routePresets(page, url);
+    await page.route(/\/api\/auth\/session$/, (route) =>
+        route.fulfill({
+            json: { authenticated: true, user: { id: "u1", displayName: "ラム太郎" } },
+        }),
+    );
+    const file = (id: string, uploadStatus: string) => ({
+        id,
+        originalFilename: `${id}.nnue`,
+        sizeBytes: 64_000_000,
+        sha256Hex: id,
+        createdAt: "2026-12-01T00:00:00Z",
+        completedAt: null,
+        uploadStatus,
+    });
+    const waiting: Route[] = [];
+    let hold = false;
+    await page.route(/\/api\/nnue\/files$/, (route) => {
+        if (hold) waiting.push(route);
+        else
+            return route.fulfill({
+                json: { files: [file("saved", "completed"), file("sending", "pending")] },
+            });
+    });
+    await page.clock.install();
+    await page.goto("/nnue");
+    await page.getByRole("button", { name: /^追加した AI/ }).click();
+    const targets = {
+        削除: rowButton(page, "saved", "delete"),
+        使う: rowButton(page, "saved", "use"),
+    };
+    await expectReachable(targets);
+    await expectStill(targets, async () => {
+        hold = true;
+        await page.clock.fastForward(31_000);
+        await expect.poll(() => waiting.length, { message: "取り直しの要求" }).toBe(1);
+    });
+});
+
+test("前半が同じ長い名前の AI は、一覧で末尾まで見分けられる se", async ({ page, baseURL }) => {
+    await page.setViewportSize(SIZES.se);
+    await openLibrary(page, baseURL);
+    const prefix = "tatara_halfkp_256x2-32-32_dual-label_warm-restart_2026-12-31_run42";
+    await saveModels(page, [`${prefix}_epoch0400_final`, `${prefix}_epoch0800_final`]);
+    await page.reload();
+    await page.getByRole("button", { name: /^追加した AI/ }).click();
+    for (const [key, tail] of [
+        ["saved-0", "epoch0400_final"],
+        ["saved-1", "epoch0800_final"],
+    ]) {
+        const name = page.locator(`[data-nnue-row="${key}"] h3`);
+        await expect(name.locator("[aria-hidden]")).toHaveText(new RegExp(`${tail}$`));
+        expect(
+            await name.evaluate((element) => element.scrollHeight - element.clientHeight),
+            "切れている高さ",
+        ).toBeLessThanOrEqual(0);
+    }
 });
 
 test("ダウンロードの途中で別の画面へ移って戻ると、続きが見えて止められる pc", async ({

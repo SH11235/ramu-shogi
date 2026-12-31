@@ -2341,6 +2341,7 @@
     "nnue.library.accountLabel": "帳號",
     "nnue.library.accountLoadingMessage": "正在載入帳號的 AI...",
     "nnue.library.accountUploadProgressMessage": "正在儲存至帳號... {percent}%",
+    "nnue.library.addFileShortButton": "新增檔案",
     "nnue.library.addFromFileButton": "從檔案新增",
     "nnue.library.addedMessage": "已新增「{name}」。",
     "nnue.library.browserDataWarning": "若清除瀏覽器的網站資料，此瀏覽器中的 AI 也會一併刪除。",
