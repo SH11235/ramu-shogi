@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { KifMove } from "../utils/kifFormat";
 import { ConfirmButton, PlayMatchActions, PlayTurnStatus } from "./PlayControls";
@@ -12,6 +12,7 @@ let phase: "playing" | "paused" | "finished" = "playing";
 let play: Record<string, unknown> = {};
 let gote: { role: string } = { role: "engine" };
 const newGame = vi.fn();
+const handleUndo = vi.fn<() => Promise<void>>();
 
 vi.mock("../contexts/NavigationContext", () => ({
     useNavigation: () => ({ kifMoves, navigationState: { currentPly } }),
@@ -21,6 +22,7 @@ vi.mock("../contexts/MatchStateContext", () => ({
         position: { turn: currentPly % 2 === 0 ? "sente" : "gote" },
         sides: { sente: { role: "human" }, gote },
         moves: kifMoves.slice(0, currentPly).map((move) => move.usiMove),
+        handleUndo,
     }),
 }));
 vi.mock("../contexts/MatchSettingsContext", () => ({
@@ -185,6 +187,22 @@ describe("PlayMatchActions", () => {
         play = { startPly: 0 };
         rerender(<PlayMatchActions />);
         expect(undo().disabled).toBe(false);
+    });
+
+    it("待ったを押してから盤が戻るまで、処理中と示し、続けて押しても 1 度だけ戻す", async () => {
+        let finish = () => {};
+        handleUndo.mockReturnValue(
+            new Promise<void>((resolve) => {
+                finish = resolve;
+            }),
+        );
+        render(<PlayMatchActions />);
+        fireEvent.click(undo());
+        expect(undo().getAttribute("aria-busy")).toBe("true");
+        fireEvent.click(undo());
+        expect(handleUndo).toHaveBeenCalledOnce();
+        await act(async () => finish());
+        expect(undo().getAttribute("aria-busy")).toBe("false");
     });
 
     it("PC では一時停止中も待ったを押せないまま残し、再開を一時停止と同じ場所に出す", () => {

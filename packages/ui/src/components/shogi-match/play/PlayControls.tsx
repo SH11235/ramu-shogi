@@ -7,7 +7,7 @@ import type { Player } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode, RefObject } from "react";
-import { useEffect, useEffectEvent, useId, useRef } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -22,6 +22,7 @@ import {
 import { Button } from "../../button";
 import { ChoiceGroup } from "../../choice-group";
 import { CloseIcon } from "../../line-icons";
+import { Spinner } from "../../spinner";
 import { FlipBoardButton } from "../components/FlipBoardButton";
 import { PassButton } from "../components/PassButton";
 import { PlayerIcon } from "../components/PlayerIcon";
@@ -333,6 +334,7 @@ export function PlayMatchActions({
         handlePassMove,
         shouldShowPassConfirm,
     } = useMatchState();
+    const [undoing, setUndoing] = useState(false);
     if (!play) return null;
     const bothEngines = sides.sente.role === "engine" && sides.gote.role === "engine";
     const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
@@ -353,11 +355,24 @@ export function PlayMatchActions({
             data-usage-action="play.undo"
             type="button"
             variant="outline"
-            className={cn(PLAY_OUTLINE_BUTTON, itemClass)}
-            onClick={handleUndo}
+            className={cn(PLAY_OUTLINE_BUTTON, itemClass, "relative")}
+            onClick={() => {
+                if (undoing) return;
+                setUndoing(true);
+                void Promise.resolve(handleUndo()).finally(() => setUndoing(false));
+            }}
             disabled={!canUndo || play.phase === "paused"}
+            aria-busy={undoing}
         >
-            {t("match.playControls.undoButton")}
+            {/* 盤が戻るのは AI の準備を終えてからなので、その間は押せたことを同じ幅のまま示す。 */}
+            <span className={undoing ? "opacity-0" : undefined}>
+                {t("match.playControls.undoButton")}
+            </span>
+            {undoing && (
+                <span aria-hidden="true" className="absolute inset-0 grid place-items-center">
+                    <Spinner size="sm" className="text-current" />
+                </span>
+            )}
         </Button>
     );
 
