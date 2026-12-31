@@ -2,6 +2,7 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { Button } from "./button";
+import { SteadyLabel } from "./steady-label";
 
 /**
  * 一覧の足 (`ListFrame` の `footer`) と、行が無いときの知らせ。
@@ -101,18 +102,12 @@ export function ListPageButtons({
     onNext,
 }: ListPageButtonsProps): ReactElement {
     const labelOf = (direction: "previous" | "next", label: string): ReactNode => {
-        const isPending = loading === direction;
-        if (!isPending && failed !== direction) return label;
-        // 元の文言の幅を残し、替わった文言が短くてもボタンを動かさない。
         return (
-            <span className="grid justify-items-center">
-                <span aria-hidden="true" className="invisible col-start-1 row-start-1">
-                    {label}
-                </span>
-                <span className="col-start-1 row-start-1">
-                    {isPending ? t("common.loadingMessage") : t("common.retryButton")}
-                </span>
-            </span>
+            <SteadyLabel label={label}>
+                {loading === direction
+                    ? t("common.loadingMessage")
+                    : failed === direction && t("common.retryButton")}
+            </SteadyLabel>
         );
     };
     return (

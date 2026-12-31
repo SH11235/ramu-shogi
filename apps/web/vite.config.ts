@@ -66,11 +66,13 @@ const UI_PRIMITIVES = [
     "list-row",
     "list-scroll",
     "native-select",
+    "overlay-notice",
     "popover",
     "progress",
     "select",
     "sheet",
     "spinner",
+    "steady-label",
     "switch",
     "tooltip",
 ];

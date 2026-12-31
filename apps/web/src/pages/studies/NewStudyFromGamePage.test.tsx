@@ -5,6 +5,7 @@ import NewStudyFromGamePage from "./NewStudyFromGamePage";
 
 let search: { from?: "games" } = {};
 const navigate = vi.fn();
+let historyState: { __TSR_key: string; __TSR_index: number };
 const fetchRshogiGame = vi.fn();
 const openStudyFromRshogiGame = vi.fn();
 const openStudyFromGameRecord = vi.fn();
@@ -12,6 +13,7 @@ const openStudyFromLocalGame = vi.fn();
 
 vi.mock("@tanstack/react-router", () => ({
     getRouteApi: () => ({ useSearch: () => search }),
+    useLocation: () => ({ pathname: "/studies/new", state: historyState }),
     useNavigate: () => navigate,
 }));
 vi.mock("@shogi/match-client", () => ({
@@ -22,12 +24,12 @@ vi.mock("@shogi/ui/game-viewer/browser", () => ({
         onSelectGame,
         onSelectLiveGame,
     }: {
-        onSelectGame: (id: string) => void;
+        onSelectGame: (id: string, element: HTMLElement) => void;
         onSelectLiveGame?: unknown;
     }) => (
         <div>
             {onSelectLiveGame !== undefined && <p>進行中の対局</p>}
-            <button type="button" onClick={() => onSelectGame("wdoor-1")}>
+            <button type="button" onClick={(event) => onSelectGame("wdoor-1", event.currentTarget)}>
                 RAMU vs Panda
             </button>
         </div>
@@ -80,6 +82,7 @@ describe("NewStudyFromGamePage", () => {
     beforeEach(() => {
         localStorage.clear();
         search = {};
+        historyState = { __TSR_key: crypto.randomUUID(), __TSR_index: 1 };
         navigate.mockResolvedValue(undefined);
     });
     afterEach(() => {
@@ -157,7 +160,9 @@ describe("NewStudyFromGamePage", () => {
         openStudyFromLocalGame.mockResolvedValue({ studyId: "study-local" });
         render(<NewStudyFromGamePage />);
 
-        expect(await screen.findByLabelText("ログインが必要")).toBeTruthy();
+        // 選べる対局があるので、ログインの案内は 1 行だけにする。
+        expect(await screen.findByRole("link", { name: "Googleでログイン" })).toBeTruthy();
+        expect(screen.queryByRole("region", { name: "ログインが必要" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: /を研究ノートで開く$/ }));
 
         await waitFor(() =>
@@ -219,7 +224,7 @@ describe("NewStudyFromGamePage", () => {
         expect(
             screen.getByRole("button", { name: "あなた 対 相手を研究ノートで開く" }),
         ).toBeTruthy();
-        expect(screen.getByRole("button", { name: "もっと見る" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "再試行" })).toBeTruthy();
     });
 
     it("マイ棋譜は、ログインしていなければログインを案内し、戻り先をこの画面にする", async () => {
