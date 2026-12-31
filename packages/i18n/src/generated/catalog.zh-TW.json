@@ -3707,6 +3707,7 @@
     "viewer.search.searchError": "搜尋棋譜失敗",
     "viewer.search.searchingButton": "搜尋中...",
     "viewer.search.searchingMessage": "正在搜尋。",
+    "viewer.search.singlePageLabel": "共 {count, number} 筆",
     "viewer.search.submitButton": "搜尋",
     "viewer.search.toDateLabel": "終局日期（結束日）",
     "viewer.search.toFilterLabel": "{date} 止",

@@ -135,6 +135,7 @@
     "record.startedAtLabel": "开始: {date}",
     "record.endedAtLabel": "结束: {date}",
     "search.pageRangeLabel": "第 {from, number}-{to, number} 条",
+    "search.singlePageLabel": "共 {count, number} 条",
     "recordList.resultLabel": "{result} ({reason})",
     "recordList.anonymousWinnerLabel": "{mark}胜 ({reason})",
     "recordList.namedWinnerLabel": "{name} 胜 ({reason})",

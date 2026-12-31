@@ -3709,6 +3709,7 @@ export interface MessageArgs {
     "viewer.search.searchError": undefined;
     "viewer.search.searchingButton": undefined;
     "viewer.search.searchingMessage": undefined;
+    "viewer.search.singlePageLabel": { "count": number };
     "viewer.search.submitButton": undefined;
     "viewer.search.toDateLabel": undefined;
     "viewer.search.toFilterLabel": { "date": string | number };

@@ -3707,6 +3707,7 @@
     "viewer.search.searchError": "棋譜検索に失敗しました",
     "viewer.search.searchingButton": "検索中...",
     "viewer.search.searchingMessage": "検索しています。",
+    "viewer.search.singlePageLabel": "{count, number}件",
     "viewer.search.submitButton": "検索",
     "viewer.search.toDateLabel": "終局した日（この日まで）",
     "viewer.search.toFilterLabel": "{date} まで",
