@@ -61,6 +61,8 @@ export interface StudiesReturnTarget {
 
 interface Props {
     onBackToLocal: () => void;
+    /** 「局面を並べて作る」。 */
+    onSetUpPosition: () => void;
     /** 一覧の行から開いたときだけ、戻る先の行を渡す。 */
     onOpenStudy: (studyId: string, returnTo?: StudiesReturnTarget) => void;
     /** ノートから戻ったときに、同じ高さに出してフォーカスを移す行。 */
@@ -80,6 +82,7 @@ function progressLabel(item: StudyLocalSummary): string {
 
 export function StudiesView({
     onBackToLocal,
+    onSetUpPosition,
     onOpenStudy,
     returnTo,
     sync = getDesktopStudySync(),
@@ -210,13 +213,21 @@ export function StudiesView({
             )}
             {/* 一覧を読めなくても、ノートを作る手段は残す。 */}
             {(items !== null || loadError !== null) && (
-                // 研究ノートの作り方 (平手から・棋譜から) を 1 か所にまとめる。
+                // 研究ノートの作り方 (平手から・局面から・棋譜から) を 1 か所にまとめる。
                 <div className="flex flex-wrap items-center gap-2">
                     <StudyStartFromHirateButton
                         onImport={startFromHirate}
                         onErrorChange={setActionError}
                         busy={isBusy}
                     />
+                    <Button
+                        type="button"
+                        variant="outline"
+                        disabled={isBusy}
+                        onClick={onSetUpPosition}
+                    >
+                        {t("study.create.setUpPositionButton")}
+                    </Button>
                     {/* 0 件のときは取り込みの欄を画面に置くので、開くボタンは出さない。 */}
                     {items?.length !== 0 && (
                         <Button

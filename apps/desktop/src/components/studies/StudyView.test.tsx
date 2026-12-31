@@ -21,6 +21,7 @@ const workspace = vi.hoisted(() => ({
                   doc: StudyDocument,
                   options: { shouldOpen: () => boolean },
               ) => Promise<void>;
+              onSetUpPosition?: () => void;
           }
         | undefined,
 }));
@@ -57,6 +58,7 @@ vi.mock("@shogi/ui", async (importOriginal) => ({
                 doc: StudyDocument,
                 options: { shouldOpen: () => boolean },
             ) => Promise<void>;
+            onSetUpPosition?: () => void;
         };
     }) => {
         workspace.initialView = props.initialView;
@@ -125,6 +127,7 @@ const studyView = (sync: StudySync, studyId = STUDY_ID, viewerNodeId?: string) =
         onBackToList={vi.fn()}
         onBackToLocal={vi.fn()}
         onOpenStudy={vi.fn()}
+        onSetUpPosition={vi.fn()}
         onPlayFromPosition={vi.fn()}
     />
 );
@@ -168,6 +171,7 @@ describe("StudyView（Desktop の研究ノートの画面）", () => {
         const sync = createSync();
         await sync.createStudy(createDoc());
         const onOpenStudy = vi.fn();
+        const onSetUpPosition = vi.fn();
         render(
             <StudyView
                 sync={sync}
@@ -176,10 +180,13 @@ describe("StudyView（Desktop の研究ノートの画面）", () => {
                 onBackToList={vi.fn()}
                 onBackToLocal={vi.fn()}
                 onOpenStudy={onOpenStudy}
+                onSetUpPosition={onSetUpPosition}
                 onPlayFromPosition={vi.fn()}
             />,
         );
         await screen.findByTestId("title");
+        workspace.newNote?.onSetUpPosition?.();
+        expect(onSetUpPosition).toHaveBeenCalledOnce();
         await act(async () => {
             await workspace.newNote?.onCreateFromNote(
                 { ...createDoc(), title: "写したノート" },
@@ -362,6 +369,7 @@ describe("StudyView（Desktop の研究ノートの画面）", () => {
                 onBackToList={onBackToList}
                 onBackToLocal={vi.fn()}
                 onOpenStudy={vi.fn()}
+                onSetUpPosition={vi.fn()}
                 onPlayFromPosition={vi.fn()}
             />,
         );

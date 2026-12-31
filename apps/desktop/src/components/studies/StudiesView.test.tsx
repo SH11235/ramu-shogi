@@ -48,7 +48,14 @@ describe("StudiesView（Desktop の研究ノートの一覧）", () => {
         await sync.createStudy(createDoc(FIRST, "最初のノート"));
         await sync.createStudy(createDoc(SECOND, "次のノート"));
         const onOpenStudy = vi.fn();
-        render(<StudiesView sync={sync} onBackToLocal={vi.fn()} onOpenStudy={onOpenStudy} />);
+        render(
+            <StudiesView
+                sync={sync}
+                onBackToLocal={vi.fn()}
+                onSetUpPosition={vi.fn()}
+                onOpenStudy={onOpenStudy}
+            />,
+        );
 
         expect(await screen.findByText("最初のノート")).toBeTruthy();
         expect(screen.getByText("次のノート")).toBeTruthy();
@@ -75,7 +82,14 @@ describe("StudiesView（Desktop の研究ノートの一覧）", () => {
                 meta: { blackName: "先手太郎", whiteName: "後手花子" },
             }),
         );
-        render(<StudiesView sync={sync} onBackToLocal={vi.fn()} onOpenStudy={vi.fn()} />);
+        render(
+            <StudiesView
+                sync={sync}
+                onBackToLocal={vi.fn()}
+                onSetUpPosition={vi.fn()}
+                onOpenStudy={vi.fn()}
+            />,
+        );
 
         const row = (await screen.findByText("角換わり")).closest("button");
         expect(row?.querySelectorAll("svg g path")).toHaveLength(4);
@@ -84,7 +98,14 @@ describe("StudiesView（Desktop の研究ノートの一覧）", () => {
     });
 
     it("ノートが無くても、取り込みの欄は出る", async () => {
-        render(<StudiesView sync={createSync()} onBackToLocal={vi.fn()} onOpenStudy={vi.fn()} />);
+        render(
+            <StudiesView
+                sync={createSync()}
+                onBackToLocal={vi.fn()}
+                onSetUpPosition={vi.fn()}
+                onOpenStudy={vi.fn()}
+            />,
+        );
         expect(await screen.findByRole("textbox", { name: "棋譜のテキスト" })).toBeTruthy();
         expect(document.querySelector("h1")?.className).toBe(PAGE_TITLE_CLASS);
         expect(document.querySelector("h2")?.className).toBe(SECTION_TITLE_CLASS);
@@ -95,7 +116,14 @@ describe("StudiesView（Desktop の研究ノートの一覧）", () => {
     it("ノートがあるときは、取り込みをボタンで重ねて開き、閉じるとボタンへ戻る", async () => {
         const sync = createSync();
         await sync.createStudy(createDoc(FIRST, "最初のノート"));
-        render(<StudiesView sync={sync} onBackToLocal={vi.fn()} onOpenStudy={vi.fn()} />);
+        render(
+            <StudiesView
+                sync={sync}
+                onBackToLocal={vi.fn()}
+                onSetUpPosition={vi.fn()}
+                onOpenStudy={vi.fn()}
+            />,
+        );
         const toggle = await screen.findByRole("button", { name: "棋譜を取り込む" });
         expect(screen.queryByRole("textbox", { name: "棋譜のテキスト" })).toBeNull();
         fireEvent.click(toggle);
@@ -111,7 +139,12 @@ describe("StudiesView（Desktop の研究ノートの一覧）", () => {
         await sync.createStudy(createDoc(SECOND, "次のノート"));
         const onOpenStudy = vi.fn();
         const first = render(
-            <StudiesView sync={sync} onBackToLocal={vi.fn()} onOpenStudy={onOpenStudy} />,
+            <StudiesView
+                sync={sync}
+                onBackToLocal={vi.fn()}
+                onSetUpPosition={vi.fn()}
+                onOpenStudy={onOpenStudy}
+            />,
         );
         fireEvent.click(await screen.findByText("最初のノート"));
         first.unmount();
@@ -121,6 +154,7 @@ describe("StudiesView（Desktop の研究ノートの一覧）", () => {
                 sync={sync}
                 onBackToLocal={vi.fn()}
                 onOpenStudy={vi.fn()}
+                onSetUpPosition={vi.fn()}
                 returnTo={onOpenStudy.mock.calls[0][1]}
             />,
         );
@@ -131,7 +165,14 @@ describe("StudiesView（Desktop の研究ノートの一覧）", () => {
     it("一覧を読めなくても、ノートを作る手段は残す", async () => {
         const sync = createSync();
         sync.listLocal = () => Promise.reject(new Error("broken"));
-        render(<StudiesView sync={sync} onBackToLocal={vi.fn()} onOpenStudy={vi.fn()} />);
+        render(
+            <StudiesView
+                sync={sync}
+                onBackToLocal={vi.fn()}
+                onSetUpPosition={vi.fn()}
+                onOpenStudy={vi.fn()}
+            />,
+        );
         expect(await screen.findByRole("alert")).toBeTruthy();
         expect(screen.getByRole("button", { name: "平手から研究ノートを作る" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "棋譜を取り込む" })).toBeTruthy();
@@ -140,7 +181,14 @@ describe("StudiesView（Desktop の研究ノートの一覧）", () => {
     it("削除は確認してから行い、一覧から消える", async () => {
         const sync = createSync();
         await sync.createStudy(createDoc(FIRST, "消すノート"));
-        render(<StudiesView sync={sync} onBackToLocal={vi.fn()} onOpenStudy={vi.fn()} />);
+        render(
+            <StudiesView
+                sync={sync}
+                onBackToLocal={vi.fn()}
+                onSetUpPosition={vi.fn()}
+                onOpenStudy={vi.fn()}
+            />,
+        );
 
         fireEvent.click(
             await screen.findByRole("button", { name: /^「消すノート」（.+）を削除$/ }),
