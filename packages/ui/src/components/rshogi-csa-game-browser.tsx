@@ -388,7 +388,13 @@ export function RshogiCsaGameBrowser({
     // 取得の effect より先に置き、中断した操作の番号を後の取得が拾わないようにする。
     useEffect(() => {
         const operation = statusOperationRef.current;
-        if (!operation || operation.key === searchKey) return;
+        if (!operation) {
+            // ページ送りや履歴の移動は読み上げない。前の結果の文は合わなくなるので消しておく。
+            // 取得済みの結果に URL だけを合わせたときは、文がその結果のものなので残す。
+            if (skipSearchKeyRef.current !== searchKey) setStatus("");
+            return;
+        }
+        if (operation.key === searchKey) return;
         statusOperationRef.current = null;
         setStatus("");
         setResultsMinHeight(undefined);
@@ -541,7 +547,9 @@ export function RshogiCsaGameBrowser({
             settleStatusOperation(
                 statusOperationRef,
                 operation,
-                t("viewer.search.resultCountMessage", { count: result.totalCount }),
+                result.hasNext
+                    ? t("viewer.search.resultPartialMessage", { count: result.games.length })
+                    : t("viewer.search.resultCountMessage", { count: result.totalCount }),
                 setStatus,
                 setResultsMinHeight,
             );
@@ -715,6 +723,7 @@ export function RshogiCsaGameBrowser({
     const showSearchResult =
         searchPage !== null && !(lastSearchFailed && searchPage.totalCount === 0);
     const displayedGames = isSearchMode ? (searchPage?.games ?? []) : games;
+    const isSingleSearchPage = searchPage?.page === 1 && !searchPage.hasNext;
     const rangeStart =
         searchPage && searchPage.totalCount > 0
             ? (searchPage.page - 1) * searchPage.pageSize + 1
@@ -991,14 +1000,19 @@ export function RshogiCsaGameBrowser({
                     )}
                 </fieldset>
 
-                {isSearchMode && searchPage && searchPage.totalCount > 0 && (
+                {isSearchMode && searchPage && isSingleSearchPage && searchPage.totalCount > 0 && (
+                    <p className="text-sm text-wafuu-sumi-light">
+                        {t("viewer.search.singlePageLabel", { count: searchPage.totalCount })}
+                    </p>
+                )}
+
+                {isSearchMode && searchPage && !isSingleSearchPage && searchPage.totalCount > 0 && (
                     <nav
                         className="flex flex-wrap items-center justify-between gap-3"
                         aria-label={t("viewer.search.paginationLabel")}
                     >
                         <span className="text-sm text-wafuu-sumi-light" aria-live="polite">
                             {t("viewer.search.pageRangeLabel", {
-                                total: searchPage.totalCount,
                                 from: rangeStart,
                                 to: rangeEnd,
                             })}
@@ -1015,7 +1029,7 @@ export function RshogiCsaGameBrowser({
                             <button
                                 type="button"
                                 onClick={() => handleSearchPage(searchPage.page + 1)}
-                                disabled={rangeEnd >= searchPage.totalCount || isSearchLoading}
+                                disabled={!searchPage.hasNext || isSearchLoading}
                                 className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 {t("viewer.search.nextPageButton")}
