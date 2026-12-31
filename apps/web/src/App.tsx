@@ -1,7 +1,7 @@
 import { t, tRich } from "@shogi/i18n";
 import { EngineControlPanel, ShogiMatch, useDevMode } from "@shogi/ui";
 import { studyErrorText } from "@shogi/ui/study/errors";
-import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
+import { Link, useBlocker, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { alertDialog, confirmDialog, dismissDialog } from "./components/AppDialogs";
 import { HeaderNav } from "./components/HeaderNav";
@@ -23,6 +23,7 @@ function App() {
     const [engineOptions] = useState(createWebEngineOptions);
     const isDevMode = useDevMode();
     const navigate = useNavigate();
+    const router = useRouter();
     const nnueAccount = useAccountNnue();
     const [panelPosition, setPanelPosition] = useState<{
         label?: string;
@@ -144,8 +145,10 @@ function App() {
                                     });
                                 }
                                 await navigate({ to: "/studies/$studyId", params: { studyId } });
-                                // 引き継ぎは別の画面へ移るときに消えるので、移り終えてから置く。
-                                if (info.unsavedStart) savePlayHandoff(info.unsavedStart);
+                                // 引き継ぎは別の画面へ移るときに消えるので、移り終えてから置く。研究ノートを
+                                // 読み込む間に戻ると、この画面は開いたままなので、使わない引き継ぎを残さない。
+                                if (info.unsavedStart && router.latestLocation.pathname !== "/play")
+                                    savePlayHandoff(info.unsavedStart);
                             })
                             .catch((error: unknown) => {
                                 console.error("[study] 研究ノートを作れませんでした", error);

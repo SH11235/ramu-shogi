@@ -435,6 +435,34 @@ test.describe("並べた局面の控え", () => {
         });
     }
 
+    test("研究ノートを読み込む間に戻って並べた局面は、読み直しても残る", async ({
+        page,
+        baseURL,
+    }) => {
+        await openHandedOver(page, baseURL);
+        await page.getByLabel(TEXTS.ja.position, { exact: true }).selectOption("edit");
+        await button(page, TEXTS.ja.confirm).waitFor();
+        let release: () => void = () => {};
+        const held = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        await page.route(/\/StudyPage-[^/]*\.js$/, async (route) => {
+            await held;
+            await route.fallback();
+        });
+        await button(page, TEXTS.ja.study).click();
+        await page.waitForURL(/\/studies\/./, { timeout: 40_000 });
+        await page.goBack();
+        await page.waitForURL(/\/play$/);
+        release();
+        await expect(button(page, TEXTS.ja.confirm)).toBeVisible();
+        await arrange(page, TEXTS.ja.twoKings);
+        await expectTwoKings(page);
+        await page.reload();
+        await button(page, TEXTS.ja.confirm).waitFor({ timeout: 40_000 });
+        await expectTwoKings(page);
+    });
+
     for (const close of ["cancel", "confirm", "arrangeAndCancel"] as const) {
         test(`引き継いだ局面を変えずに編集を終えると、そこまでの手順ごと始められる ${close}`, async ({
             page,
