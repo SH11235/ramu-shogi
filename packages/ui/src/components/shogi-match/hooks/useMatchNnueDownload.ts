@@ -132,6 +132,8 @@ export function useMatchNnueDownload({
                     else throw failure;
                 }
             }
+            // 端末を確かめる間に画面を離れたら、見えない所で通信や対局・解析を始めない。
+            if (!mounted.current) return false;
             if (missing.size === 0) return true;
             if (!context || !manifestUrl) throw new Error(t("match.nnueDownload.manifestError"));
             const manager = createPresetManager({ manifestUrl, storage: context.storage });
@@ -167,7 +169,7 @@ export function useMatchNnueDownload({
                 );
             });
         } catch (failure) {
-            if (signal?.aborted) return false;
+            if (signal?.aborted || !mounted.current) return false;
             setMessage({
                 text:
                     failure instanceof Error

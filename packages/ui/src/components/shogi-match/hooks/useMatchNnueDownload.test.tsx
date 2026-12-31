@@ -426,6 +426,36 @@ describe("match download consent when the start is abandoned", () => {
         },
     );
 
+    it.each([
+        { name: "未ダウンロードと分かっても", settle: () => Promise.reject(missing()) },
+        { name: "端末にあると分かっても", settle: () => Promise.resolve(null) },
+    ])(
+        "端末の AI を確かめる間に画面を離れたら、$name、通信も開始も知らせもしない",
+        async ({ settle }) => {
+            let release: () => void = () => {};
+            const checked = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            const setMessage = vi.fn();
+            const { result, unmount } = renderHook(() =>
+                useMatchNnueDownload({
+                    manifestUrl: "https://example.com/manifest",
+                    resolveNnue: () => checked.then(settle),
+                    setMessage,
+                }),
+            );
+            let pending: Promise<boolean> = Promise.resolve(true);
+            act(() => {
+                pending = result.current.ensureMatchNnue([selection("COCO")]);
+            });
+            unmount();
+            release();
+            expect(await pending).toBe(false);
+            expect(mocks.getManifest).not.toHaveBeenCalled();
+            expect(setMessage).not.toHaveBeenCalled();
+        },
+    );
+
     it("ほかの AI のダウンロードを待つ間に画面を離れたら、終わっても次のダウンロードを始めない", async () => {
         const { result, unmount } = renderHook(() =>
             useMatchNnueDownload({
