@@ -70,6 +70,7 @@ function setup(options: Parameters<typeof usePieceDnd>[0] = {}) {
         act(() => {
             hook.result.current.startDrag(ORIGIN, PAYLOAD, {
                 pointerId: POINTER_ID,
+                isPrimary: true,
                 pointerType,
                 clientX: 0,
                 clientY: 0,
@@ -162,6 +163,7 @@ describe("usePieceDnd: ドラッグ直後の click", () => {
         act(() => {
             t.hook.result.current.startDrag(ORIGIN, PAYLOAD, {
                 pointerId: POINTER_ID,
+                isPrimary: true,
                 pointerType: "mouse",
                 clientX: 0,
                 clientY: 0,
@@ -189,6 +191,7 @@ describe("usePieceDnd: 描画を待たずに離したとき", () => {
         act(() => {
             hook.result.current.startDrag(ORIGIN, PAYLOAD, {
                 pointerId: POINTER_ID,
+                isPrimary: true,
                 pointerType: "mouse",
                 clientX: 0,
                 clientY: 0,
@@ -235,6 +238,7 @@ describe("usePieceDnd: ドロップの結果で無効になったとき", () => 
         act(() => {
             hook.result.current.startDrag(ORIGIN, PAYLOAD, {
                 pointerId: POINTER_ID,
+                isPrimary: true,
                 pointerType: "mouse",
                 clientX: 0,
                 clientY: 0,
@@ -256,10 +260,11 @@ describe("usePieceDnd: 指の長押し", () => {
     const setupTouch = () => {
         vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
         const { hook, source } = setup();
-        const press = (pointerId = POINTER_ID) =>
+        const press = () =>
             act(() => {
                 hook.result.current.startDrag(ORIGIN, PAYLOAD, {
-                    pointerId,
+                    pointerId: POINTER_ID,
+                    isPrimary: true,
                     pointerType: "touch",
                     clientX: 0,
                     clientY: 0,
@@ -303,14 +308,6 @@ describe("usePieceDnd: 指の長押し", () => {
         act(() => {
             document.dispatchEvent(pointerEvent("pointermove", 0, 30));
         });
-        t.hold();
-        expect(t.isDragging()).toBe(false);
-    });
-
-    it("長押しの前に 2 本目の指が触れたら掴まない", () => {
-        const t = setupTouch();
-        t.press();
-        t.press(2);
         t.hold();
         expect(t.isDragging()).toBe(false);
     });
@@ -393,6 +390,7 @@ describe("usePieceDnd: cleanup", () => {
         act(() => {
             t.hook.result.current.startDrag(ORIGIN, PAYLOAD, {
                 pointerId: POINTER_ID,
+                isPrimary: true,
                 pointerType: "mouse",
                 clientX: 0,
                 clientY: 0,
@@ -426,6 +424,7 @@ describe("usePieceDnd: disabled", () => {
         act(() => {
             hook.result.current.startDrag(ORIGIN, PAYLOAD, {
                 pointerId: POINTER_ID,
+                isPrimary: true,
                 pointerType: "mouse",
                 clientX: 0,
                 clientY: 0,

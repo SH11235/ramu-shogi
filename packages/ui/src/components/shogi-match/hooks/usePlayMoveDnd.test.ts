@@ -38,6 +38,7 @@ function setup(enabled = true) {
     const down = {
         pointerId: 1,
         pointerType: "mouse",
+        isPrimary: true,
         clientX: 0,
         clientY: 0,
         target: document.body,

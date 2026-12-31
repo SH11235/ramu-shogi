@@ -10,6 +10,7 @@ const point = (type: string, clientX: number, init: PointerEventInit = {}) =>
         cancelable: true,
         pointerId: 1,
         pointerType: "mouse",
+        isPrimary: true,
         clientX,
         clientY: 0,
         ...init,

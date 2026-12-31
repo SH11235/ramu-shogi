@@ -111,8 +111,8 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
         pointerId: number;
         origin: DragOrigin;
         element: Element;
-        /** Esc でやめた。離したときの click で、やめた駒を選び直さない */
-        escaped: boolean;
+        /** 離す前にやめた。離したときの click で、やめた駒を選び直さない */
+        cancelled: boolean;
     } | null>(null);
     /** 直近に終えたドラッグ。そのドラッグが引き起こす click を 1 回だけ捨てるために覚えておく */
     const dragEndRef = useRef<{ at: number; element: Element } | null>(null);
@@ -262,13 +262,13 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
     const handlePointerUp = useEffectEvent((e: PointerEvent) => {
         const rt = runtimeRef.current;
         const press = pressRef.current;
-        if (press?.pointerId !== e.pointerId || !(rt.active || press.escaped)) return;
+        if (press?.pointerId !== e.pointerId || !(rt.active || press.cancelled)) return;
 
         pressRef.current = null;
         // このドラッグが引き起こす click を捨てられるよう、終えた時刻とドラッグ元を覚えておく
         // （捨てる側は handleClickCapture）。処理が遅れても差が延びないよう、入力そのものの時刻を使う。
         dragEndRef.current = { at: e.timeStamp, element: press.element };
-        if (press.escaped) return;
+        if (press.cancelled) return;
 
         const origin = rt.origin;
         // 表示用の移動先と成りは描画のたびにしか更新しないので、離した点で決め直す
@@ -345,22 +345,33 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
         }
     });
 
+    const isHolding = () =>
+        runtimeRef.current.active || pendingListenersRef.current.checkSlop !== null;
+
     // 掴んでいる間（掴むのを待つ間も）の Esc は、駒を元に戻すだけにする
     const handleKeyDown = useEffectEvent((e: KeyboardEvent) => {
         const press = pressRef.current;
-        const holding = runtimeRef.current.active || pendingListenersRef.current.checkSlop;
-        if (e.key !== "Escape" || !press || !holding) return;
+        if (e.key !== "Escape" || !press || !isHolding()) return;
         e.preventDefault();
         e.stopPropagation();
-        press.escaped = true;
+        press.cancelled = true;
         cleanup();
         onCancel?.(press.origin, "escape");
     });
 
+    // 別の指が触れたら、拡大などの操作か、触れてしまっただけかもしれないので、駒を元に戻す
+    const handlePointerDown = useEffectEvent((e: PointerEvent) => {
+        const press = pressRef.current;
+        if (!press || press.pointerId === e.pointerId || !isHolding()) return;
+        const { active } = runtimeRef.current;
+        press.cancelled = true;
+        cleanup();
+        if (active) onCancel?.(press.origin, "secondPointer");
+    });
+
     const cleanupEvent = useEffectEvent(cleanup);
     const cancelIfPositionChanged = useEffectEvent((key: string | undefined) => {
-        const holding = runtimeRef.current.active || pendingListenersRef.current.checkSlop;
-        if (holding && runtimeRef.current.positionKey !== key) cleanup();
+        if (isHolding() && runtimeRef.current.positionKey !== key) cleanup();
     });
     useEffect(() => cancelIfPositionChanged(positionKey), [positionKey]);
 
@@ -372,6 +383,8 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
             return;
         }
 
+        // 駒を押した受け口より先に受け、待っている別の指があればやめておく
+        document.addEventListener("pointerdown", handlePointerDown, { capture: true });
         document.addEventListener("pointermove", handlePointerMove);
         document.addEventListener("pointerup", handlePointerUp);
         document.addEventListener("pointercancel", handlePointerCancel);
@@ -382,6 +395,7 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
         window.addEventListener("keydown", handleKeyDown, { capture: true });
 
         return () => {
+            document.removeEventListener("pointerdown", handlePointerDown, { capture: true });
             document.removeEventListener("pointermove", handlePointerMove);
             document.removeEventListener("pointerup", handlePointerUp);
             document.removeEventListener("pointercancel", handlePointerCancel);
@@ -417,13 +431,9 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
 
         // 既にドラッグ中なら無視
         if (runtimeRef.current.active) return;
-        // 左ボタンのほか（右クリックなど）では掴まない
-        if (e.button > 0) return;
-        if (pendingListenersRef.current.checkSlop) {
-            cleanup();
-            // 掴む前に触れた別の指は、拡大などの操作
-            if (e.pointerType === "touch") return;
-        }
+        // 左ボタンのほか（右クリックなど）と、ほかの指が触れている間の 2 本目の指では掴まない
+        if (e.button > 0 || !e.isPrimary) return;
+        if (pendingListenersRef.current.checkSlop) cleanup();
         const rt = runtimeRef.current;
         rt.positionKey = positionKey;
 
@@ -433,7 +443,7 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
         const clientY = e.clientY;
         const captureEl = e.target as Element;
         const element = captureEl.closest?.("button") ?? captureEl;
-        pressRef.current = { pointerId, origin, element, escaped: false };
+        pressRef.current = { pointerId, origin, element, cancelled: false };
 
         const activateDrag = (shiftKey = false) => {
             const basePromoted = payload.isPromoted;

@@ -56,3 +56,41 @@ export async function dragByTouch(
     await send("touchEnd", []);
     await session.detach();
 }
+
+/**
+ * 1 本目の指で `first` に、2 本目の指で `second` に、長押しに足る間ずつ触れてから、`moving` の指だけを
+ * `to` まで動かし、両方を離す。
+ */
+export async function dragWithTwoFingers(
+    page: Page,
+    {
+        first,
+        second,
+        moving,
+        to,
+    }: { first: Locator; second: Locator; moving: "first" | "second"; to: Locator },
+): Promise<void> {
+    const points = [
+        { ...(await center(first)), id: 0 },
+        { ...(await center(second)), id: 1 },
+    ];
+    const start = points[moving === "first" ? 0 : 1];
+    const end = { ...(await center(to)), id: start.id };
+    const session = await page.context().newCDPSession(page);
+    const send = (type: "touchStart" | "touchMove" | "touchEnd", touchPoints: object[]) =>
+        session.send("Input.dispatchTouchEvent", { type, touchPoints } as never);
+    await send("touchStart", points.slice(0, 1));
+    await page.waitForTimeout(500);
+    await send("touchStart", points);
+    await page.waitForTimeout(500);
+    for (let step = 1; step <= 8; step += 1) {
+        const at = (key: "x" | "y") => start[key] + ((end[key] - start[key]) * step) / 8;
+        const moved = { x: at("x"), y: at("y"), id: start.id };
+        await send(
+            "touchMove",
+            points.map((point) => (point === start ? moved : point)),
+        );
+    }
+    await send("touchEnd", []);
+    await session.detach();
+}

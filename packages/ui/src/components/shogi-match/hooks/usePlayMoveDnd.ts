@@ -52,7 +52,7 @@ export function usePlayMoveDnd({
         config: { outsideAreaBehavior: "cancel" },
         onStart: (origin) => setSelection(selectionOf({ origin })),
         onCancel: (_, reason) => {
-            if (reason === "escape") setSelection(null);
+            if (reason === "escape" || reason === "secondPointer") setSelection(null);
         },
         onDrop: ({ origin, payload, target }) => {
             if (target.type !== "board") return;
