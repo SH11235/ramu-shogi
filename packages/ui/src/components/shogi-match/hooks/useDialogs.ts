@@ -19,8 +19,6 @@ interface DialogStates {
     isDisplaySettingsOpen: boolean;
     /** About（ライセンス）ダイアログ */
     isAboutOpen: boolean;
-    /** パス権設定ダイアログ */
-    isPassRightsSettingsOpen: boolean;
 }
 
 /**
@@ -56,13 +54,6 @@ interface DialogActions {
     closeAbout: () => void;
     /** About ダイアログの開閉状態を変更 */
     setIsAboutOpen: (open: boolean) => void;
-
-    /** パス権設定ダイアログを開く */
-    openPassRightsSettings: () => void;
-    /** パス権設定ダイアログを閉じる */
-    closePassRightsSettings: () => void;
-    /** パス権設定ダイアログの開閉状態を変更 */
-    setIsPassRightsSettingsOpen: (open: boolean) => void;
 }
 
 /**
@@ -77,7 +68,6 @@ export function useDialogs(): DialogStates & DialogActions {
         useState<NnueManagerOpenReason | null>(null);
     const [isDisplaySettingsOpen, setIsDisplaySettingsOpen] = useState(false);
     const [isAboutOpen, setIsAboutOpen] = useState(false);
-    const [isPassRightsSettingsOpen, setIsPassRightsSettingsOpen] = useState(false);
 
     const openImportDialog = () => setIsImportDialogOpen(true);
     const closeImportDialog = () => setIsImportDialogOpen(false);
@@ -107,9 +97,6 @@ export function useDialogs(): DialogStates & DialogActions {
     const openAbout = () => setIsAboutOpen(true);
     const closeAbout = () => setIsAboutOpen(false);
 
-    const openPassRightsSettings = () => setIsPassRightsSettingsOpen(true);
-    const closePassRightsSettings = () => setIsPassRightsSettingsOpen(false);
-
     return {
         // States
         isImportDialogOpen,
@@ -117,7 +104,6 @@ export function useDialogs(): DialogStates & DialogActions {
         nnueManagerOpenReason,
         isDisplaySettingsOpen,
         isAboutOpen,
-        isPassRightsSettingsOpen,
 
         // Actions
         openImportDialog,
@@ -136,9 +122,5 @@ export function useDialogs(): DialogStates & DialogActions {
         openAbout,
         closeAbout,
         setIsAboutOpen,
-
-        openPassRightsSettings,
-        closePassRightsSettings,
-        setIsPassRightsSettingsOpen,
     };
 }

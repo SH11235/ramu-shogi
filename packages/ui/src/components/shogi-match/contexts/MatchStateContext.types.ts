@@ -77,6 +77,8 @@ export interface MatchStateContextValue {
     // 手番・プレイヤー情報
     sides: { sente: SideSetting; gote: SideSetting };
     moves: string[];
+    /** 待ったで戻せる手があるか */
+    canUndo: boolean;
 
     // 編集モード
     editFromSquare: Square | null;
@@ -119,7 +121,6 @@ export interface MatchStateContextValue {
     canMakePassMove: boolean;
     passButtonDisabledReason?: PassDisabledReason;
     handlePassMove: () => void;
-    shouldShowPassConfirm: boolean;
 
     // DnD
     isDraggingPiece: boolean;

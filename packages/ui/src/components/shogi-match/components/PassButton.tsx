@@ -3,24 +3,13 @@
  *
  * パス手を実行するためのボタン。
  * - パス可能かどうかの状態に応じて有効/無効を切り替え
- * - 無効時はツールチップで理由を表示
- * - 確認ダイアログ（オプション）
+ * - 無効時も押せて、理由はツールチップと、押したときの知らせ（`onPass` の先）で伝える
+ * - 押したらすぐ指す（押し間違いは「待った」で戻せる）
  */
 
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
-import { useState } from "react";
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from "../../alert-dialog";
 import { Button } from "../../button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../../tooltip";
 
@@ -38,14 +27,10 @@ interface PassButtonProps {
     canPass: boolean;
     /** パス不可の理由（ツールチップ表示用） */
     disabledReason?: PassDisabledReason;
-    /** パスボタン押下時のコールバック */
+    /** パスボタン押下時のコールバック。押せない間も呼ぶので、受け手が理由を知らせる */
     onPass: () => void;
-    /** 確認ダイアログを表示するかどうか */
-    showConfirmDialog?: boolean;
-    /** 残りパス権数（確認ダイアログで表示） */
-    remainingPassRights?: number;
-    /** ボタンの文字に残りの回数を添えるか（残りを別に書く場所が無いスマホの対局画面） */
-    showRemaining?: boolean;
+    /** ボタンの文字に添える残りの回数（残りを別に書く場所が無いスマホの対局画面で渡す） */
+    shownRemaining?: number;
     /** コンパクト表示（モバイル用） */
     compact?: boolean;
     /** 追加のクラス名 */
@@ -55,7 +40,7 @@ interface PassButtonProps {
 /**
  * パス不可の理由をユーザー向けメッセージに変換
  */
-function getDisabledReasonMessage(reason?: PassDisabledReason): string {
+export function getDisabledReasonMessage(reason?: PassDisabledReason): string {
     switch (reason) {
         case "in-check":
             return t("match.pass.inCheckMessage");
@@ -81,47 +66,34 @@ export function PassButton({
     canPass,
     disabledReason,
     onPass,
-    showConfirmDialog = false,
-    remainingPassRights,
-    showRemaining = false,
+    shownRemaining,
     compact = false,
     className,
 }: PassButtonProps): ReactElement {
-    const [isDialogOpen, setIsDialogOpen] = useState(false);
-
-    const handleClick = () => {
-        if (!canPass) return;
-        if (showConfirmDialog) {
-            setIsDialogOpen(true);
-        } else {
-            onPass();
-        }
-    };
-
-    const handleConfirm = () => {
-        setIsDialogOpen(false);
-        onPass();
-    };
-
     const button = (
         <Button
             variant={canPass ? "outline" : "ghost"}
             size={compact ? "sm" : "default"}
-            disabled={!canPass}
-            onClick={handleClick}
-            className={cn("min-w-[4rem]", className)}
-            aria-label={
-                canPass ? t("match.pass.confirmButton") : getDisabledReasonMessage(disabledReason)
-            }
+            // 指で触るとツールチップが開かないので、`disabled` にせず、押したことを受け取る。
+            aria-disabled={!canPass}
+            onClick={onPass}
+            className={cn(
+                "min-w-[4rem]",
+                !canPass && "cursor-default opacity-50 hover:bg-transparent",
+                className,
+            )}
+            aria-label={canPass ? undefined : getDisabledReasonMessage(disabledReason)}
         >
-            {showRemaining && remainingPassRights !== undefined
-                ? t("match.playerBar.passRightsShortLabel", { remaining: remainingPassRights })
-                : t("match.pass.button")}
+            {shownRemaining === undefined
+                ? t("match.pass.button")
+                : t("match.playerBar.passRightsShortLabel", { remaining: shownRemaining })}
         </Button>
     );
 
     // パス不可の場合はツールチップで理由を表示
-    const buttonWithTooltip = !canPass ? (
+    return canPass ? (
+        button
+    ) : (
         <TooltipProvider>
             <Tooltip>
                 <TooltipTrigger asChild>
@@ -132,36 +104,5 @@ export function PassButton({
                 </TooltipContent>
             </Tooltip>
         </TooltipProvider>
-    ) : (
-        button
-    );
-
-    return (
-        <>
-            {buttonWithTooltip}
-            <AlertDialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>{t("match.pass.confirmTitle")}</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {remainingPassRights !== undefined && (
-                                <span className="block mb-2">
-                                    {t("match.pass.remainingRightsLabel", {
-                                        count: remainingPassRights,
-                                    })}
-                                </span>
-                            )}
-                            {t("match.pass.confirmDescription")}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter className="sm:justify-center gap-2">
-                        <AlertDialogCancel>{t("common.dismissButton")}</AlertDialogCancel>
-                        <AlertDialogAction onClick={handleConfirm}>
-                            {t("match.pass.confirmButton")}
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
-        </>
     );
 }

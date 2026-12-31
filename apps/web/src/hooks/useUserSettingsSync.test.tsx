@@ -5,6 +5,10 @@ import {
 } from "@shogi/ui/components/shogi-match/hooks/useLocalStorage";
 import { useNormalizedSettings } from "@shogi/ui/components/shogi-match/hooks/useNormalizedSettings";
 import {
+    isSamePassRightsSettings,
+    normalizePassRightsSettings,
+} from "@shogi/ui/components/shogi-match/utils/passRightsSettings";
+import {
     isSameTimeSettings,
     normalizeTimeSettings,
 } from "@shogi/ui/components/shogi-match/utils/timeSettings";
@@ -673,6 +677,45 @@ describe("useUserSettingsSync", () => {
             expect(result.current.syncError).toContain("更新が競合");
         },
     );
+
+    it("パス権の設定は、知らない項目を持つ端末と行き来しても、書き戻しも食い違いの知らせも起こさない", async () => {
+        const KEY = "shogi-pass-rights-settings";
+        const documentKey = "match.pass-rights-settings";
+        const defaults = { enabled: false, senteInitialCount: 2, goteInitialCount: 2 };
+        const withUnknown = { ...defaults, confirmDialogThresholdMs: 10_000 };
+        localStorage.setItem(KEY, JSON.stringify(defaults));
+        const sync = renderHook(() => useUserSettingsSync());
+        const settings = renderHook(() =>
+            useNormalizedSettings(
+                KEY,
+                defaults,
+                normalizePassRightsSettings,
+                isSamePassRightsSettings,
+            ),
+        );
+        await reply(0, { documents: [remote(withUnknown, 7, documentKey)] });
+        expect(requests).toHaveLength(1);
+        expect(settings.result.current[0]).toMatchObject(defaults);
+
+        act(() => settings.result.current[1]((current) => ({ ...current, enabled: true })));
+        const edited = { ...withUnknown, enabled: true };
+        expectPut(1, edited, 7);
+        await reply(1, { document: remote(edited, 8, documentKey) });
+        expect(sync.result.current.syncError).toBeNull();
+
+        auth = { ...auth, session: { authenticated: true, user: { id: "user-1" } } };
+        sync.rerender();
+        await reply(2, { documents: [remote({ ...defaults, enabled: true }, 9, documentKey)] });
+        expect(requests).toHaveLength(3);
+        expect(sync.result.current.syncError).toBeNull();
+        act(() => settings.result.current[1]((current) => ({ ...current, goteInitialCount: 3 })));
+        expectPut(3, { ...defaults, enabled: true, goteInitialCount: 3 }, 9);
+        await reply(3, {
+            document: remote({ ...defaults, enabled: true, goteInitialCount: 3 }, 10, documentKey),
+        });
+        expect(requests).toHaveLength(4);
+        expect(sync.result.current.syncError).toBeNull();
+    });
 
     it("別利用者へ切り替えた後の古い GET は設定も保存先も変えない", async () => {
         const { rerender } = renderHook(() => useUserSettingsSync());
