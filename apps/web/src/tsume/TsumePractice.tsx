@@ -71,6 +71,7 @@ export function TsumePractice({
     const [failedDay, setFailedDay] = useState<number | null>(null);
     const failed = failedDay === day;
     const lengths = useRef<HTMLDivElement>(null);
+    const buttonsChangedAtRef = useRef(Number.NEGATIVE_INFINITY);
     const moveNotation = useMoveDisplayNotation();
 
     useEffect(() => {
@@ -146,6 +147,7 @@ export function TsumePractice({
                             misses,
                         });
                     }}
+                    changedAtRef={buttonsChangedAtRef}
                     onLeave={() => lengths.current?.querySelector("button")?.focus()}
                     next={(solvedByUser) => {
                         const variant = solvedByUser ? "default" : "ghost";

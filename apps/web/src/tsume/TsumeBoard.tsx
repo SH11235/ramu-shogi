@@ -7,7 +7,14 @@ import { ShogiBoard } from "@shogi/ui/components/shogi-board";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { getPieceImagePath, PIECE_LABELS } from "@shogi/ui/components/shogi-match/utils/constants";
 import { boardToGrid } from "@shogi/ui/components/shogi-match/utils/positionUtils";
-import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+    type ReactElement,
+    type ReactNode,
+    type RefObject,
+    useEffect,
+    useRef,
+    useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { stampOffset } from "./stampOffset";
 import { TsumeSteps } from "./TsumeSteps";
@@ -27,7 +34,7 @@ const HAND_ORDER: readonly PieceType[] = ["R", "B", "G", "S", "N", "L", "P"];
 const REPLY_DELAY_MS = 420;
 /** 答えを見せるときの、攻め方の手の間 */
 const DEMO_DELAY_MS = 900;
-/** 局面が変わった直後の押下は、前の画面へ向けた連打とみなして受けない */
+/** 操作のボタンが入れ替わった直後の押下は、前のボタンへの連打とみなして受けない */
 const DOUBLE_TAP_MS = 500;
 
 /** 正解手順を見返しているときの、盤に出す手数 */
@@ -48,6 +55,8 @@ interface TsumeBoardProps {
     onMiss: () => void;
     /** 自分で詰ませたとき (答えを見たときは呼ばない) */
     onSolved: () => void;
+    /** 操作のボタンが入れ替わった時刻。次へ進むと盤が作り直されるので、親が持つ */
+    changedAtRef: RefObject<number>;
     /** 次へ進むと押したボタンごと盤が作り直されるので、フォーカスの行き先を親に決めてもらう */
     onLeave: () => void;
     /** 詰んだあとに出す、次へ進む操作。答えを見て終えたときは控えめに出す */
@@ -65,6 +74,7 @@ export function TsumeBoard({
     onTry,
     onMiss,
     onSolved,
+    changedAtRef,
     onLeave,
     next,
 }: TsumeBoardProps): ReactElement {
@@ -74,25 +84,19 @@ export function TsumeBoard({
     const [solution] = useState(() => solutionStates(problem));
     /** 解き終えるか答えを見るまでは null */
     const [review, setReview] = useState<Review | null>(null);
-    const changedAt = useRef(0);
     const boardRef = useRef<HTMLDivElement>(null);
     const solutionRef = useRef<HTMLButtonElement>(null);
     const { phase } = play;
     const { position, lastMove } = review ? solution[review.ply] : play;
     const lastPly = problem.line.length;
     const solvedByUser = phase === "solved";
-    const reviewing = review !== null;
     const playing = review?.playing ?? false;
     const mated = review?.ply === lastPly;
     const moveNotation = useMoveDisplayNotation();
     useMoveSlide(boardRef, lastMove, review?.forward ?? true);
 
     useEffect(() => {
-        changedAt.current = performance.now();
-    }, [phase, reviewing]);
-
-    useEffect(() => {
-        if (phase === "defend" || phase === "wrong") {
+        if (phase === "defend") {
             const timer = setTimeout(
                 () => setPlay((state) => respond(problem, state)),
                 REPLY_DELAY_MS,
@@ -119,7 +123,8 @@ export function TsumeBoard({
         selection?.kind === "hand"
             ? { owner: "sente" as const, type: selection.piece }
             : selection && position.board[selection.square];
-    const missed = phase === "escaped" || phase === "noCheck";
+    // 初めて外れた手は、受け方が応じてから知らせる。その後は、応じるのを待つ間も出したままにして行を動かさない
+    const missed = !review && (phase !== "defend" || play.past.length > 1) ? play.missed : null;
 
     const clearSelection = () => {
         setSelection(null);
@@ -128,9 +133,7 @@ export function TsumeBoard({
     const playMove = (move: string) => {
         const after = attack(problem, play, move);
         onTry("move");
-        if (after.phase === "wrong" || after.phase === "escaped" || after.phase === "noCheck") {
-            onMiss();
-        }
+        if (after.missed && !play.missed) onMiss();
         clearSelection();
         setPlay(after);
         if (after.phase === "solved") {
@@ -138,7 +141,7 @@ export function TsumeBoard({
             onSolved();
         }
     };
-    const isDoubleTap = () => performance.now() - changedAt.current < DOUBLE_TAP_MS;
+    const isDoubleTap = () => performance.now() - changedAtRef.current < DOUBLE_TAP_MS;
     // 問題図にある駒は、使い切ってもほかの駒が残る間は場所を残す。途中で取った駒はその後ろに足す
     const initialHand = solution[0].position.hands.sente;
     const hand = position.hands.sente;
@@ -153,26 +156,25 @@ export function TsumeBoard({
     const stacks = (piece: PieceType): boolean =>
         solution.some((state) => (state.position.hands.sente[piece] ?? 0) > 1);
 
-    /** 誤った手を戻し、押した駒が攻め方のものならそのまま選ぶ */
-    const undo = (next: Selection | null = null) => {
+    const undo = () => {
         const before = takeBack(play);
-        const owned =
-            next?.kind === "square"
-                ? before.position.board[next.square]?.owner === "sente"
-                : next !== null;
+        clearSelection();
         setPlay(before);
-        setSelection(owned ? next : null);
+        if (before.missed) return;
+        // 押したボタンが消えるので、隣に残る「答え」へフォーカスを移す
+        solutionRef.current?.focus({ preventScroll: true });
+        changedAtRef.current = performance.now();
     };
     const restart = (showAnswer: boolean) => {
         clearSelection();
         if (showAnswer) onTry("answer");
+        else changedAtRef.current = performance.now();
         setReview(showAnswer ? { ply: 0, playing: true, forward: true } : null);
         setPlay(startTsume(problem));
     };
 
     const selectSquare = (id: string, shiftKey?: boolean) => {
         const square = id as Square;
-        if (missed) return isDoubleTap() ? undefined : undo({ kind: "square", square });
         if (!canMove) return;
         if (promotion) return clearSelection();
         if (selection && targets.has(square)) {
@@ -192,14 +194,14 @@ export function TsumeBoard({
         );
     };
 
-    const status = {
-        attack: "",
-        defend: "",
-        wrong: "",
-        escaped: t("tsume.noMateResult"),
-        noCheck: t("tsume.notCheckResult"),
-        solved: "",
-    }[phase];
+    const status =
+        phase === "strayMate"
+            ? t("tsume.strayMateResult")
+            : missed === "noMate"
+              ? t("tsume.noMateResult")
+              : missed === "notCheck"
+                ? t("tsume.notCheckResult")
+                : "";
 
     const movedTo = lastMove?.to;
     const moved = movedTo && position.board[movedTo];
@@ -260,7 +262,7 @@ export function TsumeBoard({
                             <button
                                 key={piece}
                                 type="button"
-                                disabled={count === 0 || (!canMove && !missed)}
+                                disabled={count === 0 || !canMove}
                                 aria-pressed={selected}
                                 aria-label={t("match.handPieces.pieceCountLabel", {
                                     side: t("common.senteLabel"),
@@ -268,8 +270,6 @@ export function TsumeBoard({
                                     count,
                                 })}
                                 onClick={() => {
-                                    if (missed)
-                                        return isDoubleTap() || undo({ kind: "hand", piece });
                                     setPromotion(null);
                                     setSelection(selected ? null : { kind: "hand", piece });
                                 }}
@@ -340,7 +340,13 @@ export function TsumeBoard({
                         >
                             {t("tsume.retry")}
                         </Button>
-                        <span className="contents" onClickCapture={onLeave}>
+                        <span
+                            className="contents"
+                            onClickCapture={() => {
+                                changedAtRef.current = performance.now();
+                                onLeave();
+                            }}
+                        >
                             {next(solvedByUser)}
                         </span>
                     </>
@@ -351,11 +357,7 @@ export function TsumeBoard({
                                 variant="outline"
                                 size="sm"
                                 className="max-lg:px-2 @max-[17.75rem]/hand:px-1"
-                                onClick={() => {
-                                    undo();
-                                    // 押したボタンは消えるので、隣に残る「答え」へフォーカスを移す
-                                    solutionRef.current?.focus({ preventScroll: true });
-                                }}
+                                onClick={undo}
                             >
                                 {t("tsume.takeBack")}
                             </Button>
@@ -384,7 +386,7 @@ export function TsumeBoard({
                         {status}
                     </p>
                 )}
-                {!review && phase === "attack" && play.ply === 0 && (
+                {!review && !play.missed && phase === "attack" && play.ply === 0 && (
                     <p className="flex h-full items-center text-sm text-wafuu-sumi-light">
                         {t("tsume.hint")}
                     </p>
