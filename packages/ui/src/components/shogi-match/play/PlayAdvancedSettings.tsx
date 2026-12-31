@@ -228,12 +228,14 @@ interface PlayAdvancedSettingsProps {
     onOpenAbout: () => void;
     /** 開発モードで「開発者向け」に添える部品（エンジンのログ・再試行など）。 */
     devTools?: ReactNode;
+    className?: string;
 }
 
 export function PlayAdvancedSettings({
     onDisplaySettingsChange,
     onOpenAbout,
     devTools,
+    className,
 }: PlayAdvancedSettingsProps): ReactElement {
     const [tab, setTab] = useState<SettingsTab>("sente");
     const [boardPattern, setBoardPattern] = useBoardPattern();
@@ -332,8 +334,12 @@ export function PlayAdvancedSettings({
     const labelOf = (id: SettingsTab) => tabs.find((item) => item.id === id)?.label ?? "";
 
     return (
-        // 高さの低いスマホでは、シートの中の余白を詰めて、一番高いタブまで送らずに収める。
-        <div className="flex flex-col gap-3 text-wafuu-sumi max-md:[@media(max-height:700px)]:-my-3 [@media(max-height:600px)]:-my-3 [@media(max-height:600px)]:gap-2">
+        <div
+            className={cn(
+                "flex flex-col gap-3 text-wafuu-sumi [@media(max-height:600px)]:gap-2",
+                className,
+            )}
+        >
             <TabHeader
                 tabs={tabs}
                 activeTab={tab}

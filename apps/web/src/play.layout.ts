@@ -311,6 +311,7 @@ for (const locale of LOCALES) {
 for (const locale of LOCALES) {
     for (const size of [
         "pc",
+        "pc-low",
         "laptop",
         "short",
         "se",
@@ -323,7 +324,9 @@ for (const locale of LOCALES) {
             page,
             baseURL,
         }) => {
-            await page.setViewportSize({ ...SIZES, ...LANDSCAPE_SIZES }[size]);
+            await page.setViewportSize(
+                { ...SIZES, ...LANDSCAPE_SIZES, "pc-low": { width: 1280, height: 600 } }[size],
+            );
             const setup = await openSetup(page, baseURL, { locale });
             await setup.advanced.click();
             const dialog = page.getByRole("dialog");

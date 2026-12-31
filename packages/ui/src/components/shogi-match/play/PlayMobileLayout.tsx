@@ -184,6 +184,8 @@ export function PlayMobileLayout({ onOpenAbout, devTools }: PlayMobileLayoutProp
                         onDisplaySettingsChange={onDisplaySettingsChange}
                         onOpenAbout={onOpenAbout}
                         devTools={devTools}
+                        // 高さの低い画面では、シートの内側の余白を詰めて、一番高いタブまで送らずに収める。
+                        className="max-md:[@media(max-height:700px)]:-my-3 [@media(max-height:600px)]:-my-3"
                     />
                 </BottomSheet>
             )}
