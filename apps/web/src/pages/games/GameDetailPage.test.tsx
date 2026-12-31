@@ -81,11 +81,12 @@ describe("GameDetailPage の公開設定", () => {
         fireEvent.click(makePrivate);
         expect((await screen.findByRole("alert")).textContent).toContain("もう一度");
         expect(makePrivate).toHaveProperty("disabled", false);
-        expect(screen.getByRole("heading", { name: "共有リンク" })).toBeTruthy();
+        const copyLink = { name: "共有リンクをコピー" };
+        expect(screen.getByRole("button", copyLink)).toBeTruthy();
 
         fireEvent.click(makePrivate);
         expect((await screen.findByRole("status")).textContent).toContain("公開設定を更新");
-        expect(screen.queryByRole("heading", { name: "共有リンク" })).toBeNull();
+        expect(screen.queryByRole("button", copyLink)).toBeNull();
         expect(screen.queryByRole("alert")).toBeNull();
         expect(request).toHaveBeenCalledTimes(2);
     });
