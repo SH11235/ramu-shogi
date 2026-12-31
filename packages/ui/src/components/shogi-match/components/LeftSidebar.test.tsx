@@ -6,6 +6,7 @@ import { LeftSidebar } from "./LeftSidebar";
 const settings = vi.hoisted(() => ({
     nnueList: [] as NnueMeta[],
     isPresetsLoading: false,
+    passRightsLocked: false,
     sente: { presetKey: "ramu", nnueId: null } as NnueSelection,
 }));
 vi.mock("../contexts/MatchSettingsContext", () => ({
@@ -16,8 +17,9 @@ vi.mock("../contexts/MatchSettingsContext", () => ({
             onSidesChange: vi.fn(),
             timeSettings: { sente: time, gote: time },
             onTimeSettingsChange: vi.fn(),
-            passRightsSettings: { enabled: false, senteInitial: 0, goteInitial: 0 },
+            passRightsSettings: { enabled: false, senteInitialCount: 0, goteInitialCount: 0 },
             settingsLocked: false,
+            passRightsLocked: settings.passRightsLocked,
             engineThreads: { sente: 0, gote: 0 },
             onEngineThreadsChange: vi.fn(),
             internalEngineId: "internal",
@@ -53,4 +55,10 @@ describe("LeftSidebar の AI の選択欄", () => {
         render(<LeftSidebar />);
         expect(screen.getAllByRole("combobox")[0]?.textContent).toContain(label);
     });
+});
+
+it.each([false, true])("指しかけの対局がある間は、パス権の設定を変えさせない（%s）", (locked) => {
+    settings.passRightsLocked = locked;
+    render(<LeftSidebar />);
+    expect(screen.getByRole<HTMLButtonElement>("switch", { name: "パス権" }).disabled).toBe(locked);
 });

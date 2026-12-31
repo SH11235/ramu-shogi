@@ -112,10 +112,19 @@ const closeDialogs = (page: Page) =>
         await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 500 });
     }).toPass();
 
-async function enablePassRights(page: Page, setup: Setup) {
+/** パス権を使うにして、先手・後手の回数を初めの 2 回から増減する。 */
+async function enablePassRights(page: Page, setup: Setup, change = { sente: 0, gote: 0 }) {
     await setup.advanced.click();
-    await page.getByRole("dialog").getByRole("tab").nth(2).click();
-    await page.getByRole("dialog").getByRole("switch").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("tab").nth(2).click();
+    const steps = dialog.locator("[role='tabpanel']:not(.invisible) button[aria-label]");
+    await dialog.getByRole("switch").click();
+    for (const [first, by] of [
+        [0, change.sente],
+        [2, change.gote],
+    ]) {
+        for (let i = 0; i < Math.abs(by); i++) await steps.nth(by < 0 ? first : first + 1).click();
+    }
     await closeDialogs(page);
 }
 
@@ -251,8 +260,13 @@ for (const locale of LOCALES) {
             await expectStill(rows, () => chooseTime(page, setup, "15", "30"));
             await expectStill(rows, () => chooseTime(page, setup, "999", "60"));
             await expectStill(rows, () => setup.startPosition.selectOption({ index: 3 }));
-            await enablePassRights(page, setup);
+            await expectStill(rows, () => enablePassRights(page, setup, { sente: 8, gote: 8 }));
             await settled({ ...vsAi, 簡易AIと指す: setup.quickStart });
+            const summary = setup.section.locator("h1 + span:not(.ml-auto)");
+            if (await summary.count()) {
+                const overflow = await summary.evaluate((e) => e.scrollWidth - e.clientWidth);
+                expect.soft(overflow, "隣のボタンへ重なるパス権の回数").toBeLessThanOrEqual(0);
+            }
 
             await setup.kinds.humans.click();
             await settled({ 時間の指定: setup.times.last() });
@@ -727,6 +741,57 @@ for (const size of ["pc", "se", "landscape-812"] as const) {
         });
         await expect(spent).toHaveCount(0);
         if (size !== "pc") await expect(pass).toHaveText("パス2");
+    });
+}
+
+for (const size of ["pc", "se"] as const) {
+    test(`使うにしてから変えたパス権の回数で対局が始まり、押せないときは理由を知らせる ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(SIZES[size]);
+        const setup = await openSetup(page, baseURL);
+        await setup.kinds.humans.click();
+        await enablePassRights(page, setup, { sente: -2, gote: 1 });
+        const match = matchParts(page);
+        const pass = page.getByRole("button", { name: "パスする" });
+        const noRights = page.getByRole("button", { name: "パス権がありません" });
+        const reason = page.getByRole("alert").filter({ hasText: "パス権がありません" });
+        const bars = page.locator("span[aria-hidden]:visible", { hasText: /^パス残り\d/ });
+        const expectLeft = async (sente: number, gote: number) => {
+            if (size === "pc") {
+                await expect(bars).toHaveText([
+                    new RegExp(`パス残り${gote}`),
+                    new RegExp(`パス残り${sente}`),
+                ]);
+            }
+        };
+        await expectLeft(0, 3);
+
+        await setup.start.click();
+        await expect(match.pause).toBeEnabled({ timeout: 40_000 });
+        await expectLeft(0, 3);
+        if (size === "se") await expect(noRights).toHaveText("パス0");
+        // 押せない見た目のボタンは、指で押しても動かず、理由だけを出す。
+        await expectStill({ パス: noRights, 盤: match.square("9a") }, async () => {
+            await noRights.click({ force: true });
+            await expect(reason).toBeVisible();
+        });
+        await expect(reason).toHaveCount(0);
+        await expect(match.turn).toContainText("先手の番");
+
+        await match.square("7g").click();
+        await match.square("7f").click();
+        await expect(match.turn).toContainText("後手の番");
+        if (size === "se") await expect(pass).toHaveText("パス3");
+        // 後手がパスしても先手の残りは 0 のまま。待ったで、変えた回数へ戻る。
+        await pass.dblclick();
+        await expect(match.turn).toContainText("先手の番");
+        await expectLeft(0, 2);
+        await match.undo.click();
+        await expect(match.turn).toContainText("後手の番");
+        await expectLeft(0, 3);
+        if (size === "se") await expect(pass).toHaveText("パス3");
     });
 }
 

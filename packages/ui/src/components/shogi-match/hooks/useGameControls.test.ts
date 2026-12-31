@@ -2,11 +2,14 @@ import {
     createEmptyHands,
     createInitialBoard,
     createInitialPositionState,
+    createKifuTree,
     type NnueSelection,
+    type PassRightsState,
     type PositionState,
 } from "@shogi/app-core";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PassRightsSettings } from "../types";
 import { getMatchNnueSelections, useGameControls } from "./useGameControls";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
 
@@ -76,13 +79,27 @@ function deferred<T>() {
 function renderControls({
     isPaused = false,
     isEditMode = false,
-    startTimeProblem = null as string | null,
+    startTimeProblem = null,
+    passRightsSettings = { enabled: false, senteInitialCount: 0, goteInitialCount: 0 },
+    // 局面と、棋譜の根に残っているパス権
+    leftRights,
+    rootRights = leftRights,
+    currentPly = 0,
+}: {
+    isPaused?: boolean;
+    isEditMode?: boolean;
+    startTimeProblem?: string | null;
+    passRightsSettings?: PassRightsSettings;
+    leftRights?: PassRightsState;
+    rootRights?: PassRightsState;
+    currentPly?: number;
 } = {}) {
     const position: PositionState = {
         board: createInitialBoard(),
         hands: createEmptyHands(),
         turn: "sente",
         ply: 1,
+        passRights: leftRights,
     };
     const nnue = deferred<boolean>();
     const engines = deferred<boolean>();
@@ -93,7 +110,8 @@ function renderControls({
         position,
         positionRef: { current: position },
         navigation: {
-            state: { currentPly: 0 },
+            state: { currentPly },
+            tree: createKifuTree({ ...position, passRights: rootRights }, "startpos"),
             reset: vi.fn(),
         } as unknown as UseKifuNavigationResult,
         isMatchRunning: false,
@@ -102,7 +120,7 @@ function renderControls({
         positionReady: true,
         startTimeProblem,
         startSfen: "startpos",
-        passRightsSettings: { enabled: false, senteInitialCount: 0, goteInitialCount: 0 },
+        passRightsSettings,
         sides: {
             sente: { role: "human" as const },
             gote: { role: "engine" as const, engineId: "builtin" },
@@ -181,6 +199,64 @@ describe("starting a review", () => {
             text: "局面の確定に失敗しました。",
             type: "error",
         });
+    });
+});
+
+describe("pass rights of a match", () => {
+    const settings = { enabled: true, senteInitialCount: 5, goteInitialCount: 0 };
+    const chosen = { sente: 5, gote: 0 };
+    const run = async (options: Parameters<typeof renderControls>[0]) => {
+        const c = renderControls({ passRightsSettings: settings, ...options });
+        const started = await c.start();
+        await c.settle(() => c.nnue.resolve(true));
+        await c.settle(() => c.engines.resolve(true));
+        await started();
+        expect(c.setIsMatchRunning).toHaveBeenCalledWith(true);
+        return c;
+    };
+
+    it.each([
+        ["no rights yet", undefined],
+        ["rights left from other settings", { sente: 2, gote: 2 }],
+    ])("starts with the chosen counts from a position with %s", async (_, leftRights) => {
+        const { props } = await run({ leftRights });
+        expect(props.positionRef.current.passRights).toEqual(chosen);
+        expect(props.navigation.reset).toHaveBeenCalledWith(
+            expect.objectContaining({ passRights: chosen }),
+            "startpos",
+        );
+    });
+
+    it.each([
+        ["a paused match", { isPaused: true, rootRights: { sente: 2, gote: 2 } }],
+        ["a record that began with the chosen counts", { rootRights: chosen }],
+    ])("keeps the remaining counts of %s", async (_, options) => {
+        const leftRights = { sente: 3, gote: 0 };
+        const { props } = await run({ leftRights, currentPly: 4, ...options });
+        expect(props.positionRef.current.passRights).toEqual(leftRights);
+        expect(props.navigation.reset).not.toHaveBeenCalled();
+    });
+
+    it("uses the counts changed while the engine was being prepared", async () => {
+        const c = renderControls({ passRightsSettings: settings });
+        const started = await c.start();
+        await c.settle(() => c.nnue.resolve(true));
+        c.props.passRightsSettings = { ...settings, goteInitialCount: 1 };
+        c.hook.rerender();
+        await c.settle(() => c.engines.resolve(true));
+        await started();
+        expect(c.props.positionRef.current.passRights).toEqual({ sente: 5, gote: 1 });
+    });
+
+    it("leaves the position untouched when the engine cannot be prepared", async () => {
+        const c = renderControls({ passRightsSettings: settings });
+        const started = await c.start();
+        await c.settle(() => c.nnue.resolve(true));
+        await c.settle(() => c.engines.resolve(false));
+        await started();
+        expect(c.setIsMatchRunning).not.toHaveBeenCalled();
+        expect(c.props.positionRef.current.passRights).toBeUndefined();
+        expect(c.props.navigation.reset).not.toHaveBeenCalled();
     });
 });
 

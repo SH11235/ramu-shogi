@@ -1,6 +1,7 @@
 import { createEmptyHands, type PositionState } from "@shogi/app-core";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import type { SideSetting } from "../types";
 import { useKifuNavigation } from "./useKifuNavigation";
 import { useMatchMoves } from "./useMatchMoves";
 
@@ -228,5 +229,79 @@ describe("パスの待った", () => {
             turn: "sente",
             passRights: { sente: 2, gote: 2 },
         });
+    });
+});
+
+describe("パスを受け付けないとき", () => {
+    const human = { role: "human" as const };
+    const engine = { role: "engine" as const };
+    const setup = ({
+        gote = human,
+        turn = "gote",
+        moves = [],
+        elapsedMs = 60_000,
+        reason,
+    }: {
+        gote?: SideSetting;
+        turn?: "sente" | "gote";
+        moves?: string[];
+        elapsedMs?: number;
+        reason?: string;
+    }) => {
+        const noop = vi.fn();
+        const setMessage = vi.fn();
+        const addMove = vi.fn();
+        const { handlePassMove } = useMatchMoves({
+            moveProcessingRef: { current: false },
+            matchEndedRef: { current: false },
+            positionRef: {
+                current: {
+                    board: {},
+                    hands: createEmptyHands(),
+                    turn,
+                    ply: 1,
+                    passRights: { sente: 1, gote: 1 },
+                },
+            },
+            turnStartTimeRef: { current: Date.now() - elapsedMs },
+            handleMoveFromEngineRef: { current: noop },
+            sides: { sente: human, gote },
+            startSfen: "startpos",
+            moves,
+            navigation: { addMove },
+            passRightsSettings: { enabled: true, senteInitialCount: 2, goteInitialCount: 1 },
+            passRights: { getPassRightsOption: () => ({}), passButtonDisabledReason: reason },
+            legalCache: { getOrResolve: async () => new Set(["pass"]) },
+            clearLegalCache: noop,
+            updateClocksForNextTurn: noop,
+            endIfFlaggedBeforeMove: () => false,
+            setLastMove: noop,
+            setSelection: noop,
+            setMessage,
+            playMoveSound: noop,
+        } as unknown as Parameters<typeof useMatchMoves>[0]);
+        return { handlePassMove, addMove, setMessage };
+    };
+
+    it.each([
+        ["no-rights", "パス権がありません"],
+        ["in-check", "王手されているためパスできません"],
+        ["not-your-turn", "あなたの手番ではありません"],
+    ])("押せない理由を知らせて、指さない（%s）", async (reason, text) => {
+        const t = setup({ reason });
+        await t.handlePassMove();
+        expect(t.setMessage).toHaveBeenCalledWith(expect.objectContaining({ text }));
+        expect(t.addMove).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["人 対 人で相手がパスした直後は、二度押しとみなして指さない", human, "gote", 200, 0],
+        ["人 対 人でも、間を置けば続けてパスできる", human, "gote", 1_000, 1],
+        ["AI がパスを返した直後は、すぐパスできる", engine, "sente", 200, 1],
+    ] as const)("%s", async (_, gote, turn, elapsedMs, count) => {
+        const t = setup({ gote, turn, moves: ["pass"], elapsedMs });
+        await t.handlePassMove();
+        expect(t.addMove).toHaveBeenCalledTimes(count);
+        expect(t.setMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
     });
 });

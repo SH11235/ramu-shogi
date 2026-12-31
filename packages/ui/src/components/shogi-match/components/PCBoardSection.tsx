@@ -11,6 +11,7 @@ import { FlipBoardIcon } from "../../line-icons";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
+import { remainingPassRights } from "../utils/passRightsSettings";
 import { remainingInBox } from "../utils/pieceBox";
 import { ClockDisplay } from "./ClockDisplay";
 import { MatchControls } from "./MatchControls";
@@ -209,7 +210,11 @@ export function PCBoardSection({
                         topHand={topHandInfo}
                         bottomHand={bottomHandInfo}
                         passRightsSettings={passRightsSettings}
-                        passRights={position.passRights}
+                        passRights={
+                            viewerMode || !passRightsSettings
+                                ? position.passRights
+                                : remainingPassRights(position, passRightsSettings)
+                        }
                         turn={position.turn}
                         // 棋譜を見るだけの画面は、盤を画面の高さに収めるため、持ち駒を盤の左右に置く。
                         {...(viewerMode && {

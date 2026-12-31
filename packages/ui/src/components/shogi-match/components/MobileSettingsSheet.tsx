@@ -116,6 +116,7 @@ interface MobileSettingsSheetProps {
     // パス権設定（オプション）
     passRightsSettings?: PassRightsSettings;
     onPassRightsSettingsChange?: (settings: PassRightsSettings) => void;
+    passRightsLocked: boolean;
 
     // エンジン情報
     internalEngineId: string;
@@ -425,6 +426,7 @@ export function MobileSettingsSheet({
     onTimeSettingsChange,
     passRightsSettings,
     onPassRightsSettingsChange,
+    passRightsLocked,
     internalEngineId,
     engineOptions,
     nnueList,
@@ -631,7 +633,11 @@ export function MobileSettingsSheet({
                             });
                             onSenteNnueSelectionChange(goteNnueSelection);
                             onGoteNnueSelectionChange(senteNnueSelection);
-                            if (passRightsSettings && onPassRightsSettingsChange) {
+                            if (
+                                passRightsSettings &&
+                                onPassRightsSettingsChange &&
+                                !passRightsLocked
+                            ) {
                                 onPassRightsSettingsChange({
                                     ...passRightsSettings,
                                     senteInitialCount: passRightsSettings.goteInitialCount,
@@ -761,7 +767,7 @@ export function MobileSettingsSheet({
                 <PassRightsFields
                     settings={passRightsSettings}
                     onChange={onPassRightsSettingsChange}
-                    disabled={settingsLocked}
+                    disabled={passRightsLocked}
                     className="border-t border-border pt-3"
                 />
             )}

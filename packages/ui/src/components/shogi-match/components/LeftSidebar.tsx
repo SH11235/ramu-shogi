@@ -47,6 +47,7 @@ export function LeftSidebar({
         passRightsSettings,
         onPassRightsSettingsChange,
         settingsLocked,
+        passRightsLocked,
         isDevMode,
         engineThreads,
         onEngineThreadsChange,
@@ -451,7 +452,7 @@ export function LeftSidebar({
                 <PassRightsFields
                     settings={passRightsSettings}
                     onChange={onPassRightsSettingsChange}
-                    disabled={settingsLocked}
+                    disabled={passRightsLocked}
                 />
 
                 {onAnalysisEngineIdChange && availableEngines.length > 1 && (

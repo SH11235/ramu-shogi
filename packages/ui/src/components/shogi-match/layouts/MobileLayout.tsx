@@ -46,6 +46,7 @@ import { MoveList } from "../play/PlayMoveList";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { formatEval } from "../utils/kifFormat";
 import type { ImportKifHandler, ImportSfenHandler } from "../utils/kifuImport";
+import { remainingPassRights } from "../utils/passRightsSettings";
 
 // 棋譜を見るだけの画面で、盤の下の行まで最初の画面に入れるために盤を絞るときのマスの下限。
 const VIEWER_MIN_CELL_SIZE = 20;
@@ -172,6 +173,7 @@ export function MobileLayout({
         onOpenEngineSettings,
         onOpenNnueManager,
         onPassRightsSettingsChange,
+        passRightsLocked,
     } = matchSettings;
 
     // NavigationContext から取得
@@ -389,6 +391,7 @@ export function MobileLayout({
                     onOpenEngineSettings={onOpenEngineSettings}
                     passRightsSettings={passRightsSettings}
                     onPassRightsSettingsChange={onPassRightsSettingsChange}
+                    passRightsLocked={passRightsLocked}
                     isMatchRunning={isMatchRunning}
                     onStartMatch={
                         viewerMode
@@ -591,7 +594,11 @@ export function MobileLayout({
                     boardSectionRef={boardSectionRef}
                     isDraggingPiece={isDraggingPiece}
                     passRightsSettings={passRightsSettings}
-                    passRights={position.passRights}
+                    passRights={
+                        viewerMode || !passRightsSettings
+                            ? position.passRights
+                            : remainingPassRights(position, passRightsSettings)
+                    }
                     turn={position.turn}
                     minCellSize={viewerMode ? VIEWER_MIN_CELL_SIZE : undefined}
                     compactVertical={viewerMode}

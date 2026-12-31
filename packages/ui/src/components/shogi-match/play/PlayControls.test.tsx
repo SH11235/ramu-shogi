@@ -234,6 +234,21 @@ describe("PlayMatchActions", () => {
         expect(screen.queryByRole("alertdialog")).toBeNull();
     });
 
+    it("押せないパスも、押したことを伝えて理由を知らせられるようにする", () => {
+        const handlePassMove = vi.fn();
+        passState = {
+            shouldRenderPassButton: true,
+            canMakePassMove: false,
+            passButtonDisabledReason: "in-check",
+            handlePassMove,
+        };
+        render(<PlayMatchActions compact />);
+        const pass = screen.getByRole("button", { name: "王手されているためパスできません" });
+        expect(pass.getAttribute("aria-disabled")).toBe("true");
+        fireEvent.click(pass);
+        expect(handlePassMove).toHaveBeenCalledOnce();
+    });
+
     it("PC では一時停止中も待ったを押せないまま残し、再開を一時停止と同じ場所に出す", () => {
         phase = "paused";
         const { rerender } = render(<PlayMatchActions />);

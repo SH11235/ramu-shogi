@@ -1,5 +1,5 @@
 import type { PositionState } from "@shogi/app-core";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useState } from "react";
 import type { PassDisabledReason } from "../components/PassButton";
 import type { PassRightsSettings } from "../types";
 import { buildLegalCacheKey, type LegalMoveCache } from "../utils/legalMoveCache";
@@ -19,12 +19,11 @@ export interface UsePassRightsResult {
 
     // アクション
     setCanPassLegal: (canPass: boolean) => void;
-    ensurePassRightsInitialized: () => { sente: number; gote: number } | null;
     getPassRightsOption: () => { passRights?: { sente: number; gote: number } };
 }
 
 /**
- * パス権関連の状態管理と初期化を行うフック
+ * パスできるかどうかの判定と、パスのボタンの状態を管理するフック
  *
  * @param deps - 依存するプロパティとコールバック
  * @returns パス権の状態とアクション
@@ -34,8 +33,6 @@ export function usePassRights(deps: {
     passRightsSettings: PassRightsSettings | null;
     /** 現在の局面状態（ref経由で取得） */
     positionRef: React.RefObject<PositionState>;
-    /** 局面状態を更新する関数 */
-    setPosition: (pos: PositionState) => void;
     /** 対局中かどうか */
     isMatchRunning: boolean;
     /** 指し手履歴（合法手取得用） */
@@ -50,7 +47,6 @@ export function usePassRights(deps: {
     const {
         passRightsSettings,
         positionRef,
-        setPosition,
         isMatchRunning,
         moves,
         startSfen,
@@ -60,24 +56,6 @@ export function usePassRights(deps: {
 
     // パスが合法かどうかのキャッシュ状態
     const [canPassLegal, setCanPassLegal] = useState(false);
-
-    /**
-     * パス権を初期化（未設定時のみ）
-     * @returns 初期化後のパス権、または既存のパス権
-     */
-    const ensurePassRightsInitialized = () => {
-        if (!passRightsSettings?.enabled) return null;
-        if (positionRef.current?.passRights) return positionRef.current.passRights;
-
-        const rights = {
-            sente: passRightsSettings.senteInitialCount,
-            gote: passRightsSettings.goteInitialCount,
-        };
-        const updated = { ...positionRef.current, passRights: rights };
-        setPosition(updated);
-        positionRef.current = updated;
-        return rights;
-    };
 
     /**
      * 合法手取得用のパス権オプションを返す
@@ -90,13 +68,6 @@ export function usePassRights(deps: {
         if (!passRightsSettings) return {};
         return buildPassRightsOptionForLegalMoves(passRightsSettings, moves, startSfen);
     };
-
-    const ensurePassRightsInitializedEvent = useEffectEvent(ensurePassRightsInitialized);
-    // パス権が有効なら、不足時に初期化しておく
-    useEffect(() => {
-        if (!passRightsSettings?.enabled) return;
-        ensurePassRightsInitializedEvent();
-    }, [passRightsSettings?.enabled]);
 
     // パス権の有無
     const position = positionRef.current;
@@ -144,7 +115,6 @@ export function usePassRights(deps: {
 
         // アクション
         setCanPassLegal,
-        ensurePassRightsInitialized,
         getPassRightsOption,
     };
 }

@@ -34,6 +34,7 @@ interface MatchSettingsProviderProps {
     passRightsSettings: PassRightsSettings;
     onPassRightsSettingsChange: (settings: PassRightsSettings) => void;
     settingsLocked: boolean;
+    passRightsLocked: boolean;
     isDevMode: boolean;
     engineThreads: EngineThreadSettings;
     onEngineThreadsChange: (threads: EngineThreadSettings) => void;
@@ -84,6 +85,7 @@ export function MatchSettingsProvider({
     passRightsSettings,
     onPassRightsSettingsChange,
     settingsLocked,
+    passRightsLocked,
     isDevMode,
     engineThreads,
     onEngineThreadsChange,
@@ -114,6 +116,7 @@ export function MatchSettingsProvider({
         passRightsSettings,
         onPassRightsSettingsChange,
         settingsLocked,
+        passRightsLocked,
         isDevMode,
         engineThreads,
         onEngineThreadsChange,

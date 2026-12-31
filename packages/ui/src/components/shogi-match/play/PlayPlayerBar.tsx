@@ -15,6 +15,7 @@ import { PlayerIcon } from "../components/PlayerIcon";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
+import { remainingPassRights } from "../utils/passRightsSettings";
 import { formatSearchLimit } from "../utils/searchLimits";
 import { formatTimeRule } from "../utils/timeSettings";
 import { PlayBarReading } from "./PlayEngineReading";
@@ -84,11 +85,7 @@ function usePassRightsText(owner: Player): { full: string; short: string } | nul
     const { passRightsSettings } = useMatchSettings();
     const { position } = useMatchState();
     if (!passRightsSettings.enabled) return null;
-    const remaining =
-        position.passRights?.[owner] ??
-        (owner === "sente"
-            ? passRightsSettings.senteInitialCount
-            : passRightsSettings.goteInitialCount);
+    const remaining = remainingPassRights(position, passRightsSettings)[owner];
     return {
         full: t("match.playerBar.passRightsLabel", { remaining }),
         short: t("match.playerBar.passRightsShortLabel", { remaining }),

@@ -54,6 +54,7 @@ function Harness({
                 passRightsSettings={passRights}
                 onPassRightsSettingsChange={setPassRights}
                 settingsLocked={locked}
+                passRightsLocked={locked}
                 isDevMode={false}
                 engineThreads={{ sente: 0, gote: 0 }}
                 onEngineThreadsChange={() => {}}

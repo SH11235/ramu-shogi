@@ -2,6 +2,7 @@
  * パス権設定のユーティリティ関数
  */
 
+import type { PassRightsState, PositionState } from "@shogi/app-core";
 import type { PassRightsSettings } from "../types";
 
 /**
@@ -42,6 +43,19 @@ export function normalizePassRightsSettings(
             defaults.goteInitialCount,
         ),
     };
+}
+
+/** 画面に出す残りの回数。対局を始めるまで局面には回数が無いので、設定した初めの回数を出す。 */
+export function remainingPassRights(
+    position: Pick<PositionState, "passRights">,
+    settings: PassRightsSettings,
+): PassRightsState {
+    return (
+        position.passRights ?? {
+            sente: settings.senteInitialCount,
+            gote: settings.goteInitialCount,
+        }
+    );
 }
 
 /**

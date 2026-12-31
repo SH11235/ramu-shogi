@@ -2,6 +2,7 @@ import type { LastMove, Player, PositionState } from "@shogi/app-core";
 import { applyMoveWithState, getPositionService } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import { isCpuLosing } from "../../../hooks/moveSoundScene";
+import { getDisabledReasonMessage, type PassDisabledReason } from "../components/PassButton";
 import type { Message, PassRightsSettings, SideSetting } from "../types";
 import { buildLegalCacheKey, type LegalMoveCache } from "../utils/legalMoveCache";
 import type { ClockTurnOptions } from "./useClockManager";
@@ -10,6 +11,9 @@ import type { useLiveSearchInfo } from "./useLiveSearchInfo";
 import type { LegalMovesFetcher } from "./useMatchEnd";
 import type { useMatchSounds } from "./useMatchSounds";
 import type { UsePassRightsResult } from "./usePassRights";
+
+/** 続けて押したパスを、二度押しとみなす間隔。 */
+const REPEATED_PASS_GUARD_MS = 500;
 
 type LiveSearch = ReturnType<typeof useLiveSearchInfo>;
 
@@ -233,16 +237,28 @@ export function useMatchMoves({
     handleMoveFromEngineRef.current = handleMoveFromEngine;
 
     // パス手を処理するコールバック
-    // 人間・エンジン両方のパス手で使用される
     const handlePassMove = async () => {
         // 処理中なら無視（待ったとの競合防止）
         if (moveProcessingRef.current) return;
         if (matchEndedRef.current) return;
         if (!passRightsSettings?.enabled) return;
-        const rights = positionRef.current.passRights ?? passRights.ensurePassRightsInitialized();
-        const hasRightsNow = rights ? rights[positionRef.current.turn] > 0 : false;
-        if (!hasRightsNow) {
-            setMessage({ text: t("match.pass.noRightsMessage"), type: "error" });
+        // 人 対 人では、パスした直後に同じ場所が相手のパスになる。二度押しで両方がパスしないようにする。
+        if (
+            moves.at(-1) === "pass" &&
+            sides.sente.role === "human" &&
+            sides.gote.role === "human" &&
+            Date.now() - turnStartTimeRef.current < REPEATED_PASS_GUARD_MS
+        ) {
+            return;
+        }
+        const refuse = (reason: PassDisabledReason) =>
+            setMessage({
+                text: getDisabledReasonMessage(reason),
+                type: "error",
+                code: "illegalMove",
+            });
+        if (passRights.passButtonDisabledReason) {
+            refuse(passRights.passButtonDisabledReason);
             return;
         }
 
@@ -264,7 +280,7 @@ export function useMatchMoves({
                     clearLegalCache();
                     legal = await legalCache.getOrResolve(movesKey, resolver);
                     if (!legal?.has("pass")) {
-                        setMessage({ text: t("match.pass.inCheckMessage"), type: "error" });
+                        refuse("in-check");
                         return;
                     }
                 }
@@ -277,9 +293,7 @@ export function useMatchMoves({
             }
 
             // "pass" を applyMoveWithState で適用
-            // validateTurn: false の理由:
-            // - 人間のパスはUI側で手番チェック済み（sides[position.turn].role === "human"）
-            // - エンジンのパスも受け付けるため、ここでは手番検証をスキップ
+            // 手番は passButtonDisabledReason で確かめ済み
             const result = applyMoveWithState(positionRef.current, "pass", {
                 validateTurn: false,
             });

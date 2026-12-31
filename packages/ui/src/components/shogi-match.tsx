@@ -652,7 +652,6 @@ export function ShogiMatch({
     const passRights = usePassRights({
         passRightsSettings,
         positionRef,
-        setPosition,
         isMatchRunning,
         moves,
         startSfen,

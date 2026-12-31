@@ -35,6 +35,7 @@ function renderSheet(overrides: Partial<Props> = {}) {
         goteNnueSelection: NONE_NNUE_SELECTION,
         onGoteNnueSelectionChange: vi.fn(),
         settingsLocked: false,
+        passRightsLocked: false,
         isMatchRunning: false,
         isDevMode: true,
         engineThreads: { sente: 0, gote: 0 } as Props["engineThreads"],
@@ -68,6 +69,19 @@ const MATCH_ONLY_TEXTS = [
 ];
 
 describe("MobileSettingsSheet", () => {
+    it.each([
+        ["対局の前は、先後の入れ替えで回数も入れ替える", false, 1],
+        ["指しかけの対局がある間は、パス権の決まりを変えさせない", true, 0],
+    ])("%s", (_, passRightsLocked, changes) => {
+        const onPassRightsSettingsChange = vi.fn();
+        renderSheet({ passRightsLocked, onPassRightsSettingsChange });
+        expect(screen.getByRole<HTMLButtonElement>("switch", { name: "パス権" }).disabled).toBe(
+            passRightsLocked,
+        );
+        fireEvent.click(screen.getByTitle("先手と後手の設定を入れ替える"));
+        expect(onPassRightsSettingsChange).toHaveBeenCalledTimes(changes);
+    });
+
     it("対局ページ（viewerMode でない）では、これまでどおり対局の設定を出す", () => {
         renderSheet();
         expect(screen.getAllByText("プレイヤー")).toHaveLength(2);

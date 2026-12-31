@@ -382,6 +382,7 @@ export function ShogiMatchLayout({
                     passRightsSettings={passRightsSettings}
                     onPassRightsSettingsChange={handlePassRightsSettingsChange}
                     settingsLocked={settingsLocked}
+                    passRightsLocked={settingsLocked || isPaused}
                     isDevMode={matchSettings.isDevMode}
                     engineThreads={matchSettings.engineThreads}
                     onEngineThreadsChange={matchSettings.setEngineThreads}
@@ -523,6 +524,7 @@ export function ShogiMatchLayout({
                     passRightsSettings={passRightsSettings}
                     onPassRightsSettingsChange={handlePassRightsSettingsChange}
                     settingsLocked={settingsLocked}
+                    passRightsLocked={settingsLocked || isPaused}
                     isDevMode={matchSettings.isDevMode}
                     engineThreads={matchSettings.engineThreads}
                     onEngineThreadsChange={matchSettings.setEngineThreads}

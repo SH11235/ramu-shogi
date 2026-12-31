@@ -3,6 +3,7 @@ import {
     cloneBoard,
     getPositionService,
     type NnueSelection,
+    type PassRightsState,
     type PieceType,
     type Player,
     type PositionState,
@@ -26,6 +27,12 @@ const clonePositionState = (pos: PositionState): PositionState => ({
         ? { sente: pos.passRights.sente, gote: pos.passRights.gote }
         : undefined,
 });
+
+const rootPassRights = ({ tree }: UseKifuNavigationResult) =>
+    tree.nodes.get(tree.rootId)?.positionAfter.passRights;
+
+const isSamePassRights = (a: PassRightsState | undefined, b: PassRightsState): boolean =>
+    a?.sente === b.sente && a.gote === b.gote;
 
 /** 内蔵AIの評価関数を使う側。外部エンジンは使わない。未指定IDは既定エンジンに合わせる。 */
 function getBuiltinEngineSides(
@@ -225,6 +232,11 @@ export function useGameControls({
         null,
     );
     useEffect(() => () => startAttemptRef.current?.controller.abort(), []);
+    // 準備を待つ間にも棋譜の読み込みやパス権の設定の変更ができるので、対局を動かす時点の値を見る。
+    const latestRef = useRef({ navigation, startSfen, passRightsSettings });
+    useEffect(() => {
+        latestRef.current = { navigation, startSfen, passRightsSettings };
+    }, [navigation, startSfen, passRightsSettings]);
 
     /**
      * 編集済み局面を確定する
@@ -361,30 +373,6 @@ export function useGameControls({
                 setIsEditMode(false);
             }
 
-            // パス権が有効な場合、対局開始時に初期化
-            // ナビゲーションのルートノードにもパス権を反映するため、navigation.resetを呼び直す
-            if (passRightsSettings?.enabled && !positionRef.current.passRights) {
-                const updatedPosition = {
-                    ...positionRef.current,
-                    passRights: {
-                        sente: passRightsSettings.senteInitialCount,
-                        gote: passRightsSettings.goteInitialCount,
-                    },
-                };
-                setPosition(updatedPosition);
-                positionRef.current = updatedPosition;
-                // ナビゲーションのルートノードをパス権付きの局面で更新する。
-                // 棋譜の途中の局面から始めるとき（読み込んだ・引き継いだ棋譜）は、いまの局面を
-                // 新しい開始局面にする。開始局面を元のままにすると、棋譜の手順を捨てたあとの
-                // ルート（いまの局面）と食い違い、合法手の判定が元の開始局面から行われてしまう。
-                const rootSfen =
-                    navigation.state.currentPly > 0
-                        ? await refreshStartSfen(updatedPosition)
-                        : startSfen;
-                if (signal.aborted) return;
-                navigation.reset(updatedPosition, rootSfen);
-            }
-
             // 時計を動かす前にエンジンを初期化しておく
             // （WASM init / NNUE ロードの時間が初手番の秒読みから差し引かれるのを防ぐ）
             const prepared = await prepareEngines();
@@ -396,6 +384,32 @@ export function useGameControls({
             // 隠れたタブでは利用者が盤を見ていないので、表に戻るまで持ち時間を減らし始めない。
             if (!(await whenDocumentVisible(signal))) return;
             if (signal.aborted || refuseUnplayable()) return;
+
+            // パス権は、この対局の設定の回数で始める。局面に残った前の対局や前の設定の回数は使わない。
+            // 始められなかったときに残さないよう、対局を動かす直前に入れる。
+            const latest = latestRef.current;
+            const passRights = {
+                sente: latest.passRightsSettings.senteInitialCount,
+                gote: latest.passRightsSettings.goteInitialCount,
+            };
+            // 棋譜の途中から指し継ぐとき、その棋譜が同じ回数で始まっていれば、残りの回数ごと引き継ぐ。
+            const continuesRecord =
+                !isEditMode && isSamePassRights(rootPassRights(latest.navigation), passRights);
+            if (latest.passRightsSettings.enabled && !continuesRecord) {
+                const updatedPosition = { ...positionRef.current, passRights };
+                // ナビゲーションのルートノードをパス権付きの局面で更新する。
+                // 棋譜の途中の局面から始めるとき（読み込んだ・引き継いだ棋譜）は、いまの局面を
+                // 新しい開始局面にする。開始局面を元のままにすると、棋譜の手順を捨てたあとの
+                // ルート（いまの局面）と食い違い、合法手の判定が元の開始局面から行われてしまう。
+                const rootSfen =
+                    latest.navigation.state.currentPly > 0
+                        ? await refreshStartSfen(updatedPosition)
+                        : latest.startSfen;
+                if (signal.aborted) return;
+                setPosition(updatedPosition);
+                positionRef.current = updatedPosition;
+                latest.navigation.reset(updatedPosition, rootSfen);
+            }
 
             setIsMatchRunning(true);
             turnStartTimeRef.current = Date.now();

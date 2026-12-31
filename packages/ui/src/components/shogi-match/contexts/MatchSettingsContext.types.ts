@@ -34,6 +34,8 @@ export interface MatchSettingsContextValue {
     passRightsSettings: PassRightsSettings;
     onPassRightsSettingsChange: (settings: PassRightsSettings) => void;
     settingsLocked: boolean;
+    /** パス権の設定を変えられないか。指しかけの対局の残りの回数と食い違わないよう、一時停止中も変えさせない */
+    passRightsLocked: boolean;
     /** 開発者モード */
     isDevMode: boolean;
     /** 対局用スレッド数（0=自動） */
