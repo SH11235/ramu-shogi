@@ -2075,6 +2075,7 @@
     "match.positionEditor.bothKingsInCheckError": "Both kings are in check",
     "match.positionEditor.cancelEditButton": "Cancel editing",
     "match.positionEditor.cancelEditDescription": "Your changes will be lost and the position will return to how it was before editing.",
+    "match.positionEditor.clearSelectionButton": "Clear selection",
     "match.positionEditor.confirmButton": "Confirm",
     "match.positionEditor.doublePawnError": "{side} has two pawns on one file, so no game",
     "match.positionEditor.dropError": "Drop failed",

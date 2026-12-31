@@ -748,6 +748,7 @@
     "recordReview.loadError": "Could not load this game.",
     "handPieces.increaseSidePieceButton": "Increase {side}''s {piece}",
     "handPieces.decreaseSidePieceButton": "Decrease {side}''s {piece}",
+    "positionEditor.clearSelectionButton": "Clear selection",
     "positionEditor.confirmButton": "Confirm",
     "positionEditor.cancelEditButton": "Cancel editing",
     "positionEditor.cancelEditDescription": "Your changes will be lost and the position will return to how it was before editing.",

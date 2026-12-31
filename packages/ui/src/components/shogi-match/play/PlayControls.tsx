@@ -166,19 +166,11 @@ export function PlayTurnStatus({
 
     if (narrow && phase === "paused") {
         return (
-            // 札と時計の間に残る幅で出し分ける。広ければ 2 段、狭ければ案内だけを 2 行に折り返し、それも入らない幅では
-            // 「一時停止中」だけにする。
+            // 止まっていることを先に示す。案内は、札と時計の間に 1 行で入る幅が残るときだけ添える。
             <output className={cn("@container/paused block min-w-0 flex-1", toneClass, className)}>
-                <span className="flex flex-col text-xs leading-4">
-                    <span
-                        className={cn(
-                            "truncate font-semibold",
-                            play?.saved && "@max-[12.5rem]/paused:@[7rem]/paused:sr-only",
-                        )}
-                    >
-                        {text}
-                    </span>
-                    <PlayResumeLaterNote className="leading-4 @max-[7rem]/paused:hidden" />
+                <span className="flex flex-col leading-4">
+                    <span className="truncate text-sm font-semibold leading-4">{text}</span>
+                    <PlayResumeLaterNote className="leading-4 @max-[12.5rem]/paused:sr-only" />
                 </span>
             </output>
         );
@@ -419,7 +411,7 @@ export function PlayMatchActions({
                 rowClass,
                 crowded &&
                     (hasPass
-                        ? "max-[419px]:gap-1 max-[419px]:[&_button]:px-0.5 max-[419px]:[&_button]:text-xs landscape-phone:max-[720px]:gap-1 landscape-phone:max-[720px]:[&_button]:px-0 landscape-phone:max-[720px]:[&_button]:text-xs"
+                        ? "max-[419px]:gap-1 max-[419px]:[&_button]:px-0.5 max-[419px]:[&_button]:text-xs max-[419px]:[&_button>span]:mx-0 landscape-phone:max-[720px]:gap-1 landscape-phone:max-[720px]:[&_button]:px-0 landscape-phone:max-[720px]:[&_button]:text-xs"
                         : "max-[359px]:[&_button]:px-1 max-[359px]:[&_button]:text-xs"),
             )}
         >
@@ -507,13 +499,32 @@ export function PlayBoardTools({
     );
 }
 
-/** 編集を始める前の局面に戻して閉じる。編集が 1 つでもあれば、残らないことを確かめる。 */
+/**
+ * 編集を始める前の局面に戻して閉じる。編集が 1 つでもあれば、残らないことを確かめる。
+ * アイコンだけのときは「動かす先を押す」のそばに並ぶので、駒を選んでいる間は、その選択をやめる操作にする。
+ */
 function CancelEditButton({ iconOnly = false }: { iconOnly?: boolean }): ReactElement | null {
     const { play } = useShogiMatchConfig();
     if (!play) return null;
     const label = t("match.positionEditor.cancelEditButton");
     const className = iconOnly ? "h-11 w-11 shrink-0 px-0" : "w-full";
     const content = iconOnly ? <CloseIcon className="h-5 w-5" /> : label;
+    const box = play.pieceBox;
+    if (iconOnly && box && (box.picked || box.moving)) {
+        const releaseLabel = t("match.positionEditor.clearSelectionButton");
+        return (
+            <Button
+                type="button"
+                variant="outline"
+                aria-label={releaseLabel}
+                title={releaseLabel}
+                className={cn(PLAY_OUTLINE_BUTTON, className)}
+                onClick={box.release}
+            >
+                {content}
+            </Button>
+        );
+    }
     if (play.hasEdits) {
         return (
             <ConfirmButton

@@ -246,6 +246,9 @@ function useMyStatusParts() {
         // 人の残りの回数は「パス」のボタンに出す。
         passText: isAI ? (passRights?.short ?? null) : null,
         showTime: flippedAi ? hasMainTime : rule.enabled,
+        // AI 同士では、どちらの番かの文が切れないよう、スマホの幅では時間と読みの片方だけにする。
+        watchedAiTime:
+            isAI && !isVsAi ? (hasMainTime ? ("main" as const) : ("perMove" as const)) : null,
         showReading: isAI && displaySettings.showEngineReading && !(flippedAi && hasMainTime),
         preparing: usePreparingOwner() === owner,
     };
@@ -271,11 +274,21 @@ function hasMyStatus({
  * 盤の下が「あなた」とは限らない対局では、対局者のアイコンと名前も添える。盤の下が AI なら、その AI の
  * パス権の残りと読みも添える。どれも無ければ何も出さない。
  */
-export function PlayMyStatus({ className }: { className?: string }): ReactElement | null {
+export function PlayMyStatus({
+    iconOnly = false,
+    className,
+}: {
+    /** 反転して下に来た AI の名前と読みを省き、アイコンだけにする（行の左側のヒントの手に幅を譲る） */
+    iconOnly?: boolean;
+    className?: string;
+}): ReactElement | null {
     const { play } = useShogiMatchConfig();
     const { sides } = useMatchState();
     const parts = useMyStatusParts();
-    const { owner, showPlayer, flippedAi, passText, showTime, showReading, preparing } = parts;
+    const { owner, showPlayer, flippedAi, showTime, watchedAiTime, preparing } = parts;
+    const reduced = iconOnly && flippedAi;
+    const passText = reduced ? null : parts.passText;
+    const showReading = parts.showReading && !reduced;
     const { text: timeText, urgent } = usePlayerTime(owner);
     if (!hasMyStatus(parts)) return null;
     const sideLabel = owner === "sente" ? t("common.senteLabel") : t("common.goteLabel");
@@ -293,18 +306,30 @@ export function PlayMyStatus({ className }: { className?: string }): ReactElemen
         >
             {showPlayer && (
                 <>
-                    <PlayerIcon side={owner} isAI={sides[owner].role === "engine"} size="md" />
+                    <span className={cn("contents", watchedAiTime && "max-[359px]:hidden")}>
+                        <PlayerIcon side={owner} isAI={sides[owner].role === "engine"} size="md" />
+                    </span>
                     {/* 幅の狭い端末では名前を省き、手番の行（ヒントの指し手など）の幅を残す。 */}
                     <span
                         className={cn(
                             "min-w-0 max-w-24 truncate",
-                            !flippedAi && "max-[399px]:hidden",
+                            reduced ? "sr-only" : !flippedAi && "max-[399px]:hidden",
                         )}
                     >
                         {name}
                     </span>
                     {(passText || showTime) && (
-                        <span aria-hidden className={cn(!flippedAi && "max-[399px]:hidden")}>
+                        <span
+                            aria-hidden
+                            className={cn(
+                                reduced
+                                    ? "hidden"
+                                    : !flippedAi &&
+                                          (watchedAiTime === "perMove"
+                                              ? "max-[479px]:hidden"
+                                              : "max-[399px]:hidden"),
+                            )}
+                        >
                             ・
                         </span>
                     )}
@@ -313,10 +338,20 @@ export function PlayMyStatus({ className }: { className?: string }): ReactElemen
             {preparing && <PreparingStatus />}
             {passText}
             {passText && showTime ? " ・ " : ""}
-            {showTime && <ClockText text={timeText} urgent={urgent} />}
+            {showTime && (
+                <span className={cn(watchedAiTime === "perMove" && "max-[479px]:hidden")}>
+                    <ClockText text={timeText} urgent={urgent} />
+                </span>
+            )}
             {/* 盤の下が AI（AI 同士・盤を反転したとき）なら、盤の上の帯と同じく、その AI の読みを添える。 */}
             {showReading && (
-                <span className={cn("contents", flippedAi && "max-[359px]:hidden")}>
+                <span
+                    className={cn(
+                        "contents",
+                        flippedAi && "max-[359px]:hidden",
+                        watchedAiTime === "main" && "max-[479px]:hidden",
+                    )}
+                >
                     <PlayBarReading owner={owner} />
                 </span>
             )}

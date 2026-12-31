@@ -748,6 +748,7 @@
     "recordReview.loadError": "無法載入這場對局的棋譜。",
     "handPieces.increaseSidePieceButton": "增加{side}的{piece}",
     "handPieces.decreaseSidePieceButton": "減少{side}的{piece}",
+    "positionEditor.clearSelectionButton": "取消選取",
     "positionEditor.confirmButton": "確定",
     "positionEditor.cancelEditButton": "取消編輯",
     "positionEditor.cancelEditDescription": "已擺的棋子不會保留，將恢復到編輯前的局面。",

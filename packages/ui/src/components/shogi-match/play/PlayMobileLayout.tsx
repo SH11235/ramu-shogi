@@ -175,8 +175,8 @@ export function PlayMobileLayout({ onOpenAbout, devTools }: PlayMobileLayoutProp
                     onOpenChange={setIsAdvancedOpen}
                     title={t("match.playLayout.advancedSettingsButton")}
                     height="full"
-                    // 高さの低い画面では、共通のダイアログの上限（85vh）を外して画面いっぱいまで使う。
-                    className="max-h-none"
+                    // 一番高いタブまで送らずに見せるため、高さの低い画面では上限（85vh）を外して画面いっぱいまで使う。
+                    className="max-h-none [@media(max-height:700px)]:!h-dvh"
                     trigger={trigger}
                     autoFocus
                 >
@@ -436,7 +436,7 @@ export function PlayMobileLayout({ onOpenAbout, devTools }: PlayMobileLayoutProp
                                 />
                             )}
                         </div>
-                        {!showMyBar && <PlayMyStatus />}
+                        {!showMyBar && <PlayMyStatus iconOnly={hintMove !== null} />}
                     </div>
                     {matchActions}
                 </div>

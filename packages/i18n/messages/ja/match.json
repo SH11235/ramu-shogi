@@ -748,6 +748,7 @@
     "recordReview.loadError": "この対局の棋譜を読み込めませんでした。",
     "handPieces.increaseSidePieceButton": "{side}の{piece}を増やす",
     "handPieces.decreaseSidePieceButton": "{side}の{piece}を減らす",
+    "positionEditor.clearSelectionButton": "駒の選択をやめる",
     "positionEditor.confirmButton": "決める",
     "positionEditor.cancelEditButton": "編集をやめる",
     "positionEditor.cancelEditDescription": "並べた駒は残らず、編集を始める前の局面に戻ります。",

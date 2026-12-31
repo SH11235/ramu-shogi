@@ -2077,6 +2077,7 @@ export interface MessageArgs {
     "match.positionEditor.bothKingsInCheckError": undefined;
     "match.positionEditor.cancelEditButton": undefined;
     "match.positionEditor.cancelEditDescription": undefined;
+    "match.positionEditor.clearSelectionButton": undefined;
     "match.positionEditor.confirmButton": undefined;
     "match.positionEditor.doublePawnError": { "side": string | number };
     "match.positionEditor.dropError": undefined;

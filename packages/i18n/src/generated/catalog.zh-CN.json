@@ -2075,6 +2075,7 @@
     "match.positionEditor.bothKingsInCheckError": "双方玉将都被将军",
     "match.positionEditor.cancelEditButton": "取消编辑",
     "match.positionEditor.cancelEditDescription": "已摆的棋子不会保留，将恢复到编辑前的局面。",
+    "match.positionEditor.clearSelectionButton": "取消选择",
     "match.positionEditor.confirmButton": "确定",
     "match.positionEditor.doublePawnError": "{side}二步，无法对局",
     "match.positionEditor.dropError": "拖放失败",

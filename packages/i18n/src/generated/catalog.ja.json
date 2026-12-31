@@ -2075,6 +2075,7 @@
     "match.positionEditor.bothKingsInCheckError": "両方の玉に王手がかかっています",
     "match.positionEditor.cancelEditButton": "編集をやめる",
     "match.positionEditor.cancelEditDescription": "並べた駒は残らず、編集を始める前の局面に戻ります。",
+    "match.positionEditor.clearSelectionButton": "駒の選択をやめる",
     "match.positionEditor.confirmButton": "決める",
     "match.positionEditor.doublePawnError": "{side}が二歩なので対局はできません",
     "match.positionEditor.dropError": "ドロップに失敗しました",
