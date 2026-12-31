@@ -1076,6 +1076,161 @@ describe("StudyWorkspaceView の読み筋", () => {
         expect(analysis.continueDeep).toHaveBeenCalled();
     });
 
+    const pvStudy = () => {
+        const { doc, ids } = createTestStudy();
+        const ops: StudyOp[] = [
+            { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+            putScoreOp(ids[0], cp(30), { pv: ["2g2f", "8c8d"] }),
+        ];
+        return { doc: applyStudyOps(doc, ops), ids };
+    };
+    it.each(["キャンセル", "分岐を作る"])(
+        "全体の解析の途中に分岐を足すか確かめる間は解析を止め、「%s」で残りの局面から続ける",
+        async (answer) => {
+            vi.useFakeTimers();
+            const { doc } = pvStudy();
+            const analysis = createAnalysis();
+            const view = (overrides: Partial<StudyAnalysisController>) => (
+                <Harness initialDoc={doc} analysis={{ ...analysis, ...overrides }} />
+            );
+            const { rerender } = render(
+                view({ mode: "full", progress: { completed: 1, total: 5 } }),
+            );
+            fireEvent.click(
+                screen.getByRole("button", { name: "候補 1 の読み筋を変化として追加" }),
+            );
+            expect(analysis.cancel).toHaveBeenCalledTimes(1);
+            rerender(view({}));
+            await runReadingDecision();
+            expect(analysis.startFull).not.toHaveBeenCalled();
+
+            fireEvent.click(screen.getByRole("button", { name: answer }));
+            await runReadingDecision();
+            expect(analysis.startFull).toHaveBeenCalledTimes(1);
+            expect(analysis.startDeep).not.toHaveBeenCalled();
+        },
+    );
+
+    it("全体の解析の準備中に確かめたら、確認の画面で選んだ設定のまま始め直し、読みを割り込ませない", async () => {
+        vi.useFakeTimers();
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        const { doc } = pvStudy();
+        const finish: Array<() => void> = [];
+        const startFull = vi.fn(
+            (_options?: StudyFullStartOptions) =>
+                new Promise<void>((resolve) => {
+                    finish.push(resolve);
+                }),
+        );
+        const analysis = createAnalysis({ startFull });
+        const view = (overrides: Partial<StudyAnalysisController>) => (
+            <Harness initialDoc={doc} analysis={{ ...analysis, ...overrides }} />
+        );
+        const { rerender } = render(view({}));
+        await runReadingDecision();
+        expect(analysis.startDeep).toHaveBeenCalledTimes(1);
+        confirmFullAnalysis();
+        rerender(view({ isPreparing: true, isPreparingFull: true }));
+        const first = startFull.mock.calls[0][0];
+        fireEvent.click(screen.getByRole("button", { name: "候補 1 の読み筋を変化として追加" }));
+        expect(analysis.cancel).toHaveBeenCalledTimes(1);
+        expect(first?.isWanted?.()).toBe(false);
+        rerender(view({}));
+        fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
+        expect(startFull).toHaveBeenCalledTimes(2);
+        expect(startFull.mock.calls[1][0]?.draft).toEqual(first?.draft);
+        // 取りやめた開始が後から終わっても、始め直した方の準備中に読みを始めない。
+        await act(async () => finish[0]());
+        await runReadingDecision();
+        expect(analysis.startDeep).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ["キャンセル", "stop", true],
+        ["キャンセル", "read", true],
+        ["分岐を作る", "stop", true],
+        ["分岐を作る", "read", false],
+    ] as const)(
+        "最短手順の途中に分岐を足すか確かめる間は探索を止め、「%s」のあと読み方 %s なら続ける: %s",
+        async (answer, readMode, resumes) => {
+            vi.useFakeTimers();
+            localStorage.setItem("shogi:studyReadMode", `"${readMode}"`);
+            const { doc, ids } = pvStudy();
+            const analysis = createAnalysis();
+            const mate = createMate();
+            const view = (overrides: Partial<StudyMateController>) => (
+                <Harness initialDoc={doc} analysis={analysis} mate={{ ...mate, ...overrides }} />
+            );
+            const running = { runningNodeId: ids[0], runningKind: "shortest" } as const;
+            const { rerender } = render(view(running));
+            await runReadingDecision();
+            fireEvent.click(
+                screen.getByRole("button", { name: "候補 1 の読み筋を変化として追加" }),
+            );
+            expect(mate.stop).toHaveBeenCalledTimes(1);
+            rerender(view({}));
+            await runReadingDecision();
+            expect(mate.startShortest).not.toHaveBeenCalled();
+            expect(analysis.startDeep).not.toHaveBeenCalled();
+
+            fireEvent.click(screen.getByRole("button", { name: answer }));
+            if (resumes) {
+                expect(mate.startShortest).toHaveBeenCalledWith(
+                    expect.objectContaining({ id: ids[0] }),
+                );
+                rerender(view(running));
+            }
+            await runReadingDecision();
+            expect(mate.startShortest).toHaveBeenCalledTimes(resumes ? 1 : 0);
+            expect(analysis.startDeep).toHaveBeenCalledTimes(resumes ? 0 : 1);
+        },
+    );
+
+    it("詰みを調べ直している途中に確かめたら、やめたあともう一度調べる", async () => {
+        vi.useFakeTimers();
+        localStorage.setItem("shogi:studyReadMode", '"mate"');
+        const { doc, ids } = pvStudy();
+        const mate = createMate();
+        const done: StudyMateState = {
+            status: "done",
+            mate: { kind: "mate", pv: ["2g2f"] },
+            mateMs: 1,
+            threat: null,
+            threatMs: null,
+        };
+        const view = (overrides: Partial<StudyMateController>) => (
+            <Harness initialDoc={doc} mate={{ ...mate, ...overrides }} />
+        );
+        const { rerender } = render(view({}));
+        await runReadingDecision();
+        expect(mate.start).toHaveBeenCalledTimes(1);
+        rerender(
+            view({
+                runningNodeId: ids[0],
+                runningKind: "mate",
+                results: new Map([
+                    [
+                        ids[0],
+                        {
+                            status: "running",
+                            phase: "mate",
+                            nodes: 1,
+                            elapsedMs: 1,
+                            previous: done,
+                        },
+                    ],
+                ]),
+            }),
+        );
+        fireEvent.click(screen.getByRole("button", { name: "詰み手順を変化として追加" }));
+        await runReadingDecision();
+        expect(mate.stop).toHaveBeenCalled();
+        rerender(view({ results: new Map([[ids[0], done]]) }));
+        fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
+        await runReadingDecision();
+        expect(mate.start).toHaveBeenCalledTimes(2);
+    });
+
     it("開いただけでは手が進まない", () => {
         vi.useFakeTimers();
         try {
@@ -3283,6 +3438,42 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         );
         expect(analysis.startDeep).toHaveBeenCalledTimes(1);
         expect(localStorage.getItem("shogi:studyReadMode")).not.toBe('"read"');
+    });
+    it("全体の解析の途中は、理由を添えて「読み足す」を押せなくする", async () => {
+        localStorage.setItem("shogi:studyBookRecording", "true");
+        const { doc, ids } = createTestStudy();
+        const analysis = createAnalysis();
+        const readBookRecords = async () => ({
+            readings: [bookReading(ids[0])],
+            human_ok: [],
+            tree_requests: [],
+            runIds: ["first"],
+        });
+        const view = (mode: StudyAnalysisController["mode"]) => (
+            <Harness
+                initialDoc={doc}
+                bookStore={{ readBookRecords }}
+                analysis={{ ...analysis, mode }}
+            />
+        );
+        const { rerender } = render(view("full"));
+        fireEvent.click(screen.getByRole("button", { name: "ファイル保存" }));
+        fireEvent.click(screen.getByRole("button", { name: "定跡用に書き出す" }));
+        const dialog = within(await screen.findByRole("dialog", { name: "定跡用に書き出す" }));
+        const more = dialog.getByRole<HTMLButtonElement>("button", { name: "読み足す" });
+        const reason = "全体の解析の途中は「読み足す」を使えません。";
+        expect(more.disabled).toBe(true);
+        expect(document.getElementById(more.getAttribute("aria-describedby") ?? "")).toBe(
+            dialog.getByText(reason),
+        );
+        rerender(view(null));
+        expect(more.disabled).toBe(false);
+        expect(more.hasAttribute("aria-describedby")).toBe(false);
+        expect(dialog.queryByText(reason)?.className).toContain("invisible");
+        fireEvent.click(more);
+        await waitFor(() =>
+            expect(analysis.startDeep).toHaveBeenCalledWith(ids[0], expect.anything()),
+        );
     });
     it("端末の印を切り替え、定跡用のファイルにだけ書き出す", async () => {
         localStorage.setItem("shogi:studyBookRecording", "true");

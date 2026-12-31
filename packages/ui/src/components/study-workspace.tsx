@@ -967,6 +967,7 @@ function StudyWorkspaceContent({
         const baseNode = tree.nodes.get(request.nodeId);
         if (!baseNode) return;
         rememberRowOpener();
+        holdRunForVariation();
         const [, ...rest] = convertPvToDisplay(request.pv, baseNode.positionAfter, moveNotation);
         setVariationConfirm({
             request,
@@ -1156,7 +1157,8 @@ function StudyWorkspaceContent({
     const autoAnalyze = !readOnly && storedReadMode === "read";
     /**
      * 読み方を変えずに読みを休む。解き直しの問題の局面では、読みの値を出さない。分岐を足すかを確かめる
-     * 間は、見えている候補手と足す手順が食い違わないように止める。
+     * 間は、見えている候補手と足す手順が食い違わないように止める（読み方によらずに動く全体の解析と
+     * 最短手順の探索は `holdRunForVariation` で止める）。
      */
     const readingPaused = retrying || variationConfirm !== null;
     const setAutoAnalyze = (enabled: boolean): void =>
@@ -1360,6 +1362,22 @@ function StudyWorkspaceContent({
     const fullStartingRef = useRef(false);
     /** `fullStartingRef` と同じ期間。始められずに終わると読みの状態は変わらないので、描き直して読みへ戻る。 */
     const [fullStarting, setFullStarting] = useState(false);
+    /** 始めている途中の全体の解析。始め直したときに、前の開始の後始末で新しい開始の印を消さない。 */
+    const fullRequestRef = useRef<{ draft: StudyFullStartOptions["draft"] } | null>(null);
+    const startFullAnalysis = (draft: StudyFullStartOptions["draft"]): void => {
+        const request = { draft };
+        fullRequestRef.current = request;
+        fullStartingRef.current = true;
+        setFullStarting(true);
+        // 始められずに終わったら、止めた読みの続きへ戻る。
+        if (autoFinishedNodeId !== currentNodeId) autoStartedNodeRef.current = null;
+        void analysis.startFull({ ...fullStartOptions(), draft }).finally(() => {
+            if (fullRequestRef.current !== request) return;
+            fullRequestRef.current = null;
+            fullStartingRef.current = false;
+            setFullStarting(false);
+        });
+    };
     /** この局面で最短手順を求めている（求め終えるまで、読み方の「読む」は読まずに待つ）。 */
     const isShortestHere = (nodeId: string): boolean =>
         shortestStartingRef.current ||
@@ -1619,6 +1637,48 @@ function StudyWorkspaceContent({
             // 開始を待つ間に見送った「読む」の判定を、もう一度走らせる。
             setShortestStarting(false);
         }
+    };
+    /** 分岐を足すかを確かめる間だけ止めた、全体の解析か最短手順の探索。 */
+    const heldRunRef = useRef<
+        | { kind: "full"; draft: StudyFullStartOptions["draft"] }
+        | { kind: "shortest"; nodeId: string; asked: { nodeId: string; leaveCount: number } }
+        | null
+    >(null);
+    const holdRunForVariation = (): void => {
+        if (fullStartingRef.current || fullAnalysisActive) {
+            // 始めている途中なら、確認で選んだ設定はまだ解析の設定に入っていない。
+            heldRunRef.current = { kind: "full", draft: fullRequestRef.current?.draft };
+            cancelAnalysis();
+            return;
+        }
+        // 「詰み」は readingPaused が止める。調べ直しの途中だったら、戻ったときにもう一度調べ直す。
+        if (mate?.runningKind === "mate") mateRetryNodeRef.current = mate.runningNodeId;
+        const nodeId = shortestStartingRef.current
+            ? currentNodeId
+            : mate?.runningKind === "shortest"
+              ? mate.runningNodeId
+              : null;
+        if (nodeId === null) return;
+        const asked = { nodeId: currentNodeId, leaveCount: leaveCountRef.current };
+        heldRunRef.current = { kind: "shortest", nodeId, asked };
+        stopMateByUser();
+    };
+    const closeVariationConfirm = (): void => {
+        setVariationConfirm(null);
+        const held = heldRunRef.current;
+        heldRunRef.current = null;
+        if (held === null || editingDisabled) return;
+        if (held.kind === "full") {
+            startFullAnalysis(held.draft);
+            return;
+        }
+        // 局面を移ったら、読み方の「読む」「詰み」が移った先を調べる。
+        if ((autoAnalyze || mateMode) && !isSamePositionAs(held.asked)) return;
+        const node = tree.nodes.get(held.nodeId);
+        if (!mate || !node) return;
+        actionSerialRef.current += 1;
+        if (mateMode && node.id === currentNodeId) mateStartedNodeRef.current = node.id;
+        mate.startShortest(node);
     };
     // 問題の局面では、最短手順の探索を止めるボタンも出ないので、始める途中のものも含めて止める。
     // 確かめている途中のパスも、答えている間に足されないように取りやめる。
@@ -1955,14 +2015,7 @@ function StudyWorkspaceContent({
                 setStartReturnFocusId("study-tab-candidates");
             }
             setDraft(null);
-            fullStartingRef.current = true;
-            setFullStarting(true);
-            // 始められずに終わったら、止めた読みの続きへ戻る。
-            if (autoFinishedNodeId !== currentNodeId) autoStartedNodeRef.current = null;
-            void analysis.startFull({ ...fullStartOptions(), draft }).finally(() => {
-                fullStartingRef.current = false;
-                setFullStarting(false);
-            });
+            startFullAnalysis(draft);
         },
     };
 
@@ -3183,6 +3236,7 @@ function StudyWorkspaceContent({
                         navigateTo(id, []);
                         if (read) setBookReadTarget(id);
                     }}
+                    readMoreLocked={fullAnalysisActive}
                     save={async () => {
                         try {
                             await waitForPendingWrites();
@@ -3394,7 +3448,7 @@ function StudyWorkspaceContent({
                 <StudyAddVariationDialog
                     moves={variationConfirm.moves}
                     onCloseAutoFocus={restoreRowFocus}
-                    onCancel={() => setVariationConfirm(null)}
+                    onCancel={closeVariationConfirm}
                     onConfirm={() => editing.addPvAsVariation(variationConfirm.request)}
                 />
             )}

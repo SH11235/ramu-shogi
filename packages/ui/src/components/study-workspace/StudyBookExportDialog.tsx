@@ -1,6 +1,7 @@
 import type { createStudyBookExport } from "@shogi/app-core";
+import { cn } from "@shogi/design-system";
 import { formatNumber, t } from "@shogi/i18n";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "../button";
 import {
     Dialog,
@@ -23,6 +24,8 @@ export interface StudyBookExportDialogProps {
     mark: (id: string, kind: "human_ok" | "tree_requests", value: boolean) => void;
     position: (id: string) => { label: string; ply: number; turn: string };
     visit: (id: string, read: boolean) => void;
+    /** 全体の解析の途中か。1 局面の読みを始められないので、「読み足す」を止める。 */
+    readMoreLocked: boolean;
     save: () => void;
 }
 
@@ -35,8 +38,10 @@ export function StudyBookExportDialog({
     mark,
     position,
     visit,
+    readMoreLocked,
     save,
 }: StudyBookExportDialogProps) {
+    const lockedNoticeId = useId();
     const [initialTreeRequests] = useState(book.tree_requests);
     const included = new Set(book.nodes.map(({ id }) => id));
     const treeRows = [...new Set([...initialTreeRequests, ...book.tree_requests])].filter((id) =>
@@ -136,9 +141,26 @@ export function StudyBookExportDialog({
                                     approved: rows.length - missing,
                                 })}
                             </h3>
-                            <p className="text-xs text-wafuu-sumi-light">
-                                {t("study.bookExport.sortDescription")}
-                            </p>
+                            {/* 解析が終わって文が替わっても下の行が動かないよう、重ねて高さを保つ。 */}
+                            <div className="grid text-xs [&>p]:col-start-1 [&>p]:row-start-1">
+                                <p
+                                    className={cn(
+                                        "text-wafuu-sumi-light",
+                                        readMoreLocked && "invisible",
+                                    )}
+                                >
+                                    {t("study.bookExport.sortDescription")}
+                                </p>
+                                <p
+                                    id={lockedNoticeId}
+                                    className={cn(
+                                        "text-status-warning",
+                                        !readMoreLocked && "invisible",
+                                    )}
+                                >
+                                    {t("study.bookExport.readMoreLockedNotice")}
+                                </p>
+                            </div>
                             <div className="overflow-x-auto">
                                 <table className={table}>
                                     <thead>
@@ -215,6 +237,12 @@ export function StudyBookExportDialog({
                                                         variant="outline"
                                                         size="sm"
                                                         className="px-1 text-xs sm:px-2"
+                                                        disabled={readMoreLocked}
+                                                        aria-describedby={
+                                                            readMoreLocked
+                                                                ? lockedNoticeId
+                                                                : undefined
+                                                        }
                                                         onClick={() => visit(row.id, true)}
                                                     >
                                                         {t("study.bookExport.readMoreButton")}
