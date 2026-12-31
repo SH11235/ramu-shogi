@@ -323,6 +323,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
         if (listed.ok) {
             setRemote((items) => [...items, ...listed.data.studies.map(fromRemote)]);
             setNextCursor(listed.data.nextCursor);
+            setRemoteError(null);
         } else {
             // セッション切れなら、ログイン状態を取り直す（利用者の操作 1 回につき 1 回）。
             if (listed.status === 401) dispatchAuthSessionSyncEvent();

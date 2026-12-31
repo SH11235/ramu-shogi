@@ -1,4 +1,5 @@
 import { createStudyDocumentFromMoves } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import { createMemoryStudyStore, createStudySync, type StudySync } from "@shogi/study-client";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -602,19 +603,20 @@ describe("StudiesPage", () => {
         });
     });
 
+    const cloudNote = (id: string, title: string) => ({
+        id,
+        title,
+        origin: { kind: "paste" as const, ref: null },
+        meta: {},
+        visibility: "private" as const,
+        revision: 1,
+        nodeCount: 10,
+        layerCount: 0,
+        resultCount: 0,
+        updatedAt: "2026-10-01T00:00:00.000Z",
+    });
+
     it("アカウントが変わったら、前のアカウントの一覧と続きの位置を残さない", async () => {
-        const cloudNote = (id: string, title: string) => ({
-            id,
-            title,
-            origin: { kind: "paste" as const, ref: null },
-            meta: {},
-            visibility: "private" as const,
-            revision: 1,
-            nodeCount: 10,
-            layerCount: 0,
-            resultCount: 0,
-            updatedAt: "2026-10-01T00:00:00.000Z",
-        });
         const api = createOfflineApi({
             // セッション（Cookie）のアカウントのノートだけを返すサーバーの模擬。
             list: vi.fn(async () => {
@@ -711,5 +713,35 @@ describe("StudiesPage", () => {
             await vi.mocked(api.list).mock.results[2].value;
         });
         expect(await screen.findByRole("link", { name: /user-2 のノート/ })).toBeTruthy();
+    });
+
+    it("続きの読み込みに失敗した案内は、読み直せたら消える", async () => {
+        let attempts = 0;
+        const api = createOfflineApi({
+            list: vi.fn(async (options) => {
+                if (!options?.cursor)
+                    return {
+                        ok: true as const,
+                        status: 200,
+                        data: { studies: [cloudNote(CLOUD_ID, "最初のノート")], nextCursor: "c1" },
+                    };
+                attempts += 1;
+                if (attempts === 1) return { ok: false as const, status: 500, error: {} };
+                return {
+                    ok: true as const,
+                    status: 200,
+                    data: { studies: [cloudNote(LOCAL_ID, "続きのノート")], nextCursor: null },
+                };
+            }),
+        });
+        auth = authSignedIn("user-1");
+        render(<StudiesPage api={api} />);
+        const message = t("studiesPage.list.loadMoreError");
+        fireEvent.click(await screen.findByRole("button", { name: "もっと見る" }));
+        expect(await screen.findByText(message)).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "もっと見る" }));
+        expect(await screen.findByRole("link", { name: /続きのノート/ })).toBeTruthy();
+        expect(screen.queryByText(message)).toBeNull();
     });
 });

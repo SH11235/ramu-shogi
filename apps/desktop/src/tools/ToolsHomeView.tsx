@@ -2,6 +2,7 @@ import { type SimpleMessageId, t } from "@shogi/i18n";
 import {
     Button,
     ChoiceGroup,
+    ListPageButton,
     ListRow,
     ListRows,
     ListRowText,
@@ -267,10 +268,10 @@ export function ToolsHomeView({
                         </ListRows>
                     )}
                     {overview.hasMore && (
-                        <div>
-                            <Button variant="outline" size="sm" onClick={overview.loadMore}>
-                                {t("desktop.toolsHome.loadMoreButton")}
-                            </Button>
+                        <div className="flex justify-center">
+                            <ListPageButton onClick={overview.loadMore}>
+                                {t("common.loadMoreButton")}
+                            </ListPageButton>
                         </div>
                     )}
                 </section>

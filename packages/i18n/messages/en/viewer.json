@@ -109,7 +109,6 @@
     "liveList.emptyMessage": "No games in progress.",
     "liveList.listLabel": "Live games",
     "liveList.playingLabel": "Playing",
-    "navigation.loadMoreButton": "Load more",
     "clock.secondsLabel": "{seconds} sec",
     "clock.minutesLabel": "{minutes, plural, one {# min} other {# min}}",
     "clock.minutesSecondsLabel": "{minutes, plural, one {# min} other {# min}} {seconds} sec",

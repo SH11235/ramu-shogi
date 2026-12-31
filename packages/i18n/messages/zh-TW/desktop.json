@@ -279,7 +279,6 @@
     "toolsHome.unseenMessage": "應用程式關閉期間有 {count} 個工作結束 ({breakdown})。",
     "toolsHome.viewJobsButton": "查看工作",
     "toolsHome.unseenLabel": "尚未查看的結果",
-    "toolsHome.loadMoreButton": "顯示更多",
     "toolsHome.loadError": "無法讀取工具: {detail}",
     "toolsForm.backButton": "返回工具",
     "toolsForm.basicSectionTitle": "基本",

@@ -23,7 +23,7 @@ interface RshogiCsaLiveGameListProps {
     games: RshogiLiveGameSummary[];
     /** 行クリック時に gameId を返す。 */
     onSelectGame: (gameId: string) => void;
-    /** 「もっと読み込む」押下時に呼ばれる。`hasMore=true` のときのみ表示。 */
+    /** 「もっと見る」押下時に呼ばれる。`hasMore=true` のときのみ表示。 */
     onLoadMore?: () => void;
     /** 初回 / ページ追加読み込み中フラグ。 */
     isLoading?: boolean;
@@ -110,9 +110,7 @@ export function RshogiCsaLiveGameList({
             {hasMore && onLoadMore && (
                 <div className="flex justify-center">
                     <ListPageButton onClick={onLoadMore} disabled={isLoading}>
-                        {isLoading
-                            ? t("common.loadingMessage")
-                            : t("viewer.navigation.loadMoreButton")}
+                        {isLoading ? t("common.loadingMessage") : t("common.loadMoreButton")}
                     </ListPageButton>
                 </div>
             )}

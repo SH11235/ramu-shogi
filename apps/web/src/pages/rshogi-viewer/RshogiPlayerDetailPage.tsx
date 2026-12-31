@@ -313,10 +313,11 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                             />
                             {totalPages > 1 && (
                                 <nav
-                                    className="flex items-center justify-between"
+                                    className="grid grid-cols-[1fr_auto_1fr] items-center"
                                     aria-label={t("viewerPage.playerDetail.paginationLabel")}
                                 >
                                     <ListPageButton
+                                        className="justify-self-start"
                                         onClick={() => requestPage(Math.max(1, displayedPage - 1))}
                                         disabled={displayedPage <= 1 || isLoading}
                                     >
@@ -326,6 +327,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                         {displayedPage} / {totalPages}
                                     </span>
                                     <ListPageButton
+                                        className="justify-self-end"
                                         onClick={() =>
                                             requestPage(Math.min(totalPages, displayedPage + 1))
                                         }

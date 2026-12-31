@@ -109,7 +109,6 @@
     "liveList.emptyMessage": "進行中の対局はありません。",
     "liveList.listLabel": "進行中の対局一覧",
     "liveList.playingLabel": "対局中",
-    "navigation.loadMoreButton": "もっと読み込む",
     "clock.secondsLabel": "{seconds}秒",
     "clock.minutesLabel": "{minutes, plural, other {#分}}",
     "clock.minutesSecondsLabel": "{minutes, plural, other {#分}}{seconds}秒",

@@ -138,7 +138,7 @@ describe("RshogiViewerListPage", () => {
             .mockResolvedValueOnce({ games: [game("second")], nextCursor: "c3" })
             .mockResolvedValueOnce({ games: [game("third")] });
         const initial = render(<RshogiViewerListPage />);
-        fireEvent.click(await screen.findByRole("button", { name: "もっと読み込む" }));
+        fireEvent.click(await screen.findByRole("button", { name: "もっと見る" }));
         const second = await screen.findByRole("link", { name: /second-sente/ });
         fireEvent.click(second);
         expect(navigate).toHaveBeenCalledWith({
@@ -151,7 +151,7 @@ describe("RshogiViewerListPage", () => {
         const restoredSecond = await screen.findByRole("link", { name: /second-sente/ });
         expect(document.activeElement).toBe(restoredSecond);
         expect(fetchRshogiGameList).toHaveBeenCalledTimes(2);
-        fireEvent.click(screen.getByRole("button", { name: "もっと読み込む" }));
+        fireEvent.click(screen.getByRole("button", { name: "もっと見る" }));
         await screen.findByRole("link", { name: /third-sente/ });
         expect(fetchRshogiGameList).toHaveBeenLastCalledWith(
             expect.objectContaining({ cursor: "c3" }),

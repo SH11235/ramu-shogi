@@ -128,7 +128,7 @@ describe("RshogiCsaGameBrowser", () => {
     describe("対局場所フィルタ", () => {
         it("検索条件が空の間だけ検索ボタンに条件の入れ方を結び付ける", async () => {
             render(<Harness />);
-            await screen.findByText("もっと読み込む");
+            await screen.findByText("もっと見る");
 
             const description = "条件を 1 つ入れると検索できます";
             const search = screen.getByRole<HTMLButtonElement>("button", {
@@ -146,7 +146,7 @@ describe("RshogiCsaGameBrowser", () => {
 
         it("選択肢は「すべて / rshogi サーバー / Floodgate / その他」", async () => {
             render(<Harness />);
-            await screen.findByText("もっと読み込む");
+            await screen.findByText("もっと見る");
 
             const select = screen.getByLabelText("対局場所") as HTMLSelectElement;
             expect([...select.options].map((option) => option.textContent)).toEqual([
@@ -163,7 +163,7 @@ describe("RshogiCsaGameBrowser", () => {
             ["other", ["upload"]],
         ])("対局場所 %s を選ぶと検索 API に source=%j を渡す", async (venue, sources) => {
             render(<Harness />);
-            await screen.findByText("もっと読み込む");
+            await screen.findByText("もっと見る");
 
             fireEvent.change(screen.getByLabelText("対局場所"), { target: { value: venue } });
             fireEvent.click(screen.getByRole("button", { name: "検索" }));
@@ -519,7 +519,7 @@ describe("RshogiCsaGameBrowser", () => {
                 "floodgate",
             );
             expect(gameIds()).toEqual(["search-1"]);
-            expect(screen.queryByText("もっと読み込む")).toBeNull();
+            expect(screen.queryByText("もっと見る")).toBeNull();
         });
 
         it("日付の条件は終了日の範囲 (ms) に直して渡す", async () => {
@@ -549,7 +549,7 @@ describe("RshogiCsaGameBrowser", () => {
 
         it("詳細条件を畳んだまま検索を押すと、検索せずに詳細条件を開いて理由を出す", async () => {
             render(<Harness />);
-            await screen.findByText("もっと読み込む");
+            await screen.findByText("もっと見る");
 
             fireEvent.click(detailToggle());
             fillReversedRange();
@@ -572,7 +572,7 @@ describe("RshogiCsaGameBrowser", () => {
 
         it("ブラウザの標準の入力検証には任せない（非表示の欄で黙って止まらないように）", async () => {
             render(<Harness />);
-            await screen.findByText("もっと読み込む");
+            await screen.findByText("もっと見る");
 
             expect(screen.getByRole("form", { name: "棋譜検索" }).hasAttribute("novalidate")).toBe(
                 true,
@@ -581,7 +581,7 @@ describe("RshogiCsaGameBrowser", () => {
 
         it("範囲を直すとメッセージが消え、検索できる", async () => {
             render(<Harness />);
-            await screen.findByText("もっと読み込む");
+            await screen.findByText("もっと見る");
             fireEvent.click(detailToggle());
             fillReversedRange();
             fireEvent.click(screen.getByRole("button", { name: "検索" }));
@@ -616,12 +616,12 @@ describe("RshogiCsaGameBrowser", () => {
 
             await waitFor(() => expect(fetchRshogiGameList).toHaveBeenCalledTimes(1));
             await waitFor(() => expect(gameIds()).toEqual(["recent-1"]));
-            expect(screen.getByText("もっと読み込む")).toBeTruthy();
+            expect(screen.getByText("もっと見る")).toBeTruthy();
         });
 
         it("取得済みの新着順の一覧は、検索から戻っても取り直さない", async () => {
             render(<Harness />);
-            await screen.findByText("もっと読み込む");
+            await screen.findByText("もっと見る");
 
             fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
             fireEvent.click(screen.getByRole("button", { name: "検索" }));
@@ -681,13 +681,13 @@ describe("RshogiCsaGameBrowser", () => {
             });
 
             expect(gameIds()).toEqual(["search-1"]);
-            expect(screen.queryByText("もっと読み込む")).toBeNull();
+            expect(screen.queryByText("もっと見る")).toBeNull();
         });
 
         it("検索のエラーを、検索をやめた後の新着順の一覧に持ち越さない", async () => {
             fetchRshogiGameSearch.mockRejectedValueOnce(new Error("検索に失敗"));
             render(<Harness />);
-            await screen.findByText("もっと読み込む");
+            await screen.findByText("もっと見る");
 
             fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
             fireEvent.click(screen.getByRole("button", { name: "検索" }));
@@ -703,7 +703,7 @@ describe("RshogiCsaGameBrowser", () => {
     describe("検索とページ送り", () => {
         it("条件入力と検索実行で検索結果とページ番号方式へ切り替える", async () => {
             render(<Harness />);
-            await screen.findByText("もっと読み込む");
+            await screen.findByText("もっと見る");
 
             fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
             fireEvent.click(screen.getByRole("button", { name: "検索" }));
@@ -719,14 +719,14 @@ describe("RshogiCsaGameBrowser", () => {
             );
             expect(await screen.findByText("1-20件目")).toBeTruthy();
             expect(gameIds()).toEqual(["search-1"]);
-            expect(screen.queryByText("もっと読み込む")).toBeNull();
+            expect(screen.queryByText("もっと見る")).toBeNull();
         });
 
         it("検索リクエストが失敗した場合にエラーを表示する", async () => {
             fetchRshogiGameSearch.mockRejectedValueOnce(new Error("ネットワークエラー"));
 
             render(<Harness />);
-            await screen.findByText("もっと読み込む");
+            await screen.findByText("もっと見る");
 
             fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
             fireEvent.click(screen.getByRole("button", { name: "検索" }));
@@ -759,7 +759,7 @@ describe("RshogiCsaGameBrowser", () => {
                 });
 
             render(<Harness />);
-            await screen.findByText("もっと読み込む");
+            await screen.findByText("もっと見る");
 
             fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
             fireEvent.click(screen.getByRole("button", { name: "検索" }));
@@ -808,7 +808,7 @@ describe("RshogiCsaGameBrowser", () => {
                 totalCount: 21,
             });
             render(<Harness />);
-            await screen.findByText("もっと読み込む");
+            await screen.findByText("もっと見る");
             fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
             fireEvent.click(screen.getByRole("button", { name: "検索" }));
 
@@ -847,7 +847,7 @@ describe("RshogiCsaGameBrowser", () => {
             const isDisabled = (name: string) =>
                 (screen.getByRole("button", { name }) as HTMLButtonElement).disabled;
             render(<Harness />);
-            await screen.findByText("もっと読み込む");
+            await screen.findByText("もっと見る");
             fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
             fireEvent.click(screen.getByRole("button", { name: "検索" }));
 
@@ -1268,7 +1268,7 @@ describe("RshogiCsaGameBrowser", () => {
                     screen.getByRole("group", { name: "棋譜一覧" }),
                 );
 
-                fireEvent.click(screen.getByRole("button", { name: "もっと読み込む" }));
+                fireEvent.click(screen.getByRole("button", { name: "もっと見る" }));
                 await waitFor(() => expect(fetchRshogiGameList).toHaveBeenCalledTimes(2));
                 expect(status.textContent).toBe("");
                 pending[1]?.({ games: [game("recent-2")], nextCursor: undefined });
@@ -1404,7 +1404,7 @@ describe("RshogiCsaGameBrowser", () => {
             );
             const { rerender } = render(view({}));
             const status = screen.getByRole("status");
-            await screen.findByText("もっと読み込む");
+            await screen.findByText("もっと見る");
 
             fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
             fireEvent.click(screen.getByRole("button", { name: "検索" }));
@@ -1443,7 +1443,7 @@ describe("RshogiCsaGameBrowser", () => {
                 await screen.findByRole("button", { name: `イベント「${longEvent}」で絞り込む` }),
             );
 
-            await screen.findByText("もっと読み込む");
+            await screen.findByText("もっと見る");
             expect(gameIds()).toEqual(["recent-1"]);
             expect(status.textContent).toBe("新着の棋譜を 1 件表示しました。");
         });
@@ -1644,7 +1644,7 @@ describe("RshogiCsaGameBrowser", () => {
 
         it("クリアで検索条件とページ送りを消し、新着順の一覧へ戻る", async () => {
             render(<Harness />);
-            await screen.findByText("もっと読み込む");
+            await screen.findByText("もっと見る");
             fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
             fireEvent.click(screen.getByRole("button", { name: "検索" }));
             await screen.findByText("1-20件目");
@@ -1656,7 +1656,7 @@ describe("RshogiCsaGameBrowser", () => {
                 expect((screen.getByLabelText("名前") as HTMLInputElement).value).toBe(""),
             );
             expect(screen.queryByText("1-20件目")).toBeNull();
-            expect(screen.getByText("もっと読み込む")).toBeTruthy();
+            expect(screen.getByText("もっと見る")).toBeTruthy();
             expect(gameIds()).toEqual(["recent-1"]);
         });
 
@@ -1674,13 +1674,13 @@ describe("RshogiCsaGameBrowser", () => {
                 .mockReturnValueOnce(pending)
                 .mockResolvedValueOnce({ games: [game("more")] });
             const view = render(<RshogiCsaGameBrowser {...props} search={{}} />);
-            fireEvent.click(await screen.findByText("もっと読み込む"));
+            fireEvent.click(await screen.findByText("もっと見る"));
             const signal: AbortSignal = fetchRshogiGameList.mock.calls[0][0].signal;
             view.rerender(<RshogiCsaGameBrowser {...props} search={{ name: "RAMU" }} />);
             expect(signal.aborted).toBe(true);
             await act(async () => finishPending({ games: [game("stale")] }));
             view.rerender(<RshogiCsaGameBrowser {...props} search={{}} />);
-            fireEvent.click(await screen.findByText("もっと読み込む"));
+            fireEvent.click(await screen.findByText("もっと見る"));
             await waitFor(() => expect(gameIds()).toEqual(["restored", "more"]));
             expect(fetchRshogiGameList.mock.calls.map(([options]) => options.cursor)).toEqual([
                 "cursor-3",
@@ -1688,10 +1688,10 @@ describe("RshogiCsaGameBrowser", () => {
             ]);
         });
 
-        it("もっと読み込むで次のカーソルを取得して末尾に足す", async () => {
+        it("もっと見るで次のカーソルを取得して末尾に足す", async () => {
             render(<Harness />);
             expect(screen.getByRole("group", { name: "棋譜一覧" })).toBeTruthy();
-            fireEvent.click(await screen.findByText("もっと読み込む"));
+            fireEvent.click(await screen.findByText("もっと見る"));
 
             await waitFor(() =>
                 expect(fetchRshogiGameList).toHaveBeenLastCalledWith(

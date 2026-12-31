@@ -11,18 +11,19 @@ export function truncatedNameWidth(
 ): number {
     const characters = Array.from(name);
     for (let length = characters.length - 1; length > 0; length -= 1) {
+        const width = measure(`${characters.slice(0, length).join("")}…`);
         // 端数を切り上げないと、丸めの差でさらに 1 文字省かれる。
-        const width = Math.ceil(measure(`${characters.slice(0, length).join("")}…`));
-        if (width <= available) return width;
+        if (width <= available) return Math.min(Math.ceil(width), available);
     }
     return available;
 }
 
-/** 省略された名前の欄を、見えている文字の幅まで縮める。 */
-function useTightTruncation(name: string) {
+/** 省略された先手名の欄を、見えている文字の幅まで縮める。 */
+function useTightSenteName(senteName: string) {
     const rowRef = useRef<HTMLSpanElement>(null);
     const nameRef = useRef<HTMLSpanElement>(null);
 
+    // 欄の幅は後手名の長さでも変わるので、依存を絞らず描画のたびに測り直す。
     useLayoutEffect(() => {
         const row = rowRef.current;
         const element = nameRef.current;
@@ -37,7 +38,7 @@ function useTightTruncation(name: string) {
             const { fontStyle, fontWeight, fontSize, fontFamily } = getComputedStyle(element);
             context.font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
             const width = truncatedNameWidth(
-                name,
+                senteName,
                 element.getBoundingClientRect().width,
                 (text) => context.measureText(text).width,
             );
@@ -49,7 +50,7 @@ function useTightTruncation(name: string) {
         const observer = new ResizeObserver(fit);
         observer.observe(row);
         return () => observer.disconnect();
-    }, [name]);
+    });
 
     return { rowRef, nameRef };
 }
@@ -83,12 +84,12 @@ export function RshogiMatchup({
     senteName: string;
     goteName: string;
 }): ReactElement {
-    const { rowRef, nameRef } = useTightTruncation(senteName);
+    const { rowRef, nameRef } = useTightSenteName(senteName);
     const nameClassName = "max-sm:max-w-2/3 max-sm:min-w-0 max-sm:truncate";
     return (
         <span
             ref={rowRef}
-            className="max-sm:flex max-sm:gap-1 max-sm:whitespace-nowrap sm:wrap-anywhere"
+            className="max-sm:flex max-sm:gap-1 max-sm:whitespace-nowrap sm:whitespace-normal sm:wrap-anywhere"
         >
             ☗{" "}
             <span ref={nameRef} className={nameClassName}>
