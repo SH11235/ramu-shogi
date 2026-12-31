@@ -732,22 +732,20 @@ describe("usePlayScreen の開始局面の編集", () => {
             });
         });
 
-        it.each(["setup", "editing"] as const)(
-            "引き継いだ局面を変えずに研究ノートで開くと、戻す始まりとして知らせる（%s から）",
-            (playPhase) => {
+        it.each([
+            { startSfen: CUSTOM, reported: { sfen: CUSTOM, moves: [], editing: false } },
+            { startSfen: "startpos", reported: null },
+        ])(
+            "引き継いだ局面を変えずに研究ノートで開くと、戻す始まりとして知らせる（$startSfen）",
+            ({ startSfen, reported }) => {
                 const onOpenAsStudy = vi.fn();
-                const { hook, onPlayStartEdited, options, show } = openEditor({ onOpenAsStudy });
-                if (playPhase === "setup") {
-                    act(() => hook.result.current?.cancelPositionEditor());
-                    show();
-                }
+                const { hook, onPlayStartEdited, options } = openEditor({
+                    onOpenAsStudy,
+                    startSfen,
+                });
                 act(() => hook.result.current?.openStudy?.());
                 expect(onOpenAsStudy).toHaveBeenCalledExactlyOnceWith(options.navigation.tree, {});
-                expect(onPlayStartEdited).toHaveBeenCalledExactlyOnceWith({
-                    sfen: CUSTOM,
-                    moves: [],
-                    editing: false,
-                });
+                expect(onPlayStartEdited).toHaveBeenCalledExactlyOnceWith(reported);
             },
         );
     });

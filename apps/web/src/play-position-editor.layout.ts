@@ -425,26 +425,22 @@ test.describe("並べた局面の控え", () => {
         await expectHandedOverGame(page);
     });
 
-    for (const from of ["setup", "editing"] as const) {
-        test(`引き継いだ棋譜を研究ノートで開き、そこで読み直してから戻っても、手順ごと始められる ${from}`, async ({
-            page,
-            baseURL,
-        }) => {
-            await openHandedOver(page, baseURL);
-            if (from === "editing") {
-                await page.getByLabel(TEXTS.ja.position, { exact: true }).selectOption("edit");
-                await button(page, TEXTS.ja.confirm).waitFor();
-            }
-            await button(page, TEXTS.ja.study).click();
-            await page.waitForURL(/\/studies\/./, { timeout: 40_000 });
-            await expect(button(page, TEXTS.ja.study)).toHaveCount(0, { timeout: 40_000 });
-            await expect(square(page, "7f")).toHaveAccessibleName(/先手の歩/, { timeout: 40_000 });
-            await page.reload();
-            await expect(square(page, "7f")).toHaveAccessibleName(/先手の歩/, { timeout: 40_000 });
-            await page.goBack();
-            await expectHandedOverGame(page);
-        });
-    }
+    test("引き継いだ棋譜を編集から研究ノートで開き、そこで読み直してから戻っても、手順ごと始められる", async ({
+        page,
+        baseURL,
+    }) => {
+        await openHandedOver(page, baseURL);
+        await page.getByLabel(TEXTS.ja.position, { exact: true }).selectOption("edit");
+        await button(page, TEXTS.ja.confirm).waitFor();
+        await button(page, TEXTS.ja.study).click();
+        await page.waitForURL(/\/studies\/./, { timeout: 40_000 });
+        await expect(button(page, TEXTS.ja.study)).toHaveCount(0, { timeout: 40_000 });
+        await expect(square(page, "7f")).toHaveAccessibleName(/先手の歩/, { timeout: 40_000 });
+        await page.reload();
+        await expect(square(page, "7f")).toHaveAccessibleName(/先手の歩/, { timeout: 40_000 });
+        await page.goBack();
+        await expectHandedOverGame(page);
+    });
 
     for (const undone of [false, true]) {
         test(`引き継いだ棋譜を編集で変えずに研究ノートで開いて戻ると、そこまでの手順ごと始められる（変えて戻した ${undone}）`, async ({

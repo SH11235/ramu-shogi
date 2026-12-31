@@ -683,8 +683,10 @@ export function usePlayScreen({
                       ? null
                       : () => {
                             // 研究ノートから戻ったときに、いま出している対局の始まりへ戻せるようにする。
-                            if (editedStart && (untouchedStart || playPhase === "setup")) {
-                                onPlayStartEdited?.({ ...editedStart, editing: false });
+                            if (untouchedStart) {
+                                onPlayStartEdited?.(
+                                    editedStart && { ...editedStart, editing: false },
+                                );
                             }
                             if (untouchedStart && fitsStudy(untouchedStart.tree)) {
                                 openStudyNow(untouchedStart.tree);
