@@ -1,4 +1,7 @@
+import { createEmptyHands, type PositionState } from "@shogi/app-core";
+import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { useKifuNavigation } from "./useKifuNavigation";
 import { useMatchMoves } from "./useMatchMoves";
 
 describe("対局中の待った", () => {
@@ -148,5 +151,82 @@ describe("対局中の待った", () => {
         expect(t.setPromotionSelection).toHaveBeenCalledWith(null);
         stopEngines();
         await undo;
+    });
+});
+
+describe("パスの待った", () => {
+    const human = { role: "human" as const };
+    const engine = { role: "engine" as const };
+
+    it.each([
+        ["AI が考えている間", engine, [], { sente: 1, gote: 2 }],
+        ["AI がパスを返した後", engine, ["pass"], { sente: 1, gote: 1 }],
+        ["人 対 人でパスした直後", human, [], { sente: 1, gote: 2 }],
+    ] as const)("%sでも、手番とパス権の残りがパスの前に戻る", async (_, gote, replies, after) => {
+        const start = {
+            board: {},
+            hands: createEmptyHands(),
+            turn: "sente",
+            ply: 1,
+            passRights: { sente: 2, gote: 2 },
+        } as unknown as PositionState;
+        const positionRef = { current: start };
+        const handleMoveFromEngineRef = { current: (_move: string) => {} };
+        const settled = { current: async () => {} };
+        const noop = vi.fn();
+        const { result } = renderHook(() => {
+            const navigation = useKifuNavigation({
+                initialPosition: start,
+                initialSfen: "startpos",
+                onPositionChange: (position) => {
+                    positionRef.current = position;
+                },
+            });
+            const moves = navigation.getMovesArray();
+            const matchMoves = useMatchMoves({
+                moveProcessingRef: { current: false },
+                matchEndedRef: { current: false },
+                positionRef,
+                turnStartTimeRef: { current: 0 },
+                stopAllEnginesRef: settled,
+                prepareEnginesRef: { current: async () => true },
+                isPausedRef: { current: false },
+                handleMoveFromEngineRef,
+                isPlayScreen: true,
+                playStartPly: 0,
+                sides: { sente: human, gote },
+                startSfen: "startpos",
+                moves,
+                navigation,
+                passRightsSettings: { enabled: true, senteInitialCount: 2, goteInitialCount: 2 },
+                passRights: { getPassRightsOption: () => ({}) },
+                fetchLegalMoves: noop,
+                legalCache: { getOrResolve: async () => new Set(["pass"]) },
+                clearLegalCache: noop,
+                stopTicking: noop,
+                updateClocksForNextTurn: noop,
+                endIfFlaggedBeforeMove: () => false,
+                setLastMove: noop,
+                setSelection: noop,
+                setPromotionSelection: noop,
+                setMessage: noop,
+                playMoveSound: noop,
+                getPendingSearchStats: noop,
+                deletePendingSearchStats: noop,
+            } as unknown as Parameters<typeof useMatchMoves>[0]);
+            return { ...matchMoves, moves };
+        });
+
+        await act(() => result.current.handlePassMove());
+        for (const reply of replies) act(() => handleMoveFromEngineRef.current(reply));
+        expect(result.current.moves).toEqual(["pass", ...replies]);
+        expect(positionRef.current.passRights).toEqual(after);
+
+        await act(() => result.current.handleUndo());
+        expect(result.current.moves).toEqual([]);
+        expect(positionRef.current).toMatchObject({
+            turn: "sente",
+            passRights: { sente: 2, gote: 2 },
+        });
     });
 });
