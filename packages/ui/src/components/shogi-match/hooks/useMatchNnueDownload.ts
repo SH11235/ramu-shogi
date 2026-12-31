@@ -229,6 +229,8 @@ export function useMatchNnueDownload({
             for (const preset of presets) {
                 // 再試行時は、前の試行で保存まで完了したAIを再取得しない。
                 while (!(await isDownloaded(preset))) {
+                    // 画面を離れたら開始は取り消し済みなので、見えない所で新しいダウンロードを始めない。
+                    if (!mounted.current) return;
                     // 別の画面で始めたダウンロードは、終わるのを待って引き継ぐ。
                     const running = shared.active();
                     if (running) {

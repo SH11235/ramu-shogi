@@ -426,6 +426,38 @@ describe("match download consent when the start is abandoned", () => {
         },
     );
 
+    it("ほかの AI のダウンロードを待つ間に画面を離れたら、終わっても次のダウンロードを始めない", async () => {
+        const { result, unmount } = renderHook(() =>
+            useMatchNnueDownload({
+                manifestUrl: "https://example.com/manifest",
+                resolveNnue: vi.fn().mockRejectedValue(missing()),
+                setMessage: vi.fn(),
+            }),
+        );
+        let save: () => void = () => {};
+        act(() => {
+            void mocks.shared?.start(
+                "RAMU",
+                () =>
+                    new Promise((resolve) => {
+                        save = () => resolve({ id: "ramu" } as NnueMeta);
+                    }),
+            );
+        });
+        let pending: Promise<boolean> = Promise.resolve(true);
+        await act(async () => {
+            pending = result.current.ensureMatchNnue([selection("COCO")]);
+        });
+        let downloading: Promise<void> = Promise.resolve();
+        await act(async () => {
+            downloading = result.current.download();
+        });
+        unmount();
+        expect(await pending).toBe(false);
+        save();
+        await downloading;
+        expect(mocks.download).not.toHaveBeenCalled();
+    });
     it("別の画面で始めた同じ AI の保存が済んだら、取り直さずに対局を始める", async () => {
         let available = false;
         const resolveNnue = vi.fn(async () => {
