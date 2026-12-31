@@ -2,11 +2,13 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/components/button";
 import { ShogiBoard } from "@shogi/ui/components/shogi-board";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { usageClient } from "../platform/usage";
 import { loadTsumeDay } from "./dailyTsume";
 import { PawMark } from "./PawMark";
 import { TsumeBoard } from "./TsumeBoard";
+import { TSUME_BOARD_CLASS, TSUME_HAND_ROW_CLASS, TSUME_NOTE_ROW_CLASS } from "./tsumeLayout";
 import { TSUME_LENGTHS, type TsumeLength } from "./tsumeLengths";
 import type { TsumeProblem } from "./tsumePlay";
 import type { TsumeMark } from "./useTsumeProgress";
@@ -17,9 +19,9 @@ const EMPTY_GRID = Array.from({ length: 9 }, (_, row) =>
 
 /** 手数の読み上げ。解いた印と挑戦中の印は絵なので言葉でも伝える */
 const lengthLabel = (count: TsumeLength, mark: TsumeMark | null): string => {
-    if (mark === "solved") return t("tsume.solvedLength", { count });
-    if (mark === "tried") return t("tsume.triedLength", { count });
-    return t("tsume.length", { count });
+    if (mark === "solved") return t("tsume.solvedLengthShort", { count });
+    if (mark === "tried") return t("tsume.triedLengthShort", { count });
+    return t("tsume.lengthShort", { count });
 };
 
 interface TsumeAttempt {
@@ -47,7 +49,8 @@ interface TsumePracticeProps {
     onMark: (length: TsumeLength, mark: TsumeMark) => void;
     /** その日の 3 問を解き終えたあとに出す操作 */
     finished: (variant: "default" | "ghost") => ReactNode;
-    className?: string;
+    /** 手数の行に添える見出し。幅 1024px 未満では手数の左に並べ、それ以上では上に置く */
+    heading: ReactNode;
 }
 
 /** 1 日分の詰将棋。手数を選び、その場で解く */
@@ -59,7 +62,7 @@ export function TsumePractice({
     markOf,
     onMark,
     finished,
-    className,
+    heading,
 }: TsumePracticeProps): ReactElement {
     const [loaded, setLoaded] = useState<{
         day: number;
@@ -68,6 +71,7 @@ export function TsumePractice({
     const [failedDay, setFailedDay] = useState<number | null>(null);
     const failed = failedDay === day;
     const lengths = useRef<HTMLDivElement>(null);
+    const moveNotation = useMoveDisplayNotation();
 
     useEffect(() => {
         if (failed) return;
@@ -87,26 +91,36 @@ export function TsumePractice({
     const nextLength = TSUME_LENGTHS.find((n) => n !== length && markOf(n) !== "solved");
 
     return (
-        <div className={cn("flex flex-col gap-2", className)}>
-            <div ref={lengths} className="flex gap-1.5">
-                {TSUME_LENGTHS.map((n) => (
-                    <button
-                        key={n}
-                        type="button"
-                        aria-pressed={n === length}
-                        aria-label={lengthLabel(n, markOf(n))}
-                        onClick={() => onLengthChange(n)}
-                        className={cn(
-                            "flex h-9 flex-1 items-center justify-center gap-1 rounded-md border text-sm max-[359px]:text-xs text-wafuu-sumi transition-colors",
-                            n === length
-                                ? "border-wafuu-sumi bg-wafuu-washi-warm font-semibold"
-                                : "border-border hover:bg-wafuu-washi-warm",
-                        )}
-                    >
-                        {t("tsume.length", { count: n })}
-                        <PawMark mark={markOf(n)} />
-                    </button>
-                ))}
+        <div className="flex flex-col gap-1.5 lg:gap-2 landscape-phone:contents">
+            <div className="flex gap-2 lg:flex-col lg:gap-3 landscape-phone:col-start-2 landscape-phone:max-[659px]:flex-wrap">
+                {heading}
+                <div
+                    ref={lengths}
+                    className="@container/lengths flex min-w-0 flex-1 gap-1.5 max-[359px]:gap-1 landscape-phone:max-[659px]:basis-full"
+                >
+                    {TSUME_LENGTHS.map((n) => (
+                        <button
+                            key={n}
+                            type="button"
+                            aria-pressed={n === length}
+                            aria-label={lengthLabel(n, markOf(n))}
+                            onClick={() => onLengthChange(n)}
+                            className={cn(
+                                "relative flex min-h-9 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-md border text-sm text-wafuu-sumi transition-colors @max-[10rem]/lengths:text-xs @max-[12.25rem]/lengths:[&:lang(en)]:text-xs @max-[12.25rem]/lengths:[&:lang(en)]:tracking-tight",
+                                n === length
+                                    ? "border-wafuu-sumi bg-wafuu-washi-warm font-semibold @max-[10rem]/lengths:font-medium"
+                                    : "border-border hover:bg-wafuu-washi-warm",
+                            )}
+                        >
+                            {t("tsume.lengthShort", { count: n })}
+                            {/* 印が付いても手数の文字を動かさないよう、重ねて置く */}
+                            <PawMark
+                                mark={markOf(n)}
+                                className="absolute right-0.5 top-0.5 h-2.5 w-3 lg:inset-y-0 lg:right-2 lg:my-auto lg:h-3.5 lg:w-4"
+                            />
+                        </button>
+                    ))}
+                </div>
             </div>
             {problem ? (
                 <TsumeBoard
@@ -139,6 +153,7 @@ export function TsumePractice({
                             <Button
                                 size="sm"
                                 variant={variant}
+                                className="max-lg:px-2"
                                 data-usage-action="tsume.next"
                                 onClick={() => onLengthChange(nextLength)}
                             >
@@ -150,11 +165,17 @@ export function TsumePractice({
                     }}
                 />
             ) : (
-                <div>
-                    <div aria-hidden inert>
-                        <ShogiBoard readOnly grid={EMPTY_GRID} reserveBoardLabelSpace={false} />
+                <div className="flex flex-col landscape-phone:contents">
+                    <div aria-hidden inert className={TSUME_BOARD_CLASS}>
+                        <ShogiBoard
+                            readOnly
+                            grid={EMPTY_GRID}
+                            showBoardLabels
+                            balanceBottomLabelSpace={false}
+                            moveNotation={moveNotation}
+                        />
                     </div>
-                    <div className="flex h-[calc(var(--shogi-cell-size,48px)*0.9+16px)] items-center justify-end gap-2 pt-2 text-sm">
+                    <div className={cn(TSUME_HAND_ROW_CLASS, "justify-end gap-2 text-sm")}>
                         {failed && (
                             <>
                                 <span role="alert">{t("tsume.loadFailed")}</span>
@@ -168,7 +189,7 @@ export function TsumePractice({
                             </>
                         )}
                     </div>
-                    <div className="h-9" />
+                    <div className={TSUME_NOTE_ROW_CLASS} />
                 </div>
             )}
         </div>

@@ -347,6 +347,163 @@ describe("createRoomClient", () => {
         client.disconnect();
     });
 
+    it("getResumeToken が null を返したら、保存済みのトークンがあっても resume せず新しい接続として知らせる", () => {
+        const stored = new Map([["ramu_resume_token_room1", "token-1"]]);
+        vi.stubGlobal("localStorage", { getItem: (key: string) => stored.get(key) ?? null });
+        const { factory, instances } = createMockWsFactory();
+        const onOpen = vi.fn();
+        const client = createRoomClient(
+            { wsUrl: "ws://localhost/api/rooms/room1/ws", onOpen, getResumeToken: () => null },
+            factory as unknown as (url: string) => WebSocket,
+        );
+        instances[0].emitOpen();
+        instances[0].close();
+        vi.advanceTimersByTime(1000);
+        instances[1].emitOpen();
+
+        expect(instances[1].sentMessages).toEqual([]);
+        expect(onOpen).toHaveBeenLastCalledWith({ reconnect: false });
+        client.disconnect();
+    });
+
+    it("isIdle の間は定期の ping を送らず、wake で送る", () => {
+        const { factory, instances } = createMockWsFactory();
+        let idle = false;
+        const client = createRoomClient(
+            { wsUrl: "ws://localhost/api/rooms/room1/ws", isIdle: () => idle },
+            factory as unknown as (url: string) => WebSocket,
+        );
+        instances[0].emitOpen();
+        idle = true;
+        vi.advanceTimersByTime(90_000);
+        expect(instances[0].sentMessages).toEqual([]);
+
+        idle = false;
+        client.wake();
+        expect(instances[0].sentMessages.map((m) => JSON.parse(m).t)).toEqual(["ping"]);
+        vi.advanceTimersByTime(30_000);
+        expect(instances[0].sentMessages).toHaveLength(2);
+        client.disconnect();
+    });
+
+    it("isIdle の間に切れたらつなぎ直さず、wake で 1 度だけつなぎ直す", () => {
+        const { factory, instances } = createMockWsFactory();
+        let idle = false;
+        const client = createRoomClient(
+            { wsUrl: "ws://localhost/api/rooms/room1/ws", isIdle: () => idle },
+            factory as unknown as (url: string) => WebSocket,
+        );
+        instances[0].emitOpen();
+        idle = true;
+        instances[0].close();
+        vi.advanceTimersByTime(60_000);
+        expect(instances).toHaveLength(1);
+
+        idle = false;
+        client.wake();
+        client.wake();
+        expect(instances).toHaveLength(2);
+        client.disconnect();
+    });
+
+    it("isIdle の間は初めの接続を作らず、wake でつなぐ", () => {
+        const { factory, instances } = createMockWsFactory();
+        let idle = true;
+        const onOpen = vi.fn();
+        const client = createRoomClient(
+            { wsUrl: "ws://localhost/api/rooms/room1/ws", isIdle: () => idle, onOpen },
+            factory as unknown as (url: string) => WebSocket,
+        );
+        vi.advanceTimersByTime(60_000);
+        expect(instances).toHaveLength(0);
+
+        idle = false;
+        client.wake();
+        instances[0].emitOpen();
+        expect(instances).toHaveLength(1);
+        expect(onOpen).toHaveBeenCalledExactlyOnceWith({ reconnect: false });
+        client.disconnect();
+    });
+
+    it("つなぐ途中で isIdle になったら、開いても何も送らずに閉じ、wake でつなぎ直す", () => {
+        const { factory, instances } = createMockWsFactory();
+        let idle = false;
+        const onOpen = vi.fn(({ reconnect }: { reconnect: boolean }) => {
+            if (!reconnect) client.resume({ resumeToken: "token-1", lastEventId: 0 });
+        });
+        const client = createRoomClient(
+            { wsUrl: "ws://localhost/api/rooms/room1/ws", isIdle: () => idle, onOpen },
+            factory as unknown as (url: string) => WebSocket,
+        );
+        idle = true;
+        instances[0].emitOpen();
+        vi.advanceTimersByTime(60_000);
+        expect(instances).toHaveLength(1);
+        expect(instances[0].readyState).toBe(MockWebSocket.CLOSED);
+        expect(instances[0].sentMessages).toEqual([]);
+        expect(onOpen).not.toHaveBeenCalled();
+
+        idle = false;
+        client.wake();
+        instances[1].emitOpen();
+        expect(instances[1].sentMessages.map((m) => JSON.parse(m).t)).toEqual(["resume"]);
+        client.disconnect();
+    });
+
+    it("再接続の途中で isIdle になったら席へ戻らず、wake の後に戻る", () => {
+        vi.stubGlobal("localStorage", {
+            getItem: (key: string) => (key === "ramu_resume_token_room1" ? "token-1" : null),
+        });
+        const { factory, instances } = createMockWsFactory();
+        let idle = false;
+        const client = createRoomClient(
+            { wsUrl: "ws://localhost/api/rooms/room1/ws", isIdle: () => idle },
+            factory as unknown as (url: string) => WebSocket,
+        );
+        instances[0].emitOpen();
+        instances[0].close();
+        vi.advanceTimersByTime(1_000);
+        idle = true;
+        instances[1].emitOpen();
+        vi.advanceTimersByTime(60_000);
+        expect(instances).toHaveLength(2);
+        expect(instances[1].sentMessages).toEqual([]);
+
+        idle = false;
+        client.wake();
+        instances[2].emitOpen();
+        expect(instances[2].sentMessages.map((m) => JSON.parse(m).t)).toEqual(["resume"]);
+        client.disconnect();
+    });
+
+    it("同じ時刻に続けて送った ping も、返した時刻で見分けられる", () => {
+        const { factory, instances } = createMockWsFactory();
+        const client = createRoomClient(
+            { wsUrl: "ws://localhost/api/rooms/room1/ws" },
+            factory as unknown as (url: string) => WebSocket,
+        );
+        instances[0].emitOpen();
+        const returned = [client.ping(), client.ping()];
+        expect(new Set(returned).size).toBe(2);
+        expect(instances[0].sentMessages.map((m) => JSON.parse(m).payload.ts)).toEqual(returned);
+        client.disconnect();
+        expect(client.ping()).toBeNull();
+    });
+
+    it("解析の使用は、拒まれたときの error と照合できる番号を返す", () => {
+        const { factory, instances } = createMockWsFactory();
+        const client = createRoomClient(
+            { wsUrl: "ws://localhost/api/rooms/room1/ws" },
+            factory as unknown as (url: string) => WebSocket,
+        );
+        instances[0].emitOpen();
+        client.ping();
+        const id = client.consumeAnalysis({ eventId: 3, ply: 2 });
+        expect(id).toBe(JSON.parse(instances[0].sentMessages[1]).clientMsgId);
+        client.disconnect();
+        expect(client.consumeAnalysis({ eventId: 3, ply: 2 })).toBeNull();
+    });
+
     it("disconnect() による切断は購読者へ通知しない", () => {
         const { factory, instances } = createMockWsFactory();
         const client = createRoomClient(
@@ -525,7 +682,7 @@ describe("createRoomClient", () => {
             client.disconnect();
         });
 
-        it("購読者がいない間に届いた snapshot も保持し、pong と error は保持しない", () => {
+        it("購読者がいない間に届いた snapshot と観戦者の人数も保持し、pong と error は保持しない", () => {
             const { factory, instances } = createMockWsFactory();
             const client = createRoomClient(
                 { wsUrl: "ws://localhost/api/rooms/room1/ws" },
@@ -561,6 +718,8 @@ describe("createRoomClient", () => {
                 },
             };
             instances[0].emitMessage(snapshot);
+            const spectators: ServerMessage = { v: 1, t: "spectators", payload: { count: 2 } };
+            instances[0].emitMessage(spectators);
             instances[0].emitMessage({ v: 1, t: "pong", payload: { ts: 1, serverTs: 2 } });
             instances[0].emitMessage({
                 v: 1,
@@ -571,7 +730,7 @@ describe("createRoomClient", () => {
             const received: ServerMessage[] = [];
             client.subscribe((msg) => received.push(msg));
 
-            expect(received).toEqual([snapshot]);
+            expect(received).toEqual([snapshot, spectators]);
             client.disconnect();
         });
 

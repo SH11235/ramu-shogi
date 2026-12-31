@@ -162,6 +162,30 @@ describe("arrowKeys が keyboardOnly の盤", () => {
         fireEvent.keyDown(square(container, "5d"), { key: "ArrowLeft" });
         expect(onArrow).toHaveBeenCalledWith("ArrowLeft");
     });
+
+    it.each(["Enter", " "])("成・不成を %j で決めた後の矢印は、隣のマスへ移る", (key) => {
+        const { container, getByRole, rerender } = render(<ShogiBoard {...props} />);
+        press(square(container, "5d"));
+        rerender(<ShogiBoard {...props} {...promotion} />);
+        fireEvent.keyDown(getByRole("button", { name: "成らない" }), { key });
+        rerender(<ShogiBoard {...props} />);
+        expect(document.activeElement).toBe(square(container, "5d"));
+        fireEvent.keyDown(square(container, "5d"), { key: "ArrowLeft" });
+        expect(document.activeElement).toBe(square(container, "6d"));
+        expect(onArrow).not.toHaveBeenCalled();
+    });
+
+    it("行き先をキーで決めても、成・不成を押して決めた後の矢印は外へ渡す", () => {
+        const { container, getByRole, rerender } = render(<ShogiBoard {...props} />);
+        fireEvent.keyDown(square(container, "5d"), { key: "Enter" });
+        rerender(<ShogiBoard {...props} {...promotion} />);
+        const promote = getByRole("button", { name: "成る" });
+        press(promote);
+        fireEvent.click(promote);
+        rerender(<ShogiBoard {...props} />);
+        fireEvent.keyDown(square(container, "5d"), { key: "ArrowLeft" });
+        expect(onArrow).toHaveBeenCalledWith("ArrowLeft");
+    });
 });
 
 it("西洋式の読み上げ座標にしても内部のマスとキーボード操作を維持する", () => {

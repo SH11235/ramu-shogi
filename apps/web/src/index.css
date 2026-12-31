@@ -13,3 +13,22 @@
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
 }
+
+/* 公開ページの本文を画面に置き換えるまでの、読み込み中の線 */
+@keyframes startup-progress {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(400%);
+    }
+}
+@keyframes startup-progress-fade {
+    from,
+    to {
+        opacity: 0;
+    }
+    50% {
+        opacity: 1;
+    }
+}

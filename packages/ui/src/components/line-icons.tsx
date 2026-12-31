@@ -118,6 +118,16 @@ export function ModelFolderIcon({ className }: { className?: string }): ReactEle
     );
 }
 
+export function WarningIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <path d="M12 4 2.8 19.5h18.4z" />
+            <path d="M12 10v4.5" />
+            <path d="M12 17h.01" />
+        </LineIcon>
+    );
+}
+
 /** 表示言語。ヘッダーの言語の切り替えに使う。 */
 export function GlobeIcon({ className }: { className?: string }): ReactElement {
     return (

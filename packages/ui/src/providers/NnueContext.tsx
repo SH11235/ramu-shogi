@@ -2,12 +2,18 @@ import type { NnueFormat, NnueMeta, NnueStorage } from "@shogi/app-core";
 import { NnueError } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import type { ReactNode } from "react";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type PresetDownloadTask, usePresetDownloadTask } from "./usePresetDownloadTask";
 
 interface NnueHeaderValidationResult {
     format?: NnueFormat;
     isCompatible: boolean;
 }
+
+export type ValidateNnueHeader = (
+    header: Uint8Array,
+    fileSize: number,
+) => Promise<NnueHeaderValidationResult>;
 
 interface NnueContextValue {
     /** NNUE ストレージ実装 */
@@ -18,17 +24,18 @@ interface NnueContextValue {
     isLoading: boolean;
     /** 直近のエラー */
     error: NnueError | null;
-    /** 一覧を再取得 */
-    refreshList: () => Promise<void>;
+    /** 一覧を一度でも取り終えたか（失敗したときも含む） */
+    hasSettledList: boolean;
+    /** 一覧を再取得。`quiet` なら `isLoading` を立てない */
+    refreshList: (options?: { quiet?: boolean }) => Promise<void>;
     /** ストレージ使用量 */
     storageUsage: { used: number; quota?: number } | null;
     /** エラーをクリア */
     clearError: () => void;
     /** NNUE ヘッダ検証（任意） */
-    validateNnueHeader?: (
-        header: Uint8Array,
-        fileSize: number,
-    ) => Promise<NnueHeaderValidationResult>;
+    validateNnueHeader?: ValidateNnueHeader;
+    /** 配布 AI のダウンロード（画面をまたいで 1 件だけ） */
+    presetDownload: PresetDownloadTask;
 }
 
 const NnueContext = createContext<NnueContextValue | null>(null);
@@ -37,39 +44,8 @@ interface NnueProviderProps {
     /** NNUE ストレージ実装 */
     storage: NnueStorage;
     /** NNUE ヘッダ検証（任意） */
-    validateNnueHeader?: (
-        header: Uint8Array,
-        fileSize: number,
-    ) => Promise<NnueHeaderValidationResult>;
+    validateNnueHeader?: ValidateNnueHeader;
     children: ReactNode;
-}
-
-type NnueStateSetters = {
-    setIsLoading: (v: boolean) => void;
-    setNnueList: (v: NnueMeta[]) => void;
-    setStorageUsage: (v: { used: number; quota?: number } | null) => void;
-    setError: (v: NnueError | null) => void;
-};
-
-async function fetchNnueList(storage: NnueStorage, setters: NnueStateSetters): Promise<void> {
-    const { setIsLoading, setNnueList, setStorageUsage, setError } = setters;
-    setIsLoading(true);
-    try {
-        const [list, usage] = await Promise.all([storage.listMeta(), storage.getUsage()]);
-        // ソート: 作成日時の新しい順
-        list.sort((a, b) => b.createdAt - a.createdAt);
-        setNnueList(list);
-        setStorageUsage(usage);
-        setError(null);
-    } catch (e) {
-        const err =
-            e instanceof NnueError
-                ? e
-                : new NnueError("NNUE_STORAGE_FAILED", t("nnue.storage.listError"), e);
-        setError(err);
-    } finally {
-        setIsLoading(false);
-    }
 }
 
 /**
@@ -100,18 +76,57 @@ export function NnueProvider({
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<NnueError | null>(null);
     const [storageUsage, setStorageUsage] = useState<{ used: number; quota?: number } | null>(null);
+    const [hasSettledList, setHasSettledList] = useState(false);
+    const latestLoadRef = useRef<Promise<void>>(Promise.resolve());
 
-    const setters: NnueStateSetters = { setIsLoading, setNnueList, setStorageUsage, setError };
-
-    const refreshList = () => fetchNnueList(storage, setters);
+    const loadList = async (isLatest: () => boolean): Promise<void> => {
+        let result:
+            | { list: NnueMeta[]; usage: { used: number; quota?: number } }
+            | { error: NnueError };
+        try {
+            const [list, usage] = await Promise.all([storage.listMeta(), storage.getUsage()]);
+            // 作成日時の新しい順
+            list.sort((a, b) => b.createdAt - a.createdAt);
+            result = { list, usage };
+        } catch (e) {
+            result = {
+                error:
+                    e instanceof NnueError
+                        ? e
+                        : new NnueError("NNUE_STORAGE_FAILED", t("nnue.storage.listError"), e),
+            };
+        }
+        // 取り直しが重なったら、最後に始めたものの結果だけを使う（先に始めた古い一覧で上書きしない）。
+        if (!isLatest()) return latestLoadRef.current;
+        if ("error" in result) {
+            setError(result.error);
+        } else {
+            setNnueList(result.list);
+            setStorageUsage(result.usage);
+            setError(null);
+        }
+        setIsLoading(false);
+        setHasSettledList(true);
+    };
+    const refreshList = ({ quiet = false }: { quiet?: boolean } = {}): Promise<void> => {
+        if (!quiet) setIsLoading(true);
+        const load: Promise<void> = loadList(() => latestLoadRef.current === load);
+        latestLoadRef.current = load;
+        return load;
+    };
+    const presetDownload = usePresetDownloadTask(() => refreshList({ quiet: true }));
 
     const clearError = () => {
         setError(null);
     };
 
     // 初回マウント時に一覧を取得（storage 変更時も再取得）
+    const refreshOnStorageChange = useEffectEvent((_storage: NnueStorage) => {
+        setHasSettledList(false);
+        void refreshList();
+    });
     useEffect(() => {
-        void fetchNnueList(storage, { setIsLoading, setNnueList, setStorageUsage, setError });
+        refreshOnStorageChange(storage);
     }, [storage]);
 
     return (
@@ -121,10 +136,12 @@ export function NnueProvider({
                 nnueList,
                 isLoading,
                 error,
+                hasSettledList,
                 refreshList,
                 storageUsage,
                 clearError,
                 validateNnueHeader,
+                presetDownload,
             }}
         >
             {children}

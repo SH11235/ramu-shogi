@@ -136,7 +136,7 @@ export function missingNnueSelectionOption(
     if (selection.presetKey) {
         const key = selection.presetKey;
         if (presetKeys.includes(key)) return null;
-        const saved = nnueList.find((nnue) => nnue.source === "preset" && nnue.presetKey === key);
+        const saved = latestPresetMeta(nnueList, key);
         return {
             value: `preset:${key}`,
             label:

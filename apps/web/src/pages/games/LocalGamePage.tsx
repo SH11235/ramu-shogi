@@ -57,7 +57,6 @@ export default function LocalGamePage(): ReactElement {
                 title={t("games.local.notFoundHeading")}
                 description={null}
                 destination={{ to: "/games", label: t("seo.record.games.label") }}
-                headerRight={<HeaderNav />}
             />
         );
     }

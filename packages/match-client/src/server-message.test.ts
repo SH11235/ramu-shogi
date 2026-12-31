@@ -68,6 +68,8 @@ describe("parseServerMessage", () => {
         { v: 1, t: "snapshot", payload: snapshot },
         { v: 1, t: "error", payload: { code: "DESYNC", message: "", clientMsgId: 2 } },
         { v: 1, t: "pong", payload: { ts: 100, serverTs: 120 } },
+        { v: 1, t: "left" },
+        { v: 1, t: "spectators", payload: { count: 0 } },
     ] satisfies ServerMessage[])("$t を受け入れる", (message) => {
         expect(parseServerMessage(message)).toEqual(message);
     });
@@ -117,6 +119,8 @@ describe("parseServerMessage", () => {
             { v: 1, t: "error", payload: { code: "FUTURE_CODE", message: 1 } },
         ],
         ["invalid error code", { v: 1, t: "error", payload: { code: 1, message: "" } }],
+        ["missing spectators count", { v: 1, t: "spectators", payload: {} }],
+        ["negative spectators count", { v: 1, t: "spectators", payload: { count: -1 } }],
         ["invalid pong timestamp", { v: 1, t: "pong", payload: { ts: 100, serverTs: "120" } }],
     ])("%s を拒む", (_label, message) => {
         expect(parseServerMessage(message)).toBeUndefined();

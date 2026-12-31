@@ -98,7 +98,11 @@ function chunkName(id: string): string | undefined {
     // shogi-match/hooks 配下にあるが app-shell の useUserSettingsSync(eager)からも
     // 使われる。shogi-match chunk に含めると eager path が重い shogi-match を丸ごと
     // 引くため、起動時に必ず読む ui-base に入れる(shogi-match ルールより前に判定する)。
-    if (normalizedId.endsWith("/packages/ui/src/components/shogi-match/hooks/useLocalStorage.ts")) {
+    // useMediaQuery も react のみ依存の leaf で、詰将棋の画面が対局の chunk を読まずに使う。
+    if (
+        normalizedId.endsWith("/packages/ui/src/components/shogi-match/hooks/useLocalStorage.ts") ||
+        normalizedId.endsWith("/packages/ui/src/components/shogi-match/hooks/useMediaQuery.ts")
+    ) {
         return "ui-base";
     }
 
@@ -148,7 +152,11 @@ function chunkName(id: string): string | undefined {
         // 棋譜のメタデータは app-shell に先読みさせず、対局の chunk に含める。
         normalizedId.endsWith("/packages/ui/src/record/kifEnding.ts") ||
         normalizedId.endsWith("/packages/ui/src/record/kifDates.ts") ||
-        normalizedId.endsWith("/packages/ui/src/record/playRecord.ts")
+        normalizedId.endsWith("/packages/ui/src/record/playRecord.ts") ||
+        // 盤のある画面だけが使う。放置すると、数 KB のファイルが別々にできて読み込みの回数が増える。
+        normalizedId.endsWith("/packages/ui/src/components/static-board-view.tsx") ||
+        normalizedId.endsWith("/packages/ui/src/components/KifuKeyboardHelp.tsx") ||
+        normalizedId.endsWith("/packages/app-controller/src/analysis-controller.ts")
     ) {
         return "shogi-match";
     }

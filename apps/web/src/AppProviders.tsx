@@ -6,7 +6,7 @@ import { UsageTrackingProvider } from "@shogi/ui/providers/UsageContext";
 import { Outlet } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { AppDialogHost } from "./components/AppDialogs";
-import { StatusBanner } from "./components/StatusBanner";
+import { SettingsSyncProvider } from "./components/SettingsSyncNotice";
 import { AuthSessionProvider } from "./hooks/useAuthSession";
 import { useStudySessionSync } from "./hooks/useStudySessionSync";
 import { useUsageTracking } from "./hooks/useUsageTracking";
@@ -30,29 +30,15 @@ const validateNnueHeader = async (header: Uint8Array, fileSize: number) => {
 };
 
 function AppProvidersInner(): ReactElement {
-    const { syncError, retrySync } = useUserSettingsSync();
+    const settingsSync = useUserSettingsSync();
     useStudySessionSync();
     useUsageTracking();
 
     return (
         <NnueProvider storage={nnueStorage} validateNnueHeader={validateNnueHeader}>
-            {syncError && (
-                <div className="px-4 py-2">
-                    <StatusBanner variant="error">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <span>{syncError}</span>
-                            <button
-                                type="button"
-                                className="font-medium underline"
-                                onClick={retrySync}
-                            >
-                                {t("app.wasm.recheckButton")}
-                            </button>
-                        </div>
-                    </StatusBanner>
-                </div>
-            )}
-            <Outlet />
+            <SettingsSyncProvider {...settingsSync}>
+                <Outlet />
+            </SettingsSyncProvider>
             <AppDialogHost />
         </NnueProvider>
     );

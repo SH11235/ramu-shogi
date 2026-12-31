@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { LOCALES, type Locale, localizePath, readLocaleCookie } from "@shogi/i18n";
 import { expectReachable, SIZES } from "./layout-fit";
 import { COCO_IMAGE, installLocalLayoutRoutes } from "./layout-local";
@@ -228,15 +228,20 @@ async function openStudyWithTwoAis(page: Page): Promise<void> {
     ).toBeLessThanOrEqual(0);
 }
 
+/** 全体の解析を始めるボタン。局面の数を数え終えて、押せるようになるまで待つ */
+async function fullAnalysisStart(page: Page): Promise<Locator> {
+    const start = page.getByRole("dialog").locator("[data-full-analysis-start]");
+    await expect(start).toBeEnabled();
+    return start;
+}
+
 /** 全体の解析の確認を開き、始めるボタンが送らずに押せる所にあることを確かめる */
 async function openFullAnalysis(page: Page): Promise<void> {
     await openLongStudy(page);
     const graphTab = page.locator("#study-tab-graph");
     if (await graphTab.isVisible()) await graphTab.click();
     await page.locator('[data-usage-action="study.full_analysis_open"]:visible').click();
-    // 局面の数を書いた開始のボタンが、いちばん後ろにある
-    const start = page.getByRole("dialog").locator("button", { hasText: /\d/ }).last();
-    await start.waitFor();
+    const start = await fullAnalysisStart(page);
     // シートは下から出てくるので、止まってから測る
     await page.evaluate(() =>
         Promise.all(
@@ -270,11 +275,9 @@ async function openStudyWhileAnalyzing(page: Page): Promise<void> {
     const height = () => card.evaluate((section) => section.getBoundingClientRect().height);
     const before = await height();
     await start.click();
-    // 1 局面の時間を選ぶボタン (短い順) の後に、局面の数を書いた開始のボタンが並ぶ。いちばん長い時間で
-    // 100 局面を読ませ、測り終えるまで解析を続かせる
-    const buttons = page.getByRole("dialog").locator("button", { hasText: /\d/ });
-    await buttons.nth(-2).click();
-    await buttons.last().click();
+    // 1 局面の時間 (短い順) のいちばん長いもので 100 局面を読ませ、測り終えるまで解析を続かせる
+    await page.getByRole("dialog").locator("button[aria-pressed]").last().click();
+    await (await fullAnalysisStart(page)).click();
     await card.waitForSelector("output");
     // 一覧の読み上げ用の文字がスクロール枠を抜けると、画面の下に空白が続く
     expect(

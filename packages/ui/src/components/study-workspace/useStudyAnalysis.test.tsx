@@ -2459,6 +2459,12 @@ describe("isStudyLayerOfSelectedAi", () => {
         const selection = { presetKey: "ramu", nnueId: null };
         expect(isStudyLayerOfSelectedAi(layerOf("a".repeat(64)), selection, list)).toBe(false);
         expect(isStudyLayerOfSelectedAi(layerOf("b".repeat(64)), selection, list)).toBe(true);
+
+        // 古い版を後から保存していても、対局と同じく新しい版を選ぶ。
+        list[0] = { ...list[0], releasedAt: "2025-01-01", createdAt: 3 };
+        list[1] = { ...list[1], releasedAt: "2026-01-01" };
+        expect(isStudyLayerOfSelectedAi(layerOf("a".repeat(64)), selection, list)).toBe(false);
+        expect(isStudyLayerOfSelectedAi(layerOf("b".repeat(64)), selection, list)).toBe(true);
     });
 
     it("未取得のプリセットを表示名やキーだけで同じ AI と見なさない", () => {

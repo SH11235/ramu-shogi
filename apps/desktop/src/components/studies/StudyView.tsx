@@ -345,6 +345,7 @@ function OpenStudyView({
                 open={isNnueLibraryOpen}
                 onOpenChange={setIsNnueLibraryOpen}
                 manifestUrl={nnueManifestUrl}
+                fallbackIconUrl="/ramu.jpeg"
                 onRequestFilePath={requestNnueFilePath}
                 speed={desktopSpeedSupport}
             />

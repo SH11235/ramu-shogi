@@ -55,7 +55,7 @@ test.describe("オンライン対局 E2E テスト（wrangler dev が必要）",
 
         await pageW.goto(`/online/${roomId}`);
         await pageW.getByLabel("名前").fill("後手テスト");
-        await pageW.getByRole("button", { name: "後手として参加する" }).click();
+        await pageW.getByRole("button", { name: /^後手で参加/ }).click();
 
         // 後手が「接続しました」メッセージを受け取る
         await expect(pageW.getByText("接続しました")).toBeVisible({ timeout: 10_000 });
@@ -74,7 +74,7 @@ test.describe("オンライン対局 E2E テスト（wrangler dev が必要）",
 
         await pageB.goto(`/online/${roomId}`);
         await pageB.getByLabel("名前").fill("再接続テスト");
-        await pageB.getByRole("button", { name: "後手として参加する" }).click();
+        await pageB.getByRole("button", { name: /^後手で参加/ }).click();
         await expect(pageB.getByText("接続しました")).toBeVisible({ timeout: 10_000 });
 
         // ページをリロードして再接続を確認
@@ -98,7 +98,7 @@ test.describe("オンライン対局 E2E テスト（wrangler dev が必要）",
 
         await pageS.goto(`/online/${roomId}`);
         await pageS.getByLabel("名前").fill("観戦者テスト");
-        await pageS.getByRole("button", { name: "観戦者として参加する" }).click();
+        await pageS.getByRole("button", { name: "観戦する" }).click();
 
         await expect(pageS.getByText("接続しました")).toBeVisible({ timeout: 10_000 });
 
